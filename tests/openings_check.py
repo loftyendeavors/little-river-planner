@@ -310,14 +310,127 @@ def run_page(page):
     before_link = page.evaluate("!!document.querySelector('[data-hook=\"fc-openings\"]')")
     check("a week before a crop's season, with nothing picked yet, has no Openings that fit", bool(early) and not before_link, [early, before_link])
     page.keyboard.press("Escape"); page.wait_for_timeout(300)
-    short = page.evaluate(WEEKS, "gap")
-    page.wait_for_timeout(400)
-    link = press(page, hook("fc-openings"), 600)
-    fc = page.evaluate("c => ({ sheet: __op.shown(), rows: __op.rows(), want: __op.byBed().filter(o => LRFAhead.fitsIn(LRFApp.state.engine, o, { cropId: c }).length).length })", short) if short else None
-    check("a short week on the Forecast (one of its own gaps of the crop) leads, by Openings that fit, to the list on that crop, every row showing it",
-          bool(short) and link and fc["sheet"] and len(fc["rows"]) == fc["want"] and fc["want"] > 0 and all(len(r["fits"]) == 1 and r["fits"][0]["crop"] == short for r in fc["rows"]), [short, link, fc and len(fc["rows"]), fc and fc["want"]])
+    # #748: the week clicked comes with the link. A gap week that some of the suggestions supply and some do not, and one none does.
+    pick = page.evaluate("""() => { const e = LRFApp.state.engine, F = LRFForecast, m = LRFHarvestView.model(), cand = new Set(LRFSuccession.candidates(e, false).map(c => c.id)), at = d => m.index(LRFEngine.s2d(d)), out = { some: [], none: null };
+      for (const tr of document.querySelectorAll('#hvTable tr.hv-row[data-crop]')) { const crop = tr.dataset.crop; if (!cand.has(crop)) continue; const rows = m.rows.filter(r => r.cropId === crop); if (rows.length !== 1) continue; const row = rows[0];
+        const gaps = F.gaps(m, [row]); if (!gaps.length) continue;
+        const fits = __op.byBed().filter(o => o.days >= 21).map(o => LRFAhead.fitsIn(e, o, { cropId: crop })[0]).filter(Boolean);
+        for (const td of tr.querySelectorAll('[data-hook="fc-period"]')) { const from = td.dataset.from, to = td.dataset.to; if (td.textContent.trim() || !gaps.some(g => g.i0 <= at(from) && at(to) <= g.i1)) continue;
+          const a = LRFEngine.s2d(from), z = LRFEngine.s2d(to), n = fits.filter(t => t.r.first <= z && LRFEngine.addDays(t.r.last, Math.round((t.r.c.keep || 0) * 7)) >= a).length;
+          const w = { crop, key: row.key, unit: row.unit, from, to };
+          if (n >= 3 && out.some.filter(x => x.crop === crop).length < 3 && fits.length - n >= 2 && fits.filter(t => t.r.first <= z && t.r.last >= a).length >= 3) out.some.push(w);
+          if (!out.none && n === 0 && fits.length) out.none = w; }
+      }
+      return out; }""")
+    # what each opening's suggestion adds in that week, the long way round: the whole plan with that planting in it, less the plan as it is
+    SUPPLY = """w => { const e = LRFApp.state.engine, F = LRFForecast, a = LRFEngine.s2d(w.from), z = LRFEngine.s2d(w.to), year = LRFApp.planYear(), use = w.use || (F.build(e, { year }).personal ? 'all' : 'commercial');
+      const have = g => F.spanSupply(F.build(g, { year, use }), g, w.key, a, z, { use }).available, base = have(e), out = {};
+      for (const o of __op.byBed().filter(o => o.days >= 21)) { const t = LRFAhead.fitsIn(e, o, { cropId: w.crop })[0]; if (!t) continue;
+        const n = F.sendShown(have(LRFEngine.create({ ...e.plan, plantings: [...e.plan.plantings, { ...t.p, id: 'oracle' }] }, e.lib)) - base, w.unit);
+        if (n > 0) out[o.id] = { n, said: __op.said({ units: n, unit: w.unit, crop: t.crop }) }; }
+      return out; }"""
+    ask = """w => { const tr = document.querySelector('#hvTable tr.hv-row[data-crop="' + w.crop + '"]'); const td = tr && tr.querySelector('[data-hook="fc-period"][data-from="' + w.from + '"]'); if (td) td.click(); return !!td; }"""
+    WEEK = """() => ({ week: (document.querySelector('[data-hook="openings-week"]') || {}).textContent || '', empty: (document.querySelector('[data-hook="openings-empty"]') || {}).textContent || '',
+      all: !!document.querySelector('[data-hook="openings-all-dates"]'), rows: __op.rows().map(r => ({ id: r.id, crops: r.fits.map(f => f.crop) })),
+      adds: [...document.querySelectorAll('[data-hook="openings-row"]')].map(r => (r.querySelector('[data-hook="openings-week-amount"]') || {}).textContent || '') })"""
+    general = lambda crop: page.evaluate("c => { LRFOpenings.open({ cropId: c }); const ids = __op.rows().map(r => r.id); LRFOpenings.close(); return ids; }", crop)
+    none = pick["none"]
+    # of those, the first where the general list's longest-first order is not already the order by what each adds, or the order could not be told apart
+    some = None
+    for w in pick["some"]:
+        ids, adds = general(w["crop"]), page.evaluate(SUPPLY, w)
+        ns0 = [adds[i]["n"] for i in ids if i in adds]
+        if len(adds) >= 2 and len(adds) < len(ids) and ns0 != sorted(ns0, reverse=True):
+            some = w
+            break
+    link, got, want, shown = False, None, {}, []
+    if some:
+        every = general(some["crop"])
+        page.evaluate(ask, some); page.wait_for_timeout(400)
+        link = press(page, hook("fc-openings"), 600)
+        got = page.evaluate(WEEK)
+        pill = page.evaluate("document.querySelector('[data-hook=\"openings-kind\"][data-kind=\"all\"] small').textContent")
+        want = page.evaluate(SUPPLY, some)
+        shown = [r["id"] for r in got["rows"]]
+        ns = [want[i]["n"] for i in shown if i in want]
+    check("a short week on the Forecast (one of its own gaps of the crop) leads, by Openings that fit, to the openings whose suggestion supplies that week, and only those",
+          bool(some) and link and len(want) >= 2 and len(want) < len(every) and sorted(shown) == sorted(want) and pill == str(len(want)) and all(r["crops"] == [some["crop"]] for r in got["rows"]), [some, link, len(shown), len(want)])
+    check("they are listed by what they add in that week, most first, each saying how much, as the Forecast counts the plan with that planting in it",
+          bool(want) and len(shown) == len(want) and ns == sorted(ns, reverse=True) and len(set(ns)) > 1 and all(want[i]["said"] in a for i, a in zip(shown, got["adds"])), [shown[:4], [want.get(i) for i in shown[:4]], got and got["adds"][:4]])
+    check("the list names the week it answers and offers Show all dates", bool(got) and "week of" in got["week"] and got["all"], got and got["week"])
     page.screenshot(path=str(shots / "openings-from-forecast.png"))
+    # the way to a bed and back keeps the week
+    back = None
+    if shown:
+        press(page, f'{hook("openings-row")}[data-opening="{shown[0]}"] {hook("openings-show")}', 600)
+        press(page, hook("opening-back"), 500)
+        back = page.evaluate(WEEK)
+        page.evaluate("LRFApp.select(null)")   # the opening's panel away again, or the Timeline below is measured beside it
+    check("a row's way to the Timeline and back keeps the week asked about", bool(back) and [r["id"] for r in back["rows"]] == shown and "week of" in back["week"], back and back["week"])
+    # planted, the week on the Forecast holds what the row said
+    planted = None
+    if shown:
+        before = page.evaluate("JSON.stringify(LRFApp.state.plan)")
+        press(page, f'{hook("openings-row")}[data-opening="{shown[0]}"] {hook("openings-plant")}', 500)
+        planted = page.evaluate("""w => { const m = LRFHarvestView.model(), r = m.rows.find(r => r.key === w.key); return LRFForecast.sendShown(LRFForecast.sum(r.days, m.index(LRFEngine.s2d(w.from)), m.index(LRFEngine.s2d(w.to))), w.unit); }""", some)
+        page.wait_for_timeout(500)
+        press(page, hook("openings-undo"), 400)
+        planted = [planted, want[shown[0]]["n"] if shown[0] in want else None, page.evaluate("b => JSON.stringify(LRFApp.state.plan) === b", before)]
+    check("Plant on the first row gives that week the amount the row said", bool(planted) and planted[0] == planted[1] and planted[2], planted)
+    # Show all dates: the general list on the crop, as it was before
+    press(page, hook("openings-all-dates"), 400)
+    after = page.evaluate(WEEK)
+    check("Show all dates gives the list on that crop as it was: the same openings in the same order, with no week",
+          bool(some) and [r["id"] for r in after["rows"]] == every and not after["week"] and not any(after["adds"]), [len(after["rows"]), some and len(every), after["week"]])
+    press(page, hook("openings-done"), 200)
+    # a week nothing supplies
+    said = None
+    if none:
+        every_none = general(none["crop"])
+        page.evaluate(ask, none); page.wait_for_timeout(400)
+        press(page, hook("fc-openings"), 600)
+        said = page.evaluate(WEEK)
+        press(page, hook("openings-all-dates"), 400)
+        said["then"] = [r["id"] for r in page.evaluate(WEEK)["rows"]] == every_none and bool(every_none)
+    check("a week that no current suggestion supplies says so and offers Show all dates",
+          bool(said) and said["empty"] == "No current suggestions supply this week." and said["all"] and not said["rows"] and said["then"], [none, said and said["empty"], said and len(said["rows"])])
+    press(page, hook("openings-done"), 200)
+    press(page, hook("openings-open"), 500)
+    check("the Timeline's button opens the general list, on no week", not page.evaluate(WEEK)["week"] and page.evaluate("LRFOpenings.view().cropId") == "")
+    press(page, hook("openings-done"), 200)
+    # personal use: a bed marked personal supplies no commercial week, whether it has plantings (the Forecast then shows its
+    # Commercial switch) or nothing planted (then there is no switch, and the week is still a sales week)
+    def marked(empty):
+        for w in pick["some"]:
+            supply = page.evaluate(SUPPLY, w)
+            oid = page.evaluate("([ids, empty]) => ids.find(id => !LRFApp.state.plan.plantings.some(p => p.bedId === __op.find(id).bed.id) === empty) || null", [list(supply), empty])
+            if oid:
+                break
+        else:
+            return None
+        before = page.evaluate("JSON.stringify(LRFApp.state.plan)")
+        bed = page.evaluate("id => __op.find(id).bed.id", oid)
+        page.evaluate("b => LRFApp.setUse('bed', [b], 'personal')", bed)
+        page.click('[data-view-btn="harvest"]'); page.wait_for_timeout(500)
+        press(page, '#hvUse [data-hv-use="commercial"]', 500)
+        page.evaluate(ask, w); page.wait_for_timeout(400)
+        press(page, hook("fc-openings"), 600)
+        ids = [r["id"] for r in page.evaluate(WEEK)["rows"]]
+        expect = page.evaluate(SUPPLY, {**w, "use": "commercial"})
+        press(page, hook("openings-done"), 200)
+        press(page, '#hvUse [data-hv-use="all"]', 300)
+        page.evaluate("LRFApp.undo()")
+        return [bed, len(ids), len(expect), oid in ids, sorted(ids) == sorted(expect), page.evaluate("b => JSON.stringify(LRFApp.state.plan) === b", before)]
+    for empty, what in ((False, "a bed with plantings"), (True, "an empty bed")):
+        got_p = marked(empty)
+        check(f"read as commercial, a week is not supplied by {what} marked for personal use", bool(got_p) and bool(got_p[1]) and not got_p[3] and got_p[4] and got_p[5], got_p)
     press(page, hook("openings-crop-clear"), 200)
+
+    # the clipping below is measured on the week's list, with its line above the tools
+    page.click('[data-view-btn="harvest"]'); page.wait_for_timeout(500)
+    if some:
+        page.evaluate(ask, some); page.wait_for_timeout(400)
+        press(page, hook("fc-openings"), 600)
 
     # ── clipping: the sheet, its tools and its columns inside the window, and the Timeline's head row still in two lines ──
     clip = {}

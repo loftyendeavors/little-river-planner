@@ -532,20 +532,26 @@
     return { ...p, failed: { on: day, at: String(at || '') } };
   }
 
-  // ── the days a crop can have been picked (#742) ──
+  // ── the days a crop can have been picked (#742, #768) ──
   /** The day a planting was started: sown or planted as the engine reckons it, or a sowing or planting recorded before that. */
   function startedOn(engine, p) {
     const r = engine.calc(p);
     return r ? [d2s(r.start), SL.doneDate(p, 'sow'), SL.doneDate(p, 'field')].filter(Boolean).sort()[0] : null;
   }
   /**
-   * The one rule a pick's day is held to. `from`: the day its crop was started (the forecast's first pick bounds nothing). A stand
-   * starts with the earliest of its records, and an established one has no first day (null).
+   * The one rule a pick's day and a failure's day are held to, both days included. `from`: the day its crop was started (the
+   * forecast's first pick bounds nothing). A stand starts with the earliest of its records, and an established one has no first day
+   * (null). `to`: the day this planting failed, its own record only (the forecast's last pick bounds nothing).
    */
   function pickDays(engine, p) {
     const key = engine.standKey(p), mates = key ? engine.plan.plantings.filter(q => q.bedId === p.bedId && engine.standKey(q) === key) : [p];
-    if (mates.some(q => q.established === true)) return { from: null };
-    return { from: mates.map(q => startedOn(engine, q)).filter(Boolean).sort()[0] || null };
+    const marked = engine.failedOn(p), to = marked ? d2s(marked) : (p.workflow && p.workflow.outcome === 'failed' && p.workflow.failureDate) || null;
+    if (mates.some(q => q.established === true)) return { from: null, to };
+    return { from: mates.map(q => startedOn(engine, q)).filter(Boolean).sort()[0] || null, to };
+  }
+  /** The latest pick recorded for a planting, culls only included: it cannot have failed before that day. */
+  function lastPick(plan, id) {
+    return (plan.lrfNext?.harvestEntries || []).filter(x => x.plantingId === id).sort((a, b) => String(a.date).localeCompare(String(b.date))).pop() || null;
   }
 
   // ── the lines of the list ──
@@ -667,5 +673,5 @@
     return out;
   }
 
-  return { ORDER, NAME, DID, PUSHES, MOVES, SECTIONS, KIND_OF, monday, cropName, pullOutTitle, placeText, leftInPrompt, nextHere, pullOutPlanned, steps, step, lastRecord, pushed, pushFor, record, takeBack, delay, skip, fail, skipOf, delayOf, noteOf, withTask, startedOn, pickDays, lines, leftIn };
+  return { ORDER, NAME, DID, PUSHES, MOVES, SECTIONS, KIND_OF, monday, cropName, pullOutTitle, placeText, leftInPrompt, nextHere, pullOutPlanned, steps, step, lastRecord, pushed, pushFor, record, takeBack, delay, skip, fail, skipOf, delayOf, noteOf, withTask, startedOn, pickDays, lastPick, lines, leftIn };
 });
