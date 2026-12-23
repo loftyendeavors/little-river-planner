@@ -2,12 +2,14 @@
 
 **His word, 5:30 pm, on round 2:** "we will need multiple iteration to perfect this since its so critical to the function of the app, it has to look and work great, and be adaptable as we inevitably change things. prepare for at least 5 round of iterative improvement and brainstorming", and "so far its looking great". So round 2 is the base and nothing is final. This is a plan, not a fence: his notes on a round come before what is listed for the next.
 
-**Start from the newest round's folder, `round-3/`** (`page.html` is the source, `README.md` says how to build it and what to carry into the builds). 
+**Start from the newest round's folder, `round-4/`** (`page.html` is the source, `README.md` says how to build it and what to carry into the builds). 
 
 **His word, 8:30 pm, on round 3:** "this all looks excellent and just needs a good polish round, once we do a few of those I have a feeling we can even borrow some of the simplicity to integrate into the desktop app". And on Today: "work first on today", "tasks that are most urgent". Not a "keep it".
 - **Decided:** Today leads with work, the most urgent tasks at the top.
 - **Not said:** how a pick is recorded. The box on every crop's row (recommended) is the base until he says otherwise.
 - **So polish comes next, a few rounds of it, before the kit.** The rounds below move down by as many as it takes; each polish round leans on the kit (one kind of row, one kind of key), because that is also what the laptop could borrow. Issue #1128 holds the state.
+
+**Round 4, the first polish, was drawn Dec 22, evening, and is with him.** One question waits: how urgent work stands out on Today (a card of its own is recommended). His word while it was drawn, 8:40 pm: "the irrigation run buttons should probably be colored"; Run is water blue. A pick is typed in a box on the crop's row unless he says otherwise.
 
 ## Every round
 1. Begins with his words on the last one, each answered in the drawing or refused with a reason.
@@ -28,6 +30,8 @@
 More rounds if he wants them. A round can be said to be done early.
 
 ## Measured on round 3, for the polish (Dec 22, 390 x 664, all 32 screens)
+**Mended in round 4;** `round-4/README.md` has both rounds by one script (`round-4/measure.py`), which reads the lengths a little shorter than this table did.
+
 | What | Found | Aim |
 |---|---|---|
 | Type sizes | 11, 13, 15, 18, 24, 32: all on `DESIGN.md`'s scale, but in 15 size-and-weight pairs, three weights among them | Two weights, fewer pairs |
@@ -42,7 +46,7 @@ More rounds if he wants them. A round can be said to be done early.
 A list to judge later, not a plan: Today led by the most urgent work; a box on the row in place of the harvest form; one thing at a time standing over the page; a set point held or typed; a job that opens its bed and comes back. **What would not carry over:** one column, large keys and hidden detail. The laptop is where he compares many beds and weeks at once, and that needs density.
 
 ## The jobs, counted from the app's icon
-| Job | Round 2 | Round 3 | Aim |
+| Job | Round 2 | Round 3, and round 4 the same | Aim |
 |---|---|---|---|
 | Raise a house's set point 4° and send it | 7 | 3, held (7, pressed one by one) | 3 |
 | Tick a job on Today | 1 | 1 | 1 |
@@ -53,4 +57,4 @@ A list to judge later, not a plan: Today led by the most urgent work; a box on t
 | Walk a house | not drawn under the bar | not drawn | the walk's own round |
 
 ## What a drawing cannot settle
-Safari's bars and keyboard, saving with no signal, a real send, speed on his phone. Recommendation, for him to decide after the kit: build the bar and Today on the preview site, not in the live planner, so the last two rounds are tried on the real thing. Until he says so, nothing is built.
+Safari's bars and keyboard (its engine was tried in round 4, not Safari on an iPhone), saving with no signal, a real send, speed on his phone. Recommendation, for him to decide after the kit: build the bar and Today on the preview site, not in the live planner, so the last two rounds are tried on the real thing. Until he says so, nothing is built.
