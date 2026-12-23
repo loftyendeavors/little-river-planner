@@ -8420,7 +8420,7 @@ body.phone .save-menu { min-width: calc(2 * var(--control-phone)); }
 .gc-bubble.heard { width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
 
 /* what it comes to, and which sowing it is */
-.gc-lead { display: flex; align-items: center; justify-content: space-between; gap: var(--space-12); min-height: 28px; margin-top: calc(-1 * var(--space-8)); margin-bottom: calc(-1 * var(--space-12)); }
+.gc-lead { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); min-height: 28px; margin-top: calc(-1 * var(--space-8)); margin-bottom: calc(-1 * var(--space-12)); }
 .gc-worth { display: flex; align-items: baseline; gap: var(--space-8); padding: 0; border: 0; background: none; white-space: nowrap; font-variant-numeric: tabular-nums; } .gc-worth b { font: 700 var(--type-24)/1.1 var(--body); letter-spacing: -0.02em; } .gc-worth span { font-size: var(--type-15); color: var(--muted); } .gc-worth .diff { color: var(--flag-deep); }
 
 /* four figures under each picture, in the same four places */
@@ -8440,7 +8440,7 @@ button.gc-cell { cursor: pointer; } button.gc-cell:hover { background: var(--pap
 
 /* the year: its bed among its crop's other sowings, on one line of months */
 .gc-time, .gc-lie { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-12); } .gc-lie[hidden] { display: none; }
-.gc-crophead { display: flex; align-items: center; border-radius: var(--corner-pill); background: var(--paper); white-space: nowrap; }
+.gc-crophead { margin-left: auto; display: flex; align-items: center; border-radius: var(--corner-pill); background: var(--paper); white-space: nowrap; }
 .gc-crophead .gc-back { width: 28px; height: 28px; } .gc-crophead .gc-back:hover { background: #fff; box-shadow: var(--shadow-rest); } .gc-back:disabled { opacity: 0.3; }
 .gc-all { height: 28px; padding: 0 var(--space-4); border: 0; border-radius: var(--corner-8); background: none; font: 600 var(--type-13)/1 var(--body); font-variant-numeric: tabular-nums; } .gc-all:hover { background: rgb(255 255 255 / 0.7); } .gc-all[aria-pressed="true"] { background: #fff; box-shadow: var(--shadow-rest); padding: 0 var(--space-8); height: 24px; }
 .gc-year { position: relative; overflow: hidden; user-select: none; touch-action: pan-y; }
@@ -8526,7 +8526,7 @@ button.gc-cell { cursor: pointer; } button.gc-cell:hover { background: var(--pap
 .gc-scout[data-state="bad"] .gc-crest { box-shadow: 0 0 0 2px var(--flag); }   /* orange is a mark, never a panel (DESIGN.md) */
 
 /* open ground: what fits, as a table */
-.gc-tr { display: grid; grid-template-columns: 28px minmax(0, 1fr) 72px 72px 56px; align-items: center; gap: 0 var(--space-8); width: 100%; min-height: 36px; padding: 0 var(--space-4); border: 0; border-top: 1px solid var(--line-soft); background: none; text-align: left; font: 500 var(--type-13)/1.2 var(--body); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.gc-tr { display: grid; grid-template-columns: 28px minmax(0, 1fr) 68px 88px 52px; align-items: center; gap: 0 var(--space-8); width: 100%; min-height: 36px; padding: 0 var(--space-4); border: 0; border-top: 1px solid var(--line-soft); background: none; text-align: left; font: 500 var(--type-13)/1.2 var(--body); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .gc-tr > * { overflow: hidden; text-overflow: ellipsis; } .gc-table .gc-tr > .thumb + span { white-space: normal; overflow: visible; } .gc-tr b { font-weight: 600; text-align: right; }
 .gc-tr .thumb { width: 28px; height: 28px; border-radius: var(--corner-4); }
 .gc-table .gc-tr:hover { background: var(--paper); } .gc-tr[aria-pressed="true"] { background: var(--paper); box-shadow: inset 3px 0 0 var(--ink); }
@@ -8579,7 +8579,23 @@ button.gc-cell { cursor: pointer; } button.gc-cell:hover { background: var(--pap
   .gc-scout[data-state="bad"] .gc-crest { box-shadow: none; }
   .gc-scout[data-state="bad"] .gc-crest svg { box-shadow: 0 0 0 2px var(--flag); }
   .gc-lines button { height: 44px; min-width: 44px; }
-  .gc-tr { min-height: 44px; grid-template-columns: 28px minmax(0, 1fr) 66px 70px 52px; }
+  .gc-tr { min-height: 44px; grid-template-columns: 28px minmax(0, 1fr) 52px 88px 48px; }
+  .gc-tr.th > * { white-space: normal; }
+  .gc-tr.th button { min-height: 44px; }
+  .gc-lead { flex-wrap: wrap; row-gap: var(--space-12); }
+  .gc-five { grid-template-columns: repeat(4, minmax(max-content, 1fr)); }
+  .gc-name { position: relative; z-index: 1; }
+  /* what is small to the eye and 44 px to the finger: a neighbour's bar, the turnover's and the length's pulls, a mate in the strip */
+  .gc-near { top: -4px; bottom: -4px; border-block: 8px solid transparent; border-radius: var(--corner-4) / 12px; background-clip: padding-box !important; }
+  .gc-bar { z-index: 1; overflow: visible; }
+  .gc-bar i:first-child { border-radius: var(--corner-4) 0 0 var(--corner-4); } .gc-bar i:nth-child(2) { border-radius: 0 var(--corner-4) var(--corner-4) 0; }
+  .gc-end { top: -8px; bottom: -8px; right: -12px; width: 44px; }
+  .gc-end::after { right: 16px; top: 16px; bottom: 16px; } .gc-end:hover::after { top: 12px; bottom: 12px; } .gc-end[data-slim]::after { right: 14px; }
+  .gc-bed .gc-plate { padding-top: 20px; }   /* the strip comes down to take a finger without lying on the spacing under it */
+  .gc-strip { top: 18px; }
+  .gc-grip { top: -18px; bottom: -18px; width: 44px; margin-left: -25px; }
+  .gc-grip::after { left: 20px; top: 13px; bottom: 13px; }
+  .gc-strip > button:not(.gc-grip)::after { content: ""; position: absolute; inset: -20px 0; }
   .gc-settle-head .icon-btn { width: 44px; height: 44px; }
   .gc-more .schedule li { min-height: 52px; }
   .gc-more .schedule li::before { top: 22px; }

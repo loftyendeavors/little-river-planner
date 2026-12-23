@@ -312,6 +312,43 @@ def run(pw):
         keep: c.querySelectorAll('[data-hook="gc-tell"], [data-hook="gc-keep"], [data-hook="card-settle-mend"]:not([hidden])').length }; }""")
     check("a window only reading shows the card with nothing to pull or type", held == {"typed": 0, "pulls": 0, "keep": 0}, held)
     second.close()
+    # ── a phone: nothing off the side, no amount cut, and every press 44 px to the finger ──
+    phone = browser.new_context(viewport={"width": 390, "height": 844}, reduced_motion="reduce").new_page()
+    phone.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
+    phone.goto(url)
+    phone.wait_for_function("window.LRFApp && LRFApp.state.engine", timeout=60000)
+    phone.wait_for_timeout(1200)
+    phone.evaluate("() => { const f = document.getElementById('wkFull'); if (f && f.getClientRects().length) f.click(); LRFApp.setView('map'); }")
+    phone.wait_for_timeout(400)
+    seen = phone.evaluate("""() => {
+      const A = LRFApp, e = A.state.engine, side = [], cut = [], short = {};
+      const picks = [...A.state.plan.plantings.map(p => ['planting', p.id]), ...A.state.plan.beds.filter(b => b.active !== false && !e.isPool(b)).map(b => ['bed', b.id])];
+      const pressed = c => {
+        for (const el of c.querySelectorAll('button')) {
+          if (!el.getClientRects().length || el.disabled || el.matches('[data-tape]')) continue;
+          const kind = el.dataset.hook || el.dataset.grip || el.className, by = el.matches('.gc-near, [data-hook="gc-mate"], .gc-tr.th button') ? [[0, -21], [0, 21]] : [[0, -21], [0, 21], [-21, 0], [21, 0]];
+          if (kind in short) continue;
+          if (el.matches('[data-hook="gc-mate"]') && el.offsetHeight < 8) continue;   // the bed split by rows: each has a slice of the strip
+          el.scrollIntoView({ block: 'center' });
+          const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+          const miss = by.filter(([dx, dy]) => { const n = document.elementFromPoint(x + dx, y + dy); const shared = '.gc-near, [data-hook="gc-mate"]';   // two crops drawn on the same ground share it
+            return !n || (n !== el && !el.contains(n) && !(el.matches(shared) && n.matches(shared + ', .gc-bar, .gc-bar *, .gc-end'))); });
+          if (miss.length) short[kind] = [Math.round(r.width), Math.round(r.height)];
+        }
+      };
+      for (const [type, id] of picks) {
+        A.select(null); A.select({ type, id });
+        const c = document.querySelector('.stage > .lrf-card:not(.leaving)');
+        if (!c || !c.querySelector('[data-hook="gc"]')) continue;
+        if (c.scrollWidth > c.clientWidth + 1) side.push(id);
+        for (const el of c.querySelectorAll('.gc-cell b, .gc-cell small, .gc-tr span, .gc-tr b')) if (el.clientWidth && el.scrollWidth > el.clientWidth + 1) cut.push(el.textContent);
+        pressed(c);
+      }
+      return { side: side.length, cut: [...new Set(cut)], short };
+    }""")
+    check("at 390 px no card runs off the side", seen["side"] == 0, seen["side"])
+    check("at 390 px no figure is cut off", not seen["cut"], seen["cut"][:8])
+    check("on a phone every press on the card is 44 px, the drip knobs aside", not seen["short"], seen["short"])
     page.screenshot(path=str(shots / "cropcard.png"))
     check("no page error through all of it", not errors, errors[:4])
     browser.close()
