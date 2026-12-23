@@ -23,7 +23,6 @@
   const K = node ? require('./walklog.js') : root.LRFWalkLog;
   const D = node ? require('./dosatrons.js') : root.LRFDosatrons;
   const L = node ? require('./labtests.js') : root.LRFLabTests;
-  const C = node ? require('./climate.js') : root.LRFClimate;
   if (!E || !W || !Q || !A || !F || !K || !D || !L || !C) throw Error('farmweek needs js/engine.js, waterfeed.js, dosatrons.js, labtests.js, equipment.js, advicelog.js, climate.js, farmcore.js and walklog.js loaded first.');
 
   const finite = Number.isFinite;
