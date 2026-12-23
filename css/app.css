@@ -1344,6 +1344,8 @@ body[data-view="sow"] .view-sow { background: var(--paper); }
 .tk-row.ticking .tk-title, .tk-row.done .tk-title { background-size: 100% 1.5px; color: var(--muted); }
 .tk-when { align-self: center; font-size: var(--type-13); font-weight: 600; color: var(--tk-done); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .tk-when.skip { color: var(--muted); }
+.tk-when.late { color: var(--tk-late); }
+.tk-season .cs-ic { width: 42px; height: 42px; }
 .tk-put { align-self: center; border: 0; background: none; border-radius: var(--corner-pill); padding: var(--space-4) var(--space-8); margin-right: calc(-1 * var(--space-8)); font-size: var(--type-13) !important; font-weight: 600 !important; color: var(--muted) !important; white-space: nowrap; font-variant-numeric: tabular-nums; opacity: 0; transition: background var(--speed-press) var(--ease), color var(--speed-press) var(--ease), opacity var(--speed-press) var(--ease); }
 .tk-main:hover .tk-put, .tk-put:focus-visible, .tk-put.late { opacity: 1; }
 .tk-put:hover, .tk-put:focus-visible { background: var(--tk-soft); color: var(--ink) !important; }
