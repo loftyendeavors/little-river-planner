@@ -85,6 +85,12 @@ export function readPublished(payload:any,prior?:any) {
     for(const v of r.varieties){
       if(!v||!id(v.id)||!name(v.name)||!Array.isArray(v.weeks)||!v.weeks.length||
          !v.weeks.every((i:number,j:number)=>Number.isInteger(i)&&r.weekly[i]>0&&(!j||i>v.weeks[j-1])))return
+      if(v.weekly!==undefined){
+        const listed=new Set(v.weeks)
+        if(!Array.isArray(v.weekly)||v.weekly.length!==s.mondays.length||
+           !v.weekly.every((q:number,i:number)=>Number.isFinite(q)&&q>=0&&q<=r.weekly[i]&&(!q||listed.has(i))))return
+      }
+      if(v.price!==undefined&&(!Number.isFinite(v.price)||v.price<=0))return
     }
     if(!unique(r.varieties))return
   }

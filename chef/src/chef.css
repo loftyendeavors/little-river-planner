@@ -2566,6 +2566,10 @@ button.brand.kitchenAddress { position:relative; text-align:left; padding:0 24px
 .repeatAll .btn{flex:none}
 .repeatAll .btn[aria-pressed=true]{background:#fff1e6;color:#8a3a12;box-shadow:0 0 0 2px var(--now)}
 .co .co-wrong{color:#96350f;font-weight:600}
+.co-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 8px}
+.co .co-foot .co-link{margin-top:0;padding:0;text-align:left;color:#45544c;font-weight:400}
+.co .co-foot .co-link.co-ask{color:#96350f;font-weight:600}
+.co .co-foot .co-status{color:#306342}
 .co input[aria-invalid=true]{border-color:#c2461a;background:#fff1ea}
 .co .co-mobile[hidden]{display:none}
 .co-card.co-in .co-step{background:#fff1e6}
