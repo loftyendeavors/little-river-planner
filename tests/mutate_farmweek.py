@@ -466,6 +466,8 @@ faults = {
         ("a new planting inherits a failed move", "farmcore.js", "answered === false && !left && same", "answered === false && !left", "what a kept move did"),
         ("nearer Balanced is no answer", "farmcore.js", "|| Math.abs(judge.v) < Math.abs(own.v)", "", "what a kept move did"),
         ("stems beside a slider are a second look", "farmcore.js", "said.length ? said : measured", "said.concat(measured)", "a stem check that disagrees"),
+        ("stems are judged by one figure for every variety", "farmcore.js", "        const r = readPlant(e, history, profile);", "        const r = readPlant(e, [], profile);", "stems are set against"),
+        ("a hand move cannot be kept as a change", "advicelog.js", "word(fields.module, MOVE_LEVERS", "word(fields.module, LEVERS", "every change the summary offers"),
         ("a stem check that disagrees is passed over", "farmcore.js", "ask.speaks = false;", "", "a stem check that disagrees"),
         ("one pair corrects his eye", "farmcore.js", "const EYE_PAIRS = 3;", "const EYE_PAIRS = 1;", "head by slider"),
         ("a corrected eye is not said", "farmcore.js", "${eye ? `, by your eye as", "${false ? `, by your eye as", "houseMove case 1"),

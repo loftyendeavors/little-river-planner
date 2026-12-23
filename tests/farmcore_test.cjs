@@ -1521,6 +1521,30 @@ t('a move no controller here can carry out goes to To do: water with no zone set
   assert.deepStrictEqual([feed.move.first.id, feed.tasks.filter(x => x.kind === 'fill').map(x => x.text)], ['feed', ['Stronger feed: One step up at the next fill.']]);
   assert.strictEqual(F.digest(feed).approve, true);
 });
+t('stems are set against his slider by the variety\'s own normal, not one figure for every tomato; the band stands in until it is known', () => {
+  const tom = moveOcc(eng, A, JUN28).filter(o => F.moveCropOf(eng, o) === 'tomato');
+  const past = mm => ['2027-05-31', '2027-06-07'].flatMap(date => tom.map(o => ({ date, varietyId: o.varietyId, headMm: mm })));
+  const read = (look, headMm, more) => F.houseMove({ engine: eng, gardenId: A, date: JUN28, checkin: walkFor(eng, A, JUN28, { tomato: { headScale: look, headMm }, cherry: { headScale: 0 } }), ...more });
+  const thick = { history: past(12.8) };
+  assert.deepStrictEqual([read(0, 12.8, thick).kind, read(0, 12.8).disagree.map(x => x.stems)], ['none', ['thick']]);
+  assert.deepStrictEqual(read(1, 12.8, thick).disagree.map(x => x.stems), ['normal'], 'its everyday stem is no sign of Lush');
+  const again = { ...thick, checkins: [walkFor(eng, A, JUN21, { tomato: { headScale: -1 }, cherry: { headScale: 0 } })] };
+  assert.deepStrictEqual([read(-1, 11.5, again).kind, read(-1, 11.5, again).lead.dir], ['move', -1], 'thin for it: a second Lean week still moves');
+});
+t('every change the summary offers for approval can be kept, a move by hand and a water move with no zone too', () => {
+  const Log = req('advicelog.js');
+  const walks = looks => ({ checkin: walkFor(eng, A, JUN28, looks), checkins: [walkFor(eng, A, JUN21, looks)], forecast: { sun: 0.5 } });
+  const lush = { tomato: { headScale: 1 }, cherry: { headScale: 0 } }, lean = { tomato: { headScale: -1 }, cherry: { headScale: 0 } };
+  for (const [id, more] of [['drier', { ...walks(lush), houseAir: { highF: 90 } }], ['fewer', { ...walks(lean), houseAir: { highF: 90 } }], ['days', walks(lush)]]) {
+    const w = F.weekPlan({ engine: eng, gardenId: A, date: JUN28, ...more });
+    const { changes, approve } = F.digest(w);
+    assert.deepStrictEqual([w.move.first.id, approve, changes.length > 0], [id, true, true]);
+    for (const c of changes) {
+      const book = Log.answerChange(Log.propose({}, A, JUN28, c), A, JUN28, { ...c, fate: 'approved' });
+      assert.deepStrictEqual(Object.values(Object.values(book.weeks)[0].changes).map(Log.fateOf), ['approved']);
+    }
+  }
+});
 t('what a kept move did: the next walk judges a quick one and the second a slow one; no walk in two weeks, or another crop since, says nothing', () => {
   const walks = looks => looks.map(([date, look]) => walkFor(eng, A, date, { tomato: { headScale: look }, cherry: { headScale: 0 } }));
   const judge = (id, looks, more) => { const [m] = F.judgeMoves(eng, A, [{ date: '2027-06-07', id, crop: 'tomato', dir: 1 }], walks(looks), more); return [m.answered, m.out]; };

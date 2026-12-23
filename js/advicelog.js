@@ -191,11 +191,11 @@
       .filter(rec => isObj(rec) && rec.gardenId === gardenId && isObj(rec.intent) && WEEK.test(rec.week) && rec.week < before);
     return kept.sort((a, b) => b.week.localeCompare(a.week))[0] || null;
   }
-  /** One figure the week changes: "climate|night", "water|last run|<zone>". */
+  /** One figure the week changes: "climate|night", "water|last run|<zone>", "hand|move". */
   function changeKey(fields) {
     const what = note(fields.what);
     if (!what) throw Error('Enter what changes.');
-    return [word(fields.module, LEVERS, 'the lever'), what].concat(fields.unitId ? [String(fields.unitId)] : []).join('|');
+    return [word(fields.module, MOVE_LEVERS, 'the lever'), what].concat(fields.unitId ? [String(fields.unitId)] : []).join('|');
   }
   function plainValue(raw) {
     if (raw == null) return null;

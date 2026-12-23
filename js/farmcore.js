@@ -3048,7 +3048,8 @@
           eyes.push(eye);
         }
         said.push({ id: o.plantingId, v: snapPlantScale(adjusted), w: o.weight });
-      } else if (finite(e.headMm)) {
+      }
+      if (finite(e.headMm)) {
         const r = readPlant(e, history, profile);
         if (r.balance) {
           const v = r.balance === 'fruity' ? -1 : r.balance === 'leafy' ? 1 : 0;
@@ -3104,6 +3105,7 @@
       bySlider: said.length > 0 || finite(overrideLook) || finite(walkLook),
       eye: eyes.length ? { bias: round(median(eyes.map(x => x.bias)), 2), pairs: Math.max(...eyes.map(x => x.pairs)) } : null,
       stem: stems.length ? median(stems) : null,
+      measured,
       signs: [...signs]
     };
   }
@@ -3180,13 +3182,14 @@
     return { used: false, feel: null };
   }
 
-  /* What a stem says against his slider answer for a full-size tomato; null where they agree or no stem was measured. */
-  function stemsAgainst(look, stem) {
-    if (!finite(stem) || stem <= 0) {
+  /* What the walk's stems say against his slider answer: each against its variety's own normal, as every reading is (readPlant).
+     Null where they agree or no stem was measured. */
+  function stemsAgainst(look, measured) {
+    if (!measured.length) {
       return null;
     }
-    const word = stem > G.crops.tomato.plant.stem.value[1] ? 'thick' : stem < STEM_LEAN_MM ? 'thin' : 'normal';
-    return word === (look > 0 ? 'thick' : look < 0 ? 'thin' : 'normal') ? null : word;
+    const says = Math.sign(snapCropLook(weightedMean(measured)));
+    return says === Math.sign(look) ? null : ['thin', 'normal', 'thick'][says + 1];
   }
 
   /* ---------- Did a kept move answer? ----------
@@ -3329,7 +3332,7 @@
         }
       }
       const stem = crop === 'tomato' ? (finite(current.stem) ? current.stem : finite(input.stem) ? input.stem : null) : null;
-      const against = crop === 'tomato' && current.bySlider ? stemsAgainst(current.look, stem) : null;
+      const against = crop === 'tomato' && current.bySlider ? stemsAgainst(current.look, current.measured) : null;
       const ask = asks(crop, current.look, signs, lastWeek, stem);
       if (against) {
         ask.speaks = false;   // his answer and the stems disagree: said, and the week waits
