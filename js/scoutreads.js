@@ -177,7 +177,7 @@ window.LRFScoutReads = (() => {
 
   // The guide's figures, in the grower's words. A figure with no published page behind it says so.
   const TOPICS = { climate: ['climate', 'bounds', 'humidity'], plant: ['plant'], water: ['water'], feed: ['feed'] };
-  const NOT_READ = ['leanStep', 'paceStep', 'depletionP', 'kc', 'heat', 'schedule'];   // the farm model's own workings
+  const NOT_READ = ['leanStep', 'paceStep', 'coolStep', 'nightStep', 'dayStep', 'dayStepDays', 'depletionP', 'kc', 'heat', 'schedule'];   // the farm model's own workings
   const say = v => {
     if (Array.isArray(v)) return v.length === 2 && v.every(Number.isFinite) ? v[0] + ' to ' + v[1] : '';
     if (v && typeof v === 'object') {

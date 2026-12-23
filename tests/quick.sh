@@ -80,6 +80,8 @@ node $T/farmweek_test.cjs $APP $PLAN | named "house week, backup"   # #493: a ho
 node $T/farmweek_test.cjs $APP $SHIP | named "house week, compact"
 TZ=Europe/Berlin node $T/farmweek_test.cjs $APP $PLAN | named "house week, backup, Berlin"
 TZ=Pacific/Auckland node $T/farmweek_test.cjs $APP $SHIP | named "house week, compact, Auckland"
+node $T/one_move_test.cjs $APP $PLAN | named "one move, backup"   # #1011: the joined-up check: one walk in, and the engine, Climate, Water, Feed, To do, the summary and the season record name one move
+node $T/one_move_test.cjs $APP $SHIP | named "one move, compact"
 node $T/waterneed_test.cjs $APP $PLAN | named "bed water need, backup"   # #629: weekly outdoor bed water need against water received (js/waterneed.js)
 node $T/waterneed_test.cjs $APP $SHIP | named "bed water need, compact"
 TZ=Europe/Berlin node $T/waterneed_test.cjs $APP $PLAN | named "bed water need, backup, Berlin"

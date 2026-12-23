@@ -77,20 +77,32 @@
 </div>
   </div>
 </header>
-<aside id="pocket" aria-label="Scout assistant" hidden>
- <section id="pcard" hidden>
-  <div id="ptop">
-   <button type="button" id="phome" aria-label="Focus Scout field" title="Focus Scout field"></button>
-   <form id="pbar">
-    <input type="text" id="pinput" aria-label="Ask Scout or leave a note" maxlength="480" autocomplete="off" placeholder="Ask Scout…" enterkeyhint="send">
-    <button type="button" id="pmic" aria-label="Speak to Scout" aria-pressed="false"></button>
-    <button type="submit" id="psend" aria-label="Send to Scout" hidden></button>
-   </form>
-   <button type="button" id="pclose" aria-label="Minimize Scout" title="Minimize Scout"></button>
+<aside id="pocket" aria-label="Scout" hidden>
+ <section id="pcard" class="card float" hidden>
+  <header id="phead">
+   <span id="pcrest" aria-hidden="true"></span>
+   <div id="ptitle">
+    <b id="pname">Scout</b>
+    <small id="pdate"></small>
+   </div>
+   <button type="button" id="pclose" aria-label="Close Scout" title="Close Scout"></button>
+  </header>
+  <div id="psubj" data-hook="scout-subject" hidden>
+   <i id="psubjColor" aria-hidden="true"></i>
+   <b id="psubjName"></b>
+   <button type="button" id="psubjClear" aria-label="Not about this" title="Not about this"></button>
   </div>
-  <div id="psheet" hidden>
-  <div id="pbody" tabindex="-1" aria-live="polite"></div>
+  <div id="pscroll">
+   <div id="phist" data-hook="scout-history" hidden></div>
+   <div id="pbody" tabindex="-1" aria-live="polite"></div>
+   <div id="ppills" data-hook="scout-pills" hidden></div>
   </div>
+  <div id="psuggest" data-hook="scout-suggest" hidden></div>
+  <form id="pbar">
+   <input type="text" id="pinput" aria-label="Ask Scout" maxlength="480" autocomplete="off" placeholder="Ask Scout" enterkeyhint="send">
+   <button type="button" id="pmic" aria-label="Speak to Scout" aria-pressed="false"></button>
+   <button type="submit" id="psend" aria-label="Send to Scout" hidden></button>
+  </form>
  </section>
 </aside>
 
@@ -382,6 +394,10 @@
 <script src="js/rivernav.js"></script>
 <script src="js/riverwalk.js"></script>
 <script src="js/walkview.js"></script>
+<script src="js/walkplants.js"></script>
+<script src="js/walkwater.js"></script>
+<script src="js/walkfinds.js"></script>
+<script src="js/walkweek.js"></script>
 <script src="js/find.js"></script>
 <script src="js/crewsheet.js"></script>
 <script src="js/invite.js"></script>
