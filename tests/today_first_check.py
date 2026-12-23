@@ -1155,6 +1155,312 @@ def run(pw):
           rev25["view"] == "seeds" and not rev25["phone"] and any(v in rev25["panel"] for v in ("Sable Gold", "Sable Sprite", "Meadow Tide", "Kestrel Dawn", "Copper Drift")), rev25)
     b25.close()
 
+    # ── #777: Seeds used preview matches stock deduction (card, panel, grams, phone 390/430 px, multi-planting share, late, cancel, reload, Undo, take-back) ──
+    b777, p777 = open_page(pw, 1280, 900, phone=False, when=(2, 17))
+    wait_until(p777, "!!S.plan.seedInventory || S.inventoryRead === 'ready'", timeout=15000)
+    settle(p777)
+    # Desktop expanded sowing row does NOT show Adjust seed used
+    p777.locator('[data-hook="tasks-row"][data-line="batch:p0001|2027-03-17"] [data-hook="tasks-open"]').click()
+    settle(p777)
+    desk_adj = js(p777, "return hooks('tasks-adjust-seed').length;")
+    check("#777: desktop Tasks expanded sowing row does not show Adjust seed used", desk_adj == 0, desk_adj)
+
+    # Card on Marsh Spire p0001 (100 on hand, 80 planned): blank, Use planned 80, -5, 2.5, 0, 40, reload, Undo, take-back
+    js(p777, "LRFCard.turn(true); A.setView('map'); A.select({ type: 'planting', id: 'p0001' }); return null;")
+    settle(p777)
+    if not js(p777, "const r = document.querySelector('[data-hook=\"card-row\"][data-row=\"work\"]'); return !!r && r.classList.contains('open');"):
+        p777.locator('[data-hook="card-row"][data-row="work"] .card-row-head').click()
+        settle(p777)
+    card777 = js(p777, """const inp = hook('card-sow-quantity'), rec = hook('card-sow-record'), planBtn = hook('card-sow-planned'), note = () => (hook('card-sow-note') || {}).textContent || '';
+      const set = v => { inp.value = v; inp.dispatchEvent(new Event('input', { bubbles: true })); };
+      const init = { val: inp.value, note: note(), dis: rec.disabled, ph: planBtn.hidden };
+      set(''); const blank = { note: note(), dis: rec.disabled, ph: planBtn.hidden, pt: planBtn.textContent };
+      planBtn.click(); const usedPlan = { val: inp.value, note: note(), dis: rec.disabled, ph: planBtn.hidden };
+      set('-5'); const neg = { note: note(), dis: rec.disabled, ph: planBtn.hidden };
+      set('2.5'); const frac = { note: note(), dis: rec.disabled, ph: planBtn.hidden };
+      set('0'); const zero = { note: note(), dis: rec.disabled };
+      set('40'); const forty = { note: note(), dis: rec.disabled };
+      return { init, blank, usedPlan, neg, frac, zero, forty };""")
+    check("#777 card: blank disables Sown on and offers Use planned 80; -5 and 2.5 disabled; 0 and 40 match stock preview",
+          card777["init"]["val"] == "80" and not card777["init"]["dis"] and card777["init"]["ph"]
+          and card777["blank"]["dis"] and not card777["blank"]["ph"] and card777["blank"]["pt"] == "Use planned 80"
+          and "Type the seed used, or use the planned 80" in card777["blank"]["note"]
+          and card777["usedPlan"]["val"] == "80" and not card777["usedPlan"]["dis"] and card777["usedPlan"]["ph"]
+          and card777["neg"]["dis"] and card777["neg"]["ph"] and card777["frac"]["dis"] and card777["frac"]["ph"]
+          and not card777["zero"]["dis"] and "100 seeds left after this" in card777["zero"]["note"]
+          and not card777["forty"]["dis"] and "60 seeds left after this" in card777["forty"]["note"], card777)
+
+    # Record 40 via card calendar, verify 60 left, take back -> 100, record 0 -> 100, Undo -> 100
+    p777.locator('[data-hook="card-sow-record"]').click()
+    settle(p777)
+    p777.locator('[data-hook="card-cal-day"][data-day="2027-03-17"]').click()
+    settle(p777)
+    c40_left = js(p777, "const s = LRFSeedLib.sowing(S.engine, S.engine.planting('p0001')); return { done: s.done, onHand: (A.stockNow()[s.key + '|seeds'] || {}).onHand };")
+    p777.locator('[data-hook="card-sow-back"]').click()
+    settle(p777)
+    c40_back = js(p777, "const s = LRFSeedLib.sowing(S.engine, S.engine.planting('p0001')); return { done: s.done, onHand: (A.stockNow()[s.key + '|seeds'] || {}).onHand };")
+    check("#777 card: recording 40 leaves 60 on hand and Take it back returns 40 -> 100",
+          c40_left["done"] == "2027-03-17" and c40_left["onHand"] == 60 and c40_back["done"] is None and c40_back["onHand"] == 100, [c40_left, c40_back])
+
+    # Details panel form: blank, Use planned 80, -5, 2.5, 0, 40, Record, Undo
+    js(p777, "LRFCard.turn(false); A.select({ type: 'planting', id: 'p0001' }); return null;")
+    settle(p777)
+    panel777 = js(p777, """const box = document.querySelector('[data-sowing="p0001"]');
+      const inp = box.querySelector('[data-sow="quantity"]'), rec = box.querySelector('[data-sow="record"]'), planBtn = hook('sow-use-planned'), note = () => (box.querySelector('[data-sow="note"]') || {}).textContent || '';
+      const set = v => { inp.value = v; inp.dispatchEvent(new Event('input', { bubbles: true })); };
+      set(''); const blank = { note: note(), dis: rec.disabled, ph: planBtn.hidden, pt: planBtn.textContent };
+      planBtn.click(); const restored = { val: inp.value, dis: rec.disabled, ph: planBtn.hidden };
+      set('-5'); const negDis = rec.disabled;
+      set('2.5'); const fracDis = rec.disabled;
+      set('0'); rec.click();
+      const s0 = LRFSeedLib.sowing(S.engine, S.engine.planting('p0001'));
+      const after0 = { done: s0.done, onHand: (A.stockNow()[s0.key + '|seeds'] || {}).onHand };
+      A.undo();
+      const box2 = document.querySelector('[data-sowing="p0001"]'), inp2 = box2.querySelector('[data-sow="quantity"]'), rec2 = box2.querySelector('[data-sow="record"]');
+      inp2.value = '40'; inp2.dispatchEvent(new Event('input', { bubbles: true })); rec2.click();
+      const after40 = { done: LRFSeedLib.sowing(S.engine, S.engine.planting('p0001')).done, onHand: (A.stockNow()[s0.key + '|seeds'] || {}).onHand };
+      A.undo();
+      const afterUndo = (A.stockNow()[s0.key + '|seeds'] || {}).onHand;
+      return { blank, restored, negDis, fracDis, after0, after40, afterUndo };""")
+    check("#777 panel: blank disables Record with Use planned 80; -5/2.5 disabled; 0 leaves 100; 40 leaves 60; Undo restores 100",
+          panel777["blank"]["dis"] and not panel777["blank"]["ph"] and panel777["blank"]["pt"] == "Use planned 80"
+          and "Type the seed used, or use the planned 80" in panel777["blank"]["note"]
+          and panel777["restored"]["val"] == "80" and not panel777["restored"]["dis"] and panel777["restored"]["ph"]
+          and panel777["negDis"] and panel777["fracDis"]
+          and panel777["after0"]["done"] == "2027-03-17" and panel777["after0"]["onHand"] == 100
+          and panel777["after40"]["done"] == "2027-03-17" and panel777["after40"]["onHand"] == 60
+          and panel777["afterUndo"] == 100, panel777)
+
+    # Grams on card & panel (turn p0472 live tray into gram-weighed microgreen with 10 g on hand, 12.5 g planned)
+    gram777 = js(p777, """const p0 = S.engine.planting('p0472'), crop = S.plan.crops.find(x => x.id === p0.cropId);
+      A.commit('gram check', [{ kind: 'crop', before: crop, after: { ...crop, liveSow: { how: 'open' }, seedG: 12.5 } }], { unchecked: true });
+      const s = LRFSeedLib.sowing(S.engine, S.engine.planting('p0472'));
+      A.editStock('gram lot', (lib, ctx) => LRFSeedLib.addLot(lib, { key: s.key, unit: 'g', quantity: 10, status: 'usable', year: 2026 }, ctx), 'gram');
+      LRFCard.turn(false); A.select({ type: 'planting', id: 'p0472' });
+      const box = document.querySelector('[data-sowing="p0472"]'), inp = box.querySelector('[data-sow="quantity"]'), rec = box.querySelector('[data-sow="record"]'), note = () => (box.querySelector('[data-sow="note"]') || {}).textContent || '';
+      const set = v => { inp.value = v; inp.dispatchEvent(new Event('input', { bubbles: true })); };
+      set(''); const blankNote = note(), blankDis = rec.disabled;
+      set('2.5'); const okNote = note(), okDis = rec.disabled;
+      rec.click();
+      const left = (A.stockNow()[s.key + '|g'] || {}).onHand;
+      A.undo(); A.undo(); A.undo();
+      return { unit: s.stockUnit, blankNote, blankDis, okNote, okDis, left };""")
+    check("#777 grams: 2.5 g previews 7.5 g left and deducts 2.5 g cleanly while blank is disabled",
+          gram777["unit"] == "g" and gram777["blankDis"] and "Type the seed used" in gram777["blankNote"]
+          and not gram777["okDis"] and "7.5 g left after this" in gram777["okNote"] and abs(gram777["left"] - 7.5) < 1e-6, gram777)
+    b777.close()
+
+    # Phone widths (390 px and 430 px) on March 17: Adjust seed used, Cancel, blank, 0, 40, reload, Undo, take-back, round tick, late calendar, two-planting share (25)
+    for w777 in (390, 430):
+        bp, pp = open_page(pw, w777, 844, phone=True, when=(2, 17))
+        wait_until(pp, "!!S.plan.seedInventory || S.inventoryRead === 'ready'", timeout=15000)
+        settle(pp)
+        # Round tick still records planned 80 immediately; Undo restores 100
+        pp.locator('[data-hook="tasks-row"][data-line="batch:p0001|2027-03-17"] [data-hook="tasks-tick"]').click()
+        settle(pp)
+        rt = js(pp, "const s = LRFSeedLib.sowing(S.engine, S.engine.planting('p0001')); return { done: s.done, onHand: (A.stockNow()[s.key + '|seeds'] || {}).onHand };")
+        js(pp, "A.undo(); return null;")
+        settle(pp)
+        check(f"#777 phone {w777} px: round tick still records planned 80 at once and Undo restores 100",
+              rt["done"] == "2027-03-17" and rt["onHand"] == 20 and js(pp, "const s = LRFSeedLib.sowing(S.engine, S.engine.planting('p0001')); return (A.stockNow()[s.key + '|seeds'] || {}).onHand;") == 100, rt)
+
+        # Open row -> Adjust seed used -> verify blank, Use planned 80, -5, 2.5, 0, Cancel, then 40 -> Record
+        pp.locator('[data-hook="tasks-row"][data-line="batch:p0001|2027-03-17"] [data-hook="tasks-open"]').click()
+        settle(pp)
+        pp.locator('[data-hook="tasks-adjust-seed"]').click()
+        settle(pp)
+        ph777 = js(pp, """const inp = hook('tasks-seed-input'), unit = (hook('tasks-seed-unit') || {}).textContent || '', rec = hook('tasks-seed-record'), plan = hook('tasks-seed-planned'), note = () => (hook('tasks-seed-note') || {}).textContent || '';
+          const set = v => { inp.value = v; inp.dispatchEvent(new Event('input', { bubbles: true })); };
+          const wide = [...document.querySelectorAll('#swWrap *')].filter(el => el.getClientRects().length && el.getBoundingClientRect().right > document.documentElement.clientWidth + 1).length;
+          const init = { val: inp.value, unit, note: note(), dis: rec.disabled, ph: plan.hidden, wide };
+          set(''); const blank = { note: note(), dis: rec.disabled, ph: plan.hidden, pt: plan.textContent };
+          plan.click(); const backPlan = { val: inp.value, dis: rec.disabled, ph: plan.hidden };
+          set('-5'); const negDis = rec.disabled;
+          set('2.5'); const fracDis = rec.disabled;
+          set('0'); const zeroNote = note(), zeroDis = rec.disabled;
+          return { init, blank, backPlan, negDis, fracDis, zeroNote, zeroDis };""")
+        pp.locator('[data-hook="tasks-seed-cancel"]').click()
+        settle(pp)
+        after_cancel = js(pp, "const s = LRFSeedLib.sowing(S.engine, S.engine.planting('p0001')); return { closed: !hook('tasks-seed-adjust'), done: s.done, onHand: (A.stockNow()[s.key + '|seeds'] || {}).onHand };")
+        check(f"#777 phone {w777} px: Adjust seed used shows unit, handles blank/Use planned 80/-5/2.5/0 cleanly without overflow, and Cancel saves nothing",
+              ph777["init"]["val"] == "80" and ph777["init"]["unit"] == "seeds" and ph777["init"]["wide"] == 0
+              and ph777["blank"]["dis"] and not ph777["blank"]["ph"] and ph777["blank"]["pt"] == "Use planned 80"
+              and "Type the seed used, or use the planned 80" in ph777["blank"]["note"]
+              and ph777["backPlan"]["val"] == "80" and not ph777["backPlan"]["dis"]
+              and ph777["negDis"] and ph777["fracDis"] and not ph777["zeroDis"] and "100 seeds left after this" in ph777["zeroNote"]
+              and after_cancel["closed"] and after_cancel["done"] is None and after_cancel["onHand"] == 100, [ph777, after_cancel])
+
+        # An amount still in the open box holds the round tick (another amount, blank, not valid); the plan's own keeps one press
+        pp.locator('[data-hook="tasks-adjust-seed"]').click()
+        settle(pp)
+        HELD = """const s = LRFSeedLib.sowing(S.engine, S.engine.planting('p0001')), inp = hook('tasks-seed-input');
+          return { done: s.done || null, onHand: (A.stockNow()[s.key + '|seeds'] || {}).onHand, box: inp ? inp.value : null, focus: !!inp && document.activeElement === inp, cal: !$('tkPop').hidden, said: $('toast').classList.contains('show') && !!$('toast').textContent };"""
+        tick777 = '[data-hook="tasks-row"][data-line="batch:p0001|2027-03-17"] [data-hook="tasks-tick"]'
+        held = []
+        for typed in ("40", "", "-5", "80"):
+            pp.locator('[data-hook="tasks-seed-input"]').fill(typed)
+            js(pp, "document.activeElement.blur(); $('toast').classList.remove('show'); $('toast').textContent = ''; return null;")
+            pp.locator(tick777).click()
+            settle(pp)
+            held.append({"typed": typed, **js(pp, HELD)})
+            if held[-1]["done"]: break
+        check(f"#777 phone {w777} px: the round tick waits while the open box holds another amount, blank or -5",
+              len(held) == 4 and all(h["done"] is None and h["onHand"] == 100 and h["box"] == h["typed"] and h["focus"] and h["said"] and not h["cal"] for h in held[:3]), held)
+        check(f"#777 phone {w777} px: with the box holding the planned 80 the round tick records it at one press",
+              len(held) == 4 and held[3]["done"] == "2027-03-17" and held[3]["onHand"] == 20, held)
+        if held[-1]["done"]:
+            js(pp, "A.undo(); return null;")
+            settle(pp)
+        if pp.locator('[data-hook="tasks-seed-cancel"]').count():
+            pp.locator('[data-hook="tasks-seed-cancel"]').click()
+            settle(pp)
+        if not pp.locator('[data-hook="tasks-adjust-seed"]').count():
+            pp.locator('[data-hook="tasks-row"][data-line="batch:p0001|2027-03-17"] [data-hook="tasks-open"]').click()
+            settle(pp)
+
+        # Record 40 on phone, verify reload (when persistent), Undo, and take-back
+        pp.locator('[data-hook="tasks-adjust-seed"]').click()
+        settle(pp)
+        pp.locator('[data-hook="tasks-seed-input"]').fill("40")
+        pp.locator('[data-hook="tasks-seed-record"]').click()
+        settle(pp)
+        ph40 = js(pp, "const s = LRFSeedLib.sowing(S.engine, S.engine.planting('p0001')); return { done: s.done, onHand: (A.stockNow()[s.key + '|seeds'] || {}).onHand };")
+        if js(pp, "return A.storage() !== 'memory';"):
+            wait_until(pp, "(($('saveState') || {}).dataset || {}).state === 'saved'", timeout=10000)
+            pp.reload()
+            pp.wait_for_function("window.LRFApp && LRFApp.state.ready && (!!LRFApp.state.plan.seedInventory || LRFApp.state.inventoryRead === 'ready')", timeout=20000)
+            ph40_rel = js(pp, "const s = LRFSeedLib.sowing(S.engine, S.engine.planting('p0001')); return { done: s.done, onHand: (A.stockNow()[s.key + '|seeds'] || {}).onHand };")
+            check(f"#777 phone {w777} px: reload preserves 40 seeds used and 60 remaining", ph40_rel["done"] == "2027-03-17" and ph40_rel["onHand"] == 60, ph40_rel)
+            # Take back via takeBackSowings restores 100
+            js(pp, "A.takeBackSowings(['p0001']); return null;")
+            settle(pp)
+            ph40_tb = js(pp, "const s = LRFSeedLib.sowing(S.engine, S.engine.planting('p0001')); return { done: s.done, onHand: (A.stockNow()[s.key + '|seeds'] || {}).onHand };")
+            check(f"#777 phone {w777} px: take-back after reload returns exact 40 -> 100", ph40_tb["done"] is None and ph40_tb["onHand"] == 100, ph40_tb)
+        else:
+            check(f"#777 phone {w777} px: recording 40 leaves 60 on hand", ph40["done"] == "2027-03-17" and ph40["onHand"] == 60, ph40)
+            js(pp, "A.undo(); return null;")
+            settle(pp)
+            check(f"#777 phone {w777} px: Undo restores 100 on hand", js(pp, "const s = LRFSeedLib.sowing(S.engine, S.engine.planting('p0001')); return (A.stockNow()[s.key + '|seeds'] || {}).onHand;") == 100)
+        bp.close()
+
+    # Multi-planting row (batch:p0043|2027-03-14, Dapple Brook cabbage: p0043=39 + p0084=123) sharing 25 as whole seeds + late calendar check on March 18
+    bm, pm = open_page(pw, 390, 844, phone=True, when=(2, 18))
+    wait_until(pm, "!!S.plan.seedInventory || S.inventoryRead === 'ready'", timeout=15000)
+    settle(pm)
+    js(pm, """const k = 'v:v_named_q3r895';
+      A.editStock('Dapple Brook 100', (lib, ctx) => {
+        let next = lib;
+        for (const l of LRFSeedLib.lotsFor(next, k)) next = LRFSeedLib.deleteLot(next, l.id, ctx);
+        return LRFSeedLib.addLot(next, { key: k, unit: 'seeds', quantity: 100, status: 'usable', year: 2026 }, ctx);
+      }, 'Dapple Brook');
+      if (lateLine('nursery').getAttribute('aria-expanded') !== 'true') lateLine('nursery').click();
+      return null;""")
+    settle(pm)
+    pm.locator('[data-hook="tasks-row"][data-line="batch:p0043|2027-03-14"] [data-hook="tasks-open"]').click()
+    settle(pm)
+    pm.locator('[data-hook="tasks-adjust-seed"]').click()
+    settle(pm)
+    pm.locator('[data-hook="tasks-seed-input"]').fill("25")
+    pm.locator('[data-hook="tasks-seed-record"]').click()
+    settle(pm)
+    # Late sowing opens calendar first; Escape cancels cleanly
+    cal_open = js(pm, "return !$('tkPop').hidden && $('tkPop').textContent.includes('When was it done?') && $('tkPop').textContent.includes('25 seeds used');")
+    pm.keyboard.press("Escape")
+    settle(pm)
+    after_esc = js(pm, "return (A.stockNow()['v:v_named_q3r895|seeds'] || {}).onHand;")
+    # Record again and pick Today -> 6 + 19 = 25 whole seeds, 75 left; Undo restores 100
+    pm.locator('[data-hook="tasks-seed-record"]').click()
+    settle(pm)
+    pm.locator('#tkPop [data-hook="tasks-quick"]').click()
+    settle(pm)
+    shared = js(pm, """const u = id => ((S.engine.planting(id).workflow || {}).seedUse || []).reduce((n, x) => n + x.quantity, 0);
+      return { q1: u('p0043'), q2: u('p0084'), left: (A.stockNow()['v:v_named_q3r895|seeds'] || {}).onHand };""")
+    js(pm, "A.undo(); return null;")
+    settle(pm)
+    shared_undo = js(pm, "return (A.stockNow()['v:v_named_q3r895|seeds'] || {}).onHand;")
+    check("#777 phone late + multi-planting: late sowing asks its day (Escape cancels), and 25 shares as 6 + 19 whole seeds leaving 75 (Undo -> 100)",
+          cal_open and after_esc == 100 and shared["q1"] == 6 and shared["q2"] == 19 and shared["left"] == 75 and shared_undo == 100,
+          {"cal_open": cal_open, "after_esc": after_esc, "shared": shared, "shared_undo": shared_undo})
+
+    def open_box(key, typed=None):
+        if not pm.locator('[data-hook="tasks-adjust-seed"]').count() or js(pm, "const r = hook('tasks-adjust-seed').closest('.tk-row'); return r.dataset.line;") != key:
+            pm.locator(f'[data-hook="tasks-row"][data-line="{key}"] [data-hook="tasks-open"]').click()
+            settle(pm)
+        if not pm.locator('[data-hook="tasks-seed-input"]').count():
+            pm.locator('[data-hook="tasks-adjust-seed"]').click()
+            settle(pm)
+        if typed is not None:
+            pm.locator('[data-hook="tasks-seed-input"]').fill(typed)
+    def press_all(key):
+        js(pm, "document.activeElement.blur(); $('toast').classList.remove('show'); $('toast').textContent = ''; return null;")
+        pm.locator(f'[data-hook="tasks-mark-all"][data-keys*="{key}"]').click()
+        settle(pm)
+        return js(pm, """const inp = hook('tasks-seed-input'), keys = JSON.parse(document.querySelector('[data-hook="tasks-mark-all"][data-keys*="' + arg + '"]')?.dataset.keys || '[]');
+          return { open: V.tasks().filter(t => keys.includes(t.key) && t.state === 'open').length, of: keys.length, box: inp ? inp.value : null, focus: !!inp && document.activeElement === inp, cal: !$('tkPop').hidden, said: $('toast').classList.contains('show') && !!$('toast').textContent };""", key)
+
+    # Today's Mark all done waits for another amount in an open box; with the plan's own, or the box closed, it is one press
+    today777 = "batch:p0042|2027-03-18"
+    open_box(today777)
+    plan777 = pm.locator('[data-hook="tasks-seed-input"]').input_value()
+    open_box(today777, str(int(plan777) + 1))
+    all_held = press_all(today777)
+    check("#777 phone: Mark all done waits while an open box holds another amount than the plan's",
+          all_held["of"] == 3 and all_held["open"] == 3 and all_held["box"] == str(int(plan777) + 1) and all_held["focus"] and all_held["said"] and not all_held["cal"], all_held)
+    # A tick on the row beside it leaves the box and its amount alone, so the box's own tick still waits
+    def tick_777(key):
+        pm.locator(f'[data-hook="tasks-row"][data-line={json.dumps(key)}] [data-hook="tasks-tick"]').first.click()
+    tick_777("batch:p0118|2027-03-18")
+    tick_777(today777)
+    settle(pm)
+    beside = js(pm, """const inp = hook('tasks-seed-input'); return { done: S.engine.planting('p0042').done?.sow || null, other: S.engine.planting('p0118').done?.sow || null, box: inp ? inp.value : null };""")
+    check("#777 phone: ticking another row keeps the typed amount, and the box's own tick still waits",
+          beside["done"] is None and beside["other"] == "2027-03-18" and beside["box"] == str(int(plan777) + 1), beside)
+    js(pm, "A.undo(); return null;")
+    settle(pm)
+    one_press = []
+    for how in ("planned", "closed"):
+        if how == "planned": open_box(today777, plan777)
+        js(pm, "$('toast').textContent = ''; return null;")
+        pm.locator(f'[data-hook="tasks-mark-all"][data-keys*="{today777}"]').click()
+        settle(pm)
+        one_press.append(js(pm, "return V.tasks().filter(t => ['batch:p0042|2027-03-18', 'batch:p0118|2027-03-18', 'batch:p0117|2027-03-18'].includes(t.key) && t.state === 'open').length;"))
+        js(pm, "A.undo(); return null;")
+        settle(pm)
+    check("#777 phone: Mark all done keeps its one press with the box holding the planned amount or closed", one_press == [0, 0], one_press)
+
+    # The Late group's Mark all done waits too, before its calendar opens
+    late777 = "batch:p0043|2027-03-14"
+    open_box(late777, "25")
+    late_held = press_all(late777)
+    check("#777 phone: the late Mark all done opens no calendar while an open box holds a typed amount",
+          not late_held["cal"] and late_held["box"] == "25" and late_held["focus"] and late_held["said"], late_held)
+    if late_held["cal"]:
+        pm.keyboard.press("Escape")
+        settle(pm)
+
+    # One planting of the shared row recorded elsewhere: a typed total (in the calendar or still in the box) is not put on the other
+    # p0084 (123 planned) is the one recorded: the row keeps its key, which is p0043's
+    js(pm, "A.editStock('Dapple Brook 100 more', (lib, ctx) => LRFSeedLib.addLot(lib, { key: 'v:v_named_q3r895', unit: 'seeds', quantity: 100, status: 'usable', year: 2026 }, ctx), 'Dapple Brook'); return null;")
+    settle(pm)
+    ELSEWHERE = "A.recordWork([{ id: 'p0084', kind: LRFSeedLib.sowing(S.engine, S.engine.planting('p0084')).kind }], { date: now }); return null;"
+    AFTER = "return { cal: !$('tkPop').hidden, box: !!hook('tasks-seed-input'), other: LRFSeedLib.sowing(S.engine, S.engine.planting('p0043')).done || null, onHand: (A.stockNow()['v:v_named_q3r895|seeds'] || {}).onHand };"
+    for where in ("calendar", "box"):
+        open_box(late777, "25")
+        if where == "calendar":
+            pm.locator('[data-hook="tasks-seed-record"]').click()
+            settle(pm)
+        js(pm, ELSEWHERE)
+        settle(pm)
+        gone = js(pm, AFTER)
+        check(f"#777 phone: a shared row's planting recorded elsewhere closes the {where} holding a typed total, and only that planting's 123 are taken",
+              not gone["cal"] and not gone["box"] and gone["other"] is None and gone["onHand"] == 77, gone)
+        if gone["cal"]:
+            pm.keyboard.press("Escape")
+            settle(pm)
+        js(pm, "A.undo(); return null;")
+        settle(pm)
+    bm.close()
+
 with sync_playwright() as pw:
     try: run(pw)
     except Exception as e: check("the check ran to its end", False, repr(e)[:600])
