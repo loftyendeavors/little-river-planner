@@ -1097,6 +1097,7 @@
         return wf;
       }
       const gone = new Set();
+      const remapped = new Map();
       const keptReplaces = new Map();
       const cleanRefs = list => (Array.isArray(list) ? list.filter(v => typeof v === 'string' && v.trim()).map(v => v.trim()) : []);
       for (const x of newMine) {
@@ -1106,6 +1107,7 @@
         }
         const [y] = leftTheirs.splice(idx, 1);
         gone.add(x.id);
+        remapped.set(x.id, y.id);
         const mergedRefs = [...new Set([...cleanRefs(y.replaces), ...cleanRefs(x.replaces)])].sort();
         if (mergedRefs.length) {
           keptReplaces.set(y.id, mergedRefs);
@@ -1118,7 +1120,33 @@
       const nextTests = wf.labTests
         .filter(x => !(isObj(x) && gone.has(x.id)))
         .map(x => (isObj(x) && keptReplaces.has(x.id) ? { ...x, replaces: keptReplaces.get(x.id) } : x));
-      return { ...wf, labTests: nextTests };
+      let nextWalks = wf.walks;
+      if (remapped.size && isObj(wf.walks)) {
+        let walksChanged = false;
+        const copyWalks = { ...wf.walks };
+        for (const [wKey, walk] of Object.entries(wf.walks)) {
+          if (!isObj(walk) || !isObj(walk.samples)) {
+            continue;
+          }
+          let samplesChanged = false;
+          const copySamples = { ...walk.samples };
+          for (const [sKey, smp] of Object.entries(walk.samples)) {
+            if (!isObj(smp) || typeof smp.testId !== 'string' || !remapped.has(smp.testId)) {
+              continue;
+            }
+            copySamples[sKey] = { ...smp, testId: remapped.get(smp.testId) };
+            samplesChanged = true;
+          }
+          if (samplesChanged) {
+            copyWalks[wKey] = { ...walk, samples: copySamples };
+            walksChanged = true;
+          }
+        }
+        if (walksChanged) {
+          nextWalks = copyWalks;
+        }
+      }
+      return nextWalks !== wf.walks ? { ...wf, labTests: nextTests, walks: nextWalks } : { ...wf, labTests: nextTests };
     };
     const out = { ...plan };
     if (isObj(wfOf(plan))) {

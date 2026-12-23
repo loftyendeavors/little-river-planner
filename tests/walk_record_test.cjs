@@ -1183,7 +1183,7 @@ check('#1091 tissue example: June 28 looks like low K waits 7 days with unchange
     readings: [{ analyte: 'Potassium', value: '2.8', unit: '%', range: [3.5, 5.0] }]
   }, farm);
   b = K.linkSample(b, A1, jul08, 'k-1', 't-umass-k', { at: `${jul08}T16:40:00.000Z` });
-  const sampleRow = b.walks[WALK_A_JUN28].samples['k-1'];
+  const sampleRow = b.walks[WALK_A_JUN28].samples['k-1|tissue'];
   const wait08 = K.openSamples(b, jul08);
   const stillOpenFind = K.openFinds(b, A1, jul12).some(f => f.find === 'k-1');
   const namedLowK = K.name(b, A1, jul08, 'k-1', { code: 'kDef', by: 'lab', at: `${jul08}T16:41:00.000Z` });
@@ -1205,6 +1205,33 @@ check('#1091 tissue example: June 28 looks like low K waits 7 days with unchange
   const kInRangeRefused = refused(() => K.name(bInRange, A1, jul08, 'k-1', { code: 'kDef', by: 'lab' }));
   const diseaseViaTissueRefused = refused(() => K.name(bInRange, A1, jul08, 'k-1', { code: 'bacterialCanker', by: 'lab' }));
   const lookAlikeMg = K.name(bInRange, A1, jul08, 'k-1', { code: 'yellowLower', by: 'lab', at: `${jul08}T16:51:00.000Z` });
+  // Printed lab forms like "Potassium (K)", "K (%)", "Total Nitrogen (N) (%)" are normalized; unrecognized analytes are refused.
+  let bPrintedOk = L.save(afterRemove, 't-printed-ok', {
+    kind: 'tissue', date: JUNE28, lab: 'UMass', gardenId: A1,
+    readings: [{ analyte: 'Potassium (K)', value: '4.2', unit: '%', range: [3.5, 5.0] }]
+  }, farm);
+  bPrintedOk = K.linkSample(bPrintedOk, A1, jul08, 'k-1', 't-printed-ok', { at: `${jul08}T16:52:00.000Z` });
+  let bUnitPctOk = L.save(afterRemove, 't-unit-ok', {
+    kind: 'tissue', date: JUNE28, lab: 'UMass', gardenId: A1,
+    readings: [{ analyte: 'K (%)', value: '4.2', range: [3.5, 5.0] }]
+  }, farm);
+  bUnitPctOk = K.linkSample(bUnitPctOk, A1, jul08, 'k-1', 't-unit-ok', { at: `${jul08}T16:53:00.000Z` });
+  let bPrintedLow = L.save(afterRemove, 't-printed-low', {
+    kind: 'tissue', date: JUNE28, lab: 'UMass', gardenId: A1,
+    readings: [{ analyte: 'Potassium (K)', value: '2.6', unit: '%', range: [3.5, 5.0] }]
+  }, farm);
+  bPrintedLow = K.linkSample(bPrintedLow, A1, jul08, 'k-1', 't-printed-low', { at: `${jul08}T16:54:00.000Z` });
+  let bUnrecognized = L.save(afterRemove, 't-unrec', {
+    kind: 'tissue', date: JUNE28, lab: 'UMass', gardenId: A1,
+    readings: [{ analyte: 'Potash', value: '4.2', unit: '%', range: [3.5, 5.0] }]
+  }, farm);
+  bUnrecognized = K.linkSample(bUnrecognized, A1, jul08, 'k-1', 't-unrec', { at: `${jul08}T16:55:00.000Z` });
+  const printedInRangeRefused = refused(() => K.name(bPrintedOk, A1, jul08, 'k-1', { code: 'kDef', by: 'lab' }));
+  const unitPctInRangeRefused = refused(() => K.name(bUnitPctOk, A1, jul08, 'k-1', { code: 'kDef', by: 'lab' }));
+  const printedLookAlikeOk = K.name(bPrintedOk, A1, jul08, 'k-1', { code: 'yellowLower', by: 'lab', at: `${jul08}T16:56:00.000Z` });
+  const printedLowOk = K.name(bPrintedLow, A1, jul08, 'k-1', { code: 'kDef', by: 'lab', at: `${jul08}T16:57:00.000Z` });
+  const unrecognizedKRefused = refused(() => K.name(bUnrecognized, A1, jul08, 'k-1', { code: 'kDef', by: 'lab' }));
+  const unrecognizedAltRefused = refused(() => K.name(bUnrecognized, A1, jul08, 'k-1', { code: 'yellowLower', by: 'lab' }));
   return [
     wait05.length === 1 && wait05[0].find === 'k-1' && wait05[0].kind === 'tissue' && wait05[0].days === 7
     && feedBase === feedWait && ciBefore.samples === undefined
@@ -1219,8 +1246,12 @@ check('#1091 tissue example: June 28 looks like low K waits 7 days with unchange
     && kInRangeRefused && diseaseViaTissueRefused
     && bInRange.walks[WALK_A_JUN28].problems['k-1'].code === 'kDef'
     && lookAlikeMg.walks[WALK_A_JUN28].problems['k-1'].code === 'yellowLower'
-    && lookAlikeMg.walks[WALK_A_JUN28].problems['k-1'].namedBy === 'lab',
-    { wait05, wait08, reopened, sampleRow, kInRangeRefused, diseaseViaTissueRefused }
+    && lookAlikeMg.walks[WALK_A_JUN28].problems['k-1'].namedBy === 'lab'
+    && printedInRangeRefused && unitPctInRangeRefused
+    && printedLookAlikeOk.walks[WALK_A_JUN28].problems['k-1'].code === 'yellowLower'
+    && printedLowOk.walks[WALK_A_JUN28].problems['k-1'].code === 'kDef'
+    && unrecognizedKRefused && unrecognizedAltRefused,
+    { wait05, wait08, reopened, sampleRow, kInRangeRefused, printedInRangeRefused, unitPctInRangeRefused, unrecognizedKRefused, unrecognizedAltRefused }
   ];
 });
 
@@ -1268,7 +1299,8 @@ check('#1091 disease example: bacterial canker? sent June 28, lab confirms July 
   ];
 });
 
-check('#1091 two devices: linking a lab test on one while adding a find on the other keeps both, lost sample fails verify, and shape/guard hold', () => {
+check('#1091 two devices: linking a lab test on one while adding a find on the other keeps both, tissue and disease samples on one find both stand, duplicate lab tests remap linked samples, lost sample fails verify, and shape/guard hold', () => {
+  const jul02 = '2027-07-02';
   const jul08 = '2027-07-08';
   const withFind = K.problem(BARE, A1, JUNE28, { id: 'k-m', code: 'kDef', places: [{ bedId: bedA2, spot: 'door' }], at: atB(9) });
   const start = K.sample(withFind, A1, JUNE28, { find: 'k-m', kind: 'tissue', lab: 'UMass', at: atB(9, 2) });
@@ -1278,7 +1310,7 @@ check('#1091 two devices: linking a lab test on one while adding a find on the o
   }, farm);
   phoneA = K.linkSample(phoneA, A1, jul08, 'k-m', 't-m-1', { at: `${jul08}T10:00:00.000Z` });
   const phoneB = K.problem(start, A1, JUNE28, { id: 'f-extra', code: 'thrips', places: [{ bedId: bedA3, spot: 'middle' }], at: atB(9, 10) });
-  const keepBoth = b => b.walks[WALK_A_JUN28].samples['k-m'].testId === 't-m-1'
+  const keepBoth = b => b.walks[WALK_A_JUN28].samples['k-m|tissue'].testId === 't-m-1'
     && Boolean(L.one(b, 't-m-1'))
     && b.walks[WALK_A_JUN28].problems['f-extra'].code === 'thrips'
     && K.openSamples(b, jul08).length === 0;
@@ -1304,29 +1336,73 @@ check('#1091 two devices: linking a lab test on one while adding a find on the o
   // Offline sample metadata edit never erases linked testId or disease answer in either time order.
   const metaLater = K.sample(start, A1, jul08, { find: 'k-m', kind: 'tissue', sampleName: 'House A bed 2', at: `${jul08}T11:00:00.000Z` });
   const metaEarlier = K.sample(start, A1, jul08, { find: 'k-m', kind: 'tissue', sampleName: 'House A bed 2', at: `${jul08}T09:30:00.000Z` });
-  const keepTissueBoth = b => b.walks[WALK_A_JUN28].samples['k-m'].testId === 't-m-1'
-    && b.walks[WALK_A_JUN28].samples['k-m'].sampleName === 'House A bed 2';
+  const keepTissueBoth = b => b.walks[WALK_A_JUN28].samples['k-m|tissue'].testId === 't-m-1'
+    && b.walks[WALK_A_JUN28].samples['k-m|tissue'].sampleName === 'House A bed 2';
   const tissueOrders = [
     bothWays(start, phoneA, metaLater, keepTissueBoth),
     bothWays(start, phoneA, metaEarlier, keepTissueBoth),
     bothWays(start, phoneA, metaLater, keepTissueBoth, asFile)
   ];
   const dStart = K.sample(K.problem(BARE, A1, JUNE28, { id: 'd-sync', code: 'bacterialCanker', places: [{ bedId: bedA4, spot: 'back' }], at: atB(9) }), A1, JUNE28, { find: 'd-sync', kind: 'disease', lab: 'UMass', at: atB(9, 2) });
-  const dAns = K.sampleAnswer(dStart, A1, '2027-07-02', 'd-sync', { code: 'bacterialCanker', on: '2027-07-02', note: 'Confirmed', at: '2027-07-02T10:00:00.000Z' });
-  const dMetaLater = K.sample(dStart, A1, '2027-07-02', { find: 'd-sync', kind: 'disease', lab: 'UMass Diagnostic', at: '2027-07-02T11:00:00.000Z' });
-  const dMetaEarlier = K.sample(dStart, A1, '2027-07-02', { find: 'd-sync', kind: 'disease', lab: 'UMass Diagnostic', at: '2027-07-02T09:30:00.000Z' });
-  const keepDiseaseBoth = b => b.walks[WALK_A_JUN28].samples['d-sync'].answer?.code === 'bacterialCanker'
-    && b.walks[WALK_A_JUN28].samples['d-sync'].lab === 'UMass Diagnostic';
+  const dAns = K.sampleAnswer(dStart, A1, jul02, 'd-sync', { code: 'bacterialCanker', on: jul02, note: 'Confirmed', at: `${jul02}T10:00:00.000Z` });
+  const dMetaLater = K.sample(dStart, A1, jul02, { find: 'd-sync', kind: 'disease', lab: 'UMass Diagnostic', at: `${jul02}T11:00:00.000Z` });
+  const dMetaEarlier = K.sample(dStart, A1, jul02, { find: 'd-sync', kind: 'disease', lab: 'UMass Diagnostic', at: `${jul02}T09:30:00.000Z` });
+  const keepDiseaseBoth = b => b.walks[WALK_A_JUN28].samples['d-sync|disease'].answer?.code === 'bacterialCanker'
+    && b.walks[WALK_A_JUN28].samples['d-sync|disease'].lab === 'UMass Diagnostic';
   const diseaseOrders = [
     bothWays(dStart, dAns, dMetaLater, keepDiseaseBoth),
     bothWays(dStart, dAns, dMetaEarlier, keepDiseaseBoth)
   ];
+  // Finding 1: tissue and disease samples on the same find coexist on one device and across two devices.
+  const bothKindsOneDevice = K.sample(start, A1, JUNE28, { find: 'k-m', kind: 'disease', lab: 'UMass', at: atB(9, 8) });
+  const openBothKinds = K.openSamples(bothKindsOneDevice, jul02, A1);
+  let devTissue = L.save(withFind, 't-both-1', {
+    kind: 'tissue', date: JUNE28, lab: 'UMass', gardenId: A1,
+    readings: [{ analyte: 'Potassium', value: '2.8', unit: '%', range: [3.5, 5.0] }]
+  }, farm);
+  devTissue = K.sample(devTissue, A1, JUNE28, { find: 'k-m', kind: 'tissue', lab: 'UMass', at: atB(9, 2) });
+  devTissue = K.linkSample(devTissue, A1, jul02, 'k-m', 't-both-1', { at: `${jul02}T09:00:00.000Z` });
+  let devDisease = K.sample(withFind, A1, JUNE28, { find: 'k-m', kind: 'disease', lab: 'UMass', at: atB(9, 5) });
+  devDisease = K.sampleAnswer(devDisease, A1, jul02, 'k-m', { code: 'septoria', on: jul02, note: 'Found septoria', at: `${jul02}T11:00:00.000Z` });
+  const keepBothKinds = b => b.walks[WALK_A_JUN28].samples['k-m|tissue']?.testId === 't-both-1'
+    && b.walks[WALK_A_JUN28].samples['k-m|disease']?.answer?.code === 'septoria'
+    && K.openSamples(b, jul02, A1).length === 0
+    && K.name(b, A1, jul02, 'k-m', { code: 'septoria', by: 'lab', at: `${jul02}T12:00:00.000Z` }).walks[WALK_A_JUN28].problems['k-m'].code === 'septoria'
+    && K.name(b, A1, jul02, 'k-m', { code: 'kDef', by: 'lab', at: `${jul02}T12:00:00.000Z` }).walks[WALK_A_JUN28].problems['k-m'].code === 'kDef';
+  const bothKindsMerged = [bothWays(withFind, devTissue, devDisease, keepBothKinds), bothWays(withFind, devTissue, devDisease, keepBothKinds, asFile)];
+  // Finding 2: merging identical lab tests entered on two phones remaps samples pointing at the dropped id in both orders.
+  let dupStart = K.problem(BARE, A1, JUNE28, { id: 'k-1', code: 'kDef', places: [{ bedId: bedA2, spot: 'door' }], at: atB(9) });
+  dupStart = K.problem(dupStart, A1, JUNE28, { id: 'k-2', code: 'kDef', places: [{ bedId: bedA3, spot: 'middle' }], at: atB(9, 1) });
+  dupStart = K.sample(dupStart, A1, JUNE28, { find: 'k-1', kind: 'tissue', lab: 'UMass', at: atB(9, 2) });
+  dupStart = K.sample(dupStart, A1, JUNE28, { find: 'k-2', kind: 'tissue', lab: 'UMass', at: atB(9, 3) });
+  const dupSheet = {
+    kind: 'tissue', date: JUNE28, lab: 'UMass', sampleName: 'House A leaf', gardenId: A1, bedIds: [bedA2],
+    readings: [{ analyte: 'Potassium (K)', value: '2.6', unit: '%', range: [3.5, 5.0] }]
+  };
+  let dupA = L.save(dupStart, 't-dup-a', dupSheet, farm);
+  dupA = K.linkSample(dupA, A1, jul08, 'k-1', 't-dup-a', { at: `${jul08}T10:00:00.000Z` });
+  let dupB = L.save(dupStart, 't-dup-b', dupSheet, farm);
+  dupB = K.linkSample(dupB, A1, jul08, 'k-2', 't-dup-b', { at: `${jul08}T10:05:00.000Z` });
+  const keepDupRemapped = b => {
+    if (!Array.isArray(b.labTests) || b.labTests.length !== 1) return false;
+    const survId = b.labTests[0].id;
+    const s1 = b.walks[WALK_A_JUN28].samples['k-1|tissue'];
+    const s2 = b.walks[WALK_A_JUN28].samples['k-2|tissue'];
+    return s1?.testId === survId && s2?.testId === survId
+      && K.openSamples(b, jul08, A1).length === 0
+      && K.name(b, A1, jul08, 'k-1', { code: 'kDef', by: 'lab', at: `${jul08}T11:00:00.000Z` }).walks[WALK_A_JUN28].problems['k-1'].namedBy === 'lab'
+      && K.name(b, A1, jul08, 'k-2', { code: 'kDef', by: 'lab', at: `${jul08}T11:00:00.000Z` }).walks[WALK_A_JUN28].problems['k-2'].namedBy === 'lab';
+  };
+  const dupMerged = [bothWays(dupStart, dupA, dupB, keepDupRemapped), bothWays(dupStart, dupA, dupB, keepDupRemapped, asFile)];
   return [
     merged.every(r => r[0]) && /samples/.test(lost)
     && tissueOrders.every(r => r[0]) && diseaseOrders.every(r => r[0])
+    && openBothKinds.length === 2 && openBothKinds.some(s => s.kind === 'tissue') && openBothKinds.some(s => s.kind === 'disease')
+    && bothKindsMerged.every(r => r[0])
+    && dupMerged.every(r => r[0])
     && shapeRes.every(r => !r.unknown.length && !r.wrong.length) && !guard(withBook(good)).length
     && notes.every(x => x.level === 'note') && ends.every(end => notes.some(x => x.where.endsWith(end))),
-    { merged, lost, tissueOrders, diseaseOrders, shapeRes, guardOk: guard(withBook(good)), notes }
+    { merged, lost, tissueOrders, diseaseOrders, openBothKinds, bothKindsMerged, dupMerged, shapeRes, guardOk: guard(withBook(good)), notes }
   ];
 });
 
