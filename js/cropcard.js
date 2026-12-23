@@ -534,7 +534,7 @@
     env.live = () => {};
     table = fitTable(list, show, press);
     const waiting = root.LRFCardScout.settle(C.H, bed);
-    foot = waiting ? h('div.gc-scout', { dataset: { hook: 'gc-scout', state: 'settle' } }, waiting) : suggestion(list, show, press);
+    foot = waiting ? h('div.gc-scout', { dataset: { hook: 'gc-scout', state: waiting.classList.contains('shut') ? 'waiting' : 'settle' } }, waiting) : suggestion(list, show, press);
     const card = shell([bareHead(bed, 'open'), lensLine(bed), h('div.gc-time', year.box, when), lieBox,
       list.length ? table.box : h('p.gc-none-fit', 'Too short for any crop on your list.'), foot, addRow], '');
     show(null, false);
@@ -546,7 +546,7 @@
     const ground = root.LRFCardBed.make(env, bed, null), waiting = root.LRFCardScout.settle(C.H, bed);
     return shell([bareHead(bed, 'empty'), lensLine(bed), h('div.gc-lie', ground.box),
       h('p.gc-none-fit', 'Nothing planted here yet. Drag a crop onto it.'),
-      waiting ? h('div.gc-scout', { dataset: { hook: 'gc-scout', state: 'settle' } }, waiting) : null], '');
+      waiting ? h('div.gc-scout', { dataset: { hook: 'gc-scout', state: waiting.classList.contains('shut') ? 'waiting' : 'settle' } }, waiting) : null], '');
   }
 
   /**

@@ -209,7 +209,7 @@ first kind.
 
 | Kind | What is listed | Where it opens |
 |---|---|---|
-| Needs you (counted) | Ground booked twice, or plantings longer than their bed | The Map, at its list of fixes, each said by Scout at the foot of its card |
+| Needs you (counted) | Ground booked twice, or plantings longer than their bed | The Map, at its list of fixes, each said by Scout at the foot of its card. Outside this walk a card says it in one line, with how many when there is more than one, and one press opens the mends in place |
 | | Seed no row can count | Seeds, with the lots shown in the panel as the thing picked |
 | When you have a minute (not counted) | Plantings with figures of their own | Crop data, at Check: one press for what changes nothing, and the window of what differs |
 | | Crop figures that want a look; yields not checked, and crops with no price; published guidance not yet used | Crop data, at Check |

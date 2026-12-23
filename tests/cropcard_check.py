@@ -301,6 +301,31 @@ def run(pw):
         page.wait_for_timeout(300)
         check("the walk over, the map's day is the one it found", js("return E.d2s(S.date)") == day, [day, js("return E.d2s(S.date)")])
 
+    # ── outside the walk: one line, so the card fits; its mends open by keyboard ──
+    page.set_viewport_size({"width": 1707, "height": 860})
+    tall = js("""const items = LRFPanels.settleItems(), seen = {};
+      for (const p of S.plan.plantings) { const r = read(p); if (r && eng.isSoilBed(r.b) && items.some(x => x.beds.includes(p.bedId)))
+        seen[p.bedId] = { id: p.id, n: Math.max(...items.filter(x => x.beds.includes(p.bedId)).map(x => x.mends.length * 100 + x.says.length)) }; }
+      return Object.values(seen).sort((a, b) => b.n - a.n).slice(0, 6).map(x => x.id);""")
+    over, shut = [], []
+    for one in tall:
+        pick("planting", one)
+        o = page.evaluate("""() => { const c = document.querySelector('.stage > .lrf-card:not(.leaving)');
+          return [c.scrollHeight - c.clientHeight, c.querySelectorAll('[data-hook="card-settle-mend"]').length, c.querySelectorAll('[data-hook="card-settle-open"]').length]; }""")
+        if o[0] > 1: over.append((one, o[0]))
+        shut.append(o[1:])
+    check("at 1707 x 860 the tallest cards with something to settle fit, their mends shut behind one press", tall and not over and all(x == [0, 1] for x in shut), [over, shut])
+    page.locator("[data-hook='card-settle-open']").first.focus()
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(300)
+    opened = js("""const m = document.querySelectorAll('[data-hook="card-settle-mend"]'); return [m.length, !!(document.activeElement && document.activeElement.closest('[data-hook="card-settle"]')), LRFCard.walking()];""")
+    check("by keyboard the line opens its mends in place, with the focus on them and no walk begun", opened[0] > 0 and opened[1] and not opened[2], opened)
+    pick("planting", tall[-1])
+    pick("planting", tall[0])
+    check("another pick shuts them again", page.locator("[data-hook='card-settle-mend']").count() == 0)
+    js("A.select(null)")
+    page.set_viewport_size({"width": WIDTH, "height": 960})
+
     # ── a window that only reads ──
     second = context.new_page()
     load(second)

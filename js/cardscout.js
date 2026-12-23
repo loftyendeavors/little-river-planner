@@ -163,10 +163,31 @@
   const act = (label, run, extra) => h('button.gc-act', { type: 'button', dataset: { hook: 'gc-act' }, onclick: run, ...extra }, label);
   const closer = (label, run) => h('button.gc-back', { type: 'button', 'aria-label': label, title: label, onclick: run }, '×');
 
-  /** "To settle 2 of 5", its sentence and its mends, where the bed has something to settle. Null where it has not. */
+  // outside a Loose ends walk, the pick whose mends were opened in place; another pick shuts them
+  let opened = null;
+  const picked = () => (App.state.sel ? `${App.state.sel.type}:${App.state.sel.id}` : '');
+  App.on('sel', () => { if (opened !== picked()) opened = null; });
+
+  /** What the bed has to settle: during a Loose ends walk its sentence and mends stand open; else one line that opens them. */
   function settle(H, bed) {
     const list = H.settleFor(bed.id);
     if (!list) return null;
+    if (H.walking() || opened === picked()) return mends(H, list);
+    const here = list.items.filter(i => i.beds.includes(bed.id)).length, says = list.items[list.at].says;
+    const line = h('section.gc-settle.shut', { dataset: { hook: 'card-settle' } },
+      h('p', { title: says, dataset: { hook: 'card-settle-says' } }, here > 1 ? [h('b', `${num(here)} to settle`), ' · '] : null, says),
+      act('Settle', () => {
+        opened = picked();
+        const full = mends(H, list), foot = line.closest('.gc-scout');
+        line.replaceWith(full);
+        if (foot) foot.dataset.state = 'settle';
+        const first = full.querySelector('button:not([hidden]):not(:disabled)');
+        if (first) first.focus();
+      }, { 'aria-expanded': 'false', dataset: { hook: 'card-settle-open' } }));
+    return line;
+  }
+  /** "To settle 2 of 5", its sentence and its mends one under the other. */
+  function mends(H, list) {
     const { items, at } = list, x = items[at];
     return h('section.gc-settle', { dataset: { hook: 'card-settle' } },
       h('div.gc-settle-head', h('b', { dataset: { hook: 'card-settle-count' } }, `To settle ${num(at + 1)} of ${num(items.length)}`),
@@ -273,7 +294,7 @@
     function rest() {
       const held = C.over && C.over.id === x.p.id ? C.over : null, waiting = !held && settle(H, x.r.b);
       face.onclick = ask;
-      state(waiting ? 'settle' : null);
+      state(waiting ? (waiting.classList.contains('shut') ? 'waiting' : 'settle') : null);
       if (waiting) return say(waiting);
       const n = held || notice(x, H);
       if (!n) return say(K.readOnly() ? null : h('button.gc-tell', { type: 'button', dataset: { hook: 'gc-tell' }, onclick: ask }, 'Tell Scout what to change'));

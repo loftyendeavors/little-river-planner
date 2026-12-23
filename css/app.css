@@ -8551,6 +8551,8 @@ button.gc-cell { cursor: pointer; } button.gc-cell:hover { background: var(--pap
 /* what is to settle, at the foot: its count, its sentence, its mends one under another */
 .gc-scout[data-state="settle"] { align-items: flex-start; }
 .gc-settle { flex: 1; min-width: 0; display: grid; gap: var(--space-8); }
+.gc-settle.shut { display: flex; align-items: center; gap: var(--space-12); }
+.gc-settle.shut p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gc-settle-head { display: flex; align-items: center; gap: var(--space-4); font-size: var(--type-13); }
 .gc-settle-head b { flex: 1; }
 .gc-settle p { font-size: var(--type-13); }

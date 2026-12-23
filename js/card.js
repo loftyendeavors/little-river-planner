@@ -1124,7 +1124,7 @@
   /** What the card is made of for what it holds: null where there is nothing to show (an opening or a waiting planting gone). */
   /** What the crop card (js/cropcard.js) asks of its host: the card's menus, calendar, walk and steps. */
   const host = {
-    draw: () => draw(), dots, cross, openCalendar, pickDay, plantingMenu, bedMenu, workBody, toCropData, spaceSelect, settleFor, walk, mend, openBedFromMap,
+    draw: () => draw(), dots, cross, openCalendar, pickDay, plantingMenu, bedMenu, workBody, toCropData, spaceSelect, settleFor, walking: () => walking, walk, mend, openBedFromMap,
     openings: bed => openingsFor(eng(), bed),
     canAdd: takesAdd,
     /** Today's form, on its own card. */
