@@ -8,6 +8,7 @@ His words on the first film, 2:56 pm: "love the general motion, but do a refinem
 |---|---|
 | `scout-guides-you-2.mp4` | 98 seconds, no sound. The copy with her voice is in ElevenLabs, flow `Cw7uIefFT5VIMmZHLKTC` |
 | `what-changed.png` | Her bar before and now, numbered, and her words before and now |
+| `progress-looks.png` | Three looks for how far along he is; the ring is in the film |
 | `story.png` | Ten whole phones, with the film's numbers |
 
 `python3 film.py film` renders the film (about three minutes), `film.py times` prints when each line starts, `boards.py` draws the boards.
@@ -18,9 +19,9 @@ His words on the first film, 2:56 pm: "love the general motion, but do a refinem
 - **Offering in the morning:** he answered with a joke and chose nothing. Drawn as recommended: one line on Today, and she is silent until pressed.
 
 ## What changed in the rules
-1. **Her bar, from the top:** her crest at 54 with her name and "Job 3 of 9, 1 left for later"; a pause key; the marks; what leads up to the question at 16; the question at 23, always right above the keys; the keys, 54 high.
-2. **Whose turn it is shows on her ring:** green and moving with her voice, blue while she listens, grey while she waits for a press. The words beside it say the same, so nothing hangs on color.
-3. **The marks:** green done, amber left for later, dark now. A wider gap is a new place.
+1. **Her bar, from the top:** her crest with a ring around it, 76 across; her name and "Job 3 of 9, 1 left for later"; a pause key; what leads up to the question at 16; the question at 23, always right above the keys; the keys, 54 high.
+2. **Whose turn it is shows as a glow outside the ring:** green and moving with her voice, blue while she listens, none while she waits for a press. The words beside it say the same, so nothing hangs on color.
+3. **The ring is the progress:** green for done, then amber for left for later, filling in 0.5 s as each job is answered. There is no line of marks. (His words, 3:05 pm: "I dont love the task progress bar for scout. can you restyle a more attractive version please?") `progress-looks.png` has the two looks not taken; which one stands is his to say.
 4. **What he said stands where the keys were,** as she heard it.
 5. **A key says what it does:** "Yes, sown", "Yes, save 22 lb".
 6. **She speaks in whole sentences:** first an answer to what he said ("Okay, they'll stay on your list"), then where they are going, then one question. A question makes sense without the screen.
@@ -36,7 +37,7 @@ A yes counts only after her question. The microphone is shut while she speaks. A
 ## For whoever builds it
 - Her answer starts 0.9 s after his last sound, what #1222 measured.
 - Ticking "Treated" is a job done, not a spray or release record.
-- With reduced motion on, the ring changes color and does not move.
+- With reduced motion on, the glow changes color and does not move.
 - A day said in an answer goes through the same review as a harvest's day (#1210).
 
 ## To settle at the unification

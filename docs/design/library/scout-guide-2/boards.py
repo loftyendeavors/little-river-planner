@@ -12,7 +12,7 @@ WORDS=[('Nine jobs today, two of them late. First, the Chameleon kale, three tra
 ('House A. Autopilot would let it warm two degrees more. That one needs your press.','Great. While you’re there, autopilot would like to let House A get 2° warmer before the vents open.','If you agree, press Accept.'),
 ('The lettuce, all 265?','On to the towers.','Did you pick all 265 heads of lettuce?'),
 ('Salanova planted out?','Nice work.','Is the new Salanova planted in Tower Row 2?')]
-CH=[('She’s larger, with a name','A green ring moves with her voice. Blue means it’s your turn.'),('“Job 3 of 9” in words','Before: nine thin marks and no number. A gap in the line is a new place.'),('The question stands out','What leads up to it is small. The question is large and sits right above the keys.'),('Your words, as she heard them','They show where the keys were. Before, a yes or a no didn’t show on the phone.'),('The keys say what they do','Larger too: 54 high, before 44.'),('A pause key','Before: no way to stop her partway.')]
+CH=[('You can see whose turn it is','A glow around her moves with her voice. Blue means it’s your turn.'),('The progress line is gone','The ring around her fills instead: green is done, amber is left for later. “Job 3 of 9” says it in words.'),('The question stands out','What leads up to it is small. The question is large and sits right above the keys.'),('Your words, as she heard them','They show where the keys were. Before, a yes or a no didn’t show on the phone.'),('The keys say what they do','Larger too: 54 high, before 44.'),('A pause key','Before: no way to stop her partway.')]
 CSS='''.b2{width:1840px;padding:48px;background:#fff;font:400 20px/28px "IS";color:#13241c}.b2 h1{font:640 50px/56px "IS";letter-spacing:-.028em;margin:0}.b2 h2{font:640 32px/38px "IS";letter-spacing:-.02em;margin:46px 0 18px}.b2 p{margin:8px 0 0;color:#43524a}
 .cols{display:grid;grid-template-columns:repeat(3,1fr);gap:22px 30px}.cell{background:#dfe7e2;border-radius:28px;padding:26px;position:relative;display:flex;align-items:flex-end;min-height:0}.cell img{width:100%;display:block;border-radius:40px;box-shadow:0 6px 22px rgb(19 36 28/.16)}.lab{font:640 20px/26px "IS";color:#52645a;margin:0!important}.lab.n{color:#1f6b41}
 .pn{position:absolute;width:40px;height:40px;border-radius:50%;background:#1f4fd1;color:#fff;font:700 21px/40px "IS";text-align:center;box-shadow:0 0 0 3px #fff}.ch{display:grid;grid-template-columns:repeat(3,1fr);gap:24px 30px;margin-top:30px}.ch div{position:relative;padding-left:56px}.ch .pn{left:0;top:0}.ch b{display:block;font-size:23px;line-height:30px}.ch span{color:#43524a}
@@ -29,7 +29,7 @@ async def main():
         ph=[]
         for t in sh:
             await g.evaluate(f'draw({t})');ph.append(b64(await g.locator('#ph').screenshot(omit_background=True)))
-        pins=[[(1,'left:14px;top:14px'),(2,'left:14px;top:118px'),(3,'right:14px;top:47%'),(5,'right:8px;bottom:42px'),(6,'right:8px;top:22px')],[(4,'right:8px;bottom:42px')],[]]
+        pins=[[(1,'left:14px;top:14px'),(2,'left:14px;top:108px'),(3,'right:14px;top:47%'),(5,'right:8px;bottom:42px'),(6,'right:8px;top:22px')],[(4,'right:8px;bottom:42px')],[]]
         cell=lambda im,ps=[]:f'<div class="cell"><img src="{im}">'+''.join(f'<i class="pn" style="{s}">{n}</i>' for n,s in ps)+'</div>'
         h='<h1>Scout’s bar, before and now</h1><p>Second drawing, December 23, 2026. The motion you liked stays. Thursday, July 8, from your plan; what was picked, found and late is made up.</p>'
         h+='<div class="cols" style="margin-top:34px">'+''.join(f'<p class="lab" style="font-size:24px;color:#13241c">{x}</p>' for x in('She asks','You answer','She needs your press'))+'</div>'
@@ -42,4 +42,4 @@ async def main():
         for n,x in(('what-changed',h),('story',s)):
             await c.set_content(f'<meta charset="utf-8"><style>{face}*{{box-sizing:border-box}}body{{margin:0;-webkit-font-smoothing:antialiased}}i{{font-style:normal}}{CSS}</style><div class="b2">{x}</div>');await c.wait_for_timeout(500);await c.locator('.b2').screenshot(path=f'{H}/{n}.png')
         await b1.close();await b2.close()
-asyncio.run(main())
+if __name__=='__main__':asyncio.run(main())
