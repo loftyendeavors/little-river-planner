@@ -1,6 +1,6 @@
 # Rating board 3: the working pages
 
-December 23, 2026. Still drawings of Tasks, Nursery and Seeds, for him to rate 1 to 5. **Questions 1 to 5 are drawn (25 drawings); 6 to 10 are drawn from what he rates.** The link: https://claude.ai/artifact/4xM8q9kmbdsMU1FPPL8w3k (private to him). Ratings save in that artifact's database, collection `ratings`: `db_list`, slug `2005bb62-29bc-4f03-b2ab-169eca1b2bbf`. When he has rated it they are filed here as `ratings.md`. Brief: project note `claude/board-3-brief-2026-12-23.md`.
+December 23, 2026. Still drawings of Tasks, Nursery and Seeds, for him to rate 1 to 5. **Questions 1 to 5 are drawn (25 drawings); 6 to 10 are drawn from what he rates.** The link: https://claude.ai/artifact/4xM8q9kmbdsMU1FPPL8w3k (private to him). Ratings save in that artifact's database, collection `ratings`: `db_list`, slug `2005bb62-29bc-4f03-b2ab-169eca1b2bbf`. **Rated the same day: `ratings.md`.** Brief: project note `claude/board-3-brief-2026-12-23.md`.
 
 ## What he said first (2:12 to 2:20 pm)
 
@@ -17,7 +17,7 @@ December 23, 2026. Still drawings of Tasks, Nursery and Seeds, for him to rate 1
 
 ## The questions
 
-1 how full a working list is · 2 the calendar bar · 3 a table with many columns · 4 counting the seed you have · 5 entering one figure. Still to draw: finding, grouping and sorting; opening one row; changing the plan and seeing what it does; a whole season on one page; empty, saved, undone, gone wrong; then whole pages.
+1 how full a working list is · 2 the calendar bar · 3 a table with many columns · 4 counting the seed you have · 5 entering one figure. Still to draw: the calendar bar again; finding, grouping and sorting; changing the plan and seeing what it does; a whole season on one page; empty, saved, undone, gone wrong; then whole pages of Nursery, Seeds and the seed count.
 
 ## Found on the way
 
