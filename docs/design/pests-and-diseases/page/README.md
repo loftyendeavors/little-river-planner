@@ -7,6 +7,7 @@ Drawn December 23, 2026, over the kept Climate round 7. **Not kept.** No app cod
 - 10:09 am: "I want to begin machine learning training data soon as the season, track / score it and then as it becomes more useful start to factor into our decision making model".
 - 10:10 am: "suggest only what materials I already use". 10:12 am: "beneficials should also be able to selected like materials I use and releases can be suggested".
 - 10:13 am: "I currently use cucumeris, swiirski, aphidoletes, orius. packets and live releases if outbreaks are detected". Read as sachets for standing cover, loose releases on a find.
+- 10:40 am: "it should also remind me when to do more release on intervals and when to order them".
 - 10:15 am, sprays: Endeavor, OSO, Conserve, Radiant ("Radiance"), Cease, DiPel, AgriPhage Tomato, BotaniGard 22WP or similar, Kocide 3000, MilStop, PyGanic 5.0.
 - 10:15 and 10:16 am: "ignore greenhouse use specifications", and "still include REI and PHI per product as clearly visible".
 
@@ -14,14 +15,15 @@ Drawn December 23, 2026, over the kept Climate round 7. **Not kept.** No app cod
 | Page | Holds |
 |---|---|
 | Coming weeks | All 52 threats: his 13 first, then the rest, then what is not now. A word, six weeks, one action with who and when. One picked: sentence, graph, action, the five answers apart, what he uses for it, its phone alert, Scout, "I found it" |
-| Releases and sprays | Cover by place, releases suggested, one form for both, the log, and what he uses with a switch on each |
+| Releases and sprays | Cover by place with what is planned, the day to order and the day to release, loose releases waiting on a find, one form for both, the log, and what he uses with a switch on each |
 | Alerts and learning | Each alert with how often it would have buzzed in 2026 and whether it was right; how the learning starts and earns its say |
 
 Two days, May 24 and August 21, 2027, on 2026's weather. The log's entries are made up and say so. Everything else is worked out from `docs/data/pests-and-diseases/` and the house readings.
 
 ## Rules added here, for `rules.md` once he keeps the page
 - **Suggested only from his list**, and only where the label or a source names that problem. A product with no days to harvest for food crops (Endeavor, Conserve) is suggested on flowers only. A crop that was not found on a label is marked "Check".
-- **Releases.** New sachets four weeks after the last (they feed mites out for 4 to 6 weeks; the figure is for cucumeris sachets, used for swirskii too). A loose release on a find. Not suggested: swirskii or Orius on tomatoes.
+- **Releases.** Each standing release has its own interval, 2 to 6 weeks, his to set, and stops two weeks before the crop comes out. It starts at four weeks (sachets feed mites out for 4 to 6 weeks; the figure is for cucumeris sachets, used for swirskii too). A loose release on a find. Not suggested: swirskii or Orius on tomatoes.
+- **Ordering.** A reminder comes 3 days before the release, a starting figure, his to set. Everything due within a week goes in one order: his 2026 supplier charged $34.95 shipping an order. An order is marked, never placed.
 - **Clashes said on the form:** BotaniGard, Radiant and PyGanic on Orius; Radiant on mites; copper within 4 days after AgriPhage; Radiant and Conserve as one group, two running at most; swirskii or cucumeris out where Aphidoletes would go.
 - **Learning.** Gather (every look, finds and clean ones) from the first sowing, January 18. Score each Monday's forecast beside the rules. Speak once it beats them on looks it had not seen. Count by one step of the level once it goes on beating them. The gates in numbers are not set: a proposal is 30 scored looks with 5 finds or more, his to turn.
 - **At most six looks are put on a walk by one press.** On these two days 30 or more threats ask for a look, too many for a 20 minute walk.
