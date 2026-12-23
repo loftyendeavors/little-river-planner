@@ -241,9 +241,10 @@ with sync_playwright() as pw:
         js(f"A.delayWork({IDS}.map(id => ({{ id, kind: 'potup' }})), '2027-05-18'); V.show('2027-05-21'); return null;"); wait(900)
         put = js(PLAN)
         delay("harden", "2027-05-14")
-        said = page.locator('[data-hook="tasks-said"]').all_text_contents()
-        check("potting order: hardening brought forward past potting up is refused on its row, and nothing changes",
-              js(PLAN) == put and len(said) == 1 and "Potting up is set for May 18. Move it first. Nothing changed." in said[0] and ".." not in said[0], said)
+        said = shown()
+        check("potting order: hardening brought forward past potting up is refused in the calendar, and nothing changes",
+              js(PLAN) == put and said and said["said"] == "Potting up is set for May 18. Move it first", said)
+        page.keyboard.press("Escape"); wait(500)
         # hardening skipped: planting out is what potting up has to come before
         js(f"A.skipWork({IDS}.map(id => ({{ id, kind: 'harden' }})), A.today()); V.show('2027-05-18'); return null;"); wait(900)
         delay("potup", "2027-05-29"); got = shown()
@@ -588,7 +589,7 @@ with sync_playwright() as pw:
     check("Escape leaves the calendar, and nothing is recorded", esc["pop"] and esc["scrim"] and esc["pending"] == 0 and esc["undo"] == mix["undo"], esc)
     if not esc["pop"]: js("$('tkPop').querySelector('[data-close]').click()"); wait(300)
     row(mix["sow"]["key"]).locator('[data-hook="tasks-delay"]').first.click(); wait(500); put = popup()
-    check("a task put off is offered today and the days after it: none before, and not the day it stands on", put and put["head"] == "Delay it to" and put["mode"] == "delay" and put["quick"].startswith("Tomorrow") and min(put["picks"]) == first["today"] and mix["sow"]["date"] not in put["picks"], put)
+    check("a task put off is offered today and the days after it: none before, and not the day it stands on", put and put["head"] == "Delay it to" and put["mode"] == "delay" and (put["quick"].startswith("Tomorrow") or "first day it fits" in put["quick"]) and min(put["picks"]) == first["today"] and mix["sow"]["date"] not in put["picks"], put)
     page.click("#tkPop [data-close]"); wait(300)
     cleared = js("return { pop: $('tkPop').hidden, scrim: $('tkScrim').hidden, pending: document.querySelectorAll('.tk-row.pending').length, undo: S.undo.length };")
     check("× leaves the calendar without doing anything", cleared["pop"] and cleared["scrim"] and cleared["pending"] == 0 and cleared["undo"] == mix["undo"], cleared)

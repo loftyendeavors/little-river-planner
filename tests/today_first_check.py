@@ -648,6 +648,8 @@ def run(pw):
         settle(page)
         js(page, "$('toast').classList.remove('show'); return null;")
         last0 = js(page, "return JSON.stringify(A.lastChange());")   # the message of the search's own Undo, put away: the answer looked for is the press's
+        # the calendar no longer offers a day the save refuses (#759, delay_fit_check.py), so it is told the day fits: the save checks again, and answers
+        js(page, "window.__ask = A.delayCheck; A.delayCheck = () => ({ ok: true, engine: S.engine, failed: [] }); return null;")
         dl = page.locator(f'[data-hook="tasks-row"][data-line={json.dumps(no["key"])}] [data-hook="tasks-delay"]')
         if dl.count():
             dl.first.click()
@@ -663,6 +665,7 @@ def run(pw):
               ans["here"] and ans["text"].startswith("Not delayed to " + js(page, "return short(plus(now, 1));") + ": ") and no["why"] in ans["text"] and "would overlap" in ans["text"] and ans["text"].endswith("Nothing changed."), ans)
         check("it is said once: on the row, in no message, and not kept as the last change for a panel to say again", ans["n"] == 1 and ans["toast"] == "" and ans["last"] == last0, {**ans, "was": last0})
         check("the answer lies over no control of its row", ans["tick"], ans)
+        js(page, "A.delayCheck = window.__ask; return null;")
         after = snap(page)
         check("nothing changed: the plan is as it was, the job is still late, and there is nothing new to undo", after["plan"] == before["plan"] and after["undo"] == before["undo"] and ans["still"] and ans["state"] == "open", {"undo": [before["undo"], after["undo"]], "state": ans["state"]})
         page.screenshot(path=str(shots / f"refused-{WIDTH}.png"))

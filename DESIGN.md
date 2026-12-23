@@ -136,6 +136,7 @@ inside a card or a table) and `--control-phone` (44, anything pressed on a phone
 - **A row**: a photograph 40 px square, a name over one line of detail, one word at the right. A variety's photograph stands
   wherever a variety is named.
 - **A date**: one calendar. It says what a day would move before the day is picked.
+- **A delay** (#759): the calendar asks the save's own checks first. A shortcut that would be refused is not shown (the first day that works stands in its place), a refused day saves nothing and names the crop in the way, and a day that changes the season's amounts, or that the save takes with the ground still booked twice, is said in one line and saved by its own button.
 - **A place a carried crop fits** (room for a crop): the opening lit white with a 1 px orange edge, and the planting drawn in
   it as the Timeline draws any planting, on the first day it can go. Everything else on the page at half strength.
 - **A sheet**: 520, 760 or 960 wide. A title, one sentence, the boxes, what the change will do. One foot: the way back at the
