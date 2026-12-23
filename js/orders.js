@@ -47,9 +47,12 @@
     }
     for (const h of app.harvestEntries()) {
       const p = eng.planting(h.plantingId);
-      if (!p || F.useOf(eng,p).personal || !h.marketable) continue;
-      const row = stockRow(eng,h);
-      if (mapped.get(row+'|'+h.unit) !== sku(h)) continue;
+      // the word on the pick, else what its planting says now: LRFForecast.pickUse, read through the `F` handed in
+      const word = h.use === 'personal' || h.use === 'commercial' ? h.use : null;
+      if (!(word ? word === 'commercial' : p && !F.useOf(eng,p).personal) || !h.marketable) continue;
+      const row = stockRow(eng,h), named = mapped.get(row+'|'+h.unit);
+      // a pick marked for sale still counts once nothing of its crop is grown for sale any more (#771)
+      if (named !== sku(h) && !(named === undefined && h.use === 'commercial')) continue;
       const d = new Date(h.date);
       d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+6)%7);
       const week = d.toISOString().slice(0,10);

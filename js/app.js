@@ -159,8 +159,14 @@
     if (!isSample()) ops = noted(ops);
     const prebuilt = options.prebuilt;
     const reuse = Boolean(prebuilt && ops === rawOps && prebuilt.basePlan === state.plan && prebuilt.plan && prebuilt.engine);
-    const plan = reuse ? prebuilt.plan : withOps(state.plan, ops, 'do');
-    const engine = reuse ? prebuilt.engine : E.create(plan, Lib);
+    let plan = reuse ? prebuilt.plan : withOps(state.plan, ops, 'do');
+    let engine = reuse ? prebuilt.engine : E.create(plan, Lib);
+    // a change of Grown for sale applies going forward (#771): picks it would reword are written as they read, in the same step
+    const kept = root.LRFForecast.keptPicks(state.plan, plan);
+    if (kept) {
+      const op = { kind: 'own', key: 'harvestEntries', before: plan.lrfNext.harvestEntries, after: kept };
+      ops = [...ops, op]; plan = withOps(plan, [op], 'do'); engine = E.create(plan, Lib);
+    }
     const no = options.unchecked ? null : Rails.refusal(state.engine, engine, touched(ops, engine));
     if (no) return refuse(refusalText(no, engine), options.quiet);
     const step = { label, ops };
@@ -255,12 +261,17 @@
     if (way.ops === step.ops) state.redo.push(step); else state.redo.length = 0;   // a step taken out part by part is not one to do again whole
     UI.syncToast();
     const twiceWas = state.joined ? save.bookedTwice(state.engine) : 0;   // counted only once another device's changes are in: before that a step cannot undo into taken ground
-    if (way.ops.length) adopt(withOps(state.plan, way.ops, 'undo'));
+    if (way.ops.length) adopt(keepPicks(withOps(state.plan, way.ops, 'undo')));
     clearGoneSelection();
     const more = state.joined ? Math.max(0, save.bookedTwice(state.engine) - twiceWas) : 0;
     if (more) { toast(`Undid: ${step.label}. Another device has planted that ground since: ${UI.num(more)} more to settle.`); return true; }
     if (!quiet) toast(way.kept ? `Undid: ${step.label}. ${way.kept} part${way.kept === 1 ? '' : 's'} of it stay${way.kept === 1 ? 's' : ''} as another device changed ${way.kept === 1 ? 'it' : 'them'}.` : `Undid: ${step.label}`);
     return true;
+  }
+  /** An Undo that changes a use rewords no pick either: one that arrived from another device since is written as it reads now. */
+  function keepPicks(plan) {
+    const kept = root.LRFForecast.keptPicks(state.plan, plan);
+    return kept ? { ...plan, lrfNext: { ...plan.lrfNext, harvestEntries: kept } } : plan;
   }
   function redo() {
     if (elsewhere()) { refuse(elsewhere()); return; }

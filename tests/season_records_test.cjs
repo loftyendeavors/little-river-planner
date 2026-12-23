@@ -79,6 +79,21 @@ one('a planting recorded before its planned start moves the first day with it', 
   const w = writer(withPlanting({ done: { field: before } }));
   assert.equal(w.pick(before), true);
 });
+one('a pick is written with what its planting was grown for that day', () => {
+  const sold = writer(farm), kept = writer(withPlanting({ use: 'personal' }));
+  sold.pick(start);
+  kept.pick(start);
+  assert.equal(sold.saved[0].at(-1).use, 'commercial');
+  assert.equal(kept.saved[0].at(-1).use, 'personal');
+});
+one('the restaurant sheet counts a pick marked for sale after nothing of its crop is, and no bare one', () => {
+  const Orders = require('../js/orders.js');
+  const plan = { ...farm, plantings: farm.plantings.map(p => ({ ...p, use: 'personal' })) }, engine = E.create(plan, Lib);
+  const rows = [{ id: 'a', plantingId: id, cropId: 'lettuce_head', date: '2027-06-02', unit: 'head', thing: '', marketable: 3, culls: 0, use: 'commercial' },
+    { id: 'b', plantingId: id, cropId: 'lettuce_head', date: '2027-06-02', unit: 'head', thing: '', marketable: 5, culls: 0 }];
+  const sheet = Orders.harvestOf({ state: { engine }, harvestEntries: () => rows }, global.LRFForecast);
+  assert.deepEqual(sheet.map(x => x.picked), [3000]);
+});
 one('an established stand has no first day', () => {
   const w = writer(withPlanting({ established: true }));
   assert.equal(w.pick('2026-12-18'), true);
@@ -115,4 +130,4 @@ one('the latest pick of a planting is its own, culls only included', () => {
   assert.equal(global.LRFWeek.lastPick(plan, id).date, '2027-06-04');
   assert.equal(global.LRFWeek.lastPick({}, id), null);
 });
-console.log(JSON.stringify({passed,of:25,failed:[]}));
+console.log(JSON.stringify({passed,of:27,failed:[]}));

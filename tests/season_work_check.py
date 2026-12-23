@@ -230,7 +230,7 @@ with sync_playwright() as pw:
         {...example,id:'check-form',thing:'check-form',name:'Earlier pack',marketable:50,culls:0},
         {...example,id:'check-unit',unit:'bunch',marketable:40,culls:0}]}]);
       A.setView('harvest');
-      return {week:col.key, firstWeek:weeks[0].key, cullWeek:weeks[1].key, emptyWeek:weeks[2].key,
+      return {source:source.id, week:col.key, firstWeek:weeks[0].key, cullWeek:weeks[1].key, emptyWeek:weeks[2].key,
         available:F.sendShown(F.sum(row.days,col.i0,col.i1),row.unit)};
     }""")
     hook("fc-buyers").click()
@@ -268,6 +268,59 @@ with sync_playwright() as pw:
     page.get_by_label("Demand week").select_option(sale["emptyWeek"])
     assert "No commercial harvest recorded" in comparison.inner_text()
     page.get_by_role("button",name="Cancel",exact=True).click()
+    # #771: a pick keeps what it was grown for when Grown for sale changes, rows saved without a mark among them
+    def picked():
+        hook("fc-buyers").click()
+        page.get_by_label("Demand product").select_option("basil|lb")
+        page.get_by_label("Demand week").select_option(sale["week"])
+        line = next(t for t in comparison.inner_text().splitlines() if "culls" in t or "No commercial" in t)
+        page.get_by_role("button",name="Cancel",exact=True).click()
+        return line
+    def marks():
+        return page.evaluate("Object.fromEntries(LRFApp.harvestEntries().map(x => [x.id, x.use || '']))")
+    def use(kind, ident, word):
+        assert page.evaluate("([k,i,w]) => !!LRFApp.setUse(k,[i],w)", [kind, ident, word])
+    before = picked()
+    def bare():   # the rows put in above as an older page saved them, with no word on them
+        return not any(word for ident, word in marks().items() if ident.startswith("check-basil-"))
+    assert bare(), "rows saved before this are left as they are until the setting changes"
+    bed = page.evaluate("id => LRFApp.state.engine.planting(id).bedId", sale["source"])
+    for kind, ident in [("bed", bed), ("planting", sale["source"])]:
+        use(kind, ident, "personal")
+        assert picked() == before, ["a change on the " + kind, before, picked()]
+        assert marks()["check-basil-first"] == "commercial" and marks()["check-basil-household"] == "", marks()
+        page.evaluate("LRFApp.undo()")
+        assert picked() == before and bare(), ["Undo", marks()]
+    use("planting", sale["source"], "personal")
+    assert page.evaluate("s => LRFApp.recordHarvest({id:'check-own-later',plantingId:s.source,date:s.week,thing:'',unit:'lb',marketable:2,culls:0})", sale)
+    assert marks()["check-own-later"] == "personal" and picked() == before, [marks(), picked()]
+    use("planting", sale["source"], "commercial")
+    assert marks()["check-own-later"] == "personal" and marks()["check-basil-first"] == "commercial" and picked() == before, [marks(), picked()]
+    with page.expect_download() as kept:
+        page.evaluate("LRFApp.exportBackup()")
+    again = browser.new_page()
+    again.goto(url)
+    again.wait_for_function("window.LRFApp?.state.ready")
+    assert again.evaluate("async b => LRFApp.importBackup(new File([b],'example.json',{type:'application/json'}),{quiet:true,asked:true})", Path(kept.value.path()).read_text())
+    held = again.evaluate("Object.fromEntries(LRFApp.harvestEntries().map(x => [x.id, x.use || '']))")
+    assert held["check-own-later"] == "personal" and held["check-basil-first"] == "commercial", held
+    again.close()
+    for _ in range(3):
+        page.evaluate("LRFApp.undo()")
+    assert picked() == before and bare(), ["Undo of the three", marks()]
+    # a bed switched here is kept over a loaded backup: the file's bare picks stay as the file reads them
+    older = json.loads(Path(kept.value.path()).read_text())
+    for row in older["lrfNextKeep"]["keep"]["harvestEntries"]:
+        row.pop("use", None)
+    kept_bed = browser.new_page()
+    kept_bed.goto(url)
+    kept_bed.wait_for_function("window.LRFApp?.state.ready")
+    assert kept_bed.evaluate("b => !!LRFApp.setUse('bed',[b],'personal')", bed)
+    assert kept_bed.evaluate("async b => LRFApp.importBackup(new File([b],'example.json',{type:'application/json'}),{quiet:true,asked:true})", json.dumps(older))
+    held = kept_bed.evaluate("s => [LRFForecast.useOfBed(LRFApp.state.engine, LRFApp.state.engine.bedOf(s)).use, LRFApp.harvestEntries().find(x => x.id === 'check-basil-first').use]", bed)
+    assert held == ["personal", "commercial"], held
+    kept_bed.close()
+    passed.append("A recorded pick keeps what it was grown for when Grown for sale changes, through Undo and a backup")
     page.evaluate("""() => {const A=LRFApp, before=A.state.plan.settings;
       A.commit('View previous calendar year',[{kind:'settings',before,after:{...before,year:2026}}]);}""")
     hook("fc-buyers").click()

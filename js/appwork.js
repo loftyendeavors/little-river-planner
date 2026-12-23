@@ -1052,8 +1052,7 @@
         if (!entry || entry.cropId !== cropId || entry.unit !== unit) continue;
         if ((entry.thing || '') !== (thing || '')) continue;
         if (typeof entry.date !== 'string' || entry.date < startStr || entry.date > endStr) continue;
-        const hp = eng.planting(entry.plantingId);
-        if (!hp || F.useOf(eng, hp).personal) continue;
+        if (F.pickUse(eng, entry) !== 'commercial') continue;
         total += posQty(entry.marketable);
       }
       return roundQty(total);

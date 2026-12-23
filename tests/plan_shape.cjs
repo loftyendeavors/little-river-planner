@@ -867,6 +867,7 @@
     'lrfNext.harvestEntries[].unit': 'text',
     'lrfNext.harvestEntries[].thing': 'text',
     'lrfNext.harvestEntries[].space': 'text',
+    'lrfNext.harvestEntries[].use': 'text',
     'lrfNext.harvestEntries[].marketable': 'number',
     'lrfNext.harvestEntries[].culls': 'number',
     'lrfNext.buyerDemand': 'records',

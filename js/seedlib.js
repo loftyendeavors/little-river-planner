@@ -812,6 +812,55 @@
       .sort((a, b) => (a.year || 9999) - (b.year || 9999) || String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
   };
   /**
+   * Read a typed seed-used amount for sowing `s`, using amountOf (#777).
+   * Blank is not a number; 0 is. Returns { ok, blank, value, planned, planText, why }.
+   */
+  function typedAmount(s, typed) {
+    const unit = s && s.stockUnit ? s.stockUnit : stockUnit(s && s.unit);
+    const word = s && s.unit && s.unit !== 'seeds' && s.unit !== 'g' ? s.unit : 'seed';
+    const label = `${word.charAt(0).toUpperCase() + word.slice(1)} used`;
+    const planNum = s && Number.isFinite(Number(s.estimate)) && Number(s.estimate) >= 0
+      ? (unit === 'g' ? trim6(Number(s.estimate)) : Math.round(Number(s.estimate))) : null;
+    const planText = planNum == null ? '' : unit === 'g' ? `${planNum} g` : String(planNum);
+    const raw = typed == null ? '' : String(typed).trim();
+    if (raw === '') {
+      return { ok: false, blank: true, value: null, planned: planNum, planText,
+        why: planText ? `Type the ${word} used, or use the planned ${planText}.` : `Type the ${word} used.` };
+    }
+    try {
+      return { ok: true, blank: false, value: amountOf(raw, unit, label), planned: planNum, planText, why: '' };
+    } catch (error) {
+      return { ok: false, blank: false, value: null, planned: planNum, planText, why: error.message || `${label}: enter a valid amount.` };
+    }
+  }
+  /**
+   * Share a typed total across open plantings in proportion to their planned amounts (#777),
+   * in whole seeds (or tenths for grams), so the shares sum to the exact typed total.
+   */
+  function shareAmount(total, weights, unit) {
+    const list = Array.isArray(weights) ? weights : [];
+    if (!list.length) return [];
+    const su = stockUnit(unit), val = Math.max(0, Number(total) || 0);
+    if (list.length === 1) return [su === 'g' ? trim6(val) : Math.round(val)];
+    if (!(val > 0)) return list.map(() => 0);
+    let w = list.map(x => Math.max(0, Number(x) || 0));
+    let sumW = w.reduce((a, b) => a + b, 0);
+    if (!(sumW > 0)) { w = list.map(() => 1); sumW = list.length; }
+    const scale = su === 'g' ? 10 : 1;
+    const scaled = Math.floor(val * scale + 1e-9);
+    const base = w.map(x => Math.floor((scaled * x) / sumW));
+    const rem = scaled - base.reduce((a, b) => a + b, 0);
+    const order = w.map((x, i) => ({ i, frac: (scaled * x) / sumW - base[i], w: x }))
+      .sort((a, b) => b.frac - a.frac || b.w - a.w || a.i - b.i);
+    for (let k = 0; k < rem; k++) base[order[k % order.length].i]++;
+    const shares = base.map(u => (scale === 1 ? u : trim6(u / scale)));
+    if (su === 'g') {
+      const diff = trim6(val - shares.reduce((a, b) => a + b, 0));
+      if (Math.abs(diff) > 1e-9) shares[order[0].i] = trim6(shares[order[0].i] + diff);
+    }
+    return shares;
+  }
+  /**
    * Record a sowing. input: { date: 'YYYY-MM-DD', quantity?: what was used (the plan's own count when left out), note? }.
    * ctx adds today: 'YYYY-MM-DD'. Seed comes off the lots on hand, oldest first; whatever was used beyond them is
    * recorded as used without a counted lot, and no lot goes below zero.
@@ -834,7 +883,14 @@
       if (first && second && first > second) throw new Error(a === s.kind ? `That is after the ${DONE_WORD[b]} already recorded for this planting (${second}).` : `That is before the ${DONE_WORD[a]} already recorded for this planting (${first}).`);
     }
     const flow = p.workflow && typeof p.workflow === 'object' ? p.workflow : {}, history = listOf(flow, 'history'), uses = listOf(flow, 'seedUse');
-    const unit = s.stockUnit, raw = input ? input.quantity : undefined, quantity = amountOf(raw === undefined || raw === null || String(raw).trim() === '' ? s.estimate : raw, unit, 'Seed used');
+    const unit = s.stockUnit, raw = input ? input.quantity : undefined;
+    let quantity;
+    if (raw === undefined || raw === null) quantity = amountOf(s.estimate, unit, 'Seed used');
+    else {
+      const read = typedAmount(s, raw);
+      if (!read.ok) throw new Error(read.why);
+      quantity = read.value;
+    }
     const batchId = ctx.uid(), used = [];
     let lib = inventory, left = quantity;
     for (const lot of lotsToUse(inventory, s.key, unit)) {
@@ -982,5 +1038,5 @@
   }
 
   return { norm, startOf, BASES, supplierKey, varietyKey, urlKey, hostOf, inferCrop, matches, elsewhere, fields, apply, record, derived, newCrop, required, seasonOf, yearOfDate, onTasks, staysIn, seedUsed, stock, measures, emptyInventory, slimLog, stockUnit, lifeOf, lotsFor, addLot, quickLot, updateLot, receiveLot, deleteLot, moveLot, unlisted, setOnHand,
-    sizeOf, packs, cover, toCover, money, perGram, orderSheet, orderText, orderCsv, supplierOf, boughtFrom, lotsOf, materialOf, sowing, lotsToUse, recordSowing, dayShortages, seedUseSummary, takeBackSowing, doneDate, realDay, yearAway, YEAR_DAYS, SOWN_KINDS, DONE_ORDER, unheld, DONE_WORD, STOCK_UNITS, UNIT_WORD, STAGES };
+    sizeOf, packs, cover, toCover, money, perGram, orderSheet, orderText, orderCsv, supplierOf, boughtFrom, lotsOf, materialOf, sowing, lotsToUse, typedAmount, shareAmount, recordSowing, dayShortages, seedUseSummary, takeBackSowing, doneDate, realDay, yearAway, YEAR_DAYS, SOWN_KINDS, DONE_ORDER, unheld, DONE_WORD, STOCK_UNITS, UNIT_WORD, STAGES };
 });
