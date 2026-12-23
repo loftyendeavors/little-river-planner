@@ -740,7 +740,12 @@
     return [`Its bed is free from ${day(E.s2d(x.freeFrom))}${x.wasFree ? ` (it was held to ${day(E.addDays(E.s2d(x.wasFree), -1))})` : ''}`,
       x.units > 0 ? `${F.amount(x.units, x.unit, 'produce')} comes off the forecast${x.worth >= 0.5 ? `, ${dollars(x.worth)} of projected revenue` : ''}` : 'nothing comes off the forecast',
       x.tasks ? `${num(x.tasks)} task${x.tasks === 1 ? '' : 's'} leave${x.tasks === 1 ? 's' : ''} Tasks` : '',
-      'it stays on record, greyed'].filter(Boolean).join(' · ') + '.';
+      'it stays on record, greyed'].filter(Boolean).join(' · ') + '.' + pickBound(p);
+  }
+  /** Why the days before a recorded pick cannot be chosen (#768). */
+  function pickBound(p) {
+    const pick = App.failedRange(p)?.pick;
+    return pick ? ` Picked on ${day(E.s2d(pick.date))}, so no earlier day can be chosen. If that entry is wrong, take it back in Record harvest.` : '';
   }
   function failWeekSpan(startStr, endStr) {
     const a = E.s2d(startStr);
