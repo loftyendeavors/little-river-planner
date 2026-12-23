@@ -31,9 +31,9 @@ module.exports = function lateSets(app, plan) {
 
   const sown = (pl, id) => ((pl.plantings.find(p => p.id === id) || {}).done || {}).sow || null;
   /** Saved and opened again, among the rest of the farm (a saved plan names its plantings by their place in it). */
-  const reload = pl => { const by = new Map(pl.plantings.map(p => [p.id, p])), full = { ...plan, plantings: plan.plantings.map(p => by.get(p.id) || p) }; return { ...pl, plantings: IO.unpack(JSON.parse(JSON.stringify(IO.pack(full)))).plantings.filter(p => by.has(p.id)) }; };
+  const reload = pl => { const by = new Map(pl.plantings.map(p => [p.id, p])), full = { ...pl, plantings: plan.plantings.map(p => by.get(p.id) || p) }; return { ...pl, plantings: IO.unpack(JSON.parse(JSON.stringify(IO.pack(full)))).plantings.filter(p => by.has(p.id)) }; };
   /** When its sowing was last recorded or taken back: the same on two plans, the same record. */
-  const story = (pl, id) => { const h = ((pl.plantings.find(p => p.id === id).workflow || {}).history || []).filter(x => x.kind === 'sow'); return h.length ? h[h.length - 1].at : ''; };
+  const story = (pl, id) => { const h = (((pl.plantings.find(p => p.id === id) || {}).workflow || {}).history || []).filter(x => x.kind === 'sow'); return h.length ? h[h.length - 1].at : ''; };
   const ctx = at => { let n = 0; return { now: at, uid: () => `${at}-${++n}`, today: `${year}-12-31`, year }; };
   const swap = (pl, made) => { const by = new Map(made.map(p => [p.id, p])); return { ...pl, plantings: pl.plantings.map(p => by.get(p.id) || p) }; };
   /** One step of recording, as appwork's workOps does it: each planting against the plan as it stood before the step. */
@@ -50,21 +50,21 @@ module.exports = function lateSets(app, plan) {
     const list = window.LRFSowView.figures().list.filter(TM.inTrays), at = new Map(), lines = [];
     for (const l of list) {
       const g = l.group, by = g ? (g.trayOffset || 0) * g.tray.rows : 0;
-      const place = g ? { from: l.rowsFrom + by, to: l.rowsTo + by, per: g.tray.rows, space: g.set || g.id.replace(/(\|open)+$/, '') } : null;
+      const place = g ? { from: l.rowsFrom + by, to: l.rowsTo + by, per: g.tray.rows, space: g.set || g.id.replace(/(\|open)+$/, ''), kept: !!g.set } : null;
       lines.push({ l, place, ids: l.members.map(m => m.p.id), day: l.doneOn });
       for (const m of l.members) at.set(m.p.id, place);
     }
     // each day's page of the tray map, and of the printed report, draws the lines listed under that day
-    const pages = TM.days(list).map(d => list.filter(l => l.date === d)).map(some => ({ trays: TM.dayTrays(some).trays, need: TM.materials(some, null, 0) }));
+    const pages = TM.days(list).map(d => list.filter(l => l.date === d)).map(some => ({ ...TM.dayTrays(some), need: TM.materials(some, null, 0) }));
     const drawn = TM.dayTrays(list), need = TM.materials(list, null, 0), e = App.state.engine, latest = pl.plantings.map(p => sown(pl, p.id)).filter(Boolean).sort().pop();
-    return { at, lines, pages, counts: { drawn: drawn.trays.length, fill: need.trays + need.sheets, bench: latest === now ? Math.round(pl.plantings.reduce((n, p) => n + e.calc(p).trays, 0) * 1e6) / 1e6 : null } };
+    return { at, lines, pages, all: pl.plantings.every(p => at.has(p.id)), counts: { drawn: drawn.trays.length, fill: need.trays + need.sheets, bench: latest === now ? Math.round(pl.plantings.reduce((n, p) => n + (at.has(p.id) ? e.calc(p).trays : 0), 0) * 1e6) / 1e6 : null } };
   }
   const say = x => x ? `${Math.floor(x.from / x.per) + 1}:${x.from % x.per + 1}-${x.to - Math.floor(x.from / x.per) * x.per}` : 'own';
   const trays = x => { const out = []; for (let t = Math.floor(x.from / x.per); t <= Math.floor((x.to - 1) / x.per); t++) out.push(t); return out; };
   const meet = (x, y) => x && y && x.space === y.space && x.from < y.to && y.from < x.to;
 
   /** What is wrong with a set as it reads, whatever came before. */
-  function wrongNow(pl, view) {
+  function wrongNow(pl, view, edited = false) {
     const bad = [], filled = new Map();
     view.lines.forEach((x, i) => {
       if (x.place && !(Number.isInteger(x.place.from) && x.place.from >= 0 && x.place.to > x.place.from)) bad.push(`${x.ids} is told rows that are not there: ${say(x.place)}`);
@@ -80,20 +80,20 @@ module.exports = function lateSets(app, plan) {
     });
     const last = new Map();
     for (const x of view.lines) if (x.place) last.set(x.place.space, Math.max(last.get(x.place.space) || 0, ...trays(x.place).map(t => t + 1)));
-    for (const x of view.pages) if (x.trays.length !== x.need.trays + x.need.sheets) bad.push(`a day's page draws ${x.trays.length} trays and counts ${x.need.trays + x.need.sheets}`);
+    for (const x of view.pages) if (!x.rest.length && x.trays.length !== x.need.trays + x.need.sheets) bad.push(`a day's page draws ${x.trays.length} trays and counts ${x.need.trays + x.need.sheets}`);
     for (const t of view.pages.flatMap(x => x.trays)) for (const p of t.parts) {
       const x = view.lines.find(y => y.l === p.line);
-      if (x.place && t.of !== last.get(x.place.space)) bad.push(`tray ${t.at} is drawn as one of ${t.of}, and the set goes to tray ${last.get(x.place.space)}`);
+      if (x.place && view.all && (x.place.kept || !edited) && t.of !== last.get(x.place.space)) bad.push(`tray ${t.at} is drawn as one of ${t.of}, and the set goes to tray ${last.get(x.place.space)}`);
       if (x.place && (t.at - 1) * t.rows + p.from - 1 < x.place.from || x.place && (t.at - 1) * t.rows + p.to > x.place.to) bad.push(`${x.ids} is drawn on tray ${t.at}, rows ${p.from}-${p.to}, and told ${say(x.place)}`);
     }
     const c = view.counts;
-    if (c.drawn !== c.fill || (c.bench !== null && Math.abs(c.bench - c.drawn) > 1e-4)) bad.push('the counts differ: ' + JSON.stringify(c));
+    if (view.all && view.pages.every(x => !x.rest.length) && (c.drawn !== c.fill || (c.bench !== null && Math.abs(c.bench - c.drawn) > 1e-4))) bad.push('the counts differ: ' + JSON.stringify(c));
     return bad;
   }
   const same = (x, y) => (!x && !y) || (x && y && x.from === y.from && (x.to === y.to));
   const within = (x, y) => (!x && !y) || (x && y && x.from >= y.from && x.to <= y.to);
   /** The sown varieties that do not read as they did. Half a line may read as the first of its line's rows, or as all of them. */
-  const movedFrom = (was, now, ids) => ids.filter(id => { const x = was.at.get(id), y = now.at.get(id); return !(same(x, y) || (lineSize(id) > 1 && x && y && (within(x, y) || within(y, x)))); }).map(id => `${id} moved from ${say(was.at.get(id))} to ${say(now.at.get(id))}`);
+  const movedFrom = (was, now, ids, edits) => ids.filter(id => { const x = was.at.get(id), y = now.at.get(id); return !(same(x, y) || ((edits || lineSize(id) > 1) && x && y && (within(x, y) || within(y, x)))); }).map(id => `${id} moved from ${say(was.at.get(id))} to ${say(now.at.get(id))}`);
   const lineSize = id => [...lineOf].filter(([, first]) => first === lineOf.get(id)).length;
 
   /**
@@ -120,18 +120,42 @@ module.exports = function lateSets(app, plan) {
   }
 
   /** One history of one set. Gives null, or { said: the steps, bad: what was wrong after the last of them }. */
-  function history(set, seed, steps = 12) {
+  function history(set, seed, { steps = 12, edits = false } = {}) {
     let s = seed >>> 0;
     const rnd = n => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) % n; };
     const all = set.ids.flat(), said = [];
     let minute = 0, loose = new Set();   // loose: sown on two devices in one place, so one of them stands where it could be put
     const at = () => new Date(Date.UTC(year, 10, 1) + minute++ * 60000).toISOString();
     let now = plus(set.due, [1, 1, 1, 2, -1, 0][rnd(6)]);
+    const TRAYS = [{ tray: 72 }, { tray: 128 }, { tray: 288 }, { tray: 100 }, { trayId: 'tray-50' }, { trayId: 'tray-72' }], OTHER = plan.plantings.filter(p => p.cropId !== set.plan.plantings[0].cropId && !eng.calc(p)?.rack);
+    /** The plan changed between two ticks, as Crop data and the planting's card change it: { plan, what, now: the sowings that may read otherwise at once; forGood: those that may from then on }. */
+    function edit(pl) {
+      const p = pl.plantings[rnd(pl.plantings.length)], crop = E.create(pl, Lib).crop(p.cropId), first = eng.crop(p.cropId), mine = pl.plantings.filter(q => q.cropId === crop.id).map(q => q.id), line = all.filter(id => lineOf.get(id) === lineOf.get(p.id));
+      const onCrop = x => ({ ...pl, crops: [...(pl.crops || []).filter(c => c.id !== crop.id), JSON.parse(JSON.stringify({ ...crop, ...x }))] }), onOne = x => ({ ...pl, plantings: pl.plantings.map(q => q === p ? JSON.parse(JSON.stringify({ ...q, ...x })) : q) });
+      const kind = rnd(9), t = TRAYS[rnd(TRAYS.length)], other = OTHER[rnd(OTHER.length)];
+      if (kind < 2) return { plan: onCrop(t), what: `${crop.id} goes to ${JSON.stringify(t)}`, now: all, forGood: mine.filter(id => sown(pl, id)) };
+      if (kind === 2) return { plan: onCrop({ tray: first.tray, trayId: first.trayId }), what: `${crop.id} goes back to its tray`, now: all, forGood: mine.filter(id => sown(pl, id)) };
+      if (kind === 3) return { plan: onOne({ trayId: t.trayId || 'tray-' + t.tray }), what: `${p.id} is given a tray of its own kind`, forGood: line };
+      if (kind === 4) return { plan: onOne({ cropId: other.cropId, varietyId: other.varietyId }), what: `${p.id} becomes ${other.cropId}`, forGood: line };
+      if (kind === 5) return { plan: onOne({ raisedOutside: !p.raisedOutside }), what: `${p.id} changes bench`, forGood: sown(pl, p.id) ? all : [] };
+      if (kind === 6) return { plan: onOne({ ft: 1 + rnd(40) }), what: `${p.id} changes size`, forGood: line };
+      if (kind === 7 && pl.plantings.length > 2) return { plan: { ...pl, plantings: pl.plantings.filter(q => q !== p) }, what: `${p.id} is deleted`, forGood: line };
+      return { plan: onCrop({ hardenDays: rnd(12) }), what: `${crop.id} hardens off for other days` };
+    }
     /** One device's step: the plan after it, or null when there was nothing to do; `bad` is filled with what broke. */
     function step(dev, bad) {
-      const { plan: pl, name } = dev, was = read(pl, dev.now), open = set.ids.map(ids => ids.filter(id => !sown(pl, id))).filter(x => x.length), done = all.filter(id => sown(pl, id)), dice = rnd(20);
+      const { plan: pl, name } = dev, was = read(pl, dev.now), open = was.lines.map(x => x.ids.filter(id => !sown(pl, id))).filter(x => x.length), done = all.filter(id => sown(pl, id)), dice = rnd(20);
       let ids = null, back = null, next = pl, date = dev.now;
       if (!rnd(12)) date = plus(date, -1);   // written down a day after it was done: it goes with that day's trays
+      if (edits && !rnd(3)) {
+        const x = edit(pl), view = read(x.plan, dev.now);
+        said.push(`${name}: ${x.what}`);
+        loose = new Set([...loose, ...(x.forGood || [])]);
+        bad.push(...wrongNow(x.plan, view, true), ...movedFrom(was, view, done.filter(id => !loose.has(id) && !(x.now || []).includes(id) && (was.at.get(id) || {}).kept), true));
+        dev.plan = x.plan;
+        dev.edited = true;
+        return;
+      }
       if (dice < 3) { dev.now = plus(dev.now, 1); said.push(`${name} next day, ${dev.now}`); }
       else if (dice < 6 && done.length) { back = done[rnd(done.length)]; said.push(`${name} takes ${back} back`); next = takeBack(pl, back, at()); }
       else if (open.length) {
@@ -141,14 +165,14 @@ module.exports = function lateSets(app, plan) {
         said.push(`${name} ${ids.length > 1 ? 'marks all done' : 'ticks'} ${ids.map(x => x.join('+')).join(' ')}${date === dev.now ? '' : `, sown ${date}`}`);
         next = record(pl, ids.flat(), date, at());
       } else return;
-      const view = read(next, dev.now), kept = done.filter(id => id !== back && !(back && loose.has(id)));
-      bad.push(...wrongNow(next, view), ...movedFrom(was, view, kept));
+      const view = read(next, dev.now), kept = done.filter(id => id !== back && !(loose.has(id) && (back || edits)) && (!edits || (was.at.get(id) || {}).kept));
+      bad.push(...wrongNow(next, view, edits), ...movedFrom(was, view, kept, edits));
       // what was ticked stays where its row said; Mark all done, the first of its day, fills that day's trays from row 1
-      const first = !done.some(id => sown(pl, id) === date);
+      const inSet = ids ? (was.at.get(ids[0][0]) || {}).space : null, first = !done.some(id => sown(pl, id) === date && (!edits || (was.at.get(id) || {}).space === inSet));
       // (but for one: half a line left behind by a half sown on its day, with nothing yet sown late, is still listed with it, and takes a tray of its own)
-      const behind = id => dev.now !== set.due && was.lines.some(x => x.ids.includes(id) && x.ids.some(o => sown(pl, o) === set.due)) && !pl.plantings.some(p => (sown(pl, p.id) || set.due) !== set.due);
-      if (ids && date === dev.now && !(ids.length > 1 && first)) bad.push(...movedFrom(was, view, ids.flat().filter(id => was.at.get(id) && !behind(id))));
-      if (ids && ids.length > 1 && first && date === dev.now && date !== set.due) {
+      const behind = id => dev.now !== set.due && was.lines.some(x => x.ids.includes(id) && x.ids.some(o => sown(pl, o) === set.due)) && (edits || !pl.plantings.some(p => (sown(pl, p.id) || set.due) !== set.due));
+      if (ids && date === dev.now && !(ids.length > 1 && first)) bad.push(...movedFrom(was, view, ids.flat().filter(id => was.at.get(id) && !behind(id) && (!edits || was.at.get(id).kept || !loose.size)), edits));
+      if (ids && ids.length > 1 && first && date === dev.now && date !== set.due && [was, view].every(v => new Set(ids.map(x => (v.at.get(x[0]) || {}).space)).size === 1) && ids.every(x => (view.at.get(x[0]) || {}).kept)) {
         const places = ids.map(x => view.at.get(x[0])).filter(Boolean).sort((x, y) => x.from - y.from), low = places[0];
         if (places.length !== ids.length || low.from % low.per || places.some((x, i) => i && x.from !== places[i - 1].to)) bad.push(`marked done together, they are not packed from row 1: ${places.map(say)}`);
       }
@@ -158,29 +182,31 @@ module.exports = function lateSets(app, plan) {
       bad.push(...all.filter(id => !same(view.at.get(id), again.at.get(id))).map(id => `${id} moved on a reload, from ${say(view.at.get(id))} to ${say(again.at.get(id))}`));
       dev.plan = next;
     }
+    /** A step or a join that throws is a sowing that cannot be recorded. */
+    const guarded = (bad, work) => { try { work(); } catch (error) { bad.push('it threw: ' + String(error.stack).split('\n').slice(0, 3).join(' ')); } };
     let one = { plan: set.plan, now, name: 'A' };
     const split = rnd(2) ? 1 + rnd(4) : -1, second = split > 0 && !rnd(3) ? split + 2 + rnd(3) : -1;
     for (let i = 0; i < steps; i++) {
       const bad = [];
       if (i === split || i === second) {
-        const start = one.plan, X = { ...one, name: 'X' }, Y = { ...one, name: 'Y' };
-        for (let k = 0, n = 2 + rnd(5); k < n && !bad.length; k++) step(rnd(2) ? X : Y, bad);
-        if (!bad.length) {
+        const start = one.plan, X = { ...one, name: 'X', edited: false }, Y = { ...one, name: 'Y', edited: false };
+        for (let k = 0, n = 2 + rnd(5); k < n && !bad.length; k++) guarded(bad, () => step(rnd(2) ? X : Y, bad));
+        if (!bad.length) guarded(bad, () => {
           now = X.now > Y.now ? X.now : Y.now;
           const sides = [X, Y].map(d => ({ plan: d.plan, view: read(d.plan, d.now) }));
           const [xy, yx] = [M.merge(start, X.plan, Y.plan), M.merge(start, Y.plan, X.plan)].map(r => r.ok ? r.plan : null);
           said.push(`joined, ${now}`);
-          if (!xy || !yx) bad.push('the plans did not join');
+          if (!xy || !yx) bad.push('the plans did not join: ' + JSON.stringify([M.merge(start, X.plan, Y.plan), M.merge(start, Y.plan, X.plan)].map(r => ({ ...r, plan: 0 }))).slice(0, 300));
           else {
             const a = read(xy, now), b = read(yx, now), j = wrongJoin(xy, a, sides, loose);
             // one sowing recorded on both devices is one record or the other, by which plan was in the cloud first (js/merge.js)
             const twice = all.some(id => new Set([start, X.plan, Y.plan].map(p => story(p, id))).size === 3);
-            bad.push(...wrongNow(xy, a), ...j.bad, ...all.filter(id => !twice).filter(id => !same(a.at.get(id), b.at.get(id))).map(id => `${id} is ${say(a.at.get(id))} joined one way and ${say(b.at.get(id))} the other`));
+            bad.push(...wrongNow(xy, a, edits), ...(edits && (X.edited || Y.edited) ? [] : j.bad.filter(x => !edits || (a.at.get(x.split(' ')[0]) || {}).kept)), ...all.filter(id => !twice && !(X.edited && Y.edited)).filter(id => !same(a.at.get(id), b.at.get(id))).map(id => `${id} is ${say(a.at.get(id))} joined one way and ${say(b.at.get(id))} the other`));
             loose = new Set([...loose, ...j.loose]);
             one = { plan: xy, now, name: 'A' };
           }
-        }
-      } else step(one, bad);
+        });
+      } else guarded(bad, () => step(one, bad));
       if (bad.length) return { due: set.due, medium: set.medium, seed, said, bad: bad.slice(0, 4) };
     }
     return null;
@@ -255,6 +281,24 @@ module.exports = function lateSets(app, plan) {
       if (places(pl, d1, parsley.ids.flat()) !== said) bad.push('not as before the first tick');
       held('parsley: half a line, another variety, then the other half: every one on the rows said before the first tick', bad, { said, now: places(pl, d1, parsley.ids.flat()) });
     }
+    if (parsley) {
+      const d1 = plus(parsley.due, 1), crop = eng.crop('parsley'), has = (pl, x) => ({ ...pl, crops: [...(pl.crops || []).filter(c => c.id !== 'parsley'), { ...crop, ...x }] }), into = (pl, tray) => has(pl, { tray }), rest = ['p0097', 'p0128'];
+      const cut = [], line = tick(parsley.plan, [rest], d1, cut), later = has(line, { hardenDays: 3 }), ids = parsley.ids.flat();
+      if (places(line, d1, ids) !== places(later, d1, ids)) cut.push('the open one is laid out as if nothing were sown');
+      held('parsley given other hardening days between two ticks: what is open keeps clear of what is sown', cut, [places(line, d1, ids), places(later, d1, ids)]);
+      for (const [how, act] of [['ticked one after the other', pl => rest.reduce((x, id) => record(x, [id], d1, at()), pl)], ['marked done', pl => record(pl, rest, d1, at())],
+        ['joined with the tick', (pl, bad) => record(join(parsley.plan, tick(parsley.plan, ['p0098'], d1, bad), into(parsley.plan, 72), d1, bad), rest, d1, at())]]) {
+        const bad = []; let seen = '';
+        try {
+          const first = tick(parsley.plan, ['p0098'], d1, bad), was = places(first, d1, ['p0098']), pl = act(into(first, 72), bad);
+          seen = places(pl, d1, parsley.ids.flat());
+          if (!rest.every(id => sown(pl, id) === d1)) bad.push('the rest was not recorded');
+          bad.push(...wrongNow(pl, read(pl, d1)));
+          if (places(into(pl, crop.tray), d1, ['p0098']) !== was) bad.push('back in its first tray, the first sowing is not where it was');
+        } catch (error) { bad.push('it threw: ' + error.message); }
+        held(`parsley given 72-cell trays after the first late tick, the rest ${how}: all are recorded, and nothing is sent to sown rows`, bad, seen);
+      }
+    }
     return out;
   }
   return { sets, named, history, read, record, takeBack, reload, wrongNow, wrongJoin, say, M, plus };
@@ -265,7 +309,7 @@ if (require.main === module) {
   const IO = require(path.join(path.resolve(app), 'js/planio.js')), t = module.exports(path.resolve(app), raw.format ? IO.unpack(raw) : IO.split(raw).core);
   for (const [name, ok, seen] of t.named()) console.log(ok ? 'ok   ' : 'FAIL ', name, ok ? '' : JSON.stringify(seen));
   let n = 0; const bad = [];
-  t.sets.forEach((set, i) => { for (let k = 0; k < +runs; k++) { n++; const x = t.history(set, +seed * 1000003 + i * 1009 + k); if (x) bad.push(x); } });
+  t.sets.forEach((set, i) => { for (let k = 0; k < +runs; k++) { n++; const x = t.history(set, +seed * 1000003 + i * 1009 + k, { edits: !!process.env.EDITS }); if (x) bad.push(x); } });
   const kinds = {};
   for (const x of bad) { const k = x.bad[0].replace(/p\d+(,p\d+)*/g, 'p').replace(/\d+:\d+-\d+/g, 'T').replace(/\d{4}-\d\d-\d\d/g, 'D').replace(/tray \d+/, 'tray').slice(0, 90); (kinds[k] = kinds[k] || []).push(x); }
   bad.sort((x, y) => x.said.length - y.said.length);

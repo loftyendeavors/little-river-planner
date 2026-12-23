@@ -1043,9 +1043,9 @@
       const sow = list => Sow.sowingBatch({ members: list.map(x => x.opts) });
       const apart = (at, list) => [JSON.stringify([...JSON.parse(key), [APART, at]]), list, sow(list)];
       // Halves with a kept place (#1048) stand with those kept in the same rows, where the rows hold them all, and with no other.
-      const places = new Map(), others = [];
+      const places = new Map(), others = [], now = sow(members).plan;
       for (const x of members) {
-        const slot = recordedTraySlot(x.p);
+        const saved = recordedTraySlot(x.p), slot = saved && now && now.tray && sameTray(saved, now) ? saved : null;
         // one sown on its day, in a set that has a kept sowing, is parted from its open half the same way
         if (!slot || !(slot.keep || (slot.shared && keptIn.has(slot.group) && members.some(y => !doneOf(y.p, 'sow'))))) { others.push(x); continue; }
         const at = JSON.stringify([slot.group, slot.from, slot.to]);
@@ -1176,17 +1176,18 @@
      */
     function keptSets(batches, also = new Set()) {
       const sets = new Map(), all = [], keyOf = b => shareKey(b.off ? b.off.id : b.id, b.plan.medium);
-      const saved = new Map(batches.flatMap(b => b.members.map(m => recordedTraySlot(m.p)).filter(s => s && s.keep).map(s => [s.group, b])));
+      const inTrays = batches.filter(({ plan }) => plan && plan.tray && !plan.legacy && plan.medium !== 'pots' && plan.cells);
+      // a place is known only in the tray it was saved in: a crop given another tray since has its sown and its open ones apart
+      const saved = new Map(inTrays.flatMap(b => b.members.map(m => recordedTraySlot(m.p)).filter(s => s && s.keep && sameTray(s, b.plan)).map(s => [s.group, b])));
       if (!also.size && !saved.size) return sets;
-      // a set keeps the name its first late sowing was saved under, though its crop's nursery days are changed before the last
-      const names = new Set(batches.map(keyOf)), renamed = new Map();
-      for (const [key, b] of saved) if (!names.has(key) && !saved.has(keyOf(b))) renamed.set(keyOf(b), key);
-      for (const b of batches) {
+      // sowings saved under a name no set has now (the crop's nursery days were changed since) go with the set they are planned in
+      const names = new Set(inTrays.map(keyOf)), renamed = new Map();
+      for (const [key, b] of saved) if (!names.has(key) && keyOf(b)) renamed.set(key, keyOf(b));
+      for (const b of inTrays) {
         const plan = b.plan;
-        if (!plan || !plan.tray || plan.legacy || plan.medium === 'pots' || !plan.cells) continue;
         const day = sownDay(b), slots = day ? b.members.map(m => recordedTraySlot(m.p)).filter(s => s && s.shared && sameTray(s, plan)) : [];
         const slot = slots.sort((x, y) => (y.keep - x.keep) || (x.at < y.at ? -1 : x.at > y.at ? 1 : 0))[0] || null;
-        const named = keyOf(b), key = slot ? slot.group : b.off ? null : renamed.get(named) || named;
+        const key = slot ? renamed.get(slot.group) || slot.group : b.off ? null : keyOf(b);
         if (!key) continue;
         all.push({ b, day, slot, key });
         if ((slot && slot.keep) || also.has(key)) sets.set(key, { key, tray: plan.tray, medium: plan.medium, facts: [], open: [] });
@@ -1212,21 +1213,27 @@
     function layKept(set, day, also = []) {
       const per = set.tray.rows, meet = (x, y) => x.from < y.to && y.from < x.to, text = (x, y) => x < y ? -1 : x > y ? 1 : 0;
       const trayOf = row => Math.floor(row / per), facts = set.facts.slice().sort((x, y) => text(x.at || '~', y.at || '~') || text(x.day, y.day) || compareBatchSlot(x.b, y.b, set.medium === 'rockwool'));
-      const sure = [], loose = [], kindOf = b => b.members[0].p.varietyId || b.members[0].p.cropId;
-      // halves of a line share its rows, one after the other; two halves can part a row between them
-      const before = (place, d, b) => sure.filter(g => g.day === d && g.place.from === place.from && g.place.to === place.to && g.b !== b && kindOf(g.b) === kindOf(b)).reduce((n, g) => n + g.need, 0);
-      const holds = (place, d, b, need) => before(place, d, b) + need <= place.to - place.from + 1;
-      const inLine = (place, d, b, need) => Math.max(0, Math.min(before(place, d, b), place.to - place.from - need));
+      const sure = [], loose = [], samePlace = (x, y) => x.from === y.from && x.to === y.to;
+      /** How far into a saved place `need` rows stand: the first of its rows that are free, or its last with a row that two halves part between them. Null: nowhere. */
+      const within = (place, need, open, halves) => {
+        const last = place.to - place.from - need;
+        for (let n = 0; n <= last; n++) if (open(n, need)) return n;
+        return last >= 0 && need > 1 && halves(last) && open(last + 1, need - 1) ? last : null;
+      };
       for (const f of facts) {
-        const others = f.place ? sure.filter(g => g.day === f.day && meet(f.place, g.place)) : [];
-        const stands = f.place && (!others.length || (before(f.place, f.day, f.b) === others.reduce((n, g) => n + g.need, 0) && holds(f.place, f.day, f.b, f.need)));
-        f.after = stands ? inLine(f.place, f.day, f.b, f.need) : 0;
-        (stands ? sure : loose).push(f);
+        const { place } = f;
+        if (!place) { loose.push(f); continue; }
+        // its rows are the first of its place: what a half keeps beyond them is its line's, for the half still to come
+        const need = Math.min(f.need, place.to - place.from), day = sure.filter(g => g.day === f.day), at = (n, rows) => ({ from: place.from + n, to: place.from + n + rows });
+        f.after = within(place, need, (n, rows) => !day.some(g => meet(at(n, rows), g.rows)), n => day.some(g => samePlace(g.place, place) && meet(at(n, 1), g.rows)));
+        if (f.after === null) { loose.push(f); continue; }
+        f.rows = at(f.after, need);
+        sure.push(f);
       }
       // trays of one day tied by a sowing that runs from one onto the next go together
       const runs = [];
-      for (const f of sure.slice().sort((x, y) => text(x.day, y.day) || x.place.from - y.place.from)) {
-        const a = trayOf(f.place.from), z = trayOf(f.place.to - 1), last = runs[runs.length - 1];
+      for (const f of sure.slice().sort((x, y) => text(x.day, y.day) || x.rows.from - y.rows.from)) {
+        const a = trayOf(f.rows.from), z = trayOf(f.rows.to - 1), last = runs[runs.length - 1];
         if (last && last.day === f.day && a <= last.z) { last.z = Math.max(last.z, z); last.facts.push(f); } else runs.push({ day: f.day, a, z, at: a, facts: [f] });
       }
       const held = new Map();   // tray number (from 0) to the day it was filled
@@ -1237,10 +1244,11 @@
       for (const run of moved) { while (!free(run)) run.at++; hold(run); }
       const runAt = (t, d) => runs.find(run => run.day === d && t >= run.at && t <= run.at + run.z - run.a);
       const taken = [], spots = new Map();
-      /** Can `need` rows from `from` be filled on day `d`: rows nobody has, on that day's own trays or trays nobody has from `start` on. */
-      const fits = (from, need, d, start) => {
+      /** Can `need` rows from `from` be filled on day `d`: rows nobody has, on that day's own trays or trays nobody has from `start` on.
+       *  Rows kept for a line's other half are kept that day only, and not from it (`line`, the place of its line). */
+      const fits = (from, need, d, start, line = null) => {
         const rows = { from, to: from + need };
-        if (taken.some(x => meet(rows, x))) return false;
+        if (taken.some(x => meet(rows, x) && (!x.keptFor || (x.day === d && x.keptFor !== line)))) return false;
         const first = runAt(trayOf(from), d);
         for (let t = trayOf(from); t <= trayOf(rows.to - 1); t++) {
           if (held.has(t) ? held.get(t) !== d : t < start) return false;
@@ -1251,29 +1259,37 @@
         }
         return true;
       };
-      const put = (b, d, from, need, span, after = 0) => { taken.push({ from, to: from + span }); spots.set(b, { day: d, from: from + after, to: from + after + Math.min(need, span) }); };
+      const put = (b, d, from, need) => { taken.push({ from, to: from + need }); spots.set(b, { day: d, from, to: from + need }); }, nameOf = place => `${place.from}-${place.to}`;
       const firstFit = (need, d, start) => { let from = 0; while (!fits(from, need, d, start)) from++; return from; };
-      for (const run of runs) for (const f of run.facts) put(f.b, f.day, f.place.from + (run.at - run.a) * per, f.need, f.place.to - f.place.from, f.after);
+      for (const run of runs) for (const f of run.facts) {
+        const by = (run.at - run.a) * per;
+        put(f.b, f.day, f.rows.from + by, f.rows.to - f.rows.from);
+        taken.push({ from: f.place.from + by, to: f.place.to + by, day: f.day, keptFor: nameOf(f.place) });
+      }
       for (const f of loose) {
-        const need = f.place ? f.place.to - f.place.from : f.need, from = firstFit(need, f.day, 0);
-        put(f.b, f.day, from, f.need, need);
+        const need = f.place ? Math.min(f.need, f.place.to - f.place.from) : f.need, from = firstFit(need, f.day, 0);
+        put(f.b, f.day, from, need);
         for (let t = trayOf(from); t <= trayOf(from + need - 1); t++) held.set(t, f.day);
       }
       // what is left for a later day takes trays after the ones already filled (#678)
       const start = [...held].reduce((n, [t, d]) => d < day ? Math.max(n, t + 1) : n, 0);
       const saved = (from, need) => { const run = runAt(trayOf(from), day), by = run ? (run.a - run.at) * per : 0; return { from: from + by, to: from + by + need }; };
       /** Batches ([{ b, need }]) filled one after another into the first rows free that day. */
-      const fill = list => new Map(list.map(({ b, need }) => { const from = firstFit(need, day, start); put(b, day, from, need, need); return [b, saved(from, need)]; }));
+      const fill = list => new Map(list.map(({ b, need }) => { const from = firstFit(need, day, start); put(b, day, from, need); return [b, saved(from, need)]; }));
       const order = list => list.slice().sort((x, y) => compareBatchSlot(x.b, y.b, set.medium === 'rockwool'));
       const layOpen = () => {
         const out = new Map(), rest = [];
         for (const x of [...set.open.map(b => ({ b, need: rowsOf(b.plan) })), ...also]) {
-          // the other half of a line sown that day: the line's rows after it, which were kept for it
-          const line = lineOf(x.b), twin = sure.find(f => f.day === day && f.line === line && holds(f.place, day, x.b, x.need));
-          if (!twin) { rest.push(x); continue; }
-          const from = spots.get(twin.b).from - twin.after + inLine(twin.place, day, x.b, x.need);
-          spots.set(x.b, { day, from, to: from + x.need });
-          out.set(x.b, { ...twin.place });
+          // the other half of a line sown that day: the rows its line has left, which were kept for it
+          const line = lineOf(x.b), twins = sure.filter(f => f.day === day && f.line === line);
+          const twin = twins.find(f => {
+            if (f.b === x.b) return true;
+            const first = spots.get(f.b).from - f.after, own = nameOf(f.place);
+            const n = within(f.place, x.need, (at, rows) => fits(first + at, rows, day, 0, own), at => twins.some(g => samePlace(g.place, f.place) && meet({ from: f.place.from + at, to: f.place.from + at + 1 }, g.rows)));
+            if (n !== null) spots.set(x.b, { day, from: first + n, to: first + n + x.need });
+            return n !== null;
+          });
+          if (twin) out.set(x.b, { ...twin.place }); else rest.push(x);
         }
         for (const [b, rows] of fill(order(rest))) out.set(b, rows);
         return out;
@@ -1501,7 +1517,8 @@
         // The trays the rows touch, each once: a kept group whose locked rows sit on sheet 3 holds one sheet, not three (#791 reading).
         const touched = new Set();
         if (tray.rows > 0) for (const b of ordered) for (let i = Math.floor(b._rowsFrom / tray.rows); i <= Math.floor((b._rowsTo - 1) / tray.rows); i++) touched.add(i);
-        const trays = Math.max(Math.ceil(cells / tray.cells), touched.size);
+        // A kept set holds the trays its recorded rows are on, whatever a sowing's size was changed to since.
+        const trays = Math.max(extra.set ? 0 : Math.ceil(cells / tray.cells), touched.size);
         const area = tray.widthIn * tray.lengthIn;
         const group = {
           id,
@@ -1578,7 +1595,7 @@
 
       // The kept sets: a group for each day's trays, with rows counted from the set's first tray and `of`, its last tray's number.
       for (const set of sets.values()) {
-        let day = cutoffFor([...set.open, ...set.facts.map(f => f.b)]);
+        let day = [cutoffFor([...set.open, ...set.facts.map(f => f.b)]), ...set.facts.map(f => f.day)].reduce((a, d) => d && d > a ? d : a, '');
         if (set.open.length && (!waits || day < waits)) waits = day;
         if (asOf > day) day = asOf;
         const laid = layKept(set, day), byDay = new Map();
@@ -1637,9 +1654,10 @@
       const places = new Map();
       for (const { key, day, lines } of steps.values()) {
         const set = keptSets(built.batches, new Set([key])).get(key);
+        if (!set) continue;   // recorded all the same, without a kept place
         const some = new Map([...lines].map(([b, list]) => {
           const open = b.members.filter(m => !doneOf(m.p, 'sow')), ids = new Set(list.map(p => p.id)), part = open.filter(m => ids.has(m.p.id));
-          const need = part.length === b.members.length ? rowsOf(b.plan) : rowsOf(Sow.sowingBatch({ members: part.map(m => sowOptions(m.p, m.r)) }).plan);
+          const alone = part.length === b.members.length ? null : Sow.sowingBatch({ members: part.map(m => sowOptions(m.p, m.r)) }).plan, need = rowsOf(alone || b.plan);
           return [b, { b, need, begun: open.length < b.members.length }];
         }));
         const together = lines.size > 1 && !set.facts.some(f => f.day === day);

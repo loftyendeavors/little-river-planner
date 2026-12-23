@@ -1341,8 +1341,10 @@ if (eng.planting('p0372') && eng.planting('p0373') && eng.planting('p0374')) {
 {
   const late = require('./late_sets.cjs')(app, plan);
   for (const [name, ok, seen] of late.named()) check(/^#/.test(name) ? '#1048, ' + name : '#1048: ' + name, ok, seen);
-  // the same two random histories of every set each time; a longer search: node tests/late_sets.cjs <app> <plan> 50 <seed>
+  // the same random histories of every set each time; a longer search: node tests/late_sets.cjs <app> <plan> 50 <seed>, with EDITS=1 for plan edits too
   const broken = late.sets.flatMap((set, i) => [0, 1].map(k => late.history(set, 1048000 + i * 100 + k))).filter(Boolean);
+  const edited = late.sets.map((set, i) => late.history(set, 1048050 + i * 100, { edits: true })).filter(Boolean);
+  check('#1048: the same with the plan edited between ticks (the crop\'s tray and hardening days, a planting\'s own tray, crop, bench and size, one deleted): every sowing is recorded, and nothing open is sent to sown rows', !edited.length, edited.slice(0, 3));
   check(`#1048: random histories of ${late.sets.length} late sets (ticks, halves, Mark all done, take backs, later days, two devices joined): no sown variety moves, nothing open is sent to sown rows, and the rows told, the trays drawn and the counts agree`, late.sets.length > 1 && !broken.length, broken.slice(0, 3));
 }
 // ── 14. #675: changing nursery days never moves a planting that is already sown ──
