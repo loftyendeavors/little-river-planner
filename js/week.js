@@ -546,7 +546,8 @@
       return { planting, days, from: was, to: date, moves: false };
     }
     if (!MOVES.includes(kind)) {
-      const own = d2s(st.own), past = !anyDay && kind === 'potup' ? tooLate(engine, p, date) : null;
+      const own = d2s(st.own);
+      const past = !anyDay && kind === 'potup' ? tooLate(engine, p, date) : null;
       if (past) throw orderRefusal(pastText(past));
       return { planting: withTask(p, 'delay', kind, date === own ? null : { from: own, to: date, own }), days, from: was, to: date, moves: false };
     }
