@@ -47,6 +47,12 @@
     const w = eng.warnings(p, r).find(x => x.k === 'frost');
     return w ? w.t : eng.fieldFrostOnly(p, r);
   }
+  /** What a crop's summer gap does to a planting, in the engine's own words; null when none of its harvest falls in it. */
+  function summerNote(eng, p, r) {
+    if (!r || !(r.blackoutDays > 0)) return null;
+    const w = eng.warnings(p, r).find(x => x.k === 'season' && /summer gap/i.test(x.t));
+    return w ? w.t : null;
+  }
   const kindWord = { bed: 'bed', tower: 'tower', containers: 'container group', bench: 'bench' };
   const unitOfKind = { bed: 'ft', tower: 'sites', containers: 'containers', bench: 'trays' };
   /** May this crop be planned in this space at all? */
@@ -1122,6 +1128,13 @@
     const fit = eng.fit(p), r = fit.r;
     if (!r) return { ...base, ok: false, why: 'This crop cannot be worked out here' };
     base.r = r; base.through = fit.through;
+    const minSow = options.today ? parseToday(options.today) : null;
+    if (minSow) {
+      const start = r.sow || r.field;
+      if (E.validDate(start) && E.d2s(start) < E.d2s(minSow)) {
+        return { ...base, ok: false, pastSow: true, sow: start, why: `${r.sow ? 'Nursery sow' : 'Start'} date (${day(start)}) is before ${day(minSow)}` };
+      }
+    }
     const trouble = seasonTrouble(eng, p, r);
     if (trouble) return { ...base, ok: false, why: trouble };
     const frost = frostNote(eng, p, r);
@@ -1130,6 +1143,8 @@
     const need = r.harvestMode === 'season' ? r.expectedHarvestDays : Math.max(1, Math.min(r.c.hw || 1, r.expectedHarvestDays || r.c.hw || 1));
     if (!(r.harvestDays >= need || (r.frostCut && r.frostCut.plannedDays >= need))) return { ...base, ok: false, why: `Only ${r.harvestDays} of its ${r.harvestMode === 'season' ? r.expectedHarvestDays : r.c.hw} harvest days fit` };
     if (frost) base.frost = frost;
+    const summer = summerNote(eng, p, r);
+    if (summer) base.summer = summer;
     const spare = fit.through === Infinity ? -1 : E.dayDiff(opening.to, fit.through);
     if (!fit.ok || spare < 0) {
       const next = opening.before ? eng.crop(opening.before.p.cropId) : null;
@@ -1160,6 +1175,76 @@
     }
     const band = t => (t.frost ? 8 : 0) + (t.rotation ? 4 : 0) + (t.covered == null ? 1 : t.covered < 0.25 ? 0 : t.covered < 0.75 ? 1 : 2);   // a crop the frost cuts after those that fit whole
     return out.sort((a, b) => band(a) - band(b) || a.r.first - b.r.first || a.crop.name.localeCompare(b.crop.name));
+  }
+  /**
+   * Search every feasible planting date inside one opening for one crop and Forecast period [from, to], keeping the date
+   * whose whole cycle fits (bed turnover, field dates, real today floor with nursery lead time for transplants) and adds the
+   * most to that period. Pure read; returns the tryCrop result (with crop, covered, adds, addsRaw, and optional stock) or null.
+   */
+  function fitForPeriod(eng, opening, crop, options = {}) {
+    if (!opening || !crop || !options.key || !suits(eng, crop, opening.bed)) return null;
+    const from = options.from instanceof Date ? options.from : E.s2d(options.from);
+    const to = options.to instanceof Date ? options.to : E.s2d(options.to);
+    if (!E.validDate(from) || !E.validDate(to) || to < from) return null;
+    const use = options.use === 'commercial' || options.use === 'personal' ? options.use : 'all';
+    const personal = F.useOfBed(eng, opening.bed).personal;
+    if (use === 'commercial' && personal) return null;
+    if (use === 'personal' && !personal) return null;
+    const year = opening.from.getFullYear();
+    const first = eng.firstFieldDate(crop, opening.bed, year);
+    const last = eng.lastFieldDate(crop, opening.bed, year);
+    let lo = first && first > opening.from ? first : opening.from;
+    const hi = last && last < opening.to ? last : opening.to;
+    if (lo > hi) return null;
+    const cut = parseToday(options.today);
+    const probeP = { id: 'opening-probe', bedId: opening.bed.id, cropId: crop.id, ...(options.varietyId ? { varietyId: options.varietyId } : {}), date: E.d2s(lo) };
+    const pr = eng.evaluate(probeP);
+    if (!pr) return null;
+    const y0 = eng.yieldOf(probeP, pr);
+    const parts = (y0 && eng.soldOf && eng.soldOf(probeP, pr, y0)) || (y0 ? [y0] : []);
+    const part = parts.find(x => (crop.id + '|' + x.unit + (x.thing ? '|' + x.thing : '')) === options.key);
+    if (parts.length && !part) return null;
+    const startOff = part && part.first ? E.dayDiff(part.first, pr.field) : E.dayDiff(pr.first, pr.field);
+    const maxForEnd = E.addDays(to, -startOff);
+    const scanHi = maxForEnd < hi ? maxForEnd : hi;
+    let scanLo = lo;
+    if (pr.harvestMode !== 'season') {
+      const keepDays = Math.max(0, Math.round(((part && part.keep) || 0) * 7));
+      const maxPick = Math.max(E.dayDiff((part && part.last) || pr.last, pr.field), E.dayDiff(pr.first, pr.field) + Math.max(1, pr.expectedHarvestDays || pr.c.hw || 1));
+      const minForStart = E.addDays(from, -(maxPick + keepDays));
+      if (minForStart > scanLo) scanLo = minForStart;
+    }
+    if (scanLo > scanHi) return null;
+    const grain = options.grain || 'week';
+    const unit = options.unit || (part && part.unit) || eng.unitOf(crop);
+    let best = null;
+    for (let d = new Date(scanLo); d <= scanHi; d = E.addDays(d, 1)) {
+      const t = tryCrop(eng, opening, crop, { varietyId: options.varietyId, date: E.d2s(d), today: cut, inner: true });
+      if (!t.ok || !(t.r.harvestDays > 0)) continue;
+      const proxy = { ...eng, plan: { ...eng.plan, plantings: [t.p] }, calc: q => (q === t.p ? t.r : eng.calc(q)) };
+      const raw = F.spanSupply(F.build(proxy, { year: from.getFullYear(), use }), proxy, options.key, from, to, { use }).available;
+      const adds = grain === 'day' ? F.shown(raw) : F.sendShown(raw, unit);
+      if (!(adds > 0)) continue;
+      const cf = t.frost ? 1 : 0;
+      const cs = t.r.blackoutDays || 0;
+      const beats = !best
+        || adds > best.adds
+        || (adds === best.adds && (cf < best.cf
+          || (cf === best.cf && (cs < best.cs
+            || (cs === best.cs && raw > best.raw + 1e-6)))));
+      if (beats) best = { t, adds, raw, cf, cs };
+    }
+    if (!best) return null;
+    const chosen = tryCrop(eng, opening, crop, { varietyId: options.varietyId, date: best.t.p.date, today: cut });
+    if (!chosen.ok) return null;
+    chosen.crop = crop;
+    chosen.covered = options.covered ? options.covered(crop.id, chosen.r.first, chosen.r.last) : null;
+    chosen.adds = best.adds;
+    chosen.addsRaw = best.raw;
+    if (options.stock !== undefined || options.inventory !== undefined) {
+      chosen.stock = seedStockFor(eng, chosen.p, chosen.r, readStockMap(options.stock, options.inventory), chosen.r.field.getFullYear());
+    }
+    return chosen;
   }
   /** Free room on the heated benches, week by week: what the benches hold less the fullest day of each week. */
   function benchRoom(eng) {
@@ -1262,6 +1347,44 @@
     const shortBy = Math.ceil(needed - available);
     const state = available + entry.onOrder >= needed ? 'ordered' : 'short';
     return { state, needed, unit: seedUnit, stockUnit, onHand: entry.onHand, onOrder: entry.onOrder, committed, available, shortBy };
+  }
+
+  /**
+   * Seed stock check for a proposed planting: variety-specific when a variety is chosen, or across every saved
+   * variety of the crop when none is chosen and no crop-level lot exists. Never reports "short" when stock is
+   * missing or any saved variety is untracked (returns 'unknown' or 'untracked' instead).
+   */
+  function seedStockFor(eng, p, r, stockMap, year) {
+    const info = checkSeedStock(eng, p, r, stockMap, year);
+    if (info.state !== 'untracked' || p.varietyId) return info;
+    const vars = eng.varietiesOf(p.cropId);
+    if (!vars.length) return info;
+    let hasUntracked = false;
+    let bestShort = null;
+    let bestOrdered = null;
+    for (const v of vars) {
+      const entry = stockMap['v:' + v.id + '|' + info.stockUnit];
+      if (!entry || !(entry.lots > 0)) {
+        hasUntracked = true;
+        continue;
+      }
+      const vr = eng.evaluate({ ...p, varietyId: v.id }) || r;
+      const vNeeded = Math.max(0, Math.ceil((info.stockUnit === 'seeds' ? (vr && vr.seeds) || 0 : (vr && vr.plants) || 0) - 1e-9));
+      const committed = existingSeedNeed(eng, p.cropId, v.id, info.stockUnit, year);
+      const available = Math.max(0, entry.onHand - committed);
+      if (available >= vNeeded) {
+        return { ...info, state: 'ok', needed: vNeeded, onHand: entry.onHand, onOrder: entry.onOrder, committed, available, shortBy: 0 };
+      }
+      const shortBy = Math.ceil(vNeeded - available);
+      const rec = { ...info, needed: vNeeded, onHand: entry.onHand, onOrder: entry.onOrder, committed, available, shortBy };
+      if (available + entry.onOrder >= vNeeded) {
+        if (!bestOrdered || shortBy < bestOrdered.shortBy) bestOrdered = { ...rec, state: 'ordered' };
+      } else if (!bestShort || shortBy < bestShort.shortBy) {
+        bestShort = { ...rec, state: 'short' };
+      }
+    }
+    if (hasUntracked) return info;
+    return bestOrdered || bestShort || info;
   }
 
   function checkNursery(eng, trialEng, r, today) {
@@ -1713,6 +1836,6 @@
     };
   }
 
-  return { planRun, earliestFeasible, pastSowings, sizeBedOptions, weeklyTarget, freeOn, spaceOut, runs, runPlantings, isRun, runGardens, runSource, NEAR, spaces, gardensFor, suits, openings, unheatedStart, candidates, tryCrop, fits, benchRoom, seasonTrouble, frostNote, kindWord, unitOfKind, LIMIT,
+  return { planRun, earliestFeasible, pastSowings, sizeBedOptions, weeklyTarget, freeOn, spaceOut, runs, runPlantings, isRun, runGardens, runSource, NEAR, spaces, gardensFor, suits, openings, unheatedStart, candidates, tryCrop, fits, fitForPeriod, benchRoom, seasonTrouble, frostNote, summerNote, seedStockFor, kindWord, unitOfKind, LIMIT,
     waiting, isWaiting, bare, landing, splits, homes, about, room, refSpace };
 });

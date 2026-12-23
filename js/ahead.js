@@ -29,6 +29,8 @@
   }
   /** What fits an opening, as its panel lists it. `extra` is handed to LRFSuccession.fits ({ cropId } for one crop: the Openings list's filter). */
   const fitsIn = (eng, o, extra) => S.fits(eng, o, { mine: O.mine, covered: pickedShare(forecast(eng)), ...extra });
+  /** Best feasible date in an opening for one crop and Forecast period (LRFSuccession.fitForPeriod). */
+  const fitForPeriod = (eng, o, crop, extra) => S.fitForPeriod(eng, o, crop, { covered: pickedShare(forecast(eng)), ...extra });
 
   // ───────────────────────────── an opening, in the details panel ─────────────────────────────
   const stat = (label, value) => h('div.stat', h('span', label), h('b', value));
@@ -192,6 +194,7 @@
       : h('p.ah-why', { id: 'ahWhy' }, t.why);
     // a frost date is a note, never a stop: one quiet line under the schedule (#100)
     const frost = t.ok && t.frost ? h('p.help.ah-frost', { id: 'ahFrost', dataset: { hook: 'opening-frost' } }, plain(t.frost)) : null;
+    const summer = t.ok && t.summer ? h('p.help.ah-frost', { id: 'ahSummer', dataset: { hook: 'opening-summer' }, style: { color: 'var(--warn)' } }, t.summer) : null;
     const sz = O.pick.sizing;
     const openSizing = () => {
       if (O.pick.sizing && O.pick.sizing.open) {
@@ -329,7 +332,7 @@
       h('h3', `${crop.name} here`),
       h('label.field', h('span', 'Variety'), variety),
       h('div.field-pair', h('label.field', h('span', r && r.c.method === 'TP' ? 'Transplant date' : 'Sowing date'), dateIn), h('label.field', h('span', 'Length (ft)'), ftIn)),
-      sched, frost,
+      sched, frost, summer,
       t.ok && t.rotation ? h('p.help', `${crop.name} would follow ${lower(o.after.r.c)} here, the same family (${t.family}).`) : null,
       sizeToggle, sizePanel,
       h('div.ah-actions', h('button.btn.primary', { type: 'button', id: 'ahAdd', disabled: !t.ok, onclick: () => addFit(o, t, crop) }, 'Add planting'), h('button.btn', { type: 'button', onclick: () => { O.pick = null; redraw(); } }, 'Cancel')),
@@ -374,5 +377,5 @@
   }
 
   function init() { /* nothing to wire: an opening is drawn by the details panel, when one is selected */ }
-  root.LRFAhead = { init, opening, fitsIn, plant, labelFor, sizeChoices, state: { O } };
+  root.LRFAhead = { init, opening, fitsIn, fitForPeriod, plant, labelFor, sizeChoices, state: { O } };
 })(window);
