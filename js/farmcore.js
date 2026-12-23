@@ -4818,8 +4818,8 @@
      ratio: climb time to burner time, fitted on Heat 1. over: a firing starts no more than this far above the setting. swing:
      the house averages this far above the setting while the backup holds it (it cycles about 40 to 51 °F). close: the two ways
      of counting agree within 25%. openH: night hours with a vent or louver open. farF: well over outside. askN: night climbs
-     before the setting is asked about. */
-  const BACKUP = { ratio: 0.79, over: 4, swing: 5.5, close: 1.25, openH: 0.5, farF: 15, heatH: 0.25, askN: 10 };
+     before the setting is asked about. lostH: night hours unread that are still only a few lost samples. */
+  const BACKUP = { ratio: 0.79, over: 4, swing: 5.5, close: 1.25, openH: 0.5, farF: 15, heatH: 0.25, lostH: 0.2, askN: 10 };
   /* The thermostat's setting in force on a day. gear: the house's saved backup, whose `was` keeps each earlier setting with the
      day it was changed: [{ to: 'YYYY-MM-DD', atF }], in force before that day. Null where no thermostat stands. */
   function backupSetting(gear, date) {
@@ -4834,7 +4834,7 @@
     return { therms, dollars: (!gear.fuel || gear.fuel === 'natural-gas') && priced(gas) ? therms * gas.dollarsPerTherm : null };
   }
   /* One day of one house. rec: the service's record. setting: the thermostat's that day. out: the night's outside mean where the
-     record has none. { kind: 'about', hours, lit } | { kind: 'range', low, high, lit } | { kind: 'none' } | { kind: 'cant', unread? };
+     record has none. { kind: 'about', hours, lit } | { kind: 'range', low, high, lit } | { kind: 'none' } | { kind: 'cant', unread?, gaps? };
      null when there is nothing to go by. */
   function backupDay(rec, setting, out = null) {
     if (!rec || !finite(setting) || !Array.isArray(rec.fires) || !finite(rec.nightH)) return null;
@@ -4858,6 +4858,15 @@
     const open = rec.openNightH >= BACKUP.openH && !(idle && above !== null && !far);
     if (steady || open) return blind && !open ? { kind: 'cant', unread: true } : { kind: 'cant' };
     const fire = ran + fill;
+    /* Hours unread that could hold gas: never "none" and never one figure. Both ends, from what the hours read show to that and
+       the whole of the unread ones. The one night they hold none: Heat 1 was carrying a house the backup stayed out of. */
+    const could = known ? per * Math.max(0, setting + BACKUP.swing - outF) * unread : null;
+    if (unread > BACKUP.lostH && could !== 0 && (holding || (rec.h1NightH || 0) < BACKUP.heatH)) {
+      if (could === null) return { kind: 'cant', gaps: true };
+      const seen = loss === null ? 0 : loss - fill;
+      const low = !holding ? 0 : read ? Math.min(ran, seen) : ran, high = (holding ? Math.max(ran + more, seen) : 0) + could;
+      return { kind: 'range', low, high, lit: lit.length };
+    }
     if (!lit.length && !unsure.length && !fill && (idle || (loss !== null && loss < BACKUP.heatH) || (loss === null && !blind && read > 0))) return { kind: 'none' };
     // with Heat 1 unread the count is only the least the backup can have run: without a heat loss to set over it, it is not a figure
     if (loss === null) return blind ? { kind: 'cant', unread: true } : lit.length || fill ? { kind: 'about', hours: fire, lit: lit.length, unchecked: true } : null;
