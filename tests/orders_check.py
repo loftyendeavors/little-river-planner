@@ -346,6 +346,23 @@ with sync_playwright() as p:
     page.locator(".fo-books [data-go=qb]").click(); settle()
     check("and in the settings, which only offer to disconnect or close", "The order service needs its update first." in text(".fo-dialog") and page.locator(".fo-dialog .ig-foot button").all_inner_texts() == ["Close", "Disconnect"], text(".fo-dialog"))
     shot("17_older")
+    # A fresh book over the same picked lettuce (56 heads), two days later: the first kitchens' day is past and was never sent
+    node.kill()
+    node = subprocess.Popen(["node", str(HERE / "orders_service.mjs")], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    ask(setup={k: sheet(k) for k in KITCHENS})
+    order("harbor", DAY, ("lettuce_head", 40)); order("dune", LATER, ("lettuce_head", 30))
+    state["old"] = False
+    page.clock.set_system_time("2027-07-29T14:00:00Z")
+    page.reload(); page.wait_for_function("window.LRFApp && LRFApp.state.engine && window.LRFOrders")
+    page.evaluate(JOIN); page.wait_for_selector(".fo-tabs"); settle()
+    go("sheet").click()
+    check("the harvest sheet opens on the next day with work and names the older day not marked as sent", page.locator('[data-set="sheet"]').input_value() == LATER and "Not marked as sent: Tue, Jul 27" in text(".view-orders > .fo"), text(".view-orders > .fo")[:400])
+    page.locator('[data-split="0"]').first.fill("30"); page.locator('[data-split="0"]').nth(1).fill("20")
+    go("orders").click(); openo(keys("Harbor Café")); go("reserve").click(); settle()
+    said = text(".fo-warn") if page.locator(".fo-warn").count() else ""
+    go("sheet").click()
+    left = page.locator('[data-split="0"]').first.input_value(); shot("18_unfit"); fits("a share that no longer fits")
+    check("a share typed by hand that no longer fits stays as typed, and that is said", left == "20" and "Lettuce" in said and "Reduce by 4 heads" in text("#fo-balance-0"), [left, said])
     check("no script error", not errors, errors)
     browser.close()
 node.kill()
