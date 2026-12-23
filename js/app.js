@@ -155,6 +155,7 @@
       });
     }
     ops = settleLines(ops);
+    ops = settlePlaces(ops);
     if (!isSample()) ops = noted(ops);
     const prebuilt = options.prebuilt;
     const reuse = Boolean(prebuilt && ops === rawOps && prebuilt.basePlan === state.plan && prebuilt.plan && prebuilt.engine);
@@ -302,28 +303,18 @@
    * together keeps its counts). Moved into an empty bed, or only with those it came with, it keeps them (H0).
    */
   function settleLines(ops) {
-    const W = root.LRFWaterFeed;
+    const BL = root.LRFBedLines;
     const shifts = ops.filter(op => !op.kind && op.before && op.after && op.before.bedId !== op.after.bedId);
-    const moved = shifts.filter(op => op.after.tapeLines != null || op.after.tapeLinesAt != null);
-    if (!W || !moved.length) return ops;
-    const cameFrom = new Map(shifts.map(op => [op.after.id, op.before.bedId]));
+    const moved = shifts.filter(op => op.after.tapeLines != null || op.after.tapeLinesAt != null || op.after.tapeAt != null);
+    if (!BL || !moved.length) return ops;
     const eng = E.create(withOps(state.plan, ops, 'do'), Lib);
-    return ops.map(op => {
-      if (!moved.includes(op)) return op;
-      const p = eng.planting(op.after.id), r = p && eng.calc(p);
-      if (!r) return op;
-      const [a, b] = W.spanOf(eng, p, r);
-      const held = eng.plantingsIn(p.bedId).some(q => {
-        if (q.id === p.id) return false;
-        const x = eng.calc(q);
-        if (!x) return false;
-        const [c, d] = W.spanOf(eng, q, x);
-        return c <= b && a <= d && cameFrom.get(q.id) !== op.before.bedId;
-      });
-      if (!held) return op;
-      const after = { ...op.after }; delete after.tapeLines; delete after.tapeLinesAt;
-      return { ...op, after };
-    });
+    return BL.settleMoved(eng, ops);
+  }
+  function settlePlaces(ops) {
+    const BL = root.LRFBedLines;
+    if (!BL || !state.plan.plantings.some(p => p.tapeAt != null)) return ops;
+    const eng = E.create(withOps(state.plan, ops, 'do'), Lib);
+    return BL.settlePlaces(state.engine, eng, ops);
   }
   function updateBeds(ids, change, label) {
     const ops = ids.map(id => state.engine.bedOf(id)).filter(Boolean).map(before => ({ kind: 'bed', before, after: changed(before, change) }));
@@ -749,7 +740,7 @@
     state, on, emit, start, planYear, setDate, select, setView, arm, bedLabel, cropLabel,
     commit, undo, redo, lastChange, refuse, setLines, setUse, setGives, setPlantedIn, farmDates: assumeMod.farmDates, farmDatesPreview: assumeMod.farmDatesPreview, setFarmDates: assumeMod.setFarmDates, setFarmInfo: assumeMod.setFarmInfo, feature: assumeMod.feature, shows: assumeMod.shows, seenEngine: assumeMod.seenEngine, setFeature: assumeMod.setFeature, friendsFarm: assumeMod.friendsFarm, shareDrop: placeMod.shareDrop, applyShare: placeMod.applyShare, askShare: placeMod.askShare, asksToShare: placeMod.asksToShare, equalShares: placeMod.equalShares, planVarieties: placeMod.planVarieties, addVarieties: placeMod.addVarieties, sendToWait: placeMod.sendToWait, mixing: () => state.mixing, endMixing: () => placeMod.setMixing(null), updatePlanting, updateBeds, removePlantings: placeMod.removePlantings, preview: placeMod.preview, place: placeMod.place, addPlantings: placeMod.addPlantings, openAhead: placeMod.openAhead, setAssumption: assumeMod.setAssumption, setGardenType: assumeMod.setGardenType, setStart: assumeMod.setStart, setStarts: assumeMod.setStarts, setYield: assumeMod.setYield, setSell: assumeMod.setSell, setSellV: assumeMod.setSellV, setLooked: assumeMod.setLooked, setHouseFarm: assumeMod.setHouseFarm, weeklyOverplanting: assumeMod.weeklyOverplanting, setWeeklyOverplanting: assumeMod.setWeeklyOverplanting, lastPicking: assumeMod.lastPicking, setLastPicking: assumeMod.setLastPicking, addThing: assumeMod.addThing, setThing: assumeMod.setThing, removeThing: assumeMod.removeThing, thingWaits: assumeMod.thingWaits, thingWhy: assumeMod.thingWhy, THING_UNITS: assumeMod.THING_UNITS, sellOps: assumeMod.sellOps, thingsAfter: assumeMod.thingsAfter,
     auditSurvey: assumeMod.auditSurvey, auditStudy: assumeMod.auditStudy, auditPreview: assumeMod.auditPreview, auditApply: assumeMod.auditApply,
-    waiting: placeMod.waiting, waitingOne: placeMod.waitingOne, placeWaiting: placeMod.placeWaiting, removeWaiting: placeMod.removeWaiting, updateWaiting: placeMod.updateWaiting, runs: placeMod.runs, addRun: placeMod.addRun, removeRun: placeMod.removeRun, runEditRecords: placeMod.runEditRecords, editMembers: placeMod.editMembers, previewRunEdit: placeMod.previewRunEdit, applyRunEdit: placeMod.applyRunEdit, harvestEntries: placeMod.harvestEntries, harvestProducts: placeMod.harvestProducts, recordHarvest: placeMod.recordHarvest, takeBackHarvest: placeMod.takeBackHarvest, startPlan, startOver, startPlanCheck, canStartPlan: () => isSample() && !state.unreadable && !elsewhere() && !save.cloudMayHoldPlan(),
+    waiting: placeMod.waiting, waitingOne: placeMod.waitingOne, placeWaiting: placeMod.placeWaiting, removeWaiting: placeMod.removeWaiting, updateWaiting: placeMod.updateWaiting, runs: placeMod.runs, pickRefusal: placeMod.pickRefusal, addRun: placeMod.addRun, removeRun: placeMod.removeRun, runEditRecords: placeMod.runEditRecords, editMembers: placeMod.editMembers, previewRunEdit: placeMod.previewRunEdit, applyRunEdit: placeMod.applyRunEdit, harvestEntries: placeMod.harvestEntries, harvestProducts: placeMod.harvestProducts, recordHarvest: placeMod.recordHarvest, takeBackHarvest: placeMod.takeBackHarvest, startPlan, startOver, startPlanCheck, canStartPlan: () => isSample() && !state.unreadable && !elsewhere() && !save.cloudMayHoldPlan(),
     revise: assumeMod.assume, impact: assumeMod.impact, varietyRecord: work.varietyRecord, keepVarietyRecord: work.keepVarietyRecord, keepThumb: work.keepThumb, addPhotos: work.addPhotos, openFiles: save.openFiles, rebuildThumbs: work.rebuildThumbs, photoGaps: work.photoGaps, photoSource: work.photoSource, loadInventory: work.loadInventory, stockBlock: work.stockBlock, inventoryNow: work.inventoryNow, stockNow: work.stockNow, editStock: work.editStock, packsFor: work.packsFor, coverFor: work.coverFor, sowingOf: work.sowingOf, recordSowing: work.recordSowing, takeBackSowing: work.takeBackSowing, recordSowings: work.recordSowings, takeBackSowings: work.takeBackSowings, planSowings: work.planSowings, recordWork: work.recordWork, previewWork: work.previewWork, takeBackWork: work.takeBackWork, delayWork: work.delayWork, skipWork: work.skipWork, noteWork: work.noteWork, failedRange: work.failedRange, previewFailed: work.previewFailed, failedBuyerRisks: work.failedBuyerRisks, markFailed: work.markFailed, seasonRecords: work.seasonRecords, takeBackSeason: work.takeBackSeason, today: todayText, uid, storage: () => (shared.store ? shared.store.backend : 'memory'),
     yieldOps: assumeMod.yieldOps, engineAfter: ops => E.create(withOps(state.plan, ops, 'do'), Lib),
     saveTrays: work.saveTrays, removeTrays: work.removeTrays, trayRecords: work.trayRecords, useBundled, keepMine, exportBackup: save.exportBackup, importBackup: save.importBackup, retrySave: save.retrySave,

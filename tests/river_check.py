@@ -404,7 +404,7 @@ def run(browser, width):
       window.fetch = (url, opts) => {
         if (!String(url).endsWith('/river')) return original(url,opts);
         calls.push(JSON.parse(opts.body));
-        if (window.script) return Promise.resolve(Response.json(script.shift()));
+        if (window.script) return Promise.resolve(Response.json({model:'claude-sonnet-5.6', ...script.shift()}));
         if (calls.length === 2) return Promise.resolve(Response.json({topic:'recordHarvest', answer:'Try 999 lb'}));
         return Promise.resolve(Response.json({ topic:'map', answer:'<b>Review</b>', action:'harvest', quantity:999 }));
       };
@@ -412,20 +412,20 @@ def run(browser, width):
     question = "Why are the leaves curling?"
     ask(question)
     check("no remote question before explicit consent", ev("calls.length") == 0)
-    body.locator("button", has_text="Cloudflare AI").click()
+    body.locator("button", has_text="Ask Scout’s AI").click()
     body.get_by_text("<b>Review</b>", exact=True).wait_for()
     check("only submitted text is sent and the reply is inert", ev("calls") == [{"text": question, "today": "2027-06-27", "reads": []}] and
           "<b>Review</b>" in body.inner_text() and not confirm.count() and ev(count) == old, [width, ev("calls"), body.inner_text(), ev(count), old])
     ask("What is a cotyledon?")
     check("one tap covers only one request", ev("calls.length") == 1)
     ask("We brought in 8 lb tomatoes from House A bed 2")
-    body.locator("button", has_text="Cloudflare AI").click()
+    body.locator("button", has_text="Ask Scout’s AI").click()
     body.locator("button", has_text="Review harvest").click()
     check("AI can suggest a workflow but its number cannot enter the local draft",
           "8 lb" in body.inner_text() and "999" not in body.inner_text() and confirm.count() == 1 and ev(count) == old)
     ev("calls.length = 1")   # the stand-in answers its second call with recordHarvest
     ask("The chef wants 8 lb tomatoes by Tuesday")
-    body.locator("button", has_text="Cloudflare AI").click()
+    body.locator("button", has_text="Ask Scout’s AI").click()
     body.get_by_text("Try 999 lb").wait_for()
     check("an order is never offered as a pick, whatever the AI calls it", not body.locator("button", has_text="Review harvest").count(), body.inner_text())
     # The AI asks for a record, the planner reads it here, and only that record goes back.
@@ -433,21 +433,33 @@ def run(browser, width):
     ev("""calls.length = 0; window.script = [{look:{kind:'bed',name:'House A bed 2',day:''}}, {look:{kind:'stock',name:'Sable Sprite',day:''}},
       {topic:'map', answer:'Ember Field tomatoes, 64 plants.'}]""")
     ask("Tell me about House A bed 2 and my Sable Sprite")
-    body.locator("button", has_text="Cloudflare AI").click()
+    body.locator("button", has_text="Ask Scout’s AI").click()
     body.get_by_text("Ember Field tomatoes, 64 plants.").wait_for()
     sent = ev("calls")
     check("each look-up is read here and sent back alone", len(sent) == 3 and [r["kind"] for r in sent[2]["reads"]] == ["bed", "stock"] and
           sent[2]["reads"][0]["plantings"][0]["variety"] == "Ember Field" and sent[2]["reads"][1]["rows"][0]["onHand"] == 25, sent)
     check("no price, note or customer is in what was sent", not any(w in json.dumps(sent).lower() for w in ['"price', '"note', '"customer', '"grown', '"order', '$']), sent)
-    check("the answer says what was sent and offers nothing to confirm", "House A bed 2, Sable Sprite seed" in body.inner_text() and not confirm.count(), body.inner_text())
+    check("the answer says what was sent and to whom, and offers nothing to confirm", "Anthropic through Cloudflare" in body.inner_text() and "House A bed 2, Sable Sprite seed" in body.inner_text() and not confirm.count(), body.inner_text())
+    # With no credits the older AI answers, and the line says whose words these are and who was sent them.
+    for first, anthropic in (("credits", False), ("slow", True)):
+        ev("first => { calls.length = 0; window.script = [{topic:'map', answer:'Ember Field, ' + first, model:'gpt-oss-120b', first}] }", first)
+        ask("Tell me about House A bed 2 and my Sable Sprite")
+        body.locator("button", has_text="Ask Scout’s AI").click()
+        body.get_by_text("Ember Field, " + first).wait_for()
+        check("the line names the AI that answered when Sonnet did not: " + first, "gpt-oss-120b" in body.inner_text() and ("Anthropic" in body.inner_text()) == anthropic, body.inner_text())
+    ev("calls.length = 0; window.script = [{look:{kind:'bed',name:'House A bed 2',day:''}, model:'gpt-oss-120b', first:'slow'}, {topic:'map', answer:'After a slow one.', model:'gpt-oss-120b', first:'slow'}]")
+    ask("Tell me about House A bed 2 and my Sable Sprite")
+    body.locator("button", has_text="Ask Scout’s AI").click()
+    body.get_by_text("After a slow one.").wait_for()
+    check("Claude is not waited for twice in one question", ev("calls.map(c => c.older === true)") == [False, True], ev("calls"))
     ev("calls.length = 0; window.script = [{look:{kind:'bed',name:'House A bed 9',day:''}}, {look:{kind:'bed',name:'House A bed 9',day:''}}, {topic:'map', answer:'I don\\'t have that.'}]")
     ask("Tell me about the ninth bed of House A")
-    body.locator("button", has_text="Cloudflare AI").click()
+    body.locator("button", has_text="Ask Scout’s AI").click()
     body.get_by_text("I don't have that.").wait_for()
     check("a missing bed is sent as a gap, and asking twice ends the looking", ev("calls.at(-1).last === true && calls.at(-1).reads.length === 1 && !!calls.at(-1).reads[0].gap"), ev("calls"))
     ev("calls.length = 0; window.script = [{look:{kind:'prices',name:'lettuce',day:''}}]")
     ask("Tell me what lettuce is worth")
-    body.locator("button", has_text="Cloudflare AI").click()
+    body.locator("button", has_text="Ask Scout’s AI").click()
     body.get_by_text("AI unavailable").wait_for()
     check("a look-up Scout does not have is never read", ev("calls.length") == 1)
     check("asking changed nothing in the plan", ev("JSON.stringify(LRFApp.state.plan)") == plan_before)

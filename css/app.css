@@ -455,6 +455,13 @@ body.le-dragging #map, body.le-dragging #map * { cursor: grabbing !important; }
 .le-tool b { font-weight: 700; font-size: var(--type-13); }
 .le-tool small { color: var(--muted); font-size: var(--type-11); }
 .le-tool[aria-pressed="true"] { border-color: var(--flag); background: var(--flag-soft); box-shadow: inset 0 0 0 1px var(--flag); }
+#layoutSide .le-tops { display: grid; gap: var(--space-4); padding: var(--space-8) var(--space-12) var(--space-4); }
+#layoutSide .le-tops label { display: grid; grid-template-columns: 1fr 88px; align-items: center; gap: var(--space-8); font-weight: 600; font-size: var(--type-13); }
+#layoutSide .le-tops input { width: 100%; height: var(--control); padding: 0 var(--space-8); min-width: 0; text-align: right; color: var(--ink); font-weight: 600; font-size: var(--type-13); font-variant-numeric: tabular-nums; }
+#layoutSide .le-tops input::placeholder, #leTop::placeholder { color: var(--muted); font-weight: 400; opacity: 1; }
+#leTop { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+#layoutSide .le-tops small { color: var(--muted); font-size: var(--type-11); line-height: 1.4; }
+#layoutSide .le-tops .btn { justify-self: start; margin: 0; }
 #layoutSide .lib-meta { padding: var(--space-8) var(--space-12) var(--space-4); }
 .le-list { flex: 1; overflow-y: auto; min-height: 0; padding: 0 var(--space-4) var(--space-8); display: grid; gap: 1px; align-content: start; }
 .le-garden { text-align: left; border: 1px solid transparent; background: none; border-radius: var(--corner-8); padding: var(--space-4) var(--space-8); display: grid; gap: 0; min-width: 0; }
@@ -1396,6 +1403,8 @@ body[data-view="sow"] .view-sow { background: var(--paper); }
 .tk-quick button:hover { opacity: 0.9; }
 .tk-quick.each button { background: var(--tk-soft); color: var(--ink) !important; }
 .tk-quick button:active { transform: scale(0.97); }
+.tk-also { display: flex; align-items: center; gap: var(--space-8); min-height: var(--control-in); font-size: var(--type-13); cursor: pointer; }
+body.phone .tk-also { min-height: var(--control-phone); }
 .tk-calhead { display: flex; align-items: center; gap: var(--space-4); }
 .tk-calhead b { flex: 1; font-size: var(--type-15); font-weight: 700; }
 .tk-calhead button { width: 30px; height: 30px; border-radius: var(--corner-pill); border: 0; background: none; font-size: var(--type-18) !important; font-weight: 600 !important; }

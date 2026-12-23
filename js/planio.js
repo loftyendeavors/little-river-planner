@@ -428,6 +428,11 @@
         notes.push(carriedLP.note);
       }
     }
+    const prevBedTop = prev.settings && prev.settings.bedTopIn;
+    if (!(next.settings && next.settings.bedTopIn !== undefined) && typeof prevBedTop === 'number' && Number.isFinite(prevBedTop) && prevBedTop >= 6 && prevBedTop <= 360) {
+      plan.settings = { ...(plan.settings || {}), bedTopIn: prevBedTop };
+      notes.push(`your bed top width (${prevBedTop} in)`);
+    }
     for (const key of ['crates', 'trayStart', 'trays', 'groups', 'supplies', 'houses']) if (mine[key]) keep[key] = mine[key];
     const nextOwn = {
       ...((next && next.lrfNext) || {}),
