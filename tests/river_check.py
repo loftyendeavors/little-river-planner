@@ -1298,6 +1298,19 @@ def run(browser, width):
     check("a finished job is read back with its variety and its bed", all(w in job for w in ("Juniper Rose", "North Field, bed 2", "Shall I save it?")), job)
     page.keyboard.press("Escape")
     page.keyboard.press("Alt+k")
+    # the other lot is empty, so the total says nothing about there being two
+    ev("""() => {
+      const key = 'v:' + LRFApp.state.plan.varieties.find(v => v.name === 'Sable Sprite').id;
+      LRFApp.editStock('two lots', (lib, ctx) => {
+        for (const l of lib.lots.filter(l => l.key === key && l.status === 'usable')) lib = LRFSeedLib.updateLot(lib, l.id, { quantity: 0 }, 'count', ctx);
+        return LRFSeedLib.addLot(lib, { key, unit: 'seeds', quantity: 50, status: 'usable', lotNumber: 'T1' }, ctx);
+      }, 'Sable Sprite');
+    }""")
+    told("Count 30 seeds Sable Sprite lot T1")
+    check("a count is read back with its lot", "30 seeds" in ev("_said[0]") and "Lot T1" in ev("_said[0]") and "Shall I save it?" in ev("_said[0]"), [ev("_said"), body.inner_text()])
+    ev("LRFApp.undo()")
+    page.keyboard.press("Escape")
+    page.keyboard.press("Alt+k")
     page.keyboard.press("Escape")
     check("all #1210 voice checks left the plan unchanged", ev("LRFApp.contentKey()") == key0 and ev(count) == old)
     page.reload()
