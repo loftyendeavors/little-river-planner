@@ -22,10 +22,10 @@ export const ANTHROPIC_VERSION = '2026-10-21';
 export function reviewRequest({ model, system, user }) {
   const isOpus = /opus/.test(model);
   // Thinking counts against max_tokens (#262, #798): Opus T3 readings run at effort "high" and stream up to 32,000 tokens;
-  // Sonnet T1/T2 readings run at effort "medium" with 16,000 tokens.
+  // Sonnet T1/T2 readings run at effort "medium" with 20,000 tokens (Sonnet 5.6 always thinks).
   const body = {
     model,
-    max_tokens: isOpus ? 32000 : 16000,
+    max_tokens: isOpus ? 32000 : 20000,
     output_config: { effort: isOpus ? 'high' : 'medium' },
     system,
     messages: [{ role: 'user', content: user }],
@@ -218,7 +218,7 @@ async function run() {
   }
 
   const tier3 = rules.isT3(allPaths, ASK);
-  const model = tier3 ? 'claude-opus-5-5' : 'claude-sonnet-5-5';
+  const model = tier3 ? 'claude-opus-5-6' : 'claude-sonnet-5-6';
 
   // Round cap (#296): one finished reading for T1/T2, two for T3. On Dec 8-10, 2026 a reading asked for again after every mend
   // ran 34 times on one pull request (#262) and 11 on another (#228), each finding something new. A reading that was cut off or
@@ -229,11 +229,11 @@ async function run() {
     earlier = earlier.concat(got);
     if (got.length < 100) break;
   }
-  // Only finished readings by this tier's model count (a T2 reading on Sonnet does not use up a T3 pull request's readings on Opus),
+  // Only finished readings by this tier's model, of any version, count (a T2 reading on Sonnet does not use up a T3 pull request's readings on Opus),
   // told by the comment's first line and its own cut-off marker, never by words a finding may quote.
   const readings = earlier.map((c) => c.body || '').filter((b) => {
     const head = b.split('\n')[0];
-    return head.startsWith(`Claude review (API, ${model}) of `) && !/could not run/.test(head) && !b.includes('**Reading cut off at the length cap');
+    return head.startsWith(`Claude review (API, ${tier3 ? 'claude-opus-' : 'claude-sonnet-'}`) && !/could not run/.test(head) && !b.includes('**Reading cut off at the length cap');
   });
   const cap = tier3 ? 2 : 1;
   if (readings.length >= cap) {

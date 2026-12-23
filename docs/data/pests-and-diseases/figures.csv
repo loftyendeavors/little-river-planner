@@ -1,0 +1,78 @@
+threat,part,what,figure,unit,source,second_look,do_they_agree,grade
+seedcorn-maggot,arrival,first peak flight,360,"degree days, base 40 °F from Jan 1",um-notes,"ucipm-scm: 50% emergence at 342, base 39 °F",agree,A
+seedcorn-maggot,arrival,second and third peaks,1080 and 1800,"degree days, base 40 °F",um-notes,,one source,B
+seedcorn-maggot,what next,eggs hatch,2 to 4 days at 60 °F soil; 7 to 9 at 41 to 45 °F,days,um-scm,,one source,B
+cabbage-maggot,arrival,first peak flight,452,"degree days, base 40 °F from Jan 1",um-notes,"newa-crm: base 40 °F; ucipm-crm: first flies at 300, base 43 °F",agree on method,A
+cabbage-maggot,arrival,later peaks,"1261, 2176, 3014","degree days, base 40 °F",um-notes,,one source,B
+cabbage-maggot,what lowers it,eggs die,soil over 95 °F in the top 2 to 3 in.,°F,um-crm,,one source,B
+onion-maggot,arrival,first peak flight,735,"degree days, base 40 °F from Jan 1",um-notes,"uw-dd: 680, base 40 °F",agree within 8%,A
+onion-maggot,arrival,later peaks,1752 and 2975,"degree days, base 40 °F",um-notes,uw-dd: 1950 and 3230,agree within 11%,A
+allium-leafminer,arrival,spring flight starts,350,"degree days Celsius, base 1 °C (630 in °F days, base 33.8 °F)",um-alm,,"one source; the page does not print the unit, read as Celsius because 2026 fits",C
+corn-borer,arrival,"flight starts, eggs, peak","374, 450, 631","degree days, base 50 °F",um-ecb,uw-dd: first moths at 375,agree,A
+corn-borer,arrival,"second flight starts, egg hatch",1400 and 1550,"degree days, base 50 °F",um-ecb,"um-notes: trap counts up Aug 6, 2026",agree,A
+flea-beetle,arrival,into the field; next adults; second summer adults,May; mid June; late July,weeks,um-fb,"um-notes: feeding by May 7, 2026",agree,A
+flea-beetle,threshold,young plants,1 beetle a plant or 10% of leaf,count,um-fb,,one source,B
+eggplant-flea-beetle,arrival,two flushes,late May to early June; mid July to mid August,weeks,um-sfb,,one source,B
+eggplant-flea-beetle,threshold,by plant size,2 a new transplant; 4 at 3 to 6 in.; 8 over 6 in.,beetles a plant,um-sfb,,one source,B
+cucumber-beetle,arrival,adults; next generation,"warm days, usually mid June; early to mid August",weeks,um-scb,"um-notes: adults in Bristol County May 21, 2026",the 2026 report is about 3 weeks earlier than the fact sheet,B
+cucumber-beetle,threshold,cucumbers,1 beetle for every 2 plants,count,um-scb,,one source,B
+potato-beetle,arrival,eggs; second brood in southern New England,late May; late July,weeks,um-cpb,"um-notes: eggs in Norfolk County May 28, 2026",agree,A
+potato-beetle,threshold,check again within 3 to 4 days above,"15 adults, 75 small or 30 large larvae",on 50 plants,um-cpb,,one source,B
+leafhopper,arrival,blown in on southern storms,early to mid June,weeks,um-plh,"um-notes: adults in southeast Massachusetts Jun 11, 2026",agree,A
+leafhopper,threshold,eggplant; seedling beans; older beans; potato,1.5 a leaf; 2 a row foot; 5 a row foot or 1 nymph a leaflet; 15 nymphs on 30 leaves,count,um-plh,,one source,B
+cabbage-caterpillars,arrival,white butterflies flying,early May,weeks,um-notes,,2026 only,B
+cabbage-caterpillars,threshold,cabbage before heads; heading,35%; 15%,plants with a caterpillar,um-icw,,one source,B
+bean-beetle,arrival,adults into beans,June,month,um-mbb,"um-notes: adults and damage Jul 2, 2026, Worcester County",agree,A
+bean-beetle,what next,egg to adult,30 to 40 days in summer,days,um-mbb,,one source,B
+pepper-maggot,arrival,flies emerge,mid July,weeks,um-pm,"um-notes: flying and laying Jul 16, 2026",agree,A
+hornworm,arrival,caterpillars seen,late July and early August,weeks,um-hw,"um-notes: seen Jul 30, 2026",agree,A
+swd,arrival,damaging numbers,early to mid July,weeks,um-swd,"um-notes: first trap in the Hudson Valley Jun 4; catches tripled Aug 20, 2026",agree,A
+swd,what next,egg to adult,as little as 8 days,days,um-swd,,one source,B
+japanese-beetle,arrival,adults,June and July; feed 30 to 45 days,weeks,um-cut,um-jb: early to mid July,agree,A
+plant-bug,arrival,adults active,around the start of May,weeks,um-tpb,"um-notes: basil damage Jul 2, 2026, Hampshire County",agree,B
+plant-bug,what next,egg to adult stages,12.5 days at 93 °F to 40 days at 53 °F,days,um-tpb,,one source,B
+lily-beetle,arrival,adults; eggs,mid April in the warmest parts of the state; May,weeks,um-llb,,one source,B
+thrips,speed,egg to adult,26 days at 69 °F; 10 days at 81 °F,days,uconn-wft,msu-wft: 7 to 15 days between 68 and 98 °F,agree,A
+thrips,speed,no growth at or below,50,°F,msu-wft,uconn-wft family of sheets: 50 °F,agree,A
+thrips,speed,"one round in House B, by month of 2026","21 days in April and May, 16 in June, 14 in July and August",days,uconn-wft,,drawn between two published points at the house’s own temperature,C
+spider-mite,speed,egg to adult,7 days at 81 °F; about 20 at 64 °F,days,um-tssm-gh,um-tssm: 7 to 14 days,agree,A
+aphids,speed,young to adult,7 to 14 days,days,um-gpa,um-aph-gh: 7 to 10 days,agree,A
+whitefly,speed,egg to adult,14 to 40 days,days,um-wf,,one source,B
+russet-mite,speed,life cycle when warm and dry,about 7 days; doubles every 3 to 4 days at 80 °F and 30% humidity,days,um-trm,,one source,B
+onion-thrips,threshold,per leaf,1 to 3,thrips,um-ot,"um-notes: 1 a leaf, 3 on strong plants",agree,A
+leaf-mold,weather,humidity,85% or more,%,um-lm,dw: five more sources,agree,A
+leaf-mold,weather,temperature,50 to 90; best 68 to 79,°F,dw,,sourced in the file,A
+leaf-mold,weather,"hours a night, nights running",No published figure,,dw,,the five nights and the 10 hours a day are both fitted to 2026,C
+leaf-mold,arrival,lives over on debris and in the soil; spores last,up to 1 year,year,um-lm,um-notes 38:15: 1 year on crop residue,agree,A
+leaf-mold,what next,new spores after,10 to 12 days,days,dw,,sourced in the file,A
+gray-mold,weather,"wet leaves, tomato",5 to 8,hours,dw,,"sourced in the file: Minnesota, Ohio, UConn",A
+gray-mold,weather,"wet leaves, greenhouse crops","8 to 12, unbroken",hours,um-bot,psu-bot: 8 to 12 unbroken; uconn-bot: up to 12,agree,A
+gray-mold,weather,temperature,55 to 75,°F,um-bot,psu-bot and uconn-bot: 55 to 65,overlap,A
+gray-mold,defences,a pruning cut stays open to it,"60% take at once, 8% after 24 hours",of cuts,dw,,"O’Neill 1997, in the file",B
+gray-mold-cut-flowers,weather,wet blooms,8 to 12 hours at 55 to 65 °F,hours,um-botcf,,one source,B
+cucumber-downy,weather,"wet leaves, by temperature",2 hours from 68 °F; 6 at 59 to 66; 12 at 50 to 59,hours,ont-cdm,"dw: 2 hours at 68 °F agrees, but the file uses it at every temperature",agree at 68 °F; the file is too quick below it,A
+cucumber-downy,arrival,does not live over winter here; blows in,"around mid August, generally September in southern New England, some years July",weeks,um-cdm,"um-notes: first confirmed Sep 16, 2026; usually by Sep 1",agree,A
+cucumber-downy,what next,shows after,4 to 7 days,days,dw,ont-cdm: new spores in 4 to 5 days,agree,A
+cucumber-powdery,what next,shows after,3 to 7 days,days,um-cpm,dw,agree,A
+basil-downy,weather,spores form; leaves infected,over 85% in the dark at 50 to 78 °F; 4 hours wet at 41 to 83 °F,,um-bdm,"dw: 4 hours wet agrees; for spores it needs 95% and 7.5 dark hours, and almost none form at 85%",disagree on the humidity: 85 against 95%,B
+basil-downy,arrival,does not live over winter here,"around mid July, some years earlier",weeks,um-bdm,"um-notes: first confirmed the week of Sep 17, 2026, later than normal",2026 ran two months late,B
+basil-downy,what next,shows after,5 to 10 days,days,um-bdm,,one source,B
+lettuce-downy,weather,"wet leaves, cool",2 to 3 hours at 41 to 75 °F,hours,dw,"um-ldm: cool, long dew, no hours given",sourced in the file,A
+late-blight,weather,severity points,hours at 90% or more by temperature; 18 points,points,umaine-lb,,"Wallin, as Maine prints it",B
+late-blight,what next,first blight expected,7 to 10 days after 18 points,days,umaine-lb,,one source,B
+late-blight,arrival,does not live over winter in tomato,blows in; last confirmed in Massachusetts in 2017,,um-notes,um-lb,agree,A
+septoria,weather,points a day from wet hours,"0 to 4: at 70 to 77 °F, 3 wet hours give 1, 6 give 2, 13 give 3, 21 give 4",points,ucipm-tomcast,,"one table, made for early blight; used for Septoria too",B
+septoria,weather,line,"15, 20 or 25 points",points,rut-tomcast,uconn-eb: used in New England,agree,A
+septoria,weather,temperature,60 to 80,°F,um-sep,,the UMass tomato disease sheet,B
+bacterial-spot,weather,temperature,75 to 86,°F,umn-spot,um-bs: 80 to 90,overlap,A
+bacterial-spot,weather,hours,No rule yet,,umn-spot,,high humidity and rain; no hours given,none
+bacterial-speck,weather,temperature and hours,No rule yet,,um-speck,,low temperatures and high moisture; no figures,none
+tomato-powdery,weather,temperature,68 to 80,°F,uconn-tpm,osu-tpm: best near 70,agree,A
+tomato-powdery,weather,humidity,Sources disagree,,uconn-tpm,"85 to 95% (UConn); 75 to 85% (Ohio); 80% or less, slower above (INRAE); most spores sprout at 99% (Jacob)",disagree,none
+tomato-powdery,what next,shows after,as little as 7 days,days,osu-tpm,,one source,B
+purple-blotch,weather,wet leaves,over 16 hours; flecks at 12; 77 to 85 °F,hours,um-pb,,one source,B
+purple-blotch,what next,shows after,1 to 4 days,days,um-pb,,one source,B
+brassica-alternaria,weather,spores form,"about 87% humidity, 68 to 86 °F",,um-alt,,no hours given,B
+pepper-gray-mold,weather,hours,No rule yet,,ab-pep,,"only ""keep humidity below 85%""",none
+pepper-powdery,weather,trigger,No rule yet,,omafra-ppm,,grows in high or low humidity; as early as late June; no threshold set,none
+cucumber-gray-mold,weather,hours,No rule yet,,yunis,,found to follow wet leaves and cool nights; no line published,none

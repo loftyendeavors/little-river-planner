@@ -24,8 +24,8 @@ def check(name, ok, detail=None):
 def finish():
     print(json.dumps({"passed": len(results) - len(failed), "of": len(results), "failed": failed, "details": [r for r in results if not r["ok"]][:12], "errors": errors[:6]}))
     sys.stdout.flush(); os._exit(1 if failed else 0)
-def fake(y):   # the page's clock: Wednesday May 5 of the plan's year, ten in the morning
-    return f"(() => {{ const R = Date, off = new R({y}, 4, 5, 10).getTime() - R.now(); class D extends R {{ constructor(...a) {{ if (a.length) super(...a); else super(R.now() + off); }} static now() {{ return R.now() + off; }} }} window.Date = D; }})();"
+def fake(y, m=5, day=5):   # the page's clock: Wednesday May 5 of the plan's year unless a check says another day, ten in the morning
+    return f"(() => {{ const R = Date, off = new R({y}, {m - 1}, {day}, 10).getTime() - R.now(); class D extends R {{ constructor(...a) {{ if (a.length) super(...a); else super(R.now() + off); }} static now() {{ return R.now() + off; }} }} window.Date = D; }})();"
 PRE = "const A = LRFApp, S = A.state, E = LRFEngine, V = LRFSowView, W = LRFWeek, SL = LRFSeedLib, T = LRFTrays, $ = id => document.getElementById(id), now = T.monday(A.today());"
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
@@ -41,6 +41,100 @@ with sync_playwright() as pw:
             if page.locator("dialog[open] .btn.primary").count(): page.locator("dialog[open] .btn.primary").click()
             page.wait_for_function("LRFApp.state.plan.plantings.length > 600 && !LRFApp.isSample()", timeout=60000); page.wait_for_timeout(1200)
         return ctx, page
+    def catching_up():
+        """#779: Mark all done with one day for all never finishes work that an earlier job of the same step has just pushed past
+        that day. On April 8, at a phone's width, two lettuces with their sowing (Mar 17) and hardening off (Apr 7) both late."""
+        ctx, page = open_page(390, 844)
+        ctx.pages[0].close(); errs = len(errors)
+        def at(month, day):
+            p = ctx.new_page(); p.add_init_script(fake(2027, month, day))
+            p.on("pageerror", lambda e: errors.append(str(e)))
+            p.goto(url); p.wait_for_function("window.LRFApp && LRFApp.state.ready"); p.wait_for_timeout(1200)
+            return p
+        page = at(4, 8)
+        js = lambda body, p=None: (p or page).evaluate("(() => { " + PRE + " " + body + " })()")
+        wait = lambda ms=500: page.wait_for_timeout(ms)
+        IDS = "['p0001', 'p0002']"
+        STATE = f"return Object.fromEntries({IDS}.map(id => {{ const p = S.engine.planting(id); return [id, {{ done: p.done || {{}}, date: p.date, harden: E.d2s(W.step(S.engine, p, 'harden').planned) }}]; }}));"
+        PLAN = "return JSON.stringify(S.plan);"
+        TOAST = "return (document.querySelector('.toast') || {}).textContent || '';"
+        # every other late job is skipped, so that the group holds these two plantings alone
+        js(f"""A.setView('sow'); const other = V.tasks().filter(t => (t.state === 'open' || t.state === 'part') && t.due < A.today() && !t.items().some(i => {IDS}.includes(i.id))).flatMap(t => t.items());
+          for (const kind of W.ORDER) A.skipWork(other.filter(i => i.kind === kind), A.today()); return null;"""); wait(800)
+        before = js(PLAN)
+        def mark():
+            for i in range(page.locator('[data-hook="tasks-late"][aria-expanded="false"]').count()): page.locator('[data-hook="tasks-late"][aria-expanded="false"]').first.click(); wait(300)
+            page.locator('[data-hook="tasks-mark-all"][data-keys*="p0001"]').click(); wait(600)   # the late group\'s, not today\'s
+        hint = lambda: page.locator("#tkHint").text_content()
+        box = page.locator('#tkPop [data-hook="tasks-mark-all-together"]')
+        def press(k): page.click(f'#tkPop [data-pick="{k}"]'); wait(1500)
+        SAID = "2 sowings today · 2 hardening jobs now due Apr 29"
+        mark()
+        page.screenshot(path=str(shots / "catching-up-390.png"))
+        check("catching up: the calendar says as it opens what Today records and what stays open, with the box off",
+              hint().startswith(SAID) and box.count() == 1 and not box.is_checked(), hint())
+        press("2027-04-08")
+        toast, st = js(TOAST), js(STATE)
+        check("catching up: the answer says the two sowings and the two hardening jobs now due Apr 29", toast.startswith(SAID), toast)
+        check("catching up: both sowings are recorded today, the hardening stays open, due Apr 29, and planting out is May 6",
+              all(x["done"] == {"sow": "2027-04-08"} and x["date"] == "2027-05-06" and x["harden"] == "2027-04-29" for x in st.values()), st)
+        later = at(4, 29)
+        due = js(f"""A.setView('sow'); return V.tasks().filter(t => (t.state === 'open' || t.state === 'part') && t.due === '2027-04-29').flatMap(t => t.items()).filter(i => i.kind === 'harden' && {IDS}.includes(i.id)).map(i => i.id).sort();""", later)
+        check("catching up: opened again on April 29, both hardening jobs are on the list", due == ["p0001", "p0002"], due)
+        later.close()
+        js("A.undo(); return null;"); wait(800)
+        check("catching up: one Undo gives back all four as they were", js(PLAN) == before)
+        mark(); box.check(); wait(300)
+        ticked = hint(); press("2027-04-08"); st = js(STATE)
+        check("catching up: with the box ticked the four are recorded as done that day", "now due" not in ticked and all(x["done"] == {"sow": "2027-04-08", "harden": "2027-04-08"} for x in st.values()), {"hint": ticked, **st})
+        js("A.undo(); return null;"); wait(800)
+        mark(); press("each"); st = js(STATE)
+        check("catching up: each on the day it was due records Mar 17 and Apr 7 and leaves planting out on Apr 14",
+              all(x["done"] == {"sow": "2027-03-17", "harden": "2027-04-07"} and x["date"] == "2027-04-14" for x in st.values()), st)
+        js("A.undo(); return null;"); wait(800)
+        # the plan changes under the open calendar, as another device would change it
+        mark(); js("A.recordWork([{ id: 'p0001', kind: 'sow' }], { date: '2027-03-17' }); return null;"); wait(900)
+        now_says = hint(); press("2027-04-08"); toast, st = js(TOAST), js(STATE)
+        check("catching up: a sowing recorded while the calendar is open is taken in by what it says and by what is saved",
+              now_says.startswith("2 tasks today · 1 hardening job now due Apr 29") and toast.startswith("2 tasks today · 1 hardening job now due Apr 29")
+              and st["p0001"]["done"] == {"sow": "2027-03-17", "harden": "2027-04-08"} and st["p0002"]["done"] == {"sow": "2027-04-08"}, {"hint": now_says, "toast": toast, **st})
+        js("A.undo(); A.undo(); return null;"); wait(500)
+        # the other shapes, through the step itself: what is said first and what is saved agree
+        page.close()   # one window at a time may change the plan
+        page = at(4, 29)
+        def step(items, date="2027-04-29"):
+            return js(f"""const items = {json.dumps(items)}, input = {{ date: '{date}' }}, plan = JSON.stringify(S.plan), say = l => l.map(w => w.id + ' ' + w.kind + ' ' + w.due).sort();
+              const pre = A.previewWork(items, input), res = A.recordWork(items, input); const done = res.done.map(r => r.id + ' ' + r.kind).sort(), out = {{ pre: say(pre.waiting), saved: say(res.waiting), done, n: pre.n }};
+              A.undo(); out.back = JSON.stringify(S.plan) === plan; return out;""")
+        def agrees(name, items, done, open_):
+            r = step(items)
+            check("catching up: " + name, r["pre"] == r["saved"] and r["back"] and r["n"] == len(r["done"]) and r["done"] == sorted(done) and [x.rsplit(" ", 1)[0] for x in r["saved"]] == sorted(open_), r)
+            return r
+        agrees("a hardening listed before its sowing is still worked after it", [{"id": "p0001", "kind": "harden"}, {"id": "p0001", "kind": "sow"}], ["p0001 sow"], ["p0001 harden"])
+        def find(want, lack):   # a late, unrecorded transplant with these jobs and without those
+            return js(f"""for (const p of S.plan.plantings) {{ if (p.done || !(p.id !== 'p0001' && p.id !== 'p0002')) continue; const st = W.steps(S.engine, p), has = k => st.find(s => s.kind === k);
+                if ({json.dumps(want)}.every(has) && !{json.dumps(lack)}.some(has) && E.d2s(has('sow').planned) < '2027-04-22' && E.d2s(has('sow').planned) > '2027-01-10' && W.pushFor(S.engine, p, 'sow', '2027-04-29')?.to) return {{ id: p.id }}; }} return null;""")
+        potup = find(["sow", "potup", "harden", "field"], [])
+        check("catching up: the farm holds a late planting with a pot-up between its sowing and its hardening, for the check", potup, potup)
+        if potup:
+            agrees("a pot-up between them stays open too, with the hardening and the planting out", [{"id": potup["id"], "kind": k} for k in ("sow", "potup", "harden", "field")],
+                   [potup["id"] + " sow"], [potup["id"] + " " + k for k in ("potup", "harden", "field")])
+        bare = find(["sow", "field"], ["harden"])
+        check("catching up: the farm holds a late planting that is not hardened off, for the check", bare, bare)
+        if bare: agrees("a crop with no hardening keeps its planting out open", [{"id": bare["id"], "kind": k} for k in ("sow", "field")], [bare["id"] + " sow"], [bare["id"] + " field"])
+        # the farm hardens every crop off for seven days: the cucumbers are given twelve for this
+        ajs = lambda body: page.evaluate("(async () => { " + PRE + " " + body + " })()")
+        ajs("const c = S.engine.calc(S.engine.planting('p0137')).c; await A.revise('Check', LRFCropData.cropOps(S.engine, c, { hardenDays: 12 }), { still: true, shown: true });")
+        r = agrees("two crops with different hardening days each stay open on their own day", [{"id": i, "kind": k} for i in ("p0001", "p0137") for k in ("sow", "harden")],
+                   ["p0001 sow", "p0137 sow"], ["p0001 harden", "p0137 harden"])
+        check("catching up: the two are hardened off for seven and twelve days and are due on two days",
+              js("return ['p0001', 'p0137'].map(id => S.engine.hardenDays(S.engine.calc(S.engine.planting(id)).c));") == [7, 12] and len({x.rsplit(" ", 1)[1] for x in r["saved"]}) == 2, r)
+        js("A.undo(); return null;")
+        js("A.recordWork([{ id: 'p0001', kind: 'sow' }], { date: '2027-03-17' }); return null;")
+        agrees("with the sowing already recorded, a late hardening keeps the planting out it pushes", [{"id": "p0001", "kind": k} for k in ("harden", "field")], ["p0001 harden"], ["p0001 field"])
+        js("A.undo(); return null;")
+        ctx.close()
+    catching_up()
     ctx, page = open_page(WIDTH, 900)
     js = lambda body: page.evaluate("(() => { " + PRE + " " + body + " })()")
     ajs = lambda body: page.evaluate("(async () => { " + PRE + " " + body + " })()")

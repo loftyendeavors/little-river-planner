@@ -90,6 +90,8 @@ NODE = [
  ("newly arriving unlocked sowing backfills rows below ownLocked and moves already-sown off-day rows (#1063)", "js/engine.js", "if (useLiteralOwn && sumOwn < maxOwnTo) useLiteralOwn = false;", "if (useLiteralOwn) { if (!sharedLocked.length) { for (const b of unlocked) { const n = needOf(b), p = firstFreeRow(tryOcc, n); tryOcc.push({ from: p, to: p + n }); } } if (tryOcc.reduce((n, o) => n + Math.max(0, Math.min(o.to, maxOwnTo) - o.from), 0) < maxOwnTo) useLiteralOwn = false; }"),
  ("repacked ownLocked varieties lose priority over unlocked varieties (#1063)", "js/engine.js", "for (const b of ownLocked) {\n            const need = needOf(b);", "unlocked.push(...ownLocked); for (const b of []) {\n            const need = needOf(b);"),
  ("contiguous merged off-day pair swaps rows when a third variety joins (#1063)", "js/engine.js", "let useLiteralOwn = ownLocked.length > 0;", "let useLiteralOwn = !sharedLocked.length && ownLocked.length > 0;"),
+ ("sowBuild groups late sowings by pushed plannedSow instead of original planned day (#1064)", "js/engine.js", "plannedSowDate: dayText(sowGroupPlannedDate(p, r))", "plannedSowDate: dayText(r.plannedSow)"),
+ ("older pushed sowing without history.planned forgets its unpushed planned day in sowBuild (#1064)", "js/engine.js", "if (sowPush) return addDays(s2d(doneSow), -sowPush.days);", "if (false && sowPush) return addDays(s2d(doneSow), -sowPush.days);"),
  ("a kept shared group counts the empty trays before its rows as bench room (#791 reading)", "js/engine.js", "const trays = Math.max(Math.ceil(cells / tray.cells), touched.size);", "const trays = Math.max(Math.ceil(cells / tray.cells), touched.size ? Math.max(...touched) + 1 : 0);"),
  ("recording a sowing drops its physical traySlot (#678)", "js/seedlib.js", "if (traySlot) entry.traySlot = traySlot;", "if (false) entry.traySlot = traySlot;"),
  ("shareOut excludes unshared recorded sowings from sharing on a late day (#678)", "js/engine.js", "const slot = batchLockedSlot(b);\n        if (slot && slot.shared) {", "const slot = batchLockedSlot(b);\n        if (slot && !slot.shared) continue;\n        if (slot && slot.shared) {"),
@@ -131,6 +133,12 @@ NODE = [
  ("taking back sowing first wrongly reverts p.date while hardening off survives (#776)", "js/week.js", "if (!stack.length || stack[stack.length - 1].kind !== kind) return null;\n    return combinedFollow(stack, stack.length - 1);", "const hit = stack.findIndex(x => x.kind === kind && !x.cleared);\n    return hit < 0 ? null : combinedFollow(stack, hit);"),
 ]
 PAGE = [
+ # #779: catching up never finishes work that is still to come (first, so that the check stops early on each)
+ ("#779: the due day is read from before the sowing moved it", "js/appwork.js", "st = Week.step(state.engine, pushed, item.kind);", "st = Week.step(state.engine, state.engine.planting(item.id), item.kind);"),
+ ("#779: what is said first differs from what is saved", "js/appwork.js", "jobStays(input));\n      const moved", "null);\n      const moved"),
+ ("#779: the answer counts the jobs left open", "js/sowview.js", "const count = succeeded.length || done.done.length;", "const count = taskItems.length;"),
+ ("#779: the box does not reach the record", "js/sowview.js", "finishAll(p.keys, k, p.together)", "finishAll(p.keys, k)"),
+ ("#779: the jobs are worked in the order the list gave them", "js/appwork.js", "(stays ? inJobOrder(items || []) : items || [])", "(items || [])"),
  ("the calendar does not say what a late job pushes", "js/sowview.js", "${!moved.length ? firstsText(pre.firsts) || 'nothing moves' : pairs.length === 1", "${true ? firstsText(pre.firsts) || 'nothing moves' : pairs.length === 1"),
  ("a late job recorded from the calendar pushes nothing", "js/sowview.js", "const done = App.recordWork(items, { date, follow: true });\n    if (!done) return false;\n", "const done = App.recordWork(items, { date, follow: false });\n    if (!done) return false;\n"),
  ("the plan of record is taken every time", "js/appsave.js", "const same = mine.find(s => bareKey(s.key) === planKey && isPartialKey(s.key) === !readable);\n                if (same) {", "const same = mine.find(s => bareKey(s.key) === planKey && isPartialKey(s.key) === !readable);\n                if (false && same) {"),

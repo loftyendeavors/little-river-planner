@@ -800,37 +800,48 @@
      * Several sowings as one undoable step. Each planting is worked exactly as it would be alone, with the seed stock
      * carried from one to the next, so two plantings of a variety draw the same lots down in turn. A planting that
      * cannot be done (a date that contradicts work already recorded, say) is left alone and reported; the rest go ahead.
+     * With `stays` (one day recorded for all, jobStays below), a job an earlier one of the step has pushed past that day is left open.
      */
-    function workOps(items, work) {
+    function workOps(items, work, stays) {
       const ctx = { now: new Date().toISOString(), uid, year: planYear(), name: '', today: todayText() }, ops = [], done = [], failed = [];
       let inventory = inventoryNow(), touched = false;
       // two jobs of one planting in one step (Mark all done: its sowing and its hardening off) are worked one after the other on the
       // planting as the first left it, and give one change, so that neither record is lost
-      const at = new Map();
-      for (const item of items || []) {
+      const at = new Map(), pushed = new Set(), waiting = [];
+      for (const item of (stays ? inJobOrder(items || []) : items || [])) {
         const was = at.has(item.id) ? ops[at.get(item.id)].after : state.engine.planting(item.id);
         if (!was) continue;
+        const due = stays && pushed.has(item.id) ? stays(item, was) : null;
+        if (due) { waiting.push({ id: was.id, kind: item.kind, due }); continue; }
         try {
           const result = work(was, item, inventory, ctx);
           if (at.has(item.id)) ops[at.get(item.id)].after = result.planting; else { at.set(item.id, ops.length); ops.push({ before: was, after: result.planting }); }
           if (result.inventory) { inventory = result.inventory; touched = true; }
+          if (result.moved) pushed.add(item.id);
           done.push({ id: was.id, ...result });
         } catch (error) { failed.push({ id: was.id, label: cropLabel(was), why: error.message || 'It could not be recorded.' }); }
       }
       if (touched) ops.push({ kind: 'inventory', before: state.plan.seedInventory || null, after: inventory });
-      return { ops, done, failed };
+      return { ops, done, failed, waiting };
     }
-    function sowingSteps(label, items, work) {
+    /** The jobs of each planting in the order they are done, whatever order the list gave them; each planting keeps its places in it. */
+    function inJobOrder(items) {
+      const mine = new Map();
+      for (const item of items) { if (!mine.has(item.id)) mine.set(item.id, []); mine.get(item.id).push(item); }
+      for (const list of mine.values()) list.sort((a, b) => Week.ORDER.indexOf(a.kind) - Week.ORDER.indexOf(b.kind));
+      return items.map(item => mine.get(item.id).shift());
+    }
+    function sowingSteps(label, items, work, stays) {
       const block = (items || []).some(item => { const p = state.engine.planting(item.id); return !!p && !!sowingOf(p); }) ? stockBlock() : '';
       if (block) { toast(block); return null; }
-      const { ops, done, failed } = workOps(items, work);
+      const { ops, done, failed, waiting } = workOps(items, work, stays);
       if (!ops.length) { toast(failed.length ? failed[0].why : 'Nothing to record.'); return null; }
       const was = state.engine;
-      if (!commit(label(done.length), ops, { unchecked: true })) return null;
+      if (!commit(label(done.length, waiting), ops, { unchecked: true })) return null;
       const total = key => Math.round(done.reduce((n, r) => n + (Array.isArray(r[key]) ? r[key].reduce((m, u) => m + u.quantity, 0) : Number(r[key]) || 0), 0) * 1e6) / 1e6;
       const overlaps = mods.assume.overlapsBetween ? mods.assume.overlapsBetween(was, state.engine) : mods.assume.impact(was, state.engine).overlaps;
       const seedSummary = SL.seedUseSummary(done);
-      return { done, failed, overlaps, used: total('used'), untracked: total('untracked'), returned: total('returned'), lost: total('lost'), seedSummary,
+      return { done, failed, waiting, overlaps, used: total('used'), untracked: total('untracked'), returned: total('returned'), lost: total('lost'), seedSummary,
         moved: done.filter(r => r.moved).map(r => ({ id: r.id, ...r.moved })), held: done.filter(r => r.held).length, restored: done.filter(r => r.restored).length };
     }
     /** Record several sowings on one date: items [{ id, quantity? }]. Quantities left out are the plan's own. */
@@ -848,13 +859,27 @@
     }
     // an item may carry a day of its own ("Mark all done", each on the day it was due); otherwise the day given for all of them
     const jobWork = input => (p, item, inventory, ctx) => Week.record(state.engine, inventory, p, item.kind, { date: item.date || input.date, quantity: item.quantity, note: input.note, follow: input.follow }, ctx);
+    // Catching up never finishes work that is still to come (#779). With one day for all, where an earlier job of the step has pushed a
+    // planting, its next job's day is read again from the planting as pushed; one now after the day recorded stays open. Not for an item
+    // with a day of its own, nor where the grower says the later jobs were done that day too (input.together), nor when nothing may move.
+    const jobStays = input => (!input || !input.date || input.together || input.follow === false ? null : (item, pushed) => {
+      if (item.date) return null;
+      const was = Week.step(state.engine, state.engine.planting(item.id), item.kind), st = Week.step(state.engine, pushed, item.kind);
+      if (!was || !st || st.done) return null;
+      const due = E.d2s(st.planned);
+      return due > input.date && st.planned > was.planned ? due : null;
+    });
     const seedJob = item => { const p = state.engine.planting(item.id), s = p && sowingOf(p); return !!s && s.kind === item.kind && (s.unit === 'seeds' || s.unit === 'g'); };
-    /** Record jobs on one date, as one undoable step: items [{ id, kind, quantity? }], input { date, follow?, note? }. */
+    /** Record jobs on one date, as one undoable step: items [{ id, kind, quantity? }], input { date, follow?, note?, together? }. */
     function recordWork(items, input) {
       items = items || [];
-      const sowings = items.length > 0 && items.every(seedJob), word = n => `${n} ${sowings ? 'sowing' : 'task'}${n === 1 ? '' : 's'}`;
+      // the step is named for what it records: jobs left open (waiting) are not among them
+      const word = (n, waiting) => {
+        const open = new Set(waiting.map(w => `${w.id}|${w.kind}`)), recorded = items.filter(i => !open.has(`${i.id}|${i.kind}`));
+        return `${n} ${recorded.length > 0 && recorded.every(seedJob) ? 'sowing' : 'task'}${n === 1 ? '' : 's'}`;
+      };
       const first = nothingRecorded(), before = state.plan;
-      const done = sowingSteps(n => `${word(n)} recorded ${day(E.s2d(input.date))}`, items, jobWork(input));
+      const done = sowingSteps((n, waiting) => `${word(n, waiting)} recorded ${day(E.s2d(input.date))}`, items, jobWork(input), jobStays(input));
       if (done && first) {
         const year = +(before.settings && before.settings.year) || planYear();
         if (mods.save.willKeepRecord(before, year)) done.planOfRecord = true;
@@ -867,8 +892,8 @@
      * how many it would push out of the plan's year (those stay), and how many new pairs it books into the same ground.
      */
     function previewWork(items, input, options = {}) {
-      const { ops, done, failed } = workOps(items, jobWork(input));
-      const moved = done.filter(r => r.moved).map(r => ({ id: r.id, ...r.moved })), held = done.filter(r => r.held).length, out = { n: done.length, moved, held, overlaps: 0, failed };
+      const { ops, done, failed, waiting } = workOps(items, jobWork(input), jobStays(input));
+      const moved = done.filter(r => r.moved).map(r => ({ id: r.id, ...r.moved })), held = done.filter(r => r.held).length, out = { n: done.length, moved, held, overlaps: 0, failed, waiting };
       // the plan as the record would leave it, worked out once for what is asked of it below
       let after = null;
       const worked = () => after || (after = E.create(withOps(state.plan, ops, 'do'), Lib));
@@ -937,8 +962,12 @@
       const recorded = [SL.doneDate(p, 'sow'), SL.doneDate(p, 'field')].filter(Boolean).sort()[0] || null, planned = E.d2s(r.start), first = recorded && recorded < planned ? recorded : planned;
       const lo = days.length && days[days.length - 1] > first ? days[days.length - 1] : first;
       const held = state.engine.occupancyThrough(p, r), today = todayText(), hi = held !== Infinity && E.d2s(held) < today ? E.d2s(held) : today;
+      // a pick is a fact too (#768): it failed that day or later, even where the forecast had freed its bed
+      const pick = Week.lastPick(state.plan, p.id);
+      if (pick && pick.date <= today && pick.date >= lo) return { lo: pick.date, hi: pick.date > hi ? pick.date : hi, pick };
       return lo <= hi ? { lo, hi } : null;
     }
+    const pickSaid = x => `It was picked on ${day(E.s2d(x.date))} (${x.marketable} marketable, ${x.culls} culls, ${x.unit}).`;
     const failedTo = (p, date) => Week.fail(p, date, new Date().toISOString());
     /** Why a day cannot be the day a planting failed, in words; null when it can. */
     function failedRefusal(p, date) {
@@ -946,6 +975,7 @@
       if (!range) return 'It has not been started yet, so it cannot have failed. Remove it instead, or move it.';
       if (!SL.realDay(date)) return 'Choose a real calendar date.';
       if (date > range.hi) return range.hi < todayText() ? `Its bed was free after ${day(E.s2d(range.hi))}: choose that day or an earlier one.` : 'A failure is marked on the day it happened: today or an earlier day.';
+      if (range.pick && date < range.lo) return `${pickSaid(range.pick)} Choose that day or later. If that entry is wrong, take it back first (Record harvest, on that day).`;
       if (date < range.lo) return `That is before ${SL.doneDate(p, 'sow') === range.lo || E.d2s(state.engine.calc(p).start) === range.lo ? 'it was started' : 'the last work recorded on it'} (${day(E.s2d(range.lo))}).`;
       return null;
     }
