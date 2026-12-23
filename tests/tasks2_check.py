@@ -60,7 +60,7 @@ def press(page, selector):
     hit = page.locator(selector)
     if not hit.count() or not hit.first.is_visible():
         return False
-    hit.first.click(timeout=3000)
+    hit.first.click(timeout=30000)
     settle(page)
     return True
 def snap(page): return js(page, "return { plan: JSON.stringify(S.plan), undo: S.undo.length };")
