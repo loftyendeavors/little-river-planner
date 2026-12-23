@@ -11,6 +11,8 @@
  *     suggestions  Scout's guesses for an unnamed find, kept apart from his own name: { find, state, askedAt, answeredAt, names, check, at }
  *     samples   tissue and disease lab samples tied to a find: { find, kind, takenOn, lab, sampleName, testId?, answer?, at }
  *     set       weekly fruit set answer, by crop: { crop, answer: 'setting' | 'dropping', at }
+ *     pages     pages passed on this walk, by page name: { at } (resume where he stopped; finish marks the walk done)
+ *     picks     weekly move choices kept on the walk: way ({ id, crop, at }) and worked ({ week, id, crop, answer, at })
  *     jobs      his one-tap answer, by job and crop
  *     leaks     one row per find, through repair; a clear check by zone      turgor  by crop, with the meter as it read then
  *     steps     the seconds each step took and how many were done in it: counts, never a running clock. A step that is there was done
@@ -44,6 +46,10 @@
   const SAMPLE_KINDS = ['tissue', 'disease'];
   const SET_ANSWERS = ['setting', 'dropping'];
   const DRAIN_BANDS = ['little', 'right', 'much'];
+  const PAGE_NAMES = ['stem', 'leaks', 'mid', 'soil', 'new', 'done', 'worked', 'set', 'move', 'also', 'finish'];
+  const PAGE_PREFIXES = ['look', 'signs', 'open'];
+  const WORKED_ANSWERS = ['worked', 'partly', 'didnt'];
+  const WEEK_RE = /^\d{4}-W(?:0[1-9]|[1-4]\d|5[0-3])$/;
   const ELEMENT_ALIASES = {
     n: 'N', nitrogen: 'N', 'no3-n': 'N', 'nitrate-n': 'N', nitrate: 'N', 'nh4-n': 'N', 'ammonium-n': 'N',
     p: 'P', phosphorus: 'P',
@@ -1236,7 +1242,99 @@
     return out;
   }
 
-  const api = { SPOTS, LEVELS, SIGN_IDS, ANSWERS, GONE_TO_CLOSE, NOT_ASKED_AGAIN, SUGGESTION_STATES, MAX_SUGGESTIONS, NAMED_BY, SAMPLE_KINDS, SET_ANSWERS, DRAIN_BANDS, keyOf, sampleKeyOf, plant, soil, drain, problem, placesOf, answer, suggest, name, sample, linkSample, sampleAnswer, openFinds, openSamples, leak, fixLeak, turgor, setting, job, step, remove, task, tick, removeTask, walks, drainOf, checkinOf, taskOf, tasks, stepHistory, photoIds };
+  /** Whether a walk page name matches the drawing's fixed names or prefixed names (look:, signs:, open:). */
+  function isPageName(raw) {
+    if (typeof raw !== 'string' || !raw || raw !== raw.trim()) {
+      return false;
+    }
+    if (PAGE_NAMES.includes(raw)) {
+      return true;
+    }
+    const idx = raw.indexOf(':');
+    if (idx <= 0) {
+      return false;
+    }
+    const prefix = raw.slice(0, idx);
+    const rest = raw.slice(idx + 1);
+    return PAGE_PREFIXES.includes(prefix) && rest.length > 0 && rest === rest.trim();
+  }
+  /** Record that he went on from one walk page on this farm day. Unknown page names are refused. */
+  function page(book, gardenId, day, name, at) {
+    if (!isPageName(name)) {
+      throw Error('Choose a valid walk page.');
+    }
+    const stamp = isObj(at) ? at.at : at;
+    return keep(book, gardenId, day, 'pages', name, {}, stamp);
+  }
+  /** Take finish off this walk when he presses "Change an answer"; every other passed page and answer stays. */
+  function reopen(book, gardenId, day) {
+    return remove(book, gardenId, day, 'pages', 'finish');
+  }
+  /** The way he chose this week on this walk: record only. */
+  function pickWay(book, gardenId, day, fields) {
+    if (!isObj(fields)) {
+      throw Error('Choose the way for this week.');
+    }
+    const id = need(fields.id, 'the way');
+    const crop = need(fields.crop, 'the crop');
+    return keep(book, gardenId, day, 'picks', 'way', { id, crop }, fields.at);
+  }
+  /** Whether last week's move worked, kept on this walk: record only. */
+  function pickWorked(book, gardenId, day, fields) {
+    if (!isObj(fields)) {
+      throw Error('Choose whether last week’s move worked.');
+    }
+    const thisWeek = A.weekOf(day);
+    const week = need(fields.week, 'last week');
+    if (!WEEK_RE.test(week)) {
+      throw Error('Enter last week as year-Wweek.');
+    }
+    if (week >= thisWeek) {
+      throw Error('Choose an earlier week for last week’s move.');
+    }
+    const id = need(fields.id, 'last week’s move');
+    const crop = need(fields.crop, 'the crop');
+    const answer = word(fields.answer, WORKED_ANSWERS, 'whether last week’s move worked');
+    return keep(book, gardenId, day, 'picks', 'worked', { week, id, crop, answer }, fields.at);
+  }
+  /** The walk page names passed on this house and farm day alone (never carried over from an earlier day). */
+  function passed(book, gardenId, day) {
+    const key = keyOf(gardenId, day);
+    const walk = mapOf(mapOf(book && book.walks)[key]);
+    return Object.entries(mapOf(walk.pages))
+      .filter(([name, row]) => isPageName(name) && isObj(row))
+      .map(([name]) => name);
+  }
+  /** The first page of today's walk order not yet passed, or null when finish is there (or every page is passed). */
+  function resumeAt(names, pages) {
+    const seen = new Set(names instanceof Set ? names : Array.isArray(names) ? names : []);
+    if (seen.has('finish')) {
+      return null;
+    }
+    const list = Array.isArray(pages) ? pages : [];
+    for (const name of list) {
+      if (!seen.has(name)) {
+        return name;
+      }
+    }
+    return null;
+  }
+  /** Read this walk's kept picks ({ way, worked }, each null when absent). Accepts (book, gardenId, day) or (walk). */
+  function picksOf(walkOrBook, gardenId, day) {
+    const walk = gardenId !== undefined
+      ? mapOf(mapOf(walkOrBook && walkOrBook.walks)[keyOf(gardenId, day)])
+      : mapOf(walkOrBook);
+    const raw = mapOf(walk.picks);
+    const way = isObj(raw.way) && text(raw.way.id) && text(raw.way.crop)
+      ? { id: text(raw.way.id), crop: text(raw.way.crop) }
+      : null;
+    const worked = isObj(raw.worked) && WEEK_RE.test(String(raw.worked.week || '')) && text(raw.worked.id) && text(raw.worked.crop) && WORKED_ANSWERS.includes(raw.worked.answer)
+      ? { week: raw.worked.week, id: text(raw.worked.id), crop: text(raw.worked.crop), answer: raw.worked.answer }
+      : null;
+    return { way, worked };
+  }
+
+  const api = { SPOTS, LEVELS, SIGN_IDS, ANSWERS, GONE_TO_CLOSE, NOT_ASKED_AGAIN, SUGGESTION_STATES, MAX_SUGGESTIONS, NAMED_BY, SAMPLE_KINDS, SET_ANSWERS, DRAIN_BANDS, PAGE_NAMES, PAGE_PREFIXES, WORKED_ANSWERS, keyOf, sampleKeyOf, plant, soil, drain, problem, placesOf, answer, suggest, name, sample, linkSample, sampleAnswer, openFinds, openSamples, leak, fixLeak, turgor, setting, job, step, isPageName, page, reopen, pickWay, pickWorked, passed, resumeAt, picksOf, remove, task, tick, removeTask, walks, drainOf, checkinOf, taskOf, tasks, stepHistory, photoIds };
   if (node) module.exports = api;
   root.LRFWalkLog = api;
 })(typeof self !== 'undefined' ? self : globalThis);
