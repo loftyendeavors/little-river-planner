@@ -1,6 +1,6 @@
 # Scout takes you through the day, second drawing
 
-December 23, 2026, about 3:15 pm. Carries on from `../scout-guide-1/`, whose rules stand unless changed below. **Kept December 23, 3:29 pm, to be built in two steps** (#1256): her bar, her questions and the saving over today's Tasks list first; the large job, its motion and the jobs Tasks doesn't hold after the home page is settled.
+December 23, 2026, about 3:15 pm. Carries on from `../scout-guide-1/`, whose rules stand unless changed below. **Kept December 23, 3:29 pm, to be built in two steps** : her bar, her questions and the saving over today's Tasks list first (#1259); the large job, its motion and the jobs Tasks doesn't hold after the home page is settled (#1256).
 
 His words on the first film, 2:56 pm: "love the general motion, but do a refinement run on that the bottom bar that show her, her progress and make sure her asnwers and questions are as clear as possible using natural language".
 
@@ -29,7 +29,7 @@ His words on the first film, 2:56 pm: "love the general motion, but do a refinem
 8. **"I'm picking them now" makes her wait.** So does the pause key. The planner is his again, with one line above the page bar. "Go on" takes up the same job.
 9. **Today's list stands in the order she asks,** late first and then by place, so there is one order. While she guides, the job she means leaves the list for the top block.
 
-Order of places: the one with the nearest deadline first, then the nearest on the map. Claude's pick.
+Order of places: the nursery, then the gardens in the plan's own order, as Tasks has them. Claude's pick. The same act in one garden on one day is one question.
 
 ## Rules kept
 A yes counts only after her question. The microphone is shut while she speaks. A set point, a week of water and moving a planting need a press. No restaurant, price or order is said aloud. Mary's voice; the crest unchanged.
