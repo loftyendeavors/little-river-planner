@@ -777,6 +777,12 @@
   const doneDate = (p, kind) => { const v = p && p.done && typeof p.done === 'object' ? p.done[kind] : null; return realDay(v) ? v : null; };
   const DONE_ORDER = [['sow', 'potup'], ['sow', 'harden'], ['sow', 'field'], ['potup', 'harden'], ['potup', 'field'], ['harden', 'field'], ['amend', 'field'], ['field', 'move'], ['field', 'sidedress'], ['field', 'harvest'],
     ...['sow', 'potup', 'harden', 'amend', 'field', 'move', 'sidedress', 'harvest', 'care'].map(k => [k, 'flip'])];
+  // The one order no record is held to (#782): a potting up he put off, against the hardening off or planting after it. What really
+  // happened is recorded, here, by js/week.js and where two devices' records meet (js/merge.js). `plantings`: the records at hand.
+  const unheld = (first, second, ...plantings) => first === 'potup' && (second === 'harden' || second === 'field') && plantings.some(p => {
+    const put = p && p.tasks && p.tasks.delay && p.tasks.delay.potup;
+    return !!put && realDay(put.from) && realDay(put.to);
+  });
   const DONE_WORD = { sow: 'sowing', potup: 'potting up', harden: 'hardening off', amend: 'amending', field: 'planting', move: 'moving out', sidedress: 'side-dressing', harvest: 'harvest', care: 'care', flip: 'clearing' };
   const trim6 = n => Math.round(n * 1e6) / 1e6;
   const listOf = (flow, key) => { const x = flow[key]; if (x != null && !Array.isArray(x)) throw new Error('The saved work history of this planting cannot be read. It is kept as it is; nothing was changed.'); return x || []; };
@@ -824,6 +830,7 @@
     const done = { ...(p.done || {}), [s.kind]: date };
     for (const [a, b] of DONE_ORDER) {
       const first = doneDate({ done }, a), second = doneDate({ done }, b);
+      if (a !== s.kind && b !== s.kind) continue;
       if (first && second && first > second) throw new Error(a === s.kind ? `That is after the ${DONE_WORD[b]} already recorded for this planting (${second}).` : `That is before the ${DONE_WORD[a]} already recorded for this planting (${first}).`);
     }
     const flow = p.workflow && typeof p.workflow === 'object' ? p.workflow : {}, history = listOf(flow, 'history'), uses = listOf(flow, 'seedUse');
@@ -975,5 +982,5 @@
   }
 
   return { norm, startOf, BASES, supplierKey, varietyKey, urlKey, hostOf, inferCrop, matches, elsewhere, fields, apply, record, derived, newCrop, required, seasonOf, yearOfDate, onTasks, staysIn, seedUsed, stock, measures, emptyInventory, slimLog, stockUnit, lifeOf, lotsFor, addLot, quickLot, updateLot, receiveLot, deleteLot, moveLot, unlisted, setOnHand,
-    sizeOf, packs, cover, toCover, money, perGram, orderSheet, orderText, orderCsv, supplierOf, boughtFrom, lotsOf, materialOf, sowing, lotsToUse, recordSowing, dayShortages, seedUseSummary, takeBackSowing, doneDate, realDay, yearAway, YEAR_DAYS, SOWN_KINDS, DONE_ORDER, DONE_WORD, STOCK_UNITS, UNIT_WORD, STAGES };
+    sizeOf, packs, cover, toCover, money, perGram, orderSheet, orderText, orderCsv, supplierOf, boughtFrom, lotsOf, materialOf, sowing, lotsToUse, recordSowing, dayShortages, seedUseSummary, takeBackSowing, doneDate, realDay, yearAway, YEAR_DAYS, SOWN_KINDS, DONE_ORDER, unheld, DONE_WORD, STOCK_UNITS, UNIT_WORD, STAGES };
 });
