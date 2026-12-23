@@ -59,8 +59,16 @@ Same message: "we are doing some general design direction work, should wait on f
 ### Checked, and not
 Pressed through both houses at 390x844, 390x664 and 360x640, and with reduced motion: no script error, nothing changes place after a press, nothing to press under 48 px, a finger that lands doesn't move the handle. **Not checked:** a real iPhone, Safari, a glove, real sun, a real voice. The pictures are AI made and not checked by a plant lab.
 
-## Round 10: the bar and the type round it, three ways (Dec 23, 2026, 12:10 pm). Waiting for his pick
+## Round 10: the bar and the type round it, three ways (Dec 23, 2026, 12:10 pm). He picked B
 His word at 12:00 pm, on the bar's lettering: "this needs to look better". Round 9's black ring and strong wash are dropped: they were added for glare and made it clumsier than round 8, which he liked. `round-10/three-ways.webp`; `mk10.py` makes `src.html` from round 9's.
 - **A (recommended):** sage track, the pill carries the state's own color. **B:** white pill on a paler scale. **C:** words over a colored scale.
 - **In all three:** the answer at 52 px semibold, the question and the line under it at 17 px in a quieter ink; bar 76 high with 28 px corners, pill 22, key 26, so they are one family. The press area stays 96 high.
 - The words, their spacing, their order and what a press does are round 9's.
+
+## Round 11: look B refined (Dec 23, 2026). Waiting for his word
+His words at 12:06 pm: "I like choice b, though it still needs refinement particulary on padding, font, etc". `round-11/look-b-refined.webp`; `mk11.py` makes `src.html` from round 10's.
+- **Lettering:** every bar at 16 px, width 94%, weight 500, the chosen word 600 (15 px on phones 380 px wide and under). Before, five words were set at 86% and three at 100%. The second line on the stem bar is 15 px, weight 400.
+- **Pill:** 54 high in a 64 bar, 5 px inset, corners 19 in 24. Never narrower than 60, so always wider than tall; the rest of the width is shared evenly among the longer words. Soft two-step shadow.
+- **Page:** question 17/500, answer 48/600, line under it 17/400, with space between all three; bar to key 16 px; the key is 64 high with 24 px corners, like the bar. The press area is 88 high.
+- **Given up:** the bar's letters are 1 px smaller than in round 9, though wider. Not yet read in real sun.
+- Pressed through both houses at 390x844, reduced motion, 390x664 and 360x640: no errors, nothing moves after a press, nothing under 48 px.
