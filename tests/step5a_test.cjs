@@ -364,6 +364,24 @@ if (shared) {
   const joined = M.merge(held.pl, mine.pl, after(held.pl, W.record(held.e, inv0, held.p, 'harden', { date: '2027-05-21' }, ctx()).planting).pl, { order: SL.DONE_ORDER });
   const jp = joined.ok && joined.plan.plantings.find(x => x.id === 'p0092');
   check('#782: potted up on one device and hardened on the other: both records stand', !!jp && jp.done.potup === '2027-05-23' && jp.done.harden === '2027-05-21', joined.ok ? jp && jp.done : joined.why);
+
+  // The day he was told fits, and a late record: the potting up was put off, so no order is held between it and what follows
+  const rec = (x, kind, date) => after(x.pl, W.record(x.e, inv0, x.p, kind, { date }, ctx()).planting);
+  const to21 = after(base, W.delay(e0, a, 'potup', '2027-05-21').planting);
+  [[to21, '2027-05-21', '2027-05-22', 'put off to the hardening day May 21'], [held, '2027-05-24', '2027-05-25', 'put off to May 23, hardened late on May 24']].forEach(([from, hardened21, potted, what]) => {
+    let done = null;
+    const hardFirst = throws(() => { done = rec(rec(from, 'harden', hardened21), 'potup', potted); });
+    const potsFirst = throws(() => rec(rec(from, 'potup', potted), 'harden', hardened21));
+    check(`#782: ${what}: potting up is recorded on the day it was done, before or after the hardening is`, !hardFirst && !potsFirst, [hardFirst, potsFirst]);
+    const both = M.merge(from.pl, rec(from, 'potup', potted).pl, rec(from, 'harden', hardened21).pl, { order: SL.DONE_ORDER }), q = both.ok && both.plan.plantings.find(x => x.id === 'p0092');
+    check(`#782: ${what}: recorded on two devices, both records stand`, !!q && q.done.potup === potted && q.done.harden === hardened21, both.ok ? q && q.done : both.why);
+  });
+  // a sowing recorded last, over a potting up and a hardening already out of order that way
+  const unsown = after(plan, { ...g1, tasks: { delay: { potup: { from: '2027-04-30', to: '2027-05-21', own: '2027-04-30' } } } });
+  check('#782: and its sowing can still be recorded after the two', !throws(() => rec(rec(rec(unsown, 'harden', '2027-05-21'), 'potup', '2027-05-22'), 'sow', '2027-04-16')), throws(() => rec(rec(rec(unsown, 'harden', '2027-05-21'), 'potup', '2027-05-22'), 'sow', '2027-04-16')));
+  // never put off: the old rule, on the join too
+  const plain = after(base, a), split = M.merge(plain.pl, rec(plain, 'potup', '2027-05-22').pl, rec(plain, 'harden', '2027-05-21').pl, { order: SL.DONE_ORDER }), pq = split.ok && split.plan.plantings.find(x => x.id === 'p0092');
+  check('#782: a potting up never put off, recorded after the hardening on another device, is still dropped', !!pq && pq.done.harden === '2027-05-21' && !pq.done.potup, split.ok ? pq && pq.done : split.why);
 }
 // ── 13. #678: shared trays never re-pack already-sown rows or pair later work into them ──
 {

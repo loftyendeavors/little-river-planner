@@ -440,11 +440,9 @@
       if (p.done != null && !objectOr(p.done, null)) throw new Error('The recorded work of this planting cannot be read. It is kept as it is; nothing was changed.');
       const dk = doneKind(kind);
       const dates = { ...(p.done || {}), [dk]: date };
-      const put = delayOf(p, 'potup');
       for (const [a, b] of SL.DONE_ORDER) {
         const first = done({ done: dates }, a), second = done({ done: dates }, b);
-        // a potting up he put off past hardening or planting may have been done after it: what happened is recorded (#782)
-        if (a === 'potup' && put && put.to > second) continue;
+        if (SL.unheld(a, b, p)) continue;
         if (first && second && first > second) throw new Error(a === dk ? `That is after the ${SL.DONE_WORD[b]} already recorded for this planting (${second}).` : `That is before the ${SL.DONE_WORD[a]} already recorded for this planting (${first}).`);
       }
       const flow = objectOr(p.workflow, {}), history = flow.history;
