@@ -2157,6 +2157,7 @@
     'lrfNext.waterFeed.walks.*.steps.*': joinLater,
     'lrfNext.waterFeed.tasks': joinMissing,
     'lrfNext.waterFeed.tasks.*': joinKept,
+    'lrfNext.waterFeed.tasks.*.auto': joinLater,
     'lrfNext.waterFeed.tasks.*.body': joinLater,
     'lrfNext.waterFeed.tasks.*.tick': joinLater
   };
