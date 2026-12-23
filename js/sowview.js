@@ -1635,10 +1635,31 @@
     const amounts = `about ${said.join(' and ')} this season`;
     return head ? `${head}, ${amounts}` : amounts[0].toUpperCase() + amounts.slice(1);
   }
+  /**
+   * For a day the save takes only because a double booking already in the plan may stay while it does not grow: what still has
+   * the ground, and that saving leaves it so. '' where the moved ground is clear, or the delay moves no ground.
+   */
+  function twiceText(t, f) {
+    const now = App.state.engine, eng = f.engine;
+    for (const i of t.items()) {
+      const was = now.planting(i.id), a = was && now.calc(was), p = eng.planting(i.id), r = p && eng.calc(p);
+      if (!a || !r || +now.occupancyFrom(was, a) === +eng.occupancyFrom(p, r) && +now.occupancyThrough(was, a) === +eng.occupancyThrough(p, r)) continue;
+      const o = eng.conflicts(p, r)[0];
+      if (!o) continue;
+      const held = eng.bedOf(p.bedId), bed = t.items().length > 1 ? App.bedLabel(held, eng) : eng.isTower(held) ? 'this tower' : 'this bed';
+      const name = o.rest ? '' : eng.crop(o.p.cropId).name, s = /[^s]s$/i.test(name), till = o.through === Infinity ? 'all season' : `until ${day(o.through)}`;
+      const who = o.rest ? `${bed[0].toUpperCase()}${bed.slice(1)} rests ${till}`
+        : o.from > eng.occupancyFrom(p, r) ? `${name} ${s ? 'go' : 'goes'} in ${bed} ${day(o.from)}` : `${name} ${s ? 'are' : 'is'} in ${bed} ${till}`;
+      return `${who}. Saving leaves it booked twice.`;
+    }
+    return '';
+  }
+  /** What is said of a day the save takes before it is saved, with its own button; '' saves on the press. */
+  const beforeSave = (t, f) => [twiceText(t, f), seasonText(t, f)].filter(Boolean).join(' ');
   /** The calendar's resting line for a delay: why the day pressed or the usual day cannot be, or what the pressed day does. */
   function delayRest(t) {
     const p = ui.pop;
-    if (p.ask) return seasonText(t, fitOf(t, p.ask));
+    if (p.ask) return beforeSave(t, fitOf(t, p.ask));
     if (p.over) return whyNot(t, fitOf(t, p.over));
     const o = p.offer;
     if (!o || !o.blocked) return 'Pick the day you mean to do it.';
@@ -1692,6 +1713,7 @@
     // the offered first day keeps the reason on screen: it has the focus as the calendar opens
     if (p.mode === 'delay' && p.offer && p.offer.first && p.offer.quick[0] === k) return delayRest(t);
     if (p.mode === 'delay' && t && !fitOf(t, k).ok) return [head, ` · ${whyNot(t, fitOf(t, k))}`];
+    if (p.mode === 'delay' && t && twiceText(t, fitOf(t, k))) return [head, ` · ${twiceText(t, fitOf(t, k))}`];
     if (p.mode === 'delay') return [head, ` · ${off ? `${days(Math.abs(off))} ${off > 0 ? 'later' : 'sooner'}` : 'where it is now'} · ${t.line.members.some(m => Week.MOVES.includes(t.sow ? m.s.kind : t.line.kind)) ? 'what follows it moves as many days' : 'nothing else moves'}`];
     if (t && t.id === 'out') {
       const dropText = off < 0 ? outDrop(t.items(), k) : '';
@@ -1810,7 +1832,7 @@
     if (!tie) p.together = false;
     // the plan changed under the calendar: the day pressed fits now, or no longer does
     if (p.over && !pastChosen() && (p.mode !== 'delay' || fitOf(t, p.over).ok)) p.over = null;
-    if (p.ask && !(fitOf(t, p.ask).ok && seasonText(t, fitOf(t, p.ask)))) { p.over = fitOf(t, p.ask).ok ? null : p.ask; p.ask = null; }
+    if (p.ask && !(fitOf(t, p.ask).ok && beforeSave(t, fitOf(t, p.ask)))) { p.over = fitOf(t, p.ask).ok ? null : p.ask; p.ask = null; }
     const shut = !!offer && offer.shut;
     // why a day cannot be, with the two ways on: the Timeline at this bed, and nothing moved by itself
     const stuck = !!offer && !pastChosen() && !p.ask && (!!p.over || !!offer.blocked && !!offer.blocked.no);
@@ -1837,10 +1859,10 @@
     const stay = (over, ask, on) => { ui.pop.over = over; ui.pop.ask = ask; drawPop(); placePop(); const go = $('tkPop').querySelector(on); if (go) go.focus(); };
     if (t && Week.pastPotUp(App.state.engine, t.items(), k)) { stay(k, null, '[data-fit], [data-review]'); return; }
     if (t) {
-      // a day the save would refuse saves nothing and says why; one that changes the season's amounts is said before it is saved
+      // a day the save would refuse saves nothing and says why; one that stays booked twice or changes the season's amounts is said first
       const f = fitOf(t, k);
       if (!f.ok) { stay(k, null, '[data-schedule]'); return; }
-      if (ui.pop.ask !== k && seasonText(t, f)) { stay(null, k, '[data-save]'); return; }
+      if (ui.pop.ask !== k && beforeSave(t, f)) { stay(null, k, '[data-save]'); return; }
     }
     answer(k);
     if (!ui.pop) focusBack(listHost(), back);

@@ -13,7 +13,8 @@ PAGE = [
  ("looking at a day saves it", AW, "const got = judge(step.ops, { ask: true });", "const got = judge(step.ops, { ask: true });\n      if (!got.refused) commit('looked', step.ops);"),
  ("a refused shortcut is still offered", SV, "out.blocked = f; out.quick = null;", "out.blocked = f;"),
  ("the offered day may book the ground twice", SV, "(!f.engine.conflicts(p, r).length && ", "("),
- ("a day that changes the season is saved without saying", SV, "if (ui.pop.ask !== k && seasonText(t, f))", "if (false)"),
+ ("a day that changes the season is saved without saying", SV, "if (ui.pop.ask !== k && beforeSave(t, f))", "if (false)"),
+ ("a day left booked twice passes in silence", SV, "[twiceText(t, f), seasonText(t, f)]", "[seasonText(t, f)]"),
 ]
 if mode == "list": print(json.dumps({"page": len(PAGE)})); sys.exit(0)
 faults = [f for f in PAGE if not words or any(w in f[0].lower() for w in words)]

@@ -93,6 +93,12 @@ def run(pw):
         check(f"{day} pressed saves nothing, stays open and names the crop and its day", got["open"] == "delay" and got["hint"] == "Carrots need this bed Aug 12" and got["save"] == [] and state(page) == before, got)
     check("the reason is read with the way on, a live line and the button's description, and presses are 44 high on a phone",
           got["role"] == "status" and got["said"] == ["tkHint"] and (WIDTH >= 700 or not got["low"]), got)
+    twice = js(page, "for (let k = E.s2d('2027-09-01'); k.getFullYear() === 2027; k = E.addDays(k, 1)) if (A.delayCheck([{ id: 'p0469', kind: 'field' }], E.d2s(k)).ok) return E.d2s(k); return null;")
+    if twice: press(page, twice)
+    got = cal(page)
+    check("a day the save takes only because the overlap does not grow says the carrots are still there, and waits for its own button",
+          bool(twice) and got["hint"].startswith("Carrots are in this bed until Nov ") and "Saving leaves it booked twice." in got["hint"] and len(got["save"]) == 1 and state(page) == before, [twice, got])
+    shut(page); delay(page, "p0469"); press(page, "2027-06-29")
     why = js(page, "return A.delayWork([{ id: 'p0469', kind: 'field' }], '2027-06-29', { quiet: true }).refused;")
     check("the save itself still refuses it", "would overlap Russet Glow carrots" in (why or "") and state(page) == before, why)
     page.locator('[data-hook="tasks-schedule"]').click(); settle(page); settle(page)
