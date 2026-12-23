@@ -57,5 +57,8 @@ His own jug wins over all of these. Before a build each figure is read off the l
 ## To run
 From the root: `node docs/design/pests-and-diseases/page/data.cjs`, then in this folder `python3 build.py` and `python3 check.py` (670 screens at 360, 390, 1280, 1440 and 1920 wide, 0 faults: 52 threats, one action each with who and when, no level where there is no rule or reading, REI and PHI on every spray, nothing suggested that is switched off).
 
+## Round 1 walked with him
+`python3 walk.py` (after `pictures.py`) puts numbers on the round 1 pictures: what each part is for, what is wrong, what would change. Coming weeks sent December 23, 2026.
+
 ## Send him pictures, not only the file (Dec 23, 10:51 am)
 His words: "show me this in a clear photo rendering so I can asses it please. your artifacts are confusing to look at and asses". Each round goes to him as sharp still pictures first, one page to a picture: `python3 pictures.py`.
