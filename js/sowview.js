@@ -1708,7 +1708,7 @@
     const p = ui.pop, t = p.key ? byKey(p.key) : null;
     if (p.bench) return 'Pick any day to see its benches.';
     if (p.mode === 'go') return ui.day ? 'Pick any day to see what it holds.' : 'Pick any day to see its week.';
-    if (p.mode === 'delay' && t && t.id === 'out') return 'Pick the new last picking day.';
+    if (p.mode === 'delay' && t && t.id === 'out' && !p.over && !p.ask && !(p.offer && p.offer.blocked)) return 'Pick the new last picking day.';
     const past = pastChosen();
     if (past) return Week.pastText(past);
     if (p.mode === 'delay') return delayRest(t);
