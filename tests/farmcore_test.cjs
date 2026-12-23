@@ -134,31 +134,41 @@ const OUTCOMES = [
 // How much of the night the outside is known for: all of it (the service's own mean), only the hours that were read (the
 // planner's mean of them), or none. With hours unread, only the first can size what they could hold.
 const OUTSIDE = { whole: [38, null], read: [null, 38], none: [null, null] };
-const outcome = (fires, heat1, near, unread, outside = 'whole') => {
+// where the unread hours are: a hole inside the night, or all of it after the last reading of a day now finished
+const WHERE = ['hole', 'after'];
+const outcome = (fires, heat1, near, unread, outside = 'whole', where = 'hole') => {
   const u = UNREAD[unread], all = unread === 'all', [outNightF, out] = OUTSIDE[outside];
-  return F.backupDay(night({ fires: fires ? fired(6, 5.8, 41, all ? 600 : 120) : [], uncountedH: u, outNightF,
-    nightF: all ? null : near ? 43 : 52, nightLowF: all ? null : near ? 40 : 48, h1NightH: heat1 && !all ? 2.9 : 0 }), 40, out);
+  const cut = where === 'after';
+  return F.backupDay(night({ fires: fires ? fired(6, 5.8, 41, all ? 600 : 120) : [], uncountedH: cut ? 0 : u, nightH: cut ? 9 - u : 9, outNightF,
+    nightF: all ? null : near ? 43 : 52, nightLowF: all ? null : near ? 40 : 48, h1NightH: heat1 && !all ? 2.9 : 0 }), 40, out, cut ? '2026-12-18' : null);
 };
-// what a row of the table becomes where the outside of the whole night is not known
-const without = ([fires, heat1, near, unread, kind], outside) => {
-  if (unread !== 'none') return !fires && heat1 && !near && unread !== 'all' ? 'none' : 'cant';
-  if (outside === 'read') return kind;
+// Heat 1 carrying a house the backup stayed out of speaks only for a hole inside the night, not for the hours after the last
+// reading; where the outside of the whole night is not known, the rest of a row follows.
+const expected = ([fires, heat1, near, unread, kind], outside, where) => {
+  const held = heat1 && !near && !fires && unread !== 'all';
+  if (unread !== 'none') return held && where === 'hole' ? 'none' : outside !== 'whole' ? 'cant' : held ? 'range' : kind;
+  if (outside !== 'none') return kind;
   return fires ? 'about' : 'none';   // every hour read and no heat loss to check against: the firings alone
 };
-t('every mix of firings, Heat 1, unread hours, warmth and outside known comes out as the table says', () => {
+t('every mix of firings, Heat 1, unread hours, warmth, outside known and where the hours are comes out as the table says', () => {
   assert.equal(new Set(OUTCOMES.map(r => r.slice(0, 4).join())).size, 32);
-  for (const row of OUTCOMES) for (const outside of Object.keys(OUTSIDE)) {
-    const [fires, heat1, near, unread, kind, ends, why] = row, v = outcome(fires, heat1, near, unread, outside);
-    const at = `${fires ? 'firings' : 'no firing'}, ${heat1 ? 'Heat 1 held' : 'no Heat 1'}, ${near ? 'near' : 'above'}, ${unread} unread, outside ${outside} (${why}): ${JSON.stringify(v)}`;
-    assert.equal(v.kind, outside === 'whole' ? kind : without(row, outside), at);
-    const held = heat1 && !near && !fires && unread !== 'all';
+  for (const row of OUTCOMES) for (const outside of Object.keys(OUTSIDE)) for (const where of WHERE) {
+    const [fires, heat1, near, unread, , ends, why] = row, v = outcome(fires, heat1, near, unread, outside, where);
+    const at = `${fires ? 'firings' : 'no firing'}, ${heat1 ? 'Heat 1 held' : 'no Heat 1'}, ${near ? 'near' : 'above'}, ${unread} unread (${where}), outside ${outside} (${why}): ${JSON.stringify(v)}`;
+    assert.equal(v.kind, expected(row, outside, where), at);
+    const held = heat1 && !near && !fires && unread !== 'all' && where === 'hole';
     // where unread hours could hold gas the answer is never "none" or one figure: both ends that hold them, or no count
     if (unread === 'none' || held) continue;
     if (outside !== 'whole') { assert.deepEqual(v, { kind: 'cant', gaps: true }, at); continue; }
     const fill = 0.0128 * (40 + 5.5 - 38) * UNREAD[unread];
-    if (ends === 'fill') assert.ok(v.low === 0 && Math.abs(v.high - fill) < 0.001, at);
+    if (ends === 'fill' || (heat1 && !near && !fires)) assert.ok(v.low === 0 && Math.abs(v.high - fill) < 0.001, at);
     assert.ok(v.kind === 'range' && v.high >= fill - 0.001, at);
   }
+});
+t('Heat 1 running before dawn does not stand for the evening that was not read', () => {
+  const cut = night({ fires: [], nightH: 5.5, uncountedH: 0, nightF: 60, nightLowF: 50, h1NightH: 2.5, openNightH: 0, outNightF: null });
+  assert.deepEqual(F.backupDay(cut, 40, 30, '2026-12-18'), { kind: 'cant', gaps: true });
+  assert.equal(F.backupDay(night({ fires: [], uncountedH: 2, nightF: 62, nightLowF: 60, h1NightH: 2.9 }), 40, null, '2026-12-18').kind, 'none');
 });
 t('a mild early morning does not stand for the night that was not read', () => {
   const cut = night({ fires: [], nightH: 5.5, uncountedH: 0, nightF: 53, nightLowF: 48, h1NightH: 0, openNightH: 0, outNightF: null });
