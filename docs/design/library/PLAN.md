@@ -46,6 +46,8 @@ His settled choices are not reopened by this plan: the five places in the bar, u
 | 7 | **The laptop:** the frame and Today drawn, then page by page. Tables stay dense | Claude draws, Antigravity builds | 5, his keep | after 6 |
 | 8 | **A second board** for whatever scored in the middle, with one trial of Stitch and, if he tops it up, Juice | Claude | 1 | with 7 |
 
+| 9 | **Unification** (his word, Dec 23, 2:26 pm): every kept design drawn side by side in the same parts, what clashes settled one question at a time, then built page by page | Claude draws, Antigravity builds | the home page, the phone's round 6, board 3, the crop card, Successions and Pests and diseases kept | after the last of them |
+
 Nothing here goes ahead of the work due before the first sowing on January 18.
 
 ## The rules that would change
