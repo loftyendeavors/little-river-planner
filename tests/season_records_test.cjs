@@ -91,4 +91,28 @@ one('a record already in a plan that breaks the rule is kept, takes a new pick b
   assert.equal(w.A.takeBackHarvest('old'), true);
   assert.equal(w.saved[1], null);
 });
-console.log(JSON.stringify({passed,of:20,failed:[]}));
+// ── no pick after a failure, and none lost to one (#768) ──
+const failed = writer(withPlanting({ failed: { on: '2027-06-03', at: '' } }));
+one('a pick after the day it failed is refused and nothing is written', () => {
+  assert.equal(failed.pick('2027-06-04'), false);
+  assert.equal(failed.saved.length, 0);
+  assert.match(failed.refused[0], /was marked failed on/);
+});
+one('a final pick on the day it failed, and an earlier one entered later, are taken', () => {
+  assert.equal(failed.pick('2027-06-03'), true);
+  assert.equal(failed.pick('2027-06-02'), true);
+});
+one('another planting of the same crop is not bound by it', () => {
+  const other = farm.plantings.find(p => p.id !== id && p.cropId === farm.plantings.find(q => q.id === id).cropId && E.d2s(failed.engine.calc(p).start) <= '2027-06-04');
+  assert.equal(failed.pick('2027-06-04', other.id), true);
+});
+one('an older failure record binds a pick as the mark does', () => {
+  const w = writer(withPlanting({ workflow: { outcome: 'failed', failureDate: '2027-06-03' } }));
+  assert.equal(w.pick('2027-06-04'), false);
+});
+one('the latest pick of a planting is its own, culls only included', () => {
+  const plan = { lrfNext: { harvestEntries: [{ plantingId: id, date: '2027-06-04', marketable: 0, culls: 1 }, { plantingId: id, date: '2027-06-01' }, { plantingId: 'x', date: '2027-06-30' }] } };
+  assert.equal(global.LRFWeek.lastPick(plan, id).date, '2027-06-04');
+  assert.equal(global.LRFWeek.lastPick({}, id), null);
+});
+console.log(JSON.stringify({passed,of:25,failed:[]}));

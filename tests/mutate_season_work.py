@@ -21,10 +21,14 @@ faults = {
          "      if (why) return refuse(why);\n", "", "assert.equal(base.pick('2026-12-18'), false);"),
         ("the forecast's first pick bounds a pick", "week.js",
          "return r ? [d2s(r.start),", "return r ? [d2s(r.first),", "assert.equal(base.pick(start), true);"),
+        ("a pick is taken after the planting failed", "week.js",
+         "const marked = engine.failedOn(p), to =", "const marked = engine.failedOn(p), to = null, unused =", "assert.equal(failed.pick('2027-06-04'), false);"),
+        ("no pick is taken on the day it failed", "appplace.js",
+         "!(to && date > to)", "!(to && date >= to)", "assert.equal(failed.pick('2027-06-03'), true);"),
         ("a planting recorded early keeps its planned first day", "week.js",
          ", SL.doneDate(p, 'field')].filter", "].filter", "assert.equal(w.pick(before), true);"),
         ("an established stand is given a first day", "week.js",
-         "if (mates.some(q => q.established === true)) return { from: null };", "", "assert.equal(w.pick('2026-12-18'), true);"),
+         "if (mates.some(q => q.established === true)) return { from: null, to };", "", "assert.equal(w.pick('2026-12-18'), true);"),
     ],
     "page": [
         ("a saved run offers its recorded sowings for editing", "app.js",
@@ -34,6 +38,8 @@ faults = {
          "gap = Math.max(0,sum - available)", "gap = sum", 'assert "14 more needed"'),
         ("quantities typed for one planting go to another", "sowview.js",
          "box.value = '';", "", "quantities went to another planting"),
+        ("a failure is marked before a recorded pick", "appwork.js",
+         "if (pick && pick.date <= today && pick.date >= lo)", "if (false)", 'assert not failed_before'),
         ("the form saves a day before the crop was started", "sowview.js",
          "!item || !!early ||", "!item ||", 'assert not hook("pick-save").is_enabled()'),
         ("a harvest adds culls to its marketable quantity", "appplace.js",
@@ -72,7 +78,7 @@ with tempfile.TemporaryDirectory(dir=work) as tmp:
         command = ["python3", "-I", str(check), str(copy)]
     lines = check.read_text().splitlines()
     baseline = subprocess.run(command, capture_output=True, text=True, timeout=180)
-    expected = 20 if mode == "node" else 7
+    expected = 25 if mode == "node" else 8
     if baseline.returncode or json.loads(baseline.stdout.strip().splitlines()[-1]) != {"passed": expected, "of": expected, "failed": []}:
         raise SystemExit("The unchanged check did not pass: " + baseline.stderr[-400:])
 
