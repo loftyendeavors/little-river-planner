@@ -73,12 +73,12 @@ def run(browser, width):
       return r.right <= innerWidth && rect('#dataBtn').right <= r.left &&
         (innerWidth < 500 ? rect('#pmark').height >= 44 : Math.abs(r.height-rect('.views button').height)<1);
     }"""))
-    page.click("#pmark")
-    check("there is no menu before typing", not page.is_visible("#psheet"))
     field, body = page.locator("#pinput"), page.locator("#pbody")
     confirm = body.locator(".river-confirm")
+    page.click("#pmark")
+    check("Scout opens as one card with no old sheet or confirm", page.is_visible("#pcard") and not confirm.count() and not page.locator("#psheet").count())
     field.fill("sow")
-    check("suggestions follow typing", body.is_visible() and not confirm.count())
+    check("suggestions follow typing", page.locator('[data-hook="scout-suggest"]').is_visible() and not confirm.count())
 
     def ask(q):
         field.fill(q)
@@ -115,7 +115,7 @@ def run(browser, width):
     txt = ask("Why this week's water plan for House B?")
     check("weekly answer stays on the farm day", "Jun" in txt and "Apr" not in txt and not confirm.count(),txt)
     ev("LRFApp.setDate(LRFEngine.s2d('2027-02-15'))")
-    check("changed date retires the answer", not body.is_visible())
+    check("changed date retires the answer", "Water week" not in body.inner_text() and "Jun" not in body.inner_text(), body.inner_text())
     ask("Crop plan")
     body.get_by_role("button",name="House B",exact=True).click()
     check("a future crop stays out of the empty house until its planting date is chosen",
@@ -585,10 +585,122 @@ def run(browser, width):
     page.click("#pmic")
     page.wait_for_function("/blocked/.test(document.querySelector('#pbody').innerText)")
     check("a blocked microphone is said, and can be pressed again", page.locator("#pmic").get_attribute("aria-pressed") == "false" and page.is_visible("#pmic"))
-    check("speaking changed nothing in the plan", ev("JSON.stringify(LRFApp.state.plan)") == plan_before)
+    # Scout one-place (#1157): open subject, follow-up place switch, 4 folded turns, local engine Q&A, map clearance, focus return, 390px layout.
+    page.keyboard.press("Escape")
+    ev("() => { window.calls.length = 0; LRFApp.setView('map'); LRFApp.setDate(LRFEngine.s2d('2027-06-27')); }")
+    pair = ev("""() => {
+      const eng = LRFApp.seenEngine(), d = LRFApp.state.date, seen = new Set(), out = [];
+      for (const b of eng.plan.beds) {
+        if (b.active === false || !eng.isSoilBed(b)) continue;
+        const g = eng.gardenOf(b);
+        if (!g || g.active === false) continue;
+        const hit = eng.cropsAt(b.id, d).find(x => x.planting.varietyId && !seen.has(x.planting.varietyId));
+        if (!hit) continue;
+        const v = eng.variety(hit.planting.varietyId);
+        const st = LRFFind.river.call('seed_stock', { variety: v.name });
+        if (st.status !== 'stock' || !st.summary.length) continue;
+        seen.add(v.id);
+        out.push({ pid: hit.planting.id, bid: b.id, garden: g.name, bed: String(b.bed), variety: v.name, plants: hit.plants });
+        if (out.length === 2) break;
+      }
+      return out;
+    }""")
+    check("found two planted beds with seed stock for subject checks", len(pair) == 2, pair)
+    if len(pair) == 2:
+        p1, p2 = pair[0], pair[1]
+        ev("id => LRFApp.select({ type: 'planting', id })", p1["pid"])
+        # Keyboard open & Escape returns focus to where it was before Alt+K.
+        ev("() => document.getElementById('dataBtn').focus()")
+        page.keyboard.press("Alt+k")
+        check("Alt+K opens Scout on the open planting", page.is_visible("#pcard") and
+              page.locator('[data-hook="scout-subject"]').is_visible() and
+              p1["variety"] in page.locator('[data-hook="scout-subject"]').inner_text(),
+              page.locator('[data-hook="scout-subject"]').inner_text())
+        if width > 1000:
+            beside = ev("""() => {
+              const s = document.getElementById('pocket').getBoundingClientRect();
+              const c = document.querySelector('.stage > .lrf-card:not(.leaving)')?.getBoundingClientRect();
+              return !!(c && s.right <= c.left + 1 && s.left >= 0);
+            }""")
+            check("with both open on desktop, Scout stands to the left of the planting card", beside)
+            page.wait_for_timeout(350)
+            clear_map = ev("""bid => {
+              const s = document.getElementById('pocket').getBoundingClientRect();
+              const bedEl = LRFMap.element(bid)?.querySelector('.bed-base');
+              const b = bedEl?.getBoundingClientRect();
+              return !!(b && b.right <= s.left + 4);
+            }""", p1["bid"])
+            check("the bed talked about is brought clear of Scout on the map", clear_map)
+        else:
+            phone_fit = ev("""() => {
+              const card = document.getElementById('pcard');
+              const btns = [...card.querySelectorAll('button')].filter(b => b.offsetWidth > 0 && b.offsetHeight > 0);
+              const minH = Math.min(...btns.map(b => b.getBoundingClientRect().height));
+              return { overflow: card.scrollWidth > card.clientWidth + 1 || document.documentElement.scrollWidth > innerWidth + 1, minH, count: btns.length };
+            }""")
+            check("on a phone nothing runs off the side and every key is at least 44 px",
+                  not phone_fit["overflow"] and phone_fit["count"] > 0 and phone_fit["minH"] >= 43.5, phone_fit)
+        # Escape returns focus back to #dataBtn
+        page.keyboard.press("Escape")
+        check("Escape closes Scout and returns focus back to where it was",
+              not page.is_visible("#pcard") and ev("document.activeElement?.id") == "dataBtn",
+              ev("document.activeElement?.id"))
+        page.keyboard.press("Alt+k")
+        # Ask "Enough seed?" on first bed, then "and <second bed>?"
+        t1 = ask("Enough seed?")
+        check("enough seed answered locally for first planting without AI",
+              ev("calls.length") == 0 and (p1["variety"] in t1 or "needs" in t1 or "Yes, enough" in t1), t1)
+        t2 = ask(f"and {p2['garden']} {p2['bed']}?")
+        subj_after = page.locator('[data-hook="scout-subject"]').inner_text()
+        sel_after = ev("LRFApp.state.sel")
+        card_title = ev("document.querySelector('.stage > .lrf-card:not(.leaving) [data-hook=\"card-title\"]')?.textContent || ''")
+        check("follow-up place switches subject, repeats question, and opens second bed on the map",
+              ev("calls.length") == 0 and
+              p2["variety"] in subj_after and
+              p2["bed"] in subj_after and
+              sel_after == {"type": "planting", "id": p2["pid"]} and
+              (width < 1000 or p2["variety"] in card_title) and
+              (p2["variety"] in t2 or "needs" in t2 or "Yes, enough" in t2),
+              {"subj": subj_after, "sel": sel_after, "card": card_title, "ans": t2})
+        # Ask three more local engine questions (total 5 turns -> capped at 4: 3 folded + 1 open).
+        t3 = ask("When is it ready?")
+        t4 = ask("What comes after?")
+        t5 = ask("How many plants?")
+        check("local engine answers cover ready, after, and plants with nothing sent",
+              ev("calls.length") == 0 and
+              "First picking" in t3 and
+              ("Nothing yet" in t4 or "after the last picking" in t4) and
+              str(p2["plants"]) in t5,
+              [t3, t4, t5])
+        folded = page.locator('[data-hook="scout-history"] button.sc-was')
+        check("last four questions are kept with older three folded to one line each",
+              folded.count() == 3 and "Enough seed?" not in page.locator('[data-hook="scout-history"]').inner_text(),
+              page.locator('[data-hook="scout-history"]').inner_text())
+        folded.first.click()
+        check("clicking a folded question reopens its answer",
+              folded.count() == 2 and page.locator('[data-hook="scout-history"] .sc-hist-open').count() == 1)
+        t6 = ask("Which beds are open?")
+        t7 = ask("What's next?")
+        check("open beds and what's next answer locally with nothing sent",
+              ev("calls.length") == 0 and "open" in t6.lower() and ("Next is" in t7 or "No jobs" in t7), [t6, t7])
+        # Clearing subject via cross button clears map selection too
+        page.click("#psubjClear")
+        check("subject cross clears both Scout subject and map selection",
+              not page.locator('[data-hook="scout-subject"]').is_visible() and ev("LRFApp.state.sel") is None)
+        # Closing Scout clears the session turns
+        page.keyboard.press("Escape")
+        page.keyboard.press("Alt+k")
+        check("closing Scout clears the question history",
+              not page.locator('[data-hook="scout-history"]').is_visible())
+        page.keyboard.press("Escape")
+    check("speaking and local questions changed nothing in the plan", ev("JSON.stringify(LRFApp.state.plan)") == plan_before)
     page.reload()
     page.wait_for_function("window.LRFApp?.state.ready")
-    check("no draft or undone harvest reappears", not page.is_visible("#pcard") and ev(count) == old)
+    page.keyboard.press("Alt+k")
+    check("after reload no draft, undone harvest, or prior questions reappear",
+          not page.locator('[data-hook="scout-history"]').is_visible() and ev(count) == old)
+    page.keyboard.press("Escape")
+    check("Scout closes cleanly after reload", not page.is_visible("#pcard"))
     page.close()
 
 
