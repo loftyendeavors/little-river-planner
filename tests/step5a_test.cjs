@@ -897,8 +897,10 @@ if (eng.planting('p0148') && eng.planting('p0155')) {
   const four = [['p0162', late], ['p0148', late], ['p0176', late], ['p0183', late]];
   const before = run(four).pl, after = run([...four, ['p0155', late]]).pl;
   const spans = ['p0148', 'p0155', 'p0162', 'p0176', 'p0183'].map(id => rowsOf(after, id).split('-').map(Number)).sort((x, y) => x[0] - y[0]);
-  check('#1060: a half sown apart stays in its rows when its twin joins the same day, and no two sown varieties share a row',
-    rowsOf(before, 'p0162') === '0-7' && rowsOf(before, 'p0148') === '7-14' && rowsOf(after, 'p0148') === '7-14' && rowsOf(after, 'p0155') === '28-35' && spans.every((x, i) => !i || x[0] >= spans[i - 1][1]),
+  // #1048 (owner, Dec 23): ticked late one at a time, each keeps the rows shown before the first tick
+  check('#1060, #1048: a half ticked late keeps the start of its line\'s rows, has the line\'s rows again when its twin joins, and no other variety moves or shares them',
+    rowsOf(before, 'p0162') === '7-14' && rowsOf(before, 'p0148') === '28-35' && rowsOf(after, 'p0162') === '7-14' && rowsOf(after, 'p0148') === '28-42' && rowsOf(after, 'p0155') === '28-42'
+      && ['p0162', 'p0176', 'p0183'].every(id => rowsOf(after, id) === rowsOf(before, id)) && spans.every((x, i) => !i || x[0] >= spans[i - 1][1] || (x[0] === spans[i - 1][0] && x[1] === spans[i - 1][1])),
     { before162: rowsOf(before, 'p0162'), before: rowsOf(before, 'p0148'), after: rowsOf(after, 'p0148'), spans });
   const both = run([['p0149', late], ['p0156', late], ['p0184', late]]).pl, more = run([['p0149', late], ['p0156', late], ['p0184', late], ['p0177', late]]).pl;
   check('#1060: halves saved with the whole line\'s rows stay one batch, so later sowings move neither',
@@ -945,6 +947,20 @@ if (eng.planting('p0246') && eng.planting('p0239') && eng.planting('p0098') && e
       if (r.inventory) inv = r.inventory;
     }
     return { pl: { ...pl, seedInventory: inv }, eng: E.create(pl, Lib) };
+  };
+  // Mark all done: every variety recorded against the plan as it stood before the step, under one time of record.
+  const together = (base, ids, date) => {
+    const e = E.create(base, Lib);
+    let pl = base, n = 0;
+    for (const id of ids) pl = withP(pl, W.record(e, base.seedInventory || inv0, e.planting(id), 'sow', { date }, { ...ctx(), uid: () => `u1063-all-${id}-${n++}` }).planting);
+    return { pl, eng: E.create(pl, Lib) };
+  };
+  // #1048: ticked one at a time, each keeps the rows it showed before any tick (half a line the first of its line's rows),
+  // and the set keeps its trays
+  const checkKept = (label, pl, ids) => {
+    const e = E.create(reload(pl), Lib);
+    const got = ids.map(id => slotOf(e, id)), was = ids.map(id => slotOf(eng, id));
+    check(label, got.every((x, i) => !!x && x.from === was[i].from && x.to > x.from && x.to <= was[i].to && x.groupTrays === was[i].groupTrays), { got, was });
   };
   const linesOn = (e, date, medium) => {
     const out = [];
@@ -994,36 +1010,32 @@ if (eng.planting('p0246') && eng.planting('p0239') && eng.planting('p0098') && e
     check(label, ok, { a, b, trays: dt.trays.map(t => [t.at, t.of]), woolBench, expectBench, apr5Bench, expectApr5, sheets, baseWoolSheets, carriers, baseCarriers });
   };
   for (const [tag, day] of [['late (Apr 6)', '2027-04-06'], ['early (Apr 4)', '2027-04-04']]) {
+    const one = together(plan, ['p0246', 'p0239'], day);
+    checkRockwoolPair(`#1063: rockwool p0246 + p0239 marked done together ${tag} pack onto 1 sheet (sheet 1 of 1) with +0 bench, carriers, and season sheets`, E.create(reload(one.pl), Lib), day);
     const seq = runSteps(plan, [['p0246', day], ['p0239', day]]);
-    checkRockwoolPair(`#1063: rockwool p0246 + p0239 recorded sequentially ${tag} pack onto 1 sheet (sheet 1 of 1) with +0 bench, carriers, and season sheets`, E.create(reload(seq.pl), Lib), day);
+    checkKept(`#1048: rockwool p0246 + p0239 ticked one at a time ${tag} keep their sheets and rows`, seq.pl, ['p0246', 'p0239']);
     const devA = runSteps(plan, [['p0246', day]], 0).pl;
     const devB = runSteps(plan, [['p0239', day]], 5).pl;
     const mAB = M.merge(plan, devA, devB);
     const mBA = M.merge(plan, devB, devA);
-    checkRockwoolPair(`#1063: rockwool p0246 + p0239 recorded on two offline phones ${tag} (merge AB) pack onto 1 sheet`, mAB.ok ? E.create(mAB.plan, Lib) : eng, day);
-    checkRockwoolPair(`#1063: rockwool p0246 + p0239 recorded on two offline phones ${tag} (merge BA) pack onto 1 sheet`, mBA.ok ? E.create(mBA.plan, Lib) : eng, day);
+    checkKept(`#1048: rockwool p0246 + p0239 ticked on two offline phones ${tag} (merge AB) keep their sheets and rows`, mAB.ok ? mAB.plan : plan, ['p0246', 'p0239']);
+    checkKept(`#1048: rockwool p0246 + p0239 ticked on two offline phones ${tag} (merge BA) keep their sheets and rows`, mBA.ok ? mBA.plan : plan, ['p0246', 'p0239']);
   }
 
-  // Recording all 9 Apr 5 rockwool varieties sequentially on Apr 6 starting with p0246 keeps p0246 fixed at 0-7 at every step (no teleportation when step 9 fills 63 rows)
+  // All 9 Apr 5 rockwool varieties ticked one at a time on Apr 6: none moves, at any step
   const apr5Ids = ['p0246', 'p0239', 'p0197', 'p0218', 'p0211', 'p0204', 'p0225', 'p0232', 'p0253'];
-  let curPl = plan, curInv = inv0, stepMin = 0, p246Stable = true;
-  const p246Trace = [];
-  for (const id of apr5Ids) {
-    const eNow = E.create(curPl, Lib);
-    const at = new Date(Date.UTC(2027, 11, 1) + stepMin++ * 60000).toISOString();
-    const rec = W.record(eNow, curInv, eNow.planting(id), 'sow', { date: '2027-04-06' }, { ...ctx(), now: at, uid: () => `u1063-all-${id}` });
-    curPl = withP(curPl, rec.planting);
-    if (rec.inventory) curInv = rec.inventory;
-    const eAfter = E.create(curPl, Lib);
-    const s246 = slotOf(eAfter, 'p0246');
-    p246Trace.push([id, s246 && `${s246.from}-${s246.to}`]);
-    if (!s246 || s246.from !== 0 || s246.to !== 7) p246Stable = false;
-  }
+  const spansOf = e => apr5Ids.map(id => { const x = slotOf(e, id); return x && `${x.from}-${x.to}`; }).join(' ');
+  const said9 = spansOf(eng), moved9 = [];
+  let curPl = plan;
+  apr5Ids.forEach((id, i) => {
+    curPl = runSteps(curPl, [[id, '2027-04-06']], i).pl;
+    const now = spansOf(E.create(curPl, Lib));
+    if (now !== said9) moved9.push([id, now]);
+  });
   const eAll9 = E.create(curPl, Lib);
-  const all9Spans = apr5Ids.map(id => slotOf(eAll9, id));
-  check('#1063: recording all 9 Apr 5 rockwool varieties sequentially onto Apr 6 starting with p0246 keeps p0246 fixed at rows 1-7 at every step without overlap',
-    p246Stable && all9Spans.every(Boolean) && nonOverlapping(all9Spans) && all9Spans[0].groupTrays === 5 && Math.abs(eAll9.benchDay(E.s2d('2027-04-06')).rockwool - baseApr6Wool) < 1e-6,
-    { p246Trace, all9Spans });
+  check('#1048: all 9 Apr 5 rockwool varieties ticked one at a time on Apr 6 keep their rows at every step, on 5 sheets',
+    !moved9.length && nonOverlapping(apr5Ids.map(id => slotOf(eAll9, id))) && slotOf(eAll9, 'p0246').groupTrays === 5 && Math.abs(eAll9.benchDay(E.s2d('2027-04-06')).rockwool - baseApr6Wool) < 1e-6,
+    { said9, moved9: moved9.slice(0, 3) });
 
   // Two-phone merge of contiguous ownLocked slots (p0197 at 7-14 recorded earlier, p0239 at 0-7 later) stays put when a 3rd variety joins
   const cDevA = runSteps(plan, [['p0197', '2027-04-06']], 0).pl;
@@ -1057,14 +1069,16 @@ if (eng.planting('p0246') && eng.planting('p0239') && eng.planting('p0098') && e
       && t128 === baseTray128 && Math.abs(mix - baseMix) < 1e-6;
     check(label, ok, { a, b, trays: dt.trays.map(t => [t.at, t.of]), mar6Bench, baseMar6Tray, t128, baseTray128, mix, baseMix });
   };
+  const plugOne = together(plan, ['p0098', 'p0097'], '2027-03-06');
+  checkPlugPair('#1063: plug tray p0098 + p0097 marked done together on Mar 6 pack onto 1 tray (Tray 1 of 1) with +0 bench, 128-cell trays, and mix', E.create(reload(plugOne.pl), Lib));
   const plugSeq = runSteps(plan, [['p0098', '2027-03-06'], ['p0097', '2027-03-06']]);
-  checkPlugPair('#1063: plug tray p0098 + p0097 recorded sequentially on Mar 6 pack onto 1 tray (Tray 1 of 1) with +0 bench, 128-cell trays, and mix', E.create(reload(plugSeq.pl), Lib));
+  checkKept('#1048: plug tray p0098 + p0097 ticked one at a time on Mar 6 keep their trays and rows', plugSeq.pl, ['p0098', 'p0097']);
   const pDevA = runSteps(plan, [['p0098', '2027-03-06']], 0).pl;
   const pDevB = runSteps(plan, [['p0097', '2027-03-06']], 5).pl;
   const pmAB = M.merge(plan, pDevA, pDevB);
   const pmBA = M.merge(plan, pDevB, pDevA);
-  checkPlugPair('#1063: plug tray p0098 + p0097 recorded on two offline phones on Mar 6 (merge AB) pack onto 1 tray with +0 mix', pmAB.ok ? E.create(pmAB.plan, Lib) : eng);
-  checkPlugPair('#1063: plug tray p0098 + p0097 recorded on two offline phones on Mar 6 (merge BA) pack onto 1 tray with +0 mix', pmBA.ok ? E.create(pmBA.plan, Lib) : eng);
+  checkKept('#1048: plug tray p0098 + p0097 ticked on two offline phones on Mar 6 (merge AB) keep their trays and rows', pmAB.ok ? pmAB.plan : plan, ['p0098', 'p0097']);
+  checkKept('#1048: plug tray p0098 + p0097 ticked on two offline phones on Mar 6 (merge BA) keep their trays and rows', pmBA.ok ? pmBA.plan : plan, ['p0098', 'p0097']);
 
   // Reading of #1067 cases: halves of a line that keep their saved rows off-day must still pack tightly and stay put
   const totalBatchTrays = e => {
@@ -1082,12 +1096,7 @@ if (eng.planting('p0246') && eng.planting('p0239') && eng.planting('p0098') && e
   const baseTotalTrays = totalBatchTrays(eng);
   if (eng.planting('p0177') && eng.planting('p0149')) {
     const late1 = plus(iso(eng.calc(eng.planting('p0149')).plannedSow), 1);
-    let oneStepPl = plan, n1 = 0;
-    for (const id of ['p0177', 'p0149']) {
-      const r = W.record(eng, inv0, eng.planting(id), 'sow', { date: late1 },
-        { ...ctx(), now: new Date(Date.UTC(2027, 11, 1) + n1++ * 60000).toISOString(), uid: () => `u1063-177-${id}` });
-      oneStepPl = withP(oneStepPl, r.planting);
-    }
+    const oneStepPl = together(plan, ['p0177', 'p0149'], late1).pl;
     const eOne = E.create(reload(oneStepPl), Lib);
     const s177 = slotOf(eOne, 'p0177'), s149 = slotOf(eOne, 'p0149');
     const traysOne = totalBatchTrays(eOne);
@@ -1097,32 +1106,12 @@ if (eng.planting('p0246') && eng.planting('p0239') && eng.planting('p0098') && e
         && traysOne === baseTotalTrays && traysOne === 347,
       { s177, s149, traysOne, baseTotalTrays });
   }
-  if (eng.planting('p0149') && eng.planting('p0191')) {
-    const late3 = plus(iso(eng.calc(eng.planting('p0149')).plannedSow), 3);
-    const step1 = runSteps(plan, [['p0149', late3]], 0);
-    const before149 = slotOf(step1.eng, 'p0149');
-    const step2 = runSteps(step1.pl, [['p0191', late3]], 5);
-    const e2 = E.create(reload(step2.pl), Lib);
-    const after149 = slotOf(e2, 'p0149'), after191 = slotOf(e2, 'p0191');
-    const trays2 = totalBatchTrays(e2);
-    check('#1063: recording p0149 three days late (rows 1-7) then p0191 three days late keeps p0149 at rows 1-7 on 1 sheet',
-      !!before149 && before149.from === 0 && before149.to === 7
-        && !!after149 && !!after191 && !!after149.groupId && after149.groupId === after191.groupId && after149.groupTrays === 1
-        && after149.from === 0 && after149.to === 7 && after191.from === 7 && after191.to === 14
-        && trays2 === baseTotalTrays,
-      { before149, after149, after191, trays2, baseTotalTrays });
-  }
-  // An already-sown off-day variety whose old offset matches a newly joining variety's width must still stay put
-  if (eng.planting('p0011') && eng.planting('p0012')) {
-    const d11 = plus(iso(eng.calc(eng.planting('p0011')).plannedSow), 1);
-    const s1 = runSteps(plan, [['p0011', d11]], 0);
-    const b11 = slotOf(s1.eng, 'p0011');
-    const s2 = runSteps(s1.pl, [['p0012', d11]], 5);
-    const a11 = slotOf(s2.eng, 'p0011'), a12 = slotOf(s2.eng, 'p0012');
-    check('#1063: recording p0011 a day late (rows 1-10) then p0012 a day late keeps p0011 at rows 1-10 instead of moving to 11-20',
-      !!b11 && b11.from === 0 && b11.to === 10
-        && !!a11 && !!a12 && a11.from === 0 && a11.to === 10 && a12.from === 10 && a12.to === 20,
-      { b11, a11, a12 });
+  for (const [first, second, late] of [['p0149', 'p0191', 3], ['p0011', 'p0012', 1]]) {
+    if (!eng.planting(first) || !eng.planting(second)) continue;
+    const day = plus(iso(eng.calc(eng.planting(first)).plannedSow), late);
+    const s1 = runSteps(plan, [[first, day]], 0);
+    checkKept(`#1048: ${first} ticked ${late} days late keeps its rows`, s1.pl, [first, second]);
+    checkKept(`#1048: ${first} then ${second} ticked ${late} days late keep their rows`, runSteps(s1.pl, [[second, day]], 5).pl, [first, second]);
   }
   if (eng.planting('p0372') && eng.planting('p0373') && eng.planting('p0374')) {
     const d372 = plus(iso(eng.calc(eng.planting('p0372')).plannedSow), 2);
@@ -1199,8 +1188,9 @@ if (eng.planting('p0021') && eng.planting('p0022') && eng.planting('p0080')) {
 
   const afterOne = runSteps(plan, [['p0021', '2027-07-04', { follow: true }]]);
   const sOne21 = slotOf(afterOne.eng, 'p0021'), sOne80 = slotOf(afterOne.eng, 'p0080');
-  check('#1064: recording p0021 one day late onto Jul 4 stays apart from unsown Jul 4 p0080',
-    !!sOne21 && !!sOne80 && sOne21.groupId === null && sOne80.groupId === null && sOne21.trays === 2 && sOne80.trays === 2,
+  const was21 = slotOf(eng, 'p0021');
+  check('#1064, #1048: recording p0021 one day late onto Jul 4 keeps its rows in its own set and stays apart from unsown Jul 4 p0080',
+    !!sOne21 && !!sOne80 && sOne21.groupId === was21.groupId && sOne21.from === was21.from && sOne21.to === was21.to && sOne80.groupId === null && sOne80.trays === 2,
     { sOne21, sOne80 });
 
   const checkJul4Pair = (label, pl) => {
@@ -1335,6 +1325,83 @@ if (eng.planting('p0372') && eng.planting('p0373') && eng.planting('p0374')) {
     const mixed = apart([phone('p0374', 0, follow), phone('p0372', 1, follow), phone('p0373', 2, follow)]);
     check(`#1048 + #678: one variety ticked on the planned day and two on two late days sync to three trays, in any order (${how})`, !mixed.length, mixed.slice(0, 2));
   }
+}
+// ── 13h. #1048: a set of several trays sown late and ticked one variety at a time keeps the rows it showed before the first tick ──
+{
+  const reload = pl => IO.unpack(JSON.parse(JSON.stringify(IO.pack(pl))));
+  const sets = new Map();
+  for (const b of eng.sowingBatches()) {
+    const g = b.plan.trayGroup;
+    if (g) sets.set(g.id, { g, list: [...((sets.get(g.id) || {}).list || []), b] });
+  }
+  const several = [...sets.values()].filter(x => x.g.trays > 1 && x.list.length > 1);
+  // one of each kind of tray, the set with the most varieties
+  const picked = ['rockwool', 'plugs'].map(m => several.filter(x => x.g.medium === m).sort((a, b) => b.list.length - a.list.length)[0]).filter(Boolean);
+  const at = n => new Date(Date.UTC(2027, 11, 1) + n * 60000).toISOString();
+  // one step of recording: every batch given, against the plan as it stood before the step
+  const step = (pl, batches, day, n, today = day) => {
+    const e = E.create(pl, Lib, { today });
+    let next = pl, i = 0;
+    for (const id of batches.flatMap(b => b.memberIds)) next = withP(next, W.record(e, inv0, e.planting(id), 'sow', { date: day }, { ...ctx(), now: at(n), uid: () => `u13h-${n}-${i++}` }).planting);
+    return reload(next);
+  };
+  const rows = (pl, set, today) => {
+    const e = E.create(pl, Lib, { today });
+    return set.list.map(b => { const w = e.calc(e.planting(b.memberIds[0])).sowing, g = w.trayGroup, off = g && g.trayOffset ? g.trayOffset * g.tray.rows : 0; return `${w.rowsFrom + off}-${w.rowsTo + off}`; });
+  };
+  const trays = (pl, set, today) => { const e = E.create(pl, Lib, { today }); return Math.round(set.list.flatMap(b => b.memberIds).reduce((n, id) => n + e.calc(e.planting(id)).trays, 0) * 1000) / 1000; };
+  check('#1048: the made-up farm has a set of several rockwool sheets and one of several plug trays', picked.length === 2, picked.length);
+  for (const set of picked) {
+    const day = plus(iso(set.list[0].members[0].r.sow), 1), next = plus(day, 1), kind = set.g.medium;
+    const said = rows(plan, set, day), planned = trays(plan, set, day), wrong = [];
+    for (const order of [set.list.map((_, i) => i), set.list.map((_, i) => i).reverse()]) {
+      let pl = plan;
+      order.forEach((i, n) => {
+        pl = step(pl, [set.list[i]], day, n);
+        const now = rows(pl, set, day);
+        if (now.join(' ') !== said.join(' ') || Math.abs(trays(pl, set, day) - planned) > 1e-6) wrong.push({ order, n, now, trays: trays(pl, set, day) });
+      });
+      const e = E.create(pl, Lib, { today: day });
+      let undone = pl;
+      for (const id of set.list[order[0]].memberIds) undone = withP(undone, W.takeBack(e, inv0, e.planting(id), 'sow', ctx()).planting);
+      if (rows(reload(undone), set, day).join(' ') !== said.join(' ')) wrong.push({ order, undo: rows(reload(undone), set, day) });
+    }
+    check(`#1048: ${kind}: ticked a day late one variety at a time, in either order, every variety keeps its tray and rows, the trays stay as planned, and an undo changes nothing`, !wrong.length, { said, planned, wrong: wrong.slice(0, 2) });
+    // two ticked singly, then the rest marked done together: the rest keep theirs too
+    if (set.list.length > 3) {
+      const rest = set.list.filter((_, i) => i !== 1 && i !== 3);
+      const pl = step(step(step(plan, [set.list[1]], day, 0), [set.list[3]], day, 1), rest, day, 2);
+      check(`#1048: ${kind}: two ticked singly and the rest marked done keep every variety's rows`, rows(pl, set, day).join(' ') === said.join(' '), { said, got: rows(pl, set, day) });
+    }
+    // one that day, the rest the next day, one at a time: the rest take trays after the sown one, and stay in the rows then said
+    let pl = step(plan, [set.list[0]], day, 0);
+    const then = rows(pl, set, next), moved = [];
+    const local = list => list.map(x => { const [a, b] = x.split('-').map(Number); return `${a % set.g.tray.rows}+${b - a}`; });
+    for (let i = 1; i < set.list.length; i++) {
+      pl = step(pl, [set.list[i]], next, i, next);
+      const now = rows(pl, set, next);
+      // a variety left as the only one stands in no set, and is numbered by itself: its rows in the tray are what stays
+      if (now[0] !== said[0] || now.some((x, k) => x !== then[k] && local(now)[k] !== local(then)[k])) moved.push({ i, now });
+    }
+    check(`#1048: ${kind}: the rest sown a day later still, one at a time, keep the rows said that day and move nothing sown`, !moved.length, { then, moved: moved.slice(0, 2) });
+  }
+}
+// The parsley line of the issue: half a line, then another variety, then the other half, each ticked a day late
+if (['p0128', 'p0098', 'p0097'].every(id => eng.planting(id))) {
+  const day = '2027-03-06', e0 = E.create(plan, Lib, { today: day });
+  const span = (e, id) => { const w = e.calc(e.planting(id)).sowing; return [w.rowsFrom, w.rowsTo]; };
+  const said = ['p0128', 'p0098', 'p0097'].map(id => span(e0, id)), seen = [];
+  let pl = plan, n = 0;
+  for (const id of ['p0128', 'p0098', 'p0097']) {
+    const e = E.create(pl, Lib, { today: day });
+    pl = withP(pl, W.record(e, inv0, e.planting(id), 'sow', { date: day }, { ...ctx(), now: new Date(Date.UTC(2027, 11, 1) + n++ * 60000).toISOString(), uid: () => `u13p-${n}` }).planting);
+    const after = E.create(pl, Lib, { today: day });
+    seen.push(['p0128', 'p0098', 'p0097'].map(x => span(after, x)));
+  }
+  const inside = (x, w) => x[0] >= w[0] && x[1] <= w[1];
+  check('#1048: parsley p0128, p0098, p0097 ticked a day late: the line stays in its rows and p0098 in its own, between ticks and after',
+    seen.every(([a, b, c]) => inside(a, said[0]) && inside(c, said[0]) && String(b) === String(said[1]) && (a[1] <= c[0] || String(a) === String(c))) && String(seen[2][0]) === String(said[0]),
+    { said, seen });
 }
 // ── 14. #675: changing nursery days never moves a planting that is already sown ──
 {

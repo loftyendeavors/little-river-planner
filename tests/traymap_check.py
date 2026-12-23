@@ -1032,12 +1032,11 @@ with sync_playwright() as p:
     else:
         sp.context.close()
 
-    # #1063: off-day pairs from multi-sheet rockwool (p0246 + p0239 on Apr 6) and multi-tray plugs (p0098 + p0097 on Mar 6) pack tightly from row 1 across reload
+    # #1063: off-day pairs from multi-sheet rockwool (p0246 + p0239 on Apr 6) and multi-tray plugs (p0098 + p0097 on Mar 6) ticked in one step (Mark all done) pack tightly from row 1 across reload
     pg_rw = new_page(clock="2027-04-06T10:00:00")
     pg_rw.wait_for_function("() => !!LRFApp.state.plan.seedInventory || LRFApp.state.inventoryRead === 'ready'")
     pg_rw.evaluate("""() => {
-      LRFApp.recordWork([{ id: 'p0246', kind: 'sow' }], { date: '2027-04-06' });
-      LRFApp.recordWork([{ id: 'p0239', kind: 'sow' }], { date: '2027-04-06' });
+      LRFApp.recordWork([{ id: 'p0246', kind: 'sow' }, { id: 'p0239', kind: 'sow' }], { date: '2027-04-06' });
     }""")
     pg_rw.wait_for_timeout(200)
     if pg_rw.evaluate("LRFApp.storage() !== 'memory'"):
@@ -1053,7 +1052,7 @@ with sync_playwright() as p:
         trays: dt.trays.map(t => ({ at: t.at, of: t.of, parts: t.parts.map(p => [p.from, p.to]) }))
       };
     }""")
-    check("#1063 (browser): rockwool p0246 + p0239 recorded on Apr 6 draw 1 sheet (sheet 1 of 1) across reload",
+    check("#1063 (browser): rockwool p0246 + p0239 marked done together on Apr 6 draw 1 sheet (sheet 1 of 1) across reload",
           rw_read["sheets"] == 1
           and len(rw_read["trays"]) == 1
           and rw_read["trays"][0]["at"] == 1 and rw_read["trays"][0]["of"] == 1
@@ -1064,8 +1063,7 @@ with sync_playwright() as p:
     pg_pl = new_page(clock="2027-03-06T10:00:00")
     pg_pl.wait_for_function("() => !!LRFApp.state.plan.seedInventory || LRFApp.state.inventoryRead === 'ready'")
     pg_pl.evaluate("""() => {
-      LRFApp.recordWork([{ id: 'p0098', kind: 'sow' }], { date: '2027-03-06' });
-      LRFApp.recordWork([{ id: 'p0097', kind: 'sow' }], { date: '2027-03-06' });
+      LRFApp.recordWork([{ id: 'p0098', kind: 'sow' }, { id: 'p0097', kind: 'sow' }], { date: '2027-03-06' });
     }""")
     pg_pl.wait_for_timeout(200)
     if pg_pl.evaluate("LRFApp.storage() !== 'memory'"):
@@ -1082,7 +1080,7 @@ with sync_playwright() as p:
         trays: dt.trays.map(t => ({ at: t.at, of: t.of, parts: t.parts.map(p => [p.from, p.to]) }))
       };
     }""")
-    check("#1063 (browser): plug trays p0098 + p0097 recorded on Mar 6 draw 1 tray (1 of 1) and 0.11 cu ft mix across reload",
+    check("#1063 (browser): plug trays p0098 + p0097 marked done together on Mar 6 draw 1 tray (1 of 1) and 0.11 cu ft mix across reload",
           pl_read["traysCount"] == 1
           and abs(pl_read["mix"] - 0.11) < 1e-6
           and len(pl_read["trays"]) == 1
@@ -1090,6 +1088,27 @@ with sync_playwright() as p:
           and pl_read["trays"][0]["parts"] == [[1, 4], [5, 12]],
           pl_read)
     pg_pl.context.close()
+
+    # #1048: a set of five sheets sown a day late, ticked one variety at a time: the rows, the drawn sheets and the count stay
+    pg_set = new_page(clock="2027-04-06T10:00:00")
+    pg_set.wait_for_function("() => !!LRFApp.state.plan.seedInventory || LRFApp.state.inventoryRead === 'ready'")
+    read_set = """() => {
+      const list = LRFSowView.figures().list;
+      const at = id => { const l = list.find(x => x.members.some(m => m.p.id === id)); return l ? [l.rowsFrom ?? null, l.rowsTo ?? null] : null; };
+      const lines = ['p0246', 'p0239', 'p0197'].map(id => list.find(x => x.members.some(m => m.p.id === id)));
+      const all = list.filter(l => l.group && lines[1] && l.group.id === lines[1].group?.id);
+      const dt = LRFTrayMap.dayTrays(all.length ? all : lines.filter(Boolean));
+      return { rows: ['p0246', 'p0239', 'p0197'].map(at), sheets: dt.trays.map(t => t.at + ' of ' + t.of) };
+    }"""
+    seen_set = [pg_set.evaluate(read_set)]
+    for n, pid in enumerate(["p0246", "p0239"]):
+        pg_set.clock.set_fixed_time(f"2027-04-06T10:0{n + 1}:00")   # two ticks a minute apart, not one step
+        pg_set.evaluate("id => { LRFApp.recordWork([{ id, kind: 'sow' }], { date: '2027-04-06' }); }", pid)
+        pg_set.wait_for_timeout(200)
+        seen_set.append(pg_set.evaluate(read_set))
+    check("#1048 (browser): two of a five-sheet set ticked a day late, one at a time, leave every variety on its sheet and rows, and the drawn sheets as they were",
+          all(x == seen_set[0] for x in seen_set) and seen_set[0]["rows"][0] == [56, 63] and len(seen_set[0]["sheets"]) == 5, seen_set)
+    pg_set.context.close()
 
     # #1064: recording late Jul 3 pair (p0021 + p0022) on Jul 4 stays apart from unsown Jul 4 p0080 (4 trays, 0.44 cu ft mix, no 17-row empty gap)
     pg_1064 = new_page(clock="2027-07-04T10:00:00")
