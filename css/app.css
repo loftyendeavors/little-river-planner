@@ -8264,6 +8264,9 @@ body.phone .mc-scale-cancel { min-height: var(--control-phone); }
 .sc-d { margin: 0; font-size: var(--type-13); line-height: 1.35; color: var(--muted); white-space: pre-wrap; }
 .sc-d b { color: var(--ink); font-weight: 600; }
 .sc-rest { font-size: var(--type-11); line-height: 1.4; color: var(--muted); }
+.sc-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-8); }
+.sc-foot > .sc-rest { flex: 1; min-width: 0; }
+.sc-listen { margin-left: auto; }
 .sc-acts { display: flex; flex-wrap: wrap; gap: var(--space-8); align-items: center; }
 .sc-acts .btn.small { margin-left: 0; }
 .sc-list { display: grid; min-width: 0; }
