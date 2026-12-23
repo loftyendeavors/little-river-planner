@@ -1,6 +1,6 @@
 :root{--ink:#13241c;--mut:#52645a;--sage:#e6ece8;--tile:#eef2ef;--ln:#dde5e0;--hot:#b8390a;--hotf:#c8400c;--amb:#8a5606;--ok:#1f6b41;--wet:#23508f}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html{-webkit-text-size-adjust:100%;color-scheme:light}
-body{margin:0;background:#f6f7f6;color:#16201b;font:400 16px/1.45 "IS",system-ui,sans-serif;-webkit-font-smoothing:antialiased;padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
+body{margin:0;background:#f6f7f6;color:#16201b;font:400 16px/1.45 "IS",system-ui,sans-serif;-webkit-font-smoothing:antialiased;padding-bottom:calc(230px + env(safe-area-inset-bottom,0px))}
 button,input{font:inherit;color:inherit}button{background:none;border:0;padding:0;margin:0;cursor:pointer;touch-action:manipulation}h1,h2,h3,p{margin:0}[hidden]{display:none!important}:focus-visible{outline:3px solid #1f6feb;outline-offset:2px}
 .top,.jump,.count,.grp{max-width:1240px;margin:0 auto;padding-left:20px;padding-right:20px}.top{padding-top:calc(28px + env(safe-area-inset-top,0px))}.top h1{font-size:34px;line-height:1.1;letter-spacing:-.02em;font-weight:650}.top p{max-width:64ch;margin-top:12px;color:#43524a}
 .jump{display:flex;gap:8px;overflow-x:auto;padding-top:16px;padding-bottom:12px;scrollbar-width:none}.jump button{flex:none;background:#e6eae7;border-radius:99px;padding:0 16px;height:44px;font-weight:550;font-size:15px;white-space:nowrap}.jump button.on{background:#14532d;color:#fff}.jump button.full:not(.on){background:#cfe3d6}
