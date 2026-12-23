@@ -2,7 +2,12 @@
 
 **His word, 5:30 pm, on round 2:** "we will need multiple iteration to perfect this since its so critical to the function of the app, it has to look and work great, and be adaptable as we inevitably change things. prepare for at least 5 round of iterative improvement and brainstorming", and "so far its looking great". So round 2 is the base and nothing is final. This is a plan, not a fence: his notes on a round come before what is listed for the next.
 
-**Start from the newest round's folder, `round-3/`** (`page.html` is the source, `README.md` says how to build it and what to carry into the builds). Its two questions, what Today leads with and how a pick is recorded, wait for his answer. Issue #1128 holds the state.
+**Start from the newest round's folder, `round-3/`** (`page.html` is the source, `README.md` says how to build it and what to carry into the builds). 
+
+**His word, 8:30 pm, on round 3:** "this all looks excellent and just needs a good polish round, once we do a few of those I have a feeling we can even borrow some of the simplicity to integrate into the desktop app". And on Today: "work first on today", "tasks that are most urgent". Not a "keep it".
+- **Decided:** Today leads with work, the most urgent tasks at the top.
+- **Not said:** how a pick is recorded. The box on every crop's row (recommended) is the base until he says otherwise.
+- **So polish comes next, a few rounds of it, before the kit.** The rounds below move down by as many as it takes; each polish round leans on the kit (one kind of row, one kind of key), because that is also what the laptop could borrow. Issue #1128 holds the state.
 
 ## Every round
 1. Begins with his words on the last one, each answered in the drawing or refused with a reason.
@@ -14,12 +19,27 @@
 | Round | Question it settles | What is drawn |
 |---|---|---|
 | **3. The jobs** | Is it quick enough standing in a house or a field? | The jobs below walked press by press, and the slow ones redrawn. **Harvest**, one of his three first jobs, for the first time. Alternatives: how a pick is recorded; whether Today leads with work or with what is wrong |
-| **4. The kit** | Can the app change without the phone being redrawn? | The parts every phone page is made from, few and named: title, row, card, scale, sheet, pager, send bar, tile. Rules: what earns a place in the bar, where a new page goes, what a page does with too much or nothing. **The test:** Timeline, Nursery and Seeds made from the kit alone, and one invented feature dropped in. A part that needs an exception is wrong |
-| **5. Every page** | Is everything in reach, and does it read down the page? | Successions, Forecast, Crop data, Water and feed, the walk (from its own kept rounds), Loose ends, Scout, Find. Alternative: whether Water stays inside Houses, since it also covers the fields |
-| **6. The bad day** | Does it hold when things go wrong? | Bright sun, a wet or gloved thumb, one hand; no signal; an old reading shown as old; a house offline; 27 jobs in one day; long variety names; large text; an empty farm; Safari's own bars. Everything found is redrawn |
-| **7. Finish** | Does it feel right in the hand? | Motion, spacing, wording and touch, then all pages side by side beside the laptop's. He uses it for a day before "keep it" |
+| **4. Polish** | Is every screen as good as the best one? | No new page or function. Today by urgency first, then the faults measured on round 3 (below), then the screens untouched since round 2: Map, a garden, a bed, the houses, More |
+| **5. The kit** | Can the app change without the phone being redrawn? | The parts every phone page is made from, few and named: title, row, card, scale, sheet, pager, send bar, tile. Rules: what earns a place in the bar, where a new page goes, what a page does with too much or nothing. **The test:** Timeline, Nursery and Seeds made from the kit alone, and one invented feature dropped in. A part that needs an exception is wrong |
+| **6. Every page** | Is everything in reach, and does it read down the page? | Successions, Forecast, Crop data, Water and feed, the walk (from its own kept rounds), Loose ends, Scout, Find. Alternative: whether Water stays inside Houses, since it also covers the fields |
+| **7. The bad day** | Does it hold when things go wrong? | Bright sun, a wet or gloved thumb, one hand; no signal; an old reading shown as old; a house offline; 27 jobs in one day; long variety names; large text; an empty farm; Safari's own bars. Everything found is redrawn |
+| **8. Finish** | Does it feel right in the hand? | Motion, spacing, wording and touch, then all pages side by side beside the laptop's. He uses it for a day before "keep it" |
 
 More rounds if he wants them. A round can be said to be done early.
+
+## Measured on round 3, for the polish (Dec 22, 390 x 664, all 32 screens)
+| What | Found | Aim |
+|---|---|---|
+| Type sizes | 11, 13, 15, 18, 24, 32: all on `DESIGN.md`'s scale, but in 15 size-and-weight pairs, four weights among them | Two weights, fewer pairs |
+| Corners | 12 kinds; 10, 14, 16 and 22 are off the scale of 4, 8, 12, 20 and the pill | On the scale |
+| Space | 10 px is the commonest gap of all (573 places); 3, 5, 6 and 14 too. Off the scale of 4, 8, 12, 16, 24, 32 | On the scale |
+| Things pressed | 15 heights from 44 to 135 | Three or four, named |
+| Contrast | "Houses 4, Fields 15, Flowers 7": the counts are 4.2 to 1 | 4.5 to 1, and more for sun |
+| Length | Harvest is 3.8 screens, Today on May 11 is 2.4 | Shorter without losing a crop or a job |
+| Seen by eye | Three flowers and bachelor's button have a colour square for want of a photo; "Black-eyed Susan" breaks onto two lines; the wind is told twice, on Today and again on Houses; More mixes tiles and rows; raised keys beside flat ones; the list slides under the clock when scrolled | |
+
+## What the laptop could borrow, once the phone is kept
+A list to judge later, not a plan: Today led by the most urgent work; a box on the row in place of the harvest form; one thing at a time standing over the page; a set point held or typed; a job that opens its bed and comes back. **What would not carry over:** one column, large keys and hidden detail. The laptop is where he compares many beds and weeks at once, and that needs density.
 
 ## The jobs, counted from the app's icon
 | Job | Round 2 | Round 3 | Aim |
@@ -33,4 +53,4 @@ More rounds if he wants them. A round can be said to be done early.
 | Walk a house | not drawn under the bar | not drawn | the walk's own round |
 
 ## What a drawing cannot settle
-Safari's bars and keyboard, saving with no signal, a real send, speed on his phone. Recommendation, for him to decide after round 4: build the bar and Today on the preview site, not in the live planner, so rounds 6 and 7 are tried on the real thing. Until he says so, nothing is built.
+Safari's bars and keyboard, saving with no signal, a real send, speed on his phone. Recommendation, for him to decide after the kit: build the bar and Today on the preview site, not in the live planner, so the last two rounds are tried on the real thing. Until he says so, nothing is built.

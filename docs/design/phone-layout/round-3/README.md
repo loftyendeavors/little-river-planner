@@ -8,6 +8,8 @@ A drawing for #1128, not a build. Nothing in the app changes until the owner say
 
 **The owner's notes on round 2 had not arrived when this was drawn:** his message ended at the heading. They come first in the next pass.
 
+**His answer, 8:30 pm:** "this all looks excellent and just needs a good polish round"; Today is "work first", "tasks that are most urgent". How a pick is recorded he did not say. Not a "keep it".
+
 ## The two questions
 
 | | 1, recommended | 2 | 3 |
