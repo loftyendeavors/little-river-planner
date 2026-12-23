@@ -2,7 +2,7 @@
 
 **His word, 5:30 pm, on round 2:** "we will need multiple iteration to perfect this since its so critical to the function of the app, it has to look and work great, and be adaptable as we inevitably change things. prepare for at least 5 round of iterative improvement and brainstorming", and "so far its looking great". So round 2 is the base and nothing is final. This is a plan, not a fence: his notes on a round come before what is listed for the next.
 
-**Start from the newest round's folder, `round-4/`** (`page.html` is the source, `README.md` says how to build it and what to carry into the builds). 
+**Start from the newest round's folder, `round-5/`** (`page.html` is the source, `README.md` says how to build it and what to carry into the builds). 
 
 **His word, 8:30 pm, on round 3:** "this all looks excellent and just needs a good polish round, once we do a few of those I have a feeling we can even borrow some of the simplicity to integrate into the desktop app". And on Today: "work first on today", "tasks that are most urgent". Not a "keep it".
 - **Decided:** Today leads with work, the most urgent tasks at the top.
@@ -13,7 +13,9 @@
 - **Decided:** urgent work stands in a card of its own. Ways 2 and 3 are dropped.
 - **So round 5 is a polish round with the walk in it** (below).
 
- His word while it was drawn, 8:40 pm: "the irrigation run buttons should probably be colored"; Run is water blue. A pick is typed in a box on the crop's row unless he says otherwise.
+**Round 5, polish with the walk in it, was drawn Dec 22, about 9:35 pm, and is with him.** Its question: where Monday's walk stands on Today (a card of its own is recommended). `round-5/README.md` has the sizes, the presses, what was removed. No answer yet, and no verdict on the finished walk either (asked again 9:10 pm).
+
+ His word while round 4 was drawn, 8:40 pm: "the irrigation run buttons should probably be colored"; Run is water blue. A pick is typed in a box on the crop's row unless he says otherwise.
 
 ## Every round
 1. Begins with his words on the last one, each answered in the drawing or refused with a reason.
@@ -59,7 +61,9 @@ A list to judge later, not a plan: Today led by the most urgent work; a box on t
 | Step to the next bed | 1 | 1 | 1 |
 | Record a pick | not drawn | 2 and the figure, then 1 a crop | 2 |
 | Run a zone now | not drawn under the bar | 4 | 4 |
-| Walk a house | not drawn under the bar | not drawn | the walk's own round |
+| Start walking a house | not drawn under the bar | 1, to an empty page; round 5: 1 | 1 |
+| Walk House A, July 5, everything as it looks | not drawn | round 5: 11 | the walk's own round |
+| Carry on where he left off | not drawn | round 5: 1 | 1 |
 
 ## For round 5: what the walk brings, and where it pulls against round 4
 - **Its newest drawing is round 7, the finished version** (project note `walk-round-7-2026-12-22.md`), with no verdict yet. The one called combined is not kept. Its chat, "Walk: round 7 verdict, then file the builds", owns the questions and the rules; round 5 draws how they look and where they stand in the app. Two chats drew the walk at once on Dec 22 and he did not like the result.
@@ -67,7 +71,12 @@ A list to judge later, not a plan: Today led by the most urgent work; a box on t
 - **Whole screen:** a walk page has six rows and its own two keys at the foot. Whether the bar stays under it has to be drawn.
 - **One record:** a find, a hand job and last week's unticked jobs are jobs like any other, so they are ticked once, on Today or on the walk.
 
-## Seen in round 4, not mended
+## Seen in round 5, not mended
+- House A's soil line through the week, and its "less, a little" sign, are on his kept Water page and not on round 5's.
+- The walk's end is a mostly empty page when it gives one job.
+- Photos and hands free are shown, not tried.
+
+## Seen in round 4 (the first two are mended in round 5)
 - Water under the bar is still its own kept drawing: black raised keys and a heading in capitals beside round 4's flat keys.
 - Nothing says that holding + runs.
 - The laptop's clock pages still have white Run keys (offered to him, no answer yet).
