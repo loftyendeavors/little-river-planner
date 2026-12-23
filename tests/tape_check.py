@@ -69,7 +69,7 @@ try:
         check('The made-up tunnel is added to the farm', js(TUNNEL) is True)
 
         # ── the side panel ──
-        js("LRFApp.setView('map'); LRFApp.select({ type: 'planting', id: 'h0-b' })")
+        js("LRFCard.turn(false); LRFApp.setView('map'); LRFApp.select({ type: 'planting', id: 'h0-b' })")
         box = page.locator('[data-hook=card-lines]')
         check('A planting with no count of its own shows its bed-mate\'s in its panel: six buttons, 2 pressed, said as the bed\'s',
               box.count() == 1 and box.is_visible() and box.locator('button').count() == 6 and box.locator('button[aria-pressed=true]').inner_text() == '2'
@@ -139,7 +139,7 @@ try:
         page.reload()
         page.wait_for_function('window.LRFApp?.state.ready')
         page.clock.set_fixed_time(f'{year}-07-15T14:00:00Z')
-        js("LRFApp.setView('map'); LRFApp.select({ type: 'planting', id: 'h0-a' })")
+        js("LRFCard.turn(true); LRFApp.setView('map'); LRFApp.select({ type: 'planting', id: 'h0-a' })")
         page.wait_for_timeout(200)
         cell = page.locator('[data-hook=card] [data-cell=drip]')
         shown = lambda: cell.locator('b').inner_text() if cell.count() == 1 and cell.is_visible() else None
