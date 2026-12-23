@@ -924,13 +924,18 @@
      */
     function delayWork(items, date, options = {}) {
       const ops = [], moved = [], failed = [];
+      let order = null;
       for (const item of items || []) {
         const p = state.engine.planting(item.id);
         if (!p) continue;
         try { const r = Week.delay(state.engine, p, item.kind, date); if (r) { ops.push({ before: p, after: r.planting }); moved.push({ id: p.id, days: r.days, from: r.from, to: r.to, moves: r.moves }); } }
-        catch (error) { failed.push({ id: p.id, label: cropLabel(p), why: error.message || 'It could not be moved.' }); }
+        catch (error) { failed.push({ id: p.id, label: cropLabel(p), why: error.message || 'It could not be moved.' }); order = order || (error.order ? error.message : null); }
       }
-      if (!ops.length) { const why = failed.length ? `${failed[0].label}: ${failed[0].why}` : 'that is the day it is planned for already'; if (options.quiet) return { refused: why, failed, moved: [] }; toast(failed.length ? `Nothing moved: ${why}` : 'That is the day it is planned for already.'); return null; }
+      // potting up out of order with what follows it: none of the row moves, and the earliest day it has to fit is the one said
+      const past = Week.pastPotUp(state.engine, items, date);
+      if (past) order = Week.pastText(past);
+      if (order) ops.length = 0;
+      if (!ops.length) { const why = order || (failed.length ? `${failed[0].label}: ${failed[0].why}` : 'that is the day it is planned for already'); if (options.quiet) return { refused: why, failed, moved: [] }; toast(failed.length ? `Nothing moved: ${why}` : 'That is the day it is planned for already.'); return null; }
       const was = state.engine;
       shared.quietRefusal = null;
       if (!commit(`${ops.length} task${ops.length === 1 ? '' : 's'} put off to ${day(E.s2d(date))}`, ops, { quiet: !!options.quiet })) return options.quiet && shared.quietRefusal ? { refused: shared.quietRefusal, failed, moved: [] } : null;
@@ -1276,7 +1281,7 @@
             if (standing) {
               const put = Week.delayOf(p, standing);
               let moved = null;
-              try { moved = Week.delay(state.engine, p, standing, put.from); } catch (_) { moved = null; }   // one that would leave the year keeps its day
+              try { moved = Week.delay(state.engine, p, standing, put.from, true); } catch (_) { moved = null; }   // one that would leave the year keeps its day
               p = moved ? moved.planting : Week.withTask(p, 'delay', standing, null);
               back.delays++;
               continue;

@@ -371,6 +371,7 @@
       if (!side.has(first) || !side.has(second) || side.get(first) === side.get(second)) continue;
       const day = kind => { const j = jobs.get(kind), job = side.get(kind) === 'm' ? j.jm : j.jt; return job ? String(job.date) : null; };
       if (day(first) == null || day(second) == null || day(first) <= day(second)) continue;
+      if (seeds().unheld(first, second, m, t)) continue;   // a potting up he put off may be recorded after what follows it (#782)
       const kind = side.get(first) === 'm' ? first : second, j = jobs.get(kind);
       said(ctx, { kind: 'recorded-twice', path, id, job: kind, mine: j.jm ? j.jm.date : null, theirs: j.jt ? j.jt.date : null, against: kind === first ? second : first });
       side.set(kind, 't'); moved = true;
@@ -1997,6 +1998,7 @@
     return Shape ? Shape.why(plan) : 'cannot be checked (js/planshape.js is not loaded)';
   }
   const shape = () => root.LRFPlanShape || (typeof module === 'object' && module.exports ? require('./planshape.js') : null);
+  const seeds = () => root.LRFSeedLib || (typeof module === 'object' && module.exports ? require('./seedlib.js') : null);
   const forecast = () => root.LRFForecast || (typeof module === 'object' && module.exports ? require('./forecast.js') : null);
   /**
    * @param options.order  the pairs of jobs the planner keeps in order on one planting ([['sow', 'field'], …]: the first is

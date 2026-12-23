@@ -72,6 +72,38 @@ const potLines = lines.filter(l => l.section === 'potup');
 check('potting up keeps both its pots and the plug trays they come from', potLines.length > 0 && potLines.every(l => l.pots > 0 && l.trays > 0), potLines.slice(0, 2).map(l => ({ name: l.name, trays: l.trays, pots: l.pots })));
 const trayHarden = lines.filter(l => l.section === 'harden' && l.members.every(m => !m.r.tw && m.r.c.prop !== 'potup' && m.r.c.prop !== 'pot'));
 check('harden-off for a tray crop counts trays, not pots', trayHarden.length > 0 && trayHarden.every(l => l.trays > 0 && l.pots === 0), trayHarden.slice(0, 2).map(l => ({ name: l.name, trays: l.trays, pots: l.pots })));
+// ── 3b. #783: the trays a hardening takes, from the sowings that filled them, shared trays included ──
+if (eng.planting('p0001') && eng.planting('p0002')) {
+  const TM = req(app, 'js/traymap.js');
+  check('#783: a hardening job says which of its plantings are in pots by then', potHarden.every(l => l.members.every(m => m.potted === true)) && trayHarden.every(l => l.members.every(m => m.potted === false)));
+  const linesOf = e => e.sowingBatches().filter(b => b.plan.medium === 'plugs').map(b => ({
+    key: 'batch:' + b.memberIds[0] + '|' + iso(b.members[0].r.sow), kind: 'plugs', date: iso(b.members[0].r.sow), skipped: null, members: b.members,
+    batch: b.plan, group: b.plan.trayGroup || null, rowsFrom: b.plan.rowsFrom, rowsTo: b.plan.rowsTo, crop: b.members[0].r.c, name: b.members.map(m => m.p.id).join('+')
+  }));
+  const sown = linesOf(eng);
+  const of = ids => TM.standing(sown, ids), count = x => new Set(x.sowings.flatMap(s => s.trays.map(t => t.id))).size;
+  const marsh = of(['p0001']), flint = of(['p0002']), pair = of(['p0001', 'p0002']);
+  check('#783: a variety that crosses into a second tray stands in two, and is told who shares them', marsh.all && count(marsh) === 2 && marsh.sowings[0].trays.map(t => t.at).join() === '1,2' && marsh.sowings[0].others.map(o => o.name).join() === 'p0002', marsh.sowings.map(s => [s.trays, s.others.map(o => o.name)]));
+  check('#783: the variety beside it stands in one of those two, and two jobs together take each tray once', count(flint) === 1 && flint.sowings[0].trays[0].id === marsh.sowings[0].trays[0].id && count(pair) === 2, [count(flint), count(pair)]);
+  const later = of(['p0005']);
+  check('#783: trays of another sowing day are other trays, though they are numbered alike', later.all && later.sowings[0].trays.map(t => t.at).join() === '1,2' && later.sowings[0].trays.every(t => !marsh.sowings[0].trays.some(m => m.id === t.id)), [later.sowings[0].trays, marsh.sowings[0].trays]);
+  const gone = TM.standing(sown.map(l => (l.name === 'p0002' ? { ...l, skipped: '2027-03-17' } : l)), ['p0001']);
+  check('#783: a sowing that was skipped shares nothing', gone.sowings[0].others.length === 0, gone.sowings[0].others.map(o => o.name));
+  check('#783: a planting no sowing lists is said to be missing, not counted as no tray', of(['p0001', 'nope']).all === false && of([]).all === true);
+  // two cabbages sown as one batch of three trays: a row for one of them cannot say which of the three are its own
+  const two = ['p0043', 'p0084'], whole = of(two), when = iso(W.step(eng, eng.planting('p0043'), 'harden').planned);
+  check('#783: a row for both plantings of a batch takes its three trays', whole.all && count(whole) === 3, [whole.all, count(whole)]);
+  // both sown on record first, so that what is put off later leaves them one batch
+  const sowDay = iso(eng.calc(eng.planting('p0043')).plannedSow);
+  const sownBoth = two.reduce((pl, id) => { const e = E.create(pl, Lib); return withP(pl, W.record(e, inv0, e.planting(id), 'sow', { date: sowDay }, ctx()).planting); }, plan), e0 = E.create(sownBoth, Lib);
+  [['one already hardened', W.record(e0, inv0, e0.planting('p0084'), 'harden', { date: when }, ctx()).planting], ['one put off to another day', W.delay(e0, e0.planting('p0084'), 'harden', plus(when, 3)).planting]].forEach(([what, q]) => {
+    const pl = withP(sownBoth, q), e = E.create(pl, Lib), now = linesOf(e);
+    const left = W.lines(e, pl, year).filter(l => l.section === 'harden' && l.members.some(x => two.includes(x.p.id)) && l.members.some(x => !x.st.done));
+    // what a row would say: the trays its sowings place for it, or where they cannot, the trays its own cells take
+    const said = left.map(l => { const ids = l.members.filter(x => !x.st.done && !x.potted).map(x => x.p.id), got = TM.standing(now, ids), own = Math.ceil(l.trays - 1e-9); return [ids.join(), got.all ? count(got) : own, own]; });
+    check(`#783: with ${what}, no row claims the whole batch's trays, and each still counts its own`, said.length > 0 && said.every(x => x[0].split(',').length === 1 && x[1] === x[2] && x[1] < 3) && said.some(x => x[0] === 'p0043' && x[2] === 1), said);
+  });
+}
 {
   const ph = all.find(x => !x.r.tw && x.r.c.prop === 'potup' && x.st.some(s => s.kind === 'harden') && E.dayDiff(eng.hardenPlanned(x.r), x.r.sow) >= 1 && String(x.p.date).slice(0, 4) === String(year));
   if (ph) {
@@ -286,6 +318,114 @@ if (shared) {
   check('a copy of a planting starts clean: nothing put off, skipped or noted comes with it, while the planting itself keeps them when moved', copy.p && !('tasks' in copy.p) && copy.p.id !== noted.id && move.p && same(move.p.tasks, noted.tasks), [copy.state, copy.p && copy.p.tasks, move.p && move.p.tasks]);
   const packed = IO.unpack(IO.pack(withP(plan, noted)));
   check('what is put off, skipped and noted survives the plan being packed and read back', same((packed.plantings.find(x => x.id === noted.id) || {}).tasks, noted.tasks), (packed.plantings.find(x => x.id === noted.id) || {}).tasks);
+}
+// #782: potting up comes before hardening off (planting out where there is none): a put-off past it is refused, both ways
+{
+  const g1 = eng.planting('p0092'), g2 = eng.planting('p0093');
+  const sown = q => { const r = W.record(eng, inv0, q, 'sow', { date: '2027-04-16' }, ctx()); return r.planting; };
+  const base = withP(withP(plan, sown(g1)), sown(g2)), e0 = E.create(base, Lib), a = e0.planting('p0092');
+  const after = (pl, q) => { const pl2 = withP(pl, q), e = E.create(pl2, Lib); return { pl: pl2, e, p: e.planting(q.id), st: W.steps(e, e.planting(q.id)) }; };
+  const job = (x, kind) => x.st.find(s => s.kind === kind);
+  const items = ['p0092', 'p0093'].map(id => ({ id, kind: 'potup' }));
+  const due = e0 => W.steps(e0, e0.planting('p0092')).map(s => s.kind + ' ' + iso(s.planned)).join(', ');
+  check('#782: the example is Gable Moon sown April 16: potting up April 30, hardening May 21, planting May 28',
+    /potup 2027-04-30, harden 2027-05-21, field 2027-05-28/.test(due(e0)), due(e0));
+
+  const why = date => throws(() => W.delay(e0, a, 'potup', date));
+  check('#782: potting up moves up to the day hardening starts, and not the day after',
+    !why('2027-05-20') && !why('2027-05-21') && /^Hardening starts May 21\. Choose that day or earlier, or review hardening\.$/.test(why('2027-05-22') || ''), [why('2027-05-20'), why('2027-05-21'), why('2027-05-22')]);
+
+  const noHard = after(base, W.skip(a, 'harden', '2027-04-30')), skipWhy = date => throws(() => W.delay(noHard.e, noHard.p, 'potup', date));
+  check('#782: with hardening skipped, planting out is what potting up has to come before',
+    !skipWhy('2027-05-28') && /^Planting out is May 28\./.test(skipWhy('2027-05-29') || ''), [skipWhy('2027-05-28'), skipWhy('2027-05-29')]);
+
+  // a crop that needs no hardening
+  const bare = E.create({ ...base, crops: base.crops.map(c => (c.id === a.cropId ? { ...c, hardenDays: 0 } : c)) }, Lib), bp = bare.planting('p0092');
+  check('#782: a crop with no hardening is held to its planting day',
+    !W.steps(bare, bp).some(s => s.kind === 'harden') && !throws(() => W.delay(bare, bp, 'potup', iso(W.step(bare, bp, 'field').planned))) && /^Planting out is /.test(throws(() => W.delay(bare, bp, 'potup', plus(iso(W.step(bare, bp, 'field').planned), 1))) || ''),
+    W.steps(bare, bp).map(s => s.kind + ' ' + iso(s.planned)));
+
+  const later = after(base, W.delay(e0, e0.planting('p0093'), 'harden', '2027-05-26').planting);
+  const row = W.pastPotUp(later.e, items, '2027-05-27');
+  check('#782: a row of two plantings is held to the earlier of their days',
+    !!row && row.id === 'p0092' && row.date === '2027-05-21' && row.kind === 'harden' && !W.pastPotUp(later.e, items, '2027-05-21') && W.pastPotUp(later.e, [items[1]], '2027-05-27').date === '2027-05-26', row);
+
+  // the reverse: hardening or planting brought forward past a potting up he put off
+  const put = after(base, W.delay(e0, a, 'potup', '2027-05-18').planting);
+  const fwd = (kind, date) => throws(() => W.delay(put.e, put.p, kind, date));
+  check('#782: hardening is brought forward to the potting day and no earlier; planting the same, seven days on',
+    !fwd('harden', '2027-05-18') && /^Potting up is set for May 18\. Move it first\.$/.test(fwd('harden', '2027-05-17') || '') && !fwd('field', '2027-05-25') && /^Potting up is set for May 18\./.test(fwd('field', '2027-05-24') || ''),
+    [fwd('harden', '2027-05-18'), fwd('harden', '2027-05-17'), fwd('field', '2027-05-25'), fwd('field', '2027-05-24')]);
+  check('#782: a potting up never put off follows the plan as before: hardening is brought forward past its day',
+    !throws(() => W.delay(e0, a, 'harden', '2027-04-28')));
+  check('#782: with that potting up skipped, hardening moves freely',
+    !throws(() => { const s = after(put.pl, W.skip(put.p, 'potup', '2027-04-30')); W.delay(s.e, s.p, 'harden', '2027-05-14'); }));
+
+  // a plan that already holds May 23
+  const held = after(base, { ...a, tasks: { delay: { potup: { from: '2027-04-30', to: '2027-05-23', own: '2027-04-30' } } } });
+  const k = job(held, 'potup');
+  check('#782: a plan that already has potting up past hardening keeps its day, marked after hardening',
+    iso(k.planned) === '2027-05-23' && k.after === 'harden' && !k.passed, k);
+  const hardened = after(held.pl, W.record(held.e, inv0, held.p, 'harden', { date: '2027-05-21' }, ctx()).planting);
+  const line = W.lines(hardened.e, hardened.pl, year).find(l => l.section === 'potup' && l.members.some(m => m.p.id === 'p0092'));
+  check('#782: and stays on the list once hardening is recorded',
+    job(hardened, 'potup').after === 'harden' && !job(hardened, 'potup').passed && !!line && !line.passed && line.open.some(m => m.p.id === 'p0092'), job(hardened, 'potup'));
+  const refused = throws(() => W.record(hardened.e, inv0, hardened.p, 'potup', { date: '2027-05-23' }, ctx()));
+  check('#782: what really happened is recorded: potted up May 23, after hardening May 21', !refused, refused);
+  const potFirst = after(held.pl, W.record(held.e, inv0, held.p, 'potup', { date: '2027-05-23' }, ctx()).planting);
+  check('#782: and in the other order, hardening May 21 recorded after the potting up of May 23',
+    !throws(() => W.record(potFirst.e, inv0, potFirst.p, 'harden', { date: '2027-05-21' }, ctx())));
+  check('#782: a potting up never put off is still not recorded after the hardening',
+    /after the hardening off/.test(throws(() => { const h0 = after(base, W.record(e0, inv0, a, 'harden', { date: '2027-05-21' }, ctx()).planting); W.record(h0.e, inv0, h0.p, 'potup', { date: '2027-05-22' }, ctx()); }) || ''));
+
+  // the same day: hardening ticked first leaves the potting up of that day on the list, unmarked
+  const same21 = after(put.pl, W.delay(put.e, put.p, 'potup', '2027-05-21').planting);
+  const tick = after(same21.pl, W.record(same21.e, inv0, same21.p, 'harden', { date: '2027-05-21' }, ctx()).planting);
+  check('#782: potting up moved to the hardening day is still listed when hardening is ticked first',
+    !job(tick, 'potup').passed && !job(tick, 'potup').after && !throws(() => W.record(tick.e, inv0, tick.p, 'potup', { date: '2027-05-21' }, ctx())), job(tick, 'potup'));
+
+  const ok = after(base, W.delay(e0, a, 'potup', '2027-05-07').planting);
+  check('#782: put off to May 7, hardening stays May 21 and planting May 28, and no mark is left',
+    iso(job(ok, 'potup').planned) === '2027-05-07' && iso(job(ok, 'harden').planned) === '2027-05-21' && iso(job(ok, 'field').planned) === '2027-05-28' && !job(ok, 'potup').after);
+  check('#782: a put-off being taken back is not refused',
+    !throws(() => W.delay(put.e, put.p, 'harden', '2027-05-14', true)));
+
+  // the join of two devices keeps both records
+  const M = req(app, 'js/merge.js');
+  const mine = after(held.pl, W.record(held.e, inv0, held.p, 'potup', { date: '2027-05-23' }, ctx()).planting);
+  const joined = M.merge(held.pl, mine.pl, after(held.pl, W.record(held.e, inv0, held.p, 'harden', { date: '2027-05-21' }, ctx()).planting).pl, { order: SL.DONE_ORDER });
+  const jp = joined.ok && joined.plan.plantings.find(x => x.id === 'p0092');
+  check('#782: potted up on one device and hardened on the other: both records stand', !!jp && jp.done.potup === '2027-05-23' && jp.done.harden === '2027-05-21', joined.ok ? jp && jp.done : joined.why);
+
+  // The day he was told fits, and a late record: the potting up was put off, so no order is held between it and what follows
+  const rec = (x, kind, date) => after(x.pl, W.record(x.e, inv0, x.p, kind, { date }, ctx()).planting);
+  const to21 = after(base, W.delay(e0, a, 'potup', '2027-05-21').planting);
+  [[to21, '2027-05-21', '2027-05-22', 'put off to the hardening day May 21'], [held, '2027-05-24', '2027-05-25', 'put off to May 23, hardened late on May 24']].forEach(([from, hardened21, potted, what]) => {
+    let done = null;
+    const hardFirst = throws(() => { done = rec(rec(from, 'harden', hardened21), 'potup', potted); });
+    const potsFirst = throws(() => rec(rec(from, 'potup', potted), 'harden', hardened21));
+    check(`#782: ${what}: potting up is recorded on the day it was done, before or after the hardening is`, !hardFirst && !potsFirst, [hardFirst, potsFirst]);
+    const both = M.merge(from.pl, rec(from, 'potup', potted).pl, rec(from, 'harden', hardened21).pl, { order: SL.DONE_ORDER }), q = both.ok && both.plan.plantings.find(x => x.id === 'p0092');
+    check(`#782: ${what}: recorded on two devices, both records stand`, !!q && q.done.potup === potted && q.done.harden === hardened21, both.ok ? q && q.done : both.why);
+  });
+  // a sowing recorded last, over a potting up and a hardening already out of order that way
+  const unsown = after(plan, { ...g1, tasks: { delay: { potup: { from: '2027-04-30', to: '2027-05-21', own: '2027-04-30' } } } });
+  check('#782: and its sowing can still be recorded after the two', !throws(() => rec(rec(rec(unsown, 'harden', '2027-05-21'), 'potup', '2027-05-22'), 'sow', '2027-04-16')), throws(() => rec(rec(rec(unsown, 'harden', '2027-05-21'), 'potup', '2027-05-22'), 'sow', '2027-04-16')));
+  // one device undoes the put-off and records the hardening, the other records the potting up: the joined plan has no put-off left
+  const undone = after(held.pl, { ...held.p, tasks: undefined }), cloud = rec(undone, 'harden', '2027-05-21');
+  const both = M.merge(held.pl, rec(held, 'potup', '2027-05-22').pl, cloud.pl, { order: SL.DONE_ORDER }), q = both.ok && both.plan.plantings.find(x => x.id === 'p0092');
+  check('#782: the two plans joined hold both records and no put-off', !!q && q.done.potup === '2027-05-22' && q.done.harden === '2027-05-21' && !W.delayOf(q, 'potup'), both.ok ? q && [q.done, q.tasks] : both.why);
+  const joinedUp = q && after(both.plan, q), planted = joinedUp && throws(() => rec(joinedUp, 'field', '2027-05-28'));
+  check('#782: and planting out is still recorded on May 28, though those two stand out of order', !!joinedUp && !planted, planted);
+  const sowLater = after(plan, { ...g1, done: { potup: '2027-05-22', harden: '2027-05-21' } }), sownLate = throws(() => rec(sowLater, 'sow', '2027-04-16'));
+  check('#782: and so is a sowing entered over them', !sownLate, sownLate);
+  // never sown on record: a late hardening moves the plan's own potting day too, and the job he put off stays
+  const bare21 = after(plan, { ...g1, tasks: { delay: { potup: { from: iso(W.step(eng, g1, 'potup').planned), to: iso(W.step(eng, g1, 'harden').planned), own: iso(W.step(eng, g1, 'potup').planned) } } } });
+  const lateHard = rec(bare21, 'harden', plus(iso(W.step(eng, g1, 'harden').planned), 3)), kept = job(lateHard, 'potup');
+  check('#782: with the sowing never recorded, a late hardening leaves the potting up put off on the list, on its day', !kept.passed && iso(kept.planned) === iso(W.step(eng, g1, 'harden').planned), [kept.passed, iso(kept.planned), kept.delayedFrom]);
+  // never put off: the old rule, on the join too
+  const plain = after(base, a), split = M.merge(plain.pl, rec(plain, 'potup', '2027-05-22').pl, rec(plain, 'harden', '2027-05-21').pl, { order: SL.DONE_ORDER }), pq = split.ok && split.plan.plantings.find(x => x.id === 'p0092');
+  check('#782: a potting up never put off, recorded after the hardening on another device, is still dropped', !!pq && pq.done.harden === '2027-05-21' && !pq.done.potup, split.ok ? pq && pq.done : split.why);
 }
 // ── 13. #678: shared trays never re-pack already-sown rows or pair later work into them ──
 {
