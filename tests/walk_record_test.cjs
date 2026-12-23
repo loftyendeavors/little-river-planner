@@ -781,4 +781,114 @@ check('#1173 places fit the plan shape and bad places are noted by the plan guar
   ];
 });
 
+// ── #1089: last Monday's problems come back and keep gone, better, same or worse ──
+check('#1089 example: June 21 leaf mold answered Better June 28 and Gone July 5 closes by July 12, while Same keeps it open', () => {
+  const jun21 = '2027-06-21';
+  const jul05 = '2027-07-05';
+  const jul12 = '2027-07-12';
+  const wk21 = `${A1}|${jun21}`;
+  let b = K.problem(BARE, A1, jun21, { id: 'lm-1', code: 'leafMold', places: [{ bedId: bedA3, spot: 'middle' }], severity: 'few', at: `${jun21}T09:00:00.000Z` });
+  const snap21 = JSON.stringify(b.walks[wk21]);
+  const open21 = K.openFinds(b, A1, jun21);
+  const open28 = K.openFinds(b, A1, JUNE28);
+  b = K.answer(b, A1, JUNE28, { walk: wk21, find: 'lm-1', answer: 'better', at: atB(9) });
+  const open05 = K.openFinds(b, A1, jul05);
+  const withGone = K.answer(b, A1, jul05, { walk: wk21, find: 'lm-1', answer: 'gone', at: `${jul05}T09:00:00.000Z` });
+  const open12Gone = K.openFinds(withGone, A1, jul12);
+  const jul05Walk = K.plant(b, A1, jul05, { plantingId: P1, headScale: 0, at: `${jul05}T08:55:00.000Z` });
+  const withSame = K.answer(jul05Walk, A1, jul05, { walk: wk21, find: 'lm-1', answer: 'same', at: `${jul05}T09:00:00.000Z` });
+  const open12Same = K.openFinds(withSame, A1, jul12);
+  const fwBefore = JSON.stringify(FW1086.farmWeek(engWithBook(jul05Walk), jul05).weeks[A1]);
+  const fwAfter = JSON.stringify(FW1086.farmWeek(engWithBook(withSame), jul05).weeks[A1]);
+  return [
+    K.GONE_TO_CLOSE === 1
+    && open21.length === 0
+    && open28.length === 1 && open28[0].walk === wk21 && open28[0].find === 'lm-1' && open28[0].code === 'leafMold'
+    && JSON.stringify(open28[0].places) === JSON.stringify([{ bedId: bedA3, spot: 'middle' }])
+    && open28[0].lastAnswer === null && open28[0].lastDay === null
+    && JSON.stringify(b.walks[wk21]) === snap21
+    && open05.length === 1 && open05[0].lastAnswer === 'better' && open05[0].lastDay === JUNE28
+    && open12Gone.length === 0
+    && open12Same.length === 1 && open12Same[0].lastAnswer === 'same' && open12Same[0].lastDay === jul05
+    && fwBefore === fwAfter && K.checkinOf(withSame.walks[`${A1}|${jul05}`]).answers === undefined,
+    { open28, open05, open12Gone, open12Same }
+  ];
+});
+
+check('#1089 asks pests, diseases, wilt, unknown and feeding signs again, skips fruit scars/splits and drip observations, handles older keyless rows and removed finds', () => {
+  const jun14 = '2027-06-14';
+  const jun21 = '2027-06-21';
+  const wk21 = `${A1}|${jun21}`;
+  let b = K.problem(BARE, A1, jun14, { id: 'f-thrips', code: 'thrips', places: [{ bedId: bedA2, spot: 'door' }], at: `${jun14}T09:00:00.000Z` });
+  b = K.problem(b, A1, jun21, { id: 'f-wilt', code: 'wilt', places: [{ bedId: bedA2, spot: 'middle' }], at: `${jun21}T09:00:00.000Z` });
+  b = K.problem(b, A1, jun21, { id: 'f-unk', code: 'unknown', places: [{ bedId: bedA3, spot: 'door' }], at: `${jun21}T09:01:00.000Z` });
+  b = K.problem(b, A1, jun21, { id: 'f-k', code: 'kDef', places: [{ bedId: bedA3, spot: 'back' }], at: `${jun21}T09:02:00.000Z` });
+  b = K.problem(b, A1, jun21, { id: 'f-pale', code: 'paleTop', places: [{ bedId: bedA4, spot: 'door' }], at: `${jun21}T09:03:00.000Z` });
+  b = K.problem(b, A1, jun21, { code: 'leafMold', bedId: bedA4, at: `${jun21}T09:04:00.000Z` });
+  for (const skip of ['cracking', 'catface', 'zipper', 'edema', 'blossomEndRot', 'drySpot', 'puddle']) {
+    b = K.problem(b, A1, jun21, { id: 'skip-' + skip, code: skip, places: [{ bedId: bedA2, spot: 'back' }], at: `${jun21}T09:10:00.000Z` });
+  }
+  const open = K.openFinds(b, A1, JUNE28);
+  const oldKey = `leafMold|${bedA4}`;
+  const answeredOld = K.answer(b, A1, JUNE28, { walk: wk21, find: oldKey, answer: 'gone', at: atB(9) });
+  const afterRemove = K.remove(b, A1, jun14, 'problems', 'f-thrips');
+  return [
+    open.map(x => x.find).join() === ['f-thrips', 'f-wilt', 'f-unk', 'f-k', 'f-pale', oldKey].join()
+    && open[0].date === jun14 && open[1].date === jun21
+    && JSON.stringify(open.find(x => x.find === oldKey).places) === JSON.stringify([{ bedId: bedA4, spot: null }])
+    && !K.openFinds(answeredOld, A1, '2027-07-05').some(x => x.find === oldKey)
+    && !K.openFinds(afterRemove, A1, JUNE28).some(x => x.find === 'f-thrips')
+    && refused(() => K.answer(b, A1, JUNE28, { walk: wk21, find: 'no-such', answer: 'same' }))
+    && refused(() => K.answer(b, A1, '2027-06-20', { walk: wk21, find: 'f-wilt', answer: 'same' }))
+    && refused(() => K.answer(b, HB, JUNE28, { walk: wk21, find: 'f-wilt', answer: 'same' }))
+    && refused(() => K.answer(b, A1, JUNE28, { walk: wk21, find: 'f-wilt', answer: 'maybe' })),
+    { open: open.map(x => [x.date, x.find, x.code]) }
+  ];
+});
+
+check('#1089 two phones answering two finds keep both, same find keeps the later, lost answer fails verify, and shape/guard hold', () => {
+  const jun21 = '2027-06-21';
+  const wk21 = `${A1}|${jun21}`;
+  let start = K.problem(BARE, A1, jun21, { id: 'f1', code: 'leafMold', places: [{ bedId: bedA2, spot: 'door' }], at: `${jun21}T09:00:00.000Z` });
+  start = K.problem(start, A1, jun21, { id: 'f2', code: 'thrips', places: [{ bedId: bedA3, spot: 'back' }], at: `${jun21}T09:05:00.000Z` });
+  const p1 = K.answer(start, A1, JUNE28, { walk: wk21, find: 'f1', answer: 'better', at: atB(9) });
+  const p2 = K.answer(start, A1, JUNE28, { walk: wk21, find: 'f2', answer: 'worse', at: atB(9, 5) });
+  const p1Late = K.answer(start, A1, JUNE28, { walk: wk21, find: 'f1', answer: 'gone', at: atB(9, 20) });
+  const twoFinds = [
+    bothWays(start, p1, p2, b => Object.keys(b.walks[WALK_A_JUN28].answers).length === 2),
+    bothWays(start, p1, p2, b => Object.keys(b.walks[WALK_A_JUN28].answers).length === 2, asFile)
+  ];
+  const sameFind = bothWays(start, p1, p1Late, b => b.walks[WALK_A_JUN28].answers[`${wk21}|f1`].answer === 'gone');
+  const jul05 = '2027-07-05';
+  const jul12 = '2027-07-12';
+  const jul19 = '2027-07-19';
+  const pGone = K.answer(start, A1, jul05, { walk: wk21, find: 'f1', answer: 'gone', at: `${jul05}T09:00:00.000Z` });
+  const pWorse = K.answer(start, A1, jul12, { walk: wk21, find: 'f1', answer: 'worse', at: `${jul12}T09:00:00.000Z` });
+  const laterWorseStaysOpen = bothWays(start, pGone, pWorse, b => {
+    const open = K.openFinds(b, A1, jul19);
+    const hit = open.find(x => x.find === 'f1');
+    return Boolean(hit && hit.lastAnswer === 'worse' && hit.lastDay === jul12);
+  });
+  const lost = M.verify(withBook(start), withBook(p1), withBook(start), withBook(start), { items: [] });
+  const shapeRes = [withBook(p1), asFile(p1)].map(p => SH.check(p));
+  const badAns = {
+    walks: {
+      [WALK_A_JUN28]: {
+        gardenId: A1, date: JUNE28,
+        answers: {
+          bad: { walk: `${A1}|2027-07-05`, find: '', answer: 'ok', at: atB(9) }
+        }
+      }
+    }
+  };
+  const notes = guard(asFile(badAns));
+  const ends = ['bad.walk', 'bad.find', 'bad.answer'];
+  return [
+    twoFinds.every(r => r[0]) && sameFind[0] && laterWorseStaysOpen[0] && /answers/.test(lost)
+    && shapeRes.every(r => !r.unknown.length && !r.wrong.length) && !guard(withBook(p1)).length
+    && notes.every(x => x.level === 'note') && ends.every(end => notes.some(x => x.where.endsWith(end))),
+    { twoFinds, sameFind, laterWorseStaysOpen, lost, shapeRes, notes }
+  ];
+});
+
 finished = true;
