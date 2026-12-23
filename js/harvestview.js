@@ -829,7 +829,7 @@
         h('span.row-word', h('span', { dataset: { hook: 'fc-from-amount' } }, F.amount(x.here, row.unit, row.group)),
           h('button.link', { type: 'button', dataset: { hook: 'fc-from-map' }, onclick: () => go(x) }, 'Show on the map'))))),
       // a week short of this crop leads to the ground that could fill it: the Openings list, on this crop
-      shortHere(row, col, part) ? h('p.hv-openings', h('button.link', { type: 'button', dataset: { hook: 'fc-openings' }, title: `Every opening on the farm ${row.name.toLowerCase()} fits, with what it would give there`, onclick: () => { close(); root.LRFOpenings.open({ cropId: row.cropId }); } }, 'Openings that fit')) : null,
+      shortHere(row, col, part) ? h('p.hv-openings', h('button.link', { type: 'button', dataset: { hook: 'fc-openings' }, title: `The openings where ${row.name.toLowerCase()} would supply this ${grain}, with what each would add`, onclick: () => { close(); root.LRFOpenings.open({ cropId: row.cropId, week: { key: row.key, unit: row.unit, from: col.start, to: col.end, grain, label: colTitle(col), use: model().personal ? shownModel().use : 'commercial' } }); } }, 'Openings that fit')) : null,
       planning?.fields,
       grain === 'week' ? h('button.btn.small', {type:'button',onclick:() => { close(); openBuyerDemand(row,col.key); }}, 'Weekly buyer demand…') : null,
       h('div.dialog-actions',
