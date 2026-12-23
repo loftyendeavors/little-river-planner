@@ -4,7 +4,7 @@ const assert = require('assert'), fs = require('fs'), path = require('path');
 const [app, planFile] = process.argv.slice(2);
 global.window = global;
 const js = f => require(path.resolve(app, 'js', f));
-const Lib = js('library.js'), E = js('engine.js'), IO = js('planio.js'), C = js('climate.js'), F = js('farmcore.js'), H = js('climatehand.js'), SAY = js('climatesay.js'), DATA = js('housesdata.js');
+const Lib = js('library.js'), E = js('engine.js'), IO = js('planio.js'), C = js('climate.js'), F = js('farmcore.js'), H = js('climatehand.js'), SAY = js('climatesay.js'), DATA = js('housesdata.js'), FW = js('farmweek.js');
 const raw = JSON.parse(fs.readFileSync(planFile, 'utf8'));
 const plan = raw.format ? IO.unpack(raw) : IO.split(raw).core;
 const out = { passed: 0, of: 0, failed: [] };
@@ -123,6 +123,27 @@ t('the week’s climate targets are worked out at the light under the cloth', ()
   const row = (eng, sun) => { const r = F.weekPlan({ engine: eng, gardenId: GA, date: '2027-07-02', forecast: { sun, highF: 80 } }).rows.climate; return [r.day.target, r.night.target, r.dayHeat.target]; };
   assert.deepStrictEqual(row(covered, 0.9), row(bare, 0.7815));
   assert.notDeepStrictEqual(row(covered, 0.9), row(bare, 0.9));
+});
+/* The whole of 2027, Houses A and B: an empty record and doors marked shut are both "nothing marked", and every figure is the one a plan with no record gives.
+ * The two pinned days are what the build before #1118 gave on the made-up farm (July 12: A 0.104 in, B 0.111 in), so a change that shades every house shows. */
+t('over a whole season, nothing marked: no figure differs', () => {
+  const houses = [['a', 'g-house-a'], ['b', 'g-house-b']];
+  const zoneOf = g => ({ id: 'z' + g, gardenId: g, name: g, beds: bare.plan.beds.filter(b => b.gardenId === g).map(b => b.id), inPerHour: 0.4 });
+  const zones = Object.fromEntries(houses.map(([, g]) => [zoneOf(g).id, zoneOf(g)]));
+  const farm = record => E.create({ ...plan, lrfNext: { ...(plan.lrfNext || {}), waterFeed: { ...((plan.lrfNext || {}).waterFeed || {}), zones }, ...(record && { houses: record }) } }, Lib);
+  const shut = { id: 's', at: '2027-01-01T12:00:00Z', kind: 'door', end: 'north', far: 0, by: 'hand' };
+  const base = farm(), others = [farm({ a: { log: {} }, b: { log: {} } }), farm({ a: { log: { s: shut } }, b: { log: { s: shut } } })];
+  const figures = (eng, date) => houses.map(([, g]) => {
+    const z = zones['z' + g], days = Array.from({ length: 7 }, (_, i) => ({ date: E.d2s(E.addDays(E.s2d(date), i)), sun: 0.7, ...wx })), forecast = { sun: 0.7, highF: 82, days };
+    const row = [F.etcDay(eng, z.beds, date, wx), F.valveConsensus(eng, eng.plan.lrfNext.waterFeed, z, date, { forecastDays: days, days })];
+    if (E.s2d(date).getDay() !== 1) return row;
+    return row.concat(F.weekPlan({ engine: eng, gardenId: g, date, forecast }), FW.climateOutlook(eng, g, date, days, { forecast }), FW.sizeWeek({ eng, date, forecast }, z));
+  });
+  for (let d = E.s2d('2027-01-01'); E.d2s(d) < '2028-01-01'; d = E.addDays(d, 1)) {
+    const date = E.d2s(d), want = JSON.stringify(figures(base, date));
+    for (const eng of others) assert.ok(JSON.stringify(figures(eng, date)) === want, 'differs on ' + date);
+  }
+  assert.deepStrictEqual(figures(base, '2027-07-12').map(r => r[0].etcIn), [0.104, 0.111]);
 });
 t('a cloth changes what the figures say and never the week’s move', () => {
   const move = eng => F.weekPlan({ engine: eng, gardenId: GA, date: '2027-07-02', forecast: { sun: 0.9, highF: 80 } }).move;
