@@ -8571,7 +8571,7 @@ button.gc-cell { cursor: pointer; } button.gc-cell:hover { background: var(--pap
   .gc-crophead .gc-back { width: 44px; }
   .gc-all, button.gc-cell { min-height: 44px; }
   /* 44 px to the finger without moving what is around them */
-  .gc-worth { min-height: 44px; margin: -8px 0; padding: 8px 0; }
+  .gc-worth { min-height: 44px; margin: -8px 0; padding: var(--space-8) 0; }
   .gc-lead { column-gap: var(--space-4); } .gc-worth { column-gap: var(--space-4); } .gc-all { padding: 0; }
   .gc-name { display: block; min-height: 44px; margin: -10px 0 -10px; }
   .gc-head .icon-btn { width: 44px; height: 44px; }
@@ -8587,12 +8587,12 @@ button.gc-cell { cursor: pointer; } button.gc-cell:hover { background: var(--pap
   .gc-five { grid-template-columns: repeat(4, minmax(max-content, 1fr)); }
   .gc-name { position: relative; z-index: 1; }
   /* what is small to the eye and 44 px to the finger: a neighbour's bar, the turnover's and the length's pulls, a mate in the strip */
-  .gc-near { top: -4px; bottom: -4px; border-block: 8px solid transparent; border-radius: var(--corner-4) / 12px; background-clip: padding-box !important; }
+  .gc-near { top: -4px; bottom: -4px; border-block: 8px solid transparent; border-radius: var(--corner-4) / var(--corner-12); background-clip: padding-box !important; }
   .gc-bar { z-index: 1; overflow: visible; }
   .gc-bar i:first-child { border-radius: var(--corner-4) 0 0 var(--corner-4); } .gc-bar i:nth-child(2) { border-radius: 0 var(--corner-4) var(--corner-4) 0; }
   .gc-end { top: -8px; bottom: -8px; right: -12px; width: 44px; }
   .gc-end::after { right: 16px; top: 16px; bottom: 16px; } .gc-end:hover::after { top: 12px; bottom: 12px; } .gc-end[data-slim]::after { right: 14px; }
-  .gc-bed .gc-plate { padding-top: 20px; }   /* the strip comes down to take a finger without lying on the spacing under it */
+  .gc-bed .gc-plate { padding-top: var(--space-24); }   /* the strip comes down to take a finger without lying on the spacing under it */
   .gc-strip { top: 18px; }
   .gc-grip { top: -18px; bottom: -18px; width: 44px; margin-left: -25px; }
   .gc-grip::after { left: 20px; top: 13px; bottom: 13px; }
