@@ -1373,17 +1373,20 @@ if (eng.planting('p0372') && eng.planting('p0373') && eng.planting('p0374')) {
       const pl = step(step(step(plan, [set.list[1]], day, 0), [set.list[3]], day, 1), rest, day, 2);
       check(`#1048: ${kind}: two ticked singly and the rest marked done keep every variety's rows`, rows(pl, set, day).join(' ') === said.join(' '), { said, got: rows(pl, set, day) });
     }
-    // one that day, the rest the next day, one at a time: the rest take trays after the sown one, and stay in the rows then said
-    let pl = step(plan, [set.list[0]], day, 0);
-    const then = rows(pl, set, next), moved = [];
-    const local = list => list.map(x => { const [a, b] = x.split('-').map(Number); return `${a % set.g.tray.rows}+${b - a}`; });
-    for (let i = 1; i < set.list.length; i++) {
-      pl = step(pl, [set.list[i]], next, i, next);
-      const now = rows(pl, set, next);
-      // a variety left as the only one stands in no set, and is numbered by itself: its rows in the tray are what stays
-      if (now[0] !== said[0] || now.some((x, k) => x !== then[k] && local(now)[k] !== local(then)[k])) moved.push({ i, now });
+    // one that day (on the planned day, then a day late), the rest a day later, one at a time: the rest take trays after the
+    // sown one, and stay in the rows then said
+    for (const [first, rest, how] of [[plus(day, -1), day, 'on time'], [day, next, 'a day late']]) {
+      let pl = step(plan, [set.list[0]], first, 0);
+      const then = rows(pl, set, rest), moved = [];
+      const local = list => list.map(x => { const [a, b] = x.split('-').map(Number); return `${a % set.g.tray.rows}+${b - a}`; });
+      for (let i = 1; i < set.list.length; i++) {
+        pl = step(pl, [set.list[i]], rest, i, rest);
+        const now = rows(pl, set, rest);
+        // a variety left as the only one stands in no set, and is numbered by itself: its rows in the tray are what stays
+        if (now[0] !== said[0] || now.some((x, k) => x !== then[k] && local(now)[k] !== local(then)[k])) moved.push({ i, now });
+      }
+      check(`#1048: ${kind}: one sown ${how} and the rest a day later, one at a time, keep the rows said that day and move nothing sown`, !moved.length, { then, moved: moved.slice(0, 2) });
     }
-    check(`#1048: ${kind}: the rest sown a day later still, one at a time, keep the rows said that day and move nothing sown`, !moved.length, { then, moved: moved.slice(0, 2) });
   }
 }
 // The parsley line of the issue: half a line, then another variety, then the other half, each ticked a day late
