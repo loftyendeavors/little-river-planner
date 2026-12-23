@@ -112,6 +112,10 @@ node $T/diseaseweather_test.cjs $APP $PLAN | named "disease weather, backup"   #
 node $T/diseaseweather_test.cjs $APP $SHIP | named "disease weather, compact"
 TZ=Europe/Berlin node $T/diseaseweather_test.cjs $APP $PLAN | named "disease weather, backup, Berlin"
 TZ=Pacific/Auckland node $T/diseaseweather_test.cjs $APP $SHIP | named "disease weather, compact, Auckland"
+node $T/diseaserisk_test.cjs $APP $PLAN $REPO | named "disease risk, backup"   # #1206 PR 1: house disease risk rules, 2026 House A/B table, cache, edge cases (js/diseaserisk.js)
+node $T/diseaserisk_test.cjs $APP $SHIP $REPO | named "disease risk, compact"
+TZ=Europe/Berlin node $T/diseaserisk_test.cjs $APP $PLAN $REPO | named "disease risk, backup, Berlin"
+TZ=Pacific/Auckland node $T/diseaserisk_test.cjs $APP $SHIP $REPO | named "disease risk, compact, Auckland"
 node $T/climatesay_test.cjs $APP | named "climate headline"   # the sentence at the head of Climate: what leads, and nothing said that is not known
 node $T/housecontrols_test.cjs | named "house controls"   # #505: what comes on when, the heat that stays in Auto, closing up for wind, suggestions and steering
 node $T/water_feed_test.cjs | named "water and feed"
