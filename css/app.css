@@ -195,7 +195,6 @@ body.armed #map, body.armed #map * { cursor: crosshair; }
 #map:focus { outline: none; }
 #map:focus .bed.key-focus .bed-edge { stroke: var(--flag); stroke-width: 2px; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
 .map-say { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.card-next { align-self: flex-start; }
 /* on the photo an empty bed is white on its plate; anything in colour is planted */
 .on-photo .bed-base, .on-photo .hatch-bg { fill: #fbfcfb; }
 .on-photo .hatch-line { stroke: rgba(19, 36, 28, 0.24); }
@@ -3128,8 +3127,6 @@ body[data-card="on"] .stage { position: relative; }
 .card-row.open .card-row-head i { transform: rotate(90deg); }
 .card-row-body { display: grid; gap: var(--space-8); padding: 0 0 var(--space-12); }
 .card-note { margin: 0; font-size: var(--type-11); color: var(--muted); }
-.card-repeat { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
-.card-repeat input { width: 56px; height: var(--control-in); padding: 0 var(--space-8); border: 1px solid var(--line); border-radius: var(--corner-8); background: var(--raised); }
 .card-foot, .card-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
 .card-foot { border-top: 1px solid var(--line-soft); padding-top: var(--space-12); }
 .bed-add { display: grid; gap: var(--space-12); padding-bottom: var(--space-12); }
@@ -3173,7 +3170,6 @@ body[data-card="on"] .stage { position: relative; }
 .card-item:hover, .card-open:hover { background: var(--paper); }
 .card-item .row-name, .card-item .row-detail { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card-item-copy { min-width: 0; display: grid; gap: 2px; }
-.card-item-find { padding: 0 var(--space-16) var(--space-8) 68px; }
 .card-item.now .row-word { color: var(--flag-deep); }
 .card-open { display: grid; gap: 2px; width: 100%; padding: var(--space-8) var(--space-16); border: 0; border-top: 1px solid var(--line-soft); background: none; text-align: left; font-size: var(--type-13); color: var(--ink); }
 .card-open small { font-size: var(--type-11); color: var(--muted); }
@@ -3336,7 +3332,7 @@ body.phone .card-find-crop { min-height: var(--control-phone); }
 /* on a phone, whatever is pressed on the card is 44 high */
 @media (max-width: 700px) {
   .lrf-card .card-head .icon-btn { width: var(--control-phone); height: var(--control-phone); }
-  .card-box select, .card-box input, .card-date, .card-row-head, .card-repeat input, .lrf-card .btn.small, .stage > .card-said-float .btn.small, .card-menu-item, .card-cal-day, .card-cal-month .icon-btn { min-height: var(--control-phone); }
+  .card-box select, .card-box input, .card-date, .card-row-head, .lrf-card .btn.small, .stage > .card-said-float .btn.small, .card-menu-item, .card-cal-day, .card-cal-month .icon-btn { min-height: var(--control-phone); }
   .card-cal-day, .card-cal-month .icon-btn { width: var(--control-phone); height: var(--control-phone); }
   .card-cal { width: min(340px, calc(100vw - 16px)); }
   .lrf-card .card-use .help-btn, .lrf-card .bed-season-use .help-btn { width: var(--control-phone); height: var(--control-phone); }   /* Codex on #85 */

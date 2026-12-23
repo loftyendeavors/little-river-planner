@@ -506,7 +506,9 @@
       if (!chosen) return;
       const q = { ...chosen.t.p, id: App.uid() };
       C.fit = null;
-      if (App.addPlantings([q], `Plant ${chosen.t.crop.name}`, { page: true })) App.select({ type: 'planting', id: q.id });
+      if (!App.addPlantings([q], `Plant ${chosen.t.crop.name}`, { page: true })) return;
+      App.select({ type: 'planting', id: q.id });
+      UI.toast(`${App.cropLabel(q)} added · ${day(chosen.x.from)}`, { label: 'Undo', run: App.undo });
     };
     const add = h('button.gc-add', { type: 'button', dataset: { hook: 'gc-add' }, onclick: plant }), addRow = h('div.gc-scout', add);
     /** The pictures with one of the fits on them: pointed at (`peek`), or the one pressed. */

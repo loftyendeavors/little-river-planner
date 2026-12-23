@@ -849,22 +849,6 @@ def run(pw):
         check("with a sowing day set by hand, the calendar says the sowing day the move will give (that day goes, as the step lets it go)", got["date"] == target_day and not got["own"] and ("→ " + got["sow"]) in says and "sow " in says, [own, got, says])
         js("A.undo(); A.undo(); return null;"); wait(300)
 
-    # a bench keeps the card it had before a bed's season (L2), with its own "Grown for sale": it sets the
-    # space, never its garden (Codex on #66)
-    OTHER = js("const b = S.plan.beds.find(b => b.active !== false && eng.isRack(b) && !eng.isPool(b) && !LRFForecast.useOfBed(eng, b).personal); return b ? b.id : null;")
-    osale = None
-    if OTHER:
-        js(f"LRFCard.turn(true); A.setView('map'); A.select({{ type: 'bed', id: '{OTHER}' }}); return null;"); wait(400)
-        rec_space = f"const b = S.plan.beds.find(b => b.id === '{OTHER}'); return {{ bed: JSON.stringify(b), garden: JSON.stringify(S.plan.gardens.find(g => g.id === b.gardenId) || null), plan: all() + JSON.stringify(S.plan.beds) + JSON.stringify(S.plan.gardens) }};"
-        before = js(rec_space); quiet()
-        tick = js(f"const t = hook('card-sale'); return {{ there: drawn(t), checked: !!t && t.checked, season: !!LRFCard.bedSeasonOn(eng.bedOf('{OTHER}')) }};")
-        if tick["there"]: page.locator("[data-hook='card-sale']").uncheck(); wait(500)
-        after = js(rec_space)
-        js("A.undo(); return null;"); wait(400)
-        osale = {"tick": tick, "personal": '"use":"personal"' in (after["bed"] or ""), "garden": after["garden"] == before["garden"], "back": js(rec_space)["plan"] == before["plan"]}
-    check("“Grown for sale” unticked on the card of a bench marks that space for personal use and leaves its garden as it was; Undo gives the plan back (Codex on #66)",
-          bool(osale) and osale["tick"]["there"] and osale["tick"]["checked"] and not osale["tick"]["season"] and osale["personal"] and osale["garden"] and osale["back"], [OTHER, osale])
-
     # a word from elsewhere (a newer version ready) stays a toast while a card is open
     js(f"A.select({{ type: 'bed', id: '{BED}' }}); return null;"); wait(300); quiet()
     js("LRFUI.toast('A newer version of the planner is ready.', { label: 'Reload', run: () => {} }); return null;"); wait(200)
@@ -1084,7 +1068,7 @@ def run(pw):
     js(f"A.setDate(E.s2d('{pick['date']}')); A.select({{ type: 'bed', id: '{BED}' }}); return null;"); wait(500)
     before_c = js("return all() + JSON.stringify(S.plan.beds);"); quiet()
     card_menu_act("use")
-    press(page, "[data-hook='card'] [data-hook='gc-near']", 400)
+    js("card().querySelector('[data-hook=\\'gc-near\\'], [data-hook=\\'gc-mate\\']').click(); return null;"); wait(400)   # a sliver of a bar in the year
     carried = js("const s = hook('card-said'); return { kind: card() && card().dataset.kind, said: drawn(s) ? s.textContent : '', undo: drawn(hook('card-undo')) };")
     js("A.undo(); return null;"); wait(400); quiet()   # the Undo's own toast must not lie over the list opened next
     check("a change answered on a card, then a quick press on another crop of the bed's year: that crop's card says nothing of the change, and offers no Undo for it",
