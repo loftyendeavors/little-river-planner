@@ -168,17 +168,22 @@
     if (!Array.isArray(rawDays) || !rawDays.length) {
       return { highRows: [], heatRows: [] };
     }
+    const validDays = [];
     const pairedH1h = new Map();
     for (const d of rawDays) {
       if (!d || !isFarmDate(d.date) || !Array.isArray(d.reference)) {
         continue;
       }
+      validDays.push(d);
       const paired = (d.reference.find(r => r && r.source === 'headgrower-hya-daily-v1') || {}).metrics || {};
       if (finite(paired.h1h)) {
-        pairedH1h.set(d.date, true);
+        pairedH1h.set(d.date, paired.h1h);
       }
     }
-    const mapped = seasonRows(house, rawDays);
+    if (!validDays.length) {
+      return { highRows: [], heatRows: [] };
+    }
+    const mapped = seasonRows(house, validDays);
     const byDate = new Map();
     for (const r of mapped) {
       if (r && isFarmDate(r.date)) {
@@ -193,9 +198,13 @@
         continue;
       }
       highRows.push(r);
-      if (finite(r.heatHours) && r.heatHours < 22 && !pairedH1h.has(r.date)) {
+      if (finite(r.heatHours) && r.heatHours < 22) {
         const clean = { ...r };
-        delete clean.h1h;
+        if (pairedH1h.has(r.date)) {
+          clean.h1h = pairedH1h.get(r.date);
+        } else {
+          delete clean.h1h;
+        }
         heatRows.push(clean);
       } else {
         heatRows.push(r);
@@ -442,12 +451,16 @@
       const extra = atLeastDays.length
         ? ', and ' + dateSpan(atLeastDays.map(d => d.date)) + ' could go well past it.'
         : ', up to ' + Math.round(peakHi) + ' °F.';
+      const hotPrefix = hotDays.length === calledHigh.length &&
+        hotDays.every((d, idx) => days[idx] === d);
       if (hotDays.length === days.length) {
         sentence = 'Over 90 °F every day' + (atLeastDays.length ? extra : ', up to ' + Math.round(peakHi) + ' °F.');
-      } else if (hotDays.length === calledHigh.length && uncalledHigh.length > 0) {
-        sentence = 'Over 90 °F on all ' + hotDays.length + ' called days' + extra;
+      } else if (hotPrefix && hotDays.length > 1) {
+        sentence = 'Over 90 °F for the next ' + hotDays.length + ' days' + extra;
       } else if (hotDays.length === 1) {
         sentence = 'Over 90 °F on ' + fullDate(hotDays[0].date) + extra;
+      } else if (hotDays.length === calledHigh.length && uncalledHigh.length > 0) {
+        sentence = 'Over 90 °F on ' + dateSpan(hotDays.map(d => d.date)) + extra;
       } else {
         sentence = 'Over 90 °F on ' + hotDays.length + ' of ' + days.length + ' days' + extra;
       }
@@ -603,21 +616,24 @@
   }
 
   /** Shift a text baseline away from any horizontal gridline (and optional blocked y-intervals) so labels never touch lines. */
-  function clearBaseline(ty, fs, gridYs, minY, maxY, preferDir, blocked) {
-    const topOff = fs * 0.82;
-    const botOff = fs * 0.22;
-    const pad = 2.5;
+  function clearBaseline(ty, fs, gridYs, minY, maxY, preferDir, blocked, extraBelow) {
+    const topOff = fs * 0.96;
+    const botOff = fs * 0.28 + (extraBelow || 0);
+    const linePad = 1.5;
+    const blockPad = 0.5;
     const hits = y => {
-      const a = y - topOff - pad;
-      const b = y + botOff + pad;
+      const la = y - topOff - linePad;
+      const lb = y + botOff + linePad;
       for (const gy of gridYs) {
-        if (gy >= a && gy <= b) {
+        if (gy >= la && gy <= lb) {
           return true;
         }
       }
       if (blocked) {
+        const ba0 = y - topOff - blockPad;
+        const bb0 = y + botOff + blockPad;
         for (const [ba, bb] of blocked) {
-          if (b >= ba && a <= bb) {
+          if (bb0 >= ba && ba0 <= bb) {
             return true;
           }
         }
@@ -628,7 +644,7 @@
     if (!hits(best)) {
       return best;
     }
-    for (let step = 1; step <= 48; step++) {
+    for (let step = 1; step <= 64; step++) {
       const first = best + preferDir * step;
       if (first >= minY && first <= maxY && !hits(first)) {
         return first;
@@ -714,7 +730,7 @@
     const L = compact ? 36 : 42;
     const R = 8;
     const T = 30;
-    const plotH = compact ? 168 : 196;
+    const plotH = compact ? 180 : 196;
     const belowPlot = 24;
     const yDay = T + plotH + belowPlot + 12;
     const yDate = yDay + 15;
@@ -801,7 +817,7 @@
             fill: COLOR.hotArrow
           }, svg);
           topMarkY = tipY;
-          blocked.push([tipY - 2, yHi + 3]);
+          blocked.push([tipY, yHi + 2]);
         } else {
           const e = finite(d.eHi) ? d.eHi : 0;
           const yTop = yOf(d.hi + e);
@@ -815,7 +831,7 @@
             fill: d.hi >= 90 ? COLOR.hotBand : COLOR.greenBand
           }, svg);
           topMarkY = yTop;
-          blocked.push([yTop - 2, yBot + 2]);
+          blocked.push([yTop, yBot]);
         }
         sv('rect', {
           x: (cx - barW / 2).toFixed(1),
@@ -829,7 +845,7 @@
         const labelText = d.atLeast
           ? (wideLabels ? 'over ' + Math.round(d.hi) + '°' : Math.round(d.hi) + '°+')
           : Math.round(d.hi) + '°';
-        const hiLabelY = clearBaseline(topMarkY - 6, hiFs, gridYs, hiFs + 1, T + plotH - 4, -1, null);
+        const hiLabelY = clearBaseline(topMarkY - 4, hiFs, gridYs, hiFs + 1, T + plotH - 4, -1, blocked);
         svgText(svg, cx, hiLabelY, labelText, {
           size: hiFs,
           fill: col,
@@ -868,6 +884,7 @@
       if (d.hi === null) {
         const lines = reasonLabel(d.highWhy, !wideLabels);
         const lineH = 12;
+        const extraBelow = (lines.length - 1) * lineH;
         const blockH = lines.length * lineH;
         const yOut = finite(d.omax) ? yOf(d.omax) : T + plotH * 0.7;
         const preferAbove = yOut - T >= blockH + 22;
@@ -876,12 +893,13 @@
           : Math.min(yDay - blockH - 12, yOut + 34);
         const baseY = clearBaseline(
           startY,
-          lines.length > 1 ? noteFs + lineH : noteFs,
+          noteFs,
           gridYs,
           T + noteFs + 4,
-          yDay - 14 - (lines.length - 1) * lineH,
+          yDay - 14 - extraBelow,
           preferAbove ? -1 : 1,
-          blocked
+          blocked,
+          extraBelow
         );
         const tNode = svgText(svg, cx, baseY, null, {
           size: noteFs,
@@ -932,7 +950,7 @@
         const val = heatValueText(d, !wideLabels);
         const known = finite(d.he);
         svgText(svg, cx, yHeatVal, val, {
-          size: known ? (compact ? 12 : 13) : (compact ? 11 : 11),
+          size: known ? (compact ? 12 : 13) : 11,
           fill: known ? COLOR.ink : COLOR.soft,
           weight: known ? 700 : 500
         });
