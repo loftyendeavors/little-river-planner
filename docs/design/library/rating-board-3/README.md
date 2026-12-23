@@ -75,7 +75,9 @@ Fewer than two products a question for 6, 8 and 10. Sunsama's page was gone.
 
 ## The seed count, as a whole page (`count/`)
 
-`seed-count-phone.png` (eight steps) and `seed-count-laptop.png`, sent 3:06 pm for his "keep it". `python3 pic.py phone.html out.png [scale]`. Not built until he says it.
+`seed-count-phone.png` (eight steps) and `seed-count-laptop.png`, sent for his word. **Kept 3:30 pm: "the seed count looks good"**, to be built as #1261. `python3 pic.py phone.html out.png [scale]`.
+
+**By voice,** his ask in the same message: "it should be able to be done vocally through scout". `seed-count-by-voice.png` (`voice.html`), eight steps on Scout's bar as kept in `../../scout-guide-2/`. Not kept yet; #1262. The first idea of it is `docs/field-voice.md` on #871.
 
 What the drawing had to add to 4B, 4C and 4E, from his real lots:
 
