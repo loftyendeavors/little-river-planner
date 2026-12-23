@@ -50,6 +50,9 @@ check('at 1:100 the weights halve and the strength stays', near(D.weigh(book, ha
 check('one tank of 17-5-17 at 100 ppm is 19.6 lb in 20 gallons at 1:200', near(D.weigh(book, d2, 'a').cm.lb, 19.64, 0.01) && near(D.strength(book, d2).n, 100, 0.01), D.weigh(book, d2, 'a'));
 const of = formula => D.one(D.save(book, 'd1', { ...d1, formula }), 'd1');
 check('each formula gives its source’s strength: 149 ppm N for 5-11-26, 110 for lettuce', near(D.strength(book, of('fruiting')).n, 148.5, 0.2) && near(D.strength(book, of('lettuce')).n, 110, 0.3), [D.strength(book, of('fruiting')), D.strength(book, of('lettuce'))]);
+const nitrates = D.one(D.save(D.save(base, 'd1', { ...pair, tanks: { a: { gallons: 20 }, b: { gallons: 20 } } }), 'd1', { ...pair, tanks: { a: { gallons: 20 }, b: { gallons: 20 } }, formula: 'nitrates' }), 'd1'), nBook = D.save(base, 'd1', nitrates);
+check('calcium nitrate with potassium nitrate is 13 lb and 9.6 lb in two 20 gallon tanks at 1:200: 100 ppm N, 132 ppm K2O, no phosphorus', near(D.weigh(nBook, nitrates, 'a')[CN].lb, 13, 1e-9) && near(D.weigh(nBook, nitrates, 'b')['potassium-nitrate'].lb, 9.6, 1e-9)
+  && near(D.strength(nBook, nitrates).n, 100, 0.5) && near(D.strength(nBook, nitrates).k, 132.3, 0.5) && D.strength(nBook, nitrates).p === 0 && !D.tooThick(nBook, nitrates) && D.tooThick(nBook, { ...nitrates, ratio: 800 }), D.strength(nBook, nitrates));
 check('a tank whose mix is not said leaves the strength and the weights unknown, never half', D.strength(book, of('')).n === null && D.weigh(book, of(''), 'a') === null
   && D.strength(book, { ...d2, ppm: null }).n === null
   && D.strength({ ...book, products: { ...book.products, [CN]: { ...book.products[CN], n: null } } }, d1).n === null);
