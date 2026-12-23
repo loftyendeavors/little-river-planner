@@ -376,6 +376,7 @@ for (const wildcard of [true, false, 'throws']) {
   gW.env.RIVER_AI = { run:async () => { throw Error('No AI on shared farms'); } };
   check('a valid friend token never gets Scout even with the binding present',
     (await askFarm(gW,'meadow','river',{ method:'POST',token:mTok.token,body:'{"text":"Hi"}' })).status === 404 &&
+    (await askFarm(gW,'meadow','listen',{ method:'POST',token:mTok.token,body:new Uint8Array(9),headers:{ 'content-type':'audio/mp4' } })).status === 404 &&
     !(await (await askFarm(gW,'meadow','state',{ token:mTok.token })).json()).river);
   const mStateOk = (await askFarm(gW, 'meadow', 'state', { token: mTok.token })).status === 200;
   check('friend farm login gives a farm-scoped v2 token containing no passphrase',
@@ -1121,16 +1122,221 @@ for (const wildcard of [true, false, 'throws']) {
   check('chef requests for a second-unit row validate and match the right row in Chef inbox',
     pintSent.ok && multiInbox.lines.length === 1 && multiInbox.lines[0].row.unit === 'pint' && multiInbox.lines[0].wanted === 3);
   await multiLink.withdraw();
+
+  // #908: friend farms (/f/<slug>) never receive chefOrigin or reach /chef/links* or /chef/requests,
+  // while owner root and public /chef/s/<token> stay working; client cheflinks rejects /f/ and absent chefOrigin.
+  const isoSite = make();
+  const MEADOW_PASS = 'meadow chef gate pass';
+  isoSite.env.SYNC_FARMS = JSON.stringify({ meadow: MEADOW_PASS });
+  isoSite.env.CHEF_ORIGIN = 'https://chef.example/';
+  const ownerTok = (await login(isoSite)).token;
+  const meadowTok = (await (await ask(isoSite, 'f/meadow/login', { method: 'POST', body: JSON.stringify({ key: MEADOW_PASS }) })).json()).token;
+  const ownerRev = (await (await putPlan(isoSite, ownerTok, 'OWNER PLAN', 'none')).json()).plan.etag;
+  const meadowRev = (await (await ask(isoSite, 'f/meadow/plan', {
+    method: 'PUT', token: meadowTok, body: 'MEADOW PLAN',
+    headers: { 'x-lrf-base': 'none', 'x-lrf-meta': metaHeader({ savedAt: new Date(clock).toISOString(), device: 'd-meadow', plantings: 1 }) }
+  })).json()).plan.etag;
+  const ownerState = await (await ask(isoSite, 'state', { token: ownerTok })).json();
+  const meadowState = await (await ask(isoSite, 'f/meadow/state', { token: meadowTok })).json();
+  const siblingMeadow = await worker.fetch(new Request('https://lrf-plan-sync.test-account.workers.dev/f/meadow/state', {
+    headers: { origin: SITE, authorization: 'Bearer ' + meadowTok }
+  }), { ...isoSite.env, CHEF_ORIGIN: undefined });
+  const siblingMeadowBody = await siblingMeadow.json();
+  const siblingOwner = await worker.fetch(new Request('https://lrf-plan-sync.test-account.workers.dev/state', {
+    headers: { origin: SITE, authorization: 'Bearer ' + ownerTok }
+  }), { ...isoSite.env, CHEF_ORIGIN: undefined });
+  const siblingOwnerBody = await siblingOwner.json();
+  check('friend farm /state omits chefOrigin under explicit CHEF_ORIGIN and sibling workers.dev fallback while owner root keeps it',
+    ownerState.chefOrigin === 'https://chef.example' && !Object.hasOwn(meadowState, 'chefOrigin') &&
+    siblingOwnerBody.chefOrigin === 'https://lrf-chef-link.test-account.workers.dev' && !Object.hasOwn(siblingMeadowBody, 'chefOrigin'),
+    { ownerState: ownerState.chefOrigin, meadowHas: Object.hasOwn(meadowState, 'chefOrigin'), siblingOwner: siblingOwnerBody.chefOrigin, siblingMeadowHas: Object.hasOwn(siblingMeadowBody, 'chefOrigin') });
+
+  const carrotPlan = {
+    settings: { farm: 'Test farm', year: 2027 },
+    customers: [{ id: 'hb', name: 'Harbor Bistro', share: 40 }],
+    plantings: [{ cropId: 'carrots', varietyId: 'napoli', amount: 20, date: 2, use: 'commercial' }]
+  };
+  const carrotEngine = {
+    plan: carrotPlan,
+    crop: id => ({ id, name: 'Carrots' }),
+    unitOf: () => 'lb',
+    cropColor: () => '',
+    yieldOf: p => ({ set: true, price: 4, units: p.amount, unit: 'lb', pattern: 'once' }),
+    variety: id => ({ id, name: 'Napoli' }),
+    pickedOn: () => true,
+    harvestFor: () => ({ unit: { value: 'lb' }, price: { value: 4 } }),
+    calc: p => ({ b: {}, g: {}, harvestDays: 1, first: new Date(2027, 7, p.date), last: new Date(2027, 7, p.date) })
+  };
+  const carrotSend = (url, options) => worker.fetch(new Request(url, { ...options, headers: { ...options.headers, origin: SITE } }), isoSite.env);
+  const ownerLinks = links.connect({
+    state: { plan: carrotPlan, engine: carrotEngine },
+    sync: () => ({ chefBase: () => ownerRev, chefOrigin: () => ownerState.chefOrigin }),
+    linkService: () => ({ base: 'https://sync.example', key: ownerTok })
+  }, carrotSend, () => { throw new Error('Owner publication failed.'); });
+  const ownerLink = await (await ownerLinks.manage(carrotPlan.customers[0])).create();
+  const ownerToken = ownerLink.url.split('/').at(-1);
+  const ownerPublic = await worker.fetch(new Request('https://sync/chef/s/' + ownerToken), isoSite.env);
+  const ownerPublicBody = await ownerPublic.json();
+  const carrotWeek = ownerPublicBody.sheet.mondays.indexOf('2027-08-02');
+  const chefSubmitOk = await worker.fetch(new Request('https://sync/chef/s/' + ownerToken + '/batches', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ id: crypto.randomUUID(), version: ownerPublicBody.version,
+      items: [{ kind: 'amount', row: 'carrots', variant: 'napoli', unit: 'lb', dates: ['2027-08-02'], amount: 8 }] })
+  }), isoSite.env);
+  const ownerInboxRes = await ownerLinks.inbox();
+  check('owner root keeps 40% of 20 lb carrots (8 lb) on public /chef/s/<token> and in Chef inbox',
+    ownerPublic.ok && ownerPublicBody.sheet.crops[0].weekly[carrotWeek] === 8 && chefSubmitOk.ok &&
+    ownerInboxRes.batches.length === 1 && ownerInboxRes.batches[0].batch.items[0].amount === 8,
+    { weekly: ownerPublicBody.sheet.crops[0]?.weekly[carrotWeek], submit: chefSubmitOk.status, batches: ownerInboxRes.batches.length });
+
+  const sampleToken = 'm'.repeat(43);
+  const meadowChefGets = await Promise.all([
+    ask(isoSite, 'f/meadow/chef/links', { token: meadowTok }),
+    ask(isoSite, 'f/meadow/chef/links/' + sampleToken, {
+      method: 'PUT', token: meadowTok, headers: { 'x-lrf-base': meadowRev },
+      body: JSON.stringify({ sheet: ownerPublicBody.sheet, create: true })
+    }),
+    ask(isoSite, 'f/meadow/chef/links/' + ownerToken, { method: 'DELETE', token: meadowTok }),
+    ask(isoSite, 'f/meadow/chef/requests', { token: meadowTok, headers: { 'x-lrf-base': meadowRev } })
+  ]);
+  const meadowChefKeys = [...isoSite.store.keys()].filter(k => k.startsWith('farms/meadow/chef/'));
+  const unauthKnown = (await ask(isoSite, 'f/meadow/chef/links')).status;
+  const unauthUnset = (await ask(isoSite, 'f/nobody/chef/links')).status;
+  check('friend farm /chef/links* and /chef/requests return 404 without writing bucket keys or disturbing owner links',
+    meadowChefGets.every(res => res.status === 404) && meadowChefKeys.length === 0 &&
+    (await worker.fetch(new Request('https://sync/chef/s/' + ownerToken), isoSite.env)).status === 200 &&
+    unauthKnown === 401 && unauthUnset === 401,
+    { statuses: meadowChefGets.map(x => x.status), meadowChefKeys, unauthKnown, unauthUnset });
+
+  const legacyToken = 'L'.repeat(43);
+  const legacyKey = 'farms/meadow/chef/links/' + legacyToken + '.json';
+  const legacyPut = await isoSite.bucket.put(legacyKey, JSON.stringify(ownerPublicBody.sheet), {
+    customMetadata: { account: 'hb', year: '2027', base: meadowRev },
+    httpMetadata: { contentType: 'application/json' }
+  });
+  const legacyReadBinding = await worker.fetch(new Request('https://sync/f/meadow/chef/s/' + legacyToken), isoSite.env);
+  const legacyReadSite = await ask(isoSite, 'f/meadow/chef/s/' + legacyToken);
+  const legacySubmit = await worker.fetch(new Request('https://sync/f/meadow/chef/s/' + legacyToken + '/batches', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ id: crypto.randomUUID(), version: legacyPut.etag,
+      items: [{ kind: 'amount', row: 'carrots', variant: 'napoli', unit: 'lb', dates: ['2027-08-02'], amount: 8 }] })
+  }), isoSite.env);
+  const legacyAfter = await (await isoSite.bucket.get(legacyKey)).json();
+  check('a pre-existing friend-farm chef link returns 404 on public read and batch submit without modifying it',
+    legacyReadBinding.status === 404 && legacyReadSite.status === 404 && legacySubmit.status === 404 && !legacyAfter._batch,
+    { readBinding: legacyReadBinding.status, readSite: legacyReadSite.status, submit: legacySubmit.status, hasBatch: !!legacyAfter._batch });
+  await isoSite.bucket.delete(legacyKey);
+
+  let friendCalls = 0;
+  const countSend = async () => { friendCalls++; return Response.json({}); };
+  const friendPathLinks = links.connect({
+    state: { plan: carrotPlan, engine: carrotEngine },
+    sync: () => ({ chefBase: () => meadowRev, chefOrigin: () => 'https://chef.example' }),
+    linkService: () => ({ base: 'https://sync.example/f/meadow', key: meadowTok })
+  }, countSend, () => {});
+  let friendInboxFailed = false;
+  let friendManageFailed = false;
+  try { await friendPathLinks.inbox(); } catch (_) { friendInboxFailed = true; }
+  try { await friendPathLinks.manage(carrotPlan.customers[0]); } catch (_) { friendManageFailed = true; }
+  const friendPublishRes = await friendPathLinks.publish();
+  check('cheflinks rejects /f/<slug> friend farm paths even when chefOrigin is present',
+    !friendPathLinks.available() && !friendPathLinks.eligible(carrotPlan.customers[0]) &&
+    friendInboxFailed && friendManageFailed && friendPublishRes === false && friendCalls === 0,
+    { avail: friendPathLinks.available(), friendInboxFailed, friendManageFailed, friendPublishRes, friendCalls });
+
+  const flaggedFriendLinks = links.connect({
+    state: { plan: carrotPlan, engine: carrotEngine },
+    friendsFarm: () => true,
+    sync: () => ({ chefBase: () => ownerRev, chefOrigin: () => 'https://chef.example' }),
+    linkService: () => ({ base: 'https://sync.example', key: ownerTok })
+  }, countSend, () => {});
+  check('cheflinks rejects when app.friendsFarm() is true',
+    !flaggedFriendLinks.available() && !flaggedFriendLinks.eligible(carrotPlan.customers[0]) &&
+    (await flaggedFriendLinks.publish()) === false && friendCalls === 0);
+
+  const noOriginLinks = links.connect({
+    state: { plan: carrotPlan, engine: carrotEngine },
+    friendsFarm: () => false,
+    sync: () => ({ chefBase: () => ownerRev, chefOrigin: () => '' }),
+    linkService: () => ({ base: 'https://sync.example', key: ownerTok })
+  }, countSend, () => {});
+  let noOriginInboxFailed = false;
+  try { await noOriginLinks.inbox(); } catch (_) { noOriginInboxFailed = true; }
+  check('cheflinks stays unavailable when chefOrigin is absent',
+    noOriginLinks.owner() && !noOriginLinks.available() && !noOriginLinks.eligible(carrotPlan.customers[0]) &&
+    noOriginInboxFailed && (await noOriginLinks.publish()) === false && friendCalls === 0);
+
+  const ownerSecondWindow = links.connect({
+    state: { plan: carrotPlan, engine: carrotEngine },
+    friendsFarm: () => false,
+    windowState: () => 'window',
+    sync: () => ({ chefBase: () => null, chefOrigin: () => '' }),
+    linkService: () => ({ base: 'https://sync.example', key: ownerTok })
+  }, countSend, () => {});
+  const friendSecondWindow = links.connect({
+    state: { plan: carrotPlan, engine: carrotEngine },
+    friendsFarm: () => true,
+    windowState: () => 'window',
+    sync: () => ({ chefBase: () => null, chefOrigin: () => '' }),
+    linkService: () => ({ base: 'https://sync.example/f/meadow', key: meadowTok })
+  }, countSend, () => {});
+  check('cheflinks reports owner second window as waiting on another window, never on a friend farm',
+    ownerSecondWindow.owner() && !ownerSecondWindow.available() && /another window.*Use this window instead/.test(ownerSecondWindow.waiting()) &&
+    !friendSecondWindow.owner() && !friendSecondWindow.available() && !/another window/.test(friendSecondWindow.waiting()),
+    { owner: ownerSecondWindow.owner(), ownerMsg: ownerSecondWindow.waiting(), friend: friendSecondWindow.owner(), friendMsg: friendSecondWindow.waiting() });
+  await ownerLink.withdraw();
+}
+
+// ── What was said to Scout, written down (/listen) ──
+{
+  const s = make(), token = (await login(s)).token, runs = [];
+  let heard = { text:'  I picked 8 pounds of tomatoes\n in House A bed 2. ' };
+  s.env.RIVER_AI = { run:async (model, input) => { runs.push([model, input]); if (heard instanceof Error) throw heard; return heard; } };
+  const clip = new Uint8Array(100000).map((_, i) => (i * 7) % 256);
+  const say = (opts = {}, type = 'audio/mp4') => ask(s, 'listen', { method:'POST', token, body:clip, headers:{ 'content-type':type }, ...opts });
+  const used = async () => { const k = [...s.store.keys()].find(k => k.startsWith('river/')); return k ? (await s.bucket.get(k)).json() : 0; };
+  const held = () => [...s.store.keys()].sort().join();
+  const before = held();
+  check('a clip is written down only for the owner, from the planner',
+    (await say({ token:null })).status === 401 && (await say({ origin:'http://localhost:8000' })).status !== 200 &&
+    (await ask(s, 'f/friend/listen', { method:'POST', token, body:clip, headers:{ 'content-type':'audio/mp4' } })).status !== 200 && !runs.length);
+  check('something that is not a recording, an empty one or one over a megabyte is refused before the AI and is not counted',
+    (await say({}, 'application/json')).status === 415 && (await say({}, 'video/mp4')).status === 415 && (await say({ body:new Uint8Array(0) })).status === 413 &&
+    (await say({ body:new Uint8Array(1024 * 1024 + 1) })).status === 413 && !runs.length && (await used()) === 0);
+  let r = await say(), got = await r.json();
+  check('the words come back tidy, and nothing else', r.status === 200 && JSON.stringify(got) === '{"text":"I picked 8 pounds of tomatoes in House A bed 2."}', got);
+  check('Whisper gets the whole clip as it was recorded, and nothing about the farm or the sign-in',
+    /whisper-large-v3-turbo/.test(runs[0][0]) && Buffer.compare(Buffer.from(runs[0][1].audio, 'base64'), Buffer.from(clip)) === 0 &&
+    Object.keys(runs[0][1]).sort().join() === 'audio,language,task,vad_filter');
+  check('the clip and the words are not kept: only the day\'s count is', held().split(',').filter(k => !before.split(',').includes(k)).every(k => k.startsWith('river/requests/')) && (await used()) === 1, held());
+  check('the kinds of clip that phones and browsers make are taken',
+    (await Promise.all(['audio/webm;codecs=opus', 'audio/ogg; codecs=opus', 'audio/mp4;codecs=mp4a.40.2', 'audio/wav'].map(t => say({}, t).then(r => r.status)))).join() === '200,200,200,200');
+  heard = { text:'x'.repeat(481) }; check('words too long for the box are refused, not cut short', (await say()).status === 422);
+  heard = { text:'' }; r = await say(); check('a clip with no voice in it gives no words', r.status === 200 && (await r.json()).text === '');
+  heard = {}; check('an answer that is not words is not passed on', (await say()).status === 502);
+  heard = Error('model offline'); r = await say(); check('Whisper being down is said, and says nothing of why', r.status === 502 && !/offline/.test(await r.text()));
+  heard = { text:'Hello' };
+  const key = [...s.store.keys()].find(k => k.startsWith('river/'));
+  await s.bucket.put(key, '59');
+  const last = (await Promise.all([say(), say()])).map(r => r.status).sort().join();
+  const asked = runs.length;
+  check('speaking and asking share one daily limit: the last call goes once, then both are refused', last === '200,429' && (await say()).status === 429 &&
+    (await ask(s, 'river', { method:'POST', token, body:'{"text":"Where is bed 2?"}' })).status === 429 && runs.length === asked, last);
+  check('without the AI bound it says so', (await say({ e:{ ...s.env, RIVER_AI:undefined } })).status === 503);
 }
 
 // ── Scout's questions (/river) ──
 const SAYS = (answer, topic = 'map') => ({ action:'answer', look:'none', name:'', day:'', topic, answer });
 const LOOKS = (look, name, day = '') => ({ action:'look', look, name, day, topic:'map', answer:'' });
+// Claude's reply as Cloudflare hands it over: a thinking block first, then the words
+const SONNET = 'anthropic/claude-sonnet-5.6', OLDER = '@cf/openai/gpt-oss-120b';
+const CLAUDE = (said, stop_reason = 'end_turn') => ({ type:'message', role:'assistant', stop_reason, content:[{ type:'thinking', thinking:'{"not":"this"}', signature:'x' },
+  { type:'text', text:typeof said === 'string' ? said : JSON.stringify(said) }] });
 const BED = { kind:'bed', asked:'House A bed 2', place:'House A bed 2', day:'Jun 27, 2027', plantings:[{ crop:'Tomato', variety:'Ember Field', place:'House A bed 2', plants:64, plantOut:'Apr 3, 2027', firstPick:'Jun 18, 2027', lastPick:'Jul 1, 2027' }] };
 {
   const s = make(), token = (await login(s)).token, calls = [];
   let response = SAYS('Which seedlings?', 'nursery');
-  s.env.RIVER_AI = { run:async (_, input) => { calls.push(input); return { response }; } };
+  s.env.RIVER_AI = { run:async (model, input) => { if (model !== SONNET) return { response }; calls.push(input); return CLAUDE(response); } };
   const go = (data = { text:'Seedling help', today:'2027-06-27', reads:[] }, opts = {}) =>
     ask(s, 'river', { method:'POST', token, body:JSON.stringify(data), ...opts });
   const with_ = (reads, more = {}) => go({ text:'What is in House A bed 2?', today:'2027-06-27', reads, ...more });
@@ -1160,11 +1366,11 @@ const BED = { kind:'bed', asked:'House A bed 2', place:'House A bed 2', day:'Jun
   check('an authenticated planner can discover the opt-in service', (await (await ask(s,'state',{token})).json()).river === true);
   const result = await go();
   check('the model receives only static instructions, the submitted text and the day',
-    result.ok && (await result.json()).topic === 'nursery' && calls[0].messages.length === 2 &&
-    calls[0].messages[1].content === JSON.stringify({ question:'Seedling help', today:'2027-06-27', records:[] }) && !JSON.stringify(calls).includes(token));
+    result.ok && (await result.json()).topic === 'nursery' && calls[0].messages.length === 1 &&
+    calls[0].messages[0].content === JSON.stringify({ question:'Seedling help', today:'2027-06-27', records:[] }) && !JSON.stringify(calls).includes(token));
   response = LOOKS('bed', 'House A bed 2');
   let got = await (await with_([])).json();
-  check('the AI may ask for one record, by kind, name and day', JSON.stringify(got) === '{"look":{"kind":"bed","name":"House A bed 2","day":""}}', got);
+  check('the AI may ask for one record, by kind, name and day', JSON.stringify(got) === '{"look":{"kind":"bed","name":"House A bed 2","day":""},"model":"claude-sonnet-5.6"}', got);
   response = SAYS('Ember Field tomatoes, 64 plants, to pick until Jul 1.');
   got = await (await with_([BED])).json();
   check('an answer whose figures are all in the record is passed on', got.answer === response.answer, got);
@@ -1188,11 +1394,11 @@ const BED = { kind:'bed', asked:'House A bed 2', place:'House A bed 2', day:'Jun
   response = LOOKS('orders', 'this week');
   check('a look-up that is not on the list is refused', (await with_([])).status === 502);
   response = LOOKS('bed', 'House A bed 3');
-  check('no more look-ups after the last turn', (await with_([BED], { last:true })).status === 502 && calls.at(-1).response_format.json_schema.properties.action.enum.join() === 'answer');
+  check('no more look-ups after the last turn', (await with_([BED], { last:true })).status === 502 && calls.at(-1).output_config.format.schema.properties.action.enum.join() === 'answer');
   // a page from before the look-ups sends the words alone
   response = SAYS('Open Map.');
   got = await go({ text:'Where is the map?' });
-  check('an older page still gets a plain answer', got.ok && JSON.stringify(await got.json()) === '{"topic":"map","answer":"Open Map."}' && calls.at(-1).messages[1].content === 'Where is the map?');
+  check('an older page still gets a plain answer', got.ok && JSON.stringify(await got.json()) === '{"topic":"map","answer":"Open Map.","model":"claude-sonnet-5.6"}' && calls.at(-1).messages[0].content === 'Where is the map?');
   response = { ...response, plantingId:1 };
   check('an invented action argument is refused', (await go()).status === 502);
   response = SAYS('Done.', 'runPump');
@@ -1210,10 +1416,71 @@ const BED = { kind:'bed', asked:'House A bed 2', place:'House A bed 2', day:'Jun
   check('the status page says whether Scout\'s AI is bound', /RIVER_AI: yes/.test(await (await ask(s, '')).text()) && /RIVER_AI: no/.test(await (await ask(make(), '')).text()));
 }
 {
+  // Claude Sonnet first, the older AI when it cannot answer (#1131)
+  const s = make(), token = (await login(s)).token, runs = [];
+  let sonnet, older = { response:SAYS('From the older one.') };
+  const give = x => { if (x instanceof Error) throw x; return x; };
+  s.env.RIVER_AI = { run:async (...a) => { runs.push(a); return give(a[0] === SONNET ? await sonnet : older); } };
+  const go = async (answer, back) => {
+    sonnet = answer; if (back !== undefined) older = back; runs.length = 0;
+    const r = await ask(s, 'river', { method:'POST', token, body:JSON.stringify({ text:'What is in House A bed 2?', today:'2027-06-27', reads:[BED] }) });
+    return { status:r.status, ...await r.json(), asked:runs.map(x => x[0]).join() };
+  };
+  const used = async () => (await s.bucket.get([...s.store.keys()].find(k => k.startsWith('river/')))).json();
+  let r = await go(CLAUDE(SAYS('Ember Field, 64 plants.')));
+  const [model, input, options] = runs[0];
+  check('Claude Sonnet is asked once, and a reply that opens with its thinking is read', r.answer === 'Ember Field, 64 plants.' && r.model === 'claude-sonnet-5.6' && !r.first && r.asked === SONNET, r);
+  check('Sonnet is sent the instructions, the question and its records, and no field it refuses', model === SONNET &&
+    Object.keys(input).sort().join() === 'max_tokens,messages,output_config,system' && input.output_config.effort === 'low' && input.max_tokens >= 1900 &&
+    JSON.stringify(input.messages) === JSON.stringify([{ role:'user', content:JSON.stringify({ question:'What is in House A bed 2?', today:'2027-06-27', records:[BED] }) }]) && !JSON.stringify(input).includes(token), input);
+  check('it goes through the gateway named scout, unlogged and never from a cache', JSON.stringify(options) === '{"gateway":{"id":"scout","collectLog":false,"skipCache":true}}', options);
+  r = await go(CLAUDE(SAYS('Ember Field, about 70 plants.')));
+  check('a figure Sonnet made up is held back, and is not asked of the other AI', !/70/.test(r.answer) && r.held.join() === '70' && /isn’t in your records/.test(r.answer) && r.asked === SONNET, r);
+  const before = await used(), wrong = [];
+  const cases = { credits:Error('402: Insufficient wholesale credits'), budget:Error('2045: Spend limit exceeded: $25 per 30 days'), 'error 7003':Error('7003: User Input Error, secret-ish words'), error:Error('gone'), cut:CLAUDE('{"action":"ans', 'max_tokens'),
+    stopped:CLAUDE('', 'schema_enforcement_failed'), unread:CLAUDE('Open Map.'), shape:CLAUDE({ ...SAYS('Hi.'), run:'pump' }), long:CLAUDE(SAYS('x'.repeat(481))), look:CLAUDE(LOOKS('orders', 'this week')) };
+  for (const [why, reply] of Object.entries(cases)) {
+    const a = await go(reply);
+    if (a.answer !== 'From the older one.' || a.model !== 'gpt-oss-120b' || a.first !== why || a.asked !== SONNET + ',' + OLDER || /secret/.test(JSON.stringify(a))) wrong.push([why, a]);
+  }
+  check('no credits, an error or a reply that cannot be used: the older AI is asked once and says so', !wrong.length, wrong);
+  check('and each is one of the day\'s calls, not two', (await used()) - before === Object.keys(cases).length, [before, await used()]);
+  r = await go({ error:{ code:402, message:'Insufficient wholesale credits' } });
+  check('an error handed back instead of thrown is read the same way', r.first === 'credits' && r.model === 'gpt-oss-120b', r);
+  r = await go(CLAUDE('', 'refusal'));
+  check('a refusal stands: the other AI is not asked', r.status === 200 && r.asked === SONNET && r.model === 'claude-sonnet-5.6' && /can’t answer/.test(r.answer), r);
+  const wait = globalThis.setTimeout; let given = 0;
+  globalThis.setTimeout = (f, ms) => { given = ms; return wait(f, 0); };
+  r = await go(new Promise(() => {}));
+  globalThis.setTimeout = wait;
+  check('a slow Sonnet is given twenty seconds, then the older AI answers', given === 20000 && r.first === 'slow' && r.answer === 'From the older one.', [given, r]);
+  runs.length = 0;
+  r = await ask(s, 'river', { method:'POST', token, body:JSON.stringify({ text:'What is in House A bed 2?', today:'2027-06-27', reads:[BED], older:true }) });
+  check('later in a question Sonnet was slow on, only the older AI is asked', runs.map(x => x[0]).join() === OLDER && (await r.json()).first === 'slow', runs.length);
+  r = await go(Error('402'), Error('down'));
+  check('with both out, it says so', r.status === 502 && r.asked === SONNET + ',' + OLDER, r);
+}
+{
+  // the days of a pick, however they are said (#1076)
+  const s = make(), token = (await login(s)).token;
+  const two = { ...BED, plantings:[['Ember Field', 'Jul 21, 2027'], ['Sable Sprite', 'Jul 22, 2027']].map(([variety, firstPick]) => ({ variety, firstPick, plants:64, plantOut:'May 12, 2027' })) };
+  const said = async answer => {
+    s.env.RIVER_AI = { run:async () => CLAUDE(SAYS(answer)) };
+    return (await (await ask(s, 'river', { method:'POST', token, body:JSON.stringify({ text:'When is it ready?', today:'2027-06-27', reads:[two] }) })).json()).answer === answer;
+  };
+  const lost = [], through = [];
+  for (const a of ['Ready July 21–22.', 'Ready July 21-22 in House A.', 'Between July 21 and 22, 2027.', 'From 21 July.', 'The 21st and 22nd of July 2027.', 'July 21 and 22 for the two varieties.', 'July 21st and the 22nd.', 'July 21 and 22, 2027 in House A.', 'Ready Jul\u202f21,\u00a02027.', 'Jul\u202f21\u2011Jul\u202f22.'])
+    if (!await said(a)) lost.push(a);
+  check('a range of days and a day-first date pass when each day is in the records', !lost.length, lost);
+  for (const a of ['Ready July 21–25.', 'Ready July 20 to 22.', 'Ready 23 July.', 'July 21 and 22 plants.', 'July 21 and 22 on order.', 'July 21, 22% humidity.', 'July 21 and 22.5 lb.', 'About 12 may be ready.', 'Pick 22 lb by July 21.', 'Space the 21 marigolds.', 'Ready 21 August.', 'Sow on 22 July, 1500 seeds.', 'July 22, 1500 seeds.', 'July 21 and 22, 1500.', 'Ready July 21, 2026.', 'July 21 and 22\u202fplants.', 'Ready Jul\u202f25.'])
+    if (await said(a)) through.push(a);
+  check('a day that is not in the records is held back, and so is a count or an amount that only matches a day', !through.length, through);
+}
+{
   // Both devices read the same count before either writes: the bucket, not the reading, has to settle who gets the slot.
   const s = make(), token = (await login(s)).token;
   let answered = 0;
-  s.env.RIVER_AI = { run:async () => { answered++; return { response:SAYS('Open Map.') }; } };
+  s.env.RIVER_AI = { run:async () => { answered++; return CLAUDE(SAYS('Open Map.')); } };
   const go = () => ask(s, 'river', { method:'POST', token, body:'{"text":"Where is bed 2?"}' });
   await go();
   const used = [...s.store.keys()].find(k => k.startsWith('river/'));

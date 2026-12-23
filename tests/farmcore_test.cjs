@@ -2301,5 +2301,253 @@ t('soilWaterForward (#800): reads FAO-56 daily balance forward with forecast rai
   assert.strictEqual(withExtra.daily[1].minutes, 0);
   assert.strictEqual(withExtra.level, 60);
 });
+
+t('walk problems (#1087 expected example, House A, June 28): thrips and septoria add scouting tasks without moving air, water or the move; wilt adds one task and leaves bed 2 water alone; legacy pests stays', () => {
+  const occ = F.units(eng, A, JUN28).climate.occupants;
+  const cherry = occ.find(o => F.moveCropOf(eng, o) === 'cherry');
+  assert.ok(cherry, 'House A has a cherry tomato planting on June 28');
+  const fullBeds = bedsOfMoveCrop(eng, A, 'tomato', JUN28);
+  const bed2 = fullBeds.find(id => id === 'house-a-2') || fullBeds[0];
+  const bed3 = fullBeds.find(id => id === 'house-a-3') || fullBeds[fullBeds.length - 1];
+  const zoned = withWater({
+    zones: {
+      'z-ha-b2': { id: 'z-ha-b2', gardenId: A, name: 'House A bed 2', beds: [bed2] },
+      'z-ha-rest': { id: 'z-ha-rest', gardenId: A, name: 'House A rest', beds: [...new Set(occ.map(o => o.bedId))].filter(id => id !== bed2) }
+    }
+  });
+  const prev = walkFor(zoned, A, JUN21, { tomato: { headScale: 1 }, cherry: { headScale: 0 } });
+  const baseWalk = walkFor(zoned, A, JUN28, { tomato: { headScale: 1 }, cherry: { headScale: 0 } });
+  const weekForecast = {
+    sun: 0.5,
+    days: [
+      { date: JUN28, light: 'mixed', highF: 78 },
+      { date: '2027-06-29', light: 'dull', highF: 74 },
+      { date: '2027-06-30', light: 'mixed', highF: 80 },
+      { date: JUL01, light: 'bright', highF: 84 }
+    ]
+  };
+  const common = {
+    engine: zoned,
+    gardenId: A,
+    date: JUN28,
+    checkins: [prev],
+    state: { lastCheckin: JUN21 },
+    houseAir: { highF: 82 },
+    forecast: weekForecast,
+    referenceMinutes: { 'z-ha-b2': 40, 'z-ha-rest': 40 }
+  };
+
+  const bare = F.weekPlan({ ...common, checkin: { ...baseWalk, problems: [] } });
+  const withThripsSeptoria = F.weekPlan({
+    ...common,
+    checkin: {
+      ...baseWalk,
+      problems: [
+        { code: 'thrips', plantingId: cherry.plantingId, bedId: cherry.bedId, severity: 'few' },
+        { code: 'septoria', bedId: bed3, severity: 'patches' }
+      ]
+    }
+  });
+  const scoutTasks = withThripsSeptoria.tasks.filter(x => x.kind === 'scout');
+  assert.strictEqual(scoutTasks.length, 2, JSON.stringify(scoutTasks));
+  assert.strictEqual(scoutTasks.find(x => x.code === 'thrips').urgent, false);
+  assert.strictEqual(scoutTasks.find(x => x.code === 'septoria').urgent, true);
+  assert.deepStrictEqual(withThripsSeptoria.rows.climate, bare.rows.climate);
+  assert.deepStrictEqual(withThripsSeptoria.rows.water, bare.rows.water);
+  assert.deepStrictEqual(withThripsSeptoria.move, bare.move);
+
+  const withWilt = F.weekPlan({
+    ...common,
+    checkin: {
+      ...baseWalk,
+      problems: [{ code: 'wilt', bedId: bed2, severity: 'few' }]
+    }
+  });
+  const wiltTasks = withWilt.tasks.filter(x => x.code === 'wilt');
+  assert.strictEqual(wiltTasks.length, 1);
+  assert.strictEqual(wiltTasks[0].kind, 'problem');
+  assert.deepStrictEqual(
+    withWilt.rows.water.find(z => z.unitId === 'z-ha-b2'),
+    bare.rows.water.find(z => z.unitId === 'z-ha-b2')
+  );
+  assert.deepStrictEqual(withWilt.rows.climate, bare.rows.climate);
+  assert.deepStrictEqual(withWilt.move, bare.move);
+
+  // Legacy 'pests' walk still reads as before
+  const legacy = F.problemSignals([{ code: 'pests', severity: 'few' }]);
+  assert.strictEqual(legacy.tasks.length, 1);
+  assert.strictEqual(legacy.tasks[0].kind, 'scout');
+  assert.strictEqual(legacy.followUps[0].code, 'pests');
+});
+
+t('walk feeding signs and fruit troubles (#1088 expected example, House A, June 28): kDef adds one tissue-sample task and leaves Dosatron ratio, ppm and move unchanged; blossomDrop rules out More fruit', () => {
+  const occ = F.units(eng, A, JUN28).climate.occupants;
+  const bed2 = occ.find(o => o.bedId === 'house-a-2') || occ[0];
+  const fullBeds = bedsOfMoveCrop(eng, A, 'tomato', JUN28);
+  const allABeds = [...new Set(occ.map(o => o.bedId))];
+  const fedEng = withWater({
+    zones: { 'z-ha-1': { id: 'z-ha-1', gardenId: A, name: 'House A', beds: allABeds } },
+    cropTargets: { tomato_in_ground: { feedMin: 2.0, feedMax: 3.0 } },
+    fedBy: { [`garden:${A}`]: 'd1' },
+    dosatrons: {
+      d1: {
+        id: 'd1',
+        name: 'House A feed',
+        ratio: 100,
+        ec: 2.2,
+        tanks: { a: { gallons: 5, pounds: 4 } }
+      }
+    }
+  });
+  const prev = walkFor(fedEng, A, JUN21, { tomato: { headScale: 1 }, cherry: { headScale: 0 } });
+  const baseWalk = walkFor(fedEng, A, JUN28, { tomato: { headScale: 1 }, cherry: { headScale: 0 } });
+  const feedId = F.units(fedEng, A, JUN28).feeds[0].id;
+  assert.strictEqual(feedId, 'd1');
+  const common = {
+    engine: fedEng,
+    gardenId: A,
+    date: JUN28,
+    links: { [A]: { method: 'bag' } },
+    levers: ['climate', 'water', 'feed'],
+    last: { lever: 'water', direction: 'fruit', answered: false },
+    checkins: [prev],
+    state: { lastCheckin: JUN21 },
+    houseAir: { highF: 82 },
+    forecast: { sun: 0.5 },
+    feedWeek: { [feedId]: { ppmAtEtc: 150, etcIn: 1, plannedIn: 1, ppmNow: 150, ratioNow: 100 } }
+  };
+
+  const bare = F.weekPlan({ ...common, checkin: { ...baseWalk, problems: [] } });
+  assert.strictEqual(bare.rows.feed[0].status, 'ok');
+  assert.deepStrictEqual([bare.rows.feed[0].hold.ratio, bare.rows.feed[0].hold.ppm], [100, 150]);
+  const withK = F.weekPlan({
+    ...common,
+    checkin: {
+      ...baseWalk,
+      problems: [{ code: 'kDef', plantingId: bed2.plantingId, bedId: bed2.bedId, severity: 'patches' }]
+    }
+  });
+  const kTasks = withK.tasks.filter(x => x.code === 'kDef');
+  assert.strictEqual(kTasks.length, 1);
+  assert.strictEqual(kTasks[0].text, 'Take a tissue sample.');
+  assert.deepStrictEqual(withK.rows.feed, bare.rows.feed);
+  assert.deepStrictEqual(withK.move, bare.move);
+  assert.strictEqual(withK.tasks.some(x => x.kind === 'lab' && /potassium/i.test(x.text)), false);
+
+  const withDrop = F.weekPlan({
+    ...common,
+    checkin: {
+      ...baseWalk,
+      problems: [{ code: 'blossomDrop', bedId: fullBeds[0], severity: 'few' }]
+    }
+  });
+  const moreBare = bare.move.ways.find(w => w.id === 'more');
+  const moreDrop = withDrop.move.ways.find(w => w.id === 'more');
+  assert.strictEqual(moreBare.ruledOut, '');
+  assert.strictEqual(moreDrop.ruledOut, 'Blossoms are dropping. Keep every fruit that sets.');
+  assert.deepStrictEqual(withDrop.rows.feed, bare.rows.feed);
+  assert.deepStrictEqual(withDrop.rows.climate, bare.rows.climate);
+  assert.deepStrictEqual(withDrop.rows.water, bare.rows.water);
+});
+t('leaf disease jobs (#1112 expected example, House B, June 28): Remove affected leaves runs only for the crop with a flagged leaf disease, never for pests or non-leaf diseases, and an uncropped old find keeps house-wide allowed crops', () => {
+  const occB = F.units(eng, B, JUN28).climate.occupants;
+  const cuke = occB.find(o => o.crop === 'cucumber');
+  const pep = occB.find(o => o.crop === 'pepper');
+  const basil = occB.find(o => o.crop === null);
+  assert.ok(cuke && pep && basil, 'House B holds cucumber, pepper and an unprofiled crop on June 28');
+
+  const baseWalkB = walkFor(eng, B, JUN28, { cucumber: { headScale: 0 }, pepper: { headScale: 0 } });
+  const runB = problems => F.weekPlan({
+    engine: eng,
+    gardenId: B,
+    date: JUN28,
+    checkin: { ...baseWalkB, problems },
+    state: { lastCheckin: JUN21 },
+    forecast: { sun: 0.5 }
+  });
+
+  // Expected example: thrips on peppers + powderyMildew on cucumbers, few each -> removeAffected once on cucumber only; both keep scout tasks
+  const ex = runB([
+    { code: 'thrips', plantingId: pep.plantingId, bedId: pep.bedId, severity: 'few' },
+    { code: 'powderyMildew', plantingId: cuke.plantingId, bedId: cuke.bedId, severity: 'few' }
+  ]);
+  const exRemove = ex.jobs.filter(j => j.id === 'removeAffected');
+  assert.deepStrictEqual(exRemove.map(j => j.crop), ['cucumber']);
+  assert.strictEqual(exRemove[0].label, 'Remove affected leaves');
+  const exScout = ex.tasks.filter(x => x.kind === 'scout');
+  assert.deepStrictEqual(exScout.map(x => x.code).sort(), ['powderyMildew', 'thrips']);
+  assert.strictEqual(exScout.find(x => x.code === 'thrips').text, F.PROBLEMS.thrips.signals.task);
+  assert.strictEqual(exScout.find(x => x.code === 'thrips').urgent, false);
+  assert.strictEqual(exScout.find(x => x.code === 'powderyMildew').text, F.PROBLEMS.powderyMildew.signals.task);
+  assert.strictEqual(exScout.find(x => x.code === 'powderyMildew').urgent, false);
+  assert.deepStrictEqual(ex.problems.followUps.map(f => f.code).sort(), ['powderyMildew', 'thrips']);
+
+  // Pests alone (legacy 'pests' and named pests) never suggest removeAffected, while keeping scout tasks and follow-ups
+  const occA = F.units(eng, A, JUN28).climate.occupants;
+  const tom = occA.find(o => o.crop === 'tomato');
+  const tomWalk = walkFor(eng, A, JUN28, { tomato: { headScale: 0 }, cherry: { headScale: 0 } });
+  for (const pestCode of ['pests', 'thrips', 'aphids', 'mites', 'whitefly', 'russetMites', 'broadMites', 'leafminers', 'caterpillars', 'fungusGnats']) {
+    const w = F.weekPlan({
+      engine: eng,
+      gardenId: A,
+      date: JUN28,
+      checkin: { ...tomWalk, problems: [{ code: pestCode, plantingId: tom.plantingId, severity: 'few' }] },
+      state: { lastCheckin: JUN21 },
+      forecast: { sun: 0.5 }
+    });
+    assert.deepStrictEqual(w.jobs.filter(j => j.id === 'removeAffected'), [], `${pestCode} must not suggest removeAffected`);
+    assert.strictEqual(w.tasks.filter(x => x.kind === 'scout' && x.code === pestCode).length, 1, `${pestCode} keeps its scout task`);
+  }
+
+  // Non-leaf diseases never suggest removeAffected, while keeping their tasks, urgency, follow-ups and air/soil signals
+  const nonLeafDiseases = [
+    'grayMold', 'grayMoldFruit', 'ghostSpot', 'gummyStem', 'pith', 'rootRot',
+    'bacterialCanker', 'tswv', 'lateBlight', 'bacterial', 'bactSpeck', 'bactSpot', 'angularLeafSpot'
+  ];
+  for (const code of nonLeafDiseases) {
+    const sig = F.problemSignals([{ code, crop: 'tomato', severity: 'patches' }]);
+    const jobs = F.cropWork({ read: { crops: [{ crop: 'tomato' }, { crop: 'cucumber' }, { crop: 'pepper' }] }, state: {}, flags: [], problems: sig });
+    assert.deepStrictEqual(jobs.filter(j => j.id === 'removeAffected'), [], `${code} must not suggest removeAffected`);
+    assert.strictEqual(sig.tasks.length, 1, `${code} keeps its scout task`);
+    assert.strictEqual(sig.tasks[0].kind, 'scout');
+    assert.strictEqual(sig.tasks[0].urgent, true);
+  }
+  const gm = F.problemSignals([{ code: 'grayMold', crop: 'tomato', severity: 'patches' }]);
+  assert.deepStrictEqual([gm.airDrier, gm.noLater, gm.leafDiseases, gm.leafDiseaseAny], [true, true, [], false]);
+  assert.strictEqual(gm.tasks[0].text, 'Remove affected leaves; scout again in 3 days.');
+  assert.strictEqual(gm.followUps[0].ask, 'Is the botrytis spreading?');
+
+  // Each of the five flagged leaf diseases triggers removeAffected only on the crop that has it
+  for (const [code, crop] of [['leafMold', 'tomato'], ['septoria', 'tomato'], ['earlyBlight', 'tomato'], ['downyMildew', 'cucumber'], ['powderyMildew', 'pepper']]) {
+    const sig = F.problemSignals([{ code, crop, severity: 'few' }]);
+    const jobs = F.cropWork({ read: { crops: [{ crop: 'tomato' }, { crop: 'cucumber' }, { crop: 'pepper' }] }, state: {}, flags: [], problems: sig });
+    assert.deepStrictEqual(jobs.filter(j => j.id === 'removeAffected').map(j => j.crop), [crop], `${code} on ${crop} only`);
+  }
+  const dm = F.problemSignals([{ code: 'downyMildew', crop: 'cucumber', severity: 'few' }]);
+  assert.deepStrictEqual([dm.airDrier, dm.noLater], [true, true]);
+
+  // An old find with no crop keeps removeAffected for every crop in the house that the job allows
+  const oldB = runB([{ code: 'powderyMildew', bedId: cuke.bedId, severity: 'few' }]);
+  assert.deepStrictEqual(oldB.jobs.filter(j => j.id === 'removeAffected').map(j => j.crop).sort(), ['cucumber', 'pepper']);
+  const oldDirect = F.cropWork({
+    read: { crops: [{ crop: 'tomato' }, { crop: 'cucumber' }, { crop: 'pepper' }] },
+    state: {},
+    flags: [],
+    problems: F.problemSignals([{ code: 'leafMold', severity: 'few' }])
+  });
+  assert.deepStrictEqual(oldDirect.filter(j => j.id === 'removeAffected').map(j => j.crop).sort(), ['cucumber', 'pepper', 'tomato']);
+
+  // A leaf disease on an unprofiled crop (basil) does not spill removeAffected onto cucumbers or peppers
+  const onBasil = runB([{ code: 'powderyMildew', plantingId: basil.plantingId, bedId: basil.bedId, severity: 'few' }]);
+  assert.deepStrictEqual(onBasil.jobs.filter(j => j.id === 'removeAffected'), []);
+  assert.strictEqual(onBasil.tasks.filter(x => x.kind === 'scout' && x.code === 'powderyMildew').length, 1);
+
+  // An uncropped pest alongside a cropped leaf disease still limits removeAffected to the crop with the leaf disease
+  const mixed = runB([
+    { code: 'thrips', severity: 'few' },
+    { code: 'powderyMildew', plantingId: cuke.plantingId, severity: 'few' }
+  ]);
+  assert.deepStrictEqual(mixed.jobs.filter(j => j.id === 'removeAffected').map(j => j.crop), ['cucumber']);
+});
 finished = true;
 

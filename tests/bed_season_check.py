@@ -420,7 +420,9 @@ def run_surface(context, floating):
     # harvest (#152, the running review)
     harvested = page.evaluate("""id => { const a = LRFApp, p = a.state.engine.planting(id), x = (a.harvestProducts(p) || [])[0];
       if (!x) return null;
-      const ok = a.recordHarvest({ id: 'h-check-152', plantingId: id, thing: x.thing, unit: x.unit, date: a.today(), marketable: 10, culls: 1 });
+      // put in as a record already in the plan: the page's own clock is before the sample's season, when no pick can be recorded (#742)
+      const ok = a.commit('Record harvest', [{ kind: 'own', key: 'harvestEntries', before: a.state.plan.lrfNext?.harvestEntries || null, after: [...a.harvestEntries(),
+        { id: 'h-check-152', plantingId: id, cropId: p.cropId, date: a.today(), name: x.name, unit: x.unit, thing: x.thing, space: '', marketable: 10, culls: 1 }] }]);
       return ok === false ? null : a.harvestEntries().filter(h => h.plantingId === id).length; }""", sample["id"])
     with_harvest = key()
     page.locator(item(sample["id"])).locator(hook("bed-planting-remove")).click()

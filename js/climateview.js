@@ -29,13 +29,12 @@
   // ── what was read ──
   const blank = () => ({ status: null, statusAt: 0, now: null, hours: {}, hoursAt: {}, night: {}, settings: {}, weather: null, weatherAt: 0, error: null, at: 0 });
   let live = blank(), asked = 0, busy = false, signIn = '', timer = 0, tick = 0;
-  /** The owner's record of each house, its gas by the heater's size where he has written down another. */
+  /** What the plan has of the houses' equipment (#1046). */
+  const saved = () => (App.state.plan.lrfNext || {}).houses;
+  /** The houses the controller has, each as its record stands: the start with what the plan has over it. */
   function records() {
     if (!live.status || live.status.configured !== true) return null;
-    return root.LRFHousesData.map(r => {
-      const { btu } = OWNED.at(r.id).heater || {};
-      return btu && r.gas ? { ...r, gas: { ...r.gas, thermsPerHour: btu / 100000 } } : r;   // a therm is 100,000 Btu
-    });
+    return root.LRFHouseControls.records(root.LRFHousesData.filter(r => !r.offController), saved());
   }
   const get = path => Service.ask(path, { what: WHAT });
   /** A day's hours are asked for again only while they can still change: today's when a house has been read since, and a past day's until it was asked for after that day was over. */
@@ -80,6 +79,7 @@
     if (key !== signIn) {
       signIn = key;
       live = blank();
+      if (SEASON) SEASON.forget();
       asked += 1;
       busy = false;
     }
@@ -141,11 +141,12 @@
   const arrow = (id, way, label) => `<button type="button" class="icon-btn" id="${id}" aria-label="${label}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="${ARROW[way]}"/></svg></button>`;
   const FRAME = `
     <header class="cl-head" id="clHead">
-      <div class="cl-title"><button type="button" class="btn" id="clBack" data-hook="climate-back" hidden>Back to Tasks</button><h2>Climate</h2><span id="clHelp"></span><div class="seg" id="clViews" role="group" aria-label="Open a greenhouse"></div></div>
+      <div class="cl-title"><button type="button" class="btn" id="clBack" data-hook="climate-back" hidden>Back to Tasks</button><h2>Climate</h2><span id="clHelp"></span><div class="seg" id="clViews" role="group" aria-label="Open a greenhouse"></div><div class="seg" id="clPages" role="group" aria-label="What to show"><button type="button" data-page="now" data-hook="climate-page-now">Now</button><button type="button" data-page="season" data-hook="climate-page-season">Season</button></div></div>
       <button type="button" class="btn quiet cl-read" id="clRead" data-hook="climate-read" title="When the greenhouses were last read. Press to look again."><i class="cl-dot" id="clReadDot"></i><span id="clReadT" role="status"></span></button>
     </header>
     <div class="cl-desk" id="clDesk">
       <div class="card cl-note" id="clNote" role="status" data-hook="climate-note" hidden><span id="clNoteT"></span><button type="button" class="btn" id="clNoteB" hidden></button></div>
+      <div class="cs" id="clSeason" aria-label="Last season, and the next" hidden></div>
       <div class="cl-all" id="clAll" hidden>
         <section class="card cl-brief" id="clBrief" aria-label="What matters most now" data-hook="climate-headline"></section>
         <div class="card cl-figs" id="clFigs" role="group" aria-label="The farm’s figures"></div>
@@ -216,25 +217,35 @@
       caution: h => BOARD.caution(h),
       piloted: h => BOARD.piloted(h),
       elsewhere: () => !!CD.id && CD.tab === 'controls' && !!houseOf(CD.id).settings,   // that page has the change's button at its foot
-      /* a set point stepped and not sent is drawn on the day's chart, which is brought into sight at the first step */
+      /* a set point stepped and not sent is drawn on the day's chart, which is brought into sight at the first step; not on a phone, where that takes the step and its Send off the screen */
       changed(h, first) {
         if (CD.id !== h.id || CD.tab !== 'reads') return;
         fillDay(h);
-        if (first) CD.dBox.closest('.cl-blk').scrollIntoView({ block: 'nearest', behavior: RM.matches ? 'auto' : 'smooth' });
+        if (first && !matchMedia('(max-width: 720px)').matches) CD.dBox.closest('.cl-blk').scrollIntoView({ block: 'nearest', behavior: RM.matches ? 'auto' : 'smooth' });
       }
     });
-    /* what is said of a house's equipment is read by everything that draws it, at once */
-    const heed = () => setTimeout(render);
+    SEASON = root.LRFClimateSeason.start({
+      host: $('#clSeason'),
+      ask: get,
+      App,
+      names: () => Object.fromEntries(records().map(h => [h.id, viewName(h)])),
+      tomatoes: day => records().filter(h => growsTomatoes(viewName(h), day)).map(h => h.id),
+      today: () => H.dates(Date.now()).at(-1),
+      stamp,
+      onShow() {
+        closeHouse(true);
+        render();
+      }
+    });
+    for (const b of $('#clPages').children) b.addEventListener('click', () => SEASON.show(b.dataset.page === 'season'));
     GEAR = root.LRFClimateGear.start({
       houseOf,
       gear: h => h.gear,
       put(id, kind, fields) {
-        OWNED.put(id, kind, { ...OWNED.at(id)[kind], ...fields });
-        heed();
+        sayOf(id, r => root.LRFHouseControls.putThing(r, (saved() || {})[id], kind, fields, stamp()));
       },
-      free(id, output) {
-        FREED.put(id, output, true);
-        heed();
+      free(id, output, kind) {
+        sayOf(id, r => root.LRFHouseControls.freeOutput(r, (saved() || {})[id], output, kind, stamp()));
       },
       runner: (h, key) => (h.settings && h.settings.run && !SET.look(h) ? BOARD.runner(h, { id: key, kind: key[0] === 'h' ? 'heat' : 'cool', keys: [key], name: root.LRFHouseControls.CODE[key] }, () => turnTo('controls')) : null)
     });
@@ -282,7 +293,8 @@
   let SET = null;           // what is changed and not yet sent, and a house's set points in their block (js/climateset.js)
   let BOARD = null;         // the panel of switches, and an open house's controls (js/climateboard.js)
   let GEAR = null;          // what stands in a house, on its Equipment page (js/climategear.js)
-  /* small notes by house, kept in this browser until they have a place in the plan: what stands in it, what is joined to nothing, the day to be reminded of an output left off, and the switches put away */
+  /* small notes by house, kept in this browser: the day to be reminded of an output left off, and the switches put away. What stands in a house
+   * and what is joined to nothing were kept here too until the plan had a place for them: takeIn() moves them there. */
   const notes = key => {
     let mem = {};
     try {
@@ -292,6 +304,7 @@
     }
     return {
       at: id => mem[id] || {},
+      all: () => mem,
       put(id, output, what) {
         mem = { ...mem, [id]: { ...mem[id], [output]: what } };
         try {
@@ -299,30 +312,41 @@
         } catch {
           /* a browser that keeps nothing: known until the page is closed */
         }
+      },
+      drop() {
+        mem = {};
+        try {
+          localStorage.removeItem(key);
+        } catch {
+          /* kept: the plan holds it now, and what the plan holds is not written over */
+        }
       }
     };
   };
   const OWNED = notes('lrf-next:climate-equipment'), FREED = notes('lrf-next:climate-free-outputs'), LEFT = notes('lrf-next:climate-left-off'), HIDDEN = notes('lrf-next:climate-hidden');
-  /** What the grower has said of a house's equipment, over the record it came with: which output moves what, and where the other thermostats stand. */
-  function equip(h) {
-    const HC = root.LRFHouseControls, said = OWNED.at(h.id), was = h.gear;
-    h.gear = { ...was };
-    for (const [kind, g] of Object.entries(said)) h.gear[kind] = { by: 'none', ...h.gear[kind], ...g };
-    const drives = { ...h.drives };
-    for (const key of Object.keys(FREED.at(h.id))) drives[key] = { as: 'none' };
-    for (const kind of Object.keys(said)) {
-      const t = HC.GEAR[kind], g = h.gear[kind];
-      if (!t.as || !('by' in said[kind]) || (was[kind] || {}).by === g.by) continue;   // a size written down moves no wire
-      for (const [key, d] of Object.entries(drives)) if (d.as === t.as && (kind !== 'backup' || key === 'h2') && (kind !== 'heater' || key === 'h1') && key !== g.by) drives[key] = { as: 'none' };
-      if (HC.CODE[g.by]) drives[g.by] = { as: t.as, name: kind === 'heater' ? 'Main heat' : t.name };
-    }
-    h.drives = drives;
-    if (said.backup && h.plan) {
-      const there = h.gear.backup.by === 'own' && h.gear.backup.atF, rest = (h.plan.heaters || []).filter(x => x.role !== 'backup'), old = (h.plan.heaters || []).find(x => x.role === 'backup');
-      h.plan = { ...h.plan, heaters: there ? [...rest, { corner: 'se', ...old, role: 'backup', startsAtF: h.gear.backup.atF }] : rest };
-    }
-    if (said.boiler) h.ownThermostatF = h.gear.boiler.by === 'own' && h.gear.boiler.atF ? h.gear.boiler.atF + (h.gear.boiler.over || 0) : null;
+  const stamp = () => new Date().toISOString();
+  /** The record written by the ordinary change path, so it can be undone and two devices see it. The map is never taken away, only emptied (js/merge.js). */
+  const write = (houses, label) => App.commit(label, [{ kind: 'own', key: 'houses', before: saved() || {}, after: houses }], { unchecked: true });
+  function sayOf(id, change) {
+    const house = change(root.LRFHousesData.find(r => r.id === id));
+    if (house) write({ ...saved(), [id]: house }, 'Greenhouse equipment');
   }
+  /** What this browser held of the houses goes into the plan, once. Its own copy goes only after the plan has been saved. */
+  let took = false;
+  function takeIn() {
+    if (took || !records() || !App.state.ready || App.isSample() || App.windowState()) return;
+    took = true;
+    const owned = OWNED.all(), freed = FREED.all();
+    if (!Object.keys(owned).length && !Object.keys(freed).length) return;
+    const houses = root.LRFHouseControls.takeIn(root.LRFHousesData, saved(), owned, freed, stamp());
+    if (houses && !write(houses, 'Greenhouse equipment moved into the plan')) return;
+    App.kept().then(ok => {
+      if (!ok) return;
+      OWNED.drop();
+      FREED.drop();
+    });
+  }
+  let drawn;   // the plan's record the page was last drawn from
   /** The strongest gust of the next day, and the hour the wind has dropped for good after it; null with no forecast. */
   function windAhead() {
     const now = Date.now(), rows = WX.rows.filter(r => r.ms >= now - HOUR && r.gustMph != null), day = rows.filter(r => r.ms < now + 24 * HOUR);
@@ -332,6 +356,7 @@
   }
   /** The weather service's warnings that stand now or begin in the next day: { name, title, gust, from, to, item }. */
   const warned = () => weatherNeeds().filter(i => i.alert).map(i => ({ ...i.alert, title: i.title, item: i.id })).filter(a => a.from < Date.now() + 24 * HOUR);
+  let SEASON = null;        // last season's settings, moved (js/climateseason.js)
   let SCN = null;           // the scene, once there is a house to draw
   const MN = {}, LB = {};   // each house's card, and its label in the scene
   const houseOf = id => K.S.houses[id];
@@ -340,22 +365,24 @@
     if (!R) build();
     const said = note(), any = !!live.now && live.status && live.status.configured === true;
     $('#clBack').hidden = !phone();
-    $('#clViews').hidden = !any;
+    $('#clViews').hidden = $('#clPages').hidden = !any;
+    if (!any) SEASON.show(false);
     $('#clNote').hidden = !said;
     if (said) {
       setText($('#clNoteT'), said.text);
       $('#clNoteB').hidden = !said.act;
       setText($('#clNoteB'), said.act === 'signin' ? 'Cloud sync…' : 'Try again');
     }
-    for (const id of ['#clAll', '#clTime']) $(id).hidden = !any;
+    for (const id of ['#clAll', '#clTime']) $(id).hidden = !any || SEASON.isOn();
+    for (const b of $('#clPages').children) b.setAttribute('aria-pressed', String((b.dataset.page === 'season') === SEASON.isOn()));
     $('#clRead').hidden = !any;
     if (!any) {
       closeHouse(true);
       clr($('#clViews'));
       return;
     }
+    drawn = saved();
     const shaped = H.shape(records(), live, Date.now());
-    for (const h of Object.values(shaped.houses)) equip(h);
     K.set(shaped, live.weather);
     const hs = sortedHouses();
     for (const h of hs) {
@@ -406,6 +433,7 @@
     drawAutopilot();
     dirty = true;
     kick();
+    setTimeout(takeIn);   // not in the middle of a drawing: a change redraws the page
   }
   const drawAutopilot = () => {
     if (houseOf(FOCUS.id)) BOARD.autopilot(houseOf(FOCUS.id));
@@ -416,6 +444,16 @@
     const quiet = age === null || age > H.SILENT;
     $('#clReadDot').className = 'cl-dot ' + (quiet ? 'silent' : age > H.OLD ? 'watch' : 'ok');
     setText($('#clReadT'), quiet ? 'No signal' : 'Updated ' + ago(age));
+  }
+  function seasonOf(id) {
+    SEASON.turn(id);
+    fillViews();
+  }
+  /** Whether a house, by its name in the plan, holds tomatoes on a day. */
+  function growsTomatoes(name, day) {
+    const eng = App.state.engine, plain = s => String(s).toLowerCase().replace('production ', '').trim();
+    const garden = (App.state.plan.gardens || []).find(g => plain(g.name) === plain(name));
+    return !!garden && root.LRFCore.units(eng, garden.id, day).climate.occupants.some(o => o.crop === 'tomato');
   }
   /** The switch of houses: all of them, or the one that is open. One that needs something says so with a dot. */
   function fillViews() {
@@ -428,7 +466,7 @@
         b.dataset.id = id;
         b.dataset.hook = 'climate-house';
         b.append(el('span'), el('i', 'cl-dot'));
-        b.addEventListener('click', () => (id === 'all' ? closeHouse() : openHouse(id)));
+        b.addEventListener('click', () => (SEASON.isOn() ? seasonOf(id) : id === 'all' ? closeHouse() : openHouse(id)));
       }
     }
     for (const b of nav.children) {
@@ -437,7 +475,7 @@
       dot.hidden = !n.length;
       dot.className = 'cl-dot ' + (n.some(i => i.level === 'alert') ? 'alert' : 'watch');
       b.setAttribute('aria-label', name + (n.length ? `, ${n.length === 1 ? 'one thing needs' : n.length + ' things need'} you` : ''));
-      b.setAttribute('aria-pressed', String(all ? !CD.id : CD.id === id));
+      b.setAttribute('aria-pressed', String(SEASON.isOn() ? SEASON.house() === id : all ? !CD.id : CD.id === id));
     }
   }
 
@@ -688,6 +726,7 @@
     }
     const gas = () => fig('flame', 'Gas today', money(sum), '', ran.length < hs.length ? SAY.named(ran.map(h => ({ name: viewName(h) }))) : 'main heat');
     if (ran.length) gas();
+    else if (hs.some(h => h.gas && !h.gas.dollarsPerTherm)) fig('flame', 'Gas today', 'Not said', '', 'the fuel’s price is not known');
     /* with the headline put away the figures have the line to themselves, and hold the ways to the forecast and back */
     figs.classList.toggle('alone', BRIEF.away);
     if (!BRIEF.away) return;
@@ -1087,14 +1126,14 @@
     if (B.day) B.day.setPlayhead(sceneMs());
   }
   function fillGas(h) {
-    const B = CD, days = H.dates(Date.now()).map(d => (K.S.days[h.id] || {})[d] || null), key = h.gas ? 'usd' : 'heaterHours', today = days[days.length - 1];
-    const read = days.filter(Boolean), sum = read.reduce((x, d) => x + d[key], 0), say = v => (h.gas ? money(v) : num(v, 1) + ' h');
-    setText(B.gasT, h.gas ? 'Gas' : 'Heater hours');
+    const B = CD, days = H.dates(Date.now()).map(d => (K.S.days[h.id] || {})[d] || null), priced = !!(h.gas && h.gas.dollarsPerTherm), key = priced ? 'usd' : 'heaterHours', today = days[days.length - 1];
+    const read = days.filter(Boolean), sum = read.reduce((x, d) => x + d[key], 0), say = v => (priced ? money(v) : num(v, 1) + ' h');
+    setText(B.gasT, priced ? 'Gas' : 'Heater hours');
     setText(B.gasCap, !today ? 'none read today' : `${say(today[key])} ${oldRead(h) && h.now ? 'today, up to ' + hourText(new Date(h.now.at)) : 'today so far'}`);
     drawGas(B.gasBox, h);
     clr(B.gasFoot);
     if (sum) B.gasFoot.append(el('b', null, say(sum)), read.length < days.length ? ` over the ${read.length === 1 ? 'one day' : read.length + ' days'} with readings. ` : ' over 7 days. ');
-    B.gasFoot.append(h.gas ? 'Main heater only, at ' + h.gas.thermsPerHour + ' therms an hour. The backup heater is not counted.' : 'The controller’s heat only. Its gas use is not known, so there is no cost.');
+    B.gasFoot.append(priced ? 'Main heater only, at ' + h.gas.thermsPerHour + ' therms an hour. The backup heater is not counted.' : h.gas ? 'Cost: Not said. The price of this heater’s fuel is not known.' : 'The controller’s heat only. Its gas use is not known, so there is no cost.');
   }
   function fillTonight(h) {
     const B = CD, heat = heatTonight(h);
@@ -1339,13 +1378,18 @@
       tick = setInterval(() => { if (!T.drag) render(); }, 60000);
       load();
     } else if (Service.signIn() !== signIn) load();
+    else {
+      if (SEASON) SEASON.follow();
+      // a moment later: the box being typed in keeps the keyboard, and the record is read at once by everything that draws it
+      if (saved() !== drawn) setTimeout(render);
+    }
   }
   function keys(e) {
     if (!shown() || !R || document.querySelector('dialog[open]') || R.querySelector('dialog[open]')) return;
     const path = e.composedPath(), here = path.includes(R) || path[0] === document.body;
     if (!here || e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.key === 'Escape' && CD.id) closeHouse();
-    else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !CD.id) stepFocus(e.key === 'ArrowLeft' ? -1 : 1);
+    else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !CD.id && !SEASON.isOn()) stepFocus(e.key === 'ArrowLeft' ? -1 : 1);
     else return;
     e.preventDefault();
   }

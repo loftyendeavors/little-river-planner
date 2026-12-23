@@ -166,7 +166,8 @@
       .filter(r => all || target.id === r.id || actions.norm(r.name).includes(q))
       .slice(0, all ? routes.length : 3)
       .forEach(offer);
-    if (!body.childElementCount) button('Ask Scout', submit);
+    if (!body.childElementCount)
+      button('Ask Scout', submit, service() && 'What the planner can’t answer goes to Anthropic, with only the farm records it needs.');
   }
   function stamp() {
     return { plan: A.state.plan, map: +A.state.date, day: A.today(), source: A.linkService()?.base };
@@ -255,20 +256,63 @@
       );
   }
 
-  // Permission lasts for the exact displayed submission only, and covers the words and the few records that question needs
-  // (js/scoutreads.js). No automatic retry, history, identifiers, plan, route list or voice data in the body.
+  // Sending a question the planner can't settle is the permission: for those words and the few records they need
+  // (js/scoutreads.js), once (owner's word, Dec 22, 2026). No automatic retry, history, identifiers, plan or route list in the body.
+  // A spoken clip goes by itself, to be written down (writeDown below), and never with a question.
   function service() {
     const s = A.linkService();
     return A.sync()?.riverEnabled?.() && /^https:\/\/lrf-plan-sync\.[a-z0-9-]+\.workers\.dev$/.test(s?.base) ? s : null;
   }
-  async function cloud(text, state) {
+  // Nobody looks the words over before they go, so words that hold a customer, a customer's request or money stay here.
+  // A customer is known by any telling word of the name, as a grower would shorten it. Common words, and the farm's own
+  // gardens, crops and varieties, tell nothing unless the whole name is said.
+  const NUMBER = '(?:\\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty)';
+  const MONEY = new RegExp(
+    '[$¢]|\\b(?:dollars?|bucks|cents)\\b|\\b' + NUMBER + ' ?(?:each|apiece|(?:an?|per|the|/) ?(?:lbs?|pounds?|heads?|bunch(?:es)?|cases?|box(?:es)?|pints?|quarts?|bags?|stems?|ounces?|oz)|/ ?(?:lbs?|pounds?|ea))\\b' +
+      '|(?=.*\\b' + NUMBER + '\\b).*\\b(?:prices?|priced|pric(?:ey|ing)|charg(?:e|es|ed|ing)|sell(?:s|ing)?|sold|worth|pay(?:s|ing)?|paid|costs?|fair|owes?|owed)\\b',
+    'i'
+  );
+  const COMMON = new Set(
+    'the and restaurant restaurants group inn cafe bistro kitchen bar bars grill grille market markets club hotel resort house houses farm farms garden gardens field beach table food foods fresh local green water north south east west little big new old cape cod island river llc inc company catering private chef chefs'.split(' ')
+  );
+  function keptHere(text) {
+    if (MONEY.test(text) || /\b(?:chef|restaurant|customer|buyer)s?\b/i.test(text)) return true;
+    const plan = A.state.plan,
+      parts = name => actions.norm(name).split(' ').filter(Boolean),
+      said = parts(text),
+      saidWord = w => said.includes(w) || said.includes(w + 's');
+    const eng = A.seenEngine();
+    const own = new Set([...plan.gardens, ...plan.varieties, ...plan.varieties.map(v => eng.crop(v.cropId))].flatMap(x => parts(x?.name)));
+    return [...(plan.customers || []).map(c => c?.name), ...(plan.lrfNext?.buyerDemand || []).map(d => d?.buyer)].some(name => {
+      const words = parts(name);
+      return (
+        (words.length && (' ' + said.join(' ') + ' ').includes(' ' + words.join(' ') + ' ')) ||
+        words.some(w => w.length > 2 && !COMMON.has(w) && !own.has(w) && !own.has(w.replace(/e?s$/, '')) && saidWord(w))
+      );
+    });
+  }
+  const SONNET = 'claude-sonnet-5.6';
+  // Who answered and who was sent the words. The service turns to its older AI when Claude Sonnet can't answer; Claude may have had the words by then.
+  const sentTo = (sonnet, claude) =>
+    sonnet
+      ? 'Sent to Anthropic: '
+      : 'Answered by Scout’s backup AI, gpt-oss-120b. ' + (claude ? 'Sent there and to Anthropic: ' : 'Sent there: ');
+  function search(query) {
+    button('Search the planner', () => {
+      close();
+      F.ask(query);
+    });
+  }
+  async function cloud(text, query, state) {
     const s = service();
     if (!fresh(state) || !s) return stale();
-    frame('Asking Cloudflare AI…');
+    frame('Scout is looking…');
     const ctl = (request = new AbortController());
     const timer = setTimeout(() => ctl.abort(), 45000);
     const reads = [];
-    let last = false;
+    let last = false,
+      older = false,   // Claude was slow in this question, so the rest of it goes to the older AI
+      claude = false;   // whether any of it may have reached Claude
     try {
       let data;
       for (;;) {
@@ -280,14 +324,19 @@
           cache: 'no-store',
           referrerPolicy: 'no-referrer',
           headers: { Authorization: 'Bearer ' + s.key, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text, today: state.day, reads, ...(last ? { last } : {}) }),
+          body: JSON.stringify({ text, today: state.day, reads, ...(last ? { last } : {}), ...(older ? { older } : {}) }),
         });
         data = await res.json();
         if (request !== ctl) return;
         if (ctl.signal.aborted) throw Error();
         if (!fresh(state) || service()?.base !== s.base) return stale();
-        if (res.status === 429) return frame('Daily AI limit reached', 'Local commands still work.');
+        if (res.status === 429) {
+          frame('Daily AI limit reached', 'Local commands still work.');
+          return search(query);
+        }
         if (!res.ok) throw Error();
+        older = older || data.first === 'slow';
+        if (data.model === SONNET || (data.first && !['credits', 'budget'].includes(data.first))) claude = true;
         if (!data.look || last) break;
         // The AI names a record; the planner reads it here and sends that one back. Asking twice for the same one ends the looking.
         const got = await root.LRFScoutReads.read(data.look);
@@ -299,8 +348,8 @@
         if (reads.length >= 3) last = true;
       }
       if (typeof data.answer !== 'string' || data.answer.length > 480) throw Error();
-      frame(reads.some(r => !r.gap) ? 'Cloudflare AI · From your records' : 'Cloudflare AI · Advice only', data.answer);
-      add('small', reads.length ? 'Sent: your question and ' + reads.map(root.LRFScoutReads.told).join(', ') + '. Nothing was changed.' : 'Sent: your question only. Nothing was changed.');
+      frame(reads.some(r => !r.gap) ? 'Scout · From your records' : 'Scout · Advice only', data.answer);
+      add('small', sentTo(data.model === SONNET, claude) + (reads.length ? 'your question and ' + reads.map(root.LRFScoutReads.told).join(', ') : 'your question only') + '. Nothing was changed.');
       // A suggested workflow can be opened deliberately. Re-read every
       // parameter locally from the submitted words, never from the answer.
       if (data.topic === 'recordHarvest' || data.topic === 'countSeeds') {
@@ -315,19 +364,23 @@
           });
       }
       if (Object.hasOwn(topics, data.topic)) offer(F.riverRoutes().find(r => r.id === 'view:' + topics[data.topic]));
+      search(query);
     } catch (_) {
-      if (request === ctl && !bar.hidden) frame('AI unavailable', 'Local commands still work.');
+      if (request === ctl && !bar.hidden) {
+        frame('AI unavailable', 'Local commands still work.');
+        search(query);
+      }
     } finally {
       clearTimeout(timer);
     }
   }
   function unfamiliar(text, query, state, routes) {
+    const kept = service() && keptHere(text);
+    // Asked to find or go somewhere, Scout searches; anything else goes straight to its AI.
+    if (service() && !kept && !/^(?:please )?(?:find|search|look up|go to|take me to)\b/.test(actions.norm(text))) return cloud(text, query, state);
     frame('Find in the planner', text);
-    button('Search', () => {
-      close();
-      F.ask(query);
-    });
-    if (service()) button('Ask Cloudflare AI once', () => cloud(text, state), 'Sends the words above and only the farm records they need. Never prices, customers or orders.');
+    if (kept) add('p', 'Not sent to Scout’s AI: customers, their orders and prices stay in the planner.');
+    search(query);
     button('All actions', () => suggest(true));
     const ctl = (request = new AbortController());
     root.LRFRiverNav.suggest(root.LanguageModel, text, routes, ctl.signal).then(id => {
@@ -488,52 +541,126 @@
     }
     unfamiliar(text, target.query, state, routes);
   }
-  async function listen() {
-    if (stopVoice) {
-      stopVoice();
-      return;
+  function micOn(on) {
+    icon('mic', on ? 'stop' : 'mic');
+    get('mic').setAttribute('aria-pressed', String(on));
+    get('mic').setAttribute('aria-label', on ? 'Stop listening' : 'Speak to Scout');
+  }
+  // A message on the way to the grower's words. Unlike an answer, it leaves a change waiting for review where it was, so a correction can be spoken.
+  function meanwhile(title, note) {
+    const kept = pending;
+    frame(title, note);
+    pending = kept;
+  }
+  // What was said waits in the box to be checked and sent. A phone's box shows only the end of a long sentence, so there it is written out below too.
+  function heard(text) {
+    clear();
+    box.value = text;
+    update();
+    box.focus();
+    if (box.scrollWidth > box.clientWidth) meanwhile('Check the words, then send', text);
+  }
+  // A device with no speech of its own sends one clip to the farm's own Cloudflare service, asked once on each device.
+  const SPOKEN = 'lrf-scout-clips';
+  let agreed = false;   // for this visit, where the browser keeps nothing
+  let writing = null;   // the request that is writing a clip down
+  function speakAway(note) {
+    if (!service() || !root.LRFRiverWalk.canRecord()) return meanwhile('On-device speech unavailable', note);
+    try {
+      agreed = agreed || root.localStorage.getItem(SPOKEN) === 'yes';
+    } catch {}
+    if (agreed) return record();
+    meanwhile('Speak to Scout on this device?', 'This device can’t write down speech by itself. A recording of what you say goes to your farm’s own cloud account to be written down, and isn’t kept. Scout asks this once.');
+    button('Use the microphone', () => {
+      agreed = true;
+      try {
+        root.localStorage.setItem(SPOKEN, 'yes');
+      } catch {}
+      record();
+    });
+  }
+  // A microphone never comes on in a tab the grower has left, while Chrome was fetching or a message was up.
+  const comeBack = () => meanwhile('Speech is ready', 'Press the microphone to speak.');
+  function record() {
+    if (document.hidden) return comeBack();
+    meanwhile('Starting the microphone…');
+    micOn(true);
+    stopVoice = root.LRFRiverWalk.record(
+      () => meanwhile('Listening…', 'Press the square when you have finished. Up to 20 seconds.'),
+      writeDown,
+      reason => {
+        stopVoice = null;
+        micOn(false);
+        if (reason) meanwhile('Microphone off', reason);
+        else clear();
+      }
+    );
+  }
+  async function writeDown(clip) {
+    const s = service();
+    if (bar.hidden) return;
+    if (!s) return meanwhile('Speech unavailable', 'Type your request here.');
+    if (!clip.size) return meanwhile('No words heard', 'Press the microphone to try again, or type your request.');
+    meanwhile('Writing it down…');
+    const ctl = (request = writing = new AbortController());
+    const timer = setTimeout(() => ctl.abort(), 45000);
+    try {
+      const res = await fetch(s.base + '/listen', {
+        method: 'POST',
+        signal: ctl.signal,
+        redirect: 'error',
+        credentials: 'omit',
+        cache: 'no-store',
+        referrerPolicy: 'no-referrer',
+        headers: { Authorization: 'Bearer ' + s.key, 'Content-Type': clip.type },
+        body: clip,
+      });
+      const data = await res.json();
+      if (request !== ctl) return;
+      if (ctl.signal.aborted) throw Error();
+      if (res.status === 429) return meanwhile('Daily AI limit reached', 'Type your request here.');
+      if (res.status === 413 || res.status === 422) return meanwhile('Try a shorter request');
+      if (!res.ok || typeof data.text !== 'string') throw Error();
+      if (!data.text) return meanwhile('No words heard', 'Press the microphone to try again, or type your request.');
+      heard(data.text);
+    } catch (_) {
+      if (request === ctl && !bar.hidden) meanwhile('Speech unavailable', 'Type your request here, or try again in a moment.');
+    } finally {
+      clearTimeout(timer);
     }
+  }
+  async function listen() {
+    // the second press: a clip is sent to be written down; on-device listening just stops
+    if (stopVoice) return (stopVoice.finish || stopVoice)();
+    // a press while the words are on their way would throw them away; typing, Escape and closing still do
+    if (request && request === writing) return;
     const Recognition = root.SpeechRecognition || root.webkitSpeechRecognition;
     clear();
     const ctl = (request = new AbortController());
     const ready = await root.LRFRiverWalk.state(Recognition);
     if (ctl.signal.aborted) return;
     // The first press on a computer whose Chrome lacks its English speech pack gets it (once), then listens. The press
-    // itself is what lets Chrome fetch it; nothing the grower says leaves the computer, before or after.
+    // itself is what lets Chrome fetch it.
     if (ready === 'downloadable' || ready === 'downloading') {
-      const kept = pending;   // a change waiting for review stays, so the grower can speak a correction to it
-      frame('Getting speech ready…', 'First time on this computer only. Chrome is adding English speech, so Scout can listen without sending anything.');
-      pending = kept;
-      const wait = (request = new AbortController());   // the frame above cleared the last one; a new request or Escape aborts this
+      meanwhile('Getting speech ready…', 'First time on this computer only. Chrome is adding English speech, so Scout can listen without sending anything.');
+      const wait = (request = new AbortController());   // the message above cleared the last one; a new request or Escape aborts this
       const ok = await root.LRFRiverWalk.install(Recognition);
       if (wait.signal.aborted || bar.hidden) return;
-      if (!ok) return frame('On-device speech unavailable', 'Chrome could not add English speech. Type your request here, or use your computer’s own dictation.');
-      // A microphone never comes on in a tab the grower has left while Chrome was fetching.
-      if (document.hidden) {
-        frame('Speech is ready', 'Press the microphone to speak.');
-        pending = kept;
-        return;
-      }
-      return listen();
+      if (ok && document.hidden) return comeBack();
+      return ok ? listen() : speakAway('Chrome could not add English speech. Type your request here, or use your computer’s own dictation.');
     }
-    if (ready !== 'available') return frame('On-device speech unavailable', 'Type your request here, or use your computer’s own dictation.');
-    icon('mic', 'stop');
-    get('mic').setAttribute('aria-pressed', 'true');
-    get('mic').setAttribute('aria-label', 'Stop listening');
+    if (ready !== 'available') return speakAway('Type your request here, or use your device’s own dictation.');
+    micOn(true);
     stopVoice = root.LRFRiverWalk.listen(
       Recognition,
       text => {
         stopVoice();
         if (text.length > box.maxLength) return frame('Try a shorter request');
-        box.value = text;
-        update();
-        box.focus();
+        heard(text);
       },
       reason => {
         stopVoice = null;
-        icon('mic', 'mic');
-        get('mic').setAttribute('aria-pressed', 'false');
-        get('mic').setAttribute('aria-label', 'Speak to Scout');
+        micOn(false);
         if (reason) frame('Microphone off', reason);
       }
     );

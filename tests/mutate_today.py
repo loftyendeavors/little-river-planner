@@ -152,6 +152,21 @@ PAGE = [
  ("sowing row: the card's note says nothing of what is on hand", "js/card.js", "      note.textContent = said();\n      const used", "      const used"),
  ("sowing row: a day after the later step is recorded where the order rule does not hold it", "js/sowview.js", "    if (l.by && date > l.by) { UI.toast(", "    if (false) { UI.toast("),
  ("sowing row: seed use in another unit is passed over", "js/sowview.js", "|| !E.validDate(s.planned) || used || s.prior > 0", "|| !E.validDate(s.planned) || s.prior > 0"),
+ # #749: combined working-day seed shortage banner and bulk/individual recorded seed summary
+ ("#749: combined shortage banner is omitted from the list", "js/sowview.js", "    const shorts = shortBanner(id, stock, now);", "    const shorts = null;"),
+ ("#749: combined shortage banner fires while stock is still loading", "js/sowview.js", "  function shortBanner(half, stock, now) {\n    if (!stockReady()) return null;", "  function shortBanner(half, stock, now) {\n    if (false) return null;"),
+ ("#749: bulk confirmation drops untracked seed summary", "js/sowview.js", "      seedSummaryText(done.seedSummary, null),", "      done.used ? `${amountText(done.used, 'seeds')} off stock` : '',"),
+ ("#749: untracked confirmation omits Review stock button", "js/sowview.js", "  const withReviewStock = (actions, summary) => (summary && summary.hasUntracked && summary.affected && summary.affected.length", "  const withReviewStock = (actions, summary) => (false && summary && summary.hasUntracked && summary.affected && summary.affected.length"),
+ ("#749: fully tracked confirmation uses verbose untracked summary", "js/sowview.js", "    return units.map(u => u.untracked > 1e-9", "    return units.map(u => u.total > 1e-9"),
+ # #777: Seeds used preview matches stock deduction, phone Adjust seed used, multi-planting share
+ ("#777: card preview reads blank as 0 again", "js/card.js", "      note.textContent = r.ok ? root.LRFPanels.onHandSays(s, r.value) : r.why;", "      note.textContent = root.LRFPanels.onHandSays(s, Math.max(0, +used.value || 0));"),
+ ("#777: the round tick passes over an amount left in the open box", "js/sowview.js", "    if (seedWaiting([t])) return;\n", ""),
+ ("#777: a tick on another row closes the box and drops the typed amount", "js/sowview.js", "if (!ui.adjust || ui.adjust.key === t.key) { ui.open = null; ui.adjust = null; }", "{ ui.open = null; ui.adjust = null; }"),
+ ("#777: Mark all done passes over an amount left in an open box", "js/sowview.js", "    if (!list.length || seedWaiting(list)) return;", "    if (!list.length) return;"),
+ ("#777: the calendar holding a typed total stays when a planting of its row is recorded elsewhere", "js/sowview.js", " && (p.seedQty == null || openIds(t) === p.seedIds));", ");"),
+ ("#777: the box holding a typed total stays when a planting of its row is recorded elsewhere", "js/sowview.js", "    if (ui.adjust && ui.adjust.key === t.key && ui.adjust.ids !== openIds(t)) ui.adjust = null;\n", ""),
+ ("#777: panel preview reads blank as 0 again", "js/panels.js", "      note.textContent = r.ok ? `Planned for ${day(s.planned)}. ` + onHandSays(s, r.value) : r.why;", "      note.textContent = `Planned for ${day(s.planned)}. ` + onHandSays(s, Math.max(0, +used.value || 0));"),
+ ("#777: multi-planting row shares lose a seed", "js/seedlib.js", "    for (let k = 0; k < rem; k++) base[order[k % order.length].i]++;", "    for (let k = 0; k < 0; k++) base[order[k % order.length].i]++;"),
 ]
 if mode == "list": print(json.dumps({"page": len(PAGE)})); sys.exit(0)
 faults = PAGE

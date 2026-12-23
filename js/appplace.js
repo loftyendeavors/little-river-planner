@@ -219,16 +219,28 @@
       return ids.size > 0 && ops.some(op => !op.kind && op.before && ids.has(op.before.id) &&
         (!op.after || op.after.date !== op.before.date || op.after.bedId !== op.before.bedId));
     }
+    /** Why a planting cannot have been picked on a day, in words; '' when it can. The form says it and the write holds to it. */
+    function pickRefusal(plantingId, date) {
+      const p = state.engine.planting(plantingId);
+      if (!p) return '';
+      const { from, to } = root.LRFWeek.pickDays(state.engine, p), early = !!from && date < from;
+      if (!early && !(to && date > to)) return '';
+      const at = E.s2d(early ? from : to), said = `${cropLabel(p)} in ${bedLabel(state.engine.bedOf(p.bedId))}`, on = `${day(at)}, ${at.getFullYear()}`;
+      return early ? `${said} was not started until ${on}. Choose that day or later. If it went in earlier, record that day on its card or change its planting date first.`
+        : `${said} was marked failed on ${on}. Choose that day or earlier. If that day is wrong, take the mark off on its card and mark it again.`;
+    }
     function recordHarvest(input) {
       const p = state.engine.planting(input.plantingId), product = harvestProducts(p).find(x => x.thing === input.thing && x.unit === input.unit);
       const when = E.s2d(input.date);
       if (!product || !E.validDate(when) || E.d2s(when) !== input.date || input.date > todayText()) return refuse('Choose a planting, its selling unit and a harvest date on or before today.');
       const values = [input.marketable, input.culls];
       if (!input.id || values.some(v => !Number.isFinite(v) || v < 0 || (root.LRFForecast.counted(product.unit) && !Number.isSafeInteger(v))) || !values.some(v => v > 0)) return refuse('Enter a positive harvest quantity. Use whole numbers for items sold by count.');
+      const why = pickRefusal(p.id, input.date);
+      if (why) return refuse(why);
       const before = harvestEntries();
       if (before.some(x => x.id === input.id)) return false;
       const entry = {id:input.id, plantingId:p.id, cropId:p.cropId, date:input.date, name:product.name, unit:product.unit, thing:product.thing,
-        space:bedLabel(state.engine.bedOf(p.bedId)), marketable:input.marketable, culls:input.culls};
+        space:bedLabel(state.engine.bedOf(p.bedId)), marketable:input.marketable, culls:input.culls, use:root.LRFForecast.useOf(state.engine, p).use};
       return commit('Record harvest', [{kind:'own',key:'harvestEntries',before:state.plan.lrfNext?.harvestEntries || null,after:[...before,entry]}], {page:true});
     }
     function takeBackHarvest(id) {
@@ -446,7 +458,7 @@
       if (!p0 || !bed || !eng.isSoilBed(bed)) return { no: 'Only a bed in the ground can be divided this way.' };
       if (!varietyIds.length) return { no: 'Tick the varieties to add.' };
       // each variety is a copy of the planting: its date and its choices, another variety, no record of work, and ground of its own
-      const drafts = varietyIds.map(varietyId => { const d = { ...p0, id: uid(), varietyId }; for (const key of ['variety', 'done', 'workflow', 'flagReviews', 'planningSource', 'standId', 'plantedIn', 'tasks', 'failed', 'sowOn', 'seat', 'ft', 'startFt', 'bedLayout', 'run', 'tapeLines', 'tapeLinesAt']) delete d[key]; return d; });
+      const drafts = varietyIds.map(varietyId => { const d = { ...p0, id: uid(), varietyId }; for (const key of ['variety', 'done', 'workflow', 'flagReviews', 'planningSource', 'standId', 'plantedIn', 'tasks', 'failed', 'sowOn', 'seat', 'ft', 'startFt', 'bedLayout', 'run', 'tapeLines', 'tapeLinesAt', 'tapeAt']) delete d[key]; return d; });
       const group = Rails.mates(eng, p0), res = Rails.equalize(eng, group.length ? group.map(x => x.p.id) : [p0.id], { extra: drafts, by });
       if (res.no) return { no: res.who ? `${cropLabel(res.who)} cannot give up ground: it ${{ recorded: 'is already recorded as sown or planted', standing: 'stands for years', tray: 'follows weekly demand' }[res.no] || 'is held'}.`
         : res.no === 'rows' ? (by === 'rows' ? 'The rows of this bed do not divide evenly among that many, or the bed is already shared along its length.' : 'This bed is shared by rows: choose By rows.')
@@ -470,7 +482,7 @@
       const stuck = Rails.fixed(eng, { p });
       if (stuck) { toast(`${cropLabel(p)} ${{ recorded: 'is already recorded as sown or planted', standing: 'stands for years', tray: 'follows weekly demand' }[stuck]}: it stays where it is.`); return false; }
       const w = { ...p }, asked = !p.bedLayout && +p.ft > 0 && r.physicalLength < r.cap - 1e-6 ? +p.ft : null;
-      for (const key of ['bedId', 'ft', 'startFt', 'bedLayout', 'trays', 'shelter', 'out', 'seat', 'tapeLines', 'tapeLinesAt']) delete w[key];   // H0: its lines were its bed's
+      for (const key of ['bedId', 'ft', 'startFt', 'bedLayout', 'trays', 'shelter', 'out', 'seat', 'tapeLines', 'tapeLinesAt', 'tapeAt']) delete w[key];   // H0: its lines were its bed's
       if (asked) w.ft = asked;
       const run = p.run && runs().find(x => x.id === p.run.id);
       if (run?.kind === 'containers') w.ft = r.physicalLength;
@@ -580,6 +592,7 @@
       harvestEntries,
       harvestProducts,
       movesHarvestedPlanting,
+      pickRefusal,
       recordHarvest,
       takeBackHarvest,
       runEditRecords,

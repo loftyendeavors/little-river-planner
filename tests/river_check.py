@@ -404,28 +404,36 @@ def run(browser, width):
       window.fetch = (url, opts) => {
         if (!String(url).endsWith('/river')) return original(url,opts);
         calls.push(JSON.parse(opts.body));
-        if (window.script) return Promise.resolve(Response.json(script.shift()));
+        if (window.script) return Promise.resolve(Response.json({model:'claude-sonnet-5.6', ...script.shift()}));
         if (calls.length === 2) return Promise.resolve(Response.json({topic:'recordHarvest', answer:'Try 999 lb'}));
         return Promise.resolve(Response.json({ topic:'map', answer:'<b>Review</b>', action:'harvest', quantity:999 }));
       };
     }""")
     question = "Why are the leaves curling?"
     ask(question)
-    check("no remote question before explicit consent", ev("calls.length") == 0)
-    body.locator("button", has_text="Cloudflare AI").click()
     body.get_by_text("<b>Review</b>", exact=True).wait_for()
     check("only submitted text is sent and the reply is inert", ev("calls") == [{"text": question, "today": "2027-06-27", "reads": []}] and
           "<b>Review</b>" in body.inner_text() and not confirm.count() and ev(count) == old, [width, ev("calls"), body.inner_text(), ev(count), old])
-    ask("What is a cotyledon?")
-    check("one tap covers only one request", ev("calls.length") == 1)
+    check("the planner can still be searched for the same words", body.locator("button", has_text="Search the planner").count() == 1)
+    # Nobody looks the words over before they go: a customer, a customer's request or money is never sent, nor is a search.
+    ev("LRFApp.state.plan.customers = [...(LRFApp.state.plan.customers || []), {id:'c-test', name:'The Tern Restaurant'}, {id:'c-test2', name:'Hartwood Bistro'}, {id:'c-test3', name:'Tomato House'}]")
+    for q in ("Does the Tern like bitter greens?", "Does Hartwood want chard this week?", "The chef wants 8 lb tomatoes by Tuesday", "Is $4 fair for a head of lettuce?",
+              "Is 4.50 a pound fair for lettuce?", "I'm getting 3 each for heads", "Should heads go for four a pound", "Find Moon Rocket"):
+        ask(q)
+        kept = "stay in the planner" in body.inner_text()
+        check("not sent to the AI: " + q, ev("calls.length") == 1 and kept == (not q.startswith("Find")) and body.locator("button", has_text="Search the planner").count() == 1, body.inner_text())
+    ev("window.script = [{topic:'map', answer:'Two leaves.'}]")
+    ask("Why do my tomato leaves in House A curl at 6 weeks?")
+    body.get_by_text("Two leaves.").wait_for()
+    check("a crop or garden word inside a customer's name does not hold a question back", ev("calls.length") == 2)
+    ev("window.script = null; calls.length = 1")
+    ev("LRFApp.state.plan.customers = LRFApp.state.plan.customers.filter(c => !String(c.id).startsWith('c-test'))")
     ask("We brought in 8 lb tomatoes from House A bed 2")
-    body.locator("button", has_text="Cloudflare AI").click()
     body.locator("button", has_text="Review harvest").click()
     check("AI can suggest a workflow but its number cannot enter the local draft",
           "8 lb" in body.inner_text() and "999" not in body.inner_text() and confirm.count() == 1 and ev(count) == old)
     ev("calls.length = 1")   # the stand-in answers its second call with recordHarvest
-    ask("The chef wants 8 lb tomatoes by Tuesday")
-    body.locator("button", has_text="Cloudflare AI").click()
+    ask("They want 8 lb tomatoes by Tuesday")
     body.get_by_text("Try 999 lb").wait_for()
     check("an order is never offered as a pick, whatever the AI calls it", not body.locator("button", has_text="Review harvest").count(), body.inner_text())
     # The AI asks for a record, the planner reads it here, and only that record goes back.
@@ -433,25 +441,151 @@ def run(browser, width):
     ev("""calls.length = 0; window.script = [{look:{kind:'bed',name:'House A bed 2',day:''}}, {look:{kind:'stock',name:'Sable Sprite',day:''}},
       {topic:'map', answer:'Ember Field tomatoes, 64 plants.'}]""")
     ask("Tell me about House A bed 2 and my Sable Sprite")
-    body.locator("button", has_text="Cloudflare AI").click()
     body.get_by_text("Ember Field tomatoes, 64 plants.").wait_for()
     sent = ev("calls")
     check("each look-up is read here and sent back alone", len(sent) == 3 and [r["kind"] for r in sent[2]["reads"]] == ["bed", "stock"] and
           sent[2]["reads"][0]["plantings"][0]["variety"] == "Ember Field" and sent[2]["reads"][1]["rows"][0]["onHand"] == 25, sent)
     check("no price, note or customer is in what was sent", not any(w in json.dumps(sent).lower() for w in ['"price', '"note', '"customer', '"grown', '"order', '$']), sent)
-    check("the answer says what was sent and offers nothing to confirm", "House A bed 2, Sable Sprite seed" in body.inner_text() and not confirm.count(), body.inner_text())
+    check("the answer says what was sent and to whom, and offers nothing to confirm", "Sent to Anthropic: " in body.inner_text() and "Cloudflare" not in body.inner_text() and "House A bed 2, Sable Sprite seed" in body.inner_text() and not confirm.count(), body.inner_text())
+    # With no credits the older AI answers, and the line says whose words these are and who was sent them.
+    for first, anthropic in (("credits", False), ("slow", True)):
+        ev("first => { calls.length = 0; window.script = [{topic:'map', answer:'Ember Field, ' + first, model:'gpt-oss-120b', first}] }", first)
+        ask("Tell me about House A bed 2 and my Sable Sprite")
+        body.get_by_text("Ember Field, " + first).wait_for()
+        check("the line names the AI that answered when Sonnet did not: " + first, "gpt-oss-120b" in body.inner_text() and ("Anthropic" in body.inner_text()) == anthropic, body.inner_text())
+    ev("calls.length = 0; window.script = [{look:{kind:'bed',name:'House A bed 2',day:''}, model:'gpt-oss-120b', first:'slow'}, {topic:'map', answer:'After a slow one.', model:'gpt-oss-120b', first:'slow'}]")
+    ask("Tell me about House A bed 2 and my Sable Sprite")
+    body.get_by_text("After a slow one.").wait_for()
+    check("Claude is not waited for twice in one question", ev("calls.map(c => c.older === true)") == [False, True], ev("calls"))
     ev("calls.length = 0; window.script = [{look:{kind:'bed',name:'House A bed 9',day:''}}, {look:{kind:'bed',name:'House A bed 9',day:''}}, {topic:'map', answer:'I don\\'t have that.'}]")
     ask("Tell me about the ninth bed of House A")
-    body.locator("button", has_text="Cloudflare AI").click()
     body.get_by_text("I don't have that.").wait_for()
     check("a missing bed is sent as a gap, and asking twice ends the looking", ev("calls.at(-1).last === true && calls.at(-1).reads.length === 1 && !!calls.at(-1).reads[0].gap"), ev("calls"))
     ev("calls.length = 0; window.script = [{look:{kind:'prices',name:'lettuce',day:''}}]")
     ask("Tell me what lettuce is worth")
-    body.locator("button", has_text="Cloudflare AI").click()
     body.get_by_text("AI unavailable").wait_for()
     check("a look-up Scout does not have is never read", ev("calls.length") == 1)
     check("asking changed nothing in the plan", ev("JSON.stringify(LRFApp.state.plan)") == plan_before)
     ev("window.script = null")
+    # A device with no speech of its own, such as an iPhone: one clip goes to the farm's own service and the words wait in the box.
+    # The microphone, the recorder and the service are stand-ins; the clip is Safari's kind.
+    ev("""() => {
+      delete window.SpeechRecognition; delete window.webkitSpeechRecognition;
+      Object.assign(window, { heard:[], reply:[200, {text:'I picked 8 lb tomatoes in House A bed 2'}], lights:0, denied:false });
+      Object.defineProperty(navigator, 'mediaDevices', {configurable:true, value:{ getUserMedia:async () => {
+        if (window.denied) throw Object.assign(Error(), {name:'NotAllowedError'});
+        if (window.slow) await window.slow;
+        window.lights++;
+        return { getTracks:() => [{ stop:() => window.lights-- }] };
+      }}});
+      window.MediaRecorder = class {
+        static isTypeSupported(t) { return t === 'audio/mp4'; }
+        constructor(stream, opts) { this.mimeType = opts.mimeType; this.state = 'inactive'; }
+        start() { this.state = 'recording'; }
+        stop() { this.state = 'inactive'; setTimeout(() => { this.ondataavailable({data:new Blob(['clip'])}); this.onstop(); }); }
+      };
+      const before = window.fetch;
+      window.fetch = async (url, opts) => {
+        if (!String(url).endsWith('/listen')) return before(url, opts);
+        window.heard.push([opts.headers['Content-Type'], await opts.body.text()]);
+        if (window.held) await window.held;
+        return Response.json(window.reply[1], {status:window.reply[0]});
+      };
+    }""")
+    use = body.get_by_role("button", name="Use the microphone")
+    listening = lambda: page.wait_for_function("document.querySelector('#pmic').getAttribute('aria-pressed') === 'true' && /Listening/.test(document.querySelector('#pbody').innerText)")
+    wrote = lambda: page.wait_for_function("document.querySelector('#pinput').value.length > 0")
+    field.fill("")
+    page.click("#pmic")
+    use.wait_for()
+    check("a device that has to send its clip asks first, and records nothing until then", ev("lights") == 0 and "cloud account" in body.inner_text() and "kept" in body.inner_text())
+    use.click()
+    listening()
+    check("nothing is sent while the grower is speaking", ev("heard.length") == 0 and ev("lights") == 1)
+    page.click("#pmic")
+    wrote()
+    check("the second press sends one clip and the words wait in the box, unsent", ev("heard") == [["audio/mp4", "clip"]] and field.input_value() == "I picked 8 lb tomatoes in House A bed 2" and
+          not confirm.count() and ev(count) == old and ev("lights") == 0, [ev("heard"), field.input_value(), ev("lights")])
+    page.keyboard.press("Enter")
+    confirm.wait_for()
+    check("sent by hand, they are a change to review, not a change made", "8 lb" in body.inner_text() and ev(count) == old, body.inner_text())
+    ev("reply = [200, {text:'Actually 8.5 lb'}]")
+    page.click("#pmic")
+    listening()
+    check("the device is asked once", not use.count())
+    page.click("#pmic")
+    wrote()
+    page.keyboard.press("Enter")
+    page.wait_for_function("/8\\.5 lb/.test(document.querySelector('#pbody').innerText)")
+    check("a correction can be spoken on a change waiting for review", confirm.count() == 1 and ev(count) == old, body.inner_text())
+    sent = ev("heard.length")
+    # typing, Escape and leaving the page each throw the clip away
+    page.click("#pmic")
+    listening()
+    field.press_sequentially("m")
+    page.wait_for_timeout(60)
+    check("typing instead throws the clip away", ev("heard.length") == sent and ev("lights") == 0 and page.locator("#pmic").get_attribute("aria-pressed") == "false" and field.input_value() == "m")
+    field.fill("")
+    page.click("#pmic")
+    listening()
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(60)
+    check("closing Scout throws the clip away and turns the microphone off", ev("heard.length") == sent and ev("lights") == 0)
+    page.keyboard.press("Alt+k")
+    page.click("#pmic")
+    listening()
+    ev("() => { Object.defineProperty(document, 'hidden', {configurable:true, value:true}); document.dispatchEvent(new Event('visibilitychange')); delete document.hidden; }")
+    page.wait_for_timeout(60)
+    check("leaving the page throws the clip away and turns the microphone off", ev("heard.length") == sent and ev("lights") == 0)
+    page.keyboard.press("Escape")
+    page.keyboard.press("Alt+k")
+    ev("() => { window.slow = new Promise(go => window.allow = go); }")
+    page.click("#pmic")
+    page.wait_for_function("document.querySelector('#pmic').getAttribute('aria-pressed') === 'true'")
+    page.keyboard.press("Escape")
+    ev("() => { allow(); window.slow = null; }")
+    page.wait_for_timeout(60)
+    check("a microphone allowed after Scout was closed does not stay on", ev("lights") == 0 and ev("heard.length") == sent)
+    page.keyboard.press("Alt+k")
+    ev("() => { window.held = new Promise(go => window.answer = go); }")
+    page.click("#pmic")
+    listening()
+    page.click("#pmic")
+    page.wait_for_function("window.heard.length === " + str(sent + 1))
+    page.click("#pmic")
+    page.wait_for_timeout(60)
+    check("a press while the words are being written down does not throw them away", ev("lights") == 0 and "Writing" in body.inner_text(), body.inner_text())
+    page.keyboard.press("Escape")
+    page.keyboard.press("Alt+k")
+    ev("() => { answer(); window.held = null; }")
+    page.wait_for_timeout(60)
+    check("words that arrive after Scout was closed are not put in the box", field.input_value() == "")
+
+    def spoken(status, reply):
+        ev("r => { window.reply = r; }", [status, reply])
+        page.click("#pmic")
+        listening()
+        page.click("#pmic")
+        page.wait_for_function("!/Listening|Writing|Starting/.test(document.querySelector('#pbody').innerText) && document.querySelector('#pbody').innerText")
+        return body.inner_text()
+
+    check("the day's limit is said", "Daily AI limit" in spoken(429, {"error": "x"}) and field.input_value() == "")
+    check("a clip with no voice in it puts nothing in the box", "No words" in spoken(200, {"text": ""}) and field.input_value() == "")
+    check("a service that cannot be reached is said", "unavailable" in spoken(502, {"error": "x"}) and page.is_visible("#pmic"))
+    # the 20 seconds, without waiting for them
+    ev("() => { const real = window.setTimeout; window.setTimeout = (f, ms, ...a) => real(f, ms === 20000 ? 40 : ms, ...a); }")
+    long = "I picked 8 lb tomatoes in House A bed 2 and the lower leaves on the row by the door are starting to curl up at the edges"
+    ev("text => { window.reply = [200, {text}]; }", long)
+    page.click("#pmic")
+    wrote()
+    check("a clip ends by itself after 20 seconds and is written down", field.input_value() == long and ev("lights") == 0)
+    check("on a phone, words longer than the box can be read in full before they are sent", width > 1000 or long in body.inner_text(), body.inner_text())
+    field.fill("")
+    ev("window.denied = true")
+    page.click("#pmic")
+    page.wait_for_function("/blocked/.test(document.querySelector('#pbody').innerText)")
+    check("a blocked microphone is said, and can be pressed again", page.locator("#pmic").get_attribute("aria-pressed") == "false" and page.is_visible("#pmic"))
+    check("speaking changed nothing in the plan", ev("JSON.stringify(LRFApp.state.plan)") == plan_before)
     page.reload()
     page.wait_for_function("window.LRFApp?.state.ready")
     check("no draft or undone harvest reappears", not page.is_visible("#pcard") and ev(count) == old)

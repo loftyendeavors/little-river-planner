@@ -68,6 +68,8 @@ python3 -I tests/verdict.py /tmp/part.log app1    # exit 0: every line passed, a
   widths), and by hand `screens` (the pictures).
 - On a small computer the whole run takes an hour or more, and a check that measures timing can stumble while something else
   is running. Run it again alone before believing it. On GitHub all 20 jobs run side by side without queuing past the 20-runner limit.
+- A browser check still running after `LIMIT` seconds (600 unless set) is stopped and tried once more, because a browser that
+  sticks at its start used to hold its whole part for 30 minutes.
 - A check's name in a run's results is the one it is run by: for a browser check the name given to `b.sh`, with ` @1480` for another width;
   for a fast check, and for the two of the `build` part, the name it is given with
   `named` in `quick.sh` and `run.sh`.
@@ -89,7 +91,8 @@ check fails a line, stops, prints no result or runs no line. The number of lines
 | Push to a branch with no open pull request | **Fast tier**: lint and the part `node` (no browser; a few minutes). Its last job is named **Fast checks** |
 | Push to a branch whose open pull request **conflicts with main** | The fast tier too, with a warning that the full checks wait until the conflict is settled: GitHub starts no pull request run while there is a conflict, so this push run is the only one |
 | Push to a branch that has an open pull request (no conflict) | Nothing but `plan` and a last job that says so: the pull request's own run does everything |
-| Pull request (opened, reopened, new commit), and its `workflow_dispatch` runs | **Full tier**, with the built site as a **smoke set**: the parts `smoke1` and `smoke2` in place of `site1` to `site6`, and every other part as on main, with lint. A pull request that changes a T3 file, the scripts that build the site, or any file under `tests/` but its notes (`*.md`) (so every check, its running, and the made-up farm in `tests/farm/`), or `checks.yml`, runs `site1` to `site6`, with the smoke set beside them so that the set is proved too. Its rollup job is **Parts and lint**, followed by **Reading gate**, which writes **All checks** as a commit status on the head commit |
+| Draft pull request (opened, reopened, new commit) | **Fast tier**: lint and the part `node`. No **All checks** is written, so a draft cannot merge. Marking it ready starts the full run |
+| Ready pull request (opened, reopened, new commit, marked ready), and its `workflow_dispatch` runs | **Full tier**, with the built site as a **smoke set**: the parts `smoke1` and `smoke2` in place of `site1` to `site6`, and every other part as on main, with lint. A pull request that changes a T3 file, the scripts that build the site, or any file under `tests/` but its notes (`*.md`) (so every check, its running, and the made-up farm in `tests/farm/`), or `checks.yml`, runs `site1` to `site6`, with `smoke2` beside them (`map-site` at 1280 runs only there). `smoke1`, whose five checks are all in the six site parts, runs beside them only when `checks.yml` or `tests/run.sh` changes, so that the set is proved too, or when the files changed cannot be read. Its rollup job is **Parts and lint**, followed by **Reading gate**, which writes **All checks** as a commit status on the head commit |
 | Push to `main` | **Full tier**: every part side by side, the six site parts included, and lint. Its last job is **All checks** |
 
 **The smoke set** (#264) runs each of a dozen checks of the built site once (`smoke1`: carry, site, tour, sync, join;
@@ -97,10 +100,15 @@ check fails a line, stops, prints no result or runs no line. The number of lines
 app's own folder in the app parts; what the site parts add is the built site at more widths,
 which main runs.
 
-In a fast or full run, a commit that changes only notes about the planner (`README.md`, `AGENTS.md`, `CLAUDE.md`, or a `.md`
-file under `tests/`, `tools/`, `worker/`, `.github/`, `.agents/` or `.claude/`; not `DESIGN.md`, which the scale check reads,
-and not `.github/claude/*.mjs`) skips the parts and lint, and `Parts and lint` passes saying so (the job `scope`). Rules files
-among those `.md` files still wait on `Reading gate` until a reading names the head SHA.
+In a fast or full run, the job `scope` gives one of three answers from what changed since `main` (never on `main` itself,
+which always runs everything). When every changed file is a note about the planner (`README.md`, `AGENTS.md`, `CLAUDE.md`, or
+a `.md` file under `tests/`, `tools/`, `worker/`, `.github/`, `.agents/` or `.claude/`), the parts and lint are skipped and
+`Parts and lint` passes saying so (`notes`). When every changed file is one of those notes or `.github/claude/*.mjs`,
+`tests/api_review_test.mjs`, `tests/reading_gate_test.mjs`, `tests/t3_list_test.mjs`, `DESIGN.md` or anything under `docs/`,
+only the `node` part and lint run — skipping the browser, build and site parts — and `Parts and lint` passes only when both
+succeed (`no_browser`). Anything else, a rename out of or into that list, an empty change or a missing base runs everything
+(`full`). Rules files among those paths (including `.github/claude/*.mjs` and the rules `.md` files) still wait on
+`Reading gate` until a reading names the head SHA.
 
 No job runs twice for one commit of a pull request: the push run stands aside for a branch that has a pull request, and the
 pull request run is the one that counts. The one exception is the first commit of a branch, pushed before its pull request

@@ -777,6 +777,12 @@
   const doneDate = (p, kind) => { const v = p && p.done && typeof p.done === 'object' ? p.done[kind] : null; return realDay(v) ? v : null; };
   const DONE_ORDER = [['sow', 'potup'], ['sow', 'harden'], ['sow', 'field'], ['potup', 'harden'], ['potup', 'field'], ['harden', 'field'], ['amend', 'field'], ['field', 'move'], ['field', 'sidedress'], ['field', 'harvest'],
     ...['sow', 'potup', 'harden', 'amend', 'field', 'move', 'sidedress', 'harvest', 'care'].map(k => [k, 'flip'])];
+  // The one order no record is held to (#782): a potting up he put off, against the hardening off or planting after it. What really
+  // happened is recorded, here, by js/week.js and where two devices' records meet (js/merge.js). `plantings`: the records at hand.
+  const unheld = (first, second, ...plantings) => first === 'potup' && (second === 'harden' || second === 'field') && plantings.some(p => {
+    const put = p && p.tasks && p.tasks.delay && p.tasks.delay.potup;
+    return !!put && realDay(put.from) && realDay(put.to);
+  });
   const DONE_WORD = { sow: 'sowing', potup: 'potting up', harden: 'hardening off', amend: 'amending', field: 'planting', move: 'moving out', sidedress: 'side-dressing', harvest: 'harvest', care: 'care', flip: 'clearing' };
   const trim6 = n => Math.round(n * 1e6) / 1e6;
   const listOf = (flow, key) => { const x = flow[key]; if (x != null && !Array.isArray(x)) throw new Error('The saved work history of this planting cannot be read. It is kept as it is; nothing was changed.'); return x || []; };
@@ -806,6 +812,55 @@
       .sort((a, b) => (a.year || 9999) - (b.year || 9999) || String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
   };
   /**
+   * Read a typed seed-used amount for sowing `s`, using amountOf (#777).
+   * Blank is not a number; 0 is. Returns { ok, blank, value, planned, planText, why }.
+   */
+  function typedAmount(s, typed) {
+    const unit = s && s.stockUnit ? s.stockUnit : stockUnit(s && s.unit);
+    const word = s && s.unit && s.unit !== 'seeds' && s.unit !== 'g' ? s.unit : 'seed';
+    const label = `${word.charAt(0).toUpperCase() + word.slice(1)} used`;
+    const planNum = s && Number.isFinite(Number(s.estimate)) && Number(s.estimate) >= 0
+      ? (unit === 'g' ? trim6(Number(s.estimate)) : Math.round(Number(s.estimate))) : null;
+    const planText = planNum == null ? '' : unit === 'g' ? `${planNum} g` : String(planNum);
+    const raw = typed == null ? '' : String(typed).trim();
+    if (raw === '') {
+      return { ok: false, blank: true, value: null, planned: planNum, planText,
+        why: planText ? `Type the ${word} used, or use the planned ${planText}.` : `Type the ${word} used.` };
+    }
+    try {
+      return { ok: true, blank: false, value: amountOf(raw, unit, label), planned: planNum, planText, why: '' };
+    } catch (error) {
+      return { ok: false, blank: false, value: null, planned: planNum, planText, why: error.message || `${label}: enter a valid amount.` };
+    }
+  }
+  /**
+   * Share a typed total across open plantings in proportion to their planned amounts (#777),
+   * in whole seeds (or tenths for grams), so the shares sum to the exact typed total.
+   */
+  function shareAmount(total, weights, unit) {
+    const list = Array.isArray(weights) ? weights : [];
+    if (!list.length) return [];
+    const su = stockUnit(unit), val = Math.max(0, Number(total) || 0);
+    if (list.length === 1) return [su === 'g' ? trim6(val) : Math.round(val)];
+    if (!(val > 0)) return list.map(() => 0);
+    let w = list.map(x => Math.max(0, Number(x) || 0));
+    let sumW = w.reduce((a, b) => a + b, 0);
+    if (!(sumW > 0)) { w = list.map(() => 1); sumW = list.length; }
+    const scale = su === 'g' ? 10 : 1;
+    const scaled = Math.floor(val * scale + 1e-9);
+    const base = w.map(x => Math.floor((scaled * x) / sumW));
+    const rem = scaled - base.reduce((a, b) => a + b, 0);
+    const order = w.map((x, i) => ({ i, frac: (scaled * x) / sumW - base[i], w: x }))
+      .sort((a, b) => b.frac - a.frac || b.w - a.w || a.i - b.i);
+    for (let k = 0; k < rem; k++) base[order[k % order.length].i]++;
+    const shares = base.map(u => (scale === 1 ? u : trim6(u / scale)));
+    if (su === 'g') {
+      const diff = trim6(val - shares.reduce((a, b) => a + b, 0));
+      if (Math.abs(diff) > 1e-9) shares[order[0].i] = trim6(shares[order[0].i] + diff);
+    }
+    return shares;
+  }
+  /**
    * Record a sowing. input: { date: 'YYYY-MM-DD', quantity?: what was used (the plan's own count when left out), note? }.
    * ctx adds today: 'YYYY-MM-DD'. Seed comes off the lots on hand, oldest first; whatever was used beyond them is
    * recorded as used without a counted lot, and no lot goes below zero.
@@ -824,10 +879,18 @@
     const done = { ...(p.done || {}), [s.kind]: date };
     for (const [a, b] of DONE_ORDER) {
       const first = doneDate({ done }, a), second = doneDate({ done }, b);
+      if (a !== s.kind && b !== s.kind) continue;
       if (first && second && first > second) throw new Error(a === s.kind ? `That is after the ${DONE_WORD[b]} already recorded for this planting (${second}).` : `That is before the ${DONE_WORD[a]} already recorded for this planting (${first}).`);
     }
     const flow = p.workflow && typeof p.workflow === 'object' ? p.workflow : {}, history = listOf(flow, 'history'), uses = listOf(flow, 'seedUse');
-    const unit = s.stockUnit, raw = input ? input.quantity : undefined, quantity = amountOf(raw === undefined || raw === null || String(raw).trim() === '' ? s.estimate : raw, unit, 'Seed used');
+    const unit = s.stockUnit, raw = input ? input.quantity : undefined;
+    let quantity;
+    if (raw === undefined || raw === null) quantity = amountOf(s.estimate, unit, 'Seed used');
+    else {
+      const read = typedAmount(s, raw);
+      if (!read.ok) throw new Error(read.why);
+      quantity = read.value;
+    }
     const batchId = ctx.uid(), used = [];
     let lib = inventory, left = quantity;
     for (const lot of lotsToUse(inventory, s.key, unit)) {
@@ -848,7 +911,90 @@
       const traySlot = engine.traySlotFor(planting, date);
       if (traySlot) entry.traySlot = traySlot;
     }
-    return { planting, inventory: used.length ? lib : null, used, untracked: left > 1e-9 ? left : 0, quantity, kind: s.kind, unit: s.unit, stockUnit: unit, batchId };
+    return { planting, inventory: used.length ? lib : null, used, untracked: left > 1e-9 ? left : 0, quantity, kind: s.kind, unit: s.unit, stockUnit: unit, stockKey: s.key, batchId };
+  }
+  /**
+   * Combined seed shortages across distinct open jobs for a working day (or week), grouped by stock key and stock unit (#749).
+   * Entries: [{ id, kind, taskKey?, half?, due?, stockKey, stockUnit, unit?, name?, cropId?, varietyId?, amount }].
+   * Deduplicates by planting id + job kind so shared trays, partial batches and the same job shown on two screens count once.
+   * Keeps grams, counts and plants separate, and counts only usable on-hand stock from SL.stock(inventory).
+   */
+  function dayShortages(entries, stock) {
+    if (!stock || typeof stock !== 'object') return [];
+    const seen = new Set(), groups = new Map();
+    for (const e of entries || []) {
+      if (!e || !e.stockKey || !e.stockUnit) continue;
+      const amt = Number(e.amount);
+      if (!(amt > 1e-9)) continue;
+      const itemKey = e.id != null ? `${e.id}|${e.kind || ''}` : null;
+      if (itemKey && seen.has(itemKey)) continue;
+      if (itemKey) seen.add(itemKey);
+      const key = `${e.stockKey}|${e.stockUnit}`;
+      let g = groups.get(key);
+      if (!g) {
+        groups.set(key, g = { key, stockKey: e.stockKey, stockUnit: e.stockUnit, unit: e.unit || e.stockUnit, name: e.name || '',
+          cropId: e.cropId || null, varietyId: e.varietyId || (String(e.stockKey).startsWith('v:') ? String(e.stockKey).slice(2) : null),
+          need: 0, taskKeys: new Set(), items: 0, halves: new Set(), days: new Set() });
+      }
+      g.need = trim6(g.need + amt);
+      g.taskKeys.add(e.taskKey || itemKey || `${key}|${g.items}`);
+      g.items++;
+      if (e.half) g.halves.add(e.half);
+      if (e.due) g.days.add(e.due);
+      if (!g.name && e.name) g.name = e.name;
+    }
+    const out = [];
+    for (const g of groups.values()) {
+      if (g.taskKeys.size < 2) continue;
+      const st = stock[g.key] || {};
+      const onHand = Number(st.onHand) > 0 ? Number(st.onHand) : 0;
+      const onOrder = Number(st.onOrder) > 0 ? Number(st.onOrder) : 0;
+      const short = trim6(g.need - onHand);
+      if (!(short > 1e-9)) continue;
+      out.push({ key: g.key, stockKey: g.stockKey, stockUnit: g.stockUnit, unit: g.unit, name: g.name, cropId: g.cropId, varietyId: g.varietyId,
+        need: g.need, onHand, onOrder, short, jobs: g.taskKeys.size, items: g.items, halves: [...g.halves], days: [...g.days].sort() });
+    }
+    out.sort((a, b) => String(a.name).localeCompare(String(b.name)) || String(a.stockUnit).localeCompare(String(b.stockUnit)) || String(a.stockKey).localeCompare(String(b.stockKey)));
+    return out;
+  }
+  const SUMMARY_ORDER = ['seeds', 'g', 'plants'];
+  /**
+   * Summarize recorded seed use from successful work results (#749), keeping each unit separate and counting each lot deduction once.
+   * Returns { units: [{ unit, stockUnit, total, fromInventory, untracked, jobs }], hasUntracked, affected: [{ stockKey, stockUnit, unit, varietyId, cropId }] }.
+   */
+  function seedUseSummary(done) {
+    const byUnit = new Map(), affectedMap = new Map(), seenBatches = new Set();
+    for (const r of done || []) {
+      if (!r) continue;
+      if (r.batchId) {
+        if (seenBatches.has(r.batchId)) continue;
+        seenBatches.add(r.batchId);
+      }
+      const unit = r.unit || r.stockUnit;
+      if (!unit) continue;
+      const fromLots = trim6((Array.isArray(r.used) ? r.used : []).reduce((n, u) => n + (Number(u && u.quantity) > 0 ? Number(u.quantity) : 0), 0));
+      const untr = trim6(Math.max(0, Number(r.untracked) || 0));
+      const total = trim6(fromLots + untr);
+      if (!(total > 1e-9)) continue;
+      let row = byUnit.get(unit);
+      if (!row) byUnit.set(unit, row = { unit, stockUnit: r.stockUnit || stockUnit(unit), total: 0, fromInventory: 0, untracked: 0, jobs: 0 });
+      row.total = trim6(row.total + total);
+      row.fromInventory = trim6(row.fromInventory + fromLots);
+      row.untracked = trim6(row.untracked + untr);
+      row.jobs++;
+      if (untr > 1e-9) {
+        const p = r.planting || null;
+        const stockKey = r.stockKey || (p && p.varietyId ? 'v:' + p.varietyId : p && p.cropId ? 'c:' + p.cropId : '');
+        const su = r.stockUnit || stockUnit(unit);
+        const aKey = `${stockKey}|${su}`;
+        if (stockKey && !affectedMap.has(aKey)) {
+          affectedMap.set(aKey, { stockKey, stockUnit: su, unit, varietyId: stockKey.startsWith('v:') ? stockKey.slice(2) : null, cropId: p ? p.cropId || null : null });
+        }
+      }
+    }
+    const rank = u => { const i = SUMMARY_ORDER.indexOf(u); return i >= 0 ? i : SUMMARY_ORDER.length; };
+    const units = [...byUnit.values()].sort((a, b) => rank(a.unit) - rank(b.unit) || String(a.unit).localeCompare(String(b.unit)));
+    return { units, hasUntracked: units.some(u => u.untracked > 1e-9), affected: [...affectedMap.values()] };
   }
   /**
    * Take a recorded sowing back: the date is cleared (a "clear-work" entry in its history), and the seed that came off counted lots goes
@@ -892,5 +1038,5 @@
   }
 
   return { norm, startOf, BASES, supplierKey, varietyKey, urlKey, hostOf, inferCrop, matches, elsewhere, fields, apply, record, derived, newCrop, required, seasonOf, yearOfDate, onTasks, staysIn, seedUsed, stock, measures, emptyInventory, slimLog, stockUnit, lifeOf, lotsFor, addLot, quickLot, updateLot, receiveLot, deleteLot, moveLot, unlisted, setOnHand,
-    sizeOf, packs, cover, toCover, money, perGram, orderSheet, orderText, orderCsv, supplierOf, boughtFrom, lotsOf, materialOf, sowing, lotsToUse, recordSowing, takeBackSowing, doneDate, realDay, yearAway, YEAR_DAYS, SOWN_KINDS, DONE_ORDER, DONE_WORD, STOCK_UNITS, UNIT_WORD, STAGES };
+    sizeOf, packs, cover, toCover, money, perGram, orderSheet, orderText, orderCsv, supplierOf, boughtFrom, lotsOf, materialOf, sowing, lotsToUse, typedAmount, shareAmount, recordSowing, dayShortages, seedUseSummary, takeBackSowing, doneDate, realDay, yearAway, YEAR_DAYS, SOWN_KINDS, DONE_ORDER, unheld, DONE_WORD, STOCK_UNITS, UNIT_WORD, STAGES };
 });

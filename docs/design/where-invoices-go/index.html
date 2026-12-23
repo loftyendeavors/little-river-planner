@@ -1,0 +1,138 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Where invoices go: round 2</title>
+<link rel="stylesheet" href="../../../css/fonts.css"><link rel="stylesheet" href="../../../css/app.css">
+<style>
+html,body{height:auto;min-height:100%;overflow:auto;background:var(--paper)}
+body{display:block;margin:0;padding:var(--space-16)}
+.stage{max-width:1000px;margin:0 auto}
+.tag{font:var(--type-13)/1.4 var(--body);color:var(--ink-2);margin:0 0 var(--space-8)}
+.stage .fo-books>span{flex-basis:120px}
+.fo-dialog.ig{width:min(480px,calc(100vw - 16px));max-height:calc(100dvh - 16px);padding:0;border-radius:var(--corner-20);gap:0;overflow:hidden;grid-template-rows:auto minmax(0,1fr) auto}
+.fo-dialog.ig::backdrop{background:#13241c66}
+.ig-head{display:flex;align-items:center;gap:var(--space-8);padding:var(--space-16) var(--space-12) var(--space-16) var(--space-24)}
+.ig-head.in{padding-left:var(--space-12)}
+.ig-head>div{flex:1;min-width:0}
+.fo .ig-head h3{font-size:var(--type-24)}
+.fo .ig-ico{width:44px;min-height:44px;padding:0;flex:none;background:none;box-shadow:none}
+.ig-main{overflow:auto;border-top:1px solid var(--line-soft)}
+.fo .ig-row{display:grid;grid-template-columns:minmax(0,1fr) auto 18px;align-items:center;gap:var(--space-12);width:100%;min-height:88px;padding:var(--space-12) var(--space-24);background:none;box-shadow:none;border-radius:0;text-align:left;font-weight:400;white-space:normal}
+.fo .ig-row+.ig-row{border-top:1px solid var(--line-soft)}
+.fo .ig-row:hover{background:#f6f9f6}
+.fo .ig-row.new{background:#e9f4ec}
+.ig-row .who{display:grid;gap:var(--space-4);min-width:0}
+.ig-row .who b{font-size:var(--type-18);line-height:1.2}
+.ig-line{display:grid;grid-template-columns:16px minmax(0,1fr);gap:var(--space-8);font-size:var(--type-13);color:var(--ink-2);overflow-wrap:anywhere}
+.fo .ig-line svg{width:16px;height:16px;margin-top:1px}
+.ig-line.none{color:var(--muted)}
+.ig-row>svg{color:var(--muted)}
+.ig-body{display:grid;gap:var(--space-24);padding:var(--space-16) var(--space-24) var(--space-24);background:#f6f9f6}
+.ig-sec{display:grid;gap:var(--space-8)}
+.ig-sec h4{margin:0;font-size:var(--type-15);font-weight:600;display:flex;align-items:center;gap:var(--space-8)}
+.ig-sec h4 small{font-weight:400}
+.ig-opts{background:var(--raised);border-radius:var(--corner-12);box-shadow:inset 0 0 0 1px var(--line);overflow:hidden}
+.ig-opts>*+*{border-top:1px solid var(--line-soft)!important}
+.ig-item{display:flex;align-items:center}
+.ig-opt{position:relative;display:flex;flex:1;min-width:0;align-items:center;gap:var(--space-12);min-height:56px;padding:var(--space-8) var(--space-12);cursor:pointer;box-sizing:border-box}
+.fo .ig-opt input{position:absolute;pointer-events:none;opacity:0;width:1px;min-height:1px;height:1px;padding:0;margin:0}
+.ig-opt i{flex:none;width:24px;height:24px;border-radius:var(--corner-8);box-shadow:inset 0 0 0 2px var(--line);display:grid;place-items:center;color:transparent}
+.round i{border-radius:50%}
+.ig-opt input:checked+i{background:var(--good);box-shadow:none;color:#fff}
+.ig-opt input:focus-visible+i{outline:3px solid var(--flag);outline-offset:2px}
+.fo .ig-opt i svg{width:16px;height:16px;stroke-width:2.6}
+.ig-opt span{flex:1;display:grid;min-width:0;overflow-wrap:anywhere;line-height:1.3}
+.fo .ig-add{width:100%;min-height:48px;justify-content:flex-start;padding:0 var(--space-12);gap:var(--space-12);box-shadow:none;border-radius:0;background:none}
+.fo .ig-add svg{width:24px;height:18px}
+.ig-form{display:grid;grid-template-columns:2fr 72px 96px;gap:var(--space-12) var(--space-8);padding:var(--space-12)}
+.ig-form label,.ig-pick{display:grid;gap:var(--space-4);font-size:var(--type-13);color:var(--ink-2)}
+.ig-form label.all,.ig-form .fo-foot{grid-column:1/-1}
+.fo .ig-form input{width:100%;min-width:0;min-height:44px;font-size:16px;font-weight:600;box-sizing:border-box}
+.fo .ig-pick{padding:0 var(--space-12) var(--space-12) 48px;border-top:0!important}
+.fo .ig-pick select{width:100%;font-size:16px}
+.fo .txt{background:none;box-shadow:none;padding:0;min-height:0;height:auto;font-size:var(--type-13);text-decoration:underline;text-underline-offset:3px;color:var(--ink-2)}
+.ig-as{display:flex;flex-wrap:wrap;gap:0 var(--space-8);font-size:var(--type-13);color:var(--muted)}
+.ig-foot{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-8) var(--space-8);border-top:1px solid var(--line-soft);padding:var(--space-12) var(--space-24)}
+.ig-foot small,.ig-foot p{flex:1}
+.fo .ig-foot .txt+.txt{margin-left:var(--space-12)}
+.ig-co{display:grid;gap:var(--space-4);padding:var(--space-24);background:#f6f9f6}.ig-co b{font-size:var(--type-18)}
+.ig-foot .full{flex:1 0 100%}
+.ig-to{display:grid;gap:var(--space-8);flex:1 0 100%}
+.fo .ig-to .ig-line{font-size:var(--type-15);color:var(--ink);grid-template-columns:18px minmax(0,1fr)}
+@media(max-width:600px){body{padding:var(--space-12)}.fo .ig-row,.ig-body,.ig-foot{padding-left:var(--space-16);padding-right:var(--space-16)}.ig-head{padding:var(--space-12) var(--space-8) var(--space-12) var(--space-16)}.ig-head.in{padding-left:var(--space-4)}}
+</style></head><body>
+<div class="stage view-orders"><p class="tag">Drawing, round 2 (kept Dec 22, 2026). Every kitchen is made up. Nothing here is saved or sent.</p><div class="fo" id="fo"></div></div>
+<script>
+const I={plus:'<path d="M12 5v14M5 12h14"/>',check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',mail:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M4 7l8 6 8-6"/>',pin:'<path d="M12 21s7-6.2 7-11a7 7 0 0 0-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/>',right:'<path d="M9 6l6 6-6 6"/>',back:'<path d="M14 6l-6 6 6 6"/>',x:'<path d="M7 7l10 10M17 7L7 17"/>',print:'<path d="M7 9V4h10v5M7 17H4V9h16v8h-3M7 14h10v6H7z"/>',cal:'<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',basket:'<path d="M4 10h16l-1.6 9H5.6zM8 10l3-6M16 10l-3-6"/>',box:'<rect x="4" y="9" width="16" height="11" rx="1"/><path d="M3 5h18v4H3zM10 13h4"/>'};
+const ic=n=>`<svg viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`,esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])),copy=x=>JSON.parse(JSON.stringify(x));
+const Q='In QuickBooks';
+let C=[{"id": "wo", "name": "Harbor Café", "qb": "Harbor Café", "emails": [{"e": "books@harbor.example", "who": "", "on": true}], "addr": [], "pick": -1, "paper": false}, {"id": "ph", "name": "Dune House", "qb": "DUNE HOUSE LLC", "emails": [{"e": "office@dune.example", "who": "", "on": true}], "addr": [], "pick": -1, "paper": false}, {"id": "ex", "name": "Example Kitchen", "qb": "Example Kitchen LLC", "emails": [{"e": "books@example-kitchen.com", "who": "Dana, bookkeeper", "on": true}, {"e": "chef@example-kitchen.com", "who": "", "on": true}], "addr": [{"s": "PO Box 12", "t": "Exampletown, MA 02000", "from": "Billing address in QuickBooks"}, {"s": "34 Harbor Road", "t": "Exampletown, MA 02000", "from": "Shipping address in QuickBooks"}], "pick": 0, "paper": true}, {"id": "nw", "name": "New Kitchen", "qb": "", "emails": [], "addr": [], "pick": -1, "paper": false}];
+const BOOKS=C.filter(c=>c.qb).map(c=>c.qb);
+let open='',draft=null,first='',adding='',link='',connected=true,company=true,sure=false,leave='',ask=false,sent=false,err='',note='',fresh='';
+const on=c=>c.emails.filter(x=>x.on).map(x=>x.e), ready=c=>!!c.qb&&(on(c).length>0||(c.paper&&c.pick>=0));
+const lines=a=>`${esc(a.s)}<br>${esc(a.t)}`, dirty=()=>draft&&JSON.stringify(draft)!==first;
+const b=(k,t,a='')=>`<button type="button" data-k="${k}" ${a}>${t}</button>`;
+const line=(i,t,none)=>`<span class="ig-line ${none?'none':''}">${ic(i)}<span>${t}</span></span>`;
+function row(c){const e=on(c);return `<button type="button" class="ig-row ${fresh===c.id?'new':''}" data-k="open" data-id="${c.id}"><span class="who"><b>${esc(c.name)}</b>
+ ${line('mail',e.length?e.map(esc).join('<br>'):'No email yet',!e.length)}${line('pin',c.pick<0?'No mailing address yet':lines(c.addr[c.pick]),c.pick<0)}${c.paper&&c.pick>=0?line('print','Paper copy too'):''}</span>
+ ${ready(c)?`<span class="fo-ok" style="width:auto" title="Ready">${ic('check')}</span>`:'<span class="fo-dot late" style="font-size:var(--type-13)">Not ready</span>'}${ic('right')}</button>`}
+const opt=(type,attr,yes,t,sub)=>`<label class="ig-opt ${type==='radio'?'round':''}"><input type="${type}" ${attr} ${yes?'checked':''}><i>${ic('check')}</i><span><b>${t}</b>${sub?`<small>${sub}</small>`:''}</span></label>`;
+function detail(c){const asks=!c.qb||link;return `<div class="ig-body">
+ ${asks?`<section class="ig-sec"><h4>Which customer in QuickBooks?</h4><div class="ig-opts">${opt('radio','name="lk" data-lk="new"',link==='new','Add '+esc(c.name),'A new customer in QuickBooks')}${opt('radio','name="lk" data-lk="old"',link==='old','One that’s already there','')}${link==='old'?`<label class="ig-pick">Customer<select data-qb><option value="">Choose</option>${BOOKS.map(n=>`<option ${n===c.qb?'selected':''}>${esc(n)}</option>`).join('')}</select></label>`:''}</div></section>`:''}
+ <section class="ig-sec"><h4>${ic('mail')}Email invoices to</h4><div class="ig-opts">${c.emails.map((x,i)=>`<div class="ig-item">${opt('checkbox',`data-em="${i}"`,x.on,esc(x.e),esc(x.who||(x.mine?'':Q)))}${x.mine?b('rmem',ic('x'),`class="ig-ico" data-i="${i}" aria-label="Remove ${esc(x.e)}"`):''}</div>`).join('')}
+ ${adding==='email'?`<form class="ig-form" data-f="email" novalidate><label class="all">Email<input type="email" name="e" autocomplete="off" inputmode="email" placeholder="name@restaurant.com"></label><label class="all">Who is it? (optional)<input name="w" autocomplete="off" placeholder="Dana, bookkeeper"></label><div class="fo-foot">${b('noadd','Cancel','class="big"')}<button class="big main grow">Add</button></div></form>`:b('addemail',ic('plus')+'Add an email','class="ig-add"')}</div></section>
+ <section class="ig-sec"><h4>${ic('pin')}Mailing address</h4><div class="ig-opts">${c.addr.map((x,i)=>`<div class="ig-item">${opt('radio',`name="ad" data-ad="${i}"`,c.pick===i,lines(x),esc(x.from||''))}${x.mine?b('rmad',ic('x'),`class="ig-ico" data-i="${i}" aria-label="Remove ${esc(x.s)}"`):''}</div>`).join('')}
+ ${adding==='addr'?`<form class="ig-form" data-f="addr" novalidate><label class="all">Street or PO box<input name="s" autocomplete="off"></label><label>Town<input name="t" autocomplete="off"></label><label>State<input name="st" value="MA" maxlength="2"></label><label>ZIP<input name="z" inputmode="numeric" maxlength="10"></label><div class="fo-foot">${b('noadd','Cancel','class="big"')}<button class="big main grow">Add</button></div></form>`:b('addaddr',ic('plus')+'Add an address','class="ig-add"')}
+ ${c.pick>=0?opt('checkbox','data-paper',c.paper,'Mail a paper copy too','You print it from the order. QuickBooks only emails.'):''}</div></section></div>`}
+function foot(){if(!company)return `${b('off','No, disconnect','class="big"')}${b('mine','Yes, it is','class="big main grow"')}`;
+ if(open)return leave?`<p class="full"><b>Save your changes to ${esc(draft.name)}?</b></p>${b('drop','Don’t save','class="big"')}${b('save','Save','class="big main grow"')}`:
+  `${err?`<p class="late full" role="alert">${err}</p>`:''}${b('save','Save','class="big main full"')}<small class="full" style="text-align:center">${link==='new'?`Also adds ${esc(draft.name)} to QuickBooks`:`Also updates ${esc(draft.qb||draft.name)} in QuickBooks`}</small>`;
+ if(sure)return `<p class="full"><b>Disconnect QuickBooks?</b><br><small>No invoices go out until you connect again. These choices are kept.</small></p>${b('nosure','Keep it','class="big grow"')}${b('off','Disconnect','class="big red"')}`;
+ return `${note?`<p class="good full" role="status">${note}</p>`:''}<small>QuickBooks: practice company</small>${C.some(ready)?b('test','Make a test invoice','class="txt"'):''}${b('sure','Disconnect','class="txt"')}`}
+function paint(show){const d0=document.querySelector('dialog'),was=d0?.open,sc=d0?.querySelector('.ig-main')?.scrollTop||0;
+ const bad=C.filter(c=>!ready(c)),x=C.find(c=>c.id==='ex'),e=on(x),list=[...bad,...C.filter(ready)];
+ document.getElementById('fo').innerHTML=`<div class="fo-top"><nav class="fo-tabs">${['cal|Orders','basket|Harvest sheet','box|Inventory'].map((t,i)=>`<button type="button" aria-pressed="${!i}">${ic(t.split('|')[0])}${t.split('|')[1]}</button>`).join('')}</nav>${b('no',ic('plus')+'Harvest','class="main"')}</div>
+ ${connected?`<div class="fo-books"><span><b>${!bad.length?'Every customer is ready':bad.length===1?esc(bad[0].name)+' isn’t ready':bad.length+' customers aren’t ready'}</b><small>Practice company</small></span>${b('dlg','Where invoices go',bad.length?'class="late"':'')}</div>`:`<div class="fo-books"><span><b>QuickBooks isn’t set up yet</b><small>You can finish packing and send invoices once it is.</small></span>${b('connect','Connect QuickBooks','class="big main"')}</div>`}
+ <section class="fo-card fo-det" style="max-width:600px"><header><div><h3>${esc(x.name)}</h3><p><span class="fo-dot good">Ready</span><span>Tue, Jul 27</span></p></div></header>
+ <div class="fo-final"><b>Final total</b><b>$159.50</b></div>
+ <div class="fo-inv"><div><b>Invoice 1082</b><small>${sent?'<span class="good">Emailed</span>':'Not sent yet'}</small></div>${b('no','PDF')}${x.paper&&x.pick>=0?b('no',ic('print')+'Print','aria-label="Print the paper copy"'):''}${!sent&&!ask&&connected?b('ask','Send'):''}
+ ${sent?`<div class="ig-to">${line('mail',e.map(esc).join('<br>'))}</div>`:''}
+ ${ask?`<div class="fo-ask"><div class="ig-to"><b>Send this invoice to</b>${line('mail',e.map(esc).join('<br>')||'No email yet',!e.length)}${x.pick>=0?line('pin',lines(x.addr[x.pick])+(x.paper?'<br><small>Paper copy: print and mail it yourself</small>':'')):''}<span>${b('change','Change','class="txt"')}</span></div>${b('back','Not yet','class="big"')}${b('send','Send','class="big main grow" '+(e.length?'':'disabled'))}</div>`:''}</div></section>
+ <dialog class="fo-dialog ig" aria-label="Where invoices go">${open?`<div class="ig-head in">${b('list',ic('back'),'class="ig-ico" aria-label="All customers"')}<div><h3>${esc(draft.name)}</h3>${draft.qb&&!link?`<span class="ig-as"><span>In QuickBooks: ${esc(draft.qb)}</span>${b('link','Change','class="txt" aria-label="Change the QuickBooks customer"')}</span>`:''}</div>${b('close',ic('x'),'class="ig-ico" aria-label="Close"')}</div>`:
+  `<div class="ig-head"><div><h3>${company?'Where invoices go':'Is this the farm’s company?'}</h3></div>${b('close',ic('x'),'class="ig-ico" aria-label="Close"')}</div>`}
+ <div class="ig-main">${!company?'<div class="ig-co"><b>Sandbox Company_US_1</b><small>Intuit’s practice company. Nothing here is real.</small></div>':open?detail(draft):list.map(row).join('')}</div><div class="ig-foot">${foot()}</div></dialog>`;
+ if(was||show){const d=document.querySelector('dialog');d.showModal();if(was&&d0.dataset.at===open)d.querySelector('.ig-main').scrollTop=sc;d.dataset.at=open;
+  d.oncancel=ev=>{ev.preventDefault();go('close')};
+  const f=adding&&d.querySelector('.ig-form');if(f&&d0?.dataset.add!==adding){f.querySelector('input').focus();f.scrollIntoView({block:'nearest'})}d.dataset.add=adding}}
+const show=id=>{open=id;draft=id?copy(C.find(c=>c.id===id)):null;first=JSON.stringify(draft);adding=link=err=leave='';sure=false;if(id)note=fresh=''};
+function take(f){const v=n=>(f.elements[n]?.value||'').trim();
+ if(f.dataset.f==='email'){const e=v('e').toLowerCase();if(!/^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]{2,}$/.test(e))return err='Check that email address.',false;
+  const had=draft.emails.find(x=>x.e.toLowerCase()===e);if(had){had.on=true;had.who=v('w')||had.who}else draft.emails.push({e,who:v('w'),on:true,mine:1})}
+ else{if(!v('s')||!v('t')||v('st').length!==2||!/^\d{5}(-\d{4})?$/.test(v('z')))return err='Fill in the street, town, state and ZIP.',false;
+  draft.addr.push({s:v('s'),t:`${v('t')}, ${v('st').toUpperCase()} ${v('z')}`,mine:1});draft.pick=draft.addr.length-1}
+ adding=err='';return true}
+function save(){const f=document.querySelector('.ig-form');if(f&&[...f.querySelectorAll('input')].some(i=>i.name!=='st'&&i.value.trim())&&!take(f))return leave='';
+ leave='';if(link==='new')draft.qb=draft.name;if(link==='old'&&!draft.qb||!draft.qb)return err='Choose which customer this is in QuickBooks.';
+ if(!on(draft).length&&!(draft.paper&&draft.pick>=0))return err='Tick at least one email.';
+ if(on(draft).join(', ').length>100)return err='QuickBooks has room for 100 characters of email. Untick one.';
+ const n=draft.name;C=C.map(c=>c.id===open?draft:c);fresh=open;const id=open;show('');fresh=id;note=esc(n)+' saved'}
+let after='';
+function go(k,t){
+ if(k==='no')return;
+ if(k==='close'&&!company){connected=false;company=true}
+ if((k==='list'||k==='close')&&open&&dirty()&&!leave){leave=after=k;return paint()}
+ if(k==='dlg'){show('');note=fresh='';return paint(1)}
+ if(k==='connect'){connected=true;company=false;return paint(1)}else if(k==='mine')company=true;else if(k==='test')note='Test invoice 1045 made for '+esc(C.find(ready).name)+'. Look for it in the practice company.';else if(k==='sure')sure=true;else if(k==='nosure')sure=false;
+ else if(k==='off'){connected=false;company=true;ask=false;document.querySelector('dialog').close();show('')}
+ else if(k==='close'){document.querySelector('dialog').close();show('')}else if(k==='list')show('');
+ else if(k==='drop'){const a=after;show('');if(a==='close')document.querySelector('dialog').close()}
+ else if(k==='open')show(t.dataset.id);else if(k==='save')save();
+ else if(k==='addemail')adding='email',err='';else if(k==='addaddr')adding='addr',err='';else if(k==='noadd')adding=err='';
+ else if(k==='link')link='old';else if(k==='rmem')draft.emails.splice(+t.dataset.i,1);
+ else if(k==='rmad'){const i=+t.dataset.i;draft.addr.splice(i,1);draft.pick=draft.pick===i?-1:draft.pick>i?draft.pick-1:draft.pick;if(draft.pick<0)draft.paper=false}
+ else if(k==='ask')ask=true;else if(k==='back')ask=false;else if(k==='send')ask=false,sent=true;else if(k==='change'){show('ex');return paint(1)}
+ paint()}
+document.addEventListener('click',ev=>{const t=ev.target.closest('[data-k]');if(t)go(t.dataset.k,t)});
+document.addEventListener('change',ev=>{const t=ev.target,d=t.dataset;if(!draft)return;if('em'in d)draft.emails[d.em].on=t.checked;else if('ad'in d)draft.pick=+d.ad;else if('paper'in d)draft.paper=t.checked;else if('lk'in d){link=d.lk;if(link==='new')draft.qb=''}else if('qb'in d)draft.qb=t.value;else return;err=leave='';
+ const s=t.dataset.em!==undefined?`[data-em="${d.em}"]`:t.dataset.ad!==undefined?`[data-ad="${d.ad}"]`:'paper'in d?'[data-paper]':'lk'in d?`[data-lk="${d.lk}"]`:'[data-qb]';
+ const f=document.querySelector('.ig-form'),keep=f&&[...f.querySelectorAll('input')].map(i=>i.value);paint();if(keep)document.querySelectorAll('.ig-form input').forEach((i,n)=>i.value=keep[n]);document.querySelector(s)?.focus({preventScroll:true})});
+document.addEventListener('submit',ev=>{ev.preventDefault();const f=ev.target,keep=[...f.querySelectorAll('input')].map(i=>i.value);const ok=take(f);paint();if(!ok){const i=document.querySelectorAll('.ig-form input');i.forEach((x,n)=>x.value=keep[n]);i[0].focus()}});
+paint();
+</script></body></html>

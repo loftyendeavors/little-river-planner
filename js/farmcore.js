@@ -2005,16 +2005,26 @@
     if (entry.balance) {
       row.balance = entry.balance;
     }
+    if (entry.leafDisease) {
+      row.leafDisease = true;
+    }
     return [code, row];
   }));
   const SEVERITY = { few: 1, patches: 2, widespread: 3 };
   function problemSignals(problems = []) {
-    const out = { leafy: new Set(), soilDrier: false, noLater: false, steadier: false, airDrier: false, tasks: [], followUps: [], lab: false };
+    const out = { leafy: new Set(), soilDrier: false, noLater: false, steadier: false, airDrier: false, tasks: [], followUps: [], lab: false, leafDiseases: new Set(), leafDiseaseAny: false };
     for (const p of problems) {
       const k = PROBLEMS[p.code];
       if (!k) continue;
       const s = k.signals || {};
       if (k.balance === 'leafy' && p.crop) out.leafy.add(p.crop);
+      if (k.leafDisease) {
+        if (p.crop) {
+          out.leafDiseases.add(p.crop);
+        } else if (!(p.plantingId && p.crop === null)) {
+          out.leafDiseaseAny = true;
+        }
+      }
       if (s.soil === 'drier') {
         out.soilDrier = true;
         out.noLater = true;
@@ -2026,7 +2036,7 @@
       if (s.task) out.tasks.push({ kind: k.kind === 'disease' || k.kind === 'pest' ? 'scout' : 'problem', code: p.code, severity: p.severity || 'few', text: s.task, urgent: k.kind === 'disease' && (SEVERITY[p.severity] || 1) >= 2 });
       if (k.kind !== 'disorder') out.followUps.push({ code: p.code, ask: `Is the ${k.also || k.label.toLowerCase()} spreading?` });
     }
-    return { ...out, leafy: [...out.leafy] };
+    return { ...out, leafy: [...out.leafy], leafDiseases: [...out.leafDiseases] };
   }
 
   /* ================= Crop work: suggested, answered in one tap =================
@@ -2066,7 +2076,7 @@
     }
     const damp = (week.flags || []).some(f => f.code === 'keep-air-drier');
     for (const c of crops) if (damp && CROP_WORK.lowerLeaves.crops.includes(c) && !(c === 'tomato' && (lean.tomato || 0) < 0)) add('lowerLeaves', c, 'damp air or a leaf problem');
-    if (((week.problems || {}).tasks || []).some(t => t.kind === 'scout')) for (const c of crops) if (CROP_WORK.removeAffected.crops.includes(c)) add('removeAffected', c, 'a leaf disease seen');
+    for (const c of crops) if (CROP_WORK.removeAffected.crops.includes(c) && ((week.problems || {}).leafDiseaseAny || ((week.problems || {}).leafDiseases || []).includes(c))) add('removeAffected', c, 'a leaf disease seen');
     for (const c of crops) {
       const n = (input.leafCount || {})[c];
       const max = (PROFILES[c] || {}).plant && PROFILES[c].plant.matureLeaves;
@@ -4612,9 +4622,19 @@
     return { minutes, target, over: minutes > target, cut, stops: stops.map(s => ({ gardenId: s.gardenId, name: s.name, minutes: Math.round(s.parts.reduce((a, p) => a + (p.cut ? 0 : p.min), 0)) })) };
   }
 
+  // A house's heater gas rate, from js/housesdata.js with what the plan has of the heater over it (saved: plan.lrfNext.houses). Read when
+  // needed: farmcore loads before both files in the browser, and tests load farmcore without them. dollarsPerTherm is null where the fuel's price is not known.
+  function houseGas(house, saved) {
+    const list = Array.isArray(root.LRFHousesData) ? root.LRFHousesData : (node ? require('./housesdata.js') : []);
+    const start = list.find(r => r.id === house);
+    const g = (start && saved?.[house] ? (root.LRFHouseControls || require('./housecontrols.js')).record(start, saved[house]) : start)?.gas;
+    return g && finite(g.thermsPerHour) && g.thermsPerHour > 0 ? g : null;
+  }
+  const priced = g => (g && finite(g.dollarsPerTherm) && g.dollarsPerTherm > 0 ? g : null);
+
   // #826. Keep the chart, its scale and the figure together. A missing
   // channel is an unknown. Only the existing weekly walk can choose a move.
-  function climateReadings({ house, window, rows, profiles = [], models = {}, tomato = false, basis, asOf }) {
+  function climateReadings({ house, window, rows, profiles = [], models = {}, tomato = false, basis, asOf, houses }) {
     if (!['a', 'b', 'glass'].includes(house) || !['past', 'now', 'forecast'].includes(window) ||
         !Array.isArray(rows) || !basis?.trim()) throw Error('Give a house, window, days and source.');
     const live = window === 'now', future = window === 'forecast';
@@ -4662,7 +4682,8 @@
     const hours = covered ? total(dawn) : null;
     const early = points(d => d.earlyHeatHours);
     const beforeLastHour = !future && logged && covered && early.length === data.length ? total(early) : null;
-    const dollars = h => finite(h) && house !== 'glass' ? round(h * 2 * 1.977, 2) : null;
+    const rate = priced(houseGas(house, houses));
+    const dollars = h => finite(h) && rate ? round(h * rate.thermsPerHour * rate.dollarsPerTherm, 2) : null;
     add('dawn', dawn, future ? 'local hour' : 'h', future ? dawn[0]?.value : hours, future ? 'local hour' : 'h',
       future ? 'The first sunrise gives a starting point for the dawn rise.' :
         (logged ? '' : 'About ') + hours + ' h of Heat 1 calls fell between the morning stage change and sunrise.',
@@ -4755,7 +4776,7 @@
       const gas = points(d => d.h1h);
       const run = total(gas);
       add('gas', gas, 'h', run, 'h', 'Heat 1 called for ' + run + ' h across the readings.', null,
-        'Controller calls only. ' + (house === 'glass' ? 'No fuel rate assigned' : 'Estimated at 2 therms/h and $1.977/therm'),
+        'Controller calls only. ' + (rate ? `Estimated at ${rate.thermsPerHour} therms/h and $${rate.dollarsPerTherm}/therm` : 'No fuel rate assigned'),
         'not forecast', { estimatedDollars: dollars(run) });
     }
     return readings;
@@ -4775,7 +4796,7 @@
     unheated: { low: 3, mid: 5, high: 8 },              // °F a house holds over outside with no heat; A held 5.0 in December 2026
     heatPerF: { a: 0.34, b: 0.27 },                     // Heat 1 hours a day for each °F, fitted Oct to Dec 2026
     nightHours: { a: 10, b: 13 }, strayLift: 6,
-    dollarsPerHour: 2 * 1.977, ventDollars: 208 * 1.08 * 10 / 0.82 / 1e5 * 1.977,   // 208 cfm is one air change an hour of 26 × 48 ft; per °F a night
+    ventTherms: 208 * 1.08 * 10 / 0.82 / 1e5,           // 208 cfm is one air change an hour of 26 × 48 ft; therms per °F a night (air carried out, not burner size)
     warmFrom: '07-20', warmTo: '09-09', dayStops: [66, 68, 70, 72, 74], nightStops: [68, 70, 72, 74]
   };
   const mean = list => list.reduce((n, v) => n + v, 0) / list.length;
@@ -4787,13 +4808,13 @@
     d.night >= d.spn + 2 && d.night - d.onight >= 10;
   const inWarm = d => d.date.slice(5) >= SEASON.warmFrom && d.date.slice(5) <= SEASON.warmTo;
   // moves: { day, dry, warm, tomato, lit, wide, stray }. day and warm move only the houses named in tomato. The last three are faults found and mended; wide is the °F it takes off.
-  function seasonTotals(rows, moves = {}, how = 'mid') {
+  function seasonTotals(rows, moves = {}, how = 'mid', houses) {
     if (!Array.isArray(rows) || !(how in SEASON.clears)) throw Error('Give the season’s days and low, mid or high.');
     const out = {};
     for (const house of ['a', 'b', 'glass']) {
       const days = rows.filter(d => d.house === house);
       if (!days.length) continue;
-      const tomato = !!moves.tomato?.includes(house), perF = SEASON.heatPerF[house];
+      const tomato = !!moves.tomato?.includes(house), perF = SEASON.heatPerF[house], burns = houseGas(house, houses), rate = priced(burns);
       let damp = 0, damps = 0, hot = 0, hots = 0, hours = 0, heats = 0, dollars = 0;
       for (const d of days) {
         const weak = weakNight(d), stray = house === 'b' && strayNight(d);
@@ -4818,7 +4839,7 @@
           if (moves.dry && perF) {
             // Only the part of a night the house was shut can gain.
             if (air > outside) air = outside + (air - outside) * (1 - SEASON.clears[how] * (1 - open));
-            if (d.onight + 5 < t) dollars += SEASON.ventDollars * (t - d.onight) * (1 - open);
+            if (d.onight + 5 < t && rate) dollars += SEASON.ventTherms * rate.dollarsPerTherm * (t - d.onight) * (1 - open);
           }
           if (finite(moves.warm) && tomato && inWarm(d) && moves.warm > t) { hours += nightF * (moves.warm - t); t = moves.warm; }
           damps++; if (100 * air / steam(t) >= SEASON.damp) damp++;
@@ -4831,7 +4852,8 @@
       }
       const half = n => n >= days.length / 2;   // half the days or more, or there is no figure: a gap is never a zero
       out[house] = { damp: half(damps) ? damp : null, hot: half(hots) ? hot : null, days: days.length,
-        gas: perF && half(heats) ? Math.round((hours * SEASON.dollarsPerHour + dollars) / 10) * 10 : null };
+        gas: perF && rate && half(heats) ? Math.round((hours * rate.thermsPerHour * rate.dollarsPerTherm + dollars) / 10) * 10 : null,
+        ...(perF && burns && !rate && { unpriced: true }) };
     }
     return out;
   }

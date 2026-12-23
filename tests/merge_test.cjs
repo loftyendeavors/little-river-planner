@@ -1231,6 +1231,37 @@ tryCase('a run joined the same way in what a file keeps beside the plan (lrfNext
     const all = [M.verify(S0, m, t, none, r.report), M.verify(S0, m, t, other, r.report), unsaid, two, own, clouds, cloudsOwn, old];
     return [ok(r) && M.verify(S0, m, t, r.plan, r.report) === '' && all.every(why => /not in the joined plan/.test(why)), [r.why, ...all]];
   });
+  // #771: a pick keeps what it was grown for. A device on a page from before picks carried that word leaves them bare
+  const bedUse = (plan, use) => ({ ...plan, beds: plan.beds.map(b => (b.id !== planting(FARM, X1).bedId ? b : use ? { ...b, use } : (({ use: _, ...rest }) => rest)(b))) });
+  const Q = bedUse(setP(S0, X1, { use: undefined }), ''), words = r => got(r).map(x => x.id + ':' + (x.use || '')).sort().join(' ');
+  const either = (s, a, b, want) => [[a, b], [b, a]].map(([m, t]) => M.merge(s, m, t)).map(r => [ok(r) && words(r) === want, r.why || words(r)]);
+  const all = rows => [rows.every(x => x[0]), rows.map(x => x[1])];
+  tryCase('a change of use from an older page leaves a pick held before it as it read, in both join orders, in a plan and in a file', () => {
+    const before = with_(Q, [pick('old')]), filed = file(Q, [pick('old')]);
+    return all([...either(before, before, bedUse(before, 'personal'), 'old:commercial'), ...either(filed, filed, bedUse(filed, 'personal'), 'old:commercial')]);
+  });
+  tryCase('a bare pick from an older page is held to the use its own device had when the other has switched since', () => all(either(Q, with_(Q, [pick('phone')]), bedUse(Q, 'personal'), 'phone:commercial')));
+  tryCase('a bare pick made on a bed its own device switched reads that way, and nothing is written on it', () => all(either(Q, bedUse(with_(Q, [pick('phone')]), 'personal'), Q, 'phone:')));
+  tryCase('a pick taken back on one device and given its word on the other is taken back', () => {
+    const before = with_(Q, [pick('keep'), pick('gone', { date: '2027-07-07' })]), marked = bedUse(with_(Q, [pick('keep', { use: 'commercial' }), pick('gone', { date: '2027-07-07', use: 'commercial' })]), 'personal');
+    return all(either(before, with_(Q, [pick('keep')]), marked, 'keep:commercial'));
+  });
+  const undone = (make, rows) => bedUse(make(Q, rows), ''), switched = (make, rows) => bedUse(make(Q, rows), 'personal');
+  tryCase('an Undo of a switch on one device leaves the pick commercial after a join, in both join orders, in a plan and in a file', () => all([with_, file].flatMap(make => {
+    const start = switched(make, [pick('p', { use: 'commercial' })]);
+    return either(start, undone(make, [pick('p')]), setP(start, X2, { note: 'n' }), 'p:');
+  })));
+  tryCase('a pick taken back on one device while the other undid the switch is taken back', () => all([with_, file].flatMap(make => {
+    const rows = [pick('keep', { use: 'commercial' }), pick('gone', { date: '2027-07-07', use: 'commercial' })];
+    return either(switched(make, rows), undone(make, [pick('keep'), pick('gone', { date: '2027-07-07' })]), switched(make, rows.slice(0, 1)), 'keep:');
+  })));
+  tryCase('one picking recorded on both devices keeps the word either record had', () => all(either(Q, with_(Q, [pick('one', { use: 'commercial' })]), with_(Q, [pick('one', { use: 'commercial' })]), 'one:commercial')
+    .concat([M.merge(Q, with_(Q, [pick('here', { use: 'commercial' })]), with_(Q, [pick('there')]))].map(r => [ok(r) && words(r) === 'there:commercial', r.why || words(r)]))));
+  tryCase('a pick is given a word only where a use changes, and an Undo giving the bare row back stays bare', () => {
+    const bare = with_(Q, [pick('p')]), worded = bedUse(with_(Q, [pick('p', { use: 'commercial' })]), 'personal'), kept = F.keptPicks(bare, bedUse(bare, 'personal'));
+    const got = [kept && kept[0].use, F.keptPicks(bare, bare), F.keptPicks(worded, bare)];
+    return [same(got, ['commercial', null, null]), got];
+  });
 }
 
 // the seed log slimmed (#223): a line keeps the count and what changed. An older device's log, a whole lot before and after in
@@ -1682,6 +1713,50 @@ tryCase('water zones with maxMinutes and maxRuns merge whole like the zone’s o
   return [rOne.ok && zOne.maxMinutes === 45 && zOne.maxRuns === 10 && rOne.report.items.length === 0
     && rBoth.ok && zBoth.maxMinutes === 60 && zBoth.maxRuns === undefined && rBoth.report.items.length >= 1,
   { one: zOne, both: zBoth, items: rBoth.report && rBoth.report.items }];
+});
+
+// ── what stands in the greenhouses (#1046) ──
+const thing = (by, fields, at = '2027-01-05T10:00:00.000Z') => ({ by, ...fields, src: 'You', at });
+const equipped = (plan, houses) => ({ ...plan, lrfNext: { ...(plan.lrfNext || {}), houses } });
+const EQUIPPED = equipped(FARM, { a: { gear: { heater: thing('h1', { btu: 150000 }), haf: thing('always', { n: 4 }) } } });
+const gearOf = r => r.plan.lrfNext.houses.a.gear;
+const changeGear = (kind, v) => equipped(FARM, { a: { gear: { ...EQUIPPED.lrfNext.houses.a.gear, [kind]: v } } });
+tryCase('houses: two devices change two things of one house, and both changes stand (with no record at the start, and with one)', () => {
+  const r = M.merge(EQUIPPED, changeGear('heater', thing('h1', { btu: 100000 })), changeGear('haf', thing('always', { n: 2 })));
+  const first = M.merge(FARM, equipped(FARM, { a: { gear: { heater: thing('h1', { btu: 100000 }) } } }), equipped(FARM, { a: { free: { c2: true } } }));
+  return [ok(r) && gearOf(r).heater.btu === 100000 && gearOf(r).haf.n === 2 && !r.report.items.length &&
+    ok(first) && gearOf(first).heater.btu === 100000 && first.plan.lrfNext.houses.a.free.c2 === true, [r.report, first.report]];
+});
+tryCase('houses: two devices change one thing: taken whole, the cloud\'s, and said; the same word said on both is one and nothing is said', () => {
+  const r = M.merge(EQUIPPED, changeGear('heater', thing('h1', { btu: 100000 })), changeGear('heater', thing('h1', { btu: 150000, fuel: 'propane' })));
+  const alike = M.merge(EQUIPPED, changeGear('heater', thing('h1', { btu: 100000 })), changeGear('heater', thing('h1', { btu: 100000 }, '2027-01-06T10:00:00.000Z')));
+  return [ok(r) && gearOf(r).heater.btu === 150000 && gearOf(r).heater.fuel === 'propane' && items(r, 'same-box').length === 1 && ok(alike) && !alike.report.items.length, [r.report, alike.report]];
+});
+tryCase('houses: a thing taken out on one device and changed on the other stays, as changed (both ways)', () => {
+  const gone = changeGear('haf', { gone: true, src: 'You', at: '2027-01-07T10:00:00.000Z' }), changed = changeGear('haf', thing('always', { n: 2 }));
+  const a = M.merge(EQUIPPED, gone, changed), b = M.merge(EQUIPPED, changed, gone);
+  return [ok(a) && ok(b) && gearOf(a).haf.n === 2 && gearOf(b).haf.n === 2 && items(a, 'kept')[0].removedBy === 'mine' && items(b, 'kept')[0].removedBy === 'theirs', [a.report, b.report]];
+});
+tryCase('houses: Nothing said of an output on one device and its thing changed on the other: the thing stands, on that output (both ways)', () => {
+  const HC = require(path.join(APP, 'js/housecontrols.js')), house = require(path.join(APP, 'js/housesdata.js'))[0], at = '2027-01-07T10:00:00.000Z';
+  const got = [['louvers', 'c1', { n: 3 }], ['heater', 'h1', { btu: 100000 }]].map(([kind, key, fields]) => {
+    const nothing = equipped(FARM, { a: HC.freeOutput(house, undefined, key, kind, at) }), changed = equipped(FARM, { a: HC.putThing(house, undefined, kind, fields, at) });
+    return [[nothing, changed], [changed, nothing]].map(([m, t]) => {
+      const r = M.merge(FARM, m, t), rec = ok(r) && HC.record(house, r.plan.lrfNext.houses.a);
+      return [rec && rec.gear[kind].by, rec && rec.drives[key].as, rec && rec.gear[kind][Object.keys(fields)[0]]];
+    });
+  });
+  return [same(got, [[['c1', 'louvers', 3], ['c1', 'louvers', 3]], [['h1', 'heater', 100000], ['h1', 'heater', 100000]]]), got];
+});
+tryCase('houses: a plan sent by an older planner, which leaves the record out, takes nothing away, in the plan and in a file\'s own note', () => {
+  const noted = plan => ({ ...FARM, lrfNextKeep: { v: 1, keep: plan.lrfNext?.houses ? { houses: plan.lrfNext.houses } : {} } });
+  const older = setP(FARM, X2, { note: 'from the older one' });
+  const a = M.merge(EQUIPPED, EQUIPPED, older), b = M.merge(noted(EQUIPPED), noted(EQUIPPED), { ...noted(FARM), plantings: older.plantings });
+  return [ok(a) && ok(b) && gearOf(a).heater.btu === 150000 && planting(a.plan, X2).note === 'from the older one' && b.plan.lrfNextKeep.keep.houses.a.gear.haf.n === 4, [a.report, b.report]];
+});
+tryCase('houses: a change undone on one device (the record emptied) goes on the other', () => {
+  const r = M.merge(EQUIPPED, equipped(FARM, {}), setP(EQUIPPED, X2, { note: 't' }));
+  return [ok(r) && !Object.keys(r.plan.lrfNext.houses || {}).length && !r.report.items.length, r.report];
 });
 
 // ───────────────────────────── 3. lists the merge does not know ─────────────────────────────

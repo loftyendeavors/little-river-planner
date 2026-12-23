@@ -289,6 +289,110 @@ with sync_playwright() as pw:
     ph = page.evaluate("({ phone: document.body.classList.contains('phone'), bench: !!document.querySelector('.view-sow .bn'), edit: !!document.getElementById('bnEdit') })")
     check("on a phone the week is still the whole page: no bench section", ph["phone"] and not ph["bench"] and not ph["edit"], ph)
     ctx.close()
+
+    # ── #780: occupied plug tray stays on the bench with details and floor drawing when one planting fails (plus reload, undo, and sub-half details button) ──
+    ictx, ipage = open_page(WIDTH, 900)
+    ijs = lambda body: ipage.evaluate("(() => { " + PRE + " " + body + " })()")
+    setup780 = ijs("""
+      const byBatch = new Map();
+      for (const p of S.plan.plantings) {
+        const r = eng.calc(p);
+        if (!r || !r.sow || r.tw || r.c.prop === 'pot' || !r.sowing || r.sowing.trayGroup || !r.sowing.shared) continue;
+        if (r.sowing.batch && r.sowing.batch.trays !== 1) continue;
+        const list = byBatch.get(r.sowing.batchId) || [];
+        list.push({ p, r });
+        byBatch.set(r.sowing.batchId, list);
+      }
+      const pair = [...byBatch.values()].find(l => l.length === 2 && l.some(x => x.r.sowing.trays < 0.5) && l.some(x => x.r.sowing.trays >= 0.5));
+      if (!pair) return null;
+      pair.sort((a, b) => b.r.sowing.trays - a.r.sowing.trays);
+      const sowIso = E.d2s(pair[0].r.sow);
+      const pd = eng.potUpDate(pair[0].r);
+      const checkDate = pd && pd > E.addDays(pair[0].r.sow, 2) ? E.addDays(pd, -2) : E.addDays(pair[0].r.sow, 2);
+      const checkIso = E.d2s(checkDate);
+      const isoPlan = { ...JSON.parse(JSON.stringify(S.plan)), plantings: [JSON.parse(JSON.stringify(pair[0].p)), JSON.parse(JSON.stringify(pair[1].p))] };
+      const e0 = E.create(isoPlan, eng.lib);
+      const inv0 = isoPlan.seedInventory || SL.emptyInventory();
+      const ctx = { now: sowIso + 'T12:00:00.000Z', uid: () => 'u780', today: year + '-12-31', year };
+      const r1 = LRFWeek.record(e0, inv0, isoPlan.plantings[0], 'sow', { date: sowIso, follow: false }, ctx);
+      const r2 = LRFWeek.record(e0, r1.inventory || inv0, isoPlan.plantings[1], 'sow', { date: sowIso, follow: false }, ctx);
+      isoPlan.plantings = [LRFWeek.fail(r1.planting, checkIso, checkIso + 'T12:00:00.000Z'), r2.planting];
+      if (r2.inventory || r1.inventory) isoPlan.seedInventory = r2.inventory || r1.inventory;
+      const cap = eng.heatedTraySpaces();
+      const tinyTray = { id: 'tray-780-mini', name: 'Mini 50-cell', cells: 50, rows: 10, columns: 5, widthIn: 6, lengthIn: 10, active: true };
+      const tinyPlan = {
+        ...JSON.parse(JSON.stringify(isoPlan)),
+        nursery: { ...(isoPlan.nursery || {}), trayTypes: [...((isoPlan.nursery && isoPlan.nursery.trayTypes) || []), tinyTray] },
+        plantings: [{ ...JSON.parse(JSON.stringify(r2.planting)), trayId: tinyTray.id }]
+      };
+      return { isoPlan, tinyPlan, checkIso, cap, survId: r2.planting.id, survName: (eng.variety(r2.planting.varietyId) || {}).name || eng.crop(r2.planting.cropId).name };
+    """)
+    check("#780: isolated shared plug tray test subject found in browser", bool(setup780))
+    if setup780:
+        ipage.evaluate("async b => LRFApp.importBackup(new File([JSON.stringify(b)], 'iso-780.json', {type: 'application/json'}), {quiet: true, asked: true})", setup780["isoPlan"])
+        ipage.wait_for_function("LRFApp.state.plan.plantings.length === 2", timeout=20000)
+        ipage.reload(); ipage.wait_for_function("window.LRFApp && LRFApp.state.ready && LRFApp.state.plan.plantings.length === 2"); ipage.wait_for_timeout(500)
+        ijs(f"A.setDate(E.s2d({json.dumps(setup780['checkIso'])})); LRFTraysView.open('week');")
+        ipage.wait_for_timeout(500)
+        after_fail1 = ijs("""
+          const fig = document.querySelector('#bnRoom .bn-kind-day[data-pool="heated"]');
+          const btn = document.querySelector('[data-hook="bench-day-list"][data-pool="heated"]');
+          const drawn = document.querySelectorAll('#bnFloor .bnf-house[data-pool="heated"] .bnf-tray').length;
+          return { text: fig ? fig.textContent : '', hasBtn: !!btn, btnText: btn ? btn.textContent : '', drawn };
+        """)
+        if after_fail1["hasBtn"]:
+            ipage.click('[data-hook="bench-day-list"][data-pool="heated"]'); ipage.wait_for_timeout(300)
+            detail_text = ijs("const d = document.querySelector('[data-hook=\"bench-day-details\"]'); const t = d ? d.textContent : ''; if (d) d.close(); return t;")
+        else:
+            detail_text = ""
+        cap = setup780["cap"]
+        check("#780: after bed 1 fails and reload, heated bench shows 1 space with details button, surviving planting in dialog, and 1 tray drawn on bench floor",
+          f"1 of {cap:,}" in after_fail1["text"] and f"{cap - 1:,} free" in after_fail1["text"]
+          and after_fail1["hasBtn"] and after_fail1["drawn"] == 1
+          and setup780["survName"] in detail_text and "1 plug tray in batch" in detail_text,
+          {"after_fail1": after_fail1, "detail": detail_text[:300], "cap": cap, "survName": setup780["survName"]})
+
+        # Fail the surviving bed 2 as well -> bench drops to 0 and Undo restores 1
+        ipage.evaluate(f"""(async () => {{
+          const p = LRFApp.state.plan.plantings.find(x => x.id === {json.dumps(setup780['survId'])});
+          const next = LRFWeek.fail(p, {json.dumps(setup780['checkIso'])}, {json.dumps(setup780['checkIso'] + 'T12:00:00.000Z')});
+          await LRFApp.revise('Mark second bed failed', [{{ kind: 'planting', before: p, after: next }}]);
+        }})()""")
+        ipage.wait_for_timeout(450)
+        after_fail2 = ijs("""
+          const fig = document.querySelector('#bnRoom .bn-kind-day[data-pool="heated"]');
+          const btn = document.querySelector('[data-hook="bench-day-list"][data-pool="heated"]');
+          const drawn = document.querySelectorAll('#bnFloor .bnf-house[data-pool="heated"] .bnf-tray').length;
+          return { text: fig ? fig.textContent : '', hasBtn: !!btn, drawn };
+        """)
+        ijs("A.undo();")
+        ipage.wait_for_timeout(450)
+        after_undo = ijs("""
+          const fig = document.querySelector('#bnRoom .bn-kind-day[data-pool="heated"]');
+          const btn = document.querySelector('[data-hook="bench-day-list"][data-pool="heated"]');
+          const drawn = document.querySelectorAll('#bnFloor .bnf-house[data-pool="heated"] .bnf-tray').length;
+          return { text: fig ? fig.textContent : '', hasBtn: !!btn, drawn };
+        """)
+        check("#780: failing both beds frees the bench space and Undo restores 1 space and its drawn tray",
+          f"0 of {cap:,}" in after_fail2["text"] and not after_fail2["hasBtn"] and after_fail2["drawn"] == 0
+          and f"1 of {cap:,}" in after_undo["text"] and after_undo["hasBtn"] and after_undo["drawn"] == 1,
+          {"after_fail2": after_fail2, "after_undo": after_undo})
+
+        # Sub-half custom tray (6x10 in = 0.3 spaces) still keeps the details button so no survivor is hidden
+        ipage.evaluate("async b => LRFApp.importBackup(new File([JSON.stringify(b)], 'tiny-780.json', {type: 'application/json'}), {quiet: true, asked: true})", setup780["tinyPlan"])
+        ipage.wait_for_function("LRFApp.state.plan.plantings.length === 1", timeout=20000)
+        ijs(f"A.setDate(E.s2d({json.dumps(setup780['checkIso'])})); LRFTraysView.open('week');")
+        ipage.wait_for_timeout(450)
+        tiny_res = ijs("""
+          const fig = document.querySelector('#bnRoom .bn-kind-day[data-pool="heated"]');
+          const btn = document.querySelector('[data-hook="bench-day-list"][data-pool="heated"]');
+          const used = eng.benchDay(E.s2d(LRFEngine.d2s(S.date))).pools.heated.used;
+          return { used, text: fig ? fig.textContent : '', hasBtn: !!btn, btnText: btn ? btn.textContent : '' };
+        """)
+        check("#780: a surviving tray under 0.5 tray spaces still keeps the details button reachable",
+          0 < tiny_res["used"] < 0.5 and tiny_res["hasBtn"] and "0.3" in tiny_res["btnText"], tiny_res)
+    ictx.close()
+
     check("no error was written to the console", errors == [], errors[:5])
     browser.close()
 finish()

@@ -120,6 +120,37 @@ with sync_playwright() as pw:
     page.get_by_label("Harvest date").fill("2027-05-10")
     assert "72 marketable, 8 culls" in page.get_by_role("dialog").inner_text()
     page.get_by_role("button",name="Close",exact=True).click()
+    # quantities typed for one planting never go to another, and a day before the crop was started is not saved (#742)
+    hook("task-pick").click()
+    page.get_by_label("Find planting").fill("Test tower 3")
+    page.get_by_label("Marketable quantity").fill("3")
+    page.get_by_label("Find planting").fill("Test tower 3 ")
+    assert page.get_by_label("Marketable quantity").input_value() == "3", "the same planting keeps what was typed"
+    page.get_by_label("Find planting").fill("no such planting")
+    page.get_by_label("Find planting").fill("Test tower 4")
+    assert page.get_by_label("Marketable quantity").input_value() == "", "quantities went to another planting"
+    assert "Quantities cleared" in page.get_by_role("dialog").inner_text()
+    page.get_by_label("Marketable quantity").fill("3")
+    page.get_by_label("Harvest date").fill("2027-01-04")
+    assert not hook("pick-save").is_enabled() and "was not started until" in page.get_by_role("dialog").inner_text()
+    assert page.get_by_label("Marketable quantity").input_value() == "3", "the draft is kept to be corrected"
+    page.get_by_role("button",name="Close",exact=True).click()
+    # two that read the same are told apart by their rows
+    hook("task-pick").click()
+    page.get_by_label("Find planting").fill("Yarrow")
+    said = page.get_by_label("Harvest planting").locator("option").all_text_contents()
+    assert len(said) == len(set(said)) and any("Row 1 · " in s for s in said) and any("Rows 3–4 · " in s for s in said), said
+    page.get_by_role("button",name="Close",exact=True).click()
+    # a page left on Today goes with the day; a day picked by hand stays
+    page.clock.set_fixed_time("2027-06-02T16:00:00Z")
+    hook("task-pick").click()
+    assert page.get_by_label("Harvest date").input_value() == "2027-06-02"
+    page.get_by_role("button",name="Close",exact=True).click()
+    page.evaluate("LRFSowView.show('2027-05-31')")
+    page.clock.set_fixed_time("2027-06-03T16:00:00Z")
+    page.evaluate("window.dispatchEvent(new Event('focus'))")
+    assert page.evaluate("LRFSowView.where().day") == "2027-05-31"
+    page.clock.set_fixed_time("2027-06-01T16:00:00Z")
     page.set_viewport_size({"width":1480,"height":950})
     page.evaluate("LRFApp.setView('harvest')")
     hook("fc-recorded").click()
@@ -178,8 +209,12 @@ with sync_playwright() as pw:
       const jan = {...dec, id:'check-jan-basil', date:'2027-01-01'};
       A.commit('Prepare two winter pickings', [{kind:'garden',before:null,after:winter},{kind:'bed',before:null,after:space},
         {before:null,after:dec},{before:null,after:jan}], {unchecked:true});
+      // put in as records already in the plan: several of these days are before the planting they name was started, which the
+      // form and the write refuse (#742), and an older plan may hold them
       function pick(id, plantingId, date, marketable, culls) {
-        if (!A.recordHarvest({id,plantingId,date,thing:'',unit:'lb',marketable,culls})) throw Error('Could not record ' + id);
+        const before = A.harvestEntries(), p = A.state.engine.planting(plantingId);
+        if (!A.commit('Record harvest', [{kind:'own',key:'harvestEntries',before:before.length?before:null,after:[...before,
+          {id,plantingId,cropId:p.cropId,date,name:A.harvestProducts(p)[0].name,unit:'lb',thing:'',space:'',marketable,culls}]}])) throw Error('Could not record ' + id);
       }
       const first = E.d2s(col.start), last = E.d2s(col.end);
       pick('check-basil-first', source.id, first, 2.25, 1.25);
@@ -195,7 +230,7 @@ with sync_playwright() as pw:
         {...example,id:'check-form',thing:'check-form',name:'Earlier pack',marketable:50,culls:0},
         {...example,id:'check-unit',unit:'bunch',marketable:40,culls:0}]}]);
       A.setView('harvest');
-      return {week:col.key, firstWeek:weeks[0].key, cullWeek:weeks[1].key, emptyWeek:weeks[2].key,
+      return {source:source.id, week:col.key, firstWeek:weeks[0].key, cullWeek:weeks[1].key, emptyWeek:weeks[2].key,
         available:F.sendShown(F.sum(row.days,col.i0,col.i1),row.unit)};
     }""")
     hook("fc-buyers").click()
@@ -233,6 +268,59 @@ with sync_playwright() as pw:
     page.get_by_label("Demand week").select_option(sale["emptyWeek"])
     assert "No commercial harvest recorded" in comparison.inner_text()
     page.get_by_role("button",name="Cancel",exact=True).click()
+    # #771: a pick keeps what it was grown for when Grown for sale changes, rows saved without a mark among them
+    def picked():
+        hook("fc-buyers").click()
+        page.get_by_label("Demand product").select_option("basil|lb")
+        page.get_by_label("Demand week").select_option(sale["week"])
+        line = next(t for t in comparison.inner_text().splitlines() if "culls" in t or "No commercial" in t)
+        page.get_by_role("button",name="Cancel",exact=True).click()
+        return line
+    def marks():
+        return page.evaluate("Object.fromEntries(LRFApp.harvestEntries().map(x => [x.id, x.use || '']))")
+    def use(kind, ident, word):
+        assert page.evaluate("([k,i,w]) => !!LRFApp.setUse(k,[i],w)", [kind, ident, word])
+    before = picked()
+    def bare():   # the rows put in above as an older page saved them, with no word on them
+        return not any(word for ident, word in marks().items() if ident.startswith("check-basil-"))
+    assert bare(), "rows saved before this are left as they are until the setting changes"
+    bed = page.evaluate("id => LRFApp.state.engine.planting(id).bedId", sale["source"])
+    for kind, ident in [("bed", bed), ("planting", sale["source"])]:
+        use(kind, ident, "personal")
+        assert picked() == before, ["a change on the " + kind, before, picked()]
+        assert marks()["check-basil-first"] == "commercial" and marks()["check-basil-household"] == "", marks()
+        page.evaluate("LRFApp.undo()")
+        assert picked() == before and bare(), ["Undo", marks()]
+    use("planting", sale["source"], "personal")
+    assert page.evaluate("s => LRFApp.recordHarvest({id:'check-own-later',plantingId:s.source,date:s.week,thing:'',unit:'lb',marketable:2,culls:0})", sale)
+    assert marks()["check-own-later"] == "personal" and picked() == before, [marks(), picked()]
+    use("planting", sale["source"], "commercial")
+    assert marks()["check-own-later"] == "personal" and marks()["check-basil-first"] == "commercial" and picked() == before, [marks(), picked()]
+    with page.expect_download() as kept:
+        page.evaluate("LRFApp.exportBackup()")
+    again = browser.new_page()
+    again.goto(url)
+    again.wait_for_function("window.LRFApp?.state.ready")
+    assert again.evaluate("async b => LRFApp.importBackup(new File([b],'example.json',{type:'application/json'}),{quiet:true,asked:true})", Path(kept.value.path()).read_text())
+    held = again.evaluate("Object.fromEntries(LRFApp.harvestEntries().map(x => [x.id, x.use || '']))")
+    assert held["check-own-later"] == "personal" and held["check-basil-first"] == "commercial", held
+    again.close()
+    for _ in range(3):
+        page.evaluate("LRFApp.undo()")
+    assert picked() == before and bare(), ["Undo of the three", marks()]
+    # a bed switched here is kept over a loaded backup: the file's bare picks stay as the file reads them
+    older = json.loads(Path(kept.value.path()).read_text())
+    for row in older["lrfNextKeep"]["keep"]["harvestEntries"]:
+        row.pop("use", None)
+    kept_bed = browser.new_page()
+    kept_bed.goto(url)
+    kept_bed.wait_for_function("window.LRFApp?.state.ready")
+    assert kept_bed.evaluate("b => !!LRFApp.setUse('bed',[b],'personal')", bed)
+    assert kept_bed.evaluate("async b => LRFApp.importBackup(new File([b],'example.json',{type:'application/json'}),{quiet:true,asked:true})", json.dumps(older))
+    held = kept_bed.evaluate("s => [LRFForecast.useOfBed(LRFApp.state.engine, LRFApp.state.engine.bedOf(s)).use, LRFApp.harvestEntries().find(x => x.id === 'check-basil-first').use]", bed)
+    assert held == ["personal", "commercial"], held
+    kept_bed.close()
+    passed.append("A recorded pick keeps what it was grown for when Grown for sale changes, through Undo and a backup")
     page.evaluate("""() => {const A=LRFApp, before=A.state.plan.settings;
       A.commit('View previous calendar year',[{kind:'settings',before,after:{...before,year:2026}}]);}""")
     hook("fc-buyers").click()
@@ -245,6 +333,32 @@ with sync_playwright() as pw:
     page.get_by_role("button",name="Save and plan the shortfall").click()
     assert page.locator("#suWant").input_value() == "9"
     passed.append("Commercial week compares demand, kept stock and actual harvest by product, unit and date")
+    # a failure and a pick bound each other, at the write and on screen (#768)
+    other = browser.new_page(viewport={"width": 390, "height": 844})
+    other.set_default_timeout(6000)
+    other.on("pageerror", lambda e: errors.append(str(e)))
+    other.clock.set_fixed_time("2027-06-25T16:00:00Z")
+    other.goto(url)
+    other.wait_for_function("window.LRFApp?.state.ready")
+    PICK = "([id, date]) => LRFApp.recordHarvest({id,plantingId:'p0140',date,thing:'',unit:'lb',marketable:2,culls:0})"
+    assert other.evaluate(PICK, ["friday", "2027-06-25"])
+    failed_before = other.evaluate("!!LRFApp.markFailed('p0140', '2027-06-24')")
+    assert not failed_before, "a failure was marked before a recorded pick"
+    bound = other.evaluate("LRFPanels.failSays(LRFApp.state.engine.planting('p0140'), '2027-06-25')")
+    assert "Picked on Jun 25" in bound and other.evaluate("LRFApp.failedRange(LRFApp.state.engine.planting('p0140')).lo") == "2027-06-25", bound
+    assert other.evaluate("!!LRFApp.markFailed('p0140', '2027-06-25')")
+    other.evaluate("LRFApp.undo(); LRFApp.undo()")
+    assert other.evaluate("!!LRFApp.markFailed('p0140', '2027-06-24')")
+    assert not other.evaluate(PICK, ["late", "2027-06-25"]) and other.evaluate("LRFApp.harvestEntries().length") == 0
+    other.evaluate("LRFApp.setView('sow')")
+    other.locator('[data-hook="task-pick"]').click()
+    other.get_by_label("Find planting").fill("basil")
+    other.get_by_label("Harvest planting").select_option("p0140")
+    other.get_by_label("Marketable quantity").fill("2")
+    assert not other.locator('[data-hook="pick-save"]').is_enabled() and "was marked failed on Jun 24" in other.get_by_role("dialog").inner_text()
+    other.get_by_label("Harvest date").fill("2027-06-24")
+    assert other.locator('[data-hook="pick-save"]').is_enabled() and other.get_by_label("Marketable quantity").input_value() == "2"
+    passed.append("A pick and a failure bound each other; the same day is taken")
     assert not errors, errors
     browser.close()
 server.shutdown()

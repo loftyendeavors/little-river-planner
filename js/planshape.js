@@ -91,6 +91,10 @@
     ['lrfNext.waterFeed.cropTargets', plan => (isObj(plan.lrfNext) && isObj(plan.lrfNext.waterFeed) ? plan.lrfNext.waterFeed.cropTargets : undefined)],
     ['lrfNextKeep.keep.waterFeed.cropTargets', plan => (isObj(plan.lrfNextKeep) && isObj(plan.lrfNextKeep.keep) && isObj(plan.lrfNextKeep.keep.waterFeed) ? plan.lrfNextKeep.keep.waterFeed.cropTargets : undefined)],
   ];
+  const HOUSES = [
+    ['lrfNext.houses', plan => (isObj(plan.lrfNext) ? plan.lrfNext.houses : undefined)],
+    ['lrfNextKeep.keep.houses', plan => (isObj(plan.lrfNextKeep) && isObj(plan.lrfNextKeep.keep) ? plan.lrfNextKeep.keep.houses : undefined)],
+  ];
   const FERTILITY_CHECKS = [
     ['lrfNext.waterFeed.fertilityChecks', plan => (isObj(plan.lrfNext) && isObj(plan.lrfNext.waterFeed) ? plan.lrfNext.waterFeed.fertilityChecks : undefined)],
     ['lrfNextKeep.keep.waterFeed.fertilityChecks', plan => (isObj(plan.lrfNextKeep) && isObj(plan.lrfNextKeep.keep) && isObj(plan.lrfNextKeep.keep.waterFeed) ? plan.lrfNextKeep.keep.waterFeed.fertilityChecks : undefined)],
@@ -223,6 +227,18 @@
           out.push({ level: 'hold', where: `${where}.${key}.sampleName`, what: 'has lab sample links with a name that is not text' });
           break;
         }
+      }
+    }
+    // #1046: what stands in each house. Every screen of Climate reads it through LRFHouseControls.record(), which takes these for maps and records.
+    for (const [where, of] of HOUSES) {
+      const map = of(plan);
+      if (map == null) {
+        continue;
+      }
+      const bad = !isObj(map) || Object.values(map).some(house => !isObj(house) || ['gear', 'free'].some(k => house[k] != null && !isObj(house[k])) ||
+        Object.values(house.gear || {}).some(thing => !isObj(thing) || ['by', 'next', 'fuel', 'src', 'at'].some(k => thing[k] !== null && typeof thing[k] === 'object')));
+      if (bad) {
+        out.push({ level: 'hold', where, what: 'has greenhouse equipment that is not kept by house and thing' });
       }
     }
     for (const [where, of] of CROP_TARGETS) {
@@ -386,7 +402,7 @@
         out.push({ level: 'hold', where: `${where}.${usable(bad.id) ? bad.id : list.indexOf(bad)}.${badKeyIn(bad, demandKeys)}`, what: 'has buyer demand with a field that is not text' });
       }
     }
-    const harvestKeys = ['plantingId', 'cropId', 'date', 'name', 'unit', 'thing', 'space'];
+    const harvestKeys = ['plantingId', 'cropId', 'date', 'name', 'unit', 'thing', 'space', 'use'];
     for (const [where, of] of HARVEST_ENTRIES) {
       const list = of(plan);
       if (!Array.isArray(list)) {
@@ -780,6 +796,30 @@
             }
             if (part === 'turgor' && (!['firm', 'flagged', 'limp'].includes(row.answer) || !Array.isArray(row.meters))) {
               note(here, 'a midday check without an answer or meter list');
+            }
+            if (part === 'problems') {
+              if (row.beds !== undefined) {
+                if (!Array.isArray(row.beds)) {
+                  note(`${here}.beds`, 'a problem names beds that are not a list');
+                } else {
+                  for (const bid of row.beds) {
+                    if (typeof bid !== 'string' || !bid.trim()) {
+                      note(`${here}.beds`, 'a problem names a bed that is not text');
+                    } else if (!beds.has(bid)) {
+                      note(`${here}.beds`, `a problem names a bed that is not there (${bid})`);
+                    }
+                  }
+                }
+              }
+              if (row.spots !== undefined && (!Array.isArray(row.spots) || row.spots.some(s => !['door', 'middle', 'back'].includes(s)))) {
+                note(`${here}.spots`, 'a problem names an unknown spot in the bed');
+              }
+              if (given(row.level) && !['low', 'mid', 'top'].includes(row.level)) {
+                note(`${here}.level`, `a problem names an unknown height on the plant (${row.level})`);
+              }
+              if (row.photos !== undefined && (!Array.isArray(row.photos) || row.photos.length > 3 || row.photos.some(p => typeof p !== 'string' || !p.trim()))) {
+                note(`${here}.photos`, 'a problem has an invalid photo list or more than three photos');
+              }
             }
             if (given(row.plantingId) && !plantingIds.has(row.plantingId)) note(`${here}.plantingId`, `a reading names a planting that is not there (${row.plantingId})`);
             outside(`${here}.headMm`, row.headMm, 0, 40, 'a head in millimetres');

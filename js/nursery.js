@@ -216,20 +216,39 @@
   const identifyCarriers = own => ({ ...own, legacyCarrierSize: own && POCKETS.includes(own.legacyCarrierSize) ? own.legacyCarrierSize : oldCapacity(own) });
   /** Physical carrying trays occupied by each potting lot in the supplied set of bench spans. */
   function carrierLots(eng, items, capacity = eng.potsPerCarrier) {
-    const lots = new Map();
+    const groups = new Map();
     for (const it of items) {
       const r = it.r, c = r.c;
       if (it.kind !== 'prop' || r.tw || (c.prop !== 'pot' && c.prop !== 'potup')) continue;
       const from = c.prop === 'pot' ? it.from : eng.potUpDate(r);
-      if (!from || from >= it.to) continue;
+      const recorded = c.prop === 'pot' ? !!(it.p.done && it.p.done.sow) : !!(it.p.done && it.p.done.potup);
+      if (!from || (from >= it.to && !recorded)) continue;
+      const to = it.to > from ? it.to : plus(from, 1);
       const plan = r.sowing, per = capacity(c), key = JSON.stringify([plan && plan.batchId || it.p.id, per]);
-      const lot = lots.get(key) || { from, to: it.to, n: 0, per, cropId: c.id };
-      lot.n += plan && plan.potUpCells != null ? plan.potUpCells : r.cells;
-      if (from < lot.from) lot.from = from;
-      if (it.to > lot.to) lot.to = it.to;
-      lots.set(key, lot);
+      const n = plan && plan.potUpCells != null ? plan.potUpCells : r.cells;
+      let group = groups.get(key);
+      if (!group) {
+        group = { per, cropId: c.id, spans: [] };
+        groups.set(key, group);
+      }
+      group.spans.push({ from, to, n });
     }
-    return [...lots.values()];
+    const out = [];
+    for (const group of groups.values()) {
+      const spans = group.spans;
+      const sameSpan = spans.every(s => +s.from === +spans[0].from && +s.to === +spans[0].to);
+      if (sameSpan) {
+        out.push({ from: spans[0].from, to: spans[0].to, n: spans.reduce((sum, s) => sum + s.n, 0), per: group.per, cropId: group.cropId });
+        continue;
+      }
+      const cuts = [...new Set(spans.flatMap(s => [+s.from, +s.to]))].sort((a, b) => a - b);
+      for (let i = 0; i < cuts.length - 1; i++) {
+        const a = cuts[i], b = cuts[i + 1];
+        const n = spans.reduce((sum, s) => sum + (+s.from <= a && b <= +s.to ? s.n : 0), 0);
+        if (n > 0) out.push({ from: new Date(a), to: new Date(b), n, per: group.per, cropId: group.cropId });
+      }
+    }
+    return out;
   }
   /**
    * Trays, rockwool, pots, carrying trays, crates and potting mix for the plantings of a plan year, less what is on the shelf.

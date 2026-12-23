@@ -666,17 +666,28 @@
     const date = h('input', { type: 'date', value: today, max: today, min: E.validDate(s.planned) ? E.d2s(E.addDays(s.planned, 1 - SL.YEAR_DAYS)) : undefined, 'aria-label': `${act} on`, dataset: { sow: 'date' } });
     const used = h('input', { type: 'number', min: 0, step: s.stockUnit === 'g' ? 'any' : 1, value: s.estimate, 'aria-label': `${word} used`, dataset: { sow: 'quantity' }, oninput: () => says() });
     const note = h('p.help', { dataset: { sow: 'note' } });
-    function says() { note.textContent = `Planned for ${day(s.planned)}. ` + onHandSays(s, Math.max(0, +used.value || 0)); }
+    const readUsed = () => SL.typedAmount(s, used.validity && used.validity.badInput ? 'NaN' : used.value);
+    const planLabel = s.stockUnit === 'g' ? `${Math.round(s.estimate * 1e6) / 1e6} g` : String(Math.round(s.estimate));
+    const planBtn = h('button.btn.quiet.small', { type: 'button', hidden: true, dataset: { sow: 'planned', hook: 'sow-use-planned' }, onclick: () => { used.value = String(s.estimate); says(); used.focus(); } }, `Use planned ${planLabel}`);
+    const recBtn = h('button.btn', { type: 'button', dataset: { sow: 'record' }, onclick: () => {
+      const r = readUsed();
+      if (!r.ok) { says(); return; }
+      const done = App.recordSowing(p.id, { date: date.value, quantity: r.value });
+      if (!done) return;
+      const off = done.used.reduce((n, u) => n + u.quantity, 0);
+      toast(`${App.cropLabel(p)} ${act.toLowerCase()} ${dayY(E.s2d(date.value))} · ${off ? `${qty(off, done.stockUnit)} off stock` : 'nothing off stock'}${done.untracked ? ` · ${qty(done.untracked, done.stockUnit)} not from a counted lot` : ''}${done.moved ? ` · ${num(done.moved.days)} day${done.moved.days === 1 ? '' : 's'} late, so it goes out as much later` : ''}${done.overlaps ? ` · it now overlaps ${done.overlaps === 1 ? 'another planting' : done.overlaps + ' plantings'}: see Loose ends` : ''}`, { label: 'Undo', run: App.undo });
+    } }, 'Record');
+    function says() {
+      const r = readUsed();
+      recBtn.disabled = !r.ok;
+      planBtn.hidden = !r.blank;
+      used.setAttribute('aria-invalid', String(!r.ok));
+      note.textContent = r.ok ? `Planned for ${day(s.planned)}. ` + onHandSays(s, r.value) : r.why;
+    }
     says();
     return add(box,
-      h('div.sow-row', h('label', h('span', `${act} on`), date), h('label', h('span', `${s.unit === 'g' ? 'Seed' : s.unit.charAt(0).toUpperCase() + s.unit.slice(1)} used${s.unit === 'g' ? ' (g)' : ''}`), used),
-        h('button.btn', { type: 'button', dataset: { sow: 'record' }, onclick: () => {
-          const done = App.recordSowing(p.id, { date: date.value, quantity: used.value });
-          if (!done) return;
-          const off = done.used.reduce((n, u) => n + u.quantity, 0);
-          toast(`${App.cropLabel(p)} ${act.toLowerCase()} ${dayY(E.s2d(date.value))} · ${off ? `${qty(off, done.stockUnit)} off stock` : 'nothing off stock'}${done.untracked ? ` · ${qty(done.untracked, done.stockUnit)} not from a counted lot` : ''}${done.moved ? ` · ${num(done.moved.days)} day${done.moved.days === 1 ? '' : 's'} late, so it goes out as much later` : ''}${done.overlaps ? ` · it now overlaps ${done.overlaps === 1 ? 'another planting' : done.overlaps + ' plantings'}: see Loose ends` : ''}`, { label: 'Undo', run: App.undo });
-        } }, 'Record')),
-      note);
+      h('div.sow-row', h('label', h('span', `${act} on`), date), h('label', h('span', `${s.unit === 'g' ? 'Seed' : s.unit.charAt(0).toUpperCase() + s.unit.slice(1)} used${s.unit === 'g' ? ' (g)' : ''}`), used), recBtn),
+      note, planBtn);
   }
 
   // ── the jobs of one planting, each ticked on the day it was done ──
@@ -729,7 +740,12 @@
     return [`Its bed is free from ${day(E.s2d(x.freeFrom))}${x.wasFree ? ` (it was held to ${day(E.addDays(E.s2d(x.wasFree), -1))})` : ''}`,
       x.units > 0 ? `${F.amount(x.units, x.unit, 'produce')} comes off the forecast${x.worth >= 0.5 ? `, ${dollars(x.worth)} of projected revenue` : ''}` : 'nothing comes off the forecast',
       x.tasks ? `${num(x.tasks)} task${x.tasks === 1 ? '' : 's'} leave${x.tasks === 1 ? 's' : ''} Tasks` : '',
-      'it stays on record, greyed'].filter(Boolean).join(' · ') + '.';
+      'it stays on record, greyed'].filter(Boolean).join(' · ') + '.' + pickBound(p);
+  }
+  /** Why the days before a recorded pick cannot be chosen (#768). */
+  function pickBound(p) {
+    const pick = App.failedRange(p)?.pick;
+    return pick ? ` Picked on ${day(E.s2d(pick.date))}, so no earlier day can be chosen. If that entry is wrong, take it back in Record harvest.` : '';
   }
   function failWeekSpan(startStr, endStr) {
     const a = E.s2d(startStr);
