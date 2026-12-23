@@ -39,6 +39,16 @@ um-eb,UMass: early blight,https://www.umass.edu/agriculture-food-environment/veg
 um-sep,UMass: Septoria leaf spot,https://www.umass.edu/agriculture-food-environment/vegetable/fact-sheets/solanaceous-septoria-leaf-spot,page read,
 um-tpm,UMass: powdery mildew of tomato family,https://www.umass.edu/agriculture-food-environment/vegetable/fact-sheets/solanaceous-powdery-mildew,page read,
 um-bs,UMass: bacterial spot,https://www.umass.edu/agriculture-food-environment/vegetable/fact-sheets/solanaceous-bacterial-spot,page read,
+um-speck,UMass: bacterial speck of tomato,https://www.umass.edu/agriculture-food-environment/vegetable/fact-sheets/tomato-bacterial-speck,page summary,no figures on the page
+umn-spot,Minnesota: bacterial spot of tomato and pepper,https://extension.umn.edu/disease-management/bacterial-spot-tomato-and-pepper,search extract,
+osu-speck,Ohio State: bacterial speck of tomato,https://u.osu.edu/vegetablediseasefacts/?p=215,search extract,spot and speck look the same on leaves
+ucipm-tomcast,"UC IPM: disease severity table (FAST, used by TOM-CAST)",https://ipm.ucanr.edu/DISEASE/DATABASE/dsvtable.html,search extract,"Madden and others, 1978"
+uconn-eb,UConn: early blight in fresh market tomatoes,https://ipm.cahnr.uconn.edu/early-blight-management-in-fresh-market-tomatoes/,search extract,
+rut-tomcast,"Rutgers: tomato report, July 31, 2012",https://plant-pest-advisory.rutgers.edu/wp-content/uploads/2013/01/7-31-12-Tomato-Report.pdf,search extract,"lines of 15, 20 or 25 points"
+osu-tpm,Ohio State: powdery mildew in high tunnel tomatoes,https://u.osu.edu/hightunneldiseasefacts/?p=202,search extract,
+uconn-tpm,UConn: powdery mildew on greenhouse tomatoes,https://ipm.cahnr.uconn.edu/wp-content/uploads/sites/3216/2022/12/2020powderymildewongreenhousetomatoesfinal.pdf,search extract,
+inrae-tpm,"INRAE: tomato powdery mildew, Oidium neolycopersici",https://ephytia.inrae.fr/en/C/5286/Tomato-Biology-epidemiology,search extract,
+jacob,"Jacob et al. 2008, Phytopathology 98:270, tomato powdery mildew",https://apsnet.org/publications/phytopathology/2008/March/Pages/98_3_270.aspx,abstract only,
 um-vert,UMass: Verticillium wilt,https://www.umass.edu/agriculture-food-environment/vegetable/fact-sheets/solanaceous-verticillium-wilt,page read,
 um-cdm,UMass: cucurbit downy mildew,https://www.umass.edu/agriculture-food-environment/vegetable/fact-sheets/cucurbits-downy-mildew,page read,
 um-cpm,UMass: cucurbit powdery mildew,https://www.umass.edu/agriculture-food-environment/vegetable/fact-sheets/cucurbits-powdery-mildew,page read,
@@ -71,4 +81,4 @@ ont-cdm,Ontario: downy mildew of greenhouse cucumber,https://www.ontario.ca/page
 yunis,"Yunis et al. 1990, gray mold of cucumbers in unheated greenhouses",https://searchworks.jioinstitute.edu.in/articles/edb__71578421,abstract only,
 dw,"js/diseaseweather.js in this repository, and the sources beside each of its figures",../../../js/diseaseweather.js,in the repository,"sourced Dec 17, 2026 (#349)"
 iem,"Iowa Environmental Mesonet: Hyannis airport (HYA), hourly",https://mesonet.agron.iastate.edu/request/download.phtml?network=MA_ASOS,data,
-owner,"The owner, in chat",,his word,"leaf mold in House A about the last week of August 2026, worse by mid September (Dec 21, 2026)"
+owner,"The owner, in chat",,his word,"leaf mold in House A about the last week of August 2026, worse by mid September (Dec 21, 2026); his biggest problems (Dec 22, 2026, 8:32 and 8:33 pm), in his_record.csv"

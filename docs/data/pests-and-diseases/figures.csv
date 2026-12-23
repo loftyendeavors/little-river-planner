@@ -34,6 +34,7 @@ plant-bug,what next,egg to adult stages,12.5 days at 93 °F to 40 days at 53 °F
 lily-beetle,arrival,adults; eggs,mid April in the warmest parts of the state; May,weeks,um-llb,,one source,B
 thrips,speed,egg to adult,26 days at 69 °F; 10 days at 81 °F,days,uconn-wft,msu-wft: 7 to 15 days between 68 and 98 °F,agree,A
 thrips,speed,no growth at or below,50,°F,msu-wft,uconn-wft family of sheets: 50 °F,agree,A
+thrips,speed,"one round in House B, by month of 2026","21 days in April and May, 16 in June, 14 in July and August",days,uconn-wft,,drawn between two published points at the house’s own temperature,C
 spider-mite,speed,egg to adult,7 days at 81 °F; about 20 at 64 °F,days,um-tssm-gh,um-tssm: 7 to 14 days,agree,A
 aphids,speed,young to adult,7 to 14 days,days,um-gpa,um-aph-gh: 7 to 10 days,agree,A
 whitefly,speed,egg to adult,14 to 40 days,days,um-wf,,one source,B
@@ -60,6 +61,15 @@ lettuce-downy,weather,"wet leaves, cool",2 to 3 hours at 41 to 75 °F,hours,dw,"
 late-blight,weather,severity points,hours at 90% or more by temperature; 18 points,points,umaine-lb,,"Wallin, as Maine prints it",B
 late-blight,what next,first blight expected,7 to 10 days after 18 points,days,umaine-lb,,one source,B
 late-blight,arrival,does not live over winter in tomato,blows in; last confirmed in Massachusetts in 2017,,um-notes,um-lb,agree,A
+septoria,weather,points a day from wet hours,"0 to 4: at 70 to 77 °F, 3 wet hours give 1, 6 give 2, 13 give 3, 21 give 4",points,ucipm-tomcast,,"one table, made for early blight; used for Septoria too",B
+septoria,weather,line,"15, 20 or 25 points",points,rut-tomcast,uconn-eb: used in New England,agree,A
+septoria,weather,temperature,60 to 80,°F,um-sep,,the UMass tomato disease sheet,B
+bacterial-spot,weather,temperature,75 to 86,°F,umn-spot,um-bs: 80 to 90,overlap,A
+bacterial-spot,weather,hours,No rule yet,,umn-spot,,high humidity and rain; no hours given,none
+bacterial-speck,weather,temperature and hours,No rule yet,,um-speck,,low temperatures and high moisture; no figures,none
+tomato-powdery,weather,temperature,68 to 80,°F,uconn-tpm,osu-tpm: best near 70,agree,A
+tomato-powdery,weather,humidity,Sources disagree,,uconn-tpm,"85 to 95% (UConn); 75 to 85% (Ohio); 80% or less, slower above (INRAE); most spores sprout at 99% (Jacob)",disagree,none
+tomato-powdery,what next,shows after,as little as 7 days,days,osu-tpm,,one source,B
 purple-blotch,weather,wet leaves,over 16 hours; flecks at 12; 77 to 85 °F,hours,um-pb,,one source,B
 purple-blotch,what next,shows after,1 to 4 days,days,um-pb,,one source,B
 brassica-alternaria,weather,spores form,"about 87% humidity, 68 to 86 °F",,um-alt,,no hours given,B

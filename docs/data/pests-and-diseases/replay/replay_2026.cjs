@@ -47,7 +47,7 @@ function nights(house, shift) {
     const n = DW.judgeNight({ date: d, readings, crops: ['tomato', 'cucumber'], house: { id: house, name: 'House ' + house }, ...sun(d), method: 'wet_hours', prior });
     prior = n.nextPrior;
     const lv = id => (n.risks || []).find(r => r.id === id);
-    out.push({ d, h85: n.counts ? n.counts.rh85Hours : null, wet: n.counts ? n.counts.effectiveWetHours : null, run: n.counts ? n.counts.maxContinuousWetHours : null,
+    out.push({ d, h85: n.counts ? n.counts.rh85Hours : null, wet: n.counts ? n.counts.effectiveWetHours : null, run: n.counts ? n.counts.maxContinuousWetHours : null, f: (w => w.length ? w.reduce((a, h) => a + h.tempF, 0) / w.length : null)((n.hours || []).filter(h => h.state === 'WET' || h.state === 'MAYBE')),
       gray: (lv('tomato-gray-mold') || {}).level, downy: downy(n), ok: n.dataQuality.observedHours / n.dataQuality.expectedHours >= 0.5 });
   }
   return out;
@@ -86,7 +86,8 @@ function judge(list) {
   for (const d of list) { const g = gap(d, KNOWN.seenLeafMold); (g < 0 ? r.after : g <= LEAD ? r.hit : r.falseAlarm).push(d.slice(5)); }
   return r;
 }
-module.exports = { downy, NEED, nights, damp, average, starts, fiveNights, judge, KNOWN, all };
+const nightTemps = h => nights(h, 0);
+module.exports = { nightTemps, downy, NEED, nights, damp, average, starts, fiveNights, judge, KNOWN, all };
 if (require.main !== module) return;
 
 const show = r => `hit ${r.hit.join(' ') || '-'} | false ${r.falseAlarm.join(' ') || '-'} | after it was seen ${r.after.join(' ') || '-'}`;

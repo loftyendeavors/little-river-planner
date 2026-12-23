@@ -2,7 +2,7 @@
 
 Design, December 22, 2026. No app code. **Not kept yet:** the page and these rules wait for the owner's word. Data and sources: `docs/data/pests-and-diseases/`.
 
-His words, December 22, 2026. 7:59 pm: "The disease risk should be a more complex model factoring in all available data and predictions ... an engine that can fit into our existing modules". 8:00 pm: "It should likely even be it's own module and interface and check conditions on all crops and predict arrival times and conditions for pests and diseases intelligently based on on farm data". 8:08 pm: "you need to make a rich repository of well validate data for pest and disease monitoring relevant to our area and style of farming".
+His words, December 22, 2026. 7:59 pm: "The disease risk should be a more complex model factoring in all available data and predictions ... an engine that can fit into our existing modules". 8:00 pm: "It should likely even be it's own module and interface and check conditions on all crops and predict arrival times and conditions for pests and diseases intelligently based on on farm data". 8:08 pm: "you need to make a rich repository of well validate data for pest and disease monitoring relevant to our area and style of farming". 8:32 pm: "tomato powdery mildew, botrytis, leaf mold, bacterial speck and spot biggest issues", "some septoria as well", "basil downy mildew is an issue we face", "cucumber downy mildew and powdery mildew", "big problems with thrips, aphids, and cucumber beetles". 8:33 pm: "minimal flea beetle issues".
 
 ## Five answers, never one score
 | Part | Asks | Reads | Answers |
@@ -14,6 +14,21 @@ His words, December 22, 2026. 7:59 pm: "The disease risk should be a more comple
 | What next | When would it show, and where? | The threat's own delay | A date and a place for the walk |
 
 An input changes the level only when a published figure or his own record says by how much. No machine learning. No rule tunes itself.
+
+## His own list comes first
+`his_record.csv` orders each crop's threats; a published list only fills in behind it. What the rules can honestly say about each:
+
+| His problem | What the module can say | What it can't |
+|---|---|---|
+| Powdery mildew, tomato and cucumber | Look every week, and where | When. The sources disagree on the humidity it likes, so no step on the Climate page may claim to lower it |
+| Gray mold | Which nights were wet enough | Whether that is right here: he gets it, but no date is recorded |
+| Leaf mold | The two-week average and his five-night line | A canopy reading |
+| Bacterial speck and spot | Seed lot, plugs, wet handling, and where to look | A weather line, or which of the two it is from a leaf |
+| Septoria | TOM-CAST points; 15 were reached in House A by June 23, 2026 | Wet days. Only nights are counted |
+| Downy mildew, cucumber and basil | Weather, held back until a report is near | A reading in the Cuke Tunnel or at the towers, where these crops are |
+| Thrips, aphids | How fast a round goes at that house's temperature: thrips 14 to 21 days in House B, by the month | How many there are. Only sticky cards and the walk count them |
+| Cucumber beetles | The usual weeks (late May to mid June, then early to mid August) and which cucumbers have no net | An exact date: no heat sum was found, and 2026's first report came about 3 weeks before the fact sheet's date. Nor how many: the line to act is 1 beetle for every 2 plants, counted by hand |
+| Flea beetles | Dated, and sorted low: he has few | |
 
 ## The level
 | Is it about? | Weather suits it | Partly | Doesn't |
@@ -37,11 +52,12 @@ An input changes the level only when a published figure or his own record says b
 | Downy mildew, cucumber | Wet-leaf hours in a night: 2 from 68 °F, 6 at 59 to 68, 12 at 50 to 59 (Ontario) | Half of those hours, a choice | By report only |
 | Downy mildew, basil | 4 wet-leaf hours in a row, or 7.5 dark hours over 95% (`js/diseaseweather.js`; UMass says 85%) | As in that file | By report only |
 | Downy mildew, lettuce | 3 wet-leaf hours in a night at 41 to 75 °F | 2 to 3 | Not settled whether it winters here |
+| Septoria and early blight, tomato | 15 TOM-CAST points since planting (15, 20 and 25 are all in use) | 8 to 15, a choice | Old crop, stakes and clips; not settled for each bed |
 | Late blight | 18 severity points since planting | 9 to 18, a choice | By report only |
 | Purple blotch, onion | Wet over 16 hours at 77 to 85 °F | 12 to 16 | Old onion leaves |
 | Gray mold, cut flowers | Blooms wet 8 hours at 55 to 65 °F | none given | Always |
 
-**No rule yet:** gray mold and powdery mildew on peppers, gray mold on cucumbers and on berries, early blight, bacterial spot, cucumber leaf spots, brassica leaf spots, white mold, carrot leaf blight, rust and downy mildew on flowers, damping-off, broad mite, swede midge, carrot rust fly.
+**No rule yet:** gray mold and powdery mildew on peppers, gray mold on cucumbers and on berries, bacterial speck, bacterial spot, cucumber leaf spots, brassica leaf spots, white mold, carrot leaf blight, rust and downy mildew on flowers, damping-off, broad mite, swede midge, carrot rust fly.
 
 Humidity inside a house is not forecast (his Dec 19 decision). So the weather part looks back, and forward only as "if the nights stay like this". Heat sums do use the forecast.
 
@@ -64,14 +80,15 @@ Each day used only the readings and reports there were by that day. He saw leaf 
 
 | The others | Nights the weather suited it | What followed |
 |---|---|---|
-| House A gray mold, 5 hours | 77 of 240 | None reported by him |
-| House A gray mold, 8 hours | 42 of 240 | None reported by him |
+| House A gray mold, 5 hours | 77 of 240 | He gets gray mold, but no dates are recorded. Untested |
+| House A gray mold, 8 hours | 42 of 240 | The same |
+| House A Septoria and early blight | 15 points on June 23, 20 on June 28 | He gets some Septoria, no dates recorded. Untested |
 | House B cucumber downy mildew, to Jul 5 | 18 of 85 | None near until September. With reports counted: 0 alarms |
 | Late blight, outside | Over the line from Jun 28 on | No Massachusetts case found |
 
 **The new model does not beat his line in a way to trust.** On paper it has the same hits and no false alarm. But July's peak was 9.93 against a line of 10, so half a point of humidity brings three false alarms back. Both lines were fitted to one outbreak. What clearly helps is asking whether the disease is about. What would settle it is a second humidity reading in the canopy: 4 points of sensor error move every row above.
 
-Two cautions. The crops are 2027's plan laid over 2026's weather; what stood in House B in spring 2026 is not in this record. And "none reported" is not "none there".
+Two cautions. The crops are 2027's plan laid over 2026's weather; what stood in House B in spring 2026 is not in this record. And "none reported" is not "none there": gray mold was first written here as a false alarm, until he said he has it.
 
 ## Where the readings are not
 The cucumbers that will meet downy mildew are in the Cuke Tunnel (to October 25) and Pool Garden (to September 14). Neither has a humidity reading. House B, which has one, is out of cucumbers by July 6. The lettuce and basil towers and the crates have none in this record either. A temperature and humidity sensor in the Cuke Tunnel and one at the towers would do more for this module than any further rule.
@@ -89,7 +106,7 @@ His word, 8:22 pm: "this should connect to photo disease pest identification eng
 - **Why the photo is read blind.** If it were told "leaf mold, High", yellow spots would be read as leaf mold, the find would raise the level, and the next photo would be surer still. What was expected is shown beside the guesses, after they are made, on its own line: "Leaf mold is due in this house" or "Not reported near".
 - **An odd one out is good news.** A guess that isn't on the list, or isn't due, is shown as such and never dropped. It asks for one more photo or a sample.
 - **A look on the walk can ask for the photo.** On the look date the walk opens on that threat, that spot, with the camera one press away.
-- **To mend first:** the walk can name 15 of the 50 threats, 10 more in part, and 25 not at all, mostly field pests. The walk keeps a photo at 240 px, too small to read (#1092).
+- **To mend first:** the walk can name 17 of the 52 threats, 10 more in part, and 25 not at all, mostly field pests. The walk keeps a photo at 240 px, too small to read (#1092).
 
 ## What it gives the other modules
 `threatsFor(place, date)` returns, for each threat: the crop and beds, the five answers, the level or the words in its place, the look date, what is missing, how far to trust it, and its source ids.
@@ -108,8 +125,9 @@ His word, 8:22 pm: "this should connect to photo disease pest identification eng
 No product or spray is named, no release is logged, nothing is sent to a controller, and no phone alert goes out in the first month.
 
 ## Before a build
-1. Read steady 99% humidity as wet, not as a stuck sensor (#1018).
-2. A place for a variety's resistance (leaf mold, downy and powdery mildew).
-3. A one-press "reported near", with the place and date.
-4. Cucumber downy mildew by temperature in `js/diseaseweather.js`: it takes 2 wet hours at any temperature, which is too soon in a cool house.
-5. Run it silently beside the five-night line through 2027, then compare.
+1. First-seen dates for his main problems, even to the week. Without them only leaf mold can be tested.
+2. Read steady 99% humidity as wet, not as a stuck sensor (#1018).
+3. A place for a variety's resistance (leaf mold, downy and powdery mildew).
+4. A one-press "reported near", with the place and date.
+5. Cucumber downy mildew by temperature in `js/diseaseweather.js`: it takes 2 wet hours at any temperature, which is too soon in a cool house.
+6. Run it silently beside the five-night line through 2027, then compare.

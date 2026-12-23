@@ -2,7 +2,9 @@ threat,code_in_js_cropguide,can_the_walk_name_it,note
 leaf-mold,leafMold,yes,
 gray-mold,grayMold grayMoldFruit,yes,
 late-blight,lateBlight,tomatoes only,potatoes have no name for it
-early-blight,earlyBlight septoria,tomatoes only,potatoes and eggplant have none
+septoria,septoria,yes,
+early-blight,earlyBlight,tomatoes only,potatoes and eggplant have none
+bacterial-speck,bactSpeck,yes,on leaves the walk says bacterial spots
 tomato-powdery,powderyMildew,yes,
 thrips,thrips tswv,yes,spotted wilt on tomatoes and peppers only
 aphids,aphids,yes,
