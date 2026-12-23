@@ -3562,10 +3562,18 @@
     const countsReport = r => r && r.status !== 'read';
     const ev0 = input.evidence || {};
     const confirmedSme = (ev0.sme || []).filter(countsReport);
-    const rawTissue = countsReport(ev0.tissue) ? ev0.tissue : null;
-    const confirmedTissue = rawTissue && (!Array.isArray(rawTissue.bedIds) || !rawTissue.bedIds.length || rawTissue.bedIds.some(id => a.bedIds.includes(id)))
-      ? rawTissue
-      : null;
+    const matchesBeds = r => !Array.isArray(r.bedIds) || !r.bedIds.length || r.bedIds.some(id => a.bedIds.includes(id));
+    const newestFirst = (x, y) => String((y && y.date) || '').localeCompare(String((x && x.date) || ''));
+    const tissuePool = (Array.isArray(ev0.tissues)
+      ? ev0.tissues.filter(r => countsReport(r) && r.kind !== 'sap')
+      : (countsReport(ev0.tissue) && ev0.tissue.kind !== 'sap' ? [ev0.tissue] : [])
+    ).slice().sort(newestFirst);
+    const sapPool = (Array.isArray(ev0.saps)
+      ? ev0.saps.filter(r => countsReport(r) && r.kind === 'sap')
+      : (countsReport(ev0.tissue) && ev0.tissue.kind === 'sap' ? [ev0.tissue] : [])
+    ).slice().sort(newestFirst);
+    const confirmedTissue = tissuePool.find(matchesBeds) || null;
+    const confirmedSap = sapPool.find(matchesBeds) || null;
     const hasSoilTest = confirmedSme.length > 0 || Boolean(input.soilTest && input.soilTest.status !== 'read');
     const targets = input.targets || targetsOf(eng, u.climate.occupants);
     let rootRow = input.rows && input.rows.root ? input.rows.root : null;
@@ -3632,7 +3640,7 @@
       (input.tankStrength && input.tankStrength.atMax)
       || (finite(knownFeedStrength) && finite(feedMax) && knownFeedStrength >= feedMax)
     );
-    const hasLeafSap = Boolean(confirmedTissue || (input.leafSapTest && input.leafSapTest.status !== 'read'));
+    const hasLeafSap = Boolean(confirmedTissue || confirmedSap || (input.leafSapTest && input.leafSapTest.status !== 'read'));
     const tissueHighN = Boolean(
       confirmedTissue
       && confirmedTissue.values
@@ -3848,7 +3856,9 @@
             }
           }
           let probeMeter = input.soilMeter;
-          if (input.soilMeter && typeof input.soilMeter === 'object' && !Array.isArray(input.soilMeter)) {
+          if (input.soilMetersByDay && typeof input.soilMetersByDay === 'object' && Object.prototype.hasOwnProperty.call(input.soilMetersByDay, probeDate)) {
+            probeMeter = input.soilMetersByDay[probeDate];
+          } else if (input.soilMeter && typeof input.soilMeter === 'object' && !Array.isArray(input.soilMeter)) {
             const hasDirect = 'pctFull' in input.soilMeter || 'feel' in input.soilMeter || 'ratio' in input.soilMeter || 'ready' in input.soilMeter || 'steppedOut' in input.soilMeter || 'silent' in input.soilMeter;
             if (hasDirect) {
               probeMeter = input.soilMeter.date && input.soilMeter.date > probeDate ? null : input.soilMeter;
@@ -3865,7 +3875,15 @@
           if (input.evidence && typeof input.evidence === 'object') {
             const smeList = Array.isArray(input.evidence.sme) ? input.evidence.sme.filter(r => !r || !r.date || r.date <= probeDate) : input.evidence.sme;
             const tissueItem = input.evidence.tissue && (!input.evidence.tissue.date || input.evidence.tissue.date <= probeDate) ? input.evidence.tissue : null;
-            probeEvidence = { ...input.evidence, sme: smeList, tissue: tissueItem };
+            const tissueList = Array.isArray(input.evidence.tissues) ? input.evidence.tissues.filter(r => !r || !r.date || r.date <= probeDate) : input.evidence.tissues;
+            const sapList = Array.isArray(input.evidence.saps) ? input.evidence.saps.filter(r => !r || !r.date || r.date <= probeDate) : input.evidence.saps;
+            probeEvidence = {
+              ...input.evidence,
+              sme: smeList,
+              tissue: tissueItem,
+              ...(tissueList !== undefined ? { tissues: tissueList } : {}),
+              ...(sapList !== undefined ? { saps: sapList } : {})
+            };
           }
           let probeRows = null;
           if (first.lever === 'water' && primaryZone) {
@@ -3887,6 +3905,7 @@
             houseAir: probeAir,
             soil: probeSoil,
             soilMeter: probeMeter,
+            soilMetersByDay: null,
             evidence: probeEvidence,
             asOf: probeDate
           });
@@ -3899,10 +3918,32 @@
       if (first.lever === 'climate' && first.step && first.step.days) {
         first.lands = { where: 'climate', days: Array.from({ length: first.step.days }, (_, i) => addDays(begun, i)) };
       } else if (first.lever === 'water' && first.id === 'drier') {
-        const brightDayObj = (Array.isArray(forecast && forecast.days) ? forecast.days : [])
-          .filter(d => d && typeof d.date === 'string' && d.date >= begun && d.date <= weekDays[6] && (d.light === 'bright' || (finite(d.sun) && d.sun >= 2 / 3)))
-          .sort((x, y) => x.date.localeCompare(y.date))[0] || null;
-        first.lands = { where: 'water', zoneId: primaryZone ? primaryZone.id : null, days: brightDayObj ? [brightDayObj.date] : [] };
+        const fcDays = Array.isArray(forecast && forecast.days) ? forecast.days : [];
+        let earlierCovered = true;
+        if (begun < input.date) {
+          const seenLight = new Set(
+            fcDays
+              .filter(d => d && typeof d.date === 'string' && (d.light === 'bright' || d.light === 'mixed' || d.light === 'dull' || finite(d.sun)))
+              .map(d => d.date)
+          );
+          for (let d = begun; d <= input.date; d = addDays(d, 1)) {
+            if (!seenLight.has(d)) {
+              earlierCovered = false;
+              break;
+            }
+          }
+        }
+        const brightDayObj = earlierCovered
+          ? (fcDays
+            .filter(d => d && typeof d.date === 'string' && d.date >= begun && d.date <= weekDays[6] && (d.light === 'bright' || (finite(d.sun) && d.sun >= 2 / 3)))
+            .sort((x, y) => x.date.localeCompare(y.date))[0] || null)
+          : null;
+        if (!earlierCovered) {
+          first.how = `Earlier days of the week are not in this forecast: check whether a bright day was already skipped before skipping another, ${a.where}.`;
+          first.lands = { where: 'water', zoneId: primaryZone ? primaryZone.id : null, days: [], earlierUnknown: true };
+        } else {
+          first.lands = { where: 'water', zoneId: primaryZone ? primaryZone.id : null, days: brightDayObj ? [brightDayObj.date] : [] };
+        }
       }
     }
     return {

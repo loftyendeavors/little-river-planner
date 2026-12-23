@@ -1487,6 +1487,31 @@ t('#1012 leaf/sap tests and water test EC from labtests leave NO_PLACE and feed 
   const resCherry = week(cherryOnly, JUN28, { tissueRanges: { N: [3.5, 5.0] } });
   assert.strictEqual(resCherry.weeks[HA].move.ways.find(x => x.id === 'feed').ruledOut, '', 'cherry-bed tissue test must not rule out full-size tomato feed');
 
+  // Newer bed-scoped cherry tissue test must NOT hide an older fresh high-N tissue test on full-size tomato beds
+  const fullBeds = [...new Set(here(HA, JUN28).filter(o => F.moveCropOf(bare, o) === 'tomato').map(o => o.bedId))];
+  const twoCropTissue = {
+    ...baseBook,
+    labTests: [
+      { id: 't-full-high', kind: 'tissue', date: '2027-06-10', gardenId: HA, bedIds: fullBeds, readings: [{ analyte: 'N', value: '6.2', unit: '%', method: '' }] },
+      { id: 't-cherry-ok', kind: 'tissue', date: '2027-06-20', gardenId: HA, bedIds: cherryBeds, readings: [{ analyte: 'N', value: '4.1', unit: '%', method: '' }] }
+    ]
+  };
+  const resTwoCrop = week(twoCropTissue, JUN28, { tissueRanges: { N: [3.5, 5.0] } });
+  assert.strictEqual(resTwoCrop.weeks[HA].move.ways.find(x => x.id === 'feed').ruledOut, 'Leaf or sap test shows nitrogen is already high.', 'newer cherry test must not hide full-size tomato high-N tissue test');
+  assert.ok(resTwoCrop.weeks[HA].move.rests.includes('leafSapTest'));
+
+  // Newer sap test must NOT displace a fresh dry-tissue high-N result
+  const tissuePlusNewerSap = {
+    ...baseBook,
+    labTests: [
+      { id: 't-full-high', kind: 'tissue', date: '2027-06-10', gardenId: HA, bedIds: fullBeds, readings: [{ analyte: 'N', value: '6.2', unit: '%', method: '' }] },
+      { id: 't-sap-new', kind: 'sap', date: '2027-06-20', gardenId: HA, bedIds: [], readings: [{ analyte: 'N', value: '1200', unit: 'ppm', method: '' }] }
+    ]
+  };
+  const resTissueAndSap = week(tissuePlusNewerSap, JUN28, { tissueRanges: { N: [3.5, 5.0] } });
+  assert.strictEqual(resTissueAndSap.weeks[HA].move.ways.find(x => x.id === 'feed').ruledOut, 'Leaf or sap test shows nitrogen is already high.', 'newer sap test must not displace dry-tissue high-N test');
+  assert.ok(resTissueAndSap.weeks[HA].tasks.some(x => x.kind === 'nutrient' && x.element === 'N' && x.act === 'reduce'), 'tissue task survives newer sap test');
+
   // Sap test (ppm) clears leaf-test from notKnown and NEVER compares ppm against % ranges
   const withSap = {
     ...baseBook,
@@ -1497,6 +1522,7 @@ t('#1012 leaf/sap tests and water test EC from labtests leave NO_PLACE and feed 
   };
   const resSap = week(withSap, JUN28, { tissueRanges: { N: [3.5, 5.0] } });
   assert.ok(!resSap.notKnown[HA].includes('leaf-test'));
+  assert.ok(resSap.weeks[HA].move.rests.includes('leafSapTest'));
   assert.strictEqual(resSap.weeks[HA].move.ways.find(x => x.id === 'feed').ruledOut, '', 'sap ppm must not be compared to dry-tissue % range');
 
   // Stale (>35 days) tissue test is ignored
@@ -1574,15 +1600,39 @@ t('#1012 weekForecast and weekOpts: keep earlier days of the week, reject stale 
   assert.strictEqual(FW.weekForecast({ ...freshWx, madeAt: '2027-06-23T22:00:00.000Z' }, '2027-06-24', { now: nowThu }), null, 'issued >12h rejected');
   assert.strictEqual(FW.weekForecast({ ...freshWx, madeAt: '2027-06-24T05:00:00.000Z', received: '2027-06-24T06:00:00.000Z' }, '2027-06-24', { now: nowThu }), null, 'received >6h rejected');
 
-  // Sign-in guard: walkDays() === null ignores live LRFClimateKit.W; outdoor forecast highF never becomes houseAir
-  const prevCV = global.LRFClimateView, prevCK = global.LRFClimateKit;
+  // Sign-in guard: walkDays() === null ignores live LRFClimateKit.W; live cache merges instead of dropping earlier cached days
+  const prevCV = global.LRFClimateView, prevCK = global.LRFClimateKit, prevSvc = global.LRFService;
   try {
     global.LRFClimateView = { walkDays: () => null };
     global.LRFClimateKit = { W: freshWx };
     assert.deepStrictEqual(FW.weekOpts(bare, '2027-06-24', { now: nowThu }), {});
+
+    // Populate liveWeekCache on Monday with Mon-Sun, then ask for Tuesday when live weather only has Thu-Sun;
+    // asking for Thursday after must STILL keep cached Tuesday bright!
+    const monWx = {
+      madeAt: '2027-06-21T10:00:00.000Z',
+      days: ['2027-06-21', '2027-06-22', '2027-06-23', '2027-06-24', '2027-06-25', '2027-06-26', '2027-06-27'].map(date => ({
+        date, light: (date === '2027-06-22' || date === '2027-06-25') ? 'bright' : 'mixed', sun: (date === '2027-06-22' || date === '2027-06-25') ? 0.85 : 0.5
+      }))
+    };
+    const thuWx = {
+      madeAt: '2027-06-24T10:00:00.000Z',
+      days: ['2027-06-24', '2027-06-25', '2027-06-26', '2027-06-27'].map(date => ({
+        date, light: date === '2027-06-25' ? 'bright' : 'mixed', sun: date === '2027-06-25' ? 0.85 : 0.5
+      }))
+    };
+    global.LRFService = { signIn: () => 'cache-test-farm' };
+    let liveWx = monWx;
+    global.LRFClimateView = { walkDays: () => ({ houses: {}, days: {}, weather: liveWx }) };
+    FW.weekOpts(bare, '2027-06-21', { now: Date.parse('2027-06-21T13:00:00.000Z') });
+    liveWx = thuWx;
+    FW.weekOpts(bare, '2027-06-22', { now: nowThu });
+    const afterEarlierAsk = FW.weekOpts(bare, '2027-06-24', { now: nowThu });
+    assert.strictEqual(afterEarlierAsk.forecast.days.find(d => d.date === '2027-06-22')?.light, 'bright', 'asking for an earlier day must not erase cached Tuesday from liveWeekCache');
   } finally {
     global.LRFClimateView = prevCV;
     global.LRFClimateKit = prevCK;
+    global.LRFService = prevSvc;
   }
   const optsOnlyWx = FW.weekOpts(bare, '2027-06-24', { climate: null, weather: { madeAt: freshWx.madeAt, days: [{ date: '2027-06-24', highF: 95, light: 'bright' }] }, now: nowThu });
   assert.strictEqual(optsOnlyWx.houseAir, undefined, 'outdoor forecast never fills houseAir');

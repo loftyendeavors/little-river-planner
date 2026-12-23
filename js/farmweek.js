@@ -846,10 +846,11 @@
     }
     return null;
   }
-  /** Latest fresh leaf tissue or plant sap test for standing crops in this house, within LEAF_TEST_DAYS (#1012). */
+  /** Fresh leaf tissue and plant sap tests for standing crops in this house, within LEAF_TEST_DAYS (#1012). */
   function leafSapOf(seen, gardenId, day, here) {
+    const empty = { tissue: null, tissues: [], saps: [], any: false };
     if (!here.length) {
-      return null;
+      return empty;
     }
     const cutoff = addDays(day, -LEAF_TEST_DAYS);
     const tests = L.forGarden(seen, gardenId).filter(t => (t.kind === 'tissue' || t.kind === 'sap')
@@ -857,6 +858,8 @@
       && t.date <= day
       && t.date >= cutoff
       && t.status !== 'read');
+    const tissues = [];
+    const saps = [];
     for (const t of tests) {
       const bedIds = Array.isArray(t.bedIds) ? t.bedIds : [];
       const scopeOcc = bedIds.length ? here.filter(o => bedIds.includes(o.bedId)) : here;
@@ -909,7 +912,7 @@
       if (!hasValues) {
         continue;
       }
-      return {
+      const row = {
         id: t.id,
         kind: t.kind,
         date: t.date,
@@ -917,8 +920,13 @@
         values,
         ...(t.kind === 'sap' ? { sapValues } : {})
       };
+      if (t.kind === 'sap') {
+        saps.push(row);
+      } else {
+        tissues.push(row);
+      }
     }
-    return null;
+    return { tissue: tissues[0] || null, tissues, saps, any: tissues.length > 0 || saps.length > 0 };
   }
   function houseWeek(ctx, gardenId) {
     const { eng, book, date, opts, areaFor, farmDay } = ctx;
@@ -951,11 +959,23 @@
     const state = startOf(kept, book, gardenId, day);
     const houseAirInfo = houseAirOf(opts, gardenId, day, state.lastCheckin);
     const meterInfo = soilMetersOf(eng, seen, gardenId, day, zones, here, farmDay);
-    const tissue = leafSapOf(seen, gardenId, day, here);
+    const earlierWalkDays = [...new Set(kept.sameWeek.filter(w => w && w.date && w.date < day).map(w => w.date))].sort();
+    let soilMetersByDay;
+    if (earlierWalkDays.length) {
+      soilMetersByDay = {};
+      for (const prevDay of earlierWalkDays) {
+        const prevSeen = asOf(book, prevDay, farmDay);
+        const prevUnits = F.units(eng, gardenId, prevDay, links);
+        const prevZones = prevUnits.zones.filter(z => !z.proposed);
+        const prevHere = prevUnits.climate.occupants;
+        soilMetersByDay[prevDay] = soilMetersOf(eng, prevSeen, gardenId, prevDay, prevZones, prevHere, farmDay).map || null;
+      }
+    }
+    const leafInfo = leafSapOf(seen, gardenId, day, here);
     const waterEC = waterECOf(seen, gardenId, day);
     const flatRanges = isRow(opts.tissueRanges) && Object.values(opts.tissueRanges).some(Array.isArray) ? opts.tissueRanges : null;
     const gardenRanges = isRow(opts.tissueRanges) && isRow(opts.tissueRanges[gardenId]) ? opts.tissueRanges[gardenId] : null;
-    const tissueRanges = tissue && tissue.kind === 'tissue' ? (gardenRanges || flatRanges || opts.ranges) : undefined;
+    const tissueRanges = leafInfo.tissues.length ? (gardenRanges || flatRanges || opts.ranges) : undefined;
     const pastMoves = A.movesOf(kept.season).filter(m => m.week < kept.week);   // the whole season's: a move that failed weeks ago is still out
     const lab = W.houseLabSummary(seen, gardenId, eng.plan, { asOf: day });
     const since = labsSince(ctx, gardenId, day);
@@ -990,9 +1010,9 @@
     const lastWalk = kept.past.length ? joined(kept.past.filter(w => weekOfWalk(w) === weekOfWalk(kept.past.at(-1)))) : null;
     const workDone = kept.past.flatMap(w => answersOf(w).filter(j => j.reply === 'done' && w.date >= addDays(day, -daysIn(j.crop))).map(j => j.id + ':' + j.crop));
     const week = F.weekPlan({ engine: eng, gardenId, date: day, links, checkin: walkCheckin, checkins: kept.past.map(w => checkin(eng, w)),
-      state, pastMoves, sameWeek: kept.sameWeek.map(w => checkin(eng, w)), asOf: date, forecast: opts.forecast, houseAir: houseAirInfo.air, soil, soilMeter: meterInfo.map, waterEC: waterEC === null ? undefined : waterEC, labOverdue: lab.checkDue && !since.length, labSince: saltsSince ? saltsSince.date : null, lastAnswers: answersOf(lastWalk), workDone,
-      evidence: { sme, tissue, ranges: tissueRanges, probe: probe ? probe.ec : undefined, calibration } });
-    const missing = { walk: !walked, forecast: !opts.forecast, lab: !lab.reports.some(r => finite(r.solubleSalts)), probe: !probe, 'probe-check': probe && !calibration, valves: !zones.length, 'held-now': !finite(current.night) || !finite(current.day), 'house-air': !houseAirInfo.known, 'soil-meter': !meterInfo.known, 'past-water': !hasPastWater, 'leaf-test': !tissue, 'water-ec': waterEC === null };
+      state, pastMoves, sameWeek: kept.sameWeek.map(w => checkin(eng, w)), asOf: date, forecast: opts.forecast, houseAir: houseAirInfo.air, soil, soilMeter: meterInfo.map, ...(soilMetersByDay ? { soilMetersByDay } : {}), waterEC: waterEC === null ? undefined : waterEC, labOverdue: lab.checkDue && !since.length, labSince: saltsSince ? saltsSince.date : null, lastAnswers: answersOf(lastWalk), workDone,
+      evidence: { sme, tissue: leafInfo.tissue, ...(leafInfo.tissues.length ? { tissues: leafInfo.tissues } : {}), ...(leafInfo.saps.length ? { saps: leafInfo.saps } : {}), ranges: tissueRanges, probe: probe ? probe.ec : undefined, calibration } });
+    const missing = { walk: !walked, forecast: !opts.forecast, lab: !lab.reports.some(r => finite(r.solubleSalts)), probe: !probe, 'probe-check': probe && !calibration, valves: !zones.length, 'held-now': !finite(current.night) || !finite(current.day), 'house-air': !houseAirInfo.known, 'soil-meter': !meterInfo.known, 'past-water': !hasPastWater, 'leaf-test': !leafInfo.any, 'water-ec': waterEC === null };
     return { week, season: kept.season, current, valves: linesFor(week, current), notKnown: Object.keys(missing).filter(k => missing[k]).concat(NO_PLACE) };
   }
   /** The air targets Houses holds now, as last read back within the week: `night`, `dayHeat` and `day` must be air targets, set points go under names of their own (#480, #665). */
@@ -2296,7 +2316,18 @@
       ? weekForecast(rawWeather, day, { now: nowMs, timeZone, earlierDays, latitude: sources.latitude })
       : null;
     if (cacheKey && forecast && Array.isArray(forecast.days)) {
-      liveWeekCache.set(cacheKey, forecast.days.map(d => ({ ...d })));
+      const merged = new Map();
+      for (const prev of liveWeekCache.get(cacheKey) || []) {
+        if (isRow(prev) && L.validDate(prev.date)) {
+          merged.set(prev.date, { ...prev });
+        }
+      }
+      for (const cur of forecast.days) {
+        if (isRow(cur) && L.validDate(cur.date)) {
+          merged.set(cur.date, { ...cur });
+        }
+      }
+      liveWeekCache.set(cacheKey, [...merged.values()].sort((a, b) => a.date.localeCompare(b.date)));
       if (liveWeekCache.size > 4) {
         const oldest = liveWeekCache.keys().next().value;
         liveWeekCache.delete(oldest);
