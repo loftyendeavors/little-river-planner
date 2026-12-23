@@ -1154,6 +1154,20 @@ with sync_playwright() as pw:
     context.close()
     service["weather"] = None
 
+    # both doors open with the wind known (#1118): the air through the house on its Controls, as an estimate
+    service["weather"] = {"cols": ["t", "tempF", "gustMph", "windMph", "windDir", "rh"], "hours": [[(NOW + timedelta(hours=i)).isoformat(), 57, 8, 5, "N", 60] for i in range(-2, 48)]}
+    context, page = opened()
+    show(page, "51°")
+    open_house_controls(page, "House A")
+    door("north.1")
+    one = page.evaluate(hand).replace("\u00a0", " ")
+    door("south.1")
+    two = page.evaluate(hand).replace("\u00a0", " ")
+    check("one door open says it has no through-draft, both say the air going through as an estimate, and nothing is sent",
+          "no through-draft" in one and "14,000 to 17,000 cfm" in two and "estimated" in two and not service["sent"] and not errors, [one, two, errors[:2]])
+    context.close()
+    service["weather"] = None
+
     # the shade cloth (#1117): Scout's days from last season's hours over 90 °F, one press on and off, late on both pages
     service["season_hot"] = True
     row = "() => document.querySelector('.cl-house [data-hook=climate-cloth]')?.innerText.replaceAll('\\u00a0', ' ') || ''"

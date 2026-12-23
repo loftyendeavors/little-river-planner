@@ -465,11 +465,11 @@
     });
     const size = weightedMean(per.map(p => ({ v: p.size, w: p.w })));
     const bump = Math.max(...per.map(p => p.bump));
-    const factor = round(sky * size * (1 + bump), 2);
+    const factor = round(sky * (1 - (input.cut || 0)) * size * (1 + bump), 2);
     const last = Math.max(...per.map(p => p.lastRun));
     const minutes = finite(zone.referenceMinutes) ? Math.round(zone.referenceMinutes * factor) : null;
     return { lever: 'water', unitId: zone.id, status: 'ok', proposedZone: zone.proposed, shared: zone.shared, factor,
-      minutes, layers: { light: round(sky, 2), size: round(size, 2), heat: bump }, lastRunHoursBeforeSunset: last,
+      minutes, layers: { light: round(sky * (1 - (input.cut || 0)), 2), size: round(size, 2), heat: bump }, lastRunHoursBeforeSunset: last,
       timing: per.reduce((a, p) => (p.lastRun > a.lastRun ? p : a)).layers };
   }
 
@@ -1670,6 +1670,7 @@
       }
       return null;
     };
+    const lit = d => (covered ? 1 - gardenCut(eng, gardenId, iso(d)) : 1);
     let et0In = DEFAULT_ET0_IN;
     if (finite(opts.et0In) && opts.et0In >= 0) {
       et0In = opts.et0In;
@@ -1681,13 +1682,16 @@
         et0In = fromWeather;
       }
     }
+    // under a cloth marked on, each day has that much less light: the day's own figure before it, for the days of the account
+    const skyEt0In = et0In;
+    et0In *= lit(date);
     let hotEt0In = et0In;
     if (finite(opts.hotEt0In) && opts.hotEt0In >= 0) {
-      hotEt0In = opts.hotEt0In;
+      hotEt0In = opts.hotEt0In * lit(date);
     } else if (finite(opts.hotEt0Mm) && opts.hotEt0Mm >= 0) {
-      hotEt0In = opts.hotEt0Mm / MM_PER_IN;
+      hotEt0In = opts.hotEt0Mm / MM_PER_IN * lit(date);
     } else if (Array.isArray(opts.forecastDays) && opts.forecastDays.length) {
-      const values = opts.forecastDays.map(et0InFrom).filter(finite);
+      const values = opts.forecastDays.map(d => (et0InFrom(d) ?? NaN) * lit(d.date || date)).filter(finite);
       if (values.length) {
         hotEt0In = Math.max(et0In, ...values);
       }
@@ -1836,7 +1840,7 @@
           .map(d => {
             const ageOn = daysBetween(driving.planted, d.date);
             const stOn = bedCropStage(driving.st.crop, ageOn, driving.planted, driving.occ.out, bedAwc) || driving.st;
-            const dEt0 = et0InFrom(d) ?? et0In;
+            const dEt0 = (et0InFrom(d) ?? skyEt0In) * lit(d.date);
             const dEtc = finite(d.etcIn) ? d.etcIn : dEt0 * stOn.kc;
             const dApplied = finite(d.appliedIn)
               ? d.appliedIn
@@ -3797,11 +3801,13 @@
     }
     const mode = modeOf(state, input.date, hasCrop);
     const enabled = input.levers || [...new Set(u.climate.occupants.flatMap(o => (o.crop ? PROFILES[o.crop].levers[o.method] || PROFILES[o.crop].levers.soil : [])))];
+    // under the cloth the crop has less light, for the climate's targets and for the water
+    const cut = gardenCut(eng, input.gardenId, input.date);
     const f = input.forecast || {};
     const leaks = input.leaks || leakReport(eng, input.asOf || input.date, input);
     const today = input.asOf || input.date;
     const waterRow = (z, lean) => waterFor({ ...z, referenceMinutes: (input.referenceMinutes || {})[z.id] },
-      { sun: f.sun, highF: f.highF, dewRisk: f.dewRisk, noLater: sig.noLater, lean, enabled });
+      { sun: f.sun, cut, highF: f.highF, dewRisk: f.dewRisk, noLater: sig.noLater, lean, enabled });
     const water = u.zones.map(z => {
       const turgor = middayOn(eng, z, input.checkin, today);
       const row = waterRow(z, 0);
@@ -4668,8 +4674,9 @@
   }
   /* One zone's water use for a day, inches, from the crops standing in it (weighted by the ground each holds). */
   function etcDay(eng, zoneBeds, date, weather, { lat = 41.6, covered = true } = {}) {
-    const eto = etoHargreaves({ date, ...weather, lat, cover: covered ? COVER : null });
-    if (eto === null) return null;
+    const sky = etoHargreaves({ date, ...weather, lat, cover: covered ? COVER : null });
+    if (sky === null) return null;
+    const eto = covered ? sky * (1 - gardenCut(eng, zoneBeds.map(id => eng.bedOf(id)).find(Boolean)?.gardenId, date)) : sky;
     const pairs = [];
     for (const o of occupants(eng, zoneBeds, date)) {
       const kc = kcOn(o.crop, addDays(date, -o.ageDays), o.out, date);
@@ -4842,7 +4849,8 @@
         basis: [basis, note, p.length === 1 ? 'Based on one reading' : '', why].filter(Boolean).join('. '), skill });
     }
     const light = points(d => {
-      const target = tomato ? C.tomatoMean(d.mj) : null;
+      // the light the crop gets: the day's sun, less what the cloth took on a day it was on
+      const target = tomato ? C.tomatoMean(finite(d.mj) ? d.mj * (1 - clothCut(house, houses, d.date)) : d.mj) : null;
       if (!finite(target)) return null;
       return future ? target : finite(d.mean) ? round(d.mean - target, 2) : null;
     });
@@ -5184,7 +5192,117 @@
       action: unsafe && (open || states.some(s => s.override) || (candidate && swing.open)) ? 'Shut the doors.' : null };
   }
 
-  const api = { clothDays, clothCourse, clothLight, roofOver, doorContext, climateReadings, seasonTotals, seasonChanges, archiveClimate, leakReport, lostWater, PROFILES, SOURCES, START, BED_MEDIA, groundAge, profileOf, cropKeyOf, methodOf, occupants, houseIds, waterFeedOf, units, houseEnd, eyeBias, readPlant, readHouse, plantsRead, modeOf, deriveEvents,
+  /* ---------- Open doors and the shade cloth in the figures (#1118) ----------
+     Every figure here is an estimate. With no door marked open and no cloth marked on, nothing changes. None of it is a steering
+     move: the week's one move is houseMove's alone.
+     - Air: wind through two open ends, cfm = 88 × Cv × area × mph. The area is one doorway's open part, the smaller of the two; half
+       open is half the width. Cv: the wind square on the doors' line (within 22.5° of north or south), or at an angle. One open door
+       has no through-draft, and what it trades at its own end is not worked out.
+     - Heat carried out: 1.08 × cfm × (inside − outside), Btu an hour.
+     - The shell: what a shut house loses through its own cover, so that an open one can be said against it. */
+  const DOORS = {
+    cv: { square: [0.5, 0.6], angled: [0.25, 0.35] }, square: 22.5,
+    efficiency: 0.82,            // of the gas burned, what reaches the air: START, as SEASON.ventTherms
+    shell: 0.6, shellArea: 2.2,  // START: Btu an hour per sq ft per °F for twin-wall polycarbonate, and sq ft of shell per sq ft of floor
+    weakUnder: 2, weakOver: 5    // START: the heater is on, yet the house is this far under its set point and within this of outside
+  };
+  /* doors: [{ end, far, known }] as they stand; wide, high: one doorway fully open, ft. Gives null where nothing is marked; else
+     { state: 'both' | 'one' | 'shut' | 'unknown', ends (the open ones), cfm: { lo, mid, hi } or null, why: 'wind' | 'size' | null }. */
+  function doorAir({ doors = [], wide, high, windMph, windDir }) {
+    if (!doors.some(d => d.known)) return null;
+    const open = doors.filter(d => d.far > 0), all = doors.every(d => d.known);
+    const out = { state: open.length > 1 ? 'both' : open.length ? 'one' : all ? 'shut' : 'unknown', ends: open.map(d => d.end), cfm: null, why: null };
+    if (out.state === 'shut') out.cfm = { lo: 0, mid: 0, hi: 0 };
+    if (out.state !== 'both') return out;
+    const from = C.bearing(windDir);
+    if (!finite(wide) || !finite(high)) return { ...out, why: 'size' };
+    if (!finite(windMph) || windMph < 0 || (windMph > 0 && from === null)) return { ...out, why: 'wind' };
+    const off = from === null ? 0 : Math.min(from % 180, 180 - from % 180);
+    const [lo, hi] = off <= DOORS.square ? DOORS.cv.square : DOORS.cv.angled;
+    const per = 88 * Math.min(...open.map(d => d.far)) * wide * high * windMph;
+    return { ...out, cfm: { lo: per * lo, mid: per * (lo + hi) / 2, hi: per * hi } };
+  }
+  const doorLost = (cfm, inF, outF) => (finite(cfm) && finite(inF) && finite(outF) ? 1.08 * cfm * Math.max(0, inF - outF) : null);
+  const shellOf = size => (size && finite(size.wide) && finite(size.long) ? DOORS.shell * DOORS.shellArea * size.wide * size.long : null);
+  /* The inside of a house with air going through it, from what the shut house would do. unheatedF: what it holds with no heat; heldF:
+     what a heater is set to hold, or null; therms: what that heater burns an hour, where known. The sun's and the night's lift over
+     outside is thinned by the draft; a heater holds its figure only as far as it can make up what goes out. null where the size is not known. */
+  function insideWithDoors({ outF, unheatedF, heldF, cfm, size, therms }) {
+    const shell = shellOf(size);
+    if (!finite(shell) || !finite(outF) || !finite(unheatedF) || !finite(cfm)) return null;
+    const loss = shell + 1.08 * cfm;
+    const free = outF + Math.max(0, unheatedF - outF) * shell / loss;
+    if (!finite(heldF)) return free;
+    const most = finite(therms) && therms > 0 ? outF + therms * 1e5 * DOORS.efficiency / loss : Infinity;
+    return Math.max(free, Math.min(heldF, most));
+  }
+  /* The gas the doors add over hours when heat is called: [{ inF, outF, cfm, called }]. Never more than the heater can burn. null
+     where any such hour has a figure missing: a gap is never a zero. */
+  function doorTherms(hours, { therms: most } = {}) {
+    let sum = 0;
+    for (const h of hours.filter(x => x.called)) {
+      const lost = doorLost(h.cfm, h.inF, h.outF);
+      if (lost === null) return null;
+      sum += Math.min(lost / DOORS.efficiency / 1e5, finite(most) && most > 0 ? most : Infinity);
+    }
+    return sum;
+  }
+  /* Whether the open doors dry the house or wet it, by the water each air holds. null where either air is not known. */
+  function doorDamp({ inF, inRh, outF, outRh, outDewF }) {
+    const inside = C.waterHeld(inF, inRh);
+    const out = finite(outDewF) ? C.waterHeld(outDewF, 100) : C.waterHeld(outF, outRh);
+    return inside === null || out === null ? null : out < inside ? 'dries' : 'wets';
+  }
+  /* A night when the heater is on and the house stays near the outside air. With a door marked open the heat is going out of it; with
+     every door marked shut the heater is what to look at. Nothing is said where a door is not marked or a figure is missing. */
+  function heaterCheck({ heatOn, night, inF, setF, outF, doors }) {
+    if (!heatOn || !night || !finite(inF) || !finite(setF) || !finite(outF) || !doors || !doors.length) return null;
+    if (setF - inF < DOORS.weakUnder || inF - outF > DOORS.weakOver) return null;
+    const open = doors.filter(d => d.far > 0);
+    const over = Math.round(inF - outF);
+    if (open.length) {
+      const names = open.length > 1 ? 'both doors' : doors.length === 1 ? 'the door' : `the ${open[0].end} door`;
+      return { kind: 'doors', say: `Heat 1 is on and the heat is going out of ${names}.`, action: `Shut ${names} to hold it.` };
+    }
+    if (!doors.every(d => d.known)) return null;
+    return { kind: 'heater', say: `Heat 1 is on but the house is ${over > 0 ? `only about ${over} °F over outside` : 'no warmer than outside'}, so check the heater.`, action: 'Check the heater.' };
+  }
+
+  /* The shade cloth. It is on from the day marked on until the day marked off; the newest mark for a season's end stands. */
+  function clothOn(log, date) {
+    const stands = new Map();
+    for (const c of Object.values(log && typeof log === 'object' ? log : {})) {
+      if (!c || c.kind !== 'cloth' || (c.end !== 'on' && c.end !== 'off') || !/^\d{4}-\d\d-\d\d$/.test(c.day) || !finite(Date.parse(c.at))) continue;
+      const key = c.day.slice(0, 4) + c.end;
+      if (!stands.has(key) || Date.parse(c.at) >= Date.parse(stands.get(key).at)) stands.set(key, c);
+    }
+    const last = [...stands.values()].filter(c => c.day <= date).sort((a, b) => a.day.localeCompare(b.day) || Date.parse(a.at) - Date.parse(b.at)).at(-1);
+    return !!last && last.end === 'on';
+  }
+  /* The share of the day's light (0 to 1) the cloth takes from a house on a day: 0 where it was not on, or its size is not said. It
+     is the light alone: no cooling of the air is claimed. saved: plan.lrfNext.houses. */
+  function clothCut(house, saved, date) {
+    if (!saved?.[house]?.log || !clothOn(saved[house].log, date)) return 0;
+    const list = Array.isArray(root.LRFHousesData) ? root.LRFHousesData : (node ? require('./housesdata.js') : []);
+    const start = list.find(r => r.id === house);
+    const g = start && (root.LRFHouseControls || require('./housecontrols.js')).record(start, saved[house]).gear;
+    if (!g?.cloth || !g.house || !g.cloth.side || ![g.house.wide, g.house.long, g.cloth.wide, g.cloth.long, g.cloth.op].every(finite)) return 0;
+    return clothLight(g.cloth, g.house, !!g.ridge) / 100;
+  }
+  /* The greenhouse record a garden of the plan is, by its name, as the Climate page matches them; null for any other garden. */
+  function houseOfGarden(eng, gardenId) {
+    const g = (eng.plan.gardens || []).find(x => x.id === gardenId);
+    if (!g) return null;
+    const m = /(?:^|[^a-z0-9])house[\s_-]*([ab])(?:$|[^a-z0-9])/i.exec(String(g.name || ''));
+    return m ? m[1].toLowerCase() : /\bglass\b/i.test(String(g.name || '')) ? 'glass' : null;
+  }
+  function gardenCut(eng, gardenId, date) {
+    const saved = eng.plan.lrfNext?.houses;
+    const house = saved && houseOfGarden(eng, gardenId);
+    return house ? clothCut(house, saved, date) : 0;
+  }
+
+  const api = { DOORS, doorAir, doorLost, insideWithDoors, doorTherms, doorDamp, heaterCheck, clothOn, clothCut, houseOfGarden, gardenCut, clothDays, clothCourse, clothLight, roofOver, doorContext, climateReadings, seasonTotals, seasonChanges, archiveClimate, leakReport, lostWater, PROFILES, SOURCES, START, BED_MEDIA, groundAge, profileOf, cropKeyOf, methodOf, occupants, houseIds, waterFeedOf, units, houseEnd, eyeBias, readPlant, readHouse, plantsRead, modeOf, deriveEvents,
     climateFor, climateEnvelope, waterFor, feedFor, targetsOf, TRUST, rootZoneEC, tissueTasks, feltIn,
     LOOK_SCALE, SECOND_SIGNS, LEACH_SHARE, ENGINE_INPUTS, MOVE_LEVERS, moveCropOf, needsSigns, asks, leach, houseMove, judgeMoves, moveWay, stepOn,
     weekPlan, removalRecord, answered, digest,

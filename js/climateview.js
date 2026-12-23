@@ -12,7 +12,7 @@
   const App = root.LRFApp, UI = root.LRFUI, Service = root.LRFService, H = root.LRFHouses, K = root.LRFClimateKit, C = root.LRFClimateCharts, SAY = root.LRFClimateSay;
   const { WX, HOUR, P1, RM, ago, clamp, clockOf, clr, dayLabel, dayStats, el, hasHum, headline, heatTonight, hourText, lastDay, lerp,
     money, num, otherHeat, outAge, outAt, readingAgeMin, setAt, setText, shortName, sortedHouses, sun, sv,
-    valuesAt, viewName, whenWords, wxFlags, wxSunTimes } = K;
+    valuesAt, viewName, whenWords, wxFlags, wxIsNight, wxSunTimes } = K;
   const { COLD, COLDD, DAMP, INK, MUTED, ReadAgo, chipRow, drawGas, drawRh, drawDay, drawNight, drawSpark, drawWeek, eqNow, ico, nearNow, oldRead, outNow, readAgo, ring, tempRing, verdict } = C;
   const WHAT = 'the greenhouses', EVERY = 5 * 60000, STATUS_EVERY = 15 * 60000, WEATHER_EVERY = 30 * 60000;
 
@@ -263,10 +263,21 @@
       wind: windAhead,
       low: lowTonight,
       high: highToday,
+      highOn: ms => { const day = H.dateKey(ms), v = K.WX.long.filter(r => r.tempF != null && H.dateKey(r.ms) === day).map(r => r.tempF); return v.length ? Math.max(...v) : null; },
+      // the house as read, and the outside as read or forecast for this hour; null for what is not known
+      live: id => {
+        const h = houseOf(id), n = (h && h.now) || {}, fresh = !!h && !!h.now && !oldRead(h);
+        return { inF: fresh ? n.tempF : null, inRh: fresh ? n.rh : null, setF: fresh ? n.setF : null, heatOn: fresh && !!n.heatOn, night: wxIsNight(Date.now()) };
+      },
+      outside: () => {
+        const read = outNow(), now = Date.now(), r = WX.rows.filter(x => Math.abs(x.ms - now) <= 45 * 60000).sort((a, b) => Math.abs(a.ms - now) - Math.abs(b.ms - now))[0] || {};
+        return { tempF: read && !read.fc ? read.v : null, rh: r.rh ?? null, dewF: r.dewF ?? null, windMph: r.windMph ?? null, windDir: r.windDir ?? null };
+      },
       setup: id => turnPage('setup', id, 'doors'),
       ask: get,
       redraw: render
     });
+    K.doorsAt = HAND.doorsAt;
     BOARD = root.LRFClimateBoard.start({
       set: SET,
       hand: HAND,
@@ -420,6 +431,9 @@
       const readAt = Number.isFinite(rAt) ? rAt : Date.parse(w && w.at);
       if (h.settings === s && s.prog1 && Number.isFinite(s.askedAt) && !(s.askedAt < readAt)) h.controller = H.programme(s.prog1) || h.controller;   // asked of the controller since this reading; older settings never overwrite a newer reading
       h.crop = (s && s.crop) || null;   // { key, name, sun, sky }: what grows there and the light ahead. The farm model gives it once it is joined (js/farmcore.js)
+      // under the shade cloth the crop gets less of that light, on a day it is on (#1118)
+      const cut = h.crop ? root.LRFCore.clothCut(h.id, saved(), H.dateKey(Date.now())) : 0;
+      if (cut) h.crop = { ...h.crop, sun: root.LRFClimate.underCloth(h.crop.sun, cut) };
       h.outputs = w ? { h1: !!w.heat1, h2: !!w.heat2, ...Object.fromEntries((w.cool || []).map((on, i) => ['c' + (i + 1), !!on])) } : {};
       SET.read(h);
     }
@@ -687,7 +701,7 @@
         const n = h.now || {}, heat = h.now ? heatTonight(h) : null, today = (WX.fc[h.id] || []).filter(p => p.ms > now && p.ms <= sunset), top = today.length ? today.reduce((a, p) => (p.tempF > a.tempF ? p : a)) : null;
         return {
           id: h.id, name: viewName(h), tempF: n.tempF, setF: n.setF, heatOn: !!n.heatOn, ventPct: n.ventPct, fansOn: n.coolOn === true, ageMin: readingAgeMin(h), silent: H.isSilent(h, now), old: oldRead(h), under: h.now && n.setF !== null ? n.setF - n.tempF : 0, alarm: n.alarm || null, stopped: !!h.stopped,
-          sealed: !!h.settings && BOARD.sealed(h), peak: top && { v: top.tempF, ms: top.ms }, night: heat && { by: heat.by, ms: heat.ms, lowF: heat.lowF, boiler: h.ownThermostatF !== null }
+          check: HAND.heater(h.id), sealed: !!h.settings && BOARD.sealed(h), peak: top && { v: top.tempF, ms: top.ms }, night: heat && { by: heat.by, ms: heat.ms, lowF: heat.lowF, boiler: h.ownThermostatF !== null }
         };
       }),
       wind: gale || (!ticked && blow.length && ahead ? { name: 'High wind', gust: ahead.gust, from: blow[0].ms, to: blow[blow.length - 1].ms + HOUR, item: '' } : null),
@@ -1188,6 +1202,13 @@
       : !other ? 'No heat expected.'
         : h.ownThermostatF !== null ? `The boiler’s own thermostat should keep the house at about ${other.atF}°F.`
           : `The backup heater will probably run. It starts at ${other.atF}°F, before the controller’s heat does.`);
+    const doors = heat && K.doorNight(h);
+    if (doors) {
+      const rate = h.gas && h.gas.dollarsPerTherm, more = doors.therms === null ? null : doors.therms;
+      B.tonSay.append(' ' + (more === null ? { one: 'One open door has no through-draft: what it costs tonight is not worked out.', size: 'The door’s size is not said, so what the doors cost tonight is not known.', wind: 'The wind is not known, so what the open doors cost tonight is not known.' }[doors.why]
+        : more < 0.05 ? 'With the doors as marked, no more main heat is expected tonight.'
+          : `With the doors as marked, about ${more.toFixed(1)} therms${rate ? ` (${money(more * rate)})` : ''} go out of them tonight, estimated.`));
+    }
     B.tonSay.hidden = !heat;
     const warned = NEEDS.list.find(i => i.id.startsWith('wx-alert'));
     B.tonWx.hidden = !warned;

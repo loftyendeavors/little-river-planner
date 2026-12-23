@@ -59,6 +59,7 @@ node $T/last_picking_test.cjs $APP $SHIP $OLD | named "last picking, compact"
 node $T/early_young_test.cjs $APP $PLAN $OLD | named "early and young, backup"   # E2c part 2: a thing first picked days before its crop's days to harvest, and a cane stand by its age; nothing moves with the boxes empty
 node $T/early_young_test.cjs $APP $SHIP $OLD | named "early and young, compact"
 node $T/climatehand_test.cjs $APP $PLAN | named "doors by hand"   # #824: each change kept with house, end, how far and whose; two devices; Undo; the usual day against a press; wind and a cold night; a netted house; Glass GH's door
+node $T/climatesums_test.cjs $APP $PLAN | named "doors and cloth in the figures"   # #1118: air through two doors, heat and gas, the heater night, damp by vapor pressure, the cloth on the targets and the water; nothing marked, nothing changed
 node $T/e2d_test.cjs $APP $PLAN $OLD | named "rows in the figure, backup"   # E2d: a sown crop's figure says the rows it was typed for, a plant's its spacing; a row-foot holds; nothing moves with neither said; the two joined as one value
 node $T/e2d_test.cjs $APP $SHIP $OLD | named "rows in the figure, compact"
 node $T/swap_test.cjs $APP $PLAN | named "swap, backup"   # the variety swap: the sowing days kept, the harvest moved by the difference in days

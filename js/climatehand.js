@@ -2,7 +2,9 @@
 /* "Worked by hand" (#824, #1117): the doors and the shade cloth of each greenhouse, marked by the grower on a house's Controls and said
  * in one line on All houses.
  * The kept drawing: docs/design/proposals/1046-824 on design/climate-setup-and-by-hand. Nothing here is sent to a controller, and no
- * door is ever supposed to have moved. What a door does to cooling, gas and damp is #1118.
+ * door is ever supposed to have moved.
+ *
+ * What an open door does to cooling, gas and damp, and what the cloth takes of the light, are js/farmcore.js's (#1118), all estimates.
  *
  * The record is plan.lrfNext.houses[house].log = { [id]: { at, kind: 'door', end, far, by } }: far is 0, 0.5 or 1, by is 'hand' or
  * 'usual'. One key a change, so two devices keep both (js/merge.js). The usual door day is worked out from Setup; its changes for a day
@@ -72,6 +74,21 @@
     if (!seen.open.length || !(seen.windy || seen.cold)) return null;
     const why = [seen.cold ? `${Math.round(low)} °F forecast tonight.` : '', seen.windy ? `Gusts to ${Math.round(gust)} mph forecast.` : ''].filter(Boolean).join(' ');
     return { ends: seen.open, say: 'Shut ' + names(seen.open, seen.doors.length), why, figure: seen.cold ? 'Gas' : 'Wind', effect: seen.cold ? 'the house can hold its heat' : 'stays out of the house' };
+  }
+
+  const thousands = v => (v < 1000 ? '0' : Math.round(v / 1000).toLocaleString('en-US') + ',000');
+  /** What the doors as they stand do to the house now, in words, from LRFCore.doorAir and doorDamp: { why, figure, effect }. facts:
+   * { heatOn, inF } of the house and { tempF } outside; null for what is not known. */
+  function effect(air, damp, { heatOn, inF, outF }) {
+    if (!air || air.state === 'unknown') return { why: 'Mark both doors to see what they do to heat, cooling and damp.', figure: '', effect: '' };
+    if (air.state === 'shut') return { why: 'Shut doors add nothing to cooling, heat or damp.', figure: '', effect: '' };
+    const dry = damp === 'dries' ? 'Outside air holds less water, so this is drying the house.' : damp === 'wets' ? 'Outside air holds no less water, so this is not drying the house.' : 'Whether this dries the house is not known.';
+    if (air.state === 'one') return { why: `One door has no through-draft. Its heat loss is not worked out. ${dry}`, figure: '', effect: '' };
+    if (!air.cfm) return { why: `${air.why === 'size' ? 'The door’s size is not said' : 'The wind is not known'}, so the air through the house is not either. ${dry}`, figure: '', effect: '' };
+    const lost = heatOn ? Core().doorLost(air.cfm.mid, inF, outF) : null;
+    const through = `About ${thousands(air.cfm.lo)} to ${thousands(air.cfm.hi)} cfm of wind through the house, estimated.`;
+    if (lost) return { why: `${through} ${dry}`, figure: `${thousands(lost)} Btu/h`, effect: 'of heat going out, estimated' };
+    return { why: `${through} ${dry}`, figure: `${thousands(air.cfm.mid)} cfm`, effect: 'through the house, estimated' };
   }
 
   /** The doors in a few words, for All houses. */
@@ -265,6 +282,24 @@
       return b;
     };
     const words2 = (say, why, dot) => `<b>${dot ? '<i class="cl-dot watch"></i>' : ''}${nb(say)}</b><span>${nb(why)}</span>`;
+
+    /* the doorway's size, and the burner under the house: what the figures need of Setup */
+    const sizeOf = r => ({ wide: r.gear.doors.wide, high: r.gear.doors.high });
+    const airNow = (id, s, out) => Core().doorAir({ doors: s.doors, ...sizeOf(s.r), windMph: out.windMph, windDir: out.windDir });
+    /** The doors as they are marked to stand in a forecast hour, for the estimate of the night and the day to come: { air, size, therms },
+     * or null where there are no doors here or nothing is marked. The usual day is judged by that day's own forecast high. */
+    function doorsAt(id, hourRow) {
+      const r = view.record(id);
+      if (!r || !r.gear || !r.gear.doors || netted(r)) return null;
+      const s = read(r, logOf(id), { now: hourRow.ms, high: view.highOn(hourRow.ms), low: hourRow.tempF, gust: hourRow.gustMph });
+      const air = Core().doorAir({ doors: s.doors, ...sizeOf(r), windMph: hourRow.windMph, windDir: hourRow.windDir });
+      return air && { air, size: r.gear.house, therms: r.gas && r.gas.thermsPerHour };
+    }
+    /** A night on which the heater is on and the house stays near the outside air (LRFCore.heaterCheck), or null. */
+    function heater(id) {
+      const s = seen(id), now = view.live(id), out = view.outside();
+      return s && !s.net ? Core().heaterCheck({ heatOn: now.heatOn, night: now.night, inF: now.inF, setF: now.setF, outF: out.tempF, doors: s.doors }) : null;
+    }
 
     /** One door: its picture to press or slide, and Shut, Half, Open. */
     function doorway(id, d, s, to) {
@@ -529,11 +564,16 @@
       if (tip) ({ say, why } = tip);
       else if (s.held.length) { say = 'The usual door day counts as shut'; why = s.windy ? `Gusts to ${Math.round(s.at.gust)} mph forecast.` : `${Math.round(s.at.low)} °F forecast tonight.`; }
       else if (!s.known) { say = one ? 'The door is not marked' : 'The doors are not marked'; why = one ? 'Press it when you open or shut it.' : 'Press a door when you open or shut it.'; }
-      else { say = words(s).replace(/^(Doors?): (.*)$/, (m, w, rest) => cap(rest.startsWith('both') ? rest.replace('both', 'both doors') : one ? 'door ' + rest : rest)); why = 'Its effect on heat, cooling and damp is not worked out yet.'; }
+      else say = words(s).replace(/^(Doors?): (.*)$/, (m, w, rest) => cap(rest.startsWith('both') ? rest.replace('both', 'both doors') : one ? 'door ' + rest : rest));
+      // what they do now (#1118): the air through, what it carries out, whether it dries, and a heater night that needs a look
+      const now = view.live(id), out = view.outside(), eff = effect(airNow(id, s, out), Core().doorDamp({ inF: now.inF, inRh: now.inRh, outF: out.tempF, outRh: out.rh, outDewF: out.dewF }), { heatOn: now.heatOn, inF: now.inF, outF: out.tempF });
+      const check = heater(id);
+      if (!tip && check) ({ say: why, action: say } = check);
+      else if (!tip && !s.held.length && s.known) why = eff.why;
       const row = box.appendChild(el('div', 'hb-r', `${icon('door')}<div class="cs-nt">${words2(say, why, !!tip)}</div>`));
       const two = row.appendChild(el('div', 'dw-two' + (one ? ' single' : '')));
       for (const d of s.doors) two.appendChild(doorway(id, d, s, tip && tip.ends.includes(d.end) ? 0 : null));
-      row.appendChild(el('div', 'cs-im', tip ? `<span class="cs-eff less">${DOWN}<b>${tip.figure}</b><em>${tip.effect}</em></span>` : ''));
+      row.appendChild(el('div', 'cs-im', tip ? `<span class="cs-eff less">${DOWN}<b>${tip.figure}</b><em>${tip.effect}</em></span>` : eff.figure ? `<span class="cs-eff"><b>${eff.figure}</b><em>${eff.effect}</em></span>` : ''));
     }
 
     /** One line on a house's card under All houses: how its doors and cloth are, and what to do if anything. Nothing where nothing is known. */
@@ -565,9 +605,9 @@
       const s = seen(id);
       return s && !s.net && s.open.length ? names(s.open, s.doors.length) : '';
     }
-    return { card, lines, open, note };
+    return { card, lines, open, note, doorsAt, heater };
   }
 
-  const api = { clothRead, clothSays, clothMark, clothOwn, clothTodos, clothTick, planned, endsOf, usualToday, read, advice, words, pressed, noted, picture, start, KEPT };
+  const api = { clothRead, clothSays, clothMark, clothOwn, clothTodos, clothTick, planned, endsOf, usualToday, read, advice, effect, words, pressed, noted, picture, start, KEPT };
   if (node) module.exports = api; else root.LRFClimateHand = api;
 })(typeof window !== 'undefined' ? window : globalThis);

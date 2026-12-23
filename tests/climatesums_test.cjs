@@ -1,0 +1,126 @@
+/* Open doors and the shade cloth in the climate figures (#1118, js/farmcore.js): the air through two doors, the heat it carries, the gas, the heater night,
+ * damp by the water each air holds, the cloth's light on the targets and the water, and nothing changed where nothing is marked.   node climatesums_test.cjs <app-dir> <plan.json> */
+const assert = require('assert'), fs = require('fs'), path = require('path');
+const [app, planFile] = process.argv.slice(2);
+global.window = global;
+const js = f => require(path.resolve(app, 'js', f));
+const Lib = js('library.js'), E = js('engine.js'), IO = js('planio.js'), C = js('climate.js'), F = js('farmcore.js'), H = js('climatehand.js'), SAY = js('climatesay.js'), DATA = js('housesdata.js');
+const raw = JSON.parse(fs.readFileSync(planFile, 'utf8'));
+const plan = raw.format ? IO.unpack(raw) : IO.split(raw).core;
+const out = { passed: 0, of: 0, failed: [] };
+const t = (name, run) => {
+  out.of++;
+  try { run(); out.passed++; } catch (e) { out.failed.push(`${name}: ${e.message.split('\n').slice(0, 6).join(' ')}`); }
+};
+const near = (v, want, by = 0.5) => assert.ok(typeof v === 'number' && Math.abs(v - want) <= by, `${v} is not ${want}`);
+const A = DATA.find(r => r.id === 'a');
+const doors = (north, south) => [['north', north], ['south', south]].map(([end, far]) => ({ end, far: far || 0, known: far !== null }));
+const air = (d, more = {}) => F.doorAir({ doors: d, wide: 8, high: 8, windMph: 5, windDir: 'N', ...more });
+
+// 8 × 8 ft = 64 sq ft. Wind square on: Cv 0.55, 88 × 0.55 × 64 × 5 = 15,488 cfm (0.5 to 0.6: 14,080 to 16,896). At an angle: Cv 0.30, 8,448 cfm.
+t('both doors open: cfm = 88 × Cv × area × mph, by the wind’s angle; half open is half the width', () => {
+  near(air(doors(1, 1)).cfm.mid, 15488);
+  near(air(doors(1, 1)).cfm.lo, 14080);
+  near(air(doors(1, 1)).cfm.hi, 16896);
+  near(air(doors(1, 1), { windDir: 'SSW' }).cfm.mid, 15488);   // 22.5° off the doors' line
+  near(air(doors(1, 1), { windDir: 'SW' }).cfm.mid, 8448);
+  near(air(doors(1, 1), { windDir: '270' }).cfm.mid, 8448);
+  near(air(doors(0.5, 0.5)).cfm.mid, 7744);
+  near(air(doors(1, 0.5)).cfm.mid, 7744);   // the smaller opening is what the air must pass
+});
+t('one door has no through-draft; a missing wind or size is not known, never 0; calm is a real 0; nothing marked says nothing', () => {
+  assert.deepStrictEqual([air(doors(1, 0)).state, air(doors(1, 0)).cfm], ['one', null]);
+  for (const more of [{ windMph: null }, { windDir: null }]) assert.deepStrictEqual([air(doors(1, 1), more).cfm, air(doors(1, 1), more).why], [null, 'wind']);
+  assert.strictEqual(air(doors(1, 1), { wide: undefined }).why, 'size');
+  assert.strictEqual(air(doors(1, 1), { windMph: 0, windDir: null }).cfm.mid, 0);
+  assert.strictEqual(air(doors(null, null)), null);
+  assert.strictEqual(air(doors(0, null)).state, 'unknown');
+});
+
+/* Done when 1: House A on a September night, 57 °F outside, Heat 1 on, the house at 60 °F, set to 65 °F.
+ * Doors open, 5 mph from the north: heat carried out = 1.08 × 15,488 × (60 − 57) = 50,181 Btu an hour; gas = 50,181 / 0.82 / 100,000 = 0.61 therms an hour.
+ * Doors shut: 3 °F over outside with the heater on: the heater is what to check. */
+const night = d => F.heaterCheck({ heatOn: true, night: true, inF: 60, setF: 65, outF: 57, doors: d });
+t('a heat night near outside: doors marked open, the heat is going out of them; both marked shut, check the heater', () => {
+  assert.strictEqual(night(doors(1, 1)).say, 'Heat 1 is on and the heat is going out of both doors.');
+  assert.strictEqual(night(doors(1, 0)).say, 'Heat 1 is on and the heat is going out of the north door.');
+  assert.strictEqual(night(doors(0, 0)).say, 'Heat 1 is on but the house is only about 3 °F over outside, so check the heater.');
+  assert.strictEqual(night(doors(null, null)), null);
+  assert.strictEqual(night(doors(0, null)), null);
+  assert.strictEqual(F.heaterCheck({ heatOn: true, night: true, inF: 60, setF: 65, outF: null, doors: doors(0, 0) }), null);
+  assert.strictEqual(F.heaterCheck({ heatOn: true, night: true, inF: 64, setF: 65, outF: 57, doors: doors(0, 0) }), null);   // near its set point
+});
+t('the page’s headline says which it is', () => {
+  const house = check => ({ id: 'a', name: 'House A', tempF: 60, setF: 65, heatOn: true, ventPct: 0, fansOn: false, ageMin: 2, silent: false, old: false, under: 5, alarm: null, stopped: false, sealed: false, peak: null, night: null, check });
+  const say = d => SAY.say({ now: new Date(2027, 8, 15, 23).getTime(), sunset: null, houses: [house(night(d))], wind: null, warnings: [], strays: [], low: null, day: null }).more;
+  assert.ok(say(doors(1, 1)).includes('going out of both doors'), say(doors(1, 1)));
+  assert.ok(say(doors(0, 0)).includes('check the heater'), say(doors(0, 0)));
+  assert.ok(say(doors(null, null)).includes('nothing stands open'), say(doors(null, null)));
+});
+t('the gas the doors add counts only hours the heat is called, and never passes what the heater burns', () => {
+  const hour = (cfm, called = true) => ({ inF: 60, outF: 57, cfm, called });
+  near(F.doorTherms([hour(15488), hour(15488), hour(15488, false)], { therms: 1.5 }), 1.224, 0.01);
+  near(F.doorTherms([{ inF: 60, outF: 20, cfm: 15488, called: true }], { therms: 1.5 }), 1.5, 0);
+  assert.strictEqual(F.doorTherms([hour(0)], { therms: 1.5 }), 0);
+  assert.strictEqual(F.doorTherms([hour(15488), hour(null)], { therms: 1.5 }), null);
+});
+/* The shell of a 26 × 48 ft house: 0.6 × 2.2 × 26 × 48 = 1,647 Btu an hour a degree; the draft adds 1.08 × 15,488 = 16,727. The burner gives
+ * 150,000 × 0.82 = 123,000, which holds 123,000 / 18,374 = 6.7 °F over 57 °F, so 63.7 °F. With no heat the night's 3 °F thins to 3 × 1,647 / 18,374 = 0.3. */
+t('a house with both doors open holds what its heater can make up, and next to nothing with none', () => {
+  const at = heldF => F.insideWithDoors({ outF: 57, unheatedF: 60, heldF, cfm: 15488, size: A.gear.house, therms: 1.5 });
+  near(at(65), 63.7, 0.05);
+  near(at(61), 61, 0);
+  near(at(null), 57.27, 0.05);
+});
+/* 57 °F at 95% holds 1.51 kPa; 75 °F at 70% holds 2.07 kPa: the wetter-sounding air is the drier one. */
+t('an open door dries only while the outside air holds less water, whatever the relative humidity says', () => {
+  assert.strictEqual(F.doorDamp({ inF: 75, inRh: 70, outF: 57, outRh: 95 }), 'dries');
+  assert.strictEqual(F.doorDamp({ inF: 60, inRh: 70, outF: 75, outRh: 60 }), 'wets');
+  assert.strictEqual(F.doorDamp({ inF: 60, inRh: 80, outF: 57, outDewF: 50 }), 'dries');
+  assert.strictEqual(F.doorDamp({ inF: 60, inRh: 80, outF: 57 }), null);
+  assert.strictEqual(F.doorDamp({ inF: 60, inRh: null, outF: 57, outRh: 90 }), null);
+});
+
+/* Done when 2: House A's cloth is 20% on the east, 20 ft wide: 9% of a clear July day's light. */
+const mark = (end, day, at = day) => ({ at: at + 'T12:00:00Z', kind: 'cloth', end, day, by: 'hand' });
+const saved = { a: { log: { on: mark('on', '2027-06-29'), off: mark('off', '2027-08-17') } } };
+t('the cloth takes 9% of House A’s light from the day it went on until the day it came off, and only then', () => {
+  assert.deepStrictEqual(['2027-06-28', '2027-06-29', '2027-07-02', '2027-08-16', '2027-08-17'].map(d => F.clothCut('a', saved, d)), [0, 0.09, 0.09, 0.09, 0]);
+  assert.strictEqual(F.clothCut('b', saved, '2027-07-02'), 0);
+  const corrected = { a: { log: { ...saved.a.log, on2: mark('on', '2027-07-10', '2027-07-11') } } };
+  assert.strictEqual(F.clothCut('a', corrected, '2027-07-02'), 0);
+});
+/* 25 MJ outside: the tomato's 24-hour mean is 18 + 0.2 × (25 − 5) = 22 °C = 71.6 °F; under the cloth 22.75 MJ: 21.55 °C = 70.79 °F. */
+t('the light behind the temperature target is the light under the cloth', () => {
+  const light = houses => F.climateReadings({ house: 'a', window: 'forecast', rows: [{ house: 'a', date: '2027-07-02', mj: 25 }], tomato: true, basis: 'test', houses }).find(r => r.id === 'light').figure.value;
+  near(light(), 71.6, 0.01);
+  near(light(saved), 70.79, 0.02);
+});
+const withHouses = houses => E.create({ ...plan, lrfNext: { ...(plan.lrfNext || {}), ...(houses && { houses }) } }, Lib);
+const bare = withHouses(), covered = withHouses(saved), GA = 'g-house-a';
+const beds = bare.plan.beds.filter(b => b.gardenId === GA).map(b => b.id), wx = { tmaxF: 82, tminF: 62 };
+t('the water need follows the light: 9% less under the cloth, the same outside its days and in the other house', () => {
+  const etc = (eng, date) => F.etcDay(eng, beds, date, wx).etcIn;
+  near(etc(covered, '2027-07-02') / etc(bare, '2027-07-02'), 0.91, 0.01);
+  assert.strictEqual(etc(covered, '2027-08-20'), etc(bare, '2027-08-20'));
+  const factor = eng => F.weekPlan({ engine: eng, gardenId: GA, date: '2027-07-02', forecast: { sun: 0.9, highF: 80 } }).rows.water[0].factor;
+  near(factor(covered) / factor(bare), 0.91, 0.01);
+  const zone = { id: 'z', gardenId: GA, name: 'A', beds, inPerHour: 0.4 };
+  const bed = eng => F.valveConsensus(eng, { zones: { z: zone } }, zone, '2027-07-02', { weather: wx }).et0In;
+  near(bed(covered) / bed(bare), 0.91, 0.01);
+});
+/* Done when 3 */
+t('a house with nothing marked has the figures it had', () => {
+  const none = withHouses({ a: { log: {} }, b: { gear: {} } });
+  for (const date of ['2027-01-12', '2027-07-02']) {
+    assert.deepStrictEqual(F.weekPlan({ engine: none, gardenId: GA, date, forecast: { sun: 0.7, highF: 80 } }), F.weekPlan({ engine: bare, gardenId: GA, date, forecast: { sun: 0.7, highF: 80 } }));
+    assert.deepStrictEqual(F.etcDay(none, beds, date, wx), F.etcDay(bare, beds, date, wx));
+  }
+  assert.strictEqual(H.read(A, undefined, { now: Date.now(), high: 80, low: 55, gust: 5 }).known, false);
+});
+t('a cloth changes what the figures say and never the week’s move', () => {
+  const move = eng => F.weekPlan({ engine: eng, gardenId: GA, date: '2027-07-02', forecast: { sun: 0.9, highF: 80 } }).move;
+  assert.deepStrictEqual(move(covered), move(bare));
+});
+process.stdout.write(JSON.stringify(out) + '\n');
+process.exitCode = out.failed.length ? 1 : 0;
