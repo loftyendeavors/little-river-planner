@@ -1,5 +1,5 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* Farm walk · problem pages: Anything new?, feeding leaves, groups, more, severity and places (#1102). */
+/* Farm walk · problem pages: open finds, Anything new?, feeding leaves, groups, more, severity, places and samples (#1102, #1103). */
 (function (root) {
   'use strict';
   const Walk = root.LRFWalkView;
@@ -307,6 +307,19 @@
   };
 
   const WET = { leak: 'Leak', drySpot: 'Dry spot', puddle: 'Puddle' };
+  const FEED = new Set(['nDef', 'pDef', 'kDef', 'yellowLower', 'feDef', 'bDef', 'caDef', 'sDef', 'mnDef', 'paleTop']);
+  const LAB_DISEASE = new Set(['bacterialCanker', 'bacterial', 'unknown']);
+  const PLACE = { door: 'by the door', middle: 'in the middle', back: 'at the back' };
+  const MONTHS = [
+    'January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December'
+  ];
+  const OPEN_ANSWERS = [
+    ['gone', 'Gone'],
+    ['better', 'Better'],
+    ['same', 'Same'],
+    ['worse', 'Worse']
+  ];
   const MUCH = [
     ['few', 'A few plants', 2],
     ['patches', 'Patches', 7],
@@ -330,6 +343,43 @@
     ['water', 'Drip and water']
   ];
   const GROUP_KEYS = ['pests', 'leaves', 'feed', 'fruit', 'stems'];
+
+  function sampleSpecOf(code) {
+    if (FEED.has(code)) return { kind: 'tissue', label: 'Tissue sample taken' };
+    if (LAB_DISEASE.has(code)) return { kind: 'disease', label: 'Sent to a lab' };
+    return null;
+  }
+
+  function shortDate(isoDay) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(isoDay || ''));
+    if (!m) return String(isoDay || '');
+    return MONTHS[Number(m[2]) - 1] + ' ' + Number(m[3]);
+  }
+
+  function whereWords(places) {
+    const byBed = new Map();
+    for (const p of places || []) {
+      if (!p || !p.bedId) continue;
+      if (!byBed.has(p.bedId)) byBed.set(p.bedId, []);
+      if (p.spot && !byBed.get(p.bedId).includes(p.spot)) byBed.get(p.bedId).push(p.spot);
+    }
+    const parts = [];
+    for (const [bedId, spots] of byBed) {
+      const bedWord = low(bed(bedId));
+      if (!spots.length) {
+        parts.push(bedWord);
+      } else if (spots.length >= 3) {
+        parts.push(bedWord + ', all along');
+      } else {
+        parts.push(bedWord + ', ' + spots.map(sp => PLACE[sp] || sp).join(' and '));
+      }
+    }
+    return parts.join('; ');
+  }
+
+  function openKeyOf(item) {
+    return item.walk + '|' + item.find;
+  }
 
   function findPic(name) {
     if (!name) return '';
@@ -502,6 +552,12 @@
     return cap(String(raw).split(';')[0]) + '.';
   }
 
+  function fullDescOf(code, family) {
+    const raw = valOf(PDESC[code], family);
+    if (!raw) return '';
+    return cap(String(raw)) + '.';
+  }
+
   function checkOf(code, family) {
     return valOf(CK[code], family);
   }
@@ -567,6 +623,9 @@
     const existing = todayProblems(ctx).find(p => p.code === code) || null;
     const places = existing ? K.placesOf(existing).filter(p => p.spot) : [];
     const photoId = existing?.photo || existing?.photos?.[0] || null;
+    const existingSample = existing
+      ? (ctx.walk?.samples?.[existing.key] || (existing.id ? ctx.walk?.samples?.[existing.id] : null) || null)
+      : null;
     ctx.session.findDraft = {
       existingKey: existing ? existing.key : null,
       existingId: existing ? (existing.id || existing.key) : null,
@@ -577,7 +636,9 @@
       note: existing?.note || '',
       photoId,
       uri: photoId && Thumbs ? Thumbs.get(photoId) : null,
-      photoChanged: false
+      photoChanged: false,
+      sampleTaken: Boolean(existingSample),
+      hadSample: Boolean(existingSample)
     };
     ctx.go(WET[code] ? 'where' : 'find');
   }
@@ -794,7 +855,16 @@
         dataset: { hook: 'walk-remove' },
         onclick: () => {
           ctx.save(
-            () => K.remove(ctx.book, ctx.house.id, ctx.day, 'problems', draft.existingKey),
+            () => {
+              let nextBook = K.remove(ctx.book, ctx.house.id, ctx.day, 'problems', draft.existingKey);
+              const sampleKey = ctx.walk?.samples?.[draft.existingKey]
+                ? draft.existingKey
+                : (draft.existingId && ctx.walk?.samples?.[draft.existingId] ? draft.existingId : null);
+              if (sampleKey) {
+                nextBook = K.remove(nextBook, ctx.house.id, ctx.day, 'samples', sampleKey);
+              }
+              return nextBook;
+            },
             title + ' removed',
             () => {
               ctx.session.findDraft = null;
@@ -826,11 +896,13 @@
     const catalog = houseCatalog(ctx);
     const title = longName(draft.code, catalog);
     const isWet = Boolean(WET[draft.code]);
+    const sampleSpec = !isWet ? sampleSpecOf(draft.code) : null;
+    const canSample = Boolean(sampleSpec && typeof K.sample === 'function');
     const beds = houseBeds(ctx);
     const bedOrder = new Map(beds.map((b, i) => [b.id, i]));
     const submitLabel = draft.existingKey ? 'Save' : 'Add it';
 
-    const fileInput = !isWet
+    const fileInput = !isWet && draft.code !== 'unknown'
       ? h('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true })
       : null;
     let photoBusy = false;
@@ -922,6 +994,19 @@
       }, 'Take it out'));
     }
 
+    if (canSample) {
+      const sampleBtn = h('button', {
+        type: 'button',
+        dataset: { hook: 'walk-sample', opt: '', sampleKind: sampleSpec.kind },
+        'aria-pressed': String(Boolean(draft.sampleTaken)),
+        onclick: () => {
+          draft.sampleTaken = !draft.sampleTaken;
+          sampleBtn.setAttribute('aria-pressed', String(draft.sampleTaken));
+        }
+      }, sampleSpec.label);
+      extra.push(sampleBtn);
+    }
+
     ctx.page({
       stage: 2,
       title: 'Where is it?',
@@ -949,17 +1034,38 @@
             return;
           }
         }
+        const at = stamp();
         const fields = {
           id,
           code: draft.code,
           places: draft.places.map(p => ({ bedId: p.bedId, spot: p.spot })),
-          at: stamp()
+          at
         };
         if (!isWet) fields.severity = draft.much || 'few';
         if (draft.note) fields.note = draft.note;
         if (newPhoto) fields.photo = photoId;
         const label = draft.existingKey ? title + ' updated' : title + ' added';
-        ctx.save(() => K.problem(ctx.book, ctx.house.id, ctx.day, fields), label, () => {
+        ctx.save(() => {
+          let nextBook = K.problem(ctx.book, ctx.house.id, ctx.day, fields);
+          if (canSample) {
+            if (draft.sampleTaken) {
+              nextBook = K.sample(nextBook, ctx.house.id, ctx.day, {
+                find: id,
+                kind: sampleSpec.kind,
+                takenOn: ctx.day,
+                at
+              });
+            } else if (draft.hadSample) {
+              const sampleKey = ctx.walk?.samples?.[draft.existingKey]
+                ? draft.existingKey
+                : (ctx.walk?.samples?.[id] ? id : null);
+              if (sampleKey) {
+                nextBook = K.remove(nextBook, ctx.house.id, ctx.day, 'samples', sampleKey);
+              }
+            }
+          }
+          return nextBook;
+        }, label, () => {
           ctx.session.findDraft = null;
           ctx.returnTo('new');
         });
@@ -975,6 +1081,97 @@
     });
   }
 
+  function openShow(ctx) {
+    if (typeof K.openFinds !== 'function') return [];
+    return K.openFinds(ctx.book, ctx.house.id, ctx.day).map(openKeyOf);
+  }
+
+  function todayAnswerFor(ctx, item) {
+    return Object.values(ctx.walk?.answers || {})
+      .find(row => row && row.walk === item.walk && row.find === item.find)?.answer || null;
+  }
+
+  function openSampleFor(ctx, item) {
+    if (typeof K.openSamples !== 'function') return null;
+    return K.openSamples(ctx.book, ctx.day, ctx.house.id)
+      .find(row => row && row.walk === item.walk && row.find === item.find) || null;
+  }
+
+  function openPage(ctx, arg) {
+    if (typeof K.openFinds !== 'function') return ctx.next();
+    const target = String(arg || '');
+    const item = K.openFinds(ctx.book, ctx.house.id, ctx.day).find(row => openKeyOf(row) === target);
+    if (!item) return ctx.next();
+
+    const catalog = houseCatalog(ctx);
+    const title = longName(item.code, catalog);
+    const whereText = whereWords(item.places);
+    const waitSample = openSampleFor(ctx, item);
+    const waitText = waitSample
+      ? (waitSample.days === 0 ? 'Sent today' : waitSample.days === 1 ? '1 day at the lab' : waitSample.days + ' days at the lab')
+      : '';
+    const note = waitText
+      ? (whereText ? 'Is it better? ' + cap(whereText) + '. ' + waitText + '.' : 'Is it better? ' + waitText + '.')
+      : (whereText ? 'Is it better? ' + cap(whereText) + ', ' + shortDate(item.date) + '.' : 'Is it better? Found ' + shortDate(item.date) + '.');
+
+    const userPhotoId = item.row?.photo || item.row?.photos?.[0] || '';
+    const userUri = userPhotoId && Thumbs ? Thumbs.get(userPhotoId) : '';
+    const imgSrc = userUri || findPic(picOf(item.code, catalog));
+    const stage = imgSrc
+      ? h('div.w-stage', h('img', { src: imgSrc, alt: userUri ? 'Photo from ' + shortDate(item.date) : '' }))
+      : h('div.w-stage', h('b.w-nop', title));
+
+    const capText = fullDescOf(item.code, catalog.primary);
+    const capEl = capText ? h('p.w-cap', h('span', capText)) : null;
+
+    const savedAns = todayAnswerFor(ctx, item);
+    let picked = savedAns;
+    const ansBtns = OPEN_ANSWERS.map(([code, label]) => {
+      const btn = h('button', {
+        type: 'button',
+        dataset: { answer: code },
+        'aria-pressed': String(picked === code),
+        onclick: () => {
+          picked = code;
+          for (const other of ansBtns) {
+            other.setAttribute('aria-pressed', String(other === btn));
+          }
+          ctx.key('Next', false);
+        }
+      }, label);
+      return btn;
+    });
+    const ansEl = h('div.w-an.w-n4', ...ansBtns);
+
+    // "The lab result is back" belongs to #1184; leave extra empty until then.
+    ctx.page({
+      stage: 2,
+      title,
+      note,
+      body: [stage, capEl, ansEl].filter(Boolean),
+      key: picked ? 'Next' : 'Choose one',
+      off: !picked
+    });
+
+    ctx.onNext(() => {
+      if (!picked) return;
+      if (picked === savedAns) return ctx.next();
+      if (typeof K.answer !== 'function') return ctx.next();
+      const ansLabel = OPEN_ANSWERS.find(([c]) => c === picked)?.[1] || picked;
+      ctx.save(
+        () => K.answer(ctx.book, ctx.house.id, ctx.day, {
+          walk: item.walk,
+          find: item.find,
+          answer: picked,
+          at: stamp()
+        }),
+        title + ': ' + low(ansLabel),
+        () => ctx.next()
+      );
+    });
+  }
+
+  Walk.register('open', { stage: 2, show: openShow, render: openPage });
   Walk.register('new', { stage: 2, show: () => true, render: newPage });
   Walk.register('feedw', { stage: 2, render: feedWherePage });
   Walk.register('group', { stage: 2, render: groupPage });
