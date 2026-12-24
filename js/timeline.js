@@ -647,6 +647,7 @@
     drawHead();
     waitRows(body, eng, ghosts);
     preSize(yearChanged);
+    if (sized) applyScaleStyle();   // a new year's head has no rules yet, and a scale that stays put draws none by itself
     const shows = App.shows(eng);   // Towers or Crates and containers off (#355): their rows are not drawn; nothing is left out of the plan
     const gardens = [...plan.gardens].filter(g => g.active !== false && shows.garden(g)).sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || String(a.name).localeCompare(String(b.name)));
     const sections = new Map(SECTIONS.map(s => [s, []])), counts = { all: 0 };

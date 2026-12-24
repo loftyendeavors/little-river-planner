@@ -4,7 +4,7 @@ const NB=[['Today','<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M8
 const nb=`<div class="nb3">${NB.map((x,i)=>`<span class="${i?'':'on'}"><i><svg viewBox="0 0 24 24">${x[1]}</svg></i>${x[0]}</span>`).join('')}</div>`,stt='<div class="st3"><span>7:05</span><i></i></div>';
 const phone=(h,x='')=>`<div class="fr3">${stt}${h}${x}${nb}</div>`;
 const head=(t,s,keys='')=>`<div class="h3"><span class="tt"><b>${t}</b><small>${s}</small></span>${keys}<span class="sc3">${CREST}</span></div>`;
-const arr=`<span class="ar4">${ico('l',20)}${ico('r',20)}</span>`;
+const arr=`<span class="ar4"><i>${ico('l',22)}</i><i>${ico('r',22)}</i></span>`;
 const jo=(ph,t,s,tr='',dn)=>`<div class="jo ${dn?'dn3':''}">${dn?tick(26):'<i class="ring"></i>'}${pic(ph,40)}<div class="g1"><p>${t}</p><p>${s}</p></div><span class="tr">${tr}</span></div>`;
 const TR=(c,n)=>`${tray(c,32)}× ${n}`;
 const J0={tray:[['spicy','Spicy Greens','Wicked Oyster, trays of 128',TR(T_.S,6)],['spicy','Spicy Greens','Pheasant, trays of 128',TR(T_.S,4)],['P','Purple Basil','Trays of 50',TR(T_.P,2)],['T','Thai Basil','Trays of 50',TR(T_.T,2)],['M','Marigold','Trays of 50',TR(T_.M,2)],['R','Red Vein Sorrel','Trays of 50',TR(T_.R,2)]],
@@ -29,5 +29,5 @@ const FREE=phone(head(`Wednesday ${ico('d',18)}`,'April 14, nothing to do','<spa
 /*board*/
 document.body.innerHTML=`<div class="sheet"><h1>The calendar bar on the phone, polished</h1><p class="lead">B, as you accepted it. Your real week of April 12; ticked and late are made up.</p>
 <div class="part"><div class="trio3">${[['A day',B({m1:'',k:M(2,'58,-6')}),'a'],['As you scroll',SCR.replace(' data-m="2" data-mp="-110,20"',''),'a'],['A day partly done',THU,'a'],['The whole week',WEEK,'a']].map((x,i)=>`<div><span class="tag a">${x[0]}</span>${stage(x[1])}</div>`).join('')}</div></div>
-${notes(['<b>Scrolled down, the slim dates keep their day names.</b> Before, they were bare numbers.','<b>The two arrows are one key,</b> as on the laptop, so the top row is calmer.','<b>The dates are wider,</b> so “14 jobs” no longer touches the edges.'],3)}</div>`;
+${notes(['<b>Scrolled down, the slim dates keep their day names.</b> Before, they were bare numbers.','<b>The two arrows are one key,</b> and each half is 48 wide, for a thumb.','<b>Made for a thumb.</b> Every key is 48 or more, a date is 51 by 78, a job is one press across its whole row.'],3)}</div>`;
 {const d=document.querySelectorAll('.stage')[0].querySelectorAll('.dt3>div')[6];d.dataset.m=3;d.dataset.mp='8,40'}
