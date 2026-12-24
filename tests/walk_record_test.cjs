@@ -1468,7 +1468,7 @@ check('#1175 two phones answering fruit set keep both crops or later answer, los
 });
 
 // ── #1176: bag drainage by eye (band) alongside ounces ──
-check('#1176 example: cucumbers under a tenth reads little with no percent and F.leach null, while peppers 20 in 3 out reads 15% right', () => {
+check('#1176 example: cucumbers under a tenth reads little with no percent, in F.leach too, while peppers 20 in 3 out reads 15% right', () => {
   let b = K.drain(BARE, HB, JUNE28, 'cucumber', { band: 'little', at: atB(9) });
   b = K.drain(b, HB, JUNE28, 'pepper', { inOz: 20, outOz: 3, at: atB(9, 5) });
   const got = K.drainOf(b, WALK_B);
@@ -1487,7 +1487,7 @@ check('#1176 example: cucumbers under a tenth reads little with no percent and F
   const readAfterBand = K.drainOf(replacedByBand, WALK_B).cucumber;
   return [
     got.cucumber.band === 'little' && got.cucumber.pct === null && got.cucumber.inOz === null && got.cucumber.outOz === null && got.cucumber.ec === null
-    && leachCuke === null
+    && leachCuke && leachCuke.at === -1 && leachCuke.pct === null && leachCuke.ec === null
     && got.pepper.pct === 15 && got.pepper.band === 'right' && got.pepper.inOz === 20 && got.pepper.outOz === 3 && got.pepper.ec === null
     && leachPepper && leachPepper.pct === 15 && leachPepper.at === 0
     && bd.c9.band === 'little' && bd.c10.band === 'right' && bd.c20.band === 'right' && bd.c21.band === 'much'
