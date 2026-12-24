@@ -15,3 +15,4 @@
 .rt3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px 18px;align-items:start}.ch{background:#fff;border-radius:20px;box-shadow:0 0 0 1px #dfe6e2;overflow:hidden}.ch .hd{padding:14px 18px 12px;display:flex;align-items:baseline;gap:10px}.ch .hd b{font:680 21px/27px IS;letter-spacing:-.02em}.ch .hd em{font-style:normal;margin-left:auto;color:#52645a;font-size:15px;white-space:nowrap}.ch .hd2{padding:0 18px 12px;margin-top:-10px;color:#1f6b41;font:600 16px/21px IS}
 .stp{display:block;padding:9px 18px 10px;border-top:1px solid #e9eeeb}.stp p{font:640 16.5px/22px IS;letter-spacing:-.005em}.stp small{display:block;font:450 14.5px/19px IS;color:#52645a;margin-top:1px}.tgh,.stp .tg{display:inline-block;font:600 13px/18px IS;color:#7a4d08;background:#f6e8cd;border-radius:6px;padding:0 7px;margin-left:6px;vertical-align:1px}
 .win{position:relative;height:216px;overflow:hidden;background:#e4ebe7}
+.sheet .stage>.mk{z-index:99}
