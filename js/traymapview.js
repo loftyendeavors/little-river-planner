@@ -399,6 +399,41 @@
     return h('button.tm-mini', { type: 'button', dataset: { hook: 'tray-mini' }, title: `${said}: show its tray map`, 'aria-label': `${said}. Show its tray map`,
       onclick: e => { e.stopPropagation(); open(dm.day, dm.trays.indexOf(trays[0])); } }, pics, words);
   }
+  /** One tray with its cells, light, to be read at a glance: every sowing's cells in its colour, the empty ones pale. */
+  function cellTray(t, dm) {
+    const w = t.cols * 10 + 6, l = t.rows * 10 + 6, svg = s('svg', { viewBox: `0 0 ${w} ${l}`, 'aria-hidden': 'true' }, s('rect', { x: 0.5, y: 0.5, width: w - 1, height: l - 1, rx: 6, fill: '#ffffff', stroke: '#c5d1c9' }));
+    const cells = (from, to) => Array.from({ length: (to - from + 1) * t.cols }, (_, i) => `M${4 + (i % t.cols) * 10} ${4 + (from - 1 + Math.floor(i / t.cols)) * 10}h8v8h-8z`).join('');
+    svg.append(s('path', { d: cells(1, t.rows), fill: '#e6ece8' }));
+    for (const p of t.parts) {
+      const path = s('path', { d: cells(p.from, p.to) });
+      path.style.fill = dm.colour.get(p.key);
+      svg.append(path);
+    }
+    return svg;
+  }
+  /** The trays several sowings fill, each once, the first `most` as small pictures; null where none is drawn (pots, the ground). */
+  function traysFor(keys, most) {
+    const m = TM && model(), pics = [], sizes = new Set();
+    let n = 0, sheets = true, way = null;
+    if (!m) return null;
+    const take = (t, dm, count, to) => {
+      for (let i = 0; i < count && pics.length < most; i++) pics.push(cellTray(t, dm));
+      n += count;
+      sizes.add(t.cells);
+      sheets = sheets && !!t.wool;
+      way = way || to;
+    };
+    const lines = keys.map(k => m.byKey.get(k) || root.LRFSowView.figures().list.find(l => l.key === k)).filter(Boolean);
+    for (const date of new Set(lines.filter(l => m.byKey.has(l.key)).map(l => l.date))) {
+      const dm = dayModel(m, date);
+      dm.trays.forEach((t, i) => t.parts.some(p => keys.includes(p.key)) && take(t, dm, 1, () => open(date, i)));
+    }
+    for (const line of lines) {
+      const t = line.kind === 'live' && liveTray(line);
+      if (t) take(t, { colour: liveColour(line) }, t.same, () => { go({ live: line.key }); root.LRFTraysView.open('week'); });
+    }
+    return n ? { n, pics, sheets, cells: sizes.size === 1 ? [...sizes][0] : 0, open: way } : null;
+  }
   /** A live sowing's trays as small pictures, all alike; past six, one and their number in words beside it. */
   function livePics(key) {
     const line = root.LRFSowView.figures().list.find(l => l.key === key), t = line && liveTray(line);
@@ -541,5 +576,5 @@
       title: days.length ? `${what}: what to get ready, then every tray with the rows each variety takes` : none }, 'Print sowing report');
   }
 
-  root.LRFTrayMapView = { side, paint, settle, shows, choose, open, prepare, printButton, lineTrays, plantingTrays, day: () => ui.day, tray: () => ui.cur };
+  root.LRFTrayMapView = { side, paint, settle, shows, choose, open, prepare, printButton, lineTrays, traysFor, plantingTrays, day: () => ui.day, tray: () => ui.cur };
 })(window);

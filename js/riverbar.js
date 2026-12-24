@@ -863,6 +863,7 @@
   }
 
   function open(viaKeyboard = false) {
+    root.LRFScoutGuide.pause();
     if (bar.hidden) {
       lastFocus = document.activeElement;
     }
@@ -2075,29 +2076,134 @@
   let agreed = false;
   let writing = null;
 
-  function speakAway(note, followUp = false) {
-    if (!service() || !(root.LRFScoutVoice.canHear() || root.LRFRiverWalk.canRecord())) {
-      if (!followUp) meanwhile('On-device speech unavailable', note);
-      return;
-    }
+  const canSend = () => !!service() && (root.LRFScoutVoice.canHear() || root.LRFRiverWalk.canRecord());
+  const SENDS = 'This device can’t write down speech by itself. A recording of what you say goes to your farm’s own cloud account to be written down, and isn’t kept. Scout asks this once.';
+  function hasAgreed() {
     try {
       agreed = agreed || root.localStorage.getItem(SPOKEN) === 'yes';
     } catch {}
-    if (agreed) return record(followUp);
+    return agreed;
+  }
+  function agree() {
+    agreed = true;
+    try {
+      root.localStorage.setItem(SPOKEN, 'yes');
+    } catch {}
+  }
+
+  function speakAway(note, followUp = false) {
+    if (!canSend()) {
+      if (!followUp) meanwhile('On-device speech unavailable', note);
+      return;
+    }
+    if (hasAgreed()) return record(followUp);
     if (followUp) return;
     const agreeBtn = makeBtn('Use the microphone', () => {
       root.LRFScoutDay.prepare();
-      agreed = true;
-      try {
-        root.localStorage.setItem(SPOKEN, 'yes');
-      } catch {}
+      agree();
       record(false);
     });
-    meanwhile(
-      'Speak to Scout on this device?',
-      'This device can’t write down speech by itself. A recording of what you say goes to your farm’s own cloud account to be written down, and isn’t kept. Scout asks this once.',
-      [h('div.sc-stack', agreeBtn)]
-    );
+    meanwhile('Speak to Scout on this device?', SENDS, [h('div.sc-stack', agreeBtn)]);
+  }
+
+  // ── her voice and his answer, for a run of questions (js/scoutguide.js): the same voice, microphone and consent, none of this card ──
+  const Speech = () => root.SpeechRecognition || root.webkitSpeechRecognition;
+
+  /** How an answer can be heard here: 'ready', 'ask' (his word is owed first: SENDS), or 'no'. Speech that Chrome can add is asked for. */
+  async function hearing() {
+    const ready = await root.LRFRiverWalk.state(Speech());
+    if (ready === 'available') return 'ready';
+    if (ready === 'downloadable' || ready === 'downloading') {
+      root.LRFRiverWalk.install(Speech());   // a minute or so: he presses until then
+      return 'no';
+    }
+    return !canSend() ? 'no' : hasAgreed() ? 'ready' : 'ask';
+  }
+
+  /**
+   * Listen for one answer. Exactly one of these is called, once, and none after the returned function has stopped it:
+   *   words(text)   what he said, whole
+   *   nothing()     he said nothing, or half a sentence
+   *   off(reason)   nothing can be heard: no microphone, no signal, or the day's limit
+   * `soon(text)` is what has been said so far, and `began()` that the microphone is on.
+   */
+  function ear({ began, soon, words, nothing, off }) {
+    const ctl = new AbortController();
+    let over = false;
+    let live = null;
+    const tell = fn => (...args) => {
+      if (over) return;
+      over = true;
+      fn(...args);
+    };
+    const said = tell(words), silent = tell(nothing), fail = tell(off);
+    const whole = (text, cut) => (cut || !String(text || '').trim() ? silent() : said(String(text).trim()));
+    const written = async (clip, cut) => {
+      if (over) return;
+      const s = service();
+      if (!s) return fail('');
+      if (!clip.size) return silent();
+      const timer = setTimeout(() => ctl.abort(), 20000);
+      try {
+        const res = await postClip(s, clip, ctl.signal);
+        if (res.status === 429) return fail('That’s all I can hear today.');
+        if (res.status === 413 || res.status === 422) return silent();
+        if (!res.ok) return fail('');
+        whole((await res.json()).text, cut);
+      } catch (_) {
+        fail('');
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+    const isOn = () => over || began();
+    (async () => {
+      const ready = await root.LRFRiverWalk.state(Speech());
+      if (over) return;
+      if (ready === 'available') {
+        live = root.LRFRiverWalk.listen(
+          Speech(),
+          text => whole(text),
+          reason => {
+            if (reason === 'Listening stopped.') said('stop');   // the one word it keeps for itself
+            else if (reason !== undefined) silent();
+          },
+          { followUp: true }
+        );
+        return isOn();
+      }
+      if (!canSend() || !hasAgreed()) return fail('');
+      if (root.LRFScoutVoice.canHear()) {
+        live = root.LRFScoutVoice.hear(service(), {
+          patience: 6000,
+          began: isOn,
+          words: text => over || soon(text),
+          ended: (reason, more) => {
+            if (more) return;
+            if (reason) fail(reason);
+            else silent();
+          },
+          heard: whole,
+          clip: written,
+        });
+        return;
+      }
+      live = root.LRFRiverWalk.record(
+        isOn,
+        written,
+        reason => {
+          if (reason) fail(reason);
+          else if (reason === '') silent();
+        },
+        { followUp: true }
+      );
+    })().catch(() => fail(''));
+    return () => {
+      if (over) return;
+      over = true;
+      ctl.abort();
+      live?.();
+    };
   }
 
   const comeBack = () => meanwhile('Speech is ready', 'Press the microphone to speak.');
@@ -2187,6 +2293,18 @@
     render(false);
   }
 
+  const postClip = (s, clip, signal) =>
+    fetch(s.base + '/listen', {
+      method: 'POST',
+      signal,
+      redirect: 'error',
+      credentials: 'omit',
+      cache: 'no-store',
+      referrerPolicy: 'no-referrer',
+      headers: { Authorization: 'Bearer ' + s.key, 'Content-Type': clip.type },
+      body: clip,
+    });
+
   async function writeDown(clip, followUp = false, cut = false) {
     const s = service();
     if (bar.hidden) return;
@@ -2200,16 +2318,7 @@
     const ctl = (request = writing = new AbortController());
     const timer = setTimeout(() => ctl.abort(), 45000);
     try {
-      const res = await fetch(s.base + '/listen', {
-        method: 'POST',
-        signal: ctl.signal,
-        redirect: 'error',
-        credentials: 'omit',
-        cache: 'no-store',
-        referrerPolicy: 'no-referrer',
-        headers: { Authorization: 'Bearer ' + s.key, 'Content-Type': clip.type },
-        body: clip,
-      });
+      const res = await postClip(s, clip, ctl.signal);
       if (request !== ctl) return;
       if (ctl.signal.aborted) throw Error();
       if (res.status === 429) {
@@ -2244,7 +2353,7 @@
     root.LRFScoutDay.stop();
     if (stopVoice) return (stopVoice.finish || stopVoice)();
     if (request && request === writing) return;
-    const Recognition = root.SpeechRecognition || root.webkitSpeechRecognition;
+    const Recognition = Speech();
     if (!followUp) {
       stopWork();
       if (service()) root.LRFScoutVoice.warm(service());
@@ -2434,5 +2543,9 @@
     scheduleRing();
   }
 
-  root.LRFRiverBar = { init };
+  root.LRFRiverBar = {
+    init, close, hearing, agree, ear,
+    say: (text, onDone) => aloud(text, { quiet: true, onDone }),
+    warm: () => service() && root.LRFScoutVoice.warm(service()),
+  };
 })(window);
