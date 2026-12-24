@@ -49,4 +49,4 @@ Real: beds and varieties, 2 rows a bed. Made up: date, readings, jobs, "West" an
 In the page Outside's rows are only marked: they do not open the photo and spot yet. Scout's key does nothing, so silencing Scout is not drawn. Not drawn: the plant series, pH and EC of the feed.
 
 ## Checked
-`test.py` on the final page at 390x844, reduced motion, 390x664 and 360x640: see the last lines of the commit. Not checked: a real phone, so the card, the coin and the lane have never been held against anything.
+`test.py` on the final page at 390x844, reduced motion, 390x664 and 360x640: no script error, nothing moves after a press, no cut words, and a 12 mm lane measures 12.00 mm once set. Under 48 px: only the row keys of "What was lowered" on 360x640, 43 high. Not checked: a real phone, so the card, the coin and the lane have never been held against anything.
