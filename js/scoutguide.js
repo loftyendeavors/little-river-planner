@@ -666,7 +666,8 @@
       }
     });
   }
-  /** The one line on today's list: her offer, or how the run went. She never speaks before the press. */
+  /** The one line on today's list: her offer, or how the run went. On a phone the offer is a key for the title's row, where the counts already
+   * stand, so that today's first job stays on the first screen. She never speaks before the press. */
   function line() {
     if (!canRecord() || run) return null;
     const crest = document.querySelector('#pmark svg').cloneNode(true);
@@ -676,9 +677,11 @@
     if (ranToday()) return null;
     const { list, jobs, late } = day();
     if (!list.length) return null;
+    const words = `${jobsWord(jobs)} ${late === jobs ? 'late' : 'today'}`, key = { type: 'button', dataset: { hook: 'guide-start' }, onclick: startDay };
+    if (onPhone()) return h('button.btn.primary.sg-go', { ...key, 'aria-label': `Go through ${words} with Scout`, title: 'Go through them with Scout' }, h('span.sg-crest', { 'aria-hidden': 'true' }, crest), 'Start');
     return h('div.sg-line', { dataset: { hook: 'guide-line' } }, h('span.sg-crest', { 'aria-hidden': 'true' }, crest),
-      h('div', h('b', `${jobsWord(jobs)} ${late === jobs ? 'late' : 'today'}`), late && late < jobs ? h('small.sg-tag', `${late} late`) : null),
-      h('button.btn.primary', { type: 'button', dataset: { hook: 'guide-start' }, onclick: startDay }, 'Start'));
+      h('div', h('b', words), late && late < jobs ? h('small.sg-tag', `${late} late`) : null),
+      h('button.btn.primary', key, 'Start'));
   }
 
   function init() {

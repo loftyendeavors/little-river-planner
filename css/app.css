@@ -8484,7 +8484,7 @@ body.phone #priver button, body.phone #priver #pvoice {
 .sg-keys { display: flex; gap: var(--space-12); }
 .sg-keys .sg-key { flex: 1; min-height: 54px; margin: 0; padding: var(--space-4) var(--space-12); border-radius: var(--corner-12); font-size: var(--type-18); font-weight: 600; }
 .sg-keys .sg-key:not(.primary) { flex: 0.72; }
-#pguide .btn.primary, .sg-line .btn.primary { border-color: var(--good); background: var(--good); color: #fff; }
+#pguide .btn.primary, .sg-line .btn.primary, .btn.primary.sg-go { border-color: var(--good); background: var(--good); color: #fff; }
 .sg-heard { flex: 1; display: flex; align-items: center; min-height: 54px; margin: 0; padding: var(--space-8) var(--space-16); border-radius: var(--corner-12); background: #225090; color: #fff; font-size: var(--type-18); font-weight: 600; line-height: 1.25; }
 .sg-wait { display: flex; align-items: center; gap: var(--space-12); padding: var(--space-12); }
 .sg-wait > div, .sg-line > div { flex: 1; min-width: 0; }
@@ -8496,6 +8496,10 @@ body.phone #priver button, body.phone #priver #pvoice {
 .sg-line b { display: block; font-size: var(--type-15); font-weight: 600; line-height: 1.3; }
 .sg-line small { display: block; font-size: var(--type-15); color: var(--muted); }
 .sg-line small.sg-tag { color: var(--flag-deep); }
+.sg-go { display: inline-flex; align-items: center; gap: var(--space-8); margin: 0; padding: 0 var(--space-12) 0 var(--space-8); font-size: var(--type-15); font-weight: 600; }
+.sg-go .sg-crest { width: 28px; height: 28px; color: var(--ink); box-shadow: none; }
+.sg-go .sg-crest svg { width: 22px; height: 22px; }
+@media (max-width: 389px) { .sg-go { gap: var(--space-4); padding: 0 var(--space-8) 0 var(--space-4); } }   /* on one line with the title at 375 */
 .sg-line .btn { min-height: 44px; margin: 0; padding: 0 var(--space-16); font-size: var(--type-15); font-weight: 600; }
 .tk-row.asked { border-radius: var(--corner-12); box-shadow: 0 0 0 2px var(--good); }
 @media (max-width: 700px) {
@@ -8508,7 +8512,7 @@ body.phone #priver button, body.phone #priver #pvoice {
   [data-mode="speaking"] .sg-ring::before { animation: none; }
   .sg-ring circle { transition: none; }
 }
-@media print { #pguide, .sg-line { display: none; } }
+@media print { #pguide, .sg-line, .sg-go { display: none; } }
 #wkFull svg { display: none; }
 body.phone .save-menu { min-width: calc(2 * var(--control-phone)); }
 @media (max-width: 530px) {

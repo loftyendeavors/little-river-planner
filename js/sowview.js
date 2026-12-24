@@ -2166,6 +2166,7 @@
     const leads = GROUPS.map(g => leadOf(g[0], now)), ahead = isNow ? leads.reduce((n, l) => n + l.open, 0) : 0, behind = isNow ? leads.reduce((n, l) => n + l.late, 0) : 0, gone = isNow ? leads.reduce((n, l) => n + l.done, 0) + season.filter(t => t.done).length : 0;
     const count = [isNow ? (ahead + others ? `${num(ahead + others)} to do` : gone ? (skippedToday(null, now) ? 'nothing left' : 'all done') : 'nothing to do') : soon ? (todo + others ? `${num(todo + others)} planned` : 'nothing planned') : `${num(did)} done`,
       behind ? [' · ', h('button.tk-range-late', { type: 'button', dataset: { act: 'jumpall', hook: 'tasks-range-late' }, title: 'Open what is late' }, `${num(behind)} late`)] : null];
+    const scout = k === now ? root.LRFScoutGuide.line() : null, small = !!scout && scout.tagName === 'BUTTON';
     const lists = GROUPS.map((g, gi) => listEl(gi, leads[gi], stock, now));
     const tasksHelp = phone ? null : UI.help('Nursery and field work for the day or week, ticked as it is done.', null, [
       ['Ticking a task', 'Records when it was done. Ticking a sowing draws seed from your lots; an early or late sowing shifts planting out and harvest dates.'],
@@ -2178,10 +2179,11 @@
         h('h2', { id: 'wkTitle' }, title), tasksHelp,
         h('span.tk-range', { id: 'tkRange' }, k ? [h('button.tk-date', { type: 'button', id: 'tkDate', 'aria-haspopup': 'dialog', title: 'Go to another day', dataset: { act: 'cal', hook: 'tasks-date' } }, `${near ? FULL[dated.getDay()] + ', ' : ''}${MONTH[dated.getMonth()]} ${dated.getDate()}${dated.getFullYear() === d(now).getFullYear() ? '' : ', ' + dated.getFullYear()}`, CARET()), ' · '] : null, count),
         h('button.btn.tk-pick', {type:'button',dataset:{hook:'task-pick'},onclick:harvestSheet}, 'Record harvest…'),
+        small ? scout : null,
         framed || phone ? null : h('button.tk-quiet', { type: 'button', id: 'wkPrint', title: 'The week as a sheet to carry: a box for each task and a place for the day it was done', dataset: { act: 'print' } }, 'Print the week'),
         h('button.tk-dots', { type: 'button', id: 'tkMore', 'aria-label': 'More', 'aria-haspopup': 'dialog', title: 'This season’s records', dataset: { act: 'more', hook: 'tasks-more' } }, '⋯')),
       weekBar(null, now),
-      k === now ? root.LRFScoutGuide.line() : null,
+      small ? null : scout,
       h('div.tk-tabs', { role: 'tablist', 'aria-label': 'Lists', id: 'tkTabs' }, GROUPS.map(([id, name], gi) => {
         const s = onScreen(id), lead = leads[gi], left = lead ? lead.open : s.open.length;
         return h('button', { type: 'button', role: 'tab', 'aria-selected': String(ui.tab === id), 'aria-label': `${name}${lead ? `, ${left ? `${num(left)} left` : 'done'}${lead.late ? `, ${num(lead.late)} late` : ''}` : ''}`, dataset: { act: 'tab', half: id, hook: 'tasks-tab' } },

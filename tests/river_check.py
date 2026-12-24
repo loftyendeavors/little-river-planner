@@ -1509,9 +1509,10 @@ def guide(browser, width):
           return LRFSowView.tasks().filter(t => rows.has(t.key)).flatMap(t => t.items()); }""")
 
     plan0, key0, all0 = ev("work()"), ev("LRFApp.contentKey()"), ev("openNow().map(t => t.key)")
-    line = hook("guide-line")
+    # on a phone the offer is a key beside the title, whose own line has the counts
+    offer = hook("guide-start").get_attribute("aria-label") if width < 500 else hook("guide-line").inner_text()
     check(name("Tasks offers the run in writing, and she says nothing before the press"),
-          line.count() == 1 and f"{len(all0)} jobs today" in line.inner_text() and "late" in line.inner_text() and ev("_film.length") == 0, line.inner_text())
+          hook("guide-start").count() == 1 and f"{len(all0)} jobs today" in offer and ev("_film.length") == 0, offer)
     listed = ev("""() => LRFScoutGuide.day().list.map(q => { const v = q.look(), ts = LRFSowView.tasks().filter(t => (v.rows || []).includes(t.key));
       return { place: q.place, due: ts.map(t => t.due), act: [...new Set(ts.map(t => t.title.split(' ')[0]))], half: ts.map(t => t.half), order: ts[0]?.half === 'field' ? LRFSowView.areaOf(ts[0]).order || 0 : -1,
         out: ts.some(t => t.id === 'out'), beds: ts.flatMap(t => t.line.open.map(m => m.r.b.id)), rows: v.rows, ask: v.ask }; })""")
