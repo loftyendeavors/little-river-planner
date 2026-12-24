@@ -1,6 +1,6 @@
 # Step 1, seventh try: the rows
 
-December 24, 2026. **Sent to him; not answered yet.** `map-r4-1g-planted-bed.webp`. Front Field North, July 8.
+December 24, 2026. **Answered 11:24 am: "tending towads your pick on map soft bands, keep improving and iterating".** So 1, carried on in `../step-1-round-8`. `map-r4-1g-planted-bed.webp`. Front Field North, July 8.
 
 His words on the sixth try (11:15 am): "C2 is good, but I still want more polish on how rows are represented in beds, shape, look, etc." **C2 is settled:** pill bed, round photo in its end, number at the foot, the green deepening as picking nears.
 

@@ -1,0 +1,13 @@
+.row{display:block}.row *{vector-effect:non-scaling-stroke;stroke-linecap:round;stroke-linejoin:round}
+.row path{fill:none;stroke:#1f6b41;stroke-width:1.15px}.row .wire,.row .floor{stroke-width:1.7px}.row .str{stroke-width:1px}
+.row .st0{vector-effect:none;stroke-width:.78;stroke-linecap:butt}.row .st{vector-effect:none;stroke-width:.44;stroke:#fff;stroke-linecap:butt}
+/* the marked vine: ink on white. The others: one flat pale shape each */
+.line .m .b,.line .m .fr .o{fill:#fff}.line .m .ripe .o{fill:#94c5a0}.line .m .v:not(.r){stroke-width:.7px}.line .m .fl{stroke-width:.8px}.line .m .sp{fill:#fff}
+.line .v:not(.m) .lf path{stroke:#e2ede1}.line .v:not(.m) .b{fill:#e2ede1}.line .v:not(.m) .v:not(.r){display:none}.line .v:not(.m) .o{fill:#cfe2d0;stroke:none!important}.line .v:not(.m) .ripe .o{fill:#b4d3ba}
+.line .v:not(.m) .st0,.line .v:not(.m) .hk path,.line .v:not(.m) .str{stroke:#94c5a0}.line .v:not(.m) .sp{fill:#fff}
+/* the two turned down: see README */
+.sil .lf path{stroke:none}.sil .b{fill:#c3dcc6}.sil .lf .r{stroke:#c3dcc6;stroke-width:1.6px}.sil .v:not(.r):not(g){display:none}.sil .o{fill:#94c5a0}.sil .ripe .o{fill:#4f9068}.sil .st,.sil .st0{stroke:#4f9068;stroke-width:.6}.sil .m .b{fill:#4f9068}.sil .m .lf .r{stroke:#4f9068}.sil .m .st,.sil .m .st0{stroke:#1f6b41}.sil .m .o{fill:#fff;stroke:#1f6b41}.sil .m .ripe .o{fill:#dbead9}
+.all .b,.all .o,.all .sp{fill:#fff}.all .ripe .o{fill:#94c5a0}.all .v:not(.r):not(g){stroke-width:.6px}
+.row .ov path{stroke:#13241c;stroke-width:1.9px}.row .ov text{font:600 17px/20px IS,sans-serif;fill:#13241c;letter-spacing:-.01em}.row .ov .ru{stroke:#94c5a0;stroke-width:1.3px}.row .ov .n{font-weight:400;font-size:15px;fill:#52645a}
+.row .ov .ha path{stroke:#fff;stroke-width:7px}.row .ov text{paint-order:stroke;stroke:#fff;stroke-width:4px;stroke-linejoin:round}.row .bag{fill:#fff;stroke:#94c5a0}.row .m .bag{stroke:#1f6b41}
+.row.sm .m .lf path{stroke-width:.75px}.row.sm .m .v:not(.r){stroke-width:.4px}.row.sm .hk path{stroke-width:.9px}
