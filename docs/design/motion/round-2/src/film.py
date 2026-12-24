@@ -28,7 +28,7 @@ async def main():
     mode=sys.argv[1] if len(sys.argv)>1 else 'film'
     async with async_playwright() as pw:
         b=await pw.chromium.launch(executable_path='/usr/bin/google-chrome',args=A);c=await b.new_context(viewport={'width':1920,'height':1080});n=0;t0=time.time();ff=None
-        if mode=='film':ff=subprocess.Popen(['ffmpeg','-y','-loglevel','error','-f','image2pipe','-framerate','60','-c:v','mjpeg','-i','-','-c:v','libx264','-preset','medium','-crf','18','-pix_fmt','yuv420p','-vf','scale=1920:1080:in_range=pc:out_range=tv,format=yuv420p','-movflags','+faststart','-r','60','-an',H+'/../motion-r2-film.mp4'],stdin=subprocess.PIPE)
+        if mode=='film':ff=subprocess.Popen(['ffmpeg','-y','-loglevel','error','-f','image2pipe','-framerate','60','-c:v','mjpeg','-i','-','-c:v','libx264','-preset','medium','-crf','20','-maxrate','2400k','-bufsize','4800k','-pix_fmt','yuv420p','-vf','scale=1920:1080:in_range=pc:out_range=tv,format=yuv420p','-movflags','+faststart','-r','60','-an',H+'/../motion-r2-film.mp4'],stdin=subprocess.PIPE)
         async def shot(cdp):
             nonlocal n
             if ff or n%30==0:
