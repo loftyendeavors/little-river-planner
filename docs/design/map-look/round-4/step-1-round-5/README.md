@@ -1,6 +1,6 @@
 # Step 1, fifth try: round photos
 
-December 24, 2026. **Sent to him; not answered yet.** `map-r4-1e-planted-bed.webp`.
+December 24, 2026. **Answered 11:08 am: "your pick on beds is getting closer, keep iterating that" (C). Next: `../step-1-round-6`.** `map-r4-1e-planted-bed.webp`.
 
 His words on the fourth try (10:34 am): "I like A better of the two. what about photo thumbnails in circles or something for above the beds? this is slow getting better. do a longer more extensive imporvement round". **A is the film's green: that is settled.**
 
