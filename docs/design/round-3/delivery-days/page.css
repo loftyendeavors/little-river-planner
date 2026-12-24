@@ -1,15 +1,23 @@
-/* over ../../delivery-windows/round-3/look.css. Laptop: rows 176 high (224), keys 48 */
-.st{position:absolute;left:24px;right:24px;top:136px;display:grid;gap:12px}
-.st section{height:176px;background:#fff;border-radius:20px;padding:0 32px;display:grid;grid-template-columns:288px 1fr;column-gap:32px;align-items:center}
-.fa small{font:500 16px/22px IS}.fa b{font:640 26px/32px IS;letter-spacing:-.028em;white-space:nowrap}.fa .ky,.fa .stp3{margin-top:12px}
-.ky{padding:0 18px 0 14px;font:600 16px/48px IS;border-radius:12px}.stp3{font:600 16px/48px IS;border-radius:12px}
-.wk7{gap:12px}.dc{height:116px;border-radius:14px;padding:14px 16px}.dc b.dy{font:640 24px/30px IS;letter-spacing:-.02em}.dc p{font:450 16px/21px IS}
-/* one day as a bar: figure, bar 60, hours */
-.dbw{height:124px}.lb{font:640 22px/28px IS;height:28px;letter-spacing:-.02em}.db{top:36px;height:60px;border-radius:12px}.ax1{top:104px;font:450 15px/20px IS}
-/* what can be pulled is dark green with a white line: both ends of a time, and the cut-off */
-.bl{background:#a9d1b2;border-radius:12px;overflow:hidden}.bl::before,.bl::after{top:0;height:60px;width:14px;border-radius:0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='24'%3E%3Crect width='4' height='24' rx='2' fill='white'/%3E%3C/svg%3E") center no-repeat,#1f6b41}.bl::before{left:0}.bl::after{right:0}
-.opn{border-radius:12px 0 0 12px}.kb{width:24px;margin-left:-12px;top:-5px;bottom:-5px;border-radius:10px}.kb::after{left:10px;width:4px;top:23px;height:24px}
-/* phone: rows 54 (58), day keys 56 (64) */
-.phd{margin-bottom:14px}.ph0 h5{font:640 21px/26px IS}
-.d7{margin-bottom:24px}.d7 i{height:56px;line-height:56px}.d7 i:not(.on){color:#3c4c44}.d7 .on{font-weight:660}
-.gp{margin-bottom:24px}.gp>div{height:54px;font-size:19px}.gp .cl1 b{font-weight:560}.gp .cl1{height:30px;border-top:0}.gp .cl1.f1st{border-top:1px solid var(--ln);height:40px;padding-top:10px}.gp .cl1:last-child{height:42px;padding-bottom:12px}
+.sen{background:#fff;color:var(--ink);font-variant-numeric:proportional-nums}.sen i,.sen em{font-style:normal}
+.dys i{text-align:center;font-weight:560;color:#3c4c44;background:#f1f4f2}.dys .on{background:#cfe6cf;color:var(--ink);font-weight:680}
+.ky2{display:flex;align-items:center;justify-content:space-between;box-shadow:0 0 0 1px #dde6e1,0 1px 2px #1b3a2a1f,0 5px 16px #1b3a2a1a;white-space:nowrap;font-weight:600}.tx2{display:flex;align-items:baseline}.ky2 b{font-weight:600}.ky2 small{font-weight:560;letter-spacing:-.01em}.ky2 em{font-weight:450;color:var(--mut);letter-spacing:-.01em}.ar{flex:none}
+.add{display:flex;align-items:center;gap:8px;color:#3c4c44;font-weight:600}
+/* laptop: one card under its title, the sentence's words on the left, one grid of four for what opens */
+.fr .sen{position:absolute;left:24px;right:24px;top:136px;border-radius:24px;padding:48px 44px;display:grid;grid-template-columns:228px 1fr;row-gap:36px;align-items:center}
+.fr .sen p{font:500 28px/36px IS;letter-spacing:-.03em}
+.fr .dys{display:grid;grid-template-columns:repeat(7,1fr);gap:12px}.fr .dys i{height:84px;border-radius:18px;font-size:24px;line-height:84px;letter-spacing:-.02em}
+.fr .tms,.fr .ord{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.fr .ky2{height:96px;border-radius:18px;padding:0 20px 0 24px;font-size:28px;letter-spacing:-.03em}.fr .ky2 b{font-size:38px;line-height:48px;letter-spacing:-.045em}.fr .ky2 small{font-size:22px}.fr .ky2 em{font-size:22px;margin:0 10px}
+.fr .add{padding-left:24px;font-size:20px}.fr .ord .ky2{height:84px}
+/* phone: the same sentence, down the page */
+.ph0 .phd{margin-bottom:8px}.ph0 .sen{margin:0 -8px;border-radius:28px;padding:16px 10px 14px}
+.ph0 .sen p{font:500 19px/26px IS;letter-spacing:-.02em;padding-left:8px;margin:18px 0 8px}.ph0 .sen p:first-child{margin-top:0}
+.ph0 .dys{display:flex;justify-content:space-between}.ph0 .dys i{width:48px;height:56px;border-radius:14px;font-size:16px;line-height:56px}
+.ph0 .tms{display:grid;gap:10px}.ph0 .ky2{height:72px;border-radius:18px;padding:0 16px 0 18px;font-size:20px;letter-spacing:-.02em}.ph0 .ky2 b{font-size:34px;line-height:40px;letter-spacing:-.045em}.ph0 .ky2 small{font-size:20px}.ph0 .ky2 em{font-size:19px;margin:0 9px}
+.ph0 .add{height:48px;font-size:17px;padding-left:16px}.ph0 .add+p,.ph0 .tms+p{margin-top:8px}
+.ph0 .ord{display:grid;grid-template-columns:1fr 1.6fr;gap:8px}.ph0 .ord .ky2{height:60px}
+/* a time, open: five lines, the outer ones run out under the edge, so it rolls */
+.op{border-radius:18px;box-shadow:0 0 0 1px #d3ddd7,0 2px 4px #1b3a2a1f,0 12px 32px #1b3a2a2e;padding:4px 10px 10px}.w2{display:grid;grid-template-columns:1fr 24px 1fr;align-items:center;position:relative}.w2::before{content:"";position:absolute;left:0;right:0;top:50%;height:56px;margin-top:-28px;border-radius:14px;background:#f1f4f2}.w2>*{position:relative}.w2 em{text-align:center;font-weight:450;color:var(--mut);font-size:19px}
+.whl{display:flex;flex-direction:column;justify-content:center;height:196px;overflow:hidden;-webkit-mask-image:linear-gradient(#0003,#000 34%,#000 66%,#0003)}
+.whl i{flex:none;display:grid;grid-template-columns:1.25fr 1fr;column-gap:6px;align-items:baseline;height:44px;line-height:44px;color:#52645a}.whl b{text-align:right;font-weight:560;font-size:24px;letter-spacing:-.035em}.whl small{font-size:17px;font-weight:500}.whl .c{height:56px;line-height:56px;color:var(--ink)}.whl .c b{font-size:34px;font-weight:600;letter-spacing:-.045em}.whl .c small{font-size:20px;font-weight:560}
+.k2{display:grid;grid-template-columns:1fr 1.6fr;gap:8px;margin-top:6px}.k2 span{height:52px;border-radius:14px;font:640 17px/52px IS;text-align:center}.k2 .g{background:var(--gr);color:#fff}

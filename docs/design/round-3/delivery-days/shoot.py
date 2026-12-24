@@ -1,5 +1,5 @@
 """python3 shoot.py start|new|<sketch.js>: shots of the laptop frame and the phone alone, device scale 2.
-start: the round 3 drawing as start-laptop.png and start-phone.png. new: page.js + page.css as laptop.png and phone.png. A sketch goes to /tmp/delivery-days/<name>-laptop.png and -phone.png.
+start: the round 3 drawing as start-laptop.png and start-phone.png. new: page.js + page.css as laptop.png, phone.png and phone-2.png. A sketch goes to /tmp/delivery-days/<name>-laptop.png and -phone.png.
 Reads the frame and shared styles from ../../chef-and-orders/round-2, changes nothing there. Run through: flock /tmp/chrome.lock"""
 import sys,re,os,asyncio,json
 from playwright.async_api import async_playwright
@@ -12,7 +12,7 @@ if W=='start':
     b=r(D+'board.js').split('// the line on Orders')[0]
     page=r(D+'page.js')+'\n'+b+'\ndocument.body.innerHTML=`<div class="sheet">${lapP(S0,{})}${P(S0)}</div>`';out=('start-laptop.png','start-phone.png')
 elif W=='new':
-    css+='\n'+r('page.css');page=r('page.js');out=('laptop.png','phone.png')
+    css+='\n'+r('page.css');page=r('page.js');out=('laptop.png','phone.png','phone-2.png')
 else:
     n=os.path.splitext(os.path.basename(W))[0];c=os.path.splitext(W)[0]+'.css'
     css+='\n'+(r(c) if os.path.exists(c) else '');page=r(W);out=(f'/tmp/delivery-days/{n}-laptop.png',f'/tmp/delivery-days/{n}-phone.png')
@@ -25,7 +25,9 @@ async def m():
     b=await p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox','--allow-file-access-from-files']);g=await b.new_page(viewport={'width':2400,'height':1400},device_scale_factor=2)
     g.on('pageerror',lambda e:print('ERROR',e));await g.goto('file://'+t);await g.evaluate('document.fonts.ready');await g.wait_for_timeout(700)
     for l in await g.evaluate(CHECK):print(l)
-    await g.locator('.fr').first.screenshot(path=out[0],omit_background=True);await g.locator('.ph0').first.screenshot(path=out[1],omit_background=True);await b.close()
+    await g.locator('.fr').first.screenshot(path=out[0],omit_background=True);await g.locator('.ph0').first.screenshot(path=out[1],omit_background=True)
+    if len(out)>2:await g.locator('.ph0').nth(1).screenshot(path=out[2],omit_background=True)
+    await b.close()
 asyncio.run(m());os.remove(t)
 from PIL import Image
 for f in out:print(f,Image.open(f).size)

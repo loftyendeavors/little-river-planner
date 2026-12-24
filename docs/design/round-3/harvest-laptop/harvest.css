@@ -22,6 +22,10 @@
 /* round 3 */
 body{font:400 16px/24px IS,sans-serif;color:var(--ink);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
 .pg{grid-template-columns:648px 1fr}.lr{grid-template-columns:40px 1fr 88px 208px 24px}
-.gdn canvas{margin:-4px -24px 0}
+
 .ph .cd.pl{overflow:hidden;display:block;padding:4px 12px 0}.ph .pr{height:67px}
-.gdn .cf{position:absolute;left:16px;bottom:16px}.gdn .cf p{flex:none;margin-right:16px} /* the keys stand on one row with the last days, so the beds can be taller */
+/* the band over the beds */
+.gdn{gap:0}.bnd{display:flex;align-items:center;background:var(--g1);border-radius:12px;padding:8px 12px 8px 8px;height:88px;margin:12px 0 14px;flex:none;white-space:nowrap;gap:8px}.bnd .n{font:600 64px/64px IS;letter-spacing:-.045em;margin-left:12px}.bnd .u{font:400 20px/24px IS;color:var(--mut);align-self:flex-end;padding-bottom:12px}.bnd p{margin-left:20px;padding-left:24px;border-left:1.5px solid #b5cdb8}.bnd p b{font:600 20px/24px IS;letter-spacing:-.015em;display:block}.bnd p small{font:400 15px/20px IS;color:var(--mut);display:block}
+.ph .bnd{margin:0;height:72px;border-radius:18px;background:#fff}.ph .bnd .n{font:600 48px/48px IS;margin-left:8px}.ph .bnd .u{font:400 16px/20px IS;padding-bottom:10px}.ph .bnd p{margin-left:auto;padding-left:0;border:0;text-align:right}.ph .bnd p b{font:600 16px/20px IS}.ph .kr{margin-top:0}
+/* the figure is pressed to type the weight: a dotted line under it */
+.bnd .n{position:relative}.bnd .n::after{content:'';position:absolute;left:2px;right:2px;bottom:-1px;border-bottom:2px dotted #87988f}.ph .bnd .n::after{bottom:-3px}

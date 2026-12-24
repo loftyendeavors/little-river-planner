@@ -1,4 +1,4 @@
-"""python3 shot.py [page.js] [out folder]: laptop.png (1707 x 842) and phone.png (390 x 844) at device scale 2. Run through: flock /tmp/chrome.lock
+"""python3 shot.py [page.js] [out folder]: laptop.png, laptop-2.png (1707 x 842), phone.png, phone-2.png (390 x 844) at device scale 2. Run through: flock /tmp/chrome.lock
 The parts draw the page; the bed is the one kept on the Map (bed.js), on a canvas."""
 import sys,os,asyncio
 from playwright.async_api import async_playwright
@@ -13,7 +13,7 @@ async def m():
     b=await p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox','--allow-file-access-from-files']);g=await b.new_page(viewport={'width':2300,'height':1200},device_scale_factor=2)
     g.on('pageerror',lambda e:print('ERROR',e));os.makedirs('/tmp/harvest-laptop',exist_ok=True);t='/tmp/harvest-laptop/page.html';open(t,'w',encoding='utf8').write(html);await g.goto('file://'+t);await g.wait_for_function('window.ok',timeout=30000);await g.wait_for_timeout(300)
     print(await g.evaluate(CHECK))
-    for i in range(await g.locator('.lap').count()):await g.locator('.lap').nth(i).screenshot(path=f'{out}/laptop{"" if i==0 else i+1}.png')
-    if await g.locator('.ph').count():await g.locator('.ph').first.screenshot(path=f'{out}/phone.png')
+    for i in range(await g.locator('.lap').count()):await g.locator('.lap').nth(i).screenshot(path=f'{out}/laptop{"" if i==0 else "-%d"%(i+1)}.png')
+    for i in range(await g.locator('.ph').count()):await g.locator('.ph').nth(i).screenshot(path=f'{out}/phone{"" if i==0 else "-%d"%(i+1)}.png')
     await b.close()
 asyncio.run(m())
