@@ -268,6 +268,7 @@ Newest first. Each was given by the owner; older ones stand unless a newer line 
 
 | Date | Decision |
 |---|---|
+| Dec 23, 2026 | **Scout suggests a figure where one is missing** (9:00 pm: "as a feature scout should suggest unfilled crop information according to best inference and research", "and any missing integers or data in the app"; "yes mark is seperately please"). A suggestion is marked apart from his own figures, with its source. Recommended and not yet his word: nothing counts until he takes it, and what was measured or happened is asked for, never filled in. Design first, not scheduled: #1293. |
 | Dec 23, 2026 | **The phone is made for thick fingers** (8:36 pm: "remember for mobile, farmers have fat fingers"). What is pressed is at least 48 by 48 px with 8 px of dead space round it; main keys and list rows 56 or more, a row being one press across its width; 12 px between keys that do opposite things; never a tiny × or arrow as the only way. |
 | Dec 23, 2026 | **Motion with a purpose, on the laptop and the phone** (8:35 pm: "apply intelligent motion and animation throughout the app PC and mobile"). It is being drawn, moving, on the branch `design/motion-round-1`; nothing is built until he keeps it. |
 | Dec 23, 2026 | **Every part of the planner is redesigned: the main navigation bar, the separation of categories, the bed card, saving, "everything"** (8:29 pm: "dont want to leave any stones unturned"). The full list and where each stands: `docs/design/README.md`. |
