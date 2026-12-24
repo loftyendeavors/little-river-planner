@@ -59,4 +59,4 @@ The page: `../round-13/mk13.py` makes `src.html` from round 12's, `build.py out.
 Outside's rows open a photo and a spot; one press to silence Scout on the walk; `BRIEF.md`'s "every figure must change what he does next". Main is not merged into this branch: `docs/design/README.md` conflicts.
 
 ## Finished stems
-11, 12 mm. Still to make: 6, 7, 8, 9, 10, 13, 14, 15, 16 mm.
+10, 11, 12, 13 mm. Still to make: 6, 7, 8, 9, 14, 15, 16 mm.
