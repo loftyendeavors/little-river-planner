@@ -1,6 +1,17 @@
 # Board 3, the improvement round
 
-December 23, 2026, evening. He asked for "a round of improvement" on the five redrawn pieces (`../redraw/`). Each picture shows before and after side by side, the changes numbered. **Nothing here is kept yet: waiting for his word on each.** Only the shaded months are kept (#1269).
+December 23, 2026, evening. He asked for "a round of improvement" on the five redrawn pieces (`../redraw/`). Each picture shows before and after side by side, the changes numbered. **Direction settled for most of it at 7:28 pm; no piece has a "keep it" yet, so build nothing from here.** Only the shaded months are kept (#1269).
+
+| Piece | His words, December 23, 7:28 pm | So |
+|---|---|---|
+| Calendar bar | "looks good on desktop and i like the concept, again it needs more refinement and then serious rethinking for mobile where it fails" | Laptop: refine. Phone: start over, from the phone layout |
+| Crop list and drawer | "I like all the crop lst and drawer concept it could use a quick polish but very good" | Quick polish |
+| Putting off a job | "looks good on mobile needs a polish for desktop view" | Phone stands. Laptop: polish |
+| Forecast | "nice work, when you click an empty spot can you instead link to the successions feature or page or automatically suggest items that would make sense in a compact and beautiful manner" | Page stands. The card on a gap is drawn again with suggestions |
+| Timeline | "still needs work - make these bars beautiful, look for other examples of great looking bars in design you can make this page look fantastic" | Look at examples first, then draw the bars again |
+| Seed count by voice (`../count/`) | "looks fantastic just needs a polish" | Polish |
+
+Not answered: whether putting off a job always takes two presses.
 
 | Picture | Goes on from | What changed |
 |---|---|---|
