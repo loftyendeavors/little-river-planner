@@ -45,7 +45,9 @@ sk=f'''<svg xmlns="http://www.w3.org/2000/svg" width="{W*2}" height="{H*2}" view
 with sync_playwright() as p:
     b=p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox']);g=b.new_page(viewport={'width':W*2,'height':H*2},device_scale_factor=2)
     for n,s in(('aerial',svg),('sketch',sk)):g.set_content(f'<body style="margin:0">{s}');g.wait_for_timeout(300);g.screenshot(path=n+'.png')
-    b.close()
+    g=b.new_page(viewport={'width':W*2,'height':H*2},device_scale_factor=4);g.set_content(f'<body style="margin:0">{svg}');g.wait_for_timeout(300);g.screenshot(path='near.png',clip={'x':200,'y':50,'width':520,'height':360});g.screenshot(path='home.png',clip={'x':430,'y':430,'width':340,'height':200});b.close()
+Image.open('home.png').convert('RGB').filter(ImageFilter.GaussianBlur(1.4)).save('home.webp',quality=70,method=6);os.remove('home.png')   # 215 to 385 ft across, 215 to 315 down
+Image.open('near.png').convert('RGB').filter(ImageFilter.GaussianBlur(1.6)).save('near.webp',quality=66,method=6);os.remove('near.png')   # 100 to 360 ft across, 25 to 205 ft down, 8 px a foot
 a=Image.open('aerial.png').convert('RGB').filter(ImageFilter.GaussianBlur(.7));a.save('aerial.webp',quality=74,method=6)
 Image.open('sketch.png').convert('RGB').resize((1120,720)).save('sketch.webp',quality=80)
 # as a drone looking north at an angle: which point of the straight picture stands at each corner of the tilted one
