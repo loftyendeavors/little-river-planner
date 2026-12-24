@@ -153,7 +153,7 @@
   /** A round figure to start the amount on: what one bed gives in the days it is picked, a week. */
   const round = n => (!(n > 0) ? 1 : n >= 20 ? Math.round(n / 5) * 5 : n >= 2 ? Math.round(n) : Math.max(0.1, Math.round(n * 10) / 10));
   /**
-   * Fill the page from what it was opened on: { cropId?, varietyId?, sourceId?, bedId?, gardenId?, from?, by?, thing? }. A planting
+   * Fill the page from what it was opened on: { cropId?, varietyId?, sourceId?, bedId?, gardenId?, from?, to?, by?, thing?, want?, onlyBed? }. A planting
    * gives its crop, variety and garden, and the run starts after it; a bed or an opening its garden and day; a week on the Forecast
    * its crop, by amount, from that week. Whatever is not given is the farm's own: a crop it grows, the first garden it can go in.
    */
@@ -210,6 +210,8 @@
     // a crop on a yield nobody has checked plans no amount: unless asked for one, it opens by beds, which it can be planned by
     if (D.by === 'amount' && focus.by !== 'amount' && (eng.harvestFor(crop.id).open || {}).yield) D.by = 'beds';
     if (D.by === 'amount') D.want = focus.want > 0 ? String(focus.want) : String(round(wantedFor(eng, crop)));
+    // a suggestion from the Forecast (#1281) names its one bed: the others of the garden are left out, a press away as ever
+    if (focus.onlyBed && bed) D.out = gardenSpaces(eng, crop).filter(b => b.id !== bed.id).map(b => b.id);
   }
   /** What to start the amount on: the crop's ordinary week where the plan already gives it, else what one bed gives in a week of its picking. */
   function wantedFor(eng, crop) {
@@ -867,9 +869,9 @@
   /** A new succession with nothing to start from: the page asks for the crop first, and fills the rest in from it (see seed). */
   function blank() { Object.assign(D, { cropId: '', varietyId: '', thing: '', gardenId: '', kind: 'bed', sourceId: '', drop: [], out: [], then: [], fresh: false, gardenHand: false, alreadyStarted: false, askedWindow: null }); }
   function startDraft(focus) {
-    D.margin = App.weeklyOverplanting() ?? 0;
+    D.margin = focus?.margin ?? App.weeklyOverplanting() ?? 0;
     if (focus) seed(focus); else blank();
-    Object.assign(UI_STATE, { pick: 'draft', answer: null, shown: false, removeAll: false, planning: true, menu: null, allGardens: false, sizeOpen: false, sizePick: null, sizeMargin: null, sizeMode: 'additional' });
+    Object.assign(UI_STATE, { pick: 'draft', answer: null, shown: false, removeAll: false, planning: true, menu: null, allGardens: false, sizeOpen: !!focus?.short, sizePick: focus?.short ? 'meet' : null, sizeMargin: null, sizeMode: 'additional' });
   }
   function newRun() { startDraft(); render(); }
 

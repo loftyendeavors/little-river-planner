@@ -133,6 +133,7 @@ for n in "$@"; do
     seedlotrow-site) python3 -I $T/seed_lot_row_check.py $SITE $S/seedlotrow-site $ZIP 2>&1 | tally seed-lot-row-built-site ;;
     tlpick) python3 -I $T/tlpick_check.py $APP $S/tlpick 2>&1 | tally timeline-shows-the-pick ;;   # #88: the Timeline shows the bed the card is showing; an opening's way back at its head
     tlpick-site) python3 -I $T/tlpick_check.py $SITE $S/tlpick-site $ZIP 2>&1 | tally timeline-shows-the-pick-built-site ;;
+    gap) python3 -I $T/gap_check.py $APP $S/gap 2>&1 | tally gap ;;   # #1281: weeks with none pressed in the Forecast: offers, dashed weeks, Successions filled in, hidden on purpose
     openings) python3 -I $T/openings_check.py $APP $S/openings 2>&1 | tally openings ;;   # every opening on the farm in one list: the beds' own openings and what fits, Plant, Undo, the way back, the Forecast's link
     find) python3 -I $T/find_check.py $APP $S/find 2>&1 | tally find ;;   # Find: one card that finds anything in the plan and takes you there; the header's button fits with Water on
     river) python3 -I $T/river_check.py $APP 2>&1 | tally river ;;

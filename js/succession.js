@@ -1836,6 +1836,130 @@
     };
   }
 
-  return { planRun, earliestFeasible, pastSowings, sizeBedOptions, weeklyTarget, freeOn, spaceOut, runs, runPlantings, isRun, runGardens, runSource, NEAR, spaces, gardensFor, suits, openings, unheatedStart, candidates, tryCrop, fits, fitForPeriod, benchRoom, seasonTrouble, frostNote, summerNote, seedStockFor, kindWord, unitOfKind, LIMIT,
+  // ───────────────────────────── what would fill a stretch of the Forecast with nothing in it (#1281) ─────────────────────────────
+  const OFFERS = 2;   // suggestions shown
+  /** What a row of the Forecast harvests in each week, without stock carried in: [{ key, start, end, i0, i1, n }], weeks with none left out. */
+  function weeksOf(model, row) {
+    return F.periods(model, 'week').map(c => ({ ...c, n: F.sum(row.days, c.i0, c.i1) - (row.carried ? F.sum(row.carried, c.i0, c.i1) : 0) })).filter(c => c.n > EPS);
+  }
+  /**
+   * A crop's usual week: the amount it reaches in a quarter of the weeks it is picked. The first and last weeks of a picking are
+   * short, so the middle week would size a planting to those.
+   */
+  function usualWeek(weeks) {
+    const list = weeks.map(c => c.n).sort((a, b) => a - b);
+    return list.length ? list[Math.min(list.length - 1, Math.floor(list.length * 0.75))] : 0;
+  }
+  /** Is this stretch the summer of a cool-season crop: more than half of its weeks start in June, July or August? */
+  function coolSummer(eng, crop, from, to) {
+    if (eng.fieldSeasonFor(crop) !== 'cool') return false;
+    let summer = 0, all = 0;
+    for (let mon = F.monday(from); mon <= to; mon = E.addDays(mon, 7)) { all++; if (mon.getMonth() >= 5 && mon.getMonth() <= 7) summer++; }
+    return summer * 2 > all;
+  }
+  /** What stands against a suggestion, worst first: the frost cuts it, its summer gap is in it, it follows its own family. */
+  const against = t => (t.frost ? 4 : 0) + (t.r.blackoutDays > 0 ? 2 : 0) + (t.rotation ? 1 : 0);
+  /** What a whole planting gives in a week of its picking, never rounded up: the amount Successions is asked for. */
+  const bedWeek = (y, r) => Math.floor(y.units * 7 / Math.max(7, r.harvestDays) * 10 + EPS) / 10;
+  /** One crop, whose date in an opening is found (fitForPeriod), cut to its usual week, with what it gives as the Forecast counts it. */
+  function offerIn(eng, row, crop, variety, o, fit, ask) {
+    const thing = row.thing || '', usual = F.sendShown(ask.usual, row.unit), first = E.d2s(fit.r.first), last = E.d2s(fit.r.last), y = given(eng, { crop, thing }, fit.p, fit.r);
+    if (!y || !(y.units > 0)) return null;
+    let t = fit, want = bedWeek(y, fit.r), short = false;
+    if (usual > 0 && usual < want) {
+      const sized = sizeBedOptions(eng, { bedId: o.bed.id, cropId: crop.id, varietyId: variety, thing: thing || undefined, date: fit.p.date, from: first, to: last, want: usual, targetMode: 'additional', use: ask.use, today: ask.today });
+      const meet = sized.ok && sized.options.find(x => x.id === 'meet' && x.feasible && x.needed && x.p);
+      if (!sized.ok) return null;
+      if (meet && meet.ft < o.length - EPS) { t = { ...fit, p: meet.p, r: meet.r }; want = usual; short = true; }
+    }
+    if (!(want > 0)) return null;
+    // the page it leads to has to answer the same: this bed, this day, one planting
+    const run = planRun(eng, { cropId: crop.id, varietyId: variety, thing: thing || undefined, by: 'amount', want, margin: 0, datesFor: 'picking', from: first, to: last, reach: 'spacing', wholeBeds: true, gardenIds: [o.garden.id], bedIds: [o.bed.id], today: ask.today });
+    if (run.error || run.sowings.length !== 1 || run.unplaced.length || run.sowings[0].p.date !== fit.p.date) return null;
+    const alone = { ...eng, plan: { ...eng.plan, plantings: [t.p] }, calc: q => (q === t.p ? t.r : eng.calc(q)) };
+    const model = F.build(alone, { year: planYear(eng), use: ask.use }), gives = model.rows.find(r => r.key === row.key);
+    if (!gives) return null;
+    const weeks = weeksOf(model, gives), here = weeks.filter(c => c.start <= ask.to && c.end >= ask.from), units = here.reduce((n, c) => n + c.n, 0);
+    if (!here.length) return null;
+    return { crop, row, opening: o, bed: o.bed, garden: o.garden, p: t.p, r: t.r, ft: t.r.physicalLength, short, frost: !!t.frost, cut: !!t.r.frostCut, summer: t.r.blackoutDays > 0, rotation: !!t.rotation, against: against(t),
+      units: gives.total, unit: row.unit, group: row.group, worth: gives.worth, week: usualWeek(weeks), weeks, here: here.length, hereUnits: units, hereWorth: gives.total > 0 ? gives.worth * units / gives.total : 0,
+      focus: { mode: 'succession', by: 'amount', cropId: crop.id, varietyId: variety, thing, bedId: o.bed.id, onlyBed: true, short, margin: 0, from: first, to: last, want } };
+  }
+  /**
+   * The beds one crop of the Forecast could go in to be picked from `ask.from` to `ask.to`, best first, each bed once. Only beds open
+   * from end to end, because a succession is planned by the whole bed. A place the crop has no yield of its own for is passed over;
+   * `unset` says whether that is all that stood in the way. `offer` sizes one of them and works out what it gives.
+   */
+  function bedsFor(eng, row, ask) {
+    const crop = eng.crop(row.cropId), none = { list: [], offer: () => null, unset: () => false };
+    if (!crop || !candidates(eng, false).includes(crop)) return none;
+    let variety;
+    if (!row.thing && eng.unitOf(crop) !== row.unit) { variety = (eng.varietiesOf(crop.id).find(v => eng.unitOf(crop, v) === row.unit) || {}).id; if (!variety) return none; }
+    const cells = eng.harvestFor(crop.id, variety).cells, look = { key: row.key, unit: row.unit, from: ask.from, to: ask.to, grain: 'week', use: ask.use, today: ask.today, varietyId: variety };
+    const usual = F.sendShown(usualWeek(weeksOf(ask.model, row)), row.unit), found = new Map(), skipped = [];
+    for (const o of ask.openings) {
+      if (!o.whole || !suits(eng, crop, o.bed)) continue;
+      if ((cells[eng.envOf(o.bed)] || {}).by === 'default') { skipped.push(o); continue; }
+      const fit = fitForPeriod(eng, o, crop, look), y = fit && given(eng, { crop, thing: row.thing || '' }, fit.p, fit.r);
+      if (!y || !(y.units > 0)) continue;
+      // what it would add once cut to the usual week: sizing it is slow, so only the beds that lead are sized (offerIn)
+      const near = { o, fit, against: against(fit), adds: fit.adds * Math.min(1, usual > 0 ? usual / Math.max(EPS, bedWeek(y, fit.r)) : 1) };
+      near.worth = near.adds * (y.price || 0);
+      const was = found.get(o.bed.id);
+      if (!was || near.against < was.against || (near.against === was.against && near.adds > was.adds + EPS)) found.set(o.bed.id, near);
+    }
+    // beds that give about the same (a tenth) stand by how near they come to the crop's own harvest, before it or after it (ask.near)
+    const all = [...found.values()], most = Math.max(0, ...all.map(x => x.adds)), about = x => (x.adds >= most * 0.9 - EPS ? 0 : 1);
+    const far = x => (ask.near === 'after' ? +x.fit.r.first : ask.near === 'before' ? -x.fit.r.last : 0);
+    const list = all.sort((a, b) => a.against - b.against || about(a) - about(b) || (about(a) ? 0 : far(a) - far(b)) || (Math.abs(b.adds - a.adds) > EPS ? b.adds - a.adds : 0));
+    return { list, offer: x => offerIn(eng, row, crop, variety, x.o, x.fit, { ...ask, usual }), unset: () => skipped.some(o => fitForPeriod(eng, o, crop, look)) };
+  }
+  /** The longest part of a stretch in which a crop has nothing either: { from, to }, or null where it is picked every week of it. */
+  function emptyPart(model, row, from, to) {
+    let run = null, best = null;
+    for (const c of F.periods(model, 'week')) {
+      if (c.end < from || c.start > to || F.sum(row.days, c.i0, c.i1) > EPS) { run = null; continue; }
+      if (run) { run.to = c.end; run.n++; } else run = { from: c.start, to: c.end, n: 1 };
+      if (!best || run.n > best.n) best = run;
+    }
+    return best && { from: best.from < from ? from : best.from, to: best.to > to ? to : best.to };
+  }
+  /**
+   * What would fill a stretch of one crop's row in which nothing is picked (#1281). ask: { row, model, from, to, openings, use, today,
+   * near?, anyway? }. The crop itself, on beds open then; for the summer of a cool-season crop, other crops of the plan that have nothing
+   * then either, by what they bring in those weeks, unless `anyway`. Two at most, never on one bed. Changes nothing.
+   * Worked out a crop at a time: each step yields, so that a page can draw between them. Its result: { others, list, unset }.
+   */
+  function* fillGap(eng, ask) {
+    const { row, model } = ask, others = !ask.anyway && coolSummer(eng, eng.crop(row.cropId), ask.from, ask.to);
+    const list = [];
+    if (!others) {
+      const own = bedsFor(eng, row, ask);
+      yield 0;
+      for (const x of own.list) { const got = own.offer(x); if (got) list.push(got); if (list.length === OFFERS) break; yield list.length; }
+      return { others, list, unset: !list.length && own.unset() };
+    }
+    const crops = [];
+    for (const r of model.rows) {
+      const c = eng.crop(r.cropId);
+      if (r.thing || r.group === 'micro' || r.cropId === row.cropId || !(r.total > EPS) || !c || eng.fieldSeasonFor(c) === 'cool') continue;
+      const part = emptyPart(model, r, ask.from, ask.to);
+      if (!part) continue;
+      const beds = bedsFor(eng, r, { ...ask, ...part });
+      beds.list = beds.list.filter(x => !(x.fit.r.blackoutDays > 0));
+      if (beds.list.length) crops.push(beds);
+      yield crops.length;
+    }
+    // by what they bring in those weeks; each on its best bed that the one before has not taken
+    crops.sort((a, b) => a.list[0].against - b.list[0].against || b.list[0].worth - a.list[0].worth);
+    for (const beds of crops) {
+      for (const x of beds.list) { if (list.some(s => s.bed.id === x.o.bed.id)) continue; const got = beds.offer(x); if (got) { list.push(got); break; } }
+      if (list.length === OFFERS) break;
+      yield list.length;
+    }
+    return { others, list, unset: false };
+  }
+
+  return { planRun, earliestFeasible, pastSowings, sizeBedOptions, weeklyTarget, freeOn, spaceOut, runs, runPlantings, isRun, runGardens, runSource, NEAR, spaces, gardensFor, suits, openings, unheatedStart, candidates, tryCrop, fits, fitForPeriod, fillGap, usualWeek, weeksOf, coolSummer, benchRoom, seasonTrouble, frostNote, summerNote, seedStockFor, kindWord, unitOfKind, LIMIT,
     waiting, isWaiting, bare, landing, splits, homes, about, room, refSpace };
 });

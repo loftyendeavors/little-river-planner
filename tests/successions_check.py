@@ -612,7 +612,7 @@ with sync_playwright() as pw:
       const empty = qa('fc-row').find(r => r.dataset.crop === crop && !r.dataset.thing)?.querySelector('[data-hook="fc-period"].zero');
       if (!empty) return null;
       const nBefore = St.plan.plantings.length;
-      const blankFrom = empty.dataset.from, blankTo = empty.dataset.to; empty.click();
+      const blankFrom = empty.dataset.from, blankTo = empty.dataset.to; empty.click(); q('gap-week')?.click();
       const blank = q('fc-target')?.value === ''; q('fc-succession')?.click(); await new Promise(r => setTimeout(r, 650));
       const cRows = market.rows.filter(r => r.cropId === crop && !r.thing && r.unit === eng.unitOf(eng.crop(crop)) && r.total > 0);
       const cSeason = cRows.length ? LRFForecast.season(market, cRows) : null;

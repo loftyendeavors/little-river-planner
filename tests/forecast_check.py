@@ -192,7 +192,7 @@ with sync_playwright() as pw:
     # ══ the whole season at one press ══
     click('[data-hook="fc-season-btn"]', 900)
     f = js("""const sc = hook('fc-scroll'), t = table(), m = fresh(HV.use()), s = F.season(m), weeks = s ? F.periods(m, 'week', s.i0, s.i1).map(c => c.key) : [], tbl = hook('fc-table');
-      const over = [...tbl.querySelectorAll('td.hv-c, td.hv-total, tfoot td:not(.hv-name)')].filter(td => td.scrollWidth > td.clientWidth + 1 && getComputedStyle(td).color !== 'rgba(0, 0, 0, 0)').length;
+      const over = [...tbl.querySelectorAll('td.hv-c, td.hv-total, tfoot td:not(.hv-name)')].filter(td => td.scrollWidth > td.clientWidth + 1 && !(td.dataset.gap && !td.textContent) && getComputedStyle(td).color !== 'rgba(0, 0, 0, 0)').length;
       const w = want(m, t.cols, t.rows, true), titles = t.rows.every((r, i) => w.rows[i] && r.titles.every((x, k) => !x || x.endsWith(': ' + w.rows[i].full[k])));
       return { pressed: hook('fc-season-btn').getAttribute('aria-pressed'), fit: t.fit, cols: t.cols, weeks, side: Math.round(sc.scrollWidth - sc.clientWidth), page: Math.round(document.documentElement.scrollWidth - innerWidth), right: Math.round(tbl.getBoundingClientRect().right - innerWidth), over, titles, season: t.season, figure: txt(hook('fc-figs').querySelector('[data-fig="season"] b')), cells: t.rows.length };""")
     check(f"“Whole season” shows every week of the season and no other, at {WIDTH} wide", f["pressed"] == "true" and f["fit"] == "season" and len(f["weeks"]) > 10 and f["cols"] == f["weeks"], {"cols": len(f["cols"]), "weeks": len(f["weeks"]), "fit": f["fit"]})
@@ -224,7 +224,7 @@ with sync_playwright() as pw:
     # a narrow window: the columns are too narrow for any figure; the season still fits, and no figure spills (the cells keep their shade)
     page.set_viewport_size({"width": 900, "height": 900}); wait(900)
     nw = js("""const sc = hook('fc-scroll'), tbl = hook('fc-table'), cells = [...tbl.querySelectorAll('td.hv-c:not(.zero)')];
-      const shown = cells.filter(td => td.scrollWidth > td.clientWidth + 1 && getComputedStyle(td).color !== 'rgba(0, 0, 0, 0)').length;
+      const shown = cells.filter(td => td.scrollWidth > td.clientWidth + 1 && !(td.dataset.gap && !td.textContent) && getComputedStyle(td).color !== 'rgba(0, 0, 0, 0)').length;
       return { side: Math.round(sc.scrollWidth - sc.clientWidth), page: Math.round(document.documentElement.scrollWidth - innerWidth), spilled: shown, titled: cells.every(td => /: \\S/.test(td.title)), n: cells.length, cols: tbl.querySelectorAll('thead th[data-col]').length };""")
     check("made narrow (900 wide, under the planner's own least width), the whole season still fits its table with nothing to scroll sideways; a figure that cannot fit keeps its shade and gives itself under the pointer", nw["side"] <= 0 and nw["spilled"] == 0 and nw["titled"] and nw["n"] > 50 and nw["cols"] == len(f["weeks"]), nw)
     page.set_viewport_size({"width": WIDTH, "height": 900}); wait(900)

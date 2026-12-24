@@ -956,6 +956,8 @@
     'lrfNext.facts.*.*.set': 'any',
     'lrfNext.facts.*.*.was': 'any',
     'lrfNext.from': 'text quiet',
+    'lrfNext.gapsHidden': 'map',   // weeks with none hidden on purpose in the Forecast: the row and first day, and the last day
+    'lrfNext.gapsHidden.*': 'text',
     'lrfNext.groups': 'map',
     'lrfNext.groups.*': 'text',
     'lrfNext.importedAt': 'text quiet',

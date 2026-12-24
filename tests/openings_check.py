@@ -304,7 +304,7 @@ def run_page(page):
       for (const tr of document.querySelectorAll('#hvTable tr.hv-row[data-crop]')) { if (!cand.has(tr.dataset.crop)) continue; const row = m.rows.find(r => r.cropId === tr.dataset.crop); if (!row) continue;
         const s = F.season(m, [row]), gaps = F.gaps(m, [row]), cells = [...tr.querySelectorAll('[data-hook="fc-period"]')].filter(td => !td.textContent.trim());
         const td = which === 'gap' ? cells.find(td => gaps.some(g => g.i0 <= at(td.dataset.from) && at(td.dataset.to) <= g.i1)) : cells.find(td => s && at(td.dataset.to) < s.i0);
-        if (td) { td.click(); return tr.dataset.crop; } } return null; }"""
+        if (td) { td.click(); const own = document.querySelector('[data-hook="gap-week"]'); if (own) own.click(); return tr.dataset.crop; } } return null; }"""
     early = page.evaluate(WEEKS, "before")
     page.wait_for_timeout(400)
     before_link = page.evaluate("!!document.querySelector('[data-hook=\"fc-openings\"]')")
@@ -361,7 +361,7 @@ def run_page(page):
         }
       }
       return out; }"""
-    ask = """w => { const tr = document.querySelector('#hvTable tr.hv-row[data-crop="' + w.crop + '"]'); const td = tr && tr.querySelector('[data-hook="fc-period"][data-from="' + w.from + '"]'); if (td) td.click(); return !!td; }"""
+    ask = """w => { const tr = document.querySelector('#hvTable tr.hv-row[data-crop="' + w.crop + '"]'); const td = tr && tr.querySelector('[data-hook="fc-period"][data-from="' + w.from + '"]'); if (td) td.click(); const own = document.querySelector('[data-hook="gap-week"]'); if (own) own.click(); return !!td; }"""
     WEEK = """() => ({ week: (document.querySelector('[data-hook="openings-week"]') || {}).textContent || '', empty: (document.querySelector('[data-hook="openings-empty"]') || {}).textContent || '',
       all: !!document.querySelector('[data-hook="openings-all-dates"]'), rows: __op.rows().map(r => ({ id: r.id, bed: r.bed, crops: r.fits.map(f => f.crop) })),
       adds: [...document.querySelectorAll('[data-hook="openings-row"]')].map(r => (r.querySelector('[data-hook="openings-week-amount"]') || {}).textContent || ''),
@@ -577,7 +577,7 @@ def run_june2(browser):
       })),
       fits: LRFOpenings.rows().map(x => ({ id: x.o.id, date: x.fit && x.fit.p.date, sow: x.fit && LRFEngine.d2s(x.fit.r.sow || x.fit.r.field), adds: x.adds })),
     })"""
-    click_week = """([cropId, fromIso]) => { const tr = document.querySelector('#hvTable tr.hv-row[data-crop="' + cropId + '"]'); const td = tr && tr.querySelector('[data-hook="fc-period"][data-from="' + fromIso + '"]'); if (td) td.click(); return !!td; }"""
+    click_week = """([cropId, fromIso]) => { const tr = document.querySelector('#hvTable tr.hv-row[data-crop="' + cropId + '"]'); const td = tr && tr.querySelector('[data-hook="fc-period"][data-from="' + fromIso + '"]'); if (td) td.click(); const own = document.querySelector('[data-hook="gap-week"]'); if (own) own.click(); return !!td; }"""
 
     cil = page.evaluate("""() => { const m = LRFHarvestView.model('commercial'), r = m.rows.find(x => x.cropId === 'cilantro'); return r ? { crop: r.cropId, key: r.key, unit: r.unit } : null; }""")
 

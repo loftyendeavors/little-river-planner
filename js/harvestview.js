@@ -32,6 +32,7 @@
   /** One heading's crops in the order chosen; ties, and the order by name, keep the forecast's own order. */
   const ordered = part => (order === 'name' ? part : part.map((r, k) => [r, k]).sort((a, b) => (order === 'high' ? b[0].worth - a[0].worth : a[0].worth - b[0].worth) || a[1] - b[1]).map(x => x[0]));
   const dollars = () => measure === 'dollars';
+  const S = () => root.LRFSuccession;
   const seriesOf = (m, x) => (dollars() ? x.value : series === 'picked' && m.keeps ? x.picked : x.days);
   // Stock picked before Jan 1 and still to sell in the year (js/forecast.js, `carried`) stands on a line of its own under its crop, so
   // the crop's line is the year's own harvest. On Picked there is none of it: nothing of it is picked in the year.
@@ -906,6 +907,20 @@
     return true;
   }
 
+  /**
+   * A week pressed in a crop's line. Week by week, one with nothing to sell opens the card of its empty stretch (js/gapcard.js), which
+   * leads on to the week's own window; any other opens that window at once, as an empty day or month does.
+   */
+  function pressed(row, col, part, cell) {
+    const m = shownModel(), usual = x => S().usualWeek(x.weeks);
+    const shown = grain === 'week' && part !== 'carried' && root.LRFGapCard && root.LRFGapCard.show({ eng: App.seenEngine(), model: m, use: model().personal ? m.use : 'commercial', row, col, cell, money,
+      say: (n, x) => { const v = dollars() ? cash(n * x.worth / x.units) : qty(n, x.unit); return fit ? tight(v, dollars() ? n * x.worth / x.units : F.shown(n)) : v; },
+      total: x => (dollars() ? money(x.worth) : F.amount(x.units, x.unit, x.group)), amount: x => F.amount(x.units, x.unit, x.group), week: x => qty(usual(x), x.unit),
+      weekSays: `Week of ${day(col.start)}…`, week1: () => sources(row, col, part),
+      beds: () => root.LRFOpenings.open(S().candidates(App.state.engine, false).some(c => c.id === row.cropId) ? { week: { key: row.key, unit: row.unit, from: col.start, to: col.end, grain, label: colTitle(col), target: null, part, use: model().personal ? m.use : 'commercial' }, cropId: row.cropId } : { cropId: '' }) });
+    if (!shown) sources(row, col, part);
+  }
+
   // ── the page ──
   /**
    * The page's figures (DESIGN.md, rule 1). Projected revenue for the season leads, at the largest size, as drawn in the audit
@@ -1024,7 +1039,7 @@
         const v = F.sum(series, c.i0, c.i1), text = cash$ ? cash(v) : qty(v, unit && unit.unit), full = cash$ ? money(v) : unit ? F.amount(v, unit.unit, unit.group) : text;
         if (!text && !row) return h('td.hv-c.zero' + marks(c));
         const p = peak > 0 ? Math.round(10 + 52 * Math.min(1, v / peak)) : 10;
-        return h('td.hv-c' + (!text ? '.zero' : '') + marks(c), { style: text ? { '--p': p + '%' } : null, dataset: row ? { hook: 'fc-period', from: E.d2s(c.start), to: E.d2s(c.end) } : null, title: row ? `${row.name}, ${colTitle(c)}: ${full}` : `${colTitle(c)}: ${full}`, onclick: row ? () => sources(row, c, part) : null }, say(text, cash$ ? v : F.shown(v)));
+        return h('td.hv-c' + (!text ? '.zero' : '') + marks(c), { style: text ? { '--p': p + '%' } : null, dataset: row ? { hook: 'fc-period', from: E.d2s(c.start), to: E.d2s(c.end) } : null, title: row ? `${row.name}, ${colTitle(c)}: ${full}` : `${colTitle(c)}: ${full}`, onclick: row ? e => pressed(row, c, part, e.currentTarget) : null }, say(text, cash$ ? v : F.shown(v)));
       }));
     };
     const plain = (cls, label, total, value) => h('tr' + cls, label, total, cols.map(c => { const n = value(c), v = cash(n); return h('td' + marks(c), { title: v ? `${colTitle(c)}: ${v}` : null }, say(v, n) || ''); }));
@@ -1049,6 +1064,11 @@
         body[body.length - 1].dataset.crop = row.cropId;
         body[body.length - 1].dataset.group = g;
         body[body.length - 1].dataset.hook = 'fc-row';
+        // weeks with none, written where the gap is (drawn by the style sheet over the empty cells, each of which stays its own week)
+        if (grain === 'week' && root.LRFGapCard) for (const gap of root.LRFGapCard.written(m, row)) {
+          const first = body[body.length - 1].querySelector(`td[data-from="${E.d2s(gap.start)}"]`);
+          if (first) { first.dataset.gap = `${gap.weeks} weeks none`; first.style.setProperty('--n', gap.weeks); }
+        }
         if (row.thing) body[body.length - 1].dataset.thing = row.thing;   // another thing the crop sells: a row of its own, in its own unit
         if (carry) {
           const from = `Carried in from ${(row.carriedFrom.length ? row.carriedFrom : [m.year - 1]).join(' and ')}`;
@@ -1115,6 +1135,7 @@
   function render() {
     if (!App.state.ready || App.state.view !== 'harvest') { dirty = true; return; }
     dirty = false; drawnFor = dayKey(); drawnSync = syncKey();
+    if (root.LRFGapCard) root.LRFGapCard.close();   // its weeks are drawn in the table that goes
     const everything = model(), marked = everything.personal, m = shownModel(), host = $('hvWrap'), keepTop = host.parentElement.scrollTop, keepLeft = $('hvScroll') ? $('hvScroll').scrollLeft : null, wk = thisWeek(m);
     const needle = query.trim().toLowerCase();
     const rows = m.rows.filter(r => r.total > 0 && (group === 'all' || r.group === group) && (!needle || r.name.toLowerCase().includes(needle) || r.varieties.some(v => v.name.toLowerCase().includes(needle))));
@@ -1165,7 +1186,7 @@
     if (scroller && fit) {
       scroller.scrollLeft = 0;
       // where even "1.2k" will not go in a column, the columns keep their shade and give their figure under the pointer
-      const tbl = $('hvTable'), over = () => [...tbl.querySelectorAll('td.hv-c, tfoot td:not(.hv-name):not(.hv-total)')].some(td => td.scrollWidth > td.clientWidth + 1);
+      const tbl = $('hvTable'), over = () => [...tbl.querySelectorAll('td.hv-c:not([data-gap]), tfoot td:not(.hv-name):not(.hv-total)')].some(td => td.scrollWidth > td.clientWidth + 1);
       tbl.classList.remove('bare');
       if (over()) tbl.classList.add('bare');
     } else if (scroller) {
@@ -1190,7 +1211,7 @@
     // the column marked as now, the week named above it, or the columns' ends (dayKey). While another page shows, a change is
     // only noted (dirty), as the Timeline does.
     App.on('plan', render);
-    App.on('view', () => { if (App.state.view !== 'harvest') return; if (dirty || drawnFor !== dayKey() || drawnSync !== syncKey()) render(); else fitHeight($('hvScroll')); });
+    App.on('view', () => { if (App.state.view !== 'harvest') { if (root.LRFGapCard) root.LRFGapCard.close(); return; } if (dirty || drawnFor !== dayKey() || drawnSync !== syncKey()) render(); else fitHeight($('hvScroll')); });
     App.on('date', () => { if (App.state.view !== 'harvest') dirty = true; else if (dirty || drawnFor !== dayKey()) render(); });
     const onSyncChange = () => {
       if (!App.state.ready) { dirty = true; return; }
