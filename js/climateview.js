@@ -268,10 +268,10 @@
       record: id => (records() || []).find(r => r.id === id),
       name: id => (houseOf(id) ? viewName(houseOf(id)) : id),
       wind: windAhead,
-      low: lowTonight,
+      low: () => lowTonight(Date.now(), true),
       high: highToday,
       // for one time: that day's high, the low of the night ahead of it and the strongest gust of its next day, by the page's own rules
-      ahead: ms => ({ high: highToday(ms), low: (lowTonight(ms) || {}).v, gust: (windAhead(ms) || {}).gust }),
+      ahead: ms => ({ high: highToday(ms), low: (lowTonight(ms, true) || {}).v, gust: (windAhead(ms) || {}).gust }),
       // the house as read, and the outside as read or forecast for this hour; null for what is not known
       live: id => {
         const h = houseOf(id), n = (h && h.now) || {}, fresh = !!h && !!h.now && !oldRead(h);
@@ -681,13 +681,13 @@
   }
 
   // ── tonight: how cold it gets, and where each house's heat will come from ──
-  /** The lowest outside before the morning: one night for the whole farm, from sunset (or now) to an hour past sunrise. */
-  function lowTonight(now = Date.now()) {
+  /** The lowest outside before the morning: one night for the whole farm, from sunset (or now; `whole`: always from sunset) to an hour
+   * past sunrise. The rule is js/climatehand.js's nightLow(). */
+  function lowTonight(now = Date.now(), whole = false) {
     const rise = [0, 24].map(h => wxSunTimes(now + h * HOUR).rise).find(t => t && t + HOUR > now);
     if (!rise) return null;
-    const from = Math.max(now, wxSunTimes(rise - 24 * HOUR).set || 0), pts = K.OUT.filter(p => p.ms >= from && p.ms <= rise + HOUR);
-    if (pts.length < 3) return null;
-    const low = pts.reduce((x, p) => (p.v < x.v ? p : x));
+    const low = root.LRFClimateHand.nightLow(K.OUT, { now, set: wxSunTimes(rise - 24 * HOUR).set, rise, whole });
+    if (!low) return null;
     return { v: Math.round(low.v), ms: low.ms, when: whenWords(low.ms).replace(/^tonight /, '') };
   }
   function fillLow(box) {

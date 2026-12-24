@@ -148,6 +148,36 @@ t('an hour with no weather: a marked door stays marked and its air is not known;
   assert.strictEqual(hour(byUsual, undefined, hourAt(12, 14), unknown, {}), null);
   assert.strictEqual(hour({ ...sized, gear: { ...sized.gear, net: { by: 'all' } } }, pressed, hourAt(19)), null);
 });
+/* The night of May 13: the sun sets about 7:50 pm and rises 5:25 am. Hourly forecast points from 4 pm to 8 am, 55 °F, 50 °F at 10 pm.
+ * An hour before sunrise belongs to that whole night, so its low is 50 °F and the usual 4 pm shut stands; at 6 am the page still has
+ * the one point left of the night. A forecast that stops in the evening does not cover the night. */
+const clock = (d, h, m = 0) => new Date(2027, 4, d, h, m).getTime();
+const night13 = { set: clock(13, 19, 50), rise: clock(14, 5, 25) };
+const points = Array.from({ length: 17 }, (_, i) => ({ ms: clock(13, 16 + i), v: i === 6 ? 50 : 55 }));
+t('just before sunrise the night’s low is the whole night’s, and doors the usual day shut stay shut', () => {
+  const low = H.nightLow(points, { ...night13, now: clock(14, 5), whole: true });
+  assert.strictEqual(low && low.v, 50);
+  const early = H.pressed(H.pressed(undefined, 'north', 1, clock(13, 10), 'n'), 'south', 1, clock(13, 10), 's');
+  for (const h of [1, 3, 5]) assert.strictEqual(hour(byUsual, early, clock(14, h), { high: 75, low: low && low.v, gust: 10 })[0], 'shut', `${h} am`);
+  assert.strictEqual((H.nightLow(points, { ...night13, now: clock(14, 6) }) || {}).v, 55);
+  assert.strictEqual(H.nightLow(points.slice(0, 7), { ...night13, now: clock(14, 5), whole: true }), null);
+  assert.strictEqual(H.nightLow([], { ...night13, now: clock(14, 5), whole: true }), null);
+});
+
+/* House A's one valve, skipped on July 6, so nothing was put on and what the account is short is what was used; the cloth on since June 29
+ * takes 9%. The days already gone are worked out under it like the days to come. A use the forecast record gives
+ * for a day (etcIn) is kept as given. */
+t('the water already used is worked out under the cloth; a use that was given is left as given', () => {
+  const zone = { id: 'a-all', gardenId: GA, name: 'House A', beds, rate: 2 };
+  const run = (id, at, more) => ({ id, job: id, kind: 'run', zoneId: 'a-all', gardenId: GA, beds, at, entered: at, status: 'Completed', elapsed: 2, rate: 2, source: 'Grower observation', ...more });
+  const book = { zones: { 'a-all': zone }, reports: { r1: run('r1', '2027-07-06T16:00:00.000Z', { status: 'Skipped', elapsed: 0 }) } };
+  const row = (houses, opts) => FW.farmWeek(E.create({ ...plan, lrfNext: { ...(plan.lrfNext || {}), waterFeed: book, ...(houses && { houses }) } }, Lib), '2027-07-12', opts).weeks[GA].rows.water.find(r => r.unitId === 'a-all').soil;
+  const uses = etcIn => ({ forecast: { days: Array.from({ length: 8 }, (_, i) => ({ date: E.d2s(E.addDays(E.s2d('2027-07-05'), i)), etcIn })) } });
+  const open = row(), shaded = row(saved), none = row(undefined, uses(0));   // none: where the account stands with nothing used
+  near((open.drIn - shaded.drIn) / (open.drIn - none.drIn), 0.09, 0.015);
+  assert.strictEqual(row(saved, uses(0.1)).drIn, row(undefined, uses(0.1)).drIn);
+});
+
 /* Done when 3 */
 t('a house with nothing marked has the figures it had', () => {
   const none = withHouses({ a: { log: {} }, b: { gear: {} } });

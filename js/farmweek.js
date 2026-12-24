@@ -771,7 +771,8 @@
         etcIn = fd.etcIn;
       } else {
         const et0 = et0FromEntry(fd, d, true) ?? fallbackEt0;
-        etcIn = et0 * zoneKcOn(eng, zone.bedIds, d, link);
+        // under a cloth marked on that day, that much less was used, as for the days to come; a use that was given is left as given
+        etcIn = et0 * zoneKcOn(eng, zone.bedIds, d, link) * (1 - F.gardenCut(eng, zone.gardenId, d));
       }
       days.push({ date: d, etcIn: round(etcIn, 3), appliedIn: round(appliedByDay.get(d) || 0, 3) });
     }

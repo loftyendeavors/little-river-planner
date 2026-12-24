@@ -85,6 +85,14 @@
     return air && { air, size: record.gear.house, therms: record.gas && record.gas.thermsPerHour };
   }
 
+  /** The lowest outside of one night, { ms, v }, or null where the forecast does not reach its morning. points: [{ ms, v }], hourly;
+   * set, rise: that night's sunset and sunrise. It runs to an hour past sunrise. whole: the whole night from sunset, as the doors are
+   * judged; else what is left of it at `now`, the hour under way included. */
+  function nightLow(points, { now, set, rise, whole }) {
+    const from = Math.max(whole ? 0 : now - 36e5, set || 0), pts = points.filter(p => p.ms >= from && p.ms <= rise + 36e5);
+    return pts.some(p => p.ms >= rise - 36e5) ? pts.reduce((x, p) => (p.v < x.v ? p : x)) : null;
+  }
+
   const names = (list, all) => (list.length > 1 ? 'both doors' : all === 1 ? 'the door' : `the ${list[0]} door`);
   const cap = s => s[0].toUpperCase() + s.slice(1);
   const state = f => (f === 1 ? 'open' : f ? 'half open' : 'shut');
@@ -618,6 +626,6 @@
     return { card, lines, open, doorsAt, heater };
   }
 
-  const api = { clothRead, clothEdit, clothSays, clothMark, clothOwn, clothTodos, clothTick, planned, endsOf, usualSays, read, readAt, doorHour, advice, effect, words, pressed, picture, start, KEPT };
+  const api = { clothRead, clothEdit, clothSays, clothMark, clothOwn, clothTodos, clothTick, planned, endsOf, usualSays, read, readAt, doorHour, nightLow, advice, effect, words, pressed, picture, start, KEPT };
   if (node) module.exports = api; else root.LRFClimateHand = api;
 })(typeof window !== 'undefined' ? window : globalThis);
