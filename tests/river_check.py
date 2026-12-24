@@ -1453,7 +1453,7 @@ def whole_day(browser, width, aloud):
         if hook("guide-yes").inner_text() == "Close":
             break
         question = hook("guide-ask").inner_text()
-        if "still" not in question:
+        if question != "Save it anyway?":
             asked.append(question)
         no = len(asked) == 2
         for i in ev("""() => { const rows = new Set([...document.querySelectorAll('.tk-row.asked')].map(r => r.dataset.line));
@@ -1467,8 +1467,9 @@ def whole_day(browser, width, aloud):
             page.wait_for_function("n => _film.length > n", arg=n)
         else:
             page.wait_for_function("document.querySelector('#pguide').dataset.mode === 'waiting'")
+            page.wait_for_selector('#pguide[data-ready="yes"]')
             hook("guide-no" if no else "guide-yes").click()
-    end = hook("guide-ask").inner_text()
+    end = hook("guide-ask").inner_text() + " " + hook("guide-lead").inner_text()
     out = ev("() => [work(), JSON.stringify(LRFApp.stockNow())]")
     said = ev("_film.map(f => f.text)")
     record = lambda some: sorted({str(d) for d in ev("i => doneOf(i)", list(some.values()))})
@@ -1513,7 +1514,7 @@ def guide(browser, width):
           line.count() == 1 and f"{len(all0)} jobs today" in line.inner_text() and "late" in line.inner_text() and ev("_film.length") == 0, line.inner_text())
     listed = ev("""() => LRFScoutGuide.day().list.map(q => { const v = q.look(), ts = LRFSowView.tasks().filter(t => (v.rows || []).includes(t.key));
       return { place: q.place, due: ts.map(t => t.due), act: [...new Set(ts.map(t => t.title.split(' ')[0]))], half: ts.map(t => t.half), order: ts[0]?.half === 'field' ? LRFSowView.areaOf(ts[0]).order || 0 : -1,
-        out: ts.some(t => t.id === 'out'), beds: ts.flatMap(t => t.line.open.map(m => m.r.b.id)), rows: v.rows }; })""")
+        out: ts.some(t => t.id === 'out'), beds: ts.flatMap(t => t.line.open.map(m => m.r.b.id)), rows: v.rows, ask: v.ask }; })""")
     dues = [q["due"][0] for q in listed]
     today = [q for q in listed if q["due"][0] == "2027-06-14"]
     asked = [r for q in listed for r in q["rows"]]
@@ -1534,31 +1535,48 @@ def guide(browser, width):
     hook("guide-start").click()
     page.wait_for_function("_film.length === 1")
     first = ask.inner_text()
+    heard_last = lambda: ev("_film.at(-1).text")
     check(name("she says how many jobs there are and asks one whole question, with those jobs ringed on the list"),
-          first.endswith("?") and ev("q => _film[0].text.endsWith(LRFScoutGuide.aloud(q))", first) and sorted(ringed()) == sorted(listed[0]["rows"]) and not any(c.isdigit() for c in ev("_film[0].text").replace("June 12", "").replace("June 13", "")), [first, ev("_film[0].text"), ringed()])
+          first.endswith("?") and ev("q => _film[0].text.endsWith(LRFScoutGuide.aloud(q))", listed[0]["ask"]) and sorted(ringed()) == sorted(listed[0]["rows"]) and not any(c.isdigit() for c in ev("_film[0].text").replace("June 12", "").replace("June 13", "")), [first, ev("_film[0].text"), ringed()])
     box = page.locator("#pguide .sg-card").bounding_box()
     row = page.locator(".tk-row.asked").first.bounding_box()
     check(name("her card is on the screen, and it does not cover the job she means"),
           box["x"] >= 0 and box["x"] + box["width"] <= width and box["y"] + box["height"] <= 844 and hook("guide-yes").bounding_box()["height"] >= 54 and
           (row["y"] + 40 < box["y"] or row["x"] + row["width"] <= box["x"]), [box, row])
 
+    # each picture goes to where it comes from, and she waits meanwhile
+    seen = []
+    for picture, view in (("guide-photo", "seeds"), ("guide-trays", "trays")):
+        hook(picture).click()
+        seen.append(ev("LRFApp.state.view") == view and hook("guide-wait").is_visible())
+        hook("guide-go").click()
+        seen.append(ev("LRFApp.state.view") == "sow" and ask.inner_text() == first and sorted(ringed()) == sorted(listed[0]["rows"]))
+    check(name("a picture opens the page it comes from while she waits, and Go on comes back to the same job"), all(seen) and ev("work()") == plan0, seen)
+
     # a yes from before her question ended counts for nothing
     page.click('#pguide [aria-label="Answer out loud"]')
     page.wait_for_function("_lines.length === 1")
     reply("Yes.")
     check(name("a yes heard before the question ended saves nothing, and she asks it again"), ev("work()") == plan0 and ask.inner_text() == first, ev("_film.at(-1).text"))
-    for words in ("Yes, all but the first one.", "Maybe.", "Yes, on the fifth."):
+    page.wait_for_selector('#pguide[data-ready="yes"]')
+    ev("() => { const no = document.querySelector('[data-hook=\"guide-no\"]'); no.click(); no.click(); }")
+    check(name("a second press at once does not answer the next question"), hook("guide-count").inner_text().startswith("2 of") and ask.inner_text() != first, hook("guide-count").inner_text())
+    said_to_end()
+    reply("Undo.")
+    check(name("a number that is not all of the job leaves it for Tasks, and one that is counts as a yes"),
+          ev("() => [LRFScoutGuide.read('Yes, all ten trays.').all, LRFScoutGuide.read('Yes, all 5 of them.').all, LRFScoutGuide.aloud('1.05 and 0.25 and 12')].join()") == "10,5,1.05 and 0.25 and twelve")
+    for words in ("Yes, all ten trays.", "Yes, all but the first one.", "Maybe.", "Yes, on the fifth."):
         said_to_end()
         reply(words)
-        if words.startswith("Yes, all but"):
-            check(name("part of a job is left for Tasks"), "in Tasks" in lead.inner_text() and ev("work()") == plan0, lead.inner_text())
+        if words.startswith("Yes, all"):
+            check(name(f"part of a job is left for Tasks: {words}"), "in Tasks" in lead.inner_text() and ev("work()") == plan0, lead.inner_text())
             said_to_end()
             reply("Undo.")
     said_to_end()
     n = ev("_film.length")
     ev("() => { const l = _lines.at(-1); l.off = true; l.on.ended(undefined, false); }")   # silence
     page.wait_for_function("n => _film.length === n + 1", arg=n)
-    check(name("unclear words and silence change nothing, and after three she waits"), ev("work()") == plan0 and "I’ll wait" in lead.inner_text() and ask.inner_text() == first, lead.inner_text())
+    check(name("unclear words and silence change nothing, and after three she waits"), ev("work()") == plan0 and "I’ll wait" in heard_last() and ask.inner_text() == first, heard_last())
     ev("spoke()")
 
     # a late sowing moves later work: the first yes doesn't record it
@@ -1567,8 +1585,8 @@ def guide(browser, width):
     page.click('#pguide [aria-label="Answer out loud"]')
     page.wait_for_function("() => !_lines.at(-1).off")
     reply("Yes.")
-    warned = "Shall I still put it down?" in ask.inner_text() and "moves" in lead.inner_text() and ev("work()") == plan0
-    check(name("a job that brings a warning is not recorded by the first yes, and she says what it does"), warned, [lead.inner_text(), ask.inner_text()])
+    warned = ask.inner_text() == "Save it anyway?" and "That moves" in heard_last() and "Seed on hand" in page.locator("#pguide .sg-facts").inner_text() and ev("work()") == plan0
+    check(name("a job that brings a warning is not recorded by the first yes, and she says what it does"), warned, [heard_last(), ask.inner_text()])
     said_to_end()
     reply("Yes.")
     done = ev("i => doneOf(i)", mine)
@@ -1579,11 +1597,20 @@ def guide(browser, width):
     reply("Undo.")
     check(name("undo puts the plan back to the same content key and returns to that job"), ev("LRFApp.contentKey()") == key0 and ev("work()") == plan0 and ask.inner_text() == first, [lead.inner_text(), ask.inner_text()])
     said_to_end()
+    n = ev("_film.length")
+    ev("i => LRFApp.updatePlanting(i, { ft: LRFSowView.tasks().flatMap(t => t.line.members || []).find(m => m.p.id === i).r.len * 0.9 })", mine[0]["id"])   # fewer plants, as many trays
+    page.wait_for_function("n => _film.length > n", arg=n)
+    changed = lead.inner_text() == "This one changed" and ask.inner_text() == first and not ev("i => doneOf(i)", mine)[0]
+    n = ev("_film.length")
+    ev("LRFApp.undo()")
+    page.wait_for_function("n => _film.length > n", arg=n)
+    check(name("an amount changed under the question makes it a new question"), changed and ev("work()") == plan0 and ask.inner_text() == first, [lead.inner_text(), ask.inner_text()])
+    said_to_end()
     reply("Yes, tomorrow.")
     check(name("a day that hasn't come is refused, and asked again"), ev("work()") == plan0 and "hasn’t come" in lead.inner_text() and ask.inner_text() == first, lead.inner_text())
     said_to_end()
     reply("Yes, I did them yesterday.")
-    if "still" in ask.inner_text():
+    if ask.inner_text() == "Save it anyway?":
         said_to_end()
         reply("Yes.")
     check(name("yes, yesterday records yesterday, and she says the day"), set(ev("i => doneOf(i)", mine)) == {"2027-06-13"} and "yesterday" in lead.inner_text(), [ev("i => doneOf(i)", mine), lead.inner_text()])
@@ -1592,22 +1619,22 @@ def guide(browser, width):
     held = ev("work()")
     said_to_end()
     reply("Not yet.")
-    check(name("not yet changes nothing on the plan and goes on"), ev("work()") == held and "stays on your list" in lead.inner_text() and "1 left for later" in hook("guide-count").inner_text(), [lead.inner_text(), hook("guide-count").inner_text()])
+    check(name("not yet changes nothing on the plan and goes on"), ev("work()") == held and "stays on your list" in heard_last() and hook("guide-count").inner_text().startswith("3 of"), [heard_last(), hook("guide-count").inner_text()])
     third, mine = ask.inner_text(), items()
     said_to_end()
     reply("Hang on, I’m doing it now.")
     waiting = hook("guide-wait").is_visible() and not ringed() and not ev("_lines.some(l => !l.off)")
     hook("guide-go").click()
-    page.wait_for_function("() => document.querySelector('[data-hook=\"guide-lead\"]').textContent.includes('Welcome back')")
+    page.wait_for_function("() => _film.at(-1).text.startsWith('Welcome back')")
     check(name("she waits with the microphone off, and Go on asks about the same job"), waiting and ask.inner_text() == third, [waiting, ask.inner_text()])
     hook("guide-pause").click()
     ev("i => LRFApp.recordWork(i, { date: '2027-06-14', follow: true })", mine)
     hook("guide-go").click()
-    page.wait_for_function("() => document.querySelector('[data-hook=\"guide-lead\"]').textContent.includes('ticked already')")
+    page.wait_for_function("() => document.querySelector('[data-hook=\"guide-lead\"]').textContent.includes('Already ticked')")
     check(name("a job ticked by hand while she waited is said, and passed"), ask.inner_text() != third and items() != mine)
     said_to_end()
     reply("Stop.")
-    check(name("stop ends the run, and what was recorded stays"), "stop there" in lead.inner_text() and ev("work()") != plan0 and set(ev("i => doneOf(i)", first_items)) == {"2027-06-13"}, lead.inner_text())
+    check(name("stop ends the run, and what was recorded stays"), "stop there" in heard_last() and "not asked" in lead.inner_text() and ev("work()") != plan0 and set(ev("i => doneOf(i)", first_items)) == {"2027-06-13"}, lead.inner_text())
     page.close()
     if width < 500:
         spoken, pressed = whole_day(browser, width, True), whole_day(browser, width, False)

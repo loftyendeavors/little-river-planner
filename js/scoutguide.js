@@ -7,7 +7,7 @@
  *   size    how many jobs one question stands for; counts: false for one that is not about a job
  *   look()  what stands now, or { gone, done, said, note } where nothing is left to ask:
  *           lead, ask, again   what she says: whole sentences, for the ear
- *           title, tag, pics   what stands on the screen: a short question, a word or two, and pictures (the owner, Dec 23, 2026:
+ *           title, tag, pics() what stands on the screen: a short question, a word or two, and pictures (the owner, Dec 23, 2026:
  *                              "no wordy descriptions and explanations on the scout screen")
  *           yes, no, rows, sig, all    the keys, the rows on the page, what the question is about, and the counts that are all of it
  *   save()  { said, note, step }              saved, or needed no saving
@@ -41,8 +41,8 @@
   const aloud = text => text.replace(new RegExp(`\\b((?:${MONTH}) )?(\\d+\\.\\d+|\\d{1,3}(?:,\\d{3})+|\\d{1,5})\\b`, 'g'), (all, month, n) => (month || n.includes('.') ? all : inWords(+n.replace(/,/g, ''))));
 
   // ── what he said ──
-  const COUNT = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fifteen: 15, twenty: 20, thirty: 30, forty: 40, fifty: 50 };
-  const NUMBER = '\\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty';
+  const COUNT = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50 };
+  const NUMBER = '\\d+|' + Object.keys(COUNT).reverse().join('|');
   const YES = /^(?:yes|yeah|yep|yup|save it|save|thats right|that is right|correct|do it|go ahead)\b/;   // rule 11 of #1210
   const NO = /^(?:no|nope|nah|not yet|not today|not now|later|skip(?: it| that| them)?|leave (?:it|them|that)|never ?mind|cancel|dont save|do not save|(?:i|we) (?:havent|didnt))(?: (?:no|not yet|yet|later|leave (?:it|them|that)|for now|today|(?:i|we) (?:havent|didnt)|(?:i|we)ll do (?:it|them|that)(?: later)?))*$/;
   const UNDO = /^(?:undo|undo (?:that|it)|take (?:that|it) back|put it back)$/;
@@ -182,7 +182,7 @@
     el.ask.textContent = now.title;
     el.yes.textContent = now.yes;
     el.no.textContent = now.no || '';
-    const art = now.facts ? root.LRFScoutPics.facts(now.facts) : now.pics;
+    const art = now.facts ? root.LRFScoutPics.facts(now.facts) : run.pics;
     if (art) el.art.replaceChildren(art);
     el.art.hidden = !art;
     progress();
@@ -285,7 +285,7 @@
   function open(q, view, said, note) {
     const first = run.first;
     run.first = '';
-    Object.assign(run, { q, view, sure: null, misses: 0 });
+    Object.assign(run, { q, view, sure: null, misses: 0, pics: view.pics?.() });
     const place = q.place && q.place !== run.place ? (run.place ? `On to ${q.place}.` : `We’ll start in ${q.place}.`) : '';
     if (q.place) run.place = q.place;
     run.busy = true;
@@ -293,6 +293,8 @@
     run.busy = false;
     put(join(said, first, place, view.lead), note);
   }
+  /** A number that stands under one of the pictures: "5 trays", "13 varieties". */
+  const shown = n => [...(run.pics?.querySelectorAll('.sg-cap > *') || [])].some(x => x.textContent.startsWith(n + ' '));
   function answer(a, pressed) {
     if (!run || run.over || run.mode === 'paused') return run && run.over ? close() : undefined;
     const { q } = run, asked = run.asked || pressed;
@@ -300,7 +302,7 @@
     if (!a) return miss();
     if (a.undo) return undo();
     if (a.stop) return finish('', true);
-    if (a.all && !(run.view.all || []).includes(a.all)) a = { part: true };   // "all ten trays", of twelve
+    if (a.all && !(run.view.all || []).includes(a.all) && !shown(a.all)) a = { part: true };   // "all ten trays", of twelve
     if (a.wait) return pause('Okay, I’ll wait here. Press Go on when you’re ready.');
     if (a.no || a.part) {
       const also = q.later ? q.later() : [];
@@ -387,7 +389,7 @@
     run.busy = false;
     const left = [later ? `${later} left for later` : '', open ? `${open} not asked` : ''].filter(Boolean).join(', ');
     const lead = join(said, stopped ? 'We’ll stop there.' : 'That’s everything.'), ask = `${done} job${done === 1 ? '' : 's'} done${left ? ', ' + left : ''}.`;
-    run.view = null;
+    run.view = run.pics = null;
     show(note || cap(left), { title: `${done} job${done === 1 ? '' : 's'} done`, yes: 'Close' });
     el.count.textContent = '';
     el.art.hidden = true;
@@ -537,7 +539,7 @@
       return {
         lead: join(due < now ? `${ts.length > 1 ? 'These were' : 'This was'} planned for ${dayName(due, now)}.` : '', list),
         ask, again: act.again, yes: act.yes, no: 'Not yet',
-        title: act.ask.replace('{it}', short).replace('{in}', ''), tag: late > 0 ? `${late} day${late === 1 ? '' : 's'} late` : '', pics: root.LRFScoutPics.of(ts),
+        title: act.ask.replace('{it}', short).replace('{in}', ''), tag: late > 0 ? `${late} day${late === 1 ? '' : 's'} late` : '', pics: () => root.LRFScoutPics.of(ts),
         all: [ts.length, ...(ask.match(/\d+/g) || []).map(Number)], rows: ts.map(t => t.key),
         // all that the question says or stands for: an amount, a day or a bed changed under it makes it another question
         sig: JSON.stringify([ask, ts.map(t => [t.key, t.due, t.line.amount, t.items().map(itemKey), counts(t)])])
