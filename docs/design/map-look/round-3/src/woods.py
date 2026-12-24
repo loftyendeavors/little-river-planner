@@ -1,7 +1,7 @@
 """python3 woods.py -> woods.js: his woodland as one soft shape with two quiet tones inside, from trees.js (trees.py)."""
 import json,numpy as np,cv2
 T=json.loads(open('trees.js').read().split('=',1)[1].rstrip(';\n'))[:-15]
-K=3;P=60;W,H=(1180+2*P)*K,(700+2*P)*K
+K=3;P=150;W,H=(1180+2*P)*K,(700+2*P)*K
 def disc(L,m,dx=0,dy=0):
     a=np.zeros((H,W),np.uint8)
     for x,y,r,k in L:cv2.circle(a,(int((x+P+dx*r)*K),int((y+P+dy*r)*K)),int(r*m*K),255,-1)
