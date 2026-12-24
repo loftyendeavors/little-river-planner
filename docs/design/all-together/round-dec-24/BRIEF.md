@@ -24,3 +24,16 @@ The redesign goes on: Joshua Schiff, grower at Little River Farm on Cape Cod, ju
 
 ## Report back
 The board's path, the recommendation in one line, the two weakest things in it, any question that is really his. Under 150 words.
+
+## Added at noon, for every page but the Map
+- **Today's bar and page frame** are those of `../../today-widgets/round-4` and `../../chef-and-orders/round-3-harvest` ("Houses & Fields" with a capital F). Copy them; don't draw a new one. On the phone: Today, Map, Houses, Harvest, More.
+- **The instrument for a temperature** is the dial of `../../today-widgets/round-4`: cold side blue, hot side orange, the suggestion on its ring. One a page.
+- **Scout is one white line** as drawn there: what she offers or does, then Silence, Not now, Start (or Stop, then Undo). The word is **Silence** everywhere ("super easy to silence"), not Quiet or Mute.
+- **A row of the same ticks says nothing.** Show the figure (37 min, 20 lb, Wed noon), or leave it out. If a page needs a legend, the marks are wrong.
+- **Dates are written "Mon 5", "Thu 8".** Never M5.
+- **Orange** only where something is wrong or late, one solid green key a card, everything else white or pale.
+- **Seven keys in a row look like a form.** Ask what he does most on this page and give that the room. What he sets once a year goes behind one key.
+- **Settings are saved with a key that says what it saves;** plan work saves itself, with Undo.
+- **Chrome:** run every drawing script through `flock /tmp/chrome.lock python3 ...`, so only one browser is open on the machine at a time. Playwright's Chromium is at `/usr/bin/google-chrome`.
+- **Board:** width 2300 to 2600 px, at most about 5000 tall. Title, one line, "Before" and "Now" side by side at the top, blue numbered dots with one plain line each, then the states and the phone. What is made up is said in one gray line at the foot. A question to him, if there is one, in one pale blue bar at the end with the way you would take.
+- Before you report, open the finished board at full size in pieces (crop it to about 1200 x 900 a piece) and read every piece. A cut word, two things a few pixels out of line, an empty half page or a key that isn't obvious is not finished.
