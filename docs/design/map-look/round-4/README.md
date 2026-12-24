@@ -30,8 +30,9 @@ Look first at `docs/design/map-look/round-4/map-liked-and-refused.png` (branch `
 - "Extremely smooth ... really stunning but very functional" (9:50 pm). "Designs getting stale": look outside first.
 - For print he accepted gardens arranged tidily instead of at their map angles (10:20 pm). Untried on the Map.
 
-## How to work: one still picture at a time, his word after each
-Claude draws it itself. No agents, no page to press, no phone, no movement until step 4. Each board: at most 3 pictures, each at the true size on his laptop (1707 x 842), differing in ONE thing. Beside them always the film and the first-day card. Look at each at full size; if it isn't as good as those two, don't send it.
+## How to work
+**The whole Map is drawn: `map/` (its README).** Changed December 24, 12:45 pm. His word: "I need you to finish this project, why do you keep running out of steam on this?" The rule that stood here (one still picture, then wait for his word) was Claude's own, not his. It is gone: carry the Map through to the end, show boards as they are made, and don't stop for an answer unless something can't be undone. Build into the planner only after his "keep it".
+
 1. **One planted garden, large** (Front Field North, July 8, his real crops). Only question: how does a planted bed look? For example full color, a pale bed with a colored head, a real crop texture from above.
 2. **The ground around it.** Only question: what does it lie on?
 3. **The whole farm.** Only question: how do 15 gardens stay large and quiet? Try kinds that differ: true positions with less lawn between; gardens gathered tidily and as large as the screen allows. Names only where they fit; the rest when pointed at.

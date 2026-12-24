@@ -1,0 +1,15 @@
+// what the drawings ask of his plan (farm.js): boxes, days, neighbors
+const BY=Object.fromEntries(BED.map(b=>[b.id,b])),GB=BED.reduce((o,b)=>((o[b.g]=o[b.g]||[]).push(b),o),{}),PB={},plansNew=()=>{for(const k in PB)delete PB[k];PLA.forEach(p=>(PB[p.b]=PB[p.b]||[]).push(p));Object.values(PB).forEach(l=>l.sort((a,b)=>a.a-b.a))};plansNew();
+const INB=id=>PB[id]||[],JD=188,MS=[0,31,59,90,120,151,181,212,243,273,304,334],MO=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],dt=d=>{let m=11;while(MS[m]>d)m--;return MO[m]+' '+(d-MS[m]+1)};
+// how wide a bed is drawn (six tenths of the way to its neighbor), and where each garden's soil starts on the drawing. The gardens keep their order and their side of the road; the empty lawn between them is shortened, so they stand about half again as large. PLACE is Claude's, by hand
+const PF=20/56.5,W0=990,H0=424,WIDE={0:9.6,1:8.6,2:8.6,3:7.8,4:8.8,5:11.4,6:11.4,7:7.6,8:7.6,9:8.8,10:10.6,11:11.2,12:10.2,13:8.8,14:9.4,15:10,16:4.4},HOUSE=[5,6,15];
+const PLACE={7:[24,34],8:[184,34],10:[24,134],0:[176,134],1:[332,34],2:[332,128],9:[574,34],3:[574,128],13:[722,34],12:[722,122],4:[808,122],14:[752,240],11:[574,200],15:[694,292],5:[741,292],17:[830,292],6:[864,292],16:[937,292],19:[478,340]};
+const box0=b=>{if(b.g==17||b.g==18)return[b.x-2.9,b.y-2.9,5.8,5.8];const L=b.g==11?38:b.fl/PF,W=WIDE[b.g]||b.fw/PF;return b.e?[b.x-L/2,b.y-W/2,L,W]:[b.x-W/2,b.y-L/2,W,L]};
+const raw=g=>{if(g==19)return[853,646,191,51];if(g==17)return[933.6,490.4,21.8,121];const B=GB[g].map(box0),m=g==16?4:5.5,a=Math.min(...B.map(q=>q[0])),b=Math.min(...B.map(q=>q[1]));return[a-m,b-m,Math.max(...B.map(q=>q[0]+q[2]))-a+2*m,Math.max(...B.map(q=>q[1]+q[3]))-b+2*m]},MV={};
+const mvOf=g=>MV[g]||(MV[g]=(q=>[PLACE[g][0]-q[0],PLACE[g][1]-q[1]])(raw(g))),boxOf=b=>{const q=box0(b),n=mvOf(b.g==18?17:b.g);q[0]+=n[0];q[1]+=n[1];return q},sheetOf=g=>{if(g==18)g=17;const q=raw(g);return[PLACE[g][0],PLACE[g][1],q[2],q[3]]};
+const CRQ=[PLACE[19][0]+4.5,PLACE[19][1]+4.5,182,42],CR=[['Lily',36],['Lisianthus',25],['Snapdragon',28],['Sunflower',29],['Gladiolus',15],['Calla',12],['Stock',9]];
+const till=(id,d)=>{const q=OPN.find(x=>x[0]==id&&x[1]<=d&&x[2]>=d);return q?q[2]:0},plantsAt=(id,d)=>INB(id).filter(p=>p.a<=d&&p.e>=d),isOpen=(id,d)=>!plantsAt(id,d).length&&!!till(id,d);
+// [garden, its name on the map, where the name starts, a nudge]. far: 0 = only shown near, because the group has one name
+const NAMES=[[1,'Front Field North'],[2,'Front Field South'],[9,'FF Ext North'],[3,'Front Field Extension'],[7,'Berry Patch'],[8,'Berry Small'],[10,'Pool Garden'],[0,'Hill Garden'],[11,'Dahlia Garden'],[13,'Glass GH North'],[12,'Front'],[4,'East'],[14,'South'],[15,'Cukes'],[5,'House A'],[17,'Towers','c'],[6,'House B'],[16,'Raspberries','r'],[19,'Crates']];
+// the crates, two level bands so a name has room (which crate holds what is not in his plan's places; the counts are his)
+const CRB=[[['Lily',36,'lily'],['Snapdragon',28,'potomac'],['Gladiolus',15,'']],[['Sunflower',29,'procut'],['Lisianthus',25,''],['Calla',12,'havana'],['Stock',9,'stoxrose']]];
