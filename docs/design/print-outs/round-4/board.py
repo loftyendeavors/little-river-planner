@@ -1,0 +1,19 @@
+"""python3 board.py field|days <folder with the page pictures>: the boards, every page at its true size (96 dots an inch)."""
+import os,re,sys
+from playwright.sync_api import sync_playwright
+os.chdir(os.path.dirname(os.path.abspath(__file__)));r=lambda f:open(f,encoding='utf8').read();W,P=sys.argv[1],os.path.abspath(sys.argv[2])
+face=re.search(r'@font-face\{font-family:"IS"[^}]*\}',r('../../library/rating-board-1/UI-rating-board-1.html')).group(0)
+css=face+'*{box-sizing:border-box;margin:0}body{width:2560px;padding:56px 40px 64px;background:#fbfbfa;color:#13241c;font:440 27px/37px IS}h1{font:680 54px/62px IS;letter-spacing:-.035em}h2{font:680 36px/44px IS;letter-spacing:-.03em;margin:64px 0 0}h1+p,h2+p{color:#52645a}.g{display:grid;grid-template-columns:repeat(3,816px);gap:16px;margin-top:24px}.t{display:inline-block;font:660 24px/42px IS;padding:0 20px;border-radius:99px;background:#e4e8e6;margin-bottom:14px}.t.a,i{background:#1d5fd0;color:#fff}figure{position:relative;box-shadow:0 0 0 1px #cfd8d3;background:#fff}img{display:block;width:816px}i{font:680 24px/44px IS;font-style:normal;width:44px;height:44px;border-radius:99px;text-align:center;display:block;flex:none}figure i{position:absolute}.n{padding:56px 24px 0 28px;display:grid;gap:26px;align-content:start}.n p{display:flex;gap:20px}b{font-weight:680}'
+fig=lambda f,t,a='',m=():f'<div><span class="t {a}">{t}</span><figure><img src="{P}/{f}.png">'+''.join(f'<i style="left:{x}%;top:{y}%">{k}</i>' for k,x,y in m)+'</figure></div>'
+notes=lambda N:'<div class=n>'+''.join(f'<p><i>{k}</i><span>{t}</span></p>' for k,t in enumerate(N,1))+'</div>'
+if W=='field':
+    N=['<b>Only the gardens with work,</b> level, their beds as they lie on the farm. Black is work today.','<b>The number is the bed.</b> The same number in black on the drawing and in the list.','<b>One row a bed,</b> the same columns all the way down.','<b>What needs more has its own page.</b> The row says which.','<b>Lines for a note</b> on every page.']
+    body='<h1>Field: less on a page, a simpler list</h1><p>Every page at true size.</p><div class=g>'+fig('old','Round 3')+fig('p1','Now, page 1','a',[(1,1.2,17.5),(2,24.800,60.700),(3,1.2,66.5),(4,65,79.300),(5,1.2,86.500)])+notes(N)+'</div><h2>Its two detail pages, and one bed from your own plan</h2><div class=g>'+fig('p2','Page 2: a bed with four varieties','a')+fig('p3','Page 3: the towers','a')+fig('h1','Your Production House A, bed 1, March 29','a')+'</div><h2>On a color printer</h2><div class=g>'+fig('c1','Page 1','a')+fig('c2','Page 2','a')+fig('c3','Page 3','a')+'</div><p style="margin-top:28px;color:#52645a">May 19 is the made-up farm, so that it stands beside the page you saw. March 29 is your plan of December 21.</p>'
+else:
+    body='<h1>Field on a light, a normal and the fullest day</h1><p>Your plan of December 21. Every page at true size.</p><div class=g>'+fig('l1','Light: June 7, two beds','a')+fig('n1','Normal: June 15, five beds','a')+fig('t1','Towers off: June 15','')+'</div><h2>The fullest planting day: May 11, 14 beds</h2><div class=g>'+fig('m1','Page 1','a')+fig('m2','Page 2','a')+fig('m3','Page 3','a')+'</div><h2>The most beds in a day: November 1, 19 beds</h2><div class=g>'+fig('v1','Page 1','a')+fig('v2','Page 2','a')+'</div>'
+out={'field':'print-r4-1-field.png','days':'print-r4-2-days.png'}[W];open('b-f.html','w').write(f'<meta charset=utf-8><style>{css}</style>{body}')
+with sync_playwright() as p:
+    b=p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox','--allow-file-access-from-files']);g=b.new_page(viewport={'width':2560,'height':1400});g.goto('file://'+os.path.abspath('b-f.html'));g.wait_for_timeout(900);g.screenshot(path=out,full_page=True);b.close()
+os.remove('b-f.html')
+from PIL import Image
+i=Image.open(out).convert('RGB');print(i.size);i.quantize(200,dither=0).save(out,optimize=True);print(os.path.getsize(out)//1000,'kB')
