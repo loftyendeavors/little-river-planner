@@ -38,10 +38,10 @@
     cloth: { color: 'White', op: 20, side: 'East', wide: 20, long: 48, src: YOURS }, house: { wide: 26, long: 48, cover: 'Polycarbonate', src: QUOTE }
   };
   const data = [
-    { id: 'a', name: 'Production House A', hotAm2026: 57, structure: 'Rimol institutional, 26 × 48 ft, polycarbonate', gas: reznor,
+    { id: 'a', name: 'Production House A', hotAm2026: 57, cloth2026: { on: '07-27', cooler: 0.7, err: 1.9 }, structure: 'Rimol institutional, 26 × 48 ft, polycarbonate', gas: reznor,
       drives: { h1: { as: 'heater', name: 'Main heat' }, c1: { as: 'louvers', name: 'Louvers' }, ...free }, gear,
       plan: { ...arch, heaters: [{ corner: 'sw', role: 'controller' }, backup] } },
-    { id: 'b', name: 'Production House B', hotAm2026: 37, structure: 'Rimol institutional, 26 × 48 ft, polycarbonate', gas: reznor,
+    { id: 'b', name: 'Production House B', hotAm2026: 37, cloth2026: { on: '07-27', cooler: 0.2, err: 2.6 }, structure: 'Rimol institutional, 26 × 48 ft, polycarbonate', gas: reznor,
       drives: { h1: { as: 'heater', name: 'Main heat' }, c1: { as: 'louvers', name: 'Louvers' }, ...free }, gear,
       plan: { ...arch, heaters: [{ corner: 'sw', role: 'controller' }, backup] } },
     // tried one by one with the owner in the house, Dec 22, 2026: Heat 1 fires the boiler, Cool 1 opens the front louvers, Cool 2 runs the exhaust fan, Vent C opens the roof vents and
