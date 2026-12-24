@@ -14,6 +14,9 @@
   const lower = c => String((c && c.name) || 'crop').toLowerCase();
   const O = { key: '', mine: true, pick: null, all: false };
 
+  /** What is picked in an opening, kept here alone: for its panel, the crop card and the Openings list. No pick: null. */
+  const pickIn = (id, pick) => Object.assign(O, { key: id, pick: pick ? { varietyId: '', date: '', ft: '', sizing: null, ...pick } : null, all: false });
+
   // ── what the plan is already picking, so an addition can be judged against it ──
   const forecast = eng => root.LRFHarvestView && eng === App.state.engine ? root.LRFHarvestView.model() : F.build(eng, { year: App.planYear() });
   function pickedShare(model) {
@@ -166,8 +169,11 @@
       items);
   }
 
-  /** One crop looked at closely in the opening: variety, day and length can be changed, and the schedule follows. */
-  function review(o, redraw) {
+  /**
+   * One crop looked at closely in the opening: variety, day and length can be changed, and the schedule follows. `hosted`: in the
+   * crop card, which has its own name, notes and Plant button (js/cropcard.js), so the form leaves those out.
+   */
+  function review(o, redraw, { hosted } = {}) {
     const eng = App.state.engine, crop = eng.crop(O.pick.cropId);
     if (!crop) return null;
     const t = S.tryCrop(eng, o, crop, { varietyId: O.pick.varietyId || undefined, date: O.pick.date || undefined, ft: O.pick.ft || undefined, id: 'opening-review' }), r = t.r;
@@ -326,16 +332,16 @@
           h('label.field', h('span', 'Through'), toIn)),
         modeToggle,
         choicesEl,
-        h('p.help.ah-size-note', 'Choosing an option fills the length above. Nothing is added until you press Add planting.'));
+        h('p.help.ah-size-note', 'Choosing an option fills the length above. Nothing is added until you press ' + (hosted ? 'Plant.' : 'Add planting.')));
     }
     return h('section.insp-section.form.ah-review', { id: 'ahReview' },
-      h('h3', `${crop.name} here`),
+      hosted ? null : h('h3', `${crop.name} here`),
       h('label.field', h('span', 'Variety'), variety),
       h('div.field-pair', h('label.field', h('span', r && r.c.method === 'TP' ? 'Transplant date' : 'Sowing date'), dateIn), h('label.field', h('span', 'Length (ft)'), ftIn)),
-      sched, frost, summer,
+      sched, hosted ? null : [frost, summer],
       t.ok && t.rotation ? h('p.help', `${crop.name} would follow ${lower(o.after.r.c)} here, the same family (${t.family}).`) : null,
       sizeToggle, sizePanel,
-      h('div.ah-actions', h('button.btn.primary', { type: 'button', id: 'ahAdd', disabled: !t.ok, onclick: () => addFit(o, t, crop) }, 'Add planting'), h('button.btn', { type: 'button', onclick: () => { O.pick = null; redraw(); } }, 'Cancel')),
+      hosted ? null : h('div.ah-actions', h('button.btn.primary', { type: 'button', id: 'ahAdd', disabled: !t.ok, onclick: () => addFit(o, t, crop) }, 'Add planting'), h('button.btn', { type: 'button', onclick: () => { O.pick = null; redraw(); } }, 'Cancel')),
       t.ok ? h('button.btn.quiet.small', { type: 'button', id: 'ahSeries', dataset: { hook: 'opening-succession' }, title: `A succession of ${lower(crop)}, one whole bed every so many days, the first planted on this day, in ${o.garden.name}: opens the Successions page`, onclick: () => App.openAhead({ mode: 'succession', cropId: crop.id, varietyId: O.pick.varietyId || undefined, from: t.p.date, gardenId: o.garden.id }) }, `Or plan a succession of ${lower(crop)} from this day…`) : null);
   }
   /**
@@ -377,5 +383,5 @@
   }
 
   function init() { /* nothing to wire: an opening is drawn by the details panel, when one is selected */ }
-  root.LRFAhead = { init, opening, fitsIn, fitForPeriod, plant, labelFor, sizeChoices, state: { O } };
+  root.LRFAhead = { init, opening, review, pickIn, fitsIn, fitForPeriod, plant, labelFor, sizeChoices, state: { O } };
 })(window);
