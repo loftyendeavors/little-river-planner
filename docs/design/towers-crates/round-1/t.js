@@ -1,0 +1,31 @@
+// The tower, unrolled, and the crate from above. The same dark ground and soft cells as the kept tray.
+const DK='#2b4037',HOLE='#456056',LV=13,PT=4;
+const VAR={E:{n:'Expertise',ph:'salanova',c:'#a9c47a'},K:{n:'Cook',ph:'cook',c:'#dfcb8c'},C:{n:'Codex',ph:'codex',c:'#b9716a'},Y:{n:'Cecelia',ph:'cecelia',c:'#c99f7a'},B:{n:'Renee Prospera',ph:'renee',c:'#6d9f6a'},big:{n:'Big plant',c:'#a9c47a'}};
+// f(l,p) gives a variety's letter, or nothing for a port left open. l 0 is the top level, p 0 to 3 goes round.
+const tower=(f,o={})=>{const cw=o.cw||30,ch=o.ch||26,g=o.g??5,L=o.lv||LV,rim=o.rim??8,nx=o.nums===0?0:28,off=(cw+g)/2,W=PT*cw+(PT-1)*g+off+2*rim,pit=ch+g,H=L*pit-g+2*rim,cap=o.cap??10,base=o.base??22,T=H+cap+base,bw=o.bw||0;let s='',halo='';const cx=nx+bw;
+ s+=`<rect x="${cx+W*.2}" y="0" width="${W*.6}" height="${cap+8}" rx="6" fill="#dfe6e2"/><path d="M${cx+W*.12} ${cap+H-6}H${cx+W*.88}L${cx+W*1} ${T-7}Q${cx+W*1} ${T} ${cx+W-8} ${T}H${cx+8}Q${cx} ${T} ${cx} ${T-7}Z" fill="#cfd9d3"/><rect x="${cx}" y="${cap}" width="${W}" height="${H}" rx="${o.rr||12}" fill="${DK}"/>`;
+ for(let l=0;l<L;l++){const y=cap+rim+l*pit;for(let p=0;p<PT;p++){const x=cx+rim+p*(cw+g)+(l%2?off:0),v=f(l,p);
+   if(v){if(o.room)halo+=`<rect x="${x-cw*.32}" y="${y-ch*.42}" width="${cw*1.64}" height="${ch*1.84}" rx="${ch*.6}" fill="${VAR[v].c}" opacity=".26"/>`;s+=`<g class="c"><rect x="${x}" y="${y}" width="${cw}" height="${ch}" rx="${Math.min(7,cw*.24)}" fill="${VAR[v].c}"/></g>`}else s+=`<rect x="${x+cw*.24}" y="${y+ch*.24}" width="${cw*.52}" height="${ch*.52}" rx="${Math.min(5,cw*.2)}" fill="${HOLE}"/>`}
+  if(o.nums!==0)s+=`<text x="${nx-9}" y="${y+ch/2+.5}" text-anchor="end" dominant-baseline="central" font-size="${o.nz||14}" font-weight="600" fill="#52645a">${l+1}</text>`}
+ if(halo)s=s.replace('<g class="c">',`<g>${halo}</g><g class="c">`);
+ if(o.done){const h=o.done*pit;s+=`<rect x="${cx+3}" y="${cap+3}" width="${W-6}" height="${h+rim-g/2-3}" rx="9" fill="#e4ebe7" opacity=".62"/>`+(o.tick===0?'':`<circle cx="${cx+W/2}" cy="${cap+h/2+4}" r="23" fill="#fff"/><path d="m${cx+W/2-10} ${cap+h/2+5} 7 7 14-15" fill="none" stroke="#1f6b41" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`)}
+ if(o.ring!=null)s+=`<rect x="${cx-4}" y="${cap+rim+o.ring*pit-g/2-1.500}" width="${W+8}" height="${pit+3}" rx="9" fill="none" stroke="#fff" stroke-width="6"/><rect x="${cx-4}" y="${cap+rim+o.ring*pit-g/2-1.500}" width="${W+8}" height="${pit+3}" rx="9" fill="none" stroke="#1f6b41" stroke-width="3.500"/>`;
+ tower.g={pit,top:cap+rim-g/2,H:T,W:W+nx};return`<svg class="twr" width="${W+nx+6}" height="${T}" viewBox="0 0 ${W+nx+6} ${T}">${s}</svg>`};
+// the four schemes
+const every=()=>'E',stag=(l,p)=>p%2==[0,0,1,1][l%4]?'E':'',levels2=l=>l%2?'':'E',bottom=n=>l=>l<LV-n?'E':'';
+const count=(f,L=LV)=>{const n={};for(let l=0;l<L;l++)for(let p=0;p<PT;p++){const v=f(l,p);if(v)n[v]=(n[v]||0)+1}return n},sum=o=>Object.values(o).reduce((a,b)=>a+b,0);
+// sharing: a list of [letter, levels] from the top down; by side; one after another
+const byLevel=a=>{const r=a.flatMap(([v,n])=>Array(n).fill(v));return l=>r[l]},bySide=a=>(l,p)=>a[p],byTurn=a=>(l,p)=>a[(l*PT+p)%a.length];
+// shares k varieties over n towers in whole levels: whole towers first, then what is left fills the last ones in order
+const shareOut=(vs,n)=>{const all=n*LV,q=vs.map((v,i)=>Math.floor(all/vs.length)+(i<all%vs.length?1:0)),T=[],left=vs.map((v,i)=>[v,q[i]]);for(const x of left)while(x[1]>=LV){T.push([[x[0],LV]]);x[1]-=LV}let cur=[],room=LV;for(const x of left)while(x[1]){const k=Math.min(room,x[1]);cur.push([x[0],k]);x[1]-=k;room-=k;if(!room){T.push(cur);cur=[];room=LV}}if(cur.length)T.push(cur);return T};
+// the crate from above, lying: 24 in across, 16 in deep. pl = [[x in, y in, letter]], S = px an inch
+const FL={P:{n:'StoX Pink',c:'#dfa9ae',ph:'stoxpink'},R:{n:'StoX Deep Rose',c:'#b5607a',ph:'stoxrose'},S:{n:'StoX Silver',c:'#d9d3e4',ph:'stoxsilver'},F:{n:'Sunflower',c:'#dfbf62',ph:'sunfill'},N:{n:'Snapdragon',c:'#cf8a86',ph:'cannes'},L:{n:'Lisianthus',c:'#b79cc9',ph:'solo'}};
+const grid=(nx,ny,gap,f)=>{const a=[],x0=(24-(nx-1)*gap)/2,y0=(16-(ny-1)*gap)/2;for(let j=0;j<ny;j++)for(let i=0;i<nx;i++)a.push([x0+i*gap,y0+j*gap,f(i,j)]);return a};
+const crate=(pl,S,o={})=>{const w=24*S,h=16*S,m=o.dim?46:2,r=(o.r||1.45)*S,wall=.55*S;let s=`<rect x="${m}" y="${m}" width="${w}" height="${h}" rx="${.7*S}" fill="#c9b48f"/><rect x="${m+wall}" y="${m+wall}" width="${w-2*wall}" height="${h-2*wall}" rx="${.5*S}" fill="${o.bw?'#fff':DK}"/>`;
+ for(const[x,y,v]of pl){const k=(o.k&&o.k[v])||1,q=r*k;s+=`<rect x="${m+x*S-q}" y="${m+y*S-q}" width="${2*q}" height="${2*q}" rx="${q*.46}" fill="${FL[v].c}"/>`+(o.let?`<text x="${m+x*S}" y="${m+y*S+.5}" font-size="${o.let}" font-weight="660" text-anchor="middle" dominant-baseline="central" fill="#13241c">${o.nm?o.nm[v]:v}</text>`:'')}
+ if(o.dim){const t=(x,y,z,a='middle')=>`<text x="${x}" y="${y}" font-size="16" font-weight="640" text-anchor="${a}" dominant-baseline="central" fill="#13241c">${z}</text>`,ln=d=>`<path d="${d}" fill="none" stroke="#13241c" stroke-width="1.600" stroke-linecap="round" stroke-linejoin="round"/>`,X0=m,X1=m+w,Y0=m,Y1=m+h,a=pl[0],b=pl[1];
+  s+=ln(`M${X0} 20H${(X0+X1)/2-30}M${(X0+X1)/2+30} 20H${X1}M${X0+6} 15L${X0} 20L${X0+6} 25M${X1-6} 15L${X1} 20L${X1-6} 25`)+t((X0+X1)/2,20,'24 in')+ln(`M20 ${Y0}V${(Y0+Y1)/2-16}M20 ${(Y0+Y1)/2+16}V${Y1}M15 ${Y0+6}L20 ${Y0}L25 ${Y0+6}M15 ${Y1-6}L20 ${Y1}L25 ${Y1-6}`)+t(20,(Y0+Y1)/2,'16 in')}
+ return`<svg class="twr" width="${w+2*m}" height="${h+2*m}" viewBox="0 0 ${w+2*m} ${h+2*m}">${s}</svg>`};
+const GRN='#1f6b41',stp=(v,p)=>`<span class="st4"><i${p?' data-p':''}>−</i><b>${v}</b><i${p?' data-p':''}>+</i></span>`;
+const phone=h=>`<div class="ph1x">${h}</div>`,hd9=(t,s)=>`<div class="hd9"><span class="bk1" data-p>${ico('l',22,'#13241c',2.4)}</span><div><b>${t}</b><small>${s}</small></div></div>`;
+const navb=(on='Plan')=>`<div class="nav1"><b>Little River</b>${['Today','Plan','Nursery','Houses & fields','Harvest','Crops'].map(t=>`<span class="${t==on?'on':''}">${t}</span>`).join('')}<span class="g1"></span><span>${ico('find',18)}Find</span><span style="color:#1f6b41">${ico('tick',17,GRN,3)}Saved</span></div>`;
