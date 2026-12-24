@@ -27,5 +27,5 @@ for mm in range(6,17):
         if size: im=im.resize(size,Image.LANCZOS)
         im.save(f'{H}/stems/{n}.webp',quality=q,method=6,alpha_quality=90)
     save(mixd,f'w{mm:02d}',84)
-    S=Image.fromarray(np.clip(mixd,0,255).astype(np.uint8),'RGBA').filter(ImageFilter.GaussianBlur(11)); s=np.array(S).astype(np.float32); fog=np.array([238,243,234]); k=.44; s[...,:3]=s[...,:3]*(1-k)+fog*k*s[...,3:4]/255; save(s,f's{mm:02d}',80,(w//3,h//3))
+    S=Image.fromarray(np.clip(mixd,0,255).astype(np.uint8),'RGBA').filter(ImageFilter.GaussianBlur(7)); s=np.array(S).astype(np.float32); fog=np.array([238,243,234]); k=.42; s[...,:3]=s[...,:3]*(1-k)+fog*k*s[...,3:4]/255; save(s,f's{mm:02d}',80,(w//3,h//3))
 json.dump({'pxPerInch':PI,'size':[w,h],'stem':out},open(H+'/stems/sizes.json','w')); print(out); print({m:round(out[m][0]/PI*25.4,2) for m in out})
