@@ -36,7 +36,7 @@ December 23, 2026, 9:55 pm. All drawings together: branch `design/all-together`.
 | Putting off a job | `library/rating-board-3/round-3/pd2.webp` | Drawn again, simpler | His word |
 | Nursery, whole page: this week, benches, live trays, supplies, set-up | the same | Drawn, **before the January 18 sowing** | His word |
 | Full-screen tray on the phone | `library/rating-board-3/tray/` | **Kept** | Build with the Nursery |
-| Seeds, whole page, and seed orders | the same | Drawn | His word |
+| Seeds, whole page, and seed orders | branch `design/nursery-seeds-tasks-round-1` | **Kept** (9:52 pm) | #1300, after #1261 and #1282 |
 | Seed count, by hand and by voice | `library/rating-board-3/count/` | **Kept** | #1261, #1262 |
 | The farm walk | branch `design/walk-round-12` | Last polish drawn; a page to press | He tries it on his phone |
 | The chef's way through, orders, chef inbox, invoices | `chef-orders/`, `billing-check/` kept; branch `design/chef-and-orders-round-1` | Drawn. Nothing changes before the kitchen meeting on December 26 | His word |
