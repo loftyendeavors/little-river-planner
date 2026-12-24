@@ -75,3 +75,10 @@ Also 9:16 pm: "something smoother for motion please".
 
 ## Added 9:31 pm: "there should be an affirmative action button when changing settings to committ rather than just relying on a back button or getting out of the interface"
 Settings and set-up forms: changes gather, one green key saves them and names what it saves, a white Cancel beside it. Leaving with changes waiting asks once. Work in the plan (ticks, moves, dates) saves itself, with Undo.
+
+## Added 10:02 pm: "scout can be annoying so needs to be super easy to silence"
+One press silences Scout, anywhere, at once, mid-word: the same key in the same place every time, on Scout's bar and head. Silent means: no voice, no offers, no lines that appear by themselves, no dots; the pale figures in fields go too. Scout still answers when pressed. It stays silent until he presses again, on every device, never asks "are you sure" and never comes back by itself. Three things are apart: Scout's voice, Scout's offers, and Scout switched off as a feature. Safety alarms are the planner's, not Scout's, and still sound. By default Scout speaks first at most once a day.
+The bar's fourth word: "Growing" is doubted, "Care" refused (10:03 pm), it need not be one word. Going on with **Houses & fields** ("Fields" on a farm with no house; "Houses" on the phone's bar), in the order Today, Plan, Nursery, Houses & fields, Harvest, Crops. Growing is the fallback.
+
+## Added 10:11 pm: "clear useful data that generates actionable insight is our goal, no wordy explanations either"
+Every figure on a page has to change what he does next: show the figure, what it means against what he wants (plan, range, last time), and the one press that acts on it. If nobody would do anything different, it goes. No sentence that explains the screen.
