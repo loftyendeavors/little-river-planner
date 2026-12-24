@@ -1,6 +1,6 @@
 # Step 1, sixth try: C, refined
 
-December 24, 2026. **Sent to him; not answered yet.** `map-r4-1f-planted-bed.webp`. Front Field North, July 8.
+December 24, 2026. **Answered 11:15 am: "C2 is good, but I still want more polish on how rows are represented". Next: `../step-1-round-7`.** `map-r4-1f-planted-bed.webp`. Front Field North, July 8.
 
 His words on the fifth try (11:08 am): "your pick on beds is getting closer, keep iterating that". So C stands as the base: round photo set into the end of a pill bed, the film's green, real rows.
 
