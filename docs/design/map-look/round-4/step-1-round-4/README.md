@@ -1,6 +1,6 @@
 # Step 1, fourth try: icons above the beds
 
-December 24, 2026. **Sent to him; not answered yet.** `map-r4-1d-planted-bed.webp`. Front Field North, July 8. Two pictures, only the green differs: A the film's, B leaf green (recommended).
+December 24, 2026. **Answered 10:34 am: "I like A better of the two"; asked for round photos and a longer round. Next: `../step-1-round-5`.** `map-r4-1d-planted-bed.webp`. Front Field North, July 8. Two pictures, only the green differs: A the film's, B leaf green (recommended).
 
 His words: on the third try (10:27 am) "you are heading the right direciton, keep iterating, we need to figure this out"; then (10:28 am) "can we have icons above the beds or next to the beds that align with them and still look clean and professional?"
 
