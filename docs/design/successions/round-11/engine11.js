@@ -24,13 +24,13 @@ const cost=(C,S,L)=>{const w=give(C,L),on=asked(S);let c=0;for(let i=0;i<WN;i++)
 const clash=(C,s,L)=>{const r=rec(C,s);return!r||L.some(q=>{if(q==s||q.id==s.id||q.bed!=s.bed)return false;const C2=q.c==C.id?C:cropOf(C.F,q.c),x=rec(C2,q);return x&&r.a<=x.z&&x.a<=r.z&&!(q.own&&s.own&&q.day==s.day)})};
 const CC=new Map(),cropOf=(F,id)=>{let c=CC.get(id);if(!c)CC.set(id,c=mkCrop(F,id));return c};
 // the planner's answer: his own plantings may go in on another day in their bed, open beds are added, until no change is better. hand: stays as he set it
-const propose=(C,S,L0,o={})=>{const off=new Set(o.off||[]);let best=null;const wkday=d=>(d-W0)%7==0;
- const step=L=>{let c=cost(C,S,L);for(let g=0;g<40;g++){let b=c-1e-6,to=null;const used=new Set(L.map(s=>s.bed)),tryy=M=>{const k=cost(C,S,M);if(k<b){b=k;to=M}};
-   L.forEach((s,i)=>{if(s.hand)return;bedDays(C,s.bed,s.v).forEach(d=>{if((wkday(d)||d==s.was)&&d!=s.day){const n={...s,day:d};if(!clash(C,n,L))tryy(L.map((q,j)=>j==i?n:q))}});if(!s.own)tryy(L.filter((_,j)=>j!=i))});
+const propose=(C,S,L0,o={})=>{const off=new Set(o.off||[]);let best=null;const wkday=d=>(d-W0)%7==0,was=o.calm&&new Map(L0.map(s=>[s.id,s.day])),cost_=was?(C,S,L)=>cost(C,S,L)+L.reduce((n,s)=>n+(was.get(s.id)!=s.day?1.1:0),0):cost;
+ const step=L=>{let c=cost_(C,S,L);for(let g=0;g<40;g++){let b=c-1e-6,to=null;const used=new Set(L.map(s=>s.bed)),tryy=M=>{const k=cost_(C,S,M);if(k<b){b=k;to=M}};
+   L.forEach((s,i)=>{if(s.hand)return;bedDays(C,s.bed,s.v).forEach(d=>{if((wkday(d)||d==s.was)&&d!=s.day){const n={...s,day:d};if(!clash(C,n,L))tryy(L.map((q,j)=>j==i?n:q))}});if(!s.own&&!o.calm)tryy(L.filter((_,j)=>j!=i))});
    if(!o.noNew)C.F.beds.forEach(b=>{if(used.has(b.k)||off.has(b.k)||b.l>60)return;bedDays(C,b.k,C.v0).forEach(d=>{if(wkday(d))tryy([...L,{id:'n'+b.k,c:C.id,bed:b.k,v:C.v0,day:d}])})});
    if(!to)break;L=to;c=b}return[c,L]};
- for(const st of[L0,L0.map(s=>s.hand||!s.own?s:{...s,day:s.was})]){const r=step(st.filter(s=>s.own||s.hand));if(!best||r[0]<best[0])best=r}
- for(let i=0;i<best[1].length;i++){const s=best[1][i];if(s.own||s.hand)continue;const r=step(best[1].filter(q=>q!=s));if(r[0]<best[0]-1e-6){best=r;i=-1}}
+ for(const st of o.calm?[L0]:[L0,L0.map(s=>s.hand||!s.own?s:{...s,day:s.was})]){const r=step(o.calm?st:st.filter(s=>s.own||s.hand));if(!best||r[0]<best[0])best=r}
+ for(let i=0;i<best[1].length&&!o.calm;i++){const s=best[1][i];if(s.own||s.hand)continue;const r=step(best[1].filter(q=>q!=s));if(r[0]<best[0]-1e-6){best=r;i=-1}}
  return sortL(best[1])};
 const sortL=L=>L.slice().sort((a,b)=>a.day-b.day||a.bed.localeCompare(b.bed));
 // what he picks today and what is asked by default: his usual week, from his first picking to his last
@@ -41,7 +41,7 @@ const pickLen=C=>{const T=Tv(C,C.v0),d=Object.keys(T)[40];return Math.max(1,Math
 const chain=(C,k,L,from=S0)=>{const o=[],T=Tv(C,C.v0),D=bedDays(C,k,C.v0);let t=from;for(;;){const d=D.find(x=>x>=t&&!clash(C,{id:'c'+x,c:C.id,bed:k,v:C.v0,day:x},L));if(d==null||T[d][2]>S9)break;o.push({id:'c'+k+d,c:C.id,bed:k,v:C.v0,day:d,hand:1});t=T[d][3]+1}return o};
 const KIND={
  week:(C,U)=>{const S={...U,kind:'week'};return{S,L:propose(C,S,C.own)}},
- big:(C,U)=>{const p=pickLen(C),rest=U.rest||2,S={...U,want:U.big||sized(U,U.want*2),kind:'big',rest,on:[]};for(let i=wkOf(U.first);i<=wkOf(U.last);i+=p+rest)for(let j=0;j<p&&WK(i+j)<=U.last;j++)S.on.push(i+j);return{S,L:propose(C,S,C.own)}},
+ big:(C,U)=>{const p=pickLen(C),rest=U.rest||2,S={...U,want:U.big||sized(U,U.want*2),kind:'big',rest,on:[]};for(let i=wkOf(U.first);i<=wkOf(U.last);i+=p+rest)if(WK(i+p-1)<=U.last+14&&i+p<=WN){for(let j=0;j<p;j++)S.on.push(i+j);S.last=Math.max(S.first+7,WK(i+p-1))}return{S,L:propose(C,S,C.own)}},
  bed:(C,U)=>{const fix=C.own.map(s=>({...s,hand:1}));let b=null;C.F.beds.forEach(q=>{if(U.bed&&U.bed!=q.k||q.l>60)return;const L=chain(C,q.k,fix),u=L.reduce((n,s)=>n+rec(C,s).u,0),v=L.length*1e4+(q.l<=20?1e3:0)+u;if(L.length&&(!b||v>b.v))b={v,L,k:q.k}});const S={...U,kind:'bed',bed:b?b.k:null};return{S,L:sortL([...fix,...(b?b.L:[])])}},
  day:(C,U)=>{const w=give(C,C.own);let i=U.day!=null?wkOf(U.day):-1;if(i<0){for(let j=wkOf(U.first);j<=wkOf(U.last)&&i<0;j++)if(w[j]<U.want*.12&&(w[j+1]||0)<U.want*.12)i=j+1;if(i<0)i=Math.round((wkOf(U.first)+wkOf(U.last))/2)}const S={...U,want:U.big||sized(U,U.want*3),kind:'day',day:WK(i),on:[i]},T={...S,first:WK(i),last:WK(i)};return{S:T,L:propose(C,T,C.own.map(s=>({...s,hand:1})))}}};
 // ground: open stretches with his sowings on the page in them
