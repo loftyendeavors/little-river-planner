@@ -56,3 +56,4 @@ button:focus-visible,[data-a]:focus-visible{outline:2.5px solid var(--gr);outlin
 .g0.on,.gp:hover .g0.on{fill:#1f6b41}
 
 .tip{position:absolute;pointer-events:none;height:34px;border-radius:99px;background:#fff;box-shadow:0 2px 4px #0e24172e,0 8px 20px #0e241733;padding:0 15px;font:620 15px/34px "IS";white-space:nowrap;z-index:6}
+.kg{grid-template-rows:1.18fr .82fr}.kp .kd svg{margin-top:8px}.kp .kd{justify-content:center}
