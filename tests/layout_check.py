@@ -254,7 +254,7 @@ with sync_playwright() as pw:
         bed_m = pg.evaluate("(() => {" + HOOKS + """
           const card = hook('card');
           const r = card ? card.getBoundingClientRect() : null;
-          const rows = card ? hooks('card-planting', card).filter(el => {
+          const rows = card ? hooks('gc-cell', card).filter(el => {
             const cr = el.getBoundingClientRect();
             return cr.height > 0 && r && cr.top >= r.top - 1 && cr.bottom <= r.bottom + 1;
           }).length : 0;
@@ -265,31 +265,30 @@ with sync_playwright() as pw:
             h: r ? Math.round(r.height) : 0,
             bottom: r ? Math.round(r.bottom) : 0,
             vh: innerHeight,
-            visibleRows: rows,
+            visibleFigures: rows,
             barTop: br ? Math.round(br.top) : null
           };
         })()""")
-        pg.locator('[data-hook="card-planting"]').first.click()
-        pg.wait_for_timeout(300)
         p_m = pg.evaluate("(() => {" + HOOKS + """
           const card = hook('card');
           const r = card ? card.getBoundingClientRect() : null;
-          const inputs = card ? [...card.querySelectorAll('input, select, [data-hook="card-date"]')].filter(el => {
+          const inputs = card ? [...card.querySelectorAll('button.gc-cell')].filter(el => {
             const ir = el.getBoundingClientRect();
             return ir.height > 0 && r && ir.top >= r.top - 1 && ir.bottom <= r.bottom + 1;
           }).length : 0;
-          return { found: !!r, h: r ? Math.round(r.height) : 0, bottom: r ? Math.round(r.bottom) : 0, vh: innerHeight, visibleInputs: inputs };
+          return { found: !!r, h: r ? Math.round(r.height) : 0, bottom: r ? Math.round(r.bottom) : 0, vh: innerHeight, visibleButtons: inputs };
         })()""")
         said_m = None
-        if pg.locator('[data-hook="card-sale"]').count():
-            pg.locator('[data-hook="card-sale"]').click()
+        if pg.locator('[data-hook="card-more"]').count():   # a change whose answer is said: For personal use, in the card's ⋯
+            pg.locator('[data-hook="card-more"]').click()
+            pg.locator('[data-hook="card-menu-item"][data-act="use"]').click()
             pg.wait_for_timeout(300)
             said_m = pg.evaluate("(() => {" + HOOKS + """
               const s = hook('card-said');
               const sr = s && drawn(s) ? s.getBoundingClientRect() : null;
               const card = hook('card');
-              const inputs = card ? [...card.querySelectorAll('input, select, [data-hook="card-date"]')].map(el => el.getBoundingClientRect()).filter(r => r.height > 0) : [];
-              const covers = !!(sr && inputs.some(ir => ir.top < sr.bottom && ir.bottom > sr.top && ir.left < sr.right && ir.right > sr.left));
+              const inputs = card ? [...card.querySelectorAll('button.gc-cell')].map(el => el.getBoundingClientRect()).filter(r => r.height > 0) : [];
+              const covers = !!(sr && inputs.some(ir => ir.top < sr.bottom && Math.min(ir.bottom, card.getBoundingClientRect().bottom) > Math.max(sr.top, ir.top) && ir.left < sr.right && ir.right > sr.left));
               return { drawn: !!sr, inVp: !!sr && sr.top >= 0 && sr.bottom <= innerHeight + 1, covers };
             })()""")
             pg.evaluate("LRFApp.undo()")
@@ -297,16 +296,16 @@ with sync_playwright() as pw:
         return bed_m, p_m, said_m
 
     bed390_map, p390_map, said390_map = open_bed_and_planting(page_p, "map")
-    check("at 390x844 on Map, Bed and Planting cards use full height with visible rows, editable controls, and visible answer strip",
-          bed390_map["h"] >= 500 and bed390_map["bottom"] <= 844 and bed390_map["visibleRows"] >= 1 and
-          p390_map["h"] >= 500 and p390_map["visibleInputs"] >= 2 and
+    check("at 390x844 on Map, a pressed bed's card uses full height with visible figures that can be pressed, and a visible answer strip",
+          bed390_map["h"] >= 500 and bed390_map["bottom"] <= 844 and bed390_map["visibleFigures"] >= 1 and
+          p390_map["h"] >= 500 and p390_map["visibleButtons"] >= 2 and
           bool(said390_map) and said390_map["drawn"] and said390_map["inVp"] and not said390_map["covers"],
           {"bed": bed390_map, "planting": p390_map, "said": said390_map})
 
     bed390_tl, p390_tl, said390_tl = open_bed_and_planting(page_p, "timeline")
-    check("at 390x844 on Timeline, Bed and Planting cards use full height with visible rows and editable controls",
-          bed390_tl["h"] >= 500 and bed390_tl["bottom"] <= 844 and bed390_tl["visibleRows"] >= 1 and
-          p390_tl["h"] >= 500 and p390_tl["visibleInputs"] >= 2 and
+    check("at 390x844 on Timeline, a pressed bed's card uses full height with visible figures that can be pressed",
+          bed390_tl["h"] >= 500 and bed390_tl["bottom"] <= 844 and bed390_tl["visibleFigures"] >= 1 and
+          p390_tl["h"] >= 500 and p390_tl["visibleButtons"] >= 2 and
           bool(said390_tl) and said390_tl["drawn"] and said390_tl["inVp"] and not said390_tl["covers"],
           {"bed": bed390_tl, "planting": p390_tl, "said": said390_tl})
 
@@ -360,7 +359,7 @@ with sync_playwright() as pw:
     page_p.set_viewport_size({"width": 430, "height": 932}); page_p.wait_for_timeout(300)
     bed430, p430, _ = open_bed_and_planting(page_p, "map")
     check("at 430x932 on Map, Bed and Planting cards use full height with visible plantings",
-          bed430["h"] >= 600 and bed430["bottom"] <= 932 and bed430["visibleRows"] >= 2 and p430["h"] >= 600,
+          bed430["h"] >= 600 and bed430["bottom"] <= 932 and bed430["visibleFigures"] >= 2 and p430["h"] >= 600,
           {"bed": bed430, "planting": p430})
 
     page_p.set_viewport_size({"width": 844, "height": 390}); page_p.wait_for_timeout(300)

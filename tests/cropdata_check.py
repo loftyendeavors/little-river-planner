@@ -394,8 +394,8 @@ def main():
         # ── a planting's card opens its crop, and the page goes back to the card ──
         pid = page.evaluate("id => LRFApp.state.plan.plantings.find(p => p.cropId === id && LRFApp.state.engine.envOf(LRFApp.state.engine.bedOf(p.bedId)) === 'heated').id", tomato)
         page.evaluate("id => { LRFApp.setView('map'); LRFApp.select({ type: 'planting', id }); }", pid)
-        page.wait_for_selector('[data-hook="card-crop-data"]')
-        page.click('[data-hook="card-crop-data"]')
+        page.click('[data-hook="card-more"]')
+        page.click('[data-hook="card-menu-item"][data-act="data"]')
         settle()
         here = page.evaluate("() => [LRFApp.state.view, LRFCropView.state.cur, (document.querySelector('#cdSheet .here') || { dataset: {} }).dataset.place]")
         check('a planting’s card opens its crop, at the place it grows in', here == ['assume', tomato, 'heated'], here)

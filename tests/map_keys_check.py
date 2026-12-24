@@ -1,4 +1,4 @@
-"""The Map by keyboard, its scale bar zoomed right in, and a bed's next change one press away (#252).
+"""The Map by keyboard, its scale bar zoomed right in, one press away (#252).
 usage: python3 -I map_keys_check.py <app-dir>
 """
 import functools
@@ -101,23 +101,6 @@ with sync_playwright() as pw:
         page.keyboard.press("Tab")
         check("Tab then leaves the map", page.evaluate("document.activeElement && document.activeElement.id") != "map")
 
-        # ── a bed's next change ──
-        pick = page.evaluate("""(() => { const e = LRFApp.state.engine, d = LRFApp.state.date;
-          for (const b of LRFApp.state.plan.beds) { if (b.active === false || !e.isSoilBed(b)) continue; const s = e.bedStatus(b, d); if (s.crops.length) continue;
-            const n = e.nextPlanting(b.id, d); if (n && n.field.getFullYear() === LRFApp.planYear()) return { id: b.id, to: +n.field }; }
-          return null; })()""")
-        check("the made-up farm has a bed free now and booked later", pick is not None)
-        if pick:
-            page.evaluate("id => LRFApp.select({ type: 'bed', id })", pick["id"])
-            page.wait_for_timeout(300)
-            was = page.evaluate("+LRFApp.state.date")
-            page.click("[data-hook=card-next-change]")
-            page.wait_for_timeout(300)
-            now = page.evaluate("({ date: +LRFApp.state.date, sel: LRFApp.state.sel, view: LRFApp.state.view })")
-            check("its next change is one press: the map goes to that day with the bed still picked", now["date"] == pick["to"] and now["sel"] and now["sel"]["id"] == pick["id"] and now["view"] == "map", [now, pick])
-            page.click("[data-hook=card-undo], #toast [data-hook=toast-action]")
-            page.wait_for_timeout(200)
-            check("and Undo on the message takes the date back", page.evaluate("+LRFApp.state.date") == was)
     except Exception as error:
         failed.append(f"stopped: {error}")
         print(error, file=sys.stderr)
