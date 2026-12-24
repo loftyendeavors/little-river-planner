@@ -1,0 +1,6 @@
+.fcg{display:grid;grid-template-columns:minmax(0,1fr) 806px 60px 116px;column-gap:16px;align-items:center;white-space:nowrap}
+.rw.fcg{column-gap:16px}.rw.fcg>svg{position:relative;z-index:1}
+.sd{display:grid;grid-template-rows:repeat(3,1fr);gap:12px;min-height:0}
+.full .seg{width:100%}.full .seg a{flex:1;text-align:center}
+.cf.up{flex-wrap:wrap}.cf.up p{flex:1 0 100%}.cf.up .k{flex:1}
+.pop{box-shadow:0 8px 28px #13241c44}
