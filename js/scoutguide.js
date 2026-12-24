@@ -362,6 +362,7 @@
     const left = [later ? `${later} left for later` : '', open ? `${open} not asked` : ''].filter(Boolean).join(', ');
     const lead = join(said, stopped ? 'We’ll stop there.' : 'That’s everything.'), ask = `${done} job${done === 1 ? '' : 's'} done${left ? ', ' + left : ''}.`;
     show(lead, ask, { yes: 'Close' });
+    el.count.textContent = '';
     say(join(lead, ask), () => {
       mode('ended');
       run.timer = setTimeout(close, 2500);
@@ -595,6 +596,7 @@
           } catch { /* she offers again after a reload */ }
         }
         S.render();
+        document.querySelector('.sg-line')?.scrollIntoView({ block: 'center' });
       }
     });
   }
