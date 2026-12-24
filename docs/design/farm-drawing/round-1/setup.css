@@ -25,3 +25,4 @@
 .nud{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.nud span{height:56px;border-radius:16px;background:#fff;display:grid;place-items:center}
 .pin2{height:56px;border-radius:16px;background:#fff;box-shadow:inset 0 0 0 2px var(--gr);display:flex;align-items:center;padding:0 16px;font:600 18px/22px "IS"}.pin2 small{font:500 16px "IS";color:var(--mut);margin-left:auto}
 .g2>.clm,.g3>.clm{min-width:0}.g3{gap:28.5px}
+.spn>div>.str:nth-child(2){border-top:0}
