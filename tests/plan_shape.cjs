@@ -1259,6 +1259,7 @@
     'plantings[].workflow.history[].traySlot.medium': 'text',
     'plantings[].workflow.history[].traySlot.rows': 'number',
     'plantings[].workflow.history[].traySlot.shared': 'bool',
+    'plantings[].workflow.history[].traySlot.keep': 'bool',
     'plantings[].workflow.history[].traySlot.to': 'number',
     'plantings[].workflow.seedUse': 'lines kept',
     'plantings[].workflow.seedUse[]': 'object',
