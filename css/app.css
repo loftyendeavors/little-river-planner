@@ -1233,42 +1233,12 @@ body[data-view="sow"] .view-sow { background: var(--paper); }
 .sw-wrap .bn { margin-top: 12px; }
 .tk-top { display: flex; align-items: flex-end; gap: var(--space-16); flex-wrap: wrap; }
 .tk-top h2 { margin: 0; font: 700 var(--type-32)/1 var(--display); letter-spacing: -0.02em; }
-.tk-range { color: var(--muted); font-weight: 500; padding-bottom: var(--space-4); font-variant-numeric: tabular-nums; }
-.tk-date { margin: calc(-1 * var(--space-4)) 0 calc(-1 * var(--space-4)) calc(-1 * var(--space-8)); border: 0; background: none; padding: var(--space-4) var(--space-8); border-radius: var(--corner-8); display: inline-flex; align-items: center; gap: var(--space-4); font-weight: 600; color: var(--ink) !important; transition: background var(--speed-press) var(--ease); }
-.tk-date:hover, .tk-wk-date:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); }
 .tk-caret { width: 10px; height: 10px; color: var(--muted); fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .tk-quiet { margin-left: auto; }
-.tk-week { background: var(--raised); border-radius: var(--corner-20); box-shadow: var(--tk-card); padding: var(--space-12) var(--space-12) var(--space-8); display: flex; flex-direction: column; gap: var(--space-4); touch-action: pan-y; }
-.tk-wk-head { display: flex; align-items: center; gap: var(--space-8); padding: 0 2px 0 var(--space-8); }
-.tk-wk-date { margin: 0 auto 0 -8px; border: 0; background: none; padding: 0 var(--space-8); border-radius: var(--corner-12); display: inline-flex; align-items: center; gap: var(--space-8); font: 700 var(--type-24)/30px var(--display) !important; letter-spacing: -0.015em; font-variant-numeric: tabular-nums; white-space: nowrap; transition: background var(--speed-press) var(--ease); }
-.tk-wk-date .slim { display: none; }
-.tk-wk-date .tk-caret { width: 11px; height: 11px; margin-top: 2px; }
-.tk-today { animation: tk-rise var(--speed-move) var(--ease); }
-.tk-step { display: flex; gap: 2px; }
-.tk-step button { width: 30px; height: 30px; border: 0; border-radius: var(--corner-pill); background: none; display: grid; place-items: center; transition: background var(--speed-press) var(--ease); }
-.tk-step button:hover { background: var(--tk-soft); }
-.tk-step svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.tk-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--space-4); }
-.tk-day { border: 0; background: none; border-radius: var(--corner-12); padding: var(--space-4); display: flex; flex-direction: column; align-items: center; gap: 2px; transition: background var(--speed-move) var(--ease); -webkit-tap-highlight-color: transparent; }
-.tk-day:hover { background: var(--tk-softer); }
-.tk-day small { font-size: var(--type-13); line-height: 14px; font-weight: 600; color: var(--muted); transition: color var(--speed-move) var(--ease); }
-.tk-day[aria-pressed="true"] small { color: var(--ink); }
-.tk-face { position: relative; width: 38px; height: 38px; display: grid; place-items: center; }
 .tk-ring { transform: rotate(-90deg); }
 .tk-ring circle { fill: none; stroke-width: 3.5; }
 .tk-ring .track { stroke: var(--tk-hair); }
 .tk-ring .fill { stroke: var(--tk-done); stroke-linecap: round; transition: stroke-dashoffset var(--speed-move) var(--ease), opacity var(--speed-move) var(--ease); }
-.tk-face .tk-ring { position: absolute; inset: 0; width: 100%; height: 100%; }
-.tk-face .tk-ring circle { stroke-width: 3; }
-.tk-face b { width: 30px; height: 30px; display: grid; place-items: center; border-radius: var(--corner-pill); font-size: var(--type-15); font-weight: 700; font-variant-numeric: tabular-nums; transition: background var(--speed-move) var(--ease), color var(--speed-move) var(--ease); }
-.tk-day.gone .tk-face b { color: var(--muted); font-weight: 600; }
-.tk-day[aria-pressed="true"] .tk-face b { background: var(--ink); color: var(--raised); }
-.tk-day.now .tk-face b { width: 27px; height: 27px; }
-.tk-day em { font-style: normal; min-height: 16px; font-size: var(--type-13); line-height: 16px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; transition: color var(--speed-move) var(--ease); }
-.tk-day[aria-pressed="true"] em { color: var(--ink); }
-.tk-day em.ok, .tk-day[aria-pressed="true"] em.ok { color: var(--tk-done); }
-.tk-tabs small { font-size: var(--type-13); font-weight: 600; margin-left: 5px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.tk-tabs { display: none; }
 .tk-lists { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-24); align-items: start; }
 .tk-list { background: var(--raised); border-radius: var(--corner-20); box-shadow: var(--tk-card); overflow: hidden; min-width: 0; }
 @supports (overflow: clip) { .tk-list { overflow: clip; } }   /* clip, not hidden, where the browser knows it: a hidden card holds the Late line's sticky head to itself (an older browser clips as before and does not pin it) */
@@ -1307,8 +1277,6 @@ body[data-view="sow"] .view-sow { background: var(--paper); }
 /* opened, the Late line is the head of what is being read: it stays at the top of the view while its rows are on screen, and folds from there */
 .tk-late.open .tk-late-head { position: sticky; top: 0; z-index: 2; background: var(--raised); box-shadow: 0 1px 0 var(--tk-hair); }
 /* what is late, beside today's figures and never read as one of them: an orange dot on a day or a tab, an orange word on the card and in the head */
-.tk-late-dot { display: inline-block; width: 6px; height: 6px; margin-left: var(--space-4); border-radius: var(--corner-pill); background: var(--tk-late); vertical-align: 2px; }
-.tk-range-late { border: 0; background: none; padding: 0; font: inherit; color: var(--tk-late) !important; font-weight: 600 !important; cursor: pointer; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--tk-late) 40%, transparent); text-underline-offset: 3px; }
 .tk-fig { white-space: nowrap; }
 .tk-late-jump { margin-left: auto; border: 0; background: none; padding: var(--space-4) var(--space-8); border-radius: var(--corner-8); min-height: var(--control-in); font-size: var(--type-13) !important; font-weight: 600 !important; color: var(--tk-late) !important; font-variant-numeric: tabular-nums; }
 @media (hover: hover) { .tk-late-jump:hover { background: color-mix(in srgb, var(--tk-late) 12%, var(--raised)); } }
@@ -1388,7 +1356,7 @@ body[data-view="sow"] .view-sow { background: var(--paper); }
 .tk-next { border: 0; background: var(--tk-soft); border-radius: var(--corner-pill); padding: var(--space-8) var(--space-12); font-size: var(--type-13) !important; font-weight: 600 !important; color: var(--ink) !important; }
 .tk-next:hover { background: color-mix(in srgb, var(--ink) 11%, var(--raised)); }
 .tk-missed { margin: 0; padding: var(--space-8) var(--space-16) var(--space-4); font-size: var(--type-13); color: var(--muted); }
-.tk-day:focus-visible, .tk-mode button:focus-visible, .tk-step button:focus-visible, .tk-today:focus-visible, .tk-date:focus-visible, .tk-wk-date:focus-visible, .tk-tick:focus-visible, .tk-words:focus-visible, .tk-cell:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.tk-tick:focus-visible, .tk-words:focus-visible, .tk-cell:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .tk-scrim { position: fixed; inset: 0; background: transparent; z-index: 60; }
 .tk-scrim[hidden], .tk-pop[hidden] { display: none; }
 .tk-pop { position: fixed; z-index: 61; width: 316px; background: var(--raised); color: var(--ink); border-radius: var(--corner-20); box-shadow: 0 2px 6px rgba(19, 36, 28, 0.08), 0 22px 60px rgba(19, 36, 28, 0.28); padding: var(--space-16); display: flex; flex-direction: column; gap: var(--space-12); font-size: var(--type-15); animation: tk-popin var(--speed-move) var(--ease); }
@@ -2256,23 +2224,7 @@ body.phone .view { display: none; }
 body.phone .view-sow { display: block; }
 body.phone .sw-wrap { gap: var(--space-12); }
 body.phone .tk-top { gap: 2px var(--space-8); align-items: center; }
-body.phone .tk-top h2 { font-size: var(--type-32); }
-body.phone .tk-range { order: 3; width: 100%; padding: 0; }
-body.phone .tk-week { padding: var(--space-8) var(--space-8) var(--space-4); border-radius: var(--corner-20); }
-body.phone .tk-wk-head { padding: 0 0 0 var(--space-4); gap: var(--space-4); }
-body.phone .tk-wk-date { font-size: var(--type-15) !important; letter-spacing: -0.02em; margin-left: calc(-1 * var(--space-4)); padding: 0 var(--space-4); }
-body.phone .tk-wk-date .wide, body.phone .tk-wk-date .tk-caret { display: none; }
-body.phone .tk-wk-date .slim { display: inline; }
-body.phone .tk-step { gap: 0; }
-body.phone .tk-step button { width: var(--control-phone); height: var(--control-phone); }
-body.phone .tk-days { gap: 2px; }
-body.phone .tk-day { padding: var(--space-4) 0; border-radius: var(--corner-12); }
-body.phone .tk-face { width: 36px; height: 36px; }
-body.phone .tk-face b { width: 28px; height: 28px; font-size: var(--type-15); }
-body.phone .tk-day.now .tk-face b { width: 26px; height: 26px; }
-body.phone .tk-tabs { display: flex; }
 body.phone .tk-lists { grid-template-columns: minmax(0, 1fr); }
-body.phone .tk-list.off { display: none; }
 body.phone .tk-list > header { padding: var(--space-12) var(--space-16) var(--space-4); }
 body.phone .tk-sec { padding: var(--space-12) var(--space-16) var(--space-4); }
 body.phone .tk-share { padding: 0 var(--space-16); }   /* a low tag: today's first row stays on the first screen of a small phone */
@@ -2309,8 +2261,7 @@ body.phone .tk-fill-head { display: block; padding: 0; }
 body.phone .tk-fill-sizes { display: block; padding: var(--space-4) 0 0; }
 body.phone .tk-late-trays, body.phone .tk-late-btn .tk-wd { display: none; }
 body.phone .tk-late-btn .tk-sec-n { white-space: nowrap; }
-body.phone .tk-range-late { min-height: var(--control-phone); margin: calc(var(--space-12) * -1) 0; }   /* 44 to press, standing over the line's own height rather than opening it */
-body.phone .tk-pick, body.phone .tk-date { position: relative; z-index: 1; }   /* the page's recording action, and the day's own button on a narrow phone where the figure wraps under it, keep their whole boxes where the late figure's 44 reaches under them */
+body.phone .tk-pick { position: relative; z-index: 1; }   /* the page's recording action, and the day's own button on a narrow phone where the figure wraps under it, keep their whole boxes where the late figure's 44 reaches under them */
 body.phone .tk-fill-head .tk-sec-name { margin-right: var(--space-8); }
 body.phone .tk-fill + .tk-sec { padding-top: var(--space-8); }
 body.phone .tk-share-more { display: none; }
@@ -2914,7 +2865,7 @@ dialog.find::backdrop { background: transparent; }
    This block is last in the sheet so that a part looks the same wherever a page's own rule dressed it differently. */
 
 /* A card rests on the page: the soft shadow, no border. A popup floats: the strong shadow. */
-.card, .tk-list, .tk-week { background: var(--raised); border-radius: var(--corner-20); box-shadow: var(--shadow-card); }
+.card, .tk-list { background: var(--raised); border-radius: var(--corner-20); box-shadow: var(--shadow-card); }
 .card.float, .tk-pop { background: var(--raised); border-radius: var(--corner-20); box-shadow: var(--shadow-float); }
 
 /* A row: a photograph 40 square, a name over one line of detail, one word at the right. */
@@ -2928,20 +2879,19 @@ dialog.find::backdrop { background: transparent; }
    any checkbox, in the page's own ink, which the rule near the head of this sheet gives. Said once, there. */
 
 /* Three buttons. Standard: bounded. Main: ink. Quiet: no edge, a soft ground under the pointer. */
-.btn, .tool-btn, .tl-tools > button, .tl-zoom > button, .tk-quiet, .tk-today, .tk-soft {
+.btn, .tool-btn, .tl-tools > button, .tl-zoom > button, .tk-quiet, .tk-soft {
   height: auto; min-height: var(--control); padding: 0 var(--space-12); border: 1px solid var(--line); border-radius: var(--corner-8);
   background: var(--raised); box-shadow: none; font: 600 var(--type-13) var(--body); color: var(--ink); }
-.btn:hover, .tool-btn:hover, .tl-tools > button:hover, .tl-zoom > button:hover, .tk-quiet:hover, .tk-today:hover, .tk-soft:hover { border-color: var(--ink-2); }
+.btn:hover, .tool-btn:hover, .tl-tools > button:hover, .tl-zoom > button:hover, .tk-quiet:hover, .tk-soft:hover { border-color: var(--ink-2); }
 .btn.primary, .btn.main, .tool-btn[aria-pressed="true"], .tl-tools > button[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
 .btn.danger { color: var(--bad); }
 .btn.quiet { border-color: transparent; background: none; color: var(--ink-2); }
 .btn.quiet:not(:disabled):hover { border-color: transparent; background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); }
-.btn.small, .inspector .btn, table .btn, .tk-list .tk-soft, .tk-pop .tk-soft, .tk-week .tk-today { min-height: var(--control-in); }
+.btn.small, .inspector .btn, table .btn, .tk-list .tk-soft, .tk-pop .tk-soft { min-height: var(--control-in); }
 /* the Timeline's tools are the page's: 32, as the Forecast's are (L3), and they keep to two lines at 1280 */
 .tl-tools > button, .tl-zoom > button { padding: 0 var(--space-8); }
 .tl-zoom .tl-step { width: var(--control); padding: 0; }
 .btn.small { padding: 0 var(--space-8); }
-.tk-step button { width: var(--control-in); height: var(--control-in); border-radius: var(--corner-8); }
 
 /* A link goes somewhere and is underlined: one look, wherever it stands (L3). It shows a view, a panel, a list or a card and
    changes nothing by itself. What changes the plan, takes a step back or starts a job ("Plan a series…") is a button, above. */
@@ -2949,15 +2899,12 @@ button.link, .link { padding: 0; border: 0; border-radius: 0; background: none; 
 button.link:hover, .link:hover { color: var(--ink); }
 
 /* One switch: bordered, the chosen side in ink. */
-.seg, .tk-mode, .tk-tabs { gap: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--corner-8); background: var(--raised); overflow: hidden; }
+.seg { gap: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--corner-8); background: var(--raised); overflow: hidden; }
 .seg { display: flex; }
-.tk-mode { display: inline-flex; }
-.seg button, .tk-mode button, .tk-tabs button { flex: 1 1 0; height: auto; min-height: calc(var(--control) - 2px); padding: 0 var(--space-8); border: 0; border-radius: 0; background: none; box-shadow: none; font-size: var(--type-13); font-weight: 600; color: var(--ink-2); }
-.tk-mode button { flex: none; padding: 0 var(--space-12); }
-.seg button + button, .tk-mode button + button, .tk-tabs button + button { border-left: 1px solid var(--line); }
-.seg button[aria-pressed="true"], .tk-mode button[aria-pressed="true"], .tk-tabs button[aria-selected="true"] { background: var(--ink); color: var(--surface); }
-.tk-tabs button[aria-selected="true"] small { color: inherit; opacity: 0.75; }
-.inspector .seg button, table .seg button, .tk-week .tk-mode button, .tk-list .seg button { min-height: calc(var(--control-in) - 2px); }
+.seg button { flex: 1 1 0; height: auto; min-height: calc(var(--control) - 2px); padding: 0 var(--space-8); border: 0; border-radius: 0; background: none; box-shadow: none; font-size: var(--type-13); font-weight: 600; color: var(--ink-2); }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
+.inspector .seg button, table .seg button, .tk-list .seg button { min-height: calc(var(--control-in) - 2px); }
 
 /* One filter pill. */
 .chip, .sd-filters select { min-height: var(--control); padding-block: 0; }
@@ -3013,8 +2960,7 @@ button.link:hover, .link:hover { color: var(--ink); }
 .wc-build ol { list-style: decimal; padding-left: var(--space-24); display: grid; gap: 2px; font-size: var(--type-13); color: var(--ink-2); }
 
 /* On a phone, what is pressed is 44 high. */
-body.phone .top .btn, body.phone .wk-full, body.phone .tk-quiet, body.phone .tk-today, body.phone .tk-soft { min-height: var(--control-phone); }
-body.phone .tk-mode button, body.phone .tk-tabs button { min-height: calc(var(--control-phone) - 2px); }
+body.phone .top .btn, body.phone .wk-full, body.phone .tk-quiet, body.phone .tk-soft { min-height: var(--control-phone); }
 body.phone .top { padding-block: var(--space-4); }   /* the header stays one short line round its 44 */
 
 /* ───────────────────────────── The frame (DESIGN.md, rule 1) ─────────────────────────────
@@ -3651,12 +3597,6 @@ body[data-view="water"] .work { grid-template-rows: minmax(0,1fr); }
   body:not(.phone) .top .views { min-width: 0; overflow-x: auto; }
   body:not(.phone) .top .brand, body:not(.phone) .top .top-actions { flex-shrink: 0; }
 }
-body.phone .tk-wk-head { flex-wrap: wrap; row-gap: var(--space-4); }
-body.phone .tk-wk-date { min-width: 0; min-height: var(--control-phone); }
-body.phone .tk-today { flex: none; padding-inline: var(--space-8); }
-body.phone .tk-mode { flex: none; }
-body.phone .tk-mode button { white-space: nowrap; padding: 0 var(--space-8); min-width: var(--control-phone); min-height: var(--control-phone); }
-body.phone .tk-tabs button { min-height: var(--control-phone); }
 body.phone #undoBtn, body.phone .tk-x, body.phone .tk-calhead button, body.phone .help-btn { min-width: var(--control-phone); min-height: var(--control-phone); }
 body.phone #undoBtn, body.phone .tk-x, body.phone .tk-calhead button { width: var(--control-phone); height: var(--control-phone); }
 body.phone .save-menu { height: auto; min-height: var(--control-phone); box-sizing: border-box; }
@@ -3664,12 +3604,11 @@ body.phone .save-menu .save-state, body.phone .save-open { min-height: var(--con
 body.phone .save-open { min-width: var(--control-phone); }
 body.phone .as-wrap { padding-top: var(--space-8); }
 body.phone .tk-pick { z-index: 2; }
-body.phone .tk-date { min-height: var(--control-phone); margin-block: calc(-1 * var(--space-8)); }
 body.phone .wf-board button, body.phone .wf-tools button, body.phone .wf-dashboard-head .btn, body.phone .wf-dashboard-head .seg button, body.phone .wf-more .btn, body.phone #leForm .seg button { min-height: var(--control-phone); }
 @media (pointer: coarse) {
-  .icon-btn, .tk-step button, .tk-x, .tk-calhead button, .card-cal-month .icon-btn { min-width: var(--control-phone); min-height: var(--control-phone); }
+  .icon-btn, .tk-x, .tk-calhead button, .card-cal-month .icon-btn { min-width: var(--control-phone); min-height: var(--control-phone); }
   .tk-cell, .card-cal-day { width: var(--control-phone); height: var(--control-phone); }
-  .tk-mode button, .tk-today, .tk-date, .wf-board .btn, .wf-dashboard-head .btn, .wf-dashboard-head .seg button, #leForm .seg button { min-height: var(--control-phone); }
+  .wf-board .btn, .wf-dashboard-head .btn, .wf-dashboard-head .seg button, #leForm .seg button { min-height: var(--control-phone); }
 }
 
 /* The whole season, tidied (Dec 9 2026): the page's head lines up with the wider table under it; the crop column wide enough
@@ -4155,9 +4094,7 @@ body[data-view="map"], body[data-view="timeline"] { background: var(--look-groun
 
 /* ── 7. second pass ── */
 /* every switch is the same switch: Tasks' Day / Week and its tabs, a picking pattern */
-.tk-mode, .tk-tabs { border: 0; background: var(--track); padding: var(--space-4); gap: 2px; border-radius: var(--corner-8); }
-.tk-mode button, .tk-tabs button { background: none; border: 0; border-radius: var(--corner-4); color: var(--ink-2); }
-.seg button[aria-pressed="true"], .tk-mode button[aria-pressed="true"], .tk-tabs button[aria-selected="true"], .ah-fit[aria-pressed="true"] {
+.seg button[aria-pressed="true"], .ah-fit[aria-pressed="true"] {
   background: var(--raised); color: var(--ink); border-color: transparent; box-shadow: 0 0 0 1px rgb(var(--ink-a) / 0.05), 0 1px 2px rgb(var(--ink-a) / 0.14), 0 3px 6px -2px rgb(var(--ink-a) / 0.12); }
 .seg button { white-space: nowrap; }
 .seg button small { display: inline; margin-left: 5px; }
@@ -4249,7 +4186,7 @@ body[data-view="map"]:has(#map:not(.on-photo)) { background: #c3d7c3; }
 }
 
 /* ── 11.2 the masthead: a page says its name once, at one size, and its figures under it ── */
-.as-head h2, .nu-head h2, #wkTitle, .wf-title h2, .su-head h2, .sd-title h2, .hv-head h2, #nuTitle {
+.as-head h2, .nu-head h2, .wf-title h2, .su-head h2, .sd-title h2, .hv-head h2, #nuTitle {
   font: 700 var(--type-24)/1.1 var(--display); letter-spacing: -0.034em; font-stretch: 100%;
 }
 .tr-wrap h3, .wf-board-head h3, .bn-head h3, .bn-edit h3, .su-main h3, .wf-block h3, .bn-sup h3 { font: 700 var(--type-18)/1.2 var(--display); letter-spacing: -0.022em; font-stretch: 100%; }
@@ -4265,7 +4202,7 @@ body[data-view="map"]:has(#map:not(.on-photo)) { background: #c3d7c3; }
 .bn-edit, .tr-plan { padding: 16px 18px 18px; }
 .bn-pools li { box-shadow: inset 0 0 0 1px var(--line-soft), inset 3px 0 0 var(--good); border-left: 0; padding: 10px 14px 10px 16px; }
 .bn-line { border: 0; border-radius: var(--corner-12); box-shadow: var(--shadow-rest); padding: 12px 16px; }
-.wf-board, .tk-list, .tk-week, .tk-upcoming { border-radius: var(--corner-20); box-shadow: var(--shadow-card); }
+.wf-board, .tk-list, .tk-upcoming { border-radius: var(--corner-20); box-shadow: var(--shadow-card); }
 
 /* ── 11.4 one table: quiet heads, rows that answer the pointer, boxes that wait until wanted ── */
 .as thead th, .sd thead th, .hv thead th, .bn-edit thead th, .tr-plan thead th, .bn-sup thead th, .tr-weeks thead th, .wf-grid-table thead th {
@@ -4340,7 +4277,7 @@ dialog, .dialog { border-radius: var(--corner-20); }
 @container page (min-width: 1400px) {
   .sw-wrap { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); column-gap: var(--space-24); align-items: start; }
   .sw-wrap > * { grid-column: 1; }
-  .sw-wrap > .tk-top, .sw-wrap > .tk-week { grid-column: 1 / -1; }
+  .sw-wrap > .tk-top, .sw-wrap > .cal-bar { grid-column: 1 / -1; }
   .sw-wrap > .tk-upcoming { grid-column: 2; grid-row: 3 / span 3; }
   /* beside the day's lists a coming week is two lines: its dates, then the nursery and the field side by side */
   .tk-upcoming > .tk-up-row, .tk-upcoming > header { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 14px; column-gap: var(--space-16); row-gap: var(--space-4); }
@@ -4554,8 +4491,6 @@ body[data-lib-shut]:not([data-layout]):not(.phone):not(.armed) { --lib-w: calc(3
 /* on a phone the plates stand closer to the edge and the switches' tracks are thinner, so a small phone shows Today's first job
    on its first screen */
 body.phone { --gap-plate: var(--space-4); }
-body.phone :is(.tk-mode, .tk-tabs) { padding: 1px; }
-.tk-mode button + button { border-left: 0; }
 /* where the brand has stepped down the build's number stands alone under the year, with no ground of its own */
 .top:is([data-brand="short"], [data-brand="cut"]) .build-chip { background: none; }
 /* the "?" among the Map's tools is as wide as it is high */
@@ -4607,7 +4542,6 @@ body.phone :is(.tk-mode, .tk-tabs) { padding: 1px; }
   .wf-work-sheet .dialog-actions, .wf-lab-sheet .dialog-actions { bottom: calc(-1 * var(--space-16)); margin-inline: calc(-1 * var(--space-16)); margin-bottom: calc(-1 * var(--space-16)); padding: var(--space-12) var(--space-16) var(--space-16); }
 }
 /* Tasks and phone: drop the stray divider in Nursery/Field switch and keep all phone controls at 44 px */
-.tk-tabs button + button { border-left: 0; }
 body.phone .first-run .btn, body.phone .tk-next, body.phone .tk-top > .btn,
 body.phone .pick-sheet :is(button, select, input:not([type="checkbox"])) { min-height: var(--control-phone); }
 body.phone .view-sow .wf-block { background: var(--raised); border-top: 0; border-radius: var(--corner-20); padding: var(--space-16); box-shadow: var(--shadow-card); }
@@ -4816,7 +4750,7 @@ button.tm-mini:hover, button.tm-mini:focus-visible { background: var(--surface);
 }
 
 /* ══ 15. The Nursery's Week page (Dec 15): the season, the week, its jobs beside the trays they fill, the benches ══
-   The bar and the list are Tasks' own parts (`.tk-week`, `.tk-list`), laid flat on the Nursery's one white sheet. */
+   The bar and the list are Tasks' own parts (js/calbar.js, `.tk-list`): the bar on a ground of its own, the list flat on the white sheet. */
 @media screen {
   .nu-tabs { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-12); margin: -6px 0 -6px var(--space-12); }   /* the tabs stand on the title's line and leave it where it is on every page */
   .nu-print { display: flex; flex-wrap: wrap; gap: var(--space-8); margin-left: auto; }
@@ -4860,20 +4794,7 @@ button.tm-mini:hover, button.tm-mini:focus-visible { background: var(--surface);
   .bn-reading[data-state="over"] i { background: var(--bad); }
   .bn-strip { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-4) var(--space-16); margin: var(--space-12) 0 0; font-size: var(--type-13); color: var(--muted); }
   /* the week and its controls stand on the sheet, level with the page's headings; the grey bar under them holds the seven days alone */
-  .view-trays .tk-week { margin-top: var(--space-16); padding: 0; border-radius: 0; background: none; box-shadow: none; }
-  .view-trays .tk-wk-head { padding: 0; }
-  .view-trays .tk-wk-date { margin-left: 0; padding-left: 0; }
   /* a day's jobs stand beside its date, in a tag so the two numbers are not read as one; the pair is centred under its weekday */
-  .view-trays .tk-days { margin-top: var(--space-8); padding: var(--space-4); border-radius: var(--corner-12); background: var(--look-ground); }
-  .view-trays .tk-day { flex-flow: row wrap; justify-content: center; gap: 0; padding: var(--space-8) 0 var(--space-4); border-radius: var(--corner-8); }
-  .view-trays .tk-day small { flex: 0 0 100%; text-align: center; }
-  .view-trays .tk-day .tk-face { width: 28px; height: 28px; margin-top: 1px; }
-  .view-trays .tk-day .tk-face b { width: 28px; height: 28px; }
-  .view-trays .tk-day.now .tk-face b { width: 24px; height: 24px; }
-  .view-trays .tk-face .tk-ring { inset: -2px; width: 32px; height: 32px; }
-  .view-trays .tk-day em:not(:empty) { margin-inline: var(--space-4); }
-  .view-trays .tk-day em:not(:empty, .ok) { min-width: 20px; padding: 1px var(--space-4); border-radius: var(--corner-pill); background: var(--raised); box-shadow: 0 0 0 1px var(--line-soft); font-size: var(--type-11); text-align: center; color: var(--ink-2); }
-  .view-trays .tk-day .tk-late-dot { vertical-align: 1px; }
   .view-trays .tk-list { border-radius: 0; background: none; box-shadow: none; overflow: visible; }
   .view-trays .tk-list > header { flex-wrap: wrap; padding: 0 0 var(--space-8); }
   .view-trays .tk-list h3 { font: 700 var(--type-18)/1.2 var(--display); }
@@ -4903,7 +4824,6 @@ button.tm-mini:hover, button.tm-mini:focus-visible { background: var(--surface);
   .view-trays .tk-late.open .tk-late-head { position: static; }
   .bnf-house:not(:has(.bnf-benches)) { padding-block: var(--space-12); }
   .bnf-house:not(:has(.bnf-benches)) .bnf-house-head { margin: 0; }
-  .nw-next { margin: 0; padding: 0 var(--space-8) var(--space-16); text-align: center; font-size: var(--type-13); color: var(--muted); }
   .tm-ready-lead { display: flex; flex-wrap: wrap; gap: var(--space-8) var(--space-24); margin-top: var(--space-12); }
   .tm-ready-lead > div { display: grid; }
   .tm-ready-lead b { font: 700 var(--type-24)/1.15 var(--display); color: var(--ink); font-variant-numeric: tabular-nums; }
@@ -4918,6 +4838,198 @@ button.tm-mini:hover, button.tm-mini:focus-visible { background: var(--surface);
   .tm-ready-line b { margin-left: auto; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .tm-ready p { margin: 0; }
 }
+/* ══ 16. The calendar bar of Tasks and the Nursery's Week (js/calbar.js, #1280; the drawings are in docs/design/library/rating-board-3/round-3) ══
+   Pressed is green, today has an orange edge, and orange is otherwise only for what is late. */
+@media screen {
+  .view-sow, .view-trays { --cal-on: #1f6b41; --cal-field: var(--warn); --cal-gap: var(--space-8); }
+  .cal { margin-top: var(--space-16); padding: var(--space-16); border-radius: var(--corner-20); background: var(--look-ground); }
+  .cal :is(button, h3), .cal-name button { font: inherit; color: inherit; }
+  .cal-top, .sw-wrap > .tk-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
+  .cal-top { margin-bottom: var(--space-12); }
+  .sw-wrap > .tk-top + .cal-bar { margin-top: calc(-1 * var(--space-12)); }
+  .cal-name { display: flex; align-items: center; gap: var(--space-8) var(--space-16); min-width: 0; margin-right: auto; }
+  .cal .cal-title, .tk-top .cal-title { margin: 0; font: 700 var(--type-32)/40px var(--display); letter-spacing: -0.03em; }
+  .tk-top > .cal-name { margin-right: 0; }
+  .tk-top > .cal-name:not(:has(+ .help-btn)), .tk-top > .help-btn { margin-right: auto; }
+  .tk-top > .tk-quiet, .tk-top > .tk-dots { margin-left: 0; }
+  .cal-date { min-height: 40px; margin-left: calc(-1 * var(--space-8)); padding: 0 var(--space-8); border: 0; border-radius: var(--corner-12); background: none; text-align: left; cursor: pointer; transition: background var(--speed-press) var(--ease); }
+  .cal-line { display: inline-flex; align-items: center; gap: var(--space-8); white-space: nowrap; }
+  .cal-ic { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+  .cal-count { font-size: var(--type-15); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .cal-late { color: var(--flag-deep); font-weight: 700; }
+  button.cal-late { min-height: 40px; margin-left: var(--space-4); padding: 0 var(--space-8); border: 0; border-radius: var(--corner-8); background: none; color: var(--flag-deep); font-weight: 700; cursor: pointer; }
+  .cal-keys { display: flex; gap: var(--space-8); }
+  .cal-key, .cal-step { min-height: 40px; border: 0; border-radius: var(--corner-12); background: var(--raised); font-weight: 600; }
+  .cal-key { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-8); padding: 0 var(--space-16); white-space: nowrap; cursor: pointer; transition: background var(--speed-press) var(--ease), color var(--speed-press) var(--ease); }
+  .cal-key[aria-pressed="true"], .cal .cal-key[aria-pressed="true"] { background: var(--cal-on); color: #fff; }
+  .cal-step { display: inline-flex; overflow: hidden; }
+  .cal-step button { min-width: 40px; min-height: 40px; display: grid; place-items: center; padding: 0 var(--space-12); border: 0; background: none; cursor: pointer; transition: background var(--speed-press) var(--ease); }
+  .cal-step button + button { border-left: 1px solid var(--line-soft); }
+  .cal-days > div { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--cal-gap); }
+  .cal-bar { container-type: inline-size; touch-action: pan-y; }
+  .cal-cell { position: relative; min-width: 0; display: flex; flex-direction: column; align-items: center; padding: var(--space-8) var(--space-4); border: 0; border-radius: var(--corner-20); background: var(--raised); color: var(--ink); cursor: pointer; transition: background var(--speed-press) var(--ease), color var(--speed-press) var(--ease); -webkit-tap-highlight-color: transparent; }
+  .cal-wd { font-size: var(--type-15); line-height: 20px; font-weight: 600; color: var(--ink-2); }
+  .cal-wd .slim { display: none; }
+  .cal-cell > b { font: 700 var(--type-32)/34px var(--display); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+  .cal-has { display: flex; align-items: center; justify-content: center; gap: var(--space-8); height: 20px; margin-top: 2px; font-size: var(--type-13); line-height: 20px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .cal-has small { font-size: inherit; }
+  .cal-kinds { display: inline-flex; gap: var(--space-4); }
+  .cal-ic { color: inherit; }
+  .cal-kinds .cal-ic, .cal-mark .cal-ic, .cal-gh > .cal-ic { color: var(--cal-on); }
+  .cal-kinds .cal-ic.field, .cal-mark.field .cal-ic, .cal-gh > .cal-ic.field { color: var(--cal-field); }
+  .cal-fin { display: inline-flex; align-items: center; gap: var(--space-4); color: var(--cal-on); }
+  .cal-ok { flex: none; width: 17px; height: 17px; display: grid; place-items: center; border-radius: var(--corner-pill); background: var(--cal-on); }
+  .cal-ok .cal-ic, .cal-mark .cal-ok .cal-ic { width: 72%; height: 72%; stroke-width: 3.2; color: #fff; }
+  .cal-part { width: 72px; height: 5px; border-radius: var(--corner-4); background: var(--line-soft); overflow: hidden; }
+  .cal-part i { display: block; height: 100%; background: var(--cal-on); }
+  .cal-cell.free { background: color-mix(in srgb, var(--raised) 45%, transparent); }
+  .cal-cell.free > b, .cal-cell.free .cal-wd { color: var(--muted); font-weight: 500; }
+  .cal-cell.now { box-shadow: inset 0 0 0 2.5px var(--flag-deep); }
+  .cal-cell.now .cal-wd { color: var(--flag-deep); font-weight: 700; }
+  .cal-cell[aria-pressed="true"] { background: var(--cal-on); }
+  .cal-cell[aria-pressed="true"] :is(b, .cal-wd, .cal-has, small, .cal-kinds .cal-ic) { color: #fff; }
+  .cal-cell[aria-pressed="true"] .cal-ok { background: #fff; }
+  .cal-cell[aria-pressed="true"] .cal-ok .cal-ic { color: var(--cal-on); }
+  .cal-cell[aria-pressed="true"] .cal-part { background: rgb(255 255 255 / 0.33); }
+  .cal-cell[aria-pressed="true"] .cal-part i { background: #fff; }
+  .cal-cell.now[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--look-ground), 0 0 0 4.5px var(--flag-deep); }
+  .cal-cell[aria-pressed="true"] { z-index: 1; }
+  .cal-dot { position: absolute; right: 8px; top: 8px; width: 11px; height: 11px; border-radius: var(--corner-pill); background: var(--flag-deep); box-shadow: 0 0 0 2px #fff; }
+  .cal-work { display: flex; flex-wrap: wrap; gap: var(--cal-gap); margin-top: var(--cal-gap); }
+  .cal-block { position: relative; flex: 1 1 0; min-width: 0; min-height: 64px; display: flex; align-items: center; gap: var(--space-12); padding: var(--space-8) var(--space-16); border: 0; border-radius: var(--corner-20); background: var(--raised); color: var(--ink); text-align: left; overflow: hidden; cursor: pointer; transition: background var(--speed-press) var(--ease); }
+  .cal-block b { font: 700 var(--type-32)/40px var(--display); letter-spacing: -0.035em; font-variant-numeric: tabular-nums; }
+  .cal-words { font-size: var(--type-15); line-height: 20px; font-weight: 600; white-space: nowrap; }
+  .cal-words small { display: block; font-size: var(--type-13); line-height: 18px; font-weight: 400; color: var(--muted); }
+  .cal-mark { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: var(--corner-12); background: color-mix(in srgb, var(--cal-on) 14%, var(--raised)); }
+  .cal-mark.field { background: var(--warn-soft); }
+  .cal-mark .cal-ic { width: 28px; height: 28px; }
+  .cal-mark .cal-ok { width: 30px; height: 30px; }
+  .cal-pics { display: flex; align-items: center; flex: none; margin-left: auto; }
+  .cal-pics .cal-pic { box-shadow: 0 0 0 2px var(--raised); border-radius: var(--corner-8); }
+  .cal-pics .cal-pic + .cal-pic { margin-left: calc(-1 * var(--space-8)); }
+  .cal-more { margin-left: var(--space-8); font-size: var(--type-13); color: var(--muted); }
+  .cal-names { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--type-15); color: var(--ink-2); }
+  .cal-block:has(> .cal-names) .cal-pics { margin-left: var(--space-12); }
+  .cal-work.one .cal-block { flex: 0 1 auto; }
+  .cal-block.many { display: block; padding: var(--space-8) var(--space-12) var(--space-12); }
+  .cal-top-line { display: flex; align-items: center; gap: var(--space-8); }
+  .cal-block.many b { font-size: var(--type-24); line-height: 32px; }
+  .cal-block.many .cal-mark { width: 24px; height: 24px; background: none; }
+  .cal-block.many :is(.cal-mark .cal-ic, .cal-mark .cal-ok) { width: 24px; height: 24px; }
+  .cal-block.many .cal-mark .cal-ok .cal-ic { width: 72%; height: 72%; }
+  .cal-block.done :is(b, .cal-words) { color: var(--muted); font-weight: 500; }
+  .cal-fill { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--cal-on); }
+  .cal-block.next { gap: var(--space-24); font-size: var(--type-15); }
+  .cal-block.next b { font: inherit; letter-spacing: 0; font-weight: 700; }
+  .cal :is(button, a):focus-visible, .tk-top button:focus-visible, .cal-bar button:focus-visible, .cal-gh:focus-visible, .cal-back:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+}
+@media (hover: hover) {
+  .cal-date:hover { background: rgb(var(--ink-a) / 0.06); }
+  :is(.cal-key, .cal-cell):not([aria-pressed="true"]):hover, .cal-step button:hover, .cal-block:hover { background: color-mix(in srgb, var(--cal-on) 8%, var(--raised)); }
+}
+/* a middling window: short day names, and the pictures give way to the words */
+@container (max-width: 1100px) {
+  .cal-wd .wide { display: none; }
+  .cal-wd .slim { display: inline; }
+  .cal-block { flex-basis: 30%; }
+  .cal-names, .cal-kinds { display: none; }
+  .cal-part { width: 32px; }
+}
+/* a narrow screen: the dates pin and shrink as the page scrolls, and the work stands in the list, a group for each kind */
+@media screen and (max-width: 700px) {
+  .view-sow > .sw-wrap { padding-inline: var(--space-8) !important; }
+  .cal { display: contents; }
+  .cal-top { margin: var(--space-12) 0 0; }
+  .cal-bar { display: contents; }
+  .cal-top, .sw-wrap > .tk-top { flex-wrap: nowrap; gap: var(--space-4); min-height: 52px; }
+  .sw-wrap > .tk-top:has(> .tk-quiet, > .help-btn) { flex-wrap: wrap; }
+  .cal-name { flex: 1 1 0; }
+  .cal-title { min-width: 0; max-width: 100%; }
+  .cal .cal-title, .tk-top .cal-title { font-size: var(--type-24); line-height: 28px; }
+  .cal-date { max-width: 100%; min-height: 48px; margin: 0; padding: 0 0 0 var(--space-4); }
+  .cal-line { gap: var(--space-4); }
+  .cal-count { display: block; overflow: hidden; text-overflow: ellipsis; font: 400 var(--type-15)/20px var(--body); letter-spacing: 0; }
+  .cal-count.long { font-size: var(--type-13); letter-spacing: -0.02em; }
+  .cal-day.long { font-size: var(--type-18); letter-spacing: -0.035em; }
+  .cal-key, .cal-step, .cal-step button { min-height: 48px; }
+  .cal-key { padding: 0 var(--space-8); }
+  .cal-step button { width: 48px; padding: 0; }
+  .cal-step .cal-ic { width: 22px; height: 22px; }
+  /* the page's own recording key: a basket where the row has room for one round key */
+  .sw-wrap > .tk-top > .tk-pick { flex: none; order: 1; width: 48px; height: 48px; min-height: 48px; padding: 0; border: 0; border-radius: var(--corner-pill); box-shadow: none; overflow: hidden; text-indent: 60px; white-space: nowrap; background: var(--raised) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2313241c' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 10h16l-1.6 9a1.5 1.5 0 0 1-1.5 1.2H7.1A1.5 1.5 0 0 1 5.6 19L4 10ZM7.5 10a4.5 5.5 0 0 1 9 0M9.5 13.5V17M14.5 13.5V17'/%3E%3C/svg%3E") center / 26px no-repeat; }
+  .cal-days { position: sticky; top: 0; z-index: 5; height: 78px; margin-inline: -1px; pointer-events: none; }
+  .cal-days > div { gap: 2px; pointer-events: auto; }
+  .cal-days.slim > div { margin-inline: calc(1px - var(--space-8)); padding: var(--space-4) var(--space-8) var(--space-8); background: var(--look-ground); }
+  .cal-cell { height: 78px; padding: var(--space-8) 0 0; border-radius: var(--corner-12); }
+  .cal-wd { font-size: var(--type-13); line-height: 18px; }
+  .cal-wd .wide { display: none; }
+  .cal-wd .slim { display: inline; }
+  .cal-cell > b { font-size: var(--type-24); line-height: 28px; }
+  .cal-has { height: 18px; margin: 0; line-height: 18px; letter-spacing: -0.02em; }
+  .cal-kinds, .cal-part, .cal-dot { display: none; }
+  .cal-has .cal-ok { width: 14px; height: 14px; background: none; }
+  .cal-has .cal-ok .cal-ic, .cal-cell[aria-pressed="true"] .cal-has .cal-ok .cal-ic { width: 100%; height: 100%; color: inherit; }
+  .cal-cell[aria-pressed="true"] .cal-ok { background: none; }
+  .cal-days.slim .cal-cell { height: 52px; padding-top: var(--space-4); }
+  .cal-days.slim .cal-has { display: none; }
+  .cal-days.slim .cal-cell.now[aria-pressed="true"] { box-shadow: inset 0 0 0 2.5px var(--flag-deep), inset 0 0 0 4px #fff; }
+  .cal-back { justify-self: start; align-self: flex-start; min-height: 48px; padding: 0 var(--space-16); border: 0; border-radius: var(--corner-12); background: var(--raised); font-weight: 600; }
+  .view-trays .cal-days, .view-trays .cal-back { margin-top: var(--space-8); }
+  .view-trays :is(.cal-cell, .cal-key, .cal-step, .cal-group, .cal-back):not([aria-pressed="true"]) { background-color: var(--look-ground); }
+  .view-trays .cal-days.slim > div { background: var(--raised); }
+  .view-trays .cal-cell.free { background-color: color-mix(in srgb, var(--look-ground) 45%, var(--raised)); }
+
+  .cal-lists { min-width: 0; margin-inline: var(--space-4); }
+  .cal-groups { display: grid; gap: var(--space-8); }
+  .cal-groups.swap { animation: tk-fade var(--speed-move) var(--ease); }
+  .cal-group { min-width: 0; margin: 0; border: 0; border-radius: var(--corner-20); background: var(--raised); overflow: clip; }
+  .cal-gh { position: sticky; top: 64px; z-index: 3; width: 100%; min-height: 48px; display: flex; align-items: center; gap: var(--space-8); padding: 0 var(--space-12); border: 0; background: inherit; box-shadow: 0 1px 0 var(--line-soft); text-align: left; font: inherit; color: var(--ink); }
+  .cal-groups .cal-group .cal-gh { background-color: var(--raised); }
+  .view-trays .cal-groups .cal-group .cal-gh { background-color: var(--look-ground); }
+  .cal-gh > b { font: 700 var(--type-18)/24px var(--display); letter-spacing: -0.02em; white-space: nowrap; }
+  .cal-gh > span:not(.cal-ok) { margin-left: auto; font-size: var(--type-15); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .cal-gh > .cal-ic { width: 24px; height: 24px; }
+  .cal-gh > .cal-ok { width: 24px; height: 24px; }
+  .cal-gh > .tk-chev { margin-left: 0; color: var(--muted); }
+  .cal-gh[aria-expanded="true"] > .tk-chev { transform: rotate(90deg); }
+  .cal-gh.late > b, .cal-gh.late > .tk-chev { color: var(--flag-deep); }
+  .cal-group.done .cal-gh > b { color: var(--muted); font-weight: 600; }
+  .cal-group:not(:has(> .cal-gh[aria-expanded="true"], > .tk-row, > .tk-area, > .tk-share, > .tk-fill)) > .cal-gh { box-shadow: none; }
+  .cal-groups .cal-group .tk-fill { padding: var(--space-8) var(--space-12); border-bottom: 1px solid var(--line-soft); }
+  .cal-groups .cal-group .tk-fill:last-child { border-bottom: 0; }
+  .cal-groups .cal-group .tk-share, .cal-groups .cal-group .tk-area { padding: var(--space-8) var(--space-12) 0; border-top: 1px solid var(--line-soft); }
+  .cal-groups .cal-group .tk-share + .tk-row, .cal-groups .cal-group .tk-area + .tk-row { border-top: 0; }
+  .cal-groups .cal-group .tk-row { border-top: 1px solid var(--line-soft); }
+  .cal-groups .cal-group :is(.cal-gh, .tk-fill) + :is(.tk-row, .tk-area, .tk-share) { border-top: 0; }
+  .cal-groups .cal-group .tk-area:not(:has(button)) { min-height: 0; }
+  .cal-groups .cal-group .tk-row::before { display: none; }
+  .cal-groups .cal-group .tk-row .tk-main { grid-template-columns: 48px 40px minmax(0, 1fr) auto; align-items: center; column-gap: 0; row-gap: 0; min-height: 56px; padding: 0 var(--space-12) 0 0; }
+  .cal-groups .cal-group .tk-tick { align-self: start; width: 48px; height: 56px; margin: 0; }
+  .cal-groups .cal-group .tk-tick i { width: 26px; height: 26px; }
+  .cal-groups .cal-group .tk-pic { align-self: start; padding-top: var(--space-8); }
+  .cal-groups .cal-group .tk-thumb { width: 40px; height: 40px; margin: 0; border-radius: var(--corner-8); }
+  .cal-groups .cal-group .tk-words { min-height: 56px; padding: var(--space-8) var(--space-8); }
+  .cal-groups .cal-group .tk-words::after { content: ''; position: absolute; inset: 0 0 0 48px; }   /* the row is one press across: whatever is not its tick opens it */
+  .cal-groups .cal-group .tk-main { position: relative; }
+  .cal-groups .cal-group .tk-title { display: block; width: fit-content; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 20px; }
+  .cal-groups .cal-group .tk-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 20px; }
+  .tk-much { display: inline-flex; align-items: center; gap: var(--space-8); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .cal-tray { width: 20px; height: 32px; }
+  .cal-tray rect { fill: #2b4037; }
+  .cal-tray .crop { fill: var(--crop); }
+  .cal-groups .cal-group :is(.tk-flag, .tk-said) { margin: 0; padding: 0 0 var(--space-8) var(--space-8); }
+  .cal-groups .cal-group .tk-inner { padding: 0 var(--space-12) var(--space-12); }
+  .cal-groups .cal-group .tk-soft, .cal-groups .cal-group .tk-link { min-height: 48px; }
+  .cal-groups .cal-group .tk-fold-body > div > .tk-row:first-child { border-top: 0; }
+  .cal-foot { border-top: 1px solid var(--line-soft); }
+  .cal-foot .tk-all { width: 100%; min-height: 48px; margin: 0; }
+  .cal-groups .cal-group .tk-area:has(button) { padding-top: 0; }
+  .cal-groups .cal-group .tk-area .tk-all { min-height: 48px; }
+  .cal-group > .tk-missed { padding: var(--space-12); }
+  .cal-lists :is(.tk-to-tasks, .tk-more, .tk-next) { min-height: 48px; }
+  .tk-dots.said { justify-self: start; align-self: flex-start; width: auto; min-height: 48px; padding: 0 var(--space-12); font-size: var(--type-15) !important; font-weight: 600 !important; }
+}
+@media (prefers-reduced-motion: reduce) { .cal *, .cal-lists * { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; } }
 /* the tabs draw closer before the two prints push Set-up off their line */
 @container page (max-width: 1000px) {
   .nu-tabs button[data-tab] { min-width: 0; padding-inline: var(--space-12); }
