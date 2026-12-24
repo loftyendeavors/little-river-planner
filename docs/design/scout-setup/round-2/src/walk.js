@@ -1,0 +1,10 @@
+const sm=(t,s,h)=>`<div><h3>${t}<small>${s}</small></h3><div class="sm3">${h}</div></div>`;
+document.body.innerHTML=`<div class="sheet"><h1>From nothing to a first plan</h1>
+<h2>Before, and now</h2><div class="duo4"><div><h3>Before: 8 screens, 8 presses</h3><img src="${SR}was-garden.webp"></div><div><h3>Now: 6 screens, 6 presses, and the crops’ figures are in it</h3><div class="half">${sGarden()}</div></div></div>
+<h2>Every screen, in order <small>One address typed or said. One green key each.</small></h2><div class="g3s">${sm('1','Farm',sStart())}${sm('2','Farm: name, frosts and ground in one yes',sFarm())}${sm('3','Garden',sGarden())}${sm('4','Crops',sPick())}${sm('5','Crops: their figures',sCheck())}${sm('6','First plan',sPlan())}${sm('Then','Today, with the first job',sToday())}${sm('Silenced','one press, on any screen',sGarden({sil:1}))}${sm('Left and picked up','the next day',sStop())}</div>
+<h2>The garden, at the size of your laptop</h2><div class="stage">${sGarden({n:1})}</div>
+${nts4(['<b>Say it, press it or pull it.</b> All three do the same.','<b>Whole farm</b> is the way out: large, always in this corner.','<b>Pull the side</b> for more beds.','<b>Nothing is in the plan</b> until Save.'],4)}
+<h2>The first plan, at the size of your laptop</h2><div class="stage">${sPlan({n:1})}</div>
+${nts4(['<b>One line from Scout.</b> Silence or Not now, one press each.','<b>The Map’s newest bed.</b> Deep green is being picked, white is open.','<b>Press a crop</b> for more beds or fewer.','<b>One yes plants all twelve.</b> Undo takes it back.'],4)}
+<h2>On the phone</h2><div class="ph5"><div><h3>Where is your farm?</h3>${ppStart()}</div><div><h3>Is this it?</h3>${ppFarm()}</div><div><h3>The garden</h3>${ppGarden()}</div><div><h3>The first plan</h3>${ppPlan()}</div></div>
+<p class="ex">The land is a quiet drawing: on a real farm it is the state’s photograph. Hollow Oak Farm, its frosts and varieties are made up. The days, beds and seed come from the planner’s own engine.</p></div>`;
