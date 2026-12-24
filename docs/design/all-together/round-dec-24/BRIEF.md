@@ -37,3 +37,6 @@ The board's path, the recommendation in one line, the two weakest things in it, 
 - **Chrome:** run every drawing script through `flock /tmp/chrome.lock python3 ...`, so only one browser is open on the machine at a time. Playwright's Chromium is at `/usr/bin/google-chrome`.
 - **Board:** width 2300 to 2600 px, at most about 5000 tall. Title, one line, "Before" and "Now" side by side at the top, blue numbered dots with one plain line each, then the states and the phone. What is made up is said in one gray line at the foot. A question to him, if there is one, in one pale blue bar at the end with the way you would take.
 - Before you report, open the finished board at full size in pieces (crop it to about 1200 x 900 a piece) and read every piece. A cut word, two things a few pixels out of line, an empty half page or a key that isn't obvious is not finished.
+- **"Saved" leaves the bar.** He kept "while all is well the bar says nothing" (December 23): `shell/round-3` follows it, the other boards of today still show a green tick. New drawings leave it out.
+- **Tomatoes sell at $4.00 a lb.** Not $3.60: that is after the 10% he keeps.
+- **No number pad of ours** on the phone, except the phone's own keyboard drawn where a code is typed.
