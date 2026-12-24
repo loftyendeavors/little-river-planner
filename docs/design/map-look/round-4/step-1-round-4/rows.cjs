@@ -1,0 +1,3 @@
+const fs=require('fs'),R=process.argv[2]+'/js/',E=require(R+'engine.js'),Lib=require(R+'library.js'),BL=require(R+'bedlines.js');
+const core=JSON.parse(fs.readFileSync(process.argv[2]+'/docs/design/successions/round-11/core.json')),eng=E.create(core,Lib);
+for(let i=1;i<=15;i++){const b=core.beds.find(b=>b.id=='front-field-south-'+i);for(const p of eng.plantingsIn(b.id)){const r=eng.calc(p);if(E.d2s(r.field)<='2027-07-08'&&E.d2s(r.last)>='2027-07-08'){const x=BL.rowsAcross(eng,b,p);console.log(i,p.cropId.slice(0,14),(eng.variety(p.varietyId)||{}).name,'inRow',r.inRow,'rowSp',r.rowSp,'n',x.n,'from',x.from,'count',x.count,'at',x.at.map(v=>+v.toFixed(1)).join(','),'fits',x.fits,E.d2s(r.first),E.d2s(r.last),'plants',r.plants)}}}

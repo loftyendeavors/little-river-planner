@@ -1,6 +1,6 @@
 # Step 1, third try: slim beds, words outside
 
-December 24, 2026. **Sent to him; not answered yet.** `map-r4-1c-planted-bed.webp`. Front Field North, July 8. One picture, one way.
+December 24, 2026. **Answered 10:27 am: "heading the right direciton, keep iterating". Next: `../step-1-round-4`.** `map-r4-1c-planted-bed.webp`. Front Field North, July 8. One picture, one way.
 
 His words on the second try (10:24 am): "#2 is right direction, but ugly". So three shades of one green stay (white open, pale growing, deeper picking), with the real rows.
 

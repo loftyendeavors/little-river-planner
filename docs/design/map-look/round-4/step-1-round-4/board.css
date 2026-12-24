@@ -1,0 +1,5 @@
+
+.top{display:flex;gap:28px;align-items:flex-start;margin-bottom:52px}.top>div:first-child{flex:1;padding-right:36px}
+h1{font:680 50px/54px IS;letter-spacing:-.035em}.lead{font:450 21px/30px IS;color:#3b4b42;margin-top:18px}
+figure p{font:600 18px/24px IS;margin-bottom:10px}figure i{display:block;border-radius:14px;background-size:cover;height:330px}
+.way{margin-top:48px}.way h2{font:680 32px/38px IS;letter-spacing:-.028em}.way p{font:450 20px/28px IS;color:#3b4b42;margin:4px 0 18px}.way canvas{border-radius:16px}.way h2{margin-bottom:16px}
