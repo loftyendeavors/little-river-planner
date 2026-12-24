@@ -42,6 +42,8 @@ faults = [
     ("notifications.mjs", "    else told = true;\n", ""),
     ("notifications.mjs", "order.notices = (order.notices || []).filter(k=>!['reserve','decline','reopen'].includes(k));", ""),
     ("notifications.mjs", "(order.reopened ? '-'+order.reopened : '')", "''"),
+    ("service.mjs", "!o?.invoice?.target?.startsWith('sandbox/') ||", ""),
+    ("service.mjs", "j.state !== 'pending' || !j.id.startsWith(o.key+'-')", "true"),
     ("lrf-plan-sync.js", "['approve','reserve','reopen']", "['approve','reserve']"),
     ("connection.mjs", "ask.state !== state", "false"),
     ("connection.mjs", "ask.until < now", "false"),

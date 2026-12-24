@@ -492,6 +492,35 @@ test('one accepted message per event, single private destination and no billing 
   }
 });
 
+test('a finished practice order is taken out with its hold and unsent notices, and nothing else is',async()=>{
+  const {chef,farm,act,run,saved,env}=setup();
+  await chef(cart(item(4000)));
+  await chef(cart(item(6000)),'b');
+  const key=(await saved()).orders.find(o=>o.buyer==='a').key;
+  const remove=async (more={})=>farm({action:'practice-remove',key,revision:(await saved()).revision,...more});
+  await assert.rejects(remove(),e=>e.status===409);
+  await farm(act(await farm(),'approve',{key}));
+  await assert.rejects(remove(),e=>e.status===409);
+  await run();
+  await assert.rejects(remove({revision:0}),e=>e.status===409);
+  assert.equal((await farm()).stock[0].free,20000);
+  const left=await remove();
+  assert.deepEqual(left.orders.map(o=>[o.buyer,o.state]),[['b','pending']]);
+  assert.equal(left.stock[0].free,24000);
+  assert.deepEqual((await saved()).outbox.map(j=>/Kitchen b/.test(j.subject)),[true]);
+});
+test('an order billed to the real books can never be taken out',async()=>{
+  const {chef,farm,act,run,saved,env}=setup();
+  env.QBO_MAP.mode='production';
+  env.LIVE_COMPANY='100';
+  await chef(cart());
+  await farm(act(await farm(),'approve'));
+  await run();
+  assert.equal((await saved()).orders[0].invoice.state,'created');
+  await assert.rejects(farm(act(await farm(),'practice-remove')),e=>e.status===409);
+  assert.equal((await saved()).orders.length,1);
+});
+
 test('a private sender claims a snapshot once, even with racing polls and a lost acknowledgment',async()=>{
   const {chef,farm,env}=setup();
   const service=(await import('../worker/orders/service.mjs')).default;
