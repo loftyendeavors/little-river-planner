@@ -1,0 +1,10 @@
+.near{margin:0 -12px;flex:none;position:relative;overflow:hidden}.near svg{display:block}
+.strip{background:#fff;border-radius:18px;padding:8px;flex:none;height:96px;display:grid;place-items:center}
+.said{display:flex;align-items:center;gap:12px;min-height:72px}.said p{flex:1;min-width:0}.said small{display:block;font:400 16px/20px IS;color:var(--mut);white-space:nowrap}.said .t30 span{font-weight:400}
+.nbr{display:flex;gap:8px;flex:none}.nbr .k{flex:1;padding:0 8px}
+.gg{display:grid;grid-template-columns:1fr 1fr;gap:8px}.gg a{background:#fff;border-radius:18px;padding:8px 12px 12px;height:148px;display:flex;flex-direction:column}.gg a>div{flex:1;display:grid;place-items:center}.gg a.on{box-shadow:inset 0 0 0 3px var(--g4)}.gg b{font-weight:600!important;white-space:nowrap}
+.pics{display:flex;justify-content:space-between}.nts{grid-template-columns:repeat(4,1fr);gap:16px 32px}.nts+.sec{margin-top:40px}
+.end{flex:1}
+.crop{width:64px;height:64px;overflow:hidden;border-radius:8px;position:relative;flex:none}.crop img{position:absolute;width:84px;height:84px;left:-2px;bottom:-2px;object-fit:cover}
+.okk{width:64px;height:64px;border-radius:99px;background:var(--g4);display:grid;place-items:center;flex:none}
+.pics .ask{width:390px;margin-top:48px;align-self:flex-start}
