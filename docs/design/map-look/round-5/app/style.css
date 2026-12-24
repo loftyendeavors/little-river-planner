@@ -64,7 +64,7 @@ button.tb{font:inherit;font-weight:560}@media(hover:hover){button.tb:not([aria-d
 
 /* the year on one scale: the day's line; beds on their way from standing to lying; the ways to choose from */
 .dl{position:absolute;left:0;top:4px;bottom:4px;width:0;pointer-events:none;will-change:transform}.dl:before{content:"";position:absolute;left:-.75px;top:0;bottom:0;width:1.5px;background:#12301f8c}.dl b{position:absolute;left:-31px;top:-18px;width:62px;height:26px;border-radius:99px;background:#fff;color:#12301f;font:680 15px/26px IS;text-align:center;box-shadow:0 1px 5px #0006}
-.trn{position:absolute;inset:0;pointer-events:none}.trn i{position:absolute;border-radius:99px;will-change:transform,opacity;box-shadow:0 1px 3px #543a1660}.trn .sl{border-radius:16px;background:linear-gradient(150deg,#dccab1,#d6c09f 45%,#c9b28e);box-shadow:0 0 0 1.5px #fffefa}
+.trn{position:absolute;inset:0;pointer-events:none}.trn i{position:absolute;left:0;top:0;border-radius:99px;will-change:transform,width,height;box-shadow:0 1px 3px #543a1660;overflow:hidden}.trn u{position:absolute;inset:0;background:#e9dfca}.trn img{position:absolute;left:4px;top:4px;height:calc(100% - 8px);max-height:62px;aspect-ratio:1;border-radius:99px;object-fit:cover}.trn .sl{border-radius:16px;background:linear-gradient(150deg,#dccab1,#d6c09f 45%,#c9b28e);box-shadow:0 0 0 1.5px #fffefa}
 .way{position:absolute;inset:0;pointer-events:none}.way canvas{position:absolute;left:0;top:0;transform-origin:0 0}.mo{position:absolute;border-radius:12px;pointer-events:auto;box-shadow:0 0 0 1px #ffffff26,0 6px 18px #06160e66}.mo p{position:absolute;left:4px;right:4px;top:-31px;display:flex;align-items:baseline;gap:10px;color:#f4f8f4}.mo b{font:660 19px/24px IS;letter-spacing:-.02em}.mo small{font:560 16px IS;color:#b9eac8}@media(hover:hover){.mo:hover{box-shadow:0 0 0 3px #b9eac8,0 6px 18px #06160e66}}
 .svs{display:none;align-items:center;gap:2px;margin-right:16px}.svs em{margin-right:6px}
 .hnd{position:absolute;left:0;top:0;will-change:transform;pointer-events:none;z-index:6}.hold .map{cursor:grabbing}.sibs .hot{box-shadow:inset 0 0 0 3px #12402b,0 0 0 4px #b9eac8}.hold .tipp{z-index:7}
@@ -76,3 +76,4 @@ button.tb{font:inherit;font-weight:560}@media(hover:hover){button.tb:not([aria-d
 .far .strip{background:linear-gradient(#12251b00,#12251bdc 26%,#12251bf7 60%)}
 .paper{display:none}@media print{@page{size:landscape;margin:.4in}html,body{height:auto;overflow:visible;background:#fff}body>*:not(.paper){display:none!important}.paper{display:block;width:100%;height:auto}}
 .stir{position:fixed;right:1px;bottom:2px;width:2px;height:2px;background:#e4ebe7;z-index:1;pointer-events:none}@media print{.stir{display:none}}
+.act .dtx{width:74px;white-space:nowrap}

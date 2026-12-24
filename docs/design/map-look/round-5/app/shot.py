@@ -8,7 +8,7 @@ async def m(jobs):
         for out,w,h,d,js in jobs:
             U=P
             if js.startswith('#'):h1,js=(js.split('||',1)+[''])[:2];U=P+h1
-            g=await b.new_page(viewport={'width':int(w),'height':int(h)},device_scale_factor=float(d));g.on('pageerror',lambda e:print('ERR',e));g.on('console',lambda e:e.type in('error',) and print('CON',e.text));await g.goto(U);await g.wait_for_function('window.warm',timeout=60000);await g.wait_for_timeout(700)
+            g=await b.new_page(viewport={'width':int(w),'height':int(h)},device_scale_factor=float(d));os.environ.get('DAY') and await g.add_init_script("Date.now=()=>+new Date('"+os.environ['DAY']+"T12:00:00')");g.on('pageerror',lambda e:print('ERR',e));g.on('console',lambda e:e.type in('error',) and print('CON',e.text));await g.goto(U);await g.wait_for_function('window.warm',timeout=60000);await g.wait_for_timeout(700)
             for s in js.split('||'):
                 if s:
                     try:await asyncio.wait_for(g.evaluate('()=>{'+s+'}'),8)

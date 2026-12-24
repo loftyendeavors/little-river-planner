@@ -8,7 +8,7 @@ KIT=R+'docs/design/all-together/kit/ph/';im={}
 for f in sorted(os.listdir(KIT)):
     if f.endswith('.webp'):
         i=Image.open(KIT+f).convert('RGB');i.thumbnail((176,176),Image.LANCZOS);b=io.BytesIO();i.save(b,'WEBP',quality=84,method=6);im[f[:-5]]=base64.b64encode(b.getvalue()).decode()
-money=re.search(r'const REV=\{.*?\},USE=\{.*?\};',r(R+'docs/design/library/rating-board-4/round-2/money.js'),re.S).group(0)
+money=re.search(r'const REV=\{.*?\},USE=\{.*?\};',r(R+'docs/design/library/rating-board-4/round-2/money.js'),re.S).group(0)+'\nObject.assign(USE,{b39:93,b41:93});' # two flower beds that were filled since Dec 21, read live Dec 24
 draw='\n'.join([r(S+f) for f in ['look.js','farm.js','rows.js','plan.js']]+[money]+[r(S+f) for f in ['data2.js','year.js','ask.js','gardens.js','ways.js','land.js']]).replace('</','<\\/')
 ENG='\n'.join(r(R+'js/'+f+'.js') for f in ['sowing','library','engine','farmdates'])+'\nconst CORE='+r(S+'core.json')+';\n'+r(S+'fit.js');ENG=ENG.replace('</','<\\/')
 html=f'''<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>The Map</title><style>{face}
