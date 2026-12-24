@@ -15,5 +15,6 @@ html=f'''<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="
 <script>const IMGS={json.dumps(im)},IMG={{}};{money}
 {r(H+"/core.js")}
 {r(H+"/view.js")}
+{r(H+"/desk.js")}
 {r(H+"/ui.js")}</script></body></html>'''
 open(H+'/../map-r3-4-press-it.html','w',encoding='utf8').write(html);print(len(html)//1024,'KB')
