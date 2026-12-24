@@ -16,7 +16,7 @@ const VIEWS=[],GO=[7,8,10,0,1,2,9,3,11,13,12,4,14,15,5,17,6,16,19].filter(SHOW);
 class View{
  constructor(host,o){Object.assign(this,{phone:0,D:JD,key:'deep',on:{},bot:0,tp:0},o);this.host=host;host.classList.add('vp');host.innerHTML='<div class="world"><div class="lnd"></div><div class="gds"></div><div class="lft"></div></div><div class="veil"></div><div class="nms"></div>';this.world=$('.world',host);this.lnd=$('.lnd',host);this.gds=$('.gds',host);this.lft=$('.lft',host);this.nms=$('.nms',host);
   this.G=new Map(GALL.filter(SHOW).map(g=>{const e=document.createElement('div');e.className='gd';this.gds.append(e);return[g,{e,base:null,top:null}]}));this.N=new Map(NAMES.filter(n=>SHOW(n[0])).map(n=>{const e=document.createElement('div');e.className='gn';this.nms.append(e);return[n[0],{n,e}]}));
-  this.lit=null;this.not=[];this.show=[];this.sel=null;this.bed=null;this.size();this.cam={...this.home(),z:0};this.cam.z=Math.log(this.home().s);this.v={z:0,x:0,y:0};this.mode='';this.zT=this.cam.z;this.tgt=this.home();this.hands();VIEWS.push(this);this.ground(this.key);this.put();this.refresh()}
+  this.lit=null;this.not=[];this.show=[];this.sel=o.sel??null;this.bed=null;this.size();this.cam={...this.home(),z:0};this.cam.z=Math.log(this.home().s);this.v={z:0,x:0,y:0};this.mode='';this.zT=this.cam.z;this.tgt=this.home();this.hands();VIEWS.push(this);this.ground(this.key);this.put();this.refresh()}
  size(){const h=this.host;this.mw=h.clientWidth;this.mh=h.clientHeight;this.dpr=Math.min(3,devicePixelRatio||1)}
  // the whole farm, as large as the page allows above the strip of controls (bot)
  home(){const p=this.phone?4:10,s=Math.min((this.mw-2*p)/(W0-14),(this.mh-this.bot-this.tp-p)/(H0-(this.phone?6:14)));return{s,x:W0/2-3,y:H0/2+(this.bot-this.tp)/2/s}}

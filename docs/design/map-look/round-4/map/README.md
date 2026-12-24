@@ -11,7 +11,12 @@ December 24, 2026. His words: "I need you to finish this project" and "put an in
 
 ## What it is made of
 - **The bed he kept** (12:02 pm), everywhere, from the whole farm down to one bed. **The deep green he likes** (12:28 and 12:39 pm), with the trees of `../step-2-round-3`.
-- **Whole farm:** the gardens stand closer together, so they are about half again as large as in round 3 (1.65 against 1.1 pixels to a ground unit at 1707 wide). Order and side of the road are kept; the lawn between is shortened. `PLACE` in `src/data2.js`, by hand.
+- **Whole farm, every bed named** (his words, December 24, 1:19 pm: "we need to improving labelling and recognizing whats a in a bed from a zoomed out state"; 1:24 pm, on the first try: "way too condensed"). The photo says the crop, the word after it the **variety**, along the bed. Why the variety: it is not shorter (65 of 115 are longer than their crop's name) but says more, five beds of "Tomatoes" being Contessa, Mocha and Darkstar.
+  - A long name has a **short form** for the whole farm ("variety names can be abbrecivated as well", 1:29 pm): `BRIEF` in `src/look.js`, 17 by hand, Claude's. An opened garden says the whole name.
+  - A name with no room in a short bed stands **on the soil past its end**, only where that soil is free. No variety on record, several in a bed, or still no room: the crop's name.
+  - Bed numbers wait until you zoom in or open a garden.
+  - The words stop when a bed is drawn under 16.4 pixels thick: on a phone's whole farm the list below says it, and a white ring shows which garden the list is.
+- **Gardens stand closer together** (his yes, 1:19 pm). `LAY` in `src/data2.js`, by hand: places, how thick a bed is, how far apart. Order, side of the road and the way beds lie are kept.
 - **One strip of controls** along the bottom of the land: the day, the season as a line (how many beds are planted), Open ground, Plant a crop. What is being done takes the strip's place, with its keys at the right.
 - **One way back:** "Whole farm", always at the top left.
 - **A garden open:** crop above, next date, variety and what follows below; level beds have their words left and right; a house with several varieties in a bed names each where it stands. The other gardens go, the land stays.
@@ -20,14 +25,15 @@ December 24, 2026. His words: "I need you to finish this project" and "put an in
 ## Real, and not
 - **Real:** beds, crops, varieties, dates, photos, openings, what comes next, projected revenue (his plan as read December 22 and 23); rows and spacing by the planner's own rules (plan as read December 21, `src/rows.cjs`).
 - **No rows drawn** where the record has none: raspberries, two blackberries, dahlias, one lettuce without a variety.
-- **Not true to the ground:** distances between gardens; house, garage, pool, road and drive are moved with them and simplified; the trees are made up. Crates stand west of the houses, not under them. Beds are drawn slimmer than they are. An opened garden is not to scale, and Pool Garden and Glass GH Front show their blocks side by side.
+- **Not true to the ground:** distances between gardens; house, garage, pool, road and drive are moved with them and simplified; the trees are made up. Crates and the Dahlia Garden stand west of the houses, beside the house. Beds are drawn slimmer than they are. An opened garden is not to scale, and Pool Garden and Glass GH Front show their blocks side by side.
 - **How wide a row is drawn** still rests on `SPREAD`, an estimate.
 - **Made up:** which crate holds which flower (the counts are his). Crates look the same all year. Only Carrots can be planted.
 - **Not wired:** Find, Scout, the other pages, map colors (projected revenue, in use), editing the layout, print, dragging a crop by hand.
 
 ## Tested
-`python3 app/test.py`: 252 of 252 (1707 and 1440 wide, movement off, no worker, phone at 390). `python3 app/perf.py new 1 4`, no graphics card: median 16.7 ms a frame; pulling and zooming no late frame; opening a garden 22 of 60 late, longest 33 ms; next garden up to 67 ms. **Not measured:** his laptop, an iPhone, Safari, sunlight.
+`python3 app/test.py`: 252 of 252 (1707 and 1440 wide, movement off, no worker, phone at 390). `python3 app/perf.py new 1 4`, no graphics card: median 16.7 ms a frame (measured before the names were added); pulling and zooming no late frame; opening a garden 22 of 60 late, longest 33 ms; next garden up to 67 ms. **Not measured:** his laptop, an iPhone, Safari, sunlight.
 
 ## For the build
+- **A variety needs a short name** saved with it (Scout can propose, the grower can change it). Without one the Map uses the whole name, then the crop's.
 - A garden needs a second saved place for the drawing (or a rule that shortens lawn), beside its true one. The true distances stay in the record.
-- A new farm has no `PLACE`: until there is a rule, its Map shows true positions.
+- A new farm has no `LAY`: until there is a rule, its Map shows true positions.
