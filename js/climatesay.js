@@ -66,8 +66,11 @@
       const most = Math.round(Math.max(...cold.map(h => h.under))), off = cold.filter(h => !h.heatOn), one = cold.length === 1;
       const what = one ? `${cold[0].name} is ${most}° below its set point` : `${big(named(cold, f.houses))} ${cold.length === f.houses.length && cold.length > 2 ? 'is' : 'are'} below set point, by up to ${most}°`;
       const heat = !off.length ? ', with the heat on' : off.length === cold.length ? ', and the heat is off' : `, and the heat is off in ${named(off)}`;
-      add('under', cold, `${what}${heat}.`, `${one ? `${Math.round(cold[0].tempF)}°F inside, set to ${Math.round(cold[0].setF)}°F. ` : ''}${off.length ? 'Check why the heater has not started.' : 'Check that the burner is lit and nothing stands open.'}`, `${what}.`);
+      // a house whose doors have been looked at says which it is, the doors or the heater (#1118)
+      const known = one && cold[0].check;
+      add('under', cold, `${what}${heat}.`, `${one ? `${Math.round(cold[0].tempF)}°F inside, set to ${Math.round(cold[0].setF)}°F. ` : ''}${known ? known.say : off.length ? 'Check why the heater has not started.' : 'Check that the burner is lit and nothing stands open.'}`, `${what}.`);
     }
+    for (const h of f.houses.filter(q => !q.silent && !q.old && q.check && !(cold.length === 1 && cold[0] === q))) out.push({ key: 'weak', level: 'watch', text: `${h.name}: ${h.check.say}`, more: h.check.kind === 'doors' ? h.check.action : '', brief: `${h.name}: ${h.check.say}`, item: '', takes: [h.id + '-weak'] });
     for (const h of f.houses.filter(q => !q.silent && q.stopped)) add('stopped', [h], `A change to ${h.name} did not go through.`, 'Nothing more is sent there until you allow it on the Houses page.');
     for (const s of f.strays || []) add('stray', [], `${s.what} in ${s.house} did not switch off again.`, 'The controller still has this in Auto, so it can come on by itself. Switch it off on the panel.', '', s.item);
     return out;
