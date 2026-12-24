@@ -1,12 +1,12 @@
 # The Map, whole: laptop and phone, to press
 
-December 24, 2026. His words: "I need you to finish this project" and "put an incredible effort to make me a beautiful polished and streamlined map page" (12:45 pm). **Sent to him, waiting for "keep it". Nothing is built into the planner.**
+December 24, 2026. His words: "I need you to finish this project" and "put an incredible effort to make me a beautiful polished and streamlined map page" (12:45 pm). 1:39 pm, on the version with a word in every bed: "strong work, keep going in this direction and polishing and fleshing this out as much as possible ... this the corner stone feature of the app". **Sent to him, waiting for "keep it". Nothing is built into the planner.**
 
 | File | What it is |
 |---|---|
 | `The Map - press it.html` | The page to press, laptop and phone. One file, nothing fetched, nothing saved |
-| `the-map-board.webp` | Ten screens on one board |
-| the film (51 s) | Sent to him, not kept here. `python3 app/film.py` makes it again |
+| `the-map-board.webp` | Twelve screens on one board |
+| the film (65 s) | Sent to him, not kept here. `python3 app/film.py` makes it again |
 | `src/`, `app/` | The drawing and the page. From round 3; the camera, movement and planting are the ones he liked, the look and layout are new |
 
 ## What it is made of
@@ -17,6 +17,16 @@ December 24, 2026. His words: "I need you to finish this project" and "put an in
   - Bed numbers wait until you zoom in or open a garden.
   - The words stop when a bed is drawn under 16.4 pixels thick: on a phone's whole farm the list below says it, and a white ring shows which garden the list is.
 - **Gardens stand closer together** (his yes, 1:19 pm). `LAY` in `src/data2.js`, by hand: places, how thick a bed is, how far apart. Order, side of the road and the way beds lie are kept.
+- **One bed, one word: the question picks the word** (`src/ask.js`). Five questions, one menu, the same places and the same green each time:
+  - **Variety**; **Next date** (first pick, or the last one).
+  - **Whole season:** the bed itself is its year, March at the photo end to November. Pale is growing, deep is picking, white is open; bands that overlap lie side by side. Opened, the months stand beside the garden.
+  - **Projected revenue** a bed foot, with each garden's total; **In use**, the share of the season planted. The planner's own figures and its own scale (`js/maplens.js`).
+  - An opened garden keeps the question. Placing, moving and finding set it aside, because then the beds answer that.
+- **This week:** the seven days from the day on the strip. Beds say "Pick Jul 10", "Last pick Jul 9" or "Plant Jul 12", with the photo of what is coming; the rest steps back. A week back and on.
+- **Find:** a crop or a variety, typed or picked; its beds stay. Something not planted yet takes the day to when it is.
+- **Plant any crop:** 30 crops, in two groups, sown in the bed now or set out as plants started earlier. The beds with room say when he would pick; the line says what the frost or the season costs. `src/fits.cjs` asks the planner's own engine (`fit`, `warnings`).
+- **A crop carried by hand** in an opened garden. Let go over a bed that can take it: done, with Undo. Over none: it goes back.
+- **Pointing at a bed** rings every other bed of that variety and says how many. Keys: arrows a day, `/` Find, `w` this week, `o` open ground, `p` plant, `1` to `5` the question.
 - **One strip of controls** along the bottom of the land: the day, the season as a line (how many beds are planted), Open ground, Plant a crop. What is being done takes the strip's place, with its keys at the right.
 - **One way back:** "Whole farm", always at the top left.
 - **A garden open:** crop above, next date, variety and what follows below; level beds have their words left and right; a house with several varieties in a bed names each where it stands. The other gardens go, the land stays.
@@ -27,13 +37,15 @@ December 24, 2026. His words: "I need you to finish this project" and "put an in
 - **No rows drawn** where the record has none: raspberries, two blackberries, dahlias, one lettuce without a variety.
 - **Not true to the ground:** distances between gardens; house, garage, pool, road and drive are moved with them and simplified; the trees are made up. Crates and the Dahlia Garden stand west of the houses, beside the house. Beds are drawn slimmer than they are. An opened garden is not to scale, and Pool Garden and Glass GH Front show their blocks side by side.
 - **How wide a row is drawn** still rests on `SPREAD`, an estimate.
-- **Made up:** which crate holds which flower (the counts are his). Crates look the same all year. Only Carrots can be planted.
-- **Not wired:** Find, Scout, the other pages, map colors (projected revenue, in use), editing the layout, print, dragging a crop by hand.
+- **Made up:** which crate holds which flower (the counts are his). Crates look the same all year. Planting is worked out for July 8 only.
+- **Not wired:** Scout, the other pages, editing the layout, print, carrying a crop between gardens or on the phone. The question menu and Find are not on the phone. Towers and crates don't answer revenue, use or season: they step back.
+- **Two readings of his plan:** what a crop would do is worked out on the plan as read December 21, the beds are the plan as read December 22 and 23. A bed the later plan holds is never offered.
 
 ## Tested
-`python3 app/test.py`: 252 of 252 (1707 and 1440 wide, movement off, no worker, phone at 390). `python3 app/perf.py new 1 4`, no graphics card: median 16.7 ms a frame (measured before the names were added); pulling and zooming no late frame; opening a garden 22 of 60 late, longest 33 ms; next garden up to 67 ms. **Not measured:** his laptop, an iPhone, Safari, sunlight.
+`python3 app/test.py`: all pass (1707 and 1440 wide, movement off, no worker, phone at 390 and 360), among them every crop laid in, revenue added up again, this week counted a second way, a crop carried by a real mouse. Found and mended on the way: pointing at the crates broke the label; opening Find could push the controls off the screen. `python3 app/perf.py new 1 4`, no graphics card: median 16.7 ms a frame (measured before the names were added); pulling and zooming no late frame; opening a garden 22 of 60 late, longest 33 ms; next garden up to 67 ms. **Not measured:** his laptop, an iPhone, Safari, sunlight.
 
 ## For the build
+- **Open question for him:** his rule of December 19 is that the Map opens on the whole season on every load ("a map opened on one date looks empty"). This drawing opens on Variety, July 8. Not changed anywhere until he says so.
 - **A variety needs a short name** saved with it (Scout can propose, the grower can change it). Without one the Map uses the whole name, then the crop's.
 - A garden needs a second saved place for the drawing (or a rule that shortens lawn), beside its true one. The true distances stay in the record.
 - A new farm has no `LAY`: until there is a rule, its Map shows true positions.

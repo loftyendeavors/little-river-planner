@@ -8,12 +8,12 @@ KIT=R+'docs/design/all-together/kit/ph/';im={}
 for f in sorted(os.listdir(KIT)):
     if f.endswith('.webp'):
         i=Image.open(KIT+f).convert('RGB');i.thumbnail((176,176),Image.LANCZOS);b=io.BytesIO();i.save(b,'WEBP',quality=84,method=6);im[f[:-5]]=base64.b64encode(b.getvalue()).decode()
-money=re.search(r'const REV=\{.*?\};',r(R+'docs/design/library/rating-board-4/round-2/money.js'),re.S).group(0)
-draw='\n'.join(r(S+f) for f in ['look.js','farm.js','rows.js','data2.js','gardens.js','land.js']).replace('</','<\\/')
+money=re.search(r'const REV=\{.*?\},USE=\{.*?\};',r(R+'docs/design/library/rating-board-4/round-2/money.js'),re.S).group(0)
+draw='\n'.join([r(S+f) for f in ['look.js','farm.js','rows.js']]+[money]+[r(S+f) for f in ['data2.js','ask.js','gardens.js','land.js','fits.js']]).replace('</','<\\/')
 html=f'''<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>The Map</title><style>{face}
 {r(H+"/style.css")}</style></head><body><div id="lap" class="stage"></div><div id="pho" class="stage"></div>
 <script id="draw">{draw}</script><script id="paint">{r(H+"/paint.js")}</script>
-<script>const IMGS={json.dumps(im)},IMG={{}};{money}
+<script>const IMGS={json.dumps(im)},IMG={{}};
 {r(H+"/core.js")}
 {r(H+"/view.js")}
 {r(H+"/desk.js")}
