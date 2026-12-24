@@ -49,7 +49,7 @@ December 24, 2026. His words, 3:09 pm, on round 4: "Love the map, the whole seas
 - `python3 app/drag.py`: a real mouse, across the farm and out of a garden, undone.
 - Looked at 1280, 1440, 1707 and 1920 wide, phone 390.
 - Every word against its ground: 4.2 to 1 or better.
-- **On his laptop** (1707 wide, 165 pictures a second), commit 15706df: opening a garden, the next garden, going home, closer and farther, a season run: **no late picture, the longest 6.7 ms**. A new question: one late picture, 17 to 22 ms. Movement written after that commit (beds to rows) was not timed there.
+- **On his laptop** (1707 wide, 165 pictures a second), commit 0b0e7e7: opening a garden, a new question on the farm, beds to rows and back: **no late picture, the longest 6.7 ms**. The first time beds turn to rows: three late, the longest 23 ms. Going home: two, 11 ms. The days run by a script with no hand on the mouse: smooth, then one stop of about 280 ms as it came to rest, four times of four; with `stir()` awake, one of four. So playing the season now calls `stir()` too; that last change was not timed.
 - **Not measured:** an iPhone. Safari may handle `transferFromImageBitmap` and OffscreenCanvas differently.
 
 ## For the build
