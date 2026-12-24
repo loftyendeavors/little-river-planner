@@ -1,0 +1,17 @@
+/* Points. 38 the day, 16 the figures a bed is laid out by, 13 the job, 11 the least on the list. Gaps 4, 8, 12, 16, 24. */
+*{box-sizing:border-box;margin:0;padding:0}@page{size:letter portrait;margin:0}
+.pg{--k:#000;--g:#000;--l:#8c8c8c;width:8.5in;height:11in;padding:33pt 36pt 24pt 54pt;position:relative;background:#fff;color:var(--k);font:400 11pt/14pt "IS",sans-serif;font-variant-numeric:tabular-nums;overflow:hidden;break-after:page;display:flex;flex-direction:column}
+.pg.col{--k:#13241c;--g:#1f6b41;--l:#9db3a7}.pg:last-child{break-after:auto}.pg *{-webkit-print-color-adjust:exact;print-color-adjust:exact}.pg b{font-weight:690}.pg i{font-style:normal}.pg svg{display:block;flex:none;overflow:visible}.pg svg text{font-family:"IS";fill:var(--k)}
+.hd{flex:none;border-top:3pt solid var(--g);padding-top:6pt}.tp{display:flex;align-items:baseline;height:18pt}.tp>b{font-size:15pt;color:var(--g);letter-spacing:-.01em}.fm{margin-left:auto;font-weight:680;font-size:13pt;letter-spacing:-.015em}.pg .fm svg{display:inline-block;vertical-align:-2pt;margin-right:4pt}.pn{margin-left:14pt}
+.hd h1{font:400 38pt/45pt "IS";letter-spacing:-.04em;margin:1.5pt 0 0 -2pt;white-space:nowrap}.hd h1 b{font-weight:700}
+.bd{flex:1;min-height:0;position:relative}.ft{flex:none;font-size:9pt;line-height:11pt;padding-top:5pt}
+.gdn{padding:9pt 0 0}
+/* the list: every line one height, its words on one baseline, equal room above and below */
+.r{display:grid;height:var(--h);align-items:center;border-top:.6pt solid var(--l);white-space:nowrap}.r.hdr{height:22pt;align-items:center;border:0;font-size:11pt}.r.gn{border-top:1.2pt solid var(--k);height:20pt;align-items:end}.r.gn b{line-height:16pt}.r.gn b{font-size:14pt;letter-spacing:-.015em}.r.gn+.r{border-top-color:transparent}.r.last{border-bottom:1.2pt solid var(--k)}
+.r span{display:flex;align-items:center;gap:3.5pt;min-width:0}.r .t{display:block;font-size:12.5pt;line-height:16pt;position:relative;top:1pt}.r .t b{line-height:0}.r .t b.v{font-size:16pt;letter-spacing:-.02em}.r .jo{letter-spacing:-.012em}.r .hm{display:grid;grid-template-columns:28pt 1fr;gap:4pt;align-items:baseline}.r .hm b{text-align:right;font-size:14pt}.r .dn{justify-content:flex-end}
+.no{display:grid;place-items:center;width:20pt;height:20pt;border-radius:99pt;background:var(--g);color:#fff;font-size:12.5pt;line-height:20pt;font-weight:700;flex:none;letter-spacing:-.03em}.no.w{width:auto;padding:0 7pt}
+.bx{display:block;flex:none;width:15pt;height:15pt;border:1.1pt solid var(--k);border-radius:3pt;background:#fff}.bl{display:inline-block;text-decoration:none;width:22pt;border-bottom:1pt solid var(--k);height:12pt;vertical-align:-1pt}
+.cell{position:absolute}.ct{display:flex;align-items:center;gap:4pt;height:20pt;white-space:nowrap}.ct b{font-size:14pt;letter-spacing:-.02em;margin-right:3pt}.cs{height:16pt;line-height:16pt;white-space:nowrap;font-size:12pt}
+.ttl{display:flex;align-items:center;gap:8pt;height:26pt;margin-top:10pt;white-space:nowrap}.ttl b{font-size:20pt;letter-spacing:-.03em}.ttl .e{margin-left:auto;font-size:13pt}
+.nm{position:absolute;white-space:nowrap}.nm b{display:block;font-size:15pt;line-height:18pt;letter-spacing:-.025em}.nm span{display:block;font-size:11.5pt;line-height:14pt}.nm.bxx{height:15pt}
+.tight .no{width:18pt;height:18pt;font-size:11.5pt;line-height:18pt}.tight .bx{width:14pt;height:14pt}
