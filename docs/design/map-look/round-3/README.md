@@ -28,12 +28,14 @@ Milliseconds between frames, Chrome on a machine with **no graphics card**, two 
 
 | | Median | Worst 1 in 100 |
 |---|---|---|
-| Round 2 | 66.6 | 216.7 |
-| Now | 16.7 | 33.4 |
+| Round 2 | 33 to 67 | 100 to 217 |
+| Now | 16.7 | 33 |
 | Round 2, screen twice as sharp | about 250 | about 600 |
-| Now, screen twice as sharp | 16.7 | 50 |
+| Now, screen twice as sharp | 16.7 | 50 to 67 |
 
-What really reached the display there (`app/shown.py`): a new picture every 17 to 24 ms, worst 1 in 100 38 to 79 ms, because that processor needs 14 to 19 ms to put one picture together. A graphics card does that part. **Not reached:** under 33 ms at the worst 1 in 100 on the sharp screen; opening and changing gardens hold single late frames. **Not measured:** his laptop, an iPhone, Safari.
+Late frames (over 16.7), now and round 2, normal sharpness: opening 12 of 68 and 13 of 14, pulling 0 of 100 and 81 of 91, wheel 0 of 367 and 70 of 141. On the sharp screen now: 23 of 51, 4 of 95, 0 of 183. Ranges are two or three runs; other work shared the processors.
+
+What really reached the display there (`app/shown.py`): a new picture every 17 to 24 ms, worst 1 in 100 38 to 79 ms, because that processor needs 14 to 19 ms to put one picture together. A graphics card does that part. **Not reached:** under 33 ms at the worst 1 in 100 on the sharp screen; opening a garden still has late frames, up to 83 ms, and one change of garden took 250 ms in one run. **Not measured:** his laptop, an iPhone, Safari.
 
 ## Tested
 `app/test.py`: 80 checks at 1707 wide, at 1440 with movement off, and at 1440 without a worker; 15 on the phone at 390, 14 at 360 before the last check was added. All pass.
