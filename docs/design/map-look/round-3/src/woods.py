@@ -31,5 +31,6 @@ n,lb,st,_=cv2.connectedComponentsWithStats(255-m)
 for i in range(1,n):
     if st[i,4]<9000*K*K:m[lb==i]=255
 i1=cv2.erode(m,el(9*K));i1=(cv2.GaussianBlur(i1.astype(np.float32),(0,0),9*K)>118).astype(np.uint8)*255  # the crown of the wood, lighter, well inside its edge
-o={'edge':path(m,1.7,260,3.2),'mid':path(edge(i1),5,500,8)}
+i3=cv2.erode(m,el(24*K));i3=(cv2.GaussianBlur(i3.astype(np.float32),(0,0),14*K)>112).astype(np.uint8)*255
+o={'edge':path(m,1.7,260,3.2),'mid':path(edge(i1),5,500,8),'deep':path(edge(i3),8,900,12)}
 open('woods.js','w').write('const WOODS='+json.dumps(o)+';\n');print({k:len(v) for k,v in o.items()})

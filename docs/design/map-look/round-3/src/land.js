@@ -1,8 +1,9 @@
 // His ground, drawn from shapes instead of a picture: every wall, path and tree where it stands on his own map, sharp at any size.
 // drawLand(x, key, S): paints 1180 x 700 of ground at S pixels to one, into a 2D canvas context whose origin is the ground's corner.
 const GROUNDS={
- sage:{n:'Fresh green',base:'#c9deb4',lawn:'#b7d694',path:'#fbf7ea',gravel:'#ece6d6',plot:'#dcc79c',hedge:'#7fae72',water:'#7cc6e2',rim:'#ffffff',roof:['#a9b6bb','#98a7ad','#b9c4c8'],white:'#ffffff',wood:['#96bd8c','#a0c595'],ts:'#2f5a35',ta:.17,sh:'#1f3f26',sa:.17},
- sage2:{n:'Fuller green',base:'#b6d596',lawn:'#a0cb72',path:'#fdf5e0',gravel:'#eadfc6',plot:'#d3b57f',hedge:'#5f9a55',water:'#55b6de',rim:'#ffffff',roof:['#93a5ad','#82959e','#a6b5bb'],white:'#ffffff',wood:['#7bac71','#86b57b'],ts:'#22502a',ta:.2,sh:'#17381f',sa:.2},
+ sage:{n:'Fresh green',base:'#d3e2c7',lawn:'#c2d9ae',path:'#f9f7ec',gravel:'#ece9dc',plot:'#dbcdab',hedge:'#98ba92',water:'#94cbdd',rim:'#ffffff',white:'#ffffff',ts:'#3b6143',sh:'#274630',roof:['#b3bfbf', '#a4b1b2', '#c1cccb'],wood:['#a9c5a4', '#b2ccac', '#bcd3b7'],ta:0.17,sa:0.16},
+ pale:{n:'Sage paper',base:'#e0e7de',lawn:'#d0ddcd',path:'#f5f6f0',gravel:'#eceee6',plot:'#d9d6c3',hedge:'#b6c9b8',water:'#b2d2d6',rim:'#fafbf8',white:'#fafbf8',ts:'#4d6b58',sh:'#33513f',roof:['#c3cdc6', '#b6c1ba', '#ced7d0'],wood:['#c1d0c2', '#c9d6c9'],ta:0.17,sa:0.16},
+ bright:{n:'Bright',base:'#c9deb4',lawn:'#b7d694',path:'#fbf7ea',gravel:'#ece6d6',plot:'#dcc79c',hedge:'#7fae72',water:'#7cc6e2',rim:'#ffffff',white:'#ffffff',ts:'#2f5a35',sh:'#1f3f26',roof:['#a9b6bb', '#98a7ad', '#b9c4c8'],wood:['#96bd8c', '#a0c595'],ta:0.17,sa:0.16},
  straw:{n:'Straw',base:'#f3e8d2',lawn:'#eae1be',path:'#fdf8eb',gravel:'#f6eddc',plot:'#ead6ab',hedge:'#d2d0a3',water:'#b1d7d9',rim:'#fffbf0',roof:['#d7cbb5','#cbbea7','#e0d5c1'],white:'#fffcf5',wood:['#dad7b2','#dfddbc','#e5e2c5'],ts:'#7e7345',ta:.15,sh:'#624d22',sa:.15},
  own:{n:'Your map, quieted',base:'#c8d9c1',lawn:'#bcd5ae',path:'#f3ecdb',gravel:'#e0dbcd',plot:'#d7c598',hedge:'#8fb293',water:'#9bcfe0',rim:'#f7f7ee',roof:['#a2afb5','#94a3ab','#b0bcc1'],white:'#f7f9f2',wood:['#9fbda1','#a8c3a8','#b1caaf'],ts:'#2a523b',ta:.2,sh:'#1b3e2c',sa:.2},
  meadow:{n:'Quiet meadow',base:'#d6e2b2',lawn:'#e1ebc1',path:'#f8f4df',gravel:'#ede8d3',plot:'#dad09b',hedge:'#afc68f',water:'#aad8db',rim:'#fcfcee',roof:['#c7ccbb','#bbc1af','#d1d6c6'],white:'#fdfef6',wood:['#b7ce95','#bfd3a0','#c7daaa'],ts:'#4a6730',ta:.17,sh:'#34501e',sa:.16},
@@ -14,7 +15,7 @@ const drawLand=(x,key,S)=>{const G=GROUNDS[key],al=v=>Math.round(v*255).toString
  x.save();x.fillStyle=G.base;x.fillRect(-200,-200,1580,1100);
  [[330,120,420,'#ffffff',.16],[900,560,460,'#ffffff',.12],[620,60,380,G.ts,.05],[80,620,380,G.ts,.06],[1120,180,360,G.ts,.05]].forEach(([a,b,R,c,o])=>{const g=x.createRadialGradient(a,b,0,a,b,R);g.addColorStop(0,c+al(o));g.addColorStop(1,c+'00');x.fillStyle=g;x.fillRect(-200,-200,1580,1100)});
  // the woods: one quiet shape with a soft edge, a little lighter toward its middle. Lawns, drive and paths lie over it with clean edges
- if(G.wood){const w=new Path2D(WOODS.edge);x.save();x.shadowColor=G.ts+al(G.ta*2.4);x.shadowBlur=8*S;x.shadowOffsetX=1.6*S;x.shadowOffsetY=3.6*S;x.fillStyle=G.wood[0];x.fill(w);x.restore();x.save();x.clip(w);x.shadowColor=G.wood[1];x.shadowBlur=26*S;x.fillStyle=G.wood[1];x.fill(new Path2D(WOODS.mid));x.restore()}
+ if(G.wood){const w=new Path2D(WOODS.edge);x.save();x.shadowColor=G.ts+al(G.ta*2.4);x.shadowBlur=8*S;x.shadowOffsetX=1.6*S;x.shadowOffsetY=3.6*S;x.fillStyle=G.wood[0];x.fill(w);x.restore();x.save();x.clip(w);x.shadowColor=G.wood[1];x.shadowBlur=26*S;x.fillStyle=G.wood[1];x.fill(new Path2D(WOODS.mid));if(G.wood[2]){x.shadowColor=G.wood[2];x.shadowBlur=60*S;x.fillStyle=G.wood[2];x.globalAlpha=.75;x.fill(new Path2D(WOODS.deep))}x.restore()}
  // lawns
  P('M457 34H806Q838 46 846 78Q856 112 849 150L842 176H757V215H457Z',G.lawn);r(4,400,126,184,G.lawn,8);r(224,398,66,196,G.lawn,6);r(18,166,212,102,G.lawn,8);r(455,244,474,196,G.lawn,8);
  // the road, the drive and the ways. They go on past the edge of his drawing, for a wide or a tall screen
