@@ -9,6 +9,9 @@ Started December 23, 2026, on the owner's word that the designs feel "a bit outd
 | `tools.md` | Every tool, plugin and skill looked at, with a verdict |
 | `rating-board-1/` | 56 working designs for the owner to rate. `build.py` puts it together from its parts |
 | `rating-board-2/` | 47 still drawings of widgets and whole home pages, rated December 23, 2026; `ratings.md` is his answer |
+| `inspiration-2026-12-24.md` | The two lists he sent on December 24, by page |
+| `inspiration-round-2-2026-12-24.md` | The large round of the same day: about 2,500 designs seen, 36 ideas kept, by page, with links and a view on each |
+| `rating-board-5/` | Those 36 redrawn on his farm for him to rate. Not rated yet |
 | `scout-guide-1/` | Scout taking him through the day's jobs, as a film. First drawing |
 | `scout-guide-2/`, `scout-guide-3/` | The same, kept: her rules and film, then her screen in pictures |
 | `home-page-4/` | The home page, newest drawing, with its movement as a film. `home-page-3/` holds its rules, a quiet day, a winter day and the empty states; `home-page-1/` and `home-page-2/` came before |

@@ -1,0 +1,15 @@
+const C={sage:'#e4ebe7',pan:'#eef3f0',ink:'#13241c',mut:'#52645a',gr:'#1f6b41',hot:'#b8390a',ln:'#13241c26',soil:'#c6a27a',soil2:'#b48f66',bed:'#f4f6f1',blue:'#6fb0c9',gold:'#dda12a',let:'#8dbd52',tom:'#e2724b',pep:'#8263a8',pink:'#e597ad',leaf:'#4d8b3f'};
+const T=(x,y,s,t,o={})=>`<text x="${x}" y="${y}" font-size="${s}" font-weight="${o.w||560}" fill="${o.c||C.ink}" text-anchor="${o.a||'start'}" letter-spacing="${o.ls??(s>=40?-s*.055:s>=20?-s*.035:-s*.012)}" ${o.x||''}>${t}</text>`;
+const R=(x,y,w,h,r,f,x2='')=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${f}" ${x2}/>`;
+const L=(x1,y1,x2,y2,c=C.ln,w=1.5,x='')=>`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" stroke-width="${w}" ${x}/>`;
+const P=(d,f='none',s='none',w=1.5,x='')=>`<path d="${d}" fill="${f}" stroke="${s}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" ${x}/>`;
+const O=(x,y,r,f,x2='')=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${f}" ${x2}/>`;
+const I=(n,x,y,w,h,x2='')=>`<image href="img/${n}.webp" x="${x}" y="${y}" width="${w}" height="${h}" ${x2}/>`;
+let uid=0;const RI=(n,x,y,r,z=1,dx=0,dy=0)=>{const k='c'+(++uid),s=r*2*z;return `<clipPath id="${k}"><circle cx="${x}" cy="${y}" r="${r}"/></clipPath>${O(x,y,r,'#fff')}<image href="img/${n}.webp" x="${x-s/2+dx}" y="${y-s/2+dy}" width="${s}" height="${s}" preserveAspectRatio="xMidYMid slice" clip-path="url(#${k})"/>`};
+const SH='filter="url(#sh)"',SM='filter="url(#sm)"';
+const KEY=(x,y,w,t,g=1,h=46)=>R(x,y,w,h,13,g?C.gr:'#fff')+T(x+w/2,y+h/2+6,17,t,{w:640,a:'middle',c:g?'#fff':C.ink});
+const pol=(cx,cy,r,deg)=>[cx+r*Math.cos(deg*Math.PI/180),cy+r*Math.sin(deg*Math.PI/180)];
+const arc=(cx,cy,r,a,b)=>{const p=pol(cx,cy,r,a),q=pol(cx,cy,r,b);return `M${p[0].toFixed(2)} ${p[1].toFixed(2)}A${r} ${r} 0 ${Math.abs(b-a)>180?1:0} ${b>a?1:0} ${q[0].toFixed(2)} ${q[1].toFixed(2)}`};
+let sd=7;const rnd=()=>(sd=(sd*16807)%2147483647)/2147483647;
+const G=(b,x='')=>`<g ${x}>${b}</g>`,mix=(n,f)=>Array.from({length:n},(_,i)=>f(i)).join('');
+const DEFS=`<defs><filter id="sh" x="-30%" y="-30%" width="160%" height="170%"><feDropShadow dx="0" dy="6" stdDeviation="9" flood-color="#13241c" flood-opacity=".17"/></filter><filter id="sm" x="-30%" y="-30%" width="160%" height="170%"><feDropShadow dx="0" dy="2" stdDeviation="2.4" flood-color="#13241c" flood-opacity=".22"/></filter><filter id="paint" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence type="fractalNoise" baseFrequency=".05" numOctaves="3" seed="4"/><feDisplacementMap in="SourceGraphic" scale="8" xChannelSelector="R" yChannelSelector="G"/></filter><filter id="grain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".55 .09" numOctaves="2" seed="9"/><feColorMatrix values="0 0 0 0 .1  0 0 0 0 .25  0 0 0 0 .05  0 0 0 -.9 .62"/><feComposite in2="SourceGraphic" operator="in"/></filter></defs>`;

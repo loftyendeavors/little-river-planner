@@ -36,3 +36,4 @@ Looked at on December 23, 2026 unless marked. "Opened" means the page was looked
 4. **Fingers win.** Anything dragged can be stopped, thrown or sent back.
 
 The two lists he sent on December 24, 2026, sorted by page: `inspiration-2026-12-24.md` (not rated by him yet).
+The round of galleries, contests and collections on the same day, with the 36 ideas on rating board 5: `inspiration-round-2-2026-12-24.md` (not rated by him yet).
