@@ -1,4 +1,4 @@
-# Map, round 4: start here (December 24, 2026, 7:05 am)
+# Map, round 4: start here (December 24, 2026, 7:15 am)
 
 **The job: get the Map right. Nothing else in this chat.** His words, 6:58 am: "Still need serious improvements on map, leaning lowering and harvest. Tower is much improved but needs a polish run. Widgets not back to the drawing board but serious improvement. Next chat, let's [get] the map right."
 
@@ -27,8 +27,30 @@ Claude draws it itself. No agents, no page to press, no phone, no movement until
 3. **The whole farm.** Only question: how do 15 gardens stay large and quiet? Try kinds that differ: true positions with less lawn between; gardens gathered tidily and as large as the screen allows; a small true map as the key beside one or a few large gardens. Names only where they fit; the rest when pointed at.
 4. Then names and open ground, the drawer, movement (the working parts are in `docs/design/map-look/round-3/`), then the phone.
 
-## Outside pieces found (he sent the list on December 24, 7:04 am; not rated by him yet)
-On https://gestalt-wall.vercel.app, ideas only: **168 Fitness resort** (the whole property as one large object cut out on quiet paper, real texture, four numbers in place of names; its woods are dark, and he turned down a dark Map); 100 TerraLots (one parcel lit, the rest dimmed). For later: 013 Dial (widgets), 164 Plant care (crops), 216 Dolomiti Rifugi (harvest walk).
+## Outside pieces found (he sent two lists on December 24, 7:04 and 7:09 am; not rated by him yet)
+Ideas only: nothing copied, no picture of them in the repository. All 268 designs on https://gestalt-wall.vercel.app were looked at small, eight of them magnified. Type a name in its search to find one.
+
+**For the Map's picture (steps 1 to 3)**
+- **168 Fitness resort:** a 100-acre site plan. The property is ONE large object cut out on quiet paper, real texture from above, numbers in place of names, the title outside the picture. Its woods are dark, and he turned down a dark Map.
+- **129 Mycelium House:** an architect's plan. Rooms have separate rounded outlines and carry only a number; the names and sizes stand in a list beside the plan. That is a way to take every name off the Map without losing it. Almost no color, so borrow the arrangement, not the look.
+- **062 Fieldnotes:** soft sage land that fades out at its edges into plain paper instead of ending in lawn; four small white markers. Nearest to his taste in color. Phone-size only.
+- **096 Keydris:** straight down on orderly ground: gray paving, and only the trees carry color. The case for keeping the ground plain so crops are the only color.
+- **056 Soundfields 2026:** the land on the left, the timetable on the right, joined by four numbers. For Map and Timeline together, later.
+
+**For movement and controls (step 4)**, https://guanmo-ai.github.io/ui-moments/ (MIT, plain HTML examples; about two thirds of the 325 seen, by picture or name, the rest being ordinary office parts):
+- Snap Grid (a dragged piece settles into the nearest place): moving a crop between beds. Detent Dial and Notch Slider (stops you can feel): the day on the Map, or bed length.
+
+**For other pages**
+- Lean and lower: **242 Ikebana Studio.** A stem is leaned along a thin arc with its angle at the tip, and a small ruler under it sets the angle. Closest thing found to that job.
+- Harvest: 247 The Perfect Lie (one line up a pale field, numbered stops, list beside it), 216 Dolomiti Rifugi, 137 Wayline, 088 Birds.
+- Widgets: 013 Dial, 108 Life OS (six flat colored blocks, each with one simple shape and one number), 111 Stylus, 069 Water. Crops: 104 CannaLab (one cut-out plant, a column of five figures), 164 Plant care.
+
+**Not useful:** Liquid Glass (he turned glass down; needs React) and Ingot UI (12 office dashboards, all much alike).
+
+**Measuring instead of guessing:** the idea in https://github.com/zanwei/design-dna is to turn a picture you like into numbers and hold the new one to them. Do it by hand, nothing installed: from the film and the first-day card take the garden's share of the picture, bed length to width, the gap between beds, soil and bed color, shadow. Put the same numbers beside each new picture.
+
+**His second list (Apple, Google, Microsoft, IBM, Atlassian, Ant) is rulebooks, not pictures.** Use for finish, not for ideas. They agree on one thing: gaps come from one short set of sizes (steps of 4 or 8). Counted December 24 in the style blocks of `planner-press-it.html`: 38 different gap sizes and 45 letter sizes. A short set (about 8 gaps, 6 letter sizes) belongs in the shared look before any page is polished again.
+The one page to read before drawing is Apple's on maps (https://developer.apple.com/design/human-interface-guidelines/maps). Four rules fit: mute the ground when what lies on it is rich in information; show only the large areas from far away and add detail as you zoom in; draw what is around the property as faint context; mark the chosen bed by outline and color together, and keep it in sight when its drawer opens. By these, a name on every garden in the whole-farm view is too much detail for that distance. Google, IBM and Ant were not read past search results or not opened; they are for later finish.
 
 ## The mix
 He has not answered whether he keeps the new look (`planner-press-it.html`). Don't assume it; the Map's picture does not depend on it. Ask once, after step 1 is kept.
