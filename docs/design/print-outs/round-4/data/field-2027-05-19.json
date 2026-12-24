@@ -1,0 +1,3685 @@
+{
+ "farm": "Example Farm",
+ "today": "2027-05-19",
+ "shapes": [
+  {
+   "id": "north-field-1",
+   "x": 383.2,
+   "y": 180,
+   "rot": 0,
+   "W": 11,
+   "L": 220.00000000000003,
+   "ft": [
+    2.5,
+    50
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 1,
+   "round": false,
+   "garden": "North Field",
+   "gtype": "field",
+   "bed": "1",
+   "used": true
+  },
+  {
+   "id": "north-field-2",
+   "x": 400.8,
+   "y": 180,
+   "rot": 0,
+   "W": 11,
+   "L": 220.00000000000003,
+   "ft": [
+    2.5,
+    50
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 1,
+   "round": false,
+   "garden": "North Field",
+   "gtype": "field",
+   "bed": "2",
+   "used": true
+  },
+  {
+   "id": "north-field-3",
+   "x": 418.4,
+   "y": 180,
+   "rot": 0,
+   "W": 11,
+   "L": 220.00000000000003,
+   "ft": [
+    2.5,
+    50
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 1,
+   "round": false,
+   "garden": "North Field",
+   "gtype": "field",
+   "bed": "3",
+   "used": true
+  },
+  {
+   "id": "north-field-4",
+   "x": 436,
+   "y": 180,
+   "rot": 0,
+   "W": 11,
+   "L": 220.00000000000003,
+   "ft": [
+    2.5,
+    50
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 1,
+   "round": false,
+   "garden": "North Field",
+   "gtype": "field",
+   "bed": "4",
+   "used": true
+  },
+  {
+   "id": "north-field-5",
+   "x": 453.6,
+   "y": 180,
+   "rot": 0,
+   "W": 11,
+   "L": 220.00000000000003,
+   "ft": [
+    2.5,
+    50
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 1,
+   "round": false,
+   "garden": "North Field",
+   "gtype": "field",
+   "bed": "5",
+   "used": false
+  },
+  {
+   "id": "north-field-6",
+   "x": 471.2,
+   "y": 180,
+   "rot": 0,
+   "W": 11,
+   "L": 220.00000000000003,
+   "ft": [
+    2.5,
+    50
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 1,
+   "round": false,
+   "garden": "North Field",
+   "gtype": "field",
+   "bed": "6",
+   "used": false
+  },
+  {
+   "id": "north-field-7",
+   "x": 488.8,
+   "y": 180,
+   "rot": 0,
+   "W": 11,
+   "L": 220.00000000000003,
+   "ft": [
+    2.5,
+    50
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 1,
+   "round": false,
+   "garden": "North Field",
+   "gtype": "field",
+   "bed": "7",
+   "used": false
+  },
+  {
+   "id": "north-field-8",
+   "x": 506.4,
+   "y": 180,
+   "rot": 0,
+   "W": 11,
+   "L": 220.00000000000003,
+   "ft": [
+    2.5,
+    50
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 1,
+   "round": false,
+   "garden": "North Field",
+   "gtype": "field",
+   "bed": "8",
+   "used": true
+  },
+  {
+   "id": "north-field-9",
+   "x": 524,
+   "y": 180,
+   "rot": 0,
+   "W": 11,
+   "L": 220.00000000000003,
+   "ft": [
+    2.5,
+    50
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 1,
+   "round": false,
+   "garden": "North Field",
+   "gtype": "field",
+   "bed": "9",
+   "used": true
+  },
+  {
+   "id": "north-field-10",
+   "x": 541.6,
+   "y": 180,
+   "rot": 0,
+   "W": 11,
+   "L": 220.00000000000003,
+   "ft": [
+    2.5,
+    50
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 1,
+   "round": false,
+   "garden": "North Field",
+   "gtype": "field",
+   "bed": "10",
+   "used": true
+  },
+  {
+   "id": "north-field-11",
+   "x": 559.2,
+   "y": 180,
+   "rot": 0,
+   "W": 11,
+   "L": 220.00000000000003,
+   "ft": [
+    2.5,
+    50
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 1,
+   "round": false,
+   "garden": "North Field",
+   "gtype": "field",
+   "bed": "11",
+   "used": true
+  },
+  {
+   "id": "north-field-12",
+   "x": 576.8,
+   "y": 180,
+   "rot": 0,
+   "W": 11,
+   "L": 220.00000000000003,
+   "ft": [
+    2.5,
+    50
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 1,
+   "round": false,
+   "garden": "North Field",
+   "gtype": "field",
+   "bed": "12",
+   "used": true
+  },
+  {
+   "id": "south-field-1",
+   "x": 360,
+   "y": 420,
+   "rot": 0,
+   "W": 10,
+   "L": 120,
+   "ft": [
+    2.5,
+    30
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 2,
+   "round": false,
+   "garden": "South Field",
+   "gtype": "field",
+   "bed": "1",
+   "used": true
+  },
+  {
+   "id": "south-field-2",
+   "x": 376,
+   "y": 420,
+   "rot": 0,
+   "W": 10,
+   "L": 120,
+   "ft": [
+    2.5,
+    30
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 2,
+   "round": false,
+   "garden": "South Field",
+   "gtype": "field",
+   "bed": "2",
+   "used": true
+  },
+  {
+   "id": "south-field-3",
+   "x": 392,
+   "y": 420,
+   "rot": 0,
+   "W": 10,
+   "L": 120,
+   "ft": [
+    2.5,
+    30
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 2,
+   "round": false,
+   "garden": "South Field",
+   "gtype": "field",
+   "bed": "3",
+   "used": true
+  },
+  {
+   "id": "south-field-4",
+   "x": 408,
+   "y": 420,
+   "rot": 0,
+   "W": 10,
+   "L": 120,
+   "ft": [
+    2.5,
+    30
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 2,
+   "round": false,
+   "garden": "South Field",
+   "gtype": "field",
+   "bed": "4",
+   "used": true
+  },
+  {
+   "id": "south-field-5",
+   "x": 424,
+   "y": 420,
+   "rot": 0,
+   "W": 10,
+   "L": 120,
+   "ft": [
+    2.5,
+    30
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 2,
+   "round": false,
+   "garden": "South Field",
+   "gtype": "field",
+   "bed": "5",
+   "used": true
+  },
+  {
+   "id": "south-field-6",
+   "x": 440,
+   "y": 420,
+   "rot": 0,
+   "W": 10,
+   "L": 120,
+   "ft": [
+    2.5,
+    30
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 2,
+   "round": false,
+   "garden": "South Field",
+   "gtype": "field",
+   "bed": "6",
+   "used": true
+  },
+  {
+   "id": "south-field-7",
+   "x": 456,
+   "y": 420,
+   "rot": 0,
+   "W": 10,
+   "L": 120,
+   "ft": [
+    2.5,
+    30
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 2,
+   "round": false,
+   "garden": "South Field",
+   "gtype": "field",
+   "bed": "7",
+   "used": true
+  },
+  {
+   "id": "south-field-8",
+   "x": 472,
+   "y": 420,
+   "rot": 0,
+   "W": 10,
+   "L": 120,
+   "ft": [
+    2.5,
+    30
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 2,
+   "round": false,
+   "garden": "South Field",
+   "gtype": "field",
+   "bed": "8",
+   "used": true
+  },
+  {
+   "id": "south-field-9",
+   "x": 488,
+   "y": 420,
+   "rot": 0,
+   "W": 10,
+   "L": 120,
+   "ft": [
+    2.5,
+    30
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 2,
+   "round": false,
+   "garden": "South Field",
+   "gtype": "field",
+   "bed": "9",
+   "used": true
+  },
+  {
+   "id": "south-field-10",
+   "x": 504,
+   "y": 420,
+   "rot": 0,
+   "W": 10,
+   "L": 120,
+   "ft": [
+    2.5,
+    30
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 2,
+   "round": false,
+   "garden": "South Field",
+   "gtype": "field",
+   "bed": "10",
+   "used": false
+  },
+  {
+   "id": "south-field-11",
+   "x": 520,
+   "y": 420,
+   "rot": 0,
+   "W": 10,
+   "L": 120,
+   "ft": [
+    2.5,
+    30
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 2,
+   "round": false,
+   "garden": "South Field",
+   "gtype": "field",
+   "bed": "11",
+   "used": true
+  },
+  {
+   "id": "south-field-12",
+   "x": 536,
+   "y": 420,
+   "rot": 0,
+   "W": 10,
+   "L": 120,
+   "ft": [
+    2.5,
+    30
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 2,
+   "round": false,
+   "garden": "South Field",
+   "gtype": "field",
+   "bed": "12",
+   "used": true
+  },
+  {
+   "id": "south-field-13",
+   "x": 552,
+   "y": 420,
+   "rot": 0,
+   "W": 10,
+   "L": 120,
+   "ft": [
+    2.5,
+    30
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 2,
+   "round": false,
+   "garden": "South Field",
+   "gtype": "field",
+   "bed": "13",
+   "used": true
+  },
+  {
+   "id": "south-field-14",
+   "x": 568,
+   "y": 420,
+   "rot": 0,
+   "W": 10,
+   "L": 120,
+   "ft": [
+    2.5,
+    30
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 2,
+   "round": false,
+   "garden": "South Field",
+   "gtype": "field",
+   "bed": "14",
+   "used": true
+  },
+  {
+   "id": "south-field-15",
+   "x": 584,
+   "y": 420,
+   "rot": 0,
+   "W": 10,
+   "L": 120,
+   "ft": [
+    2.5,
+    30
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 2,
+   "round": false,
+   "garden": "South Field",
+   "gtype": "field",
+   "bed": "15",
+   "used": false
+  },
+  {
+   "id": "south-field-16",
+   "x": 600,
+   "y": 420,
+   "rot": 0,
+   "W": 10,
+   "L": 120,
+   "ft": [
+    2.5,
+    30
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 2,
+   "round": false,
+   "garden": "South Field",
+   "gtype": "field",
+   "bed": "16",
+   "used": false
+  },
+  {
+   "id": "long-rows-1",
+   "x": 952.117,
+   "y": 296.652,
+   "rot": 4,
+   "W": 16,
+   "L": 360,
+   "ft": [
+    4,
+    90
+   ],
+   "orient": "NS",
+   "type": "IG",
+   "order": 0,
+   "round": false,
+   "garden": "Long Rows",
+   "gtype": "field",
+   "bed": "1",
+   "used": true
+  },
+  {
+   "id": "long-rows-2",
+   "x": 976.058,
+   "y": 298.326,
+   "rot": 4,
+   "W": 16,
+   "L": 360,
+   "ft": [
+    4,
+    90
+   ],
+   "orient": "NS",
+   "type": "IG",
+   "order": 0,
+   "round": false,
+   "garden": "Long Rows",
+   "gtype": "field",
+   "bed": "2",
+   "used": true
+  },
+  {
+   "id": "long-rows-3",
+   "x": 1000,
+   "y": 300,
+   "rot": 4,
+   "W": 16,
+   "L": 360,
+   "ft": [
+    4,
+    90
+   ],
+   "orient": "NS",
+   "type": "IG",
+   "order": 0,
+   "round": false,
+   "garden": "Long Rows",
+   "gtype": "field",
+   "bed": "3",
+   "used": true
+  },
+  {
+   "id": "long-rows-4",
+   "x": 1023.942,
+   "y": 301.674,
+   "rot": 4,
+   "W": 16,
+   "L": 360,
+   "ft": [
+    4,
+    90
+   ],
+   "orient": "NS",
+   "type": "IG",
+   "order": 0,
+   "round": false,
+   "garden": "Long Rows",
+   "gtype": "field",
+   "bed": "4",
+   "used": true
+  },
+  {
+   "id": "long-rows-5",
+   "x": 1047.883,
+   "y": 303.348,
+   "rot": 4,
+   "W": 16,
+   "L": 360,
+   "ft": [
+    4,
+    90
+   ],
+   "orient": "NS",
+   "type": "IG",
+   "order": 0,
+   "round": false,
+   "garden": "Long Rows",
+   "gtype": "field",
+   "bed": "5",
+   "used": false
+  },
+  {
+   "id": "63c4f2a3-8275-4cab-b908-6d13194f60fb",
+   "x": 1380,
+   "y": 117,
+   "rot": 90,
+   "W": 12,
+   "L": 180,
+   "ft": [
+    3,
+    45
+   ],
+   "orient": "EW",
+   "type": "RB",
+   "order": 3,
+   "round": false,
+   "garden": "East Strip",
+   "gtype": "field",
+   "bed": "1",
+   "used": true
+  },
+  {
+   "id": "1a7ebada-c3e5-4366-b450-3cf537a57c05",
+   "x": 1380,
+   "y": 135,
+   "rot": 90,
+   "W": 12,
+   "L": 180,
+   "ft": [
+    3,
+    45
+   ],
+   "orient": "EW",
+   "type": "RB",
+   "order": 3,
+   "round": false,
+   "garden": "East Strip",
+   "gtype": "field",
+   "bed": "2",
+   "used": true
+  },
+  {
+   "id": "a77cb1f0-8c94-444d-8f5f-96a6f4ba1c6a",
+   "x": 1380,
+   "y": 153,
+   "rot": 90,
+   "W": 12,
+   "L": 180,
+   "ft": [
+    3,
+    45
+   ],
+   "orient": "EW",
+   "type": "RB",
+   "order": 3,
+   "round": false,
+   "garden": "East Strip",
+   "gtype": "field",
+   "bed": "3",
+   "used": true
+  },
+  {
+   "id": "448c151b-f73a-4072-a4a8-5b039a2a7b86",
+   "x": 1380,
+   "y": 171,
+   "rot": 90,
+   "W": 12,
+   "L": 180,
+   "ft": [
+    3,
+    45
+   ],
+   "orient": "EW",
+   "type": "RB",
+   "order": 3,
+   "round": false,
+   "garden": "East Strip",
+   "gtype": "field",
+   "bed": "4",
+   "used": true
+  },
+  {
+   "id": "0fbb4cb9-9de0-4c34-aba0-1774f83e9f7a",
+   "x": 1380,
+   "y": 189,
+   "rot": 90,
+   "W": 12,
+   "L": 180,
+   "ft": [
+    3,
+    45
+   ],
+   "orient": "EW",
+   "type": "RB",
+   "order": 3,
+   "round": false,
+   "garden": "East Strip",
+   "gtype": "field",
+   "bed": "5",
+   "used": true
+  },
+  {
+   "id": "e47c5f51-2bea-4859-b139-601621581c31",
+   "x": 1380,
+   "y": 207,
+   "rot": 90,
+   "W": 12,
+   "L": 180,
+   "ft": [
+    3,
+    45
+   ],
+   "orient": "EW",
+   "type": "RB",
+   "order": 3,
+   "round": false,
+   "garden": "East Strip",
+   "gtype": "field",
+   "bed": "6",
+   "used": true
+  },
+  {
+   "id": "e827f0f3-bfcc-42ba-b08c-1a28e32db0e0",
+   "x": 1380,
+   "y": 225,
+   "rot": 90,
+   "W": 12,
+   "L": 180,
+   "ft": [
+    3,
+    45
+   ],
+   "orient": "EW",
+   "type": "RB",
+   "order": 3,
+   "round": false,
+   "garden": "East Strip",
+   "gtype": "field",
+   "bed": "7",
+   "used": true
+  },
+  {
+   "id": "6658c2e0-eff3-4cb6-8d59-03364e8f2c2e",
+   "x": 1380,
+   "y": 243,
+   "rot": 90,
+   "W": 12,
+   "L": 180,
+   "ft": [
+    3,
+    45
+   ],
+   "orient": "EW",
+   "type": "RB",
+   "order": 3,
+   "round": false,
+   "garden": "East Strip",
+   "gtype": "field",
+   "bed": "8",
+   "used": true
+  },
+  {
+   "id": "3fec1544-b37a-4e6e-89fa-b465e7e02d58",
+   "x": 1347.503,
+   "y": 451,
+   "rot": 8,
+   "W": 16,
+   "L": 72,
+   "ft": [
+    4,
+    18
+   ],
+   "orient": "NS",
+   "type": "SE",
+   "order": 4,
+   "round": false,
+   "garden": "Kitchen Garden",
+   "gtype": "field",
+   "bed": "1",
+   "used": false
+  },
+  {
+   "id": "60081663-2bf0-442d-b05d-7cfdaa8fa8cc",
+   "x": 1373.25,
+   "y": 454.619,
+   "rot": 8,
+   "W": 16,
+   "L": 72,
+   "ft": [
+    4,
+    18
+   ],
+   "orient": "NS",
+   "type": "SE",
+   "order": 4,
+   "round": false,
+   "garden": "Kitchen Garden",
+   "gtype": "field",
+   "bed": "2",
+   "used": false
+  },
+  {
+   "id": "133967e7-ffb0-4258-bdb7-08fbfe589ed3",
+   "x": 1398.997,
+   "y": 458.237,
+   "rot": 8,
+   "W": 16,
+   "L": 72,
+   "ft": [
+    4,
+    18
+   ],
+   "orient": "NS",
+   "type": "SE",
+   "order": 4,
+   "round": false,
+   "garden": "Kitchen Garden",
+   "gtype": "field",
+   "bed": "3",
+   "used": true
+  },
+  {
+   "id": "9c3c683a-1d66-4bdf-935e-457d40ed3793",
+   "x": 1424.744,
+   "y": 461.856,
+   "rot": 8,
+   "W": 16,
+   "L": 72,
+   "ft": [
+    4,
+    18
+   ],
+   "orient": "NS",
+   "type": "SE",
+   "order": 4,
+   "round": false,
+   "garden": "Kitchen Garden",
+   "gtype": "field",
+   "bed": "4",
+   "used": true
+  },
+  {
+   "id": "06e60caa-4207-4f7d-9305-bc7f01e084a1",
+   "x": 1335.256,
+   "y": 538.144,
+   "rot": 8,
+   "W": 16,
+   "L": 72,
+   "ft": [
+    4,
+    18
+   ],
+   "orient": "NS",
+   "type": "SE",
+   "order": 4,
+   "round": false,
+   "garden": "Kitchen Garden",
+   "gtype": "field",
+   "bed": "5",
+   "used": true
+  },
+  {
+   "id": "163c37b8-cacc-4dcb-bf9c-36eca8a6f316",
+   "x": 1361.003,
+   "y": 541.763,
+   "rot": 8,
+   "W": 16,
+   "L": 72,
+   "ft": [
+    4,
+    18
+   ],
+   "orient": "NS",
+   "type": "SE",
+   "order": 4,
+   "round": false,
+   "garden": "Kitchen Garden",
+   "gtype": "field",
+   "bed": "6",
+   "used": false
+  },
+  {
+   "id": "6754401b-0e7a-45fe-8209-6b5c571fb273",
+   "x": 1386.75,
+   "y": 545.381,
+   "rot": 8,
+   "W": 16,
+   "L": 72,
+   "ft": [
+    4,
+    18
+   ],
+   "orient": "NS",
+   "type": "SE",
+   "order": 4,
+   "round": false,
+   "garden": "Kitchen Garden",
+   "gtype": "field",
+   "bed": "7",
+   "used": true
+  },
+  {
+   "id": "b4ca08d8-4bc4-4b20-a0f8-f1be908ceddf",
+   "x": 1412.497,
+   "y": 549,
+   "rot": 8,
+   "W": 16,
+   "L": 72,
+   "ft": [
+    4,
+    18
+   ],
+   "orient": "NS",
+   "type": "SE",
+   "order": 4,
+   "round": false,
+   "garden": "Kitchen Garden",
+   "gtype": "field",
+   "bed": "8",
+   "used": true
+  },
+  {
+   "id": "berry-rows-1",
+   "x": 1748,
+   "y": 280,
+   "rot": 0,
+   "W": 12,
+   "L": 240,
+   "ft": [
+    3,
+    60
+   ],
+   "orient": "NS",
+   "type": "SE",
+   "order": 5,
+   "round": false,
+   "garden": "Berry Rows",
+   "gtype": "field",
+   "bed": "1",
+   "used": true
+  },
+  {
+   "id": "berry-rows-2",
+   "x": 1784,
+   "y": 280,
+   "rot": 0,
+   "W": 12,
+   "L": 240,
+   "ft": [
+    3,
+    60
+   ],
+   "orient": "NS",
+   "type": "SE",
+   "order": 5,
+   "round": false,
+   "garden": "Berry Rows",
+   "gtype": "field",
+   "bed": "2",
+   "used": true
+  },
+  {
+   "id": "berry-rows-3",
+   "x": 1820,
+   "y": 280,
+   "rot": 0,
+   "W": 12,
+   "L": 240,
+   "ft": [
+    3,
+    60
+   ],
+   "orient": "NS",
+   "type": "SE",
+   "order": 5,
+   "round": false,
+   "garden": "Berry Rows",
+   "gtype": "field",
+   "bed": "3",
+   "used": true
+  },
+  {
+   "id": "berry-rows-4",
+   "x": 1856,
+   "y": 280,
+   "rot": 0,
+   "W": 12,
+   "L": 240,
+   "ft": [
+    3,
+    60
+   ],
+   "orient": "NS",
+   "type": "SE",
+   "order": 5,
+   "round": false,
+   "garden": "Berry Rows",
+   "gtype": "field",
+   "bed": "4",
+   "used": true
+  },
+  {
+   "id": "berry-rows-5",
+   "x": 1892,
+   "y": 280,
+   "rot": 0,
+   "W": 12,
+   "L": 240,
+   "ft": [
+    3,
+    60
+   ],
+   "orient": "NS",
+   "type": "SE",
+   "order": 5,
+   "round": false,
+   "garden": "Berry Rows",
+   "gtype": "field",
+   "bed": "5",
+   "used": false
+  },
+  {
+   "id": "aa69a00c-4660-4b22-895e-8abcd6fea416",
+   "x": 2131.957,
+   "y": 540.23,
+   "rot": 86,
+   "W": 16,
+   "L": 100,
+   "ft": [
+    4,
+    25
+   ],
+   "orient": "EW",
+   "type": "RB",
+   "order": 6,
+   "round": false,
+   "garden": "Flower Block",
+   "gtype": "field",
+   "bed": "1",
+   "used": true
+  },
+  {
+   "id": "2e01ff8a-0fa1-4ebb-a4f6-4862244f9576",
+   "x": 2133.91,
+   "y": 568.162,
+   "rot": 86,
+   "W": 16,
+   "L": 100,
+   "ft": [
+    4,
+    25
+   ],
+   "orient": "EW",
+   "type": "RB",
+   "order": 6,
+   "round": false,
+   "garden": "Flower Block",
+   "gtype": "field",
+   "bed": "2",
+   "used": true
+  },
+  {
+   "id": "ca2e63ae-97c5-40f1-b81a-7b802c302884",
+   "x": 2135.864,
+   "y": 596.094,
+   "rot": 86,
+   "W": 16,
+   "L": 100,
+   "ft": [
+    4,
+    25
+   ],
+   "orient": "EW",
+   "type": "RB",
+   "order": 6,
+   "round": false,
+   "garden": "Flower Block",
+   "gtype": "field",
+   "bed": "3",
+   "used": true
+  },
+  {
+   "id": "66aade3f-f783-41aa-8c2f-a5b2c03de24f",
+   "x": 2137.817,
+   "y": 624.025,
+   "rot": 86,
+   "W": 16,
+   "L": 100,
+   "ft": [
+    4,
+    25
+   ],
+   "orient": "EW",
+   "type": "RB",
+   "order": 6,
+   "round": false,
+   "garden": "Flower Block",
+   "gtype": "field",
+   "bed": "4",
+   "used": true
+  },
+  {
+   "id": "2ab3eaf3-179e-4b03-83fc-0ad1e5a7ab36",
+   "x": 2139.77,
+   "y": 651.957,
+   "rot": 86,
+   "W": 16,
+   "L": 100,
+   "ft": [
+    4,
+    25
+   ],
+   "orient": "EW",
+   "type": "RB",
+   "order": 6,
+   "round": false,
+   "garden": "Flower Block",
+   "gtype": "field",
+   "bed": "5",
+   "used": false
+  },
+  {
+   "id": "5895aeee-382e-404e-84b3-58019e0ea65b",
+   "x": 2020.23,
+   "y": 548.043,
+   "rot": 86,
+   "W": 16,
+   "L": 100,
+   "ft": [
+    4,
+    25
+   ],
+   "orient": "EW",
+   "type": "RB",
+   "order": 6,
+   "round": false,
+   "garden": "Flower Block",
+   "gtype": "field",
+   "bed": "6",
+   "used": false
+  },
+  {
+   "id": "10a73ddc-21f6-427d-b971-8f990f71195c",
+   "x": 2022.183,
+   "y": 575.975,
+   "rot": 86,
+   "W": 16,
+   "L": 100,
+   "ft": [
+    4,
+    25
+   ],
+   "orient": "EW",
+   "type": "RB",
+   "order": 6,
+   "round": false,
+   "garden": "Flower Block",
+   "gtype": "field",
+   "bed": "7",
+   "used": false
+  },
+  {
+   "id": "e78bfe56-e0f8-440e-9e1c-3989e1265bbd",
+   "x": 2024.136,
+   "y": 603.906,
+   "rot": 86,
+   "W": 16,
+   "L": 100,
+   "ft": [
+    4,
+    25
+   ],
+   "orient": "EW",
+   "type": "RB",
+   "order": 6,
+   "round": false,
+   "garden": "Flower Block",
+   "gtype": "field",
+   "bed": "8",
+   "used": true
+  },
+  {
+   "id": "8eec0c22-af38-47bb-9ad8-cae18b5dec17",
+   "x": 2026.09,
+   "y": 631.838,
+   "rot": 86,
+   "W": 16,
+   "L": 100,
+   "ft": [
+    4,
+    25
+   ],
+   "orient": "EW",
+   "type": "RB",
+   "order": 6,
+   "round": false,
+   "garden": "Flower Block",
+   "gtype": "field",
+   "bed": "9",
+   "used": true
+  },
+  {
+   "id": "73f9b997-45c1-427c-909c-98f3a21bade3",
+   "x": 2028.043,
+   "y": 659.77,
+   "rot": 86,
+   "W": 16,
+   "L": 100,
+   "ft": [
+    4,
+    25
+   ],
+   "orient": "EW",
+   "type": "RB",
+   "order": 6,
+   "round": false,
+   "garden": "Flower Block",
+   "gtype": "field",
+   "bed": "10",
+   "used": true
+  },
+  {
+   "id": "shade-house-1",
+   "x": 1752.345,
+   "y": 845.535,
+   "rot": 82,
+   "W": 16,
+   "L": 80,
+   "ft": [
+    4,
+    20
+   ],
+   "orient": "EW",
+   "type": "SE",
+   "order": 7,
+   "round": false,
+   "garden": "Shade House",
+   "gtype": "greenhouse",
+   "bed": "1",
+   "used": true
+  },
+  {
+   "id": "shade-house-2",
+   "x": 1755.407,
+   "y": 867.321,
+   "rot": 82,
+   "W": 16,
+   "L": 80,
+   "ft": [
+    4,
+    20
+   ],
+   "orient": "EW",
+   "type": "SE",
+   "order": 7,
+   "round": false,
+   "garden": "Shade House",
+   "gtype": "greenhouse",
+   "bed": "2",
+   "used": true
+  },
+  {
+   "id": "shade-house-3",
+   "x": 1758.469,
+   "y": 889.107,
+   "rot": 82,
+   "W": 16,
+   "L": 80,
+   "ft": [
+    4,
+    20
+   ],
+   "orient": "EW",
+   "type": "SE",
+   "order": 7,
+   "round": false,
+   "garden": "Shade House",
+   "gtype": "greenhouse",
+   "bed": "3",
+   "used": true
+  },
+  {
+   "id": "shade-house-4",
+   "x": 1761.531,
+   "y": 910.893,
+   "rot": 82,
+   "W": 16,
+   "L": 80,
+   "ft": [
+    4,
+    20
+   ],
+   "orient": "EW",
+   "type": "SE",
+   "order": 7,
+   "round": false,
+   "garden": "Shade House",
+   "gtype": "greenhouse",
+   "bed": "4",
+   "used": true
+  },
+  {
+   "id": "shade-house-5",
+   "x": 1764.593,
+   "y": 932.679,
+   "rot": 82,
+   "W": 16,
+   "L": 80,
+   "ft": [
+    4,
+    20
+   ],
+   "orient": "EW",
+   "type": "SE",
+   "order": 7,
+   "round": false,
+   "garden": "Shade House",
+   "gtype": "greenhouse",
+   "bed": "5",
+   "used": true
+  },
+  {
+   "id": "shade-house-6",
+   "x": 1767.655,
+   "y": 954.465,
+   "rot": 82,
+   "W": 16,
+   "L": 80,
+   "ft": [
+    4,
+    20
+   ],
+   "orient": "EW",
+   "type": "SE",
+   "order": 7,
+   "round": false,
+   "garden": "Shade House",
+   "gtype": "greenhouse",
+   "bed": "6",
+   "used": true
+  },
+  {
+   "id": "house-a-1",
+   "x": 290,
+   "y": 860,
+   "rot": 0,
+   "W": 12,
+   "L": 192,
+   "ft": [
+    3,
+    48
+   ],
+   "orient": "NS",
+   "type": "IG",
+   "order": 8,
+   "round": false,
+   "garden": "House A",
+   "gtype": "greenhouse",
+   "bed": "1",
+   "used": true
+  },
+  {
+   "id": "house-a-2",
+   "x": 310,
+   "y": 860,
+   "rot": 0,
+   "W": 12,
+   "L": 192,
+   "ft": [
+    3,
+    48
+   ],
+   "orient": "NS",
+   "type": "IG",
+   "order": 8,
+   "round": false,
+   "garden": "House A",
+   "gtype": "greenhouse",
+   "bed": "2",
+   "used": true
+  },
+  {
+   "id": "house-a-3",
+   "x": 330,
+   "y": 860,
+   "rot": 0,
+   "W": 12,
+   "L": 192,
+   "ft": [
+    3,
+    48
+   ],
+   "orient": "NS",
+   "type": "IG",
+   "order": 8,
+   "round": false,
+   "garden": "House A",
+   "gtype": "greenhouse",
+   "bed": "3",
+   "used": true
+  },
+  {
+   "id": "house-a-4",
+   "x": 350,
+   "y": 860,
+   "rot": 0,
+   "W": 12,
+   "L": 192,
+   "ft": [
+    3,
+    48
+   ],
+   "orient": "NS",
+   "type": "IG",
+   "order": 8,
+   "round": false,
+   "garden": "House A",
+   "gtype": "greenhouse",
+   "bed": "4",
+   "used": true
+  },
+  {
+   "id": "house-b-1",
+   "x": 500,
+   "y": 860,
+   "rot": 0,
+   "W": 12,
+   "L": 192,
+   "ft": [
+    3,
+    48
+   ],
+   "orient": "NS",
+   "type": "IG",
+   "order": 9,
+   "round": false,
+   "garden": "House B",
+   "gtype": "greenhouse",
+   "bed": "1",
+   "used": true
+  },
+  {
+   "id": "house-b-2",
+   "x": 520,
+   "y": 860,
+   "rot": 0,
+   "W": 12,
+   "L": 192,
+   "ft": [
+    3,
+    48
+   ],
+   "orient": "NS",
+   "type": "IG",
+   "order": 9,
+   "round": false,
+   "garden": "House B",
+   "gtype": "greenhouse",
+   "bed": "2",
+   "used": true
+  },
+  {
+   "id": "house-b-3",
+   "x": 540,
+   "y": 860,
+   "rot": 0,
+   "W": 12,
+   "L": 192,
+   "ft": [
+    3,
+    48
+   ],
+   "orient": "NS",
+   "type": "IG",
+   "order": 9,
+   "round": false,
+   "garden": "House B",
+   "gtype": "greenhouse",
+   "bed": "3",
+   "used": true
+  },
+  {
+   "id": "f34e402b-74a0-4f0e-acb3-5ffe0985f314",
+   "x": 736,
+   "y": 880,
+   "rot": 0,
+   "W": 16,
+   "L": 200,
+   "ft": [
+    4,
+    50
+   ],
+   "orient": "NS",
+   "type": "IG",
+   "order": 10,
+   "round": false,
+   "garden": "Caterpillar Tunnel",
+   "gtype": "tunnel",
+   "bed": "1",
+   "used": true
+  },
+  {
+   "id": "0f87496e-472e-47db-b459-07cce9dbd03e",
+   "x": 760,
+   "y": 880,
+   "rot": 0,
+   "W": 16,
+   "L": 200,
+   "ft": [
+    4,
+    50
+   ],
+   "orient": "NS",
+   "type": "IG",
+   "order": 10,
+   "round": false,
+   "garden": "Caterpillar Tunnel",
+   "gtype": "tunnel",
+   "bed": "2",
+   "used": true
+  },
+  {
+   "id": "175b637f-3a97-4d93-b1de-e13ca33b3d31",
+   "x": 784,
+   "y": 880,
+   "rot": 0,
+   "W": 16,
+   "L": 200,
+   "ft": [
+    4,
+    50
+   ],
+   "orient": "NS",
+   "type": "IG",
+   "order": 10,
+   "round": false,
+   "garden": "Caterpillar Tunnel",
+   "gtype": "tunnel",
+   "bed": "3",
+   "used": true
+  },
+  {
+   "id": "81e53a8a-6620-4f2c-9a64-d69d60169a88",
+   "x": 1072.756,
+   "y": 691.08,
+   "rot": 84,
+   "W": 7.92,
+   "L": 7.92,
+   "ft": [
+    2.5,
+    2.5
+   ],
+   "orient": "EW",
+   "type": "36 Site",
+   "order": 11,
+   "round": true,
+   "garden": "Tower Line A",
+   "gtype": "greenhouse",
+   "bed": "1",
+   "used": true
+  },
+  {
+   "id": "0846fb30-30e8-4645-9290-069b0cd8ce59",
+   "x": 1073.722,
+   "y": 700.269,
+   "rot": 84,
+   "W": 7.92,
+   "L": 7.92,
+   "ft": [
+    2.5,
+    2.5
+   ],
+   "orient": "EW",
+   "type": "36 Site",
+   "order": 11,
+   "round": true,
+   "garden": "Tower Line A",
+   "gtype": "greenhouse",
+   "bed": "2",
+   "used": true
+  },
+  {
+   "id": "3eecd744-2292-4c79-baf6-0b779de28805",
+   "x": 1074.688,
+   "y": 709.458,
+   "rot": 84,
+   "W": 7.92,
+   "L": 7.92,
+   "ft": [
+    2.5,
+    2.5
+   ],
+   "orient": "EW",
+   "type": "36 Site",
+   "order": 11,
+   "round": true,
+   "garden": "Tower Line A",
+   "gtype": "greenhouse",
+   "bed": "3",
+   "used": true
+  },
+  {
+   "id": "3fa65d6f-9235-4b2d-b6fc-2503e21104ee",
+   "x": 1075.654,
+   "y": 718.648,
+   "rot": 84,
+   "W": 7.92,
+   "L": 7.92,
+   "ft": [
+    2.5,
+    2.5
+   ],
+   "orient": "EW",
+   "type": "36 Site",
+   "order": 11,
+   "round": true,
+   "garden": "Tower Line A",
+   "gtype": "greenhouse",
+   "bed": "4",
+   "used": true
+  },
+  {
+   "id": "caa2776b-3d79-4f15-9622-27128a0a4437",
+   "x": 1076.62,
+   "y": 727.837,
+   "rot": 84,
+   "W": 7.92,
+   "L": 7.92,
+   "ft": [
+    2.5,
+    2.5
+   ],
+   "orient": "EW",
+   "type": "36 Site",
+   "order": 11,
+   "round": true,
+   "garden": "Tower Line A",
+   "gtype": "greenhouse",
+   "bed": "5",
+   "used": true
+  },
+  {
+   "id": "557e333b-46ea-44cb-846d-6244bd1556bb",
+   "x": 1077.585,
+   "y": 737.027,
+   "rot": 84,
+   "W": 7.92,
+   "L": 7.92,
+   "ft": [
+    2.5,
+    2.5
+   ],
+   "orient": "EW",
+   "type": "36 Site",
+   "order": 11,
+   "round": true,
+   "garden": "Tower Line A",
+   "gtype": "greenhouse",
+   "bed": "6",
+   "used": true
+  },
+  {
+   "id": "adaa2e71-75a9-4ba6-9e15-6796125a47a1",
+   "x": 1078.551,
+   "y": 746.216,
+   "rot": 84,
+   "W": 7.92,
+   "L": 7.92,
+   "ft": [
+    2.5,
+    2.5
+   ],
+   "orient": "EW",
+   "type": "36 Site",
+   "order": 11,
+   "round": true,
+   "garden": "Tower Line A",
+   "gtype": "greenhouse",
+   "bed": "7",
+   "used": true
+  },
+  {
+   "id": "85b9ed02-d0f1-42f1-9d15-690615c46b58",
+   "x": 1079.517,
+   "y": 755.405,
+   "rot": 84,
+   "W": 7.92,
+   "L": 7.92,
+   "ft": [
+    2.5,
+    2.5
+   ],
+   "orient": "EW",
+   "type": "36 Site",
+   "order": 11,
+   "round": true,
+   "garden": "Tower Line A",
+   "gtype": "greenhouse",
+   "bed": "8",
+   "used": true
+  },
+  {
+   "id": "7445a650-5958-40e7-a0b4-0f7cfce65426",
+   "x": 1080.483,
+   "y": 764.595,
+   "rot": 84,
+   "W": 7.92,
+   "L": 7.92,
+   "ft": [
+    2.5,
+    2.5
+   ],
+   "orient": "EW",
+   "type": "36 Site",
+   "order": 11,
+   "round": true,
+   "garden": "Tower Line A",
+   "gtype": "greenhouse",
+   "bed": "9",
+   "used": true
+  },
+  {
+   "id": "d6e0f22c-3284-43eb-a19a-5f69042368c5",
+   "x": 1081.449,
+   "y": 773.784,
+   "rot": 84,
+   "W": 7.92,
+   "L": 7.92,
+   "ft": [
+    2.5,
+    2.5
+   ],
+   "orient": "EW",
+   "type": "36 Site",
+   "order": 11,
+   "round": true,
+   "garden": "Tower Line A",
+   "gtype": "greenhouse",
+   "bed": "10",
+   "used": true
+  },
+  {
+   "id": "fe20cdfd-8e44-4d4d-b136-01a8fe4d78a0",
+   "x": 1082.415,
+   "y": 782.973,
+   "rot": 84,
+   "W": 7.92,
+   "L": 7.92,
+   "ft": [
+    2.5,
+    2.5
+   ],
+   "orient": "EW",
+   "type": "36 Site",
+   "order": 11,
+   "round": true,
+   "garden": "Tower Line A",
+   "gtype": "greenhouse",
+   "bed": "11",
+   "used": true
+  },
+  {
+   "id": "65d6c651-bd4d-4ac7-b158-a1305547cddd",
+   "x": 1083.38,
+   "y": 792.163,
+   "rot": 84,
+   "W": 7.92,
+   "L": 7.92,
+   "ft": [
+    2.5,
+    2.5
+   ],
+   "orient": "EW",
+   "type": "36 Site",
+   "order": 11,
+   "round": true,
+   "garden": "Tower Line A",
+   "gtype": "greenhouse",
+   "bed": "12",
+   "used": true
+  },
+  {
+   "id": "c3ac3d68-9921-42f5-8c7f-355c13f8ca3a",
+   "x": 1084.346,
+   "y": 801.352,
+   "rot": 84,
+   "W": 7.92,
+   "L": 7.92,
+   "ft": [
+    2.5,
+    2.5
+   ],
+   "orient": "EW",
+   "type": "36 Site",
+   "order": 11,
+   "round": true,
+   "garden": "Tower Line A",
+   "gtype": "greenhouse",
+   "bed": "13",
+   "used": true
+  },
+  {
+   "id": "973de40d-19a7-417b-af4f-6c32914ba541",
+   "x": 1085.312,
+   "y": 810.542,
+   "rot": 84,
+   "W": 7.92,
+   "L": 7.92,
+   "ft": [
+    2.5,
+    2.5
+   ],
+   "orient": "EW",
+   "type": "36 Site",
+   "order": 11,
+   "round": true,
+   "garden": "Tower Line A",
+   "gtype": "greenhouse",
+   "bed": "14",
+   "used": true
+  },
+  {
+   "id": "f86ba2b3-8941-4dcf-96a6-e48946fe6ddb",
+   "x": 1086.278,
+   "y": 819.731,
+   "rot": 84,
+   "W": 7.92,
+   "L": 7.92,
+   "ft": [
+    2.5,
+    2.5
+   ],
+   "orient": "EW",
+   "type": "36 Site",
+   "order": 11,
+   "round": true,
+   "garden": "Tower Line A",
+   "gtype": "greenhouse",
+   "bed": "15",
+   "used": true
+  },
+  {
+   "id": "8a0e9174-3e30-4ad0-8c68-846dec5369ed",
+   "x": 1087.244,
+   "y": 828.92,
+   "rot": 84,
+   "W": 7.92,
+   "L": 7.92,
+   "ft": [
+    2.5,
+    2.5
+   ],
+   "orient": "EW",
+   "type": "36 Site",
+   "order": 11,
+   "round": true,
+   "garden": "Tower Line A",
+   "gtype": "greenhouse",
+   "bed": "16",
+   "used": true
+  },
+  {
+   "id": "68085beb-5952-4fdf-928c-ca3f4117ff9d",
+   "x": 1072.756,
+   "y": 751.08,
+   "rot": 84,
+   "W": 7.92,
+   "L": 7.92,
+   "ft": [
+    2.5,
+    2.5
+   ],
+   "orient": "EW",
+   "type": "36 Site",
+   "order": 12,
+   "round": true,
+   "garden": "Tower Line B",
+   "gtype": "greenhouse",
+   "bed": "1",
+   "used": true
+  },
+  {
+   "id": "eac7f1e9-21e9-42d9-abff-0310c094ae37",
+   "x": 1073.722,
+   "y": 760.269,
+   "rot": 84,
+   "W": 7.92,
+   "L": 7.92,
+   "ft": [
+    2.5,
+    2.5
+   ],
+   "orient": "EW",
+   "type": "36 Site",
+   "order": 12,
+   "round": true,
+   "garden": "Tower Line B",
+   "gtype": "greenhouse",
+   "bed": "2",
+   "used": true
+  },
+  {
+   "id": "509d17e9-88bd-42b4-9f51-4f91d84eea31",
+   "x": 1074.688,
+   "y": 769.458,
+   "rot": 84,
+   "W": 7.92,
+   "L": 7.92,
+   "ft": [
+    2.5,
+    2.5
+   ],
+   "orient": "EW",
+   "type": "36 Site",
+   "order": 12,
+   "round": true,
+   "garden": "Tower Line B",
+   "gtype": "greenhouse",
+   "bed": "3",
+   "used": true
+  },
+  {
+   "id": "11d8b98f-0631-4f24-80e7-abb5d4002242",
+   "x": 1075.654,
+   "y": 778.648,
+   "rot": 84,
+   "W": 7.92,
+   "L": 7.92,
+   "ft": [
+    2.5,
+    2.5
+   ],
+   "orient": "EW",
+   "type": "36 Site",
+   "order": 12,
+   "round": true,
+   "garden": "Tower Line B",
+   "gtype": "greenhouse",
+   "bed": "4",
+   "used": true
+  },
+  {
+   "id": "ee624170-8470-4862-9d1b-8dbd4d5e63be",
+   "x": 1076.62,
+   "y": 787.837,
+   "rot": 84,
+   "W": 7.92,
+   "L": 7.92,
+   "ft": [
+    2.5,
+    2.5
+   ],
+   "orient": "EW",
+   "type": "36 Site",
+   "order": 12,
+   "round": true,
+   "garden": "Tower Line B",
+   "gtype": "greenhouse",
+   "bed": "5",
+   "used": true
+  },
+  {
+   "id": "e8a3ba05-7d59-49d5-97f6-2307234a233c",
+   "x": 1077.585,
+   "y": 797.027,
+   "rot": 84,
+   "W": 7.92,
+   "L": 7.92,
+   "ft": [
+    2.5,
+    2.5
+   ],
+   "orient": "EW",
+   "type": "36 Site",
+   "order": 12,
+   "round": true,
+   "garden": "Tower Line B",
+   "gtype": "greenhouse",
+   "bed": "6",
+   "used": true
+  },
+  {
+   "id": "c43f1e62-22f0-44f5-9f10-f8c31a4fced6",
+   "x": 1078.551,
+   "y": 806.216,
+   "rot": 84,
+   "W": 7.92,
+   "L": 7.92,
+   "ft": [
+    2.5,
+    2.5
+   ],
+   "orient": "EW",
+   "type": "36 Site",
+   "order": 12,
+   "round": true,
+   "garden": "Tower Line B",
+   "gtype": "greenhouse",
+   "bed": "7",
+   "used": true
+  },
+  {
+   "id": "41ddd676-0772-456d-aa97-74ee04d68c4b",
+   "x": 1079.517,
+   "y": 815.405,
+   "rot": 84,
+   "W": 7.92,
+   "L": 7.92,
+   "ft": [
+    2.5,
+    2.5
+   ],
+   "orient": "EW",
+   "type": "36 Site",
+   "order": 12,
+   "round": true,
+   "garden": "Tower Line B",
+   "gtype": "greenhouse",
+   "bed": "8",
+   "used": true
+  },
+  {
+   "id": "12950118-4e8c-4885-bb7a-e73b6ead7479",
+   "x": 1080.483,
+   "y": 824.595,
+   "rot": 84,
+   "W": 7.92,
+   "L": 7.92,
+   "ft": [
+    2.5,
+    2.5
+   ],
+   "orient": "EW",
+   "type": "36 Site",
+   "order": 12,
+   "round": true,
+   "garden": "Tower Line B",
+   "gtype": "greenhouse",
+   "bed": "9",
+   "used": true
+  },
+  {
+   "id": "0fc973ef-87bd-4ecf-b957-0d23e029d84b",
+   "x": 1081.449,
+   "y": 833.784,
+   "rot": 84,
+   "W": 7.92,
+   "L": 7.92,
+   "ft": [
+    2.5,
+    2.5
+   ],
+   "orient": "EW",
+   "type": "36 Site",
+   "order": 12,
+   "round": true,
+   "garden": "Tower Line B",
+   "gtype": "greenhouse",
+   "bed": "10",
+   "used": true
+  },
+  {
+   "id": "3df83d33-9ea0-4c31-886f-a71cf34b66ac",
+   "x": 1082.415,
+   "y": 842.973,
+   "rot": 84,
+   "W": 7.92,
+   "L": 7.92,
+   "ft": [
+    2.5,
+    2.5
+   ],
+   "orient": "EW",
+   "type": "36 Site",
+   "order": 12,
+   "round": true,
+   "garden": "Tower Line B",
+   "gtype": "greenhouse",
+   "bed": "11",
+   "used": true
+  },
+  {
+   "id": "2ffc30e5-93da-48bc-b1e1-88c878c1eb0a",
+   "x": 1083.38,
+   "y": 852.163,
+   "rot": 84,
+   "W": 7.92,
+   "L": 7.92,
+   "ft": [
+    2.5,
+    2.5
+   ],
+   "orient": "EW",
+   "type": "36 Site",
+   "order": 12,
+   "round": true,
+   "garden": "Tower Line B",
+   "gtype": "greenhouse",
+   "bed": "12",
+   "used": true
+  },
+  {
+   "id": "8817b47d-7ac5-4019-9ea5-281f45a4e70c",
+   "x": 1084.346,
+   "y": 861.352,
+   "rot": 84,
+   "W": 7.92,
+   "L": 7.92,
+   "ft": [
+    2.5,
+    2.5
+   ],
+   "orient": "EW",
+   "type": "36 Site",
+   "order": 12,
+   "round": true,
+   "garden": "Tower Line B",
+   "gtype": "greenhouse",
+   "bed": "13",
+   "used": true
+  },
+  {
+   "id": "f5bb1b40-6efe-4422-9df5-4c4e0972deb4",
+   "x": 1085.312,
+   "y": 870.542,
+   "rot": 84,
+   "W": 7.92,
+   "L": 7.92,
+   "ft": [
+    2.5,
+    2.5
+   ],
+   "orient": "EW",
+   "type": "36 Site",
+   "order": 12,
+   "round": true,
+   "garden": "Tower Line B",
+   "gtype": "greenhouse",
+   "bed": "14",
+   "used": true
+  },
+  {
+   "id": "32d2a79b-a84b-42e8-9522-7c3fcc3b3e5f",
+   "x": 1086.278,
+   "y": 879.731,
+   "rot": 84,
+   "W": 7.92,
+   "L": 7.92,
+   "ft": [
+    2.5,
+    2.5
+   ],
+   "orient": "EW",
+   "type": "36 Site",
+   "order": 12,
+   "round": true,
+   "garden": "Tower Line B",
+   "gtype": "greenhouse",
+   "bed": "15",
+   "used": true
+  },
+  {
+   "id": "0db1d027-4b90-4a1e-891a-1268c1b5844f",
+   "x": 1087.244,
+   "y": 888.92,
+   "rot": 84,
+   "W": 7.92,
+   "L": 7.92,
+   "ft": [
+    2.5,
+    2.5
+   ],
+   "orient": "EW",
+   "type": "36 Site",
+   "order": 12,
+   "round": true,
+   "garden": "Tower Line B",
+   "gtype": "greenhouse",
+   "bed": "16",
+   "used": true
+  },
+  {
+   "id": "0c02f370-f809-4d7a-b6de-79969200f86a",
+   "x": 1194.559,
+   "y": 942.19,
+   "rot": 86,
+   "W": 69.33333333333333,
+   "L": 93.60000000000001,
+   "ft": [
+    0,
+    0
+   ],
+   "orient": "EW",
+   "type": "CT",
+   "order": 13,
+   "round": false,
+   "garden": "Crate Yard",
+   "gtype": "field",
+   "bed": "Flower Crates",
+   "used": true
+  },
+  {
+   "id": "ff71d40f-537f-4cb7-a694-253ea709abba",
+   "x": 1205.441,
+   "y": 1097.81,
+   "rot": 86,
+   "W": 41.6,
+   "L": 52,
+   "ft": [
+    0,
+    0
+   ],
+   "orient": "EW",
+   "type": "CT",
+   "order": 13,
+   "round": false,
+   "garden": "Crate Yard",
+   "gtype": "field",
+   "bed": "Herb Crates",
+   "used": true
+  },
+  {
+   "id": "new-ground-1",
+   "x": 2135,
+   "y": 400,
+   "rot": 0,
+   "W": 12,
+   "L": 160,
+   "ft": [
+    3,
+    40
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 14,
+   "round": false,
+   "garden": "New Ground",
+   "gtype": "field",
+   "bed": "1",
+   "used": false
+  },
+  {
+   "id": "new-ground-2",
+   "x": 2153,
+   "y": 400,
+   "rot": 0,
+   "W": 12,
+   "L": 160,
+   "ft": [
+    3,
+    40
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 14,
+   "round": false,
+   "garden": "New Ground",
+   "gtype": "field",
+   "bed": "2",
+   "used": false
+  },
+  {
+   "id": "new-ground-3",
+   "x": 2171,
+   "y": 400,
+   "rot": 0,
+   "W": 12,
+   "L": 160,
+   "ft": [
+    3,
+    40
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 14,
+   "round": false,
+   "garden": "New Ground",
+   "gtype": "field",
+   "bed": "3",
+   "used": false
+  },
+  {
+   "id": "new-ground-4",
+   "x": 2189,
+   "y": 400,
+   "rot": 0,
+   "W": 12,
+   "L": 160,
+   "ft": [
+    3,
+    40
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 14,
+   "round": false,
+   "garden": "New Ground",
+   "gtype": "field",
+   "bed": "4",
+   "used": false
+  },
+  {
+   "id": "new-ground-5",
+   "x": 2207,
+   "y": 400,
+   "rot": 0,
+   "W": 12,
+   "L": 160,
+   "ft": [
+    3,
+    40
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 14,
+   "round": false,
+   "garden": "New Ground",
+   "gtype": "field",
+   "bed": "5",
+   "used": false
+  },
+  {
+   "id": "new-ground-6",
+   "x": 2225,
+   "y": 400,
+   "rot": 0,
+   "W": 12,
+   "L": 160,
+   "ft": [
+    3,
+    40
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 14,
+   "round": false,
+   "garden": "New Ground",
+   "gtype": "field",
+   "bed": "6",
+   "used": false
+  },
+  {
+   "id": "bb32690a-7dc3-4c74-8311-de311b28fd7c",
+   "x": 2150.648,
+   "y": 953.454,
+   "rot": 82,
+   "W": 65.33333333333334,
+   "L": 13.066666666666666,
+   "ft": [
+    0,
+    0
+   ],
+   "orient": "EW",
+   "type": "CT",
+   "order": 15,
+   "round": false,
+   "garden": "Potted Berries",
+   "gtype": "field",
+   "bed": "Cane pots A",
+   "used": true
+  },
+  {
+   "id": "cf72fff3-35a7-4e29-9368-f9794463ee53",
+   "x": 2156.883,
+   "y": 997.818,
+   "rot": 82,
+   "W": 130.66666666666669,
+   "L": 6.533333333333333,
+   "ft": [
+    0,
+    0
+   ],
+   "orient": "EW",
+   "type": "CT",
+   "order": 15,
+   "round": false,
+   "garden": "Potted Berries",
+   "gtype": "field",
+   "bed": "Cane pots B",
+   "used": true
+  },
+  {
+   "id": "ffec34ee-f22a-46f0-b1d8-2692f3e98d8c",
+   "x": 2163.117,
+   "y": 1042.182,
+   "rot": 82,
+   "W": 52.266666666666666,
+   "L": 13.066666666666666,
+   "ft": [
+    0,
+    0
+   ],
+   "orient": "EW",
+   "type": "CT",
+   "order": 15,
+   "round": false,
+   "garden": "Potted Berries",
+   "gtype": "field",
+   "bed": "Cane pots C",
+   "used": true
+  },
+  {
+   "id": "7ef17a76-1258-4a67-bfab-fccc76add6a3",
+   "x": 2169.352,
+   "y": 1086.546,
+   "rot": 82,
+   "W": 6.533333333333333,
+   "L": 78.39999999999999,
+   "ft": [
+    0,
+    0
+   ],
+   "orient": "EW",
+   "type": "CT",
+   "order": 15,
+   "round": false,
+   "garden": "Potted Berries",
+   "gtype": "field",
+   "bed": "Trellis pots",
+   "used": true
+  }
+ ],
+ "outs": [
+  {
+   "id": "north-field-8",
+   "bed": [
+    "North Field",
+    "8"
+   ],
+   "crop": "Kohlrabi",
+   "variety": "Sable Queen",
+   "kind": "pull",
+   "next": "Next here: Bush bean, May 31"
+  },
+  {
+   "id": "south-field-1",
+   "bed": [
+    "South Field",
+    "1"
+   ],
+   "crop": "Radish",
+   "variety": "Meadow Sprite",
+   "kind": "pull",
+   "next": "Next here: Zinnia, Jun 7"
+  },
+  {
+   "id": "63c4f2a3-8275-4cab-b908-6d13194f60fb",
+   "bed": [
+    "East Strip",
+    "1"
+   ],
+   "crop": "Radish",
+   "variety": "Amber Sprite",
+   "kind": "pull",
+   "next": "Next here: Zinnia, May 31"
+  },
+  {
+   "id": "81e53a8a-6620-4f2c-9a64-d69d60169a88",
+   "bed": [
+    "Tower Line A",
+    "1"
+   ],
+   "crop": "Lettuce",
+   "variety": "Willow Tide",
+   "kind": "tower-cycle",
+   "next": "Lettuce is already in this tower"
+  },
+  {
+   "id": "0846fb30-30e8-4645-9290-069b0cd8ce59",
+   "bed": [
+    "Tower Line A",
+    "2"
+   ],
+   "crop": "Lettuce",
+   "variety": "Willow Tide",
+   "kind": "tower-cycle",
+   "next": "Lettuce is already in this tower"
+  },
+  {
+   "id": "3eecd744-2292-4c79-baf6-0b779de28805",
+   "bed": [
+    "Tower Line A",
+    "3"
+   ],
+   "crop": "Lettuce",
+   "variety": "Kestrel Brook",
+   "kind": "tower-cycle",
+   "next": "Lettuce is already in this tower"
+  },
+  {
+   "id": "3fa65d6f-9235-4b2d-b6fc-2503e21104ee",
+   "bed": [
+    "Tower Line A",
+    "4"
+   ],
+   "crop": "Lettuce",
+   "variety": "Sable Sprite",
+   "kind": "tower-cycle",
+   "next": "Lettuce is already in this tower"
+  },
+  {
+   "id": "caa2776b-3d79-4f15-9622-27128a0a4437",
+   "bed": [
+    "Tower Line A",
+    "5"
+   ],
+   "crop": "Basil",
+   "variety": "Orchard Moon",
+   "kind": "tower-cycle",
+   "next": "Basil is already in this tower"
+  },
+  {
+   "id": "557e333b-46ea-44cb-846d-6244bd1556bb",
+   "bed": [
+    "Tower Line A",
+    "6"
+   ],
+   "crop": "Lettuce",
+   "variety": "Quill Drift",
+   "kind": "tower-cycle",
+   "next": "Lettuce is already in this tower"
+  },
+  {
+   "id": "adaa2e71-75a9-4ba6-9e15-6796125a47a1",
+   "bed": [
+    "Tower Line A",
+    "7"
+   ],
+   "crop": "Lettuce",
+   "variety": "Zephyr Glow",
+   "kind": "tower-cycle",
+   "next": "Lettuce is already in this tower"
+  },
+  {
+   "id": "85b9ed02-d0f1-42f1-9d15-690615c46b58",
+   "bed": [
+    "Tower Line A",
+    "8"
+   ],
+   "crop": "Cilantro",
+   "variety": "Copper Drift",
+   "kind": "tower-cycle",
+   "next": "Cilantro is already in this tower"
+  }
+ ],
+ "picks": [
+  {
+   "id": "north-field-8",
+   "bed": [
+    "North Field",
+    "8"
+   ],
+   "crop": "Kohlrabi",
+   "variety": "Sable Queen"
+  },
+  {
+   "id": "south-field-1",
+   "bed": [
+    "South Field",
+    "1"
+   ],
+   "crop": "Radish",
+   "variety": "Meadow Sprite"
+  },
+  {
+   "id": "63c4f2a3-8275-4cab-b908-6d13194f60fb",
+   "bed": [
+    "East Strip",
+    "1"
+   ],
+   "crop": "Radish",
+   "variety": "Amber Sprite"
+  },
+  {
+   "id": "shade-house-3",
+   "bed": [
+    "Shade House",
+    "3"
+   ],
+   "crop": "Lettuce",
+   "variety": "Indigo Gold"
+  },
+  {
+   "id": "house-b-3",
+   "bed": [
+    "House B",
+    "3"
+   ],
+   "crop": "Basil",
+   "variety": "Fallow Gold"
+  },
+  {
+   "id": "81e53a8a-6620-4f2c-9a64-d69d60169a88",
+   "bed": [
+    "Tower Line A",
+    "1"
+   ],
+   "crop": "Lettuce",
+   "variety": "Willow Tide"
+  },
+  {
+   "id": "0846fb30-30e8-4645-9290-069b0cd8ce59",
+   "bed": [
+    "Tower Line A",
+    "2"
+   ],
+   "crop": "Lettuce",
+   "variety": "Willow Tide"
+  },
+  {
+   "id": "3eecd744-2292-4c79-baf6-0b779de28805",
+   "bed": [
+    "Tower Line A",
+    "3"
+   ],
+   "crop": "Lettuce",
+   "variety": "Kestrel Brook"
+  },
+  {
+   "id": "3fa65d6f-9235-4b2d-b6fc-2503e21104ee",
+   "bed": [
+    "Tower Line A",
+    "4"
+   ],
+   "crop": "Lettuce",
+   "variety": "Sable Sprite"
+  },
+  {
+   "id": "caa2776b-3d79-4f15-9622-27128a0a4437",
+   "bed": [
+    "Tower Line A",
+    "5"
+   ],
+   "crop": "Basil",
+   "variety": "Orchard Moon"
+  },
+  {
+   "id": "557e333b-46ea-44cb-846d-6244bd1556bb",
+   "bed": [
+    "Tower Line A",
+    "6"
+   ],
+   "crop": "Lettuce",
+   "variety": "Quill Drift"
+  },
+  {
+   "id": "adaa2e71-75a9-4ba6-9e15-6796125a47a1",
+   "bed": [
+    "Tower Line A",
+    "7"
+   ],
+   "crop": "Lettuce",
+   "variety": "Zephyr Glow"
+  },
+  {
+   "id": "85b9ed02-d0f1-42f1-9d15-690615c46b58",
+   "bed": [
+    "Tower Line A",
+    "8"
+   ],
+   "crop": "Cilantro",
+   "variety": "Copper Drift"
+  },
+  {
+   "id": "0c02f370-f809-4d7a-b6de-79969200f86a",
+   "bed": [
+    "Crate Yard",
+    "Flower Crates"
+   ],
+   "crop": "Anemone",
+   "variety": "Sable Drift"
+  },
+  {
+   "id": "0c02f370-f809-4d7a-b6de-79969200f86a",
+   "bed": [
+    "Crate Yard",
+    "Flower Crates"
+   ],
+   "crop": "Anemone",
+   "variety": "Sable Crown"
+  }
+ ],
+ "jobs": [
+  {
+   "date": "2027-05-19",
+   "section": "plant",
+   "name": "Quill Bell",
+   "sub": "Asian eggplant",
+   "crop": "Asian eggplant",
+   "garden": "Long Rows",
+   "trays": 1,
+   "plants": 26,
+   "mat": "",
+   "pots": 0,
+   "containers": 0,
+   "how": "26 plants \u00b7 1 bed",
+   "wool": false,
+   "nursery": true,
+   "beds": [
+    [
+     "Long Rows",
+     "2"
+    ]
+   ],
+   "state": "open",
+   "out": "2027-05-19",
+   "spec": [
+    {
+     "inRow": 18,
+     "rowSp": 44,
+     "rows": 2,
+     "len": 20,
+     "layout": {
+      "v": 1,
+      "groupId": "split:467bd172-f514-4617-b27d-988476f54875",
+      "rowStart": 0,
+      "rowCount": 2,
+      "startFt": 65,
+      "totalRows": 2,
+      "physicalLength": 20,
+      "fraction": 1
+     },
+     "plants": 26,
+     "per": null,
+     "mat": "",
+     "w": 20,
+     "fp": {
+      "a0": 65,
+      "a1": 85,
+      "x0": 0,
+      "x1": 1,
+      "rows": {
+       "start": 0,
+       "count": 2,
+       "total": 2
+      }
+     }
+    }
+   ],
+   "standing": [
+    {
+     "sown": "2027-03-24",
+     "part": false,
+     "at": [
+      1
+     ],
+     "ids": [
+      "l:batch:p0069|2027-03-24|1"
+     ],
+     "others": []
+    }
+   ]
+  },
+  {
+   "date": "2027-05-19",
+   "section": "plant",
+   "name": "Orchard Moon",
+   "sub": "Basil",
+   "crop": "Basil",
+   "garden": "Tower Line A",
+   "trays": 0.5714285714285714,
+   "plants": 36,
+   "mat": "",
+   "pots": 0,
+   "containers": 0,
+   "how": "36 plants \u00b7 1 tower",
+   "wool": true,
+   "nursery": true,
+   "beds": [
+    [
+     "Tower Line A",
+     "5"
+    ]
+   ],
+   "state": "open",
+   "out": "2027-05-19",
+   "spec": [
+    {
+     "inRow": 8,
+     "rowSp": 12,
+     "rows": 1,
+     "len": 0,
+     "layout": null,
+     "plants": 36,
+     "per": null,
+     "mat": "",
+     "w": 0,
+     "fp": null
+    }
+   ],
+   "standing": [
+    {
+     "sown": "2027-04-28",
+     "part": false,
+     "at": [
+      1
+     ],
+     "ids": [
+      "g:[[\"rockwool\",\"2027-04-28\",\"rockwool-98\",98,14,7,10,20],\"2027-04-28\"]|1"
+     ],
+     "others": [
+      "Kestrel Brook"
+     ]
+    }
+   ]
+  },
+  {
+   "date": "2027-05-19",
+   "section": "plant",
+   "name": "Gable Star",
+   "sub": "Cherry tomato",
+   "crop": "Cherry tomato",
+   "garden": "Long Rows",
+   "trays": 1,
+   "plants": 20,
+   "mat": "",
+   "pots": 0,
+   "containers": 0,
+   "how": "20 plants \u00b7 1 bed",
+   "wool": false,
+   "nursery": true,
+   "beds": [
+    [
+     "Long Rows",
+     "2"
+    ]
+   ],
+   "state": "open",
+   "out": "2027-05-19",
+   "spec": [
+    {
+     "inRow": 18,
+     "rowSp": 44,
+     "rows": 1,
+     "len": 30,
+     "layout": {
+      "v": 1,
+      "groupId": "split:467bd172-f514-4617-b27d-988476f54875",
+      "rowStart": 0,
+      "rowCount": 1,
+      "startFt": 0,
+      "totalRows": 2,
+      "physicalLength": 30,
+      "fraction": 0.5
+     },
+     "plants": 20,
+     "per": null,
+     "mat": "",
+     "w": 30,
+     "fp": {
+      "a0": 0,
+      "a1": 30,
+      "x0": 0,
+      "x1": 0.5,
+      "rows": {
+       "start": 0,
+       "count": 1,
+       "total": 2
+      }
+     }
+    }
+   ],
+   "standing": [
+    {
+     "sown": "2027-04-07",
+     "part": false,
+     "at": [
+      1
+     ],
+     "ids": [
+      "g:[[\"tomato_cherry\",\"2027-04-07\",\"2027-05-19\",\"\",\"2027-05-12\",\"tray\",false,\"tray-50\",50,10,5,10,20],\"2027-04-07\"]|1"
+     ],
+     "others": [
+      "Thistle Star"
+     ]
+    }
+   ]
+  },
+  {
+   "date": "2027-05-19",
+   "section": "plant",
+   "name": "Thistle Star",
+   "sub": "Cherry tomato",
+   "crop": "Cherry tomato",
+   "garden": "Long Rows",
+   "trays": 1,
+   "plants": 20,
+   "mat": "",
+   "pots": 0,
+   "containers": 0,
+   "how": "20 plants \u00b7 1 bed",
+   "wool": false,
+   "nursery": true,
+   "beds": [
+    [
+     "Long Rows",
+     "2"
+    ]
+   ],
+   "state": "open",
+   "out": "2027-05-19",
+   "spec": [
+    {
+     "inRow": 18,
+     "rowSp": 44,
+     "rows": 1,
+     "len": 30,
+     "layout": {
+      "v": 1,
+      "groupId": "split:467bd172-f514-4617-b27d-988476f54875",
+      "rowStart": 1,
+      "rowCount": 1,
+      "startFt": 0,
+      "totalRows": 2,
+      "physicalLength": 30,
+      "fraction": 0.5
+     },
+     "plants": 20,
+     "per": null,
+     "mat": "",
+     "w": 30,
+     "fp": {
+      "a0": 0,
+      "a1": 30,
+      "x0": 0.5,
+      "x1": 1,
+      "rows": {
+       "start": 1,
+       "count": 1,
+       "total": 2
+      }
+     }
+    }
+   ],
+   "standing": [
+    {
+     "sown": "2027-04-07",
+     "part": false,
+     "at": [
+      1,
+      2
+     ],
+     "ids": [
+      "g:[[\"tomato_cherry\",\"2027-04-07\",\"2027-05-19\",\"\",\"2027-05-12\",\"tray\",false,\"tray-50\",50,10,5,10,20],\"2027-04-07\"]|1",
+      "g:[[\"tomato_cherry\",\"2027-04-07\",\"2027-05-19\",\"\",\"2027-05-12\",\"tray\",false,\"tray-50\",50,10,5,10,20],\"2027-04-07\"]|2"
+     ],
+     "others": [
+      "Gable Star"
+     ]
+    }
+   ]
+  },
+  {
+   "date": "2027-05-19",
+   "section": "plant",
+   "name": "Copper Drift",
+   "sub": "Cilantro",
+   "crop": "Cilantro",
+   "garden": "Tower Line A",
+   "trays": 0.5555555555555556,
+   "plants": 36,
+   "mat": "",
+   "pots": 0,
+   "containers": 0,
+   "how": "36 plants \u00b7 1 tower",
+   "wool": true,
+   "nursery": true,
+   "beds": [
+    [
+     "Tower Line A",
+     "8"
+    ]
+   ],
+   "state": "open",
+   "out": "2027-05-19",
+   "spec": [
+    {
+     "inRow": 1,
+     "rowSp": 4,
+     "rows": 1,
+     "len": 0,
+     "layout": null,
+     "plants": 36,
+     "per": null,
+     "mat": "",
+     "w": 0,
+     "fp": null
+    }
+   ],
+   "standing": [
+    {
+     "sown": "2027-05-05",
+     "part": false,
+     "at": [
+      1
+     ],
+     "ids": [
+      "g:[[\"rockwool\",\"2027-05-05\",\"rockwool-98\",98,14,7,10,20],\"2027-05-05\"]|1"
+     ],
+     "others": [
+      "Marsh Drift"
+     ]
+    }
+   ]
+  },
+  {
+   "date": "2027-05-19",
+   "section": "plant",
+   "name": "Kestrel Brook",
+   "sub": "Lettuce",
+   "crop": "Lettuce",
+   "garden": "Tower Line A",
+   "trays": 0.5714285714285714,
+   "plants": 36,
+   "mat": "",
+   "pots": 0,
+   "containers": 0,
+   "how": "36 plants \u00b7 1 tower",
+   "wool": true,
+   "nursery": true,
+   "beds": [
+    [
+     "Tower Line A",
+     "3"
+    ]
+   ],
+   "state": "open",
+   "out": "2027-05-19",
+   "spec": [
+    {
+     "inRow": 10,
+     "rowSp": 12,
+     "rows": 1,
+     "len": 0,
+     "layout": null,
+     "plants": 36,
+     "per": null,
+     "mat": "",
+     "w": 0,
+     "fp": null
+    }
+   ],
+   "standing": [
+    {
+     "sown": "2027-04-28",
+     "part": false,
+     "at": [
+      1
+     ],
+     "ids": [
+      "g:[[\"rockwool\",\"2027-04-28\",\"rockwool-98\",98,14,7,10,20],\"2027-04-28\"]|1"
+     ],
+     "others": [
+      "Orchard Moon"
+     ]
+    }
+   ]
+  },
+  {
+   "date": "2027-05-19",
+   "section": "plant",
+   "name": "Quill Drift",
+   "sub": "Lettuce",
+   "crop": "Lettuce",
+   "garden": "Tower Line A",
+   "trays": 0.5714285714285714,
+   "plants": 36,
+   "mat": "",
+   "pots": 0,
+   "containers": 0,
+   "how": "36 plants \u00b7 1 tower",
+   "wool": true,
+   "nursery": true,
+   "beds": [
+    [
+     "Tower Line A",
+     "6"
+    ]
+   ],
+   "state": "open",
+   "out": "2027-05-19",
+   "spec": [
+    {
+     "inRow": 10,
+     "rowSp": 12,
+     "rows": 1,
+     "len": 0,
+     "layout": null,
+     "plants": 36,
+     "per": null,
+     "mat": "",
+     "w": 0,
+     "fp": null
+    }
+   ],
+   "standing": [
+    {
+     "sown": "2027-04-28",
+     "part": false,
+     "at": [
+      2
+     ],
+     "ids": [
+      "g:[[\"rockwool\",\"2027-04-28\",\"rockwool-98\",98,14,7,10,20],\"2027-04-28\"]|2"
+     ],
+     "others": [
+      "Sable Sprite"
+     ]
+    }
+   ]
+  },
+  {
+   "date": "2027-05-19",
+   "section": "plant",
+   "name": "Sable Sprite",
+   "sub": "Lettuce",
+   "crop": "Lettuce",
+   "garden": "Tower Line A",
+   "trays": 0.5714285714285714,
+   "plants": 36,
+   "mat": "",
+   "pots": 0,
+   "containers": 0,
+   "how": "36 plants \u00b7 1 tower",
+   "wool": true,
+   "nursery": true,
+   "beds": [
+    [
+     "Tower Line A",
+     "4"
+    ]
+   ],
+   "state": "open",
+   "out": "2027-05-19",
+   "spec": [
+    {
+     "inRow": 10,
+     "rowSp": 12,
+     "rows": 1,
+     "len": 0,
+     "layout": null,
+     "plants": 36,
+     "per": null,
+     "mat": "",
+     "w": 0,
+     "fp": null
+    }
+   ],
+   "standing": [
+    {
+     "sown": "2027-04-28",
+     "part": false,
+     "at": [
+      2
+     ],
+     "ids": [
+      "g:[[\"rockwool\",\"2027-04-28\",\"rockwool-98\",98,14,7,10,20],\"2027-04-28\"]|2"
+     ],
+     "others": [
+      "Quill Drift"
+     ]
+    }
+   ]
+  },
+  {
+   "date": "2027-05-19",
+   "section": "plant",
+   "name": "Willow Tide",
+   "sub": "Lettuce",
+   "crop": "Lettuce",
+   "garden": "Tower Line A",
+   "trays": 1.1428571428571428,
+   "plants": 72,
+   "mat": "",
+   "pots": 0,
+   "containers": 0,
+   "how": "72 plants \u00b7 2 towers",
+   "wool": true,
+   "nursery": true,
+   "beds": [
+    [
+     "Tower Line A",
+     "1"
+    ],
+    [
+     "Tower Line A",
+     "2"
+    ]
+   ],
+   "state": "open",
+   "out": "2027-05-19",
+   "spec": [
+    {
+     "inRow": 10,
+     "rowSp": 12,
+     "rows": 1,
+     "len": 0,
+     "layout": null,
+     "plants": 36,
+     "per": null,
+     "mat": "",
+     "w": 0,
+     "fp": null
+    },
+    {
+     "inRow": 10,
+     "rowSp": 12,
+     "rows": 1,
+     "len": 0,
+     "layout": null,
+     "plants": 36,
+     "per": null,
+     "mat": "",
+     "w": 0,
+     "fp": null
+    }
+   ],
+   "standing": [
+    {
+     "sown": "2027-04-28",
+     "part": false,
+     "at": [
+      3
+     ],
+     "ids": [
+      "g:[[\"rockwool\",\"2027-04-28\",\"rockwool-98\",98,14,7,10,20],\"2027-04-28\"]|3"
+     ],
+     "others": []
+    }
+   ]
+  },
+  {
+   "date": "2027-05-19",
+   "section": "plant",
+   "name": "Zephyr Glow",
+   "sub": "Lettuce",
+   "crop": "Lettuce",
+   "garden": "Tower Line A",
+   "trays": 0.5714285714285714,
+   "plants": 36,
+   "mat": "",
+   "pots": 0,
+   "containers": 0,
+   "how": "36 plants \u00b7 1 tower",
+   "wool": true,
+   "nursery": true,
+   "beds": [
+    [
+     "Tower Line A",
+     "7"
+    ]
+   ],
+   "state": "open",
+   "out": "2027-05-19",
+   "spec": [
+    {
+     "inRow": 10,
+     "rowSp": 12,
+     "rows": 1,
+     "len": 0,
+     "layout": null,
+     "plants": 36,
+     "per": null,
+     "mat": "",
+     "w": 0,
+     "fp": null
+    }
+   ],
+   "standing": [
+    {
+     "sown": "2027-04-28",
+     "part": false,
+     "at": [
+      4
+     ],
+     "ids": [
+      "g:[[\"rockwool\",\"2027-04-28\",\"rockwool-98\",98,14,7,10,20],\"2027-04-28\"]|4"
+     ],
+     "others": []
+    }
+   ]
+  },
+  {
+   "date": "2027-05-19",
+   "section": "plant",
+   "name": "Indigo Brook",
+   "sub": "Pepper",
+   "crop": "Pepper",
+   "garden": "Long Rows",
+   "trays": 2,
+   "plants": 46,
+   "mat": "",
+   "pots": 0,
+   "containers": 0,
+   "how": "46 plants \u00b7 1 bed",
+   "wool": false,
+   "nursery": true,
+   "beds": [
+    [
+     "Long Rows",
+     "2"
+    ]
+   ],
+   "state": "open",
+   "out": "2027-05-19",
+   "spec": [
+    {
+     "inRow": 18,
+     "rowSp": 44,
+     "rows": 2,
+     "len": 35,
+     "layout": {
+      "v": 1,
+      "groupId": "split:467bd172-f514-4617-b27d-988476f54875",
+      "rowStart": 0,
+      "rowCount": 2,
+      "startFt": 30,
+      "totalRows": 2,
+      "physicalLength": 35,
+      "fraction": 1
+     },
+     "plants": 46,
+     "per": null,
+     "mat": "",
+     "w": 35,
+     "fp": {
+      "a0": 30,
+      "a1": 65,
+      "x0": 0,
+      "x1": 1,
+      "rows": {
+       "start": 0,
+       "count": 2,
+       "total": 2
+      }
+     }
+    }
+   ],
+   "standing": [
+    {
+     "sown": "2027-03-24",
+     "part": false,
+     "at": [
+      1,
+      2
+     ],
+     "ids": [
+      "l:batch:p0068|2027-03-24|1",
+      "l:batch:p0068|2027-03-24|2"
+     ],
+     "others": []
+    }
+   ]
+  }
+ ],
+ "direct": [],
+ "field": {
+  "2027-05-19": {
+   "beds": [
+    {
+     "id": "long-rows-2",
+     "bed": [
+      "Long Rows",
+      "2"
+     ],
+     "jobs": [
+      {
+       "what": "Transplant Quill Bell \u00b7 Asian eggplant",
+       "amount": "26 plants"
+      },
+      {
+       "what": "Transplant Gable Star \u00b7 Cherry tomato",
+       "amount": "20 plants"
+      },
+      {
+       "what": "Transplant Thistle Star \u00b7 Cherry tomato",
+       "amount": "20 plants"
+      },
+      {
+       "what": "Transplant Indigo Brook \u00b7 Pepper",
+       "amount": "46 plants"
+      }
+     ],
+     "rem": null
+    },
+    {
+     "id": "north-field-8",
+     "bed": [
+      "North Field",
+      "8"
+     ],
+     "jobs": [
+      {
+       "what": "Pull out Kohlrabi plants",
+       "amount": "Next here: Bush bean, May 31"
+      }
+     ],
+     "rem": null
+    },
+    {
+     "id": "south-field-1",
+     "bed": [
+      "South Field",
+      "1"
+     ],
+     "jobs": [
+      {
+       "what": "Pull out Radish plants",
+       "amount": "Next here: Zinnia, Jun 7"
+      }
+     ],
+     "rem": null
+    },
+    {
+     "id": "63c4f2a3-8275-4cab-b908-6d13194f60fb",
+     "bed": [
+      "East Strip",
+      "1"
+     ],
+     "jobs": [
+      {
+       "what": "Pull out Radish plants",
+       "amount": "Next here: Zinnia, May 31"
+      }
+     ],
+     "rem": null
+    },
+    {
+     "id": "81e53a8a-6620-4f2c-9a64-d69d60169a88",
+     "bed": [
+      "Tower Line A",
+      "1"
+     ],
+     "jobs": [
+      {
+       "what": "Transplant Willow Tide \u00b7 Lettuce",
+       "amount": "36 plants"
+      },
+      {
+       "what": "Start picking Lettuce",
+       "amount": "Willow Tide"
+      },
+      {
+       "what": "Pull out Lettuce plants",
+       "amount": "Lettuce is already in this tower"
+      }
+     ],
+     "rem": null
+    },
+    {
+     "id": "0846fb30-30e8-4645-9290-069b0cd8ce59",
+     "bed": [
+      "Tower Line A",
+      "2"
+     ],
+     "jobs": [
+      {
+       "what": "Transplant Willow Tide \u00b7 Lettuce",
+       "amount": "36 plants"
+      },
+      {
+       "what": "Start picking Lettuce",
+       "amount": "Willow Tide"
+      },
+      {
+       "what": "Pull out Lettuce plants",
+       "amount": "Lettuce is already in this tower"
+      }
+     ],
+     "rem": null
+    },
+    {
+     "id": "3eecd744-2292-4c79-baf6-0b779de28805",
+     "bed": [
+      "Tower Line A",
+      "3"
+     ],
+     "jobs": [
+      {
+       "what": "Transplant Kestrel Brook \u00b7 Lettuce",
+       "amount": "36 plants"
+      },
+      {
+       "what": "Start picking Lettuce",
+       "amount": "Kestrel Brook"
+      },
+      {
+       "what": "Pull out Lettuce plants",
+       "amount": "Lettuce is already in this tower"
+      }
+     ],
+     "rem": null
+    },
+    {
+     "id": "3fa65d6f-9235-4b2d-b6fc-2503e21104ee",
+     "bed": [
+      "Tower Line A",
+      "4"
+     ],
+     "jobs": [
+      {
+       "what": "Transplant Sable Sprite \u00b7 Lettuce",
+       "amount": "36 plants"
+      },
+      {
+       "what": "Start picking Lettuce",
+       "amount": "Sable Sprite"
+      },
+      {
+       "what": "Pull out Lettuce plants",
+       "amount": "Lettuce is already in this tower"
+      }
+     ],
+     "rem": null
+    },
+    {
+     "id": "caa2776b-3d79-4f15-9622-27128a0a4437",
+     "bed": [
+      "Tower Line A",
+      "5"
+     ],
+     "jobs": [
+      {
+       "what": "Transplant Orchard Moon \u00b7 Basil",
+       "amount": "36 plants"
+      },
+      {
+       "what": "Start picking Basil",
+       "amount": "Orchard Moon"
+      },
+      {
+       "what": "Pull out Basil plants",
+       "amount": "Basil is already in this tower"
+      }
+     ],
+     "rem": null
+    },
+    {
+     "id": "557e333b-46ea-44cb-846d-6244bd1556bb",
+     "bed": [
+      "Tower Line A",
+      "6"
+     ],
+     "jobs": [
+      {
+       "what": "Transplant Quill Drift \u00b7 Lettuce",
+       "amount": "36 plants"
+      },
+      {
+       "what": "Start picking Lettuce",
+       "amount": "Quill Drift"
+      },
+      {
+       "what": "Pull out Lettuce plants",
+       "amount": "Lettuce is already in this tower"
+      }
+     ],
+     "rem": null
+    },
+    {
+     "id": "adaa2e71-75a9-4ba6-9e15-6796125a47a1",
+     "bed": [
+      "Tower Line A",
+      "7"
+     ],
+     "jobs": [
+      {
+       "what": "Transplant Zephyr Glow \u00b7 Lettuce",
+       "amount": "36 plants"
+      },
+      {
+       "what": "Start picking Lettuce",
+       "amount": "Zephyr Glow"
+      },
+      {
+       "what": "Pull out Lettuce plants",
+       "amount": "Lettuce is already in this tower"
+      }
+     ],
+     "rem": null
+    },
+    {
+     "id": "85b9ed02-d0f1-42f1-9d15-690615c46b58",
+     "bed": [
+      "Tower Line A",
+      "8"
+     ],
+     "jobs": [
+      {
+       "what": "Transplant Copper Drift \u00b7 Cilantro",
+       "amount": "36 plants"
+      },
+      {
+       "what": "Start picking Cilantro",
+       "amount": "Copper Drift"
+      },
+      {
+       "what": "Pull out Cilantro plants",
+       "amount": "Cilantro is already in this tower"
+      }
+     ],
+     "rem": null
+    }
+   ],
+   "also": [],
+   "picking": [
+    {
+     "garden": "Shade House",
+     "n": 1
+    },
+    {
+     "garden": "House B",
+     "n": 1
+    },
+    {
+     "garden": "Crate Yard",
+     "n": 1
+    }
+   ]
+  }
+ }
+}

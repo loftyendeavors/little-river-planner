@@ -1,0 +1,2879 @@
+{
+ "farm": "Little River",
+ "today": "2027-06-07",
+ "shapes": [
+  {
+   "id": "hill-garden-1",
+   "x": 1335,
+   "y": 800,
+   "rot": 0,
+   "W": 15.262244278347598,
+   "L": 305.24488556695195,
+   "ft": [
+    4,
+    80
+   ],
+   "orient": "NS",
+   "type": "IG",
+   "order": 0,
+   "round": false,
+   "garden": "Hill Garden",
+   "gtype": "field",
+   "bed": "1",
+   "used": true
+  },
+  {
+   "id": "hill-garden-2",
+   "x": 1356,
+   "y": 800,
+   "rot": 0,
+   "W": 15.262244278347598,
+   "L": 305.24488556695195,
+   "ft": [
+    4,
+    80
+   ],
+   "orient": "NS",
+   "type": "IG",
+   "order": 0,
+   "round": false,
+   "garden": "Hill Garden",
+   "gtype": "field",
+   "bed": "2",
+   "used": true
+  },
+  {
+   "id": "hill-garden-3",
+   "x": 1377,
+   "y": 800,
+   "rot": 0,
+   "W": 15.262244278347598,
+   "L": 305.24488556695195,
+   "ft": [
+    4,
+    80
+   ],
+   "orient": "NS",
+   "type": "IG",
+   "order": 0,
+   "round": false,
+   "garden": "Hill Garden",
+   "gtype": "field",
+   "bed": "3",
+   "used": true
+  },
+  {
+   "id": "hill-garden-4",
+   "x": 1398,
+   "y": 800,
+   "rot": 0,
+   "W": 15.262244278347598,
+   "L": 305.24488556695195,
+   "ft": [
+    4,
+    80
+   ],
+   "orient": "NS",
+   "type": "IG",
+   "order": 0,
+   "round": false,
+   "garden": "Hill Garden",
+   "gtype": "field",
+   "bed": "4",
+   "used": true
+  },
+  {
+   "id": "front-field-south-1",
+   "x": 1688,
+   "y": 228,
+   "rot": 0,
+   "W": 13.354463743554149,
+   "L": 76.31122139173799,
+   "ft": [
+    3.5,
+    20
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 1,
+   "round": false,
+   "garden": "Front Field North",
+   "gtype": "field",
+   "bed": "1",
+   "used": false
+  },
+  {
+   "id": "front-field-south-2",
+   "x": 1707,
+   "y": 228,
+   "rot": 0,
+   "W": 13.354463743554149,
+   "L": 76.31122139173799,
+   "ft": [
+    3.5,
+    20
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 1,
+   "round": false,
+   "garden": "Front Field North",
+   "gtype": "field",
+   "bed": "2",
+   "used": true
+  },
+  {
+   "id": "front-field-south-3",
+   "x": 1726,
+   "y": 228,
+   "rot": 0,
+   "W": 13.354463743554149,
+   "L": 76.31122139173799,
+   "ft": [
+    3.5,
+    20
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 1,
+   "round": false,
+   "garden": "Front Field North",
+   "gtype": "field",
+   "bed": "3",
+   "used": true
+  },
+  {
+   "id": "front-field-south-4",
+   "x": 1745,
+   "y": 228,
+   "rot": 0,
+   "W": 13.354463743554149,
+   "L": 76.31122139173799,
+   "ft": [
+    3.5,
+    20
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 1,
+   "round": false,
+   "garden": "Front Field North",
+   "gtype": "field",
+   "bed": "4",
+   "used": true
+  },
+  {
+   "id": "front-field-south-5",
+   "x": 1764,
+   "y": 228,
+   "rot": 0,
+   "W": 13.354463743554149,
+   "L": 76.31122139173799,
+   "ft": [
+    3.5,
+    20
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 1,
+   "round": false,
+   "garden": "Front Field North",
+   "gtype": "field",
+   "bed": "5",
+   "used": true
+  },
+  {
+   "id": "front-field-south-8",
+   "x": 1822,
+   "y": 228,
+   "rot": 0,
+   "W": 13.354463743554149,
+   "L": 76.31122139173799,
+   "ft": [
+    3.5,
+    20
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 1,
+   "round": false,
+   "garden": "Front Field North",
+   "gtype": "field",
+   "bed": "8",
+   "used": true
+  },
+  {
+   "id": "front-field-south-7",
+   "x": 1803,
+   "y": 228,
+   "rot": 0,
+   "W": 13.354463743554149,
+   "L": 76.31122139173799,
+   "ft": [
+    3.5,
+    20
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 1,
+   "round": false,
+   "garden": "Front Field North",
+   "gtype": "field",
+   "bed": "7",
+   "used": false
+  },
+  {
+   "id": "front-field-south-9",
+   "x": 1841,
+   "y": 228,
+   "rot": 0,
+   "W": 13.354463743554149,
+   "L": 76.31122139173799,
+   "ft": [
+    3.5,
+    20
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 1,
+   "round": false,
+   "garden": "Front Field North",
+   "gtype": "field",
+   "bed": "9",
+   "used": true
+  },
+  {
+   "id": "front-field-south-10",
+   "x": 1860,
+   "y": 228,
+   "rot": 0,
+   "W": 13.354463743554149,
+   "L": 76.31122139173799,
+   "ft": [
+    3.5,
+    20
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 1,
+   "round": false,
+   "garden": "Front Field North",
+   "gtype": "field",
+   "bed": "10",
+   "used": false
+  },
+  {
+   "id": "front-field-south-11",
+   "x": 1879,
+   "y": 228,
+   "rot": 0,
+   "W": 13.354463743554149,
+   "L": 76.31122139173799,
+   "ft": [
+    3.5,
+    20
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 1,
+   "round": false,
+   "garden": "Front Field North",
+   "gtype": "field",
+   "bed": "11",
+   "used": false
+  },
+  {
+   "id": "front-field-south-12",
+   "x": 1898,
+   "y": 228,
+   "rot": 0,
+   "W": 13.354463743554149,
+   "L": 76.31122139173799,
+   "ft": [
+    3.5,
+    20
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 1,
+   "round": false,
+   "garden": "Front Field North",
+   "gtype": "field",
+   "bed": "12",
+   "used": true
+  },
+  {
+   "id": "front-field-south-13",
+   "x": 1917,
+   "y": 228,
+   "rot": 0,
+   "W": 13.354463743554149,
+   "L": 76.31122139173799,
+   "ft": [
+    3.5,
+    20
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 1,
+   "round": false,
+   "garden": "Front Field North",
+   "gtype": "field",
+   "bed": "13",
+   "used": true
+  },
+  {
+   "id": "front-field-south-14",
+   "x": 1936,
+   "y": 228,
+   "rot": 0,
+   "W": 13.354463743554149,
+   "L": 76.31122139173799,
+   "ft": [
+    3.5,
+    20
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 1,
+   "round": false,
+   "garden": "Front Field North",
+   "gtype": "field",
+   "bed": "14",
+   "used": true
+  },
+  {
+   "id": "front-field-south-15",
+   "x": 1955,
+   "y": 228,
+   "rot": 0,
+   "W": 13.354463743554149,
+   "L": 76.31122139173799,
+   "ft": [
+    3.5,
+    20
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 1,
+   "round": false,
+   "garden": "Front Field North",
+   "gtype": "field",
+   "bed": "15",
+   "used": true
+  },
+  {
+   "id": "front-field-north-1",
+   "x": 1688,
+   "y": 324,
+   "rot": 0,
+   "W": 13.354463743554149,
+   "L": 76.31122139173799,
+   "ft": [
+    3.5,
+    20
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 2,
+   "round": false,
+   "garden": "Front Field South",
+   "gtype": "field",
+   "bed": "1",
+   "used": true
+  },
+  {
+   "id": "front-field-north-2",
+   "x": 1707,
+   "y": 324,
+   "rot": 0,
+   "W": 13.354463743554149,
+   "L": 76.31122139173799,
+   "ft": [
+    3.5,
+    20
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 2,
+   "round": false,
+   "garden": "Front Field South",
+   "gtype": "field",
+   "bed": "2",
+   "used": true
+  },
+  {
+   "id": "front-field-north-3",
+   "x": 1726,
+   "y": 324,
+   "rot": 0,
+   "W": 13.354463743554149,
+   "L": 76.31122139173799,
+   "ft": [
+    3.5,
+    20
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 2,
+   "round": false,
+   "garden": "Front Field South",
+   "gtype": "field",
+   "bed": "3",
+   "used": true
+  },
+  {
+   "id": "front-field-north-4",
+   "x": 1745,
+   "y": 324,
+   "rot": 0,
+   "W": 13.354463743554149,
+   "L": 76.31122139173799,
+   "ft": [
+    3.5,
+    20
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 2,
+   "round": false,
+   "garden": "Front Field South",
+   "gtype": "field",
+   "bed": "4",
+   "used": true
+  },
+  {
+   "id": "front-field-north-5",
+   "x": 1764,
+   "y": 324,
+   "rot": 0,
+   "W": 13.354463743554149,
+   "L": 76.31122139173799,
+   "ft": [
+    3.5,
+    20
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 2,
+   "round": false,
+   "garden": "Front Field South",
+   "gtype": "field",
+   "bed": "5",
+   "used": true
+  },
+  {
+   "id": "front-field-north-6",
+   "x": 1784,
+   "y": 324,
+   "rot": 0,
+   "W": 13.354463743554149,
+   "L": 76.31122139173799,
+   "ft": [
+    3.5,
+    20
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 2,
+   "round": false,
+   "garden": "Front Field South",
+   "gtype": "field",
+   "bed": "6",
+   "used": false
+  },
+  {
+   "id": "front-field-north-7",
+   "x": 1803,
+   "y": 324,
+   "rot": 0,
+   "W": 13.354463743554149,
+   "L": 76.31122139173799,
+   "ft": [
+    3.5,
+    20
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 2,
+   "round": false,
+   "garden": "Front Field South",
+   "gtype": "field",
+   "bed": "7",
+   "used": true
+  },
+  {
+   "id": "front-field-north-8",
+   "x": 1822,
+   "y": 324,
+   "rot": 0,
+   "W": 13.354463743554149,
+   "L": 76.31122139173799,
+   "ft": [
+    3.5,
+    20
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 2,
+   "round": false,
+   "garden": "Front Field South",
+   "gtype": "field",
+   "bed": "8",
+   "used": true
+  },
+  {
+   "id": "front-field-north-9",
+   "x": 1841,
+   "y": 324,
+   "rot": 0,
+   "W": 13.354463743554149,
+   "L": 76.31122139173799,
+   "ft": [
+    3.5,
+    20
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 2,
+   "round": false,
+   "garden": "Front Field South",
+   "gtype": "field",
+   "bed": "9",
+   "used": false
+  },
+  {
+   "id": "front-field-north-10",
+   "x": 1860,
+   "y": 324,
+   "rot": 0,
+   "W": 13.354463743554149,
+   "L": 76.31122139173799,
+   "ft": [
+    3.5,
+    20
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 2,
+   "round": false,
+   "garden": "Front Field South",
+   "gtype": "field",
+   "bed": "10",
+   "used": false
+  },
+  {
+   "id": "front-field-north-11",
+   "x": 1879,
+   "y": 324,
+   "rot": 0,
+   "W": 13.354463743554149,
+   "L": 76.31122139173799,
+   "ft": [
+    3.5,
+    20
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 2,
+   "round": false,
+   "garden": "Front Field South",
+   "gtype": "field",
+   "bed": "11",
+   "used": true
+  },
+  {
+   "id": "front-field-north-12",
+   "x": 1898,
+   "y": 324,
+   "rot": 0,
+   "W": 13.354463743554149,
+   "L": 76.31122139173799,
+   "ft": [
+    3.5,
+    20
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 2,
+   "round": false,
+   "garden": "Front Field South",
+   "gtype": "field",
+   "bed": "12",
+   "used": true
+  },
+  {
+   "id": "front-field-north-13",
+   "x": 1917,
+   "y": 324,
+   "rot": 0,
+   "W": 13.354463743554149,
+   "L": 76.31122139173799,
+   "ft": [
+    3.5,
+    20
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 2,
+   "round": false,
+   "garden": "Front Field South",
+   "gtype": "field",
+   "bed": "13",
+   "used": true
+  },
+  {
+   "id": "front-field-north-14",
+   "x": 1936,
+   "y": 324,
+   "rot": 0,
+   "W": 13.354463743554149,
+   "L": 76.31122139173799,
+   "ft": [
+    3.5,
+    20
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 2,
+   "round": false,
+   "garden": "Front Field South",
+   "gtype": "field",
+   "bed": "14",
+   "used": true
+  },
+  {
+   "id": "front-field-north-15",
+   "x": 1955,
+   "y": 324,
+   "rot": 0,
+   "W": 13.354463743554149,
+   "L": 76.31122139173799,
+   "ft": [
+    3.5,
+    20
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 2,
+   "round": false,
+   "garden": "Front Field South",
+   "gtype": "field",
+   "bed": "15",
+   "used": true
+  },
+  {
+   "id": "front-field-extension-1",
+   "x": 2081,
+   "y": 292,
+   "rot": 0,
+   "W": 11.4466832087607,
+   "L": 133.5446374355415,
+   "ft": [
+    3,
+    35
+   ],
+   "orient": "EW",
+   "type": "RB",
+   "order": 3,
+   "round": false,
+   "garden": "Front Field Extension",
+   "gtype": "field",
+   "bed": "1",
+   "used": false
+  },
+  {
+   "id": "front-field-extension-2",
+   "x": 2081,
+   "y": 309,
+   "rot": 0,
+   "W": 11.4466832087607,
+   "L": 133.5446374355415,
+   "ft": [
+    3,
+    35
+   ],
+   "orient": "EW",
+   "type": "RB",
+   "order": 3,
+   "round": false,
+   "garden": "Front Field Extension",
+   "gtype": "field",
+   "bed": "2",
+   "used": false
+  },
+  {
+   "id": "front-field-extension-3",
+   "x": 2081,
+   "y": 326,
+   "rot": 0,
+   "W": 11.4466832087607,
+   "L": 133.5446374355415,
+   "ft": [
+    3,
+    35
+   ],
+   "orient": "EW",
+   "type": "RB",
+   "order": 3,
+   "round": false,
+   "garden": "Front Field Extension",
+   "gtype": "field",
+   "bed": "3",
+   "used": false
+  },
+  {
+   "id": "glass-gh-garden-east-shade-6",
+   "x": 2443,
+   "y": 636,
+   "rot": 0,
+   "W": 13.354463743554149,
+   "L": 91.5734656700856,
+   "ft": [
+    3.5,
+    24
+   ],
+   "orient": "EW",
+   "type": "SE",
+   "order": 4,
+   "round": false,
+   "garden": "Glass GH Garden (East) - Shade",
+   "gtype": "field",
+   "bed": "6",
+   "used": true
+  },
+  {
+   "id": "glass-gh-garden-east-shade-5",
+   "x": 2436,
+   "y": 617,
+   "rot": 0,
+   "W": 13.354463743554149,
+   "L": 83.94234353091178,
+   "ft": [
+    3.5,
+    22
+   ],
+   "orient": "EW",
+   "type": "SE",
+   "order": 4,
+   "round": false,
+   "garden": "Glass GH Garden (East) - Shade",
+   "gtype": "field",
+   "bed": "5",
+   "used": true
+  },
+  {
+   "id": "glass-gh-garden-east-shade-4",
+   "x": 2429,
+   "y": 598,
+   "rot": 0,
+   "W": 13.354463743554149,
+   "L": 68.68009925256419,
+   "ft": [
+    3.5,
+    18
+   ],
+   "orient": "EW",
+   "type": "SE",
+   "order": 4,
+   "round": false,
+   "garden": "Glass GH Garden (East) - Shade",
+   "gtype": "field",
+   "bed": "4",
+   "used": true
+  },
+  {
+   "id": "glass-gh-garden-east-shade-3",
+   "x": 2422,
+   "y": 578,
+   "rot": 0,
+   "W": 13.354463743554149,
+   "L": 53.417854974216596,
+   "ft": [
+    3.5,
+    14
+   ],
+   "orient": "EW",
+   "type": "SE",
+   "order": 4,
+   "round": false,
+   "garden": "Glass GH Garden (East) - Shade",
+   "gtype": "field",
+   "bed": "3",
+   "used": true
+  },
+  {
+   "id": "glass-gh-garden-east-shade-2",
+   "x": 2415,
+   "y": 559,
+   "rot": 0,
+   "W": 13.354463743554149,
+   "L": 38.155610695868994,
+   "ft": [
+    3.5,
+    10
+   ],
+   "orient": "EW",
+   "type": "SE",
+   "order": 4,
+   "round": false,
+   "garden": "Glass GH Garden (East) - Shade",
+   "gtype": "field",
+   "bed": "2",
+   "used": true
+  },
+  {
+   "id": "glass-gh-garden-east-shade-1",
+   "x": 2408,
+   "y": 540,
+   "rot": 0,
+   "W": 13.354463743554149,
+   "L": 22.8933664175214,
+   "ft": [
+    3.5,
+    6
+   ],
+   "orient": "EW",
+   "type": "SE",
+   "order": 4,
+   "round": false,
+   "garden": "Glass GH Garden (East) - Shade",
+   "gtype": "field",
+   "bed": "1",
+   "used": true
+  },
+  {
+   "id": "berry-patch-1",
+   "x": 1192,
+   "y": 370,
+   "rot": 0,
+   "W": 11.4466832087607,
+   "L": 190.77805347934498,
+   "ft": [
+    3,
+    50
+   ],
+   "orient": "EW",
+   "type": "SE",
+   "order": 5,
+   "round": false,
+   "garden": "Berry Patch",
+   "gtype": "field",
+   "bed": "1",
+   "used": true
+  },
+  {
+   "id": "berry-patch-2",
+   "x": 1192,
+   "y": 387,
+   "rot": 0,
+   "W": 11.4466832087607,
+   "L": 190.77805347934498,
+   "ft": [
+    3,
+    50
+   ],
+   "orient": "EW",
+   "type": "SE",
+   "order": 5,
+   "round": false,
+   "garden": "Berry Patch",
+   "gtype": "field",
+   "bed": "2",
+   "used": true
+  },
+  {
+   "id": "berry-patch-3",
+   "x": 1192,
+   "y": 403,
+   "rot": 0,
+   "W": 11.4466832087607,
+   "L": 190.77805347934498,
+   "ft": [
+    3,
+    50
+   ],
+   "orient": "EW",
+   "type": "SE",
+   "order": 5,
+   "round": false,
+   "garden": "Berry Patch",
+   "gtype": "field",
+   "bed": "3",
+   "used": true
+  },
+  {
+   "id": "berry-patch-4",
+   "x": 1192,
+   "y": 420,
+   "rot": 0,
+   "W": 11.4466832087607,
+   "L": 190.77805347934498,
+   "ft": [
+    3,
+    50
+   ],
+   "orient": "EW",
+   "type": "SE",
+   "order": 5,
+   "round": false,
+   "garden": "Berry Patch",
+   "gtype": "field",
+   "bed": "4",
+   "used": true
+  },
+  {
+   "id": "berry-patch-5",
+   "x": 1192,
+   "y": 436,
+   "rot": 0,
+   "W": 11.4466832087607,
+   "L": 190.77805347934498,
+   "ft": [
+    3,
+    50
+   ],
+   "orient": "EW",
+   "type": "SE",
+   "order": 5,
+   "round": false,
+   "garden": "Berry Patch",
+   "gtype": "field",
+   "bed": "5",
+   "used": true
+  },
+  {
+   "id": "berry-patch-small-1",
+   "x": 1349,
+   "y": 370,
+   "rot": 0,
+   "W": 11.4466832087607,
+   "L": 80.1267824613249,
+   "ft": [
+    3,
+    21
+   ],
+   "orient": "EW",
+   "type": "SE",
+   "order": 6,
+   "round": false,
+   "garden": "Berry Patch Small",
+   "gtype": "field",
+   "bed": "1",
+   "used": true
+  },
+  {
+   "id": "berry-patch-small-2",
+   "x": 1349,
+   "y": 387,
+   "rot": 0,
+   "W": 11.4466832087607,
+   "L": 80.1267824613249,
+   "ft": [
+    3,
+    21
+   ],
+   "orient": "EW",
+   "type": "SE",
+   "order": 6,
+   "round": false,
+   "garden": "Berry Patch Small",
+   "gtype": "field",
+   "bed": "2",
+   "used": true
+  },
+  {
+   "id": "berry-patch-small-3",
+   "x": 1349,
+   "y": 403,
+   "rot": 0,
+   "W": 11.4466832087607,
+   "L": 80.1267824613249,
+   "ft": [
+    3,
+    21
+   ],
+   "orient": "EW",
+   "type": "SE",
+   "order": 6,
+   "round": false,
+   "garden": "Berry Patch Small",
+   "gtype": "field",
+   "bed": "3",
+   "used": true
+  },
+  {
+   "id": "berry-patch-small-4",
+   "x": 1349,
+   "y": 420,
+   "rot": 0,
+   "W": 11.4466832087607,
+   "L": 80.1267824613249,
+   "ft": [
+    3,
+    21
+   ],
+   "orient": "EW",
+   "type": "SE",
+   "order": 6,
+   "round": false,
+   "garden": "Berry Patch Small",
+   "gtype": "field",
+   "bed": "4",
+   "used": true
+  },
+  {
+   "id": "berry-patch-small-5",
+   "x": 1349,
+   "y": 436,
+   "rot": 0,
+   "W": 11.4466832087607,
+   "L": 80.1267824613249,
+   "ft": [
+    3,
+    21
+   ],
+   "orient": "EW",
+   "type": "SE",
+   "order": 6,
+   "round": false,
+   "garden": "Berry Patch Small",
+   "gtype": "field",
+   "bed": "5",
+   "used": true
+  },
+  {
+   "id": "front-field-extension-north-1",
+   "x": 2037,
+   "y": 196,
+   "rot": 0,
+   "W": 13.354463743554149,
+   "L": 45.7867328350428,
+   "ft": [
+    3.5,
+    12
+   ],
+   "orient": "EW",
+   "type": "RB",
+   "order": 7,
+   "round": false,
+   "garden": "FF Ext North",
+   "gtype": "field",
+   "bed": "1",
+   "used": false
+  },
+  {
+   "id": "front-field-extension-north-2",
+   "x": 2045,
+   "y": 216,
+   "rot": 0,
+   "W": 13.354463743554149,
+   "L": 68.68009925256419,
+   "ft": [
+    3.5,
+    18
+   ],
+   "orient": "EW",
+   "type": "RB",
+   "order": 7,
+   "round": false,
+   "garden": "FF Ext North",
+   "gtype": "field",
+   "bed": "2",
+   "used": false
+  },
+  {
+   "id": "front-field-extension-north-3",
+   "x": 2053,
+   "y": 235,
+   "rot": 0,
+   "W": 13.354463743554149,
+   "L": 76.31122139173799,
+   "ft": [
+    3.5,
+    20
+   ],
+   "orient": "EW",
+   "type": "RB",
+   "order": 7,
+   "round": false,
+   "garden": "FF Ext North",
+   "gtype": "field",
+   "bed": "3",
+   "used": false
+  },
+  {
+   "id": "pool-garden-1",
+   "x": 1094,
+   "y": 690,
+   "rot": 0,
+   "W": 15.262244278347598,
+   "L": 76.31122139173799,
+   "ft": [
+    4,
+    20
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 8,
+   "round": false,
+   "garden": "Pool Garden",
+   "gtype": "field",
+   "bed": "1",
+   "used": false
+  },
+  {
+   "id": "pool-garden-2",
+   "x": 1117,
+   "y": 690,
+   "rot": 0,
+   "W": 15.262244278347598,
+   "L": 76.31122139173799,
+   "ft": [
+    4,
+    20
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 8,
+   "round": false,
+   "garden": "Pool Garden",
+   "gtype": "field",
+   "bed": "2",
+   "used": false
+  },
+  {
+   "id": "pool-garden-3",
+   "x": 1140,
+   "y": 690,
+   "rot": 0,
+   "W": 15.262244278347598,
+   "L": 76.31122139173799,
+   "ft": [
+    4,
+    20
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 8,
+   "round": false,
+   "garden": "Pool Garden",
+   "gtype": "field",
+   "bed": "3",
+   "used": false
+  },
+  {
+   "id": "pool-garden-4",
+   "x": 1163,
+   "y": 690,
+   "rot": 0,
+   "W": 15.262244278347598,
+   "L": 76.31122139173799,
+   "ft": [
+    4,
+    20
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 8,
+   "round": false,
+   "garden": "Pool Garden",
+   "gtype": "field",
+   "bed": "4",
+   "used": false
+  },
+  {
+   "id": "dahlia-garden-1",
+   "x": 2121,
+   "y": 525,
+   "rot": 0,
+   "W": 13.354463743554149,
+   "L": 45.7867328350428,
+   "ft": [
+    3.5,
+    12
+   ],
+   "orient": "EW",
+   "type": "RB",
+   "order": 9,
+   "round": false,
+   "garden": "Dahlia Garden",
+   "gtype": "field",
+   "bed": "1",
+   "used": true
+  },
+  {
+   "id": "dahlia-garden-2",
+   "x": 2121,
+   "y": 550,
+   "rot": 0,
+   "W": 13.354463743554149,
+   "L": 45.7867328350428,
+   "ft": [
+    3.5,
+    12
+   ],
+   "orient": "EW",
+   "type": "RB",
+   "order": 9,
+   "round": false,
+   "garden": "Dahlia Garden",
+   "gtype": "field",
+   "bed": "2",
+   "used": true
+  },
+  {
+   "id": "dahlia-garden-3",
+   "x": 2121,
+   "y": 575,
+   "rot": 0,
+   "W": 13.354463743554149,
+   "L": 45.7867328350428,
+   "ft": [
+    3.5,
+    12
+   ],
+   "orient": "EW",
+   "type": "RB",
+   "order": 9,
+   "round": false,
+   "garden": "Dahlia Garden",
+   "gtype": "field",
+   "bed": "3",
+   "used": true
+  },
+  {
+   "id": "dahlia-garden-4",
+   "x": 2121,
+   "y": 599,
+   "rot": 0,
+   "W": 13.354463743554149,
+   "L": 45.7867328350428,
+   "ft": [
+    3.5,
+    12
+   ],
+   "orient": "EW",
+   "type": "RB",
+   "order": 9,
+   "round": false,
+   "garden": "Dahlia Garden",
+   "gtype": "field",
+   "bed": "4",
+   "used": true
+  },
+  {
+   "id": "dahlia-garden-5",
+   "x": 2121,
+   "y": 624,
+   "rot": 0,
+   "W": 13.354463743554149,
+   "L": 45.7867328350428,
+   "ft": [
+    3.5,
+    12
+   ],
+   "orient": "EW",
+   "type": "RB",
+   "order": 9,
+   "round": false,
+   "garden": "Dahlia Garden",
+   "gtype": "field",
+   "bed": "5",
+   "used": false
+  },
+  {
+   "id": "dahlia-garden-6",
+   "x": 2064,
+   "y": 525,
+   "rot": 0,
+   "W": 13.354463743554149,
+   "L": 45.7867328350428,
+   "ft": [
+    3.5,
+    12
+   ],
+   "orient": "EW",
+   "type": "RB",
+   "order": 9,
+   "round": false,
+   "garden": "Dahlia Garden",
+   "gtype": "field",
+   "bed": "6",
+   "used": true
+  },
+  {
+   "id": "dahlia-garden-7",
+   "x": 2064,
+   "y": 550,
+   "rot": 0,
+   "W": 13.354463743554149,
+   "L": 45.7867328350428,
+   "ft": [
+    3.5,
+    12
+   ],
+   "orient": "EW",
+   "type": "RB",
+   "order": 9,
+   "round": false,
+   "garden": "Dahlia Garden",
+   "gtype": "field",
+   "bed": "7",
+   "used": true
+  },
+  {
+   "id": "dahlia-garden-8",
+   "x": 2064,
+   "y": 575,
+   "rot": 0,
+   "W": 13.354463743554149,
+   "L": 45.7867328350428,
+   "ft": [
+    3.5,
+    12
+   ],
+   "orient": "EW",
+   "type": "RB",
+   "order": 9,
+   "round": false,
+   "garden": "Dahlia Garden",
+   "gtype": "field",
+   "bed": "8",
+   "used": true
+  },
+  {
+   "id": "dahlia-garden-9",
+   "x": 2064,
+   "y": 599,
+   "rot": 0,
+   "W": 13.354463743554149,
+   "L": 45.7867328350428,
+   "ft": [
+    3.5,
+    12
+   ],
+   "orient": "EW",
+   "type": "RB",
+   "order": 9,
+   "round": false,
+   "garden": "Dahlia Garden",
+   "gtype": "field",
+   "bed": "9",
+   "used": true
+  },
+  {
+   "id": "dahlia-garden-10",
+   "x": 2064,
+   "y": 624,
+   "rot": 0,
+   "W": 13.354463743554149,
+   "L": 45.7867328350428,
+   "ft": [
+    3.5,
+    12
+   ],
+   "orient": "EW",
+   "type": "RB",
+   "order": 9,
+   "round": false,
+   "garden": "Dahlia Garden",
+   "gtype": "field",
+   "bed": "10",
+   "used": true
+  },
+  {
+   "id": "glass-gh-front-1",
+   "x": 2296,
+   "y": 610,
+   "rot": 0,
+   "W": 15.262244278347598,
+   "L": 57.233416043803494,
+   "ft": [
+    4,
+    15
+   ],
+   "orient": "NS",
+   "type": "SE",
+   "order": 10,
+   "round": false,
+   "garden": "Glass GH Front",
+   "gtype": "field",
+   "bed": "1",
+   "used": true
+  },
+  {
+   "id": "glass-gh-front-2",
+   "x": 2274,
+   "y": 610,
+   "rot": 0,
+   "W": 15.262244278347598,
+   "L": 57.233416043803494,
+   "ft": [
+    4,
+    15
+   ],
+   "orient": "NS",
+   "type": "SE",
+   "order": 10,
+   "round": false,
+   "garden": "Glass GH Front",
+   "gtype": "field",
+   "bed": "2",
+   "used": true
+  },
+  {
+   "id": "glass-gh-front-3",
+   "x": 2296,
+   "y": 545,
+   "rot": 0,
+   "W": 15.262244278347598,
+   "L": 57.233416043803494,
+   "ft": [
+    4,
+    15
+   ],
+   "orient": "NS",
+   "type": "SE",
+   "order": 10,
+   "round": false,
+   "garden": "Glass GH Front",
+   "gtype": "field",
+   "bed": "3",
+   "used": true
+  },
+  {
+   "id": "glass-gh-front-4",
+   "x": 2274,
+   "y": 545,
+   "rot": 0,
+   "W": 15.262244278347598,
+   "L": 57.233416043803494,
+   "ft": [
+    4,
+    15
+   ],
+   "orient": "NS",
+   "type": "SE",
+   "order": 10,
+   "round": false,
+   "garden": "Glass GH Front",
+   "gtype": "field",
+   "bed": "4",
+   "used": false
+  },
+  {
+   "id": "glass-gh-garden-north-1",
+   "x": 2335,
+   "y": 474,
+   "rot": 0,
+   "W": 13.354463743554149,
+   "L": 137.36019850512838,
+   "ft": [
+    3.5,
+    36
+   ],
+   "orient": "EW",
+   "type": "SE",
+   "order": 11,
+   "round": false,
+   "garden": "Glass GH Garden North",
+   "gtype": "field",
+   "bed": "1",
+   "used": false
+  },
+  {
+   "id": "glass-gh-garden-north-2",
+   "x": 2330,
+   "y": 455,
+   "rot": 0,
+   "W": 13.354463743554149,
+   "L": 118.28239315719388,
+   "ft": [
+    3.5,
+    31
+   ],
+   "orient": "EW",
+   "type": "SE",
+   "order": 11,
+   "round": false,
+   "garden": "Glass GH Garden North",
+   "gtype": "field",
+   "bed": "2",
+   "used": true
+  },
+  {
+   "id": "glass-gh-garden-north-3",
+   "x": 2324,
+   "y": 436,
+   "rot": 0,
+   "W": 13.354463743554149,
+   "L": 106.83570994843319,
+   "ft": [
+    3.5,
+    28
+   ],
+   "orient": "EW",
+   "type": "SE",
+   "order": 11,
+   "round": false,
+   "garden": "Glass GH Garden North",
+   "gtype": "field",
+   "bed": "3",
+   "used": true
+  },
+  {
+   "id": "glass-gh-garden-north-4",
+   "x": 2319,
+   "y": 417,
+   "rot": 0,
+   "W": 13.354463743554149,
+   "L": 106.83570994843319,
+   "ft": [
+    3.5,
+    28
+   ],
+   "orient": "EW",
+   "type": "SE",
+   "order": 11,
+   "round": false,
+   "garden": "Glass GH Garden North",
+   "gtype": "field",
+   "bed": "4",
+   "used": true
+  },
+  {
+   "id": "glass-gh-garden-south-1",
+   "x": 2354,
+   "y": 682,
+   "rot": 0,
+   "W": 13.354463743554149,
+   "L": 95.38902673967249,
+   "ft": [
+    3.5,
+    25
+   ],
+   "orient": "EW",
+   "type": "IG",
+   "order": 12,
+   "round": false,
+   "garden": "Glass GH Garden South",
+   "gtype": "field",
+   "bed": "1",
+   "used": true
+  },
+  {
+   "id": "hydroponic-raspberries-joanj2026",
+   "x": 2416,
+   "y": 821,
+   "rot": 0,
+   "W": 25.437073797245993,
+   "L": 30.524488556695196,
+   "ft": [
+    0,
+    0
+   ],
+   "orient": "EW",
+   "type": "CT",
+   "order": 13,
+   "round": false,
+   "garden": "Raspberries",
+   "gtype": "field",
+   "bed": "Joan J (2026)",
+   "used": true
+  },
+  {
+   "id": "front-field-south-6",
+   "x": 1784,
+   "y": 228,
+   "rot": 0,
+   "W": 13.354463743554149,
+   "L": 76.31122139173799,
+   "ft": [
+    3.5,
+    20
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 1,
+   "round": false,
+   "garden": "Front Field North",
+   "gtype": "field",
+   "bed": "6",
+   "used": true
+  },
+  {
+   "id": "cuke-tunnel-1",
+   "x": 2098,
+   "y": 849,
+   "rot": 0,
+   "W": 15.262244278347598,
+   "L": 152.62244278347598,
+   "ft": [
+    4,
+    40
+   ],
+   "orient": "NS",
+   "type": "IG",
+   "order": 14,
+   "round": false,
+   "garden": "Cuke Tunnel",
+   "gtype": "tunnel",
+   "bed": "1",
+   "used": true
+  },
+  {
+   "id": "cuke-tunnel-2",
+   "x": 2119,
+   "y": 849,
+   "rot": 0,
+   "W": 15.262244278347598,
+   "L": 152.62244278347598,
+   "ft": [
+    4,
+    40
+   ],
+   "orient": "NS",
+   "type": "IG",
+   "order": 14,
+   "round": false,
+   "garden": "Cuke Tunnel",
+   "gtype": "tunnel",
+   "bed": "2",
+   "used": true
+  },
+  {
+   "id": "hydroponic-raspberries-joanj2027",
+   "x": 2391,
+   "y": 839,
+   "rot": 0,
+   "W": 25.437073797245993,
+   "L": 38.155610695868994,
+   "ft": [
+    0,
+    0
+   ],
+   "orient": "EW",
+   "type": "CT",
+   "order": 13,
+   "round": false,
+   "garden": "Raspberries",
+   "gtype": "field",
+   "bed": "Joan J (2027)",
+   "used": true
+  },
+  {
+   "id": "hydroponic-raspberries-anne2027",
+   "x": 2407,
+   "y": 839,
+   "rot": 0,
+   "W": 25.437073797245993,
+   "L": 38.155610695868994,
+   "ft": [
+    0,
+    0
+   ],
+   "orient": "EW",
+   "type": "CT",
+   "order": 13,
+   "round": false,
+   "garden": "Raspberries",
+   "gtype": "field",
+   "bed": "Anne (2027)",
+   "used": true
+  },
+  {
+   "id": "hydroponic-raspberries-polka2027",
+   "x": 2399,
+   "y": 839,
+   "rot": 0,
+   "W": 25.437073797245993,
+   "L": 38.155610695868994,
+   "ft": [
+    0,
+    0
+   ],
+   "orient": "NS",
+   "type": "CT",
+   "order": 13,
+   "round": false,
+   "garden": "Raspberries",
+   "gtype": "field",
+   "bed": "Polka (2027)",
+   "used": true
+  },
+  {
+   "id": "pool-garden-5",
+   "x": 1094,
+   "y": 774,
+   "rot": 0,
+   "W": 15.262244278347598,
+   "L": 76.31122139173799,
+   "ft": [
+    4,
+    20
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 8,
+   "round": false,
+   "garden": "Pool Garden",
+   "gtype": "field",
+   "bed": "5",
+   "used": false
+  },
+  {
+   "id": "pool-garden-6",
+   "x": 1117,
+   "y": 774,
+   "rot": 0,
+   "W": 15.262244278347598,
+   "L": 76.31122139173799,
+   "ft": [
+    4,
+    20
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 8,
+   "round": false,
+   "garden": "Pool Garden",
+   "gtype": "field",
+   "bed": "6",
+   "used": false
+  },
+  {
+   "id": "pool-garden-7",
+   "x": 1140,
+   "y": 774,
+   "rot": 0,
+   "W": 15.262244278347598,
+   "L": 76.31122139173799,
+   "ft": [
+    4,
+    20
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 8,
+   "round": false,
+   "garden": "Pool Garden",
+   "gtype": "field",
+   "bed": "7",
+   "used": false
+  },
+  {
+   "id": "pool-garden-8",
+   "x": 1163,
+   "y": 774,
+   "rot": 0,
+   "W": 15.262244278347598,
+   "L": 76.31122139173799,
+   "ft": [
+    4,
+    20
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 8,
+   "round": false,
+   "garden": "Pool Garden",
+   "gtype": "field",
+   "bed": "8",
+   "used": false
+  },
+  {
+   "id": "pool-garden-9",
+   "x": 1094,
+   "y": 858,
+   "rot": 0,
+   "W": 15.262244278347598,
+   "L": 76.31122139173799,
+   "ft": [
+    4,
+    20
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 8,
+   "round": false,
+   "garden": "Pool Garden",
+   "gtype": "field",
+   "bed": "9",
+   "used": false
+  },
+  {
+   "id": "pool-garden-10",
+   "x": 1117,
+   "y": 858,
+   "rot": 0,
+   "W": 15.262244278347598,
+   "L": 76.31122139173799,
+   "ft": [
+    4,
+    20
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 8,
+   "round": false,
+   "garden": "Pool Garden",
+   "gtype": "field",
+   "bed": "10",
+   "used": false
+  },
+  {
+   "id": "pool-garden-11",
+   "x": 1140,
+   "y": 858,
+   "rot": 0,
+   "W": 15.262244278347598,
+   "L": 76.31122139173799,
+   "ft": [
+    4,
+    20
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 8,
+   "round": false,
+   "garden": "Pool Garden",
+   "gtype": "field",
+   "bed": "11",
+   "used": false
+  },
+  {
+   "id": "pool-garden-12",
+   "x": 1163,
+   "y": 858,
+   "rot": 0,
+   "W": 15.262244278347598,
+   "L": 76.31122139173799,
+   "ft": [
+    4,
+    20
+   ],
+   "orient": "NS",
+   "type": "RB",
+   "order": 8,
+   "round": false,
+   "garden": "Pool Garden",
+   "gtype": "field",
+   "bed": "12",
+   "used": true
+  },
+  {
+   "id": "production-house-a-1",
+   "x": 2239,
+   "y": 849,
+   "rot": 0,
+   "W": 19.077805347934497,
+   "L": 152.62244278347598,
+   "ft": [
+    5,
+    40
+   ],
+   "orient": "NS",
+   "type": "IG",
+   "order": 15,
+   "round": false,
+   "garden": "Production House A",
+   "gtype": "greenhouse",
+   "bed": "1",
+   "used": true
+  },
+  {
+   "id": "production-house-a-2",
+   "x": 2214,
+   "y": 849,
+   "rot": 0,
+   "W": 19.077805347934497,
+   "L": 152.62244278347598,
+   "ft": [
+    5,
+    40
+   ],
+   "orient": "NS",
+   "type": "IG",
+   "order": 15,
+   "round": false,
+   "garden": "Production House A",
+   "gtype": "greenhouse",
+   "bed": "2",
+   "used": true
+  },
+  {
+   "id": "production-house-a-3",
+   "x": 2189,
+   "y": 849,
+   "rot": 0,
+   "W": 19.077805347934497,
+   "L": 152.62244278347598,
+   "ft": [
+    5,
+    40
+   ],
+   "orient": "NS",
+   "type": "IG",
+   "order": 15,
+   "round": false,
+   "garden": "Production House A",
+   "gtype": "greenhouse",
+   "bed": "3",
+   "used": true
+  },
+  {
+   "id": "production-house-a-4",
+   "x": 2164,
+   "y": 849,
+   "rot": 0,
+   "W": 19.077805347934497,
+   "L": 152.62244278347598,
+   "ft": [
+    5,
+    40
+   ],
+   "orient": "NS",
+   "type": "IG",
+   "order": 15,
+   "round": false,
+   "garden": "Production House A",
+   "gtype": "greenhouse",
+   "bed": "4",
+   "used": true
+  },
+  {
+   "id": "production-house-b-1",
+   "x": 2358,
+   "y": 851,
+   "rot": 0,
+   "W": 19.077805347934497,
+   "L": 152.62244278347598,
+   "ft": [
+    5,
+    40
+   ],
+   "orient": "NS",
+   "type": "IG",
+   "order": 16,
+   "round": false,
+   "garden": "Production House B",
+   "gtype": "greenhouse",
+   "bed": "1",
+   "used": true
+  },
+  {
+   "id": "production-house-b-2",
+   "x": 2333,
+   "y": 851,
+   "rot": 0,
+   "W": 19.077805347934497,
+   "L": 152.62244278347598,
+   "ft": [
+    5,
+    40
+   ],
+   "orient": "NS",
+   "type": "IG",
+   "order": 16,
+   "round": false,
+   "garden": "Production House B",
+   "gtype": "greenhouse",
+   "bed": "2",
+   "used": true
+  },
+  {
+   "id": "production-house-b-3",
+   "x": 2308,
+   "y": 851,
+   "rot": 0,
+   "W": 19.077805347934497,
+   "L": 152.62244278347598,
+   "ft": [
+    5,
+    40
+   ],
+   "orient": "NS",
+   "type": "IG",
+   "order": 16,
+   "round": false,
+   "garden": "Production House B",
+   "gtype": "greenhouse",
+   "bed": "3",
+   "used": true
+  },
+  {
+   "id": "tower-row-1-1",
+   "x": 2265,
+   "y": 850,
+   "rot": 0,
+   "W": 11.4466832087607,
+   "L": 11.4466832087607,
+   "ft": [
+    3,
+    3
+   ],
+   "orient": "EW",
+   "type": "42 Site",
+   "order": 17,
+   "round": true,
+   "garden": "Tower Row #1",
+   "gtype": "greenhouse",
+   "bed": "1",
+   "used": true
+  },
+  {
+   "id": "tower-row-1-2",
+   "x": 2265,
+   "y": 850,
+   "rot": 0,
+   "W": 11.4466832087607,
+   "L": 11.4466832087607,
+   "ft": [
+    3,
+    3
+   ],
+   "orient": "EW",
+   "type": "42 Site",
+   "order": 17,
+   "round": true,
+   "garden": "Tower Row #1",
+   "gtype": "greenhouse",
+   "bed": "2",
+   "used": true
+  },
+  {
+   "id": "tower-row-1-3",
+   "x": 2265,
+   "y": 850,
+   "rot": 0,
+   "W": 11.4466832087607,
+   "L": 11.4466832087607,
+   "ft": [
+    3,
+    3
+   ],
+   "orient": "EW",
+   "type": "42 Site",
+   "order": 17,
+   "round": true,
+   "garden": "Tower Row #1",
+   "gtype": "greenhouse",
+   "bed": "3",
+   "used": true
+  },
+  {
+   "id": "tower-row-1-4",
+   "x": 2265,
+   "y": 850,
+   "rot": 0,
+   "W": 11.4466832087607,
+   "L": 11.4466832087607,
+   "ft": [
+    3,
+    3
+   ],
+   "orient": "EW",
+   "type": "42 Site",
+   "order": 17,
+   "round": true,
+   "garden": "Tower Row #1",
+   "gtype": "greenhouse",
+   "bed": "4",
+   "used": true
+  },
+  {
+   "id": "tower-row-1-5",
+   "x": 2265,
+   "y": 850,
+   "rot": 0,
+   "W": 11.4466832087607,
+   "L": 11.4466832087607,
+   "ft": [
+    3,
+    3
+   ],
+   "orient": "EW",
+   "type": "42 Site",
+   "order": 17,
+   "round": true,
+   "garden": "Tower Row #1",
+   "gtype": "greenhouse",
+   "bed": "5",
+   "used": true
+  },
+  {
+   "id": "tower-row-1-6",
+   "x": 2265,
+   "y": 850,
+   "rot": 0,
+   "W": 11.4466832087607,
+   "L": 11.4466832087607,
+   "ft": [
+    3,
+    3
+   ],
+   "orient": "EW",
+   "type": "42 Site",
+   "order": 17,
+   "round": true,
+   "garden": "Tower Row #1",
+   "gtype": "greenhouse",
+   "bed": "6",
+   "used": true
+  },
+  {
+   "id": "tower-row-1-7",
+   "x": 2265,
+   "y": 850,
+   "rot": 0,
+   "W": 11.4466832087607,
+   "L": 11.4466832087607,
+   "ft": [
+    3,
+    3
+   ],
+   "orient": "EW",
+   "type": "42 Site",
+   "order": 17,
+   "round": true,
+   "garden": "Tower Row #1",
+   "gtype": "greenhouse",
+   "bed": "7",
+   "used": true
+  },
+  {
+   "id": "tower-row-1-8",
+   "x": 2265,
+   "y": 850,
+   "rot": 0,
+   "W": 11.4466832087607,
+   "L": 11.4466832087607,
+   "ft": [
+    3,
+    3
+   ],
+   "orient": "EW",
+   "type": "42 Site",
+   "order": 17,
+   "round": true,
+   "garden": "Tower Row #1",
+   "gtype": "greenhouse",
+   "bed": "8",
+   "used": true
+  },
+  {
+   "id": "tower-row-1-9",
+   "x": 2265,
+   "y": 850,
+   "rot": 0,
+   "W": 11.4466832087607,
+   "L": 11.4466832087607,
+   "ft": [
+    3,
+    3
+   ],
+   "orient": "EW",
+   "type": "42 Site",
+   "order": 17,
+   "round": true,
+   "garden": "Tower Row #1",
+   "gtype": "greenhouse",
+   "bed": "9",
+   "used": true
+  },
+  {
+   "id": "tower-row-1-10",
+   "x": 2265,
+   "y": 850,
+   "rot": 0,
+   "W": 11.4466832087607,
+   "L": 11.4466832087607,
+   "ft": [
+    3,
+    3
+   ],
+   "orient": "EW",
+   "type": "42 Site",
+   "order": 17,
+   "round": true,
+   "garden": "Tower Row #1",
+   "gtype": "greenhouse",
+   "bed": "10",
+   "used": true
+  },
+  {
+   "id": "tower-row-1-11",
+   "x": 2265,
+   "y": 850,
+   "rot": 0,
+   "W": 11.4466832087607,
+   "L": 11.4466832087607,
+   "ft": [
+    3,
+    3
+   ],
+   "orient": "EW",
+   "type": "42 Site",
+   "order": 17,
+   "round": true,
+   "garden": "Tower Row #1",
+   "gtype": "greenhouse",
+   "bed": "11",
+   "used": true
+  },
+  {
+   "id": "tower-row-1-12",
+   "x": 2265,
+   "y": 850,
+   "rot": 0,
+   "W": 11.4466832087607,
+   "L": 11.4466832087607,
+   "ft": [
+    3,
+    3
+   ],
+   "orient": "EW",
+   "type": "42 Site",
+   "order": 17,
+   "round": true,
+   "garden": "Tower Row #1",
+   "gtype": "greenhouse",
+   "bed": "12",
+   "used": true
+  },
+  {
+   "id": "tower-row-2-1",
+   "x": 2265,
+   "y": 850,
+   "rot": 0,
+   "W": 11.4466832087607,
+   "L": 11.4466832087607,
+   "ft": [
+    3,
+    3
+   ],
+   "orient": "EW",
+   "type": "42 Site",
+   "order": 18,
+   "round": true,
+   "garden": "Tower Row 2",
+   "gtype": "greenhouse",
+   "bed": "1",
+   "used": true
+  },
+  {
+   "id": "tower-row-2-2",
+   "x": 2265,
+   "y": 850,
+   "rot": 0,
+   "W": 11.4466832087607,
+   "L": 11.4466832087607,
+   "ft": [
+    3,
+    3
+   ],
+   "orient": "EW",
+   "type": "42 Site",
+   "order": 18,
+   "round": true,
+   "garden": "Tower Row 2",
+   "gtype": "greenhouse",
+   "bed": "2",
+   "used": true
+  },
+  {
+   "id": "tower-row-2-3",
+   "x": 2265,
+   "y": 850,
+   "rot": 0,
+   "W": 11.4466832087607,
+   "L": 11.4466832087607,
+   "ft": [
+    3,
+    3
+   ],
+   "orient": "EW",
+   "type": "42 Site",
+   "order": 18,
+   "round": true,
+   "garden": "Tower Row 2",
+   "gtype": "greenhouse",
+   "bed": "3",
+   "used": true
+  },
+  {
+   "id": "tower-row-2-4",
+   "x": 2265,
+   "y": 850,
+   "rot": 0,
+   "W": 11.4466832087607,
+   "L": 11.4466832087607,
+   "ft": [
+    3,
+    3
+   ],
+   "orient": "EW",
+   "type": "42 Site",
+   "order": 18,
+   "round": true,
+   "garden": "Tower Row 2",
+   "gtype": "greenhouse",
+   "bed": "4",
+   "used": true
+  },
+  {
+   "id": "tower-row-2-5",
+   "x": 2265,
+   "y": 850,
+   "rot": 0,
+   "W": 11.4466832087607,
+   "L": 11.4466832087607,
+   "ft": [
+    3,
+    3
+   ],
+   "orient": "EW",
+   "type": "42 Site",
+   "order": 18,
+   "round": true,
+   "garden": "Tower Row 2",
+   "gtype": "greenhouse",
+   "bed": "5",
+   "used": true
+  },
+  {
+   "id": "tower-row-2-6",
+   "x": 2265,
+   "y": 850,
+   "rot": 0,
+   "W": 11.4466832087607,
+   "L": 11.4466832087607,
+   "ft": [
+    3,
+    3
+   ],
+   "orient": "EW",
+   "type": "42 Site",
+   "order": 18,
+   "round": true,
+   "garden": "Tower Row 2",
+   "gtype": "greenhouse",
+   "bed": "6",
+   "used": true
+  },
+  {
+   "id": "tower-row-2-7",
+   "x": 2265,
+   "y": 850,
+   "rot": 0,
+   "W": 11.4466832087607,
+   "L": 11.4466832087607,
+   "ft": [
+    3,
+    3
+   ],
+   "orient": "EW",
+   "type": "42 Site",
+   "order": 18,
+   "round": true,
+   "garden": "Tower Row 2",
+   "gtype": "greenhouse",
+   "bed": "7",
+   "used": true
+  },
+  {
+   "id": "tower-row-2-8",
+   "x": 2265,
+   "y": 850,
+   "rot": 0,
+   "W": 11.4466832087607,
+   "L": 11.4466832087607,
+   "ft": [
+    3,
+    3
+   ],
+   "orient": "EW",
+   "type": "42 Site",
+   "order": 18,
+   "round": true,
+   "garden": "Tower Row 2",
+   "gtype": "greenhouse",
+   "bed": "8",
+   "used": true
+  },
+  {
+   "id": "tower-row-2-9",
+   "x": 2265,
+   "y": 850,
+   "rot": 0,
+   "W": 11.4466832087607,
+   "L": 11.4466832087607,
+   "ft": [
+    3,
+    3
+   ],
+   "orient": "EW",
+   "type": "42 Site",
+   "order": 18,
+   "round": true,
+   "garden": "Tower Row 2",
+   "gtype": "greenhouse",
+   "bed": "9",
+   "used": true
+  },
+  {
+   "id": "tower-row-2-10",
+   "x": 2265,
+   "y": 850,
+   "rot": 0,
+   "W": 11.4466832087607,
+   "L": 11.4466832087607,
+   "ft": [
+    3,
+    3
+   ],
+   "orient": "EW",
+   "type": "42 Site",
+   "order": 18,
+   "round": true,
+   "garden": "Tower Row 2",
+   "gtype": "greenhouse",
+   "bed": "10",
+   "used": true
+  },
+  {
+   "id": "tower-row-2-11",
+   "x": 2265,
+   "y": 850,
+   "rot": 0,
+   "W": 11.4466832087607,
+   "L": 11.4466832087607,
+   "ft": [
+    3,
+    3
+   ],
+   "orient": "EW",
+   "type": "42 Site",
+   "order": 18,
+   "round": true,
+   "garden": "Tower Row 2",
+   "gtype": "greenhouse",
+   "bed": "11",
+   "used": true
+  },
+  {
+   "id": "tower-row-2-12",
+   "x": 2265,
+   "y": 850,
+   "rot": 0,
+   "W": 11.4466832087607,
+   "L": 11.4466832087607,
+   "ft": [
+    3,
+    3
+   ],
+   "orient": "EW",
+   "type": "42 Site",
+   "order": 18,
+   "round": true,
+   "garden": "Tower Row 2",
+   "gtype": "greenhouse",
+   "bed": "12",
+   "used": true
+  },
+  {
+   "id": "tower-row-1-13",
+   "x": 2265,
+   "y": 850,
+   "rot": 0,
+   "W": 11.4466832087607,
+   "L": 11.4466832087607,
+   "ft": [
+    3,
+    3
+   ],
+   "orient": "EW",
+   "type": "42 Site",
+   "order": 17,
+   "round": true,
+   "garden": "Tower Row #1",
+   "gtype": "greenhouse",
+   "bed": "13",
+   "used": true
+  },
+  {
+   "id": "tower-row-1-14",
+   "x": 2265,
+   "y": 850,
+   "rot": 0,
+   "W": 11.4466832087607,
+   "L": 11.4466832087607,
+   "ft": [
+    3,
+    3
+   ],
+   "orient": "EW",
+   "type": "42 Site",
+   "order": 17,
+   "round": true,
+   "garden": "Tower Row #1",
+   "gtype": "greenhouse",
+   "bed": "14",
+   "used": true
+  },
+  {
+   "id": "tower-row-1-15",
+   "x": 2265,
+   "y": 850,
+   "rot": 0,
+   "W": 11.4466832087607,
+   "L": 11.4466832087607,
+   "ft": [
+    3,
+    3
+   ],
+   "orient": "EW",
+   "type": "42 Site",
+   "order": 17,
+   "round": true,
+   "garden": "Tower Row #1",
+   "gtype": "greenhouse",
+   "bed": "15",
+   "used": true
+  },
+  {
+   "id": "tower-row-1-16",
+   "x": 2265,
+   "y": 850,
+   "rot": 0,
+   "W": 11.4466832087607,
+   "L": 11.4466832087607,
+   "ft": [
+    3,
+    3
+   ],
+   "orient": "EW",
+   "type": "42 Site",
+   "order": 17,
+   "round": true,
+   "garden": "Tower Row #1",
+   "gtype": "greenhouse",
+   "bed": "16",
+   "used": true
+  },
+  {
+   "id": "tower-row-2-13",
+   "x": 2265,
+   "y": 850,
+   "rot": 0,
+   "W": 11.4466832087607,
+   "L": 11.4466832087607,
+   "ft": [
+    3,
+    3
+   ],
+   "orient": "EW",
+   "type": "42 Site",
+   "order": 18,
+   "round": true,
+   "garden": "Tower Row 2",
+   "gtype": "greenhouse",
+   "bed": "13",
+   "used": true
+  },
+  {
+   "id": "tower-row-2-14",
+   "x": 2265,
+   "y": 850,
+   "rot": 0,
+   "W": 11.4466832087607,
+   "L": 11.4466832087607,
+   "ft": [
+    3,
+    3
+   ],
+   "orient": "EW",
+   "type": "42 Site",
+   "order": 18,
+   "round": true,
+   "garden": "Tower Row 2",
+   "gtype": "greenhouse",
+   "bed": "14",
+   "used": true
+  },
+  {
+   "id": "tower-row-2-15",
+   "x": 2265,
+   "y": 850,
+   "rot": 0,
+   "W": 11.4466832087607,
+   "L": 11.4466832087607,
+   "ft": [
+    3,
+    3
+   ],
+   "orient": "EW",
+   "type": "42 Site",
+   "order": 18,
+   "round": true,
+   "garden": "Tower Row 2",
+   "gtype": "greenhouse",
+   "bed": "15",
+   "used": true
+  },
+  {
+   "id": "tower-row-2-16",
+   "x": 2265,
+   "y": 850,
+   "rot": 0,
+   "W": 11.4466832087607,
+   "L": 11.4466832087607,
+   "ft": [
+    3,
+    3
+   ],
+   "orient": "EW",
+   "type": "42 Site",
+   "order": 18,
+   "round": true,
+   "garden": "Tower Row 2",
+   "gtype": "greenhouse",
+   "bed": "16",
+   "used": true
+  }
+ ],
+ "outs": [],
+ "picks": [
+  {
+   "id": "cuke-tunnel-2",
+   "bed": [
+    "Cuke Tunnel",
+    "2"
+   ],
+   "crop": "Turnips",
+   "variety": "Hakurei"
+  },
+  {
+   "id": "berry-patch-2",
+   "bed": [
+    "Berry Patch",
+    "2"
+   ],
+   "crop": "Kale",
+   "variety": "Chameleon Kale"
+  },
+  {
+   "id": "glass-gh-garden-east-shade-6",
+   "bed": [
+    "Glass GH Garden (East) - Shade",
+    "6"
+   ],
+   "crop": "Parsley",
+   "variety": "Laica"
+  },
+  {
+   "id": "glass-gh-garden-east-shade-6",
+   "bed": [
+    "Glass GH Garden (East) - Shade",
+    "6"
+   ],
+   "crop": "Parsley",
+   "variety": "Wega"
+  },
+  {
+   "id": "production-house-a-3",
+   "bed": [
+    "Production House A",
+    "3"
+   ],
+   "crop": "Tomatoes (Indeterminate)",
+   "variety": "Mocha"
+  },
+  {
+   "id": "production-house-a-3",
+   "bed": [
+    "Production House A",
+    "3"
+   ],
+   "crop": "Tomatoes (Indeterminate)",
+   "variety": "Bucanero F1"
+  },
+  {
+   "id": "production-house-b-3",
+   "bed": [
+    "Production House B",
+    "3"
+   ],
+   "crop": "Pepper",
+   "variety": "Mellow Star"
+  },
+  {
+   "id": "production-house-b-2",
+   "bed": [
+    "Production House B",
+    "2"
+   ],
+   "crop": "Pepper",
+   "variety": "Oranos F1"
+  },
+  {
+   "id": "production-house-b-2",
+   "bed": [
+    "Production House B",
+    "2"
+   ],
+   "crop": "Pepper",
+   "variety": "Cornito Rosso"
+  },
+  {
+   "id": "production-house-b-1",
+   "bed": [
+    "Production House B",
+    "1"
+   ],
+   "crop": "Cucumber (Vining)",
+   "variety": "Katrina Mini Cucumber"
+  },
+  {
+   "id": "production-house-a-2",
+   "bed": [
+    "Production House A",
+    "2"
+   ],
+   "crop": "Tomatoes (Indeterminate)",
+   "variety": "Gold Fever"
+  },
+  {
+   "id": "production-house-a-2",
+   "bed": [
+    "Production House A",
+    "2"
+   ],
+   "crop": "Tomatoes (Indeterminate)",
+   "variety": "Marmango"
+  },
+  {
+   "id": "production-house-a-2",
+   "bed": [
+    "Production House A",
+    "2"
+   ],
+   "crop": "Tomatoes (Indeterminate)",
+   "variety": "Hot Streak"
+  },
+  {
+   "id": "production-house-a-1",
+   "bed": [
+    "Production House A",
+    "1"
+   ],
+   "crop": "Tomatoes (Grape)",
+   "variety": "Amai"
+  },
+  {
+   "id": "production-house-a-1",
+   "bed": [
+    "Production House A",
+    "1"
+   ],
+   "crop": "Tomatoes (Grape)",
+   "variety": "Deco Jaune"
+  },
+  {
+   "id": "production-house-a-1",
+   "bed": [
+    "Production House A",
+    "1"
+   ],
+   "crop": "Tomatoes (Grape)",
+   "variety": "HoneyCrisp F1"
+  },
+  {
+   "id": "production-house-a-1",
+   "bed": [
+    "Production House A",
+    "1"
+   ],
+   "crop": "Tomato (Cherry)",
+   "variety": "Attracta"
+  },
+  {
+   "id": "production-house-a-1",
+   "bed": [
+    "Production House A",
+    "1"
+   ],
+   "crop": "Tomato (Cherry)",
+   "variety": "Orange Sparky XSL F1"
+  },
+  {
+   "id": "production-house-a-1",
+   "bed": [
+    "Production House A",
+    "1"
+   ],
+   "crop": "Tomato (Cherry)",
+   "variety": "Sunpeach"
+  }
+ ],
+ "jobs": [],
+ "direct": [],
+ "field": {
+  "2027-06-07": {
+   "beds": [
+    {
+     "id": "production-house-a-2",
+     "bed": [
+      "Production House A",
+      "2"
+     ],
+     "jobs": [
+      {
+       "what": "Start picking Tomatoes (Indeterminate)",
+       "amount": "3 varieties"
+      }
+     ],
+     "rem": null
+    },
+    {
+     "id": "production-house-a-3",
+     "bed": [
+      "Production House A",
+      "3"
+     ],
+     "jobs": [
+      {
+       "what": "Start picking Tomatoes (Indeterminate)",
+       "amount": "Mocha, Bucanero F1"
+      }
+     ],
+     "rem": null
+    }
+   ],
+   "also": [],
+   "picking": [
+    {
+     "garden": "Cuke Tunnel",
+     "n": 1
+    },
+    {
+     "garden": "Berry Patch",
+     "n": 1
+    },
+    {
+     "garden": "Glass GH Garden (East) - Shade",
+     "n": 1
+    },
+    {
+     "garden": "Production House B",
+     "n": 3
+    },
+    {
+     "garden": "Production House A",
+     "n": 1
+    }
+   ]
+  }
+ }
+}
