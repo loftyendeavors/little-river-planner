@@ -35,7 +35,7 @@ class List{constructor(host,day){Object.assign(this,{host,day});LISTS.push(this)
 // ---- the answer to a press, with Undo. While it arrives it takes no press, so nothing slides in under a finger
 const tst={};
 // solid all the way: it comes up from behind the bar of pages (laptop: from under the edge) and goes back the same way
-const TY=k=>k=='p'?80:96,toast=(st,k,h,undo,o={})=>{hush(k,1);const e=frag(`<div class="toast"><span>${h}</span><button class="k" data-a="undo:${k}">Undo</button></div>`);e.style.pointerEvents='none';st.append(e);enter(e,{y:TY(k),o:1},{d:LEN.page,w:o.w||60});later(260,()=>e.style.pointerEvents='');tst[k]={e,undo,t:later(7000,()=>hush(k,1))}};
+const TY=k=>k=='p'?80:lpage=='map'?160:96,toast=(st,k,h,undo,o={})=>{hush(k,1);const mp=k=='l'&&lpage=='map',e=frag(`<div class="toast${mp?' onm':''}"><span>${h}</span><button class="k" data-a="undo:${k}">Undo</button></div>`);e.style.pointerEvents='none';st.append(e);enter(e,{y:TY(k),o:1},{d:LEN.page,w:o.w||60});later(260,()=>e.style.pointerEvents='');tst[k]={e,undo,t:later(7000,()=>hush(k,1))}};
 const hush=k=>{const x=tst[k];if(!x)return;delete tst[k];drop(x.t);leave(x.e,{y:TY(k),o:1},{d:LEN.small})};
 ACT.undo=k=>{const x=tst[k];if(x){hush(k);x.undo()}};
 const doneRun=[];

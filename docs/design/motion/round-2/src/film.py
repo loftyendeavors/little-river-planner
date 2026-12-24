@@ -1,55 +1,88 @@
-"""python3 film.py [stills]: the ten moments as one film. The page's own clock is stepped a thirtieth of a second at a time and each frame is pictured, so nothing is staged: it is the page, moving.
-film.py stills writes one still for every half second to look at; film.py frames 12.3 13.0 pictures those seconds."""
+"""python3 film.py: the film, 60 frames a second. The page's own clock is stepped a 60th of a second at a time and each frame is pictured, so nothing is staged: it is the page, moving. No sound.
+film.py stills: one still every half second, to look at first."""
 import asyncio,sys,os,subprocess,base64,time
 from playwright.async_api import async_playwright
-H=os.path.dirname(os.path.abspath(__file__));P='file://'+os.path.abspath(H+'/../motion-1-press-it.html')+'#film';O='/tmp/mo/film';os.makedirs(O,exist_ok=True);FPS=30
-A=['--no-sandbox','--disable-background-networking','--disable-component-update','--disable-sync']
-p=lambda t,s:(t,'tap',s);at=lambda t,x,y,v:(t,'map',(x,y,v));js=lambda t,s:(t,'js',s);say=lambda t,s:(t,'say',s)
-V0=(0,19.5,1.0203);VF=(500.5,47.5,4.35);VP=(495,33,3.3)
-S=[ # seconds, where, words, what is pressed
-(6.6,'p','Tick two jobs.',[js(0,"goP('today')"),p(.9,'#pls .jo[data-id=a1] .rg'),p(1.45,'#pls .jo[data-id=a2] .rg'),say(2.0,'Nothing moves while<br>you are still pressing.'),say(3.0,'Then the rows<br>fold away.'),say(4.3,'Undo opens the last one<br>in its own place.'),p(4.6,'#pho .toast .k')]),
-(5.0,'p','Scroll, and the dates<br>grow slim.',[(.6,'scroll',(0,230,1.0)),say(2.4,'Press a day. The marker<br>goes to your finger.'),p(2.8,'#pho .ds button:nth-of-type(4)')]),
-(8.2,'p','Put off a job.',[p(.5,'#pls .jo[data-id=don] .bd1'),say(1.9,'The bar slides from<br>where it was planned.'),p(2.2,'#pho [data-a="po:127"]'),p(3.6,'#pho [data-a="po:105"]'),say(4.9,'Donato goes to Friday.'),p(5.1,'#pho [data-a=poYes]')]),
-(8.6,'p','A page slides in from<br>the side it lies on.',[p(.6,'#pho .nb [data-a="ptab:houses"]'),say(2.0,'Autopilot suggests.<br>You approve.'),p(2.6,'#pho [data-a=hsend]'),say(3.3,'The key fills as<br>the house answers.'),say(5.6,'Only then does<br>the ring move.')]),
-(6.4,'p','Scout asks.',[js(0,"goP('today');ACT.pset('0');document.querySelector('#psc').scrollTop=0"),p(.7,'#pho [data-a=scout]'),say(2.8,'Blue means<br>she is listening.'),p(4.1,'#pho [data-a=scYes]'),say(4.3,'Her ring fills,<br>job by job.')]),
-(6.4,'l','Press a garden. The ground you pressed stays under you.',[js(0,"goL('map')"),at(1.0,597,158,V0),at(2.4,554.8,170,VF),at(3.5,597.4,170,VF),say(2.3,'Press a bed, then another. The ring goes with you.'),at(4.6,554.8,170,VF)]),
-(6.2,'l','Two crops trade places before you agree.',[p(.3,'#lap [data-a="move:b21"]'),at(1.6,597.4,170,VF),p(3.4,'#lap [data-a=mvyes]'),say(3.4,'Trade them, or change your mind with Undo.'),p(4.9,'#lap .toast .k')]),
-(5.6,'l','Planting: the map goes to where the crop fits.',[p(.4,'#lap [data-a=crop]'),at(1.7,583.2,158,VP),say(1.6,'The crop goes into the bed you press.'),p(3.4,'#lap [data-a=plant]')]),
-(8.6,'l','Days, Weeks, Months: today stays where it is.',[js(0,"if(st().donOff){poBack();counts()}goL('time')"),p(.9,'#lap [data-a="tu:Weeks"]'),p(2.4,'#lap [data-a="tu:Months"]'),say(3.6,'Press a planting and its dates open.'),(3.8,'bar','Radish|Donato'),p(5.3,'#lap [data-a=tlput]'),say(5.2,'Put it off, and the bar slides.')]),
-(8.2,'l','A suggestion shows in the empty weeks.',[js(0,"goL('fore')"),p(.7,'#lap [data-a=gap]'),p(2.3,'#lap [data-a=plan]'),say(2.6,'It goes with you into Successions.'),p(3.7,'#lap [data-a="sn:1"]'),say(3.7,'Change the beds, and the rest answers.'),p(4.7,'#lap [data-a="sn:1"]'),p(5.9,'#lap [data-a="sn:1"]')]),
+H=os.path.dirname(os.path.abspath(__file__));R2='file://'+os.path.abspath(H+'/../motion-r2-press-it.html')+'#film';R1='file://'+os.path.abspath(H+'/../../round-1/motion-1-press-it.html')+'#film';O='/tmp/mo/film';os.makedirs(O,exist_ok=True);FPS=60
+A=['--no-sandbox','--disable-background-networking','--disable-component-update','--disable-sync','--allow-file-access-from-files']
+tap=lambda t,s:(t,'tap',s);js=lambda t,s:(t,'js',s);say=lambda t,s:(t,'say',s);bed=lambda t,b:(t,'bed',b);gar=lambda t,g:(t,'gar',g)
+D='#pls .jo[data-id=don] .bd1'
+SIDE=[(4.2,'l','Press a garden.',[(.7,'side',None)]),(3.6,'p','Open a job.',[js(0,"goP('today');ACT.pset('3')"),(1.0,'sidetap',D)]),(4.0,'p','Tick two jobs.',[js(0,"ACT.shut&&ACT.shut('fade');ACT.sheetOff&&ACT.sheetOff();ACT.pset('0')"),(1.0,'sidetap','#pls .jo[data-id=a1] .rg'),(1.35,'sidetap','#pls .jo[data-id=a2] .rg')])]
+MAIN=[
+(7.4,'l','Roll the wheel: the whole farm, down to one bed.',[(.5,'wheel',(2.6,2.05,'b21')),(4.2,'wheel',(2.2,-2.3,'b21'))]),
+(7.0,'l','Press a garden, and its beds come over.',[gar(.5,1),say(2.7,'Press a bed, and its card grows out of it.'),bed(2.9,'b7'),bed(4.3,'b5'),tap(5.6,'#lap [data-a=mclose]')]),
+(4.2,'l','Press the arrow as fast as you like. It never makes you wait.',[tap(.5,'#lap [data-a="gturn:1"]'),tap(.95,'#lap [data-a="gturn:1"]'),tap(1.4,'#lap [data-a="gturn:1"]'),tap(1.85,'#lap [data-a="gturn:1"]')]),
+(9.2,'l','Play season: the beds fill and empty.',[tap(.4,'#lap [data-a=fitf]'),js(.6,"garden(2,{stay:1})"),js(.62,"MAP().F.setDay(99,{d:.6})"),tap(1.3,'#lap [data-a=play]'),tap(5.2,'#lap [data-a=play]'),say(5.5,'Or pull the season along with your hand.'),(5.8,'pull',(2.9,[210,300,120,188]))]),
+(3.6,'l','Open ground: everything else steps back.',[tap(.5,'#lap [data-a=og]'),tap(2.7,'#lap [data-a=og]')]),
+(6.6,'l','Move a crop: the beds that can take it brighten.',[js(0,"MAP().F.setDay(188,{now:1})"),js(.05,"garden(2)"),js(.9,"ACT.row('b21')"),tap(1.7,'#lap [data-a^="move:"]'),bed(3.1,'b27'),bed(4.0,'b24'),tap(5.2,'#lap [data-a=mvyes]')]),
+(6.0,'p','The same on the phone.',[js(0,"goP('map');for(let i=0;i<60;i++)step(33)"),tap(.7,'#pho [data-a="pturn:1"]'),tap(2.0,'#pho [data-a="bed:b21"]'),tap(3.5,'#pho [data-a=shut].key'),tap(4.4,'#pho [data-a=pwhole]')]),
 ]
-JS='''()=>{document.body.insertAdjacentHTML('beforeend','<div id="w" style="position:fixed;font:680 60px/68px IS;letter-spacing:-.035em;color:#13241c"></div><div id="dot" style="position:fixed;z-index:999;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:99px;background:rgb(29 95 208/.32);box-shadow:0 0 0 3px rgb(29 95 208/.85);pointer-events:none;opacity:0"></div>');
-const W=document.querySelector('#w'),D=document.querySelector('#dot'),L=document.querySelector('#lap'),Q=document.querySelector('#pho');window.view=v=>{L.hidden=v!='l';Q.hidden=v!='p';if(v=='l'){const k=1.075;L.style.cssText+=`;transform:scale(${k});left:${(1920-1707*k)/2}px;top:${1080-842*k}px;border-radius:24px 24px 0 0`;W.style.cssText+=';left:46px;top:46px;font-size:52px;line-height:60px;width:1820px'}else{const k=1.215;Q.style.cssText+=`;transform:scale(${k});left:1130px;top:26px`;W.style.cssText+=';left:150px;top:400px;font-size:64px;line-height:74px;width:900px'}};
-window.words=h=>{W.innerHTML=h;W.animate([{opacity:0},{opacity:1}],{duration:240})};let T=0;window.dot=(x,y)=>{D.style.left=x+'px';D.style.top=y+'px';D.getAnimations().forEach(a=>a.cancel());D.animate([{opacity:0,transform:'scale(1.4)'},{opacity:1,transform:'scale(1)',offset:.28},{opacity:1,transform:'scale(1)',offset:.6},{opacity:0,transform:'scale(1)'}],{duration:620,easing:'ease-out'})};
-window.press=(x,y)=>{const o={clientX:x,clientY:y,bubbles:true,pointerId:1};const e=document.elementFromPoint(x,y);e.dispatchEvent(new PointerEvent('pointerdown',o));setTimeout(()=>e.isConnected?e.dispatchEvent(new PointerEvent('pointerup',o)):dispatchEvent(new PointerEvent('pointerup',o)),0)};
-window.where=(k,a)=>{if(k=='tap'){const r=document.querySelector(a).getBoundingClientRect();return[r.x+Math.min(r.width/2,r.width>300&&!a.includes('hsend')?150:1e4),r.y+r.height/2]}if(k=='bar'){const r=document.querySelector(`.barz [data-p^="${a}"]`).getBoundingClientRect();return[r.x+r.width*.3,r.y+r.height/2]}const r=document.querySelector('#lap .mp').getBoundingClientRect(),k2=r.width/1204,[x,y,v]=a;return[r.x+(x-v[0])*v[2]*k2,r.y+(y-v[1])*v[2]*k2]}}'''
+JS='''()=>{document.body.insertAdjacentHTML('beforeend','<div id="w" style="position:fixed;font:680 50px/60px IS;letter-spacing:-.035em;color:#13241c;z-index:5"></div><div id="dot" style="position:fixed;z-index:999;width:50px;height:50px;margin:-25px 0 0 -25px;border-radius:99px;background:rgb(29 95 208/.3);box-shadow:0 0 0 3px rgb(29 95 208/.85);pointer-events:none;opacity:0"></div>');
+const W=document.querySelector('#w'),D=document.querySelector('#dot'),L=document.querySelector('#lap'),Q=document.querySelector('#pho');
+window.view=(v,k,x,y)=>{L.hidden=v!='l';Q.hidden=v!='p';const E=v=='l'?L:Q;E.style.cssText+=`;transform:scale(${k});left:${x}px;top:${y}px`;if(window.MAP){const F=v=='l'?MAP().F:MAP().PF;if(F){F.fk=k;F.need(3)}}};
+window.words=(h,x,y,w)=>{W.style.left=x+'px';W.style.top=y+'px';W.style.width=w+'px';W.innerHTML=h;W.animate([{opacity:0},{opacity:1}],{duration:320})};
+window.dot=(x,y)=>{D.style.left=x+'px';D.style.top=y+'px';D.getAnimations().forEach(a=>a.cancel());D.animate([{opacity:0,transform:'scale(1.35)'},{opacity:1,transform:'scale(1)',offset:.28},{opacity:1,transform:'scale(1)',offset:.55},{opacity:0,transform:'scale(1)'}],{duration:700,easing:'ease-out'})};window.hold=(x,y,o)=>{D.style.left=x+'px';D.style.top=y+'px';D.style.opacity=o};
+window.press=(x,y)=>{const o={clientX:x,clientY:y,bubbles:true,pointerId:1,isPrimary:true};const e=document.elementFromPoint(x,y);if(!e)return;const sp=e.setPointerCapture;e.setPointerCapture=()=>{};e.dispatchEvent(new PointerEvent('pointerdown',o));(e.isConnected?e:window).dispatchEvent(new PointerEvent('pointerup',o))};
+window.where=(k,a)=>{if(k=='tap'){const r=[...document.querySelectorAll(a)].filter(e=>e.offsetParent&&!e.closest('.old,.gone')).pop().getBoundingClientRect();return[r.x+Math.min(r.width/2,170),r.y+r.height/2]}if(k=='mp'){const r=document.querySelector('#lap .mp').getBoundingClientRect(),q=r.width/1204;return[r.x+554*1.0203*q,r.y+(158-19.5)*1.0203*q]}const F=MAP().F,r=F.cv.getBoundingClientRect(),z=r.width/F.W,q=k=='bed'?F.rectOf(BYB(a)):(s=>[F.sx(s[0]),F.sy(s[1]),s[2]*F.s,s[3]*F.s])(SBG(a));return[r.x+(q[0]+q[2]/2)*z,r.y+(q[1]+q[3]*.62)*z]}}'''
+ST=lambda p,a,*x:p.evaluate(a,*x)
 async def main():
-    mode=sys.argv[1] if len(sys.argv)>1 else 'film';want=[float(x) for x in sys.argv[2:]]
+    mode=sys.argv[1] if len(sys.argv)>1 else 'film'
     async with async_playwright() as pw:
-        b=await pw.chromium.launch(executable_path='/usr/bin/google-chrome',args=A);g=await b.new_page(viewport={'width':1920,'height':1080});g.on('pageerror',lambda e:print('ERROR',e));await g.goto(P);await g.wait_for_function('window.ready');await g.evaluate(JS);await g.evaluate("for(let i=0;i<40;i++)step(100)");c=await g.context.new_cdp_session(g);n=0;t0=time.time();ff=None
-        if mode=='film':ff=subprocess.Popen(['ffmpeg','-y','-loglevel','error','-f','image2pipe','-framerate',str(FPS),'-c:v','mjpeg','-i','-','-c:v','libx264','-preset','medium','-crf','19','-pix_fmt','yuv420p','-vf','scale=1920:1080:in_range=pc:out_range=tv,format=yuv420p','-movflags','+faststart','-r',str(FPS),H+'/../motion-2-film.mp4'],stdin=subprocess.PIPE)
-        for d,v,w,E in S:
-            await g.evaluate(f"view('{v}');words({w!r})");ev=[]
-            for e in E:ev+=[(e[0],e[1],e[2])]+([(e[0]+.17,'go',e)] if e[1] in('tap','map','bar') else [])
-            ev.sort(key=lambda e:e[0]);sc=None
-            for f in range(int(d*FPS)):
-                t=f/FPS
+        b=await pw.chromium.launch(executable_path='/usr/bin/google-chrome',args=A);c=await b.new_context(viewport={'width':1920,'height':1080});n=0;t0=time.time();ff=None
+        if mode=='film':ff=subprocess.Popen(['ffmpeg','-y','-loglevel','error','-f','image2pipe','-framerate','60','-c:v','mjpeg','-i','-','-c:v','libx264','-preset','medium','-crf','20','-maxrate','2400k','-bufsize','4800k','-pix_fmt','yuv420p','-vf','scale=1920:1080:in_range=pc:out_range=tv,format=yuv420p','-movflags','+faststart','-r','60','-an',H+'/../motion-r2-film.mp4'],stdin=subprocess.PIPE)
+        async def shot(cdp):
+            nonlocal n
+            if ff or n%30==0:
+                raw=base64.b64decode((await cdp.send('Page.captureScreenshot',{'format':'jpeg','quality':93}))['data'])
+                if ff:ff.stdin.write(raw)
+                else:open(f'{O}/{n/60:06.2f}.jpg','wb').write(raw)
+            n+=1
+        step=lambda f:f.evaluate(f"()=>{{step({1000/FPS});return new Promise(r=>requestAnimationFrame(()=>r()))}}")
+        # ---- first part: round 1 at the left, this round at the right, pressed at the same moment
+        open('/tmp/mo/side.html','w').write(f'<!DOCTYPE html><body style="margin:0;background:#fbfbfa;overflow:hidden"><iframe src="{R1}" style="position:absolute;left:0;top:0;width:960px;height:1080px;border:0"></iframe><iframe src="{R2}" style="position:absolute;left:960px;top:0;width:960px;height:1080px;border:0"></iframe>')
+        g=await c.new_page();await g.goto('file:///tmp/mo/side.html');F=[next(f for f in g.frames if x in f.url) for x in('round-1','round-2')]
+        for f in F:await f.wait_for_function('window.ready',timeout=60000);await f.evaluate(JS);await f.evaluate("for(let i=0;i<40;i++)step(50)")
+        cdp=await c.new_cdp_session(g)
+        for d,v,w,E in SIDE:
+            for f,h in zip(F,('Before','Smoother')):
+                if v=='l':await f.evaluate("goL('map');for(let i=0;i<40;i++)step(40)")
+                await f.evaluate(f"view('{v}',{.54 if v=='l' else 1.0},{19 if v=='l' else 285},{330 if v=='l' else 190});words('<span style=\"color:{'#52645a' if h=='Before' else '#1f6b41'}\">{h}</span><br>{w}',{26 if v=='l' else 285},{170 if v=='l' else 34},900)")
+            ev=sorted(E,key=lambda e:e[0]);go=[]
+            for i in range(int(d*FPS)):
+                t=i/FPS
+                while ev and ev[0][0]<=t+1e-6:
+                    _,k,a=ev.pop(0)
+                    for m,f in enumerate(F):
+                        if k=='js':await f.evaluate('()=>{'+a+'}')
+                        else:
+                            q=("mp",None) if k=='side' and m==0 else ("gar",1) if k=='side' else ("tap",a);xy=await f.evaluate('([k,a])=>where(k,a)',list(q));await f.evaluate('([x,y])=>dot(x,y)',xy);go.append((t+.18,f,xy))
+                for e in [e for e in go if e[0]<=t+1e-6]:go.remove(e);await e[1].evaluate('([x,y])=>press(x,y)',e[2])
+                for f in F:await step(f)
+                await shot(cdp)
+        await g.close();print(n/60,'side by side')
+        # ---- one moment at a time
+        g=await c.new_page();g.on('pageerror',lambda e:print('ERROR',str(e)[:300]));await g.goto(R2);await g.wait_for_function('window.ready',timeout=60000);await g.evaluate(JS);cdp=await c.new_cdp_session(g);await g.evaluate("goL('map');for(let i=0;i<60;i++)step(40)")
+        for d,v,w,E in MAIN:
+            P=(46,30,1830) if v=='l' else (170,430,820);await g.evaluate(f"view('{v}',{1.124 if v=='l' else 1.2},{0 if v=='l' else 1160},{122 if v=='l' else 28})");await g.evaluate('([h,x,y,w])=>words(h,x,y,w)',[w,*P]);ev=sorted(E,key=lambda e:e[0]);go=[];wh=pu=None
+            for i in range(int(d*FPS)):
+                t=i/FPS
                 while ev and ev[0][0]<=t+1e-6:
                     _,k,a=ev.pop(0)
                     if k=='js':await g.evaluate('()=>{'+a+'}')
-                    elif k=='say':await g.evaluate('h=>words(h)',a)
-                    elif k=='scroll':sc=(t,)+a
-                    elif k=='go':xy=await g.evaluate('([k,a])=>where(k,a)',[a[1],a[2]]);await g.evaluate('([x,y])=>press(x,y)',xy);await g.evaluate('()=>new Promise(r=>setTimeout(r,0))')
-                    else:await g.evaluate('([k,a])=>dot(...where(k,a))',[k,a])
-                if sc and t-sc[0]<=sc[3]+.05:
-                    q=min(1,(t-sc[0])/sc[3]);q=q*q*(3-2*q);await g.evaluate(f"document.querySelector('#psc').scrollTop={sc[1]+(sc[2]-sc[1])*q}")
-                await g.evaluate(f"()=>{{step({1000/FPS});return new Promise(r=>requestAnimationFrame(()=>r()))}}")
-                now=n/FPS;take=mode=='film' or mode=='stills' and n%15==0 or mode=='frames' and any(abs(x-now)<.5/FPS for x in want)
-                if take:
-                    q=await c.send('Page.captureScreenshot',{'format':'jpeg','quality':93});raw=base64.b64decode(q['data'])
-                    if ff:ff.stdin.write(raw)
-                    else:open(f'{O}/{now:06.2f}.jpg','wb').write(raw)
-                n+=1
+                    elif k=='say':await g.evaluate('([h,x,y,w])=>words(h,x,y,w)',[a,*P])
+                    elif k=='wheel':wh=(t,*a)
+                    elif k=='pull':pu=(t,*a)
+                    else:xy=await g.evaluate('([k,a])=>where(k,a)',[k,a]);await g.evaluate('([x,y])=>dot(x,y)',xy);go.append((t+.18,xy))
+                for e in [e for e in go if e[0]<=t+1e-6]:go.remove(e);await g.evaluate('([x,y])=>press(x,y)',e[1])
+                if wh:
+                    u=(t-wh[0])/wh[1]
+                    if u>=1:wh=None;await g.evaluate('hold(0,0,0)')
+                    else:await g.evaluate(f"()=>{{const F=MAP().F,r=F.rectOf(BYB('{wh[3]}'));let x=r[0]+r[2]/2,y=r[1]+Math.min(r[3]/2,40);window.wp=window.wp&&{'false' if u<.005 and wh[2]>0 else 'true'}?wp:[x,y];const c=F.cv.getBoundingClientRect(),z=c.width/F.W;hold(c.x+wp[0]*z,c.y+wp[1]*z,{min(1,u*12,(1-u)*12):.3f});F.zoomBy({wh[2]/(wh[1]*FPS):.5f}*{6*u*(1-u):.4f},...wp)}}")
+                if pu:
+                    u=(t-pu[0])/pu[1];K=pu[2]
+                    if u>=1:pu=None;await g.evaluate("()=>{hold(0,0,0);const F=MAP().F;F._sc=0;F.need()}")
+                    else:
+                        z=u*(len(K)-1);j=int(z);z-=j;z=z*z*(3-2*z);q=K[j]+(K[j+1]-K[j])*z;await g.evaluate(f"()=>{{const F=MAP().F;F._sc=1;F.setDay({q:.3f},{{now:1}});const r=document.querySelector('#lap .cur2').getBoundingClientRect();hold(r.x+r.width*{q/364:.5f},r.y+r.height*.3,{min(1,u*12,(1-u)*12):.3f})}}")
+                await step(g);await shot(cdp)
         if ff:ff.stdin.close();ff.wait()
-        await b.close();print(n/FPS,'seconds of film,',round(time.time()-t0),'to make')
+        await b.close();print(n/60,'seconds of film,',round(time.time()-t0),'to make')
 asyncio.run(main())
