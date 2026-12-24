@@ -317,6 +317,12 @@ with sync_playwright() as p:
     check("Escape closes it", page.locator(".fo-dialog").count() == 0)
     check("where QuickBooks has something else the row says so, and nothing there was changed", "QuickBooks has something else" in row("guest").inner_text(), text(".bc"))
     row("guest").click(); check("and the card shows both", "10 Pier Road\nWellfleet, MA 02667" in card("guest").inner_text(), card("guest").inner_text()); shot("13a_differs")
+    ask(answers=False); card("guest").locator('[data-go="bc-replace"]').click(); settle(); ask(answers=True)
+    was = kept_in()["guest"]["emails"]; row("guest").click(); card("guest").locator('[data-line="emails"]').click(); bill("guest", "emails").first.fill("half@guest.example")
+    card("guest").locator('[data-go="bc-again"]').click(); settle()
+    check("Try again asks QuickBooks again and leaves a half-typed email unsaved and unchecked", kept_in()["guest"]["emails"] == was and
+          kept_in()["guest"]["books"]["state"] == "differs" and bill("guest", "emails").first.input_value() == "half@guest.example", kept_in()["guest"])
+    if card("guest").locator('[data-go="bc-cancel"]').count(): card("guest").locator('[data-go="bc-cancel"]').click()
     card("guest").locator('[data-go="bc-replace"]').click(); settle()
     check("one press puts his there", "something else" not in row("guest").inner_text() and kept_in()["guest"]["books"]["state"] == "kept", row("guest").inner_text())
     openo(kept["key"]); go("no", '[data-i="1"]').click(); go("reserve").click(); settle()

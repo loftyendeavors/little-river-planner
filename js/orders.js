@@ -1040,7 +1040,7 @@
         ${all.map(k=>open.has(k.id)?checkCard(k):checkRow(k)).join('')}</section>`;
     }
     // Yes saves both lines and puts the day on them. Save changes one line, which takes the day off until he says Yes again.
-    async function saveCheck(id,yes,more={}) {
+    async function saveCheck(id,yes) {
       const k = kitchens().find(x=>x.id===id);
       if (busy || !k) return;
       const c = billing(id), f = formOf(k), open = forms(k), t = check.typed[id] || {};
@@ -1060,14 +1060,29 @@
         check.error = null;
       };
       if (!yes && same) { clean(); return paint(); }
+      return sendCheck(id,{business,emails,address,ok:yes},()=>{
+        clean();
+        check.open = yes ? '' : id;
+      });
+    }
+    // Try again, Use mine there and the choice of customer are about QuickBooks. They send what is kept as it is kept: a line still
+    // being typed waits for its own Save, and only Yes checks a kitchen.
+    function tellBooks(id,more={}) {
+      const k = kitchens().find(x=>x.id===id);
+      if (busy || !k) return;
+      const c = billing(id);
+      return sendCheck(id,{business:c.business || k.name,emails:c.emails,address:c.place,ok:!!c.checked,...more},()=>{
+        check.error = null;
+        if (!check.line) check.open = '';
+      });
+    }
+    async function sendCheck(id,body,saved) {
       busy = true;
       host.inert = true;
       try {
-        data = await call({action:'bill-contact',kitchens:kitchens(),kitchen:id,business,emails,address,ok:yes,revision:data.billingRevision,...more});
-        clean();
+        data = await call({action:'bill-contact',kitchens:kitchens(),kitchen:id,revision:data.billingRevision,...body});
+        saved();
         check.people = null;
-        if (yes) check.open = '';
-        else check.open = id;
       } catch (e) {
         check.error = {id,text:e.message || 'That was not saved. Try again.'};
         // Someone else may have changed it: show what is kept now, beside what he typed.
@@ -1378,7 +1393,7 @@
         if (t.dataset.item && t.value) return books('qb-items',{company:modal.qb.company,revision:modal.qb.revision,items:{[t.dataset.item]:t.value}});
         return;
       }
-      if (t.matches('[data-bcust]')) return t.value && saveCheck(t.dataset.id,true,{customer:t.value});
+      if (t.matches('[data-bcust]')) return t.value && tellBooks(t.dataset.id,{customer:t.value});
       if (t.matches('[data-offer]')) {
         const r = decisionsFor(active())[+t.dataset.offer];
         if (!r.bad) return;
@@ -1521,9 +1536,9 @@
       if (k.startsWith('bc-')) {
         const {id,line,who} = b.dataset;
         check.error = null;
-        if (k==='bc-replace') return saveCheck(id,true,{replace:true});
-        if (k==='bc-again') return saveCheck(id,true);
-        if (k==='bc-who') return saveCheck(id,true,{customer:who});
+        if (k==='bc-replace') return tellBooks(id,{replace:true});
+        if (k==='bc-again') return tellBooks(id);
+        if (k==='bc-who') return tellBooks(id,{customer:who});
         if (k==='bc-people') return books('qb').then(q=>{ check.people = q?.people || null; check.open = id; if (q) modal = null; paint(); });
         if (k==='bc-more') (check.typed[id] ||= {}).emails = [...formOf(kitchens().find(x=>x.id===id)).emails,''];
         if (k==='bc-edit') Object.assign(check,{open:id,line:id+' '+line});
