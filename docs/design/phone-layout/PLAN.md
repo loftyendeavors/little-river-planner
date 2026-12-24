@@ -2,7 +2,7 @@
 
 **His word, 5:30 pm, on round 2:** "we will need multiple iteration to perfect this since its so critical to the function of the app, it has to look and work great, and be adaptable as we inevitably change things. prepare for at least 5 round of iterative improvement and brainstorming", and "so far its looking great". So round 2 is the base and nothing is final. This is a plan, not a fence: his notes on a round come before what is listed for the next.
 
-**Start from the newest round's folder, `round-5/`** (`page.html` is the source, `README.md` says how to build it and what to carry into the builds). 
+**Start from the newest round's folder, `round-6/`** (`page.html` is the source, `README.md` says how to build it and what to carry into the builds). 
 
 **His word, 8:30 pm, on round 3:** "this all looks excellent and just needs a good polish round, once we do a few of those I have a feeling we can even borrow some of the simplicity to integrate into the desktop app". And on Today: "work first on today", "tasks that are most urgent". Not a "keep it".
 - **Decided:** Today leads with work, the most urgent tasks at the top.
@@ -16,6 +16,8 @@
 **Round 5, polish with the walk in it, was drawn Dec 22, about 9:35 pm, and is with him.** Its question: where Monday's walk stands on Today (a card of its own is recommended). `round-5/README.md` has the sizes, the presses, what was removed. No answer yet, and no verdict on the finished walk either (asked again 9:10 pm).
 
  His word while round 4 was drawn, 8:40 pm: "the irrigation run buttons should probably be colored"; Run is water blue. A pick is typed in a box on the crop's row unless he says otherwise.
+
+**Round 6, the next look and one Today, was drawn Dec 23, evening** (`round-6/`), on the calendar bar he kept that night (8:01 pm). It is also a page he can press through. His word on round 5, 7:50 pm: today's phone is "so dysfunctional it was impossible to test", the new drawings are "much improved". Its question: urgent work as a list (recommended) or the first job large. No answer yet. The kit and the rounds after it move down by one.
 
 ## Every round
 1. Begins with his words on the last one, each answered in the drawing or refused with a reason.
