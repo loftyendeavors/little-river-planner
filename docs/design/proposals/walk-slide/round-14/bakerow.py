@@ -6,10 +6,9 @@ H=os.path.dirname(os.path.abspath(__file__)); os.makedirs(H+'/row',exist_ok=True
 for n,(x0,x1,z0,z1) in F.items():
     a=np.array(Image.open(f'{P}/{n}.png').convert('RGBA')).astype(np.float32); h,w=a.shape[:2]; al=a[...,3]/255; sat=a[...,:3].max(2)-a[...,:3].min(2)
     if n in('elbow','lying'):
-        sh=(sat<14)&(al<.7); a[...,3]=np.where(sh,np.clip((al-.055)/.945,0,1)*255*1.15,a[...,3]); a[...,:3]=np.where(sh[...,None],np.array([70,52,30]),a[...,:3])
-        if n=='elbow': f=np.clip(np.arange(w)/(3.5*22),0,1)[None,:]; a[...,3]=np.where(sh,a[...,3]*f,a[...,3])
-        r=np.clip((w-1-np.arange(w))/(2*22),0,1)[None,:]
-        if n=='elbow': a[...,3]=np.where(sh,a[...,3]*r,a[...,3])
+        pass
+    if n[0]=='t':               # the stem ends softly inside the bare piece below it
+        s_=w/(x1-x0); X=np.arange(w)/s_+x0; Zz=z1-np.arange(h)/s_/math.cos(math.radians(14)); f=np.clip((Zz+36.6)/2.4,0,1)[:,None]; a[...,3]*=np.where((np.abs(X)[None,:]<.8)&(Zz[:,None]<-34)&(a[...,1]>=a[...,0]*.98),f,1)
     im=Image.fromarray(np.clip(a,0,255).astype(np.uint8),'RGBA'); b=im.getbbox(); s=w/(x1-x0); im.crop(b).save(f'{H}/row/{n}.webp',quality=86,method=6)
     J[n]=[round(x0+b[0]/s,3),round((z1*math.cos(math.radians(14)))-b[1]/s,3),round((b[2]-b[0])/s,3),round((b[3]-b[1])/s,3)]
 json.dump(J,open(H+'/row/parts.json','w')); print(J)

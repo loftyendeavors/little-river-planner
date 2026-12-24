@@ -34,9 +34,22 @@ def hook():
     m=mat('steel','#59645f',.28,0,0,.4); t=np.linspace(-.55*math.pi,math.pi,26); tube([V(.95*math.cos(a)*-1,0,.95*math.sin(a)) for a in t][::-1]+[V(.95,0,-1.6),V(.3,0,-2.4),V(0,0,-3)],.17,m,8)
     b=mat('spool','#f4f5ef',.5); bpy.ops.mesh.primitive_cylinder_add(radius=.95,depth=3.4,location=(0,0,-4.6),vertices=32); bpy.context.object.data.materials.append(b); bpy.ops.object.shade_smooth()
     for z in(-2.9,-6.3): bpy.ops.mesh.primitive_cylinder_add(radius=1.35,depth=.28,location=(0,0,z),vertices=32); bpy.context.object.data.materials.append(mat('spool2','#2f6b45',.45))
-def elbow(up=22,run=9.,rad=7.5):
-    """Lying stem, its bend, and the bare piece going up. x=0 is the string."""
-    a=np.linspace(0,math.pi/2,30); B=np.c_[-rad+rad*np.sin(a),0*a,rad-rad*np.cos(a)]; P=np.r_[np.c_[np.linspace(-rad-run,-rad,40)[:-1],0*np.arange(39),np.zeros(39)],B,np.c_[0*np.arange(30),0*np.arange(30),np.linspace(rad,rad+up,31)[1:]]]; stem(P,R*1.06,[],('#93ab62','#74904a')); return True
+def bark():
+    """Old bare vine: duller and browner than the top, streaked along its length."""
+    if 'bark' in kit._M: return kit._M['bark']
+    m=mat('bark','#7d9447',.55,.12,.10); N=m.node_tree.nodes; L=m.node_tree.links; p=N['Principled BSDF']; tc=N.new('ShaderNodeTexCoord'); n=N.new('ShaderNodeTexNoise'); n.inputs['Scale'].default_value=2.4; n.inputs['Detail'].default_value=6; L.new(tc.outputs['Object'],n.inputs['Vector']); c=N.new('ShaderNodeValToRGB'); e=c.color_ramp.elements; e[0].position=.25; e[0].color=hexl('#5d7a34'); e[1].position=.78; e[1].color=hexl('#829b4c'); L.new(n.outputs['Fac'],c.inputs[0]); L.new(c.outputs[0],p.inputs['Base Color']); b=N.new('ShaderNodeBump'); b.inputs['Strength'].default_value=.12; b.inputs['Distance'].default_value=.03; L.new(n.outputs['Fac'],b.inputs['Height']); L.new(b.outputs[0],p.inputs['Normal']); return m
+def bare(P,rad,every=4.6,first=3.,seed=1):
+    """A bare vine with a joint every few inches, and the pale scar where each leaf was taken off."""
+    P=np.array(P,float); rad=np.broadcast_to(rad,(len(P),)).astype(float).copy(); g=np.r_[0,np.cumsum(np.linalg.norm(np.diff(P,axis=0),axis=1))]; rg=np.random.default_rng(seed); J=np.arange(first,g[-1]-1.5,every)+rg.uniform(-.7,.7,len(np.arange(first,g[-1]-1.5,every)))
+    for q in J: rad*=1+.10*np.exp(-((g-q)/.5)**2)
+    tube(P,rad,bark(),16)
+    for k,q in enumerate(J):
+        c=V(*[np.interp(q,g,P[:,a]) for a in range(3)]); t=nrm(V(*[np.interp(q+.2,g,P[:,a]) for a in range(3)])-c); u=nrm(np.cross(t,V(0,1,0))); d=nrm(u*(1 if k%2 else -1)*.75+V(0,-.65,0)); rr=np.interp(q,g,rad)
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=20,ring_count=12,radius=.27,location=tuple(c+d*rr*.70)); o=bpy.context.object; o.scale=(1,1,1.0); bpy.ops.object.shade_smooth(); o.data.materials.append(mat('scar','#a3a468',.8,noise=3,col2='#858a50'))
+def elbow(up=34,run=9.,rad=7.5):
+    """Lying vine, its bend, and the bare piece going up. x=0 is the string."""
+    a=np.linspace(0,math.pi/2,30); B=np.c_[-rad+rad*np.sin(a),0*a,rad-rad*np.cos(a)]; P=np.r_[np.c_[np.linspace(-rad-run,-rad,40)[:-1],0*np.arange(39),np.zeros(39)],B,np.c_[0*np.arange(30),0*np.arange(30),np.linspace(rad,rad+up,31)[1:]]]; P[:,2]+=LAY
+    bare(P,R*(1.42-.36*np.clip((P[:,2]-LAY-rad*.3)/18,0,1)),seed=5)
 def coll(n,f):
     c=bpy.data.collections.new(n); a=set(bpy.context.scene.collection.all_objects); f()
     for o in list(bpy.context.scene.collection.all_objects):
@@ -67,12 +80,12 @@ def catcher():
     bpy.ops.mesh.primitive_plane_add(size=600,location=(0,0,0)); bpy.context.object.is_shadow_catcher=True
 def lying(L=78.):
     """The root end and the bare vine along the bed, laid out from x=0."""
-    pts=[V(0,0,-1),V(.4,0,2.0),V(2.4,0,LAY-.4),V(6,0,LAY)]; A=np.array([(1-u)**3*pts[0]+3*u*(1-u)**2*pts[1]+3*u*u*(1-u)*pts[2]+u**3*pts[3] for u in np.linspace(0,1,24)]); x=np.linspace(6,L,90)[1:]
-    stem(np.r_[A,np.c_[x,0*x,LAY+.16*np.sin((x-6)*.21)]],R*1.08,[],('#93ab62','#74904a'))
+    pts=[V(-.1,0,-.1),V(.4,0,2.2),V(2.4,0,LAY-.4),V(6,0,LAY)]; A=np.array([(1-u)**3*pts[0]+3*u*(1-u)**2*pts[1]+3*u*u*(1-u)*pts[2]+u**3*pts[3] for u in np.linspace(0,1,24)]); x=np.linspace(6,L,90)[1:]
+    bare(np.r_[A,np.c_[x,0*x,0*x+LAY]],R*1.42,seed=2)
 def part(n,f,x0,x1,z0,z1,px=22,shadow=False):
     reset(); f(); lights(); shadow and catcher(); w,h=x1-x0,z1-z0; k=math.cos(math.radians(EL)); cam((x0+x1)/2,(z0+z1)/2,w,h*k,w*px); render(n,round(w*px),round(h*k*px),SP,exposure=.35)
 PARTS={'t0':(lambda:top(0),-17,17,-46,4),'t1':(lambda:top(1),-17,17,-46,4),'t2':(lambda:top(2),-17,17,-46,4),'hook':(hook,-2.5,2.5,-8,2.5),
- 'elbow':(lambda:[setattr(o,'location',(0,0,LAY)) for o in [elbow(34) and bpy.context.scene.objects[-1]]],-16,4,-4,40,22,True),'lying':(lying,-3,78,-4,9,22,True),'bed':(bed,-60,60,-40,8,14)}
+ 'elbow':(elbow,-16,4,-4,40),'lying':(lying,-3,78,-4,9),'bed':(bed,-60,60,-40,8,14)}
 if __name__=='__main__':
     what=sys.argv[1]
     if what in('before','after'): reset(); row(what); lights(); W,Hh=112,96; cam(8,30,W,Hh,PX); render(what,PX,PX*Hh/W,SP,exposure=.35)
