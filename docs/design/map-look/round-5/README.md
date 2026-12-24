@@ -43,7 +43,7 @@ December 24, 2026. His words, 3:09 pm, on round 4: "Love the map, the whole seas
 His words: "I love the work you are doing and dont mind the spatial relation of the gardens etc being different than in reality, it condenses and tightens up the interface but theres enough remnants of articats etc that it still feels like my farm. the question is how do that for other new grows as well".
 
 What keeps it his farm: gardens keep their order and side, beds lie as they lie, and the house, pool, road and trees still stand between the same neighbors. `src/place.js` does the first two for any farm. Nothing yet does the landmarks. **Proposed to him, not decided:**
-1. In Scout's setup (`docs/PRODUCT.md`, "A guided start"), after the gardens: "What stands between them?" House, barn, road, drive, pond or pool, woods, gate; a few, picked and dragged to about the right spot. No tracing, no measuring, no aerial photo.
+1. In Scout's setup, on the public picture where the grower already puts the gardens (kept, `docs/PRODUCT.md`, "Starting a farm" and "Google's pictures"): "What do you walk past?" House, barn, road, drive, pond or pool, woods, gate; a few, picked and tapped where they stand. No tracing, no measuring.
 2. The rule places landmarks as it places gardens: what lies between two gardens stays between them, a road keeps each garden on its side. Drawn small, in one style.
 3. The grower drags anything that feels wrong; the rule never moves what a hand has placed. True places and lengths are saved apart, for water and distances.
 
