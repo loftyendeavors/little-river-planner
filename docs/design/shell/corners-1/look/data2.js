@@ -1,0 +1,13 @@
+// what the drawings ask of his plan (farm.js): boxes, days, neighbors
+const BY=Object.fromEntries(BED.map(b=>[b.id,b])),GB=BED.reduce((o,b)=>((o[b.g]=o[b.g]||[]).push(b),o),{}),PB={};PLA.forEach(p=>(PB[p.b]=PB[p.b]||[]).push(p));Object.values(PB).forEach(l=>l.sort((a,b)=>a.a-b.a));
+const INB=id=>PB[id]||[],JD=188,MS=[0,31,59,90,120,151,181,212,243,273,304,334],MO=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],dt=d=>{let m=11;while(MS[m]>d)m--;return MO[m]+' '+(d-MS[m]+1)};
+const PF=20/56.5,WIDE={0:12.6,1:11.4,2:11.4,3:9.8,4:11.2,5:15.6,6:15.6,7:9.9,8:9.9,9:11.2,10:14,11:14.4,12:13,13:11.4,14:12.5,15:12.8,16:4.6},HOUSE=[5,6,15];
+// two gardens that touch stand a name's height apart on the drawing (at most 7 units, 2.5 ft)
+const NUDGE={1:[0,-7],2:[0,7],13:[0,-5],12:[0,2],14:[0,4],5:[-7,0],15:[-7,0],6:[6,0],16:[5,0]},boxOf=b=>{const q=box0(b),n=NUDGE[b.g];if(n){q[0]+=n[0];q[1]+=n[1]}return q},box0=b=>{if(b.g==17||b.g==18)return[b.x-2.9,b.y-2.9,5.8,5.8];const L=b.g==11?38:b.fl/PF,W=WIDE[b.g]||b.fw/PF;return b.e?[b.x-L/2,b.y-W/2,L,W]:[b.x-W/2,b.y-L/2,W,L]};
+const CRQ=[857,650,182,42],CR=[['Lily',36],['Lisianthus',25],['Snapdragon',28],['Sunflower',29],['Gladiolus',15],['Calla',12],['Stock',9]];
+const sheetOf=(g,m=4.5)=>{if(g==19)return[CRQ[0]-m,CRQ[1]-m,CRQ[2]+2*m,CRQ[3]+2*m];if(g==17||g==18)return[933.6,490.4,21.8,121];const B=GB[g].map(boxOf),k=g==16?3:HOUSE.includes(g)?3.4:m,a=Math.min(...B.map(q=>q[0])),b=Math.min(...B.map(q=>q[1]));return[a-k,b-k,Math.max(...B.map(q=>q[0]+q[2]))-a+2*k,Math.max(...B.map(q=>q[1]+q[3]))-b+2*k]};
+const till=(id,d)=>{const q=OPN.find(x=>x[0]==id&&x[1]<=d&&x[2]>=d);return q?q[2]:0},plantsAt=(id,d)=>INB(id).filter(p=>p.a<=d&&p.e>=d),isOpen=(id,d)=>!plantsAt(id,d).length&&!!till(id,d);
+// [garden, its name on the map, where the name starts, a nudge]. far: 0 = only shown near, because the group has one name
+const NAMES=[[1,'Front Field North'],[2,'Front Field South'],[9,'FF Ext North'],[3,'Front Field Extension'],[7,'Berry Patch'],[8,'Berry Patch Small'],[10,'Pool Garden'],[0,'Hill Garden'],[11,'Dahlia Garden'],[13,'Glass House Gardens',0,0,'Glass GH North'],[12,'',0,0,'Glass GH Front'],[4,'',0,0,'Glass GH East'],[14,'',0,0,'Glass GH South'],[15,'Cuke Tunnel','r'],[5,'House A'],[17,'Towers','c'],[6,'House B','r'],[16,'Raspberries'],[19,'Crates']];
+// the crates, two level bands so a name has room (which crate holds what is not in his plan's places; the counts are his)
+const CRB=[[['Lily',36,'rose'],['Snapdragon',28,'plum'],['Gladiolus',14,'rose']],[['Sunflower',29,'straw'],['Lisianthus',25,'rose'],['Calla',12,'plum'],['Stock',9,'rose'],['Gladiolus',1,'rose']]];
