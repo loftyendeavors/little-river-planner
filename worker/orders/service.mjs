@@ -185,6 +185,16 @@ export async function handle(env, path, payload, now = Date.now(), send = fetch)
       if (expired(job,now)) throw new OrderError('Reconcile this invoice in QuickBooks before continuing.',409);
       prepare(env,current());
       dirty = true;
+    } else if (input.action === 'practice-remove') {
+      // Only an order billed to Intuit's practice company, named by its key, once its invoice is settled. Real invoices keep their order.
+      const o = current();
+      if (input.revision !== book.revision) throw new OrderError('Orders changed. Refresh and try again.',409);
+      if (!o?.invoice?.target?.startsWith('sandbox/') || !['created','check'].includes(o.invoice.state)) {
+        throw new OrderError('Only a finished practice order can be taken out.',409);
+      }
+      book.orders = book.orders.filter(x => x !== o);
+      if (book.outbox) book.outbox = book.outbox.filter(j => j.state !== 'pending' || !j.id.startsWith(o.key+'-'));
+      dirty = true;
     } else if (input.action !== 'list') {
       if (['approve','pack'].includes(input.action) && !target(env)) {
         throw new OrderError('Connect the correct QuickBooks company first.',409);

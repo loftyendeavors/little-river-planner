@@ -74,9 +74,7 @@ PAGE = [
  ("a new lot of a variety bought in goes by its old seed stock", SD, "on the shelf\n  const stockUnitOf = v => { const own = unitOfVariety(v), stock = App.stockNow(); return own === 'plants' ? own : SL", "on the shelf\n  const stockUnitOf = v => { const own = unitOfVariety(v), stock = App.stockNow(); return false ? own : SL"),
  ("the plants to buy are not among the page's figures", SD, "plants ? h('span', { dataset: { hook: 'seeds-plants-figure' } }", "false ? h('span', { dataset: { hook: 'seeds-plants-figure' } }"),
  ("a planting bought in is recorded as sown", SC, "s.kind === 'sow' ? 'Sown…' : 'Planted…'", "'Sown…'"),
- ("planting card omits non-seed unit count in fold summary", "js/card.js", "          ? `${placedWhere} · ${plural(r.bulbs, matWord)}`", "          ? 'Planted out as it is'"),
- ("planting card calls container bulbs planted in the bed", "js/card.js", "const placedWhere = r.ct ? 'Planted in containers' : 'Planted in the bed';", "const placedWhere = 'Planted in the bed';"),
- ("planting card omits Bulbs/Cloves/Seed pieces quantity", "js/card.js", "r.bulbs ? [matLabel, num(r.bulbs)] : null", "null"),
+ ("planting card omits Bulbs/Cloves/Seed pieces quantity", "js/cropcard.js", "r.bulbs ? [from === 'piece' ? 'Seed pieces' : from === 'clove' ? 'Cloves' : 'Bulbs', r.bulbs] : null", "null"),
  ("inspector panel omits Bulbs/Cloves/Seed pieces quantity", "js/panels.js", "r.bulbs ? stat(matLabel, num(r.bulbs)) : null", "null"),
 ]
 if mode == "list": print(json.dumps({"node": len(NODE), "page": len(PAGE)})); sys.exit(0)

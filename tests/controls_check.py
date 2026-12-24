@@ -29,7 +29,7 @@ def finish():
     print(json.dumps({"passed": len(results) - len(failed), "of": len(results), "failed": failed, "details": [r for r in results if not r["ok"]][:12], "errors": errors[:6]}, default=str))
     sys.stdout.flush(); os._exit(1 if failed else 0)
 # The things a link names: they go somewhere and change nothing. Any other control drawn underlined is a button drawn as a link.
-LINKS = ["nursery-next-week", "live-week-open", "bench-day-list", "bench-peak-day", "panel-bed", "bed-planting-back", "panel-live-trays", "panel-mate", "card-bed", "card-full", "opening-back", "fc-from-map",
+LINKS = ["nursery-next-week", "live-week-open", "bench-day-list", "bench-peak-day", "panel-bed", "bed-planting-back", "panel-live-trays", "panel-mate", "card-bed", "opening-back", "fc-from-map",
          "seeds-open-crop", "succ-see", "succ-kept-link", "succ-undrop", "yield-to-list", "yield-to-days", "yield-differs", "yield-typed-crop", "thing-open",
          "supply-carrier-setting", "start-to-setup", "start-to-live", "start-to-seeds",
          "nursery-to-tasks", "nursery-week-tasks", "tasks-tray-map", "bench-line-go", "bench-strip-go", "loose-link", "settle-bed", "fc-to-prices"]
@@ -159,17 +159,12 @@ def run(pw):
 
     # ══ 3. the card ══
     if sub:
-        card = js("""LRFCard.turn(true); A.setView('timeline'); await sleep(400); A.select({ type: 'planting', id: arg.id }); await sleep(500);
-          const el = hook('card-full'), l = look(el), key = A.contentKey(), n = S.undo.length; if (el) { el.click(); await sleep(400); }
-          const rows = hooks('card-row');
-          return { look: l, full: rows.length >= 4 && rows.every(r => r.classList.contains('open')) && !drawn($('inspectorBody')), same: A.contentKey() === key && S.undo.length === n };""", sub)
-        check("on a planting's card, Planting details is a link at its foot: underlined, with no edge and no ground; it opens every row of the card in place, no side panel, and changes nothing", asLinkOk(card["look"]) and card["full"] and card["same"], card)
-        cundo = js("""A.select(null); await sleep(200); A.select({ type: 'planting', id: arg.id }); await sleep(400);
-          const row = hooks('card-row').find(r => r.dataset.row === 'days'), head = row && row.querySelector('button'); if (head && !hook('card-hw')) { head.click(); await sleep(250); }
-          const i = hook('card-hw'); if (!i) return null; const was = eng().planting(arg.id).hw; i.value = '3'; i.dispatchEvent(new Event('change', { bubbles: true })); await sleep(400);
-          const u = hook('card-undo'), out = { look: look(u), hw: eng().planting(arg.id).hw }; if (u) { u.click(); await sleep(400); } const v = eng().planting(arg.id).hw; out.back = (v == null ? null : v) === (was == null ? null : was);
+        cundo = js("""LRFCard.turn(true); A.setView('timeline'); await sleep(400); A.select({ type: 'planting', id: arg.id }); await sleep(500);
+          const cell = document.querySelector('[data-hook="gc-cell"][data-cell="inRow"]'); if (!cell) return null; const was = eng().planting(arg.id).inRow; cell.click(); await sleep(200);
+          const i = document.querySelector('.gc-cell.typing input'); if (!i) return null; i.value = '7'; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await sleep(400);
+          const u = hook('card-undo'), out = { look: look(u), inRow: eng().planting(arg.id).inRow }; if (u) { u.click(); await sleep(400); } const v = eng().planting(arg.id).inRow; out.back = (v == null ? null : v) === (was == null ? null : was);
           LRFCard.turn(false); A.select(null); return out;""", sub)
-        check("a change made on the card says so with its Undo as a small bounded button, and that Undo takes it back", bool(cundo) and asButtonOk(cundo["look"], 28) and cundo["look"]["edge"] and cundo["hw"] == 3 and cundo["back"], cundo)
+        check("a change made on the card says so with its Undo as a small bounded button, and that Undo takes it back", bool(cundo) and asButtonOk(cundo["look"], 28) and cundo["look"]["edge"] and cundo["inRow"] == 7 and cundo["back"], cundo)
 
     # ══ 4. Days · Weeks · Months, and the filter pills ══
     tl = js("""A.select(null); A.setView('timeline'); await sleep(500); const box = hook('tl-by'), ch = hooks('tl-by-choice', box || undefined);
