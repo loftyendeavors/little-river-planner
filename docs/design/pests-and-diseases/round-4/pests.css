@@ -1,0 +1,14 @@
+.job{background:var(--hot);color:#fff;height:100%;padding:16px;display:flex;flex-direction:column;gap:4px}.job.gb{background:var(--g4)}.job .t48{display:block;margin:4px 0}.job .t30{display:block}.job .k{color:var(--ink)}
+.ways{margin-top:auto;display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.ways>div{background:#ffffff26;border-radius:12px;padding:12px;height:88px}.ways b{display:block}.ways>div.on{background:#fff;color:var(--ink)}.ways p{font:400 15px/20px IS}
+.by{grid-column:span 12;display:grid;grid-template-columns:692px 220px 220px 128px 150px 1fr;gap:12px}
+.pt{position:relative;margin-bottom:4px}.pt .tag{position:absolute;left:6px;top:6px}
+.pl{gap:8px}.pl b{display:block}.pl small{display:block;font:400 13px/16px IS;color:var(--mut)}.pl .lk{margin-top:auto;white-space:nowrap}
+.tw{height:86px;display:grid;grid-template-columns:repeat(4,1fr);place-items:center;background:var(--field);border-radius:12px;padding:4px}.tw i{width:16px;height:16px;border-radius:99px;background:var(--amb)}
+.strip{display:flex;gap:4px;margin-left:16px}.strip i{padding:4px;border-radius:12px}.strip i.on{background:var(--g4)}
+.way{display:flex;gap:12px;align-items:flex-start;border-radius:12px;padding:8px 12px;box-shadow:inset 0 0 0 1.5px var(--ln);font:400 15px/20px IS}.way.on{background:var(--g1);box-shadow:inset 0 0 0 1.5px var(--g4)}
+.big{position:relative;height:100%;min-height:0}.big img{width:100%;height:100%;object-fit:cover;position:absolute;inset:0}.big .tag{position:absolute;left:16px;top:16px}.big .ov{position:absolute;left:8px;right:8px;bottom:8px;background:#fff;border-radius:12px;padding:12px;font:400 15px/20px IS}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}.fnd{width:163px}.fnd b{display:block;margin-top:8px;font-size:16px}.fnd small{font:400 13px/16px IS;color:var(--mut);display:block}
+.sp{display:grid;grid-template-columns:202px 1fr auto;gap:12px;align-items:center}.sp small{display:block;font:400 13px/16px IS;color:var(--mut)}
+.chips{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.chips .k{padding:0}.ph .warn{background:var(--amb1);font:400 15px/20px IS}
+.side .nts{grid-template-columns:1fr;margin-top:0}.old{width:1050px;border-radius:12px}
+.ph .cd.flat{padding:0}.two>*{min-width:0}
