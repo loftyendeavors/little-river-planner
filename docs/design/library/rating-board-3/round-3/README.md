@@ -11,6 +11,7 @@ His words, 8:01 pm: "I accept your pick for calendar bar, polish it up! on timel
 | `../count/words.webp` | Seed count by voice, fewer words on Scout's bar | **kept** |
 | `tl4.webp` | Timeline's bars, second drawing: no end line, no tail, no lines between; dates in words on a press; a Nursery key marks sowings (`tl3-*.webp` was the first) | waits for his word |
 | `pd2.webp` | Putting off a job, simpler: one small card, the same on laptop and phone (`po-delay.js` was the first) | waits for his word |
+| `sa.webp` | Where Scout and Autopilot stand in the new pages (the water example is made up) | waits for his word |
 
 **Real:** the week of April 12, 2027, beds, crops, colors, amounts, prices and the Forecast suggestions, worked out by the app's own engine on his live plan, looking only. **Made up:** what is ticked, late or called Today; the counts said by voice; the one-press example in `po-delay`.
 

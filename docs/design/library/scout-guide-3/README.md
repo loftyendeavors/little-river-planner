@@ -15,3 +15,9 @@ His words, 7:33 pm: "no wordy descriptions and explanations on the scout screen,
 6. For 0.6 s after a question opens, its keys take no press, so a double tap can't answer the next one.
 
 It covers this run only. Her answers in the bar are as they were.
+
+## For the refresh
+His word, 8:56 pm, after keeping it: "the design of this will likely be affected by the design refresh in progress". Rules 1 to 6 are how she works and stand. The look follows the refresh, and three things are known to need it:
+- **On a phone her offer is a key beside the title** ("Start", with her crest), because the line across the page pushed today's first job off the first screen. Wider screens keep the line.
+- **That key, the pause key and "Go on" are 44 high or near it;** his rule for the phone is 48, and 56 for a main key.
+- **The small × beside "Go on" is the only way to end the run by pressing.** His rule is never a tiny × as the only way.
