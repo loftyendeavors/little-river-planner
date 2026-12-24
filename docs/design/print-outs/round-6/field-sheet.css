@@ -1,0 +1,6 @@
+:root{--w:2576px}
+.sec{margin-top:40px}.g3{display:grid;grid-template-columns:repeat(3,816px);justify-content:space-between}
+.pap{background:#fff;box-shadow:0 0 0 1px var(--ln);position:relative;overflow:hidden}
+.wds{display:grid;gap:12px;margin-top:24px}.wds p{font:400 20px/28px IS;color:var(--mut)}.wds b{color:var(--ink)}
+.g3>div>div+div{margin-top:24px}.bk{display:flex;justify-content:space-between;margin-top:8px}
+.kp{display:flex;gap:16px}.kp img{width:400px}
