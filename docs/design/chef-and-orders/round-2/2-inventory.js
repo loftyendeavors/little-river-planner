@@ -7,7 +7,7 @@ ${irow('cuc','Monday, 3 days',22,[[50,'Wicked Oyster 30, Pheasant 20','p'],[22,'
 ${irow('let','July 8, 7 days',18,[[18,'18','o']],'<span class="k o" style="width:104px">Write off</span>',{old:1})}
 ${gh('Free to sell')}
 ${irow('tom','Monday, 3 days',24,[[40,'Wicked Oyster 40','p'],[24,'24','f']],'<span class="k o" style="width:104px">Offer</span>')}
-${irow('let','Today',16,[[164,'Wicked Oyster 96, Pheasant 48, Guest 20','p'],[16,'16','f']])}
+${irow('let','Today',12,[[164,'Wicked Oyster 96, Pheasant 48, Guest 20','p'],[12,'12','f']])}
 ${irow('car','Monday, 3 days',9,[[20,'Wicked Oyster 20','p'],[9,'9','f']])}
 ${irow('bas','Today',1,[[3,'Wicked Oyster 2, Pheasant 1','p'],[1,'1','f']])}
 ${gh('All promised')}
@@ -22,7 +22,7 @@ const L=page('Inventory',`<h2>Inventory</h2><span class="mut">In the cooler, Thu
 // phones
 const ir=(k,w,n,h)=>`<div class="row">${PH(k,46)}<span class="g1"><b>${C[k][0]}</b><small class="${h?'hot':''}">${w}</small></span>${am(k,n).replace('n1','n1" style="font-size:22px')}${ico('r',20,'#52645a',2.2)}</div>`;
 const T=nav2('Inventory','Thursday, 11:30 am');
-const freeRows=ir('tom','Monday, 3 days',24)+ir('let','Today',16)+ir('car','Monday, 3 days',9)+ir('bas','Today',1);
+const freeRows=ir('tom','Monday, 3 days',24)+ir('let','Today',12)+ir('car','Monday, 3 days',9)+ir('bas','Today',1);
 const prom=`<div class="pc z"><div class="row">${PH('kal',34)}${PH('fen',34)}${PH('che',34)}<span class="g1"><b>All promised</b></span><b>3</b>${ico('d',20,'#52645a',2.2)}</div></div>`;
 const P1=ho(`${T}<p class="gh" style="margin-top:4px">Getting old</p><div class="pc z">${ir('cuc','Monday, 3 days',22,1)}${ir('let','July 8, 7 days',18,1)}</div><p class="gh">Free to sell</p><div class="pc z">${freeRows}</div>${prom}`,{t:'11:30'});
 const big=(k,n,s)=>`<div class="pc f" style="padding:16px;gap:16px">${PH(k,88)}<span class="g1"><span class="fig" style="font-size:46px;line-height:48px;display:block">${n}<i>${un(k,n)}</i></span><span class="mut" style="font-size:16px;display:block">${s}</span></span></div>`;

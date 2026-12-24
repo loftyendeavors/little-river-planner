@@ -1,5 +1,5 @@
 // what the drawings ask of his plan (farm.js): boxes, days, neighbors
-const BY=Object.fromEntries(BED.map(b=>[b.id,b])),GB=BED.reduce((o,b)=>((o[b.g]=o[b.g]||[]).push(b),o),{}),PB={};PLA.forEach(p=>(PB[p.b]=PB[p.b]||[]).push(p));Object.values(PB).forEach(l=>l.sort((a,b)=>a.a-b.a));
+const BY=Object.fromEntries(BED.map(b=>[b.id,b])),GB=BED.reduce((o,b)=>((o[b.g]=o[b.g]||[]).push(b),o),{}),PB={},plansNew=()=>{for(const k in PB)delete PB[k];PLA.forEach(p=>(PB[p.b]=PB[p.b]||[]).push(p));Object.values(PB).forEach(l=>l.sort((a,b)=>a.a-b.a))};plansNew();
 const INB=id=>PB[id]||[],JD=188,MS=[0,31,59,90,120,151,181,212,243,273,304,334],MO=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],dt=d=>{let m=11;while(MS[m]>d)m--;return MO[m]+' '+(d-MS[m]+1)};
 const PF=20/56.5,WIDE={0:12.6,1:11.4,2:11.4,3:9.8,4:11.2,5:15.6,6:15.6,7:9.9,8:9.9,9:11.2,10:14,11:14.4,12:13,13:11.4,14:12.5,15:12.8,16:4.6},HOUSE=[5,6,15];
 // two gardens that touch stand a name's height apart on the drawing (at most 7 units, 2.5 ft)
