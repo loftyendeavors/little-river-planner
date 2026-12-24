@@ -2,12 +2,12 @@
 
 December 23, 2026, night. **A drawing to press. Build nothing from it until he says keep it.**
 
-**His words.** 9:16 pm, on round 1: "something smoother for motion please". 9:50 pm: "extremely smooth motion of map page, something really stunning but very functional is my goal". 10:35 pm: "maps are brilliant now, love the video. they still need to look a little better but wow what an improvement".
+**His words.** 9:16 pm, on round 1: "something smoother for motion please". 9:50 pm: "extremely smooth motion of map page, something really stunning but very functional is my goal". 10:41 pm, after pressing it: "its very smooth, can be smoother. I like the concept, but its very ugly! the mechanics are good. the odd candy dot illustration to show plants on beds, color choice, font choices, aesthetic choices are all awful as well as the side window. what I love is whats shown in the map set-up video you showed me". And: "i dont like that grass". That video is `design/farm-drawing-round-1`, `film/`. Keep the mechanics, throw out the look. (The 10:35 pm praise was for that video, not this page.)
 
 | File | What it is |
 |---|---|
 | `motion-r2-press-it.html` | The page to press, laptop and phone (on a phone it opens as the phone). The Map is the first moment |
-| `motion-r2-film.mp4` | The film, 60 frames a second, no sound: three moments before and smoother, then the Map |
+| `src/film.py` | Makes a film of it. No film is kept: he judged the page first, and the look changes before another is made |
 
 ## State and next
 
