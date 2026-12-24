@@ -1,0 +1,22 @@
+/* only what the farm's pages for harvest and orders add */
+.pn{width:28px;height:28px;border-radius:99px;background:var(--gr);color:#fff;font:680 15px/28px "IS";text-align:center;flex:none;display:block}
+.pn.off{background:#dfe8e2;color:var(--ink)}.pn.now{background:var(--ink)}
+.tt{display:grid;align-items:center;column-gap:16px;padding:0 20px}.tt.h{height:46px;color:var(--mut);font-weight:560}.tt.r{border-top:1px solid var(--ln)}
+.tt .r{text-align:right}.tt b.nm{font:650 18px/24px "IS";letter-spacing:-.01em;display:block}.tt small{display:block;font:450 15px/20px "IS";color:var(--mut)}
+.n1{font:680 26px/30px "IS";letter-spacing:-.03em;white-space:nowrap}.n1 i,.n2 i{font:500 16px "IS";letter-spacing:0;color:var(--mut);font-style:normal}.n2{font:600 17px/22px "IS";white-space:nowrap}
+.nowr{background:#eef4f0}.gr{color:var(--gr);font-weight:640}
+.tt small.hot{color:var(--hot);font-weight:600}
+.tk{width:30px;height:30px;border-radius:99px;background:var(--gr);display:grid;place-items:center;flex:none}.ro{width:30px;height:30px;border-radius:99px;box-shadow:inset 0 0 0 2px #87988f;flex:none;display:block}
+.bub{background:#dcebe2;border-radius:18px 18px 18px 6px;padding:14px 16px;font-size:16px;line-height:23px}
+.kv{display:flex;justify-content:space-between;align-items:center;min-height:48px;border-top:1px solid var(--ln);gap:12px;font-size:16px}.kv:first-child{border-top:0}
+.H{display:flex;justify-content:space-between;align-items:center;height:60px;margin-bottom:10px}.H b{font:680 28px/32px "IS";letter-spacing:-.03em;display:block}.H small{font:450 15px/20px "IS";color:var(--mut);display:block}
+.scb2{width:56px;height:56px;border-radius:99px;background:#fff;display:grid;place-items:center;flex:none}
+.row{display:flex;align-items:center;gap:12px;min-height:66px;padding:6px 14px 6px 12px;border-top:1px solid var(--ln)}.row:first-child{border-top:0}.row .g1 b{display:block;font:650 17px/22px "IS";letter-spacing:-.01em}.row .g1 small{display:block;font:450 15px/19px "IS";color:var(--mut)}.row .g1 small.hot{color:var(--hot);font-weight:600}
+.pc.z{padding:0;overflow:hidden}.gh{font:640 15px/20px "IS";color:var(--mut);margin:14px 4px 8px}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.ky{height:78px;border-radius:14px;background:#fff;display:grid;place-items:center;font:640 26px "IS"}
+.fig{font:680 64px/64px "IS";letter-spacing:-.05em;white-space:nowrap}.fig i{font:500 22px "IS";letter-spacing:0;color:var(--mut);font-style:normal;margin-left:6px}
+.q1{font:680 26px/31px "IS";letter-spacing:-.03em}
+.f1{height:52px;border-radius:14px;box-shadow:inset 0 0 0 1.5px #c3cfc8;display:grid;place-items:center;font:660 20px "IS";flex:none}
+.sel{box-shadow:inset 0 0 0 2px var(--gr);background:#eef4f0}
+.dn{color:var(--mut)}.st0{font:640 15px/20px "IS";white-space:nowrap}
+.K.g small{color:#d9eadf}

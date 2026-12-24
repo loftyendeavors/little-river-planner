@@ -1,0 +1,3 @@
+/* The farm's colors. Same values as look.js (LOOK.C, LOOK.FAM) and land.js (GROUNDS.sage) */
+:root{--soil:#d2bb97;--soil-edge:#fff;--bed:#f3f7f1;--bed-rest:#e2d3b8;--bed-num:#3c4c44;--open-ink:#1f6b41;--open-on:#2c8453;--house:#e7ede7;--ground:#e0e7de;--woods:#c1d0c2;--lawn:#d0ddcd;--path:#f5f6f0;
+--leaf-grow:#e6eddb;--leaf-pick:#aac18e;--leaf-ink:#263517;--straw-grow:#f5eed9;--straw-pick:#dcc07b;--straw-ink:#3f300d;--clay-grow:#f5e6dc;--clay-pick:#d8a387;--clay-ink:#4a2413;--plum-grow:#ebe6ed;--plum-pick:#ae9cb6;--plum-ink:#2d2036;--rose-grow:#f7e8e7;--rose-pick:#dfabab;--rose-ink:#4a2024}
