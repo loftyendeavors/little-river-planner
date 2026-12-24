@@ -1,0 +1,7 @@
+.shot .fr{border-radius:0;box-shadow:none}
+.p1280 .stp{grid-template-columns:104px 136px 240px 152px 126px 190px 1fr!important}
+.p1280 .wk{grid-template-columns:196px 1fr}.p1280 .zr,.p1280 .dh{grid-template-columns:190px 216px repeat(3,1fr) 148px}.p1280 .dh{padding-left:216px}.p1280 .zr>.pa,.p1280 .dh .pa1{display:none}
+.p1280 .ck small{white-space:normal}
+.two6{position:absolute;left:24px;right:24px;top:138px;display:grid;grid-template-columns:1659px 1fr;gap:12px}.hdr6{height:48px;display:flex;align-items:center;gap:12px;margin-bottom:12px}.hdr6 h3{font:600 30px/40px IS;letter-spacing:-.03em;margin-left:4px}.hdr6 em{font:400 17px/24px IS;color:var(--mut)}
+.bw{height:418px;margin-top:12px;padding:16px 20px;display:grid;grid-template-columns:1fr 520px;gap:0 48px}.bw h4{font:600 22px/28px IS;letter-spacing:-.02em}
+.zz{display:flex;justify-content:space-between;align-items:center;border-top:1px solid #e9eeeb;font:400 17px/22px IS}.zz b{font-weight:600}.zz small{font-size:15px;color:var(--mut);margin-left:8px}
