@@ -4,6 +4,15 @@
 
 Look first at `docs/design/map-look/round-4/map-liked-and-refused.png` (branch `design/all-together`).
 
+## What he added in the review book (9:22 am; `../../review-book-1/answers.md`)
+- On the board of what he liked and turned down: "turned down the dark map and liked are my favorite here. love how clean the first da card looks". Read as: the picture labeled "Turned down: the dark Map" is a favorite, with the film and the first-day card. **Not confirmed; ask him before step 2.** If yes, step 2 compares a dark ground with a pale one, and the lines below that say he refused a dark Map fall.
+- "if you can pull it off and it looks good a crop icon on each bed would be great. but dont try too hard it it doesnt make sense". Step 1 includes one small crop icon at the head of the bed, and drops it if the bed is better without.
+- First-day card: "like the way these beds look. quiet, smooth, polished".
+- Movement: "Love this, just needs to be easier to click out of a garden to returnt o map". Step 3 and 4: the way back to the whole map is large and always in the same place.
+- The new look (the mix) is **out**: "too bold, too stripped down, not data dense enough". So quiet, but not empty: a bed still carries its crop and dates. Plainer letters.
+- On the Map in the "leave a feature out" picture (last night's Map): "hate the way the map looks in this".
+- The 36 ideas are not rated yet (9:33 am). Read them again before step 1.
+
 ## Why it keeps missing (Claude's reading, for him to correct)
 1. **Every map picture he liked shows one to four gardens, large, with almost no words and empty beds.** The garden set-up film: a garden is about a quarter of the picture. The first-day card: two thirds. Every whole-farm Map he turned down has some fifteen small gardens (Front Field North is about a sixth of the width), a name on each, and mostly lawn. Round after round copied the color and the bed shape, never the size and the quiet.
 2. **A planted bed has never been judged by itself.** The liked beds are all empty. Crop color, picture, name and date were changed together with ground, letters and layout, so his answer could not say which was wrong.
@@ -49,10 +58,10 @@ Ideas only: nothing copied, no picture of them in the repository. All 268 design
 **His second list (Apple, Google, Microsoft, IBM, Atlassian, Ant) is rulebooks, not pictures.** Use for finish, not for ideas. The two whose spacing pages were read (Microsoft, Atlassian) agree: gaps come from one short set of sizes, in steps of 4 or 8. Counted December 24 in the style blocks of `planner-press-it.html`: 38 different gap sizes and 45 letter sizes. A short set (about 8 gaps, 6 letter sizes) belongs in the shared look before any page is polished again.
 The one page to read before drawing is Apple's on maps (https://developer.apple.com/design/human-interface-guidelines/maps). Four rules fit: mute the ground when what lies on it is rich in information (the ground only: he wants the crops vibrant, not faded); show only the large areas from far away and add detail as you zoom in; draw what is around the property as faint context; mark the chosen bed by outline and color together, and keep it in sight when its drawer opens. By these, a name on every garden in the whole-farm view is too much detail for that distance.
 ## The mix
-He has not answered whether he keeps the new look (`planner-press-it.html`). Don't assume it; the Map's picture does not depend on it. Ask once, after step 1 is kept.
+Refused in the review book (December 24, 9:03 am). The Map takes nothing of its look.
 
 ## After the Map, in this order, each its own chat
-Harvest (serious improvement), lean and lower (serious improvement), widgets (serious improvement, idea stays), towers (polish), then Successions (1, 2 or 3, unanswered) and the questions in `whole-planner-redesign-night-of-2026-12-23.md`.
+Harvest (serious improvement), lean and lower (serious improvement), widgets (serious improvement, idea stays), towers (polish), then Successions (he took none of the three) and the questions in `whole-planner-redesign-night-of-2026-12-23.md`.
 
 ## Live board
 Method in `whole-planner-redesign-start-here-2026-12-23.md`; bring it back with one line for the Map and its four steps.

@@ -1,4 +1,6 @@
-# Review book 1: made, waiting for his answers (December 24, 2026)
+# Review book 1: answered (December 24, 2026)
+
+**All 53 pages answered, 9:03 to 9:29 am. His answers, what they add up to, where they clash and what each page does next: `answers.md`.** What follows is how the book was made.
 
 **The book:** https://claude.ai/artifact/SdkhRDExjjvt2dG2Er4ABc (id `cf962bde-5d0c-41e9-9b6c-d14d35ed9613`, private to him).
 **Read his answers:** `db_list`, collection `ratings`, one document a page: `a` the key pressed and `word` in words, `t` his note, `q` the small questions, `w` decisions marked wrong, `lines` his own words for Scout's tour (document `tour`). `src/spec.py` holds every page's id and text.

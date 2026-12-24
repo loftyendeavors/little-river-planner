@@ -8,6 +8,25 @@ His words, 7:30 am: "I want you to conduct a major inspiration round, build on t
 
 It builds on the list of the same morning (`inspiration-2026-12-24.md`): its six best, numbers 268, 201, 235, 242, 141 and 137 on the wall, are ideas 20, 26, 8, 16, 23 and 11 here.
 
+## What the review book already says about some of them
+His answers of December 24, 9:03 to 9:29 am (`docs/design/review-book-1/answers.md`), checked against the ideas before he rated any. **For use after he has rated; his number wins.**
+
+| Idea | The review book |
+|---|---|
+| 1 painted land on plain paper | Fits "love how clean the first da card looks". A dark ground may also be a favorite of his: ask |
+| 2 one garden fills the page | Fits the first-day card. Two warnings: "not data dense enough", and it must be "easier to click out of a garden" |
+| 10 read from six feet away | Near what he refused as "too stripped down". The phone in the field only |
+| 11 one stop at a time | The harvest page is already this: "concept is cool, but it needs refinement" |
+| 16 lean and lower with a ruler | The present picture is "very cheesy". A leaning plant drawn for show would fail the same way |
+| 19 bars that swell | **Clash.** Crops in the new look drew thickness as money: No, and "hate the way this looks". My "Strong" is withdrawn until he rates it |
+| 21 move one, the next moves too | Fits: he said yes to "Tomorrow" moving the next crop, after his yes |
+| 22 the beds answer | Fits how he works. He took none of the three Successions, so it would be a fourth way |
+| 26 Autopilot's line | Fits: Autopilot is kept, "needs to be enhance, fleshed out more" |
+| 29 set the gallons | Fits: feed is kept, "make sure its easy as hell to use" |
+| 31 the order prints as you pick | **Clash.** Orders as a paper slip on a rail: "not the look or feel". Only the crossed-off list is left |
+| 32 filled in, you only check | Fits: Orders' corners are kept as "simple and clean" |
+| 35 empty pages in one thin line | **Clash.** The empty pages are kept as drawn: "quiet, smooth, polished" |
+
 ## The ideas, by page
 "It would need" is a first guess and was not checked against the code.
 
