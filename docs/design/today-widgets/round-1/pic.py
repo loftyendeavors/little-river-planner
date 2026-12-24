@@ -6,7 +6,7 @@ os.chdir(os.path.dirname(os.path.abspath(__file__)))
 L='../../library/'
 r=lambda f:open(f,encoding='utf8').read() if os.path.exists(f) else ''
 FACE=re.search(r'@font-face\{font-family:"IS"[^}]*\}',r(L+'rating-board-1/UI-rating-board-1.html')).group(0)
-def css():return FACE+'\n'.join(r(f) for f in(L+'rating-board-3/redraw/base.css',L+'rating-board-3/round-3/sys.css','shell.css','widgets.css','page.css'))
+def css():return FACE+'\n'.join(r(f) for f in(L+'rating-board-3/redraw/base.css',L+'rating-board-3/round-3/sys.css','shell.css','widgets.css','page.css','board.css'))
 def js(last):
     have=lambda d:{f[:-5] for f in os.listdir(d) if f.endswith('.webp')}
     ph,px,b2=have(L+'rating-board-3/redraw/ph'),have(L+'rating-board-3/pictures'),have(L+'rating-board-2/pictures')
