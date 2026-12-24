@@ -1,0 +1,17 @@
+body{padding:0!important;margin:0;background:#17382a}
+#cut{position:relative;width:1920px;height:1080px;overflow:hidden;background:#17382a;color:var(--ink);font-variant-numeric:tabular-nums}
+#map,#lit{position:absolute;inset:0;display:block}
+#ph{left:0!important;top:0!important;transform-origin:0 0;box-shadow:0 0 0 3px #13241c,0 26px 70px rgb(10 24 17/.5)!important}
+.st{position:absolute;inset:0;width:390px;padding:14px 12px;box-sizing:border-box;font:400 15px/20px "IS"}
+#stage{position:relative;overflow:visible}.sc{position:relative!important;box-shadow:0 10px 30px rgb(19 36 28/.14)}
+#lst .row{transition:none;border-radius:12px}
+.cp{position:absolute;bottom:92px;display:flex;align-items:center;gap:24px;max-width:1500px;border-radius:44px;font:600 50px/62px "IS";letter-spacing:-.018em;box-shadow:0 18px 50px rgb(10 24 17/.34)}
+#cs{left:96px;background:#fff;padding:17px 46px 19px 18px}#cs .crest{width:84px;height:84px;box-shadow:0 0 0 2px #cfdad3}#cs .crest svg{width:60px;height:60px}
+#ch{right:96px;background:#23508f;color:#fff;padding:22px 46px 25px;border-radius:44px 44px 12px 44px}
+#lb{position:absolute;left:96px;top:84px;background:#fff;border-radius:30px;padding:20px 34px 22px;box-shadow:0 16px 44px rgb(10 24 17/.3)}#lb b{display:block;font:650 46px/54px "IS";letter-spacing:-.024em}#lb span{font:400 32px/40px "IS";color:#43524a}
+#ct{position:absolute;right:96px;top:84px;min-width:300px;background:#17382a;border-radius:44px;padding:26px 46px 34px;text-align:center;color:#fff;font:660 150px/150px "IS";letter-spacing:-.05em;box-shadow:0 18px 50px rgb(10 24 17/.34)}#ct small{display:block;font:560 42px/52px "IS";letter-spacing:-.015em;color:#cfe3d6}
+#ck{position:absolute;left:96px;bottom:92px;background:#17382a;color:#fff;border-radius:30px;padding:16px 34px 18px;font:640 46px/56px "IS";letter-spacing:-.02em;box-shadow:0 16px 44px rgb(10 24 17/.3)}
+#dn{position:absolute;left:960px;bottom:92px;display:flex;align-items:center;gap:22px;background:#fff;border-radius:44px;padding:16px 44px 18px 18px;font:640 48px/60px "IS";letter-spacing:-.02em;box-shadow:0 18px 50px rgb(10 24 17/.34);white-space:nowrap}#dn svg{width:68px;height:68px}
+#fg{position:absolute}
+#en2{position:absolute;inset:0;text-align:center;color:#fff}#en2 .crest{position:absolute;left:830px;top:232px;width:260px;height:260px}#en2 .crest svg{width:180px;height:180px}#en2 h1{position:absolute;left:0;right:0;top:528px;margin:0;font:650 132px/140px "IS";letter-spacing:-.045em}#en2 h3{position:absolute;left:0;right:0;top:676px;margin:0;font:420 46px/58px "IS";letter-spacing:-.012em}#en2 h5{position:absolute;left:0;right:0;bottom:92px;margin:0;font:420 32px/42px "IS";color:#dbe6df}
+#csw{color:#13241c}
