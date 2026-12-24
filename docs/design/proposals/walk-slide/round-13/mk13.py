@@ -46,7 +46,7 @@ function bedArt(c,o){if(!c)return null;const W=c.clientWidth,ph=c.closest('.ph')
   const w=Math.round(25*s*d),LVS=[0,1,2].map(v=>vine(cu?'cuke':'look',w,7,v)),LV=LVS[0],LQ=vine(cu?'cuke':'look',w,2);if(!LV){pic[cu?'cuke':'look'].addEventListener('load',()=>c.isConnected&&bedArt(c,o),{once:true});return null}
   /* the bed, or the bags */
   if(cu){for(let i=-1;i<7;i++){const x=W*.5+(i-2.5)*sp-8;const a=g.createLinearGradient(x-sp*.42,0,x+sp*.42,0);a.addColorStop(0,'#23282a');a.addColorStop(.35,'#444b4d');a.addColorStop(1,'#1b1f20');g.fillStyle=a;g.beginPath();g.roundRect(x-sp*.40,G-2,sp*.80,36,9);g.fill()}}
-  else{const a=g.createLinearGradient(0,G-6,0,G+34);a.addColorStop(0,'#6b4a33');a.addColorStop(1,'#4a3223');g.fillStyle=a;g.beginPath();g.roundRect(-20,G-2,W+40,60,8);g.fill()}
+  else{const a=g.createLinearGradient(0,G-6,0,G+34);a.addColorStop(0,'#6b4a33');a.addColorStop(1,'#4a3223');g.fillStyle=a;g.beginPath();g.roundRect(-20,G-2,W+40,34,8);g.fill()}
   const row=(dir,al,yo,fx,only)=>{g.save();g.globalAlpha=al;const X=i=>fx+dir*(i+o.over)*sp,yy=wy+yo,gy=G+yo*.35-3;
     g.strokeStyle='#3d4b45';g.lineWidth=3;g.beginPath();g.moveTo(-5,yy);g.lineTo(W+5,yy);g.stroke();
     for(let i=-7;i<=7;i++){if(only!=null&&(only?i!==0:i===0))continue;const x=X(i),hd=yy+7*s+(o.room+o.down)*s;const rx=fx+dir*(i-3.4)*sp,lane=gy-4-((i+70)%4)*4.6;if(Math.max(x,rx)<-60||Math.min(x,rx)>W+60)continue;const len=((cu?44:52)-o.room*.95)*s;
@@ -91,9 +91,9 @@ function card(){ref='card';trial=trial||MMPX()||6.04;const sh=plain({stage:0,q:'
 function coin(){trial=trial||MMPX()||6.04;plain({stage:0,q:'Check it with a quarter',photo:`<div class="cal"><div class="qt" style="width:${trial*QUARTER}px;height:${trial*QUARTER}px"></div><div class="qt" style="width:${trial*DIME}px;height:${trial*DIME}px"></div><p class="qn"><span>A quarter</span><span>or a dime</span></p></div>`,head:()=>['Does it fill the ring?','No ring showing, nothing over it.','It fills it'],left:'<button class="k w" data-re>Not quite</button>',lay:()=>{$('.cal').style.height=$('.sh').offsetTop-16+'px'}});$('.ft').classList.add('two');$('[data-re]').onclick=()=>to('card','bwd');$('[data-n]').onclick=()=>{keepMM(trial);to('size')}}
 const stemIm=mm=>pic['s'+clamp(Math.round(mm),6,15)],STEMW=@@SW@@;
 /* things whose size is published: battery makers' largest, the Mint's dime */
-const LIKE=v=>v<=6.5?'':v>=9.5&&v<=10.5?'A AAA battery is 9.5 to 10.5 mm.':v>=13.5&&v<=14.5?'A AA battery is 13.5 to 14.5 mm.':v===8||v===12||v===10?`A ${v} mm wrench just goes over it.`:'';
+const LIKE=v=>v<=6.5?'':v>=9.5&&v<=10.5?'A AAA battery is 9.5 to 10.5 mm.':v>=13.5&&v<=14.5?'A AA battery is 13.5 to 14.5 mm.':v===10?`A ${v} mm wrench just goes over it.`:'';
 /** A stem at its true size, and a lane as wide as it: he lays his own stem on the lane. */
-function size(){const i=S.pl;let v=S.mm[i]||11;const px=MMPX()||6.04,on=v=>v===8||v===12?'On the line. Use calipers if you can.':'';const MID=[7,9,11,13.5,15.5];
+function size(){const i=S.pl;let v=S.mm[i]||11;const px=MMPX()||6.04,on=v=>Math.abs(v-8)<=.5||Math.abs(v-12)<=.5?'On the line. Use calipers if you can.':'';const MID=[7,9,11,13.5,15.5];
   let G_=null;const api=page({stage:0,q:`Plant ${i+1} of 3. Lay its stem on the lane`,g:SCALE,photo:`<div class="cal st_"><canvas></canvas><div class="ln"><i></i><i></i></div></div>`,words:WORDS,val:null,def:2,rest:2,step:60,head:()=>[`${v} mm`,on(v)||LIKE(v)||`${WORDS[wordOf(v)]}.`],key:()=>i<2?'Next plant':'Done',put:j=>{if(!G_&&wordOf(v)!==j){v=MID[j];draw_()}},paint:()=>{},left:'<button class="k w" data-wh>Where?</button>'});
   function draw_(){const c=$('.st_ canvas');if(!c)return;const b=$('.st_'),H=$('.sh').offsetTop-16,W=b.clientWidth,d=DPR();b.style.height=H+'px';c.width=W*d;c.height=H*d;c.style.cssText=`width:${W}px;height:${H}px`;const im=stemIm(v);if(!im.complete){im.onload=draw_;return}const g=c.getContext('2d'),m=clamp(Math.round(v),6,15),q=v*px/STEMW[m][0],h=540*q;g.scale(d,d);g.imageSmoothingQuality='high';const x=W*.30-STEMW[m][1]*q;
     /* the bare part of the picture goes on down to the words */
@@ -135,7 +135,7 @@ r('@@SW@@',str(W))
 # ---- smoother: one longer, softer curve for pages (motion rules, Dec 23)
 r('.3s cubic-bezier(.25,.8,.3,1)','.42s cubic-bezier(.3,.05,.1,1)',0); r("setTimeout(()=>o.remove(),310)","setTimeout(()=>o.remove(),430)")
 r('</style>','''/* ==== round 13 ==== */
-.pg:has(.cal,.bed,.rw) .mist{display:none}.pg .ph:has(.bed)>.bg{height:calc(var(--ph) - 76px);opacity:.5}.top.rw{height:calc(var(--ph,100%) - 90px)}
+.pg:has(.cal,.bed,.rw) .mist{display:none}.pg .ph:has(.bed)>.bg{height:calc(var(--ph) - 88px);opacity:.5}.top.rw{height:calc(var(--ph,100%) - 90px)}
 #app .ft{gap:12px}.pr[hidden]{display:none}.ov{position:absolute;left:0;top:0;width:100%;pointer-events:none}canvas.bed{height:auto!important}
 .ft.two .k{flex:1 1 0!important;padding:0 8px}.ft.two:has(.nt){flex-wrap:wrap}.ft.two .nt{order:1}.ft.two [data-n]{order:2}.ft.two [data-ow]{order:0;flex:1 0 100%!important;height:56px}
 .pm{display:flex;gap:12px;margin-top:14px}#app .pm .k{flex:1;height:58px}
