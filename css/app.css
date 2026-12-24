@@ -8611,6 +8611,7 @@ body.phone .save-menu { min-width: calc(2 * var(--control-phone)); }
   .gap-card.foot .gap-offer:has(.thumb) { grid-template-columns: 18px 40px minmax(0, 1fr) auto; }
   .gap-card.foot .gap-offer .gap-worth { margin: 0; align-self: start; }
   .gap-card.foot .gap-gives { grid-column: -3 / -1; grid-row: 2; display: flex; align-items: baseline; gap: var(--space-8); text-align: left; }
+}
 
 /* ── The crop card (#1123, design round 10): what it comes to, its year, its bed, and Scout. Two pictures on one kind of plate,
    the page's grey with the bed white on it, each with one line of four figures; everything else is asked for ── */
