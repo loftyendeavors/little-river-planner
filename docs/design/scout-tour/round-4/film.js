@@ -11,7 +11,7 @@ const measure=()=>{inner.style.transform='none';document.getElementById('tb').in
 const L=[[0.3,'Tick a job when it’s done.'],[2.9,'Wrong one? Undo puts it back.'],[5.5,'Can’t get to one today? Press it, then Tomorrow.'],[8.75,'Press a house for its air, water and crop.']];
 // from, to, when the light leaves
 const F=()=>[[B.hd,B.r,.35],[B.r,B.u,3.25],[B.u,B.w,6.35],[B.w,B.p,8.95]];
-const C=[[0,1180,560],[1.5,1180,560],[2.25,56,455],[4.0,56,455],[4.85,1408,42],[7.4,1408,42],[8.3,1236,802],[9.6,1236,802],[10.6,1030,560],[13,1030,560]];
+const C=[[0,1180,560],[1.5,1180,560],[2.25,50,376],[4.0,50,376],[4.85,1384,40],[7.4,1384,40],[8.3,1236,802],[9.6,1236,802],[10.6,1030,560],[13,1030,560]];
 const PRESS=[2.5,5.05,8.5];
 function setT(t){if(!B)measure();
  const l=[...L].reverse().find(x=>t>=x[0]),n=l?Math.floor((t-l[0])*3.3)+1:0;const pr=t>8.42&&t<8.62?2:-1;

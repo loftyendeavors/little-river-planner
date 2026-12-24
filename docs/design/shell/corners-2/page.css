@@ -1,0 +1,20 @@
+body{margin:0;background:#fbfcfa}.lap{border-radius:0}.lists4{margin-top:0!important}.sl+.lists4{margin-top:12px!important}
+/* Scout's line, and the same line when she is silenced */
+.sl.w p small{display:block;font:400 15px/20px IS;color:var(--mut);white-space:normal}.sl .s1 p{letter-spacing:-.005em}.sl.nh .s1{padding-left:8px}
+.sl.bad{box-shadow:0 0 0 2.5px var(--hot)}.sl.bad .s1 p{color:var(--hot)}.sl.bad .s1 p small{color:var(--mut)}
+.wt{grid-column:1/-1;border-top:1px solid #e9eeeb;margin:8px 4px 0 0;height:44px;display:flex;align-items:center;gap:12px;color:var(--mut);padding-left:9px}.nh .wt{padding-left:8px}.wt em{margin-left:auto;font-style:normal;padding-right:8px}.wt i{width:22px;height:22px;border-radius:99px;box-shadow:inset 0 0 0 2px #a9b9b0;display:grid;place-items:center;flex:none}.wt i:before{content:"";width:6px;height:8px;border-left:2px solid var(--mut);border-right:2px solid var(--mut);box-sizing:border-box}
+/* the bar */
+.nsb{height:42px;border-radius:13px;background:#e9efeb;padding:0 12px 0 10px;gap:8px;font-weight:600}.nsb svg.o{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}.nsb .hd{width:28px;height:28px;display:block}.nsb .hd svg{width:28px;height:28px;display:block}.nsb em{font-style:normal;font-weight:400;color:var(--mut)}
+.slt{color:var(--mut);height:42px;padding:0 12px 0 8px!important}.slt .hd{width:26px;height:26px;background:none!important;opacity:.5;display:block!important}
+/* what waits */
+.pp{position:absolute;right:12px;top:70px;width:452px;background:#fff;border-radius:18px;padding:8px 16px 16px;z-index:12;box-shadow:0 0 0 1px #13241c0f,0 14px 40px #13241c2e;font:400 15px/20px IS}.pp .hh2,.lk .hh2{display:flex;align-items:center;gap:12px;height:56px;font:600 20px/28px IS;letter-spacing:-.015em}.hh2 .ky{margin-left:auto}
+.wi{display:flex;align-items:center;gap:12px;height:64px;border-top:1px solid #e9eeeb}.wi .ig{width:44px;height:44px;border-radius:12px;background:var(--grl);display:grid;place-items:center;flex:none}.wi p{flex:1;min-width:0}.wi b{display:block;font:600 16px/20px IS;white-space:nowrap}.wi small{display:block;font:400 15px/20px IS;color:var(--mut);white-space:nowrap}
+.kp{background:#f1f5f2;border-radius:12px;padding:12px;display:flex;gap:10px;align-items:center;margin-top:4px;font-weight:500}
+/* old readings */
+.old .pi{filter:grayscale(1) opacity(.62)}.old h3.hot{color:var(--ink)}
+/* the phone: her place is over the list and does not scroll */
+.pl9{margin:0 12px 8px;position:relative;z-index:3}.pst{height:48px;border-radius:14px;background:#fff;display:flex;align-items:center;gap:10px;padding:0 14px 0 10px;font:600 16px/20px IS}.pst em{font-style:normal;font-weight:400;color:var(--mut)}.pst>svg:last-child{margin-left:auto}.pst svg.o{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;margin-left:4px}
+.pl9 .sl{display:block;padding:10px 12px 12px}.pl9 .sl .s1{height:auto;min-height:44px}.pl9 .sl .s1 p{white-space:normal;font-size:17px;line-height:22px}.pl9 .sl .s2{margin-top:8px}.pl9 .sl .s2 .ky{flex:1;padding:0;height:52px;line-height:52px;font-size:16px}.pl9 .sl .s2 .ky.q{background:none}.pl9 .nh .s1{padding-left:4px}.pl9 .wt{margin:10px 0 -6px}.pl9 .sl.one .s1{padding-right:0}
+.lk{background:#fff;border-radius:18px;padding:0 12px 12px}.lk .hh2{font-size:19px}.lk .wi .ky{padding:0 12px}
+.clp{position:absolute;left:0;right:0;bottom:82px;overflow:hidden}.crest.pale svg{opacity:.45}
+.pl9 .sl.inl{display:grid;grid-template-columns:1fr auto;padding:8px 4px 8px 12px}.pl9 .sl.inl .s2{margin:0}.pl9 .sl.inl .s2 .ky{padding:0 12px;height:48px;line-height:48px;font-size:15px}.pl9 .sl.inl.nh{grid-template-columns:1fr}.lk .hh2 .ky{height:48px}.lk .hh2{height:64px}
