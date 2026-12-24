@@ -99,7 +99,7 @@ Dates are the latest each piece can land and still be ready for House A, not for
 - A new grower's first hour: the blank-farm walk (#343), before any tester is invited. Accounts and a guided start.
 - The shell and map trials that need the owner's preview first (#253, #254, #255).
 - QuickBooks: items remade (#348) in January, sales read as harvest data (#347) when invoicing starts.
-- The set-up film (#345), last.
+- Scout's tour in the app (#1296), in place of the set-up film (#345). Drawn first; built once the pages it visits have their new look.
 
 ## Rules of this page
 
