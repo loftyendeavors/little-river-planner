@@ -30,8 +30,14 @@ async def m():
   # press and type in the middle of a movement
   await g.click('[data-t=again]');await g.wait_for_timeout(480);await g.click(F('drip'),timeout=2000);ok('a press while it arrives',await val(g,'drip')=='4');await g.keyboard.type('5');ok('a key while it settles',await val(g,'drip')=='5')
   # how long, and does anything loop
-  await g.click('[data-t=again]');await g.wait_for_timeout(1300);d=await g.evaluate("()=>{pages.lap.take(['drip','tray','from']);return Math.max(...document.getAnimations().map(a=>a.effect.getComputedTiming().endTime))}");ok('over within 400 ms',d<=400,d);print('Keep 3 takes',d,'ms');await g.wait_for_timeout(700);ok('nothing loops',await g.evaluate('document.getAnimations().length')==0)
-  await g.click('[data-t=undo]');await g.wait_for_timeout(500);d=await g.evaluate("()=>{pages.lap.reset(0);pages.lap.arrive();return Math.max(...document.getAnimations().map(a=>a.effect.getComputedTiming().endTime))}");ok('arrives within 400 ms',d<=400,d);print('four arrive in',d,'ms')
+  await g.click('[data-t=again]');await g.wait_for_timeout(1300);d=await g.evaluate("()=>{pages.lap.take(['drip','tray','from']);return Math.max(...document.getAnimations().map(a=>a.effect.getComputedTiming().endTime))}");ok('three taken within 520 ms',d<=520,d);print('Keep 3 takes',d,'ms');await g.wait_for_timeout(700);ok('nothing loops',await g.evaluate('document.getAnimations().length')==0)
+  await g.click('[data-t=undo]');await g.wait_for_timeout(500);d=await g.evaluate("()=>{pages.lap.reset(0);pages.lap.arrive();return Math.max(...document.getAnimations().map(a=>a.effect.getComputedTiming().endTime))}");ok('four arrive within 600 ms',d<=600,d);print('four arrive in',d,'ms')
+  # the figure keeps its place and its width from thin to bold
+  await g.click('[data-t=again]');await g.wait_for_timeout(1300)
+  for k in('drip','from'):
+    w=await g.evaluate("k=>{const f=pages.lap.f(k).querySelector('.fg'),R=()=>{const r=document.createRange();r.selectNodeContents(f);const b=r.getBoundingClientRect();return[b.left,b.width]},a=[R()];pages.lap.take([k]);const A=pages.lap.f(k).getAnimations({subtree:true});A.forEach(x=>x.pause());for(const t of[0,90,180,300,440]){A.forEach(x=>x.currentTime=t);a.push(R())}A.forEach(x=>x.finish());return a}",k);ok('no jump in '+k,max(x[0] for x in w)-min(x[0] for x in w)<.3 and max(x[1] for x in w)-min(x[1] for x in w)<.6,w)
+  b0=await g.locator(F('tray')).bounding_box();await g.mouse.move(b0['x']+30,b0['y']+9);await g.mouse.down();c=await g.evaluate("getComputedStyle(document.querySelector('.dw .sf[data-k=tray] .fl')).backgroundColor");ok('the press shows at once',c=='rgb(198, 224, 209)',c);await g.mouse.up();ok('and is taken',await val(g,'tray')=='50')
+  ok('no dash anywhere',await g.evaluate("![...document.querySelectorAll('.dw *,.ph1 *')].some(e=>{const s=getComputedStyle(e);return s.strokeDasharray!='none'||/dash|dott/.test(s.borderStyle)})"))
   # the keyboard
   await g.click('[data-t=again]');await g.wait_for_timeout(1100);await g.focus(F('inrow')+' input');await g.keyboard.press('Tab');ok('Tab goes to the next field',await g.evaluate("document.activeElement.getAttribute('aria-label')")=='Drip lines');await g.keyboard.press('Tab');ok('Tab takes nothing',(await S(g,'lap','drip'))['s']=='pencil');await g.keyboard.press('Shift+Tab');await shot(g,'focus');await g.keyboard.press('Enter');ok('Enter takes it',await val(g,'drip')=='4');await g.keyboard.press('Escape');ok('Esc gives it back',(await S(g,'lap','drip'))['s']=='pencil');await g.keyboard.type('2');ok('typing replaces it',await val(g,'drip')=='2');await g.keyboard.press('Escape');ok('Esc takes back typing',(await S(g,'lap','drip'))['s']=='pencil')
   await g.keyboard.type('2');await g.keyboard.press('Backspace');await g.keyboard.press('Tab');await g.wait_for_timeout(60);ok('emptied, the answer stands again',(await S(g,'lap','drip'))['s']=='pencil')
@@ -51,7 +57,7 @@ async def m():
     g=await new(viewport={'width':1707,'height':842},device_scale_factor=2);
     for t,js in(('take',"pages.lap.take(['drip','tray','from'])"),('back',"pages.lap.undo()"),('arrive',"pages.lap.reset(0);pages.lap.arrive()")):
       await g.wait_for_timeout(600);await g.evaluate(js+";document.getAnimations().forEach(a=>a.pause())")
-      for q in(0,60,120,180,240,300):
+      for q in(0,60,120,200,300,420):
         await g.evaluate(f"document.getAnimations().forEach(a=>a.currentTime={q})");await g.screenshot(path=f'{O}/{t}-{q}.png',clip={'x':220,'y':355,'width':520,'height':300})
       await g.evaluate("document.getAnimations().forEach(a=>a.finish())")
   ok('asks the network for nothing',not net,net);await b.close();print(f'{n-len([x for x in bad if not x.startswith("error")])} of {n} passed',bad)

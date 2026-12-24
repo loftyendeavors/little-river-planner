@@ -1,19 +1,18 @@
 /* The one field. data-s: pencil (Scout's, not in the plan), ink (his), wrong (his, and looks off), work (being worked out), none (nothing to go by) */
-:root{--pen:#3d7357;--dash:#5f967a;--kp:#dcebe2}
-.sf{position:relative;display:inline-block;flex:none;height:28px;width:72px;--r:9px;--c:20px;--fs:15px;--pi:9px;--pp:17px;border-radius:var(--r);font:400 var(--fs)/28px "IS";text-align:left;vertical-align:top}
-.sf.m{height:40px;--r:12px;--c:26px;--fs:17px;--pi:12px;--pp:22px;line-height:40px}
-.sf.l{height:52px;--r:14px;--c:32px;--fs:20px;--pi:14px;--pp:27px;line-height:52px}
-.sf.xl{height:84px;--r:20px;--c:48px;--fs:36px;--pi:22px;--pp:40px;line-height:84px}
-.sf>*{position:absolute}.sf .fl{inset:0;border-radius:inherit;background:#f1f4f2}.sf .eg{left:0;top:0;width:100%;height:100%;overflow:visible;pointer-events:none}
-.sf .eg .d{fill:none;stroke:var(--dash);stroke-width:1.6;stroke-dasharray:4.5 3.5;stroke-linecap:round}.sf.l .eg .d,.sf.m .eg .d{stroke-width:1.8;stroke-dasharray:5 4}.sf.xl .eg .d{stroke-width:2.6;stroke-dasharray:8 6.5}
-.sf .eg .t{fill:none;stroke:#fff;stroke-width:8;stroke-dasharray:1;stroke-dashoffset:0}
+:root{--pen:#2f684a;--pale:#e6f1ea}
+.sf{position:relative;display:inline-block;flex:none;height:28px;width:72px;--r:9px;--c:20px;--fs:15px;--pi:9px;--o:6px;border-radius:var(--r);font:400 var(--fs)/28px "IS";text-align:left;vertical-align:top}
+.sf.m{height:40px;--r:12px;--c:26px;--fs:17px;--pi:12px;--o:6px;line-height:40px}
+.sf.l{height:52px;--r:14px;--c:32px;--fs:20px;--pi:15px;--o:8px;line-height:52px}
+.sf.xl{height:84px;--r:20px;--c:48px;--fs:36px;--pi:24px;--o:10px;line-height:84px}
+.sf>*{position:absolute}.sf .fl{inset:0;border-radius:inherit;background:#f1f4f2;overflow:hidden}
+/* the ink: gray behind, a deeper green in front, soft at its edge. It slides in from Scout's head and is over the whole field at rest */
+.sf .ik{position:absolute;left:0;top:0;bottom:0;width:240%;background:linear-gradient(90deg,#f1f4f2 42%,#c6e0d1 66%,#c6e0d100);transform:translateX(-100%)}
 .sf .fg{left:var(--pi);top:0;font-weight:650;color:var(--ink);white-space:nowrap;letter-spacing:-.005em;pointer-events:none}.sf .un1{right:var(--pi);top:0;font-size:13px;color:var(--mut);pointer-events:none}.sf.l .un1,.sf.m .un1{font-size:15px}.sf.xl .un1{font-size:22px}.sf .dd1{right:8px;top:50%;margin-top:-6.500px;pointer-events:none}
-.sf .cd{left:calc(var(--c)/-2);top:50%;width:var(--c);height:var(--c);margin-top:calc(var(--c)/-2);border-radius:99px;background:#fff;box-shadow:0 0 0 1px #c5d6cc;display:grid;place-items:center;opacity:0;pointer-events:none}.sf .cd svg{width:80%;height:80%;grid-area:1/1;display:block}.sf .cd .tk{opacity:0;fill:none;stroke:#fff;stroke-width:3.4;stroke-linecap:round;stroke-linejoin:round;width:62%;height:62%}
+.sf .cd{left:calc(var(--c)/-2 - var(--o));top:50%;width:var(--c);height:var(--c);margin-top:calc(var(--c)/-2);border-radius:99px;background:#fff;box-shadow:0 0 0 1px #cbdcd2;display:grid;place-items:center;opacity:0;pointer-events:none}.sf .cd svg{width:80%;height:80%;grid-area:1/1;display:block}.sf .cd .tk{opacity:0;fill:none;stroke:#fff;stroke-width:3.4;stroke-linecap:round;stroke-linejoin:round;width:62%;height:62%}
 .sf .cd:before{content:"";position:absolute;inset:0;border-radius:99px;background:var(--gr);opacity:0}.sf .cd .tk{position:relative}
-.sf .eg{opacity:0}
-.sf[data-s=pencil] .fl,.sf[data-s=work] .fl{background:#fff}.sf[data-s=pencil] .fg{left:var(--pp);font-weight:450;color:var(--pen)}.sf[data-s=pencil] .cd,.sf[data-s=pencil] .eg,.sf[data-s=work] .eg,.sf[data-s=work] .cd,.sf[data-s=wrong] .cd{opacity:1}
+.sf[data-s=pencil] .fl{background:var(--pale)}.sf[data-s=work] .fl{background:linear-gradient(90deg,var(--pale) calc(var(--dr)*100%),#f1f4f2 0)}.sf[data-s=pencil] .fg{font-weight:450;color:var(--pen);letter-spacing:calc(-.005em + var(--ls,0px))}.sf[data-s=pencil] .cd,.sf[data-s=work] .cd,.sf[data-s=wrong] .cd{opacity:1}
 .sf.hov .cd:before,.sf.hov .cd .tk{opacity:1}.sf.hov .cd svg:first-child{opacity:0}
-.sf[data-s=wrong] .fl{box-shadow:inset 0 0 0 1.8px #c8400c}.sf[data-s=wrong] .fg{left:var(--pp)}.sf[data-s=wrong] .cd{box-shadow:0 0 0 2px #c8400c}.sf.xl[data-s=wrong] .fl{box-shadow:inset 0 0 0 3px #c8400c}.sf.xl[data-s=wrong] .cd{box-shadow:0 0 0 3.5px #c8400c}
+.sf[data-s=wrong] .fl{box-shadow:inset 0 0 0 1.8px #c8400c}.sf[data-s=wrong] .cd{box-shadow:0 0 0 2px #c8400c}.sf.xl[data-s=wrong] .fl{box-shadow:inset 0 0 0 3px #c8400c}.sf.xl[data-s=wrong] .cd{box-shadow:0 0 0 3.5px #c8400c}
 .sf[data-s=none] .fg{font-weight:450;color:#6c7e74}
 .sf input{inset:0;width:100%;height:100%;border:0;background:none;border-radius:inherit;padding:0 var(--pi);font:650 var(--fs)/1 "IS";letter-spacing:-.005em;color:var(--ink);outline:0;caret-color:var(--gr);font-variant-numeric:tabular-nums;-webkit-appearance:none;appearance:none}
 .sf:focus-within{outline:2.5px solid #1d5fd0;outline-offset:2px}.sf[data-s=pencil]:focus-within,.sf[data-s=wrong]:focus-within{outline-offset:3px}
