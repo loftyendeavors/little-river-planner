@@ -15,7 +15,7 @@
 .sf[data-s=wrong] .fl{box-shadow:inset 0 0 0 1.8px #c8400c}.sf[data-s=wrong] .cd{box-shadow:0 0 0 2px #c8400c}.sf.xl[data-s=wrong] .fl{box-shadow:inset 0 0 0 3px #c8400c}.sf.xl[data-s=wrong] .cd{box-shadow:0 0 0 3.5px #c8400c}
 .sf[data-s=none] .fg{font-weight:450;color:#6c7e74}
 .sf input{inset:0;width:100%;height:100%;border:0;background:none;border-radius:inherit;padding:0 var(--pi);font:650 var(--fs)/1 "IS";letter-spacing:-.005em;color:var(--ink);outline:0;caret-color:var(--gr);font-variant-numeric:tabular-nums;-webkit-appearance:none;appearance:none}
-.sf:focus-within{outline:2.5px solid #1d5fd0;outline-offset:2px}.sf[data-s=pencil]:focus-within,.sf[data-s=wrong]:focus-within{outline-offset:3px}
+.sf:has(input:focus){outline:2.5px solid #1d5fd0;outline-offset:2px}.sf[data-s=pencil]:has(input:focus),.sf[data-s=wrong]:has(input:focus){outline-offset:3px}
 .sf input::selection{background:#bfe0cc}
 /* the words for where it comes from: they stand on the line that says "not set" today, so nothing moves */
 .src{display:block;font:450 13px/16px "IS"!important;color:var(--mut)!important;white-space:nowrap}.src.sp{color:var(--pen)!important}.src.dk9{color:#164a2f!important;font-weight:560!important}.src.h{color:var(--hot)!important;font-weight:600!important}
@@ -42,12 +42,15 @@
 .fm{margin:0 12px;background:#fff;border-radius:20px;padding:4px 14px 4px 16px}.fr{display:flex;align-items:center;justify-content:space-between;gap:28px;min-height:72px;border-top:1px solid #e6ece8;position:relative}.fr:first-child{border:0}.fr .lb b{font:620 17px/21px "IS";display:block}.fr .src{font-size:15px!important;line-height:19px!important;white-space:normal}
 .ph1 .dk{position:absolute;left:8px;right:8px;bottom:86px}.nb1{position:absolute;left:0;right:0;bottom:0;height:78px;background:#fff;box-shadow:0 -1px 0 var(--ln);display:grid;grid-template-columns:repeat(5,1fr);padding:6px 6px 0;text-align:center;font:600 13px/16px "IS";color:var(--mut)}.nb1 i{display:grid;place-items:center;height:32px;margin:2px 7px 4px;border-radius:16px}.nb1 .on{color:var(--ink)}.nb1 .on i{background:#cfe0d6}
 
-/* refusing: a part of its own at the field's far end. The white plate is what is seen, .xx is what is pressed (32 by 36 on a page, 60 by 60 on a phone) */
+/* refusing: a round key inside the field, one step darker than the field's own green, as round as Scout's crest at the other end. .xx is what is pressed (32 by 36 on a page, 60 by 60 on a phone), its i is what is seen (20, 40) */
+.x1{display:block;fill:none;stroke:currentColor;stroke-linecap:round}
 .sf .xx{right:0;top:-4px;width:32px;height:calc(100% + 8px);display:none;padding:0;border:0;background:none;cursor:pointer;place-items:center end;z-index:2}.sf[data-s=pencil] .xx{display:grid}
-.sf .xx i{width:22px;height:22px;margin-right:3px;border-radius:7px;background:#fff;display:grid;place-items:center;color:#2f4a3c}.sf .xx .ico{width:13px!important;height:13px!important;stroke-width:2.6}
-.sf.m .xx{width:44px}.sf.m .xx i{width:32px;height:32px;margin-right:4px;border-radius:9px}.sf.m .xx .ico{width:16px!important;height:16px!important}
-.sf.l .xx{width:60px;right:-8px}.sf.l .xx i{width:44px;height:44px;margin-right:12px;border-radius:11px}.sf.l .xx .ico{width:20px!important;height:20px!important}
-.sf.xl .xx{width:76px}.sf.xl .xx i{width:62px;height:62px;margin-right:11px;border-radius:14px}.sf.xl .xx .ico{width:30px!important;height:30px!important}
-.sf[data-s=pencil] .dd1{display:none}.sf[data-s=pencil] .un1{right:33px}.sf.m[data-s=pencil] .un1{right:46px}.sf.l[data-s=pencil] .un1{right:62px}
+.sf .xx i{width:20px;height:20px;margin-right:4px;border-radius:99px;background:#d2e6da;color:#4a6b5a;display:grid;place-items:center}
+.sf.m .xx{width:44px}.sf.m .xx i{width:28px;height:28px;margin-right:6px}
+.sf.l .xx{width:60px;right:-8px}.sf.l .xx i{width:40px;height:40px;margin-right:14px}
+.sf.xl .xx{width:76px}.sf.xl .xx i{width:60px;height:60px;margin-right:12px}
+/* the same × closes a card: the ground is one step darker than the white it stands on */
+.xk{width:40px;height:40px;border-radius:99px;background:#e6ede9;color:#4a6b5a;display:grid;place-items:center;flex:none;cursor:pointer}
+.sf[data-s=pencil] .dd1{display:none}.sf[data-s=pencil] .un1{right:30px}.sf.m[data-s=pencil] .un1{right:42px}.sf.l[data-s=pencil] .un1{right:56px}
 /* Keep and None of these are one size, 12 apart */
 .sb1 .pr{display:flex;gap:12px;flex:none}.pr .kb{min-width:128px;text-align:center}.sb1.two{flex-wrap:wrap}.sb1.two .pr{width:100%}.sb1.two .pr .kb{flex:1 1 0;min-width:0;padding:0 8px}.m1 .sb1.two .tx{flex:1 1 40%}

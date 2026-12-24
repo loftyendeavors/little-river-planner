@@ -31,6 +31,7 @@ December 23, 2026, night. **A drawing. He has not rated it, so build nothing fro
 ## Refusing
 
 - **One press, always in sight.** The far end of a suggested field is a × of its own. On the page it is 32 by 36 to press; on the phone 60 by 60, with 12 px before it that belong to neither key and 12 px to the next ×. With the field in focus, Escape or Delete does the same.
+- **The ×** (his word, 9:43 pm: "x button could use improved styling"): 1.75 px with round ends, green-gray, on a round key one step darker than the field's own pale green. It answers Scout's round crest at the other end, so it belongs to the field. 20 seen on the page, 40 on the phone. Darker under the pointer and when pressed, never black and never red: it says "no thanks", not "delete". Four were drawn at true size and three times larger: this one; a white disc (a hole in the field); a cut-off end piece (looks like a second field); no key at all (a stray mark). The same × closes a card, on a ground one step darker than the card.
 - **Then the field is empty,** plain and ready to type, with the cursor in it on the laptop and no keyboard jumping up on the phone. No question why. Nothing else moves. Undo stands in Scout's line for eight seconds, longer while the pointer or the keyboard is on it.
 - **Emptied by hand is refused too:** a figure typed or kept and then deleted stays empty. In round 1 the answer came back.
 - **The last picking** is not empty without Scout: refused, it stays at Dec 31, and nothing is written.
