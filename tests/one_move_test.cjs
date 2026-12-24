@@ -750,6 +750,11 @@ t('#1178 rule 6: a crop job ticked on To do counts as one answered Done on the w
   assert.deepStrictEqual([more(base, JUL5), more(ticked(JUL12), JUL5)], ['', ''], 'open, and ticked only a week later');
   assert.match(more(ticked(JUL1), JUL5), /topped/);
   assert.strictEqual(more(ticked(JUL1), JUN28), '', 'the week before reads as it did');
+  // Not yet on Monday's walk, ticked on Wednesday, and the house walked again on Thursday: done, so it does not come back marked
+  const suckers = book => weekAt(book, JUL5, AT82).jobs.find(j => j.id === 'suckers').again === true;
+  const twice = J.keepJobs(walk(K.job(base, HA, JUN28, { id: 'suckers', crop: 'tomato', reply: 'not', at: at(JUN28) }), HA, JUL1, SAME), HA, JUN28, [{ key: 'work:suckers:tomato', text: 'Take the suckers' }], at(JUN28));
+  const wed = '2027-06-30', job = Object.keys(twice.tasks).find(k => k.includes('suckers'));
+  assert.deepStrictEqual([suckers(twice), suckers(K.tick(twice, job, wed, at(wed)))], [true, false]);
 });
 t('#1178 rule 7: last week’s move is asked about only where two readings can tell, a hand way only once its job is ticked, with the answer the readings propose', () => {
   const kept = look => walk(keptWeek(walk(bookOf(ZONES.shared), HA, JUN28, BULLISH), HA, JUN28, 'days', 'climate', 'tomato', 1), HA, JUL5, { tomato: { look }, cherry: EVEN });

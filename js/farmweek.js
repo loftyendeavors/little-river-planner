@@ -1048,13 +1048,15 @@
     const steeredZones = zones.filter(z => z.occupants.some(o => o.crop));
     const hasPastWater = steeredZones.length > 0 && steeredZones.every(z => Boolean(soil[z.id] && soil[z.id].days && soil[z.id].days.length));
     const daysIn = crop => Math.max(...here.filter(o => o.crop === crop).map(o => o.ageDays), -1);
-    const lastWalk = kept.past.length ? joined(kept.past.filter(w => weekOfWalk(w) === weekOfWalk(kept.past.at(-1)))) : null;
     // a job ticked on To do counts as one answered on the walk; one ticked after the week's day changes the next week, as a lab test does
     const ticked = J.jobReplies(book, gardenId).filter(j => j.date <= day).map(j => ({ ...j, crop: F.profileKeyOfMoveCrop(j.crop) || j.crop }));
     const workDone = kept.past.flatMap(w => answersOf(w).filter(j => j.reply === 'done').map(j => ({ ...j, date: w.date }))).concat(ticked)
       .filter(j => j.date >= addDays(day, -daysIn(j.crop))).map(j => j.id + ':' + j.crop);
-    const doneSince = lastWalk ? ticked.filter(j => j.date >= lastWalk.date) : ticked;
-    const lastAnswers = answersOf(lastWalk).filter(a => !doneSince.some(j => j.id === a.id && j.crop === a.crop)).concat(doneSince);
+    // each job's last word since the Monday of the last week walked: his answer on a walk or a tick on To do, the tick where both are of one day
+    const lastWeek = kept.past.filter(w => weekOfWalk(w) === weekOfWalk(kept.past.at(-1)));
+    const said = lastWeek.flatMap(w => answersOf(w).map(j => ({ job: j, date: w.date }))).concat(ticked.filter(j => lastWeek.length && j.date >= mondayOf(lastWeek[0].date)).map(j => ({ job: j, date: j.date })));
+    const lastWord = new Map(said.sort((a, b) => a.date.localeCompare(b.date)).map(({ job }) => [job.id + ':' + (F.profileKeyOfMoveCrop(job.crop) || job.crop), job]));
+    const lastAnswers = [...lastWord.values()];
     const week = F.weekPlan({ engine: eng, gardenId, date: day, links, checkin: walkCheckin, checkins: kept.past.map(w => checkin(eng, w)),
       state, pastMoves, sameWeek: kept.sameWeek.map((w, i) => checkinWith(eng, book, w, kept.sameWeek.slice(0, i + 1))), asOf: date, forecast: opts.forecast, houseAir: houseAirInfo.air, soil, soilMeter: meterInfo.map, ...(soilMetersByDay ? { soilMetersByDay } : {}), waterEC: waterEC === null ? undefined : waterEC, labOverdue: lab.checkDue && !since.length, labSince: saltsSince ? saltsSince.date : null, lastAnswers, workDone,
       evidence: { sme, tissue: leafInfo.tissue, ...(leafInfo.tissues.length ? { tissues: leafInfo.tissues } : {}), ...(leafInfo.saps.length ? { saps: leafInfo.saps } : {}), ranges: tissueRanges, probe: probe ? probe.ec : undefined, calibration } });

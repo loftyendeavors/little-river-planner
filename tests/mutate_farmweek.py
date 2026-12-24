@@ -124,7 +124,7 @@ faults = {
         ("a past week keeps the reading it was given", "farmweek.js",
          "        if (!read) return rec;", "        if (!read || rec.read) return rec;", "the season's lines read each walk"),
         ("last week's answers are not read", "farmweek.js",
-         "const lastAnswers = answersOf(lastWalk)", "const lastAnswers = []", "a job answered"),
+         "const lastAnswers = [...lastWord.values()];", "const lastAnswers = [];", "a job answered"),
         ("topping done on an earlier crop counts for this one", "farmweek.js",
          ".filter(j => j.date >= addDays(day, -daysIn(j.crop)))", "", "a job answered"),
         ("an overdue lab test is not asked for", "farmweek.js",
@@ -639,6 +639,7 @@ faults = {
         ("a find answered Gone still counts", "farmweek.js", "answerOn(K.keyOf(gardenId, w.date), id, row) !== 'gone'", "true", "#1178 rule 1"),
         ("the readings beat his word on last week's move", "farmcore.js", "answered = said !== 'didnt';", "answered = null;", "#1178 rule 4"),
         ("a job ticked later is read into a past week", "farmweek.js", ".filter(j => j.date <= day).map(j => ({ ...j, crop: F.profileKeyOfMoveCrop", ".map(j => ({ ...j, crop: F.profileKeyOfMoveCrop", "#1178 rule 6"),
+        ("a tick between two walks of a week is lost", "farmweek.js", "j.date >= mondayOf(lastWeek[0].date)", "j.date >= lastWeek.at(-1).date", "#1178 rule 6"),
         ("a dry bag by eye has no say", "farmcore.js", "little: { at: -1,", "little: { at: 0,", "#1178 rule 3"),
     ],
 }
