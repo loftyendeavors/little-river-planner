@@ -5,9 +5,9 @@ December 23, 2026, 8:40 pm. One line a part, so nothing is lost between chats. "
 ## Around the pages
 | Part | Newest drawing | State | Next |
 |---|---|---|---|
-| Main navigation bar, groups of pages, desktop width | branch `design/shell-round-1` | Being drawn | His word |
-| Saving: its states, the menu, snapshots, backup, cloud sync, another window open | the same | Being drawn | His word |
-| Loose ends, Find, Undo and Redo, short messages, What changed, Features, "?" | the same | Being drawn | His word |
+| Main navigation bar, groups of pages, desktop width | branch `design/shell-round-1` | Drawn; way B recommended | His word |
+| Saving: its states, the menu, snapshots, backup, cloud sync, another window open | the same | Drawn | His word |
+| Loose ends, Find, Undo and Redo, short messages, What changed, Features, "?" | the same | Drawn | His word |
 | Scout: her one place, her bar, taking him through the day | `library/scout-guide-2/` | Kept, in two steps (#1277, #1256) | Step 2 after the home page |
 | Scout and Autopilot in every page | `library/rating-board-3/round-3/sa.webp` | Drawn | His word |
 | Motion, laptop and phone | branch `design/motion-round-1` | Being drawn, moving (his word, 8:35 pm: "intelligent motion and animation throughout the app") | His word |
@@ -18,8 +18,8 @@ December 23, 2026, 8:40 pm. One line a part, so nothing is lost between chats. "
 | Part | Newest drawing | State | Next |
 |---|---|---|---|
 | Home page | `library/home-page-4/` | He likes the direction; not kept | The unification |
-| Map, with open ground, planting, moving, phone | branch `design/map-board-4` | Drawn | His word |
-| Bed card and crop card | `crop-card/round-10/` kept (#1192); branch `design/bed-card-round-11` | Every other state being drawn | His word |
+| Map, with open ground, planting, moving, phone | branch `design/map-board-4` | Round 1 "needs lot of work"; round 2, three new concepts, being drawn | His word |
+| Bed card and crop card | `crop-card/round-10/` kept (#1192); branch `design/bed-card-round-11` | Every other state drawn | His word |
 | Edit layout | none | Not started | After the Map is kept |
 | Timeline | `library/rating-board-3/round-3/tl4.webp` | Drawn again | His word |
 | Successions | branch `design/successions-refresh` (round 9) | Drawn | His word |
