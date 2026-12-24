@@ -59,7 +59,7 @@ Map, Timeline, Nursery, Forecast and Crop data also open with no errors.
 ## Make it again
 `film/`: `recorder.py` steps a page's clock 1/60 s at a time; `times.py` says when each line starts; `app_scenes.py` (map end today scout climate walk lever jobs) and `design_scenes.py` (walk2 cal count fore water) film the screens into `/tmp/film/clips`; `overlays.py` draws the words; `film.py film` puts it together (`film.py shots 5 12.4` for stills). Paths are fixed. `jobs` needs a second copy of the app at `/tmp/real2/site` with that branch's `css`, `js` and `index.html`; `js/built.js` has to be copied over too, or it opens a sample plan. The drawings are read from work trees under `/tmp/w`.
 
-Sound and picture are joined in ElevenLabs, flow `zkXxgUoYABhTFWXLr5Qv`; the sound alone is node `nESgqV4cJsnNhPDCaldp`. `third-cut-no-sound.mp4` is the picture.
+Sound and picture are joined in ElevenLabs, flow `zkXxgUoYABhTFWXLr5Qv`; the finished film is node `0RYMTXVnVEQnNdN4d2lb`, and running node `BfKkeIY6Bhs0Gb3r8wEh` ("Meet Scout, third cut, to share") gives a new download link that lasts about a day. `third-cut-no-sound.mp4` is the picture.
 
 ## Limits
 - "Real footage" means the real app on his plan.
