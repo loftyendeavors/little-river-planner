@@ -65,9 +65,9 @@
     if (NO.test(q)) return { no: true };
     if (PART.test(q.replace(/\bjust now\b/g, '').replace(new RegExp(`\\ball (?:of )?(?:the )?(?:${NUMBER})\\b`, 'g'), 'all'))) return { part: true };
     if (!YES.test(q)) return null;
-    const [said, second] = q.matchAll(new RegExp(`\\ball (?:of )?(?:the )?(${NUMBER})(?: (tray|sheet|bed|container|job)s?)?\\b`, 'g'));
+    const [said, second] = q.matchAll(new RegExp(`\\ball (?:of )?(?:the )?(${NUMBER})(?: (tray|sheet|bed|container|job|kind)s?)?\\b`, 'g'));
     if (second) return null;
-    const rest = q.replace(YES, '').replace(/\bjust now\b/g, '').replace(new RegExp(`\\ball (?:of )?(?:the )?(?:${NUMBER})(?: (?:trays?|sheets?|beds?|containers?|jobs?))?\\b`, 'g'), 'all');
+    const rest = q.replace(YES, '').replace(/\bjust now\b/g, '').replace(new RegExp(`\\ball (?:of )?(?:the )?(?:${NUMBER})(?: (?:trays?|sheets?|beds?|containers?|jobs?|kinds?))?\\b`, 'g'), 'all');
     const date = R.dateOf(rest, true);
     if (date === 'invalid' || (rest.match(DAY) || []).length > 1 || rest.replace(DAY, ' ').split(' ').some(w => w && !DID.has(w))) return null;
     return { yes: true, date: date || '', ...(said ? { all: COUNT[said[1]] || +said[1], unit: said[2] || '' } : {}) };
@@ -200,7 +200,7 @@
   }
   // Enter held down presses a key again and again, long after the 600 ms
   const held = e => e.repeat && e.preventDefault();
-  const key = (e, a) => (run && (run.over || (!run.fresh && !(e.detail > 1)))) && answer(a, true);
+  const key = (e, a) => run && !run.fresh && !(e.detail > 1) && answer(a, true);
   /** Ask the question that is up. `lead` is what she says before it, `note` the word or two of it that the screen needs. */
   function put(lead, note) {
     const { view, sure, q } = run, now = sure || view;
@@ -304,7 +304,7 @@
     if (!a) return miss();
     if (a.undo) return undo();
     if (a.stop) return finish('', true);
-    if (a.all && !(run.view.totals?.(a.unit) || []).includes(a.all)) a = { part: true };   // "all ten trays", of twelve
+    if (a.all !== undefined && !(run.view.totals?.(a.unit) || []).includes(a.all)) a = { part: true };   // "all ten trays", of twelve
     if (a.wait) return pause('Okay, I’ll wait here. Press Go on when you’re ready.');
     if (a.no || a.part) {
       const also = q.later ? q.later() : [];
@@ -467,7 +467,8 @@
   const itemKey = i => i.id + '|' + i.kind;
   const LATE_AT_ONCE = 10;
 
-  const cratesOf = ts => (ts.every(t => t.line.containers > 0) ? ts.reduce((n, t) => n + t.line.containers, 0) : 0);
+  /** How many containers these jobs are, where that is all they are: a job's line can hold a bed beside its crates. */
+  const cratesOf = ts => (ts.every(t => t.line.containers > 0 && t.line.open.every(m => m.r.ct)) ? ts.reduce((n, t) => n + t.line.containers, 0) : 0);
 
   /** What a question is about: `it` for the ear, in words that make sense without the screen; `short` for the screen, beside the pictures; `says` the number in it. */
   function about(ts) {
@@ -494,7 +495,7 @@
   /** The number that is all of these jobs, by what he counted: none where they are not all of that kind, so "all ten trays" can't stand for a pot. */
   function totals(ts, unit, { says, unit: named }) {
     if (!unit) return says;
-    if (unit === 'job') return [ts.length];
+    if (unit === 'job' || unit === 'kind') return [ts.length];
     if (unit === 'container') return [cratesOf(ts)];
     if (unit === 'bed') return ts.every(t => t.half === 'field') ? [new Set(ts.flatMap(t => t.line.open.map(m => m.r.b.id))).size] : [];
     if (named) return named === unit ? says : [];        // one sowing: the number she said

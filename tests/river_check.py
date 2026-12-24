@@ -1475,6 +1475,7 @@ def whole_day(browser, width, aloud):
     record = lambda some: sorted({str(d) for d in ev("i => doneOf(i)", list(some.values()))})
     check(f"every planting of each job he said yes to is recorded, and none of the one he left, {width} wide, {'by voice' if aloud else 'by pressing'}",
           len(yes) > len(asked) and record(yes) == ["2027-06-14"] and record(left) == ["None"], [len(yes), record(yes), record(left)])
+    page.wait_for_selector('#pguide[data-ready="yes"]')
     hook("guide-yes").click()
     line = hook("guide-line").inner_text()
     check(f"after the run the list says how it went and offers nothing more that day, {width} wide, {'by voice' if aloud else 'by pressing'}",
@@ -1659,6 +1660,14 @@ def guide(browser, width):
     if width < 500:
         spoken, pressed = whole_day(browser, width, True), whole_day(browser, width, False)
         check("the whole run by pressing alone asks the same and leaves the same plan and seed as by voice", spoken[:2] == pressed[:2] and len(spoken[0]) == len(listed), [spoken[0], pressed[0], len(listed)])
+        page = day_page(browser, width)
+        mixed = page.evaluate("""() => { const A = LRFApp, today = () => LRFSowView.tasks().filter(t => t.id === 'harden' && t.due === A.today() && t.line.open.every(m => !m.r.ct));
+          const p = today()[0].line.open[0].p, crate = A.state.plan.plantings.map(x => A.state.engine.calc(x)).find(r => r && r.ct).b;
+          A.addPlantings([{ ...p, id: 'test-crates', bedId: crate.id, ft: 5 }], 'Test crates', { quiet: true });
+          const t = LRFSowView.tasks().find(t => t.line.open.some(m => m.p.id === 'test-crates') && t.id === 'harden'), v = LRFScoutGuide.day().list.map(q => q.look()).find(v => (v.rows || []).includes(t.key));
+          return { plantings: t.line.open.length, crates: t.line.containers, all: v.totals('container') }; }""")
+        check("a job with crates and a bed is not all of it by its crates", mixed["plantings"] == 2 and mixed["crates"] == 5 and mixed["crates"] not in mixed["all"], mixed)
+        page.close()
         check("no sentence she said holds a customer", len(spoken[2]) > len(listed) and not any(w in t for t in spoken[2] for w in ("Hartwood", "Bistro")))
 
 
