@@ -166,7 +166,9 @@
   // outside a Loose ends walk, the pick whose mends were opened in place; another pick shuts them
   let opened = null;
   const picked = () => (App.state.sel ? `${App.state.sel.type}:${App.state.sel.id}` : '');
-  App.on('sel', () => { if (opened !== picked()) opened = null; });
+  App.on('sel', () => {
+    if (opened !== picked()) opened = null;
+  });
 
   /** What the bed has to settle: during a Loose ends walk its sentence and mends stand open; else one line that opens them. */
   function settle(H, bed) {

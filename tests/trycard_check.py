@@ -157,9 +157,10 @@ def run(pw):
         .filter(x => x.r - x.l >= 8 && x.b - x.t >= 8 && x.t > top && x.b < bottom && x.l > m.left + 24)
         .filter(x => { const e = document.elementFromPoint(x.x, x.y); return e && e.closest('[data-bed]')?.dataset.bed === x.id; });
       const plain = found.filter(x => x.r < m.left + m.width * 0.5).sort((a, b) => a.l - b.l)[0] || null;
-      // in the card's upper part, where even a short card stands over it
-      const right = found.filter(x => x.l > m.right - 384 - 24 && x.r < m.right - 12 && (x.t < Math.max(top + 20, m.top + 260) || x.b < Math.max(top + 60, m.top + 360))).sort((a, b) => b.r - a.r)[0] || null;
-      return { plain, right };"""
+      // in the card's upper part, where even a short card stands over it; `low` is for a window where none stands that high
+      const at = found.filter(x => x.l > m.right - 384 - 24 && x.r < m.right - 12).sort((a, b) => b.r - a.r);
+      const right = at.find(x => x.t < Math.max(top + 20, m.top + 260)) || null, low = at.find(x => x.b < Math.max(top + 60, m.top + 360)) || null;
+      return { plain, right, low };"""
     subj = js(SPACES)
     PHOTO_NOW = "const p = $('mapPhoto').getBoundingClientRect(), m = $('map').getBoundingClientRect(); return { pl: p.left - m.left, pr: m.right - p.right, pt: p.top - m.top, pb: m.bottom - p.bottom, pw: p.width, ph: p.height, mw: m.width, mh: m.height };"
     v0 = where()
@@ -194,14 +195,15 @@ def run(pw):
     # a space at the map's right, where the card stands: the map slides it clear, the least distance, eased, the zoom as it was.
     # On a wide screen the fitted farm may stand clear of where the card comes: zoomed in about the map's left edge until a space is there
     def under_card():
-        js("A.select(null); LRFMap.fit(); return null;"); settled()
         # each wheel step's zoom is eased: the spaces are read only once the map has stopped (wait() settles from 300 ms). Read
         # while it still moved, a slow runner wheeled on past the space, or clicked where the space had been (#286)
-        for _ in range(14):
-            got = js(SPACES)["right"]
-            if got: return got
-            m0 = js("const m = $('mapView').getBoundingClientRect(); return { x: Math.round(m.left + 30), y: Math.round(m.top + m.height / 2) };")
-            page.mouse.move(m0["x"], m0["y"]); page.mouse.wheel(0, -160); settled()
+        for key in ("right", "low"):   # a space high up wherever there is one; a lower one only a taller card covers
+            js("A.select(null); LRFMap.fit(); return null;"); settled()
+            for _ in range(14):
+                got = js(SPACES)[key]
+                if got: return got
+                m0 = js("const m = $('mapView').getBoundingClientRect(); return { x: Math.round(m.left + 30), y: Math.round(m.top + m.height / 2) };")
+                page.mouse.move(m0["x"], m0["y"]); page.mouse.wheel(0, -160); settled()
         return None
     subj["right"] = under_card()
     check("the map has a space in plain view in its left half and one at its right, where the card stands, for the check to click", bool(subj["plain"]) and bool(subj["right"]), subj)
