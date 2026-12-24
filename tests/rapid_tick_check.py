@@ -285,7 +285,7 @@ def run(page, url, backup, shots, width, check):
     }""")
     check('the fixture has a late Nursery task with an actual date to choose', late is not None)
     if late:
-        press(page.locator('[data-hook="tasks-late"][data-half="nursery"]'))
+        press(page.locator('[data-hook="tasks-late"]:is([data-half="nursery"], [data-half=""])'))
         press(tick(a))
         press(tick(late))
         check('a late task opens its date prompt during a fold without recording prematurely',
