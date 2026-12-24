@@ -52,7 +52,7 @@ async def job(b,name,ctx,how):
   await g.evaluate(H+".querySelector('[data-p=scout]').click()");await g.wait_for_timeout(200);await g.evaluate("document.querySelector('#ask [data-p=demo]').click()");await g.wait_for_timeout(800);n=await g.evaluate('TOUR.DM.steps.length')
   if how=='mine':await k('mine')
   for i in range(n):
-    if how=='watch':await g.wait_for_function(f'TOUR.DM.i=={i}',timeout=30000);await g.wait_for_function("getComputedStyle(document.querySelector('#lite')).opacity=='1'",timeout=9000);await g.wait_for_timeout(620)
+    if how=='watch':await g.wait_for_function(f'TOUR.DM.i=={i}',timeout=30000);await g.wait_for_function("getComputedStyle(document.querySelector('#lite')).opacity=='1'",timeout=9000);await g.wait_for_timeout(900)
     else:hold(await g.evaluate('TOUR.DM.i')==i,f"{name} step {i} is {await g.evaluate('TOUR.DM.i')}")
     q=await g.evaluate(IN);hold(not q['over'] and not q['out'],f'{name} step {i+1} hidden {q}')
     if OUT:await g.screenshot(path=f'{OUT}/{name}-{i+1}.png')
