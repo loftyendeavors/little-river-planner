@@ -1,0 +1,13 @@
+/* Scout's tour, in the page. The band says it is a copy; the light stands on one thing; Scout's bar stands at the foot and the page ends above it. */
+.g-band{display:flex;align-items:center;justify-content:center;gap:8px;background:#cfe3d7;color:#13241c;font:600 15px/20px "IS",sans-serif;height:32px}.g-band span{font-weight:450}
+.g-light{position:absolute;inset:0;pointer-events:none;z-index:20}.g-light svg{position:absolute;inset:0;width:100%;height:100%}
+.g-bar{background:#fff;border-radius:20px;box-shadow:0 0 0 1px #13241c12,0 10px 30px #13241c2e;color:#13241c;font:400 15px/20px "IS",sans-serif}
+.g-bar.l{display:flex;align-items:center;gap:16px;height:84px;padding:0 14px 0 14px;width:1240px}
+.g-ring{position:relative;flex:none;display:grid;place-items:center}.g-ring .rg{position:absolute;inset:0;transform:rotate(-90deg)}.g-ring .cr{display:block}
+.g-ring.say{border-radius:99px;box-shadow:0 0 0 3px #fff,0 0 0 6px #1f6b4166}.g-ring.hear{border-radius:99px;box-shadow:0 0 0 3px #fff,0 0 0 6px #1d5fd0a0}
+.g-line{flex:1;min-width:0;font:660 22px/28px "IS",sans-serif;letter-spacing:-.015em;text-wrap:balance}
+.g-k{appearance:none;border:0;font:620 15px/18px "IS",sans-serif;color:#13241c;background:#fff;box-shadow:inset 0 0 0 1.5px #c3cfc8;border-radius:12px;height:44px;padding:0 16px;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;touch-action:manipulation}.g-k.go{background:#1f6b41;color:#fff;box-shadow:none}
+.g-keys{display:flex;gap:8px;flex:none}.g-keys .gap{width:8px}
+.g-bar.p{width:374px;padding:12px}.g-bar.p .tp{display:flex;gap:12px;align-items:center;min-height:56px}.g-bar.p .g-line{font-size:19px;line-height:24px}
+.g-bar.p .g-keys{margin-top:10px;display:grid;grid-template-columns:60px 88px 72px minmax(0,1fr);gap:8px}.g-bar.p .g-keys .g-k:last-child{margin-left:4px}.g-bar.p .g-k{height:56px;padding:0 4px;border-radius:14px;font-size:16px;white-space:normal;text-align:center;line-height:18px}
+.g-k:focus-visible,.g-hit:focus-visible{outline:3px solid #1d5fd0;outline-offset:2px}
