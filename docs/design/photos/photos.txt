@@ -1,0 +1,161 @@
+# One photo for every crop of the planner. The store's format (chef/fixture/photos.txt): id, Johnny's image path, product page; then the source's width in px.
+# After the second # the crop's name on the crop library page. The store's reader ignores everything after the product page.
+
+# On the store's list already, under this id.
+arugula                  dw272e2716/images/products/vegetables/02015_01_astro.jpg                                   vegetables/greens/arugula-roquette/ 1800  # Arugula
+bok_choy                 dw93f00029/images/products/vegetables/03533_02_asian_delight.jpg                           vegetables/greens/pac-choi-bok-choy/ 1800  # Bok choy
+spinach                  dw7230b59a/images/products/vegetables/05034_02_gerenuk.jpg                                 vegetables/spinach/ 1800  # Spinach
+salad_mix_baby           dw8592a127/images/products/vegetables/02301_01_allstargourmethorz.jpg                      vegetables/lettuce/lettuce-mixes/allstar-gourmet-lettuce-mix-vegetable-seed-2301.html 1800  # Salad mix
+little_gem_lettuce       dw9c8bf021/images/products/vegetables/04120g_01_little_gem.jpg                             vegetables/lettuce/ 1800  # Little Gem
+swiss_chard              dw190b190b/images/products/vegetables/00703d_01_brilights.jpg                              vegetables/greens/ 1800  # Swiss chard
+garlic                   dw2e93ec07/images/products/vegetables/03535g_01_german_extra_hardy.jpg                     vegetables/garlic/ 1800  # Garlic
+scallion                 dw5963f486/images/products/vegetables/0503_01_white_spear.jpg                              vegetables/onions/ 1800  # Scallions
+leek                     dw7d7ea93d/images/products/vegetables/02092g_01_tadornaleek.jpg                            vegetables/leeks/ 1800  # Leeks
+broccoli                 dw139dad2d/images/products/vegetables/5792_01_kingdom_broccoli.jpg                         vegetables/broccoli/ 1800  # Broccoli
+cauliflower              dwf386c0b8/images/products/vegetables/5444_01_prestique_cauliflower.jpg                    vegetables/cauliflower/ 1800  # Cauliflower
+sweet_corn               dw58171036/images/products/vegetables/5557t_01_sugar_start_corn.jpg                        vegetables/corn/ 1800  # Sweet corn
+pole_bean                dwb15a9d5b/images/products/vegetables/00034_01_fortex.jpg                                  vegetables/beans/ 1800  # Pole beans
+brussels_sprouts         dwc269ee19/images/products/vegetables/4821_01_silvia_vendor.jpg                            vegetables/brussels-sprouts/ 1800  # Brussels sprouts
+celery                   dwa0662e1a/images/products/vegetables/0647gp_01_tango.jpg                                  vegetables/celery-and-celeriac/ 1800  # Celery
+summer_squash            dwaf7ca409/images/products/vegetables/04306g_01_butterfingers_yellow_summer_squash.jpg     vegetables/squash/ 1800  # Summer squash
+eggplant                 dwb87ab488/images/products/vegetables/05131_01_thanos_eggplant.jpg                         vegetables/eggplant/ 1800  # Eggplants
+winter_squash            dw8e576d90/images/products/vegetables/00671_01_waltham.jpg                                 vegetables/squash/ 1800  # Winter squash
+pickling_cucumber        dwdcc8d83a/images/products/vegetables/00331g_01_h-19littlele.jpg                           vegetables/cucumbers/ 1800  # Pickling cucumbers
+tomatillo                dwdd85f905/images/products/vegetables/04808_01_pancho_tomatillo.jpg                        vegetables/tomatillos/ 1800  # Tomatillos
+cilantro                 dw620ec6be/images/products/herbs/5920_01_bolero_cilantro.jpg                               herbs/cilantro-coriander/ 1800  # Cilantro
+dill                     dw61e7360d/images/products/herbs/04010g_02_thalia.jpg                                      herbs/dill/ 1800  # Dill
+strawberry_day_neutral   dw038590ff/images/products/fruit/03893_01_elan.jpg                                         fruits/strawberries/ 1800  # Strawberries
+dahlias                  dwd891f1ac/images/products/flowers/03397_01_giant_hybrid_mix.jpg                           flowers/dahlia/giant-hybrid-mix-dahlia-seed-3397.html 1800  # Dahlias
+bachelor_s_buttons       dw328b5053/images/products/flowers/04678_01_classicromantic.jpg                            flowers/centaurea-bachelors-button/classic-romantic-centaurea-seed-4678.html 1800  # Cornflowers
+daucus                   dwd07b075d/images/products/flowers/01968_01_dara.jpg                                       flowers/daucus-queen-annes-lace/dara-daucus-seed-1968.html 1800  # Daucus
+nasturtium               dw76332730/images/products/flowers/01420_01_jewel.jpg                                      flowers/nasturtium/jewel-mix-nasturtium-seed-1420.html 1800  # Nasturtiums
+m_sunflower_shoots       dwda254719/images/products/vegetables/02160sg_01_sunflowershoot.jpg                        vegetables/microgreens/ 1800  # Sunflower shoots (micro)
+m_pea_shoots             dw3efa61b8/images/products/vegetables/02206s_01_dwarfgreysugpeashoots.jpg                  vegetables/microgreens/ 1800  # Pea shoots (micro)
+m_radish                 dw3391b88c/images/products/vegetables/4107m_01_purple_stem_radish_microgreen.jpg           vegetables/microgreens/ 1800  # Radish (micro)
+m_broccoli               dwb8085d80/images/products/vegetables/02290m_02_broccoli.jpg                               vegetables/microgreens/ 1800  # Broccoli (micro)
+m_arugula                dwf0eb7bdf/images/products/vegetables/02891mg_01_arugulamicro.jpg                          vegetables/microgreens/ 1800  # Arugula (micro)
+m_mustard                dw296dc78c/images/products/vegetables/02740m_03_rubystreaksmicro.jpg                       vegetables/microgreens/ 1800  # Mustard (micro)
+m_basil                  dw34483289/images/products/vegetables/03303M_02_genovese_basil.jpg                         vegetables/microgreens/ 1800  # Basil (micro)
+m_cilantro               dwac5e7b82/images/products/vegetables/03446mg_02_cilantro.jpg                              vegetables/microgreens/ 1800  # Cilantro (micro)
+m_brassica_mix           dwb124f54b/images/products/vegetables/02566_01_mildmix.jpg                                 vegetables/microgreens/ 1800  # Brassica mix (micro)
+m_wheatgrass             dw7a0e6fb9/images/products/vegetables/02162sg_01_hardredwinterwheat.jpg                    vegetables/microgreens/ 1800  # Wheatgrass (micro)
+
+# In the store already as a variety (its id in brackets); this line gives the crop its own id.
+lettuce_head             dw8289d84d/images/products/vegetables/05033_01_gatsbi_lettuce.jpg                          vegetables/lettuce/bibb-lettuce/gatsbi-pelleted-lettuce-seed-5033JP.html 1800  # Head lettuce (store: v_gatsbi)
+salanova                 dw648f8cfb/images/products/vegetables/04187jp_01_salanova_green_sweet.jpg                  vegetables/lettuce/salanova-lettuce/expertise-salanova-hydroponic-green-sweet-crisp-pelleted-lettuce-seed-4187JP.html 1800  # Salanova (store: v_salanova_green_sweet_crisp)
+microgreens              dwa164c8bd/images/products/vegetables/02567_01_spicymix.jpg                                vegetables/microgreens/microgreen-mixes/spicy-micro-mix-microgreen-seed-2567.html 1800  # Microgreens (store: m_spicy_greens)
+carrots                  dw019be40c/images/products/vegetables/5398_01_honeysnax_carrot.jpg                         vegetables/carrots/main-crop-carrots/honeysnax-f1-carrot-seed-5398.html 1800  # Carrots (store: v_honeysnax)
+radishes                 dw7e7c83dd/images/products/vegetables/04910_01_donato_red_round_radish.jpg                 vegetables/radishes/round-radishes/donato-f1-radish-seed-4910.html 1800  # Radishes (store: v_donato)
+onions                   dwf5e35ff0/images/products/vegetables/2333g_01_redlongoftropea.jpg                         vegetables/onions/specialty-cooking-onions/red-long-of-tropea-organic-onion-seed-2333G.html 1800  # Onions (store: v_red_long_of_tropea)
+potatoes                 dwb098a485/images/products/vegetables/05667g_01_amarosa_potato.jpg                         vegetables/potatoes/amarosa-organic-seed-potatoes-5667G.html 1800  # Potatoes (store: v_amarosa)
+hakurei_turnips          dwe42d8875/images/products/vegetables/00706_02_hakurei.jpg                                 vegetables/turnips/hakurei-f1-turnip-seed-706.html 1800  # Hakurei turnips (store: v_hakurei)
+rainbow_carrots          dwec3d5bbb/images/products/vegetables/04941_01_glow_stix_moonrise_colored_carrots.jpg      vegetables/carrots/carrot-mixes/glow-stix-moonrise-mix-carrot-seed-4941.html 1800  # Rainbow carrots (store: v_glow_stix_moonrise_mix)
+bush_beans               dw71c19e93/images/products/vegetables/03561_01_affirmed.jpg                                vegetables/beans/bush-beans/affirmed-bean-seed-3561.html 1800  # Bush beans (store: v_affirmed)
+cabbage                  dw5b5f1630/images/products/vegetables/00109_01_caraflex.jpg                                vegetables/cabbage/fresh-market-cabbage/caraflex-f1-cabbage-seed-109.html 1800  # Cabbage (store: v_caraflex)
+snap_peas                dwc5c7f5c2/images/products/vegetables/02855_01_super_sugar.jpg                             vegetables/peas/snap-peas/super-sugar-snap-pea-seed-2855.html 1800  # Snap peas (store: v_super_sugar_snap)
+napa_cabbage             dw53898370/images/products/vegetables/02901_01_minuet.jpg                                  vegetables/chinese-cabbage/minuet-f1-chinese-cabbage-seed-2901.html 1800  # Napa cabbage (store: mini_napa)
+kohlrabi                 dwfb423778/images/products/vegetables/03302_01_terek.jpg                                   vegetables/kohlrabi/fresh-market-kohlrabi/terek-f1-kohlrabi-seed-3302.html 1800  # Kohlrabi (store: v_terek)
+fennel                   dw8095c11c/images/products/vegetables/04613_01_dragon_fennel.jpg                           vegetables/fennel/dragon-f1-fennel-seed-4613.html 1800  # Fennel (store: v_dragon)
+tomatoes                 dw4e200a9d/images/products/vegetables/05274g_01_contessa_tomato.jpg                        vegetables/tomatoes/beefsteak-tomatoes/contessa-organic-f1-tomato-seed-5274G.html 1800  # Tomatoes (store: v_contessa)
+cherry_tomatoes          dw6277c51d/images/products/vegetables/04500g_01_honey_bee_tomato.jpg                       vegetables/tomatoes/cherry-tomatoes/honey-bee-organic-f1-tomato-seed-4500G.html 1800  # Cherry tomatoes (store: v_honey_bee)
+cucumbers                dw896a14ba/images/products/vegetables/0047g_01_katrina.jpg                                 vegetables/cucumbers/seedless-and-thin-skinned-cucumbers/katrina-organic-f1-cucumber-seed-47G.html 1800  # Cucumbers (store: v_katrina)
+peppers                  dwdc9bdb9a/images/products/vegetables/03128g_01_cornitorossa.jpg                           vegetables/peppers/sweet-peppers/cornito-rosso-organic-f1-corno-di-toro-pepper-seed-3128G.html 1800  # Peppers (store: v_cornito_rosso)
+grape_tomatoes           dw70ea6692/images/products/vegetables/04321_01_amai.jpg                                    vegetables/tomatoes/grape-tomatoes/amai-f1-tomato-seed-4321.html 1800  # Grape tomatoes (store: v_amai)
+asian_eggplants          dw3493e679/images/products/vegetables/04755_01_turkishdelight.jpg                          vegetables/eggplant/asian-eggplants/turkish-delight-organic-f1-eggplant-seed-4755G.html 1800  # Asian eggplants (store: v_turkish_delight)
+basil                    dwb80fe8ca/images/products/herbs/05922g_01_renee_prospera_basil.jpg                        herbs/basil/genovese-basil/renee-prospera-active-dmr-organic-basil-seed-5922G.html 1800  # Basil (store: v_prospera_renee)
+parsley                  dw2a2d784f/images/products/herbs/5572g_01_laica_parsley.jpg                                herbs/parsley/leaf-parsley/laica-organic-parsley-seed-5572G.html 1800  # Parsley (store: v_laica)
+raspberries              dw62349712/images/products/fruit/05038_01_joan_j_raspberry_vendor.jpg                      fruits/raspberry/joan-j-raspberry-plants-5038.html 1800  # Raspberries (store: v_joan_j)
+blackberries             dw30197771/images/products/fruit/5238_01_ouachita_vendor_blackberry.jpg                    fruits/blackberry/ouachita-blackberry-plants-5238.html 1800  # Blackberries (store: v_ouachita)
+zinnias                  dw7e21af86/images/products/flowers/05509_01_birthdayparty_zinnia.jpg                       flowers/zinnias/birthday-party-mix-zinnia-seed-5509.html 1800  # Zinnias (store: v_birthday_party_mix)
+sunflowers               dw35b115c4/images/products/flowers/05307_01_vincents_fresh_sunflower.jpg                   flowers/sunflowers/tall-sunflowers/vincents-fresh-dmr-f1-sunflower-seed-5307.html 1800  # Sunflowers (store: v_vincent_s_fresh)
+snapdragons              dw6cd110b9/images/products/flowers/01940_02_johnnyspotomaccustmix.jpg                      flowers/snapdragon/johnnys-potomac-custom-mix-f1-snapdragon-seed-1940.html 1800  # Snapdragons (store: v_potomac_mix_custom)
+cosmos                   dw4b33eb5b/images/products/flowers/01780_01_double_click.jpg                               flowers/cosmos/double-click-mix-cosmos-seed-1780.html 1800  # Cosmos (store: v_double_click_mix)
+stock                    dw2b44d81e/images/products/flowers/04906_01_stox_rose_pink.jpg                             flowers/stock/stox-rose-pink-stock-seed-4906.html 1800  # Stock (store: v_stox_rose_pink)
+lisianthus               dwd573b621/images/products/flowers/5339p_01_viviana_pink_lisianthus.jpg                    flowers/lisianthus/viviana-pink-pelleted-f1-lisianthus-seed-5339P.html 1800  # Lisianthus (store: v_viviana_pink)
+marigolds                dw3dd4beef/images/products/flowers/05454_01_coco_mix_marigold.jpg                          flowers/marigold/african-marigolds/coco-mix-marigold-seed-5454.html 1800  # Marigolds (store: v_coco_mix)
+strawflowers             dwff41cb73/images/products/flowers/04401g_01_monstrasumtallmix.jpg                         flowers/strawflower/monstrosum-tall-mix-strawflower-seed-4401G.html 1800  # Strawflowers (store: v_monstrosum_tall_mix)
+yarrow                   dw527b52f0/images/products/flowers/04327_01_flowerburstredshades.jpg                       flowers/yarrow/flowerburst-red-shades-yarrow-seed-4327.html 1800  # Yarrow (store: v_flowerburst_red_shades)
+rudbeckia                dw3c46316b/images/products/flowers/01644p_01_prairiesun.jpg                                flowers/rudbeckia-black-eyed-susan/prairie-sun-pelleted-rudbeckia-seed-1644P.html 1800  # Rudbeckia (store: v_prairie_sun)
+
+# New for the store, Johnny's.
+kale                     dw40c3cb6c/images/products/vegetables/00365_01_winterbor.jpg                               vegetables/kale/winterbor-f1-kale-seed-365.html 1800  # Kale
+beet_red                 dw26344935/images/products/vegetables/03300_01_boro.jpg                                    vegetables/beets/round-red-beets/boro-f1-beet-seed-3300.html 1800  # Beets
+hot_peppers              dw8740890e/images/products/vegetables/03410_01_arriba.jpg                                  vegetables/peppers/hot-peppers/arriba-f1-jalapeno-pepper-seed-3410.html 1800  # Hot peppers
+chives                   dwfeae9f40/images/products/herbs/04963_01_nelly_vendor_chives.jpg                          herbs/chives/standard-chives/nelly-chive-seed-4963.html 1800  # Chives
+mint                     dwd5457fc1/images/products/herbs/00831_01_commonmint.jpg                                   herbs/mint/common-mint-herb-seed-831.html 1800  # Mint
+celosia                  dwc3e45b18/images/products/flowers/01065_01_chiefmix.jpg                                   flowers/celosia/chief-series/chief-mix-celosia-seed-1065.html 1800  # Celosia
+collards                 dw5b6f42e1/images/products/vegetables/04032_01_topbunch_2.jpg                              vegetables/collards/top-bunch-2.0-f1-collard-seed-4032.html 1800  # Collards
+mizuna                   dw41555b05/images/products/vegetables/02883_01_mizuna.jpg                                  vegetables/greens/asian-greens/ 1800  # Mizuna
+tatsoi                   dw35277a72/images/products/vegetables/02897_02_tatsoi.jpg                                  vegetables/greens/asian-greens/tatsoi-organic-asian-green-seed-2897.html 1800  # Tatsoi
+claytonia                dw404ad508/images/products/vegetables/00388_01_claytonia.jpg                               vegetables/greens/specialty-greens/claytonia-specialty-green-seed-388.html 1800  # Claytonia
+cress                    dwa5531b27/images/products/vegetables/00381_01_uplandcress.jpg                             vegetables/greens/cress/upland-cress-green-seed-381.html 1800  # Cress
+sorrel                   dw78adc26c/images/products/vegetables/0383_02_sorrel.jpg                                   vegetables/greens/sorrel/sorrel-green-seed-383.html 1800  # Sorrel
+radicchio                dw13d7e705/images/products/vegetables/02555_01_leonardo.jpg                                vegetables/chicory/radicchio/leonardo-f1-radicchio-seed-2555.html 1800  # Radicchio
+dandelion_greens         dw5cef6097/images/products/vegetables/02634_01_clio.jpg                                    vegetables/chicory/italian-dandelion/clio-f1-italian-dandelion-seed-2634.html 1800  # Dandelion greens
+amaranth_greens          dw5d32bbe1/images/products/vegetables/00516_01_red_leaf_amaranth.jpg                       vegetables/greens/specialty-greens/red-leaf-vegetable-amaranth-specialty-green-seed-516.html 1800  # Amaranth greens
+parsnips                 dwf104fd51/images/products/vegetables/04571_01_warrior_parsnip.jpg                         vegetables/parsnips/warrior-f1-parsnip-seed-4571.html 1800  # Parsnips
+rutabagas                dw7b6f3381/images/products/vegetables/0197_01_helenor.jpg                                  vegetables/rutabagas/helenor-rutabaga-seed-197.html 1800  # Rutabagas
+celery_root              dw4279627d/images/products/vegetables/00245_01_brilliant.jpg                               vegetables/celery-and-celeriac/celeriac-celery-root/brilliant-celeriac-seed-245.html 1800  # Celery root
+turnips                  dw4f18e064/images/products/vegetables/0705g_01_purple_top_white_globe.jpg                  vegetables/turnips/purple-top-white-globe-organic-turnip-seed-705G.html 1800  # Turnips
+daikon                   dw1527bf7a/images/products/vegetables/02473_01_alpine.jpg                                  vegetables/radishes/daikon-korean-radishes/alpine-f1-radish-seed-2473.html 1800  # Daikon
+shallots                 dw065e80f2/images/products/vegetables/02703_01_conservor_shallot.jpg                       vegetables/shallots/conservor-f1-shallot-seed-2703.html 1800  # Shallots
+burdock                  dwd3e2417b/images/products/vegetables/02256_01_chiko.jpg                                   vegetables/burdock/chiko-burdock-seed-2256.html 1800  # Burdock
+asparagus                dw390498a9/images/products/vegetables/03455_01_millennium.jpg                              vegetables/asparagus/millennium-f1-asparagus-seed-3455.html 1800  # Asparagus
+snow_peas                dw24cda1c5/images/products/vegetables/00525_01_oregongiantstudiohorz.jpg                   vegetables/peas/snow-peas/oregon-giant-pea-seed-525.html 1800  # Snow peas
+shelling_peas            dw7588d5a0/images/products/vegetables/02669_01_premium.jpg                                 vegetables/peas/shelling-peas/premium-pea-seed-2669.html 1800  # Shelling peas
+mini_broccoli            dwc22ccc04/images/products/vegetables/05018_01_bella_verde_sprouting_broccoli.jpg          vegetables/broccoli/mini-broccoli/bella-verde-f1-broccoli-seed-5018.html 1800  # Mini broccoli
+broccoli_raab            dwcbb19169/images/products/vegetables/00137_01_springraab.jpg                              vegetables/broccoli/mini-broccoli/spring-raab-broccoli-seed-137.html 1800  # Broccoli raab
+romanesco                dweae8203f/images/products/vegetables/02956_01_veronica.jpg                                vegetables/cauliflower/romanesco-cauliflower/veronica-f1-cauliflower-seed-2956.html 1800  # Romanesco
+melons                   dw0a5236da/images/products/fruit/00457_01_athena.jpg                                       fruits/melons/cantaloupe-muskmelon/athena-f1-melon-seed-457.html 1800  # Melons
+okra                     dw70529feb/images/products/vegetables/05132_01_jambalaya_2_okra.jpg                        vegetables/okra/jambalaya-2.0-f1-okra-seed-5132.html 1800  # Okra
+marjoram                 dwe9eaeefa/images/products/herbs/00928_01_sweet_marjarim.jpg                               herbs/marjoram/sweet-marjoram-herb-seed-928.html 1800  # Marjoram
+chervil                  dwde240892/images/products/herbs/02441_01_vertchevil.jpg                                   herbs/herbs-for-salad-mix/vertissimo-chervil-seed-2441.html 1800  # Chervil
+lemon_balm               dwc7fd9379/images/products/herbs/00766_01_lemonbalm.jpg                                    herbs/lemon-balm/lemon-balm-herb-seed-766.html 1800  # Lemon balm
+chamomile                dwd7578563/images/products/herbs/00914_01_commonchamo.jpg                                  herbs/chamomile/common-chamomile-herb-seed-914.html 1800  # Chamomile
+shiso                    dw6cce7a2c/images/products/herbs/00948_01_greenshiso.jpg                                   herbs/shiso/green-shiso-herb-seed-948.html 1800  # Shiso
+savory                   dwe700762f/images/products/herbs/0935_01_summersavory.jpg                                  herbs/savory/summer-savory-herb-seed-935.html 1800  # Savory
+thyme                    dwa3a475ce/images/products/herbs/00940_01_germanthyme.jpg                                  herbs/thyme/german-winter-thyme-seed-940.html 1800  # Thyme
+oregano                  dwbd6cc56d/images/products/herbs/00930_01_greekoregano.jpg                                 herbs/oregano/greek-oregano-herb-seed-930.html 1800  # Oregano
+sage                     dwc7dbeb48/images/products/herbs/0934_01_common_sage.jpg                                   herbs/sage/common-sage-herb-seed-934.html 1800  # Sage
+rosemary                 dw607bb919/images/products/herbs/00932_01_rosemary.jpg                                     herbs/rosemary/rosemary-herb-seed-932.html 1800  # Rosemary
+garlic_chives            dwdf4c2184/images/products/herbs/03299_01_chinese_leeks.jpg                                herbs/chives/chinese-leeks-garlic-chives/chinese-leeks-garlic-chives-herb-seed-3299.html 1800  # Garlic chives
+ground_cherries          dw45a92c0c/images/products/vegetables/00773_01_goldiehusk.jpg                              vegetables/husk-cherry/goldie-organic-husk-cherry-seed-773.html 1800  # Ground cherries
+gourds                   dw19defa7b/images/products/vegetables/02633_01_autwings.jpg                                vegetables/gourds/autumn-wings-blend-gourd-seed-2633.html 1800  # Gourds
+dry_beans                dwec52a7a3/images/products/vegetables/03757_01_flambo.jpg                                  vegetables/beans/fresh-shell-beans/flambo-bean-seed-3757.html 1800  # Dry beans
+watermelons              dw8a3975d5/images/products/vegetables/02133_01_crimson_sweet.jpg                           fruits/watermelons/diploid-watermelons/crimson-sweet-watermelon-seed-2133.html 1800  # Watermelons
+edamame                  dw951811a0/images/products/vegetables/03569_01_karikachi.jpg                               vegetables/beans/soybeans/karikachi-soybean-seed-3569.html 1800  # Edamame
+fava_beans               dw52017102/images/products/vegetables/03171_01_vroma.jpg                                   vegetables/beans/fava-beans/vroma-bean-seed-3171.html 1800  # Fava beans
+lima_beans               dwd274f062/images/products/vegetables/00049_01_fordhook242.jpg                             vegetables/beans/lima-beans/fordhook-242-bean-seed-49.html 1800  # Lima beans
+artichokes               dwc5953bde/images/products/vegetables/02120_01_imperialstar.jpg                            vegetables/artichokes/imperial-star-artichoke-seed-2120.html 1800  # Artichokes
+cardoon                  dw8f4dc523/images/products/vegetables/01749_01_portospine.jpg                              vegetables/cardoon/porto-spineless-cardoon-seed-1749.html 1800  # Cardoon
+mustard_greens           dw8a71b03e/images/products/vegetables/00378_01_redgiant.jpg                                vegetables/greens/mustard-greens/red-giant-mustard-green-seed-378.html 1800  # Mustard greens
+paste_tomatoes           dwfb1f3f1f/images/products/vegetables/02584g_01_granadero.jpg                              vegetables/tomatoes/paste-tomatoes/ 1800  # Paste tomatoes
+pumpkins                 dwb612c0b4/images/products/vegetables/0603g_01_howden.jpg                                  vegetables/pumpkins/jack-o-lanterns/howden-organic-pumpkin-seed-603G.html 1800  # Pumpkins
+statice                  dw6ee7af85/images/products/flowers/04325_01_johnnys_pastelmix.jpg                          flowers/statice/johnnys-pastel-mix-statice-seed-4325.html 1800  # Statice
+scabiosa                 dw20fde389/images/products/flowers/01999_01_pincushionformulamix.jpg                       flowers/scabiosa-pincushion-flower/pincushion-formula-mix-scabiosa-seed-1999.html 1800  # Scabiosa
+larkspur                 dwb628e00b/images/products/flowers/05159_01_pink_queen_larkspur.jpg                        flowers/larkspur/ 1800  # Larkspur
+gomphrena                dw51d244b5/images/products/flowers/04425_01_audraymix.jpg                                  flowers/gomphrena-globe-amaranth/ 1800  # Gomphrena
+calendula                dwea85d1c6/images/products/flowers/03547_01_orange_button.jpg                              flowers/calendula/orange-button-calendula-seed-3547.html 1800  # Calendula
+nigella                  dw1977a417/images/products/flowers/01532_01_loveinamist.jpg                                flowers/nigella/love-in-a-mist-nigella-seed-1532.html 1800  # Nigella
+eucalyptus               dw3068e282/images/products/vegetables/01509_01_silverdollar_eucalyptus.jpg                 flowers/eucalyptus/silver-dollar-eucalyptus-seed-1509.html 1800  # Eucalyptus
+endive                   dwc9549d64/images/products/vegetables/03448_01_curlesi.jpg                                 vegetables/chicory/endive/curlesi-endive-seed-3448.html 1800  # Endive
+escarole                 dw8d987072/images/products/vegetables/04216g_01_eliance.jpg                                vegetables/chicory/escarole/eliance-organic-escarole-seed-4216G.html 1800  # Escarole
+lavender                 dwc3cf34c6/images/products/herbs/072_03_ellagance_purple.jpg                               herbs/lavender/ellagance-purple-lavender-seed-72.html 1800  # Lavender
+popcorn                  dw673085d3/images/products/vegetables/00093_01_robust.jpg                                  vegetables/corn/dry-corn/robust-997-f1-corn-seed-93.html 1800  # Popcorn
+chicory                  dwe8b1b762/images/products/vegetables/04899_01_bingo_belgian_endive.jpg                    vegetables/chicory/belgian-endive-witloof/bingo-endive-seed-4899.html 1800  # Chicory
+seasoning_peppers        dwd939820d/images/products/vegetables/03388_01_mad_hatter.jpg                              vegetables/peppers/hot-peppers/mad-hatter-f1-bishops-crown-pepper-seed-3388.html 1800  # Seasoning peppers
+sweet_peas               dwf8767406/images/products/flowers/01319_01_royalmix.jpg                                   flowers/sweet-peas/royal-mix-sweet-pea-seed-1319.html 1800  # Sweet peas
+ranunculus               dwdaf56f27/images/products/flowers/04865_01_butterfly_graces.jpg                           flowers/ranunculus/butterfly-graces-ranunculus-corm-4865.html 1800  # Ranunculus
+delphinium               dwd1906936/images/products/flowers/01136_01_belladonnamix.jpg                              flowers/delphinium/belladonna-mix-delphinium-seed-1136.html 1800  # Delphinium
+phlox                    dwf544f3a1/images/products/flowers/01928_01_cherrycaramel.jpg                              flowers/phlox/cherry-caramel-phlox-seed-1928.html 1800  # Phlox
+foxglove                 dwc47c6144/images/products/flowers/01751p_01_camelotmix.jpg                                flowers/digitalis-foxglove/camelot-mix-pelleted-f1-digitalis-seed-1751P.html 1800  # Foxglove
+ammi                     dwf67087b2/images/products/flowers/01034_01_whitedill.jpg                                  flowers/ammi-false-queen-annes-lace/white-dill-ammi-seed-1034.html 1800  # Ammi
+asters                   dwe4ea12b3/images/products/flowers/01833_01_towercustommix.jpg                             flowers/aster/tower-custom-mix-china-aster-seed-1833.html 1800  # Asters
+dianthus                 dw6a35387e/images/products/flowers/03708_01_chabaudpicoteedoublemix.jpg                    flowers/dianthus-sweet-william/chabaud-picotee-double-mix-dianthus-seed-3708.html 1800  # Dianthus
+poppies                  dwe0490283/images/products/flowers/04704_01_champagnebubblesmix.jpg                        flowers/poppy/champagne-bubbles-mix-f1-iceland-poppy-seed-4704.html 1800  # Poppies
+cover_oats               dw72224319/images/products/farmseed/003685g_01_peasoats_mix.jpg                            cover-crops/cover-crop-mixes/peas-and-oats-mix-organic-cover-crop-seed-3685G.html 1800  # Cover: oats/peas
+cover_rye                dw1d8dd317/images/products/farmseed/00968g_01_winter_rye.jpg                               cover-crops/grains-and-grasses/winter-rye/winter-rye-common-organic-cover-crop-seed-968G.html 1800  # Cover: winter rye/vetch
+tulips                   dwdd416b5e/images/products/flowers/4844_02_blushblend.jpg                                  flowers/tulips/blush-blend-tulip-bulb-4844.html 1800  # Tulips
+blueberries              dwee254e0c/images/products/fruit/5404_01_bluecrop_vendor_blueberry.jpg                     fruits/blueberry/bluecrop-blueberry-plants-5404.html 1800  # Blueberries
+sweet_potatoes           dw0f329a1e/images/products/vegetables/04044g_01_cuvington.jpg                              vegetables/sweet-potatoes/covington-organic-sweet-potato-slips-4044G.html 1800  # Sweet potatoes
+rhubarb                  dw33b91d8e/images/products/fruit/0068g_01_victoria.jpg                                     fruits/rhubarb/rhubarb-crowns/victoria-rhubarb-crowns-68.html 1800  # Rhubarb
