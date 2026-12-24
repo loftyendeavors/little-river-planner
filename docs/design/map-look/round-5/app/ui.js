@@ -52,7 +52,7 @@ const PHB={};
  await Promise.all([500,560,620,640,660,680].map(w=>document.fonts.load(w+' 14px IS')));LOOK.tw.clear&&LOOK.tw.clear();const src=[...document.styleSheets[0].cssRules].find(r=>r.cssText.startsWith('@font-face')).style.getPropertyValue('src');
  await ST.open(bl,src);Object.entries(bl).forEach(async([k,b])=>PHB[k]=await createImageBitmap(b));
  document.body.insertAdjacentHTML('afterbegin',`<div class="sw"><b>The Map</b><em>Press a garden, then a bed. A drawing: nothing is saved.</em><span class="g1"></span><span class="svs"><em>What follows</em>${[[0,'Recommended'],[1,'Way 1'],[2,'Way 2'],[3,'Way 3']].map(x=>`<button data-a="sview:${x[0]}" class="${x[0]?'':'on'}">${x[1]}</button>`).join('')}</span><button data-a="dev:l">Laptop</button><button data-a="dev:p">Phone</button></div>`);
- show(NARROW()||/phone/.test(location.hash)?'p':'l');addEventListener('resize',()=>{show(document.body.classList.contains('pho')?'p':'l')});const w=()=>ST.idle()?(window.warm=1):setTimeout(w,60);w()})();
+ show(NARROW()||/phone/.test(location.hash)?'p':'l');addEventListener('resize',()=>{show(document.body.classList.contains('pho')?'p':'l')});const w=()=>{if(!ST.idle())return setTimeout(w,60);if(!CUR.V.rdy){CUR.V.rdy=1;CUR.V.ready();return setTimeout(w,60)}window.warm=1};w()})();
 
 // typing in Find, and the keys: a day back and on, / to find, w this week, o open ground, p plant, 1 to 5 the question
 document.addEventListener('input',e=>{if(e.target.matches('.inp input'))$('.fnd',CUR.root).innerHTML=findRows(CUR.d,e.target.value)});

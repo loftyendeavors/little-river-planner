@@ -13,4 +13,5 @@ const PAINT=(()=>{const PADPX=30;
 if(typeof document=='undefined'){const PH_={};LOOK.setPhoto(k=>PH_[k]);onmessage=async e=>{const m=e.data;
  if(m.t=='init'){try{const f=new FontFace('IS',m.font,{weight:'400 700'});await f.load();self.fonts.add(f);await Promise.all(Object.entries(m.photos).map(async([k,b])=>{PH_[k]=await createImageBitmap(b)}));postMessage({t:'ready'})}catch(err){postMessage({t:'fail',err:''+err})}return}
  if(m.t=='plan'){PLA.length=0;m.PLA.forEach(p=>PLA.push(p));Object.assign(ROOMS,m.R);plansNew();return}
- const r=PAINT[m.t](m),b=r.c.transferToImageBitmap();postMessage({t:'pic',id:m.id,b,box:r.box},[b])}}
+ // a job that fails is said and passed over: the next one goes on
+ try{const r=PAINT[m.t](m),b=r.c.transferToImageBitmap();postMessage({t:'pic',id:m.id,b,box:r.box},[b])}catch(err){postMessage({t:'no',id:m.id,err:''+err})}}}
