@@ -219,8 +219,9 @@ def run(pw):
     # ── controls the card before it had ──
     pick("planting", ident)
     before = js("return plan()")
-    page.locator(f"{CARD} [data-hook='gc-worth']").click()
-    page.wait_for_timeout(300)
+    if not page.locator(cell("hw")).count():   # open already where the menu led to it
+        page.locator(f"{CARD} [data-hook='gc-worth']").click()
+        page.wait_for_timeout(300)
     typed = type_into("hw", 0)
     got = [js("return one(arg).hw", ident), changed(before, ident), steps() - undos]
     js("while (S.undo.length > arg) A.undo()", undos)
