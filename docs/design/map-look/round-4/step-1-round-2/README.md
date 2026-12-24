@@ -1,6 +1,6 @@
 # Step 1, second try: the clean bed with real rows
 
-December 24, 2026. **Sent to him; not answered yet.** `map-r4-1b-planted-bed.webp`. Front Field North, July 8.
+December 24, 2026. **Answered 10:24 am: "#2 is right direction, but ugly". Next: `../step-1-round-3`.** `map-r4-1b-planted-bed.webp`. Front Field North, July 8.
 
 His words on the first try (9:58 am): "hate the colors, look like cheap candyland. hate the illustrated crops display in beds. either show lines to represent amounts of crop lines or crop spacing when zoomed in (which is useful) or photos or names of the varieties. keep with that clean look like I was attracted to. 1 is the best of choices but still farm from perfect."
 
