@@ -63,7 +63,7 @@
     if (kind === 'plant') return C.H.openCalendar(p, anchor);
     const first = kind === 'pick', from = first ? x.r.first : x.out;
     const to = v => (first ? solve(p, n => ({ dtm: n, timingMode: 'manual' }), y => +y.r.first >= +E.s2d(v))
-      : root.LRFPanels.edit.picked(x.r, Math.max(1, E.dayDiff(E.s2d(v), x.r.first) + 1))[0]);
+      : root.LRFPanels.edit.picked(K.eng(), p, Math.max(1, E.dayDiff(E.s2d(v), x.r.first) + 1))[0]);
     const says = v => {
       const change = to(v), y = change && K.read(K.after(p, change));
       if (!y) return [h('p', 'That day cannot be worked out.')];
@@ -177,7 +177,7 @@
   function typedDays(x, field, raw) {
     const { dtm, picked } = root.LRFPanels.edit, text = String(raw).trim(), least = field === 'dtm' ? 1 : 0;
     if (text !== '' && !(Math.round(+text) >= least)) C.H.draw();
-    else typed(x, ...(field === 'dtm' ? dtm(x.p, text) : picked(x.r, text)));
+    else typed(x, ...(field === 'dtm' ? dtm(x.p, text) : picked(K.eng(), x.p, text)));
   }
   /** The line under the bed: its rows, spacings and drip lines; a tower's sites; containers. */
   function lieCells(x, y, bed) {
@@ -229,7 +229,7 @@
     return [plants];
   }
   function sizeCells(x) {
-    const r = x.r, e = K.eng(), soil = e.isSoilBed(r.b), shut = K.closed(x.p, r), w = K.worth(x.p, r), ownDays = x.p.hw != null && x.p.hw !== '' && !x.p.harvestEnd, picked = ownDays ? +x.p.hw : r.harvestDays, unit = w && w.unit && w.unit !== 'each' ? w.unit : 'piece';
+    const r = x.r, e = K.eng(), soil = e.isSoilBed(r.b), shut = K.closed(x.p, r), w = K.worth(x.p, r), none = x.p.hw != null && x.p.hw !== '' && +x.p.hw === 0 && !x.p.harvestEnd, picked = none ? 0 : r.harvestDays, unit = w && w.unit && w.unit !== 'each' ? w.unit : 'piece';
     return [
       soil ? K.cell('Length', `${num(r.physicalLength, 1)} ft`, { type: { value: Math.round(r.physicalLength * 10) / 10, set: v => typedLength(x, v) }, key: 'ft', title: `Of ${num(r.cap, 1)} ft. Press to change` }) : null,
       K.cell('Bed free', x.free ? day(x.free) : 'Stays', { off: true }), ...raised(x),

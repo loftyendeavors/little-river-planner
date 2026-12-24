@@ -152,7 +152,7 @@
     harvestDays: (x, q) => {
       const why = K.closed(x.p, x.r).out;
       if (why) return { say: `${why}.` };
-      return q.days > 0 ? { change: root.LRFPanels.edit.picked(x.r, q.days)[0], label: 'Change harvest days' } : null;
+      return q.days > 0 ? { change: root.LRFPanels.edit.picked(K.eng(), x.p, q.days)[0], label: 'Change harvest days' } : null;
     },
     dripOff: (x, q) => everyLineAt(x, q.inches),
     dripCount: (x, q) => lineCount(x, q.count),

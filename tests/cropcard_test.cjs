@@ -10,6 +10,8 @@
  *   6. A day whose work is recorded is not offered another day, by Scout's sentence or her notices (js/cardkit.js closed).
  *   7. What Scout tries (js/cardscout.js): drip places that can be laid, the year nearest the planting's own, no change that
  *      changes nothing, and no day the save would refuse.
+ *   8. The last picking chosen (js/panels.js edit.picked), on the farm given: it is the engine's last picking, and a harvest
+ *      already cut short is never given back whole.
  * usage: node cropcard_test.cjs <app-dir> <plan.json>
  */
 const path = require('path'), fs = require('fs');
@@ -92,7 +94,7 @@ const picks = [];   // harvests recorded (App.harvestEntries)
 const App = global.LRFApp = { state: { engine: null, sel: null }, on() {}, windowState: () => null, planYear: () => 2027, harvestEntries: () => picks };
 const said = d => (d ? `${d.getMonth() + 1}/${d.getDate()}` : '');
 global.LRFUI = { h: () => ({}), clear() {}, day: said, num: String, span: (a, b) => `${said(a)} to ${said(b)}`, dollars: String, plainDays: String, MONTHS: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] };
-global.LRFPanels = { edit: { picked: (r, n) => [{ hw: n, harvestMode: 'window' }, ''] } };   // the panel draws, so its own change is held by cropcard_check.py
+req('panels.js');   // for the changes it writes (LRFPanels.edit); nothing of it is drawn
 for (const file of ['cardkit.js', 'cardscout.js']) req(file);
 const K = global.LRFCardKit, Scout = global.LRFCardScout;
 /** A bed of 50 ft. Each planting: [id, goes in, days it holds the ground, from ft, to ft, more of its record]. The ground is held days, turnover in them. */
@@ -218,6 +220,34 @@ const asks = (text, x) => Scout.understand(text, x);
   // the bed rests from the day after B: the nearest days that clear the clash are in the rest, which the save refuses
   const rest = { restPeriods: [{ from: '2027-07-01', to: '2027-07-20' }] }, plan1 = bedOf([['B', '2027-05-01', 61], ['A', '2027-06-19', 12]], rest), a = K.read(plan1('A')), n = Scout.notice(a);
   check('a day Scout offers out of a clash is one the save takes, past the bed’s rest', !!n && !!n.change && !K.refused(a.p, K.after(a.p, n.change)), n);
+}
+
+// ── the last picking chosen, on the farm given: what the card writes, read by the engine ──
+{
+  const gives = (e, p) => {
+    const r = e.evaluate(p), y = e.yieldOf(p, r);
+    return { last: day(r.last), days: r.harvestDays, units: y ? y.units : 0 };
+  };
+  const choose = (e, p, days) => gives(e, K.after(p, LRFPanels.edit.picked(e, p, days)[0]));
+  const near = (a, b) => Math.abs(a - b) < 1e-6 * Math.max(1, b), on = (r, days) => day(E.addDays(r.first, days - 1));
+  const all = plan.plantings.map(p => ({ p, r: engine.calc(p) })).filter(x => x.r && !x.r.rack && x.r.harvestDays > 0 && !x.p.harvestEnd && engine.yieldOf(x.p, x.r));
+  const plain = x => engine.sellRule(x.p.cropId).pattern !== 'once';
+  const whole = all.find(x => plain(x) && x.r.harvestMode === 'window' && !x.r.frostCut && x.r.harvestDays >= 30 && !engine.openGround(x.r.g));
+  const frosted = all.filter(x => x.r.frostCut && x.r.harvestMode === 'window' && x.r.harvestDays > 6).sort((a, b) => b.r.harvestDays - a.r.harvestDays)[0];
+  check('the farm has a crop under cover picked for a month, and one the frost cuts short', !!whole && !!frosted);
+  if (whole && frosted) {
+    const w = whole.r, half = Math.round(w.harvestDays / 2), brought = { ...whole.p, harvestEnd: on(w, half) }, now = gives(engine, brought), less = choose(engine, brought, half - 2);
+    check('cut short by a last day of its own: two days sooner gives a little less, never the whole harvest', less.last === on(w, half - 2) && less.units < now.units && less.units > now.units * 0.8, { now, less, whole: gives(engine, whole.p) });
+    const f = frosted.r, cut = gives(engine, frosted.p), full = gives(engine, { ...frosted.p, harvestEnd: day(f.frostCut.planned) }), sooner = choose(engine, frosted.p, f.harvestDays - 5), past = choose(engine, frosted.p, f.harvestDays + 5);
+    check('cut short by the frost: five days sooner gives less, and is the last picking', sooner.last === on(f, f.harvestDays - 5) && sooner.units < cut.units, { cut, sooner });
+    check('and five days past the frost is the last picking, for no more than the whole harvest', past.last === on(f, f.harvestDays + 5) && past.units > cut.units && past.units <= full.units + 1e-6, { cut, past, full });
+    const sell = (plan.assumptions || {}).sell || {}, id = frosted.p.cropId;
+    const once = E.create({ ...plan, assumptions: { v: 1, crops: {}, varieties: {}, ...(plan.assumptions || {}), sell: { ...sell, [id]: { ...(sell[id] || {}), pattern: 'once' } } } }, Lib), all1 = gives(once, frosted.p);
+    const early = choose(once, frosted.p, f.harvestDays - 5), late = choose(once, frosted.p, f.harvestDays + 5);
+    check('a crop cleared in one day that the frost would cut stays whole, on the day chosen', near(early.units, all1.units) && near(late.units, all1.units) && early.last === on(f, f.harvestDays - 5) && late.last === on(f, f.harvestDays + 5), { all1, early, late });
+    const count = LRFPanels.edit.picked(engine, whole.p, w.harvestDays - 5)[0];
+    check('a crop picked whole for a count of days takes the new count, as before', count.hw === w.harvestDays - 5 && !count.harvestEnd && near(choose(engine, whole.p, w.harvestDays - 5).units, gives(engine, whole.p).units), count);
+  }
 }
 
 // random beds, one crop moved; the days and ground booked twice are counted here, pair by pair, not by the card or the engine's rule

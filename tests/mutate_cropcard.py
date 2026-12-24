@@ -1,7 +1,7 @@
-"""Fourteen deliberate faults for the crop card (#1123). Each is put into a copy of the app folder, and a line of its check that
+"""Fifteen deliberate faults for the crop card (#1123). Each is put into a copy of the app folder, and a line of its check that
 passed with no fault in it must fail: cropcard_test.cjs for the rules, cropcard_check.py for the card.
 usage: python3 -I mutate_cropcard.py <app> <scratch> <tests-dir> <plan.json> [all | list] [words…]     env FROM=, TO= to run a part
-all: a few seconds for each of the eight on the rules, about two minutes for each of the six on the card.
+all: a few seconds for each of the nine on the rules, about two minutes for each of the six on the card.
 """
 import json, os, shutil, subprocess, sys
 from pathlib import Path
@@ -16,6 +16,7 @@ FAULTS = [
  ("a spacing its share of the rows cannot stand on is taken, and it has the whole bed", "node", "js/cardkit.js", "return !!(q.bedLayout && was && was.layout && is && !is.layout);", "return false;"),
  ("a planting recorded in is offered another day by a sentence", "node", "js/cardscout.js", "return why ? { say: `${why}.` } : { change: { date: E.d2s(date) }, label: 'Change date' };", "return { change: { date: E.d2s(date) }, label: 'Change date' };"),
  ("a typed date is always in the plan's year", "node", "js/cardscout.js", "const near = [year, year - 1, year + 1].reduce(", "const near = [App.planYear()].reduce("),
+ ("a harvest the frost or a last day of its own cut short is given back whole by a new last picking", "node", "js/panels.js", "if (!cleared && (r.harvestMode === 'season' || p.harvestEnd || r.frostCut)) return [last, said];", "if (!cleared && r.harvestMode === 'season') return [last, said];"),
  ("a drip line moved also saves how many there are, which would change Water", "page", "js/cropcard.js", "if (!App.commit(label, BL.placeOps(T, at), { unchecked: true })) C.H.draw();", "if (!App.commit(label, BL.placeOps(T, at).map(o => ({ before: o.before, after: { ...o.after, tapeLines: at.length, tapeLinesAt: new Date().toISOString() } })), { unchecked: true })) C.H.draw();"),
  ("a pull into another crop is saved", "page", "js/cropcard.js", "if (!no) return false;\n    const nearer", "if (no !== 0) return false;\n    const nearer"),
  ("a pressed bed shows its first planting whatever the map's day", "page", "js/cropcard.js", "const inIt = all.find(q => +q.from <= d && d < +(q.free || 1e15));", "const inIt = all[0];"),
