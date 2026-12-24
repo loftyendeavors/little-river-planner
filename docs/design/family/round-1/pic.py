@@ -7,7 +7,7 @@ N={'nursery':1,'houses':2,'crops':3,'harvest':4,'timeline':5,'orders':6}
 def html(p):
     ph={os.path.basename(f)[:-5]:b64(f) for f in glob.glob('../../all-together/kit/ph/*.webp')};cut={os.path.basename(f)[:-5]:b64(f) for f in glob.glob('pics/*.webp')}
     font='@font-face{font-family:BG;font-weight:200 800;font-stretch:75% 100%;src:url('+b64('../../../../fonts/bricolage-grotesque-latin-standard-normal.woff2','font/woff2')+')}'
-    farm=rd('farm/farm.js');js='\n'.join(rd(f) for f in ['farm/geo.js','season.js','lib.js','trays.js','beds.js',p+'.js'])
+    farm=rd('farm/farm.js')+rd('farm/ffn.js');js='\n'.join(rd(f) for f in ['farm/geo.js','season.js','lib.js','trays.js','beds.js',p+'.js'])
     return f'<!DOCTYPE html><meta charset="utf-8"><style>{font}{rd("lib.css")}{rd(p+".css") if os.path.exists(p+".css") else ""}</style><body></body><script>const PH={json.dumps(ph)},CUT={json.dumps(cut)};\n{farm}\n</script><script>{js}\n(async()=>{{await Promise.all([300,400,500,640,700,760,800].map(w=>document.fonts.load(w+" 20px BG")));document.body.innerHTML=PAGE();paintAll();await Promise.all([...document.images].map(i=>i.decode().catch(()=>0)));window.done=1}})()</script>'
 async def main(p,sc):
     async with async_playwright() as w:
