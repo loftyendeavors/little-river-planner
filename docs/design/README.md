@@ -10,7 +10,8 @@ December 23, 2026, 8:40 pm. One line a part, so nothing is lost between chats. "
 | Loose ends, Find, Undo and Redo, short messages, What changed, Features, "?" | the same | Being drawn | His word |
 | Scout: her one place, her bar, taking him through the day | `library/scout-guide-2/` | Kept, in two steps (#1277, #1256) | Step 2 after the home page |
 | Scout and Autopilot in every page | `library/rating-board-3/round-3/sa.webp` | Drawn | His word |
-| Phone layout and bottom bar | branch `design/phone-layout-round-6` | Being drawn; round 5 "much improved" but he could not try it | He tries it on his phone |
+| Motion, laptop and phone | branch `design/motion-round-1` | Being drawn, moving (his word, 8:35 pm: "intelligent motion and animation throughout the app") | His word |
+| Phone layout and bottom bar | branch `design/phone-layout-round-6` | Round 6 drawn, with a page to press; round 5 was "much improved" but he could not try it | He tries it on his phone |
 | Starting: no plan yet, a new plan, sign-in, a friend's farm | a new grower's start with Scout is kept (Dec 22) | The screens before it not started | Last round |
 
 ## Seeing and changing the plan
