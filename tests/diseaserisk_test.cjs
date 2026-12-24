@@ -119,6 +119,60 @@ const H14 = [18, 19, 20, 21, 22, 23, 0, 1, 2, 3, 4, 5, 6, 7];
     eq(r2.days[0].effectiveWetHours, r1.days[0].effectiveWetHours);
   });
 
+  await run('nights not read are gaps: Septoria is not Low on them, and the graphs do not draw them as dry', () => {
+    // one good night and nothing since planting: the season's points are not known (the full record says 9 in seven nights)
+    const s1 = byId(tA('2026-08-21', { history: hA.filter(d => d.date === '2026-08-21') }))['tomato-septoria'];
+    eq(s1.level, 'No reading'); eq(s1.figure.value, null); ok(s1.missing.some(m => m.includes('142 of 143 nights')));
+    // counting has started; the six nights before are silent and tonight is dry
+    const dry = hA.find(d => d.date > '2026-08-27' && d.septoriaPoints === 0).date, wk = DW._util.addIsoDays(dry, -6);
+    const s2 = byId(tA(dry, { history: hA.filter(d => d.date < wk || d.date === dry) }))['tomato-septoria'];
+    eq(s2.level, 'No reading'); ok(s2.missing.some(m => m.includes(`${wk} to ${DW._util.addIsoDays(dry, -1)}`)));
+    deep(s2.series.points.slice(-2).map(p => p.sevenDayPoints), [null, 0]); eq(s2.series.points.at(-1).nightsNotRead, 6);
+    // Medium already reached on the points that were read stands, and the gap is named
+    const s3 = byId(tA('2026-08-21', { history: hA.filter(d => d.date !== '2026-08-20') }))['tomato-septoria'];
+    eq(s3.level, 'Medium'); ok(s3.figure.label.startsWith('at least ')); ok(s3.missing.some(m => m.includes('2026-08-20')));
+    // a week silent in spring: not known whether counting has begun, but seven dry nights are Low on either side of it
+    const gone = d => d.date >= '2026-05-01' && d.date <= '2026-05-20', may = d => byId(tA(d, { history: hA.filter(x => !gone(x)) }))['tomato-septoria'];
+    eq(may('2026-07-22').level, 'No reading'); eq(may('2026-07-05').level, 'Low'); eq(may('2026-07-05').figure.label, '1 in seven nights');
+    // the four silent nights of June 2026 are named, and do not take the count away
+    ok(byId(tA('2026-07-22'))['tomato-septoria'].missing.some(m => m.includes('4 of 113 nights') && m.includes('2026-06-08 to 2026-06-11')));
+    // no sensor, silent and half-read nights in the 14-night graph
+    const no = DR.summarizeDay('House A', '2026-08-19', mkN('2026-08-19', H14.map(h => [h, 64, 0]))), half = DR.summarizeDay('House A', '2026-08-18', mkN('2026-08-18', H14.slice(0, 6).map(h => [h, 64, 70])));
+    deep([no.effectiveWetHours, no.wetHours, no.grayMoldEffectiveWetHours, no.rh85Hours, no.septoriaPoints], [null, null, null, null, null]);
+    const g = byId(tA('2026-08-21', { history: [no, DR.summarizeDay('House A', '2026-08-20', []), half, hA.find(d => d.date === '2026-08-21')] }));
+    deep(g['tomato-gray-mold'].series.nights.slice(-4), [{ date: '2026-08-18', value: 0, incomplete: true }, { date: '2026-08-19', value: null, incomplete: false }, { date: '2026-08-20', value: null, incomplete: false }, { date: '2026-08-21', value: 12.5, incomplete: false }]);
+    // the five-night run says where it stopped for want of a reading, and a silent night has no run
+    const al = tA('2026-08-21', { history: hA.filter(d => d.date !== '2026-08-18') }).leafMoldAlert;
+    eq(al.streakNights, 3); eq(al.stoppedAtUnread, '2026-08-18'); eq(tA('2026-06-09').leafMoldAlert.streakNights, null);
+  });
+
+  await run('House A leaf mold by garden id, and every sentence agrees with its figure', () => {
+    const lm = (place, x) => byId(DR.threatsFor(place, '2026-08-21', { crops: ['tomato'], planted: '2026-04-01', history: hA, ...x }))['tomato-leaf-mold'];
+    for (const place of ['g-house-a', { id: 'a', name: 'House A' }, 'House A']) eq(lm(place).level, 'High');
+    const syn = h => hA.map(d => ({ ...d, dayDampHours: h, grayMoldEffectiveWetHours: 6 })), b = lm('House B', { history: syn(12) });
+    eq(b.level, 'Weather suits it, none near'); ok(/over the line/i.test(b.sentence)); eq(/below/i.test(b.sentence), false);
+    ok(/below/i.test(lm('House B', { history: syn(3) }).sentence)); ok(/building/i.test(lm('House B', { history: syn(8) }).sentence));
+    // gray mold found here lifts a 6-hour night to High; the sentence still says it was borderline
+    const gm = byId(tA('2026-08-21', { history: syn(8), finds: { 'gray-mold': true } }))['tomato-gray-mold'];
+    eq(gm.level, 'High'); ok(/borderline/i.test(gm.sentence));
+  });
+
+  await run('a finished day is kept for the options it was worked out with, and a silent one is read again', async () => {
+    const cache = DR.createDayCache(mkS(), 'test.key'), nowMs = DW._util.localToUtcMs('2026-08-05', 15, 'America/New_York');
+    const fetchDay = async d => Array.from({ length: 24 }, (_, h) => ({ date: d, hour: h, tempF: 64, rh: h >= 21 || h <= 6 ? 91 : 83 }));
+    const one = async (house, x) => { const r = await DR.loadHistory(house, '2026-08-01', '2026-08-01', fetchDay, { cache, nowMs, ...x }); return [r.cachedDates.length, r.days[0].effectiveWetHours, r.days[0].dayDampHours]; };
+    const plain = await one('House A', {});
+    deep(await one('House A', {}), [1, plain[1], plain[2]]);
+    const sh = await one('House A', { rhShiftPct: 4 });
+    eq(sh[0], 0); ok(sh[1] > plain[1] && sh[2] > plain[2]);
+    const hs = { id: 'House A', name: 'House A' };
+    for (const [h, x] of [[hs, { preset: 'singleGlass' }], [{ ...hs, cover: 'glass' }, {}], [hs, { offsets: { nightF: 5 } }], [hs, { sunsetHour: 17, sunriseHour: 7 }], [hs, { timeZone: 'America/Chicago' }]]) {
+      await one('House A', {}); eq((await one(h, x))[0], 0, JSON.stringify([h, x]));
+    }
+    await DR.loadHistory('House C', '2026-08-01', '2026-08-01', async () => [], { cache, nowMs });
+    eq(cache.has('House C', '2026-08-01'), false);
+  });
+
   await run('made-up farm integration via farmcore and Houses.day() shape', () => {
     const feb = DR.threatsFor('g-house-a', '2027-02-15', { engine: eng });
     eq(feb.status, 'no-crop'); eq(feb.threats.length, 0);

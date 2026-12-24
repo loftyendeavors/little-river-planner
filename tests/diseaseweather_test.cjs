@@ -651,6 +651,14 @@ t('cucumber house and tomato house answer differently on the same night, with te
   assert.strictEqual(riskBy(cC1, 'cucumber-downy-mildew').metrics.neededHours, 12);
   assert.strictEqual(riskBy(cC1, 'cucumber-downy-mildew').level, 'watch');
   assert.strictEqual(riskBy(cC2, 'cucumber-downy-mildew').level, 'bad');
+  // Three wet hours at 70 F meet the 2 h window; seven more at 54 F (mean 58.8 F, 12 h bar) don't take it back
+  const mix = NIGHT_1_TABLE.map(x => [...x]);
+  for (let i = 2; i <= 11; i++) { mix[i][2] = i <= 4 ? 70.0 : 54.0; mix[i][3] = 96; }
+  const cMix = riskBy(jB(toHoursReadings(mix, '2027-05-10')), 'cucumber-downy-mildew');
+  assert.strictEqual(cMix.level, 'bad'); assert.strictEqual(cMix.metrics.neededHours, 2); assert.strictEqual(cMix.metrics.countedHours, 3); assert.strictEqual(cMix.metrics.countedFromF, 68);
+  // Warm hours that are only MAYBE never make it bad, however many cool hours were wet
+  for (let i = 2; i <= 6; i++) { mix[i][2] = 70.0; mix[i][3] = 91; }
+  assert.strictEqual(riskBy(jB(toHoursReadings(mix, '2027-05-10')), 'cucumber-downy-mildew').level, 'watch');
 
   // (b) Warm 79 F wet night (6 WET hours at 79 F): Cucumber DM active (50–81 F) -> Bad; Tomato gray mold inactive (> 77 F) -> Safe
   const warmWet = NIGHT_1_TABLE.map(r => [...r]);
@@ -817,6 +825,9 @@ t('three-way comparison runs rh85_4h, rh90_4h, and wet_hours on the same reading
   assert.strictEqual(m5.rh85_4h.spokenNights, 6); assert.strictEqual(m5.rh90_4h.spokenNights, 2); assert.strictEqual(m5.wet_hours.spokenNights, 1);
   assert.strictEqual(m6.nights, 6); assert.strictEqual(m6.validNights, 5); assert.strictEqual(m6.skippedNights, 1);
   assert.strictEqual(m6.rh85_4h.spokenNights, 5); assert.strictEqual(m6.rh90_4h.spokenNights, 0); assert.strictEqual(m6.wet_hours.spokenNights, 1);
+  // A night with 5 of its 15 hours read, and those either side of a gap, is skipped, not counted as a quiet one
+  const holes = DW.compareMethods([{ date: '2027-05-01', readings: toHoursReadings(NIGHT_1_TABLE, '2027-05-01').filter((_, i) => i < 3 || i > 12) }], { house: 'House A', crops: ['tomato'] });
+  assert.strictEqual(holes.nights[0].wet_hours.status, 'incomplete'); assert.strictEqual(holes.totals.validNights, 0); assert.strictEqual(holes.totals.skippedNights, 1);
   assert.strictEqual(cmp.totals.rh85_4h.spokenNights, 11); assert.strictEqual(cmp.totals.rh90_4h.spokenNights, 2); assert.strictEqual(cmp.totals.wet_hours.spokenNights, 2);
 });
 

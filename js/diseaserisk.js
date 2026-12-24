@@ -96,6 +96,8 @@
       firstSeasonPoints: setting(35, 'points', 'sourced', ['fast-1978', 'rut-tomcast', 'uconn-eb'], '35-pt gate (Madden 1978).'),
       minDaysInField: setting(35, 'days', 'sourced', ['fast-1978'], '5 weeks in field (Madden 1978).'),
       rollingWindowDays: setting(7, 'days', 'sourced', ['fast-1978', 'plant-dis-1986'], '7-night rolling CS.'),
+      maxNightPoints: setting(4, 'points', 'sourced', ['fast-1978'], 'Most one night can give (Table 1): what a night not read may hide.'),
+      maxUnreadSeasonShare: setting(0.05, 'share', 'starting', ['owner'], 'Up to 1 night in 20 since planting not read: the season count stands, gap named.'),
       highSevenDayPoints: setting(null, 'points', 'starting', ['fast-1978', 'plant-dis-1986'], 'Null: Madden 1978 uses >= (CS >= 14 or >= 11); High line held open (#1206).'),
       mediumSevenDayPoints: setting(6, 'points', 'starting', ['owner'], '>= 6 Medium; <= 5 Low.')
     },
@@ -222,6 +224,16 @@
     return flattenReadings(input);
   }
 
+  /* What a day's summary rests on besides its readings: the time zone, the night's hours, the leaf offsets and the humidity
+   * shift. A kept day is used again only for the same ones (#1206). */
+  function summaryBasis(house, date, options) {
+    const cfg = options || {};
+    const tz = tzOf(cfg);
+    const sun = sunHours(date, { ...cfg, timeZone: tz });
+    const o = DW.resolveOffsets(cfg.preset || (house && typeof house === 'object' ? house : null) || 'doublePolyHaf', cfg.offsets);
+    return [tz, sun.sunriseHour, sun.sunsetHour, o.duskF, o.nightF, o.sunriseWarmingF, o.sunriseFlatF, o.dayF, finite(cfg.rhShiftPct) ? cfg.rhShiftPct : 0].join('|');
+  }
+
   /* ---------- Pure-weather daily summary (safe to cache per finished day) ---------- */
   function summarizeDay(house, date, readings, options) {
     const cfg = options || {};
@@ -283,7 +295,9 @@
     const missing = finite(dq.missingHours) ? dq.missingHours : expected;
     const halfMissing = expected > 0 && missing >= expected * SETTINGS.coverage.maxMissingShare.value - EPS;
     const noHumiditySensor = night.status === 'no-humidity-sensor';
-    const sensorSilent = night.status === 'sensor-silent' && observed === 0;
+    const sensorSilent = !noHumiditySensor && observed === 0;
+    const notRead = noHumiditySensor || sensorSilent;
+    const ifRead = v => (notRead ? null : v);
     const nightStatus = noHumiditySensor ? 'no-humidity-sensor' : sensorSilent ? 'sensor-silent' : halfMissing ? 'half-missing' : missing > 0 ? 'partial' : 'ok';
     const hours = night.hours || [];
     const gmCounts = DW.countInTempWindow(hours, SETTINGS.grayMold.tempRangeF.value);
@@ -299,20 +313,20 @@
     };
     const nTemps = hours.filter(h => !h.missing && finite(h.tempF)).map(h => h.tempF);
     return {
-      v: CACHE_VERSION, date, sunriseHour: sun.sunriseHour, sunsetHour: sun.sunsetHour,
+      v: CACHE_VERSION, basis: summaryBasis(house, date, cfg), date, sunriseHour: sun.sunriseHour, sunsetHour: sun.sunsetHour,
       nightStatus, noHumiditySensor, halfMissing,
       nightExpectedHours: expected, nightObservedHours: observed, nightMissingHours: missing,
       nightMissingSlots: dq.missingSlots || [], nightMissingNote: dq.missingNote || null, sensorNote: night.sensorNote || null,
-      wetHours: nc.wetHours || 0, maybeHours: nc.maybeHours || 0, evapLagHours: nc.evapLagHours || 0,
-      effectiveWetHours: effWet, maxContinuousWetHours: nc.maxContinuousWetHours || 0, rh85Hours: lmCounts.rh85Hours,
-      leafMoldNightQualifies: !noHumiditySensor && !sensorSilent && lmCounts.rh85Hours >= SETTINGS.leafMold.alertNightMinHours.value,
-      grayMoldEffectiveWetHours: gmCounts.effectiveWetHours, grayMoldWetHours: gmCounts.wetHours,
-      flowerGrayMoldWetHours: flCounts.effectiveWetHours, meanWetTempF,
-      septoriaPoints: noHumiditySensor || sensorSilent ? null : septoriaDailyPoints(effWet, meanWetTempF),
-      cucumberDowny: pickR('cucumber-downy-mildew', ['effectiveWetHours', 'wetHours', 'meanWetTempF', 'neededHours', 'watchHours']),
+      wetHours: ifRead(nc.wetHours || 0), maybeHours: ifRead(nc.maybeHours || 0), evapLagHours: ifRead(nc.evapLagHours || 0),
+      effectiveWetHours: ifRead(effWet), maxContinuousWetHours: ifRead(nc.maxContinuousWetHours || 0), rh85Hours: ifRead(lmCounts.rh85Hours),
+      leafMoldNightQualifies: !notRead && lmCounts.rh85Hours >= SETTINGS.leafMold.alertNightMinHours.value,
+      grayMoldEffectiveWetHours: ifRead(gmCounts.effectiveWetHours), grayMoldWetHours: ifRead(gmCounts.wetHours),
+      flowerGrayMoldWetHours: ifRead(flCounts.effectiveWetHours), meanWetTempF,
+      septoriaPoints: ifRead(septoriaDailyPoints(effWet, meanWetTempF)),
+      cucumberDowny: pickR('cucumber-downy-mildew', ['effectiveWetHours', 'wetHours', 'meanWetTempF', 'neededHours', 'watchHours', 'countedHours', 'countedFromF']),
       basilDowny: pickR('basil-downy-mildew', ['effectiveWetHours', 'maxContinuousWetHours', 'darkSporulationHours', 'darkSporulationWatchHours']),
       lettuceDowny: pickR('lettuce-downy-mildew', ['wetHours', 'effectiveWetHours', 'postSunriseWetHours']),
-      dayObservedTempHours, dayObservedRhHours, dayDampRaw, dayDampHours, dayWarmHours,
+      dayObservedTempHours, dayObservedRhHours, dayDampRaw, dayDampHours, dayWarmHours: dayObservedTempHours ? dayWarmHours : null,
       dayMinTempF: dayMinTempF === null ? null : round(dayMinTempF, 1), dayMaxTempF: dayMaxTempF === null ? null : round(dayMaxTempF, 1),
       nightMinTempF: nTemps.length ? round(Math.min(...nTemps), 1) : null, nightMaxTempF: nTemps.length ? round(Math.max(...nTemps), 1) : null
     };
@@ -335,11 +349,11 @@
     const keyOf = (id, d) => `${pre}:${String(id || 'house')}:${d}`;
     return {
       prefix: pre,
-      get(id, d) {
+      get(id, d, basis) {
         const k = keyOf(id, d);
         try {
           const p = hasWeb ? JSON.parse(storage.getItem(k) || 'null') : mem.get(k);
-          return p && p.v === CACHE_VERSION ? p : null;
+          return p && p.v === CACHE_VERSION && (basis === undefined || p.basis === basis) ? p : null;
         } catch {
           return null;
         }
@@ -445,7 +459,7 @@
     for (const d of dateRange(fromDate, toDate)) {
       const finished = isDayFinished(d, nowMs, cfg);
       if (cache && finished) {
-        const hit = cache.get(houseId, d);
+        const hit = cache.get(houseId, d, summaryBasis(house, d, cfg));
         if (hit) {
           cachedDates.push(d);
           days.push(hit);
@@ -455,7 +469,9 @@
       const curRaw = await readRaw(d);
       const nextRaw = await readRaw(addIsoDays(d, 1));
       const summary = summarizeDay(house, d, [...flattenAll(curRaw), ...flattenAll(nextRaw)], cfg);
-      if (cache && finished && curRaw !== null && curRaw !== undefined && nextRaw !== null && nextRaw !== undefined) {
+      // a silent night is read again next time: its readings may only have been late
+      const answered = curRaw !== null && curRaw !== undefined && nextRaw !== null && nextRaw !== undefined && summary.nightStatus !== 'sensor-silent';
+      if (cache && finished && answered) {
         cache.set(houseId, d, summary);
       }
       days.push(summary);
@@ -589,63 +605,84 @@
     return { avg: vals.length >= SETTINGS.leafMold.minValidDaysInWindow.value ? round(vals.reduce((a, b) => a + b, 0) / vals.length, 2) : null, validDays: vals.length, windowDays: win };
   }
 
+  const nightNotRead = s => !s || s.noHumiditySensor === true || s.nightStatus === 'sensor-silent';
+
+  /* Nights running, counted back from this one. A night not read ends the run, as one with no reading and not as a dry one. */
   function leafMoldFiveNightAlert(dayMap, date) {
-    let streak = 0;
     const today = dayMap.get(date);
-    if (today && today.leafMoldNightQualifies) {
-      streak = 1;
-      for (let i = 1; i <= 180; i++) {
-        const prev = dayMap.get(addIsoDays(date, -i));
-        if (prev && prev.leafMoldNightQualifies) {
-          streak += 1;
-        } else {
-          break;
-        }
-      }
+    const unknown = s => nightNotRead(s) || (s.halfMissing && !s.leafMoldNightQualifies);
+    let streak = 0;
+    let d = date;
+    while (streak < 180 && dayMap.has(d) && dayMap.get(d).leafMoldNightQualifies) {
+      streak += 1;
+      d = addIsoDays(d, -1);
     }
     const bar = SETTINGS.leafMold.alertConsecutiveNights.value;
     const active = streak >= bar;
     return {
-      streakNights: streak, active, alertDue: active && (streak - bar) % SETTINGS.leafMold.alertReminderDays.value === 0,
-      nightRh85Hours: today ? today.rh85Hours : 0,
+      streakNights: unknown(today) ? null : streak, active, alertDue: active && (streak - bar) % SETTINGS.leafMold.alertReminderDays.value === 0,
+      stoppedAtUnread: unknown(dayMap.get(d)) ? d : null,
+      nightRh85Hours: today ? today.rh85Hours : null,
       rule: `${SETTINGS.leafMold.alertNightMinHours.value} h >= ${SETTINGS.leafMold.dampMinRhPct.value}% RH, ${bar} nights (#1018)`
     };
   }
 
+  /* Points by the night since planting. A night not read, or half of it, is a gap: its points are not known, so the sums are the
+   * least they can be, and seasonGap and weekGap are the most the gaps could add. */
   function computeSeptoriaSeries(dayMap, plantedDate, date) {
+    const sept = {
+      planted: null, seasonPoints: null, sevenDayPoints: null, tonightPoints: 0, tonightGap: 0, daysInField: null, countingStarted: false,
+      firstCountDate: null, nights: 0, unread: [], unreadWeek: [], seasonGap: 0, weekGap: 0, weekSeries: []
+    };
     if (!isIsoDate(plantedDate)) {
-      return { planted: null, seasonPoints: null, sevenDayPoints: null, tonightPoints: 0, daysInField: null, countingStarted: false, firstCountDate: null, weekSeries: [] };
+      return sept;
     }
     const firstBar = SETTINGS.septoria.firstSeasonPoints.value;
     const minDays = SETTINGS.septoria.minDaysInField.value;
     const win = SETTINGS.septoria.rollingWindowDays.value;
-    const allDates = dateRange(plantedDate, date);
-    let seasonTotal = 0;
-    let firstCountDate = null;
+    const most = SETTINGS.septoria.maxNightPoints.value;
+    const sum = (list, k) => list.reduce((a, n) => a + n[k], 0);
     const daily = [];
-    const weekSeries = [];
-    for (let i = 0; i < allDates.length; i++) {
-      const d = allDates[i];
+    let week = [];
+    Object.assign(sept, { planted: plantedDate, seasonPoints: 0, sevenDayPoints: 0, daysInField: 0 });
+    for (const d of dateRange(plantedDate, date)) {
       const s = dayMap.get(d);
-      const pts = s && finite(s.septoriaPoints) ? s.septoriaPoints : 0;
-      seasonTotal += pts;
-      daily.push({ date: d, points: pts });
-      let w7 = 0;
-      for (let j = Math.max(0, i - (win - 1)); j <= i; j++) {
-        w7 += daily[j].points;
+      const read = Boolean(s) && finite(s.septoriaPoints);
+      const points = read ? s.septoriaPoints : 0;
+      const gap = read && !s.halfMissing ? 0 : Math.max(0, most - points);
+      daily.push({ date: d, points, gap, whole: read && !s.halfMissing });
+      week = daily.slice(-win);
+      sept.seasonPoints += points;
+      sept.seasonGap += gap;
+      sept.daysInField = isoDayDiff(plantedDate, d);
+      if (!sept.firstCountDate && sept.seasonPoints >= firstBar && sept.daysInField >= minDays) {
+        sept.firstCountDate = d;
       }
-      const daysInField = isoDayDiff(plantedDate, d);
-      if (!firstCountDate && seasonTotal >= firstBar && daysInField >= minDays) {
-        firstCountDate = d;
-      }
-      weekSeries.push({ date: d, sevenDayPoints: w7, seasonPoints: seasonTotal, daysInField });
+      sept.weekSeries.push({ date: d, sevenDayPoints: read ? sum(week, 'points') : null, seasonPoints: sept.seasonPoints, daysInField: sept.daysInField, nightsNotRead: week.filter(n => !n.whole).length });
     }
-    const last = weekSeries.length ? weekSeries[weekSeries.length - 1] : { sevenDayPoints: 0, seasonPoints: 0, daysInField: 0 };
-    return {
-      planted: plantedDate, seasonPoints: last.seasonPoints, sevenDayPoints: last.sevenDayPoints,
-      tonightPoints: daily.length ? daily[daily.length - 1].points : 0, daysInField: last.daysInField,
-      countingStarted: firstCountDate !== null, firstCountDate, weekSeries
-    };
+    if (daily.length) {
+      const tonight = daily[daily.length - 1];
+      const datesOf = list => list.filter(n => !n.whole).map(n => n.date);
+      Object.assign(sept, { tonightPoints: tonight.points, tonightGap: tonight.gap, sevenDayPoints: sum(week, 'points'), weekGap: sum(week, 'gap'), unread: datesOf(daily), unreadWeek: datesOf(week) });
+    }
+    sept.nights = daily.length;
+    sept.countingStarted = sept.firstCountDate !== null;
+    return sept;
+  }
+
+  /* "2026-06-08 to 2026-06-11, 2026-07-02": the last three spells, and how many before them */
+  function spansText(dates) {
+    const spans = [];
+    for (const d of dates) {
+      const last = spans[spans.length - 1];
+      if (last && addIsoDays(last[1], 1) === d) {
+        last[1] = d;
+      } else {
+        spans.push([d, d]);
+      }
+    }
+    const shown = spans.slice(-3).map(([a, b]) => (a === b ? a : `${a} to ${b}`)).join(', ');
+    return spans.length > 3 ? `${shown} and ${spans.length - 3} earlier` : shown;
   }
 
   function isReportedNear(reports, id, date) {
@@ -712,13 +749,14 @@
     }
 
     const today = dayMap.get(date) || null;
-    const noReading = !today || today.noHumiditySensor || today.nightStatus === 'sensor-silent';
+    const noReading = nightNotRead(today);
     const halfMissing = Boolean(today && today.halfMissing);
     const partialMissing = Boolean(today && today.nightMissingHours > 0);
     const finds = cfg.finds || {};
     const reports = cfg.reports || {};
     const lastYear = cfg.lastYear || {};
-    const isHouseA = /house\s*a|^a$|^g-house-a$/i.test(`${houseId} ${houseName}`);
+    const garden = cfg.engine && cfg.engine.plan && (cfg.engine.plan.gardens || []).find(g => g.id === (cfg.gardenId || houseId));
+    const isHouseA = [houseId, houseName, cfg.gardenId, garden && garden.name].some(v => /(^|[\s-])house[\s-]*a$|^a$/i.test(String(v || '').trim()));
     const threats = [];
     let topLeafMoldAlert = null;
 
@@ -728,10 +766,11 @@
     const WAIT_NEAR = act('wait', 'Nothing to do until it is near', 'Turns High once reported in MA, RI, CT, or Long Island.');
     const DEHUM_PANEL = act('panel', 'Turn on Dehumidify, nights', 'Planner cannot send Dehumidify; set at controller panel.', { kind: 'dehumidify', targetTempF: 65, startHour: 21, endHour: 9 });
     const NO_LINE = 'No published hours; not Low.';
+    const whereTx = { 'found-here': 'and it is here', near: 'and it is near', 'here-last-year': 'here last year', 'not-near': 'none near' };
     const recentNights = field => Array.from({ length: 14 }, (_, i) => {
       const d = addIsoDays(date, i - 13);
       const s = dayMap.get(d);
-      return { date: d, value: s && finite(s[field]) ? s[field] : null };
+      return { date: d, value: !nightNotRead(s) && finite(s[field]) ? s[field] : null, incomplete: Boolean(s && s.halfMissing && !nightNotRead(s)) };
     });
     const withMiss = base => {
       const out = [...base];
@@ -749,9 +788,10 @@
       if (!stepSim) {
         return null;
       }
-      const aNo = stepSim.after.noHumiditySensor || stepSim.after.nightStatus === 'sensor-silent';
-      const aLvl = combineLevel(nightState(aNo, stepSim.after.halfMissing, aSuits, aPartly), about);
-      return { applied: true, moved: aFig !== bFig || aLvl.level !== bLvl, beforeLevel: bLvl, afterLevel: aLvl.level, beforeFigure: bFig, afterFigure: aFig, sentence: msg(aFig, aLvl.level) };
+      const aSt = nightState(nightNotRead(stepSim.after), stepSim.after.halfMissing, aSuits, aPartly);
+      const aLvl = combineLevel(aSt, about);
+      const shown = aSt === 'no-reading' ? null : aFig;
+      return { applied: true, moved: shown !== bFig || aLvl.level !== bLvl, beforeLevel: bLvl, afterLevel: aLvl.level, beforeFigure: bFig, afterFigure: shown, sentence: shown === null ? NO_RD_TX : msg(shown, aLvl.level) };
     };
     const pushWeekly = (id, crops, o) => {
       const f = isFoundHere(finds, o.ids);
@@ -779,11 +819,11 @@
     const pushNight = (id, crops, o) => {
       const st = nightState(noReading || o.noData, halfMissing, o.suits, o.partly);
       const lv = combineLevel(st, o.aboutState);
-      const stp = stepSim && o.hasAfter !== false ? nightStep(lv.level, o.val, o.aboutState, o.aVal, o.aSuits, o.aPartly, o.stepMsg || ((v, l) => `Drops to ${v} wet h (${l}).`)) : null;
+      const stp = stepSim && o.hasAfter !== false ? nightStep(lv.level, st === 'no-reading' ? null : o.val, o.aboutState, o.aVal, o.aSuits, o.aPartly, o.stepMsg || ((v, l) => `Drops to ${v} wet h (${l}).`)) : null;
       push(id, crops, {
         threatIds: o.ids, name: o.name, level: lv.level, tone: lv.tone,
         figure: fig(st === 'no-reading', o.val, o.unit || 'wet hours', o.figLabel || `${o.val} wet hours`, st === 'no-reading' ? (o.noRdExtra || {}) : (o.extra || {})),
-        sentence: st === 'no-reading' ? NO_RD_TX : o.msg(st, lv.level),
+        sentence: st === 'no-reading' ? NO_RD_TX : o.msg(st),
         answers: ans(crops, st === 'no-reading' ? NO_RD_TX : o.wx, st, o.about, o.aboutState, o.def, o.next),
         lookDate: o.lookDate, lookFor: o.look,
         series: { kind: o.sKind || 'nightbars', ...(o.sExtra || {}), nights: recentNights(o.field), afterTonight: stp ? stp.afterFigure : null },
@@ -814,7 +854,7 @@
         aVal: gmA, aSuits: Boolean(stepSim && gmA >= gmH - EPS), aPartly: Boolean(stepSim && gmA >= gmM - EPS),
         stepMsg: (v, lv) => lv === 'Low' ? `At ${stepSim.step.targetTempF || 72} °F, too short (${v} h).` : `Drops to ${v} wet h (${lv}).`,
         extra: { nominalWetHours: gmNom }, noRdExtra: { nominalWetHours: null },
-        msg: (_, lv) => lv === 'High' ? 'Long enough tonight for gray mold.' : lv === 'Medium' ? 'Borderline wet night.' : 'Too short tonight.',
+        msg: st => st === 'suits' ? 'Long enough tonight for gray mold.' : st === 'partly' ? 'Borderline wet night.' : 'Too short tonight.',
         wx: `${gmEff} wet h at 55–75 °F (${gmNom} nominal; High ${gmH} h, Med ${gmM} h).`,
         def: ['Fresh cuts open ~24 h'], next: `Shows 3–5 d (${addIsoDays(date, 3)}–${addIsoDays(date, 5)}).`,
         lookDate: addIsoDays(date, 3), look: { places: ['tomato:cut', 'tomato:truss'], notes: ['Cut stems: gray fuzz', 'Old flowers/fruit ends'] },
@@ -838,7 +878,7 @@
         return { date: d, avg: rollingLeafMold(dayMap, d).avg };
       });
       let lmStep = null;
-      if (stepSim && lmRoll.avg !== null && !stepSim.base.noHumiditySensor && stepSim.base.nightStatus !== 'sensor-silent') {
+      if (stepSim && lmRoll.avg !== null && !nightNotRead(stepSim.base)) {
         const last7 = Array.from({ length: 7 }, (_, i) => dayMap.get(addIsoDays(date, i - 6))).filter(s => s && finite(s.dayDampHours)).map(s => s.dayDampHours);
         const cut = Math.max(0, stepSim.base.rh85Hours - stepSim.after.rh85Hours);
         const asIsDay = last7.length ? last7.reduce((a, b) => a + b, 0) / last7.length : lmRoll.avg;
@@ -856,12 +896,18 @@
       } else if (partialMissing && today.nightMissingNote) {
         lmMiss.unshift(today.nightMissingNote);
       }
+      if (lmRoll.avg !== null && lmRoll.validDays < lmRoll.windowDays) {
+        lmMiss.unshift(`${lmRoll.validDays} of 14 days read.`);
+      }
+      if (lmAlert.streakNights > 0 && lmAlert.stoppedAtUnread) {
+        lmMiss.unshift(`Five-night count starts after ${lmAlert.stoppedAtUnread}, a night not read.`);
+      }
       push('tomato-leaf-mold', ['tomato'], {
         threatIds: ['leaf-mold'], name: 'Leaf mold', level: lmLv.level, tone: lmLv.tone,
         figure: fig(lmVal === null, lmVal, 'damp hours/day', `${lmVal} damp hours a day over two weeks`, { exact: lmRoll.avg, windowDays: 14 }),
         leafMoldAlert: lmAlert,
-        sentence: lmSt === 'no-reading' ? 'Not enough readings over two weeks.' : lmLv.level === 'High' ? 'Two damp weeks over the line.' : lmLv.level === 'Medium' ? 'Damp hours building.' : 'Below two-week line.',
-        answers: ans(['tomato'], lmVal === null ? `${NO_RD} (${lmRoll.validDays}/14 d).` : `${lmVal} damp h/day (High ${lmH}; 5-night streak ${lmAlert.streakNights}).`, lmSt, lmAb === 'found-here' ? FOUND_TX : hadLast ? 'House A late Aug 2026.' : lmAb === 'near' ? 'Near.' : 'Not near.', lmAb, ['Resistant variety', 'Old leaves', 'Crowded lower leaves'], '10–12 d round; 5-night alert stands.'),
+        sentence: lmSt === 'no-reading' ? 'Not enough readings over two weeks.' : `${lmSt === 'suits' ? 'Two damp weeks over the line' : lmSt === 'partly' ? 'Damp hours building' : 'Below the two-week line'}, ${whereTx[lmAb]}.`,
+        answers: ans(['tomato'], lmVal === null ? `${NO_RD} (${lmRoll.validDays}/14 d).` : `${lmVal} damp h/day (High ${lmH}; 5-night streak ${lmAlert.streakNights === null ? 'not read tonight' : lmAlert.streakNights}).`, lmSt, lmAb === 'found-here' ? FOUND_TX : hadLast ? 'House A late Aug 2026.' : lmAb === 'near' ? 'Near.' : 'Not near.', lmAb, ['Resistant variety', 'Old leaves', 'Crowded lower leaves'], '10–12 d round; 5-night alert stands.'),
         lookDate: walkDate, lookFor: { places: ['tomato:low'], notes: ['Lower leaves: yellow top, olive fuzz under'] },
         series: { kind: 'slope', highLine: lmH, mediumLine: lmM, now: lmRoll.avg, back: lmBack, aheadAsIs: lmStep ? lmStep.asIsAhead : null, aheadWithStep: lmStep ? lmStep.afterFigure : null },
         action: act('walk', 'Take out old lower leaves', 'Remove crowded lower leaves; check undersides.'),
@@ -882,19 +928,30 @@
       const sMed = SETTINGS.septoria.mediumSevenDayPoints.value;
       const sFirst = SETTINGS.septoria.firstSeasonPoints.value;
       const sMinD = SETTINGS.septoria.minDaysInField.value;
-      const septStOf = (p7, sPts, dIn, cnt, isNoRd, isHalf) => {
+      const sShare = SETTINGS.septoria.maxUnreadSeasonShare.value;
+      /* The word for the points: p7 and season as counted, gap7 and gapS the most that nights not read could add to them. A line
+       * already reached stands; one that a gap could hide the crossing of is "No reading", never Low. A few old gaps don't take the
+       * season's count away. Where it is not known if counting has begun, a last week that is surely under Medium is Low either way. */
+      const septStOf = (p7, gap7, season, gapS, isNoRd) => {
         if (isNoRd || sept.planted === null) {
           return 'no-reading';
         }
-        if (cnt && sHigh !== null && p7 >= sHigh) {
+        if (sept.daysInField < sMinD) {
+          return 'too-early';
+        }
+        if (season < sFirst) {
+          if (season + gap7 < sFirst && (season + gapS < sFirst || sept.unread.length <= sept.nights * sShare + EPS)) {
+            return 'too-early';
+          }
+          return p7 + gap7 < sMed ? 'no' : 'no-reading';
+        }
+        if (sHigh !== null && p7 >= sHigh) {
           return 'suits';
         }
-        if (isHalf && (cnt || (dIn >= sMinD && sPts + 4 >= sFirst))) {
-          return 'no-reading';
-        }
-        return !cnt ? 'too-early' : p7 >= sMed ? 'partly' : 'no';
+        return p7 >= sMed ? 'partly' : p7 + gap7 >= sMed ? 'no-reading' : 'no';
       };
-      const sSt = septStOf(sept.sevenDayPoints, sept.seasonPoints, sept.daysInField, sept.countingStarted, noReading, halfMissing);
+      const sSt = septStOf(sept.sevenDayPoints, sept.weekGap, sept.seasonPoints, sept.seasonGap, noReading);
+      const sNoTx = noReading ? NO_RD_TX : sept.planted === null ? 'Planting date needed to count points.' : 'Too many nights not read to count points.';
       const sAb = isFoundHere(finds, ['septoria']) ? 'found-here' : 'here-last-year';
       const sLv = combineLevel(sSt, sAb);
       let sStep = null;
@@ -902,25 +959,30 @@
         const delta = (finite(stepSim.after.septoriaPoints) ? stepSim.after.septoriaPoints : 0) - sept.tonightPoints;
         const a7 = Math.max(0, sept.sevenDayPoints + delta);
         const aS = Math.max(0, sept.seasonPoints + delta);
-        const aNo = stepSim.after.noHumiditySensor || stepSim.after.nightStatus === 'sensor-silent';
-        const aSt = septStOf(a7, aS, sept.daysInField, aS >= sFirst && sept.daysInField >= sMinD, aNo, stepSim.after.halfMissing);
+        const aGap = sept.tonightGap > 0 ? delta : 0;   // a half-read night can still reach the same most
+        const aSt = septStOf(a7, sept.weekGap - aGap, aS, sept.seasonGap - aGap, nightNotRead(stepSim.after));
         const aLv = combineLevel(aSt, sAb);
         const bFig = sSt === 'no-reading' ? null : sSt === 'too-early' ? sept.seasonPoints : sept.sevenDayPoints;
         const aFig = aSt === 'no-reading' ? null : aSt === 'too-early' ? aS : a7;
-        sStep = { applied: true, moved: aFig !== bFig || aLv.level !== sLv.level, beforeLevel: sLv.level, afterLevel: aLv.level, beforeFigure: bFig, afterFigure: aFig, sentence: aFig === null ? NO_RD_TX : `Dry leaves keep count at ${aFig} pts (${aLv.level}).` };
+        sStep = { applied: true, moved: aFig !== bFig || aLv.level !== sLv.level, beforeLevel: sLv.level, afterLevel: aLv.level, beforeFigure: bFig, afterFigure: aFig, sentence: aFig === null ? sNoTx : `Dry leaves keep count at ${aFig} pts (${aLv.level}).` };
       }
       const sMiss = ['High line null: Madden 1978 uses >= (CS >= 14 or >= 11); High line held open (#1206).', 'Nights only.', 'No farm dates.'];
       if (sept.planted === null) {
         sMiss.unshift('Planting date needed.');
       }
-      const sExt = { seasonPoints: sept.seasonPoints, sevenDayPoints: sept.sevenDayPoints, daysInField: sept.daysInField, highLine: sHigh };
+      if (sept.unread.length) {
+        sMiss.unshift(`${sept.unread.length} of ${sept.nights} nights since planting not read in full (${spansText(sept.unread)}): points are at least these.`);
+      }
+      const sGaps = { nightsNotRead: sept.unreadWeek.length, seasonNightsNotRead: sept.unread.length };
+      const s7Label = `${sept.weekGap > 0 ? 'at least ' : ''}${sept.sevenDayPoints} in seven nights`;
+      const sExt = { ...sGaps, seasonPoints: sept.seasonPoints, sevenDayPoints: sept.sevenDayPoints, daysInField: sept.daysInField, highLine: sHigh };
       push('tomato-septoria', ['tomato'], {
         threatIds: ['septoria', 'early-blight'], name: 'Septoria', level: sLv.level, tone: sLv.tone,
-        figure: sSt === 'no-reading' ? fig(true, null, 'points', NO_RD, { seasonPoints: sept.seasonPoints, sevenDayPoints: null, highLine: sHigh })
+        figure: sSt === 'no-reading' ? fig(true, null, 'points', NO_RD, { ...sGaps, seasonPoints: sept.seasonPoints, sevenDayPoints: null, highLine: sHigh })
           : sSt === 'too-early' ? fig(false, sept.seasonPoints, 'points for the season', `${sept.seasonPoints} points for the season`, sExt)
-          : fig(false, sept.sevenDayPoints, 'points in 7 nights', `${sept.sevenDayPoints} in seven nights`, sExt),
-        sentence: sSt === 'no-reading' ? NO_RD_TX : sSt === 'too-early' ? `${sept.seasonPoints} pts (${sept.daysInField} d); gate ${sFirst} and 5 wk.` : `${sept.sevenDayPoints} pts in 7 nights (Med ${sMed}; High line null per 1978 paper).`,
-        answers: ans(['tomato'], sSt === 'no-reading' ? NO_RD_TX : sSt === 'too-early' ? `${sept.seasonPoints} season pts.` : `${sept.sevenDayPoints} in 7 nights (${sept.seasonPoints} season; since ${sept.firstCountDate}).`, sSt, sAb === 'found-here' ? FOUND_TX : 'Some Septoria; no dates.', sAb, ['Old stakes/clips', 'Same bed', 'Splashing'], `Lowest leaves ${walkDate}.`),
+          : fig(false, sept.sevenDayPoints, 'points in 7 nights', s7Label, sExt),
+        sentence: sSt === 'no-reading' ? sNoTx : sSt === 'too-early' ? `${sept.seasonPoints} pts (${sept.daysInField} d); gate ${sFirst} and 5 wk.` : `${sept.sevenDayPoints} pts in 7 nights (Med ${sMed}; High line null per 1978 paper).`,
+        answers: ans(['tomato'], sSt === 'no-reading' ? sNoTx : sSt === 'too-early' ? `${sept.seasonPoints} season pts.` : `${sept.sevenDayPoints} in 7 nights (${sept.seasonPoints} season${sept.firstCountDate ? `; since ${sept.firstCountDate}` : ''}).`, sSt, sAb === 'found-here' ? FOUND_TX : 'Some Septoria; no dates.', sAb, ['Old stakes/clips', 'Same bed', 'Splashing'], `Lowest leaves ${walkDate}.`),
         lookDate: walkDate, lookFor: { places: ['tomato:lowest'], notes: ['Lowest leaves: round gray spots, dark edge, black dots'] },
         series: { kind: 'points', firstSeasonPoints: sFirst, highLine: sHigh, mediumLine: sMed, firstCountDate: sept.firstCountDate, points: sept.weekSeries, afterTonight: sStep ? sStep.afterFigure : null },
         action: act('walk', 'Take off spotted lower leaves', 'Remove spotted lowest leaves and bag them.'),
@@ -940,9 +1002,9 @@
         suits: Boolean(cdm && cdm.level === 'bad'), partly: Boolean(cdm && cdm.level === 'watch'),
         aboutState: cAb, about: cAb === 'found-here' ? FOUND_TX : cAb === 'near' ? 'Reported near.' : 'None near (MA 2026: Sep 16).',
         hasAfter: Boolean(ac), aVal: ac ? ac.effectiveWetHours : null, aSuits: Boolean(ac && ac.level === 'bad'), aPartly: Boolean(ac && ac.level === 'watch'),
-        extra: cdm ? { wetHours: cdm.wetHours, neededHours: cdm.neededHours, meanWetTempF: cdm.meanWetTempF } : {}, noRdExtra: { neededHours: null, meanWetTempF: null },
-        msg: (st, lv) => cAb === 'not-near' ? (st === 'suits' ? 'Night suits it, none near.' : 'Too short, none near.') : lv === 'High' ? 'Near and crosses line.' : 'Near; watch wet nights.',
-        wx: cdm ? `${cdm.effectiveWetHours} wet h${cdm.meanWetTempF !== null ? ` at ${cdm.meanWetTempF} °F (needs ${cdm.neededHours} h)` : ''}.` : NO_RD_TX,
+        extra: cdm ? { wetHours: cdm.wetHours, neededHours: cdm.neededHours, countedHours: cdm.countedHours, countedFromF: cdm.countedFromF, meanWetTempF: cdm.meanWetTempF } : {}, noRdExtra: { neededHours: null, meanWetTempF: null },
+        msg: st => `${st === 'suits' ? 'Night suits it' : st === 'partly' ? 'Borderline wet night' : 'Too short tonight'}, ${whereTx[cAb]}.`,
+        wx: cdm ? (cdm.neededHours === null ? `${cdm.effectiveWetHours} wet h.` : `${cdm.countedHours} wet h ${cdm.countedFromF === null ? `at ${cdm.meanWetTempF} °F` : `from ${cdm.countedFromF} °F up`} (needs ${cdm.neededHours} h).`) : NO_RD_TX,
         def: ['Resistant variety'], next: 'Shows 4–7 d; watch Cuke Tunnel.',
         lookDate: addIsoDays(date, 4), look: { places: ['cucumber:low'], notes: ['Angular yellow patches, gray fuzz under'] },
         sKind: 'season', field: 'effectiveWetHours', action: cAb === 'not-near' ? WAIT_NEAR : DEHUM_PANEL,
@@ -964,7 +1026,7 @@
       });
 
       const cpWet = noReading ? null : today.effectiveWetHours;
-      const aW = stepSim ? (stepSim.after.noHumiditySensor || stepSim.after.nightStatus === 'sensor-silent' ? null : stepSim.after.effectiveWetHours) : null;
+      const aW = stepSim ? stepSim.after.effectiveWetHours : null;
       const cpStep = stepSim ? { applied: true, moved: aW !== cpWet, beforeLevel: 'No rule yet', afterLevel: 'No rule yet', beforeFigure: cpWet, afterFigure: aW, sentence: aW === null ? NO_RD_TX : `Drops to ${aW} wet h, still no line.` } : null;
       pushNoRule(cp.length === 2 ? 'gray-mold' : gmIds[0], cp, {
         ids: gmIds, name: 'Gray mold', aboutState: 'always',
@@ -1008,7 +1070,7 @@
         aboutState: bAb, about: bAb === 'found-here' ? FOUND_TX : bAb === 'near' ? 'Near.' : 'None near.',
         hasAfter: Boolean(ab), aVal: ab ? ab.maxContinuousWetHours : null, aSuits: Boolean(ab && ab.level === 'bad'), aPartly: Boolean(ab && ab.level === 'watch'),
         extra: bdm ? { darkSporulationHours: bdm.darkSporulationHours } : {},
-        msg: (st, lv) => bAb === 'not-near' ? (st === 'suits' ? 'Suits it, none near.' : 'Below line, none near.') : lv === 'High' ? 'Near and crosses line.' : 'Near; watch humidity.',
+        msg: st => `${st === 'suits' ? 'Night suits it' : st === 'partly' ? 'Borderline night' : 'Below the line tonight'}, ${whereTx[bAb]}.`,
         wx: bdm ? `${bdm.maxContinuousWetHours} cont wet h; ${bdm.darkSporulationHours} dark h >= 95% RH.` : NO_RD_TX,
         def: ['Resistant variety'], next: `Shows 5–10 d (${addIsoDays(date, 5)}–${addIsoDays(date, 10)}).`,
         lookDate: addIsoDays(date, 5), look: { places: ['basil:low'], notes: ['Yellow between veins, gray dust under'] },
@@ -1028,7 +1090,7 @@
         aboutState: lAb, about: lAb === 'not-known' ? 'Overwintering unsettled.' : lAb === 'found-here' ? FOUND_TX : 'Near or last year.',
         hasAfter: Boolean(al), aVal: al ? al.wetHours : null, aSuits: Boolean(al && al.level === 'bad'), aPartly: Boolean(al && al.level === 'watch'),
         extra: ldm ? { effectiveWetHours: ldm.effectiveWetHours } : {},
-        msg: (_, lv) => lv === 'Not known here' ? 'Overwintering not settled.' : `${ldm.wetHours} wet h at 41–75 °F.`,
+        msg: () => lAb === 'not-known' ? 'Overwintering not settled.' : `${ldm.wetHours} wet h at 41–75 °F.`,
         wx: ldm ? `${ldm.wetHours} wet h (${ldm.effectiveWetHours} eff) at 41–75 °F.` : NO_RD_TX,
         def: ['Race-matched resistant variety'], next: `Scout 5–7 d (${addIsoDays(date, 5)}–${addIsoDays(date, 7)}).`,
         lookDate: addIsoDays(date, 5), look: { places: ['lettuce:low'], notes: ['Pale angular patches, white fuzz under'] },
@@ -1046,7 +1108,7 @@
       pushNight('flower-gray-mold', ['flower'], {
         ids: ['flower-gray-mold'], name: 'Gray mold', val: flW, suits: flW >= flH - EPS, partly: false,
         aboutState: flAb, about: 'Always.', aVal: flA, aSuits: Boolean(stepSim && flA >= flH - EPS), aPartly: false,
-        msg: (_, lv) => lv === 'High' ? 'Blooms wet long enough for gray mold.' : 'Below 8 h cool wet-bloom line.',
+        msg: st => st === 'suits' ? 'Blooms wet long enough for gray mold.' : 'Below 8 h cool wet-bloom line.',
         wx: `${flW} wet h at 55–65 °F (High ${flH} h).`, def: ['Old blooms', 'Crowding'], next: `Open blooms ${walkDate}.`,
         lookDate: walkDate, look: { places: ['flower:bloom'], notes: ['Tan petal flecks; lily spots'] },
         sExtra: { highLine: flH, mediumLine: null }, field: 'flowerGrayMoldWetHours',

@@ -932,28 +932,38 @@
       const meanWetTempF = tempRows.length
         ? round(tempRows.reduce((sum, h) => sum + h.tempF, 0) / tempRows.length, 1)
         : null;
-      let neededHours = null;
+      const bands = [
+        [th.warmTempF.value, th.warmWetHours.value],
+        [th.mildTempF.value, th.mildWetHours.value],
+        [th.coolTempF.value, th.coolWetHours.value]
+      ];
+      const watchOf = needed => round(needed * th.watchShareOfBad.value, 1);
+      const levelOf = (needed, wet, effective) => (wet > 0 && effective >= needed - EPS ? 'bad' : effective >= watchOf(needed) - EPS ? 'watch' : 'safe');
+      // The night at its mean wet temperature, then the hours at or above each band's floor by themselves: cooler wet hours after
+      // a window that was already met don't take it back. The worst of them stands.
+      let decided = null;
       if (meanWetTempF !== null) {
-        if (meanWetTempF >= th.warmTempF.value - EPS) {
-          neededHours = th.warmWetHours.value;
-        } else if (meanWetTempF >= th.mildTempF.value - EPS) {
-          neededHours = th.mildWetHours.value;
-        } else if (meanWetTempF >= th.coolTempF.value - EPS) {
-          neededHours = th.coolWetHours.value;
+        const [, needed] = bands.find(([floor]) => meanWetTempF >= floor - EPS) || bands[bands.length - 1];
+        decided = { level: levelOf(needed, m.wetHours, m.effectiveWetHours), neededHours: needed, countedHours: m.effectiveWetHours, countedFromF: null };
+        for (const [floor, bandNeeded] of bands) {
+          const b = countInTempWindow(hours, [floor, th.tempActiveF.value[1]]);
+          const level = levelOf(bandNeeded, b.wetHours, b.effectiveWetHours);
+          if (LEVEL_RANK[level] > LEVEL_RANK[decided.level]) {
+            decided = { level, neededHours: bandNeeded, countedHours: b.effectiveWetHours, countedFromF: floor };
+          }
         }
       }
-      const watchHours = neededHours !== null ? round(neededHours * th.watchShareOfBad.value, 1) : null;
+      const { level, neededHours, countedHours, countedFromF } = decided || { level: 'safe', neededHours: null, countedHours: null, countedFromF: null };
+      const watchHours = neededHours !== null ? watchOf(neededHours) : null;
+      const where = countedFromF === null ? `at ${meanWetTempF} °F` : `from ${countedFromF} °F`;
       const heavySporulation = m.wetHours >= th.sporulationWetHours.value - EPS;
-      let level = 'safe';
       let reason = 'Below cucumber downy mildew temperature-adjusted wetness threshold.';
-      if (neededHours !== null && wetRows.length > 0 && m.effectiveWetHours >= neededHours - EPS) {
-        level = 'bad';
-        reason = `${m.effectiveWetHours} effective wet h (${m.wetHours} nominal WET) at ${meanWetTempF} °F vs ${neededHours} h bar${heavySporulation ? ' (heavy sporulation window crossed)' : ''}.`;
-      } else if (watchHours !== null && m.effectiveWetHours >= watchHours - EPS) {
-        level = 'watch';
-        reason = `${m.effectiveWetHours} effective wet h (${m.wetHours} nominal WET) at ${meanWetTempF} °F (${watchHours}–${neededHours} h watch band).`;
+      if (level === 'bad') {
+        reason = `${countedHours} effective wet h ${where} vs ${neededHours} h bar${heavySporulation ? ' (heavy sporulation window crossed)' : ''}.`;
+      } else if (level === 'watch') {
+        reason = `${countedHours} effective wet h ${where} (${watchHours}–${neededHours} h watch band).`;
       }
-      return { ...base, level, nightWarning: level !== 'safe', reason, metrics: { ...m, meanWetTempF, neededHours, watchHours, heavySporulation } };
+      return { ...base, level, nightWarning: level !== 'safe', reason, metrics: { ...m, meanWetTempF, neededHours, watchHours, countedHours, countedFromF, heavySporulation } };
     }
 
     if (rule.id === 'lettuce-downy-mildew') {
@@ -1748,7 +1758,7 @@
       m.nights += 1;
       totals.nights += 1;
 
-      const skipped = ['no-humidity-sensor', 'sensor-silent', 'no-crop', 'no-modeled-crop', 'not-covered'].includes(rWet.status);
+      const skipped = ['no-humidity-sensor', 'sensor-silent', 'incomplete', 'no-crop', 'no-modeled-crop', 'not-covered'].includes(rWet.status);
       if (skipped) {
         m.skippedNights += 1;
         totals.skippedNights += 1;
@@ -1777,16 +1787,17 @@
         }
       }
 
+      const hoursOf = (res, field) => (res.counts && res.dataQuality.observedHours > 0 ? res.counts[field] : null);
       nights.push({
         date: resolvedDate,
         month,
-        rh85_4h: { wouldSpeak: r85.wouldSpeak, status: r85.status, rh85Hours: r85.counts ? r85.counts.rh85Hours : 0 },
-        rh90_4h: { wouldSpeak: r90.wouldSpeak, status: r90.status, rh90Hours: r90.counts ? r90.counts.rh90Hours : 0 },
+        rh85_4h: { wouldSpeak: r85.wouldSpeak, status: r85.status, rh85Hours: hoursOf(r85, 'rh85Hours') },
+        rh90_4h: { wouldSpeak: r90.wouldSpeak, status: r90.status, rh90Hours: hoursOf(r90, 'rh90Hours') },
         wet_hours: {
           wouldSpeak: rWet.wouldSpeak,
           status: rWet.status,
           level: rWet.level,
-          effectiveWetHours: rWet.counts ? rWet.counts.effectiveWetHours : 0,
+          effectiveWetHours: hoursOf(rWet, 'effectiveWetHours'),
           topDisease: rWet.topRisk ? rWet.topRisk.id : null,
           spoken: rWet.spoken
         }

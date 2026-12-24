@@ -101,8 +101,8 @@ faults = {
          "coolWetHours: setting(2, 'hours', 'sourced', ['ontarioCucurbitDm'],",
          "cucumber house and tomato house"),
         ("cucumber downy mildew fires Bad with zero nominal WET hours (MAYBE-only night)", "diseaseweather.js",
-         "if (neededHours !== null && wetRows.length > 0 && m.effectiveWetHours >= neededHours - EPS) {",
-         "if (neededHours !== null && m.effectiveWetHours >= neededHours - EPS) {",
+         "(wet > 0 && effective >= needed - EPS ? 'bad'",
+         "(effective >= needed - EPS ? 'bad'",
          "cucumber house and tomato house"),
         ("cucumber powdery mildew fires as a night warning instead of weekly scout", "diseaseweather.js",
          "    if (rule.id === 'cucumber-powdery-mildew') {\n      return {\n        ...base,\n        level: 'weekly-scout',",
@@ -168,6 +168,12 @@ faults = {
          "      borrowed: true,\n      borrowedFrom: 'tomato-gray-mold',\n      borrowedNote: 'No lettuce-specific figures found;",
          "      borrowed: false,\n      borrowedFrom: null,\n      borrowedNote: 'No lettuce-specific figures found;",
          "borrowed gray mold"),
+        ("cooler wet hours take back a cucumber downy mildew window already met", "diseaseweather.js",
+         "if (LEVEL_RANK[level] > LEVEL_RANK[decided.level]) {", "if (false) {",
+         "cucumber house and tomato house"),
+        ("a night half unread counted as a quiet one", "diseaseweather.js",
+         "['no-humidity-sensor', 'sensor-silent', 'incomplete', 'no-crop',", "['no-humidity-sensor', 'sensor-silent', 'no-crop',",
+         "three-way comparison"),
     ],
 }
 
