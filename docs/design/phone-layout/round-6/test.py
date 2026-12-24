@@ -1,9 +1,9 @@
 """Presses through the page by touch, as on his phone, in Chrome or in WebKit, Safari's engine. python3 test.py [webkit]
-Every screen: nothing off the side, nothing cut, nothing under 13, no key under 44 (the two arrows of the calendar bar are 39 wide, as kept). Then the jobs, with their presses counted."""
+Every screen: nothing off the side, nothing cut, nothing under 13, nothing pressed under 48 (press.py measures the gaps too). Then the jobs, with their presses counted."""
 import asyncio,sys,os
 from playwright.async_api import async_playwright
 U='file://'+os.path.abspath('Phone-layout-round-6.html');WK='webkit' in sys.argv
-CHECK='''()=>{const W=innerWidth,o=[];const walk=!document.querySelector('#walk').hidden;for(const e of document.querySelectorAll('.phone button,.phone input,.phone b,.phone span,.phone p,.phone h1,.phone h2,.phone small,.phone u')){const r=e.getBoundingClientRect(),c=getComputedStyle(e);if(!r.width||!r.height||e.closest('svg,.kb,.pills,.w-ticks,.w-words')||walk&&!e.closest('#walk'))continue;const n=(e.ariaLabel||e.textContent).trim().slice(0,30);if(r.right>W+1||r.left<-1)o.push('off '+n);if(e.scrollWidth>e.clientWidth+2&&c.display!='inline'&&c.textOverflow!='ellipsis'&&e.tagName!='INPUT')o.push('cut '+n);if(n&&!e.children.length&&parseFloat(c.fontSize)<13)o.push('tiny '+c.fontSize+' '+n);if((e.tagName=='BUTTON'||e.tagName=='INPUT'&&e.type!='range')&&(r.height<43.5||r.width<40&&!e.closest('.ar')))o.push('small '+Math.round(r.width)+'x'+Math.round(r.height)+' '+n)}
+CHECK='''()=>{const W=innerWidth,o=[];const walk=!document.querySelector('#walk').hidden;for(const e of document.querySelectorAll('.phone button,.phone input,.phone b,.phone span,.phone p,.phone h1,.phone h2,.phone small,.phone u')){const r=e.getBoundingClientRect(),c=getComputedStyle(e);if(!r.width||!r.height||e.closest('svg,.kb,.pills,.w-ticks,.w-words')||walk&&!e.closest('#walk'))continue;const n=(e.ariaLabel||e.textContent).trim().slice(0,30);if(r.right>W+1||r.left<-1)o.push('off '+n);if(e.scrollWidth>e.clientWidth+2&&c.display!='inline'&&c.textOverflow!='ellipsis'&&e.tagName!='INPUT')o.push('cut '+n);if(n&&!e.children.length&&parseFloat(c.fontSize)<13)o.push('tiny '+c.fontSize+' '+n);if((e.tagName=='BUTTON'||e.tagName=='INPUT'&&e.type!='range')&&(r.height<47.5||r.width<47.5))o.push('small '+Math.round(r.width)+'x'+Math.round(r.height)+' '+n)}
 const h=document.querySelector('.h3 .tt'),k=document.querySelector('.h3 .wk');if(h&&k)for(const e of h.querySelectorAll('small,h1')){const g=document.createRange();g.selectNodeContents(e);if(g.getBoundingClientRect().right>k.getBoundingClientRect().left)o.push('head runs under Week: '+e.textContent)}
 const s=document.querySelector('.scr');if(s&&s.scrollWidth>s.clientWidth)o.push('sideways');return [...new Set(o)]}'''
 async def main():
@@ -30,7 +30,13 @@ async def main():
                 await pg.locator(bar(i)).tap();await pg.wait_for_timeout(420)
             R.append(('the five places, back on',await ev("st.tab"),'ghosts left',await ev("document.querySelectorAll('.ghost').length")))
             n=await job('','now',bar('houses'),'.house >> nth=0',*['[aria-label=Raise]']*4,'.send .ink');R.append(('House A up 4 and sent',n,'while it goes:',await pg.inner_text('.send .ink')));await pg.wait_for_timeout(2100);R.append(('  set',await ev('H.a.set'),(await pg.inner_text('.send')).replace('\n',' ')))
-            n=await job('','today1','.pm .ink');await pg.wait_for_timeout(2000);R.append(('accept the suggestion',n,'vents',await ev('H.a.vsp')))
+            n=await job('','today1','.jo .key:has-text("Look")','.card .ink');await pg.wait_for_timeout(2000);R.append(('Autopilot\'s suggestion, looked at and accepted',n,'vents',await ev('H.a.vsp')))
+            n=await job('','today1','.ofr .ink')
+            for i in range(14):
+                if not await pg.locator('.gd').count():break
+                await pg.locator('.gd .key').nth(0 if i==2 else 1).tap();await pg.wait_for_timeout(900)
+            R.append(('Scout through the day',i,'done',await ev('st.done.size'),(await pg.inner_text('.sheet')).replace('\n',' ')))
+            n=await job('','mon1','.scout','.sheet .key:has-text("Walk")');R.append(('the walk, through Scout',n,await ev("document.querySelector('#walk').hidden?'':Walk.pg")))
             n=await job('','mayhouse','[aria-label=Lower]','.send .ink');await pg.wait_for_timeout(2000);R.append(('vents by hand',n,await ev('H.a.vsp')))
             k=await job('','today1',bar('harvest'),'.box >> nth=0',ty('84'));a=await pg.inner_text('.typ');box=await pg.locator('.typ').bounding_box();await pg.locator('[data-save]').tap();await pg.wait_for_timeout(150);await pg.keyboard.type('31');await pg.locator('[data-save]').tap();await pg.wait_for_timeout(150);await ev('document.activeElement.blur()');await pg.wait_for_timeout(200)
             R.append(('a pick, from Today',k+1,await ev('JSON.stringify(st.picks)'),a.replace('\n',' '),(await pg.inner_text('.wkc')).replace('\n',' ')))
