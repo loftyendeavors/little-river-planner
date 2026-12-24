@@ -8,7 +8,7 @@ import { callback } from '../worker/orders/connection.mjs';
 
 let env = { BOOK: fakeBucket().bucket, QBO_MAP: { realm: '100', mode: 'sandbox', customers: {}, items: {} },
   QBO_CLIENT_ID: 'test', QBO_CLIENT_SECRET: 'test', QBO_REFRESH_TOKEN: 'test' };
-let sheets = {}, invoice = 1081, nextCust = 50;
+let sheets = {}, invoice = 1081, nextCust = 50, quiet = false;
 const initialCustomers = () => [
   { Id: '40', SyncToken: '0', Active: true, DisplayName: 'Guest Kitchen', PrimaryEmailAddr: { Address: 'office@guest.example' },
     BillAddr: { Line1: '10 Pier Road', City: 'Wellfleet', CountrySubDivisionCode: 'MA', PostalCode: '02667' } },
@@ -19,6 +19,7 @@ const initialCustomers = () => [
 ];
 let customers = initialCustomers(), createdByReq = new Map();
 const intuit = async (url, options = {}) => {
+  if (quiet) throw new Error('no answer');
   const u = new URL(url), q = u.searchParams.get('query') || '', method = options.method || 'GET';
   if (u.pathname.endsWith('/tokens/bearer')) return Response.json({ access_token: 'made-up', refresh_token: 'made-up', expires_in: 3600 });
   if (u.pathname.includes('/companyinfo/')) return Response.json({ CompanyInfo: { CompanyName: 'Example Farm' } });
@@ -67,11 +68,14 @@ const intuit = async (url, options = {}) => {
   return Response.json({ Invoice: { Id: String(++invoice), DocNumber: String(invoice), CustomerRef: b.CustomerRef, TotalAmt: b.Line.reduce((n, l) => n + l.Amount, 0) } });
 };
 for await (const text of readline.createInterface({ input: process.stdin })) {
-  const { path, input, harvest, kitchen, now, setup, books, signedIn, tick } = JSON.parse(text);
+  const { path, input, harvest, kitchen, now, setup, books, signedIn, tick, answers } = JSON.parse(text);
   let reply;
   try {
     if (setup) {
       sheets = setup;
+      reply = { ok: true };
+    } else if (answers !== undefined) {
+      quiet = !answers;
       reply = { ok: true };
     } else if (books) {
       customers = initialCustomers();

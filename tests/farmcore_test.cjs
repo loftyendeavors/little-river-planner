@@ -27,6 +27,181 @@ const ZONES_B = () => ({ zones: { zp: { id: 'zp', gardenId: B, name: 'Peppers', 
 const targetsB = e => F.targetsOf(e, F.units(e, B, DATE).climate.occupants);   // main's crop targets (waterfeed.cropTargetFor)
 const thinTomatoes = (u) => u.climate.occupants.filter(o => o.crop === 'tomato').map(o => ({ plantingId: o.plantingId, varietyId: o.varietyId, headMm: 7.5 }));
 
+// ── the backup heater's gas, counted from its firings (#1133) ──
+// Made-up days that follow the issue's figures for House A and B; the real two-minute log is the greenhouse service's alone.
+const fired = (n, minutes, startF = 41, at = 120) => Array.from({ length: n }, (_, i) => [at + i * 10, startF, minutes]);
+const night = (more = {}) => ({ fires: fired(20, 5.8), nightH: 9, uncountedH: 0, nightF: 46, nightLowF: 40, h1NightH: 0, openNightH: 0, outNightF: 30, lossPerF: 0.0128, ...more });
+const REZNOR = { by: 'own', atF: 40, btu: 150000, fuel: 'natural-gas' };
+t('a heater hour of the backup is 1.5 therms and $2.97, and a fuel with no known price has no dollars', () => {
+  const rate = F.backupRate(REZNOR, { dollarsPerTherm: 1.977 });
+  assert.deepEqual([rate.therms, Math.round(rate.dollars * rate.therms / rate.therms * 100) / 100], [1.5, 2.97]);
+  assert.equal(F.backupRate({ ...REZNOR, fuel: 'propane' }, { dollarsPerTherm: 1.977 }).dollars, null);
+});
+t('two counts within 25% give the firings’ figure: House A, 20 firings, 1.53 h, about $4.54', () => {
+  const v = F.backupDay(night(), 40);
+  assert.equal(v.kind, 'about');
+  assert.equal(v.lit, 20);
+  assert.equal(Math.round(v.hours * 100) / 100, 1.53);
+  assert.equal(Math.round(v.hours * 1.5 * 1.977 * 100) / 100, 4.53);
+});
+t('two counts further apart give both ends: House B, about $3 to $7', () => {
+  const v = F.backupDay(night({ fires: fired(16, 4.84), lossPerF: 0.0147, nightF: 47.2 }), 40);
+  assert.equal(v.kind, 'range');
+  assert.deepEqual([v.low, v.high].map(h => Math.round(h * 1.5 * 1.977)), [3, 7]);
+});
+t('a mild night the backup never came down to is not lit, not $0 and not another heater', () => {
+  assert.equal(F.backupDay(night({ fires: [], nightF: 52, nightLowF: 46, outNightF: 45 }), 40).kind, 'none');
+  assert.equal(F.backupDay(night({ fires: [], nightF: 66, nightLowF: 62, outNightF: 64, openNightH: 9 }), 40).kind, 'none');   // a summer night with the vents open
+});
+t('a house held far over outside with louvers open, or with few firings and no Heat 1, cannot be counted', () => {
+  assert.equal(F.backupDay(night({ fires: [], nightF: 71, nightLowF: 70, outNightF: 52, openNightH: 7 }), 40).kind, 'cant');
+  assert.equal(F.backupDay(night({ fires: [], nightF: 55, nightLowF: 53, outNightF: 30 }), 40).kind, 'cant');
+  assert.equal(F.backupDay(night({ openNightH: 2 }), 40).kind, 'cant');
+  assert.equal(F.backupDay(night({ fires: null }), 40), null);
+});
+t('hours with no readings are filled from the setting, into both counts', () => {
+  const half = F.backupDay(night({ uncountedH: 4 }), 40), fill = 0.0128 * (40 + 5.5 - 30) * 4;
+  assert.ok(Math.abs((half.low ?? half.hours) - 20 * 5.8 * 0.79 / 60 - fill) < 0.01 || half.kind === 'range', JSON.stringify(half));
+  assert.ok((half.high ?? half.hours) >= fill);
+});
+t('changing the setting changes tonight’s estimate and no past day', () => {
+  const gear = { ...REZNOR, atF: 45, was: [{ to: '2026-12-20', atF: 40 }] };
+  assert.deepEqual(['2026-12-18', '2026-12-19', '2026-12-20', '2026-12-23'].map(d => F.backupSetting(gear, d)), [40, 40, 45, 45]);
+  assert.ok(F.backupTonight(45, 30, 0.0128) > F.backupTonight(40, 30, 0.0128) + 0.5);
+  assert.equal(F.backupSetting({ by: 'none', atF: 40 }, '2026-12-18'), null);
+});
+t('firings that keep starting far from the setting are asked about', () => {
+  const at55 = { rec: night({ fires: fired(12, 5, 55, 60) }), setting: 40 };
+  assert.equal(F.backupLighting([at55]), 55);
+  assert.equal(F.backupLighting([{ rec: night({ fires: fired(12, 5, 41, 60) }), setting: 40 }]), null);
+  assert.equal(F.backupLighting([{ rec: night({ fires: fired(12, 5, 55, 600) }), setting: 40 }]), null);   // the sun's climbs by day
+});
+
+t('climbs left out because Heat 1 was not read are never a single figure: both ends, or no count', () => {
+  const dark = { fires: [], unsure: fired(20, 5.8), h1UnreadH: 9, outNightF: 34 };
+  const v = F.backupDay(night(dark), 40);
+  assert.equal(v.kind, 'range');
+  assert.equal(v.low, 0);
+  assert.ok(Math.abs(v.high - 20 * 5.8 * 0.79 / 60) < 0.01, JSON.stringify(v));   // the climbs, more than the 1.38 h of heat loss
+  assert.ok(Math.abs(F.backupDay(night({ ...dark, unsure: [] }), 40).high - 0.0128 * 12 * 9) < 0.01);
+  assert.equal(F.backupDay(night({ fires: [], unsure: [], h1UnreadH: 9, outNightF: 30 }), 40).unread, true);   // far over outside: not countable
+  assert.equal(F.backupDay(night({ ...dark, outNightF: null }), 40).unread, true);   // and nothing to set over the count
+  const few = F.backupDay(night({ fires: fired(8, 5.8), unsure: fired(12, 5.8, 41, 400), h1UnreadH: 0.1, outNightF: 34 }), 40);
+  assert.equal(few.kind, 'range');
+  assert.ok(Math.abs(few.high - 20 * 5.8 * 0.79 / 60) < 0.01, JSON.stringify(few));
+  assert.equal(F.backupDay(night({ unsure: fired(3, 5, 55) }), 40).kind, 'about');   // climbs far from the setting were never the backup
+});
+t('unread hours are charged to the backup only where the read hours show it holding the house', () => {
+  const warm = night({ fires: [], nightF: 62, nightLowF: 60, h1NightH: 2.9, uncountedH: 2 });
+  assert.equal(F.backupDay(warm, 40).kind, 'none');   // Heat 1 held the house far above it: it could not have lit
+  const low = F.backupDay(night({ fires: [], nightF: 41, nightLowF: 40, uncountedH: 2, outNightF: 30 }), 40);
+  assert.ok((low.high ?? low.hours) >= 0.0128 * 15.5 * 2 - 0.001, JSON.stringify(low));   // down at the setting: the hours are filled
+  assert.equal(F.backupDay(night({ fires: [], nightF: null, nightLowF: null, uncountedH: 9 }), 40).kind, 'range');   // nothing read at all
+});
+t('a mostly unread night with the firings fitting the hours read is an estimate with both ends, not another heater', () => {
+  const v = F.backupDay(night({ fires: fired(4, 5.8), uncountedH: 7 }), 40), ran = 4 * 5.8 * 0.79 / 60;
+  assert.equal(v.kind, 'range', JSON.stringify(v));
+  assert.ok(Math.abs(v.low - ran) < 0.001 && Math.abs(v.high - (0.0128 * 16 * 2 + 0.0128 * 15.5 * 7)) < 0.001, JSON.stringify(v));
+});
+// Every outcome with hours unread, as a table: firings counted or none × Heat 1 held the house or not × hours unread ×
+// the hours read near the setting (40) or well above it. With nothing read, neither of the last two can be seen.
+const UNREAD = { none: 0, some: 2, most: 7, all: 9 };
+const OUTCOMES = [
+  // fires  heat1  near   unread  kind     ends (burner hours)  why
+  [true,  false, true,  'none', 'range', null,       'the two counts are over 25% apart'],
+  [true,  false, false, 'none', 'range', null,       'the two counts are over 25% apart'],
+  [true,  true,  true,  'none', 'range', null,       'Heat 1 covers the heat loss; the firings stand against it'],
+  [true,  true,  false, 'none', 'range', null,       'Heat 1 covers the heat loss; the firings stand against it'],
+  [false, false, true,  'none', 'range', null,       'down at the setting with a heat loss and no firing seen'],
+  [false, false, false, 'none', 'none',  null,       'never came down to where it would light'],
+  [false, true,  true,  'none', 'none',  null,       'Heat 1 covers the heat loss'],
+  [false, true,  false, 'none', 'none',  null,       'never came down to where it would light'],
+  ...['some', 'most'].flatMap(u => [
+    [true,  false, true,  u, 'range', null,          'it was lighting; the unread hours could hold more'],
+    [true,  false, false, u, 'range', null,          'it was lighting; the unread hours could hold more'],
+    [true,  true,  true,  u, 'range', null,          'it was lighting; the unread hours could hold more'],
+    [true,  true,  false, u, 'range', null,          'it was lighting; the unread hours could hold more'],
+    [false, false, true,  u, 'range', null,          'down at the setting; the unread hours could hold gas'],
+    [false, false, false, u, 'range', 'fill',        'nothing held the house: none read, up to the unread hours'],
+    [false, true,  true,  u, 'range', 'fill',        'down at the setting; Heat 1 covers the hours read alone'],
+    [false, true,  false, u, 'none',  null,          'Heat 1 was holding the house far above the backup'],
+  ]),
+  ...[[false, true], [false, false], [true, true], [true, false]].flatMap(([heat1, near]) => [
+    [true,  heat1, near, 'all', 'range', null,       'the day’s firings, and up to the unread night'],
+    [false, heat1, near, 'all', 'range', 'fill',     'nothing read: from none to the whole night'],
+  ]),
+];
+// How much of the night the outside is known for: all of it (the service's own mean), only the hours that were read (the
+// planner's mean of them), or none. With hours unread, only the first can size what they could hold.
+const OUTSIDE = { whole: [38, null], read: [null, 38], none: [null, null] };
+// where the unread hours are: a hole inside the night, or all of it after the last reading of a day now finished
+const WHERE = ['hole', 'after'];
+const outcome = (fires, heat1, near, unread, outside = 'whole', where = 'hole') => {
+  const u = UNREAD[unread], all = unread === 'all', [outNightF, out] = OUTSIDE[outside];
+  const cut = where === 'after';
+  return F.backupDay(night({ fires: fires ? fired(6, 5.8, 41, all ? 600 : 120) : [], uncountedH: cut ? 0 : u, nightH: cut ? 9 - u : 9, outNightF,
+    nightF: all ? null : near ? 43 : 52, nightLowF: all ? null : near ? 40 : 48, h1NightH: heat1 && !all ? 2.9 : 0 }), 40, out, cut ? '2026-12-18' : null);
+};
+// Heat 1 carrying a house the backup stayed out of speaks only for a hole inside the night, not for the hours after the last
+// reading; where the outside of the whole night is not known, the rest of a row follows.
+const expected = ([fires, heat1, near, unread, kind], outside, where) => {
+  const held = heat1 && !near && !fires && unread !== 'all';
+  if (unread !== 'none') return held && where === 'hole' ? 'none' : outside !== 'whole' ? 'cant' : held ? 'range' : kind;
+  if (outside !== 'none') return kind;
+  return fires ? 'about' : 'none';   // every hour read and no heat loss to check against: the firings alone
+};
+t('every mix of firings, Heat 1, unread hours, warmth, outside known and where the hours are comes out as the table says', () => {
+  assert.equal(new Set(OUTCOMES.map(r => r.slice(0, 4).join())).size, 32);
+  for (const row of OUTCOMES) for (const outside of Object.keys(OUTSIDE)) for (const where of WHERE) {
+    const [fires, heat1, near, unread, , ends, why] = row, v = outcome(fires, heat1, near, unread, outside, where);
+    const at = `${fires ? 'firings' : 'no firing'}, ${heat1 ? 'Heat 1 held' : 'no Heat 1'}, ${near ? 'near' : 'above'}, ${unread} unread (${where}), outside ${outside} (${why}): ${JSON.stringify(v)}`;
+    assert.equal(v.kind, expected(row, outside, where), at);
+    const held = heat1 && !near && !fires && unread !== 'all' && where === 'hole';
+    // where unread hours could hold gas the answer is never "none" or one figure: both ends that hold them, or no count
+    if (unread === 'none' || held) continue;
+    if (outside !== 'whole') { assert.deepEqual(v, { kind: 'cant', gaps: true }, at); continue; }
+    const fill = 0.0128 * (40 + 5.5 - 38) * UNREAD[unread];
+    if (ends === 'fill' || (heat1 && !near && !fires)) assert.ok(v.low === 0 && Math.abs(v.high - fill) < 0.001, at);
+    assert.ok(v.kind === 'range' && v.high >= fill - 0.001, at);
+  }
+});
+t('Heat 1 running before dawn does not stand for the evening that was not read', () => {
+  const cut = night({ fires: [], nightH: 5.5, uncountedH: 0, nightF: 60, nightLowF: 50, h1NightH: 2.5, openNightH: 0, outNightF: null });
+  assert.deepEqual(F.backupDay(cut, 40, 30, '2026-12-18'), { kind: 'cant', gaps: true });
+  assert.equal(F.backupDay(night({ fires: [], uncountedH: 2, nightF: 62, nightLowF: 60, h1NightH: 2.9 }), 40, null, '2026-12-18').kind, 'none');
+});
+t('a mild early morning does not stand for the night that was not read', () => {
+  const cut = night({ fires: [], nightH: 5.5, uncountedH: 0, nightF: 53, nightLowF: 48, h1NightH: 0, openNightH: 0, outNightF: null });
+  assert.deepEqual(F.backupDay(cut, 40, 46.7, '2026-12-18'), { kind: 'cant', gaps: true });
+});
+t('a night that stopped being read while the house was cooling is not "did not light"', () => {
+  const v = F.backupDay(night({ fires: [], uncountedH: 6, nightF: 50, nightLowF: 46, outNightF: 36 }), 40);
+  assert.equal(v.kind, 'range', JSON.stringify(v));
+  assert.ok(v.low === 0 && Math.abs(v.high - 0.0128 * 9.5 * 6) < 0.001, JSON.stringify(v));
+});
+t('unread hours that cannot be sized give no count; hours that could hold no gas, and a few lost samples, change nothing', () => {
+  const warm = { nightF: 52, nightLowF: 48 };
+  assert.deepEqual(F.backupDay(night({ fires: [], uncountedH: 6, outNightF: null, ...warm }), 40), { kind: 'cant', gaps: true });
+  assert.equal(F.backupDay(night({ uncountedH: 6, outNightF: null }), 40).kind, 'cant');
+  assert.equal(F.backupDay(night({ fires: [], uncountedH: 6, outNightF: 46, ...warm }), 40).kind, 'none');   // outside over what the backup holds
+  assert.equal(F.backupDay(night({ fires: [], uncountedH: 0.2, outNightF: 38, ...warm }), 40).kind, 'none');
+  assert.equal(F.backupDay(night({ uncountedH: 0.2 }), 40).kind, 'about');
+});
+
+t('a finished day whose readings stopped in the evening has the rest of its night unread', () => {
+  const cut = night({ fires: [], uncountedH: 0, nightH: 5.5, nightF: 50, nightLowF: 46, outNightF: 36 });
+  const a = F.backupDay(cut, 40, null, '2026-12-18');
+  assert.equal(a.kind, 'range', JSON.stringify(a));   // "up to about $1", not "did not light"
+  assert.ok(a.low === 0 && Math.abs(a.high - 0.0128 * 9.5 * 3.5) < 0.001, JSON.stringify(a));
+  const b = F.backupDay(night({ fires: fired(13, 5.8), nightH: 5.5, uncountedH: 0 }), 40, null, '2026-12-18');
+  assert.equal(b.kind, 'range', JSON.stringify(b));
+  assert.deepEqual([b.low, b.high].map(h => Math.round(h * 1.5 * 1.977)), [3, 5]);
+  assert.equal(F.backupDay(cut, 40).kind, 'none');   // today's record: the hours to come are not unread
+  // the night the clocks go forward has 8 hours, the night they go back 10
+  assert.equal(F.backupDay({ ...cut, nightH: 8 }, 40, null, '2027-03-14').kind, 'none');
+  assert.equal(F.backupDay({ ...cut, nightH: 9 }, 40, null, '2026-11-01').high, 0.0128 * 9.5 * 1);
+});
+
 // ── who stands where, through the engine ──
 t('House A with no zones set gets one proposed zone for its one crop; its tomatoes are read from the engine', () => {
   const u = F.units(eng, A, DATE);
