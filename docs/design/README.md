@@ -19,7 +19,7 @@ December 23, 2026, 9:55 pm. All drawings together: branch `design/all-together`.
 ## Seeing and changing the plan
 | Part | Newest drawing | State | Next |
 |---|---|---|---|
-| Home page | `library/home-page-4/` | He likes the direction; not kept | The unification |
+| Home page | `library/home-page-4/` | Replaced by Today, kept 9:51 pm | None |
 | Map, with open ground, planting, moving, phone | branch `design/map-board-4`, `round-2` | Round 1 "needs lot of work"; three new concepts drawn, C recommended (the farm, one garden open beside it) | His word |
 | Bed card and crop card | `crop-card/round-10/` (#1192); branch `design/bed-card-round-11` | **Kept**, both (9:49 pm) | #1192, then round 11's states |
 | Drawing the farm: Edit layout, the picture, satellite, scale, making gardens, set-up with Scout | branch `design/farm-drawing-round-1` | Being drawn (his word, 9:32 pm) | His word |
@@ -32,7 +32,7 @@ December 23, 2026, 9:55 pm. All drawings together: branch `design/all-together`.
 | Part | Newest drawing | State | Next |
 |---|---|---|---|
 | Calendar bar, phone and laptop | `library/rating-board-3/round-3/cal4.webp`, `po-cal.webp` | **Kept** | #1280 |
-| Tasks, whole page, with Home as Today | branch `design/nursery-seeds-tasks-round-1` | Drawn | His word |
+| Tasks, whole page, with Home as Today | branch `design/nursery-seeds-tasks-round-1` | **Kept** (9:51 pm) | #1299, after #1280 |
 | Putting off a job | `library/rating-board-3/round-3/pd2.webp` | Drawn again, simpler | His word |
 | Nursery, whole page: this week, benches, live trays, supplies, set-up | the same | Drawn, **before the January 18 sowing** | His word |
 | Full-screen tray on the phone | `library/rating-board-3/tray/` | **Kept** | Build with the Nursery |
