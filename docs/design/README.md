@@ -9,7 +9,7 @@ December 23, 2026, 9:20 pm. One line a part, so nothing is lost between chats. "
 | Saving, sign-in, settings (his word, 9:09 pm: "needs radical simplification") | branch `design/shell-round-1`, `round-2` | Being drawn again | His word |
 | Scout suggests a value in a field | branch `design/scout-fields-round-1` | Being drawn (his ask, 9:01 pm) | His word |
 | Loose ends, Find, Undo and Redo, short messages, What changed, Features, "?" | the same | Drawn | His word |
-| Scout: her one place, her bar, taking him through the day | `library/scout-guide-2/` | Kept, in two steps (#1277, #1256) | Step 2 after the home page |
+| Scout: her one place, her bar, taking him through the day | `library/scout-guide-2/`, its screen in `library/scout-guide-3/` | Kept, in two steps (#1277, #1256); its look follows the refresh (his word, 8:56 pm) | Step 2 after the home page |
 | Scout and Autopilot in every page | `library/rating-board-3/round-3/sa.webp` | Drawn | His word |
 | Motion, laptop and phone | branch `design/motion-round-1` | Being drawn, moving (his word, 8:35 pm: "intelligent motion and animation throughout the app") | His word |
 | Phone layout and bottom bar | branch `design/phone-layout-round-6` | Round 6 drawn, with a page to press; round 5 was "much improved" but he could not try it | He tries it on his phone |
