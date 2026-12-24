@@ -1,4 +1,4 @@
-# The farm walk, round 13 (Dec 23, 2026). Waiting for his word
+# The farm walk, round 13 (Dec 23, 2026). Stem and lean-and-lower are redone in `../round-14/`; the rest stands
 
 His word, 10:01 pm: the walk is approved; "need graphic for leaning and lowering. interactive element for picking mm of stem size with a visual representation of each size if you dont have calipers. farm walk needs some iterative improvement and expansion, but approved".
 
@@ -24,7 +24,7 @@ The dollar bill's 6.14 in. is common knowledge; the source page was not opened.
 | Board | |
 |---|---|
 | `walk-r13-1-lean-and-lower.webp` | The work in four steps, the Monday question, the one-press record, cucumbers |
-| `walk-r13-2-stem-without-calipers.webp` | Card, check, lane, every size, where to measure, three wrenches |
+| `walk-r13-2-stem-without-calipers.webp` | **Turned down, 10:31 pm; see `../round-14/`.** Card, check, lane, every size, where to measure, three wrenches |
 | `walk-r13-3-better-and-wider.webp` | Carry on, refusing a move, Outside, a farm with one house, what to add |
 
 `mk13.py` makes `src.html` from round 12's; `build.py out.html` makes the page to press; `test.py`, `shots.py`, `boards.py`. Round 12's look, order and pages stand.
