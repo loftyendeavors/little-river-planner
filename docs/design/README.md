@@ -19,7 +19,7 @@ December 23, 2026, 7:45 pm. One line a part, so nothing is lost between chats. "
 | Successions | project note `successions-round-8-2026-12-22.md`, with its code beside it | Sent to him to test; not kept | Board 5, from round 8, not from scratch |
 | Orders and the chef link | `chef-orders/`, `billing-check/`; the chef link's rounds on the branch `design/chef-link-round-1` | Chef link and billing check kept; Orders not looked at in the new look | Board 5 |
 | Edit layout | none | Not started | Board 5 |
-| Scout | `library/scout-guide-2/` | Kept, in two steps (#1277, #1256) | Step 2 after the home page |
+| Scout | `library/scout-guide-2/`, its screen in `library/scout-guide-3/` | Kept, in two steps (#1277, #1256) | Step 2 after the home page |
 | Print-outs, setting up a farm, sign-in, backup, menus | none | Not started | Last, one short round |
 
 **The unification comes last** (his word, Dec 23, 2:26 pm): every kept design side by side in the same parts, clashes settled one at a time, then built page by page (`library/PLAN.md`, step 9).

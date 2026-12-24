@@ -1,6 +1,6 @@
 # Scout takes you through the day, third drawing: the screen in pictures
 
-December 23, 2026, 8 pm. Carries on from `../scout-guide-2/`, whose rules stand unless changed below. **Shown to the owner, waiting for his "keep it".** Built on #1277, which does not merge before it.
+December 23, 2026, 8 pm. Carries on from `../scout-guide-2/`, whose rules stand unless changed below. **Kept December 23, 8:11 pm ("keep it").** Built on #1277.
 
 His words, 7:33 pm: "no wordy descriptions and explanations on the scout screen, only beautiful very legible and clear type and if you'd like data from farm planning app in the form of nicely presened photos images of beds or trays or other ui elements with seamless links to their origin. keep this streamlined and classy".
 
