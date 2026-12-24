@@ -1,0 +1,58 @@
+"""python3 test.py: presses fields-3-press-it.html in Chrome with a mouse, a finger and the keyboard, and says what failed. Pictures go to the folder given, if any."""
+import asyncio,os,sys
+from playwright.async_api import async_playwright
+U='file://'+os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)),'fields-3-press-it.html'));O=sys.argv[1] if len(sys.argv)>1 else None
+bad=[];n=0
+def ok(t,c,x=''):
+  global n;n+=1
+  if not c:bad.append(t);print('FAILED',t,x)
+async def m():
+ async with async_playwright() as p:
+  b=await p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox']);net=[]
+  async def new(**k):
+    c=await b.new_context(**k);g=await c.new_page();g.on('pageerror',lambda e:bad.append('error '+str(e)));g.on('request',lambda r:net.append(r.url) if not r.url.startswith(('file:','data:')) else None);await g.goto(U);await g.wait_for_timeout(1200);return g
+  S=lambda g,q,k:g.evaluate(f"pages.{q}.S['{k}']");F=lambda k,r='.dw':f'{r} .sf[data-k={k}]';bar=lambda g,r='.dw .foot':g.inner_text(r);val=lambda g,k,r='.dw':g.input_value(F(k,r)+' input')
+  shot=lambda g,x:g.screenshot(path=f'{O}/{x}.png') if O else asyncio.sleep(0)
+  # the mouse
+  g=await new(viewport={'width':1707,'height':842});ok('four arrive',(await S(g,'lap','drip'))['s']=='pencil' and 'fill 4' in await bar(g));ok('a pale figure is no value',await val(g,'drip')=='')
+  box=await g.locator(F('drip')).bounding_box();await g.click(F('drip'));ok('one press takes it',await val(g,'drip')=='4' and (await S(g,'lap','drip'))['s']=='ink');await g.wait_for_timeout(400)
+  b2=await g.locator(F('drip')).bounding_box();ok('nothing moves',box==b2,(box,b2));await g.keyboard.type('3');await g.keyboard.press('Enter');ok('typing right after replaces it',await val(g,'drip')=='3','now '+await val(g,'drip'));ok('his figure',(await S(g,'lap','drip')).get('by')=='you')
+  await g.click('.dw [data-a=undo]');ok('Undo',(await S(g,'lap','drip'))['v'] in('4',''),await S(g,'lap','drip'))
+  await g.click('[data-t=again]');await g.wait_for_timeout(1100);await g.click('.dw [data-a=keep]');await g.wait_for_timeout(60)
+  for k in('drip','tray','from'):ok('keep '+k,(await S(g,'lap',k))['s']=='ink')
+  ok('what changes sales is left out',(await S(g,'lap','end'))['s']=='pencil');await g.wait_for_timeout(500);await shot(g,'kept')
+  h=await g.locator('.dw .foot .sb1').bounding_box();await g.click('.dw [data-a=look]');ok('it says what it does','36 days' in await bar(g));await g.wait_for_timeout(250);h2=await g.locator('.dw .foot .sb1').bounding_box();ok('the line keeps its height',abs(h['height']-h2['height'])<1,(h,h2));await shot(g,'ask');await g.click('.dw [data-a=keep1]');ok('and then is kept',await val(g,'end')=='to Nov 25');await g.click('.dw [data-a=undo]');ok('undone alone',(await S(g,'lap','end'))['s']=='pencil' and await val(g,'drip')=='4')
+  await g.click('[data-t=again]');await g.wait_for_timeout(1100);await g.click('.dw [data-a=keep]');await g.click('.dw [data-a=undo]');await g.wait_for_timeout(400);ok('one Undo for the lot',all([(await S(g,'lap',k))['s']=='pencil' for k in('drip','tray','from')]))
+  await g.fill(F('inrow')+' input','180');await g.keyboard.press('Enter');ok('180 is noticed',(await S(g,'lap','inrow'))['s']=='wrong');ok('and not changed',await val(g,'inrow')=='180');await g.wait_for_timeout(400);await shot(g,'wrong');await g.click('.dw [data-a^=fix]');ok('Use 16',await val(g,'inrow')=='16')
+  await g.fill(F('inrow')+' input','180');await g.keyboard.press('Enter');await g.click('.dw [data-a^=leave]');ok('Leave 180',await val(g,'inrow')=='180' and (await S(g,'lap','inrow'))['s']=='ink')
+  await g.click('[data-t=again]');await g.wait_for_timeout(1100);await g.click('.dw [data-a=talk]');await g.wait_for_timeout(1500);await shot(g,'voice');await g.wait_for_timeout(1100);ok('by voice',await val(g,'drip')=='4' and (await S(g,'lap','drip')).get('by')=='said')
+  await g.click('[data-t=type]');await g.wait_for_timeout(1200);ok('strip: type over',await val(g,'drip')=='3',await val(g,'drip'));await g.click('[data-t=bad]');await g.wait_for_timeout(1500);ok('strip: 180',(await S(g,'lap','inrow'))['s']=='wrong')
+  # press and type in the middle of a movement
+  await g.click('[data-t=again]');await g.wait_for_timeout(480);await g.click(F('drip'),timeout=2000);ok('a press while it arrives',await val(g,'drip')=='4');await g.keyboard.type('5');ok('a key while it settles',await val(g,'drip')=='5')
+  # how long, and does anything loop
+  await g.click('[data-t=again]');await g.wait_for_timeout(1300);d=await g.evaluate("()=>{pages.lap.take(['drip','tray','from']);return Math.max(...document.getAnimations().map(a=>a.effect.getComputedTiming().endTime))}");ok('over within 400 ms',d<=400,d);print('Keep 3 takes',d,'ms');await g.wait_for_timeout(700);ok('nothing loops',await g.evaluate('document.getAnimations().length')==0)
+  await g.click('[data-t=undo]');await g.wait_for_timeout(500);d=await g.evaluate("()=>{pages.lap.reset(0);pages.lap.arrive();return Math.max(...document.getAnimations().map(a=>a.effect.getComputedTiming().endTime))}");ok('arrives within 400 ms',d<=400,d);print('four arrive in',d,'ms')
+  # the keyboard
+  await g.click('[data-t=again]');await g.wait_for_timeout(1100);await g.focus(F('inrow')+' input');await g.keyboard.press('Tab');ok('Tab goes to the next field',await g.evaluate("document.activeElement.getAttribute('aria-label')")=='Drip lines');await g.keyboard.press('Tab');ok('Tab takes nothing',(await S(g,'lap','drip'))['s']=='pencil');await g.keyboard.press('Shift+Tab');await shot(g,'focus');await g.keyboard.press('Enter');ok('Enter takes it',await val(g,'drip')=='4');await g.keyboard.press('Escape');ok('Esc gives it back',(await S(g,'lap','drip'))['s']=='pencil');await g.keyboard.type('2');ok('typing replaces it',await val(g,'drip')=='2');await g.keyboard.press('Escape');ok('Esc takes back typing',(await S(g,'lap','drip'))['s']=='pencil')
+  await g.keyboard.type('2');await g.keyboard.press('Backspace');await g.keyboard.press('Tab');await g.wait_for_timeout(60);ok('emptied, the answer stands again',(await S(g,'lap','drip'))['s']=='pencil')
+  await g.focus(F('end')+' input');await g.keyboard.press('Enter');await g.wait_for_timeout(80);ok('Enter on the last picking asks first','36 days' in await bar(g));ok('its key has the focus',await g.evaluate("document.activeElement.dataset.a")=='keep1');await g.keyboard.press('Enter');ok('second Enter keeps it',await val(g,'end')=='to Nov 25')
+  # a finger, on a real phone's width
+  g=await new(viewport={'width':390,'height':844},has_touch=True,is_mobile=True,device_scale_factor=2);R='.ph1';await shot(g,'phone');ok('only the phone',await g.evaluate("getComputedStyle(document.querySelector('.lapw')).display")=='none')
+  await g.tap(R+' .fr[data-r=y] .lb');ok('the row takes it',await val(g,'y',R)=='2026');ok('no keyboard jumps up',await g.evaluate("document.activeElement.tagName")!='INPUT');await g.wait_for_timeout(400);await g.tap(F('y',R));ok('a second press opens it to type',await g.evaluate("document.activeElement.tagName")=='INPUT')
+  await g.tap(R+' [data-a=undo]');ok('Undo by thumb',(await S(g,'pho','y'))['s']=='pencil');await g.tap(R+' [data-a=keep]');ok('Keep 2',await val(g,'k',R)=='Fridge B');await g.wait_for_timeout(400);await g.tap(F('n',R));await g.keyboard.type('14000');await g.keyboard.press('Enter');ok('14,000 of 5,600',(await S(g,'pho','n'))['s']=='wrong');await g.wait_for_timeout(300);await shot(g,'phone-wrong')
+  z=await g.evaluate("""()=>{const o=[],a=[...document.querySelectorAll('.ph1 .kb,.ph1 .fr,.bk1,.nb1 span')].map(e=>[e,e.getBoundingClientRect()]);a.forEach(([e,r])=>{if(r.width<48||r.height<48)o.push(e.textContent+' '+r.width+'x'+r.height)});const k=[...document.querySelectorAll('.ph1 .kb')].map(e=>e.getBoundingClientRect());for(let i=1;i<k.length;i++)if(k[i].left-k[i-1].right<11.5)o.push('keys close');return o}""");ok('48 px and 12 between keys',not z,z);await g.tap(R+' [data-a^=fix]');ok('Use 1,400',await val(g,'n',R)=='1,400')
+  for w in(320,412):
+    g=await new(viewport={'width':w,'height':700},has_touch=True,is_mobile=True);ok(f'{w} wide: nothing spills',await g.evaluate("[...document.querySelectorAll('.ph1 .fr,.ph1 .kb,.ph1 .sf')].every(e=>e.getBoundingClientRect().right<=innerWidth+.5)"));await shot(g,f'phone-{w}')
+  g=await new(viewport={'width':1366,'height':700});ok('1366 fits',await g.evaluate("(()=>{const r=document.querySelector('.ph1').getBoundingClientRect(),q=document.querySelector('.lapw').getBoundingClientRect();return r.right<=innerWidth&&r.bottom<=innerHeight+1&&q.left>=0})()"))
+  # reduced motion
+  g=await new(viewport={'width':1707,'height':842},reduced_motion='reduce');await g.click('.dw [data-a=keep]');ok('reduced motion: nothing moves',await g.evaluate('document.getAnimations().length')==0 and await val(g,'drip')=='4')
+  # the settling, frame by frame
+  if O:
+    g=await new(viewport={'width':1707,'height':842},device_scale_factor=2);
+    for t,js in(('take',"pages.lap.take(['drip','tray','from'])"),('back',"pages.lap.undo()"),('arrive',"pages.lap.reset(0);pages.lap.arrive()")):
+      await g.wait_for_timeout(600);await g.evaluate(js+";document.getAnimations().forEach(a=>a.pause())")
+      for q in(0,60,120,180,240,300):
+        await g.evaluate(f"document.getAnimations().forEach(a=>a.currentTime={q})");await g.screenshot(path=f'{O}/{t}-{q}.png',clip={'x':220,'y':355,'width':520,'height':300})
+      await g.evaluate("document.getAnimations().forEach(a=>a.finish())")
+  ok('asks the network for nothing',not net,net);await b.close();print(f'{n-len([x for x in bad if not x.startswith("error")])} of {n} passed',bad)
+asyncio.run(m())
