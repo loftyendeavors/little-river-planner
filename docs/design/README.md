@@ -6,7 +6,7 @@ December 23, 2026, 9:55 pm. All drawings together: branch `design/all-together`.
 | Part | Newest drawing | State | Next |
 |---|---|---|---|
 | Main navigation bar, pages joined (his ask, 9:10 pm: "is there possibility for consolidation?") | branch `design/six-pages`: Today, Plan, Harvest, Nursery, Growing, Crops; the four groups before it on `design/shell-round-1` | Drawn; six pages recommended | His word |
-| Saving, sign-in, settings (his word, 9:09 pm: "needs radical simplification") | branch `design/shell-round-1`, `round-2` | Drawn; settings get a Save key (9:31 pm) | His word |
+| Saving, sign-in, settings | branch `design/shell-round-1`, `round-2` | **Kept** (9:51 pm) | #1298, to be split |
 | Scout suggests a value in a field | branch `design/scout-fields-round-1` | **Kept** (9:49 pm) | #1293, to be split |
 | Loose ends, Find, Undo and Redo, short messages, What changed, Features, "?" | the same | Drawn | His word |
 | Scout: her one place, her bar, taking him through the day | `library/scout-guide-2/` | Kept, in two steps (#1277, #1256) | Step 2 after the home page |
