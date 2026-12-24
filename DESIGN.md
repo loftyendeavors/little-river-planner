@@ -92,7 +92,8 @@ settled at the unification, one question at a time.
 - **Motion**: 120 ms for a press or a tick; 240 ms for something that arrives or moves; one easing; none when the computer
   asks for reduced motion. **A picture may move without end where the thing it shows does** (the grower's word, Dec 16, 2026): clouds, rain, snow,
   stars, mist, a fan that is on, a heater that is on. It moves at the thing's own pace, it says nothing that the words beside it do
-  not, and it stays in the picture: never a control, a figure, a chart or a notice.
+  not, and it stays in the picture: never a control, a figure, a chart or a notice. One exception, kept as drawn (Dec 23, 2026, #1259): the glow
+  around Scout moves while she speaks, because it shows whose turn it is.
 
 ## Parts, made once
 
