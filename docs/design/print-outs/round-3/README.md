@@ -8,7 +8,7 @@ December 23, 2026. Design only. He approved the print-outs at 10:03 pm. His poli
 
 - **Where:** every garden a level tile, one bed 11 points wide, beds upright with their numbers. Long beds (40 ft and more) at one height, short ones at another. Lengths are not to scale, so the scale bar and the north arrow are gone.
 - **Order:** fields with long beds, fields with short beds and crates, then houses and towers; west to east in each row. Gardens with work have bold names. If a row is too full, a garden without work is left out and the heading says how many.
-- **The list:** a header row (Bed; Garden and bed; Job; Amount; From, sown; Done), repeated on a second page. Two towers with the same variety and sheet share a line.
+- **The list:** a header row (Where; Garden and bed; Job; Amount; From, sown; Done), repeated on a second page. Two towers with the same variety and sheet share a line.
 - **A bed with several varieties** is drawn from the Job column to the tick boxes; its spacing is written in the drawing.
 
 ## The other sheets
