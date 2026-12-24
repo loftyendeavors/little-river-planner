@@ -5,7 +5,7 @@ from PIL import Image
 K='/home/claude/shared/kit/farmlook/';r=lambda f:open(f,encoding='utf8').read();here=os.path.dirname(os.path.abspath(__file__))
 face=re.search(r'@font-face\{font-family:"IS"[^}]*\}',r(here+'/../../library/rating-board-1/UI-rating-board-1.html')).group(0)
 js='\n'.join(r(K+f) for f in('woods.js','land.js','look.js','farm.js','data2.js','gardens.js'))
-go='''document.fonts.load('16px IS').then(()=>{const all=[7,8,0,10,1,2,9,3,11,13,12,4,14,15,5,17,6,16,19],few=all.filter(g=>![17,16,19].includes(g));[all,few].forEach((L,i)=>farmPic(document.getElementById('c'+i),{W:820,H:480,s:1.9,x:960,y:560,dpr:1.5,ground:'sage',D:188,only:L}));
+go='''document.fonts.load('16px IS').then(()=>{const all=[7,8,0,10,1,2,9,3,11,13,12,4,14,15,5,17,6,16,19],few=all.filter(g=>![17,16,19].includes(g));[all,few].forEach((L,i)=>{const c=document.getElementById('c'+i),W=820,H=520,s=1.9,X=940,Y=572;farmPic(c,{W,H,s,x:X,y:Y,dpr:1.5,ground:'sage',D:188,only:L,names:0});drawNames(c.getContext('2d'),{S:s,ox:X-W/2/s,oy:Y-H/2/s,D:188,has:new Set(L)})});
  document.title='ok'})'''
 open('/tmp/tw/farm.html','w').write(f'<meta charset=utf-8><style>{face}</style><canvas id=c0></canvas><canvas id=c1></canvas><script>{js}\n{go}</script>')
 async def m():
