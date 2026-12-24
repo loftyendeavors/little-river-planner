@@ -40,7 +40,7 @@ Dark pill: now the four white boxes. Black keys: green for Add, white for the re
 Nothing is meant to be dropped. On the screens: crop, variety, days apart, amount a week, weeks, beds, plantings, feet, frost, See on Timeline, Add, Remove, editing the sowings left. Under **More**, not drawn: dates for planting instead of picking, sold by, weekly overplanting, crop already started, where to go if it runs out of room, a shorter planting, leaving one sowing out. Also not drawn: towers, houses and crates, a crop with nursery days (the bar needs its sowing line), the choice to keep or take out plantings on Remove, a refused date, live trays (planned in the Nursery, as now).
 
 ## For the build (T3)
-1. Even spacing over the weeks asked is a new starting rule: today's is the days a bed is held, divided by the beds (28 here, which leaves two empty weeks).
+1. Even spacing over the weeks asked is a new starting rule: today's is the days a bed is held, divided by the beds (28 here, which leaves the week of August 23 empty).
 2. "Fewest beds that leave no week empty" when the weeks are set does not exist yet.
 3. Pointing needs a match for a touch screen: "Try it" does the same with a press.
 4. Rotation is not known: a bed is "open", never "good".
