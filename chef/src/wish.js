@@ -71,6 +71,16 @@ export function listFrom(notes,crops) {
   const list = {picks,note:quote ? quote[1].replace(/”\n“/g,'\n') : '',sent:null}
   return {...list,sent:listWords(list,crops)}
 }
+// Where the page starts. With nothing unsent here the farm's copy stands, whichever device sent it. Picks made before this
+// browser knew of that copy are added to it. A list changed here after sending is the chef's latest word, and replaces it.
+export function startList(here,notes,crops) {
+  const held = listFrom(notes,crops)
+  if (!held) return here
+  if (!listWaiting(here,crops)) return held.sent===here.sent ? here : held
+  if (here.sent!=null) return {...here,sent:held.sent}
+  const mine = Object.fromEntries(Object.entries(here.picks).filter(([,w]) => w.on))
+  return {picks:{...held.picks,...mine},note:here.note.trim() ? here.note : held.note,sent:held.sent}
+}
 // One line's parts, always in this order: amount, months, varieties, a word to the farm. Any of them may be missing.
 function readWish(parts,crop) {
   const wish = {...blankWish(crop.kind),on:true}, rest = [...parts]

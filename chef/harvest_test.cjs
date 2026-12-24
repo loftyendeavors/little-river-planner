@@ -532,6 +532,15 @@ checkReturns().catch(err=>{console.error(err);process.exitCode=1})
   assert.deepEqual(listFrom(as(...listNotes(sent,crops),...notes.slice(0,-1)),[...crops,...many]).sent,sent.sent)
   assert.deepEqual(listFrom(as('Season planning · Please drop my earlier list.'),crops),{picks:{},note:'',sent:''})
   assert.equal(listFrom([],crops),null)
+  // Picks made on a laptop that never sent join the list the phone sent. Changes made after sending stand, and replace it.
+  const {startList}=mod.exports,held=as(...listNotes(sent,crops)),only={picks:{[crops[2].key]:{...full.picks[crops[2].key]}},note:'',sent:null}
+  const joined=startList(only,held,crops)
+  assert.deepEqual(Object.keys(on(joined)).sort(),[crops[0].key,crops[2].key].sort())
+  assert.match(listNotes(joined,crops)[0],/2 crops · replaces my earlier list/)
+  assert.ok(!listWaiting(startList(readList(null),held,crops),crops))
+  const edited=startList({...only,sent:'Arugula'},held,crops)
+  assert.deepEqual([Object.keys(on(edited)),edited.sent],[[crops[2].key],sent.sent])
+  assert.equal(startList(only,[],crops),only)
   assert.ok(!listWaiting(readList(JSON.stringify({...full,sent:listWords(full,crops).replace('1 head ','1 heads ')})),crops))
   assert.deepEqual([readList('{'),readList('[]'),readList('{"picks":3}')].map(l=>l.picks),[{},{},{}])
 }

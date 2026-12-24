@@ -4,7 +4,7 @@ import originals from './originals.json'
 import { followSheet, readPublished } from './harvest'
 import { load, save } from './store'
 import { chefName, chefNames, cropName, forChef, nameVarieties } from './names'
-import { blankWish, listFrom, listNotes, listWaiting, listWords, readList, wished, wishText } from './wish'
+import { blankWish, listFrom, listNotes, listWaiting, listWords, readList, startList, wished, wishText } from './wish'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createPortal } from 'react-dom'
@@ -2139,9 +2139,7 @@ function Planning(){
   const [list,keep]=useState<any>(()=>{
     let here
     try{here=readList(localStorage.getItem(wishKey()))}catch{here=readList(null)}
-    // What this browser has not sent yet is the chef's latest word. Otherwise the farm's copy is, whichever device sent it.
-    const held=listWaiting(here,crops)?null:listFrom(shelf.notes,crops)
-    return held&&held.sent!==here.sent?held:here
+    return startList(here,shelf.notes,crops)
   })
   const [durable,lasts]=useState(true)
   const [query,search]=useState('')
@@ -2389,7 +2387,7 @@ export function useCatalog(catalog:any){
 }
 useCatalog({photos:{}})
 export {shot}
-export { tapPick, nudge, everyWeek, usualPlan, seasonWords, wishCrop, cropName, listFrom, listNotes, listWaiting, listWords, readList, unsent, usualWeek, chefName, chefNames, forChef, nameVarieties, initialCalendar, landing, deliveryOpen, choicesOf, choicesDue, alreadyTold, answersIn, withChoices, mixFor, rowById, planFor, fits, readPublished, followSheet }
+export { tapPick, nudge, everyWeek, usualPlan, seasonWords, wishCrop, cropName, listFrom, listNotes, listWaiting, listWords, readList, startList, unsent, usualWeek, chefName, chefNames, forChef, nameVarieties, initialCalendar, landing, deliveryOpen, choicesOf, choicesDue, alreadyTold, answersIn, withChoices, mixFor, rowById, planFor, fits, readPublished, followSheet }
 function runPage(){
 const root=createRoot(document.getElementById('root')!)
 const statusLine=document.createElement('div')

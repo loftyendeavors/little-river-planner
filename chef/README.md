@@ -32,7 +32,7 @@ When a chef finishes the interview, the answers and favorite varieties go to the
 
 ## Season planning
 
-A link set to Season planning shows every crop the farm picked in Chef links as a picture. One tap puts a crop on the kitchen's list; months, a weekly amount, varieties and a word to the farm are optional. The list stays on that phone until it is sent, and goes to the farm as one planning note, or several if it is long. Another phone or laptop that opens the link starts from the list the farm holds, read back from those notes (`listFrom` in `src/wish.js`); picks not sent yet win over it. Sending again says that it replaces the earlier list. It holds no harvest and never becomes demand by itself.
+A link set to Season planning shows every crop the farm picked in Chef links as a picture. One tap puts a crop on the kitchen's list; months, a weekly amount, varieties and a word to the farm are optional. The list stays on that phone until it is sent, and goes to the farm as one planning note, or several if it is long. Another phone or laptop that opens the link starts from the list the farm holds, read back from those notes (`startList` in `src/wish.js`). Picks that browser made before it ever sent are added to it. A list changed there after sending stands, and replaces it. Sending again says that it replaces the earlier list. It holds no harvest and never becomes demand by itself.
 
 ## Local verification
 
