@@ -5054,7 +5054,8 @@ button.tm-mini:hover, button.tm-mini:focus-visible { background: var(--surface);
 .cd-hd.tight > .c-rev { grid-area: 1 / 2 / 2 / 4; justify-self: end; }
 .cd-hd.tight button { height: 26px; }
 .cd-hd.tight > .c-months { grid-area: 2 / 3; }
-.few span { line-height: 16px; text-align: center; }
+.few span { overflow: visible; line-height: 16px; text-align: center; }
+.few.many span:nth-child(even) { display: none; }
 
 .cd-dv { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-16); margin: var(--space-24) var(--space-12) var(--space-8); }
 .cd-dv > div:first-child { flex: 1 1 240px; }
@@ -5422,6 +5423,7 @@ label.cd-l:has(select) { cursor: pointer; }
   .cd { --cd-list: 424px; }
   .cd-hd.tight, .cd-r.tight { grid-template-columns: 38px minmax(0, 1fr) 84px; }
   .tight .cd-hot { letter-spacing: -0.02em; }
+  .few span:nth-child(even) { display: none; }   /* a narrow strip has room for every other month's letter */
 }
 @media (max-width: 1100px) {
   .cd { --cd-list: 320px; }
@@ -5544,7 +5546,6 @@ label.cd-l:has(select) { cursor: pointer; }
   .cd .tight .cd-ln > .cd-u { margin-left: var(--space-4); }
   .tight .c-price { margin-right: 0; }
   .cd-r.tight { min-height: 58px; }
-  .few span { font-size: var(--type-11); letter-spacing: -0.02em; }
   .tight .cd-tick::before { inset: -12px -13px; }
   .cd-away { display: none !important; }
   .cd.open > .cd-list { animation: cd-under var(--speed-move) var(--ease) forwards; }   /* under the sheet, and out of the keyboard's way */
@@ -5585,7 +5586,9 @@ label.cd-l:has(select) { cursor: pointer; }
   .cd-sum { flex: 1; justify-content: space-between; min-height: var(--control-phone); }
   .cd .cd-sum .cd-f:not(select) { margin-left: 0; text-align: left; }
   .cd .cd-sum :is(input, select).cd-f { height: var(--control-phone); }
+  .cd .cd-tt .cd-figs { gap: 0 var(--space-12); font-size: var(--type-13); }
   .cd .cd-tt .cd-figs button { min-height: 28px; }
+  .cd .cd-tt .cd-figs button:has(+ button)::after { content: none; }   /* they may stand on two lines */
   .cd-in { padding: 0 var(--space-16) var(--space-24); }
   .cd-strip { height: 56px; }
   .cd .cd-sg .cd-f { height: 32px; }

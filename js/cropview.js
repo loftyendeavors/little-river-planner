@@ -554,7 +554,7 @@
     const by = (key, text) => h('button', { type: 'button', 'aria-pressed': String(ui.sort === key), dataset: { key: `sort|${key}` }, onclick: () => { ui.dir = ui.sort === key ? -ui.dir : 1; ui.sort = key; schedule(); } }, arrow(key), text);
     const col = (cls, key, text) => h(`div${cls}`, { role: 'columnheader', 'aria-sort': sorted(key) }, by(key, text));
     const month = cls => h(`div.c-months${cls}`, { role: 'columnheader', 'aria-label': 'Season' }, months.map(m => h('span', { style: { left: `${m.x}%`, width: `${m.w}%` } }, cls ? m.name[0] : m.name)));
-    if (narrow()) return h('div.cd-hd.tight', { role: 'row' }, h('div', { role: 'columnheader', 'aria-sort': sorted('name') || sorted('price') }, by('name', 'Crop'), ', ', by('price', 'price')), col('.c-rev', 'revenue', 'Revenue'), month('.few'));
+    if (narrow()) return h('div.cd-hd.tight', { role: 'row' }, h('div', { role: 'columnheader', 'aria-sort': sorted('name') || sorted('price') }, by('name', 'Crop'), ', ', by('price', 'price')), col('.c-rev', 'revenue', 'Revenue'), month(months.length > 9 ? '.few.many' : '.few'));
     return h('div.cd-hd', { role: 'row' }, col('', 'name', 'Crop'), col('.c-price', 'price', 'Price'), h('span.c-tick', { role: 'columnheader', 'aria-label': 'Price confirmed' }), col('.c-pl', 'plantings', 'Plantings'), h('div.c-gives', { role: 'columnheader' }, 'Season'), month(''), col('.c-rev', 'revenue', 'Revenue'));
   }
   function typedHead() {
