@@ -1,62 +1,63 @@
-# The farm walk, round 14. Start here (parked Dec 23, 2026, about 10:45 pm)
+# The farm walk, round 14 (Dec 23 and 24, 2026)
 
-Rounds 12 and 13 stand ("the walk is nice"), except the two pieces below. Neither is drawn yet. Then: his "keep it", then build issues.
+Rounds 12 and 13 stand ("the walk is nice"). Two pieces were turned down and are drawn new here. Waiting for his word.
 
-## 1. Lean and lower: a new illustration, and a different question (do this first)
-His words, 10:37 pm: "lean and lower new illustration. also this a grower guided tasks asked about and entered when done, no nudge since you have no knowledge of vine height, although once you see the rhythm of the activity done by the grower you should learn that and feed into prediction engine".
-
-- **A new illustration from scratch.** Round 13's is not the start. Facts and sources that still hold: `../round-13/README.md`. `stem3d.py` here and `kit.py` (`docs/design/water-and-steering/source/round23/`) render plants if a picture is wanted.
-- **Goes:** "At the wire", "Room left", "Close", and putting the job on the list. In `../round-13/mk13.py`: `wire()`, pages `wire` and `wireB`, `S.wire` in `jobsA()`, "Lower the tomatoes" in `JOB`. `bedArt()` and `lower()` go with the old picture.
-- **The walk asks "Lowered this week?"** Yes records date, rows and feet. No moves on. Round 13's rows page (all rows at 1 ft, press off what was not done) can take the entry.
-- **No reminder and no suggested date.** The planner does not know the vine's height.
-- **The rhythm is learned,** per house and crop, and feeds the prediction of coming work. Shown as "expected", never as late.
-- **How many entries** (my proposal, not his word): 4 lowerings, so 3 gaps, by their median. `walkBudget` in `js/farmcore.js` also starts to trust his own times at three. Before that it shows nothing.
-- For the build: a new saved record and a prediction, both T3.
-
-## 2. Stem size: one wheel
-His words, 10:31 pm: "stem size looks like unfinish work, simplify". Redo this part only.
-
-- **One screen, one gesture.** Stems side by side at true size, 6 to 16 mm by 1 mm (half steps only if they earn it). He slides sideways. The middle one is sharp and lit, its neighbors pale and slightly back. It settles on a size with a soft stop. A tap on a neighbor moves to it.
-- Under it a big number ("12 mm") and one word (Balanced). One key, "Next plant". Three small dots for the three plants. Nothing else.
-- **Pressing the number** types or says a caliper reading. No "By eye" page.
-- **The stems are beautiful and believable:** one light, fine hairs, soft shadow, clean ground, a different stem at each width, never one stretched. As good as round 12's plants. Check at 390 and 360 wide, full size.
-- **Once per phone, before the first use:** one screen, "Lay a bank card here"; slide its edge to meet the card; "It fits". A card is 53.98 mm on its short edge, 85.60 on its long one.
-- **Goes:** coin check, wrenches, battery, dollar bill, Thinner and Thicker, lane, comparisons.
-- **Where to measure** is one small mark, "6 in. below the tip", in the picture on the question before. That picture is 19 in. a side, so the mark can stand true.
-- **After the third plant:** the middle reading, one line on what it means, Next.
-- Deliver `walk-r14-stem.png` (at most 4 phones: card, wheel, sliding, the three together; hardly any words) and put it in `walk-r13-press-through.html`, same name.
-
-**Found while planning, to settle in the drawing**
-- An untouched wheel must not save a size. Proposal: on plant 1 the key says "Skip stems" until he slides or taps; on plants 2 and 3 it says "Same, 12 mm".
-- Someone with no card must get past the card screen. Proposal: a small white "Skip".
-- True size and "slightly back" pull against each other: a neighbor drawn smaller is no longer true. Proposal: paler and softer, same size.
-- What the engine does with a reading (`asks` in `js/farmcore.js`): under 8 mm counts toward leaf, over 12 toward fruit, when the plant's look says the same. 8 to 12 counts for neither. The line must not promise more.
-- Keep `MMPX()`, `keepMM()` and `KEY()` from `mk13.py`: a millimeter kept per phone, screen and zoom.
-
-## Where it stands
-| | |
+| His words | Drawn |
 |---|---|
-| `stem3d.py` | Makes the stems. A trial at 8 and 12 mm looked right; the shoot in the leaf joint was a blunt stub and is tapered now and looks right at 11 mm |
-| `stems/` | The finished ones, see the list at the end |
-| The wheel, the card, the three together | Not written |
-| `/home/claude/shared/out/walk-r13-*` | Round 13 as he saw it. Its stem board is turned down |
+| "stem size looks like unfinish work, simplify" (10:31 pm); earlier: a way to pick the size "with a picture of each size for when he has no calipers" | One wheel of stems, 6 to 16 mm, at true size |
+| "lean and lower new illustration. also this a grower guided tasks asked about and entered when done, no nudge ... once you see the rhythm of the activity done by the grower you should learn that and feed into prediction engine" (10:37 pm) | A rendered row that is let down when he says Yes; one question; no date, never late |
 
-## How to run
-```sh
-python3 -m venv --system-site-packages v && v/bin/pip install bpy==5.1.2     # Blender as a module, numpy with it
-v/bin/python stem3d.py 6,7,8 OUTDIR 380 28      # sizes, folder, px an inch, samples; about 1.5 min each on 2 cores
-```
-A picture is 2.6 x 4.4 in., stem in the middle, clear ground. Measure each stem's own width in its alpha below the leaf joint and scale by that, so 12 mm is 12 mm.
+| File | |
+|---|---|
+| `walk-r14-1-stem.webp`, `walk-r14-2-lower.webp` | The boards |
+| `mk14.py`, `wheel.js`, `lower.js`, `round14.css` | Make `src.html` from round 13's |
+| `build.py out.html` | The one-file page. `test.py out.html [0124]` presses through it, `feel.py` measures the wheel, `shots.py`, `hero.py`, `boards.py` make the boards |
+| `stem3d.py`, then `bake.py stems-raw` | The stems. Each is measured on its own outline below the leaf joint |
+| `row3d.py`, then `bakerow.py PARTS` | The row's parts: three vine tops, hook, bend, lying vine. Leaves come from `round23/tex.py` |
+| `tried/flat.js` | The flat drawing, tried and not used |
 
-The page: `../round-13/mk13.py` makes `src.html` from round 12's, `build.py out.html` puts the pictures in, `test.py out.html` presses through it (about 3 min; its stem lines need rewriting for the wheel), `shots.py` and `boards.py` make the boards. Work from a `mk14.py` over round 13's `src.html` in the same way.
+## The wheel
+- Follows the finger exactly (measured: 0 px off). Let go: the landing size is worked out at once, then one movement at the speed it had, no overshoot. A press on a stem brings it to the middle.
+- Nothing is saved until he slides or presses: the key says "Skip the stems". On plants 2 and 3 it says "Same, 12 mm".
+- Pressing the number, or "Got calipers? Press here.", types or says a reading. 11.4 stays 11.4.
+- The bank card once per phone: pull the green edge, or press beside it for half a pixel. Skip uses a usual phone's millimeter, 6.04 px.
+- Neighbors are paler and softer, never smaller. The key's words and the size words are the engine's: under 8 counts toward leaf, over 12 toward fruit, only when the plants' look agrees.
+- Left out against the plan: the "6 in. below the tip" mark in the picture before; the words stand on the wheel itself.
+
+## Lean and lower
+- **How the job is done:** lowered before the head passes the wire, the hook moved along away from the root, the bare vine ends in an L lying above the floor, the bed's other row goes the other way ([Alabama](https://www.aces.edu/blog/topics/crop-production/greenhouse-tomato-production/)); about 1 ft and one plant ([Johnny's](https://www.johnnyseeds.com/on/demandware.static/-/Library-Sites-JSSSharedLibrary/default/dw063ce7d1/assets/information/tomatoes-greenhouse-pruning-string-trellis-instructions.pdf)); vines kept off the ground and out of the paths ([Bootstrap Farmer](https://www.bootstrapfarmer.com/blogs/how-to-guides/using-the-lower-and-lean-method-for-indeterminate-tomatoes-in-a-hoop-house)).
+- **Three ways tried:** a rendered row seen at an angle (the wire slopes, so "level" is lost), a flat drawing (an icon, not a plant), a rendered row from the side whose vines each move. The last is used.
+- Presses: No is one. Yes and Save is two, for every row at the last amount. Other rows or feet: one or two more.
+- Cucumbers get the same question with the walk's own cucumber picture: whether he leans or coils them is not known.
+- **The rhythm:** per house and crop, the median of the gaps, shown from the 4th entry as "expected". Nothing before that. Never late, never a job on the list. 4 is our proposal.
+- **For the build (T3):** a record of date, house, rows and inches, and the prediction. The walk can only give the day it was asked, so the gaps come in weeks; an entry on the day itself, outside the walk, is not drawn.
+
+## Looked at from outside
+| Example | Taken | Where |
+|---|---|---|
+| [Detent](https://tympanus.net/codrops/discover/detent/) | The landing is planned at the moment of letting go; time, not frames | The wheel's coast |
+| [Kinetic Input](https://cdn.jsdelivr.net/npm/@tensil/kinetic-input@0.0.6/README.md), read only | A cap on the throw's speed | The same |
+| The phone's own date wheel, from memory | One value sharp, neighbors pale, soft stop | The wheel |
+| His garden set-up film | Tan ground, white edge, pale bed, white pills | The row |
+
+Fewer than the six the brief asks for: the search gave mostly code libraries.
+
+## Real, made up, not checked
+Real: beds, crops, two rows a bed. Made up: dates, readings, "West" and "East", the 9 days. The row is not to scale: leaves near life size on a 66 in. wire, stems thickened, 18 in. and 2 ft shown shorter than they are. Not checked: a real phone, a real card, a real stem beside it, speech.
+
+## Switched off
+| Off | Goes | Closes up |
+|---|---|---|
+| Stems | Card, wheel, the three | Cherry follows Signs |
+| Lowering | The question, its rows, "expected" | The next question follows |
+
+## Checked
+`test.py` at 390x844, the same with reduced motion, 390x664, 360x780, 360x640: every page of both houses, forward and back, no script error, nothing pressed under 48 px, no cut words.
 
 ## Open questions for him
-1. How high is the wire, and which way does each row lean? Only for the picture.
+1. Which way does each row lean, and how high is the wire?
 2. Are the cucumbers leaned, or coiled at the bag?
-3. Will he measure ten stems by the phone and by calipers before it is built? How exact it is has only been estimated, about 1 mm.
+3. Will he measure ten stems by the phone and by calipers before it is built?
 
-## After these two
-Outside's rows open a photo and a spot; one press to silence Scout on the walk; `BRIEF.md`'s "every figure must change what he does next". Main is not merged into this branch: `docs/design/README.md` conflicts.
-
-## Finished stems
-10, 11, 12, 13 mm. Still to make: 6, 7, 8, 9, 14, 15, 16 mm.
+## Still open from round 13
+Outside's rows open a photo and a spot; one press to silence Scout on the walk. The walk's older bed pages (dark green and brown) do not have the Map's new bed look yet.

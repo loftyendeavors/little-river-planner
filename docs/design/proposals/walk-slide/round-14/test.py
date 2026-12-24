@@ -1,12 +1,13 @@
-"""Presses through the whole walk: python3 test.py page.html. Every page, both houses, 390 and 360 wide, tall and short, once with reduced motion."""
+"""Presses through the whole walk: python3 test.py page.html [which screens, as 0124]. Every page, both houses, 390 and 360 wide, tall and short, once with reduced motion."""
 import sys,os
 from playwright.sync_api import sync_playwright
 errs=[]
 with sync_playwright() as p:
     b=p.chromium.launch(executable_path='/usr/bin/google-chrome')
-    for W,H,rm in((390,844,None),(390,844,'reduce'),(390,664,None),(360,780,None),(360,640,None)):
+    ALL=[(390,844,None),(390,844,'reduce'),(390,664,None),(360,780,None),(360,640,None)]
+    for W,H,rm in [ALL[int(k)] for k in (sys.argv[2] if len(sys.argv)>2 else '01234')]:
         pg=b.new_context(viewport={'width':W,'height':H},device_scale_factor=2,has_touch=True,is_mobile=True,reduced_motion=rm).new_page()
-        pg.on('pageerror',lambda e:errs.append((e.stack or str(e))[:300])); pg.goto('file://'+os.path.abspath(sys.argv[1])); pg.wait_for_timeout(1300); pg.evaluate("hush()"); tiny=set(); T=[]
+        pg.on('pageerror',lambda e:errs.append((e.stack or str(e))[:160])); pg.goto('file://'+os.path.abspath(sys.argv[1])); pg.wait_for_timeout(1300); pg.evaluate("hush()"); tiny=set(); T=[]
         ev=pg.evaluate; name=lambda:ev("PAGES[at][0]"); live="document.querySelector('#app>.pg:not(.was)')"
         head=lambda:ev("(()=>{const r=%s.querySelector('.rl');if(!r)return'';return[...r.children].filter(e=>+getComputedStyle(e).opacity>.5).map(e=>e.textContent).join(' ')})()"%live)
         small=lambda:ev("[...%s.querySelectorAll('button,.rail,input')].filter(e=>getComputedStyle(e).pointerEvents!='none'&&getComputedStyle(e).opacity>0).map(e=>{const r=e.getBoundingClientRect();return[Math.round(Math.min(r.width,r.height)),e.className+' '+(e.getAttribute('aria-label')||e.textContent).trim().slice(0,14)]}).filter(x=>x[0]<48&&x[0]>0)"%live)
@@ -42,4 +43,4 @@ with sync_playwright() as p:
             lo=ev("(()=>{const f=%s.querySelector('.ft');return f?Math.round(innerHeight-f.getBoundingClientRect().bottom):99})()"%live); lo<8 and cut.append(k+' key low')
         print(W,H,rm or '','\n  ',' > '.join(T),'\n   under 48:',sorted(tiny),'\n   cut:',cut,flush=True); pg.close()
     b.close()
-print('errors',errs)
+print('errors',len(errs),sorted(set(errs))[:6])
