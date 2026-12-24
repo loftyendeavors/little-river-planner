@@ -34,3 +34,5 @@ Looked at on December 23, 2026 unless marked. "Opened" means the page was looked
 2. **Fewer boxes.** A list sits on the page. A card means "this can be picked up or opened".
 3. **Movement carries meaning.** The thing pressed becomes the thing opened. Nothing fades in for show.
 4. **Fingers win.** Anything dragged can be stopped, thrown or sent back.
+
+The two lists he sent on December 24, 2026, sorted by page: `inspiration-2026-12-24.md` (not rated by him yet).

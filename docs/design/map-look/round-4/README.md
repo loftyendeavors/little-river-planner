@@ -28,7 +28,7 @@ Claude draws it itself. No agents, no page to press, no phone, no movement until
 4. Then names and open ground, the drawer, movement (the working parts are in `docs/design/map-look/round-3/`), then the phone.
 
 ## Outside pieces found (he sent two lists on December 24, 7:04 and 7:09 am; not rated by him yet)
-Ideas only: nothing copied, no picture of them in the repository. 267 of the 268 designs on https://gestalt-wall.vercel.app were looked at small, eight of them magnified. Type a name in its search to find one.
+Ideas only: nothing copied, no picture of them in the repository. All 268 designs on https://gestalt-wall.vercel.app were looked at small, about 48 of them magnified. Type a name in its search to find one.
 
 **For the Map's picture (steps 1 to 3)**
 - **168 Fitness resort:** a 100-acre site plan. The property is ONE large object cut out on quiet paper, real texture from above, numbers in place of names, the title outside the picture. Its woods are dark, and he turned down a dark Map.
@@ -40,12 +40,9 @@ Ideas only: nothing copied, no picture of them in the repository. 267 of the 268
 **For movement and controls (step 4)**, https://guanmo-ai.github.io/ui-moments/ (MIT, plain HTML examples; a little over half of the 325 seen, by picture or name; most are ordinary office parts):
 - Snap Grid (a dragged piece settles into the nearest place): moving a crop between beds. Detent Dial and Notch Slider (stops you can feel): the day on the Map, or bed length.
 
-**For other pages**
-- Lean and lower: **242 Ikebana Studio.** A stem is leaned along a thin arc with its angle at the tip, and a small ruler under it sets the angle. Closest thing found to that job.
-- Harvest: 247 The Perfect Lie (one line up a pale field, numbered stops, list beside it), 216 Dolomiti Rifugi, 137 Wayline, 088 Birds.
-- Widgets: 013 Dial, 108 Life OS (six flat colored blocks, each with one simple shape and one number), 111 Stylus, 069 Water. Crops: 104 CannaLab (one cut-out plant, a column of five figures), 164 Plant care.
+- **215 ArchHub:** a numbered mark on the plan joined by a thin line to its note at the side; only what changed is in color. For step 4.
 
-**Not useful:** Liquid Glass (he turned glass down; needs React) and Ingot UI (12 office dashboards, all much alike).
+**For every other page:** `inspiration-for-every-page-2026-12-24.md` (project notes; in the repository `docs/design/library/inspiration-2026-12-24.md`).
 
 **Measuring instead of guessing:** the idea in https://github.com/zanwei/design-dna is to turn a picture you like into numbers and hold the new one to them. Do it by hand, nothing installed: from the film and the first-day card take the garden's share of the picture, bed length to width, the gap between beds, soil and bed color, shadow. Put the same numbers beside each new picture.
 
