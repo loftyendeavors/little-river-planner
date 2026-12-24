@@ -51,3 +51,8 @@ The live walk and the new look say different things, so the voice must match whi
 ## Limits
 - "Real footage" means the real app on his plan. Anything not live carries "Coming soon" on screen.
 - No revenue, price, restaurant or order; no house or pool. The end says it is still being built and some readings are samples.
+
+## Voices already recorded
+Three scripts, two takes each, on flow `zkXxgUoYABhTFWXLr5Qv`; `takes.txt` has the start and end of every line in seconds. Nobody has heard them. The first line, "Morning, Scout. What've we got today?", is the approved audition take (Joseph `U2nM8I9lKD6dyLthI42u`). Still to record: "Thanks, Scout." and "Anytime. See you in the morning." can be reused from the second cut (`../second-cut/`).
+
+The lines follow the walk's new look, so the filmed copy must show: this week Lush, stems 13, 14, 13, thrips in bed 2 by the door, last week Bullish so "Partly" is the honest answer to "did it work", then "Leave 5 on each new cluster, not 4".
