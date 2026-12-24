@@ -20,7 +20,7 @@ Where they open: Autopilot from Overview; What comes on when from a house's "Ven
 | A recipe | Always asks, and he mixes | "A Dosatron is always a hand job" |
 | Glass house | Suggest and Hold only: there is no crop to steer by. Never under 50° | `lever()`, Dec 16 and 18 |
 
-**The Autopilot key can't be built yet.** PRODUCT.md: "Autopilot-on ... not offered until the Houses service can send them", and on Dec 22 "Autopilot still only suggests". So the board shows both: the page once that is so, and "Until it can send to a house" with two keys.
+**The Autopilot key can't be built yet.** PRODUCT.md: "Autopilot-on ... not offered until the Houses service can send them", and on Dec 22 "Autopilot still only suggests". So the board shows both: "once it can send to the houses", and "Today, it only suggests" with two keys. The log lines "By itself" belong to the first.
 - **Hold** is today's "Lock settings": nothing goes to that house, his own changes included; alarms still sound.
 - **"By hand"** (today's third mode: suggest nothing) is **dropped**. Refusing a suggestion once keeps it away until its reason changes.
 - A phone message at each change Autopilot makes by itself is my proposal, not decided.
@@ -36,7 +36,7 @@ Where they open: Autopilot from Overview; What comes on when from a house's "Ven
 - Four clocks and the gardens on them.
 
 ## Examples
-Set points and alarm figures, vent steps, the 5° second alarm; every suggestion and log line; tank levels and fill dates (the kept Feed drawing's, moved on six days); the sap test; tank 2 drawing slowly; minutes a day, the extra run, when a clock runs; clock 205 being off. Stations are shown by garden: clock 175 has nine, two of them the Orchard, which is not in the plan.
+Set points and alarm figures, vent steps, the 5° second alarm; every suggestion and log line; tank levels and fill dates (the kept Feed drawing's, moved on six days); the sap test; tank 2 drawing slowly; 56 lb for July 15 (three tanks, less what is left in them); minutes a day, the extra run, when a clock runs; clock 205 being off. Stations are shown by garden: clock 175 has nine, two of them the Orchard, which is not in the plan.
 
 ## Left out, because nothing would be done differently
 Timers and misting in House A (nothing is joined to them; the row returns where something is). Vent travel time (behind "Change"). Days over 90° (no setting here changes it; Doors does). Gas so far. VPD as a figure of its own. "What's in the water", the recipe record and fertilizer on hand are kept as they are, behind their keys; not redrawn.
@@ -52,10 +52,13 @@ Timers and misting in House A (nothing is joined to them; the row returns where 
 ## Watch out
 - **"After 8 am" is hindsight,** as in round 1. The planner must forecast it, and only where it beats "same as yesterday".
 - **Vents at 80° with heat staying at 68° moves three numbers at the controller:** set point 74 to 76, heat 6 to 8 under it. Vents stay 4 over it. At night vents would then open at 77°, not 75°. The page has to send them as one change.
-- **A step of 10° would open the roof fully only at 118°,** after the hot alarm. The app warns of this today; the warning must stay beside the scale.
+- **One step size sets both where vents start and where they are fully open** (set point plus five steps). At 4° the roof is full at 96°; at 5° it would be 101°, after the 98° hot alarm. The app warns of this today; the warning must stay beside the scale. **Not drawn.**
 - **"Tank 2 went down half as fast" is a new check.** `outOfStep` only knows one empty tank beside one that isn't. It needs both filled the same day.
 - **The extra Saturday run is long:** clock 175 waters one zone at a time, so 4 h 10 min is added to its morning. Nobody checked that it ends before the heat.
 - A clock that is offline still waters by its own schedule. "?" means not known, never missed.
+- **An extra run is never over the zone's longest run** (#800). 60 min is the example here, so Front Field South's +60 is at its limit.
+- **Every suggestion is refused with one press** (his word, 9:27 pm), so the phone's list shows Leave it on each. That is eight keys on one screen; he also refused "many keys at once". The other way is rows that open.
+- "I will go and look" stops the reminders about that clock; it sends nothing. My proposal.
 - Suspending is offered for 1 day, 2 days, or until he turns it on; the Monday question is my proposal.
 
 ## Looked at outside farming (links only)
