@@ -1002,6 +1002,7 @@
       return true;
     }
     async function loadBlob(name) {
+      if (root.LRFPutAway && root.LRFPutAway.on) return root.LRFPutAway.photo(name);   // a practice copy has no database: it may only read here
       if (backend === 'device' && root.indexedDB) { const text = await idbDo('readonly', st => st.get(name)); return typeof text === 'string' ? text : null; }
       if (backend !== 'cloud') return null;
       const manifest = await db.doc(`blob-${name}/manifest`).get();

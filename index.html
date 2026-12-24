@@ -18,6 +18,8 @@
 </head>
 <body data-view="map">
 
+<section class="copy-band" id="copyBand" aria-label="Practice copy" data-hook="copy-band" hidden><p><b>Practice<span> copy of your farm</span>.</b> <span>Nothing here is saved or sent.</span></p><button type="button" class="btn" id="copyLeave" data-hook="copy-leave" title="Back to your own plan">Leave</button></section>
+
 <header class="top" data-hook="top-bar">
   <div class="brand">
     <span class="brand-mark" aria-hidden="true"></span>
@@ -55,6 +57,7 @@
         <div id="folderMenu"></div>
         <button type="button" id="syncBtn"><b>Cloud sync…</b><small id="syncNote">Keep a copy off this computer, for a second computer or a phone</small></button>
         <button type="button" id="snapBtn"><b>Snapshots…</b><small>Go back to the plan as it was</small></button>
+        <button type="button" id="practiceBtn" data-hook="practice-open" hidden><b>Practice day</b><small></small></button>
         <button type="button" id="featuresBtn" data-hook="features-open" hidden><b>Features…</b><small>Parts of the planner switched on or off for this farm</small></button>
         <button type="button" id="exportBtn"><b>Download a backup</b><small>The plan as one file, to keep somewhere safe or load again</small></button>
         <button type="button" id="importBtn"><b>Load a backup…</b><small>Replace this plan with a .zip or .json backup</small></button>
@@ -281,6 +284,7 @@
 <div class="toast" id="toast" role="status" aria-live="polite" data-hook="toast"></div>
 <div class="file-drop" aria-hidden="true"><p>Drop the backup to load it</p></div>
 
+<script src="js/putaway.js"></script>
 <script src="js/library.js"></script>
 <script src="js/guide.js"></script>
 <script src="js/sowing.js"></script>

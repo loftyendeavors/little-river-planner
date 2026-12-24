@@ -105,6 +105,7 @@ for part in ${@:-build node app1 app2 app3 app4 app5 app6 app7 app8 app9 site1 s
       step3b \
       openings \
       windows \
+      practice \
       sowing \
       rapid-tick \
       ; WIDTH=390 sh $T/b.sh field-jobs delay-fit controller \
