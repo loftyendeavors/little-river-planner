@@ -12,6 +12,7 @@ December 23, 2026, 9:55 pm. All drawings together: branch `design/all-together`.
 | Scout: her one place, her bar, taking him through the day | `library/scout-guide-2/` | Kept, in two steps (#1277, #1256) | Step 2 after the home page |
 | Scout and Autopilot in every page | `library/rating-board-3/round-3/sa.webp` | **Kept** (9:54 pm) | Built with each page |
 | Scout's tour of the app, live | branch `design/scout-tour-round-1` | Drawn; the page to press is being finished | His word, then #1296 |
+| Widgets for the front page, and arranging them | branch `design/today-widgets-round-1` | Being drawn (his ask, 10:10 pm) | His word |
 | Motion, laptop and phone | branch `design/motion-round-1` | Round 1 drawn; round 2 smoother (9:16 pm) | His word |
 | Phone layout and bottom bar | branch `design/phone-layout-round-6` | **Kept** (9:54 pm); not yet tried on his phone | #1128 |
 | Starting: sign-in, no plan yet, and a button that starts an assisted farm set-up with Scout (his word, 9:11 pm: "important eventually") | the walk with Scout is kept (Dec 22, #1162, #1163) | The button and the screens before it not started | After sign-in is kept |
