@@ -7,8 +7,16 @@ const events = {
 };
 const mailbox = s => typeof s === 'string' && /^[a-zA-Z0-9._+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(s);
 const plain = s => String(s || '').replace(/[\r\n\t]+/g,' ').slice(0,120);
+// The greenhouse service's relay writes only to the farm's own mailbox, so no address is given or needed.
+const farmRelay = env => typeof env.FARM_MAIL?.send === 'function';
+// Freeze warnings use the same relay and Gmail's daily allowance. Orders leave most of it alone; the rest wait for the next day.
+const RELAY_A_DAY = 40;
+const relayDay = now => new Date(now).toISOString().slice(0,10);
+const relaySpent = (env,book,now) => farmRelay(env) && book.relay?.day === relayDay(now) && book.relay.sent >= RELAY_A_DAY;
 function provider(env) {
-  if (pullEnabled(env) || !mailbox(env.ORDER_NOTIFY_TO) || !mailbox(env.ORDER_FROM)) return false;
+  if (pullEnabled(env)) return false;
+  if (farmRelay(env)) return true;
+  if (!mailbox(env.ORDER_NOTIFY_TO) || !mailbox(env.ORDER_FROM)) return false;
   return !!env.EMAIL?.send || !!(env.CF_MAIL_TOKEN && /^[a-f0-9]{32}$/.test(env.CF_MAIL_ACCOUNT));
 }
 export function noticeStatus(env,book,now=Date.now()) {
@@ -16,7 +24,7 @@ export function noticeStatus(env,book,now=Date.now()) {
   const review = queue.filter(j=>j.state==='check' || (j.state==='sending' && j.until<=now)).length;
   const poll = pullEnabled(env);
   const online = poll && book.lastMailPoll>now-900000;
-  return {ready:online || provider(env),poll,configured:mailbox(env.ORDER_NOTIFY_TO),pending:queue.length-review,
+  return {ready:online || provider(env),poll,configured:farmRelay(env) || mailbox(env.ORDER_NOTIFY_TO),pending:queue.length-review,
     review,accepted:book.mailAccepted || 0};
 }
 export function queueNotice(book,order,kind,trial=false) {
@@ -75,6 +83,10 @@ export function queueDecision(book,input,trial=false) {
 }
 async function sendNotice(env,job,send) {
   if (!provider(env)) return 'check';
+  if (farmRelay(env)) {
+    const sent = await env.FARM_MAIL.send({subject:job.subject,text:job.text});
+    return sent?.ok === true ? 'accepted' : 'check';
+  }
   const to = env.ORDER_NOTIFY_TO;
   const message = {from:env.ORDER_FROM,to,subject:job.subject,text:job.text};
   if (env.EMAIL?.send) {
@@ -100,7 +112,11 @@ export async function flushNotices(env,load,save,send=fetch,now=Date.now()) {
     const queue = snap.book.outbox || [];
     if (queue.some(j=>j.state==='sending' && j.until>now)) return;
     const job = queue.find(j=>j.state==='pending');
-    if (!job || job.until>now) return;
+    if (!job || job.until>now || relaySpent(env,snap.book,now)) return;
+    if (farmRelay(env)) {
+      const today = relayDay(now), sent = snap.book.relay?.day === today ? snap.book.relay.sent : 0;
+      snap.book.relay = {day:today,sent:sent+1};
+    }
     job.state = 'sending';
     job.until = now+90000;
     job.attempts++;

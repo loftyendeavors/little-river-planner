@@ -19,6 +19,8 @@ The trial uses a rolling 14-day request window in New York time. Any listed date
 
 The grower sets one private ORDER_NOTIFY_TO on the service. No restaurant, form or billing record can select a recipient. Request, reservation, decline, final approval, packing, dispatch and invoice notices enter the same conditional save as the order. Scheduler retries never create new notices. Check sender acceptance separately from inbox delivery. For uncertain replies, review the sender history before any manual resend.
 
+**In use: the greenhouse service's relay** (`FARM_MAIL`, its `FarmMail` entrypoint), which writes only to the farm's own Gmail and takes no address. Orders use at most 40 of that mailbox's sends a day, because freeze warnings go the same way; the rest wait. The two ways below are for a farm without it.
+
 For the private farm mailer, set MAIL_SENDER_SHA256 to the deployment-specific credential digest. The scheduled sender keeps its credential outside the repository, uses HTTPS, claims one snapshot at a time and acknowledges the receipt. A missed acknowledgment goes to review after three minutes. A stopped sender is flagged after fifteen minutes. Alternatively use a verified ORDER_FROM and EMAIL binding. Missing configuration holds new messages in the private book. Customers are never mailed by these notices. The one mail a kitchen gets is its invoice: QuickBooks sends it when the grower presses Send, once, to the address shown to him. It is written down before it is tried, and a lost answer is never repeated by itself.
 
 ## Private service

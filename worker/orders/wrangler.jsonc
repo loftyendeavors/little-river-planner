@@ -7,5 +7,7 @@
   "keep_vars": true,
   "observability": { "enabled": false },
   "r2_buckets": [{ "binding": "BOOK", "bucket_name": "lrf-orders" }],
+  // Farm notices go by the greenhouse service's relay to the farm's own mailbox. The entrypoint has to be live there first.
+  "services": [{ "binding": "FARM_MAIL", "service": "houses-headgrower", "entrypoint": "FarmMail" }],
   "triggers": { "crons": ["* * * * *"] }
 }

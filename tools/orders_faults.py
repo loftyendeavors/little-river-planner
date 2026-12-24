@@ -44,6 +44,8 @@ faults = [
     ("notifications.mjs", "(order.reopened ? '-'+order.reopened : '')", "''"),
     ("service.mjs", "!o?.invoice?.target?.startsWith('sandbox/') ||", ""),
     ("service.mjs", "j.state !== 'pending' || !j.id.startsWith(o.key+'-')", "true"),
+    ("notifications.mjs", "|| relaySpent(env,snap.book,now)", ""),
+    ("notifications.mjs", "return sent?.ok === true ? 'accepted' : 'check';", "return 'pending';"),
     ("lrf-plan-sync.js", "['approve','reserve','reopen']", "['approve','reserve']"),
     ("connection.mjs", "ask.state !== state", "false"),
     ("connection.mjs", "ask.until < now", "false"),

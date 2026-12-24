@@ -519,6 +519,38 @@ test('an order billed to the real books can never be taken out',async()=>{
   assert.equal((await saved()).orders[0].invoice.state,'created');
   await assert.rejects(farm(act(await farm(),'practice-remove')),e=>e.status===409);
   assert.equal((await saved()).orders.length,1);
+test('the farm is told by the greenhouse relay: once each, no address given, and a refusal is held for review',async()=>{
+  const {chef,farm,act,env}=setup(), seen=[];
+  const {sendPending}=await import('../worker/orders/service.mjs');
+  await chef(cart());
+  await sendPending(env);
+  assert.equal((await farm()).mail.pending,1);
+  assert.equal((await farm()).mail.ready,false);
+  env.FARM_MAIL={send:async m=>{seen.push(m);return {ok:true};}};
+  assert.equal((await farm()).mail.ready,true);
+  await sendPending(env);
+  await sendPending(env);
+  assert.equal(seen.length,1);
+  assert.deepEqual(Object.keys(seen[0]).sort(),['subject','text']);
+  assert.match(seen[0].subject,/Order requested · Kitchen a/);
+  env.FARM_MAIL.send=async()=>{seen.push(0);throw Error('relay');};
+  await farm(act(await farm(),'reserve'));
+  await sendPending(env);
+  await sendPending(env);
+  assert.equal(seen.length,2);
+  assert.equal((await farm()).mail.review,1);
+});
+test('orders leave the farm mailbox room for freeze warnings, and what waits goes the next day',async()=>{
+  const {env}=setup();
+  const {flushNotices}=await import('../worker/orders/notifications.mjs');
+  let book={outbox:Array.from({length:45},(_,i)=>({id:'n'+i,subject:'s',text:'t',state:'pending',attempts:0,until:0}))}, sent=0;
+  env.FARM_MAIL={send:async()=>{sent++;return {ok:true};}};
+  const flush=at=>flushNotices(env,async()=>({book:structuredClone(book)}),async s=>{book=structuredClone(s.book);},undefined,at);
+  for (let i=0;i<8;i++) await flush(now);
+  assert.equal(sent,40);
+  assert.equal(book.outbox.length,5);
+  await flush(now+86400000);
+  assert.equal(sent,45);
 });
 
 test('a private sender claims a snapshot once, even with racing polls and a lost acknowledgment',async()=>{
