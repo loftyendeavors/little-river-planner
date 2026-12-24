@@ -3,7 +3,7 @@ as <board>.png. Says what spills over, and what is under 13 px. -k keeps the pag
 import sys,re,os,asyncio
 from playwright.async_api import async_playwright
 from PIL import Image
-os.chdir(os.path.dirname(os.path.abspath(__file__)));n=sys.argv[1];sc=float(sys.argv[2]) if len(sys.argv)>2 and sys.argv[2][0]!='-' else 1.06
+os.chdir(os.path.dirname(os.path.abspath(__file__)));n=sys.argv[1];sc=float(sys.argv[2]) if len(sys.argv)>2 and sys.argv[2][0]!='-' else 1
 r=lambda f:open(f,encoding='utf8').read()
 face=re.search(r'@font-face\{font-family:"IS"[^}]*\}',r('../../library/rating-board-1/UI-rating-board-1.html')).group(0)
 js='\n'.join(r(f) for f in('../round-1/kit0.js','../round-1/kit.js','../round-1/shell.js',n+'.js')).replace('src="ph/','src="../../library/rating-board-3/redraw/ph/')
