@@ -26,7 +26,7 @@ Ginger, tarragon, lemongrass: Forest & Kim Starr, CC BY 3.0. Sunchokes: Christia
 
 - Tarragon (a tired nursery plant), mâche (a garden row, tall picture), lemongrass (brown tips, no stalks), horseradish (one cut root). Johnny's horseradish photo has price signs in it.
 - Arugula and sunflower microgreens: one seedling each; it is all Johnny's shows.
-- Ranunculus: small open flowers that are not plainly ranunculus; check which plant it is.
+- Ranunculus is the small-flowered Butterfly type, so it does not look like the florist's ranunculus most growers expect.
 - Burdock has a corner of a price tag, asparagus has lettering on the crate.
 - Cardoon and winter rye are field pictures; broccoli raab and grape tomatoes are on the plant. Arugula, tatsoi and sorrel are on plain white.
 - Stand-ins: Chicory is Belgian endive, Dandelion greens is Italian dandelion (Clio), Dry beans is a shell bean (Flambo), Seasoning peppers is Mad Hatter, Cress is upland cress, winter rye/vetch shows rye only.
