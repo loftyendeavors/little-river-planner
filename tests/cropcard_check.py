@@ -5,6 +5,8 @@ already can still be changed where that is made no worse. A pressed bed
 shows what stands in it on the map's day, else its open ground, else what comes next. What is to settle is walked first to
 last, one mend undone, and the map's day given back. By keyboard: a day, a spacing, a drip line, the growing space. A sentence
 typed to Scout is tried and saved only on Keep. A window only reading has nothing to pull or type.
+A box emptied or under one, a press of the length grip and a pull that ends where it began save nothing. A day whose work is
+recorded has no press and no pull. Containers, equal shares of a bed, and an opening's variety and length are typed on the card.
 Every subject is found on the plan the page was given.
 usage: python3 -I cropcard_check.py <app-dir-or-built-site> <shots-dir> [backup.zip]     env: WIDTH=1707, STOP_AT_FAIL=1
 """
@@ -162,6 +164,116 @@ def run(pw):
         undo()
         check(f"one Undo gives the plan back after typing {field}", js("return plan()") == before)
 
+    # ── a box emptied or under one, and a press that is no pull, write no record ──
+    steps = lambda: js("return S.undo.length")
+    pick("planting", ident)
+    before, undos = js("return plan()"), steps()
+    for key, value in (("rows", ""), ("rows", 0), ("inRow", -5), ("rowSp", 0)):
+        type_into(key, value)
+    check("rows emptied or zero, and a spacing of zero or under, save nothing", js("return plan()") == before and steps() == undos, [changed(before, ident), steps() - undos])
+    type_into("inRow", 9)
+    type_into("inRow", "")
+    got = js("const p = one(arg), r = read(p), bare = { ...p }; delete bare.inRow; return [p.inRow == null, r.inRow === eng.calc(bare).inRow, r.inRow]", ident)
+    check("a spacing of its own emptied goes back to Crop data's, and saves no nought", got[0] and got[1] and got[2] > 0, got)
+    js("while (S.undo.length > arg) A.undo()", undos)
+    grip = page.locator(f"{CARD} .gc-grip").first.bounding_box()
+    x, y = grip["x"] + 2, grip["y"] + 6
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + 1, y)
+    page.mouse.up()
+    page.wait_for_timeout(250)
+    pressed = js("return plan()") == before and steps() == undos
+    page.mouse.move(x, y)
+    page.mouse.down()
+    for by in (-40, -80, -40, 0):
+        page.mouse.move(x + by, y)
+    page.mouse.up()
+    page.wait_for_timeout(250)
+    check("the length grip pressed, or pulled out and back, saves nothing", pressed and js("return plan()") == before and steps() == undos, [pressed, js("return one(arg).ft", ident), steps() - undos])
+    js("const p = one(arg); A.updatePlanting(arg, LRFRails.rowsChange(eng, p, 0, 1, read(p).rows), 'One of its rows')", ident)   # the rows beside it stand free
+    pick("planting", ident)
+    before, plants = js("return plan()"), js("return read(one(arg)).plants", ident)
+    type_into("inRow", "")
+    check("on some rows of its bed, an emptied spacing leaves its rows and its plants as they were", js("return plan()") == before, [changed(before, ident), plants, js("return read(one(arg)).plants", ident)])
+    js("while (S.undo.length > arg) A.undo()", undos)
+
+    # ── a day whose work is recorded: no press, no pull, and the menu leads to the way to take it back ──
+    js("const p = one(arg); A.commit('Record it', [{ before: p, after: { ...p, done: { sow: E.d2s(read(p).sow || E.addDays(E.s2d(p.date), -20)), field: E.d2s(E.addDays(E.s2d(p.date), 2)) } } }], { unchecked: true })", ident)
+    pick("planting", ident)
+    recorded = js("return plan()")
+    presses = js("return ['sow', 'plant', 'pick', 'out'].filter(k => document.querySelector('[data-hook=\"gc\"] button[data-cell=\"' + k + '\"]'))")
+    pull(f"{CARD} [data-hook='gc-bar'] i:first-child", 40, 0)
+    check("sown and planted, and recorded: only its picking days are still pressed, and its bar is not pulled", presses == ["pick", "out"] and js("return plan()") == recorded, [presses, changed(recorded, ident)])
+    js("A.setView('timeline')")
+    page.wait_for_timeout(500)
+    page.locator(f"#tlBody .tl-bar[data-planting='{ident}']").first.click(button="right")
+    page.wait_for_timeout(300)
+    page.locator("[data-hook='card-menu-item'][data-act='date']").click()
+    page.wait_for_timeout(500)
+    at = js("const n = document.activeElement; return [n && n.dataset.hook, n && n.dataset.job, !!hook('card-cal')]")
+    check("“Change the date…” on it is no dead end: it stands on the way to take the planting back", at[0] in ("card-job-back", "card-sow-back") and at[1] in ("field", None) and not at[2], at)
+    js("A.setView('map'); A.undo()")
+    page.wait_for_timeout(400)
+
+    # ── controls the card before it had ──
+    crates = js("const q = S.plan.plantings.find(p => { const r = read(p); return r && r.ct && r.cap >= 3 && !p.failed && r.harvestDays > 0; }); return q ? q.id : null;")
+    check("the farm has a planting in containers", crates)
+    if crates:
+        pick("planting", crates)
+        before = js("return plan()")
+        typed = type_into("count", 2)
+        got = changed(before, crates)
+        check("how many containers a planting fills is typed, and one Undo gives them back", typed and got == ["ft"] and js("return read(one(arg)).len", crates) == 2, [typed, got])
+        if got:
+            undo()
+        check("and the plan is as it was", js("return plan()") == before)
+    pair = js("""const q = S.plan.plantings.find(p => { const r = read(p); if (!r || !eng.isSoilBed(r.b) || p.bedLayout || !(r.physicalLength > 8)) return false; const m = LRFRails.mates(eng, p); return m.length > 1 && !eng.conflicts(p, r).length && !LRFRails.equalize(eng, m.map(x => x.p.id)).no; }); return q ? q.id : null;""")
+    check("the farm has a bed whose crops could share it equally", pair)
+    if pair:
+        js("A.updatePlanting(arg, { ft: read(one(arg)).physicalLength - 3 }, 'Less than its share')", pair)
+        pick("planting", pair)
+        before = js("return plan()")
+        page.locator(f"{CARD} [data-hook='gc-worth']").click()
+        page.wait_for_timeout(300)
+        equal = page.locator(f"{CARD} [data-hook='gc-more'] [data-hook='panel-equal']")
+        if equal.count():
+            equal.first.click()
+            page.wait_for_timeout(400)
+        check("under every figure and step the crops of a shared bed are made equal", equal.count() == 1 and js("return plan()") != before)
+        js("while (S.undo.length > arg) A.undo()", undos)
+    room = js("""for (const o of LRFSuccession.openings(eng, { empty: true })) {
+        if (!o.whole || o.length < 12) continue;
+        const t = LRFAhead.fitsIn(eng, o).find(t => eng.varietiesOf(t.crop.id).length && t.spare > 7);
+        if (t) return { id: o.id, bed: o.bed.id, crop: t.crop.id, variety: eng.varietiesOf(t.crop.id)[0].id, had: eng.varietiesOf(t.crop.id).length };
+      } return null;""")
+    check("the farm has an opening with a crop to choose a variety of", room)
+    if room:
+        js("A.select({ type: 'opening', id: arg.id, bedId: arg.bed })", room)
+        page.wait_for_timeout(400)
+        page.locator(f"{CARD} [data-hook='gc-fit'][data-crop='{room['crop']}']").first.click()
+        page.wait_for_timeout(300)
+        way = page.locator(f"{CARD} [data-hook='gc-form']")
+        before = js("return plan()")
+        planted = None
+        if way.count():
+            way.click()
+            page.wait_for_timeout(300)
+            sized = page.locator(f"{CARD} [data-hook='opening-size-toggle']").count()
+            page.select_option("#ahVariety", room["variety"])
+            page.wait_for_timeout(300)
+            page.fill("#ahFt", "6")
+            page.press("#ahFt", "Tab")
+            page.wait_for_timeout(300)
+            buttons = page.locator(f"{CARD} #ahAdd, {CARD} [data-hook='gc-add']").count()
+            page.locator(f"{CARD} [data-hook='gc-add']").click()
+            page.wait_for_timeout(400)
+            planted = js("const was = new Set(JSON.parse(arg).map(p => p.id)), q = S.plan.plantings.filter(p => !was.has(p.id)); return q.length === 1 ? { crop: q[0].cropId, variety: q[0].varietyId, ft: q[0].ft } : q.length;", before)
+            undo()
+        check("a crop picked in an opening is planted with the variety and length asked for on the card, by its one Plant button", planted == {"crop": room["crop"], "variety": room["variety"], "ft": 6} and buttons == 1 and sized == 1, planted)
+        check("and one Undo takes it out", js("return plan()") == before)
+    js("A.select(null)")
+
     # ── a pull into another crop ──
     met = js("""const pairs = [];
       for (const p of S.plan.plantings) {
@@ -215,6 +327,22 @@ def run(pw):
         check("Keep saves it: the planting goes in a week later", days == 7, days)
         undo()
         check("and Undo takes it back", js("return plan()") == before)
+
+    pick("planting", ident)
+    tapes = lambda: js("return [...document.querySelectorAll('[data-hook=\"gc\"] .tape')].map(n => +n.getAttribute('y1')).join()")
+    was = tapes()
+    before = js("return plan()")
+    page.locator(f"{CARD} [data-hook='gc-scout'] .gc-crest").click()
+    page.locator(f"{CARD} [data-hook='gc-ask']").fill("drip 4 in from the rows")
+    page.locator(f"{CARD} [data-hook='gc-ask']").press("Enter")
+    page.wait_for_timeout(300)
+    drawn = tapes()
+    keeps = page.locator(f"{CARD} [data-hook='gc-keep']")
+    if keeps.count():
+        keeps.click()
+        page.wait_for_timeout(350)
+    check("drip lines asked for in a sentence are drawn where they would lie before they are kept, and lie there after", was and drawn != was and tapes() == drawn and changed(before, ident) == ["tapeAt"], [was, drawn, tapes(), changed(before, ident)])
+    undo()
 
     # ── by keyboard ──
     pick("planting", ident)

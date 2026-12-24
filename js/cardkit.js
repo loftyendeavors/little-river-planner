@@ -28,6 +28,11 @@
     if (change && change.date && !change.sowOn) delete q.sowOn;   // a sowing day set by hand belongs to the date it was set against
     return q;
   }
+  /** Whether a change would leave the planting's own record as it is: nothing to save, and no step to undo. */
+  function same(p, change) {
+    const bare = v => (v == null || v === '' ? null : JSON.stringify(v));
+    return Object.entries(change).every(([key, value]) => bare(value) === bare(p[key]));
+  }
   /** The day it comes out of its ground, and the first day the ground is free again (null: it stays). */
   function outOf(p, r) {
     const m = eng().removalOf && eng().removalOf(p, r);
@@ -60,6 +65,16 @@
     return root.LRFRails.refusal(eng(), tried, [p.id]);
   }
   const refusedSays = no => (no.other ? `Runs into the ${joined(eng().calc(no.other))}` : no.kind === 'too-long' ? 'Longer than the bed' : 'The bed rests then');
+  /** Whether a change would lose a planting its share of the bed's rows: the engine then reads it as taking the whole bed. */
+  function losesRows(p, q) {
+    const was = eng().calc(p), is = eng().calc(q);
+    return !!(q.bedLayout && was && was.layout && is && !is.layout);
+  }
+  /** What stops a change, in words, or ''. */
+  function stops(p, q) {
+    const no = refused(p, q);
+    return no ? refusedSays(no) : losesRows(p, q) ? 'Its rows of the bed cannot be kept so' : '';
+  }
   /** The nearest day to the one asked for, back toward the plan's own, on which the plan would take it. */
   function nearest(p, change) {
     if (!change.date) return null;
@@ -111,6 +126,29 @@
     return { ops, who };
   }
 
+  // ── the days that are records and no longer plans ──
+  const TAKE_BACK = 'To change it, take the work back under Every figure and step';
+  /**
+   * Which of a planting's days are closed to a press or a pull, each with the words why: { sow, plant, pick, out }. A day is closed
+   * once its work is recorded or later work is (LRFWeek.steps, the engine's removalOf), a harvest is, or the planting has failed.
+   */
+  function closed(p, r) {
+    const e = eng(), Week = root.LRFWeek, lost = e.failedOn(p);
+    if (lost) {
+      const why = `It failed ${day(lost)}. Take the mark off to change its days`;
+      return { sow: why, plant: why, pick: why, out: why };
+    }
+    const work = (kind, did) => {
+      const st = Week.step(e, p, kind);
+      if (st && st.done) return `${did} ${day(E.s2d(st.done))}, as recorded. ${TAKE_BACK}`;
+      return st && st.passed ? `Later work is recorded. ${TAKE_BACK}` : '';
+    };
+    const picked = App.harvestEntries().some(x => x.plantingId === p.id) || root.LRFSeedLib.doneDate(p, 'harvest') ? 'A harvest is recorded on it. Take that back first to change this day' : '';
+    const removed = (e.removalOf(p, r) || {}).actual, out = removed ? `Out ${day(removed)}, as recorded. ${TAKE_BACK}` : '';
+    const direct = !r.plannedSow && r.c.method !== 'TP' && !r.bulbs;
+    return { sow: work('sow', 'Sown') || picked, plant: work('field', direct ? 'Sown' : 'Planted') || picked, pick: picked || out, out };
+  }
+
   // ── the words for a crop ──
   const shortName = c => c.name.replace(/ \(.*\)/, '');
   const niceName = r => r.c.vname || r.c.name;
@@ -140,13 +178,31 @@
     }
     return base;
   }
-  /** What a planting comes to: its amount and its money, as the forecast counts them; null where nothing is picked. */
+  /** What a planting is sold as (engine.soldOf), a part for each thing, those it gives none of left out; null where nothing is picked. */
+  function soldParts(p, r) {
+    const e = eng(), y = e.yieldOf(p, r), parts = y && (e.soldOf(p, r, y) || [y]);
+    if (!parts) return null;
+    const given = parts.filter(s => s.units > 0);
+    return given.length ? given : parts.slice(0, 1);
+  }
+  /**
+   * What a planting comes to, as the forecast counts it; null where nothing is picked. `total` and `money` are of all it is sold as.
+   * `units`, `unit` and `price` are of the one thing it is sold as, and null where it is sold as several (`parts`), whose amounts
+   * stand side by side in `amount`.
+   */
   function worth(p, r) {
-    const e = eng(), F = root.LRFForecast, y = e.yieldOf(p, r);
-    if (!y) return null;
-    const sold = e.soldOf(p, r, y) || [y], personal = F.useOf(e, p).personal, said = shownAmount(F, y.units, y.unit, y.price, personal);
-    return { amount: /\d$/.test(said) ? said + ' each' : said, money: personal ? 'Personal use' : UI.dollars(sold.reduce((n, x) => n + x.units * (x.price || 0), 0)),
-      total: sold.reduce((n, x) => n + x.units * (x.price || 0), 0), units: y.units, unit: y.unit, price: y.price, personal, parts: sold.length > 1 ? sold : null };
+    const parts = soldParts(p, r), F = root.LRFForecast;
+    if (!parts) return null;
+    const personal = F.useOf(eng(), p).personal, one = parts.length === 1 ? parts[0] : {}, total = parts.reduce((n, s) => n + s.units * (s.price || 0), 0);
+    const said = parts.map(s => shownAmount(F, s.units, s.unit, s.price, personal)).map(text => (/\d$/.test(text) ? text + ' each' : text));
+    return { amount: said.join(' + '), money: personal ? 'Personal use' : UI.dollars(total), total, units: one.units ?? null, unit: one.unit ?? null, price: one.price ?? null, thing: one.thing || null,
+      personal, parts: parts.length > 1 ? parts : null };
+  }
+  /** What several plantings give together: a figure for each unit they are sold by. */
+  function together(list) {
+    const sums = new Map();
+    for (const s of list.flatMap(x => soldParts(x.p, x.r) || [])) sums.set(s.unit, (sums.get(s.unit) || 0) + s.units);
+    return [...sums].map(([unit, units]) => root.LRFForecast.amount(units, unit, 'produce')).join(' + ');
   }
 
   // ── colour: the crop's own, deepened until it is seen on what it is drawn on ──
@@ -208,12 +264,15 @@
   const DOWN = '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg>';
 
   // ── a figure: its name over it, a word under it; pressed, it is typed where it stands, or opens what changes it ──
-  /** o: { under, press(anchor), type: { value, set(text), unit }, off, warn, key, title }. In a window only reading, no press. */
+  /**
+   * o: { under, press(anchor), type: { value, set(text), unit }, off, warn, key, title, why }. In a window only reading, no press;
+   * nor with `why`, which says why the figure is closed.
+   */
   function cell(label, value, o = {}) {
     const body = [h('small', label), h('b', value), o.under != null ? h('small.u', o.under) : null];
-    const attributes = { dataset: { hook: 'gc-cell', cell: o.key || '' } }, tone = (o.off ? '.off' : '') + (o.warn ? '.warn' : '');
-    if (readOnly() || (!o.type && !o.press)) return h('div.gc-cell' + tone, attributes, body);
-    const button = h('button.gc-cell' + tone, { type: 'button', title: o.title || 'Press to change', ...attributes }, body);
+    const attributes = { dataset: { hook: 'gc-cell', cell: o.key || '' }, title: o.why || null }, tone = (o.off ? '.off' : '') + (o.warn ? '.warn' : '');
+    if (readOnly() || o.why || (!o.type && !o.press)) return h('div.gc-cell' + tone, attributes, body);
+    const button = h('button.gc-cell' + tone, { type: 'button', ...attributes, title: o.title || 'Press to change' }, body);
     button.onclick = () => (o.press ? o.press(button) : typeInto(button, label, o));
     return button;
   }
@@ -224,7 +283,8 @@
     const end = keep => {
       if (done) return;
       done = true;
-      if (keep && input.value !== String(o.type.value)) o.type.set(input.value);
+      const taken = keep && !input.validity.badInput && input.value !== String(o.type.value);   // what is no number is not an emptied box
+      if (taken) o.type.set(input.value);
       else if (box.isConnected) box.replaceWith(button);
     };
     input.onkeydown = ev => {
@@ -241,7 +301,7 @@
   }
   const dayDiffWords = (later, earlier) => plural(E.dayDiff(later, earlier), 'day');
 
-  root.LRFCardKit = { eng, plural, clamp, readOnly, PAD, inWidth, plateWidth, after, read, outOf, freeOf, clashes, cross, refused, refusedSays, nearest, pushed,
-    shortName, niceName, joined, inch, halfNumber, cash, placeName, worth, shownAmount, hexOf, textWidth, mix, onWhite, seen, grown, toneOf,
+  root.LRFCardKit = { eng, plural, clamp, readOnly, PAD, inWidth, plateWidth, after, same, read, outOf, freeOf, clashes, cross, refused, stops, nearest, pushed, closed,
+    shortName, niceName, joined, inch, halfNumber, cash, placeName, worth, together, shownAmount, hexOf, textWidth, mix, onWhite, seen, grown, toneOf,
     svgEl, art, CREST, MIC, DOWN, cell, dayDiffWords, day };
 })(window);

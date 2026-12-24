@@ -523,13 +523,31 @@
         else draw();
       } });
   }
+  /** "Change the date…": the calendar; where the day is a record, why, and the steps with the way to take it back in hand. */
+  function changeDate(p, r) {
+    const why = r && !r.rack && root.LRFCardKit.closed(p, r).plant;
+    App.select({ type: 'planting', id: p.id });
+    if (why) {
+      root.LRFCropCard.show('work');
+      draw();
+      UI.toast(`${App.cropLabel(p)}: ${why.replace(/^\w/, c => c.toLowerCase())}.`);
+    }
+    requestAnimationFrame(() => {
+      const find = q => card && card.querySelector(q);
+      if (!why) return find('.card-date, [data-cell="plant"]')?.click();
+      const back = find('[data-hook="card-failed-back"]') || find('[data-hook="card-job-back"][data-job="field"]') || find('[data-hook="card-sow-back"], [data-hook="card-job-back"]');
+      if (!back) return null;
+      back.scrollIntoView({ block: 'center' });
+      return back.focus({ preventScroll: true });
+    });
+  }
   function plantingMenu(p) {
     const e = eng(), r = e.calc(p), canFail = r && !e.isPool(r.b) && !(p.failed && p.failed.on) && !!App.failedRange(p);
     return {
       title: App.cropLabel(p), sub: r ? `${App.bedLabel(r.b)} · in ${day(r.field)}` : '',
       items: [
         ['open', 'Open', () => App.select({ type: 'planting', id: p.id })],
-        ['date', 'Change the date…', () => { App.select({ type: 'planting', id: p.id }); requestAnimationFrame(() => { const b = card && card.querySelector('.card-date, [data-cell="plant"]'); if (b) b.click(); }); }],
+        ['date', 'Change the date…', () => changeDate(p, r)],
         r && root.LRFSuccessions && root.LRFSuccessions.plans(e, e.crop(p.cropId), p) ? ['succession', 'Plan a succession of this…', () => App.openAhead({ mode: 'succession', sourceId: p.id })] : null,
         canFail ? ['fail', 'Mark as failed…', () => { App.select({ type: 'planting', id: p.id }); opened.add('work'); root.LRFCropCard.show('work'); draw(); requestAnimationFrame(() => { const b = card && card.querySelector('.card-fail-way .btn'); if (b) { b.scrollIntoView({ block: 'nearest' }); markFailed(p, b); } }); }] : null,
         null,

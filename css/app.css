@@ -8508,7 +8508,7 @@ button.gc-cell { cursor: pointer; } button.gc-cell:hover { background: var(--pap
 .gc-tray { position: absolute; top: 50%; height: 3px; margin-top: -1.5px; border-radius: var(--corner-pill); background: var(--tone); box-shadow: 0 0 0 2px #fff; }
 .gc-bar { position: absolute; top: 4px; bottom: 4px; overflow: hidden; border-radius: var(--corner-4); cursor: grab; touch-action: none; }
 .gc-bar i { position: absolute; top: 0; bottom: 0; }
-.pulling .gc-bar { cursor: grabbing; }
+.pulling .gc-bar { cursor: grabbing; } .gc-bar.set { cursor: default; }
 .gc-end { position: absolute; right: 0; top: 0; bottom: 0; width: 16px; padding: 0; border: 0; background: none; cursor: ew-resize; touch-action: none; }
 .gc-end::after { content: ""; position: absolute; right: 4px; top: 8px; bottom: 8px; width: 4px; border-radius: var(--corner-pill); background: #fff; }
 .gc-end:hover::after { top: 4px; bottom: 4px; }
@@ -8585,6 +8585,8 @@ button.gc-cell { cursor: pointer; } button.gc-cell:hover { background: var(--pap
 .gc-table .gc-tr:hover { background: var(--paper); } .gc-tr[aria-pressed="true"] { background: var(--paper); box-shadow: inset 3px 0 0 var(--ink); }
 .gc-tr.th { min-height: 24px; border: 0; color: var(--muted); font-size: var(--type-11); } .gc-tr.th .wide { grid-column: 1 / 3; } .gc-tr.th button { padding: 0; border: 0; background: none; text-align: left; font: 500 var(--type-11)/1.2 var(--body); color: var(--muted); } .gc-tr.th button:last-child { text-align: right; } .gc-tr.th button[aria-pressed="true"] { font-weight: 700; color: var(--ink); }
 .gc-add { flex: 1; height: 36px; } .gc-scout[hidden] { display: none; }
+.gc-form { display: grid; justify-items: start; gap: var(--space-8); padding: var(--space-8) var(--space-4) var(--space-12); } .gc-form > .ah-review { width: 100%; box-sizing: border-box; padding: 0; border: 0; }
+.gc-many { white-space: normal !important; text-align: left; }   /* the amounts of a crop sold as several things, on lines of their own */
 .gc-none-fit { margin-top: 0; margin-bottom: 0; color: var(--muted); }
 .gc-warns:empty { display: none; } .gc-warns p { margin: 0; color: var(--flag-deep); font-size: var(--type-13); line-height: 1.4; }
 

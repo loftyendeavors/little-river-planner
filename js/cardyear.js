@@ -116,9 +116,9 @@
     const tone = K.toneOf(x.r), left = xOf(t, x.from), first = xOf(t, x.r.harvestDays > 0 ? x.r.first : x.out);
     const end = Math.max(left + 4, xOf(t, E.addDays(x.out, 1))), free = xOf(t, x.free || t.win.z), tray = x.sow ? xOf(t, x.sow) : left, parts = [];
     if (x.sow) parts.push(h('i.gc-tray', { title: `In the nursery from ${day(x.sow)}`, style: { left: tray + 'px', width: Math.max(3, left - tray) + 'px', '--tone': tone } }));
-    const bar = h('div.gc-bar', { style: { left: left + 'px', width: end - left + 'px' }, dataset: { hook: 'gc-bar' }, title: t.still ? null : 'Pull it to move it' },
+    const bar = h('div.gc-bar' + (t.closed.plant ? '.set' : ''), { style: { left: left + 'px', width: end - left + 'px' }, dataset: { hook: 'gc-bar' }, title: t.closed.plant || (t.still ? null : 'Pull it to move it') },
       h('i', { style: { left: 0, width: first - left + 'px', background: K.grown(tone) } }), h('i', { style: { left: first - left + 'px', right: 0, background: tone } }));
-    if (!t.still && x.r.harvestDays > 0 && !x.r.tw && !K.eng().isPerennial(x.r.c)) {
+    if (!t.still && !t.closed.out && x.r.harvestDays > 0 && !x.r.tw && !K.eng().isPerennial(x.r.c)) {
       bar.append(h('button.gc-end', { type: 'button', 'aria-label': 'Picked for longer or shorter', title: 'Pull for how long it is picked', dataset: { grip: 'end', ...(end - first < 16 ? { slim: '' } : {}) } }));
     }
     parts.push(bar);
@@ -224,14 +224,14 @@
     UI.add(t.box, parts);
   }
 
-  /** The bar pulled for when, its end for how long. */
+  /** The bar pulled for when, its end for how long: neither where that day is a record (K.closed). */
   function pulls(t) {
     const { now, box, env } = t;
     let pull = null;
     const change = n => (pull.end ? { hw: Math.max(1, now.r.harvestDays + n), harvestMode: 'window' } : { date: E.d2s(E.addDays(E.s2d(now.p.date), n)) });
     box.addEventListener('pointerdown', ev => {
       const end = ev.target.closest('.gc-end'), bar = ev.target.closest('.gc-bar');
-      if (ev.button || !(end || bar)) return;
+      if (ev.button || !(end || bar) || (end ? t.closed.out : t.closed.plant)) return;
       pull = { x: ev.clientX, end: !!end, n: 0 };
       box.setPointerCapture(ev.pointerId);
       ev.preventDefault();
@@ -267,10 +267,10 @@
 
   /** "Sowing 2 of 72", with the one before and after: pressed, every sowing is laid on the months. */
   function crewHead(t) {
-    const { crew, env, C } = t, e = K.eng(), n = crew.list.length;
-    const yields = crew.list.flatMap(s => s.all).map(x => e.yieldOf(x.p, x.r)).filter(Boolean), sum = yields.reduce((k, y) => k + y.units, 0);
+    const { crew, env, C } = t, n = crew.list.length;
+    const sum = K.together(crew.list.flatMap(s => s.all));
     const nav = (step, words, cls) => h('button.gc-back', { type: 'button', 'aria-label': words, title: words, disabled: !crew.list[crew.i + step], onclick: () => t.goSowing(crew.list[crew.i + step]) }, K.art(K.DOWN, cls));
-    const title = `${C.open === 'steps' ? 'Only this one' : `All ${n} on the months`}${yields.length ? `, ${root.LRFForecast.amount(sum, yields[0].unit, 'produce')} together` : ''}`;
+    const title = `${C.open === 'steps' ? 'Only this one' : `All ${n} on the months`}${sum ? `, ${sum} together` : ''}`;
     return h('div.gc-crophead', nav(-1, 'The sowing before', '.gc-prev'),
       h('button.gc-all', { type: 'button', 'aria-pressed': String(C.open === 'steps'), title, dataset: { hook: 'gc-all' }, onclick: () => env.toggle('steps') }, `Sowing ${crew.i + 1} of ${n}`),
       nav(1, 'The next sowing', '.gc-next'));
@@ -285,7 +285,7 @@
     const year = h('div.gc-year', { dataset: { hook: 'gc-season' } });
     const crew = now ? sowings(now.p) : null;
     const mates = K.eng().plantingsIn(bed.id).filter(p => !now || p.id !== now.p.id).map(K.read).filter(Boolean);
-    const t = { env, C: env.C, bed, now, open, crew, mates, box: year, W: K.plateWidth(), still: !now || now.r.tw || K.readOnly() };
+    const t = { env, C: env.C, bed, now, open, crew, mates, box: year, W: K.plateWidth(), still: !now || now.r.tw || K.readOnly(), closed: now ? K.closed(now.p, now.r) : {} };
     t.go = env.go;
     t.goSowing = s => env.go((s.all.find(x => x.p.bedId === bed.id) || s.all[0]).p.id);
     t.shown = crew ? crew.list.map((s, k) => ({ s, k })).filter(q => env.C.open === 'steps' || q.k === crew.i) : [];

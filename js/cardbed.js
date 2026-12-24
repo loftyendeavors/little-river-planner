@@ -273,7 +273,7 @@
   function down(t, ev) {
     const grip = ev.target.closest('[data-grip]'), tape = ev.target.closest('[data-tape]');
     if (!(grip || tape) || ev.button) return;
-    if (grip) t.pull = { by: 'ft' };
+    if (grip) t.pull = { by: 'ft', x: ev.clientX };
     else {
       const i = +tape.dataset.tape;
       t.pull = { by: 'tape', i, from: t.kept.T.at.slice(), y: ev.clientY, fine: ev.pointerType === 'touch' ? 2.5 : 1, base: t.kept };
@@ -282,6 +282,13 @@
     t.box.setPointerCapture(ev.pointerId);
     ev.preventDefault();
   }
+  const DEAD = 3;   // a press trembles by this much and is still a press
+  /** The length a pull of the grip has come to: its own, longer or shorter by as far as it was pulled from where it was pressed. */
+  function pulledLength(t, ev) {
+    const strip = (t.box.querySelector('.gc-strip') || t.box).getBoundingClientRect(), f = K.eng().footprint(t.now.p, t.now.r);
+    const own = Math.min(f.a1, t.cap) - f.a0, by = Math.round((ev.clientX - t.pull.x) / strip.width * t.cap);
+    return { own, to: by ? K.clamp(own + by, 1, t.cap - f.a0) : own };
+  }
   /** While pulled: what it would come to, shown and not saved. */
   function move(t, ev) {
     const pull = t.pull;
@@ -289,14 +296,15 @@
     const e = K.eng(), now = t.now;
     let change = null, places = null, said, at;
     if (pull.by === 'ft') {
-      const b = (t.box.querySelector('.gc-strip') || t.box).getBoundingClientRect(), f = e.footprint(now.p, now.r);
-      const to = K.clamp(Math.round((ev.clientX - b.left) / b.width * t.cap), Math.ceil(f.a0) + 1, t.cap);
-      change = root.LRFPanels.edit.length(e, now.p, to - f.a0)[0];
-      said = `${num(to - f.a0, 1)} ft`;
+      if (!pull.went && Math.abs(ev.clientX - pull.x) <= DEAD) return;
+      pull.went = true;
+      const { own, to } = pulledLength(t, ev);
+      if (Math.abs(to - own) > 0.01) change = root.LRFPanels.edit.length(e, now.p, to)[0];
+      said = `${num(to, 1)} ft`;
       at = { on: t.box, x: ev.clientX, up: 16 };
     } else {
       const { T } = pull.base, q = BL.at_({ ...T, at: pull.from }, T.R, pull.i, pull.from[pull.i] + (ev.clientY - pull.y) / pull.base.k / pull.fine);
-      if (Math.abs(ev.clientY - pull.y) > 3) pull.went = true;
+      if (Math.abs(ev.clientY - pull.y) > DEAD) pull.went = true;
       places = BL.same(q.at, pull.from) ? null : q.at;
       said = q.said;
       at = { on: null };

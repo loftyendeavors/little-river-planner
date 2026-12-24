@@ -6,6 +6,10 @@
  *   3. "Move the rest too" (js/cardkit.js pushed): named beds, then 400 random ones from a fixed seed. What is offered books no
  *      ground twice that was not, moves nothing recorded, nothing that was not in the way, and nothing a day further than it must.
  *   4. A planting already booked twice (js/cardkit.js refused): only a change that adds or worsens a clash is turned down.
+ *   5. What it comes to (js/cardkit.js worth): the thing it is grown for, its amount and price never of two things.
+ *   6. A day whose work is recorded is not offered another day, by Scout's sentence or her notices (js/cardkit.js closed).
+ *   7. What Scout tries (js/cardscout.js): drip places that can be laid, the year nearest the planting's own, no change that
+ *      changes nothing, and no day the save would refuse.
  * usage: node cropcard_test.cjs <app-dir> <plan.json>
  */
 const path = require('path'), fs = require('fs');
@@ -83,17 +87,20 @@ if (first && second) {
 // ── what follows moved on, and a planting that already clashes: made-up beds in a heated house, so no season has a say ──
 global.LRFEngine = E;
 global.LRFRails = req('rails.js'); global.LRFForecast = req('forecast.js'); global.LRFSuccession = req('succession.js'); global.LRFTrays = req('trays.js');
-const App = global.LRFApp = { state: { engine: null, sel: null }, on() {}, windowState: () => null, planYear: () => 2027 };
+global.LRFWeek = req('week.js'); global.LRFCardSay = Say; global.LRFSeedLib = SL; global.LRFBedLines = req('bedlines.js'); global.LRFWaterFeed = req('waterfeed.js');
+const picks = [];   // harvests recorded (App.harvestEntries)
+const App = global.LRFApp = { state: { engine: null, sel: null }, on() {}, windowState: () => null, planYear: () => 2027, harvestEntries: () => picks };
 const said = d => (d ? `${d.getMonth() + 1}/${d.getDate()}` : '');
-global.LRFUI = { h: () => ({}), clear() {}, day: said, num: String, span: (a, b) => `${said(a)} to ${said(b)}`, dollars: String, plainDays: String };
-for (const file of ['bedlines.js', 'cardkit.js', 'cardscout.js']) req(file);
+global.LRFUI = { h: () => ({}), clear() {}, day: said, num: String, span: (a, b) => `${said(a)} to ${said(b)}`, dollars: String, plainDays: String, MONTHS: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] };
+for (const file of ['cardkit.js', 'cardscout.js']) req(file);
 const K = global.LRFCardKit, Scout = global.LRFCardScout;
 /** A bed of 50 ft. Each planting: [id, goes in, days it holds the ground, from ft, to ft, more of its record]. The ground is held days, turnover in them. */
-function bedOf(list, bed = {}) {
+function bedOf(list, bed = {}, sell = null) {
   const plantings = list.map(([id, date, days, a0 = 0, a1 = 50, more = {}]) => ({ id, bedId: 'b', cropId: 'lettuce_head', date, dtm: days - 11, timingMode: 'manual', hw: 11 - (more.turnover || 0), harvestMode: 'window', turnover: 0,
     ...(a1 - a0 < 50 ? { ft: a1 - a0, ...(a0 ? { startFt: a0 } : {}) } : {}), ...more }));
   App.state.engine = E.create({ settings: { year: 2027 }, gardens: [{ id: 'g', name: 'House', type: 'greenhouse', active: true }],
-    beds: [{ id: 'b', gardenId: 'g', bed: '1', type: 'bed', l: 50, w: 2.5, active: true, ...bed }], crops: [], varieties: [], plantings }, Lib);
+    beds: [{ id: 'b', gardenId: 'g', bed: '1', type: 'bed', l: 50, w: 2.5, active: true, ...bed }], crops: [], varieties: [], plantings,
+    ...(sell ? { assumptions: { v: 1, crops: {}, varieties: {}, sell: { lettuce_head: sell } } } : {}) }, Lib);
   return id => plantings.find(p => p.id === id);
 }
 const later = (p, days) => ({ date: day(E.addDays(E.s2d(p.date), days)) });
@@ -144,6 +151,70 @@ check('booked twice already: it can be shortened, and picked for fewer days', !t
 check('booked twice already: a change that worsens it is turned down', tried(twice, 'A', { date: '2027-05-04' }).bad === true);
 check('booked twice already: running into another crop as well is turned down', tried([['Z', '2027-03-01', 60], ...twice], 'A', { date: '2027-04-26' }).bad === true);
 check('booked twice by neither: a change that runs into the next is turned down', tried([A, ['B', '2027-07-01', 40]], 'A', { date: '2027-05-04' }).bad === true);
+
+// ── what it comes to, for a crop that sells a second thing ──
+{
+  const bunches = { things: { t: { n: 1, name: 'Bunches', from: 'bed', share: 40, yield: 2, unit: 'bunch', price: 4 } } };
+  const worthOf = more => {
+    const x = K.read(bedOf([['A', '2027-05-01', 61, 0, 50, more]], {}, bunches)('A')), e = App.state.engine;
+    return { w: K.worth(x.p, x.r), sold: e.soldOf(x.p, x.r), own: e.yieldOf(x.p, x.r), x };
+  };
+  const only = worthOf({ gives: 't' }), both = worthOf({});
+  check('grown for a crop’s second thing: the amount, its unit, its price and the money are all of that thing',
+    only.sold.length === 1 && only.w.unit === 'bunch' && only.w.price === 4 && only.w.units === only.sold[0].units && Math.abs(only.w.total - only.sold[0].units * 4) < 1e-6 && /bunch/.test(only.w.amount), only.w);
+  check('grown for both: the money is of both, and one thing’s amount is not said with the other’s price',
+    both.sold.length === 2 && Math.abs(both.w.total - both.sold.reduce((n, s) => n + s.units * s.price, 0)) < 1e-6 && both.w.price == null && /bunch/.test(both.w.amount) && both.w.parts.length === 2, both.w);
+  const t = Scout.told(worthOf({ gives: 't' }).x, K.read(K.after(worthOf({ gives: 't' }).x.p, { ft: 25 })), '');
+  check('and what Scout says a change adds or takes is counted in that thing', /bunch/.test(t.text), t);
+}
+
+// ── days whose work is recorded ──
+const asks = (text, x) => Scout.understand(text, x);
+{
+  const one = (done, more = {}, others = []) => K.read(bedOf([['A', '2027-05-01', 61, 0, 50, { ...(done ? { done } : {}), ...more }], ...others])('A'));
+  const planted = one({ field: '2027-05-03' });
+  check('planted, and recorded: Scout tries no other day for it, and says why', ['a week later', 'plant June 1'].every(text => { const a = asks(text, planted); return a && a.say && !a.change; }), ['a week later', 'plant June 1'].map(text => asks(text, planted)));
+  check('its picking is still to come, so how long it is picked can be changed', !!(asks('pick for 3 weeks', planted) || {}).change);
+  const out = one({ field: '2027-05-03', flip: '2027-06-28' });
+  check('out of its ground, and recorded: nor how long it is picked', !!(asks('pick for 3 weeks', out) || {}).say, asks('pick for 3 weeks', out));
+  check('one marked failed is offered no other day', !!(asks('a week later', one(null, { failed: { on: '2027-06-01' } })) || {}).say);
+  picks.push({ plantingId: 'A' });
+  check('nor one a harvest is recorded on, which the save would refuse', !!(asks('a week later', one(null)) || {}).say);
+  picks.length = 0;
+  const twiceOver = [['B', '2027-06-20', 40]], open = Scout.notice(one(null, {}, twiceOver));
+  picks.push({ plantingId: 'A' });
+  const shut = Scout.notice(one(null, {}, twiceOver));
+  picks.length = 0;
+  check('in the way of another crop: Scout offers a planned planting another day, and a recorded one none', !!open.change && shut.bad && !shut.change && !shut.act, { open, shut });
+  // sown three days late and not yet planted: it can still go out later, and stays three days late
+  const plan0 = bedOf([A])('A'), ctx = { now: '2027-06-01T12:00:00Z', today: '2027-06-01', uid: () => 'u' };
+  const step = p => global.LRFWeek.step(E.create({ ...App.state.engine.plan, plantings: [p] }, Lib), p, 'sow');
+  const sown = global.LRFWeek.record(App.state.engine, { lots: [], events: [] }, plan0, 'sow', { date: day(E.addDays(step(plan0).planned, 3)), quantity: 0 }, ctx).planting;
+  const x = K.read(sown), move = asks('a week later', x);
+  check('sown late and not yet planted: it can go out later, and its sowing is as late as it was', !!move && !!move.change && step(sown).late === 3 && step(K.after(sown, move.change)).late === 3, { move, was: step(sown).late, is: move && move.change && step(K.after(sown, move.change)).late });
+}
+
+// ── what Scout tries ──
+{
+  const wide = { w: 4 }, four = ['A', '2027-05-01', 61, 0, 50, { rowsPerBed: 2, rowSp: 12, tapeLines: 4, tapeLinesAt: '2027-01-01T00:00:00Z' }];
+  const lines = inches => asks(`drip ${inches} in from the rows`, K.read(bedOf([four], wide)('A')));
+  const holds = a => !!a && !!a.at && global.LRFBedLines.validPlaces(a.at.map(v => v - a.T.W / 2), a.T.n, a.T.W);
+  check('four drip lines 3 in from two rows a foot apart: places the bed keeps', holds(lines(3)) && lines(3).at.join() === '15,21,27,33', lines(3) && lines(3).at);
+  check('8 in from them they would cross: nothing to keep, and the most that fits is said', !!lines(8) && !lines(8).at && /5\.5/.test(lines(8).say || ''), lines(8));
+  const at = (date, text) => asks(text, K.read(bedOf([['A', date, 61]])('A')));
+  check('a date typed is in the year nearest the planting’s own: garlic of October 2026 stays in 2026', (at('2026-10-20', 'plant October 25').change || {}).date === '2026-10-25', at('2026-10-20', 'plant October 25'));
+  check('and across New Year', (at('2027-01-05', 'plant December 28').change || {}).date === '2026-12-28' && (at('2027-05-01', 'plant May 20').change || {}).date === '2027-05-20');
+  check('February 30 is no day: it is said, never tried', !!at('2027-03-05', 'plant Feb 30').say && !at('2027-03-05', 'plant Feb 30').change && !!at('2027-03-01', 'plant Feb 29').say, at('2027-03-05', 'plant Feb 30'));
+  const three = K.read(bedOf([['A', '2027-05-01', 61, 0, 50, { rowsPerBed: 3 }]])('A')), tries = (x, text) => { const a = asks(text, x); return a && a.change ? { ...Scout.told(x, K.read(K.after(x.p, a.change)), a.told), r: K.read(K.after(x.p, a.change)).r } : a; };
+  check('“2 rows” to Scout is 2 typed in the Rows figure', tries(three, '2 rows').r.rows === 2 && !tries(three, '2 rows').r.layout, tries(three, '2 rows'));
+  check('a change that changes nothing is said to, and is not one to keep', tries(three, '3 rows').idle === true && tries(three, 'a week later').idle === false);
+  const half = K.read(bedOf([['A', '2027-05-01', 61, 0, 50, halfRows(0)]])('A'));
+  check('more rows than a shared bed has are not tried', !!(asks('5 rows', half) || {}).say, asks('5 rows', half));
+  check('a spacing its share of the rows cannot stand on is turned down, not saved as the whole bed', Scout.told(half, K.read(K.after(half.p, { inRow: null })), '').bad === true, Scout.told(half, K.read(K.after(half.p, { inRow: null })), ''));
+  // the bed rests from the day after B: the nearest days that clear the clash are in the rest, which the save refuses
+  const rest = { restPeriods: [{ from: '2027-07-01', to: '2027-07-20' }] }, plan1 = bedOf([['B', '2027-05-01', 61], ['A', '2027-06-19', 12]], rest), a = K.read(plan1('A')), n = Scout.notice(a);
+  check('a day Scout offers out of a clash is one the save takes, past the bed’s rest', !!n && !!n.change && !K.refused(a.p, K.after(a.p, n.change)), n);
+}
 
 // random beds, one crop moved; the days and ground booked twice are counted here, pair by pair, not by the card or the engine's rule
 {

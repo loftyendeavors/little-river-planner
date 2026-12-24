@@ -24,12 +24,13 @@
     .replace(/^Outdoor planting ends (.+?); this goes in .+$/, 'Outdoor planting ends $1')
     .replace(/^Goes out .+?, before the last-frost planning date (.+?) in .+$/, 'Frost is possible until $1');
 
-  /** The nearest day, later before earlier, on which `good` holds of the planting worked out again. */
+  /** The nearest day, later before earlier, that the plan would take and on which `good` holds of the planting worked out again. */
   function dayNear(x, within, good) {
+    if (K.closed(x.p, x.r).plant) return null;
     for (let n = 1; n < within; n++) {
       for (const by of [n, -n]) {
         const change = { date: E.d2s(E.addDays(E.s2d(x.p.date), by)) }, y = K.read(K.after(x.p, change));
-        if (y && good(y)) return { change, by };
+        if (y && good(y) && !K.refused(x.p, y.p)) return { change, by };
       }
     }
     return null;
@@ -95,36 +96,69 @@
     if (!W || !e.isSoilBed(x.r.b)) return null;
     return BL.tapeOf(e, x.p, { r: x.r, bed: x.r.b, linesInfo: W.linesOf(e, x.p, x.r.first || x.from) });
   }
+  /** Every line so far from its own row, on the side it lies: null where one would leave the bed top or cross or touch the next. */
+  function linesAt(T, inches) {
+    const { R } = T, at = T.U.map(u => BL.tidy(R.at[u.row] + (Math.sign(u.off) || (R.at[u.row] < R.W / 2 ? 1 : -1)) * inches));
+    const inside = at.every(v => v >= BL.EDGE_CLEAR && v <= R.W - BL.EDGE_CLEAR), apart = at.every((v, i) => !i || v - at[i - 1] >= BL.LINE_CLEAR);
+    return inside && apart && BL.validPlaces(at.map(v => BL.tidy(v - R.W / 2)), T.n, R.W) ? at : null;
+  }
   function everyLineAt(x, inches) {
     const T = linesOf(x);
     if (!T || !T.n) return null;
-    const R = BL.rowsAcross(K.eng(), x.r.b, x.p, x.r);
-    const at = T.U.map(u => {
-      const side = Math.sign(u.off) || (R.at[u.row] < R.W / 2 ? 1 : -1);
-      return BL.tidy(K.clamp(R.at[u.row] + side * inches, BL.EDGE_CLEAR, R.W - BL.EDGE_CLEAR));
-    });
-    return { T, at, change: {}, label: 'Move the drip lines', told: `Every line ${K.inch(inches)} from its row` };
+    const at = linesAt(T, inches);
+    if (at && BL.same(at, T.at)) return { say: `Every line is ${K.inch(inches)} from its row already.` };
+    if (at) return { T, at, change: {}, label: 'Move the drip lines', told: `Every line ${K.inch(inches)} from its row` };
+    let most = Math.min(BL.MAX_TOP, Math.ceil(inches * 2) / 2 - 0.5);
+    while (most > 0 && !linesAt(T, most)) most -= 0.5;
+    return { say: `The ${K.plural(T.n, 'drip line')} cannot lie ${K.inch(inches)} from the rows here.${most > 0 ? ` ${K.inch(most)} is the most.` : ''}` };
   }
+  function lineCount(x, count) {
+    if (!K.eng().isSoilBed(x.r.b)) return null;
+    if ((linesOf(x) || {}).n === count) return { say: `It has ${K.plural(count, 'drip line')} already.` };
+    return { change: { tapeLines: count, tapeLinesAt: new Date().toISOString(), tapeAt: null }, lines: count, label: 'Change drip lines', told: K.plural(count, 'drip line') };
+  }
+  /** A move of the day it goes in; where that day is a record, why there is none. */
+  function moveTo(x, date) {
+    const why = K.closed(x.p, x.r).plant;
+    return why ? { say: `${why}.` } : { change: { date: E.d2s(date) }, label: 'Change date' };
+  }
+  /** The day named, in the year nearest the planting's own: garlic planted in October is in the year before its plan's. */
+  function dayNamed(x, q) {
+    const own = E.s2d(x.p.date), year = own.getFullYear(), on = y => new Date(y, q.month, q.day);
+    const near = [year, year - 1, year + 1].reduce((a, b) => (Math.abs(E.dayDiff(on(b), own)) < Math.abs(E.dayDiff(on(a), own)) ? b : a));
+    if (on(near).getMonth() !== q.month) return { say: `There is no ${UI.MONTHS[q.month]} ${q.day} in ${near}.` };
+    return moveTo(x, on(near));
+  }
+  /** "2 rows" is what 2 typed in the Rows figure is: the bed's rows, or on a bed shared by rows how many of them it takes. */
+  function rowsAsked(x, rows) {
+    const e = K.eng(), f = e.isSoilBed(x.r.b) && e.footprint(x.p, x.r);
+    if (!f) return null;
+    if (!f.rows) return { change: { rowsPerBed: rows, ...usualLines(x) }, label: 'Change rows' };
+    const { total, start } = f.rows;
+    if (rows > total) return { say: `The bed has ${K.plural(total, 'row')}.` };
+    const change = root.LRFRails.rowsChange(e, x.p, Math.min(start, total - rows), rows, total);
+    return change ? { change, label: 'Change rows' } : null;
+  }
+  /** The drip lines go back beside the rows when the rows move. */
+  const usualLines = x => (x.p.tapeAt ? { tapeAt: null } : {});
+  const inSoil = (x, n, change, label) => (n > 0 && K.eng().isSoilBed(x.r.b) ? { change, label } : null);
   const WAYS = {
-    shift: (x, q) => ({ change: { date: E.d2s(E.addDays(E.s2d(x.p.date), q.days)) }, label: 'Change date' }),
-    date: (x, q) => ({ change: { date: E.d2s(new Date(App.planYear(), q.month, q.day)) }, label: 'Change date' }),
-    harvestDays: (x, q) => ({ change: { hw: q.days, harvestMode: 'window' }, label: 'Change harvest days' }),
+    shift: (x, q) => moveTo(x, E.addDays(E.s2d(x.p.date), q.days)),
+    date: dayNamed,
+    harvestDays: (x, q) => {
+      const why = K.closed(x.p, x.r).out;
+      if (why) return { say: `${why}.` };
+      return q.days > 0 ? { change: { hw: q.days, harvestMode: 'window' }, label: 'Change harvest days' } : null;
+    },
     dripOff: (x, q) => everyLineAt(x, q.inches),
-    dripCount: (x, q) => (K.eng().isSoilBed(x.r.b) ? { change: { tapeLines: q.count, tapeLinesAt: new Date().toISOString(), tapeAt: null }, lines: q.count, label: 'Change drip lines', told: K.plural(q.count, 'drip line') } : null),
-    rowSpacing: (x, q) => (K.eng().isSoilBed(x.r.b) ? { change: { rowSp: q.inches, ...(x.p.tapeAt ? { tapeAt: null } : {}) }, label: 'Change row spacing' } : null),
-    inRow: (x, q) => (K.eng().isSoilBed(x.r.b) ? { change: { inRow: q.inches }, label: 'Change spacing in the row' } : null),
+    dripCount: (x, q) => lineCount(x, q.count),
+    rowSpacing: (x, q) => inSoil(x, q.inches, { rowSp: q.inches, ...usualLines(x) }, 'Change row spacing'),
+    inRow: (x, q) => inSoil(x, q.inches, { inRow: q.inches }, 'Change spacing in the row'),
     length: (x, q) => {
-      if (!K.eng().isSoilBed(x.r.b)) return null;
-      const feet = q.half ? x.r.cap / 2 : q.whole ? '' : q.feet;
-      const edit = root.LRFPanels.edit.length(K.eng(), x.p, feet);
-      return edit ? { change: edit[0], label: 'Change length' } : null;
+      const feet = q.half ? x.r.cap / 2 : q.whole ? x.r.cap : q.feet, edit = root.LRFPanels.edit.length(K.eng(), x.p, feet);
+      return inSoil(x, feet, edit[0], 'Change length');
     },
-    rows: (x, q) => {
-      const e = K.eng(), f = e.isSoilBed(x.r.b) && e.footprint(x.p, x.r);
-      if (!f) return null;
-      const total = f.rows ? f.rows.total : x.r.rows, change = root.LRFRails.rowsChange(e, x.p, f.rows ? f.rows.start : 0, Math.min(total, q.rows), total);
-      return change ? { change, label: 'Change rows' } : null;
-    },
+    rows: (x, q) => rowsAsked(x, q.rows),
     variety: (x, q) => ({ change: { varietyId: q.id, variety: null }, label: 'Change variety' }),
     why: x => ({ say: why(x) }),
   };
@@ -134,19 +168,28 @@
     return q ? WAYS[q.type](x, q) : null;
   }
 
-  /** What a tried change comes to, against the plan: only what moves. */
+  /** What the harvest gains or loses, in the thing it is sold as; the new amount where that is several things, or another. */
+  function harvestMoved(a, b) {
+    if (!a || !b || a.amount === b.amount) return null;
+    if (a.units == null || b.units == null || a.unit !== b.unit || a.thing !== b.thing) return b.amount;
+    const by = b.units - a.units;
+    return `${by > 0 ? '+' : '−'}${root.LRFForecast.amount(Math.abs(by), b.unit, 'produce')}`;
+  }
+  /** How it lies in its bed, where a change moves that and no day or amount. */
+  function lies(a, b) {
+    return [[b.rowSp !== a.rowSp, `Rows ${K.inch(b.rowSp)} apart`], [b.inRow !== a.inRow, `${K.inch(b.inRow)} in the row`], [b.rows !== a.rows, K.plural(b.rows, 'row')],
+      [b.physicalLength !== a.physicalLength, `${num(b.physicalLength, 1)} ft`]].filter(([moved]) => moved).map(([, text]) => text);
+  }
+  /** What a tried change comes to, against the plan: only what moves. `idle`: nothing does, so there is nothing to keep. */
   function told(was, x, said) {
-    const no = K.refused(was.p, x.p);
-    if (no) return { text: K.refusedSays(no), bad: true };
-    const a = K.worth(was.p, was.r), b = K.worth(x.p, x.r), out = [];
+    const no = K.stops(was.p, x.p);
+    if (no) return { text: no, bad: true, idle: false };
+    const out = [], harvest = harvestMoved(K.worth(was.p, was.r), K.worth(x.p, x.r));
     if (x.p.varietyId !== was.p.varietyId) out.push(K.niceName(x.r));
     if (+x.r.first !== +was.r.first || +x.out !== +was.out) out.push(`Pick ${span(x.r.first, x.r.last)}`);
-    if (a && b && a.amount !== b.amount) {
-      const by = b.units - a.units;
-      out.push(`${by > 0 ? '+' : '−'}${root.LRFForecast.amount(Math.abs(by), b.unit, 'produce')}`);
-    }
-    const rows = x.r.rowSp !== was.r.rowSp ? `Rows ${K.inch(x.r.rowSp)} apart` : 'Nothing changes';
-    return { text: out.join(', ') || said || rows, bad: false };
+    if (harvest) out.push(harvest);
+    const text = out.join(', ') || said || lies(was.r, x.r).join(', ');
+    return { text: text || 'Nothing changes', bad: false, idle: !text };
   }
 
   /** A sentence this does not read goes to Scout's bar, as typed, and is not sent for him. */
@@ -199,7 +242,7 @@
       h('div.gc-mends', x.mends.map(m => h('button.gc-mend', { type: 'button', hidden: K.readOnly(), dataset: { hook: 'card-settle-mend' }, onclick: () => H.mend(at, m) }, h('b', m.label), m.detail ? h('small', m.detail) : null))));
   }
 
-  /** The foot of one planting's card. env: { C, H, live(y), keep(p, change, label), keepPlaces(T, at, label) }. */
+  /** The foot of one planting's card. env: { C, H, live(y, places), keep(p, change, label), keepPlaces(T, at, label) }. */
   function make(env, x) {
     const { C, H } = env, box = h('div.gc-scout', { dataset: { hook: 'gc-scout' } });
     const face = h('button.gc-crest', { type: 'button', 'aria-label': 'Tell Scout what to change', title: 'Tell Scout what to change', disabled: K.readOnly() });
@@ -239,10 +282,15 @@
         if (!App.commit(`Move ${K.joined(x.r)} and what follows`, more.ops)) H.draw();
       });
     }
+    const answer = text => {
+      state('say');
+      return say(h('p', text), closer('Close', shut));
+    };
     function tryOn(offer) {
       const y = K.read(K.after(x.p, offer.change));
-      if (!y) return say(h('p', 'That cannot be worked out here.'), closer('Close', shut));
+      if (!y) return answer('That cannot be worked out here.');
       const s = told(x, y, offer.told);
+      if (s.idle) return answer(`${s.text}.`);
       env.live(y, offer.at);
       state(s.bad ? 'bad' : 'try');
       const keep = s.bad ? refusal(offer) : h('button.gc-keep', { type: 'button', dataset: { hook: 'gc-keep' }, onclick: () => keepOffer(offer) }, 'Keep');
@@ -253,10 +301,8 @@
       if (!offer) {
         shut();
         handOn(text);
-      } else if (offer.say) {
-        state('say');
-        say(h('p', offer.say), closer('Close', shut));
-      } else tryOn(offer);
+      } else if (offer.say) answer(offer.say);
+      else tryOn(offer);
     }
     function ask() {
       C.ask = true;
@@ -283,7 +329,7 @@
         if (!App.commit(n.label, n.ops)) H.draw();
       } else if (n.change) env.keep(x.p, n.change, n.label);
       else {
-        C.fit = { id: n.next.opening.id, cropId: n.next.fit.crop.id };
+        root.LRFAhead.pickIn(n.next.opening.id, { cropId: n.next.fit.crop.id });
         App.select({ type: 'opening', id: n.next.opening.id, bedId: x.r.b.id });
       }
     }
@@ -307,5 +353,5 @@
     return box;
   }
 
-  root.LRFCardScout = { make, settle, understand, told };
+  root.LRFCardScout = { make, settle, understand, told, notice };
 })(window);

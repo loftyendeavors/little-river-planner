@@ -12,22 +12,23 @@
   const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, K = root.LRFCardKit, BL = root.LRFBedLines;
   const { h, clear, day, num } = UI;
 
-  // what stays as the card is drawn again: what is open in it, a pull that was refused, the fit pressed on open ground
-  const C = { open: '', ask: false, over: null, fit: null, key: '', stay: null, sort: '', line: null, focus: null, box: null, pose: null, tall: 0, H: null };
+  // what stays as the card is drawn again: what is open in it, a pull that was refused. The crop picked in an opening is kept
+  // where the Openings list and the side panel keep it (LRFAhead.state.O)
+  const C = { open: '', ask: false, over: null, key: '', stay: null, sort: '', line: null, focus: null, box: null, pose: null, tall: 0, H: null };
 
   // ── saving ──
   const keep = (p, change, label) => {
-    if (!App.updatePlanting(p.id, change, label)) C.H.draw();
+    if (K.same(p, change) || !App.updatePlanting(p.id, change, label)) C.H.draw();
   };
   const keepPlaces = (T, at, label) => {
     if (!App.commit(label, BL.placeOps(T, at), { unchecked: true })) C.H.draw();
   };
   /** A change that would run into another crop is not saved: Scout says so, with the nearest day that fits, or what to move. */
   function held(now, change) {
-    const x = K.read(K.after(now.p, change)), no = x && K.refused(now.p, x.p);
+    const x = K.read(K.after(now.p, change)), no = x && K.stops(now.p, x.p);
     if (!no) return false;
     const nearer = K.nearest(now.p, change);
-    C.over = { id: now.p.id, bad: true, text: K.refusedSays(no), act: nearer ? `${day(E.s2d(nearer.date))} fits` : '', change: nearer, label: 'Change date' };
+    C.over = { id: now.p.id, bad: true, text: no, act: nearer ? `${day(E.s2d(nearer.date))} fits` : '', change: nearer, label: 'Change date' };
     const more = !nearer && K.pushed(now.p, change);
     if (more) Object.assign(C.over, { act: more.who.length > 1 ? 'Move the rest too' : `Move the ${more.who[0]} too`, ops: more.ops, label: `Move ${K.joined(now.r)} and what follows` });
     C.H.draw();
@@ -70,7 +71,7 @@
       return [h('p', h('b', day(E.s2d(v)))), h('p', first ? `${K.dayDiffWords(y.r.first, y.from)} in the bed before picking` : `Picked for ${K.plural(y.r.harvestDays, 'day')}`),
         h('p', `Bed ready ${y.free ? day(y.free) : 'later'}`), w ? h('p', w.amount) : null];
     };
-    return C.H.pickDay(anchor, { title: first ? 'First picking' : 'Last picking', sub: App.cropLabel(p), value: E.d2s(from), min: E.d2s(E.addDays(first ? x.from : x.r.first, 1)), says,
+    return C.H.pickDay(anchor, { title: first ? 'First picking' : 'Last picking', sub: App.cropLabel(p), value: E.d2s(from), min: E.d2s(first ? E.addDays(x.from, 1) : x.r.first), says,
       pick: v => {
         const change = to(v);
         if (change && !held(x, change)) keep(p, change, first ? 'Change days to harvest' : 'Change harvest days');
@@ -141,39 +142,56 @@
 
   /** The line under the year: its days. `y` is what is shown, `x` what the plan has. */
   function whenCells(x, y) {
-    const R = y.r, live = y !== x, inTray = y.sow || R.c.method === 'TP' || R.bulbs, cells = [];
-    if (y.sow) cells.push(mark(K.cell('Sow', day(y.sow), { under: vessel(y), press: a => sowDay(x, a), title: `Change the sowing day. ${K.dayDiffWords(y.from, y.sow)} in the nursery`, key: 'sow' }), live && +y.sow !== +x.sow));
-    cells.push(mark(K.cell(inTray ? 'Plant' : 'Sow', day(y.from), { under: inTray ? goes(y) : 'direct', press: a => changeDay('plant', x, a), key: 'plant' }), live && +y.from !== +x.from));
+    const R = y.r, live = y !== x, inTray = y.sow || R.c.method === 'TP' || R.bulbs, shut = K.closed(x.p, x.r), cells = [];
+    if (y.sow) cells.push(mark(K.cell('Sow', day(y.sow), { under: vessel(y), press: a => sowDay(x, a), title: `Change the sowing day. ${K.dayDiffWords(y.from, y.sow)} in the nursery`, why: shut.sow, key: 'sow' }), live && +y.sow !== +x.sow));
+    cells.push(mark(K.cell(inTray ? 'Plant' : 'Sow', day(y.from), { under: inTray ? goes(y) : 'direct', press: a => changeDay('plant', x, a), why: shut.plant, key: 'plant' }), live && +y.from !== +x.from));
     if (!inTray && R.seeds) cells.push(mark(K.cell('Seeds', num(R.seeds), { under: rate(R), key: 'seeds' }), live && R.seeds !== x.r.seeds));
     if (!(R.harvestDays > 0)) return [...cells, K.cell('First picking', 'None', { off: true }), K.cell('Out', day(y.out), { off: true })];
-    cells.push(mark(K.cell('First picking', day(R.first), { under: `in ${K.dayDiffWords(R.first, y.from)}`, press: a => changeDay('pick', x, a), key: 'pick', title: 'Press to change' }), live && +R.first !== +x.r.first));
-    cells.push(mark(K.cell('Last picking', day(y.out), { under: `for ${K.plural(R.harvestDays, 'day')}`, press: a => changeDay('out', x, a), key: 'out', title: 'Press to change' }), live && +y.out !== +x.out));
+    cells.push(mark(K.cell('First picking', day(R.first), { under: `in ${K.dayDiffWords(R.first, y.from)}`, press: a => changeDay('pick', x, a), why: shut.pick, key: 'pick', title: 'Press to change' }), live && +R.first !== +x.r.first));
+    cells.push(mark(K.cell('Last picking', day(y.out), { under: `for ${K.plural(R.harvestDays, 'day')}`, press: a => changeDay('out', x, a), why: shut.out, key: 'out', title: 'Press to change' }), live && +y.out !== +x.out));
     return cells;
   }
-  /** A typed number saved as the one field it is; a spacing across the bed puts the drip lines back with the rows. */
+  /** A typed change saved, unless it changes nothing or cannot be held. */
   function typed(now, change, label) {
-    if (held(now, change)) return;
-    keep(now.p, change, label);
+    if (K.same(now.p, change)) C.H.draw();
+    else if (!held(now, change)) keep(now.p, change, label);
+  }
+  /**
+   * The rows or a spacing typed: a number over none is saved as the one field it is. A spacing emptied is Crop data's again, where
+   * the planting has one of its own and has its bed's rows to itself; any other emptied box, a zero or less, changes nothing.
+   */
+  function typedLie(x, field, raw, shown, label) {
+    const across = field !== 'inRow' && x.p.tapeAt ? { tapeAt: null } : {};   // the drip lines go back with the rows
+    const n = field === 'rowsPerBed' ? Math.min(24, Math.round(+raw)) : +raw, emptied = String(raw).trim() === '';
+    const back = emptied && field !== 'rowsPerBed' && x.p[field] != null && !x.p.bedLayout;
+    if (!back && (emptied || !(n > 0) || n === shown)) C.H.draw();
+    else typed(x, { [field]: back ? null : n, ...across }, label);
+  }
+  /** Its feet of the bed, or how many containers it fills. Emptied: all of it. A zero or less changes nothing. */
+  function typedLength(x, raw) {
+    const emptied = String(raw).trim() === '', n = x.r.ct ? Math.round(+raw) : +raw;
+    if (!emptied && !(n > 0)) C.H.draw();
+    else typed(x, ...root.LRFPanels.edit.length(K.eng(), x.p, emptied ? '' : n));
   }
   /** The line under the bed: its rows, spacings and drip lines; a tower's sites; containers. */
   function lieCells(x, y, bed) {
     const R = y.r, live = y !== x, e = K.eng(), p = x.p;
     if (!e.isSoilBed(R.b)) {
-      const cells = [K.cell(R.tw ? 'Sites' : 'Containers', num(R.tw ? R.plants : R.len), { key: 'count' })];
+      const cells = [R.tw ? K.cell('Sites', num(R.plants), { key: 'count' })
+        : K.cell('Containers', num(R.len), { type: { value: R.len, set: v => typedLength(x, v) }, title: `Of ${num(R.cap)}. Press to change`, key: 'count' })];
       if (!R.tw && R.len) cells.push(K.cell('Each holds', num(R.plants / R.len, 1), { off: true }));
       return cells;
     }
     const f = e.footprint(y.p, R), shared = f && f.rows, lines = bed.lines(y), wet = lines && lines.n, was = bed.lines(x);
-    const along = p.tapeAt ? { tapeAt: null } : {};
     const rows = shared ? K.cell('Rows', `${f.rows.count} of ${f.rows.total}`, { press: () => toggle('rows'), key: 'rows' })
-      : mark(K.cell('Rows', num(R.rows), { type: { value: R.rows, set: v => typed(x, { rowsPerBed: K.clamp(Math.round(+v) || 1, 1, 24), ...along }, 'Change rows') }, key: 'rows' }), live && R.rows !== x.r.rows);
+      : mark(K.cell('Rows', num(R.rows), { type: { value: R.rows, set: v => typedLie(x, 'rowsPerBed', v, R.rows, 'Change rows') }, key: 'rows' }), live && R.rows !== x.r.rows);
     const drip = n => {
       const count = Math.round(+n);
-      if (!(count >= 1 && count <= 6) || !App.setLines(p.id, count)) C.H.draw();
+      if (!(count >= 1 && count <= 6) || count === wet || !App.setLines(p.id, count)) C.H.draw();
     };
     return [rows,
-      mark(K.cell('Between rows', K.inch(R.rowSp), { warn: !bed.fits(), type: { value: R.rowSp, set: v => typed(x, { rowSp: +v || null, ...along }, 'Change row spacing') }, key: 'rowSp' }), live && R.rowSp !== x.r.rowSp),
-      mark(K.cell('In-row', K.inch(R.inRow), { type: { value: R.inRow, set: v => typed(x, { inRow: +v || null }, 'Change spacing in the row') }, key: 'inRow' }), live && R.inRow !== x.r.inRow),
+      mark(K.cell('Between rows', K.inch(R.rowSp), { warn: !bed.fits(), type: { value: R.rowSp, set: v => typedLie(x, 'rowSp', v, R.rowSp, 'Change row spacing') }, key: 'rowSp' }), live && R.rowSp !== x.r.rowSp),
+      mark(K.cell('In-row', K.inch(R.inRow), { type: { value: R.inRow, set: v => typedLie(x, 'inRow', v, R.inRow, 'Change spacing in the row') }, key: 'inRow' }), live && R.inRow !== x.r.inRow),
       mark(K.cell('Drip lines', wet || 'Add', { off: !wet, type: { value: wet || '', set: drip }, key: 'drip', title: 'How many, 1 to 6. Pull one on the drawing to move it' }), live && was && wet !== was.n)];
   }
   /** The head row: what it comes to, pressed for every figure and step, and which sowing this is. */
@@ -181,6 +199,7 @@
     const w = K.worth(y.p, y.r), was = K.worth(x.p, x.r), live = y !== x && w && was;
     const figure = mark(h('b', w ? (w.personal ? w.amount : w.money) : 'Nothing to pick'), live && w.money !== was.money);
     const under = w && !w.personal ? mark(h('span', w.amount), live && w.amount !== was.amount) : w ? h('span', 'for the house') : null;
+    if (under && w.parts) under.classList.add('gc-many');
     return h('button.gc-worth', { type: 'button', title: 'Every figure and step', 'aria-expanded': String(C.open === 'work'), dataset: { hook: 'gc-worth' }, onclick: () => toggle('work') },
       figure, under, K.art(K.DOWN, '.gc-down' + (C.open === 'work' ? '.up' : '')));
   }
@@ -200,17 +219,11 @@
   }
   function sizeCells(x) {
     const r = x.r, e = K.eng(), soil = e.isSoilBed(r.b), w = K.worth(x.p, r), unit = w && w.unit && w.unit !== 'each' ? w.unit : 'piece';
-    const setLength = v => {
-      const edit = root.LRFPanels.edit.length(e, x.p, v);
-      if (!edit) return C.H.draw();
-      if (!held(x, edit[0])) keep(x.p, ...edit);
-      return null;
-    };
     return [
-      soil ? K.cell('Length', `${num(r.physicalLength, 1)} ft`, { type: { value: Math.round(r.physicalLength * 10) / 10, set: setLength }, key: 'ft', title: `Of ${num(r.cap, 1)} ft. Press to change` }) : null,
+      soil ? K.cell('Length', `${num(r.physicalLength, 1)} ft`, { type: { value: Math.round(r.physicalLength * 10) / 10, set: v => typedLength(x, v) }, key: 'ft', title: `Of ${num(r.cap, 1)} ft. Press to change` }) : null,
       K.cell('Bed free', x.free ? day(x.free) : 'Stays', { off: true }), ...raised(x),
-      w && w.price ? K.cell(`Price a ${unit}`, K.cash(w.price), { press: () => C.H.toCropData(x.p, r), title: 'On Crop data', key: 'price' }) : null,
-      w && w.price && !w.personal && soil ? K.cell('A bed ft', K.cash(w.units * w.price / r.physicalLength), { off: true }) : null];
+      w && (w.price || w.parts) ? K.cell(w.parts ? 'Sold as' : `Price a ${unit}`, w.parts ? K.plural(w.parts.length, 'thing') : K.cash(w.price), { press: () => C.H.toCropData(x.p, r), title: 'On Crop data', key: 'price' }) : null,
+      w && w.total > 0 && !w.personal && soil ? K.cell('A bed ft', K.cash(w.total / r.physicalLength), { off: true }) : null];
   }
   /** Each thing it is sold as, with its own amount and price, where it is sold as more than one. */
   function soldAs(x) {
@@ -221,9 +234,9 @@
   }
   /** Where its days and yield come from, and the way back to Crop data's days once it has its own. */
   function daysAndYield(x) {
-    const p = x.p, r = x.r, e = K.eng(), P = root.LRFPanels, own = p.dtm > 0 || (p.hw != null && p.hw !== '');
+    const p = x.p, r = x.r, e = K.eng(), P = root.LRFPanels, shut = K.closed(p, r);
+    const change = { ...(shut.pick ? {} : P.edit.dtm(p, '')[0]), ...(shut.out ? {} : P.edit.hw('')[0]) }, own = (p.dtm > 0 && !shut.pick) || (p.hw != null && p.hw !== '' && !shut.out);
     const back = () => {
-      const change = { ...P.edit.dtm(p, '')[0], ...P.edit.hw('')[0] };
       if (!held(x, change)) keep(p, change, 'Use Crop data days');
     };
     return h('div.gc-days',
@@ -254,7 +267,7 @@
     const panel = h('div.gc-more', { dataset: { hook: 'gc-more' } },
       h('div.gc-five', sizeCells(x)),
       warns.length > 1 ? P.seasonNotes(e, p, r, 'card-warn') : null,
-      h('label.card-box', h('span', 'Growing space'), C.H.spaceSelect(p, r)),
+      h('label.card-box', h('span', 'Growing space'), C.H.spaceSelect(p, r)), e.isSoilBed(r.b) ? P.matesBox(e, p) : null,
       stand, P.givesPart(e, p, r), stepsPart(x), quantities(x), P.sowingNote(r, p), daysAndYield(x));
     if (K.readOnly()) for (const n of panel.querySelectorAll('button, input, select')) n.disabled = true;
     return panel;
@@ -419,7 +432,6 @@
     if (C.key !== p.id) {
       C.key = p.id;
       C.ask = false;
-      C.fit = null;
       if (!(C.open === 'steps' && C.stay === p.id)) C.open = '';
     }
     const year = root.LRFCardYear.make(env, x.r.b, x), bed = root.LRFCardBed.make(env, x.r.b, x);
@@ -432,7 +444,7 @@
     };
     env.live = liveOn(x, year, bed, lines, bubble);
     lines(x);
-    const foot = root.LRFCardScout.make({ C, H, live: y => env.live(y), keep, keepPlaces }, x);
+    const foot = root.LRFCardScout.make({ C, H, live: (y, places) => env.live(y, '', null, places), keep, keepPlaces }, x);
     C.over = null;
     return shell([header(x), lensLine(x.r.b), failedPart(p), bubble, lead,
       h('div.gc-time', year.box, when), h('div.gc-lie', bed.box, lie), extra(x), jobs(x), foot], p.cropId);
@@ -452,7 +464,7 @@
   function fitList(fits) {
     const list = fits.map(t => {
       const x = K.read(t.p), w = x && K.worth(x.p, x.r);
-      return { t, x, w, cash: w && !w.personal ? w.units * w.price : 0 };
+      return { t, x, w, cash: w && !w.personal ? w.total : 0 };
     }).filter(q => q.x);
     if (C.sort === 'cash') list.sort((a, b) => b.cash - a.cash);
     if (C.sort === 'first') list.sort((a, b) => a.x.r.first - b.x.r.first);
@@ -477,7 +489,7 @@
       },
       onpointerleave: () => show(null, false), onclick: () => press(q) },
       root.LRFThumbs.el({ cropId: q.t.crop.id, color: K.eng().cropColor(q.t.crop), label: q.t.crop.name, size: 28 }), h('span', K.shortName(q.t.crop)), h('span', day(q.x.r.first)),
-      h('span', q.w ? q.w.amount : ''), h('b', q.w && !q.w.personal ? q.w.money : '')));
+      h('span' + (q.w && q.w.parts ? '.gc-many' : ''), q.w ? q.w.amount : ''), h('b', q.w && !q.w.personal ? q.w.money : '')));
     const body = h('div.gc-table', rows);
     return { body, box: h('div', h('div.gc-tr.th', by('', 'What fits', '.wide'), by('first', 'First picking'), h('span', 'Harvest'), by('cash', 'Revenue')), body) };
   }
@@ -491,28 +503,38 @@
       h('p', h('b', K.shortName(best.t.crop)), h('small', best.t.covered == null || best.t.covered < 0.05 ? 'None in the plan then' : 'Little of it in the plan then')),
       h('button.gc-act', { type: 'button', dataset: { hook: 'gc-act' }, onpointerenter: () => show(best, true), onpointerleave: () => show(null, false), onclick: () => press(best) }, 'Try it'));
   }
+  /** The crop picked in an opening, tried there with the variety, the day and the length asked for (LRFAhead.state.O.pick); null for none. */
+  function triedIn(o, fits) {
+    const { O } = root.LRFAhead.state, e = K.eng(), crop = O.key === o.id && O.pick && e.crop(O.pick.cropId);
+    if (!crop) return null;
+    const { varietyId, date, ft } = O.pick, fit = fits.find(t => t.crop.id === crop.id);
+    return { covered: fit ? fit.covered : null, ...root.LRFSuccession.tryCrop(e, o, crop, { varietyId: varietyId || undefined, date: date || undefined, ft: ft || undefined }), crop };
+  }
+  /** Under the crop picked: its variety, day and length, or a weekly target to size it to, in the form the side panel has. */
+  function fitForm(o) {
+    if (K.readOnly()) return null;
+    const open = C.open === 'form';
+    return h('div.gc-form', h('button.btn.quiet.small', { type: 'button', 'aria-expanded': String(open), dataset: { hook: 'gc-form' }, onclick: () => {
+      C.open = open ? '' : 'form';
+      C.H.draw();
+    } }, open ? 'Hide these' : 'Variety, day, length or a weekly target…'), open ? root.LRFAhead.review(o, C.H.draw, { hosted: true }) : null);
+  }
   function openGround(bed, o, fits) {
     const key = 'open ' + o.id;
     if (C.key !== key) {
       C.key = key;
       C.sort = '';
       C.open = '';
-      if (!C.fit || C.fit.id !== o.id) C.fit = null;
     }
-    // a day asked for on the Openings list is the day its crop is tried on
-    const asked = t => {
-      if (!C.fit || !C.fit.date || t.crop.id !== C.fit.cropId) return t;
-      const on = root.LRFSuccession.tryCrop(K.eng(), o, t.crop, { date: C.fit.date });
-      return on.ok ? { ...t, ...on } : t;
-    };
-    const year = root.LRFCardYear.make(env, bed, null, o), ground = root.LRFCardBed.make(env, bed, null), list = fitList(fits.map(asked));
-    let chosen = (C.fit && list.find(q => q.t.crop.id === C.fit.cropId)) || null, table = null, foot = null;
+    const A = root.LRFAhead, tried = triedIn(o, fits), list = fitList(fits.map(t => (tried && tried.ok && t.crop === tried.crop ? tried : t)));
+    const year = root.LRFCardYear.make(env, bed, null, o), ground = root.LRFCardBed.make(env, bed, null);
+    const chosen = tried && (list.find(q => q.t === tried) || fitList([tried])[0]) || null;
+    let table = null, foot = null;
     const when = h('div.gc-five'), lie = h('div.gc-five'), lieBox = h('div.gc-lie', ground.box, lie);
     const plant = () => {
-      if (!chosen) return;
-      const q = { ...chosen.t.p, id: App.uid() };
-      C.fit = null;
-      if (!App.addPlantings([q], `Plant ${chosen.t.crop.name}`, { page: true })) return;
+      const q = chosen && tried.ok && A.plant(o, tried, tried.crop, { page: true });
+      if (!q) return;
+      A.pickIn(o.id, null);
       App.select({ type: 'planting', id: q.id });
       UI.toast(`${App.cropLabel(q)} added · ${day(chosen.x.from)}`, { label: 'Undo', run: App.undo });
     };
@@ -529,28 +551,34 @@
       if (!peek) lieBox.hidden = !q;
       if (x) UI.add(lie, [K.cell('Rows', num(x.r.rows)), K.cell('Between rows', K.inch(x.r.rowSp)), K.cell('In-row', K.inch(x.r.inRow)), K.cell('Plants', num(x.r.plants))]);
       clear(warns);
-      for (const [hook, text] of [['opening-frost', q && q.t.frost], ['opening-summer', q && q.t.summer]]) if (text) warns.append(h('p', { dataset: { hook } }, UI.plainDays(text)));
+      const no = q === chosen && tried && !tried.ok && C.open !== 'form' ? tried.why : '';   // the open form says it itself
+      for (const [hook, text] of [['opening-why', no], ['opening-frost', q && q.t.frost], ['opening-summer', q && q.t.summer]]) if (text) warns.append(h('p', { dataset: { hook } }, UI.plainDays(text)));
       addRow.hidden = !chosen || K.readOnly();
       if (foot) foot.hidden = !!chosen;
       if (chosen) {
         add.textContent = `Plant ${K.shortName(chosen.t.crop).toLowerCase()}`;
         add.dataset.date = chosen.x.p.date;
+        add.disabled = !tried.ok;
       }
-      for (const b of table.body.children) b.setAttribute('aria-pressed', String(!!chosen && b.dataset.crop === chosen.t.crop.id));
     };
     const press = q => {
-      chosen = chosen === q ? null : q;
-      C.fit = chosen ? { id: o.id, cropId: q.t.crop.id, date: C.fit && C.fit.cropId === q.t.crop.id ? C.fit.date : '' } : null;
-      show(null, false);
+      if (chosen === q) C.open = '';
+      A.pickIn(o.id, chosen === q ? null : { cropId: q.t.crop.id });
+      C.H.draw();
     };
     env.live = () => {};
     table = fitTable(list, show, press);
+    const row = chosen && [...table.body.children].find(b => b.dataset.crop === chosen.t.crop.id), form = chosen && fitForm(o);
+    if (row) {
+      row.setAttribute('aria-pressed', 'true');
+      if (form) row.after(form);
+    }
     const waiting = root.LRFCardScout.settle(C.H, bed);
     foot = waiting ? h('div.gc-scout', { dataset: { hook: 'gc-scout', state: waiting.classList.contains('shut') ? 'waiting' : 'settle' } }, waiting) : suggestion(list, show, press);
     const back = App.state.sel && App.state.sel.fromOpenings ? h('button.link.insp-back', { type: 'button', title: 'Back to the list of openings, where it was left', dataset: { hook: 'opening-back' },
       onclick: () => root.LRFOpenings.open() }, h('span', { 'aria-hidden': 'true' }, '‹'), 'Openings') : null;
     const card = shell([back, bareHead(bed, 'open'), lensLine(bed), h('div.gc-time', year.box, when), lieBox, warns,
-      list.length ? table.box : h('p.gc-none-fit', 'Too short for any crop on your list.'), foot, addRow], '');
+      list.length ? table.box : h('p.gc-none-fit', 'Too short for any crop on your list.'), row ? null : form, foot, addRow], '');
     show(null, false);
     return card;
   }
@@ -575,7 +603,6 @@
     if (!bed || e.isRack(bed) || e.isPool(bed)) return null;
     const list = e.isSoilBed(bed) ? H.openings(bed) : [];
     if (what.kind === 'opening') {
-      fromList(App.state.sel);
       const o = list.find(q => q.opening.id === App.state.sel.id);
       if (o) return openGround(bed, o.opening, o.fits);
     }
@@ -586,14 +613,6 @@
     if (o) return openGround(bed, o.opening, o.fits);
     const then = next || all[all.length - 1];
     return then ? crop(then.p) : emptySpace(bed);
-  }
-  /** Shown from the Openings list: the crop pressed there arrives picked, on the day asked for; a row's own press picks none. */
-  function fromList(sel) {
-    if (sel === C.seen) return;
-    C.seen = sel;
-    if (!sel.fromOpenings) return;
-    const O = root.LRFAhead.state.O;
-    C.fit = O.key === sel.id && O.pick ? { id: sel.id, cropId: O.pick.cropId, date: O.pick.date } : null;
   }
   /** The open ground for a day: the stretch holding it, else one that starts before anything else goes in. */
   function openOn(list, d, next) {
