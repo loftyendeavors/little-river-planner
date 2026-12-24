@@ -689,6 +689,61 @@ window.LRFRiverActions = (() => {
     );
   }
   const taskName = t => t.line.variety?.name || t.line.name || t.line.crop?.name || '';
+  const spots = x => x.items().map(i => A.state.engine.bedOf(A.state.engine.planting(i.id)?.bedId)).filter(Boolean);
+  const where = (...rows) => {
+    const list = [...new Set(rows.flatMap(spots).map(b => A.state.engine.gardenOf(b).name + (/^\d/.test(b.bed) ? ' bed ' : ' ') + b.bed))];
+    return list.slice(0, 4).join(', ') + (list.length > 4 ? ' and ' + (list.length - 4) + ' more' : '');
+  };
+  const jobRows = (rows, items) => [
+    [rows.length === 1 ? rows[0].title + ' · ' + taskName(rows[0]) : rows.length + ' jobs', dateLabel(rows[0].due)],
+    [rows[0].half === 'field' ? 'Field' : 'Nursery', items.length + ' planting' + (items.length === 1 ? '' : 's')],
+    [rows[0].sow ? 'For' : 'Where', where(...rows)],
+  ];
+  const checked = items => fn => items.every(i => fn(A.state.engine.planting(i.id), i.kind));
+  /** Jobs done on a day, as one step: what the review shows, what it warns of (in words, and as `does` for whoever says it aloud), and the save. */
+  function finished(rows, date) {
+    const now = A.today(),
+      items = rows.flatMap(row => row.items()),
+      data = jobRows(rows, items);
+    if (!farm().date(date) || date > now) return held('Work must be recorded on or before today.');
+    const long = rows.find(row => date < farm().add(row.due, -120));
+    if (long)
+      return held(
+        long.title + ' · ' + taskName(long) + ' was planned for ' + dateLabel(long.due) + '. ' + dateLabel(date) + ' is too long before that. Check the date.'
+      );
+    const input = { date, follow: true },
+      pre = A.previewWork(items, input, { firsts: true });
+    if (pre.failed.length || pre.n !== items.length) return held(pre.failed[0]?.why || 'Some of this work cannot be recorded.');
+    data.push(['Completed', dateLabel(date)]);
+    const sow = rows.some(row => row.sow);
+    if (sow) {
+      const seed = items.map(i => A.sowingOf(A.state.engine.planting(i.id)));
+      const totals = new Map();
+      for (const x of seed) if (x && x.unit && x.estimate > 0) totals.set(x.unit, (totals.get(x.unit) || 0) + x.estimate);
+      for (const [unit, n] of totals) data.push(['Planned use', +n.toFixed(4) + ' ' + unit]);
+    }
+    const stock = A.stockNow(),
+      flags = [...new Set(rows.map(row => LRFSowView.riverFlag(row, stock)).filter(Boolean))];
+    const warnings = [
+      ...flags,
+      pre.overlaps && pre.overlaps + ' new conflicts',
+      pre.moved.length && 'Moves later work',
+      pre.firsts.length && 'Changes a pick date',
+    ].filter(Boolean);
+    return action(
+      'Record completed task',
+      data,
+      () => A.recordWork(items, input),
+      () => checked(items)((p, k) => W.step(A.state.engine, p, k)?.done === date),
+      'sow',
+      {
+        key: rows.map(row => row.key).join(' '),
+        warning: warnings.join(' · '),
+        does: { flags, overlaps: pre.overlaps, moved: pre.moved, firsts: pre.firsts },
+        source: sow ? 'The planner deducts available stock using the planned quantity.' : '',
+      }
+    );
+  }
   function tasks(d) {
     const all = LRFSowView.tasks().filter(t => ['open', 'part'].includes(t.state) && t.items().length);
     const t = d.query,
@@ -713,12 +768,12 @@ window.LRFRiverActions = (() => {
     const eng = A.state.engine,
       place = d.task ? {} : placeOf(d.kind === 'taskNote' ? d.query : d.raw);
     if (place.error) return place.error;
-    const spots = x => x.items().map(i => eng.bedOf(eng.planting(i.id)?.bedId)).filter(Boolean);
+    if (d.tasks) {
+      // several jobs of one question (js/scoutguide.js): all of them, as they were asked about, or none
+      const rows = all.filter(x => d.tasks.includes(x.key));
+      return rows.length === d.tasks.length ? finished(rows, d.date || now) : held('Some of these jobs have changed. Check Tasks.');
+    }
     const inPlace = b => (!place.garden || b.gardenId === place.garden.id) && (!place.bed || norm(b.bed) === norm(place.bed));
-    const where = x => {
-      const list = [...new Set(spots(x).map(b => eng.gardenOf(b).name + (/^\d/.test(b.bed) ? ' bed ' : ' ') + b.bed))];
-      return list.slice(0, 4).join(', ') + (list.length > 4 ? ' and ' + (list.length - 4) + ' more' : '');
-    };
     // A date with a note or a skip is the job's own day. Only that day's job will do.
     const onDay = ['taskNote', 'skipTask'].includes(d.kind) && d.date ? d.date : '';
     if (onDay === 'invalid') return held('Give the job’s date like 2027-07-02.');
@@ -764,12 +819,8 @@ window.LRFRiverActions = (() => {
       items = row.items(),
       label = row.title + ' · ' + taskName(row),
       key = row.key;
-    const data = [
-      [label, dateLabel(row.due)],
-      [row.half === 'field' ? 'Field' : 'Nursery', items.length + ' planting' + (items.length === 1 ? '' : 's')],
-      [row.sow ? 'For' : 'Where', where(row)],
-    ];
-    const check = fn => items.every(i => fn(A.state.engine.planting(i.id), i.kind));
+    const data = jobRows([row], items),
+      check = checked(items);
     if (d.kind === 'delay') {
       // The same days Tasks offers: a late job moves on from today, never to a day already gone or out of the plan's year.
       const year = A.planYear(),
@@ -833,10 +884,6 @@ window.LRFRiverActions = (() => {
         { key }
       );
     }
-    const date = d.date || now;
-    if (!farm().date(date) || date > now) return held('Work must be recorded on or before today.');
-    if (date < farm().add(row.due, -120))
-      return held(label + ' was planned for ' + dateLabel(row.due) + '. ' + dateLabel(date) + ' is too long before that. Check the date.');
     if (
       /\b(?:partial|part|some|half|one|two|three|four|five|six|seven|eight|nine|ten|trays?|cells?|seeds?|all but)\b/.test(
         norm(without(d.raw, known())).replace(/\bbed (?:number )?\w+/g, '')
@@ -844,30 +891,7 @@ window.LRFRiverActions = (() => {
       /\d/.test(norm(without(d.raw, known())).replace(/\d{4} \d{2} \d{2}/g, '').replace(/\bbed (?:number )?\d+/g, ''))
     )
       return held('For a partial task or a custom sowing count, use the full form in Tasks.');
-    const input = { date, follow: true },
-      pre = A.previewWork(items, input, { firsts: true });
-    if (pre.failed.length || pre.n !== items.length) return held(pre.failed[0]?.why || 'Some of this work cannot be recorded.');
-    data.push(['Completed', dateLabel(date)]);
-    if (row.sow) {
-      const seed = items.map(i => A.sowingOf(A.state.engine.planting(i.id)));
-      const totals = new Map();
-      for (const x of seed) if (x && x.unit && x.estimate > 0) totals.set(x.unit, (totals.get(x.unit) || 0) + x.estimate);
-      for (const [unit, n] of totals) data.push(['Planned use', +n.toFixed(4) + ' ' + unit]);
-    }
-    const warnings = [
-      LRFSowView.riverFlag(row, A.stockNow()),
-      pre.overlaps && pre.overlaps + ' new conflicts',
-      pre.moved.length && 'Moves later work',
-      pre.firsts.length && 'Changes a pick date',
-    ].filter(Boolean);
-    return action(
-      'Record completed task',
-      data,
-      () => A.recordWork(items, input),
-      () => check((p, k) => W.step(A.state.engine, p, k)?.done === date),
-      'sow',
-      { key, warning: warnings.join(' · '), source: row.sow ? 'The planner deducts available stock using the planned quantity.' : '' }
-    );
+    return finished([row], d.date || now);
   }
   function job(d, selected) {
     const f = farm(),
@@ -1113,5 +1137,5 @@ window.LRFRiverActions = (() => {
     if (['crop', 'variety', 'lot'].includes(info.slot) && input.length <= 100) return { ...d, [info.slot]: input };
     return null;
   }
-  return { parse, plan, revise, verb, norm, told };
+  return { parse, plan, revise, verb, norm, told, dateOf };
 })();

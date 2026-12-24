@@ -1403,6 +1403,212 @@ def run(browser, width):
     page.close()
 
 
+def day_page(browser, width):
+    """June 14 on the fixed farm, all work before June 12 recorded, on Tasks, with a stand-in for Scout's voice and for his (#1259)."""
+    page = browser.new_page(viewport={"width": width, "height": 844}, is_mobile=width < 500, has_touch=width < 500,
+                            timezone_id="America/New_York", reduced_motion="reduce")
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.set_default_timeout(12000)
+    page.clock.set_fixed_time(datetime.datetime(2027, 6, 14, 16, tzinfo=datetime.timezone.utc))
+    page.goto(url)
+    page.wait_for_function("window.LRFApp?.state.ready")
+    page.evaluate("""async () => {
+      await LRFApp.loadInventory();
+      const items = LRFSowView.tasks().filter(t => ['open', 'part'].includes(t.state) && t.due < '2027-06-12').flatMap(t => t.items().map(i => ({ ...i, date: t.due })));
+      LRFApp.recordWork(items, { date: '2027-06-11', follow: false });
+      LRFApp.setView('sow');
+      const s = { base: 'https://lrf-plan-sync.example.workers.dev', key: 'k' };
+      LRFApp.linkService = () => s;
+      const sync = LRFApp.sync();
+      LRFApp.sync = () => ({ ...sync, riverEnabled: () => true });
+      LRFRiverWalk.state = async () => 'unavailable';
+      localStorage.setItem('lrf-scout-clips', 'yes');
+      const film = window._film = [], lines = window._lines = [];
+      window.LRFScoutVoice = {
+        wake() {}, warm() {}, canHear: () => true,
+        say(s, text, done) { const one = { text, stopped: false, done }; film.push(one); return () => { one.stopped = true; }; },
+        hear(s, on) { const line = { on, off: false }; lines.push(line); queueMicrotask(on.began); return Object.assign(() => { if (!line.off) { line.off = true; on.ended(undefined, false); } }, { finish() {} }); }
+      };
+      window.spoke = () => film.at(-1).done(true);
+      window.hears = text => { const l = lines.at(-1); l.off = true; l.on.ended(undefined, true); l.on.heard(text, false); };
+      window.work = () => JSON.stringify(LRFApp.state.plan.plantings.map(p => [p.id, p.done || null, p.date]));
+      window.doneOf = items => items.map(i => LRFWeek.step(LRFApp.state.engine, LRFApp.state.engine.planting(i.id), i.kind)?.done || null);
+      window.openNow = () => LRFSowView.tasks().filter(t => ['open', 'part'].includes(t.state) && !t.before && t.due <= LRFApp.today() && t.items().length);
+      LRFApp.state.plan.customers = [...(LRFApp.state.plan.customers || []), { id: 'c-1259', name: 'Hartwood Bistro' }];
+    }""")
+    return page
+
+
+def whole_day(browser, width, aloud):
+    """The whole run, yes to everything but the second question, by voice or by pressing alone. Returns the plan's work and the seed left."""
+    page = day_page(browser, width)
+    ev, hook = page.evaluate, lambda h: page.locator(f'[data-hook="{h}"]')
+    if not aloud:           # no voice and no microphone
+        ev("""() => { LRFScoutVoice.say = (s, t, done) => { done(false); return () => {}; }; LRFScoutVoice.canHear = () => false; LRFRiverWalk.canRecord = () => false; LRFApp.linkService = () => null;
+          if (window.speechSynthesis) speechSynthesis.getVoices = () => []; }""")
+    hook("guide-start").click()
+    hook("guide-ask").wait_for()
+    asked = []
+    for _ in range(40):
+        if hook("guide-yes").inner_text() == "Close":
+            break
+        question = hook("guide-ask").inner_text()
+        if "still" not in question:
+            asked.append(question)
+        no = len(asked) == 2
+        if aloud:
+            n, m = ev("[_film.length, _lines.length]")
+            ev("spoke()")
+            page.wait_for_function("m => _lines.length === m + 1", arg=m)
+            ev("t => hears(t)", "Not yet." if no else "Yes.")
+            page.wait_for_function("n => _film.length > n", arg=n)
+        else:
+            page.wait_for_function("document.querySelector('#pguide').dataset.mode === 'waiting'")
+            hook("no" if no else "yes").click()
+    end = hook("guide-ask").inner_text()
+    out = ev("() => [work(), JSON.stringify(LRFApp.stockNow())]")
+    said = ev("_film.map(f => f.text)")
+    hook("guide-yes").click()
+    line = hook("guide-line").inner_text()
+    check(f"after the run the list says how it went and offers nothing more that day, {width} wide, {'by voice' if aloud else 'by pressing'}",
+          page.locator("#pguide").is_hidden() and "done" in line and "left for later" in line and "left for later" in end and hook("guide-start").count() == 0 and not page.locator(".tk-row.asked").count(), [end, line])
+    page.close()
+    return asked, out, said
+
+
+def guide(browser, width):
+    """Scout goes through the day's jobs (#1259). The day has late jobs and groups."""
+    page = day_page(browser, width)
+    ev = page.evaluate
+    name = lambda text: f"{text}, {width} wide"
+    hook = lambda h: page.locator(f'[data-hook="{h}"]')
+    ask, lead = hook("guide-ask"), hook("guide-lead")
+
+    def said_to_end():      # her sentence out, and the microphone on
+        n = ev("_lines.length")
+        ev("spoke()")
+        page.wait_for_function("n => _lines.length === n + 1", arg=n)
+
+    def reply(text):        # he answers aloud, and she has begun her next sentence
+        n = ev("_film.length")
+        ev("t => hears(t)", text)
+        page.wait_for_function("n => _film.length > n", arg=n)
+
+    def ringed():
+        return ev("[...document.querySelectorAll('.tk-row.asked')].map(r => r.dataset.line)")
+
+    def items():            # what the question up now is about
+        return ev("""() => { const rows = new Set([...document.querySelectorAll('.tk-row.asked')].map(r => r.dataset.line));
+          return LRFSowView.tasks().filter(t => rows.has(t.key)).flatMap(t => t.items()); }""")
+
+    plan0, key0, all0 = ev("work()"), ev("LRFApp.contentKey()"), ev("openNow().map(t => t.key)")
+    line = hook("guide-line")
+    check(name("Tasks offers the run in writing, and she says nothing before the press"),
+          line.count() == 1 and f"{len(all0)} jobs today" in line.inner_text() and "late" in line.inner_text() and ev("_film.length") == 0, line.inner_text())
+    listed = ev("""() => LRFScoutGuide.day().list.map(q => { const v = q.look(), ts = LRFSowView.tasks().filter(t => (v.rows || []).includes(t.key));
+      return { place: q.place, due: ts.map(t => t.due), act: [...new Set(ts.map(t => t.title.split(' ')[0]))], half: ts.map(t => t.half), order: ts[0]?.half === 'field' ? LRFSowView.areaOf(ts[0]).order || 0 : -1,
+        out: ts.some(t => t.id === 'out'), beds: ts.flatMap(t => t.line.open.map(m => m.r.b.id)), rows: v.rows }; })""")
+    dues = [q["due"][0] for q in listed]
+    today = [q for q in listed if q["due"][0] == "2027-06-14"]
+    asked = [r for q in listed for r in q["rows"]]
+    check(name("late jobs come first by their day, then the nursery, then the gardens in the plan's order; each job is asked once"),
+          dues == sorted(dues) and [q["order"] for q in today] == sorted(q["order"] for q in today) and sorted(asked) == sorted(all0)
+          and all(len(set(q["due"])) == 1 and len(q["act"]) == 1 or q["place"] == "the nursery" for q in listed) and len(listed) < len(all0), listed)
+    check(name("a bed is pulled out before it is planted again"),
+          all(not (q["out"] and set(q["beds"]) & set(p["beds"])) for i, q in enumerate(listed) for p in listed[:i] if p["place"] == q["place"] and p["due"][0] == q["due"][0]))
+
+    heard = ev("""() => Object.fromEntries(Object.entries({
+      yes: ['Yes.', 'Yep, all done.', 'Okay, yes.', 'Yes, all three trays.', 'Yes, I moved them out.', "That's right."],
+      '2027-06-13': ['Yes, I did them yesterday.', 'Yes, on Sunday.'], '2027-06-11': ['Yes, we planted them on Friday.'],
+      no: ['No.', 'Not yet.', "No, I'll do it later.", "I haven't."], part: ['Yes, all but the basil.', 'Only two trays.', 'Yes, mostly.', 'Not all of them.', 'Yes, but not the lettuce.'],
+      wait: ['Hang on.', "Yes, I'm doing it now.", "Not yet, I'm sowing them now."], undo: ['Undo.', 'Take that back.'], stop: ['Stop.'],
+      nothing: ['Yes, no.', 'Yeah, not yet.', "Yes, they're not out.", 'Yes, I think so.', 'Yes, last week.', 'Yes, last night.', 'Yes, if it stops raining.', 'Yes, Monday or Tuesday.', 'No, I did them yesterday.', 'Save it for later.', 'Maybe.', '']
+    }).map(([want, all]) => [want, all.filter(t => { const a = LRFScoutGuide.read(t); return (a ? a.date || Object.keys(a)[0] : 'nothing') !== want; })]).filter(x => x[1].length))""")
+    check(name("every word after a yes has to be understood, or it is no yes"), not heard, heard)
+    hook("guide-start").click()
+    page.wait_for_function("_film.length === 1")
+    first = ask.inner_text()
+    check(name("she says how many jobs there are and asks one whole question, with those jobs ringed on the list"),
+          first.endswith("?") and ev("q => _film[0].text.endsWith(LRFScoutGuide.aloud(q))", first) and sorted(ringed()) == sorted(listed[0]["rows"]) and not any(c.isdigit() for c in ev("_film[0].text").replace("June 12", "").replace("June 13", "")), [first, ev("_film[0].text"), ringed()])
+    box = page.locator("#pguide .sg-card").bounding_box()
+    row = page.locator(".tk-row.asked").first.bounding_box()
+    check(name("her card is on the screen, and it does not cover the job she means"),
+          box["x"] >= 0 and box["x"] + box["width"] <= width and box["y"] + box["height"] <= 844 and hook("guide-yes").bounding_box()["height"] >= 54 and
+          (row["y"] + 40 < box["y"] or row["x"] + row["width"] <= box["x"]), [box, row])
+
+    # a yes from before her question ended counts for nothing
+    page.click('#pguide [aria-label="Answer out loud"]')
+    page.wait_for_function("_lines.length === 1")
+    reply("Yes.")
+    check(name("a yes heard before the question ended saves nothing, and she asks it again"), ev("work()") == plan0 and ask.inner_text() == first, ev("_film.at(-1).text"))
+    for words in ("Yes, all but the first one.", "Maybe.", "Yes, on the fifth."):
+        said_to_end()
+        reply(words)
+        if words.startswith("Yes, all but"):
+            check(name("part of a job is left for Tasks"), "in Tasks" in lead.inner_text() and ev("work()") == plan0, lead.inner_text())
+            said_to_end()
+            reply("Undo.")
+    said_to_end()
+    n = ev("_film.length")
+    ev("() => { const l = _lines.at(-1); l.off = true; l.on.ended(undefined, false); }")   # silence
+    page.wait_for_function("n => _film.length === n + 1", arg=n)
+    check(name("unclear words and silence change nothing, and after three she waits"), ev("work()") == plan0 and "I’ll wait" in lead.inner_text() and ask.inner_text() == first, lead.inner_text())
+    ev("spoke()")
+
+    # a late sowing moves later work: the first yes doesn't record it
+    mine = first_items = items()
+    n = ev("_film.length")
+    page.click('#pguide [aria-label="Answer out loud"]')
+    page.wait_for_function("() => !_lines.at(-1).off")
+    reply("Yes.")
+    warned = "Shall I still put it down?" in ask.inner_text() and "moves" in lead.inner_text() and ev("work()") == plan0
+    check(name("a job that brings a warning is not recorded by the first yes, and she says what it does"), warned, [lead.inner_text(), ask.inner_text()])
+    said_to_end()
+    reply("Yes.")
+    done = ev("i => doneOf(i)", mine)
+    touched = ev("""p => { const was = new Map(JSON.parse(p).map(x => [x[0], JSON.stringify(x[1])]));
+      return LRFApp.state.plan.plantings.filter(x => JSON.stringify(x.done || null) !== was.get(x.id)).map(x => x.id).sort(); }""", plan0)
+    check(name("the second yes records exactly those jobs, today"), set(done) == {"2027-06-14"} and touched == sorted({i["id"] for i in mine}), [done, touched])
+    said_to_end()
+    reply("Undo.")
+    check(name("undo puts the plan back to the same content key and returns to that job"), ev("LRFApp.contentKey()") == key0 and ev("work()") == plan0 and ask.inner_text() == first, [lead.inner_text(), ask.inner_text()])
+    said_to_end()
+    reply("Yes, tomorrow.")
+    check(name("a day that hasn't come is refused, and asked again"), ev("work()") == plan0 and "hasn’t come" in lead.inner_text() and ask.inner_text() == first, lead.inner_text())
+    said_to_end()
+    reply("Yes, I did them yesterday.")
+    if "still" in ask.inner_text():
+        said_to_end()
+        reply("Yes.")
+    check(name("yes, yesterday records yesterday, and she says the day"), set(ev("i => doneOf(i)", mine)) == {"2027-06-13"} and "yesterday" in lead.inner_text(), [ev("i => doneOf(i)", mine), lead.inner_text()])
+
+    # not yet, then she waits while he works
+    held = ev("work()")
+    said_to_end()
+    reply("Not yet.")
+    check(name("not yet changes nothing on the plan and goes on"), ev("work()") == held and "stays on your list" in lead.inner_text() and "1 left for later" in hook("guide-count").inner_text(), [lead.inner_text(), hook("guide-count").inner_text()])
+    third, mine = ask.inner_text(), items()
+    said_to_end()
+    reply("Hang on, I’m doing it now.")
+    waiting = hook("guide-wait").is_visible() and not ringed() and not ev("_lines.some(l => !l.off)")
+    hook("guide-go").click()
+    page.wait_for_function("() => document.querySelector('[data-hook=\"guide-lead\"]').textContent.includes('Welcome back')")
+    check(name("she waits with the microphone off, and Go on asks about the same job"), waiting and ask.inner_text() == third, [waiting, ask.inner_text()])
+    hook("guide-pause").click()
+    ev("i => LRFApp.recordWork(i, { date: '2027-06-14', follow: true })", mine)
+    hook("guide-go").click()
+    page.wait_for_function("() => document.querySelector('[data-hook=\"guide-lead\"]').textContent.includes('ticked already')")
+    check(name("a job ticked by hand while she waited is said, and passed"), ask.inner_text() != third and items() != mine)
+    said_to_end()
+    reply("Stop.")
+    check(name("stop ends the run, and what was recorded stays"), "stop there" in lead.inner_text() and ev("work()") != plan0 and set(ev("i => doneOf(i)", first_items)) == {"2027-06-13"}, lead.inner_text())
+    page.close()
+    if width < 500:
+        spoken, pressed = whole_day(browser, width, True), whole_day(browser, width, False)
+        check("the whole run by pressing alone asks the same and leaves the same plan and seed as by voice", spoken[:2] == pressed[:2] and len(spoken[0]) == len(listed), [spoken[0], pressed[0], len(listed)])
+        check("no sentence she said holds a customer", len(spoken[2]) > len(listed) and not any(w in t for t in spoken[2] for w in ("Hartwood", "Bistro")))
+
+
 with sync_playwright() as pw:
     chromium = pw.chromium.launch(executable_path=os.environ.get("CHROME", "/usr/bin/google-chrome"), args=["--no-sandbox"])
     for size in [1440, 390]:
@@ -1410,6 +1616,10 @@ with sync_playwright() as pw:
             run(chromium, size)
         except Exception as ex:
             failed.append([size, str(ex)[:450]])
+        try:
+            guide(chromium, size)
+        except Exception as ex:
+            failed.append([f"the day's jobs, {size}", str(ex)[:450]])
     chromium.close()
 server.shutdown()
 check("no unhandled errors", not errors, errors)

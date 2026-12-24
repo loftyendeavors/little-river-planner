@@ -52,9 +52,11 @@ const LOOPS = [
   'fs-whirl',                             // a ceiling fan's blades, seen end on, in Setup's drawing of the house
   'fs-breathe', 'fs-puff',                // a heater that is on: its glow, its warm air
   'lkp',                                  // only the ring behind a likely leak on the Water map
+  'sg-voice',                             // only the glow around Scout while she speaks (kept as drawn, Dec 23, 2026; #1259)
 ];
 const LOOP_IN = /^\.cl \.fs-/;
 const LEAK_RING = '.lkm.likely::before';
+const VOICE_GLOW = '[data-mode="speaking"] .sg-ring::before';
 // Sizes in points are the printed sheets' and are left: paper is not a screen.
 // Space inside the parts DESIGN.md says to leave alone: the Timeline, the Harvest table, the bench chart and the supplies table,
 // the seed gallery, the printed week. Their density is their own.
@@ -228,11 +230,14 @@ export function check(folder) {
   const still = rules(css).some(r => r.within.some(w => /prefers-reduced-motion: reduce/.test(w)) && split(r.sel, ',').includes('.cl *') && /animation:\s*none\s*!important/.test(r.body));
   const stillLeak = rules(css).some(r => r.sel === LEAK_RING && r.within.some(w => /prefers-reduced-motion:\s*reduce/.test(w)) &&
     /animation:\s*none\b/.test(r.body) && /opacity:\s*0\b/.test(r.body));
+  const stillVoice = rules(css).some(r => r.sel === VOICE_GLOW && r.within.some(w => /prefers-reduced-motion:\s*reduce/.test(w)) && /animation:\s*none\b/.test(r.body));
   line('what moves without end is listed, stands in a picture and nowhere else, and stops when the computer asks for reduced motion', [
     ...loops.filter(s => !LOOPS.includes(nameOf(s))).map(s => `${s.rule.sel.slice(0, 70)} loops "${nameOf(s)}", which is not listed`),
     ...loops.filter(s => nameOf(s) === 'lkp' ? s.rule.sel !== LEAK_RING || bare(s.d.value) !== 'lkp 2s ease-out infinite'
+      : nameOf(s) === 'sg-voice' ? s.rule.sel !== VOICE_GLOW
       : split(s.rule.sel, ',').some(sel => !LOOP_IN.test(sel))).map(s => `${s.rule.sel.slice(0, 70)} has an unexpected loop`),
     ...(!stillLeak ? ['the leak ring must stop under prefers-reduced-motion'] : []),
+    ...(!stillVoice ? ['the glow around Scout must stop under prefers-reduced-motion'] : []),
     ...rules(css).filter(r => /animation-iteration-count\s*:/.test(r.body)).map(r => `${r.sel.slice(0, 70)} gives a count apart from its animation, where this check cannot hold it`),
     ...(loops.length && !still ? ['nothing stops the loops under prefers-reduced-motion'] : [])]);
   // a list of what is left alone that names something no longer there would hide a new fault behind an old excuse
