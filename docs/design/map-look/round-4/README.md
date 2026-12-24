@@ -27,6 +27,9 @@ Claude draws it itself. No agents, no page to press, no phone, no movement until
 3. **The whole farm.** Only question: how do 15 gardens stay large and quiet? Try kinds that differ: true positions with less lawn between; gardens gathered tidily and as large as the screen allows; a small true map as the key beside one or a few large gardens. Names only where they fit; the rest when pointed at.
 4. Then names and open ground, the drawer, movement (the working parts are in `docs/design/map-look/round-3/`), then the phone.
 
+## Outside pieces found (he sent the list on December 24, 7:04 am; not rated by him yet)
+On https://gestalt-wall.vercel.app, ideas only: **168 Fitness resort** (the whole property as one large object cut out on quiet paper, real texture, four numbers in place of names; its woods are dark, and he turned down a dark Map); 100 TerraLots (one parcel lit, the rest dimmed). For later: 013 Dial (widgets), 164 Plant care (crops), 216 Dolomiti Rifugi (harvest walk).
+
 ## The mix
 He has not answered whether he keeps the new look (`planner-press-it.html`). Don't assume it; the Map's picture does not depend on it. Ask once, after step 1 is kept.
 
