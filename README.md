@@ -296,6 +296,7 @@ Sync works from the planner's web address, in any current browser. The single of
 | `js/ahead.js`, `js/series.js` | The same, opened in place: an opening in the details panel; the series tool with its ghost bars; the "To place" list, its count in the header, and the question a held bed asks. |
 | `js/timeline.js` | The season timeline: filters, summaries that open, one continuous scale. |
 | `js/forecast.js`, `js/harvestview.js` | The harvest forecast: yield by crop and day, the three kinds it is sold as, and the lists that go to a chef. |
+| `js/calbar.js` | The calendar bar that leads Tasks and the Nursery's Week: the seven dates, the keys and the work in blocks. It draws; `js/sowview.js` counts. |
 | `js/trays.js`, `js/traysview.js` | Weekly live-tray demand and the batches it produces; and the Nursery view with its four tabs. |
 | `js/nursery.js` | The nursery, with no page: bench records and their edits, the room on each kind of bench through a season, and what the season uses (trays, rockwool, pots, carrying trays, crates, mix in cubic feet and bags). |
 | `js/bench.js` | What the Nursery draws of the benches: Week (a chart for each kind of bench, and the benches on a day), Set-up (the benches, hardening off and growing on, how trays are counted), Supplies, and the one line Tasks shows. |

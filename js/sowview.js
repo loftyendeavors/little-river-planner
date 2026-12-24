@@ -48,7 +48,7 @@
     ['out', 'Pull out', 'Crops coming out of heated houses and tunnels at the end of picking.']
   ];
   // What is on screen: a day (or, with no day, the whole week), the row that is opened, the list a phone shows, the popup.
-  const ui = { day: null, week: null, open: null, adjust: null, shown: {}, tab: 'nursery', scope: 'all', pop: null, said: null, mapPick: {} };
+  const ui = { day: null, week: null, open: null, adjust: null, shown: {}, tab: 'nursery', scope: 'all', pop: null, said: null, mapPick: {}, asked: new Set() };
   // The two halves of the list. Nursery is the raising of the plant. Field is planting, wherever the plant goes, and seed sown in place.
   const GROUPS = [
     ['nursery', 'Nursery', 'Raising the plant: sowing in trays and rockwool, live trays, potting up, hardening off.', ['plugs', 'rockwool', 'live'], ['potup', 'harden']],
@@ -634,7 +634,6 @@
   }
   const TICK = () => s('svg', { viewBox: '0 0 14 14', 'aria-hidden': 'true' }, s('path', { d: 'M2.5 7.4l3 3 6-6.6' }));
   const CHEV = () => s('svg.tk-chev', { viewBox: '0 0 14 14', 'aria-hidden': 'true' }, s('path', { d: 'M5 2.5l4.5 4.5L5 11.5' }));
-  const CARET = () => s('svg.tk-caret', { viewBox: '0 0 10 10', 'aria-hidden': 'true' }, s('path', { d: 'M2 3.5l3 3 3-3' }));
   const WARN = () => s('svg', { viewBox: '0 0 16 16', 'aria-hidden': 'true' }, s('path.a', { d: 'M8 1.5c.52 0 1 .28 1.26.73l5.86 10.2c.5.9-.13 2.02-1.26 2.02H2.14c-1.13 0-1.77-1.12-1.26-2.02l5.86-10.2C7 1.78 7.48 1.5 8 1.5z' }), s('path.b', { d: 'M8 6.1v3.5' }), s('circle.c', { cx: 8, cy: 11.9, r: 0.95 }));
   /** A tray with its rows in three bands: the mark of trays that are shared. */
   const TRAY = () => s('svg', { viewBox: '0 0 12 16', 'aria-hidden': 'true' }, s('rect.a', { width: 12, height: 16, rx: 2 }), s('path.b', { d: 'M2.5 4h7M2.5 8h7M2.5 12h7' }));
@@ -736,7 +735,7 @@
     const showAdjust = shown && canAdjustSeed(t), adjustOpen = showAdjust && !!(ui.adjust && ui.adjust.key === t.key);
     const right = t.state === 'skipped' ? h('span.tk-when.skip', 'Skipped') : !open ? h('span.tk-when', t.on === now ? 'Done' : `Done ${shortDay(t.on)}`)
       : h('button.tk-put' + (late ? '.late' : ''), { type: 'button', dataset: { act: 'delay', hook: 'tasks-delay' }, title: isOut ? 'Keep picking longer' : 'Put it off to another day', 'aria-label': `${late ? `${days(late)} late. ` : ''}${isOut ? 'Keep picking longer: ' : 'Delay '}${t.title}, ${labelWho}` }, late ? `${days(late)} late` : isOut ? 'Keep picking longer…' : 'Delay');
-    return h('div.tk-row' + (open ? '' : '.done') + (shown ? '.open' : '') + (ui.pop && ui.pop.key === t.key ? '.pending' : '') + (onNursery() && root.LRFTrayMapView.shows(t.key) ? '.mapped' : ''), { dataset: { line: t.key, kind: t.id, state: t.state, due: t.due, hook: 'tasks-row' } },
+    return h('div.tk-row' + (open ? '' : '.done') + (shown ? '.open' : '') + (ui.pop && ui.pop.key === t.key ? '.pending' : '') + (onNursery() && root.LRFTrayMapView.shows(t.key) ? '.mapped' : '') + (ui.asked.has(t.key) ? '.asked' : ''), { dataset: { line: t.key, kind: t.id, state: t.state, due: t.due, hook: 'tasks-row' } },
       h('div.tk-main',
         h('button.tk-tick', { type: 'button', role: 'checkbox', 'aria-checked': String(!open), 'aria-label': `${t.title}, ${labelWho}`, dataset: { act: 'tick', hook: 'tasks-tick' } }, h('i', TICK())),
         h('span.tk-pic', Thumbs.el({ varietyId: l.variety && l.variety.id, cropId: l.crop.id, color: App.state.engine.cropColor(l.crop), label: l.name, size: 42, cls: 'tk-thumb' })),
@@ -2298,6 +2297,7 @@
     const isNow = live(), all = onScreen();
     if (ui.open && ![...all.open, ...(slim() ? nextRows(null, now) : [])].some(t => t.key === ui.open)) ui.open = null;
     const season = seasonJobs(now), leads = GROUPS.map(g => leadOf(g[0], now)), m = barModel(null, now);
+    const scout = ui.day === now ? root.LRFScoutGuide.line() : null;
     const lists = slim() ? slimList(null, stock, now) : GROUPS.map((g, gi) => listEl(gi, leads[gi], stock, now));
     const tasksHelp = phone ? null : UI.help('Nursery and field work for the day or week, ticked as it is done.', null, [
       ['Ticking a task', 'Records when it was done. Ticking a sowing draws seed from your lots; an early or late sowing shifts planting out and harvest dates.'],
@@ -2312,6 +2312,7 @@
         framed || phone ? null : h('button.tk-quiet', { type: 'button', id: 'wkPrint', title: 'The week as a sheet to carry: a box for each task and a place for the day it was done', dataset: { act: 'print' } }, 'Print the week'),
         slim() ? null : moreKey('⋯'), Cal.keys(m)),
       Cal.bar(m),
+      scout,
       h(slim() ? 'div.cal-lists' : 'div.tk-lists', { id: 'tkLists' }, lists),
       seasonList(season, now),
       isNow ? root.LRFClimateView.phoneLine() : null,
@@ -2609,6 +2610,10 @@
     App.setView(view);
   }
   function leavePhone() { fullHere = true; fitPhone(); }
+  function toPhone() {
+    fullHere = false;
+    fitPhone();
+  }
 
   /**
    * Is a 'date' that of a plan drawn afresh, not of a move by the grower, in the year it was already in? A plan that arrives by sync
@@ -2706,9 +2711,23 @@
     const t = byKey(key);
     if (t && t.sow) tick(t, rowOf(key));
   }
+  /** The jobs Scout is asking about (js/scoutguide.js): ringed on today's list, the first brought into view. With none, the rings go. */
+  function point(keys) {
+    ui.asked = new Set(keys);
+    const t = byKey(keys[0]), now = App.today();
+    if (!t) return render();
+    if (App.state.view !== 'sow') App.setView('sow');
+    if (ui.scope !== 'all') ui.scope = t.half;
+    ui.tab = t.half;
+    ui.open = null;
+    if (t.due < now) ui.shown[t.half + ':late'] = true;
+    show(now, T.monday(now));
+    const row = rowOf(t.key);
+    if (row) row.scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' });
+  }
   /** Several open sowings of one tray, as "Mark all done" does. */
   const tickKeys = (keys, el) => markAll(keys.filter(k => { const t = byKey(k); return t && t.sow; }), el);
-  root.LRFSowView = { riverFlag: flagText, init, render, figures, jobs, seen, tasks, setScope, open, place, samePlanYear, nurseryParts, fillFigures, handling, isFar: date => diff(date, App.today()) >= AHEAD_ASK, tickKey, tickKeys, scope: () => ui.scope, closesSowings, laterSowing, laterAmount, laterRefused, takeSeedOn, yieldTotal, outDrop, outRecordedText, GROUPS: GROUPS.map(g => ({ id: g[0], name: g[1], sow: g[3], jobs: g[4] })),
+  root.LRFSowView = { riverFlag: flagText, areaOf, point, init, render, figures, jobs, seen, tasks, setScope, open, place, samePlanYear, nurseryParts, fillFigures, handling, isFar: date => diff(date, App.today()) >= AHEAD_ASK, tickKey, tickKeys, scope: () => ui.scope, closesSowings, laterSowing, laterAmount, laterRefused, takeSeedOn, yieldTotal, outDrop, outRecordedText, GROUPS: GROUPS.map(g => ({ id: g[0], name: g[1], sow: g[3], jobs: g[4] })),
     sheet: () => sheet(figures(), ui.week || T.monday(App.today())), show: k => viewDay(k), showWeek: a => show(null, T.monday(a)), where: () => ({ day: ui.day, week: ui.week, tab: ui.tab, open: ui.open, pop: ui.pop ? ui.pop.mode : null }),
-    fitPhone, leavePhone, openPage, openWater: () => openPage('water'), get dirty() { return dirty; } };
+    fitPhone, leavePhone, toPhone, openPage, openWater: () => openPage('water'), get dirty() { return dirty; } };
 })(window);
