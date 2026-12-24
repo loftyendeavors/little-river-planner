@@ -51,4 +51,6 @@ December 23, 2026, 8:40 pm. One line a part, so nothing is lost between chats. "
 
 **The unification comes last** (his word, Dec 23, 2:26 pm): every kept design side by side in the same parts, clashes settled one at a time, then built page by page (`library/PLAN.md`, step 9).
 
+**Then the look becomes the rule** (his word, 8:38 pm: after "several polish and refinement iterations we need to establish the new look at a design rule to guide further development and make sure it all looks consistent. not now of course"). When the unification is kept: `DESIGN.md` is rewritten from the kept drawings (colors, type, spacing, parts, season bars, phone sizes, motion, words, where Scout and Autopilot stand), the old rules it replaces are deleted, each shared part is built once and used by every page, and a check holds new pages to it. Until then, "The next look" in `DESIGN.md` guides drawings only.
+
 Earlier rounds stay on their branches (`design/…`). Don't delete a design branch.
