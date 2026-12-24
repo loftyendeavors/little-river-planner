@@ -2,7 +2,7 @@
 
 *Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. Not open source: see [LICENSE](../LICENSE).*
 
-The one page of what the planner is building next and in what order. The owner's farm may be named here (AGENTS.md §7). The queue itself is the issue labels; this page says why the order is what it is. **Rewritten Dec 21, 2026:** the steering order below is approved by the owner (1:11 pm). Brought up to date Dec 22.
+The one page of what the planner is building next and in what order. The owner's farm may be named here (AGENTS.md §7). The queue itself is the issue labels; this page says why the order is what it is. **Rewritten Dec 21, 2026:** the steering order below is approved by the owner (1:11 pm). Brought up to date Dec 23.
 
 ## Where things stand
 
@@ -14,18 +14,19 @@ The one page of what the planner is building next and in what order. The owner's
 - **Climate:** the page, its controls (switched off) and the 2026 archive. Its autopilot is not joined to the engine.
 - **Scout:** in the planner since Dec 22 (#948): finds a page, records a harvest, reviews a change. It does not yet explain a house's week (#1016).
 
-## 1. Before January 18 (comes before everything else)
+## 1. Before January 18
 
 | Item | Who | Latest |
 |---|---|---|
 | Shared trays, one at a time because all change `js/engine.js`: #1060 (mended in #1067), then #1063 and #1064, then #1048 and #1065. **If #1060, #1063 or #1064 is not merged by the end of January 10, #791 is taken back out** (owner, Dec 22) | Antigravity | Jan 8 |
 | Nursery and seed bugs: #749, #777, #778, #779, #780, #781, #782, #783. They share `js/sowview.js`, `js/week.js` and `js/seedlib.js`, so one at a time where they overlap, #1048 included | Antigravity | Jan 15 |
-| #1053: a chef can order more of a named variety than the farm will pick | Antigravity | before the first chef orders |
+| **#1261: count seed by pressing the picture that looks like the packet.** He counts every packet before the first sowing and is away from January 20. Goes ahead of other seed work | Antigravity | Jan 8 |
+| #1053: a chef orders a named variety only up to what is available that week, and can ask for more | Antigravity | before the first chef orders |
 | #245: the two-device and phone test, the two scenarios left (both computers offline at once; a phone) | the owner's hands, about 30 minutes | Jan 10 |
 | #488: the variety fetch and order import services on the code on `main` | the owner's hands in Cloudflare | Jan 10 |
 | #712: the chef link's sheet and requests kept by the sync service | Antigravity | the chef sessions, week of Dec 21 |
 
-These use other files than the steering work, so they run beside it and never wait for it. A steering build never takes a builder these items need.
+**Everything keeps going until then: builds and design rounds side by side** (owner, Dec 23). These items keep their dates and a builder; they use other files than the steering work, so neither waits for the other.
 
 ## 2. One steering loop, from the walk to the valve
 
@@ -45,23 +46,24 @@ These use other files than the steering work, so they run beside it and never wa
 | 1 | #927, #800 | A repaired zone released on the right Monday; the week sized to end Sunday in Ideal | **merged Dec 21** (#965, #973) |
 | 2 | #1008 | House forecasts start from the last day and are shown only where they beat "same as yesterday" | **merged Dec 21** |
 | 3 | **#1011** | One move a house a week. The older rule is gone; targets, summary, sizing and season record follow the one that stays | **merged Dec 23** |
-| 4 | **#1012** | The engine gets every reading the farm has, the bag drain first | Jan 15 |
+| 4 | **#1012** | The engine gets every reading the farm has, the bag drain first. **Being built** (#1219) | Jan 15 |
 | 5 | #801, #928 | Meters on their own scale; one "too wet" line. One after the other | Jan 22 |
 | 6 | #702 | Every zone's week for one approval, which also keeps the week's move in the season record | Jan 29 |
-| 7 | #856 | Feed: each element's ppm and heading, a new recipe suggested at the fill | Feb 19 |
+| 7 | #856 | Feed: each element's ppm and heading, a new recipe suggested at the fill, House A's worked out from stage, soil test and conditions | Feb 19 |
 
 ### Beside it
 
 | Line | Issue | What | Tier | Waits on | Latest |
 |---|---|---|---|---|---|
-| Walk | **#1013** | "How do the plants look?": the drawing, at round 4 on Dec 22 | drawing | his keep | Jan 8 |
-| Walk | **#1013** | The screen, the plant page first, tried on his phone inside House A. The record is merged (#1047) | T2 | the drawing | Feb 12 |
+| Walk | **#1013** | "How do the plants look?": the drawing. **Kept Dec 23 as round 7** | drawing | done | done |
+| Walk | **#1013** | The round 7 screen. **Merged:** the record (#1047), plants, second signs and stems (#1111, #1196), leaks and midday check (#1205). **Left:** finds and open problems (#1102, #1103), what got done and the week's list (#1182), this week's move (#1183), lab results, soil squeeze and the opening page (#1184, #1181, #1185). Then tried on his phone inside House A | T2 | #1183: #1012 | Feb 12 |
 | Water | #695, step 0 | Prove a clock change on clock 205 zone 4, which is empty. The service side is live (#1020, #1027); the test is with him | T3 | his sign-in and the clocks turned on | Jan 8 |
 | Water | #858 | This week: Needs you, every zone's row, one approval | T2 | #702 | Feb 12 |
 | Water | #695 | Approved minutes sent to the clocks, inside each zone's longest run | T3 | step 0, #702, #858 | Mar 12 |
 | Climate | the controls test | Every vent, fan and heater, in all three houses | the owner, at the houses | him | Jan 29 |
 | Climate | **#1014** | Climate shows the engine's targets and move, House B's two crops blended. Shown only | T3 | #1011, #1012 | Feb 12 |
 | Climate | #826, #824 | Season, Coming week and Doors, kept Dec 21; building from Dec 22. Season: `houses-headgrower` #9, then #1021 (T3), then #1022 | T3, T2 | one another | Mar 5 |
+| Climate | **#1206** | Disease risk on Now, kept Dec 23, with Septoria mended: the rules, then the page | T3, T2 | the page: #1192 | week of Mar 15 |
 | Scout | #948, #1005, #1006 | Live, then 40 test questions, then the farm's own records | T3, T2, T3 | one another | Jan 22 |
 | Scout | **#1016** | Scout explains the house's week | T3 | #1011, #1006 | Feb 26 |
 | Scout | #1157, then #1158, #1159, #1160 | One place: what is open, what needs him, a planting moved by words, follow-ups for the AI. Kept Dec 22. After the nursery and seed bugs due January 18 | T2, T3 | #1153, then #1157 | none set |

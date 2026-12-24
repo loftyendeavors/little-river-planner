@@ -79,7 +79,7 @@
       return null;
     }
     try {
-      return FW.farmWeek(ctx.engine, ctx.day)?.weeks?.[ctx.house.id] || null;
+      return FW.farmWeek(ctx.engine, ctx.day, FW.weekOpts(ctx.engine, ctx.day))?.weeks?.[ctx.house.id] || null;
     } catch (_) {
       return null;
     }
@@ -118,13 +118,13 @@
     if (!Array.isArray(savedIds) || !savedIds.length) {
       return fresh;
     }
-    const tasks = ctx.book.tasks || {};
+    const byId = new Map(K.tasks(ctx.book).map(t => [t.id, t]));
     const out = [];
     const seen = new Set();
     for (const id of savedIds) {
-      const raw = tasks[id];
-      if (raw && raw.body) {
-        out.push(K.taskOf(raw));
+      const task = byId.get(id);
+      if (task) {
+        out.push(task);
         seen.add(id);
       }
     }
@@ -250,85 +250,60 @@
     });
   }
 
+  // The record as Finish will leave it: keepJobs decides which earlier job stands, which gives way and which stays beside a new one.
+  function keptBook(ctx, walkJobs) {
+    return J.keepJobs(ctx.book, ctx.house.id, ctx.day, walkJobs, stamp());
+  }
+
+  function walkDayOf(task, gardenId) {
+    const prefix = gardenId + '|';
+    return task.from.walk.startsWith(prefix) ? task.from.walk.slice(prefix.length) : '';
+  }
+
   function displayJobsOf(ctx) {
     const walkJobs = walkJobsOf(ctx);
     const openLeaks = openLeakIdsOf(ctx.book, ctx.house.id);
     const todayLeaks = todayLeakMap(ctx.walk);
-    const dueWalks = J.dueJobs(ctx.book, ctx.house.id, ctx.day).filter(t => Boolean(t.from));
-    const earlierByKey = new Map();
-    for (const t of dueWalks) {
-      if (t.from && t.from.key && !earlierByKey.has(t.from.key)) {
-        earlierByKey.set(t.from.key, t);
-      }
-    }
+    const open = K.tasks(keptBook(ctx, walkJobs)).filter(t => !t.done);
+    const orderOf = new Map(walkJobs.map((job, i) => [job.key, i]));
+    const rank = t => (orderOf.has(t.from.key) ? orderOf.get(t.from.key) : walkJobs.length);
 
     const rows = [];
-    const shownKeys = new Set();
     const shownIds = new Set();
-    const tasksMap = ctx.book.tasks || {};
 
-    for (const job of walkJobs) {
-      const prior = earlierByKey.get(job.key);
-      if (prior) {
-        rows.push({
-          id: prior.id,
-          key: job.key,
-          text: prior.text,
-          sub: prior.note || 'Again: not ticked last week',
-          bedId: prior.bedId || job.bedId || null,
-          photo: prior.photo || null,
-          fromWalk: true
-        });
-        shownKeys.add(job.key);
-        shownIds.add(prior.id);
-        continue;
-      }
-      const todayId = J.jobId(ctx.house.id, ctx.day, job.key);
-      const existing = tasksMap[todayId];
-      if (existing && existing.tick && existing.tick.on) {
-        shownKeys.add(job.key);
-        shownIds.add(todayId);
-        continue;
-      }
-      rows.push({
-        id: todayId,
-        key: job.key,
-        text: (existing && existing.body && existing.body.text) || job.text,
-        sub: (existing && existing.body && existing.body.note) || job.note || '',
-        bedId: (existing && existing.body && existing.body.bedId) || job.bedId || null,
-        photo: (existing && existing.body && existing.body.photo) || null,
-        fromWalk: true
-      });
-      shownKeys.add(job.key);
-      shownIds.add(todayId);
-    }
+    const fromWalks = open
+      .filter(t => {
+        if (!t.from || openLeaks.has(t.id)) {
+          return false;
+        }
+        const day = walkDayOf(t, ctx.house.id);
+        return day ? day <= ctx.day : t.gardenId === ctx.house.id;
+      })
+      .sort((a, b) => rank(a) - rank(b)
+        || walkDayOf(a, ctx.house.id).localeCompare(walkDayOf(b, ctx.house.id))
+        || a.id.localeCompare(b.id));
 
-    for (const t of dueWalks) {
-      const k = t.from ? t.from.key : '';
-      if (shownIds.has(t.id) || (k && shownKeys.has(k))) {
-        continue;
-      }
+    for (const t of fromWalks) {
+      const earlier = walkDayOf(t, ctx.house.id) !== ctx.day;
+      const again = 'Again: not ticked last week';
       rows.push({
         id: t.id,
-        key: k,
+        key: t.from.key,
         text: t.text,
-        sub: 'Again: not ticked last week',
+        sub: earlier ? (orderOf.has(t.from.key) && t.note) || again : t.note || '',
         bedId: t.bedId || null,
         photo: t.photo || null,
         fromWalk: true
       });
       shownIds.add(t.id);
-      if (k) {
-        shownKeys.add(k);
-      }
     }
 
+    const byId = new Map(open.map(t => [t.id, t]));
     for (const [leakId, leak] of todayLeaks.entries()) {
-      const raw = tasksMap[leakId];
-      if (!raw || !raw.body || (raw.tick && raw.tick.on) || shownIds.has(leakId)) {
+      const t = byId.get(leakId);
+      if (!t || shownIds.has(leakId)) {
         continue;
       }
-      const t = K.taskOf(raw);
       const where = leak.bedId
         ? cap(bed(leak.bedId) + (leak.spot ? ', ' + (PLACE[leak.spot] || leak.spot) : ''))
         : '';
@@ -345,8 +320,8 @@
       shownIds.add(t.id);
     }
 
-    const ownTasks = K.tasks(ctx.book)
-      .filter(t => !t.done && !t.from && t.gardenId === ctx.house.id
+    const ownTasks = open
+      .filter(t => !t.from && t.gardenId === ctx.house.id
         && !openLeaks.has(t.id) && !shownIds.has(t.id)
         && (!t.created || t.created <= ctx.day))
       .sort((a, b) => String(a.created || '').localeCompare(String(b.created || '')) || a.id.localeCompare(b.id));
@@ -543,17 +518,10 @@
     });
 
     ctx.onNext(() => {
-      let changed = true;
-      try {
-        const probe = J.keepJobs(ctx.book, ctx.house.id, ctx.day, walkJobs, stamp());
-        changed = keepChangesTasks(ctx.book, probe);
-      } catch (_) {
-        changed = true;
-      }
-      if (!changed) {
+      if (!keepChangesTasks(ctx.book, keptBook(ctx, walkJobs))) {
         return exitWalk(ctx);
       }
-      ctx.save(() => J.keepJobs(ctx.book, ctx.house.id, ctx.day, walkJobs, stamp()),
+      ctx.save(() => keptBook(ctx, walkJobs),
         'Walk jobs saved', () => exitWalk(ctx));
     });
   }

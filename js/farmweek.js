@@ -19,10 +19,11 @@
   const Q = node ? require('./equipment.js') : root.LRFEquipment;
   const A = node ? require('./advicelog.js') : root.LRFAdviceLog;
   const F = node ? require('./farmcore.js') : root.LRFCore;
+  const C = node ? require('./climate.js') : root.LRFClimate;
   const K = node ? require('./walklog.js') : root.LRFWalkLog;
   const D = node ? require('./dosatrons.js') : root.LRFDosatrons;
   const L = node ? require('./labtests.js') : root.LRFLabTests;
-  if (!E || !W || !Q || !A || !F || !K || !D || !L) throw Error('farmweek needs js/engine.js, waterfeed.js, dosatrons.js, labtests.js, equipment.js, advicelog.js, farmcore.js and walklog.js loaded first.');
+  if (!E || !W || !Q || !A || !F || !K || !D || !L || !C) throw Error('farmweek needs js/engine.js, waterfeed.js, dosatrons.js, labtests.js, equipment.js, advicelog.js, climate.js, farmcore.js and walklog.js loaded first.');
 
   const finite = Number.isFinite;
   const round = (n, places) => Number(n.toFixed(places));
@@ -33,9 +34,10 @@
     const m = s.length >> 1;
     return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
   };
-  /** What weekPlan can read and the plan has no place for yet: leaves counted, a leaf test, a valve's full bright-day run, the plain water's EC. */
-  const NO_PLACE = ['leaf-count', 'leaf-test', 'full-run', 'water-ec'];
+  /** What weekPlan can read and the plan has no place for yet: leaves counted, a valve's full bright-day run. */
+  const NO_PLACE = ['leaf-count', 'full-run'];
   const SAME_WEEK = 7;   // days a probe's reading or a figure read back from Houses speaks for now, as a lab test does (farmcore.rootZoneEC)
+  const LEAF_TEST_DAYS = 35;   // monthly cadence a leaf or sap test speaks for a standing crop (matches farmcore.rootZoneEC)
   const SWING = 1.5;   // a probe's factor that changed by more than half between lab tests is not used
 
   // ── the walks ──
@@ -45,9 +47,9 @@
     const rowsOf = part => Object.fromEntries(Object.entries(walk[part] || {}).filter(([, row]) => isRow(row)));
     const plants = rowsOf('plants');
     const read = F.plantsRead(Object.values(plants), F.units(eng, walk.gardenId, walk.date, links).climate.occupants);
-    return { ...walk, plants, soil: rowsOf('soil'), turgor: rowsOf('turgor'), problems: rowsOf('problems'), jobs: rowsOf('jobs'), read };
+    return { ...walk, plants, soil: rowsOf('soil'), drain: K.drainOf(walk), turgor: rowsOf('turgor'), problems: rowsOf('problems'), jobs: rowsOf('jobs'), read };
   }
-  /** The walks of one week read as one: the later reading of a plant, a zone, a problem or a job stands. Its day is the last one plants were read on; each squeeze keeps its own. */
+  /** The walks of one week read as one: the later reading of a plant, a zone, a bag drain, a problem or a job stands. Its day is the last one plants were read on; each squeeze keeps its own. */
   function joined(walks) {
     if (!walks.length) return null;
     const part = name => Object.assign({}, ...walks.map(w => w[name]));
@@ -60,7 +62,7 @@
         if (F.TURGOR.includes(row.answer)) turgor[crop] = { ...row, date: walk.date };
       }
     }
-    return { gardenId, date, read: read.length > 0, plants: part('plants'), soil, turgor, problems: part('problems'), jobs: part('jobs') };
+    return { gardenId, date, read: read.length > 0, plants: part('plants'), soil, drain: part('drain'), turgor, problems: part('problems'), jobs: part('jobs') };
   }
   /** A walk in weekPlan's shape, each plant and problem with its crop and variety: the plan's own where the reading does not say. */
   function checkin(eng, walk) {
@@ -312,6 +314,624 @@
     if (!report.preSeason || !beds.length) return false;
     return !F.units(eng, gardenId, report.date, links).climate.occupants.some(o => beds.includes(o.bedId));
   }
+  const LIGHT_WORDS = ['dull', 'mixed', 'bright'];
+  const DEFAULT_LAT = 41.63;
+  function sunFromDay(d) {
+    if (finite(d.sun) && d.sun >= 0 && d.sun <= 1) {
+      return d.sun;
+    }
+    if (finite(d.mj) && d.mj >= 0 && L.validDate(d.date)) {
+      return C.sunniness(d.mj * 2.06, DEFAULT_LAT, d.date);
+    }
+    if (finite(d.lightMol) && d.lightMol >= 0 && L.validDate(d.date)) {
+      return C.sunniness(d.lightMol, DEFAULT_LAT, d.date);
+    }
+    return null;
+  }
+  /** The house's own high and light since the last walk, seven days at most (#1012). A silent or stale house never counts as cool. */
+  function houseAirOf(opts, gardenId, day, lastCheckin) {
+    const raw = opts && opts.houseAir && opts.houseAir[gardenId];
+    if (!isRow(raw)) {
+      return { air: undefined, known: false };
+    }
+    if (raw.days !== undefined) {
+      const sevenBack = addDays(day, 1 - SAME_WEEK);
+      const afterLast = lastCheckin && L.validDate(lastCheckin) && lastCheckin < day ? addDays(lastCheckin, 1) : '';
+      const from = afterLast && afterLast > sevenBack ? afterLast : sevenBack;
+      const entries = Array.isArray(raw.days)
+        ? raw.days.filter(isRow)
+        : isRow(raw.days)
+          ? Object.entries(raw.days).filter(([, d]) => isRow(d)).map(([k, d]) => ({ ...d, date: d.date || k }))
+          : [];
+      const inWindow = entries.filter(d => L.validDate(d.date) && d.date >= from && d.date <= day);
+      const historyFrom = addDays(mondayOf(day), 1 - SAME_WEEK);
+      const collectHighs = list => {
+        const map = new Map();
+        for (const d of list) {
+          const highF = [d.highF, d.maxF, d.high, d.max].find(finite);
+          if (highF === undefined) {
+            continue;
+          }
+          const sun = sunFromDay(d);
+          const light = LIGHT_WORDS.includes(d.light) ? d.light : null;
+          const prev = map.get(d.date);
+          if (!prev) {
+            map.set(d.date, {
+              date: d.date,
+              highF,
+              ...(sun !== null ? { sun } : {}),
+              ...(light ? { light } : {})
+            });
+          } else {
+            if (highF > prev.highF) {
+              prev.highF = highF;
+            }
+            if (sun !== null) {
+              prev.sun = sun;
+            }
+            if (light) {
+              prev.light = light;
+            }
+          }
+        }
+        return [...map.values()].sort((a, b) => a.date.localeCompare(b.date));
+      };
+      const windowDays = collectHighs(inWindow);
+      const historyDays = collectHighs(entries.filter(d => L.validDate(d.date) && d.date >= historyFrom && d.date <= day));
+      const maxHigh = windowDays.length ? Math.max(...windowDays.map(d => d.highF)) : null;
+      const latestDay = windowDays.length ? windowDays.at(-1).date : null;
+      const stale = !latestDay || latestDay < addDays(day, -1);
+      const silent = Boolean(raw.silent) || stale;
+      let sunVal = null;
+      let lightWord = null;
+      if (!silent) {
+        const suns = inWindow.map(sunFromDay).filter(finite);
+        if (suns.length) {
+          sunVal = round(suns.reduce((sum, x) => sum + x, 0) / suns.length, 2);
+        } else {
+          const words = inWindow.map(d => d.light).filter(w => LIGHT_WORDS.includes(w));
+          if (words.length) {
+            const dullCount = words.filter(w => w === 'dull').length;
+            const brightCount = words.filter(w => w === 'bright').length;
+            lightWord = dullCount > words.length / 2 ? 'dull' : brightCount > words.length / 2 ? 'bright' : 'mixed';
+          }
+        }
+      }
+      if (maxHigh === null && sunVal === null && !lightWord) {
+        return { air: undefined, known: false };
+      }
+      const air = {};
+      if (maxHigh !== null) {
+        air.highF = maxHigh;
+      }
+      if (historyDays.length) {
+        air.days = historyDays;
+      }
+      if (sunVal !== null) {
+        air.sun = sunVal;
+      } else if (lightWord) {
+        air.light = lightWord;
+      }
+      if (silent) {
+        air.silent = true;
+      }
+      return { air, known: maxHigh !== null && !silent };
+    }
+    const silent = Boolean(raw.silent);
+    const directHigh = [raw.highF, raw.high].find(finite);
+    const directSun = !silent && finite(raw.sun) && raw.sun >= 0 && raw.sun <= 1 ? raw.sun : null;
+    const directLight = !silent && LIGHT_WORDS.includes(raw.light) ? raw.light : null;
+    if (directHigh === undefined && directSun === null && !directLight) {
+      return { air: undefined, known: false };
+    }
+    const air = {};
+    if (directHigh !== undefined) {
+      air.highF = directHigh;
+    }
+    if (directSun !== null) {
+      air.sun = directSun;
+    } else if (directLight) {
+      air.light = directLight;
+    }
+    if (silent) {
+      air.silent = true;
+    }
+    return { air, known: directHigh !== undefined && !silent };
+  }
+  const FEEL_WORDS = ['dry', 'moist', 'wet', 'soggy'];
+  const FEEL_SHARE = { soggy: 0, wet: 0.15, moist: 0.5, dry: 1.1 };
+  const DEFAULT_ET0_IN = 0.15;
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  /** Latest moisture and optional epoch seconds from a book.soilDays summary.soilmoisture array (matching waterseason.js). */
+  function readSoilDayMoisture(arr) {
+    if (!Array.isArray(arr) || !arr.length) {
+      return null;
+    }
+    if (arr.length >= 3) {
+      const latest = finite(arr[2]) ? arr[2] : null;
+      if (latest === null) {
+        return null;
+      }
+      const epochSec = arr.length >= 4 && finite(arr[3]) && arr[3] > 0 ? arr[3] : null;
+      return { value: latest, epochSec };
+    }
+    for (let i = arr.length - 1; i >= 0; i--) {
+      if (finite(arr[i])) {
+        return { value: arr[i], epochSec: null };
+      }
+    }
+    return null;
+  }
+  /** Fresh soil moisture meters from book.soil and book.soilDays, driest per valve and per crop (#1012). Raw unmarked Ecowitt % is never read as % usable water. */
+  function soilMetersOf(eng, seen, gardenId, day, zones, here, farmDay) {
+    const placements = Q.activePlacements(seen);
+    if (!placements.length) {
+      return { map: undefined, known: false };
+    }
+    const voids = seen.voids || {};
+    const freshFrom = addDays(day, -1);
+    const inHouse = p => {
+      if (!p || Q.isSteppedOut(p)) {
+        return false;
+      }
+      if (p.gardenId && p.gardenId === gardenId) {
+        return true;
+      }
+      const bed = p.bedId ? eng.bedOf(p.bedId) : null;
+      return Boolean(bed && bed.gardenId === gardenId);
+    };
+    const depletionFor = p => {
+      const crop = here.find(o => o.bedId === p.bedId && o.crop)?.crop || null;
+      return F.depletionP(crop, DEFAULT_ET0_IN * 25.4);
+    };
+    const parseReading = (reading, p, ms, rDay) => {
+      const pFrac = depletionFor(p);
+      const dryLine = round((1 - pFrac) * 100, 1);
+      if (finite(reading.pctUsable) || finite(reading.pctFull)) {
+        const pct = clamp(finite(reading.pctUsable) ? reading.pctUsable : reading.pctFull, 0, 100);
+        return { pctFull: round(pct, 1), dryLine, ready: true, score: pct, ms, rDay, placement: p };
+      }
+      const full = p.marks && p.marks.full;
+      const refill = p.marks && p.marks.refill;
+      if (finite(reading.value) && finite(full?.reading) && finite(refill?.reading) && full.reading > refill.reading) {
+        const fullMs = full.at != null && full.at !== '' ? Date.parse(String(full.at)) : -Infinity;
+        const refillMs = refill.at != null && refill.at !== '' ? Date.parse(String(refill.at)) : -Infinity;
+        const marksValid = (full.at == null || full.at === '' || finite(fullMs))
+          && (refill.at == null || refill.at === '' || finite(refillMs));
+        const marksBefore = finite(ms)
+          ? (fullMs <= ms && refillMs <= ms)
+          : ((!finite(fullMs) || farmDay(fullMs) <= rDay) && (!finite(refillMs) || farmDay(refillMs) <= rDay));
+        if (marksValid && marksBefore) {
+          const pct = clamp(100 * (1 - pFrac * (full.reading - reading.value) / (full.reading - refill.reading)), 0, 100);
+          return { pctFull: round(pct, 1), dryLine, ready: true, score: pct, ms, rDay, placement: p };
+        }
+      }
+      if (typeof reading.feel === 'string' && FEEL_WORDS.includes(reading.feel)) {
+        const score = clamp(100 * (1 - FEEL_SHARE[reading.feel] * pFrac), 0, 100);
+        return { feel: reading.feel, ready: true, score, ms, rDay, placement: p };
+      }
+      if (finite(reading.ratio)) {
+        const feel = F.probeFeel(reading.ratio);
+        if (feel) {
+          const score = clamp(100 * (1 - FEEL_SHARE[feel] * pFrac), 0, 100);
+          return { ratio: reading.ratio, feel, ready: true, score, ms, rDay, placement: p };
+        }
+      }
+      return null;
+    };
+    const byPlacement = new Map();
+    const takeLatest = candidate => {
+      if (!candidate) {
+        return;
+      }
+      const key = candidate.placement.id;
+      const prev = byPlacement.get(key);
+      if (!prev) {
+        byPlacement.set(key, candidate);
+        return;
+      }
+      if (candidate.rDay > prev.rDay) {
+        byPlacement.set(key, candidate);
+      } else if (candidate.rDay === prev.rDay) {
+        const prevMs = finite(prev.ms) ? prev.ms : -Infinity;
+        const nextMs = finite(candidate.ms) ? candidate.ms : -Infinity;
+        if (nextMs > prevMs) {
+          byPlacement.set(key, candidate);
+        }
+      }
+    };
+    for (const [key, r] of Object.entries(seen.soil || {})) {
+      if (!isRow(r) || voids[key] || (r.id && voids[r.id])) {
+        continue;
+      }
+      if (r.kind && r.kind !== 'soilmoisture') {
+        continue;
+      }
+      const hasMoisture = r.kind === 'soilmoisture' || finite(r.pctUsable) || finite(r.pctFull) || finite(r.ratio) || (typeof r.feel === 'string' && FEEL_WORDS.includes(r.feel));
+      if (!hasMoisture) {
+        continue;
+      }
+      const at = r.observedAt !== undefined ? r.observedAt : r.at;
+      const ms = Date.parse(String(at || ''));
+      if (!finite(ms)) {
+        continue;
+      }
+      const rDay = farmDay(ms);
+      if (!rDay || rDay < freshFrom || rDay > day) {
+        continue;
+      }
+      const resolved = Q.resolvePlacement(placements, r, at);
+      if (!resolved || resolved.status === 'conflict' || !resolved.placement || !inHouse(resolved.placement)) {
+        continue;
+      }
+      takeLatest(parseReading(r, resolved.placement, ms, rDay));
+    }
+    const placementCoversDay = (cand, row) => {
+      if (!Q.sameProbeSource(row, cand)) {
+        return false;
+      }
+      if (row.gardenId && cand.gardenId && row.gardenId !== cand.gardenId) {
+        return false;
+      }
+      const startMs = cand.startAt != null && String(cand.startAt).trim() !== '' ? Date.parse(String(cand.startAt)) : NaN;
+      const endMs = cand.endAt != null && String(cand.endAt).trim() !== '' ? Date.parse(String(cand.endAt)) : NaN;
+      if (cand.startAt != null && String(cand.startAt).trim() !== '' && !finite(startMs)) {
+        return false;
+      }
+      if (cand.endAt != null && String(cand.endAt).trim() !== '' && !finite(endMs)) {
+        return false;
+      }
+      if (finite(startMs) && finite(endMs) && endMs <= startMs) {
+        return false;
+      }
+      const dayOfMs = ms => (Q.isLegacyUtcDay && Q.isLegacyUtcDay(row) ? new Date(ms).toISOString().slice(0, 10) : farmDay(ms));
+      if (finite(startMs) && row.date < dayOfMs(startMs)) {
+        return false;
+      }
+      if (finite(endMs) && row.date > dayOfMs(endMs - 1)) {
+        return false;
+      }
+      return true;
+    };
+    for (const [key, row] of Object.entries(seen.soilDays || {})) {
+      if (!isRow(row) || voids[key] || (row.id && voids[row.id])) {
+        continue;
+      }
+      if (!L.validDate(row.date) || !isRow(row.summary) || !Array.isArray(row.summary.soilmoisture)) {
+        continue;
+      }
+      const parsed = readSoilDayMoisture(row.summary.soilmoisture);
+      if (!parsed) {
+        continue;
+      }
+      let p = null;
+      let obsMs = NaN;
+      let rDay = row.date;
+      if (parsed.epochSec !== null) {
+        obsMs = parsed.epochSec * 1000;
+        rDay = Q.isLegacyUtcDay && Q.isLegacyUtcDay(row) ? row.date : (farmDay(obsMs) || row.date);
+        if (!rDay || rDay < freshFrom || rDay > day) {
+          continue;
+        }
+        const resolved = Q.resolvePlacement(placements, row, new Date(obsMs).toISOString());
+        if (!resolved || resolved.status === 'conflict' || !resolved.placement) {
+          continue;
+        }
+        p = resolved.placement;
+      } else {
+        if (rDay < freshFrom || rDay > day) {
+          continue;
+        }
+        const matches = placements.filter(cand => placementCoversDay(cand, row));
+        if (matches.length !== 1) {
+          continue;
+        }
+        p = matches[0];
+      }
+      if (!inHouse(p)) {
+        continue;
+      }
+      takeLatest(parseReading({ value: parsed.value }, p, obsMs, rDay));
+    }
+    if (!byPlacement.size) {
+      return { map: undefined, known: false };
+    }
+    const chosen = {};
+    const scores = {};
+    const takeDriest = (targetKey, m) => {
+      if (!(targetKey in scores) || m.score < scores[targetKey]) {
+        scores[targetKey] = m.score;
+        const entry = { ready: true, date: m.rDay };
+        if (finite(m.pctFull)) {
+          entry.pctFull = m.pctFull;
+          entry.dryLine = m.dryLine;
+        }
+        if (m.feel) {
+          entry.feel = m.feel;
+        }
+        if (finite(m.ratio)) {
+          entry.ratio = m.ratio;
+        }
+        chosen[targetKey] = entry;
+      }
+    };
+    const houseZoneIds = new Set(zones.map(z => z.id));
+    for (const m of byPlacement.values()) {
+      const bedId = m.placement.bedId;
+      const directZone = Q.zoneOfPlacement(m.placement, seen);
+      if (directZone && houseZoneIds.has(directZone.id)) {
+        takeDriest(directZone.id, m);
+      }
+      for (const z of zones) {
+        if (bedId && z.bedIds.includes(bedId)) {
+          takeDriest(z.id, m);
+        }
+      }
+      for (const o of here) {
+        if (o.bedId !== bedId) {
+          continue;
+        }
+        const mc = F.moveCropOf(eng, o);
+        if (mc) {
+          takeDriest(mc, m);
+        }
+      }
+    }
+    const known = Object.keys(chosen).length > 0;
+    return { map: known ? chosen : undefined, known };
+  }
+  /** Weighted crop Kc standing in a zone's beds on a given day, falling back to 1 when no crop Kc is known. */
+  function zoneKcOn(eng, bedIds, date, link) {
+    let sum = 0;
+    let weight = 0;
+    for (const o of F.occupants(eng, bedIds, date, link)) {
+      const kc = F.kcOn(o.crop, addDays(date, -o.ageDays), o.out, date);
+      if (finite(kc) && kc > 0) {
+        sum += kc * o.weight;
+        weight += o.weight;
+      }
+    }
+    return weight > 0 ? sum / weight : 1;
+  }
+  /** Past watering days for one valve over the last week up to `day` (#1012). Disputed, untimed or unknown-inch runs return null instead of fabricating 0. */
+  function pastWaterDays(ctx, zone, day, areaOf, forecast, link, earliestObs) {
+    const { eng, runs, farmDay } = ctx;
+    const winStart = addDays(day, 1 - SAME_WEEK);
+    const runTimeOf = g => {
+      const list = [g.chosen].concat(g.reports || []);
+      return list.map(r => r && r.at).find(farmDay);
+    };
+    const runDayOf = g => farmDay(runTimeOf(g));
+    const ofValve = runs.filter(g => g.chosen.zoneId === zone.id);
+    const hasNoTime = ofValve.some(g => {
+      if (runDayOf(g)) {
+        return false;
+      }
+      if (!g.workConflict && g.chosen.status === 'Skipped') {
+        return false;
+      }
+      const firstReport = Array.isArray(g.reports) ? g.reports[0] : null;
+      return !(farmDay(firstReport && firstReport.entered) < winStart);
+    });
+    if (hasNoTime) {
+      return null;
+    }
+    const mine = ofValve.filter(g => {
+      const d = runDayOf(g);
+      return d && d >= winStart && d <= day;
+    });
+    if (!mine.length) {
+      return null;
+    }
+    const appliedByDay = new Map();
+    let firstDay = null;
+    for (const group of mine) {
+      if (group.workConflict) {
+        return null;
+      }
+      const d = runDayOf(group);
+      if (!firstDay || d < firstDay) {
+        firstDay = d;
+      }
+      if (group.chosen.status === 'Skipped') {
+        if (!appliedByDay.has(d)) {
+          appliedByDay.set(d, 0);
+        }
+        continue;
+      }
+      const { gallons } = W.water(group);
+      const shares = W.runBeds(group);
+      const beds = shares ? shares.filter(b => b.gpm !== 0).map(b => b.id) : group.chosen.beds;
+      const area = groundOf(beds, areaOf);
+      if (gallons === null || !area) {
+        return null;
+      }
+      appliedByDay.set(d, (appliedByDay.get(d) || 0) + W.inchesOver(gallons, area));
+    }
+    if (earliestObs && earliestObs >= winStart && earliestObs < firstDay) {
+      firstDay = earliestObs;
+    }
+    const endDay = appliedByDay.has(day) ? day : (firstDay < day ? addDays(day, -1) : day);
+    const fcByDate = new Map();
+    if (forecast && Array.isArray(forecast.days)) {
+      for (const item of forecast.days) {
+        if (item && typeof item.date === 'string') {
+          fcByDate.set(item.date, item);
+        }
+      }
+    }
+    const fallbackEt0 = forecast && finite(forecast.et0In) && forecast.et0In >= 0
+      ? forecast.et0In
+      : (forecast && finite(forecast.et0Mm) && forecast.et0Mm >= 0 ? forecast.et0Mm / MM_PER_IN : DEFAULT_ET0_IN);
+    const days = [];
+    for (let d = firstDay; d <= endDay; d = addDays(d, 1)) {
+      const fd = fcByDate.get(d);
+      let etcIn;
+      if (fd && finite(fd.etcIn) && fd.etcIn >= 0) {
+        etcIn = fd.etcIn;
+      } else {
+        const et0 = et0FromEntry(fd, d, true) ?? fallbackEt0;
+        // under a cloth marked on that day, that much less was used, as for the days to come; a use that was given is left as given
+        etcIn = et0 * zoneKcOn(eng, zone.bedIds, d, link) * (1 - F.gardenCut(eng, zone.gardenId, d));
+      }
+      days.push({ date: d, etcIn: round(etcIn, 3), appliedIn: round(appliedByDay.get(d) || 0, 3) });
+    }
+    return days.length ? days : null;
+  }
+  const LEAF_ELEMENTS = {
+    n: 'N',
+    nitrogen: 'N',
+    'total n': 'N',
+    'total nitrogen': 'N',
+    p: 'P',
+    phosphorus: 'P',
+    k: 'K',
+    potassium: 'K',
+    ca: 'Ca',
+    calcium: 'Ca',
+    mg: 'Mg',
+    magnesium: 'Mg',
+    s: 'S',
+    sulfur: 'S',
+    sulphur: 'S',
+    b: 'B',
+    boron: 'B',
+    fe: 'Fe',
+    iron: 'Fe',
+    mn: 'Mn',
+    manganese: 'Mn',
+    zn: 'Zn',
+    zinc: 'Zn',
+    cu: 'Cu',
+    copper: 'Cu',
+    'no3-n': 'NO3-N',
+    'n-no3': 'NO3-N',
+    nitrate: 'NO3-N'
+  };
+  const TISSUE_MACRO = new Set(['N', 'P', 'K', 'Ca', 'Mg', 'S']);
+  const normUnit = raw => String(raw == null ? '' : raw).trim().toLowerCase().replace(/\s+/g, '');
+  const normAnalyte = raw => String(raw == null ? '' : raw).trim().toLowerCase().replace(/\s+/g, ' ');
+  /** Plain water EC (mS/cm) from the latest fresh water test (this house first, else farm-wide), within 12 months (#1012). */
+  function waterECOf(seen, gardenId, day) {
+    const ecFrom = test => {
+      const disagrees = Array.isArray(test.disagrees) ? test.disagrees : [];
+      if (disagrees.some(d => d && (d.analyte === 'Sample date' || L.analyteKey(d.analyte) === 'soluble-salts'))) {
+        return null;
+      }
+      const hit = L.readingOf(test, 'EC');
+      if (!hit) {
+        return null;
+      }
+      const val = L.numeric(hit.value);
+      if (val === null || val < 0) {
+        return null;
+      }
+      const u = normUnit(hit.unit);
+      if (u === 'ms/cm' || u === 'mmhos/cm' || u === 'ds/m') {
+        return round(val, 4);
+      }
+      if (/^[uµμ](?:s|mhos)\/cm$/i.test(u)) {
+        return round(val / 1000, 4);
+      }
+      return null;
+    };
+    const fresh = L.all(seen).filter(t => t.kind === 'water'
+      && L.validDate(t.date)
+      && t.date <= day
+      && t.status !== 'read'
+      && L.addMonths(t.date, L.RENEWAL_MONTHS) >= day);
+    for (const scope of [t => t.gardenId === gardenId, t => !t.gardenId]) {
+      for (const t of fresh.filter(scope)) {
+        const ec = ecFrom(t);
+        if (ec !== null) {
+          return ec;
+        }
+      }
+    }
+    return null;
+  }
+  /** Fresh leaf tissue and plant sap tests for standing crops in this house, within LEAF_TEST_DAYS (#1012). */
+  function leafSapOf(seen, gardenId, day, here) {
+    const empty = { tissue: null, tissues: [], saps: [], any: false };
+    if (!here.length) {
+      return empty;
+    }
+    const cutoff = addDays(day, -LEAF_TEST_DAYS);
+    const tests = L.forGarden(seen, gardenId).filter(t => (t.kind === 'tissue' || t.kind === 'sap')
+      && L.validDate(t.date)
+      && t.date <= day
+      && t.date >= cutoff
+      && t.status !== 'read');
+    const tissues = [];
+    const saps = [];
+    for (const t of tests) {
+      const bedIds = Array.isArray(t.bedIds) ? t.bedIds : [];
+      const scopeOcc = bedIds.length ? here.filter(o => bedIds.includes(o.bedId)) : here;
+      if (!scopeOcc.some(o => addDays(day, -o.ageDays) <= t.date)) {
+        continue;
+      }
+      const disagrees = Array.isArray(t.disagrees) ? t.disagrees : [];
+      if (disagrees.some(d => d && d.analyte === 'Sample date')) {
+        continue;
+      }
+      const badEls = new Set(disagrees.map(d => LEAF_ELEMENTS[normAnalyte(d && d.analyte)]).filter(Boolean));
+      const grouped = new Map();
+      for (const r of Array.isArray(t.readings) ? t.readings : []) {
+        const el = LEAF_ELEMENTS[normAnalyte(r && r.analyte)];
+        if (!el || badEls.has(el)) {
+          continue;
+        }
+        const val = L.numeric(r.value);
+        if (val === null) {
+          continue;
+        }
+        if (!grouped.has(el)) {
+          grouped.set(el, []);
+        }
+        grouped.get(el).push({ val, unit: normUnit(r.unit) });
+      }
+      const values = {};
+      const sapValues = {};
+      for (const [el, list] of grouped.entries()) {
+        if (list.length !== 1) {
+          continue;
+        }
+        const { val, unit } = list[0];
+        if (t.kind === 'tissue') {
+          if (el === 'NO3-N') {
+            continue;
+          }
+          if (TISSUE_MACRO.has(el)) {
+            if (unit === '%' || unit === 'pct' || unit === 'percent' || unit === 'g/100g') {
+              values[el] = val;
+            }
+          } else if (unit === 'ppm' || unit === 'mg/kg') {
+            values[el] = val;
+          }
+        } else if (unit === 'ppm' || unit === 'mg/l') {
+          sapValues[el] = val;
+        }
+      }
+      const hasValues = t.kind === 'sap' ? Object.keys(sapValues).length > 0 : Object.keys(values).length > 0;
+      if (!hasValues) {
+        continue;
+      }
+      const row = {
+        id: t.id,
+        kind: t.kind,
+        date: t.date,
+        bedIds: [...bedIds],
+        values,
+        ...(t.kind === 'sap' ? { sapValues } : {})
+      };
+      if (t.kind === 'sap') {
+        saps.push(row);
+      } else {
+        tissues.push(row);
+      }
+    }
+    return { tissue: tissues[0] || null, tissues, saps, any: tissues.length > 0 || saps.length > 0 };
+  }
   function houseWeek(ctx, gardenId) {
     const { eng, book, date, opts, areaFor, farmDay } = ctx;
     const links = opts.links || {};
@@ -341,6 +961,25 @@
     if (here.length && !here.some(o => o.crop)) return { season: kept.season, valves: linesFor(), notKnown: ['steered-crop'] };   // no week, and never "empty": something stands here that the model does not steer
     const current = heldNow(kept.season, date, farmDay);
     const state = startOf(kept, book, gardenId, day);
+    const houseAirInfo = houseAirOf(opts, gardenId, day, state.lastCheckin);
+    const meterInfo = soilMetersOf(eng, seen, gardenId, day, zones, here, farmDay);
+    const earlierWalkDays = [...new Set(kept.sameWeek.filter(w => w && w.date && w.date < day).map(w => w.date))].sort();
+    let soilMetersByDay;
+    if (earlierWalkDays.length) {
+      soilMetersByDay = {};
+      for (const prevDay of earlierWalkDays) {
+        const prevSeen = asOf(book, prevDay, farmDay);
+        const prevUnits = F.units(eng, gardenId, prevDay, links);
+        const prevZones = prevUnits.zones.filter(z => !z.proposed);
+        const prevHere = prevUnits.climate.occupants;
+        soilMetersByDay[prevDay] = soilMetersOf(eng, prevSeen, gardenId, prevDay, prevZones, prevHere, farmDay).map || null;
+      }
+    }
+    const leafInfo = leafSapOf(seen, gardenId, day, here);
+    const waterEC = waterECOf(seen, gardenId, day);
+    const flatRanges = isRow(opts.tissueRanges) && Object.values(opts.tissueRanges).some(Array.isArray) ? opts.tissueRanges : null;
+    const gardenRanges = isRow(opts.tissueRanges) && isRow(opts.tissueRanges[gardenId]) ? opts.tissueRanges[gardenId] : null;
+    const tissueRanges = leafInfo.tissues.length ? (gardenRanges || flatRanges || opts.ranges) : undefined;
     const pastMoves = A.movesOf(kept.season).filter(m => m.week < kept.week);   // the whole season's: a move that failed weeks ago is still out
     const lab = W.houseLabSummary(seen, gardenId, eng.plan, { asOf: day });
     const since = labsSince(ctx, gardenId, day);
@@ -361,17 +1000,24 @@
       const leadRate = consensus && consensus.lead && finite(consensus.lead.inPerHour) ? round(consensus.lead.inPerHour, 3) : null;
       const useConsensusRate = Boolean(consensus && (distinctCrops > 1 || hasAssumed || varyingRates || (plantedBeds > 1 && !rate)) && leadRate > 0);
       const effectiveRate = useConsensusRate ? leadRate : rate;
-      if (effectiveRate) {
-        soil[z.id] = { zone: { inPerHour: effectiveRate } };
+      const feltDays = walkCheckin ? F.feltIn(z.id, z.bedIds, walkCheckin).map(o => o && o.date).filter(Boolean) : [];
+      const days = pastWaterDays(ctx, z, day, areaOf, opts.forecast, links[gardenId], feltDays[0] || null);
+      if (effectiveRate || days) {
+        soil[z.id] = {
+          ...(effectiveRate ? { zone: { inPerHour: effectiveRate } } : {}),
+          ...(days ? { days } : {})
+        };
       }
     }
+    const steeredZones = zones.filter(z => z.occupants.some(o => o.crop));
+    const hasPastWater = steeredZones.length > 0 && steeredZones.every(z => Boolean(soil[z.id] && soil[z.id].days && soil[z.id].days.length));
     const daysIn = crop => Math.max(...here.filter(o => o.crop === crop).map(o => o.ageDays), -1);
     const lastWalk = kept.past.length ? joined(kept.past.filter(w => weekOfWalk(w) === weekOfWalk(kept.past.at(-1)))) : null;
     const workDone = kept.past.flatMap(w => answersOf(w).filter(j => j.reply === 'done' && w.date >= addDays(day, -daysIn(j.crop))).map(j => j.id + ':' + j.crop));
     const week = F.weekPlan({ engine: eng, gardenId, date: day, links, checkin: walkCheckin, checkins: kept.past.map(w => checkin(eng, w)),
-      state, pastMoves, sameWeek: kept.sameWeek.map(w => checkin(eng, w)), asOf: date, forecast: opts.forecast, soil, labOverdue: lab.checkDue && !since.length, labSince: saltsSince ? saltsSince.date : null, lastAnswers: answersOf(lastWalk), workDone,
-      evidence: { sme, probe: probe ? probe.ec : undefined, calibration } });
-    const missing = { walk: !walked, forecast: !opts.forecast, lab: !lab.reports.some(r => finite(r.solubleSalts)), probe: !probe, 'probe-check': probe && !calibration, valves: !zones.length, 'held-now': !finite(current.night) || !finite(current.day) };
+      state, pastMoves, sameWeek: kept.sameWeek.map(w => checkin(eng, w)), asOf: date, forecast: opts.forecast, houseAir: houseAirInfo.air, soil, soilMeter: meterInfo.map, ...(soilMetersByDay ? { soilMetersByDay } : {}), waterEC: waterEC === null ? undefined : waterEC, labOverdue: lab.checkDue && !since.length, labSince: saltsSince ? saltsSince.date : null, lastAnswers: answersOf(lastWalk), workDone,
+      evidence: { sme, tissue: leafInfo.tissue, ...(leafInfo.tissues.length ? { tissues: leafInfo.tissues } : {}), ...(leafInfo.saps.length ? { saps: leafInfo.saps } : {}), ranges: tissueRanges, probe: probe ? probe.ec : undefined, calibration } });
+    const missing = { walk: !walked, forecast: !opts.forecast, lab: !lab.reports.some(r => finite(r.solubleSalts)), probe: !probe, 'probe-check': probe && !calibration, valves: !zones.length, 'held-now': !finite(current.night) || !finite(current.day), 'house-air': !houseAirInfo.known, 'soil-meter': !meterInfo.known, 'past-water': !hasPastWater, 'leaf-test': !leafInfo.any, 'water-ec': waterEC === null };
     return { week, season: kept.season, current, valves: linesFor(week, current), notKnown: Object.keys(missing).filter(k => missing[k]).concat(NO_PLACE) };
   }
   /** The air targets Houses holds now, as last read back within the week: `night`, `dayHeat` and `day` must be air targets, set points go under names of their own (#480, #665). */
@@ -439,7 +1085,7 @@
       const on = addDays(date, i);
       const matches = days.filter(d => d.date === on && (!d.house || d.house === controller) && (!d.gardenId || d.gardenId === gardenId));
       const forecast = matches.length === 1 ? matches[0] : null;
-      const sun = forecast?.sun;
+      const sun = C.underCloth(forecast?.sun, F.gardenCut(eng, gardenId, on));
       const hold = status => result.push({ date: on, status, canSend: false });
       if (!current || row?.status !== 'ok') {
         hold(row?.status || 'unknown-crop');
@@ -786,7 +1432,9 @@
     }
     return { rate, tawIn, p, refill, crop, kc, consensus, lead, lastWeek, areaOf };
   }
-  function resolveDemandDays(dayDates, rawList, forecast, covered, kc) {
+  /* what of the sky's light reaches the crop on a day: all of it, but under a shade cloth marked on (#1118) */
+  const litOf = (ctx, meta) => date => (meta.covered && ctx?.eng ? 1 - F.gardenCut(ctx.eng, meta.gardenId, date) : 1);
+  function resolveDemandDays(dayDates, rawList, forecast, covered, kc, lit = () => 1) {
     const byDate = new Map();
     const list = Array.isArray(rawList) ? rawList : [];
     const positional = list.length === dayDates.length && list.every(d => d && !d.date);
@@ -815,7 +1463,7 @@
         const et0 = et0FromEntry(src, date, covered) ?? defaultEt0;
         if (et0 != null) {
           const dayKc = src && finite(src.kc) && src.kc > 0 ? src.kc : cropKc;
-          etcIn = Math.max(0, et0 * dayKc);
+          etcIn = Math.max(0, et0 * dayKc) * lit(date);
         }
       }
       if (etcIn == null) {
@@ -921,7 +1569,7 @@
       || (forecast && Array.isArray(forecast.days) && forecast.days)
       || (ctx && Array.isArray(ctx.days) && ctx.days)
       || null;
-    const demand = resolveDemandDays(weekDays, rawForecastDays, forecast, meta.covered, kc);
+    const demand = resolveDemandDays(weekDays, rawForecastDays, forecast, meta.covered, kc, litOf(ctx, meta));
     if (!demand) {
       return null;
     }
@@ -1198,7 +1846,7 @@
       || (forecast && Array.isArray(forecast.days) && forecast.days)
       || null;
     const remainingDates = weekDays.filter(d => d > askDay);
-    let fullWeekDemand = resolveDemandDays(weekDays, rawDays, forecast, meta.covered, kc);
+    let fullWeekDemand = resolveDemandDays(weekDays, rawDays, forecast, meta.covered, kc, litOf(ctx, meta));
     let remainingDemand = null;
     let drOnAskDay = null;
     let baseRemainingSim = null;
@@ -1225,7 +1873,7 @@
       remainingDemand = scheduledSeries.slice(askIdx + 1);
       baseRemainingSim = F.soilWaterForward({ ...zoneBase, startDr: drOnAskDay }, remainingDemand);
     } else {
-      const remRaw = resolveDemandDays(remainingDates, rawDays, forecast, meta.covered, kc);
+      const remRaw = resolveDemandDays(remainingDates, rawDays, forecast, meta.covered, kc, litOf(ctx, meta));
       if (!remRaw) {
         return null;
       }
@@ -1358,7 +2006,360 @@
     };
   }
 
-  const api = { climateOutlook, farmWeek, sizeWeek, sizeOneOff, NO_PLACE };
+  // ── shared opts for every screen (#1012) ──
+  const HOUR_MS = 3600000;
+  const FORECAST_MAX_ISSUED_MS = 12 * HOUR_MS;
+  const FORECAST_MAX_RECEIVED_MS = 6 * HOUR_MS;
+  const HOUSE_SILENT_MIN = 180;
+  const liveWeekCache = new Map();
+  function parseStampMs(raw) {
+    if (finite(raw)) {
+      return raw;
+    }
+    if (typeof raw === 'string' && raw.trim()) {
+      const ms = Date.parse(raw.trim());
+      return finite(ms) ? ms : NaN;
+    }
+    return NaN;
+  }
+  function weatherHoursOf(weather) {
+    if (!isRow(weather) || !Array.isArray(weather.hours)) {
+      return [];
+    }
+    const num = v => (v == null || v === '' || !finite(+v) ? null : +v);
+    if (Array.isArray(weather.cols)) {
+      const ix = {};
+      weather.cols.forEach((c, i) => {
+        ix[c] = i;
+      });
+      const col = (r, k) => (ix[k] == null || !Array.isArray(r) ? null : r[ix[k]]);
+      return weather.hours
+        .map(r => ({
+          ms: parseStampMs(col(r, 't')),
+          tempF: num(col(r, 'tempF')),
+          dewF: num(col(r, 'dewF')),
+          skyPct: num(col(r, 'skyPct')),
+          popPct: num(col(r, 'popPct')),
+          rainIn: num(col(r, 'rainIn')) ?? num(col(r, 'precipIn'))
+        }))
+        .filter(r => finite(r.ms))
+        .sort((a, b) => a.ms - b.ms);
+    }
+    return weather.hours
+      .filter(isRow)
+      .map(r => ({
+        ms: finite(r.ms) ? r.ms : parseStampMs(r.t),
+        tempF: num(r.tempF),
+        dewF: num(r.dewF),
+        skyPct: num(r.skyPct),
+        popPct: num(r.popPct),
+        rainIn: num(r.rainIn) ?? num(r.precipIn)
+      }))
+      .filter(r => finite(r.ms))
+      .sort((a, b) => a.ms - b.ms);
+  }
+  function classifySun(sun) {
+    if (!finite(sun)) {
+      return null;
+    }
+    return sun < 1 / 3 ? 'dull' : sun >= 2 / 3 ? 'bright' : 'mixed';
+  }
+  /**
+   * Build the week's forecast for farmWeek from Climate's weather snapshot, keeping the week's earlier days
+   * (Monday through Sunday) so Drier beds never skips a second bright day when re-read mid-week (#1012, PR #1190).
+   * Returns null when weather is missing, stale (> 12 h issued or > 6 h received), or has no upcoming days.
+   */
+  function weekForecast(weather, day, opts = {}) {
+    A.weekOf(day);
+    if (!isRow(weather) || weather.stale === true) {
+      return null;
+    }
+    const nowMs = finite(opts.now) ? opts.now : Date.now();
+    const hasIssued = weather.issued !== undefined || weather.madeAt !== undefined;
+    const hasReceived = weather.received !== undefined || weather.receivedAt !== undefined;
+    const issued = hasIssued ? parseStampMs(weather.issued !== undefined ? weather.issued : weather.madeAt) : NaN;
+    const received = hasReceived ? parseStampMs(weather.received !== undefined ? weather.received : weather.receivedAt) : NaN;
+    if (hasIssued && (!finite(issued) || issued > nowMs + 5 * 60000 || nowMs - issued > FORECAST_MAX_ISSUED_MS)) {
+      return null;
+    }
+    if (hasReceived && (!finite(received) || received > nowMs + 5 * 60000 || nowMs - received > FORECAST_MAX_RECEIVED_MS)) {
+      return null;
+    }
+    if (finite(issued) && finite(received) && issued > received) {
+      return null;
+    }
+    const hasPrebuiltDays = Array.isArray(weather.days) && weather.days.length > 0;
+    if (!hasPrebuiltDays && !hasIssued && !hasReceived) {
+      return null;
+    }
+    const timeZone = opts.timeZone || Q.farmTimeZone();
+    const lat = finite(opts.latitude) ? opts.latitude : DEFAULT_LAT;
+    const farmDay = ms => {
+      try {
+        return Q.farmDayOf(ms, timeZone);
+      } catch {
+        return null;
+      }
+    };
+    const hourFmt = new Intl.DateTimeFormat('en-GB', { hourCycle: 'h23', hour: '2-digit', timeZone });
+    const farmHour = ms => Number(hourFmt.format(new Date(ms)));
+    const weekStart = mondayOf(day);
+    const weekEnd = addDays(day, 6);
+    const weekDays = [];
+    for (let d = weekStart; d <= weekEnd; d = addDays(d, 1)) {
+      weekDays.push(d);
+    }
+    const dayMap = new Map();
+    if (hasPrebuiltDays) {
+      for (const rawDay of weather.days) {
+        if (!isRow(rawDay) || !L.validDate(rawDay.date) || rawDay.date < weekStart || rawDay.date > weekEnd) {
+          continue;
+        }
+        const sun = sunFromDay(rawDay);
+        const light = LIGHT_WORDS.includes(rawDay.light) ? rawDay.light : classifySun(sun);
+        const highF = [rawDay.highF, rawDay.tmaxF, rawDay.omax].find(finite);
+        const lowF = [rawDay.lowF, rawDay.tminF].find(finite);
+        const entry = { date: rawDay.date };
+        if (sun !== null) {
+          entry.sun = round(sun, 2);
+        }
+        if (light) {
+          entry.light = light;
+        }
+        if (highF !== undefined) {
+          entry.highF = round(highF, 1);
+          entry.tmaxF = round(highF, 1);
+        }
+        if (lowF !== undefined) {
+          entry.lowF = round(lowF, 1);
+          entry.tminF = round(lowF, 1);
+        }
+        if (finite(rawDay.dewF)) {
+          entry.dewF = round(rawDay.dewF, 1);
+        }
+        if (typeof rawDay.dewRisk === 'boolean') {
+          entry.dewRisk = rawDay.dewRisk;
+        }
+        if (finite(rawDay.et0In) && rawDay.et0In >= 0) {
+          entry.et0In = rawDay.et0In;
+        }
+        if (finite(rawDay.et0Mm) && rawDay.et0Mm >= 0) {
+          entry.et0Mm = rawDay.et0Mm;
+        }
+        if (finite(rawDay.etcIn) && rawDay.etcIn >= 0) {
+          entry.etcIn = rawDay.etcIn;
+        }
+        if (finite(rawDay.rainIn) && rawDay.rainIn >= 0) {
+          entry.rainIn = rawDay.rainIn;
+        }
+        dayMap.set(rawDay.date, entry);
+      }
+    }
+    const rows = weatherHoursOf(weather);
+    if (rows.length) {
+      const byDay = new Map();
+      const seenMs = new Set();
+      for (const r of rows) {
+        if (r.ms % HOUR_MS !== 0 || seenMs.has(r.ms)) {
+          continue;
+        }
+        seenMs.add(r.ms);
+        const d = farmDay(r.ms);
+        if (!d || d < weekStart || d > weekEnd) {
+          continue;
+        }
+        if (!byDay.has(d)) {
+          byDay.set(d, []);
+        }
+        byDay.get(d).push(r);
+      }
+      for (const d of weekDays) {
+        if (dayMap.has(d)) {
+          continue;
+        }
+        const list = (byDay.get(d) || []).sort((a, b) => a.ms - b.ms);
+        if (!list.length) {
+          continue;
+        }
+        const validTemps = list.every(r => finite(r.tempF) && r.tempF >= -80 && r.tempF <= 140);
+        if (!validTemps) {
+          continue;
+        }
+        const complete = list.length >= 23
+          && farmDay(list[0].ms - HOUR_MS) === addDays(d, -1)
+          && farmDay(list.at(-1).ms + HOUR_MS) === addDays(d, 1)
+          && list.every((r, i) => i === 0 || r.ms - list[i - 1].ms === HOUR_MS);
+        const mj = weather.light && finite(weather.light[d]) && weather.light[d] >= 0 ? weather.light[d] : null;
+        const noon = list.filter(r => {
+          const h = farmHour(r.ms);
+          return h >= 10 && h < 16;
+        });
+        const sky = noon.length >= 6 && noon.every(r => finite(r.skyPct) && r.skyPct >= 0 && r.skyPct <= 100)
+          ? noon.reduce((sum, r) => sum + r.skyPct, 0) / noon.length
+          : null;
+        const sun = mj !== null ? C.sunniness(mj * 2.06, lat, d) : (sky !== null ? round(1 - sky / 100, 2) : null);
+        if (!complete && !(d <= day && sun !== null)) {
+          continue;
+        }
+        const light = classifySun(sun);
+        const entry = { date: d };
+        if (complete) {
+          const temps = list.map(r => r.tempF);
+          const highF = round(Math.max(...temps), 1);
+          const lowRow = list.reduce((a, b) => (a.tempF <= b.tempF ? a : b));
+          entry.highF = highF;
+          entry.tmaxF = highF;
+          entry.lowF = round(lowRow.tempF, 1);
+          entry.tminF = entry.lowF;
+          if (finite(lowRow.dewF)) {
+            entry.dewF = round(lowRow.dewF, 1);
+          }
+          const rains = list.map(r => r.rainIn).filter(v => finite(v) && v >= 0);
+          if (rains.length) {
+            entry.rainIn = round(rains.reduce((sum, x) => sum + x, 0), 3);
+          }
+        }
+        if (sun !== null) {
+          entry.sun = round(sun, 2);
+        }
+        if (light) {
+          entry.light = light;
+        }
+        dayMap.set(d, entry);
+      }
+    }
+    for (const prev of Array.isArray(opts.earlierDays) ? opts.earlierDays : []) {
+      if (!isRow(prev) || !L.validDate(prev.date) || prev.date < weekStart || prev.date >= day || dayMap.has(prev.date)) {
+        continue;
+      }
+      dayMap.set(prev.date, { ...prev });
+    }
+    const days = [...dayMap.values()].sort((a, b) => a.date.localeCompare(b.date));
+    const coming = days.filter(d => d.date >= day);
+    if (!coming.length) {
+      return null;
+    }
+    const suns = coming
+      .map(d => (finite(d.sun) ? d.sun : (d.light === 'bright' ? 0.85 : d.light === 'dull' ? 0.15 : d.light === 'mixed' ? 0.5 : null)))
+      .filter(finite);
+    const sun = suns.length ? round(suns.reduce((sum, x) => sum + x, 0) / suns.length, 2) : null;
+    const light = classifySun(sun);
+    const highs = coming.map(d => [d.highF, d.tmaxF].find(finite)).filter(finite);
+    const highF = highs.length ? round(Math.max(...highs), 1) : null;
+    const dewDays = coming.filter(d => typeof d.dewRisk === 'boolean' || (finite(d.lowF) && finite(d.dewF)));
+    const dewRisk = dewDays.length
+      ? dewDays.some(d => d.dewRisk === true || (finite(d.lowF) && finite(d.dewF) && d.lowF - d.dewF <= 3))
+      : undefined;
+    const hasWater = coming.some(d => finite(d.et0In) || finite(d.et0Mm) || (finite(d.tmaxF) && finite(d.tminF)));
+    if (sun === null && highF === null && !hasWater) {
+      return null;
+    }
+    return {
+      ...(sun !== null ? { sun } : {}),
+      ...(light ? { light } : {}),
+      ...(highF !== null ? { highF } : {}),
+      ...(dewRisk !== undefined ? { dewRisk } : {}),
+      days
+    };
+  }
+  /**
+   * The one place every screen builds `opts` for farmWeek(eng, day, opts) (#1012), so two screens never give two answers.
+   * Reads house highs from Climate's walkDays (marking silent houses so they never count as cool) and the week's forecast
+   * from Climate's weather (keeping the week's earlier days).
+   */
+  function weekOpts(eng, day, sources = {}) {
+    A.weekOf(day);
+    const nowMs = finite(sources.now) ? sources.now : Date.now();
+    const climate = sources.climate !== undefined
+      ? sources.climate
+      : (root.LRFClimateView && typeof root.LRFClimateView.walkDays === 'function' ? root.LRFClimateView.walkDays() : null);
+    const H = root.LRFHouses;
+    const shortName = house => {
+      if (!house || !house.name) {
+        return '';
+      }
+      const raw = H && typeof H.short === 'function' ? H.short(house) : String(house.name).replace(/^Production\s+/i, '');
+      return String(raw || '').trim().toLowerCase();
+    };
+    const houseAir = {};
+    if (isRow(climate) && isRow(climate.houses) && eng && eng.plan && Array.isArray(eng.plan.gardens)) {
+      const gardens = eng.plan.gardens.filter(g => g && g.active !== false);
+      const houses = Object.values(climate.houses).filter(isRow);
+      for (const house of houses) {
+        const hName = shortName(house);
+        const same = g => hName && hName === shortName(g);
+        const match = gardens.find(g => g.id === house.id)
+          || (hName && gardens.filter(same).length === 1 && houses.filter(same).length === 1 && gardens.find(same));
+        if (!match) {
+          continue;
+        }
+        const hasNow = Object.prototype.hasOwnProperty.call(house, 'now');
+        const silent = Boolean(house.silent) || (hasNow && (
+          house.now === null
+          || (H && typeof H.isSilent === 'function'
+            ? H.isSilent(house, nowMs)
+            : !finite(Date.parse(house.now && house.now.at)) || (nowMs - Date.parse(house.now.at)) / 60000 > HOUSE_SILENT_MIN)
+        ));
+        const days = climate.days && climate.days[house.id];
+        houseAir[match.id] = {
+          ...(days !== undefined ? { days } : {}),
+          ...(silent ? { silent: true } : {})
+        };
+      }
+    }
+    const useLiveWeather = sources.weather === undefined;
+    const rawWeather = !useLiveWeather
+      ? sources.weather
+      : (climate ? (climate.weather || (root.LRFClimateKit && root.LRFClimateKit.W) || null) : null);
+    const signInKey = useLiveWeather && climate && root.LRFService && typeof root.LRFService.signIn === 'function'
+      ? String(root.LRFService.signIn() || '')
+      : '';
+    const cacheKey = signInKey ? `${signInKey}|${A.weekOf(day)}` : '';
+    const earlierDays = Array.isArray(sources.earlierDays)
+      ? sources.earlierDays
+      : (cacheKey ? liveWeekCache.get(cacheKey) : undefined);
+    const timeZone = eng && eng.plan ? Q.farmTimeZone(eng.plan) : Q.farmTimeZone();
+    const forecast = rawWeather
+      ? weekForecast(rawWeather, day, { now: nowMs, timeZone, earlierDays, latitude: sources.latitude })
+      : null;
+    if (cacheKey && forecast && Array.isArray(forecast.days)) {
+      const merged = new Map();
+      for (const prev of liveWeekCache.get(cacheKey) || []) {
+        if (isRow(prev) && L.validDate(prev.date)) {
+          merged.set(prev.date, { ...prev });
+        }
+      }
+      for (const cur of forecast.days) {
+        if (isRow(cur) && L.validDate(cur.date)) {
+          merged.set(cur.date, { ...cur });
+        }
+      }
+      liveWeekCache.set(cacheKey, [...merged.values()].sort((a, b) => a.date.localeCompare(b.date)));
+      if (liveWeekCache.size > 4) {
+        const oldest = liveWeekCache.keys().next().value;
+        liveWeekCache.delete(oldest);
+      }
+    }
+    const out = {};
+    if (Object.keys(houseAir).length) {
+      out.houseAir = houseAir;
+    }
+    if (forecast) {
+      out.forecast = forecast;
+    }
+    if (sources.links) {
+      out.links = sources.links;
+    }
+    if (sources.tissueRanges) {
+      out.tissueRanges = sources.tissueRanges;
+    }
+    if (sources.ranges) {
+      out.ranges = sources.ranges;
+    }
+    return out;
+  }
+
+  const api = { climateOutlook, farmWeek, weekOpts, weekForecast, sizeWeek, sizeOneOff, NO_PLACE };
   if (node) module.exports = api;
   root.LRFFarmWeek = api;
 })(typeof self !== 'undefined' ? self : globalThis);

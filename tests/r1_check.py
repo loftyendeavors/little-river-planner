@@ -186,11 +186,12 @@ with sync_playwright() as pw:
 
     # ── Tasks: nursery and field apart ──
     TK = """const today = A.today(), end = E.d2s(E.addDays(E.s2d(now), 6)), open = t => t.state === 'open' || t.state === 'part', ORD = [...NS, ...NJ, ...FS, ...FJ];
+      const area = key => { const t = V.tasks().find(x => x.key === key), g = t.line.garden || t.line.members[0].r.g; return [g.order || 0, g.id]; };
       const left = half => V.tasks().filter(t => t.half === half && open(t) && t.due <= end), did = half => V.tasks().filter(t => t.half === half && t.on && t.on >= now && t.on <= end);
       // what leads on This week (0.98): the rest of the week's own work, done on any day counting as done; what is late is said beside it
       const own = half => V.tasks().filter(t => t.half === half && t.due >= now && t.due <= end && (!open(t) || t.due >= today)), late = V.tasks().filter(t => open(t) && t.due < today).length;
       const lists = [...document.querySelectorAll('.view-sow .tk-list')].map(l => ({ id: l.dataset.half, head: l.querySelector('h3').textContent, count: l.querySelector('.tk-count').textContent, box: (r => [Math.round(r.left), Math.round(r.top), Math.round(r.width)])(l.getBoundingClientRect()),
-        rows: [...l.querySelectorAll('.tk-row:not(.done)')].map(r => [r.dataset.due, ORD.indexOf(r.dataset.kind), r.dataset.kind, r.dataset.line]), want: left(l.dataset.half).length, done: did(l.dataset.half).length, ownOpen: own(l.dataset.half).filter(open).length, ownDone: own(l.dataset.half).filter(t => !open(t)).length }));"""
+        rows: [...l.querySelectorAll('.tk-row:not(.done)')].map(r => [r.dataset.due, ORD.indexOf(r.dataset.kind), r.dataset.kind, r.dataset.line, area(r.dataset.line)]), want: left(l.dataset.half).length, done: did(l.dataset.half).length, ownOpen: own(l.dataset.half).filter(open).length, ownDone: own(l.dataset.half).filter(t => !open(t)).length }));"""
     tk = js(TK + """ return { title: txt('wkTitle'), range: txt('tkRange'), where: V.where(), lists, late, gone: ['#wkKinds', '.sw-stats', '.sw-record', '#wkScope', '#wkSpan', '.wk-half'].filter(s => document.querySelector(s)), days: document.querySelectorAll('#tkDays .tk-day').length, mode: [...document.querySelectorAll('#tkMode button')].map(b => [b.textContent, b.getAttribute('aria-pressed')]),
         bench: !!document.querySelector('.view-sow .bn'), line: txt('bnLine'), print: txt('wkPrint'), side: document.querySelector('.view-sow').scrollWidth > document.querySelector('.view-sow').clientWidth + 1,
         cells: [...document.querySelectorAll('#tkDays .tk-day')].map(b => [b.dataset.day, b.querySelector('em').textContent]), wantCells: [0, 1, 2, 3, 4, 5, 6].map(i => { const k = E.d2s(E.addDays(E.s2d(now), i)), dn = V.tasks().filter(t => t.on === k).length, op = k < today ? 0 : V.tasks().filter(t => open(t) && t.due === k).length; return [k, op ? op.toLocaleString('en-US') : dn ? '✓ ' + dn : '']; }) };""")
@@ -198,10 +199,15 @@ with sync_playwright() as pw:
     kinds = lambda h: [r[2] for r in hv[h]["rows"]]
     today0 = js("return A.today()")
     inorder = lambda rows: [r[:2] for r in rows] == sorted([r[:2] for r in rows], key=lambda r: (0 if r[0] == today0 else 1 if r[0] < today0 else 2, r[0], r[1]))
+    # the field's day is walked by work area (#758), not by kind: by day, then the plan's order of gardens, an area's jobs together
+    def byarea(rows):
+        key = lambda r: (0 if r[0] == today0 else 1 if r[0] < today0 else 2, r[0])
+        runs = [x for i, x in enumerate((r[0], r[4][1]) for r in rows) if i == 0 or x != (rows[i - 1][0], rows[i - 1][4][1])]
+        return [(*key(r), r[4][0]) for r in rows] == sorted((*key(r), r[4][0]) for r in rows) and len(runs) == len(set(runs))
     check("the week is in two lists under their own headings, Nursery first and Field after it, side by side where there is room", [h["id"] for h in tk["lists"]] == ["nursery", "field"] and hv["nursery"]["head"] == "Nursery" and hv["field"]["head"] == "Field" and tk["title"] == "This week" and tk["where"]["day"] is None
           and (hv["nursery"]["box"][0] < hv["field"]["box"][0] and hv["nursery"]["box"][1] == hv["field"]["box"][1] if WIDTH > 900 else True) and tk["mode"] == [["Day", "false"], ["Week", "true"]], tk)
     check("the nursery's list is the raising of the plant: sowing in trays and rockwool, live trays, potting up, hardening off, and nothing else", "nursery" in hv and set(kinds("nursery")) <= set(NURSERY_SOW + NURSERY_JOBS) and len(hv["nursery"]["rows"]) == hv["nursery"]["want"] and hv["nursery"]["want"] > 0 and inorder(hv["nursery"]["rows"]), hv.get("nursery"))
-    check("the field's list is planting, wherever the plant goes, with seed sown in the ground and crates moved out", "field" in hv and set(kinds("field")) <= set(FIELD_SOW + FIELD_JOBS) and len(hv["field"]["rows"]) == hv["field"]["want"] and hv["field"]["want"] > 0 and inorder(hv["field"]["rows"]), hv.get("field"))
+    check("the field's list is planting, wherever the plant goes, with seed sown in the ground and crates moved out", "field" in hv and set(kinds("field")) <= set(FIELD_SOW + FIELD_JOBS) and len(hv["field"]["rows"]) == hv["field"]["want"] and hv["field"]["want"] > 0 and byarea(hv["field"]["rows"]), hv.get("field"))
     lines = [r[3] for h in tk["lists"] for r in h["rows"]]
     check("every task still to do is in one list and only one, and each heading counts what is done of what it holds", len(lines) == hv["nursery"]["want"] + hv["field"]["want"] and len(set(lines)) == len(lines) and all(h["count"] == f"{h['ownDone']} of {h['ownDone'] + h['ownOpen']}" for h in tk["lists"]) and tk["range"] == f"{sum(h['ownOpen'] for h in tk['lists'])} to do · {tk['late']:,} late", [len(lines), [h["count"] for h in tk["lists"]], tk["range"]])
     check("nothing stands between the head and the work: no tiles, no row of kinds, no record bar, no switch of halves; a week of seven days, and the two lists", tk["gone"] == [] and tk["days"] == 7, tk["gone"])

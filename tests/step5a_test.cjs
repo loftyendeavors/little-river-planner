@@ -918,6 +918,7 @@ if (eng.planting('p0148') && eng.planting('p0155')) {
   check('#1060: a line whose halves are ticked together a day early, a day late or a week late stays one batch and takes no more cells', apart.length === 0, apart);
 }
 // ── 13c. #1063: off-day pairs from multi-tray / multi-sheet groups pack tightly from row 1 ──
+// Recorded without engine.keepTraySlots, as builds before #1048 did: such records read as they did. What the app records now is 13h.
 if (eng.planting('p0246') && eng.planting('p0239') && eng.planting('p0098') && eng.planting('p0097')) {
   const M = req(app, 'js/merge.js');
   const TM = req(app, 'js/traymap.js');
@@ -1335,6 +1336,16 @@ if (eng.planting('p0372') && eng.planting('p0373') && eng.planting('p0374')) {
     const mixed = apart([phone('p0374', 0, follow), phone('p0372', 1, follow), phone('p0373', 2, follow)]);
     check(`#1048 + #678: one variety ticked on the planned day and two on two late days sync to three trays, in any order (${how})`, !mixed.length, mixed.slice(0, 2));
   }
+}
+// ── 13h. #1048: a set of several trays sown late: what is sown stays where its row said, and what is open is laid out around it ──
+{
+  const late = require('./late_sets.cjs')(app, plan);
+  for (const [name, ok, seen] of late.named()) check(/^#/.test(name) ? '#1048, ' + name : '#1048: ' + name, ok, seen);
+  // the same random histories of every set each time; a longer search: node tests/late_sets.cjs <app> <plan> 50 <seed>, with EDITS=1 for plan edits too
+  const broken = late.sets.flatMap((set, i) => [0, 1].map(k => late.history(set, 1048000 + i * 100 + k))).filter(Boolean);
+  const edited = late.sets.map((set, i) => late.history(set, 1048050 + i * 100, { edits: true })).filter(Boolean);
+  check('#1048: the same with the plan edited between ticks (the crop\'s tray and hardening days, a planting\'s own tray, crop, bench and size, one deleted): every sowing is recorded, and nothing open is sent to sown rows', !edited.length, edited.slice(0, 3));
+  check(`#1048: random histories of ${late.sets.length} late sets (ticks, halves, Mark all done, take backs, later days, two devices joined): no sown variety moves, nothing open is sent to sown rows, and the rows told, the trays drawn and the counts agree`, late.sets.length > 1 && !broken.length, broken.slice(0, 3));
 }
 // ── 14. #675: changing nursery days never moves a planting that is already sown ──
 {
@@ -2407,6 +2418,60 @@ if (eng.planting('p0372') && eng.planting('p0373') && eng.planting('p0374')) {
   }
 }
 
+// ── 13d. #1065: a sowing recorded today stays on its day when hardening off is recorded late ──
+if (eng.planting('p0001') && eng.planting('p0002') && eng.planting('p0092')) {
+  const reload = pl => IO.unpack(JSON.parse(JSON.stringify(IO.pack(pl))));
+  const at = (pl, id) => { const e = E.create(pl, Lib); return { pl, e, p: e.planting(id), r: e.calc(e.planting(id)) }; };
+  const rec = (x, kind, date, more) => at(reload(withP(x.pl, W.record(x.e, inv0, x.p, kind, { date, ...more }, ctx()).planting)), x.p.id);
+  const on = (x, id) => at(x.pl, id);
+  const seen = x => ({ sown: iso(x.r.sow), listed: iso(x.r.plannedSow), seedDay: iso(SL.sowing(x.e, x.p).planned), job: iso(W.step(x.e, x.p, 'sow').planned), late: W.step(x.e, x.p, 'sow').late, field: iso(x.r.field) });
+  const is = (s, sown, listed, late, field) => s.sown === sown && s.listed === listed && s.seedDay === listed && s.job === listed && s.late === late && s.field === field;
+  const rows = x => { const w = x.r.sowing; return [w.rowsFrom, w.rowsTo, w.trayGroup && w.trayGroup.trays, w.trayGroup && w.trayGroup.id]; };
+
+  const both = rec(on(rec(at(plan, 'p0001'), 'sow', '2027-03-17'), 'p0002'), 'sow', '2027-03-17');
+  const before = rows(on(both, 'p0001'));
+  const hard = rec(on(both, 'p0001'), 'harden', '2027-04-12');
+  check('#1065: Marsh Spire sown Mar 17 and hardened Apr 12 goes out Apr 19, and its sowing stays on Mar 17, on time',
+    is(seen(hard), '2027-03-17', '2027-03-17', 0, '2027-04-19') && W.step(hard.e, hard.p, 'harden').late === 5, seen(hard));
+  check('#1065: it keeps rows 11 to 20 of the two trays it shares with Flint Dawn, both sown',
+    before[0] === 10 && before[1] === 20 && before[2] === 2 && JSON.stringify(rows(hard)) === JSON.stringify(before) && rows(on(hard, 'p0002'))[3] === before[3]
+      && iso(on(hard, 'p0002').r.plannedSow) === '2027-03-17', { before, after: rows(hard) });
+  const open = rec(rec(at(plan, 'p0001'), 'sow', '2027-03-17'), 'harden', '2027-04-12');
+  check('#1065: the same with Flint Dawn not yet sown: Mar 17, rows 11 to 20, one set of trays with it',
+    is(seen(open), '2027-03-17', '2027-03-17', 0, '2027-04-19') && rows(open)[0] === 10 && rows(open)[1] === 20 && rows(open)[3] === rows(on(open, 'p0002'))[3], [seen(open), rows(open)]);
+
+  const later = at(reload(withP(hard.pl, W.delay(hard.e, hard.p, 'field', '2027-04-26').planting)), 'p0001');
+  check('#1065: the field job put off afterwards moves the field day and not the sowing', is(seen(later), '2027-03-17', '2027-03-17', 0, '2027-04-26'), seen(later));
+
+  // a sowing itself recorded late keeps the day and the lateness it had before the hardening (#675)
+  const late = rec(at(plan, 'p0001'), 'sow', '2027-03-21'), was = seen(late);
+  const lateHard = rec(late, 'harden', plus(iso(late.e.hardenStart(late.r)), 5));
+  check('#1065: sown 4 days late, then hardened 5 days late: the sowing is listed where it was and still reads 4 days late',
+    was.late === 4 && is(seen(lateHard), was.sown, was.listed, 4, plus(was.field, 5)), { was, now: seen(lateHard) });
+
+  // records from before history.planned, pushed or with only the nursery days kept
+  const bare = (x, kind) => at(reload(withP(x.pl, { ...x.p, workflow: { ...x.p.workflow, history: x.p.workflow.history.map(h => { if (h.kind !== kind) return h; const { planned, traySlot, ...rest } = h; return rest; }) } })), x.p.id);
+  const oldLate = rec(bare(late, 'sow'), 'harden', plus(iso(late.e.hardenStart(late.r)), 5));
+  check('#1065: an older late sowing that pushed its planting stays on the day it was sown, still 4 days late',
+    is(seen(oldLate), '2027-03-21', '2027-03-21', 4, plus(was.field, 5)), seen(oldLate));
+  const kept = at(reload(withP(plan, { ...eng.planting('p0001'), growingDefaults: { v: 1, cropId: eng.planting('p0001').cropId, varietyId: eng.planting('p0001').varietyId || '', crop: { gh: { present: true, value: eng.calc(eng.planting('p0001')).c.gh } }, variety: null } })), 'p0001');
+  const frozen = bare(rec(kept, 'sow', '2027-03-17'), 'sow'), was2 = seen(frozen), frozenHard = rec(frozen, 'harden', '2027-04-12');
+  check('#1065: an older record with its nursery days kept stays on Mar 17 too',
+    was2.listed === '2027-03-17' && is(seen(frozenHard), '2027-03-17', '2027-03-17', was2.late, '2027-04-19'), { was2, now: seen(frozenHard) });
+
+  // taken back and recorded on another day: it is listed on the day the job stood on when it was recorded again
+  const off = at(reload(withP(hard.pl, W.takeBack(hard.e, inv0, hard.p, 'sow', ctx()).planting)), 'p0001');
+  const due = iso(W.step(off.e, off.p, 'sow').planned), again = rec(off, 'sow', '2027-03-19');
+  check('#1065: a sowing taken back and recorded on another day moves', iso(again.r.sow) === '2027-03-19' && iso(again.r.plannedSow) === due && W.step(again.e, again.p, 'sow').late === E.dayDiff(E.s2d('2027-03-19'), E.s2d(due)), { due, now: seen(again) });
+
+  // potting up put off (#189): Gable Moon, potting up April 30 put off to May 7
+  const g = at(plan, 'p0092'), put = at(reload(withP(plan, W.delay(g.e, g.p, 'potup', '2027-05-07').planting)), 'p0092');
+  const lateBoth = rec(rec(put, 'sow', '2027-04-19'), 'harden', '2027-05-27'), k = W.step(lateBoth.e, lateBoth.p, 'potup');
+  check('#189: sown and hardened late by the same days, an ended potting-up put-off does not come back',
+    lateBoth.p.date === plus(g.p.date, 6) && iso(k.planned) === '2027-05-03' && !k.delayedFrom, [lateBoth.p.date, iso(k.planned), k.delayedFrom]);
+  const never = rec(put, 'harden', '2027-05-24'), listed = iso(W.step(never.e, never.p, 'potup').planned);
+  check('#189: with the sowing never recorded, the benches pot up on the day Tasks shows', listed === '2027-05-07' && iso(never.e.potUpDate(never.r)) === listed, [listed, iso(never.e.potUpDate(never.r))]);
+}
 // ── 13e. #1065 (engine-only part): late hardening off keeps an old sowing record on its recorded sowing day and shared tray group ──
 if (eng.planting('p0001') && eng.planting('p0002') && eng.planting('p0097') && eng.planting('p0128')) {
   const reload = pl => IO.unpack(JSON.parse(JSON.stringify(IO.pack(pl))));

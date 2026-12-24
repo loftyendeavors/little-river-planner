@@ -100,7 +100,7 @@
       if (!s || !(s.unit === 'seeds' || s.unit === 'g') || (s.failed && !s.done)) continue;   // a planting marked failed is listed only for what was recorded
       const r = s.r, planned = s.planned;
       if (r.b.active === false || r.g.active === false || !E.validDate(planned)) continue;
-      const w = r.sowing, kind = r.rack ? 'live' : s.kind !== 'sow' ? 'direct' : r.tw ? 'rockwool' : 'plugs', iso = E.d2s(planned);
+      const w = eng.sowingAsOf(p, now), kind = r.rack ? 'live' : s.kind !== 'sow' ? 'direct' : r.tw ? 'rockwool' : 'plugs', iso = E.d2s(planned);
       // a batch is known by its first planting, so the line keeps its name when recording it changes the batch's own dates
       const key = kind === 'live' ? 'live:' + p.id : kind === 'direct' ? ['direct', s.key, iso, r.g.id].join('|') : w ? 'batch:' + (w.memberIds || [p.id])[0] + '|' + iso : 'own:' + p.id;
       let line = lines.get(key);
@@ -143,7 +143,7 @@
     const byG = new Map();
     for (const line of list) {
       const g = groupOf(line);
-      if (!g) continue;
+      if (!g || g.set) continue;   // a kept set is laid out for today already (engine.sowingAsOf)
       if (!byG.has(g)) byG.set(g, []);
       byG.get(g).push(line);
     }
@@ -390,8 +390,34 @@
     const out = [...figures().list.filter(seen).map(l => make(l, l.kind, true)), ...jobs().filter(l => (!l.passed || l.skipped) && seen(l)).map(l => make(l, l.section, false))];
     // by day, then by kind; within a kind the lists' own order stands, which keeps sowings that share trays together
     out.forEach((t, i) => { t.at = i; });
-    out.sort((a, b) => a.due.localeCompare(b.due) || ORDER.indexOf(a.id) - ORDER.indexOf(b.id) || a.at - b.at);
-    taskCache.set(eng, out);
+    out.sort((a, b) => a.due.localeCompare(b.due) || (a.half === 'field' && b.half === 'field' ? byGround(a, b) : 0) || ORDER.indexOf(a.id) - ORDER.indexOf(b.id) || a.at - b.at);
+    // a bed is pulled out before it is planted again, whatever its place in the area
+    const fixed = [];
+    for (let i = 0, j = 0; i < out.length; i = j) {
+      while (j < out.length && sameArea(out[i], out[j])) j++;
+      fixed.push(...(out[i].half === 'field' ? groundFirst(out.slice(i, j)) : out.slice(i, j)));
+      if (j === i) fixed.push(out[j++]);
+    }
+    taskCache.set(eng, fixed);
+    return fixed;
+  }
+  // ── field work, by where it is (#758) ──
+  const natural = (a, b) => String(a).localeCompare(String(b), undefined, { numeric: true });
+  const areaOf = t => t.line.garden || (shownMembers(t.line)[0] || t.line.members[0]).r.g;
+  const sameArea = (a, b) => a.half === 'field' && b.half === 'field' && a.due === b.due && areaOf(a).id === areaOf(b).id;
+  const firstBed = t => shownMembers(t.line).map(m => String(m.r.b.bed)).sort(natural)[0] || '';
+  /** The plan's own order of gardens, then the beds of one in natural order: Tower 9 before Tower 10. */
+  function byGround(a, b) {
+    const g = areaOf(a), k = areaOf(b);
+    return (g.order || 0) - (k.order || 0) || natural(g.name, k.name) || natural(g.id, k.id) || natural(firstBed(a), firstBed(b));
+  }
+  function groundFirst(list) {
+    const out = [], beds = t => shownMembers(t.line).map(m => m.r.b.id);
+    for (const t of list) {
+      const mine = t.id === 'out' ? new Set(beds(t)) : null;
+      const at = mine ? out.findIndex(x => x.id !== 'out' && beds(x).some(b => mine.has(b))) : -1;
+      out.splice(at < 0 ? out.length : at, 0, t);
+    }
     return out;
   }
   const byKey = key => tasks().find(t => t.key === key) || null;
@@ -758,12 +784,89 @@
   const tally = rows => { const f = fillFigures(rows); return [jobCount(rows.length), f && f.trays ? plural(f.trays, 'tray') : '', f && f.sheets ? plural(f.sheets, 'rockwool sheet') : ''].filter(Boolean).join(' · '); };
   /** "Mark all done" on Late and on Today, once a group has three tasks or more. Late ones are asked one day for all of them. */
   const ALL_FROM = 3;
-  const allButton = (rows, all) => all && rows.length >= ALL_FROM && rows.every(isOpen)
+  // field jobs have no "Mark all done": each work area has a named button of its own (areaRows)
+  const allButton = (rows, all) => all && rows.length >= ALL_FROM && rows.every(t => isOpen(t) && t.half !== 'field')
     ? h('button.tk-all', { type: 'button', dataset: { act: 'all', keys: JSON.stringify(rows.map(t => t.key)), hook: 'tasks-mark-all' } }, 'Mark all done') : null;
   function group(label, cls, rows, stock, now, all, bare) {
     if (!rows.length) return null;
-    const kids = [label ? h('div.tk-sec' + (cls ? '.' + cls : ''), h('span.tk-sec-name', label), h('span.tk-sec-n', bare ? jobCount(rows.length) : tally(rows)), allButton(rows, all)) : h('div.tk-lead'), withShares(rows, stock, now)];
+    const kids = [label ? h('div.tk-sec' + (cls ? '.' + cls : ''), h('span.tk-sec-name', label), h('span.tk-sec-n', bare ? jobCount(rows.length) : tally(rows)), allButton(rows, all)) : h('div.tk-lead'), all ? listRows(rows, stock, now) : withShares(rows, stock, now)];
     return onNursery() ? h('div.tk-day-jobs', kids) : kids;   // a day stays whole where the days stand in two columns
+  }
+  const AREA_VERB = { direct: 'Sow', plant: 'Plant', move: 'Move out', out: 'Pull out' };
+  /** What a count of ground is called: towers, containers, beds, or places where it is more than one of them. */
+  const groundKind = r => (r.tw ? 'tower' : r.ct ? 'container' : 'bed');
+  const groundWord = (kinds, n) => { const one = new Set(kinds).size === 1 ? kinds[0] : 'place'; return `${num(n)} ${one}${n === 1 ? '' : 's'}`; };
+  /**
+   * Today's and Late's field rows under a line for each day's work area, with a button for the jobs of one kind there that are
+   * free to do, two or more of them. A job whose bed is not free is never in it: it keeps its warning and is ticked by itself.
+   */
+  function areaRows(rows, stock, now) {
+    const runs = [];
+    for (const t of rows) {
+      const last = runs[runs.length - 1];
+      if (last && sameArea(last[0], t)) last.push(t); else runs.push([t]);
+    }
+    let any = false;
+    const out = runs.map(run => {
+      const kinds = [...new Set(run.map(t => t.id))];
+      const buttons = kinds.map(id => {
+        const free = run.filter(t => t.id === id && !bedText(t));
+        if (free.length < 2) return null;
+        const jobs = free.flatMap(t => t.line.open.map(m => {
+          const kind = t.sow ? m.s.kind : t.line.kind, word = groundKind(m.r), bed = String(m.r.b.bed).replace(/^(bed|tower|container)s?\s+/i, '');
+          return { id: m.p.id, kind, ground: m.r.b.id, word, name: `${cap(word)} ${bed}`, due: t.due };
+        }));
+        const grounds = new Map(jobs.map(j => [j.ground, j.word]));
+        any = true;
+        return h('button.tk-all', { type: 'button', dataset: { act: 'area', jobs: JSON.stringify(jobs), hook: 'tasks-area-all' } },
+          `${kinds.length > 1 ? AREA_VERB[id] : 'Finish'} ${groundWord([...grounds.values()], grounds.size)}`);
+      });
+      return { run, buttons };
+    });
+    if (!any) return withShares(rows, stock, now);
+    return out.map(({ run, buttons }) => [h('div.tk-area', { dataset: { hook: 'tasks-area' } },
+      h('span.tk-area-name', areaOf(run[0]).name, run[0].due < now ? h('i', ` · ${shortDay(run[0].due)}`) : null), buttons), withShares(run, stock, now)]);
+  }
+  /** The rows of a group or of Late: field work by its areas, everything else as it was. */
+  const listRows = (rows, stock, now) => (rows.length && rows.every(t => t.half === 'field' && isOpen(t)) ? areaRows(rows, stock, now) : withShares(rows, stock, now));
+  const andList = list => (list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`);
+  /**
+   * The jobs a button named, looked up again as the plan stands now (another device may have changed it): those still open and
+   * free are recorded, and each one left out is said with why.
+   */
+  function stillFree(drawn) {
+    const eng = App.state.engine, open = new Map(), keep = [], left = [];
+    for (const t of tasks()) if (t.half === 'field' && isOpen(t)) for (const i of t.items()) open.set(`${i.id}|${i.kind}`, t);
+    for (const j of drawn) {
+      const t = open.get(`${j.id}|${j.kind}`), p = eng.planting(j.id);
+      const why = t ? (t.due !== j.due ? ['was put off', 'were put off'] : bedText(t) ? ['has its bed taken now', 'have their beds taken now'] : null)
+        : !p ? ['was removed from the plan', 'were removed from the plan']
+          : SL.doneDate(p, j.kind) ? ['was already recorded', 'were already recorded']
+            : Week.skipOf(p, j.kind) ? ['was skipped', 'were skipped'] : ['is no longer on the list', 'are no longer on the list'];
+      if (why) left.push({ ...j, why }); else keep.push({ ...j, key: t.key, plants: t.line.open.find(m => m.p.id === j.id).r.plants || 0 });
+    }
+    return { keep, left };
+  }
+  const leftText = left => {
+    const by = new Map();
+    for (const j of left) { if (!by.has(j.why[0])) by.set(j.why[0], { why: j.why, names: new Set() }); by.get(j.why[0]).names.add(j.name); }
+    return [...by.values()].map(x => `${andList([...x.names])} ${x.why[x.names.size === 1 ? 0 : 1]}.`).join(' ');
+  };
+  /** "8 towers done, 288 plants", or "7 of 8 towers done, 252 plants. Tower 12 was already recorded." */
+  function areaHead(drawn, keep, left, done) {
+    const normKind = k => (k === 'out' ? 'flip' : k), did = new Set(done.done.map(r => `${r.id}|${normKind(r.kind)}`));
+    const not = new Set([...left, ...keep.filter(j => !did.has(`${j.id}|${normKind(j.kind)}`))].map(j => j.ground));
+    const all = new Map(drawn.map(j => [j.ground, j.word])), n = all.size - not.size, plants = keep.filter(j => did.has(`${j.id}|${normKind(j.kind)}`)).reduce((sum, j) => sum + j.plants, 0);
+    return `${n < all.size ? `${num(n)} of ` : ''}${groundWord([...all.values()], all.size)} done${plants ? `, ${plural(plants, 'plant')}` : ''}${left.length ? `. ${leftText(left)}` : ''}`;
+  }
+  /** A press on an area's button: recorded at once; late work is asked its day first, as a late tick is. */
+  function finishArea(drawn) {
+    const { keep, left } = stillFree(drawn), now = App.today();
+    if (!keep.length) { UI.toast(`Nothing recorded. ${leftText(left)}`); render(); return; }
+    const keys = [...new Set(keep.map(j => j.key))];
+    if (seedWaiting(keys.map(byKey))) return;
+    if (keep.some(j => j.due < now)) { openPop('all', null, null, keys); ui.pop.area = drawn; return; }
+    ui.open = null; ui.adjust = null; finishAll(keys, now, false, drawn);
   }
   const groupTrays = (g, list) => (root.LRFTrayMap ? root.LRFTrayMap.groupTrays(g, list) : whole(g.trays));
   /** The line above sowings that share trays: how many trays remain, and how they are filled. Each row then says its own tray and rows. */
@@ -854,7 +957,7 @@
         h('button.tk-late-btn', { type: 'button', 'aria-expanded': String(open), dataset: { act: 'late', half: id, hook: 'tasks-late' } },
           h('span.tk-sec-name', 'Late'), h('span.tk-sec-n', lateFigures(rows)), CHEV()),
         open ? allButton(rows, true) : null),
-      open ? h('div.tk-late-rows' + (lateArrive === id ? '.arrive' : ''), { dataset: { hook: 'tasks-late-rows' } }, withShares(rows, stock, now)) : null);
+      open ? h('div.tk-late-rows' + (lateArrive === id ? '.arrive' : ''), { dataset: { hook: 'tasks-late-rows' } }, listRows(rows, stock, now)) : null);
   }
   /**
    * What today holds for a half, decided in this one place from every task of it due today, wherever and whenever it was recorded
@@ -1262,12 +1365,16 @@
   /** The box "The later jobs were done that day too" is offered where a planting in these rows has its sowing and a later job. */
   const sowingAndLater = rows => { const sown = new Set(rows.filter(t => t.sow).flatMap(t => t.items().map(i => i.id))); return rows.some(t => !t.sow && t.items().some(i => sown.has(i.id))); };
   /** "Mark all done": the tasks of one group recorded on one day, as one step with Undo, and what that did said once. */
-  function finishAll(keys, date, together) {
+  function finishAll(keys, date, together, drawn) {
     // "each": every task on the day it was due, so that nothing moves; otherwise all of them on the one day chosen
-    const each = date === 'each', list = keys.map(byKey).filter(t => t && isOpen(t)), items = list.flatMap(t => t.items().map(i => (each ? { ...i, date: t.due } : i)));
+    // `drawn`: an area button's jobs, looked up again; only those still open and free are recorded
+    const area = drawn ? stillFree(drawn) : null, wanted = area && new Set(area.keep.map(j => `${j.id}|${j.kind}`));
+    const each = date === 'each', list = (area ? [...new Set(area.keep.map(j => j.key))] : keys).map(byKey).filter(t => t && isOpen(t));
+    const itemsOf = t => t.items().filter(i => !wanted || wanted.has(`${i.id}|${i.kind}`));
+    const items = list.flatMap(t => itemsOf(t).map(i => (each ? { ...i, date: t.due } : i)));
     if (each) date = App.today();
-    if (!items.length) return;
-    const taskItems = list.map(t => ({ t, items: t.items() }));
+    if (!items.length) { if (area) UI.toast(`Nothing recorded. ${leftText(area.left)}`); return; }
+    const taskItems = list.map(t => ({ t, items: itemsOf(t) }));
     const now = App.today(), before = where(items.map(i => i.id)), ids = [...new Set(items.map(i => i.id))], was = groundPairs(ids), closes = closesSowings(items.map(i => ({ ...i, date: i.date || date })));
     const done = App.recordWork(items, { date, follow: true, together });
     if (!done) return;
@@ -1276,7 +1383,7 @@
     const succeeded = taskItems.filter(x => x.items.some(i => doneSet.has(`${i.id}|${normKind(i.kind)}`)));
     const count = succeeded.length || done.done.length;
     const allSowings = succeeded.length > 0 && succeeded.every(x => x.t.sow);
-    const head = done.waiting.length
+    const head = area ? areaHead(drawn, area.keep, area.left, done) : done.waiting.length
       ? `${plural(count, allSowings ? 'sowing' : 'task')} ${date === now ? 'today' : shortDay(date)} · ${waitingText(done.waiting)}`
       : allSowings && !each
         ? `${plural(count, 'sowing')} completed${date === now ? '' : ' ' + shortDay(date)}`
@@ -1284,7 +1391,7 @@
     const moved = movedText(before, list.every(t => t.id === 'plant' || t.id === 'direct')), said = closes.after(), sown = said.n;
     UI.toast([head, groundText(was, ids, done.overlaps),
       seedSummaryText(done.seedSummary, null),
-      said.text, ...moved, !moved.length && !sown ? 'nothing else moves' : '',
+      said.text, ...moved, !moved.length && !sown && !area ? 'nothing else moves' : '',
       done.held ? `${plural(done.held, 'planting')} would have left ${App.planYear()} and stayed where ${done.held === 1 ? 'it was' : 'they were'}` : '',
       done.failed.length ? `${plural(done.failed.length, 'planting')} left as ${done.failed.length === 1 ? 'it was' : 'they were'}: ${done.failed[0].why}` : '',
       done.planOfRecord ? 'the plan as it stood is kept under Snapshots as the plan of record' : ''].filter(Boolean).join(' · '), withReviewStock(said.actions, done.seedSummary));
@@ -1376,7 +1483,8 @@
     ui.pop = { mode, back, bench, key: t ? t.key : null, keys: keys || null, due: t ? t.due : null, seedQty: seedQty == null ? null : seedQty, seedIds: seedQty == null ? null : openIds(t), y: view.getFullYear(), m: view.getMonth(), anchor: anchor || null,
       lo: mode === 'go' ? '0000-01-01' : mode === 'delay' ? (now > first ? now : first) : mode === 'all' ? plus(earliest, -120) : t ? plus(t.due, -120) : now, hi: mode === 'go' ? '9999-12-31' : mode === 'delay' ? last : now };
     render(); drawPop(); placePop();
-    const go = $('tkPop').querySelector('.tk-quick button, .tk-menu button, .tk-cell:not([disabled])');
+    // where no day works the focus goes to the way on, not to a day whose own hint would take that line's place
+    const go = (ui.pop.offer && ui.pop.offer.none && $('tkPop').querySelector('[data-schedule]')) || $('tkPop').querySelector('.tk-quick button, .tk-menu button, .tk-cell:not([disabled])');
     if (go) go.focus({ preventScroll: true });
   }
   function closePop() {
@@ -1431,7 +1539,7 @@
     }
     const pop = $('tkPop');
     const active = document.activeElement && pop.contains(document.activeElement) ? document.activeElement : null;
-    const attrs = ['pick', 'month', 'ahead', 'more', 'close', 'also', 'fit', 'review'];
+    const attrs = ['pick', 'month', 'ahead', 'more', 'close', 'also', 'fit', 'review', 'save', 'schedule'];
     const heldAttr = active && active.dataset ? attrs.find(k => active.dataset[k] != null) : null;
     const heldVal = heldAttr ? active.dataset[heldAttr] : null;
     drawPop();
@@ -1441,6 +1549,138 @@
       const same = pop.querySelector(`[data-${heldAttr}="${CSS.escape(heldVal)}"]`);
       if (same && !same.disabled) same.focus({ preventScroll: true });
     }
+  }
+  // ── a delay's days, asked of the save before one is pressed (#759) ──
+  /** The open calendar, with its answers dropped when the plan has changed under it. */
+  function asked() {
+    const p = ui.pop;
+    if (p.seen !== App.state.engine) { p.seen = App.state.engine; p.fits = new Map(); p.offer = null; }
+    return p;
+  }
+  /** What putting a task off to day k would meet (App.delayCheck: nothing written). Worked out when asked, kept while the plan is the same. */
+  function fitOf(t, k) {
+    const p = asked();
+    let f = p.fits.get(k);
+    if (!f) p.fits.set(k, f = App.delayCheck(t.items(), k));
+    return f;
+  }
+  /** Why a day is refused, in one line: the crop in the way and the day it has the ground, else the save's own words. */
+  function whyNot(t, f, it) {
+    const no = f.no;
+    if (!no || no.kind !== 'overlap' || !no.other) return f.why.replace(/\.$/, '');
+    const eng = f.engine, o = no.other, r = eng.calc(o), from = eng.occupancyFrom(o, r), through = eng.occupancyThrough(o, r), name = eng.crop(o.cropId).name;
+    const s = /[^s]s$/i.test(name), held = eng.bedOf(o.bedId), bed = t.items().length > 1 ? App.bedLabel(held, eng) : it ? 'it' : eng.isTower(held) ? 'this tower' : 'this bed';
+    if (from > eng.occupancyFrom(no.p, no.r)) return `${name} ${s ? 'need' : 'needs'} ${bed} ${day(from)}`;
+    return `${name} ${s ? 'hold' : 'holds'} ${bed} ${through === Infinity ? 'all season' : `until ${day(through)}`}`;
+  }
+  /**
+   * A day worth offering by name: the save takes it for the whole row, nothing else is booked in that ground then (the save lets
+   * a double booking already in the plan stay), a harvest is left, and it raises no new field-day warning.
+   */
+  function goodDay(t, f) {
+    if (!f.ok || f.failed.length) return false;
+    const field = (eng, p, r) => eng.warnings(p, r).some(w => w.k === 'field');
+    return t.items().every(i => {
+      const was = App.state.engine.planting(i.id), a = was && App.state.engine.calc(was), p = f.engine.planting(i.id), r = p && f.engine.calc(p);
+      return !a || !r || (!f.engine.conflicts(p, r).length && !(a.harvestDays > 0 && !(r.harvestDays > 0)) && !(field(f.engine, p, r) && !field(App.state.engine, was, a)));
+    });
+  }
+  /**
+   * What the Delay calendar offers: `quick` the one press at its head, never one that would be refused; `blocked` the refusal of
+   * the usual one, where it is refused; `first` that the offer is the first later day that works; `none` that no day does; `shut`
+   * that the save takes no day at all, so no calendar is drawn.
+   */
+  function offerFor(t, usual) {
+    const p = asked();
+    if (p.offer) return p.offer;
+    const out = { quick: usual || null, blocked: null, first: false, none: false, shut: false };
+    const f = usual && fitOf(t, usual[0]);
+    if (f && !f.ok) {
+      out.blocked = f; out.quick = null;
+      const days = [];
+      for (let k = p.lo; k <= p.hi; k = plus(k, 1)) if (k !== t.due) days.push(k);
+      const k = days.find(x => x > usual[0] && goodDay(t, fitOf(t, x)));
+      if (k) { out.quick = [k, 'first day it fits']; out.first = true; }
+      else if (f.no && !days.some(x => goodDay(t, fitOf(t, x)))) {
+        out.none = true;
+        // a day refused for another reason (potting up's order) has its own answer on the calendar, which stays
+        out.shut = days.every(x => { const g = fitOf(t, x); return !g.ok && !!g.no; });
+      }
+    }
+    return (p.offer = out);
+  }
+  /** For a day that fits: what it does to the season, from the forecast's own figures. '' where no amount changes. */
+  function seasonText(t, f) {
+    const F = root.LRFForecast, read = eng => {
+      const own = (eng.plan.lrfNext && eng.plan.lrfNext.groups) || null, sums = new Map();
+      let first = null, none = null;
+      for (const i of t.items()) {
+        const p = eng.planting(i.id), r = p && eng.calc(p), y = r && eng.yieldOf(p, r);
+        if (!y || !y.set) continue;
+        const group = F.groupOf(r.c, y.unit, own), key = `${y.unit}|${group}`, sum = sums.get(key) || { units: 0, unit: y.unit, group };
+        sum.units += y.units;
+        sums.set(key, sum);
+        if (!(r.harvestDays > 0)) none = r.frostCut ? `frost ${day(r.frostCut.day)}` : `harvest ends ${day(r.last)}`;
+        else if (!first || r.first < first) first = r.first;
+      }
+      return { sums, first, none };
+    };
+    const a = read(App.state.engine), b = read(f.engine), said = [];
+    for (const [key, was] of a.sums) {
+      const now = b.sums.get(key), diff = (now ? now.units : 0) - was.units;
+      if (F.shown(Math.abs(diff)) > 0) said.push(`${F.amount(Math.abs(diff), was.unit, was.group)} ${diff < 0 ? 'less' : 'more'}`);
+    }
+    if (!said.length) return '';
+    const head = !b.first ? `No harvest (${b.none})` : a.first && +a.first !== +b.first ? `First pick ${day(b.first)}` : '';
+    const amounts = `about ${said.join(' and ')} this season`;
+    return head ? `${head}, ${amounts}` : amounts[0].toUpperCase() + amounts.slice(1);
+  }
+  /**
+   * For a day the save takes only because a double booking already in the plan may stay while it does not grow: what still has
+   * the ground, and that saving leaves it so. '' where the moved ground is clear, or the delay moves no ground.
+   */
+  function twiceText(t, f) {
+    const now = App.state.engine, eng = f.engine;
+    for (const i of t.items()) {
+      const was = now.planting(i.id), a = was && now.calc(was), p = eng.planting(i.id), r = p && eng.calc(p);
+      if (!a || !r || +now.occupancyFrom(was, a) === +eng.occupancyFrom(p, r) && +now.occupancyThrough(was, a) === +eng.occupancyThrough(p, r)) continue;
+      const o = eng.conflicts(p, r)[0];
+      if (!o) continue;
+      const held = eng.bedOf(p.bedId), bed = t.items().length > 1 ? App.bedLabel(held, eng) : eng.isTower(held) ? 'this tower' : 'this bed';
+      const name = o.rest ? '' : eng.crop(o.p.cropId).name, s = /[^s]s$/i.test(name), till = o.through === Infinity ? 'all season' : `until ${day(o.through)}`;
+      const who = o.rest ? `${bed[0].toUpperCase()}${bed.slice(1)} rests ${till}`
+        : o.from > eng.occupancyFrom(p, r) ? `${name} ${s ? 'go' : 'goes'} in ${bed} ${day(o.from)}` : `${name} ${s ? 'are' : 'is'} in ${bed} ${till}`;
+      return `${who}. Saving leaves it booked twice.`;
+    }
+    return '';
+  }
+  /** What is said of a day the save takes before it is saved, with its own button; '' saves on the press. */
+  const beforeSave = (t, f) => [twiceText(t, f), seasonText(t, f)].filter(Boolean).join(' ');
+  /** The calendar's resting line for a delay: why the day pressed or the usual day cannot be, or what the pressed day does. */
+  function delayRest(t) {
+    const p = ui.pop;
+    if (p.ask) return beforeSave(t, fitOf(t, p.ask));
+    if (p.over) return whyNot(t, fitOf(t, p.over));
+    const o = p.offer;
+    if (!o || !o.blocked) return 'Pick the day you mean to do it.';
+    // after "in this bed:" the crop in the way is named mid-sentence and the bed is "it"
+    const why = whyNot(t, o.blocked, o.none), ground = o.blocked.no && o.blocked.no.other;
+    return o.none ? `No date works in this ${o.blocked.engine && o.blocked.no && o.blocked.engine.isTower(o.blocked.engine.bedOf(o.blocked.no.p.bedId)) ? 'tower' : 'bed'}: ${ground ? why[0].toLowerCase() + why.slice(1) : why}.` : `${why}.`;
+  }
+  /** Close the calendar and show the planting in the way of its delay on the Timeline, at the day asked. */
+  function reviewSchedule() {
+    const p = ui.pop, t = byKey(p.key), k = p.over || t.due, f = p.over ? fitOf(t, k) : p.offer && p.offer.blocked;
+    const id = (f && f.no && f.no.p.id) || t.items()[0].id;
+    closePop();
+    App.setDate(d(k));
+    if (isPhone()) leavePhone();   // the Timeline is a page of the full planner, as Seeds is (openStock)
+    App.setView('timeline');
+    App.select({ type: 'planting', id });
+    root.LRFTimeline.reveal(id);
+    requestAnimationFrame(() => {
+      const scroll = $('tlScroll');
+      if (scroll) scroll.scrollLeft = Math.max(0, E.dayDiff(d(k), new Date(App.planYear(), 0, 1)) * root.LRFTimeline.scale() - scroll.clientWidth / 3);
+    });
   }
   /** What a day would mean, said before it is chosen. */
   function dayHint(k) {
@@ -1470,6 +1710,10 @@
     }
     const past = p.mode === 'delay' && t ? Week.pastPotUp(App.state.engine, t.items(), k) : null;
     if (past) return [head, ` · ${Week.pastText(past)}`];
+    // the offered first day keeps the reason on screen: it has the focus as the calendar opens
+    if (p.mode === 'delay' && p.offer && p.offer.first && p.offer.quick[0] === k) return delayRest(t);
+    if (p.mode === 'delay' && t && !fitOf(t, k).ok) return [head, ` · ${whyNot(t, fitOf(t, k))}`];
+    if (p.mode === 'delay' && t && twiceText(t, fitOf(t, k))) return [head, ` · ${twiceText(t, fitOf(t, k))}`];
     if (p.mode === 'delay') return [head, ` · ${off ? `${days(Math.abs(off))} ${off > 0 ? 'later' : 'sooner'}` : 'where it is now'} · ${t.line.members.some(m => Week.MOVES.includes(t.sow ? m.s.kind : t.line.kind)) ? 'what follows it moves as many days' : 'nothing else moves'}`];
     if (t && t.id === 'out') {
       const dropText = off < 0 ? outDrop(t.items(), k) : '';
@@ -1486,10 +1730,10 @@
     const p = ui.pop, t = p.key ? byKey(p.key) : null;
     if (p.bench) return 'Pick any day to see its benches.';
     if (p.mode === 'go') return ui.day ? 'Pick any day to see what it holds.' : 'Pick any day to see its week.';
-    if (p.mode === 'delay' && t && t.id === 'out') return 'Pick the new last picking day.';
+    if (p.mode === 'delay' && t && t.id === 'out' && !p.over && !p.ask && !(p.offer && p.offer.blocked)) return 'Pick the new last picking day.';
     const past = pastChosen();
     if (past) return Week.pastText(past);
-    if (p.mode === 'delay') return 'Pick the day you mean to do it.';
+    if (p.mode === 'delay') return delayRest(t);
     // where Today would leave a job open, that is said as soon as the calendar opens: a phone has no hover
     if (p.mode === 'all' && App.previewWork(p.keys.map(byKey).filter(Boolean).flatMap(x => x.items()), { date: App.today(), follow: true }, { impact: false }).waiting.length) return dayHint(App.today());
     if (p.mode === 'all') { const sown = sownWith(p.keys.map(byKey).filter(Boolean).flatMap(x => x.items())).length; return 'One day for all of them, or each on the day it was due. A sowing or hardening off recorded after its day moves planting out, and the harvest, by as many days.' + (sown ? ` Whichever day: ${sownText(sown, true)}.` : ''); }
@@ -1573,42 +1817,52 @@
     if (p.mode === 'all' && !p.keys.map(byKey).some(x => x && isOpen(x))) { closePop(); return; }
     const inRange = k => k >= p.lo && k <= p.hi && !(p.mode === 'delay' && k === t.due);
     // put off from where the task stands: from today for one due today or late, from its own day for one planned later
-    const quick = p.mode === 'delay' ? (t.due > now ? [[plus(t.due, 1), 'A day later'], [plus(t.due, 7), 'A week later']] : [[plus(now, 1), 'Tomorrow'], [plus(T.monday(now), 7), 'Next week']]).find(q => inRange(q[0])) : [now, 'Today'];
+    const usual = p.mode === 'delay' ? (t.due > now ? [[plus(t.due, 1), 'A day later'], [plus(t.due, 7), 'A week later']] : [[plus(now, 1), 'Tomorrow'], [plus(T.monday(now), 7), 'Next week']]).find(q => inRange(q[0])) : [now, 'Today'];
+    const offer = p.mode === 'delay' ? offerFor(t, usual) : null, quick = offer ? offer.quick : usual;
     const first = new Date(p.y, p.m, 1), blanks = (first.getDay() + 6) % 7, n = new Date(p.y, p.m + 1, 0).getDate(), cells = [];
     const busy = p.mode === 'go' ? new Set(tasks().flatMap(x => (isOpen(x) ? (ui.shown.earlier || !isEarlier(x, now) ? [x.due < now ? now : x.due] : []) : x.on ? [x.on] : []))) : null;
     for (let b = 0; b < blanks; b++) cells.push(h('i'));
     for (let i = 1; i <= n; i++) {
       const k = E.d2s(new Date(p.y, p.m, i)), ok = inRange(k), due = p.mode === 'done' && !!t && k === t.due, cur = p.mode === 'delay' && k === t.due;
-      cells.push(h('button.tk-cell' + (k === now ? '.now' : '') + (due ? '.due' : '') + (cur ? '.cur' : '') + (p.mode === 'go' && k === (p.bench ? E.d2s(App.state.date) : ui.day) ? '.sel' : '') + (busy && busy.has(k) ? '.has' : ''),
+      cells.push(h('button.tk-cell' + (k === now ? '.now' : '') + (due ? '.due' : '') + (cur ? '.cur' : '') + (p.mode === 'go' && k === (p.bench ? E.d2s(App.state.date) : ui.day) || k === p.ask || k === p.over ? '.sel' : '') + (busy && busy.has(k) ? '.has' : ''),
         { type: 'button', disabled: !ok, dataset: ok ? { pick: k } : {}, 'aria-label': `${shortDay(k)}${due ? ', the day it was due' : cur ? ', where it is now' : k === now ? ', today' : ''}` }, String(i)));
     }
     const lastOfPrev = E.d2s(new Date(p.y, p.m, 0)), firstOfNext = E.d2s(new Date(p.y, p.m + 1, 1)), eachSown = p.mode === 'all' ? sownWith(p.keys.map(byKey).filter(Boolean).flatMap(x => x.items())).length : 0;
     const tie = p.mode === 'all' && sowingAndLater(p.keys.map(byKey).filter(x => x && isOpen(x)));
     if (!tie) p.together = false;
-    if (p.over && !pastChosen()) p.over = null;   // the plan changed under the calendar: the day fits now
+    // the plan changed under the calendar: the day pressed fits now, or no longer does
+    if (p.over && !pastChosen() && (p.mode !== 'delay' || fitOf(t, p.over).ok)) p.over = null;
+    if (p.ask && !(fitOf(t, p.ask).ok && beforeSave(t, fitOf(t, p.ask)))) { p.over = fitOf(t, p.ask).ok ? null : p.ask; p.ask = null; }
+    const shut = !!offer && offer.shut;
+    // why a day cannot be, with the two ways on: the Timeline at this bed, and nothing moved by itself
+    const stuck = !!offer && !pastChosen() && !p.ask && (!!p.over || !!offer.blocked && !!offer.blocked.no);
     const popTitle = p.mode === 'go' ? 'Go to a day' : p.mode === 'delay' ? (t && t.id === 'out' ? 'Keep picking until' : 'Delay it to') : p.mode === 'all' ? 'When were they done?' : 'When was it done?';
     const popSub = t ? `${t.title} · ${t.id === 'out' ? outPlace(t.line) : t.line.name}${seedNote}` : p.mode === 'all' ? `${plural(p.keys.length, 'task')}, all marked done on one day` : 'A dot marks a day with tasks';
     clear(pop);
     add(pop, h('span.tk-grab', { 'aria-hidden': 'true' }),
       h('div.tk-pophead', h('div', h('strong', popTitle), h('small', popSub)),
         h('button.tk-x', { type: 'button', 'aria-label': 'Close', dataset: { close: '1' } }, '×')),
-      quick ? h('div.tk-quick', h('button', { type: 'button', dataset: { pick: quick[0], hook: 'tasks-quick' } }, quick[1], h('small', shortDay(quick[0])))) : null,
+      quick ? h('div.tk-quick', h('button', { type: 'button', dataset: { pick: quick[0], hook: 'tasks-quick' }, 'aria-describedby': offer && offer.first ? 'tkHint' : null },
+        offer && offer.first ? [`${shortDay(quick[0])}, ${quick[1]}`] : [quick[1], h('small', shortDay(quick[0]))])) : null,
       p.mode === 'all' ? h('div.tk-quick.each', h('button', { type: 'button', dataset: { pick: 'each', hook: 'tasks-mark-all-each' }, title: 'Each recorded on the day it was due: nothing moves' }, 'Each on the day it was due', h('small', eachSown ? `nothing moves · ${plural(eachSown, 'sowing')} ${eachSown === 1 ? 'counts' : 'count'} as done` : 'nothing moves'))) : null,
       tie ? h('label.tk-also', h('input', { type: 'checkbox', checked: p.together, dataset: { also: '1', hook: 'tasks-mark-all-together' } }), 'The later jobs were done that day too') : null,
-      h('div.tk-calhead', h('b', `${MONTH[p.m]} ${p.y}`), h('button', { type: 'button', 'aria-label': 'The month before', disabled: lastOfPrev < p.lo, dataset: { month: '-1' } }, '‹'), h('button', { type: 'button', 'aria-label': 'The month after', disabled: firstOfNext > p.hi, dataset: { month: '1' } }, '›')),
-      h('div.tk-cal', ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(x => h('span', { 'aria-hidden': 'true' }, x)), cells),
-      h('p.tk-hint', { id: 'tkHint', role: 'status' }, restHint()), pastActions());
+      shut ? null : h('div.tk-calhead', h('b', `${MONTH[p.m]} ${p.y}`), h('button', { type: 'button', 'aria-label': 'The month before', disabled: lastOfPrev < p.lo, dataset: { month: '-1' } }, '‹'), h('button', { type: 'button', 'aria-label': 'The month after', disabled: firstOfNext > p.hi, dataset: { month: '1' } }, '›')),
+      shut ? null : h('div.tk-cal', ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(x => h('span', { 'aria-hidden': 'true' }, x)), cells),
+      h('p.tk-hint', { id: 'tkHint', role: 'status' }, restHint()), pastActions(),
+      p.ask ? h('div.tk-quick', h('button', { type: 'button', dataset: { save: p.ask, hook: 'tasks-delay-save' }, 'aria-describedby': 'tkHint' }, `${popTitle} ${shortDay(p.ask)}`)) : null,
+      stuck ? h('button.tk-plain', { type: 'button', dataset: { schedule: '1', hook: 'tasks-schedule' }, 'aria-describedby': 'tkHint' }, 'Review schedule') : null);
   }
   function pick(k) {
     const { back } = ui.pop;
     // a day too late for potting up saves nothing: the calendar stays, says why, and offers what does fit
     const t = ui.pop.mode === 'delay' ? byKey(ui.pop.key) : null;
-    if (t && Week.pastPotUp(App.state.engine, t.items(), k)) {
-      ui.pop.over = k;
-      drawPop(); placePop();
-      const go = $('tkPop').querySelector('[data-fit], [data-review]');
-      if (go) go.focus();
-      return;
+    const stay = (over, ask, on) => { ui.pop.over = over; ui.pop.ask = ask; drawPop(); placePop(); const go = $('tkPop').querySelector(on); if (go) go.focus(); };
+    if (t && Week.pastPotUp(App.state.engine, t.items(), k)) { stay(k, null, '[data-fit], [data-review]'); return; }
+    if (t) {
+      // a day the save would refuse saves nothing and says why; one that stays booked twice or changes the season's amounts is said first
+      const f = fitOf(t, k);
+      if (!f.ok) { stay(k, null, '[data-schedule]'); return; }
+      if (ui.pop.ask !== k && beforeSave(t, f)) { stay(null, k, '[data-save]'); return; }
     }
     answer(k);
     if (!ui.pop) focusBack(listHost(), back);
@@ -1618,7 +1872,7 @@
     ui.pop = null; $('tkPop').hidden = true; $('tkScrim').hidden = true;
     if (p.bench) { root.LRFTraysView.benchesOn(k, true); return; }
     if (p.mode === 'go') { if (weekly) show(null, T.monday(k)); else viewDay(k); return; }
-    if (p.mode === 'all') { ui.open = null; ui.adjust = null; finishAll(p.keys, k, p.together); render(); return; }
+    if (p.mode === 'all') { ui.open = null; ui.adjust = null; finishAll(p.keys, k, p.together, p.area); render(); return; }
     if (!t || !isOpen(t)) { render(); return; }
     if (p.mode === 'delay') { ui.open = null; ui.adjust = null; delayTo(t, k); render(); return; }
     if (row) row.classList.remove('pending');
@@ -2007,6 +2261,7 @@
     else if (act === 'cal') openPop('go', null, el.id);
     else if (act === 'tab') { ui.tab = el.dataset.half; ui.scope = ui.tab; keepPrefs(); render(); }
     else if (act === 'print') printWeek(figures(), ui.week);
+    else if (act === 'area') { try { finishArea(JSON.parse(el.dataset.jobs)); } catch (_) { /* a list that cannot be read is left alone */ } }
     else if (act === 'all') { try { markAll(JSON.parse(el.dataset.keys), el); } catch (_) { /* a list of keys that cannot be read is left alone */ } }
     else if (act === 'upweek') { viewWeek(el.dataset.week); const top = host => host && host.parentElement && host.parentElement.scrollTo && host.parentElement.scrollTo({ top: 0, behavior: calm() ? 'auto' : 'smooth' }); top($('swWrap')); }
     else if (act === 'more') openPop('more', null, el.id);
@@ -2113,6 +2368,9 @@
     if (cell) { pick(cell.dataset.pick); return; }
     const fit = e.target.closest('[data-fit]');
     if (fit) { pick(fit.dataset.fit); return; }
+    const save = e.target.closest('[data-save]');
+    if (save) { pick(save.dataset.save); return; }
+    if (e.target.closest('[data-schedule]')) { reviewSchedule(); return; }
     if (e.target.closest('[data-review]')) { const past = pastChosen(); if (past) review(past); return; }
     if (e.target.closest('[data-ahead]')) { const t = byKey(p.key), row = rowOf(p.key); ui.pop = null; $('tkPop').hidden = true; $('tkScrim').hidden = true; if (t && isOpen(t)) strike(t, row, App.today(), p.seedQty); else render(); focusBack(listHost(), p.back); return; }
     if (e.target.closest('[data-more="takeback"]')) { closePop(); askTakeBack(); }
@@ -2304,8 +2562,8 @@
     host.addEventListener('touchstart', e => { swipe = e.target.closest('.tk-week') ? e.touches[0].clientX : null; }, { passive: true });
     host.addEventListener('touchend', e => { if (swipe == null) return; const dx = e.changedTouches[0].clientX - swipe; swipe = null; if (Math.abs(dx) > 48) viewWeek(plus(ui.week, dx < 0 ? 7 : -7)); }, { passive: true });
     document.body.append(h('div.tk-scrim', { id: 'tkScrim', hidden: true, onclick: closePop }), h('div.tk-pop', { id: 'tkPop', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Choose a day', hidden: true, onclick: onPop,
-      onmouseover: e => { const c = e.target.closest('[data-pick]'); if (c && ui.pop && !ui.pop.over) hint(dayHint(c.dataset.pick)); }, onfocusin: e => { const c = e.target.closest('[data-pick]'); if (c && ui.pop && !ui.pop.over) hint(dayHint(c.dataset.pick)); },
-      onmouseout: e => { if (e.target.closest('[data-pick]') && ui.pop && !ui.pop.over) hint(restHint()); } }));
+      onmouseover: e => { const c = e.target.closest('[data-pick]'); if (c && ui.pop && !ui.pop.over && !ui.pop.ask) hint(dayHint(c.dataset.pick)); }, onfocusin: e => { const c = e.target.closest('[data-pick]'); if (c && ui.pop && !ui.pop.over && !ui.pop.ask) hint(dayHint(c.dataset.pick)); },
+      onmouseout: e => { if (e.target.closest('[data-pick]') && ui.pop && !ui.pop.over && !ui.pop.ask) hint(restHint()); } }));
   }
   /** A tick on the tray drawn beside the list: what the tick on its row does, with the same question when the day is past or a week off. */
   function tickKey(key) {
