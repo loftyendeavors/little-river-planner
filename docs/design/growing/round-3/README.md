@@ -32,13 +32,13 @@ December 24, 2026. Drawn, **not kept**. Nothing built, no greenhouse tool used, 
 - The four clocks and their gardens; the nine Dosatrons, their products, 20 gallons, 1:200.
 - The weights, worked out in `feed.js`: 1 lb a gallon of calcium nitrate and of 4-18-38, 0.625 of Epsom salt, 19.6 lb of 17-5-17 to 20 gallons. So 17.6 gal is 17.6 lb, 15 gal is 15 lb; 8.4 gal is 8.4 and 5.25 lb; 14 gal of 17-5-17 is 13.7 lb.
 - House A's air, July 6 to 8, 2026, the 39 damp hours, the nights and $20 (round 2). After 8 am it is hindsight.
-- The hours the vents stand open are worked out in `air.js` from that line, to the quarter hour: 5 h 45 min at 78°, 2 h 30 min at 80°.
+- The hours the vents stand open are worked out in `air.js` from that line, to the quarter hour: 5 h 45 min at 78°, 4 h 15 min at 80°.
 
 ## Examples
 Minutes, finishing times, which garden is dry, the longest run, clock 205 being off, all set points and alarms, the glass house's whole day and what its roof vents do in rain, tank levels, dates, the sap test and its 1.25 lb, 56 lb for Thu 15.
 
 ## Weak, or needs a rule
-- **The hours open assume the same air at both settings.** A house vented later runs warmer, so 80° would really open a little longer. The planner needs a forecast before it may say this.
+- **The line at 80° is an estimate,** the same as on the Autopilot board (`../round-4-autopilot`): 2° warmer wherever the old vents would have stood open, reached slowly, lost again within the hour. The first picture sent on December 24 held the air the same and said 2 h 30 min. The planner needs a forecast before it may say either.
 - **The clocks show the same minutes seven times** in a steady week. A changed or skipped day stands out.
 - Three rungs stand close together on the laptop's scale (98°, the vent step, 80°). With the alarm much lower they would touch and have to move apart.
 - The Day and Night key is drawn, the Night side is not.
