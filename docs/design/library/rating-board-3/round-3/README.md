@@ -1,13 +1,16 @@
 # Board 3, round 3 (Dec 23, 2026)
 
-Sent to the owner as pictures; none has his "keep it" yet, so nothing here is built.
+His words, 8:01 pm: "I accept your pick for calendar bar, polish it up! on timeline bar, keep trying, your pick is best but the line near end of pills and lines between are odd and its not clear what you are indicating, keep working. I like the forecast and how you incorporated successions, polish and keep. i like celandar bar on laptop, polish and keep. i like crop data, polish and keep! putting off work still needs a bit more polish, but general concept is fine, simplify more if anything. seed counting great, final polish and keep."
 
-| Picture | What | Waits for |
+| Picture | What | State |
 |---|---|---|
-| `cal3.webp` | Calendar bar on the phone, three ideas on whole screens; B (large dates, the work as list headings) is recommended | his word |
-| `tl3-ways.webp`, `tl3-page.webp` | Timeline's bars three ways; A (one rounded piece, photo as its head) is recommended, on a full screen with houses, towers, crates and trays | his word |
-| `fc3.webp` | Forecast: a press on an empty stretch suggests an open bed, a date and a yield; the chosen one shows dashed in the table; one press opens Successions filled in | his word |
-| `po-cal.webp`, `po-crops.webp`, `po-delay.webp`, `../count/words.webp` | Polishes: laptop calendar bar, crop list and drawer, putting off a job on the laptop, seed count by voice | his word |
+| `cal4.webp` | Calendar bar on the phone: large dates, the work as list headings (B of `cal3.webp`), polished | **kept** |
+| `po-cal.webp` | Calendar bar on the laptop | **kept** |
+| `fc3.webp` | Forecast: a press on an empty stretch suggests an open bed, a date and a yield; the chosen one shows dashed in the table; one press opens Successions filled in | **kept** |
+| `po-crops.webp` | Crop list and drawer | **kept** |
+| `../count/words.webp` | Seed count by voice, fewer words on Scout's bar | **kept** |
+| `tl4.webp` | Timeline's bars, second drawing: no end line, no tail, no lines between; dates in words on a press; a Nursery key marks sowings (`tl3-*.webp` was the first) | waits for his word |
+| `pd2.webp` | Putting off a job, simpler: one small card, the same on laptop and phone (`po-delay.js` was the first) | waits for his word |
 
 **Real:** the week of April 12, 2027, beds, crops, colors, amounts, prices and the Forecast suggestions, worked out by the app's own engine on his live plan, looking only. **Made up:** what is ticked, late or called Today; the counts said by voice; the one-press example in `po-delay`.
 
