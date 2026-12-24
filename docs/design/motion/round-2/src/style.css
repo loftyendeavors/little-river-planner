@@ -109,3 +109,4 @@ body.real .strip .r1>span{display:none}
 .kr3:before{content:"";position:absolute;left:-16px;right:-16px;top:-8px;bottom:-8px;background:var(--sage);z-index:-1}.kr3{isolation:isolate}
 #pho .toast{z-index:19}.vl{position:absolute;inset:1px 0 0;background:#fff;z-index:3;border-radius:inherit}.jo.gone{border-radius:0!important}.jo.gone.endr{border-radius:0 0 18px 18px!important}
 .labs>*,.lays .fars,.clo,.frs{will-change:transform,opacity}
+@media (max-height:700px){.sheet1 .cg>:nth-child(n+36){display:none}body.real .strip .say{display:none}body.real .strip{height:56px}body.real .wrap{top:56px!important}}

@@ -5,7 +5,7 @@ const FILM=/film/.test(location.hash);let SLOW=1,RM=!FILM&&matchMedia('(prefers-
 let vt=0;const due=[],held=new Map(),ticks=new Set();const clock=()=>FILM?vt:performance.now();
 const later=(ms,f)=>{const o={f};if(FILM){o.t=vt+ms;due.push(o)}else o.id=setTimeout(()=>{const g=o.f;o.f=null;g&&g()},ms*SLOW);return o},drop=o=>{if(o){o.f=null;clearTimeout(o.id)}};
 window.step=ms=>{vt+=ms;for(;;){due.sort((a,b)=>a.t-b.t);const o=due[0];if(!o||o.t>vt+.01)break;due.shift();const f=o.f;o.f=null;f&&f()}
- document.getAnimations().forEach(a=>{if(!held.has(a)){a.pause();held.set(a,vt);a.currentTime=0;return}const end=a.effect.getComputedTiming().endTime,at=vt-held.get(a);if(at>=end-.01){held.delete(a);a.finish()}else a.currentTime=at});ticks.forEach(s=>s.frame())};
+ document.getAnimations().forEach(a=>{if(!held.has(a)){a.pause();held.set(a,vt-ms)}const end=a.effect.getComputedTiming().endTime,at=vt-held.get(a);if(at>=end-.01){held.delete(a);a.finish()}else a.currentTime=at});ticks.forEach(s=>s.frame())};
 const cl=(v,a=0,b=1)=>Math.min(b,Math.max(a,v)),sm=v=>{v=cl(v);return v*v*(3-2*v)},r3=v=>Math.round(v*1000)/1000||0,r5=v=>Math.round(v*1e5)/1e5||0,lerp=(a,b,t)=>a+(b-a)*t;
 const tf=(x,y,s,r,sy)=>`translate(${r3(x)}px,${r3(y)}px)`+(r!=null?` rotate(${r3(r)}deg)`:'')+(s!=null?` scale(${r5(s)}${sy!=null?`,${r5(sy)}`:''})`:'');
 const px=/^[xyabltr]$|^sx$/,eps=c=>px.test(c)?.03:.0006;
@@ -31,7 +31,9 @@ class Sp{
   if(RM||!any){this.an=[];this.run=false;old.forEach(a=>a.cancel());this.show(this.v);o.done&&o.done();return this}
   let N=6;for(;N<200;N++)if(Object.keys(this.v).every(c=>{const d=this.dd(c,N/60),e=eps(c);return Math.abs(d[0]-this.v[c])<e&&Math.abs(d[1])<e*40}))break;
   this.dl=(o.w||0)/1000;this.N=N;this.run=true;this.t0=clock();
-  if(this.parts.length){const F=[];for(let i=0;i<N;i++)F.push(this.at(i/60));F.push(this.v);this.an=this.parts.map(([e,f])=>e.animate(path(F,f),{duration:N/60*1000,delay:this.dl*1000,fill:'backwards',easing:'linear'}));if(SLOW!=1)this.an.forEach(a=>a.playbackRate=1/SLOW);this.show(this.v);this.an[0].finished.then(fin,()=>{})}
+  if(this.parts.length){const F=[];for(let i=0;i<N;i++)F.push(this.at(i/60));F.push(this.v);this.an=this.parts.map(([e,f])=>e.animate(path(F,f),{duration:N/60*1000,delay:this.dl*1000,fill:'backwards',easing:'linear'}));if(SLOW!=1)this.an.forEach(a=>a.playbackRate=1/SLOW);
+   // turned round in the middle: the picture on the screen is already this one, so it goes on with the next, or it would stand still for a frame
+   if(old.length&&!this.dl&&!FILM)this.an.forEach(a=>a.currentTime=1000/60/SLOW);this.show(this.v);this.an[0].finished.then(fin,()=>{})}
   old.forEach(a=>a.cancel());
   if(this.paint.length){ticks.add(this);this.end=this.parts.length?null:fin;this.frame()}
   return this}
