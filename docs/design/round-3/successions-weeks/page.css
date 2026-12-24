@@ -1,0 +1,22 @@
+body{display:flex;gap:40px;padding:12px;align-items:flex-start;width:2300px}.lap{flex:none}
+.main{flex:1;padding:24px;gap:0}.foot{margin-top:auto}
+.k.say{color:var(--g4);font-weight:600;padding:0 16px}
+.sea{position:relative;flex:none}.sea>*{position:absolute}
+.title{left:0;top:36px;height:136px;display:flex;align-items:center;gap:16px}.title .t48{white-space:nowrap}
+.hole{background:var(--hot1);border-radius:12px 12px 0 0}
+.mo{top:4px;color:var(--mut)}.ml{top:4px;height:20px;width:1px;background:var(--edge)}
+.got{background:#6fae84;border-radius:12px}.got,.none{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;white-space:nowrap}
+.none{color:var(--hotx);gap:4px}.none span{font:600 20px/24px IS}
+.who{left:0;right:0;display:flex;align-items:center;gap:12px;white-space:nowrap}.who p b{display:block;font:600 20px/24px IS;letter-spacing:-.015em}.who p span{color:var(--mut)}
+.soil{left:0;right:0;border-radius:12px;background:linear-gradient(110deg,#dccab1,#cbb591)}.soil.on{box-shadow:0 0 0 3px var(--g4)}.soil>*{position:absolute;top:var(--p);height:var(--d)}
+.open{left:var(--p);right:var(--p);border-radius:99px;background:linear-gradient(#fafbf7,#edf0ea);box-shadow:0 2px 4px #13241c33}
+.soil>.miss{top:0;height:100%;background:var(--hot1)}
+.open{overflow:hidden}.was{height:100%;border-radius:0 12px 12px 0;background:#c3cfc8;display:flex;align-items:center;justify-content:center;padding-left:8px}.was i{width:24px;height:24px;border-radius:99px;margin-left:-6px;background-size:220%;background-position:66% 64%}
+.crop{border-radius:99px;overflow:hidden;background:linear-gradient(90deg,#dcebdc,#94c5a0);display:flex;align-items:center}
+.crop img{width:calc(var(--d) - 8px);height:calc(var(--d) - 8px);margin-left:4px;border-radius:99px;flex:none}.sow{margin-left:12px;font:600 20px/24px IS;letter-spacing:-.015em;white-space:nowrap}
+.pick{position:absolute;right:0;top:0;bottom:0;background:#6fae84;display:flex;align-items:center;justify-content:center;gap:4px;font:600 20px/24px IS;letter-spacing:-.015em;white-space:nowrap}
+.small .mo{font:400 13px/16px IS}.small .ml{height:16px}.small .who p b{font:600 16px/20px IS}.small .who p span{font:400 15px/20px IS}
+.small .got b{font:600 16px/20px IS}.small .got span,.small .pick span{font:400 13px/16px IS;letter-spacing:0}.small .none{gap:0}.small .none span{font:600 15px/20px IS}
+.small .pick{flex-direction:column;gap:0;padding-right:4px;font:600 16px/20px IS}.small .sow{margin-left:12px;font:600 16px/20px IS}.small .sow span{display:block;font:400 13px/16px IS;letter-spacing:0}
+.ph .foot .say{padding:0}.lap .foot .say:last-child{margin-right:-16px}.ph .hd h1{padding-left:4px}
+.ph .cd.fill{padding:12px 8px}

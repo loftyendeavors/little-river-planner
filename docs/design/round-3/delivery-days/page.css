@@ -1,0 +1,15 @@
+/* over ../../delivery-windows/round-3/look.css. Laptop: rows 176 high (224), keys 48 */
+.st{position:absolute;left:24px;right:24px;top:136px;display:grid;gap:12px}
+.st section{height:176px;background:#fff;border-radius:20px;padding:0 32px;display:grid;grid-template-columns:288px 1fr;column-gap:32px;align-items:center}
+.fa small{font:500 16px/22px IS}.fa b{font:640 26px/32px IS;letter-spacing:-.028em;white-space:nowrap}.fa .ky,.fa .stp3{margin-top:12px}
+.ky{padding:0 18px 0 14px;font:600 16px/48px IS;border-radius:12px}.stp3{font:600 16px/48px IS;border-radius:12px}
+.wk7{gap:12px}.dc{height:116px;border-radius:14px;padding:14px 16px}.dc b.dy{font:640 24px/30px IS;letter-spacing:-.02em}.dc p{font:450 16px/21px IS}
+/* one day as a bar: figure, bar 60, hours */
+.dbw{height:124px}.lb{font:640 22px/28px IS;height:28px;letter-spacing:-.02em}.db{top:36px;height:60px;border-radius:12px}.ax1{top:104px;font:450 15px/20px IS}
+/* what can be pulled is dark green with a white line: both ends of a time, and the cut-off */
+.bl{background:#a9d1b2;border-radius:12px;overflow:hidden}.bl::before,.bl::after{top:0;height:60px;width:14px;border-radius:0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='24'%3E%3Crect width='4' height='24' rx='2' fill='white'/%3E%3C/svg%3E") center no-repeat,#1f6b41}.bl::before{left:0}.bl::after{right:0}
+.opn{border-radius:12px 0 0 12px}.kb{width:24px;margin-left:-12px;top:-5px;bottom:-5px;border-radius:10px}.kb::after{left:10px;width:4px;top:23px;height:24px}
+/* phone: rows 54 (58), day keys 56 (64) */
+.phd{margin-bottom:14px}.ph0 h5{font:640 21px/26px IS}
+.d7{margin-bottom:24px}.d7 i{height:56px;line-height:56px}.d7 i:not(.on){color:#3c4c44}.d7 .on{font-weight:660}
+.gp{margin-bottom:24px}.gp>div{height:54px;font-size:19px}.gp .cl1 b{font-weight:560}.gp .cl1{height:30px;border-top:0}.gp .cl1.f1st{border-top:1px solid var(--ln);height:40px;padding-top:10px}.gp .cl1:last-child{height:42px;padding-bottom:12px}

@@ -1,0 +1,18 @@
+//use plan.js
+// Successions, from the short weeks. Time runs across. Top line: the crop, what it gives, and the hole. The hole falls through the open beds, and what each would give lands in it.
+const long=d=>{let m=0;while(MD[m+1]<=d)m++;return['January','February','March','April','May','June','July','August','September','October','November','December'][m]+' '+(d-MD[m]+1)};
+const {crop,ph,runs:[A,B],hole,beds:BEDS}=PLAN,ON=0,weeksOf=(hole[1]-hole[0]+1)/7;
+// one drawing for both screens; z: the sizes of that screen
+const season3=z=>{const X=d=>Math.round((d-z.from)/(B.to+1-z.from)*z.w),at=(a,b,y,h,c,t='',s='')=>`<div class="${c}" style="left:${X(a)}px;width:${X(b)-X(a)}px;top:${y}px;height:${h}px;${s}">${t}</div>`;
+const got=(u,when)=>at(u.from,u.to+1,z.y,z.h,'got',z.small?`<b>${n0(u.wk)} lb</b><span>a week</span>`:`<b class="t20">${n0(u.wk)} lb a week</b><span>${when}</span>`);
+const M=MON.map((n,m)=>[n,MD[m]]).filter(([,d])=>d>z.from&&d<=B.to);
+const bed=(b,i)=>{const y=z.bed+i*z.step,on=i==ON,s=X(b.sow),p=X(b.pick),e=X(b.last+1);return`<div class="who" style="top:${y}px;height:${z.name}px">${ring(on)}<p><b>${z.small?b.short:b.name}</b><span>${b.ft} ft, fills ${Math.round((Math.min(b.last,hole[1])-Math.max(b.pick,hole[0])+1)/7)} of ${weeksOf} weeks</span></p><span class="g"></span><p class="r"><b>$${n0(b.usd)}</b><span>${n0(b.lb)} lb</span></p></div>
+<div class="soil ${on?'on':''}" style="top:${y+z.name+z.gap}px;height:${z.soil}px"><div class="miss" style="left:${X(hole[0])}px;width:${X(hole[1]+1)-X(hole[0])}px"></div><div class="open">${b.was?`<div class="was" style="width:${X(b.was.z+1)-z.pad}px">${z.small?`<i style="background-image:url(${PARTS}ph/${b.was.ph}.webp)"></i>`:b.was.n}</div>`:''}</div><div class="crop" style="left:${s}px;width:${e-s}px"><div class="pick" style="width:${e-p}px"><b>${n0(b.wk)} lb</b><span>a week</span></div><img src="${PARTS}ph/${ph}.webp"><b class="sow">${z.small?'<span>Sow</span>':'Sow '}${long(b.sow)}</b></div></div>`};
+const end=z.bed+(BEDS.length-1)*z.step+z.name+z.gap+z.soil;
+return`<div class="sea ${z.small?'small':''}" style="height:${end}px;--p:${z.pad}px;--d:${z.soil-2*z.pad}px">${at(hole[0],hole[1]+1,z.small?z.y:0,end-z.pad-(z.small?z.y:0),'hole')}
+${X(M[0][1])>40?`<span class="mo" style="left:0">${MON.find((n,m)=>MD[m+1]>z.from)}</span>`:''}${M.map(([n,d])=>`${d==hole[0]&&!z.small?'':`<i class="ml" style="left:${X(d)}px"></i>`}<span class="mo" style="left:${X(d)+(z.small?4:8)}px">${n}</span>`).join('')}
+${z.head||''}${got(A,'until '+long(A.to))}${at(hole[0],hole[1]+1,z.y,z.h,'none',`<b class="${z.small?'t30':'t48'}">None</b><span>${weeksOf} weeks</span>`)}${got(B,'from '+long(B.from))}${BEDS.map(bed).join('')}</div>`};
+const quiet=t=>`<span class="k q say">${t}</span>`,go=k('Plan it in '+BEDS[ON].short,'go b');
+const laptop=lap('Plan',head('',{tabs:['Map','Timeline','Successions'],on:2}),`<article class="cd main">${season3({w:1611,from:doy('May 9'),y:36,h:136,bed:204,step:176,name:44,gap:8,soil:104,pad:12,head:`<div class="title">${photo(ph,88)}<h2 class="t48">${crop}</h2>${k('','sq','d')}</div>`})}<div class="f foot">${go}${quiet('All open beds')}<span class="g"></span>${quiet('On purpose, hide it')}</div></article>`,{raw:1});
+const phone3=phone('More',`<div class="hd">${k('','sq w','l')}${photo(ph,48)}<h1>${crop}</h1>${k('','sq w','d')}</div>`,`<article class="cd fill">${season3({small:1,w:350,from:doy('May 8'),y:28,h:120,bed:172,step:168,name:44,gap:8,soil:88,pad:8})}<div class="f sb foot">${quiet('All open beds')}${quiet('On purpose, hide it')}</div></article><div class="kr">${go}</div>`);
+document.body.innerHTML=laptop+phone3;

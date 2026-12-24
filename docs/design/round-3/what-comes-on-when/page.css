@@ -1,0 +1,12 @@
+/* round 3, What comes on when: placing, and the shapes the page has of its own (face plate, number key, number in hand) */
+.k small.hot{font:660 14px "IS";color:var(--hot)}
+.c3{padding:20px 24px 16px;height:620px}.s3{position:absolute;left:0;top:0;bottom:0}
+.r3{position:absolute;left:0;right:0;height:0;display:flex;align-items:center;justify-content:space-between;padding-right:18px}.r3 u{position:absolute;right:0;top:-1px;width:18px;height:2px;background:var(--ink)}
+.l3{display:flex;gap:14px;align-self:flex-start}.t3{display:flex;flex-direction:column;justify-content:center;height:var(--s);white-space:nowrap}.t3 b{font:660 19px/23px "IS";letter-spacing:-.01em}.t3 small{font:450 16px/20px "IS";color:var(--mut)}
+.tl{border-radius:17px;flex:none;align-self:flex-start}.tl i{display:grid;place-items:center;width:var(--s);height:var(--s)}.tl.c{background:#e3ecf8}.tl.h{background:#fbe8dc}.tl.a{background:#f1f5f2}
+.np{height:52px;width:92px;border-radius:15px;box-shadow:inset 0 0 0 1.5px #b9c7bf;display:grid;place-items:center;font:680 28px "IS";letter-spacing:-.035em;flex:none;background:#fff}.np.fx{box-shadow:none}
+.sp{display:flex;align-items:center;height:64px;border-radius:19px;box-shadow:inset 0 0 0 2.5px #1f6b41;padding:6px;background:#fff;flex:none}.sp i{width:52px;height:52px;border-radius:14px;background:#e3ebe6;display:grid;place-items:center}.sp b{width:80px;text-align:center;font:680 35px "IS";letter-spacing:-.045em;color:#1f6b41}
+.np.ch{box-shadow:inset 0 0 0 2.5px #1f6b41;color:#1f6b41}.r3 s{font:450 20px/26px "IS";color:var(--mut)}
+.x3{position:absolute;font:450 16px/22px "IS";color:var(--mut);white-space:nowrap}.n3{position:absolute;left:0;height:0;display:flex;align-items:center}.n3 u{width:18px;height:2px;background:var(--ink)}.n3 .tl{align-self:center;margin-left:10px;border-radius:13px}.nt{position:absolute;left:18px;width:92px;text-align:center;font:660 17px/24px "IS"}
+.f3{display:flex;align-items:center;gap:12px;border-top:1px solid var(--ln);padding-top:14px;margin-top:4px}.f3 .g1 b{display:block;font:680 22px/26px "IS";letter-spacing:-.02em}.f3 .g1 span{font-size:17px;line-height:22px;color:var(--mut)}.f3 .k{height:50px;font-size:17px;width:204px}.f3 .k.o{width:140px}
+.p3{padding:0;position:relative;overflow:hidden}.p3 .s3{left:0}.p3 .r3{padding:0 8px 0 7px}.p3 .r3 u{width:8px}.p3 .l3{gap:8px}.p3 .t3 b{font-size:16px;line-height:20px}.p3 .t3 small{letter-spacing:-.01em;font-size:15px;line-height:19px}.p3 .np{width:66px;height:52px;font-size:26px}.p3 .tl{border-radius:14px}
