@@ -12,6 +12,7 @@ Started from the kept walk with Scout (`docs/design/scout-next/round-1` at commi
 | `setup-2-garden.webp` | Making a garden, what each pull does, changing his own farm, a crop never lost, another picture under the same beds, phone |
 | `setup-3-start.webp` | Where Scout's key stands, the whole walk on phone and laptop, what waits for a computer, counts |
 | `setup-4-press-it.html` | One garden to pull, set or say, and a picture's size set by one known length. Mouse and touch. His own picture stays on the device. The sentence is read by plain rules, no AI |
+| `setup-5-making-a-garden.mp4` | A film of making gardens, his ask at 10:04 pm ("show me an animated video of the bed creation"): 53.5 s, 1920 x 1080, 60 frames a second, no sound. 41 s on the laptop, the rest on the phone. A drawing that moves, not the planner; Hollow Oak Farm is made up. One pace throughout: soft start, long settle, never past its end (from round 2 of the movement drawing) |
 
 ## The idea
 **The picture says where. The tape says how big.** Beds are kept in feet. The picture is a sheet under them with its own place, turn and size, so changing it never moves or resizes a bed. Public pictures can't show a 30 inch bed in most places and a phone is 16 ft out, so neither is allowed to decide a bed's size.
@@ -99,4 +100,4 @@ Links only. The cloud browser stopped at Figma's page, saying someone may have p
 - **Not read:** the claude.ai project notes on the empty farm walk and the map (no Projects tool here), so the 13 faults listed there were not checked against this.
 
 ## To make one again
-`python3 ground.py`, `python3 pic.py setup-1-ground` (also `setup-2-garden`, `setup-3-start`), `python3 press.py`. `g.js` draws the ground and gardens in feet, `setup.css` the parts; the other files are copies of the kit and of the Map's round 2.
+`python3 ground.py`, `python3 pic.py setup-1-ground` (also `setup-2-garden`, `setup-3-start`), `python3 press.py`. The film: `python3 film/film.py part 0 14`, then `14 28`, `28 41`, `41 53.5`, then `join`; `stills 9.5` pictures one moment. `g.js` draws the ground and gardens in feet, `setup.css` the parts; the other files are copies of the kit and of the Map's round 2.
