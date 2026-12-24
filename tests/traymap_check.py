@@ -822,6 +822,39 @@ with sync_playwright() as p:
           read_1065)
     pg_1065.context.close()
 
+    # #1065: the same with sowings recorded by the present app (history.planned + traySlot), Flint Dawn sown too or still open
+    for both in (True, False):
+        pg = new_page(clock="2027-04-12T10:00:00")
+        pg.wait_for_function("() => !!LRFApp.state.plan.seedInventory || LRFApp.state.inventoryRead === 'ready'")
+        pg.evaluate("""(both) => {
+          LRFApp.recordWork(both ? [{ id: 'p0001', kind: 'sow' }, { id: 'p0002', kind: 'sow' }] : [{ id: 'p0001', kind: 'sow' }], { date: '2027-03-17', follow: true });
+          LRFApp.recordWork([{ id: 'p0001', kind: 'harden' }], { date: '2027-04-12', follow: true });
+        }""", both)
+        pg.wait_for_timeout(200)
+        if pg.evaluate("LRFApp.storage() !== 'memory'"):
+            pg.wait_for_function("() => (document.getElementById('saveState') || { dataset: {} }).dataset.state === 'saved'", timeout=10000)
+            pg.reload()
+            pg.wait_for_function("() => window.LRFApp && LRFApp.state.ready && (!!LRFApp.state.plan.seedInventory || LRFApp.state.inventoryRead === 'ready')", timeout=20000)
+        read = pg.evaluate("""() => {
+          const eng = LRFApp.state.engine, p = eng.planting('p0001'), r = eng.calc(p);
+          const list = LRFSowView.figures().list;
+          const on = day => list.filter(l => LRFTrayMap.inTrays(l) && l.date === day);
+          return {
+            done: p.done, field: LRFEngine.d2s(r.field),
+            mar17: LRFTrayMap.dayTrays(on('2027-03-17')).trays.filter(t => t.crops.includes(r.c.name)).map(t => t.parts.map(x => [x.name, x.from, x.to])),
+            mar22Ids: on('2027-03-22').flatMap(l => l.members.map(m => m.p.id)),
+            mar22Trays: LRFTrayMap.materials(on('2027-03-22'), () => null, 2.8).trays
+          };
+        }""")
+        check("#1065 (browser): sowing recorded Mar 17 and hardened Apr 12 stays on the Mar 17 trays (Flint Dawn %s), none on Mar 22" % ("sown" if both else "open"),
+              read["done"] == {"sow": "2027-03-17", "harden": "2027-04-12"} and read["field"] == "2027-04-19"
+              and read["mar17"] == ([[["Flint Dawn", 1, 10], ["Marsh Spire", 11, 16]], [["Marsh Spire", 1, 4]]] if both
+                                    # its day gone by, a partner still unsown takes a fresh tray (#678); Marsh Spire keeps its rows
+                                    else [[["Flint Dawn", 1, 10]], [["Marsh Spire", 11, 16]], [["Marsh Spire", 1, 4]]])
+              and "p0001" not in read["mar22Ids"] and read["mar22Trays"] == 1,
+              read)
+        pg.context.close()
+
     # #679 Dec 18 addendum: partial sowing of one variety shared by two destinations (Willow Tide p0148 + p0155 on Mar 29, 2027)
     def open_sow_day():
         pg = new_page(clock="2027-03-29T10:00:00")

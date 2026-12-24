@@ -1406,4 +1406,243 @@ check('#1091 two devices: linking a lab test on one while adding a find on the o
   ];
 });
 
+// ── #1175: weekly fruit set answer (setting or dropping) ──
+check('#1175 example: July 5 dropping sets blossomDrop in checkinOf without moving first-set day, next walk starts blank, and setting changes nothing in checkinOf', () => {
+  const jul05 = '2027-07-05';
+  const jul12 = '2027-07-12';
+  const wk05 = `${A1}|${jul05}`;
+  const wk12 = `${A1}|${jul12}`;
+  const baseWalk = K.plant(BARE, A1, jul05, { plantingId: P1, headScale: 0, fruitSet: false, at: `${jul05}T08:50:00.000Z` });
+  const baseNext = K.plant(baseWalk, A1, jul12, { plantingId: P1, headScale: 0, at: `${jul12}T08:50:00.000Z` });
+  const withDrop = K.setting(baseNext, A1, jul05, { crop: 'tomato', answer: 'dropping', at: `${jul05}T09:00:00.000Z` });
+  const withSetting = K.setting(baseNext, A1, jul05, { crop: 'tomato', answer: 'setting', at: `${jul05}T09:00:00.000Z` });
+  const ciBase = K.checkinOf(baseNext.walks[wk05]);
+  const ciDrop = K.checkinOf(withDrop.walks[wk05]);
+  const ciSet = K.checkinOf(withSetting.walks[wk05]);
+  const ciNext = K.checkinOf(withDrop.walks[wk12]);
+  const plantRow = Object.values(withDrop.walks[wk05].plants)[0];
+  return [
+    ciDrop.blossomDrop === true
+    && ciDrop.set === undefined
+    && plantRow.fruitSet === false
+    && ciNext.blossomDrop === undefined && ciNext.set === undefined
+    && !withDrop.walks[wk12].set
+    && JSON.stringify(ciSet) === JSON.stringify(ciBase)
+    && ciSet.blossomDrop === undefined && ciSet.set === undefined
+    && refused(() => K.setting(baseNext, A1, jul05, { crop: 'tomato', answer: 'maybe' }))
+    && refused(() => K.setting(baseNext, A1, jul05, { crop: '', answer: 'dropping' })),
+    { ciDrop, ciSet, ciNext, plantRow }
+  ];
+});
+
+check('#1175 two phones answering fruit set keep both crops or later answer, lost set fails verify, and shape/guard hold', () => {
+  const jul05 = '2027-07-05';
+  const wk05 = `${A1}|${jul05}`;
+  const p1 = K.setting(BARE, A1, jul05, { crop: 'tomato', answer: 'setting', at: `${jul05}T09:00:00.000Z` });
+  const p2 = K.setting(BARE, A1, jul05, { crop: 'cherry', answer: 'dropping', at: `${jul05}T09:05:00.000Z` });
+  const p1Late = K.setting(BARE, A1, jul05, { crop: 'tomato', answer: 'dropping', at: `${jul05}T09:10:00.000Z` });
+  const twoCrops = [
+    bothWays(BARE, p1, p2, b => Object.keys(b.walks[wk05].set).length === 2),
+    bothWays(BARE, p1, p2, b => Object.keys(b.walks[wk05].set).length === 2, asFile)
+  ];
+  const sameCrop = bothWays(BARE, p1, p1Late, b => b.walks[wk05].set.tomato.answer === 'dropping');
+  const lost = M.verify(withBook(BARE), withBook(p1), withBook(BARE), withBook(BARE), { items: [] });
+  const shapeRes = [withBook(p1Late), asFile(p1Late)].map(p => SH.check(p));
+  const bad = {
+    walks: {
+      [wk05]: {
+        gardenId: A1, date: jul05,
+        set: { bad: { crop: '', answer: 'low', at: `${jul05}T09:00:00.000Z` } }
+      }
+    }
+  };
+  const notes = guard(asFile(bad));
+  return [
+    twoCrops.every(r => r[0]) && sameCrop[0] && /\.set\./.test(lost)
+    && shapeRes.every(r => !r.unknown.length && !r.wrong.length) && !guard(withBook(p1Late)).length
+    && notes.every(x => x.level === 'note')
+    && notes.some(x => x.where.endsWith('bad.crop'))
+    && notes.some(x => x.where.endsWith('bad.answer')),
+    { twoCrops, sameCrop, lost, shapeRes, notes }
+  ];
+});
+
+// ── #1176: bag drainage by eye (band) alongside ounces ──
+check('#1176 example: cucumbers under a tenth reads little with no percent and F.leach null, while peppers 20 in 3 out reads 15% right', () => {
+  let b = K.drain(BARE, HB, JUNE28, 'cucumber', { band: 'little', at: atB(9) });
+  b = K.drain(b, HB, JUNE28, 'pepper', { inOz: 20, outOz: 3, at: atB(9, 5) });
+  const got = K.drainOf(b, WALK_B);
+  const leachCuke = F.leach('cucumber', got.cucumber);
+  const leachPepper = F.leach('pepper', got.pepper);
+  // Boundary checks against F.LEACH_SHARE [10, 20]
+  let bounds = K.drain(BARE, WALK_B, 'c9', { inOz: 100, outOz: 9, at: atB(9) });
+  bounds = K.drain(bounds, WALK_B, 'c10', { inOz: 20, outOz: 2, at: atB(9, 1) });
+  bounds = K.drain(bounds, WALK_B, 'c20', { inOz: 20, outOz: 4, at: atB(9, 2) });
+  bounds = K.drain(bounds, WALK_B, 'c21', { inOz: 100, outOz: 21, at: atB(9, 3) });
+  const bd = K.drainOf(bounds, WALK_B);
+  // Later answer replaces earlier whichever kind it was
+  const replacedByOz = K.drain(b, HB, JUNE28, 'cucumber', { inOz: 20, outOz: 5, ec: 2.5, at: atB(9, 10) });
+  const replacedByBand = K.drain(replacedByOz, HB, JUNE28, 'cucumber', { band: 'much', at: atB(9, 15) });
+  const rawAfterBand = replacedByBand.walks[WALK_B].drain.cucumber;
+  const readAfterBand = K.drainOf(replacedByBand, WALK_B).cucumber;
+  return [
+    got.cucumber.band === 'little' && got.cucumber.pct === null && got.cucumber.inOz === null && got.cucumber.outOz === null && got.cucumber.ec === null
+    && leachCuke === null
+    && got.pepper.pct === 15 && got.pepper.band === 'right' && got.pepper.inOz === 20 && got.pepper.outOz === 3 && got.pepper.ec === null
+    && leachPepper && leachPepper.pct === 15 && leachPepper.at === 0
+    && bd.c9.band === 'little' && bd.c10.band === 'right' && bd.c20.band === 'right' && bd.c21.band === 'much'
+    && K.drainOf(replacedByOz, WALK_B).cucumber.pct === 25 && K.drainOf(replacedByOz, WALK_B).cucumber.band === 'much'
+    && replacedByOz.walks[WALK_B].drain.cucumber.band === undefined
+    && rawAfterBand.band === 'much' && rawAfterBand.inOz === undefined && rawAfterBand.outOz === undefined && rawAfterBand.ec === undefined
+    && readAfterBand.band === 'much' && readAfterBand.pct === null
+    // The week reads a walk that was already read once: the same answers the second time, by eye and in ounces.
+    && JSON.stringify(K.drainOf({ drain: got })) === JSON.stringify(got) && JSON.stringify(K.drainOf({ drain: { cucumber: readAfterBand } }).cucumber) === JSON.stringify(readAfterBand)
+    && refused(() => K.drain(BARE, WALK_B, 'cucumber', { band: 'little', inOz: 20, outOz: 1 }))
+    && refused(() => K.drain(BARE, WALK_B, 'cucumber', { band: 'little', ec: 2.2 }))
+    && refused(() => K.drain(BARE, WALK_B, 'cucumber', { band: 'dry' })),
+    { got, leachCuke, leachPepper, bd, rawAfterBand, readAfterBand }
+  ];
+});
+
+check('#1176 two phones replacing band with ounces keep later whole, and drain shape/guard hold', () => {
+  const p1 = K.drain(BARE, HB, JUNE28, 'cucumber', { band: 'little', at: atB(9) });
+  const p2 = K.drain(BARE, HB, JUNE28, 'cucumber', { inOz: 20, outOz: 3, at: atB(9, 10) });
+  const merged = [
+    bothWays(BARE, p1, p2, b => K.drainOf(b, WALK_B).cucumber.pct === 15 && K.drainOf(b, WALK_B).cucumber.band === 'right'),
+    bothWays(BARE, p1, p2, b => K.drainOf(b, WALK_B).cucumber.pct === 15 && K.drainOf(b, WALK_B).cucumber.band === 'right', asFile)
+  ];
+  const shapeRes = [withBook(p1), asFile(p1)].map(p => SH.check(p));
+  const bad = {
+    walks: {
+      [WALK_B]: {
+        gardenId: HB, date: JUNE28,
+        drain: {
+          both: { band: 'little', inOz: 20, outOz: 2, at: atB(9) },
+          badBand: { band: 'wet', ec: 2.5, at: atB(9) },
+          badOz: { inOz: 0, outOz: 5, ec: 25, at: atB(9) }
+        }
+      }
+    }
+  };
+  const notes = guard(asFile(bad));
+  const ends = ['drain.both', 'badBand.band', 'badBand.ec', 'badOz.inOz', 'badOz.outOz', 'badOz.ec'];
+  return [
+    merged.every(r => r[0])
+    && shapeRes.every(r => !r.unknown.length && !r.wrong.length) && !guard(withBook(p1)).length && !guard(withBook(p2)).length
+    && notes.every(x => x.level === 'note') && ends.every(end => notes.some(x => x.where.endsWith(end))),
+    { merged, shapeRes, notes }
+  ];
+});
+
+// ── #1177: walk resume (pages, passed, resumeAt, reopen) and move picks (way, worked) ──
+check('#1177 example: House A July 5 resumes at first open find, asks newly added earlier page, finishes, reopens intact, ignores prior walk, and keeps picks apart from checkinOf', () => {
+  const jul05 = '2027-07-05';
+  const wk05 = `${A1}|${jul05}`;
+  const order = ['look:tomato', 'look:cuke', 'signs:tomato', 'stem', 'open:f1', 'new', 'worked', 'set', 'move', 'also'];
+  // Half-done walk from last Monday (June 28) stays on its own day and never carries onto July 5.
+  let b = K.page(BARE, A1, JUNE28, 'look:tomato', `${JUNE28}T09:00:00.000Z`);
+  b = K.plant(b, A1, jul05, { plantingId: P1, headScale: 0, at: `${jul05}T08:55:00.000Z` });
+  const beforeToday = K.passed(b, A1, jul05);
+  // Phone passes both plant pages, signs and stems, then closes.
+  b = K.page(b, A1, jul05, 'look:tomato', `${jul05}T09:00:00.000Z`);
+  b = K.page(b, A1, jul05, 'look:cuke', `${jul05}T09:01:00.000Z`);
+  b = K.page(b, A1, jul05, 'signs:tomato', `${jul05}T09:02:00.000Z`);
+  b = K.page(b, A1, jul05, 'stem', `${jul05}T09:03:00.000Z`);
+  const onLaptop = K.resumeAt(K.passed(b, A1, jul05), order);
+  // An answer that adds a page earlier in the order is asked because it has not been passed.
+  const orderWithMid = ['look:tomato', 'look:cuke', 'signs:tomato', 'stem', 'mid', 'open:f1', 'new', 'worked', 'set', 'move', 'also'];
+  const asksEarlier = K.resumeAt(K.passed(b, A1, jul05), orderWithMid);
+  // Record picks (way + worked) — records only, never alters checkinOf.
+  const ciBefore = JSON.stringify(K.checkinOf(b.walks[wk05]));
+  b = K.pickWorked(b, A1, jul05, { week: '2027-W26', id: 'split', crop: 'tomato', answer: 'partly', at: `${jul05}T09:08:00.000Z` });
+  b = K.pickWay(b, A1, jul05, { id: 'hold', crop: 'tomato', at: `${jul05}T09:09:00.000Z` });
+  const ciAfter = JSON.stringify(K.checkinOf(b.walks[wk05]));
+  const picks = K.picksOf(b, A1, jul05);
+  // Finish the walk -> resumeAt is null.
+  let done = K.page(b, A1, jul05, 'open:f1', `${jul05}T09:05:00.000Z`);
+  done = K.page(done, A1, jul05, 'finish', `${jul05}T09:10:00.000Z`);
+  const whenDone = K.resumeAt(K.passed(done, A1, jul05), order);
+  // "Change an answer" -> reopen takes finish off while leaving every other passed page and answer intact.
+  const reopened = K.reopen(done, A1, jul05);
+  const afterReopen = K.passed(reopened, A1, jul05);
+  const resumeAfterReopen = K.resumeAt(afterReopen, order);
+  return [
+    beforeToday.length === 0
+    && K.passed(b, A1, JUNE28).includes('look:tomato')
+    && onLaptop === 'open:f1'
+    && asksEarlier === 'mid'
+    && ciBefore === ciAfter
+    && picks.way && picks.way.id === 'hold' && picks.way.crop === 'tomato'
+    && picks.worked && picks.worked.week === '2027-W26' && picks.worked.id === 'split' && picks.worked.crop === 'tomato' && picks.worked.answer === 'partly'
+    && whenDone === null && K.passed(done, A1, jul05).includes('finish')
+    && !afterReopen.includes('finish') && afterReopen.includes('look:tomato') && afterReopen.includes('open:f1')
+    && resumeAfterReopen === 'new'
+    && Object.keys(reopened.walks[wk05].plants).length === 1
+    && K.picksOf(reopened, A1, jul05).way.id === 'hold'
+    && refused(() => K.page(b, A1, jul05, 'unknownPage'))
+    && refused(() => K.page(b, A1, jul05, 'look:'))
+    && refused(() => K.page(b, A1, jul05, 'open: '))
+    && refused(() => K.page(b, A1, jul05, 'drain'))
+    && refused(() => K.pickWay(b, A1, jul05, { id: '', crop: 'tomato' }))
+    && refused(() => K.pickWorked(b, A1, jul05, { week: '2027-W27', id: 'split', crop: 'tomato', answer: 'worked' }))
+    && refused(() => K.pickWorked(b, A1, jul05, { week: 'bad', id: 'split', crop: 'tomato', answer: 'worked' }))
+    && refused(() => K.pickWorked(b, A1, jul05, { week: '2027-W26', id: 'split', crop: 'tomato', answer: 'great' })),
+    { beforeToday, onLaptop, asksEarlier, picks, whenDone, afterReopen, resumeAfterReopen }
+  ];
+});
+
+check('#1177 two devices: two phones passing different pages and picks keep both, reopen merges cleanly, lost page/pick fails verify, and shape/guard hold', () => {
+  const jul05 = '2027-07-05';
+  const wk05 = `${A1}|${jul05}`;
+  let phoneA = K.page(BARE, A1, jul05, 'look:tomato', `${jul05}T09:00:00.000Z`);
+  phoneA = K.page(phoneA, A1, jul05, 'stem', `${jul05}T09:02:00.000Z`);
+  phoneA = K.pickWay(phoneA, A1, jul05, { id: 'hold', crop: 'tomato', at: `${jul05}T09:04:00.000Z` });
+  let phoneB = K.page(BARE, A1, jul05, 'signs:tomato', `${jul05}T09:01:00.000Z`);
+  phoneB = K.page(phoneB, A1, jul05, 'open:f1', `${jul05}T09:03:00.000Z`);
+  phoneB = K.pickWorked(phoneB, A1, jul05, { week: '2027-W26', id: 'split', crop: 'tomato', answer: 'worked', at: `${jul05}T09:05:00.000Z` });
+  const keepBoth = b => {
+    const names = K.passed(b, A1, jul05);
+    const p = K.picksOf(b, A1, jul05);
+    return ['look:tomato', 'stem', 'signs:tomato', 'open:f1'].every(n => names.includes(n))
+      && p.way && p.way.id === 'hold'
+      && p.worked && p.worked.answer === 'worked';
+  };
+  const merged = [bothWays(BARE, phoneA, phoneB, keepBoth), bothWays(BARE, phoneA, phoneB, keepBoth, asFile)];
+  // Reopen on one phone after both devices saw finish deletes finish cleanly on merge.
+  const finished = K.page(phoneA, A1, jul05, 'finish', `${jul05}T09:10:00.000Z`);
+  const reopenedA = K.reopen(finished, A1, jul05);
+  const unchangedB = K.page(finished, A1, jul05, 'also', `${jul05}T09:11:00.000Z`);
+  const reopenMerged = bothWays(finished, reopenedA, unchangedB, b => {
+    const names = K.passed(b, A1, jul05);
+    return !names.includes('finish') && names.includes('look:tomato') && names.includes('also');
+  });
+  const lostPage = M.verify(withBook(BARE), withBook(phoneA), withBook(BARE), withBook(BARE), { items: [] });
+  const pickOnly = K.pickWay(BARE, A1, jul05, { id: 'hold', crop: 'tomato', at: `${jul05}T09:04:00.000Z` });
+  const lostPick = M.verify(withBook(BARE), withBook(pickOnly), withBook(BARE), withBook(BARE), { items: [] });
+  const all = K.page(K.pickWorked(phoneA, A1, jul05, { week: '2027-W26', id: 'split', crop: 'tomato', answer: 'didnt', at: `${jul05}T09:06:00.000Z` }), A1, jul05, 'finish', `${jul05}T09:12:00.000Z`);
+  const shapeRes = [withBook(all), asFile(all)].map(p => SH.check(p));
+  const bad = {
+    walks: {
+      [wk05]: {
+        gardenId: A1, date: jul05,
+        pages: { bogus: { at: `${jul05}T09:00:00.000Z` } },
+        picks: {
+          way: { id: '', crop: '', at: `${jul05}T09:01:00.000Z` },
+          worked: { week: 'nope', id: '', crop: '', answer: 'fine', at: `${jul05}T09:02:00.000Z` },
+          other: { id: 'x', at: `${jul05}T09:03:00.000Z` }
+        }
+      }
+    }
+  };
+  const notes = guard(asFile(bad));
+  const ends = ['pages.bogus', 'picks.way.id', 'picks.way.crop', 'picks.worked.week', 'picks.worked.id', 'picks.worked.crop', 'picks.worked.answer', 'picks.other'];
+  return [
+    merged.every(r => r[0]) && reopenMerged[0]
+    && /pages/.test(lostPage) && /picks/.test(lostPick)
+    && shapeRes.every(r => !r.unknown.length && !r.wrong.length) && !guard(withBook(all)).length
+    && notes.every(x => x.level === 'note') && ends.every(end => notes.some(x => x.where.endsWith(end))),
+    { merged, reopenMerged, lostPage, lostPick, shapeRes, notes }
+  ];
+});
+
 finished = true;

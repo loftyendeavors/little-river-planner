@@ -93,6 +93,8 @@ t('heat the controller does not run is told with the night, and is no fault', ()
   assert.deepEqual(needs(read(), answers), []);
   assert.equal(H.nightWords(house(read(), answers), NOW), "Low last night 44°F, with 25°F outside. The main heat did not run. Other heat ran about 54 minutes, estimated.");
   assert.equal(H.nightWords(house(read(), { night: { a: { ...night, date: '2027-01-11' } } }), NOW), '');
+  // where the backup is counted from its firings (#1133), the older one-swing-an-hour guess is not said beside it
+  assert.equal(H.nightWords({ ...house(read(), answers), backupCounted: true }, NOW), 'Low last night 44°F, with 25°F outside. The main heat did not run.');
 });
 t('a day with no reading has no figures, not zeros', () => {
   const days = shape(read(), { hours: { a: { '2027-01-10': [], [TODAY]: [row(1)] } } }).days.a;

@@ -91,6 +91,7 @@
     'lrfNext.waterFeed.constantFeed.*', 'lrfNext.waterFeed.targets.*', 'lrfNext.waterFeed.products.*', 'lrfNext.waterFeed.recipes.*', 'lrfNext.waterFeed.tanks.*', 'lrfNext.waterFeed.zones.*',
     'lrfNext.waterFeed.dosatrons.*',   // #416: a Dosatron's scale and what is mixed for it are one decision (js/dosatrons.js)
     'lrfNext.waterFeed.waters.*',
+    'lrfNext.houses.*.log.*',   // #824: one change worked by hand
     'lrfNext.waterFeed.tapes.*', 'lrfNext.waterFeed.regulators.*', 'lrfNext.waterFeed.injectors.*', 'lrfNext.waterFeed.setups.*', 'lrfNext.waterFeed.reports.*.flow',   // H0: an item of equipment, a garden's setup, a run's stored flow
     'lrfNext.waterFeed.soilDays.*', 'lrfNext.waterFeed.soil.*', 'lrfNext.waterFeed.requests.*', 'lrfNext.waterFeed.reports.*', 'lrfNext.waterFeed.receipts.*', 'lrfNext.waterFeed.labs.*', 'lrfNext.waterFeed.labReports[]', 'lrfNext.waterFeed.labTests[]', 'lrfNext.waterFeed.labSamples.*', 'lrfNext.waterFeed.cropTargets.*', 'lrfNext.houses.*.gear.*', 'lrfNext.waterFeed.fertilityChecks[]', 'gardens[].mapLayout', 'map.imageFile', 'nursery.spaces[].benchLayout',
     // #317: the season's record of advice, one week of one house joined key by key; each day's advice, run, verdict and link taken whole (js/advicelog.js)
@@ -1456,7 +1457,7 @@
     const mapOf = (rec, key) => (isObj(rec) && isObj(rec[key]) ? Object.entries(rec[key]) : []);
     const add = (place, rec) => { if (isObj(rec)) out.set(place, rec); };
     for (const [key, walk] of mapOf(book, 'walks')) {
-      for (const part of ['plants', 'soil', 'drain', 'leaks', 'turgor', 'problems', 'answers', 'suggestions', 'samples', 'jobs', 'steps']) {
+      for (const part of ['plants', 'soil', 'drain', 'leaks', 'turgor', 'problems', 'answers', 'suggestions', 'samples', 'set', 'pages', 'picks', 'jobs', 'steps']) {
         for (const [id, rec] of mapOf(walk, part)) add(['walks', key, part, id].join('.'), rec);
       }
     }
@@ -1965,8 +1966,28 @@
       said(ctx, { kind: 'kept', path, id: String(path[path.length - 1]), removedBy: m.gone ? 'mine' : 'theirs' });
       return m.gone ? t : m;
     }
-    said(ctx, { kind: 'same-box', path, mine: m, theirs: t });
-    return t;
+    // #1133: a thermostat set on both sides keeps both settings, each from its day; only what else differs is a choice between them
+    const set = joinSettings(s, m, t), rest = o => ({ ...o, at: null, atF: null, was: null });
+    if (!set || !same(rest(m), rest(t))) said(ctx, { kind: 'same-box', path, mine: m, theirs: t });
+    return set ? { ...t, ...set, at: later.at } : t;
+  }
+  /** The backup thermostat's two histories as one, by the days of the changes (`was`: the setting in force before the day `to`).
+   *  Of two changes on one day the later said stands. Null where a side's setting is not told by its history. */
+  function joinSettings(s, m, t) {
+    const changes = o => (Array.isArray(o.was) ? [...o.was].sort((a, b) => (a.to < b.to ? -1 : 1)).map((w, i, all) => ({ day: w.to, from: w.atF, atF: i + 1 < all.length ? all[i + 1].atF : o.atF, at: String(o.at) })) : []);
+    const before = isObj(s) ? changes(s) : [], fresh = o => changes(o).filter(c => !before.some(b => b.day === c.day && b.atF === c.atF));
+    const told = o => fresh(o).length > 0 || (isObj(s) && o.atF === s.atF);
+    const mine = fresh(m), theirs = fresh(t);
+    if (!(mine.length || theirs.length) || !told(m) || !told(t)) return null;
+    const days = new Map();
+    for (const c of [...before, ...[...mine, ...theirs].sort((a, b) => (a.at < b.at ? -1 : 1))]) days.set(c.day, c);
+    const all = [...days.values()].sort((a, b) => (a.day < b.day ? -1 : 1)), was = [];
+    let atF = all[0].from;
+    for (const c of all) {
+      if (c.atF !== atF) was.push({ to: c.day, atF });
+      atF = c.atF;
+    }
+    return { atF, was };
   }
   /** The whole water and feed book gone in the cloud, and changed here: gone, as ever, but for the walk's and the week's records. */
   function joinBook(ctx, pat, path, s, m, t) {
@@ -2111,6 +2132,9 @@
     'lrfNext.houses.*.gear': joinMissing,
     'lrfNext.houses.*.gear.*': joinThing,
     'lrfNext.houses.*.free': joinMissing,
+    // #824: what was worked by hand, one key a change: two devices keep both, and one change written by both is taken whole
+    'lrfNext.houses.*.log': joinMissing,
+    'lrfNext.houses.*.log.*': (ctx, pat, path, s, m, t) => (m == null || t == null ? keepChanged(ctx, path, m, t) : t),
     'lrfNext.waterFeed': joinBook,
     'lrfNext.waterFeed.labs': joinMissing,
     'lrfNext.waterFeed.labs.*': joinWholeKept,
@@ -2151,6 +2175,12 @@
     'lrfNext.waterFeed.walks.*.suggestions.*': joinSuggestion,
     'lrfNext.waterFeed.walks.*.samples': joinMissing,
     'lrfNext.waterFeed.walks.*.samples.*': joinSample,
+    'lrfNext.waterFeed.walks.*.set': joinMissing,
+    'lrfNext.waterFeed.walks.*.set.*': joinLater,
+    'lrfNext.waterFeed.walks.*.pages': joinMissing,
+    'lrfNext.waterFeed.walks.*.pages.*': joinLater,
+    'lrfNext.waterFeed.walks.*.picks': joinMissing,
+    'lrfNext.waterFeed.walks.*.picks.*': joinLater,
     'lrfNext.waterFeed.walks.*.jobs': joinMissing,
     'lrfNext.waterFeed.walks.*.jobs.*': joinLater,
     'lrfNext.waterFeed.walks.*.steps': joinMissing,

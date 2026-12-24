@@ -27,7 +27,7 @@
   const $ = selector => R.querySelector(selector);
 
   // ── what was read ──
-  const blank = () => ({ status: null, statusAt: 0, now: null, hours: {}, hoursAt: {}, night: {}, settings: {}, weather: null, weatherAt: 0, error: null, at: 0 });
+  const blank = () => ({ status: null, statusAt: 0, now: null, hours: {}, hoursAt: {}, night: {}, backup: {}, backupAt: {}, settings: {}, weather: null, weatherAt: 0, error: null, at: 0 });
   let live = blank(), asked = 0, busy = false, signIn = '', timer = 0, tick = 0;
   /** What the plan has of the houses' equipment (#1046). */
   const saved = () => (App.state.plan.lrfNext || {}).houses;
@@ -67,6 +67,14 @@
       if (live.status.changes === true) part(`/houses/settings?house=${encodeURIComponent(id)}`, answer => { live.settings[id] = { ...answer, askedAt: now }; });
       const night = live.night[id];
       if (!night || night.date !== today || night.complete === false) part(`/houses/night${q}${today}`, answer => { live.night[id] = answer; });
+      /* #1133: the backup's finished days, asked only of a service that counts them, which its reading of the house says */
+      const asked = live.backupAt[id];
+      if (live.now[id].backup && (!asked || asked.date !== today || now - asked.at > STATUS_EVERY)) {
+        part(`/houses/season${q.slice(0, -6)}&from=${days[0]}&to=${today}`, answer => {
+          live.backup[id] = Object.fromEntries((answer.days || []).map(d => [d.date, (d.reference || []).find(r => r.source === 'backup-day-v1')?.metrics]).filter(x => x[1]));
+          live.backupAt[id] = { date: today, at: now };
+        });
+      }
     }
     if (now - live.weatherAt > WEATHER_EVERY) part('/houses/weather', answer => { live.weather = answer; live.weatherAt = now; });
     await Promise.all(jobs);
@@ -253,8 +261,22 @@
       }
     });
     for (const b of $('#clPages').children) b.addEventListener('click', () => turnPage(b.dataset.page));
+    HAND = root.LRFClimateHand.start({
+      App,
+      saved,
+      write,
+      record: id => (records() || []).find(r => r.id === id),
+      name: id => (houseOf(id) ? viewName(houseOf(id)) : id),
+      wind: windAhead,
+      low: lowTonight,
+      high: highToday,
+      setup: id => turnPage('setup', id, 'doors'),
+      ask: get,
+      redraw: render
+    });
     BOARD = root.LRFClimateBoard.start({
       set: SET,
+      hand: HAND,
       pilot: $('#clPilot'),
       ask: $('#clAsk'),
       houseOf,
@@ -295,6 +317,7 @@
   let SET = null;           // what is changed and not yet sent, and a house's set points in their block (js/climateset.js)
   let BOARD = null;         // the panel of switches, and an open house's controls (js/climateboard.js)
   let SETUP = null;         // what each house has, set up and changed (js/climatesetup.js)
+  let HAND = null;          // what is worked by hand: the doors and the cloth (js/climatehand.js)
   const paged = () => SEASON.isOn() || SETUP.isOn();   // a page of its own stands where the houses do
   /** Now, Season or Setup; for Setup, the house and the thing to open. */
   function turnPage(page, id, kind) {
@@ -406,6 +429,8 @@
       h.crop = (s && s.crop) || null;   // { key, name, sun, sky }: what grows there and the light ahead. The farm model gives it once it is joined (js/farmcore.js)
       h.outputs = w ? { h1: !!w.heat1, h2: !!w.heat2, ...Object.fromEntries((w.cool || []).map((on, i) => ['c' + (i + 1), !!on])) } : {};
       SET.read(h);
+      h.backup = backupOf(h);
+      h.backupCounted = !!h.backup;
     }
     for (const id of Object.keys(MN)) {
       if (houseOf(id)) continue;
@@ -430,6 +455,7 @@
     placeCards();
     for (const h of hs) {
       fillCard(MN[h.id], h);
+      HAND.lines(h.id, MN[h.id].card, () => openHouse(h.id, 'controls'));
       fillLabel(LB[h.id], h);
     }
     WEATHER.bar();
@@ -445,6 +471,43 @@
     dirty = true;
     kick();
     setTimeout(takeIn);   // not in the middle of a drawing: a change redraws the page
+  }
+  /* #1133: what the backup heater of a house burned, estimated, each day of the last week; null where the service counts none or the
+   * house has no backup on a thermostat of its own. The rules are js/farmcore.js's; a past day goes by what the thermostat was set to then. */
+  function backupOf(h) {
+    const F = root.LRFCore, gear = (h.gear || {}).backup, mine = (live.now[h.id] || {}).backup, rate = F.backupRate(gear, h.gas);
+    const dates = H.dates(Date.now()), today = dates[dates.length - 1];
+    if (!mine || !rate || F.backupSetting(gear, today) === null) return null;
+    const days = {}, week = [];
+    let per = null;
+    for (const date of dates) {
+      const rec = (live.backup[h.id] || {})[date] || (mine.days || {})[date];
+      if (!rec) continue;
+      const night = ((live.hours[h.id] || {})[date] || []).filter(p => (p.hour >= 20 || p.hour < 5) && typeof p.outF === 'number');
+      const setting = F.backupSetting(gear, date);
+      days[date] = F.backupDay(rec, setting, night.length ? night.reduce((a, p) => a + p.outF, 0) / night.length : null, date < today ? date : null);
+      week.push({ rec, setting });
+      per = rec.lossPerF;
+    }
+    return { rate, days, per, setting: F.backupSetting(gear, today), lighting: F.backupLighting(week), yesterday: days[dates[dates.length - 2]] || null };
+  }
+  /** Burner hours of the backup in the words of the card: dollars where the price is known, else hours. */
+  const backupCost = (b, hours) => (b.rate.dollars === null ? num(hours, 1) + ' h' : hours * b.rate.dollars < 0.5 ? 'under $1' : money(hours * b.rate.dollars));
+  function backupAbout(b, hours) {
+    const say = backupCost(b, hours);
+    return say.startsWith('under') ? say : 'about ' + say;
+  }
+  function backupSays(b) {
+    const v = b.yesterday;
+    if (!v) return 'No estimate for the backup heater yesterday.';
+    if (v.kind === 'cant') return v.gaps ? 'Yesterday: too little was read to count the backup heater.' : v.unread ? 'Yesterday: Heat 1 was not read, so the backup heater can’t be counted.' : 'Yesterday: another heater is running and can’t be counted.';
+    if (v.kind === 'none') return 'Backup heater, estimated: it did not light yesterday.';
+    let cost = v.kind === 'about' ? backupAbout(b, v.hours) : '';
+    if (v.kind === 'range') {
+      const low = backupCost(b, v.low), high = backupCost(b, v.high);
+      cost = low === high ? backupAbout(b, v.high) : low.startsWith('under') || /^\$?0( h)?$/.test(low) ? 'up to about ' + high : low + ' to ' + high;
+    }
+    return `Backup heater, estimated: ${cost}${v.lit ? `, lit ${v.lit === 1 ? 'once' : v.lit + ' times'}` : ''} yesterday.`;
   }
   const drawAutopilot = () => {
     if (houseOf(FOCUS.id)) BOARD.autopilot(houseOf(FOCUS.id));
@@ -616,6 +679,11 @@
     const low = lowTonight();
     clr(box);
     box.append(ico('moon', 24), el('b', null, low ? low.v + '°F' : '–'), el('span', null, low ? `lowest outside, ${low.when}` : 'no forecast covers tonight'));
+  }
+  /** The warmest it is outside today, by what has been read and what is forecast; null where neither says. */
+  function highToday() {
+    const today = H.dateKey(Date.now()), pts = K.OUT.filter(p => H.dateKey(p.ms) === today);
+    return pts.length ? Math.max(...pts.map(p => p.v)) : null;
   }
   /** The houses' nights side by side: how far each stays over the cold outside, and what holds it there. */
   function fillNight() {
@@ -1154,8 +1222,14 @@
     setText(B.gasCap, !today ? 'none read today' : `${say(today[key])} ${oldRead(h) && h.now ? 'today, up to ' + hourText(new Date(h.now.at)) : 'today so far'}`);
     drawGas(B.gasBox, h);
     clr(B.gasFoot);
+    const b = h.backup;
+    if (b) B.gasFoot.append('Main heater: ');
     if (sum) B.gasFoot.append(el('b', null, say(sum)), read.length < days.length ? ` over the ${read.length === 1 ? 'one day' : read.length + ' days'} with readings. ` : ' over 7 days. ');
-    B.gasFoot.append(priced ? 'Main heater only, at ' + h.gas.thermsPerHour + ' therms an hour. The backup heater is not counted.' : h.gas ? 'Cost: Not said. The price of this heater’s fuel is not known.' : 'The controller’s heat only. Its gas use is not known, so there is no cost.');
+    if (!b) B.gasFoot.append(priced ? 'Main heater only, at ' + h.gas.thermsPerHour + ' therms an hour. The backup heater is not counted.' : h.gas ? 'Cost: Not said. The price of this heater’s fuel is not known.' : 'The controller’s heat only. Its gas use is not known, so there is no cost.');
+    else {
+      B.gasFoot.append(`Solid bar: main heater${priced ? ', at ' + h.gas.thermsPerHour + ' therms an hour' : ''}. Light part: backup, estimated. ${backupSays(b)}`);
+      if (b.lighting !== null) B.gasFoot.append(` The backup is lighting near ${b.lighting}°F. Is it still set at ${b.setting}?`);
+    }
   }
   function fillTonight(h) {
     const B = CD, heat = heatTonight(h);
@@ -1164,12 +1238,23 @@
     setText(B.tonSay, !heat ? '' : heat.by === 'controller' ? 'Heat expected from ' + whenWords(heat.ms).replace(/^around /, 'about ') + '.'
       : !other ? 'No heat expected.'
         : h.ownThermostatF !== null ? `The boiler’s own thermostat should keep the house at about ${other.atF}°F.`
-          : `The backup heater will probably run. It starts at ${other.atF}°F, before the controller’s heat does.`);
+          : `The backup heater will probably run. It starts at ${other.atF}°F, before the controller’s heat does.${backupNight(h)}`);
     B.tonSay.hidden = !heat;
     const warned = NEEDS.list.find(i => i.id.startsWith('wx-alert'));
     B.tonWx.hidden = !warned;
     clr(B.tonWx);
     if (warned) B.tonWx.append(el('i', 'cl-dot watch'), warned.title);
+  }
+  /** Tonight's gas for the backup, estimated from the night's forecast; nothing without a count from the service or a forecast. */
+  function backupNight(h) {
+    const b = h.backup;
+    if (!b) return '';
+    const from = new Date();
+    if (from.getHours() < 5) from.setDate(from.getDate() - 1);   // before dawn it is still last evening's night
+    from.setHours(20, 0, 0, 0);
+    const out = Array.from({ length: 9 }, (_, i) => outAt(from.getTime() + i * 3600000)).filter(x => x !== null);
+    const hours = out.length ? root.LRFCore.backupTonight(b.setting, out.reduce((a, x) => a + x, 0) / out.length, b.per) : null;
+    return hours === null ? '' : ` Its gas tonight, estimated: ${backupAbout(b, hours)}.`;
   }
   function fillTodo(h) {
     const B = CD, items = openOf(h);

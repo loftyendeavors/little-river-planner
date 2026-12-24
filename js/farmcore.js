@@ -5079,6 +5079,99 @@
   }
   const priced = g => (g && finite(g.dollarsPerTherm) && g.dollarsPerTherm > 0 ? g : null);
 
+  /* #1133. The backup heater of a house hangs on a thermostat the controller does not see, so its gas is only ever an estimate.
+     The greenhouse service keeps, for each day, every fast climb with no Heat 1 call (backup-day-v1) and what the night's heat
+     loss leaves for it; which climbs were the backup, and what may be said, is decided here from the thermostat's setting.
+     ratio: climb time to burner time, fitted on Heat 1. over: a firing starts no more than this far above the setting. swing:
+     the house averages this far above the setting while the backup holds it (it cycles about 40 to 51 °F). close: the two ways
+     of counting agree within 25%. openH: night hours with a vent or louver open. farF: well over outside. askN: night climbs
+     before the setting is asked about. lostH: night hours unread that are still only a few lost samples. */
+  const BACKUP = { ratio: 0.79, over: 4, swing: 5.5, close: 1.25, openH: 0.5, farF: 15, heatH: 0.25, lostH: 0.2, askN: 10 };
+  /* The thermostat's setting in force on a day. gear: the house's saved backup, whose `was` keeps each earlier setting with the
+     day it was changed: [{ to: 'YYYY-MM-DD', atF }], in force before that day. Null where no thermostat stands. */
+  function backupSetting(gear, date) {
+    if (!gear || gear.by !== 'own' || !finite(gear.atF)) return null;
+    const before = (Array.isArray(gear.was) ? gear.was : []).filter(w => w && finite(w.atF) && date < w.to).sort((a, b) => (a.to < b.to ? -1 : 1))[0];
+    return before ? before.atF : gear.atF;
+  }
+  /* Burner hours as therms and dollars, by the heater's own size and the price of its fuel; dollars are null where no price is known. */
+  function backupRate(gear, gas) {
+    const therms = finite(gear?.btu) && gear.btu > 0 ? gear.btu / 100000 : null;
+    if (therms === null) return null;
+    return { therms, dollars: (!gear.fuel || gear.fuel === 'natural-gas') && priced(gas) ? therms * gas.dollarsPerTherm : null };
+  }
+  /* One day of one house. rec: the service's record. setting: the thermostat's that day. out: the night's outside mean where the
+     record has none. { kind: 'about', hours, lit } | { kind: 'range', low, high, lit } | { kind: 'none' } | { kind: 'cant', unread?, gaps? };
+     null when there is nothing to go by. */
+  /* The hours of 8 pm to 5 am that a farm day holds: 8 the night the clocks go forward (second Sunday of March), 10 the night
+     they go back (first Sunday of November). */
+  function nightHoursOf(date) {
+    const [y, m, d] = date.split('-').map(Number), first = 1 + (7 - new Date(Date.UTC(y, m - 1, 1)).getUTCDay()) % 7;
+    return m === 3 && d === first + 7 ? 8 : m === 11 && d === first ? 10 : 9;
+  }
+  /* finished: the record's date where that day is over. A record built while its day was under way counts its night only up to
+     the last reading; what came after is unread. */
+  function backupDay(rec, setting, out = null, finished = null) {
+    if (!rec || !finite(setting) || !Array.isArray(rec.fires) || !finite(rec.nightH)) return null;
+    const near = f => f[1] <= setting + BACKUP.over, hoursOf = list => list.reduce((a, f) => a + f[2], 0) * BACKUP.ratio / 60;
+    const lit = rec.fires.filter(near), ran = hoursOf(lit);
+    // climbs the service could not count because Heat 1 was not read: they may have been the backup, or Heat 1 itself
+    const unsure = (Array.isArray(rec.unsure) ? rec.unsure : []).filter(near), more = hoursOf(unsure);
+    const blind = unsure.length > 0 || (rec.h1UnreadH || 0) >= BACKUP.heatH;
+    const nightH = finished ? Math.max(rec.nightH, nightHoursOf(finished)) : rec.nightH, unread = (rec.uncountedH || 0) + (nightH - rec.nightH);
+    const outF = finite(rec.outNightF) ? rec.outNightF : out, per = rec.lossPerF, read = Math.max(0, nightH - unread);
+    const above = finite(outF) && finite(rec.nightF) ? rec.nightF - outF : null;
+    // hours with no readings are filled from the setting and the night outside, into both ways of counting, where the hours that
+    // were read show the backup holding the house (a climb that may have been its own, or a low within its reach) or none were
+    const holding = !read || lit.length > 0 || unsure.length > 0 || (finite(rec.nightLowF) && rec.nightLowF <= setting + BACKUP.over);
+    const known = finite(outF) && finite(per), fill = known && holding ? per * Math.max(0, setting + BACKUP.swing - outF) * unread : 0;
+    const loss = known && (above !== null || !read) ? Math.max(0, per * (above || 0) * read - (rec.h1NightH || 0)) + fill : null;
+    // nothing lit, and the house never came down to where it would have
+    const idle = !lit.length && !fill && finite(rec.nightLowF) && rec.nightLowF > setting + BACKUP.over;
+    const far = above !== null && above >= BACKUP.farF;
+    // (the firings are of the hours read, so they are held to the loss of those hours alone)
+    const steady = far && read > 0 && (rec.h1NightH || 0) < BACKUP.heatH && loss !== null && ran < (loss - fill) / 4;
+    const open = rec.openNightH >= BACKUP.openH && !(idle && above !== null && !far);
+    if (steady || open) return blind && !open ? { kind: 'cant', unread: true } : { kind: 'cant' };
+    const fire = ran + fill;
+    /* Hours unread that could hold gas: never "none" and never one figure. Both ends, from what the hours read show to that and
+       the whole of the unread ones. The one night they hold none: Heat 1 was carrying a house the backup stayed out of, and the
+       hole lies inside the night (it speaks for nothing after the last reading of a day). */
+    // (only an outside for the whole night can size them: a mean of the hours that were read says nothing of the others)
+    const could = known && finite(rec.outNightF) ? per * Math.max(0, setting + BACKUP.swing - outF) * unread : null;
+    const after = nightH - rec.nightH;
+    if (unread > BACKUP.lostH && could !== 0 && (holding || (rec.h1NightH || 0) < BACKUP.heatH || after > BACKUP.lostH)) {
+      if (could === null) return { kind: 'cant', gaps: true };
+      const seen = loss === null ? 0 : loss - fill;
+      const low = !holding ? 0 : read ? Math.min(ran, seen) : ran, high = (holding ? Math.max(ran + more, seen) : 0) + could;
+      return { kind: 'range', low, high, lit: lit.length };
+    }
+    if (!lit.length && !unsure.length && !fill && (idle || (loss !== null && loss < BACKUP.heatH) || (loss === null && !blind && read > 0))) return { kind: 'none' };
+    // with Heat 1 unread the count is only the least the backup can have run: without a heat loss to set over it, it is not a figure
+    if (loss === null) return blind ? { kind: 'cant', unread: true } : lit.length || fill ? { kind: 'about', hours: fire, lit: lit.length, unchecked: true } : null;
+    const low = Math.min(fire, loss), high = Math.max(fire + more, loss);
+    if (high <= 0) return { kind: 'none' };
+    return high <= low * BACKUP.close ? { kind: 'about', hours: fire, lit: lit.length } : { kind: 'range', low, high, lit: lit.length };
+  }
+  /* Tonight, before it has happened: the heat loss of 9 night hours at the setting against the night forecast. */
+  function backupTonight(setting, outF, per) {
+    return finite(setting) && finite(outF) && finite(per) ? per * Math.max(0, setting + BACKUP.swing - outF) * 9 : null;
+  }
+  /* The temperature the backup is lighting near, when most of the nights' climbs start far from the setting; null otherwise.
+     days: [{ rec, setting }] of the last week. */
+  function backupLighting(days) {
+    const starts = [];
+    let far = 0;
+    for (const { rec, setting } of days) {
+      for (const [min, startF] of (finite(setting) && rec?.fires) || []) {
+        if (min >= 5 * 60 && min < 20 * 60) continue;
+        starts.push(startF);
+        if (Math.abs(startF - setting) > BACKUP.over) far++;
+      }
+    }
+    return starts.length >= BACKUP.askN && far > starts.length / 2 ? Math.round(median(starts)) : null;
+  }
+
   // #826. Keep the chart, its scale and the figure together. A missing
   // channel is an unknown. Only the existing weekly walk can choose a move.
   function climateReadings({ house, window, rows, profiles = [], models = {}, tomato = false, basis, asOf, houses }) {
@@ -5229,6 +5322,82 @@
     return readings;
   }
 
+  /* ---------- The shade cloth (#1117) ----------
+     Its days are a starting rule on last season's own record: weeks run Monday to Sunday from May 1, and the cloth goes on with the
+     first week that had 12 or more hours over 90 °F and comes off the Monday after the last one. April is left out: a hot April week
+     is before any crop wants shade. Moving the days by the forecast is not built. The light it takes is a clear July day's, from
+     the sun's path over the arch of a Rimol house; it says nothing about the air's warmth. */
+  const CLOTH = { hours: 12, from: '05-01', to: '11-12' };
+  const HOT_SOURCES = ['tomato-day-v1', 'house-day-v2', 'headgrower-day-v1'];
+  /** The marks of the cloth that count, in the order they were made: [{ id, first, end, day, at, was, season }]. log: lrfNext.houses[h].log.
+   * A corrected day is a mark of its own that names the first one (`fixes`); of a mark and its corrections the newest stands, in the first
+   * one's place in the order. On any day the last made of those with that day or an earlier one says whether the cloth was on. `season` is
+   * the year it went on, also for a cloth taken off after New Year. */
+  function clothMarks(log) {
+    const rows = Object.entries(log && typeof log === 'object' ? log : {}).filter(([, c]) => c && c.kind === 'cloth' && (c.end === 'on' || c.end === 'off') && finite(Date.parse(c.at)) && /^\d{4}-\d\d-\d\d$/.test(c.day));
+    const by = (a, b) => Date.parse(a.at) - Date.parse(b.at) || (a.id < b.id ? -1 : 1), stands = new Map();
+    for (const c of rows.map(([id, c]) => ({ ...c, id, first: c.fixes || id })).sort(by)) stands.set(c.first, { ...c, made: stands.get(c.first)?.made || { at: c.at, id: c.first } });
+    let season = 0;
+    return [...stands.values()].sort((a, b) => by(a.made, b.made)).map(({ made, ...c }) => {
+      const year = Number(c.day.slice(0, 4));
+      season = c.end === 'on' ? year : season || year;
+      return { ...c, season };
+    });
+  }
+  /** days: one house's season as the greenhouse service gives it, [{ date, reference }]. Gives { on, off, last, hours, why }: month and
+   * day ('06-29'), the last day with any time over 90 °F, the hours of each day read, and why there are no days ('no-hours', 'no-hot-week'). */
+  function clothDays(days) {
+    const weeks = {}, hours = {};
+    for (const d of Array.isArray(days) ? days : []) {
+      const h = HOT_SOURCES.map(source => d.reference?.find(r => r.source === source)?.metrics?.gt90).find(finite), md = String(d.date).slice(5);
+      if (h === undefined || md < CLOTH.from || md > CLOTH.to) continue;
+      hours[md] = h;
+      const monday = addDays(d.date, -((asDate(d.date).getDay() + 6) % 7));
+      weeks[monday] = (weeks[monday] || 0) + h;
+    }
+    const last = Object.keys(hours).filter(md => hours[md] > 0).sort().at(-1) || null;
+    const hot = Object.keys(weeks).filter(w => round(weeks[w], 1) >= CLOTH.hours).sort();
+    if (!hot.length) return { on: null, off: null, last, hours, why: Object.keys(hours).length ? 'no-hot-week' : 'no-hours' };
+    return { on: hot[0].slice(5), off: addDays(hot.at(-1), 7).slice(5), last, hours, why: null };
+  }
+  const roof = (() => {
+    const arch = [];
+    for (let i = 0; i <= 24; i++) { const t = i / 24; arch.push([2 * (1 - t) * t * 11.6 + t * t * 13, (1 - t) * (1 - t) * 15 + 2 * (1 - t) * t * 12.6 + t * t * 5]); }
+    arch.push([13, 0]);
+    let s = 0;
+    return arch.slice(1).map((b, i) => { const a = arch[i], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz), o = { s, L, n: [-dz / L, dx / L] }; s += L; return o; });
+  })();
+  /** The width of a cloth over the whole roof, in feet: the ridge down to the top of the side wall, both ways. */
+  const roofOver = wide => 2 * Math.round((roof.at(-1).s + roof.at(-1).L - 5) * wide / 26);
+  /** A clear July day by the quarter hour: [hour, light with no cloth, light under this one]. cloth: { side, wide, long, op }; house:
+   * { wide, long }; ridge: whether there is a roof vent, which the cloth starts below. */
+  function clothCourse(cloth, house, ridge) {
+    const k = house.wide / 26, whole = cloth.side === 'Whole roof', from = whole || !ridge ? 0 : 1.5, to = from + (whole ? cloth.wide / 2 : cloth.wide);
+    const covered = (g, side) => (!whole && cloth.side !== 'Both' && cloth.side !== side ? 0 : Math.max(0, Math.min((g.s + g.L) * k, to) - Math.max(g.s * k, from)) / (g.L * k) * Math.min(1, cloth.long / house.long));
+    const R = Math.PI / 180, lat = 41.6 * R, dec = 23.1 * R, out = [];
+    for (let h = 4.75; h <= 20.75; h += 0.25) {
+      const A = (h - 12.77) * 15 * R, z = Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(A), e = -Math.cos(dec) * Math.sin(A);
+      let all = 0, under = 0;
+      if (z > 0.02) {
+        const I = Math.exp(-0.22 / z);
+        for (const sd of [1, -1]) {
+          for (const g of roof) {
+            const c = covered(g, sd > 0 ? 'East' : 'West') * cloth.op / 100, f = (Math.max(0, sd * g.n[0] * e + g.n[1] * z) * I + 0.14 * I * z ** 0.4 * (1 + g.n[1]) / 2) * g.L;
+            all += f;
+            under += f * (1 - c);
+          }
+        }
+      }
+      out.push([h, all, under]);
+    }
+    return out;
+  }
+  /** The share of the day's light the cloth takes, in percent. */
+  function clothLight(cloth, house, ridge) {
+    const day = clothCourse(cloth, house, ridge), all = day.reduce((n, q) => n + q[1], 0);
+    return all ? Math.round(100 * (1 - day.reduce((n, q) => n + q[2], 0) / all)) : 0;
+  }
+
   /* ---------- Next season's climate settings (#1021) ----------
      What last season would have been with a setting moved, from each house's own days. seasonTotals works one season out for a set
      of moves; a move's effect is the difference between two of them, so effects add up to the totals exactly. seasonChanges says
@@ -5363,17 +5532,23 @@
 
   // Resolve hand reports and the routine at one instant. The caller
   // supplies dated changes, including the routine's open AND close events.
+  // The newest change stands, but the routine never shuts a door reported
+  // open while wind or a cold night is ahead, or the forecast is not known
+  // (`forecast` false): that door is open until a hand report says otherwise.
   // A safety override changes the plan, never a door reported open.
-  function doorContext({ house, at, changes = [], swing, score, windWarning, lowF }) {
-    if (!['a', 'b'].includes(house) || !finite(at)) return null;
+  // How far: 0, 0.5 or 1 as `far` (#824); `open` true or false stands for 1 or 0. `ends`: the doors the house has.
+  function doorContext({ house, at, changes = [], swing, score, windWarning, lowF, forecast = true, ends = ['north', 'south'] }) {
+    if (!house || !finite(at)) return null;
     const unsafe = windWarning === true || (finite(lowF) && lowF < 40);
-    const states = ['north', 'south'].map(end => {
-      const event = changes.filter(c => c.house === house && c.end === end && finite(c.at) && c.at <= at &&
-        (c.source === 'manual' || c.source === 'schedule') && typeof c.open === 'boolean')
-        .sort((a, b) => b.at - a.at || Number(b.source === 'manual') - Number(a.source === 'manual'))[0];
+    const farOf = c => ([0, 0.5, 1].includes(c.far) ? c.far : typeof c.open === 'boolean' ? Number(c.open) : null);
+    const states = ends.map(end => {
+      const dated = changes.filter(c => c.house === house && c.end === end && finite(c.at) && c.at <= at &&
+        (c.source === 'manual' || c.source === 'schedule') && farOf(c) !== null)
+        .sort((a, b) => b.at - a.at || Number(b.source === 'manual') - Number(a.source === 'manual'));
+      const report = dated.find(c => c.source === 'manual'), event = (unsafe || !forecast) && report && farOf(report) > 0 ? report : dated[0];
       if (!event || (event.until != null && (!finite(event.until) || event.until <= at))) return { end, open: null };
-      const override = unsafe && event.source === 'schedule' && event.open;
-      return { end, open: override ? false : event.open, source: event.source, since: event.at, override };
+      const far = farOf(event), override = unsafe && event.source === 'schedule' && far > 0;
+      return { end, open: !override && far > 0, far: override ? 0 : far, source: event.source, since: event.at, override, id: event.id };
     });
     const marked = states.filter(s => s.open).length;
     const known = states.every(s => s.open !== null);
@@ -5388,12 +5563,13 @@
       action: unsafe && (open || states.some(s => s.override) || (candidate && swing.open)) ? 'Shut the doors.' : null };
   }
 
-  const api = { doorContext, climateReadings, seasonTotals, seasonChanges, archiveClimate, leakReport, lostWater, PROFILES, SOURCES, START, BED_MEDIA, groundAge, profileOf, cropKeyOf, methodOf, occupants, houseIds, waterFeedOf, units, houseEnd, eyeBias, readPlant, readHouse, plantsRead, modeOf, deriveEvents,
+  const api = { clothMarks, clothDays, clothCourse, clothLight, roofOver, doorContext, climateReadings, seasonTotals, seasonChanges, archiveClimate, leakReport, lostWater, PROFILES, SOURCES, START, BED_MEDIA, groundAge, profileOf, cropKeyOf, methodOf, occupants, houseIds, waterFeedOf, units, houseEnd, eyeBias, readPlant, readHouse, plantsRead, modeOf, deriveEvents,
     climateFor, climateEnvelope, waterFor, feedFor, targetsOf, TRUST, rootZoneEC, tissueTasks, feltIn,
     LOOK_SCALE, SECOND_SIGNS, LEACH_SHARE, ENGINE_INPUTS, MOVE_LEVERS, moveCropOf, needsSigns, asks, leach, houseMove, judgeMoves, moveWay, stepOn,
     weekPlan, removalRecord, answered, digest,
     PLAUSIBLE, checkLabValues, DEPLETION_P, ROOT_DEPTH, USABLE_WATER_IN_PER_FT, TUNE_SPREAD, SOIL_DEFAULTS, FEEL, PROBE_STATES, depletionP, probeFeel, probeState, soilWater, IDEAL_TOP_PCT, IDEAL_ABOVE_REFILL, idealTarget, rootZoneState, soilWaterForward, waterCropKeyOf, bedCropStage, bedSoilWater, valveConsensus, irrigationCall, feedHold, PROBLEMS, SEVERITY, problemSignals,
     CROP_WORK, REPLIES, cropWork, answerWork, LEAK_KINDS, TURGOR, WATER_BANDS, turgorReading, walkRoute, farmerTask, tickTask, weekTasks, walkSummary, seasonSeries, houseCard, sectionSignals,
-    KC, COVER, kcOn, solarGeometry, extraterrestrial, etoPenmanMonteith, etoHargreaves, etoOutdoor, etcDay, STEP_MIN, walkBudget, HOUSES, toHouses, freezeGuard };
+    KC, COVER, kcOn, solarGeometry, extraterrestrial, etoPenmanMonteith, etoHargreaves, etoOutdoor, etcDay, STEP_MIN, walkBudget, HOUSES, toHouses, freezeGuard,
+    BACKUP, backupSetting, backupRate, backupDay, backupTonight, backupLighting };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.LRFCore = api;
 })(typeof window === 'object' ? window : globalThis);
