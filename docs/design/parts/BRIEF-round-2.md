@@ -1,5 +1,7 @@
 # The second round of December 24: what every page holds to
 
+**Out of use since December 24, 2:30 pm: `HOW-WE-DRAW.md` replaces it.** Its rules made pages crowded.
+
 You draw one part of the farm planner of Joshua Schiff, grower at Little River Farm, Cape Cod. He judges every drawing. Read this, `README.md` beside it, your page's own README, and his words on it in `../review-book-2/answers.md` (and `../review-book-1/answers.md`). Look at `example/crops.png` and `example/parts-sheet.png` at full size first.
 
 **His word on the last round:** "overall there was some degardation in quality from some of the last draws. make sure those werent better. think about the unity of the whole project, do another dive and do a better job on the next iteration and polish run please. remember, simple, graphical, intuitive, smooth, lots of clear data with actionable insights."

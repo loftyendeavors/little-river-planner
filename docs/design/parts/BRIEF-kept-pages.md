@@ -1,5 +1,7 @@
 # Moving a kept page onto the parts (December 24, 2026)
 
+**Out of use since December 24, 2:30 pm** (`HOW-WE-DRAW.md`, 8). The 12 copies made from it are trials; the pages he kept stand.
+
 Joshua Schiff, grower at Little River Farm, **kept** these pages. They are only to look like the rest of the planner now. **No new idea.** Read `README.md` here, "How" and "What good is" in `BRIEF-round-2.md`, your page's own README and source, and his words on it in `../review-book-2/answers.md`. Look at `example/crops.webp`, `example/parts-sheet.webp` and your kept board at full size first.
 
 ## What stays, what changes

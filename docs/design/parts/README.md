@@ -1,5 +1,7 @@
 # The parts: one planner, drawn from one set (December 24, 2026)
 
+**Read `HOW-WE-DRAW.md` first.**
+
 Every page is drawn from this folder: `parts.css` (sizes, colors, frame, card, keys), `parts.js` (the functions), `icons.js`, `ph/` (his varieties), `draw.py` (draws a board and refuses what breaks the set). See all of it on `example/parts-sheet.webp`; the measure for a finished page is `example/crops.webp`.
 
 **Why it exists.** His word at 1:17 pm: "there was some degardation in quality from some of the last draws ... think about the unity of the whole project". Counted over 15 pages: 24 letter sizes, 20 corners, 102 colors, because each round copied the one before. And "one green, no color for each crop", his word about **beds on the Map**, had been put on every page: the crop list lost nine tenths of its color.
