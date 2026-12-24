@@ -5,10 +5,14 @@
  * The runner knows nothing about farming. A question is
  *   { place, size, counts, mute, look(), save(view, date, sure), later() }
  *   size    how many jobs one question stands for; counts: false for one that is not about a job
- *   look()  what stands now: { lead, ask, again, yes, no, name, rows, sig }, or { gone, done, said } where nothing is left to ask
- *   save()  { said, step }             saved, or needed no saving
- *           { warn, ask, yes, date }   he has to hear this first; a second yes comes back with `sure`
- *           { refused, again }         not saved, and why; again: ask the same question once more
+ *   look()  what stands now, or { gone, done, said, note } where nothing is left to ask:
+ *           lead, ask, again   what she says: whole sentences, for the ear
+ *           title, tag, pics   what stands on the screen: a short question, a word or two, and pictures (the owner, Dec 23, 2026:
+ *                              "no wordy descriptions and explanations on the scout screen")
+ *           yes, no, rows, sig, all    the keys, the rows on the page, what the question is about, and the counts that are all of it
+ *   save()  { said, note, step }              saved, or needed no saving
+ *           { warn, facts, ask, title, yes, date }  he has to hear this first; a second yes comes back with `sure`
+ *           { refused, note, again }          not saved, and why; again: ask the same question once more
  *           { changed }                not what was asked about any more
  *           { stop }                   saving itself failed
  *   later() the questions that a "not now" leaves out with this one
@@ -19,23 +23,25 @@
   const A = root.LRFApp, E = root.LRFEngine, R = root.LRFRiverActions, W = root.LRFWeek, S = root.LRFSowView, h = root.LRFUI.h;
   const Bar = () => root.LRFRiverBar;
   const calm = () => root.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const onPhone = () => document.body.classList.contains('phone');
   const cap = text => text.charAt(0).toUpperCase() + text.slice(1);
   const join = (...parts) => parts.filter(Boolean).join(' ');
 
   // ── figures as words ──
   const ONES = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' ');
   const TENS = ' ten twenty thirty forty fifty sixty seventy eighty ninety'.split(' ');
-  const MONTH = 'January|February|March|April|May|June|July|August|September|October|November|December';
+  const MONTH = 'January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec';
   function inWords(n) {
     if (n < 20) return ONES[n];
     if (n < 100) return TENS[Math.floor(n / 10)] + (n % 10 ? '-' + ONES[n % 10] : '');
     if (n < 1000) return ONES[Math.floor(n / 100)] + ' hundred' + (n % 100 ? ' and ' + inWords(n % 100) : '');
     return inWords(Math.floor(n / 1000)) + ' thousand' + (n % 1000 ? ' ' + inWords(n % 1000) : '');
   }
-  // a day of the month is left to the voice, which says "July 30" the way people do
-  const aloud = text => text.replace(new RegExp(`\\b((?:${MONTH}) )?(\\d{1,3}(?:,\\d{3})+|\\d{1,5})\\b`, 'g'), (all, month, n) => (month ? all : inWords(+n.replace(/,/g, ''))));
+  // a decimal, and a day of the month, are left to the voice, which says "July 30" the way people do
+  const aloud = text => text.replace(new RegExp(`\\b((?:${MONTH}) )?(\\d+\\.\\d+|\\d{1,3}(?:,\\d{3})+|\\d{1,5})\\b`, 'g'), (all, month, n) => (month || n.includes('.') ? all : inWords(+n.replace(/,/g, ''))));
 
   // ── what he said ──
+  const COUNT = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fifteen: 15, twenty: 20, thirty: 30, forty: 40, fifty: 50 };
   const NUMBER = '\\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty';
   const YES = /^(?:yes|yeah|yep|yup|save it|save|thats right|that is right|correct|do it|go ahead)\b/;   // rule 11 of #1210
   const NO = /^(?:no|nope|nah|not yet|not today|not now|later|skip(?: it| that| them)?|leave (?:it|them|that)|never ?mind|cancel|dont save|do not save|(?:i|we) (?:havent|didnt))(?: (?:no|not yet|yet|later|leave (?:it|them|that)|for now|today|(?:i|we) (?:havent|didnt)|(?:i|we)ll do (?:it|them|that)(?: later)?))*$/;
@@ -46,8 +52,9 @@
   const DAY = /\b(?:(?:the )?day before yesterday|yesterday|today|tomorrow|(?:on )?(?:this )?(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b/g;
   const DID = new Set('yes yeah yep i we did do done have ive weve it them that those they its all of the is are got sown sowed potted planted transplanted moved pulled hardened finished up out off already this morning afternoon evening in'.split(' '));
   /**
-   * An answer: { yes, date }, { no }, { wait }, { undo }, { stop } or { part }; or null for anything else. Every word after a "yes" has
-   * to be used, as everywhere in Scout: one that is skipped is how "yes, all but the basil" would be saved as all of it.
+   * An answer: { yes, date, all }, { no }, { wait }, { undo }, { stop } or { part }; or null for anything else. Every word after a "yes" has
+   * to be used, as everywhere in Scout: one that is skipped is how "yes, all but the basil" would be saved as all of it. `all` is the
+   * number he put to it ("all ten trays"), for the run to hold against its question.
    */
   function read(text) {
     const q = R.norm(text).replace(/^(?:(?:(?:hey )?scout|um+|uh+|oh|well|okay|ok|so|and) )+/, '').replace(/(?: (?:please|scout|thanks|thank you))+$/, '');
@@ -57,10 +64,11 @@
     if (NO.test(q)) return { no: true };
     if (PART.test(q.replace(/\bjust now\b/g, '').replace(new RegExp(`\\ball (?:of )?(?:the )?(?:${NUMBER})\\b`, 'g'), 'all'))) return { part: true };
     if (!YES.test(q)) return null;
+    const said = q.match(new RegExp(`\\ball (?:of )?(?:the )?(${NUMBER})\\b`));
     const rest = q.replace(YES, '').replace(/\bjust now\b/g, '').replace(new RegExp(`\\ball (?:of )?(?:the )?(?:${NUMBER})(?: (?:trays?|sheets?|beds?|containers?|jobs?))?\\b`, 'g'), 'all');
     const date = R.dateOf(rest, true);
     if (date === 'invalid' || (rest.match(DAY) || []).length > 1 || rest.replace(DAY, ' ').split(' ').some(w => w && !DID.has(w))) return null;
-    return { yes: true, date: date || '' };
+    return { yes: true, date: date || '', ...(said ? { all: COUNT[said[1]] || +said[1] } : {}) };
   }
 
   // ── the card ──
@@ -82,9 +90,9 @@
       ring.append(arc);
       el[name] = arc;
     }
-    const press = fn => () => {
+    const press = fn => e => {
       root.LRFScoutDay.prepare();
-      fn();
+      fn(e);
     };
     const pic = path => {
       const svg = document.createElementNS(RING, 'svg'), line = document.createElementNS(RING, 'path');
@@ -98,23 +106,24 @@
     el.who = h('b.sg-who');
     el.count = h('small.sg-count', { dataset: { hook: 'guide-count' } });
     el.pause = h('button.sg-pause', { type: 'button', 'aria-label': 'Wait for me', title: 'Wait for me', dataset: { hook: 'guide-pause' }, onclick: () => pause() }, pic('M9 6v12M15 6v12'));
+    el.art = h('div.sg-art', { hidden: true });
     el.lead = h('p.sg-lead', { dataset: { hook: 'guide-lead' } });
     el.ask = h('p.sg-ask', { dataset: { hook: 'guide-ask' } });
-    el.no = h('button.btn.sg-key', { type: 'button', dataset: { hook: 'guide-no' }, onclick: press(() => answer({ no: true })) });
-    el.yes = h('button.btn.primary.sg-key', { type: 'button', dataset: { hook: 'guide-yes' }, onclick: press(() => answer({ yes: true, date: '' }, true)) });
+    el.no = h('button.btn.sg-key', { type: 'button', dataset: { hook: 'guide-no' }, onclick: press(e => key(e, { no: true })) });
+    el.yes = h('button.btn.primary.sg-key', { type: 'button', dataset: { hook: 'guide-yes' }, onclick: press(e => key(e, { yes: true, date: '' })) });
     el.heard = h('p.sg-heard', { hidden: true, dataset: { hook: 'guide-heard' } });
     el.name = h('small');
     el.wait = h('div.sg-wait', { hidden: true, dataset: { hook: 'guide-wait' } }, crest(), h('div', h('b', 'I’ll wait here'), el.name),
       h('button.btn.primary', { type: 'button', dataset: { hook: 'guide-go' }, onclick: press(goOn) }, 'Go on'),
       h('button.sg-end', { type: 'button', 'aria-label': 'Stop for now', title: 'Stop for now', dataset: { hook: 'guide-end' }, onclick: () => close() }, pic('M6 6l12 12M18 6 6 18')));
-    el.card = h('div.sg-card', { tabIndex: -1 }, h('div.sg-head', el.talk, h('div.sg-title', el.who, el.count), el.pause),
+    el.card = h('div.sg-card', { tabIndex: -1 }, h('div.sg-head', el.talk, h('div.sg-title', el.who, el.count), el.pause), el.art,
       h('div.sg-text', { role: 'status' }, el.lead, el.ask), h('div.sg-keys', el.no, el.yes, el.heard));
     el.box = h('aside', { id: 'pguide', 'aria-label': 'Scout goes through your jobs', hidden: true }, el.card, el.wait);
     document.body.append(el.box);
   }
 
   // ── the runner ──
-  const WHO = { speaking: 'Scout', listening: 'Listening', heard: 'Listening', waiting: 'Your turn', ended: 'Scout' };
+  const WHO = { speaking: 'Scout', listening: 'Listening', heard: 'Listening', waiting: 'Scout', ended: 'Scout' };
   const counted = () => run.list.filter(q => q.counts !== false && run.marks.get(q) !== 'gone');
   const having = mark => counted().filter(q => run.marks.get(q) === mark);
   const tally = mark => having(mark).length;
@@ -141,8 +150,9 @@
     };
     arc(el.done, 0, share(done));
     arc(el.later, share(done), share(later));
-    el.count.textContent = `${run.unit} ${at} of ${all}${later ? `, ${later} left for later` : ''}`;
-    el.name.textContent = `${run.unit} ${at} of ${all}${run.view && run.view.name ? ', ' + run.view.name : ''}`;
+    el.count.replaceChildren(`${at} of ${all}`, run.view?.tag ? h('span.sg-tag', run.view.tag) : '');
+    el.talk.title = `${done} done, ${later} left for later`;
+    el.name.textContent = `${at} of ${all}`;
   }
   /** Her voice and the microphone off, and whatever they still had to bring dropped. */
   function hush() {
@@ -167,18 +177,32 @@
       if (run.over) run.timer = setTimeout(close, 4000);
     });
   }
-  function show(lead, ask, keys) {
-    el.lead.textContent = lead;
-    el.ask.textContent = ask;
-    el.yes.textContent = keys.yes;
-    el.no.textContent = keys.no || '';
+  function show(note, now) {
+    el.lead.textContent = note || '';
+    el.ask.textContent = now.title;
+    el.yes.textContent = now.yes;
+    el.no.textContent = now.no || '';
+    const art = now.facts ? root.LRFScoutPics.facts(now.facts) : now.pics;
+    if (art) el.art.replaceChildren(art);
+    el.art.hidden = !art;
     progress();
+    // a second tap, or a key held down, answers nothing: the next question stands where the last one was
+    run.fresh = true;
+    el.box.dataset.ready = 'no';
+    clearTimeout(run.opening);
+    run.opening = setTimeout(() => {
+      if (!run) return;
+      run.fresh = false;
+      el.box.dataset.ready = 'yes';
+    }, 600);
   }
-  /** Ask the question that is up. `lead` is what she says before it. */
-  function put(lead) {
+  const key = (e, a) => (run && (run.over || (!run.fresh && !(e.detail > 1)))) && answer(a, true);
+  /** Ask the question that is up. `lead` is what she says before it, `note` the word or two of it that the screen needs. */
+  function put(lead, note) {
     const { view, sure, q } = run, now = sure || view;
-    show(lead, now.ask, { yes: now.yes, no: now.no || view.no });
+    show(note, now);
     if (q.mute) {
+      el.lead.textContent = q.note;
       hush();
       return mode('waiting');
     }
@@ -212,7 +236,7 @@
         run.ear = null;
         run.deaf = true;
         mode('waiting');
-        if (reason) el.lead.textContent = reason + ' Press a key to answer.';
+        if (reason) el.lead.textContent = 'No microphone';
       })
     });
   }
@@ -229,15 +253,14 @@
   function miss() {
     if (++run.misses >= 3) {
       run.misses = 0;
-      const lead = 'I’ll wait. Press a key, or press me to talk.', now = run.sure || run.view;
-      show(lead, now.ask, { yes: now.yes, no: now.no || run.view.no });
-      return say(lead, () => {
+      show('', run.sure || run.view);
+      return say('I’ll wait. Press a key, or press me to talk.', () => {
         run.asked = true;
         mode('waiting');
       });
     }
     const now = run.sure || run.view;
-    show('Sorry, I didn’t get that.', now.again || now.ask, { yes: now.yes, no: now.no || run.view.no });
+    show('Didn’t catch that', now);
     say('Sorry, I didn’t get that. ' + (now.again || now.ask), () => {
       run.asked = true;
       listen();
@@ -245,20 +268,21 @@
   }
 
   /** On to the first question that has no answer yet. `said` answers what he just told her. */
-  function next(said) {
+  function next(said, note) {
     for (const q of run.list) {
       if (run.marks.has(q)) continue;
       const view = q.look();
       if (view.gone) {
         run.marks.set(q, view.done ? 'done' : 'gone');
         said = join(said, view.said);
+        note = view.note || note;
         continue;
       }
-      return open(q, view, said);
+      return open(q, view, said, note);
     }
     finish(said);
   }
-  function open(q, view, said) {
+  function open(q, view, said, note) {
     const first = run.first;
     run.first = '';
     Object.assign(run, { q, view, sure: null, misses: 0 });
@@ -267,7 +291,7 @@
     run.busy = true;
     run.point(view.rows || []);
     run.busy = false;
-    put(join(said, first, place, view.lead));
+    put(join(said, first, place, view.lead), note);
   }
   function answer(a, pressed) {
     if (!run || run.over || run.mode === 'paused') return run && run.over ? close() : undefined;
@@ -276,12 +300,13 @@
     if (!a) return miss();
     if (a.undo) return undo();
     if (a.stop) return finish('', true);
+    if (a.all && !(run.view.all || []).includes(a.all)) a = { part: true };   // "all ten trays", of twelve
     if (a.wait) return pause('Okay, I’ll wait here. Press Go on when you’re ready.');
     if (a.no || a.part) {
       const also = q.later ? q.later() : [];
       for (const x of [q, ...also]) run.marks.set(x, 'later');
       run.past.push({ q, also });
-      return next(a.part ? 'Mark the part you did in Tasks. I’ll leave it on your list.' : q.counts === false ? 'Okay.' : 'Okay, it stays on your list.');
+      return next(a.part ? 'Mark the part you did in Tasks. I’ll leave it on your list.' : q.counts === false ? 'Okay.' : 'Okay, it stays on your list.', a.part ? 'Mark the part in Tasks' : '');
     }
     if (!asked) return put('');                        // a yes from before the question was out is to nothing he has heard
     save(a.date || (run.sure ? run.sure.date : ''), a.date ? null : run.sure);
@@ -293,13 +318,13 @@
     try {
       got = q.save(view, date, sure);
     } catch (_) {
-      got = { refused: 'I couldn’t put that down. Check it in Tasks.' };
+      got = { refused: 'I couldn’t put that down. Check it in Tasks.', note: 'Not saved. Check Tasks' };
     }
     run.busy = false;
-    if (got.stop) return finish(got.stop, true);
+    if (got.stop) return finish(got.stop, true, got.note);
     if (got.changed) {
       const now = q.look();
-      return now.gone ? next('') : open(q, now, 'That one has changed.');
+      return now.gone ? next('') : open(q, now, 'That one has changed.', 'This one changed');
     }
     if (got.warn) {
       run.sure = got;
@@ -308,29 +333,29 @@
     }
     if (got.refused && got.again) {
       run.sure = null;
-      return put(got.refused);
+      return put(got.refused, got.note);
     }
     run.marks.set(q, got.refused ? 'later' : 'done');
     run.past.push({ q, step: got.step, also: [] });
-    next(got.refused ? join(got.refused, 'I’ll leave it on your list.') : got.said);
+    next(got.refused ? join(got.refused, 'I’ll leave it on your list.') : got.said, got.note);
   }
   function undo() {
     const last = run.past.pop();
-    if (!last) return put('There’s nothing to take back yet.');
+    if (!last) return put('There’s nothing to take back yet.', 'Nothing to take back');
     if (last.step) {
       run.busy = true;
       const back = A.undo({ forStep: last.step, quiet: true });
       run.busy = false;
-      if (!back) return put('That’s no longer the last change. Use Undo in the planner.');
+      if (!back) return put('That’s no longer the last change. Use Undo in the planner.', 'Use Undo in the planner');
     }
-    reopen(last, 'I’ve taken that back.');
+    reopen(last, 'I’ve taken that back.', 'Taken back');
   }
-  function reopen({ q, also }, said) {
+  function reopen({ q, also }, said, note) {
     for (const x of [q, ...(also || [])]) run.marks.delete(x);
     const view = q.look();
-    if (view.gone) return next(said);
+    if (view.gone) return next(said, note);
     run.place = q.place;                               // she is back where they were: the place isn't said again
-    open(q, view, said);
+    open(q, view, said, note);
   }
   /** Her bar becomes one line, and the page is his. `said` is told only to somebody who asked for it by voice. */
   function pause(said) {
@@ -345,14 +370,15 @@
     if (!run) return;
     if (run.day !== A.today()) return close();
     Bar().close(false);
+    if (run.phone && !onPhone()) S.toPhone();           // a picture took him to a page that a phone shows whole
     const view = run.q.look();
     if (view.gone) {
       run.marks.set(run.q, view.done ? 'done' : 'gone');
-      return next(view.said);
+      return next(view.said, view.note);
     }
     open(run.q, view, 'Welcome back.');
   }
-  function finish(said, stopped) {
+  function finish(said, stopped, note) {
     const done = jobsIn(having('done')), later = jobsIn(having('later')), open = jobsIn(counted()) - done - later;
     if (stopped && !said && !run.past.length) return close();
     run.over = true;
@@ -361,8 +387,10 @@
     run.busy = false;
     const left = [later ? `${later} left for later` : '', open ? `${open} not asked` : ''].filter(Boolean).join(', ');
     const lead = join(said, stopped ? 'We’ll stop there.' : 'That’s everything.'), ask = `${done} job${done === 1 ? '' : 's'} done${left ? ', ' + left : ''}.`;
-    show(lead, ask, { yes: 'Close' });
+    run.view = null;
+    show(note || cap(left), { title: `${done} job${done === 1 ? '' : 's'} done`, yes: 'Close' });
     el.count.textContent = '';
+    el.art.hidden = true;
     say(join(lead, ask), () => {
       mode('ended');
       run.timer = setTimeout(close, 2500);
@@ -380,10 +408,10 @@
     document.body.classList.remove('guided');
     was.ended({ done, later });
   }
-  /** Go through a list. `first` opens the whole run; `unit` is what one question is called; `point(rows)` rings them on the page. */
-  function start(list, { first, unit = 'Job', point = () => {}, ended = () => {} }) {
+  /** Go through a list. `first` opens the whole run; `point(rows)` rings them on the page. */
+  function start(list, { first, point = () => {}, ended = () => {} }) {
     if (run) return;
-    run = { list, first, unit, point, ended, marks: new Map(), past: [], place: '', turn: 0, day: A.today(), year: A.planYear() };
+    run = { list, first, point, ended, marks: new Map(), past: [], place: '', turn: 0, day: A.today(), year: A.planYear(), phone: onPhone() };
     result = null;
     el.box.hidden = false;
     document.body.classList.add('guided');
@@ -399,14 +427,14 @@
     const last = run.past.at(-1);
     if (last && last.step && !A.state.undo.includes(last.step) && !last.q.look().gone) {   // he pressed Undo in the planner
       run.past.pop();
-      return reopen(last, 'That’s back on your list.');
+      return reopen(last, 'That’s back on your list.', 'Back on your list');
     }
     const view = run.q.look();
     if (view.gone) {
       run.marks.set(run.q, view.done ? 'done' : 'gone');
-      return next(view.said);
+      return next(view.said, view.note);
     }
-    if (view.sig !== run.view.sig) return open(run.q, view, 'That one has changed.');
+    if (view.sig !== run.view.sig) return open(run.q, view, 'That one has changed.', 'This one changed');
     if (run.cut) put('');                              // the change stopped her halfway
   }
 
@@ -416,6 +444,7 @@
     if (iso === E.d2s(E.addDays(E.s2d(now), -1))) return 'yesterday';
     return d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
   };
+  const dayOf = iso => E.s2d(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
   const longDay = iso => E.s2d(iso).toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
   // the key's words, the question, and the question once more, shorter. {it} is what the job is about.
   const ACTS = {
@@ -434,7 +463,7 @@
   const itemKey = i => i.id + '|' + i.kind;
   const LATE_AT_ONCE = 10;
 
-  /** What a question is about, in words that make sense without the screen: never more than two crops by name. */
+  /** What a question is about: `it` for the ear, in words that make sense without the screen; `short` for the screen, beside the pictures. */
   function about(ts) {
     const act = actOf(ts[0]), crops = new Map();
     for (const t of ts) crops.set(cropOf(t), [...(crops.get(cropOf(t)) || []), t]);
@@ -444,35 +473,53 @@
       const name = (v && !v.toLowerCase().includes(crop.toLowerCase()) ? v + ' ' + crop : v || crop) + plants;
       const b = l.batch, n = t.sow && t.id !== 'direct' && !l.group && t.state === 'open' ? Math.ceil(t.id === 'live' ? l.trays : (b && b.trays) || 0) : 0;
       const what = t.id === 'rockwool' ? 'sheet' : 'tray';
-      return { it: n > 1 ? `the ${n} ${what}s of ${name}` : n === 1 ? `the ${what} of ${name}` : `the ${name}`, name: 'the ' + crop };
+      return { it: n > 1 ? `the ${n} ${what}s of ${name}` : n === 1 ? `the ${what} of ${name}` : `the ${name}`, short: `the ${crop}${plants}` };
     }
     const crates = ts.every(t => t.line.containers > 0) ? ts.reduce((n, t) => n + t.line.containers, 0) : 0;
     const each = ([crop, list]) => (list.length === 1 ? `the ${crop}${plants}` : list.length === 2 ? `both kinds of ${crop}` : `all ${list.length} kinds of ${crop}`);
     const named = [...crops];
-    if (named.length <= 2) return { it: named.map(each).join(' and '), name: named.map(([crop]) => crop).join(' and ') };
+    if (named.length <= 2) return { it: named.map(each).join(' and '), short: named.length === 1 ? (ts.length === 2 ? 'both' : `all ${ts.length}`) : named.map(([crop]) => `the ${crop}`).join(' and ') };
     const some = named.slice(0, 3).map(([crop]) => crop), more = named.length - some.length;
     return {
-      it: crates ? `all ${crates} containers` : `all ${ts.length} kinds`, name: `${ts.length} jobs`,
+      it: crates ? `all ${crates} containers` : `all ${ts.length} kinds`, short: `all ${crates || ts.length}`,
       list: cap(more ? `${some.join(', ')} and ${more} more crop${more === 1 ? '' : 's'}.` : `${some.slice(0, -1).join(', ')} and ${some.at(-1)}.`)
     };
   }
   const isOpen = t => (t.state === 'open' || t.state === 'part') && t.items().length;
   const dueNow = now => S.tasks().filter(t => isOpen(t) && !t.before && t.due <= now);
 
-  /** What recording it would do to the rest of the plan, said as a person would. */
+  /** What recording it would do to the rest of the plan: said as a person would, and as figures for the screen. */
   function warned(info) {
-    const { flags, overlaps, moved, firsts } = info.does, out = [];
-    const to = [...new Set(moved.map(m => m.to))].sort(), pick = [...new Set(firsts.filter(f => !f.none).map(f => f.to))].sort(), none = firsts.filter(f => f.none).length;
-    const until = days => (days.length === 1 ? longDay(days[0]) : `${longDay(days[0])} to ${longDay(days.at(-1))}`);
-    if (to.length) out.push(`That moves planting out to ${until(to)}.`);
-    if (pick.length && !to.length) out.push(`That moves the first harvest to ${until(pick)}.`);
-    if (none) out.push('That leaves nothing to pick before frost.');
-    if (overlaps) out.push(overlaps === 1 ? 'It also puts two crops in one bed.' : `It also puts two crops in one bed in ${overlaps} places.`);
+    const { flags, overlaps, moved, firsts } = info.does, say = [], facts = [];
+    const days = list => [...new Set(list)].sort(), until = list => (list.length === 1 ? longDay(list[0]) : `${longDay(list[0])} to ${longDay(list.at(-1))}`);
+    const shift = list => {
+      const from = days(list.map(m => m.from)), to = days(list.map(m => m.to));
+      return from.length === 1 && to.length === 1 ? `${dayOf(from[0])} → ${dayOf(to[0])}` : `${dayOf(to[0])} to ${dayOf(to.at(-1))}`;
+    };
+    const picks = firsts.filter(f => !f.none);
+    if (moved.length) {
+      say.push(`That moves planting out to ${until(days(moved.map(m => m.to)))}.`);
+      facts.push(['Planting out', shift(moved)]);
+    }
+    if (picks.length && !moved.length) say.push(`That moves the first harvest to ${until(days(picks.map(m => m.to)))}.`);
+    if (picks.length) facts.push(['First harvest', shift(picks)]);
+    if (picks.length < firsts.length) {
+      say.push('That leaves nothing to pick before frost.');
+      facts.push(['Harvest', 'None before frost']);
+    }
+    if (overlaps) {
+      say.push(overlaps === 1 ? 'It also puts two crops in one bed.' : `It also puts two crops in one bed in ${overlaps} places.`);
+      facts.push(['Booked twice', `${overlaps} bed${overlaps === 1 ? '' : 's'}`]);
+    }
     const lacks = flag => /^(?:Seed short|Short|Seed on order|On order)\b/.test(flag), short = flags.filter(lacks);
-    if (short.length > 1) out.push('There isn’t enough on hand for all of it.');
-    else if (short.length) out.push(`${short[0].replace(/^(?:Seed short|Short): (.+) of (.+)$/, 'You have $1 on hand of the $2 it takes').replace(/^(?:Seed on order|On order): 0 on hand$/, 'It’s still on order, with none on hand')}.`);
-    for (const flag of flags) if (!lacks(flag)) out.push(`${flag.replace(/^After (.+)$/, 'It was put off past $1').replace(/^Bed not free: /, 'The bed isn’t free: ').replace(/^Bed not free/, 'The bed isn’t free')}.`);
-    return out.join(' ') || 'That changes other work.';
+    if (short.length > 1) say.push('There isn’t enough on hand for all of it.');
+    else if (short.length) say.push(`${short[0].replace(/^(?:Seed short|Short): (.+) of (.+)$/, 'You have $1 on hand of the $2 it takes').replace(/^(?:Seed on order|On order): 0 on hand$/, 'It’s still on order, with none on hand')}.`);
+    if (short.length) facts.push([/^Seed/.test(short[0]) ? 'Seed on hand' : 'On hand', short.length > 1 ? `Short for ${short.length}` : /order/.test(short[0]) ? 'On order' : short[0].replace(/^.*?: /, '').replace(/ seeds?$/, '')]);
+    for (const flag of flags.filter(f => !lacks(f))) {
+      say.push(`${flag.replace(/^After (.+)$/, 'It was put off past $1').replace(/^Bed not free: /, 'The bed isn’t free: ').replace(/^Bed not free until \w+ /, 'The bed isn’t free until ')}.`);
+      facts.push(/^After/.test(flag) ? ['Put off past', cap(flag.slice(6))] : ['Bed free', /until/.test(flag) ? flag.replace(/^.*until \w+ /, '') : 'Not this season']);
+    }
+    return { say: say.join(' ') || 'That changes other work.', facts: facts.length ? facts : null };
   }
 
   function question(items, late) {
@@ -483,34 +530,38 @@
         const eng = A.state.engine;
         const ticked = (p, kind) => !!p && !!W.step(eng, p, kind)?.done;
         const done = items.every(i => ticked(eng.planting(i.id), i.kind));
-        return { gone: true, done, said: done ? 'That one’s ticked already.' : '' };
+        return { gone: true, done, said: done ? 'That one’s ticked already.' : '', note: done ? 'Already ticked' : '' };
       }
-      const { it, name, list } = about(ts), act = ACTS[actOf(ts[0])], due = ts[0].due;
+      const { it, short, list } = about(ts), act = ACTS[actOf(ts[0])], due = ts[0].due, ask = act.ask.replace('{it}', it).replace('{in}', ts[0].half === 'field' ? ` in ${placeOf(ts[0])}` : '');
+      const late = E.dayDiff(E.s2d(now), E.s2d(due)), counts = t => (t.line.members || []).map(m => [m.p.id, m.r.b.id, m.r.plants, m.r.len]);
       return {
         lead: join(due < now ? `${ts.length > 1 ? 'These were' : 'This was'} planned for ${dayName(due, now)}.` : '', list),
-        ask: act.ask.replace('{it}', it).replace('{in}', ts[0].half === 'field' ? ` in ${placeOf(ts[0])}` : ''),
-        again: act.again, yes: act.yes, no: 'Not yet', name,
-        rows: ts.map(t => t.key), sig: ts.flatMap(t => t.items().map(itemKey)).sort().join(' ')
+        ask, again: act.again, yes: act.yes, no: 'Not yet',
+        title: act.ask.replace('{it}', short).replace('{in}', ''), tag: late > 0 ? `${late} day${late === 1 ? '' : 's'} late` : '', pics: root.LRFScoutPics.of(ts),
+        all: [ts.length, ...(ask.match(/\d+/g) || []).map(Number)], rows: ts.map(t => t.key),
+        // all that the question says or stands for: an amount, a day or a bed changed under it makes it another question
+        sig: JSON.stringify([ask, ts.map(t => [t.key, t.due, t.line.amount, t.items().map(itemKey), counts(t)])])
       };
     };
     function save(view, day, sure) {
       const now = look(), today = A.today(), date = day || today;
       if (now.gone || now.sig !== view.sig) return { changed: true };
-      if (date > today) return { refused: 'That day hasn’t come yet.', again: true };
+      if (date > today) return { refused: 'That day hasn’t come yet.', note: 'That day hasn’t come', again: true };
       const info = R.plan({ kind: 'done', tasks: now.rows, date, query: '', raw: '' });
-      if (!info.apply) return { refused: info.hint || 'I couldn’t put that down.' };
-      if (info.warning && !(sure && sure.date === date && sure.key === info.warning))
-        return { warn: warned(info), key: info.warning, date, ask: 'Shall I still put it down?', yes: 'Yes, put it down', no: 'No, leave it' };
+      if (!info.apply) return { refused: info.hint || 'I couldn’t put that down.', note: 'Not saved. Check Tasks' };
+      const said = info.warning ? warned(info) : null;
+      if (said && !(sure && sure.date === date && sure.key === info.warning))
+        return { warn: said.say, facts: said.facts, key: info.warning, date, ask: 'Shall I still put it down?', title: 'Save it anyway?', yes: 'Yes, save it', no: 'No' };
       const before = A.state.undo.at(-1);
       info.apply();
       const step = A.state.undo.at(-1);
-      if (step === before) return { refused: 'I couldn’t put that down.' };
-      if (A.lastChange()?.stored === false) return { stop: 'This browser couldn’t save that. Check Backup before you leave the page.' };
+      if (step === before) return { refused: 'I couldn’t put that down.', note: 'Not saved. Check Tasks' };
+      if (A.lastChange()?.stored === false) return { stop: 'This browser couldn’t save that. Check Backup before you leave the page.', note: 'Not saved. Check Backup' };
       if (!info.verify()) {                            // all of it or none
         A.undo({ forStep: step, quiet: true });
-        return { refused: 'I couldn’t put all of that down, so nothing was saved.' };
+        return { refused: 'I couldn’t put all of that down, so nothing was saved.', note: 'Not saved. Check Tasks' };
       }
-      return { step, said: date === today ? 'Got it.' : `Got it, done ${date === E.d2s(E.addDays(E.s2d(today), -1)) ? 'yesterday' : 'on ' + dayName(date, today)}.` };
+      return { step, note: date === today ? '' : `Saved for ${date === E.d2s(E.addDays(E.s2d(today), -1)) ? 'yesterday' : dayOf(date)}`, said: date === today ? 'Got it.' : `Got it, done ${date === E.d2s(E.addDays(E.s2d(today), -1)) ? 'yesterday' : 'on ' + dayName(date, today)}.` };
     }
     return { look, save, late };
   }
@@ -542,7 +593,7 @@
       const rest = late.slice(at), one = rest.length === 1;
       list.splice(at, 0, {
         counts: false, later: () => rest,
-        look: () => ({ lead: `${rest.length} more question${one ? ' is' : 's are'} about late jobs.`, ask: `Go on with ${one ? 'it' : 'those'}?`, yes: 'Yes, go on', no: 'Not now', sig: '' }),
+        look: () => ({ lead: `${rest.length} more question${one ? ' is' : 's are'} about late jobs.`, ask: `Go on with ${one ? 'it' : 'those'}?`, title: `${rest.length} more late`, yes: 'Go on', no: 'Not now', sig: '' }),
         save: () => ({ said: 'Okay.' })
       });
     }
@@ -576,7 +627,7 @@
           run.deaf = true;
           return [];
         },
-        look: () => ({ lead: Bar().SENDS, ask: 'Can I listen for your answers?', yes: 'Use the microphone', no: 'No, I’ll press', sig: '' }),
+        look: () => ({ ask: '', title: 'Answer out loud?', yes: 'Use the microphone', no: 'No', sig: '' }), note: 'What you say goes to your farm’s own cloud to be written down. It isn’t kept.',
         save: () => {
           Bar().agree();
           return { said: '' };
@@ -586,7 +637,6 @@
     const say = n => (n > 12 ? String(n) : inWords(n)), lead = `${cap(say(jobs))} job${jobs === 1 ? '' : 's'}${late === jobs ? `, ${late === 1 ? 'and it’s' : 'all'} late` : late ? ` today, and ${say(late)} of them ${late === 1 ? 'is' : 'are'} late` : ' today'}.`;
     start(list, {
       first: questions < jobs ? `${lead} I’ll ask in ${questions} question${questions === 1 ? '' : 's'}.` : lead,
-      unit: questions < jobs ? 'Question' : 'Job',
       point: S.point,
       ended: got => {
         if (got.done || got.later) {
@@ -608,10 +658,10 @@
       return h('div.sg-line', { dataset: { hook: 'guide-line' } }, h('span.sg-crest', { 'aria-hidden': 'true' }, crest),
         h('div', h('b', `${jobsWord(result.done)} done`), result.later ? h('small', `${result.later} left for later`) : null));
     if (ranToday()) return null;
-    const { list, jobs, late, questions } = day();
+    const { list, jobs, late } = day();
     if (!list.length) return null;
     return h('div.sg-line', { dataset: { hook: 'guide-line' } }, h('span.sg-crest', { 'aria-hidden': 'true' }, crest),
-      h('div', h('b', late === jobs ? `${jobsWord(jobs)} late` : `${jobsWord(jobs)} today${late ? `, ${late} late` : ''}`), h('small', questions < jobs ? `Go through them in ${questions} question${questions === 1 ? '' : 's'}?` : jobs === 1 ? 'Go through it?' : 'Go through them?')),
+      h('div', h('b', `${jobsWord(jobs)} ${late === jobs ? 'late' : 'today'}`), late && late < jobs ? h('small.sg-tag', `${late} late`) : null),
       h('button.btn.primary', { type: 'button', dataset: { hook: 'guide-start' }, onclick: startDay }, 'Start'));
   }
 
@@ -622,5 +672,5 @@
     document.addEventListener('visibilitychange', () => document.hidden && pause());
     document.addEventListener('keydown', e => e.key === 'Escape' && !document.querySelector('dialog[open]') && pause());
   }
-  root.LRFScoutGuide = { init, start, pause: () => pause(), line, day, read, aloud };
+  root.LRFScoutGuide = { init, start, cropOf, pause: () => pause(), line, day, read, aloud };
 })(window);

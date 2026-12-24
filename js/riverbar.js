@@ -2544,7 +2544,7 @@
   }
 
   root.LRFRiverBar = {
-    init, close, hearing, agree, ear, SENDS,
+    init, close, hearing, agree, ear,
     say: (text, onDone) => aloud(text, { quiet: true, onDone }),
     warm: () => service() && root.LRFScoutVoice.warm(service()),
   };

@@ -8424,19 +8424,19 @@ body.phone #priver button, body.phone #priver #pvoice {
    stands along the bottom; on a computer it is the card where Scout's panel opens. */
 #pguide { position: fixed; z-index: 60; right: var(--space-12); top: 74px; width: min(420px, calc(100vw - 2 * var(--space-12))); font-family: var(--body); color: var(--ink); }
 .sg-card, .sg-wait { background: var(--raised); border-radius: var(--corner-20); box-shadow: 0 14px 44px rgba(19, 36, 28, 0.28), 0 0 0 1px var(--line); }
-.sg-card { display: flex; flex-direction: column; min-height: 292px; padding: var(--space-16); outline: 0; }
+.sg-card { display: flex; flex-direction: column; gap: var(--space-16); padding: var(--space-16); outline: 0; }
 .sg-card[hidden], .sg-wait[hidden], .sg-key[hidden], .sg-heard[hidden], .sg-pause[hidden] { display: none; }
 .sg-head { display: flex; align-items: center; gap: var(--space-16); }
 .sg-crest { display: grid; place-items: center; flex: none; border-radius: var(--corner-pill); background: var(--raised); width: 46px; height: 46px; box-shadow: 0 0 0 1px var(--line); }
 .sg-crest svg { width: 32px; height: 32px; }
-.sg-ring { position: relative; display: grid; place-items: center; flex: none; width: 76px; height: 76px; padding: 0; border: 0; border-radius: var(--corner-pill); background: transparent; }
+.sg-ring { position: relative; display: grid; place-items: center; flex: none; width: 64px; height: 64px; padding: 0; border: 0; border-radius: var(--corner-pill); background: transparent; }
 .sg-ring > svg { position: absolute; inset: 0; transform: rotate(-90deg); }
 .sg-ring circle { fill: none; stroke-width: 9; stroke-linecap: round; transition: stroke-dasharray var(--speed-move) var(--ease), stroke-dashoffset var(--speed-move) var(--ease); }
 .sg-all { stroke: var(--line-soft); }
 .sg-done { stroke: var(--good); }
 .sg-later { stroke: #dd9a35; }
-.sg-ring .sg-crest { width: 56px; height: 56px; box-shadow: none; }
-.sg-ring .sg-crest svg { width: 44px; height: 44px; }
+.sg-ring .sg-crest { width: 46px; height: 46px; box-shadow: none; }
+.sg-ring .sg-crest svg { width: 36px; height: 36px; }
 /* whose turn it is: green and moving while she talks, blue while she listens, none while she waits for a press */
 .sg-ring::before { content: ""; position: absolute; inset: -5px; border-radius: var(--corner-pill); opacity: 0; box-shadow: 0 0 0 4px var(--good); }
 [data-mode="speaking"] .sg-ring::before { opacity: 0.3; animation: sg-voice 700ms ease-in-out infinite alternate; }
@@ -8445,13 +8445,41 @@ body.phone #priver button, body.phone #priver #pvoice {
 .sg-title { flex: 1; min-width: 0; }
 .sg-who { display: block; font-size: var(--type-18); font-weight: 600; line-height: 1.3; }
 [data-mode="listening"] .sg-who, [data-mode="heard"] .sg-who { color: #225090; }
-.sg-count { display: block; font-size: var(--type-15); line-height: 1.4; color: var(--muted); }
+.sg-count { display: flex; gap: var(--space-8); font-size: var(--type-15); line-height: 1.4; color: var(--muted); }
 .sg-pause { display: grid; place-items: center; flex: none; width: 46px; height: 46px; padding: 0; border: 0; border-radius: var(--corner-pill); background: var(--paper); color: var(--ink); }
 .sg-pause svg, .sg-end svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; }
-.sg-text { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; min-height: 104px; padding: var(--space-12) 2px var(--space-16); }
-.sg-lead { margin: 0; font-size: var(--type-15); line-height: 1.4; color: var(--ink-2); text-wrap: pretty; }
+.sg-tag { color: var(--flag-deep); font-weight: 600; }
+/* the job in pictures: each a button to where it comes from */
+.sg-art[hidden] { display: none; }
+.sg-pics { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--space-12); }
+.sg-pic { display: grid; gap: var(--space-8); min-width: 0; padding: 0; border: 0; border-radius: var(--corner-12); background: transparent; color: inherit; text-align: left; }
+.sg-frame { display: block; position: relative; height: clamp(88px, 16vh, 132px); border-radius: var(--corner-12); overflow: hidden; background: var(--paper); }
+.sg-frame::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(19, 36, 28, 0.12); pointer-events: none; }
+.sg-pic:hover .sg-frame::after { box-shadow: inset 0 0 0 2px var(--good); }
+.sg-shots { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: minmax(0, 1fr); gap: 2px; height: 100%; }
+.sg-shots[data-n="1"] { grid-template-columns: 1fr; }
+.sg-shots[data-n="3"] .sg-shot:first-child { grid-row: span 2; }
+.sg-shot { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+.sg-shot .thumb { width: 100%; height: 100%; border-radius: 0; }
+.sg-shot .thumb img { width: 100%; height: 100%; object-fit: cover; }
+.sg-shot > i { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(19, 36, 28, 0.55); color: #fff; font-size: var(--type-18); font-style: normal; font-weight: 600; }
+.sg-trays { display: flex; align-items: center; justify-content: center; gap: var(--space-8); height: 100%; padding: var(--space-12); }
+.sg-trays svg { flex: 0 1 auto; min-width: 0; max-width: 40%; height: 100%; filter: drop-shadow(0 2px 5px rgba(19, 36, 28, 0.16)); }
+.sg-trays > i { font-size: var(--type-18); font-style: normal; font-weight: 600; color: var(--ink-2); }
+.sg-frame > svg { display: block; width: 100%; height: 100%; }
+.sg-bed { fill: rgba(255, 255, 255, 0.18); stroke: rgba(255, 255, 255, 0.75); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.sg-bed.on { fill-opacity: 0.92; stroke: #fff; stroke-width: 2.5; }
+.sg-cap { display: block; min-width: 0; }
+.sg-cap b, .sg-cap small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.3; }
+.sg-cap b { font-size: var(--type-15); font-weight: 600; }
+.sg-cap small { font-size: var(--type-15); color: var(--muted); }
+.sg-facts { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--space-12); }
+.sg-facts > div { padding: var(--space-12); border-radius: var(--corner-12); background: var(--paper); }
+.sg-facts small { display: block; font-size: var(--type-13); color: var(--muted); }
+.sg-facts b { display: block; margin-top: 2px; font-size: var(--type-18); font-weight: 600; line-height: 1.25; }
+.sg-lead { margin: 0 0 var(--space-4); font-size: var(--type-15); line-height: 1.4; color: var(--muted); }
 .sg-lead:empty { display: none; }
-.sg-ask { margin: var(--space-4) 0 0; font-size: var(--type-24); font-weight: 600; line-height: 1.2; letter-spacing: -0.018em; text-wrap: balance; overflow-wrap: anywhere; }
+.sg-ask { margin: 0; font-size: var(--type-24); font-weight: 600; line-height: 1.2; letter-spacing: -0.018em; text-wrap: balance; overflow-wrap: anywhere; }
 .sg-keys { display: flex; gap: var(--space-12); }
 .sg-keys .sg-key { flex: 1; min-height: 54px; margin: 0; padding: var(--space-4) var(--space-12); border-radius: var(--corner-12); font-size: var(--type-18); font-weight: 600; }
 .sg-keys .sg-key:not(.primary) { flex: 0.72; }
@@ -8465,14 +8493,15 @@ body.phone #priver button, body.phone #priver #pvoice {
 .sg-end { display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: var(--corner-pill); background: transparent; color: var(--ink-2); }
 .sg-line { display: flex; align-items: center; gap: var(--space-12); margin: var(--space-12) 0; padding: var(--space-12); border-radius: var(--corner-12); background: var(--raised); box-shadow: 0 0 0 1px var(--line); }
 .sg-line b { display: block; font-size: var(--type-15); font-weight: 600; line-height: 1.3; }
-.sg-line small { display: block; font-size: var(--type-13); color: var(--muted); }
+.sg-line small { display: block; font-size: var(--type-15); color: var(--muted); }
+.sg-line small.sg-tag { color: var(--flag-deep); }
 .sg-line .btn { min-height: 44px; margin: 0; padding: 0 var(--space-16); font-size: var(--type-15); font-weight: 600; }
 .tk-row.asked { border-radius: var(--corner-12); box-shadow: 0 0 0 2px var(--good); }
 @media (max-width: 700px) {
   #pguide { z-index: 95; top: auto; left: var(--space-8); right: var(--space-8); bottom: calc(var(--space-8) + env(safe-area-inset-bottom, 0px)); width: auto; }
   /* the job she means stays above her bar, also at the end of the list */
-  body.guided .tk-row.asked { scroll-margin-bottom: 340px; }
-  body.guided #swWrap { padding-bottom: 340px; }
+  body.guided .tk-row.asked { scroll-margin-bottom: 430px; }
+  body.guided #swWrap { padding-bottom: 430px; }
 }
 @media (prefers-reduced-motion: reduce) {
   [data-mode="speaking"] .sg-ring::before { animation: none; }
