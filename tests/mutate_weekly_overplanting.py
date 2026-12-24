@@ -13,7 +13,7 @@ faults = [
     ('ignore a concurrent edit', 'js/app.js', "if (state.plan !== plan) return refuse('The plan changed while its snapshot was being kept.",
      "if (false) return refuse('The plan changed while its snapshot was being kept.",
      'a concurrent edit during the snapshot is kept and the opt-in is refused'),
-    ('ignore the plan default in a new draft', 'js/successions.js', 'D.margin = App.weeklyOverplanting() ?? 0;',
+    ('ignore the plan default in a new draft', 'js/successions.js', 'D.margin = focus?.margin ?? App.weeklyOverplanting() ?? 0;',
      'D.margin = 0;', 'the solver targets 110 heads'),
     ('re-read the default at Choose a crop', 'js/successions.js', 'seed({ cropId: e.target.value }); render();',
      'D.margin = App.weeklyOverplanting() ?? 0; seed({ cropId: e.target.value }); render();',

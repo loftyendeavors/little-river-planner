@@ -60,7 +60,7 @@ PAGE = [
  ("the whole season leaves out its last week", HV, "if (fit) return F.periods(m, 'week', s.i0, s.i1);", "if (fit) return F.periods(m, 'week', s.i0, s.i1 - 7);"),
  ("the whole season does not fit", CSS, "table.hv.fit { width: 100%; table-layout: fixed; }", "table.hv.fit { width: 100%; }"),
  ("a narrow cell's figure spills out", HV, "if (over()) tbl.classList.add('bare');", "if (false) tbl.classList.add('bare');"),
- ("a fitted figure is shortened from the dollar it was rounded to", HV, "onclick: row ? () => sources(row, c, part) : null }, say(text, cash$ ? v : F.shown(v)));", "onclick: row ? () => sources(row, c, part) : null }, say(text, cash$ ? Math.round(v) : F.shown(v)));"),
+ ("a fitted figure is shortened from the dollar it was rounded to", HV, "onclick: row ? e => pressed(row, c, part, e.currentTarget) : null }, say(text, cash$ ? v : F.shown(v)));", "onclick: row ? e => pressed(row, c, part, e.currentTarget) : null }, say(text, cash$ ? Math.round(v) : F.shown(v)));"),
  ("a fitted cell's full figure is rounded", HV, "title: row ? `${row.name}, ${colTitle(c)}: ${full}`", "title: row ? `${row.name}, ${colTitle(c)}: ${text}`"),
  ("the popup counts the plantings of the whole season", HV, "const lead = `${F.amount(total, row.unit, row.group)} ${picked ? 'picked' : 'to sell'} · ${num(list.length)} planting", "const lead = `${F.amount(total, row.unit, row.group)} ${picked ? 'picked' : 'to sell'} · ${num(row.plantings.length)} planting"),
  ("the popup's rows have no photograph", HV, "        root.LRFThumbs.el({ varietyId: x.p.varietyId, cropId: x.p.cropId, color: eng.cropColor(x.r.c), label: x.r.c.vname || x.r.c.name, size: 40 }),\n        h('span', h('b.row-name'", "        h('span', h('b.row-name'"),
