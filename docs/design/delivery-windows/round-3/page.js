@@ -1,3 +1,4 @@
+C.tom[2]=4; // his price; 3.60 in the round 2 drawings was season revenue over all pounds, after the 10% he keeps
 const DN=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],DT=[26,27,28,29,30,31,1];
 const hm=(h,ap=1)=>{if(h==12)return'noon';const H=Math.floor(h),m=Math.round((h-H)*60);return`${H%12||12}${m?':'+String(m).padStart(2,'0'):''}${ap?H<12?' am':' pm':''}`};
 const rg=([a,b])=>hm(a,(a<12)!=(b<12)&&b!=12||b==12)+' to '+hm(b);
