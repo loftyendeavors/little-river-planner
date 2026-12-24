@@ -1,6 +1,20 @@
 # Successions, round 11
 
-December 23, 2026, about 10:40 pm. **Drawn at 11 pm the same night; not yet seen by him.** Nothing is kept; build nothing from it.
+December 23, 2026, about 10:40 pm. **Turned down by him at 11:37 pm. See State.**
+
+## State
+**Turned down, parked.** His words, December 23, 11:37 pm, after the three boards: **"Hard no on the succession page, back to drawing board."** He gave no reason yet: ask before drawing again. Everything below describes the turned-down drawing. The working out stays useful.
+
+**To run the solver** (from this folder, Node only):
+1. `node solve.cjs <repository> core.json crops.json` works out every crop, variety and day from the plan in `core.json` (22 seconds).
+2. `node beds.cjs <repository>` adds what wider beds give (3 seconds). Always after step 1, which writes the file afresh.
+3. `node check.cjs <repository>` compares the file with the planner (5 minutes).
+4. In code: `E=require('./engine11.js')`, `F=E.mkFarm(require('./crops.json'))`, `C=E.cropOf(F,'bean_bush')`, `U=E.usual(C)`.
+5. `E.KIND.week(C,U)` (or `big`, `bed`, `day`) gives `{S,L}`: what is asked and the sowings. `E.give(C,L)` gives the weeks, `E.fits(F,gap,bed)` what fits a gap.
+
+**`crops.json` checked against the planner:** 15,660 sowings asked in all 87 field beds; 1,877 the same in dates and yield, none different, none offered that the planner refuses. All 49 plantings of these crops in his plan and 394 bean sowings in his own beds match. One fault was found and mended first: 4 ft beds give a third more of five crops. Details further down.
+
+**Not finished:** the page to press was never handed over; its last changes (the kinds' cards, Undo in the phone's sheet, the round crop photo on each bar, the settled farm colors) are partly made or not made, and not tested. Its movement was never looked at.
 
 ## His words tonight, verbatim, in order
 | When | On | Words |
@@ -46,7 +60,7 @@ Earlier and standing: "I almost start spatially but assigning beds because I ant
 | `succ-r11-1-page.png` | The page: at rest, a sowing pressed, room pressed, in the plan |
 | `succ-r11-2-ways-in.png` | The crops, the four kinds, three gaps pressed, the page they give |
 | `succ-r11-3-phone.png` | Both ways in on whole phones |
-| `succ-r11-4-press-it.html` | The page to press, laptop and phone, on the solver's figures |
+| `succ-r11-4-press-it.html` | Not handed over; `build11.py` makes it as it stands |
 
 **One page, two halves, always in the same place.** Left: what is asked, the weeks, the sowings. Right: the farm. Whatever is pressed on one side lands on the other. The README's plan had the map under the picture; side by side both are large enough to press and neither moves when the other fills. The left half is as wide as the round 10 cards he said "look better".
 
@@ -70,7 +84,15 @@ Earlier and standing: "I almost start spatially but assigning beds because I ant
 ## Presses
 Three keys at rest: back, the line that says what is wanted, the green key. The sowings, the room beside them and the open ground are pressed too.
 
-PRESSES
+Pressed through by a script in Chrome.
+
+| Job | Laptop | Phone |
+|---|---|---|
+| Beans every week from July, into the plan | 3 | 3 |
+| Three gaps: what goes there and when, into the plan | 5 | 9 |
+| Radish again as soon as this bed is free, into the plan | 3 | 6 |
+| Move one | 2 | 2 |
+| Undo | 1 | Failed: hidden under the open sheet. Mended, not tested again |
 
 ## Is `crops.json` right? Checked against the planner's solver, December 23
 `node check.cjs <repository>`, five minutes.
