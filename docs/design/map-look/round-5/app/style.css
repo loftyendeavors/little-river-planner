@@ -75,3 +75,4 @@ button.tb{font:inherit;font-weight:560}@media(hover:hover){button.tb:not([aria-d
 /* near, gardens pass under the strip: it closes, so no word shines through its keys */
 .far .strip{background:linear-gradient(#12251b00,#12251bdc 26%,#12251bf7 60%)}
 .paper{display:none}@media print{@page{size:landscape;margin:.4in}html,body{height:auto;overflow:visible;background:#fff}body>*:not(.paper){display:none!important}.paper{display:block;width:100%;height:auto}}
+.stir{position:fixed;right:1px;bottom:2px;width:2px;height:2px;background:#e4ebe7;z-index:1;pointer-events:none}@media print{.stir{display:none}}

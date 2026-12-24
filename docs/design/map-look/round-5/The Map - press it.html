@@ -76,6 +76,7 @@ button.tb{font:inherit;font-weight:560}@media(hover:hover){button.tb:not([aria-d
 /* near, gardens pass under the strip: it closes, so no word shines through its keys */
 .far .strip{background:linear-gradient(#12251b00,#12251bdc 26%,#12251bf7 60%)}
 .paper{display:none}@media print{@page{size:landscape;margin:.4in}html,body{height:auto;overflow:visible;background:#fff}body>*:not(.paper){display:none!important}.paper{display:block;width:100%;height:auto}}
+.stir{position:fixed;right:1px;bottom:2px;width:2px;height:2px;background:#e4ebe7;z-index:1;pointer-events:none}@media print{.stir{display:none}}
 </style></head><body><div id="lap" class="stage"></div><div id="pho" class="stage"></div>
 <script id="draw">// The farm's look: the bed he kept (December 24), its soil, houses, towers and crates, on the deep ground he likes. Draws into any 2D canvas.
 // White is open. Green deepens from planting to the first picking; being picked is a clear step deeper. One green for every crop: the photo says which.
@@ -4414,4 +4415,8 @@ const PHB={};
 document.addEventListener('input',e=>{if(e.target.matches('.inp input'))$('.fnd',CUR.root).innerHTML=findRows(CUR.d,e.target.value)});
 addEventListener('keydown',e=>{const k=CUR;if(!k||k.ph||e.metaKey||e.ctrlKey||e.altKey)return;if(e.target.matches&&e.target.matches('input')){if(e.key=='Enter'){const r=$('.fnd .rw',k.root);r&&k.spot(r.dataset.a.slice(5))}return}const go={ArrowLeft:()=>ACT.dstep(-1),ArrowRight:()=>ACT.dstep(1),'/':()=>k.find(),w:()=>k.wk(),o:()=>k.og(),p:()=>k.crops(),...Object.fromEntries(ASK.map((a,i)=>[i+1,()=>k.setAsk(a[0])]))}[e.key];if(go){e.preventDefault();go()}});
 addEventListener('pointerdown',e=>{const k=CUR;if(k&&!k.ph&&!e.target.closest('.askp,.ak'))k.menu(false)},true);
+
+// His laptop's graphics doze when nothing on the screen has moved for about half a second; the next change then waits up to half a second, on any page, even an empty one (measured December 24). So as soon as the hand moves, a dot no one sees starts to move, and the graphics are awake before the press. Four seconds after the last move it stops, and the laptop may rest
+let stirA=null,stirT=0;const stir=()=>{const t=performance.now();if(t-stirT<400)return;stirT=t;if(!stirA){const e=frag('<i class="stir" aria-hidden="true"></i>');document.body.append(e);stirA=e.animate([{transform:'translateY(0)'},{transform:'translateY(-2px)'}],{duration:300,iterations:Infinity,direction:'alternate'})}else if(stirA.playState!='running')stirA.play();clearTimeout(stir.o);stir.o=setTimeout(()=>stirA.pause(),4000)};
+if(!FILM)['pointermove','pointerdown','wheel','keydown'].forEach(k=>addEventListener(k,stir,{passive:true,capture:true}));
 </script></body></html>
