@@ -2094,6 +2094,30 @@ body > .work { grid-row: 4; }
 .first-run.bad { background: color-mix(in srgb, var(--bad) 12%, var(--surface)); border-bottom-color: var(--bad); }
 .first-run [hidden] { display: none; }
 
+/* ── a practice copy (#1314, js/putaway.js): the band of Scout's tour (docs/design/scout-tour/), which is the same copy. It stands over
+   every page, its word on every sheet and on paper. Leave stands beside the words: Scout's cards cover the right end. ── */
+.copy-band { grid-row: 1; display: flex; align-items: center; justify-content: center; gap: var(--space-16); min-height: 48px; padding: 0 var(--space-16); background: #cfe3d7; color: var(--ink); font-size: var(--type-15); }
+.copy-band[hidden] { display: none; }
+.copy-band p { margin: 0; min-width: 0; }
+.copy-band b { font-weight: 600; }
+.copy-band .btn { flex: none; min-height: 40px; }
+body.practice { grid-template-rows: auto auto auto auto minmax(0, 1fr); }
+body.practice > .top { grid-row: 2; }
+body.practice > .first-run { grid-row: 3; }
+body.practice > .work { grid-row: 5; }
+body.practice .save-menu { display: none; }   /* nothing here is saved, so nothing says "Saved" */
+body.practice:not(.phone) #pguide { top: 122px; }
+body.practice.phone .copy-band { justify-content: space-between; }
+body.practice.phone .copy-band .btn { min-height: 48px; }
+body.practice.phone .copy-band span { display: none; }
+body.practice.phone .loose { top: 108px; max-height: calc(100vh - 120px); }
+body.practice.phone #pname::after { content: " · Practice"; }   /* on a phone her card is the whole screen */
+body.practice dialog[open]::before { content: "Practice"; display: block; width: max-content; margin-bottom: var(--space-8); padding: 2px var(--space-8); border-radius: var(--corner-8); background: #cfe3d7; color: var(--ink); font-size: var(--type-13); font-weight: 600; }
+@media print {
+  .copy-band { display: none; }
+  body.practice::before { content: "Practice"; display: block; font: 700 14pt var(--body); color: #000; }
+}
+
 /* ── cloud sync and snapshots (step A, 0.21) ── */
 .sync-strip:not(.bad) { background: color-mix(in srgb, var(--good) 10%, var(--surface)); border-bottom-color: color-mix(in srgb, var(--good) 55%, var(--line)); }
 .bk-facts { display: inline-flex; flex-wrap: wrap; gap: 2px var(--space-8); font: 500 var(--type-13) var(--mono); color: var(--ink-2); vertical-align: baseline; }

@@ -1,0 +1,279 @@
+"""A practice copy (#1314, js/putaway.js): the grower's plan opened in memory on a day to come. Nothing of it is stored, synced or sent
+but Scout's words and his sound; "Practice" stands on every page and sheet; leaving gives back the plan as it was.
+usage: python3 -I practice_check.py <app> [pictures folder]"""
+import functools
+import http.server
+import json
+import math
+import os
+import struct
+import sys
+import tempfile
+import threading
+import wave
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+app = Path(sys.argv[1]).resolve()
+shots = Path(sys.argv[2]) if len(sys.argv) > 2 else None
+server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(app)))
+threading.Thread(target=server.serve_forever, daemon=True).start()
+HOME = f"http://127.0.0.1:{server.server_port}"
+CHROME = os.environ.get("CHROME", "/usr/bin/google-chrome")
+SERVICE = "https://lrf-plan-sync.example.workers.dev"
+ALLOWED = {("POST", SERVICE + "/say"), ("POST", SERVICE + "/hear"), ("POST", SERVICE + "/listen")}
+passed, failed, errors = [], [], []
+
+
+def check(name, ok, detail=None):
+    passed.append(name) if ok else failed.append([name, detail])
+
+
+def sound(path, seconds, loud):
+    with wave.open(str(path), "wb") as f:
+        f.setnchannels(1), f.setsampwidth(2), f.setframerate(48000)
+        f.writeframes(b"".join(struct.pack("<h", int(loud * 32000 * math.sin(i / 48000 * 2 * math.pi * 220))) for i in range(int(seconds * 48000))))
+    return str(path)
+
+
+# Everything this browser holds for the site: both small stores, and every record of every database, with its key and its version.
+DUMP = """async () => {
+  const out = { local: { ...localStorage }, session: { ...sessionStorage }, caches: await caches.keys(), cookie: document.cookie, db: {} };
+  const ask = r => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+  for (const { name, version } of await indexedDB.databases()) {
+    const db = await ask(indexedDB.open(name)), all = out.db[name] = { version };
+    for (const store of db.objectStoreNames) {
+      const at = db.transaction(store).objectStore(store);
+      all[store] = [await ask(at.getAllKeys()), await ask(at.getAll())];
+    }
+    db.close();
+  }
+  return JSON.stringify(out, (k, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v));
+}"""
+# Before any script of the page: no speech of the browser's own, so that Scout's comes from the service, and the browser's real network
+# calls kept aside, to try the browser's own rule with (the page's guard is not asked by them).
+FIRST = """() => {
+  delete window.SpeechRecognition; delete window.webkitSpeechRecognition;
+  window._real = { fetch: window.fetch.bind(window), Socket: window.WebSocket }; window._broke = [];
+  document.addEventListener('securitypolicyviolation', e => _broke.push(e.blockedURI));
+}"""
+
+
+def run(p, width, mic, tone):
+    phone = width < 500
+    name = lambda text: f"{text}, {width} wide"
+    browser = p.chromium.launch(executable_path=CHROME, args=["--no-sandbox", "--autoplay-policy=no-user-gesture-required", "--use-fake-ui-for-media-stream",
+                                "--use-fake-device-for-media-stream", f"--use-file-for-fake-audio-capture={mic}"])
+    ctx = browser.new_context(viewport={"width": width, "height": 844}, is_mobile=phone, has_touch=phone, timezone_id="America/New_York")
+    ctx.add_init_script(f"({FIRST})()")
+    sent, answers, asked = [], [], []
+    cors = {"access-control-allow-origin": "*", "access-control-allow-headers": "*"}
+
+    def service(route):
+        q = route.request
+        if q.method == "OPTIONS":
+            return route.fulfill(status=204, headers=cors)
+        sent.append((q.method, q.url))
+        if q.method == "POST" and q.url.endswith("/say") and (q.post_data or "").startswith("{"):
+            asked.append(json.loads(q.post_data)["text"])
+            return route.fulfill(status=200, headers={**cors, "content-type": "audio/wav"}, body=tone)
+        if q.url.endswith("/hear"):
+            return route.fulfill(status=200, headers=cors, body=json.dumps({"ticket": "hear.1.a.b"}))
+        route.fulfill(status=503, headers=cors, body="{}")
+
+    def line(ws):
+        heard = {"n": 0}
+
+        def got(data):
+            heard["n"] += len(data)
+            if heard["n"] >= 16000 and answers:
+                heard["n"] = -10**9
+                ws.send(json.dumps({"text": answers.pop(0), "done": True}))
+        sent.append(("WS", ws.url))
+        ws.on_message(got)
+
+    ctx.route(SERVICE + "/**", service)
+    ctx.route_web_socket(lambda url: url.startswith("wss://"), line)
+    page = ctx.new_page()
+    page.set_default_timeout(20000)
+    page.on("pageerror", lambda e: errors.append([width, str(e)]))
+    page.on("request", lambda q: None if q.url.startswith((SERVICE, "blob:", "data:")) or (q.url.startswith(HOME) and q.method == "GET") or q.resource_type in ("image", "stylesheet", "font") else sent.append((q.method, q.url)))
+    ev, hook = page.evaluate, lambda h: page.locator(f'[data-hook="{h}"]')
+
+    # his own planner, with a plan, a photo kept beside it, and a cloud it is signed in to (which does not answer today)
+    page.goto(HOME + "/index.html")
+    page.wait_for_function("window.LRFApp?.state.ready")
+    ev("LRFApp.kept()")
+    ev("""url => { localStorage.setItem('lrf-next:sync', JSON.stringify({ url, token: 'farm-key', v: 5 })); }""", SERVICE)
+    ev("""() => new Promise(ok => { const o = indexedDB.open('lrf-next', 1); o.onupgradeneeded = () => o.result.createObjectStore('blobs');
+      o.onsuccess = () => { const t = o.result.transaction('blobs', 'readwrite'); t.objectStore('blobs').put('{"kept":"beside"}', 'attic-new'); t.oncomplete = () => { o.result.close(); ok(); }; }; })""")
+    page.reload()
+    page.wait_for_function("window.LRFApp?.state.ready && LRFApp.linkService()")
+    page.locator("#dataBtn").click()
+    offer = hook("practice-open").inner_text()
+    lots = "LRFApp.loadInventory().then(() => JSON.stringify(LRFApp.inventoryNow().lots))"
+    shelf = ev(lots)
+    due = ev("LRFSowView.tasks().filter(t => t.state === 'open' && t.due === '2027-05-03').length")
+    # a change made this moment is still waiting to be saved when he presses Practice
+    key, plan, waits = ev("""() => {
+      const A = LRFApp, was = A.state.plan.settings;
+      A.commit('A name', [{ kind: 'settings', before: was, after: { ...was, farm: 'Changed Farm' } }]);
+      const now = [A.contentKey(), JSON.stringify(A.state.plan), A.pending()];
+      document.querySelector('[data-hook="practice-open"]').click();
+      return now;
+    }""")
+    page.wait_for_function("document.body.dataset.copy === 'ready'")
+    look = ctx.new_page()
+    look.goto(HOME + "/manifest.webmanifest")
+    before = look.evaluate(DUMP)
+    check(name("a change still waiting is saved before the copy is made, and is in both"),
+          '"Changed Farm"' in json.loads(before)["local"]["lrf-next:plan"].replace('\\"', '"') and ev("LRFApp.state.plan.settings.farm") == "Changed Farm" and waits)
+    at_entry = len(sent)
+    sent.clear()
+
+    day = ev("LRFScoutGuide.day()")
+    check(name("it opens on May 3, with that day's own jobs, nothing late and nothing to undo"),
+          "Monday, May 3" in offer and ev("LRFApp.today()") == "2027-05-03" and day["jobs"] == due > 0 and day["late"] == 0 and ev("LRFApp.state.undo.length") == 0 and ev("new Date().getHours()") == 7,
+          [offer, due, day["jobs"], day["late"]])
+    check(name("seed on the shelf is as it was"), len(shelf) > 100 and ev(lots) == shelf)
+    check(name("photos and records kept beside the plan can be read"), ev("LRFPutAway.photo('attic-new')") == '{"kept":"beside"}' and ev("LRFPutAway.photo('none')") is None)
+
+    # ── "Practice" everywhere ──
+    def says():
+        return ev("""() => { const b = document.getElementById('copyBand').getBoundingClientRect(), at = document.elementFromPoint(b.x + 24, b.y + b.height / 2);
+          return !!at?.closest('#copyBand') && document.querySelector('#copyBand p').innerText.startsWith('Practice') && b.height >= 40; }""")
+    if shots:
+        shots.mkdir(parents=True, exist_ok=True)
+        page.screenshot(path=str(shots / f"tasks-{width}.png"))
+    views = ev("[...document.querySelectorAll('[data-view-btn]')].filter(b => !b.hidden).map(b => b.dataset.viewBtn)")
+    silent = []
+    for view in views if not phone else ["sow", "water", "climate"]:
+        ev("v => LRFApp.setView(v)", view)
+        page.wait_for_timeout(120)
+        if not says():
+            silent.append(view)
+    ev("LRFApp.setView('sow')")
+    sheet = ev("""() => { const d = document.createElement('dialog'); d.className = 'dialog'; document.body.append(d); d.showModal();
+      const said = getComputedStyle(d, '::before').content; d.close(); d.remove(); return said; }""")
+    page.locator("#pmark").click()
+    card = page.locator("#pcard").bounding_box()
+    scout = says() or ev("getComputedStyle(document.getElementById('pname'), '::after').content").find("Practice") >= 0
+    page.locator("#pclose").click()
+    page.emulate_media(media="print")
+    paper = ev("getComputedStyle(document.body, '::before').content")
+    page.emulate_media(media="screen")
+    check(name('"Practice" is on every page, on a sheet over it, on Scout\'s card and on paper'), not silent and "Practice" in sheet and scout and "Practice" in paper, [silent, sheet, scout, paper, card])
+    leave = hook("copy-leave").bounding_box()
+    check(name("Leave can be pressed with a thumb, and nothing in the copy says Saved"), leave["height"] >= (48 if phone else 40) and page.locator("#saveState").is_hidden(), leave)
+
+    # ── the day by voice ──
+    work = "JSON.stringify(LRFApp.state.plan.plantings)"
+    start = ev(work)
+    answers += ["Yes."] * 40
+    hook("guide-start").click()
+    hook("guide-yes").wait_for()
+    if hook("guide-yes").inner_text() == "Use the microphone":
+        page.wait_for_selector('#pguide[data-ready="yes"]')
+        hook("guide-yes").click()
+    page.wait_for_function("document.querySelector('#pguide').hidden", timeout=120000)
+    done = ev("LRFScoutGuide.day().jobs")
+    check(name("Scout asks in her own voice, hears him, and records the day in the copy"), done == 0 and ev(work) != start and len(asked) >= 3 and ("WS", SERVICE.replace("https", "wss") + "/hear") in sent,
+          [done, asked[-4:], sorted(set(sent))])
+    page.locator("#undoBtn").click()
+    check(name("undo works in the copy"), ev("LRFScoutGuide.day().jobs") > 0)
+
+    # ── the rest of the planner, and what tries to get out ──
+    ev("() => { const p = LRFApp.state.plan.plantings.find(p => !p.done || !Object.keys(p.done).length); LRFApp.removePlantings([p.id]); }")
+    ev("LRFApp.saveNow()")
+    ev("LRFApp.exportBackup()")
+    ev("LRFApp.snapshot('Mine')")
+    page.keyboard.press("Control+s")
+    page.wait_for_timeout(1200)                        # longer than a save waits
+    tried = ev("""async url => {
+      const got = {}, S = Storage.prototype, no = async (name, run) => { try { const r = await run(); got[name] = r === undefined || r === null || r === false ? 'no' : 'YES'; } catch { got[name] = 'no'; } };
+      localStorage.setItem('in-the-copy', '1'); sessionStorage.setItem('in-the-copy', '1'); document.body.dataset.x = '';
+      await no('indexedDB', () => window.indexedDB); await no('caches', () => window.caches); await no('locks', () => navigator.locks); await no('channel', () => window.BroadcastChannel);
+      await no('beacon', () => navigator.sendBeacon('/x', 'x')); await no('xhr', () => window.XMLHttpRequest); await no('events', () => window.EventSource); await no('window', () => window.open('about:blank'));
+      await no('folder', () => window.showDirectoryPicker); await no('worker', () => window.Worker);
+      await no('factory', () => IDBFactory.prototype.open.call({}, 'x')); await no('storage', () => { S.setItem.call({}, 'a', 'b'); return true; });
+      for (const path of ['/plan', '/river', '/status', '/orders', '/houses/now', '/hydrawise', '/say/more', '/say?x=1']) await no('post ' + path, () => fetch(url + path, { method: 'POST', body: 'x' }));
+      await no('get /say', () => fetch(url + '/say')); await no('put own', () => fetch('/index.html', { method: 'PUT', body: 'x' })); await no('equipment', () => fetch('/equipment-api/soil', { method: 'POST', body: '{}' }));
+      await no('elsewhere', () => fetch('https://example.com/')); await no('socket', () => new WebSocket(url.replace('https', 'wss') + '/other'));
+      await no('put back storage', () => { Object.defineProperty(window, 'localStorage', { value: 1 }); return true; }); await no('put back fetch', () => { 'use strict'; window.fetch = 1; return window.fetch === 1; });
+      await no('the key', () => LRFApp.linkService());
+      return got; }""", SERVICE)
+    check(name("every way to store or send that the page has is refused"), all(v == "no" for v in tried.values()), {k: v for k, v in tried.items() if v != "no"})
+    n = ev("_broke.length")
+    rule = ev("""async url => { const got = []; for (const [path, how] of [['/plan', 'POST'], ['/river', 'POST'], ['/say', 'POST']]) got.push(await _real.fetch(url + path, { method: how, body: '{"text":"x"}' }).then(() => true, () => false));
+      return [got, _broke.map(u => new URL(u).pathname)]; }""", SERVICE)
+    check(name("the browser is told the same: past the page's guard, only Scout's voice gets through"), n == 0 and rule[0] == [False, False, True] and set(rule[1]) == {"/plan", "/river"}, [n, rule])
+
+    # ── again from the start, by pressing ──
+    page.reload()
+    page.wait_for_function("document.body.dataset.copy === 'ready'")
+    again = ev("LRFScoutGuide.day().jobs")
+    ev("speechSynthesis.getVoices = () => []")
+    hook("guide-start").click()
+    for _ in range(60):
+        page.wait_for_function("document.querySelector('#pguide').hidden || document.querySelector('#pguide').dataset.ready === 'yes'")
+        if page.locator("#pguide").is_hidden() or hook("guide-yes").inner_text() == "Close":
+            break
+        q = hook("guide-ask").inner_text()
+        mute = hook("guide-yes").inner_text() == "Use the microphone"
+        hook("guide-no" if mute else "guide-yes").click()
+        page.wait_for_function("q => document.querySelector('#pguide').hidden || document.querySelector('#pguide').dataset.ready === 'no' || document.querySelector('[data-hook=\"guide-ask\"]').textContent !== q", arg=q)
+    check(name("a reload starts the day afresh, and it can be done by pressing alone"), again == due and ev("LRFScoutGuide.day().jobs") == 0, [again, ev("LRFScoutGuide.day().jobs")])
+
+    out = sorted({s for s in sent if s not in ALLOWED and s != ("WS", SERVICE.replace("https", "wss") + "/hear")})
+    check(name("nothing was sent but Scout's words and his sound"), not out, out)
+    after = look.evaluate(DUMP)
+    a, b = json.loads(before), json.loads(after)
+    check(name("every record in the browser's storage and databases is the same, byte for byte"), before == after and len(a["db"]) > 0,
+          [[k for k in {*a["local"], *b["local"]} if a["local"].get(k) != b["local"].get(k)], [k for k in {*a["db"], *b["db"]} if a["db"].get(k) != b["db"].get(k)], b["session"], b["caches"]])
+
+    page.locator("#pguide").evaluate("e => e.hidden = true")
+    hook("copy-leave").click()
+    page.wait_for_function("window.LRFApp?.state.ready && !LRFPutAway.on")
+    check(name("leaving gives back his plan as it was, on the real day"),
+          ev("LRFApp.contentKey()") == key and ev("JSON.stringify(LRFApp.state.plan)") == plan and ev("LRFApp.today() === new Date().toLocaleDateString('en-CA')") and page.locator("#copyBand").is_hidden() and "practice" not in page.url)
+    check(name("his own planner was talking to its cloud before and after"), at_entry > 0, at_entry)
+    ctx.close()
+    browser.close()
+
+
+def refusals(p):
+    """No plan, or a browser that won't let its storage be put aside: the page stops, says so, and opens nothing."""
+    browser = p.chromium.launch(executable_path=CHROME, args=["--no-sandbox"])
+    for name, first in (("a browser with no plan", ""), ("a browser whose storage can't be put aside",
+                        "Object.defineProperty(window, 'localStorage', { value: window.localStorage, configurable: false }); localStorage.setItem('lrf-next:plan', '{}');")):
+        ctx = browser.new_context()
+        if first:
+            ctx.add_init_script(first)
+        page = ctx.new_page()
+        page.goto(HOME + "/index.html?practice=2027-05-03", wait_until="commit")   # the page stops itself: it is never "loaded"
+        page.get_by_role("link").wait_for()
+        held = page.evaluate("[document.body.innerText, !!window.LRFApp, Object.keys(localStorage).filter(k => k !== 'lrf-next:plan').length, localStorage.getItem('lrf-next:plan')]")
+        check(name + ": no copy is opened, and it says so", "Nothing was changed" in held[0] and not held[1] and held[2] == 0 and held[3] in (None, "{}"), held)
+        page.get_by_role("link").click()
+        page.wait_for_function("window.LRFApp?.state.ready || document.querySelector('#firstBad')")
+        ctx.close()
+    browser.close()
+
+
+with sync_playwright() as p, tempfile.TemporaryDirectory() as d:
+    mic, tone = sound(Path(d) / "mic.wav", 20, 0.5), Path(sound(Path(d) / "say.wav", 0.15, 0.2)).read_bytes()
+    for width in map(int, os.environ.get("ONLY", "1280,390").split(",")):
+        try:
+            run(p, width, mic, tone)
+        except Exception as e:
+            check(f"the run reached its end, {width} wide", False, str(e)[:600])
+    if "ONLY" not in os.environ:
+        refusals(p)
+check("no script failed", not errors, errors[:6])
+print(json.dumps({"passed": len(passed), "of": len(passed) + len(failed), "failed": [f[0] for f in failed], "details": failed}, ensure_ascii=False, default=str))

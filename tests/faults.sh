@@ -112,6 +112,7 @@ pull-out
 map-place
 drills
 scoutneeds
+practice
 "
 # the script of a set and what it is given; F is the folder its copies are made in
 script() {
@@ -214,6 +215,7 @@ script() {
     map-place) SCRIPT=$T/mutate_map_place.py; ARGS="$APP $REPO $F $T" ;;   # #596: the Map keeps its day, zoom/place and picked bed on incoming sync
     drills) SCRIPT=$T/drill_check.py; ARGS="--faults $APP $REPO $F $T" ;;   # #635: ten loss drills (at least one deliberate fault for each kind of loss)
     scoutneeds) SCRIPT=$T/mutate_scoutneeds.py; ARGS="$APP $F $T $PLAN" ;;   # #1158: Scout what-needs-me, engine warning day fields, river varietyId, all four kinds and ring rule
+    practice) SCRIPT=$T/mutate_practice.py; ARGS="$APP $F $T" ;;   # #1314: a practice copy that stores, sends, syncs or opens on the wrong day (page)
     *) return 1 ;;
   esac
 }
