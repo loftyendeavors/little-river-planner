@@ -31,7 +31,22 @@ His words in this table are from December 24, 4:14 pm. The second round of these
 | Successions, from the beds | The control panel: Crop, Kind (three pictures), How much, When, Where, Plantings, one open at a time. Two sowings stand in the beds and fill all 5 weeks. No pill bars on the phone | **The agent's list of every feature was lost.** Drawn: crop, variety, three kinds, amount and days apart, dates, gardens in order, weeks, plantings with dates and a way to take one out, room before and after, Kept successions, New, Timeline. **Not seen in the drawing, must get a place:** overplanting, how long a planting holds its bed, dates for picking or for planting, beds left out, dates no bed can take, removing a kept one, chefs' requests. Mends in mind: "Type" and "Repeats" for "Kind" and "How much" (his words); no sentences in the three cards; two left arrows on the phone |
 | Leaned and lowered (wave 2) | One botanical plant, strong where it stands, pale where it goes; one key. On **Qlipr** rods and clips (his word, 4:39 pm), drawn after his own photographs of 4:43 pm and pictures of the hook and clip at Neversink Tools; his photographs are not kept here. 4:49 and 4:53 pm: too sparse, should look healthier or show the true leaf count; redrawn with 18 leaves, a truss after every third | Cucumbers; the phone after the press. The 39 in. rod, 7 ft 3 in. wire, 17 in. drop and which way each row leans and the 18 leaves are assumed |
 
-He stopped the agents on the last two pages at about 4:39 pm. The rods and clips were drawn by the lead. Not started: which bed, the new farm's crop library, Autopilot, and wave 3.
+He stopped the agents on the last two pages at about 4:39 pm. The rods and clips were drawn by the lead. 
+
+## Which bed, crop library, Autopilot, and wave 3 (December 24, 5 pm on; chat "Design: Which bed, crop library and Autopilot")
+All drawn by Opus 5.6 at high. Each first picture went to a reader who had never seen the app, then one mending that takes away.
+
+| Page | Folder | His word | Weak, or not drawn |
+|---|---|---|---|
+| Which bed | `which-bed` | 5:09 pm: "I like new bed look, especially if they expand using attractive animation upon click. the pill shape and padding needs a little work, could be a little more streamliend but keep concept". Second round sent 5:21 pm: the open bed is one shape split by two lines, and `Which bed - press it.html` moves. **Waits for his word** | Houses, beds that lie level (West, Middle, East), All gardens. With no place pressed the drawing puts the find in the middle: **wrong rule, the find is saved for the bed alone.** Places are 57 px high on a short iPhone screen. Not tried on his iPhone |
+| Autopilot | `autopilot` | 5:09 pm: "new autopilot look is good, keep and refine". Refined, with four states, sent 5:20 pm. **Waits for his word** | The seven zones opened on the phone, a limit being changed, a house on Hold |
+| Crop library | `crop-library` | 5:04 pm: "a very complete list of pre-populated crops (essentially the johnny's catalog) with default growing info entered so they can quickly assemble plan and then add specific varieties later"; 5:11 pm: a high-resolution photo for every crop, "no exception" | About 100 of the 154 crops have no figures in `js/library.js`; the list and its order are from general knowledge, not checked against a catalog |
+| Pests and diseases (wave 3) | `pests` | First picture sent 5:23 pm. No word yet | "Vent and warm" has no measured effect in House A. The beetles stand behind "See the other 10". The other tabs |
+| Forecast (wave 3) | `forecast` | First picture sent 5:37 pm. No word yet | Picked and Asked in this look; a titled place for "Lower it" and "Offer it"; "39 prices to confirm" belongs in Loose ends |
+
+Crop photos for every drawing: `../photos/<id>.webp`, sources in `../photos/photos.txt`. The store for the app is #1340.
+
+Not started in wave 3: Clocks and Timeline (polish only), and the remaining states of orders, inventory and invoices.
 
 ## Still weak (first round)
 - Successions, beds: the 35 ft Extension beds give 13 lb a week and sit behind a press; "4 open" counts the bed already chosen; thin beds on the phone have no numbers.
