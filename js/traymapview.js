@@ -17,17 +17,18 @@
   const ui = { day: null, cur: 0, live: null };
   const plural = (n, one, many) => `${num(n)} ${n === 1 ? one : many || one + 's'}`;
 
-  // ── the day's figures, worked out once per plan state and per Features view ──
+  // ── the day's figures, worked out once per plan state, per Features view and per day: what is left of a set takes fresh trays the next morning ──
   // With Towers or Crates and containers off (#355) a line Tasks does not draw is not drawn here, counted or printed either.
   const cache = new WeakMap();
   function model() {
     const eng = App.state.engine;
     const view = App.shows();
+    const now = App.today();
     const kept = cache.get(eng);
-    if (kept && kept.view === view) return kept;
+    if (kept && kept.view === view && kept.now === now) return kept;
     const Sow = root.LRFSowView;
     const all = Sow.figures().list.filter(l => TM.inTrays(l) && Sow.seen(l));
-    const out = { view, all, days: TM.days(all), byDay: new Map(), byKey: new Map(all.map(l => [l.key, l])) };
+    const out = { view, now, all, days: TM.days(all), byDay: new Map(), byKey: new Map(all.map(l => [l.key, l])) };
     cache.set(eng, out);
     return out;
   }

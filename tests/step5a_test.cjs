@@ -918,6 +918,7 @@ if (eng.planting('p0148') && eng.planting('p0155')) {
   check('#1060: a line whose halves are ticked together a day early, a day late or a week late stays one batch and takes no more cells', apart.length === 0, apart);
 }
 // ── 13c. #1063: off-day pairs from multi-tray / multi-sheet groups pack tightly from row 1 ──
+// Recorded without engine.keepTraySlots, as builds before #1048 did: such records read as they did. What the app records now is 13h.
 if (eng.planting('p0246') && eng.planting('p0239') && eng.planting('p0098') && eng.planting('p0097')) {
   const M = req(app, 'js/merge.js');
   const TM = req(app, 'js/traymap.js');
@@ -1335,6 +1336,16 @@ if (eng.planting('p0372') && eng.planting('p0373') && eng.planting('p0374')) {
     const mixed = apart([phone('p0374', 0, follow), phone('p0372', 1, follow), phone('p0373', 2, follow)]);
     check(`#1048 + #678: one variety ticked on the planned day and two on two late days sync to three trays, in any order (${how})`, !mixed.length, mixed.slice(0, 2));
   }
+}
+// ── 13h. #1048: a set of several trays sown late: what is sown stays where its row said, and what is open is laid out around it ──
+{
+  const late = require('./late_sets.cjs')(app, plan);
+  for (const [name, ok, seen] of late.named()) check(/^#/.test(name) ? '#1048, ' + name : '#1048: ' + name, ok, seen);
+  // the same random histories of every set each time; a longer search: node tests/late_sets.cjs <app> <plan> 50 <seed>, with EDITS=1 for plan edits too
+  const broken = late.sets.flatMap((set, i) => [0, 1].map(k => late.history(set, 1048000 + i * 100 + k))).filter(Boolean);
+  const edited = late.sets.map((set, i) => late.history(set, 1048050 + i * 100, { edits: true })).filter(Boolean);
+  check('#1048: the same with the plan edited between ticks (the crop\'s tray and hardening days, a planting\'s own tray, crop, bench and size, one deleted): every sowing is recorded, and nothing open is sent to sown rows', !edited.length, edited.slice(0, 3));
+  check(`#1048: random histories of ${late.sets.length} late sets (ticks, halves, Mark all done, take backs, later days, two devices joined): no sown variety moves, nothing open is sent to sown rows, and the rows told, the trays drawn and the counts agree`, late.sets.length > 1 && !broken.length, broken.slice(0, 3));
 }
 // ── 14. #675: changing nursery days never moves a planting that is already sown ──
 {
