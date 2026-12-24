@@ -22,6 +22,7 @@ The owner, December 23, 2026, 9:28 pm: "scout could also bring you a photo recog
 Two jobs, and they are not equally hard:
 
 1. **Read the packet.** One photo of the label gives variety, supplier, lot, year and packet size. Scout matches it to a lot in the list and shows what it read, pale, for the grower to keep or refuse. What it cannot read stays empty. This saves the most typing and comes first.
+   **It also adds seed** (his ask, December 23, 10:10 pm: "seed adding by camera"): when no lot matches, the same photo starts a new one, and a variety that isn't in the library is offered as a new variety with what the packet says. Several packets laid out in one photo become a list to go down. An order that was on its way is matched, so it isn't counted twice.
 2. **Count the seed.** Loose seed spread in one layer on a plain sheet, photographed from above. Every seed counted gets a dot on the photo, so a miss or a clump shows; a press adds or removes one. The counting is ordinary image work on the phone, with no signal needed, not a guess by an AI model.
 
 Rules to hold:
