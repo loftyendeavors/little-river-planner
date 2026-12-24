@@ -28,7 +28,7 @@ Claude draws it itself. No agents, no page to press, no phone, no movement until
 4. Then names and open ground, the drawer, movement (the working parts are in `docs/design/map-look/round-3/`), then the phone.
 
 ## Outside pieces found (he sent two lists on December 24, 7:04 and 7:09 am; not rated by him yet)
-Ideas only: nothing copied, no picture of them in the repository. All 268 designs on https://gestalt-wall.vercel.app were looked at small, about 48 of them magnified. Type a name in its search to find one.
+Ideas only: nothing copied, no picture of them in the repository. All 268 designs on https://gestalt-wall.vercel.app were looked at small, 58 of them magnified. Type a name in its search to find one.
 
 **For the Map's picture (steps 1 to 3)**
 - **168 Fitness resort:** a 100-acre site plan. The property is ONE large object cut out on quiet paper, real texture from above, numbers in place of names, the title outside the picture. Its woods are dark, and he turned down a dark Map.
