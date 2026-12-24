@@ -6909,8 +6909,6 @@ body.phone .dv .btn, body.phone .dv-tank .btn, body.phone .dv-sheet .btn:not(.dv
 .fo-inv>div{display:grid;flex:1;min-width:160px}
 .fo-inv>.fo-ask{display:flex;flex-wrap:wrap;gap:var(--space-8);flex-basis:100%;border-top:1px solid var(--line-soft);padding-top:var(--space-12)}
 .fo-ask p{flex:1 0 100%;overflow-wrap:anywhere}
-.fo-books{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-8) var(--space-16);background:var(--raised);border-radius:var(--corner-12);box-shadow:var(--shadow-card);padding:var(--space-8) var(--space-8) var(--space-8) var(--space-16);margin-bottom:12px}
-.fo-books>span{display:grid;flex:1 1 160px}
 .fo-wideline{display:grid;gap:var(--space-4);font-size:var(--type-13);color:var(--ink-2)}
 .view-orders .fo .fo-wideline input{width:100%;font-size:var(--type-13)}
 .fo-mid{text-align:center;padding:var(--space-16) 0}
@@ -6922,58 +6920,73 @@ body.phone .dv .btn, body.phone .dv-tank .btn, body.phone .dv-sheet .btn:not(.dv
 .fo-dialog[open],.fo-dialog form{display:grid;gap:var(--space-16)}
 .fo-dialog form>label,.fo-halves label{display:grid;gap:var(--space-4);font-size:var(--type-13);color:var(--ink-2)}
 .fo-dialog :is(form>label,.fo-halves) :is(select,input){width:100%;color:var(--ink);font-size:var(--type-15)}
-/* Where invoices go (Orders): one dialog, a list of customers, then one customer. */
+/* Do invoices go here? (Orders): each kitchen's emails and mailing address, to read and confirm with one press. docs/design/billing-check */
+.bc{display:grid;gap:var(--space-12);margin-bottom:var(--space-12)}
+.bc-h{display:flex;align-items:baseline;justify-content:space-between;gap:var(--space-12);padding:var(--space-4) var(--space-4) 0}
+.bc-h h2,.bc-c h3{margin:0;font-size:var(--type-24);line-height:1.15;font-weight:600;letter-spacing:-.02em}
+.bc-h small{font-size:var(--type-13);color:var(--ink-2)}
+.bc-c,.fo .bc-r{background:var(--raised);border-radius:var(--corner-20);box-shadow:var(--shadow-card)}
+.bc-c{padding:var(--space-16)}
+.bc-c h3{margin-bottom:var(--space-12)}
+.fo .bc-c h3 button{width:100%;justify-content:space-between;min-height:0;padding:0;background:none;box-shadow:none;font:inherit;letter-spacing:inherit;text-align:left}
+.fo .bc-c h3 svg{width:20px;height:20px;color:var(--ink-2);transform:rotate(90deg)}
+.bc-l{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:0 var(--space-12);padding:var(--space-12) 0;border-top:1px solid var(--line-soft)}
+.fo .bc-l>svg{width:22px;height:22px;margin-top:5px;color:var(--good)}
+.bc-l>small{display:flex;align-items:center;min-height:32px;font-size:var(--type-13);color:var(--ink-2)}
+.bc-l>b{grid-column:2/-1;margin-top:2px;font-size:var(--type-18);line-height:1.3;font-weight:600;overflow-wrap:anywhere}
+.bc-l>b.bc-say{font-size:var(--type-15);font-weight:400}
+.bc-l>div{grid-column:2/-1;display:grid;gap:var(--space-8);justify-items:start}
+.fo .bc-l>button,.fo .bc-two>button:not(.main){background:#e6eee8;color:var(--ink);box-shadow:none}
+.fo .bc-l>button{min-height:36px;padding:0 var(--space-12);border-radius:var(--corner-8);grid-row:1;grid-column:3;font-size:var(--type-15)}
+.view-orders .fo .bc-c :is(input,select){width:100%;box-sizing:border-box;min-height:48px;padding:0 var(--space-12);border:0;border-radius:var(--corner-12);box-shadow:inset 0 0 0 1px var(--line);background:var(--raised);color:var(--ink);font:600 var(--type-18) var(--body);text-align:left}
+.view-orders .fo .bc-c :is(input,select):focus{outline:0;box-shadow:inset 0 0 0 2px var(--ink)}
+.bc-c input::placeholder{font-weight:400;color:var(--muted)}
+.fo .bc-c .txt{min-height:36px;color:var(--ink);font-size:var(--type-15)}
+.bc-two{display:flex;gap:var(--space-8);width:100%}
+.fo .bc-two>button{min-height:44px;padding:0 var(--space-16)}
+.bc-three{display:grid;grid-template-columns:1fr 60px 92px;gap:var(--space-8);width:100%}
+.fo .bc-yes{width:100%;min-height:56px;margin-top:var(--space-4);gap:var(--space-8);font-size:var(--type-18)}
+.fo .bc-yes svg{width:22px;height:22px;stroke-width:2.4}
+.fo .bc-r{display:flex;align-items:center;gap:var(--space-12);width:100%;min-height:64px;padding:var(--space-12) var(--space-16);text-align:left;font-weight:400;white-space:normal}
+.bc-r .t{flex:1;min-width:0;overflow-wrap:anywhere}
+.bc-r b{display:block;font-size:var(--type-18);font-weight:600}
+.bc-r small{display:block;font-size:var(--type-13);line-height:1.45;color:var(--ink-2)}
+.bc-r .day{white-space:nowrap}
+.bc-r :is(.ok,.no){flex:none;width:32px;height:32px;border-radius:var(--corner-pill);display:grid;place-items:center}
+.bc-r .ok{background:var(--good);color:var(--raised)}
+.bc-r .no{box-shadow:inset 0 0 0 2px var(--line)}
+.fo .bc-r .ok svg{width:18px;height:18px;stroke-width:3}
+.fo .bc-r>svg{flex:none;width:20px;height:20px;color:var(--ink-2)}
+@media (min-width:900px){
+ .bc{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+ .bc-h{grid-column:1/-1}
+}
+@media (max-width:1100px){
+ .bc:has(~.fo-two[data-opened]){display:none}
+}
+/* QuickBooks (Orders): one dialog. */
 .fo-dialog.ig{width:min(480px,calc(100vw - 16px));max-height:calc(100dvh - 16px);padding:0;border-radius:var(--corner-20);gap:0;overflow:hidden;grid-template-rows:auto minmax(0,1fr) auto}
 .fo-dialog.ig::backdrop{background:#13241c66}
 .ig-head{display:flex;align-items:center;gap:var(--space-8);padding:var(--space-16) var(--space-12) var(--space-16) var(--space-24)}
-.ig-head.in{padding-left:var(--space-12)}
 .ig-head>div{flex:1;min-width:0}
 .fo .ig-ico{width:44px;min-height:44px;padding:0;flex:none;background:none;box-shadow:none}
 .ig-main{overflow:auto;border-top:1px solid var(--line-soft)}
-.fo .ig-row{display:grid;grid-template-columns:minmax(0,1fr) auto 18px;align-items:center;gap:var(--space-12);width:100%;min-height:88px;padding:var(--space-12) var(--space-24);background:none;box-shadow:none;border-radius:0;text-align:left;font-weight:400;white-space:normal}
-.fo .ig-row+.ig-row{border-top:1px solid var(--line-soft)}
-.fo .ig-row:hover{background:#f6f9f6}
-.fo .ig-row.new{background:#e9f4ec}
-.ig-row .who{display:grid;gap:var(--space-4);min-width:0}
-.ig-row .who>b{font-size:var(--type-18);line-height:1.2}
 .ig-line{display:grid;grid-template-columns:16px minmax(0,1fr);gap:var(--space-8);font-size:var(--type-13);color:var(--ink-2);overflow-wrap:anywhere}
 .fo .ig-line svg{width:16px;height:16px;margin-top:1px}
-.ig-line.none,.ig-row>svg{color:var(--muted)}
-.ig-body{display:grid;gap:var(--space-24);padding:var(--space-16) var(--space-24) var(--space-24);background:#f6f9f6}
-.ig-sec{display:grid;gap:var(--space-8)}
-.ig-sec h4{margin:0;font-size:var(--type-15);font-weight:600;display:flex;align-items:center;gap:var(--space-8)}
-.ig-opts{background:var(--raised);border-radius:var(--corner-12);box-shadow:inset 0 0 0 1px var(--line);overflow:hidden}
-.ig-opts>*+*{border-top:1px solid var(--line-soft)}
-.ig-item{display:flex;align-items:center}
-.ig-opt{position:relative;display:flex;flex:1;min-width:0;align-items:center;gap:var(--space-12);min-height:56px;padding:var(--space-8) var(--space-12);cursor:pointer;box-sizing:border-box}
-.fo .ig-opt input{position:absolute;pointer-events:none;opacity:0;width:1px;min-height:1px;height:1px;padding:0;margin:0}
-.ig-opt i{flex:none;width:24px;height:24px;border-radius:var(--corner-8);box-shadow:inset 0 0 0 2px var(--line);display:grid;place-items:center;color:transparent}
-.ig-opt.round i{border-radius:var(--corner-pill)}
-.ig-opt input:checked+i{background:var(--good);box-shadow:none;color:var(--raised)}
-.ig-opt input:focus-visible+i{outline:3px solid var(--flag);outline-offset:2px}
-.fo .ig-opt i svg{width:16px;height:16px;stroke-width:2.6}
-.ig-opt span{flex:1;display:grid;min-width:0;overflow-wrap:anywhere;line-height:1.3}
-.fo .ig-add{width:100%;min-height:48px;justify-content:flex-start;padding:0 var(--space-12);gap:var(--space-12);box-shadow:none;border-radius:0;background:none}
-.fo-dialog .ig-form{grid-template-columns:2fr 72px 96px;gap:var(--space-12) var(--space-8);padding:var(--space-12)}
-.ig-form label,.ig-pick{display:grid;gap:var(--space-4);font-size:var(--type-13);color:var(--ink-2)}
-.ig-form label.all,.ig-form .fo-foot{grid-column:1/-1}
-.fo .ig-form input,.fo .ig-pick select{width:100%;min-width:0;min-height:44px;box-sizing:border-box}
-.ig-opts>.ig-pick{padding:0 var(--space-12) var(--space-12) 48px;border-top:0}
+.ig-pick{display:grid;gap:var(--space-4);font-size:var(--type-13);color:var(--ink-2)}
+.fo .ig-pick select{width:100%;min-width:0;min-height:44px;box-sizing:border-box}
 .fo .txt{background:none;box-shadow:none;padding:0;min-height:0;font-size:var(--type-13);text-decoration:underline;text-underline-offset:3px;color:var(--ink-2)}
-.ig-as{display:flex;flex-wrap:wrap;gap:0 var(--space-8);font-size:var(--type-13);color:var(--muted)}
 .ig-foot{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-8);border-top:1px solid var(--line-soft);padding:var(--space-12) var(--space-24)}
 .ig-foot small,.ig-foot p{flex:1}
 .ig-foot .full{flex:1 0 100%}
-.ig-mid{text-align:center}
 .fo .ig-foot .txt+.txt{margin-left:var(--space-12)}
 .ig-co{display:grid;gap:var(--space-8);padding:var(--space-24);background:#f6f9f6}
 .ig-co>b{font-size:var(--type-18)}
 .ig-to{display:grid;gap:var(--space-8);flex:1 0 100%}
 .fo .ig-to .ig-line{font-size:var(--type-15);color:var(--ink);grid-template-columns:18px minmax(0,1fr)}
 @media (max-width:600px){
- .fo .ig-row,.ig-body,.ig-foot,.ig-co{padding-left:var(--space-16);padding-right:var(--space-16)}
+ .ig-foot,.ig-co{padding-left:var(--space-16);padding-right:var(--space-16)}
  .ig-head{padding:var(--space-12) var(--space-8) var(--space-12) var(--space-16)}
- .ig-head.in{padding-left:var(--space-4)}
 }
 .fo-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--space-8);max-height:228px;overflow:auto}
 .fo .fo-tiles button{display:grid;justify-items:center;align-content:start;gap:var(--space-4);padding:var(--space-8) var(--space-4);border-radius:var(--corner-12);background:none;box-shadow:none;font-weight:400;white-space:normal;line-height:1.2;overflow-wrap:anywhere}
@@ -7005,8 +7018,6 @@ body.phone .dv .btn, body.phone .dv-tank .btn, body.phone .dv-sheet .btn:not(.dv
  .fo-q small:empty{display:none}
  .fo-am{min-width:52px}
  .fo-end{flex-wrap:wrap}
- .fo-books>.main{flex:1 0 100%}
- .fo-books:has(>.main){padding:var(--space-12)}
  .fo-end small{flex:1 0 100%}
  .fo-inv>div:first-child{min-width:120px}
  .fo-ln.no:has(select)>.fo-nm{grid-column:2/5}
