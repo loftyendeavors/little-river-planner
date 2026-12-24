@@ -8658,5 +8658,7 @@ button.gc-cell { cursor: pointer; } button.gc-cell:hover { background: var(--pap
   .gc-strip > button:not(.gc-grip)::after { content: ""; position: absolute; inset: -20px 0; }
   .gc-settle-head .icon-btn { width: 44px; height: 44px; }
   .gc-more .schedule li { min-height: 52px; }
+  .gc-form select, .gc-form input:not([type="radio"], [type="checkbox"]), .gc-more .mix-mates button { min-height: 44px; }
+  .gc-more .mix-mates li { align-items: center; }
   .gc-more .schedule li::before { top: 22px; }
 }
