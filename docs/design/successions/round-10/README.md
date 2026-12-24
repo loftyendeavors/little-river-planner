@@ -2,6 +2,8 @@
 
 December 23, 2026, late evening. **Drawing only, nothing kept.** His word on round 9, 10:01 pm: "successions need an iteration, not sure about the bar graphs, all seems unclear and half baked."
 
+**A planting question for him, apart from the drawing.** His real plan has no bush beans August 2 to 29, then about 21 lb a week September 5 to 27. Three dates even it out, in the same four beds: **Pool Garden 5 sown June 7, Pool Garden 4 June 28, Pool Garden 6 July 19** (all three are July 12 now). That gives 6 to 8 lb every week, July 12 to October 3. Does he want it? Nothing in his plan was changed. Read from his plan of December 21; check the live plan first.
+
 | File | What |
 |---|---|
 | `succ-r10-1-one-picture.webp` | His beans now and one press later; three ways compared; last time and now |
@@ -30,7 +32,7 @@ Bush beans hold four 20 ft beds. As planned they give nothing August 2 to 29, th
 | Will I run out? | The headline, in words |
 | When do I sow, and where? | Each line: bed and day |
 | What was it before? | "was Jul 12" under the bed |
-| What if I use this bed? | Point at it; it is tried. On the phone, press it, with Undo |
+| What if I use this bed? | Point at it; it is tried. On the phone, press an empty week, or a line and Another bed |
 | Why can't it fill that week? | It says so: no bed that early, frost, or no open bed |
 | Is it in my plan yet? | Not until the green key, which counts the changes |
 | Is that a good bed for beans? | **Not answered.** It knows a bed is open, not what grew there last year |
@@ -50,7 +52,7 @@ Changing a variety is drawn, not pressable. Towers, houses and crates; seed on h
 |---|---|---|
 | Scout | Head, Silence key, suggestion | "Even it out" stands as a plain key; the bar ends at Saved |
 | Orders | Its word in the bar | Harvest shows no switch |
-| Nursery | Dashed piece, tray count | The bar starts at planting |
+| Nursery | Pale green piece, tray count | The bar starts at planting |
 | Houses | Its word in the bar | The bar closes |
 | Map | The farm under the picture | "One more bed" still adds the best open one |
 
