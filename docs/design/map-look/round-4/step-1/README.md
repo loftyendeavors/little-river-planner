@@ -1,6 +1,6 @@
 # Step 1: how a planted bed looks
 
-December 24, 2026. **Sent to him; not answered yet.** `map-r4-1-planted-bed.webp`. Front Field North, July 8, his plan as read December 22 and 23.
+December 24, 2026. **Turned down, 9:58 am: colors "cheap candyland", drawn crops hated, "1 is the best of choices". Next: `../step-1-round-2`.** `map-r4-1-planted-bed.webp`. Front Field North, July 8, his plan as read December 22 and 23.
 
 | Way | What fills the bed | Strong | Weak |
 |---|---|---|---|
