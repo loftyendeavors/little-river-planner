@@ -1,13 +1,13 @@
 # Every redesign, and where it is
 
-December 23, 2026, 9:20 pm. One line a part, so nothing is lost between chats. "Kept" means he said "keep it" or the like; nothing else is built. **When a design moves on, change its line here.** His decisions are in `docs/PRODUCT.md`. His word, 8:29 pm: "main navigation bar, seperation of categories, the bed card, saving, everything. dont want to leave any stones unturned". A branch named here holds a drawing not yet on `main`.
+December 23, 2026, 9:55 pm. All drawings together: branch `design/all-together`. One line a part, so nothing is lost between chats. "Kept" means he said "keep it" or the like; nothing else is built. **When a design moves on, change its line here.** His decisions are in `docs/PRODUCT.md`. His word, 8:29 pm: "main navigation bar, seperation of categories, the bed card, saving, everything. dont want to leave any stones unturned". A branch named here holds a drawing not yet on `main`.
 
 ## Around the pages
 | Part | Newest drawing | State | Next |
 |---|---|---|---|
 | Main navigation bar, pages joined (his ask, 9:10 pm: "is there possibility for consolidation?") | branch `design/six-pages`: Today, Plan, Harvest, Nursery, Growing, Crops; the four groups before it on `design/shell-round-1` | Drawn; six pages recommended | His word |
 | Saving, sign-in, settings (his word, 9:09 pm: "needs radical simplification") | branch `design/shell-round-1`, `round-2` | Drawn; settings get a Save key (9:31 pm) | His word |
-| Scout suggests a value in a field | branch `design/scout-fields-round-1` | Drawn, "getting close" (9:27 pm); refusing made easier | His word |
+| Scout suggests a value in a field | branch `design/scout-fields-round-1` | **Kept** (9:49 pm) | #1293, to be split |
 | Loose ends, Find, Undo and Redo, short messages, What changed, Features, "?" | the same | Drawn | His word |
 | Scout: her one place, her bar, taking him through the day | `library/scout-guide-2/` | Kept, in two steps (#1277, #1256) | Step 2 after the home page |
 | Scout and Autopilot in every page | `library/rating-board-3/round-3/sa.webp` | Drawn | His word |
@@ -21,7 +21,7 @@ December 23, 2026, 9:20 pm. One line a part, so nothing is lost between chats. "
 |---|---|---|---|
 | Home page | `library/home-page-4/` | He likes the direction; not kept | The unification |
 | Map, with open ground, planting, moving, phone | branch `design/map-board-4`, `round-2` | Round 1 "needs lot of work"; three new concepts drawn, C recommended (the farm, one garden open beside it) | His word |
-| Bed card and crop card | `crop-card/round-10/` kept (#1192); branch `design/bed-card-round-11` | Every other state drawn | His word |
+| Bed card and crop card | `crop-card/round-10/` (#1192); branch `design/bed-card-round-11` | **Kept**, both (9:49 pm) | #1192, then round 11's states |
 | Drawing the farm: Edit layout, the picture, satellite, scale, making gardens, set-up with Scout | branch `design/farm-drawing-round-1` | Being drawn (his word, 9:32 pm) | His word |
 | Timeline | `library/rating-board-3/round-3/tl4.webp` | Drawn again | His word |
 | Successions | branch `design/successions-refresh` (round 9) | Drawn | His word |
