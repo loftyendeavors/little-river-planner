@@ -1000,6 +1000,10 @@
     const forms = k => { const c = billing(k.id); return {emails:!c.emails.length || check.line===k.id+' emails',place:!c.place || check.line===k.id+' place'}; };
     const editing = k => check.line.startsWith(k.id+' ');
     const waits = k => { const f = formOf(k), open = forms(k); return !!(open.emails && wrong.emails(f) || open.place && wrong.place(f)); };
+    // An empty line he has filled in and could keep before he checks the kitchen.
+    const filledIn = k => { const f = formOf(k), open = forms(k), t = check.typed[k.id] || {}; return {emails:open.emails && !!t.emails && !wrong.emails(f),
+      place:open.place && ['street','town','zip'].some(n=>t[n]) && !wrong.place(f)}; };
+    const canKeep = k => { const x = filledIn(k); return x.emails || x.place; };
     // Open: each kitchen still to check on a wide screen, the first of them on a phone, and the one he pressed.
     function openCards(all) {
       const todo = all.filter(k=>!billing(k.id).checked || billing(k.id).books?.state==='ask');
@@ -1024,7 +1028,7 @@
           billBox(k,'business','Business name',f.business)+billBox(k,'street','Street or PO box',f.street,'placeholder="Street or PO box"')+
           `<div class="bc-three">${billBox(k,'town','Town',f.town,'placeholder="Town"')}${billBox(k,'state','State',f.state,'maxlength="2"')}${billBox(k,'zip','ZIP',f.zip,'placeholder="ZIP" inputmode="numeric" maxlength="10"')}</div>`)}
         ${books}${check.error?.id===k.id?`<p class="late" role="alert">${esc(check.error.text)}</p>`:''}
-        ${editing(k)?'':`<button type="submit" class="main bc-yes" data-yes="${esc(k.id)}" ${waits(k)?'disabled':''}>${icon('check')}${open.emails || open.place?'Save, both are right':'Yes, both are right'}</button>`}</form>`;
+        ${editing(k)?'':`<button type="submit" class="main bc-yes" data-yes="${esc(k.id)}" ${waits(k)?'disabled':''}>${icon('check')}${open.emails || open.place?'Save, both are right':'Yes, both are right'}</button>${open.emails || open.place?button('bc-later','Save, not checked yet',`${id} class="txt bc-later" ${canKeep(k)?'':'hidden'}`):''}`}</form>`;
     }
     function checkRow(k) {
       const c = billing(k.id), day = c.checked && new Date(c.checked+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric'});
@@ -1040,11 +1044,12 @@
         ${all.map(k=>open.has(k.id)?checkCard(k):checkRow(k)).join('')}</section>`;
     }
     // Yes saves both lines and puts the day on them. Save changes one line, which takes the day off until he says Yes again.
-    async function saveCheck(id,yes) {
+    // Later keeps the empty lines he has filled in, and leaves the kitchen unchecked.
+    async function saveCheck(id,yes,later) {
       const k = kitchens().find(x=>x.id===id);
       if (busy || !k) return;
       const c = billing(id), f = formOf(k), open = forms(k), t = check.typed[id] || {};
-      const use = {emails:open.emails && (yes || check.line===id+' emails'),place:open.place && (yes || check.line===id+' place')};
+      const use = later ? filledIn(k) : {emails:open.emails && (yes || check.line===id+' emails'),place:open.place && (yes || check.line===id+' place')};
       const refuse = text => { check.error = {id,text}; paint(); };
       const bad = use.emails && wrong.emails(f) || use.place && wrong.place(f);
       if (bad) return refuse(bad);
@@ -1423,8 +1428,9 @@
         const {id,bill} = t.dataset, k = kitchens().find(x=>x.id===id), held = check.typed[id] ||= {};
         if (bill==='emails') (held.emails ||= [...formOf(k).emails])[+t.dataset.i] = t.value;
         else held[bill] = t.value;
-        const yes = t.form.querySelector('.bc-yes');
+        const yes = t.form.querySelector('.bc-yes'), later = t.form.querySelector('.bc-later');
         if (yes) yes.disabled = waits(k);
+        if (later) later.hidden = !canKeep(k);
         return;
       }
       if (t.matches('[data-find]')) {
@@ -1536,6 +1542,7 @@
       if (k.startsWith('bc-')) {
         const {id,line,who} = b.dataset;
         check.error = null;
+        if (k==='bc-later') return saveCheck(id,false,true);
         if (k==='bc-replace') return tellBooks(id,{replace:true});
         if (k==='bc-again') return tellBooks(id);
         if (k==='bc-who') return tellBooks(id,{customer:who});

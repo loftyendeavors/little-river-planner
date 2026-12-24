@@ -281,8 +281,12 @@ with sync_playwright() as p:
     check("a missing address is already a form, and the press waits for all of it", bill("harbor", "business").input_value() == "HARBOR CAFE LLC" and "Save, both are right" in yes.inner_text() and yes.is_disabled())
     bill("harbor", "street").fill("5 Wharf Lane"); bill("harbor", "town").fill("Exampletown"); bill("harbor", "zip").fill("0200")
     check("a short ZIP is not enough", yes.is_disabled()); page.wait_for_timeout(300); shot("12b_missing"); fits("a missing address")
-    bill("harbor", "zip").fill("02000"); yes.click(); settle()
-    check("and saves with the same press", kept_in()["harbor"]["address"] == ["5 Wharf Lane", "Exampletown, MA 02000"] and kept_in()["harbor"]["checked"] == DAY, text(".bc"))
+    later = card("harbor").locator('[data-go="bc-later"]'); half = later.is_visible(); bill("harbor", "zip").fill("02000"); page.wait_for_timeout(200); shot("12d_later"); fits("saving for later"); later.click(); settle(); refresh()
+    if not card("harbor").count(): row("harbor").click()
+    held = kept_in()["harbor"]
+    check("an address can be kept before the kitchen is checked", not half and held["address"] == ["5 Wharf Lane", "Exampletown, MA 02000"] and not held["checked"] and "Yes, both are right" in yes.inner_text() and later.count() == 0, [half, held])
+    yes.click(); settle()
+    check("and one press then checks both", kept_in()["harbor"]["address"] == ["5 Wharf Lane", "Exampletown, MA 02000"] and kept_in()["harbor"]["checked"] == DAY, text(".bc"))
     for _ in range(total):
         if not page.locator("[data-check]").count(): break
         k = page.locator("[data-check]").first.get_attribute("data-check")

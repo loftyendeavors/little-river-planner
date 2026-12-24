@@ -42,6 +42,8 @@
   }
   // Public planning rows contain labels only. Commercial harvests determine
   // what is on the plan, even for a kitchen with no assigned share yet.
+  // The day on the grower's own calendar: by the clock in Greenwich an evening's sheet says tomorrow.
+  const today = (d = new Date()) => [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-');
   const kindOf = group => group === 'produce' ? 'veg' : group;
   function catalog(plan, engine, model, mode) {
     const list = [];
@@ -160,7 +162,7 @@
     if (setup && setup.mode !== 'live') {
       const list = selected(catalog(plan, engine, model, setup.mode), setup);
       const sheet = Snap.clean({ farm: { name: plan.settings?.farm || 'Farm' }, restaurant: { id: buyer.id, name: buyer.name },
-        updated: new Date().toISOString().slice(0, 10), mondays: periods.map(col => col.key), crops: [] });
+        updated: today(), mondays: periods.map(col => col.key), crops: [] });
       sheet.planning = { mode: setup.mode, catalog: list.map(c => ({
         name: c.name.slice(0, 100), scheduled: c.scheduled, kind: c.kind, photo: c.photo,
         varieties: c.varieties.map(v => v.name.slice(0, 120))
@@ -234,7 +236,7 @@
       }
     }
     const sheet = Snap.clean({ v: 1, farm: { name: plan.settings?.farm || 'Farm' },
-      restaurant: { id: buyer.id, name: buyer.name }, updated: new Date().toISOString().slice(0, 10),
+      restaurant: { id: buyer.id, name: buyer.name }, updated: today(),
       mondays: periods.map(col => col.key), kinds: offered, crops, trays: { mixes } });
     if (Snap.stray(sheet).length || Snap.audit(sheet).length || sheet.crops.length !== crops.length ||
         (sheet.trays?.mixes.length || 0) !== mixes.length) throw new Error('Check the restaurant forecast.');
