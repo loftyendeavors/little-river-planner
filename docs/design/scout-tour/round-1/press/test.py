@@ -56,7 +56,16 @@ async def keys(b,name,ctx):
   if OUT:await g.screenshot(path=f'{OUT}/{name}-skipped.png')
   await g.keyboard.press('Escape');await g.wait_for_timeout(600);hold(await g.evaluate('JSON.stringify(TOUR.W)')==real,name+' the farm is not as he left it')
   if OUT:await g.screenshot(path=f'{OUT}/{name}-stopped.png')
-  await g.evaluate("document.querySelector('#pg').shadowRoot.querySelector('[data-p=start]').click()");await g.wait_for_timeout(700);hold(await g.evaluate('TOUR.T.i')==2,name+' go on');await k('stop');await g.wait_for_timeout(300)
+  await g.evaluate("document.querySelector('#pg').shadowRoot.querySelector('[data-p=start]').click()");await g.wait_for_timeout(700);hold(await g.evaluate('TOUR.T.i')==2,name+' go on');
+  await k('quiet');await g.wait_for_timeout(200);q="document.querySelector('#bar .g-q').getAttribute('aria-pressed')";hold(await g.evaluate(q)=='true'and not await g.evaluate("!!document.querySelector('#bar .say')"),name+' not silent')
+  if OUT:await g.screenshot(path=f'{OUT}/{name}-quiet-tour.png')
+  await k('next');await g.wait_for_timeout(900);hold(await g.evaluate(q)=='true'and not await g.evaluate("!!document.querySelector('#bar .say')"),name+' speaks again by herself')
+  await k('stop');await g.wait_for_timeout(300);hold(not await g.evaluate("/Shall|You stopped/.test(document.querySelector('#pg').shadowRoot.textContent)"),name+' offers while silent')
+  if OUT:await g.screenshot(path=f'{OUT}/{name}-quiet.png')
+  H="(document.body.classList.contains('l')?document.querySelector('#navT').shadowRoot:document.querySelector('#hd'))"
+  await g.evaluate(H+".querySelector('[data-p=scout]').click()");await g.wait_for_timeout(300);await g.evaluate("document.querySelector('#ask [data-p=ask]').click()");hold(await g.evaluate("/May 31/.test(document.querySelector('#ask').textContent)"),name+' silent, she must answer')
+  if OUT:await g.screenshot(path=f'{OUT}/{name}-quiet-answer.png')
+  await g.evaluate(H+".querySelector('[data-p=quiet]').click()");await g.wait_for_timeout(300);hold(await g.evaluate("/You stopped/.test(document.querySelector('#pg').shadowRoot.textContent)"),name+' does not come back')
   await g.evaluate("(()=>{const n=document.querySelector(document.body.classList.contains('l')?'#navT':'#navB').shadowRoot;n.querySelector('[data-p=hub]').click()})()");await g.wait_for_timeout(300);await g.evaluate("document.querySelector('[data-p=\"ch:1\"]').click()");await g.wait_for_timeout(200)
   if OUT:await g.screenshot(path=f'{OUT}/{name}-hub.png')
   await c.close()

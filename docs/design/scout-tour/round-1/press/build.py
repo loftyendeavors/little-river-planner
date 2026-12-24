@@ -7,7 +7,7 @@ PH={n:'data:image/webp;base64,'+base64.b64encode(open(kit+n+'.webp','rb').read()
 js=lambda x:json.dumps(x,ensure_ascii=False).replace('</','<\\/')
 html=f'''<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Scout shows you around, round 1</title><style>{face}
 {r("../guide.css")}
-{r("app.css")}</style></head><body class="l"><div id="strip"></div><div id="wrap"><div id="stage"><div id="stat"><span>7:05</span><i></i></div><div id="band"></div><div id="navT"></div><main id="reg"><div id="pg"></div></main><div id="zone"></div><div id="navB"></div><div id="hub"></div><div id="toast"></div><div id="ask"></div><div id="ov"><div id="hole"></div><div id="lite"></div></div><div id="bar" role="region" aria-label="Scout"></div></div></div><div id="live" class="sr" aria-live="polite"></div>
+{r("app.css")}</style></head><body class="l"><div id="strip"></div><div id="wrap"><div id="stage"><div id="stat"><span>7:05</span><i></i></div><div id="band"></div><div id="navT"></div><main id="reg"><div id="pg"></div></main><div id="zone"></div><div id="navB"></div><div id="hd"></div><div id="hub"></div><div id="toast"></div><div id="ask"></div><div id="ov"><div id="hole"></div><div id="lite"></div></div><div id="bar" role="region" aria-label="Scout"></div></div></div><div id="live" class="sr" aria-live="polite"></div>
 <script>const D={js(d)};const PH={js(PH)};
 {r("../route.js")}
 {r("../guide.js")}
