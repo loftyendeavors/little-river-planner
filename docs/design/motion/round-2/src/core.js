@@ -9,6 +9,8 @@ window.step=ms=>{vt+=ms;for(;;){due.sort((a,b)=>a.t-b.t);const o=due[0];if(!o||o
 const cl=(v,a=0,b=1)=>Math.min(b,Math.max(a,v)),sm=v=>{v=cl(v);return v*v*(3-2*v)},r3=v=>Math.round(v*1000)/1000||0,r5=v=>Math.round(v*1e5)/1e5||0,lerp=(a,b,t)=>a+(b-a)*t;
 const tf=(x,y,s,r,sy)=>`translate(${r3(x)}px,${r3(y)}px)`+(r!=null?` rotate(${r3(r)}deg)`:'')+(s!=null?` scale(${r5(s)}${sy!=null?`,${r5(sy)}`:''})`:'');
 const px=/^[xyabltr]$|^sx$/,eps=c=>px.test(c)?.03:.0006;
+// one thing's way, frame by frame. While it can't be seen, two points are enough
+const path=(F,f)=>{const n=F.length-1,K=F.map((v,i)=>{const s=f(v);s.offset=i/n;return s});return K.filter((s,i)=>!i||i==n||s.opacity!=='0'||K[i-1].opacity!=='0'||K[i+1].opacity!=='0')};
 class Sp{
  // v: the numbers that move. parts: [element, numbers => style] for the compositor, or a function that draws, called every frame
  constructor(v,parts=[]){this.v={...v};this.q={};this.parts=parts.filter(p=>Array.isArray(p));this.paint=parts.filter(p=>typeof p=='function');this.an=[];this.run=false;this.show(this.v)}
@@ -29,7 +31,7 @@ class Sp{
   if(RM||!any){this.an=[];this.run=false;old.forEach(a=>a.cancel());this.show(this.v);o.done&&o.done();return this}
   let N=6;for(;N<200;N++)if(Object.keys(this.v).every(c=>{const d=this.dd(c,N/60),e=eps(c);return Math.abs(d[0]-this.v[c])<e&&Math.abs(d[1])<e*40}))break;
   this.dl=(o.w||0)/1000;this.N=N;this.run=true;this.t0=clock();
-  if(this.parts.length){const F=[];for(let i=0;i<N;i++)F.push(this.at(i/60));F.push(this.v);this.an=this.parts.map(([e,f])=>e.animate(F.map(f),{duration:N/60*1000,delay:this.dl*1000,fill:'backwards',easing:'linear'}));if(SLOW!=1)this.an.forEach(a=>a.playbackRate=1/SLOW);this.show(this.v);this.an[0].finished.then(fin,()=>{})}
+  if(this.parts.length){const F=[];for(let i=0;i<N;i++)F.push(this.at(i/60));F.push(this.v);this.an=this.parts.map(([e,f])=>e.animate(path(F,f),{duration:N/60*1000,delay:this.dl*1000,fill:'backwards',easing:'linear'}));if(SLOW!=1)this.an.forEach(a=>a.playbackRate=1/SLOW);this.show(this.v);this.an[0].finished.then(fin,()=>{})}
   old.forEach(a=>a.cancel());
   if(this.paint.length){ticks.add(this);this.end=this.parts.length?null:fin;this.frame()}
   return this}
