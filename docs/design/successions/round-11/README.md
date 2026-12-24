@@ -1,6 +1,6 @@
-# Successions, round 11: the brief, the state, the plan
+# Successions, round 11
 
-December 23, 2026, about 10:40 pm. **Handed to a new chat before anything was drawn.** Round 10 (`../round-10/`) is the last drawing he saw. Nothing is kept; build nothing.
+December 23, 2026, about 10:40 pm. **Drawn at 11 pm the same night; not yet seen by him.** Nothing is kept; build nothing from it.
 
 ## His words tonight, verbatim, in order
 | When | On | Words |
@@ -40,32 +40,78 @@ Earlier and standing: "I almost start spatially but assigning beds because I ant
 **Hand over:** `succ-r11-1-page.png` (picture and map together), `succ-r11-2-ways-in.png` (crop, kind, map gaps), `succ-r11-3-phone.png`, `succ-r11-4-press-it.html` where both ways in really work. Copies in `/home/claude/shared/out/`. The shared rules are in `/home/claude/shared/BRIEF.md`; the part from 8:35 pm on matters most here. The Map's look and movement: `docs/design/motion/round-2/` on the motion worktree (`/home/claude/a-motion`), whose farm he now calls brilliant. Use its beds and movement.
 **Look outside:** sequencers laying out loops, garden apps, "find a time" in calendars, airline seat maps.
 
-## State of the files here
-| File | State |
+## What was drawn
+| File | What |
 |---|---|
-| `solve.cjs`, `crops.json` | **New, done.** 18 of his field crops, every variety he grows, every day it can go in: days and yield, plus every field bed's plantings |
-| `core.json` | His field plan of December 21, 2026, in the planner's shape. The live plan may differ by some days |
-| `core.js`, `view.js`, `data.json`, `farm.js`, `land.webp`, `kit*.js`, `*.css`, `ph/`, `pic.py` | **Copied from round 10, unchanged.** They still draw round 10 |
-| `tools/` | Round 10's two press-through tests, to adapt |
-| page, app, boards | **Not written.** A first version for the brief before 10:33 was never saved |
+| `succ-r11-1-page.png` | The page: at rest, a sowing pressed, room pressed, in the plan |
+| `succ-r11-2-ways-in.png` | The crops, the four kinds, three gaps pressed, the page they give |
+| `succ-r11-3-phone.png` | Both ways in on whole phones |
+| `succ-r11-4-press-it.html` | The page to press, laptop and phone, on the solver's figures |
 
-**`crops.json`:** `crops[id] = {n name, k color, f family, pr price, u unit, vs varieties, t: {variety: {day: [sown, first pick, last pick, bed clear, units per foot, 1 if frost cuts it, trays]}}}`; `beds = [{g, n, l feet, p: [{c crop id, v, s sown, a in the bed, h, e, z clear}]}]`. Days count from January 1 = 0. A sowing fits a bed's gap if its day is on or after the gap's first and its clear day on or before the gap's last; units are per foot times the bed's length. Made on one open 20 ft bed (Front Field North 10). **Not yet checked** against `data.json`, which has beans and fennel solved bed by bed: do that first. Trays are for 20 ft. Fennel: Forecast counts three heads in four (round 10 applied that; `crops.json` does not).
+**One page, two halves, always in the same place.** Left: what is asked, the weeks, the sowings. Right: the farm. Whatever is pressed on one side lands on the other. The README's plan had the map under the picture; side by side both are large enough to press and neither moves when the other fills. The left half is as wide as the round 10 cards he said "look better".
 
-## Running it
-- `node solve.cjs <repository> core.json crops.json`: 22 seconds.
-- `core.js`: `mkCrop(raw, own)`, `rec` (one sowing's days), `give` (units by week), `propose(C, S, sowings, {off, v})` (the planner's answer; a sowing with `hand: 1` stays), `oneMore(C, S, L, {only: bed, week})` (best sowing for one bed), `verdict` (runs of weeks). `S = {want, first, last}` in days. Under 0.2 seconds. Its limits, 80% short and 160% too much, are mine and he has not confirmed them. Moving plantings already in the plan is new: today's solver does not.
-- `python3 pic.py b1` pictures `b1.js` into `/tmp/succ-out/b1.png` and lists what spills; `python3 pic.py press` makes one file from `app.js`.
+**The farm.** Each bed is as long as the season, April at the head, as his Map's "Whole season" already stands its crops along the bed. So a gap is a real hole in the bed, at its real length, and no week slider is needed. White is open and can be pressed; planted ground steps back; room too short for anything he grows is bare soil. Colors, joined neighbors and level names are the shared look's (`shared/kit/farmlook`, way B).
 
-## My plan for the page
-1. **Generalize `core.js` to `crops.json`:** weeks from April 12 (day 101) to early November, 30 columns; `asked(S)` becomes a function by kind.
-2. **Kinds.** Every week: `propose`. A few big ones: `propose` with only certain weeks asked. Same bed again: chain the crop in one bed, each sown the day the last is clear. For a date: one week asked. Today's solver already does the first two (by amount, by days apart) and the third for one crop (`reach: 'refill'`). New: crop after crop, and a date as a way in. His plan already does crop after crop: radish then room in the Extension, cucumber then radish, onion then bok choy.
-3. **Laptop at 842 high,** four sowings: bar 74, back key and the ask line with the green key 76, headline with "Not in the plan yet" or "In the plan" 60, weeks 60, months 44, rows 44 each, then the map about 330 with its week slider. On the way in from the map the map takes the whole page, in two rows of gardens, so a gap's dates can be read on the bed.
-4. **Two modes under one page:** from a kind, the planner fills and settles after every change; from the map, only what he presses is sown, each on the day that best fills the weeks still empty.
-5. **What fits a gap, ranked:** finishes before the next crop and frost; then dollars; lower when the crop beside it is the same family. Seed on hand is not in this data: say so, don't rank by it.
-6. **The green key turns into Undo** once pressed, so a finished plan can't be taken for a trial. Undo also stands there after any change.
-7. **Phone:** the line, the headline, the weeks, the sowings as rows; the map with a week stepper and its gaps as wide rows under it.
+**The four kinds**
 
-**Outside, looked at tonight:** [Citymapper](https://citymapper.com/) (one question, one Go), a [Polestar configurator](https://www.polestar.com/us/configure/polestar-3) (always a finished car; you change one part; read, not seen), [Flighty](https://flighty.com/) ("was 11:30pm" on a change), Things (its front page only). Sequencers and seat maps: round 9's README.
+| Kind | What it does | In today's solver |
+|---|---|---|
+| Every week | An even amount; his own plantings may move, open beds are added | Partly: by amount or by days apart. Moving what is already planned is new |
+| A few big pickings | Twice as much, then weeks off | New (days apart comes near it) |
+| Same bed again | Sown again the day the bed is clear | Yes, for one crop (`reach: 'refill'`). Crop after crop is new: press the room |
+| For one week | A large picking in one week | New |
+
+**In the plan or not.** "Trial" in amber, white numbers. "In the plan" in green, green numbers. One green key, which gives its place to Undo.
+
+**Which gap is worth naming.** Something he grows in the field has to be sown, picked and cleared before the next crop, and picked by November 7. The shortest is 49 days (lettuce, kohlrabi).
+
+**What fits, best first:** dollars at his prices; less than half counted when the crop before or after is of the same family, and the row says "same family there". Seed on hand is not in this data, so it is not ranked.
+
+## Presses
+Three keys at rest: back, the line that says what is wanted, the green key. The sowings, the room beside them and the open ground are pressed too.
+
+PRESSES
+
+## Is `crops.json` right? Checked against the planner's solver, December 23
+`node check.cjs <repository>`, five minutes.
+
+| Compared | Result |
+|---|---|
+| His beans in their four beds, every day (`data.json`) | 394 sowings, all four dates and pounds the same |
+| Every planting in his plan of these crops | 49, all dates the same |
+| All 18 crops, first variety, in all 87 beds as they stand in his plan, one day in 21 | 15,660 asked. 1,877 the same in dates and yield, none different. None offered that the solver refuses. 172 the solver allows are left out: they clear the bed after December 31 |
+| Beans in open beds, and fennel (`data.json`) | Two days and five days apart: round 10 solved those with no variety named. Not a fault |
+
+**One fault found and mended:** beds 4 ft wide (Pool Garden, Hill Garden, Glass Front) hold a third more snap peas, sunflowers, zinnia, cosmos and strawflowers a foot than the 20 ft bed the file was made on. `beds.cjs` measures it and writes `beds[].x`. `core.js`'s answer for beans (Pool Garden 5 June 7, 4 June 28, 6 July 19) comes out the same from the new file.
+
+## Real, and not
+- **Real:** beds, plantings, days, yields, prices: his plan of December 21, 2026. The live plan may differ.
+- **Mine, not confirmed by him:** a week is full from 80% of what is asked, too much from 160%; the amounts each kind starts from (his own usual week, doubled, or three times); two weeks off; fennel at three heads in four, as Forecast counts.
+- **Tidied:** the gardens stand closer together than on his land, Pool Garden's three rows of four stand in one row, and Extension's beds stand up. Berry Patch Small (berries, full all year) is left out.
+- **Left the page:** versions A and B, the variety choice, Whole farm. Variety belongs in the bed card; versions in Undo until he asks.
+- **Not drawn:** pulling a bar, sweeping across gaps, typing to narrow the crops, a crop he has not grown in the field, the start from the kept Map, Scout's sentence, houses and towers.
+- **Slips to know:** when a crop from another family of weeks is put in the room, the weeks go on counting the first crop only. Only the figures at the foot add both.
+
+## Switched off
+| Feature off | What goes | What closes up |
+|---|---|---|
+| Nursery | "trays" dates | The bar says "Plant" alone |
+| Prices | Dollars at the foot and in "What goes here" | Ranked by pounds |
+| Map | The right half, "Another bed" | The left half takes the width |
+| Scout | His key in the bar | |
+
+## Outside, looked at tonight
+| Example | What was taken | Where |
+|---|---|---|
+| [Ableton, Learning Music](https://learningmusic.ableton.com/make-beats/make-beats.html) | An empty box is the button | White gaps |
+| [Cal.com](https://cal.com/) | Only the times that work can be pressed | Beds that can't take the crop go quiet |
+| [Citymapper](https://citymapper.com/), Flighty ("was"), a car configurator | From earlier tonight: one question, one Go; what changed; always a finished answer | The kinds, "was Jul 12", each kind opens finished |
+
+Only four were opened in this round, not six to ten.
+
+## Files and running
+`crops.json` (from `solve.cjs`, then `beds.cjs`), `core.json` (his plan). `engine11.js` works it out, `app11.js` draws the laptop, `phone11.js` the phone, `act11.js` is every press and the movement (one spring, 0.56 s), `s11.css`, `beds11.js` (bed places), `parts11.js`.
+`python3 build11.py` makes the page in `/tmp/succ-out/`; `tools/shots.py tools/states.json` pictures its states; `python3 boards11.py 1` (2, 3) makes a board; `tools/press-r11.py` presses the jobs.
 
 ## Still open for him
-**His beans, whatever the drawing:** the plan of December 21 has none August 2 to 29, then about 21 lb a week September 5 to 27. The same four beds even out with **Pool Garden 5 sown June 7, Pool Garden 4 June 28, Pool Garden 6 July 19** (all July 12 now): 6 to 8 lb every week, July 12 to October 3. Not yet answered; nothing was changed.
+**His beans:** the plan has none August 2 to 29, then about 21 lb a week in September. The same four beds give 6 to 8 lb every week, July 12 to October 3. Not yet answered; nothing was changed in his plan.

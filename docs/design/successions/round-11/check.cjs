@@ -9,7 +9,7 @@ const run=(name,raws,id,skipOwn)=>{for(const[lab,raw]of raws){const vs=C.crops[i
 for(const k in D)console.log(k,JSON.stringify(D[k]).slice(0,300));
 module.exports={run,D,C};
 if(require.main===module){run('beans',[[{t:'open beds',v:"Dragon's Tongue"},D.beans],[{t:'his own beds',v:''},D.own]],'bean_bush',false);run('beans own',[[{t:'his own beds, his own beans taken out',v:''},D.own]],'bean_bush',true);run('fennel',[[{t:'',v:'Dragon'},D.fennel]],'fennel',false)}
-// node check.cjs <repository> : every crop and variety, asked again of the planner's solver in every field bed as it stands in his plan, one day in seven
+// node check.cjs <repository> : every crop and variety, asked again of the planner's solver in every field bed as it stands in his plan, one day in 21
 if(require.main===module){const{run:_,C}=module.exports;run('beans',[[{t:'open beds, his beans taken out',v:"Dragon's Tongue"},D.beans]],'bean_bush',true);
  let n=0,b=0;const out=[];for(const q of C.beds)for(const p of q.p){const T=(C.crops[p.c].t||{})[p.v],t=T&&T[p.a];if(!t)continue;n++;const d=[t[0]-p.s,t[1]-p.h,t[2]-p.e,t[3]-(p.z??t[3])];if(d.some(x=>x)){b++;out.push(q.g+' '+q.n+' '+C.crops[p.c].n+' '+p.v+' '+d)}}console.log('plantings in his plan compared',n,'different',b,out.join('; '));
  if(process.argv[2]){const R=process.argv[2]+'/js/',E=require(R+'engine.js'),S=require(R+'succession.js'),Lib=require(R+'library.js'),core=require('./core.json'),eng=E.create(core,Lib);
