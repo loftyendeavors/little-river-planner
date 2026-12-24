@@ -44,7 +44,7 @@ All drawn by Opus 5.6 at high. Each first picture went to a reader who had never
 | Pests and diseases (wave 3) | `pests` | First picture sent 5:23 pm. No word yet | "Vent and warm" has no measured effect in House A. The beetles stand behind "See the other 10". The other tabs |
 | Forecast (wave 3) | `forecast` | First picture sent 5:37 pm. No word yet | Picked and Asked in this look; a titled place for "Lower it" and "Offer it"; "39 prices to confirm" belongs in Loose ends |
 
-Crop photos for every drawing: `../photos/<id>.webp`, sources in `../photos/photos.txt`. The store for the app is #1340.
+Crop photos for every drawing: `../photos/<id>.webp`, all 166 crops, sources and weak ones in `../photos/README.md`. Use them in place of the soft ones in `../parts/ph`; the Map's and Which bed's variety photos are still the small ones. The store for the app is #1340.
 
 Not started in wave 3: Clocks and Timeline (polish only), and the remaining states of orders, inventory and invoices.
 
