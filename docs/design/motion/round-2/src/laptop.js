@@ -76,7 +76,7 @@ const other=t=>inb(t).find(q=>q.a<=MV.p.e&&q.e>=MV.p.a&&q!=MV.p);
 const preview=t=>{if(t==MV.to)return;if(MV.o)F.carry(MV.o,MV.to,{end:1});MV.to=t;MV.o=other(t)||null;F.carry(MV.p,t,{up:1});if(MV.o)F.carry(MV.o,MV.id);bedOn(t);gFoot()};
 const endMv=()=>{MV=null;bedOff();clearW();mode('');gHead();gFoot()};
 ACT.mvno=()=>{const m=MV;F.carry(m.p,m.id,{end:1});if(m.o)F.carry(m.o,m.to,{end:1});endMv()};
-ACT.mvyes=()=>{const{id,to,p,o}=MV,sw=(a,b)=>{p.b=a;if(o)o.b=b;plansNew();F.carry(p,a,{from:b,end:1});if(o)F.carry(o,b,{from:a,end:1})};sw(to,id);saved();endMv();toast(lap(),'l',o?`${p.v} and ${o.v||o.c} traded places`:`${p.v} is in bed ${M2.BY[to].n}`,()=>{sw(id,to);saved()})};
+ACT.mvyes=()=>{const{id,to,p,o}=MV,sw=(a,b)=>{p._b0=p._b0||p.b;if(o)o._b0=o._b0||o.b;p.b=a;if(o)o.b=b;plansNew();F.carry(p,a,{from:b,end:1});if(o)F.carry(o,b,{from:a,end:1})};sw(to,id);saved();endMv();toast(lap(),'l',o?`${p.v} and ${o.v||o.c} traded places`:`${p.v} is in bed ${M2.BY[to].n}`,()=>{sw(id,to);saved()})};
 ACT.esc=()=>{const c=CARDS[CARDS.length-1];if(c)return c==LIBC?ACT.libx():c.shut();if(lpage=='map'&&!lap().hidden){if(MK=='mv')return ACT.mvno();if(MK=='fit')return ACT.mdone();if(MK=='og')return ACT.og();F.fly(HOME)}};
 // ================= Timeline: drawn afresh every frame, so bars, names and dates are one picture; a name never changes its size
 const tcv=document.createElement('canvas').getContext('2d'),TWC={},tws=(s,f='620 13px IS')=>{const k=f+s;if(TWC[k])return TWC[k];tcv.font=f;return TWC[k]=tcv.measureText(s).width};

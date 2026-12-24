@@ -9,12 +9,12 @@ D='#pls .jo[data-id=don] .bd1'
 SIDE=[(4.2,'l','Press a garden.',[(.7,'side',None)]),(3.6,'p','Open a job.',[js(0,"goP('today');ACT.pset('3')"),(1.0,'sidetap',D)]),(4.0,'p','Tick two jobs.',[js(0,"ACT.shut&&ACT.shut('fade');ACT.sheetOff&&ACT.sheetOff();ACT.pset('0')"),(1.0,'sidetap','#pls .jo[data-id=a1] .rg'),(1.35,'sidetap','#pls .jo[data-id=a2] .rg')])]
 MAIN=[
 (7.4,'l','Roll the wheel: the whole farm, down to one bed.',[(.5,'wheel',(2.6,2.05,'b21')),(4.2,'wheel',(2.2,-2.3,'b21'))]),
-(7.0,'l','Press a garden, and its beds come over.',[gar(.5,1),say(2.7,'Press a bed, and its card grows out of it.'),bed(2.9,'b7'),bed(4.4,'b15'),tap(5.6,'#lap [data-a=mclose]')]),
+(7.0,'l','Press a garden, and its beds come over.',[gar(.5,1),say(2.7,'Press a bed, and its card grows out of it.'),bed(2.9,'b7'),bed(4.3,'b5'),tap(5.6,'#lap [data-a=mclose]')]),
 (4.2,'l','Press the arrow as fast as you like. It never makes you wait.',[tap(.5,'#lap [data-a="gturn:1"]'),tap(.95,'#lap [data-a="gturn:1"]'),tap(1.4,'#lap [data-a="gturn:1"]'),tap(1.85,'#lap [data-a="gturn:1"]')]),
 (9.2,'l','Play season: the beds fill and empty.',[tap(.4,'#lap [data-a=fitf]'),js(.6,"garden(2,{stay:1})"),js(.62,"MAP().F.setDay(99,{d:.6})"),tap(1.3,'#lap [data-a=play]'),tap(5.2,'#lap [data-a=play]'),say(5.5,'Or pull the season along with your hand.'),(5.8,'pull',(2.9,[210,300,120,188]))]),
 (3.6,'l','Open ground: everything else steps back.',[tap(.5,'#lap [data-a=og]'),tap(2.7,'#lap [data-a=og]')]),
 (6.6,'l','Move a crop: the beds that can take it brighten.',[js(0,"MAP().F.setDay(188,{now:1})"),js(.05,"garden(2)"),js(.9,"ACT.row('b21')"),tap(1.7,'#lap [data-a^="move:"]'),bed(3.1,'b27'),bed(4.0,'b24'),tap(5.2,'#lap [data-a=mvyes]')]),
-(6.0,'p','The same on the phone.',[js(0,"goP('map')"),tap(.7,'#pho [data-a="pturn:1"]'),tap(2.0,'#pho [data-a="bed:b21"]'),tap(3.5,'#pho [data-a=shut].key'),tap(4.4,'#pho [data-a=pwhole]')]),
+(6.0,'p','The same on the phone.',[js(0,"goP('map');for(let i=0;i<60;i++)step(33)"),tap(.7,'#pho [data-a="pturn:1"]'),tap(2.0,'#pho [data-a="bed:b21"]'),tap(3.5,'#pho [data-a=shut].key'),tap(4.4,'#pho [data-a=pwhole]')]),
 ]
 JS='''()=>{document.body.insertAdjacentHTML('beforeend','<div id="w" style="position:fixed;font:680 50px/60px IS;letter-spacing:-.035em;color:#13241c;z-index:5"></div><div id="dot" style="position:fixed;z-index:999;width:50px;height:50px;margin:-25px 0 0 -25px;border-radius:99px;background:rgb(29 95 208/.3);box-shadow:0 0 0 3px rgb(29 95 208/.85);pointer-events:none;opacity:0"></div>');
 const W=document.querySelector('#w'),D=document.querySelector('#dot'),L=document.querySelector('#lap'),Q=document.querySelector('#pho');
@@ -76,7 +76,7 @@ async def main():
                 if wh:
                     u=(t-wh[0])/wh[1]
                     if u>=1:wh=None;await g.evaluate('hold(0,0,0)')
-                    else:await g.evaluate(f"()=>{{const F=MAP().F,r=F.rectOf(BYB('{wh[3]}'));let x=r[0]+r[2]/2,y=r[1]+Math.min(r[3]/2,40);window.wp=window.wp&&{'true' if u>.005 else 'false'}?wp:[x,y];const c=F.cv.getBoundingClientRect(),z=c.width/F.W;hold(c.x+wp[0]*z,c.y+wp[1]*z,{min(1,u*12,(1-u)*12):.3f});F.zoomBy({wh[2]/(wh[1]*FPS):.5f}*{6*u*(1-u):.4f},...wp)}}")
+                    else:await g.evaluate(f"()=>{{const F=MAP().F,r=F.rectOf(BYB('{wh[3]}'));let x=r[0]+r[2]/2,y=r[1]+Math.min(r[3]/2,40);window.wp=window.wp&&{'false' if u<.005 and wh[2]>0 else 'true'}?wp:[x,y];const c=F.cv.getBoundingClientRect(),z=c.width/F.W;hold(c.x+wp[0]*z,c.y+wp[1]*z,{min(1,u*12,(1-u)*12):.3f});F.zoomBy({wh[2]/(wh[1]*FPS):.5f}*{6*u*(1-u):.4f},...wp)}}")
                 if pu:
                     u=(t-pu[0])/pu[1];K=pu[2]
                     if u>=1:pu=None;await g.evaluate("()=>{hold(0,0,0);const F=MAP().F;F._sc=0;F.need()}")
