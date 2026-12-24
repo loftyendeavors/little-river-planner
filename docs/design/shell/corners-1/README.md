@@ -16,7 +16,7 @@ His words behind it: "dont want to leave any stones unturned" (8:29 pm); "farmer
 ## Proposed rules, for DESIGN.md if he keeps them
 1. **One short message.** White, 56 high, corner 16, one tick, a few words, one key: Undo. Laptop: middle, 20 over the foot. Phone: over the bar, full width, Undo 96 by 48. Gone after 8 seconds; Undo in the bar still takes it back. **White, not dark:** both were laid on the Map, a list and the cards. Dark reads sooner, but it is the heaviest thing on a pale page and shouts each time a job is ticked. White needs its hairline and a real shadow, or it is lost on a white list.
 2. **One ×.** Round, pale, at the top right: 40 on the laptop. It closes or refuses, nothing else. On the phone closing is a word, a wide key, and pressing outside; × stays only on Scout's figure in a field (60 to press). The square × of the towers, bed card and Forecast drawings becomes this one.
-3. **Quiet.** One word and one key for silencing Scout: at the end of Scout's bar while it talks or offers. After that Scout's head is pale and says "Scout, quiet"; pressing it brings it back. The tour's third round uses the same word. On a keyboard, Esc does it while Scout talks. "Silence", "Mute" and pressing the head to silence go.
+3. **Quiet.** One word and one key for silencing Scout: at the end of Scout's bar while it talks or offers. After that Scout's head is pale and says "Scout, quiet" on the laptop, "quiet" under the head on the phone; pressing it brings it back. The tour's third round uses the same word. On a keyboard, Esc does it while Scout talks. "Silence", "Mute" and pressing the head to silence go.
 4. **Two greens.** Full green with white letters in a card is always the key that says yes, one a card. What is chosen in a card is pale green with a green edge. Full green outside a card says where you are: the page in the bar, the day in the calendar bar. So the kept bar and calendar bar don't change; the switches in the print window, Houses on the phone and Harvest on the phone do.
 5. **No signal is one strip.** Phone: 48 high over the bar on every page, one press. Laptop: in the bar. It shows a card for 5 seconds as the signal drops, then only the strip. It counts what waits to be sent, not what is saved.
 6. **Nothing waiting is ever shown as sent,** and a reading without signal is gray with its time.
@@ -47,7 +47,7 @@ His words behind it: "dont want to leave any stones unturned" (8:29 pm); "farmer
 
 ## Real and made up
 **Real:** April 12 to 18 with its jobs, trays, plants and beds; the weeks after; 47 crops with price, season and revenue; the beds on July 8; Front Field South through 2027; Front Field North 12's carrots (sown April 19, picked from June 28); 602 plantings; $101,934; the three new things (real lines, shortened); lettuce's figures.
-**Made up:** Hollow Oak Farm; Maria and Sam; what waits, the times and the temperatures; that Monday and Tuesday are done; the counts of December 21; the code. July 2 for the later sowing is April 23 plus the same 70 days. The printed sheet is the made-up farm's.
+**Made up:** Hollow Oak Farm; Maria and Sam; what waits, the times and the temperatures; that Monday and Tuesday are done; the counts of December 21; the code; that 5 varieties have no photo (the kit has none for them). July 2 for the later sowing is April 23 plus the same 70 days. The printed sheet is the made-up farm's. Prices in the crop list are season revenue over amount, set to the nearest quarter where that fits; tomatoes $4.00 is from the kept list.
 
 ## Looked at outside farming
 | Example | Took | Where |
@@ -60,4 +60,4 @@ His words behind it: "dont want to leave any stones unturned" (8:29 pm); "farmer
 | [macOS print window](https://macmost.com/tips-for-using-the-ventura-print-dialog.html) (read) | One mode, the pages beside the choices. Its hidden Print key was left | Print |
 
 ## Not drawn
-The orange on the Map; two people on more than one thing; a third person's bar; Photos while adding; the 3440 Nursery, Houses and Harvest; a tablet; dark evening use. Safari was not tried.
+A page of these with every part switched off (the table above says what goes); "?" on the phone's Map (its place would be under Show) and on the 1280 Map; The orange on the Map; two people on more than one thing; a third person's bar; Photos while adding; the 3440 Nursery, Houses and Harvest; a tablet; dark evening use. Safari was not tried.

@@ -60,4 +60,4 @@ board('Signing in, help and paper','What is wrong, and the one thing to press.',
  row(col('Print',R1,'What, for when, and the pages as they come out'),col('On the phone',R2))+
  two([E1,'Photos'],[E2,'Take a copy'])+row(col('Photos',F1),col('A copy',F2),col('Bringing one back',F3),col('Scout talks',F4),col('Quiet',F5,'Until you press it again'))+
  `<div class="rw0" style="margin-bottom:-28px"><p class="cc" style="margin:0">The same on every page</p></div>${RL}`,
- 'The sheet is the newest field sheet, on the made-up farm. The new things are real lines from the planner. Sam, December 21’s counts and the code are examples.');
+ 'The sheet is the newest field sheet, on the made-up farm. The new things are real, shortened. Sam, the code, the photo count and December 21’s counts are examples.');
