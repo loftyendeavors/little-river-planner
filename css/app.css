@@ -8452,7 +8452,7 @@ body.phone #priver button, body.phone #priver #pvoice {
 /* the job in pictures: each a button to where it comes from */
 .sg-art[hidden] { display: none; }
 .sg-pics { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--space-12); }
-.sg-pic { display: grid; gap: var(--space-8); min-width: 0; padding: 0; border: 0; border-radius: var(--corner-12); background: transparent; color: inherit; text-align: left; }
+.sg-pic { display: grid; align-content: start; gap: var(--space-8); min-width: 0; padding: 0; border: 0; border-radius: var(--corner-12); background: transparent; color: inherit; text-align: left; }
 .sg-frame { display: block; position: relative; height: clamp(88px, 16vh, 132px); border-radius: var(--corner-12); overflow: hidden; background: var(--paper); }
 .sg-frame::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(19, 36, 28, 0.12); pointer-events: none; }
 .sg-pic:hover .sg-frame::after { box-shadow: inset 0 0 0 2px var(--good); }
@@ -8470,6 +8470,7 @@ body.phone #priver button, body.phone #priver #pvoice {
 .sg-bed { fill: rgba(255, 255, 255, 0.18); stroke: rgba(255, 255, 255, 0.75); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .sg-bed.on { fill-opacity: 0.92; stroke: #fff; stroke-width: 2.5; }
 .sg-cap { display: block; min-width: 0; }
+.sg-pic:only-child { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: var(--space-12); }
 .sg-cap b, .sg-cap small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.3; }
 .sg-cap b { font-size: var(--type-15); font-weight: 600; }
 .sg-cap small { font-size: var(--type-15); color: var(--muted); }
