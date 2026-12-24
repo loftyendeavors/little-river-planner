@@ -1007,28 +1007,31 @@
   function table(m, cols, rows) {
     const i = todayIndex(m), isNow = c => c.i0 <= i && c.i1 >= i, cash$ = dollars();
     const say = (text, n) => (fit ? tight(text, n) : text);
+    // week by week, every other month's columns are shaded (February, April …): a week is in the month its Monday is in, as the
+    // month names over the columns have it. By the month and by the day there is no band.
+    const band = c => (grain === 'week' && c.start.getMonth() % 2 ? '.band' : ''), marks = c => (isNow(c) ? '.now' : '') + band(c);
     const next = ORDERS[(ORDERS.indexOf(order) + 1) % ORDERS.length];
     // the table is drawn afresh at a click: a keyboard keeps its place on the button (Codex on #99)
     const sortBtn = h('button.hv-sort', { type: 'button', id: 'hvSort', dataset: { hook: 'fc-sort', order }, title: `${ORDER_SAYS[order]}. Click for ${ORDER_SAYS[next].toLowerCase()}`, 'aria-label': `Season: ${ORDER_SAYS[order]}. Click for ${ORDER_SAYS[next].toLowerCase()}`,
       onclick: e => { e.stopPropagation(); const kept = document.activeElement === e.currentTarget; order = next; render(); if (kept && $('hvSort')) $('hvSort').focus(); } }, 'Season', order === 'name' ? null : h('span.hv-sort-arrow', { 'aria-hidden': 'true' }, order === 'high' ? ' ↓' : ' ↑'));
     const head = h('tr', h('th.hv-name', 'Crop'), h('th.hv-total', { 'aria-sort': order === 'high' ? 'descending' : order === 'low' ? 'ascending' : 'none' }, sortBtn),
-      cols.map(c => h('th' + (isNow(c) ? '.now' : '') + (c.weekend ? '.wkend' : ''), { scope: 'col', title: `Go to ${colTitle(c)}`, onclick: () => App.setDate(c.start), dataset: { col: c.key } }, h('b', c.top || ''), c.label)));
+      cols.map(c => h('th' + marks(c) + (c.weekend ? '.wkend' : ''), { scope: 'col', title: `Go to ${colTitle(c)}`, onclick: () => App.setDate(c.start), dataset: { col: c.key } }, h('b', c.top || ''), c.label)));
     const body = [];
     // a line of the table: in amounts, a crop's quantity each period; in dollars, what it is worth then. The figure in full is in its title.
     const line = (cls, label, total, series, row, maxOf, unit, part) => {
       const peak = maxOf != null ? maxOf : Math.max(0, ...cols.map(c => F.sum(series, c.i0, c.i1)));
       return h('tr' + cls, label, total, cols.map(c => {
         const v = F.sum(series, c.i0, c.i1), text = cash$ ? cash(v) : qty(v, unit && unit.unit), full = cash$ ? money(v) : unit ? F.amount(v, unit.unit, unit.group) : text;
-        if (!text && !row) return h('td.hv-c.zero' + (isNow(c) ? '.now' : ''));
+        if (!text && !row) return h('td.hv-c.zero' + marks(c));
         const p = peak > 0 ? Math.round(10 + 52 * Math.min(1, v / peak)) : 10;
-        return h('td.hv-c' + (!text ? '.zero' : '') + (isNow(c) ? '.now' : ''), { style: text ? { '--p': p + '%' } : null, dataset: row ? { hook: 'fc-period', from: E.d2s(c.start), to: E.d2s(c.end) } : null, title: row ? `${row.name}, ${colTitle(c)}: ${full}` : `${colTitle(c)}: ${full}`, onclick: row ? () => sources(row, c, part) : null }, say(text, cash$ ? v : F.shown(v)));
+        return h('td.hv-c' + (!text ? '.zero' : '') + marks(c), { style: text ? { '--p': p + '%' } : null, dataset: row ? { hook: 'fc-period', from: E.d2s(c.start), to: E.d2s(c.end) } : null, title: row ? `${row.name}, ${colTitle(c)}: ${full}` : `${colTitle(c)}: ${full}`, onclick: row ? () => sources(row, c, part) : null }, say(text, cash$ ? v : F.shown(v)));
       }));
     };
-    const plain = (cls, label, total, value) => h('tr' + cls, label, total, cols.map(c => { const n = value(c), v = cash(n); return h('td' + (isNow(c) ? '.now' : ''), { title: v ? `${colTitle(c)}: ${v}` : null }, say(v, n) || ''); }));
+    const plain = (cls, label, total, value) => h('tr' + cls, label, total, cols.map(c => { const n = value(c), v = cash(n); return h('td' + marks(c), { title: v ? `${colTitle(c)}: ${v}` : null }, say(v, n) || ''); }));
     for (const [g, , long] of F.GROUPS) {
       const part = ordered(rows.filter(r => r.group === g));
       if (!part.length) continue;
-      body.push(h('tr.hv-group', { dataset: { group: g } }, h('th', { colSpan: 2 }, long, h('small', `${num(F.cropCount(part))} crop${F.cropCount(part) === 1 ? '' : 's'}`)), h('td', { colSpan: cols.length })));
+      body.push(h('tr.hv-group', { dataset: { group: g } }, h('th', { colSpan: 2 }, long, h('small', `${num(F.cropCount(part))} crop${F.cropCount(part) === 1 ? '' : 's'}`)), cols.map(c => h('td' + band(c)))));
       for (const row of part) {
         const many = row.varieties.length > 1 || (row.varieties.length === 1 && row.varieties[0].id), isOpen = opened.has(row.key);
         const name = h('td.hv-name', h('button.hv-crop', { type: 'button', disabled: !many, 'aria-expanded': many ? String(isOpen) : null, style: { '--crop': row.color }, title: many ? `${isOpen ? 'Hide' : 'Show'} the varieties` : row.name,
@@ -1055,7 +1058,7 @@
         }
         if (many && isOpen) {
           for (const v of row.varieties) { const vc = carries(m, v); body.push(line('.hv-var', h('td.hv-name', { title: v.name }, v.name), h('td.hv-total', cash$ ? money(v.worth - (vc ? v.carriedWorth : 0)) : F.amount(v.total - (vc ? v.carriedTotal : 0), row.unit, row.group)), ownOf(m, v), null, peak, row)); }
-          if (g !== 'micro') body.push(h('tr.hv-var', h('td.hv-name', { colSpan: 2 }, 'Listed with ', h('button.btn.quiet.small.hv-move', { type: 'button', dataset: { hook: 'fc-move-group' }, onclick: () => moveCrop(row, g === 'flower' ? 'produce' : 'flower') }, `move to ${g === 'flower' ? 'vegetables' : 'flowers'}`)), h('td', { colSpan: cols.length })));
+          if (g !== 'micro') body.push(h('tr.hv-var', h('td.hv-name', { colSpan: 2 }, 'Listed with ', h('button.btn.quiet.small.hv-move', { type: 'button', dataset: { hook: 'fc-move-group' }, onclick: () => moveCrop(row, g === 'flower' ? 'produce' : 'flower') }, `move to ${g === 'flower' ? 'vegetables' : 'flowers'}`)), cols.map(c => h('td' + band(c)))));
         }
       }
       // in dollars every kind adds up; in amounts trays add up, and so do stems, and pounds and heads and bunches do not

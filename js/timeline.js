@@ -338,6 +338,10 @@
       const a = idx(new Date(year, m, 1)), n = idx(new Date(year, m + 1, 0)) - a + 1;
       months.append(h('div.tl-month', { style: at(a, n) }, h('span', h('b.short', UI.MONTHS[m]), h('b.full', `${new Date(year, m, 1).toLocaleString('en-US', { month: 'long' })} ${year}`))));
     }
+    // every other month (February, April …) stands on a soft band, from its name to the last row: one gradient across the
+    // year, which the head, the gardens' rows and the beds' rows all paint behind what they hold (css: --bands)
+    const share = m => (idx(new Date(year, m, 1)) / days * 100).toFixed(4) + '%';
+    inner.style.setProperty('--bands', `linear-gradient(90deg, ${[1, 3, 5, 7, 9, 11].map(m => { const a = share(m), z = m === 11 ? '100%' : share(m + 1); return `transparent ${a}, var(--month-band) ${a}, var(--month-band) ${z}, transparent ${z}`; }).join(', ')})`);
     ruled = '';
   }
   /**
@@ -350,7 +354,6 @@
     if (mode === ruled) return;
     ruled = mode;
     const year = App.planYear(), days = yearDays(), ticks = clear($('tlTicks')), grid = clear($('tlGrid'));
-    for (let m = 0; m < 12; m++) grid.append(h('i.g-month', { style: at(idx(new Date(year, m, 1))) }));
     if (tier === 'months' && !weekNumbers) return;
     // At the days scale there are a year of numbers and rules, most of them off the page: they are kept a month to a box,
     // and a month off the page is not drawn. (A number fits inside its own day there, so a box never cuts one off.)
@@ -364,7 +367,7 @@
       }
       if (!monday && tier !== 'days') continue;
       tickBox.append(h('i.tk' + (monday ? '.mon' : ''), { style: at(i - boxStart) }, String(d.getDate())));
-      if (d.getDate() !== 1 && tier !== 'months') gridBox.append(h('i.' + (monday ? 'g-week' : 'g-day'), { style: at(i - boxStart) }));
+      if (tier !== 'months') gridBox.append(h('i.' + (monday ? 'g-week' : 'g-day'), { style: at(i - boxStart) }));
     }
   }
   /** The filters offered: Towers and Crates only while their parts are on in Features (#355). */
