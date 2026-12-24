@@ -1,9 +1,9 @@
 """The Timeline shows the bed the card is showing (#88), in a real browser, and an opening's way back to its bed.
-A bed picked is edged in orange along its Timeline row; the planting row open in the bed's season (in the side panel with the card
-off, in the card with it on) has its bar ringed, and the ring follows as rows are opened and closed. Going to the Timeline, or a pick
+A bed picked is edged in orange along its Timeline row; the planting row open in the bed's season (in the side panel, with the card
+off) has its bar ringed, and the ring follows as rows are opened and closed. Going to the Timeline, or a pick
 made anywhere but on the Timeline, brings the row into view when none of it could be seen, up or down only; a row that shows at all is
-left where it is. An opening's panel leads with "‹" and the bed's name as the way back, and opened from the bed's card it goes back to
-that card; "Everything in ..." is no longer at its foot.
+left where it is. An opening's panel leads with "‹" and the bed's name as the way back, and it goes back to
+the bed; "Everything in ..." is no longer at its foot.
 Every subject is found on the plan the page was given: nothing here names a crop, a bed, a garden or a number of any plan.
 usage: python3 -I tlpick_check.py <app-dir-or-built-site> <shots-dir> [backup.zip]     env: WIDTH=1707, STOP_AT_FAIL=1
 """
@@ -144,34 +144,23 @@ def run(pw):
     s = hid.get("shut") or {}
     check("with the bed's garden closed on the Timeline, a bed picked from elsewhere opens its garden, and its row is edged and in view", hid.get("shutRow") is False and s.get("row") and s.get("edged") == [BED] and s.get("seen") is True, hid)
 
-    # ══ the card on ══
-    page.evaluate("try { localStorage.setItem('lrf.tryCard', '1'); } catch (_) {}")
-    open_page()
-    away = js("""A.setView('timeline'); await sleep(700); A.select({ type: 'bed', id: arg.bed }); await sleep(400);
-      A.setView('map'); await sleep(400);
-      const trig = id => document.querySelector('[data-hook="card"] [data-hook="card-planting"][data-planting="' + CSS.escape(id) + '"]');
-      if (!drawn(hook('card')) || !trig(arg.p1)) return { card: drawn(hook('card')), row: !!trig(arg.p1) };
-      trig(arg.p1).click(); await sleep(300);
-      A.setView('timeline'); await sleep(800);
-      const one = ringed(), seenNow = seen(arg.bed);
-      trig(arg.p2).click(); await sleep(300);
-      return { card: true, one, seen: seenNow, two: ringed(), edged: edged() };""", arg)
-    check("with the card on, a planting opened in the bed's card on the Map is ringed on the Timeline when it is next shown", away.get("one") == [P1] and away.get("seen") is True, away)
-    check("on the Timeline, opening another of the bed's plantings in the docked card moves the ring to it, the bed still edged", away.get("two") == [P2] and away.get("edged") == [BED], away)
-
-    back = js("""const op = document.querySelector('[data-hook="card"] [data-hook="card-opening"]');
+    back = js("""A.select(null); await sleep(150); A.select({ type: 'bed', id: arg.bed }); await sleep(400);
+      const op = document.querySelector('.inspector [data-hook="card-opening"]');
       if (!op) return { opening: false };
       op.click(); await sleep(400);
       const b = hook('opening-back'), head = b && b.closest('header');
       const out = { opening: S.sel && S.sel.type, first: !!head && head.firstElementChild === b, text: b ? b.textContent : null,
-        foot: (document.querySelector('.inspector') || document.body).innerText.includes('Everything in') };
+        foot: document.querySelector('.inspector').innerText.includes('Everything in') };
       if (!b) return out;
       b.click(); await sleep(400);
-      return { ...out, sel: S.sel, card: drawn(hook('card')), edged: edged() };""", arg)
-    check("an opening of the bed's card opens with the way back first in its head: ‹ and the bed's name", back.get("opening") == "opening" and back.get("first") and bool(back.get("text")) and back["text"].startswith("‹") and pick["low"]["label"] in back["text"], back)
+      return { ...out, sel: S.sel, edged: edged() };""", arg)
+    check("an opening of the bed's season opens with the way back first in its head: ‹ and the bed's name", back.get("opening") == "opening" and back.get("first") and bool(back.get("text")) and back["text"].startswith("‹") and pick["low"]["label"] in back["text"], back)
     check("and the old way back, “Everything in …” at its foot, is gone", back.get("opening") == "opening" and back.get("foot") is False, back)
-    check("the way back goes back to the bed's card", isinstance(back.get("sel"), dict) and back["sel"].get("type") == "bed" and back["sel"].get("id") == BED and not back["sel"].get("fromBedSeason") and back.get("card") and back.get("edged") == [BED], back)
+    check("the way back goes back to the bed", isinstance(back.get("sel"), dict) and back["sel"].get("type") == "bed" and back["sel"].get("id") == BED and back.get("edged") == [BED], back)
 
+    # ══ the card on ══
+    page.evaluate("try { localStorage.setItem('lrf.tryCard', '1'); } catch (_) {}")
+    open_page()
     # ── #609: sticky name column drops nothing, just right of it works, and Alt switches move to copy with the pointer still ──
     drop_setup = js("""A.select(null); A.setView('timeline'); await sleep(400);
       LRFTimeline.setScale(40); await sleep(250);

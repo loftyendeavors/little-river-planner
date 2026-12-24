@@ -137,7 +137,7 @@ def run_page(page):
     for r in sample:
         page.evaluate("id => { const o = __op.find(id); LRFApp.select({ type: 'opening', id: o.id, bedId: o.bed.id }); }", r["id"])
         page.wait_for_timeout(250)
-        agree.append(page.evaluate("[...document.querySelectorAll('#ahFits [data-crop]')].slice(0, 3).map(b => b.dataset.crop)") == [f["crop"] for f in r["fits"]])
+        agree.append(page.evaluate("[...document.querySelectorAll('.lrf-card:not(.leaving) [data-hook=gc-fit]')].slice(0, 3).map(b => b.dataset.crop)") == [f["crop"] for f in r["fits"]])
     check("the three are the first three chips of the opening's own panel", len(agree) == 3 and all(agree), agree)
     page.evaluate("LRFApp.select(null)")
 
@@ -227,12 +227,12 @@ def run_page(page):
     again = page.evaluate("""() => { const f = document.querySelector('[data-hook="openings-row"] [data-hook="openings-fit"]'); if (!f) return null; const r = f.closest('[data-hook="openings-row"]');
       f.querySelector('button').click(); return { id: r.dataset.opening, crop: f.dataset.crop }; }""")
     page.wait_for_timeout(500)
-    first = page.evaluate("(document.querySelector('#ahFits [aria-pressed=\"true\"]') || {}).dataset?.crop || null")
+    first = page.evaluate("(document.querySelector('.lrf-card:not(.leaving) [data-hook=gc-fit][aria-pressed=true]') || {}).dataset?.crop || null")
     press(page, hook("opening-back"), 500)
     if again:
         page.click(f'{hook("openings-row")}[data-opening="{again["id"]}"] {hook("openings-show")}')
         page.wait_for_timeout(500)
-    second = page.evaluate("({ picked: [...document.querySelectorAll('#ahFits [aria-pressed=\"true\"]')].length, review: !!document.getElementById('ahReview'), sel: (LRFApp.state.sel || {}).id })")
+    second = page.evaluate("({ picked: [...document.querySelectorAll('.lrf-card:not(.leaving) [data-hook=gc-fit][aria-pressed=true]')].length, review: !!document.querySelector('.lrf-card:not(.leaving) [data-hook=gc-add]')?.checkVisibility(), sel: (LRFApp.state.sel || {}).id })")
     check("a crop's name opens the panel with that crop picked; the row's bed pressed after it opens the panel with nothing picked",
           bool(again) and first == again["crop"] and second["picked"] == 0 and not second["review"] and second["sel"] == again["id"], [again, first, second])
     press(page, hook("opening-back"), 400)
@@ -254,9 +254,9 @@ def run_page(page):
         press(page, hook("openings-done"), 200)
         page.evaluate("id => { const o = __op.find(id); LRFApp.select({ type: 'opening', id: o.id, bedId: o.bed.id }); }", oid)
         page.wait_for_timeout(250)
-        press(page, f'#ahFits [data-crop="{crop_id}"]', 250)
+        press(page, f'.lrf-card:not(.leaving) [data-hook="gc-fit"][data-crop="{crop_id}"]', 250)
         n0 = page.evaluate("LRFApp.state.plan.plantings.length")
-        press(page, "#ahAdd", 300)
+        press(page, hook("gc-add"), 300)
         panel = page.evaluate("n => { const p = LRFApp.state.plan.plantings.slice(n); return p.length === 1 ? (({ id, ...rest }) => rest)(p[0]) : null; }", n0)
         page.evaluate("LRFApp.undo(); LRFApp.select(null); document.getElementById('toast').classList.remove('show')")
         page.wait_for_timeout(250)
@@ -612,7 +612,7 @@ def run_june2(browser):
             r0 = jul_got["rows"][0]
             f0 = jul_got["fits"][0]
             clicked_m = press(page, f'{hook("openings-row")}[data-opening="{r0["id"]}"] {hook("openings-map")}', 600)
-            jul_map = page.evaluate("""() => ({ view: LRFApp.state.view, sel: LRFApp.state.sel, date: (document.getElementById('ahDate') || {}).value || '',
+            jul_map = page.evaluate("""() => ({ view: LRFApp.state.view, sel: LRFApp.state.sel, date: (document.querySelector('[data-hook="gc-add"]') || {}).dataset?.date || '',
               summer: (document.querySelector('[data-hook="opening-summer"]') || {}).textContent || '',
               back: (document.querySelector('[data-hook="opening-back"]') || {}).textContent || '' })""")
             jul_map["wantBed"] = r0["bed"]; jul_map["wantDate"] = f0["date"]
