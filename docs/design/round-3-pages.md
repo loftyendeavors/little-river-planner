@@ -17,4 +17,4 @@ Read `parts/HOW-WE-DRAW.md` first. His words are copied as typed; more in `revie
 | 3 | **Clocks** and **Timeline** | the kept files, `growing/round-5-clocks`, `library/rating-board-7/timeline` | polish only | Clocks: "more obvious action buttons, more graphical, more intuitive". Timeline: "need a polish but better" | high |
 | 3 | **Orders, inventory, invoices** | `chef-and-orders/round-7`; the other phone states from `round-2` | finish the states | "Yes these are better" (not yet "keep it") | high |
 
-**Closed, not drawn again:** Today, Crops, putting off a job, four screens, leaving a part out, and the 12 pages kept at 1:16 pm. The copies of those 12 on the parts are trials and are not used. The Map has its own chat.
+**Closed, not drawn again:** Today, Crops, putting off a job, four screens, leaving a part out, and the 12 pages kept at 1:16 pm. The copies of those 12 on the parts are trials and are not used. The Map is kept (3:09 pm) but for its whole-season view, and has its own polish chat; pages that show beds take theirs from `map-look/round-4/map/`.

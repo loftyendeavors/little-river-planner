@@ -2,6 +2,8 @@
 
 December 24, 2026. His words: "I need you to finish this project" and "put an incredible effort to make me a beautiful polished and streamlined map page" (12:45 pm). 1:39 pm, on the version with a word in every bed: "strong work, keep going in this direction and polishing and fleshing this out as much as possible ... this the corner stone feature of the app". **Sent to him, waiting for "keep it". Nothing is built into the planner.**
 
+**KEPT, December 24, 3:09 pm:** "Love the map, the whole season view is and and need to be re-though (the filter that shows successions within the bed). Map should open to show all beds full, maybe peak moment on farm? Not a winter month where it looks empty. Keep, now issue a very deep improvement and polish chat". So everything here is kept but the **Whole season** view, which is thought through again, and the opening day. His fullest days are July 17 to 23 (84 of 100 beds, 2,241 of 2,608 ft); July 23 has the most beds being picked (43). The next round copies this folder; it does not draw over it.
+
 | File | What it is |
 |---|---|
 | `The Map - press it.html` | The page to press, laptop and phone. One file, nothing fetched, nothing saved |
@@ -45,7 +47,7 @@ December 24, 2026. His words: "I need you to finish this project" and "put an in
 `python3 app/test.py`: all pass (1707 and 1440 wide, movement off, no worker, phone at 390 and 360), among them every crop laid in, revenue added up again, this week counted a second way, a crop carried by a real mouse. Found and mended on the way: pointing at the crates broke the label; opening Find could push the controls off the screen. `python3 app/perf.py new 1 4`, no graphics card: median 16.7 ms a frame (measured before the names were added); pulling and zooming no late frame; opening a garden 22 of 60 late, longest 33 ms; next garden up to 67 ms. **Not measured:** his laptop, an iPhone, Safari, sunlight.
 
 ## For the build
-- **Open question for him:** his rule of December 19 is that the Map opens on the whole season on every load ("a map opened on one date looks empty"). This drawing opens on Variety, July 8. Not changed anywhere until he says so.
+- **The Map opens on a full farm,** the peak of the plan in hand, worked out from the plan and not a fixed date (his word, 3:09 pm; it replaces December 19). Whether it opens on today while things are growing is not answered.
 - **A variety needs a short name** saved with it (Scout can propose, the grower can change it). Without one the Map uses the whole name, then the crop's.
 - A garden needs a second saved place for the drawing (or a rule that shortens lawn), beside its true one. The true distances stay in the record.
 - A new farm has no `LAY`: until there is a rule, its Map shows true positions.
