@@ -1,0 +1,14 @@
+/* the drawn row of round 15, in the parts' colors */
+.row{display:block}.row *{vector-effect:non-scaling-stroke;stroke-linecap:round;stroke-linejoin:round}.row path{fill:none;stroke:var(--g4);stroke-width:1.1px}.row .wire{stroke:var(--ink);stroke-width:2px}.row .floor{stroke:none!important}
+.row .st0{vector-effect:none;stroke-width:.95;stroke-linecap:butt}.row .st{vector-effect:none;stroke-width:.55;stroke:var(--g2);stroke-linecap:butt}
+.row .m .b{fill:var(--g2)}.row .m .fr .o{fill:var(--g1)}.row .m .ripe .o{fill:var(--g3)}.row .m .v:not(.r){stroke-width:.5px}.row .m .sp{fill:#fff}
+.row .v:not(.m) .lf path{stroke:var(--g1)}.row .v:not(.m) .b{fill:var(--g1)}.row .v:not(.m) .v:not(.r){display:none}.row .v:not(.m) .o{fill:var(--g2);stroke:none!important}.row .v:not(.m) .st0,.row .v:not(.m) .hk path,.row .v:not(.m) .str{stroke:var(--g2)}.row .v:not(.m) .st{stroke:#fff}.row .v:not(.m) .sp{fill:#fff}
+.dw{height:388px;position:relative}.dw .soil{position:absolute;left:0;right:0;bottom:0;height:48px;background:linear-gradient(#dccab1,#cbb591)}.dw .r1{position:absolute;inset:0}.dw .ar{position:absolute;left:0;top:0}
+.ph .big{height:96px;border-radius:18px;font-size:20px;gap:12px}.ph .bot{margin-top:auto;padding-bottom:20px;display:flex;flex-direction:column;gap:8px;flex:none}
+.big.dn{background:var(--g1);color:var(--g4)}
+.lnx{display:grid;grid-template-columns:1fr 1fr;gap:16px}.lnx small{display:block;font:400 15px/20px IS;color:var(--mut)}.lnx b{display:block;font:600 20px/24px IS}
+.pics{display:flex}.pics .ft+.ft{margin-left:-8px;box-shadow:0 0 0 2px #fff}
+.ph .strip{padding:8px 12px;height:64px;justify-content:center}
+.dim{position:absolute;inset:0;background:#13241c99;z-index:6}.sheet2{position:absolute;left:0;right:0;bottom:0;background:#fff;border-radius:18px 18px 0 0;z-index:7;padding:16px 16px 24px}.sheet2 .rw{--rh:64px;font-size:16px}
+.four{display:grid;grid-template-columns:repeat(4,390px);justify-content:space-between}.lapc{background:var(--sage);border-radius:18px;padding:24px;display:grid;gap:12px;width:1200px;grid-template-columns:1fr 1fr}
+.ph .cd.flat{padding:0}.old{width:1200px;height:410px;overflow:hidden;position:relative;border-radius:18px}.old img{position:absolute;width:1200px;left:0;top:-607px}

@@ -1,0 +1,13 @@
+// What the three pages share: crops and prices (his plan), the orders of the harvest sheet (../round-5-harvest/harvest.js, examples), and small helpers. Every sum is worked out here.
+const CR={let:['Lettuce','salanova',2.75,'heads','head'],bas:['Basil','doron',12,'lb'],kal:['Kale','chameleon',3,'bunches','bunch'],fen:['Fennel','fennel',3.25,'heads','head'],bea:['Bush beans','dragon',5,'lb'],car:['Carrots','goldstar',3.75,'lb'],gra:['Grape tomatoes','grapeburst',6,'lb'],par:['Parsley','laica',2.5,'bunches','bunch'],tom:['Tomatoes','kardinata',4,'lb'],che:['Cherry tomatoes','sparky',6,'lb'],pep:['Peppers','oranos',4.75,'lb'],cuc:['Cucumbers','deltastar',2.25,'lb']};
+const OD={wo15:{let:96,bas:2,fen:16,car:20,gra:8,par:2,tom:40,pep:10,cuc:30},pg15:{let:48,bas:1,kal:10,bea:4,gra:4,par:2,che:6,pep:6,cuc:20},gk15:{let:20,kal:3,bea:3,che:2},wo17:{let:48,tom:20,gra:12,cuc:25},pg17:{let:24,cuc:15,tom:20,pep:8,car:6},new17:{let:24,cuc:20,tom:12,pep:0,car:6,bas:1},gk17:{cuc:8,let:6,che:2}};
+const m2=n=>'$'+n.toFixed(2).replace(/\B(?=(\d{3})+\.)/g,','),val=o=>Object.entries(o).reduce((s,[c,n])=>s+CR[c][2]*n,0),un=(c,n)=>n==1&&CR[c][4]||CR[c][3],low=c=>CR[c][0].toLowerCase();
+const all15=c=>['wo15','pg15','gk15'].reduce((s,o)=>s+(OD[o][c]||0),0);
+// a photo; the seed company's sticker on the kale is cropped away
+const pic=(c,s=40)=>c=='kal'?`<span style="display:block;overflow:hidden;border-radius:8px;flex:none;position:relative;width:${s}px;height:${s}px"><img src="${PARTS}ph/chameleon.webp" style="position:absolute;left:-2%;bottom:-2%;width:${s*1.25}px;height:${s*1.25}px"></span>`:photo(CR[c][1],s);
+const nam=(c,s,h='',z=40)=>`<div class="nm">${pic(c,z)}<p><b>${CR[c][0]}</b><small class="${h}">${s}</small></p></div>`;
+const TABS=['Harvest sheet','Orders','Inventory','Invoices','Forecast'],hd=(day,on,o={})=>head(day,{tabs:TABS.map((t,i)=>i==2&&on!=2&&o.old?`${t} <b class="ho">${o.old} getting old</b>`:t),on,mid:o.mid||'',keys:o.keys||''});
+const bub=t=>`<div class="bub">${t}</div>`,half=(t,x,s)=>cap(t,`<div class="half">${x}</div>`,s),pop=(w,b)=>`<article class="cd pop" style="width:${w}px">${b}</article>`,ptop=(t,s='')=>`<div class="f f12"><span class="t30">${t}</span><span class="mu">${s}</span><span class="g"></span>${kx()}</div>`;
+// what is in an order: photo with its amount under it
+const goods=(o,z)=>`<div class="pic">${Object.entries(o).filter(x=>x[1]).map(([c,n])=>`<span>${pic(c,z)}<small>${n}</small></span>`).join('')}</div>`;
+const last=(n,a,b)=>sec('Last time',across(cap('Round 4',pict(`pics/${n}-round-4.webp`,1058),a),cap('Round 2',pict(`pics/${n}-round-2.webp`,1058),b)));
