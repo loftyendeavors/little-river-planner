@@ -2224,19 +2224,11 @@ body.phone .view { display: none; }
 body.phone .view-sow { display: block; }
 body.phone .sw-wrap { gap: var(--space-12); }
 body.phone .tk-top { gap: 2px var(--space-8); align-items: center; }
-body.phone .tk-lists { grid-template-columns: minmax(0, 1fr); }
-body.phone .tk-list > header { padding: var(--space-12) var(--space-16) var(--space-4); }
-body.phone .tk-sec { padding: var(--space-12) var(--space-16) var(--space-4); }
 body.phone .tk-share { padding: 0 var(--space-16); }   /* a low tag: today's first row stays on the first screen of a small phone */
 body.phone .tk-share b { padding-block: 2px; line-height: 1.2; }
-body.phone .tk-more { margin-left: 16px; }
 body.phone .tk-main { grid-template-columns: 44px 42px minmax(0, 1fr) auto; padding: var(--space-12) var(--space-16) var(--space-12) var(--space-8); }
 body.phone .tk-tick { width: 44px; height: 44px; margin-top: 0; }
-body.phone .tk-row + .tk-row::before { left: 110px; }
 body.phone .tk-inner { padding: 0 var(--space-16) var(--space-12) var(--space-16); }
-body.phone .tk-put:not(.late) { display: none; }
-body.phone .tk-missed { padding: var(--space-8) var(--space-16) var(--space-4); }
-body.phone .tk-fold { padding: var(--space-16) var(--space-16); }
 body.phone .tk-scrim { background: rgba(19, 36, 28, 0.38); animation: tk-fade var(--speed-move) var(--ease); }
 body.phone .tk-pop { left: 0 !important; right: 0; top: auto !important; bottom: 0; width: auto; border-radius: var(--corner-20) var(--corner-20) 0 0; padding: var(--space-8) var(--space-16) var(--space-24); animation: tk-sheet var(--speed-move) var(--ease); max-height: 92%; overflow-y: auto; }
 body.phone .tk-grab { display: block; width: 38px; height: 5px; border-radius: var(--corner-4); background: var(--line); align-self: center; margin-bottom: 2px; }
@@ -2252,26 +2244,10 @@ body.phone .tk-up-cell > em { display: block; grid-column: 1 / -1; grid-row: 1; 
 body.phone .tk-up-fig { grid-row: 2; }
 body.phone .tk-up-mix { grid-row: 3; }
 body.phone .tk-up-stack { grid-row: 2 / span 2; }
-body.phone .tk-fill-sizes { display: block; padding: 0 var(--space-16); line-height: 1.4; }   /* on a phone the sizes are words, not tags: today's first rows stay on the first screen */
-body.phone .tk-fill-sizes span { display: inline-block; padding: 0; margin-right: var(--space-12); background: none; }
-/* on a phone Trays to fill is one flowing block of words, its sizes after its figures, and the first group stands close under it:
-   today's heading and its first row stay on the first screen of a 375 × 667 phone */
-body.phone .tk-fill { padding: 0 var(--space-16) var(--space-8); }
-body.phone .tk-fill-head { display: block; padding: 0; }
-body.phone .tk-fill-sizes { display: block; padding: var(--space-4) 0 0; }
-body.phone .tk-late-trays, body.phone .tk-late-btn .tk-wd { display: none; }
-body.phone .tk-late-btn .tk-sec-n { white-space: nowrap; }
 body.phone .tk-pick { position: relative; z-index: 1; }   /* the page's recording action, and the day's own button on a narrow phone where the figure wraps under it, keep their whole boxes where the late figure's 44 reaches under them */
-body.phone .tk-fill-head .tk-sec-name { margin-right: var(--space-8); }
-body.phone .tk-fill + .tk-sec { padding-top: var(--space-8); }
 body.phone .tk-share-more { display: none; }
 body.phone .tk-dots { width: var(--control-phone); height: var(--control-phone); }
 body.phone .tk-all { min-height: var(--control-phone); }
-body.phone .tk-late-btn { min-height: var(--control-phone); align-items: center; }
-body.phone .tk-put.late { min-height: var(--control-phone); }   /* how a late job is put off on a phone: 44 high to press */
-body.phone .tk-late-jump { min-height: var(--control-phone); }
-body.phone .tk-late-head { padding-right: var(--space-16); }
-body.phone .tk-none { padding: var(--space-12) var(--space-16) var(--space-4); }
 body.phone .as-wrap { padding: var(--space-12) var(--space-12) 120px; }
 body.phone .as-head h2 { font-size: var(--type-24); }
 body.phone .tr-stat { padding: var(--space-8) var(--space-8) var(--space-8); }

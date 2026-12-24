@@ -141,7 +141,7 @@ with sync_playwright() as pw:
           titleAttr: put ? put.title : ''
         };
       });
-      const text = ($('swWrap') || {}).innerText || '';
+      const text = [...document.querySelectorAll('#swWrap [data-kind="out"]')].map(r => r.innerText).join(' ');
       const bad = /\\b(remove|nothing follows|day out|flip|jobs?)\\b/i.test(text);
       return { items, bad, side: document.querySelector('.view-sow').scrollWidth > document.querySelector('.view-sow').clientWidth + 1 };
     """)

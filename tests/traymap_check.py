@@ -78,14 +78,14 @@ with sync_playwright() as p:
     # the week's jobs are Tasks' own: the same rows on the same days, on a busy week picked by the plan itself
     page.evaluate("d => { LRFSowView.place(null, LRFTrays.monday(d)); LRFTraysView.open('sow'); }", pick["shared"])
     page.wait_for_selector('[data-hook="tray-map"] .tm-tray')
-    LISTED = "host => ({ rows: [...document.querySelectorAll(host + ' .tk-list[data-half=\"nursery\"] .tk-row')].map(r => r.dataset.line + '|' + r.dataset.due + '|' + r.dataset.state), days: [...document.querySelectorAll(host + ' .tk-day em')].map(e => e.textContent), where: LRFSowView.where().week })"
+    LISTED = "host => ({ rows: [...document.querySelectorAll(host + ' .tk-list[data-half=\"nursery\"] .tk-row')].map(r => r.dataset.line + '|' + r.dataset.due + '|' + r.dataset.state), days: [...document.querySelectorAll(host + ' .cal-has small')].map(e => e.textContent), where: LRFSowView.where().week })"
     here = page.evaluate(LISTED, "#trWrap")
     check("the tab's old name opens Week, with the week's jobs", page.evaluate("LRFTraysView.tab()") == "week" and len(here["rows"]) > 0, here)
     page.click('[data-hook="nursery-week-tasks"]')
     page.wait_for_timeout(300)
     there = page.evaluate(LISTED, "#swWrap")
     check("Tasks lists the same nursery jobs, on the same week", page.evaluate("LRFApp.state.view") == "sow" and here["rows"] == there["rows"] and here["where"] == there["where"], [here, there])
-    page.click('.tk-day >> nth=2')
+    page.click('.cal-cell >> nth=2')
     page.click("#bnLineGo")
     page.wait_for_timeout(300)
     check("and the Nursery opens on the day Tasks was on", page.evaluate("LRFApp.state.view === 'trays' && LRFSowView.where().day === LRFTrays.add(LRFSowView.where().week, 2)"), page.evaluate("LRFSowView.where()"))
@@ -169,7 +169,7 @@ with sync_playwright() as p:
     was = page.evaluate("document.querySelector('#nuWeekDate').textContent")
     got = page.evaluate(ARRIVE, None)
     check("a plan brought in by sync leaves Week on the week being worked on", got["ok"] and got["view"] == "trays" and got["week"] == week and got["bar"] == was, [week, was, got])
-    page.click(".tk-day >> nth=2")
+    page.click(".cal-cell >> nth=2")
     page.wait_for_timeout(150)
     day = page.evaluate("LRFSowView.where().day")
     got = page.evaluate(ARRIVE, None)

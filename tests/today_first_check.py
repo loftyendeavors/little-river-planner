@@ -46,7 +46,6 @@ PRE = ("const A = LRFApp, S = A.state, E = LRFEngine, V = LRFSowView, T = LRFTra
        "const tally = rows => { const f = fills(rows); return [nn(rows.length), f.trays ? pl(f.trays, 'tray') : '', f.sheets ? pl(f.sheets, 'rockwool sheet') : ''].filter(Boolean).join(' · '); };"
        "const ownOf = half => V.tasks().filter(t => t.half === half && t.due === now), leadOf = half => { const o = ownOf(half), n = o.filter(open).length; return { open: n, done: o.length - n, late: lateOf(half).length }; };"
        "const card = half => { const l = list(half), c = l.querySelector('[data-hook=\"tasks-count\"]'), j = l.querySelector('[data-hook=\"tasks-late-jump\"]'), f = l.querySelector('header .tk-ring .fill'); return { count: c ? c.textContent : null, jump: j ? j.textContent : null, ring: f ? f.style.strokeDashoffset : null }; };"
-       "const tab = half => { const b = hooks('tasks-tab').find(x => x.dataset.half === half); return b ? { text: b.querySelector('small').textContent, dot: !!b.querySelector('[data-hook=\"tasks-tab-late\"]') } : null; };"
        "const lateLine = half => list(half) && list(half).querySelector('[data-hook=\"tasks-late\"]'), lateGroup = half => list(half) && list(half).querySelector('[data-hook=\"tasks-late-group\"]');"
        "const rowOf = key => hooks('tasks-row').find(r => r.dataset.line === key) || null;")
 def js(page, body, arg=None):
@@ -86,7 +85,7 @@ def wait_scroll_settled(page):
       requestAnimationFrame(() => requestAnimationFrame(step));
     })""")
 def snap(page): return js(page, "return { plan: JSON.stringify(S.plan), undo: S.undo.length };")
-def late_line(page, half): return page.locator(f'.tk-list[data-half="{half}"] [data-hook="tasks-late"]')
+def late_line(page, half): return page.locator(f'.tk-list[data-half="{half}"] [data-hook="tasks-late"]' if half else '[data-hook="tasks-late"]')
 # where each thing stands in a list, top to bottom: the Today group, the quiet line, the Late line, a later day's group
 ORDER = """const l = list(arg), parts = [...l.querySelectorAll('.tk-sec, [data-hook="tasks-late"], [data-hook="tasks-none-today"], [data-hook="tasks-row"]')];
   return parts.map(e => e.dataset.hook === 'tasks-late' ? 'late' : e.dataset.hook === 'tasks-none-today' ? 'none' : e.dataset.hook === 'tasks-row' ? (e.closest('[data-hook="tasks-late-rows"]') ? 'laterow' : 'row:' + e.dataset.due) : 'sec:' + e.querySelector('.tk-sec-name').textContent);"""
@@ -451,10 +450,10 @@ def run(pw):
         check(f"at {WIDTH} wide both halves show Today and its first row above the fold", all(f["sec"] is not None and f["row"] is not None and f["row"] <= f["H"] for f in fold), fold)
     page.screenshot(path=str(shots / f"today-first-{WIDTH}.png"))
     # what leads is today's own work; what is late is said beside it, once, in the late orange, as the Late line counts it
-    lead = js(page, """const L = ['nursery', 'field'].map(h => ({ h, ...leadOf(h), card: card(h), tab: tab(h), line: lateLine(h) ? lateLine(h).textContent : '' })), open_ = L.reduce((n, x) => n + x.open, 0), late = L.reduce((n, x) => n + x.late, 0), cell = hooks('tasks-day').find(x => x.dataset.day === now);
-      return { L, range: $('tkRange').textContent, want: (open_ ? nn(open_) + ' to do' : 'all done') + ' · ' + nn(late) + ' late', cell: cell.querySelector('em').textContent, cellWant: nn(open_), dot: !!cell.querySelector('[data-hook="tasks-day-late"]'), late: (hook('tasks-range-late') || {}).textContent };""")
-    check("today's figures lead: the head, today's cell, the tabs and each card count today's own work, and the late figure beside them is the Late line's own count",
-          lead["range"].endswith(lead["want"]) and lead["cell"] == lead["cellWant"] and lead["dot"] and all(x["card"]["count"] == f"{x['done']} of {x['open'] + x['done']}" and x["tab"]["text"] == f"{x['open']} left" and x["tab"]["dot"] and x["card"]["jump"] == f"{x['late']:,} late" and x["line"].startswith(f"Late{x['late']:,} ·") for x in lead["L"]), lead)
+    lead = js(page, """const L = ['nursery', 'field'].map(h => ({ h, ...leadOf(h), card: card(h), line: lateLine(h) ? lateLine(h).textContent : '' })), open_ = L.reduce((n, x) => n + x.open, 0), late = L.reduce((n, x) => n + x.late, 0), cell = hooks('tasks-day').find(x => x.dataset.day === now);
+      return { L, range: $('tkRange').textContent, want: pl(open_, 'job') + ' ' + nn(late) + ' late', cell: cell.querySelector('.cal-has').textContent, cellWant: pl(open_, 'job'), dot: !!cell.querySelector('[data-hook="tasks-day-late"]'), late: (hook('tasks-range-late') || {}).textContent };""")
+    check("today's figures lead: the head, today's date and each card count today's own work, and the late figure beside them is the Late line's own count",
+          lead["range"].endswith(lead["want"]) and lead["cell"] == lead["cellWant"] and lead["dot"] and all(x["card"]["count"] == f"{x['done']} of {x['open'] + x['done']}" and x["card"]["jump"] == f"{x['late']:,} late" and x["line"].startswith(f"Late{x['late']:,} ·") for x in lead["L"]), lead)
     fillt = js(page, """const f = hook('tasks-trays-to-fill'), t = f ? f.querySelector('.tk-sec-n').textContent : '', want = fills(dueOf('nursery')); return { t, want, trays: (t.match(/([\\d,]+) trays?/) || [0, '0'])[1], sheets: (t.match(/([\\d,]+) rockwool sheets?/) || [0, '0'])[1], today: [...list('nursery').querySelectorAll('.tk-sec')].map(s => s.textContent).find(x => x.startsWith('Today')) };""")
     whole = js(page, """const f = hook('tasks-trays-to-fill'), n = f.querySelector('.tk-sec-n'), figs = [...n.querySelectorAll('.tk-fig')].map(e => e.textContent); return { text: n.textContent, figs, want: figs.join(' · ') };""")
     check("Trays to fill reads as its figures with a dot between each two, none run into the next", len(whole["figs"]) > 1 and whole["text"] == whole["want"] and all(re.fullmatch(r"[\d,.]+ [a-z][a-z ]*", x) for x in whole["figs"]), whole)
@@ -552,7 +551,7 @@ def run(pw):
     check("Undo gives back the plan exactly (the tick)", snap(page)["plan"] == before_e["plan"])
 
     # ── This week: Today, then Late, then the days after today ──
-    page.locator('#tkMode [data-mode="week"]').click()
+    page.locator('#tkWhole').click()
     settle(page)
     for half in ("nursery", "field"):
         order = js(page, ORDER, half)
@@ -572,8 +571,8 @@ def run(pw):
     before = snap(page)
     js(page, "A.skipWork(dueOf('field').flatMap(t => t.items()), now); return null;")
     settle(page)
-    q = js(page, "const n = list('field').querySelector('[data-hook=\"tasks-none-today\"]'); return { text: n ? n.textContent : null, next: !!n && !!n.nextElementSibling && n.nextElementSibling.dataset.hook === 'tasks-late-group', due: dueOf('field').length, tab: tab('field').text };")
-    check("with everything due today skipped, the half says one thing of it, on its tab and in one quiet line, and the Late line stands directly under it", q["due"] == 0 and q["text"] == "Nothing is left for today." and q["tab"] == "nothing left" and q["next"], q)
+    q = js(page, "const n = list('field').querySelector('[data-hook=\"tasks-none-today\"]'); return { text: n ? n.textContent : null, next: !!n && !!n.nextElementSibling && n.nextElementSibling.dataset.hook === 'tasks-late-group', due: dueOf('field').length };")
+    check("with everything due today skipped, the half says so in one quiet line, and the Late line stands directly under it", q["due"] == 0 and q["text"] == "Nothing is left for today." and q["next"], q)
     js(page, "A.undo(); return null;")
     settle(page)
     # some of a list's work today skipped and the rest done, the other list all done: each list says its own, and the head says what is true of the day
@@ -582,12 +581,12 @@ def run(pw):
         js(page, "const f = dueOf('field'); A.recordWork(f.slice(0, 1).flatMap(t => t.items()), { date: now, follow: true }); A.skipWork(f.slice(1).flatMap(t => t.items()), now); A.recordWork(dueOf('nursery').flatMap(t => t.items()), { date: now, follow: true }); return null;")
         settle(page)
         mx = js(page, """const late = lateOf('nursery').length + lateOf('field').length, q = h => (list(h).querySelector('[data-hook="tasks-none-today"]') || {}).textContent || null;
-          return { range: $('tkRange').textContent, want: 'nothing left · ' + nn(late) + ' late', field: tab('field').text, nursery: tab('nursery').text, qf: q('field'), qn: q('nursery'), due: dueOf('field').length + dueOf('nursery').length };""")
+          return { range: $('tkRange').textContent, want: 'nothing left ' + nn(late) + ' late', qf: q('field'), qn: q('nursery'), due: dueOf('field').length + dueOf('nursery').length };""")
         js(page, "A.undo(); A.undo(); A.undo(); return null;")
         settle(page)
     else: mx = None
-    check("with some of one list's work today skipped and the rest done, and the other list all done: the head says nothing left, the list with the skip says nothing left on its tab and in its quiet line, and the other says done",
-          bool(mx) and mx["due"] == 0 and mx["range"].endswith(mx["want"]) and mx["field"] == "nothing left" and mx["qf"] == "Nothing is left for today." and mx["nursery"] == "done" and mx["qn"] == "Everything due today is done.", {**mixed, **(mx or {})})
+    check("with some of one list's work today skipped and the rest done, and the other list all done: the head says nothing left, the list with the skip says so in its quiet line, and the other says done",
+          bool(mx) and mx["due"] == 0 and mx["range"].endswith(mx["want"]) and mx["qf"] == "Nothing is left for today." and mx["qn"] == "Everything due today is done.", {**mixed, **(mx or {})})
     check("undoing those three steps puts the plan back", snap(page)["plan"] == before["plan"])
     # recorded early, the day before: the day view says the same as the week (Codex on #129)
     js(page, "A.recordWork(dueOf('field').flatMap(t => t.items()), { date: plus(now, -1), follow: true }); return null;")
@@ -600,12 +599,12 @@ def run(pw):
     settle(page)
     js(page, "A.recordWork([...dueOf('nursery'), ...dueOf('field')].flatMap(t => t.items()), { date: plus(now, -2), follow: true }); return null;")
     settle(page)
-    a2 = js(page, """const L = ['nursery', 'field'].map(h => ({ h, ...leadOf(h), card: card(h), tab: tab(h), quiet: (list(h).querySelector('[data-hook="tasks-none-today"]') || {}).textContent })), late = L.reduce((n, x) => n + x.late, 0), cell = hooks('tasks-day').find(x => x.dataset.day === now);
-      return { L, range: $('tkRange').textContent, want: 'all done · ' + nn(late) + ' late', cell: cell.querySelector('em').textContent, cellWant: '✓' };""")
+    a2 = js(page, """const L = ['nursery', 'field'].map(h => ({ h, ...leadOf(h), card: card(h), quiet: (list(h).querySelector('[data-hook="tasks-none-today"]') || {}).textContent })), late = L.reduce((n, x) => n + x.late, 0), cell = hooks('tasks-day').find(x => x.dataset.day === now);
+      return { L, range: $('tkRange').textContent, want: ', all done ' + nn(late) + ' late', cell: cell.querySelector('.cal-has').textContent, cellWant: nn(L.reduce((n, x) => n + x.done, 0)), tick: !!cell.querySelector('.cal-ok') };""")
     js(page, "A.undo(); return null;")
     settle(page)
-    check("with all of today's work ticked on an earlier day, every figure says today is done: the head, today's cell (the tick alone, not the earlier day's number again), the tabs, full rings, and the quiet lines",
-          a2["range"].endswith(a2["want"]) and a2["cell"] == a2["cellWant"] and all(x["open"] == 0 and x["done"] > 0 and x["card"]["count"] == f"{x['done']} of {x['done']}" and float(x["card"]["ring"] or 1) == 0 and x["tab"]["text"] == "done" and x["quiet"] == "Everything due today is done." for x in a2["L"]), a2)
+    check("with all of today's work ticked on an earlier day, every figure says today is done: the head, today's date (a tick and how many), full rings, and the quiet lines",
+          a2["range"].endswith(a2["want"]) and a2["cell"] == a2["cellWant"] and a2["tick"] and all(x["open"] == 0 and x["done"] > 0 and x["card"]["count"] == f"{x['done']} of {x['done']}" and float(x["card"]["ring"] or 1) == 0 and x["quiet"] == "Everything due today is done." for x in a2["L"]), a2)
     check("with today's work recorded early, on the day before, the day and the week both say everything due today is done", q1["due"] == 0 and q1["text"] == "Everything due today is done." and q1w == q1["text"], {**q1, "week": q1w})
     # with nothing late (the half's late work skipped the day before, through the page's own step, so that nothing is recorded today): today's work recorded the day before reads as done
     # for today, on the day as on the week; and with today's work put off, as nothing planned
@@ -873,116 +872,33 @@ def run(pw):
 
     # ── Mar 10: nothing due today, a little late work: every figure says nothing is due, and nothing to fill stands above it ──
     browser, mp = open_page(pw, WIDTH, 960, when=(2, 10))
-    m = js(mp, """const L = ['nursery', 'field'].map(h => ({ h, ...leadOf(h), card: card(h), tab: tab(h), quiet: (list(h).querySelector('[data-hook="tasks-none-today"]') || {}).textContent })), late = L.reduce((n, x) => n + x.late, 0);
-      return { L, range: $('tkRange').textContent, want: 'nothing to do · ' + nn(late) + ' late', late, fill: !!hook('tasks-trays-to-fill') && hook('tasks-trays-to-fill').getClientRects().length > 0 };""")
+    m = js(mp, """const L = ['nursery', 'field'].map(h => ({ h, ...leadOf(h), card: card(h), quiet: (list(h).querySelector('[data-hook="tasks-none-today"]') || {}).textContent })), late = L.reduce((n, x) => n + x.late, 0);
+      return { L, range: $('tkRange').textContent, want: 'nothing to do ' + nn(late) + ' late', late, fill: !!hook('tasks-trays-to-fill') && hook('tasks-trays-to-fill').getClientRects().length > 0 };""")
     check("on a day with nothing due and late work, every figure says nothing is due today, and Trays to fill does not stand above it",
-          m["late"] > 0 and m["range"].endswith(m["want"]) and not m["fill"] and all(x["open"] + x["done"] == 0 and x["card"]["count"] == "" and x["tab"]["text"] == "none due" and x["quiet"] == "Nothing is due today." for x in m["L"]), m)
+          m["late"] > 0 and m["range"].endswith(m["want"]) and not m["fill"] and all(x["open"] + x["done"] == 0 and x["card"]["count"] == "" and x["quiet"] == "Nothing is due today." for x in m["L"]), m)
     mp.screenshot(path=str(shots / f"mar10-{WIDTH}.png"))
     browser.close()
 
-    # ── a phone on a day with late work in one list only, the other on screen: the head's late figure goes to the list that has it ──
-    b0, p0 = open_page(pw, 390, 844, phone=True)
-    one = js(p0, """const all = V.tasks(); for (let k = plus(now, -1); k >= now.slice(0, 4) + '-01-01'; k = plus(k, -1)) { const n = h => all.filter(t => t.half === h && open(t) && t.due < k && !t.before).length, a = n('nursery'), b = n('field');
-        if ((a > 0) !== (b > 0)) return { day: k, with: a ? 'nursery' : 'field', without: a ? 'field' : 'nursery' }; } return null;""")
-    b0.close()
-    check("the plan has a day, before the pretended one, with late work in one list and none in the other, for the check", one)
-    if one:
-        b1, p1 = open_page(pw, 390, 844, phone=True, when=(int(one["day"][5:7]) - 1, int(one["day"][8:10])))
-        p1.locator(f'#tkTabs [data-half="{one["without"]}"]').click()
-        settle(p1)
-        if p1.locator('[data-hook="tasks-range-late"]').count():
-            p1.locator('[data-hook="tasks-range-late"]').first.click()
-            wait_scroll_settled(p1)
-        sw = js(p1, """const t = hooks('tasks-tab').find(x => x.getAttribute('aria-selected') === 'true'), b = lateLine(arg.with), r = b ? b.getBoundingClientRect() : null, tr = t ? t.getBoundingClientRect() : null;
-          return { day: now, tab: t ? t.dataset.half : null, tabSeen: !!tr && tr.top >= 0 && tr.bottom <= innerHeight, rows: lateGroup(arg.with) ? lateGroup(arg.with).querySelectorAll('[data-hook="tasks-row"]').length : 0, open: b ? b.getAttribute('aria-expanded') : null, shown: b ? getComputedStyle(b.closest('.tk-list')).display !== 'none' : false, top: r ? Math.round(r.top) : null, bottom: r ? Math.round(r.bottom) : null, H: innerHeight, stale: V.tasks().filter(t => t.half === arg.without && open(t) && t.due < now).length };""", one)
-        check(f"on a phone, with the list without late work on screen, the head's late figure goes to the list that has it: its tab chosen and still on screen to say which list this is, its Late line open and in view", sw["day"] == one["day"] and sw["tab"] == one["with"] and sw["tabSeen"] and sw["rows"] > 0 and sw["open"] == "true" and sw["shown"] and sw["top"] is not None and 0 <= sw["top"] and sw["bottom"] <= sw["H"] and sw["stale"] == 0, {**sw, **one})
-        p1.screenshot(path=str(shots / "phone-late-other-list.png"))
-        # and again, with that Late line left open: back on the list without late work, the press still goes to the other
-        p1.locator(f'#tkTabs [data-half="{one["without"]}"]').click()
-        settle(p1)
-        back = js(p1, "const t = hooks('tasks-tab').find(x => x.getAttribute('aria-selected') === 'true'); return t ? t.dataset.half : null;")
-        if p1.locator('[data-hook="tasks-range-late"]').count():
-            p1.locator('[data-hook="tasks-range-late"]').first.click()
-            wait_scroll_settled(p1)
-        sw2 = js(p1, """const t = hooks('tasks-tab').find(x => x.getAttribute('aria-selected') === 'true'), b = lateLine(arg.with), r = b ? b.getBoundingClientRect() : null;
-          return { tab: t ? t.dataset.half : null, open: b ? b.getAttribute('aria-expanded') : null, shown: b ? getComputedStyle(b.closest('.tk-list')).display !== 'none' : false, top: r ? Math.round(r.top) : null, bottom: r ? Math.round(r.bottom) : null, H: innerHeight };""", one)
-        check("on a phone, back on the list without late work with the other's Late line left open, the head's late figure goes there again: its tab chosen, its Late line in view",
-              back == one["without"] and sw2["tab"] == one["with"] and sw2["open"] == "true" and sw2["shown"] and sw2["top"] is not None and 0 <= sw2["top"] and sw2["bottom"] <= sw2["H"], {"back": back, **sw2, **one})
-        b1.close()
-        # a narrow phone, where the late figure wraps to a line of its own under the day's button: the day's button keeps its whole box
-        b2, p2 = open_page(pw, 320, 568, phone=True, when=(int(one["day"][5:7]) - 1, int(one["day"][8:10])))
-        nar = js(p2, """const late = hook('tasks-range-late'), date = $('tkDate'), range = $('tkRange'); range.style.display = 'block'; range.style.maxWidth = '230px';   // narrow enough to wrap on any machine
-          const a = date.getBoundingClientRect(), b = late.getBoundingClientRect(); let pts = 0, mine = 0;
-          for (let x = Math.ceil(Math.max(a.left, b.left)) + 2; x < Math.floor(Math.min(a.right, b.right)) - 2; x += 2) for (let y = Math.ceil(Math.max(a.top, b.top)) + 2; y < Math.floor(Math.min(a.bottom, b.bottom)) - 2; y += 2) { pts++; const e = document.elementFromPoint(x, y); if (e && e.closest('#tkDate')) mine++; }
-          return { pts, mine, under: Math.round(b.top) < Math.round(a.bottom) && Math.round(late.getClientRects()[0].top) >= Math.round(a.top), date: [Math.round(a.top), Math.round(a.bottom)], late: [Math.round(b.top), Math.round(b.bottom)] };""")
-        check("on a narrow phone, with the late figure wrapped under the day's button, every point the two share presses the day's button", nar["pts"] > 0 and nar["mine"] == nar["pts"], nar)
-        p2.screenshot(path=str(shots / "phone-320-late-under-date.png"))
-        b2.close()
-
-    # ── phones: 375 × 667 and 390 × 844 ──
+    # ── phones: 375 × 667 and 390 × 844: one list by kind of work, what is late first, the dates pinned over it ──
     for (pw_w, pw_h, rows_wanted) in ((375, 667, 1), (390, 844, 2)):
         browser, pp = open_page(pw, pw_w, pw_h, phone=True)
         tag = f"{pw_w} × {pw_h}"
-        pown = pp.evaluate("() => { " + OWN + " }")
-        check(f"on a {tag} phone too, the page is measured in the planner's own typeface", pown["body"] and pown["title"], pown)
+        ph = js(pp, """const b = q => { const e = document.querySelector(q); return e ? Math.round(e.getBoundingClientRect().bottom) : null; }, rows = [...document.querySelectorAll('[data-hook="tasks-group"] .tk-row')], late = hook('tasks-late'), W = document.documentElement.clientWidth;
+          return { H: innerHeight, title: b('#wkTitle'), late: late.textContent, lateWant: 'Late' + pl(lateOf('nursery').length + lateOf('field').length, 'job'), order: Math.round(late.getBoundingClientRect().top) < Math.round(document.querySelector('[data-hook="tasks-group"]').getBoundingClientRect().top), open: late.getAttribute('aria-expanded'),
+            rows: rows.slice(0, arg).map(x => Math.round(x.getBoundingClientRect().bottom)), listed: rows.map(x => x.dataset.line).sort(), want: [...dueOf('nursery'), ...dueOf('field')].map(t => t.key).sort(), wide: [...document.querySelectorAll('#swWrap *')].filter(el => el.getClientRects().length && el.getBoundingClientRect().right > W + 1).length };""", rows_wanted)
+        check(f"on a {tag} phone: late work first, as one line that opens while it is long, then today's jobs by kind, each once, the first {rows_wanted} on the first screen; nothing runs off the side",
+              ph["late"].startswith(ph["lateWant"]) and ph["order"] and ph["open"] == "false" and ph["listed"] == ph["want"] and len(ph["rows"]) == rows_wanted and max([ph["title"], *ph["rows"]]) <= ph["H"] and ph["wide"] == 0, ph)
+        pp.screenshot(path=str(shots / f"phone-{pw_w}.png"))
         if pw_w == 390:
-            sizes = js(pp, """const f = [...hooks('tasks-trays-to-fill')].find(x => x.getClientRects().length), s = f ? [...f.querySelectorAll('span')].filter(x => /\\d/.test(x.textContent) && x.querySelector('b')) : [];
-              return { n: s.length, tags: s.filter(x => { const c = getComputedStyle(x); return c.backgroundColor !== 'rgba(0, 0, 0, 0)' || parseFloat(c.paddingLeft) > 0; }).length };""")
-            check("on a phone the tray sizes under Trays to fill are words, not tags", sizes["n"] >= 1 and sizes["tags"] == 0, sizes)
-        for half in ("nursery", "field"):
-            pp.locator(f'#tkTabs [data-half="{half}"]').click()
+            late_line(pp, None).click()
             settle(pp)
-            ph = js(pp, """const box = $('swWrap').parentElement; box.scrollTop = 0; const l = list(arg.half), H = innerHeight;
-              const sec = [...l.querySelectorAll('.tk-sec')].find(s => s.querySelector('.tk-sec-name').textContent === 'Today'), rows = [...l.querySelectorAll('[data-hook="tasks-row"]')].slice(0, arg.n), b = r => Math.round(r.getBoundingClientRect().bottom);
-              // a row carrying a single-line warning flag (seed short / on order / bed held) adds one ~21 px line under its detail (#677); on 375 × 667 check the row's own body stays on the first screen
-              const rowBottom = r => { const f = r.querySelector('.tk-flag'); return Math.round(r.getBoundingClientRect().bottom - (f ? f.getBoundingClientRect().height + 4 : 0)); };
-              // what a grower reads, on any machine: each figure of Trays to fill and of the Late line lies whole on one line; the label is
-              // on the first line; the sizes start after a break of their own. (Wholeness and order, no bound in pixels.)
-              const one = e => { const r = [...e.getClientRects()].filter(x => x.width > 0); return r.length > 0 && r.every(x => Math.abs(x.top - r[0].top) < 1); };
-              const fill = l.querySelector('[data-hook="tasks-trays-to-fill"]'), name = fill && fill.querySelector('.tk-sec-name'), figs = fill ? [...fill.querySelectorAll('.tk-fig')] : [], sizes = fill && fill.querySelector('.tk-fill-sizes');
-              const headFigs = fill ? [...fill.querySelectorAll('.tk-fill-head .tk-fig')] : [], firstTop = headFigs.length ? headFigs[0].getClientRects()[0].top : 0, headBottom = Math.max(0, ...headFigs.flatMap(e => [...e.getClientRects()].map(r => r.bottom)), name ? name.getBoundingClientRect().bottom : 0);
-              const lateN = l.querySelector('[data-hook="tasks-late"] .tk-sec-n'), lateFigs = lateN ? [...lateN.querySelectorAll('.tk-fig')].filter(e => e.getClientRects().length) : [];
-              const nh = name ? (one(name) && Math.abs(name.getBoundingClientRect().top - firstTop) < 12 ? 1 : 2) : 0;
-              const lateBtn = lateN && lateN.closest('[data-hook="tasks-late"]'), lateOk = !lateN || (lateFigs.length > 0 && one(lateN) && !/tray|sheet/.test(lateN.innerText) && lateN.getBoundingClientRect().right <= lateBtn.getBoundingClientRect().right + 1);
-              // and whatever the width: squeezed to a narrow block, still no figure breaks inside itself
-              let squeezed = true; if (fill) { const w = fill.style.width; fill.style.width = '150px'; squeezed = figs.every(one); fill.style.width = w; }
-              // and the sizes' break is their own, not the luck of a full line: with room for everything on one line, they still start under the figures
-              // (where the words happen to fill the first line, sizes that merely run on land on the next line too, and nothing would tell the two apart)
-              let ownBreak = true; if (fill && sizes) { const w = fill.style.width, mw = fill.style.maxWidth; fill.style.maxWidth = 'none'; fill.style.width = '1400px';
-                const hb = Math.max(0, ...headFigs.flatMap(e => [...e.getClientRects()].map(r => r.bottom)), name ? name.getBoundingClientRect().bottom : 0), wide = fill.getBoundingClientRect().width;
-                ownBreak = wide > 1000 && headFigs.every(e => Math.abs(e.getClientRects()[0].top - headFigs[0].getClientRects()[0].top) < 1) && sizes.getBoundingClientRect().top >= hb - 1; fill.style.width = w; fill.style.maxWidth = mw; }
-              const flows = (!fill || (figs.length > 1 && figs.every(one) && squeezed && ownBreak && !!sizes && sizes.getBoundingClientRect().top >= headBottom - 1)) && lateOk;
-              return { phone: document.body.classList.contains('phone'), jobs: dueOf(arg.half).length, title: b($('wkTitle')), week: b($('tkBar')), today: sec ? b(sec) : null, rows: rows.map(rowBottom), H, label: nh, flows };""", {"half": half, "n": rows_wanted})
-            check(f"on a {tag} phone, {half} ({ph['jobs']} jobs today): the title, the week, Today and its first {'row' if rows_wanted == 1 else 'two rows'} are on the first screen; every figure of Trays to fill and of the Late line is whole on one line (squeezed too), the label first, the sizes after a break, the Late line one line with no trays",
-                  ph["phone"] and ph["today"] is not None and len(ph["rows"]) == rows_wanted and max([ph["title"], ph["week"], ph["today"], *ph["rows"]]) <= ph["H"] and ph["label"] <= 1 and ph["flows"], ph)
-            pp.screenshot(path=str(shots / f"phone-{pw_w}-{half}.png"))
-        # Record harvest keeps its whole box where the head's late figure (44 high) reaches under it, and the figure lies over no other control
-        js(pp, "$('swWrap').parentElement.scrollTop = 0; return null;")
-        ov = js(pp, """const a = hook('task-pick').getBoundingClientRect(), b = hook('tasks-range-late').getBoundingClientRect(), m = $('tkMode').getBoundingClientRect();
-          const x0 = Math.ceil(Math.max(a.left, b.left)), x1 = Math.floor(Math.min(a.right, b.right)), y0 = Math.ceil(Math.max(a.top, b.top)), y1 = Math.floor(Math.min(a.bottom, b.bottom)); let pts = 0, pick = 0;
-          const rr = parseFloat(getComputedStyle(hook('task-pick')).borderTopLeftRadius) || 0, inPick = (x, y) => { const cx = Math.min(Math.max(x, a.left + rr), a.right - rr), cy = Math.min(Math.max(y, a.top + rr), a.bottom - rr); return (x - cx) ** 2 + (y - cy) ** 2 <= rr * rr; };   // inside its rounded corners
-          for (let x = x0; x < x1; x++) for (let y = y0; y < y1; y++) { if (!inPick(x + 0.5, y + 0.5)) continue; pts++; const e = document.elementFromPoint(x + 0.5, y + 0.5); if (e && e.closest('[data-hook="task-pick"]')) pick++; }
-          const meets = (p, q) => p.left < q.right && q.left < p.right && p.top < q.bottom && q.top < p.bottom; return { pts, pick, mode: meets(b, m) };""")
-        check(f"on a {tag} phone, every point Record harvest shares with the head's late figure presses Record harvest, and the figure lies over no other control", ov["pick"] == ov["pts"] and not ov["mode"], ov)
-        if pw_w == 390:
-            js(pp, "$('swWrap').parentElement.scrollTop = 0; return null;")
-            hb = js(pp, "const b = hook('tasks-range-late'); return b ? Math.round(b.getBoundingClientRect().height) : 0;")
-            if pp.locator('[data-hook="tasks-range-late"]').count():
-                pp.locator('[data-hook="tasks-range-late"]').first.click()
-                wait_scroll_settled(pp)
-            hp = js(pp, "const r = lateLine('field').getBoundingClientRect(); return { f: lateLine('field').getAttribute('aria-expanded'), n: lateLine('nursery').getAttribute('aria-expanded'), top: Math.round(r.top), bottom: Math.round(r.bottom), H: innerHeight };")
-            check("on a phone the head's late figure is 44 high and opens Late in the list on screen, brought into view", hb >= 44 and hp["f"] == "true" and hp["n"] == "false" and 0 <= hp["top"] and hp["bottom"] <= hp["H"], {"height": hb, **hp})
-            late_line(pp, "field").click()
-            settle(pp)
-            pf = js(pp, """const box = $('swWrap').parentElement; box.scrollTop = 0; const b = lateLine('field'), r = b.getBoundingClientRect(), rows = [...list('field').querySelectorAll('[data-hook="tasks-row"]')], last = rows[rows.length - 1];
-              return { top: Math.round(r.top), height: Math.round(r.height), H: innerHeight, under: !!last && last.getBoundingClientRect().bottom <= r.top + 1 };""")
-            check("on a phone, the Late line stands directly under Today's rows, within one short scroll, and is 44 high for a thumb", pf["under"] and pf["top"] + pf["height"] <= pf["H"] * 1.5 and pf["height"] >= 44, pf)
-            late_line(pp, "field").click()
-            settle(pp)
-            po = js(pp, """const g = lateGroup('field'), all = g.querySelector('[data-hook="tasks-area-all"]'), d = g.querySelector('[data-hook="tasks-row"] [data-hook="tasks-delay"]'), W = document.documentElement.clientWidth;
-              return { rows: g.querySelectorAll('[data-hook="tasks-row"]').length, want: lateOf('field').length, all: all ? Math.round(all.getBoundingClientRect().height) : 0, delay: d ? Math.round(d.getBoundingClientRect().height) : 0, wide: [...document.querySelectorAll('#swWrap *')].filter(el => el.getClientRects().length && el.getBoundingClientRect().right > W + 1).length };""")
-            check("on a phone, Late opens its rows in place; an area's button and a late row's way to put it off are 44 high; nothing runs off the side", po["rows"] == po["want"] and po["all"] >= 44 and po["delay"] >= 44 and po["wide"] == 0, po)
+            po = js(pp, """const g = hook('tasks-late-group'), all = g.querySelector('[data-hook="tasks-area-all"]'), W = document.documentElement.clientWidth; $('swWrap').parentElement.scrollTop = 900; return new Promise(res => setTimeout(() => { const box = $('swWrap').parentElement.getBoundingClientRect(), days = document.querySelector('.cal-days'), head = hook('tasks-late').getBoundingClientRect(), cell = days.querySelector('.cal-cell').getBoundingClientRect();
+              res({ rows: g.querySelectorAll('[data-hook="tasks-row"]').length, want: lateOf('nursery').length + lateOf('field').length, all: all ? Math.round(all.getBoundingClientRect().height) : 0, slim: days.classList.contains('slim'), cell: Math.round(cell.height), pinned: Math.round(cell.top - box.top), head: Math.round(head.top - cell.bottom), wide: [...document.querySelectorAll('#swWrap *')].filter(el => el.getClientRects().length && el.getBoundingClientRect().right > W + 1).length }); }, 400));""")
+            check("Late opens every late job in place; scrolled, the dates stand slim at the top and the heading of the work right under them", po["rows"] == po["want"] and po["all"] >= 48 and po["slim"] and 48 <= po["cell"] <= 56 and 0 <= po["pinned"] <= 8 and 0 <= po["head"] <= 12 and po["wide"] == 0, po)
             pp.screenshot(path=str(shots / "phone-late-open.png"))
+            pp.locator('.cal-cell[data-day="%s"]' % js(pp, "return plus(now, 1);")).click()
+            settle(pp)
+            check("a pinned date still presses", js(pp, "return V.where().day === plus(now, 1);"))
         browser.close()
 
     # ── #749: combined working-day seed shortage warning (April 12, 430 px & Nursery Week) + bulk/individual seed use confirmation (June 25, 390 & 430 px) ──
@@ -1082,7 +998,7 @@ def run(pw):
     farm_seed(p25)
     settle(p25)
     before25 = snap(p25)
-    p25.locator('#swWrap .tk-list[data-half="nursery"] .tk-sec [data-hook="tasks-mark-all"]').click()
+    p25.locator('#swWrap [data-hook="tasks-group"] [data-hook="tasks-mark-all"]').click()
     settle(p25)
     bulk25 = js(p25, """const ids = ['p0017', 'p0018', 'p0078', 'p0138', 'p0316'];
       const uses = ids.flatMap(id => ((S.engine.planting(id).workflow || {}).seedUse || []));
@@ -1112,7 +1028,7 @@ def run(pw):
         farm_seed(p25)
         settle(p25)
         before25 = snap(p25)
-        p25.locator('#swWrap .tk-list[data-half="nursery"] .tk-sec [data-hook="tasks-mark-all"]').click()
+        p25.locator('#swWrap [data-hook="tasks-group"] [data-hook="tasks-mark-all"]').click()
         settle(p25)
 
     # Undo restores all 5 sowings and Sable Sprite stock (25)
@@ -1137,7 +1053,7 @@ def run(pw):
         return next;
       }, 'check');
       V.render();
-      document.querySelector('#swWrap .tk-list[data-half="nursery"] .tk-sec [data-hook="tasks-mark-all"]').click();
+      document.querySelector('#swWrap [data-hook="tasks-group"] [data-hook="tasks-mark-all"]').click();
       const fullToast = ($('toast').querySelector('span') || {}).textContent || '';
       const fullActs = [...$('toast').querySelectorAll('[data-hook="toast-action"]')].map(b => b.textContent);
       A.undo(); A.undo(); V.render();
@@ -1156,7 +1072,7 @@ def run(pw):
     # Review stock button in toast navigates from phone to Seeds on an affected variety (also checked at 430 px)
     p25.set_viewport_size({"width": 430, "height": 900})
     settle(p25)
-    p25.locator('#swWrap .tk-list[data-half="nursery"] .tk-sec [data-hook="tasks-mark-all"]').click()
+    p25.locator('#swWrap [data-hook="tasks-group"] [data-hook="tasks-mark-all"]').click()
     settle(p25)
     t430 = js(p25, "const t = $('toast'); const r = t.getBoundingClientRect(); return { text: (t.querySelector('span') || {}).textContent || '', ok: r.width > 0 && r.left >= -1 && r.right <= document.documentElement.clientWidth + 1 };")
     check("#749 P2: June 25 bulk confirmation also fits cleanly at 430 px",
@@ -1369,7 +1285,7 @@ def run(pw):
         for (const l of LRFSeedLib.lotsFor(next, k)) next = LRFSeedLib.deleteLot(next, l.id, ctx);
         return LRFSeedLib.addLot(next, { key: k, unit: 'seeds', quantity: 100, status: 'usable', year: 2026 }, ctx);
       }, 'Dapple Brook');
-      if (lateLine('nursery').getAttribute('aria-expanded') !== 'true') lateLine('nursery').click();
+      if (hook('tasks-late').getAttribute('aria-expanded') !== 'true') hook('tasks-late').click();
       return null;""")
     settle(pm)
     pm.locator('[data-hook="tasks-row"][data-line="batch:p0043|2027-03-14"] [data-hook="tasks-open"]').click()

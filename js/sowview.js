@@ -2028,8 +2028,10 @@
   /** id, what is done, one, many, whether it is field work, and its picture (js/calbar.js). In the order they are drawn. */
   const WORK = [
     ['tray', 'Sow', 'tray', 'trays', false, 'tray'], ['sheet', 'Sow', 'sheet', 'sheets', false, 'sheet'], ['potsow', 'Sow', 'pot', 'pots', false, 'pot'],
-    ['pot', 'Pot up', 'pot', 'pots', false, 'pot'], ['sun', 'Harden off', 'crop', 'crops', false, 'sun'], ['plant', 'Set out', 'plant', 'plants', true, 'plant'],
-    ['seed', 'Seed', 'bed', 'beds', true, 'seed'], ['move', 'Move out', 'container', 'containers', true, 'move'], ['out', 'Pull out', 'bed', 'beds', true, 'out']
+    ['pot', 'Pot up', 'pot', 'pots', false, 'pot'], ['sun', 'Harden off', 'crop', 'crops', false, 'sun'],
+    ['out', 'Pull out', 'bed', 'beds', true, 'out'],   // before planting: a bed is cleared before it is planted again
+    ['plant', 'Set out', 'plant', 'plants', true, 'plant'],
+    ['seed', 'Seed', 'bed', 'beds', true, 'seed'], ['move', 'Move out', 'container', 'containers', true, 'move']
   ];
   const WORK_OF = { live: 'tray', rockwool: 'sheet', potup: 'pot', harden: 'sun', plant: 'plant', direct: 'seed', move: 'move', out: 'out' };
   const workOf = t => WORK_OF[t.id] || (t.line.batch && t.line.batch.medium === 'pots' ? 'potsow' : 'tray');
@@ -2110,11 +2112,12 @@
   const late1 = (t, now) => (diff(now, t.due) < 7 ? FULL[d(t.due).getDay()] : day(d(t.due)));
   /** The one line under a job's name: its day in a week, or since when it is late; then the crop, the tray it goes in, or where it goes. */
   function slimText(t, now) {
-    const l = t.line, late = isOpen(t) && t.due < now, crop = cropWord(l.crop.name), b = l.batch, group = l.group && l.groupLines.length > 1;
+    const l = t.line, late = isOpen(t) && t.due < now, crop = cropWord(l.crop.name), b = l.batch, group = l.group && l.groupLines.length > 1, load = carried(l);
     const when = late ? `${ACT[t.id]}, late since ${late1(t, now)}` : !ui.day && (isOpen(t) ? t.due : t.on) <= plus(ui.week, 6) ? wd(isOpen(t) ? t.due : t.on) : '';
     const what = late || slimName(t).toLowerCase().startsWith(crop.toLowerCase()) || t.id === 'out' ? '' : crop;
     const cells = l.kind === 'live' ? App.state.engine.liveSow(l.crop).cells : b && b.medium !== 'pots' ? (l.group || b).tray.cells : 0;
     const where = t.id === 'out' ? outPlace(l) : t.id === 'live' ? [l.sub, cells ? `trays of ${num(cells)}` : ''].filter(Boolean).join(', ')
+      : t.id === 'harden' && load && /shared/.test(load.text) ? load.text   // which trays to carry comes before where they go (#783)
       : t.sow && t.id !== 'direct' ? (group ? slotText(l) : cells ? `${l.kind === 'rockwool' ? 'sheets' : 'trays'} of ${num(cells)}` : '') : placesText(shownMembers(l));
     const text = [when, what, where, l.state === 'part' ? partNote(t) : ''].filter(Boolean).join(', ');
     return cap(text);
@@ -2162,9 +2165,12 @@
     const s = onScreen(half), isNow = live(), id = half || 'all', late = isNow ? s.open.filter(t => t.due < now) : [], rows = s.open.filter(t => !isNow || t.due >= now), out = [slimLate(half, late, stock, now), earlierLine(s.earlier)];
     const short = shortBanner(half, stock, now);
     if (short) out.push(h('section.cal-group', short));
-    for (const w of byWork(rows)) {
-      const all = isNow ? allButton(w.rows.filter(t => t.due === now), true) : null, fill = w.id === 'tray' || w.id === 'sheet' ? fillHead(w.rows) : null;
+    const works = byWork(rows), raising = works.filter(w => !w.field), due = isNow ? rows.filter(t => t.due === now && t.half === 'nursery') : [];
+    for (const w of works) {
+      // today's nursery work is marked done together, as on a wide screen: one button, under the last of its kinds
+      const all = w === raising[raising.length - 1] ? allButton(due, true) : null, fill = w.id === 'tray' || w.id === 'sheet' ? fillHead(w.rows) : null;
       out.push(h('section.cal-group', { dataset: { work: w.id, hook: 'tasks-group' }, 'aria-label': w.title }, groupHead(Cal.icon(w.icon, w.field ? 'field' : ''), w.title, Cal.jobs(w.jobs)), fill, isNow ? listRows(w.rows, stock, now) : withShares(w.rows, stock, now), all ? h('div.cal-foot', all) : null));
+      if (all && raising.length > 1) all.textContent = `Mark all ${num(due.length)} nursery jobs done`;
     }
     const past = !isNow && !later(), words = ui.day ? 'today' : 'the week', next = nextRows(half, now);
     if (past) {
