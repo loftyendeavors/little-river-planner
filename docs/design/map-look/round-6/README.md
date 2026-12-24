@@ -1,6 +1,6 @@
 # The Map, round 6: one green ground, picture south, gardens he arranges
 
-December 24, 2026. **Sent to him, waiting for "keep it".** Nothing here is built into the planner. Round 5 is untouched in `../round-5`; its README still holds for everything not named here (the season view, the opening day, short names, `PLAN`, the worker, what is real).
+December 24, 2026. **Kept, 6:29 pm:** "Keep it, but motion polish hover effects pill formatting all needs more polish. Looks good but make it look great". Nothing here is built into the planner. The polish is round 7, a copy of this folder; what is wrong is listed in the project note `claude/map-great-start-here-2026-12-24.md`. Round 5 is untouched in `../round-5`; its README still holds for everything not named here (the season view, the opening day, short names, `PLAN`, the worker, what is real).
 
 ## His words
 - 5:16 pm: "the picture should be at southern side of pill on top of variety name and bed number should be north. look for for logical order things like this ... deep polish round ... absolutely crisp, smooth and gorgeus with amazing animation". "very slighten darken the tan behind the beds, maybe refine the pills and borders". 5:18 pm: "the selection hover effect can be improved and made very impressive".
@@ -15,9 +15,8 @@ December 24, 2026. **Sent to him, waiting for "keep it".** Nothing here is built
 | the film | Sent to him, not kept here. `python3 app/film.py` makes it again |
 
 ## What waits for him
-1. **"Keep it"** on the Map, with its season view and its opening day.
-2. **Which way of pointing** (1 Sunlight recommended; 2 and 3 leave the page once he has said).
-3. **His arrangement.** "Copy my arrangement" at the top of the page gives one line to paste into the chat; it becomes `LAY` and `TURNED` in `src/data2.js`.
+1. **Which way of pointing.** He did not name one. Sunlight (1) is the one to polish; 2 and 3 go.
+2. **His arrangement.** "Copy my arrangement" at the top of the page gives one line to paste into the chat; it becomes `LAY` and `TURNED` in `src/data2.js`.
 
 ## What changed
 - **Ground** (`src/land.js`): one green, blades of grass at 4 to 8 parts in a hundred, a little light over the middle. No road, house, pool, glass house or woods. The veil, the shade and the strip are deep greens of the same hue.
