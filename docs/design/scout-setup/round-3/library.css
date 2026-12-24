@@ -1,0 +1,21 @@
+.ti{position:relative;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) 20px;gap:4px 8px;border-radius:12px;padding:4px 4px 8px;background:var(--field);min-width:0;min-height:0;white-space:nowrap}
+.ti>img{grid-column:1/-1;width:100%;height:100%;min-height:0;object-fit:cover;border-radius:8px}.ti>b{font:600 15px/20px IS;padding-left:4px}
+.ti.on{background:var(--g1);box-shadow:inset 0 0 0 2px var(--g4)}.ti.nw{background:var(--g4);color:#fff}
+.tk{position:absolute;right:12px;top:12px;min-width:28px;height:28px;border-radius:99px;background:var(--g4);color:#fff;font:600 13px/28px IS;display:flex;align-items:center;justify-content:center;gap:4px;padding:0 6px;box-shadow:0 0 0 2px #fff}
+.ti.mo>span{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:4px;min-height:0}.ti.mo img{width:100%;height:100%;min-height:0;object-fit:cover;border-radius:6px}
+.wl{flex:1;min-height:0;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-template-rows:repeat(4,minmax(0,1fr));gap:8px}
+.fa{display:grid;grid-template-columns:1.12fr 1fr;gap:8px;flex:none}.fa a{height:64px;border-radius:12px;background:var(--g1);padding:0 12px;display:flex;align-items:center;gap:12px;white-space:nowrap}.fa a.o{background:var(--och1)}.fa small{display:block;font:400 13px/16px IS;color:var(--mut)}
+.giv{justify-content:space-between}
+.mb{position:absolute;left:692px;top:0}.chk .rw{column-gap:8px}.chk .rw small.gr{color:var(--mut)}
+.lns .ln{display:flex;align-items:center;gap:8px;min-height:56px;border-top:1px solid var(--ln)}.lns .ln:first-child{border-top:0}.ln p{flex:1;min-width:0}.ln p small{display:block;font:400 13px/16px IS;color:var(--mut)}.ln p small.gr{color:var(--g4);font-weight:400}
+.a53{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;flex:1}.a53 p{height:28px;padding-left:4px}.a53 a{display:flex;align-items:center;gap:12px;height:52px;border-radius:12px;padding:0 6px;position:relative;white-space:nowrap}.a53 a+a{margin-top:4px}.a53 a.on{background:var(--g1)}.a53 .tk{position:static;margin-left:auto;box-shadow:none}
+.rd{flex:1;display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:1fr;column-gap:32px}.rd>div{display:grid;grid-template-columns:170px 1fr;align-items:center;border-top:1px solid var(--ln)}.rd>div:nth-child(-n+2){border-top:0}
+.fv{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}.fv a{background:var(--field);border-radius:12px;padding:20px 16px;white-space:nowrap}.fv small{display:block;font:400 13px/16px IS;color:var(--mut)}.fv b{display:block;margin:4px 0}.fv .my{background:var(--g1)}.fv .my b{color:var(--g4)}
+.lk{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.lk a{height:136px;border-radius:12px;background:var(--field);display:flex;align-items:center;gap:12px;padding:4px;position:relative}.lk img{width:144px;height:128px;border-radius:8px;object-fit:cover}.lk .on{background:var(--g1);box-shadow:inset 0 0 0 2px var(--g4)}.lk .tk{top:54px}
+.lk.p{grid-template-columns:repeat(3,1fr);flex:none}.lk.p a{height:120px;flex-direction:column;align-items:stretch;gap:4px;background:#fff}.lk.p img{width:100%;height:84px}.lk.p b{padding-left:4px;font-size:15px}.lk.p .tk{top:12px}.lk.p .on{background:var(--g1)}
+.ph .wl.p{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:none;grid-auto-rows:116px;overflow:hidden;align-content:start}.ph .ti:not(.on){background:#fff}.ph .tk{right:8px;top:8px}
+.pb{margin:0 -12px;background:#fff;border-radius:18px 18px 0 0;padding:12px 12px 20px;flex:none;display:flex;flex-direction:column;gap:12px}
+.pr{display:grid;grid-template-columns:44px 1fr auto;gap:12px;align-items:center;height:62px;border-top:1px solid var(--ln)}.pr:first-child{border-top:0}.pr b{display:block}.pr svg{margin-top:6px}.pr small{font:400 15px/20px IS;color:var(--mut)}.pr small .gr{font-weight:600}
+.sg{background:var(--sage);border-radius:18px;padding:12px}.sg .cd{padding:16px}
+.stack{width:1323px;display:flex;flex-direction:column;gap:32px}
+.lap .lns{flex:1;display:flex;flex-direction:column}.lap .lns .ln{flex:1}.nts{grid-template-columns:repeat(4,1fr);gap:16px 32px}

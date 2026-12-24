@@ -23,11 +23,19 @@ Drawn, not kept. Look at `today.webp` (or `.png`). Draw it again: `flock /tmp/ch
 - **A short day:** the list goes on to the next sowings. January 11 has no job and no hole.
 - **Arrange:** a widget is on the day or on the rest of the farm. Drag, or "Bring here" and "Put away". No sizes: the page fits them.
 
+## Mended after the first drawing: crops that run out
+The card said to sow radish on July 8. The planner's own library keeps radish (June 15 to August 20) and turnips (June 20 to August 20) out of the heat; carrots and bush beans have no such days.
+- Weeks left out for the heat are a quiet outline, "too hot". Only the others are orange and counted, and on July 8 only those still ahead.
+- July 8: carrots 6 weeks, turnips 9, radish 3, bush beans 4. January 11: 6, 9, 6, 4.
+- **Carrots lead,** the beans being his open question. Sown July 8 in North 10 (open all season), the first pick is September 4: 9 days sooner than September 13, so the hole is shortened, not closed. In January the sowing is June 5, picked August 2 to 31.
+- All worked out in `today.js` from the forecast and bed table; the engine adds no days for the season.
+- The phone never showed this card: it comes under the four lines drawn.
+
 ## The other arrangement, and why it lost
 The work as three blocks (pick, set out and sow, late) above a row of three widgets, the dial at the right. Its blocks had holes with one or two jobs and broke past three, and the farm's cards were too low.
 
 ## Real and made up
-- **His plan:** jobs, amounts, the week's forecast, seed, open beds, crops that run out, benches, projected revenue, 8 of 47 prices confirmed, January's sowings. Radish at 21 days to the first pick is his April 15 sowing's.
+- **His plan:** jobs, amounts, the week's forecast, seed, open beds, crops that run out, benches, projected revenue, 8 of 47 prices confirmed, January's sowings. Carrots at 58 days to the first pick, 29 days of picking, are his Gold Star sowing's (North 14, April 19).
 - **His house, 2026:** the wet hours of the seven nights to July 8.
 - **Made up:** temperatures and settings, the lines with doors shut and open, water, what is picked or late, Harbor Café's order, the thrips, the walk's finds.
 
