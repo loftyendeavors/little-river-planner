@@ -6,6 +6,8 @@ December 23, 2026, night. **A drawing. He has not rated it, so build nothing fro
 
 **Refined the same night, before he judged it:** no dash anywhere in the field, because he ruled out dashed and dotted lines in water and feed on December 19 (`docs/PRODUCT.md`) and drip lines are water; softer movement; fewer words from Scout.
 
+**Round 2, the same night, on the same files.** 9:27 pm: "needs to be easier to reject a scout suggestion". Until then only typing refused one. See "Refusing", below.
+
 | File | What |
 |---|---|
 | `fields-1-the-idea.webp` | The field in every state, how it moves, three ways, "Keep 3", what stops a wrong figure |
@@ -16,7 +18,7 @@ December 23, 2026, night. **A drawing. He has not rated it, so build nothing fro
 
 - An empty field Scout can answer has the answer standing in it, thin and green on pale green (`#e6f1ea`), with Scout's crest at its edge and no border. His own are ink: bold, black, on gray. In gray scale the two grounds look alike; the weight of the figure and the crest still tell them apart. The kept Forecast suggestions use a dash for "not in the plan yet"; one look for both is a question for the unification.
 - **One press takes it.** On the laptop it is then selected, so typing right after replaces it. On the phone the whole row takes it, and no keyboard jumps up.
-- **Typing replaces it.** Emptied again, the answer stands there again. Ignored, it does nothing.
+- **Typing replaces it.** Ignored, it does nothing.
 - **Where it comes from** stands on the line that says "not set" today, so nothing moves. After it is taken the words stay, in gray.
 - **Enter takes, Tab passes by.** Elsewhere Tab accepts; in a form Tab means "next", and walking down a form would fill it by accident.
 - **Scout's one line** at the foot counts them, holds "Keep 3" and Undo, asks when a figure looks wrong, and listens. With nothing missing it is the kept "Tell Scout what to change".
@@ -26,12 +28,42 @@ December 23, 2026, night. **A drawing. He has not rated it, so build nothing fro
 
 **Recommended: A, in the field.** B (a key beside it) puts twice as much in every row. C (a list of its own) makes him match names to fields.
 
+## Refusing
+
+- **One press, always in sight.** The far end of a suggested field is a × of its own. On the page it is 32 by 36 to press; on the phone 60 by 60, with 12 px before it that belong to neither key and 12 px to the next ×. With the field in focus, Escape or Delete does the same.
+- **Then the field is empty,** plain and ready to type, with the cursor in it on the laptop and no keyboard jumping up on the phone. No question why. Nothing else moves. Undo stands in Scout's line for eight seconds, longer while the pointer or the keyboard is on it.
+- **Emptied by hand is refused too:** a figure typed or kept and then deleted stays empty. In round 1 the answer came back.
+- **The last picking** is not empty without Scout: refused, it stays at Dec 31, and nothing is written.
+- **None of these** stands beside Keep, the same size, and clears every one, also those Keep leaves out. One Undo. With one answer left the two keys name it: "Leave 2026", "Keep 2026".
+- **By voice:** "no", "leave it" for the one she asks about, "none of these" for all. A question asked later is still answered.
+- **It stays refused** on every device. What is remembered: the field, the figure offered, and what it rested on. It may be offered again only as a different figure. The same 4 from another crop is still refused.
+- **Refused twice for the same kind of field,** Scout asks once: "Stop suggesting drip lines?" It asks once only, and what is stopped is listed in Scout's settings to turn on again. No menu in any row.
+
+| Way | For | Against |
+|---|---|---|
+| **A. × in the field (recommended)** | One press for each answer, always in sight | A field for a suggestion must be wide enough: 72 on the page, 160 on the phone |
+| B. "No" and "Keep 2026" open in the row | The largest keys | Two presses for every figure; the rows below move |
+| C. Swipe the row away | Nothing added | Nothing shows it; he gave swiping a 1. Not even an extra: two ways to refuse are one too many |
+
+**The same everywhere** (his to keep; Forecast and Autopilot are only named here, not redrawn):
+
+| Where | The key that refuses | How long it stays refused |
+|---|---|---|
+| An empty figure | ×, or "None of these" | Until what it rests on changes |
+| A figure of his that looks wrong | "Leave 180" | Until he changes that figure |
+| Forecast: a crop for open weeks | "Leave it". "On purpose, hide it" (kept) stays for the open weeks themselves | That crop, those weeks, this season |
+| Autopilot: a week of water, a climate move | "Leave it" | Noted with the week. Back only if the reading gets worse |
+| An alarm: frost, a house too hot, a heater out | None | Until the reading is safe |
+
+"Gets worse" needs a figure for each reading, and those are the engine's to hold, not Scout's.
+
 ## Movement
 
 | What | Length | What it says |
 |---|---|---|
 | An answer arrives | 500 ms, each 30 ms after the last (four in 590) | Scout and its figure ease in together: Scout put this here |
 | He takes it | 450 ms, each 30 ms after the last (three in 510) | Ink spreads softly from Scout's side, thin turns bold, Scout fades: it is yours |
+| He refuses it | 400 ms, each 30 ms after the last | It eases away the way it came |
 | Undo | The same, backward | It is pale again |
 | Typing over | 300 ms; the typed figure is there at once | Scout steps aside |
 | Looks wrong | 500 ms, once | Scout eases in with an orange edge |
@@ -85,6 +117,8 @@ One curve: a critically damped spring, which slows into place and never runs pas
 | A press by accident on the phone | The press must lift where it began; Undo is 56 high in the same place |
 | An old source | The words name it. A guide's page carries its date under "Show sources" |
 | A right figure nagged about | "Leave it" is remembered for that figure |
+| × pressed for the figure, or the figure for the × | They are two parts with a dead strip between on the phone; either way one Undo |
+| An alarm refused by habit | An alarm has no refusing key |
 
 ## When a part is switched off
 
@@ -95,6 +129,10 @@ One curve: a critically damped spring, which slows into place and never runs pas
 | Water and feed | No offer is lost: drip lines stay | "Lets the water be worked out" is not said |
 | Greenhouses | The Greenhouse row, its last picking, the House column | "Scout can fill" counts one less |
 | Seeds | The packet page | |
+
+## Open
+
+His word of 9:31 pm: settings and set-up forms gather their changes, and one green key saves them beside a white Cancel. The new bed is such a form, and that key is not drawn here. What it should do with figures still pale has to be settled: Claude's advice is that they are not saved, and the key says so ("Add bed 13 without a length").
 
 ## Real, made up, not drawn
 
@@ -129,8 +167,9 @@ Google Sheets' Smart Fill page was opened and shows no picture. No pictures of o
 | 4 | The bed card, lines pale in the picture until kept | `card.js`, `bedlines.js` | T2, after round 11 is kept |
 | 5 | The seed count: the year from its order | `seeds.js`, with #1261 | T2 |
 | 6 | Edit layout; the proposed length becomes pencil | `mapedit.js` | T2 |
-| 7 | "Looks wrong" | `gaps.js`, `cropdata.js` | T3 |
-| 8 | A field by voice | `scoutvoice.js`, with #1262 | T2 |
-| 9 | Scout as a part that can be switched off | `features.js` | T2 |
+| 7 | What was refused, saved and joined across devices, and "Stop suggesting" | `gaps.js`, `store.js`, `merge.js`, `planshape.js` | T3, before 2 goes live |
+| 8 | "Looks wrong" | `gaps.js`, `cropdata.js` | T3 |
+| 9 | A field by voice | `scoutvoice.js`, with #1262 | T2 |
+| 10 | Scout as a part that can be switched off | `features.js` | T2 |
 
-`python3 pic.py fields-1-the-idea` and `python3 pic.py fields-2-in-the-app 1.3` make the boards, `python3 build.py` the page, `python3 test.py` presses it (57 checks: mouse, touch, keyboard, reduced motion, 320 to 1707 wide).
+`python3 pic.py fields-1-the-idea` and `python3 pic.py fields-2-in-the-app 1.3` make the boards, `python3 build.py` the page, `python3 test.py` presses it (92 checks: mouse, touch, keyboard, reduced motion, 320 to 1707 wide).
