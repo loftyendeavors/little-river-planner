@@ -52,7 +52,7 @@ Not seen: a city-building game (Civilization's page refused the browser) and Pie
 
 ## What is real, what is made up
 
-- **Real:** the ground (`rating-board-2/pictures/base.webp`), every bed's place and size, 122 plantings of the field gardens, houses and tunnel with their days, plants, pounds and dollars (read December 22 for the phone layout), towers and crates (read December 23 for the Timeline), the variety photos, the 422 plantings on the map.
+- **Real:** the ground (`rating-board-2/pictures/base.webp`), every bed's place and size, 124 plantings of the field gardens, houses and tunnel with their days, plants, pounds and dollars (read December 22 for the phone layout), towers and crates (read December 23 for the Timeline), the variety photos, the 422 plantings on the map.
 - **Before** is not a drawing: the planner itself, run on a copy of his plan put together from those readings (`source/mkplan.py`). The card is the kept one (branch `crop-card-build`), run on the same copy.
 - **Answered by the planner on that copy:** openings, where carrots fit on July 8 and until when a bed is taken, what a move would trade, what fits Front Field Extension, the counts by color, peak 88%. The live plan was not opened, so a change since then is not in it.
 - **Estimated:** where the 32 towers stand (between the two houses, from the Scout film), how the 154 crates are laid out, and which crates hold which crop. The copy counts crate plantings by batch: "Before" says 334 plantings, his plan 422.
