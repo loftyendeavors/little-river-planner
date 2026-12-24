@@ -535,7 +535,7 @@
     requestAnimationFrame(() => {
       const find = q => card && card.querySelector(q);
       if (!why) return find('.card-date, [data-cell="plant"]')?.click();
-      const back = find('[data-hook="card-failed-back"]') || find('[data-hook="card-job-back"][data-job="field"]') || find('[data-hook="card-sow-back"], [data-hook="card-job-back"]');
+      const back = find('.gc-failed .gc-act') || find('.card-work li.done[data-job="field"] .job-tick') || find('.card-sow[data-state="done"] > .btn, .card-work li.done .job-tick');
       if (!back) return null;
       back.scrollIntoView({ block: 'center' });
       return back.focus({ preventScroll: true });
