@@ -1,3 +1,18 @@
+# Review book 1: made, waiting for his answers (December 24, 2026)
+
+**The book:** https://claude.ai/artifact/SdkhRDExjjvt2dG2Er4ABc (id `cf962bde-5d0c-41e9-9b6c-d14d35ed9613`, private to him).
+**Read his answers:** `db_list`, collection `ratings`, one document a page: `a` the key pressed and `word` in words, `t` his note, `q` the small questions, `w` decisions marked wrong, `lines` his own words for Scout's tour (document `tour`). `src/spec.py` holds every page's id and text.
+
+- 54 pages, 53 to answer. Order: the new look (8), what he may have missed (21), questions (13), answered this morning (5), kept last night (6), decisions (1). Questions moved ahead of the answered ones, because he asked for the unanswered first.
+- Every picture was compared with the last push of its own branch: all are the latest. One drawing was missing from the list below and is in the book: delivery days, times and cut-off (`docs/design/delivery-windows/`, on `main`).
+- Faults said on the page itself: Bricolage; a number pad in Crops' prices; eight keys on Autopilot's phone; 5 lb said and 5.75 shown in the tour; lettuce drawn too thin on Crops; no place for pests on Houses & fields; "Save a sheet" needs one sowing day.
+- Checked: saving, closing and reopening in the artifact viewer; 360, 390 and 1707 wide in Chrome. Not tried on a real phone or in Safari.
+- To make it again: `src/seg.py` finds the pictures on each board, `make.py` cuts them, `flat.py` lays the files side by side. They expect `/tmp/bk` and this repository in `/home/claude`; the walk's page comes from `proposals/walk-slide/round-14/build.py`, and `press/tour.html` is the tour's page with two lines added that send his notes to the book.
+
+What follows is the brief it was made from.
+
+---
+
 # The review book: start here (December 24, 2026)
 
 **The job: one book of last night's drawings and decisions for Joshua to go through. No new design in this chat.** His words, 7:15 am: "Next chat I want a polish review book for all decision and drawings made in last night round for approval disapproval or feedback. Before moving onto to next design round. I see you did some good stuff I missed!"
