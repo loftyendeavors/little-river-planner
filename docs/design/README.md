@@ -11,7 +11,7 @@ December 23, 2026, 9:55 pm. All drawings together: branch `design/all-together`.
 | Loose ends, Find, Undo and Redo, short messages, What changed, Features, "?" | the same | Drawn | His word |
 | Scout: her one place, her bar, taking him through the day | `library/scout-guide-2/` | Kept, in two steps (#1277, #1256) | Step 2 after the home page |
 | Scout and Autopilot in every page | `library/rating-board-3/round-3/sa.webp` | **Kept** (9:54 pm) | Built with each page |
-| Scout's tour of the app, live (his word, 9:37 pm) | branch `design/scout-tour-round-1` | Being drawn | His word, then #1296 |
+| Scout's tour of the app, live | branch `design/scout-tour-round-1` | Drawn; the page to press is being finished | His word, then #1296 |
 | Motion, laptop and phone | branch `design/motion-round-1` | Round 1 drawn; round 2 smoother (9:16 pm) | His word |
 | Phone layout and bottom bar | branch `design/phone-layout-round-6` | **Kept** (9:54 pm); not yet tried on his phone | #1128 |
 | Starting: sign-in, no plan yet, and a button that starts an assisted farm set-up with Scout (his word, 9:11 pm: "important eventually") | the walk with Scout is kept (Dec 22, #1162, #1163) | The button and the screens before it not started | After sign-in is kept |
@@ -22,9 +22,9 @@ December 23, 2026, 9:55 pm. All drawings together: branch `design/all-together`.
 | Home page | `library/home-page-4/` | Replaced by Today, kept 9:51 pm | None |
 | Map, with open ground, planting, moving, phone | branch `design/map-board-4`, `round-2` | Round 1 "needs lot of work"; three new concepts drawn, C recommended (the farm, one garden open beside it) | His word |
 | Bed card and crop card | `crop-card/round-10/` (#1192); branch `design/bed-card-round-11` | **Kept**, both (9:49 pm) | #1192, then round 11's states |
-| Drawing the farm: Edit layout, the picture, satellite, scale, making gardens, set-up with Scout | branch `design/farm-drawing-round-1` | Being drawn (his word, 9:32 pm) | His word |
+| Drawing the farm: picture, satellite, scale, gardens, set-up with Scout | branch `design/farm-drawing-round-1` | Drawn | His word |
 | Timeline | `library/rating-board-3/round-3/tl4.webp` | **Kept** (9:54 pm) | #1303 |
-| Successions | branch `design/successions-refresh` (round 9) | **Kept** (9:54 pm), way 1 | #1305 |
+| Successions | branch `design/successions-refresh` | Round 9 "unclear and half baked" (10:01 pm); round 10 being drawn | His word, then #1305 |
 | Forecast, with suggestions | `library/rating-board-3/round-3/fc3.webp` | **Kept** | #1281 |
 | Recorded harvest, buyer demand, "A list to send" (behind Forecast's keys) | none | Not started | With Orders |
 
@@ -33,14 +33,14 @@ December 23, 2026, 9:55 pm. All drawings together: branch `design/all-together`.
 |---|---|---|---|
 | Calendar bar, phone and laptop | `library/rating-board-3/round-3/cal4.webp`, `po-cal.webp` | **Kept** | #1280 |
 | Tasks, whole page, with Home as Today | branch `design/nursery-seeds-tasks-round-1` | **Kept** (9:51 pm) | #1299, after #1280 |
-| Putting off a job | `library/rating-board-3/round-3/pd2.webp` | **Kept** (9:54 pm) | #1304 |
+| Putting off a job | `library/rating-board-3/round-3/pd2.webp` | Good but "still overcomplicated" (10:01 pm); being simplified | #1304 |
 | Nursery, whole page: this week, benches, live trays, supplies, set-up | branch `design/nursery-seeds-tasks-round-1` | **Kept** (9:52 pm) | #1301, its first part by January 11 |
 | Full-screen tray on the phone | `library/rating-board-3/tray/` | **Kept** | Build with the Nursery |
 | Seeds, whole page, and seed orders | branch `design/nursery-seeds-tasks-round-1` | **Kept** (9:52 pm) | #1300, after #1261 and #1282 |
 | Seed count, by hand and by voice | `library/rating-board-3/count/` | **Kept** | #1261, #1262 |
-| The farm walk | branch `design/walk-round-12` | **Kept** (9:54 pm); not yet tried on his phone | #1013 and the walk's issues |
+| The farm walk | branch `design/walk-round-12` | **Approved**; round 13 being drawn: lean and lower, stem size by eye | #1013 and the walk's issues |
 | The chef's way through, orders, chef inbox, invoices | branch `design/chef-and-orders-round-1` | **Kept** (9:54 pm). Nothing changes before December 26 | #1308 |
-| Print-outs: every sheet | branch `design/print-outs-round-1` | Drawn, "great in concept, needs refining to make it more attractive" (9:37 pm); round 2 being drawn | His word |
+| Print-outs: every sheet | branch `design/print-outs-round-1`, `round-2` | **Kept** (10:03 pm) | #1310 |
 
 ## Houses, water, crop health, figures
 | Part | Newest drawing | State | Next |
