@@ -1,0 +1,3 @@
+const SOW=[{"bed":"Front Field North 4","id":"b7","a":134,"h":191,"e":211,"z":218,"lb":21.6},{"bed":"Front Field North 10","id":"b12","a":155,"h":212,"e":232,"z":239,"lb":21.6},{"bed":"Front Field North 11","id":"b13","a":176,"h":233,"e":253,"z":260,"lb":21.6},{"bed":"Front Field South 6","id":"b23","a":197,"h":254,"e":274,"z":281,"lb":21.6},{"bed":"Front Field South 10","id":"b27","a":218,"h":275,"e":295,"z":302,"lb":21.6}];
+// the day each bed is clear for the rest of the year, from the same file
+const CLEAR=[["b4",221],["b5",197],["b6",283],["b7",284],["b8",292],["b9",235],["b10",283],["b11",270],["b12",101],["b13",101],["b14",215],["b15",295],["b16",276],["b17",289],["b23",101],["b26",214],["b27",101]];
