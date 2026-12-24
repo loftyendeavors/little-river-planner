@@ -1,4 +1,4 @@
-# The whole planner redesigned: the night of December 23, 2026 (state, 1:15 am Dec 24)
+# The whole planner redesigned: the night of December 23, 2026 (final state, 1:40 am Dec 24)
 
 Follows `whole-planner-redesign-start-here-2026-12-23.md`. Chat: "Design: the planner redesign, Map look first". He went to bed about 11:14 pm ("keep pushing as far as you can on this") and wrote until 11:51 pm.
 
@@ -14,8 +14,17 @@ Follows `whole-planner-redesign-start-here-2026-12-23.md`. Chat: "Design: the pl
 - **Towers:** 44 ports, changed in his live plan at 11:35 pm (snapshot "Before towers go from 42 to 44 ports"). Issue #1322. Facts: `tower-facts-agrotonomy-2026-12-23.md`.
 All in `docs/PRODUCT.md` (#1316, #1321, and the first-day beds in #1323).
 
+## Everything is in one branch
+`design/all-together`, 07d78dd69a30e518c994843d9e77f8e49f82904f: all of the night's branches merged, with the brief and this note in `docs/design/all-together/night-dec-23/`. Start new work from it.
+
+## Next, once he has answered
+1. Record his pick in `docs/PRODUCT.md`.
+2. Polish what he approved into the picked look: putting off a job, where the ground comes from, making and changing a garden, starting a farm with Scout, then the earlier kept parts (list in `docs/design/all-together/README.md`).
+3. Successions in the way he picks, then the pages missing from the planner to press.
+4. The walk-through with him. Nothing on the chef's own page changes before the Wequassett meeting on Saturday, December 26.
+
 ## Open first
-1. `planner-press-it.html`: one planner to press through in **the mix** (the farm fills the page; the almanac's big figures, cut-out vegetables and season band in lists and drawers). Branch `design/fresh-direction-1`, folder `docs/design/fresh/round-1`. First version: all six pages turn, laptop and phone, checked by Claude at 12:56 am. Second version (picking walk, Orders, Timeline, Map's own movement, Scout, a day's thread) is being made.
+1. `planner-press-it.html`: one planner to press through in **the mix** (the farm fills the page; the almanac's big figures, cut-out vegetables and season band in lists and drawers). Branch `design/fresh-direction-1` 6238c076d06c5da1cbc96704785c8ce93a1ab91c, folder `docs/design/fresh/round-1` (README: real, made up, not in it). Third version, 1:35 am: every page opens on laptop and phone, a day can be walked through and undone; no errors in Chrome; not tried on a real phone or in Safari. Not in it: Autopilot, Feed, Clocks, Equipment, climate history, talking to Scout, Find, Seeds, settings. Weak spots: labels on days with 14 to 25 jobs; large vegetables need his own photos; **the heavy letters are Bricolage, which he once rated 3** (fallback Instrument Sans).
 2. `fresh-1-three.png` (the three directions) and `fresh-2-mix.png`.
 3. `family-1` to `-6`: Nursery, Houses & fields, Crops, Harvest, Timeline, Orders in the mix. Branch `design/family-three-pages`, 83c6d01b906413a6ec5c84275b527ad8cd15242b.
 4. The Map: `map-r3-1` to `-4`. Branch `design/map-look-round-3`, c80bb18071435e972a99d3796994de6e20e356ba.

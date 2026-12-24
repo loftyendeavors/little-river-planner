@@ -1,0 +1,37 @@
+# Map, round 4: start here (December 24, 2026, 7:05 am)
+
+**The job: get the Map right. Nothing else in this chat.** His words, 6:58 am: "Still need serious improvements on map, leaning lowering and harvest. Tower is much improved but needs a polish run. Widgets not back to the drawing board but serious improvement. Next chat, let's [get] the map right."
+
+Look first at `docs/design/map-look/round-4/map-liked-and-refused.png` (branch `design/all-together`).
+
+## Why it keeps missing (Claude's reading, for him to correct)
+1. **Every map picture he liked shows one to four gardens, large, with almost no words and empty beds.** The garden set-up film: a garden is about a quarter of the picture. The first-day card: two thirds. Every whole-farm Map he turned down has some fifteen small gardens (Front Field North is about a sixth of the width), a name on each, and mostly lawn. Round after round copied the color and the bed shape, never the size and the quiet.
+2. **A planted bed has never been judged by itself.** The liked beds are all empty. Crop color, picture, name and date were changed together with ground, letters and layout, so his answer could not say which was wrong.
+3. **Too much was built before one picture was right.** Phone, drawers and movement were made on a look he had not kept.
+4. **The drawing was handed to an agent** although he asked on December 23 (10:47 pm) that Claude itself draw the Map.
+
+## His words that stand
+- Film: "maps are brilliant now, love the video. they still need to look a little better" (10:35 pm); "what I love is whats shown in the map set-up video", "i dont like that grass" (10:41 pm).
+- Beds as on the first-day card (11:51 pm): long, slim, separate, soil between, softly squared, number at the head.
+- "The little round crop images at end of more pill type beds was nice" (11:36 pm). No picture floating on a bed. No candy dots of plants. Not the faded look; "more vibrancy", then "a little too vibrant".
+- The mechanics and movement are good; "drawers are good, motion is good". Keep them for the end.
+- The phone's second round: "wow map on the phone looks nice" (9:15 pm): farm on top, one garden under it, level beds.
+- What it must do better (7:50 pm): crop names easy to read, open ground easy to find, placing and moving crops.
+- "Extremely smooth ... really stunning but very functional" (9:50 pm). "Designs getting stale": look outside first.
+- For print he accepted gardens arranged tidily instead of at their map angles (10:20 pm). Untried on the Map.
+
+## How to work: one still picture at a time, his word after each
+Claude draws it itself. No agents, no page to press, no phone, no movement until step 4. Each board: at most 3 pictures, each at the true size on his laptop (1707 x 842), differing in ONE thing. Beside them always the film and the first-day card. Look at each at full size; if it isn't as good as those two, don't send it.
+1. **One planted garden, large** (Front Field North, July 8, his real crops). Only question: how does a planted bed look? For example full color, a pale bed with a colored head, a real crop texture from above.
+2. **The ground around it.** Only question: what does it lie on?
+3. **The whole farm.** Only question: how do 15 gardens stay large and quiet? Try kinds that differ: true positions with less lawn between; gardens gathered tidily and as large as the screen allows; a small true map as the key beside one or a few large gardens. Names only where they fit; the rest when pointed at.
+4. Then names and open ground, the drawer, movement (the working parts are in `docs/design/map-look/round-3/`), then the phone.
+
+## The mix
+He has not answered whether he keeps the new look (`planner-press-it.html`). Don't assume it; the Map's picture does not depend on it. Ask once, after step 1 is kept.
+
+## After the Map, in this order, each its own chat
+Harvest (serious improvement), lean and lower (serious improvement), widgets (serious improvement, idea stays), towers (polish), then Successions (1, 2 or 3, unanswered) and the questions in `whole-planner-redesign-night-of-2026-12-23.md`.
+
+## Live board
+Method in `whole-planner-redesign-start-here-2026-12-23.md`; bring it back with one line for the Map and its four steps.
