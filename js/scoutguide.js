@@ -9,7 +9,8 @@
  *           lead, ask, again   what she says: whole sentences, for the ear
  *           title, tag, pics() what stands on the screen: a short question, a word or two, and pictures (the owner, Dec 23, 2026:
  *                              "no wordy descriptions and explanations on the scout screen")
- *           yes, no, rows, sig, all    the keys, the rows on the page, what the question is about, and the counts that are all of it
+ *           yes, no, rows, sig     the keys, the rows on the page, and what the question is about
+ *           totals(unit)           the numbers that are all of it: of its trays, sheets, beds, containers or jobs, or with no unit
  *   save()  { said, note, step }              saved, or needed no saving
  *           { warn, facts, ask, title, yes, date }  he has to hear this first; a second yes comes back with `sure`
  *           { refused, note, again }          not saved, and why; again: ask the same question once more
@@ -52,9 +53,9 @@
   const DAY = /\b(?:(?:the )?day before yesterday|yesterday|today|tomorrow|(?:on )?(?:this )?(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b/g;
   const DID = new Set('yes yeah yep i we did do done have ive weve it them that those they its all of the is are got sown sowed potted planted transplanted moved pulled hardened finished up out off already this morning afternoon evening in'.split(' '));
   /**
-   * An answer: { yes, date, all }, { no }, { wait }, { undo }, { stop } or { part }; or null for anything else. Every word after a "yes" has
-   * to be used, as everywhere in Scout: one that is skipped is how "yes, all but the basil" would be saved as all of it. `all` is the
-   * number he put to it ("all ten trays"), for the run to hold against its question.
+   * An answer: { yes, date, all, unit }, { no }, { wait }, { undo }, { stop } or { part }; or null for anything else. Every word after a "yes" has
+   * to be used, as everywhere in Scout: one that is skipped is how "yes, all but the basil" would be saved as all of it. `all` and
+   * `unit` are the number he put to it ("all ten trays"), for the run to hold against its question.
    */
   function read(text) {
     const q = R.norm(text).replace(/^(?:(?:(?:hey )?scout|um+|uh+|oh|well|okay|ok|so|and) )+/, '').replace(/(?: (?:please|scout|thanks|thank you))+$/, '');
@@ -64,11 +65,12 @@
     if (NO.test(q)) return { no: true };
     if (PART.test(q.replace(/\bjust now\b/g, '').replace(new RegExp(`\\ball (?:of )?(?:the )?(?:${NUMBER})\\b`, 'g'), 'all'))) return { part: true };
     if (!YES.test(q)) return null;
-    const said = q.match(new RegExp(`\\ball (?:of )?(?:the )?(${NUMBER})\\b`));
+    const [said, second] = q.matchAll(new RegExp(`\\ball (?:of )?(?:the )?(${NUMBER})(?: (tray|sheet|bed|container|job)s?)?\\b`, 'g'));
+    if (second) return null;
     const rest = q.replace(YES, '').replace(/\bjust now\b/g, '').replace(new RegExp(`\\ball (?:of )?(?:the )?(?:${NUMBER})(?: (?:trays?|sheets?|beds?|containers?|jobs?))?\\b`, 'g'), 'all');
     const date = R.dateOf(rest, true);
     if (date === 'invalid' || (rest.match(DAY) || []).length > 1 || rest.replace(DAY, ' ').split(' ').some(w => w && !DID.has(w))) return null;
-    return { yes: true, date: date || '', ...(said ? { all: COUNT[said[1]] || +said[1] } : {}) };
+    return { yes: true, date: date || '', ...(said ? { all: COUNT[said[1]] || +said[1], unit: said[2] || '' } : {}) };
   }
 
   // ── the card ──
@@ -109,8 +111,8 @@
     el.art = h('div.sg-art', { hidden: true });
     el.lead = h('p.sg-lead', { dataset: { hook: 'guide-lead' } });
     el.ask = h('p.sg-ask', { dataset: { hook: 'guide-ask' } });
-    el.no = h('button.btn.sg-key', { type: 'button', dataset: { hook: 'guide-no' }, onclick: press(e => key(e, { no: true })) });
-    el.yes = h('button.btn.primary.sg-key', { type: 'button', dataset: { hook: 'guide-yes' }, onclick: press(e => key(e, { yes: true, date: '' })) });
+    el.no = h('button.btn.sg-key', { type: 'button', dataset: { hook: 'guide-no' }, onkeydown: held, onclick: press(e => key(e, { no: true })) });
+    el.yes = h('button.btn.primary.sg-key', { type: 'button', dataset: { hook: 'guide-yes' }, onkeydown: held, onclick: press(e => key(e, { yes: true, date: '' })) });
     el.heard = h('p.sg-heard', { hidden: true, dataset: { hook: 'guide-heard' } });
     el.name = h('small');
     el.wait = h('div.sg-wait', { hidden: true, dataset: { hook: 'guide-wait' } }, crest(), h('div', h('b', 'I’ll wait here'), el.name),
@@ -196,6 +198,8 @@
       el.box.dataset.ready = 'yes';
     }, 600);
   }
+  // Enter held down presses a key again and again, long after the 600 ms
+  const held = e => e.repeat && e.preventDefault();
   const key = (e, a) => (run && (run.over || (!run.fresh && !(e.detail > 1)))) && answer(a, true);
   /** Ask the question that is up. `lead` is what she says before it, `note` the word or two of it that the screen needs. */
   function put(lead, note) {
@@ -293,8 +297,6 @@
     run.busy = false;
     put(join(said, first, place, view.lead), note);
   }
-  /** A number that stands under one of the pictures: "5 trays", "13 varieties". */
-  const shown = n => [...(run.pics?.querySelectorAll('.sg-cap > *') || [])].some(x => x.textContent.startsWith(n + ' '));
   function answer(a, pressed) {
     if (!run || run.over || run.mode === 'paused') return run && run.over ? close() : undefined;
     const { q } = run, asked = run.asked || pressed;
@@ -302,7 +304,7 @@
     if (!a) return miss();
     if (a.undo) return undo();
     if (a.stop) return finish('', true);
-    if (a.all && !(run.view.all || []).includes(a.all) && !shown(a.all)) a = { part: true };   // "all ten trays", of twelve
+    if (a.all && !(run.view.totals?.(a.unit) || []).includes(a.all)) a = { part: true };   // "all ten trays", of twelve
     if (a.wait) return pause('Okay, I’ll wait here. Press Go on when you’re ready.');
     if (a.no || a.part) {
       const also = q.later ? q.later() : [];
@@ -465,7 +467,9 @@
   const itemKey = i => i.id + '|' + i.kind;
   const LATE_AT_ONCE = 10;
 
-  /** What a question is about: `it` for the ear, in words that make sense without the screen; `short` for the screen, beside the pictures. */
+  const cratesOf = ts => (ts.every(t => t.line.containers > 0) ? ts.reduce((n, t) => n + t.line.containers, 0) : 0);
+
+  /** What a question is about: `it` for the ear, in words that make sense without the screen; `short` for the screen, beside the pictures; `says` the number in it. */
   function about(ts) {
     const act = actOf(ts[0]), crops = new Map();
     for (const t of ts) crops.set(cropOf(t), [...(crops.get(cropOf(t)) || []), t]);
@@ -475,17 +479,27 @@
       const name = (v && !v.toLowerCase().includes(crop.toLowerCase()) ? v + ' ' + crop : v || crop) + plants;
       const b = l.batch, n = t.sow && t.id !== 'direct' && !l.group && t.state === 'open' ? Math.ceil(t.id === 'live' ? l.trays : (b && b.trays) || 0) : 0;
       const what = t.id === 'rockwool' ? 'sheet' : 'tray';
-      return { it: n > 1 ? `the ${n} ${what}s of ${name}` : n === 1 ? `the ${what} of ${name}` : `the ${name}`, short: `the ${crop}${plants}` };
+      return { it: n > 1 ? `the ${n} ${what}s of ${name}` : n === 1 ? `the ${what} of ${name}` : `the ${name}`, short: `the ${crop}${plants}`, says: n ? [n] : [], unit: what };
     }
-    const crates = ts.every(t => t.line.containers > 0) ? ts.reduce((n, t) => n + t.line.containers, 0) : 0;
+    const crates = cratesOf(ts), says = [ts.length];
     const each = ([crop, list]) => (list.length === 1 ? `the ${crop}${plants}` : list.length === 2 ? `both kinds of ${crop}` : `all ${list.length} kinds of ${crop}`);
     const named = [...crops];
-    if (named.length <= 2) return { it: named.map(each).join(' and '), short: named.length === 1 ? (ts.length === 2 ? 'both' : `all ${ts.length}`) : named.map(([crop]) => `the ${crop}`).join(' and ') };
+    if (named.length <= 2) return { says, it: named.map(each).join(' and '), short: named.length === 1 ? (ts.length === 2 ? 'both' : `all ${ts.length}`) : named.map(([crop]) => `the ${crop}`).join(' and ') };
     const some = named.slice(0, 3).map(([crop]) => crop), more = named.length - some.length;
     return {
-      it: crates ? `all ${crates} containers` : `all ${ts.length} kinds`, short: `all ${crates || ts.length}`,
+      says: crates ? [crates] : says, it: crates ? `all ${crates} containers` : `all ${ts.length} kinds`, short: `all ${crates || ts.length}`,
       list: cap(more ? `${some.join(', ')} and ${more} more crop${more === 1 ? '' : 's'}.` : `${some.slice(0, -1).join(', ')} and ${some.at(-1)}.`)
     };
+  }
+  /** The number that is all of these jobs, by what he counted: none where they are not all of that kind, so "all ten trays" can't stand for a pot. */
+  function totals(ts, unit, { says, unit: named }) {
+    if (!unit) return says;
+    if (unit === 'job') return [ts.length];
+    if (unit === 'container') return [cratesOf(ts)];
+    if (unit === 'bed') return ts.every(t => t.half === 'field') ? [new Set(ts.flatMap(t => t.line.open.map(m => m.r.b.id))).size] : [];
+    if (named) return named === unit ? says : [];        // one sowing: the number she said
+    const filled = keys => root.LRFTrayMapView.traysFor(keys, 0), got = ts.every(t => filled([t.key])?.sheets === (unit === 'sheet')) && filled(ts.map(t => t.key));
+    return got ? [got.n] : [];
   }
   const isOpen = t => (t.state === 'open' || t.state === 'part') && t.items().length;
   const dueNow = now => S.tasks().filter(t => isOpen(t) && !t.before && t.due <= now);
@@ -534,13 +548,13 @@
         const done = items.every(i => ticked(eng.planting(i.id), i.kind));
         return { gone: true, done, said: done ? 'That one’s ticked already.' : '', note: done ? 'Already ticked' : '' };
       }
-      const { it, short, list } = about(ts), act = ACTS[actOf(ts[0])], due = ts[0].due, ask = act.ask.replace('{it}', it).replace('{in}', ts[0].half === 'field' ? ` in ${placeOf(ts[0])}` : '');
+      const what = about(ts), { it, short, list } = what, act = ACTS[actOf(ts[0])], due = ts[0].due, ask = act.ask.replace('{it}', it).replace('{in}', ts[0].half === 'field' ? ` in ${placeOf(ts[0])}` : '');
       const late = E.dayDiff(E.s2d(now), E.s2d(due)), counts = t => (t.line.members || []).map(m => [m.p.id, m.r.b.id, m.r.plants, m.r.len]);
       return {
         lead: join(due < now ? `${ts.length > 1 ? 'These were' : 'This was'} planned for ${dayName(due, now)}.` : '', list),
         ask, again: act.again, yes: act.yes, no: 'Not yet',
         title: act.ask.replace('{it}', short).replace('{in}', ''), tag: late > 0 ? `${late} day${late === 1 ? '' : 's'} late` : '', pics: () => root.LRFScoutPics.of(ts),
-        all: [ts.length, ...(ask.match(/\d+/g) || []).map(Number)], rows: ts.map(t => t.key),
+        totals: unit => totals(ts, unit, what), rows: ts.map(t => t.key),
         // all that the question says or stands for: an amount, a day or a bed changed under it makes it another question
         sig: JSON.stringify([ask, ts.map(t => [t.key, t.due, t.line.amount, t.items().map(itemKey), counts(t)])])
       };
