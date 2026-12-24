@@ -1,5 +1,7 @@
 # Scout film, third cut: the real app (Dec 23, 2026)
 
+**Shelved Dec 23, 8:49 pm.** His words: "tihs is awful im sorry, lets shelve for now mark as inactive". He did not say what was wrong; ask that first if he comes back to it. The second cut (`../second-cut/`) is the last one he liked.
+
 **Not for merging.** The film to share with friends, 1:45, on Joshua's own plan, with the tools that made it. Not a design to build from.
 
 ## His words
