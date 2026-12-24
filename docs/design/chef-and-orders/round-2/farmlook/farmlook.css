@@ -1,0 +1,3 @@
+/* The farm's colors, 'fresh', a step calmer (his word, 11:36 pm: "A little too vibrant"). Same values as look.js and land.js */
+:root{--soil:#d0b184;--soil-edge:#fff;--bed:#fdfefc;--bed-rest:#e0cba7;--bed-num:#3c4c44;--open-ink:#1f6b41;--open-on:#2c8453;--house:#e7ede7;--ground:#d3e2c7;--woods:#a9c5a4;--lawn:#c2d9ae;--path:#f9f7ec;--water:#94cbdd;
+--leaf-grow:#dae9c3;--leaf-pick:#92bd69;--leaf-ink:#1f3510;--straw-grow:#f9ebc1;--straw-pick:#e9c055;--straw-ink:#453005;--clay-grow:#f9ddcc;--clay-pick:#e58e6d;--clay-ink:#4d1b0b;--plum-grow:#e5d8ec;--plum-pick:#a889ba;--plum-ink:#2e1740;--rose-grow:#fadce1;--rose-pick:#e69ba6;--rose-ink:#521526;}
