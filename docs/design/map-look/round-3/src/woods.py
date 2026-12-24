@@ -21,16 +21,16 @@ def path(a,sig,small,eps):
         out.append(d+'Z')
     return ''.join(out)
 big=[t for t in T if t[2]>8]
-m=disc(T,1.06);m=cv2.morphologyEx(m,cv2.MORPH_CLOSE,el(15*K));m=cv2.morphologyEx(m,cv2.MORPH_OPEN,el(7*K))
+m=disc(T,1.06);m=cv2.morphologyEx(m,cv2.MORPH_CLOSE,el(34*K));m=cv2.morphologyEx(m,cv2.MORPH_OPEN,el(7*K))
 # roads, paths, gardens and buildings stay clear
 cl=np.zeros_like(m)
 for x0,y0,x1,y1 in [(0,166,226,400),(0,398,286,596),(453,60,850,180),(453,180,870,470),(870,200,1062,470),(806,470,1074,700),(1000,235,1104,430)]:cl[(y0+P)*K:(y1+P)*K,(x0+P)*K:(x1+P)*K]=255
-cl=cv2.GaussianBlur(cl.astype(np.float32),(0,0),7*K)>127;m[cl]=0;m=(cv2.GaussianBlur(cv2.morphologyEx(m,cv2.MORPH_OPEN,el(6*K)).astype(np.float32),(0,0),2.4*K)>127).astype(np.uint8)*255;m=edge(m)
+cl=cv2.GaussianBlur(cl.astype(np.float32),(0,0),7*K)>127;m[cl]=0;m=(cv2.GaussianBlur(cv2.morphologyEx(m,cv2.MORPH_OPEN,el(6*K)).astype(np.float32),(0,0),9*K)>127).astype(np.uint8)*255;m=edge(m)
 cv2.ellipse(m,(int((170+P)*K),int((682+P)*K)),(80*K,34*K),0,0,360,255,-1);m=(cv2.GaussianBlur(m.astype(np.float32),(0,0),3*K)>127).astype(np.uint8)*255
 n,lb,st,_=cv2.connectedComponentsWithStats(255-m)
 for i in range(1,n):
-    if st[i,4]<9000*K*K:m[lb==i]=255
+    if st[i,4]<26000*K*K:m[lb==i]=255
 i1=cv2.erode(m,el(9*K));i1=(cv2.GaussianBlur(i1.astype(np.float32),(0,0),9*K)>118).astype(np.uint8)*255  # the crown of the wood, lighter, well inside its edge
 i3=cv2.erode(m,el(24*K));i3=(cv2.GaussianBlur(i3.astype(np.float32),(0,0),14*K)>112).astype(np.uint8)*255
-o={'edge':path(m,1.7,260,3.2),'mid':path(edge(i1),5,500,8),'deep':path(edge(i3),8,900,12)}
+o={'edge':path(m,5,1500,14),'mid':path(edge(i1),9,2500,16),'deep':path(edge(i3),8,900,12)}
 open('woods.js','w').write('const WOODS='+json.dumps(o)+';\n');print({k:len(v) for k,v in o.items()})
