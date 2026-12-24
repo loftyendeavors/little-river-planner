@@ -1,0 +1,11 @@
+// One bed, one word: the question decides which. v: the variety; d: its next date; s: what follows, the next crop or open ground; r: projected revenue a foot; u: how much of the season it is planted.
+// Revenue and use are the planner's own figures (money.js: his plan, December 23).
+const ASK=[['v','Variety','What is in it'],['d','Next date','First or last pick'],['s','What follows','Next crop, or open'],['r','Projected revenue','The season, a bed foot'],['u','In use','Share of the season']];
+// one green for money and use, without steps: the more, the deeper, so two beds are only alike when their figures are. Money by its square root, or a few beds under glass would leave all others pale. On the deepest the words turn white
+const RAMP=[[0,'#f4f5f0'],[.14,'#dfeee1'],[.34,'#c0e0c8'],[.56,'#97c9a7'],[.8,'#64a97f'],[.9,'#38875e'],[1,'#236943']],ramp=t=>{t=Math.max(0,Math.min(1,t));let i=1;while(RAMP[i][0]<t)i++;const[a,A]=RAMP[i-1],[b,B]=RAMP[i],c=LOOK.mix(A,B,(t-a)/(b-a)),d=LOOK.mix(c,'#1d5a3a',.10);return{a:c,b:d,m:d,d:d,ink:t>.885?'#ffffff':t>.66?'#06180f':'#1c3a2a'}};
+const revOf=id=>REV[id]||[0,0],useOf=id=>USE[id]||0,REVMAX=Math.max(...Object.values(REV).map(v=>v[0])),PLMAX=Math.max(...Object.values(TWR).map(v=>v[0])),toneR=v=>ramp(Math.sqrt(v/REVMAX)),toneP=v=>ramp(Math.sqrt(v/PLMAX)),toneU=v=>ramp(v/100);
+const usd=n=>'$'+Math.round(n).toLocaleString('en-US'),sumR=g=>GB[g].reduce((n,b)=>n+revOf(b.id)[1],0),avgU=L=>{const f=L.reduce((n,b)=>n+b.fl,0);return Math.round(L.reduce((n,b)=>n+useOf(b.id)*b.fl,0)/f)};
+const askable=g=>g<17,crateR=()=>Object.values(CRR).reduce((n,v)=>n+v,0),towerR=()=>Object.values(TWR).reduce((n,v)=>n+v[0],0),farmR=()=>BED.filter(b=>askable(b.g)).reduce((n,b)=>n+revOf(b.id)[1],0)+crateR()+towerR(),farmU=()=>avgU(BED.filter(b=>askable(b.g)));
+// what happens in the seven days from D: planting, first pick, last pick
+const WEEKW={h:'Pick',e:'Last pick',a:'Plant'},weekOf=D=>{const out=new Map(),put=(id,k,d,p)=>{const o=out.get(id);if(!o||d<o.d)out.set(id,{k,d,p,more:o?(o.more||0)+1:0});else o.more++};PLA.forEach(p=>{if(BY[p.b].g>16)return;if(p.a>=D&&p.a<=D+6)put(p.b,'a',p.a,p);if(p.a<=D&&p.h>=D&&p.h<=D+6)put(p.b,'h',p.h,p);if(p.a<=D&&p.e>=D&&p.e<=D+6&&p.e<360)put(p.b,'e',p.e,p)});return out};
+const weekWord=o=>o.k=='a'?`${LOOK.nmOf(o.p.c)}, ${dt(o.d)}`:`${WEEKW[o.k]} ${dt(o.d)}`;

@@ -1,0 +1,3 @@
+// One crop set into one bed on one day, asked of the planner's own engine (js/engine.js): when it would be picked, or null when it can't be. Used by the page and by plan.cjs
+const isoOf=d=>new Date(Date.UTC(2027,0,1)+d*864e5).toISOString().slice(0,10),FROST=304;
+const fitIn=(eng,E,bedId,x,d,field)=>{let f;try{f=eng.fit({...x,bedId,date:isoOf(d)})}catch(e){return null}const r=f.r;if(!f.ok||!r||!r.first||!r.last)return null;const n=t=>Math.round((Date.parse(E.d2s(t))-Date.UTC(2027,0,1))/864e5),h=n(r.first),e=n(r.last);if(e<h||h>(field?FROST:357))return null;return{h,e:Math.min(e,364),s:r.sow?n(r.sow):d,r}};

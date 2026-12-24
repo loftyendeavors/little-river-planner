@@ -1,0 +1,40 @@
+// Pointing at a bed, and picking it. Every bed has a picture of its own, made while nobody looks, that lies hidden exactly over the bed. Pointed at, it rises at once; the beds of the same variety rise after it, the nearest first. Only place, size and opacity move, so nothing is drawn under the hand.
+// 1, recommended, "Sunlight": the farm steps into shade and these beds stay in the sun. 2 "Lift": no shade; the bed leans toward the hand and a ring runs out to its kin. 3 "Vine": a line grows from bed to bed.
+let POINT=1;
+class Glow{
+ // host: where the pictures lie. o.at(id): the bed's box there; o.pic(id): [canvas, pad]; o.key(id): what the picture shows; o.shade: the shade's box, or null for all of the host
+ constructor(host,o){this.o=o;this.e=frag(`<div class="glo"><i class="shade"></i><svg class="vine"></svg></div>`);this.sh=this.e.firstChild;this.vn=this.e.children[1];if(o.shade)this.sh.style.cssText=`left:${o.shade[0]}px;top:${o.shade[1]}px;width:${o.shade[2]}px;height:${o.shade[3]}px;border-radius:16px`;host.prepend(this.e);this.L=new Map();this.on=null;this.kin=[];this.ss=new Sp({o:0},[[this.sh,v=>({opacity:''+r3(cl(v.o))})]])}
+ // a bed's own picture, made once for what it shows
+ item(id){let i=this.L.get(id);if(!i){const e=frag('<div class="lf"><b></b><div class="lp"></div><u></u><s><i></i></s></div>');this.e.append(e);i={e,k:'',s:null,sh:e.children[0],p:e.children[1],r:e.children[2],g:e.children[3]};i.s=new Sp({k:0,r:0,a:0,b:0},[[e,v=>({transform:`translate3d(${i.x||0}px,${r3((i.y||0)-v.k*(i.m||4))}px,0)`+(v.a||v.b?` perspective(900px) rotateX(${r3(v.a)}deg) rotateY(${r3(v.b)}deg)`:'')+` scale(${r5(1+v.k*(i.z||.05))})`,opacity:v.k<.004&&v.r<.004?'0':''+r3(cl(v.k*7+v.r*7))})],[i.sh,v=>({opacity:''+r3(cl(v.k))})],[i.r,v=>({opacity:''+r3(cl(v.r))})]]);this.L.set(id,i)}
+  const k=this.o.key(id);if(i.k!=k){i.k=k;const q=this.o.at(id),[c,P]=this.o.pic(id);i.x=q[0];i.y=q[1];const w=q[2],h=q[3];i.e.style.width=w+'px';i.e.style.height=h+'px';i.p.textContent='';if(c){c.style.cssText=`left:${-P}px;top:${-P}px;width:${w+2*P}px;height:${h+2*P}px`;i.p.append(c)}i.s.halt();i.s.show(i.s.v);i.lv=w>h}return i}
+ warm(ids){const L=[...ids],n=this.wn=(this.wn||0)+1,f=()=>{if(this.wn!=n||!this.e.isConnected)return;const t=performance.now();while(L.length&&performance.now()-t<5)this.item(L.shift());if(L.length)(window.requestIdleCallback||setTimeout)(f,{timeout:900})};(window.requestIdleCallback||setTimeout)(f,{timeout:900})}
+ // point at a bed (or at none). kin: the beds of the same variety. pick: it is chosen, and stays up
+ to(id,kin=[],o={}){if(this.on==id&&this.pk==!!o.pick)return;const was=this.on,old=this.kin;this.on=id;this.kin=kin;this.pk=!!o.pick;drop(this.t);const S=new Set([id,...kin]);[was,...old].forEach(i=>{if(i==null||S.has(i))return;const x=this.L.get(i);x&&x.s.go({k:0,r:0,a:0,b:0},{d:.3})});this.vine(null);
+  if(id==null){this.t=later(70,()=>{if(this.on==null)this.ss.go({o:0},{d:.42})});return}
+  const x=this.item(id),two=POINT==2;x.e.style.zIndex=3;x.m=two?6:4;x.z=two?.075:.055;x.s.go({k:1,r:1},{d:o.pick?.26:.2});if(!o.quiet){x.g.classList.remove('go');if(!RM)later(30,()=>{if(this.on==id){x.g.classList.toggle('lv',x.lv);x.g.classList.add('go')}})}
+  const c=this.mid(id),K=kin.map(i=>{const m=this.mid(i);return[i,Math.hypot(m[0]-c[0],m[1]-c[1]),m]}).sort((a,b)=>a[1]-b[1]),far=Math.max(1,...K.map(k=>k[1]));
+  const rest=()=>{if(this.on!=id)return;if(POINT==1||o.pick)this.ss.go({o:1},{d:.45});if(POINT==3)this.vine(id,K);K.forEach(([i,d],n)=>{const y=this.item(i);y.e.style.zIndex=2;y.m=2;y.z=two?0:.03;const wait=POINT==3?160+n*110:40+d/far*260;if(two){y.s.go({k:.02,r:1},{d:.3,w:wait})}else y.s.go({k:1,r:.75},{d:.42,w:wait})});if(two&&K.length)this.wave(c,far)};
+  if(o.pick||this.ss.v.o>0||RM)rest();else this.t=later(POINT==2?20:80,rest)}
+ mid(id){const q=this.o.at(id);return[q[0]+q[2]/2,q[1]+q[3]/2]}
+ // it leans toward the hand (2)
+ lean(p){if(POINT!=2||this.on==null||RM)return;const q=this.o.at(this.on),x=this.L.get(this.on);if(!x)return;x.s.go({k:1,r:1,a:cl((q[1]+q[3]/2-p[1])/q[3],-.5,.5)*16,b:cl((p[0]-q[0]-q[2]/2)/q[2],-.5,.5)*(q[2]>q[3]?16:26)},{d:.3})}
+ wave(c,far){const e=frag('<i class="wave"></i>');e.style.cssText=`left:${c[0]}px;top:${c[1]}px`;this.e.append(e);const R=far/50+1;e.animate([{transform:'translate(-50%,-50%) scale(.2)',opacity:.55},{transform:`translate(-50%,-50%) scale(${R})`,opacity:0}],{duration:560,easing:'cubic-bezier(.2,.6,.3,1)',fill:'forwards'}).finished.then(()=>e.remove(),()=>e.remove())}
+ vine(id,K){const v=this.vn;if(id==null){v.innerHTML='';return}if(!K.length)return;let a=this.mid(id);const seen=[];v.innerHTML=K.map(([i,d,m],n)=>{const P=[this.mid(id),...seen].sort((p,q)=>Math.hypot(p[0]-m[0],p[1]-m[1])-Math.hypot(q[0]-m[0],q[1]-m[1]))[0];seen.push(m);const dx=m[0]-P[0],dy=m[1]-P[1],b=Math.min(46,Math.hypot(dx,dy)*.22),L=Math.hypot(dx,dy)||1,cx=(P[0]+m[0])/2-dy/L*b,cy=(P[1]+m[1])/2+dx/L*b;return`<path pathLength="1" style="animation-delay:${80+n*110}ms" d="M${P[0]} ${P[1]}Q${cx} ${cy} ${m[0]} ${m[1]}"/>`}).join('')}
+ // new days, other questions: the hidden pictures are out of date
+ stale(ids){this.L.forEach(i=>{if(i.s.v.k<.01)i.k=''});if(ids)this.warm(ids)}
+ // a crop has gone in: its green runs along the bed from the picture to the number
+ fill(id){const x=this.item(id);if(RM||!x.p.firstChild)return;x.e.style.zIndex=4;x.s.go({k:1,r:0},{d:.24});x.p.animate(x.lv?[{clipPath:'inset(-30px 100% -30px -30px)'},{clipPath:'inset(-30px -30px -30px -30px)'}]:[{clipPath:'inset(100% -30px -30px -30px)'},{clipPath:'inset(-30px -30px -30px -30px)'}],{duration:620*SLOW,easing:'cubic-bezier(.3,.1,.1,1)'});x.g.classList.remove('go');later(120,()=>{x.g.classList.toggle('lv',x.lv);x.g.classList.add('go')});later(900,()=>{if(this.on!=id)x.s.go({k:0,r:0},{d:.45})})}
+ gone(){this.wn=0;this.e.remove()}
+}
+// one bed drawn by itself, at the size it has now
+const bedPic=(q,dpr,draw)=>{const P=6,c=document.createElement('canvas');c.width=Math.ceil((q[2]+2*P)*dpr);c.height=Math.ceil((q[3]+2*P)*dpr);const x=c.getContext('2d',{willReadFrequently:true});x.scale(c.width/(q[2]+2*P),c.height/(q[3]+2*P));LOOK.setPhoto(k=>PHB[k]);draw(x,[P,P,q[2],q[3]]);return[c,P]};
+const kinOf=(id,D,g)=>{const p=plantsAt(id,D)[0],v=p&&LOOK.vOf(p);return p?BED.filter(b=>(g==null?b.g<17:b.g==g)&&b.id!=id&&plantsAt(b.id,D).some(q=>q.c==p.c&&LOOK.vOf(q)==v)).map(b=>b.id):[]};
+Object.assign(Desk.prototype,{
+ // ---- on the farm
+ glowF(){if(this.gl)return this.gl;const V=this.V,O=()=>({S:V.s,D:this.d,ask:V.ask,dpr:V.dpr}),sp={};const spec=g=>{const k=g+'|'+V.state(g)+V.s.toFixed(4);if(sp.k!=k){const o=O();sp.k=k;sp.G={...specOf(g,o),z:zOf(g,o)}}return sp.G};
+  return this.gl=new Glow(this.q('.ovl'),{at:id=>V.rectOf(BY[id]),key:id=>{const q=V.rectOf(BY[id]);return this.d+V.ask+q.map(v=>v.toFixed(1)).join()+plantsAt(id,this.d).map(p=>PLA.indexOf(p)+'.'+p.h).join()},pic:id=>{const q=V.rectOf(BY[id]);return bedPic(q,V.dpr,(x,b)=>LOOK.one(x,spec(BY[id].g),id,b))}})},
+ warmF(){if(this.ph||this.V.playing)return;const g=this.glowF();g.stale(this.V.s<this.V.home().s*1.06&&!this.mode&&!this.sh?BED.filter(b=>b.g<17&&SHOW(b.g)).map(b=>b.id):null)},
+ // ---- in an open garden
+ glowS(S){if(S.L.rows||S.g>16)return null;if(S.gl)return S.gl;const V=this.V,sp={},spec=()=>{const k=V.state(S.g)+V.ask;if(sp.k!=k){sp.k=k;sp.G=specOf(S.g,{S:1,D:this.d,next:1,ask:V.ask,lit:V.lit,show:V.show,not:V.not,say:V.say})}return sp.G};
+  return S.gl=new Glow($('.obs',S.e),{shade:[0,0,S.L.w,S.L.h],at:id=>S.L.Q.get(id),key:id=>this.d+V.ask+plantsAt(id,this.d).map(p=>PLA.indexOf(p)+'.'+p.h+'.'+p.e).join()+(V.lit?1:0),pic:id=>bedPic(S.L.Q.get(id),V.dpr,(x,q)=>{const b=spec().beds.find(b=>b.id==id);b&&LOOK.bed(x,q,{...b,on:0,lit:0,dim:0,lv:!!S.L.lv,up:!S.L.lv,nonum:!!S.L.lv||!!S.L.beside})})})},
+ hoverS(S,id){if(this.mode||S!=this.sh||!S.ok)return;const G=this.glowS(S);if(!G)return;if(id==null&&this.V.bed&&S.L.Q.has(this.V.bed))id=this.V.bed;const pk=id!=null&&id==this.V.bed;G.to(id,id==null?[]:kinOf(id,this.d,S.g),{pick:pk,quiet:pk})}});
