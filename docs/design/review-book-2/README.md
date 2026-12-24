@@ -1,6 +1,6 @@
 # Review book 2: the 32 boards of December 24, 2026
 
-**State: sent to him December 24, about 1:05 pm. Not answered yet.**
+**State: answered December 24, 1:09 to 1:16 pm; word for word in `answers.md`.** The second round, drawn from `../parts/`, is listed in the project note `design-round-2-start-here-2026-12-24.md`.
 
 **The book:** https://claude.ai/artifact/Vei8YGMkuV5uV7ARRR2zye (id `e803bfcd-0ec5-4425-81ad-a906a501d701`, private to him). One page a board, numbered as in the project note `other-pages-start-here-2026-12-24.md`.
 **Read his answers:** `db_list`, collection `ratings`, one document a page: `n` the board's number, `word` the key (Keep, Change, No), `t` his note, `q` the small questions by their short names. `src/spec.py` holds every page's id, text and questions.

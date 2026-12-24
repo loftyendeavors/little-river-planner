@@ -1,0 +1,45 @@
+//use ../../forecast-crops/round-1/data.js
+//use ../../today-widgets/round-1/data.js
+//use ../../chef-and-orders/round-3-harvest/gardens.js
+//use plot.js
+//use today-page.js
+//use crops-page.js
+// Four screens. Every card comes from the page's own code; here is only which cards a screen shows, and where.
+const wide=(h,n)=>h.replace(/grid-column:span \d+/,`grid-column:span ${n}`),lapAt=(h,w,hh,c,p)=>`<div class="${c}">${h.replace('class="lap" style="',`class="lap ${p}" style="width:${w}px;height:${hh}px;`)}</div>`;
+const T=TODAY,Q=CROPS;
+// ---- tablet ----
+const small=h=>h.replace(`${ico('undo',20)}Undo`,ico('undo',20));
+const tToday=lapAt(small(lap('Today',T.top_('Thursday, July 8',0,k('Record harvest','w','harvest')+k('','sq w','more')+k('','sq w','l')+k('Today','w')+k('','sq w','r'))+T.WKJ,`<div class="col" style="grid-column:span 7">${T.SAY}${T.work(T.TOTS.replace('plants to set out','to set out'),T.JOBS,'24px 1fr 96px 160px 24px')}</div>`+wide(T.W.house(),5))),1194,834,'tb','day');
+const TW=640,tRows=Q.R.slice(0,13).map(r=>{const q=Q.ENDS.includes(r.n),ask=q?'When does picking end?':r.n=='Dahlia'?'No nursery days':'';return[name(r.ph,r.n,ask?`<span class="ho">${ask}</span>`:''),r.k[12]?fig(n0(r.k[12]),r.u,'gr'):'<span class="r mu">none</span>',`<div style="position:relative">${season(r.k,{w:TW,start:101,kind:Q.K[r.g]})}${q?`<i class="at" style="right:${TW-mx(TW,90,365)('Nov 25')}px">${Q.pill('Nov 25')}</i>`:''}</div>`,`<span class="r"><b>${usd(r.w)}</b></span>`]});
+const tCrops=lapAt(small(lap('Crops',head('Crops',{tabs:['Every crop','One figure','Seed'],mid:Q.totals,keys:k('Confirm 39 prices','w')+k('','sq w','more')}),`<article class="cd" data-runs style="grid-column:span 12;padding:8px 16px 0;overflow:hidden;gap:0"><div style="position:relative"><div style="position:absolute;left:386px;top:8px">${months(TW,48*13+32,{today:Q.today})}</div><div style="position:relative">${list({cols:`240px 114px ${TW}px 1fr`,heads:['Crop','>This week','','>Revenue'],rows:tRows})}</div></div></article>`)),1194,834,'tb','crp');
+// ---- the large screen ----
+const big=h=>h.replace(`<a>${ico('find',20)}Find</a>`,`<a class="fbox">${ico('find',20)}Find a crop, bed or page</a>`);
+const strip=()=>`<div class="wk">${places('x',[5,6,7,8,9,10,11,12,13,14,15,16,17,18].map((n,i)=>[`${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'][i%7]} ${n}`,{6:'<em class="ho">2 late</em>',8:'<em>8 jobs</em>',12:'<em>2 jobs</em>',13:'<em>2 jobs</em>',15:'<em>3 jobs</em>',17:'<em>1 job</em>'}[n]||''])).replace(/<a class="">/g,(()=>{let i=4;return()=>{const n=++i;return`<a class="${n==8?'on':[6,12,13,15,17].includes(n)?'has':''}">`}})())}</div>`;
+const nx=(d,p,t,s,n,u)=>[`<b>${d}</b>`,name(p,t,s,36),fig(n,u),ico('more',20,C.mut,3)];
+const NEXT=[nx('Mon 12','dragon','Sow bush beans','Pool Garden 4 to 6',3,'beds'),nx('Mon 12','napa','Sow Mini Napa cabbage','For Berry Patch 2',2,'trays'),nx('Tue 13','renee','Set out basil','Tower Row 2',42,'plants'),nx('Tue 13','renee','Sow basil','Tower Row 2',1,'sheet'),nx('Thu 15','salanova','Pick Salanova','Tower Row 1, towers 1 to 7',308,'heads'),nx('Thu 15','salanova','Set out Salanova','Tower Row 1',294,'plants'),nx('Sat 17','goldstar','Sow carrots','Pool Garden 8 to 10',3,'beds')];
+const next=()=>card({t:'Next',s:'July 12 to 17',w:6,body:`<div class="jobs">${list({cols:'72px 1fr 110px 24px',rows:NEXT,h:44})}</div>`});
+const FN={1:'gatsbi',2:'snap',3:'quirk',4:'dragon',5:'tropea',6:'tropea',7:'tropea',8:'shallot',9:'aji',12:'sunrise',13:'honeysnax',14:'goldstar',15:'evening'},FS={1:'contessa',2:'contessa',3:'contessa',4:'mocha',5:'mocha',7:'darkstar',8:'darkstar',9:'gatsbi',11:'sparky',12:'sunorange',13:'deco',14:'grapeburst',15:'amai'};
+const gr=(im,op)=>({...Object.fromEntries(Object.keys(im).map(n=>[n,'grow'])),...Object.fromEntries(op.map(n=>[n,'open']))});
+const bedsL=()=>card({t:'4 beds are open',s:'Beds',w:9,body:`<div class="mid"><div class="f sb">${[['Front Field North',FN,[10,11]],['Front Field South',FS,[6,10]]].map(([t,im,op])=>`<div><div class="s15 mu" style="margin-bottom:8px">${t}</div>${beds({n:15,on:gr(im,op),img:im,w:29,g:8,m:12,l:190})}</div>`).join('')}</div></div>`,foot:['Carrots fit North 10 today','North 2 opens July 17, South 9 on August 3',k('Plan a crop')]});
+const moneyL=()=>card({t:'$101,934 projected',s:'Revenue',w:9,body:`<div class="mid">${cols(MONTHS1.map((m,i)=>[MON[i+3],m[1]/1000,i==3?'s':'',i==3]),{w:1230,h:236,fmt:x=>x<1?'0.1k':n0(x)+'k'})}</div>`,foot:['39 of 47 prices to confirm','8 are confirmed',k('Check prices')]});
+const hs=T.pressed(),open=hs.slice(hs.lastIndexOf('<article'),hs.lastIndexOf('</article>')+10).replace(kx(),'');
+const xToday=lapAt(big(lap('Today',head('Thursday, July 8',{tabs:['The day','Whole week'],on:0,keys:T.DAYKEYS})+strip(),`<div class="col" style="grid-column:span 6">${T.SAY}${T.work(T.TOTS,T.JOBS)}</div>`+wide(open,6)+`<div class="sub">${T.W.pick()+T.W.gaps()+T.W.seed()+T.W.water()+T.W.wet()+T.W.walk()+T.W.nursery()}</div>`+next()+bedsL()+moneyL())),3440,1300,'xl','day');
+// Crops: the list, the crop pressed with its beds, the prices behind the key
+const o=Q.one(),oc=o.split('</article>')[1].replace(/^\s*/,'').replace('grid-column:span 8','grid-column:span 1').replace(kx(),'');
+const THEAD={};[1,2,3].forEach(n=>THEAD['2.'+n]=['contessa','Jul 25']);[4,5].forEach(n=>THEAD['2.'+n]=['mocha','Jul 10']);[7,8].forEach(n=>THEAD['2.'+n]=['darkstar','Jul 12']);THEAD['5.2']=['goldfever','now'];THEAD['5.3']=['mocha','now'];THEAD['5.4']=['kardinata','now'];
+const g1=(t,s,b)=>`<div><div class="s15" style="margin-bottom:8px"><b>${t}</b> <span class="mu">${s}</span></div>${b}</div>`,on=(a,t)=>Object.fromEntries(a.map(n=>[n,t]));
+const where=`<div class="gdns" style="padding-top:16px;border-top:1px solid ${C.ln}">${g1('Front Field South','7 beds',plot(2,{w:690,h:350,on:on([1,2,3,4,5,7,8],'grow'),under:1,word:'',fat:1.75,HEAD:THEAD}))}${g1('House A','3 beds, picked now',plot(5,{w:330,h:350,on:on([2,3,4],'pick'),under:1,word:'',fat:1.3,HEAD:THEAD}))}</div>`;
+const cardC=oc.replace('<div class="cf"',where+'<div class="cf"')+'</article>';
+const al=Q.all(),W=704;
+const rowsX=Q.R.slice(0,22).map(r=>{const q=Q.ENDS.includes(r.n),ask=q?'When does picking end?':r.n=='Dahlia'?'No nursery days':'';return[`<div class="nm">${photo(r.ph,32)}<p><b>${r.n}</b>${ask?`<small class="ho">${ask}</small>`:''}</p></div>`,`<span class="f" style="justify-content:flex-end">${fig(Q.d2(Q.pr(r)),Q.un(r))}${ring()}</span>`,r.k[12]?fig(n0(r.k[12]),r.u,'gr'):`<span class="r mu">none</span>`,fig(n0(r.t),r.u),`<div style="position:relative">${season(r.k,{w:W,start:101,kind:Q.K[r.g]})}${q?`<i class="at" style="right:${W-mx(W,90,365)('Nov 25')}px">${Q.pill('Nov 25')}</i>`:''}</div>`,`<span style="padding-left:16px">${share(r.w/Q.R[0].w,{w:104})}</span>`,`<span class="r"><b>${usd(r.w)}</b></span>`]});
+const listX=`<article class="cd" style="padding:8px 16px 0;overflow:hidden;gap:0" data-runs><div style="position:relative"><div style="position:absolute;left:704px;top:8px">${months(W,48*22+32,{today:Q.today})}</div><div style="position:relative">${list({cols:'248px 136px 112px 128px 704px 1fr 72px',heads:['Crop','>Price','>This week','>Season','','','>Revenue'],rows:rowsX,on:1})}</div></div></article>`;
+const NC=Q.R.filter(r=>!Q.NOW.includes(r.n)&&!Q.YES.includes(r.n)).slice(0,23);
+const priceX=card({t:'39 prices to confirm',w:1,body:list({cols:'1fr 116px 72px 72px 24px',h:42,heads:['Crop','Price','>Library','>Season',''],rows:NC.map(r=>[name(r.ph,r.n,'',28),fd(Q.d2(Q.pr(r)),Q.un(r),'',116),`<span class="r mu">${Q.LIB[r.n]!=null?Q.d2(Q.LIB[r.n]):''}</span>`,`<span class="r"><b>${usd(r.w)}</b></span>`,ring()])}),foot:['8 of 47 are confirmed','',k('Confirm all 39')]});
+const xCrops=lapAt(big(lap('Crops',Q.hd(0,seg(['All 47','Vegetables','Microgreens','Flowers'])+k('Check 10','w')+k('','w sq','more')),listX+cardC+priceX)),3440,1300,'xl','crp');
+// ---- the board ----
+const c2=(t,s,b)=>cap(t,b,s);
+board('One page on four screens','New room shows the next thing you would have opened. The letters never grow.',
+sec('Today',`<div class="row">${c2('Phone','the work',T.p1())}${c2('Tablet','and the house that needs you',tToday)}${c2('Laptop','and what is behind, and dry',T.day())}</div><div class="row">${c2('Large screen','and the rest of the farm, with next week',xToday)}</div>`),
+sec('Crops',`<div class="row">${c2('Phone','crop, season, revenue',Q.P1)}${c2('Tablet','and the months',tCrops)}${c2('Laptop','and price, amounts, revenue bars',Q.all())}</div><div class="row">${c2('Large screen','and the crop you pressed, its beds, and the prices to confirm',xCrops)}</div>`),
+sec('Last time',`<div class="row">${c2('Round 3','December 24','<img src="pics/last.webp" style="width:1300px;border-radius:18px">')}${c2('Round 1','','<img src="pics/first.webp" style="width:1300px;border-radius:18px">')}</div>`),
+`<p class="eg" style="font-size:20px">Examples, not your figures: temperatures, water, what is picked or late, Harbor Café’s order, the walk’s finds, Scout’s dates. The rest is from your plan.</p>`);
