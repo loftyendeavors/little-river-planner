@@ -1,0 +1,22 @@
+// node check.cjs : does crops.json (one open 20 ft bed, days and pounds a foot) say what the solver says bed by bed (data.json: beans and fennel)?
+const D=require('./data.json'),C=require('./crops.json'),show=[];
+const gapsOf=(b,skip)=>{const p=b.p.filter(q=>q.c!==skip).map(q=>[q.a,q.z??400]).sort((x,y)=>x[0]-y[0]),g=[];let t=0;for(const[a,z]of p){if(a-1>=t)g.push([t,a-1]);t=Math.max(t,z+1)}g.push([t,365]);return g};
+const run=(name,raws,id,skipOwn)=>{for(const[lab,raw]of raws){const vs=C.crops[id].t;let n=0,bad={},ex={},miss=0,extra=0,mx=0;const vn=lab.v;
+ raw.beds.forEach(b=>{const v=b.v||vn,T=vs[v],bed=C.beds.find(q=>q.g==b.bed[0]&&q.n==b.bed[1]);if(!T||!bed){console.log('??',b.bed,v);return}
+  const G=gapsOf(bed,skipOwn?id:null),day={};b.by.forEach(r=>day[r[0]]=r);
+  for(const d in T){const t=T[d],fits=G.some(([a,z])=>+d>=a&&t[3]<=z),r=day[d];if(r){n++;const u=t[4]*b.l;['sow','pick','last','clear'].forEach((k,i)=>{if(r[i+1]!=t[i]){bad[k]=(bad[k]||0)+1;ex[k]=ex[k]||[b.bed.join(' '),v,d,r[i+1],t[i]]}});const e=Math.abs(r[5]-u)/Math.max(1,r[5]);if(e>.02){bad.units=(bad.units||0)+1;ex.units=ex.units||[b.bed.join(' '),v,d,r[5],u]}mx=Math.max(mx,e);if(!fits){extra++;ex.notfit=ex.notfit||[b.bed.join(' '),v,d,r,G]}}else if(fits){miss++;(ex.miss=ex.miss||[]).length<4&&ex.miss.push([b.bed.join(' '),v,+d,t.slice(0,4)])}}});
+ console.log(name,lab.t,'sowings compared',n,'differences',JSON.stringify(bad),'worst units',(mx*100).toFixed(1)+'%','| solver allows, my gap says no:',extra,'| my gap allows, solver has none:',miss,JSON.stringify(ex))}};
+for(const k in D)console.log(k,JSON.stringify(D[k]).slice(0,300));
+module.exports={run,D,C};
+if(require.main===module){run('beans',[[{t:'open beds',v:"Dragon's Tongue"},D.beans],[{t:'his own beds',v:''},D.own]],'bean_bush',false);run('beans own',[[{t:'his own beds, his own beans taken out',v:''},D.own]],'bean_bush',true);run('fennel',[[{t:'',v:'Dragon'},D.fennel]],'fennel',false)}
+// node check.cjs <repository> : every crop and variety, asked again of the planner's solver in every field bed as it stands in his plan, one day in 21
+if(require.main===module){const{run:_,C}=module.exports;run('beans',[[{t:'open beds, his beans taken out',v:"Dragon's Tongue"},D.beans]],'bean_bush',true);
+ let n=0,b=0;const out=[];for(const q of C.beds)for(const p of q.p){const T=(C.crops[p.c].t||{})[p.v],t=T&&T[p.a];if(!t)continue;n++;const d=[t[0]-p.s,t[1]-p.h,t[2]-p.e,t[3]-(p.z??t[3])];if(d.some(x=>x)){b++;out.push(q.g+' '+q.n+' '+C.crops[p.c].n+' '+p.v+' '+d)}}console.log('plantings in his plan compared',n,'different',b,out.join('; '));
+ if(process.argv[2]){const R=process.argv[2]+'/js/',E=require(R+'engine.js'),S=require(R+'succession.js'),Lib=require(R+'library.js'),core=require('./core.json'),eng=E.create(core,Lib);
+  const doy=d=>d?Math.round((d-new Date(2027,0,1))/864e5):null,day=n=>E.d2s(new Date(2027,0,1+n)),W=process.argv[3]?process.argv[3].split(','):null;let N=0,same=0,no=0,yes=0,none=0;const bad=[];let L8=0;const late=t=>{if(t&&t[3]>365)L8++};
+  for(const q of C.beds){const g=core.gardens.find(x=>x.name===q.g&&x.type==='field'),bed=core.beds.find(x=>x.gardenId===g.id&&x.bed===q.n),G=gapsOf(q,null),fx=id=>(q.x||{})[id]||1;
+   for(const id in C.crops){const c=C.crops[id];if(!c.vs)continue;const v=c.vs[0],vid=(core.plantings.find(p=>p.cropId===id&&((eng.variety(p.varietyId)||{}).name||'')===v)||{}).varietyId;
+    for(let d=101+(C.beds.indexOf(q)%7);d<=300;d+=21){const t=c.t[v][d],fit=!!t&&G.some(([a,z])=>d>=a&&t[3]<=z);const r=S.planRun(eng,{cropId:id,...(vid?{varietyId:vid}:{}),by:'beds',reach:'spacing',every:366,datesFor:'planting',from:day(d),to:day(d),bedIds:[bed.id],gardenIds:[]}),x=!r.error&&r.sowings[0]&&r.sowings[0].r.harvestDays>0?r.sowings[0]:null;N++;
+     if(!x&&!fit){none++;continue}if(!x){yes++;bad.length<12&&bad.push(['mine only',q.g,q.n,c.n,d,(r.error||'')+'']);continue}if(!fit){no++;late(t);bad.length<0&&bad.push([0,q.g,q.n,c.n,d,doy(eng.occupancyThrough(x.p,x.r))]);continue}
+     const s=[doy(x.r.sow||x.r.field),doy(x.r.first),doy(x.r.last),doy(eng.occupancyThrough(x.p,x.r))];if(s.every((k,i)=>k===t[i])&&Math.abs(x.units-t[4]*q.l*fx(id))<=.02*x.units+.6)same++;else bad.push(["differs",q.g,q.n,c.n,d,s,t.slice(0,4),x.units,t[4]*q.l*fx(id)])}}}
+  console.log('of the solver-only ones, bed clear after December 31:',L8);console.log('asked',N,'neither',none,'the same',same,'solver only',no,'mine only',yes,'differs',N-none-same-no-yes);bad.forEach(x=>console.log(JSON.stringify(x)))}}
