@@ -157,7 +157,8 @@ export function mountOrders(host,api,photo,initialDay,preferred,kitchenId,ask) {
   }
   const variant = new Map()
   const rowKey = row => row.row+'|'+row.unit
-  const rows = () => data?.weeks.find(w => w.week === mon(day))?.items || []
+  const rowsOf = week => data?.weeks.find(w => w.week === week)?.items || []
+  const rows = () => day ? rowsOf(mon(day)) : []
   const choice = (row,id = variant.get(rowKey(row))||'') => id ? (row.varieties||[]).find(v => v.id===id) || null : null
   const priceOf = (row,pick) => pick?.cents ?? row.cents
   const minOf = (row,pick) => pick?.min ?? row.min
@@ -171,6 +172,23 @@ export function mountOrders(host,api,photo,initialDay,preferred,kitchenId,ask) {
     if (pick.remaining == null) return cropLeft
     const used = cart.filter(x => x.row === row.row && x.unit === row.unit && x.variant === id).reduce((n,x) => n+x.amount,0)
     return Math.min(cropLeft,pick.remaining - used)
+  }
+  const fitsWeek = week => {
+    if (!cart.length) return true
+    const items = rowsOf(week)
+    return cart.every(l => {
+      const row = items.find(r => r.row === l.row && r.unit === l.unit)
+      const pick = row && l.variant ? choice(row,l.variant) : null
+      return Boolean(row) && (!l.variant || Boolean(pick)) && priceOf(row,pick) === l.cents &&
+        l.amount >= minOf(row,pick) && cropRemaining(row) >= 0 && (!pick || remaining(row,pick.id) >= 0)
+    })
+  }
+  const pruneVariants = () => {
+    const live = rows()
+    for (const [k,id] of variant) {
+      const row = live.find(r => rowKey(r) === k)
+      if (!row || (id && !choice(row,id))) variant.delete(k)
+    }
   }
   const current = row => {
     const id = variant.get(rowKey(row))||''
@@ -242,7 +260,7 @@ export function mountOrders(host,api,photo,initialDay,preferred,kitchenId,ask) {
       content = `<div class="co-top"><div><h2>Order for delivery</h2><small>${esc(data.restaurant)}</small></div>
         ${button('orders',`My orders · ${data.orders.length}`)}</div>
         <div class="co-layout"><div><label class="co-date">Requested delivery
-        <select id="co-day" ${cart.length?'disabled':''}>${data.dates.map(d => `<option value="${d}" ${d===day?'selected':''}>${dateLabel(d)}</option>`).join('')}</select></label>
+        <select id="co-day"${pending?' disabled':''}>${data.dates.map(d => `<option value="${esc(d)}"${d===day?' selected':''}${d!==day && !fitsWeek(mon(d))?' disabled':''}>${dateLabel(d)}</option>`).join('')}</select></label>
         ${cart.length ? button('clear','Clear basket','class="co-link"') : ''}
         <div class="co-cards">${items.map(card).join('')}</div>
         ${items.length?'':'<p class="co-empty">No offers for this week. Try a different delivery date.</p>'}</div>
@@ -316,12 +334,7 @@ export function mountOrders(host,api,photo,initialDay,preferred,kitchenId,ask) {
         next = 'review'
         error = 'Order not confirmed. Send the same request again or edit the basket.'
       }
-      if (cart.length && (!data.dates.includes(day) || cart.some(l => {
-        const row = rows().find(r => r.row === l.row && r.unit === l.unit)
-        const pick = row && l.variant ? choice(row,l.variant) : null
-        return !row || (l.variant && !pick) || priceOf(row,pick) !== l.cents ||
-          l.amount < minOf(row,pick) || cropRemaining(row) < 0 || (pick && remaining(row,pick.id) < 0)
-      }))) {
+      if (cart.length && (!data.dates.includes(day) || !fitsWeek(mon(day)))) {
         cart = []
         pending = null
         remember(null)
@@ -340,13 +353,9 @@ export function mountOrders(host,api,photo,initialDay,preferred,kitchenId,ask) {
         preferred = null
       }
       if (day) {
-        const live = rows()
-        for (const [k,id] of variant) {
-          const row = live.find(r => rowKey(r) === k)
-          if (!row || (id && !choice(row,id))) variant.delete(k)
-        }
+        pruneVariants()
         if (problem) {
-          const row = live.find(r => rowKey(r) === problem.key)
+          const row = rows().find(r => rowKey(r) === problem.key)
           if (!row || (problem.variant && !choice(row,problem.variant))) problem = null
         }
       }
@@ -418,12 +427,17 @@ export function mountOrders(host,api,photo,initialDay,preferred,kitchenId,ask) {
       return
     }
     if (e.target.tagName !== 'SELECT') return
-    problem = null
     if (e.target.id === 'co-day') {
-      if (cart.length) return
-      day = e.target.value
-      variant.clear()
+      const nextDay = e.target.value
+      if (pending || !data?.dates.includes(nextDay) || !fitsWeek(mon(nextDay))) {
+        paint()
+        return
+      }
+      problem = null
+      day = nextDay
+      pruneVariants()
     } else {
+      problem = null
       const row = rows()[+e.target.closest('[data-i]').dataset.i]
       variant.set(rowKey(row),e.target.value)
     }
