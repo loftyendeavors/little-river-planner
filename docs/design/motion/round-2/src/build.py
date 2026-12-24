@@ -20,5 +20,5 @@ html=f'''<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewpo
 {r(KIT+"base.css")}
 {r(KIT+"sys.css")}
 {o("style.css")}</style><body><div class="strip"></div><div class="wrap"><div class="stage" id="lap"></div><div class="beside" hidden></div><div class="stage" id="pho"></div></div><script>{{{js}
-Object.assign(window,{{ACT,WEEK,poBack,counts,Sp,mom:mom,goL,goP,boxIn,setRM:v=>{{RM=v}},say1,MAP:()=>({{F,PF}}),tlv:()=>TZ&&TZ.now(),st:()=>({{lpage,ptab,GL,GDN,HS,SU,ADD,donOff,fingers,PO:PO&&PO.d,CARDS:CARDS.length,SC:!!SC,TU,MK}})}})}}</script></body></html>'''
+Object.assign(window,{{ACT,WEEK,poBack,counts,Sp,mom:mom,goL,goP,boxIn,setRM:v=>{{RM=v}},say1,MAP:()=>({{F,PF,LGS}}),tlv:()=>TZ&&TZ.now(),st:()=>({{lpage,ptab,GL,GDN,HS,SU,ADD,donOff,fingers,PO:PO&&PO.d,CARDS:CARDS.length,SC:!!SC,TU,MK}})}})}}</script></body></html>'''
 open(H+'/../motion-r2-press-it.html','w',encoding='utf8').write(html);print(len(html)//1024,'KB')
