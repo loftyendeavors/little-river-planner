@@ -11,8 +11,8 @@ December 23, 2026, 9:55 pm. All drawings together: branch `design/all-together`.
 | Loose ends, Find, Undo and Redo, short messages, What changed, Features, "?" | the same | Drawn | His word |
 | Scout: her one place, her bar, taking him through the day | `library/scout-guide-2/`, its screen in `library/scout-guide-3/` | Kept, in two steps (#1277, #1256); its look follows the refresh (his word, 8:56 pm) | Step 2 after the home page |
 | Scout and Autopilot in every page | `library/rating-board-3/round-3/sa.webp` | **Kept** (9:54 pm) | Built with each page |
-| Scout's tour of the app, live | branch `design/scout-tour-round-1` | Round 2 being drawn: Scout talks and listens (10:15 pm) | His word, then #1296 |
-| Widgets for the front page, and arranging them | branch `design/today-widgets-round-1` | Being drawn (his ask, 10:10 pm) | His word |
+| Scout's tour of the app, live | branch `design/scout-tour-round-1`, `round-2` | Round 2 drawn; 214 lines wait for his word | Record in "Mary", then #1296 |
+| Widgets for the front page, and arranging them | branch `design/today-widgets-round-1` | Round 1 drawn, 19 widgets (10:39 pm) | His word |
 | Motion, laptop and phone | branch `design/motion-round-1` | Round 1 drawn; round 2 smoother (9:16 pm) | His word |
 | Phone layout and bottom bar | branch `design/phone-layout-round-6` | **Kept** (9:54 pm); not yet tried on his phone | #1128 |
 | Starting: sign-in, no plan yet, and a button that starts an assisted farm set-up with Scout (his word, 9:11 pm: "important eventually") | the walk with Scout is kept (Dec 22, #1162, #1163) | The button and the screens before it not started | After sign-in is kept |
@@ -21,7 +21,7 @@ December 23, 2026, 9:55 pm. All drawings together: branch `design/all-together`.
 | Part | Newest drawing | State | Next |
 |---|---|---|---|
 | Home page | `library/home-page-4/` | Replaced by Today, kept 9:51 pm | None |
-| Map, with open ground, planting, moving, phone | branch `design/map-board-4`, `round-2`; moving: `design/motion-round-1`, `round-2` | Drawing turned down (9:54 pm); moving it is "brilliant now", "still need to look a little better" (10:35 pm) | Its look, then his word |
+| Map, with open ground, planting, moving, phone | mechanics: branch `design/motion-round-1`, `round-2`; look: `design/farm-drawing-round-1`, `film/` | Mechanics good, "can be smoother"; its look "very ugly" (10:41 pm). The set-up film's look is loved | Redraw the Map in the film's look, first job |
 | Bed card and crop card | `crop-card/round-10/` (#1192); branch `design/bed-card-round-11` | **Kept**, both (9:49 pm) | #1192, then round 11's states |
 | Drawing the farm: picture, satellite, scale, gardens, set-up with Scout | branch `design/farm-drawing-round-1` | Drawn | His word |
 | Timeline | `library/rating-board-3/round-3/tl4.webp` | **Kept** (9:54 pm) | #1303 |
