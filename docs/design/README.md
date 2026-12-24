@@ -21,11 +21,11 @@ December 23, 2026, 9:55 pm. All drawings together: branch `design/all-together`.
 | Part | Newest drawing | State | Next |
 |---|---|---|---|
 | Home page | `library/home-page-4/` | Replaced by Today, kept 9:51 pm | None |
-| Map, with open ground, planting, moving, phone | branch `design/map-board-4`, `round-2` | Round 1 "needs lot of work"; three new concepts drawn, C recommended (the farm, one garden open beside it) | His word |
+| Map, with open ground, planting, moving, phone | branch `design/map-board-4`, `round-2`; moving: `design/motion-round-1`, `round-2` | Drawing turned down (9:54 pm); moving it is "brilliant now", "still need to look a little better" (10:35 pm) | Its look, then his word |
 | Bed card and crop card | `crop-card/round-10/` (#1192); branch `design/bed-card-round-11` | **Kept**, both (9:49 pm) | #1192, then round 11's states |
 | Drawing the farm: picture, satellite, scale, gardens, set-up with Scout | branch `design/farm-drawing-round-1` | Drawn | His word |
 | Timeline | `library/rating-board-3/round-3/tl4.webp` | **Kept** (9:54 pm) | #1303 |
-| Successions | branch `design/successions-refresh` | Round 9 "unclear and half baked" (10:01 pm); round 10 being drawn | His word, then #1305 |
+| Successions | branch `design/successions-refresh`, `round-10` and `round-11` | Round 10 liked as a picture, **not kept**: controls confusing (10:31 pm) | Round 11: two ways in, crop and kind, or the gaps on the map; #1305 |
 | Forecast, with suggestions | `library/rating-board-3/round-3/fc3.webp` | **Kept** | #1281 |
 | Recorded harvest, buyer demand, "A list to send" (behind Forecast's keys) | none | Not started | With Orders |
 
@@ -39,9 +39,9 @@ December 23, 2026, 9:55 pm. All drawings together: branch `design/all-together`.
 | Full-screen tray on the phone | `library/rating-board-3/tray/` | **Kept** | Build with the Nursery |
 | Seeds, whole page, and seed orders | branch `design/nursery-seeds-tasks-round-1` | **Kept** (9:52 pm) | #1300, after #1261 and #1282 |
 | Seed count, by hand and by voice | `library/rating-board-3/count/` | **Kept** | #1261, #1262 |
-| The farm walk | branch `design/walk-round-12` | **Approved**; round 13 being drawn: lean and lower, stem size by eye | #1013 and the walk's issues |
+| The farm walk | branch `design/walk-round-12`, `round-13`, `round-14` | **Approved**; round 13 "the walk is nice"; stem size being simplified (10:31 pm) | The stem wheel; #1013 |
 | The chef's way through, orders, chef inbox, invoices | branch `design/chef-and-orders-round-1` | **Kept** (9:54 pm). Nothing changes before December 26 | #1308 |
-| Print-outs: every sheet | branch `design/print-outs-round-1`, `round-2` | **Kept** (10:03 pm) | #1310 |
+| Print-outs: every sheet | branch `design/print-outs-round-1`, `round-3` | **Kept** (10:03 pm); the field sheet's table needs a clean-up and its own pages (10:36 pm) | Field sheet round 4, then #1310 |
 
 ## Houses, water, crop health, figures
 | Part | Newest drawing | State | Next |
