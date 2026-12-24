@@ -5,7 +5,7 @@
 Look first at `docs/design/map-look/round-4/map-liked-and-refused.png` (branch `design/all-together`).
 
 ## What he added in the review book (9:22 am; `../../review-book-1/answers.md`)
-- On the board of what he liked and turned down: "turned down the dark map and liked are my favorite here. love how clean the first da card looks". Read as: the picture labeled "Turned down: the dark Map" is a favorite, with the film and the first-day card. **Not confirmed; ask him before step 2.** If yes, step 2 compares a dark ground with a pale one, and the lines below that say he refused a dark Map fall.
+- On the board of what he liked and turned down: "turned down the dark map and liked are my favorite here. love how clean the first da card looks". Read as: the picture labeled "Turned down: the dark Map" is a favorite, with the film and the first-day card. **Not confirmed.** Step 2 shows a dark ground beside a pale one either way, so the picture settles it; until then don't rely on the lines below that say he refused a dark Map.
 - "if you can pull it off and it looks good a crop icon on each bed would be great. but dont try too hard it it doesnt make sense". Step 1 includes one small crop icon at the head of the bed, and drops it if the bed is better without.
 - First-day card: "like the way these beds look. quiet, smooth, polished".
 - Movement: "Love this, just needs to be easier to click out of a garden to returnt o map". Step 3 and 4: the way back to the whole map is large and always in the same place.
