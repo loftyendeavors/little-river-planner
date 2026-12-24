@@ -2,30 +2,14 @@
 
 His words, 7:30 am: "I want you to conduct a major inspiration round, build on the work you did in the last chat and comb through all the major AI design and UI design sites, repositories, contests, galleries to draw inspiration for our app. Be exhaustive, files findings so they aren't fogetten. Allow me to rate"
 
-**He has not rated these yet.** 36 ideas, each redrawn as a still picture on his farm, on one private board: https://claude.ai/artifact/XnesX3x1sgEXJVFshcMNge. Read his answers with `db_list`, slug `f951f7e1-7463-4ef4-a9aa-0ae99bf1a3bf`, collection `ratings`, one document an idea (`01` to `36`): `s` the number (1 no, 5 use it, 0 taken back), `t` his note. `gen` holds anything he has seen elsewhere and wants. Nothing tells Claude when he finishes. If it is empty after he has rated, ask him to press Copy and paste. Saving was tried against a stand-in at phone and laptop size, not yet on the real page.
+**Rated; see "His ratings".** 36 ideas, each redrawn as a still picture on his farm, on one private board: https://claude.ai/artifact/XnesX3x1sgEXJVFshcMNge. Read his answers with `db_list`, slug `f951f7e1-7463-4ef4-a9aa-0ae99bf1a3bf`, collection `ratings`, one document an idea (`01` to `36`): `s` the number (1 no, 5 use it, 0 taken back), `t` his note. `gen` holds anything he has seen elsewhere and wants. Nothing tells Claude when he finishes. If it is empty after he has rated, ask him to press Copy and paste. Saving was tried against a stand-in at phone and laptop size, not yet on the real page.
 
 **Build nothing from here.** His ratings come first, then a drawing of the winners in place, then his "keep it". Earlier ratings (boards 1 to 3) outrank everything below. The figures in the pictures are examples; the varieties and gardens are his.
 
 It builds on the list of the same morning (`inspiration-2026-12-24.md`): its six best, numbers 268, 201, 235, 242, 141 and 137 on the wall, are ideas 20, 26, 8, 16, 23 and 11 here.
 
-## What the review book already says about some of them
-His answers of December 24, 9:03 to 9:29 am (`docs/design/review-book-1/answers.md`), checked against the ideas before he rated any. **For use after he has rated; his number wins.**
-
-| Idea | The review book |
-|---|---|
-| 1 painted land on plain paper | Fits "love how clean the first da card looks". A dark ground may also be a favorite of his: ask |
-| 2 one garden fills the page | Fits the first-day card. Two warnings: "not data dense enough", and it must be "easier to click out of a garden" |
-| 10 read from six feet away | Near what he refused as "too stripped down". The phone in the field only |
-| 11 one stop at a time | The harvest page is already this: "concept is cool, but it needs refinement" |
-| 16 lean and lower with a ruler | The present picture is "very cheesy". A leaning plant drawn for show would fail the same way |
-| 19 bars that swell | **Clash.** Crops in the new look drew thickness as money: No, and "hate the way this looks". My "Strong" is withdrawn until he rates it |
-| 21 move one, the next moves too | Fits: he said yes to "Tomorrow" moving the next crop, after his yes |
-| 22 the beds answer | Fits how he works. He took none of the three Successions, so it would be a fourth way |
-| 26 Autopilot's line | Fits: Autopilot is kept, "needs to be enhance, fleshed out more" |
-| 29 set the gallons | Fits: feed is kept, "make sure its easy as hell to use" |
-| 31 the order prints as you pick | **Clash.** Orders as a paper slip on a rail: "not the look or feel". Only the crossed-off list is left |
-| 32 filled in, you only check | Fits: Orders' corners are kept as "simple and clean" |
-| 35 empty pages in one thin line | **Clash.** The empty pages are kept as drawn: "quiet, smooth, polished" |
+## His ratings (December 24, 9:33 to 9:38 am, all 36)
+Word for word, with the clashes and each winner's page: `rating-board-5/ratings.md`. No 5. **4:** 13, 20, 22, 23, 25, 29, 30, 34, 36. **3:** 1, 4, 6, 11, 12, 14, 15, 16, 27, 31, 35. **2:** 8, 10, 17, 18, 19, 24. **1:** 2, 3, 5, 7, 9, 26, 28, 32, 33. 21 has a note and no number. "My view" below was written before he rated: his number wins.
 
 ## The ideas, by page
 "It would need" is a first guess and was not checked against the code.

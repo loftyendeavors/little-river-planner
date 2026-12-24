@@ -119,21 +119,21 @@ December 24, 2026, 9:03 to 9:29 am. All 53 pages answered. His words are copied 
 
 ## What each page's next round starts from
 
-The order he confirmed: the Map alone, then harvest, lean and lower, widgets, towers. The rest is Claude's order.
+The order he confirmed: the Map alone, then harvest, lean and lower, widgets, towers. The rest is Claude's order. **"Idea" is the winner of the 36 that goes into that round** (rated 9:33 to 9:38 am; how to draw it and its clashes: `library/rating-board-5/ratings.md`).
 
 | | Page | Start from | His words to answer |
 |---|---|---|---|
-| 1 | **Map** | The first-day card; the start note `map-look/round-4/README.md` | "love how clean the first da card looks"; an easier way out of a garden, back to the whole map |
-| 2 | **Harvest, laptop** | `chef-and-orders/round-2/orders-1-harvest-laptop.png`, not the mix's | "concept is cool, but it needs refinement" |
-| 3 | **Lean and lower** | A new illustration. Cucumbers are **leaned**, like the tomatoes | "very cheesy looking" |
-| 4 | **Today and its widgets** | `today-widgets/round-3` | "should probably go hand in hand with scout" |
+| 1 | **Map** | The first-day card; the start note `map-look/round-4/README.md` | "love how clean the first da card looks"; an easier way out of a garden, back to the whole map. **Idea 22, the beds answer,** at step 4 |
+| 2 | **Harvest, laptop** | `chef-and-orders/round-2/orders-1-harvest-laptop.png`, not the mix's | "concept is cool, but it needs refinement". **Idea 13, the pick list as the real thing** |
+| 3 | **Lean and lower** | A new illustration. Cucumbers are **leaned**, like the tomatoes | "very cheesy looking". Idea 16 got a 3: it is not the answer |
+| 4 | **Today and its widgets** | `today-widgets/round-3` | "should probably go hand in hand with scout". **Idea 36, what Scout is doing** |
 | 5 | **Towers and crates** | `towers-crates/round-1`: polish the towers, redraw the crate with its net | "massive improvement"; "keep the concept" |
-| 6 | **Successions** | None of the three ways. Read all twelve rounds' answers first | "slight progress in the right direction" |
-| 7 | **Houses: what comes on when, and the clocks** | `growing/round-2` | Better symbols and charts. M5 and T8 are Monday the 5th and Thursday the 8th: write "Mon 5", "Thu 8". How to use the clocks must be obvious |
+| 6 | **Successions** | None of the three ways. Read all twelve rounds' answers first | "slight progress in the right direction". **Ideas 22 and 20** |
+| 7 | **Houses: what comes on when, and the clocks** | `growing/round-2` | Better symbols and charts. M5 and T8 are Monday the 5th and Thursday the 8th: write "Mon 5", "Thu 8". How to use the clocks must be obvious. **Idea 23, the good range,** on the kept dial |
 | 8 | **Delivery days** | `delivery-windows/round-2` | "large intuitive controls" |
 | 9 | **Field sheet** | `print-outs/round-4` | No notes section; spacing and the planting drawing shown better; no x's; padding and alignment |
-| 10 | **Stem wheel; Scout's tour; no signal** | `walk-slide/round-14`; `scout-tour/round-3`; `shell/corners-1` | Smoother; something softer than "the solid selector"; Scout says it |
-| 11 | **Polish of what is kept** | Forecast picked and asked, Crops' figures, Autopilot, feed, three screen sizes, cooler, order changes, invoices, putting off a job, setting up a farm, making a garden | See the tables |
+| 10 | **Stem wheel; Scout's tour; no signal** | `walk-slide/round-14`; `scout-tour/round-3`; `shell/corners-1` | Smoother; something softer than "the solid selector"; Scout says it, with **idea 36** |
+| 11 | **Polish of what is kept** | Forecast picked and asked, Crops' figures, Autopilot, feed, three screen sizes, cooler, order changes, invoices, putting off a job, setting up a farm, making a garden | See the tables. **Idea 29** in feed; **idea 20** on the kept Timeline; **idea 30** in Seeds; **idea 34** in the walk's finds and Pests |
 
 **Setting up a farm** also gets a step it doesn't have: building the crop library, after the map and the basics, "super easy as well". "Scout sets up a farm" replaces the older "Starting a farm with Scout"; both were kept.
 

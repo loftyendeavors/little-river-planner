@@ -11,7 +11,8 @@ Look first at `docs/design/map-look/round-4/map-liked-and-refused.png` (branch `
 - Movement: "Love this, just needs to be easier to click out of a garden to returnt o map". Step 3 and 4: the way back to the whole map is large and always in the same place.
 - The new look (the mix) is **out**: "too bold, too stripped down, not data dense enough". So quiet, but not empty: a bed still carries its crop and dates. Plainer letters.
 - On the Map in the "leave a feature out" picture (last night's Map): "hate the way the map looks in this".
-- The 36 ideas are not rated yet (9:33 am). Read them again before step 1.
+- **The 36 ideas** (9:33 to 9:38 am; `../../library/rating-board-5/ratings.md`). Of the Map's four none won: painted land on plain paper 3, a bed pulled apart 3, **one garden fills the page 1**, a shape for each kind of job 1. **22, "The beds answer", got 4 and belongs to step 4:** pick up a crop, the beds that fit stand out over the whole farm, the reason in words only where he points or in the open garden.
+- **So the whole farm stays the page.** Reason 1 below is doubtful: he likes how the first-day card's beds are finished, not that one garden fills the screen. Step 1 still draws one garden large, but only to judge the bed: say so to him. In step 3 the kind with "a small true map as the key beside one or a few large gardens" is dropped, and no shapes for jobs.
 
 ## Why it keeps missing (Claude's reading, for him to correct)
 1. **Every map picture he liked shows one to four gardens, large, with almost no words and empty beds.** The garden set-up film: a garden is about a quarter of the picture. The first-day card: two thirds. Every whole-farm Map he turned down has some fifteen small gardens (Front Field North is about a sixth of the width), a name on each, and mostly lawn. Round after round copied the color and the bed shape, never the size and the quiet.
@@ -33,7 +34,7 @@ Look first at `docs/design/map-look/round-4/map-liked-and-refused.png` (branch `
 Claude draws it itself. No agents, no page to press, no phone, no movement until step 4. Each board: at most 3 pictures, each at the true size on his laptop (1707 x 842), differing in ONE thing. Beside them always the film and the first-day card. Look at each at full size; if it isn't as good as those two, don't send it.
 1. **One planted garden, large** (Front Field North, July 8, his real crops). Only question: how does a planted bed look? For example full color, a pale bed with a colored head, a real crop texture from above.
 2. **The ground around it.** Only question: what does it lie on?
-3. **The whole farm.** Only question: how do 15 gardens stay large and quiet? Try kinds that differ: true positions with less lawn between; gardens gathered tidily and as large as the screen allows; a small true map as the key beside one or a few large gardens. Names only where they fit; the rest when pointed at.
+3. **The whole farm.** Only question: how do 15 gardens stay large and quiet? Try kinds that differ: true positions with less lawn between; gardens gathered tidily and as large as the screen allows. Names only where they fit; the rest when pointed at.
 4. Then names and open ground, the drawer, movement (the working parts are in `docs/design/map-look/round-3/`), then the phone.
 
 ## Outside pieces found (he sent two lists on December 24, 7:04 and 7:09 am; not rated by him yet)

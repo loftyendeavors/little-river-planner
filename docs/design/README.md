@@ -2,7 +2,7 @@
 
 December 23, 2026, 9:55 pm. All drawings together: branch `design/all-together`. One line a part, so nothing is lost between chats. "Kept" means he said "keep it" or the like; nothing else is built. **When a design moves on, change its line here.** His decisions are in `docs/PRODUCT.md`. His word, 8:29 pm: "main navigation bar, seperation of categories, the bed card, saving, everything. dont want to leave any stones unturned". A branch named here holds a drawing not yet on `main`.
 
-**Changed December 24, 9:30 am, after the review book** (`review-book-1/answers.md`: every answer, and what each page does next). **The new look, "the mix", is refused, with all its six pages.** The plainer pages kept on December 23 stand. Six pages in it that were drawn over a kept page change nothing here.
+**Changed December 24, 9:30 am, after the review book** (`review-book-1/answers.md`: every answer, and what each page does next). **The new look, "the mix", is refused, with all its six pages.** The plainer pages kept on December 23 stand. **The 36 ideas are rated too** (`library/rating-board-5/ratings.md`): nine go into a page's next round, none is kept.
 
 ## Around the pages
 | Part | Newest drawing | State | Next |

@@ -1,6 +1,6 @@
 # Rating board 5: 36 ideas from outside
 
-December 24, 2026. **Not rated yet; build nothing from here.** Still pictures, each an outside idea redrawn on his farm. What each is, where it came from and what I think of it: `../inspiration-round-2-2026-12-24.md`, which also has the link and how to read his answers.
+December 24, 2026. **Rated, all 36: `ratings.md`. Nine go into a round, none is kept; build nothing from here.** Still pictures, each an outside idea redrawn on his farm. What each is, where it came from and what I think of it: `../inspiration-round-2-2026-12-24.md`, which also has the link and how to read his answers.
 
 | File | What it is |
 |---|---|
