@@ -30,13 +30,15 @@ Numbers are designs on https://gestalt-wall.vercel.app. Type the name in its sea
 | Print-outs | 215, 129 | The boxed title block of an architect's sheet; numbered rooms with a schedule beside them |
 
 ## The other sites
-- **UI Moments** (https://guanmo-ai.github.io/ui-moments/, MIT, plain HTML; a little over half seen): Snap Grid (a dragged piece settles in place), Detent Dial and Notch Slider (stops you can feel), Step Track, Tide Progress (a circle that fills), Odometer Stepper (figures roll), Stroke Checklist (the line draws itself through a finished job). About 180 of the 325 are ordinary office parts.
-- **Ingot** (https://ingotui.com/charts; about 40 of 514 charts seen; mostly paid, code not needed): capsule bars where the empty part shows as a pale tube; a grid of days by hours shaded by how good the time is (when to pick, or to vent); a job broken into bars down the page, each starting where the last ended (seed to sale).
+- **UI Moments** (https://guanmo-ai.github.io/ui-moments/, MIT, plain HTML; every group opened, about 100 of the plainest parts passed over): Snap Grid (a dragged piece settles in place), Detent Dial and Notch Slider (stops you can feel), Step Track, Tide Progress (a circle that fills), Odometer Stepper (figures roll), Stroke Checklist (the line draws itself through a finished job), **Transfer List** (what is on the page above, what could be added below, + and x and a handle to reorder: exactly how he would arrange his own widgets), Conversion Funnel (a band that narrows: sown, planted, picked, sold, with what was lost branching off). About 180 of the 325 are ordinary office parts.
+- **Ingot** (https://ingotui.com/charts; all 24 free screens and about 40 of 514 charts seen, the rest are variations of these; code not needed): capsule bars where the empty part shows as a pale tube; a grid of days by hours shaded by how good the time is (when to pick, or to vent); a job broken into bars down the page, each starting where the last ended (seed to sale).
 - **Liquid Glass**: he rated glass 1. Leave it.
 - **design-dna**: the idea of measuring a liked picture and holding the new one to its numbers. By hand, nothing installed.
 - **Apple** (widgets, charts, maps): the useful rulebook. A larger widget shows more, never the same thing stretched. One purpose a widget; too sparse seems pointless, too dense can't be glanced at. Nothing under 11 points. A chart gets a sentence that says what it shows. Similar charts look alike everywhere.
 - **IBM Carbon, Ant**: the most important figure gets the most area and contrast, top left. Details open in place if short, in a drawer if long, and beside the list when you go from one to the next quickly.
-- **Microsoft, Atlassian**: gaps from one short set in steps of 4 or 8. Google's page would not open.
+- **Microsoft, Atlassian**: gaps from one short set in steps of 4 or 8. **Google**: three kinds of page: cards, a list with its detail beside it, or a main area of about two thirds with a helping pane. A pane that floats over the page is for one task only.
+
+**Seen in full:** the wall (268 small, 58 large), Ingot's free screens, the guideline pages on layout, spacing, maps, widgets, charts, dashboards and lists. Not seen: Ingot's paid parts, and the guideline sites' other pages.
 
 ## Cautions
 - **One tool drew the whole wall, and its habit is the ruler of thin ticks**: it is in more than a dozen of the pieces above. Used everywhere it would look like everyone else's app. Rule: a tick only where it stands for a real thing (a tray, a row, a crate, a day).
