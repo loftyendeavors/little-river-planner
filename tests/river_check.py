@@ -671,7 +671,7 @@ def run(browser, width):
         t2 = ask(f"and {p2['garden']} {p2['bed']}?")
         subj_after = page.locator('[data-hook="scout-subject"]').inner_text()
         sel_after = ev("LRFApp.state.sel")
-        card_title = ev("document.querySelector('.stage > .lrf-card:not(.leaving) [data-hook=\"card-title\"]')?.textContent || ''")
+        card_title = ev("document.querySelector('.stage > .lrf-card:not(.leaving) [data-hook=\"gc-name\"]')?.textContent || ''")
         check("follow-up place switches subject, repeats question, and opens second bed on the map",
               ev("calls.length") == 0 and
               p2["variety"] in subj_after and

@@ -285,10 +285,9 @@ def run(page, width):
     check('Revenue: an empty bed reads $0 and is the lightest thing on its plate',
           bool(said) and said.startswith('Revenue $0 · $0.00') and all(fills['mine'] >= o for o in fills['others']), {'said': said, 'fills': fills})
 
-    # ── personal use: the forecast's rule, through the card's own tick ──
+    # ── personal use: the forecast's rule, for a whole bed (its "Grown for" box is in Edit layout) ──
     pick(planted['id'])
-    sale = page.locator('[data-hook=card-sale]:visible').first
-    sale.uncheck()
+    js(f"LRFApp.setUse('bed', [{json.dumps(planted['id'])}], 'personal')")
     settle(page)
     said = js('T.line()')
     rev2 = js('T.revenue()')

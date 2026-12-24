@@ -511,14 +511,11 @@ with sync_playwright() as pw:
         taken = resumed = returned = None
         if member:
             run_button = '[data-hook="succ-run"][data-run="%s"]' % rr["id"]
-            planting = '[data-planting="%s"]' % member["id"]
-            js("""LRFCard.turn(true); A.setView('map'); A.setDate(E.s2d(arg.date)); A.select({ type: 'bed', id: arg.bed }); return null;""", member); wait(650)
-            row = page.locator('[data-hook="card-planting"]' + planting)
-            if row.is_visible():
-                row.click(); wait(400)
-                remove = page.locator('[data-hook="bed-planting-remove"]' + planting)
-                if remove.is_visible():
-                    remove.click(); wait(1000)
+            js("""LRFCard.turn(true); A.setView('map'); A.setDate(E.s2d(arg.date)); A.select({ type: 'planting', id: arg.id }); return null;""", member); wait(650)
+            more = page.locator('[data-hook="card-more"]')
+            if more.is_visible():
+                more.click(); wait(300)
+                page.locator('[data-hook="card-menu-item"][data-act="remove"]').click(); wait(1000)
             page.locator('[data-view-btn="succession"]').click()
             page.locator(run_button).click(); wait(500)
             observed = """const A = LRFApp, run = A.runs().find(r => r.id === arg.run);
