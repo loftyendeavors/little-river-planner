@@ -344,6 +344,7 @@
         say('Closed up', dry ? 'Drying cycle still on; switch off in HeadGrower' : 'Nothing is open');
         b.classList.add('done');
         b.disabled = true;
+        doorsLeft(b, h);
         return b;
       } else {
         say('Close up the house', (wind && wind.gust >= 35 ? `Gusts to ${wind.gust} mph ahead` : 'Vents, louvers and fans') + (dry ? '; drying cycle stays on in HeadGrower' : ''));
@@ -351,7 +352,13 @@
         b.addEventListener('click', () => SET.whole(h, shutting(view.houseOf(h.id)), 'shut'));
       }
       b.disabled = SET.still(h);
+      doorsLeft(b, h);
       return b;
+    }
+    /** A door marked open is named: closing up sends nothing to it (#824). */
+    function doorsLeft(b, h) {
+      const door = view.hand && view.hand.open(h.id), note = b.querySelector('small');
+      if (door && note) note.textContent = b.classList.contains('done') ? `${door[0].toUpperCase() + door.slice(1)} still open. Shut by hand` : `${note.textContent}. Shut ${door} by hand`;
     }
     /** What to know before it is sent: a closed house has no cooling, and a wind may still be on its way. */
     function caution(h) {
@@ -1028,6 +1035,7 @@
       const list = clr(box.querySelector('.cl-lines')), foot = box.querySelector('.cl-foot'), tail = clr(box.querySelector('.cl-under'));
       if (!SET.settings(h)) {
         list.appendChild(el('p', 'cl-none', h.now ? 'The greenhouse service does not give this house’s settings yet. They are in HeadGrower.' : 'No reading from this house.'));
+        byHand(list, h);
         clr(foot);
         const no = SET.offered() ? SET.gate(h) : '';
         if (no) foot.appendChild(el('p', 'cl-cap', no));
@@ -1037,6 +1045,7 @@
       const hints = ideas(h), { lost } = parts(h);
       const look = SET.look(h);
       list.appendChild(look ? looking(h) : pilot(h, true));
+      byHand(list, h);
       const two = list.appendChild(el('div', 'cl-two-up'));
       const left = two.appendChild(el('div', 'cl-ctl-main'));
       left.appendChild(dial(h, !look && SET.stages(h).length === 3));
@@ -1063,6 +1072,11 @@
       }
       foot.classList.toggle('on', says || !!no);
       scroller.scrollTop = stood;
+    }
+    /** What the grower works by hand, under Autopilot (js/climatehand.js, #824). */
+    function byHand(list, h) {
+      const card = view.hand && view.hand.card(h.id);
+      if (card) list.appendChild(card);
     }
     /** The page in an open house: its frame once, its parts at every change. */
     function mount(host) {

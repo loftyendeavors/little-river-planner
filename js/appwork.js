@@ -772,6 +772,7 @@
       const ctx = { now: new Date().toISOString(), uid, year: planYear(), name: '', today: todayText() };
       let result;
       try { result = work(ctx); } catch (error) { toast(error.message || 'That could not be recorded.'); return null; }
+      result.planting = state.engine.keepTraySlots([result.planting], ctx.now)[0];
       const ops = [{ before: result.before, after: result.planting }];
       if (result.inventory) ops.push({ kind: 'inventory', before: state.plan.seedInventory || null, after: result.inventory });
       const was = state.engine;
@@ -822,6 +823,7 @@
           done.push({ id: was.id, ...result });
         } catch (error) { failed.push({ id: was.id, label: cropLabel(was), why: error.message || 'It could not be recorded.' }); }
       }
+      state.engine.keepTraySlots(ops.map(op => op.after), ctx.now).forEach((p, i) => { ops[i].after = p; });
       if (touched) ops.push({ kind: 'inventory', before: state.plan.seedInventory || null, after: inventory });
       return { ops, done, failed, waiting };
     }
