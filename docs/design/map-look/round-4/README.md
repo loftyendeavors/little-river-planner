@@ -28,7 +28,7 @@ Claude draws it itself. No agents, no page to press, no phone, no movement until
 4. Then names and open ground, the drawer, movement (the working parts are in `docs/design/map-look/round-3/`), then the phone.
 
 ## Outside pieces found (he sent two lists on December 24, 7:04 and 7:09 am; not rated by him yet)
-Ideas only: nothing copied, no picture of them in the repository. All 268 designs on https://gestalt-wall.vercel.app were looked at small, eight of them magnified. Type a name in its search to find one.
+Ideas only: nothing copied, no picture of them in the repository. 267 of the 268 designs on https://gestalt-wall.vercel.app were looked at small, eight of them magnified. Type a name in its search to find one.
 
 **For the Map's picture (steps 1 to 3)**
 - **168 Fitness resort:** a 100-acre site plan. The property is ONE large object cut out on quiet paper, real texture from above, numbers in place of names, the title outside the picture. Its woods are dark, and he turned down a dark Map.
@@ -37,7 +37,7 @@ Ideas only: nothing copied, no picture of them in the repository. All 268 design
 - **096 Keydris:** straight down on orderly ground: gray paving, and only the trees carry color. The case for keeping the ground plain so crops are the only color.
 - **056 Soundfields 2026:** the land on the left, the timetable on the right, joined by four numbers. For Map and Timeline together, later.
 
-**For movement and controls (step 4)**, https://guanmo-ai.github.io/ui-moments/ (MIT, plain HTML examples; about two thirds of the 325 seen, by picture or name, the rest being ordinary office parts):
+**For movement and controls (step 4)**, https://guanmo-ai.github.io/ui-moments/ (MIT, plain HTML examples; a little over half of the 325 seen, by picture or name; most are ordinary office parts):
 - Snap Grid (a dragged piece settles into the nearest place): moving a crop between beds. Detent Dial and Notch Slider (stops you can feel): the day on the Map, or bed length.
 
 **For other pages**
@@ -49,8 +49,8 @@ Ideas only: nothing copied, no picture of them in the repository. All 268 design
 
 **Measuring instead of guessing:** the idea in https://github.com/zanwei/design-dna is to turn a picture you like into numbers and hold the new one to them. Do it by hand, nothing installed: from the film and the first-day card take the garden's share of the picture, bed length to width, the gap between beds, soil and bed color, shadow. Put the same numbers beside each new picture.
 
-**His second list (Apple, Google, Microsoft, IBM, Atlassian, Ant) is rulebooks, not pictures.** Use for finish, not for ideas. They agree on one thing: gaps come from one short set of sizes (steps of 4 or 8). Counted December 24 in the style blocks of `planner-press-it.html`: 38 different gap sizes and 45 letter sizes. A short set (about 8 gaps, 6 letter sizes) belongs in the shared look before any page is polished again.
-The one page to read before drawing is Apple's on maps (https://developer.apple.com/design/human-interface-guidelines/maps). Four rules fit: mute the ground when what lies on it is rich in information; show only the large areas from far away and add detail as you zoom in; draw what is around the property as faint context; mark the chosen bed by outline and color together, and keep it in sight when its drawer opens. By these, a name on every garden in the whole-farm view is too much detail for that distance. Google, IBM and Ant were not read past search results or not opened; they are for later finish.
+**His second list (Apple, Google, Microsoft, IBM, Atlassian, Ant) is rulebooks, not pictures.** Use for finish, not for ideas. The two whose spacing pages were read (Microsoft, Atlassian) agree: gaps come from one short set of sizes, in steps of 4 or 8. Counted December 24 in the style blocks of `planner-press-it.html`: 38 different gap sizes and 45 letter sizes. A short set (about 8 gaps, 6 letter sizes) belongs in the shared look before any page is polished again.
+The one page to read before drawing is Apple's on maps (https://developer.apple.com/design/human-interface-guidelines/maps). Four rules fit: mute the ground when what lies on it is rich in information (the ground only: he wants the crops vibrant, not faded); show only the large areas from far away and add detail as you zoom in; draw what is around the property as faint context; mark the chosen bed by outline and color together, and keep it in sight when its drawer opens. By these, a name on every garden in the whole-farm view is too much detail for that distance. Google, IBM and Ant were not read past search results or not opened; they are for later finish.
 
 ## The mix
 He has not answered whether he keeps the new look (`planner-press-it.html`). Don't assume it; the Map's picture does not depend on it. Ask once, after step 1 is kept.
