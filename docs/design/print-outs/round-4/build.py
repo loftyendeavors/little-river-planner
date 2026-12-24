@@ -4,7 +4,7 @@ from playwright.sync_api import sync_playwright
 os.chdir(os.path.dirname(os.path.abspath(__file__)));r=lambda f:open(f,encoding='utf8').read()
 face=re.search(r'@font-face\{font-family:"IS"[^}]*\}',r('../../library/rating-board-1/UI-rating-board-1.html')).group(0)
 DAYS=[os.path.basename(f)[6:16] for f in sorted(__import__('glob').glob('data/field-*.json'))]
-FIELD=''.join(f'field(H,D["{d}"]);' for d in ('2027-06-15','2027-03-29','2027-05-11','2027-09-30'))
+FIELD=''.join(f'field(H,D["{d}"]);' for d in ('2027-06-15','2027-03-29','2027-05-11','2027-11-01','2027-09-30'))
 OTHER='sowFull(H,A);nurseryOne(H,A);tags(H,A);pack(H,A,O);week(H,A)'
 if len(sys.argv)<2:   # his own Field days as lines, the other sheets as 600 dots an inch (their fine patterns make a 48 MB file as lines)
     import glob,subprocess,tempfile,img2pdf;from PIL import Image;from pypdf import PdfWriter
