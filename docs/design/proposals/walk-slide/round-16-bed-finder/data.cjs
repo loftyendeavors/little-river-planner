@@ -1,0 +1,10 @@
+// node data.cjs <repository> <out.js>: every bed of his farm on July 5 (the Monday walk) and July 8, 2027, by map-look/round-4/step-2/plan.cjs, with its place on his ground from map-look/round-3/src/farm.js
+const fs=require('fs'),cp=require('child_process'),R=process.argv[2],D=R+'/docs/design/';
+const names=["Hill Garden","Front Field North","Front Field South","Front Field Extension","Glass GH Garden (East) - Shade","Production House A","Production House B","Berry Patch","Berry Patch Small","FF Ext North","Pool Garden","Dahlia Garden","Glass GH Front","Glass GH Garden North","Glass GH Garden South","Cuke Tunnel","Raspberries","Tower Row #1","Tower Row 2"];
+const o={};new Function('o',fs.readFileSync(D+'map-look/round-3/src/farm.js','utf8').replace(/\bconst (\w+)=/g,'o.$1=').split('\n').filter(l=>/^o\.(GARD|BED|PLA)=/.test(l)).join('\n'))(o);
+const PH={'Orange Sparky XSL F1':'sparky','Sunorange F1':'sunorange','GrapeBurst F1':'grapeburst','HoneyCrisp F1':'honeycrisp','Bucanero F1':'bucanero','Katrina Mini Cucumber':'katrina','Oranos F1':'oranos','Chameleon Kale':'chameleon','Ponca':'ponca','Bristol F1':'bristol','Deltastar F1 Mini Cucumber':'deltastar'},PC={Dahlia:'dahlia',Raspberry:'joan'};
+const day=(d,n)=>{const P=JSON.parse(cp.execFileSync('node',[D+'map-look/round-4/step-2/plan.cjs',R,'2027-07-'+d,...names],{maxBuffer:1e8})),out=[];
+ names.forEach((N,g)=>P[N].forEach(b=>{const pos=o.BED.find(q=>q.g==g&&q.n==b.n)||o.BED.filter(q=>q.g==g)[P[N].indexOf(b)],{id,fl,x,y,e}=pos;
+  const now=b.now.map(q=>{const p=o.PLA.find(p=>p.b==id&&p.a<=n&&p.e+8>=n&&(p.v==(q.v||'')||(p.v&&(q.v||'~').split(' ')[0]==p.v.split(' ')[0])));return{c:q.c,v:q.v,ph:q.ph||PH[q.v]||PC[q.c]||null,pick:q.pick,first:q.first,last:q.last,ir:q.ir,at:q.at,full:q.full,f0:p?p.a0:0,f1:p?p.a1:b.l||fl}});
+  out.push({g,n:b.n,w:b.w||3,l:b.l||fl,x,y,e,free:b.free,next:b.next,now})}));return out};
+fs.writeFileSync(process.argv[3],'const GN='+JSON.stringify(o.GARD)+';\nconst JUL5='+JSON.stringify(day('05',185))+';\nconst JUL8='+JSON.stringify(day('08',188))+';\n');
