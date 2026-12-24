@@ -85,7 +85,7 @@ const DEMOS=[
  ['Harvest','forecast.row','look','July’s covered. Then there’s nothing for four weeks.','the row has a gap'],
  ['Harvest','forecast.gap','press','So I press the gap.','the gap’s card is open'],
  ['Harvest','gap.plan','press','Two beds would fill it. Let’s plan them.','Successions is open with those weeks'],
- ['Successions','succession.beds','look','Both beds are empty then. Sow June 8, then June 29.','two beds are offered'],
+ ['Successions','succession.beds','look','Both beds are empty then. Sow June eighth, then June twenty-ninth.','two beds are offered'],
  ['Successions','succession.week','look','That gets us twelve and a half pounds a week.','an amount stands there'],
  ['Successions','succession.add','press','Looks good, so I press Add.','two more sowings in the copy'],
  ['Successions','succession.back','press','Back to Harvest to check it.','Harvest is open'],
