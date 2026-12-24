@@ -45,7 +45,7 @@ December 24, 2026. His words, 3:09 pm, on round 4: "Love the map, the whole seas
 - **Not true to the ground:** as round 4.
 
 ## Tested
-- `python3 app/test.py` (a laptop 1707, b 1440 with movement off, c 1440 without the worker, d and e phone 390 and 360): result in the last line of this file.
+- `python3 app/test.py` (a laptop 1707, b 1440 with movement off, c 1440 without the worker, d and e phone 390 and 360): 438 good, 0 bad, on the page as sent.
 - `python3 app/drag.py`: a real mouse, across the farm and out of a garden, undone.
 - Looked at 1280, 1440, 1707 and 1920 wide, phone 390.
 - Every word against its ground: 4.2 to 1 or better.
