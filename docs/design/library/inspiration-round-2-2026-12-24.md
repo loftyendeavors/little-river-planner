@@ -115,7 +115,7 @@ Kombai numbers open as `https://kombai.com/gallery/inspirations/<name>/`, Recent
 | [Game UI Database](https://www.gameuidatabase.com) | Calendar, and maintenance and management | Good for calendars |
 | [21st.dev](https://21st.dev) | 168 parts, first page of 14 kinds; the rest needs an account | One idea (35) |
 | [Dribbble](https://dribbble.com) | Four farm and plant searches, about 128 | Posters: green fades, a photo, a ring. One idea (28) |
-| Kombai, v0, Aura, Lovable, Bento Grids, Awwwards sites of the month | Galleries looked at small | The AI builders' galleries are nearly all landing pages. Nothing for a working app |
+| v0, Aura, Lovable, Bento Grids, Awwwards sites of the month | Galleries looked at small | The AI builders' galleries are nearly all landing pages. Nothing for a working app |
 | Interface In Game, HUDs and GUIs, Google Play Best of 2026, Core77 2026, Fast Company 2026, SND47, Sigma 2026, Refero's front page | Lists or first pages | Nothing usable. Core77's two farm apps (Arli, CropClan) show no screens |
 | GitHub: awesome-design-md, ui-ux-pro-max, taste-skill, Emil Kowalski's skills | Read | Rules for copying a brand's look. We have a look |
 
