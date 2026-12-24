@@ -1,6 +1,7 @@
 """The crop card (#1123) in a real browser, by what a grower does with it.
 Each pull (when, how long it is picked, its length in the bed, a drip line) and each typed figure (rows, spacings, drip lines)
-saves what it says and nothing else, and one Undo gives the plan back. A pull into another crop is not saved. A pressed bed
+saves what it says and nothing else, and one Undo gives the plan back. A pull into another crop is not saved; one booked twice
+already can still be changed where that is made no worse. A pressed bed
 shows what stands in it on the map's day, else its open ground, else what comes next. What is to settle is walked first to
 last, one mend undone, and the map's day given back. By keyboard: a day, a spacing, a drip line, the growing space. A sentence
 typed to Scout is tried and saved only on Keep. A window only reading has nothing to pull or type.
@@ -181,6 +182,23 @@ def run(pw):
         pull(f"{CARD} [data-hook='gc-bar']", width / 365 * met["days"] * 1.6, 0)
         says = page.locator(f"{CARD} [data-hook='gc-scout']").inner_text()
         check("a pull that would run into another crop saves nothing, and Scout says so", js("return plan()") == before and "Runs into" in says, says)
+
+        # already booked twice: what does not make it worse is still kept, typed in the card or to Scout
+        js("""const p = one(arg.id), q = { ...p, date: E.d2s(E.addDays(E.s2d(p.date), arg.days)) }; delete q.sowOn;
+          A.commit('Book it twice', [{ before: p, after: q }], { unchecked: true });""", met)
+        pick("planting", met["id"])
+        before = js("return plan()")
+        type_into("inRow", 9)
+        got = changed(before, met["id"])
+        check("on a planting already booked twice a typed spacing is saved", got == ["inRow"], got)
+        undo()
+        page.locator(f"{CARD} [data-hook='gc-scout'] .gc-crest").click()
+        page.locator(f"{CARD} [data-hook='gc-ask']").fill("9 in in the row")
+        page.locator(f"{CARD} [data-hook='gc-ask']").press("Enter")
+        page.wait_for_timeout(300)
+        check("and typed to Scout it is offered to keep", page.locator(f"{CARD} [data-hook='gc-keep']").count() == 1, page.locator(f"{CARD} [data-hook='gc-scout']").inner_text())
+        js("A.select(null)")
+        undo()
 
     # ── Scout's sentence ──
     pick("planting", ident)

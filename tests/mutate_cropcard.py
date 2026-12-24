@@ -1,7 +1,7 @@
-"""Five deliberate faults for the crop card (#1123). Each is put into a copy of the app folder, and a line of its check that
-passed with no fault in it must fail: cropcard_test.cjs for the two rules, cropcard_check.py for the card.
+"""Seven deliberate faults for the crop card (#1123). Each is put into a copy of the app folder, and a line of its check that
+passed with no fault in it must fail: cropcard_test.cjs for the rules, cropcard_check.py for the card.
 usage: python3 -I mutate_cropcard.py <app> <scratch> <tests-dir> <plan.json> [all | list] [words…]     env FROM=, TO= to run a part
-all: a few seconds for each of the two rules, about two minutes for each of the three on the card.
+all: a few seconds for each of the four on the rules, about two minutes for each of the three on the card.
 """
 import json, os, shutil, subprocess, sys
 from pathlib import Path
@@ -10,8 +10,10 @@ mode = sys.argv[5] if len(sys.argv) > 5 else "all"; words = [w.lower() for w in 
 FAULTS = [
  ("seed short takes nothing off for earlier sowings of the same seed", "node", "js/seedlib.js", "const short = trim6(s.estimate - Math.max(0, held.onHand - taken));", "const short = trim6(s.estimate - Math.max(0, held.onHand));"),
  ("the sentence reader takes a sentence it only reads part of", "node", "js/cardsay.js", "const whole = (words, pattern) => words.match(new RegExp('^(?:' + pattern + ')$'));", "const whole = (words, pattern) => words.match(new RegExp('(?:' + pattern + ')'));"),
+ ("what follows is moved past everything moved so far, not only what is in its ground", "node", "js/cardkit.js", "const through = Math.max(...inWay.map(c => +c.through));", "const through = Math.max(...inWay.map(c => +c.through), ...among.plan.plantings.map(q => +among.occupancyThrough(q, among.calc(q))));"),
+ ("what follows is offered without the whole bed being checked", "node", "js/cardkit.js", "if (!who.length || root.LRFRails.refusal(e, bedWith(bed.map(q => moved.get(q.id) || q)), [...moved.keys()])) return null;", "if (!who.length) return null;"),
  ("a drip line moved also saves how many there are, which would change Water", "page", "js/cropcard.js", "if (!App.commit(label, BL.placeOps(T, at), { unchecked: true })) C.H.draw();", "if (!App.commit(label, BL.placeOps(T, at).map(o => ({ before: o.before, after: { ...o.after, tapeLines: at.length, tapeLinesAt: new Date().toISOString() } })), { unchecked: true })) C.H.draw();"),
- ("a pull into another crop is saved", "page", "js/cropcard.js", "if (!hit || !hit.length) return false;\n    const nearer", "if (hit !== 0) return false;\n    const nearer"),
+ ("a pull into another crop is saved", "page", "js/cropcard.js", "if (!no) return false;\n    const nearer", "if (no !== 0) return false;\n    const nearer"),
  ("a pressed bed shows its first planting whatever the map's day", "page", "js/cropcard.js", "const inIt = all.find(q => +q.from <= d && d < +(q.free || 1e15));", "const inIt = all[0];"),
 ]
 if mode == "list": print(json.dumps({"all": len(FAULTS)})); sys.exit(0)

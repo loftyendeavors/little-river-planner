@@ -136,8 +136,8 @@
 
   /** What a tried change comes to, against the plan: only what moves. */
   function told(was, x, said) {
-    const hit = K.clashes(x.p, x.r);
-    if (hit.length) return { text: `Runs into the ${K.joined(K.eng().calc(hit[0].p))}`, bad: true };
+    const no = K.refused(was.p, x.p);
+    if (no) return { text: K.refusedSays(no), bad: true };
     const a = K.worth(was.p, was.r), b = K.worth(x.p, x.r), out = [];
     if (x.p.varietyId !== was.p.varietyId) out.push(K.niceName(x.r));
     if (+x.r.first !== +was.r.first || +x.out !== +was.out) out.push(`Pick ${span(x.r.first, x.r.last)}`);
@@ -307,5 +307,5 @@
     return box;
   }
 
-  root.LRFCardScout = { make, settle, understand };
+  root.LRFCardScout = { make, settle, understand, told };
 })(window);

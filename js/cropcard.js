@@ -24,10 +24,10 @@
   };
   /** A change that would run into another crop is not saved: Scout says so, with the nearest day that fits, or what to move. */
   function held(now, change) {
-    const x = K.read(K.after(now.p, change)), hit = x && K.clashes(x.p, x.r);
-    if (!hit || !hit.length) return false;
+    const x = K.read(K.after(now.p, change)), no = x && K.refused(now.p, x.p);
+    if (!no) return false;
     const nearer = K.nearest(now.p, change);
-    C.over = { id: now.p.id, bad: true, text: `Runs into the ${K.joined(K.eng().calc(hit[0].p))}`, act: nearer ? `${day(E.s2d(nearer.date))} fits` : '', change: nearer, label: 'Change date' };
+    C.over = { id: now.p.id, bad: true, text: K.refusedSays(no), act: nearer ? `${day(E.s2d(nearer.date))} fits` : '', change: nearer, label: 'Change date' };
     const more = !nearer && K.pushed(now.p, change);
     if (more) Object.assign(C.over, { act: more.who.length > 1 ? 'Move the rest too' : `Move the ${more.who[0]} too`, ops: more.ops, label: `Move ${K.joined(now.r)} and what follows` });
     C.H.draw();

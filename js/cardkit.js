@@ -49,34 +49,66 @@
     if (!f || !g) return eng().conflicts(b.p, b.r).some(o => o.p && o.p.id === a.p.id);
     return f.a0 < g.a1 - 0.01 && g.a0 < f.a1 - 0.01 && f.x0 < g.x1 - 0.01 && g.x0 < f.x1 - 0.01;
   }
-  /** The nearest day to the one asked for, back toward the plan's own, on which it stands clear of every other crop. */
+  /** The bed with some of its plantings changed: enough of an engine to ask what holds which ground, and when. */
+  const bedWith = plantings => E.create({ ...eng().plan, plantings }, eng().lib, { sowing: false });
+  /**
+   * Why the plan would refuse this change to a planting, or null: the rule every saved change meets (js/rails.js refusal), so a
+   * clash that is already there may stay, and only one that is new or lasts longer is refused. `among`: the bed as it would stand.
+   */
+  function refused(p, q, among = eng()) {
+    const tried = { ...among, planting: id => (id === p.id ? q : among.planting(id)) };
+    return root.LRFRails.refusal(eng(), tried, [p.id]);
+  }
+  const refusedSays = no => (no.other ? `Runs into the ${joined(eng().calc(no.other))}` : no.kind === 'too-long' ? 'Longer than the bed' : 'The bed rests then');
+  /** The nearest day to the one asked for, back toward the plan's own, on which the plan would take it. */
   function nearest(p, change) {
     if (!change.date) return null;
     const to = E.s2d(change.date), by = E.dayDiff(to, E.s2d(p.date)), step = Math.sign(by);
     for (let n = 1; n < Math.abs(by); n++) {
       const c = { ...change, date: E.d2s(E.addDays(to, -step * n)) }, x = read(after(p, c));
-      if (x && !clashes(x.p, x.r).length) return c;
+      if (x && !refused(p, x.p)) return c;
     }
     return null;
   }
-  /** What stands after it in the same ground, moved on just far enough: one step, one Undo. Null where the season has no room. */
+  /** Whether a planting may be moved to make way: nothing recorded on it, and as good where it goes, in its own year. */
+  function mayMove(o, y) {
+    const e = eng();
+    if (root.LRFRails.fixed(e, { p: o.p }) || root.LRFTrays.locked(e.plan, o.p)) return false;
+    return y.r.harvestDays >= o.r.harvestDays && y.from.getFullYear() === o.from.getFullYear() && !root.LRFSuccession.seasonTrouble(e, y.p, y.r);
+  }
+  /** One planting moved past what stands in its way in `among`: itself where nothing does, null where it cannot be. */
+  function clearOf(among, o) {
+    let y = o;
+    for (;;) {
+      const no = refused(o.p, y.p, among);
+      if (!no) return y;
+      const inWay = among.conflicts(y.p, y.r).filter(c => (no.other ? c.p && c.p.id === no.other.id : c.rest));
+      const through = Math.max(...inWay.map(c => +c.through));
+      if (!Number.isFinite(through)) return null;   // it stays, or the planting is too long for its bed
+      y = read(after(o.p, { date: E.d2s(E.addDays(new Date(through), 1)) }));
+      if (!y || !mayMove(o, y)) return null;
+    }
+  }
+  /**
+   * What follows it in the bed moved on, each only past what is moved into its own ground: one step, one Undo. Taken in the order
+   * they go in, so each meets the ones moved before it. Null where one of them cannot move, or a clash would be left or made.
+   */
   function pushed(p, change) {
     const e = eng(), x = read(after(p, change)), was = read(p);
-    if (!x || !x.free) return null;
-    const ops = [{ before: p, after: x.p }], who = [];
-    let edge = x.free;
-    const later = e.plantingsIn(p.bedId).filter(q => q.id !== p.id).map(read).filter(o => o && +o.from >= +was.from && cross(o, x)).sort((a, b) => a.from - b.from);
-    for (const o of later) {
-      if (+o.from >= +edge) break;
-      if (root.LRFRails.fixed(e, { p: o.p })) return null;
-      const y = read(after(o.p, { date: E.d2s(E.addDays(E.s2d(o.p.date), E.dayDiff(edge, o.from))) }));
-      if (!y || !(y.r.harvestDays >= o.r.harvestDays) || root.LRFSuccession.seasonTrouble(e, y.p, y.r)) return null;
+    if (!x || !x.free || +x.free <= +(was.free || 0)) return null;
+    const moved = new Map([[p.id, x.p]]), ops = [{ before: p, after: x.p }], who = [], bed = e.plantingsIn(p.bedId);
+    let among = bedWith([x.p]);
+    for (const o of bed.filter(q => q.id !== p.id).map(read).filter(o => o && +o.from >= +was.from).sort((a, b) => a.from - b.from)) {
+      const y = clearOf(among, o);
+      if (!y) return null;
+      if (y === o) continue;
+      moved.set(o.p.id, y.p);
       ops.push({ before: o.p, after: y.p });
       who.push(joined(o.r));
-      if (!y.free) break;
-      edge = y.free;
+      among = bedWith([...moved.values()]);
     }
-    return who.length && +x.free > +(was.free || 0) ? { ops, who } : null;
+    if (!who.length || root.LRFRails.refusal(e, bedWith(bed.map(q => moved.get(q.id) || q)), [...moved.keys()])) return null;
+    return { ops, who };
   }
 
   // ── the words for a crop ──
@@ -209,7 +241,7 @@
   }
   const dayDiffWords = (later, earlier) => plural(E.dayDiff(later, earlier), 'day');
 
-  root.LRFCardKit = { eng, plural, clamp, readOnly, PAD, inWidth, plateWidth, after, read, outOf, freeOf, clashes, cross, nearest, pushed,
+  root.LRFCardKit = { eng, plural, clamp, readOnly, PAD, inWidth, plateWidth, after, read, outOf, freeOf, clashes, cross, refused, refusedSays, nearest, pushed,
     shortName, niceName, joined, inch, halfNumber, cash, placeName, worth, shownAmount, hexOf, textWidth, mix, onWhite, seen, grown, toneOf,
     svgEl, art, CREST, MIC, DOWN, cell, dayDiffWords, day };
 })(window);
