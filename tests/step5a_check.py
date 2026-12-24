@@ -64,7 +64,7 @@ with sync_playwright() as pw:
         before = js(PLAN)
         def mark():
             for i in range(page.locator('[data-hook="tasks-late"][aria-expanded="false"]').count()): page.locator('[data-hook="tasks-late"][aria-expanded="false"]').first.click(); wait(300)
-            page.locator('[data-hook="tasks-mark-all"][data-keys*="p0001"]').click(); wait(600)   # the late group\'s, not today\'s
+            page.locator('[data-hook="tasks-mark-all"][data-keys*="p0001"]').click(); page.mouse.move(2, 2); wait(600)   # a phone has no pointer left standing over the calendar; the late group\'s, not today\'s
         hint = lambda: page.locator("#tkHint").text_content()
         box = page.locator('#tkPop [data-hook="tasks-mark-all-together"]')
         def press(k): page.click(f'#tkPop [data-pick="{k}"]'); wait(1500)
@@ -154,7 +154,7 @@ with sync_playwright() as pw:
         key = js(ROW + " return of('p0001').key;")
         page.locator(f'[data-hook="tasks-row"][data-line={json.dumps(key)}] [data-hook="tasks-open"]').click(); wait(600)
         page.screenshot(path=str(shots / "every-tray-390.png"))
-        opened = js(ROW + " const r = el('p0001'); return { where: [...r.querySelectorAll('.tk-stand:not([data-hook="tasks-detail"])')].map(e => e.textContent), wide: [...r.querySelectorAll('.tk-stand, .tk-sub')].some(e => e.getBoundingClientRect().right > innerWidth + 1) };")
+        opened = js(ROW + " const r = el('p0001'); return { where: [...r.querySelectorAll('.tk-stand:not([data-hook=tasks-detail])')].map(e => e.textContent), wide: [...r.querySelectorAll('.tk-stand, .tk-sub')].some(e => e.getBoundingClientRect().right > innerWidth + 1) };")
         check("every tray: opened, the row says which rows of which tray, inside a phone's width", opened["where"] == ["Mar 17 sowing: tray 1 from row 11, into tray 2 to row 4"] and not opened["wide"], opened)
         sheet = js("return V.sheet().textContent;")
         check("every tray: the week's sheet says the trays, their rows, and the week's trays in all, each once", all(x in sheet for x in ("trays 1–2 · shared with Flint Dawn", "Mar 17 sowing: tray 1 from row 11, into tray 2 to row 4", "Mar 17 sowing: tray 1, rows 1–10", "14 trays to carry in all")), sheet[:600])

@@ -94,5 +94,5 @@
   }
   const watch = scroller => scroller.addEventListener('scroll', () => settle(scroller), { passive: true });
 
-  root.LRFCalBar = { head, keys, bar, icon, ticked, jobs, small, settle, watch, onWidth: fn => { if (narrow) narrow.addEventListener('change', fn); } };
+  root.LRFCalBar = { head, keys, bar, icon, ticked, jobs, small, settle, watch, onWidth: fn => narrow?.addEventListener('change', fn) };
 })(window);

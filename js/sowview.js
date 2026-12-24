@@ -2220,7 +2220,7 @@
   /** The Nursery's Week page: the bar, the Nursery's list, and the jobs on it. */
   function nurseryParts() {
     ensureStock();
-    const now = App.today(), stock = App.stockNow(), s = onScreen('nursery'), end = ui.day || plus(ui.week, 6);
+    const now = App.today(), stock = App.stockNow(), s = onScreen('nursery');
     // late work counts for the trays and the seed only while its rows are open, as under Trays to fill on Tasks
     const open = live() && !lateOpen(['nursery']) ? s.open.filter(t => t.due >= now) : s.open, rows = [...open, ...s.done];
     root.LRFTrayMapView.settle(rows);   // which tray is drawn, before the rows: those on it are marked
