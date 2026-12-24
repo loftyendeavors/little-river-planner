@@ -205,12 +205,14 @@
   function catchUp() {
     const A = root.LRFApp, S = root.LRFSowView;
     const shelf = A.state.plan.seedInventory || A.inventoryNow();
-    const behind = () => S.tasks().filter(t => (t.state === 'open' || t.state === 'part') && !t.before && t.due < day);
-    for (let round = 0, left = Infinity; round < 8; round++) {
-      const list = behind();
-      if (!list.length || list.length >= left) break;
-      left = list.length;
-      A.recordWork(list.flatMap(t => t.items().map(i => ({ ...i, date: t.due }))), { date: day, follow: false });
+    const behind = () => S.tasks().filter(t => (t.state === 'open' || t.state === 'part') && !t.before && t.due < day).flatMap(t => t.items().map(i => ({ ...i, date: t.due })));
+    // each job is given once: one that the planner turns down stays late on the list, where he would find it in May too
+    const given = new Set();
+    for (;;) {
+      const list = behind().filter(i => !given.has(i.id + '|' + i.kind));
+      if (!list.length) break;
+      for (const i of list) given.add(i.id + '|' + i.kind);
+      A.recordWork(list, { date: day, follow: false });
     }
     // The seed is the seed on the shelf now. Four months of sowings would empty it, with none of the spring's orders in, and every
     // question of the day would come with a warning that he won't meet in May.
