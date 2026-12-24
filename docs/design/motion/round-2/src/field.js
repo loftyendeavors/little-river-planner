@@ -74,7 +74,7 @@ class Field{
   if(this.play)this.playing(t);this.step(dt);[this.ring,this.bring].forEach(r=>{if(r.run&&r.time()>=r.N/60)r.run=false});this.grow=FD.PLA.some(p=>p._k&&p._k.run&&(p._k.time()<p._k.N/60||(p._k.run=false)));
   const mov=this.moving()||this.held,k0=FILM?this.fk||1:Math.min(3,devicePixelRatio*zoomOf(e)),K=mov&&this.low?Math.min(k0,Math.max(.75,k0*.66)):k0;if(Math.abs(K-this.K)>.004){e.width=Math.round(this.W*K);e.height=Math.round(this.H*K);this.K=K;this.pk=''}
   const a=performance.now();this.draw();const d=performance.now()-a;if(this.log)this.log.push(d);if(mov&&!FILM&&dt<.049){this.slow=this.slow*.93+dt*1000*.07;if(this.slow>27)this.low=true}
-  if(this.on.frame)this.on.frame(this);if(mov)this.need(-1);else if(--this.dirty>0)this.need(-this.dirty);else ticks.delete(this)}
+  if(this.on.frame)this.on.frame(this);if(mov||this.moving())this.need(-1);else if(--this.dirty>0)this.need(-this.dirty);else ticks.delete(this)}
  // ---- the frame
  // words fade while the map moves; where it stops, each is there or it is not
  f(a){const e=this.re;return e?a+((a>.5?1:0)-a)*e:a}
