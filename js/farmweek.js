@@ -19,10 +19,10 @@
   const Q = node ? require('./equipment.js') : root.LRFEquipment;
   const A = node ? require('./advicelog.js') : root.LRFAdviceLog;
   const F = node ? require('./farmcore.js') : root.LRFCore;
+  const C = node ? require('./climate.js') : root.LRFClimate;
   const K = node ? require('./walklog.js') : root.LRFWalkLog;
   const D = node ? require('./dosatrons.js') : root.LRFDosatrons;
   const L = node ? require('./labtests.js') : root.LRFLabTests;
-  const C = node ? require('./climate.js') : root.LRFClimate;
   if (!E || !W || !Q || !A || !F || !K || !D || !L || !C) throw Error('farmweek needs js/engine.js, waterfeed.js, dosatrons.js, labtests.js, equipment.js, advicelog.js, climate.js, farmcore.js and walklog.js loaded first.');
 
   const finite = Number.isFinite;
@@ -771,7 +771,8 @@
         etcIn = fd.etcIn;
       } else {
         const et0 = et0FromEntry(fd, d, true) ?? fallbackEt0;
-        etcIn = et0 * zoneKcOn(eng, zone.bedIds, d, link);
+        // under a cloth marked on that day, that much less was used, as for the days to come; a use that was given is left as given
+        etcIn = et0 * zoneKcOn(eng, zone.bedIds, d, link) * (1 - F.gardenCut(eng, zone.gardenId, d));
       }
       days.push({ date: d, etcIn: round(etcIn, 3), appliedIn: round(appliedByDay.get(d) || 0, 3) });
     }
@@ -1084,7 +1085,7 @@
       const on = addDays(date, i);
       const matches = days.filter(d => d.date === on && (!d.house || d.house === controller) && (!d.gardenId || d.gardenId === gardenId));
       const forecast = matches.length === 1 ? matches[0] : null;
-      const sun = forecast?.sun;
+      const sun = C.underCloth(forecast?.sun, F.gardenCut(eng, gardenId, on));
       const hold = status => result.push({ date: on, status, canSend: false });
       if (!current || row?.status !== 'ok') {
         hold(row?.status || 'unknown-crop');
@@ -1431,7 +1432,9 @@
     }
     return { rate, tawIn, p, refill, crop, kc, consensus, lead, lastWeek, areaOf };
   }
-  function resolveDemandDays(dayDates, rawList, forecast, covered, kc) {
+  /* what of the sky's light reaches the crop on a day: all of it, but under a shade cloth marked on (#1118) */
+  const litOf = (ctx, meta) => date => (meta.covered && ctx?.eng ? 1 - F.gardenCut(ctx.eng, meta.gardenId, date) : 1);
+  function resolveDemandDays(dayDates, rawList, forecast, covered, kc, lit = () => 1) {
     const byDate = new Map();
     const list = Array.isArray(rawList) ? rawList : [];
     const positional = list.length === dayDates.length && list.every(d => d && !d.date);
@@ -1460,7 +1463,7 @@
         const et0 = et0FromEntry(src, date, covered) ?? defaultEt0;
         if (et0 != null) {
           const dayKc = src && finite(src.kc) && src.kc > 0 ? src.kc : cropKc;
-          etcIn = Math.max(0, et0 * dayKc);
+          etcIn = Math.max(0, et0 * dayKc) * lit(date);
         }
       }
       if (etcIn == null) {
@@ -1566,7 +1569,7 @@
       || (forecast && Array.isArray(forecast.days) && forecast.days)
       || (ctx && Array.isArray(ctx.days) && ctx.days)
       || null;
-    const demand = resolveDemandDays(weekDays, rawForecastDays, forecast, meta.covered, kc);
+    const demand = resolveDemandDays(weekDays, rawForecastDays, forecast, meta.covered, kc, litOf(ctx, meta));
     if (!demand) {
       return null;
     }
@@ -1843,7 +1846,7 @@
       || (forecast && Array.isArray(forecast.days) && forecast.days)
       || null;
     const remainingDates = weekDays.filter(d => d > askDay);
-    let fullWeekDemand = resolveDemandDays(weekDays, rawDays, forecast, meta.covered, kc);
+    let fullWeekDemand = resolveDemandDays(weekDays, rawDays, forecast, meta.covered, kc, litOf(ctx, meta));
     let remainingDemand = null;
     let drOnAskDay = null;
     let baseRemainingSim = null;
@@ -1870,7 +1873,7 @@
       remainingDemand = scheduledSeries.slice(askIdx + 1);
       baseRemainingSim = F.soilWaterForward({ ...zoneBase, startDr: drOnAskDay }, remainingDemand);
     } else {
-      const remRaw = resolveDemandDays(remainingDates, rawDays, forecast, meta.covered, kc);
+      const remRaw = resolveDemandDays(remainingDates, rawDays, forecast, meta.covered, kc, litOf(ctx, meta));
       if (!remRaw) {
         return null;
       }

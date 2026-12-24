@@ -507,6 +507,20 @@
     const parts = (list || []).filter(d => d && finite(d.light) && d.light > 0).map(d => d.light / clearSky(latitude, d.date).light).sort((a, b) => a - b);
     return parts.length < 10 ? null : round(clamp(parts[Math.min(parts.length - 1, Math.floor(parts.length * 0.9))], 0.1, 1.2), 2);
   }
+  /* The bright share of a day under a shade cloth that takes `cut` (0 to 1) of its light: sunniness()'s own scale, the light cut and
+     read again. Not known stays not known. */
+  function underCloth(sun, cut) {
+    return finite(sun) && finite(cut) && cut > 0 ? clamp(((0.25 + 0.6 * sun) * (1 - cut) - 0.25) / 0.6, 0, 1) : sun;
+  }
+  /* The water the air holds, as vapor pressure (kPa): what tells which of two airs dries the other. Never relative humidity, which
+     is a share of what air at its own warmth could hold. */
+  function waterHeld(tempF, rh) { return finite(tempF) && damp(rh) ? saturation(fToC(tempF)) * rh / 100 : null; }
+  const COMPASS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+  /* Where a wind comes from, in degrees: a compass word or a number; null for anything else. */
+  function bearing(dir) {
+    const i = COMPASS.indexOf(String(dir ?? '').trim().toUpperCase()), n = num(dir);
+    return i >= 0 ? i * 22.5 : n !== null && n >= 0 && n <= 360 ? n % 360 : null;
+  }
   /* The share of outdoor light a cover lets in: the middle one of the days that have both readings. Three days at least. */
   function lightFactor(pairs) {
     const shares = (pairs || []).filter(p => finite(p.indoor) && finite(p.outdoor) && p.outdoor >= 2 && p.indoor > 0).map(p => p.indoor / p.outdoor);
@@ -1055,6 +1069,6 @@
       qualified: actual.length >= 5 && ratio >= 0.8 };
   }
 
-  const api = { doorSwings, doorAccuracy, houseWeather, nightSignature, nightEvidence, tomatoMean, dawnProfile, sampleDay, climateModel, climateSkill, climateEstimate, vpd, dewPoint, readLog, days, week, clearSky, sunniness, skyShare, lightFactor, lean, balanceFromStem, advise, sendBlocker, settleTemp, recipes, SOURCES };
+  const api = { underCloth, waterHeld, bearing, doorSwings, doorAccuracy, houseWeather, nightSignature, nightEvidence, tomatoMean, dawnProfile, sampleDay, climateModel, climateSkill, climateEstimate, vpd, dewPoint, readLog, days, week, clearSky, sunniness, skyShare, lightFactor, lean, balanceFromStem, advise, sendBlocker, settleTemp, recipes, SOURCES };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.LRFClimate = api;
 })(typeof window === 'object' ? window : globalThis);
