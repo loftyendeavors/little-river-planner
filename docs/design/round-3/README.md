@@ -23,7 +23,17 @@ His words in this table are from December 24, 4:14 pm. The second round of these
 
 **Claude's pick for Successions, before his answer:** the short weeks as the page, and the beds as what opens behind "All open beds" and when he starts from the Map. **Watch out:** on the Map he wants the whole-season view, where a bed shows its season inside it, thought through again (3:09 pm). The short weeks draw two beds that way, large. If he refuses that picture here too, the beds way stands alone.
 
-## Still weak
+## Second round (December 24, 4:18 to 4:45 pm). All wait for his word
+| Page | Now | Weak, or not drawn |
+|---|---|---|
+| Delivery days | One sentence that is pressed: every (days), chefs pick (times), orders close at (noon) (the day before). No hour bars. Green means only "on"; what opens has a small arrow | The laptop with a time open; saving; pulling a time along a bar is given up, which he had called easy |
+| Harvest | One band with photo, amount, beds and keys; crop names over the beds. "Only part" opens a bed: press rows, pull the grip to where he stopped; the pounds follow (a carrot bed is 55.8 lb over four 20 ft rows in his plan). The figure is pressed to type the scale's weight | Should marking a portion change the pounds? Drawn as yes. Crops picked again and again need a week's amount, not the bed's. After "Picked 17 lb", and level beds, houses and towers, are not drawn |
+| Successions, from the beds | The control panel: Crop, Kind (three pictures), How much, When, Where, Plantings, one open at a time. Two sowings stand in the beds and fill all 5 weeks. No pill bars on the phone | **The agent's list of every feature was lost.** Drawn: crop, variety, three kinds, amount and days apart, dates, gardens in order, weeks, plantings with dates and a way to take one out, room before and after, Kept successions, New, Timeline. **Not seen in the drawing, must get a place:** overplanting, how long a planting holds its bed, dates for picking or for planting, beds left out, dates no bed can take, removing a kept one, chefs' requests. Mends in mind: "Type" and "Repeats" for "Kind" and "How much" (his words); no sentences in the three cards; two left arrows on the phone |
+| Leaned and lowered (wave 2) | One botanical plant, strong where it stands, pale where it goes; one key. On **Qlipr** rods and clips (his word, 4:39 pm), drawn from Neversink Tools' photographs | Cucumbers; the phone after the press. The 39 in. rod, 7 ft 3 in. wire, 17 in. drop and which way each row leans are assumed |
+
+He stopped the agents on the last two pages at about 4:39 pm. The rods and clips were drawn by the lead. Not started: which bed, the new farm's crop library, Autopilot, and wave 3.
+
+## Still weak (first round)
 - Successions, beds: the 35 ft Extension beds give 13 lb a week and sit behind a press; "4 open" counts the bed already chosen; thin beds on the phone have no numbers.
 - Successions, weeks: the second sowing for the last two weeks is not drawn; starting from a bed or an amount isn't either; an early-spring crop leaves no room for its name on the season line.
 - What comes on when: two settings closer than about 7° would touch; the phone with a number pressed is not drawn.

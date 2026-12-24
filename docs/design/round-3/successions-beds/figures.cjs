@@ -1,7 +1,7 @@
 // node figures.cjs: reads his plan (successions/round-13/farm.js, plan of December 21) through round 11's engine and round 13's logic,
 // and writes figures.js: what the page shows. Nothing is made up here; the page only draws it.
 const fs=require('fs'),vm=require('vm'),D=__dirname+'/../../successions/',M=__dirname+'/../../map-look/round-4/step-1-round-9/';
-const m={exports:{}};vm.runInThisContext('(function(module){'+fs.readFileSync(D+'round-13/farm.js','utf8')+fs.readFileSync(D+'round-11/engine11.js','utf8').replace(/if\(typeof module.*$/m,'')+fs.readFileSync(D+'round-13/logic.js','utf8').replace(/if\(typeof module.*$/m,'')+';module.exports={J,weeks,need,dayFor,answers,best,rest,R,dS,short,F13,opens,Tv,rec,WK,nmOf,FROST,S0,cropOf}})')(m);
+const m={exports:{}};vm.runInThisContext('(function(module){'+fs.readFileSync(D+'round-13/farm.js','utf8')+fs.readFileSync(D+'round-11/engine11.js','utf8').replace(/if\(typeof module.*$/m,'')+fs.readFileSync(D+'round-13/logic.js','utf8').replace(/if\(typeof module.*$/m,'')+';module.exports={J,weeks,need,dayFor,answers,best,rest,R,dS,short,F13,opens,Tv,rec,WK,nmOf,FROST,S0,cropOf,chain,answer}})')(m);
 const X=m.exports,pm={};new Function('m',fs.readFileSync(M+'plan.js','utf8')+';m.P=PLAN')(pm);
 const VAR={};Object.values(pm.P).forEach(g=>Object.values(g).forEach(B=>B.forEach(b=>b.now.forEach(q=>{if(q.v)VAR[q.v]={ph:q.ph,ir:q.ir,at:q.at,c:q.c}}))));
 const PHN={'Orange Sparky XSL F1':'sparky','Sunorange F1':'sunorange','GrapeBurst F1':'grapeburst'}; // photos the map names by hand
@@ -34,3 +34,22 @@ for(const g in beds){const o=beds[g].filter(b=>b.st=='open');if(o.length)console
 console.log('with',best+':',beds['Front Field North'].find(b=>b.n==10).weeks.join(' '));
 console.log('Front Field North on',out.sow+':',beds['Front Field North'].map(b=>b.n+' '+(b.now?b.now.c+(b.now.pick?' (picking)':'')+' '+b.now.full:b.st=='open'?'OPEN':'bare, '+b.soon.c+' from '+b.soon.from+' ('+b.soon.ph+')')).join(' | '));
 console.log('Front Field South on',out.sow+':',beds['Front Field South'].map(b=>b.n+' '+(b.now?b.now.c+(b.now.pick?' (picking)':'')+' '+b.now.full:b.st=='open'?'OPEN':'bare, '+b.soon.c+' from '+b.soon.from+' ('+b.soon.ph+')')).join(' | '));
+
+// ---- round 2: the whole succession. A weekly amount (his usual 7 lb), picked from the first empty day to the last (August 1 to September 4):
+// round 13's rest() asks the engine for the next sowing until no week in that stretch is short. Nothing is typed in here.
+{const S2=X.J(ID,1);S2.to=out.gapDays[1];const add=X.rest(S2),T=X.Tv(S2.C,S2.C.v0),all=X.J(ID,1),wk=d=>Math.floor(d/7),was=X.weeks(all),now=X.weeks(all,all.L.concat(add));
+ const sow=add.map((s,i)=>{const b=X.F13.at[s.bed],r=X.R(S2,s),g=X.opens(b).find(g=>g.a<=r.a&&g.z>=r.z);return{n:i+1,bed:s.bed,g:b.g,num:+b.n,l:b.l,sow:X.dS(r.a),pick:[X.dS(r.h),X.dS(r.e)],clear:X.dS(r.z),u:+r.u.toFixed(1),wk:+(r.u/((r.e-r.h+1)/7)).toFixed(1),before:wk(r.a-g.a),after:wk((g.next?g.z+1:X.FROST)-(r.z+1)),hold:{grow:r.h-r.a,pick:r.e-r.h+1,turn:r.z-r.e}}});
+ // beds that could still take one of these sowings (pressing one moves a sowing there)
+ const room={};for(const b of X.F13.beds){if(add.some(s=>s.bed==b.k))continue;const days=add.filter(s=>X.answer(S2,b.k,s.day,{}).st!='shut').map(s=>X.dS(s.day));if(days.length)(room[b.g]=room[b.g]||[]).push({n:+b.n,l:b.l,days})}
+ // the other two kinds, for the same stretch, so each picture can say what it would do here
+ const every=g=>{const L=[];for(let d=add[0].day;T[d]&&T[d][1]<=out.gapDays[1];d+=g)L.push(X.dS(d));return L},b2b=X.chain(S2.C,add[0].bed,all.L,add[0].day).map(s=>X.dS(s.day));
+ const last=now.findIndex(w=>w.v<NONE);
+ out.su={want:S2.want,from:X.dS(out.gapDays[0]),to:X.dS(out.gapDays[1]),apart:add.length>1?add[1].day-add[0].day:null,sow,room,lb:+sow.reduce((n,s)=>n+s.u,0).toFixed(1),usd:Math.round(sow.reduce((n,s)=>n+s.u,0)*PR),
+  weeks:now.slice(0,last<0?now.length:last).map((w,i)=>({d:X.dS(w.d),v:+w.v.toFixed(1),was:+was[i].v.toFixed(1),neu:gapW.includes(i)})),left:gapW.filter(i=>now[i].v<NONE).length,
+  kinds:{every14:every(14),b2b}};
+ fs.writeFileSync(__dirname+'/figures.js','// written by figures.cjs from his plan of December 21. Do not edit.\nconst SB='+JSON.stringify(out)+';\n');
+ console.log('\nSUCCESSION 7 lb a week, pick',out.su.from,'to',out.su.to,'| days apart',out.su.apart,'|',out.su.lb,'lb, $'+out.su.usd,'| empty weeks left',out.su.left);
+ sow.forEach(s=>console.log(' ',s.n,s.bed,'sow',s.sow,'pick',s.pick.join(' to '),'clear',s.clear,s.wk,'lb a week | open',s.before,'weeks before,',s.after,'after | holds',JSON.stringify(s.hold)));
+ console.log('  weeks:',out.su.weeks.map(w=>w.d+' '+w.v+(w.neu?'*':'')).join(', '));
+ console.log('  room:',Object.entries(room).map(([g,b])=>g+' '+b.map(x=>x.n+'('+x.days.join('/')+')').join(' ')).join(' | '));
+ console.log('  every 14 days:',out.su.kinds.every14.join(', '),'| back to back in',add[0].bed+':',b2b.join(', '))}

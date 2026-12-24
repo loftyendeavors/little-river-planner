@@ -1,11 +1,21 @@
 /* placing only: where things stand. Sizes, corners and colors are the parts' */
-.crop{margin-left:24px}.pick{padding:0 12px 0 4px;gap:10px}
 .grd{grid-column:span 8;display:flex;flex-direction:column;min-width:0}
-.grd h4{font:600 15px/20px IS;margin:16px 0 6px 2px}
-.seg .mu{margin-left:6px;font-weight:400}
-.gd{position:relative}.wd{position:relative;height:28px}.wd span{position:absolute;top:8px;transform:translateX(-50%);white-space:nowrap;font:400 13px/16px IS}
-/* the card stands beside the north garden: same top, same foot */
-.ans{grid-column:span 4;align-self:start;margin-top:90px;height:249px;justify-content:space-between}.ans .cf{margin-top:0}
-.one{display:flex;align-items:baseline;gap:8px;white-space:nowrap}
-.ph .seg{display:flex;width:100%}.ph .seg a{flex:1;text-align:center;padding:0}
-.ph .cd{gap:8px}
+.grd h4{font:600 15px/20px IS;margin:0 0 6px 2px}.grd h4+svg+h4{margin-top:22px}
+/* the panel: one column of lines */
+.pn{grid-column:span 4;padding:8px 20px 16px;gap:0}
+.ln{display:flex;align-items:center;gap:12px;min-height:60px;border-bottom:1px solid var(--ln);white-space:nowrap}.ln.top{min-height:68px}
+.lb{width:92px;flex:none;display:inline-block}
+.ln p b,.pl p b{display:block;font:600 16px/20px IS}.ln p small,.pl p small{display:block;font:400 13px/16px IS;color:var(--mut)}.ln p.r{flex:none}
+.op{padding:16px 0 12px;border-bottom:1px solid var(--ln);display:flex;flex-direction:column;gap:12px}.op .gr,.ln .gr{font:600 15px/20px IS}
+.kd{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.kc{border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:6px;box-shadow:inset 0 0 0 1.5px var(--ln);white-space:normal}.kc.on{background:var(--g1);box-shadow:inset 0 0 0 1.5px var(--g4)}.kc svg{margin-bottom:6px}.kc b{font:600 15px/20px IS}.kc small{font:400 13px/16px IS}.kc small.gr{font:600 13px/16px IS;margin-top:auto}
+.wk{display:flex;gap:4px}.wk span{display:flex;flex-direction:column;gap:2px}.wk i{font:400 13px/16px IS;height:16px}.wk b{height:32px;border-radius:8px;background:var(--g1);font:600 13px/32px IS;text-align:center}.wk b.nw2{background:#fff;color:var(--g4);border:1.5px dashed var(--g3);line-height:29px}
+.pl{display:flex;align-items:center;gap:12px;min-height:48px;white-space:nowrap}
+.no{width:28px;height:28px;border-radius:99px;background:var(--g4);color:#fff;font:600 15px/28px IS;text-align:center;flex:none}
+.ft{margin-top:12px}
+/* phone */
+.gh{gap:12px;text-align:center;flex:none}
+.grab{width:40px;height:4px;border-radius:4px;background:var(--edge);display:block;margin:0 auto}
+.sm{gap:4px}.sm .pl{border-top:1px solid var(--ln);min-height:56px}.sm .f{margin:4px 0 8px}.sm p b{display:block;font:600 16px/20px IS}.sm p small{display:block;font:400 15px/20px IS}
+.sheet2{position:absolute;left:0;right:0;bottom:80px;background:#fff;border-radius:18px 18px 0 0;padding:8px 16px 12px;display:flex;flex-direction:column;z-index:4;box-shadow:0 -8px 24px #13241c33}
+.sheet2 .ln{min-height:56px}.sheet2 .lb{width:84px}.sheet2 .kr{margin-top:12px}
