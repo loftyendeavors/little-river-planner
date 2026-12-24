@@ -1,0 +1,50 @@
+/* Paper. Sizes in points: 24 the day, 14 a name that is read at arm's length, 11 everything else, 9 row numbers, column heads and the foot. Black only. */
+:root{--k:#000;--g:#000}
+*{box-sizing:border-box;margin:0;padding:0}
+@page{size:letter portrait;margin:0}
+.pg{width:8.5in;height:11in;padding:.5in .5in .4in .75in;position:relative;background:#fff;color:#000;font:450 11pt/14pt "IS",sans-serif;font-variant-numeric:tabular-nums;word-spacing:.05em;overflow:hidden;break-after:page;display:flex;flex-direction:column}
+.pg:last-child{break-after:auto}
+.pg *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.pg b{font-weight:700}.pg i{font-style:normal}
+.hd{display:flex;align-items:flex-end;gap:10pt;border-bottom:1.75pt solid #000;padding-bottom:7pt;flex:none}
+.hd .tab{background:#000;color:#fff;font:700 15pt/25pt "IS";padding:0 9pt;border-radius:4pt;white-space:nowrap}
+.hd h1{font:700 24pt/25pt "IS";letter-spacing:-.02em;word-spacing:.1em;white-space:nowrap}
+.hd .r{margin-left:auto;text-align:right;font:450 11pt/13pt "IS";white-space:nowrap}.hd .r b{display:block}
+.bd{flex:1;min-height:0;display:flex;flex-direction:column}
+.ft{flex:none;display:flex;justify-content:space-between;font:450 9pt/11pt "IS";padding-top:5pt}
+.sec{display:flex;align-items:baseline;gap:8pt;border-bottom:.75pt solid #000;padding-bottom:3pt;margin:13pt 0 8pt}.sec h2{font:700 14pt/17pt "IS";letter-spacing:-.01em}.sec span{font-size:11pt}.sec .e{margin-left:auto}
+.bx{display:inline-block;flex:none;width:12pt;height:12pt;border:1.25pt solid #000;border-radius:1.5pt;background:#fff}.bx.l{width:14pt;height:14pt}
+.ch{font:600 9pt/11pt "IS"}
+/* get ready */
+.rdy{display:grid;grid-template-columns:2in 1fr;gap:0 .3in;padding-top:10pt}
+.rdy .big{display:grid;gap:7pt;align-content:start}.rdy .big p{display:flex;gap:7pt;align-items:center;font:450 11pt/14pt "IS"}.rdy .big p b{font:700 14pt/14pt "IS";min-width:17pt;text-align:right}
+.seeds{columns:2;column-gap:.25in}.seeds p{display:grid;grid-template-columns:19pt 1fr 28pt 39pt;align-items:center;min-height:18pt;break-inside:avoid;border-bottom:.4pt solid #999;line-height:13pt}.seeds p>:nth-child(n+3){text-align:right}.seeds p.h{border:0;min-height:13pt}.seeds.o{columns:1;padding-right:50%}
+.no{border:1pt solid #000;border-radius:2pt;padding:0 3pt;justify-self:end;line-height:13pt;font-weight:600}
+/* large trays */
+.trs{display:grid;grid-template-columns:1fr 1fr;gap:13pt .24in}
+.tr .th{display:flex;align-items:baseline;gap:6pt;margin-bottom:4pt;white-space:nowrap}.tr .th b{font:700 13pt/16pt "IS"}.tr .th .e{margin-left:auto}
+.tr .tb{display:flex}.tr svg{display:block;flex:none;overflow:visible}
+.lbs{position:relative;flex:1;margin-left:5pt}.lb{position:absolute;left:0;right:0;border-top:.75pt solid #000;padding-top:4pt}.lb p{display:flex;gap:5pt;align-items:center;margin-bottom:2pt}.lb .n{font:700 14pt/16pt "IS";letter-spacing:-.015em}.lb.em{border-color:#999;display:block;color:var(--g)}
+/* condensed */
+.nur .ln .n{letter-spacing:-.02em}.nur .sec{margin:10pt 0 7pt}.mi .th b{font-size:12pt;line-height:14pt}.mi .th{margin-bottom:3pt;font-size:10pt}
+.ln{position:absolute;left:0;right:0;border-top:.6pt solid #000;padding-top:3pt;display:grid;grid-template-columns:15.5pt minmax(0,1fr) 29.5pt 28.5pt 31pt;align-items:start}.ln .n{font:700 12pt/14pt "IS";letter-spacing:-.015em;display:block}.ln small{font:450 10pt/12pt "IS";display:block;grid-column:2/-1;text-align:left!important}.ln>.bx{grid-row:1/3}.ln>span:nth-of-type(n+2){text-align:right;line-height:14pt;font-size:12pt;white-space:nowrap}.ln.em{display:block;border-color:#999;color:var(--g);font-size:10pt}
+.mi .th{align-items:flex-end}.mi .th i{font:600 9pt/12pt "IS";text-align:right;width:29.5pt}.mi .th i+i{width:28.5pt}.mi .th i+i+i{width:31pt}.mi .th i:first-of-type{margin-left:auto}.mi .th{gap:0}.mi .th span{margin-left:5pt;font-size:11pt}
+.strip{display:flex;justify-content:space-between;gap:10pt;padding:9pt 0 0}.strip p{display:flex;gap:6pt;align-items:center;white-space:nowrap}.strip b{font-size:14pt}
+.live{display:grid;grid-template-columns:repeat(4,1fr);gap:0 .2in}.live p{display:flex;flex-direction:column;gap:4pt}.live.s p{flex-direction:row;gap:6pt;align-items:center}.live .g{display:flex;gap:4pt}.lt{width:19pt;height:38pt;border:1.25pt solid #000;border-radius:3pt;display:block}.live.s .lt{width:14pt;height:28pt}.live.s .g{gap:3pt}
+.lb .g{display:flex;gap:3pt;flex-wrap:wrap;margin:5pt 0 3pt}.lb .lt{width:13pt;height:26pt}.ln .g{grid-column:2/-1;display:flex;gap:2.5pt;margin-top:3pt}.ln .lt{width:9pt;height:18pt;border-width:1pt;border-radius:2pt}.live b{font:700 14pt/16pt "IS"}.live.s b{font-size:12pt;line-height:14pt}
+.also p{display:grid;grid-template-columns:19pt 2.6in 1fr auto;height:19pt;border-bottom:.4pt solid #999;align-items:center}.also .n{font-weight:700}
+.sign{margin-top:auto;display:flex;gap:7pt;align-items:flex-end;padding-top:9pt;white-space:nowrap}.sign i{border-bottom:.75pt solid #000;flex:2;height:14pt}.sign i.s{flex:1}.sign i.w{flex:4}
+/* field */
+.map{margin-top:7pt}.map svg{display:block;width:100%}.map text{font-family:"IS"}
+.dc{display:inline-grid;place-items:center;justify-self:start;min-width:19pt;height:19pt;white-space:nowrap;border-radius:10pt;border:1.5pt solid #000;background:#fff;font:700 11pt/16pt "IS";padding:0 4pt}
+.jb{display:grid;grid-template-columns:38pt 1fr;align-items:start;padding:4pt 0;border-top:.75pt solid #000}.jb:first-child{border-top:0}.jb h3{font:700 14pt/19pt "IS";letter-spacing:-.01em;display:flex;gap:8pt;align-items:baseline}.jb h3 span{font:450 11pt/14pt "IS";letter-spacing:0}
+.jl{display:grid;grid-template-columns:20pt 2.12in .82in 1.4in 1fr;align-items:center;min-height:17pt;white-space:nowrap}.jl.w{grid-template-columns:20pt 1fr;white-space:normal}.jo{display:grid;grid-template-columns:20pt 1.7in 1fr;align-items:center;min-height:19pt}.jo b.n{font:700 14pt/19pt "IS";letter-spacing:-.01em}
+.tw{display:grid;grid-template-columns:1fr 1fr;gap:0 .3in}.tw p{display:grid;grid-template-columns:20pt 15pt 1fr auto;align-items:center;height:18pt;border-bottom:.4pt solid #999}
+/* pick and pack */
+table.pp{border-collapse:collapse;width:100%;margin-top:4pt}.pp th{font:700 11pt/13pt "IS";text-align:left;vertical-align:bottom;padding:5pt 4pt 5pt 0;border-bottom:1pt solid #000}.pp td{padding:0 4pt 0 0;height:30pt;border-bottom:.4pt solid #888;vertical-align:middle}.pp tr.c td{border-top:.9pt solid #000}.pp .n{white-space:nowrap;font:700 13pt/14pt "IS";letter-spacing:-.01em;display:block}.pp .t b{font:700 15pt/16pt "IS"}.pp .r{text-align:right;padding-right:8pt}.pp .wr{border:.9pt solid #000;border-radius:2pt;height:21pt;width:.72in}.pp .kc{border-left:.4pt solid #888;padding-left:6pt;width:.74in}.pp .kc span{display:flex;justify-content:space-between;align-items:center;padding-right:2pt}.pp .kc b{font:700 13pt/14pt "IS"}.pp small{font:450 11pt/13pt "IS"}
+.slip{flex:1;display:flex;flex-direction:column;border-bottom:.75pt solid #000;padding:12pt 0 10pt}.slip:last-of-type{border-bottom:0}.slip .st{display:flex;align-items:baseline;gap:10pt}.slip h2{font:700 24pt/27pt "IS";letter-spacing:-.025em}.slip .it{columns:2;column-gap:.35in;margin-top:7pt;border-top:1.25pt solid #000;padding-top:3pt}.slip .it p{display:grid;grid-template-columns:19pt 68pt 1fr;align-items:center;min-height:20pt;border-bottom:.4pt solid #999;break-inside:avoid}.slip .it p b{font-size:12pt}
+/* week */
+.wk{display:grid;grid-template-columns:.72in 2.62in 1fr;border-bottom:.75pt solid #000;padding:7pt 0 6pt;gap:0 .16in}.wk .d b{font:700 24pt/24pt "IS";letter-spacing:-.02em;display:block}.wk .d span{font:700 13pt/15pt "IS"}.wk .wl{display:grid;grid-template-columns:18pt 1fr;min-height:16pt;align-items:start}.wk .wl .bx{margin-top:1pt}.wk .mt{display:flex;gap:4pt;align-items:flex-end;margin:0 0 5pt}.wk .mt span{font:450 9pt/11pt "IS";text-align:center;display:grid;justify-items:center;gap:1pt}
+.wkh{display:grid;grid-template-columns:.72in 2.62in 1fr;gap:0 .16in;font:700 11pt/14pt "IS";border-bottom:.75pt solid #000;padding:7pt 0 4pt}
+/* tags */
+.tgs{display:grid;grid-template-columns:1fr 1fr;margin-top:12pt;border-top:.5pt solid #000;border-left:.5pt solid #000}.tg{height:.8in;border-bottom:.5pt solid #000;border-right:.5pt solid #000;display:flex;align-items:center;padding-left:.95in;position:relative}.tg .n{font:700 15pt/17pt "IS";letter-spacing:-.015em;display:block;white-space:nowrap}.tg small{font:450 11pt/13pt "IS";display:block;white-space:nowrap}
