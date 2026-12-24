@@ -2344,13 +2344,19 @@
   // ── what the layout editor borrows ──
   /** A space as plain geometry: centre, turn and drawn size in map pixels (see mapgeo.js). */
   const shapeOf = id => { const item = beds.get(id); return item ? { id, x: item.geo.x, y: item.geo.y, rot: item.geo.rot, W: item.geo.W, L: item.geo.L, round: item.geo.shape === 'circle', placed: item.geo.placed } : null; };
+  /** Those of these beds that have a place on the map, as plain geometry, worked out without drawing the map. */
+  function places(list) {
+    const map = App.state.plan.map || {};
+    feetPerPx = +map.ftPerPx > 0 ? +map.ftPerPx : App.state.engine.lib.blankFeetPerPx;
+    return list.map(b => ({ b, geo: geometry(b, {}) })).filter(x => x.geo.placed).map(({ b, geo }) => ({ id: b.id, x: geo.x, y: geo.y, rot: geo.rot, W: geo.W, L: geo.L, round: geo.shape === 'circle' }));
+  }
   const toWorld = (cx, cy) => { const rect = $('map').getBoundingClientRect(); return [(cx - rect.left - view.x) / view.z, (cy - rect.top - view.y) / view.z]; };
   /** A map point on the page, measured from the map's own top left corner. */
   const toScreen = (x, y) => [x * view.z + view.x, y * view.z + view.y];
   function lock(on) { locked = !!on; hideTip(); $('map').classList.toggle('locked', locked); if (!locked) rebound(true); scheduleLabels(); }   // Done in Edit layout: held to the farm again (the reviewer of #146)
 
   root.LRFMap = { init, targetAt, showDrop, fit, fitFarm, fitGarden, revealBed, repaint: () => paint(), chosen, wholeSeason: on => { if (on !== undefined) setWholeSeason(on); return seasonOn(); }, seasonOf,
-    lock, watch: fn => { watchers.push(fn); }, shapeOf, spaces: () => [...beds.keys()], element: id => (beds.get(id) || {}).g || null, toWorld, toScreen, nearest, fitSpaces,
+    lock, watch: fn => { watchers.push(fn); }, shapeOf, places, spaces: () => [...beds.keys()], element: id => (beds.get(id) || {}).g || null, toWorld, toScreen, nearest, fitSpaces,
     zoom: () => view.z, view: () => ({ x: view.x, y: view.y, z: view.z }), isFitted: () => view.fitted, allInView, feetPerPx: () => feetPerPx, seatsOf: bedId => { const item = beds.get(bedId); return item && item.geo.cells ? seatsOf(item.bed, item.geo.cells.count) : new Map(); },
     cellsOf: bedId => { const item = beds.get(bedId); return item ? item.geo.cells : null; }, groundOf, outlineOf };
 })(window);

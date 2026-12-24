@@ -334,6 +334,18 @@ def run(pw):
           and fresh_tl.get("n2") == fresh_tl.get("n0"),
           fresh_tl or fresh_cand)
 
+    # ── #1260: a plan of another year opened while the Timeline is out of sight and zoomed in is ruled with its own Mondays ──
+    mondays = js("""const shown = () => { const y = A.planYear(), d = new Date(y, 0, 1); while (d.getDay() !== 1) d.setDate(d.getDate() + 1);
+        return { year: y, first: [...document.querySelectorAll('#tlTicks .tk.mon')].slice(0, 3).map(e => +e.textContent), want: [0, 7, 14].map(n => d.getDate() + n) }; };
+      A.select(null); A.setView('timeline'); await sleep(200); LRFTimeline.setScale(5); await sleep(200);
+      const was = shown(), plan = JSON.parse(JSON.stringify(A.state.plan)); delete plan.lrfNext; plan.settings.year = was.year - 1;
+      A.setView('map'); await sleep(200);
+      await A.importBackup(new File([JSON.stringify(plan)], 'the cloud', { type: 'application/json' }), { exact: true, asked: true, quiet: true, entry: 'cloud' });
+      await sleep(300); A.setView('timeline'); await sleep(400);
+      return { was, now: shown() };""")
+    check("a plan of another year opened from another page is ruled with its own Mondays",
+          mondays["now"]["year"] == mondays["was"]["year"] - 1 and all(m["first"] == m["want"] for m in mondays.values()), mondays)
+
     page.screenshot(path=str(shots / "tlpick.png"))
     check("no error on the page", not [e for e in errors if "pageerror" in e], errors[:4])
     page.evaluate("try { localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}")
