@@ -1,6 +1,6 @@
 # Orders, Inventory and Invoices, round 7 (December 24, 2026, 2:30 pm)
 
-**State: with him; not kept yet.** He refused round 6: "Needs help, previous drawing was better" (orders), "confusing" (inventory), "I dont think we need this chart for the invoices, just the basic invoice list / register".
+**State: "Yes these are better" (2:59 pm); not yet "keep it".** He refused round 6: "Needs help, previous drawing was better" (orders), "confusing" (inventory), "I dont think we need this chart for the invoices, just the basic invoice list / register".
 
 Drawn from **round 2's own files (December 23)**, copied and changed as little as possible, by the first page of `../../parts/HOW-WE-DRAW.md`.
 
