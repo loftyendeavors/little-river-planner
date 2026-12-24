@@ -82,7 +82,10 @@
       ring.append(arc);
       el[name] = arc;
     }
-    const press = fn => () => { root.LRFScoutDay.prepare(); fn(); };
+    const press = fn => () => {
+      root.LRFScoutDay.prepare();
+      fn();
+    };
     const pic = path => {
       const svg = document.createElementNS(RING, 'svg'), line = document.createElementNS(RING, 'path');
       svg.setAttribute('viewBox', '0 0 24 24');
@@ -186,7 +189,7 @@
   }
   function listen() {
     if (run.deaf || document.hidden) return mode('waiting');
-    const turn = run.turn, mine = fn => (...args) => { if (run && run.turn === turn) fn(...args); };
+    const turn = run.turn, mine = fn => (...args) => (run && run.turn === turn ? fn(...args) : undefined);
     mode('listening');
     run.ear = Bar().ear({
       began: () => {},
@@ -477,7 +480,8 @@
       const now = A.today(), ts = dueNow(now).filter(t => t.items().some(i => mine.has(itemKey(i))));
       if (!ts.length) {
         const eng = A.state.engine;
-        const done = items.every(i => { const p = eng.planting(i.id); return p && W.step(eng, p, i.kind)?.done; });
+        const ticked = (p, kind) => !!p && !!W.step(eng, p, kind)?.done;
+        const done = items.every(i => ticked(eng.planting(i.id), i.kind));
         return { gone: true, done, said: done ? 'That one’s ticked already.' : '' };
       }
       const { it, name, list } = about(ts), act = ACTS[actOf(ts[0])], due = ts[0].due;
@@ -501,7 +505,10 @@
       const step = A.state.undo.at(-1);
       if (step === before) return { refused: 'I couldn’t put that down.' };
       if (A.lastChange()?.stored === false) return { stop: 'This browser couldn’t save that. Check Backup before you leave the page.' };
-      if (!info.verify()) return { refused: 'Check that one in Tasks.' };
+      if (!info.verify()) {                            // all of it or none
+        A.undo({ forStep: step, quiet: true });
+        return { refused: 'I couldn’t put all of that down, so nothing was saved.' };
+      }
       return { step, said: date === today ? 'Got it.' : `Got it, done ${date === E.d2s(E.addDays(E.s2d(today), -1)) ? 'yesterday' : 'on ' + dayName(date, today)}.` };
     }
     return { look, save, late };
@@ -510,9 +517,12 @@
   /** Today's questions, in the order she asks: late first, by the day they were due; then today's, one place after another. */
   function day() {
     const now = A.today(), open = dueNow(now), groups = [];
-    const order = t => { const g = areaOf(t); return g ? [1, g.order || 0, g.name, g.id] : [0, 0, '', '']; };
-    const before = (a, b) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] < b[i] ? -1 : 1; return 0; };
-    const sorted = open.map((t, i) => ({ t, i, at: order(t) })).sort((a, b) => a.t.due.localeCompare(b.t.due) || before(a.at, b.at) || a.i - b.i).map(x => x.t);
+    const place = g => (g ? [1, g.order || 0, g.name, g.id] : [0]);
+    const before = (a, b) => {
+      const i = a.findIndex((x, n) => x !== b[n]);
+      return i < 0 ? 0 : a[i] < b[i] ? -1 : 1;
+    };
+    const sorted = open.map((t, i) => ({ t, i, at: place(areaOf(t)) })).sort((a, b) => a.t.due.localeCompare(b.t.due) || before(a.at, b.at) || a.i - b.i).map(x => x.t);
     for (const t of sorted) {
       const id = [t.due, t.half === 'field' ? areaOf(t).id : '', actOf(t)].join('|'), g = groups.find(x => x.key === id);
       if (g) g.ts.push(t);
@@ -540,7 +550,11 @@
 
   const DAY_KEY = 'lrf-scout-guided';
   function ranToday() {
-    try { return root.localStorage.getItem(DAY_KEY) === A.today(); } catch { return false; }
+    try {
+      return root.localStorage.getItem(DAY_KEY) === A.today();
+    } catch {
+      return false;
+    }
   }
   const canRecord = () => A.state.ready && !A.state.unreadable && !A.isSample() && !A.windowState();
   const jobsWord = n => `${n} job${n === 1 ? '' : 's'}`;
@@ -557,9 +571,15 @@
     if (run || !list.length) return S.render();
     if (ears === 'ask') {
       list.unshift({
-        counts: false, mute: true, later: () => { run.deaf = true; return []; },
+        counts: false, mute: true, later: () => {
+          run.deaf = true;
+          return [];
+        },
         look: () => ({ lead: Bar().SENDS, ask: 'Can I listen for your answers?', yes: 'Use the microphone', no: 'No, I’ll press', sig: '' }),
-        save: () => { Bar().agree(); return { said: '' }; }
+        save: () => {
+          Bar().agree();
+          return { said: '' };
+        }
       });
     }
     const say = n => (n > 12 ? String(n) : inWords(n)), lead = `${cap(say(jobs))} job${jobs === 1 ? '' : 's'}${late === jobs ? `, ${late === 1 ? 'and it’s' : 'all'} late` : late ? ` today, and ${say(late)} of them ${late === 1 ? 'is' : 'are'} late` : ' today'}.`;
@@ -570,7 +590,9 @@
       ended: got => {
         if (got.done || got.later) {
           result = { ...got, day: A.today() };
-          try { root.localStorage.setItem(DAY_KEY, A.today()); } catch { /* she offers again after a reload */ }
+          try {
+            root.localStorage.setItem(DAY_KEY, A.today());
+          } catch { /* she offers again after a reload */ }
         }
         S.render();
       }
@@ -594,9 +616,9 @@
   function init() {
     build();
     A.on('plan', planChanged);
-    A.on('view', () => { if (run && !run.busy && A.state.view !== 'sow') pause(); });
-    document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
-    document.addEventListener('keydown', e => { if (e.key === 'Escape' && run && !document.querySelector('dialog[open]')) pause(); });
+    A.on('view', () => run && !run.busy && A.state.view !== 'sow' && pause());
+    document.addEventListener('visibilitychange', () => document.hidden && pause());
+    document.addEventListener('keydown', e => e.key === 'Escape' && !document.querySelector('dialog[open]') && pause());
   }
   root.LRFScoutGuide = { init, start, pause: () => pause(), line, day, read, aloud };
 })(window);

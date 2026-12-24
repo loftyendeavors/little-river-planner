@@ -765,8 +765,7 @@ window.LRFRiverActions = (() => {
           : /\bpot(?:ted|ting)? up/.test(t)
             ? 'potup'
             : '';
-    const eng = A.state.engine,
-      place = d.task ? {} : placeOf(d.kind === 'taskNote' ? d.query : d.raw);
+    const place = d.task ? {} : placeOf(d.kind === 'taskNote' ? d.query : d.raw);
     if (place.error) return place.error;
     if (d.tasks) {
       // several jobs of one question (js/scoutguide.js): all of them, as they were asked about, or none
@@ -817,7 +816,6 @@ window.LRFRiverActions = (() => {
     }
     const row = list[0],
       items = row.items(),
-      label = row.title + ' · ' + taskName(row),
       key = row.key;
     const data = jobRows([row], items),
       check = checked(items);

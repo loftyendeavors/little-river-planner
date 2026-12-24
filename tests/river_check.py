@@ -1448,7 +1448,7 @@ def whole_day(browser, width, aloud):
           if (window.speechSynthesis) speechSynthesis.getVoices = () => []; }""")
     hook("guide-start").click()
     hook("guide-ask").wait_for()
-    asked = []
+    asked, yes, left = [], {}, {}
     for _ in range(40):
         if hook("guide-yes").inner_text() == "Close":
             break
@@ -1456,6 +1456,9 @@ def whole_day(browser, width, aloud):
         if "still" not in question:
             asked.append(question)
         no = len(asked) == 2
+        for i in ev("""() => { const rows = new Set([...document.querySelectorAll('.tk-row.asked')].map(r => r.dataset.line));
+          return LRFSowView.tasks().filter(t => rows.has(t.key)).flatMap(t => t.items()); }"""):
+            (left if no else yes)[f"{i['id']} {i['kind']}"] = i
         if aloud:
             n, m = ev("[_film.length, _lines.length]")
             ev("spoke()")
@@ -1464,10 +1467,13 @@ def whole_day(browser, width, aloud):
             page.wait_for_function("n => _film.length > n", arg=n)
         else:
             page.wait_for_function("document.querySelector('#pguide').dataset.mode === 'waiting'")
-            hook("no" if no else "yes").click()
+            hook("guide-no" if no else "guide-yes").click()
     end = hook("guide-ask").inner_text()
     out = ev("() => [work(), JSON.stringify(LRFApp.stockNow())]")
     said = ev("_film.map(f => f.text)")
+    record = lambda some: sorted({str(d) for d in ev("i => doneOf(i)", list(some.values()))})
+    check(f"every planting of each job he said yes to is recorded, and none of the one he left, {width} wide, {'by voice' if aloud else 'by pressing'}",
+          len(yes) > len(asked) and record(yes) == ["2027-06-14"] and record(left) == ["None"], [len(yes), record(yes), record(left)])
     hook("guide-yes").click()
     line = hook("guide-line").inner_text()
     check(f"after the run the list says how it went and offers nothing more that day, {width} wide, {'by voice' if aloud else 'by pressing'}",
