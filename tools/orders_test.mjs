@@ -1689,3 +1689,137 @@ test('#1053 old sheets without variety weekly or price give today’s offers exa
 
 
 
+
+// New York clock: EDT is four hours behind UTC, EST five.
+const rule = {days:[2,4,6],times:[{from:'14:00',to:'16:00'},{from:'08:00',to:'10:00'}],by:'12:00',before:1};
+const morning = {from:'08:00',to:'10:00'};
+const at = s => Date.parse(s);
+function delivering() {
+  const t = setup();
+  const on = (date) => ({...sheet('a'),mondays:[monday(date)]});
+  const chefAt = (when,date,input={action:'menu'}) => handle(t.env,'/kitchen',{input,sheet:on(date)},at(when));
+  const order = (date,time,more={}) => ({...cart(item(1000)),day:date,...(time && {time}),...more});
+  const set = async (delivery=rule) => t.farm({action:'delivery-save',revision:(await t.farm()).revision,delivery});
+  return {...t,chefAt,order,set};
+}
+
+test('the grower saves days, times in order and a cut-off; bad or stale settings and chefs are refused',async()=>{
+  const {farm,chef,set,saved,env}=delivering();
+  assert.equal((await farm()).delivery,null);
+  const view=await set();
+  assert.deepEqual(view.delivery.times.map(t=>t.from),['08:00','14:00']);
+  const good=await saved();
+  for (const bad of [{days:[]},{days:[2,2]},{days:[0]},{days:[8]},{times:[]},{times:[morning,morning]},
+    {times:[{from:'10:00',to:'10:00'}]},{times:[{from:'8:00',to:'10:00'}]},{times:Array.from({length:13},(_,i)=>({from:'08:'+(10+i),to:'10:00'}))},
+    {by:'24:00'},{before:8},{before:-1},{before:1.5}]) await assert.rejects(set({...rule,...bad}),{status:400});
+  await assert.rejects(farm({action:'delivery-save',revision:view.revision}),{status:400});
+  await assert.rejects(farm({action:'delivery-save',revision:view.revision-1,delivery:null}),{status:409});
+  await assert.rejects(chef({action:'delivery-save',revision:view.revision,delivery:null}),{status:400});
+  assert.deepEqual(await saved(),good);
+  const service=(await import('../worker/orders/service.mjs')).default;
+  const {bucket}=fakeBucket();
+  await bucket.put('plan','plan');
+  await bucket.put('chef/links/'+'a'.repeat(43)+'.json',JSON.stringify(sheet('a')),
+    {customMetadata:{account:'a',year:'2027',base:(await bucket.head('plan')).etag}});
+  const res=await worker.fetch(new Request('https://sync/chef/s/'+'a'.repeat(43)+'/orders',{method:'POST',
+    headers:{'content-type':'application/json'},
+    body:JSON.stringify({input:{action:'delivery-save',revision:view.revision,delivery:null}})}),
+    {PLAN:bucket,SYNC_KEY:crypto.randomUUID(),ORDERS:{fetch:(u,init)=>service.fetch(new Request(u,init),env,{waitUntil:()=>{}})}});
+  assert.equal(res.status,400);
+  assert.deepEqual(await saved(),good);
+  assert.equal((await set(null)).delivery,null);
+});
+
+test('a day is offered and taken up to the cut-off, then refused with nothing saved',async()=>{
+  const {chefAt,order,set,saved}=delivering();
+  await set();
+  const open='2027-07-28T15:59:00Z', shut='2027-07-28T16:00:00Z'; // Wednesday 11:59 and 12:00
+  const menu=await chefAt(open,'2027-07-29');
+  assert.equal(menu.dates[0],'2027-07-29');
+  assert.ok(menu.dates.every(d=>[2,4,6].includes(new Date(d).getUTCDay())));
+  assert.equal(menu.times.length,2);
+  assert.equal(menu.cutoffs['2027-07-29'],at(shut));
+  assert.deepEqual(menu.weeks.map(w=>w.week),[...new Set(menu.dates.map(monday))]);
+  const sent=order('2027-07-29',morning);
+  await chefAt(open,'2027-07-29',sent);
+  assert.equal((await chefAt(shut,'2027-07-29')).dates[0],'2027-07-31');
+  const before=await saved();
+  for (const input of [order('2027-07-29',morning),order('2027-07-29'),
+    order('2027-07-30',morning),order('2027-07-30'), // Friday
+    order('2027-07-31',{from:'09:00',to:'10:00'}),order('2027-07-31',{from:'08:00',to:'16:00'}),order('2027-07-31','08:00')]) {
+    await assert.rejects(chefAt(shut,'2027-07-29',input),{status:409});
+  }
+  assert.deepEqual(await saved(),before);
+  // Sent twice: still received after the cut-off, but not with another time or none.
+  assert.equal((await chefAt(shut,'2027-07-29',sent)).orders.length,1);
+  for (const time of [{from:'14:00',to:'16:00'},undefined]) {
+    await assert.rejects(chefAt(shut,'2027-07-29',{...sent,time}),/earlier order/);
+  }
+  assert.deepEqual(await saved(),before);
+});
+
+test('the cut-off follows the New York clock across both daylight-saving changes',async()=>{
+  const {chefAt,set}=delivering();
+  await set({...rule,days:[1,2,3,4,5,6,7]});
+  for (const [date,cutoff] of [
+    ['2027-03-14','2027-03-13T17:00:00Z'],['2027-03-15','2027-03-14T16:00:00Z'],
+    ['2027-11-07','2027-11-06T16:00:00Z'],['2027-11-08','2027-11-07T17:00:00Z']]) {
+    const open=new Date(at(cutoff)-60000).toISOString();
+    assert.equal((await chefAt(open,date)).cutoffs[date],at(cutoff),date);
+    await assert.rejects(chefAt(cutoff,date,{...cart(item(1000)),day:date}),/closed/);
+    await chefAt(open,date,{...cart(item(1000)),day:date});
+  }
+});
+
+test('same-day ordering refuses a time that has started, and a day with none left',async()=>{
+  const {chefAt,order,set}=delivering();
+  await set({...rule,by:'23:00',before:0});
+  const day='2027-07-29', eight='2027-07-29T12:00:00Z', two='2027-07-29T18:00:00Z';
+  await chefAt('2027-07-29T11:59:00Z',day,order(day,morning));
+  await assert.rejects(chefAt(eight,day,order(day,morning)),/already started/);
+  await chefAt(eight,day,order(day,{from:'14:00',to:'16:00'}));
+  assert.equal((await chefAt(eight,day)).dates[0],day);
+  assert.notEqual((await chefAt(two,day)).dates[0],day);
+  await assert.rejects(chefAt(two,day,order(day)),/closed/);
+});
+
+test('with no setting the menu keeps its shape, a time is refused and an old order still answers',async()=>{
+  const {chef,set,saved}=delivering();
+  const menu=await chef();
+  assert.deepEqual(Object.keys(menu),['restaurant','dates','weeks','orders']);
+  assert.equal(menu.dates.length,14);
+  await assert.rejects(chef({...cart(),time:morning}),{status:409});
+  assert.equal((await saved().catch(()=>null))?.orders.length||0,0);
+  const sent=cart();
+  await chef(sent);
+  const first=(await saved()).orders[0];
+  assert.equal(first.signature,JSON.stringify([day,'',[['tom','','lb',12000,200]]]));
+  assert.equal('time' in first,false);
+  await set({...rule,days:[1]});
+  assert.equal((await chef(sent)).orders.length,1);
+});
+
+test('an order keeps its time through setting changes, both views, the email and billing',async()=>{
+  const {chefAt,order,set,farm,act,saved,run,posts}=delivering();
+  await set();
+  const when='2027-07-28T12:00:00Z', date='2027-07-29';
+  await chefAt(when,date,order(date,morning));
+  await chefAt(when,date,order(date));
+  const sent=(await saved()).orders;
+  assert.match((await saved()).outbox[0].text,/Delivery requested for 2027-07-29, 08:00 to 10:00\n/);
+  assert.match((await saved()).outbox[1].text,/Delivery requested for 2027-07-29\n/);
+  await set({days:[1],times:[{from:'18:00',to:'19:00'}],by:'09:00',before:2});
+  await set(null);
+  assert.deepEqual((await saved()).orders,sent);
+  const view=await farm();
+  assert.deepEqual(view.orders.map(o=>o.time),[undefined,morning]);
+  assert.deepEqual((await chefAt(when,date)).orders.map(o=>o.time),[undefined,morning]);
+  const picked=[{...harvest[0],week:monday(date)}];
+  let v=view;
+  for (const o of view.orders) {
+    v=await farm({action:'approve',key:o.key,revision:v.revision},picked,{...sheet('a'),mondays:[monday(date)]});
+  }
+  await run();await run();
+  assert.equal(posts.length,2);
+  assert.deepEqual(v.orders.map(o=>[o.state,o.time]),[['final',undefined],['final',morning]]);
+});

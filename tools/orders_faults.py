@@ -91,6 +91,16 @@ faults = [
     ("book.mjs", "(!v || claimed(book,o.buyer,l,o.week,l.variant) - (removedV.get(slot(l,o.week)+'|'+l.variant)||0) <= v.cap)", "true"),
     ("book.mjs", "(v ? v.cents : c.cents) === l.cents", "c.cents === l.cents"),
     ("book.mjs", "check(othersV + sameV.reduce((n,x) => n + x.requested,0) <= vCap,", "check(true,"),
+    ("book.mjs", "check(now < closes(rule,day),", "check(true,"),
+    ("book.mjs", "check(rule.days.includes(weekday(day)),", "check(true,"),
+    ("book.mjs", "check(picked,", "check(true,"),
+    ("book.mjs", "check(now < instant(day,picked.from),", "check(true,"),
+    ("book.mjs", "return Math.min(instant(before,rule.by),", "return Math.min(instant(date,rule.by) - rule.before * dayMs,"),
+    ("book.mjs", "...(time === undefined ? [] : [[time?.from,time?.to]])", ""),
+    ("book.mjs", "check(input.revision === book.revision, 'Orders changed. Refresh before saving", "check(true, 'Orders changed. Refresh before saving"),
+    ("book.mjs", "} else check(time === undefined,", "} else check(true,"),
+    # A chef's link let through to the setting.
+    ("service.mjs", "} else if (input.action !== 'menu') throw", "} else if (input.action === 'delivery-save') { saveDelivery(book,input); await save(env,snap); }\n      else if (input.action !== 'menu') throw"),
 ]
 
 def test(folder):

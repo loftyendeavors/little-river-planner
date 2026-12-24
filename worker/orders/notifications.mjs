@@ -49,7 +49,8 @@ export function queueNotice(book,order,kind,trial=false) {
   const invoice = kind==='created' ? 'Invoice #'+plain(order.invoice.number) :
     kind==='check' ? 'Review the accounting status before taking further action.' :
     kind==='reopen' ? 'The earlier answer no longer stands.' : '';
-  const text = [title,'Delivery requested for '+order.day,'Reference '+order.key.slice(0,8),
+  const at = order.time ? ', '+order.time.from+' to '+order.time.to : '';
+  const text = [title,'Delivery requested for '+order.day+at,'Reference '+order.key.slice(0,8),
     '',...rows,'',due,invoice,trial?'Sandbox exercise only. No payment or delivery is due.':''].join('\n').trim();
   (order.notices ??= []).push(kind);
   (book.outbox ??= []).push({id,subject:title,text,state:'pending',attempts:0,until:0});
