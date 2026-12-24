@@ -24,7 +24,7 @@ December 24, 2026. His words: "I need you to finish this project" and "put an in
   - An opened garden keeps the question. Placing, moving and finding set it aside, because then the beds answer that.
 - **This week:** the seven days from the day on the strip. Beds say "Pick Jul 10", "Last pick Jul 9" or "Plant Jul 12", with the photo of what is coming; the rest steps back. A week back and on.
 - **Find:** a crop or a variety, typed or picked; its beds stay. Something not planted yet takes the day to when it is.
-- **Plant any crop:** 30 crops, in two groups, sown in the bed now or set out as plants started earlier. The beds with room say when he would pick; the line says what the frost or the season costs. `src/fits.cjs` asks the planner's own engine (`fit`, `warnings`).
+- **Plant any crop:** 32 crops, in two groups, sown in the bed now or set out as plants started earlier. The beds with room say when he would pick; the line says what the frost or the season costs. `src/fits.cjs` asks the planner's own engine (`fit`, `warnings`).
 - **A crop carried by hand** in an opened garden. Let go over a bed that can take it: done, with Undo. Over none: it goes back.
 - **Pointing at a bed** rings every other bed of that variety and says how many. Keys: arrows a day, `/` Find, `w` this week, `o` open ground, `p` plant, `1` to `5` the question.
 - **One strip of controls** along the bottom of the land: the day, the season as a line (how many beds are planted), Open ground, Plant a crop. What is being done takes the strip's place, with its keys at the right.
