@@ -1,6 +1,6 @@
-# Scout film, third cut: the real app (in progress, Dec 23, 2026)
+# Scout film, third cut: the real app (Dec 23, 2026)
 
-**Not for merging.** No film exists yet. These are the tools that open the real planner on Joshua's own plan so it can be filmed, and what they proved.
+**Not for merging.** The film to share with friends, 1:45, on Joshua's own plan, with the tools that made it. Not a design to build from.
 
 ## His words
 - 7:30 pm, on the second cut: "its great but use real live farm app footage, you can also work in some of the new designs weve been making that will go live soon. also make sure the generative steering and crop health features are part of it, but I want real footage"
@@ -33,23 +33,36 @@ Keep from the second cut: the voices (Mary and Joseph), the jazz bed, real cuts,
 
 Map, Timeline, Nursery, Forecast and Crop data also open with no errors.
 
-## Which redesigns to use
-| Design | Where | Use |
+## What is in the film (1:45)
+| Time | Picture | What it is |
 |---|---|---|
-| Walk, new look (round 11) | `docs/design/proposals/walk-slide/round-11/` on `main`; `build.py` makes a page that can be pressed | Lead with it. It holds crop health **and** steering: "Drier beds. Did last week's move work?", then "More fruit: leave 5 on each new cluster". He said it "looks great and just needs another polish"; use round 12 if it exists |
-| Forecast | `design/board-3-improve` | "nice work", but it shows revenue. Only a crop with dollars out of frame |
-| Crop list and drawer | same | "very good", same limit on dollars |
-| Seed count by voice | `rating-board-3/count` | "looks fantastic just needs a polish" |
-| Full-screen tray | `rating-board-3/tray` | Kept |
-| Crop card, round 10 | `design/crop-card-round-3` | Shows revenue; crop it out |
-| Scout's screen, round 1 | `design/scout-next-round-1` | Kept |
-| Phone layout, round 5 | `design/phone-layout-round-1` | Its page can be pressed; Today for July 5 is in it |
-| Calendar bar on the phone, Timeline bars | board 3 | **Leave out**: he said the first "fails" on mobile and the second "still needs work" |
+| 0:00 | Map | The app |
+| 0:05 | Today on the phone, five trays of cabbage | The app |
+| 0:10 | A harvest told to Scout, saved | The app |
+| 0:22 | House A: Autopilot, vents 84° to 76°, sent and read back | The app, with a stand-in greenhouse |
+| 0:36 | The walk: still lush, stems 13, 14, 13 | The app |
+| 0:51 | The walk's new look: thrips in bed 2, "Did it work?" Partly, leave 5 fruit | Drawing, walk round 12 (waiting for his word) |
+| 1:18 | Calendar bar on the phone | Drawing, board 3 round 3 (kept) |
+| 1:21 | Scout goes through the jobs | The app, from branch `scout-day-guide` (not merged when filmed) |
+| 1:24 | Seed count with Scout | Drawing, board 3 round 3 (kept) |
+| 1:27 | Forecast, an empty stretch | Drawing, board 3 round 3 (kept) |
+| 1:30 | Autopilot, water zone by zone | Drawing, `Water.dc.html` (kept Dec 19); its map is left out, it shows the house and pool |
+| 1:33 | Autopilot, one step toward fruit, day 72° to 75° | The app's own code, but the greenhouse service does not offer it yet |
+| 1:36 | The season plays, end card | The app |
 
-The live walk and the new look say different things, so the voice must match whichever is on screen. Round 11 is dated June 28: change its date and last week's reading in the copy that is filmed, never in the drawing.
+**His words on the way, Dec 23:** 7:46 pm "your looking at old cards as well as new, choose the most recent and grab cards from design refresh"; then to use the drawings of the thread "Design: Board 3, phone calendar bar, Timeline bars and polish"; 8:27 pm "remember to incorporate scout and autopilot everywhere appropriate. i really like the direction you are going as well!" and "get rid of the coming soon warnings". So no shot carries a tag. The end card says "Still being built. Some screens are designs on the way, and some readings are samples."
+
+**Left out:** Timeline bars and putting off a job (waiting for his word in round 3), the full-screen tray and the crop drawer (made room for Scout and Autopilot; their scenes are still in `design_scenes.py`).
+
+**Changed in the filmed copies only:** dollars and restaurant names; the walk's date and last week's reading (June 28, bullish); two seed lots entered so Today does not say "Seed short"; the set points, vent steps and walk reading the stand-in greenhouse starts from.
+
+## Make it again
+`film/`: `recorder.py` steps a page's clock 1/60 s at a time; `times.py` says when each line starts; `app_scenes.py` (map end today scout climate walk lever jobs) and `design_scenes.py` (walk2 cal count fore water) film the screens into `/tmp/film/clips`; `overlays.py` draws the words; `film.py film` puts it together (`film.py shots 5 12.4` for stills). Paths are fixed. `jobs` needs a second copy of the app at `/tmp/real2/site` with that branch's `css`, `js` and `index.html`; `js/built.js` has to be copied over too, or it opens a sample plan. The drawings are read from work trees under `/tmp/w`.
+
+Sound and picture are joined in ElevenLabs, flow `zkXxgUoYABhTFWXLr5Qv`; the sound alone is node `nESgqV4cJsnNhPDCaldp`. `third-cut-no-sound.mp4` is the picture.
 
 ## Limits
-- "Real footage" means the real app on his plan. Anything not live carries "Coming soon" on screen.
+- "Real footage" means the real app on his plan.
 - No revenue, price, restaurant or order; no house or pool. The end says it is still being built and some readings are samples.
 
 ## Voices already recorded
