@@ -1,0 +1,13 @@
+// node crops.cjs <the planner's folder>: asks the planner's own engine for every crop's days and seed on an empty farm, and writes crops.js.
+// Tested here: a crop's days move one for one with the last spring frost, so one line a crop is enough. Checked against the engine by test.py.
+global.window=global;const fs=require('fs'),p=require('path').resolve(process.argv[2]||'../../../../..')+'/js/';
+const E=require(p+'engine.js'),IO=require(p+'planio.js'),L=require(p+'library.js'),Lib=global.LRFLibrary||L,FD=require(p+'farmdates.js');require(p+'succession.js');const RR=require(p+'rails.js');
+const doy=d=>d?Math.round((d-new Date(2027,0,1))/864e5):null,day0=new Date(2027,1,2);
+const farm=(type,fl,ff,w)=>{const core=IO.split(IO.blank(Lib,{farm:'Hollow Oak Farm',year:2027,dates:FD.fromFrosts(Lib,fl,ff,2027)})).core,T=Lib.gardenTypes[type];
+ core.gardens.push({id:'g1',name:'Field 1',type,active:true,order:0,dtmFactor:T.dtmFactor,frost:T.frost,frostOffset:T.frostOffset||0,curveMode:'crop',gapMode:'crop',open:'',close:'',notes:''});core.beds.push({id:'f1',gardenId:'g1',bed:'1',type:'IG',orient:'NS',w:w/12,l:50,px:null,note:'',active:true});return E.create(core,Lib)};
+const ask=(e,id)=>{const c=e.crop(id),b=e.plan.beds[0],lead=c.method==='TP'?(c.gh||0)*7:0,min=E.addDays(day0,lead);let day=e.firstFieldDate(c,b,2027);if(!day||day<min)day=min;const fit=RR.propose(e,{cropId:id},{bedId:'f1',date:day}),r=fit.r||e.calc(fit.p);return{f:doy(day),s:doy(r.sow),a:doy(r.first),z:doy(r.last),seeds:r.seeds,plants:r.plants,ok:fit.state}};
+if(process.argv[3]){const[,,,type,fl,ff,...ids]=process.argv,e=farm(type,fl,ff,30);console.log(JSON.stringify(ids.map(i=>ask(e,i))));process.exit()}
+const e0=farm('field','05-12','10-04',30),no=/^(blackberry|raspberry|strawberry|garlic|tulip|cover_|dahlia)/,out=[];
+for(const c of e0.crops().filter(c=>!c.micro&&!no.test(c.id))){const r=ask(e0,c.id),late=ask(farm('field','05-12','12-15',30),c.id),W=[24,30,36,42,48].map(w=>{const q=ask(farm('field','05-12','10-04',w),c.id);return q.seeds||q.plants});
+ out.push([c.id,c.name.replace(' (trellised)','').replace(' (bulb)','').replace(' (bunched)',''),c.fieldSeason==='warm'?1:0,c.frostTender?1:0,c.method==='TP'?(c.gh||0)*7:0,r.a-r.f,late.z!==r.z||c.harvestMode==='season'?0:r.z-r.a,W,e0.cropColor(c),r.seeds?0:1])}
+fs.writeFileSync('crops.js','// id, name, warm, tender, days from sowing to the bed (0: sown in the bed), days to the first picking, days of picking (0: until frost), seed for a 50 ft bed 24 30 36 42 48 in wide, color, 1: planted as pieces\nconst CROPS='+JSON.stringify(out).replace(/\],\[/g,'],\n[')+';\n');console.log(out.length,'crops')
