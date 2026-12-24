@@ -10,7 +10,7 @@
 (function (root) {
   'use strict';
   const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, K = root.LRFCardKit, BL = root.LRFBedLines;
-  const { h, clear, day, num } = UI;
+  const { h, clear, day, num, span } = UI;
 
   // what stays as the card is drawn again: what is open in it, a pull that was refused. The crop picked in an opening is kept
   // where the Openings list and the side panel keep it (LRFAhead.state.O)
@@ -173,6 +173,12 @@
     if (!emptied && !(n > 0)) C.H.draw();
     else typed(x, ...root.LRFPanels.edit.length(K.eng(), x.p, emptied ? '' : n));
   }
+  /** Its days to harvest (`dtm`) or its harvest days (`hw`), as the side panel's boxes take them. Emptied: Crop data's. */
+  function typedDays(x, field, raw) {
+    const { dtm, hw } = root.LRFPanels.edit, text = String(raw).trim(), least = field === 'dtm' ? 1 : 0;
+    if (text !== '' && !(Math.round(+text) >= least)) C.H.draw();
+    else typed(x, ...(field === 'dtm' ? dtm(x.p, text) : hw(text)));
+  }
   /** The line under the bed: its rows, spacings and drip lines; a tower's sites; containers. */
   function lieCells(x, y, bed) {
     const R = y.r, live = y !== x, e = K.eng(), p = x.p;
@@ -192,7 +198,12 @@
     return [rows,
       mark(K.cell('Between rows', K.inch(R.rowSp), { warn: !bed.fits(), type: { value: R.rowSp, set: v => typedLie(x, 'rowSp', v, R.rowSp, 'Change row spacing') }, key: 'rowSp' }), live && R.rowSp !== x.r.rowSp),
       mark(K.cell('In-row', K.inch(R.inRow), { type: { value: R.inRow, set: v => typedLie(x, 'inRow', v, R.inRow, 'Change spacing in the row') }, key: 'inRow' }), live && R.inRow !== x.r.inRow),
-      mark(K.cell('Drip lines', wet || 'Add', { off: !wet, type: { value: wet || '', set: drip }, key: 'drip', title: 'How many, 1 to 6. Pull one on the drawing to move it' }), live && was && wet !== was.n)];
+      mark(K.cell('Drip lines', wet || 'Add', { off: !wet, type: { value: wet || '', set: drip }, key: 'drip', title: `${dripFrom(x)}How many, 1 to 6. Pull one on the drawing to move it` }), live && was && wet !== was.n)];
+  }
+  /** Where its count of drip lines comes from, in the side panel's words, on the day the figure is of. */
+  function dripFrom(x) {
+    const e = K.eng(), W = root.LRFWaterFeed;
+    return W ? `${root.LRFPanels.linesFrom(e, x.p, W.linesOf(e, x.p, x.r.first || x.from))} ` : '';
   }
   /** The head row: what it comes to, pressed for every figure and step, and which sowing this is. */
   function worthButton(x, y) {
@@ -218,19 +229,22 @@
     return [plants];
   }
   function sizeCells(x) {
-    const r = x.r, e = K.eng(), soil = e.isSoilBed(r.b), w = K.worth(x.p, r), unit = w && w.unit && w.unit !== 'each' ? w.unit : 'piece';
+    const r = x.r, e = K.eng(), soil = e.isSoilBed(r.b), shut = K.closed(x.p, r), w = K.worth(x.p, r), picked = x.p.hw != null && x.p.hw !== '' ? +x.p.hw : r.harvestDays, unit = w && w.unit && w.unit !== 'each' ? w.unit : 'piece';
     return [
       soil ? K.cell('Length', `${num(r.physicalLength, 1)} ft`, { type: { value: Math.round(r.physicalLength * 10) / 10, set: v => typedLength(x, v) }, key: 'ft', title: `Of ${num(r.cap, 1)} ft. Press to change` }) : null,
       K.cell('Bed free', x.free ? day(x.free) : 'Stays', { off: true }), ...raised(x),
+      K.cell('Days to harvest', num(r.c.dtm), { type: { value: r.c.dtm, set: v => typedDays(x, 'dtm', v) }, why: shut.pick, key: 'dtm', title: 'Press to change. Emptied, it follows Crop data' }),
+      K.cell('Harvest days', num(picked), { type: { value: picked, set: v => typedDays(x, 'hw', v) }, why: shut.out, key: 'hw', title: 'Press to change. Emptied, it follows Crop data' }),
       w && (w.price || w.parts) ? K.cell(w.parts ? 'Sold as' : `Price a ${unit}`, w.parts ? K.plural(w.parts.length, 'thing') : K.cash(w.price), { press: () => C.H.toCropData(x.p, r), title: 'On Crop data', key: 'price' }) : null,
       w && w.total > 0 && !w.personal && soil ? K.cell('A bed ft', K.cash(w.total / r.physicalLength), { off: true }) : null];
   }
-  /** Each thing it is sold as, with its own amount and price, where it is sold as more than one. */
+  /** Each thing it is sold as, with its own amount and price, and its picking days where they are not the planting's own. */
   function soldAs(x) {
-    const w = K.worth(x.p, x.r);
-    if (!w || !w.parts) return null;
+    const w = K.worth(x.p, x.r), parts = K.soldParts(x.p, x.r) || [];
+    const apart = s => (s.first && (+s.first !== +x.r.first || +s.last !== +x.r.last) ? `, picked ${span(s.first, s.last)}` : '');
+    if (!parts.some(s => parts.length > 1 || apart(s))) return null;
     const F = root.LRFForecast, one = s => `${K.shownAmount(F, s.units, s.unit, s.price, w.personal)}${!w.personal && s.price > 0 ? ` at ${K.cash(s.price)} · ${UI.dollars(s.units * s.price)}` : ''}`;
-    return h('ul.gc-sold', { dataset: { hook: 'gc-sold' } }, w.parts.map(s => h('li', h('span', s.thing ? s.name : x.r.c.name), h('b', one(s)))));
+    return h('ul.gc-sold', { dataset: { hook: 'gc-sold' } }, parts.map(s => h('li', h('span', (s.thing ? s.name : x.r.c.name) + apart(s)), h('b', one(s)))));
   }
   /** Where its days and yield come from, and the way back to Crop data's days once it has its own. */
   function daysAndYield(x) {
@@ -371,7 +385,8 @@
       whole ? ['share', 'Share its rows…', () => toggle('rows')] : null,
       soil && e.varietiesOf(p.cropId).length > 1 ? ['several', 'Several varieties in this bed…', () => toggle('several')] : null,
       soil ? ['top', `Bed top, ${K.inch(BL.topOf(bed, e))}…`, () => root.LRFMapEdit.open({ bedId: bed.id, returnToBed: true, returnToPlanting: p.id, field: 'leTop' })] : null,
-      ['use', use.personal ? 'Count it as sold' : 'For personal use', () => App.setUse('planting', [p.id], use.personal ? 'commercial' : 'personal')], null,
+      ['use', use.personal ? 'Count it as sold' : 'For personal use', () => App.setUse('planting', [p.id], use.personal ? 'commercial' : 'personal')],
+      use.by === 'planting' ? ['asbed', `As its bed, ${root.LRFForecast.useOfBed(e, bed).personal ? 'for personal use' : 'for sale'}`, () => App.setUse('planting', [p.id], null)] : null, null,
       from(theirs, 'layout'), from(theirs, 'water'),
       App.state.view === 'map' ? null : ['map', 'Show on the Map', () => {
         App.setView('map');
@@ -483,7 +498,7 @@
         C.sort = key;
         C.H.draw();
       } }, words);
-    const rows = list.map(q => h('button.gc-tr', { type: 'button', 'aria-pressed': 'false', dataset: { hook: 'gc-fit', crop: q.t.crop.id },
+    const rows = list.map(q => h('button.gc-tr', { type: 'button', 'aria-pressed': 'false', title: root.LRFAhead.fitSaid(q.t), dataset: { hook: 'gc-fit', crop: q.t.crop.id },
       onpointerenter: ev => {
         if (ev.pointerType === 'mouse') show(q, true);
       },

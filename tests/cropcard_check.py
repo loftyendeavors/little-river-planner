@@ -217,6 +217,24 @@ def run(pw):
     page.wait_for_timeout(400)
 
     # ── controls the card before it had ──
+    pick("planting", ident)
+    before = js("return plan()")
+    page.locator(f"{CARD} [data-hook='gc-worth']").click()
+    page.wait_for_timeout(300)
+    typed = type_into("hw", 0)
+    got = [js("return one(arg).hw", ident), changed(before, ident), steps() - undos]
+    js("while (S.undo.length > arg) A.undo()", undos)
+    check("0 typed under Harvest days is saved as 0 on this planting alone, and one Undo gives the plan back", typed and got[0] == 0 and set(got[1]) <= {"hw", "harvestMode"} and got[2] == 1 and js("return plan()") == before, got)
+    js("A.setUse('planting', [arg], LRFForecast.useOf(eng, one(arg)).personal ? 'commercial' : 'personal')", ident)
+    pick("planting", ident)
+    page.locator(".lrf-card [data-hook='card-more']").click()
+    page.wait_for_timeout(250)
+    way = page.locator("[data-hook='card-menu-item'][data-act='asbed']")
+    if way.count():
+        way.click()
+        page.wait_for_timeout(300)
+    check("a planting with a word of its own on whom it is grown for goes back to its bed's", js("return plan()") == before and steps() == undos + 2, [changed(before, ident), steps() - undos])
+    js("while (S.undo.length > arg) A.undo()", undos)
     crates = js("const q = S.plan.plantings.find(p => { const r = read(p); return r && r.ct && r.cap >= 3 && !p.failed && r.harvestDays > 0; }); return q ? q.id : null;")
     check("the farm has a planting in containers", crates)
     if crates:

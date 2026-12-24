@@ -247,12 +247,13 @@
   function typeLine(t, i) {
     const { R, T, Y, x0 } = t.kept, row = BL.beside(T.at[i], R), was = K.halfNumber(Math.abs(T.at[i] - row)), plate = t.box.querySelector('.gc-plan');
     const input = h('input.gc-inches', { type: 'number', step: 0.5, min: 0, value: was, 'aria-label': `Drip line ${i + 1}, inches from its row`, style: { top: Y(T.at[i]) - 10 + 'px', width: x0 - 12 + 'px' } });
+    const current = K.sincePlan();
     let done = false;
     const end = ok => {
       if (done) return;
       done = true;
       input.remove();
-      if (!ok || input.value === '' || input.value === String(was)) return;
+      if (!ok || !current() || input.value === '' || input.value === String(was)) return;
       const moved = BL.atTyped(T, T.R, i, +input.value);
       if (!moved) return;
       t.env.C.line = t.env.C.focus = { id: t.now.p.id, i };

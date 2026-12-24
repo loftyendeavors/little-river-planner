@@ -276,14 +276,23 @@
     button.onclick = () => (o.press ? o.press(button) : typeInto(button, label, o));
     return button;
   }
+  /**
+   * A box opened now: whether the plan is still the one it was opened on. A box taken off the page as the card is drawn again loses
+   * the keyboard, which would save it: over a change of another device, taken in meanwhile, it saves nothing.
+   */
+  function sincePlan() {
+    const { plan } = App.state;
+    return () => App.state.plan === plan;
+  }
   function typeInto(button, label, o) {
     const input = h('input', { type: 'number', step: 'any', min: 0, value: o.type.value, 'aria-label': label });
     const box = h('div.gc-cell.typing', h('small', label), input, o.under != null ? h('small.u', o.type.unit || '') : null);
+    const current = sincePlan();
     let done = false;
     const end = keep => {
       if (done) return;
       done = true;
-      const taken = keep && !input.validity.badInput && input.value !== String(o.type.value);   // what is no number is not an emptied box
+      const taken = keep && current() && !input.validity.badInput && input.value !== String(o.type.value);   // what is no number is not an emptied box
       if (taken) o.type.set(input.value);
       else if (box.isConnected) box.replaceWith(button);
     };
@@ -302,6 +311,6 @@
   const dayDiffWords = (later, earlier) => plural(E.dayDiff(later, earlier), 'day');
 
   root.LRFCardKit = { eng, plural, clamp, readOnly, PAD, inWidth, plateWidth, after, same, read, outOf, freeOf, clashes, cross, refused, stops, nearest, pushed, closed,
-    shortName, niceName, joined, inch, halfNumber, cash, placeName, worth, together, shownAmount, hexOf, textWidth, mix, onWhite, seen, grown, toneOf,
-    svgEl, art, CREST, MIC, DOWN, cell, dayDiffWords, day };
+    shortName, niceName, joined, inch, halfNumber, cash, placeName, soldParts, worth, together, shownAmount, hexOf, textWidth, mix, onWhite, seen, grown, toneOf,
+    svgEl, art, CREST, MIC, DOWN, cell, sincePlan, dayDiffWords, day };
 })(window);
