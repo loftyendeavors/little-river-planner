@@ -49,7 +49,7 @@ Nursery, Houses & fields, Crops, "Change it" and "Plant it".
 
 ## Checks
 `python3 mix/build.py` makes the page, `python3 mix/test.py [folder]` presses through it, `python3 mix/board.py` makes the board.
-Last run: 0 failed. In an earlier run of the same movement, drawers took 394 ms (laptop) and 377 ms (phone). Page changes: 16.7 ms a frame at the median, 33.4 at worst.
+Last run: 0 failed. Drawers took 365 ms (laptop) and 349 ms (phone) at the slowest. Page changes: 16.7 ms a frame at the median, 33.4 at worst.
 Chrome only: not tried on an iPhone, in Safari or on his own computers. The phone's months are 26 px high, under the 48 px wanted.
 
 ## Open choice
