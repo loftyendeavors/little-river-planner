@@ -4955,6 +4955,7 @@ button.tm-mini:hover, button.tm-mini:focus-visible { background: var(--surface);
   .cal-days.slim .cal-cell.now[aria-pressed="true"] { box-shadow: inset 0 0 0 2.5px var(--flag-deep), inset 0 0 0 4px #fff; }
   .cal-back { justify-self: start; align-self: flex-start; min-height: 48px; padding: 0 var(--space-16); border: 0; border-radius: var(--corner-12); background: var(--raised); font-weight: 600; }
   .view-trays .cal-days, .view-trays .cal-back { margin-top: var(--space-8); }
+  .view-trays :is(.cal-top, .cal-days, .cal-back) { order: 3; }   /* with the page's own parts: under the benches, over the list */
   .view-trays :is(.cal-cell, .cal-key, .cal-step, .cal-group, .cal-back):not([aria-pressed="true"]) { background-color: var(--look-ground); }
   .view-trays .cal-days.slim > div { background: var(--raised); }
   .view-trays .cal-cell.free { background-color: color-mix(in srgb, var(--look-ground) 45%, var(--raised)); }
