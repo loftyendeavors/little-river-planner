@@ -88,7 +88,7 @@ settled at the unification, one question at a time.
   farm (Map, Timeline) runs to the window's edges, with the header, the library, the tools and the season as plates over it,
   12 in from the window (`--gap-plate`); the Map's sheet runs under them, never over them, stops at the side panel where that
   stands beside the map, and the page never scrolls sideways. Tasks and Water are cards on the ground; Forecast, Nursery, Seeds and Successions are one white
-  sheet; Crop data is two, side by side. A floating thing has the strong shadow.
+  sheet; Crop data is one list, with the sheet of the crop pressed over its right side. A floating thing has the strong shadow.
 - **Motion**: 120 ms for a press or a tick; 240 ms for something that arrives or moves; one easing; none when the computer
   asks for reduced motion. **A picture may move without end where the thing it shows does** (the grower's word, Dec 16, 2026): clouds, rain, snow,
   stars, mist, a fan that is on, a heater that is on. It moves at the thing's own pace, it says nothing that the words beside it do
@@ -168,7 +168,11 @@ chart, Nov 20).
 ## Crop data
 
 The one home of a crop's figures (`js/cropview.js`, Dec 16, 2026; the grower's design). Two plates: the list of crops with the figures a
-grower looks for most, price and its unit (both set there) and revenue, and the sheet of the one picked. On a phone one plate shows at a time.
+grower looks for most, and the sheet of the one pressed, which slides out beside it (kept Dec 23, 2026:
+`docs/design/library/rating-board-3/round-3/po-crops.webp`, and `improve/crops.webp` for the phone). With nothing open a line has the price and
+its unit (both set there), the tick that confirms it, plantings, what the season gives, its weeks on the months, and revenue. With a sheet
+open the list draws together to two lines a crop and keeps all but the season's amount; × or a second press on the line puts the sheet away.
+On a phone the sheet covers the list, and its groups open in place under a line that says what is in them.
 
 - **Figures use regular ink regardless of source.** Keep headings and names bold, units and supporting text muted.
   A light fill marks an editable field. The coloured day strips keep their own fill. Underlines lead somewhere, and chevrons
@@ -177,13 +181,14 @@ grower looks for most, price and its unit (both set there) and revenue, and the 
 - **The days of a crop are drawn to length**, one strip for each place it grows in: nursery, growing, harvest, turnover, in four tones of the
   crop's own colour. It is the one place but the crops themselves where a crop's hue is laid down as a band: it says whose days they are.
 - **The strip always says days in the bed.** Where the figure typed is counted from is a menu under it, changed by that menu alone.
-- **What a crop wants is a question on its own sheet, with its answers as buttons.** An amber dot asks; an empty ring can be left. The same crops are
+- **What a crop wants is a question on its own sheet, with its answers as buttons.** An amber dot asks; an empty ring can be left. In the list
+  it is said in words, in orange, and never shortened. The same crops are
   gathered under **Check**, where one press answers for all of them at once. Nothing stands over the page.
 - **What a step did is said on the page, beside Undo,** never in a toast: how many plantings move, by how much, and what it does to projected revenue.
-- **A crop sold by more than one unit has a line for each**: in the list, a price and a unit under the first; on its sheet, the "Sold by" table
+- **A crop sold by more than one unit has a line for each**: in the list, a price with its unit under the first; on its sheet, the "Sold by" table
   under its name, on the same columns as the days, where the second price is also said in the first unit ("$5.00 a lb, or $2.50 a bunch").
   A price with no share of the harvest is kept, asked about and not counted.
-- **All figures** is the list grown wide: the same rows, with every figure in its column. On a phone, pick a group of columns. From 2,200 px the list is always wide, beside the sheet.
+- **All figures** is the list grown wide: the same rows, with every figure in its column. On a phone, pick a group of columns. From 2,200 px the list keeps its columns beside an open sheet.
 - A planting's card leads here ("Crop data", at its foot) and the sheet leads back to the planting.
 
 ## Words

@@ -74,6 +74,21 @@ def main():
         page.click('[data-view-btn="assume"]')
         settle()
         ids = page.evaluate("() => LRFCropView.crops().list.map(m => m.id)")
+        # the page opens as a list alone; a press on a line slides the sheet out, and × or a second press on the line puts it away
+        first = page.locator('#cdList .cd-name').first
+        shut0 = page.locator('#cdSheet').is_hidden()
+        ways, sheet = [], "document.querySelector('#cdSheet')"
+        for away in ('×', 'the line again'):
+            first.click()
+            try:
+                page.wait_for_function(f"() => !{sheet}.hidden && {sheet}.querySelector('h2') && !{sheet}.getAnimations().length")
+                page.click('#cdSheet [data-hook="cd-close"]') if away == '×' else first.click()
+                page.wait_for_function(f"() => {sheet}.hidden && LRFCropView.state.cur === null")
+            except Exception as error:
+                ways.append(f'{away}: {error}'[:120])
+        check('Crop data opens as one list; a press on a crop brings its sheet, and × or a second press puts it away', shut0 and not ways, [shut0, ways])
+        page.evaluate('id => LRFCropView.open(id)', ids[0])
+        page.wait_for_function(f"() => !{sheet}.getAnimations().length")
         wide = []
         for cid in ids + ['farm']:
             page.evaluate('id => LRFCropView.open(id)', cid)

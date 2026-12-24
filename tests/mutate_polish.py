@@ -26,7 +26,7 @@ faults = {
          ".tl-label small { font: 500 var(--type-11) var(--body); font-variant-numeric: tabular-nums; color: var(--muted); }", ".tl-label small { font: 500 var(--type-11) var(--body); color: var(--muted); }",
          "1. the Timeline's lengths, months and counts"),
         ("Crop data's figures lose their tabular figures", "app.css",
-         ".cd-list.typed .cd-f { font-variant-numeric: tabular-nums; }", ".cd-list.typed .cd-f { font-variant-numeric: normal; }",
+         ".cd .cd-list .cd-f { font-variant-numeric: tabular-nums; }", ".cd .cd-list .cd-f { font-variant-numeric: normal; }",
          "1. Crop data is in the text typeface"),
         ("the Forecast's rows grow with the new face", "app.css",
          ".hv td.hv-c { min-width: 42px;", ".hv td.hv-c { padding-block: 9px; min-width: 42px;",
