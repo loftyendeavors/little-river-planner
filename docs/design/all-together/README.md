@@ -1,5 +1,7 @@
 # The whole planner, brought together
 
+> **Night of December 23, 2026.** Everything drawn that night is merged here. Read `night-dec-23/STATE.md` (what he kept and turned down, what waits for his word, the questions with advice) and `night-dec-23/BRIEF.md` (the rules every drawing followed; its last sections outrank the first). The proposal he is asked to judge is **the mix**: `../fresh/round-1/planner-press-it.html`. Nothing of it is kept until he says so.
+
 **Start here** (December 23, 2026, 10:45 pm). Branch `design/all-together` holds every drawing of the day: this folder's `pictures/`, the shared parts (`kit/`), the rules every drawing follows (`BRIEF.md`), and each part's own folder with its sources and README under `docs/design/`. Not for merging as it is. The state of every part is `docs/design/README.md`; his decisions are in `docs/PRODUCT.md`.
 
 **His aim** (9:42 pm): every bit of the app touched, rethought and unified, shown to him at once, then a walk-through together, then improve. He loves seeing boards as they are made. **The test for every page** (10:11 pm): "clear useful data that generates actionable insight is our goal, no wordy explanations either".
