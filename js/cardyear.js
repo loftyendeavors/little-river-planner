@@ -228,7 +228,7 @@
   function pulls(t) {
     const { now, box, env } = t;
     let pull = null;
-    const change = n => (pull.end ? { hw: Math.max(1, now.r.harvestDays + n), harvestMode: 'window' } : { date: E.d2s(E.addDays(E.s2d(now.p.date), n)) });
+    const change = n => (pull.end ? root.LRFPanels.edit.picked(now.r, Math.max(1, now.r.harvestDays + n))[0] : { date: E.d2s(E.addDays(E.s2d(now.p.date), n)) });
     box.addEventListener('pointerdown', ev => {
       const end = ev.target.closest('.gc-end'), bar = ev.target.closest('.gc-bar');
       if (ev.button || !(end || bar) || (end ? t.closed.out : t.closed.plant)) return;

@@ -304,8 +304,9 @@
       said = `${num(to, 1)} ft`;
       at = { on: t.box, x: ev.clientX, up: 16 };
     } else {
+      if (!pull.went && Math.abs(ev.clientY - pull.y) <= DEAD) return;
+      pull.went = true;
       const { T } = pull.base, q = BL.at_({ ...T, at: pull.from }, T.R, pull.i, pull.from[pull.i] + (ev.clientY - pull.y) / pull.base.k / pull.fine);
-      if (Math.abs(ev.clientY - pull.y) > DEAD) pull.went = true;
       places = BL.same(q.at, pull.from) ? null : q.at;
       said = q.said;
       at = { on: null };
@@ -326,7 +327,7 @@
       else if (!t.env.held(now, pull.change)) t.env.keep(now.p, pull.change, 'Change length');
       return;
     }
-    if (!pull.went && !pull.places) {
+    if (!pull.went) {
       t.env.live(now);
       typeLine(t, pull.i);
       return;

@@ -1118,7 +1118,14 @@
       return [{ ft: n, startFt: Math.min(f.a0, r.cap - n) > 0 ? Math.min(f.a0, r.cap - n) : null }, 'Change length'];
     },
     dtm(p, raw) { const n = Math.round(+raw); return [n > 0 ? { dtm: n, timingMode: 'manual' } : { dtm: null, timingMode: p.timingMode === 'manual' ? null : p.timingMode }, 'Change days to harvest']; },
-    hw: raw => [raw === '' ? { hw: null, harvestMode: null } : { hw: Math.max(0, Math.round(+raw)), harvestMode: 'window' }, 'Change harvest days'],
+    // a last day of its own (harvestEnd) stands over any count of days in the engine, so a count set after it takes it off
+    hw: raw => [{ ...(raw === '' ? { hw: null, harvestMode: null } : { hw: Math.max(0, Math.round(+raw)), harvestMode: 'window' }), harvestEnd: null }, 'Change harvest days'],
+    /**
+     * How many days it is picked, for the crop card's day, pull, figure and sentence: in the way its harvest is modelled, as a mend
+     * of Loose ends ends it (js/rails.js endHarvest). A crop picked to the season's end is given that last day, and what it would
+     * have given after it is lost; any other is given the count. Emptied: Crop data's.
+     */
+    picked: (r, raw) => (raw !== '' && r.harvestMode === 'season' ? [{ harvestEnd: E.d2s(E.addDays(r.first, Math.max(0, Math.round(+raw)) - 1)) }, 'Change harvest days'] : edit.hw(raw)),
   };
 
   /** Where a planting's days to harvest come from, in a line: the list, the supplier's figure, its own, or the crop's default.

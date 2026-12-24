@@ -216,6 +216,25 @@ def run(pw):
     js("A.setView('map'); A.undo()")
     page.wait_for_timeout(400)
 
+    # ── a crop picked to the season's end, given a last day of its own (a Loose ends mend, Pull out put off): the last word on it stands ──
+    ended = js("""for (const p of S.plan.plantings) { const r = read(p); if (!r || !eng.isSoilBed(r.b) || r.harvestMode !== 'season' || r.harvestDays < 40 || p.harvestEnd || p.failed || p.established || eng.isPerennial(r.c) || r.first.getDate() > 1 && r.first.getMonth() > 8) continue;
+        const y = eng.yieldOf(p, r); if (!y || !(y.units > 0)) continue;
+        const end = n => E.d2s(E.addDays(r.first, n - 1)), whole = y.units, days = E.addDays(r.first, 24).getMonth() === E.addDays(r.first, 14).getMonth();
+        if (days) return { id: p.id, end: end(25), pick: end(15), first: E.d2s(r.first), whole }; } return null;""")
+    check("the farm has a crop picked to the season's end", ended)
+    if ended:
+        js("A.updatePlanting(arg.id, { harvestEnd: arg.end }, 'Its own last day')", ended)
+        pick("planting", ended["id"])
+        said = "const p = one(arg.id), r = eng.calc(p); return [E.d2s(r.last), r.harvestDays, Math.round(eng.yieldOf(p, r).units * 10) / 10];"
+        was = js(said, ended)
+        page.locator(cell("out")).click()
+        page.wait_for_timeout(250)
+        page.locator(f"[data-hook='card-cal-day'][data-day='{ended['pick']}']").click()
+        page.wait_for_timeout(350)
+        now = js(said, ended)
+        check("the day chosen for its last picking is its last picking, and ten days fewer give less, not the whole season's", now[0] == ended["pick"] and now[1] == 15 and now[2] < was[2], [ended, was, now])
+        js("while (S.undo.length > arg) A.undo()", undos)
+
     # ── controls the card before it had ──
     pick("planting", ident)
     before = js("return plan()")

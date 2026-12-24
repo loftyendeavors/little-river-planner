@@ -92,6 +92,7 @@ const picks = [];   // harvests recorded (App.harvestEntries)
 const App = global.LRFApp = { state: { engine: null, sel: null }, on() {}, windowState: () => null, planYear: () => 2027, harvestEntries: () => picks };
 const said = d => (d ? `${d.getMonth() + 1}/${d.getDate()}` : '');
 global.LRFUI = { h: () => ({}), clear() {}, day: said, num: String, span: (a, b) => `${said(a)} to ${said(b)}`, dollars: String, plainDays: String, MONTHS: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] };
+global.LRFPanels = { edit: { picked: (r, n) => [{ hw: n, harvestMode: 'window' }, ''] } };   // the panel draws, so its own change is held by cropcard_check.py
 for (const file of ['cardkit.js', 'cardscout.js']) req(file);
 const K = global.LRFCardKit, Scout = global.LRFCardScout;
 /** A bed of 50 ft. Each planting: [id, goes in, days it holds the ground, from ft, to ft, more of its record]. The ground is held days, turnover in them. */
@@ -204,6 +205,9 @@ const asks = (text, x) => Scout.understand(text, x);
   const at = (date, text) => asks(text, K.read(bedOf([['A', date, 61]])('A')));
   check('a date typed is in the year nearest the planting’s own: garlic of October 2026 stays in 2026', (at('2026-10-20', 'plant October 25').change || {}).date === '2026-10-25', at('2026-10-20', 'plant October 25'));
   check('and across New Year', (at('2027-01-05', 'plant December 28').change || {}).date === '2026-12-28' && (at('2027-05-01', 'plant May 20').change || {}).date === '2027-05-20');
+  const spring = at('2027-02-20', 'plant September 1').change || {}, back = at('2027-10-01', 'plant March 15').change || {}, near = K.read(bedOf([['A', '2027-01-05', 61]])('A'));
+  check('a day half a year away is in the planting’s own year, and only one close by across New Year is not', spring.date === '2027-09-01' && back.date === '2027-03-15' && (at('2027-01-05', 'plant December 20').change || {}).date === '2026-12-20', { spring, back });
+  check('and a day outside the plan’s year is said with its year', /2026/.test(Scout.told(near, K.read(K.after(near.p, asks('plant December 20', near).change)), '').text), Scout.told(near, K.read(K.after(near.p, asks('plant December 20', near).change)), ''));
   check('February 30 is no day: it is said, never tried', !!at('2027-03-05', 'plant Feb 30').say && !at('2027-03-05', 'plant Feb 30').change && !!at('2027-03-01', 'plant Feb 29').say, at('2027-03-05', 'plant Feb 30'));
   const three = K.read(bedOf([['A', '2027-05-01', 61, 0, 50, { rowsPerBed: 3 }]])('A')), tries = (x, text) => { const a = asks(text, x); return a && a.change ? { ...Scout.told(x, K.read(K.after(x.p, a.change)), a.told), r: K.read(K.after(x.p, a.change)).r } : a; };
   check('“2 rows” to Scout is 2 typed in the Rows figure', tries(three, '2 rows').r.rows === 2 && !tries(three, '2 rows').r.layout, tries(three, '2 rows'));

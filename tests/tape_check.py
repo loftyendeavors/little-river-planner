@@ -159,6 +159,20 @@ try:
         page.wait_for_timeout(300)
         check('A pressed bed\'s card in a narrow window (Full planner) has them too', shown() == '4', shown())
         page.set_viewport_size({'width': 1480, 'height': 900})
+        unset_p = js("""(() => { const e = LRFApp.state.engine, W = LRFWaterFeed;
+          for (const p of LRFApp.state.plan.plantings) { const r = e.calc(p); if (!r || !e.isSoilBed(r.b) || e.isPool(r.b)) continue;
+            if (!W.linesOf(e, p, r.first || r.field).from) return p.id; } return null; })()""")
+        water_off = None
+        if unset_p:
+            title = lambda: cell.get_attribute('title') if cell.count() == 1 else ''
+            js(f"LRFApp.setFeature('water', false); LRFApp.select({{ type: 'planting', id: {json.dumps(unset_p)} }})")
+            page.wait_for_timeout(150)
+            off_note = title()
+            js("LRFApp.undo()")
+            page.wait_for_timeout(150)
+            water_off = {'off': off_note, 'on': title()}
+        check('With Water off, unset drip lines on a planting\'s card do not speak of the bed\'s water',
+              bool(water_off) and 'Not set' in water_off['off'] and 'water' not in water_off['off'].lower() and 'water' in water_off['on'].lower(), water_off)
         js('LRFApp.select(null)')
 
         # ── the crop's usual count on Crop data ──

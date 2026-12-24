@@ -8561,7 +8561,7 @@ button.gc-cell { cursor: pointer; } button.gc-cell:hover { background: var(--pap
 .gc-more .schedule li:only-child { border-color: transparent; border-image: none; } .gc-more .schedule b { font-family: var(--body); font-variant-numeric: tabular-nums; }
 /* the seed a sowing used, on the sowing's own step */
 .gc-more .schedule li:has(> .card-sow) { padding-top: var(--space-12); }
-.gc-more .card-sow { flex: 1 0 100%; gap: var(--space-4); padding: 0 0 var(--space-12); border: 0; } .gc-more .card-sow h3, .gc-more li div.card-box > span { display: none; }
+.gc-more .card-sow { flex: 1 0 100%; gap: var(--space-4); padding: 0 0 var(--space-12); border: 0; } .gc-more .card-sow h3, .gc-more li .card-sow:not([data-state="later"]) div.card-box > span { display: none; }
 .gc-more .card-boxes { grid-template-columns: auto auto; justify-content: start; align-items: center; } .gc-more label.card-box { display: flex; align-items: center; gap: var(--space-8); white-space: nowrap; } .gc-more label.card-box > span { font-size: var(--type-13); } .gc-more .card-box input { width: 80px; height: 32px; } .gc-more .card-note { margin: 0; font-size: var(--type-11); }
 /* where it is raised: the bench, and its rows in the day's trays */
 .gc-more .sow-how { display: grid; gap: var(--space-8); margin: 0; border: 0; border-radius: 0; background: none; overflow: visible; } .gc-more .sow-head, .gc-more .sow-figs { display: none; }

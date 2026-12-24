@@ -48,8 +48,8 @@
     const e = K.eng(), warn = e.dateWarnings(x.p, x.r)[0];
     if (!warn) return null;
     const found = dayNear(x, 45, y => !e.dateWarnings(y.p, y.r).length && !K.clashes(y.p, y.r).length && y.r.harvestDays >= x.r.harvestDays * 0.8);
-    if (!found) return { bad: true, text: UI.plainDays(warn.t) };
-    return { bad: true, text: rule(warn.t), act: `Move to ${day(E.s2d(found.change.date))}`, change: found.change, label: 'Change date' };
+    if (!found) return { bad: true, date: true, text: UI.plainDays(warn.t) };
+    return { bad: true, date: true, text: rule(warn.t), act: `Move to ${day(E.s2d(found.change.date))}`, change: found.change, label: 'Change date' };
   }
   function rowsSay(x) {
     const e = K.eng();
@@ -122,10 +122,14 @@
     const why = K.closed(x.p, x.r).plant;
     return why ? { say: `${why}.` } : { change: { date: E.d2s(date) }, label: 'Change date' };
   }
-  /** The day named, in the year nearest the planting's own: garlic planted in October is in the year before its plan's. */
+  const NEW_YEAR = 60;   // a day this near the planting's own, across New Year, is the one meant
+  /**
+   * The day named, in the planting's own year: for garlic planted in October, the year before its plan's. The year before or after
+   * is meant only where it puts the day close by across New Year.
+   */
   function dayNamed(x, q) {
     const own = E.s2d(x.p.date), year = own.getFullYear(), on = y => new Date(y, q.month, q.day);
-    const near = [year, year - 1, year + 1].reduce((a, b) => (Math.abs(E.dayDiff(on(b), own)) < Math.abs(E.dayDiff(on(a), own)) ? b : a));
+    const away = y => Math.abs(E.dayDiff(on(y), own)), near = [year - 1, year + 1].find(y => away(y) <= NEW_YEAR && away(y) < away(year)) || year;
     if (on(near).getMonth() !== q.month) return { say: `There is no ${UI.MONTHS[q.month]} ${q.day} in ${near}.` };
     return moveTo(x, on(near));
   }
@@ -148,7 +152,7 @@
     harvestDays: (x, q) => {
       const why = K.closed(x.p, x.r).out;
       if (why) return { say: `${why}.` };
-      return q.days > 0 ? { change: { hw: q.days, harvestMode: 'window' }, label: 'Change harvest days' } : null;
+      return q.days > 0 ? { change: root.LRFPanels.edit.picked(x.r, q.days)[0], label: 'Change harvest days' } : null;
     },
     dripOff: (x, q) => everyLineAt(x, q.inches),
     dripCount: (x, q) => lineCount(x, q.count),
@@ -184,7 +188,8 @@
   function told(was, x, said) {
     const no = K.stops(was.p, x.p);
     if (no) return { text: no, bad: true, idle: false };
-    const out = [], harvest = harvestMoved(K.worth(was.p, was.r), K.worth(x.p, x.r));
+    const out = [], year = x.from.getFullYear(), harvest = harvestMoved(K.worth(was.p, was.r), K.worth(x.p, x.r));
+    if (+x.from !== +was.from && year !== App.planYear()) out.push(`Goes in ${day(x.from)}, ${year}`);
     if (x.p.varietyId !== was.p.varietyId) out.push(K.niceName(x.r));
     if (+x.r.first !== +was.r.first || +x.out !== +was.out) out.push(`Pick ${span(x.r.first, x.r.last)}`);
     if (harvest) out.push(harvest);
@@ -343,8 +348,9 @@
       const held = C.over && C.over.id === x.p.id ? C.over : null, waiting = !held && settle(H, x.r.b);
       face.onclick = ask;
       state(waiting ? (waiting.classList.contains('shut') ? 'waiting' : 'settle') : null);
+      const n = waiting ? null : held || notice(x, H);
+      C.warned = !!(n && n.date);   // a date warning said here is not said again under every figure and step
       if (waiting) return say(waiting);
-      const n = held || notice(x, H);
       if (!n) return say(K.readOnly() ? null : h('button.gc-tell', { type: 'button', dataset: { hook: 'gc-tell' }, onclick: ask }, 'Tell Scout what to change'));
       state(n.bad ? 'bad' : 'has');
       return say(...noticeParts(n));

@@ -277,7 +277,7 @@ faults = {
          "if (soil) { const lines = bedLinesBox(eng, bed, date, LINES_FIELD); if (lines) host.append(h('section.insp-section.form', lines)); }", "",
          "A bed's panel has the lines"),
         ("a planting's card has no drip lines", "cropcard.js",
-         "      mark(K.cell('Drip lines', wet || 'Add', { off: !wet, type: { value: wet || '', set: drip }, key: 'drip', title: 'How many, 1 to 6. Pull one on the drawing to move it' }), live && was && wet !== was.n)];", "    ];",
+         "      mark(K.cell('Drip lines', wet || 'Add', { off: !wet, type: { value: wet || '', set: drip }, key: 'drip', title: `${dripFrom(x)}How many, 1 to 6. Pull one on the drawing to move it` }), live && was && wet !== was.n)];", "    ];",
          "On a planting's card its drip lines stand"),
         ("a press writes its bed-mates too", "app.js",
          "try { ops = W.linesOps(state.engine, p, count, new Date().toISOString()); }", "try { const at = new Date().toISOString(); ops = W.lineMates(state.engine, p).map(q => ({ before: q, after: { ...q, tapeLines: count, tapeLinesAt: at } })); }",

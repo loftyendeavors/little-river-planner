@@ -14,7 +14,7 @@
 
   // what stays as the card is drawn again: what is open in it, a pull that was refused. The crop picked in an opening is kept
   // where the Openings list and the side panel keep it (LRFAhead.state.O)
-  const C = { open: '', ask: false, over: null, key: '', stay: null, sort: '', line: null, focus: null, box: null, pose: null, tall: 0, H: null };
+  const C = { open: '', ask: false, over: null, key: '', stay: null, sort: '', line: null, warned: false, focus: null, box: null, pose: null, tall: 0, H: null };
 
   // ── saving ──
   const keep = (p, change, label) => {
@@ -63,7 +63,7 @@
     if (kind === 'plant') return C.H.openCalendar(p, anchor);
     const first = kind === 'pick', from = first ? x.r.first : x.out;
     const to = v => (first ? solve(p, n => ({ dtm: n, timingMode: 'manual' }), y => +y.r.first >= +E.s2d(v))
-      : { hw: Math.max(1, E.dayDiff(E.s2d(v), x.r.first) + 1), harvestMode: 'window' });
+      : root.LRFPanels.edit.picked(x.r, Math.max(1, E.dayDiff(E.s2d(v), x.r.first) + 1))[0]);
     const says = v => {
       const change = to(v), y = change && K.read(K.after(p, change));
       if (!y) return [h('p', 'That day cannot be worked out.')];
@@ -107,7 +107,7 @@
       onclick: () => {
         shutPop();
         const edit = root.LRFPanels.edit.variety(v ? v.id : '');
-        if (edit && !App.updatePlanting(p.id, ...edit)) C.H.draw();
+        if (edit) keep(p, ...edit);
       } },
       v ? root.LRFThumbs.el({ varietyId: v.id, cropId: p.cropId, color: e.cropColor(e.crop(p.cropId)), label: v.name, size: 40 }) : h('i.gc-none'), h('span', v ? v.name : 'No variety chosen'));
     pop = h('div.gc-pop', { role: 'menu', 'aria-label': 'Variety', style: { left: at.left - 8 + 'px', top: at.bottom + 4 + 'px' } }, list.map(row), row(null));
@@ -175,9 +175,9 @@
   }
   /** Its days to harvest (`dtm`) or its harvest days (`hw`), as the side panel's boxes take them. Emptied: Crop data's. */
   function typedDays(x, field, raw) {
-    const { dtm, hw } = root.LRFPanels.edit, text = String(raw).trim(), least = field === 'dtm' ? 1 : 0;
+    const { dtm, picked } = root.LRFPanels.edit, text = String(raw).trim(), least = field === 'dtm' ? 1 : 0;
     if (text !== '' && !(Math.round(+text) >= least)) C.H.draw();
-    else typed(x, ...(field === 'dtm' ? dtm(x.p, text) : hw(text)));
+    else typed(x, ...(field === 'dtm' ? dtm(x.p, text) : picked(x.r, text)));
   }
   /** The line under the bed: its rows, spacings and drip lines; a tower's sites; containers. */
   function lieCells(x, y, bed) {
@@ -229,7 +229,7 @@
     return [plants];
   }
   function sizeCells(x) {
-    const r = x.r, e = K.eng(), soil = e.isSoilBed(r.b), shut = K.closed(x.p, r), w = K.worth(x.p, r), picked = x.p.hw != null && x.p.hw !== '' ? +x.p.hw : r.harvestDays, unit = w && w.unit && w.unit !== 'each' ? w.unit : 'piece';
+    const r = x.r, e = K.eng(), soil = e.isSoilBed(r.b), shut = K.closed(x.p, r), w = K.worth(x.p, r), ownDays = x.p.hw != null && x.p.hw !== '' && !x.p.harvestEnd, picked = ownDays ? +x.p.hw : r.harvestDays, unit = w && w.unit && w.unit !== 'each' ? w.unit : 'piece';
     return [
       soil ? K.cell('Length', `${num(r.physicalLength, 1)} ft`, { type: { value: Math.round(r.physicalLength * 10) / 10, set: v => typedLength(x, v) }, key: 'ft', title: `Of ${num(r.cap, 1)} ft. Press to change` }) : null,
       K.cell('Bed free', x.free ? day(x.free) : 'Stays', { off: true }), ...raised(x),
@@ -249,7 +249,7 @@
   /** Where its days and yield come from, and the way back to Crop data's days once it has its own. */
   function daysAndYield(x) {
     const p = x.p, r = x.r, e = K.eng(), P = root.LRFPanels, shut = K.closed(p, r);
-    const change = { ...(shut.pick ? {} : P.edit.dtm(p, '')[0]), ...(shut.out ? {} : P.edit.hw('')[0]) }, own = (p.dtm > 0 && !shut.pick) || (p.hw != null && p.hw !== '' && !shut.out);
+    const change = { ...(shut.pick ? {} : P.edit.dtm(p, '')[0]), ...(shut.out ? {} : P.edit.hw('')[0]) }, own = (p.dtm > 0 && !shut.pick) || (((p.hw != null && p.hw !== '') || !!p.harvestEnd) && !shut.out);
     const back = () => {
       if (!held(x, change)) keep(p, change, 'Use Crop data days');
     };
@@ -280,7 +280,7 @@
     const stand = e.isPerennial(r.c) ? h('div.card-box', h('label.card-box', h('span', 'Stand planted in'), P.standBox(e, p, r, { name: 'gc-stand', onFail: C.H.draw })), h('small.card-note', { dataset: { hook: 'stand-said' } }, P.standSays(e, p, r))) : null;
     const panel = h('div.gc-more', { dataset: { hook: 'gc-more' } },
       h('div.gc-five', sizeCells(x)),
-      warns.length > 1 ? P.seasonNotes(e, p, r, 'card-warn') : null,
+      warns.length > (C.warned ? 1 : 0) ? P.seasonNotes(e, p, r, 'card-warn') : null,
       h('label.card-box', h('span', 'Growing space'), C.H.spaceSelect(p, r)), e.isSoilBed(r.b) ? P.matesBox(e, p) : null,
       stand, P.givesPart(e, p, r), stepsPart(x), quantities(x), P.sowingNote(r, p), daysAndYield(x));
     if (K.readOnly()) for (const n of panel.querySelectorAll('button, input, select')) n.disabled = true;
@@ -382,8 +382,8 @@
       H.canAdd(bed) ? ['add', 'Add planting…', () => H.startAdd(bed)] : null,
       here ? ['here', here[1], here[2]] : null,
       ['data', 'Crop data…', () => H.toCropData(p, x.r)],
-      whole ? ['share', 'Share its rows…', () => toggle('rows')] : null,
-      soil && e.varietiesOf(p.cropId).length > 1 ? ['several', 'Several varieties in this bed…', () => toggle('several')] : null,
+      whole && !K.readOnly() ? ['share', 'Share its rows…', () => toggle('rows')] : null,
+      soil && !K.readOnly() && e.varietiesOf(p.cropId).length > 1 ? ['several', 'Several varieties in this bed…', () => toggle('several')] : null,
       soil ? ['top', `Bed top, ${K.inch(BL.topOf(bed, e))}…`, () => root.LRFMapEdit.open({ bedId: bed.id, returnToBed: true, returnToPlanting: p.id, field: 'leTop' })] : null,
       ['use', use.personal ? 'Count it as sold' : 'For personal use', () => App.setUse('planting', [p.id], use.personal ? 'commercial' : 'personal')],
       use.by === 'planting' ? ['asbed', `As its bed, ${root.LRFForecast.useOfBed(e, bed).personal ? 'for personal use' : 'for sale'}`, () => App.setUse('planting', [p.id], null)] : null, null,
