@@ -1,0 +1,8 @@
+// node lines.js: writes lines.csv, every line to be recorded, one a row, and checks them
+const {ROUTE,DEMOS,wordsOf}=require('./route.js'),V=require('./voice.js'),fs=require('fs'),L=[];let bad=0;const q=s=>`"${String(s).replace(/"/g,'""')}"`,no=m=>{bad++;console.log('NO ',m)};
+const has=(l,c)=>l.toLowerCase().replace(/[^\w\s’-]/g,'').split(/\s+/).some(w=>w.startsWith(c.toLowerCase()));
+for(const c of ROUTE){const cue=Object.fromEntries((V.CUE[c.id]||'').split(' ').map(x=>x.split(':')));for(const s of c.stops){const id=c.id+'.'+s[0],o=s[5]||{};if(!cue[s[0]]||!has(s[1],cue[s[0]]))no('cue '+id+' '+cue[s[0]]);L.push([id,'line',s[1],cue[s[0]]]);if(o.phone)L.push([id+'.phone','line on the phone',o.phone,c.id=='first'&&s[0]=='farm'?'Map':'Harvest']);if(o.quiet)L.push([id+'.nomic','line with no microphone',o.quiet,'']);const w=(V.WHY[c.id]||{})[s[0]];if(!w)no('why '+id);L.push([id+'.why','What’s that for?',w,'']);if(c.id=='first'&&V.AFTER[s[0]])L.push([id+'.after','when the page has answered',V.AFTER[s[0]],''])}}
+for(const d of DEMOS){const cu=(V.DCUE[d.id]||'').split(' ');d.steps.forEach((s,i)=>L.push([`${d.id}.${i+1}`,d.name,s[3],cu[i]||'']));L.push([d.id+'.why','What’s that for?',V.DWHY[d.id],''])}
+V.ACK.forEach((a,i)=>L.push(['ack.'+(i+1),'after a press, taking turns',a,'']));for(const k in V.REPLY)L.push(['reply.'+k,'answer to him',V.REPLY[k],'']);
+const seen={};for(const[n,,t]of L){if(seen[n])no('twice '+n);seen[n]=1;if(wordsOf(t)>=12)no(n+' '+t);if(/[—–\d$]/.test(t))no('not speakable '+n+': '+t)}
+fs.writeFileSync('lines.csv','\ufeffstop,when,line,light arrives on\n'+L.map(r=>r.map(q).join(',')).join('\n')+'\n');console.log(L.length,'lines,',L.reduce((n,r)=>n+wordsOf(r[2]),0),'words,',bad,'wrong');process.exit(bad?1:0);
