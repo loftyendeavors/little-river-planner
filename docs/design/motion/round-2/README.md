@@ -16,12 +16,12 @@ December 23, 2026, night. **A drawing to press. Build nothing from it until he s
 - The other moments on springs: ticking and folding, putting off, pages and dates, Timeline, Forecast into Successions, sending to a house, Scout.
 
 **Half done**
-- **Looks.** He wants the Map a little better looking still. The first places to look: the land is soft and blurred close in (`land.webp` is 3 pixels to one of the ground); plants are plain balls; beds that are neither planted nor open are bare soil with no word; crop names over a group can sit across two beds; from about halfway in, names and photos are small.
+- **Looks: start again.** Plants as dots, colors, fonts, the grass and the page beside the farm all go. The look to follow is the map set-up video's. The mechanics are apart from the look: in `src/field.js` keep the camera, the hands, the day, the lifted crop and the caching; replace what `soil`, `stamp`, `bed`, `crop`, `row` and `strip` draw.
 - **Speed on a slow machine.** See the figures. With the processor slowed four times the Map is not smooth on the laptop.
 - **The phone part of the press test** stopped in two of four runs at Scout, because the test had left the list scrolled. Mended in `test.py`, not run again.
 - Not drawn in the Map: More, Year, Whole season, Projected revenue, In use, dragging a crop with the hand, Crops other than Carrots.
 
-**Next, in this order:** 1. the looks above, from his words; 2. measure on his own desktop and laptop, and with nothing else running; 3. then a build spec: `js/motion.js` (the spring, T2) and the Map's drawing (its own issue; it replaces the SVG map, so all of `js/map.js`'s jobs must be listed first).
+**Next, in this order:** 1. the new look, on these mechanics, and smoother still; 2. measure on his own desktop and laptop, and with nothing else running; 3. then a build spec: `js/motion.js` (the spring, T2) and the Map's drawing (its own issue; it replaces the SVG map, so all of `js/map.js`'s jobs must be listed first).
 
 **To run** (from `src/`): `python3 build.py` makes the page; `python3 test.py` (or `lap`, `pho`, `turn`) presses through it; `python3 film.py stills` pictures every half second, `python3 film.py` makes the film (about ten minutes). `build.py` needs three things outside this folder: `/home/claude/shared/kit/`, `/home/claude/a-map` at commit `081aeb4` (branch `design/map-board-4`) and `/home/claude/a-succ` (Successions round 9). Without them, work on the built page.
 
