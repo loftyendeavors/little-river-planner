@@ -1,5 +1,5 @@
 // Private service binding only. Never publish a route or a workers.dev endpoint.
-import { newBook, kitchen, submit, decide, reserveWeek, workSummary, farmView, OrderError } from './book.mjs';
+import { newBook, kitchen, submit, decide, reserveWeek, workSummary, farmView, saveDelivery, OrderError } from './book.mjs';
 import { invoiceBody, createInvoice, target, invoicePdf, mailInvoice } from './quickbooks.mjs';
 import { connected, setup, callback, kitchensOf, matchBooks, findStandin } from './connection.mjs';
 import { saveContact, contactOf, contactView } from './billing.mjs';
@@ -167,7 +167,7 @@ export async function handle(env, path, payload, now = Date.now(), send = fetch)
           }
         }
       } else if (input.action !== 'menu') throw new OrderError('Choose an order.');
-      return kitchen(book,sheet,today);
+      return kitchen(book,sheet,today,now);
     }
     if (path !== '/farm' || !Array.isArray(harvest)) throw new OrderError('Refresh the order book.');
     if (input.action === 'summary') return workSummary(book);
@@ -176,6 +176,9 @@ export async function handle(env, path, payload, now = Date.now(), send = fetch)
     if (input.action === 'reserve-group') {
       reserveWeek(book,input,harvest,today,now,payload.sheets);
       queueDecision(book,input,trial(env));
+      dirty = true;
+    } else if (input.action === 'delivery-save') {
+      saveDelivery(book,input);
       dirty = true;
     } else if (input.action === 'retry') {
       const job = current()?.invoice;

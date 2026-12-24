@@ -15,6 +15,12 @@ The chef calendar's Order for delivery button and Forecast's Orders button work 
 
 The trial uses a rolling 14-day request window in New York time. Any listed date is a request. It does not promise a delivery route. Availability has a Monday boundary and no carryover. Product review can confirm a request before picking. Fixed reservations and final sales keep their stock. Reviewed orders draw on the balance by delivery date, with any shortfall on the harvest sheet. Packing and immediate invoicing still require recorded marketable harvest. A denied line keeps its original quantity and reason for the chef but has no pick, pack or invoice quantity. Whole units are counted exactly. Weight requests use half-unit steps, packing supports thousandths, and line totals round once to cents. Prices must resolve to cents. One confirmation finishes one order. There is no partial backorder, automatic customer email, inventory recount, or automated credit or void.
 
+## Delivery days and times
+
+The grower saves `{action:'delivery-save', revision, delivery:{days:[1..7], times:[{from,to}], by:'HH:MM', before:0..7}}` on the farm side (Monday is 1; `delivery:null` clears it). No screen sends it yet (#1318). A chef's link cannot. The farm view returns it as `delivery`.
+
+While it is set, the chef menu's `dates` holds only delivery days still open, with `times` and `cutoffs` (date to instant, milliseconds). A request may carry `time:{from,to}` from that list; one without a time is still taken. The cut-off is New York clock time on the calendar day `before` days ahead; with 0, a time that has started is refused, and the day closes when its last time starts. An order keeps its time, and changing the setting never touches orders already sent. With no setting everything works as before and a `time` is refused.
+
 ## Farm notices
 
 The grower sets one private ORDER_NOTIFY_TO on the service. No restaurant, form or billing record can select a recipient. Request, reservation, decline, final approval, packing, dispatch and invoice notices enter the same conditional save as the order. Scheduler retries never create new notices. Check sender acceptance separately from inbox delivery. For uncertain replies, review the sender history before any manual resend.

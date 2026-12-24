@@ -23,6 +23,42 @@ export function monday(day) {
   check(typeof day === 'string' && Number.isFinite(+date) && date.toISOString().slice(0, 10) === day, 'Choose a valid date.');
   return new Date(+date - (date.getUTCDay() + 6) % 7 * dayMs).toISOString().slice(0, 10);
 }
+const weekday = date => (new Date(date).getUTCDay() + 6) % 7 + 1; // Monday is 1
+const newYork = new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York',hourCycle:'h23',
+  year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
+const ahead = t => Date.parse(newYork.format(t).replace(' ','T')+'Z') - t;
+// The instant the New York clock reads this. A repeated hour means the first one; a skipped one, just after the jump.
+function instant(date, time) {
+  const wall = Date.parse(date+'T'+time+'Z');
+  const tries = [-dayMs,dayMs].map(d => wall - ahead(wall + d));
+  const exact = tries.filter(t => t + ahead(t) === wall);
+  return exact.length ? Math.min(...exact) : Math.max(...tries);
+}
+// Ordering closes at the cut-off, or sooner when the day's last delivery time has started.
+function closes(rule, date) {
+  const before = new Date(Date.parse(date) - rule.before * dayMs).toISOString().slice(0,10);
+  return Math.min(instant(before,rule.by), instant(date,rule.times[rule.times.length-1].from));
+}
+const clock = t => typeof t === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(t);
+// The grower's delivery days, times and cut-off. null goes back to any of the next 14 days.
+export function saveDelivery(book, input) {
+  check(input.revision === book.revision, 'Orders changed. Refresh before saving delivery times.', 409);
+  if (input.delivery === null) {
+    delete book.delivery;
+    return;
+  }
+  const { days, times, by, before } = input.delivery || {};
+  check(Array.isArray(days) && days.length && days.every(d => Number.isInteger(d) && d >= 1 && d <= 7) &&
+    new Set(days).size === days.length, 'Choose each delivery day once.');
+  check(Array.isArray(times) && times.length && times.length <= 12 &&
+    times.every(t => clock(t?.from) && clock(t.to) && t.from < t.to) &&
+    new Set(times.map(t => t.from+t.to)).size === times.length,
+    'List 1 to 12 delivery times, each once, each ending after it starts.');
+  check(clock(by) && Number.isInteger(before) && before >= 0 && before <= 7,
+    'Choose an order-by time, 0 to 7 days before delivery.');
+  book.delivery = { days:[...days].sort(), by, before,
+    times:times.map(({from,to}) => ({from,to})).sort((a,b) => (a.from+a.to).localeCompare(b.from+b.to)) };
+}
 const seasonOf = sheet => sheet.mondays[Math.floor(sheet.mondays.length/2)].slice(0,4);
 const slot = (line, week) => [line.row, line.unit, week].join('|');
 const used = (order, line) => order.state === 'declined' ? 0 : line.final ?? line.approved ?? line.requested;
@@ -57,29 +93,45 @@ export function offers(book, sheet, week) {
   });
 }
 // This is the only projection returned across the restaurant link.
-export function kitchen(book, sheet, today) {
-  const dates = Array.from({length:14}, (_,i) => new Date(Date.parse(today) + dayMs*i).toISOString().slice(0,10));
+export function kitchen(book, sheet, today, now) {
+  const rule = book.delivery;
+  const dates = Array.from({length:14}, (_,i) => new Date(Date.parse(today) + dayMs*i).toISOString().slice(0,10))
+    .filter(d => !rule || rule.days.includes(weekday(d)) && now < closes(rule,d));
   const weeks = [...new Set(dates.map(monday))].map(week => ({ week, items:offers(book,sheet,week) }));
   const orders = book.orders.filter(o => o.buyer === sheet.restaurant.id && o.season === seasonOf(sheet))
-    .map(o => ({ id:o.id, day:o.day, state:o.state, note:o.note, dispatchedAt:o.dispatchedAt,
+    .map(o => ({ id:o.id, day:o.day, ...(o.time && {time:o.time}), state:o.state, note:o.note, dispatchedAt:o.dispatchedAt,
       lines:o.lines.map(({ name, unit, variety, requested, approved, final, cents, reservationReason, declineReason }) =>
         ({ name, unit, variety, requested, approved, final, cents, reservationReason, declineReason })) }));
-  return { restaurant:sheet.restaurant.name, dates, weeks, orders };
+  return { restaurant:sheet.restaurant.name, dates, weeks, orders,
+    ...(rule && { times:rule.times, cutoffs:Object.fromEntries(dates.map(d => [d,closes(rule,d)])) }) };
 }
 export function submit(book, sheet, input, today, now) {
   check(!sheet.planning, 'This link is in season planning. Ordering is paused.', 409);
-  const { id, day, items, note = '' } = input;
+  const { id, day, time, items, note = '' } = input;
   check(typeof id === 'string' && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(id), 'Start this order again.');
   check(Array.isArray(items) && items.length && items.every(x => x && typeof x === 'object') && items.length <= 48 && typeof note === 'string' && note.length <= 280, 'Check the order.');
   const buyer = sheet.restaurant.id;
   const previous = book.orders.find(o => o.buyer === buyer && o.id === id);
-  const signature = JSON.stringify([day,note,items.map(x => [x.row,x.variant,x.unit,x.amount,x.cents])]);
+  // The time joins the comparison only when sent, so orders saved without one compare as before.
+  const signature = JSON.stringify([day,note,items.map(x => [x.row,x.variant,x.unit,x.amount,x.cents]),
+    ...(time === undefined ? [] : [[time?.from,time?.to]])]);
   if (previous) {
     check(previous.signature === signature, 'Review the earlier order before sending another.', 409);
     return false;
   }
   const week = monday(day);
   check(day >= today && Date.parse(day) < Date.parse(today) + 14 * dayMs, 'Choose one of the next 14 days.');
+  const rule = book.delivery;
+  let picked;
+  if (rule) {
+    check(rule.days.includes(weekday(day)), 'The farm does not deliver that day. Refresh and choose another.', 409);
+    check(now < closes(rule,day), 'Ordering for that day has closed. Refresh and choose another.', 409);
+    if (time !== undefined) {
+      picked = rule.times.find(t => t.from === time?.from && t.to === time?.to);
+      check(picked, 'That delivery time is not offered. Refresh and choose another.', 409);
+      check(now < instant(day,picked.from), 'That delivery time has already started. Choose a later one.', 409);
+    }
+  } else check(time === undefined, 'Delivery times are not offered now. Refresh and try again.', 409);
   check(book.orders.filter(o => o.buyer === buyer && o.placed === today).length < 30, 'Contact the farm to add another order.', 429);
   const catalog = offers(book,sheet,week);
   const seen = new Set();
@@ -105,7 +157,7 @@ export function submit(book, sheet, input, today, now) {
   });
   book.orders.unshift({ id, key:crypto.randomUUID(), buyer, name:sheet.restaurant.name, placed:today, at:now,
     season:seasonOf(sheet),
-    week, day, lines, state:'pending', note:note.trim(), signature });
+    week, day, ...(picked && {time:{...picked}}), lines, state:'pending', note:note.trim(), signature });
   return true;
 }
 
@@ -165,10 +217,10 @@ export function availability(book, harvest, except) {
 export function farmView(book,harvest) {
   const stock = [...availability(book,harvest).values()];
   const orders = book.orders.map(o => ({
-    key:o.key, buyer:o.buyer, season:o.season, planned:!!o.planned, day:o.day, week:o.week, name:o.name, state:o.state, note:o.note, lines:o.lines, dispatchedAt:o.dispatchedAt,
+    key:o.key, buyer:o.buyer, season:o.season, planned:!!o.planned, day:o.day, ...(o.time && {time:o.time}), week:o.week, name:o.name, state:o.state, note:o.note, lines:o.lines, dispatchedAt:o.dispatchedAt,
     invoice:o.invoice && { state:o.invoice.state, reason:o.invoice.reason, number:o.invoice.number, id:o.invoice.id, mail:o.invoice.mail && {state:o.invoice.mail.state,reason:o.invoice.mail.reason,to:o.invoice.mail.to,at:o.invoice.mail.at} }
   }));
-  return { revision:book.revision, stock, orders, lineReview:true, reopen:true };
+  return { revision:book.revision, stock, orders, lineReview:true, reopen:true, delivery:book.delivery || null };
 }
 // The service owns the uncommitted snapshot. Any failure discards it in full.
 export function reserveWeek(book, input, harvest, today, now, sheets) {
