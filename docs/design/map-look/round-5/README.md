@@ -39,6 +39,16 @@ December 24, 2026. His words, 3:09 pm, on round 4: "Love the map, the whole seas
 - **A rule that places gardens** for a farm nobody has laid out (`src/place.js`): order, side and lie are kept, gaps close.
 - **Mended on the way:** gardens turned gray while the season ran; two flower beds (East 1 and 3) read 57% and 62% in use and are 93%; "Cukes $6,286" ran into House A.
 
+## The same for a new grower (his question, December 24, 5:12 pm)
+His words: "I love the work you are doing and dont mind the spatial relation of the gardens etc being different than in reality, it condenses and tightens up the interface but theres enough remnants of articats etc that it still feels like my farm. the question is how do that for other new grows as well".
+
+What keeps it his farm: gardens keep their order and side, beds lie as they lie, and the house, pool, road and trees still stand between the same neighbors. `src/place.js` does the first two for any farm. Nothing yet does the landmarks. **Proposed to him, not decided:**
+1. In Scout's setup (`docs/PRODUCT.md`, "A guided start"), after the gardens: "What stands between them?" House, barn, road, drive, pond or pool, woods, gate; a few, picked and dragged to about the right spot. No tracing, no measuring, no aerial photo.
+2. The rule places landmarks as it places gardens: what lies between two gardens stays between them, a road keeps each garden on its side. Drawn small, in one style.
+3. The grower drags anything that feels wrong; the rule never moves what a hand has placed. True places and lengths are saved apart, for water and distances.
+
+The rule on farms unlike his, at 1707 wide (letters at 11 or more are readable): 24 beds in two gardens, 14.5; four blocks of 24 and two tunnels, about 3 acres, 13.4; one field of 60 beds, 11.9; **one field of 120 beds, 6.5: it fails there**, and needs such a field folded into two or more rows.
+
 ## Real, and not
 - **Real:** the whole plan as it stood December 24, 3:20 pm, read by looking only (content key the same before and after). One copy, `src/core.json`, behind beds, dates and answers. Revenue and use as the planner gives them.
 - **Not in his plan:** where in the yard a crate stands. A crop's crates stand in one row by planting day.
