@@ -6,7 +6,9 @@ async def m(jobs):
     async with async_playwright() as p:
         b=await p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox','--disable-background-networking','--disable-component-update','--disable-sync'])
         for out,w,h,d,js in jobs:
-            g=await b.new_page(viewport={'width':int(w),'height':int(h)},device_scale_factor=float(d));g.on('pageerror',lambda e:print('ERR',e));g.on('console',lambda e:e.type in('error',) and print('CON',e.text));await g.goto(P);await g.wait_for_function('window.warm',timeout=60000);await g.wait_for_timeout(700)
+            U=P
+            if js.startswith('#'):h1,js=(js.split('||',1)+[''])[:2];U=P+h1
+            g=await b.new_page(viewport={'width':int(w),'height':int(h)},device_scale_factor=float(d));g.on('pageerror',lambda e:print('ERR',e));g.on('console',lambda e:e.type in('error',) and print('CON',e.text));await g.goto(U);await g.wait_for_function('window.warm',timeout=60000);await g.wait_for_timeout(700)
             for s in js.split('||'):
                 if s:
                     try:await asyncio.wait_for(g.evaluate('()=>{'+s+'}'),8)

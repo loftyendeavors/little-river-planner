@@ -8,7 +8,7 @@ async def main():
         b=await p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox','--disable-background-networking','--disable-component-update','--disable-sync']);c=await b.new_context(viewport={'width':1707,'height':918 if which=='old' else 890},device_scale_factor=dpr);g=await c.new_page();await g.goto(P);await g.wait_for_function('window.warm',timeout=90000);await g.wait_for_timeout(1200)
         s=await c.new_cdp_session(g);await s.send('Emulation.setCPUThrottlingRate',{'rate':rate});await g.wait_for_timeout(500);out={}
         async def run(n,f):
-            await g.evaluate("()=>{window.T=[];window.go=1;let l=performance.now();const f=t=>{T.push(t-l);l=t;go&&requestAnimationFrame(f)};requestAnimationFrame(t=>{l=t;requestAnimationFrame(f)})}");await f();t=await g.evaluate("()=>{go=0;return T}");out[n]=t;v=sorted(t);print(f"{n:22} frames {len(v):4}  median {v[len(v)//2]:6.1f}  worst 1 in 100 {v[min(len(v)-1,int(len(v)*.99))]:6.1f}  longest {v[-1]:6.1f}",flush=True)
+            await g.evaluate("()=>{window.T=[];window.go=1;let l=performance.now();const f=t=>{T.push(t-l);l=t;go&&requestAnimationFrame(f)};requestAnimationFrame(t=>{l=t;requestAnimationFrame(f)})}");await f();t=await g.evaluate("()=>{go=0;return T}");out[n]=t;v=sorted(t);print(f"{n:22} frames {len(v):4}  median {v[len(v)//2]:6.1f}  worst 1 in 100 {v[min(len(v)-1,int(len(v)*.99))]:6.1f}  longest {v[-1]:6.1f}  late {sum(x>17.5 for x in v):3} of {len(v)}",flush=True)
         E=g.evaluate;W=g.wait_for_timeout
         async def into():await E('garden(2,{near:1})');await W(1300)
         async def home():await E("ACT.fitf()");await W(1300)

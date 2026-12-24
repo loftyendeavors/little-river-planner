@@ -10,10 +10,12 @@ class Studio{constructor(){this.jobs=new Map();this.busy=0;this.n=0;this.wait=ne
  got(d){const f=this.cb;this.busy=0;this.pump();f(d.b,d.box)}
  idle(){return!this.busy&&!this.jobs.size}}
 const ST=new Studio();
-const VIEWS=[],W0=1180,H0=700,GO=[1,2,9,3,7,8,10,0,11,13,12,4,14,15,5,17,6,16,19];
+// a feature that is switched off is simply not there: #off=towers,crates,houses,pots
+const OFFS=new Set((/off=([\w,]+)/.exec(location.hash)||['',''])[1].split(',').flatMap(k=>({towers:[17],crates:[19],houses:[5,6,15],pots:[16]})[k]||[])),SHOW=g=>!OFFS.has(g);
+const VIEWS=[],W0=1180,H0=700,GO=[1,2,9,3,7,8,10,0,11,13,12,4,14,15,5,17,6,16,19].filter(SHOW);
 class View{
  constructor(host,o){Object.assign(this,{phone:0,D:JD,key:'sage',on:{}},o);this.host=host;host.classList.add('vp');host.innerHTML='<div class="world"><div class="lnd"></div><div class="gds"></div><div class="lft"></div></div><div class="veil"></div><div class="nms"></div>';this.world=$('.world',host);this.lnd=$('.lnd',host);this.gds=$('.gds',host);this.lft=$('.lft',host);this.nms=$('.nms',host);
-  this.G=new Map(GALL.map(g=>{const e=document.createElement('div');e.className='gd';this.gds.append(e);return[g,{e,base:null,top:null}]}));this.N=new Map(NAMES.map(n=>{const e=document.createElement('div');e.className='gn';this.nms.append(e);return[n[0],{n,e}]}));
+  this.G=new Map(GALL.filter(SHOW).map(g=>{const e=document.createElement('div');e.className='gd';this.gds.append(e);return[g,{e,base:null,top:null}]}));this.N=new Map(NAMES.filter(n=>SHOW(n[0])).map(n=>{const e=document.createElement('div');e.className='gn';this.nms.append(e);return[n[0],{n,e}]}));
   this.lit=null;this.not=[];this.show=[];this.sel=null;this.bed=null;this.size();this.cam={...this.home(),z:0};this.cam.z=Math.log(this.home().s);this.v={z:0,x:0,y:0};this.mode='';this.zT=this.cam.z;this.tgt=this.home();this.hands();VIEWS.push(this);this.ground(this.key);this.put();this.refresh()}
  size(){const h=this.host;this.mw=h.clientWidth;this.mh=h.clientHeight;this.dpr=Math.min(3,devicePixelRatio||1)}
  home(){const s=this.phone?Math.min(this.mw/1172,this.mh/690):Math.max(Math.min(this.mw/W0,this.mh/H0),Math.min(this.mw/1160,this.mh/700));return{s,x:590,y:this.mh/s>H0?H0/2:350}}
