@@ -26,5 +26,3 @@ html=f'''<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="
 {r(H+"/ui.js")}</script></body></html>'''
 open(H+'/../The Map - press it.html','w',encoding='utf8').write(html);open('/tmp/map-film.html','w',encoding='utf8').write(html.replace('const FILM=false','const FILM=true').replace('@media(prefers-reduced-motion:reduce)','@media(max-width:1px)'));print(len(html)//1024,'KB')
 
-if '--rule' in __import__('sys').argv:
-    L=json.load(open('/tmp/lay.json'));h=re.sub(r'const LAY=\{.*?\}\};',lambda m:'const LAY='+json.dumps(L['LAY'])+';',html,1,re.S);h=h.replace('W0=974,H0=400',f"W0={L['W']},H0={L['H']}").replace('const PLAIN=0','const PLAIN=1');open('/tmp/map-rule.html','w',encoding='utf8').write(h)

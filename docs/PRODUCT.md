@@ -268,6 +268,7 @@ Newest first. Each was given by the owner; older ones stand unless a newer line 
 
 | Date | Decision |
 |---|---|
+| Dec 24, 2026 | **The Map, inside a bed** (5:16 pm): the bed number stands at the north, the picture at the south, right above the variety's name. **The ground** (5:25 and 5:40 pm): no roads, no structures, no foliage; one vibrant green, lightly textured; the farm centered with even room round it; he arranges the gardens himself. Drawn in `docs/design/map-look/round-6`, waiting for his "keep it". |
 | Dec 23, 2026 | **The Map's first new drawing is not it** (8:53 pm: "keep refining map concept please, needs lot of work"); the concept is rethought, three kinds side by side. Of the evening's other drawings: "everything else is looks awesome so far". |
 | Dec 23, 2026 | **The phone is made for thick fingers** (8:36 pm: "remember for mobile, farmers have fat fingers"). What is pressed is at least 48 by 48 px with 8 px of dead space round it; main keys and list rows 56 or more, a row being one press across its width; 12 px between keys that do opposite things; never a tiny × or arrow as the only way. |
 | Dec 23, 2026 | **Motion with a purpose, on the laptop and the phone** (8:35 pm: "apply intelligent motion and animation throughout the app PC and mobile"). It is being drawn, moving, on the branch `design/motion-round-1`; nothing is built until he keeps it. |
