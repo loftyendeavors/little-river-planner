@@ -514,11 +514,24 @@ checkReturns().catch(err=>{console.error(err);process.exitCode=1})
   assert.match(listNotes({...sent,note:'Okra?'},crops)[0],/replaces my earlier list/)
   assert.deepEqual(listNotes({...sent,picks:{}},crops),['Season planning · Please drop my earlier list.'])
   // A long list goes in as many notes as it needs, none over what the service takes, no crop lost or cut.
-  const many=Array.from({length:70},(_,i)=>crop('Crop number '+i,'veg','x'+i))
+  const many=Array.from({length:70},(_,i)=>crop('Crop number '+i,'veg','x'+i,['Gatsbi','Teton']))
   const big={picks:Object.fromEntries(many.map(c=>[c.key,{...wish,note:'n'.repeat(160)}])),note:'z'.repeat(1000),sent:'before'}
   const notes=listNotes(big,many)
   assert.ok(notes.length>1&&notes.every(n=>n.length<=1500))
   assert.ok(many.every(c=>notes.join('\n').split('\n').filter(line=>line.startsWith(c.food+' · ')).length===1))
   assert.deepEqual(readList(JSON.stringify(sent)),{...sent,picks:sent.picks})
+  // A second device reads the kitchen's list back from the farm's notes, whole, and a new send replaces it.
+  const {listFrom}=mod.exports,as=(...texts)=>texts.map(text=>({side:'chef',planning:true,text})),on=l=>Object.fromEntries(Object.entries(l.picks).filter(([,w])=>w.on))
+  const full={picks:{[crops[0].key]:{...wish,amount:'1',varieties:crops[0].varieties,note:'for the bar · small'},[crops[1].key]:{on:true,varieties:[],amount:'2.5',unit:'trays',months:[],note:''},
+    [crops[2].key]:{on:true,varieties:[],amount:'',unit:'lb',months:[0],note:''}},note:'Okra?\nMenu changes in June',sent:null}
+  assert.match(listNotes(full,crops)[0],/Lettuce · 1 head a week · /)
+  const back=listFrom([...as(...listNotes(sent,crops)),...as(...listNotes(full,crops)),{side:'farm',text:'Season planning · 9 crops\nArugula'},...as('Can you do ramps?')],crops)
+  assert.deepEqual(on(back),full.picks);assert.equal(back.note,full.note);assert.ok(!listWaiting(back,crops))
+  assert.match(listNotes({...back,note:''},crops)[0],/replaces my earlier list/)
+  const parts=listFrom(as(...notes),many);assert.deepEqual(parts.picks,big.picks);assert.equal(parts.note,big.note)
+  assert.deepEqual(listFrom(as(...listNotes(sent,crops),...notes.slice(0,-1)),[...crops,...many]).sent,sent.sent)
+  assert.deepEqual(listFrom(as('Season planning · Please drop my earlier list.'),crops),{picks:{},note:'',sent:''})
+  assert.equal(listFrom([],crops),null)
+  assert.ok(!listWaiting(readList(JSON.stringify({...full,sent:listWords(full,crops).replace('1 head ','1 heads ')})),crops))
   assert.deepEqual([readList('{'),readList('[]'),readList('{"picks":3}')].map(l=>l.picks),[{},{},{}])
 }

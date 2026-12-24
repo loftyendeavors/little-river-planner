@@ -4,7 +4,7 @@ import originals from './originals.json'
 import { followSheet, readPublished } from './harvest'
 import { load, save } from './store'
 import { chefName, chefNames, cropName, forChef, nameVarieties } from './names'
-import { blankWish, listNotes, listWaiting, listWords, readList, wished, wishText } from './wish'
+import { blankWish, listFrom, listNotes, listWaiting, listWords, readList, wished, wishText } from './wish'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createPortal } from 'react-dom'
@@ -2137,7 +2137,11 @@ function Planning(){
   const {mode}:{mode:string}=SNAP.planning
   const crops:WishCrop[]=SNAP.planning.crops
   const [list,keep]=useState<any>(()=>{
-    try{return readList(localStorage.getItem(wishKey()))}catch{return readList(null)}
+    let here
+    try{here=readList(localStorage.getItem(wishKey()))}catch{here=readList(null)}
+    // What this browser has not sent yet is the chef's latest word. Otherwise the farm's copy is, whichever device sent it.
+    const held=listWaiting(here,crops)?null:listFrom(shelf.notes,crops)
+    return held&&held.sent!==here.sent?held:here
   })
   const [durable,lasts]=useState(true)
   const [query,search]=useState('')
@@ -2176,9 +2180,13 @@ function Planning(){
       for(let i=0;i<notes.length;i++)await shelf.sendNote(notes[i],batch.current.ids[i])
       set(l=>({...l,sent:words}))
       batch.current={words:'',ids:[]}
-    }catch(e){explain((e as Error).message)}
+    }catch(e){
+      const said=(e as Error).message
+      explain(/^Delivery unconfirmed/.test(said)?'No answer yet. Check your signal and press Send again. It won’t be sent twice.':said)
+    }
     finally{busy(false);shelf.sending=false}
   }
+  const mine=wished(list,crops),sized=mine.filter(c=>Number(wishOf(c).amount)>0)
   const wanted=query.trim().toLowerCase()
   const match=(s:string)=>s.toLowerCase().includes(wanted)
   const groups=[...new Set(crops.map(c=>c.group))]
@@ -2189,8 +2197,8 @@ function Planning(){
         My list<span className={'badge'+(waiting?'':' isSent')}>{waiting?count:<Check size={13} strokeWidth={3}/>}</span></button>}</div></header>
     <main>
       <h1>What should we grow for you in {harvestYear()}?</h1>
-      <Steps at={count?waiting?2:-1:0} done={[...(count?[0]:[]),...(list.sent&&!waiting&&count?[2]:[])]} steps={[
-        {name:'Pick'},{name:'Amounts'},
+      <Steps at={count?waiting?2:-1:0} done={[...(count?[0]:[]),...(sized.length?[1]:[]),...(list.sent&&!waiting&&count?[2]:[])]} steps={[
+        {name:'Pick'},{name:'Amounts',go:count?()=>choose(mine.find(c=>!sized.includes(c))||mine[0]):undefined,label:'Amounts. Set the next crop'},
         {name:list.sent&&!waiting&&count?'Sent':'Send',go:count||waiting?()=>look(true):undefined,label:'Send. Review your list'}]}/>
       <div className="planEdge" ref={edge}/>
       <div className="planTools">
@@ -2381,7 +2389,7 @@ export function useCatalog(catalog:any){
 }
 useCatalog({photos:{}})
 export {shot}
-export { tapPick, nudge, everyWeek, usualPlan, seasonWords, wishCrop, cropName, listNotes, listWaiting, listWords, readList, unsent, usualWeek, chefName, chefNames, forChef, nameVarieties, initialCalendar, landing, deliveryOpen, choicesOf, choicesDue, alreadyTold, answersIn, withChoices, mixFor, rowById, planFor, fits, readPublished, followSheet }
+export { tapPick, nudge, everyWeek, usualPlan, seasonWords, wishCrop, cropName, listFrom, listNotes, listWaiting, listWords, readList, unsent, usualWeek, chefName, chefNames, forChef, nameVarieties, initialCalendar, landing, deliveryOpen, choicesOf, choicesDue, alreadyTold, answersIn, withChoices, mixFor, rowById, planFor, fits, readPublished, followSheet }
 function runPage(){
 const root=createRoot(document.getElementById('root')!)
 const statusLine=document.createElement('div')

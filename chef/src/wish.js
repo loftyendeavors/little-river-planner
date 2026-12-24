@@ -16,10 +16,15 @@ export function monthsText(months) {
   }
   return runs.map(([a,b]) => a===b ? MON[a] : MON[a]+' – '+MON[b]).join(', ')
 }
+const ONE = {heads:'head',bunches:'bunch',pints:'pint',flats:'flat',trays:'tray',stems:'stem'}
+const MANY = Object.fromEntries(Object.entries(ONE).map(([many,one]) => [one,many]))
 export function wishText(wish) {
-  const amount = Number(wish.amount)>0 ? Number(wish.amount)+' '+wish.unit+' a week' : ''
+  const n = Number(wish.amount)
+  const amount = n>0 ? n+' '+(n===1 && ONE[wish.unit] || wish.unit)+' a week' : ''
   return [amount, monthsText(wish.months || []), (wish.varieties || []).join(', '), (wish.note || '').trim().replace(/\s+/g,' ')].filter(Boolean).join(' · ')
 }
+// A list sent before this page said "1 head" still counts as sent.
+const oneOf = text => text.replace(/(^|[^\d.])1 (heads|bunches|pints|flats|trays|stems) a week/g,(_,before,unit) => before+'1 '+ONE[unit]+' a week')
 // Only crops still on the farm's list are kept, in the order the page shows them.
 export const wished = (list,crops) => crops.filter(c => list.picks[c.key]?.on)
 export const listLines = (list,crops) => wished(list,crops).map(c => [c.food,wishText(list.picks[c.key])].filter(Boolean).join(' · '))
@@ -44,6 +49,49 @@ export function listNotes(list,crops) {
   }
   return parts.map((part,i) => head+(parts.length>1?' · part '+(i+1)+' of '+parts.length:'')+'\n'+part.join('\n'))
 }
+// The list as the farm holds it, read back from the chef's own notes, so a second phone or a laptop starts from what the
+// kitchen already sent. Null when the farm holds none, or only part of one.
+export function listFrom(notes,crops) {
+  const sent = (notes || []).filter(n => n.side==='chef' && n.planning && /^Season planning · /.test(n.text)).map(n => n.text)
+  let texts
+  for (let end = sent.length-1; end>=0 && !texts; end--) {
+    const [,i,n] = /^[^\n]* · part (\d+) of (\d+)(?:\n|$)/.exec(sent[end]) || [0,1,1]
+    const set = sent.slice(Math.max(0,end-n+1),end+1)
+    if (+i===+n && set.length===+n && set.every((t,k) => +n===1 || t.split('\n')[0].endsWith(' · part '+(k+1)+' of '+n))) texts = set
+  }
+  if (!texts) return null
+  const body = texts.flatMap(t => t.split('\n').slice(1)).join('\n')
+  const quote = /(?:^|\n)“([\s\S]*)”$/.exec(body)
+  const picks = {}
+  for (const line of (quote ? body.slice(0,quote.index) : body).split('\n')) {
+    const [food,...parts] = line.split(' · ')
+    const crop = crops.find(c => c.food===food)
+    if (crop) picks[crop.key] = readWish(parts,crop)
+  }
+  const list = {picks,note:quote ? quote[1].replace(/”\n“/g,'\n') : '',sent:null}
+  return {...list,sent:listWords(list,crops)}
+}
+// One line's parts, always in this order: amount, months, varieties, a word to the farm. Any of them may be missing.
+function readWish(parts,crop) {
+  const wish = {...blankWish(crop.kind),on:true}, rest = [...parts]
+  const amount = /^(\d+(?:\.\d+)?) (\S+) a week$/.exec(rest[0] || '')
+  if (amount) { wish.amount = amount[1]; wish.unit = MANY[amount[2]] || amount[2]; rest.shift() }
+  const months = (rest[0] || '').split(', ').map(run => run.split(' – ').map(m => MON.indexOf(m)))
+  if (months.every(run => run.length<3 && run.every(m => m>=0))) {
+    wish.months = months.flatMap(([a,b=a]) => Array.from({length:b-a+1},(_,k) => a+k))
+    rest.shift()
+  }
+  let left = rest[0] || ''
+  const kinds = [...crop.varieties].sort((a,b) => b.length-a.length), found = []
+  while (left) {
+    const name = kinds.find(v => left===v || left.startsWith(v+', '))
+    if (!name) break
+    found.push(name)
+    left = left.slice(name.length+2)
+  }
+  if (found.length && !left) { wish.varieties = found; rest.shift() }
+  return {...wish,note:rest.join(' · ')}
+}
 export function readList(raw) {
   let saved
   try { saved = JSON.parse(raw || 'null') } catch { saved = null }
@@ -55,5 +103,5 @@ export function readList(raw) {
       amount:String(w.amount ?? ''), unit:typeof w.unit==='string' ? w.unit : 'lb',
       months:Array.isArray(w.months) ? w.months.filter(m => Number.isInteger(m) && m>=0 && m<12) : [], note:String(w.note ?? '')}
   }
-  return {picks, note:String(saved.note ?? ''), sent:typeof saved.sent==='string' ? saved.sent : null}
+  return {picks, note:String(saved.note ?? ''), sent:typeof saved.sent==='string' ? oneOf(saved.sent) : null}
 }
