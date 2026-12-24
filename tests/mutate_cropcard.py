@@ -1,7 +1,7 @@
-"""Seven deliberate faults for the crop card (#1123). Each is put into a copy of the app folder, and a line of its check that
+"""Fourteen deliberate faults for the crop card (#1123). Each is put into a copy of the app folder, and a line of its check that
 passed with no fault in it must fail: cropcard_test.cjs for the rules, cropcard_check.py for the card.
 usage: python3 -I mutate_cropcard.py <app> <scratch> <tests-dir> <plan.json> [all | list] [words…]     env FROM=, TO= to run a part
-all: a few seconds for each of the four on the rules, about two minutes for each of the three on the card.
+all: a few seconds for each of the eight on the rules, about two minutes for each of the six on the card.
 """
 import json, os, shutil, subprocess, sys
 from pathlib import Path
@@ -12,9 +12,16 @@ FAULTS = [
  ("the sentence reader takes a sentence it only reads part of", "node", "js/cardsay.js", "const whole = (words, pattern) => words.match(new RegExp('^(?:' + pattern + ')$'));", "const whole = (words, pattern) => words.match(new RegExp('(?:' + pattern + ')'));"),
  ("what follows is moved past everything moved so far, not only what is in its ground", "node", "js/cardkit.js", "const through = Math.max(...inWay.map(c => +c.through));", "const through = Math.max(...inWay.map(c => +c.through), ...among.plan.plantings.map(q => +among.occupancyThrough(q, among.calc(q))));"),
  ("what follows is offered without the whole bed being checked", "node", "js/cardkit.js", "if (!who.length || root.LRFRails.refusal(e, bedWith(bed.map(q => moved.get(q.id) || q)), [...moved.keys()])) return null;", "if (!who.length) return null;"),
+ ("a planting grown for a crop's second thing shows the first thing's amount and price", "node", "js/cardkit.js", "parts = y && (e.soldOf(p, r, y) || [y]);", "parts = y && [y];"),
+ ("a spacing its share of the rows cannot stand on is taken, and it has the whole bed", "node", "js/cardkit.js", "return !!(q.bedLayout && was && was.layout && is && !is.layout);", "return false;"),
+ ("a planting recorded in is offered another day by a sentence", "node", "js/cardscout.js", "return why ? { say: `${why}.` } : { change: { date: E.d2s(date) }, label: 'Change date' };", "return { change: { date: E.d2s(date) }, label: 'Change date' };"),
+ ("a typed date is always in the plan's year", "node", "js/cardscout.js", "const near = [year, year - 1, year + 1].reduce(", "const near = [App.planYear()].reduce("),
  ("a drip line moved also saves how many there are, which would change Water", "page", "js/cropcard.js", "if (!App.commit(label, BL.placeOps(T, at), { unchecked: true })) C.H.draw();", "if (!App.commit(label, BL.placeOps(T, at).map(o => ({ before: o.before, after: { ...o.after, tapeLines: at.length, tapeLinesAt: new Date().toISOString() } })), { unchecked: true })) C.H.draw();"),
  ("a pull into another crop is saved", "page", "js/cropcard.js", "if (!no) return false;\n    const nearer", "if (no !== 0) return false;\n    const nearer"),
  ("a pressed bed shows its first planting whatever the map's day", "page", "js/cropcard.js", "const inIt = all.find(q => +q.from <= d && d < +(q.free || 1e15));", "const inIt = all[0];"),
+ ("an emptied box of rows is saved", "page", "js/cropcard.js", "if (!back && (emptied || !(n > 0) || n === shown)) C.H.draw();", "if (!back && n === shown) C.H.draw();"),
+ ("the bar of a planting recorded in is still pulled", "page", "js/cardyear.js", "|| (end ? t.closed.out : t.closed.plant)) return;", ") return;"),
+ ("the crops of a shared bed cannot be made equal on the card", "page", "js/cropcard.js", "e.isSoilBed(r.b) ? P.matesBox(e, p) : null,", "null,"),
 ]
 if mode == "list": print(json.dumps({"all": len(FAULTS)})); sys.exit(0)
 faults = FAULTS

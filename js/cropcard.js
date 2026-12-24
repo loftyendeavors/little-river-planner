@@ -526,7 +526,7 @@
       C.sort = '';
       C.open = '';
     }
-    const A = root.LRFAhead, tried = triedIn(o, fits), list = fitList(fits.map(t => (tried && tried.ok && t.crop === tried.crop ? tried : t)));
+    const A = root.LRFAhead, tried = triedIn(o, fits), list = fitList(fits.map(t => (tried && tried.ok && t.crop.id === tried.crop.id ? tried : t)));
     const year = root.LRFCardYear.make(env, bed, null, o), ground = root.LRFCardBed.make(env, bed, null);
     const chosen = tried && (list.find(q => q.t === tried) || fitList([tried])[0]) || null;
     let table = null, foot = null;
@@ -562,8 +562,9 @@
       }
     };
     const press = q => {
-      if (chosen === q) C.open = '';
-      A.pickIn(o.id, chosen === q ? null : { cropId: q.t.crop.id });
+      const again = !!chosen && chosen.t.crop.id === q.t.crop.id;
+      if (again) C.open = '';
+      A.pickIn(o.id, again ? null : { cropId: q.t.crop.id });
       C.H.draw();
     };
     env.live = () => {};
