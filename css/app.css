@@ -4921,7 +4921,7 @@ button.tm-mini:hover, button.tm-mini:focus-visible { background: var(--surface);
   .sw-wrap > .tk-top:has(> .tk-quiet, > .help-btn) { flex-wrap: wrap; }
   .cal-name { flex: 1 1 0; }
   .cal-title { min-width: 0; max-width: 100%; }
-  .cal .cal-title, .tk-top .cal-title { font-size: var(--type-24); line-height: 28px; }
+  .cal .cal-title, .tk-top .cal-title { font-size: var(--type-24); line-height: 28px; letter-spacing: -0.045em; }
   .cal-date { max-width: 100%; min-height: 48px; margin: 0; padding: 0 0 0 var(--space-4); }
   .cal-line { gap: var(--space-4); }
   .cal-count { display: block; overflow: hidden; text-overflow: ellipsis; font: 400 var(--type-15)/20px var(--body); letter-spacing: 0; }
@@ -5004,6 +5004,10 @@ button.tm-mini:hover, button.tm-mini:focus-visible { background: var(--surface);
   .cal-group > .tk-missed { padding: var(--space-12); }
   .cal-lists :is(.tk-to-tasks, .tk-more, .tk-next) { min-height: 48px; }
   .tk-dots.said { justify-self: start; align-self: flex-start; width: auto; min-height: 48px; padding: 0 var(--space-12); font-size: var(--type-15) !important; font-weight: 600 !important; }
+}
+@media screen and (max-width: 374px) {
+  .cal .cal-title, .tk-top .cal-title { font-size: var(--type-15); letter-spacing: -0.03em; }
+  .cal-count, .cal-count.long { font-size: var(--type-13); }
 }
 @media (prefers-reduced-motion: reduce) { .cal *, .cal-lists * { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; } }
 /* the tabs draw closer before the two prints push Set-up off their line */

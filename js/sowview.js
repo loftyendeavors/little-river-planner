@@ -2119,7 +2119,7 @@
     const where = t.id === 'out' ? outPlace(l) : t.id === 'live' ? [l.sub, cells ? `trays of ${num(cells)}` : ''].filter(Boolean).join(', ')
       : t.id === 'harden' && load && /shared/.test(load.text) ? load.text   // which trays to carry comes before where they go (#783)
       : t.sow && t.id !== 'direct' ? (group ? slotText(l) : cells ? `${l.kind === 'rockwool' ? 'sheets' : 'trays'} of ${num(cells)}` : '') : placesText(shownMembers(l));
-    const text = [when, what, where, l.state === 'part' ? partNote(t) : ''].filter(Boolean).join(', ');
+    const text = [when, what, late && t.half === 'nursery' ? '' : where, l.state === 'part' ? partNote(t) : ''].filter(Boolean).join(', ');
     return cap(text);
   }
   /** How much of it there is, at the right of its row. */
