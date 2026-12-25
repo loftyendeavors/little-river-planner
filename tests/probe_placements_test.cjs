@@ -984,4 +984,196 @@ check('concurrent walk step-out, reseat, map point and probe move on the same pl
   assert.equal(removedVsEdit.report.items.some(x => x.kind === 'kept'), true);
 });
 
+check('meter marks join across offline devices: full and refill survive, later day wins, history keeps each entry once (#801 part 2a)', () => {
+  const ctx = makeCtx('marksjoin');
+  const tzPlan = { ...testPlan, settings: { ...testPlan.settings, timeZone: 'America/New_York' } };
+  const planOf = wf => ({ ...tzPlan, lrfNext: { ...(tzPlan.lrfNext || {}), waterFeed: wf } });
+  const basePlaced = EQ.placeProbe(baseBook, {
+    gateway: 'House A GW',
+    channel: 'soil_moisture_ec_ch10',
+    gardenId: g1.id,
+    bedId: bedA.id,
+    spot: 'middle',
+    depthIn: 6,
+    startAt: '2027-03-10T08:00:00Z'
+  }, ctx);
+  const pid = basePlaced.placed.id;
+  const startPlan = planOf(basePlaced.book);
+
+  // 1. Expected example: laptop marks full at 27%, phone marks refill at 17%, both offline (both orders + file join)
+  const laptopFull = EQ.setMark(basePlaced.book, pid, 'full', { reading: 27, at: '2027-03-16' }, { plan: tzPlan }).book;
+  const phoneRefill = EQ.setMark(basePlaced.book, pid, 'refill', { reading: 17, at: '2027-03-20' }, { plan: tzPlan }).book;
+  for (const [mineBook, theirsBook] of [[laptopFull, phoneRefill], [phoneRefill, laptopFull]]) {
+    const joined = M.merge(startPlan, planOf(mineBook), planOf(theirsBook));
+    assert.equal(joined.ok, true, joined.why);
+    assert.equal(joined.report.items.length, 0, JSON.stringify(joined.report.items));
+    const p = joined.plan.lrfNext.waterFeed.probePlacements[pid];
+    assert.deepEqual(p.marks, {
+      full: { reading: 27, at: '2027-03-16' },
+      refill: { reading: 17, at: '2027-03-20' }
+    });
+    const bands = EQ.bandsFor(p, '2027-03-20', 0.40, { plan: tzPlan });
+    assert.equal(bands.source, 'meter');
+    assert.equal(bands.pct(25), 92);
+    assert.equal(bands.pct(17), 60);
+    assert.equal(bands.pct(27), 100);
+    assert.deepEqual(SH.check(joined.plan), { unknown: [], wrong: [] });
+    assert.deepEqual(SH.check(asFile(joined.plan), '', { attic: IO.CORE_KEYS }), { unknown: [], wrong: [] });
+  }
+  const fileJoin = M.joinTexts(
+    JSON.stringify(asFile(startPlan)),
+    JSON.stringify(asFile(planOf(laptopFull))),
+    JSON.stringify(asFile(planOf(phoneRefill)))
+  );
+  assert.equal(fileJoin.ok, true, fileJoin.why);
+  assert.deepEqual(fileJoin.plan.lrfNextKeep.keep.waterFeed.probePlacements[pid].marks, {
+    full: { reading: 27, at: '2027-03-16' },
+    refill: { reading: 17, at: '2027-03-20' }
+  });
+
+  // 2. Both devices redo full on different days: later day counts, history keeps both devices' entries once each
+  const bothInitial = EQ.setMark(laptopFull, pid, 'refill', { reading: 17, at: '2027-03-20' }, { plan: tzPlan }).book;
+  const bothStart = planOf(bothInitial);
+  const laptopMay5 = EQ.setMark(bothInitial, pid, 'full', { reading: 28, at: '2027-05-05' }, { plan: tzPlan }).book;
+  const phoneMay10 = EQ.setMark(bothInitial, pid, 'full', { reading: 30, at: '2027-05-10' }, { plan: tzPlan }).book;
+  for (const [mineBook, theirsBook] of [[laptopMay5, phoneMay10], [phoneMay10, laptopMay5]]) {
+    const joined = M.merge(bothStart, planOf(mineBook), planOf(theirsBook));
+    assert.equal(joined.ok, true, joined.why);
+    assert.equal(joined.report.items.length, 0, JSON.stringify(joined.report.items));
+    const p = joined.plan.lrfNext.waterFeed.probePlacements[pid];
+    assert.deepEqual(p.marks.full, { reading: 30, at: '2027-05-10' });
+    assert.deepEqual(p.marks.refill, { reading: 17, at: '2027-03-20' });
+    assert.deepEqual(p.marks.history, [
+      { kind: 'full', reading: 27, at: '2027-03-16' },
+      { kind: 'refill', reading: 17, at: '2027-03-20' },
+      { kind: 'full', reading: 28, at: '2027-05-05' },
+      { kind: 'full', reading: 30, at: '2027-05-10' }
+    ]);
+    assert.equal(EQ.bandsFor(p, '2027-04-15', 0.40, { plan: tzPlan }).full, 27);
+    assert.equal(EQ.bandsFor(p, '2027-05-07', 0.40, { plan: tzPlan }).full, 28);
+    assert.equal(EQ.bandsFor(p, '2027-05-12', 0.40, { plan: tzPlan }).full, 30);
+    assert.deepEqual(SH.check(joined.plan), { unknown: [], wrong: [] });
+  }
+
+  // 3. Both devices redo refill on different days, and starting unmarked both set full on different days (no prior history)
+  const laptopRefMay5 = EQ.setMark(bothInitial, pid, 'refill', { reading: 18, at: '2027-05-05' }, { plan: tzPlan }).book;
+  const phoneRefMay12 = EQ.setMark(bothInitial, pid, 'refill', { reading: 19, at: '2027-05-12' }, { plan: tzPlan }).book;
+  for (const [mineBook, theirsBook] of [[laptopRefMay5, phoneRefMay12], [phoneRefMay12, laptopRefMay5]]) {
+    const joined = M.merge(bothStart, planOf(mineBook), planOf(theirsBook));
+    assert.equal(joined.ok, true, joined.why);
+    assert.equal(joined.report.items.length, 0);
+    const p = joined.plan.lrfNext.waterFeed.probePlacements[pid];
+    assert.deepEqual(p.marks.refill, { reading: 19, at: '2027-05-12' });
+    assert.deepEqual(p.marks.history, [
+      { kind: 'full', reading: 27, at: '2027-03-16' },
+      { kind: 'refill', reading: 17, at: '2027-03-20' },
+      { kind: 'refill', reading: 18, at: '2027-05-05' },
+      { kind: 'refill', reading: 19, at: '2027-05-12' }
+    ]);
+  }
+  const phoneFullMar20 = EQ.setMark(basePlaced.book, pid, 'full', { reading: 29, at: '2027-03-20' }, { plan: tzPlan }).book;
+  for (const [mineBook, theirsBook] of [[laptopFull, phoneFullMar20], [phoneFullMar20, laptopFull]]) {
+    const joined = M.merge(startPlan, planOf(mineBook), planOf(theirsBook));
+    assert.equal(joined.ok, true, joined.why);
+    assert.equal(joined.report.items.length, 0);
+    const p = joined.plan.lrfNext.waterFeed.probePlacements[pid];
+    assert.deepEqual(p.marks.full, { reading: 29, at: '2027-03-20' });
+    assert.deepEqual(p.marks.history, [
+      { kind: 'full', reading: 27, at: '2027-03-16' },
+      { kind: 'full', reading: 29, at: '2027-03-20' }
+    ]);
+  }
+
+  // 4. Farm-day boundary (9pm EDT Mar 15 = 01:00Z Mar 16 vs calendar day Mar 16), same-day ISO times, and same-day tie
+  const mar15Eve = EQ.setMark(basePlaced.book, pid, 'full', { reading: 26, at: '2027-03-16T01:00:00Z' }, { plan: tzPlan }).book;
+  for (const [mineBook, theirsBook] of [[mar15Eve, laptopFull], [laptopFull, mar15Eve]]) {
+    const joined = M.merge(startPlan, planOf(mineBook), planOf(theirsBook));
+    assert.equal(joined.ok, true, joined.why);
+    assert.equal(joined.report.items.length, 0);
+    assert.deepEqual(joined.plan.lrfNext.waterFeed.probePlacements[pid].marks.full, { reading: 27, at: '2027-03-16' });
+  }
+  const amFull = EQ.setMark(basePlaced.book, pid, 'full', { reading: 26, at: '2027-03-16T11:00:00Z' }, { plan: tzPlan }).book;
+  const pmFull = EQ.setMark(basePlaced.book, pid, 'full', { reading: 28, at: '2027-03-16T15:00:00Z' }, { plan: tzPlan }).book;
+  for (const [mineBook, theirsBook] of [[amFull, pmFull], [pmFull, amFull]]) {
+    const joined = M.merge(startPlan, planOf(mineBook), planOf(theirsBook));
+    assert.equal(joined.ok, true, joined.why);
+    assert.equal(joined.report.items.length, 0);
+    assert.deepEqual(joined.plan.lrfNext.waterFeed.probePlacements[pid].marks.full, { reading: 28, at: '2027-03-16T15:00:00.000Z' });
+  }
+  const sameDayOther = EQ.setMark(basePlaced.book, pid, 'full', { reading: 29, at: '2027-03-16' }, { plan: tzPlan }).book;
+  const tied = M.merge(startPlan, planOf(laptopFull), planOf(sameDayOther));
+  assert.equal(tied.ok, true, tied.why);
+  assert.deepEqual(tied.plan.lrfNext.waterFeed.probePlacements[pid].marks.full, { reading: 29, at: '2027-03-16' });
+  assert.equal(tied.report.items.some(x => x.kind === 'same-box' && x.path.slice(-2).join('.') === 'marks.full'), true);
+
+  // 5. Marks survive alongside concurrent moveProbe (endAt) and stepOutFromSoil (steppedOut), and single-sided Undo holds
+  const moved = EQ.moveProbe(basePlaced.book, pid, { bedId: bedB.id, spot: 'door', startAt: '2027-04-01T12:00:00Z' }, ctx).book;
+  const stepped = EQ.stepOutProbe(basePlaced.book, pid, { since: '2027-03-25', why: 'Felt moist where the meter read under its dry line' }, { now: '2027-03-25T10:00:00Z' }).book;
+  for (const [mineBook, theirsBook] of [[laptopFull, moved], [moved, laptopFull]]) {
+    const joined = M.merge(startPlan, planOf(mineBook), planOf(theirsBook));
+    assert.equal(joined.ok, true, joined.why);
+    assert.equal(joined.report.items.length, 0);
+    const p = joined.plan.lrfNext.waterFeed.probePlacements[pid];
+    assert.equal(p.endAt, '2027-04-01T12:00:00.000Z');
+    assert.deepEqual(p.marks.full, { reading: 27, at: '2027-03-16' });
+  }
+  for (const [mineBook, theirsBook] of [[laptopFull, stepped], [stepped, laptopFull]]) {
+    const joined = M.merge(startPlan, planOf(mineBook), planOf(theirsBook));
+    assert.equal(joined.ok, true, joined.why);
+    assert.equal(joined.report.items.length, 0);
+    const p = joined.plan.lrfNext.waterFeed.probePlacements[pid];
+    assert.equal(p.steppedOut.since, '2027-03-25');
+    assert.deepEqual(p.marks.full, { reading: 27, at: '2027-03-16' });
+  }
+  // Undo of a redone mark on one device while the other device redoes the other mark
+  const undoneFull = EQ.setMark(bothInitial, pid, 'full', { reading: 30, at: '2027-05-10' }, { plan: tzPlan });
+  const startWithRedo = planOf(undoneFull.book);
+  const otherRefillRedo = EQ.setMark(undoneFull.book, pid, 'refill', { reading: 19, at: '2027-05-12' }, { plan: tzPlan }).book;
+  for (const [mineBook, theirsBook] of [[undoneFull.undoBook, otherRefillRedo], [otherRefillRedo, undoneFull.undoBook]]) {
+    const joined = M.merge(startWithRedo, planOf(mineBook), planOf(theirsBook));
+    assert.equal(joined.ok, true, joined.why);
+    assert.equal(joined.report.items.length, 0);
+    const p = joined.plan.lrfNext.waterFeed.probePlacements[pid];
+    assert.deepEqual(p.marks.full, { reading: 27, at: '2027-03-16' });
+    assert.deepEqual(p.marks.refill, { reading: 19, at: '2027-05-12' });
+    assert.deepEqual(p.marks.history, [
+      { kind: 'full', reading: 27, at: '2027-03-16' },
+      { kind: 'refill', reading: 17, at: '2027-03-20' },
+      { kind: 'refill', reading: 19, at: '2027-05-12' }
+    ]);
+    // Second-round join is idempotent
+    const again = M.merge(planOf(theirsBook), joined.plan, planOf(theirsBook));
+    assert.equal(again.ok, true, again.why);
+    assert.deepEqual(again.plan.lrfNext.waterFeed.probePlacements[pid].marks, p.marks);
+  }
+  // 6. Undo of latest mark on one device + backdated mark on the other keeps top mark aligned with history
+  const backdated = EQ.setMark(undoneFull.book, pid, 'full', { reading: 28, at: '2027-04-01' }, { plan: tzPlan }).book;
+  for (const [mineBook, theirsBook] of [[undoneFull.undoBook, backdated], [backdated, undoneFull.undoBook]]) {
+    const joined = M.merge(startWithRedo, planOf(mineBook), planOf(theirsBook));
+    assert.equal(joined.ok, true, joined.why);
+    assert.equal(joined.report.items.length, 0);
+    const p = joined.plan.lrfNext.waterFeed.probePlacements[pid];
+    assert.deepEqual(p.marks.full, { reading: 28, at: '2027-04-01' });
+    assert.deepEqual(p.marks.history, [
+      { kind: 'full', reading: 27, at: '2027-03-16' },
+      { kind: 'refill', reading: 17, at: '2027-03-20' },
+      { kind: 'full', reading: 28, at: '2027-04-01' }
+    ]);
+  }
+  // 7. Each device undoes its own single mark -> marks returns to null; legacy placement without marks stays without marks
+  const clearedFull = { ...bothInitial, probePlacements: { ...bothInitial.probePlacements, [pid]: { ...bothInitial.probePlacements[pid], marks: { refill: { reading: 17, at: '2027-03-20' } } } } };
+  const clearedRefill = { ...bothInitial, probePlacements: { ...bothInitial.probePlacements, [pid]: { ...bothInitial.probePlacements[pid], marks: { full: { reading: 27, at: '2027-03-16' } } } } };
+  const bothCleared = M.merge(bothStart, planOf(clearedFull), planOf(clearedRefill));
+  assert.equal(bothCleared.ok, true, bothCleared.why);
+  assert.equal(bothCleared.plan.lrfNext.waterFeed.probePlacements[pid].marks, null);
+  const legacyNoMarks = { ...basePlaced.placed };
+  delete legacyNoMarks.marks;
+  const legacyBook0 = { ...baseBook, probePlacements: { [pid]: legacyNoMarks } };
+  const legacyMap = EQ.placeOnMap(legacyBook0, pid, { x: 10, y: 20 }, { now: '2027-03-15T10:00:00Z' }).book;
+  const legacyStep = EQ.stepOutProbe(legacyBook0, pid, { since: '2027-03-15', why: 'Felt moist where the meter read under its dry line' }, { now: '2027-03-15T11:00:00Z' }).book;
+  const legacyJoin = M.merge(planOf(legacyBook0), planOf(legacyMap), planOf(legacyStep));
+  assert.equal(legacyJoin.ok, true, legacyJoin.why);
+  assert.equal('marks' in legacyJoin.plan.lrfNext.waterFeed.probePlacements[pid], false);
+});
+
 finished = true;

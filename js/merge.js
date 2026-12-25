@@ -2001,10 +2001,218 @@
     }
     return Object.keys(out).length ? out : t;
   }
-  const PLACEMENT_PARTS = new Set(['endAt', 'steppedOut', 'steppedOutAt', 'at', 'atUpdatedAt']);
+  const PLACEMENT_PARTS = new Set(['endAt', 'steppedOut', 'steppedOutAt', 'at', 'atUpdatedAt', 'marks']);
+  const MARK_KINDS = ['full', 'refill'];
+  const MARK_DAY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+  const MARK_TZ_RE = /(?:Z|[+-]\d{2}:?\d{2})$/i;
+  const markDayFormatters = new Map();
   function isoMs(raw) {
     const ms = typeof raw === 'string' ? Date.parse(raw) : NaN;
     return Number.isFinite(ms) ? ms : null;
+  }
+  function markDayOf(raw, timeZone) {
+    if (typeof raw !== 'string') {
+      return { day: null, ms: null };
+    }
+    const text = raw.trim();
+    const match = MARK_DAY_RE.exec(text);
+    if (match) {
+      const y = Number(match[1]);
+      const mo = Number(match[2]);
+      const d = Number(match[3]);
+      const dt = new Date(Date.UTC(y, mo - 1, d));
+      if (y >= 2000 && dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d) {
+        return { day: text, ms: null };
+      }
+      return { day: null, ms: null };
+    }
+    if (!MARK_TZ_RE.test(text)) {
+      return { day: null, ms: null };
+    }
+    const ms = Date.parse(text);
+    if (!Number.isFinite(ms)) {
+      return { day: null, ms: null };
+    }
+    const tz = typeof timeZone === 'string' && timeZone.trim() ? timeZone.trim() : 'America/New_York';
+    let fmt = markDayFormatters.get(tz);
+    if (!fmt) {
+      try {
+        fmt = new Intl.DateTimeFormat('en-US', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' });
+      } catch (_) {
+        fmt = markDayFormatters.get('America/New_York')
+          || new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' });
+      }
+      markDayFormatters.set(tz, fmt);
+    }
+    const parts = fmt.formatToParts(new Date(ms));
+    const y = parts.find(x => x.type === 'year')?.value;
+    const mo = parts.find(x => x.type === 'month')?.value;
+    const d = parts.find(x => x.type === 'day')?.value;
+    return { day: y && mo && d ? `${y}-${mo}-${d}` : null, ms };
+  }
+  function compareMarkAt(a, b, timeZone) {
+    const da = markDayOf(a && a.at, timeZone);
+    const db = markDayOf(b && b.at, timeZone);
+    if (da.day && db.day && da.day !== db.day) {
+      return da.day > db.day ? 1 : -1;
+    }
+    if (da.day && !db.day) {
+      return 1;
+    }
+    if (!da.day && db.day) {
+      return -1;
+    }
+    if (da.ms !== null && db.ms !== null && da.ms !== db.ms) {
+      return da.ms > db.ms ? 1 : -1;
+    }
+    return 0;
+  }
+  function markEntries(marks) {
+    if (!isObj(marks)) {
+      return [];
+    }
+    const seen = new Set();
+    const out = [];
+    const add = (kind, item) => {
+      if (!isObj(item) || !MARK_KINDS.includes(kind)) {
+        return;
+      }
+      const entry = { kind, reading: item.reading, at: item.at };
+      const k = canon(entry);
+      if (seen.has(k)) {
+        return;
+      }
+      seen.add(k);
+      out.push(entry);
+    };
+    if (Array.isArray(marks.history)) {
+      for (const item of marks.history) {
+        if (isObj(item)) {
+          add(item.kind, item);
+        }
+      }
+    }
+    for (const kind of MARK_KINDS) {
+      if (isObj(marks[kind])) {
+        add(kind, marks[kind]);
+      }
+    }
+    return out;
+  }
+  function joinMarkSlot(ctx, path, kind, hasBase, sMark, mMark, tMark) {
+    if (same(mMark, tMark)) {
+      return tMark;
+    }
+    if (hasBase && same(sMark, mMark)) {
+      return tMark;
+    }
+    if (hasBase && same(sMark, tMark)) {
+      return mMark;
+    }
+    if (mMark == null && tMark != null) {
+      return tMark;
+    }
+    if (tMark == null && mMark != null) {
+      return mMark;
+    }
+    const cmp = compareMarkAt(mMark, tMark, ctx.timeZone);
+    if (cmp > 0) {
+      return mMark;
+    }
+    if (cmp < 0) {
+      return tMark;
+    }
+    said(ctx, { kind: 'same-box', path: path.concat('marks', kind), mine: mMark, theirs: tMark });
+    return tMark;
+  }
+  /** One placement's meter marks (#801 part 2a): full and refill each join by their own day (later counts), and history keeps both devices' entries once each. */
+  function joinPlacementMarks(ctx, path, base, m, t) {
+    const hasBase = isObj(base);
+    const sMarks = hasBase ? base.marks : undefined;
+    const mMarks = m.marks;
+    const tMarks = t.marks;
+    if (same(mMarks, tMarks)) {
+      return tMarks;
+    }
+    if (hasBase && same(sMarks, mMarks)) {
+      return tMarks;
+    }
+    if (hasBase && same(sMarks, tMarks)) {
+      return mMarks;
+    }
+    if ((mMarks != null && !isObj(mMarks)) || (tMarks != null && !isObj(tMarks))) {
+      said(ctx, { kind: 'same-box', path: path.concat('marks'), mine: mMarks, theirs: tMarks });
+      return tMarks;
+    }
+    const sObj = isObj(sMarks) ? sMarks : {};
+    const mObj = isObj(mMarks) ? mMarks : {};
+    const tObj = isObj(tMarks) ? tMarks : {};
+    const out = {};
+    for (const kind of MARK_KINDS) {
+      const joined = joinMarkSlot(ctx, path, kind, hasBase, sObj[kind], mObj[kind], tObj[kind]);
+      if (joined !== undefined && joined !== null) {
+        out[kind] = joined;
+      }
+    }
+    const sEntries = hasBase ? markEntries(sMarks) : [];
+    const mEntries = markEntries(mMarks);
+    const tEntries = markEntries(tMarks);
+    const sKeys = new Set(sEntries.map(canon));
+    const mKeys = new Set(mEntries.map(canon));
+    const tKeys = new Set(tEntries.map(canon));
+    const kept = new Map();
+    const put = (entry, side) => {
+      const k = canon(entry);
+      const prev = kept.get(k);
+      if (!prev) {
+        kept.set(k, { entry, side });
+      } else if (side === 't') {
+        prev.side = 't';
+      }
+    };
+    for (const e of mEntries) {
+      if (!sKeys.has(canon(e)) || tKeys.has(canon(e))) {
+        put(e, 'm');
+      }
+    }
+    for (const e of tEntries) {
+      if (!sKeys.has(canon(e)) || mKeys.has(canon(e))) {
+        put(e, 't');
+      }
+    }
+    for (const kind of MARK_KINDS) {
+      if (isObj(out[kind])) {
+        put({ kind, reading: out[kind].reading, at: out[kind].at }, 't');
+      }
+    }
+    const entries = [...kept.values()].sort((a, b) => {
+      const cmp = compareMarkAt(a.entry, b.entry, ctx.timeZone);
+      if (cmp !== 0) {
+        return cmp;
+      }
+      if (a.entry.kind !== b.entry.kind) {
+        return a.entry.kind === 'full' ? -1 : 1;
+      }
+      if (a.side !== b.side) {
+        return a.side === 'm' ? -1 : 1;
+      }
+      return canon(a.entry).localeCompare(canon(b.entry));
+    }).map(x => x.entry);
+    for (const kind of MARK_KINDS) {
+      const ofKind = entries.filter(e => e.kind === kind);
+      const latest = ofKind[ofKind.length - 1];
+      if (latest && (!isObj(out[kind]) || compareMarkAt(latest, out[kind], ctx.timeZone) > 0)) {
+        out[kind] = { reading: latest.reading, at: latest.at };
+      }
+    }
+    const matchesTop = e => isObj(out[e.kind]) && same(out[e.kind], { reading: e.reading, at: e.at });
+    if (entries.length && entries.some(e => !matchesTop(e))) {
+      out.history = entries;
+    }
+    if (!Object.keys(out).length) {
+      return null;
+    }
+    return out;
   }
   function corePlacement(rec) {
     const out = {};
@@ -2078,7 +2286,7 @@
     said(ctx, { kind: 'same-box', path: path.concat('endAt'), mine: mEnd, theirs: tEnd });
     return tEnd;
   }
-  /** One soil-probe placement (#703): core location stays whole, a set endAt from either side stands, and steppedOut/at follow their stamp. */
+  /** One soil-probe placement (#703, #801): core location stays whole, a set endAt from either side stands, steppedOut/at follow their stamp, and marks join by day. */
   function joinPlacement(ctx, pat, path, s, m, t) {
     if (m == null || t == null) {
       return keepChanged(ctx, path, m, t);
@@ -2117,6 +2325,10 @@
     }
     if (stepStamp !== undefined) {
       out.steppedOutAt = stepStamp;
+    }
+    const marks = joinPlacementMarks(ctx, path, base, m, t);
+    if (marks !== undefined) {
+      out.marks = marks;
     }
     return out;
   }
@@ -2254,7 +2466,11 @@
       mine = unsaid(start, mine);
       theirs = unsaid(start, theirs);
       const order = options && Array.isArray(options.order) ? options.order.filter(pair => Array.isArray(pair) && pair.length === 2) : [];
-      const ctx = { report, rules: RULES, order, sowings: new Map() };
+      const sTz = start.settings && start.settings.timeZone;
+      const mTz = mine.settings && mine.settings.timeZone;
+      const tTz = theirs.settings && theirs.settings.timeZone;
+      const timeZone = (same(sTz, tTz) && !same(sTz, mTz) ? mTz : tTz) || mTz || sTz || 'America/New_York';
+      const ctx = { report, rules: RULES, order, sowings: new Map(), timeZone };
       let plan = join(ctx, '', [], start, mine, theirs);
       if (plan === mine || plan === theirs) return { ok: true, plan: settleUses(start, mine, theirs, plan), report };   // one side changed nothing: the other's plan, with its bare picks held to their word
       plan = settleStock(ctx, start, mine, theirs, settleTwins(ctx, start, mine, theirs, settleTrays(ctx, start, mine, theirs, plan)));
@@ -2324,7 +2540,8 @@
    * another device has changed since: the record after the step is the start, the record before it one side, the record now the other.
    */
   function joinOne(place, start, mine, theirs) {
-    const report = { items: [], dropped: [] }, ctx = { report, rules: RULES, order: [], sowings: new Map() };
+    const report = { items: [], dropped: [] };
+    const ctx = { report, rules: RULES, order: [], sowings: new Map(), timeZone: 'America/New_York' };
     return { value: join(ctx, place, [place], start, mine, theirs), items: report.items };
   }
 
