@@ -443,7 +443,7 @@ def run(browser, width):
         // Full name "North" wins over short name of "Front Field North"
         rebuild([...baseGardens, { id: 'g_exact_north_1348', name: 'North', type: 'field', active: true }], withVars);
         const fullWins = tryQ('I picked 8.5 pounds of tomatoes in North');
-        const locRow = p => (p && p.rows && p.rows.find(r => r[0] === 'Location' || r[0] === 'Bed') || [])[1] || '';
+        const locRow = p => (p && p.rows && p.rows.find(r => ['Location', 'Bed', 'Where'].includes(r[0])) || [])[1] || '';
         return {
           houseA: { heading: houseA.p.heading, loc: locRow(houseA.p), apply: !!houseA.p.apply },
           theHouse: { heading: theHouse.p.heading, choices: (theHouse.p.choices || []).map(c => c.label), apply: !!theHouse.p.apply },
