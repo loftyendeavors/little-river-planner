@@ -212,6 +212,11 @@ NODE = [
   ('test 3 lets a dropped advice day part slip through', "      for (const [day, rec] of mapOf(week, 'days')) {", "      for (const [day, rec] of []) {", 'the five tests refuse a joined plan that drops a corrected advice day part'),
   # #678: physical traySlot on a sowing history entry is taken whole
   ('a sowing\'s traySlot is joined half from each side', "    'plantings[].workflow.history[].traySlot',\n", "", 'a recorded sowing\'s traySlot is taken whole'),
+  # #1349: a planting's harvest days, mode and last day join as one answer
+  ('a planting\'s harvest end is joined apart from harvest days and mode', ", ['hw', 'harvestMode', 'harvestEnd']", "", 'a planting\'s harvest end joins whole with harvest days and mode'),
+  ('harvestEnd is left out of the harvest end group', "['hw', 'harvestMode', 'harvestEnd']", "['hw', 'harvestMode']", 'a planting\'s harvest end joins whole with harvest days and mode'),
+  ('harvestMode is left out of the harvest end group', "['hw', 'harvestMode', 'harvestEnd']", "['hw', 'harvestEnd']", 'a planting\'s harvest end joins whole with harvest days and mode'),
+  ('hw is left out of the harvest end group', "['hw', 'harvestMode', 'harvestEnd']", "['harvestMode', 'harvestEnd']", 'a planting\'s harvest end joins whole with harvest days and mode'),
 ]
 if mode == 'list': print(json.dumps({'node': len(NODE)})); sys.exit(0)
 
