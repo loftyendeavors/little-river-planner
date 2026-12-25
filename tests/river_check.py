@@ -71,7 +71,7 @@ def run(browser, width):
       const rect = s => document.querySelector(s).getBoundingClientRect();
       const r = rect('#priver');
       return r.right <= innerWidth && rect('#dataBtn').right <= r.left &&
-        (innerWidth < 500 ? rect('#pmark').height >= 44 : Math.abs(r.height-rect('.views button').height)<1);
+        (innerWidth < 500 ? rect('#pmark').height >= 44 : Math.abs(r.height-rect('.np-words button').height)<1);
     }"""))
     field, body = page.locator("#pinput"), page.locator("#pbody")
     confirm = body.locator(".river-confirm")

@@ -228,7 +228,7 @@ def run_reload_checks(browser, site_dir, errors):
         else:
             state["build"] = "C"
             install_update_spy(page)
-            page.click("#buildChip")
+            page.click("#dataBtn"); page.click("#buildChip")
             btn = page.locator('[data-hook="changes-newer"] button')
             btn.wait_for(state="visible", timeout=5000)
             navs.clear()

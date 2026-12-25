@@ -91,7 +91,7 @@
 .np-farm-name { max-width: 240px; overflow: hidden; text-overflow: ellipsis; letter-spacing: -0.03em; }
 .np-farm-year { font: 400 var(--np-type-15)/20px var(--np-face); color: var(--np-mut); }
 .np-farm-key::after { content: ""; align-self: center; flex: none; width: 8px; height: 8px; margin: 0 var(--np-space-4) 4px; border: solid var(--np-mut); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
-.np-farm-key[data-newer]::before { content: ""; order: 1; align-self: center; width: 8px; height: 8px; border-radius: var(--np-corner-round); background: var(--np-hot); }
+.np-farm-key[data-newer]::before { content: ""; order: 1; flex: none; align-self: center; width: 8px; height: 8px; border-radius: var(--np-corner-round); background: var(--np-hot); }
 .np-farm-key:disabled { cursor: default; }
 .np-farm-key:disabled::after { display: none; }
 .np-farm .menu-pop { left: var(--np-space-4); right: auto; transform-origin: top left; }
@@ -127,8 +127,10 @@
 .np-bar[data-gone~="tail"] .np-said { gap: 0; font-size: 0; }
 .np-bar[data-gone~="tail"] .np-said::before { content: attr(data-short); font-size: var(--np-type-15); }
 .np-bar[data-gone~="mic"] .np-scout button:last-child { display: none; }
-.np-bar[data-gone~="name"] .np-farm { flex: 0 1000 auto; min-width: 88px; }
+.np-bar[data-gone~="name"] .np-farm { flex: 0 99999 auto; min-width: 88px; }
 .np-bar[data-gone~="name"] .np-farm-name { min-width: 0; }
+.np-bar[data-gone~="snug"] :is(.np-words, .np-acts) { gap: 0; }
+.np-bar[data-gone~="snug"] .np-words .np-tab { padding: 0 var(--np-space-8); }
 /* a practice copy has its band over the bar, and nothing in it is saved, so nothing is said of saving */
 .practice > .np-bar { grid-row: 2; }
 .practice .np-said { display: none; }
@@ -138,7 +140,7 @@
 .phone > .np-bar :is(.np-words, .np-farm-year, .np-slim > span, #findBtn, #redoBtn, .np-scout span) { display: none; }
 .phone > .np-bar :is(.np-tab, .np-farm-key, .np-scout) { height: var(--np-key); }
 .phone > .np-bar :is(.np-tab:not(.np-said), .np-scout button) { justify-content: center; min-width: var(--np-key); padding: 0 var(--np-space-8); }
-.phone > .np-bar .np-farm { flex: 0 1 auto; min-width: 88px; margin: 0; }
+.phone > .np-bar .np-farm { flex: 0 99999 auto; min-width: 88px; margin: 0; }
 .phone > .np-bar .np-farm-key { align-items: center; padding: 0 var(--np-space-4) 0 var(--np-space-12); }
 .phone > .np-bar .np-acts { flex: 0 1 auto; gap: 0; padding: 0; }
 .phone > .np-bar .np-said { flex: 0 1 auto; display: block; overflow: hidden; text-overflow: ellipsis; }

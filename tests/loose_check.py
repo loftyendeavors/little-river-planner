@@ -11,6 +11,8 @@ usage: python3 -I loose_check.py <app-dir-or-built-site> <shots-dir> <backup.zip
 import functools, http.server, json, os, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import bar
 SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 backup = sys.argv[3] if len(sys.argv) > 3 else None
@@ -96,21 +98,19 @@ with sync_playwright() as pw:
     st = js("""const b = $('settleBadge'), cs = getComputedStyle(b), n = b.querySelector('b'), rows = LRFPanels.looseEnds(), c = LRFRails.cleanup(eng);
       return { hidden: b.hidden, drawn: drawn(b), text: b.textContent, n: n ? n.textContent : '', title: b.title, settle: LRFPanels.settleCount(), raw: c.groups.length + new Set(c.long.map(x => x.r.b.gardenId + '|' + x.want + '|' + x.cap)).size,
         needs: rows.filter(r => r.kind === 'needs').reduce((t, r) => t + r.n, 0), wait: rows.filter(r => r.kind === 'minute').length, keys: rows.map(r => r.key), said: LRFPanels.needsYou(rows),
-        bg: cs.backgroundColor, soft: colour('var(--flag-soft)'), nBg: n ? getComputedStyle(n).backgroundColor : '', orange: colour('var(--flag-deep)'), raised: colour('var(--raised)'), popup: b.getAttribute('aria-haspopup'), open: b.getAttribute('aria-expanded') };""")
+        bg: cs.backgroundColor, soft: colour('var(--flag-soft)'), nBg: n ? getComputedStyle(n).backgroundColor : '', orange: colour('var(--flag-deep)'), hot: colour('var(--np-hot)'), popup: b.getAttribute('aria-haspopup'), open: b.getAttribute('aria-expanded') };""")
     check("this plan has something of each kind to list: ground to settle, and things that can wait", st["raw"] > 0 and st["wait"] >= 4 and {"ground", "differ", "guide", "yields", "starts"} <= set(st["keys"]), st)
     check("the header says Loose ends, and its count is what needs the grower and nothing that can wait", not st["hidden"] and st["drawn"] and st["text"] == f"Loose ends{st['needs']:,}" and st["n"] == f"{st['needs']:,}" and st["said"] == st["needs"] and st["settle"] == st["raw"] and st["needs"] == st["raw"], st)
-    # the page's own surface, or in the look of Dec 11 its neutral track (the ink at a few per cent), never a coloured panel
-    check("the button is the page's own surface or its neutral track, never a coloured panel; its count alone is orange; its tooltip says what is counted", (st["bg"] == st["raised"] or st["bg"].startswith("rgba(19, 36, 28, 0.0")) and st["bg"] != st["soft"] and st["nBg"] == st["orange"] and "booked twice" in st["title"] and "can wait" in st["title"], st)
+    # the bar's own surface, never a coloured panel; the count in the one colour for what needs him now
+    check("the button is the bar's own surface, never a coloured panel; its count alone is coloured; its tooltip says what is counted", st["bg"] == "rgba(0, 0, 0, 0)" and st["nBg"] == st["hot"] and "booked twice" in st["title"] and "can wait" in st["title"], st)
 
-    head = js("const y = $('seasonYear').getBoundingClientRect(), n = document.querySelector('nav.np-words').getBoundingClientRect(), t = document.querySelector('header.np-bar'); return { year: Math.round(y.right), tabs: Math.round(n.left), side: t.scrollWidth > t.clientWidth + 1, high: Math.round(t.getBoundingClientRect().height) }")
-    # how wide the button is just over and just under 1340: read at both, whatever typeface the page was given, so that the rule is
-    # held where a system typeface happens to leave room at 1280 without it
-    widths = []
-    for w in (1341, 1340):
-        page.set_viewport_size({"width": w, "height": 900}); wait(250); widths.append(js("return Math.round($('settleBadge').getBoundingClientRect().width)"))
+    fits = {}
+    js("const s = $('saveState'); s.textContent = 'Browser full · not saved · click to retry'; s.dataset.state = 'error'; return 0;")
+    for w in (1707, 1280):
+        page.set_viewport_size({"width": w, "height": 900}); wait(300); fits[w] = [bar(page), js("const b = $('settleBadge'), n = b.querySelector('b').getBoundingClientRect(); return [n.width > 0 && n.right <= innerWidth, b.getBoundingClientRect().height, b.title.length > 20];")]
+    js("const s = $('saveState'); s.textContent = 'Saved'; s.dataset.state = 'saved'; return 0;")
     page.set_viewport_size({"width": WIDTH, "height": 900}); wait(400)
-    head["wide"], head["narrow"] = widths
-    check("with the button in it the header is still one line, and the year beside the name keeps clear of the tabs: at 1340 wide and under, the button gives back 16 px or more", head["year"] + 4 <= head["tabs"] and not head["side"] and head["high"] <= 60 and head["wide"] - head["narrow"] >= 16, head)
+    check("with the button and a save's trouble in it the bar is still one line, its count drawn whole at every width", all(b["whole"] and b["high"] <= 60 and n[0] and n[1] >= 32 and n[2] for b, n in fits.values()), fits)
 
     # ══ the list ══
     lst = open_list() or {}

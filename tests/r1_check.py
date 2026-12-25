@@ -9,7 +9,7 @@ import functools, http.server, json, os, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pages import go
+from pages import go, bar as bar_now
 SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 backup = sys.argv[3] if len(sys.argv) > 3 else None
@@ -63,24 +63,19 @@ with sync_playwright() as pw:
     start = js("return { n: S.plan.plantings.length, undo: S.undo.length, today: A.today(), now };")
     check("the page believes it is May 5 of the plan's year, with a plan in it and nothing to undo", start["today"].endswith("-05-05") and start["now"].endswith("-05-03") and start["n"] > 300 and start["undo"] == 0, start)
 
-    # ── the top bar: eight views in three groups (Successions joined the first in 0.84); Water and Climate stand among them only where they are in use (water_feed_check.py, climate_page_check.py) ──
-    bar = js("""const nav = document.querySelector('nav.np-words'), kids = [...nav.children].filter(e => !e.hidden).map(e => e.matches('[data-hook="view-tab"]') ? e.textContent.trim() : e.className === 'views-sep' ? '|' : '?');
-      const top = document.querySelector('header.np-bar'), btns = [...nav.querySelectorAll('[data-hook="view-tab"]')].filter(b => !b.hidden);
-      return { kids, ids: btns.map(b => b.dataset.viewBtn), titles: btns.every(b => (b.title || '').length > 10), clipped: btns.filter(b => b.scrollWidth > b.clientWidth + 1).map(b => b.textContent),
-        seps: [...nav.querySelectorAll('.views-sep')].map(e => { const r = e.getBoundingClientRect(); return r.width >= 1 && r.height >= 8; }), side: top.scrollWidth > top.clientWidth + 1 || document.documentElement.scrollWidth > innerWidth + 1, high: top.getBoundingClientRect().height };""")
-    check("the top bar reads Map, Timeline, Successions, Forecast | Tasks, Nursery, Seeds | Crop data: three groups with a rule between them", [k for k in bar["kids"] if k not in ("Water", "Climate")] == ["Map", "Timeline", "Successions", "Forecast", "|", "Tasks", "Nursery", "Seeds", "|", "Crop data"] and all(bar["seps"]) and len(bar["seps"]) == 2, bar)
-    check("the views keep their ids (the Nursery is still the view 'trays', Tasks still 'sow'), and each says in a tooltip what it is for", [i for i in bar["ids"] if i not in ("water", "climate")] == ["map", "timeline", "succession", "harvest", "sow", "trays", "seeds", "assume"] and bar["titles"], bar)
+    # ── the bar: six words, and the pages of the open one beside it (#1302); how it fits is held by polish_check.py ──
+    bar = js("""const words = [...document.querySelectorAll('.np-word')];
+      return { order: words.map(w => [w.querySelector('[data-word-btn]').textContent, ...[...w.querySelectorAll('[data-view-btn]')].map(b => b.dataset.viewBtn)]), titles: [...document.querySelectorAll('[data-hook="view-tab"]')].every(b => (b.title || '').length > 10) };""")
+    check("the bar reads Today, Plan, Nursery, Houses & Fields, Harvest, Crops, and every page has its place under one of them, by the id it always had (the Nursery is still the view 'trays', Tasks still 'sow')",
+          bar["order"] == [["Today", "sow"], ["Plan", "map", "timeline", "succession"], ["Nursery", "trays"], ["Houses & Fields", "climate", "water"], ["Harvest", "orders", "harvest"], ["Crops", "assume", "seeds"]], bar)
+    check("each page says in a tooltip what it is for", bar["titles"], bar)
     wait(400)
-    crowd = js("""const w = $('waitBadge'), wasHidden = w.hidden, wasHtml = w.innerHTML, s = $('saveState'), wasText = s.textContent;
-      w.hidden = false; w.innerHTML = '<b>12</b> to place<span class="wb-more"> · not counted here</span>'; s.textContent = 'Saved · folder + cloud 12:44';
-      const top = document.querySelector('header.np-bar'), acts = [...document.querySelectorAll('.np-acts > *')].filter(e => getComputedStyle(e).display !== 'none' && !e.hidden);
-      const out = { side: top.scrollWidth > top.clientWidth + 1 || document.documentElement.scrollWidth > innerWidth + 1, off: acts.filter(e => e.getBoundingClientRect().right > innerWidth + 1).length, high: top.getBoundingClientRect().height,
-        clipped: [...document.querySelectorAll('nav.np-words button, #waitBadge, #settleBadge')].filter(b => b.scrollWidth > b.clientWidth + 1).map(b => b.textContent), settle: !$('settleBadge').hidden };
-      w.hidden = wasHidden; w.innerHTML = wasHtml; s.textContent = wasText; return out;""")
-    check("the bar fits on one line with both counts showing and the longest save note: nothing clipped, nothing off the side", not bar["side"] and bar["clipped"] == [] and not crowd["side"] and crowd["off"] == 0 and crowd["clipped"] == [] and crowd["high"] <= 60 and bar["high"] <= 60, [bar, crowd])
+    crowd = js("const s = $('saveState'), was = [s.textContent, s.dataset.state]; s.textContent = 'Browser full · not saved · click to retry'; s.dataset.state = 'error'; return was;"); wait(300)
+    full = bar_now(page); js("const s = $('saveState'); [s.textContent, s.dataset.state] = %s; return 0;" % json.dumps(crowd)); wait(200)
+    check("the bar fits on one line with Loose ends counted and the longest save note: nothing clipped, nothing off the side", full["whole"] and bool(full["said"]) and full["high"] <= 60 and bar_now(page)["whole"], full)
 
     # ── To settle, in the header: since the frame it is a row of Loose ends (tests/loose_check.py holds the list itself) ──
-    st = js("""const b = $('settleBadge'), cs = getComputedStyle(b), w = getComputedStyle($('waitBadge'));
+    st = js("""const b = $('settleBadge'), cs = getComputedStyle(b);
       return { hidden: b.hidden, text: b.textContent, count: LRFPanels.settleCount(), lots: LRFPanels.looseEnds().filter(r => r.key === 'lots').reduce((n, r) => n + r.n, 0), raw: (() => { const c = LRFRails.cleanup(eng); return { groups: c.groups.length, long: new Set(c.long.map(x => x.r.b.gardenId + '|' + x.want + '|' + x.cap)).size }; })(),
         bg: cs.backgroundColor, flagBg: (() => { const p = document.createElement('i'); p.style.background = 'var(--flag-soft)'; document.body.append(p); const c = getComputedStyle(p).backgroundColor; p.remove(); return c; })(), title: b.title };""")
     n_settle = st["raw"]["groups"] + st["raw"]["long"]
@@ -374,7 +369,7 @@ with sync_playwright() as pw:
     go(page, 'map'); wait(400)
     end = js("return { key: A.contentKey(), undo: S.undo.length, n: S.plan.plantings.length, bg: getComputedStyle(document.body).backgroundColor };")
     check("after all of it the plan is as it was found", end["key"] == key0 and end["undo"] == 0 and end["n"] == start["n"], end)
-    check("the page is light, whatever the computer says", end["bg"] in ("rgb(239, 241, 238)", "rgb(224, 228, 223)"), end["bg"])   # the look's ground, and its deeper tray under the Map and Timeline
+    check("the page is light, whatever the computer says", end["bg"] == "rgb(228, 235, 231)", end["bg"])   # the sage ground, under every page
     page.evaluate("localStorage.removeItem('lrf-next:tasks')")
     ctx.close()
 

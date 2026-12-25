@@ -8,6 +8,8 @@ from pathlib import Path
 import sys
 import threading
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import go, bar
 SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -49,12 +51,12 @@ try:
         def shown(selector):
             return page.locator(selector).is_visible()
         def water_parts():
-            # the page's ways in, wherever they stand: its tab, its lists on Tasks and on Supplies
+            # the page's ways in, wherever they stand: its name in the bar, its lists on Tasks and on Supplies
             page.evaluate("LRFApp.setView('sow')")
             tasks = page.locator('[data-hook=wf-tasks]').count()
             page.evaluate("LRFApp.setView('trays'); LRFTraysView.setTab('supplies')")
             supplies = page.locator('#wfSuppliesHeading').count()
-            return {'tab': shown('[data-view-btn=water]'), 'tasks': tasks, 'supplies': supplies}
+            return {'tab': page.evaluate("!document.querySelector('[data-view-btn=water]').hidden"), 'tasks': tasks, 'supplies': supplies}
         def switch(key, word):
             # the farm's switch (#342): the plan's menu, Features…, the part's row, On or Off, Done
             page.locator('#dataBtn').click()
@@ -346,30 +348,24 @@ try:
         page.wait_for_function('window.LRFApp?.state.ready')
         page.clock.set_fixed_time(f'{year}-06-12T14:00:00Z')
         page.evaluate("LRFApp.setView('map')")
-        def tabs_fit(width):
+        def bar_fits(width):
             page.set_viewport_size({'width': width, 'height': 840})
-            # the tabs are measured in their own typeface: before it has loaded, a narrower one stands in and the row fits whatever the style sheet says
+            # the words are measured in their own typeface: before it has loaded, a narrower one stands in and the bar fits whatever the style sheet says
             page.evaluate("async () => { await Promise.all([...document.fonts].map(f => f.load().catch(() => null))); await document.fonts.ready; await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); }")
-            return page.evaluate("""() => { const nav = document.querySelector('.np-words'), box = nav.getBoundingClientRect(), chip = document.getElementById('buildChip').getBoundingClientRect();
-                const tabs = [...nav.querySelectorAll('[data-view-btn]')].filter(b => !b.hidden), last = tabs.at(-1).getBoundingClientRect();
-                return { fit: tabs.length === 10 && nav.scrollWidth <= nav.clientWidth && last.right <= box.right + 1 && chip.right <= box.left,
-                         long: getComputedStyle(document.querySelector('.brand-sub')).fontSize !== '0px' }; }""")
-        # the header at its fullest: Loose ends counted and the save line at its longest, as a grower's page stands a moment after it opens
+            return bar(page)
+        # the bar at its fullest: Loose ends counted, the word with the most pages open
         page.wait_for_function("!document.getElementById('settleBadge').hidden && /^Saved/.test(document.getElementById('saveState').textContent.trim())")
-        # a width just past each place the style sheet changes the header (1540, 1760), with the laptops' own widths and either side of where the brand's form changes
-        fits = {width: tabs_fit(width) for width in (1280, 1366, 1401, 1440, 1441, 1536, 1541, 1600, 1681, 1707, 1740, 1761)}
+        fits = {width: bar_fits(width) for width in (1280, 1366, 1401, 1440, 1441, 1536, 1541, 1600, 1681, 1707, 1740, 1761)}
         page.set_viewport_size({'width': 1280, 'height': 840})
-        own = page.evaluate("""() => { const tab = document.querySelector('.views [data-view-btn]'), name = document.querySelector('.np-farm-name');
+        own = page.evaluate("""() => { const key = document.querySelector('[data-hook=word]'), name = document.querySelector('.np-farm-name');
             return { faces: [...document.fonts].map(f => f.family.replace(/"/g, '') + ' ' + f.status).sort(),
-                     tab: document.fonts.check(getComputedStyle(tab).font) && /^"?Instrument Sans/.test(getComputedStyle(tab).fontFamily),
+                     tab: document.fonts.check(getComputedStyle(key).font) && /^"?Instrument Sans/.test(getComputedStyle(key).fontFamily),
                      brand: /^"?Instrument Sans/.test(getComputedStyle(name).fontFamily) }; }""")
         # one typeface on screen (DESIGN.md, the look of Dec 11): the other two are declared for the printed sheets and load only there
         check('The header is measured in the planner’s own typeface, not in whatever stands in for it',
               own['tab'] and own['brand'] and 'Instrument Sans loaded' in own['faces'], own)
-        check('With Water on the row of ten views fits from a small laptop up: its last tab in sight, the build’s number not covered', all(f['fit'] for f in fits.values()), fits)
-        # the room the tabs have depends on the brand's form, which the header chooses by measuring (0.99): asserted outright at both
-        # ends, so that a row a few pixels short of room is not left to how one machine draws the faces (#127)
-        check('The brand steps down only where the room asks: in full on a wide window, shorter on a small laptop', fits[1761]['long'] and not fits[1280]['long'], {w: f['long'] for w, f in fits.items()})
+        check('With Water on the bar’s ten pages fit from a small laptop up: every word and the open one’s pages in sight, nothing covered', all(f['whole'] and f['pages'] == 10 for f in fits.values()), fits)
+        check('Things leave the bar only where the room asks: none on a wide window, the year first on a small laptop', fits[1761]['gone'] == [] and fits[1280]['gone'][:1] == ['year'], {w: f['gone'] for w, f in fits.items()})
         press('Water')
         selected = page.evaluate('''() => { const W = LRFWaterFeed; LRFApp.saveWaterFeed(W.put({}, 'products', W.product('sample', { name: 'Sample soluble fertilizer', bag: 25, n: 10 })), 'Product saved');
             return LRFApp.state.plan.gardens.filter(g => g.active !== false && LRFApp.state.plan.beds.some(b => b.gardenId === g.id))[0].id; }''')

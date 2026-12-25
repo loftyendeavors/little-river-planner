@@ -15,6 +15,7 @@ from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import plan_store
+from pages import bar, waits
 
 target, shots = sys.argv[1], sys.argv[2]
 os.makedirs(shots, exist_ok=True)
@@ -99,7 +100,7 @@ with sync_playwright() as pw:
     try:
         year = ev('LRFApp.planYear()')
         s0, base = st(), ev(FIGURES)
-        check('the plan opens with nothing waiting, and no count of it anywhere', s0['n'] > 100 and s0['w'] == 0 and ev("document.getElementById('waitBadge').hidden && document.querySelector('[data-hook=\"lib-to-place-count\"]').hidden"), s0)
+        check('the plan opens with nothing waiting, and no count of it anywhere', s0['n'] > 100 and s0['w'] == 0 and waits(page) == 0 and ev("document.querySelector('[data-hook=\"lib-to-place-count\"]').hidden"), s0)
         radish = ev("(LRFApp.state.engine.crops().find(c => /^Radish$/.test(c.name)) || LRFApp.state.engine.crops().find(c => /radish/i.test(c.name))).id")
 
         # ── four plantings that wait, made as a series asked to wait made them before 0.84 ──
@@ -119,8 +120,10 @@ with sync_playwright() as pw:
         check('with four waiting, every figure is what it was: seeds, sowing batches, bench load, ground, forecast, to settle, openings, the map’s whole season, what the timeline counts in beds', figures == base and figures['season'] > 50, [figures, base])
         counts = ev("[...document.querySelectorAll('#tlFilters small')].map(s => +s.textContent.replace(/,/g, ''))")
         check('the timeline’s own counts are the plan’s plantings, with the four that wait in none of them', len(counts) == 5 and counts[0] == figures['inBeds'] and counts[0] == s0['n'], [counts, figures['inBeds']])
-        badge = ev("(() => { const b = document.getElementById('waitBadge'), r = b.getBoundingClientRect(), top = document.querySelector('header.np-bar').getBoundingClientRect(), nav = document.querySelector('nav.np-words').getBoundingClientRect(); return { hidden: b.hidden, text: b.textContent, inside: r.right <= top.right && r.left >= nav.right, more: getComputedStyle(b.querySelector('.wb-more')).display }; })()")
-        check('the header says how many are waiting', not badge['hidden'] and badge['text'].startswith('4 to place') and badge['inside'] and badge['more'] == 'none', badge)
+        page.click('#settleBadge')
+        row = ev("(() => { const r = document.querySelector('#looseList [data-loose=\"wait\"]'), kinds = [...document.querySelectorAll('#looseList [data-loose]')]; return r ? { says: r.textContent, before: kinds.indexOf(r) < kinds.findIndex(x => !LRFPanels.looseEnds().some(l => l.key === x.dataset.loose && l.kind === 'needs')) } : null; })()")
+        page.keyboard.press('Escape')
+        check('Loose ends in the header says how many are waiting, among what needs him, and that they are not counted until placed', waits(page) == 4 and bool(row) and 'no bed' in row['says'] and 'Until placed, not in the seed count' in row['says'] and row['before'] and bar(page)['whole'], row)
         page.click('[data-hook="lib-to-place"]')
         settle()
         box = ev("({ count: (() => { const c = document.querySelector('[data-hook=\"lib-to-place-count\"]'); return c.hidden ? '' : c.textContent; })(), chosen: document.querySelector('[data-hook=\"lib-to-place\"]').getAttribute('aria-pressed'), rows: [...document.querySelectorAll('[data-hook=\"waiting-row\"]')].map(r => r.textContent), lead: (document.querySelector('[data-hook=\"waiting-lead\"]') || {}).textContent || '' })")
@@ -133,9 +136,8 @@ with sync_playwright() as pw:
         for view in ['sow', 'harvest', 'seeds', 'trays', 'assume', 'map']:
             ev("LRFApp.setView('%s')" % view)
             settle()
-            seen[view] = ev("(() => { const b = document.getElementById('waitBadge'), r = b.getBoundingClientRect(), nav = document.querySelector('nav.np-words').getBoundingClientRect(), next = document.getElementById('undoBtn').getBoundingClientRect(); return { shown: !b.hidden && r.width > 0, more: getComputedStyle(b.querySelector('.wb-more')).display !== 'none', clear: r.left >= nav.right - 0.5 && r.right <= next.left + 0.5 && r.right <= innerWidth }; })()")
-        check('the count is on every view', all(v['shown'] and v['clear'] for v in seen.values()), seen)
-        check('where totals are read (Sowing, Harvest, Seeds, Trays) it adds that they are not counted here', all(seen[v]['more'] for v in ['sow', 'harvest', 'seeds', 'trays']) and not seen['map']['more'], seen)
+            seen[view] = [waits(page), bar(page)['whole']]
+        check('the count is on every page', all(v == [4, True] for v in seen.values()), seen)
         ev("LRFApp.setView('sow')")
         settle()
         check('the Sowing view lists nothing for them', ev("LRFApp.waiting().every(w => !document.querySelector('[data-planting=\"' + w.id + '\"], [data-id=\"' + w.id + '\"]'))"))
@@ -154,7 +156,7 @@ with sync_playwright() as pw:
             page.reload()
             page.wait_for_function('window.LRFApp && LRFApp.state.ready', timeout=30000)
             settle()
-            check('after a reload the four are still waiting, and still counted nowhere', st()['w'] == 4 and st()['n'] == s0['n'] and ev(FIGURES) == base and not ev("document.getElementById('waitBadge').hidden"), st())
+            check('after a reload the four are still waiting, and still counted nowhere', st()['w'] == 4 and st()['n'] == s0['n'] and ev(FIGURES) == base and waits(page) == 4, st())
         else:
             check('after a reload the four are still waiting, and still counted nowhere', True)
         with page.expect_download() as dl:
@@ -166,7 +168,7 @@ with sync_playwright() as pw:
         ids = ev("LRFApp.waiting().map(w => w.id)")
         ev("LRFApp.removeWaiting(LRFApp.waiting().slice(0, 3).map(w => w.id))")
         settle()
-        check('three removed in one step: one is left', st()['w'] == 1 and 'to place' in ev("document.getElementById('waitBadge').textContent"))
+        check('three removed in one step: one is left', st()['w'] == 1 and waits(page) == 1)
         page.set_input_files('#importFile', saved); page.wait_for_selector('dialog[open] .btn.danger'); page.click('dialog[open] .btn.danger')
         page.wait_for_function('LRFApp.waiting().length === 4', timeout=20000)
         settle()
@@ -390,15 +392,15 @@ with sync_playwright() as pw:
         check('one of a succession offers to remove just it, or all of its succession still waiting', 'all 4' in page.inner_text('#wtRemoveAll'))
         page.click('#wtRemove')
         settle()
-        check('Remove takes one off, as a step that can be undone', st()['w'] == 3 and st()['undo'] == u0 + 1 and st()['sel'] is None and ev("document.getElementById('waitBadge').textContent").startswith('3 to place'))
+        check('Remove takes one off, as a step that can be undone', st()['w'] == 3 and st()['undo'] == u0 + 1 and st()['sel'] is None and waits(page) == 3)
         ev('LRFApp.undo()')
         settle()
         page.click('[data-hook="waiting-row"]'); page.wait_for_selector('#wtRemoveAll'); page.click('#wtRemoveAll')
         settle()
-        gone = ev("({ badge: document.getElementById('waitBadge').hidden, box: document.querySelector('[data-hook=\"lib-to-place-count\"]').hidden && !document.querySelector('[data-hook=\"waiting-row\"]') })")
+        gone = ev("({ box: document.querySelector('[data-hook=\"lib-to-place-count\"]').hidden && !document.querySelector('[data-hook=\"waiting-row\"]') })")
         ev("LRFApp.setView('timeline')")
         settle()
-        check('with all of them removed the count, the list and the timeline’s row are gone', st()['w'] == 0 and gone['badge'] and gone['box'] and page.query_selector('#tlBody .tl-wait') is None and page.query_selector('#tlBody .tl-waithead') is None and ev(FIGURES) == base, [st(), gone])
+        check('with all of them removed the count, the list and the timeline’s row are gone', st()['w'] == 0 and waits(page) == 0 and gone['box'] and page.query_selector('#tlBody .tl-wait') is None and page.query_selector('#tlBody .tl-waithead') is None and ev(FIGURES) == base, [st(), gone])
         ev('LRFApp.undo()')
         settle()
         check('and one undo brings all four back', st()['w'] == 4 and page.query_selector('#tlBody .tl-wait') is not None)
@@ -412,7 +414,7 @@ with sync_playwright() as pw:
         said = page.inner_text('dialog[open] p')
         page.click('dialog[open] .btn.danger'); page.wait_for_function('LRFApp.state.undo.length === 0', timeout=20000)
         settle()
-        check('a file this app saved with nothing waiting brings none: the four waiting here do not ride over it, and the question said they would be gone', st()['w'] == 0 and st()['n'] == s0['n'] and ev("document.getElementById('waitBadge').hidden") and 'waiting to be placed' not in said and '4 plantings still to place here are not in that file' in said, [st(), said[-300:]])
+        check('a file this app saved with nothing waiting brings none: the four waiting here do not ride over it, and the question said they would be gone', st()['w'] == 0 and st()['n'] == s0['n'] and waits(page) == 0 and 'waiting to be placed' not in said and '4 plantings still to place here are not in that file' in said, [st(), said[-300:]])
         ev("""(y => { const A = LRFApp, crop = A.state.engine.crops().find(c => /^Radish$/.test(c.name)) || A.state.engine.crops().find(c => /radish/i.test(c.name));
           A.commit('four to place', [{ kind: 'own', key: 'waiting', before: (A.state.plan.lrfNext || {}).waiting || null, after: [0, 1, 2, 3].map(k => ({ id: 'again-' + (k + 1), cropId: crop.id, date: LRFEngine.d2s(LRFEngine.addDays(new Date(y, 6, 6), k * 10)), wait: { s: 'series-2', k: k + 1, of: 4, every: 10 } })) }]); })(%d)""" % year)
         settle()
@@ -430,10 +432,9 @@ with sync_playwright() as pw:
             settle()
             ev("LRFApp.setView('timeline'); LRFApp.select(null)")
             settle()
-            lay = ev("""() => { const top = document.querySelector('header.np-bar').getBoundingClientRect(), b = document.getElementById('waitBadge').getBoundingClientRect(), nav = document.querySelector('nav.np-words').getBoundingClientRect();
-              const head = document.querySelector('.tl-waithead span'), hr = head.getBoundingClientRect(), view = document.getElementById('tlScroll').getBoundingClientRect(), wh = document.querySelector('[data-hook="lib-to-place"]'), lib = document.querySelector('.library').getBoundingClientRect();
-              return { badge: b.left >= nav.right - 0.5 && b.right <= top.right, sideways: document.documentElement.scrollWidth > innerWidth, head: hr.right <= view.right + 0.5, waitHead: [...wh.children].every(c => c.getBoundingClientRect().right <= lib.right + 0.5) && wh.scrollWidth <= wh.clientWidth + 1 }; }""")
-            check('at %s wide the count in the header and both "To place" headings fit, and the page does not scroll sideways' % name, lay['badge'] and not lay['sideways'] and lay['head'] and lay['waitHead'], lay)
+            lay = ev("""() => { const head = document.querySelector('.tl-waithead span'), hr = head.getBoundingClientRect(), view = document.getElementById('tlScroll').getBoundingClientRect(), wh = document.querySelector('[data-hook="lib-to-place"]'), lib = document.querySelector('.library').getBoundingClientRect();
+              return { sideways: document.documentElement.scrollWidth > innerWidth, head: hr.right <= view.right + 0.5, waitHead: [...wh.children].every(c => c.getBoundingClientRect().right <= lib.right + 0.5) && wh.scrollWidth <= wh.clientWidth + 1 }; }""")
+            check('at %s wide the count in the header and both "To place" headings fit, and the page does not scroll sideways' % name, waits(page) == 4 and bar(page)['whole'] and not lay['sideways'] and lay['head'] and lay['waitHead'], lay)
             page.screenshot(path=os.path.join(shots, 'to-place-%s.png' % name))
             ev("LRFApp.select(null)")
         page.set_viewport_size({'width': 1480, 'height': 900})

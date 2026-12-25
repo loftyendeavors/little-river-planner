@@ -73,8 +73,9 @@ ul, ol { list-style: none; }
 .menu-pop button { text-align: left; border: 0; background: none; padding: var(--space-8) var(--space-8); border-radius: var(--corner-8); display: grid; gap: 1px; }
 .menu-pop button:hover { background: var(--paper); }
 .menu-pop small, .menu-pop p { color: var(--muted); font-size: var(--type-13); }
-.menu-pop .menu-build { display: inline; padding: 0; font: inherit; color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.menu-pop .menu-build { display: inline-block; min-height: 24px; padding: 0; font: inherit; color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .menu-pop p { padding: var(--space-8) var(--space-8) var(--space-4); border-top: 1px solid var(--line-soft); margin-top: 4px; font-family: var(--mono); font-size: var(--type-11); }
+#buildNote { position: sticky; bottom: 0; background: var(--raised); }
 
 /* ── three columns ── */
 .work { display: grid; grid-template-columns: var(--lib-w, 268px) minmax(0, 1fr) 332px; min-height: 0; }

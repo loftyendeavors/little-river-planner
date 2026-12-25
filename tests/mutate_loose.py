@@ -30,7 +30,7 @@ PN, SE, CSS = "js/panels.js", "js/seeds.js", "css/app.css"
 LISTEN = "    document.addEventListener('pointerdown', looseAway, true); document.addEventListener('keydown', looseKey, true);\n  }\n  function drawSettle"
 PAGE = [
  ("what can wait is counted with what needs the grower", PN, "n + (r.kind === 'needs' ? r.n : 0)", "n + r.n"),
- ("the count is in ink, not in orange", CSS, "color: #fff; background: var(--flag-deep); border-radius: var(--corner-pill); padding: 0 var(--space-8); min-width: 20px;", "color: #fff; background: var(--ink); border-radius: var(--corner-pill); padding: 0 var(--space-8); min-width: 20px;"),
+ ("the count is in ink, not in its own colour", CSS, "/* a newer plan came with this copy of the page */", ".np-bar #settleBadge > b { background: var(--ink); }"),
  ("what can wait is listed first", PN, "KINDS = [['needs', 'Needs you'], ['minute', 'When you have a minute']];", "KINDS = [['minute', 'When you have a minute'], ['needs', 'Needs you']];"),
  ("ground booked twice is listed with what can wait", PN, "{ key: 'ground', kind: 'needs',", "{ key: 'ground', kind: 'minute',"),
  ("the rows of Crop data open it where it was", "js/cropview.js", "    ui.show = 'check';\n    ui.query = '';", "    ui.query = '';"),
@@ -43,7 +43,6 @@ PAGE = [
  ("seed on order is no filter of the Seeds list", SE, "['short', 'Short of seed or plant material'], ['ordered', 'On order'], ", "['short', 'Short of seed or plant material'], "),
  ("the filter for seed on order lists what is short of seed or plant material", SE, "if (id === 'ordered') return !!(r && r.onOrder > 0);", "if (id === 'ordered') return !!(r && r.short > 0);"),
  ("the row for supplier days opens Seeds with no filter pressed", SE, "App.setView('seeds'); ui.filter = 'open'; ui.tab = 'list'; select(null);", "App.setView('seeds'); ui.tab = 'list'; select(null);"),
- ("at the narrowest desktop width the button pushes the tabs over the year", CSS, "@media (max-width: 1340px) { .settle-badge { padding-inline: var(--space-4); gap: var(--space-4); } .settle-badge b { padding-inline: var(--space-4); } }", ""),
  ("the button stays in the header when nothing needs the grower", PN, "    badge.hidden = !n;\n", "    badge.hidden = !looseRows.length;\n"),
  ("the list stays open when the last thing that needed the grower is settled", PN, "      if (link && looseFrom === link && k) fillLoose();\n      else closeLoose();\n", "      if (link && looseFrom === link && k) fillLoose();\n"),
  ("with nothing that needs the grower the list can still be opened", PN, "    if (from === $('settleBadge') ? !needsYou(looseRows) : !looseRows.length) return;", "    if (!looseRows.length) return;"),

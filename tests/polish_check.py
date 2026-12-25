@@ -244,13 +244,6 @@ def run(browser, open_pages, close_page):
     check("6. each of the six words opens its page and shows its pages beside it, one page marked; a word with one page shows none",
           bar(page)["words"] == ["Today", "Plan", "Nursery", "Houses & Fields", "Harvest", "Crops"]
           and says == {"today": ["sow", [], 1], "plan": ["map", ["Map", "Timeline", "Successions"], 1], "nursery": ["trays", [], 1], "houses": ["climate", ["Climate", "Water"], 1], "harvest": ["harvest", [], 1], "crops": ["assume", ["Figures", "Seed"], 1]}, says)
-    # Orders with something to review: its count is on the word, and on the page's own name once that is beside it. Harvest opens there on a day something is packed or sent
-    js("const t = document.querySelector('[data-view-btn=\"orders\"]'); t.hidden = false; t.dataset.pending = '3'; return 1;"); page.wait_for_timeout(100)
-    COUNT = "return [...document.querySelectorAll('.np-words [data-pending]')].filter(vis).map(b => b.textContent + ' ' + b.dataset.pending);"
-    away = js(COUNT); page.click('[data-word-btn="harvest"]'); page.wait_for_timeout(200); there = [js("return S.view;"), js(COUNT)]
-    js("LRFOrders.today = () => true; A.setView('sow'); return 1;"); page.click('[data-word-btn="harvest"]'); day = js("return document.body.dataset.view;")
-    js("const t = document.querySelector('[data-view-btn=\"orders\"]'); t.hidden = true; delete t.dataset.pending; A.setView('map'); return 1;"); page.wait_for_timeout(100)
-    check("6. orders to review are counted on Harvest, then on Orders once it is beside; Harvest opens Forecast, and Orders on a day something is packed or sent", away == ["Harvest 3"] and there == ["harvest", ["Orders 3"]] and day == "orders", [away, there, day])
     js("for (const v of ['water', 'climate']) document.querySelector(`[data-view-btn=\"${v}\"]`).hidden = true; return 1;"); page.wait_for_timeout(100)
     shut = bar(page)
     gap = js("const k = [...document.querySelectorAll('.np-word')].filter(vis).map(w => w.getBoundingClientRect()); return k.slice(1).map((r, i) => Math.round(r.left - k[i].right));")

@@ -83,7 +83,7 @@
   function drawWords() {
     const view = App.state.view;
     for (const word of words) {
-      const pages = pagesOf(word), on = pages.includes(view), many = pages.length > 1, key = keyOf(word), waits = word.querySelector('[data-pending]:not([hidden])');
+      const pages = pagesOf(word), on = pages.includes(view), many = pages.length > 1, key = keyOf(word), waits = word.querySelector('[data-view-btn][data-pending]:not([hidden])');
       word.hidden = !pages.length;   // its pages are switched off: the word goes with them and the bar closes up
       word.toggleAttribute('data-open', on && many);
       key.toggleAttribute('data-here', on && !many);
@@ -220,7 +220,7 @@
    * of a save's trouble, the microphone (it stands in Scout's own card too). Nothing wraps and no letter shrinks. After that the farm's
    * name ends in "…", and in a window as narrow as a tablet's the words can be pushed sideways.
    */
-  const LEAVES = ['year', 'acts', 'scout', 'loose', 'tail', 'mic', 'name'];
+  const LEAVES = ['year', 'acts', 'scout', 'loose', 'tail', 'mic', 'name', 'snug'];
   function fitHeader() {
     const bar = document.querySelector('header.np-bar'), words = bar.querySelector('.np-words');
     delete bar.dataset.gone;

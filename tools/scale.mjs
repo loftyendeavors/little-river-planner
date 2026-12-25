@@ -269,8 +269,11 @@ export function check(folder) {
   // the page that says what each step is for names the same steps
   const design = path.join(folder, 'DESIGN.md');
   const text = fs.existsSync(design) ? fs.readFileSync(design, 'utf8') : null;
-  const want = [SCALE.type.join(', '), SCALE.corner.join(', '), SCALE.space.join(', '), `${SCALE.speed.press} ms`, `${SCALE.speed.move} ms`, PARTS.type.join(', '), PARTS.corner.join(', ')];
-  line('DESIGN.md names the same steps as this check', text === null ? ['there is no DESIGN.md beside css/ and js/'] : want.filter(w => !text.includes(w)).map(w => `DESIGN.md does not say "${w}"`));
+  const steps = set => [set.type.join(', '), set.corner.join(', '), set.space.join(', '), `${SCALE.speed.press} ms`, `${SCALE.speed.move} ms`];
+  // the new look's steps stand above "The five rules", the older pages' under it
+  const [above, under = ''] = (text || '').split(/^## The five rules$/m);
+  line('DESIGN.md names the same steps as this check', text === null ? ['there is no DESIGN.md beside css/ and js/'] : [
+    ...steps(PARTS).filter(w => !above.includes(w)).map(w => `for a page of the new look DESIGN.md does not say "${w}"`), ...steps(SCALE).filter(w => !under.includes(w)).map(w => `DESIGN.md does not say "${w}"`)]);
   const failed = lines.filter(l => l.bad.length);
   for (const l of lines) console.log(`${l.bad.length ? 'FAIL' : 'ok  '} ${l.name}${l.bad.length ? '\n     ' + l.bad.slice(0, 12).join('\n     ') + (l.bad.length > 12 ? `\n     … and ${l.bad.length - 12} more` : '') : ''}`);
   const left = k => seen.filter(s => s.left === k).length;

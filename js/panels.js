@@ -1621,7 +1621,7 @@
     }
     if (link && looseFrom === link) closeLoose();
     clear(badge); add(badge, 'Loose ends', h('b', num(n)));
-    badge.title = `${num(n)} ${n === 1 ? 'thing needs' : 'things need'} you: ground booked twice, plantings longer than their bed or with no bed yet, or seed no row can count. What can wait is under it.`;
+    badge.title = `${num(n)} ${n === 1 ? 'thing needs' : 'things need'} you: ground booked twice, plantings longer than their bed or with none, seed no row can count. What can wait is under it.`;
     if (looseBox) fillLoose();
     atRest();
   }

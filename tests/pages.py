@@ -1,7 +1,7 @@
 """The bar over every page, as a browser check uses it (#1302): going from page to page as a grower does, and reading how it stands.
 
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-    from pages import go, bar
+    from pages import go, bar, waits, to_place
     go(page, 'timeline')
 """
 
@@ -34,3 +34,25 @@ BAR = """(() => {
 def bar(page):
     """How the bar stands at this moment."""
     return page.evaluate(BAR)
+
+
+def waits(page):
+    """How many plantings wait for a bed, as Loose ends says it: the list opened from the bar, its row read, and closed again."""
+    if not page.locator('#settleBadge').is_visible():
+        return 0
+    page.click('#settleBadge')
+    row = page.locator('#looseList [data-loose="wait"] .row-word')
+    n = int(row.inner_text().replace('›', '').replace(',', '').strip()) if row.count() else 0
+    page.keyboard.press('Escape')
+    return n
+
+
+def to_place(page, by='mouse'):
+    """From any page to the plantings that wait: Loose ends, then their row."""
+    page.click('#settleBadge')
+    row = page.locator('#looseList [data-loose="wait"]')
+    if by == 'keyboard':
+        row.focus()
+        page.keyboard.press('Enter')
+    else:
+        row.click()

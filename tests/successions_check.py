@@ -74,7 +74,7 @@ with sync_playwright() as pw:
 
     # ── the tab ──
     tabs = js("return [...document.querySelectorAll('[data-hook=\"view-tab\"]')].map(b => b.dataset.viewBtn);") or []
-    check("a Successions tab stands between the Timeline and the Forecast", "succession" in tabs and tabs.index("succession") == tabs.index("timeline") + 1 and tabs.index("harvest") == tabs.index("succession") + 1, tabs)
+    check("Successions stands after the Timeline, under Plan", "succession" in tabs and tabs.index("succession") == tabs.index("timeline") + 1 and tabs.index("timeline") == tabs.index("map") + 1, tabs)
     go(page, 'succession'); wait(1800)
     # from its tab the page asks for the crop first (0.99); with one chosen, the three numbered cards
     asked = js("return { ask: !!q('succ-ask'), cards: qa('succ-card').length, head: txt('succ-title'), inside: !!document.querySelector('[data-hook=\"succ-ask\"] [data-hook=\"succ-title\"]') };") or {}
