@@ -119,7 +119,7 @@ with sync_playwright() as pw:
         check('with four waiting, every figure is what it was: seeds, sowing batches, bench load, ground, forecast, to settle, openings, the map’s whole season, what the timeline counts in beds', figures == base and figures['season'] > 50, [figures, base])
         counts = ev("[...document.querySelectorAll('#tlFilters small')].map(s => +s.textContent.replace(/,/g, ''))")
         check('the timeline’s own counts are the plan’s plantings, with the four that wait in none of them', len(counts) == 5 and counts[0] == figures['inBeds'] and counts[0] == s0['n'], [counts, figures['inBeds']])
-        badge = ev("(() => { const b = document.getElementById('waitBadge'), r = b.getBoundingClientRect(), top = document.querySelector('header.top').getBoundingClientRect(), nav = document.querySelector('nav.views').getBoundingClientRect(); return { hidden: b.hidden, text: b.textContent, inside: r.right <= top.right && r.left >= nav.right, more: getComputedStyle(b.querySelector('.wb-more')).display }; })()")
+        badge = ev("(() => { const b = document.getElementById('waitBadge'), r = b.getBoundingClientRect(), top = document.querySelector('header.np-bar').getBoundingClientRect(), nav = document.querySelector('nav.np-words').getBoundingClientRect(); return { hidden: b.hidden, text: b.textContent, inside: r.right <= top.right && r.left >= nav.right, more: getComputedStyle(b.querySelector('.wb-more')).display }; })()")
         check('the header says how many are waiting', not badge['hidden'] and badge['text'].startswith('4 to place') and badge['inside'] and badge['more'] == 'none', badge)
         page.click('[data-hook="lib-to-place"]')
         settle()
@@ -133,7 +133,7 @@ with sync_playwright() as pw:
         for view in ['sow', 'harvest', 'seeds', 'trays', 'assume', 'map']:
             ev("LRFApp.setView('%s')" % view)
             settle()
-            seen[view] = ev("(() => { const b = document.getElementById('waitBadge'), r = b.getBoundingClientRect(), nav = document.querySelector('nav.views').getBoundingClientRect(), next = document.getElementById('undoBtn').getBoundingClientRect(); return { shown: !b.hidden && r.width > 0, more: getComputedStyle(b.querySelector('.wb-more')).display !== 'none', clear: r.left >= nav.right - 0.5 && r.right <= next.left + 0.5 && r.right <= innerWidth }; })()")
+            seen[view] = ev("(() => { const b = document.getElementById('waitBadge'), r = b.getBoundingClientRect(), nav = document.querySelector('nav.np-words').getBoundingClientRect(), next = document.getElementById('undoBtn').getBoundingClientRect(); return { shown: !b.hidden && r.width > 0, more: getComputedStyle(b.querySelector('.wb-more')).display !== 'none', clear: r.left >= nav.right - 0.5 && r.right <= next.left + 0.5 && r.right <= innerWidth }; })()")
         check('the count is on every view', all(v['shown'] and v['clear'] for v in seen.values()), seen)
         check('where totals are read (Sowing, Harvest, Seeds, Trays) it adds that they are not counted here', all(seen[v]['more'] for v in ['sow', 'harvest', 'seeds', 'trays']) and not seen['map']['more'], seen)
         ev("LRFApp.setView('sow')")
@@ -430,7 +430,7 @@ with sync_playwright() as pw:
             settle()
             ev("LRFApp.setView('timeline'); LRFApp.select(null)")
             settle()
-            lay = ev("""() => { const top = document.querySelector('header.top').getBoundingClientRect(), b = document.getElementById('waitBadge').getBoundingClientRect(), nav = document.querySelector('nav.views').getBoundingClientRect();
+            lay = ev("""() => { const top = document.querySelector('header.np-bar').getBoundingClientRect(), b = document.getElementById('waitBadge').getBoundingClientRect(), nav = document.querySelector('nav.np-words').getBoundingClientRect();
               const head = document.querySelector('.tl-waithead span'), hr = head.getBoundingClientRect(), view = document.getElementById('tlScroll').getBoundingClientRect(), wh = document.querySelector('[data-hook="lib-to-place"]'), lib = document.querySelector('.library').getBoundingClientRect();
               return { badge: b.left >= nav.right - 0.5 && b.right <= top.right, sideways: document.documentElement.scrollWidth > innerWidth, head: hr.right <= view.right + 0.5, waitHead: [...wh.children].every(c => c.getBoundingClientRect().right <= lib.right + 0.5) && wh.scrollWidth <= wh.clientWidth + 1 }; }""")
             check('at %s wide the count in the header and both "To place" headings fit, and the page does not scroll sideways' % name, lay['badge'] and not lay['sideways'] and lay['head'] and lay['waitHead'], lay)

@@ -97,7 +97,7 @@ with sync_playwright() as pw:
         return p["scroll"]
     def away():
         """A click on the name at the top of the page, which does nothing but take the focus from the box."""
-        b = page.locator(".brand-name").bounding_box(); page.mouse.click(round(b["x"] + b["width"] / 2), round(b["y"] + b["height"] / 2)); wait(600)
+        b = page.locator(".np-farm-name").bounding_box(); page.mouse.click(round(b["x"] + b["width"] / 2), round(b["y"] + b["height"] / 2)); wait(600)
     def undo_all():
         js("let n = 0; while (S.undo.length && n++ < 400) A.undo(); $('toast').classList.remove('show');"); wait(500)
     same = lambda a, b: a["key"] == b["key"] and a["undo"] == b["undo"]

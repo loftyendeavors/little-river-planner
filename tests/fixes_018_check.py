@@ -4,6 +4,8 @@ usage: python3 -I fixes_018_check.py <app-dir-or-offline.html> <shots-dir>
 """
 import functools, http.server, json, os, pathlib, socketserver, sys, threading
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import go
 SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 
 target, shots = sys.argv[1], sys.argv[2]
@@ -173,7 +175,7 @@ with sync_playwright() as pw:
         js("LRFMap.wholeSeason(false)")
 
     # ═══ B. a seed lot added under the variety's own row ═══
-    page.click('[data-view-btn="seeds"]')
+    go(page, 'seeds')
     page.wait_for_selector('#sdBody .sd-var')
     page.wait_for_timeout(300)
     pick = """(() => { const eng = LRFApp.state.engine, rows = [...document.querySelectorAll('#sdBody .sd-var[data-variety]')].map(r => eng.variety(r.dataset.variety)).filter(v => v && v.supplier && !eng.crop(v.cropId).micro && eng.crop(v.cropId).plantingMaterial !== 'plant');

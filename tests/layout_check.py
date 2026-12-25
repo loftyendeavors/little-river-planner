@@ -5,6 +5,8 @@ usage: python3 -I layout_check.py <app-dir-or-built-site> <shots-dir> [backup.zi
 import functools, http.server, json, os, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import go
 
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 backup = sys.argv[3] if len(sys.argv) > 3 else None
@@ -130,7 +132,7 @@ with sync_playwright() as pw:
           back["hook"] == "save-open" and dot["content"] not in ("none", "normal", "") and dot["w"] == "7px", {"focus": back, "dot": dot})
 
     # Seeds horizontal scroll at 1024 px
-    page.locator('[data-hook="view-tab"][data-view-btn="seeds"]').click(); page.wait_for_timeout(500)
+    go(page, 'seeds'); page.wait_for_timeout(500)
     page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
     seeds1024 = page.evaluate("(() => {" + HOOKS + """
       const sc = hook('seeds-scroll'), tbl = hook('seeds-table');

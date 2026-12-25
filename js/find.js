@@ -36,6 +36,8 @@
   const VIEWS = [['map', ['farm']], ['timeline', ['season', 'bars']], ['succession', ['runs', 'series']], ['harvest', ['harvest', 'revenue', 'picking']], ['sow', ['week', 'work', 'sowing', 'today']],
     ['orders', ['restaurant', 'chef', 'picking', 'packing', 'delivery', 'invoices', 'quickbooks']],
     ['trays', ['trays', 'benches', 'bench']], ['water', ['irrigation', 'fertility', 'feed']], ['climate', ['greenhouses', 'houses', 'temperature', 'humidity', 'weather']], ['seeds', ['varieties', 'lots', 'order']], ['assume', ['crops', 'days', 'yield', 'price', 'figures']]];
+  // what two pages were called before the bar had six words (#1302): both are still found by that name
+  const WAS = { assume: 'Crop data', seeds: 'Seeds' };
   // inside another page's frame some print controls are omitted (js/sowview.js, js/harvestview.js, js/seeds.js)
   const framed = (() => {
     try {
@@ -60,13 +62,14 @@
     const tab = document.querySelector(`[data-view-btn="${id}"]`);
     return !!tab && !tab.hidden;
   }
-  /** The views as the header names them, Water and Climate only while their tabs are shown; and Openings, which is a list over the Timeline. */
+  /** The pages as the bar names them, Water and Climate only while they are switched on; and Openings, which is a list over the Timeline. */
   function views() {
     const out = [];
     for (const [id, also] of VIEWS) {
       const tab = document.querySelector(`[data-view-btn="${id}"]`);
       if (!tab || tab.hidden) continue;
-      out.push(thing('view', 'view:' + id, tab.textContent.trim(), also, { detail: tab.title || '', thumb: { glyph: true }, go: () => App.setView(id) }));
+      const name = tab.textContent.trim(), word = tab.closest('.np-word').querySelector('[data-word-btn]').textContent;
+      out.push(thing('view', 'view:' + id, WAS[id] || name, [name, word, ...also], { name, detail: tab.title || '', thumb: { glyph: true }, go: () => App.setView(id) }));
     }
     if (root.LRFOpenings) out.push(thing('view', 'view:openings', 'Openings', ['open', 'gaps', 'room'], { detail: 'Every open stretch of bed where something on your crop list fits', thumb: { glyph: true },
       go: () => { if (App.state.view !== 'timeline') App.setView('timeline'); root.LRFOpenings.open({ cropId: '' }); } }));
@@ -690,7 +693,6 @@
     const button = document.getElementById('findBtn');
     const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '');
     if (button) {
-      button.replaceChildren(lens());
       button.title = `Find  ${mac ? '⌘K' : 'Ctrl K'}`;
       button.addEventListener('click', () => { if (card && card.open) close(true); else open(); });
     }

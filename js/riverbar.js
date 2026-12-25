@@ -445,7 +445,7 @@
     }
     const beside = hasPlantingCard() && innerWidth >= 820;
     bar.classList.toggle('scout-beside', beside);
-    const header = document.querySelector('header.top');
+    const header = document.querySelector('header.np-bar');
     const top = header ? Math.max(56, Math.round(header.getBoundingClientRect().bottom + 12)) : 74;
     bar.style.top = top + 'px';
     bar.style.maxHeight = Math.max(200, innerHeight - top - 12) + 'px';

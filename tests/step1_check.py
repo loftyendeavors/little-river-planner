@@ -57,6 +57,9 @@ thumbs_file = os.path.join(app, 'data', 'thumbs.json')
 # a small real JPEG to answer supplier requests with
 import io
 from PIL import Image
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import go
 SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 _buf = io.BytesIO(); Image.new('RGB', (320, 240), (86, 140, 92)).save(_buf, 'JPEG', quality=80); JPEG = _buf.getvalue()
 
@@ -96,7 +99,7 @@ def new_page(browser, url, width=1480, height=900, scheme='light', net=None):
 
 
 def view(page, name):
-    page.click('[data-view-btn="%s"]' % name)
+    go(page, name)
     page.wait_for_timeout(350)
 
 

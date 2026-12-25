@@ -350,7 +350,7 @@ try:
             page.set_viewport_size({'width': width, 'height': 840})
             # the tabs are measured in their own typeface: before it has loaded, a narrower one stands in and the row fits whatever the style sheet says
             page.evaluate("async () => { await Promise.all([...document.fonts].map(f => f.load().catch(() => null))); await document.fonts.ready; await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); }")
-            return page.evaluate("""() => { const nav = document.querySelector('.views'), box = nav.getBoundingClientRect(), chip = document.getElementById('buildChip').getBoundingClientRect();
+            return page.evaluate("""() => { const nav = document.querySelector('.np-words'), box = nav.getBoundingClientRect(), chip = document.getElementById('buildChip').getBoundingClientRect();
                 const tabs = [...nav.querySelectorAll('[data-view-btn]')].filter(b => !b.hidden), last = tabs.at(-1).getBoundingClientRect();
                 return { fit: tabs.length === 10 && nav.scrollWidth <= nav.clientWidth && last.right <= box.right + 1 && chip.right <= box.left,
                          long: getComputedStyle(document.querySelector('.brand-sub')).fontSize !== '0px' }; }""")
@@ -359,7 +359,7 @@ try:
         # a width just past each place the style sheet changes the header (1540, 1760), with the laptops' own widths and either side of where the brand's form changes
         fits = {width: tabs_fit(width) for width in (1280, 1366, 1401, 1440, 1441, 1536, 1541, 1600, 1681, 1707, 1740, 1761)}
         page.set_viewport_size({'width': 1280, 'height': 840})
-        own = page.evaluate("""() => { const tab = document.querySelector('.views [data-view-btn]'), name = document.querySelector('.brand-name');
+        own = page.evaluate("""() => { const tab = document.querySelector('.views [data-view-btn]'), name = document.querySelector('.np-farm-name');
             return { faces: [...document.fonts].map(f => f.family.replace(/"/g, '') + ' ' + f.status).sort(),
                      tab: document.fonts.check(getComputedStyle(tab).font) && /^"?Instrument Sans/.test(getComputedStyle(tab).fontFamily),
                      brand: /^"?Instrument Sans/.test(getComputedStyle(name).fontFamily) }; }""")

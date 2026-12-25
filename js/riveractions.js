@@ -27,7 +27,7 @@ window.LRFRiverActions = (() => {
       const tab = document.querySelector('[data-view-btn="' + key + '"]');
       return !!tab && !tab.hidden;
     };
-    const pages = Array.from(document.querySelectorAll('nav.views [data-view-btn]'))
+    const pages = Array.from(document.querySelectorAll('.np-words [data-view-btn]'))
       .filter(t => !t.hidden)
       .map(t => ({ id: t.dataset.viewBtn, name: t.textContent.trim() }));
     const here = id => beds.find(b => b.id === id);

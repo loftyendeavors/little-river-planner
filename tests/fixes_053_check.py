@@ -37,7 +37,7 @@ PRE = ("const A = LRFApp, S = A.state, $ = id => document.getElementById(id), en
        "const box = el => { if (!el || !el.getClientRects().length) return null; const r = el.getBoundingClientRect(); return { left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), bottom: Math.round(r.bottom), w: Math.round(r.width), h: Math.round(r.height) }; };"
        "const saved = () => ({ key: A.contentKey(), undo: S.undo.length });"
        # the header as it stands: the chip, the year it stands by, the tabs, and whether the header is still one line with nothing pushed out of it
-       "const head = () => { const t = document.querySelector('header.top'), c = $('buildChip'), cs = c ? getComputedStyle(c) : null; return { chip: box(c), words: c ? [...c.children].filter(drawn).map(x => x.textContent).join('') : '', year: box($('seasonYear')), name: box(document.querySelector('.brand-name')), tabs: box(document.querySelector('nav.views')),"
+       "const head = () => { const t = document.querySelector('header.np-bar'), c = $('buildChip'), cs = c ? getComputedStyle(c) : null; return { chip: box(c), words: c ? [...c.children].filter(drawn).map(x => x.textContent).join('') : '', year: box($('seasonYear')), name: box(document.querySelector('.np-farm-name')), tabs: box(document.querySelector('nav.np-words')),"
        " high: Math.round(t.getBoundingClientRect().height), headTop: Math.round(t.getBoundingClientRect().top), side: t.scrollWidth > t.clientWidth + 1, edge: cs ? parseFloat(cs.borderTopWidth) : -1, ground: !!cs && cs.backgroundColor !== 'transparent' && !/^rgba\\(.*, 0\\)$/.test(cs.backgroundColor), inBrand: !!c && !!c.closest('.brand'), button: !!c && c.tagName === 'BUTTON', said: c ? c.getAttribute('aria-label') : '' }; };"
        # the sheet "What changed", as it is read: its parts found by their hooks (tests/README.md, "Hooks"), so that a change of look leaves this alone
        "const hook = (name, within) => (within || document).querySelector(`[data-hook=\"${name}\"]`), hooks = (name, within) => [...(within || document).querySelectorAll(`[data-hook=\"${name}\"]`)];"
@@ -94,7 +94,7 @@ with sync_playwright() as pw:
     # the widths where the header measured itself short of room for the pill (from 0.99 it chooses by measuring): a small laptop's at least
     for w in (1440, 1400, 1366, 1280):
         size(w)
-        if js("return !!document.querySelector('header.top').dataset.brand"): narrow.append(js("return head()"))
+        if js("return !!document.querySelector('header.np-bar').dataset.brand"): narrow.append(js("return head()"))
     size(WIDTH)
     check("where the header has no room for it (a small laptop's width at least) it is the number alone, under the year, and takes no width from the header: nothing in the brand reaches further right than before, the year keeps clear of the tabs, the header is one line",
           len(narrow) >= 1 and all(bool(n["chip"]) and n["words"] == LABEL and n["edge"] == 0 and not n["ground"] and n["chip"]["top"] >= n["year"]["bottom"] - 2 and n["chip"]["left"] == n["year"]["left"] and n["chip"]["w"] <= n["year"]["w"] + 4 and max(n["year"]["right"], n["chip"]["right"]) + 4 <= n["tabs"]["left"]
@@ -138,7 +138,7 @@ with sync_playwright() as pw:
           and bool(told) and bool(told["newer"]) and "newer build" in told["newer"]["text"] and told["newer"]["press"] == [["Reload", False]] and told["dark"] == ["Done"], [before_dot, dot, told])
     js("const c = $('buildChip'); delete c.dataset.newer;")
     size(390, 800); wait(500)
-    phone = js("const t = document.querySelector('header.top'); return { phone: document.body.classList.contains('phone'), chip: drawn($('buildChip')), high: Math.round(t.getBoundingClientRect().height), side: t.scrollWidth > t.clientWidth + 1, note: txt('buildNote') }")
+    phone = js("const t = document.querySelector('header.np-bar'); return { phone: document.body.classList.contains('phone'), chip: drawn($('buildChip')), high: Math.round(t.getBoundingClientRect().height), side: t.scrollWidth > t.clientWidth + 1, note: txt('buildNote') }")
     size(WIDTH); wait(500)
     check("on a phone the header has no room for it and keeps to its one line; the Backup menu's last line says the build there", phone["phone"] and not phone["chip"] and phone["high"] <= 60 and not phone["side"] and phone["note"].startswith(f"Preview {LABEL} · "), phone)
 

@@ -733,14 +733,14 @@ def run_header(context):
     def fits(width):
         page.set_viewport_size({"width": width, "height": 840})
         page.evaluate("async () => { await Promise.all([...document.fonts].map(f => f.load().catch(() => null))); await document.fonts.ready; await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); }")
-        return page.evaluate("""() => { const nav = document.querySelector('.views'), box = nav.getBoundingClientRect(), chip = document.getElementById('buildChip').getBoundingClientRect(), f = document.querySelector('[data-hook="find-open"]').getBoundingClientRect();
+        return page.evaluate("""() => { const nav = document.querySelector('.np-words'), box = nav.getBoundingClientRect(), chip = document.getElementById('buildChip').getBoundingClientRect(), f = document.querySelector('[data-hook="find-open"]').getBoundingClientRect();
           const tabs = [...document.querySelectorAll('[data-hook="view-tab"]')].filter(b => !b.hidden), last = tabs.at(-1).getBoundingClientRect();
           return tabs.length === 10 && nav.scrollWidth <= nav.clientWidth && last.right <= box.right + 1 && chip.right <= box.left && f.width === 32 && f.left >= box.right && f.right <= innerWidth && f.top >= 0; }""")
     widths = {w: fits(w) for w in (1281, 1340, 1341, 1401, 1681, 1761, 1920)}
     page.set_viewport_size({"width": 1281, "height": 840})
     page.wait_for_timeout(200)
     page.screenshot(path=str(shots / "find-header-1281-water.png"), clip={"x": 0, "y": 0, "width": 1281, "height": 64})
-    own = page.evaluate("""() => { const tab = document.querySelector('[data-hook="view-tab"]'), name = document.querySelector('.brand-name');
+    own = page.evaluate("""() => { const tab = document.querySelector('[data-hook="view-tab"]'), name = document.querySelector('.np-farm-name');
         return { faces: [...document.fonts].map(f => f.family.replace(/"/g, '') + ' ' + f.status).sort(), tab: document.fonts.check(getComputedStyle(tab).font) && /^"?Instrument Sans/.test(getComputedStyle(tab).fontFamily),
                  brand: /^"?Instrument Sans/.test(getComputedStyle(name).fontFamily) }; }""")
     check("the header is measured in the planner's own typeface", own["tab"] and own["brand"] and "Instrument Sans loaded" in own["faces"], own)
@@ -753,7 +753,7 @@ def run_header(context):
     def room(width):
         page.set_viewport_size({"width": width, "height": 840})
         page.evaluate("async () => { await Promise.all([...document.fonts].map(f => f.load().catch(() => null))); await document.fonts.ready; await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); }")
-        return page.evaluate("""() => { const nav = document.querySelector('.views'), box = nav.getBoundingClientRect(), chip = document.getElementById('buildChip').getBoundingClientRect(), fb = document.querySelector('[data-hook="find-open"]'), f = fb.getBoundingClientRect();
+        return page.evaluate("""() => { const nav = document.querySelector('.np-words'), box = nav.getBoundingClientRect(), chip = document.getElementById('buildChip').getBoundingClientRect(), fb = document.querySelector('[data-hook="find-open"]'), f = fb.getBoundingClientRect();
           const tabs = [...document.querySelectorAll('[data-hook="view-tab"]')].filter(b => !b.hidden), last = tabs.at(-1).getBoundingClientRect(), acts = [...fb.parentElement.children].filter(x => x.getBoundingClientRect().width > 0).map(x => x.getBoundingClientRect());
           return { tabs: tabs.length, fits: nav.scrollWidth <= nav.clientWidth && last.right <= box.right + 1 && chip.right <= box.left && f.width === 32 && f.left >= box.right && f.right <= innerWidth,
                    size: getComputedStyle(tabs[0]).fontSize, gap: acts.length > 1 ? Math.round(acts[1].left - acts[0].right) : -1 }; }""")

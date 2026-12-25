@@ -56,42 +56,12 @@ ul, ol { list-style: none; }
 :focus-visible { outline: 2px solid var(--flag); outline-offset: 2px; }
 [hidden] { display: none !important; }
 
-/* ── header ── */
-.top { display: flex; align-items: center; gap: var(--space-16); padding: var(--space-8) var(--space-16); background: var(--surface); border-bottom: 1px solid var(--line); min-width: 0; }
-.brand { display: flex; align-items: baseline; gap: var(--space-8); min-width: 0; }
-.brand-mark { width: 14px; height: 14px; border-radius: 50% 50% 50% 0; background: var(--flag); transform: rotate(-45deg) translateY(2px); flex: none; }
-.brand-name { font: 800 var(--type-24)/1 var(--display); font-stretch: 78%; letter-spacing: -0.01em; white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }   /* the farm's own name: a long one ends in … */
-.brand-sub { font: 500 var(--type-13) var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; white-space: nowrap; }
-.brand-sub b { color: var(--ink); font-weight: 600; }
-/* the build that is running, always in view: a press opens what each build changed. A dot when a newer build is ready. */
-.build-chip { align-self: center; flex: none; display: inline-flex; align-items: center; gap: 0; min-height: var(--control-in); border: 1px solid var(--line); border-radius: var(--corner-pill); background: none; padding: 0 var(--space-8); font: 500 var(--type-11) var(--mono); letter-spacing: 0.04em; color: var(--muted); white-space: nowrap; }
-.build-chip span { white-space: pre; }
-.build-chip b { font-weight: 600; color: var(--ink-2); }
-.build-chip:hover { border-color: var(--ink-2); color: var(--ink); }
-.build-chip[data-newer]::after { content: ""; width: 7px; height: 7px; margin-left: 6px; border-radius: var(--corner-pill); background: var(--flag); }
-.views { display: flex; background: var(--paper); border: 1px solid var(--line); border-radius: var(--corner-pill); padding: 2px; }
-.views button { border: 0; background: none; padding: var(--space-4) var(--space-16); border-radius: var(--corner-pill); font-weight: 600; color: var(--ink-2); }
-.views button[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
-.top-actions { margin-left: auto; display: flex; align-items: center; gap: var(--space-8); }
 .icon-btn { width: 32px; height: 32px; border: 1px solid var(--line); background: var(--raised); border-radius: var(--corner-8); font-size: var(--type-18); line-height: 1; display: grid; place-items: center; }
 .icon-btn:disabled { opacity: 0.4; cursor: default; }
 .icon-btn:not(:disabled):hover, .btn:hover, .tool-btn:hover { border-color: var(--ink-2); }
 .btn { border: 1px solid var(--line); background: var(--raised); border-radius: var(--corner-8); padding: var(--space-4) var(--space-12); font-weight: 600; }
 .btn.primary { background: var(--ink); color: var(--surface); border-color: var(--ink); }
 .btn.danger { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 45%, var(--line)); }
-.save-state { border: 0; background: none; font: 500 var(--type-13) var(--mono); color: var(--muted); padding: var(--space-4) var(--space-4); white-space: nowrap; cursor: default; }
-.save-state::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: var(--corner-pill); background: var(--good); margin-right: 6px; }
-.save-state[data-state="saving"]::before, .save-state[data-state="pending"]::before, .save-state[data-state="loading"]::before { background: var(--warn); }
-.save-state[data-state="error"], .save-state[data-state="unsaved"] { color: var(--bad); cursor: pointer; }
-.save-state[data-state="error"]::before, .save-state[data-state="unsaved"]::before { background: var(--bad); }
-/* the status and ▾ are one control (0.99). The plain line at rest, "Saved on this device", says "Saved"; every other line (the cloud
-   waiting, a folder's or the cloud's time, saving, a failure, a question) is said in full, in the same colours as before. A click on
-   the status does what it did; ▾ opens what Backup opened, and the menu says the whole line first, with what it means */
-.save-menu { display: flex; align-items: stretch; height: var(--control); box-sizing: content-box; border: 1px solid var(--line); border-radius: var(--corner-8); background: var(--raised); }
-.save-menu:hover { border-color: var(--ink-2); }
-.save-menu .save-state { font: 600 var(--type-13) var(--body); padding: 0 var(--space-4) 0 var(--space-12); border-radius: var(--corner-8) 0 0 var(--corner-8); cursor: pointer; }
-.save-state .save-more { display: none; }
-.save-open { min-width: var(--control); border: 0; background: none; padding: 0 var(--space-8) 0 var(--space-4); border-radius: 0 var(--corner-8) var(--corner-8) 0; font-size: var(--type-13); color: var(--ink-2); }
 .save-said { display: grid; gap: var(--space-4); justify-items: start; padding: var(--space-8) var(--space-8) var(--space-12); margin-bottom: var(--space-4); border-bottom: 1px solid var(--line-soft); }
 .save-said-line { font-size: var(--type-13); }
 .save-said-line::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: var(--corner-pill); background: var(--good); margin-right: 6px; vertical-align: 1px; }
@@ -99,10 +69,11 @@ ul, ol { list-style: none; }
 .save-said-line[data-state="error"], .save-said-line[data-state="unsaved"] { color: var(--bad); }
 .save-said-line[data-state="error"]::before, .save-said-line[data-state="unsaved"]::before { background: var(--bad); }
 .menu { position: relative; }
-.menu-pop { position: absolute; right: 0; top: calc(100% + 6px); width: 290px; max-height: calc(100vh - 76px); overflow-y: auto; background: var(--raised); border: 1px solid var(--line); border-radius: var(--corner-12); box-shadow: var(--shadow); padding: var(--space-4); z-index: 40; display: grid; gap: 2px; }
+.menu-pop { position: absolute; right: 0; top: calc(100% + 6px); width: 290px; max-height: calc(100vh - 84px); overflow-y: auto; background: var(--raised); border: 1px solid var(--line); border-radius: var(--corner-12); box-shadow: var(--shadow); padding: var(--space-4); z-index: 40; display: grid; gap: 2px; }
 .menu-pop button { text-align: left; border: 0; background: none; padding: var(--space-8) var(--space-8); border-radius: var(--corner-8); display: grid; gap: 1px; }
 .menu-pop button:hover { background: var(--paper); }
 .menu-pop small, .menu-pop p { color: var(--muted); font-size: var(--type-13); }
+.menu-pop .menu-build { display: inline; padding: 0; font: inherit; color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .menu-pop p { padding: var(--space-8) var(--space-8) var(--space-4); border-top: 1px solid var(--line-soft); margin-top: 4px; font-family: var(--mono); font-size: var(--type-11); }
 
 /* ── three columns ── */
@@ -653,7 +624,6 @@ button.as-more:hover { background: var(--paper); color: var(--ink); }
 .file-drop { position: fixed; inset: 0; z-index: 120; display: none; place-items: center; background: color-mix(in srgb, var(--ink) 55%, transparent); pointer-events: none; }
 .file-drop p { font: 700 var(--type-24) var(--display); font-stretch: 80%; color: #fff; border: 3px dashed #fff; border-radius: var(--corner-20); padding: var(--space-24) 40px; }
 body.file-over .file-drop { display: grid; }
-.save-state[data-state="sample"]::before { background: var(--flag); }
 .tl-group { z-index: 2; }
 
 /* ── drag ghost, toast, dialog ── */
@@ -682,7 +652,6 @@ body:not(.phone)[data-view="map"]:has(.stage > .lrf-card:not(.leaving)) .toast {
   .work { grid-template-columns: var(--lib-w, 232px) minmax(0, 1fr); }
   .inspector { position: fixed; right: 0; top: 49px; bottom: 0; width: min(340px, 92vw); z-index: 30; box-shadow: var(--shadow); transform: translateX(105%); transition: transform var(--speed-move) var(--ease); }
   body[data-sel] .inspector { transform: none; }
-  .brand-sub { display: none; }
 }
 @media (max-width: 700px) {
   .work { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) 190px; }
@@ -694,8 +663,6 @@ body:not(.phone)[data-view="map"]:has(.stage > .lrf-card:not(.leaving)) .toast {
   .season { grid-template-columns: minmax(0, 1fr); row-gap: var(--space-4); }
   .season-peak { grid-column: 1; }
   .date-big { font-size: var(--type-24); }
-  .top { gap: var(--space-8); padding: var(--space-8) var(--space-8); }
-  .save-state, .brand-name { display: none; }
   .season-date { flex-wrap: wrap; }
   .map-key, .map-scale, .bar-title { display: none; }
   #mapLensBtn { height: var(--control-phone); }
@@ -1398,7 +1365,7 @@ body[data-view="sow"] .view-sow { background: var(--paper); }
 .tk-pophead strong { display: block; font: 700 var(--type-18)/1.25 var(--display); }
 .tk-pophead small { display: block; font-size: var(--type-13); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tk-x { border: 0; background: var(--tk-soft); width: 28px; height: 28px; border-radius: var(--corner-pill); font-size: var(--type-15) !important; line-height: 1; color: var(--muted) !important; flex-shrink: 0; }
-.tk-quick button { width: 100%; display: flex; align-items: center; gap: var(--space-8); border: 0; border-radius: var(--corner-12); background: var(--ink); color: var(--raised) !important; padding: var(--space-12) var(--space-12); font-weight: 600 !important; font-size: var(--type-15) !important; text-align: left; transition: transform var(--speed-press) var(--ease), opacity var(--speed-press) var(--ease); }
+.tk-quick button { width: 100%; display: flex; align-items: center; gap: var(--space-8); border: 0; border-radius: var(--corner-12); background: var(--look-key); color: var(--raised) !important; padding: var(--space-12) var(--space-12); font-weight: 600 !important; font-size: var(--type-15) !important; text-align: left; transition: transform var(--speed-press) var(--ease), opacity var(--speed-press) var(--ease); }
 .tk-quick button small { margin-left: auto; font-size: var(--type-13); font-weight: 600; opacity: 0.72; font-variant-numeric: tabular-nums; }
 .tk-quick button:hover { opacity: 0.9; }
 .tk-quick.each button { background: var(--tk-soft); color: var(--ink) !important; }
@@ -1501,7 +1468,6 @@ body[data-view="harvest"] .library, body[data-view="harvest"] .inspector, body[d
 body[data-view="harvest"] .work { grid-template-columns: minmax(0, 1fr); }
 body[data-view="harvest"] .stage { grid-template-rows: minmax(0, 1fr); }
 .view-harvest { background: var(--surface); overflow: auto; }
-.views button { padding-inline: var(--space-12); white-space: nowrap; }
 .bn-trays { color: var(--ink-2); font-size: var(--type-13); max-width: 110ch; margin-top: 10px; }
 .bn-trays b { color: var(--ink); font-weight: 650; }
 
@@ -1615,7 +1581,7 @@ body.phone .dialog .hv-demand-note .btn { min-height: var(--control-phone); }
 body.print-landscape #printSheet { page: crewland; }
 @media print {
   body:not(.printing) { display: block; overflow: visible; height: auto; background: #fff; }
-  body:not(.printing) .top, body:not(.printing) .library, body:not(.printing) .inspector, body:not(.printing) .season,
+  body:not(.printing) .library, body:not(.printing) .inspector, body:not(.printing) .season,
   body:not(.printing) .map-tools, body:not(.printing) .map-bar, body:not(.printing) .toast, body:not(.printing) .first-run { display: none !important; }
   body:not(.printing) .work, body:not(.printing) .stage { display: block; overflow: visible; height: auto; }
   body:not(.printing) .view { overflow: visible; height: auto; }
@@ -1687,24 +1653,6 @@ body.print-landscape #printSheet { page: crewland; }
 .p-open:hover span { color: var(--ink); }
 .tl-key .k-open { background: color-mix(in srgb, var(--good) 10%, transparent); border: 1.5px dashed color-mix(in srgb, var(--good) 70%, var(--line)); }
 .hv .hv-name { width: 210px; max-width: 210px; overflow: hidden; }
-/* eight views, nine with Water on. The brand takes the longest form that leaves every tab whole on one line: in full; then its
-   name and the year, without the words between; then the name cut shorter. js/main.js (fitHeader) measures the header to
-   choose, whenever the window, the row of views or the header's actions change (0.99). A width could not be right: the farm's
-   name is any length, and the header's other things grow (a failure said in full, a control another build adds). */
-.top:is([data-brand="short"], [data-brand="cut"]) { gap: var(--space-12); }
-.top:is([data-brand="short"], [data-brand="cut"]) .brand-sub { font-size: 0; letter-spacing: 0; }
-.top:is([data-brand="short"], [data-brand="cut"]) .brand-sub b { font-size: var(--type-13); letter-spacing: 0.08em; }
-/* the Successions tab (0.84) made the row of views one tab longer: at a laptop's width its tabs keep to a narrower padding, so the header still fits */
-@media (max-width: 1760px) { .views button { padding-inline: var(--space-8); } }
-@media (max-width: 1540px) { .views button { padding-inline: var(--space-4); } }
-/* there the header has no room to spare, so the build's number takes none: it stands under the year, as plain figures */
-.top:is([data-brand="short"], [data-brand="cut"]) .brand { display: grid; grid-template-columns: auto auto auto; grid-template-rows: auto auto; gap: 0 var(--space-8); align-items: center; }
-.top:is([data-brand="short"], [data-brand="cut"]) :is(.brand-mark, .brand-name) { grid-row: 1 / 3; }
-.top:is([data-brand="short"], [data-brand="cut"]) .brand-sub { grid-column: 3; grid-row: 1; align-self: end; line-height: 1.2; }
-.top:is([data-brand="short"], [data-brand="cut"]) .build-chip { grid-column: 3; grid-row: 2; justify-self: start; align-self: start; min-height: 0; border: 0; padding: 0; line-height: 1.2; }
-.top:is([data-brand="short"], [data-brand="cut"]) .build-chip span { display: none; }
-/* and where even that leaves the tabs no room, the farm's name is cut shorter, with its "…" (js/main.js measures how far) */
-.top[data-brand="cut"] .brand-name { max-width: var(--brand-cut, 220px); }
 @media (max-width: 1400px) {
   /* and the map's tools, which gained "?", keep clear of the scale at the map's other corner */
   .map-tools .tool-btn { padding-inline: var(--space-8); }
@@ -1994,12 +1942,6 @@ body.phone .op-scope .link { min-height: var(--control-phone); display: inline-f
 .whole-season .bed.is-planted .bed-base { fill: var(--surface); }
 
 /* ── step 2b: the series tool, ghost bars, and plantings with no bed yet ("To place") ── */
-.wait-badge { border: 1px solid color-mix(in srgb, var(--flag) 60%, var(--line)); background: var(--flag-soft); color: var(--ink); border-radius: var(--corner-pill); padding: var(--space-4) var(--space-12); font: 600 var(--type-13) var(--body); white-space: nowrap; }
-.wait-badge[hidden] { display: none; }
-.wait-badge:hover { border-color: var(--flag); }
-.wait-badge b { font: 700 var(--type-13) var(--mono); }
-.wait-badge .wb-more { display: none; font-weight: 500; color: var(--ink-2); }
-body[data-view="sow"] .wait-badge .wb-more, body[data-view="harvest"] .wait-badge .wb-more, body[data-view="seeds"] .wait-badge .wb-more, body[data-view="trays"] .wait-badge .wb-more { display: inline; }
 /* To place: the third side of the library's switch. Its count is orange while anything waits; the rows are the parts' row */
 .seg button .lib-wait-n { display: inline-block; margin-left: var(--space-4); min-width: 16px; padding: 0 var(--space-4); border-radius: var(--corner-pill); background: var(--flag-deep); color: var(--flag-ink); font: 700 var(--type-11)/16px var(--mono); opacity: 1; text-align: center; }
 .seg button .lib-wait-n[hidden] { display: none; }
@@ -2082,7 +2024,6 @@ body[data-view="sow"] .wait-badge .wb-more, body[data-view="harvest"] .wait-badg
 
 /* ── a browser that holds no plan (maintenance 0.20) ── */
 body { grid-template-rows: auto auto auto minmax(0, 1fr); }
-body > .top { grid-row: 1; }
 body > .first-run { grid-row: 2; }
 body > .sync-strip, body > .window-strip { grid-row: 3; }   /* never both: a window that only shows the plan does not ask which plan to keep */
 body > .work { grid-row: 4; }
@@ -2102,11 +2043,9 @@ body > .work { grid-row: 4; }
 .copy-band b { font-weight: 600; }
 .copy-band .btn { flex: none; min-height: 40px; }
 body.practice { grid-template-rows: auto auto auto auto minmax(0, 1fr); }
-body.practice > .top { grid-row: 2; }
 body.practice > .first-run { grid-row: 3; }
 body.practice > .work { grid-row: 5; }
-body.practice .save-menu { display: none; }   /* nothing here is saved, so nothing says "Saved" */
-body.practice:not(.phone) #pguide { top: 122px; }
+body.practice:not(.phone) #pguide { top: 128px; }
 body.practice.phone .copy-band { justify-content: space-between; }
 body.practice.phone .copy-band .btn { min-height: 48px; }
 body.practice.phone .copy-band span { display: none; }
@@ -2241,7 +2180,6 @@ table.od { width: 100%; border-collapse: collapse; table-layout: fixed; }
 
 /* ── the week: every job of a planting, ticked on the day it was done (preview 0.26) ── */
 #wkPrint { white-space: nowrap; }
-.wk-full { display: none; }
 /* what a late job pushes, said before it is recorded */
 
 /* the printed week: a sheet to carry, a box for each job */
@@ -2261,17 +2199,7 @@ table.od { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .wkp-foot { margin-top: 10pt; font-size: 9pt; color: #333; }
 
 /* ── a phone: the week is the whole page ── */
-body.phone .views, body.phone .library, body.phone .inspector, body.phone .season, body.phone #redoBtn, body.phone #waitBadge, body.phone .brand-sub, body.phone .build-chip, body.phone .bn { display: none !important; }
-body.phone .wk-full { display: inline-block; padding: var(--space-4) var(--space-8); font-size: var(--type-13); white-space: nowrap; flex-shrink: 0; }
-body.phone .top { gap: var(--space-4); padding: var(--space-4) var(--space-4); flex-wrap: nowrap; }
-body.phone .top .btn { font-size: var(--type-13); }   /* a control's own step: at the body's 15 the header's things no longer fit one line of a phone */
-body.phone .brand-name { display: none; }
-body.phone .brand { display: flex; flex-shrink: 0; }   /* only its mark is left: the columns the build's number stands in at narrow widths would hold the header's one line open */
-body.phone .save-state { display: block; min-width: 0; max-width: none; overflow: hidden; text-overflow: ellipsis; padding: var(--space-4) 0; }
-body.phone .save-menu { height: calc(var(--control-phone) - 2px); min-width: 0; flex: 0 1 auto; }   /* the one save control is pressed on a phone: 44 high, as the header's other buttons */
-body.phone .save-menu .save-state { display: block; flex: 0 1 auto; line-height: var(--control-phone); padding: 0 0 0 var(--space-8); text-align: left; }
-body.phone .save-menu .save-state::before { vertical-align: 1px; }
-body.phone .top-actions { gap: var(--space-4); min-width: 0; flex: 1 1 auto; justify-content: flex-end; }
+body.phone .library, body.phone .inspector, body.phone .season, body.phone .bn { display: none !important; }
 body.phone .menu-pop { position: fixed; left: 8px; right: 8px; top: 52px; width: auto; max-height: calc(100vh - 64px); overflow: auto; }
 body.phone .work { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 body.phone .stage { grid-row: 1; grid-template-rows: minmax(0, 1fr); }
@@ -2512,17 +2440,8 @@ body.phone .tr-stepper { flex: 1 0 100%; }
 .au-view .ah-check { font-size: var(--type-13); align-items: center; }
 tr.au-none td { padding: var(--space-16) var(--space-12); color: var(--ink-2); font-size: var(--type-13); }
 
-/* ── 0.31: where things live. The top bar in three groups; the Nursery in four tabs; nursery and field apart in Tasks ── */
-.views { align-items: center; }
-.views-sep { flex: none; width: 1px; height: 16px; margin: 0 5px; background: var(--line); }
-body.phone .views-sep { display: none; }
-/* Loose ends, in the header (DESIGN.md, rule 4): the button is the page's own ink on its own surface, never a coloured panel.
-   Its count alone is orange, and counts only what needs the grower; what can wait is listed and not counted. */
-.settle-badge { border: 1px solid var(--line); background: var(--raised); color: var(--ink-2); border-radius: var(--corner-pill); padding: var(--space-4) var(--space-12); font: 600 var(--type-13) var(--body); white-space: nowrap; display: inline-flex; align-items: center; gap: var(--space-8); }
-.settle-badge[hidden] { display: none; }
-.settle-badge:hover, .settle-badge[aria-expanded="true"] { border-color: var(--ink-2); color: var(--ink); }
-.settle-badge b { font: 600 var(--type-11)/1.5 var(--mono); color: #fff; background: var(--flag-deep); border-radius: var(--corner-pill); padding: 0 var(--space-8); min-width: 20px; text-align: center; }
-/* the list it opens: a floating card of rows, in two kinds, each row a name over one line of where it is mended */
+/* ── 0.31: where things live. The Nursery in four tabs; nursery and field apart in Tasks ── */
+/* Loose ends (DESIGN.md, rule 4), its key being in the bar (css/parts.css). The list it opens: a floating card of rows, in two kinds, each row a name over one line of where it is mended */
 .loose { position: fixed; z-index: 45; width: min(480px, calc(100vw - 24px)); overflow: auto; background: var(--raised); border-radius: var(--corner-12); box-shadow: var(--shadow-float); padding: var(--space-4) 0 var(--space-8); }
 .loose-kind { display: flex; align-items: center; gap: var(--space-8); padding: var(--space-12) var(--space-16) var(--space-4); font: 500 var(--type-11) var(--mono); text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); }
 .loose-kind + .loose-row ~ .loose-kind { border-top: 1px solid var(--line-soft); margin-top: var(--space-8); }
@@ -2540,14 +2459,10 @@ body.phone .views-sep { display: none; }
 .loose-pull-dlg .field { margin-top: var(--space-12); }
 .loose-pull-dlg .help { margin: var(--space-8) 0 0; }
 .tk-row[data-kind="out"] .tk-put:not(.late) { max-width: 102px; white-space: normal; text-align: right; line-height: 1.2; }
-body.phone #settleBadge { min-height: var(--control-phone); padding-inline: var(--space-8); flex-shrink: 0; }
 body.phone .loose { left: 8px; right: 8px; top: 60px; width: auto; max-height: calc(100vh - 72px); border-radius: var(--corner-20); overscroll-behavior: contain; }
 body.phone .row.loose-row { min-height: var(--control-phone); }
 body.phone .loose-ask-acts .btn { min-height: var(--control-phone); }
 .cleanup.flash { animation: wait-flash 0.9s ease-out; }
-@media (max-width: 1400px) { .views-sep { margin: 0 3px; } .settle-badge, .wait-badge { padding-inline: var(--space-8); } }
-/* at the narrowest desktop width the button gives back what its word added, so the year beside the name keeps clear of the tabs */
-@media (max-width: 1340px) { .settle-badge { padding-inline: var(--space-4); gap: var(--space-4); } .settle-badge b { padding-inline: var(--space-4); } }
 
 /* the Nursery: a title one line high, the tabs under it, so the tabs stay where they are from one to the next */
 .nu-head h2 { white-space: nowrap; }
@@ -2891,10 +2806,7 @@ body[data-view="succession"] .stage { grid-template-rows: minmax(0, 1fr); }
 
 /* ── Find (js/find.js): rule 2's card, smaller, as a menu and a hint are. Floating, the strong shadow, corner 20; the parts inside
    on 12; the design's one row; orange only for the row in hand. The backdrop is clear: no blur, no glass, no coloured panel. ── */
-.find-btn { border-radius: var(--corner-pill); color: var(--ink-2); }
-.find-btn svg, .find-lens svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
-.find-btn[aria-expanded="true"] { border-color: var(--ink-2); color: var(--ink); }
-body.phone .find-btn { display: none; }
+.find-lens svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
 dialog.find { position: fixed; inset: 12vh 0 auto; margin: 0 auto; width: min(640px, calc(100vw - 32px)); max-height: 76vh; padding: 0; border: 0; color: var(--ink); overflow: hidden; display: none; flex-direction: column; }
 dialog.find[open] { display: flex; animation: find-in var(--speed-move) var(--ease); }
 dialog.find::backdrop { background: transparent; }
@@ -3036,9 +2948,8 @@ button.link:hover, .link:hover { color: var(--ink); }
 .wc-build ol { list-style: decimal; padding-left: var(--space-24); display: grid; gap: 2px; font-size: var(--type-13); color: var(--ink-2); }
 
 /* On a phone, what is pressed is 44 high. */
-body.phone .top .btn, body.phone .wk-full, body.phone .tk-quiet, body.phone .tk-today, body.phone .tk-soft { min-height: var(--control-phone); }
+body.phone .tk-quiet, body.phone .tk-today, body.phone .tk-soft { min-height: var(--control-phone); }
 body.phone .tk-mode button, body.phone .tk-tabs button { min-height: calc(var(--control-phone) - 2px); }
-body.phone .top { padding-block: var(--space-4); }   /* the header stays one short line round its 44 */
 
 /* ───────────────────────────── The frame (DESIGN.md, rule 1) ─────────────────────────────
    A title that says what is on screen, with "?" beside it. One line of figures. The page's own controls. Then the work.
@@ -3445,10 +3356,6 @@ body[data-view="climate"] .stage { grid-template-rows: minmax(0, 1fr); }
 .wf-error { color: var(--bad); }
 .wf-sheet { max-height: 85vh; overflow: auto; }
 body.phone .wf-task button, body.phone .wf-block button, body.phone .wf-sheet button { min-height: var(--control-phone); }
-@media (min-width: 701px) and (max-width: 1540px) {
-  .top .views { min-width: 0; overflow-x: auto; }
-  .top .brand, .top .top-actions { flex-shrink: 0; }
-}
 
 .wf-chart { margin: var(--space-16) 0; }
 .wf-chart figcaption, .wf-bars small { color: var(--muted); font-size: var(--type-13); }
@@ -3570,7 +3477,6 @@ body.phone .wf-hw-btn { min-height: var(--control-phone); }   /* Start, Stop and
 body.phone[data-view="water"] .view-sow { display: none; }
 body[data-view="water"] .work { grid-template-rows: minmax(0,1fr); }
 @media (max-width: 700px) {
-  body[data-view="water"]:not(.phone) .views { min-width: 0; overflow-x: auto; }
   body[data-view="water"] .wf-more .btn { display: block; min-height: var(--control-phone); }
 }
 
@@ -3626,17 +3532,6 @@ body[data-view="water"] .work { grid-template-rows: minmax(0,1fr); }
 .sc-tag { display: inline-block; padding: 1px var(--space-8); border-radius: var(--corner-pill); background: var(--good-soft, var(--surface)); color: var(--good); font: 700 var(--type-11)/1.3 var(--mono); letter-spacing: 0.03em; }
 
 /* ── Responsive tablet (1024px) header/Seeds & phone (390px) touch targets (#246) ── */
-@media (max-width: 1180px) {
-  .top { gap: var(--space-8); padding-inline: var(--space-8); }
-  .top .build-chip { display: none; }
-  .views button { padding: var(--space-4) var(--space-8); font-size: var(--type-13); white-space: nowrap; }
-  .views-sep { margin: 0 2px; }
-  .top-actions { gap: var(--space-4); }
-  .save-menu .save-state { padding: 0 var(--space-4) 0 var(--space-8); }
-}
-@media (max-width: 1080px) {
-  .views button { padding: var(--space-4) var(--space-4); }
-}
 @media (max-width: 1200px) {
   .sd-shell { grid-template-columns: minmax(0, 1fr) 320px; }
   .sd-shell > * { min-width: 0; }
@@ -3663,14 +3558,10 @@ body[data-view="water"] .work { grid-template-rows: minmax(0,1fr); }
   .sd-shell:has(.sd-panel.has-card) .sd-scroll { padding-bottom: 42vh; }
   .sd-row2 .sd-filters { flex: 1 1 100%; }
 }
-.save-open[data-newer]::after, #changesMenuBtn[data-newer] b::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 5px; border-radius: var(--corner-pill); background: var(--flag); vertical-align: middle; }
+:is(#changesMenuBtn[data-newer] b, #buildChip[data-newer])::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 5px; border-radius: var(--corner-pill); background: var(--flag); vertical-align: middle; }
 @media (hover: none) {
   .sd-name { flex: 1; }
   .sd-addlot { position: static; flex: none; margin-left: auto; }
-}
-@media (max-width: 700px) {
-  body:not(.phone) .top .views { min-width: 0; overflow-x: auto; }
-  body:not(.phone) .top .brand, body:not(.phone) .top .top-actions { flex-shrink: 0; }
 }
 body.phone .tk-wk-head { flex-wrap: wrap; row-gap: var(--space-4); }
 body.phone .tk-wk-date { min-width: 0; min-height: var(--control-phone); }
@@ -3678,11 +3569,8 @@ body.phone .tk-today { flex: none; padding-inline: var(--space-8); }
 body.phone .tk-mode { flex: none; }
 body.phone .tk-mode button { white-space: nowrap; padding: 0 var(--space-8); min-width: var(--control-phone); min-height: var(--control-phone); }
 body.phone .tk-tabs button { min-height: var(--control-phone); }
-body.phone #undoBtn, body.phone .tk-x, body.phone .tk-calhead button, body.phone .help-btn { min-width: var(--control-phone); min-height: var(--control-phone); }
-body.phone #undoBtn, body.phone .tk-x, body.phone .tk-calhead button { width: var(--control-phone); height: var(--control-phone); }
-body.phone .save-menu { height: auto; min-height: var(--control-phone); box-sizing: border-box; }
-body.phone .save-menu .save-state, body.phone .save-open { min-height: var(--control-phone); }
-body.phone .save-open { min-width: var(--control-phone); }
+body.phone .tk-x, body.phone .tk-calhead button, body.phone .help-btn { min-width: var(--control-phone); min-height: var(--control-phone); }
+body.phone .tk-x, body.phone .tk-calhead button { width: var(--control-phone); height: var(--control-phone); }
 body.phone .as-wrap { padding-top: var(--space-8); }
 body.phone .tk-pick { z-index: 2; }
 body.phone .tk-date { min-height: var(--control-phone); margin-block: calc(-1 * var(--space-8)); }
@@ -3777,9 +3665,9 @@ select.cc-in { width: auto; max-width: 16ch; cursor: pointer; }
 @media screen {
 /* ── 1. the tokens: three things to turn (ground, ink, flag), the rest follows ── */
 :root {
-  --look-ground: #eff1ee;                       /* the page: daylight grey, a breath of green, never cream */
-  --look-ground-deep: #e0e4df;                  /* the tray under the map's sheet */
+  --look-ground: #e4ebe7;                       /* the page: sage, as css/parts.css has it (#1302), never cream */
   --look-ink: #13241c;                          /* pine black: kept */
+  --look-key: #1f6b41;                          /* the main key of a screen: green, no longer ink (#1302) */
   --ink-a: 19 36 28;                            /* the ink, for alphas */
 
   --paper: var(--look-ground);
@@ -3787,7 +3675,7 @@ select.cc-in { width: auto; max-width: 16ch; cursor: pointer; }
   --raised: #ffffff;
   --ink: var(--look-ink);
   --ink-2: #36453d;
-  --muted: #647069;
+  --muted: #52645a;
   --line: rgb(var(--ink-a) / 0.13);
   --line-soft: rgb(var(--ink-a) / 0.07);
   --track: rgb(var(--ink-a) / 0.065);            /* what a switch's sides lie in */
@@ -3820,7 +3708,6 @@ select.cc-in { width: auto; max-width: 16ch; cursor: pointer; }
   .bar-title,
   .bk-label,
   .bn-facts dt,
-  .brand-sub,
   .btn.quiet.sow-own,
   .date-sub,
   .eyebrow,
@@ -3866,7 +3753,6 @@ select.cc-in { width: auto; max-width: 16ch; cursor: pointer; }
   .bn-edit-head h3,
   .bn-edit-head h4,
   .bn-sup h3,
-  .brand-name,
   .card-title h2,
   .date-big,
   .dialog h2,
@@ -3913,9 +3799,7 @@ select.cc-in { width: auto; max-width: 16ch; cursor: pointer; }
   .bn-pool-room,
   .bn-tip small,
   .bn-tip-row strong,
-  .brand-sub,
   .btn.quiet.sow-own,
-  .build-chip,
   .card-hint-foot,
   .card-menu-item kbd,
   .chip small,
@@ -3960,7 +3844,6 @@ select.cc-in { width: auto; max-width: 16ch; cursor: pointer; }
   .ql-tag,
   .ql-unit,
   .rows button,
-  .save-state,
   .sc-tag,
   .schedule .job-late,
   .schedule b,
@@ -3983,7 +3866,6 @@ select.cc-in { width: auto; max-width: 16ch; cursor: pointer; }
   .season-peak,
   .seg button .lib-wait-n,
   .seg button small,
-  .settle-badge b,
   .share-n input,
   .sow-fig b,
   .sow-foot,
@@ -4019,7 +3901,6 @@ select.cc-in { width: auto; max-width: 16ch; cursor: pointer; }
   .tr-nowtag,
   .tr-sown-n i,
   .tr-stat span,
-  .wait-badge b,
   .wc-build h3 small,
   .wc-new,
   .wf-bars b,
@@ -4029,7 +3910,7 @@ select.cc-in { width: auto; max-width: 16ch; cursor: pointer; }
 
 /* ── 2. the page and its type ── */
 body { background: var(--look-ground); letter-spacing: -0.003em; text-rendering: optimizeLegibility; }
-h2, h3, .date-big, .brand-name { letter-spacing: -0.022em; }
+h2, h3, .date-big { letter-spacing: -0.022em; }
 ::selection { background: rgb(228 82 27 / 0.22); }
 :focus-visible { outline: 2px solid var(--flag); outline-offset: 2px; }
 
@@ -4040,23 +3921,20 @@ h2, h3, .date-big, .brand-name { letter-spacing: -0.022em; }
   transition: background-color var(--speed-press) var(--ease), box-shadow var(--speed-press) var(--ease), scale var(--speed-press) var(--ease);
 }
 .btn:not(:disabled):hover, .tool-btn:not(:disabled):hover, .icon-btn:not(:disabled):hover, .tl-step:not(:disabled):hover { background: color-mix(in oklab, var(--raised) 94%, var(--ink)); }
-.btn:not(:disabled):active, .tool-btn:not(:disabled):active, .icon-btn:not(:disabled):active, .chip:active, .views button:active, .seg button:active { scale: 0.975; }
-.btn.primary, .btn.main { background: var(--ink); color: #fff; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.14), 0 1px 2px rgb(var(--ink-a) / 0.35), 0 4px 10px -3px rgb(var(--ink-a) / 0.35); }
-.btn.primary:not(:disabled):hover, .btn.main:not(:disabled):hover { background: color-mix(in oklab, var(--ink) 88%, #fff); }
+.btn:not(:disabled):active, .tool-btn:not(:disabled):active, .icon-btn:not(:disabled):active, .chip:active, .seg button:active { scale: 0.975; }
+.btn.primary, .btn.main { background: var(--look-key); color: #fff; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.14), 0 1px 2px rgb(var(--ink-a) / 0.35), 0 4px 10px -3px rgb(var(--ink-a) / 0.35); }
+.btn.primary:not(:disabled):hover, .btn.main:not(:disabled):hover { background: color-mix(in oklab, var(--look-key) 90%, #fff); }
 .btn:disabled, .tool-btn:disabled { opacity: 0.45; cursor: default; }
 .btn.quiet { background: none; box-shadow: none; }
 .btn.quiet:not(:disabled):hover { background: var(--tint); }
 .btn.danger { box-shadow: 0 0 0 1px color-mix(in srgb, var(--bad) 40%, transparent), 0 1px 1px rgb(var(--ink-a) / 0.04); }
 
 /* a switch: its sides lie in a track, the chosen one raised in white (the owner's, Nov 30) */
-.seg, .views { border: 0; background: var(--track); padding: var(--space-4); gap: 2px; border-radius: var(--corner-8); overflow: visible; }
-.views { border-radius: var(--corner-pill); }
-.seg button, .views button { background: none; border: 0; border-radius: var(--corner-4); color: var(--ink-2); font-weight: 600; transition: background-color var(--speed-press) var(--ease), color var(--speed-press) var(--ease), box-shadow var(--speed-press) var(--ease); }
-.views button { border-radius: var(--corner-pill); }
+.seg { border: 0; background: var(--track); padding: var(--space-4); gap: 2px; border-radius: var(--corner-8); overflow: visible; }
+.seg button { background: none; border: 0; border-radius: var(--corner-4); color: var(--ink-2); font-weight: 600; transition: background-color var(--speed-press) var(--ease), color var(--speed-press) var(--ease), box-shadow var(--speed-press) var(--ease); }
 .seg button + button { border-left: 0; }
-.seg button:hover, .views button:hover { color: var(--ink); background: rgb(var(--ink-a) / 0.045); }
-.seg button[aria-pressed="true"], .views button[aria-pressed="true"] { background: var(--raised); color: var(--ink); box-shadow: 0 0 0 1px rgb(var(--ink-a) / 0.05), 0 1px 2px rgb(var(--ink-a) / 0.14), 0 3px 6px -2px rgb(var(--ink-a) / 0.12); }
-.views-sep { background: rgb(var(--ink-a) / 0.14); }
+.seg button:hover { color: var(--ink); background: rgb(var(--ink-a) / 0.045); }
+.seg button[aria-pressed="true"] { background: var(--raised); color: var(--ink); box-shadow: 0 0 0 1px rgb(var(--ink-a) / 0.05), 0 1px 2px rgb(var(--ink-a) / 0.14), 0 3px 6px -2px rgb(var(--ink-a) / 0.12); }
 
 /* a filter pill: chosen is a tint, not a block of ink */
 .chip { border: 0; background: none; box-shadow: inset 0 0 0 1px var(--line); color: var(--ink-2); transition: background-color var(--speed-press) var(--ease), box-shadow var(--speed-press) var(--ease); }
@@ -4089,25 +3967,8 @@ input[type="checkbox"]:not(.tick):not([role="switch"]):checked { background: var
 .dialog, dialog { border: 0; box-shadow: var(--shadow-float); }
 dialog::backdrop { background: rgb(var(--ink-a) / 0.28); }
 
-/* ── 4. the frame: the header is a plate ── */
-.top { margin: var(--gap-plate) var(--gap-plate) 0; padding: var(--space-8) var(--space-8) var(--space-8) var(--space-16); background: var(--raised); border: 0; border-radius: var(--corner-20); box-shadow: var(--shadow-card); position: relative; z-index: 30; }
-body[data-view="map"] .top, body[data-view="timeline"] .top { box-shadow: var(--shadow-plate); }
-.brand { align-items: center; gap: var(--space-8); }
-.brand-mark { width: 13px; height: 13px; transform: rotate(-45deg); }
-.brand-name { font: 700 var(--type-18)/1 var(--display); letter-spacing: -0.025em; }
-.brand-sub { font: 500 var(--type-13) var(--body); color: var(--muted); }
-.brand-sub b { color: var(--muted); font-weight: 500; }
-.build-chip { border: 0; background: var(--track); color: var(--muted); font: 500 var(--type-11) var(--body); font-variant-numeric: tabular-nums; min-height: 22px; }
-.build-chip:hover { background: var(--tint-2); }
-.views button { padding: var(--space-4) var(--space-12); font-size: var(--type-13); }
-.top .icon-btn { box-shadow: none; background: none; border-radius: var(--corner-pill); color: var(--ink-2); }
-.top .icon-btn:not(:disabled):hover { background: var(--tint); }
-.save-menu { border: 0; background: var(--track); border-radius: var(--corner-pill); }
-.save-menu .save-state { border-radius: var(--corner-pill) 0 0 var(--corner-pill); }
-.settle-badge, #settleBadge { border: 0; box-shadow: none; background: var(--track); }
 
 /* ── 5. the Map: the farm to the window's edges, the planner's parts as plates over it ── */
-body[data-view="map"], body[data-view="timeline"] { background: var(--look-ground-deep); }
 .work { gap: 0; }
 .library { margin: var(--gap-plate) 0 var(--gap-plate) var(--gap-plate); border: 0; border-radius: var(--corner-20); background: var(--raised); box-shadow: var(--shadow-plate); overflow: hidden; position: relative; z-index: 20; }
 .library h2, .insp-head h2 { font: 700 var(--type-18)/1.1 var(--display); }
@@ -4172,7 +4033,7 @@ body[data-view="map"], body[data-view="timeline"] { background: var(--look-groun
 .card { border: 0; box-shadow: var(--shadow-card); border-radius: var(--corner-20); }
 .toast { border: 0; border-radius: var(--corner-20); box-shadow: var(--shadow-float); }
 
-@media (prefers-reduced-motion: reduce) { .btn, .tool-btn, .icon-btn, .chip, .seg button, .views button { transition: none; scale: none !important; } }
+@media (prefers-reduced-motion: reduce) { .btn, .tool-btn, .icon-btn, .chip, .seg button { transition: none; scale: none !important; } }
 
 /* ── 7. second pass ── */
 /* every switch is the same switch: Tasks' Day / Week and its tabs, a picking pattern */
@@ -4213,15 +4074,10 @@ td select { padding-left: var(--space-4); background-position: right 6px center;
 /* a garden's plate lifts a little, without a dark frame */
 .on-photo .plate { filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.22)) drop-shadow(0 5px 9px rgb(0 0 0 / 0.16)); }
 
-/* ── 8. motion: a change of page keeps the frame still and slides the chosen tab ── */
+/* ── 8. motion ── */
 @media (prefers-reduced-motion: no-preference) {
-  .top { view-transition-name: lrf-top; }
-  .views button[aria-pressed="true"] { view-transition-name: lrf-tab; }
-  ::view-transition-group(lrf-tab) { animation-duration: 260ms; animation-timing-function: cubic-bezier(0.2, 0.9, 0.25, 1); }
   ::view-transition-old(root) { animation: lrf-out 120ms ease-out both; }
   ::view-transition-new(root) { animation: lrf-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-  ::view-transition-old(lrf-top), ::view-transition-new(lrf-top) { animation: none; mix-blend-mode: normal; }
-  ::view-transition-old(lrf-top) { display: none; }
   @keyframes lrf-out { to { opacity: 0; } }
   @keyframes lrf-in { from { opacity: 0; translate: 0 6px; } }
   /* what floats arrives from where it was asked for: the card keeps the planner's own short slide from the right (card-in) */
@@ -4264,10 +4120,6 @@ body[data-view="map"]:has(#map:not(.on-photo)) { background: #c3d7c3; }
 
 .bn-pools, .bn-facts { max-width: none; }
 
-/* the tabs stand over the page they open */
-@media (min-width: 1500px) {
-  .top .views { position: absolute; left: 50%; translate: -50% 0; }
-}
 
 /* ── 11.2 the masthead: a page says its name once, at one size, and its figures under it ── */
 .as-head h2, .nu-head h2, #wkTitle, .wf-title h2, .su-head h2, .sd-title h2, .hv-head h2, #nuTitle {
@@ -4562,12 +4414,6 @@ dialog.chef-setup[open] { animation-name: lrf-fade; }
 @media (max-width: 1400px) { .map-tools .tool-btn { padding-inline: var(--space-8); } }
 /* the library folded is still a strip of 36 px: its column gives the plate's margin besides */
 body[data-lib-shut]:not([data-layout]):not(.phone):not(.armed) { --lib-w: calc(36px + var(--gap-plate)); }
-/* where the header is short of room (the brand has stepped down, js/main.js fitHeader) the tabs stand in the row, not centred
-   over the page, and draw closer, so that every tab stays whole beside a long status line */
-.top:is([data-brand="short"], [data-brand="cut"]) .views { position: static; translate: none; gap: 0; }
-.top:is([data-brand="short"], [data-brand="cut"]) .views button { padding-inline: var(--space-8); }
-.top[data-brand="cut"] { gap: var(--space-8); }
-.top[data-brand="cut"][data-tight] .views button { padding-inline: var(--space-4); }
 /* Water's page stands in the same frame as Tasks: its own padding is the page's */
 @media (min-width: 701px) { #wfWrap { padding: var(--page-top) var(--page-pad) 80px; } }
 /* figures stand in columns in a table's head too: a head's own font does not undo them */
@@ -4577,17 +4423,14 @@ body[data-lib-shut]:not([data-layout]):not(.phone):not(.armed) { --lib-w: calc(3
 body.phone { --gap-plate: var(--space-4); }
 body.phone :is(.tk-mode, .tk-tabs) { padding: 1px; }
 .tk-mode button + button { border-left: 0; }
-/* where the brand has stepped down the build's number stands alone under the year, with no ground of its own */
-.top:is([data-brand="short"], [data-brand="cut"]) .build-chip { background: none; }
 /* the "?" among the Map's tools is as wide as it is high */
 .map-tools .help-btn { width: 30px; }
 /* a planting waiting for a bed keeps its picture of 40 in the library's To place list */
 .lib-row.wait-row > .thumb { width: 40px !important; height: 40px !important; }
 
-/* on a short window (a laptop of 860 or less) the header and the card tighten cleanly so a crop's card shows its last row above its bar */
+/* on a short window (a laptop of 860 or less) the page and the card tighten cleanly so a crop's card shows its last row above its bar */
 @media (max-height: 860px) {
   :root { --page-top: var(--space-12); }
-  .top { margin-top: var(--space-4); }
   .view-seeds, .view-trays, .view-harvest, .view-succession { margin-top: var(--space-4); }
 
 }
@@ -4641,10 +4484,8 @@ body.phone .view-sow .wf-block { background: var(--raised); border-top: 0; borde
 /* Season ribbon: keep the date marker inside the track so it clears controls above and the plate's top edge */
 .season-cursor { top: 2px; }
 .season-cursor::after { top: -2px; }
-/* Tablet portrait (701-960px): keep header tabs cleanly scrollable, wrap map tools clear of the scale bar, and stack the season ribbon so Dec stays visible */
+/* Tablet portrait (701-960px): wrap map tools clear of the scale bar, and stack the season ribbon so Dec stays visible */
 @media (min-width: 701px) and (max-width: 960px) {
-  .top .views { scrollbar-width: none; }
-  .top .views button { padding-inline: var(--space-8); }
   body:is([data-view="map"], [data-view="timeline"]):not([data-lib-shut]) { --lib-w: 204px; }
   .map-tools { flex-wrap: wrap; justify-content: flex-end; max-width: calc(100% - 136px); }
   .season { grid-template-columns: minmax(0, 1fr); row-gap: var(--space-4); }
@@ -4665,7 +4506,7 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
    (a tray is dark plastic whatever the page's ground). */
 .tm { display: grid; gap: var(--space-16); min-width: 0; }
 .tm:empty { display: none; }
-.tm-tray, .tm-ready { min-width: 0; padding: var(--space-16); border-radius: var(--corner-12); background: var(--look-ground, #eff1ee); }
+.tm-tray, .tm-ready { min-width: 0; padding: var(--space-16); border-radius: var(--corner-12); background: var(--look-ground, #e4ebe7); }
 .tm h3 { margin: 0; font-size: var(--type-18); font-weight: 600; line-height: 1.3; }
 .tm-detail { font-size: var(--type-13); color: var(--muted); line-height: 1.4; font-variant-numeric: tabular-nums; }
 .tm-tray-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-4) var(--space-12); }
@@ -5066,7 +4907,7 @@ button.tm-mini:hover, button.tm-mini:focus-visible { background: var(--surface);
 .cd .cd-f:hover { background-color: var(--track); }
 .cd .cd-f:focus { outline: 2px solid var(--flag); outline-offset: -2px; background-color: var(--raised); color: var(--ink); }
 .cd .cd-f::placeholder { color: var(--muted); font-weight: 400; opacity: 1; }
-.cd select.cd-f { width: auto; max-width: 208px; field-sizing: content; appearance: none; cursor: pointer; text-align: right; text-align-last: right; padding-right: var(--space-32); margin-right: 0; white-space: nowrap; background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M1 1l3 3 3-3' fill='none' stroke='%23647069' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 6px center; }
+.cd select.cd-f { width: auto; max-width: 208px; field-sizing: content; appearance: none; cursor: pointer; text-align: right; text-align-last: right; padding-right: var(--space-32); margin-right: 0; white-space: nowrap; background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M1 1l3 3 3-3' fill='none' stroke='%2352645a' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 6px center; }
 .cd select.cd-f:hover { background-color: var(--track); }
 .cd select.cd-f option, .cd select.cd-f optgroup { font: 400 var(--type-13)/1.3 var(--body); letter-spacing: 0; text-align: left; }
 .cd :is(.cd-l, .cd-vd, .cd-sum, .cd-sl, .cd-fv, .typed .cd-n:not(.c-space)) :is(input, select).cd-f:not(:focus, :hover) { background-color: var(--tint); }
@@ -5081,7 +4922,7 @@ button.tm-mini:hover, button.tm-mini:focus-visible { background: var(--surface);
 .cd .c-unit .cd-u { margin-left: 0; width: auto; font-size: var(--type-13); }
 .cd .c-unit select.cd-f { max-width: 100%; margin-left: calc(var(--space-4) * -1); padding-left: var(--space-4); text-align: left; text-align-last: left; font-size: var(--type-13); background-image: none; }
 .cd-r:hover .c-unit select.cd-f,
-.cd .c-unit select.cd-f:is(:hover, :focus, :focus-visible) { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M1 1l3 3 3-3' fill='none' stroke='%23647069' stroke-width='1.5'/%3E%3C/svg%3E"); }
+.cd .c-unit select.cd-f:is(:hover, :focus, :focus-visible) { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M1 1l3 3 3-3' fill='none' stroke='%2352645a' stroke-width='1.5'/%3E%3C/svg%3E"); }
 
 /* a crop sold by more than one unit: a line to each, in the same row. Where there is no room for the units' column, each price says its own */
 .cd .cd-of { display: flex; justify-content: flex-end; align-items: center; gap: var(--space-4); height: 24px; }
@@ -5630,7 +5471,7 @@ label.cd-l:has(select) { cursor: pointer; }
   .cd select.cd-more-places::picker-icon { display: none; }
   .cd-newp select { display: inline-flex; align-items: center; gap: var(--space-8); padding: 0 var(--space-8); white-space: nowrap; background-image: none !important; }
   .cd select.cd-f::picker-icon,
-  .cd-newp select::picker-icon { content: ""; width: 12px; height: 12px; flex: none; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%23647069' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 12px no-repeat; }
+  .cd-newp select::picker-icon { content: ""; width: 12px; height: 12px; flex: none; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%2352645a' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 12px no-repeat; }
   .cd .c-unit select.cd-f::picker-icon { opacity: 0; transition: opacity var(--speed-press) var(--ease); }
   .cd-r:hover .c-unit select.cd-f::picker-icon,
   .cd .c-unit select.cd-f:is(:hover, :focus, :focus-visible, :open)::picker-icon { opacity: 1; }
@@ -6894,7 +6735,7 @@ body.phone .dv .btn, body.phone .dv-tank .btn, body.phone .dv-sheet .btn:not(.dv
 .fo button:active:not(:disabled){transform:scale(.97)}
 .fo button:disabled{opacity:.42;cursor:default}
 .fo button.big{min-height:48px;padding:0 var(--space-16)}
-.fo button.main{background:var(--ink);color:var(--raised);box-shadow:none}
+.fo button.main{background:var(--look-key);color:var(--raised);box-shadow:none}
 .fo button.red{color:var(--bad)}
 .fo button.quiet{background:none;box-shadow:none}
 .fo .grow{flex:1}
@@ -7076,7 +6917,7 @@ body[data-view="orders"] .view-orders { display: block; overflow: auto; backgrou
 body.phone:is([data-view="sow"],[data-view="orders"]) .stage:has(.order-switch:not([hidden])) { grid-template-rows: auto minmax(0,1fr); }
 body.phone:is([data-view="sow"],[data-view="orders"]) .stage .order-switch:not([hidden]) { display: grid; grid-template-columns: 1fr 1fr; margin: var(--space-4) var(--space-8); }
 .stage .order-switch button { min-height: var(--control-phone); font-size: var(--type-15); }
-:is(.order-switch,.views) [data-pending]::after { content: attr(data-pending); display: inline-block; margin-left: var(--space-4); padding: 0 var(--space-8); border-radius: var(--corner-pill); color: var(--raised); background: var(--ink); font-size: var(--type-13); }
+.order-switch [data-pending]::after { content: attr(data-pending); display: inline-block; margin-left: var(--space-4); padding: 0 var(--space-8); border-radius: var(--corner-pill); color: var(--raised); background: var(--ink); font-size: var(--type-13); }
 @media (max-width: 720px) {
   .view-orders > .fo { padding: 0 var(--space-12) calc(var(--space-24) + env(safe-area-inset-bottom)); }
 }
@@ -7431,7 +7272,7 @@ dialog.walk-view.walk-mode-page > .walk-error {
   transition: background var(--speed-press) var(--ease);
 }
 .w-k { height: var(--w-ans); }
-.w-go { background: var(--ink); color: var(--raised); box-shadow: none; font-size: var(--type-18); line-height: 24px; }
+.w-go { background: var(--look-key); color: var(--raised); box-shadow: none; font-size: var(--type-18); line-height: 24px; }
 .w-walk .w-k:disabled { background: #cfd8d2; color: var(--ink-2); cursor: default; }
 .w-ex button { min-height: var(--w-row); background: none; }
 .w-an { display: grid; gap: var(--space-12); flex: none; }
@@ -8234,34 +8075,12 @@ body.phone .mc-scale-cancel { min-height: var(--control-phone); }
   .mc-close, .mc-scale-trigger, .mc-range-seg .mc-range-btn, .mc-todo-item { transition: none; }
 }
 
-/* Scout shares the height and type of a view button in the header.
-   Opened, Scout is one floating card (full screen on a phone), built on DESIGN.md's scale. */
-#priver, #priver button {
-  display: flex; align-items: center; justify-content: center;
-}
-#priver {
-  flex: none; border-radius: var(--corner-pill); background: var(--track);
-  box-shadow: inset 0 0 0 1px var(--line-soft); color: var(--good);
-  font-size: var(--type-13); height: calc(1.4em + 2 * var(--space-4));
-}
-#priver button {
-  height: 100%; border: 0; background: transparent; color: inherit;
-  padding: 0; border-radius: var(--corner-pill); gap: var(--space-4); font-weight: 600;
-}
-#priver #pmark { padding-inline: var(--space-8); }
-#priver #pvoice { width: var(--control-in); }
-#priver #pvoice::before { content: ""; height: 55%; width: 1px; background: var(--line); margin-left: calc(-1 * var(--space-4)); }
-#priver svg { width: var(--type-18); height: var(--type-18); }
-#pvoice svg {
-  width: var(--type-15); stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
-}
-#priver button:hover { background: var(--track); }
-#pmark.scout-hot svg { border-radius: var(--corner-pill); box-shadow: 0 0 0 2px var(--flag); }
+/* Scout, her key being in the bar (css/parts.css). Opened, she is one floating card (full screen on a phone), built on DESIGN.md's scale. */
 
 #pocket {
-  position: fixed; z-index: 60; right: var(--space-12); top: 74px;
+  position: fixed; z-index: 60; right: var(--space-12); top: 80px;
   width: min(384px, calc(100vw - 2 * var(--space-12)));
-  max-height: calc(100dvh - 86px);
+  max-height: calc(100dvh - 92px);
   display: flex; flex-direction: column;
 }
 #pocket.scout-beside { right: 408px; }
@@ -8426,14 +8245,8 @@ body.phone .mc-scale-cancel { min-height: var(--control-phone); }
   width: var(--type-18); height: var(--type-18); stroke: currentColor; fill: none;
   stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
 }
-#psend { background: var(--ink); color: var(--raised); }
+#psend { background: var(--look-key); color: var(--raised); }
 #pmic[aria-pressed="true"] { background: var(--flag-deep); color: var(--flag-ink); }
-
-@media (max-width: 1320px) { body:not(.phone) #pmark span { display: none; } }
-@media (max-width: 400px) { #pmark span { display: none; } }
-body.phone #priver button, body.phone #priver #pvoice {
-  min-width: var(--control-phone); height: var(--control-phone);
-}
 @media (max-width: 700px) {
   #pocket, #pocket.scout-beside { inset: 0; top: 0; right: 0; bottom: 0; left: 0; width: auto; max-height: none; z-index: 95; }
   #pcard { height: 100%; max-height: none; border-radius: 0; box-shadow: none; }
@@ -8445,11 +8258,11 @@ body.phone #priver button, body.phone #priver #pvoice {
   .sc-was { min-height: var(--control-phone); }
   #pcard .btn, #pcard .btn.small { min-height: var(--control-phone); }
 }
-@media print { #priver, #pocket { display: none; } }
+@media print { #pocket { display: none; } }
 
 /* Scout goes through the day's jobs (js/scoutguide.js, #1259): her bar as drawn in docs/design/library/scout-guide-2/. On a phone it
    stands along the bottom; on a computer it is the card where Scout's panel opens. */
-#pguide { position: fixed; z-index: 60; right: var(--space-12); top: 74px; width: min(420px, calc(100vw - 2 * var(--space-12))); font-family: var(--body); color: var(--ink); }
+#pguide { position: fixed; z-index: 60; right: var(--space-12); top: 80px; width: min(420px, calc(100vw - 2 * var(--space-12))); font-family: var(--body); color: var(--ink); }
 .sg-card, .sg-wait { background: var(--raised); border-radius: var(--corner-20); box-shadow: 0 14px 44px rgba(19, 36, 28, 0.28), 0 0 0 1px var(--line); }
 .sg-card { display: flex; flex-direction: column; gap: var(--space-16); padding: var(--space-16); outline: 0; }
 .sg-card[hidden], .sg-wait[hidden], .sg-key[hidden], .sg-heard[hidden], .sg-pause[hidden] { display: none; }
@@ -8540,33 +8353,6 @@ body.phone #priver button, body.phone #priver #pvoice {
   .sg-ring circle { transition: none; }
 }
 @media print { #pguide, .sg-line, .sg-go { display: none; } }
-#wkFull svg { display: none; }
-body.phone .save-menu { min-width: calc(2 * var(--control-phone)); }
-@media (max-width: 530px) {
-  body.phone #wkFull span, body.phone #pmark span { display: none; }
-  body.phone #wkFull { width: var(--control-phone); min-width: var(--control-phone); }
-  body.phone #wkFull svg { display: block; margin: auto; }
-}
-@media (max-width: 455px) {
-  body.phone #pvoice { display: none; }
-}
-@media (max-width: 408px) {
-  body.phone #settleBadge { width: var(--control-phone); min-width: var(--control-phone); overflow: hidden; justify-content: flex-end; text-indent: -100vw; }
-  body.phone #settleBadge b { text-indent: 0; margin: auto; }
-}
-@media (max-width: 1340px) {
-  body:not(.phone) .top[data-tight] #settleBadge { overflow: hidden; text-indent: -100vw; width: var(--control); justify-content: flex-end; }
-  body:not(.phone) .top[data-tight] #settleBadge b { margin: auto; text-indent: 0; }
-}
-/* Leave the farm name intact before shortening it to make room for Scout.
-   At tight widths the microphone stays available inside the field. */
-@media (min-width: 1500px) and (max-width: 1850px) {
-  .top:not([data-brand]) .views button { padding-inline: var(--space-8); }
-}
-@media (max-width: 1340px) {
-  body:not(.phone) .top[data-brand="short"] .views button { padding-inline: var(--space-4); }
-  body:not(.phone) .top[data-tight] #pvoice { display: none; }
-}
 
 /* ── The crop card (#1123, design round 10): what it comes to, its year, its bed, and Scout. Two pictures on one kind of plate,
    the page's grey with the bed white on it, each with one line of four figures; everything else is asked for ── */
@@ -8696,7 +8482,7 @@ button.gc-cell { cursor: pointer; } button.gc-cell:hover { background: var(--pap
 .gc-tell:hover { color: var(--ink) !important; }
 .gc-act, .gc-keep, .gc-add { flex: none; height: 32px; padding: 0 var(--space-12); border: 0; border-radius: var(--corner-8); font: 600 var(--type-13)/1 var(--body); white-space: nowrap; }
 .gc-act { background: #fff; box-shadow: 0 0 0 1px var(--line); } .gc-act:hover { box-shadow: 0 0 0 2px var(--ink); }
-.gc-keep, .gc-add { background: var(--ink); color: #fff !important; }
+.gc-keep, .gc-add { background: var(--look-key); color: #fff !important; }
 .gc-back { flex: none; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--corner-pill); background: none; color: var(--muted) !important; font-size: var(--type-18); }
 .gc-back:hover { background: #fff; color: var(--ink) !important; } .gc-back svg { width: 18px; height: 18px; }
 .gc-scout input { flex: 1; min-width: 0; height: 36px; padding: 0 var(--space-12); border: 0; border-radius: var(--corner-pill); background: #fff; box-shadow: 0 0 0 2px var(--flag); color: var(--ink); font: 500 var(--type-13) var(--body); outline: 0; }

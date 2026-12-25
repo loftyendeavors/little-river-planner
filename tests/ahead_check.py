@@ -8,6 +8,8 @@ and checks what the page shows against what the engine works out in that same pa
 """
 import csv, http.server, json, os, socketserver, sys, threading, functools, pathlib
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import go
 SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 
 target, shots = sys.argv[1], sys.argv[2]
@@ -48,7 +50,7 @@ with sync_playwright() as pw:
     check('the plan opens', n0 > 100, n0)
 
     # ── Harvest ──
-    page.click('[data-view-btn="harvest"]')
+    go(page, 'harvest')
     page.wait_for_selector('#hvTable')
     page.evaluate("LRFApp.setDate(new Date(LRFApp.planYear(), 6, 14))")
     page.wait_for_timeout(150)
@@ -130,7 +132,7 @@ with sync_playwright() as pw:
     check('eight views, Water and Climate: Successions between the Timeline and the Forecast, and no page of its own for planning ahead', [v for v in views if v not in ('water', 'climate')] == ['map', 'timeline', 'succession', 'harvest', 'sow', 'trays', 'seeds', 'assume'] and page.query_selector('#aheadView') is None, views)
 
     # ── an opening, from the timeline ──
-    page.click('[data-view-btn="timeline"]')
+    go(page, 'timeline')
     page.wait_for_selector('.tl-open')
     marks = page.eval_on_selector_all('.tl-open', 'els => els.length')
     whole = page.evaluate("LRFSuccession.openings(LRFApp.state.engine, { empty: true }).filter(o => o.whole).length")
@@ -196,7 +198,7 @@ with sync_playwright() as pw:
     check('the openings can be hidden on the timeline', page.eval_on_selector_all('.tl-open', 'els => els.length') == 0 and page.get_attribute('#tlOpenToggle', 'aria-pressed') == 'false')
     page.click('#tlOpenToggle')
     # ── and from a bed's panel, on the map ──
-    page.click('[data-view-btn="map"]')
+    go(page, 'map')
     page.evaluate("LRFApp.select({ type: 'bed', id: LRFSuccession.openings(LRFApp.state.engine)[0].bed.id })")
     page.wait_for_selector('#bedOpenings .p-open')
     check('a bed’s panel lists its openings', page.eval_on_selector_all('#bedOpenings .p-open', 'els => els.length') >= 1)
@@ -365,16 +367,16 @@ with sync_playwright() as pw:
     # narrower, and wider again
     for (w, hgt, name) in [(1280, 720, '1280'), (1480, 900, '1480')]:
         page.set_viewport_size({'width': w, 'height': hgt})
-        page.click('[data-view-btn="harvest"]'); page.wait_for_timeout(200)
+        go(page, 'harvest'); page.wait_for_timeout(200)
         page.screenshot(path=os.path.join(shots, 'harvest-%s.png' % name))
-        page.click('[data-view-btn="timeline"]'); page.wait_for_timeout(250)
+        go(page, 'timeline'); page.wait_for_timeout(250)
         page.evaluate("""() => { const S = LRFSuccession, eng = LRFApp.state.engine, o = S.openings(eng).find(o => o.whole && S.fits(eng, o).length); LRFApp.select({ type: 'opening', id: o.id, bedId: o.bed.id }); document.querySelector('#ahFits .ah-fit').click(); }""")
         page.wait_for_timeout(200)
         page.screenshot(path=os.path.join(shots, 'opening-%s.png' % name))
         wide = page.evaluate("(() => { const p = document.getElementById('inspectorBody'); return p.scrollWidth > p.clientWidth + 1; })()")
         check('the opening’s panel fits at %s' % name, not wide)
         page.evaluate("LRFApp.select(null)")
-        overflow = page.evaluate("document.querySelector('.top').scrollWidth > document.querySelector('.top').clientWidth + 1")
+        overflow = page.evaluate("document.querySelector('.np-bar').scrollWidth > document.querySelector('.np-bar').clientWidth + 1")
         check('the header fits at %s' % name, not overflow)
     check('no script errors', not errors, errors[:4])
     browser.close()

@@ -102,7 +102,7 @@ with sync_playwright() as pw:
     # the page's own surface, or in the look of Dec 11 its neutral track (the ink at a few per cent), never a coloured panel
     check("the button is the page's own surface or its neutral track, never a coloured panel; its count alone is orange; its tooltip says what is counted", (st["bg"] == st["raised"] or st["bg"].startswith("rgba(19, 36, 28, 0.0")) and st["bg"] != st["soft"] and st["nBg"] == st["orange"] and "booked twice" in st["title"] and "can wait" in st["title"], st)
 
-    head = js("const y = $('seasonYear').getBoundingClientRect(), n = document.querySelector('nav.views').getBoundingClientRect(), t = document.querySelector('header.top'); return { year: Math.round(y.right), tabs: Math.round(n.left), side: t.scrollWidth > t.clientWidth + 1, high: Math.round(t.getBoundingClientRect().height) }")
+    head = js("const y = $('seasonYear').getBoundingClientRect(), n = document.querySelector('nav.np-words').getBoundingClientRect(), t = document.querySelector('header.np-bar'); return { year: Math.round(y.right), tabs: Math.round(n.left), side: t.scrollWidth > t.clientWidth + 1, high: Math.round(t.getBoundingClientRect().height) }")
     # how wide the button is just over and just under 1340: read at both, whatever typeface the page was given, so that the rule is
     # held where a system typeface happens to leave room at 1280 without it
     widths = []
@@ -257,7 +257,7 @@ with sync_playwright() as pw:
 
     # ══ on a phone, Loose ends is in the header and opens as a sheet (#449) ══
     page.set_viewport_size({"width": 390, "height": 800}); wait(700)
-    phone = js("""const b = $('settleBadge'), br = b.getBoundingClientRect(), top = document.querySelector('header.top').getBoundingClientRect();
+    phone = js("""const b = $('settleBadge'), br = b.getBoundingClientRect(), top = document.querySelector('header.np-bar').getBoundingClientRect();
       return { phone: document.body.classList.contains('phone'), badge: drawn(b), text: b.textContent, high: Math.round(br.height),
         topHigh: Math.round(top.height), side: document.documentElement.scrollWidth > innerWidth + 1, list: !!$('looseList') };""")
     check("on a phone Loose ends is in the header with its count, 44 high, on one line with nothing running off sideways",
