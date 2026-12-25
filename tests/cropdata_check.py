@@ -74,6 +74,21 @@ def main():
         page.click('[data-view-btn="assume"]')
         settle()
         ids = page.evaluate("() => LRFCropView.crops().list.map(m => m.id)")
+        # the page opens as a list alone; a press on a line slides the sheet out, and × or a second press on the line puts it away
+        first = page.locator('#cdList .cd-name').first
+        shut0 = page.locator('#cdSheet').is_hidden()
+        ways, sheet = [], "document.querySelector('#cdSheet')"
+        for away in ('×', 'the line again'):
+            first.click()
+            try:
+                page.wait_for_function(f"() => !{sheet}.hidden && {sheet}.querySelector('h2') && !{sheet}.getAnimations().length")
+                page.click('#cdSheet [data-hook="cd-close"]') if away == '×' else first.click()
+                page.wait_for_function(f"() => {sheet}.hidden && LRFCropView.state.cur === null")
+            except Exception as error:
+                ways.append(f'{away}: {error}'[:120])
+        check('Crop data opens as one list; a press on a crop brings its sheet, and × or a second press puts it away', shut0 and not ways, [shut0, ways])
+        page.evaluate('id => LRFCropView.open(id)', ids[0])
+        page.wait_for_function(f"() => !{sheet}.getAnimations().length")
         wide = []
         for cid in ids + ['farm']:
             page.evaluate('id => LRFCropView.open(id)', cid)
@@ -693,6 +708,123 @@ def main():
         check('kind chips toggle without a second All chip, and pressing the active kind again shows every kind (#736)',
               len(chips0) == 3 and all(k != 'all' and p == 'false' for k, p in chips0) and veg_pressed == 'true' and 0 < veg_rows < all_rows and veg_off == 'false' and back_rows == all_rows,
               [chips0, all_rows, veg_pressed, veg_rows, veg_off, back_rows])
+        # #1236: returning to Crop data keeps scroll and picked crop, clears the answer banner on leave,
+        # and editing the plan on another page updates Crop data immediately (never a stale figure)
+        keep_pick = page.evaluate("""() => {
+          LRFApp.setView('assume');
+          const m = LRFCropView.crops().list.find(x => x.worth > 0 && !x.hc.micro && !x.cover && !x.lines.length);
+          if (!m) return null;
+          LRFCropView.open(m.id);
+          return { id: m.id, price: LRFApp.state.engine.harvestFor(m.id).price.value || 1 };
+        }""")
+        keep_res = None
+        if keep_pick:
+            settle()
+            price_box = page.query_selector(f'#cdSheet [data-key="sheet|{keep_pick["id"]}|price"]')
+            if price_box:
+                price_box.click()
+                price_box.fill(f'{keep_pick["price"] + 0.41:.2f}')
+                price_box.press('Enter')
+                settle()
+            keep_res = page.evaluate("""async (id) => {
+              const hadBanner = !!document.querySelector('[data-hook="cd-said"]');
+              const ls = document.querySelector('#cdList .cd-scroll'), si = document.querySelector('#cdSheet .cd-in');
+              const wantList = ls ? Math.min(220, Math.max(0, ls.scrollHeight - ls.clientHeight)) : 0;
+              const wantSheet = si ? Math.min(180, Math.max(0, si.scrollHeight - si.clientHeight)) : 0;
+              if (ls) ls.scrollTop = wantList;
+              if (si) si.scrollTop = wantSheet;
+              await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+              const listBefore = ls ? ls.scrollTop : 0, sheetBefore = si ? si.scrollTop : 0;
+              LRFApp.setView('sow');
+              await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+              LRFApp.setView('assume');
+              await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+              const ls2 = document.querySelector('#cdList .cd-scroll'), si2 = document.querySelector('#cdSheet .cd-in');
+              const sheetMaxAfter = si2 ? Math.max(0, si2.scrollHeight - si2.clientHeight) : 0;
+              const bannerAfter = !!document.querySelector('[data-hook="cd-said"]');
+              const listAfter = ls2 ? ls2.scrollTop : -1;
+              const sheetAfter = si2 ? si2.scrollTop : -1;
+              // Second clean return with no banner: sheet scroll stays exact without clamping
+              const sheetBefore2 = si2 ? si2.scrollTop : 0;
+              LRFApp.setView('sow');
+              await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+              LRFApp.setView('assume');
+              await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+              const si3 = document.querySelector('#cdSheet .cd-in');
+              const sheetAfter2 = si3 ? si3.scrollTop : -1;
+              const out = {
+                id, cur: LRFCropView.state.cur,
+                lit: !!document.querySelector(`#cdList [data-crop="${CSS.escape(id)}"].on`),
+                hadBanner, bannerAfter,
+                listBefore, listAfter,
+                sheetBefore, sheetMaxAfter, sheetAfter,
+                sheetBefore2, sheetAfter2
+              };
+              LRFApp.undo({ quiet: true });
+              await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+              return out;
+            }""", keep_pick['id'])
+        check('returning to Crop data keeps scroll place and picked crop, and clears the answer banner (#1236)',
+              bool(keep_res) and keep_res['cur'] == keep_res['id'] and keep_res['lit']
+              and keep_res['hadBanner'] and not keep_res['bannerAfter']
+              and keep_res['listBefore'] > 40 and abs(keep_res['listAfter'] - keep_res['listBefore']) <= 2
+              and (keep_res['sheetBefore'] == 0 or abs(keep_res['sheetAfter'] - min(keep_res['sheetBefore'], keep_res['sheetMaxAfter'])) <= 2)
+              and (keep_res['sheetBefore2'] == 0 or abs(keep_res['sheetAfter2'] - keep_res['sheetBefore2']) <= 2),
+              keep_res)
+
+        fresh_res = page.evaluate("""async () => {
+          LRFApp.setView('assume');
+          const eng0 = LRFApp.state.engine;
+          const m0 = LRFCropView.crops().list.find(m => m.worth > 0 && !m.hc.micro && !m.cover && !m.lines.length);
+          if (!m0) return null;
+          LRFCropView.open(m0.id);
+          await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+          const readShown = id => {
+            const row = document.querySelector(`#cdList [data-crop="${CSS.escape(id)}"]`);
+            const inp = row && row.querySelector('.c-price input.cd-f');
+            const rev = row && row.querySelector('.c-rev');
+            const sheetPrice = document.querySelector(`#cdSheet [data-key="sheet|${CSS.escape(id)}|price"]`);
+            const sheetRev = document.querySelector('#cdSheet .cd-figs b');
+            return {
+              price: inp ? inp.value : null,
+              sheetPrice: sheetPrice ? sheetPrice.value : null,
+              rev: rev ? rev.textContent.trim() : null,
+              sheetRev: sheetRev ? sheetRev.textContent.trim() : null
+            };
+          };
+          const before = readShown(m0.id);
+          const curPrice = eng0.harvestFor(m0.id).price.value || 1;
+          const nextPrice = +(curPrice + 1.25).toFixed(2);
+          // Edit the plan while on another page (Map), then open Crop data
+          LRFApp.setView('map');
+          await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+          const ok = await LRFApp.setSell(m0.id, { price: nextPrice, looked: true }, 'freshness price', { still: true });
+          await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+          LRFApp.setView('assume');
+          await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+          const after = readShown(m0.id);
+          const expectedRev = LRFUI.dollars(LRFCropView.crops().get(m0.id).worth);
+          const expectedPrice = `$${nextPrice.toFixed(2)}`;
+          // Undo while on Map, then open Crop data again
+          LRFApp.setView('map');
+          await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+          if (ok) LRFApp.undo({ quiet: true });
+          await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+          LRFApp.setView('assume');
+          await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+          const back = readShown(m0.id);
+          return { ok, before, after, back, expectedPrice, expectedRev };
+        }""")
+        check('editing a crop figure on another page updates Crop data when opened, and Undo on another page restores it (#1236)',
+              bool(fresh_res) and fresh_res['ok']
+              and fresh_res['after']['price'] == fresh_res['expectedPrice']
+              and fresh_res['after']['sheetPrice'] == fresh_res['expectedPrice']
+              and fresh_res['after']['rev'] == fresh_res['expectedRev']
+              and fresh_res['after']['sheetRev'] == fresh_res['expectedRev']
+              and fresh_res['after']['rev'] != fresh_res['before']['rev']
+              and fresh_res['back'] == fresh_res['before'],
+              fresh_res)
+
         check('no script stopped', not errors, errors[:3])
         open_crop('Tomato')
         page.screenshot(path=str(shots / f'cropdata-{WIDTH}.png'))
