@@ -403,6 +403,87 @@ def run(browser, width):
         ask(q)
         check("no confirm for " + q, not confirm.count(), body.inner_text())
 
+    # #1348: whole-word trailing garden suffixes, ambiguous asks naming gardens, full name wins, and varieties/crops untouched.
+    g1348 = ev("""() => {
+      const A = LRFApp, R = LRFRiverActions, plan = A.state.plan;
+      const origGardens = plan.gardens.map(g => ({ ...g }));
+      const origVarieties = plan.varieties.slice();
+      const origEng = A.state.engine;
+      const rename = { 'House A': 'Production House A', 'House B': 'Production House B', 'North Field': 'Front Field North', 'South Field': 'Front Field South', 'Kitchen Garden': 'Hill Garden' };
+      const rebuild = (gardens, varieties = origVarieties) => {
+        plan.gardens = gardens;
+        plan.varieties = varieties;
+        A.state.engine = LRFEngine.create(plan, LRFLibrary);
+      };
+      const tryQ = q => {
+        const d = R.parse(q);
+        return d && !d.reject ? { d, p: R.plan(d, null) } : { d, p: { heading: 'REJECT', hint: d && d.reject } };
+      };
+      try {
+        // Rename gardens to match the owner's farm names and leave Shade House inactive so only Production House A & B hold "House"
+        const baseGardens = origGardens.map(g => rename[g.name] ? { ...g, name: rename[g.name] } : g.name === 'Shade House' ? { ...g, active: false } : { ...g });
+        const withVars = [...origVarieties, { id: 'v_north_star_1348', cropId: 'tomato', name: 'North Star', active: true }, { id: 'v_red_house_1348', cropId: 'tomato', name: 'Red House', active: true }];
+        rebuild(baseGardens, withVars);
+        const houseA = tryQ('I picked 8.5 pounds of tomatoes in House A, bed two');
+        const theHouse = tryQ('I picked 8.5 pounds of tomatoes in the house');
+        const theHouseBed = tryQ('I picked 8.5 pounds of tomatoes in the house, bed two');
+        const houseFollow = theHouseBed.p.choices ? R.revise(theHouseBed.d, 'House A', theHouseBed.p) : null;
+        const houseDone = houseFollow ? R.plan(houseFollow, null) : null;
+        const northOne = tryQ('I transplanted Juniper Rose in North');
+        const houseB = tryQ('I picked 8.5 pounds of tomatoes in Production House B');
+        const houseC = tryQ('I picked 8.5 pounds of tomatoes in House C');
+        const houseCBed = tryQ('I picked 8.5 pounds of tomatoes in House C, bed two');
+        const emberField = tryQ('I picked 8.5 pounds of Ember Field');
+        const northStar = tryQ('I picked 8.5 pounds of North Star');
+        const redHouse = tryQ('I picked 8.5 pounds of Red House');
+        const northStarInHouseA = tryQ('I picked 8.5 pounds of Ember Field in House A, bed two');
+        // Second garden ending in North -> asks which, naming both
+        rebuild([...baseGardens, { id: 'g_glass_north_1348', name: 'Glass GH Garden North', type: 'greenhouse', active: true }], withVars);
+        const northTwo = tryQ('I picked 8.5 pounds of tomatoes in North');
+        // Full name "North" wins over short name of "Front Field North"
+        rebuild([...baseGardens, { id: 'g_exact_north_1348', name: 'North', type: 'field', active: true }], withVars);
+        const fullWins = tryQ('I picked 8.5 pounds of tomatoes in North');
+        const locRow = p => (p && p.rows && p.rows.find(r => r[0] === 'Location' || r[0] === 'Bed') || [])[1] || '';
+        return {
+          houseA: { heading: houseA.p.heading, loc: locRow(houseA.p), apply: !!houseA.p.apply },
+          theHouse: { heading: theHouse.p.heading, choices: (theHouse.p.choices || []).map(c => c.label), apply: !!theHouse.p.apply },
+          houseDone: { heading: houseDone && houseDone.heading, loc: locRow(houseDone), apply: !!(houseDone && houseDone.apply) },
+          northOne: { heading: northOne.p.heading, loc: locRow(northOne.p), apply: !!northOne.p.apply },
+          northTwo: { heading: northTwo.p.heading, choices: (northTwo.p.choices || []).map(c => c.label), apply: !!northTwo.p.apply },
+          houseB: { heading: houseB.p.heading, hint: houseB.p.hint, apply: !!houseB.p.apply },
+          houseC: { heading: houseC.p.heading, hint: houseC.p.hint, apply: !!houseC.p.apply },
+          houseCBed: { heading: houseCBed.p.heading, hint: houseCBed.p.hint, apply: !!houseCBed.p.apply },
+          fullWins: { heading: fullWins.p.heading, hint: fullWins.p.hint, apply: !!fullWins.p.apply },
+          emberField: { heading: emberField.p.heading, loc: locRow(emberField.p), apply: !!emberField.p.apply },
+          northStar: { heading: northStar.p.heading, hint: northStar.p.hint, choices: (northStar.p.choices || []).map(c => c.label) },
+          redHouse: { heading: redHouse.p.heading, hint: redHouse.p.hint, choices: (redHouse.p.choices || []).map(c => c.label) },
+          northStarInHouseA: { heading: northStarInHouseA.p.heading, loc: locRow(northStarInHouseA.p), apply: !!northStarInHouseA.p.apply },
+        };
+      } finally {
+        plan.gardens = origGardens;
+        plan.varieties = origVarieties;
+        A.state.engine = origEng;
+      }
+    }""")
+    check("#1348: in House A, bed two resolves to Production House A bed 2 and names it in full",
+          g1348["houseA"]["apply"] and g1348["houseA"]["loc"] == "Production House A bed 2", g1348["houseA"])
+    check("#1348: in the house offers nothing and asks which, naming Production House A and Production House B",
+          not g1348["theHouse"]["apply"] and g1348["theHouse"]["heading"] == "Which garden?" and set(g1348["theHouse"]["choices"]) == {"Production House A", "Production House B"}, g1348["theHouse"])
+    check("#1348: replying House A to Which garden? resolves to Production House A bed 2",
+          g1348["houseDone"]["apply"] and g1348["houseDone"]["loc"] == "Production House A bed 2", g1348["houseDone"])
+    check("#1348: in North resolves to Front Field North when unique, and asks which when a second garden ends in North",
+          g1348["northOne"]["apply"] and "Front Field North bed 2" in g1348["northOne"]["loc"] and not g1348["northTwo"]["apply"] and g1348["northTwo"]["heading"] == "Which garden?" and set(g1348["northTwo"]["choices"]) == {"Front Field North", "Glass GH Garden North"},
+          [g1348["northOne"], g1348["northTwo"]])
+    check("#1348: full garden name Production House B and full name North over Front Field North both win",
+          not g1348["houseB"]["apply"] and "Tomato isn’t in the ground there" in (g1348["houseB"]["hint"] or "") and "Scout can’t record in North yet" in (g1348["fullWins"]["hint"] or ""),
+          [g1348["houseB"], g1348["fullWins"]])
+    check("#1348: in House C is rejected as no such garden, as before",
+          not g1348["houseC"]["apply"] and g1348["houseC"]["heading"] == "REJECT" and "house c" in (g1348["houseC"]["hint"] or "") and g1348["houseCBed"]["heading"] == "REJECT",
+          [g1348["houseC"], g1348["houseCBed"]])
+    check("#1348: a variety holding a garden word (Ember Field, North Star, Red House) is not taken as a place",
+          g1348["emberField"]["apply"] and g1348["emberField"]["loc"] == "Production House A bed 2" and g1348["northStarInHouseA"]["apply"] and g1348["northStarInHouseA"]["loc"] == "Production House A bed 2" and "North Star" in (g1348["northStar"]["hint"] or "") and not g1348["northStar"]["choices"] and "Red House" in (g1348["redHouse"]["hint"] or "") and not g1348["redHouse"]["choices"],
+          [g1348["emberField"], g1348["northStar"], g1348["redHouse"], g1348["northStarInHouseA"]])
+
     ask("Open Map")
     check("navigation opens the actual planner page", ev("LRFApp.state.view") == "map" and not page.is_visible("#pcard"))
     page.keyboard.press("Alt+k")
