@@ -118,7 +118,7 @@ NODE = [
  ("Mark all done after a tick packs the rest onto other rows (#1048)", "js/engine.js", "lines.size > 1 && !set.facts.some(f => f.day === day);", "lines.size > 1;"),
  ("the later of two phones' sowings keeps rows both recorded (#1048, #678)", "js/engine.js", "text(x.at || '~', y.at || '~')", "text(y.at || '~', x.at || '~')"),
  ("what is left for a later day fills up the earlier day's trays (#1048, #678)", "js/engine.js", "if (held.has(t) ? held.get(t) !== d : t < start) return false;", ""),
- ("a crop's hardening days changed between two ticks part the sown from the open (#1048 reading)", "js/engine.js", "renamed.set(key, keyOf(b));", "continue;"),
+ ("a crop's hardening days changed between two ticks part the sown from the open (#1048 reading)", "js/engine.js", "renamed.set(key, to);", "continue;"),
  ("rows kept for a line's other half push another variety out of its place (#1048)", "js/engine.js", "(!x.keptFor || (x.day === d && x.keptFor !== line))", "(!x.keptFor || x.day === d)"),
  ("the drawn trays of a set sown on two days are numbered day by day (#1048)", "js/traymap.js", "used + set.off, set.of));", "used + set.off));"),
  ("a kept shared group counts the empty trays before its rows as bench room (#791 reading)", "js/engine.js", "const trays = Math.max(extra.set ? 0 : Math.ceil(cells / tray.cells), touched.size);", "const trays = Math.max(extra.set ? 0 : Math.ceil(cells / tray.cells), touched.size ? Math.max(...touched) + 1 : 0);"),
@@ -179,6 +179,11 @@ NODE = [
  ("#1345: the engine's day overrides a caller's own today", "js/engine.js", "options && options.today !== undefined ? (isIsoDay(options.today) ? options.today : null) : givenToday", "givenToday || (isIsoDay(options.today) ? options.today : null)"),
  ("#1345: setToday refuses to clear a day once set", "js/engine.js", "const next = isIsoDay(day) ? day : null;", "const next = isIsoDay(day) ? day : givenToday;"),
  ("#1345: traySlotFor seals a backdated sowing against today instead of its recorded day", "js/engine.js", "const simToday = isIsoDay(options.today) && options.today > date ? options.today : date;", "const simToday = todayOpt && todayOpt > date ? todayOpt : date;"),
+ ("#1346: keptSets takes a renamed set's new name from the edited sown batch instead of the open batches", "js/engine.js", "let to = canOpen ? openTo : null;", "let to = null;"),
+ ("#1346: keptSets treats an edited sown batch's key as still open and leaves open varieties out of the kept set", "js/engine.js", "if (openNames.has(key)) continue;", "if (allNames.has(key)) continue;"),
+ ("#1346: keptSets merges two already-sown sets from separate benches into one", "js/engine.js", "const benchClash = (a, z, per) => isOut(a) !== isOut(z)", "const benchClash = (a, z, per) => false"),
+ ("#1346 reading: keptSets ignores a completed set's current name in allNames when hardening days return to an earlier value", "js/engine.js", "const live = peers.filter(k => allNames.has(k)).sort(byLatest)[0];", "const live = null;"),
+ ("#1346 reading: keptSets merges an unedited indoor set into an open outdoor set across benches", "js/engine.js", "return cropFlipped(from, to, b) && (!allNames.has(from) || s.more);", "return true;"),
 ]
 PAGE = [
  # #779: catching up never finishes work that is still to come (first, so that the check stops early on each)

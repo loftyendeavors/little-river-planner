@@ -52,28 +52,37 @@ module.exports = function lateSets(app, plan) {
     } finally {
       if (E.setToday) E.setToday(null);
     }
-    const list = window.LRFSowView.figures().list.filter(TM.inTrays), at = new Map(), lines = [];
+    const e = App.state.engine, list = window.LRFSowView.figures().list.filter(TM.inTrays), at = new Map(), lines = [];
     for (const l of list) {
       const g = l.group, by = g ? (g.trayOffset || 0) * g.tray.rows : 0;
-      const place = g ? { from: l.rowsFrom + by, to: l.rowsTo + by, per: g.tray.rows, space: g.set || g.id.replace(/(\|open)+$/, ''), kept: !!g.set } : null;
+      const rec = ((l.members[0].p.workflow || {}).history || []).filter(h => h.kind === 'sow').pop(), ts = rec && rec.traySlot;
+      const cropOut = !!(e.crop(l.members[0].p.cropId) || {}).raisedOutside;
+      const flipped = !!(ts && ts.more === true && typeof ts.cropOut === 'boolean' && ts.cropOut !== cropOut);
+      const space = g ? g.set || g.id.replace(/(\|open)+$/, '') : '', shape = g ? [g.tray.rows, g.tray.columns, g.tray.cells, g.medium].join(',') : '';
+      const place = g ? { from: l.rowsFrom + by, to: l.rowsTo + by, per: g.tray.rows, space, kept: !!g.set, shape, out: space.includes('"outside"'), flipped } : null;
       lines.push({ l, place, ids: l.members.map(m => m.p.id), day: l.doneOn });
       for (const m of l.members) at.set(m.p.id, place);
     }
     // each day's page of the tray map, and of the printed report, draws the lines listed under that day
     const pages = TM.days(list).map(d => list.filter(l => l.date === d)).map(some => ({ ...TM.dayTrays(some), need: TM.materials(some, null, 0) }));
-    const drawn = TM.dayTrays(list), need = TM.materials(list, null, 0), e = App.state.engine, latest = pl.plantings.map(p => sown(pl, p.id)).filter(Boolean).sort().pop();
+    const drawn = TM.dayTrays(list), need = TM.materials(list, null, 0), latest = pl.plantings.map(p => sown(pl, p.id)).filter(Boolean).sort().pop();
     return { at, lines, pages, all: pl.plantings.every(p => at.has(p.id)), counts: { drawn: drawn.trays.length, fill: need.trays + need.sheets, bench: !latest || latest <= now ? Math.round(pl.plantings.reduce((n, p) => n + (at.has(p.id) ? e.calc(p).trays : 0), 0) * 1e6) / 1e6 : null } };
   }
   const say = x => x ? `${Math.floor(x.from / x.per) + 1}:${x.from % x.per + 1}-${x.to - Math.floor(x.from / x.per) * x.per}` : 'own';
   const trays = x => { const out = []; for (let t = Math.floor(x.from / x.per); t <= Math.floor((x.to - 1) / x.per); t++) out.push(t); return out; };
   const meet = (x, y) => x && y && x.space === y.space && x.from < y.to && y.from < x.to;
+  const crossMeet = (a, b, openSpaces) => {
+    if (!a.place || !b.place || !a.day === !b.day) return false;
+    const o = a.day ? b.place : a.place, d = a.day ? a.place : b.place;
+    return d.kept && o.shape === d.shape && (o.out === d.out || (d.flipped && !openSpaces.has(d.space))) && o.from < d.to && d.from < o.to;
+  };
 
   /** What is wrong with a set as it reads, whatever came before. */
   function wrongNow(pl, view, edited = false) {
-    const bad = [], filled = new Map();
+    const bad = [], filled = new Map(), openSpaces = new Set(view.lines.filter(x => !x.day && x.place).map(x => x.place.space));
     view.lines.forEach((x, i) => {
       if (x.place && !(Number.isInteger(x.place.from) && x.place.from >= 0 && x.place.to > x.place.from)) bad.push(`${x.ids} is told rows that are not there: ${say(x.place)}`);
-      for (const y of view.lines.slice(i + 1)) if (meet(x.place, y.place)) {
+      for (const y of view.lines.slice(i + 1)) if (meet(x.place, y.place) || (edited && crossMeet(x, y, openSpaces))) {
         const halves = lineOf.get(x.ids[0]) === lineOf.get(y.ids[0]), over = Math.min(x.place.to, y.place.to) - Math.max(x.place.from, y.place.from);
         if (!(halves && over <= 1)) bad.push(`${x.ids} (${x.day || 'open'}) and ${y.ids} (${y.day || 'open'}) are both told ${say(x.place)} / ${say(y.place)}`);
       }
@@ -145,6 +154,8 @@ module.exports = function lateSets(app, plan) {
       if (kind === 5) return { plan: onOne({ raisedOutside: !p.raisedOutside }), what: `${p.id} changes bench`, forGood: sown(pl, p.id) ? all : [] };
       if (kind === 6) return { plan: onOne({ ft: 1 + rnd(40) }), what: `${p.id} changes size`, forGood: line };
       if (kind === 7 && pl.plantings.length > 2) return { plan: { ...pl, plantings: pl.plantings.filter(q => q !== p) }, what: `${p.id} is deleted`, forGood: line };
+      if (sown(pl, p.id) && !rnd(3)) return { plan: onOne({ date: plus(p.date, 1 + rnd(5)) }), what: `${p.id} moves its planting date`, forGood: line };
+      if (!rnd(3)) return { plan: onCrop({ raisedOutside: !crop.raisedOutside }), what: `${crop.id} changes Outdoor` };
       return { plan: onCrop({ hardenDays: rnd(12) }), what: `${crop.id} hardens off for other days` };
     }
     /** One device's step: the plan after it, or null when there was nothing to do; `bad` is filled with what broke. */
@@ -302,6 +313,77 @@ module.exports = function lateSets(app, plan) {
           if (places(into(pl, crop.tray), d1, ['p0098']) !== was) bad.push('back in its first tray, the first sowing is not where it was');
         } catch (error) { bad.push('it threw: ' + error.message); }
         held(`parsley given 72-cell trays after the first late tick, the rest ${how}: all are recorded, and nothing is sent to sown rows`, bad, seen);
+      }
+    }
+    const lettuce = setOf('p0006');
+    if (lettuce) {
+      const crop = eng.crop('lettuce_head'), mon = '2027-03-29', ids = ['p0006', 'p0005', 'p0086'];
+      const onOne = (pl, id, x) => ({ ...pl, plantings: pl.plantings.map(q => q.id === id ? { ...q, ...x } : q) });
+      const onCrop = (pl, x) => ({ ...pl, crops: [...(pl.crops || []).filter(c => c.id !== 'lettuce_head'), { ...crop, ...x }] });
+      const base = onOne(lettuce.plan, 'p0006', { ft: 14 }), sown1 = tick(base, ['p0006'], mon, []), said = places(sown1, mon, ids);
+      for (const [how, act] of [
+        ['its planting date and the crop\'s hardening days', pl => onCrop(onOne(pl, 'p0006', { date: plus(pl.plantings.find(q => q.id === 'p0006').date, 2) }), { hardenDays: 3 })],
+        ['its planting date and the crop\'s Outdoor', pl => onCrop(onOne(pl, 'p0006', { date: plus(pl.plantings.find(q => q.id === 'p0006').date, 2) }), { raisedOutside: true })],
+        ['its Under cover choice and the crop\'s hardening days', pl => onCrop(onOne(pl, 'p0006', { raisedOutside: true }), { hardenDays: 3 })],
+        ['its Under cover choice and the crop\'s Outdoor', pl => onCrop(onOne(pl, 'p0006', { raisedOutside: false }), { raisedOutside: true })]
+      ]) {
+        const bad = [], edited = act(sown1), view = read(edited, mon);
+        bad.push(...wrongNow(edited, view, true));
+        if (places(edited, mon, ids) !== said) bad.push(`expected ${said}, got ${places(edited, mon, ids)}`);
+        const allDone = ['p0005', 'p0086'].reduce((pl, id) => record(pl, [id], mon, at()), edited), end = read(allDone, mon);
+        bad.push(...wrongNow(allDone, end, true));
+        if (places(allDone, mon, ids) !== said || end.counts.drawn !== 3) bad.push(`after ticking the rest: ${places(allDone, mon, ids)}, drawn ${end.counts.drawn}`);
+        held(`#1346: rows 1 to 6 sown on Monday, then ${how} changed: the open varieties keep row 7 onward`, bad, [said, places(edited, mon, ids)]);
+      }
+      const badCycle = [];
+      let cyc = onCrop(base, { hardenDays: 5 });
+      cyc = record(cyc, ['p0006'], mon, at());
+      cyc = record(onCrop(cyc, { hardenDays: 7 }), ['p0005'], mon, at());
+      cyc = record(onCrop(cyc, { hardenDays: 3 }), ['p0086'], mon, at());
+      const backPlain = onCrop(cyc, { hardenDays: 7 });
+      const backEdited = onCrop(onOne(cyc, 'p0086', { date: plus(cyc.plantings.find(q => q.id === 'p0086').date, 2) }), { hardenDays: 7 });
+      for (const pl of [backPlain, backEdited]) {
+        const v = read(pl, mon);
+        badCycle.push(...wrongNow(pl, v, true));
+        if (places(pl, mon, ids) !== said || v.counts.drawn !== 3) badCycle.push(`got ${places(pl, mon, ids)}, drawn ${v.counts.drawn}`);
+      }
+      held('#1346 reading: hardening days changed 5 to 7 to 3 across ticks and back to 7 settle onto one 3-tray set without looping', badCycle, [said, places(backPlain, mon, ids), places(backEdited, mon, ids)]);
+    }
+    const cherry = setOf('p0066');
+    if (cherry) {
+      const vars = eng.varietiesOf('tomato_cherry').map(v => v.id), used = new Set(cherry.plan.plantings.map(p => p.varietyId));
+      const extra = vars.filter(id => !used.has(id));
+      if (extra.length >= 2) {
+        const [a, b] = cherry.plan.plantings, d1 = plus(cherry.due, 1);
+        const c = { ...a, id: 'p9001', varietyId: extra[0], variety: 'Out A', raisedOutside: true };
+        const d = { ...b, id: 'p9002', varietyId: extra[1], variety: 'Out B', raisedOutside: true };
+        const twoBench = { ...cherry.plan, plantings: [a, b, c, d] }, startOut = places(twoBench, d1, ['p9001', 'p9002']);
+        const stripMeta = pl => ({
+          ...pl,
+          plantings: pl.plantings.map(p => !p.workflow ? p : {
+            ...p,
+            workflow: { ...p.workflow, history: p.workflow.history.map(h => !h.traySlot ? h : { ...h, traySlot: (({ more, cropOut, ...rest }) => rest)(h.traySlot) }) }
+          })
+        });
+        for (const [how, make] of [
+          ['one after the other', () => record(record(twoBench, [a.id], d1, at()), [b.id], d1, at())],
+          ['marked done together', () => record(twoBench, [a.id, b.id], d1, at())],
+          ['ticked on two phones and joined', bad => join(twoBench, record(twoBench, [a.id], d1, at()), record(twoBench, [b.id], d1, at()), d1, bad)],
+          ['older records without set bench metadata', () => stripMeta(record(record(twoBench, [a.id], d1, at()), [b.id], d1, at()))]
+        ]) {
+          const bad = [], mid = make(bad), vMid = read(mid, d1);
+          bad.push(...wrongNow(mid, vMid, true));
+          const outRows = ['p9001', 'p9002'].map(id => say(vMid.at.get(id))).sort().join(', ');
+          if (outRows !== '1:1-6, 1:7-12' || places(mid, d1, ['p9001', 'p9002']) !== startOut || vMid.counts.drawn !== 4) {
+            bad.push(`open outdoor varieties moved: wanted ${startOut} (1:1-6, 1:7-12; 4 trays), got ${places(mid, d1, ['p9001', 'p9002'])} (${vMid.counts.drawn} trays)`);
+          }
+          const cFirst = startOut.split(', ')[0].split(' ')[1], next = record(mid, ['p9001'], d1, at()), vNext = read(next, d1);
+          bad.push(...wrongNow(next, vNext, true));
+          if (say(vNext.at.get('p9001')) !== cFirst || vNext.counts.drawn !== 4) {
+            bad.push(`ticking outdoor p9001 recorded ${say(vNext.at.get('p9001'))} instead of ${cFirst}`);
+          }
+          held(`#1346 reading: under-cover and outdoor varieties on the same day stay apart when the under-cover pair is ticked (${how})`, bad, [startOut, places(mid, d1, [a.id, b.id, 'p9001', 'p9002'])]);
+        }
       }
     }
     return out;

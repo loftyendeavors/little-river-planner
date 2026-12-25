@@ -341,6 +341,8 @@
         shared: s.shared === true,
         // a late sowing in a set of several trays: its tray and rows, counted from the set's first tray on the day it was sown (#1048)
         keep: s.keep === true && s.shared === true,
+        more: typeof s.more === 'boolean' ? s.more : null,
+        cropOut: typeof s.cropOut === 'boolean' ? s.cropOut : null,
         at: typeof rec.at === 'string' ? rec.at : '',
         day: doneOf(p, 'sow')
       };
@@ -1187,12 +1189,104 @@
     function keptSets(batches, also = new Set()) {
       const sets = new Map(), all = [], keyOf = b => shareKey(b.off ? b.off.id : b.id, b.plan.medium);
       const inTrays = batches.filter(({ plan }) => plan && plan.tray && !plan.legacy && plan.medium !== 'pots' && plan.cells);
+      const parseKey = k => {
+        try {
+          const o = JSON.parse(k);
+          return Array.isArray(o) && Array.isArray(o[0]) ? o : null;
+        } catch (_) {
+          return null;
+        }
+      };
+      const sameCrop = (k, b) => {
+        const bk = keyOf(b), x = parseKey(k), y = bk && parseKey(bk);
+        return !!(x && y && x[0][0] === y[0][0]);
+      };
       // a place is known only in the tray it was saved in: a crop given another tray since has its sown and its open ones apart
-      const saved = new Map(inTrays.flatMap(b => b.members.map(m => recordedTraySlot(m.p)).filter(s => s && s.keep && sameTray(s, b.plan)).map(s => [s.group, b])));
+      const saved = new Map(), slotsByGroup = new Map(), rowsByKey = new Map();
+      for (const b of inTrays) {
+        const k = keyOf(b), cur = k && (rowsByKey.get(k) || { rows: 0, cells: 0 });
+        if (k) rowsByKey.set(k, { rows: cur.rows + rowsOf(b.plan), cells: cur.cells + b.plan.cells });
+        for (const m of b.members) {
+          const s = recordedTraySlot(m.p);
+          if (!s || !s.keep || !sameTray(s, b.plan)) continue;
+          if (!saved.has(s.group) || sameCrop(s.group, b)) saved.set(s.group, b);
+          slotsByGroup.set(s.group, [...(slotsByGroup.get(s.group) || []), s]);
+        }
+      }
       if (!also.size && !saved.size) return sets;
-      // sowings saved under a name no set has now (the crop's nursery days were changed since) go with the set they are planned in
-      const names = new Set(inTrays.map(keyOf)), renamed = new Map();
-      for (const [key, b] of saved) if (!names.has(key) && keyOf(b)) renamed.set(key, keyOf(b));
+      const stemOf = k => {
+        const o = parseKey(k), h = o && o[0];
+        return h ? JSON.stringify(h[0] === 'rockwool' ? ['rockwool', h[1], h[3], h[4], h[5], o[1]] : [h[0], h[1], h[2], h[6], h[8], h[9], h[10], o[1]]) : null;
+      };
+      const isOut = k => {
+        const o = parseKey(k);
+        return !!(o && o.includes('outside'));
+      };
+      const benchClash = (a, z, per) => isOut(a) !== isOut(z) && (slotsByGroup.get(a) || []).some(x => (slotsByGroup.get(z) || []).some(y =>
+        x.day === y.day ? x.from < y.to && y.from < x.to : Math.floor(x.from / per) <= Math.floor((y.to - 1) / per) && Math.floor(y.from / per) <= Math.floor((x.to - 1) / per)));
+      const firstAt = k => (slotsByGroup.get(k) || []).reduce((t, s) => !t || (s.at && s.at < t) ? (s.at || t) : t, '');
+      const latestSlot = k => (slotsByGroup.get(k) || []).reduce((best, s) => !best || (s.at || '') >= (best.at || '') ? s : best, null);
+      const cropOutNow = b => !!(b.members[0] && raisedOutside({ ...b.members[0].r, planting: {} }));
+      const cropFlipped = (from, to, b) => {
+        const s = latestSlot(from);
+        return !!(s && s.cropOut !== null && s.cropOut === isOut(from) && cropOutNow(b) === isOut(to));
+      };
+      const openNames = new Set(inTrays.filter(b => !sownDay(b) && !b.off).map(keyOf).filter(Boolean));
+      const allNames = new Set(rowsByKey.keys()), openByStem = new Map(), savedByStem = new Map();
+      const crossOk = (from, to, b, per) => {
+        if (isOut(from) === isOut(to)) return true;
+        if (benchClash(from, to, per)) return false;
+        const s = latestSlot(from);
+        if (!s || s.more === null || s.cropOut === null) return !allNames.has(from);
+        return cropFlipped(from, to, b) && (!allNames.has(from) || s.more);
+      };
+      for (const k of openNames) {
+        const st = stemOf(k);
+        if (st) openByStem.set(st, [...(openByStem.get(st) || []), k]);
+      }
+      for (const [k, b] of saved) {
+        const st = sameCrop(k, b) && stemOf(k);
+        if (st) savedByStem.set(st, [...(savedByStem.get(st) || []), k]);
+      }
+      // sowings saved under a name no open set has now (the crop's nursery days were changed since) go with the open set they belong to (#1346)
+      const renamed = new Map(), byLatest = (x, y) => (firstAt(y) > firstAt(x) ? 1 : firstAt(y) < firstAt(x) ? -1 : 0);
+      for (const [key, b] of saved) {
+        if (openNames.has(key)) continue;
+        const per = b.plan.tray.rows, st = sameCrop(key, b) && stemOf(key), at = firstAt(key), curSlot = latestSlot(key);
+        const list = ((st && openByStem.get(st)) || []).filter(k => crossOk(key, k, b, per));
+        const openTo = list.find(k => isOut(k) === isOut(key)) || list[0];
+        const canOpen = openTo && (!allNames.has(key) || (curSlot && curSlot.more === true && (!slotsByGroup.has(openTo) || (at && at < firstAt(openTo)))));
+        let to = canOpen ? openTo : null;
+        if (!to && st) {
+          const peers = (savedByStem.get(st) || []).filter(k => k !== key && crossOk(key, k, b, per));
+          if (allNames.has(key)) {
+            if (curSlot && curSlot.more === true) {
+              to = peers.filter(k => allNames.has(k) && at && at < firstAt(k)).sort(byLatest)[0] || null;
+            }
+          } else {
+            const live = peers.filter(k => allNames.has(k)).sort(byLatest)[0];
+            if (live) {
+              to = live;
+            } else {
+              const newest = [key, ...peers].sort(byLatest)[0], nb = saved.get(newest), nk = nb && keyOf(nb);
+              to = nk && crossOk(key, nk, b, per) ? nk : keyOf(b);
+            }
+          }
+        } else if (!to && !allNames.has(key)) {
+          to = keyOf(b);
+        }
+        if (to && to !== key && !benchClash(key, to, per)) renamed.set(key, to);
+      }
+      for (const [k, v] of [...renamed]) {
+        const seen = new Set([k]);
+        let cur = v;
+        while (renamed.has(cur) && !seen.has(cur)) {
+          seen.add(cur);
+          cur = renamed.get(cur);
+        }
+        if (seen.has(cur)) renamed.delete(k);
+        else if (cur !== v) renamed.set(k, cur);
+      }
       for (const b of inTrays) {
         const plan = b.plan;
         const day = sownDay(b), slots = day ? b.members.map(m => recordedTraySlot(m.p)).filter(s => s && s.shared && sameTray(s, plan)) : [];
@@ -1660,10 +1754,11 @@
         const lines = steps.get(step).lines;
         lines.set(b, [...(lines.get(b) || []), p]);
       }
-      const places = new Map();
+      const freshIds = new Set(fresh.map(p => p.id)), places = new Map();
       for (const { key, day, lines } of steps.values()) {
         const set = keptSets(built.batches, new Set([key])).get(key);
         if (!set) continue;   // recorded all the same, without a kept place
+        const more = [...set.open, ...set.facts.map(f => f.b)].some(b => b.members.some(m => !doneOf(m.p, 'sow') && !freshIds.has(m.p.id)));
         const some = new Map([...lines].map(([b, list]) => {
           const open = b.members.filter(m => !doneOf(m.p, 'sow')), ids = new Set(list.map(p => p.id)), part = open.filter(m => ids.has(m.p.id));
           const alone = part.length === b.members.length ? null : Sow.sowingBatch({ members: part.map(m => sowOptions(m.p, m.r)) }).plan, need = rowsOf(alone || b.plan);
@@ -1672,7 +1767,10 @@
         const together = lines.size > 1 && !set.facts.some(f => f.day === day);
         // a half whose other half was sown on its day is no longer of that line's rows: it is laid out as a sowing of its own
         const laid = layKept(set, day, [...some.values()].filter(x => x.begun)), rows = together ? laid.fill([...some.values()]) : laid.layOpen();
-        for (const [b, list] of lines) for (const p of list) places.set(p.id, { ...rows.get(b), rows: b.plan.tray.rows, cols: b.plan.tray.columns, cells: b.plan.tray.cells, medium: b.plan.medium, group: key, shared: true, keep: true });
+        for (const [b, list] of lines) {
+          const cropOut = !!(b.members[0] && raisedOutside({ ...b.members[0].r, planting: {} }));
+          for (const p of list) places.set(p.id, { ...rows.get(b), rows: b.plan.tray.rows, cols: b.plan.tray.columns, cells: b.plan.tray.cells, medium: b.plan.medium, group: key, shared: true, keep: true, more, cropOut });
+        }
       }
       return made.map(p => {
         const traySlot = places.get(p.id), rec = traySlot && lastWorkRecord(p, 'sow');
