@@ -11,7 +11,7 @@ const PAINT=(()=>{const PADPX=30;
  // the year on one scale: a garden opened, the whole farm on one page, and the farm small on one day
  const rows=m=>{const{g,W,H,dpr,D,on}=m,L=rowsLaid(g,W,H),R=RRIM,bw=L.w+R[0]+R[2],bh=L.h+R[1]+R[3],c=mk(bw*dpr,bh*dpr),x=c2(c);x.scale(dpr,dpr);drawRows(x,g,{W,H,D,on,x:R[0],y:R[1]});return{c,box:[-R[0],-R[1],bw,bh]}};
  const year=m=>{const{W,H,dpr,D}=m,c=mk(W*dpr,H*dpr),x=c2(c);x.scale(dpr,dpr);drawSheet(x,{W,H,D});return{c,box:[0,0,W,H]}};let ML=null;
- const mini=m=>{const{S,dpr,D}=m,W=W0*S,H=H0*S,c=mk(W*dpr,H*dpr),x=c2(c);if(!ML||ML.k!=S*dpr){const l=mk(W*dpr,H*dpr),y=c2(l);y.scale(S*dpr,S*dpr);drawLand(y,m.key||'green',S*dpr,1);ML={k:S*dpr,l}}x.drawImage(ML.l,0,0);x.scale(dpr,dpr);drawMini(x,S,D,dpr);return{c,box:[0,0,W,H]}};
+ const mini=m=>{const{S,dpr,D}=m,W=W0*S,H=H0*S,c=mk(W*dpr,H*dpr),x=c2(c);if(!ML||ML.k!=S*dpr){const l=mk(W*dpr,H*dpr),y=c2(l);y.scale(S*dpr,S*dpr);drawLand(y,m.key||'light',S*dpr,1);ML={k:S*dpr,l}}x.drawImage(ML.l,0,0);x.scale(dpr,dpr);drawMini(x,S,D,dpr);return{c,box:[0,0,W,H]}};
  const shine=m=>({c:shinePic(m.key),box:[0,0,SHW,SHH]});
  // drawn by the processor, not the graphics card: the card then has only finished pictures to show, and never waits for a shadow while the Map moves
  const c2=c=>c.getContext('2d',{willReadFrequently:true}),mk=(w,h)=>{w=Math.max(1,Math.round(w));h=Math.max(1,Math.round(h));if(typeof OffscreenCanvas!='undefined')return new OffscreenCanvas(w,h);const c=document.createElement('canvas');c.width=w;c.height=h;return c};

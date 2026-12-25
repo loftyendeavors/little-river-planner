@@ -18,23 +18,20 @@ class Cast{
  put(b,k,[X,Y],v){const[,,W,H]=b.to,t3=(x,y,a,c)=>`translate3d(${r3(x)}px,${r3(y)}px,0) scale(${r5(a)},${r5(c)})`,lv=b.lv,T=Math.min(W,H);if(k=='w'&&b.f&&Math.abs(W/H-1)<.12){const f=Math.min(b.f[2],b.f[3]),g=f+(T-f)*Math.pow(cl(v.q),2.2)*Math.max(1,v.q),d=g/T;return t3(v.x+v.w/2-g/2+X*d,v.y+v.h/2-g/2+Y*d,d,d)}if(k=='w'||k=='soil'){const a=v.w/W,c=v.h/H;return t3(v.x+X*a,v.y+Y*c,a,c)}const s=lv?v.h/H:v.w/W;
   if(k=='a')return lv?t3(v.x+X*s,v.y+Y*s,s,s):t3(v.x+X*s,v.y+v.h-(H-Y)*s,s,s);if(k=='c')return lv?t3(v.x+v.w-(W-X)*s,v.y+Y*s,s,s):t3(v.x+X*s,v.y+Y*s,s,s);
   const m=Math.max(.0005,((lv?v.w:v.h)-2*T*s)/((lv?W:H)-2*T));return lv?t3(v.x+T*s+(X-T)*m,v.y+Y*s,m,s):t3(v.x+X*s,v.y+T*s+(Y-T)*m,s,m)}
- // the names the beds carry on the farm go with them and fade on the way: the hidden pictures the light uses (glow.js), lent for the time
- names(gl){if(!gl)return;this.B.forEach((b,id)=>{if(b.nm||id=='soil')return;const i=gl.L.get(id),c=i&&i.p.firstChild;if(!c||i.k!=gl.o.key(id))return;const q=i.q,P=6;b.nm={i,k:i.k,c,css:c.style.cssText};c.style.left=c.style.top='0';c.classList.add('pc3');b.sl[b.sl.length-1][0].after(c);b.s.parts=b.s.parts.filter(p=>p[0]!=c);b.s.parts.push([c,z=>{const v=this.box(b,z),s=b.lv?v.h/q[3]:v.w/q[2];return{transform:`translate3d(${r3(v.x-P*s)}px,${r3(b.lv?v.y-P*s:v.y+v.h-(q[3]+P)*s)}px,0) scale(${r5(s)})`,opacity:''+r3(cl(1-z.q/.24))}}])})}
- giveBack(){this.B&&this.B.forEach(b=>{const n=b.nm;if(!n)return;b.nm=null;b.s.halt();b.s.parts=b.s.parts.filter(p=>p[0]!=n.c);n.c.classList.remove('pc3');n.c.remove();if(n.i.k==n.k&&!n.i.p.firstChild){n.c.style.cssText=n.css;n.i.p.append(n.c)}})}
- // c: {from: where each bed lies on the farm, soil: the soil there, at: the hand, gl: the farm's light, dark: the farm is not to be seen, w: wait, dx: the opened garden stood this far aside, done}
- go(on,c){const run=this.run=(this.run||0)+1,fresh=this.state=='',rest=this.state=='open';this.state=on?'on':'off';if(fresh||rest)this.far(c);const S=c.soil,at=c.at||[S[0]+S[2]/2,S[1]+S[3]/2],D=new Map();let mx=1,left=0;this.B.forEach((b,id)=>{const f=b.f,d=id=='soil'?0:Math.hypot(f[0]+f[2]/2-at[0],f[1]+f[3]/2-at[1]);D.set(id,d);mx=Math.max(mx,d)});if(!c.dark)this.names(c.gl);
-  const w0=c.w||0,soft=!c.dark&&![...this.B.values()].some(b=>b.nm),d=LEN.garden*(on?1:.84),fin=()=>{this.state=on?'open':'home';c.done&&c.done()},one=()=>{if(this.run==run&&!--left){if(!on&&soft)this.fo.go({o:0},{d:LEN.press,done:fin});else fin()}};
+ // c: {from: where each bed lies on the farm, soil: the soil there, at: the hand, dark: the farm is not to be seen, w: wait, dx: the opened garden stood this far aside, done}
+ go(on,c){const run=this.run=(this.run||0)+1,fresh=this.state=='',rest=this.state=='open';this.state=on?'on':'off';if(fresh||rest)this.far(c);const S=c.soil,at=c.at||[S[0]+S[2]/2,S[1]+S[3]/2],D=new Map();let mx=1,left=0;this.B.forEach((b,id)=>{const f=b.f,d=id=='soil'?0:Math.hypot(f[0]+f[2]/2-at[0],f[1]+f[3]/2-at[1]);D.set(id,d);mx=Math.max(mx,d)});
+  const w0=c.w||0,soft=!c.dark,d=LEN.garden*(on?1:.84),fin=()=>{this.state=on?'open':'home';c.done&&c.done()},one=()=>{if(this.run==run&&!--left){if(!on&&soft)this.fo.go({o:0},{d:LEN.press,done:fin});else fin()}};
   // how much it shows is settled before anything moves: a garden closed before its pieces have begun is home at once, and must then be gone
   if(rest)this.fo.set({o:1});if(c.dark)this.fo.go({o:on?1:0},{d:on?LEN.small:LEN.garden*.62,w:on?w0:0,...(fresh?{from:{o:on?0:1}}:{})});else if(on&&fresh&&soft)this.fo.go({o:1},{d:LEN.press*1.4,from:{o:0}});else this.fo.set({o:1});left=this.B.size;
   this.B.forEach((b,id)=>{const k=id=='soil'?0:D.get(id)/mx;b.s.go({p:on?1:0,q:on?1:0,a:0},{d,dc:{q:d*(1+LAG*k*(on?1:.5))},e:.3,w:w0,done:one,...(fresh?{from:{p:on?0:1,q:on?0:1,a:0}}:!on&&c.dx?{from:{a:c.dx}}:{})})});
   this.W.forEach(x=>{const k=Math.min(...x.ids.map(i=>D.get(i)??0))/mx;if(on)x.s.go({y:0,o:1},{d:LEN.small,w:w0+LEN.garden*((this.in?690:430)+LAG*600*k),...(fresh?{from:{y:14,o:0}}:{})});else x.s.go({y:5,o:0},{d:.15})});}
  // it has done its part: the finished picture lies in its place, or the farm does
- hide(){if(this.F&&this.fo){this.fo.set({o:0});if(this.state=='home'){this.giveBack();this.state=''}}}
+ hide(){if(this.F&&this.fo){this.fo.set({o:0});if(this.state=='home')this.state=''}}
  // set out in its opened state, unseen: ready to go home
  park(){this.state='open';this.B.forEach(b=>b.s.set({p:1,q:1,a:0}));this.W.forEach(x=>x.s.set({y:0,o:1}));return this}
  // shown once, too faint to see, so the first real frame costs nothing
  prime(){if(FILM||!this.F)return;this.F.style.opacity='.006';requestAnimationFrame(()=>requestAnimationFrame(()=>{if(this.F&&(this.state=='open'||!this.state)&&!this.fo.v.o)this.F.style.opacity='0'}))}
- gone(){this.run=-1;if(!this.F){this.pics&&this.pics.forEach(p=>p.c&&smallOff(p.c));this.pics=null;return}this.giveBack();this.B.forEach(b=>{b.s.halt();b.sl.forEach(s=>smallOff(s[0]))});const L=this.W.map(x=>{x.s.halt();return x.s.parts[0][0]});L.forEach(smallOff);this.F.remove();this.F=null}
+ gone(){this.run=-1;if(!this.F){this.pics&&this.pics.forEach(p=>p.c&&smallOff(p.c));this.pics=null;return}this.B.forEach(b=>{b.s.halt();b.sl.forEach(s=>smallOff(s[0]))});const L=this.W.map(x=>{x.s.halt();return x.s.parts[0][0]});L.forEach(smallOff);this.F.remove();this.F=null}
 }
 Object.assign(Desk.prototype,{
  castKey(g){const V=this.V,[W,H]=this.room();return[g,this.d,V.state(g).replace(V.bed||'~',''),V.ask,V.lit?[...V.lit.keys()].join()+'/'+V.show.join():'',W,H,V.dpr,TURNED[g]?1:0,(V.s*14.6).toFixed(1)].join('|')},
@@ -48,8 +45,8 @@ Object.assign(Desk.prototype,{
  castTrim(){const L=[...this.casts.entries()];for(const[g,c]of L){if(this.casts.size<=4)break;if(c.state=='on'||c.state=='off'||this.sh&&this.sh.g==g||this.sh&&this.sh.C==c)continue;c.gone();this.casts.delete(g)}},
  castSet(C,S){if(C.F)return C;const E=S?[S.e.offsetLeft,S.e.offsetTop]:this.spotOf(C.g),L=S?S.L:laidOf(C.g,...this.room());C.in=!!L.beside;return C.dress(this.q('.ovl'),[E[0],E[1],L.w,L.h])},
  // where the corner of an opened garden lies
- spotOf(g){const V=this.V,[W,H]=this.room(),L=laidOf(g,W,H),D=V.dpr,f=v=>Math.round(v*D)/D;return[f((V.mw-L.w)/2),f(112+Math.max(0,(H-L.h)/2.2))]},
- castFar(g,at){const V=this.V;return{from:V.castFrom(g),soil:V.scr(sheetOf(g)),at,gl:this.gl}},
+ spotOf(g){const V=this.V,[W,H]=this.room(),L=laidOf(g,W,H),D=V.dpr,f=v=>Math.round(v*D)/D;return[f((V.mw-L.w)/2),f(TOPG+Math.max(0,(H-L.h)/2.2))]},
+ castFar(g,at){const V=this.V;return{from:V.castFrom(g),soil:V.scr(sheetOf(g)),at}},
  // the hand comes down on a garden, or on the arrow to one: its pieces are laid ready before it lifts
  ready(g){if(g==null||this.ph||RM||this.sh&&this.sh.g==g)return;this.castWant(g,0,C=>C.prep(()=>{if(!C.F&&!(this.sh&&this.sh.g==g)&&C.pics){this.castSet(C);C.prime()}}))}
 });
