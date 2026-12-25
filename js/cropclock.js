@@ -362,14 +362,17 @@
     if (!isObj(spec)) {
       return null;
     }
-    if (isObj(spec.byDate) && spec.byDate[date] !== undefined) {
-      const hit = resolveSetPointForHour(spec.byDate[date], date, hour);
-      if (hit !== null) {
-        return hit;
+    if (isObj(spec.byDate)) {
+      if (spec.byDate[date] !== undefined) {
+        const hit = resolveSetPointForHour(spec.byDate[date], date, hour);
+        if (hit !== null) {
+          return hit;
+        }
       }
       if (spec.fallback !== undefined) {
         return resolveSetPointForHour(spec.fallback, date, hour);
       }
+      return null;
     }
     if (Array.isArray(spec.hoursC) && fin(spec.hoursC[hour])) {
       return spec.hoursC[hour];
