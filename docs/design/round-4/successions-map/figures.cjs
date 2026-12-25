@@ -1,0 +1,12 @@
+// node figures.cjs: every pound, day and dollar on this page, from his plan of December 21 through the solver of successions/round-11 and round-13. Writes figures.js
+const fs=require('fs'),vm=require('vm'),D=__dirname+'/../../successions/',m={exports:{}};
+vm.runInThisContext('(function(module){'+fs.readFileSync(D+'round-13/farm.js','utf8')+fs.readFileSync(D+'round-11/engine11.js','utf8').replace(/if\(typeof module.*$/m,'')+fs.readFileSync(D+'round-13/logic.js','utf8').replace(/if\(typeof module.*$/m,'')+';module.exports={J,weeks,R,dS,F13,Tv,rec,cropOf,clash,bedDays}})')(m);
+const X=m.exports,S=X.J('bean_bush',1),C=S.C,PR=C.q.pr,wks=L=>X.weeks({...S,from:192,to:296},L).map(w=>({d:X.dS(w.d),v:+w.v.toFixed(1)})),lb=L=>+L.reduce((n,s)=>n+X.R(S,s).u,0).toFixed(1);
+const say=(s,n)=>{const r=X.R(S,s);return{n,bed:s.bed,sow:X.dS(s.day),was:s.was&&s.was!=s.day?X.dS(s.was):null,h:X.dS(r.h),e:X.dS(r.e),z:X.dS(r.z),lb:+r.u.toFixed(1),usd:Math.round(r.u*PR),hold:[r.h-r.a,r.e-r.h+1,r.z-r.e]}};
+const add=[['Front Field North 10',155],['Front Field North 11',176]].map(([b,d],i)=>({id:'n'+i,c:'bean_bush',bed:b,v:C.v0,day:d}));
+const to=o=>S.L.map(s=>o[s.bed]?{...s,day:o[s.bed]}:s),MV=to({'Pool Garden 5':157,'Pool Garden 4':178,'Pool Garden 6':199}),L1=to({'Pool Garden 5':164,'Pool Garden 4':178,'Pool Garden 6':199}),L2=to({'Pool Garden 5':164,'Pool Garden 4':185,'Pool Garden 6':206});
+for(const L of [MV,L1,L2,[...S.L,...add]])for(const s of L)if(X.clash(C,s,L)||(!s.id.startsWith('n')&&!X.bedDays(C,s.bed,s.v).includes(s.day)))console.log('NOT FREE',s.bed,X.dS(s.day));
+const T=X.Tv(C,C.v0),last=Math.max(...Object.keys(T).map(Number).filter(d=>!T[d][5]&&T[d][2]<304));
+const o={price:PR,want:S.want,own:S.L.map((s,i)=>say(s,i+1)),now:wks(S.L),nowlb:lb(S.L),add:add.map((s,i)=>say(s,i+1)),withAdd:wks([...S.L,...add]),addlb:lb(add),moved:MV.filter(s=>s.day!=s.was).sort((a,b)=>a.day-b.day).map((s,i)=>say(s,i+1)),withMove:wks(MV),movelb:lb(MV),late:wks(L1),slide:wks(L2),slid:L2.filter(s=>s.day!=s.was).sort((a,b)=>a.day-b.day).map((s,i)=>say(s,i+1)),lastSow:X.dS(last)};
+fs.writeFileSync(__dirname+'/figures.js','// written by figures.cjs. Do not edit.\nconst Q='+JSON.stringify(o)+';\n');
+const sh=w=>w.map(x=>x.d+' '+x.v).join(', ');console.log('now  ',sh(o.now),o.nowlb);console.log('add  ',sh(o.withAdd),o.addlb,o.add);console.log('move ',sh(o.withMove),o.movelb,o.moved);console.log('late ',sh(o.late));console.log('slide',sh(o.slide),o.slid.map(s=>s.bed+' '+s.sow+' '+s.h+'-'+s.e));console.log(o.lastSow);
