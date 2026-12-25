@@ -1,6 +1,6 @@
 # Review book 4: the Map's look, the 13 polished pages, and what is next (December 25, 2026)
 
-**State: with him since 11:36 am; not answered yet.** His words, 11:25 am: "Generate me an approve or deny / comment book please before we move on to next chat", and "Also list what's next".
+**State: answered, 11:43 to 11:50 am the same day; every answer in [answers.md](answers.md).** His words, 11:25 am: "Generate me an approve or deny / comment book please before we move on to next chat", and "Also list what's next".
 
 **The book:** https://claude.ai/artifact/6hLwYFvB7WRiQTgGA5YLcg (id `2e1fbb96-53ae-4abe-8e00-78ee006cfeb9`, private to him). Read his answers: `db_list`, collection `ratings`, one document a page: `word` the key (Approve, Change, Deny; "Answered" on a page that is only a question), `t` his comment, `q` the small questions by their short names. `src/spec.py` holds every page's id, words and questions. **Approve is his "keep it".**
 
