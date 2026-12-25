@@ -181,7 +181,7 @@ const LOOK=(()=>{
  const QUIET1=C.q1,short=s=>s.replace(/^to /,'Until ').replace(/^all season$/,'All season');
  // a garden opened. What grows stands above its bed, when and which below it; neighbors that share a thing say it once. G as above, and b.next {t,d}, b.until, L: laidOf's answer
  const laid=(g,G)=>{if(G.photos==='only')return;if(G.sheet&&!G.bare)sheet(g,G.sheet,{house:G.house,k:1,r:16,rib:15,lift:1});const B=G.beds,L=G.L||{},st=G.sheet,dimOf=b=>G.lit&&!b.lit&&!b.show;if(!G.nobeds)B.forEach(b=>bed(g,b.q,{...b,dim:dimOf(b),nonum:!!L.lv||!!L.beside}));if(!st||G.nowords)return;
-  const pp=b=>b.was||b.parts,has=b=>pp(b).length>0,crop=b=>has(b)?[...new Set(pp(b).map(p=>nmOf(p.c)))].map((c,i)=>i?c.toLowerCase():c).join(' and '):b.st=='open'?'Open':'Resting',lw=b=>b.lit&&b.lit!==true?b.lit:null,live=b=>b.st=='crop'&&b.parts.some(p=>p.pick),vs=b=>b.say?[]:has(b)?pp(b).map(vOf).filter(Boolean):[];
+  const pp=b=>b.was||b.parts,has=b=>pp(b).length>0,crop=b=>has(b)?[...new Set(pp(b).map(p=>nmOf(p.c)))].map((c,i)=>i?c.toLowerCase():c).join(' and '):b.st=='open'?'Open':'Resting',lw=b=>b.lit&&b.lit!==true?b.lit:null,live=b=>b.st=='crop'&&b.parts.some(p=>p.pick),vs=b=>{if(b.say||!has(b))return[];const v=pp(b).map(vOf).filter(Boolean);return v.length||!b.called?v:[b.called]};
   const when=b=>{if(b.say)return b.say;if(b.word)return b.word;const l=lw(b);if(l)return l[0];if(b.st=='open')return short(b.until||'');if(b.st!='crop')return'';const ds=[...new Set(b.parts.map(p=>p.date))];return ds.length==1?ds[0].replace(/^To /,'Until '):live(b)?'Picking now':ds.sort()[0]},then=b=>b.next&&!b.next.same&&!G.lit?['Then '+b.next.t.toLowerCase(),b.next.d]:null,hot=b=>!b.tn&&live(b)&&!G.lit||!!lw(b)||!!b.say;
   const say=(t,x,y,z,w,c,al)=>T(g,t,x,y,z,w,c,al),run=(R,key,f)=>{for(let i=0,j;i<R.length;i=j+1){j=i;while(j+1<R.length&&key(R[i])===key(R[j+1])&&key(R[i])!=='')j++;f(R[i],i,j)}},al=(b,f)=>{g.globalAlpha=dimOf(b)?.34:1;f();g.globalAlpha=1},QUIET=C.q1;
   if(!L.lv){const p=L.p,mid=(i,j)=>(B[i].q[0]+B[j].q[0]+B[j].q[2])/2,y0=st[1],y1=st[1]+st[3],kc=b=>crop(b)+(b.br||''),R=[],sh=(i,j,f)=>{g.globalAlpha=B.slice(i,j+1).every(dimOf)?.34:1;f();g.globalAlpha=1};run(B,kc,(b,i,j)=>R.push([b,i,j]));
@@ -245,14 +245,14 @@ const INB=id=>PB[id]||[],JD=188,MS=[0,31,59,90,120,151,181,212,243,273,304,334],
 const PF=20/56.5,W0=1010,H0=418,HOUSE=[5,6,15],PADS=5;
 const LAY={7:{at:[52,44],T:14.6,p:18.1,L:101},8:{at:[177,44],T:14.6,p:18.1,L:55},10:{at:[52,161],up:1,T:14.6,p:21.1,L:64.6,gap:5},0:{at:[154,161],up:1,T:14.6,p:21.1,L:204},1:{at:[262,44],up:1,T:14.6,p:18.6,L:87},2:{at:[262,161],up:1,T:14.6,p:18.6,L:87},19:{at:[262,278]},11:{at:[406,278],T:14.6,p:18.1,L:63,two:1,gap:5},
  9:{at:[567,44],T:14.6,p:18.1,L:102},3:{at:[567,161],T:14.6,p:18.1,L:114},13:{at:[711,44],T:14.6,p:18.1,L:104},12:{at:[711,143],up:1,T:14.6,p:18.6,L:50,gap:5},4:{at:[839,44],T:14.6,p:18.1,L:78,out:30},14:{at:[839,179],T:14.6,p:18.1,L:108},
- 15:{at:[567,278],up:1,T:14.6,p:18.6,L:87},5:{at:[626.3,278],up:1,T:14.6,p:24,L:87,out:10},17:{at:[749,278],p:5.52},6:{at:[803.3,278],up:1,T:14.6,p:18.6,L:87},16:{at:[881.2,278],up:1,T:14.6,p:17,L:80}};
+ 15:{at:[567,278],up:1,T:14.6,p:18.6,L:87},5:{at:[626.3,278],up:1,T:14.6,p:24,L:87,out:10},17:{at:[749,278],p:5.52},6:{at:[803.3,278],up:1,T:14.6,p:18.6,L:87},16:{at:[881.2,278],up:1,T:14.6,p:17,L:87}};
 // a garden he turned: its beds lie the other way. Its first row stays first, and a bed's head goes from the north to the west
 const HOME=JSON.stringify(Object.fromEntries(Object.entries(LAY).map(([g,a])=>[g,a.at]))),TURNED={},turnable=g=>g<17&&!(GB[g].length<2),turnIt=g=>{TURNED[g]?delete TURNED[g]:TURNED[g]=1;GB[g].forEach(b=>{[b.x,b.y]=[b.y,b.x];b.e=b.e?0:1})};
 const ranks=(L,d)=>{const o=[];[...L].sort((a,b)=>a-b).forEach(v=>{if(!o.length||v-o[o.length-1]>d)o.push(v)});return v=>{let i=0;o.forEach((x,j)=>{if(v>=x-.5)i=j});return i}},BOX=new Map(),SHT={};
 const layOf=g=>{if(SHT[g])return;const A=LAY[g],[X,Y]=A.at;if(g==19){SHT[g]=[X,Y,130,97];return}
  if(g==17){[17,18].forEach((q,j)=>GB[q].forEach((b,i)=>BOX.set(b.id,[X+12.6+j*8,Y+4.6+i*A.p,5,5])));SHT[17]=SHT[18]=[X,Y,38.2,98.2];return}
  const tn=TURNED[g];if(tn){turnIt(g)}const B=GB[g],mx=Math.max(...B.map(b=>b.fl)),cx=b=>b.e?b.x-b.fl/PF/2:b.x,rx=ranks(B.map(cx),A.up?1.5:25),ry=ranks(B.map(b=>b.y),A.up?40:5),y0=Math.min(...B.map(b=>b.y-b.fl/PF/2));let w=0,h=0;
- B.forEach(b=>{const len=A.two||g==10||g==12?A.L:b.fl/mx*A.L,q=A.up?[X+PADS+rx(cx(b))*A.p,Y+PADS+(g==16?(b.y-b.fl/PF/2-y0)*.7:ry(b.y)*(A.L+(A.gap||0))),A.T,len]:[X+PADS+(A.two?rx(cx(b))*(A.L+(A.gap||0)):0),Y+PADS+ry(b.y)*A.p,len,A.T];BOX.set(b.id,q);w=Math.max(w,q[0]+q[2]-X);h=Math.max(h,q[1]+q[3]-Y)});SHT[g]=[X,Y,w+PADS+(A.out||0),h+PADS];if(tn){turnIt(g);const f=q=>[X+q[1]-Y,Y+q[0]-X,q[3],q[2]];B.forEach(b=>BOX.set(b.id,f(BOX.get(b.id))));SHT[g]=[X,Y,SHT[g][3],SHT[g][2]]}};
+ B.forEach(b=>{const len=A.two||g==10||g==12?A.L:b.fl/mx*A.L,q=A.up?[X+PADS+rx(cx(b))*A.p,Y+PADS+(g==16?A.L-len:ry(b.y)*(A.L+(A.gap||0))),A.T,len]:[X+PADS+(A.two?rx(cx(b))*(A.L+(A.gap||0)):0),Y+PADS+ry(b.y)*A.p,len,A.T];BOX.set(b.id,q);w=Math.max(w,q[0]+q[2]-X);h=Math.max(h,q[1]+q[3]-Y)});SHT[g]=[X,Y,w+PADS+(A.out||0),h+PADS];if(tn){turnIt(g);const f=q=>[X+q[1]-Y,Y+q[0]-X,q[3],q[2]];B.forEach(b=>BOX.set(b.id,f(BOX.get(b.id))));SHT[g]=[X,Y,SHT[g][3],SHT[g][2]]}};
 const layNew=()=>{BOX.clear();for(const k in SHT)delete SHT[k];CRQ[0]=LAY[19].at[0]+4.5;CRQ[1]=LAY[19].at[1]+4.5},boxOf=b=>{layOf(b.g==18?17:b.g);return[...(BOX.get(b.id)||[-1e4,-1e4,0,0])]},sheetOf=g=>{layOf(g==18?17:g);return[...SHT[g]]};
 const CRQ=[LAY[19].at[0]+4.5,LAY[19].at[1]+4.5,121,88];
 // the crates, from the plan (CRP): how many of a crop's crates stand planted on a day, how many are being picked, and its next days. Every crate is planted once; where in the yard it stands is not in the plan, so a crop's crates stand together, in the order they are planted
@@ -314,7 +314,7 @@ const laidOf=(g,W,H,level)=>{const pad=24;if(g==17){const c=Math.min(72,(W-120)/
  const B=bedsOf(g),Q=new Map(),mx=Math.max(...B.map(b=>b.fl));
  if(B[0].e){const cx=near1(B.map(b=>boxOf(b)[0]),30),two=g==11&&!TURNED[g],col=b=>two?cx(boxOf(b)[0]):0,nc=two?2:1,o=[...B].sort((a,b)=>a.y-b.y),rows=Math.max(...[0,1].map(c=>o.filter(b=>col(b)==c).length)),p=Math.min(78,(H-2*pad+20)/rows),h=Math.round(p*.66),LB=190,DW=112,CW=two?Math.min(300,(W-2*pad-26)/2-LB-DW):0,cw=two?LB+CW+DW:Math.min(W-560,cl0(440+mx*9,560,860)),n=[0,0],C=new Map();o.forEach(b=>{const c=col(b);C.set(b.id,c);Q.set(b.id,[pad+c*(cw+26)+(two?LB:0),pad+n[c]++*p,two?CW:cw*Math.max(.34,b.fl/mx),h])});return{w:nc*cw+(nc-1)*26+2*pad,h:rows*p-(p-h)+2*pad,Q,lv:1,two,C,p}}
  // upright: every bed of a garden in one line, so each has its words above and below it. Blocks that lie behind each other stand side by side with a gap
- const cy=near1(B.map(b=>b.y),30),nr=Math.max(...B.map(b=>cy(b.y)))+1,seg=B.some(b=>INB(b.id).some(p=>p.a0>0)),o=[...B].sort((a,b)=>cy(a.y)-cy(b.y)||a.x-b.x),gp=nr>1?34:0,n=o.length,p=Math.min(seg?290:nr>1?124:n<5?190:118,(W-2*pad-gp*(nr-1))/n),w=Math.round(Math.min(74,p*.6)),bh=H-2*pad;let X=pad,last=0;o.forEach(b=>{const r=cy(b.y);if(r!=last){X+=gp;last=r}Q.set(b.id,[X,pad+(seg?22:0),w,(bh-(seg?22:0))*Math.max(.7,b.fl/mx)]);X+=p});return{w:X-p+w+pad+(seg?p-w-24:0),h:H,Q,p,beside:seg,ord:o.map(b=>b.id),br:nr>1?cy:null}};
+ const cy=near1(B.map(b=>b.y),30),nr=Math.max(...B.map(b=>cy(b.y)))+1,seg=B.some(b=>INB(b.id).some(p=>p.a0>0)),o=[...B].sort((a,b)=>cy(a.y)-cy(b.y)||a.x-b.x),gp=nr>1?34:0,n=o.length,p=Math.min(seg?290:nr>1?124:n<5?190:118,(W-2*pad-gp*(nr-1))/n),w=Math.round(Math.min(74,p*.6)),bh=H-2*pad;let X=pad,last=0;o.forEach(b=>{const r=cy(b.y);if(r!=last){X+=gp;last=r}const full=bh-(seg?22:0),len=full*Math.max(.7,b.fl/mx);Q.set(b.id,[X,pad+(seg?22:0)+full-len,w,len]);X+=p});return{w:X-p+w+pad+(seg?p-w-24:0),h:H,Q,p,beside:seg,ord:o.map(b=>b.id),br:nr>1?cy:null}};
 // how far the words reach past the soil: left, top, right, bottom
 const RIM=g=>g==19?[290,60,260,70]:g==17?[60,60,60,70]:GB[g][0].e?[g==11&&!TURNED[g]?40:290,60,g==11&&!TURNED[g]?40:260,70]:[70,60,70,150];
 const drawLaid=(x,g,o)=>{const{W,H,D=JD,x:X=0,y:Y=0,photos}=o,L=laidOf(g,W,H,o.level),S=specOf(g,{...o,S:1,D,next:1}),only=photos==='only',base={bare:o.bare,nobeds:o.nobeds,nowords:o.nowords,sheet:only?null:[X,Y,L.w,L.h],sr:16,k:1,lift:1,lit:S.lit,L};if(only)return L;
@@ -4181,7 +4181,8 @@ class View{
  constructor(host,o){Object.assign(this,{phone:0,D:OPENS,key:'deep',on:{},bot:0,tp:0},o);this.host=host;host.classList.add('vp');host.innerHTML='<div class="world"><div class="lnd"></div><div class="gds"></div><div class="lft"></div></div><div class="veil"></div><div class="nms"></div>';this.world=$('.world',host);this.lnd=$('.lnd',host);this.gds=$('.gds',host);this.lft=$('.lft',host);this.nms=$('.nms',host);
   this.G=new Map(GALL.filter(SHOW).map(g=>{const e=document.createElement('div');e.className='gd';this.gds.append(e);return[g,{e,pair:new Pair(e),base:null,top:null}]}));this.N=new Map(NAMES.filter(n=>SHOW(n[0])).map(n=>{const e=document.createElement('div');e.className='gn';this.nms.append(e);return[n[0],{n,e}]}));
   this.ask=this.ask||'v';this.lit=null;this.not=[];this.show=[];this.sel=o.sel??null;this.bed=null;this.size();this.cam={...this.home(),z:0};this.cam.z=Math.log(this.home().s);this.v={z:0,x:0,y:0};this.mode='';this.zT=this.cam.z;this.tgt=this.home();this.hands();VIEWS.push(this);this.ground(this.key);this.put();this.refresh()}
- size(){const h=this.host;this.mw=h.clientWidth;this.mh=h.clientHeight;this.dpr=Math.min(3,devicePixelRatio||1)}
+ // the map begins on a whole pixel of the screen, at any zoom of the browser: else every letter and photo on it is smeared over two
+ size(){const h=this.host,d=devicePixelRatio||1;this.mw=h.clientWidth;this.mh=h.clientHeight;this.dpr=Math.min(3,d);if(this.phone)return;const E=[h,h.nextElementSibling].filter(Boolean);E.forEach(e=>e.style.translate='');const r=h.getBoundingClientRect(),o=v=>(Math.round(v*d)-v*d)/d;E.forEach(e=>e.style.translate=`${o(r.x)}px ${o(r.y)}px`)}
  // the whole farm, as large as the page allows above the strip of controls (bot)
  // his gardens, wherever he set them: in the middle, with even room on every side. While he arranges, the whole lawn, held still
  box(){if(this.arena)return ARENA;if(!this.bb){let a=1e9,b=1e9,c=-1e9,d=-1e9;this.G.forEach((G,g)=>{const q=sheetOf(g);a=Math.min(a,q[0]);b=Math.min(b,q[1]);c=Math.max(c,q[0]+q[2]);d=Math.max(d,q[1]+q[3])});this.bb=[a,b,c,d]}return this.bb}
@@ -4428,6 +4429,8 @@ class Desk{
 
 // Pointing at a bed, and picking it: one light that goes over the farm. The farm falls into dusk; the light stands on the bed under the hand, and goes on to the next one when the hand does. The beds of the same variety come out of the dusk after it, the nearest first.
 // Every bed has a picture of its own, made while nobody looks, that lies hidden exactly over the bed. Pointed at, it is solid from its first frame and rises. Only place, size and opacity move, so nothing is drawn under the hand.
+// a bed is lifted by whole screen pixels and never enlarged, so its letters and its photo stay sharp
+const liftBy=(px,k)=>Math.max(1,Math.round(px*k*devicePixelRatio))/devicePixelRatio/k;
 class Glow{
  // host: where the pictures lie. o.at(id): the bed's box there; o.pic(id): [canvas, pad]; o.key(id): what the picture shows; o.shade: the dusk's box, or null for all of the host
  constructor(host,o){this.o=o;this.e=frag('<div class="glo"><i class="dusk"></i><i class="rip"></i><i class="sun"><u></u></i></div>');[this.sh,this.rp,this.sn]=this.e.children;if(o.shade)this.sh.style.cssText=`left:${o.shade[0]}px;top:${o.shade[1]}px;width:${o.shade[2]}px;height:${o.shade[3]}px;border-radius:16px`;host.prepend(this.e);this.L=new Map();this.on=null;this.kin=[];
@@ -4452,9 +4455,9 @@ class Glow{
  // point at a bed (or at none). kin: the beds of the same variety. pick: it is chosen: the others go back into the dusk, the dusk is deeper, and it stands higher
  to(id,kin=[],o={}){if(id!=null&&this.eo&&this.eo.run)this.eo.set({o:1});const pk=!!o.pick;if(this.on==id&&this.pk==pk)return;const was=this.on,old=this.kin;this.on=id;this.kin=pk?[]:kin;this.pk=pk;drop(this.t);const S=new Set(id==null?[]:[id,...this.kin]);[was,...old].forEach(i=>{if(i==null||S.has(i))return;const x=this.L.get(i);x&&this.sink(x)});
   if(id==null){this.li.go({o:0},{d:LEN.bed});this.t=later(60,()=>{if(this.on==null)this.ss.go({o:0},{d:LEN.dusk})});return}
-  const x=this.item(id),K=pk?1.7:1;x.m=3;x.z=Math.min(.045,5/Math.max(x.q[2],x.q[3])+.02);x.e.style.zIndex=4;this.rise(id,K,pk?{n:2,d:LEN.small}:{},1);this.light(this.high(x,K));
+  const x=this.item(id),K=pk?1.7:1;x.m=liftBy(3,K);x.z=0;x.e.style.zIndex=4;this.rise(id,K,pk?{n:2,d:LEN.small}:{},1);this.light(this.high(x,K));
   const c=this.mid(id),R=this.kin.map(i=>{const m=this.mid(i);return[i,Math.hypot(m[0]-c[0],m[1]-c[1])]}).sort((a,b)=>a[1]-b[1]),far=Math.max(1,...R.map(k=>k[1]));
-  const rest=()=>{if(this.on!=id)return;this.ss.go({o:pk?1:.84},{d:LEN.dusk});R.forEach(([i,d])=>{const y=this.item(i);y.e.style.zIndex=3;y.m=1.5;y.z=.012;this.rise(i,1,{d:LEN.small,w:30+d/far*STEP*2})})};
+  const rest=()=>{if(this.on!=id)return;this.ss.go({o:pk?1:.84},{d:LEN.dusk});R.forEach(([i,d])=>{const y=this.item(i);y.e.style.zIndex=3;y.m=liftBy(1.5,1);y.z=0;this.rise(i,1,{d:LEN.small,w:30+d/far*STEP*2})})};
   if(pk||this.ss.v.o>0||RM)rest();else this.t=later(80,rest)}
  mid(id){const q=this.o.at(id);return[q[0]+q[2]/2,q[1]+q[3]/2]}
  // the finger comes down on a bed: it gives. Let go, the light goes out from its edge once
@@ -4478,11 +4481,11 @@ const kinOf=(id,D,g)=>{const p=plantsAt(id,D)[0],v=p&&LOOK.vOf(p);return p?BED.f
 Object.assign(Desk.prototype,{
  // ---- on the farm
  glowF(){if(this.gl)return this.gl;const V=this.V,O=()=>({S:V.s,D:this.d,ask:V.ask,dpr:V.dpr}),sp={};const spec=g=>{const k=g+'|'+V.state(g)+V.s.toFixed(4);if(sp.k!=k){const o=O();sp.k=k;sp.G={...specOf(g,o),z:zOf(g,o)}}return sp.G};
-  return this.gl=new Glow(this.q('.ovl'),{at:id=>V.snapOf(BY[id]),key:id=>{const q=V.snapOf(BY[id]);return this.d+V.ask+q.map(v=>v.toFixed(1)).join()+plantsAt(id,this.d).map(p=>PLA.indexOf(p)+'.'+p.h).join()},pic:id=>{const q=V.snapOf(BY[id]);return bedPic(q,V.dpr,(x,b)=>LOOK.one(x,spec(BY[id].g),id,b))}})},
+  return this.gl=new Glow(this.q('.ovl'),{at:id=>V.snapOf(BY[id]),key:id=>{const q=V.snapOf(BY[id]);return V.dpr+'.'+this.d+V.ask+q.map(v=>v.toFixed(1)).join()+plantsAt(id,this.d).map(p=>PLA.indexOf(p)+'.'+p.h).join()},pic:id=>{const q=V.snapOf(BY[id]);return bedPic(q,V.dpr,(x,b)=>LOOK.one(x,spec(BY[id].g),id,b))}})},
  warmF(){if(this.ph||this.V.playing)return;const g=this.glowF();g.stale(this.V.s<this.V.home().s*1.06&&!this.mode&&!this.sh?BED.filter(b=>b.g<17&&SHOW(b.g)).map(b=>b.id):null)},
  // ---- in an open garden
  glowS(S){if(S.L.rows||S.g>16)return null;if(S.gl)return S.gl;const V=this.V,sp={},spec=()=>{const k=V.state(S.g)+V.ask;if(sp.k!=k){sp.k=k;sp.G=specOf(S.g,{S:1,D:this.d,next:1,ask:V.ask,lit:V.lit,show:V.show,not:V.not,say:V.say})}return sp.G},D=V.dpr,f=v=>Math.round(v*D)/D,at=id=>{const q=S.L.Q.get(id),lv=q[2]>q[3],a=f(q[0]),b=f(q[1]);return lv?[a,b,f(q[0]+q[2])-a,f(q[3])]:[a,b,f(q[2]),f(q[1]+q[3])-b]};
-  return S.gl=new Glow($('.obs',S.e),{shade:[0,0,S.L.w,S.L.h],at,key:id=>this.d+V.ask+plantsAt(id,this.d).map(p=>PLA.indexOf(p)+'.'+p.h+'.'+p.e).join()+(V.lit?1:0),pic:id=>bedPic(at(id),V.dpr,(x,q)=>{const b=spec().beds.find(b=>b.id==id);b&&LOOK.bed(x,q,{...b,on:0,lit:0,dim:0,lv:!!S.L.lv,up:!S.L.lv,nonum:!!S.L.lv||!!S.L.beside})})})},
+  return S.gl=new Glow($('.obs',S.e),{shade:[0,0,S.L.w,S.L.h],at,key:id=>V.dpr+'.'+this.d+V.ask+plantsAt(id,this.d).map(p=>PLA.indexOf(p)+'.'+p.h+'.'+p.e).join()+(V.lit?1:0),pic:id=>bedPic(at(id),V.dpr,(x,q)=>{const b=spec().beds.find(b=>b.id==id);b&&LOOK.bed(x,q,{...b,on:0,lit:0,dim:0,lv:!!S.L.lv,up:!S.L.lv,nonum:!!S.L.lv||!!S.L.beside})})})},
  hoverS(S,id){if(this.mode||S!=this.sh||!S.ok)return;const G=this.glowS(S);if(!G)return;if(id==null&&this.V.bed&&S.L.Q.has(this.V.bed))id=this.V.bed;const pk=id!=null&&id==this.V.bed;G.to(id,id==null?[]:kinOf(id,this.d,S.g),{pick:pk})}});
 
 // A garden opens out of its own place and goes back there. What travels is the garden itself: its soil, every bed with its photo, its rows and its number, and then its words. The painter hands it over in pieces (PAINT.cast); only place, size and opacity move, on springs, so it can be turned round at any moment.
@@ -4499,8 +4502,8 @@ class Cast{
  prep(f){const L=this.pics,g=()=>{if(this.run==-1||this.pics!=L)return;let n=0;for(const p of L)if(!p.c&&n<4){p.c=small(p.b);p.b=null;n++}n?requestAnimationFrame(g):f&&f()};L?g():f&&f()}
  // the farm as it lies now: where the soil and every bed come from, or go back to
  far(c){const S=this.R0=c.soil;this.B.forEach((b,id)=>{const f=id=='soil'?S:c.from.get(id);b.f=f||b.f||S;b.fa=[(b.f[0]-S[0])/S[2],(b.f[1]-S[1])/S[3],b.f[2]/S[2],b.f[3]/S[3]]})}
- // where a bed is: in the soil as it lies at this moment. a: how far the opened garden stood aside
- box(b,v){const m=(A,B,t)=>A.map((x,i)=>x+(B[i]-x)*t),Z=m(this.R0,this.R1,v.p),r=m(b.fa,b.fb,v.q);return{x:Z[0]+r[0]*Z[2]+v.a,y:Z[1]+r[1]*Z[3],w:r[2]*Z[2],h:r[3]*Z[3],q:v.q}}
+ // where a bed is: in the soil as it lies at this moment. How thick it is goes by its own length, never by the soil's: so it is never fat on the way, and its pictures stay round. a: how far the opened garden stood aside
+ box(b,v){const m=(A,B,t)=>A.map((x,i)=>x+(B[i]-x)*t),Z=m(this.R0,this.R1,v.p),r=m(b.fa,b.fb,v.q);const w=r[2]*Z[2],h=r[3]*Z[3],o={x:Z[0]+r[0]*Z[2]+v.a,y:Z[1]+r[1]*Z[3],w,h,q:v.q};if(b.id=='soil'||!b.f)return o;const[l,t]=b.lv?[2,3]:[3,2],F=b.f,E=b.to,d=E[l]-F[l],u=Math.abs(d)>12?cl(((b.lv?w:h)-F[l])/d):cl(v.q),T=F[t]+(E[t]-F[t])*u;if(b.lv){o.y+=(h-T)/2;o.h=T}else{o.x+=(w-T)/2;o.w=T}return o}
  // where one piece of a bed is when the bed is at v. A tower stays round, and small on the way: the row turns like a string of beads
  put(b,k,[X,Y],v){const[,,W,H]=b.to,t3=(x,y,a,c)=>`translate3d(${r3(x)}px,${r3(y)}px,0) scale(${r5(a)},${r5(c)})`,lv=b.lv,T=Math.min(W,H);if(k=='w'&&b.f&&Math.abs(W/H-1)<.12){const f=Math.min(b.f[2],b.f[3]),g=f+(T-f)*Math.pow(cl(v.q),2.2)*Math.max(1,v.q),d=g/T;return t3(v.x+v.w/2-g/2+X*d,v.y+v.h/2-g/2+Y*d,d,d)}if(k=='w'||k=='soil'){const a=v.w/W,c=v.h/H;return t3(v.x+X*a,v.y+Y*c,a,c)}const s=lv?v.h/H:v.w/W;
   if(k=='a')return lv?t3(v.x+X*s,v.y+Y*s,s,s):t3(v.x+X*s,v.y+v.h-(H-Y)*s,s,s);if(k=='c')return lv?t3(v.x+v.w-(W-X)*s,v.y+Y*s,s,s):t3(v.x+X*s,v.y+Y*s,s,s);
@@ -4512,7 +4515,7 @@ class Cast{
  go(on,c){const run=this.run=(this.run||0)+1,fresh=this.state=='',rest=this.state=='open';this.state=on?'on':'off';if(fresh||rest)this.far(c);const S=c.soil,at=c.at||[S[0]+S[2]/2,S[1]+S[3]/2],D=new Map();let mx=1,left=0;this.B.forEach((b,id)=>{const f=b.f,d=id=='soil'?0:Math.hypot(f[0]+f[2]/2-at[0],f[1]+f[3]/2-at[1]);D.set(id,d);mx=Math.max(mx,d)});if(!c.dark)this.names(c.gl);
   const w0=c.w||0,soft=!c.dark&&![...this.B.values()].some(b=>b.nm),d=LEN.garden*(on?1:.84),fin=()=>{this.state=on?'open':'home';c.done&&c.done()},one=()=>{if(this.run==run&&!--left){if(!on&&soft)this.fo.go({o:0},{d:LEN.press,done:fin});else fin()}};
   this.B.forEach((b,id)=>{const k=id=='soil'?0:D.get(id)/mx;left++;b.s.go({p:on?1:0,q:on?1:0,a:0},{d,dc:{q:d*(1+LAG*k*(on?1:.5))},e:.3,w:w0,done:one,...(fresh?{from:{p:on?0:1,q:on?0:1,a:0}}:!on&&c.dx?{from:{a:c.dx}}:{})})});
-  this.W.forEach(x=>{const k=Math.min(...x.ids.map(i=>D.get(i)??0))/mx;if(on)x.s.go({y:0,o:1},{d:LEN.small,w:w0+LEN.garden*(430+LAG*600*k),...(fresh?{from:{y:14,o:0}}:{})});else x.s.go({y:5,o:0},{d:.15})});
+  this.W.forEach(x=>{const k=Math.min(...x.ids.map(i=>D.get(i)??0))/mx;if(on)x.s.go({y:0,o:1},{d:LEN.small,w:w0+LEN.garden*((this.in?690:430)+LAG*600*k),...(fresh?{from:{y:14,o:0}}:{})});else x.s.go({y:5,o:0},{d:.15})});
   if(rest)this.fo.set({o:1});if(c.dark)this.fo.go({o:on?1:0},{d:on?LEN.small:LEN.garden*.62,w:on?w0:0,...(fresh?{from:{o:on?0:1}}:{})});else if(on&&fresh&&soft)this.fo.go({o:1},{d:LEN.press*1.4,from:{o:0}});else this.fo.set({o:1})}
  // it has done its part: the finished picture lies in its place, or the farm does
  hide(){if(this.F&&this.fo){this.fo.set({o:0});if(this.state=='home'){this.giveBack();this.state=''}}}
@@ -4532,7 +4535,7 @@ Object.assign(Desk.prototype,{
    // the open garden has changed: the pieces that will carry it home are laid ready
    if(S&&this.sh==S&&S.g==g&&S.ok&&this.castKey(g)==k){this.castSet(N,S);N.park().prime();S.C=N}})})},
  castTrim(){const L=[...this.casts.entries()];for(const[g,c]of L){if(this.casts.size<=4)break;if(c.state=='on'||c.state=='off'||this.sh&&this.sh.g==g||this.sh&&this.sh.C==c)continue;c.gone();this.casts.delete(g)}},
- castSet(C,S){if(C.F)return C;const E=S?[S.e.offsetLeft,S.e.offsetTop]:this.spotOf(C.g),L=S?S.L:laidOf(C.g,...this.room());return C.dress(this.q('.ovl'),[E[0],E[1],L.w,L.h])},
+ castSet(C,S){if(C.F)return C;const E=S?[S.e.offsetLeft,S.e.offsetTop]:this.spotOf(C.g),L=S?S.L:laidOf(C.g,...this.room());C.in=!!L.beside;return C.dress(this.q('.ovl'),[E[0],E[1],L.w,L.h])},
  // where the corner of an opened garden lies
  spotOf(g){const V=this.V,[W,H]=this.room(),L=laidOf(g,W,H),D=V.dpr,f=v=>Math.round(v*D)/D;return[f((V.mw-L.w)/2),f(112+Math.max(0,(H-L.h)/2.2))]},
  castFar(g,at){const V=this.V;return{from:V.castFrom(g),soil:V.scr(sheetOf(g)),at,gl:this.gl}},
@@ -4640,7 +4643,7 @@ const PHB={},photosIn=bl=>Promise.all(Object.entries(bl).map(async([k,b])=>PHB[k
  await Promise.all([500,560,620,640,660,680].map(w=>document.fonts.load(w+' 14px IS')));LOOK.tw.clear&&LOOK.tw.clear();const src=[...document.styleSheets[0].cssRules].find(r=>r.cssText.startsWith('@font-face')).style.getPropertyValue('src');
  {const k=farmRead();await ST.open(bl,src);if(k)farmSet(k)}await photosIn(bl);
  document.body.insertAdjacentHTML('afterbegin',`<div class="sw"><b>The Map</b><em>A drawing. Only your arrangement is kept, in this browser</em><span class="g1"></span><span class="svs"><em>What follows</em>${[[0,'Recommended'],[1,'Way 1'],[2,'Way 2'],[3,'Way 3']].map(x=>`<button data-a="sview:${x[0]}" class="${x[0]?'':'on'}">${x[1]}</button>`).join('')}</span><button data-a="copyarr" class="cpy" ${farmSame(farmNow(),FARM0)?'hidden':''}>Copy my arrangement</button><button data-a="dev:l">Laptop</button><button data-a="dev:p">Phone</button></div>`);
- show(NARROW()||/phone/.test(location.hash)?'p':'l');addEventListener('resize',()=>{show(document.body.classList.contains('pho')?'p':'l')});const w=()=>{if(!ST.idle())return setTimeout(w,60);if(!CUR.V.rdy){CUR.V.rdy=1;CUR.V.ready();if(!CUR.ph&&!FILM&&!RM)smallMake(120);CUR.warmF();return setTimeout(w,60)}window.warm=1};w()})();
+ show(NARROW()||/phone/.test(location.hash)?'p':'l');addEventListener('resize',()=>{show(document.body.classList.contains('pho')?'p':'l')});const dq=()=>matchMedia(`(resolution:${devicePixelRatio}dppx)`).addEventListener('change',()=>{dispatchEvent(new Event('resize'));dq()},{once:true});dq();const w=()=>{if(!ST.idle())return setTimeout(w,60);if(!CUR.V.rdy){CUR.V.rdy=1;CUR.V.ready();if(!CUR.ph&&!FILM&&!RM)smallMake(120);CUR.warmF();return setTimeout(w,60)}window.warm=1};w()})();
 
 // typing in Find, and the keys: a day back and on, / to find, w this week, o open ground, p plant, 1 to 5 the question
 document.addEventListener('input',e=>{if(e.target.matches('.inp input'))$('.fnd',CUR.root).innerHTML=findRows(CUR.d,e.target.value)});

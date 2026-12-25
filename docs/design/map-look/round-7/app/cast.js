@@ -12,8 +12,8 @@ class Cast{
  prep(f){const L=this.pics,g=()=>{if(this.run==-1||this.pics!=L)return;let n=0;for(const p of L)if(!p.c&&n<4){p.c=small(p.b);p.b=null;n++}n?requestAnimationFrame(g):f&&f()};L?g():f&&f()}
  // the farm as it lies now: where the soil and every bed come from, or go back to
  far(c){const S=this.R0=c.soil;this.B.forEach((b,id)=>{const f=id=='soil'?S:c.from.get(id);b.f=f||b.f||S;b.fa=[(b.f[0]-S[0])/S[2],(b.f[1]-S[1])/S[3],b.f[2]/S[2],b.f[3]/S[3]]})}
- // where a bed is: in the soil as it lies at this moment. a: how far the opened garden stood aside
- box(b,v){const m=(A,B,t)=>A.map((x,i)=>x+(B[i]-x)*t),Z=m(this.R0,this.R1,v.p),r=m(b.fa,b.fb,v.q);return{x:Z[0]+r[0]*Z[2]+v.a,y:Z[1]+r[1]*Z[3],w:r[2]*Z[2],h:r[3]*Z[3],q:v.q}}
+ // where a bed is: in the soil as it lies at this moment. How thick it is goes by its own length, never by the soil's: so it is never fat on the way, and its pictures stay round. a: how far the opened garden stood aside
+ box(b,v){const m=(A,B,t)=>A.map((x,i)=>x+(B[i]-x)*t),Z=m(this.R0,this.R1,v.p),r=m(b.fa,b.fb,v.q);const w=r[2]*Z[2],h=r[3]*Z[3],o={x:Z[0]+r[0]*Z[2]+v.a,y:Z[1]+r[1]*Z[3],w,h,q:v.q};if(b.id=='soil'||!b.f)return o;const[l,t]=b.lv?[2,3]:[3,2],F=b.f,E=b.to,d=E[l]-F[l],u=Math.abs(d)>12?cl(((b.lv?w:h)-F[l])/d):cl(v.q),T=F[t]+(E[t]-F[t])*u;if(b.lv){o.y+=(h-T)/2;o.h=T}else{o.x+=(w-T)/2;o.w=T}return o}
  // where one piece of a bed is when the bed is at v. A tower stays round, and small on the way: the row turns like a string of beads
  put(b,k,[X,Y],v){const[,,W,H]=b.to,t3=(x,y,a,c)=>`translate3d(${r3(x)}px,${r3(y)}px,0) scale(${r5(a)},${r5(c)})`,lv=b.lv,T=Math.min(W,H);if(k=='w'&&b.f&&Math.abs(W/H-1)<.12){const f=Math.min(b.f[2],b.f[3]),g=f+(T-f)*Math.pow(cl(v.q),2.2)*Math.max(1,v.q),d=g/T;return t3(v.x+v.w/2-g/2+X*d,v.y+v.h/2-g/2+Y*d,d,d)}if(k=='w'||k=='soil'){const a=v.w/W,c=v.h/H;return t3(v.x+X*a,v.y+Y*c,a,c)}const s=lv?v.h/H:v.w/W;
   if(k=='a')return lv?t3(v.x+X*s,v.y+Y*s,s,s):t3(v.x+X*s,v.y+v.h-(H-Y)*s,s,s);if(k=='c')return lv?t3(v.x+v.w-(W-X)*s,v.y+Y*s,s,s):t3(v.x+X*s,v.y+Y*s,s,s);
@@ -25,7 +25,7 @@ class Cast{
  go(on,c){const run=this.run=(this.run||0)+1,fresh=this.state=='',rest=this.state=='open';this.state=on?'on':'off';if(fresh||rest)this.far(c);const S=c.soil,at=c.at||[S[0]+S[2]/2,S[1]+S[3]/2],D=new Map();let mx=1,left=0;this.B.forEach((b,id)=>{const f=b.f,d=id=='soil'?0:Math.hypot(f[0]+f[2]/2-at[0],f[1]+f[3]/2-at[1]);D.set(id,d);mx=Math.max(mx,d)});if(!c.dark)this.names(c.gl);
   const w0=c.w||0,soft=!c.dark&&![...this.B.values()].some(b=>b.nm),d=LEN.garden*(on?1:.84),fin=()=>{this.state=on?'open':'home';c.done&&c.done()},one=()=>{if(this.run==run&&!--left){if(!on&&soft)this.fo.go({o:0},{d:LEN.press,done:fin});else fin()}};
   this.B.forEach((b,id)=>{const k=id=='soil'?0:D.get(id)/mx;left++;b.s.go({p:on?1:0,q:on?1:0,a:0},{d,dc:{q:d*(1+LAG*k*(on?1:.5))},e:.3,w:w0,done:one,...(fresh?{from:{p:on?0:1,q:on?0:1,a:0}}:!on&&c.dx?{from:{a:c.dx}}:{})})});
-  this.W.forEach(x=>{const k=Math.min(...x.ids.map(i=>D.get(i)??0))/mx;if(on)x.s.go({y:0,o:1},{d:LEN.small,w:w0+LEN.garden*(430+LAG*600*k),...(fresh?{from:{y:14,o:0}}:{})});else x.s.go({y:5,o:0},{d:.15})});
+  this.W.forEach(x=>{const k=Math.min(...x.ids.map(i=>D.get(i)??0))/mx;if(on)x.s.go({y:0,o:1},{d:LEN.small,w:w0+LEN.garden*((this.in?690:430)+LAG*600*k),...(fresh?{from:{y:14,o:0}}:{})});else x.s.go({y:5,o:0},{d:.15})});
   if(rest)this.fo.set({o:1});if(c.dark)this.fo.go({o:on?1:0},{d:on?LEN.small:LEN.garden*.62,w:on?w0:0,...(fresh?{from:{o:on?0:1}}:{})});else if(on&&fresh&&soft)this.fo.go({o:1},{d:LEN.press*1.4,from:{o:0}});else this.fo.set({o:1})}
  // it has done its part: the finished picture lies in its place, or the farm does
  hide(){if(this.F&&this.fo){this.fo.set({o:0});if(this.state=='home'){this.giveBack();this.state=''}}}
@@ -45,7 +45,7 @@ Object.assign(Desk.prototype,{
    // the open garden has changed: the pieces that will carry it home are laid ready
    if(S&&this.sh==S&&S.g==g&&S.ok&&this.castKey(g)==k){this.castSet(N,S);N.park().prime();S.C=N}})})},
  castTrim(){const L=[...this.casts.entries()];for(const[g,c]of L){if(this.casts.size<=4)break;if(c.state=='on'||c.state=='off'||this.sh&&this.sh.g==g||this.sh&&this.sh.C==c)continue;c.gone();this.casts.delete(g)}},
- castSet(C,S){if(C.F)return C;const E=S?[S.e.offsetLeft,S.e.offsetTop]:this.spotOf(C.g),L=S?S.L:laidOf(C.g,...this.room());return C.dress(this.q('.ovl'),[E[0],E[1],L.w,L.h])},
+ castSet(C,S){if(C.F)return C;const E=S?[S.e.offsetLeft,S.e.offsetTop]:this.spotOf(C.g),L=S?S.L:laidOf(C.g,...this.room());C.in=!!L.beside;return C.dress(this.q('.ovl'),[E[0],E[1],L.w,L.h])},
  // where the corner of an opened garden lies
  spotOf(g){const V=this.V,[W,H]=this.room(),L=laidOf(g,W,H),D=V.dpr,f=v=>Math.round(v*D)/D;return[f((V.mw-L.w)/2),f(112+Math.max(0,(H-L.h)/2.2))]},
  castFar(g,at){const V=this.V;return{from:V.castFrom(g),soil:V.scr(sheetOf(g)),at,gl:this.gl}},

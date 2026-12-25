@@ -35,8 +35,15 @@ December 24, 2026. **His word, 8:16 pm:** "looks very cool, the glow can be made
 
 ## Tested
 - `python3 app/test.py`, on the page as sent: all good, none bad (laptop with and without movement, without the worker, two phones). New in it: solid from the first frame, its words cover no bed, no crate part ends under a word on any day, one size of letter, the season leaves nothing behind, a garden opens and closes without a trace, also turned round halfway.
-- **On his laptop** (1707 wide, 1.5, about 165 pictures a second), by script: the hand across eleven beds, none late of 259 (commit 8758178); opening and closing, none to two late, longest 23 to 29 ms, always the first picture after the press (8758178); dragging a garden, none late of 280; nine seconds of the season, 16 late of 1531, longest 36 ms (a5a4e2e). After that only the towers' way, the ripple's edge, the print and the phone's card changed.
+- **On his laptop** (1707 wide, 1.5, about 165 pictures a second), by script: the hand across eleven beds, none late of 259 (commit 8758178); opening and closing, none to two late, longest 23 to 29 ms, always the first picture after the press (8758178); dragging a garden, none late of 280; nine seconds of the season, 16 late of 1531, longest 36 ms (a5a4e2e). After that the towers' way, the ripple's edge, the print, the phone's card and the mends below changed.
 - **Not measured:** an iPhone.
+
+## Mended after he pressed it (8:29 to 8:37 pm)
+The film and the board were made before this; the page has it.
+- **"plant icons become fat and distorted in animation when click and expand".** A bed took its thickness from the soil, which was still growing: in House A beds were up to half again too fat on the way and the photos in their middle flattened by up to 2 to 1. Now a bed's thickness goes by its own length (`box()`, `app/cast.js`): never too fat, photos within 14 percent of round in House A, the only garden with photos along a bed. Its names wait until the beds have landed.
+- **"fonts also appear slightly blurred in the pills".** Two causes. The map began on part of a screen pixel at many scales (his laptop at 110 or 125 percent), not at 1, 1.25, 1.5 and 2, which smeared every letter and photo: it now begins on a whole one, and follows when the scale changes (`size()`, `app/view.js`). And a bed under the hand was enlarged by up to 4.5 percent and lifted by half a pixel: it is now only lifted, by whole ones (`liftBy`, `app/glow.js`).
+- **"raspberry rows arent aligned visually kind of staggered".** They stood as on the ground. Now all end where their pictures stand, on the farm and opened, and in any garden with beds of different lengths. Two rows had no name when opened ("Joan J", "Joan J 2026"): they say it now.
+- Not timed again on his laptop.
 
 ## Why it looks like a summer camp: the colors, measured
 Read from the page at 1707 wide, July 23. 67 percent of the Map is one forest green, 19 percent tan or cream: a park sign's two colors.

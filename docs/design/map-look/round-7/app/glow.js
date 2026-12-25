@@ -1,5 +1,7 @@
 // Pointing at a bed, and picking it: one light that goes over the farm. The farm falls into dusk; the light stands on the bed under the hand, and goes on to the next one when the hand does. The beds of the same variety come out of the dusk after it, the nearest first.
 // Every bed has a picture of its own, made while nobody looks, that lies hidden exactly over the bed. Pointed at, it is solid from its first frame and rises. Only place, size and opacity move, so nothing is drawn under the hand.
+// a bed is lifted by whole screen pixels and never enlarged, so its letters and its photo stay sharp
+const liftBy=(px,k)=>Math.max(1,Math.round(px*k*devicePixelRatio))/devicePixelRatio/k;
 class Glow{
  // host: where the pictures lie. o.at(id): the bed's box there; o.pic(id): [canvas, pad]; o.key(id): what the picture shows; o.shade: the dusk's box, or null for all of the host
  constructor(host,o){this.o=o;this.e=frag('<div class="glo"><i class="dusk"></i><i class="rip"></i><i class="sun"><u></u></i></div>');[this.sh,this.rp,this.sn]=this.e.children;if(o.shade)this.sh.style.cssText=`left:${o.shade[0]}px;top:${o.shade[1]}px;width:${o.shade[2]}px;height:${o.shade[3]}px;border-radius:16px`;host.prepend(this.e);this.L=new Map();this.on=null;this.kin=[];
@@ -24,9 +26,9 @@ class Glow{
  // point at a bed (or at none). kin: the beds of the same variety. pick: it is chosen: the others go back into the dusk, the dusk is deeper, and it stands higher
  to(id,kin=[],o={}){if(id!=null&&this.eo&&this.eo.run)this.eo.set({o:1});const pk=!!o.pick;if(this.on==id&&this.pk==pk)return;const was=this.on,old=this.kin;this.on=id;this.kin=pk?[]:kin;this.pk=pk;drop(this.t);const S=new Set(id==null?[]:[id,...this.kin]);[was,...old].forEach(i=>{if(i==null||S.has(i))return;const x=this.L.get(i);x&&this.sink(x)});
   if(id==null){this.li.go({o:0},{d:LEN.bed});this.t=later(60,()=>{if(this.on==null)this.ss.go({o:0},{d:LEN.dusk})});return}
-  const x=this.item(id),K=pk?1.7:1;x.m=3;x.z=Math.min(.045,5/Math.max(x.q[2],x.q[3])+.02);x.e.style.zIndex=4;this.rise(id,K,pk?{n:2,d:LEN.small}:{},1);this.light(this.high(x,K));
+  const x=this.item(id),K=pk?1.7:1;x.m=liftBy(3,K);x.z=0;x.e.style.zIndex=4;this.rise(id,K,pk?{n:2,d:LEN.small}:{},1);this.light(this.high(x,K));
   const c=this.mid(id),R=this.kin.map(i=>{const m=this.mid(i);return[i,Math.hypot(m[0]-c[0],m[1]-c[1])]}).sort((a,b)=>a[1]-b[1]),far=Math.max(1,...R.map(k=>k[1]));
-  const rest=()=>{if(this.on!=id)return;this.ss.go({o:pk?1:.84},{d:LEN.dusk});R.forEach(([i,d])=>{const y=this.item(i);y.e.style.zIndex=3;y.m=1.5;y.z=.012;this.rise(i,1,{d:LEN.small,w:30+d/far*STEP*2})})};
+  const rest=()=>{if(this.on!=id)return;this.ss.go({o:pk?1:.84},{d:LEN.dusk});R.forEach(([i,d])=>{const y=this.item(i);y.e.style.zIndex=3;y.m=liftBy(1.5,1);y.z=0;this.rise(i,1,{d:LEN.small,w:30+d/far*STEP*2})})};
   if(pk||this.ss.v.o>0||RM)rest();else this.t=later(80,rest)}
  mid(id){const q=this.o.at(id);return[q[0]+q[2]/2,q[1]+q[3]/2]}
  // the finger comes down on a bed: it gives. Let go, the light goes out from its edge once
@@ -50,9 +52,9 @@ const kinOf=(id,D,g)=>{const p=plantsAt(id,D)[0],v=p&&LOOK.vOf(p);return p?BED.f
 Object.assign(Desk.prototype,{
  // ---- on the farm
  glowF(){if(this.gl)return this.gl;const V=this.V,O=()=>({S:V.s,D:this.d,ask:V.ask,dpr:V.dpr}),sp={};const spec=g=>{const k=g+'|'+V.state(g)+V.s.toFixed(4);if(sp.k!=k){const o=O();sp.k=k;sp.G={...specOf(g,o),z:zOf(g,o)}}return sp.G};
-  return this.gl=new Glow(this.q('.ovl'),{at:id=>V.snapOf(BY[id]),key:id=>{const q=V.snapOf(BY[id]);return this.d+V.ask+q.map(v=>v.toFixed(1)).join()+plantsAt(id,this.d).map(p=>PLA.indexOf(p)+'.'+p.h).join()},pic:id=>{const q=V.snapOf(BY[id]);return bedPic(q,V.dpr,(x,b)=>LOOK.one(x,spec(BY[id].g),id,b))}})},
+  return this.gl=new Glow(this.q('.ovl'),{at:id=>V.snapOf(BY[id]),key:id=>{const q=V.snapOf(BY[id]);return V.dpr+'.'+this.d+V.ask+q.map(v=>v.toFixed(1)).join()+plantsAt(id,this.d).map(p=>PLA.indexOf(p)+'.'+p.h).join()},pic:id=>{const q=V.snapOf(BY[id]);return bedPic(q,V.dpr,(x,b)=>LOOK.one(x,spec(BY[id].g),id,b))}})},
  warmF(){if(this.ph||this.V.playing)return;const g=this.glowF();g.stale(this.V.s<this.V.home().s*1.06&&!this.mode&&!this.sh?BED.filter(b=>b.g<17&&SHOW(b.g)).map(b=>b.id):null)},
  // ---- in an open garden
  glowS(S){if(S.L.rows||S.g>16)return null;if(S.gl)return S.gl;const V=this.V,sp={},spec=()=>{const k=V.state(S.g)+V.ask;if(sp.k!=k){sp.k=k;sp.G=specOf(S.g,{S:1,D:this.d,next:1,ask:V.ask,lit:V.lit,show:V.show,not:V.not,say:V.say})}return sp.G},D=V.dpr,f=v=>Math.round(v*D)/D,at=id=>{const q=S.L.Q.get(id),lv=q[2]>q[3],a=f(q[0]),b=f(q[1]);return lv?[a,b,f(q[0]+q[2])-a,f(q[3])]:[a,b,f(q[2]),f(q[1]+q[3])-b]};
-  return S.gl=new Glow($('.obs',S.e),{shade:[0,0,S.L.w,S.L.h],at,key:id=>this.d+V.ask+plantsAt(id,this.d).map(p=>PLA.indexOf(p)+'.'+p.h+'.'+p.e).join()+(V.lit?1:0),pic:id=>bedPic(at(id),V.dpr,(x,q)=>{const b=spec().beds.find(b=>b.id==id);b&&LOOK.bed(x,q,{...b,on:0,lit:0,dim:0,lv:!!S.L.lv,up:!S.L.lv,nonum:!!S.L.lv||!!S.L.beside})})})},
+  return S.gl=new Glow($('.obs',S.e),{shade:[0,0,S.L.w,S.L.h],at,key:id=>V.dpr+'.'+this.d+V.ask+plantsAt(id,this.d).map(p=>PLA.indexOf(p)+'.'+p.h+'.'+p.e).join()+(V.lit?1:0),pic:id=>bedPic(at(id),V.dpr,(x,q)=>{const b=spec().beds.find(b=>b.id==id);b&&LOOK.bed(x,q,{...b,on:0,lit:0,dim:0,lv:!!S.L.lv,up:!S.L.lv,nonum:!!S.L.lv||!!S.L.beside})})})},
  hoverS(S,id){if(this.mode||S!=this.sh||!S.ok)return;const G=this.glowS(S);if(!G)return;if(id==null&&this.V.bed&&S.L.Q.has(this.V.bed))id=this.V.bed;const pk=id!=null&&id==this.V.bed;G.to(id,id==null?[]:kinOf(id,this.d,S.g),{pick:pk})}});
