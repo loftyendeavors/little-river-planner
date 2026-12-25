@@ -94,9 +94,9 @@ dict(id='order',sec='next',t='What’s next, in this order',line='Approve the or
   ['7. The Map for a new grower’s farm.','']]],
  ['Dates',[
   ['Sat, Dec 26','Wequassett meeting. The chef’s page stays as it is until after it. Then the delivery days you set yourself.'],
-  ['By Jan 8','A test on clock 205, zone 4, which waters nothing. It needs your sign-in. Counting seed by the picture of the packet should be in by then too.'],
+  ['Mon, Dec 28','You mail House A’s soil samples, one from each bed, for the pH.'],
+  ['By Jan 8','A test on clock 205, zone 4, which waters nothing. You stand at the clock, with it switched on and its water shut off. Counting seed by the picture of the packet should be in by then too.'],
   ['By Jan 10','30 minutes from you with laptop and phone, to test that both keep the same plan. And the Cloudflare updates.'],
   ['Jan 18','First sowing.'],
-  ['Before Jan 20','The pH adjustment in House A, as you said, before Costa Rica.'],
-  ['By Jan 29','Try every vent, fan and heater at the three houses. You may still be away then: I don’t have your return date.']]]]),
+  ['Before Jan 20','The pH adjustment in House A, as you said, before Costa Rica.']]]]),
 ]
