@@ -36,8 +36,13 @@ def bar(page):
     return page.evaluate(BAR)
 
 
+# the count is worked out when the page is at rest, a moment behind an edit or a reload
+COUNTED = "Promise.race([LRFPanels.settled().then(() => true), new Promise(r => setTimeout(() => r(false), 5000))])"
+
+
 def waits(page):
     """How many plantings wait for a bed, as Loose ends says it: the list opened from the bar, its row read, and closed again."""
+    page.evaluate(COUNTED)
     if not page.locator('#settleBadge').is_visible():
         return 0
     page.click('#settleBadge')
@@ -49,6 +54,7 @@ def waits(page):
 
 def to_place(page, by='mouse'):
     """From any page to the plantings that wait: Loose ends, then their row."""
+    page.evaluate(COUNTED)
     page.click('#settleBadge')
     row = page.locator('#looseList [data-loose="wait"]')
     if by == 'keyboard':
