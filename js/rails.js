@@ -650,10 +650,27 @@
     for (const g of groups) { let options = null; Object.defineProperty(g, 'options', { enumerable: true, get: () => options || (options = settle(eng, g)) }); }
     return { long, groups, count: long.length + groups.length };
   }
+  /**
+   * The change to write for how many days a planting is picked (or empty to follow Crop data). The engine reads a count of days
+   * as the whole harvest, so a harvest already cut short (picked to the season's end, a last day of its own, the frost) is given
+   * its last day instead: it then gives the share picked, and stands past the frost. A whole one takes the count, and so does a
+   * crop cleared in one day, which the frost takes nothing from; the day stands beside the count where the frost would stop it.
+   */
+  function picked(eng, p, raw) {
+    const r = eng && p ? eng.calc(p) : null;
+    if (raw === '' || !r) return { hw: null, harvestMode: null, harvestEnd: null };
+    const days = Math.max(0, Math.round(+raw)), last = { harvestEnd: E.d2s(E.addDays(r.first, days - 1)) };
+    const cleared = r.frostCut && !p.harvestEnd && eng.sellRule(p.cropId).pattern === 'once';
+    if (!cleared && (r.harvestMode === 'season' || p.harvestEnd || r.frostCut)) return last;
+    const count = { hw: days, harvestMode: 'window', harvestEnd: null }, tried = eng.evaluate({ ...p, ...count });
+    return tried && tried.frostCut ? { ...count, ...last } : count;
+  }
   /** Set a planting's last harvest day, in whichever way its harvest is modelled. */
-  function endHarvest(after, r, last) {
+  function endHarvest(eng, p, after, r, last) {
     if (+last >= +r.last) return after;
-    if (r.harvestMode === 'window') { after.hw = Math.round((+last - +r.first) / 86400000) + 1; after.harvestMode = 'window'; delete after.harvestEnd; } else after.harvestEnd = E.d2s(last);
+    for (const [k, v] of Object.entries(picked(eng, p, E.dayDiff(last, r.first) + 1))) {
+      if (v == null) delete after[k]; else after[k] = v;
+    }
     return after;
   }
   function settle(eng, g) {
@@ -697,7 +714,7 @@
       if (!Number.isFinite(+o.through) || o.r.rack || eng.standKey(o.p)) return null;
       const last = E.addDays(dayBefore, -eng.turnoverFor(o.p));
       if (last < o.r.first) return null;
-      return { before: o.p, after: endHarvest({ ...o.p }, o.r, last), last, lost: Math.round((+o.r.last - +last) / 86400000) };
+      return { before: o.p, after: endHarvest(eng, o.p, { ...o.p }, o.r, last), last, lost: Math.round((+o.r.last - +last) / 86400000) };
     });
     if (sooner.every(Boolean)) offer('sooner', sooner.map(x => ({ before: x.before, after: x.after })), { date: new Date(Math.min(...sooner.map(x => +x.last))), days: Math.max(...sooner.map(x => x.lost)) });
     // Skip the turnover gap: the earlier crop comes out the day before the next goes in.
@@ -705,7 +722,7 @@
       if (!(eng.turnoverFor(o.p) > 0) || !Number.isFinite(+o.through) || o.r.rack || eng.standKey(o.p)) return null;
       const last = new Date(Math.min(+o.r.last, +dayBefore));
       if (last < o.r.first) return null;
-      return { before: o.p, after: endHarvest({ ...o.p, turnover: 0 }, o.r, last), last, lost: Math.round((+o.r.last - +last) / 86400000), gap: eng.turnoverFor(o.p) };
+      return { before: o.p, after: endHarvest(eng, o.p, { ...o.p, turnover: 0 }, o.r, last), last, lost: Math.round((+o.r.last - +last) / 86400000), gap: eng.turnoverFor(o.p) };
     });
     if (flips.every(Boolean)) offer('flip', flips.map(x => ({ before: x.before, after: x.after })), { date: new Date(Math.min(...flips.map(x => +x.last))), days: Math.max(...flips.map(x => x.lost)), gap: Math.max(...flips.map(x => x.gap)) });
     return options;
@@ -720,5 +737,5 @@
     });
   }
 
-  return { propose, swap, refusal, stretch, slide, share, mates, equalize, fixed, rowsChange, cleanup, trimOps, freeRects, sharedDays, MIN_FT };
+  return { propose, swap, refusal, stretch, slide, share, mates, equalize, fixed, rowsChange, cleanup, trimOps, freeRects, sharedDays, picked, MIN_FT };
 });

@@ -198,17 +198,20 @@
    * what it used, none included: its batch's uses are counted, and a recorded nothing is 0. An older record says it only by its
    * uses. Null when nothing says it, or when it was recorded in another unit: the plan's own count stands then.
    */
-  function seedUsed(p, unit) {
+  function seedUsedLines(p, unit) {
     const su = stockUnit(unit);
     const flow = p && p.workflow && typeof p.workflow === 'object' ? p.workflow : {};
     const uses = Array.isArray(flow.seedUse) ? flow.seedUse.filter(u => u && u.unit === su && Number(u.quantity) > 0) : [];
-    const sum = list => trim6(list.reduce((n, u) => n + Number(u.quantity), 0));
     // the latest reviewed sowing, unless it was taken back after (a clear-work of its kind): planting out may still say it was sown
     const history = Array.isArray(flow.history) ? flow.history : [];
     const at = history.map(x => !!(x && x.action === 'complete' && x.sowingReview && x.sowingReview.batchId)).lastIndexOf(true);
     const last = at >= 0 && !history.slice(at + 1).some(x => x && x.action === 'clear-work' && x.kind === history[at].kind) ? history[at] : null;
-    if (last) return last.sowingReview.unit && stockUnit(last.sowingReview.unit) !== su ? null : sum(uses.filter(u => u.batchId === last.sowingReview.batchId));
-    return uses.length ? sum(uses) : null;
+    if (last) return last.sowingReview.unit && stockUnit(last.sowingReview.unit) !== su ? null : uses.filter(u => u.batchId === last.sowingReview.batchId);
+    return uses.length ? uses : null;
+  }
+  function seedUsed(p, unit) {
+    const lines = seedUsedLines(p, unit);
+    return lines ? trim6(lines.reduce((n, u) => n + Number(u.quantity), 0)) : null;
   }
   const isoOf = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   /**
@@ -224,11 +227,49 @@
    * sow, and `years`, the years they are dated in. Each row's `planned` is the plan's own count, whatever was recorded as used.
    * Each row's `items` are its plantings still to sow ({ p, r, amount, start }), which add up to its `toSow`; `recorded`, those recorded as
    * sown. Both are kept off the row as data (not enumerable): a copy or a JSON of a row is what it was before the variety's card.
-   * A planting recorded as sown counts for the plan the seed recorded as used, where that is recorded in its unit.
+   * A planting recorded as sown counts for the plan the seed recorded as used, under the variety of the lots it used.
    */
   function required(engine, options = {}) {
     const plan = engine.plan, year = +(plan.settings && plan.settings.year), rows = new Map(), today = realDay(options.today) ? options.today : isoOf(new Date());
     const outside = { year, later: 0, seasons: [], earlier: 0, years: [] };
+    const inv = options.inventory !== undefined ? options.inventory : plan.seedInventory;
+    const allLots = inv && Array.isArray(inv.lots) ? inv.lots.filter(l => l && typeof l === 'object' && l.id) : [];
+    const lotSeen = new Map(), lotKeyById = new Map();
+    for (const l of allLots) lotSeen.set(l.id, (lotSeen.get(l.id) || 0) + 1);
+    for (const l of allLots) if (lotSeen.get(l.id) === 1 && typeof l.key === 'string' && /^[vc]:.+/.test(l.key)) lotKeyById.set(l.id, l.key);
+    const rowOf = (key, crop, variety, unit) => {
+      let row = rows.get(key);
+      if (!row) {
+        rows.set(key, row = { key, crop, variety, unit, plantings: 0, waiting: 0, total: 0, planned: 0, toSow: 0, trays: 0, first: null, established: 0, earlier: 0 });
+        // the plantings behind the row, for the variety's card: kept off the row as data (not enumerable), so the row reads as it always has
+        Object.defineProperties(row, { items: { value: [] }, recorded: { value: [] }, used: { value: 0, writable: true } });
+      }
+      return row;
+    };
+    const unitOfCrop = (crop, su) => {
+      if (su === 'g' || su === 'plants') return su;
+      if (crop && crop.micro) {
+        const lu = liveUnit(engine, crop);
+        return stockUnit(lu) === su ? lu : 'seeds';
+      }
+      const mat = crop ? crop.plantingMaterial || (crop.material === 'bulb' ? 'bulb' : 'seed') : 'seed';
+      return mat === 'bulb' || mat === 'clove' || mat === 'piece' ? mat + 's' : 'seeds';
+    };
+    const usedRowOf = (u, cropId, unit, fallback) => {
+      const sk = u && u.lotId ? lotKeyById.get(u.lotId) : '';
+      if (!sk) return fallback;
+      if (sk.startsWith('v:')) {
+        const lv = engine.variety(sk.slice(2));
+        if (!lv) return fallback;
+        const lc = engine.crop(lv.cropId) || engine.crop(cropId);
+        const lu = lv.cropId === cropId ? unit : unitOfCrop(lc, u.unit);
+        return rowOf('v:' + lv.id + '|' + lu, lc, lv, lu);
+      }
+      const lc = engine.crop(sk.slice(2));
+      if (!lc) return fallback;
+      const lu = lc.id === cropId ? unit : unitOfCrop(lc, u.unit);
+      return rowOf('c:' + lc.id + '|' + lu, lc, null, lu);
+    };
     for (const p of plan.plantings || []) {
       const r = engine.calc(p);
       if (!r || r.b.active === false || (r.g && r.g.active === false)) continue;
@@ -243,17 +284,20 @@
       const material = materialOf(engine, p, r);
       const unit = r.rack ? liveUnit(engine, c) : material === 'seed' ? 'seeds' : material + 's';
       const key = (v ? 'v:' + v.id : 'c:' + p.cropId) + '|' + unit;
-      let row = rows.get(key);
-      if (!row) {
-        rows.set(key, row = { key, crop: engine.crop(p.cropId), variety: v, unit, plantings: 0, waiting: 0, total: 0, planned: 0, toSow: 0, trays: 0, first: null, established: 0, earlier: 0 });
-        // the plantings behind the row, for the variety's card: kept off the row as data (not enumerable), so the row reads as it always has
-        Object.defineProperties(row, { items: { value: [] }, recorded: { value: [] } });
-      }
+      const row = rowOf(key, engine.crop(p.cropId), v, unit);
       row.plantings++;
       if (p.established === true) { row.established++; continue; }
       const amount = needOf(r, unit);
-      const used = sown ? seedUsed(p, stockUnit(unit)) : null;
+      const lines = sown ? seedUsedLines(p, stockUnit(unit)) : null;
+      const used = lines ? trim6(lines.reduce((n, u) => n + Number(u.quantity), 0)) : null;
       row.total += used != null ? used : amount || 0; row.planned += amount || 0;
+      if (lines) {
+        for (const u of lines) {
+          const target = usedRowOf(u, p.cropId, unit, row), q = Number(u.quantity);
+          if (target !== row) { row.total = trim6(row.total - q); target.total = trim6(target.total + q); }
+          target.used = trim6(target.used + q);
+        }
+      } else if (sown) row.used = trim6(row.used + (amount || 0));
       const start = r.sow || r.field;
       if (sown) row.recorded.push({ p, r, start });
       if (sown) continue;
@@ -819,7 +863,7 @@
     if (!(inventory && Array.isArray(inventory.lots) && inventory.lots.some(l => l && l.deleted !== true))) return null;
     const last = new Date(+today.slice(0, 4), +today.slice(5, 7) - 1, +today.slice(8, 10) + SHORT_WITHIN);
     if (isoOf(s.planned) > isoOf(last)) return null;
-    const row = required(engine, { today }).rows.find(x => x.key === s.key + '|' + s.unit);
+    const row = required(engine, { today, inventory }).rows.find(x => x.key === s.key + '|' + s.unit);
     const items = row ? row.items : [], at = items.findIndex(i => i.p.id === p.id);
     if (at < 0) return null;   // not counted as still to sow (Seeds says why)
     const mine = +items[at].start;
