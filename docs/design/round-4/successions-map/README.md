@@ -3,15 +3,21 @@
 
 `page.webp` is the whole feature, `python3 map-shot.py` photographs the Map's own page, `node figures.cjs` works out the beans, then `parts/draw.py page.js 1.5` (one page alone: `2 --page .lap 1 main.png`).
 
-## The polish round (December 24, 2026, 9 pm). "succession is a keep and polish and refine"
-`python3 map-shot.py`, then `parts/draw.py page.js 2 --page .lap 0 laptop.png` (0 to 4, `.ph` 0 to 2). `first.webp` is each picture beside the one before it.
-- **Seen first:** the harvest by week, the pounds and dollars in large letters over it. What decides stands in the weeks themselves: the weeks filled, the weeks with too much and why. **Second:** one piece of advice with two keys. **Third:** the one solid green key. The rest is one line each.
-- **Orange means only: not what you want.** Above the line it is too much, an orange slot is a week with none.
-- **Every line of the panel is a picture, its name, one answer, and it opens in its place,** one at a time. While one is open, the list of plantings, Autopilot and the advice step back; the beds and the weeks stay in sight.
-- **Keys of the advice:** left always "Leave it", right always the thing itself, pale green.
-- The words under the beds are left out here only; the Map keeps them.
+## The polish rounds (December 24, 2026, evening). "succession is a keep and polish and refine", "multiple polish iterations striving for serious improvements every round"
+`python3 map-shot.py`, then `parts/draw.py page.js 2 --page .lap 0 laptop.png` (0 to 4, `.ph` 0 to 2); the same with `set-2.js` for `set-2/`. The boards: `first.webp`, `first-phone.webp` (each picture beside the one before the polish) and `set-2/first.webp`. `rounds/1` is the first hand-in, `rounds/2` what stood after round 1, `rounds/3` after round 2.
 
-**Every line: `set-2.js`, pictures and `first.webp` in `set-2/`.** Crop, Type, Repeats and Where open, one planting open, the kept list, and three phones. Same draw command with `set-2.js`. The kept list shows the crops his plan of December 21 sows more than once outdoors; amounts and weeks are Forecast's, the next sowings are the plan's, on June 14, the day of the example with the late bed. The planner's own list of saved successions was not at hand.
+| Round | The one thing | Lost against it |
+|---|---|---|
+| 1 | **One adviser, one solid green key.** Scout is one line over the panel, with an arrow and no keys. The panel is the crop, four answers he can press, the sowings, one key | All settings behind one key "Change": his word was that every feature of the control panel stands on the page |
+| 2 | **The weeks speak alone.** No list of colors: a sowing carries the same number on its bed, in its weeks and in the list. A figure stands only where a week is far off the line | The sowings as lengths under the weeks: one row more to read, and they ran into each other |
+| 3 | **The beds, a third longer,** with the sowing day at 20 px, in the room that stood empty over the weeks | A window on ten larger beds: it cut words and hid open bed 2 |
+
+- **Colors:** dark green is this page's sowings, light green the rest of the plan, peach more than wanted, salmon none, orange red "needs you now". The sparkle is Autopilot, a tick only what is sown.
+- **In step with Forecast:** none for 4 weeks, Aug 2 to 29. "Sow by Jun 5" for bush beans, Jun 7 for kale, May 24 for carrots. Its press opens page 2 here with that crop filled in.
+- What is pressed in the panel opens under its own row, one at a time.
+- The words under the beds are left out here only; the Map keeps them. The Map's own words (Cucumber, Bush bean, Onion) belong to the Map's chat.
+
+**Set 2: every line.** Crop, Type, Repeats and Where open, one planting open, Successions in the plan, and three phones. The list shows crops his plan of December 21 sows more than once outdoors; amounts and weeks are Forecast's, the next sowings are the plan's, on June 14, the day of the example with the late bed. The planner's own list of saved successions was not at hand.
 
 ## One skeleton all the way
 The Map's garden on top; the harvest by week under it, where the Map's date strip stands; the panel at the right; one piece of advice under the panel, never two.
@@ -32,10 +38,10 @@ The Map's garden on top; the harvest by week under it, where the Map's date stri
 | How long a planting holds its bed, frost | When, the bar |
 | Gardens in order, only gardens with room, beds left out | Where |
 | Dates no bed can take | Where, the line at its foot; orange when there are any |
-| One planting: day, bed, skip, take out; room before and after | press its number |
+| One planting: day, bed, take out; room before and after | press its row. "Skip" went: it said the same as "Take it out" |
 | Weekly forecast to sell | the harvest by week |
 | Ghosts on the Timeline | See on Timeline |
-| Successions in the plan, edit remaining, remove | Kept successions, then Change it |
+| Successions in the plan, edit remaining, remove | Successions in the plan, then Change it |
 | Chefs' requests (the demand review) | starts this page filled in |
 
 ## Worked out from his plan of December 21
@@ -43,6 +49,6 @@ Adding North 10 (Jun 5) and North 11 (Jun 26) gives 43 lb, $216, and closes Augu
 
 ## Weak, or not drawn
 - Dollars assume it all sells. One bed of kale gives about 22 bunches a week; Forecast shows about 42 in a full week.
-- "None" here is under 1.5 lb a week, so beans run short 5 weeks; the Forecast drawing counts 4. One rule is needed.
+- "None" is a week with nothing at all: 4 weeks for beans, as on Forecast. A week with 1 lb is short.
 - The late sowing in step 5 is an example. Autopilot on successions is new: its rules (how late, how short, how often it asks) are not decided.
 - Not drawn: towers, crates and houses; a crop sown in trays, where bench room counts; a week no bed can fill; a date no bed can take (the line in Where turns orange); the way it looks on Timeline; a chef's request that opens this page filled in. No fresh reader has seen it.

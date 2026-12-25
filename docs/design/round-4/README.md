@@ -18,7 +18,7 @@ Each folder holds the source, the way to draw it again, and `first.webp` (and `f
 | A new farm's crop library | `crop-library` | 9:33 pm | waits |
 | Clocks, now titled "Watering clocks" | `clocks` | 9:33 pm | waits |
 | Timeline | `timeline` | 9:33 pm | waits |
-| Successions on the Map (kept 8:50 pm, "keep and polish and refine") | `successions-map` | round 3 running | waits |
+| Successions on the Map (kept 8:50 pm, "keep and polish and refine") | `successions-map` | 9:38 pm | waits |
 | Leaned and lowered (9:27 pm: "tomato renders in lean and lower need improvement") | `leaned-and-lowered` | being drawn with new plants | |
 
 ## The same on every page now
@@ -35,6 +35,6 @@ The top bar of `../parts/parts.js`. Under Plan: Map, Timeline. Under Harvest: th
 - **Which bed:** smoothness is not tried on his devices. Beds are turned as on the Map: number north, photo south.
 - **Orders:** the bars on Inventory are gone and he kept the page with them; the way with bars is `orders/rounds/ways/1a-laptop-2`. The example orders disagree with Harvest's of July 15. Which rows on Inventory carry an Offer key is as he had it.
 - **Crop library:** the three variety photos are small copies; the page scrolled, searching, and with nothing chosen.
-- **Successions:** the lines Crop, Type, Repeats and Where opened, one planting and the kept list are being drawn (`successions-map/set-2`). If he leaves the kale advice once, Scout should not ask again (proposed).
+- **Successions:** the list "Successions in the plan" is an example, not his saved ones; a date no bed can take, the Timeline view and a chef's request arriving here are not drawn. To ask him: is $2 a stem right for bachelor's buttons and strawflowers (they rank first on it); and the last bean sowing of Aug 15 counts 78 summer days to Oct 31, with nothing added for short fall days: early August is safer.
 - **Clocks:** days to come show no minutes until pressed, and the laptop has no way drawn to see Monday to Wednesday. The laptop after a change, the phone's Change page and Clock 205 opened are in `../growing/round-5-clocks`. Row keys look 40 px high in a 48 px row; the build makes all 48 press.
 - **Timeline:** his plan sets Red Long of Tropea out as late as June 15 to pick in September. Onions bulb by day length, so late ones stay small: worth asking him. Not drawn: Days, Weeks, Sowing days and Open ground as a filter. Still open to him: which crop stands first on open ground, the one that earns most (as drawn) or the one Forecast is short of.
