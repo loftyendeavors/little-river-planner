@@ -1,12 +1,11 @@
 # The Map, round 8: light all over with white gardens, line and tray, and a Map of its own for the phone
 
-December 24 and 25, 2026. A copy of round 7, which is untouched in `../round-7`; its README holds for everything not named here. Nothing here is built into the planner, and **he has not yet said "keep it"**.
+December 24 and 25, 2026. **Kept, December 25, 2:26 pm: "Keep it: the Map, laptop and phone, as sent December 25."** A copy of round 7, which is untouched in `../round-7`; its README holds for everything not named here. Nothing here is built into the planner yet: the building instructions are issues with the label `redesign`, and what they need besides this drawing is in `for-the-build/`.
 
 ## Where it stands (December 25, afternoon)
 - **Decided:** light all over, with white gardens (1:42 pm: "lets switch to light over white gardens, sorry for the late decision"). The page stands still; pointing at a bed is line and tray; squared beds, a garden opened, the questions, how it moves (review book 4). For an hour before that he had taken deep green gardens on the light page ("Deep green between those two but prefer light view overall"). The light look is the only one left in the code; the others are in git before 2 pm.
-- **The phone is drawn again** (section 5). He has the pictures of it, today's beside the new one; no word on it yet.
+- **The phone is drawn again** (section 5) and kept with the rest, with its two costs told to him before.
 - **The stop after a rest is gone** on his laptop (section 6).
-- **He has not said "keep it".** Nothing here is built into the planner.
 
 ## His words
 - Dec 24, 8:17 pm: "beacause of the color it look a little summer camp / national foresty can we modernize it a bit color wise?" 9:02 pm, on dark grounds: "just darker, not more modern". 9:21 pm, on a pale ground with the shade of leaves: "that background is real ugly". 9:23 pm: "how about you go back to an attractive dark green radiant for now and keep progressing on map polish". 9:39 pm: "Consider if the glow is the right effect".
@@ -64,8 +63,7 @@ The table was measured with deep green gardens; the light look was measured agai
 - **Seen, not mended:** at 1440 wide "Pool Garden 2 open" touches "Hill Garden". At his 1707 it doesn't.
 
 ## What is left
-1. His word on the phone.
-2. With his "keep it": his word in `docs/PRODUCT.md` the same day, then the Map's building instructions for rounds 5 to 8 together, for a Claude chat (his word, December 25, 2:02 pm: Claude builds the shared parts, then the Map, carrying over this drawing's own code), with section 6 going to the shared parts. The older bed is still drawn on Harvest (`round-4/harvest-laptop`), Which bed, Successions, `leaned-and-lowered` and in `beds()` of `docs/design/parts/parts.js`; they follow the kept one.
+Nothing in the drawing. The build starts after the shared parts (#1302). The older bed is still drawn on Harvest (`round-4/harvest-laptop`), Which bed, Successions, `leaned-and-lowered` and in `beds()` of `docs/design/parts/parts.js`; they follow this one.
 
 ## To make it again
 `python3 app/build.py`, `python3 app/test.py a` to `e`, `python3 app/contrast.py`, `python3 app/board.py shoot`, `python3 app/film.py test`, then without `test`.
