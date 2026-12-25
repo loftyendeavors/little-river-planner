@@ -79,6 +79,43 @@
   const SL = root.LRFSeedLib;
   const Trays = root.LRFTrays;
   const todayText = () => E.d2s(new Date());
+  let dayTimer = 0, watchingDay = false;
+  function turnDay() {
+    if (!E.setToday(todayText())) return false;
+    if (state.plan) {
+      rebuild();
+      if (state.ready) emit('plan');
+    }
+    return true;
+  }
+  function scheduleDayTurn() {
+    if (dayTimer) clearTimeout(dayTimer);
+    const now = new Date();
+    const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1) - now;
+    dayTimer = setTimeout(() => {
+      dayTimer = 0;
+      turnDay();
+      scheduleDayTurn();
+    }, Math.max(1000, Math.min(60000, (Number.isFinite(next) ? next : 60000) + 50)));
+  }
+  function watchDayTurn() {
+    scheduleDayTurn();
+    if (watchingDay) return;
+    watchingDay = true;
+    const check = () => {
+      turnDay();
+      scheduleDayTurn();
+    };
+    if (root && typeof root.addEventListener === 'function') {
+      root.addEventListener('focus', check);
+      root.addEventListener('pageshow', check);
+    }
+    if (typeof document === 'object' && document && typeof document.addEventListener === 'function') {
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) check();
+      });
+    }
+  }
 
   // ─────────────────────────── edits and undo ───────────────────────────
   /**
@@ -637,8 +674,10 @@
     state.plan = tidy(state.plan);
     const tidied = state.plan !== opened;
     state.mapImageUrl = save.bundledImage();
+    E.setToday(todayText());
     rebuild();
     state.date = defaultDate(); state.ready = true;
+    watchDayTurn();
     document.body.dataset.view = state.view;
     emit('plan'); emit('date'); emit('sel'); emit('view');
     save.onFolderChange();

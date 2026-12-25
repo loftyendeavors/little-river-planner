@@ -393,6 +393,110 @@ with sync_playwright() as pw:
           0 < tiny_res["used"] < 0.5 and tiny_res["hasBtn"] and "0.3" in tiny_res["btnText"], tiny_res)
     ictx.close()
 
+    # ── #1345: the morning after a half-done shared sowing, at start-up and when the day turns with the page open, the bench count matches Tasks ──
+    sctx, spage = open_page(WIDTH, 900)
+    subj1345 = spage.evaluate("(() => { " + PRE + """
+      const found = new Map();
+      for (const b of eng.sowingBatches()) if (b.plan.trayGroup) found.set(b.plan.trayGroup.id, [...(found.get(b.plan.trayGroup.id) || []), b]);
+      const set = [...found.values()].find(list => {
+        const g = list[0].plan.trayGroup;
+        if (list.length < 2 || g.medium === 'rockwool' || g.trays !== 3) return false;
+        const due = E.d2s(list[0].members[0].r.sow), d1 = E.d2s(E.addDays(E.s2d(due), 1)), d2 = E.d2s(E.addDays(E.s2d(due), 2));
+        const half = list.slice(0, Math.ceil(list.length / 2));
+        let pl = { ...S.plan, plantings: S.plan.plantings.filter(p => list.some(b => b.memberIds.includes(p.id))) };
+        const inv0 = pl.seedInventory || SL.emptyInventory();
+        let m = 0;
+        for (const b of half) {
+          const made = b.memberIds.map(id => LRFWeek.record(E.create(pl, eng.lib), inv0, pl.plantings.find(p => p.id === id), 'sow', { date: d1 }, { now: d1 + 'T10:0' + (m++) + ':00.000Z', uid: () => 'u1345-' + m, today: year + '-12-31', year }).planting);
+          const kept = E.create(pl, eng.lib).keepTraySlots(made, d1 + 'T10:0' + (m - 1) + ':00.000Z');
+          const by = new Map(kept.map(p => [p.id, p]));
+          pl = { ...pl, plantings: pl.plantings.map(p => by.get(p.id) || p) };
+        }
+        const ePlain = E.create(pl, eng.lib), eNext = E.create(pl, eng.lib, { today: d2 });
+        const sum = e => Math.round(pl.plantings.reduce((n, p) => n + e.calc(p).trays, 0));
+        return sum(eNext) > sum(ePlain);
+      });
+      if (!set) return null;
+      const due = E.d2s(set[0].members[0].r.sow), d1 = E.d2s(E.addDays(E.s2d(due), 1)), d2 = E.d2s(E.addDays(E.s2d(due), 2));
+      const ids = set.map(b => b.memberIds), mine = new Set(ids.flat());
+      return {
+        due, d1, d2,
+        half: ids.slice(0, Math.ceil(ids.length / 2)),
+        plan: { ...JSON.parse(JSON.stringify(S.plan)), plantings: JSON.parse(JSON.stringify(S.plan.plantings.filter(p => mine.has(p.id)))) }
+      };
+    })()""")
+    sctx.close()
+    check("#1345: 3-tray shared set subject found on the made-up farm", bool(subj1345))
+    if subj1345:
+        mctx = browser.new_context(viewport={"width": WIDTH, "height": 900}, color_scheme="light")
+        mctx.add_init_script(f"""(() => {{
+          const RealDate = Date;
+          window.__lrfShift = new RealDate({json.dumps(subj1345['d1'] + 'T10:00:00')}).getTime() - RealDate.now();
+          class FakeDate extends RealDate {{
+            constructor(...a) {{ super(...(a.length ? a : [RealDate.now() + window.__lrfShift])); }}
+            static now() {{ return RealDate.now() + window.__lrfShift; }}
+          }}
+          window.Date = FakeDate;
+        }})()""")
+        mpage = mctx.new_page()
+        mpage.on("pageerror", lambda e: errors.append(str(e)))
+        mpage.goto(url); mpage.wait_for_function("window.LRFApp && LRFApp.state.ready"); mpage.wait_for_timeout(500)
+        mpage.evaluate("async b => LRFApp.importBackup(new File([JSON.stringify(b)], 'iso-1345.json', {type: 'application/json'}), {quiet: true, asked: true})", subj1345["plan"])
+        mpage.wait_for_function(f"LRFApp.state.plan.plantings.length === {len(subj1345['plan']['plantings'])}", timeout=20000)
+        mpage.wait_for_function("() => !!LRFApp.state.plan.seedInventory || LRFApp.state.inventoryRead === 'ready'")
+        for group_ids in subj1345["half"]:
+            mpage.evaluate("({ ids, d1 }) => LRFApp.recordWork(ids.map(id => ({ id, kind: 'sow' })), { date: d1 })", {"ids": group_ids, "d1": subj1345["d1"]})
+            mpage.wait_for_timeout(150)
+        read_1345 = f"""(() => {{
+          {PRE}
+          const list = LRFSowView.figures().list.filter(LRFTrayMap.inTrays);
+          const openList = list.filter(l => !l.doneOn);
+          const allNeed = LRFTrayMap.materials(list, null, 0).trays, openNeed = LRFTrayMap.materials(openList, null, 0).trays;
+          const onD1 = S.engine.traysOn(E.s2d({json.dumps(subj1345['d1'])})).plug.reduce((n, x) => n + x.n, 0);
+          const benchUsed = Math.round(S.engine.benchDay(E.s2d({json.dumps(subj1345['d1'])})).pools.heated.used * 1e6) / 1e6;
+          const floorDrawn = document.querySelectorAll('#bnFloor .bnf-house[data-pool="heated"] .bnf-tray').length;
+          return {{ today: A.today(), allNeed, openNeed, onD1, benchUsed, floorDrawn }};
+        }})()"""
+        mpage.evaluate(f"() => {{ LRFApp.setDate(LRFEngine.s2d({json.dumps(subj1345['d1'])})); LRFTraysView.open('week'); }}")
+        mpage.wait_for_timeout(350)
+        monday_state = mpage.evaluate(read_1345)
+        # Advance clock to 800 ms before midnight on d1, let focus reschedule the midnight timer, then wait across midnight into d2 without reloading
+        mpage.evaluate(f"""() => {{
+          const RealDate = Object.getPrototypeOf(Date);
+          window.__lrfShift = new RealDate({json.dumps(subj1345['d1'] + 'T23:59:59.200')}).getTime() - RealDate.now();
+          window.dispatchEvent(new Event('focus'));
+        }}""")
+        mpage.wait_for_timeout(1200)
+        tuesday_open = mpage.evaluate(read_1345)
+        # Also verify fresh page start-up on Tuesday morning before any tick
+        mctx2 = browser.new_context(viewport={"width": WIDTH, "height": 900}, color_scheme="light")
+        mctx2.add_init_script(f"""(() => {{
+          const RealDate = Date;
+          const shift = new RealDate({json.dumps(subj1345['d2'] + 'T07:30:00')}).getTime() - RealDate.now();
+          class FakeDate extends RealDate {{
+            constructor(...a) {{ super(...(a.length ? a : [RealDate.now() + shift])); }}
+            static now() {{ return RealDate.now() + shift; }}
+          }}
+          window.Date = FakeDate;
+        }})()""")
+        saved_1345 = mpage.evaluate("JSON.parse(JSON.stringify(LRFApp.state.plan))")
+        mpage2 = mctx2.new_page()
+        mpage2.on("pageerror", lambda e: errors.append(str(e)))
+        mpage2.goto(url); mpage2.wait_for_function("window.LRFApp && LRFApp.state.ready"); mpage2.wait_for_timeout(500)
+        mpage2.evaluate("async b => LRFApp.importBackup(new File([JSON.stringify(b)], 'tue-1345.json', {type: 'application/json'}), {quiet: true, asked: true})", saved_1345)
+        mpage2.wait_for_function(f"LRFApp.state.plan.plantings.length === {len(subj1345['plan']['plantings'])}", timeout=20000)
+        mpage2.evaluate(f"() => {{ LRFApp.setDate(LRFEngine.s2d({json.dumps(subj1345['d1'])})); LRFTraysView.open('week'); }}")
+        mpage2.wait_for_timeout(350)
+        tuesday_fresh = mpage2.evaluate(read_1345)
+        mctx2.close()
+        mctx.close()
+        check("#1345: the morning after half of a 3-tray set was sown, both when the day turns with the page open and on a fresh start, Tasks and the bench count the same trays",
+          monday_state["allNeed"] == 3 and monday_state["onD1"] == 3
+          and tuesday_open["today"] == subj1345["d2"] and tuesday_open["openNeed"] == 2
+          and tuesday_open["onD1"] == tuesday_open["allNeed"] == 4 and tuesday_open["floorDrawn"] == 4
+          and tuesday_fresh["today"] == subj1345["d2"] and tuesday_fresh["onD1"] == tuesday_fresh["allNeed"] == 4 and tuesday_fresh["floorDrawn"] == 4,
+          {"monday": monday_state, "tuesday_open": tuesday_open, "tuesday_fresh": tuesday_fresh})
+
     check("no error was written to the console", errors == [], errors[:5])
     browser.close()
 finish()

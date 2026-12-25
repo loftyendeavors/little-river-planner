@@ -46,7 +46,12 @@ module.exports = function lateSets(app, plan) {
 
   /** The set as it reads on `now`: for each planting { from, to } from the set's first tray (null: trays of its own), and its counts. */
   function read(pl, now) {
-    App.now = now; App.state = { plan: pl, engine: E.create(pl, Lib) };
+    if (E.setToday) E.setToday(now);
+    try {
+      App.now = now; App.state = { plan: pl, engine: E.create(pl, Lib) };
+    } finally {
+      if (E.setToday) E.setToday(null);
+    }
     const list = window.LRFSowView.figures().list.filter(TM.inTrays), at = new Map(), lines = [];
     for (const l of list) {
       const g = l.group, by = g ? (g.trayOffset || 0) * g.tray.rows : 0;
@@ -57,7 +62,7 @@ module.exports = function lateSets(app, plan) {
     // each day's page of the tray map, and of the printed report, draws the lines listed under that day
     const pages = TM.days(list).map(d => list.filter(l => l.date === d)).map(some => ({ ...TM.dayTrays(some), need: TM.materials(some, null, 0) }));
     const drawn = TM.dayTrays(list), need = TM.materials(list, null, 0), e = App.state.engine, latest = pl.plantings.map(p => sown(pl, p.id)).filter(Boolean).sort().pop();
-    return { at, lines, pages, all: pl.plantings.every(p => at.has(p.id)), counts: { drawn: drawn.trays.length, fill: need.trays + need.sheets, bench: latest === now ? Math.round(pl.plantings.reduce((n, p) => n + (at.has(p.id) ? e.calc(p).trays : 0), 0) * 1e6) / 1e6 : null } };
+    return { at, lines, pages, all: pl.plantings.every(p => at.has(p.id)), counts: { drawn: drawn.trays.length, fill: need.trays + need.sheets, bench: !latest || latest <= now ? Math.round(pl.plantings.reduce((n, p) => n + (at.has(p.id) ? e.calc(p).trays : 0), 0) * 1e6) / 1e6 : null } };
   }
   const say = x => x ? `${Math.floor(x.from / x.per) + 1}:${x.from % x.per + 1}-${x.to - Math.floor(x.from / x.per) * x.per}` : 'own';
   const trays = x => { const out = []; for (let t = Math.floor(x.from / x.per); t <= Math.floor((x.to - 1) / x.per); t++) out.push(t); return out; };
