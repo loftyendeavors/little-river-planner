@@ -11,6 +11,8 @@
 - **Keys of the advice:** left always "Leave it", right always the thing itself, pale green.
 - The words under the beds are left out here only; the Map keeps them.
 
+**Every line: `set-2.js`, pictures and `first.webp` in `set-2/`.** Crop, Type, Repeats and Where open, one planting open, the kept list, and three phones. Same draw command with `set-2.js`. The kept list shows the crops his plan of December 21 sows more than once outdoors; amounts and weeks are Forecast's, the next sowings are the plan's, on June 14, the day of the example with the late bed. The planner's own list of saved successions was not at hand.
+
 ## One skeleton all the way
 The Map's garden on top; the harvest by week under it, where the Map's date strip stands; the panel at the right; one piece of advice under the panel, never two.
 
@@ -43,4 +45,4 @@ Adding North 10 (Jun 5) and North 11 (Jun 26) gives 43 lb, $216, and closes Augu
 - Dollars assume it all sells. One bed of kale gives about 22 bunches a week; Forecast shows about 42 in a full week.
 - "None" here is under 1.5 lb a week, so beans run short 5 weeks; the Forecast drawing counts 4. One rule is needed.
 - The late sowing in step 5 is an example. Autopilot on successions is new: its rules (how late, how short, how often it asks) are not decided.
-- Not drawn: towers, crates and houses; a crop sown in trays, where bench room counts; a week no bed can fill; Kept successions as a list; Crop, Type, Repeats, Where and one planting opened inside the panel (their controls are in `../../round-3/successions-map/page.webp`, step 4). No fresh reader has seen it.
+- Not drawn: towers, crates and houses; a crop sown in trays, where bench room counts; a week no bed can fill; a date no bed can take (the line in Where turns orange); the way it looks on Timeline; a chef's request that opens this page filled in. No fresh reader has seen it.

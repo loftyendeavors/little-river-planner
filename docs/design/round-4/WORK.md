@@ -34,3 +34,14 @@ How to hold these four together, because adding figures is what spoiled earlier 
 - **Very attractive:** real care in spacing, alignment, photos, curves and color. Would a good design studio put it on its own wall? If not, go on.
 - **Strong data with actionable insights:** not more figures, stronger ones. Pick the one or two figures already on the page that decide something, make them large and plain, and put what to do about them right beside them ("None Aug 2 to 29" beside "Fill 4 weeks"). A figure that leads to no decision gets quieter or goes. Never a made up figure.
 Check your pictures against these four before you report, and say in one line for each how the page meets it.
+
+## His word at 9:13 pm: several rounds
+"Have the agents do multiple polish iterations striving for serious improvements every round"
+
+Earlier today more rounds made pages worse, because each round added. So:
+1. **Three rounds.** Before each, copy your present pictures to `rounds/1/`, `rounds/2/` ... in your folder.
+2. **Each round takes on ONE thing that would make the page seriously better,** not five small ones: what is seen first, the picture that carries the data, the photo, the rhythm of the page, the way a press feels. Ask: what would the best product in the world do here? Draw that one thing two different ways, look at both at full size, keep the better.
+3. **A round counts only if it wins.** Put the new picture beside the last at one size. Easier to read in two seconds, and more beautiful? Keep it. If not, go back to the last one and say so. The best round is handed in, not the newest.
+4. **Never by adding.** Count what stands on the page before and after: words, figures, boxes, keys, colors, letter sizes. No round may end with more than it began, unless his own words ask for it.
+5. The findings of two fresh critics come with your task. Answer each: mended, or why not.
+Report in at most twelve lines: what each round changed and whether it won, which round is handed in, what is still weak.
