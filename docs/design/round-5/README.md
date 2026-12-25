@@ -1,18 +1,18 @@
 # Round 5: five pages drawn again, and three small mends (December 25, 2026)
-Chat: "Design: Five pages to draw again". It answers review book 4 (`../review-book-4/answers.md`). Drawings only; nothing is built. **None has his "keep it" yet.** What he saw before stands untouched in `../round-4`.
+Chat: "Design: Five pages to draw again". It answers review book 4 (`../review-book-4/answers.md`). Drawings only; nothing is built. **His word, December 25, 1:34 pm: "all looks good, i can start a second chat for lean and lower".** Four pages and the three mends are kept; Leaned and lowered goes on in a chat of its own. What he saw before stands untouched in `../round-4`.
 
 Each folder has its source, a `shoot` file that draws it, and `first.webp` (`first-phone.webp`): the version he had just seen, over the new one. Full size pictures (`.png`) are not kept here. `python3 beside.py <folder> "<name>" before` makes the board.
 
 | Page | Folder | His words, December 25 | What changed | His word |
 |---|---|---|---|---|
-| Forecast, laptop (To sell, Asked) | `forecast` | "I hate the chunky red pills on the timeline , like them in phone view" | Every row one height. The stretch with none is empty. "Sow by" is a small key beside the crop's name, first date only | waits |
-| Autopilot, laptop | `autopilot` | "This could be more graphical on desktop laptop view" | Each ask shows its reading on a scale: too little, good, too much. The open ring is where it stands or goes if he leaves it, the full one where his yes takes it | waits |
-| Watering clocks | `clocks` | "Still need more clarity and visual logic" | Did it run, water now, the days to come. One scale for every bar, 60 min at its end. Every key has a word. No dashed box | waits |
-| Which bed | `which-bed` | "There's a better way to handle this, figure it out" | No page of its own. On the Map's beds, in the garden the walk is in. Laptop: pointing shows the bed's three parts, one press marks. Phone: press the bed, then the part | waits |
-| Leaned and lowered | `leaned-and-lowered` | "Red fruit only, still a bit cheesy" | No made plants. Eight rows with the days since, one press a row. One small photograph, red tomatoes | waits |
-| Harvest, part of a bed | `harvest` | "The partial bed pill connector is awkward" | No handle across the rows; each row says its own feet | sent |
-| Inventory | `inventory` | Inventory's bars: "Bring them back" | The bars are back | sent |
-| Successions, Timeline | `successions`, `timeline` | "Of the crops that fill a gap, the one that earns most first: Yes" | Kale $864, carrots $209, bush beans $108 | sent |
+| Forecast, laptop (To sell, Asked) | `forecast` | "I hate the chunky red pills on the timeline , like them in phone view" | Every row one height. The stretch with none is empty. "Sow by" is a small key beside the crop's name, first date only | **kept** |
+| Autopilot, laptop | `autopilot` | "This could be more graphical on desktop laptop view" | Each ask shows its reading on a scale: too little, good, too much. The open ring is where it stands or goes if he leaves it, the full one where his yes takes it | **kept** |
+| Watering clocks | `clocks` | "Still need more clarity and visual logic" | Did it run, water now, the days to come. One scale for every bar, 60 min at its end. Every key has a word. No dashed box | **kept** |
+| Which bed | `which-bed` | "There's a better way to handle this, figure it out" | No page of its own. On the Map's beds, in the garden the walk is in. Laptop: pointing shows the bed's three parts, one press marks. Phone: press the bed, then the part | **kept** |
+| Leaned and lowered | `leaned-and-lowered` | "Red fruit only, still a bit cheesy" | No made plants. Eight rows with the days since, one press a row. One small photograph, red tomatoes | not kept yet, its own chat |
+| Harvest, part of a bed | `harvest` | "The partial bed pill connector is awkward" | No handle across the rows; each row says its own feet | **kept** |
+| Inventory | `inventory` | Inventory's bars: "Bring them back" | The bars are back | **kept** |
+| Successions, Timeline | `successions`, `timeline` | "Of the crops that fill a gap, the one that earns most first: Yes" | Kale $864, carrots $209, bush beans $108 | **kept** |
 
 ## Rules settled while drawing, for the builder
 - **Watering waits for no dry day.** A zone already too dry goes today; the others go before the day they would be too dry. So Front Field South goes today, House A on Friday, July 9, not Saturday.
@@ -33,6 +33,6 @@ Each folder has its source, a `shoot` file that draws it, and `first.webp` (`fir
 - **Which bed:** beds are 36 px high on the phone, as on the Map there. The phone's Map is still being drawn.
 - Harvest and Successions still wear the old Map's tan ground and round beds. They wait for the Map's "keep it".
 
-## Still to ask him
+## Still to ask him (asked 1: December 25, 1:30 pm; not answered with his "all looks good")
 1. Autopilot: does a later vent opening wait until the heat has passed? Advice: yes. The walk's own rule refuses later vents once a house reaches 85°, and Saturday is 91° outside.
 2. Clocks: do an offline clock's waiting minutes lapse after the day, and ask again? Advice: yes.
