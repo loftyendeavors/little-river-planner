@@ -1,0 +1,12 @@
+/* placing only; sizes, corners and colors are the parts' */
+body{background:transparent}.stagex{color:var(--ink);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;display:flex;gap:80px;align-items:flex-start;padding:20px;width:2800px}
+.pics{display:flex;flex:none}.pics .ft+.ft{margin-left:-8px;box-shadow:0 0 0 2px #fff}
+.ph .plate{height:528px;padding:0;position:relative;flex:none}.plate>svg,.half2>svg{position:absolute;left:0;top:0}
+.nme{position:relative;z-index:1;display:flex;justify-content:space-between;align-items:flex-start}.nme small{display:block;font:400 16px/20px IS;color:var(--mut);white-space:nowrap}.nme small b{font:600 30px/36px IS;letter-spacing:-.03em;color:var(--ink)}
+/* phone: the row, then the figure that decides, large */
+.ph .nme{padding:16px 16px 0}.ph .nme .t20{display:block}.ph .nme small{position:absolute;left:16px;top:42px}.ph .nme small b{margin-right:10px}
+.ph .big{height:96px;border-radius:18px;font-size:20px}.ph .big.is{display:flex;align-items:center;justify-content:center;gap:12px;font:600 20px/24px IS;color:var(--g4)}
+/* laptop: the figure right beside what to do about it */
+.two{display:grid;gap:12px;grid-template-columns:1fr 1fr;flex:1;min-height:0}.half2{position:relative}.half2 .nme{padding:16px 16px 0 24px}.half2 .t30{margin-top:2px}.act{display:flex;align-items:flex-start;gap:20px;text-align:right}.act>small b{display:block;margin-top:2px}.act .k.go{margin-top:2px}
+.half2 .is{padding:2px 8px 0 0}.half2 .is b{display:flex;align-items:center;justify-content:flex-end;gap:8px;height:36px;font:600 20px/24px IS;color:var(--g4)}
+.cnt{font:400 16px/24px IS;margin-right:16px}.bk{gap:12px;padding:0 14px}.bk.now{background:#c5dfc7}.hd .pics{margin-left:8px}
