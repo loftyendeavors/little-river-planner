@@ -1120,21 +1120,8 @@
     dtm(p, raw) { const n = Math.round(+raw); return [n > 0 ? { dtm: n, timingMode: 'manual' } : { dtm: null, timingMode: p.timingMode === 'manual' ? null : p.timingMode }, 'Change days to harvest']; },
     // a last day of its own (harvestEnd) stands over any count of days in the engine, so a count set after it takes it off
     hw: raw => [{ ...(raw === '' ? { hw: null, harvestMode: null } : { hw: Math.max(0, Math.round(+raw)), harvestMode: 'window' }), harvestEnd: null }, 'Change harvest days'],
-    /**
-     * How many days it is picked, for the crop card's day, pull, figure and sentence. The engine reads a count of days as the whole
-     * harvest, so a harvest already cut short (picked to the season's end, a last day of its own, the frost) is given its last day
-     * instead: it then gives the share picked, and stands past the frost. A whole one takes the count, and so does a crop cleared in
-     * one day, which the frost takes nothing from; the day stands beside the count where the frost would stop it. Emptied: Crop data's.
-     */
-    picked(eng, p, raw) {
-      const r = eng.calc(p), said = 'Change harvest days';
-      if (raw === '' || !r) return edit.hw('');
-      const days = Math.max(0, Math.round(+raw)), last = { harvestEnd: E.d2s(E.addDays(r.first, days - 1)) };
-      const cleared = r.frostCut && !p.harvestEnd && eng.sellRule(p.cropId).pattern === 'once';
-      if (!cleared && (r.harvestMode === 'season' || p.harvestEnd || r.frostCut)) return [last, said];
-      const [count] = edit.hw(days), tried = eng.evaluate({ ...p, ...count });
-      return [tried && tried.frostCut ? { ...count, ...last } : count, said];
-    },
+    /** How many days it is picked: the one rule in js/rails.js, shared by the card, the side panel, Scout and Loose ends. */
+    picked: (eng, p, raw) => [Rails.picked(eng, p, raw), 'Change harvest days'],
   };
 
   /** Where a planting's days to harvest come from, in a line: the list, the supplier's figure, its own, or the crop's default.
@@ -1233,8 +1220,8 @@
         h('div.field-pair',
           field('Days to harvest', h('input', { type: 'number', id: 'fDtm', min: 1, max: 730, value: p.dtm > 0 ? p.dtm : '', placeholder: String(c.dtm),
             onchange: e => set(...edit.dtm(p, e.target.value)) })),
-          field('Harvest days', h('input', { type: 'number', id: 'fHw', min: 0, max: 400, value: p.hw != null && p.hw !== '' ? p.hw : '', placeholder: r.harvestMode === 'season' ? 'To season end' : String(c.hw),
-            onchange: e => set(...edit.hw(e.target.value)) }))),
+          field('Harvest days', h('input', { type: 'number', id: 'fHw', min: 0, max: 400, value: E.validDate(E.s2d(p.harvestEnd)) ? Math.max(0, E.dayDiff(E.s2d(p.harvestEnd), r.first) + 1) : p.hw != null && p.hw !== '' ? p.hw : '', placeholder: r.harvestMode === 'season' ? 'To season end' : String(c.hw),
+            onchange: e => set(...edit.picked(eng, p, e.target.value)) }))),
         h('p.help', { dataset: { hook: 'dtm-said' } }, daysSaid(eng, p, r)),
         standField(eng, p, r),
         useField,

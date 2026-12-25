@@ -248,6 +248,47 @@ const asks = (text, x) => Scout.understand(text, x);
     const count = LRFPanels.edit.picked(engine, whole.p, w.harvestDays - 5)[0];
     check('a crop picked whole for a count of days takes the new count, as before', count.hw === w.harvestDays - 5 && !count.harvestEnd && near(choose(engine, whole.p, w.harvestDays - 5).units, gives(engine, whole.p).units), count);
   }
+  const season = all.find(x => plain(x) && x.r.harvestMode === 'season' && !x.r.frostCut && x.r.harvestDays > 30 && engine.isSoilBed(x.r.b));
+  check('the farm has a soil crop picked to the season’s end', !!season);
+  if (season) {
+    const full = gives(engine, season.p), cut = choose(engine, season.p, 15);
+    const expect = full.units * 15 / season.r.expectedHarvestDays;
+    check('picked to the season’s end, set to 15 days: proportional pounds, not the whole season', cut.days === 15 && cut.last === on(season.r, 15) && near(cut.units, expect) && cut.units < full.units * 0.5, { full, cut, expect });
+    const cutP = K.after(season.p, LRFPanels.edit.picked(engine, season.p, 15)[0]);
+    const back = gives(engine, K.after(cutP, LRFPanels.edit.picked(engine, cutP, '')[0]));
+    check('an emptied Harvest days box restores Crop data’s days and full yield', back.days === full.days && near(back.units, full.units), { full, back });
+    // Scout (js/riveractions.js) uses the same rule
+    const prevDoc = global.document, prevState = App.state, prevApp = { ...App };
+    let curPlan = plan, curEng = engine;
+    const withOps = ops => {
+      const byId = new Map(ops.map(o => [o.before.id, o.after]));
+      return { ...curPlan, plantings: curPlan.plantings.map(q => (byId.has(q.id) ? byId.get(q.id) : q)) };
+    };
+    global.document = { querySelector: () => ({ hidden: false }), querySelectorAll: () => [{ dataset: { viewBtn: 'map' }, hidden: false, textContent: 'Map' }] };
+    Object.assign(App, {
+      state: { get engine() { return curEng; }, get plan() { return curPlan; }, sel: null, ready: true, unreadable: false, joined: null, date: season.r.first },
+      seenEngine: () => curEng, joined: () => null, syncInfo: () => null, isSample: () => false,
+      cropLabel: p => { const c = curEng.effective(p); return c.vname || c.name; },
+      bedLabel: b => `${curEng.gardenOf(b).name} · ${b.bed}`,
+      engineAfter: ops => E.create(withOps(ops), Lib),
+      updatePlanting(id, change) {
+        const p = curPlan.plantings.find(q => q.id === id), after = K.after(p, change);
+        curPlan = withOps([{ before: p, after }]); curEng = E.create(curPlan, Lib); return true;
+      },
+    });
+    if (!global.LRFRiverWalk) global.LRFRiverWalk = req('riverwalk.js');
+    if (!global.LRFRiverActions) req('riveractions.js');
+    const loc = `${season.r.g.name} bed ${season.r.b.bed}`;
+    const parsed = global.LRFRiverActions.parse(`Set harvest window in ${loc} to 15 days`);
+    const act = global.LRFRiverActions.plan({ ...parsed, plant: season.p.id }, { type: 'planting', id: season.p.id });
+    if (act && act.apply) act.apply();
+    const afterP = curEng.planting(season.p.id), scoutGot = gives(curEng, afterP);
+    check('Scout setting harvest days on a season-end crop gives the same proportional yield', !!act && !!act.apply && act.verify() && scoutGot.days === 15 && near(scoutGot.units, cut.units) && !afterP.hw, { act: act && act.heading, scoutGot, cut, afterP: { hw: afterP.hw, harvestEnd: afterP.harvestEnd } });
+    global.document = prevDoc;
+    for (const k of Object.keys(App)) if (!(k in prevApp)) delete App[k];
+    Object.assign(App, prevApp);
+    App.state = prevState;
+  }
 }
 
 // random beds, one crop moved; the days and ground booked twice are counted here, pair by pair, not by the card or the engine's rule

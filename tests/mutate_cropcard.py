@@ -15,8 +15,11 @@ FAULTS = [
  ("a planting grown for a crop's second thing shows the first thing's amount and price", "node", "js/cardkit.js", "parts = y && (e.soldOf(p, r, y) || [y]);", "parts = y && [y];"),
  ("a spacing its share of the rows cannot stand on is taken, and it has the whole bed", "node", "js/cardkit.js", "return !!(q.bedLayout && was && was.layout && is && !is.layout);", "return false;"),
  ("a planting recorded in is offered another day by a sentence", "node", "js/cardscout.js", "return why ? { say: `${why}.` } : { change: { date: E.d2s(date) }, label: 'Change date' };", "return { change: { date: E.d2s(date) }, label: 'Change date' };"),
- ("a typed date is always in the plan's year", "node", "js/cardscout.js", "const near = [year, year - 1, year + 1].reduce(", "const near = [App.planYear()].reduce("),
- ("a harvest the frost or a last day of its own cut short is given back whole by a new last picking", "node", "js/panels.js", "if (!cleared && (r.harvestMode === 'season' || p.harvestEnd || r.frostCut)) return [last, said];", "if (!cleared && r.harvestMode === 'season') return [last, said];"),
+ ("a typed date is always in the plan's year", "node", "js/cardscout.js", "near = [year - 1, year + 1].find(y => away(y) <= NEW_YEAR && away(y) < away(year)) || year;", "near = App.planYear();"),
+ ("a harvest the frost or a last day of its own cut short is given back whole by a new last picking", "node", "js/rails.js", "if (!cleared && (r.harvestMode === 'season' || p.harvestEnd || r.frostCut)) return last;", "if (!cleared && r.harvestMode === 'season') return last;"),
+ ("Scout writes a count of harvest days instead of the shared rule", "node", "js/riveractions.js", "what === 'dtm' ? edit.dtm(p, n) : edit.picked(eng, p, n);", "what === 'dtm' ? edit.dtm(p, n) : edit.hw(n);"),
+ ("Loose ends writes a count of days for a frost-cut or harvestEnd-cut window crop", "rails", "js/rails.js", "for (const [k, v] of Object.entries(picked(eng, p, E.dayDiff(last, r.first) + 1))) {\n      if (v == null) delete after[k]; else after[k] = v;\n    }", "if (r.harvestMode === 'window') { after.hw = Math.round((+last - +r.first) / 86400000) + 1; after.harvestMode = 'window'; delete after.harvestEnd; } else after.harvestEnd = E.d2s(last);"),
+ ("the side panel's Harvest days box writes a count of days instead of the shared rule", "page", "js/panels.js", "onchange: e => set(...edit.picked(eng, p, e.target.value))", "onchange: e => set(...edit.hw(e.target.value))"),
  ("a drip line moved also saves how many there are, which would change Water", "page", "js/cropcard.js", "if (!App.commit(label, BL.placeOps(T, at), { unchecked: true })) C.H.draw();", "if (!App.commit(label, BL.placeOps(T, at).map(o => ({ before: o.before, after: { ...o.after, tapeLines: at.length, tapeLinesAt: new Date().toISOString() } })), { unchecked: true })) C.H.draw();"),
  ("a pull into another crop is saved", "page", "js/cropcard.js", "if (!no) return false;\n    const nearer", "if (no !== 0) return false;\n    const nearer"),
  ("a pressed bed shows its first planting whatever the map's day", "page", "js/cropcard.js", "const inIt = all.find(q => +q.from <= d && d < +(q.free || 1e15));", "const inIt = all[0];"),
@@ -32,12 +35,15 @@ copy = scratch / "mutant-cropcard"; caught, missed, broken = [], [], []
 def run(kind):
     if kind == "node":
         cmd = ["node", str(tests / "cropcard_test.cjs"), str(copy), str(plan)]
+    elif kind == "rails":
+        cmd = ["node", str(tests / "rails_test.cjs"), str(copy), str(plan)]
     else:
         cmd = ["python3", "-I", str(tests / "cropcard_check.py"), str(copy), str(scratch / "shots-cropcard")]
     try: out = subprocess.run(cmd, capture_output=True, text=True, timeout=600).stdout
     except subprocess.TimeoutExpired: out = "timed out"
     try:
-        d = json.loads(out[out.rfind('{"passed"'):].splitlines()[0])
+        idx = out.rfind('{"passed"') if '{"passed"' in out else out.rfind('{\n "passed"')
+        d = json.loads(out[idx:].splitlines()[0] if '{"passed"' in out else out[idx:])
         return [str(x.get("name") if isinstance(x, dict) else x) for x in d["failed"]]
     except Exception:
         print("   no result: " + out[-300:].replace("\n", " "), flush=True)
