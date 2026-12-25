@@ -1,25 +1,26 @@
 // Delivery days, round 4: a small window over Orders. Seven days, his times, when orders close, Save.
-// Filled green says: this day is on. An outlined key says: press, it opens. One time opens in the same window, at the same size.
+// Filled green says: this day is on. An outline says: press, it can be changed. A time opens in the same window, at the same size.
+const T={place:'col',times:'tray',save:'quiet',wheel:'new',...TRY};
 const DN=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],S0={d:[1,3,5],t:[[7.5,9],[10,11.5],[14,16]],by:12,n:1};
 const num=h=>{const H=Math.floor(h),m=Math.round((h-H)*60);return`${H%12||12}${m?':'+String(m).padStart(2,'0'):''}`},ap=h=>h<12?'am':'pm';
-const span=([a,b])=>`${num(a)}${ap(a)!=ap(b)?' '+ap(a):''} to ${num(b)} ${ap(b)}`;
-const hour=h=>h==12?'noon':`${num(h)} ${ap(h)}`,DB=['the same day','the day before','2 days before'];
-const tile=t=>`<span class="tl press">${t}</span>`;
-const main=s=>`<div class="top"><b>Delivery days</b><span class="x press">${ico('x',22,'#3c4c44',2.2)}</span></div>
-<div class="dys">${DN.map((d,i)=>`<i class="press ${s.d.includes(i)?'on':''}">${d}</i>`).join('')}</div>
-<div class="gd">${s.t.map(t=>tile(span(t))).join('')}<span class="tl ad press">${ico('plus',18,'#3c4c44',2.4)}Add a time</span></div>
-<div class="tl cls press"><span>Orders close at <b>${hour(s.by)}, ${DB[s.n]}</b></span></div><span class="go press">Save</span>`;
+const span=([a,b])=>`${num(a)}${ap(a)!=ap(b)?' '+ap(a):''} to ${num(b)} ${ap(b)}`,hour=h=>h==12?'noon':`${num(h)} ${ap(h)}`,DB=['the same day','the day before','2 days before'];
+const top=(t,back)=>`<div class="top">${back?`<span class="x l press">${ico('l',22,'#3c4c44',2.2)}</span>`:''}<b>${t}</b>${back?'':`<span class="x press">${ico('x',22,'#3c4c44',2.2)}</span>`}</div>`;
+const main=s=>`${top('Delivery days')}<div class="dys">${DN.map((d,i)=>`<i class="press ${s.d.includes(i)?'on':''}">${d}</i>`).join('')}</div>
+<div class="gd ${T.times}">${s.t.map(t=>`<span class="tl press">${span(t)}</span>`).join('')}<span class="tl ad press">${ico('plus',18,'#3c4c44',2.4)}Add a time</span></div>
+<div class="${T.times=='tray'?'gd tray two':''}"><div class="tl cls press"><span>Orders close at <b>${hour(s.by)}, ${DB[s.n]}</b></span></div></div><span class="go press ${T.save=='quiet'?'quiet':''}">Save</span>`;
 // a wheel is five lines, the one that counts in the middle band
-const wheel=(at,n,c='')=>`<span class="whl press ${c}">${[-2,-1,0,1,2].map(i=>`<i class="${['c','n','f'][Math.abs(i)]}">${at(n+i)||''}</i>`).join('')}</span>`;
-const quarter=n=>`<b>${num(n/4)}</b><small>${ap(n/4)}</small>`;
-const inside=(title,w,keys)=>`<div class="top"><span class="x l press">${ico('l',22,'#3c4c44',2.2)}</span><b>${title}</b></div>${w}<div class="two2">${keys}</div>`,done='<span class="go press">Done</span>';
-const one=([a,b])=>inside('Delivery time',`<div class="wh">${wheel(quarter,a*4)}<em>to</em>${wheel(quarter,b*4)}</div>`,`<span class="rm press">Remove</span>${done}`);
-const cut=s=>inside('Orders close',`<div class="wh hd">${wheel(hour,s.by,'w1')}${wheel(i=>DB[i],s.n,'w1')}</div>`,`<span></span>${done}`);
-// Orders under it, as round 7 has it, and one key more
-const put=(page,n,w)=>page.replace(new RegExp(`(</div>){${n}}$`),`<div class="dim"></div><div class="win">${w}</div>${'</div>'.repeat(n)}`);
-const lapO=A.L.replace(/(<small>2027<\/small>)<svg.*?<\/svg>/,'$1').replace('Today <i class="nb">3</i>','Today').replace('<span class="k">Kitchens</span>','<span class="k">Delivery days</span><span class="k">Kitchens</span>');
-const lapU=UNDER?A.L.replace(/<div class="bx">[^]*$/,`<img src="${UNDER}" style="width:1707px;height:842px;display:block"></div></div></div>`):lapO;
-const day=(d,n,L)=>`<div class="w" style="padding:0 0 4px;margin-bottom:8px">${A.dh(d,n)}${L.map(l=>A.or(...l)).join('')}</div>`;
-const phO=ho(`${top0('Harvest','Friday, July 16').replace('<span class="scb2">','<span class="dk">Delivery days</span><span class="scb2">')}${PO(1,'2 crops','4')}${day('Saturday, July 17','3 orders',[['Wicked Oyster',A.WO,'4 lb short','#b8390a'],['Pheasant Group',A.PG,'Changing','#1f6b41'],['Guest Kitchen',A.GK,'Pack','#8a5200']])}`,{t:'8:05'}).replace('<em class="nb">3</em>','');
-const W=main(S0),W2=one(S0.t[0]),W3=cut(S0);
-document.body.innerHTML=`<div class="sheet">${put(lapU,3,W)}${put(lapU,3,W2)}${put(lapU,3,W3)}${put(phO,1,W)}${put(phO,1,W2)}${put(phO,1,W3)}</div>`;
+const wheel=(at,n)=>`<span class="whl press">${[-2,-1,0,1,2].map(i=>`<i class="${['c','n','f'][Math.abs(i)]}">${at(n+i)||''}</i>`).join('')}</span>`;
+const quarter=n=>`${num(n/4)} ${ap(n/4)}`;
+const say=T.wheel=='old'?'Done':'Save';
+const steps=v=>`<div class="stp"><span class="press">${ico('minus',22,C.ink,2.4)}</span><b>${num(v)} <small>${ap(v)}</small></b><span class="press">${ico('plus',22,C.ink,2.4)}</span></div>`;
+const one=([a,b])=>`${top('Delivery time',1)}${T.wheel=='steps'?`<div class="sts">${steps(a)}<em>to</em>${steps(b)}</div>`:`<div class="wh">${wheel(quarter,a*4)}<em>to</em>${wheel(quarter,b*4)}</div>`}<div class="two2"><span class="rm press">Remove</span><span class="go press">${say}</span></div>`;
+const cut=s=>`${top('Orders close',1)}<div class="wh hd2">${wheel(hour,s.by)}${wheel(i=>DB[i],s.n)}</div><div class="two2 ${T.wheel=='old'?'':'all'}">${T.wheel=='old'?'<span></span>':''}<span class="go press">${say}</span></div>`;
+// the laptop: Orders as it stands, dimmed, only the key that was pressed left lit
+const lapw=w=>`<div class="lapw ${T.place}"><img src="${UNDER}"><div class="dim"></div>${T.place=='mid'?'':`<div class="lit"><img src="${UNDER}"></div>`}<div class="win">${w}</div></div>`;
+// the phone: the same list of orders by day, under the head every Harvest phone has
+const P={let:['salanova',2.75],car:['goldstar',5],tom:['kardinata',4],che:['sparky',6],cuc:['deltastar',2.25],gra:['grapeburst',6],pep:['oranos',4.75]};
+const pt=(x,s)=>`<span class="pt ${x=='cuc'?'cut':''}" style="width:${s}px;height:${s}px"><img src="${PARTS}ph/${P[x][0]}.webp"></span>`,m2=n=>'$'+n.toFixed(2);
+const or=(n,L,w)=>`<div class="or"><div class="f sb"><b class="t16">${n}</b><b class="t16">${m2(L.reduce((a,l)=>a+P[l[0]][1]*l[1],0))}</b></div><span class="sm ${/short/.test(w)?'ho':''}">${w}</span><div class="ps">${L.map(l=>pt(l[0],32)).join('')}</div></div>`;
+const list=`<div class="cd" style="padding:0 0 8px"><div class="ti"><b class="t16">Saturday, July 17</b><span class="mu">3 orders</span></div>${or('Wicked Oyster',[['let',48],['tom',20],['gra',12],['cuc',25]],'4 lb short')}${or('Pheasant Group',[['let',24],['cuc',15],['tom',20],['pep',8],['car',6]],'Changing')}${or('Guest Kitchen',[['cuc',8],['let',6],['che',2]],'Pack')}</div>`;
+const ph=w=>phone('Harvest',phead('Harvest','Friday, July 16',k('Delivery days','w')),`<div class="kr">${k('Pick 2','w')}${k('Orders 4','go')}</div>${list}<div class="dim"></div><div class="win">${w}</div>`,{time:'8:05'});
+const A=[main(S0),one(S0.t[0]),cut(S0)];document.body.innerHTML=A.map(lapw).join('')+A.map(ph).join('');

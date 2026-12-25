@@ -3,11 +3,11 @@ Element shots at device scale 2. Lists what is cut, meets its neighbor, is under
 import sys,re,os,asyncio,tempfile
 from playwright.async_api import async_playwright
 from PIL import Image
-H=os.path.dirname(os.path.abspath(__file__));D=os.path.abspath(H+'/../..');T=tempfile.mkdtemp();r=lambda f:open(D+'/'+f,encoding='utf8').read()
+H=os.path.dirname(os.path.abspath(__file__));O=os.environ.get('OUT',H);D=os.path.abspath(H+'/../..');T=tempfile.mkdtemp();r=lambda f:open(D+'/'+f,encoding='utf8').read()
 def parts(folder,js,css,out):
     src=r(folder+js);use='\n'.join(r(folder+m) for m in re.findall(r'^//use (\S+)',src,re.M))
     for n,f,v in re.findall(r'^//data (\S+) (\S+) (.+)$',src,re.M):use+=f'\nconst {n}=(()=>{{{r(folder+f)}\nreturn{{{",".join(v.split())}}}}})();'
-    open(out,'w',encoding='utf8').write(f'''<!DOCTYPE html><meta charset="utf-8"><base href="file://{D}/{folder}"><style>@font-face{{font-family:IS;src:url(file://{D}/../../fonts/instrument-sans-latin-standard-normal.woff2);font-weight:400 700}}{r("parts/parts.css")}{r(folder+css)}</style><body><script>const PARTS="file://{D}/parts/";{r("parts/icons.js")}\n{r("parts/parts.js")}\n{{{use}\n{src}}}</script>''')
+    open(out,'w',encoding='utf8').write(f'''<!DOCTYPE html><meta charset="utf-8"><base href="file://{D}/{folder}"><style>@font-face{{font-family:IS;src:url(file://{D}/../../fonts/instrument-sans-latin-standard-normal.woff2);font-weight:400 700}}{r("parts/parts.css")}{r(folder+css)}</style><body><script>{('globalThis.WAY='+os.environ['WAY']+';') if os.environ.get('WAY') else ''}const PARTS="file://{D}/parts/";{r("parts/icons.js")}\n{r("parts/parts.js")}\n{{{use}\n{src}}}</script>''')
 def fc3(out):
     B='library/rating-board-3/';o=B+'round-3/';face=re.search(r'@font-face\{font-family:"IS"[^}]*\}',r('library/rating-board-1/UI-rating-board-1.html')).group(0)
     pre=r(B+'improve/forecast.js').split('/*board*/')[0]
@@ -24,9 +24,9 @@ async def m():
       if check:
         for l in await g.evaluate(CHECK):print(l)
       for s,f in zip(sel,png):
-        s,_,q=s.partition('@');e=g.locator(s).nth(int(q or n));await e.screenshot(path=f'{H}/{f}.png');i=Image.open(f'{H}/{f}.png')
-        if frame and i.size!=frame:print(f,'was',i.size);i=i.convert('RGB');c=Image.new('RGB',frame,i.getpixel((i.width//2,6)));c.paste(i.crop((0,0,min(i.width,frame[0]),min(i.height,frame[1]))),((frame[0]-min(i.width,frame[0]))//2,0));c.save(f'{H}/{f}.png')
-        print(f,Image.open(f'{H}/{f}.png').size)
+        s,_,q=s.partition('@');e=g.locator(s).nth(int(q or n));await e.screenshot(path=f'{O}/{f}.png');i=Image.open(f'{O}/{f}.png')
+        if frame and i.size!=frame:print(f,'was',i.size);i=i.convert('RGB');c=Image.new('RGB',frame,i.getpixel((i.width//2,6)));c.paste(i.crop((0,0,min(i.width,frame[0]),min(i.height,frame[1]))),((frame[0]-min(i.width,frame[0]))//2,0));c.save(f'{O}/{f}.png')
+        print(f,Image.open(f'{O}/{f}.png').size)
       await g.close()
     if 'start' in sys.argv:
       fc3(T+'/s.html');await shot(T+'/s.html',['#big .lp'],['start-laptop'],w=2000,frame=(3414,1684))

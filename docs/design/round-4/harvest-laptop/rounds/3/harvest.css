@@ -1,0 +1,41 @@
+.crop{display:block;overflow:hidden;border-radius:8px;flex:none;position:relative}.crop img{position:absolute;left:-2%;bottom:-2%}
+.cut{display:block;overflow:hidden;flex:none;border-radius:12px;background:var(--field);padding:12px}.cut img{width:100%;height:100%;object-fit:contain}.bigp{border-radius:12px}
+.wl{flex:1;display:flex;flex-direction:column;padding:8px 0;min-height:0}.so{display:grid;grid-template-columns:48px 1fr;align-items:center;position:relative;min-height:0;margin:0 8px;padding:0 8px 0 0}.so>div{height:100%;display:flex;flex-direction:column}.so+.so>div{border-top:1px solid var(--ln)}
+.so.on{background:var(--g1);border-radius:12px}.so.on>div,.so.on+.so>div{border-color:transparent}
+.lr{flex:1;display:grid;grid-template-columns:40px 1fr 88px 208px 24px;column-gap:12px;align-items:center;white-space:nowrap;min-height:0}.lr .wh small{display:block;font:400 13px/16px IS;color:var(--mut);margin-top:4px}.lr .ln{display:block!important}.lr .ln.ho{color:var(--hotx);font-weight:600}.lr .fg b{font-size:20px}
+.dn .nm b,.dn .fg b{color:var(--mut)}
+.pin{width:28px;height:28px;border-radius:99px;background:#fff;box-shadow:inset 0 0 0 2px var(--edge);font:600 15px/28px IS;text-align:center;position:relative;z-index:1;justify-self:center;flex:none}.pin.ok{background:var(--g4);color:#fff;box-shadow:none}.pin.at{background:var(--ink);color:#fff;box-shadow:none}
+.so u{position:absolute;left:22px;width:4px;top:0;bottom:0;background:var(--trk)}.so u.g{background:var(--g2)}
+.gdn{gap:8px}.gh{height:48px;flex:none}.gp{flex:1;display:grid;place-items:center;min-height:0}
+.top{align-items:flex-start}.amt{white-space:nowrap;color:var(--mut);margin-top:4px}.amt b{font:600 64px/64px IS;letter-spacing:-.04em;color:var(--ink)}.amt span{font:400 20px/24px IS}.ex{display:block;font:400 15px/20px IS;margin-top:4px}
+.big.fd{height:64px;font:600 48px/48px IS;letter-spacing:-.04em;padding:0 16px;width:190px;border-radius:12px}.big.fd small{letter-spacing:0}
+.prog{margin-right:12px;white-space:nowrap}
+.rg.al{background:var(--hot);box-shadow:none;color:#fff;font:600 15px/24px IS;text-align:center}
+.sbar{position:absolute;right:4px;top:200px;width:4px;height:330px;border-radius:99px;background:var(--edge)}
+.fr{display:grid;grid-template-columns:1fr auto auto;gap:4px 12px;align-items:center}.nx{display:flex;gap:16px;flex:1;min-height:0;align-items:center}
+.fl{display:grid;grid-template-columns:72px 1fr 130px 130px 150px;column-gap:16px;align-items:center;flex:1;white-space:nowrap}.fl+.fl{border-top:1px solid var(--ln)}
+.stops{background:#fff;border-radius:18px;padding:24px;display:flex;justify-content:space-between;align-items:flex-end}.stops>div{display:grid;justify-items:center;gap:12px;font:600 16px/20px IS;white-space:nowrap}
+.ph .pr{display:grid;grid-template-columns:28px 40px 1fr auto;column-gap:12px;align-items:center;flex:1}.ph .pr+.pr{border-top:1px solid var(--ln)}.ph .cd.pl{padding:4px 12px;flex:1;display:flex;gap:0}.pr.on{background:var(--g1);border-radius:12px;margin:0 -8px;padding:0 8px}.pr.on+.pr{border-color:transparent!important}
+.pair{display:grid;grid-template-columns:1058px 1058px;justify-content:space-between;gap:48px 0}
+.vr{display:grid;grid-template-columns:24px auto;gap:8px 8px;font:400 15px/20px IS;align-self:center;padding-left:24px;border-left:1px solid var(--ln)}
+.nts{grid-template-columns:repeat(4,1fr);gap:16px 32px}
+/* round 3 */
+body{font:400 16px/24px IS,sans-serif;color:var(--ink);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+.pg{grid-template-columns:648px 1fr}.lr{grid-template-columns:40px 1fr 88px 208px 24px}
+
+.ph .cd.pl{overflow:hidden;display:block;padding:4px 12px 0}.ph .pr{height:67px}
+/* round 4: the band. One line on one middle: photo, the amount in a field he can press to type, what it is, two keys as wide as today's beds below them */
+.gdn{gap:0}.bnd{display:flex;align-items:center;background:var(--g1);border-radius:12px;padding:12px 20px 12px 12px;height:96px;margin:16px 0;flex:none;white-space:nowrap}
+.amt2{display:flex;align-items:baseline;gap:8px;height:72px;padding:0 16px;background:#fff;border-radius:12px;margin-left:12px;box-shadow:inset 0 0 0 1.5px var(--edge)}.bnd .n{font:600 64px/72px IS;letter-spacing:-.045em}.bnd .u{font:400 20px/24px IS;color:var(--mut)}
+.bnd p{margin-left:20px}.bnd p b{font:600 20px/24px IS;letter-spacing:-.015em;display:block}.bnd p small{font:400 16px/24px IS;color:var(--mut);display:block}.tw{display:grid;grid-template-columns:1fr 1fr;gap:12px;flex:none}
+.ph .bnd{margin:0;height:72px;border-radius:18px;background:#fff;padding:8px 16px 8px 8px}.ph .amt2{height:56px;padding:0 12px;background:var(--field)}.ph .bnd .n{font:600 48px/56px IS}.ph .bnd .u{font:400 16px/20px IS}.ph .bnd p{margin-left:auto;text-align:right}.ph .bnd p b{font:600 20px/24px IS}.ph .bnd p small{font:400 15px/20px IS}.ph .kr{margin-top:0}
+/* round 4: the list. Two lines and two edges: what and where, how much and for whom. Only the crop in hand is green, only a crop begun has a bar */
+.crop{border-radius:8px}.crop img{position:static;width:100%;height:100%;object-fit:cover}
+.wl{padding:8px 0}.so{margin:0 16px 0 8px;padding:0}.so.on{background:none}.so.on>div,.so.on+.so>div{border-color:var(--ln)}.so:first-child>div{border:0}
+.lr{display:grid;grid-template-columns:40px 212px 1fr auto 40px;grid-template-rows:none;column-gap:0;align-content:center;align-items:center;margin:0 -8px 0 -8px;padding:0 8px;border-radius:12px}.lr.on{background:var(--g1)}.lr>*:first-child{grid-area:auto}
+.lr .na{padding-left:12px}.lr b{display:block;font:600 16px/20px IS}.lr small{display:block;font:400 15px/20px IS;color:var(--mut)}.lr .am p{display:flex;align-items:baseline;gap:4px;height:20px;font:400 15px/20px IS;color:var(--mut)}.lr .am b{display:inline;font:600 20px/20px IS;letter-spacing:-.015em;color:var(--ink)}
+.lr .br{justify-self:end;text-align:right}.lr .br svg{margin:6px 0}.lr small.ho{color:var(--hotx);font-weight:600}.lr .rg{justify-self:end}.dn b,.dn .am b{color:var(--mut)}
+.ph .pr{grid-template-columns:28px 48px 1fr auto}
+/* one frame (../FAMILY.md): title at 24, tabs at 280 whatever the date, inner margin 24 */
+.lap .hd h1{width:232px}.lap .gdn{padding:24px}
+.gdn canvas{position:relative}

@@ -1,10 +1,14 @@
 # Timeline
-## The polish round, evening of December 24, 2026 (`first.webp`; draw with `flock /tmp/chrome.lock python3 shoot.py`)
-- **Bar:** one shape, a straight line where picking starts, no pill inside a pill. Crop in strong letters, variety in plain ones. Colors calmer (`fam` in `plan.js`).
-- **Open ground:** white, a thin line, a plain plus, from when. What fits and what it earns only in the card.
-- **Dates:** months and their 15th on one line, today and the two frosts as tags on their own lines below.
-- **On the phone** a name may run into the picking part, or stand behind the bar, so every crop has its name.
-- Everything below is the round before; where it differs, this wins.
+## The polish rounds, evening of December 24, 2026 (`first.webp`, `first-phone.webp`; draw with `flock /tmp/chrome.lock python3 shoot.py`)
+`rounds/1` is the page after the first polish, `rounds/2` after round 1, `rounds/3` after round 2. Handed in: after round 3.
+- **Bar:** one shape, a straight line where picking starts. Crop in strong letters, variety in plain ones, clear of the picking part.
+- **Round 1, color:** each crop its own hue at about half the strength; potatoes and peppers moved away from the orange red, no gray (`HU` and `fam` in `plan.js`). No gray trough behind a bed; the month stripes stay. Today is black. Not taken: color only in the picking part, the growing part gray.
+- **Round 2, head:** title Plan, tabs, one tray for the places, white keys. Days, Weeks and Months are one key with an arrow. Not taken: the places folded into a key instead.
+- **Round 3, phone:** names and open dates stand on a line above each bar, so none is cut, crosses the seam or is left out. Not taken: a photo alone where the name has no room.
+- **Open ground:** white, a thin line, a plus, from when. What fits and what it earns only in the card. Counts say "this season", because the Map counts beds open today.
+- **Onions:** the key says both days, Sow Apr 13, plant Jun 8 (a week before Apr 20 and Jun 15; both are 8 weeks apart).
+- Use `shoot.py`, not `draw.py`, for pictures: it loads the letters before the names are measured.
+- Everything below is an older round; where it differs, this wins.
 
 ## The second round of December 24
 Drawn, not kept. `timeline.png` (or `.webp`); `other-top.webp` is the arrangement not taken.

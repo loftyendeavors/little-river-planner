@@ -1,0 +1,16 @@
+/* Pests and diseases, the polish round: placing only. Letters, corners, keys and colors are ../../parts/parts.css */
+.plc{grid-template-columns:112px repeat(7,1fr)!important}
+.p3{flex:1;min-height:0;display:grid;grid-template-columns:640px 1fr;grid-template-rows:244px minmax(0,1fr);gap:12px}.tn{grid-column:span 2;flex-direction:row;gap:0}
+.jb{background:var(--hot);color:#fff;width:440px;flex:none;padding:20px;display:flex;flex-direction:column}.jb .wh{font:400 20px/24px IS;letter-spacing:-.015em}.jb .t48{margin:8px 0 12px -2px}.jb .f{margin-top:auto}.jb .k.w{color:var(--ink);padding:0 24px}.k.gh{background:none;color:#fff}
+.nt{flex:1;min-width:0;padding:20px 24px 12px;display:flex;flex-direction:column;justify-content:space-between}.ti{display:flex;align-items:baseline;gap:8px}.lap .ti span{font:400 20px/24px IS;letter-spacing:-.015em}
+.rk{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;flex:1;min-height:0}.rk>div{display:flex;flex-direction:column;min-height:0}.pt{position:relative;margin-bottom:8px;flex:1;min-height:0}.pt img{position:absolute;inset:0;height:100%}.pt .tag{position:absolute;left:8px;top:8px}.rk img,.lk img{width:100%;object-fit:cover;border-radius:12px}
+.rt{display:grid;grid-template-rows:minmax(0,1fr) 72px;gap:12px;min-width:0;min-height:0}
+.lk{display:grid;grid-template-columns:repeat(6,1fr);grid-template-rows:minmax(0,1fr);column-gap:12px;flex:1;min-height:0}.lk>div{min-height:0;min-width:0;display:flex;flex-direction:column;white-space:nowrap}.lk .pl{color:var(--mut);margin-bottom:4px}.lk img{flex:1;height:0;min-height:0;margin-bottom:8px}
+.or{flex-direction:row;align-items:center;gap:16px;padding:8px 16px}
+/* Monday looks close: the cut and its gray fuzz, not the same picture as at risk. Basil: the leaves, not the hand */
+.near{object-view-box:inset(17.2% 7.8% 42.2% 35.9%)}.bas{object-view-box:inset(47% 32% 5% 8%)}
+.ph .cd.flat{padding:0;gap:0}.ph .jb{width:auto;padding:12px 16px}.ph .jb .wh{font:400 16px/20px IS;letter-spacing:0}.ph .jb .t30{margin:2px 0 4px}.ph .jb .f{margin-top:12px}.ph .jb .k.w{flex:1}.ph .nt{padding:12px 16px 8px;gap:12px}
+.ph .rk{gap:8px}.ph .rk b{display:block;white-space:nowrap}.ph .hd2{margin:-12px 0}.ph .hd2 .k{padding:0;background:none}.ph .ln{flex-direction:row;align-items:center}.ph .pt{margin-bottom:4px;flex:none;height:96px}.ph .pt .tag{left:4px;top:4px}
+.p3.a{grid-template-columns:300px 1fr}.p3.b{grid-template-columns:1fr 300px}.lap .p3 .cd:not(.flat){padding:20px 24px}.lk em{font-weight:600}
+.ri .f{min-height:48px;border-top:1px solid var(--ln)}.ri .f b{font-size:16px}.ri em{font-weight:600}.ri .f:first-child{border:0}.ri>.k{margin-top:auto}
+.od{gap:16px}.od>.t20{line-height:48px}.od .t48{display:block}.od div .t20{display:block;margin:4px 0 12px}.od>.k{margin-top:auto}

@@ -1,11 +1,10 @@
 .tl{position:relative;height:100%;overflow:hidden;flex:none}.tl>i,.tl>b,.tl>span,.tl>small,.bd>i,.bd>em{position:absolute;display:block;white-space:nowrap}
 .mb{top:0;bottom:0;background:var(--field);opacity:.75}.mo{top:4px;font:600 15px/20px IS}.dy{top:4px;font:400 13px/20px IS;color:var(--mut);transform:translateX(-50%)}
-.fr{top:44px;bottom:0;width:2px;margin-left:-1px;background:var(--blu1);z-index:1}.nw9{top:36px;bottom:0;width:2px;margin-left:-1px;background:var(--hot);z-index:1}.now{top:25px;transform:translateX(-50%);background:var(--hot);color:#fff;font:600 13px/20px IS;border-radius:99px;padding:0 8px;z-index:4}.now.ft1{background:var(--blu1);color:var(--blux);font-weight:400}
+.fr{top:44px;bottom:0;width:2px;margin-left:-1px;background:var(--blu1);z-index:1}.nw9{top:36px;bottom:0;width:2px;margin-left:-1px;background:var(--ink);z-index:1}.now{top:25px;transform:translateX(-50%);background:var(--ink);color:#fff;font:600 13px/20px IS;border-radius:99px;padding:0 8px;z-index:4}.now.ft1{background:var(--blu1);color:var(--blux);font-weight:400}
 .cor{left:16px;top:12px;font:600 16px/20px IS}.cor small{display:block;font:400 13px/16px IS;color:var(--mut)}
 .bds{position:absolute;left:0;right:0;top:var(--ax);z-index:2}.tl::after{content:'';position:absolute;left:0;right:0;top:var(--ax);height:1px;background:var(--edge);z-index:3}
 .gh,.se{background:#fff;position:relative;display:flex;align-items:center;gap:8px;padding:4px 16px 0;font:400 15px/20px IS;color:var(--mut)}.gh b,.se b{font:600 16px/20px IS;color:var(--ink)}.gh em{margin-left:auto;color:var(--g4);font-weight:600}.se{height:40px}.se b{font:600 20px/24px IS;letter-spacing:-.015em}
 .bd{position:relative}.bd>b{position:absolute;left:32px;min-width:24px;text-align:right;white-space:nowrap}.one .bd>b{left:20px}
-.tk{background:rgb(19 50 35/.045)}
 .b{overflow:hidden;font:600 15px/20px IS}.b u{position:absolute;right:0;top:0;bottom:0;text-decoration:none}.b img,.b .lt{position:absolute;left:2px;top:2px;border-radius:99px}.b s,.ob s{text-decoration:none;font-weight:400}.ob{font:600 15px IS;z-index:2}.b span:not(.lt){position:absolute;top:50%;transform:translateY(-50%)}
 .o{background:#fff;box-shadow:inset 0 0 0 1px var(--g2);color:var(--g4);font:400 15px/20px IS;display:flex!important;align-items:center;gap:4px;padding:0 12px 0 2px}.o em{display:grid;place-items:center;flex:none}.o em svg{transform:rotate(45deg)}
 .dim{opacity:.28}.old{opacity:.65}.hot{overflow:visible;box-shadow:0 0 0 2px #fff,0 0 0 4px var(--ink);z-index:3}.try{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--g4);z-index:3}.o.sel{background:var(--g1)}
@@ -16,7 +15,10 @@
 .kk{display:flex;gap:8px}.kk .k:not(.sq){flex:1}.cf p:has(b:empty){display:none}
 .fits{margin:0 -8px}.fr1{display:flex;align-items:center;gap:12px;height:56px;padding:0 8px;white-space:nowrap}.fr1+.fr1{border-top:1px solid var(--ln)}.fr1.on{background:var(--g1);border-radius:12px}.fr1.on+.fr1{border-color:transparent}.fr1 p{flex:1;min-width:0}.fr1 b{display:block;font:600 16px/20px IS}.fr1 b.t20{font:600 20px/24px IS}.fr1 small{display:block;font:400 13px/16px IS;color:var(--mut)}.st0{box-shadow:none;flex:none;display:block}
 .ph .cd.flat{padding:0}.ph1 .bd>b{left:4px}.ph .now{transform:none;margin-left:-8px}.mta{margin-top:auto}
-.hd .tx{font-weight:400;background:none;padding:0 12px}.hd .tx+.seg{margin-left:4px}
 .wh>*{display:block}.f3{display:grid;grid-template-columns:auto auto 1fr;gap:8px 24px}.f3>:nth-child(3n+1),.f3>:nth-child(3n){color:var(--mut)}.f3>:nth-child(3n){text-align:right}.more{height:48px;border-top:1px solid var(--ln)}
 .ph .b,.ph .ob{letter-spacing:-.02em}.ph .ob{font-weight:400}.ph .b img{left:3px;top:3px}.ph .f3{gap:4px 24px}
-.ph .fr1{height:60px}.ph .hot{box-shadow:0 0 0 2px var(--ink)}.ph .bd .ob{letter-spacing:-.03em}
+.ph .fr1{height:60px}.ph .hot{box-shadow:0 0 0 2px var(--ink)}.ph .try{box-shadow:0 0 0 2px var(--g4)}.ph .o.sel{display:none!important}.ph .bd .ob{letter-spacing:-.03em}
+.hd .tabs{margin:0 16px 0 8px}.hd .gn{margin:0 12px 0 16px}
+.lap .side{padding:24px;gap:16px;}.lap .side .fits{margin:0 -16px}.lap .side .fr1{padding:0 16px;margin:0}.lap .side .fr1:not(.on){margin:0 16px;padding:0}.lap .side .fr1.on{margin:0}.lap .side .cf p b{font:600 20px/24px IS}
+.kk .k:first-child,.ph .cd .kr .k:first-child{flex:none!important}.kk .k.go,.ph .kr .k.go{flex:1!important}
+.lap .side .fr1{height:62px}.ph .ob{letter-spacing:-.01em!important;font-weight:600}.ph .bd .ot{color:var(--g4);font-weight:400;font-size:13px}

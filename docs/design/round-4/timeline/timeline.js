@@ -2,10 +2,11 @@
 //use plan.js
 //use figures.js
 //use bars.js
-const FF='Front Field North',G=n=>BEDS.find(g=>g.n==n);BEDS.forEach(g=>g.r=OPENBEDS[g.n]?`${OPENBEDS[g.n]} beds with room`:'');
-const TABS=['Map','Timeline'],PL=['Whole farm','Field','Houses','Towers','Crates'],KEYS=k('Sowing days','tx')+k('Crop library','tx')+`<span class="seg">${['Days','Weeks','Months'].map((x,i)=>`<a class="${i==2?'on':''}">${x}</a>`).join('')}</span>`;
-const H1=(on=0,og=1)=>head('',{tabs:TABS,on:1,mid:seg(PL,on),keys:KEYS+(og?k(`Open ground <span class="gr">${NOPEN} beds</span>`,'w'):'')});
-const H2=(n)=>head('',{tabs:TABS,on:1,mid:k('Whole farm','w','l')+`<b class="t20 nw gn">${n}</b><span class="mu nw">${G(n).b.length} beds, ${G(n).l} ft each</span>`+k('','sq w','u')+k('','sq w','d'),keys:KEYS+k(`Open ground <span class="gr">${OPENBEDS[n]} beds</span>`,'w')});
+const FF='Front Field North',G=n=>BEDS.find(g=>g.n==n);BEDS.forEach(g=>g.r=OPENBEDS[g.n]?`${OPENBEDS[g.n]} beds with room this season`:'');
+const TABS=['Map','Timeline'],PL=['Whole farm','Field','Houses','Towers','Crates'],UP=1,dn=s=>s+ico('d',18,'currentColor',2);
+const KEYS=k('Sowing days','w')+k('Crop library','w')+k(dn('Months'),'w'),og=n=>k(`Open ground <span class="gr">${n} beds this season</span>`,'w');
+const H1=(on=0)=>head('Plan',{tabs:TABS,on:1,mid:seg(PL,on),keys:KEYS+og(NOPEN)});
+const H2=n=>head('Plan',{tabs:TABS,on:1,mid:k('Whole farm','w pl','l')+`<b class="t20 nw gn">${n}</b>`+k('','sq w','u')+k('','sq w','d'),keys:KEYS+og(OPENBEDS[n])});
 const flat=(b,w=12,c='')=>`<article class="cd flat ${c}" data-runs style="grid-column:span ${w}">${b}</article>`;
 // the whole farm
 const farm=()=>lap('Plan',H1(),flat(TL({body:({gd})=>BEDS.map(gd).join('')})));
@@ -17,14 +18,14 @@ const four=a=>`<div class="fo">${a.map(x=>`<p><span class="mu">${x[0]}</span><b 
 // onions a week, from Forecast: the weeks of July 19 to September 27
 const ON=FC.find(r=>r.n=='Onion').k.slice(14,25),ONL=['Jul 19','','','Aug 9','','','Aug 30','','','Sep 20',''],gap=ON.indexOf(0);
 const OC=fam(G(FF).b.find(b=>b.n=='7').p.find(p=>p.c=='Onion').k).pick; // this bed's weeks in the onions' own color, the other beds' gray, the empty one orange
-const onW=(w,h)=>{const M=Math.max(...ON),H=h-48,W=w/ON.length,B=W*.72;return svg(w,h,ON.map((v,i)=>{const y=Math.max(4,v/M*H),e=i==gap,t=e?'Sep 6':(i==6||i==9)?(i==9?'Sep 27':''):ONL[i];return`<rect x="${i*W+(W-B)/2}" y="${20+H-y}" width="${B}" height="${y}" rx="${Math.min(6,y/2)}" fill="${e?C.hot:i>gap?OC:'var(--edge)'}"/>${tx(i*W+W/2,14+H-y,Math.round(v),{a:'middle',c:e?C.hotx:C.ink,b:i>=gap?600:400,z:15})}${t?tx(i*W+W/2,h-6,t,{a:'middle',c:e?C.hotx:C.mut,b:e?600:400}):''}`}).join(''))};
+const onW=(w,h)=>{const M=Math.max(...ON),H=h-48,W=w/ON.length,B=W*.72;return svg(w,h,ON.map((v,i)=>{const y=Math.max(4,v/M*H),e=i==gap,t=e?'Sep 6':(i==6||i==9)?(i==9?'Sep 27':''):ONL[i];return`<rect x="${i*W+(W-B)/2}" y="${20+H-y}" width="${B}" height="${y}" rx="${Math.min(6,y/2)}" fill="${e?C.hot:i>gap?OC:'var(--edge)'}"/>${i&&Math.round(v)==Math.round(ON[i-1])?'':tx(i*W+W/2,14+H-y,Math.round(v),{a:'middle',c:e?C.hotx:C.ink,b:i>=gap?600:400,z:15})}${t?tx(i*W+W/2,h-6,t,{a:'middle',c:e?C.hotx:C.mut,b:e?600:400}):''}`}).join(''))};
 const pick1=`<b class="t30">Pick Sep 13 to Oct 3</b>`,rows1=`<div class="f3"><span>Sow</span><b>Apr 20</b><span>200-cell trays</span><span>In the bed</span><b>Jun 15</b><span>300 plants</span><span>Yield</span><b>108 lb</b><span>$216</span></div>`,none1=`<div><p class="f sb"><b class="t20 ho">No onions Sep 6 to 12</b><span class="mu">lb a week</span></p><p>A week sooner fills it, pick Sep 6 to 26</p></div>`;
-const bar1=()=>card({w:3,c:'side',body:top('tropea','Red Long of Tropea','Onion, bed 7')+pick1+rows1+`<div class="ln"></div>`+none1+onW(374,308)+`<div class="kk mta">${k('Put off')}${k('Other day')}${k('Move to Jun 8','go')}</div>`});
+const bar1=()=>card({w:3,c:'side',body:top('tropea','Red Long of Tropea','Onions, bed 7')+pick1+rows1+`<div class="ln"></div>`+none1+onW(359,281)+`<div class="kk mta">${k('Other day')}${k('Sow Apr 13, plant Jun 8','go')}</div>`});
 // open ground
-const PHT={'Monstrosum Tall Mix':'strawflower','Always Sunny Gold':'sunny','Quirk':'quirk','Evening Star':'evening','':'gatsbi','Rosé':'rose','Nabai Spring Pak Choi':'nabai','Dragon':'fennel','Terek':'kohlrabi'},FT=FITS[FF+' 2 197'],UN={stem:'stems',head:'heads',each:'',lb:'lb'};
+const PHT={'Monstrosum Tall Mix':'strawflower','Always Sunny Gold':'sunny','Quirk':'quirk','Evening Star':'evening','':'gatsbi','Rosé':'rose','Nabai Spring Pak Choi':'nabai','Dragon':'fennel','Terek':'kohlrabi'},FT=FITS[FF+' 2 197'],UN={stem:'stems',head:'heads',each:'heads',lb:'lb'};
 const put=(i)=>{const f=FT[i];return{c:f.c,v:f.v,k:f.k,a:f.a,h:f.h,e:f.e,z:f.z,ph:PHT[f.v]}};
-const fr=(f,on,m)=>`<div class="fr1 ${on?'on':''}">${photo(PHT[f.v],m?40:40)}<p><b>${f.c}</b><small>Pick ${dt(f.h)} to ${dt(f.h).slice(0,3)==dt(f.e).slice(0,3)?dt(f.e).slice(4):dt(f.e)}</small></p><span class="r"><b class="t20">${usd(f.usd)}</b><small>${f.u} ${UN[f.un]}</small></span></div>`;
-const open1=()=>card({w:3,c:'side',body:top('','Bed 2, open from Jul 17','15 weeks to first frost, after snap peas')+`<div class="fits">${FT.slice(0,8).map((f,i)=>fr(f,i==0)).join('')}</div><p class="mu f sb more">${FT.length-8} more fit<b class="gr">Show all</b></p>`,foot:['Sow Jun 19','in the bed Jul 17',k('Plan strawflower','go')]});
+const fr=(f,on,m)=>`<div class="fr1 ${on?'on':''}">${photo(PHT[f.v],m?40:40)}<p><b>${NM(f.c)}</b><small>Pick ${dt(f.h)} to ${dt(f.h).slice(0,3)==dt(f.e).slice(0,3)?dt(f.e).slice(4):dt(f.e)}</small></p><span class="r"><b class="t20">${usd(f.usd)}</b><small>${f.u} ${f.c=='Sunflower'?'stems':UN[f.un]}</small></span></div>`;
+const open1=()=>card({w:3,c:'side',body:top('','Bed 2, open from Jul 17','15 weeks to first frost, after snap peas')+`<div class="fits">${FT.slice(0,7).map((f,i)=>fr(f,i==0)).join('')}</div><p class="mu f sb more">${FT.length-7} more fit<b class="gr">Show all</b></p>`,foot:['Sow Jun 19','in the bed Jul 17',k('Plan strawflowers','go')]});
 // what moved
 const MVS=[['14','KN-Bravo','knbravo','A week sooner'],['4','Purple Heart','purpleheart','Two weeks later'],['5','Purple Heart','purpleheart','Two weeks later']].map((x,i)=>({g:FF,b:x[0],v:x[1],ph:x[2],t:x[3],n:i+1,...MOV[FF+' '+x[0]]}));
 const RWK=[21,22,23,24,25,26,27,28],two=(w,h)=>{const M=40,H=h-24,W=w/RWK.length;return svg(w,h,RWK.map((i,j)=>{const a=RADISH[0][i],b=RADISH[1][i],x=j*W;return`<rect x="${x+2}" y="${H-a/M*(H-20)}" width="${W*.42}" height="${a/M*(H-20)}" rx="4" fill="${C.trk}"/><rect x="${x+2+W*.42}" y="${H-b/M*(H-20)}" width="${W*.42}" height="${b/M*(H-20)}" rx="4" fill="${C.g3}"/>${tx(x+2+W*.63,H-b/M*(H-20)-5,Math.round(b),{a:'middle',c:C.ink,b:600})}${j%2?'':tx(x+2,h-4,WKS[i])}`}).join(''))};
@@ -35,12 +36,12 @@ CRA.forEach(g=>g.b.forEach(b=>b.p.forEach(p=>p.ph=b.ph)));TOW.forEach(g=>g.r=g.r
 const houses=()=>lap('Plan',H1(0),flat(TL({corner:'Houses',body:({gd})=>HOUSE.map(gd).join('')})));
 const towers=()=>lap('Plan',H1(0),flat(TL({ll:140,corner:'Towers',body:({gd,sec})=>TOW.map(gd).join('')+sec('Crates and pots','117 plantings')+CRA.map(gd).join('')})));
 // the phone: the same bars, one garden
-const PTL=(o={})=>TL({w:366,ll:34,a0:100,b0:304,hb:30,p:42,fs:15,ax:48,corner:'',days:0,frost:0,short:1,body:({bed})=>`<div class="ph1">${(o.beds||G(FF).b).map(b=>bed(b,G(FF))).join('')}</div>`,...o});
-const pbox=(b,h)=>`<article class="cd flat" data-runs style="${h?`height:${h}px`:'flex:1;min-height:0'}">${b}</article>`,ph0=phead(FF,'15 beds, 7 with room',k('','sq w','u')+k('','sq w','d'),1);
+const PTL=(o={})=>TL({w:366,ll:34,a0:100,b0:304,hb:UP?24:30,p:UP?47:42,up:UP,fs:15,ax:48,corner:'',days:0,frost:0,short:1,body:({bed})=>`<div class="ph1">${(o.beds||G(FF).b).map(b=>bed(b,G(FF))).join('')}</div>`,...o});
+const pbox=(b,h)=>`<article class="cd flat" data-runs style="${h?`height:${h}px`:'flex:1;min-height:0'}">${b}</article>`,ph0=phead(FF,'7 with room this season',k('','sq w','u')+k('','sq w','d'),1);
 const pA=()=>phone('More',ph0,pbox(PTL())+`<div class="kr">${k('Open ground','w')}${k('Sowing days','w')}</div>`);
 const some=(...a)=>a.map(n=>G(FF).b.find(b=>b.n==n));
-const pB=()=>phone('More',ph0,pbox(PTL({beds:some('6','7','8'),press:'Red Long of Tropea',bed:'7'}),174)+card({c:'',body:top('tropea','Red Long of Tropea','Onion, bed 7')+pick1+rows1+none1+onW(334,126)+`<div class="kr">${k('Put off')}${k('Move to Jun 8','go')}</div>`}));
-const pC=()=>phone('More',ph0,pbox(PTL({beds:some('1','2','3'),bed:'2',put:put(0)}),174)+card({st:'flex:1 1 0;min-height:0',body:top('','Bed 2, from Jul 17','15 weeks to first frost')+`<div class="fits">${FT.slice(0,5).map((f,i)=>fr(f,i==0,1)).join('')}</div><div class="kr mta">${k(`${FT.length-5} more`)}${k('Plan strawflower','go')}</div>`}));
+const pB=()=>phone('More',ph0,pbox(PTL({beds:some('6','7','8'),press:'Red Long of Tropea',bed:'7'}),UP?189:174)+card({c:'',body:top('tropea','Red Long of Tropea','Onions, bed 7')+pick1+rows1+none1+onW(334,UP?111:126)+`<div class="kr">${k('Other day')}${k('Sow Apr 13, plant Jun 8','go')}</div>`}));
+const pC=()=>phone('More',ph0,pbox(PTL({beds:some('1','2','3'),bed:'2',put:put(0)}),UP?189:174)+card({st:'flex:1 1 0;min-height:0',body:top('','Bed 2, from Jul 17','15 weeks to first frost')+`<div class="fits">${FT.slice(0,5).map((f,i)=>fr(f,i==0,1)).join('')}</div><div class="kr mta">${k(`${FT.length-5} more`)}${k('Plan strawflowers','go')}</div>`}));
 const L2=(a,b)=>across(cap(...a),cap(...b)),half=h=>`<div class="half">${h}</div>`;
 board('Timeline: the bars you kept, calm again','Nothing is written in the picking part. Open ground shows only where a crop can still finish, and that is where you press to sow.',
 sec('The whole farm',across(farm(),pA())+notes(['<b>Open ground is white, with a plus.</b> It says from when. Press it for what fits and what it earns.','<b>The bar is clean.</b> Pale while it grows, strong while you pick. Point at it and its days show.','<b>Press a garden’s name</b> and it opens alone.','<b>42 of your 87 field beds have room.</b> This key leaves only those.'])),

@@ -1,5 +1,5 @@
 // node figures.cjs: works out where open ground can still finish a crop, from the plan and the solver of successions/round-11. Writes figures.js
-const p=__dirname+'/../../successions/round-11/',fs=require('fs'),E=require(p+'engine11.js'),F=E.mkFarm(require(p+'crops.json')),AP=101,FR=303;
+const p=__dirname+'/../../successions/round-11/',fs=require('fs'),E=require(p+'engine11.js'),CJ=(()=>{const c=require(p+'crops.json');for(const x of Object.values(c.crops||c))if(x&&x.n==='Carrots')x.pr=3.75;return c})(),F=E.mkFarm(CJ),AP=101,FR=303;
 // every variety he has, not only the one he grows most
 const fit=(b,g)=>F.sow.flatMap(id=>{const C=E.cropOf(F,id);let best=null;for(const v of C.q.vs){const T=C.q.t[v];if(!T)continue;const d=Object.keys(T).map(Number).filter(d=>d>=g.a&&T[d][0]>=AP&&T[d][3]<=g.z&&!T[d][5]&&T[d][2]<=310)[0];if(d==null)continue;const r=E.rec(C,{c:id,bed:b.k,v,day:d});const x={c:C.name.replace(/ \(.*/,''),v,k:C.q.k,s:r.sow,a:r.a,h:r.h,e:r.e,z:r.z,u:Math.round(r.u),un:C.unit,usd:Math.round(r.u*C.q.pr),same:!!(C.q.f&&[g.prev,g.next].some(q=>q&&F.crops[q.c].f==C.q.f))};if(!best||x.usd>best.usd)best=x}return best?[best]:[]}).sort((a,b)=>b.usd-a.usd);
 const O={},FITS={},per={};let n=0,all=0;
