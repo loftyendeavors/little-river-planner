@@ -1382,6 +1382,10 @@ if (eng.planting('p0372') && eng.planting('p0373') && eng.planting('p0374')) {
     late.sets.length === 45 && morningDiffs.length === 0 && overrideWins && resetRestores,
     { sets: late.sets.length, diffs: morningDiffs.length, sample: morningDiffs.slice(0, 3), overrideWins, resetRestores });
 
+  const crossEdited = late.sets.flatMap((set, i) => set.medium === 'plugs' ? [0, 1, 2, 3].map(k => late.history(set, 1000003 + i * 1009 + 12 + k, { edits: true })) : []).filter(Boolean);
+  check('#1346: plug sets edited across ticks (planting date, Under cover, hardening days, Outdoor, tray and size) never give an open variety a row already sown',
+    !crossEdited.length, crossEdited.slice(0, 3));
+
   const F = req(app, 'js/forecast.js');
   const halfSownFarm = (() => {
     let pl = plan, min = 0;

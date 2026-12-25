@@ -55,7 +55,8 @@ module.exports = function lateSets(app, plan) {
     const list = window.LRFSowView.figures().list.filter(TM.inTrays), at = new Map(), lines = [];
     for (const l of list) {
       const g = l.group, by = g ? (g.trayOffset || 0) * g.tray.rows : 0;
-      const place = g ? { from: l.rowsFrom + by, to: l.rowsTo + by, per: g.tray.rows, space: g.set || g.id.replace(/(\|open)+$/, ''), kept: !!g.set } : null;
+      const space = g ? g.set || g.id.replace(/(\|open)+$/, '') : '', shape = g ? [g.tray.rows, g.tray.columns, g.tray.cells, g.medium].join(',') : '';
+      const place = g ? { from: l.rowsFrom + by, to: l.rowsTo + by, per: g.tray.rows, space, kept: !!g.set, shape, out: space.includes('"outside"') } : null;
       lines.push({ l, place, ids: l.members.map(m => m.p.id), day: l.doneOn });
       for (const m of l.members) at.set(m.p.id, place);
     }
@@ -67,13 +68,18 @@ module.exports = function lateSets(app, plan) {
   const say = x => x ? `${Math.floor(x.from / x.per) + 1}:${x.from % x.per + 1}-${x.to - Math.floor(x.from / x.per) * x.per}` : 'own';
   const trays = x => { const out = []; for (let t = Math.floor(x.from / x.per); t <= Math.floor((x.to - 1) / x.per); t++) out.push(t); return out; };
   const meet = (x, y) => x && y && x.space === y.space && x.from < y.to && y.from < x.to;
+  const crossMeet = (a, b) => {
+    if (!a.place || !b.place || !a.day === !b.day) return false;
+    const o = a.day ? b.place : a.place, d = a.day ? a.place : b.place;
+    return d.kept && o.shape === d.shape && (o.out === d.out || !o.kept) && o.from < d.to && d.from < o.to;
+  };
 
   /** What is wrong with a set as it reads, whatever came before. */
   function wrongNow(pl, view, edited = false) {
     const bad = [], filled = new Map();
     view.lines.forEach((x, i) => {
       if (x.place && !(Number.isInteger(x.place.from) && x.place.from >= 0 && x.place.to > x.place.from)) bad.push(`${x.ids} is told rows that are not there: ${say(x.place)}`);
-      for (const y of view.lines.slice(i + 1)) if (meet(x.place, y.place)) {
+      for (const y of view.lines.slice(i + 1)) if (meet(x.place, y.place) || (edited && crossMeet(x, y))) {
         const halves = lineOf.get(x.ids[0]) === lineOf.get(y.ids[0]), over = Math.min(x.place.to, y.place.to) - Math.max(x.place.from, y.place.from);
         if (!(halves && over <= 1)) bad.push(`${x.ids} (${x.day || 'open'}) and ${y.ids} (${y.day || 'open'}) are both told ${say(x.place)} / ${say(y.place)}`);
       }
@@ -145,6 +151,8 @@ module.exports = function lateSets(app, plan) {
       if (kind === 5) return { plan: onOne({ raisedOutside: !p.raisedOutside }), what: `${p.id} changes bench`, forGood: sown(pl, p.id) ? all : [] };
       if (kind === 6) return { plan: onOne({ ft: 1 + rnd(40) }), what: `${p.id} changes size`, forGood: line };
       if (kind === 7 && pl.plantings.length > 2) return { plan: { ...pl, plantings: pl.plantings.filter(q => q !== p) }, what: `${p.id} is deleted`, forGood: line };
+      if (sown(pl, p.id) && !rnd(3)) return { plan: onOne({ date: plus(p.date, 1 + rnd(5)) }), what: `${p.id} moves its planting date`, forGood: line };
+      if (!rnd(3)) return { plan: onCrop({ raisedOutside: !crop.raisedOutside }), what: `${crop.id} changes Outdoor` };
       return { plan: onCrop({ hardenDays: rnd(12) }), what: `${crop.id} hardens off for other days` };
     }
     /** One device's step: the plan after it, or null when there was nothing to do; `bad` is filled with what broke. */
@@ -302,6 +310,27 @@ module.exports = function lateSets(app, plan) {
           if (places(into(pl, crop.tray), d1, ['p0098']) !== was) bad.push('back in its first tray, the first sowing is not where it was');
         } catch (error) { bad.push('it threw: ' + error.message); }
         held(`parsley given 72-cell trays after the first late tick, the rest ${how}: all are recorded, and nothing is sent to sown rows`, bad, seen);
+      }
+    }
+    const lettuce = setOf('p0006');
+    if (lettuce) {
+      const crop = eng.crop('lettuce_head'), mon = '2027-03-29', ids = ['p0006', 'p0005', 'p0086'];
+      const onOne = (pl, id, x) => ({ ...pl, plantings: pl.plantings.map(q => q.id === id ? { ...q, ...x } : q) });
+      const onCrop = (pl, x) => ({ ...pl, crops: [...(pl.crops || []).filter(c => c.id !== 'lettuce_head'), { ...crop, ...x }] });
+      const base = onOne(lettuce.plan, 'p0006', { ft: 14 }), sown1 = tick(base, ['p0006'], mon, []), said = places(sown1, mon, ids);
+      for (const [how, act] of [
+        ['its planting date and the crop\'s hardening days', pl => onCrop(onOne(pl, 'p0006', { date: plus(pl.plantings.find(q => q.id === 'p0006').date, 2) }), { hardenDays: 3 })],
+        ['its planting date and the crop\'s Outdoor', pl => onCrop(onOne(pl, 'p0006', { date: plus(pl.plantings.find(q => q.id === 'p0006').date, 2) }), { raisedOutside: true })],
+        ['its Under cover choice and the crop\'s hardening days', pl => onCrop(onOne(pl, 'p0006', { raisedOutside: true }), { hardenDays: 3 })],
+        ['its Under cover choice and the crop\'s Outdoor', pl => onCrop(onOne(pl, 'p0006', { raisedOutside: false }), { raisedOutside: true })]
+      ]) {
+        const bad = [], edited = act(sown1), view = read(edited, mon);
+        bad.push(...wrongNow(edited, view, true));
+        if (places(edited, mon, ids) !== said) bad.push(`expected ${said}, got ${places(edited, mon, ids)}`);
+        const allDone = ['p0005', 'p0086'].reduce((pl, id) => record(pl, [id], mon, at()), edited), end = read(allDone, mon);
+        bad.push(...wrongNow(allDone, end, true));
+        if (places(allDone, mon, ids) !== said || end.counts.drawn !== 3) bad.push(`after ticking the rest: ${places(allDone, mon, ids)}, drawn ${end.counts.drawn}`);
+        held(`#1346: rows 1 to 6 sown on Monday, then ${how} changed: the open varieties keep row 7 onward`, bad, [said, places(edited, mon, ids)]);
       }
     }
     return out;
