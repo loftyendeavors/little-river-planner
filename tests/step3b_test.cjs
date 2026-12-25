@@ -492,7 +492,8 @@ const after = A.apply(core, step.ops), e2 = E.create(after, Lib);
       const vA = x.s.variety;
       const hA = (stock0['v:' + vA.id + '|seeds'] || {}).onHand || 0;
       if (!(hA >= x.s.estimate && hA > 0)) continue;
-      const vB = baseWithInv.varieties.find(v => v.active !== false && !v.deleted && v.cropId === vA.cropId && v.id !== vA.id && ((stock0['v:' + v.id + '|seeds'] || {}).onHand || 0) > x.s.estimate);
+      const peers = baseWithInv.varieties.filter(v => v.active !== false && !v.deleted && v.cropId === vA.cropId && v.id !== vA.id && ((stock0['v:' + v.id + '|seeds'] || {}).onHand || 0) > x.s.estimate);
+      const vB = peers.find(v => stock0['v:' + v.id + '|seeds'].onHand === 1000) || peers[0];
       if (vB) return { x, vA, vB, hA, hB: stock0['v:' + vB.id + '|seeds'].onHand };
     }
     return null;
@@ -524,7 +525,7 @@ const after = A.apply(core, step.ops), e2 = E.create(after, Lib);
     const stRen = SL.stock(renamedPlan.seedInventory);
     const usedA = rA.total - rA.toSow, usedB = rB.total - rB.toSow;
     check('#778: renaming a sown planting leaves recorded seed use on the packet variety and moves only planned figures to the new name',
-      near(usedA, qty) && near(usedB, 0)
+      near(usedA, qty) && near(usedB, 0) && near(rA.used, qty) && near(rB.used, 0)
       && near(rA.toSow, bA.toSow - qty) && near(rA.total, bA.toSow) && near(rA.planned, bA.planned - qty) && rA.plantings === bA.plantings - 1
       && near(rB.toSow, bB.toSow) && near(rB.total, bB.toSow) && near(rB.planned, bB.planned + qty) && rB.plantings === bB.plantings + 1
       && stRen['v:' + vA.id + '|seeds'].onHand === hA - qty && stRen['v:' + vB.id + '|seeds'].onHand === hB,
