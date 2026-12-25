@@ -102,7 +102,8 @@ Every kept page has one issue a builder can work from. The drawings are on the b
 | | Issue | What | Waits on | Before January 18? |
 |---|---|---|---|---|
 | 1 | **#1302** | The shared parts: the top bar with six words, letters, keys, colors, corners. Claude | nothing | Yes: on `main` by **January 11**, or it waits until he is back |
-| 2 | the Map's own | The Map. Claude, from its own chat | #1302 | Only if it is on `main` by January 11 |
+| 1a | #1393 | The first touch after a rest answers at once, on every page. The shared parts' chat | #1302's first pull request | Yes, a small mend |
+| 2 | **#1389 to #1392** | The Map, in four steps: the farm, a garden opened, planting (it takes today's Map's place), the phone. Claude | #1302, #1388 (no screen, Antigravity); step 3 also #1387 (the same) | Only if it is on `main` by January 11 |
 | 3 | **#1372** | Changing the temperature a vent opens at moves the roof with it. No screen. Antigravity | nothing | No |
 | 4 | **#1373** | What comes on when: the trial page. Antigravity | #1302, #1372 | The page is for his judging; the houses need it from March 15 |
 
@@ -120,21 +121,21 @@ Every kept page has one issue a builder can work from. The drawings are on the b
 | #1308 | Orders, Inventory, Invoices | December 26 over | No: first orders about April 19 |
 | #1318 | Delivery days | #1308 step 1, and the chef's page sending its time (#1386 step 2); over today's Orders if #1308 isn't in by March 1 | No |
 | #1299, then #1304 | Today; putting off a job | nothing; #1304 on #1299 step 1 | No: not in his first week of sowing |
-| #1379 | Harvest sheet | the Map | No |
+| #1379 | Harvest sheet | the Map (#1391) | No |
 | #1303 | Timeline | #1374 | No |
-| #1305 | Successions on the Map | the Map, #1374 | No |
-| #1378 | Which bed | the Map, #1102 | No |
+| #1305 | Successions on the Map | the Map (#1391), #1374 | No |
+| #1378 | Which bed | the Map (#1391, #1392), #1102 | No |
 | #1282, then #1300 | Crops; Seed | #1300 on #1282 step 1 and #1261 | No: #1261 is the part he needs |
 | #1307 | Pests and diseases | #1258, #1206 | No |
 | #1380 | Feed and tanks | nothing | No |
 | #1381 | Loose ends, Find, Print and the small windows | nothing | No |
 | #1298 | Saving itself, settings, sign-in, no signal | steps 1 to 4 have no new screen | No: his plan stays on today's saving |
 | #1382 | Leaving a part of the farm out | shares its page with #1298 | No |
-| #1322 | Towers and crates | the Map; step 1 on nothing | No |
+| #1322 | Towers and crates | the Map (#1391); step 1 on nothing | No |
 | #1383 | A new farm's crop library; the rest of its walk is #1161 to #1163 | #1340, figures for about 100 crops | No |
 | #1384 | Seed packets by photo | #1261, his 20 photos, #1092 | No |
 
-**Work in them that has no screen** goes to Antigravity as its own issue when its page is next: #1374 and #1375 are filed.
+**Work in them that has no screen** goes to Antigravity as its own issue when its page is next. Filed and free to start: #1372, #1374, #1387, #1388; #1375 in its turn.
 
 **Four pull requests from before** (#1290, #1291, #1297, #1309) are not merged as they stand; each says on itself what becomes of it.
 
