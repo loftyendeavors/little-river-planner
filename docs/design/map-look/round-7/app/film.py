@@ -76,6 +76,11 @@ async def main():
 if PARTS:asyncio.run(main())
 if not TEST and ('join' in ARG or PARTS==ALL):
     V=['light','open','gardens','season'];I=[]
+    # beside the phone, while it runs slower: the same words as on the laptop
+    async def tagpic():
+        async with async_playwright() as p:
+            b=await p.chromium.launch(executable_path='/usr/bin/google-chrome',args=A);g=await b.new_page(viewport={'width':300,'height':80},device_scale_factor=1.125);await g.goto('file:///tmp/map-film.html');await g.evaluate("document.body.innerHTML='<div id=q style=\"position:fixed;left:20px;top:16px;height:38px;padding:0 18px;border-radius:99px;background:#fffbe9;color:#13241c;font:660 17px/38px IS\">5 times slower</div>'");await g.locator('#q').screenshot(path=T+'/slow.png');await b.close()
+    asyncio.run(tagpic())
     for q in V+['phone']:I+=['-framerate',str(FPS),'-i',f'{T}/{q}/%05d.jpg']
-    f=''.join(f'[{i}:v]scale=1920:-2:flags=lanczos,crop=1920:946:0:0,setsar=1[a{i}];' for i in range(4))+'[4:v]scale=-2:906:flags=lanczos,pad=1920:946:(ow-iw)/2:20:color=0xdfe6e1,setsar=1[a4];'+''.join(f'[a{i}]' for i in range(5))+'concat=n=5:v=1,format=yuv420p'
-    subprocess.run(['ffmpeg','-y','-loglevel','error',*I,'-filter_complex',f,'-c:v','libx264','-preset','medium','-crf','19','-movflags','+faststart',f'{T}/the-map.mp4'],check=True)
+    f=''.join(f'[{i}:v]scale=1920:-2:flags=lanczos,crop=1920:946:0:0,setsar=1[a{i}];' for i in range(4))+'[4:v]scale=-2:906:flags=lanczos,pad=1920:946:(ow-iw)/2:20:color=0xdfe6e1,setsar=1[p4];[p4][5:v]overlay=1200:40:enable=\'between(n,300,485)\',setsar=1[a4];'+''.join(f'[a{i}]' for i in range(5))+'concat=n=5:v=1,format=yuv420p'
+    subprocess.run(['ffmpeg','-y','-loglevel','error',*I,'-i',T+'/slow.png','-filter_complex',f,'-c:v','libx264','-preset','medium','-crf','19','-movflags','+faststart',f'{T}/part.mp4'],check=True);os.replace(T+'/part.mp4',T+'/the-map.mp4')
