@@ -48,7 +48,11 @@
 
     // ── the plantings of a space, each with the days the questions below ask for, worked out once ──
     const plantingsOf = new Map(), byPlanting = new Map();
-    /** Every planting that is ever in the ground of a space, in the order they go in. */
+    /**
+     * Every planting that ever stands in a space, in the order they go in, each to the last day the Map shows it. Left out: one that
+     * failed before it reached the ground, and one that would go in after its own last day (a tender crop set out behind the first fall
+     * frost). The Map never draws either, so no question here says that they go in.
+     */
     function planted(bedId) {
       let list = plantingsOf.get(bedId);
       if (list) return list;
@@ -56,8 +60,9 @@
       for (const p of eng.plantingsIn(bedId)) {
         const r = eng.calc(p);
         if (!r || eng.neverInGround(p, r)) continue;
-        const windows = eng.pickWindows(p, r);
-        const x = { p, r, place: eng.footprint(p, r), from: eng.occupancyFrom(p, r), through: eng.standsThrough(p, r), windows,
+        const windows = eng.pickWindows(p, r), from = eng.occupancyFrom(p, r), through = eng.shownThrough(p, r);
+        if (through < from) continue;
+        const x = { p, r, place: eng.footprint(p, r), from, through, windows,
           first: windows.length ? windows[0][0] : null, last: windows.length ? windows[windows.length - 1][1] : null };
         list.push(x);
         byPlanting.set(p.id, x);
@@ -137,7 +142,7 @@
       const steps = [];
       for (const x of [...shown.values()].sort((a, b) => a.from - b.from)) {
         const step = steps[steps.length - 1];
-        if (step && x.from < step.to) {
+        if (step && x.from <= step.to) {
           step.crops.push(plain(x));
           if (x.through > step.to) step.to = x.through;
         } else steps.push({ open: false, from: x.from, to: x.through, crops: [plain(x)] });

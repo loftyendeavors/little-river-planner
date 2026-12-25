@@ -118,16 +118,17 @@ const relay = annual.find(x => eng.isSoilBed(x.r.b) && eng.plantingsIn(x.p.bedId
 check('a crop going in beside one that still stands is what comes after', relay && Y.after(relay.p.bedId, relay.r.field) && Y.after(relay.p.bedId, relay.r.field).on < relay.r.last, relay && relay.p.id);
 
 // 4. the year in order
-holds('the year says the same as each of its days', hunt(Y.beds, (b, d) => {
+holds('the year says the same as each of its days, towers too', hunt(spaces, (b, d) => {
   const steps = Y.year(b.id), here = Y.on(b.id, d), at = steps.filter(s => s.from <= d && d <= s.to);
   if (here.open) return !at.some(s => s.open && D(s.to) === D(here.open.to)) && 'open on the day, not in the year';
   if (at.some(s => s.open)) return 'open in the year, not on the day';
+  if (at.length > 1 || (at.length && !here.crops.length)) return at.length > 1 ? 'two steps on one day' : 'a crop in the year on a day when nothing stands';
   return here.crops.some(x => !at.some(s => !s.open && s.crops.some(q => q.p.id === x.p.id))) && 'a crop on the day that the year leaves out';
 }));
 const years = Y.beds.map(b => ({ b, steps: Y.year(b.id) }));
-const mixed = years.filter(({ steps }) => steps.some((s, i) => i && (s.from < steps[i - 1].from || s.from < steps[i - 1].to)));
+const mixed = years.filter(({ steps }) => steps.some((s, i) => i && s.from <= steps[i - 1].to));
 check('its steps are in order and never overlap: crops that share the bed at once are one step', years.some(y => y.steps.some(s => !s.open && s.crops.length > 1)) && !mixed.length, mixed.map(x => x.b.id));
-const apart = years.flatMap(({ steps }) => steps.filter(s => !s.open && s.crops.length > 1)).filter(s => s.crops.some((x, i) => i && !s.crops.slice(0, i).some(q => x.r.field < eng.standsThrough(q.p, q.r))));
+const apart = years.flatMap(({ steps }) => steps.filter(s => !s.open && s.crops.length > 1)).filter(s => s.crops.some((x, i) => i && !s.crops.slice(0, i).some(q => x.r.field <= eng.shownThrough(q.p, q.r))));
 check('and crops that never meet are steps of their own', !apart.length, apart.slice(0, 3).map(s => D(s.from)));
 
 // 5. a week
@@ -197,6 +198,11 @@ else {
   const day1 = sowIn(one, spring, { harvestMode: 'window', hw: 1 }), once = farmOf([day1]), w = once.y.week(one.id, once.r(day1).first);
   check('a crop picked on one day only is one job in its week', D(once.r(day1).first) === D(once.r(day1).last) && w && w.what === 'first' && w.more === 0, [w && w.what, w && w.more]);
   check('among equal days the fullest is the first being picked', D(farmOf([a]).y.fullest().on) === D(gap.r(a).first), D(farmOf([a]).y.fullest().on));
+  const half = { ft: eng.capOf(one) / 2 }, left = sowIn(one, spring, half), right = sowIn(one, D(gap.r(a).last), { ...half, startFt: eng.capOf(one) / 2 }), met = farmOf([left, right]);
+  check('two crops that share the bed for one day are one step', met.y.on(one.id, right.date).crops.length === 2 && met.y.year(one.id).filter(s => !s.open).length === 1, met.y.year(one.id).map(s => [s.open, D(s.from), D(s.to)]));
+  const tender = eng.crops().filter(c => c.frostTender && +c.dtm > 0 && !c.micro && !eng.isPerennial(c)).sort((x, y) => x.dtm - y.dtm)[0], behindFrost = { id: 'late', bedId: one.id, cropId: tender && tender.id, date: D(E.addDays(frost, 4)) };
+  const lateY = tender && farmOf([behindFrost]), none = tender && [lateY.y.after(one.id, frost), lateY.y.week(one.id, behindFrost.date), ...lateY.y.year(one.id).filter(s => !s.open)].filter(x => x && !x.open);
+  check('a tender crop set out behind the first fall frost never stands, and no question says it goes in', tender && lateY.r(behindFrost).last < lateY.r(behindFrost).field && !none.length && !lateY.y.on(one.id, behindFrost.date).crops.length, tender && [tender.id, none.length]);
   const gone = D(E.addDays(E.s2d(spring), 5)), lost = farmOf([sowIn(one, spring, { failed: { on: gone, at: `${gone}T12:00:00.000Z` } }), sowIn(two, gone)]).y;
   check('a crop that failed is not counted from that day on', lost.fullest().feet <= Math.max(eng.capOf(one), eng.capOf(two)) && !lost.on(one.id, gone).crops.length && lost.on(one.id, spring).crops.length === 1, lost.fullest().feet);
   const evening = d => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 18, 30), last = gap.y.on(one.id, evening(gap.r(a).last)), shut = gap.y.on(one.id, evening(next.to));
@@ -207,6 +213,13 @@ else {
   const listed = list => !!BedYear.of(E.create({ ...clone(plan), plantings: [a, z], varieties: [...plan.varieties.filter(v => v.id === quick.p.varietyId), ...list.map((c, i) => ({ id: 'v' + i, cropId: c.id, name: 'V' + i }))] }, Lib)).on(one.id, next.on).open;
   check('three crops that fit make open ground, two do not', goes.length > 2 && not.length > 0 && listed(goes.slice(0, 3 - self)) && !listed([...goes.slice(0, 2 - self), not[0]]), [goes.length, not.length, self]);
 }
+
+// a tower cut and planted again on one day
+const site = plan.plantings.find(p => eng.isTower(eng.bedOf(p.bedId)) && eng.calc(p) && !p.established && !p.failed);
+const cycle = site && { ...clone(site), harvestMode: 'window', hw: 1, turnover: 0, towerCycle: { v: 1, days: 28, replantSameDay: true } }, cut = cycle && farmOf([cycle]).r(cycle).last;
+const towers = cycle && farmOf([cycle, { ...clone(cycle), id: 'cycle-2', date: D(cut) }]).y, there = towers && towers.on(site.bedId, cut).crops;
+check('a tower cut and planted again on one day holds the new round that day, a step of its own in the year', there && ids(there) === 'cycle-2' && towers.year(site.bedId).length === 2 && +towers.year(site.bedId)[0].to === +E.addDays(cut, -1),
+  towers && [ids(there), towers.year(site.bedId).map(s => [D(s.from), D(s.to)])]);
 
 // how it is asked
 const some = Y.beds.find(b => eng.plantingsIn(b.id).length);
