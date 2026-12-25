@@ -24,7 +24,8 @@ def finish():
     print(json.dumps({"passed": len(results) - len(failed), "of": len(results), "failed": failed, "details": [r for r in results if not r["ok"]][:12], "errors": errors[:6]}, default=str))
     sys.stdout.flush(); os._exit(1 if failed else 0)
 PRE = ("const A = LRFApp, S = A.state, E = LRFEngine, V = LRFSowView, SL = LRFSeedLib, now = A.today(), open = t => t.state === 'open' || t.state === 'part';"
-       "const list = () => document.querySelector('#swWrap .tk-list[data-half=\"field\"]');"
+       "const list = () => document.querySelector('#tkLists'), fieldRows = () => [...list().querySelectorAll('.tk-row:not(.done)')].filter(r => ['direct', 'plant', 'move', 'out'].includes(r.dataset.kind));"
+       "const all = () => [...list().querySelectorAll('[data-hook=\"tasks-mark-all\"]')].filter(b => !b.closest('.tk-list[data-half=\"nursery\"], [data-work=\"tray\"], [data-work=\"sheet\"], [data-work=\"pot\"], [data-work=\"potsow\"], [data-work=\"sun\"]'));"
        "const buttons = () => [...list().querySelectorAll('[data-hook=\"tasks-area-all\"]')];"
        "const jobs = b => JSON.parse(b.dataset.jobs), done = (id, kind) => SL.doneDate(S.engine.planting(id), kind || 'field');"
        "const field = () => V.tasks().filter(t => t.half === 'field' && t.due === now);")
@@ -56,8 +57,8 @@ def run(pw):
     browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
     # ── June 25: the order, the button, what it records, Undo, a change under it, reload ──
     ctx, page = open_on(browser, 6, 25)
-    seen = js(page, """return { rows: [...list().querySelectorAll('.tk-row:not(.done)')].map(r => { const t = V.tasks().find(x => x.key === r.dataset.line), m = t.line.members[0]; return [m.r.g.order, m.r.g.name, String(m.r.b.bed), !!r.querySelector('.tk-flag'), m.p.id]; }),
-      all: list().querySelectorAll('[data-hook="tasks-mark-all"]').length, buttons: buttons().map(b => ({ text: b.textContent, ids: jobs(b).map(j => j.id), h: b.getBoundingClientRect().height })),
+    seen = js(page, """return { rows: fieldRows().map(r => { const t = V.tasks().find(x => x.key === r.dataset.line), m = t.line.members[0]; return [m.r.g.order, m.r.g.name, String(m.r.b.bed), !!r.querySelector('.tk-flag'), m.p.id]; }),
+      all: all().length, buttons: buttons().map(b => ({ text: b.textContent, ids: jobs(b).map(j => j.id), h: b.getBoundingClientRect().height })),
       wide: document.documentElement.scrollWidth - window.innerWidth };""")
     order = sorted(seen["rows"], key=lambda r: (r[0], r[1], int(r[2])))
     check("field jobs stand by work area in the plan's garden order, and by bed in natural order", len(seen["rows"]) == 9 and seen["rows"] == order, seen["rows"])
@@ -65,7 +66,7 @@ def run(pw):
     held = [r[4] for r in seen["rows"] if r[3]]
     check("one button, Finish 8 towers, and the held bed's job is not in it",
           [b["text"] for b in seen["buttons"]] == ["Finish 8 towers"] and len(seen["buttons"][0]["ids"]) == 8 and held == ["p0469"] and "p0469" not in seen["buttons"][0]["ids"], seen)
-    check("on a phone the button is 44 high and nothing runs off the side", WIDTH >= 700 or (seen["buttons"] and seen["buttons"][0]["h"] >= 44 and seen["wide"] <= 0), seen)
+    check("on a phone the button is 48 high and nothing runs off the side", WIDTH >= 700 or (seen["buttons"] and seen["buttons"][0]["h"] >= 48 and seen["wide"] <= 0), seen)
     page.screenshot(path=str(shots / f"field-{WIDTH}.png"))
     ids = seen["buttons"][0]["ids"]
     before, undo0 = plan(page), js(page, "return S.undo.length;")
@@ -84,12 +85,12 @@ def run(pw):
     settle(page)
     check("drawn again, the button counts seven", js(page, "return buttons().map(b => b.textContent);") == ["Finish 7 towers"])
     undo1 = js(page, "return S.undo.length;")
-    js(page, "list().querySelector('.tk-body').append(__old); __old.click(); return null;"); settle(page)
+    js(page, "list().append(__old); __old.click(); return null;"); settle(page)
     said = toast(page)
     check("a press on the older button records the seven still open and says what was left out",
           "7 of 8 towers done, 252 plants. Tower 12 was already recorded." in said and js(page, "return S.undo.length;") == undo1 + 1 and not js(page, "return done('p0469');"), said)
     undo2, after = js(page, "return S.undo.length;"), plan(page)
-    js(page, "list().querySelector('.tk-body').append(__old); __old.click(); return null;"); settle(page)
+    js(page, "list().append(__old); __old.click(); return null;"); settle(page)
     said = toast(page)
     check("with none still open it records nothing and says so", said.startswith("Nothing recorded.") and js(page, "return S.undo.length;") == undo2 and plan(page) == after, said)
     page.wait_for_function("document.getElementById('saveState') && document.getElementById('saveState').dataset.state === 'saved' || LRFApp.storage() === 'memory'", timeout=20000)
@@ -103,7 +104,7 @@ def run(pw):
 
     # ── one tower still holds its last planting (planted late): it is in no count ──
     ctx, page = open_on(browser, 6, 25, {"p0226": "2027-06-01"})
-    got = js(page, "return { b: buttons().map(b => [b.textContent, jobs(b).map(j => j.name)]), flags: [...list().querySelectorAll('.tk-row:not(.done) .tk-flag')].map(f => f.textContent) };")
+    got = js(page, "return { b: buttons().map(b => [b.textContent, jobs(b).map(j => j.name)]), flags: fieldRows().flatMap(r => [...r.querySelectorAll('.tk-flag')]).map(f => f.textContent) };")
     check("a held tower is left out of the count and keeps its warning", [x[0] for x in got["b"]] == ["Finish 7 towers"] and "Tower 12" not in got["b"][0][1] and len(got["flags"]) == 2, got)
     if got["b"]:
         page.locator('[data-hook="tasks-area-all"]').click(); settle(page)
@@ -111,13 +112,13 @@ def run(pw):
     ctx.close()
     # ── every tower held: no button ──
     ctx, page = open_on(browser, 6, 25, {p: "2027-06-01" for p in ["p0205", "p0212", "p0219", "p0226", "p0233", "p0240", "p0247", "p0254"]})
-    got = js(page, "return { b: buttons().length, all: list().querySelectorAll('[data-hook=\"tasks-mark-all\"]').length, rows: list().querySelectorAll('.tk-row:not(.done)').length, flags: list().querySelectorAll('.tk-row:not(.done) .tk-flag').length };")
+    got = js(page, "return { b: buttons().length, all: all().length, rows: fieldRows().length, flags: fieldRows().filter(r => r.querySelector('.tk-flag')).length };")
     check("with every job held there is no button to finish them", got == {"b": 0, "all": 0, "rows": 9, "flags": 9}, got)
     ctx.close()
 
     # ── a day later the eight are late: the button asks the day, as a late tick does ──
     ctx, page = open_on(browser, 6, 26, until="2027-06-25")
-    page.locator('#swWrap .tk-list[data-half="field"] [data-hook="tasks-late"]').click(); settle(page)
+    page.locator('#swWrap [data-hook="tasks-late"]').last.click(); settle(page)
     before = plan(page)
     page.locator('[data-hook="tasks-area-all"]').first.click(); settle(page)
     check("on late work the button asks which day, and nothing is recorded yet", js(page, "return V.where().pop;") == "all" and plan(page) == before)

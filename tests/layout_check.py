@@ -164,7 +164,7 @@ with sync_playwright() as pw:
           phone_overflow["phone"] and phone_overflow["scrollW"] == 390 and phone_overflow["topH"] <= 60 and phone_overflow["topFit"], phone_overflow)
 
     targets = page_p.evaluate("(() => {" + HOOKS + """
-      const checkHooks = ['undo-btn', 'save-state', 'save-open', 'full-planner', 'tasks-date', 'task-pick', 'tasks-more', 'tasks-week-date', 'tasks-mode', 'tasks-week-step', 'tasks-tab', 'tasks-day', 'tasks-tick'];
+      const checkHooks = ['undo-btn', 'save-state', 'save-open', 'full-planner', 'task-pick', 'tasks-more', 'tasks-week-date', 'tasks-mode', 'tasks-week-step', 'tasks-day', 'tasks-tick'];
       const needWidth = new Set(['undo-btn', 'save-open', 'tasks-more', 'tasks-mode', 'tasks-week-step', 'tasks-tick']);
       const bad = [];
       let total = 0, ticks = 0;
@@ -436,9 +436,7 @@ with sync_playwright() as pw:
         ctx_h, pg_h = open_page(pw_w, pw_h)
         pg_h.wait_for_function("() => !!LRFApp.state.plan.seedInventory || LRFApp.state.inventoryRead === 'ready'", timeout=20000)
         # Flow 1: tick a Field task (raises two-button toast), then immediately open Record harvest…
-        pg_h.locator('#tkTabs [data-half="field"]').click()
-        pg_h.wait_for_timeout(200)
-        pg_h.locator('.tk-list[data-half="field"] [data-hook="tasks-tick"]').first.click()
+        pg_h.locator('[data-hook="tasks-group"] .tk-row:is([data-kind="plant"], [data-kind="direct"]) [data-hook="tasks-tick"]').first.click()
         pg_h.wait_for_timeout(250)
         had_tick_toast = pg_h.evaluate("(() => { const t = document.getElementById('toast'); return !!t && t.classList.contains('show'); })()")
         pg_h.locator('[data-hook="task-pick"]').click()

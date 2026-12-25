@@ -64,7 +64,7 @@ with sync_playwright() as pw:
         before = js(PLAN)
         def mark():
             for i in range(page.locator('[data-hook="tasks-late"][aria-expanded="false"]').count()): page.locator('[data-hook="tasks-late"][aria-expanded="false"]').first.click(); wait(300)
-            page.locator('[data-hook="tasks-mark-all"][data-keys*="p0001"]').click(); wait(600)   # the late group\'s, not today\'s
+            page.locator('[data-hook="tasks-mark-all"][data-keys*="p0001"]').click(); page.mouse.move(2, 2); wait(600)   # a phone has no pointer left standing over the calendar; the late group\'s, not today\'s
         hint = lambda: page.locator("#tkHint").text_content()
         box = page.locator('#tkPop [data-hook="tasks-mark-all-together"]')
         def press(k): page.click(f'#tkPop [data-pick="{k}"]'); wait(1500)
@@ -154,7 +154,7 @@ with sync_playwright() as pw:
         key = js(ROW + " return of('p0001').key;")
         page.locator(f'[data-hook="tasks-row"][data-line={json.dumps(key)}] [data-hook="tasks-open"]').click(); wait(600)
         page.screenshot(path=str(shots / "every-tray-390.png"))
-        opened = js(ROW + " const r = el('p0001'); return { where: [...r.querySelectorAll('.tk-stand')].map(e => e.textContent), wide: [...r.querySelectorAll('.tk-stand, .tk-sub')].some(e => e.getBoundingClientRect().right > innerWidth + 1) };")
+        opened = js(ROW + " const r = el('p0001'); return { where: [...r.querySelectorAll('.tk-stand:not([data-hook=tasks-detail])')].map(e => e.textContent), wide: [...r.querySelectorAll('.tk-stand, .tk-sub')].some(e => e.getBoundingClientRect().right > innerWidth + 1) };")
         check("every tray: opened, the row says which rows of which tray, inside a phone's width", opened["where"] == ["Mar 17 sowing: tray 1 from row 11, into tray 2 to row 4"] and not opened["wide"], opened)
         sheet = js("return V.sheet().textContent;")
         check("every tray: the week's sheet says the trays, their rows, and the week's trays in all, each once", all(x in sheet for x in ("trays 1–2 · shared with Flint Dawn", "Mar 17 sowing: tray 1 from row 11, into tray 2 to row 4", "Mar 17 sowing: tray 1, rows 1–10", "14 trays to carry in all")), sheet[:600])
@@ -396,10 +396,10 @@ with sync_playwright() as pw:
         let n = 0, e = s.nextElementSibling; while (e && !e.classList.contains('tk-sec') && !e.classList.contains('tk-fold') && e.dataset.hook !== 'tasks-late-group') { if (e.classList.contains('tk-row')) n++; e = e.nextElementSibling; } return [s.querySelector('.tk-sec-name').textContent, s.querySelector('.tk-sec-n').textContent, n]; }) }));
       return { today: A.today(), now, nav: document.querySelector('[data-view-btn="sow"]').textContent, pressed: document.querySelector('[data-view-btn="sow"]').getAttribute('aria-pressed'), h2: $('wkTitle').textContent, range: $('tkRange').textContent, where: V.where(),
         rows: document.querySelectorAll('.view-sow .tk-row').length, want: all.filter(t => open(t) && t.due <= today).length, todayN: all.filter(t => open(t) && t.due === today).length, late: all.filter(t => open(t) && t.due < today).length, lists,
-        days: [...document.querySelectorAll('#tkDays .tk-day')].map(b => [b.dataset.day, b.getAttribute('aria-pressed'), b.querySelector('em').textContent, b.classList.contains('now'), !!b.querySelector('.tk-ring')]), dark: getComputedStyle(document.body).backgroundColor,
+        days: [...document.querySelectorAll('#tkDays .cal-cell')].map(b => [b.dataset.day, b.getAttribute('aria-pressed'), b.querySelector('.cal-has').textContent, b.classList.contains('now')]), dark: getComputedStyle(document.body).backgroundColor,
         sideways: document.querySelector('.view-sow').scrollWidth > document.querySelector('.view-sow').clientWidth + 1, print: !!$('wkPrint'), bench: !!document.querySelector('.view-sow .bn'), line: !!document.querySelector('.view-sow #bnLine') };""")
     check("the page believes it is May 5 of the plan's year, and the week is that week", first["today"].endswith("-05-05") and first["now"].endswith("-05-03") and first["where"]["day"] == first["today"] and first["where"]["week"] == first["now"], first)
-    check("the view is called Tasks, opens on today and says so", first["nav"] == "Tasks" and first["pressed"] == "true" and first["h2"] == "Today", first)
+    check("the view is called Tasks, opens on today and says so", first["nav"] == "Tasks" and first["pressed"] == "true" and first["h2"] == "Wednesday, May 5", first)
     check("today lists what is due today and what is late, a row each", first["want"] > 0 and first["rows"] == first["want"] and all(len(l["rows"]) == l["want"] for l in first["lists"]), first)
     check("under a line for each group, Today and then Late, each saying how many it holds", all([s[0] for s in l["secs"]] in (["Today", "Late"], ["Late"], ["Today"]) and all(int(s[1].split(" ")[0].replace(",", "")) == s[2] for s in l["secs"]) for l in first["lists"]) and any(len(l["secs"]) == 2 for l in first["lists"]), [l["secs"] for l in first["lists"]])
     # the field's day is walked by work area (#758): within one day by the plan's order of gardens, not by kind
@@ -407,14 +407,14 @@ with sync_playwright() as pw:
     check("two lists: the nursery's work (seedling trays, tower seedlings, live trays, pot up, harden off) and the field's (sown in the ground, plant out, move out), today's first and then what is late, each by day, then the nursery's by kind and the field's by work area",
           [l["half"] for l in first["lists"]] == ["nursery", "field"] and all(all(r[2] for r in l["rows"]) for l in first["lists"]) and all([place(l, r) for r in l["rows"]] == sorted(place(l, r) for r in l["rows"]) for l in first["lists"]), [l["half"] for l in first["lists"]])
     # Today first (0.98): what leads is today's own work, and what is late is said beside it
-    check("the head says the day, what is to do today and what is late; today's cell counts today's work; each list counts what is done of today's", first["range"] == f"Wednesday, May 5 · {first['todayN']} to do · {first['late']:,} late" and [d for d in first["days"] if d[3]] == [[first["today"], "true", f"{first['todayN']:,}", True, True]]
+    check("the head says the day, what is to do today and what is late; today's cell counts today's work; each list counts what is done of today's", first["range"] == f"{first['todayN']} jobs {first['late']:,} late" and [d for d in first["days"] if d[3]] == [[first["today"], "true", f"{first['todayN']:,} jobs", True]]
           and all(l["count"] == f"0 of {l['own']}" and l["ring"] for l in first["lists"]), first)
     check("what was planned before today and never recorded is late, on today's list: folded to one line under today's rows, saying how many and since when, and opened, every one of it", first["late"] > 0 and all(f["late"] > 0 for f in folded)
           and all(f["shut"] == "false" and f["shown"] == 0 and f["under"] and f["said"].startswith(f"Late{f['late']:,}") and f["said"].endswith(f["since"]) for f in folded)
           and all(len(l["lates"]) == next(f["late"] for f in folded if f["half"] == l["half"]) and all(x.endswith(" late") for x in l["lates"]) for l in first["lists"]), folded)
     check("no sideways scroll; a print button; below, one line of bench room and not the chart (0.31: the chart is in the Nursery)", not first["sideways"] and first["print"] and not first["bench"] and first["line"], first)
     fit = js("""const bad = [];
-      for (const e of document.querySelectorAll('.tk-title, .tk-sub, .tk-sec-name, .tk-sec-n, .tk-put, .tk-flag, .tk-count, #wkPrint, #tkWeek, #tkDate, .tk-day em')) { const c = e.closest('.tk-list, .tk-week, .tk-top').getBoundingClientRect(), r = e.getBoundingClientRect(); if (r.right > c.right + 1 || r.left < c.left - 1 || e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline') bad.push(e.textContent); }
+      for (const e of document.querySelectorAll('.tk-title, .tk-sub, .tk-sec-name, .tk-sec-n, .tk-put, .tk-flag, .tk-count, #wkPrint, .cal-has small')) { const c = e.closest('.tk-list, .cal-bar, .tk-top').getBoundingClientRect(), r = e.getBoundingClientRect(); if (r.right > c.right + 1 || r.left < c.left - 1 || e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline') bad.push(e.textContent); }
       for (const m of document.querySelectorAll('.tk-main')) { const w = m.querySelector('.tk-words').getBoundingClientRect(), p = m.querySelector('.tk-put, .tk-when').getBoundingClientRect(); if (w.right > p.left + 1) bad.push(m.textContent); }
       return bad;""")
     check("no label is clipped and no figure spills out of its column", fit == [], fit[:6])
@@ -663,23 +663,22 @@ with sync_playwright() as pw:
     ctx, page = open_page(390, 844)
     js = lambda body: page.evaluate("(() => { " + PRE + " " + body + " })()")
     wait = lambda ms=350: page.wait_for_timeout(ms)
-    ph = js("""const vis = e => !!e && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width > 0, today = A.today(), open = t => t.state === 'open' || t.state === 'part';
-      const rows = [...document.querySelectorAll('.view-sow .tk-row')].filter(vis), ticks = rows.map(r => r.querySelector('.tk-tick').getBoundingClientRect()), tabs = [...document.querySelectorAll('#tkTabs button')];
+    ph = js("""const vis = e => !!e && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width > 0, today = A.today(), open = t => t.state === 'open' || t.state === 'part', least = q => Math.min(...[...document.querySelectorAll(q)].map(b => Math.min(b.getBoundingClientRect().width, b.getBoundingClientRect().height)));
+      const rows = [...document.querySelectorAll('.view-sow [data-hook="tasks-group"] .tk-row')];
       return { phone: document.body.classList.contains('phone'), view: S.view, nav: vis(document.querySelector('nav.views')), lib: vis(document.querySelector('.library')), insp: vis(document.querySelector('.inspector')), season: vis(document.querySelector('.season')),
-        week: vis(document.querySelector('.view-sow')), sideways: document.documentElement.scrollWidth > innerWidth + 1 || document.querySelector('.view-sow').scrollWidth > document.querySelector('.view-sow').clientWidth + 1, title: $('wkTitle').textContent,
-        rows: rows.length, halves: [...new Set(rows.map(r => r.closest('.tk-list').dataset.half))], lists: [...document.querySelectorAll('.tk-list')].filter(vis).length, tabs: tabs.map(b => [b.dataset.half, b.getAttribute('aria-selected'), b.textContent]),
-        left: ['nursery', 'field'].map(h => V.tasks().filter(t => t.half === h && open(t) && t.due === today).length), wideRows: rows.filter(r => r.getBoundingClientRect().right > innerWidth + 1 || [...r.querySelectorAll('.tk-sub, .tk-title, .tk-put, .tk-flag')].some(c => c.getBoundingClientRect().right > innerWidth + 1)).length,
-        box: Math.min(...ticks.map(b => Math.min(b.width, b.height))), save: vis($('saveState')), backup: vis($('dataBtn')), full: vis($('wkFull')), undo: vis($('undoBtn')), print: !!$('wkPrint'), bench: !!document.querySelector('.view-sow .bn'), line: !!document.querySelector('.view-sow #bnLine'),
-        top: document.querySelector('header.top').getBoundingClientRect().height, step: Math.min(...[...document.querySelectorAll('.tk-step button')].map(b => Math.min(b.getBoundingClientRect().width, b.getBoundingClientRect().height))), day: Math.min(...[...document.querySelectorAll('.tk-day')].map(b => b.getBoundingClientRect().height)),
-        head: document.querySelector('.tk-wk-head').scrollWidth <= document.querySelector('.tk-wk-head').clientWidth + 1 };""")
-    check("on a phone the planner opens on today's tasks, and they are all there is: no map, no library, no other views", ph["phone"] and ph["view"] == "sow" and ph["week"] and ph["title"] == "Today" and not ph["nav"] and not ph["lib"] and not ph["insp"] and not ph["season"], ph)
-    check("one list at a time, Nursery first, each row a block that fits the screen, with nothing running off sideways", ph["rows"] > 0 and ph["lists"] == 1 and ph["halves"] == ["nursery"] and ph["wideRows"] == 0 and not ph["sideways"] and ph["head"], ph)
-    check("the ticks, the days and the week buttons are big enough for a thumb", ph["box"] >= 40 and ph["step"] >= 40 and ph["day"] >= 44, ph)
+        week: vis(document.querySelector('.view-sow')), sideways: document.documentElement.scrollWidth > innerWidth + 1 || document.querySelector('.view-sow').scrollWidth > document.querySelector('.view-sow').clientWidth + 1, day: V.where().day === today, late: document.querySelector('[data-hook="tasks-late"]').textContent,
+        lateN: V.tasks().filter(t => open(t) && t.due < today).length, rows: rows.map(r => r.dataset.line).sort(), want: V.tasks().filter(t => open(t) && t.due === today).map(t => t.key).sort(), heads: [...document.querySelectorAll('[data-hook="tasks-group"] .cal-gh')].map(g => g.textContent),
+        wideRows: rows.filter(r => r.getBoundingClientRect().right > innerWidth + 1 || [...r.querySelectorAll('.tk-sub, .tk-title, .tk-much, .tk-flag')].some(c => c.getBoundingClientRect().right > innerWidth + 1)).length,
+        box: least('.view-sow .tk-tick'), tall: Math.min(...rows.map(r => r.getBoundingClientRect().height)), save: vis($('saveState')), backup: vis($('dataBtn')), full: vis($('wkFull')), undo: vis($('undoBtn')), print: !!$('wkPrint'), bench: !!document.querySelector('.view-sow .bn'), line: !!document.querySelector('.view-sow #bnLine'),
+        top: document.querySelector('header.top').getBoundingClientRect().height, step: least('.cal-step button, .cal-key, .cal-cell, .cal-gh') };""")
+    check("on a phone the planner opens on today's tasks, and they are all there is: no map, no library, no other views", ph["phone"] and ph["view"] == "sow" and ph["week"] and ph["day"] and not ph["nav"] and not ph["lib"] and not ph["insp"] and not ph["season"], ph)
+    check("one list by kind of work, what is late first, with nothing running off sideways", ph["rows"] == ph["want"] and len(ph["rows"]) > 0 and len(ph["heads"]) > 1 and ph["late"].startswith(f"Late{ph['lateN']:,} jobs") and ph["wideRows"] == 0 and not ph["sideways"], ph)
+    check("the ticks, the dates and the keys are 48 or more for a thumb, and a row 56 high", ph["box"] >= 48 and ph["step"] >= 48 and ph["tall"] >= 56, ph)
     check("the header keeps what matters in one line: undo, whether it is saved, Backup (where Cloud sync is), and the way to the full planner", ph["save"] and ph["backup"] and ph["full"] and ph["undo"] and ph["top"] <= 60, ph)
-    check("two tabs say what is left in each list, and there is no bench line or print button to scroll past", [t[:2] for t in ph["tabs"]] == [["nursery", "true"], ["field", "false"]] and ph["tabs"][0][2] == f"Nursery{ph['left'][0]} left" and ph["tabs"][1][2] == f"Field{ph['left'][1]} left" and not ph["bench"] and not ph["line"] and not ph["print"], ph)
+    check("there is no bench line or print button to scroll past", not ph["bench"] and not ph["line"] and not ph["print"], ph)
     page.screenshot(path=str(shots / "phone-week.png"))
     pk = js("const l = V.jobs().find(l => l.week === now && l.state === 'open' && l.section === 'harden' && l.date < A.today()); return { key: l.key, ids: l.members.map(m => m.p.id), dates: l.members.map(m => m.p.date), late: E.dayDiff(E.s2d(A.today()), E.s2d(l.date)) };")
-    for i in range(page.locator(".tk-list:not(.off) " + LATE).count()): page.locator(".tk-list:not(.off) " + LATE).first.click(); wait(250)
+    for i in range(page.locator(".view-sow " + LATE).count()): page.locator(".view-sow " + LATE).first.click(); wait(250)
     r0 = row(pk["key"]); r0.scroll_into_view_if_needed(); r0.locator('[data-hook="tasks-tick"]').click(); page.wait_for_timeout(250); _ah = page.locator('[data-hook="tasks-ahead-yes"]'); _ah.first.click() if _ah.count() and _ah.first.is_visible() else None; wait(700)
     pb = js("const p = $('tkPop'), r = p.getBoundingClientRect(), k = p.querySelector('.tk-quick button').getBoundingClientRect(), c = p.querySelector('.tk-cell:not([disabled])').getBoundingClientRect(); return { pos: getComputedStyle(p).position, in: r.left >= 0 && r.right <= innerWidth + 1 && Math.abs(r.bottom - innerHeight) <= 1 && r.top >= 0, wide: r.width >= innerWidth - 1, button: k.height, quick: p.querySelector('.tk-quick').textContent, cell: Math.min(c.width, c.height), dim: getComputedStyle($('tkScrim')).backgroundColor };")
     check("a tap on a late task's tick brings the calendar up from the foot of the screen, whole, with Today to hit", pb["pos"] == "fixed" and pb["in"] and pb["wide"] and pb["button"] >= 44 and pb["quick"].startswith("Today") and pb["cell"] >= 40 and pb["dim"] != "rgba(0, 0, 0, 0)", pb)
@@ -687,16 +686,13 @@ with sync_playwright() as pw:
     page.click("#tkPop .tk-quick button"); wait(1500)
     pd = js(f"const ps = {json.dumps(pk['ids'])}.map(id => S.engine.planting(id)); return {{ done: ps.every(p => p.done && p.done.harden === A.today()), dates: ps.map(p => p.date), toast: document.querySelector('.toast').getBoundingClientRect().right <= innerWidth + 1 }};")
     check("recorded from the phone like anywhere else", pd["done"] and pd["dates"] == [js(f"return E.d2s(E.addDays(E.s2d('{d}'), {pk['late']}));") for d in pk["dates"]] and pd["toast"], pd)
-    page.locator(".tk-list:not(.off) .tk-row:not(.done) .tk-words").first.click(); wait(500)
+    page.locator(".view-sow .tk-row:not(.done) .tk-words").first.click(); wait(500)
     wt = js("const o = document.querySelector('.tk-row.open'), was = E.d2s(S.date); return { open: !!o, map: o ? !!o.querySelector('[data-act=map]') : null, note: o ? o.querySelector('.tk-note').getBoundingClientRect().height : 0, skip: o ? !!o.querySelector('[data-act=skip]') : false, view: S.view, same: E.d2s(S.date) === was, sel: S.sel ? S.sel.type : null };")
     check("a tap on a task's words opens it for a note, a delay or a skip, with no way off to the map: the page does not wander, change the planner's date or select anything", wt["open"] and wt["map"] is False and wt["note"] >= 36 and wt["skip"] and wt["view"] == "sow" and wt["same"] and wt["sel"] is None, wt)
     page.keyboard.press("Escape"); wait(300)
-    page.locator('#tkTabs [data-half="field"]').click(); wait(500)
-    tb = js("const vis = e => getComputedStyle(e).display !== 'none'; return { halves: [...new Set([...document.querySelectorAll('.tk-row')].filter(r => vis(r.closest('.tk-list'))).map(r => r.closest('.tk-list').dataset.half))], sel: document.querySelector('#tkTabs [aria-selected=true]').dataset.half };")
-    page.locator('#tkTabs [data-half="nursery"]').click(); wait(300)
-    page.locator('.tk-step button').nth(1).click(); wait(500)
-    nx = js("return { week: V.where().week, day: V.where().day, title: $('wkTitle').textContent, today: !!$('wkToday'), tab: tb => 0 };".replace("tab: tb => 0", "planner: E.d2s(S.date)"))
-    check("the other list is one tap away, and so is the next week, whole; “Today” comes back", tb["halves"] == ["field"] and tb["sel"] == "field" and nx["week"].endswith("-05-10") and nx["day"] is None and nx["title"] == "Next week" and nx["today"], [tb, nx])
+    page.locator('.cal-step button').nth(1).click(); wait(500)
+    nx = js("return { week: V.where().week, day: V.where().day, today: !!$('wkToday') };")
+    check("the next week is one tap away, whole; “Back to today” comes back", nx["week"].endswith("-05-10") and nx["day"] is None and nx["today"], nx)
     page.click("#wkToday"); wait(400)
     page.click("#dataBtn"); wait(300)
     mn = js("const m = $('dataMenu'), r = m.getBoundingClientRect(), s = $('syncBtn').getBoundingClientRect(); return { open: !m.hidden, in: r.left >= 0 && r.right <= innerWidth + 1, sync: s.width > 0 && s.bottom <= innerHeight };")

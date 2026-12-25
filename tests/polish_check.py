@@ -122,7 +122,7 @@ def run(browser, open_pages, close_page):
     # ══ 3. the pages that are read stand in one frame ══
     TITLE = """const v = document.querySelector('.view-' + arg); const t = [...v.querySelectorAll('h2')].filter(vis).sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)[0];
       const w = v.querySelector('.as-wrap, .sd-main, #cdWrap'), wr = w && w.getBoundingClientRect(), r = t && t.getBoundingClientRect();
-      return t ? { left: Math.round(r.left * 10) / 10, top: Math.round(r.top * 10) / 10, wrapLeft: Math.round(wr.left), wrapRight: Math.round(innerWidth - wr.right) } : null;"""
+      return t ? { left: Math.round(r.left * 10) / 10, top: Math.round(r.top * 10) / 10, middle: Math.round((r.top + r.bottom) * 5) / 10, wrapLeft: Math.round(wr.left), wrapRight: Math.round(innerWidth - wr.right) } : null;"""
     js("document.querySelector('[data-view-btn=\"water\"]').hidden = false; return 1;")
     for width, height in ((1280, 720), (1707, 960), (3440, 1440)):
         page.set_viewport_size({"width": width, "height": height}); page.wait_for_timeout(300)
@@ -131,13 +131,13 @@ def run(browser, open_pages, close_page):
             view(v); at[v] = js(TITLE, v)
         view("trays"); js("LRFTraysView.setTab('supplies'); return 1;"); page.wait_for_timeout(400); at["supplies"] = js(TITLE, "trays"); js("LRFTraysView.setTab('week'); return 1;")
         # the look of Dec 11 (DESIGN.md, "One frame"): a page that is read has one width in one place, so its name does not move from
-        # tab to tab; the sheets' names stand at one height, Tasks' and Water's (cards on the ground) at one of their own; Forecast and
+        # tab to tab; the sheets' names stand at one height, Tasks' and Water's (cards on the ground) on one line of their own, by their middles: the day that names Tasks is set larger (#1280); Forecast and
         # Seeds may run wider, never narrower
         framed = {k: at[k] for k in ("succession", "trays", "supplies", "sow", "water")}
         edge = framed["succession"] and framed["succession"]["left"]
         check(f"3. at {width} wide the pages in the frame (Successions, Nursery and its supplies, Tasks, Water) put their name at one edge", all(x and abs(x["left"] - edge) <= 1 for x in framed.values()), framed)
         sheets, desk = [at[k] for k in ("succession", "trays", "supplies", "assume")], [at[k] for k in ("sow", "water")]
-        check(f"3. at {width} wide the sheets' names stand at one height, and Tasks' and Water's at one of their own", all(x and abs(x["top"] - sheets[0]["top"]) <= 1 for x in sheets) and all(x and abs(x["top"] - desk[0]["top"]) <= 1 for x in desk), {"sheets": [x and x["top"] for x in sheets], "desk": [x and x["top"] for x in desk]})
+        check(f"3. at {width} wide the sheets' names stand at one height, and Tasks' and Water's at one of their own", all(x and abs(x["top"] - sheets[0]["top"]) <= 1 for x in sheets) and all(x and abs(x["middle"] - desk[0]["middle"]) <= 2 for x in desk), {"sheets": [x and x["top"] for x in sheets], "desk": [x and x["middle"] for x in desk]})
         wide = {k: at[k] for k in ("harvest", "seeds", "assume")}
         check(f"3. at {width} wide Forecast, Seeds and Crop data run at least as wide as the frame", all(x and x["left"] <= edge + 1 for x in wide.values()), [wide, edge])
     js("document.querySelector('[data-view-btn=\"water\"]').hidden = true; return 1;")

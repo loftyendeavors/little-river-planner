@@ -272,9 +272,7 @@
   function weekTab() {
     const Sow = root.LRFSowView, side = root.LRFTrayMapView.side();
     if (!Sow.where().week) Sow.place(null, T.monday(E.d2s(App.state.date)));
-    const parts = Sow.nurseryParts(), next = parts.next, date = d(benchesDay());
-    const on = next ? h('p.nw-next', `Next: ${next.title.charAt(0).toLowerCase()}${next.title.slice(1)}, ${dayName(d(next.day))}. `, h('button.link', { type: 'button', dataset: { hook: 'nursery-next-week' }, onclick: () => openWeek(next.week) }, 'Go to that week')) : null;
-    parts.list.append(...[on].filter(Boolean));
+    const parts = Sow.nurseryParts(), date = d(benchesDay());
     const work = h('div.nw-work', parts.list, side, Bench.floor(date) || '');
     const paint = () => {
       root.LRFTrayMapView.paint(side, parts.rows, parts.open);
@@ -325,6 +323,7 @@
     if (week) week.paint();
     drawn = tab;
     scroller.scrollTop = keep;
+    root.LRFCalBar.settle(scroller);
     if (focus && (focus[0] || focus[2])) {
       const again = [...host.querySelectorAll('input, select, button')].find(el => (focus[2] && el.dataset && el.dataset.key === focus[2])
         || (focus[0] && el.getAttribute('aria-label') === focus[0] && (!focus[1] || (el.closest('[data-plan]') && el.closest('[data-plan]').dataset.plan === focus[1]))));

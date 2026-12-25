@@ -474,7 +474,7 @@ with sync_playwright() as pw:
     page2.evaluate("() => { for (let i = 0; i < 9; i++) document.querySelector('#swWrap [data-act=week][data-by=\"7\"]').click(); }")
     page2.clock.run_for(400)
     ahead = [[r[0] for r in page2.evaluate(ON_TASKS)], page2.evaluate("() => document.querySelector('#tkRange').textContent")]
-    check("a later week shows what falls due in it, and counts it", ahead[0] == ["season-2027-dry"] and "nothing planned" not in ahead[1], ahead)
+    check("a later week shows what falls due in it, and counts it", ahead[0] == ["season-2027-dry"] and " job" in ahead[1], ahead)
     context2.close()
     context2, page2 = opened(width=390, height=844)
     show(page2, "House A")

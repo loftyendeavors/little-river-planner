@@ -55,7 +55,7 @@ with sync_playwright() as pw:
         kinds: [...new Set(f.list.map(l => l.kind))].sort(), title: document.getElementById('wkTitle').textContent, range: document.getElementById('tkRange').textContent, late: document.querySelectorAll('[data-hook="tasks-late"]').length, lateRows: document.querySelectorAll('.tk-put.late').length,
         outside: rows.filter(r => r.dataset.due < now || r.dataset.due > end).length, where: V.where(), earlier: f.list.filter(l => l.week < now && l.state !== 'done').length, nav: document.querySelector('[data-view-btn="sow"]').getAttribute('aria-pressed') };""")
     check("the view lists every sowing of seed once: each planting sown from seed is on exactly one line", first["unique"] and first["members"] == first["seedPlantings"] and first["lines"] > 100, first)
-    check("a week shows that week's tasks, a row each, and the head says how many", first["week"] > 0 and first["sowRows"] == first["week"] and first["rows"] == first["tasks"] and f"{first['tasks']} planned" in first["range"] and first["where"]["day"] is None and first["nav"] == "true", first)
+    check("a week shows that week's tasks, a row each, and the head says how many", first["week"] > 0 and first["sowRows"] == first["week"] and first["rows"] == first["tasks"] and f"{first['tasks']} jobs" == first["range"] and first["where"]["day"] is None and first["nav"] == "true", first)
     check("a shared batch's cells and seeds are exactly the sum of its plantings' shares", first["conserved"], first)
     check("late is judged against today, not the week looked at: a week ahead of today holds its own tasks, and none of an earlier week", first["earlier"] > 0 and first["late"] == 0 and first["lateRows"] == 0 and first["outside"] == 0, first)
 
@@ -70,18 +70,18 @@ with sync_playwright() as pw:
         open: document.querySelectorAll('.tk-row:not(.done)').length, still: [...document.querySelectorAll('.tk-row')].some(r => r.dataset.line === {json.dumps(pick["shared"]["key"])}), range: document.getElementById('tkRange').textContent, toast: (document.querySelector('.toast') || {{}}).textContent || '' }};""")
     check("one tick dates every planting of the line today, as one step that can be undone", one["dated"] and one["undo"] == pick["undo"] + 1 and f"{len(pick['shared']['ids'])} sowings recorded" in one["label"], one)
     check("the batch's seed is recorded across its plantings and adds up to the batch", one["sharedUsed"] == pick["shared"]["estimate"], {"used": one["sharedUsed"], "estimate": pick["shared"]["estimate"]})
-    check("the row leaves the week, the count follows, and the message says what was recorded and that it was early", one["open"] == pick["open"] - 1 and not one["still"] and f"{first['tasks'] - 1} planned" in one["range"] and " sown today" in one["toast"] and "early" in one["toast"] and "Undo" in one["toast"], one)
+    check("the row leaves the week, the count follows, and the message says what was recorded and that it was early", one["open"] == pick["open"] - 1 and not one["still"] and f"{first['tasks'] - 1} jobs" in one["range"] and " sown today" in one["toast"] and "early" in one["toast"] and "Undo" in one["toast"], one)
     page.screenshot(path=str(shots / "sowing-ticked.png"))
     tick(pick["other"]["key"])
 
     # what was done today is under today, folded; unticking it there takes it back
     js("V.show(A.today())"); wait()
     unfold()
-    done = js(f"""const rows = [...document.querySelectorAll('.tk-fold-body .tk-row.done')]; return {{ rows: rows.length, both: [{json.dumps(pick["shared"]["key"])}, {json.dumps(pick["other"]["key"])}].every(k => rows.some(r => r.dataset.line === k)), fold: document.querySelector('.tk-fold').textContent, title: document.getElementById('wkTitle').textContent, when: rows.map(r => r.querySelector('.tk-when').textContent) }};""")
+    done = js(f"""const rows = [...document.querySelectorAll('.tk-fold-body .tk-row.done')]; return {{ rows: rows.length, both: [{json.dumps(pick["shared"]["key"])}, {json.dumps(pick["other"]["key"])}].every(k => rows.some(r => r.dataset.line === k)), fold: document.querySelector('.tk-fold').textContent, today: V.where().day === A.today(), title: document.getElementById('wkTitle').textContent, when: rows.map(r => r.querySelector('.tk-when').textContent) }};""")
     row(pick["shared"]["key"]).locator(".tk-tick").click(); wait(500)
     back = js(f"""const ps = {json.dumps(pick["shared"]["ids"])}.map(id => S.engine.planting(id)), t = V.tasks().find(t => t.key === {json.dumps(pick["shared"]["key"])}); return {{ cleared: ps.every(p => !(p.done && p.done.sow)), uses: ps.every(p => !((p.workflow || {{}}).seedUse || []).length), undo: S.undo.length, state: t && t.state, toast: (document.querySelector('.toast') || {{}}).textContent || '' }};""")
     check("what was ticked is under today, in “Completed today”, and unticking a line there clears all its plantings in one step",
-          done["title"] == "Today" and done["rows"] == 2 and done["both"] and "Completed today" in done["fold"] and all(w == "Done" for w in done["when"]) and back["cleared"] and back["uses"] and back["undo"] == pick["undo"] + 3 and back["state"] == "open" and "taken back" in back["toast"], {"done": done, "back": back})
+          done["today"] and done["rows"] == 2 and done["both"] and "Completed today" in done["fold"] and all(w == "Done" for w in done["when"]) and back["cleared"] and back["uses"] and back["undo"] == pick["undo"] + 3 and back["state"] == "open" and "taken back" in back["toast"], {"done": done, "back": back})
 
     # a note is kept with the task and shown on its row
     js("V.showWeek('WEEK0')"); wait()
@@ -177,7 +177,7 @@ with sync_playwright() as pw:
 
     # the calendar goes to any day, from the date beside the title and from the week's dates
     js("V.show(A.today())"); wait()
-    page.click("#tkDate"); wait(400)
+    page.click("#tkWeek"); wait(400)
     cal = js("const p = document.getElementById('tkPop'); return { head: p.querySelector('strong').textContent, dots: p.querySelectorAll('.tk-cell.has').length, sel: [...p.querySelectorAll('.tk-cell.sel')].map(c => c.dataset.pick), today: A.today(), quick: p.querySelector('.tk-quick').textContent };")
     page.keyboard.press("Escape"); wait(250)
     js("V.showWeek('WEEK0')"); wait(); page.click("#tkWeek"); wait(400)
@@ -281,7 +281,7 @@ with sync_playwright() as pw:
       const hasEarlierTask = V.tasks().some(x => (x.state === 'open' || x.state === 'part') && x.before && x.due < now);
       const stripLateDot = !!document.querySelector('[data-hook="tasks-day-late"]');
       const rowsShown = document.querySelectorAll('.view-sow .tk-list .tk-row').length;
-      document.getElementById('tkDate').click();
+      document.getElementById('tkWeek').click();
       await new Promise(r => setTimeout(r, 200));
       const cell = document.querySelector(`#tkPop .tk-cell[data-pick="${now}"]`);
       const goHasDot = !!(cell && cell.classList.contains('has'));
@@ -300,9 +300,9 @@ with sync_playwright() as pw:
     count = js("return S.undo.length") - pick["undo"]
     kept = js("return S.plan.plantings.filter(p => p.done && (p.done.sow || p.done.field)).length")
     page.reload(); ready(); page.click('[data-view-btn="sow"]'); page.wait_for_timeout(500)
-    again = js("return { done: S.plan.plantings.filter(p => p.done && (p.done.sow || p.done.field)).length, title: document.getElementById('wkTitle').textContent, fold: (document.querySelector('.tk-fold') || {}).textContent || '', save: document.getElementById('saveState').textContent.trim() }")
-    check("recorded sowings are still there after the page is reloaded, and the page opens on today", again["done"] == kept and kept > 0 and again["title"] == "Today" and "Completed today" in again["fold"], {"again": again, "kept": kept})
-    wide = js("return { x: document.documentElement.scrollWidth > window.innerWidth, list: [...document.querySelectorAll('.view-sow .tk-list, .view-sow .tk-week')].some(e => e.scrollWidth > e.clientWidth + 1) }")
+    again = js("return { done: S.plan.plantings.filter(p => p.done && (p.done.sow || p.done.field)).length, title: document.getElementById('wkTitle').textContent, today: V.where().day === A.today(), fold: (document.querySelector('.tk-fold') || {}).textContent || '', save: document.getElementById('saveState').textContent.trim() }")
+    check("recorded sowings are still there after the page is reloaded, and the page opens on today", again["done"] == kept and kept > 0 and again["today"] and "Completed today" in again["fold"], {"again": again, "kept": kept})
+    wide = js("return { x: document.documentElement.scrollWidth > window.innerWidth, list: [...document.querySelectorAll('.view-sow .tk-list, .view-sow .cal-bar')].some(e => e.scrollWidth > e.clientWidth + 1) }")
     check("nothing runs off the side at 1280 wide", not wide["x"] and not wide["list"], wide)
     check("no errors on the page", not errors, errors[:4])
     page.screenshot(path=str(shots / "sowing-view.png"))
