@@ -248,7 +248,10 @@
     };
     const unitOfCrop = (crop, su) => {
       if (su === 'g' || su === 'plants') return su;
-      if (crop && crop.micro) return liveUnit(engine, crop);
+      if (crop && crop.micro) {
+        const lu = liveUnit(engine, crop);
+        return stockUnit(lu) === su ? lu : 'seeds';
+      }
       const mat = crop ? crop.plantingMaterial || (crop.material === 'bulb' ? 'bulb' : 'seed') : 'seed';
       return mat === 'bulb' || mat === 'clove' || mat === 'piece' ? mat + 's' : 'seeds';
     };

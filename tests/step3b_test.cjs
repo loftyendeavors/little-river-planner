@@ -643,6 +643,30 @@ const after = A.apply(core, step.ops), e2 = E.create(after, Lib);
       const reqG = SL.required(E.create(gPlanRen, Lib), { today: `${core.settings.year}-04-05` });
       check('#778: gram sowings count recorded weight under the lot variety after rename',
         near(rowOfKey(reqG, mv1.id, 'g').total, 12.4) && near(rowOfKey(reqG, mv2.id, 'g').total, 0) && near(SL.stock(gRec.inventory)['v:' + mv1.id + '|g'].onHand, 12.6));
+
+      // A use recorded in seeds from a micro variety's lot stays in seeds even if that lot's crop is later set to open trays (grams) and the planting moved to another cell-sown crop
+      const microCropB = engBase3.crops().find(c => c.micro && c.id !== microCrop.id) || { ...microCrop, id: 'crop_778_mgb', name: 'Micro B' };
+      const mvCellA = { id: 'v_778_mca', cropId: microCrop.id, name: 'Micro Cell A', active: true };
+      const mvCellB = { id: 'v_778_mcb', cropId: microCropB.id, name: 'Micro Cell B', active: true };
+      let cellInv = SL.emptyInventory();
+      cellInv = SL.addLot(cellInv, { key: 'v:' + mvCellA.id, unit: 'seeds', quantity: 500, status: 'usable', year: 2026 }, mkCtx(sowDay));
+      const cA0 = { ...microCrop, liveSow: { how: 'cells', tray: 128, spc: 1 } };
+      const cB0 = { ...microCropB, liveSow: { how: 'cells', tray: 128, spc: 1 } };
+      const cellP0 = { id: 'p_778_mc', bedId: rackBed.id, cropId: microCrop.id, varietyId: mvCellA.id, date: `${core.settings.year}-04-05`, trays: 2, liveTray: { planId: 'tp_778c', key: 'kc', ready: `${core.settings.year}-04-19` } };
+      const cellPlan0 = { ...base3, crops: [...(base3.crops || []).filter(c => c.id !== microCrop.id && c.id !== microCropB.id), cA0, cB0], varieties: [...base3.varieties, mvCellA, mvCellB], plantings: [cellP0], seedInventory: cellInv };
+      const cellRec = SL.recordSowing(E.create(cellPlan0, Lib), cellInv, cellP0, { date: `${core.settings.year}-04-05`, quantity: 200 }, mkCtx(`${core.settings.year}-04-05`));
+      const cAOpen = { ...microCrop, seedG: 6.5, liveSow: { how: 'open' } };
+      const cellPlanSwitched = {
+        ...cellPlan0,
+        crops: [...(base3.crops || []).filter(c => c.id !== microCrop.id && c.id !== microCropB.id), cAOpen, cB0],
+        plantings: [{ ...cellRec.planting, cropId: microCropB.id, varietyId: mvCellB.id }],
+        seedInventory: cellRec.inventory
+      };
+      const reqCellSwitched = SL.required(E.create(cellPlanSwitched, Lib), { today: `${core.settings.year}-04-05` });
+      check('#778: a seeds-recorded lot whose crop later counts in grams stays on a seeds row and never adds seed counts to a grams row',
+        near(rowOfKey(reqCellSwitched, mvCellA.id, 'seeds').total, 200) && near(rowOfKey(reqCellSwitched, mvCellA.id, 'seeds').used, 200)
+        && near(rowOfKey(reqCellSwitched, mvCellA.id, 'g').total, 0) && near(rowOfKey(reqCellSwitched, mvCellB.id, 'seeds').total, 0),
+        reqCellSwitched.rows.map(r => [r.key, r.unit, r.total, r.used]));
     }
 
     // 6. Two-device merge: one device records sowing from vA, the other renames planting to vB; merged plan attributes used seed to vA
