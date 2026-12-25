@@ -1381,6 +1381,43 @@ if (eng.planting('p0372') && eng.planting('p0373') && eng.planting('p0374')) {
   check(`#1345: the morning after half of each late set was sown, before the first tick, 0 of ${late.sets.length} sets differ between Tasks and the bench, a caller's own today still wins, and clearing today restores the unset reading`,
     late.sets.length === 45 && morningDiffs.length === 0 && overrideWins && resetRestores,
     { sets: late.sets.length, diffs: morningDiffs.length, sample: morningDiffs.slice(0, 3), overrideWins, resetRestores });
+
+  const F = req(app, 'js/forecast.js');
+  const halfSownFarm = (() => {
+    let pl = plan, min = 0;
+    for (const s of late.sets) {
+      const d1 = late.plus(s.due, 1);
+      for (const ids of s.ids.slice(0, Math.ceil(s.ids.length / 2))) {
+        pl = late.record(pl, ids, d1, new Date(Date.UTC(year, 10, 1) + min++ * 60000).toISOString());
+      }
+    }
+    return pl;
+  })();
+  const sigOf = e => ({
+    dates: e.plan.plantings.map(p => {
+      const r = e.calc(p);
+      return r ? [p.id, iso(r.plannedSow), iso(e.potUpPlanned(r)), iso(e.hardenPlanned(r)), iso(r.planned), iso(r.first), iso(r.last), r.seeds, r.seedG].join('|') : p.id;
+    }).join('\n'),
+    seed: JSON.stringify(SL.required(e).rows.map(x => [x.crop.id, x.variety ? x.variety.id : '', x.unit, x.planned, x.toSow])),
+    yields: e.plan.plantings.map(p => { const y = e.yieldOf(p); return y ? `${p.id}:${y.units.toFixed(6)}` : p.id; }).join(','),
+    worth: F.build(e).rows.reduce((n, r) => n + r.worth, 0).toFixed(4)
+  });
+  const figureMoves = [];
+  for (const [label, pl, day] of [['farm', plan, `${year}-05-15`], ['half-sown farm', halfSownFarm, `${year}-12-31`]]) {
+    const baseSig = sigOf(E.create(pl, Lib));
+    let daySig;
+    E.setToday(day);
+    try {
+      daySig = sigOf(E.create(pl, Lib));
+    } finally {
+      E.setToday(null);
+    }
+    for (const k of ['dates', 'seed', 'yields', 'worth']) {
+      if (baseSig[k] !== daySig[k]) figureMoves.push(`${label}:${k}`);
+    }
+  }
+  check('#1345: giving or omitting today changes no planned date, seed amount, yield or projected revenue',
+    figureMoves.length === 0, figureMoves);
 }
 // ── 14. #675: changing nursery days never moves a planting that is already sown ──
 {

@@ -175,6 +175,9 @@ NODE = [
  ("surviving hardening off keeps only its own lateness after sowing is taken back (#776)", "js/week.js", "shift += x.kind === kind ? combinedFollow(stack, i).days : x.follow.days;", "shift += x.follow.days;"),
  ("a cleared sowing's old custom sowing day hijacks a re-recorded sowing (#776)", "js/week.js", "const sowOrigin = stack.filter(x => !x.cleared).map(x => x.follow).find(f => isDay(f.sowOn) && f.sowOn < f.from);", "const sowOrigin = stack.map(x => x.follow).find(f => isDay(f.sowOn) && f.sowOn < f.from);"),
  ("taking back sowing first wrongly reverts p.date while hardening off survives (#776)", "js/week.js", "if (!stack.length || stack[stack.length - 1].kind !== kind) return null;\n    return combinedFollow(stack, stack.length - 1);", "const hit = stack.findIndex(x => x.kind === kind && !x.cleared);\n    return hit < 0 ? null : combinedFollow(stack, hit);"),
+ ("#1345: create ignores the day set on the engine", "js/engine.js", ": givenToday;", ": null;"),
+ ("#1345: the engine's day overrides a caller's own today", "js/engine.js", "options && options.today !== undefined ? (isIsoDay(options.today) ? options.today : null) : givenToday", "givenToday || (isIsoDay(options.today) ? options.today : null)"),
+ ("#1345: setToday refuses to clear a day once set", "js/engine.js", "const next = isIsoDay(day) ? day : null;", "const next = isIsoDay(day) ? day : givenToday;"),
 ]
 PAGE = [
  # #779: catching up never finishes work that is still to come (first, so that the check stops early on each)

@@ -394,7 +394,8 @@ with sync_playwright() as pw:
     ictx.close()
 
     # ── #1345: the morning after a half-done shared sowing, at start-up and when the day turns with the page open, the bench count matches Tasks ──
-    subj1345 = js("""
+    sctx, spage = open_page(WIDTH, 900)
+    subj1345 = spage.evaluate("(() => { " + PRE + """
       const found = new Map();
       for (const b of eng.sowingBatches()) if (b.plan.trayGroup) found.set(b.plan.trayGroup.id, [...(found.get(b.plan.trayGroup.id) || []), b]);
       const set = [...found.values()].find(list => {
@@ -403,7 +404,7 @@ with sync_playwright() as pw:
         const due = E.d2s(list[0].members[0].r.sow), d1 = E.d2s(E.addDays(E.s2d(due), 1)), d2 = E.d2s(E.addDays(E.s2d(due), 2));
         const half = list.slice(0, Math.ceil(list.length / 2));
         let pl = { ...S.plan, plantings: S.plan.plantings.filter(p => list.some(b => b.memberIds.includes(p.id))) };
-        const e0 = E.create(pl, eng.lib), inv0 = pl.seedInventory || SL.emptyInventory();
+        const inv0 = pl.seedInventory || SL.emptyInventory();
         let m = 0;
         for (const b of half) {
           const made = b.memberIds.map(id => LRFWeek.record(E.create(pl, eng.lib), inv0, pl.plantings.find(p => p.id === id), 'sow', { date: d1 }, { now: d1 + 'T10:0' + (m++) + ':00.000Z', uid: () => 'u1345-' + m, today: year + '-12-31', year }).planting);
@@ -423,7 +424,8 @@ with sync_playwright() as pw:
         half: ids.slice(0, Math.ceil(ids.length / 2)),
         plan: { ...JSON.parse(JSON.stringify(S.plan)), plantings: JSON.parse(JSON.stringify(S.plan.plantings.filter(p => mine.has(p.id)))) }
       };
-    """)
+    })()""")
+    sctx.close()
     check("#1345: 3-tray shared set subject found on the made-up farm", bool(subj1345))
     if subj1345:
         mctx = browser.new_context(viewport={"width": WIDTH, "height": 900}, color_scheme="light")

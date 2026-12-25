@@ -38,6 +38,16 @@
   const monthDayDate = (year, md) => validMonthDay(md) ? s2d(`${year}-${md === '02-29' && yearLen(year) === 365 ? '02-28' : md}`) : null;
   const minDate = list => new Date(Math.min(...list));
   const maxDate = list => new Date(Math.max(...list));
+  const isIsoDay = x => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x) && validDate(s2d(x));
+
+  let givenToday = null;
+  function setToday(day) {
+    const next = isIsoDay(day) ? day : null;
+    if (next === givenToday) return false;
+    givenToday = next;
+    return true;
+  }
+  const today = () => givenToday;
 
   const finite = (v, fallback = 0) => v !== null && v !== '' && Number.isFinite(+v) ? +v : fallback;
   const positive = (v, fallback = 1) => finite(v) > 0 ? +v : fallback;
@@ -95,6 +105,7 @@
   // ───────────────────────────────── engine ────────────────────────────────
   function create(plan, lib, options = {}) {
     const S = plan, settings = S.settings || {}, DEF = lib.defaults;
+    const todayOpt = options && options.today !== undefined ? (isIsoDay(options.today) ? options.today : null) : givenToday;
     // A number means what it says: no month multiplier, house factor or row-cover saving is laid over a default.
     const libraryDtm = new Map((lib.crops || []).map(c => [c.id, c.dtm]));
     /** The published guide's figure for a crop, unless the grower has changed that crop's own default. */
@@ -299,7 +310,6 @@
     // A planting marked failed (its panel's "Mark as failed…"): from that day its bed is free and nothing more is picked. It stays on record.
     const failedOn = p => { const f = p && p.failed, v = f && typeof f === 'object' && !Array.isArray(f) ? f.on : null; return typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && validDate(s2d(v)) ? s2d(v) : null; };
     const sowDateOf = (p, planned) => { const d = doneOf(p, 'sow'); return d ? s2d(d) : (validDate(planned) ? new Date(planned) : null); };
-    const isIsoDay = x => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x) && validDate(s2d(x));
     function lastWorkRecord(p, kind) {
       const history = p && p.workflow && Array.isArray(p.workflow.history) ? p.workflow.history : null;
       if (!history) return null;
@@ -1308,7 +1318,6 @@
           if (d && (!latestByScope.has(scope) || d > latestByScope.get(scope))) latestByScope.set(scope, d);
         }
       }
-      const todayOpt = isIsoDay(options.today) ? options.today : null;
       let waits = null;
       const cutoffFor = list => {
         const plan = list[0] && list[0].plan;
@@ -1707,7 +1716,7 @@
         }
       }
       if (!origP) scopePlantings.push(simP);
-      const simToday = isIsoDay(options.today) && options.today > date ? options.today : date;
+      const simToday = todayOpt && todayOpt > date ? todayOpt : date;
       const sim = create({ ...S, plantings: scopePlantings }, lib, { ...options, today: simToday });
       const r = sim.calc(simP);
       if (!r || r.rack || !r.sowing) return null;
@@ -3075,5 +3084,5 @@
     };
   }
 
-  return { create, s2d, d2s, addDays, dayDiff, validDate, monthDayDate, basisFromText, shade, hexToHsl, hslToHex, rowsPerBedValue, DONE_KINDS };
+  return { create, setToday, today, s2d, d2s, addDays, dayDiff, validDate, monthDayDate, basisFromText, shade, hexToHsl, hslToHex, rowsPerBedValue, DONE_KINDS };
 });
