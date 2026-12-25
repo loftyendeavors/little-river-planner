@@ -297,6 +297,7 @@ Sync works from the planner's web address, in any current browser. The single of
 | `js/seeds.js`, `js/seedlib.js` | The seed library: one list of varieties with what the plan needs of each, seed stock, vendor sizes, sowing records, a photo gallery, the crops, a detail panel, and the importer. |
 | `js/sowing.js`, `js/week.js`, `js/sowview.js` | Practical sowing (plug trays, whole rows, batches shared by plantings); the tasks of a planting and what recording one moves; and the Tasks view, nursery and field. |
 | `js/succession.js` | Planning ahead, as pure functions: a series of plantings, openings and what fits them, and plantings that have no bed yet (where one would land, how a bed could be shared). All obey the guard rails and the season. |
+| `js/bedyear.js` | A bed's year, as pure functions: what stands in it on a day, what comes after, whether its ground is open, its week, and the farm's fullest day. Every page that counts open beds asks here |
 | `js/ahead.js`, `js/series.js` | The same, opened in place: an opening in the details panel; the series tool with its ghost bars; the "To place" list, its row in Loose ends, and the question a held bed asks. |
 | `js/timeline.js` | The season timeline: filters, summaries that open, one continuous scale. |
 | `js/forecast.js`, `js/harvestview.js` | The harvest forecast: yield by crop and day, the three kinds it is sold as, and the lists that go to a chef. |
