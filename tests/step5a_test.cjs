@@ -1418,6 +1418,26 @@ if (eng.planting('p0372') && eng.planting('p0373') && eng.planting('p0374')) {
   }
   check('#1345: giving or omitting today changes no planned date, seed amount, yield or projected revenue',
     figureMoves.length === 0, figureMoves);
+
+  // Backdating a sowing on a later day still records the rows the tray held on the sowing's own day, then seals the rest onto fresh trays
+  if (eng.planting('p0372') && eng.planting('p0373') && eng.planting('p0374')) {
+    const due = iso(eng.calc(eng.planting('p0372')).plannedSow), twoDaysAfter = late.plus(due, 2);
+    let eLater, rec, eAfter;
+    E.setToday(twoDaysAfter);
+    try {
+      eLater = E.create(plan, Lib);
+      rec = W.record(eLater, inv0, eLater.planting('p0372'), 'sow', { date: due }, ctx());
+      eAfter = E.create(withP(plan, rec.planting), Lib);
+    } finally {
+      E.setToday(null);
+    }
+    const wQ = eAfter.calc(eAfter.planting('p0372')).sowing, wO = eAfter.calc(eAfter.planting('p0373')).sowing, wE = eAfter.calc(eAfter.planting('p0374')).sowing;
+    check('#1345 + #678: recording a backdated sowing on a later day keeps its recorded day\'s shared rows while sealing open partners onto a fresh tray',
+      wQ.rowsFrom === 6 && wQ.rowsTo === 12 && !!wQ.trayGroup
+        && !!wO.trayGroup && wO.trayGroup.id === wE.trayGroup.id && wO.trayGroup.id !== wQ.trayGroup.id
+        && wE.rowsFrom === 0 && wE.rowsTo === 3 && wO.rowsFrom === 3 && wO.rowsTo === 6,
+      { wQ: [wQ.rowsFrom, wQ.rowsTo, wQ.trayGroup && wQ.trayGroup.id], wE: [wE.rowsFrom, wE.rowsTo], wO: [wO.rowsFrom, wO.rowsTo] });
+  }
 }
 // ── 14. #675: changing nursery days never moves a planting that is already sown ──
 {

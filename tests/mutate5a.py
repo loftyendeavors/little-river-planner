@@ -178,6 +178,7 @@ NODE = [
  ("#1345: create ignores the day set on the engine", "js/engine.js", ": givenToday;", ": null;"),
  ("#1345: the engine's day overrides a caller's own today", "js/engine.js", "options && options.today !== undefined ? (isIsoDay(options.today) ? options.today : null) : givenToday", "givenToday || (isIsoDay(options.today) ? options.today : null)"),
  ("#1345: setToday refuses to clear a day once set", "js/engine.js", "const next = isIsoDay(day) ? day : null;", "const next = isIsoDay(day) ? day : givenToday;"),
+ ("#1345: traySlotFor seals a backdated sowing against today instead of its recorded day", "js/engine.js", "const simToday = isIsoDay(options.today) && options.today > date ? options.today : date;", "const simToday = todayOpt && todayOpt > date ? todayOpt : date;"),
 ]
 PAGE = [
  # #779: catching up never finishes work that is still to come (first, so that the check stops early on each)

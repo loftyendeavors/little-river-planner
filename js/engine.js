@@ -1716,7 +1716,7 @@
         }
       }
       if (!origP) scopePlantings.push(simP);
-      const simToday = todayOpt && todayOpt > date ? todayOpt : date;
+      const simToday = isIsoDay(options.today) && options.today > date ? options.today : date;
       const sim = create({ ...S, plantings: scopePlantings }, lib, { ...options, today: simToday });
       const r = sim.calc(simP);
       if (!r || r.rack || !r.sowing) return null;
