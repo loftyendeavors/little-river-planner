@@ -364,7 +364,7 @@ try:
         check('The header is measured in the planner’s own typeface, not in whatever stands in for it',
               own['tab'] and own['brand'] and 'Instrument Sans loaded' in own['faces'], own)
         check('With Water on the bar’s ten pages fit from a small laptop up: every word and the open one’s pages in sight, nothing covered', all(f['whole'] and f['pages'] == 10 for f in fits.values()), fits)
-        check('Things leave the bar only where the room asks: none on a wide window, the year first on a small laptop', fits[1761]['gone'] == [] and fits[1280]['gone'][:1] == ['year'], {w: f['gone'] for w, f in fits.items()})
+        check('Things leave the bar only where the room asks: none on a wide window, the year first on a small laptop', fits[1761]['gone'] == [] and fits[1280]['gone'][:1] == ['year'] and 'name' not in fits[1280]['gone'], {w: f['gone'] for w, f in fits.items()})
         go(page, 'water')
         selected = page.evaluate('''() => { const W = LRFWaterFeed; LRFApp.saveWaterFeed(W.put({}, 'products', W.product('sample', { name: 'Sample soluble fertilizer', bag: 25, n: 10 })), 'Product saved');
             return LRFApp.state.plan.gardens.filter(g => g.active !== false && LRFApp.state.plan.beds.some(b => b.gardenId === g.id))[0].id; }''')

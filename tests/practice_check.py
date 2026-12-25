@@ -170,7 +170,8 @@ def run(p, width, mic, tone):
     page.emulate_media(media="screen")
     check(name('"Practice" is on every page, on a sheet over it, on Scout\'s card and on paper'), not silent and "Practice" in sheet and scout and "Practice" in paper, [silent, sheet, scout, paper, card])
     leave = hook("copy-leave").bounding_box()
-    check(name("Leave can be pressed with a thumb, and nothing in the copy says Saved"), leave["height"] >= (48 if phone else 40) and page.locator("#saveState").is_hidden(), leave)
+    mute = ev("(() => { const s = document.getElementById('saveState'), was = [s.textContent, s.hidden]; s.textContent = 'Save failed · click to retry'; s.hidden = false; const gone = !s.getClientRects().length; [s.textContent, s.hidden] = was; return gone; })()")
+    check(name("Leave can be pressed with a thumb, and nothing in the copy speaks of saving, trouble included"), leave["height"] >= (48 if phone else 40) and page.locator("#saveState").is_hidden() and mute, [leave, mute])
 
     # ── the day by voice ──
     work = "JSON.stringify(LRFApp.state.plan.plantings)"

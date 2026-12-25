@@ -1498,7 +1498,7 @@
    * Crop data page's rows are left out: all of them can wait, so the count does not need them, and they cost the most.
    */
   function looseEnds(all = true) {
-    if (App.isSample()) return [];
+    if (App.isSample()) return root.LRFSeries ? root.LRFSeries.loose() : [];   // the sample's own faults are nobody's; a planting he sent to wait is
     const n = settleCount(), rows = n ? [{ key: 'ground', kind: 'needs', name: 'Ground booked twice, or longer than its bed', detail: 'On the Map: each has a fix in one click', word: num(n), n, open: showSettle }] : [];
     const pages = all ? [root.LRFSeries, root.LRFSeeds, root.LRFCropView] : [root.LRFSeries, root.LRFSeeds];
     for (const page of pages) if (page && page.loose) rows.push(...page.loose());

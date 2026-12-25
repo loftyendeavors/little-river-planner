@@ -131,9 +131,8 @@
 .np-bar[data-gone~="name"] .np-farm-name { min-width: 0; }
 .np-bar[data-gone~="snug"] :is(.np-words, .np-acts) { gap: 0; }
 .np-bar[data-gone~="snug"] .np-words .np-tab { padding: 0 var(--np-space-8); }
-/* a practice copy has its band over the bar, and nothing in it is saved, so nothing is said of saving */
+/* a practice copy has its band over the bar */
 .practice > .np-bar { grid-row: 2; }
-.practice .np-said { display: none; }
 /* a phone, until its own bar at the foot of the page is built: one line, its keys 44 to 48 high */
 .np-tab.np-hand { display: none; }
 .phone > .np-bar { height: 52px; margin: var(--np-space-4) var(--np-space-4) 0; padding: 0; }
@@ -148,4 +147,6 @@
 .phone > .np-bar .np-hand { display: flex; }
 .phone > .np-bar .np-tab:has(> b) { gap: 0; font-size: 0; }
 @media (max-width: 480px) { .phone > .np-bar .np-scout button:last-child { display: none; } }
+/* and nothing in it is saved, so nothing is said of saving, on a phone either */
+.practice > .np-bar .np-said { display: none; }
 @media print { .np-bar { display: none; } }
