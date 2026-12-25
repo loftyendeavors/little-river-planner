@@ -102,7 +102,7 @@ PAGE = [
  ("Openings opens the Timeline without its list", FD, "root.LRFOpenings.open({ cropId: '' }); } }));", "} }));"),
  ("Water is listed while its tab is hidden", FD, "if (!tab || tab.hidden) continue;", "if (!tab) continue;"),
  ("the box does not name the row in hand", FD, "box.setAttribute('aria-activedescendant', el.id);", ""),
- ("Find opens on the phone", FD, "App.state.ready && !document.body.classList.contains('phone') &&", "App.state.ready &&"),
+ ("on a phone a bed is opened on a page that has no Map", FD, "    if (phone() && !here(t.id)) root.LRFSowView.leavePhone();\n", ""),
  ("the index outlives a change to the plan", FD, "App.on('plan', () => { index = null;", "App.on('plan', () => {"),
  ("review of #128: the index waits for Find to be built", FD, "    idle = root.requestIdleCallback ? root.requestIdleCallback(run, { timeout: 2000 }) : root.setTimeout(run, 200);\n", ""),
  ("orange on every row", CSS, ".find .find-row.on { background:", ".find .find-row { background:"),

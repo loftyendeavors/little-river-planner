@@ -22,7 +22,7 @@ export const SCALE = {
   ease: 'cubic-bezier(0.22, 0.9, 0.3, 1)',
 };
 // the steps of css/parts.css: its spaces are the same, and it moves at the speeds above
-export const PARTS = { type: [13, 15, 16, 20, 30, 48], corner: [8, 12, 18], space: SCALE.space };
+export const PARTS = { type: [13, 15, 16, 20, 30, 48, 64], corner: [8, 12, 18], space: SCALE.space };
 const nearest = (steps, px) => steps.reduce((best, s) => (Math.abs(s - px) < Math.abs(best - px) ? s : best), steps[0]);
 // where a size that is not a step goes
 export const typeStep = px => (px < 12 ? 11 : px < 14 ? 13 : px < 16.5 ? 15 : px <= 20 ? 18 : px <= 27 ? 24 : 32);
@@ -234,7 +234,7 @@ export function check(folder) {
   line('the steps are named once, in :root, with the values DESIGN.md gives', named(css));
   // the second sheet: its own steps, and nothing of either sheet in the other
   const file = path.join(folder, NEW.file), parts = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null, news = parts === null ? [] : survey(parts, NEW);
-  line('css/parts.css is held the same way to its own steps (type 13 15 16 20 30 48, corners 8 12 18 and round, the same spaces and speeds)',
+  line('css/parts.css is held the same way to its own steps (type 13 15 16 20 30 48 64, corners 8 12 18 and round, the same spaces and speeds)',
     parts === null ? ['there is no css/parts.css beside css/app.css'] : [...news.filter(s => s.off).map(where), ...named(parts, NEW), ...news.filter(s => s.left === 'loop').map(s => `${s.rule.sel} loops`)]);
   const bare1 = (parts === null ? [] : rules(parts)).filter(r => r.sel !== ':root').flatMap(r => split(r.sel, ',')).filter(sel => !/\.np(?![\w])/.test(sel));
   line('the two sheets are apart: every rule of css/parts.css is for a part or a page of the new look, and css/app.css names neither', [

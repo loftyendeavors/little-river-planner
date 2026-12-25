@@ -9,6 +9,8 @@ usage: python3 -I first_planting_check.py <app-dir-or-built-site> <shots-dir> [b
 import functools, http.server, json, os, re, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import full_planner
 
 target, shots = Path(sys.argv[1]), Path(sys.argv[2])
 shots.mkdir(parents=True, exist_ok=True)
@@ -238,9 +240,8 @@ with sync_playwright() as pw:
 
         page.set_viewport_size({"width": 650, "height": 900})
         wait(250)
-        if js("return document.body.classList.contains('phone');"):
-            page.click("#wkFull")
-            wait(250)
+        full_planner(page)
+        wait(250)
         js("A.setView('map'); A.select({ type: 'bed', id: 'b-f2' }); return null;")
         wait(350)
         bed_row_warn = js("""const el = hook('bed-planting-warn'); return el && drawn(el) ? el.textContent : '';""")

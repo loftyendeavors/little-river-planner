@@ -13,6 +13,8 @@ import threading
 import wave
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import save_menu
 
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -115,7 +117,7 @@ def run(p, width, mic, tone):
       o.onsuccess = () => { const t = o.result.transaction('blobs', 'readwrite'); t.objectStore('blobs').put('{"kept":"beside"}', 'attic-new'); t.oncomplete = () => { o.result.close(); ok(); }; }; })""")
     page.reload()
     page.wait_for_function("window.LRFApp?.state.ready && LRFApp.linkService()")
-    page.locator("#dataBtn").click()
+    save_menu(page)
     offer = hook("practice-open").inner_text()
     lots = "LRFApp.loadInventory().then(() => JSON.stringify(LRFApp.inventoryNow().lots))"
     shelf = ev(lots)
@@ -153,10 +155,16 @@ def run(p, width, mic, tone):
         page.screenshot(path=str(shots / f"tasks-{width}.png"))
     views = ev("[...document.querySelectorAll('[data-view-btn]')].filter(b => !b.hidden).map(b => b.dataset.viewBtn)")
     silent = []
-    for view in views if not phone else ["sow", "water", "climate"]:
-        ev("v => LRFApp.setView(v)", view)
+    # on a phone by the bar at the foot, and the page fills what is between the band and that bar
+    FILLS = """() => { const page = [...document.querySelectorAll('.work, #morePage')].find(e => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden').getBoundingClientRect(), bar = document.getElementById('phoneBar').getBoundingClientRect();
+      return Math.abs(page.bottom - bar.top) <= 1 && Math.abs(bar.bottom - innerHeight) <= 1 && page.height > innerHeight / 2; }"""
+    for view in views if not phone else ["houses", "more", "today"]:
+        if phone:
+            page.click(f'#phoneBar [data-place="{view}"]')
+        else:
+            ev("v => LRFApp.setView(v)", view)
         page.wait_for_timeout(120)
-        if not says():
+        if not says() or phone and not ev(FILLS):
             silent.append(view)
     ev("LRFApp.setView('sow')")
     sheet = ev("""() => { const d = document.createElement('dialog'); d.className = 'dialog'; document.body.append(d); d.showModal();

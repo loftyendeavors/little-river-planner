@@ -10,10 +10,11 @@
   --np-hot: #c8400c; --np-hot-ink: #b8390a; --np-hot-soft: #fbe3d8;         /* needs you now */
   --np-amb: #dc9a2c; --np-amb-ink: #8a5608; --np-amb-soft: #f9ebcd;         /* watch it */
   --np-blu: #6f9ec9; --np-blu-ink: #2f6496; --np-blu-soft: #dbe8f3;         /* water; vents and fans cooling */
-  --np-type-13: 13px; --np-type-15: 15px; --np-type-16: 16px; --np-type-20: 20px; --np-type-30: 30px; --np-type-48: 48px;
+  --np-type-13: 13px; --np-type-15: 15px; --np-type-16: 16px; --np-type-20: 20px; --np-type-30: 30px; --np-type-48: 48px; --np-type-64: 64px;
   --np-corner-8: 8px; --np-corner-12: 12px; --np-corner-18: 18px; --np-corner-round: 99px;
   --np-space-4: 4px; --np-space-8: 8px; --np-space-12: 12px; --np-space-16: 16px; --np-space-24: 24px; --np-space-32: 32px;
   --np-key: 48px; --np-key-big: 56px; --np-key-bar: 40px;   /* a key; the main key on a phone; a key in the bar or on the Map */
+  --np-foot: 64px;                                           /* the bar at the foot of a phone */
   --np-face: "Instrument Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
 }
 
@@ -133,20 +134,62 @@
 .np-bar[data-gone~="snug"] .np-words .np-tab { padding: 0 var(--np-space-8); }
 /* a practice copy has its band over the bar */
 .practice > .np-bar { grid-row: 2; }
-/* a phone, until its own bar at the foot of the page is built: one line, its keys 44 to 48 high */
-.np-tab.np-hand { display: none; }
-.phone > .np-bar { height: 52px; margin: var(--np-space-4) var(--np-space-4) 0; padding: 0; }
-.phone > .np-bar :is(.np-words, .np-farm-year, .np-slim > span, #findBtn, #redoBtn, .np-scout span) { display: none; }
-.phone > .np-bar :is(.np-tab, .np-farm-key, .np-scout) { height: var(--np-key); }
-.phone > .np-bar :is(.np-tab:not(.np-said), .np-scout button) { justify-content: center; min-width: var(--np-key); padding: 0 var(--np-space-8); }
-.phone > .np-bar .np-farm { flex: 0 99999 auto; min-width: 88px; margin: 0; }
-.phone > .np-bar .np-farm-key { align-items: center; padding: 0 var(--np-space-4) 0 var(--np-space-12); }
-.phone > .np-bar .np-acts { flex: 0 1 auto; gap: 0; padding: 0; }
-.phone > .np-bar .np-said { flex: 0 1 auto; display: block; overflow: hidden; text-overflow: ellipsis; }
-.phone > .np-bar .np-said[hidden] { display: none; }
-.phone > .np-bar .np-hand { display: flex; }
-.phone > .np-bar .np-tab:has(> b) { gap: 0; font-size: 0; }
-@media (max-width: 480px) { .phone > .np-bar .np-scout button:last-child { display: none; } }
+/* ── a phone (js/phonebar.js) ── its head: the farm's name, or the pages of Houses while one of them is open; Undo; Scout. A page of the new
+   look has a head of its own (LRFParts.phoneHead), as More has */
+.np-foot, .np-line, .np-back { display: none; }
+.phone > .np-bar { height: 52px; margin: var(--np-space-4) var(--np-space-12) 0; padding: 0; border-radius: 0; background: none; }
+.phone > .np-bar :is(#findBtn, #settleBadge) { display: none; }
+.phone > .np-bar :is(.np-words, .np-slim > span, .np-scout span, .np-scout button:last-child) { display: none; }
+.phone > .np-bar .np-farm { flex: 0 99999 auto; }
+.phone > .np-bar .np-farm-key { height: var(--np-key); align-items: center; padding: 0 var(--np-space-4); }
+.phone > .np-bar .np-acts { gap: var(--np-space-8); }
+.phone > .np-bar :is(.np-slim, .np-scout, .np-scout button) { justify-content: center; width: var(--np-key); height: var(--np-key); padding: 0; background: #fff; }
+.phone > .np-bar :is(.np-scout, .np-scout button) { border-radius: var(--np-corner-round); }
+.phone > .np-bar:has([data-word="houses"][data-open]) .np-farm-key { display: none; }
+.phone > .np-bar .np-words:has([data-word="houses"][data-open]), .phone > .np-bar [data-word="houses"][data-open] > .np-pages { display: flex; }
+.phone > .np-bar :is(.np-word:not([data-word="houses"]), [data-word-btn]) { display: none; }
+.phone > .np-bar .np-word[data-open] { padding: 0; background: var(--np-tray); }
+.phone > .np-bar .np-pages .np-tab { height: var(--np-key); padding: 0 var(--np-space-16); }
+.np-top { display: flex; align-items: center; gap: var(--np-space-8); min-height: 52px; }
+.np-top h1 { flex: 1; min-width: 0; padding-left: var(--np-space-4); font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.02em; }
+.np-top h1 small { display: block; font: 400 var(--np-type-15)/20px var(--np-face); letter-spacing: 0; color: var(--np-mut); }
+/* its frame: the head, the page, the save's trouble while there is any, the bar. The last three are counted from the foot: a practice copy has a band more on top */
+.phone:has(> .np-foot) { grid-template: auto auto auto minmax(0, 1fr) auto auto / minmax(0, 1fr); }
+.phone.practice:has(> .np-foot) { grid-template-rows: auto auto auto auto minmax(0, 1fr) auto auto; }
+.phone > .np-foot { grid-row: -2; position: relative; z-index: 30; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); height: calc(var(--np-foot) + env(safe-area-inset-bottom, 0px)); padding-bottom: env(safe-area-inset-bottom, 0px); background: #fff; box-shadow: 0 -1px 0 var(--np-line); }
+.np-foot button { position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--np-space-4); padding: var(--np-space-8) 0 0; border: 0; background: none; color: var(--np-mut); font: 400 var(--np-type-13)/16px var(--np-face); }
+.np-foot .np-icon { box-sizing: content-box; width: 24px; height: 24px; padding: var(--np-space-4) var(--np-space-16); border-radius: var(--np-corner-round); }
+.np-foot [data-place="more"] .np-icon { stroke-width: 3; }
+.np-foot button[aria-current] { color: var(--np-ink); font-weight: 600; }
+.np-foot button[aria-current] .np-icon { background: var(--np-g1); }
+.np-foot :is([data-pending], [data-newer])::after { content: ""; position: absolute; top: var(--np-space-8); left: calc(50% + 8px); width: 8px; height: 8px; border-radius: var(--np-corner-round); background: var(--np-hot); }
+.np-foot [data-pending]::after { content: attr(data-pending); top: var(--np-space-4); width: auto; min-width: 20px; height: 20px; padding: 0 var(--np-space-4); color: #fff; font: 600 var(--np-type-13)/20px var(--np-face); text-align: center; }
+.phone > .np-line { grid-row: -3; display: block; }
+.np-line .np-said { justify-content: center; width: calc(100% - 24px); height: auto; min-height: var(--np-key); margin: var(--np-space-8) var(--np-space-12); padding: var(--np-space-4) var(--np-space-12); white-space: normal; }
+.np-line .np-said:not([data-state="error"], [data-state="unsaved"]) { background: #fff; }
+.phone:has(> .np-foot) > .menu-pop { z-index: 45; top: 56px; max-height: calc(100dvh - var(--np-foot) - 64px); }
+.phone:has(> .np-foot) > #pguide { bottom: calc(var(--np-foot) + 8px); }
+/* More: a line for each thing the bar over the page holds on a computer */
+.phone > .np-more { grid-area: -4 / 1; display: flex; flex-direction: column; gap: var(--np-space-8); min-height: 0; overflow: auto; padding: var(--np-space-4) var(--np-space-12) var(--np-space-24); }
+.phone:has(> .np-more:not([hidden])) > .np-bar { display: none; }
+.phone:has(> .np-foot) > .work { grid-column: 1; }
+.phone:has(> .np-more:not([hidden])) > .work { visibility: hidden; }
+.np-door { flex: none; display: flex; align-items: center; gap: var(--np-space-12); min-height: 64px; padding: var(--np-space-8) var(--np-space-16); border: 0; border-radius: var(--np-corner-18); background: #fff; color: var(--np-ink); font: 400 var(--np-type-15)/20px var(--np-face); text-align: left; }
+.np-door > svg:first-child { flex: none; width: 24px; height: 24px; color: var(--np-g4); }
+.np-door > svg:last-child { color: var(--np-mut); }
+.np-door span { flex: 1; min-width: 0; }
+.np-door b { display: block; font: 600 var(--np-type-16)/20px var(--np-face); }
+.np-door small { display: block; font-size: var(--np-type-15); color: var(--np-mut); }
+.np-door small[data-bad] { color: var(--np-hot-ink); font-weight: 600; }
+.np-door:disabled { cursor: default; }
+.np-door:disabled > svg:last-child { visibility: hidden; }
+.np-door.scout-hot > svg:first-child { border-radius: var(--np-corner-round); box-shadow: 0 0 0 2px var(--np-hot); }
+.np-door.np-look { min-height: var(--np-key-big); color: var(--np-mut); }
+.np-door.np-look > svg { color: var(--np-mut); }
+/* the full planner on a phone: the way back stands in the farm's name's place */
+.full-here > .np-bar .np-farm { flex: none; min-width: 0; }
+.full-here > .np-bar .np-farm-key { display: none; }
+.full-here > .np-bar .np-back { display: flex; font-weight: 600; }
 /* and nothing in it is saved, so nothing is said of saving, on a phone either */
-.practice > .np-bar .np-said { display: none; }
-@media print { .np-bar { display: none; } }
+.practice .np-said { display: none; }
+@media print { .np-bar, .np-foot, .np-line, .np-more { display: none !important; } }

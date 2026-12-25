@@ -1615,7 +1615,7 @@
     const k = n ? 0 : looseRows.length;
     if (link) { link.hidden = !k; link.textContent = k ? `${num(k)} loose end${k === 1 ? '' : 's'}` : ''; }
     if (!n) {
-      if (link && looseFrom === link && k) fillLoose();
+      if (looseFrom && looseFrom !== badge && k) fillLoose();
       else closeLoose();
       return atRest();
     }
@@ -1698,7 +1698,7 @@
     });
   }
 
-  root.LRFPanels = { init() { initLibrary(); initInspector(); }, isMine, setScope, openLibrary, scope: () => lib.scope, renderLibrary, drawHand, sowingBox, LATER_SAID, onHandSays, edit, settleCount, showSettle, savedLine, looseEnds, needsYou, drawLoose: () => laterSettle(), settled, useWords: USE_WORDS,
+  root.LRFPanels = { init() { initLibrary(); initInspector(); }, isMine, setScope, openLibrary, scope: () => lib.scope, renderLibrary, drawHand, sowingBox, LATER_SAID, onHandSays, edit, settleCount, showSettle, savedLine, looseEnds, needsYou, openLoose, drawLoose: () => laterSettle(), settled, useWords: USE_WORDS,
     // The Map can switch between the details panel and the card without changing the selection.
     redraw() { render(); if (App.state.view === 'map') placeSoon(); }, standBox, standSays, standWords: STAND_WORDS,
     // the parts of a planting's panel its card shows as rows (js/card.js), each the panel's own

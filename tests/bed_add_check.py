@@ -8,6 +8,8 @@ import sys
 import threading
 
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import full_planner
 
 target, shots = map(Path, sys.argv[1:3])
 shots.mkdir(parents=True, exist_ok=True)
@@ -64,9 +66,7 @@ def run(page):
 
     page.goto(url)
     page.wait_for_function("window.LRFApp && LRFApp.state.ready")
-    full = page.get_by_role("button", name="Full planner", exact=True)
-    if full.is_visible():
-        full.click()
+    full_planner(page)
     if backup and page.evaluate("LRFApp.isSample()"):
         page.set_input_files("#importFile", backup)
         page.wait_for_function("!LRFApp.isSample() || !!document.querySelector('dialog[open] .btn.primary')")
@@ -207,8 +207,7 @@ def run(page):
     js("A.setView('timeline'); A.select({ type: 'bed', id: arg });", bed)
     # a phone's Timeline stands no card at all
     check("the Timeline does not offer this Map action", not offered() if hook("card-more").count() else js("return !document.querySelector('.lrf-card')"))
-    if full.is_visible():
-        full.click()
+    full_planner(page)
     winter = js("""const e = S.engine, b = e.bedOf(arg), y = A.planYear(), end = new Date(y, 11, 31);
       for (const m of [7, 8, 9]) for (const crop of e.crops()) {
         if (crop.micro || e.isPerennial(crop)) continue;

@@ -336,24 +336,19 @@
   let work = null;
   /** Is there something to pack for today, or a packed crate not sent yet? */
   const today = () => !!work && (work.ready>0 || !!work.nextPack && work.nextPack<=localDay());
-  // One persistent panel per connected farm. Switching to Tasks keeps unfinished weights here.
+  // One persistent panel per connected farm. Going to another page keeps unfinished weights here.
   function init(app,F) {
     const tab = document.querySelector('[data-view-btn="orders"]');
-    const nav = document.getElementById('orderSwitch');
     const panel = document.getElementById('ordersView');
-    const phone = nav.querySelector('[data-order-view="orders"]');
-    const tasks = nav.querySelector('[data-order-view="sow"]');
     let source;
     let checking = false;
     let lastRead = 0;
     function counters(told) {
       work = told || null;
       const count = told?.pending || 0;
-      for (const button of [tab,phone]) {
-        if (count) button.dataset.pending = String(count);
-        else delete button.dataset.pending;
-        button.setAttribute('aria-label',count ? 'Orders, '+count+' to review' : 'Orders');
-      }
+      if (count) tab.dataset.pending = String(count);
+      else delete tab.dataset.pending;
+      tab.setAttribute('aria-label',count ? 'Orders, '+count+' to review' : 'Orders');
     }
     async function readCounts() {
       if (checking || !enabled(app) || !app.sync().chefBase() || document.hidden ||
@@ -375,7 +370,7 @@
     }
     function sync() {
       const allowed = enabled(app);
-      tab.hidden = nav.hidden = !allowed;
+      tab.hidden = !allowed;
       if (!allowed || source && source.base!==app.linkService().base) {
         source = null;
         lastRead = 0;
@@ -386,11 +381,7 @@
         app.setView('sow');
         return;
       }
-      if (!allowed) return;
-      const showing = app.state.view==='orders';
-      tasks.setAttribute('aria-pressed',String(!showing));
-      phone.setAttribute('aria-pressed',String(showing));
-      if (!showing) return;
+      if (!allowed || app.state.view!=='orders') return;
       if (!source) {
         const current = source = {app,F,base:app.linkService().base};
         const host = document.createElement('div');
@@ -405,8 +396,6 @@
         },current);
       }
     }
-    tasks.onclick = () => app.setView('sow');
-    phone.onclick = () => open(app);
     app.on('view',()=>{
       const returning = source && app.state.view==='orders';
       sync();

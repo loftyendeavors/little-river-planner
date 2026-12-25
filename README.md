@@ -43,6 +43,8 @@ The bar over every page has six words. The word you are on shows its pages besid
 
 A part of the farm that is switched off (**Features…** in the Save menu) takes its page, or its word, out of the bar.
 
+On a phone the bar stands at the foot of the screen: **Today**, **Houses** (Climate and Water), **Harvest** (Orders) and **More**, which holds Find, Loose ends, saving and backup, Scout, and the full planner with every page above. There, **Phone** at the left of the bar comes back.
+
 - **The farm's name**, at the left, opens the **Save menu**: saving, the plan folder, Cloud sync, Snapshots, photos and backups. The bar says nothing of saving while all is well; any trouble stands there in words, and a press on it does the one thing to do.
 - **The build that is running** is said at the foot of the Save menu (“Preview” and its number). A press opens **What changed**: every build, latest first, with one line on what it did (and, for the builds up to Dec 10, 2026, things to try), and a mark on the builds this browser has not opened the list for. A dot beside the farm's name means a newer build is ready: reload. Each build's line is its pull request's title; the number and the list are written into `js/built.js` by `tools/shared.cjs` when the site is built (never committed).
 - On the Map, **?** at the end of the map's tools says what can be done there.
@@ -159,7 +161,7 @@ On the plan's own map, a crop keeps the same pots or crates for as long as it st
 - Work cannot be recorded on a day after today.
 - **Print the week** makes a sheet of the week on screen to carry: a box for each task and a place for the day it was done.
 - One line under the lists says what stands on the benches that week, and leads to the same day or week in the Nursery.
-- On a phone the planner is this view and nothing else: one list at a time, Nursery or Field.
+- On a phone it shows one list at a time, Nursery or Field.
 
 ## Openings, series and plantings to place
 
@@ -288,6 +290,7 @@ Sync works from the planner's web address, in any current browser. The single of
 |---|---|
 | `index.html`, `css/`, `js/` | The app. Plain scripts, no build step needed to run. |
 | `css/parts.css`, `js/parts.js` | The bar over every page, and the shared parts every page of the new look is made from (`DESIGN.md`). `css/app.css` holds the pages not built again yet. |
+| `js/phonebar.js` | A phone's bar at the foot, the page More, and the line where trouble with saving stands. |
 | `js/engine.js` | Planning calculations. |
 | `js/rails.js` | The rules that keep two plantings out of the same ground. |
 | `js/map.js` | The farm map: every space drawn where it lies, what stands in it on the planning date or through the season, dropping and moving plantings, and the view. |

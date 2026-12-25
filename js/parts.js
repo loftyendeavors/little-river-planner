@@ -25,7 +25,9 @@
     map: 'M9 4 3.5 6.2v13.6L9 17.6l6 2.4 5.5-2.2V4.2L15 6.4 9 4ZM9 4v13.6M15 6.4V20',
     houses: 'M3.5 20v-9a8.5 7 0 0 1 17 0v9ZM12 4v16M3.5 12h17',
     harvest: 'M4 10h16l-1.6 9a1.5 1.5 0 0 1-1.5 1.2H7.1A1.5 1.5 0 0 1 5.6 19L4 10ZM7.5 10a4.5 5.5 0 0 1 9 0',
-    more: 'M5 12h.01M12 12h.01M19 12h.01'
+    more: 'M5 12h.01M12 12h.01M19 12h.01',
+    ends: 'M10 6h10M10 12h10M10 18h10M4 6l1 1 2-2M4.5 12h1.5M4.5 18h1.5',
+    save: 'M4 20V10l3-5h10l3 5v10ZM9 20v-6h6v6M9 10h6'
   };
   const icon = name => s('svg', { class: 'np-icon', viewBox: '0 0 24 24', 'aria-hidden': 'true', dataset: { icon: name } }, s('path', { d: ICONS[name] }));
 
@@ -65,6 +67,10 @@
         h('button', { type: 'button', 'aria-current': id === view ? 'page' : null, onclick: () => open(id) }, words))) : null,
       keys ? h('div.np-keys', keys) : null);
   }
+  /** The head of a page on a phone: the way back if the page was opened from another, its title over one gray line, its keys at the right edge. */
+  function phoneHead(title, { note, back, keys } = {}) {
+    return h('header.np-top', back ? key('', back, { icon: 'left', look: 'white', label: 'Back' }) : null, h('h1', title, note ? h('small', note) : null), keys || null);
+  }
   /**
    * The row of houses, over every page of Houses & Fields. rows: { id, name, figure, note, bad }. The figure is a reading; the note says
    * what is coming or what is dry, and `bad` puts it in orange: it needs the grower now.
@@ -78,5 +84,5 @@
   /** The bar's own signs, put into the page as it opens: index.html names the sign, and it is drawn here once. */
   for (const el of document.querySelectorAll('[data-sign]')) el.prepend(icon(el.dataset.sign));
 
-  root.LRFParts = { icon, key, segment, stepper, card, tile, head, places };
+  root.LRFParts = { icon, key, segment, stepper, card, tile, head, phoneHead, places };
 })(window);

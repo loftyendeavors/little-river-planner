@@ -13,7 +13,7 @@ import functools, http.server, json, os, re, sys, threading, unicodedata
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pages import bar
+from pages import bar, more
 
 target, shots = Path(sys.argv[1]), Path(sys.argv[2])
 backup = sys.argv[3] if len(sys.argv) > 3 else None
@@ -805,14 +805,23 @@ def run_header(context):
     check("Escape closes Find or Changes without dismissing the page ? hint behind it, and a second Escape closes the hint (#431)",
           help_ok and both_open["find"] and both_open["hint"] and not after_first["find"] and after_first["hint"] and not after_second and chg_open["chg"] and chg_open["hint"] and not chg_first["chg"] and chg_first["hint"] and not chg_second,
           [help_ok, both_open, after_first, after_second, chg_open, chg_first, chg_second])
-    # a phone: no button, and no Find
+    # a phone: Find is under More (#1302). A bed opens in the full planner, where the Map is, and "Phone" there comes back
     page.set_viewport_size({"width": 390, "height": 800})
     page.wait_for_timeout(400)
-    phone = page.evaluate("({ phone: document.body.classList.contains('phone'), shown: (b => !!b && b.getBoundingClientRect().width > 0)(document.querySelector('[data-hook=\"find-open\"]')) })")
-    page.keyboard.press("Control+k")
+    more(page, "more-find")
     page.wait_for_timeout(150)
-    check("on the phone's layout there is no find button and Ctrl+K opens nothing",
-          phone["phone"] and not phone["shown"] and not page.evaluate("(d => !!d && d.open)(document.querySelector('[data-hook=\"find\"]'))"), phone)
+    fits = page.evaluate("(r => ({ left: r.left, right: innerWidth - r.right, top: r.top }))(document.querySelector('[data-hook=\"find\"]').getBoundingClientRect())")
+    bed = page.evaluate("(e => { const b = LRFApp.state.plan.beds.find(x => e.isSoilBed(x) && e.plantingsIn(x.id).length); return { id: b.id, q: e.gardenOf(b).name + ' ' + b.bed }; })(LRFApp.state.engine)")
+    page.keyboard.type(bed["q"])
+    page.wait_for_timeout(200)
+    page.click(f'[data-hook="find-row"][data-kind="bed"][data-id="{bed["id"]}"]')
+    page.wait_for_timeout(400)
+    there = page.evaluate("({ phone: document.body.classList.contains('phone'), view: LRFApp.state.view, sel: (LRFApp.state.sel || {}).id })")
+    page.click("#phoneBack")
+    page.wait_for_timeout(300)
+    back = page.evaluate("({ phone: document.body.classList.contains('phone'), view: LRFApp.state.view, more: !document.getElementById('morePage').hidden })")
+    check("on a phone Find opens from More inside the screen, a bed opens on the Map in the full planner, and Phone comes back to Today",
+          min(fits.values()) >= 0 and there == {"phone": False, "view": "map", "sel": bed["id"]} and back == {"phone": True, "view": "sow", "more": False}, [fits, bed, there, back])
     page.close()
 
 
