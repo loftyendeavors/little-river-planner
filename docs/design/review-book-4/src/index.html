@@ -1,0 +1,9 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Approve, change or deny</title>
+<meta name="claude:search" content="A review book of 21 farm planner drawings and what comes next, one page at a time. Each page shows large pictures that open and zoom, with three keys, Approve, Change and Deny, a place for a comment and a few short questions. Answers save as they are pressed.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="stylesheet" href="book.css"></head><body>
+<header id="top"><button id="all">All pages</button><div id="strip" aria-hidden="true"></div><span id="count"></span><span id="state" role="status"></span></header>
+<main id="book"></main>
+<div id="view" hidden role="dialog" aria-label="Picture, large"><div id="pan"></div><div id="vbar"><button data-v="prev" aria-label="Picture before">‹</button><p id="vcap"></p><button data-v="size" id="vsize">Closer</button><button data-v="next" aria-label="Next picture">›</button></div><button data-v="close" id="vclose">Close</button></div>
+<div id="press" hidden role="dialog" aria-label="Working page"><div id="pbar"><b id="pname"></b><button id="pclose">Back to the book</button></div><div id="pbox"></div></div>
+<noscript>This book needs scripts to show its pages.</noscript>
+<script src="pages.js"></script><script src="book.js"></script></body></html>
