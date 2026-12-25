@@ -85,4 +85,4 @@
 #pho .toast{left:12px;right:12px;bottom:88px;width:auto}#pho .toast .k{margin-left:auto}#pho .inp{margin:0 12px 8px;height:56px}#pho .lst{margin:0;padding:0 8px 12px;overflow:visible}#pho .lst h4{position:static;padding:8px}#pho .asks button{min-height:64px}
 .svs{display:none}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
-.paper{display:none}.stir{position:fixed;left:0;bottom:2px;width:2px;height:2px;background:#e4ebe7;z-index:1;pointer-events:none}@media print{@page{size:landscape;margin:.4in}html,body{height:auto;overflow:visible;background:#fff}body>*:not(.paper){display:none!important}.paper{display:block;width:100%;height:auto}.stir{display:none}}
+.paper{display:none}.stir{position:fixed;right:1px;bottom:2px;width:2px;height:2px;background:#e4ebe7;z-index:1;pointer-events:none}@media print{@page{size:landscape;margin:.4in}html,body{height:auto;overflow:visible;background:#fff}body>*:not(.paper){display:none!important}.paper{display:block;width:100%;height:auto}.stir{display:none}}
