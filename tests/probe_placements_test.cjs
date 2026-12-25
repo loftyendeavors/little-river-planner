@@ -1174,6 +1174,121 @@ check('meter marks join across offline devices: full and refill survive, later d
   const legacyJoin = M.merge(planOf(legacyBook0), planOf(legacyMap), planOf(legacyStep));
   assert.equal(legacyJoin.ok, true, legacyJoin.why);
   assert.equal('marks' in legacyJoin.plan.lrfNext.waterFeed.probePlacements[pid], false);
+
+  // 8. Downward same-day correction (27 -> 25) in history vs concurrent refill: history preserves source order and out[kind] stays last
+  const baseFull27 = planOf(laptopFull);
+  const corrected25 = {
+    ...laptopFull,
+    probePlacements: {
+      ...laptopFull.probePlacements,
+      [pid]: {
+        ...laptopFull.probePlacements[pid],
+        marks: {
+          full: { reading: 25, at: '2027-03-16' },
+          history: [
+            { kind: 'full', reading: 27, at: '2027-03-16' },
+            { kind: 'full', reading: 25, at: '2027-03-16' }
+          ]
+        }
+      }
+    }
+  };
+  const addedRefill17 = EQ.setMark(laptopFull, pid, 'refill', { reading: 17, at: '2027-03-20' }, { plan: tzPlan }).book;
+  for (const [mineBook, theirsBook] of [[corrected25, addedRefill17], [addedRefill17, corrected25]]) {
+    const joined = M.merge(baseFull27, planOf(mineBook), planOf(theirsBook));
+    assert.equal(joined.ok, true, joined.why);
+    assert.equal(joined.report.items.length, 0);
+    const p = joined.plan.lrfNext.waterFeed.probePlacements[pid];
+    assert.deepEqual(p.marks.full, { reading: 25, at: '2027-03-16' });
+    assert.deepEqual(p.marks.refill, { reading: 17, at: '2027-03-20' });
+    assert.deepEqual(p.marks.history, [
+      { kind: 'full', reading: 27, at: '2027-03-16' },
+      { kind: 'full', reading: 25, at: '2027-03-16' },
+      { kind: 'refill', reading: 17, at: '2027-03-20' }
+    ]);
+    const bNow = EQ.bandsFor(p, '2027-03-20', 0.40, { plan: tzPlan });
+    assert.equal(bNow.source, 'meter');
+    assert.equal(bNow.full, 25);
+    assert.equal(bNow.refill, 17);
+    assert.equal(bNow.pct(25), 100);
+    // And when a later redo supersedes top marks.full, April 15 still reads 25 from history (not rejected 27)
+    const laterRedo = EQ.setMark(joined.plan.lrfNext.waterFeed, pid, 'full', { reading: 30, at: '2027-05-10' }, { plan: tzPlan }).placement;
+    assert.equal(EQ.bandsFor(laterRedo, '2027-04-15', 0.40, { plan: tzPlan }).full, 25);
+    assert.equal(EQ.bandsFor(laterRedo, '2027-05-12', 0.40, { plan: tzPlan }).full, 30);
+  }
+  // Historical downward same-day correction already behind a newer top mark still preserves source order in both directions
+  const correctedWithLater = {
+    ...corrected25,
+    probePlacements: {
+      ...corrected25.probePlacements,
+      [pid]: {
+        ...corrected25.probePlacements[pid],
+        marks: {
+          full: { reading: 30, at: '2027-05-10' },
+          history: [
+            { kind: 'full', reading: 27, at: '2027-03-16' },
+            { kind: 'full', reading: 25, at: '2027-03-16' },
+            { kind: 'full', reading: 30, at: '2027-05-10' }
+          ]
+        }
+      }
+    }
+  };
+  for (const [mineBook, theirsBook] of [[correctedWithLater, addedRefill17], [addedRefill17, correctedWithLater]]) {
+    const joined = M.merge(baseFull27, planOf(mineBook), planOf(theirsBook));
+    assert.equal(joined.ok, true, joined.why);
+    assert.equal(joined.report.items.length, 0);
+    const p = joined.plan.lrfNext.waterFeed.probePlacements[pid];
+    assert.deepEqual(p.marks.history, [
+      { kind: 'full', reading: 27, at: '2027-03-16' },
+      { kind: 'full', reading: 25, at: '2027-03-16' },
+      { kind: 'refill', reading: 17, at: '2027-03-20' },
+      { kind: 'full', reading: 30, at: '2027-05-10' }
+    ]);
+    assert.equal(EQ.bandsFor(p, '2027-04-15', 0.40, { plan: tzPlan }).full, 25);
+  }
+  // When base/theirs holds [25, 27] with top 27 and mine switches top back to 25, chosen top mark (25) stays last
+  const basePair27 = {
+    ...laptopFull,
+    probePlacements: {
+      ...laptopFull.probePlacements,
+      [pid]: {
+        ...laptopFull.probePlacements[pid],
+        marks: {
+          full: { reading: 27, at: '2027-03-16' },
+          history: [
+            { kind: 'full', reading: 25, at: '2027-03-16' },
+            { kind: 'full', reading: 27, at: '2027-03-16' }
+          ]
+        }
+      }
+    }
+  };
+  const theirsPairRefill = {
+    ...basePair27,
+    probePlacements: {
+      ...basePair27.probePlacements,
+      [pid]: {
+        ...basePair27.probePlacements[pid],
+        marks: {
+          ...basePair27.probePlacements[pid].marks,
+          refill: { reading: 17, at: '2027-03-20' },
+          history: [
+            ...basePair27.probePlacements[pid].marks.history,
+            { kind: 'refill', reading: 17, at: '2027-03-20' }
+          ]
+        }
+      }
+    }
+  };
+  const pinned = M.merge(planOf(basePair27), planOf(corrected25), planOf(theirsPairRefill));
+  assert.equal(pinned.ok, true, pinned.why);
+  assert.deepEqual(pinned.plan.lrfNext.waterFeed.probePlacements[pid].marks.full, { reading: 25, at: '2027-03-16' });
+  assert.deepEqual(pinned.plan.lrfNext.waterFeed.probePlacements[pid].marks.history, [
+    { kind: 'full', reading: 27, at: '2027-03-16' },
+    { kind: 'full', reading: 25, at: '2027-03-16' },
+    { kind: 'refill', reading: 17, at: '2027-03-20' }
+  ]);
 });
 
 finished = true;

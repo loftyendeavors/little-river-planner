@@ -2161,31 +2161,44 @@
     const mKeys = new Set(mEntries.map(canon));
     const tKeys = new Set(tEntries.map(canon));
     const kept = new Map();
-    const put = (entry, side) => {
+    const put = (entry, side, pos) => {
       const k = canon(entry);
       const prev = kept.get(k);
       if (!prev) {
-        kept.set(k, { entry, side });
-      } else if (side === 't') {
-        prev.side = 't';
+        kept.set(k, { entry, side, mPos: side === 'm' ? pos : null, tPos: side === 't' ? pos : null });
+      } else {
+        if (side === 'm' && prev.mPos === null) {
+          prev.mPos = pos;
+        }
+        if (side === 't') {
+          prev.side = 't';
+          if (prev.tPos === null) {
+            prev.tPos = pos;
+          }
+        }
       }
     };
-    for (const e of mEntries) {
+    for (let i = 0; i < mEntries.length; i++) {
+      const e = mEntries[i];
       if (!sKeys.has(canon(e)) || tKeys.has(canon(e))) {
-        put(e, 'm');
+        put(e, 'm', i);
       }
     }
-    for (const e of tEntries) {
+    for (let i = 0; i < tEntries.length; i++) {
+      const e = tEntries[i];
       if (!sKeys.has(canon(e)) || mKeys.has(canon(e))) {
-        put(e, 't');
+        put(e, 't', i);
       }
     }
     for (const kind of MARK_KINDS) {
       if (isObj(out[kind])) {
-        put({ kind, reading: out[kind].reading, at: out[kind].at }, 't');
+        const entry = { kind, reading: out[kind].reading, at: out[kind].at };
+        if (!kept.has(canon(entry))) {
+          put(entry, 't', null);
+        }
       }
     }
-    const entries = [...kept.values()].sort((a, b) => {
+    const cmpEntries = (a, b, pinTop) => {
       const cmp = compareMarkAt(a.entry, b.entry, ctx.timeZone);
       if (cmp !== 0) {
         return cmp;
@@ -2193,18 +2206,33 @@
       if (a.entry.kind !== b.entry.kind) {
         return a.entry.kind === 'full' ? -1 : 1;
       }
+      if (pinTop) {
+        const aTop = isObj(out[a.entry.kind]) && same(out[a.entry.kind], { reading: a.entry.reading, at: a.entry.at });
+        const bTop = isObj(out[b.entry.kind]) && same(out[b.entry.kind], { reading: b.entry.reading, at: b.entry.at });
+        if (aTop !== bTop) {
+          return aTop ? 1 : -1;
+        }
+      }
+      if (a.tPos !== null && b.tPos !== null && a.tPos !== b.tPos) {
+        return a.tPos - b.tPos;
+      }
+      if (a.mPos !== null && b.mPos !== null && a.mPos !== b.mPos) {
+        return a.mPos - b.mPos;
+      }
       if (a.side !== b.side) {
         return a.side === 'm' ? -1 : 1;
       }
       return canon(a.entry).localeCompare(canon(b.entry));
-    }).map(x => x.entry);
+    };
+    const items = [...kept.values()].sort((a, b) => cmpEntries(a, b, false));
     for (const kind of MARK_KINDS) {
-      const ofKind = entries.filter(e => e.kind === kind);
-      const latest = ofKind[ofKind.length - 1];
+      const ofKind = items.filter(x => x.entry.kind === kind);
+      const latest = ofKind[ofKind.length - 1]?.entry;
       if (latest && (!isObj(out[kind]) || compareMarkAt(latest, out[kind], ctx.timeZone) > 0)) {
         out[kind] = { reading: latest.reading, at: latest.at };
       }
     }
+    const entries = items.sort((a, b) => cmpEntries(a, b, true)).map(x => x.entry);
     const matchesTop = e => isObj(out[e.kind]) && same(out[e.kind], { reading: e.reading, at: e.at });
     if (entries.length && entries.some(e => !matchesTop(e))) {
       out.history = entries;
