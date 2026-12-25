@@ -1187,12 +1187,71 @@
     function keptSets(batches, also = new Set()) {
       const sets = new Map(), all = [], keyOf = b => shareKey(b.off ? b.off.id : b.id, b.plan.medium);
       const inTrays = batches.filter(({ plan }) => plan && plan.tray && !plan.legacy && plan.medium !== 'pots' && plan.cells);
+      const parseKey = k => {
+        try {
+          const o = JSON.parse(k);
+          return Array.isArray(o) && Array.isArray(o[0]) ? o : null;
+        } catch (_) {
+          return null;
+        }
+      };
+      const sameCrop = (k, b) => {
+        const bk = keyOf(b), x = parseKey(k), y = bk && parseKey(bk);
+        return !!(x && y && x[0][0] === y[0][0]);
+      };
       // a place is known only in the tray it was saved in: a crop given another tray since has its sown and its open ones apart
-      const saved = new Map(inTrays.flatMap(b => b.members.map(m => recordedTraySlot(m.p)).filter(s => s && s.keep && sameTray(s, b.plan)).map(s => [s.group, b])));
+      const saved = new Map(), slotsByGroup = new Map(), rowsByKey = new Map();
+      for (const b of inTrays) {
+        const k = keyOf(b), cur = k && (rowsByKey.get(k) || { rows: 0, cells: 0 });
+        if (k) rowsByKey.set(k, { rows: cur.rows + rowsOf(b.plan), cells: cur.cells + b.plan.cells });
+        for (const m of b.members) {
+          const s = recordedTraySlot(m.p);
+          if (!s || !s.keep || !sameTray(s, b.plan)) continue;
+          if (!saved.has(s.group) || sameCrop(s.group, b)) saved.set(s.group, b);
+          slotsByGroup.set(s.group, [...(slotsByGroup.get(s.group) || []), s]);
+        }
+      }
       if (!also.size && !saved.size) return sets;
-      // sowings saved under a name no set has now (the crop's nursery days were changed since) go with the set they are planned in
-      const names = new Set(inTrays.map(keyOf)), renamed = new Map();
-      for (const [key, b] of saved) if (!names.has(key) && keyOf(b)) renamed.set(key, keyOf(b));
+      const stemOf = k => {
+        const o = parseKey(k), h = o && o[0];
+        return h ? JSON.stringify(h[0] === 'rockwool' ? ['rockwool', h[1], h[3], h[4], h[5], o[1]] : [h[0], h[1], h[2], h[6], h[8], h[9], h[10], o[1]]) : null;
+      };
+      const isOut = k => {
+        const o = parseKey(k);
+        return !!(o && o.includes('outside'));
+      };
+      const benchClash = (a, z, per) => isOut(a) !== isOut(z) && (slotsByGroup.get(a) || []).some(x => (slotsByGroup.get(z) || []).some(y =>
+        x.day === y.day ? x.from < y.to && y.from < x.to : Math.floor(x.from / per) <= Math.floor((y.to - 1) / per) && Math.floor(y.from / per) <= Math.floor((x.to - 1) / per)));
+      const firstAt = k => (slotsByGroup.get(k) || []).reduce((t, s) => !t || (s.at && s.at < t) ? (s.at || t) : t, '');
+      const openNames = new Set(inTrays.filter(b => !sownDay(b) && !b.off).map(keyOf).filter(Boolean));
+      const allNames = new Set(rowsByKey.keys()), openByStem = new Map(), savedByStem = new Map();
+      for (const k of openNames) {
+        const st = stemOf(k);
+        if (st) openByStem.set(st, [...(openByStem.get(st) || []), k]);
+      }
+      for (const [k, b] of saved) {
+        const st = sameCrop(k, b) && stemOf(k);
+        if (st) savedByStem.set(st, [...(savedByStem.get(st) || []), k]);
+      }
+      // sowings saved under a name no open set has now (the crop's nursery days were changed since) go with the open set they belong to (#1346)
+      const renamed = new Map();
+      for (const [key, b] of saved) {
+        if (openNames.has(key)) continue;
+        const per = b.plan.tray.rows, st = sameCrop(key, b) && stemOf(key), at = firstAt(key);
+        const list = ((st && openByStem.get(st)) || []).filter(k => !benchClash(key, k, per));
+        const openTo = list.find(k => isOut(k) === isOut(key)) || list[0];
+        const size = rowsByKey.get(key), tray = b.plan.tray, alone = !size || (size.rows <= tray.rows && size.cells <= tray.cells);
+        const canOpen = openTo && (!allNames.has(key) || alone || !slotsByGroup.has(openTo) || (at && at < firstAt(openTo)));
+        const later = !openTo && st && (savedByStem.get(st) || []).filter(k => k !== key && !benchClash(key, k, per) && at && at < firstAt(k))
+          .sort((x, y) => (firstAt(y) > firstAt(x) ? 1 : firstAt(y) < firstAt(x) ? -1 : 0))[0];
+        const to = canOpen ? openTo : (later || (!allNames.has(key) ? keyOf(b) : null));
+        if (to && to !== key && !benchClash(key, to, per)) renamed.set(key, to);
+      }
+      for (const [k, v] of [...renamed]) {
+        let cur = v;
+        while (renamed.has(cur) && renamed.get(cur) !== k) cur = renamed.get(cur);
+        if (cur !== v) renamed.set(k, cur);
+      }
       for (const b of inTrays) {
         const plan = b.plan;
         const day = sownDay(b), slots = day ? b.members.map(m => recordedTraySlot(m.p)).filter(s => s && s.shared && sameTray(s, plan)) : [];
