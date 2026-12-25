@@ -57,10 +57,10 @@ The one page of what the planner is building next and in what order. The owner's
 |---|---|---|---|---|---|
 | Walk | **#1013** | "How do the plants look?": the drawing. **Kept Dec 23 as round 7** | drawing | done | done |
 | Walk | **#1013** | The round 7 screen. **Merged:** the record (#1047), plants, second signs and stems (#1111, #1196), leaks and midday check (#1205). **Left:** finds and open problems (#1102, #1103), what got done and the week's list (#1182), this week's move (#1183), lab results, soil squeeze and the opening page (#1184, #1181, #1185). Then tried on his phone inside House A | T2 | #1183: #1012 | Feb 12 |
-| Water | #695, step 0 | Prove a clock change on clock 205 zone 4, which is empty. The service side is live (#1020, #1027); the test is with him | T3 | his sign-in and the clocks turned on | Jan 8 |
+| Water | #695, step 0 | Prove a clock change on clock 205 zone 4, which is empty. The service side is live (#1020, #1027); the test is with him: test sheet of Dec 22 on the issue, no sign-in needed | T3 | him at the clock, switched on, its water shut off; station 4 resumed first (the clocks are suspended to Mar 15) | Jan 8 |
 | Water | #858 | This week: Needs you, every zone's row, one approval | T2 | #702 | Feb 12 |
 | Water | #695 | Approved minutes sent to the clocks, inside each zone's longest run | T3 | step 0, #702, #858 | Mar 12 |
-| Climate | the controls test | Every vent, fan and heater, in all three houses | the owner, at the houses | him | Jan 29 |
+| Climate | the controls test | Every vent, fan and heater, in all three houses. **Done Dec 22** (House A and the Glass GH tried with him there; House B wired like House A, on his word). Not to be asked again | done | done | done |
 | Climate | **#1014** | Climate shows the engine's targets and move, House B's two crops blended. Shown only | T3 | #1011, #1012 | Feb 12 |
 | Climate | #826, #824 | Season, Coming week and Doors, kept Dec 21; building from Dec 22. Season: `houses-headgrower` #9, then #1021 (T3), then #1022 | T3, T2 | one another | Mar 5 |
 | Climate | **#1206** | Disease risk on Now, kept Dec 23, with Septoria mended: the rules, then the page | T3, T2 | the page: #1192 | week of Mar 15 |
@@ -79,7 +79,7 @@ The plants settle for a week and most moves need two walks, so the first real mo
 |---|---|---|---|
 | the owner | Mark each meter full and at its refill point; bucket tests; cherry's own valve | his hands | planting week |
 | **#1015** | Each house's own page, from the kept boards (replaces #478) | T2 | Apr 2 |
-| #480 | The greenhouse service follows the approved week, after the controls test and a week on watch | T3 | Apr 30 |
+| #480 | The greenhouse service follows the approved week, after a week on watch (the controls test is done, Dec 22) | T3 | Apr 30 |
 | **#1018** | One damp-night rule. The count is done (#1010); he picks the line, then one evening line | T3 | his pick, then Apr 30 |
 | **#1017** | House equipment warnings from the engine, which knows the backup heater and what is planted | T3 | Apr 30 |
 | filed once #1013 is built | Scout takes the walk's readings by voice, into the same record as the slider | T3 | May |
