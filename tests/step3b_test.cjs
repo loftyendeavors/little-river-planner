@@ -476,6 +476,185 @@ const after = A.apply(core, step.ops), e2 = E.create(after, Lib);
   const vWeightOnly = { id: 'v_t417_wt', name: 'Test Weight', supplier: "Johnny's", supplierPacks: [{ label: 'Packet', price: 4.25 }, { label: '1 oz', price: 18 }] };
   const c5 = SL.toCover(500, 'seeds', vWeightOnly);
   check('an unsized packet is still offered for seeds when no sized pack covers the shortfall, and never for grams', !!c4 && c4.how === 'unsized' && c4.packet && near(c4.packet.price, 3.95) && c4.cost === null && c4.text === 'packet, count not given' && c4g === null && !!c5 && c5.how === 'unsized' && c5.packet && near(c5.packet.price, 4.25), [c4 && c4.how, c4g, c5 && c5.how]);
+
+  // ── #778 part 1: recorded sowing counted under the variety of the lots it used, not the planting's present name ──
+  const invPath = [path.join(path.dirname(PLAN), 'inventory.json'), path.join(__dirname, 'farm/data/inventory.json')].find(p => fs.existsSync(p));
+  const farmInv = core.seedInventory || (invPath ? JSON.parse(fs.readFileSync(invPath, 'utf8')) : SL.emptyInventory());
+  const baseWithInv = { ...core, seedInventory: clone(farmInv) };
+  const engInv = E.create(baseWithInv, Lib);
+  const stock0 = SL.stock(farmInv);
+  const seededOpen = baseWithInv.plantings.map(p => ({ p, s: SL.sowing(engInv, p) }))
+    .filter(x => x.s && x.s.unit === 'seeds' && x.s.variety && !x.s.sown && !x.s.failed && x.s.planned && x.s.estimate > 1)
+    .sort((a, b) => a.s.planned - b.s.planned);
+  // Find two varieties of one crop with stock on hand where the first sowing draws part of its packet (on the made-up farm: 100 on hand, 80 sown, renamed to 1,000 on hand)
+  const pair778 = (() => {
+    for (const x of seededOpen) {
+      const vA = x.s.variety;
+      const hA = (stock0['v:' + vA.id + '|seeds'] || {}).onHand || 0;
+      if (!(hA >= x.s.estimate && hA > 0)) continue;
+      const vB = baseWithInv.varieties.find(v => v.active !== false && !v.deleted && v.cropId === vA.cropId && v.id !== vA.id && ((stock0['v:' + v.id + '|seeds'] || {}).onHand || 0) > x.s.estimate);
+      if (vB) return { x, vA, vB, hA, hB: stock0['v:' + vB.id + '|seeds'].onHand };
+    }
+    return null;
+  })();
+  check('#778: the farm has a seeded planting with stock on hand and a second variety of the same crop with stock on hand', !!pair778);
+  if (pair778) {
+    let seq = 0;
+    const mkCtx = dayStr => ({ now: `${dayStr}T12:00:00.000Z`, uid: () => `s778-${++seq}`, year: +core.settings.year, name: '', today: dayStr });
+    const { x, vA, vB, hA, hB } = pair778;
+    const sowDay = E.d2s(x.s.planned), qty = x.s.estimate;
+    const vC = baseWithInv.varieties.find(v => v.active !== false && !v.deleted && v.cropId === vA.cropId && v.id !== vA.id && v.id !== vB.id)
+      || { id: 'v_778_third', cropId: vA.cropId, name: 'Third Lettuce', active: true };
+    const base3 = baseWithInv.varieties.some(v => v.id === vC.id) ? baseWithInv : { ...baseWithInv, varieties: [...baseWithInv.varieties, vC] };
+    const engBase3 = E.create(base3, Lib);
+    const reqBefore = SL.required(engBase3, { today: sowDay });
+    const rowOfKey = (req, vid, u = 'seeds') => req.rows.find(r => r.key === `v:${vid}|${u}`) || { plantings: 0, waiting: 0, total: 0, planned: 0, toSow: 0, used: 0 };
+    const bA = rowOfKey(reqBefore, vA.id), bB = rowOfKey(reqBefore, vB.id);
+
+    // 1. Record sowing on vA, then rename planting to vB: seed used stays on vA, planned & plantings move to vB, lots untouched
+    const rec = SL.recordSowing(engBase3, base3.seedInventory, x.p, { date: sowDay, quantity: qty }, mkCtx(sowDay));
+    const renamedPlan = {
+      ...base3,
+      plantings: base3.plantings.map(p => (p.id === x.p.id ? { ...rec.planting, varietyId: vB.id } : p)),
+      seedInventory: rec.inventory
+    };
+    const engRen = E.create(renamedPlan, Lib);
+    const reqRen = SL.required(engRen, { today: sowDay });
+    const rA = rowOfKey(reqRen, vA.id), rB = rowOfKey(reqRen, vB.id);
+    const stRen = SL.stock(renamedPlan.seedInventory);
+    const usedA = rA.total - rA.toSow, usedB = rB.total - rB.toSow;
+    check('#778: renaming a sown planting leaves recorded seed use on the packet variety and moves only planned figures to the new name',
+      near(usedA, qty) && near(usedB, 0)
+      && near(rA.toSow, bA.toSow - qty) && near(rA.total, bA.toSow) && near(rA.planned, bA.planned - qty) && rA.plantings === bA.plantings - 1
+      && near(rB.toSow, bB.toSow) && near(rB.total, bB.toSow) && near(rB.planned, bB.planned + qty) && rB.plantings === bB.plantings + 1
+      && stRen['v:' + vA.id + '|seeds'].onHand === hA - qty && stRen['v:' + vB.id + '|seeds'].onHand === hB,
+      { usedA, usedB, qty, hA, hB, rA: [rA.total, rA.toSow, rA.planned, rA.plantings], rB: [rB.total, rB.toSow, rB.planned, rB.plantings] });
+
+    // Reload / backup round-trip (pack/unpack and split/join) preserves the packet attribution
+    const backupRound = IO.split(IO.join(renamedPlan, {})).core;
+    const reqReload = SL.required(E.create(backupRound, Lib), { today: sowDay });
+    const compactRound = { ...IO.unpack(IO.pack(renamedPlan)), seedInventory: clone(renamedPlan.seedInventory) };
+    const reqCompact = SL.required(E.create(compactRound, Lib), { today: sowDay });
+    check('#778: reload and backup restore keep recorded seed use on the packet variety',
+      near(rowOfKey(reqReload, vA.id).total - rowOfKey(reqReload, vA.id).toSow, qty)
+      && near(rowOfKey(reqReload, vB.id).total - rowOfKey(reqReload, vB.id).toSow, 0)
+      && near(rowOfKey(reqCompact, vA.id).total - rowOfKey(reqCompact, vA.id).toSow, qty)
+      && near(rowOfKey(reqCompact, vB.id).total - rowOfKey(reqCompact, vB.id).toSow, 0));
+
+    // Order list and shortFor follow required() and the actual stock left on each variety
+    const nextA = seededOpen.find(y => y.p.id !== x.p.id && y.s.variety.id === vA.id);
+    const nextB = seededOpen.find(y => y.s.variety.id === vB.id);
+    if (nextA && nextB) {
+      const tightLots = [
+        ...renamedPlan.seedInventory.lots.filter(l => l.key !== 'v:' + vB.id),
+        { id: 'lot_778_tightB', key: 'v:' + vB.id, unit: 'seeds', quantity: nextB.s.estimate, usable: true, status: 'usable' }
+      ];
+      const tightInv = { ...renamedPlan.seedInventory, lots: tightLots };
+      const tightPlan = { ...renamedPlan, seedInventory: tightInv };
+      const tightEng = E.create(tightPlan, Lib);
+      const shortA = SL.shortFor(tightEng, tightInv, nextA.p, { today: E.d2s(E.addDays(nextA.s.planned, -7)) });
+      const shortB = SL.shortFor(tightEng, tightInv, nextB.p, { today: E.d2s(E.addDays(nextB.s.planned, -7)) });
+      const orderRows = SL.required(tightEng, { today: sowDay }).rows.map(r => {
+        const sk = (r.variety ? 'v:' + r.variety.id : 'c:' + r.crop.id) + '|' + SL.stockUnit(r.unit);
+        const s = SL.stock(tightInv)[sk] || { onHand: 0, onOrder: 0 };
+        return { ...r, onHand: s.onHand, onOrder: s.onOrder, short: Math.max(0, Math.ceil(r.toSow - s.onHand - s.onOrder)) };
+      });
+      const rOrderA = orderRows.find(r => r.variety && r.variety.id === vA.id);
+      const rOrderB = orderRows.find(r => r.variety && r.variety.id === vB.id);
+      check('#778: shortFor and the order list reflect the packet actually drawn from, not the renamed planting',
+        !!shortA && shortA.short === Math.max(0, nextA.s.estimate - (hA - qty))
+        && shortB === null
+        && !!rOrderA && rOrderA.short === Math.max(0, (bA.toSow - qty) - (hA - qty))
+        && !!rOrderB && rOrderB.short === Math.max(0, bB.toSow - nextB.s.estimate),
+        { shortA, shortB });
+    }
+
+    // Take-back after rename returns seed to the original packet lot once
+    const back1 = SL.takeBackSowing(engRen, renamedPlan.seedInventory, engRen.planting(x.p.id), mkCtx(sowDay));
+    const stBack = SL.stock(back1.inventory);
+    let secondThrew = false;
+    try { SL.takeBackSowing(E.create({ ...renamedPlan, plantings: renamedPlan.plantings.map(p => (p.id === x.p.id ? back1.planting : p)), seedInventory: back1.inventory }, Lib), back1.inventory, back1.planting, mkCtx(sowDay)); }
+    catch (_) { secondThrew = true; }
+    check('#778: taking the sowing back after a variety rename returns seed to the original lot once',
+      back1.returned === qty && back1.lost === 0 && stBack['v:' + vA.id + '|seeds'].onHand === hA && stBack['v:' + vB.id + '|seeds'].onHand === hB && secondThrew);
+
+    // 2. Sowing drawn from lots of two varieties (including a variety with zero current plantings) splits across both
+    let splitInv = SL.emptyInventory();
+    splitInv = SL.addLot(splitInv, { key: 'v:' + vA.id, unit: 'seeds', quantity: 30, status: 'usable', year: 2025 }, mkCtx(sowDay));
+    splitInv = SL.addLot(splitInv, { key: 'v:' + vC.id, unit: 'seeds', quantity: 100, status: 'usable', year: 2026 }, mkCtx(sowDay));
+    const lotSplitA = splitInv.lots[0].id, lotSplitC = splitInv.lots[1].id;
+    const soloBase = { ...base3, plantings: [x.p], seedInventory: splitInv };
+    const splitSownP = {
+      ...x.p,
+      varietyId: vB.id,
+      done: { [x.s.kind]: sowDay },
+      workflow: {
+        history: [{ action: 'complete', date: sowDay, note: '', at: `${sowDay}T12:00:00.000Z`, kind: x.s.kind, previousActual: null, sowingReview: { v: 1, batchId: 'b-split', unit: 'seeds' } }],
+        seedUse: [
+          { lotId: lotSplitA, quantity: 30, unit: 'seeds', date: sowDay, batchId: 'b-split', source: 'sowing' },
+          { lotId: lotSplitC, quantity: 50, unit: 'seeds', date: sowDay, batchId: 'b-split', source: 'sowing' }
+        ]
+      }
+    };
+    const reqSplit = SL.required(E.create({ ...soloBase, plantings: [splitSownP] }, Lib), { today: sowDay });
+    check('#778: a sowing drawn from lots of two varieties splits recorded use across those two varieties even when neither has current plantings',
+      near(rowOfKey(reqSplit, vA.id).total, 30) && rowOfKey(reqSplit, vA.id).plantings === 0 && rowOfKey(reqSplit, vA.id).planned === 0
+      && near(rowOfKey(reqSplit, vC.id).total, 50) && rowOfKey(reqSplit, vC.id).plantings === 0 && rowOfKey(reqSplit, vC.id).planned === 0
+      && near(rowOfKey(reqSplit, vB.id).total, 0) && rowOfKey(reqSplit, vB.id).plantings === 1 && near(rowOfKey(reqSplit, vB.id).planned, qty),
+      reqSplit.rows.map(r => [r.key, r.total, r.planned, r.plantings]));
+
+    // 3. Mixed tracked and untracked lines: tracked part goes to its lot's variety, untracked stays with current variety
+    const recPart = SL.recordSowing(E.create(soloBase, Lib), splitInv, x.p, { date: sowDay, quantity: 80 }, mkCtx(sowDay));
+    const mixedPlan = { ...soloBase, plantings: [{ ...recPart.planting, varietyId: vB.id }], seedInventory: recPart.inventory };
+    const reqMixed = SL.required(E.create(mixedPlan, Lib), { today: sowDay });
+    check('#778: mixed tracked and untracked seedUse counts the tracked lot on its variety and leaves untracked use on the present variety',
+      recPart.used.length === 1 && recPart.used[0].quantity === 30 && recPart.untracked === 50
+      && near(rowOfKey(reqMixed, vA.id).total, 30) && near(rowOfKey(reqMixed, vB.id).total, 50),
+      reqMixed.rows.map(r => [r.key, r.total, r.planned]));
+
+    // 4. Deleted lot: soft-deleted lot still naming its variety uses that variety; missing/unkeyed lot, untracked or old record stays on present variety
+    const usedLotId = rec.used[0].lotId;
+    const softDeletedInv = SL.deleteLot(renamedPlan.seedInventory, usedLotId, mkCtx(sowDay));
+    const reqSoftDel = SL.required(E.create({ ...soloBase, plantings: [{ ...rec.planting, varietyId: vB.id }], seedInventory: softDeletedInv }, Lib), { today: sowDay });
+    const purgedInv = { ...softDeletedInv, lots: softDeletedInv.lots.filter(l => l.id !== usedLotId) };
+    const reqPurged = SL.required(E.create({ ...soloBase, plantings: [{ ...rec.planting, varietyId: vB.id }], seedInventory: purgedInv }, Lib), { today: sowDay });
+    const oldOnlyP = { ...x.p, varietyId: vB.id, done: { [x.s.kind]: sowDay } };
+    const reqOld = SL.required(E.create({ ...soloBase, plantings: [oldOnlyP] }, Lib), { today: sowDay });
+    check('#778: a deleted lot that still names its variety is counted there; a purged lot or older record without lot evidence stays on the present variety',
+      near(rowOfKey(reqSoftDel, vA.id).total, qty) && near(rowOfKey(reqSoftDel, vB.id).total, 0)
+      && near(rowOfKey(reqPurged, vA.id).total, 0) && near(rowOfKey(reqPurged, vB.id).total, qty)
+      && near(rowOfKey(reqOld, vA.id).total, 0) && near(rowOfKey(reqOld, vB.id).total, qty),
+      { softDel: [rowOfKey(reqSoftDel, vA.id).total, rowOfKey(reqSoftDel, vB.id).total], purged: [rowOfKey(reqPurged, vA.id).total, rowOfKey(reqPurged, vB.id).total] });
+
+    // 5. Grams: broadcast live-tray sowing in grams keeps gram attribution on the lot's variety after rename
+    const rackBed = base3.beds.find(b => engBase3.isRack(b) && b.active !== false);
+    const microCrop = engBase3.crops().find(c => c.micro);
+    if (rackBed && microCrop) {
+      const mv1 = { id: 'v_778_mg1', cropId: microCrop.id, name: 'Micro One', active: true };
+      const mv2 = { id: 'v_778_mg2', cropId: microCrop.id, name: 'Micro Two', active: true };
+      let gInv = SL.emptyInventory();
+      gInv = SL.addLot(gInv, { key: 'v:' + mv1.id, unit: 'g', quantity: 25, status: 'usable', year: 2026 }, mkCtx(sowDay));
+      const gCrop = { ...microCrop, seedG: 6.5, liveSow: { how: 'open' } };
+      const gP = { id: 'p_778_mg', bedId: rackBed.id, cropId: microCrop.id, varietyId: mv1.id, date: `${core.settings.year}-04-05`, trays: 2, liveTray: { planId: 'tp_778', key: 'k', ready: `${core.settings.year}-04-19` } };
+      const gPlan0 = { ...base3, crops: [...(base3.crops || []).filter(c => c.id !== microCrop.id), gCrop], varieties: [...base3.varieties, mv1, mv2], plantings: [gP], seedInventory: gInv };
+      const gRec = SL.recordSowing(E.create(gPlan0, Lib), gInv, gP, { date: `${core.settings.year}-04-05`, quantity: 12.4 }, mkCtx(`${core.settings.year}-04-05`));
+      const gPlanRen = { ...gPlan0, plantings: [{ ...gRec.planting, varietyId: mv2.id }], seedInventory: gRec.inventory };
+      const reqG = SL.required(E.create(gPlanRen, Lib), { today: `${core.settings.year}-04-05` });
+      check('#778: gram sowings count recorded weight under the lot variety after rename',
+        near(rowOfKey(reqG, mv1.id, 'g').total, 12.4) && near(rowOfKey(reqG, mv2.id, 'g').total, 0) && near(SL.stock(gRec.inventory)['v:' + mv1.id + '|g'].onHand, 12.6));
+    }
+
+    // 6. Two-device merge: one device records sowing from vA, the other renames planting to vB; merged plan attributes used seed to vA
+    const M = require(path.join(APP, 'js/merge.js'));
+    const dev1 = { ...base3, plantings: base3.plantings.map(p => (p.id === x.p.id ? rec.planting : p)), seedInventory: rec.inventory };
+    const dev2 = { ...base3, plantings: base3.plantings.map(p => (p.id === x.p.id ? { ...p, varietyId: vB.id } : p)) };
+    const joined = M.merge(base3, dev1, dev2);
+    const reqJoined = SL.required(E.create(joined.plan, Lib), { today: sowDay });
+    check('#778: two-device merge of a recorded sowing and a variety rename keeps seed use on the sown packet variety',
+      joined.ok && joined.plan.plantings.find(p => p.id === x.p.id).varietyId === vB.id
+      && near(rowOfKey(reqJoined, vA.id).total - rowOfKey(reqJoined, vA.id).toSow, qty)
+      && near(rowOfKey(reqJoined, vB.id).total - rowOfKey(reqJoined, vB.id).toSow, 0));
+  }
 }
 
 // ── #435: live-tray prices match Forecast, Clear pattern keeps ground-hold without altering Forecast total ──
