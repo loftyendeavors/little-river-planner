@@ -4,7 +4,7 @@ December 24 and 25, 2026. A copy of round 7, which is untouched in `../round-7`;
 
 ## Where it stands (December 25, afternoon)
 - **Decided:** light all over, with white gardens (1:42 pm: "lets switch to light over white gardens, sorry for the late decision"). The page stands still; pointing at a bed is line and tray; squared beds, a garden opened, the questions, how it moves (review book 4). For an hour before that he had taken deep green gardens on the light page ("Deep green between those two but prefer light view overall"). The light look is the only one left in the code; the others are in git before 2 pm.
-- **The phone is drawn again** (section 5). He has the first picture of it, today's beside the new one; no word on it yet.
+- **The phone is drawn again** (section 5). He has the pictures of it, today's beside the new one; no word on it yet.
 - **The stop after a rest is gone** on his laptop (section 6).
 - **He has not said "keep it".** Nothing here is built into the planner.
 
@@ -16,7 +16,7 @@ December 24 and 25, 2026. A copy of round 7, which is untouched in `../round-7`;
 |---|---|
 | `The Map - press it.html` | The page to press, laptop and phone. One file, nothing fetched. Opens on the phone when the screen is a phone's; `#phone` opens it there on a laptop |
 | `3 Before and now.webp` | December 24 (commit 06d829e) over what is drawn now. `python3 app/board.py shoot` |
-| `7 The phone - today and new.webp` | The first picture of the phone, sent to him December 25, 1 pm |
+| `7 The phone - today and new.webp` | The phone, today's beside the new one, sent to him December 25 |
 | The film, 1 min 54 s | Not in this folder (19 MB): without sound it is `the-map-silent.mp4` on branch `film/map-round-8`, made by `python3 app/film.py`. With its music it is on ElevenLabs, flow `llUgvRT1M1ZgsitpsBF5`: run the node "The Map at work, to share" for a new link, good for about a day. |
 | `2`, `4`, `5`, `6` | History: the deep green page, the four ways of pointing, light beside deep, deep gardens or soil |
 
@@ -65,7 +65,7 @@ The table was measured with deep green gardens; the light look was measured agai
 
 ## What is left
 1. His word on the phone.
-2. With his "keep it": his word in `docs/PRODUCT.md` the same day, then the spec and issues for Antigravity for rounds 5 to 8 together, with section 6 as an issue of its own for the shell. The older bed is still drawn on Harvest (`round-4/harvest-laptop`), Which bed, Successions, `leaned-and-lowered` and in `beds()` of `docs/design/parts/parts.js`; they follow the kept one.
+2. With his "keep it": his word in `docs/PRODUCT.md` the same day, then the Map's building instructions for rounds 5 to 8 together, for a Claude chat (his word, December 25, 2:02 pm: Claude builds the shared parts, then the Map, carrying over this drawing's own code), with section 6 going to the shared parts. The older bed is still drawn on Harvest (`round-4/harvest-laptop`), Which bed, Successions, `leaned-and-lowered` and in `beds()` of `docs/design/parts/parts.js`; they follow the kept one.
 
 ## To make it again
 `python3 app/build.py`, `python3 app/test.py a` to `e`, `python3 app/contrast.py`, `python3 app/board.py shoot`, `python3 app/film.py test`, then without `test`.
