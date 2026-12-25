@@ -17,7 +17,7 @@ December 24 and 25, 2026. A copy of round 7, which is untouched in `../round-7`;
 | `The Map - press it.html` | The page to press, laptop and phone. One file, nothing fetched. Opens on the phone when the screen is a phone's; `#phone` opens it there on a laptop |
 | `3 Before and now.webp` | December 24 (commit 06d829e) over what is drawn now. `python3 app/board.py shoot` |
 | `7 The phone - today and new.webp` | The first picture of the phone, sent to him December 25, 1 pm |
-| `The Map at work.mp4` | The film, 2 minutes. `python3 app/film.py` |
+| The film, 1 min 54 s | Not in this folder (19 MB): without sound it is `the-map-silent.mp4` on branch `film/map-round-8`, made by `python3 app/film.py`. With its music it is on ElevenLabs, flow `llUgvRT1M1ZgsitpsBF5`: run the node "The Map at work, to share" for a new link, good for about a day. |
 | `2`, `4`, `5`, `6` | History: the deep green page, the four ways of pointing, light beside deep, deep gardens or soil |
 
 ## 1. The frame and the letters
@@ -56,7 +56,7 @@ His laptop's graphics (Intel Arc, 167 pictures a second, plugged in) doze when t
 
 So the dot moves while the page is in front and the laptop is plugged in; on battery for a minute after the last touch; on a phone for four seconds; hidden, not at all. **What it costs:** the graphics never rest while the Map is in front. How much power that is was not measured. **It belongs to the app's shell, not to the Map:** every page has the same stop.
 
-Also there, on the same page: three gardens opened and closed, 1 to 3 late pictures each, the longest 37 ms on the very first, 18 ms after; nine seconds of the season, none late of 1,629. The phone's Map on the laptop's screen: 0 to 4 late, the longest 50 ms, before the first movement. **Not measured:** an iPhone.
+The table was measured with deep green gardens; the light look was measured again at commit d45b149: six first touches after 8 s of rest, none late, the longest picture 11.5 ms; two gardens opened and closed, at most 1 late picture each, the longest 30 ms on the very first, 16 ms after; nine seconds of the season, none late of 1,584. The phone's Map on the laptop's screen (deep green): 0 to 4 late, the longest 50 ms, before the first movement. **Not measured:** an iPhone.
 
 ## Tested, December 25
 `python3 app/test.py`: a 176 good, b 176, c 176, d 83, e 83, none bad (laptop with and without movement, without the worker, two phones). `python3 app/contrast.py`: 41 pairs, none under 4.5 to one.
