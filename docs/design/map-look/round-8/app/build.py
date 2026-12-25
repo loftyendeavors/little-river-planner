@@ -19,11 +19,11 @@ html=f'''<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="
 {r(H+"/core.js")}
 {r(H+"/ask.js")}
 {r(H+"/view.js")}
-{r(H+"/air.js")}
 {r(H+"/desk.js")}
 {r(H+"/glow.js")}
 {r(H+"/cast.js")}
 {r(H+"/arrange.js")}
+{r(H+"/pocket.js")}
 {r(H+"/print.js")}
 {r(H+"/ui.js")}</script></body></html>'''
 open(H+'/../The Map - press it.html','w',encoding='utf8').write(html);open('/tmp/map-film.html','w',encoding='utf8').write(html.replace('const FILM=false','const FILM=true').replace('@media(prefers-reduced-motion:reduce)','@media(max-width:1px)'));print(len(html)//1024,'KB')
