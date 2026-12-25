@@ -87,7 +87,7 @@ button.tb{font:inherit;font-weight:560}@media(hover:hover){button.tb:not([aria-d
 .glo>.sun,.glo>.rip{position:absolute;left:0;top:0;opacity:0;will-change:transform,opacity;transform-origin:0 0;border-radius:999px}.glo>.sun u{position:absolute;inset:4px;border-radius:999px;background:#ffefbf80;box-shadow:0 0 12px 8px #ffefbf80,0 0 44px 14px #ffdf9352}.obs .glo>.sun u{inset:8px;box-shadow:0 0 20px 14px #ffefbf80,0 0 64px 22px #ffdf934d}
 .glo>.rip{box-shadow:inset 0 0 0 1.5px #fffbe9b0,inset 0 0 26px 9px #ffeeb4a6;z-index:1}
 .lf{position:absolute;left:0;top:0;opacity:0;will-change:transform,opacity;transform-origin:50% 50%}.lf>b{position:absolute;inset:0;border-radius:999px;box-shadow:0 0 12px 1px #ffedb66b;opacity:0;will-change:opacity}.lf>u{position:absolute;inset:0;border-radius:999px;box-shadow:0 0 0 1.75px #fffbe9,0 0 7px 2px #fff0bd;opacity:0;will-change:opacity}.obs .lf>u{box-shadow:0 0 0 2.25px #fffbe9,0 0 10px 3px #fff0bd}.lp{position:absolute;inset:0}.lp canvas,.rn canvas{position:absolute}
-.rns{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0;pointer-events:none;z-index:1}.rn{position:absolute;left:0;top:0;overflow:hidden;border-radius:999px;will-change:transform;pointer-events:none}
+.rns{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0;pointer-events:none;z-index:1}.rn{position:absolute;left:0;top:0;overflow:hidden;will-change:transform;pointer-events:none}.rn .rn{border-radius:999px}
 .obs button{z-index:2}.obs>.glo{z-index:1}
 /* what the bed under the light holds: on the line of the gardens' names, in the light's own color */
 .tipp.sky{height:30px;padding:0;border-radius:0;background:none;box-shadow:none;color:#fff;font:640 17px/30px IS;letter-spacing:-.008em;text-shadow:0 1px 3px #0a1c1899;transition:opacity .1s,transform .26s cubic-bezier(.2,.85,.25,1)}.tipp.sky.jump{transition:opacity .12s .06s}.tipp.sky b{font-weight:680}.tipp.sky i{min-width:0;height:auto;background:none;color:#ffe9ae;font:640 17px/30px IS;padding:0;margin:0 9px 0 0;vertical-align:baseline}.tipp.sky small{font:520 15.5px IS;color:#dfe9ee;margin-left:10px}.tipp.sky small.cnt{color:#ffe9ae;font-weight:620;border-left:1px solid #ffffff40;padding-left:11px;margin-left:11px}
@@ -4241,13 +4241,13 @@ class View{
  pic(b,box){const w=b.width,h=b.height,c=fill(POOL.pop()||newC(),b);c.style.cssText=`width:${w}px;height:${h}px;transform:translate3d(${box[0]}px,${box[1]}px,0) scale(${box[2]/w},${box[3]/h})`;return c}
  // once, when the first pictures stand: every garden's second canvas, and a few for near pictures
  ready(){const h=this.home();this.G.forEach((G,g)=>ST.ask(this.id+'w'+g,{t:'garden',g,S:h.s,dpr:this.dpr,o:{lit:this.lit,not:this.not,show:this.show,on:this.bed,say:this.say,ask:this.ask,farSay:this.farSay,next1:this.next1,sel:g==this.sel},D:Math.round(this.D)},8,(b,box)=>{G.pair.warm(b,box);if(POOL.length<8)later(0,()=>POOL.push(newC()))}))}
- state(g){const D=Math.round(this.D),o=[];if(g==19)return'c'+(g==this.sel)+!!this.lit+this.ask+(this.lit?'':D);(g==17?[...GB[17],...GB[18]]:GB[g]).forEach(b=>{const p=plantsAt(b.id,D);o.push(p.length?p.map(p=>PLA.indexOf(p)+(D>=p.h?'P':'g')+p.h).join('+'):isOpen(b.id,D)?'o'+till(b.id,D):'r',this.lit?''+(this.lit.get(b.id)||'-'):'',this.show.includes(b.id)?'s':'',this.say?this.say.get(b.id)||'':'',this.farSay?this.farSay.get(b.id)||'':'')});if(this.bed&&BY[this.bed]&&(BY[this.bed].g==g||g==17&&BY[this.bed].g==18))o.push(this.bed);if(!this.lit&&this.ask!='v')o.push('?'+this.ask+(this.ask=='s'?this.nexts(g,D):''));return o.join()+(g==this.sel)+this.not.join()}
+ state(g){const D=Math.round(this.D),o=[];if(g==19)return'c'+(g==this.sel)+!!this.lit+this.ask+(this.lit?'':CRN.map(c=>{const o=crateSay(crateOf(c,D),this.ask);return[o.pk,o.in,o.lt,o.dn,o.say]}).join('/'));(g==17?[...GB[17],...GB[18]]:GB[g]).forEach(b=>{const p=plantsAt(b.id,D);o.push(p.length?p.map(p=>PLA.indexOf(p)+(D>=p.h?'P':'g')+p.h).join('+'):isOpen(b.id,D)?'o'+till(b.id,D):'r',this.lit?''+(this.lit.get(b.id)||'-'):'',this.show.includes(b.id)?'s':'',this.say?this.say.get(b.id)||'':'',this.farSay?this.farSay.get(b.id)||'':'')});if(this.bed&&BY[this.bed]&&(BY[this.bed].g==g||g==17&&BY[this.bed].g==18))o.push(this.bed);if(!this.lit&&this.ask!='v')o.push('?'+this.ask+(this.ask=='s'?this.nexts(g,D):''));return o.join()+(g==this.sel)+this.not.join()}
  // one bed's state on a day: 0 open or resting, 1 growing, 2 being picked, and what stands in it
  stOf(id,D){const p=plantsAt(id,D);return p.length?[p.some(q=>D>=q.h)?2:1,p.map(q=>PLA.indexOf(q)+(D>=q.h?'P':'g')).join()]:[0,isOpen(id,D)?'o':'r']}
  // from day D0 to D: the beds that change, and how: something new stands there or it is ripe (it runs out of the photo), or it is cleared (it draws back into the photo and goes)
  turned(g,D0,D){const o=[];if(g<17&&D0!=null&&D0!=D)GB[g].forEach(b=>{const a=this.stOf(b.id,D0),z=this.stOf(b.id,D);if(a+''!=z+'')o.push([b.id,z[0]?'on':a[0]?'off':'fade'])});return o}
  // each of them changes by itself, over the garden's new picture
- runs(host,all,how){const M=new Map();all.forEach(o=>{const m=M.get(o.id)||{};m[o.k]=o;M.set(o.id,m)});M.forEach((m,id)=>{const w=how.get(id),lv=m.new.q[2]>m.new.q[3],n=small(m.new.b),o=small(m.old.b),bk=w=='off',P=runOver(host,bk?o:n,m.new.q,0,lv,{at:1,back:bk,flat:w=='fade',under:bk?n:o});P.then(()=>{smallOff(n);smallOff(o)})})}
+ runs(host,all,how){if(host.childElementCount+all.length/2>26)return;const M=new Map();all.forEach(o=>{const m=M.get(o.id)||{};m[o.k]=o;M.set(o.id,m)});M.forEach((m,id)=>{const w=how.get(id),lv=m.new.q[2]>m.new.q[3],n=small(m.new.b),o=small(m.old.b),bk=w=='off',P=runOver(host,bk?o:n,m.new.q,0,lv,{at:1,back:bk,flat:w=='fade',under:bk?n:o});P.then(()=>{smallOff(n);smallOff(o)})})}
  // what follows changes only where a bed's next step does
  nexts(g,D){return(GB[g]||[]).map(b=>{const t=thenOf(b.id,D);return t?t.a+(t.open?'o':''):'-'}).join()}
  refresh(){const h=this.home(),t=this.tgt,near=t.s>h.s*1.2,D=Math.round(this.D),o={lit:this.lit,not:this.not,show:this.show,on:this.bed,say:this.say,ask:this.ask,farSay:this.farSay,next1:this.next1},w=this.mw/2/t.s,vh=this.mh/2/t.s,sw=this.sw,upr=g=>g!=19&&!GB[g][0].e,roll=(box,f,plain)=>{if(!sw||sw.done)return plain();sw.L.push({box,f});if(sw.L.length>=sw.n)this.unroll(sw)};
@@ -4324,7 +4324,7 @@ class Desk{
  drawer(h,k){const D=this.q('.drw'),I=this.q('.din');D.classList.toggle('fit',k!='crops');if(this.dk&&this.dk!=k&&$('.lyr:not(.old)',I))turnTo(I,h,{d:LEN.small});else I.innerHTML=`<div class="lyr">${h}</div>`;if(!this.dk){D.style.visibility='visible';D.style.pointerEvents='auto';this.dr.go({k:1},{d:.42})}this.dk=k}
  noDrawer(){if(!this.dk)return;this.dk=null;const D=this.q('.drw');D.style.pointerEvents='none';this.dr.go({k:0},{d:.38,done:()=>{if(!this.dk)D.style.visibility='hidden'}})}
  day(n){if(!this.ph){this.gl&&this.tipOff();drop(this.wt);this.wt=later(420,()=>this.warmF())}this.sh&&this.redraw();this.q('.dy b').textContent=dt(n);this.q('.dy small').textContent=n==PEAK?'Fullest day':n==TODAY?'Today':'';if(!this.ph){const k=this.q('.td');k.innerHTML=n==TODAY?'Fullest day':'Today'}if(this.mode=='fit')this.refit(n);if(!this.ph)$('.og small',this.root).textContent=BED.filter(b=>b.g<17&&isOpen(b.id,n)).length;if(this.mode=='og')this.V.lit=openLit(n);if(this.mode=='wk')this.week();if(this.mode=='spot')this.V.show=[...new Set(this.o.P.filter(p=>p.a<=n&&p.e>=n).map(p=>p.b))];if(!this.ph)$('.wk small',this.root).textContent=weekOf(n).size;drop(this.pt);const go=()=>this.panel({swap:1});if(this.V.playing){if(clock()-(this.pl||0)>240){this.pl=clock();go()}else this.pt=later(250,go)}else this.pt=later(30,go)}
- mark(D){const c=$('.cur',this.root),w=c.offsetWidth;$('i',c).style.transform=`translateX(${(D/364*w).toFixed(2)}px)`;$('.now',c).style.clipPath=`inset(0 ${(100-D/3.64).toFixed(2)}% 0 0)`}
+ mark(D){const c=this.cu||(this.cu=$('.cur',this.root)),w=this.V&&this.V.playing&&this.cw||(this.cw=c.offsetWidth);$('i',c).style.transform=`translateX(${(D/364*w).toFixed(2)}px)`;$('.now',c).style.clipPath=`inset(0 ${(100-D/3.64).toFixed(2)}% 0 0)`}
  playing(on){const b=this.q('.pl');b.innerHTML=this.ph?on?'Pause':'Play season':ic(on?'pause':'play',18)}
  // ---- a garden opens: it grows straight out of its own place, every bed out of the bed it was, the photos last. Closed, it goes back there
  garden(g,o={}){this.shut('fade');if(this.mode&&this.mode!='og')this.leaveMode();const V=this.V;this.g=g;V.bed=null;if(this.ph){V.sel=g;this.panel({dx:o.dx});V.fly(V.fit(g));this.far();return}this.open(g,o)}
@@ -4491,10 +4491,12 @@ Object.assign(Desk.prototype,{
 class Cast{
  constructor(key,g,pics){this.key=key;this.g=g;this.pics=pics;this.state=''}
  // the pieces into canvases that are already there. host: where they move; o: the opened soil's box
- dress(host,o){if(this.F)return;const F=this.F=frag('<div class="cast"></div>'),B=this.B=new Map(),W=this.W=[];F.style.opacity='0';this.pics.forEach(p=>{const c=small(p.b),[X,Y,w,h]=p.q;p.b=null;c.classList.add('pc3');F.append(c);if(p.k=='word'){c.style.left=X+o[0]+'px';c.style.top=Y+o[1]+'px';W.push({ids:p.ids,s:new Sp({y:0,o:0},[[c,v=>({transform:`translate3d(0,${r3(v.y)}px,0)`,opacity:''+r3(cl(v.o))})]])});return}
+ dress(host,o){if(this.F)return;const F=this.F=frag('<div class="cast"></div>'),B=this.B=new Map(),W=this.W=[];F.style.opacity='0';this.pics.forEach(p=>{const c=p.c||small(p.b),[X,Y,w,h]=p.q;p.b=p.c=null;c.classList.add('pc3');F.append(c);if(p.k=='word'){c.style.left=X+o[0]+'px';c.style.top=Y+o[1]+'px';W.push({ids:p.ids,s:new Sp({y:0,o:0},[[c,v=>({transform:`translate3d(0,${r3(v.y)}px,0)`,opacity:''+r3(cl(v.o))})]])});return}
    const id=p.k=='soil'?'soil':p.id,to=p.k=='soil'?null:p.to;let b=B.get(id);if(!b)B.set(id,b={id,lv:p.lv,to:to&&[to[0]+o[0],to[1]+o[1],to[2],to[3]],sl:[]});b.sl.push([c,p.k,p.q])});
   this.R0=this.R1=o;const rel=q=>[(q[0]-o[0])/o[2],(q[1]-o[1])/o[3],q[2]/o[2],q[3]/o[3]];B.forEach(b=>{b.to=b.to||o;b.fa=b.fb=rel(b.to);b.s=new Sp({p:1,q:1,a:0},b.sl.map(([c,k,q])=>[c,v=>({transform:this.put(b,k,q,this.box(b,v))})]))});
   const at=$(':scope>.osh',host);at?at.before(F):host.prepend(F);this.pics=null;this.fo=new Sp({o:0},[[F,v=>({opacity:''+r3(cl(v.o))})]]);this.home=null;return this}
+ // the pictures handed to their canvases a few at a time, while nothing else moves; f: what then
+ prep(f){const L=this.pics,g=()=>{if(this.run==-1||this.pics!=L)return;let n=0;for(const p of L)if(!p.c&&n<4){p.c=small(p.b);p.b=null;n++}n?requestAnimationFrame(g):f&&f()};L?g():f&&f()}
  // the farm as it lies now: where the soil and every bed come from, or go back to
  far(c){const S=this.R0=c.soil;this.B.forEach((b,id)=>{const f=id=='soil'?S:c.from.get(id);b.f=f||b.f||S;b.fa=[(b.f[0]-S[0])/S[2],(b.f[1]-S[1])/S[3],b.f[2]/S[2],b.f[3]/S[3]]})}
  // where a bed is: in the soil as it lies at this moment. a: how far the opened garden stood aside
@@ -4518,7 +4520,7 @@ class Cast{
  park(){this.state='open';this.B.forEach(b=>b.s.set({p:1,q:1,a:0}));this.W.forEach(x=>x.s.set({y:0,o:1}));return this}
  // shown once, too faint to see, so the first real frame costs nothing
  prime(){if(FILM||!this.F)return;this.F.style.opacity='.006';requestAnimationFrame(()=>requestAnimationFrame(()=>{if(this.F&&(this.state=='open'||!this.state)&&!this.fo.v.o)this.F.style.opacity='0'}))}
- gone(){this.run=-1;if(!this.F){this.pics=null;return}this.giveBack();this.B.forEach(b=>{b.s.halt();b.sl.forEach(s=>smallOff(s[0]))});const L=this.W.map(x=>{x.s.halt();return x.s.parts[0][0]});L.forEach(smallOff);this.F.remove();this.F=null}
+ gone(){this.run=-1;if(!this.F){this.pics&&this.pics.forEach(p=>p.c&&smallOff(p.c));this.pics=null;return}this.giveBack();this.B.forEach(b=>{b.s.halt();b.sl.forEach(s=>smallOff(s[0]))});const L=this.W.map(x=>{x.s.halt();return x.s.parts[0][0]});L.forEach(smallOff);this.F.remove();this.F=null}
 }
 Object.assign(Desk.prototype,{
  castKey(g){const V=this.V,[W,H]=this.room();return[g,this.d,V.state(g).replace(V.bed||'~',''),V.ask,V.lit?[...V.lit.keys()].join()+'/'+V.show.join():'',W,H,V.dpr,TURNED[g]?1:0,(V.s*14.6).toFixed(1)].join('|')},
@@ -4526,16 +4528,16 @@ Object.assign(Desk.prototype,{
  castWant(g,pri,f){if(this.ph||RM||this.rowsIn(g))return;const V=this.V,k=this.castKey(g),C0=this.casts||(this.casts=new Map()),A=this.castAsk||(this.castAsk=new Map()),c=C0.get(g);if(c&&c.key==k){f&&f(c);return}const a=A.get(g);if(a&&a.k==k){f&&a.f.push(f);if(f&&ST.jobs.has(a.slot))ST.jobs.get(a.slot).pri=pri;return}
   const[W,H]=this.room(),L=laidOf(g,W,H),F=V.castFrom(g),three=castBoxes(g,L).some(([id,q])=>{const f=F.get(id);return f&&Math.abs(f[2]/f[3]/(q[2]/q[3])-1)>.03}),n={k,f:f?[f]:[],slot:f||pri<7?'cast'+g:'castw'+pri};A.set(g,n);
   ST.ask(n.slot,{t:'cast',g,W,H,dpr:V.dpr,three,o:{lit:V.lit,show:V.show,not:V.not,on:null,say:V.say,ask:V.ask},D:this.d},pri,all=>{if(A.get(g)==n)A.delete(g);const N=new Cast(k,g,all),was=C0.get(g),S=this.sh;if(was&&was.state!='on'&&was.state!='off'){was.gone();C0.delete(g)}else if(was){was.old=1}
-   C0.delete(g);C0.set(g,N);this.castTrim();n.f.forEach(f=>f(N));
+   C0.delete(g);C0.set(g,N);this.castTrim();n.f.length?n.f.forEach(f=>f(N)):N.prep(()=>{if(!S&&this.sh||N.F||this.casts.get(g)!=N)return;
    // the open garden has changed: the pieces that will carry it home are laid ready
-   if(!n.f.length&&S&&S.g==g&&S.ok&&this.castKey(g)==k){this.castSet(N,S);N.park().prime();S.C=N}})},
+   if(S&&this.sh==S&&S.g==g&&S.ok&&this.castKey(g)==k){this.castSet(N,S);N.park().prime();S.C=N}})})},
  castTrim(){const L=[...this.casts.entries()];for(const[g,c]of L){if(this.casts.size<=4)break;if(c.state=='on'||c.state=='off'||this.sh&&this.sh.g==g||this.sh&&this.sh.C==c)continue;c.gone();this.casts.delete(g)}},
  castSet(C,S){if(C.F)return C;const E=S?[S.e.offsetLeft,S.e.offsetTop]:this.spotOf(C.g),L=S?S.L:laidOf(C.g,...this.room());return C.dress(this.q('.ovl'),[E[0],E[1],L.w,L.h])},
  // where the corner of an opened garden lies
  spotOf(g){const V=this.V,[W,H]=this.room(),L=laidOf(g,W,H),D=V.dpr,f=v=>Math.round(v*D)/D;return[f((V.mw-L.w)/2),f(112+Math.max(0,(H-L.h)/2.2))]},
  castFar(g,at){const V=this.V;return{from:V.castFrom(g),soil:V.scr(sheetOf(g)),at,gl:this.gl}},
  // the hand comes down on a garden, or on the arrow to one: its pieces are laid ready before it lifts
- ready(g){if(g==null||this.ph||RM||this.sh&&this.sh.g==g)return;this.castWant(g,0,C=>{if(!C.F&&!(this.sh&&this.sh.g==g)){this.castSet(C);C.prime()}})}
+ ready(g){if(g==null||this.ph||RM||this.sh&&this.sh.g==g)return;this.castWant(g,0,C=>C.prep(()=>{if(!C.F&&!(this.sh&&this.sh.g==g)&&C.pics){this.castSet(C);C.prime()}}))}
 });
 addEventListener('pointerdown',e=>{const k=CUR;if(!k||k.ph)return;const a=e.target.closest('[data-a^="gturn:"]');if(a&&k.sh){const i=GO.indexOf(k.g)+ +a.dataset.a.slice(6);k.ready(GO[(i+GO.length)%GO.length])}else if(!k.sh&&(!k.mode||k.mode=='og')&&e.target.closest('.map')&&k.tb!=null)k.ready(BY[k.tb].g==18?17:BY[k.tb].g)},true);
 
