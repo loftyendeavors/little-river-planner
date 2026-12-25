@@ -240,11 +240,11 @@ def run(pw):
         page.locator("#fHw").fill("15")
         page.locator("#fHw").press("Tab")
         page.wait_for_timeout(350)
-        pnow = js("const p = one(arg.id), r = eng.calc(p); return [E.d2s(r.last), r.harvestDays, Math.round(eng.yieldOf(p, r).units * 10) / 10, ($('fHw') || {}).value];", ended)
+        pnow = js("const p = one(arg.id), r = eng.calc(p); return [E.d2s(r.last), r.harvestDays, Math.round(eng.yieldOf(p, r).units * 10) / 10, (document.getElementById('fHw') || {}).value];", ended)
         page.locator("#fHw").fill("")
         page.locator("#fHw").press("Tab")
         page.wait_for_timeout(350)
-        pback = js("const p = one(arg.id), r = eng.calc(p); return [p.hw == null, p.harvestEnd == null, Math.round(eng.yieldOf(p, r).units * 10) / 10, ($('fHw') || {}).value];", ended)
+        pback = js("const p = one(arg.id), r = eng.calc(p); return [p.hw == null, p.harvestEnd == null, Math.round(eng.yieldOf(p, r).units * 10) / 10, (document.getElementById('fHw') || {}).value];", ended)
         js("LRFCard.turn(true); while (S.undo.length > arg) A.undo()", undos)
         page.wait_for_timeout(250)
         check("the side panel's Harvest days box gives the same proportional pounds on 15 days and emptied goes back to Crop data's days",
