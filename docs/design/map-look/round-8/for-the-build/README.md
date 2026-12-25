@@ -27,6 +27,6 @@ On his plan of December 24 (`../src/core.json`), the planner's rule:
 100 beds: 96 in soil and four groups of raspberry pots. Beds open on each of the 365 days were compared with the drawing. Where the two differ:
 
 - **January 1 to late March:** seven beds in Houses A and B are open (radishes, lettuce, kohlrabi and bush beans still fit before the tomatoes). The drawing shows them at rest.
-- **Twelve days in August:** one bed is open some days sooner (Front Field South 9 from August 3, Front Field North 1 from August 10).
+- **Two lettuce beds open six days sooner** (Front Field South 9 on August 3, Front Field North 1 on August 10): the planner turns a lettuce bed over in one day, the drawing gave every bed a week.
 - **Cuke Tunnel 1 from November 2:** the planner finds fewer than three crops. The drawing calls it open.
 - **Crops that stand for years** (yarrow, blackberries, raspberries) go on standing after their last pick. The drawing let their beds go to rest: 2 beds in September, 9 in late November.
