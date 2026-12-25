@@ -3,7 +3,9 @@
 // What the kitchens get on July 15 is the Harvest sheet's list (harvest-laptop/harvest.js). V: which of two ways each page is drawn.
 const P={let:['Lettuce','salanova',2.75,'heads','head'],bas:['Basil','doron',12,'lb'],kal:['Kale','chameleon',3,'bunches','bunch'],fen:['Fennel','fennel',3.25,'heads','head'],car:['Carrots','goldstar',3.75,'lb'],tom:['Tomatoes','kardinata',4,'lb'],che:['Cherry tomatoes','sparky',6,'lb'],cuc:['Cucumbers','deltastar',2.25,'lb'],gra:['Grape tomatoes','grapeburst',6,'lb'],pep:['Peppers','oranos',4.75,'lb'],bea:['Bush beans','dragon'],par:['Parsley','laica']};
 const un=(x,n)=>n==1&&P[x][4]||P[x][3],m2=n=>'$'+(Math.round(n*100)/100).toFixed(2).replace(/\B(?=(\d{3})+\.)/g,','),sum=a=>a.reduce((x,y)=>x+y,0);
-const pt=(x,s)=>`<span class="pt ${x=='cuc'?'cut':x=='kal'?'low':''}" style="width:${s}px;height:${s}px"><img src="${PARTS}ph/${P[x][1]}.webp"></span>`;
+// one photo a crop, the same on every page (../../photos), as on the Harvest sheet; small ones are brought nearer
+const PIC={bea:['bush_beans',1.7],car:['carrots',1.1],gra:['grape_tomatoes',2.4,'52% 45%'],cuc:['cucumbers',1.15],tom:['tomatoes',1.05],che:['cherry_tomatoes',1.9],let:['lettuce_head',1.1],pep:['peppers',1.15],kal:['kale',1.05],fen:['fennel',1.05],bas:['basil',1.05],par:['parsley',1.2]};
+const pt=(x,s)=>`<span class="pt" style="width:${s}px;height:${s}px"><img src="${PARTS}../photos/${PIC[x][0]}.webp" style="transform:scale(${PIC[x][1]});transform-origin:${PIC[x][2]||'50% 50%'}"></span>`;
 const arrow=(w=28)=>`<svg viewBox="0 0 ${w} 16" width="${w}" height="16" style="flex:none"><path d="M2 8H${w-3}M${w-9} 2l6.500 6-6.500 6" fill="none" stroke="${C.g4}" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const TABS=['Harvest sheet','Orders','Inventory','Invoices','Forecast'],tabs=(on,old)=>({tabs:TABS.map(t=>t=='Inventory'&&old?'Inventory <b class="ho">2 getting old</b>':t),on});
 const pg=(cols,b)=>`<div class="pg" style="grid-template-columns:${cols}">${b}</div>`;

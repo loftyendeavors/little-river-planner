@@ -8,13 +8,13 @@ Each folder holds the source, the way to draw it again, and `first.webp` (and `f
 | Page | Folder | Sent after the three rounds | His word |
 |---|---|---|---|
 | Harvest | `harvest-laptop` | 9:33 pm | waits |
-| Delivery days, a small window over Orders | `delivery-days` | 9:33 pm | waits |
+| Delivery days, a small window over Orders | `delivery-days` | 9:45 pm, with the shared crop photos | waits |
 | What comes on when | `what-comes-on-when` | 9:33 pm | waits |
 | Autopilot | `autopilot` | 9:33 pm | waits |
 | Pests and diseases | `pests` | 9:33 pm | waits |
 | Forecast, with Picked and Asked | `forecast` | 9:33 pm | waits |
 | Which bed, with a page to press | `which-bed` | 9:33 pm | waits |
-| Orders, Inventory, Invoices | `orders` | 9:33 pm | waits |
+| Orders, Inventory, Invoices | `orders` | 9:45 pm, with the shared crop photos | waits |
 | A new farm's crop library | `crop-library` | 9:33 pm | waits |
 | Clocks, now titled "Watering clocks" | `clocks` | 9:33 pm | waits |
 | Timeline | `timeline` | 9:33 pm | waits |
@@ -25,6 +25,7 @@ Each folder holds the source, the way to draw it again, and `first.webp` (and `f
 The top bar of `../parts/parts.js`. Under Plan: Map, Timeline. Under Harvest: the date as title, then Harvest sheet, Orders, Inventory, Invoices, Forecast. Under Houses & Fields: Overview, House A, House B, Glass house, Cuke Tunnel, Fields, Equipment, Pests. Solid green is for the one key that leads. "Leave it" stands left of the yes.
 
 ## Weak, or not drawn
+- **Found when all thirteen were read again, 9:45 pm, for his word:** (1) Autopilot's extra water for House A goes on Saturday, July 10, but its own line says the soil is too dry by Friday, July 9; proposed: it goes Friday. (2) Front Field South has 60 minutes on two pages, now on Clocks and Saturday 6 am on Autopilot; proposed: watering it on Clocks takes it out of Autopilot's ask. (3) Successions' one green key plans bush beans in North 10 ($108) with kale right under it ($864); proposed: what earns most among the crops that fill a gap stands first. Nothing of these is changed yet. **Mended:** Orders, Inventory, Invoices and Delivery days still had each variety's old photo instead of the crop's one photo (`FAMILY.md`).
 - **Harvest:** the phone right after "Picked 17 lb"; level beds, houses and towers; rows stopped at different lengths. Today's beds are drawn wider than their neighbors, which on the Map they are not.
 - **Delivery days:** "Add a time" pressed; typing a time on a laptop. On the phone the line "Orders close at" has no room for a longer answer. Proposed, not asked: an order already in keeps its day and time when that day is turned off; with "the same day" only hours before the first delivery are offered.
 - **What comes on when:** a night number pressed, and the page after Send. Assumed: changing the day number moves the night number with it.

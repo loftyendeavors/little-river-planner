@@ -19,7 +19,9 @@ const cut=s=>`${top('Orders close',1)}<div class="wh hd2">${wheel(hour,s.by)}${w
 const lapw=w=>`<div class="lapw ${T.place}"><img src="${UNDER}"><div class="dim"></div>${T.place=='mid'?'':`<div class="lit"><img src="${UNDER}"></div>`}<div class="win">${w}</div></div>`;
 // the phone: the same list of orders by day, under the head every Harvest phone has
 const P={let:['salanova',2.75],car:['goldstar',5],tom:['kardinata',4],che:['sparky',6],cuc:['deltastar',2.25],gra:['grapeburst',6],pep:['oranos',4.75]};
-const pt=(x,s)=>`<span class="pt ${x=='cuc'?'cut':''}" style="width:${s}px;height:${s}px"><img src="${PARTS}ph/${P[x][0]}.webp"></span>`,m2=n=>'$'+n.toFixed(2);
+// one photo a crop, the same on every page (../../photos), as on the Harvest sheet; small ones are brought nearer
+const PIC={bea:['bush_beans',1.7],car:['carrots',1.1],gra:['grape_tomatoes',2.4,'52% 45%'],cuc:['cucumbers',1.15],tom:['tomatoes',1.05],che:['cherry_tomatoes',1.9],let:['lettuce_head',1.1],pep:['peppers',1.15],kal:['kale',1.05],fen:['fennel',1.05],bas:['basil',1.05],par:['parsley',1.2]};
+const pt=(x,s)=>`<span class="pt" style="width:${s}px;height:${s}px"><img src="${PARTS}../photos/${PIC[x][0]}.webp" style="transform:scale(${PIC[x][1]});transform-origin:${PIC[x][2]||'50% 50%'}"></span>`,m2=n=>'$'+n.toFixed(2);
 const or=(n,L,w)=>`<div class="or"><div class="f sb"><b class="t16">${n}</b><b class="t16">${m2(L.reduce((a,l)=>a+P[l[0]][1]*l[1],0))}</b></div><span class="sm ${/short/.test(w)?'ho':''}">${w}</span><div class="ps">${L.map(l=>pt(l[0],32)).join('')}</div></div>`;
 const list=`<div class="cd" style="padding:0 0 8px"><div class="ti"><b class="t16">Saturday, July 17</b><span class="mu">3 orders</span></div>${or('Wicked Oyster',[['let',48],['tom',20],['gra',12],['cuc',25]],'4 lb short')}${or('Pheasant Group',[['let',24],['cuc',15],['tom',20],['pep',8],['car',6]],'Changing')}${or('Guest Kitchen',[['cuc',8],['let',6],['che',2]],'Pack')}</div>`;
 const ph=w=>phone('Harvest',phead('Harvest','Friday, July 16',k('Delivery days','w')),`<div class="kr">${k('Pick 2','w')}${k('Orders 4','go')}</div>${list}<div class="dim"></div><div class="win">${w}</div>`,{time:'8:05'});
