@@ -44,7 +44,10 @@ When the page opens the light rises and the gardens settle from the middle outwa
 - The ground does not change with the sun or the season. He said the green "for now", so that waits. The heights of his land for such a ground are in `make/land-osterville.webp` (USGS 3DEP, public domain).
 
 ## Tested
-See the end of this file.
+- `python3 app/test.py`: all good, none bad, in all five parts (laptop with and without movement, without the worker, two phones). Part a was run again on the page as sent; parts b to e ran just before the last change, which made the same variety elsewhere a little brighter.
+- `python3 app/contrast.py`: 40 pairs of word and ground, none under 4.5 to one.
+- **On his laptop** (1707 wide, 1.5, about 170 pictures a second), by script, commit 3e4c6c4: the hand across fifteen beds three times, 1 late of 837; the hand in an open garden, none late of 382; opening three gardens, one late each, always the first picture after the press, the longest 26 ms; closing, none late; nine seconds of the season, 25 late of 1503, the longest 42 ms (round 7: 16 of 1531, 36 ms).
+- **Not measured:** an iPhone.
 
 ## To make it again
 `python3 app/build.py`, `python3 app/test.py`, `python3 app/contrast.py`, `python3 app/passing.py out.png`, `python3 app/board.py shoot`, `python3 app/film.py test`, then without `test`.
