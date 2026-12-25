@@ -1346,6 +1346,41 @@ if (eng.planting('p0372') && eng.planting('p0373') && eng.planting('p0374')) {
   const edited = late.sets.map((set, i) => late.history(set, 1048050 + i * 100, { edits: true })).filter(Boolean);
   check('#1048: the same with the plan edited between ticks (the crop\'s tray and hardening days, a planting\'s own tray, crop, bench and size, one deleted): every sowing is recorded, and nothing open is sent to sown rows', !edited.length, edited.slice(0, 3));
   check(`#1048: random histories of ${late.sets.length} late sets (ticks, halves, Mark all done, take backs, later days, two devices joined): no sown variety moves, nothing open is sent to sown rows, and the rows told, the trays drawn and the counts agree`, late.sets.length > 1 && !broken.length, broken.slice(0, 3));
+
+  // #1345: the morning after half of each late set was sown, before the first tick, the bench count and Tasks agree on all 45 sets
+  const morningDiffs = [];
+  let overrideWins = false, resetRestores = false;
+  for (const s of late.sets) {
+    const d1 = late.plus(s.due, 1), d2 = late.plus(s.due, 2);
+    const half = s.ids.slice(0, Math.ceil(s.ids.length / 2));
+    let pl = s.plan, min = 0;
+    for (const ids of half) pl = late.record(pl, ids, d1, new Date(Date.UTC(year, 10, 1) + min++ * 60000).toISOString());
+    const v = late.read(pl, d2);
+    let eMorning, eCallerD1, eCallerNull;
+    if (E.setToday) E.setToday(d2);
+    try {
+      eMorning = E.create(pl, Lib);
+      eCallerD1 = E.create(pl, Lib, { today: d1 });
+      eCallerNull = E.create(pl, Lib, { today: null });
+    } finally {
+      if (E.setToday) E.setToday(null);
+    }
+    const ePlain = E.create(pl, Lib);
+    const sumTrays = e => Math.round(pl.plantings.reduce((n, p) => n + (v.at.has(p.id) ? e.calc(p).trays : 0), 0) * 1e6) / 1e6;
+    const benchMorning = sumTrays(eMorning), benchD1 = sumTrays(eCallerD1), benchNull = sumTrays(eCallerNull), benchPlain = sumTrays(ePlain);
+    const onD1 = eMorning.traysOn(E.s2d(d1)), traysOnMorning = onD1.carriers + onD1.plug.reduce((n, x) => n + x.n, 0);
+    const allStanding = pl.plantings.every(p => { const r = eMorning.calc(p); return r.sow <= E.s2d(d1) && E.s2d(d1) < (eMorning.potUpDate(r) || r.field); });
+    if (Math.abs(benchMorning - v.counts.drawn) > 1e-4 || v.counts.drawn !== v.counts.fill || (allStanding && traysOnMorning !== v.counts.drawn)) {
+      morningDiffs.push({ due: s.due, medium: s.medium, drawn: v.counts.drawn, fill: v.counts.fill, benchMorning, traysOnMorning });
+    }
+    if (benchMorning > benchPlain && benchD1 === benchPlain && benchNull === benchPlain) {
+      overrideWins = true;
+      resetRestores = true;
+    }
+  }
+  check(`#1345: the morning after half of each late set was sown, before the first tick, 0 of ${late.sets.length} sets differ between Tasks and the bench, a caller's own today still wins, and clearing today restores the unset reading`,
+    late.sets.length === 45 && morningDiffs.length === 0 && overrideWins && resetRestores,
+    { sets: late.sets.length, diffs: morningDiffs.length, sample: morningDiffs.slice(0, 3), overrideWins, resetRestores });
 }
 // ── 14. #675: changing nursery days never moves a planting that is already sown ──
 {
