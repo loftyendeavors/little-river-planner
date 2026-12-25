@@ -1,7 +1,7 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — Find: one card that finds anything in the plan and takes the grower there.
  *
- * Opened by Ctrl+K (⌘K), by "/" where no box has the focus, and by the round button in the header. Type, and the views, gardens,
+ * Opened by Ctrl+K (⌘K), by "/" where no box has the focus, and by its key in the bar. Type, and the views, gardens,
  * beds, crops, varieties, plantings and suppliers that match stand in groups; ↑ and ↓ move, Enter goes, Esc closes and gives the
  * focus back to where it was. It only looks: it writes no field of the plan and adds no step to Undo. Each result is opened by a
  * function its own page already has (a view, a pick on the Map, Crop data at a crop, Seeds at a variety).

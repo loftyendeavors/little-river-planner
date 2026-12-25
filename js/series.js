@@ -3,7 +3,7 @@
  *
  *   To place          plantings with no bed: one sent there from its bed, or (from before 0.84) a series asked to wait. A date
  *                     is never moved to make one fit. They count toward nothing (seeds, sowing, benches, the forecast) until
- *                     placed, so the number waiting is shown wherever the page is: in the header, above the crop library, and
+ *                     placed, so the number waiting is shown wherever the page is: in Loose ends, above the crop library, and
  *                     on a row of their own at the top of the timeline.
  *   Sharing a bed     dropped on a free bed a waiting planting takes it whole. Dropped where one crop holds the
  *                     ground then, it asks how the bed is to be shared: by length or by rows.
