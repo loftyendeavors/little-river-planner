@@ -1,0 +1,13 @@
+.ct0{font:400 16px/20px IS;color:var(--mut)}.ct0 b{font:600 20px/24px IS;color:var(--ink)}
+.hs0{display:grid;grid-template-columns:repeat(4,1fr);gap:40px;padding:0 30px;height:32px;align-items:center;text-align:center;font:600 16px/20px IS}
+.gr0{border:6px solid #fff;border-radius:18px;background:linear-gradient(110deg,#1d5a3a,#195132 60%,#16472d);box-shadow:0 1px 2px #1b3a2a24,0 8px 22px #1b3a2a29,inset 0 3px 10px #02160b66;display:grid;grid-template-columns:repeat(4,1fr);gap:40px;padding:24px;flex:1;min-height:0}
+.bd0{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.rw0{background:linear-gradient(#fafbf7,#dcebdc);display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:16px 10px 10px;box-shadow:inset 0 1px 0 #ffffffb0,0 2px 6px #02120955}.rw0:first-of-type{border-radius:12px 4px 4px 12px}.rw0:last-child{border-radius:4px 12px 12px 4px}
+.rw0.dn{background:linear-gradient(#93c7a0,#8fc3a0)}.rw0.dn::after{content:"";height:48px}
+.sd0{font:600 16px/20px IS}.rw0 p{text-align:center;height:128px}.rw0 p>svg{display:block;margin:0 auto}.rw0 p .t64{display:block;font:600 64px/64px IS;letter-spacing:-.05em}.rw0 p span{display:block;font:600 20px/24px IS;letter-spacing:-.015em}.rw0 small{display:block;font:400 16px/24px IS;color:var(--mut)}.rw0.dn small{color:var(--ink)}
+.td0{display:block;font:600 30px/36px IS;letter-spacing:-.03em;margin-top:4px}.rw0 .k{width:100%;padding:0}.pl0{background:#fff;color:var(--g4)}
+.ph .ph0{display:flex;flex-direction:column;gap:8px;padding:6px 8px 8px;border-width:4px;flex:none}.ph .bd0{display:block}.ph .bd0>b{display:block;font:600 15px/20px IS;color:#fff;padding:0 6px 4px}
+.ph .rw0{flex-direction:row;height:60px;padding:0 6px 0 14px;border-radius:4px;gap:8px}.ph .rw0+.rw0{margin-top:3px}.ph .rw0:nth-of-type(1){border-radius:12px 12px 4px 4px}.ph .rw0:last-child{border-radius:4px 4px 12px 12px}
+.ph .sd0{width:48px}.ph .rw0 p{height:auto;flex:1;display:flex;align-items:baseline;gap:6px;text-align:left}.ph .rw0.dn p{align-items:center}.ph .n0{font:600 30px/36px IS;letter-spacing:-.04em}.ph .rw0 p span{font:400 16px/20px IS;letter-spacing:0}.ph .rw0 p>b:not(.n0){font:600 16px/20px IS}.ph .rw0 small{margin-left:auto;padding-right:10px;font-size:15px}.ph .rw0 .k{width:116px;height:48px;flex:none;font-size:16px}
+.ph .rw0 p>svg{margin:0 4px 0 0}.ph .un0{width:72px}
+.ph .rw0.dn::after{display:none}

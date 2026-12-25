@@ -1,0 +1,41 @@
+// Autopilot, round 4: the kept page, better made. The frame is parts.js; the symbols are What comes on when's (round-3/what-comes-on-when/symbols.js) with the two below added.
+// One way of reading for every ask: what and why, how much (green is what it would be, gray what it is now), when, two keys. First lines stand on one baseline, second lines on another.
+// zones and figures: growing/round-2/1-autopilot.js. Saturday's date: 4-clocks.js. The vents' night figures: 2-air.js. The sap test and tank 2: 3-feed.js
+SYM.drip=()=>`<path d="M5 13H59" stroke="${O_}" stroke-width="10" stroke-linecap="round"/><path d="M5 13H59" stroke="${MT}" stroke-width="4" stroke-linecap="round"/>`+[19,45].map(x=>`<path d="M${x} 18V24" stroke="${O_}" stroke-width="5" stroke-linecap="round"/><path d="M${x} 32c6 8 9.500 11.500 9.500 16.500a9.500 9.500 0 0 1-19 0c0-5 3.500-8.500 9.500-16.500Z" fill="${BL}" ${ST}/>`).join('');
+// the Dosatron on its tank
+SYM.feed=()=>`<path d="M6 21H58" stroke="${O_}" stroke-width="10" stroke-linecap="round"/><path d="M6 21H58" stroke="${MT}" stroke-width="4" stroke-linecap="round"/><path d="M23 27V13a9 9 0 0 1 18 0V27Z" fill="${BL}" ${ST}/><path d="M32 28V50" ${ST}/><path d="M16.500 47H47.500L46 59H18Z" fill="#a9c78a"/><path d="M14.500 36H49.500L46 59H18Z" ${ST} fill="none"/>`;
+PLACES.find(p=>p[0]=='Fields')[1]='<em class="ho">7 dry by Sunday</em>'; // FAMILY.md
+const tile=(a,s)=>`<span class="tl ${a.k}" style="width:${s}px;height:${s}px">${sym(a.k,Math.round(s*.76))}</span>`;
+const arrow=w=>`<svg viewBox="0 0 ${w} 16" width="${w}" height="16"><path d="M2 8H${w-4}M${w-10} 2l6.500 6-6.500 6" fill="none" stroke="${C.g4}" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const ZN=[['Front Field South',60,0,'today'],['Front Field North',55],['Glass Front',45],['Glass North',45],['Glass East',45],['Hill Garden',45,1],['Berry Patches',45,1]];
+// What it saw is a picture (December 25: "This could be more graphical on desktop laptop view"): the reading on its own scale, too little, good, too much. The open ring is where it stands or goes if he leaves it, the full one where his yes takes it.
+// g: [the band names]; e: [low end, good from, good to, high end]; a: [value, words]; b: the same with his yes
+// Front Field South 53% now, 42% on Sunday: growing/round-4-autopilot (wet). 60 min is 0.45 in at its 0.45 in an hour, 37 points of 1.2 in (water-and-steering, r21, o1): 90% today, 79% on Sunday at the same 4, 4 and 3 points a day.
+// House A 63% now, 57% on Friday: growing/round-1/house.js (days7). 30 min is 0.13 in at 0.262 in an hour, 9 points of 1.5 in (r21, a1): 66%. It goes Friday: on Saturday it would already have been too dry.
+// The soil's good range 60 to 96%: rzMap17. Stem 8 to 12 mm: js/walkview.js; Monday's walk 13 mm. Potassium 180 to 300 ppm for peppers: FAIM in water-and-steering; 189 to 203: growing/round-2/3-feed.js. Readings are examples.
+const SOIL={g:['Soil too dry','Ideal','Too wet'],e:[30,60,96,100],wet:1};
+const ASK=[
+ {k:'drip',t:'Water 7 zones',n:'45 to 60 min more',y:'No rain came. Front Field South is at 53%',...SOIL,a:[42,'42%','Sunday'],b:[79,'79%','with water'],bad:1,p:['53%','soil, too dry under 60%'],w:['Front Field South today','the other 6 on Sat, July 10, 6 am'],pw:['Today','6 on Sat, 6 am'],yes:'Approve all 7',z:1},
+ {k:'roof',t:'Open House A vents at',n:'80°, not 78°',y:'Warmer days turn leaf to fruit',g:['Stem too thin','Good, 8 to 12 mm','Too leafy'],e:[4,8,12,16],a:[13,'13 mm','now'],b:[11.2,'under 12 mm',''],bad:1,left:1,p:['13 mm','stem, over 12 is too leafy'],w:['From today','nights 77°, not 75°'],pw:['From today','nights 77°']},
+ {k:'drip',t:'Water House A',n:'30 min more',y:'91° outside on Saturday. Beds 2 to 4 are at 63%',...SOIL,a:[57,'57%','Friday'],b:[66,'66%','with water'],bad:1,p:['63%','soil, under 60% on Friday'],w:['Fri, July 9','6 am'],pw:['Fri, July 9','beds 2 to 4']},
+ {k:'feed',t:'Add potassium nitrate, House B,',pt:'Add potassium in House B,',n:'1.25 lb',y:'One sap test says it is falling',g:['Potassium low','Good, 180 to 300 ppm','High'],e:[60,180,300,420],a:[189,'189 ppm','now'],b:[203,'203 ppm','with it'],p:['189 ppm','in the feed, sap test falling'],w:['Today’s fill','tank 2, you mix it'],pw:['Today','you mix it']}];
+const PW=528,strip=(a,held)=>{const[lo,g0,g1,hi]=a.e,b0=PW*.3,b1=PW*.85,X=v=>v<g0?(v-lo)/(g0-lo)*b0:v<g1?b0+(v-g0)/(g1-g0)*(b1-b0):b1+(v-g1)/(hi-g1)*(PW-b1),xa=X(a.a[0]),xb=X(a.b[0]),y=44,OFF='#fbdccd',c=held?C.mut:a.bad?C.hotx:C.ink,gr=held?C.mut:C.g4;
+const seg=(x0,x1,f)=>`<rect x="${x0}" y="${y-12}" width="${x1-x0}" height="24" rx="8" fill="${f}"/>`,two=(x,an,v,w,f)=>`<text x="${x}" y="22" text-anchor="${an}" style="font:600 20px IS;letter-spacing:-.015em;fill:${f}">${v}${w?`<tspan dx="6" style="font:400 15px IS;letter-spacing:0;fill:${C.mut}">${w}</tspan>`:''}</text>`;
+const far=Math.abs(xb-xa)>170,L=a.left?[PW,'end',xb+12,'end']:far?[Math.max(0,xa-40),'start',xb-40,'start']:[xa+10,'end',xb-10,'start'];
+return svg(PW,84,`${seg(0,b0-2,OFF)}${seg(b0+2,b1-2,'#c5e0c9')}${seg(b1+2,PW,a.wet?'#d3e3f1':OFF)}<path d="M${xa} ${y}H${xb}" stroke="${gr}" stroke-width="4"/><circle cx="${xa}" cy="${y}" r="9" fill="#fff" stroke="${c}" stroke-width="4"/><circle cx="${xb}" cy="${y}" r="13" fill="${gr}" stroke="#fff" stroke-width="3"/>${two(L[0],L[1],a.a[1],a.a[2],c)}${two(L[2],L[3],a.b[1],a.b[2],gr)}${tx(0,78,a.g[0],{z:15})}${tx((b0+b1)/2,78,a.g[1],{z:15,a:'middle'})}${tx(PW,78,a.g[2],{z:15,a:'end'})}`)};
+// ---- laptop
+const zn=z=>`<span class="${z[2]?'ho4':''}"><small>${z[0]}</small><b>${z[1]} min${z[3]?` ${z[3]}`:''}</b></span>`;
+const zones=`<div class="z4">${ZN.map(zn).join('')}<p>Their clock is offline.<br>They go when it is back.</p></div>`;
+const keysOf=(a,first)=>k('Leave it','lv')+k(a.yes||'Approve',first?'go':'ap');
+const row=(a,held,first)=>`<div class="ask4 ${held?'held':''}">${tile(a,56)}<b class="t">${a.t} <em>${a.n}</em></b><span class="y">${a.y}</span><span class="pc4">${strip(a,held)}</span><b class="w1">${a.w[0]}</b><span class="w2">${a.w[1]||''}</span>${held?`<span class="hl">${held}</span>`:keysOf(a,first)}</div>${a.z?zones:''}`;
+const list4=(A,held={})=>`<div class="cd l4">${A.map((a,i)=>row(a,held[a.t],!i)).join('')}</div>`;
+const HS=[['iso-a','House A'],['iso-b','House B'],['iso-glass','Glass house']];
+const houses=(hold=-1)=>`<div class="cd s4"><h3>Suggestions by house</h3>${HS.map((h,i)=>`<div><b>${h[1]}</b><span class="seg"><a class="${i==hold?'':'on'}">Suggest</a><a class="${i==hold?'hd4':''}">Hold</a></span></div>`).join('')}</div>`;
+const front=(sub,b)=>lap('Houses & Fields',head('Autopilot',{mid:`<span class="mu">${sub}</span>`,keys:k('Limits','w')+k('What it did','w')}).replace('<h1>',k('Overview','w bk','l')+'<h1>'),`<div class="p4">${b}</div>`,{place:'Overview',raw:1});
+const tick=s=>`<span class="tk" style="width:${s}px;height:${s}px">${ico('tick',s*.6,'#fff',3.2)}</span>`;
+// ---- phone
+const zl=z=>`<div><span>${z[0]}</span><b>${z[1]} min${z[3]?` ${z[3]}`:''}</b></div>`;
+const pcard=(a,open,first)=>`<article class="cd c4">${tile(a,44)}<b class="t">${a.pt||a.t} <em>${a.n}</em></b><span class="y"><b>${a.p[0]}</b> ${a.p[1]}</span>${a.z?`<span class="ch4">${ico(open?'u':'d',20,C.mut,2.2)}</span>`:''}${open?`<div class="zl">${ZN.slice(0,5).map(zl).join('')}<div class="wt"><p>2 wait, their clock is offline</p>${ZN.slice(5).map(zl).join('')}</div></div>`:a.z?'<p class="of">2 wait, their clock is offline</p>':''}<div class="kr4"><span><b>${(a.pw||a.w)[0]}</b>${(a.pw||a.w)[1]}</span>${keysOf({},first)}</div></article>`;
+const ph4=(sub,b)=>phone('Houses',phead('Autopilot',sub,'',1),`${b}<div class="t4"><div>${['Asks 4','Limits','What it did'].map((x,i)=>k(x,i?'':'on')).join('')}</div></div>`,{time:'8:05'});
+const doneL=`<div class="cd dn4">${tick(28)}<p><b>Water 7 zones</b><span>5 are sent, and the clock has them. 2 go when their clock is back.</span></p>${k('Undo','un')}</div>`;
+document.body.innerHTML=`<div class="all">${front('4 wait for your yes',list4(ASK)+houses())}${front('2 wait for your yes',list4(ASK.slice(1),{'Add potassium nitrate, House B,':'House B is on Hold'})+doneL+houses(1))}${ph4('4 wait for your yes',ASK.map((a,i)=>pcard(a,0,!i)).join(''))}${ph4('4 wait for your yes',ASK.map((a,i)=>pcard(a,!i,!i)).join(''))}</div>`;

@@ -1,0 +1,33 @@
+/* round 4, Autopilot: placing, and the few shapes the page has of its own. Letters 13 15 16 20 30 */
+.all{display:flex;flex-wrap:wrap;gap:40px;padding:20px;width:3560px;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;color:var(--ink)}
+.bk{padding:0 16px 0 8px;margin-right:8px}.hd .mu{font-size:16px}
+.p4{flex:1;min-height:0;display:flex;flex-direction:column;gap:12px}
+.tl{border-radius:14px;display:grid;place-items:center;flex:none;background:#e3ecf8}.tl.feed{background:#edf3ea}
+.lv{color:var(--ink)}.ap{background:var(--g1);color:#17553a}
+/* one ask: two lines, each on one baseline from the title to the date */
+.l4{padding:8px 24px;gap:0}
+.ask4{display:grid;grid-template-columns:56px 404px 528px 1fr 104px 152px;grid-template-rows:26px 24px;column-gap:16px;height:113px;align-content:center;align-items:baseline;white-space:nowrap}
+.ask4+.ask4,.z4+.ask4{border-top:1px solid var(--ln)}
+.ask4>.tl{grid-area:1/1/3/2;align-self:center}.ask4 .t{grid-area:1/2;font:600 20px/24px IS;letter-spacing:-.015em}.ask4 .t em{color:var(--g4)}.ask4 .y{grid-area:2/2;font:400 16px/20px IS}
+.pc4{grid-area:1/3/3/4;align-self:center;height:84px}
+.ask4 .w1{padding-left:16px;grid-area:1/4;font:600 16px/20px IS}.ask4 .w2{padding-left:16px;grid-area:2/4;font:400 16px/20px IS;color:var(--mut)}
+.ask4>.k{align-self:center;grid-row:1/3;font-size:16px;padding:0}.ask4>.lv{grid-column:5}.ask4>.k:last-child{grid-column:6}
+.held .t,.held .t em,.held .y,.held .w1{color:var(--mut)}.held .tl{opacity:.55}.hl{align-self:center;grid-area:1/5/3/7;font:600 16px/20px IS;color:var(--ambx)}
+/* the seven zones: one quiet line under their ask. The two that wait stand together with their reason */
+.z4{display:grid;grid-template-columns:repeat(7,150px) 1fr;height:72px;padding-left:72px;white-space:nowrap;align-items:start;margin-top:-6px}
+.z4 span,.z4 p{padding-top:8px}.z4 small{display:block;font:400 15px/20px IS;color:var(--mut)}.z4 b{display:block;font:600 16px/20px IS}.z4 p{font:600 15px/20px IS;color:var(--hotx)}.z4 .ho4 small{color:var(--hotx);font-weight:600}
+/* the houses */
+.s4{flex-direction:row;align-items:center;height:72px;padding:0 24px;gap:48px;flex:none}.s4 h3{font:600 20px/24px IS;letter-spacing:-.015em;flex:1}.s4>div{display:flex;align-items:center;gap:12px;white-space:nowrap}.s4 b{font-size:16px;margin-right:4px}
+.s4 .seg{background:#dfe7e2}.seg .hd4{background:var(--amb1);color:var(--ambx);font-weight:600}
+.tk{border-radius:99px;background:var(--g4);display:grid;place-items:center;flex:none}
+.dn4{flex-direction:row;align-items:center;height:72px;padding:0 24px 0 38px;gap:30px;flex:none}.dn4 p{flex:1}.dn4 b{display:block;font:600 16px/20px IS}.dn4 p span{font:400 16px/20px IS;color:var(--mut)}.un{background:var(--g1);width:152px;font-size:16px}
+/* phone */
+.c4{display:grid;grid-template-columns:44px minmax(0,1fr) auto;grid-template-rows:22px 20px;column-gap:10px;row-gap:0;white-space:nowrap;align-items:baseline}.ph .c4{padding:12px 14px 12px 12px}
+.c4>.tl{grid-area:1/1/3/2;align-self:center;border-radius:12px}.c4 .t{grid-area:1/2/2/4;font:600 16px/22px IS;letter-spacing:-.01em}.c4 .t em{color:var(--g4)}.c4 .y{grid-area:2/2;font:400 15px/20px IS;color:var(--mut)}.c4 .y b{color:var(--ink)}
+.ch4{grid-area:2/3;justify-self:end;align-self:center}
+.c4 .of{grid-area:3/2/4/4;font:600 15px/20px IS;color:var(--hotx);padding-top:4px}
+.kr4{grid-column:1/4;display:grid;grid-template-columns:1fr 88px 136px;gap:8px;align-items:center;margin-top:10px}.kr4>span:not(.k){font:400 15px/20px IS;color:var(--mut)}.kr4>span:not(.k) b{display:block;color:var(--ink)}.ph .kr4 .k{height:56px;font-size:16px;padding:0}
+.zl{grid-column:1/4;margin-top:8px}.zl>div:not(.wt),.wt>div{display:flex;justify-content:space-between;font:400 16px/32px IS;height:32px}.zl>div:not(.wt){border-top:1px solid var(--ln)}
+.wt{background:#fdf1eb;border-radius:12px;margin:4px -6px 4px;padding:10px 6px 4px}.wt p{font:600 15px/20px IS;color:var(--hotx)}
+.t4{position:absolute;left:0;right:0;bottom:80px;height:72px;padding:8px 12px 8px;background:var(--sage);z-index:4}.t4>div{display:grid;grid-template-columns:repeat(3,1fr);background:#d5e0da;border-radius:16px;padding:4px}.ph .t4 .k{height:48px;font-size:16px;padding:0;background:none;font-weight:400}.ph .t4 .k.on{background:#fff;font-weight:600;box-shadow:none}
+.ph:has(.zl) .t4::before{content:"";position:absolute;left:0;right:0;bottom:100%;height:20px;background:linear-gradient(#e4ebe700,#e4ebe7)}
