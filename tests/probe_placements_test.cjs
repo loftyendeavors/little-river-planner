@@ -1289,6 +1289,127 @@ check('meter marks join across offline devices: full and refill survive, later d
     { kind: 'full', reading: 25, at: '2027-03-16' },
     { kind: 'refill', reading: 17, at: '2027-03-20' }
   ]);
+
+  // 9. Three-way same-day order merge: start [27, 25]; mine reverses to [25, 27] and redoes May 10 (30); theirs adds refill 17
+  // Both join orders must keep [25, 27, refill 17, 30] and read 27 on 2027-04-15
+  const start2725 = {
+    ...laptopFull,
+    probePlacements: {
+      ...laptopFull.probePlacements,
+      [pid]: {
+        ...laptopFull.probePlacements[pid],
+        marks: {
+          full: { reading: 25, at: '2027-03-16' },
+          history: [
+            { kind: 'full', reading: 27, at: '2027-03-16' },
+            { kind: 'full', reading: 25, at: '2027-03-16' }
+          ]
+        }
+      }
+    }
+  };
+  const minePutBack27Then30 = {
+    ...start2725,
+    probePlacements: {
+      ...start2725.probePlacements,
+      [pid]: {
+        ...start2725.probePlacements[pid],
+        marks: {
+          full: { reading: 30, at: '2027-05-10' },
+          history: [
+            { kind: 'full', reading: 25, at: '2027-03-16' },
+            { kind: 'full', reading: 27, at: '2027-03-16' },
+            { kind: 'full', reading: 30, at: '2027-05-10' }
+          ]
+        }
+      }
+    }
+  };
+  const theirsUnchangedPlusRefill = {
+    ...start2725,
+    probePlacements: {
+      ...start2725.probePlacements,
+      [pid]: {
+        ...start2725.probePlacements[pid],
+        marks: {
+          full: { reading: 25, at: '2027-03-16' },
+          refill: { reading: 17, at: '2027-03-20' },
+          history: [
+            { kind: 'full', reading: 27, at: '2027-03-16' },
+            { kind: 'full', reading: 25, at: '2027-03-16' },
+            { kind: 'refill', reading: 17, at: '2027-03-20' }
+          ]
+        }
+      }
+    }
+  };
+  for (const [mineBook, theirsBook] of [[minePutBack27Then30, theirsUnchangedPlusRefill], [theirsUnchangedPlusRefill, minePutBack27Then30]]) {
+    const joined = M.merge(planOf(start2725), planOf(mineBook), planOf(theirsBook));
+    assert.equal(joined.ok, true, joined.why);
+    assert.equal(joined.report.items.length, 0);
+    const p = joined.plan.lrfNext.waterFeed.probePlacements[pid];
+    assert.deepEqual(p.marks.full, { reading: 30, at: '2027-05-10' });
+    assert.deepEqual(p.marks.refill, { reading: 17, at: '2027-03-20' });
+    assert.deepEqual(p.marks.history, [
+      { kind: 'full', reading: 25, at: '2027-03-16' },
+      { kind: 'full', reading: 27, at: '2027-03-16' },
+      { kind: 'refill', reading: 17, at: '2027-03-20' },
+      { kind: 'full', reading: 30, at: '2027-05-10' }
+    ]);
+    assert.equal(EQ.bandsFor(p, '2027-04-15', 0.40, { plan: tzPlan }).full, 27);
+  }
+  // Repeated entry [27, 25, 27] keeps the last occurrence so 27 stays after 25
+  const repeated272527 = {
+    ...start2725,
+    probePlacements: {
+      ...start2725.probePlacements,
+      [pid]: {
+        ...start2725.probePlacements[pid],
+        marks: {
+          full: { reading: 30, at: '2027-05-10' },
+          history: [
+            { kind: 'full', reading: 27, at: '2027-03-16' },
+            { kind: 'full', reading: 25, at: '2027-03-16' },
+            { kind: 'full', reading: 27, at: '2027-03-16' },
+            { kind: 'full', reading: 30, at: '2027-05-10' }
+          ]
+        }
+      }
+    }
+  };
+  const joinedRep = M.merge(planOf(start2725), planOf(repeated272527), planOf(theirsUnchangedPlusRefill));
+  assert.equal(joinedRep.ok, true, joinedRep.why);
+  assert.deepEqual(joinedRep.plan.lrfNext.waterFeed.probePlacements[pid].marks.history, [
+    { kind: 'full', reading: 25, at: '2027-03-16' },
+    { kind: 'full', reading: 27, at: '2027-03-16' },
+    { kind: 'refill', reading: 17, at: '2027-03-20' },
+    { kind: 'full', reading: 30, at: '2027-05-10' }
+  ]);
+  // Both sides change same-day history (so groupPrefer defaults to 't'), while only mine changes top full (27 -> 25): pinTop keeps 25 last
+  const theirsAdded26Keep27 = {
+    ...laptopFull,
+    probePlacements: {
+      ...laptopFull.probePlacements,
+      [pid]: {
+        ...laptopFull.probePlacements[pid],
+        marks: {
+          full: { reading: 27, at: '2027-03-16' },
+          history: [
+            { kind: 'full', reading: 26, at: '2027-03-16' },
+            { kind: 'full', reading: 27, at: '2027-03-16' }
+          ]
+        }
+      }
+    }
+  };
+  const pinnedBothHist = M.merge(baseFull27, planOf(corrected25), planOf(theirsAdded26Keep27));
+  assert.equal(pinnedBothHist.ok, true, pinnedBothHist.why);
+  assert.deepEqual(pinnedBothHist.plan.lrfNext.waterFeed.probePlacements[pid].marks.full, { reading: 25, at: '2027-03-16' });
+  assert.deepEqual(pinnedBothHist.plan.lrfNext.waterFeed.probePlacements[pid].marks.history, [
+    { kind: 'full', reading: 26, at: '2027-03-16' },
+    { kind: 'full', reading: 27, at: '2027-03-16' },
+    { kind: 'full', reading: 25, at: '2027-03-16' }
+  ]);
 });
 
 finished = true;

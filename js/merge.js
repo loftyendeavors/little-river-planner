@@ -2071,19 +2071,17 @@
     if (!isObj(marks)) {
       return [];
     }
-    const seen = new Set();
-    const out = [];
+    const byKey = new Map();
     const add = (kind, item) => {
       if (!isObj(item) || !MARK_KINDS.includes(kind)) {
         return;
       }
       const entry = { kind, reading: item.reading, at: item.at };
       const k = canon(entry);
-      if (seen.has(k)) {
-        return;
+      if (byKey.has(k)) {
+        byKey.delete(k);
       }
-      seen.add(k);
-      out.push(entry);
+      byKey.set(k, entry);
     };
     if (Array.isArray(marks.history)) {
       for (const item of marks.history) {
@@ -2097,7 +2095,7 @@
         add(kind, marks[kind]);
       }
     }
-    return out;
+    return [...byKey.values()];
   }
   function joinMarkSlot(ctx, path, kind, hasBase, sMark, mMark, tMark) {
     if (same(mMark, tMark)) {
@@ -2198,6 +2196,32 @@
         }
       }
     }
+    const groupKeyOf = entry => `${entry.kind}|${markDayOf(entry.at, ctx.timeZone).day || ''}`;
+    const seqByGroup = list => {
+      const map = new Map();
+      for (const e of list) {
+        const g = groupKeyOf(e);
+        if (!map.has(g)) {
+          map.set(g, []);
+        }
+        map.get(g).push(canon(e));
+      }
+      return map;
+    };
+    const sGroups = hasBase ? seqByGroup(sEntries) : new Map();
+    const mGroups = seqByGroup(mEntries);
+    const tGroups = seqByGroup(tEntries);
+    const groupPrefer = new Map();
+    for (const item of kept.values()) {
+      const g = groupKeyOf(item.entry);
+      if (groupPrefer.has(g)) {
+        continue;
+      }
+      const sSeq = sGroups.get(g) || [];
+      const mSeq = mGroups.get(g) || [];
+      const tSeq = tGroups.get(g) || [];
+      groupPrefer.set(g, hasBase && same(tSeq, sSeq) && !same(mSeq, sSeq) ? 'm' : 't');
+    }
     const cmpEntries = (a, b, pinTop) => {
       const cmp = compareMarkAt(a.entry, b.entry, ctx.timeZone);
       if (cmp !== 0) {
@@ -2213,14 +2237,21 @@
           return aTop ? 1 : -1;
         }
       }
-      if (a.tPos !== null && b.tPos !== null && a.tPos !== b.tPos) {
-        return a.tPos - b.tPos;
+      const prefer = groupPrefer.get(groupKeyOf(a.entry)) || 't';
+      const aPri = prefer === 'm' ? a.mPos : a.tPos;
+      const bPri = prefer === 'm' ? b.mPos : b.tPos;
+      const aIn = aPri !== null ? 1 : 0;
+      const bIn = bPri !== null ? 1 : 0;
+      if (aIn !== bIn) {
+        return aIn - bIn;
       }
-      if (a.mPos !== null && b.mPos !== null && a.mPos !== b.mPos) {
-        return a.mPos - b.mPos;
+      if (aIn === 1 && aPri !== bPri) {
+        return aPri - bPri;
       }
-      if (a.side !== b.side) {
-        return a.side === 'm' ? -1 : 1;
+      const aSec = prefer === 'm' ? a.tPos : a.mPos;
+      const bSec = prefer === 'm' ? b.tPos : b.mPos;
+      if (aSec !== null && bSec !== null && aSec !== bSec) {
+        return aSec - bSec;
       }
       return canon(a.entry).localeCompare(canon(b.entry));
     };
