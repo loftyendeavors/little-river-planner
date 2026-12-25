@@ -39,16 +39,16 @@
   }
 
   // ── More ──
-  function door(name, sign, run, hook) {
+  function door(name, sign, run, dataset) {
     const note = h('small');
-    return { note, el: h('button.np-door', { type: 'button', dataset: { hook }, onclick: run }, sign, h('span', h('b', name), note), Parts.icon('right')) };
+    return { note, el: h('button.np-door', { type: 'button', dataset, onclick: run }, sign, h('span', h('b', name), note), Parts.icon('right')) };
   }
   function make(saveMenu) {
     doors = {
-      ends: door('Loose ends', Parts.icon('ends'), () => root.LRFPanels.openLoose(doors.ends.el), 'more-loose'),
-      save: door('Saving and backup', Parts.icon('save'), e => saveMenu(e, doors.save.el), 'more-save'),
-      scout: door('Scout', $('pmark').querySelector('svg').cloneNode(true), () => root.LRFRiverBar.open(), 'more-scout'),
-      full: door('Full planner', Parts.icon('full'), () => root.LRFSowView.leavePhone(), 'full-planner'),
+      ends: door('Loose ends', Parts.icon('ends'), () => root.LRFPanels.openLoose(doors.ends.el), { hook: 'more-loose' }),
+      save: door('Saving and backup', Parts.icon('save'), e => saveMenu(e, doors.save.el), { hook: 'more-save' }),
+      scout: door('Scout', $('pmark').querySelector('svg').cloneNode(true), () => root.LRFRiverBar.open(), { hook: 'more-scout' }),
+      full: door('Full planner', Parts.icon('full'), () => root.LRFSowView.leavePhone(), { hook: 'full-planner' }),
     };
     doors.save.el.id = 'moreSave';
     doors.save.el.setAttribute('aria-haspopup', 'true');
@@ -98,7 +98,10 @@
     for (const key of $('phoneBar').children) key.addEventListener('click', () => press(key.dataset.place));
     $('phoneBack').addEventListener('click', () => root.LRFSowView.toPhone());
     App.on('phone', home);
-    App.on('view', () => { close(); draw(); });
+    App.on('view', () => {
+      close();
+      draw();
+    });
     const watch = new MutationObserver(draw);
     watch.observe($('settleBadge'), { childList: true, attributeFilter: ['hidden'] });
     watch.observe($('dataBtn'), { attributeFilter: ['data-newer'] });
