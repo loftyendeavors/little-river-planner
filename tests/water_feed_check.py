@@ -9,7 +9,7 @@ import sys
 import threading
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pages import bar
+from pages import go, bar
 SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -65,14 +65,13 @@ try:
             page.locator('[data-hook=features-done]').click()
         # a plan that holds no switch (every plan made before #342): Water and feed is on, and its tab is there
         check('On a plan that holds no switch, Water and feed is on: its tab is there, and its row in Features says so',
-              shown('[data-view-btn=water]') and page.evaluate("LRFApp.feature('water')") is True
-              and page.evaluate("[...document.querySelectorAll('.views [data-view-btn]')].filter(b => !b.hidden).length") == 10)
+              page.evaluate("!document.querySelector('[data-view-btn=water]').hidden && LRFApp.feature('water')") is True and bar(page)['pages'] == 10)
         switch('water', 'off')
         check('Switched off in Features, for the farm: no tab, nothing on Tasks or Supplies, and the plan says off',
               water_parts() == {'tab': False, 'tasks': 0, 'supplies': 0} and page.evaluate("LRFApp.state.plan.settings.features.water") is False)
         switch('water', 'on')
-        check('Switched on again, it brings the page back', shown('[data-view-btn=water]') and page.evaluate("LRFApp.state.plan.settings.features.water") is True)
-        press('Water')
+        check('Switched on again, it brings the page back', bar(page)['pages'] == 10 and page.evaluate("LRFApp.state.plan.settings.features.water") is True)
+        go(page, 'water')
         check_current_words('Dosatrons')
         press('Fertility')
         check_current_words('Fertility')
@@ -109,7 +108,7 @@ try:
         page.locator('[data-hook=wf-return-tasks]').click()
         check('Once that is done Tasks says there is no tank to refill', 'No tank to refill' in page.locator('[data-hook=wf-tasks]').inner_text(), page.locator('[data-hook=wf-tasks]').inner_text())
         page.set_viewport_size({'width': 1480, 'height': 900})
-        press('Water')
+        go(page, 'water')
         press('Fertility')
         gardens.select_option(garden_id)
         check('Applied nutrients and mixed nutrients occupy separate rows',
@@ -245,7 +244,7 @@ try:
               and page.evaluate('document.documentElement.scrollWidth===document.documentElement.clientWidth'))
         press('Back to Tasks')
         page.set_viewport_size({'width': 1480, 'height': 900})
-        press('Water')
+        go(page, 'water')
         press('Fertility')
         press('Fertilizer supplies')
         press('Stock history')
@@ -366,7 +365,7 @@ try:
               own['tab'] and own['brand'] and 'Instrument Sans loaded' in own['faces'], own)
         check('With Water on the bar’s ten pages fit from a small laptop up: every word and the open one’s pages in sight, nothing covered', all(f['whole'] and f['pages'] == 10 for f in fits.values()), fits)
         check('Things leave the bar only where the room asks: none on a wide window, the year first on a small laptop', fits[1761]['gone'] == [] and fits[1280]['gone'][:1] == ['year'], {w: f['gone'] for w, f in fits.items()})
-        press('Water')
+        go(page, 'water')
         selected = page.evaluate('''() => { const W = LRFWaterFeed; LRFApp.saveWaterFeed(W.put({}, 'products', W.product('sample', { name: 'Sample soluble fertilizer', bag: 25, n: 10 })), 'Product saved');
             return LRFApp.state.plan.gardens.filter(g => g.active !== false && LRFApp.state.plan.beds.some(b => b.gardenId === g.id))[0].id; }''')
         first_id = dosatron('Dosatron', selected, 1, 5, 100)
@@ -431,7 +430,7 @@ try:
               and page.evaluate("LRFWaterFeed.groups(LRFApp.state.plan.lrfNext.waterFeed,'run').length===2"))
         press('Cancel')
         page.set_viewport_size({'width':1280,'height':840})
-        press('Water')
+        go(page, 'water')
         press('Fertility')
         page.get_by_label('Garden',exact=True).select_option(selected)
         page.get_by_text('Logged waterings by week and season',exact=True).click()
@@ -455,7 +454,7 @@ try:
         dosatron('Second', second, page.evaluate("LRFWaterFeed.stockWeight(100, 10, 5, 200)"), 5, 200, 2.7)
         page.reload()
         page.wait_for_function('window.LRFApp?.state.ready')
-        press('Water')
+        go(page, 'water')
         press('Fertility')
         press('Record watering')
         page.get_by_label('Garden watered').select_option(second)
@@ -926,7 +925,7 @@ try:
         }""", before_legacy_snap['plan'])
         page.reload()
         page.wait_for_function('window.LRFApp?.state.ready')
-        press('Water')
+        go(page, 'water')
         press('Fertility')
         press('Lab tests')
         page.get_by_label('Garden', exact=True).select_option(houses['b'])
@@ -1016,7 +1015,7 @@ try:
                     wet: { ...p, id: 'wet', at: at(12, 23), kind: 'soilmoisture', pctUsable: 105 }
                 } }, 'Record a fill and bed meter readings');
         }""")
-        press('Water')
+        go(page, 'water')
         marker = page.locator('[data-hook="wf-leak-marker"]')
         marker.hover()
         check('A likely leak pulses at the identified bed and points to the walk',

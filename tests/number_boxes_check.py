@@ -96,8 +96,9 @@ with sync_playwright() as pw:
         page.mouse.move(p["x"], p["y"]); page.mouse.wheel(0, dy); wait(300)
         return p["scroll"]
     def away():
-        """A click on the name at the top of the page, which does nothing but take the focus from the box."""
-        b = page.locator(".np-farm-name").bounding_box(); page.mouse.click(round(b["x"] + b["width"] / 2), round(b["y"] + b["height"] / 2)); wait(600)
+        """A click on the bar where nothing stands, between its words and what is at its right: it does nothing but take the focus from the box."""
+        x, y = js("const a = document.querySelector('.np-words').getBoundingClientRect(), b = document.querySelector('.np-acts').getBoundingClientRect(); return [(a.right + b.left) / 2, (a.top + a.bottom) / 2];")
+        page.mouse.click(x, y); wait(600)
     def undo_all():
         js("let n = 0; while (S.undo.length && n++ < 400) A.undo(); $('toast').classList.remove('show');"); wait(500)
     same = lambda a, b: a["key"] == b["key"] and a["undo"] == b["undo"]
