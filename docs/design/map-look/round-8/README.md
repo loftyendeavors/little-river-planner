@@ -1,59 +1,58 @@
-# The Map, round 8: color, squared beds, pointing at a group
+# The Map, round 8: line and tray, the app's own frame, deep gardens or dark soil
 
-December 24, 2026, evening. A copy of round 7, which is untouched in `../round-7`. Its README holds for everything not named here. Nothing here is built into the planner, and he has not yet said "keep it".
+December 24 and 25, 2026. A copy of round 7, which is untouched in `../round-7`; its README holds for everything not named here. Nothing here is built into the planner, and **he has not yet said "keep it"**.
+
+## Where it stands (December 25, noon)
+- **Decided:** pointing at a bed is line and tray. The glow, the step back and "both" are gone from the code.
+- **Decided in review book 4** (11:43 to 11:46 am, `docs/design/review-book-4/answers.md`, judged on commit 41385e1): the ground round the gardens is light, the app's own sage; it stands still ("No, keep it still"); kept are the squared beds, line and tray with the same variety shaded in other gardens, a garden opened, the questions, how it moves. **The Map on the phone is to be drawn again** ("Could be improved").
+- **Waiting for his pick:** 3, deep green gardens, or 5, dark soil. The switch in the blue pill shows both. Claude's pick is 3.
+- **Then:** the other looks and the switch come out, and the steps under "What is left".
 
 ## His words
-- 8:17 pm: "beacause of the color it look a little summer camp / national foresty can we modernize it a bit color wise?"
-- On the glow: "more smooth seamless, seems a little clumsy"; "glow should expand to encompass both rather than highlight both so they appear more as a group".
-- 9:02 pm, on dark grounds: "just darker, not more modern". 9:21 pm, on a pale ground with the shade of leaves: "that background is real ugly". 9:23 pm: "how about you go back to an attractive dark green radiant for now and keep progressing on map polish".
+- Dec 24, 8:17 pm: "beacause of the color it look a little summer camp / national foresty can we modernize it a bit color wise?" 9:02 pm, on dark grounds: "just darker, not more modern". 9:21 pm, on a pale ground with the shade of leaves: "that background is real ugly". 9:23 pm: "how about you go back to an attractive dark green radiant for now and keep progressing on map polish". 9:39 pm: "Consider if the glow is the right effect".
+- Dec 25, 10:48 am: "My answer to 1,2,34 is to go with your suggestions. I also want a deep polish and overall look at how this relates to the aesthetic look and feel of the rest of the app". 10:58 am: "a lighter them in general would likely match app a little better". 11:22 am: "It's a quandary pale vs dark, maybe you can find a compromise. Would a very subtle background that was dynamic and reflected time of day / season be good or too distracting". 11:27 am: "Don't mind them being on tan or soil color, just need to enhance the look of the "garden" surround the beds, but it would clash w rest of app". 11:28 am: "It want subtle effortless classy dynamic and incredibly smooth user experience". 11:32 am: "Light page it's deep gardens looks nice". 11:41 am: "I'm attracted to light view but the deeper contrast is attractive on dark view maybe you can darken the soil color a little bit? If you think it works".
 
 | File | What it is |
 |---|---|
-| `The Map - press it.html` | The page to press, laptop and phone. One file, nothing fetched |
-| `2 Back to deep green.webp` | The green, and the light round four dahlias |
-| `3 Before and now.webp` | The board, a number on each change. Made with the glow, before his question |
-| `4 Pointing at a bed - four ways.webp` | Glow, line and tray, step back, both |
-| the film | Sent to him, not kept here. `python3 app/film.py` makes it again |
+| `The Map - press it.html` | The page to press, laptop and phone. One file, nothing fetched. Opens on 5; `#g=duo` opens on 3 |
+| `6 Deep gardens or soil.webp` | The two looks side by side. `python3 app/grounds.py` |
+| `5 Light beside deep.webp` | The first pair of December 25 |
+| `2`, `3`, `4` | History: the deep green, before and now with the glow, the four ways of pointing |
 
-## 1. The color (`src/wear.js`, `src/land.js`, `app/air.js`)
-- **The ground** is one deep green, darker at its edges, with one wide soft light in the middle. The light is a layer of its own: open a garden and it draws together behind it. It moves by place, size and opacity alone, and never while the hand only points.
-- **The garden** is smoked glass on that ground, no longer tan. A house is bluer, with its ribs. Light glass was tried first: words lying on it fell to 2.3 to one.
-- **The beds:** pale is growing, deep is being picked, white is open, as before. Resting is the earth itself and steps back.
-- **How much** (projected revenue, in use) goes from white to a rich green, never to a dark one: on a dark ground the best bed would sink.
-- Every word is at least 4.5 to one against the brightest ground it can lie on (`python3 app/contrast.py`).
+## 1. The frame and the letters
+The page has the kept pages' own frame (`docs/design/parts`): the top bar, then a row with Plan, Map and Timeline and the page's keys at the right, one solid green key. Letters 13, 15, 16, 20, 30 in two weights, corners 8, 12, 18. Crops are named in the plural, bed 8 is Shallots, as in `docs/design/round-4/FAMILY.md`.
 
-## 2. The bed, softly squared (`src/look.js`, `LK`)
-- The corner is a fifth of the bed's width on every bed, at every size; .5 is the pill. The photo has the same corner. To lay the pill beside it: open the page with `#r=.5,ph=rd`.
-- Several varieties in a bed are parted by one plain line.
+## 2. The colors (`src/wear.js`, `src/land.js`)
+- **The page** is the app's sage grey. **The beds** wear the app's greens: pale is growing, middle is being picked, white is open.
+- **The garden's edge** (his 11:27 am): a white card, as everything else in the app, with the ground let into it, so its upper rim throws a little shade and the beds stand in it (`C.mat`, `sheet()` in `src/look.js`).
+- **3, `duo`:** the ground in it is the app's deep green. Open beds stand out most. Costs: it is the same green as "Plant a crop", so that key is no longer the only one of its kind, and in January the farm is a block of green though nothing grows.
+- **4, `earth`, out:** the app's own pale soil, less orange than the old tan (strength .023 against .056). He missed the contrast. Still in the code (`#g=earth`), goes with his pick.
+- **5, `loam`:** a dark grey earth, .53 light. A little darker than 4 was tried first, at .76 and .65, and was worse than either: the soil is then as light as a bed being picked (.76), and those beds sink into it. So it lies under them all, and the words on it are white. Beds that step back fade to plain earth (`C.far`), because green fading over brown turned olive. January is bare earth. Costs: brown is new to the app, and a garden opened is a large brown field.
+- `light` (white gardens) and `green` (the whole page deep) are still in the code (`#g=light`, `#g=green`) and go with his pick.
 
-## 3. Pointing at a bed (`app/glow.js`, rewritten)
-**His question, 9:39 pm: "Consider if the glow is the right effect".** Claude's answer: no. The whole farm went dark for one small movement of the hand, and the light spilled onto beds that are not in the group. Four ways are on the page to press and on `4 Pointing at a bed - four ways.webp`; **he has not chosen yet.** When he has, the other three go, with their switch.
-1. Glow, as it was.
-2. **Line and tray, Claude's pick, and what the page opens with.** A fine line on the bed a press would pick, at once and set a little off it, so it shows on a white bed too. The ground under the group a clear step lighter, and under the same variety elsewhere once the hand rests; the beds themselves are not touched. The farm keeps its color. A picked bed still makes the rest step back, because its card is then open.
-3. Step back: the farm goes darker, no light.
-4. Both: line and tray at once, the farm steps back when the hand rests a quarter of a second.
+## 3. The ground stands still
+A layer of four plain grounds that followed the day on the slider was drawn on December 25 and taken out the same hour: "No, keep it still". Don't bring it back. The slider still changes the beds.
 
-In all four the beds of a variety that lie side by side are one group, which stands still while the hand moves in it; and the words stand on the garden's own line: "2 beds, 1 more in House A". `#w=glow`, `frame`, `back` or `rest` in the address opens the page with one of them.
+## 4. The bed, and pointing at it (`src/look.js`, `app/glow.js`)
+- The corner is a fifth of the bed's width at every size; the photo has the same corner. Several varieties in a bed are parted by one plain line.
+- A fine line on the bed a press would pick, a little off it; a tray of another tone under its group; the same tray under the same variety elsewhere once the hand rests. Nothing else changes. A picked bed lays a shade over the others while its card is open.
 
-## 4. The Map comes (`arriveAll`, `app/view.js`)
-When the page opens the light rises and the gardens settle from the middle outward, in about three quarters of a second. Once. Not when the system asks for less motion.
+## Tested, December 25
+- `python3 app/test.py`, on the page as sent: a 170 good, b 170, c 170, d 24, e 24, none bad (laptop with and without movement, without the worker, two phones).
+- **Mended after the tests found it:** the season's layer had taken a class name the words over a pointed-at bed already used, so they were stretched across the farm, and it lay over the Undo message.
+- `python3 app/contrast.py`: 41 pairs of word and ground in each look, none under 4.5 to one in 3, 4 and 5.
+- **On his laptop** (1707 by 898, 1.5, about 167 pictures a second), the light look at commit 41385e1: the hand across fifteen beds, none late of 1,676; the hand in an open garden, none late of 484; opening and closing a garden, 0 to 2 late each; nine seconds of the season, 7 late of 1,546, the longest 18 ms (the evening before: 25 of 1,503). **After about five seconds of rest the first touch sometimes stalled 0.4 to 0.5 s, once 1.5 s.** No slow script was found. A useless ground picture has been taken out of the light looks since; it has not been measured again.
+- **Not measured:** looks 3, 4 and 5 on his laptop, an iPhone.
 
-## Mended on the way
-- A garden closed in the instant before it began to open left a copy of itself lying over the farm. Round 7 has it too. How much the pieces show is now settled before anything moves (`go()`, `app/cast.js`).
-- On the phone a bed of several varieties lost its crop's name ("Tomat..."): the number of varieties now stands under it. The clock stays readable when a garden lies under it.
-- The last line of words under an open garden stood in the shade of the season's bar.
+- **Seen, not mended:** at 1440 wide "Pool Garden 2 open" touches "Hill Garden". At his 1707 it doesn't.
 
-## What is worse
-- The page is darker than the tan one. A dark screen is harder to read outside on a bright day. Not seen on an iPhone in the sun.
-- The soil has lost its earth color: gardens and ground are one family of green.
-- The ground does not change with the sun or the season. He said the green "for now", so that waits. The heights of his land for such a ground are in `make/land-osterville.webp` (USGS 3DEP, public domain).
-
-## Tested
-- `python3 app/test.py`: all good, none bad, in all five parts (laptop with and without movement, without the worker, two phones). Part a was run again on the page as sent; parts b to e ran just before the last change, which made the same variety elsewhere a little brighter.
-- After the four ways went in: part a again, all good, four new checks for the line and the tray. The timing below was taken with the glow; the line and tray are lighter to draw but have not been timed.
-- `python3 app/contrast.py`: 40 pairs of word and ground, none under 4.5 to one.
-- **On his laptop** (1707 wide, 1.5, about 170 pictures a second), by script, commit 3e4c6c4: the hand across fifteen beds three times, 1 late of 837; the hand in an open garden, none late of 382; opening three gardens, one late each, always the first picture after the press, the longest 26 ms; closing, none late; nine seconds of the season, 25 late of 1503, the longest 42 ms (round 7: 16 of 1531, 36 ms).
-- **Not measured:** an iPhone.
+## What is left
+1. His pick; take the others and their switch out of `src/wear.js`, `src/land.js`, `app/ui.js`.
+2. Time it on his laptop, the first touch after a rest first. "Incredibly smooth" is his word for it, so a stall there holds the round.
+3. `app/board.py` still compares round 7 with the glow. Before is the page at 06d829e, now is the page he picked: `3 Before and now.webp`.
+4. The Map on the phone, drawn again. Claude's reading: the farm there is a thumbnail without garden names, a garden pressed becomes a plain list, and the names in House A stand sideways and small.
+5. The film, `python3 app/film.py`, its parts one after the other. Its steps were rewritten for the new frame and run through once in test; its stills were not looked at.
+6. With his "keep it": his word in `docs/PRODUCT.md` the same day, then the spec and issues for Antigravity for rounds 5 to 8 together. The film's season part shows the beds change on a still ground. The older bed is still drawn on Harvest (`round-4/harvest-laptop`), Which bed, Successions, `leaned-and-lowered` and in `beds()` of `docs/design/parts/parts.js`; they follow the kept one.
 
 ## To make it again
-`python3 app/build.py`, `python3 app/test.py`, `python3 app/contrast.py`, `python3 app/passing.py out.png`, `python3 app/board.py shoot`, `python3 app/film.py test`, then without `test`.
+`python3 app/build.py`, `python3 app/test.py a` to `e`, `python3 app/contrast.py`, `python3 app/grounds.py`, `python3 app/film.py test`, then without `test`.

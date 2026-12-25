@@ -1,7 +1,8 @@
 // The ground of the Map (round 8): one deep green, darker toward its edges. His word, December 24, 9:23 pm: "go back to an attractive dark green radiant for now".
-// The light on it is a layer of its own (app/air.js), so it can go where the work is without the ground being drawn again.
+// The light set has no ground to draw at all: flat, the page's own sage grey, so nothing lies under the gardens.
+// The deep green's light is a layer of its own (app/air.js), so it can go where the work is without the ground being drawn again.
 // Drawn and turned down the same evening: pale grounds, the shade of leaves, the relief of the land. The heights of the land are kept in make/, with where they come from.
-const GROUNDS={light:{n:'Light',base:'#e4ebe7',edge:'#e4ebe7',light:null},green:{n:'Green',base:OK(.392,.079,156),edge:OK(.300,.060,157),light:OK(.484,.100,155)}};
+const GROUNDS={light:{n:'Light',base:'#e4ebe7',edge:'#e4ebe7',light:null,flat:1},duo:{n:'Light page, deep gardens',base:'#e4ebe7',edge:'#e4ebe7',light:null,flat:1},loam:{n:'Dark soil',base:'#e4ebe7',edge:'#e4ebe7',light:null,flat:1},earth:{n:'The app\'s soil',base:'#e4ebe7',edge:'#e4ebe7',light:null,flat:1},green:{n:'Green',base:OK(.392,.079,156),edge:OK(.300,.060,157),light:OK(.484,.100,155)}};
 const landKey=k=>({g:GROUNDS[k]?k:'light'}),px3=c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16));
 const LW=1480,LH=780,newP=(w,h)=>typeof OffscreenCanvas!='undefined'?new OffscreenCanvas(w,h):Object.assign(document.createElement('canvas'),{width:w,height:h});
 // a sand of its own under every tone, one step lighter or darker, so a wide soft light never shows as rings

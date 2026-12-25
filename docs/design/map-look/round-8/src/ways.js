@@ -11,9 +11,9 @@ const drawBars=(g,R,x,y,w,h,o)=>{const{D,z,far}=o,X=d=>xOf(d,x,w),rr=LOOK.rr,C=L
 const rowsLaid=(g,W,H)=>{const R=yearRowsOf(g),n=R.length,p=Math.min(62,(H-28)/n),h=Math.round(Math.min(46,p*.76)),w=Math.min(1560,W-(g==17?290:150)),pad=18;return{w,h:Math.round(n*p-(p-h)+2*pad),p,bh:h,pad,lv:1,rows:R,Q:new Map(R.map((r,i)=>[r.id,[pad,pad+i*p,w-2*pad,h]]))}};
 const RRIM=[180,60,40,40];
 const drawRows=(x,g,o)=>{const{W,H,D,x:X0=0,y:Y=0}=o,L=rowsLaid(g,W,H),z=Math.max(13,Math.min(17,L.bh*.54)),bx=X0+L.pad,bw=L.w-2*L.pad;LOOK.sheet(x,[X0,Y,L.w,L.h],{house:HOUSE.includes(g),k:1,r:16,rib:15,lift:1});
- MID.forEach(([d,m],i)=>{const a=xOf(d,bx,bw);LOOK.T(x,m,a+2,Y-16,15,600,LOOK.C.lt,'left');if(i){x.fillStyle=LOOK.C.rule;x.fillRect(a-.5,Y+6,1,L.h-12)}});
+ MID.forEach(([d,m],i)=>{const a=xOf(d,bx,bw);LOOK.T(x,m,a+2,Y-16,15,600,LOOK.C.lt,'left');if(i){x.fillStyle=LOOK.C.grid||LOOK.C.rule;x.fillRect(a-.5,Y+6,1,L.h-12)}});
  L.rows.forEach((r,i)=>{const y=Y+L.pad+i*L.p;drawBars(x,r,bx,y,bw,L.bh,{D,z});const on=o.on==r.id;LOOK.T(x,r.lab||r.n,X0-18,y+L.bh/2+6,16,600,LOOK.C.lt,'right');if(on){x.strokeStyle=LOOK.C.lt;x.lineWidth=2.5;LOOK.rr(x,[bx-3.5,y-3.5,bw+7,L.bh+7],L.bh*LOOK.LK.r+3.5);x.stroke()}});
- if(D>=YS[0]){const a=xOf(D,bx,bw);x.fillStyle='#13241c';x.fillRect(a-1,Y+4,2,L.h-8);LOOK.cast(x,'rgba(0,0,0,.35)',4,0,1,()=>{x.fillStyle='#13241c';LOOK.rr(x,[a-29,Y-13,58,24],12);x.fill()});LOOK.T(x,dt(D),a,Y+4,13,600,'#fff')}return L};
+ if(D>=YS[0]){const a=xOf(D,bx,bw);x.fillStyle=LOOK.C.day||'#13241c';x.fillRect(a-1,Y+4,2,L.h-8);LOOK.cast(x,'rgba(0,0,0,.35)',4,0,1,()=>{x.fillStyle='#13241c';LOOK.rr(x,[a-29,Y-13,58,24],12);x.fill()});LOOK.T(x,dt(D),a,Y+4,13,600,'#fff')}return L};
 // the whole farm on that scale: every bed one row, gardens in their own order, in three columns on one page
 const sheetCols=(W,H)=>{const G=GO0.filter(g=>g!=19).map(g=>({g,R:yearRowsOf(g)})),head=1.75,tot=G.reduce((n,s)=>n+s.R.length+head,0);for(let p=Math.min(24,H*3/tot);p>9;p-=.25){const C=[[],[],[]];let c=0,y=24;let ok=1;for(const s of G){const h=(s.R.length+head)*p;if(y+h>H+p*.6){c++;y=24;if(c>2){ok=0;break}}C[c].push({...s,y});y+=h}if(ok)return{p,C,head}}return null};
 const GO0=[1,2,3,9,11,15,5,17,6,16,7,8,0,10,13,12,4,14];

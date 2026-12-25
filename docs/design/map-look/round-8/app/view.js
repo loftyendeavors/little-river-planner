@@ -84,7 +84,7 @@ class View{
  near(p,list,box,max){const D=q=>Math.hypot(Math.max(q[0]-p[0],0,p[0]-q[0]-q[2]),Math.max(q[1]-p[1],0,p[1]-q[1]-q[3])),a=list.map(x=>[D(box(x)),x]).sort((a,b)=>a[0]-b[0])[0];return a&&a[0]*this.s<=max?a[1]:null}
  // ---- pictures
  // the ground is one soft picture with nothing fine in it, so one is enough, near and far. d: how slowly the next one comes over it
- ground(key,d=.5){if(this.key==key&&this.L1==key)return;this.key=key;this.host.style.background=GROUNDS[landKey(key).g].base;ST.ask(this.id+'land',{t:'land',key,K:1.25,box:LBOX},5,(b,box)=>{if(this.key!=key)return;this.L1=key;this.lay(this.lnd,b,box,0,d)})}
+ ground(key,d=.5){if(this.key==key&&this.L1==key)return;this.key=key;this.air&&this.air.lit(key);this.host.style.background=GROUNDS[landKey(key).g].flat?'none':GROUNDS[landKey(key).g].base;if(GROUNDS[landKey(key).g].flat){this.L1=key;[...this.lnd.children].forEach(shed);return}ST.ask(this.id+'land',{t:'land',key,K:1.25,box:LBOX},5,(b,box)=>{if(this.key!=key)return;this.L1=key;this.lay(this.lnd,b,box,0,d)})}
  lay(host,b,box,z,d){const c=this.pic(b,box);c.style.zIndex=z;const old=[...host.children].filter(e=>e.style.zIndex==z);host.append(c);const end=()=>old.forEach(shed);if(RM||!d)end();else{const a=c.animate([{opacity:0},{opacity:1}],{duration:d*1000*SLOW,easing:'ease-out'});a.finished.then(end,end)}return c}
  // another question: every garden's answer is made first, then all of them come together. The new word and its green run along each bed from the photo to the foot, one garden after the other across the farm; photos and soil don't stir
  sweep(){if(RM)return this.refresh();const s=this.sw={n:0,L:[]};this.refresh();this.sw=null;if(s.n)later(900,()=>this.unroll(s))}
