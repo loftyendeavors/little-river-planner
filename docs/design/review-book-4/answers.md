@@ -27,6 +27,8 @@ December 25, 2026, 11:43 to 11:50 am. Words copied as typed, checked against the
 | 21 | Leaned and lowered | **Change** | "Red fruit only, still a bit cheesy" |
 | 22 | What's next, in this order | **Approve** | |
 
+**How Light is read:** the page around the gardens is light. The book showed the older drawing, with pale gardens. In the Map chat, minutes before, he said "Light page it's deep gardens looks nice" (11:32 am) and asked for a darker soil (11:41 am), so the gardens' own color is still open there.
+
 **How Forecast is read:** no key means not kept, as with book 2. The laptop is drawn again; the phone's keys stay.
 
 **Small questions he left blank**
