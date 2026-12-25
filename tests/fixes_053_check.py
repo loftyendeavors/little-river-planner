@@ -13,6 +13,8 @@ usage: python3 -I fixes_053_check.py <app-dir-or-built-site> <shots-dir> [backup
 import functools, http.server, json, os, re, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import bar
 SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 backup = sys.argv[3] if len(sys.argv) > 3 else None
@@ -36,9 +38,8 @@ PRE = ("const A = LRFApp, S = A.state, $ = id => document.getElementById(id), en
        "const drawn = el => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';"
        "const box = el => { if (!el || !el.getClientRects().length) return null; const r = el.getBoundingClientRect(); return { left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), bottom: Math.round(r.bottom), w: Math.round(r.width), h: Math.round(r.height) }; };"
        "const saved = () => ({ key: A.contentKey(), undo: S.undo.length });"
-       # the header as it stands: the chip, the year it stands by, the tabs, and whether the header is still one line with nothing pushed out of it
-       "const head = () => { const t = document.querySelector('header.top'), c = $('buildChip'), cs = c ? getComputedStyle(c) : null; return { chip: box(c), words: c ? [...c.children].filter(drawn).map(x => x.textContent).join('') : '', year: box($('seasonYear')), name: box(document.querySelector('.brand-name')), tabs: box(document.querySelector('nav.views')),"
-       " high: Math.round(t.getBoundingClientRect().height), headTop: Math.round(t.getBoundingClientRect().top), side: t.scrollWidth > t.clientWidth + 1, edge: cs ? parseFloat(cs.borderTopWidth) : -1, ground: !!cs && cs.backgroundColor !== 'transparent' && !/^rgba\\(.*, 0\\)$/.test(cs.backgroundColor), inBrand: !!c && !!c.closest('.brand'), button: !!c && c.tagName === 'BUTTON', said: c ? c.getAttribute('aria-label') : '' }; };"
+       # the build's number, in the foot of the Save menu
+       "const foot = () => { const c = $('buildChip'); return { chip: box(c), words: c ? c.textContent : '', inMenu: !!c && !!c.closest('#dataMenu'), button: !!c && c.tagName === 'BUTTON', said: c ? c.getAttribute('aria-label') : '', note: txt('buildNote') }; };"
        # the sheet "What changed", as it is read: its parts found by their hooks (tests/README.md, "Hooks"), so that a change of look leaves this alone
        "const hook = (name, within) => (within || document).querySelector(`[data-hook=\"${name}\"]`), hooks = (name, within) => [...(within || document).querySelectorAll(`[data-hook=\"${name}\"]`)];"
        "const sheet = () => { const d = $('changesDlg'); if (!d || !d.open) return null; const r = d.getBoundingClientRect(), l = $('changesList'), done = $('changesDone');"
@@ -80,30 +81,21 @@ with sync_playwright() as pw:
     js("A.setView('map'); A.select(null);"); wait(700)
     key0 = js("return A.contentKey()")
 
-    # ══ the build in view ══ (on a wide window, where the brand is in full)
-    size(1707)
-    wide = js("return head()")
-    note = js("return txt('buildNote')")
-    check("the header says the build that is running, by the label the page's own script carries: a button in the brand, named for what it opens; the Backup menu's last line still says it with the plan's facts",
-          bool(wide["chip"]) and wide["words"] == f"Preview {LABEL}" and wide["inBrand"] and wide["button"] and wide["said"] == f"Preview {LABEL}: what changed" and note.startswith(f"Preview {LABEL} · "), [wide, note])
-    # a pill is bounded by a border or, in the look of Dec 11, by a ground of its own (a track)
-    check("where the brand is in full it is a bounded pill beside the year, on the header's one line", bool(wide["chip"]) and (wide["edge"] >= 1 or wide["ground"]) and wide["chip"]["left"] >= wide["year"]["right"] and wide["chip"]["top"] < wide["year"]["bottom"] and wide["chip"]["bottom"] > wide["year"]["top"]
-          and wide["chip"]["right"] + 4 <= wide["tabs"]["left"] and wide["high"] <= 60 and not wide["side"], wide)
-    shot("build-chip-wide")
-    narrow = []
-    # the widths where the header measured itself short of room for the pill (from 0.99 it chooses by measuring): a small laptop's at least
-    for w in (1440, 1400, 1366, 1280):
-        size(w)
-        if js("return !!document.querySelector('header.top').dataset.brand"): narrow.append(js("return head()"))
+    # ══ the build in view ══ (in the foot of the Save menu since the bar has six words, #1302)
     size(WIDTH)
-    check("where the header has no room for it (a small laptop's width at least) it is the number alone, under the year, and takes no width from the header: nothing in the brand reaches further right than before, the year keeps clear of the tabs, the header is one line",
-          len(narrow) >= 1 and all(bool(n["chip"]) and n["words"] == LABEL and n["edge"] == 0 and not n["ground"] and n["chip"]["top"] >= n["year"]["bottom"] - 2 and n["chip"]["left"] == n["year"]["left"] and n["chip"]["w"] <= n["year"]["w"] + 4 and max(n["year"]["right"], n["chip"]["right"]) + 4 <= n["tabs"]["left"]
-              and n["chip"]["bottom"] <= n["headTop"] + n["high"] and n["high"] <= 60 and not n["side"] for n in narrow), narrow)
+    page.click("#dataBtn"); wait(300)
+    seen = js("return foot()"); inside = js("const m = $('dataMenu').getBoundingClientRect(), c = $('buildChip').getBoundingClientRect(); return m.bottom <= innerHeight && c.bottom <= m.bottom && c.height >= 24;")
+    check("the Save menu's last line says the build that is running, by the label the page's own script carries: a button named for what it opens, with the plan's facts beside it",
+          bool(seen["chip"]) and seen["words"] == f"Preview {LABEL}" and seen["inMenu"] and seen["button"] and seen["said"] == f"Preview {LABEL}: what changed" and seen["note"].startswith(f"Preview {LABEL} · ") and inside, [seen, inside])
+    shot("build-in-menu")
+    page.keyboard.press("Escape"); wait(200)
+    check("and the bar itself stays on one line", bar(page)["whole"] and bar(page)["high"] <= 60, bar(page))
 
     # ══ what changed ══
     js("try { localStorage.removeItem('lrf.changes.seen'); } catch (e) {}")
     size(1280)
-    opened = press("#buildChip", 500) and js("return sheet()")
+    press_build = lambda: press("#dataBtn", 250) and press("#buildChip", 500)
+    opened = press_build() and js("return sheet()")
     labels = [b["label"] for b in (opened or {}).get("builds", [])]
     order = [tuple(int(x) for x in l.split(".")) for l in labels if re.fullmatch(r"\d+(\.\d+)+", l or "")]
     check("a press opens “What changed”: a title, one sentence, and every build latest first, this build's own first and said to be this build",
@@ -114,23 +106,23 @@ with sync_playwright() as pw:
     shot("what-changed")
     first_time = bool(opened) and all(b["fresh"] for b in opened["builds"])
     press("#changesDone", 400)
-    done = js("return { open: !!$('changesDlg'), focus: document.activeElement === $('buildChip'), ...saved() }")
-    again = press("#buildChip", 500) and js("return sheet()")
+    done = js("return { open: !!$('changesDlg'), focus: document.activeElement === $('dataBtn'), ...saved() }")
+    again = press_build() and js("return sheet()")
     page.keyboard.press("Escape"); wait(400)
     esc = js("return { open: !!$('changesDlg'), ...saved() }")
     check("the first time in a browser every build is marked “New”; opened again, none is", first_time and bool(again) and len(again["builds"]) == len(labels) and not any(b["fresh"] for b in again["builds"]), [opened, again])
-    check("“Done” closes it and gives the chip the focus back; Escape closes it too; the plan is as it was, with nothing to undo", not done["open"] and done["focus"] and not esc["open"] and esc["key"] == key0 and esc["undo"] == 0, [done, esc])
+    check("“Done” closes it and gives the Save menu's button the focus back; Escape closes it too; the plan is as it was, with nothing to undo", not done["open"] and done["focus"] and not esc["open"] and esc["key"] == key0 and esc["undo"] == 0, [done, esc])
     # a build newer than the one this browser has opened the list for is marked, and no other
     older = labels[1] if len(labels) > 1 else ""
     js("try { localStorage.setItem('lrf.changes.seen', arg); } catch (e) {}", older)
-    part = press("#buildChip", 500) and js("return sheet()")
+    part = press_build() and js("return sheet()")
     shut()
     check("where the list was last opened on the build before, this build alone is marked “New”", bool(part) and [b["label"] for b in part["builds"] if b["fresh"]] == [LABEL], part)
     # a newer build fetched and waiting for a reload: said on the chip, and in the sheet with the one press
     before_dot = js("const c = $('buildChip'); return { newer: c.dataset.newer || '', dot: getComputedStyle(c, '::after').content }")
     js("LRFChanges.ready()"); wait(200)
     dot = js("const c = $('buildChip'), a = getComputedStyle(c, '::after'); return { newer: c.dataset.newer || '', dot: a.content, w: parseFloat(a.width), bg: a.backgroundColor, title: c.title }")
-    told = press("#buildChip", 500) and js("return sheet()")
+    told = press_build() and js("return sheet()")
     shot("what-changed-newer")
     shut()
     check("when a newer build is ready the chip carries a dot and says so, and the sheet says it with “Reload”, a plain button: “Done” is still the one dark one",
@@ -138,9 +130,11 @@ with sync_playwright() as pw:
           and bool(told) and bool(told["newer"]) and "newer build" in told["newer"]["text"] and told["newer"]["press"] == [["Reload", False]] and told["dark"] == ["Done"], [before_dot, dot, told])
     js("const c = $('buildChip'); delete c.dataset.newer;")
     size(390, 800); wait(500)
-    phone = js("const t = document.querySelector('header.top'); return { phone: document.body.classList.contains('phone'), chip: drawn($('buildChip')), high: Math.round(t.getBoundingClientRect().height), side: t.scrollWidth > t.clientWidth + 1, note: txt('buildNote') }")
+    page.click("#dataBtn"); wait(300)
+    phone = js("const t = document.querySelector('header.np-bar'); return { phone: document.body.classList.contains('phone'), chip: drawn($('buildChip')), high: Math.round(t.getBoundingClientRect().height), side: t.scrollWidth > t.clientWidth + 1, note: txt('buildNote') }")
+    page.keyboard.press("Escape")
     size(WIDTH); wait(500)
-    check("on a phone the header has no room for it and keeps to its one line; the Backup menu's last line says the build there", phone["phone"] and not phone["chip"] and phone["high"] <= 60 and not phone["side"] and phone["note"].startswith(f"Preview {LABEL} · "), phone)
+    check("on a phone the header keeps to its one line, and the Save menu's last line says the build there too", phone["phone"] and phone["chip"] and phone["high"] <= 60 and not phone["side"] and phone["note"].startswith(f"Preview {LABEL} · "), phone)
 
     # ══ the Map's "?" ══
     js("A.setView('map'); A.select(null);"); wait(500)

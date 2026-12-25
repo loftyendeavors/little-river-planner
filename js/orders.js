@@ -332,6 +332,10 @@
     if (document.body.classList.contains('phone')) root.LRFSowView.openPage('orders');
     else app.setView('orders');
   }
+  // What the order service last said waits (workSummary in worker/orders/book.mjs), for the bar's word Harvest.
+  let work = null;
+  /** Is there something to pack for today, or a packed crate not sent yet? */
+  const today = () => !!work && (work.ready>0 || !!work.nextPack && work.nextPack<=localDay());
   // One persistent panel per connected farm. Switching to Tasks keeps unfinished weights here.
   function init(app,F) {
     const tab = document.querySelector('[data-view-btn="orders"]');
@@ -342,8 +346,9 @@
     let source;
     let checking = false;
     let lastRead = 0;
-    function counters(work) {
-      const count = work?.pending || 0;
+    function counters(told) {
+      work = told || null;
+      const count = told?.pending || 0;
       for (const button of [tab,phone]) {
         if (count) button.dataset.pending = String(count);
         else delete button.dataset.pending;
@@ -357,10 +362,10 @@
       const start = lastRead = Date.now();
       checking = true;
       try {
-        const work = await orderCall({app,F,base},{action:'summary'});
+        const told = await orderCall({app,F,base},{action:'summary'});
         if (start===lastRead && enabled(app)) {
-          counters(work);
-          if (source && app.state.view==='orders') source.notice?.(work);
+          counters(told);
+          if (source && app.state.view==='orders') source.notice?.(told);
         }
       } catch {
         if (start===lastRead) counters();
@@ -1671,7 +1676,7 @@
     host.innerHTML = '<p role="status">Checking restaurant orders…</p>';
     return run({action:'list'});
   }
-  const api = {init,enabled,visible,open,mount,harvestOf,pickTotals,pickSources,savePick,shareAvailable,splitBalance,
+  const api = {init,enabled,visible,open,today,mount,harvestOf,pickTotals,pickSources,savePick,shareAvailable,splitBalance,
     basketWeights,basketDraft,commitBasket,refreshBasket,deliveryDays,uncovered,crateDraft,splitStamp,
     stockName,otherUseConstraints,otherUseAmount,onHand,harvestSheet};
   if (typeof module === 'object' && module.exports) module.exports = api;

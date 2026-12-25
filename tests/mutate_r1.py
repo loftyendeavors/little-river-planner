@@ -27,11 +27,11 @@ def alone(cmd, timeout, env=None, cwd=None):
     return out, err
 BN, TV, SV, PN, HV, TL, SE, IX, CSS = "js/bench.js", "js/traysview.js", "js/sowview.js", "js/panels.js", "js/harvestview.js", "js/timeline.js", "js/seeds.js", "index.html", "css/app.css"
 PAGE = [
- ("the view is still called Trays", IX, ">Nursery</button>", ">Trays</button>"),
- ("the rule before Crop data is missing", IX, '<i class="views-sep" aria-hidden="true"></i>\n    <button type="button" data-view-btn="assume"', '<button type="button" data-view-btn="assume"'),
+ ("the view is still called Trays", IX, 'data-word-btn="nursery" data-hook="word">Nursery</button>', 'data-word-btn="nursery" data-hook="word">Trays</button>'),
+ ("a page stands under the wrong word", IX, '<div class="np-word" data-word="crops">\n      <button type="button" class="np-tab" data-word-btn="crops" data-hook="word">Crops</button>', '<div class="np-word" data-word="crops">\n      <button type="button" class="np-tab" data-word-btn="crops" data-hook="word">Seeds</button>'),
  ("Forecast has no tooltip", IX, ' title="What the plan gives and earns, week by week, and over the season">Forecast', '>Forecast'),
  ("the count to settle leaves out plantings longer than their bed", PN, "return todo.count ? longSets(todo).size + todo.groups.length : 0; }", "return todo.count ? todo.groups.length : 0; }"),
- ("the count to settle is in the colour of a warning", CSS, ".settle-badge { border: 1px solid var(--line); background: var(--raised);", ".settle-badge { border: 1px solid var(--line); background: var(--flag-soft);"),
+ ("the count to settle is in the colour of a warning", CSS, "/* a newer plan came with this copy of the page */", "#settleBadge { background: var(--flag-soft); }"),
  ("the count to settle is never drawn", PN, "badge.addEventListener('click', () => openLoose(badge)); App.on('plan', laterSettle);", "badge.addEventListener('click', () => openLoose(badge));"),
  ("a click on the count stays in the view it was pressed in", PN, "    if (!['map', 'timeline'].includes(App.state.view)) App.setView('map');\n    if (root.LRFCard", "    if (root.LRFCard"),
  ("the list opens folded after its first three", PN, "    cleanupOpen = true; holdSettle = true;\n", "    cleanupOpen = false; holdSettle = true;\n"),

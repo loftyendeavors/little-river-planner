@@ -324,7 +324,7 @@
       h('button.btn', { type: 'button', id: 'yearDone', dataset: { hook: 'year-done' }, title: 'Back to the map (Esc)', onclick: closeYear }, 'Done')));
     year = h('section.year', { id: 'mapYear', role: 'dialog', 'aria-labelledby': 'yearTitle', dataset: { hook: 'year' } }, bar, h('div.year-grid', { id: 'yearGrid', role: 'list' }));
     // the year takes the window under the header: twelve maps need the room, and a press on any of them is the way back to the map
-    year.style.setProperty('--year-top', Math.round(document.querySelector('header.top').getBoundingClientRect().bottom) + 'px');
+    year.style.setProperty('--year-top', Math.round(document.querySelector('header.np-bar').getBoundingClientRect().bottom) + 'px');
     document.body.append(year);
     $('mapYearBtn').setAttribute('aria-pressed', 'true');
     yearSize = new ResizeObserver(() => layoutYear());

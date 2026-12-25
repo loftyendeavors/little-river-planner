@@ -198,12 +198,13 @@ def run(pw):
         # each wheel step's zoom is eased: the spaces are read only once the map has stopped (wait() settles from 300 ms). Read
         # while it still moved, a slow runner wheeled on past the space, or clicked where the space had been (#286)
         for key in ("right", "low"):   # a space high up wherever there is one; a lower one only a taller card covers
-            js("A.select(null); LRFMap.fit(); return null;"); settled()
-            for _ in range(14):
-                got = js(SPACES)[key]
-                if got: return got
-                m0 = js("const m = $('mapView').getBoundingClientRect(); return { x: Math.round(m.left + 30), y: Math.round(m.top + m.height / 2) };")
-                page.mouse.move(m0["x"], m0["y"]); page.mouse.wheel(0, -160); settled()
+            for high in (2, 3, 1.5):   # zoomed in about the middle of the left edge, then a third and two thirds down it: which steps bring a space there goes by the map's height
+                js("A.select(null); LRFMap.fit(); return null;"); settled()
+                for _ in range(14):
+                    got = js(SPACES)[key]
+                    if got: return got
+                    m0 = js(f"const m = $('mapView').getBoundingClientRect(); return {{ x: Math.round(m.left + 30), y: Math.round(m.top + m.height / {high}) }};")
+                    page.mouse.move(m0["x"], m0["y"]); page.mouse.wheel(0, -160); settled()
         return None
     subj["right"] = under_card()
     check("the map has a space in plain view in its left half and one at its right, where the card stands, for the check to click", bool(subj["plain"]) and bool(subj["right"]), subj)

@@ -14,7 +14,7 @@ const serving = fs.existsSync(path.join(outDir, 'js')) ? fs.readdirSync(path.joi
 const lacking = serving.filter(f => !fs.existsSync(path.join(appDir, 'js', f)));
 if (lacking.length && !process.argv.includes('--drop')) {
   throw new Error(`The app folder has no ${lacking.join(', ')}, which this site serves. It was probably put together before ${lacking.length === 1 ? 'that script was' : 'those scripts were'} added: `
-    + 'copy js/ and css/app.css from this repo into the app folder, put your own changes back on top of them, and build again. (To take a script off the site on purpose, add --drop.)');
+    + 'copy js/, css/app.css and css/parts.css from this repo into the app folder, put your own changes back on top of them, and build again. (To take a script off the site on purpose, add --drop.)');
 }
 // The same from the other side: the app's own index.html is kept apart from this repo, so it can be the stale part. Every script in the
 // app folder must be one the page loads; a script nothing loads is work that would be served and never run (and what leans on it would break).
@@ -30,7 +30,7 @@ for (const f of fs.readdirSync(path.join(appDir, 'js')).filter(f => f.endsWith('
   put(`js/${f}`, read(`js/${f}`));
   if (loaded.has(f)) files.push(`js/${f}`);
 }
-files.push(put('css/app.css', read('css/app.css')));
+for (const sheet of ['css/app.css', 'css/parts.css']) files.push(put(sheet, read(sheet)));
 
 for (const file of require('./walk_pictures.cjs')) {
   files.push(put(file, fs.readFileSync(path.join(appDir, file))));
@@ -209,7 +209,7 @@ files.push(put('index.html', html));
 
 files.push(put('manifest.webmanifest', JSON.stringify({
   name: 'Little River Farm Planner', short_name: 'Farm Planner', description: 'Crop planning on a map of the farm. The plan stays in this browser.',
-  start_url: './', scope: './', display: 'standalone', background_color: '#eff1ee', theme_color: '#13241c',
+  start_url: './', scope: './', display: 'standalone', background_color: '#e4ebe7', theme_color: '#13241c',
   icons: [{ src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' }, { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' }, { src: 'icons/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }]
 }, null, 2) + '\n'));
 for (const icon of ['icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png']) { if (!fs.existsSync(path.join(outDir, icon))) throw new Error(`missing ${icon}: make the icons first`); files.push(icon); }

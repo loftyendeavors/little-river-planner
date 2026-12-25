@@ -5,6 +5,8 @@
 import functools, http.server, json, os, shutil, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import go
 
 app, shots = Path(sys.argv[1]), Path(sys.argv[2])
 backup = sys.argv[3] if len(sys.argv) > 3 else None
@@ -71,7 +73,7 @@ def main():
 
         # ── looking moves nothing ──
         before = page.evaluate(STATE)
-        page.click('[data-view-btn="assume"]')
+        go(page, 'assume')
         settle()
         ids = page.evaluate("() => LRFCropView.crops().list.map(m => m.id)")
         wide = []
@@ -523,10 +525,10 @@ def main():
             page.click('dialog[open] .btn.primary')
             settle()
         after_unit = page.evaluate("id => ({ unit: LRFApp.state.engine.harvestFor(id).unit.value, mine: LRFApp.state.engine.harvestFor(id).price.mine, confirmed: LRFCropData.priceConfirmed(LRFApp.state.engine.harvestFor(id), LRFApp.planYear()), open: LRFCropView.crops().open.length, inOpen: LRFCropView.crops().open.some(m => m.id === id), btn: Boolean(document.querySelector('[data-hook=\"cd-confirm\"]')) })", tomato)
-        page.click('[data-view-btn="harvest"]')
+        go(page, 'harvest')
         settle()
         fc_note = page.evaluate("() => (document.querySelector('[data-hook=\"fc-unconfirmed\"]') || {}).textContent || ''")
-        page.click('[data-view-btn="assume"]')
+        go(page, 'assume')
         open_crop('Tomato')
         page.evaluate("() => LRFApp.undo({ quiet: true })")
         settle()
@@ -678,7 +680,7 @@ def main():
         }""")
         check('Crop data open and price edit reuse cached forecast without uncached F.build calls (#647)', bool(cd_perf) and cd_perf['ok'] and cd_perf['openBuilds'] == 0 and cd_perf['openKept'] and cd_perf['editBuilds'] == 0 and cd_perf['editKept'], cd_perf)
         # #736: kind chips toggle without a duplicate All chip; pressing the active kind again shows every kind
-        page.click('[data-view-btn="assume"]') if page.is_visible('[data-view-btn="assume"]') else page.evaluate("() => LRFApp.setView('assume')")
+        go(page, 'assume') if page.is_visible('[data-view-btn="assume"]') else page.evaluate("() => LRFApp.setView('assume')")
         settle()
         chips0 = page.evaluate("""() => [...document.querySelectorAll('#cdList [data-hook="cd-kind"]')].map(b => [b.dataset.kind, b.getAttribute('aria-pressed')])""")
         all_rows = page.locator('#cdList .cd-r').count()

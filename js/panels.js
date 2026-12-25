@@ -1291,11 +1291,11 @@
   // ── Loose ends, in the header: the one list for what needs the grower (DESIGN.md, rule 4) ──
   // Two kinds. "Needs you" is counted, and its count alone is in orange on the button; "when you have a minute" is listed and
   // not counted, so the count stays worth looking at. Each row opens where the thing is mended. Ground booked twice is this
-  // file's own row; the others are handed over by the pages that own them (LRFSeeds.loose, LRFCropView.loose).
+  // file's own row; the others are handed over by the pages that own them (LRFSeries.loose, LRFSeeds.loose, LRFCropView.loose).
   let looseRows = [], looseBox = null, looseWhole = false, looseNote = null;
   const isPhone = () => document.body.classList.contains('phone');
   // Rows whose fix lives on a desktop-only page: on a phone, pressing one says so in one line rather than bouncing back to Tasks.
-  const LOOSE_DESKTOP = { ground: 'the Map', lots: 'Seeds', starts: 'Seeds', differ: 'Crop data', look: 'Crop data', yields: 'Crop data', guide: 'Crop data' };
+  const LOOSE_DESKTOP = { ground: 'the Map', wait: 'the Timeline', lots: 'Seeds', starts: 'Seeds', differ: 'Crop data', look: 'Crop data', yields: 'Crop data', guide: 'Crop data' };
   function looseDesktop(r) {
     if (r.desktop === true) return 'a computer';
     if (typeof r.desktop === 'string' && r.desktop) return r.desktop;
@@ -1309,7 +1309,7 @@
     if (!el) { holdSettle = false; return; }
     host.scrollTop += el.getBoundingClientRect().top - host.getBoundingClientRect().top;
   }
-  const LOOSE = { newer: -1, ground: 0, lots: 1, differ: 2, look: 3, yields: 4, guide: 5, starts: 6, photos: 7 }, KINDS = [['needs', 'Needs you'], ['minute', 'When you have a minute']];
+  const LOOSE = { newer: -1, ground: 0, wait: 0.5, lots: 1, differ: 2, look: 3, yields: 4, guide: 5, starts: 6, photos: 7 }, KINDS = [['needs', 'Needs you'], ['minute', 'When you have a minute']];
   /** Ask until when a past-due heated-house or tunnel crop is staying in, through the overlap check. */
   function askStillPicking(item) {
     const Week = root.LRFWeek;
@@ -1498,9 +1498,9 @@
    * Crop data page's rows are left out: all of them can wait, so the count does not need them, and they cost the most.
    */
   function looseEnds(all = true) {
-    if (App.isSample()) return [];
+    if (App.isSample()) return root.LRFSeries ? root.LRFSeries.loose() : [];   // the sample's own faults are nobody's; a planting he sent to wait is
     const n = settleCount(), rows = n ? [{ key: 'ground', kind: 'needs', name: 'Ground booked twice, or longer than its bed', detail: 'On the Map: each has a fix in one click', word: num(n), n, open: showSettle }] : [];
-    const pages = all ? [root.LRFSeeds, root.LRFCropView] : [root.LRFSeeds];
+    const pages = all ? [root.LRFSeries, root.LRFSeeds, root.LRFCropView] : [root.LRFSeries, root.LRFSeeds];
     for (const page of pages) if (page && page.loose) rows.push(...page.loose());
     if (all) rows.push(...pullOutLooseRows());
     if (root.LRFCard && root.LRFCard.on()) rows.push(...noticeRows());
@@ -1621,7 +1621,7 @@
     }
     if (link && looseFrom === link) closeLoose();
     clear(badge); add(badge, 'Loose ends', h('b', num(n)));
-    badge.title = `${num(n)} ${n === 1 ? 'thing needs' : 'things need'} you: ground booked twice, plantings longer than their bed, or seed no row can count. What can wait is under it.`;
+    badge.title = `${num(n)} ${n === 1 ? 'thing needs' : 'things need'} you: ground booked twice, plantings longer than their bed or with none, seed no row can count. What can wait is under it.`;
     if (looseBox) fillLoose();
     atRest();
   }

@@ -313,8 +313,8 @@ with sync_playwright() as pw:
         # Phone width 390 px check & screenshot of Seeds gallery
         page.set_viewport_size({'width': 390, 'height': 844})
         page.wait_for_timeout(300)
-        if page.locator("button:has-text('Full planner')").count() and page.locator("button:has-text('Full planner')").first.is_visible():
-            page.locator("button:has-text('Full planner')").first.click()
+        if page.locator('[data-hook="full-planner"]').count() and page.locator('[data-hook="full-planner"]').first.is_visible():
+            page.locator('[data-hook="full-planner"]').first.click()
             page.wait_for_timeout(300)
         page.evaluate("LRFApp.setView('seeds')")
         page.wait_for_timeout(300)

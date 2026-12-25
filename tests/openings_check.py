@@ -10,6 +10,8 @@ offers (LRFAhead.fitsIn), in the same order, with the same amounts. A crop plant
 import functools, http.server, json, os, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import go
 
 target, shots = Path(sys.argv[1]), Path(sys.argv[2])
 backup = sys.argv[3] if len(sys.argv) > 3 else None
@@ -89,7 +91,7 @@ def fill_all(page):
 
 def run_page(page):
     load(page)
-    page.click('[data-view-btn="timeline"]')
+    go(page, 'timeline')
     page.wait_for_timeout(500)
     plan0 = page.evaluate("JSON.stringify(LRFApp.state.plan)")
 
@@ -297,7 +299,7 @@ def run_page(page):
     press(page, hook("openings-done"), 200)
 
     # ── from the Forecast: a short week of a crop, "Openings that fit", the list on that crop ──
-    page.click('[data-view-btn="harvest"]')
+    go(page, 'harvest')
     page.wait_for_timeout(700)
     # a week before a crop's season (nothing picked yet) is no short week: no link
     WEEKS = """which => { const e = LRFApp.state.engine, F = LRFForecast, m = LRFHarvestView.model(), cand = new Set(LRFSuccession.candidates(e, false).map(c => c.id)), at = d => m.index(LRFEngine.s2d(d));
@@ -454,7 +456,7 @@ def run_page(page):
     check("a week that no default opening date supplied now finds dates that supply it, and Show all dates still returns the full crop list",
           bool(found_def) and found_def["want"] > 0 and found_def["got"] == found_def["want_ids"] and found_def["all"] and found_def["then"], found_def)
     press(page, hook("openings-done"), 200)
-    page.click('[data-view-btn="timeline"]'); page.wait_for_timeout(400)
+    go(page, 'timeline'); page.wait_for_timeout(400)
     press(page, hook("openings-open"), 500)
     check("the Timeline's button opens the general list, on no week", not page.evaluate(WEEK)["week"] and page.evaluate("LRFOpenings.view().cropId") == "")
     press(page, hook("openings-done"), 200)
@@ -471,7 +473,7 @@ def run_page(page):
         before = page.evaluate("JSON.stringify(LRFApp.state.plan)")
         bed = page.evaluate("id => __op.find(id).bed.id", oid)
         page.evaluate("b => LRFApp.setUse('bed', [b], 'personal')", bed)
-        page.click('[data-view-btn="harvest"]'); page.wait_for_timeout(500)
+        go(page, 'harvest'); page.wait_for_timeout(500)
         press(page, '#hvUse [data-hv-use="commercial"]', 500)
         page.evaluate(ask, w); page.wait_for_timeout(400)
         press(page, hook("fc-openings"), 600)
@@ -487,7 +489,7 @@ def run_page(page):
     press(page, hook("openings-crop-clear"), 200)
 
     # the clipping below is measured on the week's list, with its line above the tools
-    page.click('[data-view-btn="harvest"]'); page.wait_for_timeout(500)
+    go(page, 'harvest'); page.wait_for_timeout(500)
     if some:
         page.evaluate(ask, some); page.wait_for_timeout(400)
         press(page, hook("fc-openings"), 600)
@@ -503,7 +505,7 @@ def run_page(page):
           return { inside: b.left >= 0 && b.right <= innerWidth && b.bottom <= innerHeight, out, spill }; }""")
     page.set_viewport_size({"width": 1707, "height": 900})
     press(page, hook("openings-done"), 200)
-    page.click('[data-view-btn="timeline"]')
+    go(page, 'timeline')
     page.set_viewport_size({"width": 1280, "height": 900})
     page.wait_for_timeout(300)
     tools = page.evaluate("""(() => { const t = document.getElementById('tlFilters').parentElement, kids = [...t.children].map(e => e.getBoundingClientRect()), b = document.querySelector('[data-hook="openings-open"]').getBoundingClientRect(), s = document.getElementById('tlScroll').getBoundingClientRect();
@@ -524,7 +526,7 @@ def run_june2(browser):
     page.add_init_script(fake(2027, 6, 2))
     load(page)
     page.wait_for_function("LRFApp.state.inventoryRead === 'ready' || !!LRFApp.state.plan.seedInventory", timeout=15000)
-    page.click('[data-view-btn="harvest"]')
+    go(page, 'harvest')
     page.wait_for_timeout(700)
     plan0 = page.evaluate("JSON.stringify(LRFApp.state.plan)")
 
@@ -620,7 +622,7 @@ def run_june2(browser):
                 press(page, hook("opening-back"), 400)
                 page.evaluate("LRFApp.select(null)")
         press(page, hook("openings-done"), 200)
-        page.click('[data-view-btn="harvest"]'); page.wait_for_timeout(400)
+        go(page, 'harvest'); page.wait_for_timeout(400)
     check("Cilantro, week of July 19, on June 2, 2027: finds every feasible opening and each row's amount is what Forecast shows after planting it",
           bool(jul_got) and len(jul_want) == 9 and len(jul_got["rows"]) == 9 and sorted(r["id"] for r in jul_got["rows"]) == sorted(jul_want) and all(f["sow"] >= "2027-06-02" for f in jul_got["fits"]) and len(jul_exact) == 9 and all(x["got"] == x["want"] and x["in_row"] and x["dlg"] and x["undo"] and x["in_fc"] for x in jul_exact),
           {"want": len(jul_want), "got": jul_got and len(jul_got["rows"]), "exact": [x for x in jul_exact if not (x["got"] == x["want"] and x["in_row"] and x["dlg"] and x["undo"] and x["in_fc"])][:3], "fits": jul_got and jul_got["fits"][:3]})

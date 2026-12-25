@@ -487,7 +487,7 @@ def run_surface(context, floating):
         in_dialog = lambda: dialog.is_visible() and dialog.evaluate("sheet => sheet.contains(document.activeElement)")
         kept_behind_dialog = {}
         for shortcut in ("Delete", "Backspace"):
-            page.locator("#buildChip").click()
+            page.evaluate("LRFChanges.open()")
             focused = in_dialog()
             page.keyboard.press(shortcut)
             kept_behind_dialog[shortcut] = focused and in_dialog() and key() == before and record(sample["id"]) is not None

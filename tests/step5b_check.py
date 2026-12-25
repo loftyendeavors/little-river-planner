@@ -6,6 +6,8 @@ usage: python3 -I step5b_check.py <app-dir-or-built-site> <shots-dir> [backup.zi
 import functools, http.server, json, os, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import go
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 backup = sys.argv[3] if len(sys.argv) > 3 else None
 WIDTH = int(os.environ.get("WIDTH", "1280")); STOP = os.environ.get("STOP_AT_FAIL") == "1"
@@ -55,7 +57,7 @@ with sync_playwright() as pw:
 
     # ── the bench section as it opens: one kind of bench, nothing changed ──
     key0 = js("return A.contentKey()")
-    page.click('[data-view-btn="trays"]'); wait(700)
+    go(page, 'trays'); wait(700)
     week = js("return { charts: [...document.querySelectorAll('#bnRoom .bn-kind-day')].map(c => c.dataset.pool), reading: document.querySelector('[data-hook=\"bench-reading\"]').textContent, editor: !!$('bnEditor'), add: !!$('bnEdit') };")
     tab("setup")
     first = js("""const f = B.figures(), lines = [...document.querySelectorAll('.tr-wrap .bn .bn-pools li')].map(l => ({ pool: l.dataset.pool, state: l.dataset.state, text: l.textContent }));
@@ -181,7 +183,7 @@ with sync_playwright() as pw:
     check("undoing every step puts the benches, and the plan, back exactly as they were", back["key"] == key0 and back["shown"] == ["heated"] and back["undo"] == 0, back)
 
     # ── Tasks shows one line of the benches, and edits nothing (0.31: the section itself is in the Nursery) ──
-    page.click('[data-view-btn="sow"]'); wait(700)
+    go(page, 'sow'); wait(700)
     js("const f = B.figures(), w = f.weeks.find(x => x.pools && x.pools.heated.used > 1); LRFSowView.showWeek(w.week);"); wait(400)
     wk = js("const l = document.querySelector('.view-sow #bnLine'); return { bench: !!document.querySelector('.view-sow .bn'), button: !!document.querySelector('.view-sow #bnEdit'), editor: !!document.querySelector('.view-sow #bnEditor'), supplies: !!document.querySelector('.view-sow #bnSupplies'), line: l ? l.textContent : null, pools: l ? [...l.querySelectorAll('span[data-pool]')].map(x => x.dataset.pool) : [] };")
     named = js("const cur = T.monday(A.today()), m = LRFSowView.where().week, b = document.querySelector('.view-sow #bnLine b'); return { here: B.weekName(cur), next: B.weekName(T.add(cur, 7)), last: B.weekName(T.add(cur, -7)), far: B.weekName(T.add(cur, 21)), moved: m !== cur, head: b ? b.textContent : null, want: 'On the benches' + (m === cur ? ' ' : ', ') + B.weekName(m) };")
@@ -194,7 +196,7 @@ with sync_playwright() as pw:
     check("the line leads to the same week in the Nursery", went["view"] == "trays" and went["tab"] == "week" and went["undo"] == 0, went)
 
     # ── how a live tray is sown ──
-    page.click('[data-view-btn="trays"]'); wait(600); tab("live")
+    go(page, 'trays'); wait(600); tab("live")
     live = js("""const rows = [...document.querySelectorAll('.tr-demand tbody tr')], plan = (S.plan.liveTrayPlans || []).find(p => p.year === year), r = plan && plan.rows[1];
       return { rows: rows.length, hows: rows.map(x => (x.querySelector('.tr-how') || {}).value), row: r && r.id, crop: r && r.cropId, name: r && r.name, head: [...document.querySelectorAll('.tr-demand thead th')].map(e => e.firstChild.textContent),
         trays: T.batches(eng, E).filter(b => b.cropId === (r && r.cropId) && String(b.p.date).slice(0, 4) <= String(year)).reduce((n, b) => n + b.trays, 0), fit: document.querySelector('.tr-demand').scrollWidth <= document.querySelector('.tr-plan .tr-scroll').clientWidth + 1, stat: [...document.querySelectorAll('#trWrap .tr-stat')][2].textContent };""")
@@ -213,15 +215,15 @@ with sync_playwright() as pw:
     a, b = dict(sup0), dict(full["sup"])
     check("supplies follow: those live trays go out in 72-cell trays, where before the kind of tray was not known", b.get("tray-72", 0) > a.get("tray-72", 0) and b.get("live-unsaid", 0) < a.get("live-unsaid", 0) and (b.get("tray-72", 0) - a.get("tray-72", 0)) == (a.get("live-unsaid", 0) - b.get("live-unsaid", 0)) and a.get("open", 0) == b.get("open", 0), [a, b])
     page.screenshot(path=str(shots / "n4-live-sown.png"))
-    page.click('[data-view-btn="sow"]'); wait(600)
+    go(page, 'sow'); wait(600)
     wkline = js(f"const l = LRFSowView.figures().list.find(x => x.kind === 'live' && x.crop && x.crop.id === {json.dumps(live['crop'])}); if (!l) return null; LRFSowView.showWeek(l.week); return {{ week: l.week, unit: l.unit }};")
     wait(600)
     wktext = js(f"const rows = [...document.querySelectorAll('.tk-row[data-kind=live]')].map(r => r.textContent); return rows.filter(t => t.toLowerCase().includes({json.dumps(live['name'])}.toLowerCase()));")
     check("Tasks words that sowing in cells and seeds", wkline and wkline["unit"] == "seeds" and any("12 seeds a cell" in t and "72-cell" in t for t in wktext), [wkline, wktext[:2]])
-    page.click('[data-view-btn="seeds"]'); wait(1200)
+    go(page, 'seeds'); wait(1200)
     seedrow = js(f"const key = 'c:' + {json.dumps(live['crop'])} + '|seeds', r = document.querySelector('#sdBody tr.sd-need[data-key=' + JSON.stringify(key) + ']') || [...document.querySelectorAll('#sdBody .sd-var')].find(x => (S.plan.varieties.find(v => v.id === x.dataset.variety) || {{}}).cropId === {json.dumps(live['crop'])}); return r ? r.textContent : null;")
     check("the Seeds list counts that crop in seeds, with no weight word beside the number", seedrow is not None and "g of seed" not in seedrow, seedrow)
-    page.click('[data-view-btn="trays"]'); wait(500)
+    go(page, 'trays'); wait(500)
     page.select_option(f"{sel} .tr-how", "open"); wait(450)
     fill(f'{sel} input[aria-label$="grams of seed per tray"]', 15)
     opened = js(f"const c = S.plan.crops.find(x => x.id === {json.dumps(live['crop'])}), how = eng.liveSow(eng.crop(c.id)); return {{ how: how.how, grams: how.grams, kept: c.liveSow, g: T.batches(eng, E).filter(b => b.cropId === c.id).reduce((n, b) => n + b.seedG, 0), seeds: T.batches(eng, E).filter(b => b.cropId === c.id).reduce((n, b) => n + b.seeds, 0), cell: document.querySelector({json.dumps(sel)} + ' .tr-seed').textContent }};")
@@ -260,7 +262,7 @@ with sync_playwright() as pw:
     check("undoing clears the shelf again", js("return !(S.plan.lrfNext || {}).supplies && A.contentKey()") == key0)
 
     # ── the Seeds list is redrawn only where it changed ──
-    page.click('[data-view-btn="seeds"]'); wait(1500)
+    go(page, 'seeds'); wait(1500)
     seeds = js("""const v = S.plan.varieties.find(x => x.active !== false && !x.deleted && document.querySelector('#sdBody .sd-var[data-variety="' + x.id + '"]')), rows = [...document.querySelectorAll('#sdBody tr')];
       window.__rows = new Map(rows.map(r => [r.dataset.variety || r.dataset.crop || r.dataset.key, r])); window.__v = v.id; window.__built = LRFSeeds.drawn().builtEver;
       return { rows: rows.length, id: v.id, name: v.name, imgs: document.querySelectorAll('#sdBody img').length, foot: document.querySelector('#sdFoot').textContent, para: document.querySelector('#sdFoot').tagName };""")
@@ -281,7 +283,7 @@ with sync_playwright() as pw:
     refilled = js("const rows = [...document.querySelectorAll('#sdBody tr')]; return { n: rows.length, order: rows.map(r => r.dataset.variety || r.dataset.crop || r.dataset.key).filter(Boolean).length };")
     check("filtering the list away and back leaves it whole and in order", emptied == 0 and refilled["n"] == seeds["rows"], [emptied, refilled, seeds["rows"]])
     check("the plan is as it was found", js("return A.contentKey()") == key0 and js("return S.undo.length") == 0)
-    check("the page is light, whatever the computer says", light_only() in ("rgb(239, 241, 238)", "rgb(224, 228, 223)"), light_only())   # the look's ground, and its deeper tray under the Map and Timeline
+    check("the page is light, whatever the computer says", light_only() == "rgb(228, 235, 231)", light_only())   # the sage ground, under every page
     ctx.close()
 
     # ── a phone has the week and no benches to edit ──

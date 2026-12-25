@@ -1,7 +1,7 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — Find: one card that finds anything in the plan and takes the grower there.
  *
- * Opened by Ctrl+K (⌘K), by "/" where no box has the focus, and by the round button in the header. Type, and the views, gardens,
+ * Opened by Ctrl+K (⌘K), by "/" where no box has the focus, and by its key in the bar. Type, and the views, gardens,
  * beds, crops, varieties, plantings and suppliers that match stand in groups; ↑ and ↓ move, Enter goes, Esc closes and gives the
  * focus back to where it was. It only looks: it writes no field of the plan and adds no step to Undo. Each result is opened by a
  * function its own page already has (a view, a pick on the Map, Crop data at a crop, Seeds at a variety).
@@ -33,9 +33,11 @@
   const ALL = 40;      // the plantings of a variety or a crop named: the first 40, and the row that opens the rest
   const RECENT = 5;
   // the words a view is also found by: what a grower calls what is on it
-  const VIEWS = [['map', ['farm']], ['timeline', ['season', 'bars']], ['succession', ['runs', 'series']], ['harvest', ['harvest', 'revenue', 'picking']], ['sow', ['week', 'work', 'sowing', 'today']],
-    ['orders', ['restaurant', 'chef', 'picking', 'packing', 'delivery', 'invoices', 'quickbooks']],
-    ['trays', ['trays', 'benches', 'bench']], ['water', ['irrigation', 'fertility', 'feed']], ['climate', ['greenhouses', 'houses', 'temperature', 'humidity', 'weather']], ['seeds', ['varieties', 'lots', 'order']], ['assume', ['crops', 'days', 'yield', 'price', 'figures']]];
+  const VIEWS = [['sow', ['week', 'work', 'sowing', 'today']], ['map', ['farm']], ['timeline', ['season', 'bars']], ['succession', ['runs', 'series']], ['trays', ['trays', 'benches', 'bench']],
+    ['climate', ['greenhouses', 'houses', 'temperature', 'humidity', 'weather']], ['water', ['irrigation', 'fertility', 'feed']],
+    ['orders', ['restaurant', 'chef', 'picking', 'packing', 'delivery', 'invoices', 'quickbooks']], ['harvest', ['harvest', 'revenue', 'picking']], ['assume', ['crops', 'days', 'yield', 'price', 'figures']], ['seeds', ['varieties', 'lots', 'order']]];
+  // what two pages were called before the bar had six words (#1302): both are still found by that name
+  const WAS = { assume: 'Crop data', seeds: 'Seeds' };
   // inside another page's frame some print controls are omitted (js/sowview.js, js/harvestview.js, js/seeds.js)
   const framed = (() => {
     try {
@@ -60,13 +62,14 @@
     const tab = document.querySelector(`[data-view-btn="${id}"]`);
     return !!tab && !tab.hidden;
   }
-  /** The views as the header names them, Water and Climate only while their tabs are shown; and Openings, which is a list over the Timeline. */
+  /** The pages as the bar names them, Water and Climate only while they are switched on; and Openings, which is a list over the Timeline. */
   function views() {
     const out = [];
     for (const [id, also] of VIEWS) {
       const tab = document.querySelector(`[data-view-btn="${id}"]`);
       if (!tab || tab.hidden) continue;
-      out.push(thing('view', 'view:' + id, tab.textContent.trim(), also, { detail: tab.title || '', thumb: { glyph: true }, go: () => App.setView(id) }));
+      const name = tab.textContent.trim(), word = tab.closest('.np-word').querySelector('[data-word-btn]').textContent;
+      out.push(thing('view', 'view:' + id, WAS[id] || name, [name, word, ...also], { name, detail: tab.title || '', thumb: { glyph: true }, go: () => App.setView(id) }));
     }
     if (root.LRFOpenings) out.push(thing('view', 'view:openings', 'Openings', ['open', 'gaps', 'room'], { detail: 'Every open stretch of bed where something on your crop list fits', thumb: { glyph: true },
       go: () => { if (App.state.view !== 'timeline') App.setView('timeline'); root.LRFOpenings.open({ cropId: '' }); } }));
@@ -690,7 +693,6 @@
     const button = document.getElementById('findBtn');
     const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '');
     if (button) {
-      button.replaceChildren(lens());
       button.title = `Find  ${mac ? '⌘K' : 'Ctrl K'}`;
       button.addEventListener('click', () => { if (card && card.open) close(true); else open(); });
     }

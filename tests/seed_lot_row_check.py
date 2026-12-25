@@ -32,8 +32,8 @@ PROBE = """() => { const out = {}, page = document.documentElement.clientWidth;
     out[id] = { left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), clear: !!top && (top === el || el.contains(top) || top.contains(el)), inside: r.left >= 0 && r.right <= page }; }
   out.page = page; out.scrollW = document.documentElement.scrollWidth; return out; }"""
 def open_seeds(page):
-    if page.locator("button:has-text('Full planner')").count() and page.locator("button:has-text('Full planner')").first.is_visible():
-        page.locator("button:has-text('Full planner')").first.click(); page.wait_for_timeout(400)   # a phone opens on Today; the whole planner is one press away
+    if page.locator('[data-hook="full-planner"]').count() and page.locator('[data-hook="full-planner"]').first.is_visible():
+        page.locator('[data-hook="full-planner"]').first.click(); page.wait_for_timeout(400)   # a phone opens on Today; the whole planner is one press away
     page.evaluate("LRFApp.setView('seeds')"); page.wait_for_selector("#qlVariety", state="attached", timeout=10000); page.wait_for_timeout(500)
 def type_new(page, name):
     page.fill("#qlVendor", "Test Seed Co"); page.fill("#qlVariety", name); page.wait_for_timeout(250)
