@@ -13,9 +13,9 @@ class Cast{
  // the farm as it lies now: where the soil and every bed come from, or go back to
  far(c){const S=this.R0=c.soil;this.B.forEach((b,id)=>{const f=id=='soil'?S:c.from.get(id);b.f=f||b.f||S;b.fa=[(b.f[0]-S[0])/S[2],(b.f[1]-S[1])/S[3],b.f[2]/S[2],b.f[3]/S[3]]})}
  // where a bed is: in the soil as it lies at this moment. a: how far the opened garden stood aside
- box(b,v){const m=(A,B,t)=>A.map((x,i)=>x+(B[i]-x)*t),Z=m(this.R0,this.R1,v.p),r=m(b.fa,b.fb,v.q);return{x:Z[0]+r[0]*Z[2]+v.a,y:Z[1]+r[1]*Z[3],w:r[2]*Z[2],h:r[3]*Z[3]}}
- // where one piece of a bed is when the bed is at v
- put(b,k,[X,Y],v){const[,,W,H]=b.to,t3=(x,y,a,c)=>`translate3d(${r3(x)}px,${r3(y)}px,0) scale(${r5(a)},${r5(c)})`,lv=b.lv,T=Math.min(W,H);if(k=='w'||k=='soil'){const a=v.w/W,c=v.h/H;return t3(v.x+X*a,v.y+Y*c,a,c)}const s=lv?v.h/H:v.w/W;
+ box(b,v){const m=(A,B,t)=>A.map((x,i)=>x+(B[i]-x)*t),Z=m(this.R0,this.R1,v.p),r=m(b.fa,b.fb,v.q);return{x:Z[0]+r[0]*Z[2]+v.a,y:Z[1]+r[1]*Z[3],w:r[2]*Z[2],h:r[3]*Z[3],q:v.q}}
+ // where one piece of a bed is when the bed is at v. A tower stays round, and small on the way: the row turns like a string of beads
+ put(b,k,[X,Y],v){const[,,W,H]=b.to,t3=(x,y,a,c)=>`translate3d(${r3(x)}px,${r3(y)}px,0) scale(${r5(a)},${r5(c)})`,lv=b.lv,T=Math.min(W,H);if(k=='w'&&b.f&&Math.abs(W/H-1)<.12){const f=Math.min(b.f[2],b.f[3]),g=f+(T-f)*Math.pow(cl(v.q),2.2)*Math.max(1,v.q),d=g/T;return t3(v.x+v.w/2-g/2+X*d,v.y+v.h/2-g/2+Y*d,d,d)}if(k=='w'||k=='soil'){const a=v.w/W,c=v.h/H;return t3(v.x+X*a,v.y+Y*c,a,c)}const s=lv?v.h/H:v.w/W;
   if(k=='a')return lv?t3(v.x+X*s,v.y+Y*s,s,s):t3(v.x+X*s,v.y+v.h-(H-Y)*s,s,s);if(k=='c')return lv?t3(v.x+v.w-(W-X)*s,v.y+Y*s,s,s):t3(v.x+X*s,v.y+Y*s,s,s);
   const m=Math.max(.0005,((lv?v.w:v.h)-2*T*s)/((lv?W:H)-2*T));return lv?t3(v.x+T*s+(X-T)*m,v.y+Y*s,m,s):t3(v.x+X*s,v.y+T*s+(Y-T)*m,s,m)}
  // the names the beds carry on the farm go with them and fade on the way: the hidden pictures the light uses (glow.js), lent for the time
@@ -39,7 +39,7 @@ Object.assign(Desk.prototype,{
  castKey(g){const V=this.V,[W,H]=this.room();return[g,this.d,V.state(g).replace(V.bed||'~',''),V.ask,V.lit?[...V.lit.keys()].join()+'/'+V.show.join():'',W,H,V.dpr,TURNED[g]?1:0,(V.s*14.6).toFixed(1)].join('|')},
  // ask the painter for a garden in pieces. pri: how soon; f: what then
  castWant(g,pri,f){if(this.ph||RM||this.rowsIn(g))return;const V=this.V,k=this.castKey(g),C0=this.casts||(this.casts=new Map()),A=this.castAsk||(this.castAsk=new Map()),c=C0.get(g);if(c&&c.key==k){f&&f(c);return}const a=A.get(g);if(a&&a.k==k){f&&a.f.push(f);if(f&&ST.jobs.has(a.slot))ST.jobs.get(a.slot).pri=pri;return}
-  const[W,H]=this.room(),L=laidOf(g,W,H),F=V.castFrom(g),three=castBoxes(g,L).some(([id,q])=>{const f=F.get(id);return f&&Math.abs(f[2]/f[3]/(q[2]/q[3])-1)>.03}),n={k,f:f?[f]:[],slot:f||pri<7?'cast'+g:'castw'+pri};A.set(g,n);
+  const[W,H]=this.room(),L=laidOf(g,W,H),F=V.castFrom(g),three=castBoxes(g,L).some(([id,q])=>{const f=F.get(id);return f&&Math.abs(q[2]/q[3]-1)>.12&&Math.abs(f[2]/f[3]/(q[2]/q[3])-1)>.03}),n={k,f:f?[f]:[],slot:f||pri<7?'cast'+g:'castw'+pri};A.set(g,n);
   ST.ask(n.slot,{t:'cast',g,W,H,dpr:V.dpr,three,o:{lit:V.lit,show:V.show,not:V.not,on:null,say:V.say,ask:V.ask},D:this.d},pri,all=>{if(A.get(g)==n)A.delete(g);const N=new Cast(k,g,all),was=C0.get(g),S=this.sh;if(was&&was.state!='on'&&was.state!='off'){was.gone();C0.delete(g)}else if(was){was.old=1}
    C0.delete(g);C0.set(g,N);this.castTrim();n.f.length?n.f.forEach(f=>f(N)):N.prep(()=>{if(!S&&this.sh||N.F||this.casts.get(g)!=N)return;
    // the open garden has changed: the pieces that will carry it home are laid ready

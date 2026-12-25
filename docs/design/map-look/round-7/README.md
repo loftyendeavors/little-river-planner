@@ -1,0 +1,46 @@
+# The Map, round 7: the pill, the hover, the motion
+
+December 24, 2026. Sent to Joshua for his word. Nothing here is built into the planner. A copy of round 6 (kept 6:29 pm), which is untouched in `../round-6`; its README holds for everything not named here: the green ground, the centered farm, picture south and number north, crates as beds, arranging, the questions, What follows, the opening day.
+
+## His words
+6:29 pm: "Keep it, but motion polish hover effects pill formatting all needs more polish. Looks good but make it look great." Then: three things only, the pill first; "Polish Sunlight for pointing at a bed; take the other two ways out."
+
+| File | What it is |
+|---|---|
+| `The Map - press it.html` | The page to press, laptop and phone. One file, nothing fetched |
+| `the-map-before-and-now.webp` | The board, a number on each change |
+| the film | Sent to him, not kept here. `python3 app/film.py` makes it again |
+
+## 1. The pill (`src/look.js`, "the material"; the phone's rows wear the same from `css()`)
+- One edge made by light and shadow: body, light upper edge, soft shade below, a shadow on the soil. No outline, no white ring round the picture. On whole screen pixels.
+- The picture has one even margin (7.8 percent of the bed's thickness) at every size, photo and shade cut once with one clean edge.
+- Open is ivory, resting is bare soil, both of the same stuff as a planted bed. Rows with nothing in them are a shade lighter, not white.
+- Several varieties in a bed: each part ends round and lies over the next. In a crate bed no part ends under its word: on the farm its end moves to right after the picture or right after the word, so **shares are near, not exact, there; opened they are true.**
+- One size of letter on the whole farm, crates too: 13 on his laptop. Round 6 changed from garden to garden, 12.25 to 14.5, so most names are a little smaller now.
+
+## 2. The hover (`app/glow.js`)
+- One light for the whole farm. It leaves one bed and goes over to the next; the edge is lit on the bed itself. The name is solid from the first frame.
+- The words stand on the line of the garden names, above the bed. They cover no bed; a garden name in the way steps aside.
+- Dusk is blue-green and even. Beds of the same crop are up, a little less.
+- Picking: the bed gives under the finger; let go, the light goes out from its edge once and the dusk deepens.
+- Lift, Vine and their switch are gone.
+
+## 3. The motion (`app/cast.js`, new; every length in one place, `LEN` in `app/core.js`)
+- A garden travels as itself: soil, each bed with its picture, rows and number, then the words of each bed as it lands. A bed is in three pieces when its shape changes, so its ends stay round and its photo stays a photo. On springs: it can be turned round at any moment.
+- Towers travel one by one and stay round; a row turns like a string of beads.
+- From one garden to the next (the arrows): one goes home while the next opens out of its own place.
+- The season: a planted bed runs out of its picture, the first picking runs over it one green deeper, a cleared bed draws back into its picture. A leap that changes more than 40 beds is one soft change.
+- The phone: press, the light on the bed, the card grows out of the bed and the photo goes along; closing takes both back.
+- Only place, size and opacity move. No new control anywhere.
+
+## Tested
+- `python3 app/test.py`, on the page as sent: all good, none bad (laptop with and without movement, without the worker, two phones). New in it: solid from the first frame, its words cover no bed, no crate part ends under a word on any day, one size of letter, the season leaves nothing behind, a garden opens and closes without a trace, also turned round halfway.
+- **On his laptop** (1707 wide, 1.5, about 165 pictures a second), by script: the hand across eleven beds, none late of 259 (commit 8758178); opening and closing, none to two late, longest 23 to 29 ms, always the first picture after the press (8758178); dragging a garden, none late of 280; nine seconds of the season, 16 late of 1531, longest 36 ms (a5a4e2e). After that only the towers' way, the ripple's edge, the print and the phone's card changed.
+- **Not measured:** an iPhone.
+
+## What waits for him
+1. "Keep it", or what to change.
+2. His arrangement: "Copy my arrangement" gives one line to paste into the chat; it becomes `LAY` and `TURNED` in `src/data2.js`. Not needed to go on.
+
+## To make it again
+`python3 app/build.py`, `python3 app/test.py`, `python3 app/board.py shoot`, `python3 app/film.py test`, then without `test`.
