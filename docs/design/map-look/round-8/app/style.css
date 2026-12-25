@@ -82,7 +82,7 @@ button.tb{font:inherit;font-weight:560}@media(hover:hover){button.tb:not([aria-d
 .act .dtx{width:74px;white-space:nowrap}
 
 /* pointing at a bed: one shade, one clear place in it, a fine edge on the bed itself (app/glow.js) */
-.glo{position:absolute;inset:0;pointer-events:none}.shd8{position:absolute;will-change:transform}.ed8{position:absolute;left:0;top:0;opacity:0;will-change:opacity;box-shadow:0 0 0 2px #fffdf3,0 0 8px 2px #fff1c48c}.obs .ed8{box-shadow:0 0 0 2.5px #fffdf3,0 0 14px 4px #fff1c48c}.lf8{position:absolute;overflow:visible}.lp canvas,.rn canvas{position:absolute}
+.glo{position:absolute;inset:0;pointer-events:none}.shd8{position:absolute;will-change:transform}.ed8{position:absolute;left:0;top:0;opacity:0;will-change:opacity;box-shadow:0 0 0 2px #fffdf3,0 0 8px 2px #fff1c48c}.obs .ed8{box-shadow:0 0 0 2.5px #fffdf3,0 0 14px 4px #fff1c48c}.ln8 .ed8{box-shadow:0 0 0 1.35px #0b3527,0 0 0 3.35px #fff}.obs .ln8 .ed8{box-shadow:0 0 0 2.5px #0f3d2d,0 0 0 5px #fff}.fr8{position:absolute;left:0;top:0;visibility:hidden;background:#d6ffec5c;will-change:transform}.lf8{position:absolute;overflow:visible}.lp canvas,.rn canvas{position:absolute}
 .rns{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0;pointer-events:none;z-index:1}.rn{position:absolute;left:0;top:0;overflow:hidden;will-change:transform;pointer-events:none}.rn .rn{border-radius:inherit}
 .obs button{z-index:2}.obs>.glo{z-index:1}
 /* what the bed under the light holds: on the line of the gardens' names, in the light's own color */
