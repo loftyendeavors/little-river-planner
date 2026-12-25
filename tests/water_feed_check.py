@@ -9,7 +9,7 @@ import sys
 import threading
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pages import go, bar
+from pages import bar
 SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 
 class Quiet(http.server.SimpleHTTPRequestHandler):

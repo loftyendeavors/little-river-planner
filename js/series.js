@@ -121,7 +121,7 @@
   /** Its row in Loose ends. */
   function loose() {
     const n = App.waiting().length;
-    return n ? [{ key: 'wait', kind: 'needs', name: 'Plantings with no bed yet', detail: 'Until placed, not in the seed count, the sowing lists, the benches or the forecast', word: num(n), n, open: showWaiting }] : [];
+    return n ? [{ key: 'wait', kind: 'needs', name: 'Plantings with no bed yet', detail: 'On the Map or Timeline: not counted until placed', word: num(n), n, open: showWaiting }] : [];
   }
 
   // ───────────────────────────── sharing a bed ─────────────────────────────

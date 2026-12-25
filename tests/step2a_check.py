@@ -6,6 +6,7 @@ Everything expected is worked out in the page from the plan that is open, so the
 """
 import functools, http.server, json, os, pathlib, socketserver, sys, threading
 from playwright.sync_api import sync_playwright
+from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from pages import go
 

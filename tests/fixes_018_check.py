@@ -4,6 +4,7 @@ usage: python3 -I fixes_018_check.py <app-dir-or-offline.html> <shots-dir>
 """
 import functools, http.server, json, os, pathlib, socketserver, sys, threading
 from playwright.sync_api import sync_playwright
+from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from pages import go
 SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175

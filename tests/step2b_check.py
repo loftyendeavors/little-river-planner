@@ -123,7 +123,7 @@ with sync_playwright() as pw:
         page.click('#settleBadge')
         row = ev("(() => { const r = document.querySelector('#looseList [data-loose=\"wait\"]'), kinds = [...document.querySelectorAll('#looseList [data-loose]')]; return r ? { says: r.textContent, before: kinds.indexOf(r) < kinds.findIndex(x => !LRFPanels.looseEnds().some(l => l.key === x.dataset.loose && l.kind === 'needs')) } : null; })()")
         page.keyboard.press('Escape')
-        check('Loose ends in the header says how many are waiting, among what needs him, and that they are not counted until placed', waits(page) == 4 and bool(row) and 'no bed' in row['says'] and 'Until placed, not in the seed count' in row['says'] and row['before'] and bar(page)['whole'], row)
+        check('Loose ends in the header says how many are waiting, among what needs him, and that they are not counted until placed', waits(page) == 4 and bool(row) and 'no bed' in row['says'] and 'not counted until placed' in row['says'] and row['before'] and bar(page)['whole'], row)
         page.click('[data-hook="lib-to-place"]')
         settle()
         box = ev("({ count: (() => { const c = document.querySelector('[data-hook=\"lib-to-place-count\"]'); return c.hidden ? '' : c.textContent; })(), chosen: document.querySelector('[data-hook=\"lib-to-place\"]').getAttribute('aria-pressed'), rows: [...document.querySelectorAll('[data-hook=\"waiting-row\"]')].map(r => r.textContent), lead: (document.querySelector('[data-hook=\"waiting-lead\"]') || {}).textContent || '' })")
