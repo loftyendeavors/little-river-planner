@@ -13,7 +13,7 @@ const ZN=[['Front Field South',60],['Front Field North',55],['Glass Front',45],[
 // Stems: Monday's walk 12, 13, 12 mm (phone-layout/round-5/walk.js), over 12 is leafy (walk-round-7/rules.js). 189 to 203 ppm, June 21, half the usual step: growing/round-2/3-feed.js
 const ASK=[
  {k:'drip',t:'Water 7 zones',n:'45 to 60 min more',y:'No rain came',r:['53%','soil in Front Field South','42% by Sunday, too dry under 60%'],p:'soil, too dry under 60%',w:['Sat, July 10','6 am'],yes:'Approve all 7',z:1},
- {k:'roof',t:'Open House A vents at',n:'80°, not 78°',y:'Warmer days turn leaf to fruit',r:['13 mm','thickest stem, Monday’s walk','over 12 is too leafy'],p:'stem, over 12 is too leafy',w:['From today','nights 77°, not 75°'],pw:['From today','nights 77°']},
+ {k:'roof',t:'Open House A vents at',n:'80°, not 78°',y:'Warmer days turn leaf to fruit',r:['13 mm','middle stem, Monday’s walk','over 12 is too leafy'],p:'stem, over 12 is too leafy',w:['From today','nights 77°, not 75°'],pw:['From today','nights 77°']},
  {k:'drip',t:'Water House A',n:'30 min more',y:'91° outside on Saturday',r:['63%','soil in beds 2 to 4','57% by Friday, too dry under 60%'],p:'soil, under 60% on Friday',w:['Sat, July 10'],pw:['Sat, July 10','beds 2 to 4']},
  {k:'feed',t:'Add potassium nitrate, House B,',pt:'Add potassium in House B,',n:'1.25 lb',y:'One sap test says it is falling',r:['189 ppm','potassium in the feed','203 with it, half the usual step'],p:'in the feed, sap test falling',w:['Today’s fill','tank 2, you mix it'],pw:['Today','you mix it']}];
 // ---- laptop
