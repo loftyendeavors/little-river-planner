@@ -13,6 +13,6 @@ asyncio.run(m())
 from PIL import Image
 import numpy as np
 i=np.array(Image.open(H+'/map.png').convert('RGB')).astype(float)
-for x0,y0,x1,y1 in((764,186,904,220),(752,736,908,766),(60,817,1230,833)):
+for x0,y0,x1,y1 in((764,186,904,220),(752,736,908,766),(60,815,340,848),(345,815,500,838),(540,815,660,838),(665,815,1230,848)):
     a,b,c,d=[int(2*v) for v in(x0-12,y0-116,x1-12,y1-116)];t=np.linspace(0,1,c-a)[None,:,None];i[b:d,a:c]=i[b:d,a-6:a].mean(1,keepdims=True)*(1-t)+i[b:d,c:c+6].mean(1,keepdims=True)*t
 Image.fromarray(i.astype('uint8')).save(H+'/map.png')
