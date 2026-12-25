@@ -1176,9 +1176,9 @@
     'plantings[].growingDefaults.crop.*.value': 'number|text',
     'plantings[].growingDefaults.cropId': 'text',
     'plantings[].growingDefaults.v': 'number',
-    'plantings[].harvestMode': 'text',
-    'plantings[].harvestEnd': 'text',
-    'plantings[].hw': 'number',
+    'plantings[].harvestMode': 'text together',  // #1349: one choice with hw and harvestEnd
+    'plantings[].harvestEnd': 'text together',
+    'plantings[].hw': 'number together',
     'plantings[].id': 'text',
     'plantings[].inRow': 'number|text',
     'plantings[].liveTray': 'object whole recording',
