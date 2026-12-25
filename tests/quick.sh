@@ -116,6 +116,7 @@ node $T/diseaseweather_test.cjs $APP $PLAN | named "disease weather, backup"   #
 node $T/diseaseweather_test.cjs $APP $SHIP | named "disease weather, compact"
 TZ=Europe/Berlin node $T/diseaseweather_test.cjs $APP $PLAN | named "disease weather, backup, Berlin"
 TZ=Pacific/Auckland node $T/diseaseweather_test.cjs $APP $SHIP | named "disease weather, compact, Auckland"
+node $T/cropclock_test.cjs $REPO | named "crop clock"   # #351: shadow-mode crop clock thermal and photothermal rules (js/cropclock.js)
 node $T/climatesay_test.cjs $APP | named "climate headline"   # the sentence at the head of Climate: what leads, and nothing said that is not known
 node $T/housecontrols_test.cjs | named "house controls"   # #505: what comes on when, the heat that stays in Auto, closing up for wind, suggestions and steering
 node $T/water_feed_test.cjs | named "water and feed"
