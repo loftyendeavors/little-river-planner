@@ -116,8 +116,9 @@ Every kept page has one issue a builder can work from. The drawings are on the b
 | #1306, step 1 | A house's own page (April 2) | nothing | No |
 | #1377 | Watering clocks | Skip and other minutes: #695 | No: the clocks are off to March 15 |
 | #1376 | Autopilot | worth it after #702 and #1014; sending: #695 | No |
+| #1386 | The chef's phone, on its own branch | not #1302; December 26 over | No: its time by March 1, the rest by April |
 | #1308 | Orders, Inventory, Invoices | December 26 over | No: first orders about April 19 |
-| #1318 | Delivery days | #1308 step 1, and the chef's page sending its time; over today's Orders if #1308 isn't in by March 1 | No |
+| #1318 | Delivery days | #1308 step 1, and the chef's page sending its time (#1386 step 2); over today's Orders if #1308 isn't in by March 1 | No |
 | #1299, then #1304 | Today; putting off a job | nothing; #1304 on #1299 step 1 | No: not in his first week of sowing |
 | #1379 | Harvest sheet | the Map | No |
 | #1303 | Timeline | #1374 | No |
@@ -130,7 +131,7 @@ Every kept page has one issue a builder can work from. The drawings are on the b
 | #1298 | Saving itself, settings, sign-in, no signal | steps 1 to 4 have no new screen | No: his plan stays on today's saving |
 | #1382 | Leaving a part of the farm out | shares its page with #1298 | No |
 | #1322 | Towers and crates | the Map; step 1 on nothing | No |
-| #1383 | A new farm's crop library | #1340, figures for about 100 crops | No |
+| #1383 | A new farm's crop library; the rest of its walk is #1161 to #1163 | #1340, figures for about 100 crops | No |
 | #1384 | Seed packets by photo | #1261, his 20 photos, #1092 | No |
 
 **Work in them that has no screen** goes to Antigravity as its own issue when its page is next: #1374 and #1375 are filed.
@@ -145,7 +146,7 @@ Part of "Done when" on every issue above.
 2. **Pictures of the built page beside the drawing** on the pull request, at 1707 by 842 and 390 by 844, at rest and pressed, with every difference listed. From his plan, read only, where the drawing is of his plan; else the made-up farm. They are sent to him; only #1373 waits for his answer before it merges.
 3. **Also looked at** 1280 and 3440 wide. Below 1400 a whole thing leaves, nothing is squeezed; from 2400 what was one press away stands open.
 4. **Nothing is lost.** Before building, list on the issue what today's page shows and does; each has a place or is asked about.
-5. **A part of the farm that is off** (`js/features.js`) takes its page, rows and words with it, and leaves no hole.
+5. **A part of the farm that is off** (`js/features.js`) takes its page, rows and words with it, and leaves no hole. An empty page says why in one sentence and has one green key (`docs/design/shell/corners-1/corners-2-empty.png`, kept December 24).
 6. **One solid green key a screen.** No key that leads nowhere: what can't be kept yet isn't shown.
 7. Keys 48 high, 56 for the main key on the phone. A suggestion is as easy to refuse as to take.
 8. The words and figures in a drawing marked as examples are never built in.
