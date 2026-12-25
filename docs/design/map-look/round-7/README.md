@@ -1,6 +1,6 @@
 # The Map, round 7: the pill, the hover, the motion
 
-December 24, 2026. Sent to Joshua for his word. Nothing here is built into the planner. A copy of round 6 (kept 6:29 pm), which is untouched in `../round-6`; its README holds for everything not named here: the green ground, the centered farm, picture south and number north, crates as beds, arranging, the questions, What follows, the opening day.
+December 24, 2026. **His word, 8:16 pm:** "looks very cool, the glow can be made slightly more subtle but love"; 8:17 pm: "i love it overall, beacause of the color it look a little summer camp / national foresty can we modernize it a bit color wise?" So the pill, the hover and the motion stand, the glow a little softer; color and ground are round 8. Nothing here is built into the planner. A copy of round 6 (kept 6:29 pm), which is untouched in `../round-6`; its README holds for everything not named here: the green ground, the centered farm, picture south and number north, crates as beds, arranging, the questions, What follows, the opening day.
 
 ## His words
 6:29 pm: "Keep it, but motion polish hover effects pill formatting all needs more polish. Looks good but make it look great." Then: three things only, the pill first; "Polish Sunlight for pointing at a bed; take the other two ways out."
@@ -38,9 +38,23 @@ December 24, 2026. Sent to Joshua for his word. Nothing here is built into the p
 - **On his laptop** (1707 wide, 1.5, about 165 pictures a second), by script: the hand across eleven beds, none late of 259 (commit 8758178); opening and closing, none to two late, longest 23 to 29 ms, always the first picture after the press (8758178); dragging a garden, none late of 280; nine seconds of the season, 16 late of 1531, longest 36 ms (a5a4e2e). After that only the towers' way, the ripple's edge, the print and the phone's card changed.
 - **Not measured:** an iPhone.
 
-## What waits for him
-1. "Keep it", or what to change.
-2. His arrangement: "Copy my arrangement" gives one line to paste into the chat; it becomes `LAY` and `TURNED` in `src/data2.js`. Not needed to go on.
+## Why it looks like a summer camp: the colors, measured
+Read from the page at 1707 wide, July 23. 67 percent of the Map is one forest green, 19 percent tan or cream: a park sign's two colors.
+
+| | Color | Hue | Strength |
+|---|---|---|---|
+| Ground | `#318455` | 155 | .109 |
+| Beds growing, being picked | `#c6e5cc`, `#97c9a4` | 151, 153 | .047, .074 |
+| Soil | `#c6af8b` | 79 | .056 |
+| Open, round 6 then 7 | `#f1f3ee`, `#f4f0e5` | 124, 90 | .007, .015 |
+| Resting, round 6 then 7 | `#e5d9c2`, `#ddcca9` | 84, 85 | .033, .050 |
+| The page round the Map | `#e4ebe7` | 161 | .009 |
+
+- The ground has the hue of the crops, so green means both "lawn" and "growing".
+- Round 7 made it warmer: open went from white to cream, resting nearer to tan. `DESIGN.md` says of the page "daylight grey, never cream", and gives soil as `#e4ddd1`, far less orange than this one.
+
+## Still his to give
+His arrangement: "Copy my arrangement" gives one line to paste into the chat; it becomes `LAY` and `TURNED` in `src/data2.js`. Not needed to go on.
 
 ## To make it again
 `python3 app/build.py`, `python3 app/test.py`, `python3 app/board.py shoot`, `python3 app/film.py test`, then without `test`.
