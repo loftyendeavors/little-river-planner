@@ -530,7 +530,7 @@ body[data-view="timeline"] .view-timeline { display: grid; grid-template-rows: a
 .tl-head { position: sticky; top: 0; z-index: 6; display: flex; background: var(--surface); border-bottom: 1px solid var(--line); height: 26px; }
 .tl-corner { position: sticky; left: 0; z-index: 7; width: 148px; flex: none; background: var(--surface); border-right: 1px solid var(--line); font: 500 var(--type-11) var(--body); font-variant-numeric: tabular-nums; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); display: flex; align-items: center; padding-left: 10px; }
 .tl-months { position: relative; height: 100%; flex: none; cursor: pointer; }
-.tl-month { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--line); font: 600 var(--type-11) var(--body); font-variant-numeric: tabular-nums; text-transform: uppercase; color: var(--ink-2); padding: 5px 0 0 6px; }
+.tl-month { position: absolute; top: 0; bottom: 0; font: 600 var(--type-11) var(--body); font-variant-numeric: tabular-nums; text-transform: uppercase; color: var(--ink-2); padding: 5px 0 0 6px; }
 .tl-group { position: relative; background: var(--paper); border-bottom: 1px solid var(--line); }
 .tl-group-name { position: sticky; left: 0; border: 0; background: none; padding: 5px 10px; font: 700 var(--type-13) var(--display); font-stretch: 80%; text-transform: uppercase; letter-spacing: 0.05em; display: flex; gap: 8px; align-items: baseline; }
 .tl-group-name small { font: 500 var(--type-11) var(--body); font-variant-numeric: tabular-nums; color: var(--muted); text-transform: none; letter-spacing: 0; }
@@ -1552,6 +1552,8 @@ table.hv { border-collapse: separate; border-spacing: 0; font-variant-numeric: t
 .hv tr.hv-sum .hv-total, .hv tfoot .hv-total { background: var(--surface); }
 .hv tfoot td { position: sticky; bottom: 0; z-index: 3; border-top: 1px solid var(--line); border-bottom: 0; height: 32px; }
 .hv tfoot .hv-name, .hv tfoot .hv-total { z-index: 4; }
+/* week by week, every other month's columns: a filled cell keeps its own shade on white, the rest stand on the band */
+.hv th.band, .hv td.band:not(.hv-c), .hv td.hv-c.band.zero, .hv tr.hv-sum td.band { background-image: linear-gradient(var(--month-band), var(--month-band)); }
 .hv-note { color: var(--muted); font-size: var(--type-13); margin-top: 12px; max-width: 110ch; }
 .hv-note.warn { color: var(--warn); }
 .hv-empty { padding: 30px; color: var(--ink-2); }
@@ -1789,7 +1791,14 @@ body.print-landscape #printSheet { page: crewland; }
 .tl-inner[data-tier="days"] .tk.mon { color: var(--ink); font-weight: 700; }
 .tl-grid { top: 40px; left: 148px; width: calc(var(--ppd) * var(--days) * 1px); }
 .tl-grid i { left: calc(var(--a) * var(--ppd) * 1px); }
-.tl-inner:not([data-tier="months"]) .g-month { border-left-color: var(--line); }
+/* every other month on a soft band (js/timeline.js makes --bands): behind the bars and the figures, through open ground */
+.tl-scale { background: var(--bands); }
+#tlBody :is(.tl-row, .tl-group, .tl-section) { background-image: var(--bands); background-repeat: no-repeat; background-position: 148px 0; background-size: calc(var(--ppd) * var(--days) * 1px) 100%; }
+#tlBody .tl-row.tl-wait { background-image: var(--bands), repeating-linear-gradient(135deg, color-mix(in srgb, var(--flag) 8%, transparent) 0 6px, transparent 6px 12px); background-repeat: no-repeat, repeat; background-position: 148px 0, 0 0; background-size: calc(var(--ppd) * var(--days) * 1px) 100%, auto; }
+#tlBody .tl-bar { background-color: var(--surface); }   /* a pale bar stands on white, not on the band */
+/* small words that can stand on the band are a shade darker, to keep 4.5:1 */
+#tlBody .tl-group-name small { color: var(--ink-2); }
+#tlBody .tl-open:not(.sel) { color: color-mix(in srgb, var(--good) 85%, var(--ink)); }
 .tk-m, .g-m { position: absolute; top: 0; bottom: 0; left: calc(var(--a) * var(--ppd) * 1px); width: calc(var(--n) * var(--ppd) * 1px); content-visibility: auto; }
 .tl-grid .g-day { border-left-color: color-mix(in srgb, var(--line-soft) 55%, transparent); }
 .tl-group, .tl-section { width: calc(148px + var(--ppd) * var(--days) * 1px); min-width: 100%; }
@@ -3777,6 +3786,7 @@ select.cc-in { width: auto; max-width: 16ch; cursor: pointer; }
 @media screen {
 /* ── 1. the tokens: three things to turn (ground, ink, flag), the rest follows ── */
 :root {
+  --month-band: rgba(19, 50, 35, 0.055);        /* every other month on Timeline and Forecast */
   --look-ground: #eff1ee;                       /* the page: daylight grey, a breath of green, never cream */
   --look-ground-deep: #e0e4df;                  /* the tray under the map's sheet */
   --look-ink: #13241c;                          /* pine black: kept */
@@ -4318,7 +4328,7 @@ body[data-view="map"]:has(#map:not(.on-photo)) { background: #c3d7c3; }
 .tl-row:hover > .tl-label { background: color-mix(in srgb, var(--ink) 4%, var(--surface)); }
 .tl-bar { border-radius: 5px; }
 .tl-open { border-width: 1px; border-radius: 6px; }
-.tl-month { text-transform: none; color: var(--ink); font-weight: 650; border-left-color: var(--line-soft); }
+.tl-month { text-transform: none; color: var(--ink); font-weight: 650; }
 .tl-head { box-shadow: 0 1px 0 var(--line); }
 
 /* ── 11.6 the Map's parts ── */

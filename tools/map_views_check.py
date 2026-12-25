@@ -176,6 +176,90 @@ def run(page, width):
         js('LRFApp.undo()')
     page.wait_for_timeout(400)
     check(tag + 'four changes were four steps, and undoing them gives back every bed, garden and planting as it was', n == 4 and js('V.records()') == records0 and js('V.digest()') == before['digest'] and sorted(js('V.beds()')) == sorted(beds0) and sorted(js('V.gardens()')) == sorted(gardens0), {'steps': n, 'records': js('V.records()') == records0, 'digest': js('V.digest()') == before['digest']})
+
+    # ── #1236: returning to Map keeps zoom, pan and picked bed; editing on Timeline updates Map immediately ──
+    map_keep = js("""async () => {
+      const b0 = V.soil()[0];
+      if (!b0) return null;
+      LRFApp.setView('map');
+      LRFMap.fitGarden(b0.gardenId);
+      LRFApp.select({ type: 'bed', id: b0.id });
+      await new Promise(r => setTimeout(r, 250));
+      const v0 = LRFMap.view(), sel0 = LRFApp.state.sel;
+      LRFApp.setView('assume');
+      await new Promise(r => setTimeout(r, 200));
+      LRFApp.setView('map');
+      await new Promise(r => setTimeout(r, 250));
+      const v1 = LRFMap.view(), sel1 = LRFApp.state.sel;
+      const lit = !!document.querySelector('#mapBeds > g.sel[data-bed="' + CSS.escape(b0.id) + '"]');
+      LRFApp.select(null);
+      LRFMap.fitFarm();
+      return { id: b0.id, v0, v1, sel0, sel1, lit };
+    }""")
+    check(tag + 'Map: returning from another page keeps zoom, pan and picked bed (#1236)',
+          bool(map_keep) and map_keep['lit']
+          and map_keep['sel1'] is not None and map_keep['sel1'].get('id') == map_keep['id']
+          and abs(map_keep['v1']['x'] - map_keep['v0']['x']) < 1
+          and abs(map_keep['v1']['y'] - map_keep['v0']['y']) < 1
+          and abs(map_keep['v1']['z'] - map_keep['v0']['z']) < 1e-4,
+          map_keep)
+
+    map_fresh = js("""async () => {
+      const A = LRFApp, E = LRFEngine, eng = A.state.engine;
+      const origDate = new Date(A.state.date), origSeason = LRFMap.wholeSeason();
+      LRFMap.wholeSeason(false);
+      let cand = null;
+      for (const p of A.state.plan.plantings) {
+        const b = eng.bedOf(p.bedId);
+        if (!b || !eng.isSoilBed(b) || !LRFMap.shapeOf(b.id)) continue;
+        const r = eng.calc(p);
+        if (!r || !E.validDate(r.field)) continue;
+        const from = eng.occupancyFrom(p, r), through = eng.occupancyThrough(p, r);
+        for (const shift of [75, -75, 45, -45]) {
+          const d = E.addDays(r.field, shift);
+          if (d.getFullYear() !== A.planYear()) continue;
+          const prev = A.preview({ plantingId: p.id }, { bedId: p.bedId, date: d });
+          if (!prev || prev.state !== 'ok') continue;
+          const moved = eng.calc({ ...p, date: E.d2s(d) });
+          if (!moved) continue;
+          const mFrom = eng.occupancyFrom({ ...p, date: E.d2s(d) }, moved);
+          const mThrough = eng.occupancyThrough({ ...p, date: E.d2s(d) }, moved);
+          if (r.field >= mFrom && r.field <= mThrough) continue;
+          cand = { id: p.id, field: r.field, next: E.d2s(d) };
+          break;
+        }
+        if (cand) break;
+      }
+      if (!cand) { LRFMap.wholeSeason(origSeason); return null; }
+      const drawn = () => !!document.querySelector('#mapBeds [data-planting="' + CSS.escape(cand.id) + '"]');
+      A.setDate(cand.field);
+      A.setView('map');
+      await new Promise(r => setTimeout(r, 250));
+      const beforeDrawn = drawn();
+      A.setView('timeline');
+      await new Promise(r => setTimeout(r, 250));
+      const movedOk = A.updatePlanting(cand.id, { date: cand.next }, 'freshness move');
+      await new Promise(r => setTimeout(r, 200));
+      A.setView('map');
+      await new Promise(r => setTimeout(r, 250));
+      const afterMove = drawn();
+      A.setView('timeline');
+      await new Promise(r => setTimeout(r, 200));
+      if (movedOk) A.undo({ quiet: true });
+      await new Promise(r => setTimeout(r, 200));
+      A.setView('map');
+      await new Promise(r => setTimeout(r, 250));
+      const afterUndo = drawn();
+      A.setDate(origDate);
+      LRFMap.wholeSeason(origSeason);
+      await new Promise(r => setTimeout(r, 200));
+      return { id: cand.id, movedOk, beforeDrawn, afterMove, afterUndo };
+    }""")
+    check(tag + 'Map: moving a planting on the Timeline updates the Map when opened, and Undo restores it (#1236)',
+          bool(map_fresh) and map_fresh['movedOk'] and map_fresh['beforeDrawn']
+          and not map_fresh['afterMove'] and map_fresh['afterUndo'],
+          map_fresh)
+
     check(tag + 'no error on the page', not errors, errors[:3])
 
 
