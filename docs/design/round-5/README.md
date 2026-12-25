@@ -1,5 +1,5 @@
 # Round 5: five pages drawn again, and three small mends (December 25, 2026)
-Chat: "Design: Five pages to draw again". It answers review book 4 (`../review-book-4/answers.md`). Drawings only; nothing is built. **His word, December 25, 1:34 pm: "all looks good, i can start a second chat for lean and lower".** Four pages and the three mends are kept; Leaned and lowered goes on in a chat of its own. What he saw before stands untouched in `../round-4`.
+Chat: "Design: Five pages to draw again". It answers review book 4 (`../review-book-4/answers.md`). Drawings only; nothing is built. **His word, December 25, 1:34 pm: "all looks good, i can start a second chat for lean and lower".** Four pages are kept, and the mends of Inventory, Successions and Timeline; Leaned and lowered goes on in a chat of its own. What he saw before stands untouched in `../round-4`.
 
 Each folder has its source, a `shoot` file that draws it, and `first.webp` (`first-phone.webp`): the version he had just seen, over the new one. Full size pictures (`.png`) are not kept here. `python3 beside.py <folder> "<name>" before` makes the board.
 
@@ -10,7 +10,7 @@ Each folder has its source, a `shoot` file that draws it, and `first.webp` (`fir
 | Watering clocks | `clocks` | "Still need more clarity and visual logic" | Did it run, water now, the days to come. One scale for every bar, 60 min at its end. Every key has a word. No dashed box | **kept** |
 | Which bed | `which-bed` | "There's a better way to handle this, figure it out" | No page of its own. On the Map's beds, in the garden the walk is in. Laptop: pointing shows the bed's three parts, one press marks. Phone: press the bed, then the part | **kept** |
 | Leaned and lowered | `leaned-and-lowered` | "Red fruit only, still a bit cheesy" | No made plants. Eight rows with the days since, one press a row. One small photograph, red tomatoes | not kept yet, its own chat |
-| Harvest, part of a bed | `harvest` | "The partial bed pill connector is awkward" | No handle across the rows; each row says its own feet | **kept** |
+| Harvest, part of a bed | none | "The partial bed pill connector is awkward"; then, 1:39 pm, on the drawing without it: "you can actually return the shared bed pills from harvest and inventory" | Nothing. The white handle across the rows picked together stays, laptop and phone. **The drawing to build is `../round-4/harvest-laptop`** | **kept as in round 4** |
 | Inventory | `inventory` | Inventory's bars: "Bring them back" | The bars are back | **kept** |
 | Successions, Timeline | `successions`, `timeline` | "Of the crops that fill a gap, the one that earns most first: Yes" | Kale $864, carrots $209, bush beans $108 | **kept** |
 
