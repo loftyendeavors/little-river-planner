@@ -291,6 +291,7 @@ Sync works from the planner's web address, in any current browser. The single of
 | `index.html`, `css/`, `js/` | The app. Plain scripts, no build step needed to run. |
 | `css/parts.css`, `js/parts.js` | The bar over every page, and the shared parts every page of the new look is made from (`DESIGN.md`). `css/app.css` holds the pages not built again yet. |
 | `js/phonebar.js` | A phone's bar at the foot, the page More, and the line where trouble with saving stands. |
+| `js/awake.js` | The dot nobody sees that keeps the screen from dozing, so that the first touch after a rest answers at once. |
 | `js/engine.js` | Planning calculations. |
 | `js/rails.js` | The rules that keep two plantings out of the same ground. |
 | `js/map.js` | The farm map: every space drawn where it lies, what stands in it on the planning date or through the season, dropping and moving plantings, and the view. |
