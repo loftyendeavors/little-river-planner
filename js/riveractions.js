@@ -1034,7 +1034,7 @@ window.LRFRiverActions = (() => {
     if (what !== 'length' && (!Number.isInteger(n) || n < 1 || n > (what === 'dtm' ? 730 : 400)))
       return held('Check the number of days in the planting card.');
     const edit = LRFPanels.edit;
-    const [change, label] = what === 'length' ? edit.length(eng, p, n) : what === 'dtm' ? edit.dtm(p, n) : edit.hw(n);
+    const [change, label] = what === 'length' ? edit.length(eng, p, n) : what === 'dtm' ? edit.dtm(p, n) : edit.picked(eng, p, n);
     const read = x => (what === 'length' ? x.len : what === 'dtm' ? x.c.dtm : x.harvestDays);
     const after = { ...p, ...change };
     for (const k of Object.keys(change)) if (change[k] === null) delete after[k];
