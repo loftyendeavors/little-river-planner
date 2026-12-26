@@ -365,7 +365,8 @@ with sync_playwright() as pw:
     check("the header keeps to one row at 1280 with Water and Climate both on", row["whole"] and row["beside"] == ["Climate", "Water"], row)
     page.screenshot(path=str(shots / "overview-1280.png"))
     check("a house opens", page.evaluate(PRESS, "House A") and wait(page, "Temperature, yesterday to tomorrow"), None)
-    wait(page, "Gas")
+    wait(page, "Low last night")   # the night and the gas each come with an answer of their own
+    wait(page, "days with readings")
     text = page.evaluate(TEXT)
     check("the open house says last night, and the days the service has no reading for are not counted as nought", "Low last night 44°F" in text and "$18 over the 3 days with readings" in text and "at 1.5 therms an hour" in text, text[:2500])
     page.screenshot(path=str(shots / "house-1280.png"))
