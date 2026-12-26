@@ -192,4 +192,7 @@
 .full-here > .np-bar .np-back { display: flex; font-weight: 600; }
 /* and nothing in it is saved, so nothing is said of saving, on a phone either */
 .practice .np-said { display: none; }
-@media print { .np-bar, .np-foot, .np-line, .np-more { display: none !important; } }
+/* the dot that keeps the screen from dozing (js/awake.js): nobody sees it. On a phone it lies on the white bar at the foot */
+.np-awake { position: fixed; right: 1px; bottom: 2px; z-index: 200; width: 2px; height: 2px; background: var(--np-sage); pointer-events: none; }
+.phone > .np-awake { background: #fff; }
+@media print { .np-bar, .np-foot, .np-line, .np-more, .np-awake { display: none !important; } }
