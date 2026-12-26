@@ -128,7 +128,8 @@ def run(pw):
       hook('lib-done').click(); await sleep(250);
       const after = { armed: S.armed, done: drawn(hook('lib-done')), hint: hook('lib-hint').textContent };
       A.arm({ cropId: c.id }); await sleep(150); A.setView('map'); await sleep(400);
-      return { before, armed, after, away: S.armed };""")
+      const away = S.armed; A.setView('timeline'); await sleep(400);
+      return { before, armed, after, away };""")
     check("with no crop carried the library's foot has no Done", lib["before"]["done"] is False and bool(lib["before"]["hint"]), lib)
     check("while a crop is carried on the Timeline, Done stands at the foot of the library", lib["armed"]["done"] is True and lib["armed"]["text"] == "Done" and "Esc" not in lib["armed"]["hint"], lib)
     check("Done puts the crop down, and goes", lib["after"]["armed"] is None and lib["after"]["done"] is False and lib["after"]["hint"] == lib["before"]["hint"], lib)
@@ -269,7 +270,7 @@ def run(pw):
     stale = js("""const out = {};
       const countPlantings = () => S.plan.plantings.length;
       const lotsCount = () => ((A.inventoryNow() && A.inventoryNow().lots) || []).length;
-      // 14a: Seeds adds a lot (9 s toast with Undo), then Map plants into an open bed (answered on the card)
+      // 14a: Seeds adds a lot (9 s toast with Undo), then a crop is planted in an open bed on the Timeline (answered on the card)
       A.select(null); A.setView('seeds'); await sleep(500); hush();
       const v0 = S.plan.varieties.find(v => v.active !== false && !v.deleted);
       const beforeP = countPlantings(), beforeL = lotsCount(), baseUndo = S.undo.length;
@@ -278,8 +279,8 @@ def run(pw):
       await sleep(100);
       const staleToastBtn = document.querySelector('#toast [data-hook="toast-action"]');
       const hadSeedToast = !!staleToastBtn && document.getElementById('toast').classList.contains('show');
-      // find a soil bed and open date where a crop fits on the Map
-      A.setView('map'); await sleep(400);
+      // find a soil bed and open date where a crop fits
+      A.setView('timeline'); await sleep(400);
       let placed = false, plantedId = null;
       for (const b of S.plan.beds) {
         if (b.active === false || !eng().isSoilBed(b)) continue;
@@ -310,7 +311,7 @@ def run(pw):
       await sleep(200);
       if (cardBtn) cardBtn.click();
       await sleep(200);
-      A.setView('map'); await sleep(350);
+      A.setView('timeline'); await sleep(350);
       const cardAfterLot2 = { drawn: drawn(hook('card-said')), undo: drawn(hook('card-undo')) };
       out.cardStale = { addedLot2: !!addedLot2, cardAfterLot2, lots: lotsCount() - beforeL, plantingStays: !!plantedId && !!eng().planting(plantedId) };
       // 14c: multi-button (14 s) toast closes and its stale Undo does nothing once a newer step is committed
@@ -332,7 +333,7 @@ def run(pw):
     sp = stale.get("seedAndPlant") or {}
     cs = stale.get("cardStale") or {}
     mu = stale.get("multi") or {}
-    check("a seed toast with Undo closes as soon as a newer planting is committed on the Map, and pressing its stale Undo leaves the planting in the bed (#483)",
+    check("a seed toast with Undo closes as soon as a newer planting is committed on the Timeline, and pressing its stale Undo leaves the planting in the bed (#483)",
           sp.get("addedLot") and sp.get("hadSeedToast") and sp.get("placed")
           and not sp.get("toastAfterPlant", {}).get("show") and sp.get("toastAfterPlant", {}).get("acts") == []
           and sp.get("plantingStays") and sp.get("plantings") == 1 and sp.get("lots") == 1, sp)

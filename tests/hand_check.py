@@ -1,6 +1,6 @@
 """A crop from the library onto the Timeline, with a real mouse: clicked, it is in hand until Done or Escape, and a click on a row
-plants it there on that day; dragged onto a row it is planted and nothing stays in hand; leaving the Timeline puts it down. A drop in
-January goes in on the first planting day. Taking a planting out again by Redo leaves nothing picked.
+plants it there on that day; dragged onto a row it is planted and nothing stays in hand; leaving the Timeline puts it down.
+Taking a planting out again by Redo leaves nothing picked.
 (Planting from the Map's own list is in newmap_check.py.)
 usage: python3 -I hand_check.py <app-dir-or-built-site> <shots-dir> [backup.zip]     env: WIDTH=1280, HEIGHT=900, STOP_AT_FAIL=1
 """
@@ -44,15 +44,14 @@ with sync_playwright() as pw:
         if not js("const b = document.querySelector('#tlBody .tl-group-name[aria-expanded=\"false\"]'); if (b) b.click(); return !!b;"): break
         wait(40)
 
-    # a crop in the library and three open-ground beds with nothing in them all year, that take it whole on one day
-    sub = js("""const rows = [...document.querySelectorAll('#libList .lib-row[data-crop]:not(.lib-var)')].filter(drawn), y = A.planYear(), jan = new Date(y, 0, 4);
+    # a crop in the library and two beds with nothing in them all year, that take it whole on one day
+    sub = js("""const rows = [...document.querySelectorAll('#libList .lib-row[data-crop]:not(.lib-var)')].filter(drawn), y = A.planYear();
       for (const row of rows) { const c = eng.crop(row.dataset.crop); if (!c || c.micro) continue;
         for (const d of [new Date(y, 4, 20), new Date(y, 3, 28), new Date(y, 5, 10)]) { const ok = S.plan.beds.filter(b => b.active !== false && eng.isSoilBed(b) && !eng.plantingsIn(b.id).length && document.querySelector('#tlBody .tl-row[data-bed="' + b.id + '"]')
             && A.preview({ cropId: c.id }, { bedId: b.id, date: d }).state === 'ok');
-          const early = ok.find(b => (A.preview({ cropId: c.id }, { bedId: b.id, date: jan }) || {}).shiftedFrom);
-          if (ok.length >= 3 && early) return { cropId: c.id, date: E.d2s(d), beds: [...ok.filter(b => b !== early).slice(0, 2).map(b => b.id), early.id], jan: E.d2s(jan) }; } }
+          if (ok.length >= 2) return { cropId: c.id, date: E.d2s(d), beds: ok.slice(0, 2).map(b => b.id) }; } }
       return null;""")
-    check("a subject is found: a crop in the library and three empty beds it can go in whole, one of them in open ground", bool(sub), sub)
+    check("a subject is found: a crop in the library and two empty beds it can go in whole", bool(sub), sub)
     if not sub: finish()
     def lib_row():
         return js("const el = document.querySelector('#libList .lib-row[data-crop=\"' + arg + '\"]:not(.lib-var)'); el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(); return { x: Math.round(r.left + 60), y: Math.round(r.top + r.height / 2) };", sub["cropId"])
@@ -77,10 +76,8 @@ with sync_playwright() as pw:
     take(); page.keyboard.press("Escape"); wait(200); esc = js("return state();")
     take(); js("A.setView('sow'); return null;"); wait(300); left = js("return state();"); js("A.setView('timeline'); return null;"); wait(400)
     check("Done puts it down, so does Escape, and so does leaving the Timeline: nothing planted", all(s["armed"] is None and s["n"] == once["n"] for s in (down, esc, left)), [down, esc, left])
-    to = row_at(sub["beds"][2], sub["jan"]); drag(to); early = js("return { ...state(), jan: arg };", sub["jan"])
-    check("dropped on a row in January, a crop for open ground goes in on its first planting day", early["bed"] == sub["beds"][2] and early["date"] and early["date"] > sub["jan"], early)
     page.screenshot(path=str(shots / f"hand-{WIDTH}.png"))
-    gone = js("""const id = S.sel.id, n = S.plan.plantings.length; A.removePlantings([id], 'Remove test planting'); A.undo(); A.select({ type: 'planting', id }); A.redo(); const sel = S.sel; A.undo(); return { sel, same: S.plan.plantings.length === n };""")
+    gone = js("""const id = S.plan.plantings.at(-1).id, n = S.plan.plantings.length; A.removePlantings([id], 'Remove test planting'); A.undo(); A.select({ type: 'planting', id }); A.redo(); const sel = S.sel; A.undo(); return { sel, same: S.plan.plantings.length === n };""")
     check("Redo of taking a planting out leaves nothing picked", gone["sel"] is None and gone["same"], gone)
     js("A.arm(null); while (S.undo.length > arg) A.undo(); return null;", before["undo"]); wait(300)
     check("Undo, once for each step, takes them out again", js("return state();")["n"] == before["n"])

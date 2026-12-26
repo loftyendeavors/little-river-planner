@@ -670,8 +670,9 @@ with sync_playwright() as pw:
           foc.get("id") == "suTo" and foc.get("want") == "42" and typed_to.get("to") == "2027-10-15" and typed_to.get("D_to") == "2027-10-15" and outside.get("kept"),
           {"focus": foc, "typed": typed_to, "outside": outside})
     # #613: Ctrl+Z clears the green Added line, a later change of something else leaves it, and Edit remaining plantings is off with none remaining
-    js("A.setDate(new Date(year, 0, 1)); return null;")   # a new run starts from the planning date, which the pages visited above have moved
-    js("void A.openAhead({ mode: 'succession', cropId: arg.crop }); return 1;", sub); wait(500)
+    def new613():   # the subject's own run, whatever the planning date has become on the pages visited above
+        js("void A.openAhead({ mode: 'succession', cropId: arg.crop }); D.by = 'amount'; D.want = String(arg.want); D.datesFor = 'picking'; D.gardenId = arg.garden; D.then = arg.then; D.from = year + '-08-02'; D.to = year + '-09-30'; SU.render(); return 1;", sub); wait(500)
+    new613()
     added613 = js("""const btn = q('succ-add');
       if (!btn || btn.disabled) return null;
       const before = St.plan.plantings.length, u0 = St.undo.length;
@@ -681,7 +682,7 @@ with sync_playwright() as pw:
     page.keyboard.press("Control+z"); wait(300)
     undone613 = js("""return { count: St.plan.plantings.length, answer: !!q('succ-answer') };""")
     # Redo does not have to bring the line back, and a fresh run followed by another change keeps the line without Undo
-    js("void A.openAhead({ mode: 'succession', cropId: arg.crop }); return 1;", sub); wait(500)
+    new613()
     later613 = js("""const btn = q('succ-add');
       if (!btn || btn.disabled) return null;
       btn.click();
