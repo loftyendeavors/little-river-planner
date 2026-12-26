@@ -263,7 +263,7 @@
       const put = st.done ? null : delayOf(p, st.kind), own = d2s(st.planned);
       // a job that moved its planting stands on the new day already; one that moves nothing is listed on the day chosen, for as long as the plan's own day is where it was
       if (put && own === put.to) st.delayedFrom = put.from;
-      // a late hardening moves potting up's own day too where the sowing was never recorded: what he put off stays put off (#782)
+      // a late hardening moves potting up's own day too where the sowing was never recorded: what was put off stays put off (#782)
       else if (put && !MOVES.includes(st.kind) && (put.own === own || (st.kind === 'potup' && !done(p, 'sow') && put.own === d2s(addDays(st.planned, -pushShift(stack, 'harden')))))) { st.planned = s2d(put.to); st.delayedFrom = put.from; }
       st.skipped = !st.done && !st.passed ? skipOf(p, st.kind) : null;
       if (st.kind === 'out') st.skipped = null;
@@ -562,7 +562,7 @@
     const planting = withTask({ ...p, date: to }, 'delay', kind, date === first ? null : { from: first, to: date });
     // a sowing day set by hand is the day being put off: it goes to the day chosen, and the planting goes out as many days later
     if (kind === 'sow' && p.sowOn) planting.sowOn = date;
-    // hardening or planting is not brought forward to before a potting up he put off
+    // hardening or planting is not brought forward to before a potting up that was put off
     if (!anyDay && days < 0) {
       const after = steps(engine, planting), pot = after.find(x => x.kind === 'potup'), limit = potUpLimit(after);
       if (pot && !pot.done && !pot.skipped && pot.delayedFrom && limit && d2s(pot.planned) > limit.date) throw orderRefusal(`Potting up is set for ${shortDay(pot.planned)}. Move it first.`);
