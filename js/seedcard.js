@@ -1,7 +1,7 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — a variety's card on Seeds (DESIGN.md, rule 2).
  *
- * He opens a variety to ask one thing: is it covered for the season, and if not, what does he buy? The card answers at its top:
+ * A variety is opened to ask one thing: is it covered for the season, and if not, what is there to buy? The card answers at its top:
  * the head (photograph, name, crop and supplier, "⋯", ×); a line of figures for each thing bought (seed; plugs or plants where a
  * planting is bought in), each with a meter of what is on hand and on order; one tinted block with the answer and its one
  * button; then three rows that open in place and show their figures while closed: Seed lots, Sowings and plugs, Details.
