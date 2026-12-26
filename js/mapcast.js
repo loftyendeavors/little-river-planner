@@ -12,7 +12,8 @@
  *   cast.lay(then)                  the pictures go to canvases that are already there, a few at a time, while nothing else moves
  *   cast.dress(host, box)           they stand in the page; box: the opened card's place
  *   cast.go(true, { from, at, … })  it opens; go(false, …) it goes home. from: where it lies on the farm (js/mapview.js, placesOf)
- *   cast.park(), cast.prime(), cast.hide(), cast.end()     set out as opened, unseen; shown once too faint to see; put away; gone for good
+ *   cast.park(), cast.prime(), cast.hide(), cast.fade(), cast.end()     set out as opened, unseen; shown once too faint to see; put away, at once or
+ *                                 softly; gone for good
  *   cast.state                      '' not begun, 'on', 'open', 'off', 'home'
  */
 (function (root) {
@@ -163,6 +164,10 @@
       if (!this.el) return;
       this.shows.set({ o: 0 });
       if (this.state === 'home') this.state = '';
+    }
+    /** Something else takes its place before it has arrived. */
+    fade() {
+      if (this.el) this.shows.go({ o: 0 }, { d: 0.16 });
     }
     /** Set out in its opened state, unseen: ready to go home. */
     park() {

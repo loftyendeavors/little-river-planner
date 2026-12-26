@@ -336,6 +336,7 @@
       const g = S.garden, from = S.at, boxes = S.laid.boxes, level = S.laid.level, was = S.rows, L0 = S.laid;
       S.el.style.pointerEvents = 'none';
       if (S.pointer) S.pointer.off();
+      if (S.cast && !S.ok) S.cast.fade();   // asked while it was still opening: the pieces on their way make room
       this.open(g, { turn: true });
       const N = this.now, to = new Map(N.laid.boxes), away = () => clearOut(S.el);
       if (still()) {

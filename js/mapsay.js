@@ -277,18 +277,17 @@
       const note = ['first', 'last', 'in'].filter(k => jobs[k]).map(k => `${jobs[k]} ${JOB[k]}`).join(', ');
       return { ...out, title: `${said(dateOf[day])} to ${said(E.addDays(dateOf[day], 6))}`, note: note || 'Nothing starts or ends' };
     }
-    /** Every planting of the beds with its days, counted from January 1. */
-    let stands = null;
-    function standing() {
-      if (stands) return stands;
-      stands = beds.flatMap(b => eng.plantingsIn(b.id).flatMap(p => {
+    /** Every planting of a bed, a tower or a crate with its days, counted from January 1. */
+    function standsIn(id) {
+      return eng.plantingsIn(id).flatMap(p => {
         const r = eng.calc(p);
         if (!r || eng.neverInGround(p, r)) return [];
         const windows = eng.pickWindows(p, r), through = eng.shownThrough(p, r);
-        return [{ bed: b.id, x: planting(p, r), from: dayOf(eng.occupancyFrom(p, r)), through: through === Infinity ? Infinity : dayOf(through), first: windows.length ? dayOf(windows[0][0]) : Infinity, last: windows.length ? dayOf(windows[windows.length - 1][1]) : Infinity }];
-      }));
-      return stands;
+        return [{ bed: id, x: planting(p, r), from: dayOf(eng.occupancyFrom(p, r)), through: through === Infinity ? Infinity : dayOf(through), first: windows.length ? dayOf(windows[0][0]) : Infinity, last: windows.length ? dayOf(windows[windows.length - 1][1]) : Infinity }];
+      });
     }
+    let stands = null;
+    const standing = () => (stands = stands || beds.flatMap(b => standsIn(b.id)));
     /** What stands on the farm, by crop, the most beds first; then what is still to come, and what is done. */
     function onFarm(day) {
       const crops = new Map(), entry = (map, key, name, x) => {
@@ -421,7 +420,7 @@
     function card(id, day, wanted) {
       const b = lay.bed(id), here = on(id, day).crops;
       if (!here.length) return null;
-      const parts = partsOf(b, day), one = parts.length === 1, x = parts[0].x, all = standing().filter(s => s.bed === id), mine = all.find(s => s.x.id === x.id);
+      const parts = partsOf(b, day), one = parts.length === 1, x = parts[0].x, all = standsIn(id), mine = all.find(s => s.x.id === x.id);
       const after = Y.after(id, dateOf[day]), gone = mine && all.filter(s => s.through < mine.from).sort((p, q) => q.through - p.through)[0], date = d => said(E.addDays(JAN1, d)), place = placeOf(b);
       const together = new Set(parts.map(p => +eng.occupancyFrom(p.x.p, p.x.r))).size === 1, across = parts.filter(p => Math.abs(p.f0 - parts[0].f0) < 0.01).reduce((n, p) => n + p.rows.length, 0), rowsSaid = across ? `${across}, plants ${UI.num(x.r.inRow, 1)} in. apart` : '';
       const figuresSaid = [one && gone ? ['Before', `${gone.x.crop}, to ${date(gone.last < DAYS ? gone.last : gone.through)}`] : null, together ? ['Planted', x.p.established === true ? 'In an earlier year' : said(eng.occupancyFrom(x.p, x.r))] : null, rowsSaid ? ['Rows', rowsSaid] : null,
@@ -497,7 +496,7 @@
     const isOpen = (id, day) => !on(id, day).crops.length && !!on(id, day).open;
     /** The first day of the plan's year a planting stands in its bed: the day itself where it does. */
     function dayFor(p, day) {
-      const s = standing().find(x => x.x.id === p.id);
+      const s = standsIn(p.bedId).find(x => x.x.id === p.id);
       if (!s || (s.from <= day && s.through >= day)) return day;
       return s.through < 0 || s.from >= DAYS ? null : Math.max(0, s.from);
     }

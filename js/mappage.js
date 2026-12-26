@@ -314,7 +314,10 @@
     const all = stops(), i = Math.max(0, all.findIndex(x => stop && x.id === stop.id && x.garden.id === stop.garden.id)), here = all[i];
     if (e.key === 'Enter' || e.key === ' ') {
       if (here.id) acts.enter(here.id);
-      else acts.goGarden(here.garden.ids[0]);
+      else {
+        acts.goGarden(here.garden.ids[0]);
+        acts.garden.now.beds.querySelector('button').focus({ preventScroll: true });
+      }
     } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') standAt(all[(i + (e.key === 'ArrowLeft' ? all.length - 1 : 1)) % all.length]);
     else {
       const gardens = [...new Set(all.map(x => x.garden))], g = gardens[(gardens.indexOf(here.garden) + (e.key === 'ArrowUp' ? gardens.length - 1 : 1)) % gardens.length];
@@ -366,6 +369,7 @@
       if (b) stop = { id, garden: b.garden };
     } });
     own.map.addEventListener('pointerdown', e => {
+      own.map.setAttribute('data-quiet', '');   // from here on he has the mouse in hand
       if (e.button || !hovered || acts.garden.now) return;
       acts.down(lay.bed(hovered).garden);
     });

@@ -20,10 +20,10 @@
       this.el = h('aside.np-drawer', { tabindex: -1, dataset: { hook: 'map-drawer' } });
       this.el.inert = true;
       this.key = null;
-      this.slides = new Spring({ k: 0 }, [[this.el, v => ({ transform: move((1 - v.k) * 430, 0), visibility: v.k > 0.001 ? 'visible' : 'hidden' })]]);
+      this.slides = new Spring({ k: 0 }, [[this.el, v => ({ transform: move((1 - v.k) * 430, 0), visibility: v.k > 0.001 || this.key !== null ? 'visible' : 'hidden' })]]);
     }
     show(key, parts, { whole = false, name = '' } = {}) {
-      const { el } = this, old = [...el.children], next = h('div.np-drawer-card', parts), other = this.key !== null && this.key !== key;
+      const { el } = this, held = el.contains(document.activeElement), old = [...el.children], next = h('div.np-drawer-card', parts), other = this.key !== null && this.key !== key;
       el.toggleAttribute('data-whole', whole);
       el.setAttribute('aria-label', name);
       if (other && !still()) {
@@ -35,9 +35,12 @@
         next.animate([{ opacity: 0 }, { opacity: 1 }], { duration: LEN.small * 1000, easing: 'ease-out' });
         el.append(next);
       } else clear(el).append(next);
-      if (this.key === null) this.slides.go({ k: 1 }, { d: LEN.dusk });
-      el.inert = false;
+      const away = this.key === null;
       this.key = key;
+      el.inert = false;
+      if (away) this.slides.go({ k: 1 }, { d: LEN.dusk });
+      el.style.visibility = 'visible';   // before it has moved, for the keyboard may come into it now
+      if (held) el.focus({ preventScroll: true });   // the key that was pressed is gone, and the keyboard stays here
     }
     hide() {
       if (this.key === null) return;

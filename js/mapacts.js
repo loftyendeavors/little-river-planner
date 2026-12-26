@@ -22,6 +22,7 @@
   const { Spring, LEN, clamp, later, move, round3, still } = root.LRFSpring;
   const { h, clear } = UI;
   const NEAR = 2.2;   // so close that a bed can be pressed on the farm itself
+  const HURRY = 350;   // milliseconds: a second press within them belongs to the first, which opened the garden
 
   function create(page) {
     const { own, view, studio } = page, say = () => page.say(), lay = () => page.lay();
@@ -42,7 +43,7 @@
         page.unsay();
       },
       stands: () => {
-        if (face && face.bed) garden.pick(face.bed, Cards.WIDE);
+        if (face && garden.now.laid.boxes.some(([id]) => id === face.bed)) garden.pick(face.bed, Cards.WIDE);
       },
       closed: () => {
         own.root.removeAttribute('data-open');
@@ -50,7 +51,7 @@
         own.about.textContent = '';
       },
       press: (id, e) => {
-        if (e.detail > 1 || (e.detail && Date.now() - opened < 350)) return;   // the second press of two in a hurry belongs to the garden
+        if (e.detail > 1 || (e.detail && Date.now() - opened < HURRY)) return;   // the second press of two in a hurry belongs to the garden
         keyboard = !e.detail;
         pressBed(id, garden.now.rows && e.detail ? garden.dayAt(e) : null);
       }
@@ -165,6 +166,7 @@
       const at = view.at(...p), { front: f } = view, all = lay().gardens.flatMap(x => x.beds), boxOf = b => b.q;
       keyboard = false;
       if (garden.now) {
+        if (Date.now() - opened < HURRY) return;
         if (face) shut();
         else garden.close();
         return;
