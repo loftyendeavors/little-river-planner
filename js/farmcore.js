@@ -573,10 +573,10 @@
       .filter(([, entry]) => entry.water && entry.water.rootDepth)
       .map(([crop, entry]) => [crop, entry.water.rootDepth.value])
   );
-  const USABLE_WATER_IN_PER_FT = 1.0;   // START: Cape sandy loam usable water until soil test sets it (FAO-56 Table 19)
+  const USABLE_WATER_IN_PER_FT = 1.0;   // START until a soil test sets it: on the low side of FAO-56 Table 19, which gives 0.7 to 1.4 for loamy sand and 1.3 to 1.8 for sandy loam
   const DEFAULT_ET0_IN = 0.15;
   const TUNE_SPREAD = 1.25;
-  const SOIL_DEFAULTS = { soil: { tawIn: 1.7 }, bag: { tawIn: 0.4, leach: 0.15 } };   // START: loam ~0.14 in/in over a 12 in drip root zone (FAO-56 Table 19: 0.11-0.20)
+  const SOIL_DEFAULTS = { soil: { tawIn: 1.7 }, bag: { tawIn: 0.4, leach: 0.15 } };   // START: loam ~0.14 in/in over a 12 in drip root zone (FAO-56 Table 19: 0.13-0.18)
   const FEEL = { soggy: 0, wet: 0.15, moist: 0.5, dry: 1.1 };   // where each squeeze answer puts the account, as a share of RAW: START
   function depletionP(crop, etcMm) {
     const entry = G.crops[crop] || (G.kcOnly && G.kcOnly[crop]);
@@ -2412,6 +2412,22 @@
     return normalizeMoveCrop(occ.crop);
   }
 
+  /* Small-fruited kinds keep every fruit: thinning their clusters only loses yield (cropguide.js, work.thinClusters). */
+  const WHOLE_CLUSTER_KINDS = ['cherry', 'grape', 'plum'];
+  function wholeClusterKindsOf(eng, occ) {
+    if (!isTomatoCrop(moveCropOf(eng, occ))) {
+      return [];
+    }
+    const crop = (typeof eng.crop === 'function' && eng.crop(occ.cropId)) || {};
+    const variety = (occ.varietyId && typeof eng.variety === 'function' && eng.variety(occ.varietyId)) || {};
+    const said = [occ.cropId, crop.name, crop.kind, variety.name].filter(Boolean).join(' ').toLowerCase();
+    return WHOLE_CLUSTER_KINDS.filter(kind => new RegExp(`(^|[^a-z])${kind}([^a-z]|$)`).test(said));
+  }
+
+  function wholeClusterNote(c) {
+    return c.whole.length ? ` Leave ${c.whole.join(', ').replace(/, (?=[^,]*$)/, ' and ')} clusters whole.` : '';
+  }
+
   function bedWhere(eng, bedIds) {
     const ids = [...new Set(bedIds || [])];
     if (!ids.length) {
@@ -2724,13 +2740,16 @@
         id: 'more',
         lever: 'hand',
         label: 'More fruit',
-        how: c => `Leave ${c.keep + 1} per new cluster, not ${c.keep}.`,
+        how: c => `Leave ${c.keep + 1} per new cluster, not ${c.keep}.${wholeClusterNote(c)}`,
         why: 'More fruit pulls sugar away from the leaves.',
         slow: true,
         scope: 'crop',
         off: c => {
           if (c.crop === 'cherry') {
             return 'Cherry clusters are not pruned.';
+          }
+          if (c.leadWhole) {
+            return `${cap(c.leadWhole)} clusters are not pruned.`;
           }
           if (c.hasDrop) {
             return 'Blossoms are dropping. Keep every fruit that sets.';
@@ -2814,13 +2833,16 @@
         id: 'fewer',
         lever: 'hand',
         label: 'Less fruit',
-        how: c => `Leave ${Math.max(1, c.keep - 1)} per new cluster, not ${c.keep}.`,
+        how: c => `Leave ${Math.max(1, c.keep - 1)} per new cluster, not ${c.keep}.${wholeClusterNote(c)}`,
         why: 'A lighter load leaves more for the top of the plant.',
         slow: true,
         scope: 'crop',
         off: c => {
           if (c.crop === 'cherry') {
             return 'Cherry clusters are not pruned.';
+          }
+          if (c.leadWhole) {
+            return `${cap(c.leadWhole)} clusters are not pruned.`;
           }
           if (c.topped) {
             return 'Plants are topped for the end of the crop: no new clusters.';
@@ -3705,6 +3727,8 @@
       lowDrainShare,
       highEC,
       keep,
+      whole: WHOLE_CLUSTER_KINDS.filter(kind => u.climate.occupants.some(o => wholeClusterKindsOf(eng, o).includes(kind))),
+      leadWhole: a.occ.every(o => wholeClusterKindsOf(eng, o).length > 0) ? (a.occ.length && wholeClusterKindsOf(eng, a.occ[0])[0]) || null : null,
       settling: a.settling,
       topped,
       noFeedInjector,

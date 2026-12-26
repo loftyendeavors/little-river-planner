@@ -619,6 +619,8 @@ faults = {
         ("houseWeek omits soilMetersByDay for earlier same-week walks", "farmweek.js", "    if (earlierWalkDays.length) {\n      soilMetersByDay = {};", "    if (false && earlierWalkDays.length) {\n      soilMetersByDay = {};", "#1012 mid-week begun probe uses Monday soil meter"),
         ("weekForecast drops earlier days from prebuilt forecast days", "farmweek.js", "rawDay.date < weekStart || rawDay.date > weekEnd", "rawDay.date < day || rawDay.date > weekEnd", "#1012 mid-week Drier beds"),
         ("a swinging probe hides a pace move", "farmcore.js", "!plant.length && !acting &&", "!plant.length &&", "digest: a move names"),
+        ("less fruit does not spare the cherry clusters", "farmcore.js", "not ${c.keep}.${wholeClusterNote(c)}`,\n        why: 'A lighter load", "not ${c.keep}.`,\n        why: 'A lighter load", "Less fruit says to leave"),
+        ("a plum is thinned like a slicer", "farmcore.js", "const WHOLE_CLUSTER_KINDS = ['cherry', 'grape', 'plum'];", "const WHOLE_CLUSTER_KINDS = ['cherry', 'grape'];", "Less fruit says to leave"),
         ("a hand move cannot be kept as a change", "advicelog.js", "word(fields.module, MOVE_LEVERS", "word(fields.module, LEVERS", "every change the summary offers"),
         ("a stem check that disagrees is passed over", "farmcore.js", "ask.speaks = false;", "", "a stem check that disagrees"),
         ("one pair corrects his eye", "farmcore.js", "const EYE_PAIRS = 3;", "const EYE_PAIRS = 1;", "head by slider"),
