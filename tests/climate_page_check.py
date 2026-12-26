@@ -212,11 +212,11 @@ def reply(route, path, query=""):
     if route.request.method == "POST":
         sent = route.request.post_data_json
         service["sent"].append([path, sent])
-        if sent.get("id") == "mail":
+        if sent.get("id") in ("mail", "daily"):
             if service.get("mail_fail"):
                 return route.fulfill(status=502, content_type="application/json", body=json.dumps({"error": "The greenhouse service did not answer."}))
-            service["mail"] = sent["confirm"]
-            return route.fulfill(status=200, content_type="application/json", body=json.dumps({"ok": True, "mail": sent["confirm"]}))
+            service[sent["id"]] = sent["confirm"]
+            return route.fulfill(status=200, content_type="application/json", body=json.dumps({"ok": True, sent["id"]: sent["confirm"]}))
         if path == "/houses/propose":
             if service["propose"] is not None:
                 return route.fulfill(status=200, content_type="application/json", body=json.dumps(service["propose"]))
@@ -237,7 +237,7 @@ def reply(route, path, query=""):
     ask = dict(x.split("=") for x in query.split("&") if x)
     body = {}
     if path == "/houses/status":
-        body = {"configured": service["mode"] != "apart", "notices": [], "changes": service["changes"], **({"mail": service["mail"]} if service.get("mail") else {})}
+        body = {"configured": service["mode"] != "apart", "notices": [], "changes": service["changes"], **{k: service[k] for k in ("mail", "daily") if service.get(k)}}
     elif path == "/houses/now":
         at = (service["now_at"] or (NOW - timedelta(minutes=service["age"]))).isoformat()
         body = {}
@@ -1143,14 +1143,32 @@ with sync_playwright() as pw:
     chosen = "() => [...document.querySelectorAll('[data-hook=climate-mail] [aria-pressed=true]')].map(b => b.dataset.at)"
     first = page.evaluate(chosen)
     tap("mail.all")
-    until(page, "() => document.querySelector('[data-hook=climate-mail] p').innerText.includes('each morning')")
+    until(page, "() => document.querySelector('[data-hook=climate-mail] p').innerText.includes('cold warnings')")
     moved = page.evaluate(chosen)
     service["mail_fail"] = True
     tap("mail.emergencies")
     until(page, "() => !!document.querySelector('[data-hook=climate-mail] [role=status]')")
     check("Setup: which emails go out is asked of the greenhouse service, and a choice it did not take is not shown as taken",
           first == ["mail.emergencies"] and moved == ["mail.all"] and page.evaluate(chosen) == ["mail.all"] and service["sent"][0] == ["/houses/approve", {"id": "mail", "confirm": "all"}], [first, moved, page.evaluate(chosen), service["sent"]])
-    service["mail"] = service["mail_fail"] = None
+    service["mail_fail"] = None
+    alone = page.evaluate("() => document.querySelectorAll('.cset-mail-row').length")
+    context.close()
+    service["sent"].clear()
+    service["daily"] = "on"
+    context, page = opened()
+    show(page, "51°")
+    on_page("setup")
+    tap("daily.off")
+    until(page, "() => document.querySelector('[data-at=\"daily.off\"]').getAttribute('aria-pressed') === 'true'")
+    check("Setup: the daily email is turned off by itself, and is not offered by a service that has none",
+          alone == 1 and page.evaluate(chosen) == ["mail.all", "daily.off"] and service["sent"] == [["/houses/approve", {"id": "daily", "confirm": "off"}]], [alone, page.evaluate(chosen), service["sent"]])
+    page.wait_for_timeout(300)
+    page.evaluate("() => { location.hash = 'climate'; }")
+    page.reload()
+    page.wait_for_function("() => window.LRFApp && LRFApp.state && LRFApp.state.ready", timeout=60000)
+    linked = page.evaluate("() => [LRFApp.state.view, location.hash]")
+    check("the daily email's link opens Climate, and leaves the address", linked == ["climate", ""], linked)
+    service["mail"] = service["daily"] = None
     context.close()
 
     # doors worked by hand (#824): marked on a house's Controls, kept with the plan, said on All houses, and nothing sent
