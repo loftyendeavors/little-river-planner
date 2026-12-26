@@ -3,7 +3,7 @@
    No screen, no saved data, no network. It reads the plan through the engine (js/engine.js) and the week's readings, and says
    what each house should do next week, why, and what it costs. Screens read only digest(); storage belongs to the plan.
 
-   The model in one paragraph (owner's "Unified farm model", Dec 14, 2026):
+   The model in one paragraph:
    - PLACES: a house (a garden) holds beds. Things that act on beds are UNITS: one climate unit per controller zone, water zones
      (ideally one per distinct crop in a house, set by the grower), and feed sources (Dosatrons). Who a unit serves on a date
      follows from what the engine says stands in its beds that day (cropsAt).
@@ -152,9 +152,9 @@
   };
 
   /* ---------- Units: what acts on which beds ----------
-     links: { [gardenId]: { climate: { system, serial, zone }, station, light, method } } (re-assignable, Dec 10).
+     links: { [gardenId]: { climate: { system, serial, zone }, station, light, method } } (re-assignable).
      Water zones come from lrfNext.waterFeed.zones. With none set for a house, one zone per distinct crop is PROPOSED (the
-     grower's rule, Dec 14), never assumed to exist. Feed sources are the Dosatrons its beds are on (js/dosatrons.js); with none, one unknown. */
+     grower's rule), never assumed to exist. Feed sources are the Dosatrons its beds are on (js/dosatrons.js); with none, one unknown. */
   function units(eng, gardenId, date, links = {}) {
     const bedIds = gardenBeds(eng, gardenId);
     const link = links[gardenId] || {};
@@ -225,7 +225,7 @@
     const d = entry[p.pace] - median(own);
     return { pace: d < -p.paceTolerance ? 'slow' : d > p.paceTolerance ? 'fast' : 'on', paceBasis: 'variety normal' };
   }
-  const EYE_PAIRS = 3;   // START: one or two checks say nothing about his eye (#1011)
+  const EYE_PAIRS = 3;   // START: one or two checks say nothing about the grower's eye (#1011)
   function eyeBias(history, varietyId, profileOrPlant) {
     const p = profileOrPlant && profileOrPlant.plant ? profileOrPlant.plant : profileOrPlant;
     if (!p || !p.measure) return null;
@@ -531,7 +531,7 @@
     return { ec: probe, source: 'sensor', trust: TRUST.sensor, note };
   }
   /* Tissue results become tasks, never a lean: under range is corrected by injection first, foliar where injection cannot reach
-     in time (his rule, Nov 17). */
+     in time. */
   function tissueTasks(tissue, ranges) {
     const out = [];
     for (const [el, v] of Object.entries((tissue && tissue.values) || {})) {
@@ -542,7 +542,7 @@
     }
     return out;
   }
-  /* Values read from a PDF are checked against what is possible before he sees them, so a misread decimal stands out. START. */
+  /* Values read from a PDF are checked against what is possible before the grower sees them, so a misread decimal stands out. START. */
   const PLAUSIBLE = { ec: [0.1, 10], ph: [3.5, 9.5], N: [0.5, 8], P: [0.05, 2], K: [0.5, 10], Ca: [0.2, 8], Mg: [0.05, 2], 'NO3-N': [0, 600] };
   function checkLabValues(values, ranges = PLAUSIBLE) {
     return Object.entries(values || {}).map(([key, v]) => {
@@ -554,7 +554,7 @@
 
   /* ================= Root zone, water and feed as one loop =================
      1. Each zone keeps a soil-water account (FAO-56 ch. 8): what the crop drew (ETc) less what was put on.
-     2. What he feels in the soil and what a probe says overrule the account. A wet or saturated reading alone holds water; a
+     2. What the grower feels in the soil and what a probe says overrule the account. A wet or saturated reading alone holds water; a
         dry one adds water only when the account agrees, or it is offered marked as one source.
      3. Feed rides on water. A dull week that needs less water also needs less feed: nothing to make up. Water held back for
         another reason raises the strength to keep the dose, within a salt ceiling and the dial; a week owed at most.
@@ -2041,7 +2041,7 @@
   }
 
   /* ================= Crop work: suggested, answered in one tap =================
-     A few jobs with the hands each week (definitions and sources live in js/cropguide.js). He answers each: done, some,
+     A few jobs with the hands each week (definitions and sources live in js/cropguide.js). The grower answers each: done, some,
      not yet, or something else (a short note). The answer goes to the season record, because hand work changes the plant too;
      a job not done comes back once, then drops. */
   const CROP_WORK = Object.fromEntries(Object.entries(G.work).map(([id, entry]) => {
@@ -2094,7 +2094,7 @@
     }
     return out.filter(j => !(input.lastAnswers || []).some(p => p.id === j.id && p.crop === j.crop && p.reply === 'not' && p.repeated));
   }
-  /* His one-tap answers, as record lines; and what they mean for judging last week's steer. */
+  /* The one-tap answers, as record lines; and what they mean for judging last week's steer. */
   function answerWork(jobs, replies, date) {
     const lines = jobs.map(j => {
       const r = replies[`${j.id}:${j.crop}`] || null;
@@ -2104,11 +2104,11 @@
     return { lines, steeredByHand, unanswered: lines.filter(l => !l.reply).length };
   }
 
-  /* ================= The weekly farm walk (his name, Dec 14) =================
+  /* ================= The weekly farm walk =================
      Everything the week rests on is gathered on one walk. The route comes from the plan: every heated house or tunnel with a
      crop in it is a full stop (plants, soil, look, jobs, tasks). Open ground joins only for what the app can act on there,
      water and fertility: a quick stop (soil, feed, tasks) where a water zone or feed source is set. Towers, benches and empty
-     gardens are left off. Each stop also lists what comes out within two weeks. His own tasks are kept apart from the app's
+     gardens are left off. Each stop also lists what comes out within two weeks. The grower's own tasks are kept apart from the app's
      and never move a setting or a steer. */
   const LEAK_KINDS = {
     tape: { label: 'Tape split', task: 'Mend the tape' },
@@ -2287,7 +2287,7 @@
     }
     return { date, stops, houses: stops.filter(s => s.kind === 'house').length, fields: stops.filter(s => s.kind === 'field').length };
   }
-  /* His own tasks: written on the walk or any time, never read by the engine. The id comes from the caller's id maker (the
+  /* The grower's own tasks: written on the walk or any time, never read by the engine. The id comes from the caller's id maker (the
      planner's), so two phones never write the same id. */
   const newId = () => (root.crypto && typeof root.crypto.randomUUID === 'function' ? root.crypto.randomUUID() : `t-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
   function farmerTask({ text, gardenId = null, bedId = null, due = null, who = 'me', photo = null, date, id, uid = newId }) {
@@ -2295,7 +2295,7 @@
     return { id: id || uid(), source: 'farmer', text: String(text).trim(), gardenId, bedId, due, who, photo, created: date, done: null };
   }
   const tickTask = (task, date) => ({ ...task, done: task.done ? null : date });   // a second tap un-ticks
-  /* The week's list: his and the app's side by side, never merged, open ones first by due date. */
+  /* The week's list: the grower's and the app's side by side, never merged, open ones first by due date. */
   function weekTasks({ farmer = [], app = [], from, to }) {
     const inWeek = t => !t.due || (day(t.due) >= day(from) && day(t.due) <= day(to)) || (day(t.due) < day(from) && !t.done);
     const sort = (a, b) => (!!a.done - !!b.done) || ((a.due ? day(a.due) : Infinity) - (b.due ? day(b.due) : Infinity));
@@ -2314,7 +2314,7 @@
     return { stops, complete: stops.every(s => !s.missing.length), tasks: (walk.tasks || []).length, problems: stops.reduce((a, s) => a + s.problems, 0) };
   }
 
-  /* What he felt in a zone's soil on the walk, oldest first: each on its own day where it was not the day the plants were read. */
+  /* What the grower felt in a zone's soil on the walk, oldest first: each on its own day where it was not the day the plants were read. */
   const feltIn = (zoneId, bedIds, checkin) => ((checkin && checkin.soil) || [])
     .filter(x => x.zoneId === zoneId || (x.bedId && (bedIds || []).includes(x.bedId)))
     .map(x => ({ ...x, date: x.date || checkin.date }))
@@ -2413,7 +2413,7 @@
     if (occ.crop === 'tomato') {
       const c = eng && typeof eng.crop === 'function' ? eng.crop(occ.cropId) : null;
       const raw = `${occ.cropId || ''} ${(c && c.id) || ''} ${(c && c.name) || ''} ${(c && c.kind) || ''}`.toLowerCase();
-      return /cherry|grape/.test(raw) ? 'cherry' : 'tomato';   // grape is steered with cherry (owner, Dec 22, 2026)
+      return /cherry|grape/.test(raw) ? 'cherry' : 'tomato';   // grape is steered with cherry
     }
     return normalizeMoveCrop(occ.crop);
   }
@@ -2716,7 +2716,7 @@
     if (!night || !byDay) return night ? `Nights ${degrees(night)} ${word}. The days are at their limit.` : `Days ${degrees(byDay)} ${word}. The nights are at their limit.`;
     return `Nights ${degrees(night)} and days ${degrees(byDay)} ${word}.`;
   };
-  /* Canonical steering ways per crop and direction. Fewer leaves and stronger feed stay last (owner, Dec 16-17). A climate way's
+  /* Canonical steering ways per crop and direction. Fewer leaves and stronger feed stay last. A climate way's
      size is its crop's figure in js/cropguide.js (air.key), by night and by day as air says. */
   const MOVE_LEVERS = {
     tomFruit: [
@@ -2997,6 +2997,8 @@
   /* A way by its id. Its words are looked up here; the record keeps the id alone (js/advicelog.js). */
   const WAYS = new Map(Object.values(MOVE_LEVERS).flat().map(way => [way.id, way]));
   const moveWay = id => WAYS.get(id) || null;
+  /* Kept in place of a way's id where the grower said "Not this week". */
+  const NO_MOVE = 'none';
   const PACE_DIR = { slow: 1, on: 0, fast: -1 };
   const isPaceMove = id => id === 'faster' || id === 'slower';
   /* A climate way's step for a crop, °F by night and by day, and the days it lasts where it is not the week. */
@@ -3223,7 +3225,7 @@
     return { used: false, feel: null };
   }
 
-  /* What the walk's stems say against his slider answer: each against its variety's own normal, as every reading is (readPlant).
+  /* What the walk's stems say against the grower's slider answer: each against its variety's own normal, as every reading is (readPlant).
      Null where they agree or no stem was measured. */
   function stemsAgainst(look, measured) {
     if (!measured.length) {
@@ -3275,8 +3277,8 @@
   /* ---------- Did a kept move answer? ----------
      moves: the weeks' kept moves, [{ week, date (the week's Monday), id, crop, dir }]. walks: the house's walks, any order. A move is
      judged by the crop's look on the next walk that read it, a slow one by the second; it answered when the look left that side
-     or came nearer Balanced. Where he said on a walk whether it worked (picks.worked), his last word is the verdict in place of
-     that: said, his answer. answered: true, false, or null (no such walk yet, or more than two weeks went by without one). out:
+     or came nearer Balanced. Where the grower said on a walk whether it worked (picks.worked), the last word is the verdict in place of
+     that: said, the grower's answer. answered: true, false, or null (no such walk yet, or more than two weeks went by without one). out:
      it did not answer and the crop has not read Balanced or gone the other way since, so it is not offered again. A pace move is
      judged by the house's pace the same way. */
   function judgeMoves(eng, gardenId, moves, walks, { links, overrides, now } = {}) {
@@ -3311,10 +3313,12 @@
   }
 
   /* One move a house a week, with the reason each other way is out, where each way lands, shared-valve crops,
-     and which of the 14 engine inputs decided it (#701 + Dec 18 11:15 am amendment). Pure function; no screen, no saving.
-     kind: 'move' acts; 'watch' (a crop is off and waits for a second sign, or his slider and the stems disagree), 'stuck' (every
+     and which of the 14 engine inputs decided it (#701). Pure function; no screen, no saving.
+     kind: 'move' acts; 'watch' (a crop is off and waits for a second sign, or the slider and the stems disagree), 'stuck' (every
      way is out) and 'none' change nothing. input.sameWeek: this week's earlier walks. input.pastMoves: the moves kept in earlier weeks (judgeMoves).
-     checkin.picks.way: the way he chose on the walk, the week's move while it is open; dropped: that choice where it no longer is, with why. */
+     checkin.picks.way: the way chosen on the walk, the week's move while it is open; dropped: that choice where it no longer is, with why.
+     Where it is NO_MOVE the house has no move for the rest of the week, whichever crop would have led: kind 'none', and declined is the move
+     as it would have been, so that the walk can still offer its ways. */
   function houseMove(input) {
     const nothing = () => ({ kind: 'none', lead: null, first: null, ways: [], off: [], disagree: [], looks: {}, rests: [] });
     const eng = input && input.engine;
@@ -3407,7 +3411,7 @@
       const against = crop === 'tomato' && current.bySlider ? stemsAgainst(current.look, current.measured) : null;
       const ask = asks(crop, current.look, signs, lastWeek, stem);
       if (against) {
-        ask.speaks = false;   // his answer and the stems disagree: said, and the week waits
+        ask.speaks = false;   // the grower's answer and the stems disagree: said, and the week waits
       }
       const ageDays = groundAge(occ);
       const settleSpec = G.crops[profileKey] && G.crops[profileKey].stages && G.crops[profileKey].stages.settle && G.crops[profileKey].stages.settle.value;
@@ -4028,7 +4032,7 @@
         }
       }
     }
-    return {
+    const move = {
       kind: first ? 'move' : 'stuck',
       lead: { crop: a.crop, look: a.look, dir: a.dir, ...(a.pace ? { pace: a.pace } : {}), ...(a.eye ? { eye: a.eye } : {}) },
       first,
@@ -4039,6 +4043,8 @@
       rests: ENGINE_INPUTS.filter(k => restsSet.has(k)),
       ...(first && first === wanted ? {} : droppedFor(wanted ? wanted.ruledOut : CHANGED))
     };
+    const turnedDown = Boolean(first && picked && picked.id === NO_MOVE);
+    return turnedDown ? { ...nothing(), off, disagree, looks, rests: move.rests, declined: move } : move;
   }
 
   /* ---------- The week's plan for one house ----------
@@ -4085,7 +4091,7 @@
       if (turgor.length) row.turgor = turgor;
       return row;
     });
-    // the soil account per zone: the days given plus what he felt on the walk (or a probe) on the walk's date
+    // the soil account per zone: the days given plus what the grower felt on the walk (or a probe) on the walk's date
     for (const row of water) {
       const z = u.zones.find(q => q.id === row.unitId) || {};
       const acct = (input.soil || {})[row.unitId] || {};
@@ -4107,7 +4113,7 @@
     const events = { ...deriveEvents(past.concat(input.checkin ? [input.checkin] : []), u.climate.occupants), ...(input.events || {}) };
     const targets = targetsOf(eng, u.climate.occupants);
     const crops = [...new Set(u.climate.occupants.map(o => o.crop).filter(Boolean))];
-    /* A lab report read from an uploaded PDF counts only once he has checked the values (status 'confirmed'); typed entries
+    /* A lab report read from an uploaded PDF counts only once the grower has checked the values (status 'confirmed'); typed entries
        carry no status and count as given. */
     const counts = r => r && r.status !== 'read';
     const ev0 = input.evidence || {};
@@ -4223,7 +4229,7 @@
     }
     for (const z of water) if (z.proposedZone && z.status === 'ok') tasks.push({ kind: 'zone', text: `Set up a Hydrawise zone for ${z.unitId.split(':').pop()}, or tell the plan which zone it is on.` });
     for (const s of feed) if (s.task) tasks.push({ kind: 'dial', text: `Turn ${s.unitId} from ${s.task.from} to ${s.task.to}.`, ...s.task });
-    // a move no controller here can carry out is his to do by hand
+    // a move no controller here can carry out is the grower's to do by hand
     const byHand = acting && { gardenId: input.gardenId, crop: move.lead.crop, text: `${acting.label}: ${acting.how}` };
     if (steering('hand') || (steering('water') && !acting.lands.zoneId)) tasks.push({ kind: 'move', id: acting.id, ...byHand });
     if (steering('feed') && !feed.some(s => s.task && s.task.reason === 'steering')) tasks.push({ kind: 'fill', ...byHand });
@@ -4296,7 +4302,7 @@
 
   /* ---------- The digest: what a screen shows ----------
      A house's week comes down to a status, one sentence, where each crop sits (-1 running to fruit … +1 running to leaf), the
-     few things that change (each a picture: thermometer, clock, jug), what needs him, the house's end, and whether there is
+     few things that change (each a picture: thermometer, clock, jug), what needs the grower, the house's end, and whether there is
      anything to approve. The words are the
      week's move and nothing else's. Numbers ride along under `why`. current: the air targets (°F) Houses holds now ({ night, day });
      with none given, only a climate move makes a climate change. */
@@ -4342,11 +4348,12 @@
     } else if (week.mode === 'hand') {
       headline = 'Set by hand: nothing changes';
       say = { plant: 'You are in charge here', action: 'Nothing changes until your date' };
-    } else if (acting) {
-      const { crop, dir, pace, eye } = move.lead;
+    } else if (acting || move.declined) {
+      const { crop, dir, pace, eye } = (move.declined || move).lead;
       const doing = pace ? (pace === 'slow' ? 'growing slowly' : 'growing fast') : dir > 0 ? 'putting too much into leaves' : 'putting too much into fruit';
-      headline = acting.label;
-      say = { plant: `Your ${cropsOf([crop])} are ${doing}${eye ? `, by your eye as ${eye.pairs} stem checks correct it` : ''}`, action: `${acting.label}: ${acting.how.replace(/\.$/, '')}`, why: acting.why };
+      headline = acting ? acting.label : 'No move this week';
+      say = { plant: `Your ${cropsOf([crop])} are ${doing}${eye ? `, by your eye as ${eye.pairs} stem checks correct it` : ''}`,
+        ...(acting ? { action: `${acting.label}: ${acting.how.replace(/\.$/, '')}`, why: acting.why } : { action: 'Nothing changes: you said not this week' }) };
     } else if (move.kind === 'stuck') {
       headline = 'No move left: wait';
       say = { plant: `Your ${cropsOf([move.lead.crop])} are still ${move.lead.pace ? 'off their pace' : lookWord(move.lead.look)}`, action: 'Nothing changes this week: every way is ruled out', why: move.ways.map(x => `${x.label}: ${x.ruledOut}`).join(' ') };
@@ -4446,7 +4453,7 @@
   /* What each part of the planner shows from the model on a date. eng: the engine; date; weeks: { [gardenId]: weekPlan() } for
      this week (absent houses read as not walked); walks: [{ date, gardenId, problems: [{ code, varietyId }] }] for the season;
      walkDay: 1 (Monday) by default; current: { [gardenId]: { night, day } }, the air targets Houses holds now. Out rows go on
-     Tasks for heated houses and tunnels only (his word, Dec 14), for the days from this walk to the next (7). */
+     Tasks for heated houses and tunnels only, for the days from this walk to the next (7). */
   function sectionSignals(eng, date, { weeks = {}, walks = [], walkDay = 1, links = {}, current = {}, stepHistory = [] } = {}) {
     const route = walkRoute(eng, date, { links });
     const houses = route.stops.filter(s => s.kind === 'house');
@@ -5022,7 +5029,7 @@
 
   /* ---------- Houses (the climate module) ----------
      Houses gets air targets, never set points: it turns them into set points with its own offsets, asks a quick approval and
-     makes the change (owner, Dec 15; the contract is #480's). freezeGuard is Houses' own rule as an early check (every heat
+     makes the change (the contract is #480's). freezeGuard is Houses' own rule as an early check (every heat
      stage in AUTO on at 34 °F or warmer in Houses A and B, 50 °F in the Glass GH, one stage at least in AUTO); Houses' stands. */
   const HOUSES = { heatOnFloor: { a: 34, b: 34, glass: 50 } };
   /* The week's air targets (°F): night and day by the week's light, the light step's range, the week's move where it is the
@@ -5107,7 +5114,7 @@
   }
 
   /* ---------- The walk's time ----------
-     A walk over the target (20 min) gets skipped, so the walk is budgeted: each step's minutes come from his own recorded walks
+     A walk over the target (20 min) gets skipped, so the walk is budgeted: each step's minutes come from the grower's own recorded walks
      once there are three of a step, else a starting value. Over the target, the steps that change the fewest decisions are put
      on alternate weeks, in this order: flower clusters on peppers and cucumbers, then the look at a stop where nothing was seen
      last walk. Plants and soil are never cut. */
@@ -5742,7 +5749,7 @@
 
   const api = { clothMarks, DOORS, doorAir, doorLost, insideWithDoors, doorTherms, doorDamp, heaterCheck, clothOn, clothCut, houseOfGarden, gardenCut, clothDays, clothCourse, clothLight, roofOver, doorContext, climateReadings, seasonTotals, seasonChanges, archiveClimate, leakReport, lostWater, PROFILES, SOURCES, START, BED_MEDIA, groundAge, profileOf, cropKeyOf, methodOf, occupants, houseIds, waterFeedOf, units, houseEnd, eyeBias, readPlant, readHouse, plantsRead, modeOf, deriveEvents,
     climateFor, climateEnvelope, waterFor, feedFor, targetsOf, TRUST, rootZoneEC, tissueTasks, feltIn,
-    LOOK_SCALE, SECOND_SIGNS, LEACH_SHARE, ENGINE_INPUTS, MOVE_LEVERS, moveCropOf, needsSigns, asks, leach, houseMove, judgeMoves, moveReadings, moveWay, stepOn, normalizeMoveCrop, profileKeyOfMoveCrop, dayCeilingOf,
+    LOOK_SCALE, SECOND_SIGNS, LEACH_SHARE, ENGINE_INPUTS, MOVE_LEVERS, moveCropOf, needsSigns, asks, leach, houseMove, judgeMoves, moveReadings, moveWay, NO_MOVE, stepOn, normalizeMoveCrop, profileKeyOfMoveCrop, dayCeilingOf,
     weekPlan, removalRecord, answered, digest,
     MOVE_CROP_LABELS, PLAUSIBLE, checkLabValues, DEPLETION_P, ROOT_DEPTH, USABLE_WATER_IN_PER_FT, TUNE_SPREAD, SOIL_DEFAULTS, FEEL, PROBE_STATES, depletionP, probeFeel, probeState, soilWater, IDEAL_TOP_PCT, IDEAL_ABOVE_REFILL, idealTarget, rootZoneState, soilWaterForward, waterCropKeyOf, bedCropStage, bedMeter, bedSoilWater, valveConsensus, irrigationCall, feedHold, PROBLEMS, SEVERITY, problemSignals,
     CROP_WORK, REPLIES, cropWork, answerWork, LEAK_KINDS, TURGOR, WATER_BANDS, turgorReading, walkRoute, farmerTask, tickTask, weekTasks, walkSummary, seasonSeries, houseCard, sectionSignals,

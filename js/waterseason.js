@@ -1012,7 +1012,7 @@
       });
 
     // a kept move is judged as the engine judges it, so the season never says one worked that the engine has ruled out
-    const judged = new Map(F.judgeMoves(eng, gardenId, A.movesOf(list), K.walks(book, gardenId).map(K.checkinOf)).map(function (m) {
+    const judged = new Map(F.judgeMoves(eng, gardenId, K.movesGiven(book, gardenId, list), K.walks(book, gardenId).map(K.checkinOf)).map(function (m) {
       return [m.week, m.answered];
     }));
 
@@ -1023,7 +1023,7 @@
       if (!intent) {
         continue;
       }
-      const move = isObj(intent.move) ? intent.move : null;
+      const move = isObj(intent.move) && judged.has(rec.week) ? intent.move : null;
       const hasMove = Boolean(move || (intent.lever && intent.direction) || (intent.pace && intent.paceLever));
       if (!hasMove) {
         continue;

@@ -1,6 +1,6 @@
 ---
 name: t3-reader
-description: Read-only fresh-context reviewer for T3 Critical pull requests (saved data, sync, planning figures, plan shape, or rules files). Use in a Claude session when an independent exact-head reading is owed.
+description: Read-only fresh-context reviewer for T3 Critical pull requests (saved data, sync, planning figures, plan shape). Use in a Claude session when an independent exact-head reading is owed.
 tools: Read, Grep, Glob
 model: opus
 effort: high

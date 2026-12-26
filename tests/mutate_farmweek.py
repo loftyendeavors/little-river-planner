@@ -622,7 +622,7 @@ faults = {
     ],
     # #1011: one steering move a house a week. The joined-up check (one_move_test.cjs) and the engine's own lines.
     "move": [
-        ("a failed move is forgotten after a week", "farmweek.js", "A.movesOf(kept.season).filter(m => m.week < kept.week)", "A.movesOf(kept.season).filter(m => m.week < kept.week).slice(-1)", "three weeks running"),
+        ("a failed move is forgotten after a week", "farmweek.js", "K.movesGiven(book, gardenId, kept.season).filter(m => m.week < kept.week)", "K.movesGiven(book, gardenId, kept.season).filter(m => m.week < kept.week).slice(-1)", "three weeks running"),
         ("a failed move is never free again", "farmcore.js", "answered === false && !left && same", "answered === false && same", "what a kept move did"),
         ("a slow move is judged after one walk", "farmcore.js", ".slow ? 2 : 1;", ".slow ? 1 : 1;", "three weeks running"),
         ("a move is judged however long after", "farmcore.js", "daysBetween(own.date, judge.date) <= 14 * wait", "true", "what a kept move did"),
@@ -676,6 +676,10 @@ faults = {
         ("the readings beat his word on last week's move", "farmcore.js", "answered = said !== 'didnt';", "answered = null;", "#1178 rule 4"),
         ("a job ticked later is read into a past week", "farmweek.js", ".filter(j => j.date <= day).map(j => ({ ...j, crop: F.profileKeyOfMoveCrop", ".map(j => ({ ...j, crop: F.profileKeyOfMoveCrop", "#1178 rule 6"),
         ("a tick between two walks of a week is lost", "farmweek.js", "j.date >= mondayOf(lastWeek[0].date)", "j.date >= lastWeek.at(-1).date", "#1178 rule 6"),
+        ("#1434 Not this week leaves the planner's own move standing", "farmcore.js", "first && picked && picked.id === NO_MOVE", "false", "#1434: Not this week"),
+        ("#1434 a way turned down does not say what it was", "farmcore.js", "rests: move.rests, declined: move }", "rests: move.rests }", "#1434: Not this week"),
+        ("#1434 a move turned down after the approval is judged", "walklog.js", "return move.lever === 'water' || !last || last.id !== F.NO_MOVE;", "return true;", "#1434: turned down"),
+        ("#1434 approved minutes that stayed are not judged", "walklog.js", "return move.lever === 'water' || !last", "return !last", "#1434: turned down"),
         ("a dry bag by eye has no say", "farmcore.js", "little: { at: -1,", "little: { at: 0,", "#1178 rule 3"),
         ("#702 approving the farm keeps no move for a house", "advicelog.js", "      next = intendWeek(next, id, day, { ...plan, at });\n", "", "#702 one press"),
         ("#702 Undo deletes the move", "advicelog.js", "intent: { ...(intent || { none: true, move: null }), at: stampAfter(was.intent, at) }", "intent: intent || undefined", "#702 Undo"),
