@@ -271,6 +271,6 @@
     load(true);
     timer = setInterval(() => { if (!document.hidden && !main.contains(document.activeElement)) load(false); }, 30000);
   }
-  root.LRFChefInbox = { open };
+  root.LRFChefInbox = { open, compare };
 })(typeof window === 'undefined' ? globalThis : window);
 

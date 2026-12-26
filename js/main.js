@@ -79,17 +79,12 @@
   for (const key of nav.querySelectorAll('.np-tab')) key.lastChild.replaceWith(root.LRFUI.h('span', { dataset: { text: key.textContent } }, key.textContent));
   /** A page whose part of the farm is switched off is `hidden` (Water, Climate and Orders say so themselves), and Find and Scout read that. */
   const pagesOf = word => tabsOf(word).filter(tab => !tab.hidden).map(tab => tab.dataset.viewBtn);
-  /** What a word opens: its first page. Harvest opens on Orders while something is to be packed or sent today, else on Forecast. */
-  function opens(word) {
-    const pages = pagesOf(word);
-    return pages[0] === 'orders' && pages[1] && !root.LRFOrders.today() ? pages[1] : pages[0];
-  }
   let shown = '';   // the page the bar last showed
   function drawWords() {
     const view = App.state.view, was = shown && nav.querySelector(`[data-view-btn="${shown}"]`);
     for (const word of words) {
-      // a page of the new look with a head of its own says its word's pages there (js/parts.js, pagesOf): the bar keeps the word alone
-      const pages = pagesOf(word), on = pages.includes(view), own = on && !!word.querySelector(`[data-view-btn="${view}"][data-own-head]`), many = pages.length > 1, open = on && many && !own, key = keyOf(word), waits = word.querySelector('[data-view-btn][data-pending]:not([hidden])');
+      // a page of the new look with a head of its own says its word's pages there (js/parts.js, pagesOf): the bar keeps the word alone. On a phone the bar says them
+      const pages = pagesOf(word), on = pages.includes(view), own = on && !document.body.classList.contains('phone') && !!word.querySelector(`[data-view-btn="${view}"][data-own-head]`), many = pages.length > 1, open = on && many && !own, key = keyOf(word), waits = word.querySelector('[data-view-btn][data-pending]:not([hidden])');
       word.hidden = !pages.length;   // its pages are switched off: the word goes with them and the bar closes up
       word.toggleAttribute('data-many', many);
       word.toggleAttribute('data-open', open);
@@ -118,10 +113,11 @@
       open();
       if (App.state.view !== from) Glide.play(document.querySelector('.work'), 'data-turns');
     };
-    keyOf(word).addEventListener('click', turn(() => App.setView(opens(word))));
+    keyOf(word).addEventListener('click', turn(() => App.setView(root.LRFOrders.opensOn(pagesOf(word)))));
     for (const tab of tabsOf(word)) tab.addEventListener('click', turn(() => root.LRFSowView.openPage(tab.dataset.viewBtn)));
   }
   App.on('view', drawWords);
+  App.on('phone', drawWords);
   drawWords();
 
   // ── saving: while all is well the bar says nothing (#1302). Every other word of the save status stands there and is pressed there, as before ──

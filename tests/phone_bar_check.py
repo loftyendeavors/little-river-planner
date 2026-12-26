@@ -50,16 +50,28 @@ with sync_playwright() as p:
         page.evaluate(ORDERS)
         full = frame()
         check(at + "a phone opens on Today, and the bar has a place for what the farm has, with what waits counted",
-              first["on"] == ["Today"] and first["places"][:2] == ["Today", "Houses"] and len(first["places"]) == 3 and waits.isdigit() and full["places"] == ["Today", "Houses", "Harvest 3", f"More {waits}"], [first, full])
+              first["on"] == ["Today"] and first["places"][:3] == ["Today", "Houses", "Harvest"] and len(first["places"]) == 4 and waits.isdigit() and full["places"] == ["Today", "Houses", "Harvest 3", f"More {waits}"], [first, full])
         seen = {"today": full, "houses": press("houses")}
         page.click('.np-bar [data-view-btn="water"]'); seen["water"] = frame()
-        seen["harvest"] = press("harvest"); seen["more"] = press("more")
-        check(at + "each place opens its page in one press, and Houses has Climate and Water beside each other",
-              [seen[k]["view"] for k in ("houses", "water", "harvest")] == ["climate", "water", "orders"] and [seen[k]["on"] for k in ("houses", "water", "harvest", "more")] == [["Houses"], ["Houses"], ["Harvest"], ["More"]]
-              and seen["houses"]["pages"] == seen["water"]["pages"] == ["Climate", "Water"] and seen["today"]["pages"] == seen["harvest"]["pages"] == [] and seen["more"]["more"], seen)
-        back = press("harvest")
+        seen["harvest"] = press("harvest"); page.click('.np-bar [data-view-btn="orders"]'); seen["orders"] = frame(); seen["more"] = press("more")
+        check(at + "each place opens its page in one press, Houses has Climate and Water beside each other, and Harvest opens on the Forecast with Orders beside it while nothing is to be packed today",
+              [seen[k]["view"] for k in ("houses", "water", "harvest", "orders")] == ["climate", "water", "harvest", "orders"] and [seen[k]["on"] for k in ("houses", "water", "harvest", "orders", "more")] == [["Houses"], ["Houses"], ["Harvest"], ["Harvest"], ["More"]]
+              and seen["houses"]["pages"] == seen["water"]["pages"] == ["Climate", "Water"] and seen["harvest"]["pages"] == seen["orders"]["pages"] == ["Orders", "Forecast"] and seen["today"]["pages"] == [] and seen["more"]["more"], seen)
+        back = press("harvest")   # from More: the page that was left
         check(at + "from More the page he left is one press away, as he left it", back["view"] == "orders" and not back["more"] and back["on"] == ["Harvest"], back)
         check(at + "what is pressed is at least 48 by 48, and nothing runs off the side", all(not s["small"] and not s["off"] and not s["side"] for s in seen.values()), {k: [s["small"], s["off"], s["side"]] for k, s in seen.items()})
+
+        # the Forecast: the crops with weeks of none lead, then every crop with its season; it scrolls, and a crop with no bed for its weeks says why
+        press("harvest"); page.click('.np-bar [data-view-btn="harvest"]'); page.wait_for_selector(".np-fc-sow, .np-fc-why", timeout=60000)
+        fc = page.evaluate("""() => { const F = LRFForecast, m = LRFHarvestView.model('commercial'), $$ = s => [...document.querySelectorAll('#hvWrap ' + s)], host = document.getElementById('harvestView'); host.scrollTop = 1e6;
+          return { worth: document.querySelector('[data-hook="fc-worth"] b').textContent, want: '$' + Math.round(m.rows.reduce((n, r) => n + r.worth, 0)).toLocaleString('en-US'), crops: $$('[data-hook="fc-crop-line"]').length, all: m.rows.filter(r => r.total > 0).length, short: $$('[data-hook="fc-short"]').length,
+            last: $$('[data-hook="fc-crop-line"]').at(-1).getBoundingClientRect().bottom <= document.getElementById('phoneBar').getBoundingClientRect().top, side: document.documentElement.scrollWidth > innerWidth || host.scrollWidth > host.clientWidth }; }""")
+        check(at + "the Forecast has the season's revenue, the crops with weeks of none and every crop, and scrolls to the last", fc["worth"] == fc["want"] and fc["crops"] == fc["all"] > 20 and fc["short"] > 2 and fc["last"] and not fc["side"], fc)
+        page.locator('[data-hook="fc-short"]:has(.np-fc-why)').first.click()
+        check(at + "a crop no open bed can fill says why, with the way to plan it and to leave the weeks empty", page.locator('[data-hook="fc-gap-why"]').is_visible() and page.locator('[data-hook="fc-gap-hide"]').is_visible())
+        page.click('[data-hook="fc-gap-plan"]'); page.wait_for_function("LRFApp.state.view === 'succession'", timeout=10000)
+        check(at + "a press on it opens Successions in the full planner, and Phone comes back", not page.evaluate("document.body.classList.contains('phone')"))
+        page.click("#phoneBack"); press("harvest"); page.click('.np-bar [data-view-btn="orders"]')
 
         # trouble with saving stands in sight on every page and is pressed there; while all is well nothing is said
         page.evaluate("() => { window.tried = 0; LRFApp.retrySave = () => { window.tried++; }; }")
@@ -86,7 +98,7 @@ with sync_playwright() as p:
         check(at + "the full planner has the save's words and its menu in its own bar, and Phone comes back", whole == {"bar": 0, "words": True, "menu": True} and home["on"] == ["Today"] and home["said"] == "Save failed · click to retry", [whole, home])
         page.evaluate("() => { LRFApp.sync = () => null; LRFApp.emit('sync'); LRFApp.setFeature('climate', false); LRFApp.setFeature('water', false); }")
         bare = frame()
-        check(at + "with houses, water and orders off the bar closes up", bare["places"] == ["Today", f"More {waits}"], bare["places"])
+        check(at + "with houses, water and orders off the bar closes up, and Harvest is the Forecast alone", bare["places"] == ["Today", "Harvest", f"More {waits}"], bare["places"])
         page.context.close()
     browser.close()
 check("no error was written", not errors, errors[:5])
