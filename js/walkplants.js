@@ -275,10 +275,12 @@
     let typing = false;
     let typed = 0;         // a caliper reading that is no size on the wheel, such as 11.4
     let x = onWheel(keptMm || 11);
+    let goal = x;          // the size the wheel is turning to, which is what counts while it still moves
+    let turned = 0;        // when the green key last changed what it does
     let near = 0;          // 0 on the wheel, 1 with the three plants side by side
     let shape = null;
     let run = 0;
-    const now = () => typed || onWheel(x);
+    const now = () => typed || goal;
 
     const stems = SIZES.map(stemPicture);
     const figures = SIZES.map(mm => {
@@ -350,7 +352,7 @@
         el.style.opacity = own < 0 ? a * b : Number(own === i);
         el.style.transform = `translate(${wide ? at(clamp(x, LEAST, MOST)) : middle}px, ${shape.word}px)`;
       });
-      wheel.setAttribute('aria-valuenow', String(onWheel(x)));
+      wheel.setAttribute('aria-valuenow', String(goal));
       wheel.setAttribute('aria-valuetext', `${now()} millimeters, ${WORDS[wordOf(now())]}`);
     }
 
@@ -382,6 +384,7 @@
     function useTyped() {
       const mm = Math.round(parseFloat(left.querySelector('input').value.replace(',', '.')) * 10) / 10;
       typing = false;
+      turned = performance.now();
       if (mm >= 4 && mm <= 20) go(mm);
       show();
     }
@@ -394,6 +397,7 @@
     }
     /** Turns the wheel to a size: a spring that keeps the finger's speed and never passes the size it lands on. */
     function glide(to, speed = 0, time = 0.42) {
+      goal = to;
       const me = ++run, end = all && !shape.wide ? 1 : 0;
       const off = x - to, spread = near - end;
       const w = clamp(Math.max(6.6 / time, off ? -speed / off : 0), 0, 34);
@@ -438,9 +442,10 @@
       plant = j;
       show();
       if (sizes[j]) go(sizes[j], 0.5);
-      else glide(onWheel(x));
+      else glide(goal);
     }
     function nextPlant() {
+      turned = performance.now();
       sizes[plant] = now();
       const open = [1, 2].map(d => (plant + d) % 3).find(j => !sizes[j]);
       if (open != null) {
@@ -484,6 +489,7 @@
       while (held.trail.length > 2 && e.timeStamp - held.trail[0][0] > 80) held.trail.shift();
       const to = held.x + (e.clientX - held.from) / shape.gap * (shape.wide ? 1 : -1), give = v => 0.5 * v / (1 + 0.7 * v);
       x = to < LEAST ? LEAST - give(LEAST - to) : to > MOST ? MOST + give(to - MOST) : to;
+      goal = onWheel(x);
       paint();
     };
     const drop = e => {
@@ -508,7 +514,7 @@
       const by = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
       if (!by || all) return;
       e.preventDefault();
-      go(clamp(onWheel(x) + by, LEAST, MOST), 0.3);
+      go(clamp(goal + by, LEAST, MOST), 0.3);
       show();
     };
     ctx.onCleanup(() => {
@@ -520,6 +526,8 @@
     page.fit(size);
 
     ctx.onNext(() => {
+      // The three plants share a page, so a second press of the same key must not answer for the next plant.
+      if (performance.now() - turned < 300) return;
       if (typing) return useTyped();
       if (!all) {
         if (!touched && !sizes.some(Boolean)) return ctx.next();

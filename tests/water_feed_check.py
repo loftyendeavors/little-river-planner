@@ -1343,6 +1343,7 @@ try:
         for mm in (12, 13, 15):
             turn_to(mm)
             walk_next()
+            next_key.click()   # a double press answers for one plant only
             stem_words.append(key_words())
         stem_ok = stem_skip and stem_words == ['Next plant', 'Next plant', 'Done', 'Next'] and '13' in walk.locator('.np-wheel').get_attribute('aria-valuetext')
         walk_next()
