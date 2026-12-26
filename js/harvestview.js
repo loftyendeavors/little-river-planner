@@ -1063,7 +1063,7 @@
     const next = ORDERS[(ORDERS.indexOf(order) + 1) % ORDERS.length];
     // the table is drawn afresh at a click: a keyboard keeps its place on the button
     const sortBtn = h('button.np-fc-sort', { type: 'button', id: 'hvSort', dataset: { hook: 'fc-sort', order }, title: `${ORDER_SAYS[order]}. Click for ${ORDER_SAYS[next].toLowerCase()}`, 'aria-label': `Season: ${ORDER_SAYS[order]}. Click for ${ORDER_SAYS[next].toLowerCase()}`,
-      onclick: () => { const kept = document.activeElement === $('hvSort'); order = next; render(); if (kept && $('hvSort')) $('hvSort').focus(); } }, order === 'name' ? 'A to Z' : 'Season', order === 'low' ? P.icon('up') : null);
+      onclick: () => { order = next; render(); } }, order === 'name' ? 'A to Z' : 'Season', order === 'low' ? P.icon('up') : null);
     // revenue over each column, a kind on a kind; the best week of each month says its figure and the season's best says it in bold
     const total = cols.map((c, k) => fig.byKind.reduce((n, x) => n + x.cols[k], 0)), top = Math.max(1, ...total);
     const bestOf = k => { for (let j = 0; j < cols.length; j++) if (months[j] === months[k] && (total[j] > total[k] || (total[j] === total[k] && j < k))) return false; return total[k] >= 1; };
@@ -1214,8 +1214,8 @@
     helpBtn.dataset.hook = 'fc-help';
     const show = showing(m, marked, wk), showKey = P.key(showsNow(), () => setMenu(menu === 'show' ? '' : 'show'), { look: 'quiet' }), moreKey = P.key('', () => setMenu(menu === 'more' ? '' : 'more'), { look: 'quiet', icon: 'more', label: 'More' });
     showKey.append(P.icon('down'));
-    showKey.dataset.hook = 'fc-show';
-    moreKey.dataset.hook = 'fc-more-menu';
+    showKey.id = 'hvShowKey'; showKey.dataset.hook = 'fc-show';
+    moreKey.id = 'hvMoreKey'; moreKey.dataset.hook = 'fc-more-menu';
     const more = [line('Recorded harvest', 'What was picked, beside its forecast', recordedHarvest, { id: 'hvRecorded', dataset: { hook: 'fc-recorded' } }),
       line('Buyer demand', 'What each buyer takes, week by week', () => openBuyerDemand(), { id: 'hvBuyers', dataset: { hook: 'fc-buyers' } }),
       root.LRFChefSetup && chefShown() ? line('Chef links', 'What each kitchen sees', () => root.LRFChefSetup.open(), { dataset: { hook: 'fc-chef-links' } }) : null,
@@ -1237,9 +1237,12 @@
     const rows = m.rows.filter(r => r.total > 0 && (group === 'all' || r.group === group) && (!needle || r.name.toLowerCase().includes(needle) || UI.cropName(r.name).toLowerCase().includes(needle) || r.varieties.some(v => v.name.toLowerCase().includes(needle))));
     const cols = columns(m), any = m.rows.some(r => r.total > 0), fig = figures(m, cols);
     const nothing = (words, go, press) => h('section.np-fc-empty', { dataset: { hook: 'fc-empty' } }, h('p', words), P.key(go, press, { look: 'go' }));
+    // the page is also drawn with nothing pressed, once the days to sow by are worked out: the focus stays on the key it was on
+    const held = host.contains(document.activeElement) ? document.activeElement.id : '';
     UI.add(clear(host), drawHead(m, marked, wk),
       !any ? nothing('Nothing in this plan has a harvest to forecast yet.', 'Open the Map', () => App.setView('map'))
         : !rows.length ? nothing('No crop matches.', 'Show every crop', () => { query = ''; group = 'all'; render(); }) : table(m, cols, rows, fig));
+    if (held && $(held)) $(held).focus({ preventScroll: true });
     const scroller = $('hvScroll'), at = fit ? 'season' : grain;
     if (scroller) {
       if (fit) {
