@@ -1096,7 +1096,6 @@
   function phonePage(m) {
     const ask = onAsked(), s = F.season(m), cols = ask ? columns(m) : F.periods(m, 'week', s.i0, s.i1), months = F.periods(m, 'month', cols[0].i0, cols[cols.length - 1].i1), i0 = months[0].i0, days = months[months.length - 1].i1 - i0 + 1, share = n => `${(n / days * 100).toFixed(2)}%`;
     const shown = gapsNow().rows, short = m.rows.filter(r => shown.has(r.key)).sort(bySowing(shown)), live = m.rows.filter(r => r.total > 0), left = ask ? askedRows(m, cols) : null, leftBy = new Map(left ? left.rest.map(x => [x.row.key, x]) : []);
-    const rows = F.GROUPS.flatMap(([g]) => (group === 'all' || group === g ? ask ? left.rest.map(x => x.row).filter(r => r.group === g) : ordered(live.filter(r => r.group === g)) : []));
     const said = (row, size, small) => [root.LRFThumbs.el({ cropId: row.cropId, color: row.color, label: row.name, size }), h('span', h('b', UI.cropName(row.name)), h('small', small))];
     const gapLine = row => {
       const gaps = shown.get(row.key), { offer, why } = gaps[0];
@@ -1117,7 +1116,9 @@
       const from = runs.filter(r => r.in), to = runs.filter(r => r.out);
       return h('span.np-fc-year', { role: 'img', 'aria-label': from.map((r, k) => UI.span(m.date(r.i0), m.date(to[k].i1))).join(', ') }, runs.map(r => h('i.np-fc-c', { 'data-tone': r.tone, 'data-kind': row.group, 'data-in': r.in, 'data-out': r.out, style: { left: share(r.i0 - i0), width: r.out ? share(r.i1 - r.i0 + 1) : `calc(${share(r.i1 - r.i0 + 1)} + 0.5px)` } })));
     };
-    const kinds = [['all', 'Every crop'], ...F.GROUPS].map(([g, words]) => [g, words, (ask ? left.rest.map(x => x.row) : live).filter(r => g === 'all' || r.group === g).length]).filter(x => x[2]), now = kinds.find(x => x[0] === group) || kinds[0];
+    const kinds = [['all', 'Every crop'], ...F.GROUPS].map(([g, words]) => [g, words, (ask ? left.rest.map(x => x.row) : live).filter(r => g === 'all' || r.group === g).length]).filter(x => x[2]);
+    // the kind is chosen for the whole page, and here it may have no crop left: then every crop stands. Where each crop is short there is none to list at all
+    const now = kinds.find(x => x[0] === group) || kinds[0] || ['all', 'Every crop', 0], rows = F.GROUPS.filter(([g]) => now[0] === 'all' || now[0] === g).flatMap(([g]) => (ask ? left.rest.map(x => x.row).filter(r => r.group === g) : ordered(live.filter(r => r.group === g))));
     const kindKey = P.key(now[1], () => setMenu(menu === 'kinds' ? '' : 'kinds'), { look: 'quiet' });
     kindKey.append(P.icon('down'));
     kindKey.dataset.hook = 'fc-kinds';
@@ -1128,10 +1129,10 @@
       ask && kitchens.trouble ? h('p', { role: 'status' }, kitchens.trouble) : null,
       ask && left.short.length ? h('section.np-fc-shorts', { dataset: { hook: 'fc-shorts' } }, h('h2', 'Weeks short'), left.short.map(shortLine)) : null,
       !ask && short.length ? h('section.np-fc-shorts', { dataset: { hook: 'fc-shorts' } }, h('h2', 'Weeks with none'), short.map(gapLine)) : null,
-      h('section.np-fc-every', { dataset: { hook: 'fc-every' } },
+      rows.length ? h('section.np-fc-every', { dataset: { hook: 'fc-every' } },
         h('div.np-fc-months', { 'aria-hidden': 'true' }, months.map((c, k) => h('span', { 'data-odd': k % 2 === 0, style: { width: share(c.i1 - c.i0 + 1) } }, UI.MONTHS[c.start.getMonth()][0]))),
         h('h2', kinds.length > 2 ? menuOf('kinds', kindKey, kinds.map(([g, words, n]) => line(words, `${num(n)}`, () => { group = g; render(); }, { 'aria-pressed': String(g === now[0]), dataset: { hook: 'fc-kind' } }))) : now[1]),
-        h('ul', rows.map(row => h('li', { dataset: { hook: 'fc-crop-line', crop: row.cropId } }, said(row, 32, ask ? `${money(leftBy.get(row.key).open)} open` : F.amount(row.total, row.unit, row.group)), bar(row)))))];
+        h('ul', rows.map(row => h('li', { dataset: { hook: 'fc-crop-line', crop: row.cropId } }, said(row, 32, ask ? `${money(leftBy.get(row.key).open)} open` : F.amount(row.total, row.unit, row.group)), bar(row))))) : null];
   }
 
   // ── what To sell and Asked are both drawn with ──
