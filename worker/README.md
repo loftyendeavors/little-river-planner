@@ -7,6 +7,8 @@
 | `lrf-order-import.js` | Reads order mail from the farm's Gmail and leaves each order under `incoming/` in the plan's bucket. |
 | `lrf-ecowitt-collector.js` | Polls configured Ecowitt soil gateways on a timer, fills history gaps, and serves read-only normalized soil data. |
 
+Two more run on the farm's Cloudflare account with no source here: `little-river-assistant-test` (Scout's phone pilot) and `lrf-scout-house-a` (the House A watcher). Do not redeploy or delete one until its source has been saved and read.
+
 ## Plan sync: setting it up
 
 Optional, once for a farm. A free Cloudflare account is enough for syncing the plan. How sync behaves for the grower is in [docs/guide.md](../docs/guide.md#cloud-sync).

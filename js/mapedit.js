@@ -325,7 +325,7 @@
     let gardenId = null;
     if (whole) {
       const g = { ...whole, id: App.uid(), name: uniqueGarden(whole.name), order: nextOrder() };
-      delete g.mapLayout; delete g.bedOrder;
+      delete g.mapLayout; delete g.bedOrder; delete g.onMap;   // the copy finds a place of its own on the Map
       // its ground goes with the copy, set down where the copy is
       const c = carried(ids, new Map(shapes(ids).map(x => [x.id, x])), at);
       if (c) {

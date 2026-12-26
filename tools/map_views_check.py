@@ -83,6 +83,8 @@ def run(page, width):
         seen = {}
         for view, sel, _ in VIEWS:
             js("LRFApp.setView('%s')" % view); page.wait_for_timeout(700)
+            if view == 'harvest':   # the days to sow by are worked out a little at a time once the page stands, and a slow machine takes longer
+                page.wait_for_function("[...document.querySelectorAll('#hvWrap .np-fc-row[data-none]')].every(row => row.querySelector('.np-fc-by'))", timeout=60000)
             seen[view] = js("V.words(%s)" % json.dumps(sel))
         js("LRFApp.setView('map')"); page.wait_for_timeout(300)
         seen['digest'] = js('V.digest()')

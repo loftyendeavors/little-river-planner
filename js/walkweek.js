@@ -491,7 +491,7 @@
     ], {
       ask: ASK.also.ask(ctx.house.name),
       word: !rows.length ? ASK.also.none : rows.length === 1 ? '1 job' : rows.length + ' jobs',
-      line: rows.length ? ASK.also.line : ASK.also.off,
+      line: rows.length ? ASK.also.line(rows.length) : ASK.also.off,
       left: add,
       key: 'Finish ' + ctx.house.name
     });

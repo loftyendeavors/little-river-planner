@@ -511,10 +511,10 @@
         },
         kc: {
           label: 'Crop coefficient (Kc) and stage days',
-          value: { ini: 0.6, mid: 1.15, end: 0.8, stages: [30, 40, 40, 25] },
+          value: { ini: 0.6, mid: 1.15, trellisedMid: 1.2, end: 0.8, stages: [30, 40, 40, 25] },
           unit: 'Kc / days',
           source: ['fao56Tables'],
-          sourceDetail: 'Table 12 (end 0.70 to 0.90: middle) and Table 11',
+          sourceDetail: 'Table 12 (end 0.70 to 0.90: middle; footnote 2 for vines trained 1.5 to 2 m up) and Table 11',
           checked: '2026-12-15',
           kind: 'sourced',
           opened: false
@@ -556,11 +556,10 @@
           label: 'Full root depth under drip',
           value: 1.5,
           unit: 'ft',
-          source: ['fao56Tables'],
-          sourceDetail: 'Table 22 (trimmed for drip); grows from 0.5 ft at planting to full depth by end of development',
-          checked: '2026-12-20',
-          kind: 'sourced',
-          opened: false
+          source: 'Starting value for drip beds, no source',
+          sourceDetail: 'Shallower than FAO-56 Table 22 (2.3 to 4.9 ft): check by digging beside a drip line; grows from 0.5 ft at planting to full depth by end of development',
+          checked: '2026-12-26',
+          kind: 'starting'
         }
       },
       feed: {
@@ -728,10 +727,10 @@
         },
         kc: {
           label: 'Crop coefficient (Kc) and stage days',
-          value: { ini: 0.6, mid: 1.05, end: 0.9, stages: [25, 35, 40, 20] },
+          value: { ini: 0.6, mid: 1.05, trellisedMid: 1.15, end: 0.9, stages: [25, 35, 40, 20] },
           unit: 'Kc / days',
           source: ['fao56Tables'],
-          sourceDetail: 'Table 12 and Table 11',
+          sourceDetail: 'Table 12 (footnote 2 for plants trained 1.5 to 2 m up) and Table 11',
           checked: '2026-12-15',
           kind: 'sourced',
           opened: false
@@ -773,11 +772,10 @@
           label: 'Full root depth under drip',
           value: 1.25,
           unit: 'ft',
-          source: ['fao56Tables'],
-          sourceDetail: 'Table 22 (trimmed for drip); grows from 0.5 ft at planting to full depth by end of development',
-          checked: '2026-12-20',
-          kind: 'sourced',
-          opened: false
+          source: 'Starting value for drip beds, no source',
+          sourceDetail: 'Shallower than FAO-56 Table 22 (1.6 to 3.3 ft): check by digging beside a drip line; grows from 0.5 ft at planting to full depth by end of development',
+          checked: '2026-12-26',
+          kind: 'starting'
         }
       },
       feed: {
@@ -950,10 +948,10 @@
         },
         kc: {
           label: 'Crop coefficient (Kc) and stage days',
-          value: { ini: 0.6, mid: 1.0, end: 0.75, stages: [20, 30, 40, 15] },
+          value: { ini: 0.6, mid: 1.0, trellisedMid: 1.15, end: 0.75, stages: [20, 30, 40, 15] },
           unit: 'Kc / days',
           source: ['fao56Tables'],
-          sourceDetail: 'Table 12 and Table 11',
+          sourceDetail: 'Table 12 (footnote 2 for plants trained 1.5 to 2 m up) and Table 11',
           checked: '2026-12-15',
           kind: 'sourced',
           opened: false
@@ -995,11 +993,10 @@
           label: 'Full root depth under drip',
           value: 1.5,
           unit: 'ft',
-          source: ['fao56Tables'],
-          sourceDetail: 'Table 22 (trimmed for drip); grows from 0.5 ft at planting to full depth by end of development',
-          checked: '2026-12-20',
-          kind: 'sourced',
-          opened: false
+          source: 'Starting value for drip beds, no source',
+          sourceDetail: 'Shallower than FAO-56 Table 22 (2.3 to 3.9 ft): check by digging beside a drip line; grows from 0.5 ft at planting to full depth by end of development',
+          checked: '2026-12-26',
+          kind: 'starting'
         }
       },
       feed: {
@@ -1058,11 +1055,10 @@
           label: 'Full root depth under drip',
           value: 0.75,
           unit: 'ft',
-          source: ['fao56Tables'],
-          sourceDetail: 'Table 22 (trimmed for drip); grows from 0.5 ft at planting to full depth by end of development',
-          checked: '2026-12-20',
-          kind: 'sourced',
-          opened: false
+          source: 'Starting value for drip beds, no source',
+          sourceDetail: 'Shallower than FAO-56 Table 22 (1.0 to 1.6 ft): check by digging beside a drip line; grows from 0.5 ft at planting to full depth by end of development',
+          checked: '2026-12-26',
+          kind: 'starting'
         }
       }
     },
@@ -1093,11 +1089,10 @@
           label: 'Full root depth under drip',
           value: 1.5,
           unit: 'ft',
-          source: ['fao56Tables'],
-          sourceDetail: 'Table 22 (trimmed for drip); grows from 0.5 ft at planting to full depth by end of development',
-          checked: '2026-12-20',
-          kind: 'sourced',
-          opened: false
+          source: 'Starting value for drip beds, no source',
+          sourceDetail: 'Shallower than FAO-56 Table 22 (2.0 to 3.3 ft): check by digging beside a drip line; grows from 0.5 ft at planting to full depth by end of development',
+          checked: '2026-12-26',
+          kind: 'starting'
         }
       }
     },
@@ -1128,11 +1123,10 @@
           label: 'Full root depth under drip',
           value: 1.25,
           unit: 'ft',
-          source: ['fao56Tables'],
-          sourceDetail: 'Table 22 (trimmed for drip); grows from 0.5 ft at planting to full depth by end of development',
-          checked: '2026-12-20',
-          kind: 'sourced',
-          opened: false
+          source: 'Starting value for drip beds, no source',
+          sourceDetail: 'Shallower than FAO-56 Table 22 (1.6 to 2.3 ft): check by digging beside a drip line; grows from 0.5 ft at planting to full depth by end of development',
+          checked: '2026-12-26',
+          kind: 'starting'
         }
       }
     }

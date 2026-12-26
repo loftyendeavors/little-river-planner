@@ -56,6 +56,18 @@ TOUR = r"""
   await step('a planting edited', () => A.updatePlanting(plain[1].id, { note: 'a note' }, 'A note'));
   await step('a planting given its own sowing day', () => { const p = plain.find(q => LRFSeedLib.sowing(eng(), q)); return p ? A.updatePlanting(p.id, { sowOn: year + '-03-03' }, 'Sow on') : 'no subject'; });
   await step('a planting, a bed and a garden marked for personal use', async () => { must(await A.setUse('planting', [plain[3].id], 'personal')); must(await A.setUse('bed', [plain[4].bedId], 'personal')); return A.setUse('garden', [S.plan.gardens[1].id], 'personal'); });
+  await step('two gardens set on the Map in one step, taken back whole and set again; a place outside its bounds refused', async () => {
+    const [a, b] = S.plan.gardens, on = { x: 52, y: 159.6, turned: true, long: 64.2, apart: 21.1, spare: 12, name: 'House A' }, at = { x: 0, y: 0 }, n = S.undo.length;
+    const holds = (p, q) => LRFMerge.same(S.plan.gardens.slice(0, 2).map(g => g.onMap || null), [p, q]);
+    must(A.setOnMap([{ id: a.id, onMap: on }, { id: b.id, onMap: at }], 'Arranged'));
+    if (S.undo.length !== n + 1 || !holds(on, at)) return false;
+    A.undo(); if (!holds(null, null)) return false;
+    A.redo(); if (!holds(on, at)) return false;
+    if (A.setOnMap([{ id: a.id, onMap: { x: 1, y: 'low' } }]) || !holds(on, at)) return false;
+    must(A.setOnMap([{ id: b.id, onMap: null }]));
+    return !('onMap' in S.plan.gardens[1]);
+  });
+  await step('a variety given a short name, and one too long refused', () => { const v = () => S.plan.varieties[0]; must(A.setShort(v().id, ' Tropea ')); return !A.setShort(v().id, 'Fifteen letters') && v().short === 'Tropea'; });
   await step('a bed edited', () => A.updateBeds([S.plan.beds[2].id], { note: 'a note' }, 'A note'));
   await step('a bed marked as grow bags', () => { const b = S.plan.beds.find(x => eng().isSoilBed(x)); return b ? A.updateBeds([b.id], { media: 'bag' }, 'Grow bags') : 'no subject'; });
   await step('the farm\'s dates changed', () => { const d = A.farmDates().dates; return A.setFarmDates({ ...d, frostLast: d.frostLast === '05-12' ? '05-13' : '05-12' }); });

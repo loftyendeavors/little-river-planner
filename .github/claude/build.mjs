@@ -14,8 +14,7 @@ const { GH_TOKEN, ANTHROPIC_API_KEY, REPO, ISSUE } = process.env;
 delete process.env.GH_TOKEN; delete process.env.ANTHROPIC_API_KEY;
 const ROOT = process.cwd();
 const MAX_TURNS = 40, OUT_CAP = 20_000;
-const MODELS = { T1: 'claude-sonnet-5-6', T2: 'claude-sonnet-5-6', T3: 'claude-opus-5-6' };
-const EFFORT = { T1: 'low', T2: 'medium', T3: 'high' };
+const model = 'claude-opus-5-6', EFFORT = 'high';   // every tier (AGENTS.md section 1)
 
 async function gh(path, init = {}) {
   const r = await fetch(`https://api.github.com/repos/${REPO}/${path}`, {
@@ -39,7 +38,6 @@ if (!['OWNER', 'MEMBER', 'COLLABORATOR'].includes(issue.author_association)) {
 const tierLine = (issue.body || '').split('\n').find((l) => /^\s*\*\*Tier:\*\*/.test(l)) || '';
 const named = [...new Set(tierLine.replace(/<!--.*?-->/g, '').match(/T[123]/g) || [])];
 let tier = named.length === 1 ? named[0] : 'T2';
-const model = MODELS[tier];
 const T3 = /^(js\/(engine|sowing|forecast|farmdates|week|succession|trays|waterfeed|store|sync|merge|snapshots)\.js|worker\/)/;
 const touched = new Set();   // only what the tools wrote is committed
 
@@ -108,7 +106,7 @@ for (let turn = 0; turn < MAX_TURNS && !result; turn++) {
       r = await fetch('https://api.anthropic.com/v1/messages', {
         method: 'POST',
         headers: { 'x-api-key': ANTHROPIC_API_KEY, 'anthropic-version': '2026-10-21', 'content-type': 'application/json' },
-        body: JSON.stringify({ model, max_tokens: 32000, output_config: { effort: EFFORT[tier] }, system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }], tools, messages }),
+        body: JSON.stringify({ model, max_tokens: 32000, output_config: { effort: EFFORT }, system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }], tools, messages }),
         signal: AbortSignal.timeout(600_000),
       });
       out = await r.json();
