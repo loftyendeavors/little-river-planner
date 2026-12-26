@@ -1,5 +1,5 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* Little River Farm Planner — a crop's other products, on its sheet of Crop data.
+/* Little River Farm Planner — a crop's other products, on its card of the page Crops.
  *
  * A crop's own line is the first thing it sells. Each other product stands under "Harvest and sale" as a part of its own: where it
  * comes from, its unit, price, yield and picking. There are three kinds, and "Add another product" asks which:
@@ -46,8 +46,8 @@
     const { c, hc } = m, eng = App.state.engine;
     if (hc.micro || m.cover) return [];
     return [...list(eng, c).filter(t => t.from !== 'harvest').map(t => part(eng, m, t, kit)),
-      m.lines.length ? null : h('p.cd-unit-add', addUnit(m)),
-      h('button.btn.quiet.small.cd-more', { type: 'button', dataset: { hook: 'cd-add-product' }, onclick: () => ask(m) }, 'Add another product')];
+      m.lines.length ? null : h('p.np-cr-add', addUnit(m)),
+      h('button.np-key.np-cr-more', { type: 'button', 'data-look': 'quiet', dataset: { hook: 'cd-add-product' }, onclick: () => ask(m) }, 'Add another product')];
   }
 
   // ───────────────────────── one harvest, sold by more than one unit ─────────────────────────
@@ -65,7 +65,7 @@
     return !!id;
   }
   function addUnit(m) {
-    return h('select.cd-f.cd-more-places', { 'aria-label': `Another unit for ${m.c.name}`, title: 'Sell part of the harvest by another unit, at a price of its own', dataset: { key: `unit+|${m.id}`, hook: 'cd-add-unit' },
+    return h('select.np-cr-f', { 'aria-label': `Another unit for ${m.c.name}`, title: 'Sell part of the harvest by another unit, at a price of its own', dataset: { key: `unit+|${m.id}`, hook: 'cd-add-unit' },
       onchange: e => { const to = e.target.value; if (to) root.LRFCropView.act(() => sellAlso(m, to, 'sold')); } },
       h('option', { value: '' }, 'Add a unit'), unitsLeft(m).map(u => h('option', { value: u }, u)));
   }
@@ -101,26 +101,26 @@
     const { box, pick, issue, firstPrice, firstUnit } = kit, [first, ...more] = m.lines, two = more.length === 1 ? more[0].t : null, unit = first.unit;
     const cell = (cls, value, under) => h(`div${cls}`, { role: 'cell' }, value, h('small', under));
     const said = line => (line.part == null ? '' : m.n ? `${amount(line.part)} of ${worded(line.pool, unit)}` : 'of the harvest');
-    const dash = () => h('span.cd-sv', '–');
-    const sells = line => cell('.cd-st', line.total == null ? dash() : h('span.cd-sv', amount(line.total)), line.total == null || line.unit === 'each' ? '' : F.unitWord(line.total, line.unit) || line.unit);
-    const brings = line => cell('.cd-sr', line.worth == null ? dash() : h('span.cd-sv', `$${num(line.worth)}`), '');
+    const dash = () => h('span.np-cr-sv', '–');
+    const sells = line => cell('.np-cr-st', line.total == null ? dash() : h('span.np-cr-sv', amount(line.total)), line.total == null || line.unit === 'each' ? '' : F.unitWord(line.total, line.unit) || line.unit);
+    const brings = line => cell('.np-cr-sr', line.worth == null ? dash() : h('span.np-cr-sv', `$${num(line.worth)}`), '');
     const shareBox = (line, t, o) => box({ key: `sold|${m.id}|${line.id || 'first'}|share`, value: line.share, max: 100, ph: 'to set', percent: true, label: `${m.c.name} ${line.id ? t.name : D.soldName(unit)}, percent of the harvest`, ...o });
-    const top = h('div.cd-sl', { role: 'row', dataset: { line: 'first' } },
-      cell('.cd-su', firstUnit, unit === 'each' ? 'Yield is counted singly' : `Yield is in ${many(unit)}`),
-      cell('.cd-sp', firstPrice, a(unit)),
-      cell('.cd-ss', two ? shareBox(first, two, { mine: null, save: n => (n == null ? false : setShare(m, two, 100 - n)) }) : h('span.cd-sv', `${fig(first.share)}%`), said(first)), sells(first), brings(first));
+    const top = h('div.np-cr-sl', { role: 'row', dataset: { line: 'first' } },
+      cell('.np-cr-su', firstUnit, unit === 'each' ? 'Yield is counted singly' : `Yield is in ${many(unit)}`),
+      cell('.np-cr-sp', firstPrice, a(unit)),
+      cell('.np-cr-ss', two ? shareBox(first, two, { mine: null, save: n => (n == null ? false : setShare(m, two, 100 - n)) }) : h('span.np-cr-sv', `${fig(first.share)}%`), said(first)), sells(first), brings(first));
     const rest = more.map(line => {
       const t = line.t, hp = helper(t);
-      return h('div.cd-sl', { role: 'row', dataset: { line: t.id, thing: t.id, counts: String(t.counts) } },
-        cell('.cd-su', [line.name ? h('b.cd-sn', line.name) : null, unitBox(m, line, 'sold', pick)], t.unit === t.source && hp.value === 1 ? 'Part of the same harvest' : [`${hp.label} `, box({ key: `sold|${m.id}|${t.id}|helper`, value: hp.value, mine: hp.value, cls: '.cd-sh', ph: '–', label: `${t.name}: ${hp.label.toLowerCase()}, ${hp.unit}`, save: n => step(m, t, { helper: n }, n == null ? `${hp.label.toLowerCase()}: emptied` : `${hp.label.toLowerCase()} ${fig(n)} ${hp.unit}`.trim()) }), ` ${hp.unit}`]),
-        cell('.cd-sp', priceBox(m, line, 'sold', box), line.each == null || t.unit === unit ? a(t.unit) : [`${a(t.unit)}, or `, h('b', `$${line.each.toFixed(2)} ${a(unit)}`)]),
-        cell('.cd-ss', shareBox(line, t, { mine: line.share, save: n => setShare(m, t, n) }), t.counts ? said(line) : ''), sells(line), brings(line));
+      return h('div.np-cr-sl', { role: 'row', dataset: { line: t.id, thing: t.id, counts: String(t.counts) } },
+        cell('.np-cr-su', [line.name ? h('b.np-cr-sn', line.name) : null, unitBox(m, line, 'sold', pick)], t.unit === t.source && hp.value === 1 ? 'Part of the same harvest' : [`${hp.label} `, box({ key: `sold|${m.id}|${t.id}|helper`, value: hp.value, mine: hp.value, cls: '.np-cr-sh', ph: '–', label: `${t.name}: ${hp.label.toLowerCase()}, ${hp.unit}`, save: n => step(m, t, { helper: n }, n == null ? `${hp.label.toLowerCase()}: emptied` : `${hp.label.toLowerCase()} ${fig(n)} ${hp.unit}`.trim()) }), ` ${hp.unit}`]),
+        cell('.np-cr-sp', priceBox(m, line, 'sold', box), line.each == null || t.unit === unit ? a(t.unit) : [`${a(t.unit)}, or `, h('b', `$${line.each.toFixed(2)} ${a(unit)}`)]),
+        cell('.np-cr-ss', shareBox(line, t, { mine: line.share, save: n => setShare(m, t, n) }), t.counts ? said(line) : ''), sells(line), brings(line));
     });
     const asks = m.issues.filter(i => i.kind === 'product' && i.t).map(i => issue(m, i));
-    return h('section.cd-sold', { dataset: { hook: 'cd-sold' } },
-      h('div.cd-stab', { role: 'table', 'aria-label': `How ${m.c.name} is sold` },
-        h('div.cd-sl.cd-shd', { role: 'row' }, ['Sold by', 'Price', 'Share of the harvest', 'To sell', 'Revenue'].map((text, i) => h(`span.${['cd-su', 'cd-sp', 'cd-ss', 'cd-st', 'cd-sr'][i]}`, { role: 'columnheader' }, text))), top, rest),
-      asks.length ? h('div.cd-issues', asks) : null, h('p.cd-unit-add', addUnit(m)));
+    return h('section.np-cr-sold', { dataset: { hook: 'cd-sold' } },
+      h('div.np-cr-stab', { role: 'table', 'aria-label': `How ${m.c.name} is sold` },
+        h('div.np-cr-sl.np-cr-shd', { role: 'row' }, ['Sold by', 'Price', 'Share of the harvest', 'To sell', 'Revenue'].map((text, i) => h(`span.${['np-cr-su', 'np-cr-sp', 'np-cr-ss', 'np-cr-st', 'np-cr-sr'][i]}`, { role: 'columnheader' }, text))), top, rest),
+      asks.length ? h('div.np-cr-issues', asks) : null, h('p.np-cr-add', addUnit(m)));
   }
   /** What a line waits on, as a question with its answers: [words, [[bold, text, run]]]. */
   function question(m, i) {
@@ -135,15 +135,15 @@
     const { c, hc } = m, hp = helper(t), u = t.counted || t.unit;
     const save = (change, what) => App.setThing(c.id, t.id, change, `${c.name} · ${t.name}: ${what}`);
     const key = what => `thing|${t.id}|${what}`, say = what => `${t.name}, ${what}`;
-    const name = h('input.cd-f.cd-tn', { type: 'text', value: t.name, maxLength: 40, 'aria-label': 'Name of this product', dataset: { key: key('name') },
+    const name = h('input.np-cr-f.np-cr-tn', { type: 'text', value: t.name, maxLength: 40, 'aria-label': 'Name of this product', dataset: { key: key('name') },
       onchange: e => { const to = e.target.value.trim(); if (!to || to === t.name) { e.target.value = t.name; return; } save({ name: to }, `is now called ${to}`).then(done => { if (!done) e.target.value = t.name; }); } });
     const at = t.from === 'place' ? PLACE[t.place] || 'no place' : KIND[t.from];
     const figure = (label, what, value, o) => line(label, box({ key: key(what), value, mine: value, label: say(what), ph: 'to set', ...o }), o.unit);
     const fed = m.units.some(x => x.thing === t.id && x.total > 0);
     const waits = t.waits.length ? App.thingWaits(t).join(', ') : App.thingWhy(t);
-    return h('section.cd-g.cd-product', { dataset: { thing: t.id, counts: String(t.counts) } },
-      h('h3', name, h('button.icon-btn.cd-x', { type: 'button', 'aria-label': `Remove ${t.name}`, title: `Remove ${t.name}. What that does to projected revenue is shown first.`, onclick: () => App.removeThing(c.id, t.id) }, '×')),
-      line('From', h('b.cd-t', at)),
+    return h('section.np-cr-g.np-cr-product', { dataset: { thing: t.id, counts: String(t.counts) } },
+      h('h3', name, h('button.np-cr-x', { type: 'button', 'aria-label': `Remove ${t.name}`, title: `Remove ${t.name}. What that does to projected revenue is shown first.`, onclick: () => App.removeThing(c.id, t.id) }, '×')),
+      line('From', h('b.np-cr-t', at)),
       line('Sold by', pick({ key: key('unit'), value: t.unit, mine: true, label: say('sold by'), options: [...new Set([...App.THING_UNITS, t.unit])].map(x => [x, x]), save: v => save({ unit: v }, v === 'each' ? 'sold each' : `sold by the ${v}`) })),
       figure('Price', 'price', t.price, { money: true, save: v => save({ price: v }, v == null ? 'price emptied' : `$${fig(v)} ${t.unit === 'each' ? 'each' : 'a ' + t.unit}`) }),
       t.from === 'place' ? null : figure('Share of the bed', 'share', t.share, { unit: '%', max: 100, save: v => save({ share: v }, v == null ? 'share emptied' : `${fig(v)}%`) }),
@@ -152,7 +152,7 @@
       line('Picked', pick({ key: key('pattern'), value: t.pattern, mine: !!t.patternMine, label: say('picked'), options: Object.entries(PATTERN), save: v => save({ pattern: v }, `picked ${PATTERN[v].toLowerCase()}`) })),
       t.pattern !== 'once' ? line('Picked for', box({ key: key('days'), value: t.days, mine: t.days, whole: true, min: 1, max: 400, label: say('harvest days'), ph: 'as the crop', save: v => save({ days: v }, v == null ? `picked as long as ${c.name}` : `picked for ${v} days`) }), t.days == null ? '' : 'd') : null,
       line('Picked ahead by', box({ key: key('before'), value: t.before, mine: t.before, whole: true, min: 1, max: 365, label: say(`days ahead of ${c.name}`), ph: 'none', save: v => save({ before: v }, v == null ? `first picked with ${c.name}` : `first picked ${v} days before ${c.name}`) }), t.before == null ? '' : 'd'),
-      h('p', t.counts ? (fed ? 'In the forecast.' : [h('b.cd-warn', 'Nothing gives it yet: '), m.n ? `no planting of ${c.name} both follows this page’s yield and grows it.` : `no ${c.name} is planted.`]) : [h('b.cd-warn', 'Not in the forecast yet: '), t.waits.length ? `it waits on ${waits}.` : `${waits}.`]));
+      h('p', t.counts ? (fed ? 'In the forecast.' : [h('b.np-cr-warn', 'Nothing gives it yet: '), m.n ? `no planting of ${c.name} both follows this page’s yield and grows it.` : `no ${c.name} is planted.`]) : [h('b.np-cr-warn', 'Not in the forecast yet: '), t.waits.length ? `it waits on ${waits}.` : `${waits}.`]));
   }
 
   /** "Add another product": its name, what it is sold by, and which of the three kinds it is. Nothing is forecast from it yet. */
@@ -166,7 +166,7 @@
     const said = h('p.dlg-status', { id: 'thSaid', role: 'status' });
     const tell = text => { said.dataset.kind = 'bad'; said.textContent = text; };
     const add = h('button.btn.primary', { type: 'submit', id: 'thGo', disabled: true }, 'Add it');
-    const kind = (value, text, off, extra) => h('label.cd-kind' + (off ? '.off' : ''), h('input', { type: 'radio', name: 'thFrom', value, disabled: !!off, onchange: () => { add.disabled = false; said.textContent = ''; } }), h('span', h('b', KIND[value]), h('small', off || text)), extra || null);
+    const kind = (value, text, off, extra) => h('label.np-cr-kind' + (off ? '.off' : ''), h('input', { type: 'radio', name: 'thFrom', value, disabled: !!off, onchange: () => { add.disabled = false; said.textContent = ''; } }), h('span', h('b', KIND[value]), h('small', off || text)), extra || null);
     const close = () => { dialog.close(); dialog.remove(); };
     const go = () => {
       const from = (dialog.querySelector('input[name="thFrom"]:checked') || {}).value, text = name.value.trim();
@@ -178,10 +178,10 @@
       if (id) root.LRFCropView.focusNext(from === 'harvest' ? `sold|${c.id}|${id}|price` : `thing|${id}|price`);
     };
     const dialog = h('dialog.dialog', { id: 'thAdd', oncancel: e => { e.preventDefault(); close(); } },
-      h('form.cd-newp', { onsubmit: e => { e.preventDefault(); go(); } },
+      h('form.np-cr-newp', { onsubmit: e => { e.preventDefault(); go(); } },
         h('h2', `${c.name}: another product`), h('p', 'It is not in the forecast until its figures are in.'),
         h('div.field-pair', h('label.field', h('span', 'Product'), name), h('label.field', h('span', 'Sold by'), unit)),
-        h('fieldset.cd-kinds', h('legend', 'Where it comes from'),
+        h('fieldset.np-cr-kinds', h('legend', 'Where it comes from'),
           kind('bed', `A part of each bed of ${c.name} is grown for it.`),
           kind('harvest', `A part of what ${c.name} gives is packed as it.`),
           kind('place', 'Every planting there is sold as this.', places.length ? '' : `${c.name} needs two places to sell one apart.`, places.length ? place : null)),
