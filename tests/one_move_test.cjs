@@ -823,4 +823,66 @@ t('#1178 rule 7: a squeeze is asked for only at a meter two bands from the other
   assert.strictEqual(soil([80, 31, 84], { 1: { day: JUL1 } }), null, 'silent since July 1');
   assert.strictEqual(soil([80, 31, 84], { 2: { place: { steppedOut: { since: JUL1, why: 'felt moist' } } } }), null, 'one stepped out leaves one other');
 });
+// ── the farm's week approved in one press (#702) ──
+/** Both houses read on two Mondays: House A's full size Lush (Warmer days), House B's cucumbers Lean (Pick smaller, a hand job). */
+const bothHouses = () => {
+  const book = [JUN21, JUN28].reduce((b, day) => walk(walk(b, HA, day, { tomato: LUSH, cherry: EVEN }), HB, day, { pepper: EVEN, cucumber: LEAN }), bookOf({ ...ZONES.shared, ...ZONES.houseB }));
+  const runs = Object.keys(book.zones).map((id, i) => [id, { id, zoneId: id, at: at(JUN21, `1${i}:00`), entered: at(JUN21, `1${i}:00`), elapsed: 20, status: 'Completed', source: 'Grower observation', beds: book.zones[id].beds }]);
+  return { ...book, reports: Object.fromEntries(runs) };
+};
+const wholeFarm = (book, day = JUN28, time = '14:00') => JSON.parse(JSON.stringify(A.approveWeek(book, day, { ...FW.weekWater(engOf(book), day, { forecast: forecast(day) }).approval, by: 'Farm', at: at(day, time) })));
+const moves = (book, day) => [HA, HB].map(g => book.weeks?.[A.keyOf(g, day)]?.intent?.move?.id ?? null);
+t('#702 one press for the whole farm keeps every house’s reading and its move, a hand move included, and each part names that same move', () => {
+  const book = bothHouses(), got = farmWeek(book, JUN28), kept = wholeFarm(book);
+  sayTheSame(kept, HA, JUN28, got.weeks[HA], got.valves[HA], { id: 'days', crop: 'tomato', dir: 1, air: { night: 0, day: 3 } });
+  sayTheSame(kept, HB, JUN28, got.weeks[HB], got.valves[HB], { id: 'small', crop: 'cucumber', dir: -1 });
+  for (const g of [HA, HB]) {
+    const alone = approve(book, g, JUN28, got.weeks[g]).weeks[A.keyOf(g, JUN28)];
+    assert.deepStrictEqual([kept.weeks[A.keyOf(g, JUN28)].intent, kept.weeks[A.keyOf(g, JUN28)].read], [alone.intent, alone.read], g);
+    assert.deepStrictEqual(seasonTitles(kept, g, JUN28).length, 1, 'one steer in Water’s season');
+  }
+  const shape = SH.check(planOf(kept));
+  assert.deepStrictEqual([shape.unknown, shape.wrong], [[], []], 'the approval is in the plan’s shape');
+  assert.deepStrictEqual(moves(book, JUN28), [null, null], 'a week not approved keeps no move');
+  // the walk after judges the move kept: the same reading again rules it out, and only in the book that kept it
+  const after = b => farmWeek(walk(b, HA, JUL5, { tomato: LUSH, cherry: EVEN }), JUL5).weeks[HA];
+  assert.deepStrictEqual([!!reason(after(kept), 'days'), !!reason(after(book), 'days')], [true, false]);
+});
+t('#702 Undo puts back the week before it on two devices, whichever joins first; a later press on one device stands over an earlier one on the other, whole', () => {
+  const from = bothHouses(), kept = wholeFarm(from), undone = A.undoApproval(kept, JUN28, { at: at(JUN28, '14:30') });
+  for (const book of [joined(kept, undone, kept), joined(kept, kept, undone), joined(from, undone, kept), joined(from, kept, undone)]) {
+    assert.deepStrictEqual([A.approvalOf(book, JUN28), moves(book, JUN28)], [null, [null, null]]);
+    assert.deepStrictEqual([SH.check(planOf(book)).unknown, SH.check(planOf(book)).wrong], [[], []]);
+  }
+  assert.strictEqual(farmWeek(walk(undone, HA, JUL5, { tomato: LUSH, cherry: EVEN }), JUL5).weeks[HA].move.first.id, 'days', 'a move taken back is not judged');
+  const second = walk(from, HA, JUN28, { cherry: LUSH }), later = wholeFarm(second, JUN28, '15:00');
+  for (const book of [joined(from, kept, later), joined(from, later, kept)]) {
+    assert.deepStrictEqual(A.approvalOf(book, JUN28), A.approvalOf(later, JUN28));
+    assert.deepStrictEqual(moves(book, JUN28), moves(later, JUN28));
+  }
+  const back = A.undoApproval(wholeFarm(kept, JUN28, '15:00'), JUN28, { at: at(JUN28, '15:05') });
+  assert.deepStrictEqual([A.approvalOf(back, JUN28).zones, moves(back, JUN28)], [A.approvalOf(kept, JUN28).zones, moves(kept, JUN28)], 'Undo of a second press restores the first');
+});
+t('#702 two devices approve an extra run for the same zone and day, each for its own reason: one stands, and taking it back leaves none', () => {
+  const from = bothHouses(), on = '2027-07-03', day = '2027-07-02';
+  const say = (book, reason, fate, time) => A.answerOneOff(book, HA, day, { zoneId: 'a-all', reason, on, fate, minutes: 60, at: at(day, time) });
+  const mine = say(from, 'missed-rain:2027-06-30', 'approved', '08:00'), theirs = say(from, 'missed-rain:2027-07-01', 'approved', '08:05');
+  const yes = book => A.oneOffsOf(book, day).filter(a => a.fate === 'approved').map(a => a.reason);
+  const drawn = book => WS.collectHouseSeason(engOf(book), HA, { today: '2027-07-04', year: 2027 }).zones.find(z => z.zoneId === 'a-all')?.oneOffs.length ?? 0;
+  for (const both of [joined(from, mine, theirs), joined(from, theirs, mine)]) {
+    assert.deepStrictEqual([yes(both), drawn(both)], [['missed-rain:2027-07-01'], 1]);
+    const back = say(both, 'missed-rain:2027-07-01', 'open', '08:10');
+    assert.deepStrictEqual([yes(back), drawn(back)], [[], 0]);
+    assert.deepStrictEqual(yes(say(back, 'missed-rain:2027-06-30', 'approved', '08:09')), ['missed-rain:2027-06-30'], 'a yes given after it stands, on a clock a minute behind too');
+  }
+});
+t('#702 a one-off approved on one device and one left alone on the other both stand', () => {
+  const from = bothHouses(), ask = { reason: 'missed-rain:2027-07-01', on: '2027-07-03', minutes: 30 };
+  const mine = A.answerOneOff(from, HA, '2027-07-02', { ...ask, zoneId: 'a-all', fate: 'approved', at: at('2027-07-02') });
+  const theirs = A.answerOneOff(from, HB, '2027-07-02', { ...ask, zoneId: 'b-cuke', fate: 'declined', at: at('2027-07-02') });
+  const both = joined(from, mine, theirs);
+  assert.deepStrictEqual(A.oneOffsOf(both, '2027-07-02').map(a => [a.zoneId, a.fate, a.on]).sort(), [['a-all', 'approved', '2027-07-03'], ['b-cuke', 'declined', '2027-07-03']]);
+  const { zones } = WS.collectHouseSeason(engOf(both), HA, { today: '2027-07-04', year: 2027 });
+  assert.deepStrictEqual(zones.find(z => z.zoneId === 'a-all').oneOffs, [{ date: '2027-07-03', label: '+30 min' }], 'Water’s season marks the day it runs');
+});
 finished = true;

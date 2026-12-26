@@ -1057,7 +1057,7 @@
         const keys = Object.keys(rec.changes);
         for (let k = 0; k < keys.length; k++) {
           const parts = keys[k].split('|');
-          if (parts[0] === 'water' && parts[2] && !zoneIds.includes(parts[2])) {
+          if (parts[0] === 'water' && parts[1] !== 'one-off' && parts[2] && !zoneIds.includes(parts[2])) {
             zoneIds.push(parts[2]);
           }
         }
@@ -1111,22 +1111,25 @@
           }
         }
       }
+      if (A && typeof A.oneOffsIn === 'function') {
+        A.oneOffsIn(rec).filter(a => a.fate === 'approved' && (!zoneId || a.zoneId === zoneId)).forEach(a => put(a.on, a.minutes > 0 ? '+' + Math.round(a.minutes) + ' min' : ''));
+      }
       if (isObj(rec.changes) && A && typeof A.fateOf === 'function') {
         const chEntries = Object.entries(rec.changes);
         for (let j = 0; j < chEntries.length; j++) {
           const chKey = chEntries[j][0];
           const chVal = chEntries[j][1];
-          const match = /^water\|one-?off\|(.+)$/i.exec(chKey);
-          if (!match) {
+          const [, , chZone, , chDay] = chKey.split('|');
+          if (!/^water\|one-?off\|./i.test(chKey) || chDay) {
             continue;
           }
-          if (zoneId && match[1] !== zoneId) {
+          if (zoneId && chZone !== zoneId) {
             continue;
           }
           if (A.fateOf(chVal) !== 'approved') {
             continue;
           }
-          let dayIso = '';
+          let dayIso = '';   // an older record holds only the day of the yes
           const atStamp = chVal.answer && chVal.answer.at;
           if (atStamp && Q && typeof Q.farmDayOf === 'function') {
             try {

@@ -1527,6 +1527,7 @@
       }
       let daySource = 'account';
       let dayMeter = null;
+      let readAt = null;   // when the day's level was read, where that is known
       const m = metersOn.get(x.date);
       if (m) {
         dr = clamp(m.dr, 0, taw);
@@ -1546,6 +1547,7 @@
           bandSource: m.bandSource
         };
         dayMeter = lastMeter;
+        readAt = m.ms;
       }
       const o = obsByDate.get(x.date);
       if (o && (o.from !== 'probe' || !dayMeter)) {
@@ -1553,6 +1555,7 @@
         lastObs = o;
         daySource = o.from === 'probe' ? 'probe' : 'feel';
         source = daySource;
+        readAt = Date.parse(o.at);
       }
       const level = taw > 0 ? clamp(100 * (1 - dr / taw), 0, 100) : 0;
       const band = rootZoneState(level, refill);
@@ -1570,6 +1573,9 @@
         row.meterId = dayMeter.meterId;
         row.meterCount = dayMeter.count;
         row.meterSpread = dayMeter.spread;
+      }
+      if (finite(readAt)) {
+        row.readAt = readAt;
       }
       daily.push(row);
     }
@@ -5738,7 +5744,7 @@
     climateFor, climateEnvelope, waterFor, feedFor, targetsOf, TRUST, rootZoneEC, tissueTasks, feltIn,
     LOOK_SCALE, SECOND_SIGNS, LEACH_SHARE, ENGINE_INPUTS, MOVE_LEVERS, moveCropOf, needsSigns, asks, leach, houseMove, judgeMoves, moveReadings, moveWay, stepOn, normalizeMoveCrop, profileKeyOfMoveCrop, dayCeilingOf,
     weekPlan, removalRecord, answered, digest,
-    PLAUSIBLE, checkLabValues, DEPLETION_P, ROOT_DEPTH, USABLE_WATER_IN_PER_FT, TUNE_SPREAD, SOIL_DEFAULTS, FEEL, PROBE_STATES, depletionP, probeFeel, probeState, soilWater, IDEAL_TOP_PCT, IDEAL_ABOVE_REFILL, idealTarget, rootZoneState, soilWaterForward, waterCropKeyOf, bedCropStage, bedMeter, bedSoilWater, valveConsensus, irrigationCall, feedHold, PROBLEMS, SEVERITY, problemSignals,
+    MOVE_CROP_LABELS, PLAUSIBLE, checkLabValues, DEPLETION_P, ROOT_DEPTH, USABLE_WATER_IN_PER_FT, TUNE_SPREAD, SOIL_DEFAULTS, FEEL, PROBE_STATES, depletionP, probeFeel, probeState, soilWater, IDEAL_TOP_PCT, IDEAL_ABOVE_REFILL, idealTarget, rootZoneState, soilWaterForward, waterCropKeyOf, bedCropStage, bedMeter, bedSoilWater, valveConsensus, irrigationCall, feedHold, PROBLEMS, SEVERITY, problemSignals,
     CROP_WORK, REPLIES, cropWork, answerWork, LEAK_KINDS, TURGOR, WATER_BANDS, turgorReading, walkRoute, farmerTask, tickTask, weekTasks, walkSummary, seasonSeries, houseCard, sectionSignals,
     KC, COVER, kcOn, solarGeometry, extraterrestrial, etoPenmanMonteith, etoHargreaves, etoOutdoor, etcDay, STEP_MIN, walkBudget, HOUSES, toHouses, freezeGuard,
     BACKUP, backupSetting, backupRate, backupDay, backupTonight, backupLighting };

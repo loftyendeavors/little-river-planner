@@ -43,15 +43,19 @@ Drawings and the owner's words: `docs/design/parts` and `docs/design/round-4/FAM
 
 | Color | Says |
 |---|---|
-| Solid dark green | The one thing to do on this screen, and the page you are on in the bar. One key a screen: the same act said again elsewhere is pale green with green words. A second choice is tinted, with no outline. An outline means a value that can be changed |
+| Solid dark green | The one thing to do, one key to a card, and the page you are on in the bar. The same act said again elsewhere is pale green with green words. A second choice is tinted, with no outline. An outline means a value that can be changed |
 | Green, four steps | Growing, planned, done, good. Stronger is more |
-| Orange red | Needs you now. One solid orange shape a page at most, the rest words. Never a past bar, never today's mark, never a crop |
+| Green, ochre, pink | A kind of crop: vegetables, microgreens, flowers |
+| Orange red | Needs you now. One solid orange shape to a card, or to a line in a list, the rest words. Never a past bar, never today's mark, never a crop |
 | Amber | Watch it: between good and late |
 | Blue | Water; vents and fans cooling a house |
 | Soft peach, pale salmon | More than wanted; none |
 | Each crop's own color | On the Timeline only |
 
 A tick means done and nothing else. Past is quiet, today is strong, what is to come is paler still.
+
+**Light and land** are drawn where they say something, never as decoration. Light says hot, cold or night. Height lines say where the ground rises. A figure says it too, so nobody
+has to read a color.
 
 **The bar.** One line, 56 high, the same over every page. First the Map, with its sign and in green letters: the place to come back to from every job. Then six words:
 Today, Plan, Nursery, Houses & Fields, Harvest, Crops. The word you are on is solid green. The pages of a word that has more than one stand after the last word, always in
@@ -64,11 +68,33 @@ At the right stand Find as its sign alone, Loose ends while something needs you,
 word until the page is beside it. Below 1400 a whole thing leaves: the year, the words Undo and Redo, then the rest in the order `fitHeader` gives (`js/main.js`).
 Nothing wraps, and no letter shrinks.
 
+**A card gives one answer first:** the answer, one picture, one row of figures, three totals at most, one key. A figure that hardly changes from day to day becomes a total. The rest
+is one press away.
+
+- **Three sizes of letters to a card:** 30 for the answer, 20 for a name or a figure, 15 for all the rest, and 13 in a chart. The other steps belong to the page: its lists, its bar and
+  the one figure it may lead with.
+- **Everything starts on one left edge,** and gray words stand under the figure they explain.
+- **A photo earns its size:** small beside a name (square, 40 or 48, with a small corner), round in a chart, on a bed or on a bar, large where the grower judges by it, like a leaf.
+
 **The page.** Title at 30, its pages as tabs beside it, its keys at the right edge. Under Houses & Fields the row of houses stands over it. Then cards on a grid of
 12: a card is as tall as what it holds, its key follows the words by 24, and spare room gathers once, at the foot of the page. A list you work from has no large job:
-every line at one size, grouped by what is done together. The chosen row is pale green, one row, never a group. A photo is square with a small corner, 40 or 48, and
-round only on a bed or a bar. What changes is printed; the same figure ten times in a row is one figure and a shape. A thing stands in one place on a page. No job needs a
+every line at one size, grouped by what is done together. The chosen row is pale green, one row, never a group. A thing stands in one place on a page. No job needs a
 swipe, a hold or a drag. A slide to send only for the large climate and water changes.
+
+**Before a page is shown to the owner** it is held to these rules at full size, on a laptop and a phone, with the farm's own figures where there are any, beside the page it replaces.
+
+**Charts.** What rises and falls along one line and helps decide something is drawn as hills, by one part (`LRFParts.land`, `js/landchart.js`): a night, a week, a season, a
+field. Where many things are compared at once, rows, bars and cells stay: the Timeline, the Forecast's crops, open beds, trays.
+
+- **The title is the answer** ("House B reached 106°"), and the chart is read without a guess: a scale with its unit at the left, every figure straight under its hour, week or
+  month, what it adds up to at the right. An edge goes through every reading. A reading that is missing leaves the ground open.
+- **The hills are one green**, pale at the back and dark in front; here the shade says which is nearer, not how much. A kind of crop keeps its own color: vegetables green,
+  microgreens ochre, flowers pink. Blue is water, salmon the ground under its dry line.
+- **Light says hot, cold or night,** and a figure says it too. It never moves.
+- **A mark stands on its exact reading,** on a thin stem that leaves the edge free: one dark, or orange red where it needs you, the others white. Figures and marks that would touch
+  give way by themselves, the ones that matter last.
+- **One pale band** runs through the hills and the figures, for the one hour, week or month that matters.
+- **No dashed or dotted line, and no line between months:** every other month is lightly shaded.
 
 **On a phone** (700 wide or less): 12 at the sides, a head with the title at 20 and one gray line, a back key of 48, keys side by side at 56 for the last step.
 What is pressed is at least 48 by 48.
@@ -88,9 +114,10 @@ What is pressed is at least 48 by 48.
 | `card`, `tile` | A card with its foot; a crop's photo |
 | `key`, `segment`, `stepper` | A key in its four looks; a choice of view; minus and plus round a figure |
 | `scale`, `photo`, `beds` | One question's answers in one bar; a photo to press; the beds of a place, to say where something stands |
+| `land` | A chart drawn as hills, with its marks and its rows of figures ("Charts") |
 | `icon` | One line weight |
 
-A list, a tag, a switch, a box to type in, a ring and the charts are drawn but not made: the first page that needs one makes it here, as a part.
+A list, a tag, a switch, a box to type in, a ring and the other charts are drawn but not made: the first page that needs one makes it here, as a part.
 
 ## The five rules
 
@@ -219,6 +246,10 @@ Seeds stands in it: no eyebrow, no standing paragraph, no standing notice, the t
 - **A job's card** takes the middle column on a computer and stands at the foot on a phone: what it is, one main key, "Put it off", and the rest under More.
 - **A short day goes on** to the next jobs, which have no ring because they are not due. More than four late jobs stand behind their total while the day has work of its own.
 - **One solid key:** Scout's Start gives way to the card's key while a card is open.
+- **Beside the jobs, only today:** the houses (`js/todaycards.js`, by what Climate last read) with the one that needs the grower on the dial, and this week's picking against what is
+  recorded. A card with no figures is not drawn; Coming up and the benches fill the room. How hot a shut house would get is never said, because the estimate counts no vent.
+- **The jobs of a house** (the greenhouse season's, what the farm walk left, leaks, To dos that name a house) stand last in the list, with their place. A walk's job is its week's and
+  late from the next Monday; one with no day is never late.
 - **On a phone** the day is changed by the strip, the title's calendar or Coming up, and the farm bar stands under the list.
 - **Whole week** keeps the older lists under the new head.
 
