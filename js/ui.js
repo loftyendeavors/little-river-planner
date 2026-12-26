@@ -183,7 +183,9 @@
         const active = document.activeElement;
         if (active && active !== document.body && active !== document.documentElement && !this.contains(active)) return;
         const menu = document.getElementById('dataMenu');
-        let target = opener && opener.isConnected && !opener.closest('[hidden]') && opener.offsetParent !== null ? opener : null;
+        // the page under the window may have been drawn again meanwhile: the same key then stands there anew
+        const from = opener && opener.id && !opener.isConnected ? document.getElementById(opener.id) : opener;
+        let target = from && from.isConnected && !from.closest('[hidden]') && from.offsetParent !== null ? from : null;
         if (!target && opener && menu && menu.contains(opener)) target = document.getElementById('dataBtn');
         if (top && (!target || !top.contains(target))) return;
         if (target && typeof target.focus === 'function') target.focus();

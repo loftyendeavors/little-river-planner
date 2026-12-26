@@ -238,7 +238,8 @@ export function check(folder) {
   line('every transition and every animation runs at one of the two speeds (120 ms, 240 ms) on the one easing, or is a wait that is listed', of(['transition', 'animation', 'transition-duration', 'animation-duration']));
   line('the steps are named once, in :root, with the values DESIGN.md gives', named(css));
   // the second sheet: its own steps, and nothing of either sheet in the other
-  const file = path.join(folder, NEW.file), parts = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null, news = parts === null ? [] : survey(parts, NEW);
+  const file = path.join(folder, NEW.file), pages = fs.readdirSync(path.join(folder, 'css')).filter(f => /^page-[\w-]+\.css$/.test(f)).sort();
+  const parts = fs.existsSync(file) ? [file, ...pages.map(f => path.join(folder, 'css', f))].map(f => fs.readFileSync(f, 'utf8')).join('\n') : null, news = parts === null ? [] : survey(parts, NEW);
   line('css/parts.css is held the same way to its own steps (type 13 15 16 20 30 48 64, corners 8 12 18 and round, the same spaces and speeds)',
     parts === null ? ['there is no css/parts.css beside css/app.css'] : [...news.filter(s => s.off).map(where), ...named(parts, NEW), ...news.filter(s => s.left === 'loop').map(s => `${s.rule.sel} loops`)]);
   const bare1 = (parts === null ? [] : rules(parts)).filter(r => r.sel !== ':root' && !/^@property --np-/.test(r.sel) && !r.within.some(w => /^@keyframes np-/.test(w))).flatMap(r => split(r.sel, ',')).filter(sel => !/\.np(?![\w])|^@page np-/.test(sel));

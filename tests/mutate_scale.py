@@ -51,6 +51,7 @@ NODE = [
  ("a script writes a corner into a style", UI, None, "const oneMore = '<i style=\"border-radius: 3px\"></i>';", SCRIPT),
  ("the design page names other steps of type", DESIGN, "11, 13, 15, 18, 24, 32", "11, 12, 14, 16, 20, 28", PAGE),
  ("a size off the new look's own steps", PARTS, None, ".np .one-more { font-size: 14px; }", "css/parts.css is held the same way"),
+ ("a page's own sheet has a size off the steps", "css/page-one-more.css", None, ".np .one-more { font-size: 14px; }", "css/parts.css is held the same way"),
  ("the new look's sheet reaches an older page", PARTS, None, ".btn { color: red; }", "the two sheets are apart"),
  ("the design page names another speed", DESIGN, "240 ms for something that arrives or moves", "300 ms for something that arrives or moves", PAGE),
 ]
@@ -66,12 +67,12 @@ def run(folder):
 copy = scratch / "mutant-scale"; caught, missed, broken = [], [], []
 def fresh():
     if copy.exists(): shutil.rmtree(copy)
-    (copy / "css").mkdir(parents=True); shutil.copy(repo / CSS, copy / CSS); shutil.copy(repo / PARTS, copy / PARTS); shutil.copytree(repo / "js", copy / "js"); shutil.copy(repo / DESIGN, copy / DESIGN)
+    copy.mkdir(parents=True); shutil.copytree(repo / "css", copy / "css"); shutil.copytree(repo / "js", copy / "js"); shutil.copy(repo / DESIGN, copy / DESIGN)
 fresh(); clean = run(copy)
 if clean is None: print("with no fault in it the check gives no result: nothing can be shown to be caught", flush=True)
 elif clean: print("with no fault in it the check already fails, so these lines catch nothing: " + "; ".join(clean)[:700], flush=True)
 for name, rel, was, new, line in faults:
-    fresh(); f = copy / rel; s = f.read_text(encoding="utf-8")
+    fresh(); f = copy / rel; s = f.read_text(encoding="utf-8") if f.exists() else ""
     if was is None: s = s + "\n" + new + "\n"
     elif s.count(was) != 1: broken.append(name); print("BROKEN  " + name + " (found %d times)" % s.count(was), flush=True); continue
     else: s = s.replace(was, new)
