@@ -528,8 +528,10 @@
         else draw();
       } });
   }
-  /** Pick a planting with everything about it shown: on the Timeline the shorter card would otherwise stand in this one's place. */
+  /** Pick a planting with everything about it shown: on the Map and on the Timeline a shorter card would otherwise stand in this one's
+   *  place. */
   function pickWhole(p) {
+    if (own()) { root.LRFMapPage.full(p.id); return; }
     App.select({ type: 'planting', id: p.id });
     if (App.state.view === 'timeline') root.LRFTimelineCard.more();
   }
@@ -550,11 +552,6 @@
       back.scrollIntoView({ block: 'center' });
       return back.focus({ preventScroll: true });
     });
-  }
-  /** Picked with this card open: on the Map built again a pick opens the bed's own card first, and this one behind "All details". */
-  function pickWhole(p) {
-    if (own()) root.LRFMapPage.full(p.id);
-    else App.select({ type: 'planting', id: p.id });
   }
   function plantingMenu(p) {
     const e = eng(), r = e.calc(p), canFail = r && !e.isPool(r.b) && !(p.failed && p.failed.on) && !!App.failedRange(p);
