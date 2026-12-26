@@ -14,6 +14,9 @@
   const lower = c => String((c && c.name) || 'crop').toLowerCase();
   const O = { key: '', mine: true, pick: null, all: false };
 
+  /** What is picked in an opening, kept here alone: for its panel, the crop card and the Openings list. No pick: null. */
+  const pickIn = (id, pick) => Object.assign(O, { key: id, pick: pick ? { varietyId: '', date: '', ft: '', sizing: null, ...pick } : null, all: false });
+
   // ── what the plan is already picking, so an addition can be judged against it ──
   const forecast = eng => root.LRFHarvestView && eng === App.state.engine ? root.LRFHarvestView.model() : F.build(eng, { year: App.planYear() });
   function pickedShare(model) {
@@ -38,6 +41,8 @@
   const find = (eng, sel) => S.openings(eng, { bedId: sel.bedId, empty: true }).find(o => o.id === sel.id) || null;
   /** What makes a crop fit, behind "?" beside "What fits" (DESIGN.md, rule 1). */
   const fitsHelp = () => UI.help(null, null, [['What fits', 'A crop that goes in whole, in season: its growing days, its harvest window and its turnover. A green edge: the plan has little or none of it then. Dashed: it would follow its own family. Marked “frost”: the first frost cuts its harvest; it is listed after the crops that fit whole.']], { label: 'What makes a crop fit', hook: 'fits-help', card: { hook: 'fits-help-card' } });
+  /** What a crop that fits comes with, in a line: its days, whether it follows its own family or the plan has little of it then, and the frost. */
+  const fitSaid = t => `${t.crop.name}: in ${day(t.r.field)}, harvest ${span(t.r.first, t.r.last)}${t.rotation ? '. Follows its own family here.' : t.covered != null && t.covered < 0.25 ? '. The plan has little or none of it then.' : ''}${t.frost ? ` ${plain(t.frost)}` : ''}`;
   /** The step "Add planting" takes: the crop as tried in the opening, as one planting, one step to undo. The Openings list's "Plant"
    *  takes it too, with { page: true }: the list answers it on its row, so no panel says it again (DESIGN.md, rule 3). */
   function plant(o, t, crop, options) {
@@ -166,8 +171,11 @@
       items);
   }
 
-  /** One crop looked at closely in the opening: variety, day and length can be changed, and the schedule follows. */
-  function review(o, redraw) {
+  /**
+   * One crop looked at closely in the opening: variety, day and length can be changed, and the schedule follows. `hosted`: in the
+   * crop card, which has its own name, notes and Plant button (js/cropcard.js), so the form leaves those out.
+   */
+  function review(o, redraw, { hosted } = {}) {
     const eng = App.state.engine, crop = eng.crop(O.pick.cropId);
     if (!crop) return null;
     const t = S.tryCrop(eng, o, crop, { varietyId: O.pick.varietyId || undefined, date: O.pick.date || undefined, ft: O.pick.ft || undefined, id: 'opening-review' }), r = t.r;
@@ -326,16 +334,16 @@
           h('label.field', h('span', 'Through'), toIn)),
         modeToggle,
         choicesEl,
-        h('p.help.ah-size-note', 'Choosing an option fills the length above. Nothing is added until you press Add planting.'));
+        h('p.help.ah-size-note', 'Choosing an option fills the length above. Nothing is added until you press ' + (hosted ? 'Plant.' : 'Add planting.')));
     }
     return h('section.insp-section.form.ah-review', { id: 'ahReview' },
-      h('h3', `${crop.name} here`),
+      hosted ? null : h('h3', `${crop.name} here`),
       h('label.field', h('span', 'Variety'), variety),
       h('div.field-pair', h('label.field', h('span', r && r.c.method === 'TP' ? 'Transplant date' : 'Sowing date'), dateIn), h('label.field', h('span', 'Length (ft)'), ftIn)),
-      sched, frost, summer,
+      sched, hosted ? null : [frost, summer],
       t.ok && t.rotation ? h('p.help', `${crop.name} would follow ${lower(o.after.r.c)} here, the same family (${t.family}).`) : null,
       sizeToggle, sizePanel,
-      h('div.ah-actions', h('button.btn.primary', { type: 'button', id: 'ahAdd', disabled: !t.ok, onclick: () => addFit(o, t, crop) }, 'Add planting'), h('button.btn', { type: 'button', onclick: () => { O.pick = null; redraw(); } }, 'Cancel')),
+      hosted ? null : h('div.ah-actions', h('button.btn.primary', { type: 'button', id: 'ahAdd', disabled: !t.ok, onclick: () => addFit(o, t, crop) }, 'Add planting'), h('button.btn', { type: 'button', onclick: () => { O.pick = null; redraw(); } }, 'Cancel')),
       t.ok ? h('button.btn.quiet.small', { type: 'button', id: 'ahSeries', dataset: { hook: 'opening-succession' }, title: `A succession of ${lower(crop)}, one whole bed every so many days, the first planted on this day, in ${o.garden.name}: opens the Successions page`, onclick: () => App.openAhead({ mode: 'succession', cropId: crop.id, varietyId: O.pick.varietyId || undefined, from: t.p.date, gardenId: o.garden.id }) }, `Or plan a succession of ${lower(crop)} from this day…`) : null);
   }
   /**
@@ -349,7 +357,7 @@
     const fits = fitsIn(eng, o), shown = O.all ? fits : fits.slice(0, 8);
     const frostMark = t => t.r.frostCut ? `frost: ${num(t.r.harvestDays)} of ${num(t.r.frostCut.plannedDays)} days` : 'frost';
     const chips = shown.map(t => h('button.ah-fit' + (t.rotation ? '.rot' : t.covered != null && t.covered < 0.25 ? '.gap' : ''), { type: 'button', 'aria-pressed': String(!!(O.pick && O.pick.cropId === t.crop.id)), style: { '--crop': eng.cropColor(t.crop) }, dataset: { crop: t.crop.id, ...(t.frost ? { hook: 'fit-frost' } : {}) },
-      title: `${t.crop.name}: in ${day(t.r.field)}, harvest ${span(t.r.first, t.r.last)}${t.rotation ? '. Follows its own family here.' : t.covered != null && t.covered < 0.25 ? '. The plan has little or none of it then.' : ''}${t.frost ? ` ${plain(t.frost)}` : ''}`,
+      title: fitSaid(t),
       onclick: () => { O.pick = O.pick && O.pick.cropId === t.crop.id ? null : { cropId: t.crop.id, varietyId: '', date: '', ft: '', sizing: null }; redraw(); } },
       h('i'), t.crop.name, h('small', `harvest ${day(t.r.first)}`), t.frost ? h('small.ah-frost', { dataset: { hook: 'fit-frost-mark' } }, frostMark(t)) : null));
     const around = [o.after ? ['After', o.after, x => `ground clear ${day(E.addDays(eng.occupancyThrough(x.p, x.r), 1))}`] : null, o.before ? ['Before', o.before, x => `goes in ${day(eng.occupancyFrom(x.p, x.r))}`] : null].filter(Boolean);
@@ -377,5 +385,5 @@
   }
 
   function init() { /* nothing to wire: an opening is drawn by the details panel, when one is selected */ }
-  root.LRFAhead = { init, opening, fitsIn, fitForPeriod, plant, labelFor, sizeChoices, state: { O } };
+  root.LRFAhead = { init, opening, review, pickIn, fitSaid, fitsIn, fitForPeriod, plant, labelFor, sizeChoices, state: { O } };
 })(window);

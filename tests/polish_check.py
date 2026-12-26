@@ -13,6 +13,7 @@ from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import plan_store
+from pages import bar
 
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 backup = sys.argv[3] if len(sys.argv) > 3 else None
@@ -145,42 +146,40 @@ def run(browser, open_pages, close_page):
 
     # ══ 4. the one control for saving ══
     view("map")
-    rest = js("""const s = $('saveState'), b = $('dataBtn'), r1 = s.getBoundingClientRect(), r2 = b.getBoundingClientRect();
-      return { shown: s.innerText.trim(), text: s.textContent, state: s.dataset.state, backup: [...document.querySelectorAll('header.top button')].filter(vis).map(x => x.textContent.trim()).filter(t => t === 'Backup').length, joined: Math.abs(r2.left - r1.right) < 1 && Math.abs(r1.top - r2.top) < 1, open: [Math.round(r2.width * 10) / 10, Math.round(r2.height * 10) / 10] };""")
-    check("4. at rest on this device the header's one control says Saved, with ▾ beside it, and there is no Backup button as well", rest["shown"] == "Saved" and rest["text"] == "Saved on this device" and rest["state"] == "saved" and rest["backup"] == 0 and rest["joined"], rest)
-    check("4. ▾ is a target of 32 by 32 or more", rest["open"][0] >= 32 and rest["open"][1] >= 32, rest["open"])
-    page.click("#saveState"); page.wait_for_timeout(200)
+    rest = js("""const s = $('saveState'), r = $('dataBtn').getBoundingClientRect();
+      return { shown: vis(s), text: s.textContent, state: s.dataset.state, backup: [...document.querySelectorAll('header.np-bar button')].filter(vis).filter(x => x.textContent.trim() === 'Backup').length, open: [Math.round(r.width), Math.round(r.height)] };""")
+    check("4. at rest on this device the bar says nothing about saving, and there is no Backup button as well", not rest["shown"] and rest["text"] == "Saved on this device" and rest["state"] == "saved" and rest["backup"] == 0, rest)
+    check("4. the farm's name, which opens the Save menu, is a target of 32 by 32 or more", rest["open"][0] >= 32 and rest["open"][1] >= 32, rest["open"])
+    page.click("#dataBtn"); page.wait_for_timeout(200)
     menu = js("return { open: !$('dataMenu').hidden, said: ($('saveSaid') || {}).innerText || '', items: ['saveNowBtn', 'syncBtn', 'snapBtn', 'exportBtn', 'importBtn', 'photosBtn'].every(id => vis($(id))) };")
     check("4. pressed, it opens what Backup opened, and says the whole status first, where the plan is kept", menu["open"] and menu["items"] and menu["said"].startswith("Saved on this device") and "browser" in menu["said"], menu)
-    page.keyboard.press("Escape"); page.mouse.click(640, 600); page.wait_for_timeout(200)
-    page.click("#dataBtn"); page.wait_for_timeout(200)
-    check("4. ▾ opens the same menu", js("return !$('dataMenu').hidden;"))
-    page.click("#saveState"); page.wait_for_timeout(200)
+    js("$('saveState').click(); return 1;"); page.wait_for_timeout(200)
     check("4. with the menu open, a press on the status leaves it open, as on main", js("return !$('dataMenu').hidden;"))
     page.click("#dataBtn"); page.wait_for_timeout(200)
-    check("4. and ▾ closes it", js("return $('dataMenu').hidden;"))
+    check("4. and the farm's name closes it", js("return $('dataMenu').hidden;"))
     page.mouse.click(640, 600); page.wait_for_timeout(200)
     # with a plan folder, a click on the status writes the file now, as it always did (the folder held as the page's own function gives it)
     folder = js("""const f0 = A.folder, s0 = A.saveNow; let n = 0; A.folder = () => ({ ...f0(), connected: true, conflict: null }); A.saveNow = () => { n++; };
       $('saveState').click(); const out = { saved: n, menu: !$('dataMenu').hidden }; A.folder = f0; A.saveNow = s0; $('dataMenu').hidden = true; return out;""")
     check("4. with a plan folder a click on the status saves now, as before, and opens no menu", folder == {"saved": 1, "menu": False}, folder)
-    # the cloud: each status in the header in its own words, as before 0.99
+    # the cloud: the bar is silent while it is in step; waiting and each trouble stand there in their own words
     CLOUD = """const s = A.sync(); if (!s) return { none: true }; const was = s.info; s.info = () => ({ ...was.call(s), configured: true, status: arg, savedAt: new Date().toISOString(), error: 'The cloud did not answer.' });
-      A.setOwn('crates', 'bench', 'A cloud ' + arg); await new Promise(r => setTimeout(r, 1500)); const el = $('saveState'), out = { shown: el.innerText.trim(), text: el.textContent, state: el.dataset.state };
+      A.setOwn('crates', 'bench', 'A cloud ' + arg); await new Promise(r => setTimeout(r, 1500)); const el = $('saveState'), out = { shown: vis(el), text: el.textContent, short: el.dataset.short, state: el.dataset.state };
       s.info = was; A.undo(); await new Promise(r => setTimeout(r, 900)); return out;"""
     said = {k: page.evaluate("async (arg) => { " + PRE + " " + CLOUD + " }", k) for k in ("waiting", "in-step", "conflict", "newer", "signin", "error")}
     words = {"waiting": "Saved here · cloud waiting", "conflict": "Cloud holds another plan · click", "newer": "Newer plan in the cloud · click", "signin": "Cloud needs the passphrase · click", "error": "Cloud sync failed · click"}
-    check("4. the cloud waiting, its time and each of its troubles are said in the header in their own words, in full", all(said[k].get("shown") == w and said[k].get("text") == w for k, w in words.items()) and said["in-step"].get("shown", "").startswith("Saved · cloud ") and said["in-step"].get("shown") == said["in-step"].get("text"), said)
+    check("4. the cloud waiting and each of its troubles are said in the bar in their own words, with a first part that can stand alone; in step, the bar is silent",
+          all(said[k].get("shown") and said[k].get("text") == w for k, w in words.items()) and all(said[k]["text"].startswith(said[k]["short"]) for k in words if k != "waiting") and said["waiting"]["short"] == "Cloud waiting"
+          and said["in-step"].get("shown") is False and said["in-step"].get("text", "").startswith("Saved · cloud "), said)
     # a save that fails: the browser refuses to store the plan
     page.evaluate(plan_store.refuse_js(quota=False))
     js("A.setOwn('crates', 'bench', 'A failing save'); return 1;")
     try: page.wait_for_function("document.getElementById('saveState').dataset.state === 'error'", timeout=8000)
     except Exception: pass
-    bad = js("""const s = $('saveState'), cs = getComputedStyle(s), dot = getComputedStyle(s, '::before').backgroundColor, bad = getComputedStyle(document.documentElement).getPropertyValue('--bad').trim();
-      const probe = document.createElement('i'); probe.style.color = bad; document.body.append(probe); const red = getComputedStyle(probe).color; probe.remove();
-      return { state: s.dataset.state, shown: s.innerText.trim(), text: s.textContent, color: cs.color, dot, red, hiddenPart: [...s.querySelectorAll('*')].filter(x => !vis(x)).length };""")
+    bad = js("""const s = $('saveState'), cs = getComputedStyle(s), of = name => { const i = document.createElement('i'); i.style.color = `var(${name})`; document.body.append(i); const c = getComputedStyle(i).color; i.remove(); return c; };
+      return { state: s.dataset.state, shown: vis(s), text: s.textContent, color: cs.color, ground: cs.backgroundColor, want: [of('--np-hot-ink'), of('--np-hot-soft')] };""")
     check("4. a save that fails is said as failed", bad["state"] == "error", bad)
-    check("4. a failure is said in full in the header, in red with its red dot, as before the two were one", bad["shown"] == "Save failed · click to retry" and bad["text"] == bad["shown"] and bad["color"] == bad["red"] and bad["dot"] == bad["red"] and bad["hiddenPart"] == 0, bad)
+    check("4. a failure stands in the bar in today's words, in the color of what needs him now", bad["shown"] and bad["text"] == "Save failed · click to retry" and [bad["color"], bad["ground"]] == bad["want"], bad)
     page.click("#dataBtn"); page.wait_for_timeout(200)
     act = js("const b = document.querySelector('#saveSaid [data-hook=\"save-act\"]'); return { said: $('saveSaid').innerText, act: b ? b.textContent : null };")
     check("4. the menu says it first, with Retry", act["said"].startswith("Save failed") and act["act"] == "Retry", act)
@@ -189,55 +188,66 @@ def run(browser, open_pages, close_page):
     else: js("A.retrySave(); return 1;")   # a fault should fail its own line, not stop the check here
     try: page.wait_for_function("document.getElementById('saveState').dataset.state === 'saved'", timeout=15000)
     except Exception: pass
-    check("4. Retry saves, and the control says Saved again", js("return $('saveState').innerText.trim();") == "Saved")
+    check("4. Retry saves, and the bar is silent again", js("return $('saveState').textContent.startsWith('Saved') && !vis($('saveState'));"))
     js("A.undo(); return 1;"); page.wait_for_timeout(400)
 
     # ══ 5. the farm's name in the header ══
-    farm = js("return { shown: document.querySelector('.brand-name').textContent, farm: S.plan.settings.farm };")
+    farm = js("return { shown: document.querySelector('.np-farm-name').textContent, farm: S.plan.settings.farm };")
     check("5. the header names the farm whose plan is open", bool(farm["farm"]) and farm["shown"] == farm["farm"], farm)
     close_page(page)
 
-    # the header with Water on (nine tabs) and Loose ends counted, for a farm's name short and long, and with 90 px more taken from it
+    # the bar with every page on and Loose ends counted, open at its widest word, for a farm's name short and long, and with 90 px more taken from it
     page = open_page(1280, 800)   # Water and feed on: the made-up farm holds no switch (#342)
     js = lambda body, arg=None: page.evaluate("(arg) => { " + PRE + " " + body + " }", arg)
     page.wait_for_function("!document.getElementById('settleBadge').hidden")
-    FIT = """const top = document.querySelector('header.top'), nav = document.querySelector('nav.views'), nb = nav.getBoundingClientRect(), tabs = [...document.querySelectorAll('[data-hook="view-tab"]')].filter(vis), last = tabs[tabs.length - 1].getBoundingClientRect();
-      const acts = document.querySelector('.top-actions').getBoundingClientRect(), brand = document.querySelector('.brand').getBoundingClientRect(), name = document.querySelector('.brand-name');
-      return { tabs: tabs.length, whole: nav.scrollWidth <= nav.clientWidth + 0.5 && last.right <= nb.right + 1 && brand.right <= nb.left + 0.5 && nb.right <= acts.left + 0.5 && top.scrollWidth <= top.clientWidth + 0.5 && name.getBoundingClientRect().height < 40,
-        form: top.dataset.brand || 'long', size: getComputedStyle(tabs[0]).fontSize, high: Math.round(top.getBoundingClientRect().height) };"""
-    TAKE = "const e = document.getElementById('lrfTake90'); if (!arg) { if (e) e.remove(); return 1; } if (!e) { const x = document.createElement('span'); x.id = 'lrfTake90'; x.style.cssText = 'display:inline-block;flex:none;width:90px;height:8px'; document.querySelector('.top-actions').prepend(x); } return 1;"
+    js("A.setView('timeline'); return 1;")
+    TAKE = "const e = document.getElementById('lrfTake90'); if (!arg) { if (e) e.remove(); return 1; } if (!e) { const x = document.createElement('span'); x.id = 'lrfTake90'; x.style.cssText = 'display:inline-block;flex:none;width:90px;height:8px'; document.querySelector('.np-acts').prepend(x); } return 1;"
     names = {"short": "Example Farm", "30": "Thirty Letters Of A Farm Name.", "60": "A Farm Name Of Sixty Letters, Which Is Long For Any Header.."}
     whole = {}
     for k, name in names.items():
         js("S.plan.settings.farm = arg; A.emit('plan'); return 1;", name)
         for width in (1280, 1366, 1440, 1441, 1500, 1536, 1707):
             page.set_viewport_size({"width": width, "height": 800}); page.wait_for_timeout(250)
-            # the 90 px are taken at the width in hand, the window unchanged: the header has to see its own actions grow
+            # the 90 px are taken at the width in hand, the window unchanged: the bar has to see its own keys grow
             for extra in (0, 90):
-                js(TAKE, extra); page.wait_for_timeout(250); whole[(k, extra, width)] = js(FIT)
+                js(TAKE, extra); page.wait_for_timeout(250); whole[(k, extra, width)] = bar(page)
             js(TAKE, 0)
     js(TAKE, 0); js("S.plan.settings.farm = arg; A.emit('plan'); return 1;", names["short"])
-    bad5 = {f"{k} +{e} @{w}": f for (k, e, w), f in whole.items() if not (f["tabs"] == 10 and f["whole"] and f["size"] == "13px" and f["high"] <= 52)}
-    check("5. with Water on, for a farm's name of 12, 30 and 60 letters, every tab is whole on one line at every laptop's width, and still with 90 px more taken", not bad5, bad5)
-    forms = {w: whole[("short", 0, w)]["form"] for w in (1280, 1707)}
-    check("5. the brand steps down only as far as the room asks, in full on a wide window and shorter on a small laptop", forms == {1280: "short", 1707: "long"} and whole[("60", 90, 1280)]["form"] == "cut", [forms, whole[("60", 90, 1280)]])
+    bad5 = {f"{k} +{e} @{w}": f for (k, e, w), f in whole.items() if not (f["pages"] == 10 and f["whole"] and f["sizes"] == ["15px"] and f["high"] == 56)}
+    check("5. for a farm's name of 12, 30 and 60 letters, the six words and the pages beside the open one are whole on one line at every laptop's width, and still with 90 px more taken", not bad5, bad5)
+    gone = {w: whole[("short", 0, w)]["gone"] for w in (1280, 1707)}
+    check("5. a thing leaves the bar only as far as the room asks: nothing on a wide window, the year first on a small laptop, the farm's name cut last", gone[1707] == [] and gone[1280][:2] == ["year", "acts"] and "name" not in gone[1280] and "name" in whole[("60", 90, 1280)]["gone"], [gone, whole[("60", 90, 1280)]])
     js("const s = $('saveState'); s.textContent = 'Not saving · stored plan unreadable'; s.dataset.state = 'error'; return 1;")
     worst = {}
     for width in (1280, 1366, 1441, 1536, 1600, 1681, 1707):
-        page.set_viewport_size({"width": width, "height": 800}); page.wait_for_timeout(250); worst[width] = js(FIT)
-    check("5. the longest failure line said in full still leaves every tab whole from 1280 up (main cut the last tab by 89 px at 1280)", all(f["whole"] for f in worst.values()), worst)
-    # and so for a long name or one with no spaces: where even a few of its letters leave a tab cut, the name gives way
+        page.set_viewport_size({"width": width, "height": 800}); page.wait_for_timeout(250); worst[width] = bar(page)
+    check("5. a save's trouble stands in the bar and still leaves every word whole from 1280 up", all(f["whole"] and f["said"] for f in worst.values()), worst)
+    # and so for a long name or one with no spaces
     tight = {}
     for k, name in {**names, "nospace": "Nospacesinthisfarmnameatallforthirty"}.items():
         js("S.plan.settings.farm = arg; A.emit('plan'); return 1;", name)
         for width in (1280, 1300):
-            page.set_viewport_size({"width": width, "height": 800}); page.wait_for_timeout(250); tight[f"{k} @{width}"] = js(FIT)
-    check("5. with the longest failure line, every tab is whole at 1280 and 1300 for a farm's name of any length, one with no spaces too", all(f["whole"] for f in tight.values()), tight)
+            page.set_viewport_size({"width": width, "height": 800}); page.wait_for_timeout(250); tight[f"{k} @{width}"] = bar(page)
+    check("5. with a save's trouble, every word is whole at 1280 and 1300 for a farm's name of any length, one with no spaces too", all(f["whole"] for f in tight.values()), tight)
     js("const s = $('saveState'); s.textContent = 'Saved'; s.dataset.state = 'saved'; S.plan.settings.farm = arg; A.emit('plan'); return 1;", names["30"])
     page.set_viewport_size({"width": 1600, "height": 800}); page.wait_for_timeout(250)
-    shown = js("const n = document.querySelector('.brand-name'); return { form: document.querySelector('header.top').dataset.brand || 'long', shown: n.clientWidth, whole: n.scrollWidth };")
-    check("5. a 30-letter name at 1600 is not squeezed in the full form, the short form shows it as far as its own cap, and it is cut only where that does not fit", shown["form"] == "short" and shown["shown"] >= min(shown["whole"], 220) - 1, shown)
+    shown = js("const n = document.querySelector('.np-farm-name'); return { gone: document.querySelector('header.np-bar').dataset.gone || '', shown: n.clientWidth, whole: n.scrollWidth };")
+    check("5. a 30-letter name at 1600 is shown as far as its own cap, and cut only where that does not fit", "name" not in shown["gone"] and shown["shown"] >= min(shown["whole"], 240) - 1, shown)
     js("S.plan.settings.farm = arg; A.emit('plan'); return 1;", names["short"])
+
+    # ══ 6. the six words ══
+    page.set_viewport_size({"width": 1707, "height": 842}); page.wait_for_timeout(250)
+    says = {}
+    for word in ("today", "plan", "nursery", "houses", "harvest", "crops"):
+        page.click(f'[data-word-btn="{word}"]'); page.wait_for_timeout(200)
+        b = bar(page); says[word] = [js("return S.view;"), b["beside"], js("return [...document.querySelectorAll('.np-words [data-here]')].filter(vis).length;")]
+    check("6. each of the six words opens its page and shows its pages beside it, one page marked; a word with one page shows none",
+          bar(page)["words"] == ["Today", "Plan", "Nursery", "Houses & Fields", "Harvest", "Crops"]
+          and says == {"today": ["sow", [], 1], "plan": ["map", ["Map", "Timeline", "Successions"], 1], "nursery": ["trays", [], 1], "houses": ["climate", ["Climate", "Water"], 1], "harvest": ["harvest", [], 1], "crops": ["assume", ["Figures", "Seed"], 1]}, says)
+    js("for (const v of ['water', 'climate']) document.querySelector(`[data-view-btn=\"${v}\"]`).hidden = true; return 1;"); page.wait_for_timeout(100)
+    shut = bar(page)
+    gap = js("const k = [...document.querySelectorAll('.np-word')].filter(vis).map(w => w.getBoundingClientRect()); return k.slice(1).map((r, i) => Math.round(r.left - k[i].right));")
+    check("6. with water, climate and orders off, Houses & Fields goes and the bar closes up", shut["words"] == ["Today", "Plan", "Nursery", "Harvest", "Crops"] and set(gap) == {4}, [shut, gap])
     close_page(page)
 
     # ══ 7. a control's title, said by the planner's own hint ══

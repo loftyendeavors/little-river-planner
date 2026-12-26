@@ -21,6 +21,8 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import bar
 
 target, shots = Path(sys.argv[1]), Path(sys.argv[2])
 backup = sys.argv[3] if len(sys.argv) > 3 else None
@@ -359,8 +361,8 @@ with sync_playwright() as pw:
     text = page.evaluate(TEXT)
     check("each house is shown with what was read: its temperature and its set point", read and all(w in text for w in ("Production House A", "Production House B", "Glass GH", "48°", "51°", "57°", "Set point 45°F", "Updated 5 min ago")), text[:900])
     check("the air of each house is said: its dew point, and the hours of the last day it was damp", "Dew point" in text and "42°" in text and "Never over 85% humidity" in text and "$12" in text, text[:1500])
-    row = page.evaluate("() => { const tabs = [...document.querySelectorAll('[data-hook=\"view-tab\"]')].filter(t => !t.hidden).map(t => t.getBoundingClientRect()), top = document.querySelector('[data-hook=\"view-tab\"]').closest('header').getBoundingClientRect(); return { rows: new Set(tabs.map(r => Math.round(r.top))).size, n: tabs.length, right: Math.max(...tabs.map(r => r.right)), edge: top.right, wide: document.documentElement.scrollWidth }; }")
-    check("the header keeps to one row at 1280 with Water and Climate both on", row["rows"] == 1 and row["right"] <= row["edge"] and row["wide"] <= 1280, row)
+    row = bar(page)
+    check("the header keeps to one row at 1280 with Water and Climate both on", row["whole"] and row["beside"] == ["Climate", "Water"], row)
     page.screenshot(path=str(shots / "overview-1280.png"))
     check("a house opens", page.evaluate(PRESS, "House A") and wait(page, "Temperature, yesterday to tomorrow"), None)
     wait(page, "Gas")

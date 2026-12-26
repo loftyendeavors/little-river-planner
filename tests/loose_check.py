@@ -11,6 +11,8 @@ usage: python3 -I loose_check.py <app-dir-or-built-site> <shots-dir> <backup.zip
 import functools, http.server, json, os, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import bar
 SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 backup = sys.argv[3] if len(sys.argv) > 3 else None
@@ -96,21 +98,19 @@ with sync_playwright() as pw:
     st = js("""const b = $('settleBadge'), cs = getComputedStyle(b), n = b.querySelector('b'), rows = LRFPanels.looseEnds(), c = LRFRails.cleanup(eng);
       return { hidden: b.hidden, drawn: drawn(b), text: b.textContent, n: n ? n.textContent : '', title: b.title, settle: LRFPanels.settleCount(), raw: c.groups.length + new Set(c.long.map(x => x.r.b.gardenId + '|' + x.want + '|' + x.cap)).size,
         needs: rows.filter(r => r.kind === 'needs').reduce((t, r) => t + r.n, 0), wait: rows.filter(r => r.kind === 'minute').length, keys: rows.map(r => r.key), said: LRFPanels.needsYou(rows),
-        bg: cs.backgroundColor, soft: colour('var(--flag-soft)'), nBg: n ? getComputedStyle(n).backgroundColor : '', orange: colour('var(--flag-deep)'), raised: colour('var(--raised)'), popup: b.getAttribute('aria-haspopup'), open: b.getAttribute('aria-expanded') };""")
+        bg: cs.backgroundColor, soft: colour('var(--flag-soft)'), nBg: n ? getComputedStyle(n).backgroundColor : '', orange: colour('var(--flag-deep)'), hot: colour('var(--np-hot)'), popup: b.getAttribute('aria-haspopup'), open: b.getAttribute('aria-expanded') };""")
     check("this plan has something of each kind to list: ground to settle, and things that can wait", st["raw"] > 0 and st["wait"] >= 4 and {"ground", "differ", "guide", "yields", "starts"} <= set(st["keys"]), st)
     check("the header says Loose ends, and its count is what needs the grower and nothing that can wait", not st["hidden"] and st["drawn"] and st["text"] == f"Loose ends{st['needs']:,}" and st["n"] == f"{st['needs']:,}" and st["said"] == st["needs"] and st["settle"] == st["raw"] and st["needs"] == st["raw"], st)
-    # the page's own surface, or in the look of Dec 11 its neutral track (the ink at a few per cent), never a coloured panel
-    check("the button is the page's own surface or its neutral track, never a coloured panel; its count alone is orange; its tooltip says what is counted", (st["bg"] == st["raised"] or st["bg"].startswith("rgba(19, 36, 28, 0.0")) and st["bg"] != st["soft"] and st["nBg"] == st["orange"] and "booked twice" in st["title"] and "can wait" in st["title"], st)
+    # the bar's own surface, never a coloured panel; the count in the one colour for what needs him now
+    check("the button is the bar's own surface, never a coloured panel; its count alone is coloured; its tooltip says what is counted", st["bg"] == "rgba(0, 0, 0, 0)" and st["nBg"] == st["hot"] and "booked twice" in st["title"] and "can wait" in st["title"], st)
 
-    head = js("const y = $('seasonYear').getBoundingClientRect(), n = document.querySelector('nav.views').getBoundingClientRect(), t = document.querySelector('header.top'); return { year: Math.round(y.right), tabs: Math.round(n.left), side: t.scrollWidth > t.clientWidth + 1, high: Math.round(t.getBoundingClientRect().height) }")
-    # how wide the button is just over and just under 1340: read at both, whatever typeface the page was given, so that the rule is
-    # held where a system typeface happens to leave room at 1280 without it
-    widths = []
-    for w in (1341, 1340):
-        page.set_viewport_size({"width": w, "height": 900}); wait(250); widths.append(js("return Math.round($('settleBadge').getBoundingClientRect().width)"))
+    fits = {}
+    js("const s = $('saveState'); s.textContent = 'Browser full · not saved · click to retry'; s.dataset.state = 'error'; return 0;")
+    for w in (1707, 1280):
+        page.set_viewport_size({"width": w, "height": 900}); wait(300); fits[w] = [bar(page), js("const b = $('settleBadge'), n = b.querySelector('b').getBoundingClientRect(); return [n.width > 0 && n.right <= innerWidth, b.getBoundingClientRect().height, b.title.length > 20];")]
+    js("const s = $('saveState'); s.textContent = 'Saved'; s.dataset.state = 'saved'; return 0;")
     page.set_viewport_size({"width": WIDTH, "height": 900}); wait(400)
-    head["wide"], head["narrow"] = widths
-    check("with the button in it the header is still one line, and the year beside the name keeps clear of the tabs: at 1340 wide and under, the button gives back 16 px or more", head["year"] + 4 <= head["tabs"] and not head["side"] and head["high"] <= 60 and head["wide"] - head["narrow"] >= 16, head)
+    check("with the button and a save's trouble in it the bar is still one line, its count drawn whole at every width", all(b["whole"] and b["high"] <= 60 and n[0] and n[1] >= 32 and n[2] for b, n in fits.values()), fits)
 
     # ══ the list ══
     lst = open_list() or {}
@@ -255,17 +255,18 @@ with sync_playwright() as pw:
     page.keyboard.press("Escape"); js("A.undo(); window.__looseBack()"); settled()
     check("the list opened at once after an edit is worked out first, and the button with it: both count the plan as it is now, not as it was", quick["word"] == f"{quick['ground']:,}" and quick["ground"] < ground0 and quick["said"] == quick["needs"], [quick, ground0])
 
-    # ══ on a phone, Loose ends is in the header and opens as a sheet (#449) ══
+    # ══ on a phone, Loose ends is a line under More, counted on the bar, and opens as a sheet (#449, #1302) ══
     page.set_viewport_size({"width": 390, "height": 800}); wait(700)
-    phone = js("""const b = $('settleBadge'), br = b.getBoundingClientRect(), top = document.querySelector('header.top').getBoundingClientRect();
-      return { phone: document.body.classList.contains('phone'), badge: drawn(b), text: b.textContent, high: Math.round(br.height),
-        topHigh: Math.round(top.height), side: document.documentElement.scrollWidth > innerWidth + 1, list: !!$('looseList') };""")
-    check("on a phone Loose ends is in the header with its count, 44 high, on one line with nothing running off sideways",
-          phone["phone"] and phone["badge"] and phone["text"] == before["text"] and phone["high"] >= 44 and phone["topHigh"] <= 60 and not phone["side"] and not phone["list"], phone)
-    press("#settleBadge", 300)
+    counted = js("return document.querySelector('#phoneBar [data-place=\"more\"]').dataset.pending")
+    press('#phoneBar [data-place="more"]', 300)
+    phone = js("""const b = document.querySelector('[data-hook="more-loose"]');
+      return { phone: document.body.classList.contains('phone'), text: b.textContent, high: Math.round(b.getBoundingClientRect().height), side: document.documentElement.scrollWidth > innerWidth + 1, list: !!$('looseList') };""")
+    check("on a phone what needs him is counted on More, and Loose ends is a line there that says the same, high enough for a thumb",
+          phone["phone"] and before["text"] == f"Loose ends{counted}" and phone["text"].startswith(f"Loose ends{counted} need") and phone["high"] >= 48 and not phone["side"] and not phone["list"], [phone, counted])
+    press('[data-hook="more-loose"]', 300)
     psheet = js("""const l = $('looseList'); if (!l) return null; const r = l.getBoundingClientRect(), rows = [...l.querySelectorAll('.loose-row')];
       return { sheet: l.classList.contains('loose-sheet'), left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), bottom: Math.round(r.bottom),
-        inView: r.left >= 0 && r.right <= innerWidth + 1 && r.top >= $('settleBadge').getBoundingClientRect().bottom && r.bottom <= innerHeight + 1,
+        inView: r.left >= 0 && r.right <= innerWidth + 1 && r.top >= 0 && r.bottom <= innerHeight + 1,
         wide: r.width >= innerWidth - 24, count: rows.length, minRow: Math.min(...rows.map(x => Math.round(x.getBoundingClientRect().height))) };""")
     check("pressing it opens the list as a sheet inside the screen with 44 px rows",
           bool(psheet) and psheet["sheet"] and psheet["inView"] and psheet["wide"] and psheet["count"] >= 5 and psheet["minRow"] >= 44, psheet)
@@ -276,8 +277,8 @@ with sync_playwright() as pw:
           pdesk["open"] and pdesk["view"] == "sow" and "Map" in pdesk["note"] and "Full planner" in pdesk["note"] and pdesk["expanded"] == "true" and pdesk["key"] == key0 and pdesk["undo"] == undo0, pdesk)
     shot("loose-phone-sheet")
     page.keyboard.press("Escape"); wait(250)
-    pclose = js("return { open: !!$('looseList'), expanded: $('settleBadge').getAttribute('aria-expanded') }")
-    check("Escape closes the phone sheet", not pclose["open"] and pclose["expanded"] == "false", pclose)
+    pclose = js("return { open: !!$('looseList'), back: document.activeElement.dataset.hook }")
+    check("Escape closes the phone sheet, and the keyboard is back on its line", not pclose["open"] and pclose["back"] == "more-loose", pclose)
     page.set_viewport_size({"width": WIDTH, "height": 900}); wait(700)
 
     if undo0: js("A.undo()"); wait(700)

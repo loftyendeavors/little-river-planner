@@ -9,30 +9,87 @@ The numbers of the scale are held by a check, `tools/scale.mjs`, which runs on e
 fails on a size, a corner or a speed that is not a step. [How the scale is held](#how-the-scale-is-held) says what it reads
 and what it leaves alone.
 
-## The next look: for drawings now, for code at the unification
+## Which rules hold for which page
 
-From the owner's ratings of December 23, 2026 (`docs/design/library/rating-board-1/ratings.md`, `rating-board-2/ratings.md`) and the
-home page drawn from them. **A new drawing follows this table where it differs from the rules below. Code follows the rules below, and
-`tools/scale.mjs` goes on holding them, until a page's drawing is kept and its build issue names this section.** So no page moves to the
-new look alone and by accident. At the unification this section is folded into the rules and goes.
+The planner is changing its look one page at a time (from December 2026, #1302). **A page is wholly old or wholly new, never half.**
 
-| | The rule below | The next look | His rating |
-|---|---|---|---|
-| **What leads** | One line of figures; one may lead, at 32 | A page that sums up (Home, a house) leads with one thing, at least twice the size of what comes next: a job, a sentence or a figure. **A list he works from has no large job:** every line stands at one size, grouped by what is done together | Home: one job leads 4, both pages 5. The Nursery's list: one job made larger, 1 |
-| **Blocks** | No row of tiles | A page that sums up (Home, a house) is made of blocks of different sizes, each with its figure, the facts behind it and what to do. A page of work (Tasks, Seeds, Forecast) stays a list or a table | Figure, facts, what to do 4; a figure alone 1 |
-| **Lettering** | 11, 13, 15, 18, 24, 32 | 13, 15, 18, 24, 32, 44, 64, still Instrument Sans in two weights. Nothing under 13, except in the Timeline, the Forecast table and labels on the map | Louder 4; today's small setting 1 |
-| **Color** | Never a colored panel | The one block that leads Home: orange for late work, dark green otherwise. The key that says yes (Accept, Approve, Save) is green. Everything else stands: sage grey, orange for "look here now" | Today's colors 5, all others 1 |
-| **Keys** | 32 high on a page, 44 on a phone | A key that finishes or sends something is 40 on a page and 44 on a phone | |
-| **A figure** | | A sentence that says it, then a picture that can be read by the day. A dial for a temperature, always with − and + beside it. Plain bars before clever pictures | Dial 5, twice; sentence, then proof 4; crates 1 |
-| **Movement** | 120 and 240 ms, one easing | It answers a press or says that a figure changed; never for show. A press shows in the next frame; a tick draws in 240 ms; a finished job folds in 300; a page slides in 300; the bar's marker goes to the place pressed. A page pulled by the finger follows it. A button that sends fills as the sending goes. None of it with reduced motion on | Tick and fold 5; slide 5; marker 5; button that is the progress 5; movement for show "useless" |
-| **Skill** | | No job needs a swipe, a hold or a drag: a press always does the same. A slide to send only for the large climate and water changes | Swipe, hold and stack 1; slide to send 4 |
-| **Said once** | | A thing stands in one place on a page. Where a job stands in two (the list and the walk), it is one record | |
+| | Holds |
+|---|---|
+| The bar over every page, and any page built again from a kept drawing | [Pages of the new look](#pages-of-the-new-look), below |
+| A page not yet built again | Everything from [The five rules](#the-five-rules) on |
+| Both | [Words](#words), [Crop data](#crop-data)'s figures, [Loose ends](#loose-ends), and three colors: the sage ground, the gray of small words, the green main key |
 
-Unchanged: one card for what is picked, one answer with Undo, Loose ends, the spaces, the corners, no glass, and the parts listed under
-"Leave alone". The kept designs (the walk, Water and feed, Climate, the chef link) are not redrawn for this; what clashes in them is
-settled at the unification, one question at a time.
+When the last page is built, the older rules go and the new ones are this page.
+
+## Pages of the new look
+
+Made from the shared parts: `css/parts.css` holds the sizes and colors, `js/parts.js` builds them (`LRFParts`). A new page puts the class `np` on its own
+root and has no size, corner or color of its own. What only one page has is named once at the foot of `css/parts.css`. The two sheets never reach
+each other's pages: every name in `css/parts.css` begins with `np`, and `css/app.css` never says it (`tools/scale.mjs` holds that, and the steps).
+Drawings and the owner's words: `docs/design/parts` and `docs/design/round-4/FAMILY.md` on the branch `design/all-together`.
+
+**The steps**
+
+| | |
+|---|---|
+| Letters | 13, 15, 16, 20, 30, 48, 64. Instrument Sans in two weights, 400 and 600. 13 for a second line under a name, 15 for words, 16 for a name in a list, 20 for a card's title or a figure, 30 for the page's title, 48 for the one figure a page may lead with, 64 for one thing only: the single number being set on a page (Harvest, Watering clocks, Feed). Nothing under 13, except in the Timeline, the Forecast table and labels on the Map |
+| Corners | 8, 12, 18, and round. 8 for a photo or a side of a switch, 12 for a key, 18 for a card and the bar |
+| Gaps | 4, 8, 12, 16, 24, 32. Cards stand 12 apart; inside a card the margin is 24, on a phone 16 |
+| Keys | 48 high, 40 in the bar and on the Map, 56 for the main key on a phone |
+| Movement | 120 ms for a press, 240 ms for what arrives, one easing, none when the computer asks for less. It answers a press or says that a figure changed, never for show |
+
+**One color, one meaning**
+
+| Color | Says |
+|---|---|
+| Solid dark green | The one thing to do on this screen, and the page you are on in the bar. One key a screen: the same act said again elsewhere is pale green with green words. A second choice is tinted, with no outline. An outline means a value that can be changed |
+| Green, four steps | Growing, planned, done, good. Stronger is more |
+| Orange red | Needs you now. One solid orange shape a page at most, the rest words. Never a past bar, never today's mark, never a crop |
+| Amber | Watch it: between good and late |
+| Blue | Water; vents and fans cooling a house |
+| Soft peach, pale salmon | More than wanted; none |
+| Each crop's own color | On the Timeline only |
+
+A tick means done and nothing else. Past is quiet, today is strong, what is to come is paler still.
+
+**The bar.** One line, 56 high, the same over every page. Six words: Today, Plan, Nursery, Houses & Fields, Harvest, Crops. The word you are on opens into a pale
+tray with its pages beside it, and the page on screen is green; a word with one page is green itself. A part of the farm that is switched off takes its page, or its
+word, with it and leaves no gap. A page built again brings its own head, with its word's pages as tabs, and they leave the bar then.
+At the right stand Find, Loose ends while something needs you, Undo, Redo while there is something to redo, and Scout. The farm's name opens the Save menu.
+**While all is well the bar says nothing about saving;** any trouble stands there in words and is pressed there. A count that waits on a page (orders to review) shows on its
+word until the page is beside it. Below 1400 a whole thing leaves: the year, the words beside Find and Undo, then the rest in the order `fitHeader` gives (`js/main.js`).
+Nothing wraps, and no letter shrinks.
+
+**The page.** Title at 30, its pages as tabs beside it, its keys at the right edge. Under Houses & Fields the row of houses stands over it. Then cards on a grid of
+12: a card is as tall as what it holds, its key follows the words by 24, and spare room gathers once, at the foot of the page. A list you work from has no large job:
+every line at one size, grouped by what is done together. The chosen row is pale green, one row, never a group. A photo is square with a small corner, 40 or 48, and
+round only on a bed or a bar. What changes is printed; the same figure ten times in a row is one figure and a shape. A thing stands in one place on a page. No job needs a
+swipe, a hold or a drag. A slide to send only for the large climate and water changes.
+
+**On a phone** (700 wide or less): 12 at the sides, a head with the title at 20 and one gray line, a back key of 48, keys side by side at 56 for the last step.
+What is pressed is at least 48 by 48.
+
+- **The bar stands at the foot**, 64 high, the same under every page: Today, Houses, Harvest, More; a sign over a word, the place you are in on pale green. The Map joins it
+  when it is built for a phone. A place leads only to pages that fit a phone, and one whose part of the farm is off leaves no gap. What waits is counted on its place: orders to
+  review on Harvest, Loose ends on More.
+- **More** holds Find, Loose ends, saving and backup, Scout and the full planner, one line each with what it says now. In the full planner "Phone", at the left of the bar over the
+  page, comes back.
+- **A page not yet built again** keeps the farm's name over it, or the pages of Houses while one of them is open, with Undo and Scout at the right. A page built again brings
+  `phoneHead`, as More does.
+- **Trouble with saving** stands on a line of its own over the bar, on every page, in whole words, and is pressed there. While all is well there is no line.
+
+| Part (`LRFParts`) | For |
+|---|---|
+| `head`, `phoneHead`, `places` | The page's title with its tabs and keys, on a computer and on a phone; the row of houses |
+| `card`, `tile` | A card with its foot; a crop's photo |
+| `key`, `segment`, `stepper` | A key in its four looks; a choice of view; minus and plus round a figure |
+| `icon` | One line weight |
+
+A list, a tag, a switch, a box to type in, a ring and the charts are drawn but not made: the first page that needs one makes it here, as a part.
 
 ## The five rules
+
+*From here on: for the pages not yet built again.*
 
 1. **One frame for every page.** A page that is read has one width in one place (`--frame`), so its title does not move from
    tab to tab; Forecast, Seeds and Crop data may run wider (`--frame-wide`). Climate stands as wide as the header over it (the grower, Dec 16, 2026). Where a page is wide its parts stand side by side (Tasks'
@@ -48,10 +105,12 @@ settled at the unification, one question at a time.
 2. **One card for whatever is picked.** A bed, a planting, an opening, a run or a variety opens the same floating card: head
    (what it is, "⋯", ×), one picture, one line of what it comes to, the one or two boxes changed most, a tick, then rows that
    open in place and show their figures when closed. With nothing picked there is no panel. A hint (what a thing is), a help
-   ("?"), a calendar and a right-click menu are the same card, smaller.
+   ("?"), a calendar and a right-click menu are the same card, smaller. A crop in a bed opens the crop card: two pictures, its
+   year and its bed, each with one line of four figures under it, and Scout at the foot. Everything else is one press on the
+   revenue.
 3. **One answer for each action, where the action happened, with Undo.** Never two. Nothing that answers lies over a control.
-4. **One list for what needs the grower.** Loose ends, in the header, in two kinds: needs you (counted, in orange) and when
-   you have a minute (not counted). The button is in the header only while something is counted. A state of things (seed on order) is a filter on its own page, not a notice. A flag
+4. **One list for what needs the grower.** Loose ends, in the bar, in two kinds: needs you (counted, in orange) and when
+   you have a minute (not counted). Its key is in the bar only while something is counted. A state of things (seed on order) is a filter on its own page, not a notice. A flag
    stands on the row it blocks and opens where it is mended.
 5. **One scale under everything**, below.
 
@@ -74,12 +133,14 @@ settled at the unification, one question at a time.
 - **Corners**: 4, 8, 12, 20, and the pill. 4 for a tick or a tag; 8 for a control; 12 for a photograph, a part inside a card,
   a menu or a hint; 20 for a card, a popup or a sheet.
 - **Controls**: 32 high on a page, 28 inside a card or a table, 44 for anything pressed on a phone. A button does something:
-  main (ink), standard (white, bounded by a hairline ring) or quiet. A link goes somewhere and is underlined. One switch: a
+  main (green, `--look-key`), standard (white, bounded by a hairline ring) or quiet. A link goes somewhere and is underlined. One switch: a
   track, the chosen side raised in white. One filter pill: the chosen one a tint. A round tick finishes a job; a square tick sets
   a yes or a no. A box in a table row has no ring until the pointer or the keyboard is on it; every drop-down keeps room for its
   arrow. Scroll bars are thin.
-- **Colour**: the page is a daylight grey (`--look-ground`), never cream; what is drawn on it is white. Ink is for the one main
-  button of a screen and for today, never for "chosen". The ten family hues are for crops and nowhere else. An amount is ink, lighter to darker. Orange means "look
+- **Colour**: the page is sage (`--look-ground`), never cream; what is drawn on it is white. Soil is `#e4ddd1`, darker
+  at a bed's two shoulders, `#cdc3b2`, and drip lines are `#1f5a99`: in the picture of a bed only, never a panel, a control or a
+  chart. A pale crop is deepened in its own hue until it stands clear of what it is drawn on. Green is for the one main
+  button of a screen, ink for today, and neither for "chosen". The ten family hues are for crops and nowhere else. An amount is ink, lighter to darker. Orange means "look
   here now": the thing picked, today's line, where a drop will land, what is late or needs the grower. How a thing stands is
   a dot and a word: green (done, room to spare), amber (short of something), red (cannot be). One amber. Never a coloured
   panel, with one stated exception: **the answer block** of a variety's card on Seeds, the card's one tinted block (amber when
@@ -92,7 +153,8 @@ settled at the unification, one question at a time.
 - **Motion**: 120 ms for a press or a tick; 240 ms for something that arrives or moves; one easing; none when the computer
   asks for reduced motion. **A picture may move without end where the thing it shows does** (the grower's word, Dec 16, 2026): clouds, rain, snow,
   stars, mist, a fan that is on, a heater that is on. It moves at the thing's own pace, it says nothing that the words beside it do
-  not, and it stays in the picture: never a control, a figure, a chart or a notice.
+  not, and it stays in the picture: never a control, a figure, a chart or a notice. One exception, kept as drawn (Dec 23, 2026, #1259): the glow
+  around Scout moves while she speaks, because it shows whose turn it is.
 
 ## Parts, made once
 
@@ -107,7 +169,7 @@ had a name of its own for the same part is listed beside it there, so the two ca
 | A card | `.card`; floating, `.card.float` | Corner 20. On the page: the soft shadow (`--shadow-card`), no border. Floating: the strong shadow (`--shadow-float`) |
 | A row | `.row`, with `.row-name`, `.row-detail`, `.row-word` | A photograph 40 square, a name over one line of detail, one word at the right |
 | A tick | `.tick.round`; any checkbox | The round one finishes a job; the square one sets a yes or a no, in ink |
-| A button | `.btn`; `.btn.primary` (or `.btn.main`); `.btn.quiet`; `.btn.small` | Standard is bounded, main is ink, quiet has no edge. 13 px, weight 600, corner 8 |
+| A button | `.btn`; `.btn.primary` (or `.btn.main`); `.btn.quiet`; `.btn.small` | Standard is bounded, main is green, quiet has no edge. 13 px, weight 600, corner 8 |
 | A switch | `.seg` | A track, the chosen side raised in white |
 | A switch that works a thing in a greenhouse (Climate only) | `.cl-rock`, `.cl-lever`, `.cl-run`, `.cl-key` | The switch above, 44 high, its track sunk and its key standing on a lip; a run is a round key with its minutes round it. The grower asked for controls that feel like controls (Dec 16, 2026). Never for a choice of view |
 | A setting that can only be looked at (Climate only) | `.cl-mode` | A word in a pill, Auto, Off or On, where the switch will stand once the house takes changes. Never a switch that does not answer; what is in the way, and where to change it meanwhile, is said once over them |
@@ -118,11 +180,13 @@ had a name of its own for the same part is listed beside it there, so the two ca
 | A box to type in or choose from | `.field`, `.fld` | As high as a button beside it |
 | A menu | `.menu-pop` | Floating, corner 12 |
 | A hint and its "?" | `.hint`, `.help-btn`; in a script, `LRFUI.help(lead, from, more)` | Floating, corner 12; "?" is a round button of 26 (square, 30, among the Map's tools). The hint says what the page's standing paragraph said, then what each of the page's controls does (the words a control shows only under a pointer) |
-| A sheet and its foot | `.dialog`; `.sheet-foot` (or `.dialog-actions`) | Corner 20, 24 of padding. The foot: the way back at the left (`.back`), then Cancel and the one dark button at the right |
+| A sheet and its foot | `.dialog`; `.sheet-foot` (or `.dialog-actions`) | Corner 20, 24 of padding. The foot: the way back at the left (`.back`), then Cancel and the one main button at the right |
 | A page's line of figures | `.frame-figs` | 13 px, the words in grey and each value in ink and bold. In a narrow panel the figures stand one to a line |
 | The answer block | `.sc-answer` (`data-state` short or covered) | The one tinted block allowed (Colour, above): a lead of 15 over a line or two of 13, and one button at the right. On a variety's card only |
 | A meter | `.sc-meter` | 6 high, a pill: what is on hand in ink, what is on order in lighter ink, on the neutral track. Under a line of figures on a variety's card |
-| Loose ends | `#settleBadge`, `.loose`, `.loose-row`; in a script, `LRFPanels.looseEnds()` | The button in the header: on the header's neutral track, its count alone in orange. The list it opens: floating, corner 12, a row of the parts without its photograph for each loose end, under one of two kinds |
+| A plate | `.gc-plate` | The ground a picture inside a card is drawn on: the page's grey, corner 12, 12 of margin. The bed on it is white in the year, and soil from above. It keeps its height whatever it shows |
+| A measured distance | `.dim` | A hairline with an arrow at both ends and the inches on it, in ink; orange where it does not fit. Too short for that, the arrows point in from outside. Pressed, its figure is typed. In a picture only |
+| Loose ends | `.loose`, `.loose-row`; in a script, `LRFPanels.looseEnds()` | The list its key in the bar opens: floating, corner 12, a row of the parts without its photograph for each loose end, under one of two kinds |
 
 A control's height is one of three, named at the head of the style sheet: `--control` (32, on a page), `--control-in` (28,
 inside a card or a table) and `--control-phone` (44, anything pressed on a phone).
@@ -134,13 +198,11 @@ inside a card or a table) and `--control-phone` (44, anything pressed on a phone
 - **A place a carried crop fits** (room for a crop): the opening lit white with a 1 px orange edge, and the planting drawn in
   it as the Timeline draws any planting, on the first day it can go. Everything else on the page at half strength.
 - **A sheet**: 520, 760 or 960 wide. A title, one sentence, the boxes, what the change will do. One foot: the way back at the
-  left, then Cancel and the one dark button at the right. A sheet that changes nothing closes with "Done". No × as well.
+  left, then Cancel and the one main button at the right. A sheet that changes nothing closes with "Done". No × as well.
 
 ## Where the frame stands
 
-The tabs stand centred over the page on a window 1500 wide or more. Where room is short the frame gives way before anything is
-cut: once the brand steps down (`js/main.js`, `fitHeader`) the tabs stand in the row and draw closer; on a phone, and on a window
-860 high or less, the plates stand closer to the edge.
+The bar is described above. On a phone, and on a window 860 high or less, the plates stand closer to the edge.
 
 Tasks was built to it. Nursery and Seeds stand in it: no eyebrow, no standing paragraph, no standing notice, the
 title at 24 with "?" beside it, and one line of figures. The Nursery's
@@ -184,7 +246,7 @@ grower looks for most, price and its unit (both set there) and revenue, and the 
   under its name, on the same columns as the days, where the second price is also said in the first unit ("$5.00 a lb, or $2.50 a bunch").
   A price with no share of the harvest is kept, asked about and not counted.
 - **All figures** is the list grown wide: the same rows, with every figure in its column. On a phone, pick a group of columns. From 2,200 px the list is always wide, beside the sheet.
-- A planting's card leads here ("Crop data", at its foot) and the sheet leads back to the planting.
+- A planting's card leads here ("Crop data", in its ⋯ and on its price) and the sheet leads back to the planting.
 
 ## Words
 
@@ -198,18 +260,19 @@ stays $A"). Names in the code (`worth`, `worthOf`, `auWorth`, hooks such as `swa
 
 ## Loose ends
 
-The one list for what needs the grower is in the header. Its button says "Loose ends"; its count is orange and counts only the
+The one list for what needs the grower is opened from the bar. Its key says "Loose ends"; its count is orange and counts only the
 first kind.
 
 | Kind | What is listed | Where it opens |
 |---|---|---|
-| Needs you (counted) | Ground booked twice, or plantings longer than their bed | The Map, at its list of fixes |
+| Needs you (counted) | Ground booked twice, or plantings longer than their bed | The Map, at its list of fixes, each said by Scout at the foot of its card. Outside this walk a card says it in one line, with how many when there is more than one, and one press opens the mends in place |
+| | Plantings with no bed yet | To place, in the library beside the Map or the Timeline |
 | | Seed no row can count | Seeds, with the lots shown in the panel as the thing picked |
 | When you have a minute (not counted) | Plantings with figures of their own | Crop data, at Check: one press for what changes nothing, and the window of what differs |
 | | Crop figures that want a look; yields not checked, and crops with no price; published guidance not yet used | Crop data, at Check |
 | | Supplier days that do not say where they are counted from | Seeds, filtered to them |
 
-A page hands its rows over with a function named `loose` (`LRFSeeds.loose`, `LRFCropView.loose`); the header asks each page and
+A page hands its rows over with a function named `loose` (`LRFSeries.loose`, `LRFSeeds.loose`, `LRFCropView.loose`); the list asks each page and
 sorts what comes back. A state of things is not a loose end: seed on order is a filter of the Seeds list, and late work is on
 Tasks. A new notice is never the way to say that something needs the grower: it is a row here, or a flag on the row it blocks.
 
@@ -221,13 +284,13 @@ sheets (the scale, above). The farm photograph in colour. No glass, no blur.
 
 ## How the scale is held
 
-The steps of type, corners, space and motion are named once, at the head of `css/app.css` (`--type-13`, `--corner-8`,
+The steps of type, corners, space and motion of the older pages are named once, at the head of `css/app.css` (`--type-13`, `--corner-8`,
 `--space-12`, `--speed-press`, `--speed-move`, `--ease`), and every size, corner, padding, gap and speed in the style sheet is
 written by one of those names. `node tools/scale.mjs check` reads the style sheet and fails on one that is not; `node tools/scale.mjs move` puts a
 value that is off the scale on its nearest step (under 12 to 11; 12 to under 14 to 13; 14 to under 16.5 to 15; 16.5 to 20 to
 18; over 20 to 27 to 24; above that 32. Corners: up to 5 to 4; 6 to 9 to 8; 10 to 15 to 12; 16 and over to 20; 50 % and 99
 and over to the pill. A padding or a gap from 3 px to 32 to the nearest step, and to the lower one when it stands midway. A
-speed under 180 ms to the press, the others to the move). It is safe to run again.
+speed under 180 ms to the press, the others to the move). It is safe to run again. The same two hold `css/parts.css` to its own steps, given above.
 
 What the check leaves alone, each written in a list at the head of `tools/scale.mjs` with its reason, and each failing the
 check on the day it no longer matches anything:

@@ -21,6 +21,9 @@ The rules under test:
 """
 import functools, http.server, json, os, socketserver, sys, threading, time
 from playwright.sync_api import sync_playwright
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import go
 
 target, shots = sys.argv[1], sys.argv[2]
 BACKUP = sys.argv[3] if len(sys.argv) > 3 else None
@@ -245,11 +248,11 @@ def run(page, width):
     rev = js('T.revenue()')
     total = js("(() => { const el = document.querySelector('[data-hook=lens-total]'); return el ? +el.dataset.total : null; })()")
     off = rev['all'] - rev['onMap']
-    page.locator('[data-hook=view-tab][data-view-btn=harvest]').click()
+    go(page, 'harvest')
     wait_until(page, "LRFApp.state.view === 'harvest' && !!document.querySelector('[data-hook=fc-fig][data-fig=season] b')", timeout=5000)
     settle(page)
     lead = js("(() => { const el = document.querySelector('[data-hook=fc-fig][data-fig=season] b'); return el ? el.textContent : null; })()")
-    page.locator('[data-hook=view-tab][data-view-btn=map]').click()
+    go(page, 'map')
     wait_until(page, "LRFApp.state.view === 'map'", timeout=5000)
     settle(page)
     check('Revenue: the spaces add up, to the cent, to the Forecast\'s projected revenue less what the shared benches grow',
@@ -285,10 +288,9 @@ def run(page, width):
     check('Revenue: an empty bed reads $0 and is the lightest thing on its plate',
           bool(said) and said.startswith('Revenue $0 · $0.00') and all(fills['mine'] >= o for o in fills['others']), {'said': said, 'fills': fills})
 
-    # ── personal use: the forecast's rule, through the card's own tick ──
+    # ── personal use: the forecast's rule, for a whole bed (its "Grown for" box is in Edit layout) ──
     pick(planted['id'])
-    sale = page.locator('[data-hook=card-sale]:visible').first
-    sale.uncheck()
+    js(f"LRFApp.setUse('bed', [{json.dumps(planted['id'])}], 'personal')")
     settle(page)
     said = js('T.line()')
     rev2 = js('T.revenue()')

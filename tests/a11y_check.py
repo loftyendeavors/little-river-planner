@@ -19,6 +19,8 @@ import sys
 import threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import save_menu, full_planner
 
 REPO = Path(__file__).resolve().parent.parent
 AXE_PATH = REPO / "tests" / "vendor" / "axe.min.js"
@@ -237,7 +239,7 @@ def open_bed_card(page, errors, width):
 
 
 def open_save_menu(page, errors, width, label):
-    page.locator('[data-hook="save-open"]').click()
+    save_menu(page)
     page.wait_for_timeout(300)
     opened = page.evaluate("() => { const m = document.getElementById('dataMenu'); return Boolean(m && !m.hidden); }")
     if not opened:
@@ -468,12 +470,11 @@ def main():
                         axe_version = audit_screen(page, axe_js, 390, "Save menu (phone)", "sow", screens)
                         close_save_menu(page)
 
-                    full_btn = page.locator('[data-hook="full-planner"]')
-                    if full_btn.count() and full_btn.first.is_visible():
-                        full_btn.first.click()
-                        page.wait_for_timeout(400)
-                    else:
-                        errors.append("390px Full planner button not visible")
+                    page.click('#phoneBar [data-place="more"]')
+                    page.wait_for_timeout(300)
+                    axe_version = audit_screen(page, axe_js, 390, "More (phone)", "sow", screens)
+                    full_planner(page)
+                    page.wait_for_timeout(400)
 
                     for tab in tabs_390:
                         if tab["view"] == "sow":

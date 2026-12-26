@@ -16,6 +16,7 @@ from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import plan_store
+from pages import go
 
 target, shots = Path(sys.argv[1]), Path(sys.argv[2])
 scenario = sys.argv[3] if len(sys.argv) > 3 else "device"
@@ -169,7 +170,7 @@ with sync_playwright() as pw:
 
     # timeline: the crowded kinds are summaries until opened; opened, every place has a row and every planting a bar
     page.evaluate("LRFMap.fit()")
-    page.click('[data-view-btn="timeline"]')
+    go(page, 'timeline')
     page.wait_for_timeout(500)
     shut = js("({banks: document.querySelectorAll('.tl-row.tl-bank').length, towerRows: [...document.querySelectorAll('.tl-row[data-bed]')].filter(r => eng.isTower(eng.bedOf(r.dataset.bed))).length, strips: document.querySelectorAll('.tl-row.tl-strip').length, cropRows: document.querySelectorAll('.tl-row.tl-pool:not(.tl-strip)').length, towerGardens: new Set(S.plan.beds.filter(b => b.active !== false && eng.isTower(b)).map(b => b.gardenId)).size, pools: S.plan.beds.filter(b => b.active !== false && eng.isPool(b)).length})")
     check("as it opens, the timeline shows each bank of towers as one row and live trays as one strip", shut["banks"] == shut["towerGardens"] and shut["towerRows"] == 0 and shut["strips"] == shut["pools"] and shut["cropRows"] == 0, shut)

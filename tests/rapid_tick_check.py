@@ -249,9 +249,9 @@ def run(page, url, backup, shots, width, check):
         went_away = page.evaluate("LRFApp.state.view === 'water' && document.body.classList.contains('phone')")
         press(page.locator('[data-hook="wf-return-tasks"]'))
     else:
-        press(page.locator('[data-hook="view-tab"][data-view-btn="map"]'))
+        press(page.locator('[data-word-btn="plan"]'))
         went_away = page.evaluate("LRFApp.state.view === 'map'")
-        press(page.locator('[data-hook="view-tab"][data-view-btn="sow"]'))
+        press(page.locator('[data-word-btn="today"]'))
     returned = read()
     check('leaving Tasks and returning draws the current records without the old fold',
           went_away and page.evaluate('LRFSowView.where().day') == today and row(b, 'folding').count() == 0 and returned == done,
