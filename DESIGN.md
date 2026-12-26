@@ -246,6 +246,10 @@ Seeds stands in it: no eyebrow, no standing paragraph, no standing notice, the t
 - **A job's card** takes the middle column on a computer and stands at the foot on a phone: what it is, one main key, "Put it off", and the rest under More.
 - **A short day goes on** to the next jobs, which have no ring because they are not due. More than four late jobs stand behind their total while the day has work of its own.
 - **One solid key:** Scout's Start gives way to the card's key while a card is open.
+- **Beside the jobs, only today:** the houses (`js/todaycards.js`, by what Climate last read) with the one that needs the grower on the dial, and this week's picking against what is
+  recorded. A card with no figures is not drawn; Coming up and the benches fill the room. How hot a shut house would get is never said, because the estimate counts no vent.
+- **The jobs of a house** (the greenhouse season's, what the farm walk left, leaks, To dos that name a house) stand last in the list, with their place. A walk's job is its week's and
+  late from the next Monday; one with no day is never late.
 - **On a phone** the day is changed by the strip, the title's calendar or Coming up, and the farm bar stands under the list.
 - **Whole week** keeps the older lists under the new head.
 

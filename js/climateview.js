@@ -21,13 +21,14 @@
   // and nothing is asked of the service.
   const on = () => App.feature('climate');
   const shown = () => App.state.ready && App.state.view === 'climate' && on();
-  const watched = () => shown() && !document.hidden;
+  const beside = () => App.state.ready && App.state.view === 'sow' && on();   // Today shows the houses in a card
+  const watched = () => (shown() || beside()) && !document.hidden;
   const phone = () => document.body.classList.contains('phone');
   let R = null;             // the page's own root element, null until it is first opened
   const $ = selector => R.querySelector(selector);
 
   // ── what was read ──
-  const blank = () => ({ status: null, statusAt: 0, now: null, hours: {}, hoursAt: {}, night: {}, backup: {}, backupAt: {}, settings: {}, weather: null, weatherAt: 0, error: null, at: 0 });
+  const blank = () => ({ status: null, statusAt: 0, now: null, hours: {}, hoursAt: {}, night: {}, backup: {}, backupAt: {}, settings: {}, weather: null, weatherAt: 0, error: null, at: 0, lookedAt: 0 });
   let live = blank(), asked = 0, busy = false, signIn = '', timer = 0, tick = 0;
   /** What the plan has of the houses' equipment (#1046). */
   const saved = () => (App.state.plan.lrfNext || {}).houses;
@@ -52,6 +53,14 @@
     load(true);
   }
 
+  /** What Today's card stands on, and no more: each house's settings, for where its heat and its vents start, and the forecast. */
+  async function readLook(gen) {
+    const now = Date.now(), jobs = [];
+    const part = (path, take) => jobs.push(get(path).then(answer => { if (gen === asked) take(answer); }, () => null));
+    if (live.status.changes === true) for (const id of Object.keys(live.now)) part(`/houses/settings?house=${encodeURIComponent(id)}`, answer => { live.settings[id] = { ...answer, askedAt: now }; });
+    if (now - live.weatherAt > WEATHER_EVERY) part('/houses/weather', answer => { live.weather = answer; live.weatherAt = now; });
+    await Promise.all(jobs);
+  }
   async function readDays(gen) {
     const now = Date.now(), days = H.dates(now), today = days[days.length - 1], jobs = [];
     const part = (path, take) => jobs.push(get(path).then(answer => { if (gen === asked) take(answer); }, () => null));   // one that fails costs only itself, and is asked again
@@ -96,9 +105,9 @@
       render();
       return;
     }
-    const wait = live.at + EVERY - Date.now();
+    const full = shown(), last = full ? live.at : live.lookedAt, wait = last + EVERY - Date.now();
     if (busy && !force) return;   // one asked for outright begins anew: the one under way may have been answered before a change that has just gone out
-    if (!force && live.at && wait > 0) {
+    if (!force && last && wait > 0) {
       timer = setTimeout(load, wait);
       render();
       return;
@@ -117,7 +126,7 @@
         if (gen !== asked) return;
         live.now = now;
         render();
-        await readDays(gen);
+        await (full ? readDays(gen) : readLook(gen));
         if (gen !== asked) return;
       }
       live.error = null;
@@ -128,7 +137,8 @@
     } finally {
       if (gen === asked) {
         busy = false;
-        live.at = Date.now();
+        live.lookedAt = Date.now();
+        if (full) live.at = live.lookedAt;
       }
     }
     render();
@@ -410,6 +420,7 @@
   const MN = {}, LB = {};   // each house's card, and its label in the scene
   const houseOf = id => K.S.houses[id];
   function render() {
+    if (beside()) root.LRFToday.refresh();
     if (!shown()) return;
     if (!R) build();
     const said = note(), any = !!live.now && live.status && live.status.configured === true;
@@ -1493,6 +1504,7 @@
   /** The daily email opens the planner at #climate: taken out of the address at once, and followed when the plan is open. */
   let linked = root.location.hash === '#climate';
   if (linked) root.history.replaceState(null, '', root.location.pathname + root.location.search);
+  let full = false;         // the Climate page itself is on screen, not Today's card
   /** Where the page stands after the view, the plan, the sign-in or the window has changed. */
   function follow() {
     if (linked && App.state.ready) {
@@ -1505,11 +1517,11 @@
       App.setView(phone() ? 'sow' : 'map');
       return;
     }
-    if (!watched()) {
-      stop();
-      return;
-    }
-    if (!R) build();
+    // from one page to the other what is under way was asked for the page that is left
+    if (!watched() || full !== shown()) stop();
+    full = shown();
+    if (!watched()) return;
+    if (full && !R) build();
     if (!tick) {
       tick = setInterval(() => { if (!T.drag) render(); }, 60000);
       load();
@@ -1542,5 +1554,38 @@
     if (!on() || !signIn || signIn !== Service.signIn() || !live.now || !live.status?.configured) return null;
     return H.shape(records(), live, Date.now());
   }
-  root.LRFClimateView = { init, on, walkDays };
+  /**
+   * The houses for Today's card, worst first: { houses: [{ id, name, level, word, old, tempF, heatF, openF, opens, says }], needs, outside }, or null
+   * with nothing read on this sign-in. heatF is where the main heat starts and openF where the first vent, louver or fan does; null where the
+   * controller has not said. opens: the hour today the forecast takes the air to openF. How warm a house gets after that is not said: the
+   * estimate of the air inside counts no vent.
+   */
+  function forToday() {
+    if (!on() || !signIn || signIn !== Service.signIn() || !live.now || !live.status?.configured) return null;
+    const now = Date.now(), today = H.dateKey(now);
+    K.set(H.shape(records(), live, now), live.weather);
+    const kept = needState(), needs = H.needs(K.S.houses, live.status.notices, now).filter(i => !(kept[i.id] && kept[i.id].t === i.title));
+    const houses = sortedHouses().map(h => {
+      const { set } = live.settings[h.id] || live.now[h.id], sp = h.now ? h.now.setF : null, fresh = !!h.now && !H.isOld(h, now), state = H.state(h, now);
+      const things = fresh && sp !== null && root.LRFHouseControls.whole(set) ? root.LRFHouseControls.things(set, h.drives).things.filter(t => !root.LRFHouseControls.isOff(t, set)) : [];
+      const starts = heat => things.filter(t => (t.kind === 'heat') === heat).map(t => root.LRFHouseControls.startsAt(t, set, sp)).filter(Number.isFinite);
+      const warm = starts(true), cool = starts(false), ahead = fresh ? (K.TL[h.id] || { pts: [] }).pts.filter(p => p.src === 'f' && H.dateKey(p.ms) === today) : [];
+      const heatF = warm.length ? Math.max(...warm) : null, openF = cool.length ? Math.min(...cool) : null, first = openF !== null && h.now.tempF < openF ? ahead.find(p => p.tempF >= openF) : null;
+      return { id: h.id, name: viewName(h), level: state.level, word: state.word, old: !fresh, tempF: h.now ? Math.round(h.now.tempF) : null, heatF, openF,
+        opens: first ? first.ms : null, says: !fresh ? '' : openF !== null && h.now.tempF >= openF ? openWords(h) : K.headline(h).text };
+    });
+    const out = K.outAt(now), high = highToday(now), low = lowTonight(now);
+    return { houses, needs, outside: { now: Number.isFinite(out) ? Math.round(out) : null, high: high === null ? null : Math.round(high), low } };
+  }
+  /** What is open in a house warm enough to open, as the controller last said it. */
+  const openWords = h => [h.now.ventPct === null ? '' : h.now.ventPct > 0 ? `Its vents are ${Math.round(h.now.ventPct)}% open.` : 'Its vents are shut.', h.now.coolOn ? 'Its louvers or fans are on.' : ''].filter(Boolean).join(' ');
+  /** Climate, at one house's own page. */
+  function openAt(id) {
+    if (phone()) root.LRFSowView.openPage('climate');
+    else App.setView('climate');
+    if (!R || !live.now) return;
+    render();   // the house's own page grows out of its card on Climate, which has to be there
+    if (K.S.houses[id]) openHouse(id);
+  }
+  root.LRFClimateView = { init, on, walkDays, forToday, openAt };
 })(window);
