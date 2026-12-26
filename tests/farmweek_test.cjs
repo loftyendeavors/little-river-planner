@@ -1363,6 +1363,19 @@ t('#1012 soil meters from book.soil and book.soilDays: marked dry meter rules ou
   assert.ok(resDry.weeks[HA].move.rests.includes('soilMeter'));
   assert.ok(!resDry.notKnown[HA].includes('soil-meter'));
 
+  // One dry meter of three in a bed is its loose soil, not its bed; a deep one never speaks for the roots
+  const inOneBed = (more = {}) => ({
+    ...withTwoMeters,
+    probePlacements: {
+      'p-dry': pDry,
+      'p-wet': { ...pWet, bedId: fullBeds[0] },
+      'p-third': { ...pWet, id: 'p-third', channel: 'soil_ch3', bedId: fullBeds[0], ...more }
+    },
+    soilDays: { ...withTwoMeters.soilDays, d3: { ...withTwoMeters.soilDays.d2, id: 'd3', channel: 'soil_ch3' } }
+  });
+  assert.ok(!week(inOneBed(), JUN28, hotAir).weeks[HA].move.ways.find(x => x.id === 'drier').ruledOut, 'the middle of three sets the bed');
+  assert.ok(week(inOneBed({ depthIn: 14 }), JUN28, hotAir).weeks[HA].move.ways.find(x => x.id === 'drier').ruledOut, 'of two shallow ones the drier');
+
   // Hand squeeze (moist) beats dry meter
   const withHand = K.soil(withTwoMeters, HA, JUN28, { bedId: fullBeds[0], feel: 'moist', at: at(JUN28, '14:00') });
   const resHand = week(withHand, JUN28, hotAir);

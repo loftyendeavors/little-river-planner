@@ -865,7 +865,7 @@
       const end = ordered[i];
       for (let j = i - 1; j >= 0; --j) {
         const start = ordered[j];
-        if (end.ms - start.ms > 6 * HOUR_MS) break;
+        if (end.ms - start.ms > 6 * HOUR_MS || end.scale !== start.scale) break;
         const gain = end.value - start.value;
         if (gain < 8 || start.ms === end.ms) continue;
         if (runs.some(r => r.ms <= end.ms && r.end >= start.ms - 2 * HOUR_MS)) break;
@@ -881,7 +881,7 @@
     for (const [i, r] of runs.entries()) {
       const before = ordered.filter(p => p.ms <= r.ms && p.ms >= r.ms - 2 * HOUR_MS && p.ms >= (runs[i - 1]?.end || 0)).at(-1);
       const after = ordered.filter(p => p.ms >= r.end && p.ms <= r.end + 2 * HOUR_MS && p.ms < (runs[i + 1]?.ms || Infinity));
-      if (!before || !after.length || r.minutes < 10 || r.disputed || !dry(before.ms, after.at(-1).ms)) {
+      if (!before || !after.length || after.at(-1).scale !== before.scale || r.minutes < 10 || r.disputed || !dry(before.ms, after.at(-1).ms)) {
         first = null;
         continue;
       }
@@ -898,23 +898,11 @@
     return [rise, weak].filter(Boolean);
   }
 
-  function meterMarked(p, date, farmDay) {
-    const full = p?.marks?.full;
-    const refill = p?.marks?.refill;
-    if (!finite(full?.reading) || !finite(refill?.reading) || !(full.reading > refill.reading)) {
-      return false;
-    }
-    const fullMs = Date.parse(full.at);
-    const refillMs = Date.parse(refill.at);
-    if (!finite(fullMs) || !finite(refillMs)) {
-      return false;
-    }
-    return farmDay(fullMs) <= date && farmDay(refillMs) <= date;
-  }
-
-  // A raw Ecowitt % is not a point of usable water. Until the scale is marked
-  // (#801) accept only explicit usable-water readings, never raw sensor jumps.
-  function leakMeters(eng, book, opts, farmDay, date, Q) {
+  // A raw Ecowitt % is not a point of usable water. Until the scale is marked,
+  // accept only explicit usable-water readings, never raw sensor jumps.
+  // Not held at 100: a leak may lift a meter past its full mark. scale is the day
+  // of the marks a point is read by: two points on two scales are no rise.
+  function leakMeters(eng, book, opts, farmDay, date, tz, Q) {
     const series = new Map();
     const placements = Q.activePlacements(book);
     for (const r of [...Object.values(book.soil || {}), ...(opts.readings || [])]) {
@@ -927,17 +915,16 @@
       const zone = Q.zoneOfPlacement(p, book);
       if (!zone) continue;
       let value = r.pctUsable;
-      const full = p.marks?.full;
-      const refill = p.marks?.refill;
-      if (!finite(value) && finite(r.value) && finite(full?.reading) && finite(refill?.reading) && full.reading > refill.reading &&
-          Date.parse(full.at) <= ms && Date.parse(refill.at) <= ms) {
+      let scale = null;
+      if (!finite(value) && finite(r.value) && p.marks) {
         const crop = occupants(eng, [p.bedId], farmDay(ms)).find(o => o.crop)?.crop;
-        const share = opts.depletion?.[p.id] ?? depletionP(crop, 0.15 * 25.4);
-        value = 100 * (1 - share * (full.reading - r.value) / (full.reading - refill.reading));
+        const bands = Q.bandsFor(p, farmDay(ms), opts.depletion?.[p.id] ?? depletionP(crop, 0.15 * 25.4), { timeZone: tz });
+        value = bands.pct(r.value, false);
+        scale = bands.markedOn;
       }
       if (!finite(value)) continue;
-      if (!series.has(p.id)) series.set(p.id, { placementId: p.id, zoneId: zone.id, bedId: p.bedId, spot: p.spot, depletion: opts.depletion?.[p.id], points: [] });
-      series.get(p.id).points.push({ at, ms, value });
+      if (!series.has(p.id)) series.set(p.id, { placementId: p.id, zoneId: zone.id, bedId: p.bedId, spot: p.spot, deep: Q.isDeepMeter(p), depletion: opts.depletion?.[p.id], points: [] });
+      series.get(p.id).points.push({ at, ms, value, scale });
     }
     return [...series.values()];
   }
@@ -1008,29 +995,12 @@
     const tz = Q.farmTimeZone(eng.plan);
     const farmDay = ms => Q.farmDayOf(ms, tz);
     const runs = leakRuns(eng, book, date, farmDay);
-    const meters = leakMeters(eng, book, opts, farmDay, date, Q);
-    const placements = Q.activePlacements(book);
+    const meters = leakMeters(eng, book, opts, farmDay, date, tz, Q);
     const meteredIds = new Set(meters.map(m => m.placementId));
     const unmarkedMeters = [];
-    for (const p of placements) {
-      if (Q.isSteppedOut(p)) {
-        continue;
-      }
-      const startMs = Date.parse(p.startAt);
-      if (finite(startMs) && farmDay(startMs) > date) {
-        continue;
-      }
-      if (p.endAt != null) {
-        const endMs = Date.parse(p.endAt);
-        if (!finite(endMs) || farmDay(endMs) <= date) {
-          continue;
-        }
-      }
+    for (const p of Q.unmarked(book, date, { timeZone: tz })) {
       const zone = Q.zoneOfPlacement(p, book);
-      if (!zone) {
-        continue;
-      }
-      if (meterMarked(p, date, farmDay) || meteredIds.has(p.id)) {
+      if (!zone || Q.isSteppedOut(p) || meteredIds.has(p.id)) {
         continue;
       }
       unmarkedMeters.push({
@@ -1161,10 +1131,14 @@
     }
     const share = raw ? dr / raw : 0;
     const state = lastObs && lastObs.feel === 'soggy' ? 'saturated' : share < 0.25 ? 'wet' : share <= 1 ? 'ok' : 'dry';
-    return { drIn: round(dr, 2), rawIn: round(raw, 2), tawIn: taw, p, share: round(share, 2), state, drainedIn: round(drained, 2), source, observed: lastObs ? lastObs.date : null };
+    return { drIn: round(dr, 2), rawIn: round(raw, 2), tawIn: taw, p, share: round(share, 2), state, bands: bandsOf(100 * (1 - p)), drainedIn: round(drained, 2), source, observed: lastObs ? lastObs.date : null };
   }
   const IDEAL_TOP_PCT = 96;   // Ideal runs from refill + 8 points to 96% (rounds 14–21 kept drawings & js/watercharts.js)
   const IDEAL_ABOVE_REFILL = 8;
+  /* A zone's bands in % of usable water. source 'table' is a soil estimate and is labelled as one; 'meter' is read off marks. */
+  function bandsOf(refill, source = 'table', markedOn = null) {
+    return { refill: round(refill, 1), ideal: [round(Math.min(refill + IDEAL_ABOVE_REFILL, IDEAL_TOP_PCT), 1), IDEAL_TOP_PCT], source, markedOn };
+  }
   function idealTarget(refill) {
     const dry = clamp(finite(refill) ? refill : 50, 0, IDEAL_TOP_PCT - IDEAL_ABOVE_REFILL);
     return Math.round((dry + IDEAL_ABOVE_REFILL + IDEAL_TOP_PCT) / 2);
@@ -1224,32 +1198,7 @@
       dr = taw * (1 - clamp(startLevelOpt, 0, 100) / 100);
     }
     const startLevel = taw > 0 ? clamp(100 * (1 - dr / taw), 0, 100) : 0;
-    const metersByDate = new Map();
-    for (const rawReading of opts.meters || []) {
-      const parsed = meterLevelOn(rawReading, p, taw, raw);
-      if (!parsed) {
-        continue;
-      }
-      if (!metersByDate.has(parsed.date)) {
-        metersByDate.set(parsed.date, new Map());
-      }
-      const perMeter = metersByDate.get(parsed.date);
-      const prev = perMeter.get(parsed.id);
-      const prevMs = prev && finite(prev.ms) ? prev.ms : -Infinity;
-      const nextMs = finite(parsed.ms) ? parsed.ms : Infinity;
-      if (!prev || nextMs >= prevMs) {
-        perMeter.set(parsed.id, parsed);
-      }
-    }
-    const driestMeterByDate = new Map();
-    for (const [dKey, perMeter] of metersByDate.entries()) {
-      const list = [...perMeter.values()];
-      if (!list.length) {
-        continue;
-      }
-      list.sort((a, b) => (a.pct - b.pct) || ((finite(b.ms) ? b.ms : -Infinity) - (finite(a.ms) ? a.ms : -Infinity)) || a.id.localeCompare(b.id));
-      driestMeterByDate.set(dKey, list[0]);
-    }
+    const metersOn = metersByDay(opts.meters, p, taw, raw).set;
     const obsByDate = new Map();
     for (const o of opts.obs || []) {
       if (!o || !o.date || FEEL[o.feel] === undefined) {
@@ -1289,7 +1238,7 @@
       }
       const countedRain = Math.max(0, rain - dp);
       let daySource = 'account';
-      const m = dateKey ? driestMeterByDate.get(dateKey) : null;
+      const m = dateKey ? metersOn.get(dateKey) : null;
       if (m) {
         dr = clamp(m.dr, 0, taw);
         daySource = 'meter';
@@ -1421,12 +1370,14 @@
       rawIn
     };
   }
-  /* Turn one soil-meter reading into % of usable water and depletion (in). Marked meters (#801) use their own full/refill
-     marks; unmarked meters fall back to the soil table (feel/ratio); raw volumetric sensor % alone is never read as usable %. */
+  /* Turn one soil-meter reading into % of usable water and depletion (in). A marked meter reads on its own scale, by the
+     marks of that farm day; an unmarked one falls back to the soil table (feel/ratio). Raw volumetric sensor % alone is never
+     read as usable %: of a deep meter it is kept as the sensor's own figure, with no level. */
   function meterLevelOn(reading, p, taw, raw) {
     if (!reading || reading.steppedOut || reading.silent || reading.ready === false) {
       return null;
     }
+    const Q = node ? require('./equipment.js') : root.LRFEquipment;
     const rawAt = reading.observedAt || reading.at;
     const ms = finite(reading.ms) ? reading.ms : (rawAt != null && rawAt !== '' ? Date.parse(String(rawAt)) : NaN);
     const date = typeof reading.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(reading.date)
@@ -1435,23 +1386,19 @@
     if (!date) {
       return null;
     }
-    const id = String(reading.meterId || reading.placementId || reading.spot || 'meter');
-    const spot = reading.spot || null;
+    const deep = Q.isDeepMeter(reading);
+    const sensor = finite(reading.value) ? reading.value : null;
+    const levelAt = (pct, bandSource, markedOn = null, dr = taw * (1 - pct / 100)) => ({
+      date, ms, id: String(reading.meterId || reading.placementId || reading.spot || 'meter'), bedId: reading.bedId || null, spot: reading.spot || null,
+      deep, depthIn: reading.depthIn ?? null, sensor, pct, dr, bandSource, markedOn
+    });
     if (finite(reading.pctUsable) || finite(reading.pctFull)) {
-      const pct = clamp(finite(reading.pctUsable) ? reading.pctUsable : reading.pctFull, 0, 100);
-      return { date, ms, id, spot, pct, dr: taw * (1 - pct / 100), bandSource: reading.bandSource || 'meter' };
+      return levelAt(clamp(finite(reading.pctUsable) ? reading.pctUsable : reading.pctFull, 0, 100), reading.bandSource || 'meter');
     }
-    const full = reading.marks && reading.marks.full;
-    const refill = reading.marks && reading.marks.refill;
-    if (finite(reading.value) && finite(full?.reading) && finite(refill?.reading) && full.reading > refill.reading) {
-      const fullMs = full.at != null && full.at !== '' ? Date.parse(String(full.at)) : -Infinity;
-      const refillMs = refill.at != null && refill.at !== '' ? Date.parse(String(refill.at)) : -Infinity;
-      const marksValid = (full.at == null || full.at === '' || finite(fullMs))
-        && (refill.at == null || refill.at === '' || finite(refillMs));
-      const marksBefore = !finite(ms) || (fullMs <= ms && refillMs <= ms);
-      if (marksValid && marksBefore) {
-        const pct = clamp(100 - p * 100 * (full.reading - reading.value) / (full.reading - refill.reading), 0, 100);
-        return { date, ms, id, spot, pct, dr: taw * (1 - pct / 100), bandSource: 'meter' };
+    if (sensor !== null && reading.marks) {
+      const scale = Q.bandsFor(reading, date, p, { timeZone: reading.timeZone });
+      if (scale.source === 'meter') {
+        return levelAt(scale.pct(sensor), 'meter', scale.markedOn);
       }
     }
     const feel = typeof reading.feel === 'string' && FEEL[reading.feel] !== undefined
@@ -1459,13 +1406,64 @@
       : (finite(reading.ratio) ? probeFeel(reading.ratio) : null);
     if (feel) {
       const dr = clamp(FEEL[feel] * raw, 0, taw);
-      const pct = taw > 0 ? clamp(100 * (1 - dr / taw), 0, 100) : 0;
-      return { date, ms, id, spot, pct, dr, bandSource: 'table' };
+      return levelAt(taw > 0 ? clamp(100 * (1 - dr / taw), 0, 100) : 0, 'table', null, dr);
     }
-    return null;
+    return deep && sensor !== null ? levelAt(null, 'table', null, null) : null;
   }
-  /* Per-bed daily soil-water balance beside soilWater (#799). Each bed keeps its own daily level, taking its level from a
-     meter when present (driest across several meters on one bed), with walk hand squeeze taking precedence on the same day. */
+  /* The meter a bed takes its level from: of three or more shallow ones the middle reading, because the lowest may only
+     sit loose in the ground; of two the drier. A deep meter says whether water passes or stands below the roots, and never sets
+     the bed. The driest and the spread stay beside it. Each: { id, spot, pct, ms, deep }. */
+  function bedMeter(list) {
+    const shallow = list.filter(m => !m.deep && finite(m.pct))
+      .sort((a, b) => (a.pct - b.pct) || ((finite(b.ms) ? b.ms : -Infinity) - (finite(a.ms) ? a.ms : -Infinity)) || String(a.id).localeCompare(String(b.id)));
+    if (!shallow.length) {
+      return null;
+    }
+    const driest = shallow[0];
+    const sets = shallow.length >= 3 ? shallow[Math.floor((shallow.length - 1) / 2)] : driest;
+    return {
+      ...sets,
+      count: shallow.length,
+      spread: round(shallow.at(-1).pct - driest.pct, 1),
+      driest: { meterId: driest.id, spot: driest.spot || null, level: round(driest.pct, 1), under: round(sets.pct - driest.pct, 1) }
+    };
+  }
+  /* Each day's meters, the latest reading of each: set, by day, is the bed's level, and of several beds' meters the driest bed's,
+     which would dry out first; deep is each deep meter's latest reading. */
+  function metersByDay(meters, p, taw, raw) {
+    const byDate = new Map();
+    const deep = new Map();
+    const later = (prev, next) => !prev || (finite(next.ms) ? next.ms : Infinity) >= (finite(prev.ms) ? prev.ms : -Infinity);
+    for (const reading of meters || []) {
+      const m = meterLevelOn(reading, p, taw, raw);
+      if (!m) {
+        continue;
+      }
+      if (m.deep) {
+        const prev = deep.get(m.id);
+        if (!prev || m.date > prev.date || (m.date === prev.date && later(prev, m))) {
+          deep.set(m.id, m);
+        }
+        continue;
+      }
+      if (!byDate.has(m.date)) {
+        byDate.set(m.date, new Map());
+      }
+      const day = byDate.get(m.date);
+      if (later(day.get(m.id), m)) {
+        day.set(m.id, m);
+      }
+    }
+    const set = new Map();
+    for (const [date, day] of byDate) {
+      const all = [...day.values()];
+      const beds = [...new Set(all.map(m => m.bedId))].map(id => bedMeter(all.filter(m => m.bedId === id)));
+      set.set(date, beds.reduce((low, m) => (m.pct < low.pct ? m : low)));
+    }
+    return { set, deep: [...deep.values()].map(m => ({ meterId: m.id, spot: m.spot, depthIn: m.depthIn, date: m.date, sensor: m.sensor, level: m.pct === null ? null : round(m.pct, 1) })) };
+  }
+  /* Per-bed daily soil-water balance beside soilWater. Each bed keeps its own daily level, taking its level from its
+     meters when present (bedMeter), with walk hand squeeze taking precedence on the same day. */
   function bedSoilWater(bed, days = [], obs = [], meters = []) {
     const info = bed || {};
     const method = info.method || 'soil';
@@ -1484,38 +1482,7 @@
     } else if (finite(info.startLevel)) {
       dr = taw * (1 - clamp(info.startLevel, 0, 100) / 100);
     }
-    const metersByDate = new Map();
-    for (const rawReading of meters || []) {
-      const parsed = meterLevelOn(rawReading, p, taw, raw);
-      if (!parsed) {
-        continue;
-      }
-      if (!metersByDate.has(parsed.date)) {
-        metersByDate.set(parsed.date, new Map());
-      }
-      const perMeter = metersByDate.get(parsed.date);
-      const prev = perMeter.get(parsed.id);
-      const prevMs = prev && finite(prev.ms) ? prev.ms : -Infinity;
-      const nextMs = finite(parsed.ms) ? parsed.ms : Infinity;
-      if (!prev || nextMs >= prevMs) {
-        perMeter.set(parsed.id, parsed);
-      }
-    }
-    const driestMeterByDate = new Map();
-    for (const [dKey, perMeter] of metersByDate.entries()) {
-      const list = [...perMeter.values()];
-      if (!list.length) {
-        continue;
-      }
-      list.sort((a, b) => (a.pct - b.pct) || ((finite(b.ms) ? b.ms : -Infinity) - (finite(a.ms) ? a.ms : -Infinity)) || a.id.localeCompare(b.id));
-      const driest = list[0];
-      const wettest = list[list.length - 1];
-      driestMeterByDate.set(dKey, {
-        ...driest,
-        count: list.length,
-        spread: list.length > 1 ? round(wettest.pct - driest.pct, 1) : 0
-      });
-    }
+    const { set: metersOn, deep } = metersByDay(meters, p, taw, raw);
     const obsByDate = new Map();
     for (const o of obs || []) {
       if (!o || !o.date || FEEL[o.feel] === undefined) {
@@ -1527,8 +1494,8 @@
       }
     }
     let sequence = Array.isArray(days) ? days : [];
-    if (!sequence.length && (driestMeterByDate.size || obsByDate.size)) {
-      const allDates = [...new Set([...driestMeterByDate.keys(), ...obsByDate.keys()])].sort();
+    if (!sequence.length && (metersOn.size || obsByDate.size)) {
+      const allDates = [...new Set([...metersOn.keys(), ...obsByDate.keys()])].sort();
       sequence = allDates.map(date => ({ date, etcIn: 0, appliedIn: 0, rainIn: 0 }));
     }
     let drained = 0;
@@ -1536,6 +1503,7 @@
     let lastMeter = null;
     let source = 'account';
     let bandSource = 'table';
+    let markedOn = null;
     const daily = [];
     for (const x of sequence) {
       const applied = finite(x.appliedIn) ? x.appliedIn : 0;
@@ -1550,19 +1518,22 @@
       }
       let daySource = 'account';
       let dayMeter = null;
-      const m = driestMeterByDate.get(x.date);
+      const m = metersOn.get(x.date);
       if (m) {
         dr = clamp(m.dr, 0, taw);
         daySource = 'meter';
         source = 'meter';
         bandSource = m.bandSource;
+        markedOn = m.markedOn;
         lastMeter = {
           date: x.date,
           meterId: m.id,
           spot: m.spot,
           level: round(m.pct, 1),
+          sensor: m.sensor,
           count: m.count,
           spread: m.spread,
+          driest: m.driest,
           bandSource: m.bandSource
         };
         dayMeter = lastMeter;
@@ -1608,12 +1579,14 @@
       level: round(level, 1),
       band: waterBand(level, refill),
       bandSource,
+      bands: bandsOf(refill, bandSource, markedOn),
       share: round(share, 2),
       state,
       drainedIn: round(drained, 2),
       source,
       observed: lastObs ? lastObs.date : null,
       meter: lastMeter,
+      deep,
       daily
     };
   }
@@ -1762,7 +1735,9 @@
           ratio: r.ratio,
           feel: r.feel,
           value: r.value,
-          marks: placement.marks || null
+          depthIn: placement.depthIn ?? null,
+          marks: placement.marks || null,
+          timeZone: tz
         });
       }
     }
@@ -2132,32 +2107,31 @@
     if (!finite(level) || !finite(refill)) return null;
     return level >= 100 ? 'Too wet' : level < refill ? 'Too dry' : level < refill + 8 ? 'Getting dry' : 'Ideal';
   }
-  // Use the same placed, usable-water series as the leak report. One day's last
-  // evening reading counts once. A gap breaks the run, as does a drier morning.
-  function walkMeter(series, date, timeZone, crop) {
+  // Use the same placed, usable-water series as the leak report: one bed's meters, read as one level (bedMeter). One day's
+  // last evening reading counts once. A gap breaks the run, as does a drier morning.
+  function walkMeter(list, date, timeZone, crop) {
     const Q = node ? require('./equipment.js') : root.LRFEquipment;
     const clock = new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', hourCycle: 'h23' });
-    const farmDay = ms => Q.farmDayOf(ms, timeZone);
-    const points = series.points.slice().sort((a, b) => b.ms - a.ms);
-    const last = points[0];
-    if (!last || farmDay(last.ms) < addDays(date, -1)) return null;
-    const refill = 100 * (1 - (series.depletion ?? depletionP(crop, 0.15 * 25.4)));
-    const band = waterBand(last.value, refill);
+    const from = Date.parse(addDays(date, -4));
+    const points = list.map(s => ({ s, points: s.points.filter(p => p.ms >= from).map(p => ({ ...p, day: Q.farmDayOf(p.ms, timeZone) })).sort((a, b) => b.ms - a.ms) }));
+    const levelOn = pick => bedMeter(points.map(({ s, points }) => {
+      const point = points.find(pick);
+      return { id: s.placementId, spot: s.spot, deep: s.deep, depletion: s.depletion, pct: point?.value, ms: point?.ms };
+    }));
+    const last = levelOn(p => p.day >= addDays(date, -1) && p.day <= date);
+    if (!last) return null;
+    const refill = 100 * (1 - (last.depletion ?? depletionP(crop, 0.15 * 25.4)));
+    const band = waterBand(last.pct, refill);
     let wetEvenings = 0;
     if (band === 'Too wet') {
-      const evenings = new Map();
-      for (const point of points) {
-        const day = farmDay(point.ms);
-        if (day < addDays(date, -3)) break;
-        if (!evenings.has(day) && Number(clock.format(point.ms)) >= 17) evenings.set(day, point.value);
-      }
-      let day = evenings.has(date) ? date : addDays(date, -1);
-      while (wetEvenings < 3 && evenings.get(day) >= 100) {
+      const evening = day => levelOn(p => p.day === day && Number(clock.format(p.ms)) >= 17);
+      let day = evening(date) ? date : addDays(date, -1);
+      while (wetEvenings < 3 && evening(day)?.pct >= 100) {
         wetEvenings++;
         day = addDays(day, -1);
       }
     }
-    return { zoneId: series.zoneId, bedId: series.bedId, band, wetEvenings };
+    return { zoneId: list[0].zoneId, bedId: list[0].bedId, band, wetEvenings };
   }
   /** One question per crop, keeping cherry and full size apart, even on a shared valve.
    * houseAir[gardenId].days takes the dated highs from Houses or climate. Never use an outdoor forecast. */
@@ -2199,9 +2173,8 @@
         if (band && here.includes(direct.bedId)) {
           meters.push({ zoneId, bedId: direct.bedId, band, wetEvenings: Math.min(3, direct.wetEvenings || 0) });
         } else if (!direct) {
-          for (const series of report.meters || []) {
-            if (series.zoneId !== zoneId || !here.includes(series.bedId)) continue;
-            const meter = walkMeter(series, date, tz, profile);
+          for (const bedId of here) {
+            const meter = walkMeter((report.meters || []).filter(s => s.zoneId === zoneId && s.bedId === bedId), date, tz, profile);
             if (meter) meters.push(meter);
           }
         }
@@ -5736,7 +5709,7 @@
     climateFor, climateEnvelope, waterFor, feedFor, targetsOf, TRUST, rootZoneEC, tissueTasks, feltIn,
     LOOK_SCALE, SECOND_SIGNS, LEACH_SHARE, ENGINE_INPUTS, MOVE_LEVERS, moveCropOf, needsSigns, asks, leach, houseMove, judgeMoves, moveReadings, moveWay, stepOn, normalizeMoveCrop, profileKeyOfMoveCrop, dayCeilingOf, waterBand,
     weekPlan, removalRecord, answered, digest,
-    PLAUSIBLE, checkLabValues, DEPLETION_P, ROOT_DEPTH, USABLE_WATER_IN_PER_FT, TUNE_SPREAD, SOIL_DEFAULTS, FEEL, PROBE_STATES, depletionP, probeFeel, probeState, soilWater, IDEAL_TOP_PCT, IDEAL_ABOVE_REFILL, idealTarget, rootZoneState, soilWaterForward, waterCropKeyOf, bedCropStage, bedSoilWater, valveConsensus, irrigationCall, feedHold, PROBLEMS, SEVERITY, problemSignals,
+    PLAUSIBLE, checkLabValues, DEPLETION_P, ROOT_DEPTH, USABLE_WATER_IN_PER_FT, TUNE_SPREAD, SOIL_DEFAULTS, FEEL, PROBE_STATES, depletionP, probeFeel, probeState, soilWater, IDEAL_TOP_PCT, IDEAL_ABOVE_REFILL, idealTarget, rootZoneState, soilWaterForward, waterCropKeyOf, bedCropStage, bedMeter, bedSoilWater, valveConsensus, irrigationCall, feedHold, PROBLEMS, SEVERITY, problemSignals,
     CROP_WORK, REPLIES, cropWork, answerWork, LEAK_KINDS, TURGOR, WATER_BANDS, turgorReading, walkRoute, farmerTask, tickTask, weekTasks, walkSummary, seasonSeries, houseCard, sectionSignals,
     KC, COVER, kcOn, solarGeometry, extraterrestrial, etoPenmanMonteith, etoHargreaves, etoOutdoor, etcDay, STEP_MIN, walkBudget, HOUSES, toHouses, freezeGuard,
     BACKUP, backupSetting, backupRate, backupDay, backupTonight, backupLighting };
