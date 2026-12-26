@@ -182,7 +182,7 @@ body:not(.phone) > .np-bar #undoBtn:disabled { display: none; }
 .phone > .np-bar :is(.np-scout, .np-scout button) { border-radius: var(--np-corner-round); }
 .phone > .np-bar:has(:is([data-word="houses"], [data-word="harvest"])[data-open]) .np-farm-key { display: none; }
 .phone > .np-bar .np-words:has(:is([data-word="houses"], [data-word="harvest"])[data-open]), .phone > .np-bar :is([data-word="houses"], [data-word="harvest"])[data-open] > .np-pages { display: flex; }
-.phone > .np-bar :is(.np-word:not([data-word="houses"], [data-word="harvest"]), [data-word-btn]) { display: none; }
+.phone > .np-bar :is(.np-word:not([data-word="houses"], [data-word="harvest"]), .np-word:not([data-open]) > .np-pages, [data-word-btn]) { display: none; }
 .phone > .np-bar .np-words { margin: 0; }
 .phone > .np-bar .np-pages { gap: 0; padding: 0; border-radius: var(--np-corner-12); background: var(--np-tray); }
 .phone > .np-bar .np-pages .np-tab { height: var(--np-key); padding: 0 var(--np-space-16); color: var(--np-ink); }
