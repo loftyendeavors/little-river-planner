@@ -72,8 +72,10 @@
       for (const [i, j] of all) {
         const c = middle(list[i], list[j]);
         pale(g, { dim: list.slice(i, j + 1).every(b => b.dim) }, () => {
-          say(g, list[i].crop, c, y - 19, size, 600, headColor(list[i]));
-          rule(g, list[i], list[j], c, width(list[i].crop, size) / 2 + 12, y - 24.5);
+          const whole = width(list[i].crop, size) <= room(i, j) ? [list[i].crop] : lines(list[i].crop, size, 600, room(i, j));
+          const said = whole.length < 3 ? whole : [`${new Set(list[i].parts.map(p => p.crop)).size} crops`];
+          said.forEach((t, n) => say(g, t, c, y - 19 - (said.length - 1 - n) * 17, size, 600, headColor(list[i])));
+          rule(g, list[i], list[j], c, Math.max(...said.map(t => width(t, size))) / 2 + 12, y - 24.5);
         });
       }
     }
@@ -94,7 +96,7 @@
     function footWords(g, list, L, foot) {
       const p = L.p, top = foot + 30, key = b => (b.varieties.length ? b.varieties.join('|') + b.block : ''), names = [];
       runs(list, key, (i, j) => {
-        const most = (j - i + 1) * p - 8, said = list[i].varieties.flatMap(v => lines(v, 16, 600, most));
+        const most = (j - i + 1) * p - 8, kinds = list[i].varieties, said = kinds.length > 3 ? lines(`${kinds.length} varieties`, 16, 600, most) : kinds.flatMap(v => lines(v, 16, 600, most));
         names.push({ i, j, said, size: [16, 15, 14, 13].find(z => said.every(t => width(t, z) <= most + 4)) || 13 });
       });
       const tall = Math.max(0, ...names.map(n => n.said.length));
@@ -134,29 +136,35 @@
         if (b.then) say(g, b.then.join(', '), mid(b), foot + 30, 15, 400, C.mut);
       });
     }
+    const PAIR = 38;   // from one level bed to the next: with less, two lines have no room beside a bed
+    /** What stands beside a level bed: its name with a second line under it, or after it where the beds lie too close, if that has room. */
+    function pair(g, L, [first, second], x, y, most, size, weight, color) {
+      const close = L.p < PAIR, after = x + width(first, size, weight) + 8;
+      say(g, first, x, y + (second && !close ? -3 : 6), size, weight, color, 'left');
+      if (!second) return;
+      if (!close) say(g, second, x, y + 17, 15, 400, C.mut, 'left');
+      else if (after + width(second, 15, 400) <= x + most) say(g, second, after, y + 6, 15, 400, C.mut, 'left');
+    }
     /** Beds that lie level are read from the left: the number, the variety and its crop, the bed, the day and what comes then. */
     function levelWords(g, list, L, x0) {
       const most = L.columns > 1 ? 150 : 226, name = b => {
         const v = [b.varieties.join(', '), `${b.varieties.length} varieties`].find((t, i) => i || width(t, 16) <= most);
         return b.varieties.length ? [v, b.crop] : [b.crop, ''];
       };
-      const wide = Math.min(228, Math.max(...list.map(b => width(name(b)[0], 16))));
+      const wide = Math.min(228, Math.max(...list.map(b => width(name(b)[0], 16) + (L.p < PAIR ? 8 + width(name(b)[1], 15, 400) : 0))));
       for (const b of list) pale(g, b, () => {
         const q = b.q, y = q[1] + q[3] / 2, [first, second] = name(b), color = headColor(b);
         if (L.columns > 1) {
           const x = q[0] - 190;
           if (b.number) say(g, b.number, x + 18, y + 5.5, 16, 600, C.mut, 'right');
-          say(g, first, x + 32, y + (second ? -3 : 5.5), 16, 600, color, 'left');
-          if (second) say(g, second, x + 32, y + 16, 15, 400, C.mut, 'left');
+          pair(g, L, [first, second], x + 32, y, 150, 16, 600, color);
           say(g, b.when, q[0] + q[2] + 14, y + 5.5, 15, b.hot ? 600 : 400, b.hot ? C.go : C.ink, 'left');
           return;
         }
         const left = x0 - 22 - wide, right = x0 + L.w + 20;
-        if (b.number) say(g, b.number, left - 16, y + (second ? -3 : 6), 16, 400, C.mut, 'right');
-        say(g, first, left, y + (second ? -3 : 6), 16, 600, color, 'left');
-        if (second) say(g, second, left, y + 17, 15, 400, C.mut, 'left');
-        say(g, b.when, right, y + (b.then ? -3 : 6), 16, b.hot ? 600 : 400, b.hot ? C.go : C.ink, 'left');
-        if (b.then) say(g, b.then.join(', '), right, y + 17, 15, 400, C.mut, 'left');
+        if (b.number) say(g, b.number, left - 16, y + (second && L.p >= PAIR ? -3 : 6), 16, 400, C.mut, 'right');
+        pair(g, L, [first, second], left, y, wide, 16, 600, color);
+        pair(g, L, [b.when, b.then && b.then.join(', ')], right, y, 236, 16, b.hot ? 600 : 400, b.hot ? C.go : C.ink);
       });
     }
 
@@ -191,7 +199,7 @@
     const PART = { pick: 'picking', in: 'growing', later: 'to plant', done: 'done' };
     /** One crop, one bed, told from its picture: being picked, growing, still to be planted, done. */
     function crates(g, spec, L, o) {
-      const rows = spec.rows, at = new Map(L.boxes), wide = Math.max(...rows.map(c => Math.max(width(c.crop, 16), width(c.sub, 15, 400))));
+      const rows = spec.rows, at = new Map(L.boxes), wide = Math.max(...rows.map(c => (L.p < PAIR ? width(c.crop, 16) + 8 + width(c.sub, 15, 400) : Math.max(width(c.crop, 16), width(c.sub, 15, 400)))));
       for (const c of rows) {
         const b = at.get(c.id), q = draw.snap(g, [o.x + b[0], o.y + b[1], b[2], b[3]]), h = q[3], y = q[1] + h / 2, photos = pictured([c.photo]), ends = crateEnds(q, c, photos.length ? h * 1.12 : h * 0.3, null);
         if (!o.noBeds) {
@@ -204,10 +212,8 @@
           if (t) say(g, t, from, y + 5.4, 15, 600, { pick: C['on-pick'], in: C.on, later: C.go, done: C.mut }[p.what], 'left');
         });
         const left = o.x - 22 - wide, right = o.x + L.w + 20, [first, second] = c.lines;
-        say(g, c.crop, left, y - 3, 16, 600, C.ink, 'left');
-        say(g, c.sub, left, y + 17, 15, 400, C.mut, 'left');
-        say(g, first, right, y + (second ? -3 : 6), 16, c.hot ? 600 : 400, c.hot ? C.go : C.ink, 'left');
-        if (second) say(g, second, right, y + 17, 15, 400, C.mut, 'left');
+        pair(g, L, [c.crop, c.sub], left, y, wide, 16, 600, C.ink);
+        pair(g, L, [first, second], right, y, 236, 16, c.hot ? 600 : 400, c.hot ? C.go : C.ink);
       }
     }
     const KINDS = { beds, towers, crates };

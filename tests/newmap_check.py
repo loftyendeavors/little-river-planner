@@ -98,6 +98,7 @@ async def opened(g):
     await E("LRFMapPage.acts().whole()"); await rest('', ''); closer = g.locator('.np-strip:not(.np-doing) .np-key'); await closer.nth(-2).click(); await W(700); await closer.nth(-2).click(); await W(900); near = await E("LRFMapPage.view().near()"); await g.locator('.np-way .np-key').click(); await g.wait_for_function(far)
     check('closer, and back to the whole farm', near and await E("[...LRFMapPage.view().gardens.values()].every(G => G.pair.el.style.visibility !== 'hidden')"))
     paper = await E("() => { dispatchEvent(new Event('beforeprint')); const c = document.querySelector('.np-paper'), n = c ? c.width : 0; dispatchEvent(new Event('afterprint')); return [n, !!document.querySelector('.np-paper')]; }"); check('paper holds the Map, and nothing stays of it', paper[0] > 1000 and not paper[1], paper)
+    drawn = await E("() => { const d = document.createElement('div'); d.append(LRFCrewSheet.mapSheet(LRFApp.state.date)); return d.querySelectorAll('.crew-bed').length; }"); check('the sheet for the crew has the farm on it, asked for on this Map', drawn >= await E("LRFMapPage.say().beds.length"), drawn)
 day_now = 'LRFMapPage.view().day'
 async def main():
     server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Quiet, directory=APP)); threading.Thread(target=server.serve_forever, daemon=True).start()

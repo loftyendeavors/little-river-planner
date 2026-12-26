@@ -133,8 +133,11 @@
 
   /** The farm in ink: every placed bed, grey where something is in the ground on the day, a disc where there is work. */
   function inkMap(date, work) {
-    const e = App.state.engine, Map_ = root.LRFMap, fpp = Map_.feetPerPx() || 0.1;
-    const shapes = Map_.spaces().map(id => Map_.shapeOf(id)).filter(x => x && x.placed);
+    const e = App.state.engine, Map_ = root.LRFMap, shows = App.shows(e);
+    // on the Map built again today's is not drawn: the beds' true places are worked out from the plan
+    const shapes = App.state.view === 'map' ? Map_.spaces().map(id => Map_.shapeOf(id)).filter(x => x && x.placed)
+      : Map_.places(e.plan.beds.filter(b => b.active !== false && (e.gardenOf(b) || {}).active !== false && !e.isPool(b) && shows.bed(b) && shows.garden(e.gardenOf(b))));
+    const fpp = Map_.feetPerPx() || 0.1;
     if (!shapes.length) return h('p.crew-none', 'No bed is drawn on the map yet.');
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     for (const sh of shapes) {

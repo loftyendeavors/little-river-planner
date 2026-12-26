@@ -175,10 +175,14 @@
     });
     return { w: columns * wide + (columns - 1) * 26 + 2 * ROOMY, h, p, level: true, columns, rim: columns > 1 ? RIM.columns : RIM.level, order: boxes.map(b => b[0]), boxes };
   }
-  /** Upright beds stand in one line, so that each has its words above and below it; blocks that lie behind each other stand side by side, with a gap. */
-  function openUpright(g, W, H, beside) {
+  const BESIDE = 160;   // from one bed to the next: with less, no name has room between them
+  /**
+   * Upright beds stand in one line, so that each has its words above and below it; blocks that lie behind each other stand side by side, with a gap.
+   * parted: some hold several varieties one after the other, whose names stand beside them where there is room.
+   */
+  function openUpright(g, W, H, parted) {
     const south = b => b.q[1] + b.q[3], pots = new Set(g.beds.map(south)).size === 1, block = pots ? () => 0 : ranks(g.beds.map(b => b.q[1]), 8), blocks = pots ? 1 : block.count, of = b => block(b.q[1]);
-    const list = g.beds.slice().sort((a, b) => of(a) - of(b) || a.q[0] - b.q[0]), n = list.length, gap = blocks > 1 ? 34 : 0, longest = Math.max(...list.map(b => b.long));
+    const list = g.beds.slice().sort((a, b) => of(a) - of(b) || a.q[0] - b.q[0]), n = list.length, gap = blocks > 1 ? 34 : 0, longest = Math.max(...list.map(b => b.long)), beside = parted && (W - 2 * ROOMY - gap * (blocks - 1)) / n >= BESIDE;
     const p = Math.min(beside ? 290 : blocks > 1 ? 124 : n < 5 ? 190 : 118, (W - 2 * ROOMY - gap * (blocks - 1)) / n), thick = Math.round(Math.min(74, p * 0.6)), top = beside ? 22 : 0, full = H - 2 * ROOMY - top;
     let x = ROOMY, last = 0;
     const boxes = list.map(b => {
