@@ -45,6 +45,8 @@ node $T/step5b_test.cjs $APP $SHIP $OLD | named "step5b, compact"
 node $T/succession_test.cjs $APP $SHIP $OLD | named "succession"   # with $OLD: a run by days apart or a weekly amount gives what it gave before
 node $T/bedyear_test.cjs $APP $PLAN | named "bed year, backup"   # #1388: what stands in a bed on a day, what comes after, whether its ground is open; the week and the fullest day
 node $T/bedyear_test.cjs $APP $SHIP | named "bed year, compact"
+node $T/mapplace_test.cjs $APP $PLAN | named "gardens on the Map, backup"   # #1387: where a garden nobody has placed stands, what is saved wins, nothing saved moves, one answer for one farm
+node $T/mapplace_test.cjs $APP $SHIP | named "gardens on the Map, compact"
 node $T/run_test.cjs $APP $PLAN | named "runs, backup"   # E4: a run of successions, by beds or to an amount a week, whole beds only; the spacing found, the overshoot said, the frost marked, field dates and room still stopping
 node $T/run_test.cjs $APP $SHIP | named "runs, compact"
 node $T/waiting_test.cjs $APP $PLAN | named "waiting, backup"

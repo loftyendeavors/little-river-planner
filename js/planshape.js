@@ -9,7 +9,8 @@
  *          crop, variety or seed lot (and a planting waiting to be placed) is text (or a number), never an object or a list, which the page would take for settings of what it draws.
  *   note   recorded and nothing more: a reference to a bed, garden, crop or variety that is not there; a number that is
  *          not a number (NaN, Infinity); a date that does not read as one; a variety's page address that is not http(s);
- *          a garden's traced ground with fewer than three dots or sides that cross. A note holds nothing.
+ *          a garden's traced ground with fewer than three dots or sides that cross; a garden's place on the Map, or a variety's
+ *          short name, with a part outside its bounds (onMap() and shortName() below: whoever reads them leaves that part out). A note holds nothing.
  * It never repairs a plan and never changes one: a plan in, a list out.
  *
  * Wired at every way a whole plan comes in (js/app.js): start-up (what this browser has stored, the plan the page ships, the
@@ -438,6 +439,45 @@
     return out;
   }
 
+  // ── how a garden stands on the Map (gardens[].onMap), and a variety's short name (varieties[].short), #1387 ──
+  // The bounds are said here and nowhere else: notes() says what is outside them, js/mapplace.js leaves it out, js/app.js refuses it.
+  const ON_MAP = { x: [-5000, 5000], y: [-5000, 5000], long: [40, 400], apart: [4, 60], spare: [0, 120] };
+  const letters = (value, most) => {
+    const text = typeof value === 'string' ? value.trim() : '';
+    return text.length <= most ? text : '';
+  };
+  /** A variety's short name as it may be read: 1 to 14 letters, or ''. */
+  const shortName = value => letters(value, 14);
+  /**
+   * How a garden stands on the Map, as it may be read: { on, wrong }. `on` holds the parts that are within their bounds (null where
+   * none is), `wrong` names the parts that are left out ('' for a record that is none). x and y come together or not at all.
+   * @param {*} record  a garden's onMap
+   * @returns {{ on: Object|null, wrong: string[] }}
+   */
+  function onMap(record) {
+    if (!given(record)) return { on: null, wrong: [] };
+    if (!isObj(record)) return { on: null, wrong: [''] };
+    const on = {}, wrong = [];
+    for (const [part, [lo, hi]] of Object.entries(ON_MAP)) {
+      const value = record[part];
+      if (value === undefined || value === null) continue;
+      if (typeof value === 'number' && value >= lo && value <= hi) on[part] = value;
+      else wrong.push(part);
+    }
+    for (const [part, other] of [['x', 'y'], ['y', 'x']]) {
+      if (part in on && !(other in on)) {
+        delete on[part];
+        if (!wrong.includes(other)) wrong.push(part);
+      }
+    }
+    if (record.turned === true) on.turned = true;
+    else if (record.turned) wrong.push('turned');
+    const name = letters(record.name, 24);
+    if (name) on.name = name;
+    else if (given(record.name)) wrong.push('name');
+    return { on: Object.keys(on).length ? on : null, wrong };
+  }
+
   /**
    * The note rules. Read only where the hold rules pass: a plan that is held is not read further.
    * @param {Plan} plan
@@ -487,6 +527,12 @@
       const fault = !dots || line.length < 3 ? 'An outline needs at least three dots' : geo ? geo.outlineFault(line) : '';
       if (fault) note(`gardens.${g.id}.ground.outline`, `a garden's traced ground that is not an outline (${fault})`);
     }
+    const notNumber = value => typeof value === 'number' && !Number.isFinite(value);   // noted once, by the walk below
+    for (const g of plan.gardens) for (const part of onMap(g.onMap).wrong) {
+      const value = part ? g.onMap[part] : g.onMap;
+      if (!notNumber(value)) note(`gardens.${g.id}.onMap${part && '.' + part}`, `a garden's place on the Map with a part that is left out (${String(value).slice(0, 40)})`);
+    }
+    for (const v of Array.isArray(plan.varieties) ? plan.varieties : []) if (given(v.short) && !notNumber(v.short) && !shortName(v.short)) note(`varieties.${v.id}.short`, `a variety's short name that is left out (${String(v.short).slice(0, 40)})`);
     const plantingIds = idSet(plan.plantings);
     const bedGarden = new Map((Array.isArray(plan.beds) ? plan.beds : []).filter(isObj).map(b => [b.id, b.gardenId]));
     const plantingGarden = new Map((Array.isArray(plan.plantings) ? plan.plantings : []).filter(isObj).map(p => [p.id, bedGarden.get(p.bedId) || '']));
@@ -1124,7 +1170,7 @@
   /** { 'start-up': { checks, holds, notes, last }, join: … } — a copy. */
   const counts = () => JSON.parse(JSON.stringify(seen));
 
-  const api = { check, holds, notes, why, gate, record, counts };
+  const api = { check, holds, notes, why, gate, record, counts, onMap, shortName };
   root.LRFPlanShape = api;
   if (typeof module === 'object' && module.exports) module.exports = api;
 })(typeof self !== 'undefined' ? self : globalThis);

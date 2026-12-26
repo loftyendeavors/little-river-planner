@@ -295,6 +295,7 @@ Sync works from the planner's web address, in any current browser. The single of
 | `js/rails.js` | The rules that keep two plantings out of the same ground. |
 | `js/map.js` | The farm map: every space drawn where it lies, what stands in it on the planning date or through the season, dropping and moving plantings, and the view. |
 | `js/mapgeo.js` | The geometry of the map, with no page: frames turned to the beds, lining up and spacing, snapping to a neighbour's line and path, filling a block with beds, the rule that keeps one space off another, and which containers a crop stands in. Tested by `tools/mapgeo_test.cjs` on made-up shapes. |
+| `js/mapplace.js` | Where each garden stands on the new Map: what the grower set himself (`gardens[].onMap`), and for the rest their true order with the space between them closed. |
 | `js/mapedit.js` | Editing the layout: picking, moving, sizing, turning, copying, adding and removing spaces, a new garden drawn as a block, tidying, pots and crates, measuring and the photo's scale. |
 | `js/guide.js` | Crop defaults checked against Johnny's Selected Seeds and the New England Vegetable Management Guide. |
 | `js/seeds.js`, `js/seedlib.js` | The seed library: one list of varieties with what the plan needs of each, seed stock, vendor sizes, sowing records, a photo gallery, the crops, a detail panel, and the importer. |
