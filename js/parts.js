@@ -20,6 +20,7 @@
     close: 'm6 6 12 12M18 6 6 18',
     tick: 'm5 12.5 4.5 4.5L19 7.5',
     plus: 'M12 5v14M5 12h14',
+    tray: 'M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM5 9h14M5 15h14M12 3v18',
     minus: 'M5 12h14',
     rub: 'M21 5H9l-7 7 7 7h12ZM12 9l6 6M18 9l-6 6',
     today: 'M7 5h10a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3ZM8 3v4M16 3v4M8.5 13.5l2.5 2.5 4.5-5',
@@ -62,10 +63,10 @@
   function tile(thumb, big) {
     return h('span.np-tile', root.LRFThumbs.el({ ...thumb, size: big ? 48 : 40 }));
   }
-  /** The head of a page: its title, its pages as tabs, then its keys. tabs: [[view, words], …]; the page on screen is marked. */
-  function head(title, { tabs = [], view, open, keys } = {}) {
+  /** The head of a page: its title, its pages as tabs, then its keys. tabs: [[view, words], …]; the page on screen is marked. `name` says the tabs' group where the title is not words alone. */
+  function head(title, { tabs = [], view, open, keys, name } = {}) {
     return h('header.np-head', h('h1', title),
-      tabs.length > 1 ? h('nav', { 'aria-label': title }, tabs.map(([id, words]) =>
+      tabs.length > 1 ? h('nav', { 'aria-label': name || title }, tabs.map(([id, words]) =>
         h('button', { type: 'button', 'aria-current': id === view ? 'page' : null, onclick: () => open(id) }, words))) : null,
       keys ? h('div.np-keys', keys) : null);
   }

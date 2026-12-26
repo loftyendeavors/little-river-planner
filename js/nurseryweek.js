@@ -1,0 +1,630 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
+/* The Nursery's This week (#1301), on a computer and on a phone: the week's nursery work by the tray that is filled, with the tray drawn
+ * beside what goes in it and one key a tray. A variety pressed opens its own answers, a tray pressed is drawn large. What stands on the
+ * page, and what a press records, is Tasks' own (LRFSowView.desk, js/sowview.js): the same sowings, the same questions, the same Undo.
+ * js/traymap.js says which rows of which tray each variety takes. js/traysview.js puts the page on screen under the Nursery's head.
+ *
+ * A sowing is recorded whole: the plan has no place for "row 9 of 12" of one variety. So a row pressed on a drawn tray means everything
+ * down to the end of that variety.
+ */
+(function (root) {
+  'use strict';
+  const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, P = root.LRFParts, TM = root.LRFTrayMap, T = root.LRFTrays;
+  const { h, s, num, clear, add, day } = UI;
+  const Desk = () => root.LRFSowView.desk;
+  const d = iso => E.s2d(iso);
+  const plural = (n, one, many) => `${num(n)} ${n === 1 ? one : many || one + 's'}`;
+  const onPhone = () => document.body.classList.contains('phone');
+  const FULL = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  const MONTH = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const plus = (iso, n) => E.d2s(E.addDays(d(iso), n));
+  const diff = (a, b) => E.dayDiff(d(a), d(b));
+  const weekday = iso => FULL[d(iso).getDay()];
+  const short = iso => `${UI.DAYS[d(iso).getDay()]} ${d(iso).getDate()}`;
+  const list = words => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`);
+  const wide = () => root.matchMedia('(min-width: 2400px)').matches;
+
+  // what stands open beside the list: { what: 'tray' | 'job' | 'ready', key: a job on it, stop: the last job finished on a tray, or null }
+  let open = null, printing = false, typed = null, focusOn = null;
+
+  // ── the jobs on screen, by the tray that is filled ──
+  const isOpen = t => t.state === 'open' || t.state === 'part';
+  const wordOf = g => (g.wool ? 'sheet' : 'tray');
+  const cap = x => x.charAt(0).toUpperCase() + x.slice(1);
+  const seedsACell = l => (l.kind === 'live' ? App.state.engine.liveSow(l.crop).perCell : l.batch ? l.batch.seedsPerCell : 0) || 0;
+  /** Seed of several sowings in one phrase: seeds together, weight beside it. */
+  /** The seed a sowing still takes: of one recorded in part, what is left. */
+  const leftOf = t => (t.line.state === 'part' ? t.line.openAmount : t.line.amount);
+  function seedWords(jobs, amount = leftOf) {
+    const by = new Map();
+    for (const t of jobs) if (t.sow && amount(t) > 0) by.set(t.line.unit, (by.get(t.line.unit) || 0) + amount(t));
+    return [...by].map(([unit, n]) => Desk().amountText(n, unit)).join(', ');
+  }
+  /**
+   * One group is what is answered with one key: a tray and the varieties on it, several trays of one variety, the live trays of a size,
+   * or a day's potting up or hardening off. Trays one sowing runs across stand in one group, because that sowing can only be recorded
+   * whole. { kind, day, wool, trays: [{ t, at, of, size }], jobs: every job on it, open, done, title, sub, sown, whole }
+   */
+  function groupsOf(jobs) {
+    const out = [], byKey = new Map(jobs.map(t => [t.key, t])), at = new Map(jobs.map((t, i) => [t.key, i]));
+    const make = (kind, date, mine, more = {}) => out.push({ kind, day: date, trays: [], wool: false, ...more, jobs: mine });
+    const drawn = new Set();
+    for (const date of [...new Set(jobs.filter(t => t.sow && t.id !== 'live').map(t => t.line.date))]) {
+      const sets = [];
+      for (const t of root.LRFTrayMapView.dayTrays(date)) {
+        const keys = t.parts.map(p => p.key).filter(k => byKey.has(k));
+        if (!keys.length) continue;
+        const near = sets.find(x => keys.some(k => x.keys.has(k)));
+        if (near) { near.trays.push(t); keys.forEach(k => near.keys.add(k)); } else sets.push({ trays: [t], keys: new Set(keys) });
+      }
+      for (const x of sets) {
+        x.keys.forEach(k => drawn.add(k));
+        make('trays', date, [...x.keys].map(k => byKey.get(k)), { trays: x.trays.map(t => ({ t, at: t.at, of: t.of })), wool: x.trays[0].wool });
+      }
+    }
+    const together = (kind, mine, key) => {
+      const by = new Map();
+      for (const t of mine) { const k = key(t); by.set(k, [...(by.get(k) || []), t]); }
+      for (const same of by.values()) make(kind, same[0].sow ? same[0].line.date : same[0].due, same);
+    };
+    together('live', jobs.filter(t => t.id === 'live'), t => { const how = App.state.engine.liveSow(t.line.crop); return `${t.line.date}|${how.how === 'cells' ? how.cells : 'open'}|${isOpen(t)}`; });
+    together('pots', jobs.filter(t => t.sow && t.id !== 'live' && !drawn.has(t.key)), t => `${t.line.date}|${isOpen(t)}`);
+    for (const id of ['potup', 'harden']) together(id, jobs.filter(t => t.id === id), t => `${t.due}|${isOpen(t)}|${isOpen(t) ? '' : t.on}`);
+    for (const g of out) finish(g);
+    tellApart(out);
+    return out.sort((a, b) => a.day.localeCompare(b.day) || Math.min(...a.jobs.map(t => at.get(t.key))) - Math.min(...b.jobs.map(t => at.get(t.key))));
+  }
+  /**
+   * What fills it, in a name the same on the head, the key, the picker and the open tray: "Stock tray", "3 Lettuce sheets", "Tomato pots".
+   * One crop gives its name; two or more share a tray only where they are sown together, and that tray is said to be shared.
+   */
+  function called(g, word, n) {
+    const crops = [...new Set(g.jobs.map(t => t.line.crop.name))], one = crops.length === 1 ? `${T.short(crops[0])} ${word}` : g.trays.length && g.kind !== 'live' ? `shared ${word}` : word;
+    return n === 1 ? cap(one) : `${n ? `${num(n)} ` : ''}${n ? one : cap(one)}s`;
+  }
+  /** Two groups of one day never carry one name: a numbered tray then says its crop, any other its variety. */
+  function tellApart(groups) {
+    const by = new Map();
+    for (const g of groups) if (g.kind === 'trays') { const k = `${g.day}|${g.title}`; by.set(k, [...(by.get(k) || []), g]); }
+    for (const same of by.values()) if (same.length > 1) for (const g of same) {
+      const crops = [...new Set(g.jobs.map(t => t.line.crop.name))];
+      if (g.numbered && crops.length === 1) g.title = `${T.short(crops[0])} ${g.title.charAt(0).toLowerCase()}${g.title.slice(1)}`;
+      else if (!g.numbered && g.jobs.length === 1) g.title = `${g.trays.length > 1 ? `${num(g.trays.length)} ` : ''}${g.jobs[0].line.name} ${wordOf(g)}${g.trays.length > 1 ? 's' : ''}`;
+      g.sown = `${g.title} sown`;
+    }
+  }
+  /** What a group is called, what its key says, and how it is drawn. */
+  function finish(g) {
+    g.open = g.jobs.filter(isOpen);
+    g.done = g.jobs.filter(t => !isOpen(t));
+    const seeds = seedWords(g.jobs);
+    if (g.kind === 'live') {
+      const how = App.state.engine.liveSow(g.jobs[0].line.crop);
+      for (const t of g.jobs) {
+        const n = Math.ceil(t.line.trays - 1e-9), one = root.LRFTrayMapView.liveTray(t.line) || { plain: true, cells: how.how === 'cells' ? how.cells : 1, rows: 1, cols: 1, parts: [{ key: t.key, line: t.line, from: 1, to: 1, state: t.state === 'skipped' ? 'skipped' : t.state }] };
+        for (let i = 0; i < n; i++) g.trays.push({ t: one, at: 0, of: 1 });
+      }
+      g.size = how.how === 'cells' && how.cells > 0 ? num(how.cells) : '';
+      const n = g.trays.length;
+      g.title = n === 1 ? 'Live tray' : `${num(n)} live trays`;
+      g.sub = g.size ? `${g.size} cells${n > 1 ? ' each' : ''}` : `open tray${n > 1 ? 's' : ''}`;
+      g.seeds = seeds;
+      g.sown = `${g.title} sown`;
+      return;
+    }
+    if (g.kind === 'trays') {
+      const n = g.trays.length, { t, of } = g.trays[0], word = wordOf(g);
+      g.size = num(t.cells);
+      g.numbered = of > n;   // some of a larger set: named by the number the planner gives it, on Tasks and on paper too
+      const ats = g.trays.map(x => num(x.at)), named = `${word}${n > 1 ? 's' : ''} ${list(ats)}`;
+      // a set of its own has no number to say: Tasks and the printed sheet count from 1 again in every set, so a day's count would clash with theirs
+      g.title = g.numbered ? cap(named) : called(g, word, n);
+      g.sub = `${g.size} cells${n > 1 ? ' each' : ''}${g.wool ? ', rockwool' : ''}`;
+      g.seeds = seeds;
+      g.sown = `${g.title} sown`;
+      return;
+    }
+    if (g.kind === 'pots') {
+      const n = g.jobs.reduce((k, t) => k + (t.line.batch ? t.line.batch.cells : 0), 0), pots = g.jobs.every(t => t.line.batch && t.line.batch.medium === 'pots');
+      g.title = called(g, pots ? 'pot' : 'tray', 0);
+      g.sub = plural(n, pots ? 'pot' : 'cell');
+      g.seeds = seeds;
+      g.sown = `${g.title} sown`;
+      return;
+    }
+    const pot = g.kind === 'potup', pots = g.jobs.reduce((n, t) => n + (t.line.pots || 0), 0), n = g.open.length || g.jobs.length;
+    g.title = pot ? 'Pot up' : 'Harden off';
+    g.sub = pot ? plural(pots, 'pot') : plural(g.jobs.length, 'crop');
+    g.sown = pot ? 'Potted up' : n === 2 ? 'Both out' : n > 2 ? `All ${num(n)} out` : 'Out';
+  }
+  const holds = (g, key) => g.jobs.some(t => t.key === key);
+  /** The rows of the trays a job takes: [{ tray, p }]. */
+  const partsOf = (g, t) => (g.kind === 'trays' ? g.trays.flatMap(x => x.t.parts.filter(p => p.key === t.key).map(p => ({ x, p }))) : []);
+  const rowsWord = p => (p.from === p.to ? `Row ${num(p.from)}` : `Rows ${num(p.from)} to ${num(p.to)}`);
+  /** Where on its trays, or how many of them: one line, or one a tray where the sowing runs on. */
+  function whereOf(g, t) {
+    const l = t.line, mine = partsOf(g, t);
+    if (g.kind === 'live') return [plural(Math.ceil(l.trays - 1e-9), 'tray')];
+    if (!mine.length) return Desk().handling(t).filter(Boolean);
+    if (g.jobs.length === 1 && !g.numbered) return [`${plural(l.batch.rowsSown, 'row')} of ${num(mine[0].x.t.cols)}`];
+    if (g.trays.length === 1) return [rowsWord(mine[0].p)];
+    const word = cap(wordOf(g));
+    return mine.map(({ x, p }) => `${word} ${num(x.at)}, ${rowsWord(p).toLowerCase()}`);
+  }
+  const howOf = t => { const n = seedsACell(t.line); return n ? `${plural(+n.toFixed(1), 'seed')} a cell` : ''; };
+
+  // ── the tray, drawn. Its soft colors are for trays only: a kind keeps one color through what is on screen ──
+  let colors = new Map();
+  function paintKinds(groups) {
+    colors = new Map();
+    const kinds = new Map();
+    for (const g of groups) for (const t of g.jobs) {
+      const kind = t.line.variety ? t.line.variety.id : 'c:' + t.line.crop.id;
+      if (!kinds.has(kind)) kinds.set(kind, `var(--np-fruit-${kinds.size % 12 + 1})`);
+      colors.set(t.key, kinds.get(kind));
+    }
+  }
+  const chip = key => h('i.np-chip', { style: { background: colors.get(key) }, 'aria-hidden': 'true' });
+  /** Which rows are lit: all of them on a tray not begun; once some of it is sown, or a row is pressed, only what is sown or meant. */
+  function litOf(g, stop) {
+    const upTo = stop == null ? null : g.jobs.findIndex(t => t.key === stop), begun = g.done.some(t => t.state === 'done');
+    return p => { const t = g.jobs.find(x => x.key === p.key); return !t || p.state === 'skipped' ? false : !isOpen(t) || (upTo == null || upTo < 0 ? !begun : g.jobs.indexOf(t) <= upTo); };
+  }
+  const DOTS = { 1: [[0.5, 0.5]], 2: [[0.33, 0.5], [0.67, 0.5]], 3: [[0.5, 0.3], [0.3, 0.66], [0.7, 0.66]] };
+  /**
+   * One tray, every cell, in `w` by `ht`: a 10 × 20 tray is the same outside whatever its cells. o.lit: which parts are lit; o.dots: a
+   * dot a seed, up to three a cell; o.rows: the row numbers and what a press on a row does. A plain tray (sown all over, or with cells no
+   * tray here has) is one piece: no dots, no rows.
+   */
+  function drawTray(t, w, ht, o) {
+    const m = o.dots ? 8 : 4, gap = o.dots ? 3 : 1.5, x0 = o.rows ? 26 : 0, cw = (w - 2 * m + gap) / t.cols, ch = (ht - 2 * m + gap) / t.rows;
+    const svg = s('svg.np-tray-pic', { width: x0 + w, height: ht, viewBox: `0 0 ${x0 + w} ${ht}`, 'aria-hidden': 'true' }, s('rect.np-tray-rim', { x: x0, width: w, height: ht, rx: o.dots ? 11 : 6 }));
+    const cells = (from, to, cls, style) => {
+      const g = s('g', { class: cls });
+      if (style) g.style.fill = style;
+      for (let r = from - 1; r < to; r++) for (let c = 0; c < t.cols; c++) g.append(s('rect', { x: x0 + m + c * cw, y: m + r * ch, width: cw - gap, height: ch - gap, rx: Math.min(cw, ch) * 0.2 }));
+      return g;
+    };
+    let next = 1;
+    for (const p of [...t.parts].sort((a, b) => a.from - b.from)) {
+      if (p.from > next) svg.append(cells(next, p.from - 1, 'np-tray-none'));
+      const lit = o.lit(p), n = o.dots && !t.plain && lit && DOTS[seedsACell(p.line)];
+      svg.append(cells(p.from, p.to, p.state === 'skipped' ? 'np-tray-none' : lit ? '' : 'np-tray-dim', colors.get(p.key)));
+      if (n) {
+        const r = Math.min(cw, ch) * 0.085, dots = s('g.np-tray-seed');
+        for (let row = p.from - 1; row < p.to; row++) for (let c = 0; c < t.cols; c++) for (const [x, y] of n) dots.append(s('circle', { cx: x0 + m + c * cw + x * (cw - gap), cy: m + row * ch + y * (ch - gap), r }));
+        svg.append(dots);
+      }
+      next = p.to + 1;
+    }
+    if (next <= t.rows) svg.append(cells(next, t.rows, 'np-tray-none'));
+    if (o.rows && !t.plain) {
+      const every = ch >= 14;
+      for (let r = 1; r <= t.rows; r++) if (every || r === 1 || r % 5 === 0) svg.append(s('text.np-tray-row', { x: 18, y: m + (r - 1) * ch + (ch - gap) / 2 + 5, 'text-anchor': 'end' }, String(r)));
+      const last = Math.max(0, ...t.parts.filter(o.lit).map(p => p.to));
+      if (last && last < t.rows && t.parts.some(p => p.from > last)) { const y = m + last * ch - gap / 2; svg.append(s('path.np-tray-mark', { d: `M${x0 - 2} ${y}H${x0 + w + 2}` })); }
+    }
+    return { svg, top: row => m + (row - 1) * ch };
+  }
+  /** A tray too small for its cells: its rows as bands, the empty part dark. */
+  function smallTray(t, ht, lit) {
+    const w = Math.round(ht * 0.55), svg = s('svg.np-tray-pic', { width: w, height: ht, viewBox: `0 0 ${w} ${ht}`, 'aria-hidden': 'true' }, s('rect.np-tray-rim', { width: w, height: ht, rx: 4 })), one = (ht - 5) / t.rows;
+    for (const p of t.parts) {
+      const band = s('rect', { x: 2.5, y: 2.5 + (p.from - 1) * one, width: w - 5, height: Math.max(1, (p.to - p.from + 1) * one - 0.6), rx: 1.5, class: p.state === 'skipped' ? 'np-tray-none' : lit(p) ? '' : 'np-tray-dim' });
+      band.style.fill = p.state === 'skipped' ? '' : colors.get(p.key);
+      svg.append(band);
+    }
+    return svg;
+  }
+  const small = (g, ht, most = 12) => [g.trays.slice(0, most).map(x => smallTray(x.t, ht, litOf(g))), g.trays.length > most ? h('small', `+${num(g.trays.length - most)}`) : null];
+
+  // ── what a press does ──
+  const render = () => root.LRFTraysView.render();
+  const toTop = () => { root.document.getElementById('traysView').scrollTop = 0; };
+  let listAt = 0, lastSown = -1e9;
+  function show(next) {
+    const box = root.document.getElementById('traysView'), full = onPhone() && !!next, was = onPhone() && !!open;
+    if (full && !was) listAt = box.scrollTop;
+    open = next;
+    typed = null;
+    printing = false;
+    render();
+    if (full) toTop(); else if (was) box.scrollTop = listAt;
+  }
+  /** An amount typed in an open sheet is not passed over: a key that would record that sowing waits for its own (#777). */
+  function typedWaits(keys) {
+    const box = typed && keys.includes(typed.key) && root.document.getElementById('nuUsed');
+    if (!box) return false;
+    const amount = Desk().amount(typed.key), r = amount.says(typed.value);
+    if (r.ok && r.value === amount.planned) return false;
+    box.focus();
+    UI.toast(r.ok ? `${Desk().amountText(r.value, amount.unit)} typed and not recorded. Press Sown under it, or Seed used to leave it.` : `${r.why} Then press Sown under it, or Seed used to leave it.`);
+    return true;
+  }
+  /**
+   * Record. The list closes up under the finger, so a second press that lands on the next tray's key within a moment is not taken:
+   * a tray nobody sowed is never recorded by a double press.
+   */
+  function sow(e, keys, input) {
+    if (e.timeStamp - lastSown < 700) return;
+    if ((!input || input.quantity == null) && typedWaits(keys)) return;
+    lastSown = e.timeStamp;
+    Desk().unsaid();
+    if (onPhone() && open) { open = null; render(); root.document.getElementById('traysView').scrollTop = listAt; }
+    Desk().record(keys, input);
+  }
+  const quietly = run => () => { Desk().unsaid(); run(); };
+  const keyId = (what, key) => `nu-${what}-${String(key).replace(/[^\w-]/g, '_')}`;
+  const at = (el, id) => { el.id = id; return el; };
+
+  // ── a group's own words ──
+  const tile = (l, big) => P.tile({ varietyId: l.variety && l.variety.id, cropId: l.crop.id, color: App.state.engine.cropColor(l.crop), label: l.name }, big);
+  const subOf = t => (t.id === 'live' ? (t.line.variety ? T.short(t.line.crop.name) : 'live tray') : t.line.variety ? T.short(t.line.crop.name) : 'no variety chosen');
+  function sayings(t) {
+    const x = Desk().says(t);
+    return [x.flag ? h('small.np-hot', x.full ? { title: x.full } : null, x.flag) : null, x.notes.length ? h('small', x.notes.join(', ')) : null, x.note ? h('small', `“${x.note}”`) : null];
+  }
+  const doneWord = (t, now) => (t.state === 'skipped' ? 'skipped' : `${t.id === 'potup' ? 'potted up' : t.id === 'harden' ? 'out' : 'sown'} ${t.on === now ? 'today' : diff(now, t.on) < 7 && t.on < now ? weekday(t.on) : day(d(t.on))}`);
+  /** The bar of what is on hand against what a sowing takes, only where seed is entered; orange is a real shortage. */
+  function handOf(t, m) {
+    const x = isOpen(t) ? Desk().seed(t, m.stock) : null;
+    if (!x || !x.entered) return null;
+    const short = x.have + 1e-9 < x.need, bare = n => (x.unit === 'g' ? Desk().amountText(n, 'g') : num(n));
+    return h('span.np-hand', { 'data-short': short }, h('i', { 'aria-hidden': 'true' }, h('i', { style: { width: `${Math.round(100 * Math.min(1, x.have / x.need))}%` } })),
+      h('span', h('b', short ? `${bare(x.need - x.have)} short` : 'Enough'), ` ${short && !(x.have > 0) && x.ordered > 0 ? 'on order' : `${short ? '' : 'of '}${bare(x.have)} on hand`}`));
+  }
+  /** Where the group's plants go and when: said once where every job says the same. */
+  function toOf(g, m) {
+    const each = g.jobs.map(t => Desk().goesTo(t)), one = each.every(x => x[0] === each[0][0] && x[1] === each[0][1]);
+    const later = g.late && Desk().outIfToday(g.open.map(t => t.key));
+    if (later) return [h('p', h('b', list([...new Set(each.map(x => x[0]))])), h('small', `out ${day(d(later.to))}, if sown today`))].map(p => (g.kind === 'harden' || g.kind === 'potup' ? h('p', p.firstChild, h('small', `out ${day(d(later.to))}, if done today`)) : p));
+    return (one ? each.slice(0, 1) : each).map(([place, when]) => h('p', h('b', place), h('small', when)));
+  }
+  const dayWord = (iso, m) => (iso === m.now ? 'today' : iso === plus(m.now, 1) ? 'tomorrow' : iso < m.now ? `${diff(m.now, iso) < 14 ? plural(diff(m.now, iso), 'day') : plural(Math.floor(diff(m.now, iso) / 7), 'week')} late` : MONTH[d(iso).getMonth()]);
+  const onDue = iso => (iso.slice(0, 4) !== String(App.planYear()) || diff(App.today(), iso) > 6 ? `on ${day(d(iso))}` : weekday(iso));
+  /** Sown, today or on its day, or put off: what late work is answered with. */
+  function lateKeys(g, big) {
+    const keys = g.open.map(t => t.key), id = keyId('put', keys[0]), done = g.open[0].sow ? 'Sown' : 'Done', go = g.go;
+    return [P.key(`${done} today`, e => sow(e, keys, { date: App.today() }), { look: go ? 'go' : 'pale', big }),
+      P.key(`${done} ${onDue(g.day)}`, e => sow(e, keys, { date: g.day }), { big }), at(P.key('Put it off', quietly(() => Desk().putOff(keys, id)), { big }), id)];
+  }
+  const groupKey = (g, big) => at(P.key(g.done.length ? 'Rest sown' : g.sown, e => sow(e, g.open.map(t => t.key)), { look: g.go ? 'go' : null, big, label: `${g.done.length ? 'The rest of ' : ''}${g.done.length ? g.title : g.sown}: ${list(g.open.map(t => t.line.name))}` }), keyId('sown', g.open[0].key));
+  const jobData = (g, key) => ({ job: '1', line: key, hook: 'nursery-group' });
+  const saidOf = (m, keys) => (m.said && (keys.includes(m.said.key) || m.said.key === Desk().setKey(keys)) ? h('p.np-hot', { role: 'status' }, h('b', m.said.word), ` ${m.said.text}`) : null);
+
+  // ── the list, on a computer ──
+  function rowEl(g, t, m, cols) {
+    const l = t.line, over = !isOpen(t), where = whereOf(g, t), how = howOf(t), seeds = t.sow && leftOf(t) > 0 ? (l.unit === 'seeds' ? num(leftOf(t)) : Desk().amountText(leftOf(t), l.unit)) : '';
+    return h('div.np-job', { dataset: { job: '1', line: t.key, state: t.state, hook: 'nursery-job' }, 'data-on': !!open && open.what === 'job' && open.key === t.key },
+      h('span.np-job-pic', g.trays.length ? chip(t.key) : null, tile(l, g.jobs.length < 3 && g.trays.length === 1 && g.kind === 'trays')),
+      h('p', at(h('button', { type: 'button', onclick: quietly(() => show({ what: 'job', key: t.key })) }, l.name), keyId('job', t.key)), h('small', over ? [P.icon('tick'), doneWord(t, m.now)] : subOf(t)), over ? null : sayings(t)),
+      h('p.np-where', where.map(x => h('span', x)), how ? h('small.np-how-in', how) : null), h('span.np-how', how), h('b.np-seeds', seeds), cols.hand ? handOf(t, m) || h('span.np-hand') : null);
+  }
+  function groupEl(g, m, cols, first) {
+    const keys = g.open.map(t => t.key), cells = g.trays.length === 1 && g.kind === 'trays' && g.jobs.length > 1, on = !!open && holds(g, open.key);
+    const words = [h('b', g.title), h('small', g.sub), g.seeds ? h('small', g.seeds) : null];
+    const pic = !g.trays.length ? null : cells ? drawTray(g.trays[0].t, 66, 124, { lit: litOf(g) }).svg : h('span.np-minis', small(g, 40, 24));
+    return h('section.np-group', { dataset: jobData(g, Desk().setKey(keys)), 'aria-label': `${g.title}, ${weekday(g.day)} ${day(d(g.day))}`, 'data-on': on, 'data-late': g.late, 'data-tall': cells },
+      h('p.np-group-day', first ? [h('b', short(g.day)), h('small', dayWord(g.day, m))] : null),
+      g.trays.length ? at(h('button.np-group-tray', { type: 'button', title: 'The tray, drawn large', 'data-side': cells || g.trays.length < 4, onclick: quietly(() => show({ what: 'tray', key: g.open[0].key, stop: null })) }, cells || g.trays.length < 4 ? [pic, h('span', words)] : [h('span', words), pic]), keyId('tray', g.jobs[0].key))
+        : h('p.np-group-tray', h('span', words)),
+      h('div.np-group-jobs', g.jobs.map(t => rowEl(g, t, m, cols)), saidOf(m, keys)),
+      h('div.np-group-to', toOf(g, m)),
+      h('div.np-group-key', g.late ? lateKeys(g) : groupKey(g)));
+  }
+  const andUndo = (keys, big, words = 'Undo') => at(P.key(words, quietly(() => Desk().takeBack(keys)), { big }), keyId('undo', keys[0]));
+  const doneTitle = g => (g.kind === 'potup' || g.kind === 'harden' ? `${g.kind === 'potup' ? g.sub : list(g.jobs.map(t => t.line.name))}` : g.title);
+  function doneEl(g, m) {
+    const kept = g.jobs.filter(t => t.state !== 'skipped'), words = doneWord(kept[0] || g.jobs[0], m.now), skipped = g.jobs.length - kept.length;
+    return h('div.np-done', { dataset: { hook: 'nursery-done', keys: g.jobs.map(t => t.key).join(' ') } }, P.icon('tick'), h('span.np-stack', g.jobs.slice(0, 4).map(t => tile(t.line))),
+      h('p', h('b', doneTitle(g)), ` ${words}`, h('small', [g.kind === 'harden' ? '' : list([...new Set(g.jobs.map(t => t.line.name))].slice(0, 4)), g.kind === 'trays' || g.kind === 'live' ? seedWords(kept, t => t.line.doneAmount || t.line.amount) : '', kept.length && skipped ? `${num(skipped)} skipped` : ''].filter(Boolean).join(', '))),
+      h('div.np-done-keys', undoKeys(g, kept)));
+  }
+  /** Undo for what the last press on it recorded, by name where more was recorded before; a skipped sowing is put back by itself. */
+  function undoKeys(g, kept) {
+    if (g.jobs.length === 1) return andUndo([g.jobs[0].key]);
+    const last = Desk().lastPress(kept.map(t => t.key)), names = [...new Set(last.map(t => t.line.name))];
+    return [last.length ? andUndo(last.map(t => t.key), false, last.length === kept.length ? 'Undo' : `Undo ${list(names)}`) : null,
+      g.jobs.filter(t => t.state === 'skipped').map(t => andUndo([t.key], false, `Put back ${t.line.name}`))];
+  }
+  /** What comes after what is on screen: its day, its trays in small, how many varieties. */
+  function nextEl(m) {
+    if (!m.next.length) return null;
+    const groups = groupsOf(m.next), date = m.next[0].due, fig = root.LRFSowView.fillFigures(m.next);
+    paintMore(groups);
+    return h('button.np-next', { type: 'button', id: 'nuNext', dataset: { hook: 'nursery-next' }, onclick: () => goDay(date) },
+      h('span', h('b', `Next, ${UI.DAYS[d(date).getDay()]} ${day(d(date))}`), h('small', [fig && fig.trays ? plural(fig.trays, 'tray') : '', fig && fig.sheets ? plural(fig.sheets, 'sheet') : '', plural(new Set(m.next.map(t => t.line.name)).size, 'variety', 'varieties'), seedWords(m.next)].filter(Boolean).join(', '))),
+      h('span.np-minis', groups.flatMap(g => g.trays.map(x => smallTray(x.t, 40, litOf(g)))).slice(0, 8)), P.icon('right'));
+  }
+  function paintMore(groups) {
+    let n = new Set(colors.values()).size;
+    for (const g of groups) for (const t of g.jobs) if (!colors.has(t.key)) colors.set(t.key, `var(--np-fruit-${n++ % 12 + 1})`);
+  }
+
+  // ── the lines over the list ──
+  const packet = () => s('svg.np-seed-sign', { viewBox: '0 0 24 34', 'aria-hidden': 'true' }, s('path', { d: 'M3 8h18v21a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3ZM4 8l2-6h12l2 6' }));
+  const line = (sign, words, keys, data) => h('div.np-line-card', { dataset: data }, sign, h('p', words), h('div', keys));
+  /** Kinds on the list with no lot of seed entered, in one line with one key; the first of them is where Count seed opens. */
+  function unentered(m) {
+    const kinds = new Map();
+    for (const t of m.open) { const x = Desk().seed(t, m.stock); if (x && !x.entered) kinds.set(t.line.stockKey, t); }
+    return [...kinds.values()];
+  }
+  const countSeed = t => Desk().openStock(t.line.variety ? { varietyId: t.line.variety.id } : { query: T.short(t.line.crop.name) });
+  function linesOver(m) {
+    const none = unentered(m), all = none.length === new Set(m.open.filter(t => t.line.stockKey).map(t => t.line.stockKey)).size, late = m.groups.filter(g => g.late), out = [], phone = onPhone();
+    if (m.earlier.length) {
+      const years = [...new Set(m.earlier.map(t => t.due.slice(0, 4)))].sort();
+      out.push(line(null, `${plural(m.earlier.length, 'earlier job')} from ${list(years)}, not recorded`, P.key('Show', () => Desk().showEarlier()), { hook: 'nursery-earlier' }));
+    }
+    if (late.length > 2) out.push(line(null, [h('b.np-hot', `${plural(late.length, 'job')} late`), h('small', ` since ${day(d(late[0].day))}`)], P.key('Mark them all done', () => { const keys = late.flatMap(g => g.open.map(t => t.key)); if (!typedWaits(keys)) Desk().markAll(keys); }), { hook: 'nursery-late-all' }));
+    if (none.length) out.push(line(packet(), h('b', phone ? 'No seed entered' : none.length === 1 ? `No seed is entered for ${none[0].line.name}` : `No seed is entered for ${all ? 'these ' : ''}${num(none.length)} varieties`, phone ? h('small', none.length === 1 ? none[0].line.name : `for ${num(none.length)} varieties`) : null), P.key('Count seed', () => countSeed(none[0]), { look: 'pale' }), { hook: 'nursery-count-seed' }));
+    for (const { item, when, canSwap } of m.shorts.filter(x => x.item.onHand > 0 || x.item.onOrder > 0)) {
+      const say = n => Desk().amountText(n, item.unit);
+      out.push(line(packet(), [h('b', h('span.np-hot', `${say(item.short)} short`), ` of ${item.name}`), h('small', ` ${say(item.need)} needed ${when}, ${say(item.onHand)} on hand${item.onOrder > 0 ? `, ${say(item.onOrder)} on order` : ''}`)],
+        [canSwap ? P.key('Could stand in', () => root.LRFSwap.open(item.varietyId, render)) : null, P.key('Look at the seed', () => Desk().openStock(item.varietyId ? { varietyId: item.varietyId } : { query: item.name }))], { hook: 'nursery-seed-short' }));
+    }
+    return out;
+  }
+
+  // ── beside the list; on a phone, the whole screen ──
+  const closing = () => at(P.key('Close', () => show(null), { look: onPhone() ? 'white' : null }), 'nuClose');
+  const headOf = (title, note, pic) => (onPhone() ? P.phoneHead(title, { note, keys: closing() }) : h('header', pic || null, h('p', h('h3', title), note ? h('small', note) : null), closing()));
+  /** Where a tray's names stand beside it: level with their rows, pushed apart where rows are few. */
+  function namesBeside(g, x, pic, height, upTo, m) {
+    const parts = [...x.t.parts].sort((a, b) => a.from - b.from), room = height / Math.max(1, parts.length), size = room >= 96 ? 'l' : room >= 60 ? 'm' : 's', box = h('div.np-names', { 'data-size': size });
+    for (const p of parts) {
+      const t = g.jobs.find(j => j.key === p.key);
+      if (!t) continue;
+      const over = !isOpen(t), meant = upTo >= 0 && g.jobs.indexOf(t) <= upTo, got = p.amount == null ? t.line.amount : p.amount, unit = p.unit || t.line.unit, rows = x.t.plain ? '' : rowsWord(p), seeds = n => (n > 0 ? Desk().amountText(unit === 'g' ? n : Math.round(n), unit) : ''), amount = p.partial && !over ? [`${seeds(p.openAmount)} left`, p.doneAmount > 0 ? `${num(Math.round(p.doneAmount))} done` : ''].filter(Boolean).join(', ') : seeds(got);
+      box.append(at(h('button.np-name', { type: 'button', dataset: { job: '1', line: t.key }, onclick: quietly(() => show({ what: 'job', key: t.key, back: g.jobs[0].key })) }, chip(t.key), size === 's' ? null : tile(t.line, size === 'l'),
+        h('span', h('b', t.line.name), size === 's' ? h('small', [amount, rows.toLowerCase()].filter(Boolean).join(', ')) : [amount, rows].filter(Boolean).map(w => h('small', w)), over || meant || upTo >= 0 ? h('small', { 'data-sown': over || meant }, over ? doneWord(t, m.now) : meant ? 'sown' : 'not yet') : null)), keyId('name', t.key)));
+    }
+    // measured once it stands on the page
+    root.requestAnimationFrame(() => {
+      if (!box.isConnected) return;
+      const items = [...box.children].map((el, i) => ({ el, mid: pic.top(parts[i].from) + el.offsetHeight / 2, h: el.offsetHeight }));
+      TM.place(items, height, 4);
+      for (const it of items) it.el.style.top = `${it.top}px`;
+      box.style.minHeight = `${Math.max(height, ...items.map(it => it.top + it.h))}px`;
+    });
+    return box;
+  }
+  function trayPanel(g, m) {
+    const phone = onPhone(), live = g.kind === 'live', upTo = open.stop ? g.jobs.findIndex(t => t.key === open.stop) : -1, lit = litOf(g, open.stop), press = g.open.length > 1;
+    const meant = g.open.filter(t => upTo >= 0 && g.jobs.indexOf(t) <= upTo), left = g.open.filter(t => !meant.includes(t)), rates = [...new Set(g.jobs.map(howOf).filter(Boolean))];
+    const all = g.jobs.reduce((n, t) => n + leftOf(t), 0), sown = [...g.done.filter(t => t.state === 'done'), ...meant];
+    const note = sown.length && seedWords(sown) ? `${seedWords(sown).replace(/ seeds?$/, '')} of ${seedWords(g.jobs) || num(all)} sown` : [g.sub, rates.length === 1 ? rates[0] : ''].filter(Boolean).join(', ');
+    const pressed = key => () => { open = { ...open, stop: open.stop === key ? null : key }; focusOn = keyId('cells', key); render(); };
+    const body = [];
+    if (g.trays.length === 1 && !(live && g.jobs.length > 1)) {
+      const height = phone ? Math.max(280, Math.min(493, root.innerHeight - 350)) : Math.max(300, Math.min(413, root.innerHeight - 478)), width = phone ? 200 : 229, pic = drawTray(g.trays[0].t, width, height, { lit, dots: true, rows: true });
+      if (press) for (const p of g.trays[0].t.parts) {
+        const t = g.jobs.find(x => x.key === p.key);
+        if (!t || !isOpen(t)) continue;
+        const y = pic.top(p.from), hit = s('rect.np-tray-hit', { x: 0, y, width: width + 26, height: pic.top(p.to + 1) - y, rx: 6, role: 'button', tabindex: '0', id: keyId('cells', t.key), 'aria-label': `Sown to row ${p.to}, the end of ${t.line.name}`, 'aria-pressed': String(open.stop === t.key), dataset: { hook: 'nursery-tray-row' } });
+        hit.addEventListener('click', pressed(t.key));
+        hit.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pressed(t.key)(); } });
+        pic.svg.append(hit);
+        pic.svg.removeAttribute('aria-hidden');
+      }
+      body.push(h('div.np-one-tray', h('div', g.trays[0].t.plain ? null : h('small.np-stake', 'Stake end'), pic.svg), namesBeside(g, g.trays[0], pic, height, upTo, m)));
+    } else {
+      const many = g.trays.length, size = many > 24 ? [44, 80] : many > 6 ? [62, 112] : many > 3 ? [98, 154] : [phone ? 108 : 142, phone ? 214 : 268], count = !live;
+      body.push(h('div.np-trays', { 'data-many': many > 6 }, g.trays.map(x => h('figure', many > 24 ? smallTray(x.t, size[1], lit) : drawTray(x.t, size[0], size[1], { lit, dots: many < 4 }).svg, count ? h('figcaption', `${g.wool ? 'Sheet' : 'Tray'} ${num(x.at)}`) : null))));
+      body.push(h('div.np-names-list', g.jobs.map(t => {
+        const over = !isOpen(t), on = meant.includes(t);
+        return h('div.np-variety', { dataset: { job: '1', line: t.key }, 'data-on': on }, chip(t.key), tile(t.line),
+          h('p', at(h('button', { type: 'button', onclick: quietly(() => show({ what: 'job', key: t.key, back: g.jobs[0].key })) }, t.line.name), keyId('name', t.key)), whereOf(g, t).map(x => h('small', x))),
+          over ? h('small', doneWord(t, m.now)) : press ? at(P.key(on ? 'Sown to here' : 'To here', pressed(t.key), { on: open.stop === t.key }), keyId('cells', t.key)) : null);
+      })));
+      if (rates.length === 1) body.push(h('p.np-mut', `${rates[0]}, ${seedWords(g.jobs)}`));
+    }
+    const last = meant.length ? partsOf(g, meant[meant.length - 1]).pop() : null;
+    const say = !meant.length ? g.sown : last && !live ? `Sown to ${g.trays.length > 1 ? `${wordOf(g)} ${num(last.x.at)}, ` : ''}row ${num(last.p.to)}` : `Sown, ${plural(meant.reduce((n, t) => n + Math.ceil(t.line.trays - 1e-9), 0), 'tray')}`;
+    const go = P.key(meant.length ? say : g.done.length ? 'Rest of it sown' : 'All of it sown', e => { const keys = (meant.length ? meant : g.open).map(t => t.key); sow(e, keys); }, { look: 'go', big: phone });
+    const foot = [
+      h('div.np-panel-sum', meant.length ? [h('b', seedWords(meant) || plural(meant.length, 'variety', 'varieties')), h('span', left.length ? `${seedWords(left) ? seedWords(left).replace(/ seeds?$/, '') : num(left.length)} to go` : '')] : press ? h('span', 'Stopped part-way? Press the last variety you finished.') : null),
+      phone && !meant.length && m.groups.filter(x => x.trays.length).length > 1 ? stripOf(g, m) : null,
+      h('div.np-panel-keys', meant.length ? P.key('Undo', () => { open = { ...open, stop: null }; render(); }, { look: phone ? 'white' : null, big: phone }) : phone || live || g.wool ? null : P.key('Print the day', () => root.LRFTrayMapView.printDays([g.day])), at(go, 'nuPanelGo'))];
+    return [headOf(g.title, note), body, foot];
+  }
+  /** On a phone, the day's other trays under the one drawn. */
+  const stripOf = (g, m) => h('div.np-strip', m.groups.filter(x => x.trays.length && x.day === g.day).slice(0, 5).map(x => h('button', { type: 'button', 'aria-label': `${x.title}, ${x.jobs[0].line.crop.name}`, 'aria-pressed': String(x === g), onclick: () => { open = { what: 'tray', key: x.open[0].key, stop: null }; render(); } }, smallTray(x.trays[0].t, 44, litOf(x)), h('b', x.numbered ? list(x.trays.map(y => num(y.at))) : T.short(x.jobs[0].line.crop.name)))));
+  function jobPanel(t, g, m) {
+    const phone = onPhone(), over = !isOpen(t), amount = !over && t.sow ? Desk().amount(t.key) : null, places = Desk().places(t.key), seed = Desk().seed(t, m.stock), says = Desk().says(t), putId = keyId('putone', t.key), k = { big: phone };
+    const where = whereOf(g, t), carried = !t.sow && Desk().carried(t), told = typed && typed.key === t.key ? typed : null, sum = t.sow && leftOf(t) > 0 ? Desk().amountText(leftOf(t), t.line.unit) : '';
+    const back = open.back ? () => show({ what: 'tray', key: open.back, stop: null }) : null;
+    const place = h('select.np-input', { 'aria-label': 'Which bed to show on the Map' }, places.map(x => h('option', { value: x.id }, x.name)));
+    const note = h('input.np-input', { type: 'text', id: 'nuNote', maxLength: 400, placeholder: 'Add a note', value: says.note, 'aria-label': `Note for ${t.line.name}` });
+    note.addEventListener('change', () => Desk().note(t.key, note.value));
+    note.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') note.blur(); });
+    let go = null, used = null;
+    if (over) go = andUndo([t.key], phone);
+    else {
+      go = P.key(t.sow ? `Sown, ${sum}` : t.id === 'potup' ? 'Potted up' : 'Out', e => {
+        const r = typed && typed.key === t.key ? amount.says(typed.value) : null;   // as the box stands at the press
+        if (!r || r.ok) sow(e, [t.key], r ? { quantity: r.value } : {});
+      }, { look: 'go', big: phone });
+      go.id = 'nuPanelGo';
+      if (told) {
+        const box = h('input.np-input', { type: 'number', id: 'nuUsed', min: 0, step: amount.stockUnit === 'g' ? 'any' : 1, value: told.value, 'aria-label': `Seed used, in ${amount.unit === 'g' ? 'grams' : amount.unit}` }), words = h('small', { role: 'status' });
+        const read = () => { typed = { key: t.key, value: box.validity.badInput ? 'NaN' : box.value }; const r = amount.says(typed.value); go.disabled = !r.ok; go.textContent = r.ok ? `Sown, ${Desk().amountText(r.value, amount.unit)}` : 'Sown'; words.textContent = r.words; };
+        box.addEventListener('input', read);
+        box.addEventListener('keydown', e => e.stopPropagation());
+        read();
+        used = h('label.np-used', h('b', 'Seed used'), box, words);
+      }
+    }
+    return [headOf(t.line.name, [g.title, ...where, sum].filter(Boolean).join(', ').replace(', Row', ', row'), tile(t.line, true)),
+      [h('p', subOf(t)), h('p', Desk().goesTo(t).filter(Boolean).join(', ')), carried ? carried.where.map(x => h('p.np-mut', x)) : null, sayings(t), handOf(t, m), seed && !seed.entered ? h('p.np-mut', 'No seed is entered for it.') : null, over ? h('p', doneWord(t, m.now).replace(/^./, c => c.toUpperCase())) : null, saidOf(m, [t.key])],
+      [used, go, over ? null : h('div.np-two', at(P.key('Put it off', quietly(() => Desk().putOff([t.key], putId)), k), putId),
+        amount && amount.can ? P.key('Seed used', () => { typed = told ? null : { key: t.key, value: String(amount.planned) }; focusOn = told ? null : 'nuUsed'; render(); }, { ...k, on: !!told }) : null,
+        P.key('Skip it', quietly(() => { open = null; Desk().skip(t.key); render(); }), k),
+        seed && (!seed.entered || seed.have < seed.need) ? P.key('Count seed', () => countSeed(t), k) : null,
+        seed && seed.have < seed.need && t.line.variety && root.LRFSwap.choices(App.state.engine, t.line.variety.id).length ? P.key('Could stand in', () => root.LRFSwap.open(t.line.variety.id, render), k) : null,
+        back ? P.key('The whole tray', back, k) : null),
+      over ? null : note, phone || !places.length ? null : h('div.np-to-map', places.length > 1 ? place : null, P.key('Show on the Map', () => Desk().toMap(t.key, places.length > 1 ? place.value : places[0].id), { look: 'quiet' }))]];
+  }
+  /** Get ready: the trays, the mix and the seed of what is still to sow, as Tasks' "Trays to fill" and Supplies count them. */
+  function readyPanel(m) {
+    const jobs = m.open.filter(t => t.sow), f = root.LRFSowView.fillFigures(jobs), N = root.LRFNursery, own = (App.state.plan.lrfNext || {}).supplies || null, bag = own && +own.bagCuFt > 0 ? +own.bagCuFt : N.BAG_CUFT;
+    const mat = TM.materials(jobs.map(t => t.line), id => N.mixEach(own, id), bag), mix = f ? f.mix : 0, bags = mix > 0 ? Math.ceil(mix / bag - 1e-9) : 0, seeds = new Map(), unsaid = new Set();
+    for (const t of jobs) {
+      const l = t.line, id = `${l.variety ? l.variety.id : 'c:' + l.crop.id}|${l.unit}`, need = leftOf(t);
+      if (!(need > 0)) { if (l.kind === 'live') unsaid.add(l.crop.id); continue; }
+      const row = seeds.get(id) || { t, need: 0, wants: 0 };
+      row.need += need; row.wants += l.estimate || 0;
+      seeds.set(id, row);
+    }
+    const figure = (b, small) => h('div', h('b', b), h('small', small)), none = unentered(m), phone = onPhone();
+    const shortOf = ({ t, wants }) => { const x = Desk().seed(t, m.stock); return !x || x.have + 1e-9 >= wants || (!x.entered && none.length === seeds.size) ? null : h('small.np-hot', !x.entered ? 'no seed entered' : x.have > 0 ? `${Desk().amountText(x.have, x.unit)} on hand` : x.ordered > 0 ? 'on order, none on hand' : 'none on hand'); };
+    return [headOf('Get ready', m.day ? `${weekday(m.day)}, ${day(d(m.day))}` : ''),
+      [f || mat.pots ? h('div.np-figures', f ? f.sizes.map(([label, n]) => (/^\d+$/.test(label) ? figure(plural(n, 'tray'), `of ${label} cells`) : figure(num(n), n === 1 ? label : `${label}s`))) : null, mat.pots ? figure(plural(mat.pots, 'pot'), 'to sow in') : null,
+        bags ? figure(`${plural(bags, 'bag')} of mix`, `uses ${num(mix, mix < 10 ? 2 : 0)} cu ft of ${num(bag, 1)} a bag`) : null) : h('p.np-mut', 'No trays to fill.'),
+      mat.mixUnsaid ? h('p.np-mut', `No mix figure for ${plural(mat.mixUnsaid, 'tray')}: say it under Supplies.`) : null,
+      seeds.size ? h('div.np-seed-list', h('p.np-mut', h('span', plural(seeds.size, 'variety', 'varieties')), h('span', 'Seeds')), [...seeds.values()].map(x => h('div', { dataset: { seed: x.t.line.name } }, tile(x.t.line), h('p', x.t.line.name, h('small', subOf(x.t)), shortOf(x)), h('b', x.t.line.unit === 'seeds' ? num(x.need) : Desk().amountText(x.need, x.t.line.unit))))) : null,
+      unsaid.size ? h('p.np-mut', `No seed figure for ${plural(unsaid.size, 'live tray crop')}: say it under Live trays.`) : null],
+      none.length ? [P.key('Count seed', () => countSeed(none[0]), { look: phone ? 'go' : 'pale', big: phone })] : null];
+  }
+  /** The panel that stands open: its body, or null once what it was about is no longer on the page. */
+  function panelOf(m) {
+    if (!open) return wide() && !onPhone() && m.open.some(t => t.sow) ? readyPanel(m).map((x, i) => (i ? x : h('header', h('p', h('h3', 'Get ready'))))) : null;
+    if (open.what === 'ready') return readyPanel(m);
+    const g = [...m.groups, ...m.finished].find(x => holds(x, open.key)), t = g && g.jobs.find(x => x.key === open.key);
+    if (!g || (open.what === 'tray' && (!g.open.length || !g.trays.length))) { open = null; return panelOf(m); }
+    return open.what === 'tray' ? trayPanel(g, m) : jobPanel(t, g, m);
+  }
+
+  // ── the head and the days ──
+  const goDay = iso => { open = null; Desk().show(iso, T.monday(iso)); toTop(); };
+  function step(m, by) {
+    open = null;
+    if (m.day) Desk().show(plus(m.day, by), T.monday(plus(m.day, by)));
+    else Desk().show(null, plus(m.week, 7 * by));
+  }
+  function titleOf(m) {
+    if (m.day) return `${weekday(m.day)}, ${MONTH[d(m.day).getMonth()]} ${d(m.day).getDate()}`;
+    const a = d(m.week), z = d(plus(m.week, 6));
+    return `${MONTH[a.getMonth()]} ${a.getDate()} to ${a.getMonth() === z.getMonth() ? '' : `${MONTH[z.getMonth()]} `}${z.getDate()}`;
+  }
+  /** The trays, sheets and pots some jobs fill, else how many jobs they are. */
+  function amounts(jobs) {
+    const f = root.LRFSowView.fillFigures(jobs), pots = jobs.reduce((n, t) => n + (t.id === 'potup' ? t.line.pots || 0 : t.sow && t.line.batch && t.line.batch.medium === 'pots' ? t.line.batch.cells : 0), 0);
+    return [f && f.trays ? plural(f.trays, 'tray') : '', f && f.sheets ? plural(f.sheets, 'sheet') : '', pots ? plural(pots, 'pot') : ''].filter(Boolean).join(', ') || (jobs.length ? plural(jobs.length, 'job') : '');
+  }
+  function noteOf(m) {
+    const late = m.open.filter(t => t.due < m.now), due = m.open.filter(t => t.due >= m.now);
+    if (onPhone() && m.groups.length) return late.length ? h('b.np-hot', `${num(m.groups.filter(g => g.late).length)} late`) : amounts(due).split(', ')[0];   // one short line
+    const said = [due.length ? amounts(due) : '', due.length && !onPhone() ? seedWords(due) : '', late.length ? '' : !due.length && m.done.length ? 'all done' : ''].filter(Boolean).join(', ');
+    return [said, said && late.length ? ', ' : '', late.length ? h('b.np-hot', `${amounts(late)} late`) : ''];
+  }
+  function daysEl(m) {
+    const phone = onPhone();
+    return h('div.np-days', { id: 'nuDays', role: 'group', 'aria-label': 'Days of the week' }, Desk().days().map(x => {
+      const held = x.late.length ? `${amounts(x.late)} late` : x.open.length ? amounts(x.open) : x.done.length ? 'done' : '';
+      return h('button', { type: 'button', id: `nuDay-${x.day}`, dataset: { day: x.day, hook: 'nursery-day' }, 'aria-pressed': String(x.day === m.day), 'aria-current': x.day === m.now ? 'date' : null, 'data-none': !held, 'data-late': !!x.late.length, 'aria-label': `${weekday(x.day)} ${day(d(x.day))}${held ? `: ${held}` : ', nothing'}`,
+        onclick: () => { open = null; if (x.day === m.day) Desk().show(null, m.week); else Desk().show(x.day, m.week); } },
+      h('span', x.day === m.now ? 'Today' : phone ? UI.DAYS[d(x.day).getDay()] : weekday(x.day)), h('b', String(d(x.day).getDate())), h('small', phone && x.late.length ? 'late' : phone ? held.split(', ')[0] : held));
+    }));
+  }
+  /** The head's title and keys on a computer: the tabs are the Nursery's (js/traysview.js). */
+  function head() {
+    const m = Desk().nursery(), days = root.LRFTrayMapView.daysShown();
+    const stepKey = (by, sign) => at(P.key('', () => step(m, by), { icon: sign, look: 'white', label: `${by < 0 ? 'Back' : 'Forward'} one ${m.day ? 'day' : 'week'}` }), by < 0 ? 'nuBack' : 'nuOn');
+    const print = at(P.key('Print', () => { printing = !printing; render(); }, { look: 'white' }), 'nuPrint');
+    print.setAttribute('aria-expanded', String(printing));
+    print.dataset.hook = 'nursery-print';
+    const choice = (id, words, press, data, small, shut) => h('button', { type: 'button', id, disabled: !!shut, dataset: data, onclick: () => { printing = false; render(); press(); } }, h('b', words), h('small', small));
+    return {
+      title: [h('button.np-title-key', { type: 'button', id: 'nuDate', 'aria-haspopup': 'dialog', title: 'Go to another day', onclick: () => Desk().calendar('nuDate') }, titleOf(m), P.icon('down')), h('small', noteOf(m))],
+      keys: [h('div.np-print', print, printing ? h('div.np-pop', { role: 'group', 'aria-label': 'Print' },
+        choice('nuPrintTrays', 'Trays drawn', () => root.LRFTrayMapView.printDays(days), { hook: 'tray-map-print' }, days.length ? `Every tray, ${m.day ? 'this day' : 'each sowing day of the week'}` : 'No trays to sow then', !days.length), choice('nuPrintList', 'The list alone', () => root.LRFCrewSheet.printBench(), { hook: 'crew-print-bench' }, 'The week and the benches on one page')) : null),
+      m.open.some(t => t.sow) ? at(P.key('Get ready', () => show(open && open.what === 'ready' ? null : { what: 'ready' }), { look: 'white', on: open && open.what === 'ready' ? true : null }), 'nuReady') : null,
+      at(P.key('Whole week', () => { open = null; if (m.day) Desk().show(null, m.week); else goDay(m.week === T.monday(m.now) ? m.now : (m.open[0] || { due: m.week }).due); }, { look: 'white', on: !m.day }), 'nuWeek'),
+      h('div.np-trio', stepKey(-1, 'left'), at(P.key('Today', () => { open = null; Desk().show(m.day ? m.now : null, T.monday(m.now)); }, { look: 'white' }), 'nuToday'), stepKey(1, 'right'))]
+    };
+  }
+
+  // ── the page ──
+  function read() {
+    const m = Desk().nursery(), all = groupsOf([...m.open, ...m.done]);
+    m.groups = all.filter(g => g.open.length);
+    m.finished = all.filter(g => !g.open.length);
+    for (const g of m.groups) g.late = g.day < m.now;
+    // the one solid green key: the next tray to sow; none while a panel holds it
+    const next = m.groups[0];
+    if (next && !(open && open.what !== 'ready')) next.go = true;
+    paintKinds(all);
+    return m;
+  }
+  function empty(m) {
+    const more = m.next[0], any = root.LRFSowView.tasks().some(t => t.half === 'nursery'), when = m.day ? (m.day === m.now ? 'today' : `on ${weekday(m.day)}, ${day(d(m.day))}`) : m.live ? 'this week' : 'that week';
+    const words = m.done.length || m.later || m.live ? (m.done.length ? `Nothing is left ${when}.` : any ? `Nothing to sow, pot up or harden off ${when}.` : 'Nothing in this plan is raised in the nursery yet.') : m.done.length ? '' : `Nothing was recorded ${when}.`;
+    const go = more ? P.key(`Go to ${UI.DAYS[d(more.due).getDay()]} ${day(d(more.due))}`, () => goDay(more.due), { look: 'go', big: onPhone() }) : any || onPhone() ? null : P.key('Open the Map', () => App.setView('map'), { look: 'go' });
+    if (go) go.dataset.hook = 'nursery-empty-go';
+    return h('section.np-empty', { dataset: { hook: 'nursery-empty' } }, h('p', words), go);
+  }
+  const fieldKey = m => (m.field ? h('p.np-field-too', P.key(`${plural(m.field, 'field job')} as well, under Today`, () => root.LRFSowView.open('nursery'), { look: 'quiet', icon: 'today' })) : null);
+  function computer(m) {
+    const panel = panelOf(m), slim = !!panel && !wide(), cols = { hand: m.open.some(t => { const x = Desk().seed(t, m.stock); return x && x.entered; }) };
+    const over = linesOver(m), where = m.groups.every(g => g.kind === 'trays' && (g.numbered || g.jobs.length > 1)), rows = [];
+    let was = '';
+    for (const g of m.groups) { rows.push(groupEl(g, m, cols, g.day !== was)); was = g.day; }
+    const table = !rows.length && !m.finished.length ? null : h('div.np-list', { 'data-slim': slim, 'data-hand': cols.hand, 'data-late': m.groups.some(g => g.late), dataset: { hook: 'nursery-list' } },
+      rows.length ? h('div.np-list-head', { 'aria-hidden': 'true' }, h('span', 'Day'), h('span', 'Tray to fill'), h('div', h('span'), h('span', 'Variety'), h('span', where ? 'Where' : 'How many'), h('span.np-how', 'How'), h('span.np-seeds', 'Seeds'), cols.hand ? h('span', 'Seed on hand') : null), h('span', 'Goes to'), h('span')) : null,
+      rows, m.groups.some(g => !g.late) ? null : nextEl(m), m.finished.map(g => doneEl(g, m)));
+    const main = h('div', over.length ? h('div.np-lines', over) : null, m.groups.length ? null : empty(m), m.groups.length || m.finished.length ? table : null, fieldKey(m));
+    return [daysEl(m), h('div.np-beside', { 'data-open': !!panel }, main, panel ? h('aside.np-panel', { 'aria-label': 'What is pressed', dataset: { hook: 'nursery-panel' } }, panel) : null)];
+  }
+
+  // ── a phone ──
+  function phoneGroup(g, m) {
+    const keys = g.open.map(t => t.key), tray = g.trays.length === 1 && g.kind === 'trays', data = { dataset: jobData(g, Desk().setKey(keys)), 'data-late': g.late };
+    const press = () => show(g.trays.length ? { what: 'tray', key: g.open[0].key, stop: null } : { what: 'job', key: g.open[0].key });
+    const job = t => h('div.np-kind', { dataset: { job: '1', line: t.key }, 'data-over': !isOpen(t) }, g.trays.length ? chip(t.key) : null, tile(t.line), h('p', t.line.name, h('small', !isOpen(t) ? doneWord(t, m.now) : tray ? '' : [whereOf(g, t).join(', '), g.kind === 'live' ? Desk().goesTo(t)[0] : ''].filter(Boolean).join(', ')), isOpen(t) ? sayings(t) : null));
+    const jobs = g.trays.length ? h('div', g.jobs.map(job)) : h('div', g.jobs.map(t => at(h('button.np-kind', { type: 'button', dataset: { job: '1', line: t.key }, onclick: quietly(() => show({ what: 'job', key: t.key })) }, tile(t.line), h('p', t.line.name, h('small', whereOf(g, t).join(', ')), sayings(t)), P.icon('right')), keyId('job', t.key))));
+    const later = g.late && Desk().outIfToday(keys), title = h('h3', g.title, h('small', [g.sub, g.seeds].filter(Boolean).join(', ')));
+    const face = [tray ? drawTray(g.trays[0].t, 64, 104, { lit: litOf(g) }).svg : null, h('div', title, g.late ? h('p.np-hot', `Not ${g.open[0].sow ? 'sown' : 'done'} ${onDue(g.day)}`) : null, g.trays.length && !tray ? h('span.np-minis', small(g, 36, 10)) : null, g.trays.length ? jobs : null)];
+    return h('section.np-group', data, g.trays.length ? at(h('button.np-face', { type: 'button', 'aria-label': `${g.title}: ${list(g.jobs.map(t => t.line.name))}`, onclick: quietly(press) }, face, P.icon('right')), keyId('tray', g.jobs[0].key)) : [h('div.np-face', face), jobs],
+      later ? h('p', h('b', `${g.open[0].sow ? 'Sown' : 'Done'} today, it goes out ${day(d(later.to))}.`), ` ${plural(later.days, 'day')} later than planned.`) : null, saidOf(m, keys),
+      g.late ? h('div.np-late-keys', lateKeys(g, true)) : g.trays.length ? null : h('div.np-late-keys', groupKey(g, true)));
+  }
+  const crest = () => { const key = P.key('', () => root.LRFRiverBar.open(), { look: 'white', label: 'Ask Scout' }); key.append(root.document.getElementById('pmark').querySelector('svg').cloneNode(true)); key.classList.add('np-crest'); return key; };
+  function phone(m) {
+    const panel = panelOf(m);
+    if (panel) return [h('div.np-full', { dataset: { hook: 'nursery-panel' }, 'data-what': open.what }, panel[0], h('div.np-full-body', panel[1]), panel[2] ? h('div.np-full-foot', panel[2]) : null)];
+    const days = [], seen = new Set();
+    for (const g of m.groups) {
+      if (!m.day && !seen.has(g.day) && !g.late) days.push(h('h2', `${weekday(g.day)}, ${day(d(g.day))}`));
+      seen.add(g.day);
+      days.push(phoneGroup(g, m));
+    }
+    return [P.phoneHead('Nursery', { note: [m.day ? `${day(d(m.day))}${m.open.length || m.done.length ? ', ' : ''}` : '', noteOf(m)], keys: [at(P.key('Week', () => { open = null; if (m.day) Desk().show(null, m.week); else goDay(m.week === T.monday(m.now) ? m.now : m.week); }, { look: 'white', on: !m.day }), 'nuWeek'),
+      h('div.np-trio', at(P.key('', () => step(m, -1), { icon: 'left', look: 'white', label: `Back one ${m.day ? 'day' : 'week'}` }), 'nuBack'), at(P.key('', () => step(m, 1), { icon: 'right', look: 'white', label: `Forward one ${m.day ? 'day' : 'week'}` }), 'nuOn')), crest()] }),
+    daysEl(m), linesOver(m), days, m.groups.length ? null : empty(m), m.groups.some(g => !g.late) ? null : nextEl(m),
+    m.finished.length ? h('section.np-group.np-done-card', h('h3', m.day ? 'Done' : 'Done this week', h('small', amountsDone(m))), m.finished.map(g => doneEl(g, m))) : null,
+    h('div.np-hands', at(P.key([m.day ? day(d(m.day)) : `${day(d(m.week))} to ${day(d(plus(m.week, 6)))}`, P.icon('down')], () => Desk().calendar('nuDate'), { look: 'white', big: true }), 'nuDate'), m.open.some(t => t.sow) ? at(P.key('Get ready', () => show({ what: 'ready' }), { look: 'white', big: true }), 'nuReady') : null)];
+  }
+  const amountsDone = m => plural(m.finished.length, 'job');
+
+  /** Draw the page into `host`; what had the keyboard (`had`, its id) has it again. */
+  function draw(host, had) {
+    const id = focusOn || had, m = read(), tabbed = onPhone();
+    focusOn = null;
+    clear(host);
+    add(host, h('div.np.np-nursery', { dataset: { hook: 'nursery-week' }, 'data-phone': tabbed }, tabbed ? phone(m) : computer(m)));
+    document.body.toggleAttribute('data-nursery-full', tabbed && !!open);
+    const el = id && root.document.getElementById(id);
+    if (el) el.focus({ preventScroll: true });
+    else if (id && /^nu-(sown|put|undo|cells)/.test(id)) { const next = host.querySelector('.np-key[data-look="go"]'); if (next) next.focus({ preventScroll: true }); }
+  }
+  function escape() {
+    if (printing) { printing = false; render(); return true; }
+    if (!open) return false;
+    show(null);
+    return true;
+  }
+  root.document.addEventListener('pointerdown', e => { if (printing && !e.target.closest('.np-print')) { printing = false; render(); } });
+  root.LRFNurseryWeek = { draw, head, escape, showPrint: () => { printing = true; render(); }, pick: key => { open = { what: 'tray', key, stop: null }; }, forget: () => { open = null; printing = false; typed = null; } };
+})(window);

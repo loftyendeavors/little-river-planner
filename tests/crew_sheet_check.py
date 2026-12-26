@@ -94,7 +94,8 @@ with sync_playwright() as pw:
         # the bench sheet: the week, today marked
         page.evaluate("() => { const t = new Date(LRFApp.planYear(), 4, 12); LRFApp.today = () => LRFEngine.d2s(t); LRFApp.setDate(t); LRFApp.setView('trays'); }")
         page.wait_for_timeout(400)
-        check("Print week list is on the Nursery page", page.is_visible("[data-hook=crew-print-bench]"))
+        page.click("#nuPrint")
+        check("The list alone is under Print on the Nursery page", page.is_visible("[data-hook=crew-print-bench]"))
         page.click("[data-hook=crew-print-bench]")
         bench = page.evaluate("""(() => { const s = document.querySelector('#printSheet [data-hook=crew-bench-sheet]'); if (!s) return null;
           const today = '2027-05-12'.replace('2027', String(LRFApp.planYear()));

@@ -822,6 +822,27 @@ def run_header(context):
     back = page.evaluate("({ phone: document.body.classList.contains('phone'), view: LRFApp.state.view, more: !document.getElementById('morePage').hidden })")
     check("on a phone Find opens from More inside the screen, a bed opens on the Map in the full planner, and Phone comes back to Today",
           min(fits.values()) >= 0 and there == {"phone": False, "view": "map", "sel": bed["id"]} and back == {"phone": True, "view": "sow", "more": False}, [fits, bed, there, back])
+    # the Nursery's two sheets: This week has no Print on a phone, so a press on either prints it, and the next press is not lost
+    page.evaluate("(() => { window.__fdPrintCount = 0; window.print = () => { window.__fdPrintCount++; }; })()")
+    printed = {}
+    for ident, words in (("action:print-week-list", "Print week list"), ("action:print-sowing-report", "Print sowing report")):
+        page.evaluate("d => { LRFSowView.show(d); }", page.evaluate("LRFTrayMap.days(LRFSowView.figures().list)[0]"))
+        page.evaluate("window.__fdPrintCount = 0; const s = document.getElementById('printSheet'); if (s) s.replaceChildren(); window.__fdErrors = []; window.addEventListener('error', e => window.__fdErrors.push(e.message));")
+        more(page, "more-find")
+        page.wait_for_timeout(150)
+        page.keyboard.type(words)
+        page.wait_for_timeout(200)
+        page.click(f'[data-hook="find-row"][data-id="{ident}"]')
+        page.wait_for_timeout(400)
+        says = page.evaluate("({ phone: document.body.classList.contains('phone'), view: LRFApp.state.view, count: window.__fdPrintCount, words: ((document.getElementById('printSheet') || {}).textContent || '').length, errors: window.__fdErrors.slice() })")
+        page.click("#nuReady")
+        page.wait_for_timeout(200)
+        says["next"] = page.evaluate("!!document.querySelector('[data-hook=\"nursery-panel\"][data-what=\"ready\"]')")
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(150)
+        printed[ident] = says
+    check("on a phone Find prints the Nursery's week list and its sowing report, and the next press on the page is heard",
+          all(x["phone"] and x["view"] == "trays" and x["count"] == 1 and x["words"] > 50 and not x["errors"] and x["next"] for x in printed.values()), printed)
     page.close()
 
 
@@ -906,7 +927,7 @@ def run_actions(page):
       return { view: LRFApp.state.view, visible: !!b && b.getClientRects().length > 0, focus: document.activeElement === b, prints: window.__fdPrintCount }; })()""")
     find(page, "print")
     pr_sow_go = enter_on(page, "action", "action:print-sowing-report", 300)
-    pr_sow = page.evaluate("""(() => { const b = document.querySelector('[data-hook="tray-map-print"]'), any = document.querySelector('#trWrap .nu-print button:not(:disabled)');
+    pr_sow = page.evaluate("""(() => { const b = document.querySelector('[data-hook="tray-map-print"]'), any = document.querySelector('#nuHead .np-pop button:not(:disabled)');
       return { view: LRFApp.state.view, tab: LRFTraysView.tab(), visible: !!b && b.getClientRects().length > 0, focus: document.activeElement === (b && !b.disabled ? b : any), prints: window.__fdPrintCount }; })()""")
     find(page, "print")
     pr_share_go = enter_on(page, "action", "action:list-to-send", 250)

@@ -154,7 +154,7 @@ PAGE = [
  ("sowing row: seed use in another unit is passed over", "js/sowview.js", "|| !E.validDate(s.planned) || used || s.prior > 0", "|| !E.validDate(s.planned) || s.prior > 0"),
  # #749: combined working-day seed shortage banner and bulk/individual recorded seed summary
  ("#749: combined shortage banner is omitted from the list", "js/sowview.js", "    const shorts = shortBanner(id, stock, now);", "    const shorts = null;"),
- ("#749: combined shortage banner fires while stock is still loading", "js/sowview.js", "  function shortBanner(half, stock, now) {\n    if (!stockReady()) return null;", "  function shortBanner(half, stock, now) {\n    if (false) return null;"),
+ ("#749: combined shortage banner fires while stock is still loading", "js/sowview.js", "  function shortages(half, stock, now) {\n    if (!stockReady()) return [];", "  function shortages(half, stock, now) {"),
  ("#749: bulk confirmation drops untracked seed summary", "js/sowview.js", "      seedSummaryText(done.seedSummary, null),", "      done.used ? `${amountText(done.used, 'seeds')} off stock` : '',"),
  ("#749: untracked confirmation omits Review stock button", "js/sowview.js", "  const withReviewStock = (actions, summary) => (summary && summary.hasUntracked && summary.affected && summary.affected.length", "  const withReviewStock = (actions, summary) => (false && summary && summary.hasUntracked && summary.affected && summary.affected.length"),
  ("#749: fully tracked confirmation uses verbose untracked summary", "js/sowview.js", "    return units.map(u => u.untracked > 1e-9", "    return units.map(u => u.total > 1e-9"),

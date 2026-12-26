@@ -1070,10 +1070,10 @@ def run(pw):
         return SL.addLot(next, { key: k, unit: 'seeds', quantity: 100, status: 'usable', year: 2026 }, ctx);
       }, 'Pewter Heart');
       LRFTraysView.open('week');
-      const lines = [...document.querySelectorAll('#trWrap [data-hook="tasks-seed-short-line"]')].filter(e => e.dataset.stockKey === k);
-      return { count: lines.length, text: lines[0] ? lines[0].querySelector('.card-cal-warn').textContent : '' };""")
+      const lines = [...document.querySelectorAll('[data-hook="nursery-seed-short"]')].filter(e => e.textContent.includes('Pewter Heart'));
+      return { count: lines.length, text: lines[0] ? lines[0].querySelector('p').textContent : '' };""")
     check("#749: Nursery Week view shows Pewter Heart combined shortage once",
-          nursery_short["count"] == 1 and "Pewter Heart · 46 seeds short · 146 needed today · 100 on hand" == nursery_short["text"], nursery_short)
+          nursery_short["count"] == 1 and "46 seeds short of Pewter Heart 146 seeds needed today, 100 seeds on hand" == nursery_short["text"], nursery_short)
     bn749.close()
 
     # Part 2: June 25, 2027 at 390 px (Mark all done -> 450 seeds used, 25 from inventory, 425 untracked + Review stock, reload, Undo, individual, fully tracked, partial failure)

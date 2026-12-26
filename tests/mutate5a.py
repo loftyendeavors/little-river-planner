@@ -237,7 +237,7 @@ PAGE = [
  ("a task done on another day stays under Completed today", "js/sowview.js", "on: l.skipped || (l.state === 'done' ? l.doneOn : null),", "on: l.skipped || (l.state === 'done' ? App.today() : null),"),
  ("an early tick is asked its day", "js/sowview.js", "    if (t.due < now) { openPop('done', t); return; }\n", "    if (t.due !== now) { openPop('done', t); return; }\n"),
  ("the message leaves out what moved", "js/sowview.js", "      said.text, ...moved, off && !moved.length && !sown ? 'nothing else moves' : '',\n      done.held", "      said.text, off && !moved.length && !sown ? 'nothing else moves' : '',\n      done.held"),
- ("Escape leaves the calendar open", "js/sowview.js", "      if (ui.pop) closePop();\n      else if (ui.adjust)", "      if (ui.adjust)"),
+ ("Escape leaves the calendar open", "js/sowview.js", "      if (ui.pop) closePop();\n      else if (onNursery()", "      if (onNursery()"),
  ("on a phone the calendar is a small box, not a sheet", "css/app.css", "body.phone .tk-pop { left: 0 !important; right: 0; top: auto !important; bottom: 0; width: auto;", "body.phone .tk-pop { right: 0; bottom: 0;"),
  ("on a phone both lists are shown at once", "css/app.css", "body.phone .tk-list.off { display: none; }", "body.phone .tk-list.off { display: block; }"),
  ("on a phone the week's arrows are too small for a thumb", "css/app.css", "body.phone .tk-step button { width: var(--control-phone); height: var(--control-phone); }", "body.phone .tk-step button { width: 25px; height: 28px; }"),
