@@ -1,0 +1,16 @@
+.hd .h0{margin-left:8px}
+.ct0{font:400 16px/20px IS;color:var(--mut)}.ct0 b{font:600 20px/24px IS;color:var(--ink)}
+.hs0{display:grid;grid-template-columns:repeat(4,1fr);gap:40px;padding:0 24px;height:32px;align-items:center;text-align:center;font:600 16px/20px IS}
+/* the house: the Map's white garden, its floor half way from white to the parts' field grey (within one step of the Map's house floor), its shadow as in map-look/round-8/src/wear.js */
+.gr0{--sh:color-mix(in srgb,var(--ink) 9%,transparent);border-radius:18px;background:color-mix(in srgb,#fff,var(--field));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 7%,transparent),0 1px 2px var(--sh),0 8px 24px var(--sh);display:grid;grid-template-columns:repeat(4,1fr);gap:40px;padding:24px;flex:1;min-height:0}
+/* a bed: one body, one corner, the Map's small shadow; its two rows meet at a plain line. */
+.bd0{display:grid;grid-template-columns:1fr 1fr;gap:4px;border-radius:18px;overflow:hidden;box-shadow:0 1px 2px var(--sh),0 4px 12px var(--sh)}
+.rw0{background:var(--g1);display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:16px 12px 12px}.rw0.dn{background:var(--g2)}.rw0.dn::after{content:"";height:48px}
+.sd0{font:600 16px/20px IS}.rw0 p{text-align:center;height:128px}.rw0 p>svg{display:block;margin:0 auto}.rw0 p .t64{display:block;font:600 64px/64px IS;letter-spacing:-.05em}.rw0 p span{display:block;font:600 20px/24px IS;letter-spacing:-.015em}.rw0 small{display:block;font:400 16px/24px IS;color:var(--mut)}.rw0.dn small{color:var(--ink)}
+.td0{display:block;font:600 30px/36px IS;letter-spacing:-.03em;margin-top:4px}.rw0 .k{width:100%;padding:0}.pl0{background:#fff;color:var(--g4)}
+.ph .ph0{display:flex;flex-direction:column;gap:4px;padding:8px 12px 12px;flex:none}.ph0>b{font:600 15px/20px IS;padding:0 4px}.ph0>.bd0+b{margin-top:4px}
+.ph .bd0{display:flex;flex-direction:column}
+.ph .rw0{flex-direction:row;height:60px;padding:0 6px 0 14px;gap:8px}
+.ph .sd0{width:48px}.ph .rw0 p{height:auto;flex:1;display:flex;align-items:baseline;gap:6px;text-align:left}.ph .rw0.dn p{align-items:center}.ph .n0{font:600 30px/36px IS;letter-spacing:-.04em}.ph .rw0 p span{font:400 16px/20px IS;letter-spacing:0}.ph .rw0 p>b:not(.n0){font:600 16px/20px IS}.ph .rw0 small{margin-left:auto;padding-right:10px;font-size:15px}.ph .rw0 .k{width:116px;height:48px;flex:none;font-size:16px}
+.ph .rw0 p>svg{margin:0 4px 0 0}
+.ph .rw0.dn::after{display:none}

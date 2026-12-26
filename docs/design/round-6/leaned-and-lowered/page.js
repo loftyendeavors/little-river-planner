@@ -1,0 +1,12 @@
+// Leaned and lowered, December 25, evening. Round 5's drawing (../../round-5/leaned-and-lowered) on the kept Map's ground: "lets switch to light over white gardens". Same words, figures and keys; the picture is gone from the head.
+// House A as on the Map: bed 4 at the left, bed 1 at the right, two rows a bed. A row not done is the Map's pale green, a row done today its middle green.
+// Dates and hours are examples, seen on June 28, 2027: beds 1 and 2 were last done June 18, beds 3 and 4 June 19.
+// put(x) draws the page with x at the photo's place in the head; with-photo.js is the same page with a 48 px photo there.
+const ROW=[[4,'Left',9,'June 19'],[4,'Right',9,'June 19'],[3,'Left',9,'June 19'],[3,'Right',9,'June 19'],[2,'Left',0,'9:05'],[2,'Right',10,'June 18'],[1,'Left',0,'8:10'],[1,'Right',0,'8:35']],NOW=5;
+const tk=s=>ico('tick',s,C.g4,2.6);
+const strip=(r,i)=>`<div class="rw0 ${r[2]?'':'dn'}"><b class="sd0">${r[1]}</b>${r[2]?`<p><b class="t64">${r[2]}</b><span>days ago</span><small>${r[3]}</small></p>${k('Done today',i==NOW?'go':'pl0')}`:`<p>${tk(48)}<b class="td0">Today</b><small>${r[3]}</small></p>`}</div>`;
+const laptop=x=>lap('Houses & Fields',`<div class="hd">${k('','sq w','l')}${x}<h1 class="${x?'':'h0'}">Leaned and lowered</h1><span class="mu">Production House A</span><span class="g"></span><span class="ct0"><b>3 of 8</b> rows today</span></div>`,
+`<div class="hs0">${[4,3,2,1].map(b=>`<b>Bed ${b}</b>`).join('')}</div><div class="gr0">${[4,3,2,1].map(b=>`<div class="bd0">${ROW.map((r,i)=>r[0]==b?strip(r,i):'').join('')}</div>`).join('')}</div>`,{raw:1});
+const P=(x,done,now)=>phone('Houses',phead('Leaned and lowered',`House A, ${done} of 8 rows today`,x,1),`<div class="gr0 ph0">${[1,2,3,4].map(b=>`<b>Bed ${b}</b><div class="bd0">${ROW.map((r,i)=>[r,i]).filter(([r])=>r[0]==b).map(([r,i])=>{const d=!r[2]&&!(done==2&&i==4),n=r[2]||10;return`<div class="rw0 ${d?'dn':''}"><b class="sd0">${r[1]}</b>${d?`<p>${tk(26)}<b>Today</b><small>${r[3]}</small></p>${done==3&&i==4?k('Undo','pl0'):''}`:`<p><b class="n0">${n}</b><span>days ago</span></p>${k('Done today',i==now?'go':'pl0')}`}</div>`}).join('')}</div>`).join('')}</div>`,{time:'9:05'});
+const put=x=>document.body.innerHTML=`<div style="display:flex;flex-direction:column;gap:40px;padding:40px;color:${C.ink};font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased">${laptop(x)}${P(x,2,4)}${P(x,3,5)}</div>`;
+put('');

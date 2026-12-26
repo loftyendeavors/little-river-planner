@@ -6,6 +6,8 @@
 --amb:#dc9a2c;--ambx:#8a5608;--amb1:#f9ebcd;         /* watch it: between good and late */
 --blu:#6f9ec9;--blux:#2f6496;--blu1:#dbe8f3;         /* cold, water */
 --och:#c08f2e;--och1:#ecd9ae;--ros:#bd5c83;--ros1:#ecc6d5; /* kinds only: trays, flowers */
+--leak:#d92d20;         /* a leak, true red, with a white drop. Nothing else (his word, December 19) */
+--floor:#f7faf8;        /* a house's floor, as on the kept Map */
 --mark:#1d5fd0}
 *{box-sizing:border-box;margin:0;padding:0}i,em{font-style:normal}img,svg{display:block}.ico{fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
 body{background:#fbfcf9}.sheet{width:var(--w,2247px);padding:48px;background:#fbfcf9;font:400 16px/24px IS,sans-serif;color:var(--ink);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}

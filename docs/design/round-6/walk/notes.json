@@ -1,0 +1,140 @@
+{
+"names": {
+"laptop": "How the plants look, on the laptop",
+"phone": "How the plants look",
+"phone-2": "The start",
+"phone-3": "Anything new",
+"phone-4": "What got done",
+"phone-5": "This week's move",
+"phone-6": "The end of a house",
+"phone-7": "This week in the house"
+},
+"notes": {
+"laptop": [
+[
+1090,
+40,
+"The app's top bar is on it, with Scout in it."
+],
+[
+180,
+560,
+"The plant is large, at the left."
+],
+[
+1655,
+186,
+"The same words, bar and key stand at the right."
+]
+],
+"phone": [
+[
+30,
+122,
+"Back, house, Scout and Close are the app's white squares."
+],
+[
+376,
+676,
+"Your color bar and white pill, with the app's corners."
+],
+[
+44,
+792,
+"The key is the app's green."
+],
+[
+30,
+616,
+"The page is the app's sage."
+]
+],
+"phone-2": [
+[
+84,
+234,
+"The houses' names are as large as every page's word."
+],
+[
+195,
+24,
+"Paler at the top, so the time can be read."
+],
+[
+258,
+774,
+"Outside stands on the page, without its green strip."
+]
+],
+"phone-3": [
+[
+195,
+284,
+"The photos stand apart, with the app's corners."
+],
+[
+104,
+822,
+"Photo and Nothing new are a little farther apart."
+]
+],
+"phone-4": [
+[
+340,
+144,
+"A finished job is the app's pale green."
+],
+[
+46,
+246,
+"The rings are the app's."
+],
+[
+342,
+470,
+"Your own job has a gray end, not a green one."
+]
+],
+"phone-5": [
+[
+34,
+556,
+"The reason has the app's corners."
+],
+[
+24,
+752,
+"Other ways and Not this week are the app's white keys."
+]
+],
+"phone-6": [
+[
+28,
+310,
+"The beds are the Map's green. The dark frame is gone."
+],
+[
+362,
+388,
+"One line parts two varieties, as on the Map."
+],
+[
+346,
+546,
+"A place is said as in Which bed: bed 2, south."
+]
+],
+"phone-7": [
+[
+366,
+262,
+"The move fits on one line."
+],
+[
+250,
+524,
+"The same here: bed 2, south."
+]
+]
+}
+}

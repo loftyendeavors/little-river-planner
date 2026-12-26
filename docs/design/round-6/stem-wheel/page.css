@@ -1,0 +1,26 @@
+/* placing only: letters, colors and corners are the parts' */
+button{border:0;color:inherit;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:transform .16s cubic-bezier(.23,1,.32,1)}button:active{transform:scale(.98)}button:focus-visible,.wh:focus-visible{outline:3px solid var(--g4);outline-offset:-3px}
+.wk{color:var(--ink)}.ph.wk{width:var(--W,390px);height:var(--H,844px);border-radius:0;box-shadow:none;padding:0;display:block;background:radial-gradient(75% 42% at 50% 36%,#fff,var(--sage));user-select:none;-webkit-user-select:none}
+.lap.wk{width:var(--W,1707px);height:var(--H,842px);border-radius:0;user-select:none;-webkit-user-select:none}
+/* the wheel */
+.wh{position:absolute;inset:0;overflow:hidden;touch-action:none;cursor:grab;outline-offset:-4px}.wh:active{cursor:grabbing}
+.wh .s,.wh .n,.wh .wd{position:absolute;left:0;top:0;pointer-events:none;will-change:transform}.wh .s img{position:absolute;top:0;max-width:none;-webkit-user-drag:none;will-change:opacity}
+.fade{position:absolute;left:0;right:0;pointer-events:none;background:linear-gradient(transparent,var(--bg) var(--at));z-index:3}.ph .fade{--bg:var(--sage)}.lap .fade{--bg:#fff}
+.wh .n{z-index:4;width:160px;margin-left:-80px;text-align:center;font:600 64px/64px IS;letter-spacing:-.045em}.wh .n b{display:inline-block}.wh .n small{position:absolute;bottom:4px;font:600 30px/36px IS;letter-spacing:-.02em;will-change:opacity}
+.lap .n{font:600 48px/48px IS}.lap .n small{font:600 20px/24px IS;bottom:6px}
+.wh .wd{z-index:4;width:160px;margin-left:-80px;text-align:center;font:600 20px/24px IS;letter-spacing:-.015em}
+/* the walk's top row */
+.top{position:absolute;left:12px;right:12px;top:var(--T,calc(12px + env(safe-area-inset-top)));display:flex;gap:8px;z-index:6}.top>*{box-shadow:0 1px 2px #1b3a2a24,0 4px 12px #1b3a2a14}.top .k{border-radius:12px}
+.ttl{flex:1;height:48px;border-radius:12px;background:#fff;padding:6px 12px 0;font:400 16px/20px IS;white-space:nowrap}.ttl b{margin-right:4px}.ttl .mks{margin-top:8px}.mks{display:flex;gap:4px}.mks i{flex:1;height:4px;border-radius:4px;background:var(--edge)}.mks .on{background:var(--g4)}.hd .mks{margin-left:8px}.hd .mks i{flex:none;width:32px}.hd .mks .on{background:var(--g4)}
+/* under the stems */
+.ftr{position:absolute;left:0;right:0;bottom:0;padding:0 12px calc(20px + env(safe-area-inset-bottom));z-index:5;pointer-events:none}.ftr>*{pointer-events:auto}.ftr .lb{pointer-events:none;text-align:center;font:400 16px/20px IS;color:var(--mut)}.ftr .gap{height:120px;pointer-events:none}
+.tr{position:relative;display:grid;grid-template-columns:repeat(3,1fr);height:56px;padding:4px;border-radius:12px;background:#d5e0da}.lap .tr{background:var(--field)}.tr>i{position:absolute;left:4px;top:4px;bottom:4px;width:calc((100% - 8px)/3);border-radius:8px;background:#fff;box-shadow:0 1px 2px #1b3a2a24;transition:transform .26s cubic-bezier(.3,0,.1,1)}
+.tr button{position:relative;background:none;height:48px;border-radius:8px;display:flex;align-items:center;justify-content:center;gap:8px;font:400 15px/20px IS;color:var(--mut)}.tr button b{font:600 20px/24px IS;color:var(--ink)}.tr .on{color:var(--ink)}
+.kr{display:flex;gap:8px;margin-top:12px}.kr .k{height:56px;font-size:16px;flex:1}.ph .kr .tk{flex:0 0 112px}
+.kr .fd{flex:0 0 132px;height:56px;border-radius:12px;user-select:text;-webkit-user-select:text}.fd input{width:100%;min-width:0;border:0;outline:0;background:none;color:inherit;font:600 20px/24px IS}
+/* the laptop */
+.wk .two{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 406px;gap:12px;align-items:start}.wk .two>.cd:first-child{align-self:stretch}.side{padding:24px;gap:24px}.side .kr{flex-direction:column;margin:0}.side .kr .k,.side .kr .fd{flex:none;height:48px}.side .kr .tk{flex:none}.side .fd{width:100%}
+.rs p{height:48px;display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--ln);font:400 16px/20px IS;color:var(--mut)}.rs b{color:var(--ink)}
+@media(max-width:1440px){.wk .two{grid-template-columns:minmax(0,1fr) 340px}}
+@media(prefers-reduced-motion:reduce){.tr>i,button{transition:none}}
+.ph>.clk{position:absolute;left:0;right:0;top:0;z-index:6}
