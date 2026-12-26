@@ -1401,6 +1401,10 @@
     'settings.lastOutdoorField': 'text',
     'settings.microV2': 'bool',
     'settings.overheadFt': 'number',
+    'settings.place': 'object whole',             // where the farm is; the heights of its land follow from it (js/land.js)
+    'settings.place.lat': 'number',
+    'settings.place.lon': 'number',
+    'settings.place.name': 'text',
     'settings.prices': 'map',
     'settings.prices.*': 'any',
     'settings.prodBase': 'text',

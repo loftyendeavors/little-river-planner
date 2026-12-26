@@ -115,7 +115,7 @@
     const map = core.map || {}, image = map.imageFile;
     out.map = { ftPerPx: map.ftPerPx, imgW: map.imgW, imgH: map.imgH, towerShape: map.towerShape, towerGap: map.towerGap, imageFile: image ? { name: image.name, mime: image.mime, sha256: image.sha256 } : undefined };
     out.settings = { ...core.settings };
-    delete out.settings.weather; delete out.settings.whiteboard;
+    delete out.settings.weather; delete out.settings.whiteboard; delete out.settings.place;   // where the farm is stays out of a page anyone can open
     return { ...out, varieties, bedTemplates: beds.templates, beds: beds.rows, plantingTemplates: plantings.templates, plantings: plantings.rows };
   }
   /** compact plan -> core plan. */
