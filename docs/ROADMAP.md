@@ -101,8 +101,8 @@ Every kept page has one issue a builder can work from. The drawings are on the b
 
 | | Issue | What | Waits on | Before January 18? |
 |---|---|---|---|---|
-| 1 | **#1302** | The shared parts: the top bar with six words, letters, keys, colors, corners. Claude | nothing | Yes: on `main` by **January 11**, or it waits until he is back |
-| 1a | #1393 | The first touch after a rest answers at once, on every page. The shared parts' chat | #1302's first pull request | Yes, a small mend |
+| 1 | **#1302** | The shared parts: the top bar with six words, a phone's bar at the foot, letters, keys, colors, corners. Claude | nothing | **Done** December 25 (#1396, #1398) |
+| 1a | #1393 | The first touch after a rest answers at once, on every page. The shared parts' chat | #1302's first pull request | **Done** December 25 (#1399) |
 | 2 | **#1389 to #1392** | The Map, in four steps: the farm, a garden opened, planting (it takes today's Map's place), the phone. Claude | #1302, #1388 (no screen, Antigravity); step 3 also #1387 (the same) | Only if it is on `main` by January 11 |
 | 3 | **#1372** | Changing the temperature a vent opens at moves the roof with it. No screen. Claude, since December 25 | his answer: do limits he set himself move too? | No |
 | 4 | **#1373** | What comes on when: the trial page. Antigravity | #1302, #1372 | The page is for his judging; the houses need it from March 15 |
