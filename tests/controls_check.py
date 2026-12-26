@@ -263,7 +263,7 @@ def run(pw):
       const take = where => { for (const b of document.querySelectorAll('button')) { if (!drawn(b) || b.closest('[hidden]')) continue; const l = look(b);
         if (l.under || LINKS.includes(b.dataset.hook)) seen.push({ where, hook: b.dataset.hook || '', text: l.text, ok: LINKS.includes(b.dataset.hook) && (TITLES.includes(b.dataset.hook) ? l.under && !l.edge && !l.ground : asLink(l)) }); } };
       const views = [['map', () => { A.setView('map'); A.select(null); }], ['timeline', () => A.setView('timeline')], ['successions', () => LRFSuccessions.open({})], ['forecast', () => A.setView('harvest')], ['tasks', () => A.setView('sow')],
-        ['bench room', () => { A.setView('trays'); LRFTraysView.setTab('week'); }], ['live trays', () => LRFTraysView.setTab('live')], ['supplies', () => LRFTraysView.setTab('supplies')], ['set-up', () => LRFTraysView.setTab('setup')],
+        ['this week', () => { A.setView('trays'); LRFTraysView.setTab('week'); }], ['bench room', () => LRFTraysView.setTab('benches')], ['live trays', () => LRFTraysView.setTab('live')], ['supplies', () => LRFTraysView.setTab('supplies')], ['set-up', () => LRFTraysView.setTab('setup')],
         ['seeds', () => A.setView('seeds')], ['crop data, every crop', () => LRFCropView.open('farm')], ['crop data', () => LRFCropView.open(LRFCropView.crops().list[0].id)], ['crop data, check', () => LRFCropView.check()]];
       for (const [where, go] of views) { go(); await sleep(700); take(where); }
       A.setView('timeline'); await sleep(400); A.select({ type: 'planting', id: arg.id }); await sleep(400); take('a planting'); A.select({ type: 'bed', id: arg.bed }); await sleep(400); take('a bed');
