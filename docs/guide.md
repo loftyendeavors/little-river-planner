@@ -29,7 +29,7 @@ If a stored plan can't be opened, the strip says so. Nothing is saved over it, a
 
 ## Where things are
 
-The **Map** stands first in the bar over every page, one press away from anywhere. The words after it lead to the rest.
+The **Map** stands first in the bar over every page, one press away on a computer. The words after it lead to the rest.
 
 | Page | What it is for |
 |---|---|
