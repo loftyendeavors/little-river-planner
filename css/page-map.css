@@ -253,6 +253,7 @@ body > .np-map { grid-row: 4; }
 }
 /* a phone on its side has the computer's page: no keys that are out of sight in its head, and no names on a farm too small for them */
 @media (max-width: 960px) and (pointer: coarse) {
+  body:not(.phone) .np-map .np-curve u:nth-of-type(even) { display: none; }
   .np-map:not([data-open]) :is(.np-turns, .np-map-where), .np-map[data-open] > .np-head > h1 { display: none; }
 }
 @media (max-height: 500px) and (pointer: coarse) {
