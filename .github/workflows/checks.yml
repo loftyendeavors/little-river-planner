@@ -133,9 +133,10 @@ jobs:
   # What this run's commit changes, against where it left main (on main, the commit before the push). Gives one of three answers:
   #   notes       every file is a note about the planner (README.md, AGENTS.md, CLAUDE.md at the root, or a .md file under tests/,
   #               tools/, worker/, .github/, .agents/ or .claude/): the parts and lint are skipped and Parts and lint says so.
-  #   no_browser  every file is one of those notes or .github/claude/*.mjs, tests/api_review_test.mjs, tests/reading_gate_test.mjs,
-  #               tests/t3_list_test.mjs, DESIGN.md, or any file under docs/: only the node part and lint run (no browser, build
-  #               or site part).
+  #   no_browser  every file is one of those notes, DESIGN.md, a file under docs/ or .agents/, or what reads and guards a change:
+  #               .github/claude/*.mjs, the workflows claude-build, claude-review and reading-gate, and their tests
+  #               (api_review_test, reading_gate_test, t3_list_test, agents_plugin_test). No browser, build or site part reads
+  #               any of them, so only the node part and lint run.
   #   full        anything else, a file renamed out of or into those lists (both its names are counted), an empty change, a base
   #               that cannot be found, or any run on main (#296): every part runs.
   # Rules files among those paths (AGENTS.md, CLAUDE.md, tests/REVIEW.md, .agents/**, .claude/**, .github/**) still wait on
@@ -171,7 +172,7 @@ jobs:
             files=$(git diff --no-renames --name-only "$base" HEAD)
             printf '%s\n' "$files"
             notes_re='^(README|AGENTS|CLAUDE)\.md$|^(tests|tools|worker|\.github|\.agents|\.claude)/([^/]+/)*[^/]+\.md$'
-            no_browser_re="$notes_re"'|^DESIGN\.md$|^docs/.+$|^\.github/claude/[^/]+\.mjs$|^tests/(api_review|reading_gate|t3_list)_test\.mjs$'
+            no_browser_re="$notes_re"'|^DESIGN\.md$|^docs/.+$|^\.agents/.+$|^\.github/claude/[^/]+\.mjs$|^\.github/workflows/(claude-build|claude-review|reading-gate)\.yml$|^tests/((api_review|reading_gate|t3_list)_test\.mjs|agents_plugin_test\.cjs)$'
             if [ -n "$files" ] && ! grep -qEv "$notes_re" <<< "$files"; then scope=notes
             elif [ -n "$files" ] && ! grep -qEv "$no_browser_re" <<< "$files"; then scope=no_browser; fi
           fi
@@ -210,7 +211,7 @@ jobs:
       - name: Run
         env:
           LRF_SHOTS: ${{ runner.temp }}/shots     # the pictures the checks take: a place that can be kept with the run
-          LEAN: ${{ github.ref != 'refs/heads/main' && '1' || '' }}   # off main: 1280 and 3440 only (AGENTS.md section 9)
+          LEAN: ${{ github.ref != 'refs/heads/main' && '1' || '' }}   # off main: 1280 and 3440 only, which keeps a pull request's run short
         run: sh tests/run.sh ${{ matrix.part }} 2>&1 | tee "$RUNNER_TEMP/part.log"   # kept outside the repository: the site serves every file at its root
       # A built-site part (site1 to site6, smoke2; not site2 or smoke1, which hold the sync checks) that fails is run once more, whole, and the second verdict stands
       # (owner's word, Dec 10 2026: one timing flake, #286, was turning whole runs red). Only those parts: the app's parts and node,
@@ -294,7 +295,7 @@ jobs:
           if [ "$PLAN" = success ] && [ "$MODE" = none ]; then echo "this branch has an open pull request: the run of the pull request says every check, if the pull request has no conflict with main (GitHub starts none while it has)"; exit 0; fi
           if [ "$PLAN" = success ] && [ "$SCOPE" = success ] && [ "$ANSWER" = notes ] && [ "$PART" = skipped ] && [ "$LINT" = skipped ]; then echo "scope: notes — only notes about the planner changed: parts and lint were skipped"; exit 0; fi
           if [ "$ANSWER" = no_browser ]; then
-            echo "scope: no_browser — only drawings, notes or review scripts changed: node and lint ran; browser, build and site parts were skipped"
+            echo "scope: no_browser — only drawings, notes, or what reads and guards a change was touched: node and lint ran; browser, build and site parts were skipped"
           else
             echo "scope: ${ANSWER:-unknown}"
             if [ -n "$NOTE" ]; then echo "$NOTE"; fi

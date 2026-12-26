@@ -103,9 +103,9 @@ which main runs.
 In a fast or full run, the job `scope` gives one of three answers from what changed since `main` (never on `main` itself,
 which always runs everything). When every changed file is a note about the planner (`README.md`, `AGENTS.md`, `CLAUDE.md`, or
 a `.md` file under `tests/`, `tools/`, `worker/`, `.github/`, `.agents/` or `.claude/`), the parts and lint are skipped and
-`Parts and lint` passes saying so (`notes`). When every changed file is one of those notes or `.github/claude/*.mjs`,
-`tests/api_review_test.mjs`, `tests/reading_gate_test.mjs`, `tests/t3_list_test.mjs`, `DESIGN.md` or anything under `docs/`,
-only the `node` part and lint run — skipping the browser, build and site parts — and `Parts and lint` passes only when both
+`Parts and lint` passes saying so (`notes`). When every changed file is one of those notes, `DESIGN.md`, anything under `docs/`
+or `.agents/`, `.github/claude/*.mjs`, the workflows `claude-build`, `claude-review` and `reading-gate`, or their tests
+(`api_review_test.mjs`, `reading_gate_test.mjs`, `t3_list_test.mjs`, `agents_plugin_test.cjs`), only the `node` part and lint run — skipping the browser, build and site parts — and `Parts and lint` passes only when both
 succeed (`no_browser`). Anything else, a rename out of or into that list, an empty change or a missing base runs everything
 (`full`). Rules files among those paths (including `.github/claude/*.mjs` and the rules `.md` files) still wait on
 `Reading gate` until a reading names the head SHA.
