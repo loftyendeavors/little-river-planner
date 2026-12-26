@@ -20,7 +20,6 @@
 
   const SVG_NS = 'http://www.w3.org/2000/svg';
   const MAX_CONTROLLER_MINUTES = 240;
-  const OFFLINE_STALE_SECONDS = 600;
   const READBACK_DELAY_MS = 4000;
   const PENDING_POLL_MS = 15000;
   const PENDING_TIMEOUT_MS = 120000;
@@ -64,7 +63,6 @@
   const book = () => (App.state && App.state.plan && App.state.plan.lrfNext && App.state.plan.lrfNext.waterFeed) || {};
   const planZones = () => W.values(book().zones);
   const allGardens = () => (App.state && App.state.plan && App.state.plan.gardens) || [];
-  const sameName = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
   const hwService = () => (root.LRFService && root.LRFService.service ? root.LRFService.service() : null);
   const hwServiceKey = () => (root.LRFService && root.LRFService.signIn ? root.LRFService.signIn() : '');
   const nowMs = () => Date.now();
@@ -452,19 +450,9 @@
   function buildLiveClock(c, ctx) {
     const ck = pendingClockKey(c.id);
     const rawZones = Array.isArray(c.zones) ? c.zones : [];
-    const waitingAll = Array.isArray(c.waiting)
-      ? c.waiting
-      : Array.isArray(ctx.status.waiting)
-        ? ctx.status.waiting.filter(w => String(w.controller) === String(c.id) || sameName(w.controllerName, c.name))
-        : [];
+    const waitingAll = H.waitingFor(ctx.status, c);
     const atSec = Number(c.at) || 0;
-    const offlineFlag = Boolean(
-      c.offline === true
-      || c.online === false
-      || c.offlineSince
-      || (ctx.status.now && atSec > 0 && ctx.status.now - atSec > OFFLINE_STALE_SECONDS)
-      || (atSec === 0 && rawZones.length === 0)
-    );
+    const offlineFlag = H.isOffline(ctx.status, c);
     const offlineSinceMs = c.offlineSince ? Number(c.offlineSince) * 1000 : (atSec > 0 ? atSec * 1000 : null);
     const clockRunsToday = hw.runs.filter(r => r && r.c === c.id && r.start && localDayKey(Date.parse(r.start)) === ctx.todayKey);
     const clockSuspend = c.suspendedUntil && c.suspendedUntil > ctx.nowSec

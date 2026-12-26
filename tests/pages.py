@@ -118,3 +118,16 @@ def save_menu(page):
         more(page, 'more-save')
     else:
         page.click('#dataBtn')
+
+
+def water(page, name):
+    """Water, open on one of its pages. Irrigation and Fertility, which hold the records, open from the foot of This week."""
+    page.wait_for_function("document.body.matches('.phone, .full-here') === matchMedia('(max-width: 700px)').matches")   # a moment behind a change of width
+    if page.evaluate("LRFApp.state.view") != 'water':
+        if on_phone(page):
+            page.click('#phoneBar [data-place="houses"]')
+        go(page, 'water')
+    tab = lambda word: page.locator('#waterView').get_by_role('button', name=word, exact=True).first
+    if not tab(name).is_visible():
+        tab('This week').click()
+    tab(name).click()

@@ -65,7 +65,7 @@ faults = {
          "'harvestEntries', 'waterFeed'];", "'harvestEntries'];",
          "the record survives a backup and a restore"),
         ("the Water page stays drawn when the part is off", "waterview.js",
-         "    if (!yes) document.getElementById('wfWrap')?.replaceChildren();", "",
+         "for (const id of ['wfWrap', 'waterWeek']) document.getElementById(id)?.replaceChildren();", "",
          "with Water and feed off the record's list is not shown"),
     ],
 }

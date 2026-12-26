@@ -6,6 +6,8 @@ from pathlib import Path
 import sys
 import threading
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import water
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *args):
@@ -23,7 +25,7 @@ try:
         page.goto(f'http://127.0.0.1:{server.server_port}/')
         page.wait_for_function('window.LRFApp?.state.ready')
         btn = lambda text: page.get_by_role('button', name=text, exact=True)
-        btn('Irrigation and soil readings').click()
+        water(page, 'Irrigation')
         page.get_by_label('Garden',exact=True).select_option(index=1)
         assert page.get_by_role('link',name='Open Hydrawise').get_attribute('href') == 'https://app.hydrawise.com/'
         def upload(payload):
@@ -130,7 +132,7 @@ try:
         west_page.goto(f'http://127.0.0.1:{server.server_port}/')
         west_page.wait_for_function('window.LRFApp?.state.ready')
         west_btn = lambda text: west_page.get_by_role('button', name=text, exact=True)
-        west_btn('Irrigation and soil readings').click()
+        water(west_page, 'Irrigation')
         west_page.get_by_label('Garden', exact=True).select_option(index=1)
         west_gid = west_page.get_by_label('Garden', exact=True).input_value()
         west_page.evaluate("""gid => {
@@ -207,7 +209,7 @@ try:
         health_page.on('pageerror', lambda e: errors.append(str(e)))
         health_page.goto(f'http://127.0.0.1:{server.server_port}/')
         health_page.wait_for_function('window.LRFApp?.state.ready')
-        health_page.get_by_role('button', name='Irrigation and soil readings', exact=True).click()
+        water(health_page, 'Irrigation')
         covered = health_page.evaluate("""() => {
             const g = LRFApp.state.plan.gardens.find(x => /tunnel|greenhouse|house|hoop/i.test(String(x.type || '')));
             const target = g || LRFApp.state.plan.gardens[0];
