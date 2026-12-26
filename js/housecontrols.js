@@ -303,6 +303,97 @@
     return out.sort((a, b) => b.at - a.at || rank[a.kind] - rank[b.kind]);
   }
 
+  const STAGES = { day: 'daysp', nite: 'nitsp', dif: 'difsp' };
+  const HOTTEST = 90;   // °F, the highest a set point goes: where setTo() in js/climateset.js stops too (MOST, which it keeps to itself), and the greenhouse service
+  const ALARMS = [20, 131], APART = 5;   // °F, as far as the page lets the two alarms go, and how near to each other
+  /**
+   * What has to move together for one thing to start at another temperature, as one change (#1372): nothing is sent, and nothing given is altered.
+   * settings: the service's, as at the head of this file. prog: { daysp, nitsp, difsp }. list: things(). house: its id, for the freeze floor.
+   * other: as clashes() takes it. id: a thing of the list, or 'alarm1l' or 'alarm1h'. stage: 'day' or 'nite'. wanted: °F.
+   * The controller keeps a set point for each stage, and one distance from it for each output, day and night alike. So:
+   *   vents or louvers by day   all three set points move, and every heat's distance by as much, so that heat stays where it was. The limits he set
+   *                             himself (steer.night, steer.day) are kept as set points, so they move by as much, and mean the temperatures they meant
+   *   heat by day               its own distance alone, and with it its night
+   *   either by night           the night's set point, and before dawn while the two are equal. Heat, vents and louvers go together, and the day stays.
+   *                             His own limits stay: no distance has moved, so they mean what they did
+   *   an alarm                  its own temperature
+   * No distance of a cooling output is moved, a fan's own number neither, and no vent step.
+   * -> { fields: { [key]: fields }, each as edit() in js/climateset.js takes it, and empty when nothing moves;
+   *      at: where the thing then starts, null for one that has no such temperature;
+   *      why: '' when it goes all the way, else the limit it stopped at, or why it is not moved;
+   *      stages: { day, nite, dif: { rungs: ladder(), clashes: clashes() } }, with the change made }
+   */
+  function moveStart({ settings, prog, list, house, other }, id, stage, wanted) {
+    const set = settings.set;
+    /* two vents are one thing: one that is off beside one that is not has no say in where the thing starts */
+    const seen = list.map(t => (isOff(t, set) ? t : { ...t, keys: t.keys.filter(k => set[k].mode !== 'OFF') }));
+    const thing = seen.find(t => t.id === id);
+    const alarm = id === 'alarm1l' || id === 'alarm1h';
+    const heats = seen.filter(t => t.kind === 'heat' && !isOff(t, set));
+
+    const change = by => {
+      if (!by) return {};
+      if (alarm) return { [id]: set[id] + by };
+      const points = names => Object.fromEntries(names.map(k => [k, prog[k] + by]));
+      if (stage === 'nite') return { prog1: points(prog.difsp === prog.nitsp ? ['nitsp', 'difsp'] : ['nitsp']) };
+      if (thing.kind === 'heat') return { [id]: { offset: set[id].offset - by } };
+      const out = { prog1: points(['daysp', 'nitsp', 'difsp']) };
+      for (const t of heats) out[t.id] = { offset: set[t.id].offset + by };
+      const own = ['night', 'day'].filter(k => set.steer && set.steer[k]);
+      if (own.length) out.steer = Object.fromEntries(own.map(k => [k, set.steer[k].map(v => v + by)]));
+      return out;
+    };
+    const made = ({ prog1, ...rest }) => ({
+      prog: { ...prog, ...prog1 },
+      set: { ...set, ...Object.fromEntries(Object.entries(rest).map(([k, f]) => [k, typeof f === 'object' ? { ...set[k], ...f } : f])) }
+    });
+    /* a heat that is on by hand goes back to Auto by itself: the freeze floor holds for it too */
+    const settled = s => ({ ...s, ...Object.fromEntries(HEAT.filter(k => s[k].mode === 'ON').map(k => [k, { ...s[k], mode: 'AUTO' }])) });
+    /** The limit a move would pass; empty when it may be made. */
+    const limit = by => {
+      const then = made(change(by));
+      if (alarm) {
+        if (id === 'alarm1l' ? then.set[id] < ALARMS[0] : then.set[id] > ALARMS[1]) return `The alarms go from ${ALARMS[0]} to ${ALARMS[1]}°F.`;
+        if (then.set.alarm1h - then.set.alarm1l < APART) return `The two alarms stay ${APART}° apart or more.`;
+      }
+      for (const t of heats) {
+        const under = then.set[t.id].offset;
+        if (under < 0) return `${t.name} would have to start over the set point, and the controller can’t do that.`;
+        if (under > OFFSET) return `${t.name} would have to start more than ${OFFSET}° under the set point, and the controller can’t do that.`;
+      }
+      if (Object.values(STAGES).some(k => then.prog[k] !== prog[k] && then.prog[k] > HOTTEST)) return `A set point goes no higher than ${HOTTEST}°F.`;
+      /* A vent or louver change can't break the order of Cool 1 to 4 on its own, because it moves none of their distances. An order that is
+       * broken already is met here: the greenhouse service then refuses every change to the house. */
+      const cool = COOL.filter(k => set[k].mode !== 'OFF'), early = cool.find((k, i) => i > 0 && then.set[k].offset < then.set[cool[i - 1]].offset);
+      if (early) return `${CODE[early]} is set to start before ${CODE[cool[cool.indexOf(early) - 1]]}, and they have to start in order. Mend that first.`;
+      return freezeAfter(house, settled(set), settled(then.set), prog, then.prog, settings);
+    };
+    const answer = (by, at, why) => {
+      const fields = change(by), then = made(fields);
+      const part = sp => ({ rungs: ladder({ list: seen, set: then.set, sp, other }), clashes: clashes(seen, then.set, sp, other) });
+      return { fields, at, why, stages: Object.fromEntries(Object.entries(STAGES).map(([k, field]) => [k, part(then.prog[field])])) };
+    };
+
+    if (!alarm) {
+      if (!thing) return answer(0, null, 'This house has nothing by that name to move.');
+      if (isOff(thing, set)) return answer(0, null, `${thing.name}: off, so there is no temperature to move.`);
+      if (stage !== 'day' && stage !== 'nite') return answer(0, null, 'Only the day’s and the night’s temperatures are moved here.');
+    }
+    const now = alarm ? set[id] : startsAt(thing, set, prog[STAGES[stage]]);
+    if (!alarm && thing.kind === 'cool' && thing.as !== 'louvers') return answer(0, now, `${thing.name}: not moved here. Only vents, louvers, heat and the alarms are.`);
+    if (!Number.isInteger(now)) return answer(0, null, 'Where it starts now could not be read.');   // the controller holds whole degrees
+    if (!Number.isFinite(wanted)) return answer(0, now, 'No temperature was given.');
+    /* from what was asked back toward where it stands, to the first that passes no limit */
+    let by = clamp(Math.round(wanted), 0, 200) - now, why = '';
+    while (by) {
+      const stop = limit(by);
+      if (!stop) break;
+      why = stop;
+      by -= Math.sign(by);
+    }
+    return answer(by, now + by, why);
+  }
+
   /* How a crop is steered by the air, on the planner's two levers (js/farmcore.js, the week's plan):
    *   lean   balance, -3 (leaf) to 3 (fruit): the day by the recipe's own step, inside the recipe's bounds. No step in the recipe, no lever.
    *   speed  the 24-hour average, -2 (slower) to 2 (faster): day and night together, SPEED °F a step, a starting value as it is there
@@ -448,6 +539,6 @@
     }
     return out === houses ? null : out;
   }
-  root.LRFHouseControls = { freeOutput, putThing, record, records, takeIn, CODE, COOL, FAST, FLOORS, GEAR, HEAT, LEAN, MOVES, OFFSET, OPENS, PACE, PORTS, STEP, VENT, WIDEST, aim, autoOf, clamp, clashes, closeUp, coldAfter, freezeAfter, heatFloor, isOff, ladder, limits, mayOff, mayPilot, moved, openFields, openUp, same, startFields, startsAt, steps, suggest, things, whole };
+  root.LRFHouseControls = { freeOutput, putThing, record, records, takeIn, CODE, COOL, FAST, FLOORS, GEAR, HEAT, LEAN, MOVES, OFFSET, OPENS, PACE, PORTS, STEP, VENT, WIDEST, aim, autoOf, clamp, clashes, closeUp, coldAfter, freezeAfter, heatFloor, isOff, ladder, limits, mayOff, mayPilot, moveStart, moved, openFields, openUp, same, startFields, startsAt, steps, suggest, things, whole };
   if (typeof module !== 'undefined') module.exports = root.LRFHouseControls;
 })(typeof window !== 'undefined' ? window : globalThis);
