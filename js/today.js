@@ -434,19 +434,19 @@
    * what the farm needs today first, then the coming weeks and the benches. What finds no room here stands on Rest of the farm.
    */
   function dayCards(m) {
-    const make = { houses: () => Cards.houses(), picking: () => Cards.picking(m), water: () => waterCard(m), soon: few => soonCard(m, few), benches: few => benchCard(m, few) }, chosen = m.live && !phone() ? Arrange.chosen() : null;
-    const has = m.live ? { houses: make.houses(), picking: make.picking(), water: make.water() } : {}, farm = chosen ? new Map(Farm.list(m.now).map(c => [c.id, c.el])) : new Map();
+    const make = { houses: () => Cards.houses(), night: few => Cards.night(few), picking: () => Cards.picking(m), water: () => waterCard(m), soon: few => soonCard(m, few), benches: few => benchCard(m, few) }, chosen = m.live && !phone() ? Arrange.chosen() : null;
+    const has = m.live ? { houses: make.houses(), night: make.night(), picking: make.picking(), water: make.water() } : {}, farm = chosen ? new Map(Farm.list(m.now).map(c => [c.id, c.el])) : new Map();
     const stands = id => id === 'soon' || id === 'benches' || !!has[id] || farm.has(id);
-    let ids = (chosen || (has.houses ? ['houses', 'picking', 'water', 'soon', 'benches'] : ['soon', 'picking', 'water', 'benches'])).filter(stands);
-    if (phone()) ids = ['houses', 'picking', 'water', 'soon'].filter(stands);
-    else ids = ids.slice(0, tablet() ? 1 : !chosen && ids[1] === 'water' ? 2 : Arrange.MOST);   // the tanks to fill are a long list and have the column to themselves
+    let ids = (chosen || (has.houses ? ['houses', 'night', 'picking', 'water', 'soon', 'benches'] : ['soon', 'picking', 'water', 'benches'])).filter(stands);
+    if (phone()) ids = ['houses', 'night', 'picking', 'water', 'soon'].filter(stands);
+    else ids = ids.slice(0, tablet() ? 1 : !chosen && (ids[1] === 'water' || (ids[1] === 'night' && innerHeight < 1000)) ? 2 : Arrange.MOST);   // the tanks to fill are a long list, and a night's chart is tall: each has the column to itself
     const few = innerHeight < 1000 && ids.length > 2;
-    return ids.map((id, i) => ({ id, el: has[id] || farm.get(id) || make[id](few && i > 0) }));
+    return ids.map((id, i) => ({ id, el: (!(few && id === 'night') && has[id]) || farm.get(id) || make[id](few && i > 0) }));
   }
-  const ICONS = { houses: 'houses', picking: 'harvest', water: 'ends', soon: 'today', benches: 'tray' }, NAMES = { houses: 'Houses', picking: 'Picking', water: 'Water', soon: 'Coming up', benches: 'Benches' };
+  const ICONS = { houses: 'houses', night: 'houses', picking: 'harvest', water: 'ends', soon: 'today', benches: 'tray' }, NAMES = { houses: 'Houses', night: 'Tonight', picking: 'Picking', water: 'Water', soon: 'Coming up', benches: 'Benches' };
   /** Every card there is something to show on today, wherever it stands: { id, name, title, icon, el }. high: the height one has, in points. */
   function everyCard(m, high) {
-    const farm = Farm.list(m.now, high), day = [['houses', Cards.houses()], ['picking', Cards.picking(m)], ['water', waterCard(m)], ['soon', soonCard(m, high ? high < 460 : innerHeight < 1000)]].filter(x => x[1]);
+    const farm = Farm.list(m.now, high), day = [['houses', Cards.houses()], ['night', Cards.night()], ['picking', Cards.picking(m)], ['water', waterCard(m)], ['soon', soonCard(m, high ? high < 460 : innerHeight < 1000)]].filter(x => x[1]);
     return [...day.map(([id, el]) => ({ id, el, name: NAMES[id], icon: ICONS[id], title: el.matches('.np-card') ? el.querySelector('h3').textContent : 'Tanks to fill and meters to mark' })), ...farm];
   }
   /** What stands on Rest of the farm: every card that is not on the day. */

@@ -142,8 +142,8 @@ def run(page):
     check("Record harvest is there on the whole week too", page.locator('#swWrap [data-act="harvest"]').is_visible())
     check("nothing runs off the side", js("return document.documentElement.scrollWidth <= innerWidth + 1;"))
 
-def service(asked):
-    """A stand-in greenhouse service: three houses, House B the furthest over the point where it opens. Keeps what was asked of it."""
+def service(asked, low=48):
+    """A stand-in greenhouse service: three houses, House B the furthest over the point where it opens, and a night as low as `low` to come. Keeps what was asked of it."""
     at = "2027-05-05T13:55:00Z"
     vent = {"mode": "5-STEP", "man": 0, "st": 12, "p1": 7, "p2": 15, "p3": 25, "p4": 50, "p5": 99}
     kept = {"h1": {"mode": "AUTO", "offset": 2}, "h2": {"mode": "AUTO", "offset": 4}, "vent3": vent, "vent4": vent, "alarm1l": 33, "alarm1h": 95, **{f"c{i}": {"mode": "OFF", "offset": 25} for i in range(1, 5)}}
@@ -152,7 +152,9 @@ def service(asked):
     def answer(route):
         path = route.request.url.split("/sync", 1)[1].split("?")[0]
         asked.append([route.request.method, path])
-        body = {"configured": True, "notices": [], "changes": False} if path.endswith("status") else now if path.endswith("now") else [] if path.endswith("hours") else {}
+        hours = [[f"2027-05-0{5 + i // 24}T{i % 24:02d}:00:00-04:00", low + (15 if 8 <= i % 24 < 20 else 0), 10, 10, 5, 6, 10, 60] for i in range(72)]
+        weather = {"source": "NWS", "madeAt": at, "readAt": at, "cols": ["t", "tempF", "dewF", "skyPct", "popPct", "windMph", "gustMph", "rh"], "hours": hours, "alerts": []}
+        body = {"configured": True, "notices": [], "changes": False} if path.endswith("status") else weather if path.endswith("weather") else now if path.endswith("now") else [] if path.endswith("hours") else {}
         route.fulfill(status=200, content_type="application/json", body=json.dumps(body))
     return answer
 
@@ -258,6 +260,18 @@ def arrange(page):
     check("the choice is there when the page is opened again", day() == there, [there, day()])
     js("localStorage.removeItem('lrf-next:today-cards');")
 
+def night(page):
+    """A night that freezes has a card of its own, with every house over the lowest outside; a milder one has none."""
+    card, seen = page.locator('[data-hook="today-night"]'), []
+    for low in (48, 20):
+        page.reload()
+        page.wait_for_function("window.LRFApp && LRFApp.state.ready")
+        page.route("**/sync/houses/**", service([], low))
+        page.evaluate("LRFApp.linkService = () => ({ base: location.origin + '/sync', key: 'made-up', v: 1 }); LRFApp.setFeature('climate', true); LRFApp.setView('map'); LRFApp.setView('sow');")
+        page.wait_for_timeout(1200)
+        seen.append(card.all_inner_texts())
+    check("a freezing night shows every house over the lowest outside, and a mild one is not shown", seen[0] == [] and len(seen[1]) == 1 and all(w in seen[1][0] for w in ("House A", "House B", "Glass GH", "20°")), seen)
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
     ctx = browser.new_context(viewport={"width": WIDTH, "height": 844}, is_mobile=PHONE, has_touch=PHONE, reduced_motion="reduce", timezone_id="America/New_York")
@@ -273,6 +287,7 @@ with sync_playwright() as pw:
         if not PHONE:
             screens(page)
             arrange(page)
+        night(page)
     except Exception as e: check("the check ran to its end", False, repr(e)[:500])
     check("no error on the page", not errors, errors[:4])
     browser.close()

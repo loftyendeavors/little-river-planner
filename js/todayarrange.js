@@ -8,7 +8,7 @@
   const UI = root.LRFUI, P = root.LRFParts;
   const { h } = UI;
   const KEY = 'lrf-next:today-cards', MOST = 3;
-  const IDS = ['houses', 'picking', 'water', 'soon', 'benches', 'seed', 'beds', 'finds'];
+  const IDS = ['houses', 'night', 'picking', 'water', 'soon', 'benches', 'seed', 'beds', 'finds'];
   let draft = null, held = null;   // the ids on the day while they are being arranged, and the one under the pointer
 
   /** The ids chosen for the day, in order, or null where nobody has chosen. */

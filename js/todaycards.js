@@ -57,6 +57,22 @@
       h('footer', h('p', need ? need.text : first.opens ? `By the forecast, it should open around ${clock(first.opens)}.` : first.says), P.key(`Open ${first.name}`, () => root.LRFClimateView.openAt(first.id))));
   }
 
+  /** A freezing night ahead: how far the house kept warmest goes down, each house over the cold outside, and when the heat is expected. few: beside other cards, with one house's row. */
+  function night(few) {
+    const got = root.LRFClimateView.forToday()?.night;
+    if (!got) return null;
+    const { hours, low, set, rise } = got, x = ms => (ms - set) / 36e5;
+    const sheets = [...got.houses].sort((a, b) => b.low - a.low), [warm] = sheets;
+    const under = Math.floor(low.v / 10) * 10 + 10, cold = hours.filter(o => o.out !== null && o.out < under), steps = [0, 20, 32, 50, 70].filter(v => v >= low.v - 6 && v <= Math.max(...warm.temps));
+    const points = temps => hours.map(({ ms }, i) => [x(ms), temps[i]]), cells = temps => hours.map(({ ms }, i) => [x(ms), temps[i] === null ? '' : deg(temps[i])]), out = hours.map(o => o.out);
+    const at = x(low.ms), first = sheets.filter(s => s.heat).sort((a, b) => a.heat - b.heat)[0], title = `${warm.name} ${warm.holds ? 'holds' : 'falls to'} ${deg(warm.low)}`;
+    return h('section.np-card.np-night', { 'aria-label': 'Tonight', dataset: { hook: 'today-night' } }, h('header', h('h3', { 'data-look': warm.holds ? null : 'hot' }, title), h('span', 'Tonight, estimated')),
+      P.land({ label: title, from: x(hours[0].ms) - 0.8, to: x(rise) + 0.8, low: Math.min(low.v, 26) - 8, tall: phone() || few ? 130 : 240, night: [0, x(rise)], sheets: [...sheets.map(s => ({ points: points(s.temps) })), { points: points(out) }], light: [{ x: at, kind: 'cold' }],
+        scale: steps.map(v => [v, `${v}°`]), pins: [{ x: Math.round(at), sheet: sheets.length, name: 'Outside', figure: deg(low.v), look: 'strong' }], places: hours.map(({ ms }) => [x(ms), clock(ms)]),
+        rows: [...sheets.map((s, i) => ({ sheet: i, name: s.name, cells: cells(s.temps) })).slice(0, few ? 1 : undefined), { sheet: sheets.length, name: 'Outside', cells: cells(out) }] }),
+      h('footer', h('p', h('b', `Heat from about ${clock(first.heat)}`), h('small', cold.length > 1 ? `Under ${under}° outside, ${clock(cold[0].ms)} to ${clock(cold[cold.length - 1].ms)}` : '')), P.key(`Open ${first.name}`, () => root.LRFClimateView.openAt(first.id))));
+  }
+
   // ── picking ──
   const leftOf = r => Math.max(0, r.want - r.got);
   /** This week's picking by crop: { name, cropId, unit, group, want, got }, first what is worth the most of what is left. Tray crops are cut to orders, not recorded here. */
@@ -79,5 +95,5 @@
         h('span', any ? `${said(r.got, r)} of ` : '', `${said(r.want, r)} ${F.unitWord(r.unit === 'lb' ? r.want : Math.round(r.want), r.unit, r.group)}`)))),
       h('footer', h('p', rows.length > most ? `${crops(rows.length - most)} more` : ''), phone() ? null : P.key('Open the forecast', () => App.setView('harvest'))));
   }
-  root.LRFTodayCards = { houses, picking };
+  root.LRFTodayCards = { houses, night, picking };
 })(window);
