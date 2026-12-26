@@ -463,10 +463,18 @@
   }
   function goNurseryPrint(id) {
     if (!root.LRFTraysView) return;
+    if (phone()) {   // This week has no Print on a phone: the press prints
+      root.LRFSowView.openPage('trays');
+      const days = root.LRFTrayMapView.daysShown();
+      if (id === 'nuPrintList') root.LRFCrewSheet.printBench();
+      else if (days.length) root.LRFTrayMapView.printDays(days);
+      else UI.toast('No trays to sow in the week on screen.');
+      return;
+    }
     root.LRFTraysView.open('week');
     root.LRFNurseryWeek.showPrint();
-    const key = document.getElementById(id);
-    (key.disabled ? document.getElementById('nuPrintList') : key).focus({ preventScroll: true });
+    const found = document.getElementById(id), key = found && found.disabled ? document.getElementById('nuPrintList') : found;
+    if (key) key.focus({ preventScroll: true });
   }
   function goTasksPrint() {
     if (App.state.view !== 'sow') App.setView('sow');
@@ -708,7 +716,7 @@
 
   const phone = () => document.body.classList.contains('phone');
   const here = id => String(id).startsWith('tasks:') ||
-    ['view:sow', 'view:climate', 'view:water', 'view:orders', 'action:record-harvest'].includes(id);
+    ['view:sow', 'view:trays', 'view:climate', 'view:water', 'view:orders', 'action:record-harvest', 'action:print-week-list', 'action:print-sowing-report'].includes(id);
   /** Go to a thing, from a phone too: what stands only on a page made for a computer opens in the full planner. */
   function jump(t) {
     root.LRFPhoneBar.close();
