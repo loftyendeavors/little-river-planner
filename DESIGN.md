@@ -42,15 +42,19 @@ Drawings and the owner's words: `docs/design/parts` and `docs/design/round-4/FAM
 
 | Color | Says |
 |---|---|
-| Solid dark green | The one thing to do on this screen, and the page you are on in the bar. One key a screen: the same act said again elsewhere is pale green with green words. A second choice is tinted, with no outline. An outline means a value that can be changed |
+| Solid dark green | The one thing to do, one key to a card, and the page you are on in the bar. The same act said again elsewhere is pale green with green words. A second choice is tinted, with no outline. An outline means a value that can be changed |
 | Green, four steps | Growing, planned, done, good. Stronger is more |
-| Orange red | Needs you now. One solid orange shape a page at most, the rest words. Never a past bar, never today's mark, never a crop |
+| Green, ochre, pink | A kind of crop: vegetables, microgreens, flowers |
+| Orange red | Needs you now. One solid orange shape to a card, or to a line in a list, the rest words. Never a past bar, never today's mark, never a crop |
 | Amber | Watch it: between good and late |
 | Blue | Water; vents and fans cooling a house |
 | Soft peach, pale salmon | More than wanted; none |
 | Each crop's own color | On the Timeline only |
 
 A tick means done and nothing else. Past is quiet, today is strong, what is to come is paler still.
+
+**Light and land** are drawn where they say something, never as decoration. Light says hot, cold or night. Height lines say where the ground rises. A figure says it too, so nobody
+has to read a color.
 
 **The bar.** One line, 56 high, the same over every page. Six words: Today, Plan, Nursery, Houses & Fields, Harvest, Crops. The word you are on opens into a pale
 tray with its pages beside it, and the page on screen is green; a word with one page is green itself. A part of the farm that is switched off takes its page, or its
@@ -60,11 +64,20 @@ At the right stand Find, Loose ends while something needs you, Undo, Redo while 
 word until the page is beside it. Below 1400 a whole thing leaves: the year, the words beside Find and Undo, then the rest in the order `fitHeader` gives (`js/main.js`).
 Nothing wraps, and no letter shrinks.
 
+**A card gives one answer first:** the answer, one picture, one row of figures, three totals at most, one key. A figure that hardly changes from day to day becomes a total. The rest
+is one press away.
+
+- **Three sizes of letters to a card:** 30 for the answer, 20 for a name or a figure, 15 for all the rest, and 13 in a chart. The other steps belong to the page: its lists, its bar and
+  the one figure it may lead with.
+- **Everything starts on one left edge,** and gray words stand under the figure they explain.
+- **A photo earns its size:** small beside a name (square, 40 or 48, with a small corner), round in a chart, on a bed or on a bar, large where the grower judges by it, like a leaf.
+
 **The page.** Title at 30, its pages as tabs beside it, its keys at the right edge. Under Houses & Fields the row of houses stands over it. Then cards on a grid of
 12: a card is as tall as what it holds, its key follows the words by 24, and spare room gathers once, at the foot of the page. A list you work from has no large job:
-every line at one size, grouped by what is done together. The chosen row is pale green, one row, never a group. A photo is square with a small corner, 40 or 48, and
-round only on a bed or a bar. What changes is printed; the same figure ten times in a row is one figure and a shape. A thing stands in one place on a page. No job needs a
+every line at one size, grouped by what is done together. The chosen row is pale green, one row, never a group. A thing stands in one place on a page. No job needs a
 swipe, a hold or a drag. A slide to send only for the large climate and water changes.
+
+**Before a page is shown to the owner** it is held to these rules at full size, on a laptop and a phone, with the farm's own figures where there are any, beside the page it replaces.
 
 **Charts.** What rises and falls along one line and helps decide something is drawn as hills, by one part (`LRFParts.land`, `js/landchart.js`): a night, a week, a season, a
 field. Where many things are compared at once, rows, bars and cells stay: the Timeline, the Forecast's crops, open beds, trays.
