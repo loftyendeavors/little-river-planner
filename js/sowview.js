@@ -102,12 +102,13 @@
       if (r.b.active === false || r.g.active === false || !E.validDate(planned)) continue;
       const w = eng.sowingAsOf(p, now), kind = r.rack ? 'live' : s.kind !== 'sow' ? 'direct' : r.tw ? 'rockwool' : 'plugs', iso = E.d2s(planned);
       // a batch is known by its first planting, so the line keeps its name when recording it changes the batch's own dates
-      const key = kind === 'live' ? 'live:' + p.id : kind === 'direct' ? ['direct', s.key, iso, r.g.id].join('|') : w ? 'batch:' + (w.memberIds || [p.id])[0] + '|' + iso : 'own:' + p.id;
+      const key = kind === 'live' ? 'live:' + p.id : kind === 'direct' ? ['direct', s.key, iso, r.g.id].join('|') : w ? 'batch:' + (w.line || (w.memberIds || [p.id])[0]) + '|' + iso : 'own:' + p.id;
       let line = lines.get(key);
       if (!line) {
         lines.set(key, line = { key, kind, date: iso, week: T.monday(iso), crop: r.c, variety: s.variety, unit: s.unit, stockUnit: s.stockUnit, stockKey: s.key, members: [], amount: 0, openAmount: 0, doneAmount: 0, skippedAmount: 0, openCells: 0, estimate: 0,
           batch: w ? (w.batch || w) : null, garden: r.g, field: r.field, demand: p.liveTray ? demand.get(p.liveTray.planId) : null });
       }
+      if (w && !eng.skippedStart(p, r) && line.members.every(m => eng.skippedStart(m.p, m.r))) line.batch = w.batch || w;   // the trays are those of what is sown
       line.members.push({ p, s, r });
       line.amount = round6(line.amount + s.amount);
     }
@@ -1342,7 +1343,10 @@
   function skipTask(t) {
     ui.open = null;
     ui.adjust = null;
-    if (App.skipWork(t.items(), App.today())) UI.toast(`${t.title} skipped · the plan is unchanged`, { label: 'Undo', run: App.undo });
+    const items = t.items();
+    if (!App.skipWork(items, App.today())) return;
+    const eng = App.state.engine, start = items.length && items.every(i => eng.skippedStart(eng.planting(i.id)));   // nothing was sown (#1361)
+    UI.toast(`${t.title} skipped · ${start ? 'its seed, trays and later jobs come off the lists; its bed and harvest stay in the plan' : 'the plan is unchanged'}`, { label: 'Undo', run: App.undo });
   }
   const calm = () => !!(root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches);
   /** A tick: at once when the task is not late, with the row struck through and folded away first; a late task is asked its day. */

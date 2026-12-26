@@ -1103,11 +1103,21 @@
       if (parts.some(x => x.error)) return [[key, members, whole]];
       return [[key, open, parts[0]], [JSON.stringify([...JSON.parse(key), [APART, DAY_PAST]]), done, parts[1]]];
     }
+    /**
+     * Skipped at its start: the sowing, or the planting of what is sown or set in place, and nothing recorded since. Nothing was started,
+     * so it takes no seed, no tray and no bench, and has no later jobs (#1361). Its place in the ground and its harvest stay in the plan.
+     */
+    function skippedStart(p, r) {
+      const skip = p && p.tasks && p.tasks.skip;
+      if (!skip || typeof skip !== 'object' || p.established === true) return false;
+      r = r || calc(p);
+      return !!r && isIsoDay(skip[r.rack || r.plannedSow ? 'sow' : 'field']) && !DONE_KINDS.some(k => k !== 'amend' && doneOf(p, k));
+    }
     let sowBuilt = null, sowBuiltAsOf = null;
     /** Every sowing batch and each planting's share of one. `asOf` is a later day to lay the kept sets out for (sowingAsOf). */
     function sowBuild(asOf = '') {
-      const groups = new Map(), plans = new Map(), batches = [];
-      for (const p of S.plantings || []) {
+      const groups = new Map(), plans = new Map(), batches = [], skipped = new Map(), place = new Map();
+      for (const [i, p] of (S.plantings || []).entries()) {
         const r = baseOf(p);
         if (!r || r.b.active === false || r.g.active === false) continue;
         // a planting marked failed before it was sown is sown with nobody: it takes no cells or trays of a lot it would have shared
@@ -1117,14 +1127,23 @@
         // sowings planned for different days stay apart even when their recorded dates happen to meet
         // Separate benches need separate trays, even if neither batch has a hardening date.
         const groupKey = JSON.stringify([key, opts.plannedSowDate, ...(raisedOutside(r) ? ['outside'] : [])]);
+        place.set(p, i);
+        // one skipped is sown with nobody either; Tasks still lists it on the line it was part of
+        if (skippedStart(p, r)) { plans.set(p, sowSingle(p, r)); skipped.set(groupKey, [...(skipped.get(groupKey) || []), p]); continue; }
         if (!groups.has(groupKey)) groups.set(groupKey, []);
         groups.get(groupKey).push({ p, r, opts });
       }
       const keptIn = new Set((S.plantings || []).map(recordedTraySlot).filter(s => s && s.keep).map(s => s.group));
-      const lines = [...groups].flatMap(([key, members]) => apartWhereSown(key, members, keptIn)), lastSown = new Map();
+      const lines = [...groups].flatMap(([key, members]) => apartWhereSown(key, members, keptIn)), lastSown = new Map(), lineId = new Map();
       for (const [, members, { plan }] of lines) for (const { p } of members) {
         const d = plan && doneOf(p, 'sow'), scope = d && sowScope(plan, members);
         if (d && !(lastSown.get(scope) >= d)) lastSown.set(scope, d);
+      }
+      for (const [key, left] of skipped) {
+        const mates = lines.filter(([id]) => id === key || lineOf({ id }) === key).sort((x, y) => x[1].some(m => doneOf(m.p, 'sow')) - y[1].some(m => doneOf(m.p, 'sow')))[0];
+        const all = [...left, ...(mates ? mates[1].map(m => m.p) : [])].sort((x, y) => place.get(x) - place.get(y));
+        for (const p of all) lineId.set(p, all[0].id);
+        for (const p of left) plans.set(p, { ...plans.get(p), line: all[0].id });
       }
       // options.sowingDay: the one day a sowing is being recorded for, whatever today is
       const passed = (plan, members, day) => (options.sowingDay ? [options.sowingDay] : [todayOpt, asOf, lastSown.get(sowScope(plan, members))]).some(d => d && d > day);
@@ -1135,7 +1154,7 @@
         const batch = { ...result.plan, ...defaultRowSpan(result.plan) };
         for (const item of members) {
           const allocation = result.members.find(x => x.id === item.p.id);
-          plans.set(item.p, { ...batch, ...allocation, batchId: key, batch, memberIds, shared, allocation: shared, targetPlants: allocation.plants, extraCells: Math.max(0, allocation.cells - allocation.minimumCells) });
+          plans.set(item.p, { ...batch, ...allocation, batchId: key, batch, memberIds, ...(lineId.has(item.p) ? { line: lineId.get(item.p) } : {}), shared, allocation: shared, targetPlants: allocation.plants, extraCells: Math.max(0, allocation.cells - allocation.minimumCells) });
         }
         batches.push({ id: key, plan: batch, memberIds, members: members.map(x => ({ p: x.p, r: x.r })), off: offDay(members) });
       }
@@ -2527,7 +2546,7 @@
       const items = [];
       for (const p of S.plantings) {
         const r = calc(p);
-        if (!r || r.b.active === false || r.g.active === false) continue;
+        if (!r || r.b.active === false || r.g.active === false || skippedStart(p, r)) continue;
         const propEnd = propEndOf(p, r);
         if (r.rack && r.c.micro && r.b.liveTrayPool) { const to = addDays(occupancyThrough(p, r), 1); if (to > r.field) items.push({ p, r, kind: 'live', from: r.field, to, n: r.len, eq: r.len }); }
         if (r.sow && r.cells && r.sow < propEnd) items.push({ p, r, kind: 'prop', from: r.sow, to: propEnd });
@@ -3232,7 +3251,7 @@
       heatedTraySpaces, benchRoom, coolRules, benchList, benchItems, benchDay, traysOn, liveSow, hardenDays: nsHarden, hardenOverride, raisedOutside, cratesOnBenches, carrierSize, potsPerCarrier, propOf, potUpDate, pottedFrom, hardenStart, potUpPlanned, hardenPlanned, outPlanned: plannedOutDate,
       yieldOf, statedFor, perSaid, unitOf, priceOf, pickedOn, sellRule, sellVRule, harvestFor, thingsOf, soldOf, grownFor, givenOf, WEIGHED, COUNTED, PATTERNS, nominalDays, fieldPlantingWindow, gWindow, fieldSeasonFor, isStandingCrop,
       aheadOf, standAge, standYear, youngFor, pickedFrom, pickingOn, pickWindows,
-      sowingBatches, sowingOn, shareTrays, sowingAsOf, engineForSowingOn, traySlotFor, keepTraySlots, base: baseOf,
+      sowingBatches, sowingOn, skippedStart, shareTrays, sowingAsOf, engineForSowingOn, traySlotFor, keepTraySlots, base: baseOf,
       plantingsIn, planting: id => plantingById.get(id),
       effective, ENVS, envOf, timingFor, pinned, startRule, startFixed, startHint, STARTS, START_LESS, calc, evaluate, warnings, dateWarnings, cropsAt, bedStatus, nextPlanting, roomFor, overlap, fit,
       footprint, overflow, unbounded, holders, conflicts,

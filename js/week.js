@@ -22,7 +22,8 @@
  * A job put off on purpose is a change to the plan, not a record. Sowing, hardening off and planting are tied to the
  * day the planting goes out, so putting one off moves the planting, and every job after it, by as many days. Potting
  * up and moving out push nothing, so only the day they are listed on changes. A skipped job is left out of the list
- * and nothing else changes. What was put off, skipped or noted is kept on the planting, under `tasks`.
+ * and nothing else changes, unless it is the sowing itself (or the planting of what is sown in place): then nothing was
+ * started, and its seed, trays, bench room and later jobs go with it until it is put back (#1361). What was put off, skipped or noted is kept on the planting, under `tasks`.
  *
  * Potting up comes before hardening off (before planting out, where there is no hardening or it is skipped): it is not
  * put off past that day, and hardening and planting are not brought forward to before a potting up put off (#782).
@@ -624,9 +625,10 @@
     for (const p of plan.plantings || []) {
       const r = engine.calc(p);
       if (!r || r.rack || r.b.active === false || r.g.active === false || !SL.onTasks(engine, p, year, r)) continue;   // the year's own, and its season's (js/seedlib.js)
-      const s = SL.sowing(engine, p), vkey = s ? s.key : 'c:' + p.cropId;
+      const s = SL.sowing(engine, p), vkey = s ? s.key : 'c:' + p.cropId, notStarted = !!engine.skippedStart && engine.skippedStart(p, r);
       for (const st of steps(engine, p)) {
         if (st.kind === 'sow') continue;
+        if (notStarted && !st.skipped) continue;   // nothing was sown to do it with; its own panel can still record that it was (#1361)
         const seedInGround = st.kind === 'field' && st.seed && (s.unit === 'seeds' || s.unit === 'g');
         if (seedInGround) continue;
         const section = st.kind === 'field' ? 'plant' : st.kind;
