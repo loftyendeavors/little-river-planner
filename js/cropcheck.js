@@ -17,7 +17,7 @@
 
   /**
    * One press for the part nobody needs to think about: every figure that can go onto the list with nothing changing. What it
-   * would do is worked out first and said, and it is done only if he agrees; whatever would move a date, a yield, the season's
+   * would do is worked out first and said, and it is done only if the grower agrees; whatever would move a date, a yield, the season's
    * worth or the ground is left exactly as it is, for the window that shows what differs.
    */
   async function tidy(button) {

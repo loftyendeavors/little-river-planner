@@ -171,7 +171,7 @@
       }
       return n + rows(after).filter(line => line.open.some(m => !seen.has(m.p.id))).length;
     }
-    /** `options.shown`: whoever called has shown what the step does, worth and ground booked twice included, and he agreed. */
+    /** `options.shown`: whoever called has shown what the step does, worth and ground booked twice included, and the grower agreed. */
     async function assume(label, ops, options = {}) {
       const basePlan = state.plan;
       const plan = withOps(basePlan, ops, 'do');
@@ -310,7 +310,7 @@
       return ops ? assume(label, ops, kind === 'crops' && val ? keptOwn(id, list, val, label, ops) : {}) : Promise.resolve(false);
     }
     /**
-     * His own days typed for a crop do not reach a planting whose variety has days of its own there (its row on the list, or the
+     * The grower's own days typed for a crop do not reach a planting whose variety has days of its own there (its row on the list, or the
      * supplier's figure), nor one that carries its own. The answer says so, and offers to set those varieties to the same days, as
      * a step of its own with its own Undo, and to see the plantings that differ from the list (L3). { more, offers }, or {}.
      */
@@ -344,7 +344,7 @@
       const n = rows.length;
       const offers = [];
       const see = root.LRFCropCheck ? { label: 'See the plantings', run: () => root.LRFCropCheck.open() } : null;
-      // the varieties' days are a step of their own: what it moves is shown first (`ask`), and its answer still offers the plantings (Codex on #93)
+      // the varieties' days are a step of their own: what it moves is shown first (`ask`), and its answer still offers the plantings
       if (n) {
         offers.push({
           label: `Set its ${n === 1 ? 'variety' : `${n} varieties`} too`,
@@ -376,7 +376,7 @@
      * Clearing a yield or replacing one cleared by an older device also clears its rows or spacing.
      */
     function yieldOps(kind, id, env, value, how) {
-      if (kind !== 'crops') how = undefined;   // only a crop's own figure says rows or a spacing: a variety's is as it was (Codex on #92)
+      if (kind !== 'crops') how = undefined;   // only a crop's own figure says rows or a spacing: a variety's is as it was
       const list = Array.isArray(env) ? env : [env];
       const none = value == null || value === '' || !(+value >= 0);
       const whole = v => Number.isSafeInteger(v) && v >= 1 ? v : null;
@@ -430,7 +430,7 @@
     }
     /**
      * A crop turned back to the way it was picked before: its yields as they stood then, where a switch still on the undo list made the
-     * ones of today from them. So a yield he typed that is the same as the default is his again, and a default is the default. Null
+     * ones of today from them. So a typed yield that is the same as the default is the grower's again, and a default is the default. Null
      * where there was no such switch, or where a figure or a planting of the crop has changed since: the yields are then worked out.
      */
     function yieldsBefore(eng, cropId, was, now) {
@@ -496,7 +496,7 @@
         // A tick or a typed price was confirmed in the unit the crop was then sold by. With another unit it is to be looked at again:
         // the figures stay as typed, and the confirmation comes off in the same step (`looked: 0` while a typed price stands).
         if ('unit' in change && before && before.unit.value !== (record.unit || before.unit.fallback)) unconfirmPrice(record);
-        // `looked`: a price he typed is confirmed for the year; one he takes away is to be confirmed again
+        // `looked`: a price the grower typed is confirmed for the year; one taken away is to be confirmed again
         if ('looked' in change) {
           if (change.looked) record.looked = planYear();
           else delete record.looked;
@@ -701,7 +701,7 @@
       if ('before' in change && change.before != null) {
         // first picked before the crop's days to harvest (E2c part 2): never before a planting it comes from is in its bed, so that
         // the number means the same in every bed
-        // only the plantings that give it, as soldOf gives them: one grown for the crop alone, or for another thing, is not (Codex on #83)
+        // only the plantings that give it, as soldOf gives them: one grown for the crop alone, or for another thing, is not
         // a `gives` that names no thing in force (taken away, or not counted yet) is nothing said, as soldOf reads it: both, by shares
         // (#84: eng.grownFor, the one reading soldOf and standYear make too)
         const gives = r => { const g = eng.grownFor(r.planting); return t.from !== 'bed' || (g !== 'first' && (!g || g === t.id)); };

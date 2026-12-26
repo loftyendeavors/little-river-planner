@@ -1,6 +1,6 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* The houses, drawn flat: vector drawings at one fixed three-quarter angle, moved from the owner's Houses page as they were (#505; his
- * word, Dec 15, 2026: "keep the scene flat I like it a lot"). No WebGL and no library. Each house is generated from its record's plan
+/* The houses, drawn flat: vector drawings at one fixed three-quarter angle. No WebGL and no
+ * library. Each house is generated from its record's plan
  * in feet (x east, y up, z south) and projected once, as seen from the south-east. After that the browser only moves, scales and fades
  * finished layers. Nothing runs at rest: the page's loop calls frame() while something moves, and the few ambient motions (a fan, a
  * heater, snow) are stepped CSS, in js/climatecss.js.
