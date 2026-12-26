@@ -56,13 +56,13 @@
       if (this.free.length < this.most) this.free.push(c);
     }
     /** Make n of them and show each once where nobody looks, so that their first use costs nothing. */
-    async ready(n, apart) {
+    async ready(n) {
       const corner = h('div.np-ahead', { 'aria-hidden': 'true' });
       document.body.append(corner);
       for (let i = 0; i < n; i += 10) {
         const few = Array.from({ length: 10 }, () => document.createElement('canvas'));
         for (const c of few) {
-          if (apart) {
+          if (root.OffscreenCanvas) {
             const o = new OffscreenCanvas(8, 8), g = o.getContext('2d');
             g.fillStyle = Draw.C.pick;
             g.fillRect(0, 0, 8, 8);
@@ -616,7 +616,7 @@
     ready() {
       const s = this.home().s;
       for (const [id, G] of this.gardens) this.studio.ask(`ready ${id}`, { spec: G.spec, S: s, dpr: this.dpr }, 8, (picture, box) => G.pair.warm(picture, box));
-      return SMALL.ready(120, this.studio.apart);
+      return SMALL.ready(120);
     }
     /** A garden's name, always over it, and its count where there is room before the next name on its line. */
     name(s) {

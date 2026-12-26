@@ -98,6 +98,8 @@
     return 'local("Instrument Sans")';
   }
 
+  const SOON = 1500;   // how long the first picture waits for the thread
+
   class Studio {
     constructor() {
       this.jobs = new Map();
@@ -112,32 +114,42 @@
       Draw.wear(colors);
       Draw.photos(key => this.here[key]);
       this.paint = make(Draw);
-      try {
-        const source = `const draw = (${Draw.make})(), paint = (${make})(draw);\n(${thread})(draw, paint);`;
-        const worker = new Worker(URL.createObjectURL(new Blob([source], { type: 'text/javascript' })));
-        await new Promise((ready, no) => {
-          root.setTimeout(() => no(new Error('the painter did not start')), 8000);
-          worker.onerror = e => no(new Error(e.message || 'no painter'));
-          worker.onmessage = e => (e.data.said === 'ready' ? ready() : no(new Error(e.data.why)));
-          worker.postMessage({ take: 'start', colors, font: fontSource() });
-        });
-        worker.onerror = null;
-        worker.onmessage = e => this.hears(e.data);
-        this.worker = worker;
-        this.apart = true;
-      } catch (error) {
+      const started = this.start(colors).catch(error => {
         this.why = String(error.message || error);
+      });
+      await Promise.race([started, new Promise(done => root.setTimeout(done, SOON))]);
+    }
+    /** The thread. One that comes late (a slow line, the first time) is taken up when it is there; till then the page paints. */
+    async start(colors) {
+      const source = `const draw = (${root.LRFMapDraw.make})(), paint = (${make})(draw);\n(${thread})(draw, paint);`;
+      const worker = new Worker(URL.createObjectURL(new Blob([source], { type: 'text/javascript' })));
+      await new Promise((ready, no) => {
+        worker.onerror = e => no(new Error(e.message || 'no painter'));
+        worker.onmessage = e => (e.data.said === 'ready' ? ready() : no(new Error(e.data.why)));
+        worker.postMessage({ take: 'start', colors, font: fontSource() });
+      });
+      worker.onerror = null;
+      worker.onmessage = e => this.hears(e.data);
+      this.worker = worker;
+      const sent = new Map(), missing = () => [...this.has].filter(([key, blob]) => sent.get(key) !== blob);
+      for (let list = missing(); list.length; list = missing()) {
+        for (const [key, blob] of list) sent.set(key, blob);
+        await this.send(list);
       }
+      this.apart = true;
+    }
+    send(list) {
+      return new Promise(done => {
+        this.gotPhotos = done;
+        this.worker.postMessage({ take: 'photos', list });
+      });
     }
     async photos(map) {
       const list = [...map].filter(([key, blob]) => this.has.get(key) !== blob);
       if (!list.length) return false;
       for (const [key, blob] of list) this.has.set(key, blob);
       if (this.apart) {
-        await new Promise(done => {
-          this.gotPhotos = done;
-          this.worker.postMessage({ take: 'photos', list });
-        });
+        await this.send(list);
         return true;
       }
       await Promise.all(list.map(async ([key, blob]) => {
@@ -169,8 +181,8 @@
       }
       const rest = root.requestIdleCallback || (act => root.setTimeout(act, 8));
       rest(() => {
-        const { c, box, pieces } = this.paint.garden(first.job);
-        this.hears({ said: 'picture', picture: c, box, pieces });
+        const { c, box, pieces } = this.paint.garden(first.job), flat = p => (p.transferToImageBitmap ? p.transferToImageBitmap() : p);
+        this.hears({ said: 'picture', picture: flat(c), box, pieces: pieces && pieces.map(p => ({ ...p, c: flat(p.c) })) });
       }, { timeout: 200 });
     }
     hears(m) {
