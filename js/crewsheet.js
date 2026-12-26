@@ -206,6 +206,9 @@
       rest.length ? h('section.crew-page.crew-page2', h('header.crew-top', h('h1', `${farm} · ${UI.dayLong(date)}`), h('p', 'the list, continued')), jobTable(rest, cut), also) : null);
   }
 
+  /** Was what is planted out raised on a bench? Bulbs, canes and bought-in plants never stood on one. */
+  const fromBench = j => j.members.some(m => m.r.plannedSow && m.r.sowing);
+
   /** The bench sheet for the week of a day: what stands on the benches, then what is sown and what leaves, by day, today marked. */
   function benchSheet(date = App.state.date) {
     const T = root.LRFWeek, monday = T ? T.monday(E.d2s(date)) : E.d2s(date), today = App.today ? App.today() : E.d2s(new Date());
@@ -219,12 +222,12 @@
       return h('div.crew-stand', h('h3', title), h('ul', [...byCrop].sort((a, b) => b[1] - a[1]).map(([k, n]) => h('li', h('span', k), h('b', `${num(n, 1)} tray${n === 1 ? '' : 's'}`)))));
     };
     const Tasks = root.LRFSowView, sow = [], out = [];
-    // a sowing's trays in ink, its own rows black, as on the week's sheet and the sowing report (js/traymapview.js)
+    // a sowing's trays in ink, its own rows black, as on the week's sheet (js/traymapview.js)
     const trayInk = r => (r.key && root.LRFTrayMapView ? root.LRFTrayMapView.lineTrays(r.key, { print: true }) : null);
     if (Tasks) {
       for (const l of Tasks.figures().list) if (l.kind !== 'direct' && days.includes(l.date) && !l.skipped && l.state !== 'done' && Tasks.seen(l)) sow.push({ date: l.date, key: l.key, what: l.name ? `${l.name}${l.sub ? ` · ${l.sub}` : ''}` : '', amount: Tasks.handling(l) });
       for (const j of Tasks.jobs()) if (days.includes(j.date) && !j.skipped && !j.passed && j.state !== 'done' && Tasks.seen(j) && (j.section === 'plant' || j.section === 'harden' || j.section === 'potup')) {
-        if (j.section === 'plant' && !j.members.some(m => m.r.plannedSow && m.r.sowing)) continue;   // bulbs, canes and bought-in plants never stood on a bench
+        if (j.section === 'plant' && !fromBench(j)) continue;
         const where = j.section === 'plant' && j.garden ? `to ${j.garden.name}` : j.section === 'harden' ? 'harden off' : 'pot up';
         out.push({ date: j.date, what: `${j.name}${j.sub ? ` · ${j.sub}` : ''}`, amount: [Tasks.handling(j, true), where].filter(Boolean).join(' · ') });
       }
@@ -263,5 +266,5 @@
     show();
   }
 
-  root.LRFCrewSheet = { init, fieldWork, mapSheet, benchSheet, printMap, printBench, FIRST_PAGE };
+  root.LRFCrewSheet = { init, fieldWork, mapSheet, benchSheet, fromBench, printMap, printBench, FIRST_PAGE };
 })(window);
