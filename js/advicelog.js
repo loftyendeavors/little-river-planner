@@ -12,16 +12,16 @@
  *   links    each of the four links of the house that said something that day: its status word               each taken whole
  * Beside its days a week keeps what the farm walk led to (#451), each part with its own time (js/merge.js, joinByTime):
  *   read     how the house read when the advice was worked out: the walk, how many plants, the score       the later stands
- *   call     the owner's own call for the week, made before the advice is shown                            the earlier stands
+ *   call     the grower's own call for the week, made before the advice is shown                           the earlier stands
  *   intent   the week's plan: its one move (id, lever, crop, dir; null for a week with none), and the state it
  *            leaves for the next week. A week kept before #1011 has a lean, a lever and a pace instead      the later stands
- *   changes  each figure: what was proposed, and apart from it what he answered and for which figure       the later of each
+ *   changes  each figure: what was proposed, and apart from it what was answered and for which figure      the later of each
  *   houses   each set point as Houses holds it, read back                                                  the later stands
  * The whole farm's water for a week is one decision, so it is one record of its own, under FARM ("farm|2027-W26"):
  *   approval the zones with their figures, the forecast they were sized on, and what stood before, for Undo  taken whole, the later stands
  * A yes to a one-off between Mondays is a change of the zone's own garden: "water|one-off|<zone>|<reason>|<the day it runs>".
- * Nothing here carries a yield or a price: no figure is attached to any advice until a season of readings backs it (owner,
- * Dec 10, 2026). The daily suggestion (#316) and the four links (#315) write here; this file only keeps and reads.
+ * Nothing here carries a yield or a price: no figure is attached to any advice until a season of readings backs it.
+ * The daily suggestion (#316) and the four links (#315) write here; this file only keeps and reads.
  */
 (function (root) {
   'use strict';
@@ -154,7 +154,7 @@
       }
     }));
   }
-  /** His own call, before the advice is shown. Its time is never moved: of two, the earlier stands. */
+  /** The grower's own call, before the advice is shown. Its time is never moved: of two, the earlier stands. */
   function callWeek(book, gardenId, day, fields) {
     const row = { lean: word(fields.lean, CALLS, 'your call'), note: note(fields.note), at: new Date(stamp(fields.at)).toISOString() };
     return keepWeek(book, gardenId, day, () => ({ call: row }));
@@ -306,7 +306,7 @@
   }
   /** What the planner proposes for one figure. An answer already given stays beside it. */
   const propose = (book, gardenId, day, fields) => setChange(book, gardenId, day, fields, 'proposal', { from: plainValue(fields.from), to: plainValue(fields.to) });
-  /** His answer, with the figure it was given for. */
+  /** The answer, with the figure it was given for. */
   const answerChange = (book, gardenId, day, fields) => setChange(book, gardenId, day, fields, 'answer', { fate: word(fields.fate, ANSWERS, 'an answer'), to: plainValue(fields.to) });
   // A dismissal is an answer to a specific reading. Use the existing per-change
   // merge and backup rules, keeping each source and reading separate.
@@ -342,7 +342,7 @@
     return answers;
   }
 
-  /** How a change stands: his answer, where it was given for the figure now proposed; else it is only proposed. */
+  /** How a change stands: the grower's answer, where it was given for the figure now proposed; else it is only proposed. */
   function fateOf(change) {
     if (!isObj(change) || !isObj(change.answer)) return 'proposed';
     if (change.answer.fate === 'open') return 'proposed';
