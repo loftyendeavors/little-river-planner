@@ -329,9 +329,36 @@
     return el;
   }
 
+  // ── a house's dial ──
+  const LOW = 30, HIGH = 110, FROM = 150, SWEEP = 240, MID = 120, RING = 96;   // its scale in °F, and its ring, open at the foot
+  const deg = v => `${Math.round(v)}°`;
+  const spot = (v, r) => {
+    const turn = ((FROM + (SWEEP * (v - LOW)) / (HIGH - LOW)) * Math.PI) / 180;
+    return [MID + Math.cos(turn) * r, MID + Math.sin(turn) * r];
+  };
+  const arc = (a, b, look) => (b > a ? s('path', { d: `M${spot(a, RING)}A${RING},${RING} 0 ${((b - a) * SWEEP) / (HIGH - LOW) > 180 ? 1 : 0} 1 ${spot(b, RING)}`, 'data-look': look }) : null);
+  /** Where a house is kept: "held 66° to 80°", or the one end the controller has said. */
+  const heldWords = x => (x.heatF !== null && x.openF !== null ? `held ${deg(x.heatF)} to ${deg(x.openF)}` : x.heatF !== null ? `heat from ${deg(x.heatF)}` : x.openF !== null ? `opens at ${deg(x.openF)}` : '');
+  /**
+   * A house's temperature inside the range it is kept in. x: { name, tempF, heatF, openF }, a figure null where it is not known; with no temperature the ring is
+   * drawn without a place on it. ends: each end of the range is named under its own side, and marked on the ring.
+   */
+  function dial(x, { ends } = {}) {
+    const held = v => Math.max(LOW, Math.min(HIGH, v)), read = x.tempF !== null, warm = held(x.heatF ?? LOW), cool = Math.max(warm, held(x.openF ?? HIGH));
+    const dot = (v, look) => {
+      const [cx, cy] = spot(held(v), RING);
+      return s('circle', { cx, cy, r: look ? 6 : 8, 'data-look': look });
+    };
+    return h('div.np-dial', { role: 'img', 'data-ends': !!ends, 'aria-label': [read ? `${x.name}: ${deg(x.tempF)} inside` : `${x.name}: no reading`, heldWords(x)].filter(Boolean).join(', ') },
+      s('svg', { viewBox: '0 0 240 200', 'aria-hidden': 'true' }, arc(LOW, warm, 'heat'), arc(warm, cool, 'held'), arc(cool, HIGH, 'cool'), ends && x.heatF !== null ? dot(x.heatF, 'end') : null, ends && x.openF !== null ? dot(x.openF, 'end') : null, read ? dot(x.tempF) : null),
+      h('p.np-dial-now', h('b', read ? deg(x.tempF) : '–'), h('span', read ? 'inside now' : 'no reading')),
+      ends ? h('p.np-dial-ends', h('span', x.heatF === null ? '' : `Heat under ${deg(x.heatF)}`), h('span', x.openF === null ? '' : `Cooled over ${deg(x.openF)}`)) : heldWords(x) ? h('p.np-dial-held', heldWords(x)) : null);
+  }
+  Object.assign(dial, { LOW, HIGH, heldWords });
+
   /** The bar's own signs, put into the page as it opens: index.html names the sign, and it is drawn here once. */
   for (const el of document.querySelectorAll('[data-sign]')) el.prepend(icon(el.dataset.sign));
 
   const onPhone = () => document.body.classList.contains('phone');
-  root.LRFParts = { onPhone, icon, key, segment, stepper, toggle, card, tile, head, pagesOf, phoneHead, places, scale, photo, tickRow, beds };
+  root.LRFParts = { onPhone, icon, key, segment, stepper, toggle, card, tile, head, pagesOf, phoneHead, places, scale, photo, tickRow, beds, dial };
 })(window);
