@@ -3,7 +3,7 @@
  * Every answer is held to the engine and to the planner's own openings, worked out here the long way round, bed by bed and day by day:
  *   1. what stands is what the Map draws (cropsAt): each planting with its ground, how far along it is, whether it is picked, its next date.
  *      Ground booked twice gives both; a planting longer than its bed keeps its length
- *   2. ground is open where a whole bed is an opening that three of the grower's crops fit, in a field until the first fall frost; a bed
+ *   2. ground is open where a whole bed is an opening that three of the grower's crops fit, in a field until outdoor planting ends; a bed
  *      in its turnover days, or with too little time left, is at rest; a bed with nothing all year is open from the first field date
  *   3. what comes after is the first day on which something new goes in, or the ground comes open; in a shared bed the other half counts
  *   4. the year is those same days in order, crops that share the bed at once as one step
@@ -80,22 +80,22 @@ check('ground booked twice gives both plantings', twice && [twice.p.id, other.p.
 const long = annual.find(x => eng.overflow(x.p, x.r));
 check('a planting longer than its bed keeps its length', long && Y.on(long.p.bedId, long.r.field).crops.find(x => x.p.id === long.p.id).place.a1 > eng.capOf(long.r.b), long && long.p.id);
 
-// 2. open ground, the long way: every crop on his list tried in every opening of a whole bed
-const frost = E.monthDayDate(YEAR, FD.read(eng).dates.frostFirst), field = b => eng.gardenOf(b).type === 'field';
+// 2. open ground, the long way: every crop on the grower's list tried in every opening of a whole bed
+const frost = E.monthDayDate(YEAR, FD.read(eng).dates.frostFirst), closes = E.monthDayDate(YEAR, FD.read(eng).dates.lastOutdoorField), field = b => eng.gardenOf(b).type === 'field';
 const should = new Map(Y.beds.map(b => [b.id, []]));
 for (const o of S.openings(eng, { empty: true })) {
   if (!o.whole || new Set(S.fits(eng, o, {}).map(t => t.crop.id)).size < 3) continue;
-  should.get(o.bed.id).push({ from: o.from, to: field(o.bed) && frost < o.to ? frost : o.to });
+  should.get(o.bed.id).push({ from: o.from, to: field(o.bed) && closes < o.to ? closes : o.to });
 }
-holds('ground is open where a whole bed is, and three crops still go in and are picked; in a field until the first fall frost', hunt(Y.beds, (b, d) => {
+holds('ground is open where a whole bed is, and three crops still go in and are picked; in a field until outdoor planting ends', hunt(Y.beds, (b, d) => {
   const o = Y.on(b.id, d).open, z = should.get(b.id).find(x => x.from <= d && d <= x.to);
   return (o ? D(o.to) : 'no') !== (z ? D(z.to) : 'no') && [o ? D(o.to) : 'no', z ? D(z.to) : 'no'];
 }));
 const few = S.openings(eng, { empty: true }).find(o => { const n = o.whole ? S.fits(eng, o, {}).length : 0; return o.whole && n < 3 && !eng.cropsAt(o.bed.id, o.from).length; });
 check('ground too short for three crops is at rest', few && !Y.on(few.bed.id, few.from).open, few && few.id);
 const bare = Y.beds.find(b => eng.isSoilBed(b) && field(b) && !eng.plantingsIn(b.id).length), start = bare && eng.fieldPlantingWindow(bare, YEAR).from;
-check('a field bed with nothing all year is open from the first field date to the first fall frost, and at rest outside them', bare && start && !Y.on(bare.id, E.addDays(start, -1)).open && Y.on(bare.id, start).open
-  && Y.on(bare.id, frost).open && !Y.on(bare.id, E.addDays(frost, 1)).open, bare && [bare.id, D(start), D(frost)]);
+check('a field bed with nothing all year is open from the first field date to the day outdoor planting ends, and at rest outside them', bare && start && !Y.on(bare.id, E.addDays(start, -1)).open && Y.on(bare.id, start).open
+  && Y.on(bare.id, closes).open && !Y.on(bare.id, E.addDays(closes, 1)).open, bare && [bare.id, D(start), D(closes)]);
 const turning = annual.find(x => { const next = E.addDays(x.r.last, 1); return eng.isSoilBed(x.r.b) && !eng.cropsAt(x.p.bedId, next).length && eng.occupancyThrough(x.p, x.r) >= next; });
 check('a bed in its turnover days is at rest', turning && !Y.on(turning.p.bedId, E.addDays(turning.r.last, 1)).open && !Y.on(turning.p.bedId, E.addDays(turning.r.last, 1)).crops.length, turning && turning.p.id);
 
@@ -184,7 +184,7 @@ check('an established stand is there from January 1, is never said to go in or t
   && !hunt([eng.bedOf(old.bedId)], (b, d) => { const w = oldYear.week(b.id, d), n = oldYear.after(b.id, d); return ((w && w.what === 'in') || (n && !n.open)) && 'goes in'; }).length
   && !(said[0] && !said[0].open) && !said[1] && oldYear.year(old.bedId).length === 1 && ids(oldYear.year(old.bedId)[0].crops) === old.id, old && [ids(oldYear.on(old.bedId, JAN1).crops), oldYear.year(old.bedId).map(s => [s.open, D(s.from), s.crops && ids(s.crops)])]);
 
-// farms of a few plantings, for what the farm given has none of: two bare field beds, and a crop of his that is soon done
+// farms of a few plantings, for what the farm given has none of: two bare field beds, and a crop of the grower's that is soon done
 const bares = Y.beds.filter(b => eng.isSoilBed(b) && field(b) && !eng.plantingsIn(b.id).length);
 const quick = annual.filter(x => eng.isSoilBed(x.r.b) && field(x.r.b) && !eng.isStandingCrop(x.p, x.r) && !x.r.layout).sort((a, z) => E.dayDiff(a.r.last, a.r.field) - E.dayDiff(z.r.last, z.r.field))[0];
 const sowIn = (bed, date, more) => { const p = { id: `${bed.id}-${date}`, bedId: bed.id, cropId: quick.p.cropId, date, ...more }; if (quick.p.varietyId) p.varietyId = quick.p.varietyId; return p; };
@@ -207,7 +207,7 @@ else {
   check('a crop that failed is not counted from that day on', lost.fullest().feet <= Math.max(eng.capOf(one), eng.capOf(two)) && !lost.on(one.id, gone).crops.length && lost.on(one.id, spring).crops.length === 1, lost.fullest().feet);
   const evening = d => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 18, 30), last = gap.y.on(one.id, evening(gap.r(a).last)), shut = gap.y.on(one.id, evening(next.to));
   check('a day with an hour on it is that day: a crop still stands on the evening of its last pick, and ground is open to the end of its last day', last.crops.length === 1 && last.crops[0].next && !!shut.open, [last.crops.length, !!shut.open]);
-  // the ground between the two crops: with three crops on his list that go in and are picked there it is open, with two and one that does not it is not
+  // the ground between the two crops: with three crops on the grower's list that go in and are picked there it is open, with two and one that does not it is not
   const between = S.openings(gap.e, {}).find(o => o.bed.id === one.id && o.whole && +o.from === +next.on), all = S.candidates(eng, false).filter(c => c.id !== quick.p.cropId);
   const goes = all.filter(c => S.tryCrop(gap.e, between, c).ok), not = all.filter(c => !S.tryCrop(gap.e, between, c).ok), self = S.tryCrop(gap.e, between, eng.crop(quick.p.cropId)).ok ? 1 : 0;
   const listed = list => !!BedYear.of(E.create({ ...clone(plan), plantings: [a, z], varieties: [...plan.varieties.filter(v => v.id === quick.p.varietyId), ...list.map((c, i) => ({ id: 'v' + i, cropId: c.id, name: 'V' + i }))] }, Lib)).on(one.id, next.on).open;

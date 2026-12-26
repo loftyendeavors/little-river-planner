@@ -63,13 +63,6 @@ PAGE = [
         'taking the cloud plan keeps the Map day',
     ),
     (
-        'cloud sync refits the Map to the whole farm',
-        AS,
-        'if (!keepPlace) root.LRFMap.fit(true);',
-        'root.LRFMap.fit(true);',
-        'taking the cloud plan keeps the Map zoom and place',
-    ),
-    (
         'cloud sync clears the picked bed even when it still exists',
         AS,
         '      if (!keepPlace) {\n        state.sel = null;\n        delete document.body.dataset.sel;\n      }',

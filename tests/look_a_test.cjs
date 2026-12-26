@@ -1,6 +1,6 @@
 // The map's look (preview 0.40): a crop takes the colour of its group. What can be proven without a browser, and stays true
 // of every build after it:
-//   - the colours can be told apart, by ordinary sight and by red-green colour-blind sight, growing and being picked;
+//   - the colours can be told apart, by ordinary sight and by red-green colour-blind sight;
 //   - every crop of the farm falls in a group, by the rule the build states.
 // (That the build touched nothing in engine.js and library.js but cropColor, colorGroup and the colour groups was proven
 // once, on the build itself, by comparing the two programs with those set aside. That proof belongs to one build and would
@@ -33,8 +33,6 @@ const apart = (a, b) => Math.hypot(...lab(a).map((v, i) => v - lab(b)[i]));   //
 // red-green colour-blind sight, the commonest kind (deuteranopia; Machado, Oliveira and Fernandes 2009)
 const deut = ([r, g, b]) => { const v = [lin(r), lin(g), lin(b)], M = [[0.367322, 0.860646, -0.227968], [0.280085, 0.672501, 0.047413], [-0.011820, 0.042940, 0.968881]];
   return M.map(row => { const x = Math.min(1, Math.max(0, row[0] * v[0] + row[1] * v[1] + row[2] * v[2])); return Math.round((x <= 0.0031308 ? 12.92 * x : 1.055 * Math.pow(x, 1 / 2.4) - 0.055) * 255); }); };
-const mapText = fs.readFileSync(path.join(APP, 'js/map.js'), 'utf8'), PICK = +((/const PICK = ([0-9.]+)/.exec(mapText) || [])[1] || NaN), ROWS = +((/ROWS = ([0-9.]+)/.exec(mapText) || [])[1] || NaN);
-const deeper = (c, k) => c.map(v => Math.round(v * (1 - k)));
 {
   const ok = groups.length === 12 && groups.every(g => /^[a-z]+$/.test(g.id) && g.name && /^#[0-9a-f]{6}$/.test(g.color)) && new Set(groups.map(g => g.id)).size === 12 && new Set(groups.map(g => g.name)).size === 12;
   check('there are twelve groups, each with a name and a colour of its own', ok, groups.map(g => g.id));
@@ -45,13 +43,6 @@ const deeper = (c, k) => c.map(v => Math.round(v * (1 - k)));
   FIG.closest = plain; FIG.closestColourBlind = blind;
   check('any two groups are plainly different colours (20 apart or more; a difference of about 2 can just be seen)', plain.d >= 20, plain);
   check('and they stay apart for red-green colour-blind sight (10 apart or more)', blind.d >= 10, blind);
-  check('a bed being picked is 30% deeper than one growing, and its row lines deeper again', PICK === 0.3 && ROWS > 0.1 && ROWS < 0.5, { PICK, ROWS });
-  const stage = groups.map(g => ({ id: g.id, d: +apart(rgb(g.color), deeper(rgb(g.color), PICK)).toFixed(1) })).sort((a, b) => a.d - b.d)[0];
-  FIG.growingAgainstPicked = stage;
-  check('in every group a bed being picked can be told from one growing (12 apart or more)', stage && stage.d >= 12, stage);
-  const crossed = []; for (const a of groups) for (const b of groups) if (a !== b) crossed.push({ d: +apart(deeper(rgb(a.color), PICK), rgb(b.color)).toFixed(1), pair: a.id + ' picked / ' + b.id });
-  crossed.sort((x, y) => x.d - y.d); FIG.pickedAgainstAnother = crossed[0];
-  check('and a bed being picked is not taken for another group’s growing (15 apart or more)', crossed.length > 100 && crossed[0].d >= 15, crossed[0]);
   // against the ground they are drawn on: an empty bed (white) and a garden’s plate (grey-green)
   const ground = groups.map(g => ({ id: g.id, d: +Math.min(apart(rgb(g.color), [251, 252, 251]), apart(rgb(g.color), [214, 223, 217])).toFixed(1) })).sort((a, b) => a.d - b.d)[0];
   check('every group stands off an empty bed and off its garden’s plate (25 apart or more)', ground && ground.d >= 25, ground);

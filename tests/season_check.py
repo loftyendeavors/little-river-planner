@@ -98,6 +98,7 @@ with sync_playwright() as pw:
     start = js("return { n: S.plan.plantings.length, undo: S.undo.length, label: txt('buildNote'), dates: FD.read(eng), sample: A.isSample() }")
     year = start["dates"]["year"]; D = start["dates"]["dates"]
     check("a plan is open, there is nothing to undo, and the build says its own label", start["n"] > 300 and start["undo"] == 0 and (os.environ.get("LRF_LABEL") or "(LRF_LABEL is not set)") in start["label"] and not start["sample"], start)
+    page.evaluate("LRFApp.setView('timeline')"); wait(400)   # the season's strip is the Timeline's
     snap0 = js("return snap()"); frost0 = js("return frost()")
     def md(key, n): return page.evaluate("([y, md, n]) => LRFEngine.d2s(LRFEngine.addDays(LRFEngine.s2d(y + '-' + md), n)).slice(5)", [year, D[key], n])
     def word(m): return page.evaluate("m => LRFFarmDates.word(m)", m)
@@ -113,13 +114,11 @@ with sync_playwright() as pw:
     check("the peak beside it is never cut off: it is whole, or shortened, and says the whole of it when pointed at", not bar["peakCut"] and "Peak" in bar["peakTitle"] and "week of" in bar["peakTitle"], bar)
     check("both frosts are marked on the bar, with their days", len(bar["frost"]) == 2 and word(D["frostLast"]) in bar["frost"][0]["title"] and word(D["frostFirst"]) in bar["frost"][1]["title"], bar["frost"])
     shot("bar")
-    page.evaluate("LRFApp.setView('timeline')"); wait(400)
-    check("it is on the Timeline's season bar too", js("return fits($('seasonEdit'))"))
     seen = {}
-    for view in ("harvest", "assume", "seeds", "sow", "trays"):
+    for view in ("map", "harvest", "assume", "seeds", "sow", "trays"):
         page.evaluate("v => LRFApp.setView(v)", view); wait(250); seen[view] = js("return !!($('seasonEdit') && $('seasonEdit').offsetParent)")
     check("and on no view that has no season bar", not any(seen.values()), seen)
-    page.evaluate("LRFApp.setView('map')"); wait(400)
+    page.evaluate("LRFApp.setView('timeline')"); wait(400)
 
     # ── the window opens on the plan's own dates, and changes nothing ──
     opened = openwin(); w = js("return win()") or {}
@@ -202,7 +201,7 @@ with sync_playwright() as pw:
     check("the plan is worked out from the new date at once: the frost mark on the bar has moved, and a harvest the window listed ends on the day it said", bool(subject) and after["last2"] == subject["now"] and after["frost"][1]["left"] != frost0[1]["left"] and word(sooner) in after["frost"][1]["title"] and after["frost"][0] == frost0[0] and after["key"] != snap0["key"], [subject, after["last2"], after["frost"]])
     page.evaluate("LRFApp.setView('timeline')"); wait(500)
     check("the Timeline shows it without a reload", js("return fits($('seasonEdit')) && frost()[1].title.includes('%s')" % word(sooner)))
-    page.evaluate("LRFApp.setView('map')"); wait(300)
+    page.evaluate("LRFApp.setView('timeline')"); wait(300)
     openwin(); w = js("return win()") or {}
     check("opened again, the window stands on the new date and says nothing is changed", w.get("values", {}).get("frostFirst") == f"{year}-{sooner}" and w.get("state") == "idle", w.get("values"))
     closewin()
@@ -240,24 +239,19 @@ with sync_playwright() as pw:
     page.evaluate("LRFApp.undo()"); wait(300)
     check("that Undo takes all three back", js("return snap().key") == snap0["key"] and js("return snap().settings") == snap0["settings"])
 
-    # ── a short window, and the layout ──
+    # ── a short window ──
     page.set_viewport_size({"width": WIDTH, "height": 620}); wait(300)
     openwin(); setdate("frostFirst", md("frostFirst", -60)); setdate("firstWarmField", md("firstWarmField", 19))
     low = js("const d = $('seasonDlg'); return { fits: fits(d), apply: fits($('fdApply')), cancel: fits($('fdCancel')), scrolls: d.scrollHeight > d.clientHeight + 1, top: document.elementFromPoint($('fdApply').getBoundingClientRect().left + 5, $('fdApply').getBoundingClientRect().top + 5) === $('fdApply') }")
     check("on a screen 620 high, with a long list, the window scrolls inside itself and Apply and Cancel stay in view and can be pressed", low["fits"] and low["apply"] and low["cancel"] and low["scrolls"] and low["top"], low)
     shot("short")
     closewin(); page.set_viewport_size({"width": WIDTH, "height": 900}); wait(300)
-    page.evaluate("LRFMapEdit.open({})"); wait(500)
-    inlay = openwin(); onl = js("return { layout: LRFMapEdit.on(), open: !!$('seasonDlg') }"); closewin()
-    check("while the layout is being edited the window still opens, and closing it leaves the layout as it was", inlay and onl["layout"] and onl["open"] and js("return LRFMapEdit.on()") and js("return snap()") == snap0, onl)
-    page.evaluate("LRFMapEdit.close()"); wait(300)
 
-    # ── #533: at 1366 with Whole season on Map and a card open on Timeline, the season strip stacks without overlapping months or clipping first frost ──
+    # ── #533: at 1366 with a card open on the Timeline, the season strip stacks without overlapping months or clipping first frost ──
     page.set_viewport_size({"width": 1707, "height": 900}); wait(250)
     page.evaluate("""() => {
       const b = LRFApp.state.plan.beds.find(x => LRFApp.state.engine.isSoilBed(x) && x.active !== false);
-      LRFApp.setView('map');
-      if (window.LRFMap && LRFMap.wholeSeason) LRFMap.wholeSeason(true);
+      LRFApp.setView('timeline');
       if (b) LRFApp.select({ type: 'bed', id: b.id });
     }""")
     wait(250)
@@ -275,22 +269,22 @@ with sync_playwright() as pw:
         const r = (el.querySelector('b') || el).getBoundingClientRect();
         return r.left < mr.left - 0.5 || r.right > mr.right + 0.5;
       }).length;
-      return { hasSeasonRect: !!document.querySelector('#mapBeds .season'), w: Math.round(fr.width), marksW: Math.round(mr.width), cls: foot.className, overlaps, frostOut };""")
-    page.evaluate("LRFApp.select(null); LRFApp.setView('map')")
+      return { w: Math.round(fr.width), marksW: Math.round(mr.width), cls: foot.className, overlaps, frostOut };""")
+    page.evaluate("LRFApp.select(null)")
     page.set_viewport_size({"width": WIDTH, "height": 900}); wait(300)
     check("at 1366 on the Timeline with a card open, the season strip keeps month names apart and frost labels inside the track",
-          strip1366["hasSeasonRect"] and strip1366["overlaps"] == 0 and strip1366["frostOut"] == 0, strip1366)
+          strip1366["overlaps"] == 0 and strip1366["frostOut"] == 0, strip1366)
 
     # ── #609: Play season pauses when leaving for a page that does not show it ──
     was_date = js("return E.d2s(S.date)")
-    play_res = js("""A.setView('map'); A.setDate(new Date(A.planYear(), 2, 1));
+    play_res = js("""A.setView('timeline'); A.setDate(new Date(A.planYear(), 2, 1));
       $('datePlay').click();
       const started = { date: E.d2s(S.date), pressed: $('datePlay').getAttribute('aria-pressed') };
       A.setView('harvest');
       return { started, atLeave: E.d2s(S.date), pressedOnLeave: $('datePlay').getAttribute('aria-pressed'), textOnLeave: $('datePlay').textContent };""")
     wait(900)
     play_later = js("return { date: E.d2s(S.date), pressed: $('datePlay').getAttribute('aria-pressed') }")
-    page.evaluate("d => { LRFApp.setView('map'); LRFApp.setDate(LRFEngine.s2d(d)); }", was_date); wait(250)
+    page.evaluate("d => { LRFApp.setView('timeline'); LRFApp.setDate(LRFEngine.s2d(d)); }", was_date); wait(250)
     check("Play season pauses on the day it had reached when leaving for a page that does not show it",
           play_res["started"]["pressed"] == "true" and play_res["pressedOnLeave"] == "false" and play_res["textOnLeave"] == "Play season" and play_later["date"] == play_res["atLeave"] and play_later["pressed"] == "false",
           [play_res, play_later])

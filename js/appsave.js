@@ -284,7 +284,7 @@
       }
       const keepDate = keepPlace && E.validDate(state.date) && state.date.getFullYear() === yearOf(core);
       if (!keepDate) state.date = defaultDate();
-      if (!keepPlace) root.LRFMap.fit(true);
+      if (!keepPlace) root.LRFMapPage.anew();
       emit('plan');
       if (!keepDate) emit('date');
       if (!keepPlace || selGone) emit('sel');
@@ -855,7 +855,7 @@
     }
     // ───────────── another device's changes, taken in (js/sync.js says when and keeps the order; js/merge.js joins) ─────────────
     /** May another device's changes be taken in now? Not in the middle of a drag, with a window open, or within a moment of a change, a key or a press. */
-    const idle = () => !document.body.classList.contains('dragging') && !document.querySelector('dialog[open]') && Date.now() - shared.lastTouch >= 1500;
+    const idle = () => !document.body.classList.contains('dragging') && !document.querySelector('.np-map[data-hold]') && !document.querySelector('dialog[open]') && Date.now() - shared.lastTouch >= 1500;
     for (const type of ['keydown', 'input', 'pointerdown']) root.addEventListener(type, () => { shared.lastTouch = Date.now(); }, true);
     /** Pairs of plantings booked on the same ground at the same time, as the overview counts them. */
     function bookedTwice(eng) { const set = new Set(); for (const p of eng.plan.plantings) { const r = eng.calc(p); if (r) for (const o of eng.conflicts(p, r)) if (!o.rest) set.add([p.id, o.p.id].sort().join('|')); } return set.size; }

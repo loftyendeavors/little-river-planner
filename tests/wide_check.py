@@ -61,13 +61,13 @@ with sync_playwright() as pw:
         if BACKUP and page.evaluate('LRFApp.isSample()'):
             page.set_input_files('#importFile', BACKUP)
             page.wait_for_function("!LRFApp.isSample() && LRFThumbs.count() > 100", timeout=240000)
-        page.evaluate("LRFApp.setView('map'); LRFMap.fit()"); page.wait_for_timeout(1200)
+        page.evaluate("LRFMapEdit.open({}); LRFMap.fit()"); page.wait_for_timeout(1200)
         tag = '%d wide%s' % (width, ', the computer set to dark' if dark else '')
         look = page.evaluate("({ bg: getComputedStyle(document.body).backgroundColor, ink: getComputedStyle(document.body).color, scheme: getComputedStyle(document.documentElement).colorScheme, inkSet: getComputedStyle(document.documentElement).getPropertyValue('--ink').trim().toLowerCase(), paperSet: getComputedStyle(document.documentElement).getPropertyValue('--paper').trim().toLowerCase() })")
         rgb = [int(x) for x in look['bg'].replace('rgb(', '').replace(')', '').split(',')[:3]]
         check('%s: the page is light' % tag, sum(rgb) > 600 and look['scheme'] == 'light' and look['inkSet'] == LIGHT['ink'] and look['paperSet'] == LIGHT['paper'], look)
         m = page.evaluate(MAP)
-        check('%s: every bed is in view on the map' % tag, m['bedsIn'], m)
+        check('%s: every bed is in view in Edit layout' % tag, m['bedsIn'], m)
         if m['photo']:
             gapL, gapR = m['left'], m['right']
             check('%s: the farm photo leaves no empty strip on one side while the other runs off, and is centred where it is the narrower' % tag,
