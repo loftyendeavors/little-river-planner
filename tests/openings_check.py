@@ -60,6 +60,12 @@ HELP = """(() => {
 })()"""
 
 
+# a week of a crop is opened by its own cell; an empty week of a crop with weeks of none opens Successions instead, so there the week is asked for by name
+PERIOD = """const period = (crop, from) => { const tr = document.querySelector(`#hvTable tr.np-fc-row[data-crop="${crop}"]`), td = tr && tr.querySelector(`[data-hook="fc-period"][data-from="${from}"]`); if (!td) return false;
+      if ('none' in tr.dataset && !td.textContent.trim()) return LRFHarvestView.showPeriod({ key: LRFHarvestView.model().rows.find(r => r.cropId === crop).key, from: LRFEngine.s2d(from), to: LRFEngine.s2d(td.dataset.to) }) !== false;
+      td.click(); return true; };"""
+
+
 def load(page):
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.goto(url)
@@ -363,10 +369,6 @@ def run_page(page):
         }
       }
       return out; }"""
-    # a week of a crop is opened by its own cell; an empty week of a crop with weeks of none opens Successions instead, so there the week is asked for by name
-    PERIOD = """const period = (crop, from) => { const tr = document.querySelector(`#hvTable tr.np-fc-row[data-crop="${crop}"]`), td = tr && tr.querySelector(`[data-hook="fc-period"][data-from="${from}"]`); if (!td) return false;
-      if ('none' in tr.dataset && !td.textContent.trim()) return LRFHarvestView.showPeriod({ key: LRFHarvestView.model().rows.find(r => r.cropId === crop).key, from: LRFEngine.s2d(from), to: LRFEngine.s2d(td.dataset.to) }) !== false;
-      td.click(); return true; };"""
     ask = "w => { " + PERIOD + " return period(w.crop, w.from); }"
     WEEK = """() => ({ week: (document.querySelector('[data-hook="openings-week"]') || {}).textContent || '', empty: (document.querySelector('[data-hook="openings-empty"]') || {}).textContent || '',
       all: !!document.querySelector('[data-hook="openings-all-dates"]'), rows: __op.rows().map(r => ({ id: r.id, bed: r.bed, crops: r.fits.map(f => f.crop) })),

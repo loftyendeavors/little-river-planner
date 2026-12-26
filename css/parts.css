@@ -577,6 +577,7 @@ div.np-fc-show:not(.np-pop) :is(input[type="search"], .np-key) { background: #ff
 .np-fc-table { --np-fc-one: 276px; --np-fc-two: 120px; border-collapse: separate; border-spacing: 0; font-size: var(--np-type-15); line-height: 24px; }
 .np-fc-table[data-fit] { width: 100%; min-width: calc(var(--np-fc-one) + var(--np-fc-two) + var(--np-fc-weeks) * 16px); table-layout: fixed; }
 .np-fc-table:not([data-fit]) .np-fc-c { min-width: 44px; }
+.np-fc-table[data-fit] tr > :last-child { overflow: hidden; }   /* a figure wider than its week has no week after it to lie over: past the last one it would make the page scroll */
 .np-fc-table :is(th, td) { height: 28px; padding: 0; font-weight: 400; text-align: center; white-space: nowrap; }
 .np-fc-table b { font-weight: 600; }
 .np-fc-table [data-odd] { background-color: var(--np-fc-odd); }

@@ -1064,6 +1064,7 @@
       [...fig.byKind].reverse().map(x => (x.cols[k] / top * 72 >= 0.5 ? h('i', { dataset: { kind: x.g }, style: { height: `${(x.cols[k] / top * 72).toFixed(1)}px` } }) : null)));
     const crops = c => F.cropCount(rows.filter(r => F.sum(r.days, c.i0, c.i1) > 1e-9));
     const span = k => { let n = 1; while (k + n < cols.length && !first[k + n]) n++; return n; };
+    const wide = fit ? (innerWidth - 400) / cols.length : 44, whole = k => span(k) * wide >= 84;   // a month's name in full where its own columns hold the longest of them
     const head = h('tr',
       h('th.np-fc-name', { scope: 'col', 'aria-label': 'Crop' }, h('div.np-fc-lead', { id: 'hvFigs', dataset: { hook: 'fc-figs', use: fig.marked ? m.use : '' } },
         h('p', { title: GROSS, dataset: { hook: 'fc-fig', fig: 'season' } }, h('b', money(fig.season)), ` projected revenue${fig.worthSays ? ' · ' + fig.worthSays : ''}`),
@@ -1071,7 +1072,7 @@
         h('div.np-fc-doubts', doubts(m)))),
       h('th.np-fc-total', { scope: 'col', 'aria-sort': order === 'high' ? 'descending' : order === 'low' ? 'ascending' : 'none' }, sortBtn),
       cols.map((c, k) => h('th', { scope: 'col', 'data-first': first[k], 'data-odd': odd[k], 'data-now': isNow(c), 'data-weekend': !!c.weekend, dataset: { col: c.key }, title: `Go to ${colTitle(c)}: ${money(total[k])}, ${num(crops(c))} crop${crops(c) === 1 ? '' : 's'}`, onclick: () => App.setDate(c.start) },
-        bar(k), grain === 'month' ? null : h('b', first[k] ? (span(k) > 2 ? LONG : UI.MONTHS)[months[k]] : ''), h('button', { type: 'button', 'aria-label': `Go to ${colTitle(c)}`, 'aria-current': isNow(c) ? 'date' : null }, h('span', c.label)))));
+        bar(k), grain === 'month' ? null : h('b', first[k] ? (whole(k) ? LONG : UI.MONTHS)[months[k]] : ''), h('button', { type: 'button', 'aria-label': `Go to ${colTitle(c)}`, 'aria-current': isNow(c) ? 'date' : null }, h('span', c.label)))));
     const body = [], none = gapsNow().rows, shown = m.use === 'personal' ? new Map() : none;
     /** A line: a figure a column, in its own unit or in dollars. The figure in full is in its title. A figure like the one before it is kept for a reader and for the pointer, and not written again till the next month. */
     const lineOf = (cls, label, sum, values, { row = null, best, unit = null, part, group: g, gaps } = {}) => {

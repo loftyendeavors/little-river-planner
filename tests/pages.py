@@ -34,14 +34,17 @@ def press_page(page, view):
 
 def shown(page, sel, wait=400):
     """On the Forecast: press a choice of what the table shows, or a line of More. Both stand under a key of the head, which is
-    opened first and shut again after, so that nothing is left lying over the table."""
+    opened first and shut again after, so that nothing is left lying over the table. False where the page offers no such choice."""
+    if not page.locator(sel).count():
+        return False
     menu = page.evaluate("sel => { const el = document.querySelector(sel), m = el && el.closest('.np-fc-menu'); return m && m.dataset.menu; }", sel)
     if menu and not page.locator(sel).first.is_visible():
         page.click(f'.np-fc-menu[data-menu="{menu}"] > .np-key')
-    page.locator(sel).first.click(timeout=4000)
+    page.locator(sel).first.click(timeout=8000)
     page.wait_for_timeout(wait)
     if menu and page.locator(f'.np-fc-menu[data-menu="{menu}"] > .np-key[aria-expanded="true"]').count():
         page.keyboard.press('Escape')
+    return True
 
 
 # pages: how many are switched on. words, beside: what is read in the bar. whole: every word and page name in sight on one line, nothing

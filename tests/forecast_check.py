@@ -214,9 +214,9 @@ with sync_playwright() as pw:
 
     # ══ weeks with none: on top, and a press opens Successions on that crop and those weeks ══
     GAPS = """const m = HV.model('commercial'), again = new Set(LRFSuccession.candidates(S.engine, false).map(c => c.id)), today = A.today();
-      const want = m.rows.filter(r => r.group !== 'micro' && r.total > 1e-9 && again.has(r.cropId)).map(r => ({ key: r.cropId + '|' + (r.thing || ''), gaps: LRFSuccession.emptyWeeks(S.engine, m, r).filter(g => E.d2s(g.to) >= today) })).filter(x => x.gaps.length);
+      const short = m.rows.filter(r => r.group !== 'micro' && r.total > 1e-9 && again.has(r.cropId)).map(r => ({ key: r.cropId + '|' + (r.thing || ''), gaps: LRFSuccession.emptyWeeks(S.engine, m, r).filter(g => E.d2s(g.to) >= today) })).filter(x => x.gaps.length);
       const rows = [...hook('fc-table').querySelectorAll('tbody tr.np-fc-row')], none = rows.filter(r => 'none' in r.dataset);
-      return { want: want.map(x => x.key).sort(), got: none.map(r => r.dataset.crop + '|' + (r.dataset.thing || '')).sort(), top: rows.slice(0, none.length).every(r => 'none' in r.dataset), first: none.length ? none[0].dataset.crop : null, from: Object.fromEntries(want.map(x => [x.key, E.d2s(x.gaps[0].from)])) };"""
+      return { want: short.map(x => x.key).sort(), got: none.map(r => r.dataset.crop + '|' + (r.dataset.thing || '')).sort(), top: rows.slice(0, none.length).every(r => 'none' in r.dataset), first: none.length ? none[0].dataset.crop : null, from: Object.fromEntries(short.map(x => [x.key, E.d2s(x.gaps[0].from)])) };"""
     gp = js(GAPS)
     check("the crops with three weeks or more of none still to come stand on top, those and no other", len(gp["want"]) > 2 and gp["got"] == gp["want"] and gp["top"], gp)
     steps0 = js("return S.undo.length;")
