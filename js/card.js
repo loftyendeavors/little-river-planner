@@ -1,11 +1,11 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* Little River Farm Planner — the card, part 1 (DESIGN.md, rules 2 and 3), tried beside the side panel.
+/* Little River Farm Planner — the card (DESIGN.md, rules 2 and 3).
  *
- * The default on the Map and the Timeline (his word, Dec 4, 2026). One tick, "Floating card", in the Map's "?", turns it off for the side panel; kept by this browser only (never in the plan).
+ * The default on the Map and the Timeline. One tick, "Floating card", in the Map's "?", turns it off for the side panel; kept by this browser only (never in the plan).
  * Off, nothing here draws anything and every screen is as it was. On, on the Map and the Timeline, a bed or a planting picked
  * opens one floating card in place of the side panel: the head (what it is, "⋯", ×), one picture, one line of what it comes to,
  * the boxes changed most, a tick, then rows that open in place and show their figures while closed. With nothing picked there is
- * no panel. On, there is no side panel in any state of the Map or the Timeline (the owner's decision of Nov 30, #130): an
+ * no panel. On, there is no side panel in any state of the Map or the Timeline: an
  * opening, a planting waiting for a bed and a live tray batch open in the card too, drawn by their own panel's code; a
  * planting's every box and record ("Planting details") is a row of its card; Edit layout's boxes stand in the card, and with
  * nothing picked its figures stand in its own bar; what to settle is walked on the bed's own card.
@@ -29,7 +29,7 @@
   const MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
   let on = false;
-  // the card is the default on the Map and the Timeline (his word, Dec 4): only an untick, kept as '0', brings the side panel back
+  // the card is the default on the Map and the Timeline: only an untick, kept as '0', brings the side panel back
   try { on = root.localStorage.getItem(KEY) !== '0'; } catch (_) { /* a browser that keeps nothing: the card, the default */ }
   // what to settle, walked on the bed's card from Loose ends: while it is walked, every bed with something to settle is ringed on the map
   let walking = false, walkAt = 0, ringsOf = null;
@@ -39,7 +39,7 @@
   let seen = null, seenKey = '';
   // Whether what is being done now was done on the card: a press or a change on it (or its menu or calendar), or a drop that has
   // just picked what it planted. Only the answer to that is said on the card; any other word (a newer version ready, the plan
-  // changed in another window, another device's changes taken in) stays in the toast, where it outlives the card (Codex on #66).
+  // changed in another window, another device's changes taken in) stays in the toast, where it outlives the card.
   let acting = false, actTimer = 0, planTick = false, tickTimer = 0;
   const mark = () => { acting = true; clearTimeout(actTimer); actTimer = setTimeout(() => { acting = false; }, 0); };
   // each press on the card (or its menu or calendar) is counted: an answer carries the press that made it, and goes with a pick only
@@ -139,7 +139,7 @@
     return true;
   }
   /** The change just made, and which card was open when it was made (none, when it was made in the side panel): it is said on
-   *  that card only, never on the next one opened (Codex on #66). Heard as the plan changes; a change refused, which changes no
+   *  that card only, never on the next one opened. Heard as the plan changes; a change refused, which changes no
    *  plan, is noted when it is said. */
   function note() {
     const last = App.lastChange();
@@ -150,7 +150,7 @@
   /**
    * An answer belongs to one step and shows only while that step is the last change: once a later change is made or said, by any
    * route (a later step on the undo list, an undo or redo from anywhere, or a later change, refused or saved), it is gone for good and never comes back when the
-   * later one's line runs out (the reviewer of #133, second reading).
+   * later one's line runs out.
    */
   function outlived() {
     const last = App.lastChange();
@@ -557,10 +557,10 @@
   }
 
   /** Send a planting to To place from its card: its bed's card takes its place first, as for a removal, so that what the step did
-   *  (and its Undo) is said where it was done (Codex on #66). The step itself is the panel's: App.sendToWait. */
+   *  (and its Undo) is said where it was done. The step itself is the panel's: App.sendToWait. */
   function toWait(p) {
     const e = eng(), r = e.calc(p);
-    // one that cannot go (recorded, standing for years, following weekly demand) keeps its card, and is told why there (Codex on #66)
+    // one that cannot go (recorded, standing for years, following weekly demand) keeps its card, and is told why there
     if (r && !e.isPool(r.b) && !root.LRFRails.fixed(e, { p })) App.select({ type: 'bed', id: r.b.id });
     App.sendToWait(p.id);
   }
@@ -1011,7 +1011,7 @@
     walkAt = Math.max(0, Math.min(at, items.length - 1));
     const x = items[walkAt], was = walking;
     walking = true;
-    // the date to give back when the walk ends: the one it found, or the last he set himself while it was walked (never the walk's own)
+    // the date to give back when the walk ends: the one it found, or the last the grower set while it was walked (never the walk's own)
     if (!was) { ringsOf = null; walkDate = { give: E.d2s(App.state.date) }; if (root.LRFMap) root.LRFMap.repaint(); }
     if (E.validDate(x.date)) { walkMoving = true; try { App.setDate(x.date); } finally { walkMoving = false; } }
     App.select(x.planting && eng().planting(x.planting) ? { type: 'planting', id: x.planting } : { type: 'bed', id: x.beds[0] });
@@ -1022,7 +1022,7 @@
     if (!walking) return;
     walking = false; ringsOf = null;
     const back = walkDate; walkDate = null;
-    // the date the walk found, or the last he chose himself while it was walked, is given back however the walk ends
+    // the date the walk found, or the last the grower chose while it was walked, is given back however the walk ends
     if (back && back.give && E.d2s(App.state.date) !== back.give) App.setDate(E.s2d(back.give));
     if (root.LRFMap) root.LRFMap.repaint();
   }
@@ -1030,7 +1030,7 @@
   function layoutChanged() {
     const was = layoutOn;
     layoutOn = !!(root.LRFMapEdit && root.LRFMapEdit.on());
-    // his own change of view wins: closed by going where the card does not stand, the walk ends there
+    // the grower's own change of view wins: closed by going where the card does not stand, the walk ends there
     if (was && !layoutOn && walking) { if (settleList().length && inView()) walk(walkAt); else { draw(); endWalk(); } return; }
     draw();
   }
@@ -1197,7 +1197,7 @@
     add(card, parts);
     place();
     // over the map, a space just picked, a bench or a tower as much as a bed, is moved clear of the card as the card first comes or
-    // turns to it, and as the Map is come back to with the card open (Codex on #85); a bed picked on the map asks the same itself
+    // turns to it, and as the Map is come back to with the card open; a bed picked on the map asks the same itself
     // (openBedFromMap). The map moves only when the card would hide the space (js/map.js, reveal)
     const key = App.state.view + ' ' + keyOf(App.state.sel);
     if (key !== shown) revealPicked();
@@ -1208,7 +1208,7 @@
     else if (focus >= 0) { const again = controls()[focus]; if (again) again.focus({ preventScroll: true }); }   // the box that was in use keeps the keyboard
   }
   /** The space picked, or the space of the planting picked, moved clear of the card in the next frame, once however often it is
-   *  asked in this one: a window made larger or smaller, a pick the card comes for, a bed opened from the map (Codex on #85). */
+   *  asked in this one: a window made larger or smaller, a pick the card comes for, a bed opened from the map. */
   function revealPicked() {
     if (revealing) return;
     revealing = requestAnimationFrame(() => {
@@ -1221,7 +1221,7 @@
   /** The card, made when something is picked. One still on its way out is taken back instead, so a pick made while the last one
    *  leaves never puts two cards in the page. */
   // the card grown where it stands (a section opened, a bed's row opened, the window's height): a pick it now covers is moved clear,
-  // as a new pick is (Codex on #146, 6f8c670: a space left below a short card was covered once the card grew)
+  // as a new pick is: a space left below a short card would be covered once the card grew
   // The first report of a new card's size is not a change: the pick it comes for is kept clear when it comes, so only a later change asks again.
   const sizes = new WeakMap();
   const grown = root.ResizeObserver ? new ResizeObserver(list => {
@@ -1323,7 +1323,7 @@
   const WD = d => `${UI.DAYS[d.getDay()]} ${day(d)}`;
   function moves(p, value) {
     const e = eng(), a = e.calc(p), q = { ...p, date: value };
-    if (q.sowOn && !q.liveTray && value !== p.date) delete q.sowOn;   // as App.commit holds it: a sowing day set by hand belongs to the date it was set against (Codex on #66)
+    if (q.sowOn && !q.liveTray && value !== p.date) delete q.sowOn;   // as App.commit holds it: a sowing day set by hand belongs to the date it was set against
     const b = e.calc(q);
     if (!a || !b) return null;
     const free = (x, r) => { const t = e.occupancyThrough(x, r); return t === Infinity ? null : E.addDays(t, 1); };
@@ -1487,7 +1487,7 @@
       note();
       draw();
     });
-    App.on('date', () => { if (walking && walkDate && !walkMoving) walkDate.give = E.d2s(App.state.date); if (card) draw(); });   // a date he sets himself mid-walk is the one given back
+    App.on('date', () => { if (walking && walkDate && !walkMoving) walkDate.give = E.d2s(App.state.date); if (card) draw(); });   // a date the grower sets mid-walk is the one given back
     App.on('view', () => { closePops(); if (walking && !inView()) endWalk(); draw(); });   // a view where the card does not stand ends the walk
     App.on('photos', () => { if (card) draw(); });
     App.on('window', () => { if (card) draw(); });
@@ -1500,10 +1500,10 @@
     document.addEventListener('pointerdown', () => { if (hint || hintBar) hideHint(); });
     document.addEventListener('wheel', () => { if (hint || hintBar) hideHint(); }, { passive: true });
     NARROW.addEventListener('change', () => { draw(); root.LRFPanels.redraw(); });
-    // docked or floating: placed again, not drawn again, so a box being typed in keeps what is typed (Codex on #85); the Timeline makes
-    // room or takes it back, and on the Map a space the card would hide is moved clear (Codex on #85)
+    // docked or floating: placed again, not drawn again, so a box being typed in keeps what is typed; the Timeline makes
+    // room or takes it back, and on the Map a space the card would hide is moved clear
     DOCKED.addEventListener('change', () => { place(); revealPicked(); });
-    // the map's key opened or closed ("+3", "Less") changes how far down the card may reach: placed again, so the key stays clear (GPT Zoom Out on #146)
+    // the map's key opened or closed ("+3", "Less") changes how far down the card may reach: placed again, so the key stays clear
     if (root.ResizeObserver) { const feet = new ResizeObserver(() => { if (card && App.state.view === 'map') place(); }); for (const id of ['mapBar', 'lePill']) { const el = document.getElementById(id); if (el) feet.observe(el); } }
     root.addEventListener('resize', () => { if (card) place(); closePops(); });
     // Edit layout opened, changed and closed: it asks the card to draw again itself (LRFCard.layout, from js/mapedit.js)

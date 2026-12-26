@@ -294,11 +294,11 @@
   function placesOf(eng, c, hc, x, shows = ALL, asked = []) {
     if (hc.micro) return ['tray'];
     const open = eng.ENVS.filter(env => env !== 'tower' || shows.towers);
-    const his = env => hc.cells[env].mine != null || !!(hc.until || {})[env] || !!eng.timingFor(c.id, null, env).mine;
+    const own = env => hc.cells[env].mine != null || !!(hc.until || {})[env] || !!eng.timingFor(c.id, null, env).mine;
     const list = open.filter(env => x.places.has(env));
-    if (list.length) return list.concat(open.filter(env => !list.includes(env) && hc.cells[env].used && (asked.includes(env) || (his(env) && !sameEverywhere(eng, c, hc, env, list)))));
+    if (list.length) return list.concat(open.filter(env => !list.includes(env) && hc.cells[env].used && (asked.includes(env) || (own(env) && !sameEverywhere(eng, c, hc, env, list)))));
     const used = open.filter(env => hc.cells[env].used);
-    const set = used.filter(his), shown = set.length ? set.filter((env, i) => !i || !sameEverywhere(eng, c, hc, env, set.slice(0, i))) : [used[0] || open[0]];
+    const set = used.filter(own), shown = set.length ? set.filter((env, i) => !i || !sameEverywhere(eng, c, hc, env, set.slice(0, i))) : [used[0] || open[0]];
     return shown.concat(used.filter(env => asked.includes(env) && !shown.includes(env)));   // a place asked for is added to what is shown
   }
   /** The places a variety's own figures stand for: where it is planted, where it has one, and a place asked for; with none, its crop's. */
