@@ -5,6 +5,8 @@ usage: python3 -I cleanup_check.py <app-dir-or-built-site> <shots-dir> [backup.z
 import functools, http.server, json, os, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import shown
 SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 backup = sys.argv[3] if len(sys.argv) > 3 else None
@@ -36,7 +38,7 @@ PRE = ("const A = LRFApp, S = A.state, E = LRFEngine, $ = id => document.getElem
        " for (const line of rows.values()) { const a = Math.min(...line.map(q => q.left)), z = Math.max(...line.map(q => q.right)); if (Math.abs(a - l) > 1.5 || Math.abs(z - r) > 1.5) out.push({ id: box.id || box.className, tiles: box.children.length, left: +(a - l).toFixed(1), right: +(r - z).toFixed(1) }); } } return out; };"
        "const boxes = () => [...document.querySelectorAll('.stats')].filter(b => b.offsetWidth).map(b => b.querySelectorAll(':scope > .stat').length);"
        # the Harvest table: where the first column that shows stands against the two that stay put
-       "const harvest = () => { const sc = $('hvScroll'); if (!sc) return null; const tot = sc.querySelector('thead .hv-total').getBoundingClientRect(), box = sc.getBoundingClientRect(); const cols = [...sc.querySelectorAll('thead th[data-col]')].map(th => ({ now: th.classList.contains('now'), r: th.getBoundingClientRect() }));"
+       "const harvest = () => { const sc = $('hvScroll'); if (!sc) return null; const tot = sc.querySelector('thead .np-fc-total').getBoundingClientRect(), box = sc.getBoundingClientRect(); const cols = [...sc.querySelectorAll('thead th[data-col]')].map(th => ({ now: th.classList.contains('now'), r: th.getBoundingClientRect() }));"
        " const first = cols.find(c => c.r.right > tot.right + 1), now = cols.find(c => c.now); return { room: Math.round(sc.scrollWidth - sc.clientWidth), scroll: Math.round(sc.scrollLeft), off: first ? +(first.r.left - tot.right).toFixed(1) : null, nowSeen: !!now && now.r.left >= tot.right - 1 && now.r.right <= box.right + 1, before: now ? cols.filter(c => c.r.left >= tot.right - 1 && c.r.right <= now.r.left + 1).length : null, cols: cols.length }; };")
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
@@ -132,17 +134,17 @@ with sync_playwright() as pw:
     check("the Forecast table opens scrolled, with this week in view and up to three weeks before it (or, where the whole season fits, not scrolled at all)", at.get("nowSeen") and ((at.get("scroll", 0) > 0 and at.get("before") in (1, 2, 3)) or (at.get("scroll") == 0 and at.get("room", 9) <= 1)), at)
     check("and with a whole column against the crop names, not part of one", at.get("off") is not None and abs(at["off"]) <= 1, at)
     for grain in ("day", "month", "week"):
-        page.click(f"#hvWrap button[data-hv-grain={grain}]"); wait(700)
+        shown(page, f"#hvWrap button[data-hv-grain={grain}]", 700)
         g = js("return harvest();") or {}
         check(f"the same by {grain}: a whole column against the crop names" + ("" if grain == "month" else ", today's in view"), g.get("off") is not None and abs(g["off"]) <= 1 and (grain == "month" or g.get("nowSeen")), g)
     look("Forecast")
     # the whole season at one press, in dollars, and its "?": read for words that do not belong like any other screen
-    page.click('[data-hook="fc-season-btn"]'); wait(700); page.click('[data-hook="fc-measure"] [data-measure="dollars"]'); wait(700)
+    shown(page, '[data-hook="fc-season-btn"]', 700); shown(page, '[data-hook="fc-measure"] [data-measure="dollars"]', 700)
     fs = js("const sc = $('hvScroll'); return sc ? { side: Math.round(sc.scrollWidth - sc.clientWidth), fit: (document.querySelector('[data-hook=\"fc-table\"]') || { dataset: {} }).dataset.fit } : null;") or {}
     check("Forecast's whole season, in dollars, fits the window with nothing to scroll sideways", fs.get("fit") == "season" and fs.get("side", 9) <= 0, fs)
     look("Forecast, the whole season in dollars")
     page.click('[data-hook="fc-help"]'); wait(300); look("Forecast's “?”"); page.keyboard.press("Escape"); wait(200)
-    page.click('[data-hook="fc-measure"] [data-measure="amounts"]'); wait(300); page.click("#hvWrap button[data-hv-grain=week]"); wait(500)
+    shown(page, '[data-hook="fc-measure"] [data-measure="amounts"]', 300); shown(page, "#hvWrap button[data-hv-grain=week]", 500)
 
     # ── Tasks ──
     js("A.setView('sow'); return 1;"); wait(1000)

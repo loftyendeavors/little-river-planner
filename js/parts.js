@@ -67,7 +67,7 @@
   function head(title, { tabs = [], view, open, keys, name } = {}) {
     return h('header.np-head', h('h1', title),
       tabs.length > 1 ? h('nav', { 'aria-label': name || title }, tabs.map(([id, words]) =>
-        h('button', { type: 'button', 'aria-current': id === view ? 'page' : null, onclick: () => open(id) }, words))) : null,
+        h('button', { type: 'button', 'aria-current': id === view ? 'page' : null, dataset: { page: id }, onclick: () => open(id) }, words))) : null,
       keys ? h('div.np-keys', keys) : null);
   }
   /**

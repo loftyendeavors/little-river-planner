@@ -56,7 +56,6 @@ PAGE = [
   '            <button type="button" data-tl-zoom="months" data-hook="tl-by-choice" aria-pressed="true" title="The whole year">Months</button>\n            <button type="button" data-tl-zoom="weeks" data-hook="tl-by-choice" aria-pressed="false">Weeks</button>\n            <button type="button" data-tl-zoom="days" data-hook="tl-by-choice" aria-pressed="false">Days</button>\n'),
  ("the Timeline's switch is 28 high again", CSS, ".tl-zoom .seg { flex: none; }", ".tl-zoom .seg { flex: none; } .tl-zoom .seg button { min-height: 26px; }"),
  ("the Timeline's choices are separate buttons again", IX, '<div class="seg tl-by" role="group" aria-label="Show by" data-hook="tl-by">', '<div class="tl-by" role="group" aria-label="Show by" data-hook="tl-by">'),
- ("the Forecast reads Weeks before Days", HV, "seg('day', 'Days'), seg('week', 'Weeks'), seg('month', 'Months'),", "seg('week', 'Weeks'), seg('day', 'Days'), seg('month', 'Months'),"),
  ("+ no longer steps the Timeline's scale", TL, "$('tlZoomIn').addEventListener('click', () => setScale(ppd * 1.5));", "$('tlZoomIn').addEventListener('click', () => setScale(ppd * 1.25));"),
  ("the Timeline's growing spaces are not pills", TL, "host.append(h('button.chip', { type: 'button', dataset: { tlFilter: id, hook: 'tl-filter' }", "host.append(h('button', { type: 'button', dataset: { tlFilter: id, hook: 'tl-filter' }"),
  ("the Timeline's pills are 28 high", CSS, ".tl-filters .chip { white-space: nowrap; }", ".tl-filters .chip { white-space: nowrap; min-height: 28px; }"),
@@ -77,7 +76,6 @@ PAGE = [
  ("“your day” reads faint again", CSS, "letter-spacing: 0.04em; color: color-mix(in srgb, var(--flag-deep) 85%, var(--ink)); }   /* reads at 4.5:1 at its size (L3) */", "letter-spacing: 0.04em; color: var(--flag); }"),
  ("the counts on the pills read faint again", CSS, ".chip small { font: 500 var(--type-11) var(--mono); opacity: 0.85;", ".chip small { font: 500 var(--type-11) var(--mono); opacity: 0.7;"),
  ("the frost words read faint again", CSS, "font: 500 var(--type-11) var(--mono); color: color-mix(in srgb, var(--frost) 70%, var(--ink)); white-space: nowrap;", "font: 500 var(--type-11) var(--mono); color: var(--frost); white-space: nowrap;"),
- ("the Forecast's week reads faint again", CSS, ".hv thead th.now { color: color-mix(in srgb, var(--flag-deep) 85%, var(--ink));", ".hv thead th.now { color: var(--flag);"),
  ("the planning week's tag reads faint again", CSS, "letter-spacing: 0.05em; color: color-mix(in srgb, var(--flag-deep) 85%, var(--ink)); }   /* reads at 4.5:1 at its size (L3) */", "letter-spacing: 0.05em; color: var(--flag); }"),
  ("the counts in a switch read faint again", CSS, ".seg button small { font: 500 var(--type-11) var(--mono); opacity: 0.85;", ".seg button small { font: 500 var(--type-11) var(--mono); opacity: 0.65;"),
  # one look for a link

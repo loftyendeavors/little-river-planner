@@ -90,7 +90,7 @@
       out.push(thing('action', 'action:recorded-harvest', 'Recorded harvest', ['pick', 'picking', 'log', 'forecast'], {
         detail: 'On Forecast · compare recorded picking with forecast',
         thumb: { glyph: true },
-        go: () => goForecastDialog('recorded harvest'),
+        go: () => goForecastDialog('fc-recorded'),
         rank: 1
       }));
       out.push(thing('action', 'action:buyer-demand', 'Buyer demand', ['weekly', 'buyers', 'restaurant', 'restaurants', 'customer', 'customers', 'account', 'accounts', 'forecast'], {
@@ -409,15 +409,15 @@
     btn.focus({ preventScroll: true });
     btn.click();
   }
-  function forecastAction(prefix) {
+  function forecastAction(hook) {
     if (App.state.view !== 'harvest') App.setView('harvest');
     else if (root.LRFHarvestView && root.LRFHarvestView.dirty) root.LRFHarvestView.render();
-    return [...document.querySelectorAll('#hvWrap .hv-head-acts button')].find(b => b.textContent.trim().toLowerCase().startsWith(prefix)) || null;
+    return document.querySelector(`#hvWrap [data-hook="${hook}"]`);
   }
-  function goForecastDialog(prefix) {
-    const btn = forecastAction(prefix);
+  function goForecastDialog(hook) {
+    const btn = forecastAction(hook);
     if (!btn) return;
-    btn.focus({ preventScroll: true });
+    (btn.closest('.np-fc-menu')?.querySelector('.np-key') || btn).focus({ preventScroll: true });   // the line itself is out of sight until its key is pressed: the focus comes back to the key
     btn.click();
   }
   function selectBuyerDemand(buyer) {
@@ -445,7 +445,7 @@
     }
   }
   function goBuyerDemand(buyer) {
-    goForecastDialog('buyer demand');
+    goForecastDialog('fc-buyers');
     if (buyer) selectBuyerDemand(buyer);
   }
   function goListToSend() {

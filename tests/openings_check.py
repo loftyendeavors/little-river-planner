@@ -11,7 +11,7 @@ import functools, http.server, json, os, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pages import go
+from pages import go, shown as choose   # what the Forecast shows, chosen from its head
 
 target, shots = Path(sys.argv[1]), Path(sys.argv[2])
 backup = sys.argv[3] if len(sys.argv) > 3 else None
@@ -303,7 +303,7 @@ def run_page(page):
     page.wait_for_timeout(700)
     # a week before a crop's season (nothing picked yet) is no short week: no link
     WEEKS = """which => { const e = LRFApp.state.engine, F = LRFForecast, m = LRFHarvestView.model(), cand = new Set(LRFSuccession.candidates(e, false).map(c => c.id)), at = d => m.index(LRFEngine.s2d(d));
-      for (const tr of document.querySelectorAll('#hvTable tr.hv-row[data-crop]')) { if (!cand.has(tr.dataset.crop)) continue; const row = m.rows.find(r => r.cropId === tr.dataset.crop); if (!row) continue;
+      for (const tr of document.querySelectorAll('#hvTable tr.np-fc-row[data-crop]')) { if (!cand.has(tr.dataset.crop) || 'none' in tr.dataset) continue; const row = m.rows.find(r => r.cropId === tr.dataset.crop); if (!row) continue;
         const s = F.season(m, [row]), gaps = F.gaps(m, [row]), cells = [...tr.querySelectorAll('[data-hook="fc-period"]')].filter(td => !td.textContent.trim());
         const td = which === 'gap' ? cells.find(td => gaps.some(g => g.i0 <= at(td.dataset.from) && at(td.dataset.to) <= g.i1)) : cells.find(td => s && at(td.dataset.to) < s.i0);
         if (td) { td.click(); return tr.dataset.crop; } } return null; }"""
@@ -314,7 +314,7 @@ def run_page(page):
     page.keyboard.press("Escape"); page.wait_for_timeout(300)
     # #748 / #1214: the week clicked comes with the link. Search dates inside each opening respecting today and turnover.
     pick = page.evaluate("""() => { const e = LRFApp.state.engine, F = LRFForecast, m = LRFHarvestView.model(), cand = new Set(LRFSuccession.candidates(e, false).map(c => c.id)), at = d => m.index(LRFEngine.s2d(d)), out = { some: [], noneDef: null };
-      for (const tr of document.querySelectorAll('#hvTable tr.hv-row[data-crop]')) { const crop = tr.dataset.crop; if (!cand.has(crop)) continue; const rows = m.rows.filter(r => r.cropId === crop); if (rows.length !== 1) continue; const row = rows[0];
+      for (const tr of document.querySelectorAll('#hvTable tr.np-fc-row[data-crop]')) { const crop = tr.dataset.crop; if (!cand.has(crop)) continue; const rows = m.rows.filter(r => r.cropId === crop); if (rows.length !== 1) continue; const row = rows[0];
         const gaps = F.gaps(m, [row]); if (!gaps.length) continue;
         const fits = __op.byBed().filter(o => o.days >= 21).map(o => LRFAhead.fitsIn(e, o, { cropId: crop })[0]).filter(Boolean);
         for (const td of tr.querySelectorAll('[data-hook="fc-period"]')) { const from = td.dataset.from, to = td.dataset.to; if (td.textContent.trim() || !gaps.some(g => g.i0 <= at(from) && at(to) <= g.i1)) continue;
@@ -363,7 +363,11 @@ def run_page(page):
         }
       }
       return out; }"""
-    ask = """w => { const tr = document.querySelector('#hvTable tr.hv-row[data-crop="' + w.crop + '"]'); const td = tr && tr.querySelector('[data-hook="fc-period"][data-from="' + w.from + '"]'); if (td) td.click(); return !!td; }"""
+    # a week of a crop is opened by its own cell; an empty week of a crop with weeks of none opens Successions instead, so there the week is asked for by name
+    PERIOD = """const period = (crop, from) => { const tr = document.querySelector(`#hvTable tr.np-fc-row[data-crop="${crop}"]`), td = tr && tr.querySelector(`[data-hook="fc-period"][data-from="${from}"]`); if (!td) return false;
+      if ('none' in tr.dataset && !td.textContent.trim()) return LRFHarvestView.showPeriod({ key: LRFHarvestView.model().rows.find(r => r.cropId === crop).key, from: LRFEngine.s2d(from), to: LRFEngine.s2d(td.dataset.to) }) !== false;
+      td.click(); return true; };"""
+    ask = "w => { " + PERIOD + " return period(w.crop, w.from); }"
     WEEK = """() => ({ week: (document.querySelector('[data-hook="openings-week"]') || {}).textContent || '', empty: (document.querySelector('[data-hook="openings-empty"]') || {}).textContent || '',
       all: !!document.querySelector('[data-hook="openings-all-dates"]'), rows: __op.rows().map(r => ({ id: r.id, bed: r.bed, crops: r.fits.map(f => f.crop) })),
       adds: [...document.querySelectorAll('[data-hook="openings-row"]')].map(r => (r.querySelector('[data-hook="openings-week-amount"]') || {}).textContent || ''),
@@ -474,13 +478,13 @@ def run_page(page):
         bed = page.evaluate("id => __op.find(id).bed.id", oid)
         page.evaluate("b => LRFApp.setUse('bed', [b], 'personal')", bed)
         go(page, 'harvest'); page.wait_for_timeout(500)
-        press(page, '#hvUse [data-hv-use="commercial"]', 500)
+        choose(page, '#hvUse [data-hv-use="commercial"]', 500)
         page.evaluate(ask, w); page.wait_for_timeout(400)
         press(page, hook("fc-openings"), 600)
         ids = [r["id"] for r in page.evaluate(WEEK)["rows"]]
         expect = page.evaluate(SUPPLY, {**w, "use": "commercial"})
         press(page, hook("openings-done"), 200)
-        press(page, '#hvUse [data-hv-use="all"]', 300)
+        choose(page, '#hvUse [data-hv-use="all"]', 300)
         page.evaluate("LRFApp.undo()")
         return [bed, len(ids), len(expect), oid in ids, sorted(ids) == sorted(expect), page.evaluate("b => JSON.stringify(LRFApp.state.plan) === b", before)]
     for empty, what in ((False, "a bed with plantings"), (True, "an empty bed")):
@@ -579,7 +583,7 @@ def run_june2(browser):
       })),
       fits: LRFOpenings.rows().map(x => ({ id: x.o.id, date: x.fit && x.fit.p.date, sow: x.fit && LRFEngine.d2s(x.fit.r.sow || x.fit.r.field), adds: x.adds })),
     })"""
-    click_week = """([cropId, fromIso]) => { const tr = document.querySelector('#hvTable tr.hv-row[data-crop="' + cropId + '"]'); const td = tr && tr.querySelector('[data-hook="fc-period"][data-from="' + fromIso + '"]'); if (td) td.click(); return !!td; }"""
+    click_week = "([cropId, fromIso]) => { " + PERIOD + " return period(cropId, fromIso); }"
 
     cil = page.evaluate("""() => { const m = LRFHarvestView.model('commercial'), r = m.rows.find(x => x.cropId === 'cilantro'); return r ? { crop: r.cropId, key: r.key, unit: r.unit } : null; }""")
 
@@ -596,7 +600,7 @@ def run_june2(browser):
             press(page, f'{hook("openings-row")}[data-opening="{row["id"]}"] {hook("openings-plant")}', 450)
             after_fc = page.evaluate("""w => { const m = LRFHarvestView.model('commercial'), r = m.rows.find(x => x.key === w.key);
               const amt = r ? LRFForecast.sendShown(LRFForecast.sum(r.days, m.index(LRFEngine.s2d(w.from)), m.index(LRFEngine.s2d(w.to))), w.unit) : 0;
-              const td = document.querySelector('#hvTable tr.hv-row[data-crop="' + w.crop + '"] [data-hook="fc-period"][data-from="' + w.from + '"]');
+              const td = document.querySelector('#hvTable tr.np-fc-row[data-crop="' + w.crop + '"] [data-hook="fc-period"][data-from="' + w.from + '"]');
               return { amt, cell: td ? td.textContent.trim() : '', dlg: !!document.querySelector('[data-hook="fc-from"][open]'),
                 lead: (document.querySelector('[data-hook="fc-from-lead"]') || {}).textContent || '',
                 shortfall: (document.querySelector('[data-hook="fc-shortfall"]') || {}).textContent || '',
@@ -745,18 +749,18 @@ def run_june2(browser):
         }""", jul)
         page.wait_for_timeout(400)
         # Forecast on All: personal bed gives 27 (> 25 demand), commercial gives 0 (< 25 demand)
-        press(page, '#hvUse [data-hv-use="all"]', 400)
+        choose(page, '#hvUse [data-hv-use="all"]', 400)
         page.evaluate(click_week, [jul["crop"], jul["from"]]); page.wait_for_timeout(350)
         all_link = press(page, hook("fc-openings"), 500)
         all_read = page.evaluate(READ) if all_link else None
         press(page, hook("openings-done"), 200)
         # Forecast on Personal: still commercial for buyer demand, never offers personal beds
-        press(page, '#hvUse [data-hv-use="personal"]', 400)
+        choose(page, '#hvUse [data-hv-use="personal"]', 400)
         page.evaluate(click_week, [jul["crop"], jul["from"]]); page.wait_for_timeout(350)
         pers_link = press(page, hook("fc-openings"), 500)
         pers_read = page.evaluate(READ) if pers_link else None
         press(page, hook("openings-done"), 200)
-        press(page, '#hvUse [data-hv-use="all"]', 300)
+        choose(page, '#hvUse [data-hv-use="all"]', 300)
         page.evaluate("LRFApp.undo(); LRFApp.undo(); LRFApp.undo()"); page.wait_for_timeout(400)
         all_sf = next((r["amt"] for r in (all_read["rows"] if all_read else []) if r["bed"] == "south-field-15"), "")
         pers_sf = next((r["amt"] for r in (pers_read["rows"] if pers_read else []) if r["bed"] == "south-field-15"), "")
