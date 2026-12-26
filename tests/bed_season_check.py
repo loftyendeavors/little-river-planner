@@ -465,11 +465,10 @@ def run_surface(context, floating):
         if row.get_attribute("aria-expanded") != "true":
             row.click()
         page.click("#dataBtn")
-        menu_open = page.evaluate("!document.getElementById('dataMenu').hidden")
-        menu_keys = both_keys(lambda: page.evaluate("!document.getElementById('dataMenu').hidden")) if menu_open else []
-        page.keyboard.press("Escape")
-        page.evaluate("(() => { document.getElementById('dataMenu').hidden = true; })()")
-        verify("with the backup menu open, Delete and Backspace remove nothing", menu_open and all(menu_keys), [menu_open, menu_keys])
+        farm_open = page.evaluate("LRFApp.state.view === 'farm'")
+        farm_keys = both_keys(lambda: page.evaluate("LRFApp.state.view === 'farm'")) if farm_open else []
+        page.evaluate("LRFApp.setView('map')")
+        verify("on the farm's page, Delete and Backspace remove nothing", farm_open and all(farm_keys), [farm_open, farm_keys])
         page.evaluate("id => LRFApp.select({ type: 'planting', id })", sample["id"])
         page.evaluate("LRFApp.setView('sow')")
         page.locator("body").focus()

@@ -7,7 +7,7 @@ import functools, http.server, json, os, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pages import go, save_menu, full_planner
+from pages import go, farm_page, full_planner
 SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 backup = sys.argv[3] if len(sys.argv) > 3 else None
@@ -700,11 +700,10 @@ with sync_playwright() as pw:
     nx = js("return { week: V.where().week, day: V.where().day, title: $('wkTitle').textContent, today: !!$('wkToday'), tab: tb => 0 };".replace("tab: tb => 0", "planner: E.d2s(S.date)"))
     check("the other list is one tap away, and so is the next week, whole; “Today” comes back", tb["halves"] == ["field"] and tb["sel"] == "field" and nx["week"].endswith("-05-10") and nx["day"] is None and nx["title"] == "Next week" and nx["today"], [tb, nx])
     page.click("#wkToday"); wait(400)
-    save_menu(page); wait(300)
-    mn = js("const m = $('dataMenu'), r = m.getBoundingClientRect(), s = $('syncBtn').getBoundingClientRect(); return { open: !m.hidden, in: r.left >= 0 && r.right <= innerWidth + 1, sync: s.width > 0 && s.bottom <= innerHeight };")
-    check("Backup opens within the screen, with Cloud sync in reach", mn["open"] and mn["in"] and mn["sync"], mn)
-    page.screenshot(path=str(shots / "phone-menu.png"))
-    page.keyboard.press("Escape"); wait(200)
+    farm_page(page); wait(300)
+    mn = js("$('syncBtn').scrollIntoView(); const m = $('farmView'), s = $('syncBtn').getBoundingClientRect(); return { view: S.view, side: m.scrollWidth > m.clientWidth, sync: s.width > 0 && s.top >= 0 && s.bottom <= innerHeight };")
+    check("the farm's page opens within the screen, with Devices and sync in reach", mn["view"] == "farm" and not mn["side"] and mn["sync"], mn)
+    page.screenshot(path=str(shots / "phone-farm.png"))
     full_planner(page); wait(600)
     fl = js("return { phone: document.body.classList.contains('phone'), nav: getComputedStyle(document.querySelector('nav.np-words')).display };")
     check("“Full planner” leaves the phone page for the visit", not fl["phone"] and fl["nav"] != "none", fl)

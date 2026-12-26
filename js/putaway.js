@@ -55,23 +55,8 @@
   }
   const dayName = day => new RealDate(day + 'T12:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
 
-  /** The way in, in the Save menu. */
-  function button() {
-    const el = doc.getElementById('practiceBtn');
-    if (!el) return;
-    const show = () => {
-      el.hidden = !canOpen();
-      if (el.hidden) return;
-      const day = practiceDay();
-      el.querySelector('small').textContent = `Go through ${day ? dayName(day) : 'today'} with Scout. Nothing is saved or sent`;
-    };
-    el.addEventListener('click', () => open({ day: practiceDay() }));
-    root.LRFApp.on('plan', show);
-    show();
-  }
-
   if (!on) {
-    root.LRFPutAway = { on: false, day: '', open, leave, canOpen, ready: button, voice: () => null };
+    root.LRFPutAway = { on: false, day: '', open, leave, canOpen, practiceDay, ready: () => null, voice: () => null };
     return;
   }
 
@@ -271,5 +256,5 @@
   }
   doc.body.classList.add('practice');
   doc.title = 'Practice · ' + doc.title;
-  root.LRFPutAway = Object.freeze({ on: true, day, open, leave, canOpen, ready, photo, voice: () => service });
+  root.LRFPutAway = Object.freeze({ on: true, day, open, leave, canOpen, practiceDay, ready, photo, voice: () => service });
 })(window);

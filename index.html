@@ -21,26 +21,12 @@
 
 <section class="copy-band" id="copyBand" aria-label="Practice copy" data-hook="copy-band" hidden><p><b>Practice<span> copy of your farm</span>.</b> <span>Nothing here is saved or sent.</span></p><button type="button" class="btn" id="copyLeave" data-hook="copy-leave" title="Back to your own plan">Leave</button></section>
 
+<input type="file" id="importFile" accept=".zip,.json,application/zip,application/json" hidden>
+<input type="file" id="photosFile" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp,.json,.zip,application/json,application/zip" multiple hidden>
 <header class="np-bar" data-hook="top-bar">
   <button type="button" class="np-tab np-back" id="phoneBack" data-sign="left" data-hook="phone-back" title="Back to the phone’s own pages">Phone</button>
-  <div class="menu np-farm">
-    <button type="button" class="np-farm-key" id="dataBtn" data-hook="save-open" aria-haspopup="true" aria-expanded="false" title="Saving and backup"><span class="np-farm-name">Little River</span> <small class="np-farm-year" id="seasonYear"></small></button>
-    <div class="menu-pop" id="dataMenu" hidden>
-        <div class="save-said" id="saveSaid" data-hook="save-said"></div>
-        <button type="button" id="saveNowBtn"><b>Save now</b><small id="saveNowNote">Downloads a backup file</small></button>
-        <div id="folderMenu"></div>
-        <button type="button" id="syncBtn"><b>Cloud sync…</b><small id="syncNote">Keep a copy off this computer, for a second computer or a phone</small></button>
-        <button type="button" id="snapBtn"><b>Snapshots…</b><small>Go back to the plan as it was</small></button>
-        <button type="button" id="practiceBtn" data-hook="practice-open" hidden><b>Practice day</b><small></small></button>
-        <button type="button" id="featuresBtn" data-hook="features-open" hidden><b>Features…</b><small>Parts of the planner switched on or off for this farm</small></button>
-        <button type="button" id="exportBtn"><b>Download a backup</b><small>The plan as one file, to keep somewhere safe or load again</small></button>
-        <button type="button" id="importBtn"><b>Load a backup…</b><small>Replace this plan with a .zip or .json backup</small></button>
-        <input type="file" id="importFile" accept=".zip,.json,application/zip,application/json" hidden>
-        <button type="button" id="photosBtn"><b>Add photos…</b><small>The farm photo or variety photos for this plan. The plan is not replaced.</small></button>
-        <input type="file" id="photosFile" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp,.json,.zip,application/json,application/zip" multiple hidden>
-        <button type="button" id="changesMenuBtn" data-hook="changes-open"><b>What changed…</b><small>Every build, latest first, and what is new</small></button>
-        <p id="buildNote"><button type="button" class="menu-build" id="buildChip" data-hook="build-chip" aria-haspopup="dialog" title="The build that is running. Press for what each build changed, with three things to try."></button><span id="buildFacts"></span></p>
-    </div>
+  <div class="np-farm">
+    <button type="button" class="np-farm-key" id="dataBtn" data-hook="farm-open" title="Your farm: the season, what it does, and your plan"><span class="np-farm-name">Little River</span> <small class="np-farm-year" id="seasonYear"></small></button>
   </div>
   <nav class="np-words" aria-label="Pages" data-hook="views-nav">
     <div class="np-word" data-word="map">
@@ -240,6 +226,7 @@
 
     <div class="view view-water" id="waterView"><div class="as-wrap" id="wfWrap"></div></div>
     <div class="view view-climate" id="climateView"></div>
+    <div class="view view-farm np np-farm-page" id="farmView"></div>
     <div class="view view-assume" id="assumeView">
       <div class="cd" id="cdWrap"><section class="cd-plate cd-list" id="cdList" aria-label="Crops"></section><section class="cd-plate cd-sheet" id="cdSheet" aria-label="The crop picked" hidden></section></div>
       <div id="cdKeep" hidden><button type="button" class="link" id="asLoose" data-hook="loose-link" aria-haspopup="true" aria-expanded="false" title="What can wait, on every page" hidden></button></div>
@@ -396,7 +383,6 @@
 <script src="js/cropcard.js"></script>
 <script src="js/card.js"></script>
 <script src="js/backupui.js"></script>
-<script src="js/featuresview.js"></script>
 <script src="js/built.js"></script>
 <script src="js/changes.js"></script>
 <script src="js/waterfeed.js"></script>
@@ -459,6 +445,7 @@
 <script src="js/riverbar.js"></script>
 <script src="js/scoutguide.js"></script>
 <script src="js/scoutpics.js"></script>
+<script src="js/farmpage.js"></script>
 <script src="js/phonebar.js"></script>
 <script src="js/barglide.js"></script>
 <script src="js/main.js"></script>

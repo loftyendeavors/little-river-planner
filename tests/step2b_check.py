@@ -160,7 +160,7 @@ with sync_playwright() as pw:
         else:
             check('after a reload the four are still waiting, and still counted nowhere', True)
         with page.expect_download() as dl:
-            page.click('#dataBtn'); page.click('#exportBtn')
+            page.click('#dataBtn'); page.click('#copyBtn'); page.click('#exportBtn')
         saved = os.path.join(shots, 'plan-with-waiting.json'); dl.value.save_as(saved)
         data = json.load(open(saved, encoding='utf-8'))
         keep = (data.get('lrfNextKeep') or {}).get('keep') or {}

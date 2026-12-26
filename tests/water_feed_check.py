@@ -9,7 +9,7 @@ import sys
 import threading
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pages import go, bar
+from pages import go, bar, farm_page, feature
 SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -57,19 +57,13 @@ try:
             page.evaluate("LRFApp.setView('trays'); LRFTraysView.setTab('supplies')")
             supplies = page.locator('#wfSuppliesHeading').count()
             return {'tab': page.evaluate("!document.querySelector('[data-view-btn=water]').hidden"), 'tasks': tasks, 'supplies': supplies}
-        def switch(key, word):
-            # the farm's switch (#342): the plan's menu, Features…, the part's row, On or Off, Done
-            page.locator('#dataBtn').click()
-            page.locator('#featuresBtn').click()
-            page.locator(f'[data-hook=feature-row][data-feature={key}] [data-hook=feature-{word}]').click()
-            page.locator('[data-hook=features-done]').click()
         # a plan that holds no switch (every plan made before #342): Water and feed is on, and its tab is there
         check('On a plan that holds no switch, Water and feed is on: its tab is there, and its row in Features says so',
               page.evaluate("!document.querySelector('[data-view-btn=water]').hidden && LRFApp.feature('water')") is True and bar(page)['pages'] == 10)
-        switch('water', 'off')
+        feature(page, 'water', False)
         check('Switched off in Features, for the farm: no tab, nothing on Tasks or Supplies, and the plan says off',
               water_parts() == {'tab': False, 'tasks': 0, 'supplies': 0} and page.evaluate("LRFApp.state.plan.settings.features.water") is False)
-        switch('water', 'on')
+        feature(page, 'water', True)
         check('Switched on again, it brings the page back', bar(page)['pages'] == 10 and page.evaluate("LRFApp.state.plan.settings.features.water") is True)
         go(page, 'water')
         check_current_words('Dosatrons')
@@ -298,7 +292,7 @@ try:
         key_on = page.evaluate('LRFApp.contentKey()')
         book_on = page.evaluate("JSON.stringify(LRFApp.state.plan.lrfNext.waterFeed)")
         page.evaluate("LRFApp.setView('map')")
-        switch('water', 'off')
+        feature(page, 'water', False)
         way_off, todo_off = ways_in()
         check('Switched off, a bed’s panel has no way in to the garden’s records, and the empty tank is not counted in the work to do',
               (way_on, way_off) == (1, 0) and todo_on - todo_off == 1, [way_on, way_off, todo_on, todo_off])
@@ -317,7 +311,7 @@ try:
         now = page.evaluate("id => LRFApp.state.plan.plantings.find(p => p.id === id).tapeLines", lines['id'])
         check('Switched off, a bed’s tape lines still stand on its panel, and a press there sets them', shown_off >= 1 and now == pick, [shown_off, lines, now])
         page.evaluate("LRFApp.undo(); LRFApp.select(null)")
-        switch('water', 'on')
+        feature(page, 'water', True)
         check('Switched on again, the page, its button and its lists are back, with every record as it was',
               page.evaluate("JSON.stringify(LRFApp.state.plan.lrfNext.waterFeed)") == book_on and water_parts() == {'tab': True, 'tasks': 1, 'supplies': 1})
         # a friend's farm in the sync service (#279, #329): Water and feed is off whatever the plan says, and Features offers only Towers and Crates and containers
@@ -327,8 +321,9 @@ try:
         friend.goto(f'http://127.0.0.1:{server.server_port}/')
         friend.wait_for_function('window.LRFApp?.state.ready')
         friend.wait_for_timeout(500)
-        seen = friend.evaluate("({ friend: LRFApp.friendsFarm(), on: LRFApp.feature('water'), climate: LRFApp.feature('climate'), tab: !document.querySelector('[data-view-btn=water]').hidden, menu: !document.getElementById('featuresBtn').hidden })")
-        check('Signed in to a friend’s farm, Water and feed and Climate are off and Features offers only the parts a friend may switch', seen == {'friend': True, 'on': False, 'climate': False, 'tab': False, 'menu': True}, seen)
+        farm_page(friend)
+        seen = friend.evaluate("({ friend: LRFApp.friendsFarm(), on: LRFApp.feature('water'), climate: LRFApp.feature('climate'), tab: !document.querySelector('[data-view-btn=water]').hidden, offered: [...document.querySelectorAll('[data-hook=feature-row]')].map(r => r.dataset.feature) })")
+        check('Signed in to a friend’s farm, Water and feed and Climate are off and the farm’s page offers only the parts a friend may switch', seen == {'friend': True, 'on': False, 'climate': False, 'tab': False, 'offered': ['towers', 'crates']}, seen)
         friend.close()
         check('The workflow raised no page errors', not errors)
         # A grower with no Water records can complete setup, then water without creating a zone.
@@ -973,7 +968,7 @@ try:
         # #636 Done-when #4: With Water and feed switched off, nothing shows anywhere and saved labTests remain intact
         page.set_viewport_size({'width': 1280, 'height': 840})
         saved_lab_count = page.evaluate("(LRFApp.state.plan.lrfNext.waterFeed.labTests || []).length")
-        switch('water', 'off')
+        feature(page, 'water', False)
         off_parts = water_parts()
         off_view = page.evaluate("LRFApp.state.view")
         off_lab_count = page.evaluate("(LRFApp.state.plan.lrfNext.waterFeed.labTests || []).length")

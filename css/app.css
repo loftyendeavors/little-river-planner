@@ -62,20 +62,11 @@ ul, ol { list-style: none; }
 .btn { border: 1px solid var(--line); background: var(--raised); border-radius: var(--corner-8); padding: var(--space-4) var(--space-12); font-weight: 600; }
 .btn.primary { background: var(--ink); color: var(--surface); border-color: var(--ink); }
 .btn.danger { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 45%, var(--line)); }
-.save-said { display: grid; gap: var(--space-4); justify-items: start; padding: var(--space-8) var(--space-8) var(--space-12); margin-bottom: var(--space-4); border-bottom: 1px solid var(--line-soft); }
-.save-said-line { font-size: var(--type-13); }
-.save-said-line::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: var(--corner-pill); background: var(--good); margin-right: 6px; vertical-align: 1px; }
-.save-said-line[data-state="saving"]::before, .save-said-line[data-state="pending"]::before, .save-said-line[data-state="loading"]::before { background: var(--warn); }
-.save-said-line[data-state="error"], .save-said-line[data-state="unsaved"] { color: var(--bad); }
-.save-said-line[data-state="error"]::before, .save-said-line[data-state="unsaved"]::before { background: var(--bad); }
-.menu { position: relative; }
 .menu-pop { position: absolute; right: 0; top: calc(100% + 6px); width: 290px; max-height: calc(100vh - 84px); overflow-y: auto; background: var(--raised); border: 1px solid var(--line); border-radius: var(--corner-12); box-shadow: var(--shadow); padding: var(--space-4); z-index: 40; display: grid; gap: 2px; }
 .menu-pop button { text-align: left; border: 0; background: none; padding: var(--space-8) var(--space-8); border-radius: var(--corner-8); display: grid; gap: 1px; }
 .menu-pop button:hover { background: var(--paper); }
 .menu-pop small, .menu-pop p { color: var(--muted); font-size: var(--type-13); }
-.menu-pop .menu-build { display: inline-block; min-height: 24px; padding: 0; font: inherit; color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .menu-pop p { padding: var(--space-8) var(--space-8) var(--space-4); border-top: 1px solid var(--line-soft); margin-top: 4px; font-family: var(--mono); font-size: var(--type-11); }
-#buildNote { position: sticky; bottom: 0; background: var(--raised); }
 
 /* ── three columns ── */
 .work { display: grid; grid-template-columns: var(--lib-w, 268px) minmax(0, 1fr) 332px; min-height: 0; }
@@ -1457,11 +1448,6 @@ body.phone .tk-pop .tk-plain { min-height: 44px; }
 
 /* varieties of one crop sharing trays: one row says so and draws each tray, row by row */
 .btn.quiet.sow-own { margin-left: 8px; font: 500 var(--type-11) var(--mono); text-transform: uppercase; letter-spacing: 0.04em; color: color-mix(in srgb, var(--flag-deep) 85%, var(--ink)); }   /* reads at 4.5:1 at its size (L3) */
-
-/* the plan folder, in the Backup menu */
-.menu-pop .menu-note { margin: 0; padding: var(--space-4) var(--space-8) var(--space-4); border-top: 0; font: 400 var(--type-13)/1.4 var(--body); color: var(--ink-2); }
-#folderMenu { display: grid; }
-#folderMenu:empty { display: none; }
 
 .bn-trays { color: var(--ink-2); font-size: var(--type-13); max-width: 110ch; margin-top: 10px; }
 .bn-trays b { color: var(--ink); font-weight: 650; }
@@ -3241,10 +3227,10 @@ body[data-view="water"] .library, body[data-view="water"] .inspector, body[data-
 body[data-view="water"] .work { grid-template-columns: minmax(0, 1fr); }
 body[data-view="water"] .stage { grid-template-rows: minmax(0, 1fr); }
 /* Climate fills the stage */
-body[data-view="climate"] .view-climate, body[data-view="harvest"] .view-harvest { display: block; min-height: 0; }
-body:is([data-view="climate"], [data-view="harvest"]) :is(.library, .inspector, .season, .view-sow) { display: none; }
-body:is([data-view="climate"], [data-view="harvest"]) .work { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
-body:is([data-view="climate"], [data-view="harvest"]) .stage { grid-template-rows: minmax(0, 1fr); }
+body[data-view="farm"] .view-farm, body[data-view="climate"] .view-climate, body[data-view="harvest"] .view-harvest { display: block; min-height: 0; }
+body:is([data-view="farm"], [data-view="climate"], [data-view="harvest"]) :is(.library, .inspector, .season, .view-sow) { display: none; }
+body:is([data-view="farm"], [data-view="climate"], [data-view="harvest"]) .work { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+body:is([data-view="farm"], [data-view="climate"], [data-view="harvest"]) .stage { grid-template-rows: minmax(0, 1fr); }
 #wfWrap { max-width: 960px; }
 .wf-line, .wf-choice { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-16); }
 .wf-line { margin: var(--space-8) 0; }
@@ -3462,7 +3448,6 @@ body[data-view="water"] .work { grid-template-rows: minmax(0,1fr); }
   .sd-shell:has(.sd-panel.has-card) .sd-scroll { padding-bottom: 42vh; }
   .sd-row2 .sd-filters { flex: 1 1 100%; }
 }
-:is(#changesMenuBtn[data-newer] b, #buildChip[data-newer])::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 5px; border-radius: var(--corner-pill); background: var(--flag); vertical-align: middle; }
 @media (hover: none) {
   .sd-name { flex: 1; }
   .sd-addlot { position: static; flex: none; margin-left: auto; }
@@ -3523,11 +3508,6 @@ select.cc-in { width: auto; max-width: 16ch; cursor: pointer; }
 @media (hover: none) { .cc-in { border-bottom-color: var(--line); } }
 
 /* The Features sheet (#342): a row per part, its name over one line, and the switch */
-.dialog.ft { width: min(520px, calc(100vw - 32px)); max-width: none; }
-.ft-row { display: flex; align-items: center; gap: var(--space-16); padding: var(--space-12) 0; border-bottom: 1px solid var(--line-soft); }
-.ft-text { display: flex; flex-direction: column; gap: var(--space-4); flex: 1; min-width: 0; }
-.ft-text b { font-size: var(--type-15); }
-.ft-text small { font-size: var(--type-13); color: var(--muted); }
 
 /* Fertility view target band, grower check dots, and calibrated/faint probe line (#314) */
 .wf-fertility-fig { margin: 0; display: grid; gap: var(--space-4); max-width: 240px; }

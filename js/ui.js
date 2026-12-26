@@ -182,9 +182,7 @@
         const top = topModal() || document.querySelector('dialog[open]');
         const active = document.activeElement;
         if (active && active !== document.body && active !== document.documentElement && !this.contains(active)) return;
-        const menu = document.getElementById('dataMenu');
         let target = opener && opener.isConnected && !opener.closest('[hidden]') && opener.offsetParent !== null ? opener : null;
-        if (!target && opener && menu && menu.contains(opener)) target = document.getElementById('dataBtn');
         if (top && (!target || !top.contains(target))) return;
         if (target && typeof target.focus === 'function') target.focus();
       };

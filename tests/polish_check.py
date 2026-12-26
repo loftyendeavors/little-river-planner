@@ -148,19 +148,20 @@ def run(browser, open_pages, close_page):
     rest = js("""const s = $('saveState'), r = $('dataBtn').getBoundingClientRect();
       return { shown: vis(s), text: s.textContent, state: s.dataset.state, backup: [...document.querySelectorAll('header.np-bar button')].filter(vis).filter(x => x.textContent.trim() === 'Backup').length, open: [Math.round(r.width), Math.round(r.height)] };""")
     check("4. at rest on this device the bar says nothing about saving, and there is no Backup button as well", not rest["shown"] and rest["text"] == "Saved on this device" and rest["state"] == "saved" and rest["backup"] == 0, rest)
-    check("4. the farm's name, which opens the Save menu, is a target of 32 by 32 or more", rest["open"][0] >= 32 and rest["open"][1] >= 32, rest["open"])
+    check("4. the farm's name, which opens its page, is a target of 32 by 32 or more", rest["open"][0] >= 32 and rest["open"][1] >= 32, rest["open"])
     page.click("#dataBtn"); page.wait_for_timeout(200)
-    menu = js("return { open: !$('dataMenu').hidden, said: ($('saveSaid') || {}).innerText || '', items: ['saveNowBtn', 'syncBtn', 'snapBtn', 'exportBtn', 'importBtn', 'photosBtn'].every(id => vis($(id))) };")
-    check("4. pressed, it opens what Backup opened, and says the whole status first, where the plan is kept", menu["open"] and menu["items"] and menu["said"].startswith("Saved on this device") and "browser" in menu["said"], menu)
-    js("$('saveState').click(); return 1;"); page.wait_for_timeout(200)
-    check("4. with the menu open, a press on the status leaves it open, as on main", js("return !$('dataMenu').hidden;"))
-    page.click("#dataBtn"); page.wait_for_timeout(200)
-    check("4. and the farm's name closes it", js("return $('dataMenu').hidden;"))
-    page.mouse.click(640, 600); page.wait_for_timeout(200)
+    kept = js("return { view: S.view, said: $('saveSaid').innerText, keys: ['syncBtn', 'snapBtn', 'copyBtn', 'photosBtn'].every(id => vis($(id))) };")
+    page.click("#copyBtn")
+    copies = js("return ['exportBtn', 'importBtn'].every(id => vis($(id)));")
+    page.keyboard.press("Escape")
+    check("4. pressed, it opens the farm's page, which says how the plan is saved and holds sync, earlier versions, photos and copies", kept["view"] == "farm" and kept["keys"] and copies and kept["said"].startswith("Saved on this device"), [kept, copies])
+    page.fill("#farmYear", "1999"); page.keyboard.press("Tab"); page.wait_for_timeout(200)
+    check("4. a year that is refused goes back to the plan's own", js("return [$('farmYear').value, S.undo.length];") == [str(js("return A.planYear();")), 0])
+    view("map")
     # with a plan folder, a click on the status writes the file now, as it always did (the folder held as the page's own function gives it)
     folder = js("""const f0 = A.folder, s0 = A.saveNow; let n = 0; A.folder = () => ({ ...f0(), connected: true, conflict: null }); A.saveNow = () => { n++; };
-      $('saveState').click(); const out = { saved: n, menu: !$('dataMenu').hidden }; A.folder = f0; A.saveNow = s0; $('dataMenu').hidden = true; return out;""")
-    check("4. with a plan folder a click on the status saves now, as before, and opens no menu", folder == {"saved": 1, "menu": False}, folder)
+      $('saveState').click(); const out = { saved: n, view: S.view }; A.folder = f0; A.saveNow = s0; return out;""")
+    check("4. with a plan folder a click on the status saves now, as before, and leaves the page open", folder == {"saved": 1, "view": "map"}, folder)
     # the cloud: the bar is silent while it is in step; waiting and each trouble stand there in their own words
     CLOUD = """const s = A.sync(); if (!s) return { none: true }; const was = s.info; s.info = () => ({ ...was.call(s), configured: true, status: arg, savedAt: new Date().toISOString(), error: 'The cloud did not answer.' });
       A.setOwn('crates', 'bench', 'A cloud ' + arg); await new Promise(r => setTimeout(r, 1500)); const el = $('saveState'), out = { shown: vis(el), text: el.textContent, short: el.dataset.short, state: el.dataset.state };
@@ -181,7 +182,7 @@ def run(browser, open_pages, close_page):
     check("4. a failure stands in the bar in today's words, in the color of what needs him now", bad["shown"] and bad["text"] == "Save failed · click to retry" and [bad["color"], bad["ground"]] == bad["want"], bad)
     page.click("#dataBtn"); page.wait_for_timeout(200)
     act = js("const b = document.querySelector('#saveSaid [data-hook=\"save-act\"]'); return { said: $('saveSaid').innerText, act: b ? b.textContent : null };")
-    check("4. the menu says it first, with Retry", act["said"].startswith("Save failed") and act["act"] == "Retry", act)
+    check("4. the farm's page says it too, with Retry", act["said"].startswith("Save failed") and act["act"] == "Retry", act)
     page.evaluate(plan_store.allow_js())
     if page.locator("#saveSaid [data-hook='save-act']").count(): page.click("#saveSaid [data-hook='save-act']")
     else: js("A.retrySave(); return 1;")   # a fault should fail its own line, not stop the check here

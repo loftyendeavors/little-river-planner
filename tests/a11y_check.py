@@ -1,6 +1,6 @@
 """Accessibility sweep (axe-core, WCAG 2.1 A and AA) over the planner on the made-up farm (#265).
 
-Reads every visible page main has today at 1280 and 390 wide, plus the bed card and the Save menu open,
+Reads every visible page main has today at 1280 and 390 wide, plus the bed card and the farm's page,
 using vendored axe-core (tests/vendor/axe.min.js). Lists findings by page and rule, and compares against
 the first findings of Dec 9, 2026 (gone, still there, new).
 
@@ -20,7 +20,7 @@ import threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pages import save_menu, full_planner
+from pages import farm_page, full_planner
 
 REPO = Path(__file__).resolve().parent.parent
 AXE_PATH = REPO / "tests" / "vendor" / "axe.min.js"
@@ -238,27 +238,13 @@ def open_bed_card(page, errors, width):
     return True
 
 
-def open_save_menu(page, errors, width, label):
-    save_menu(page)
+def open_farm_page(page, errors, width, label):
+    farm_page(page)
     page.wait_for_timeout(300)
-    opened = page.evaluate("() => { const m = document.getElementById('dataMenu'); return Boolean(m && !m.hidden); }")
-    if not opened:
+    if page.evaluate("LRFApp.state.view") != "farm":
         errors.append(f"{width}px {label} did not open")
         return False
     return True
-
-
-def close_save_menu(page):
-    page.keyboard.press("Escape")
-    page.wait_for_timeout(200)
-    page.evaluate(
-        """() => {
-            const m = document.getElementById('dataMenu');
-            const btn = document.querySelector('[data-hook="save-open"]');
-            if (m) m.hidden = true;
-            if (btn) btn.setAttribute('aria-expanded', 'false');
-        }"""
-    )
 
 
 def summarize_results(axe_version, screens, errors):
@@ -336,7 +322,7 @@ def render_markdown(report):
     lines.append("")
     lines.append(
         f"Checked **{report['screens_checked']} screens** on the made-up farm "
-        f"(every visible page at 1280 and 390 wide, plus the bed card and Save menu open). "
+        f"(every visible page at 1280 and 390 wide, plus the bed card and the farm's page). "
         f"Findings: **{report['rules_triggered']} rule(s)** across "
         f"**{report['screens_with_findings']} screen(s)** ({report['total_elements']} element hits). "
         f"Informational only; never blocks a merge."
@@ -427,7 +413,7 @@ def main():
                 args=["--no-sandbox"],
             )
             try:
-                # ── 1280 wide (desktop): every visible view, plus Bed card and Save menu ──
+                # ── 1280 wide (desktop): every visible view, plus Bed card and the farm's page ──
                 ctx, page = open_planner(browser, url, 1280, 900, False, backup_path, errors)
                 try:
                     tabs = discover_tabs(page)
@@ -450,13 +436,12 @@ def main():
                         page.evaluate("() => LRFApp.select(null)")
                         page.wait_for_timeout(300)
 
-                    if open_save_menu(page, errors, 1280, "Save menu"):
-                        axe_version = audit_screen(page, axe_js, 1280, "Save menu", "map", screens)
-                        close_save_menu(page)
+                    if open_farm_page(page, errors, 1280, "Your farm"):
+                        axe_version = audit_screen(page, axe_js, 1280, "Your farm", "farm", screens)
                 finally:
                     ctx.close()
 
-                # ── 390 wide (phone): native phone Tasks + Save menu, then Full planner for remaining views + Bed card ──
+                # ── 390 wide (phone): native phone Tasks + the farm's page, then Full planner for remaining views + Bed card ──
                 ctx, page = open_planner(browser, url, 390, 844, True, backup_path, errors)
                 try:
                     tabs_390 = discover_tabs(page)
@@ -466,9 +451,8 @@ def main():
 
                     axe_version = audit_screen(page, axe_js, 390, "Tasks (phone)", "sow", screens)
 
-                    if open_save_menu(page, errors, 390, "Save menu (phone)"):
-                        axe_version = audit_screen(page, axe_js, 390, "Save menu (phone)", "sow", screens)
-                        close_save_menu(page)
+                    if open_farm_page(page, errors, 390, "Your farm (phone)"):
+                        axe_version = audit_screen(page, axe_js, 390, "Your farm (phone)", "farm", screens)
 
                     page.click('#phoneBar [data-place="more"]')
                     page.wait_for_timeout(300)

@@ -1316,7 +1316,7 @@
       const head = outRecordedText(t.line.crop.name, date, t.due, yieldTotal(beforeEngine, doneIds), yieldTotal(App.state.engine, doneIds));
       UI.toast([head, groundText(was, ids, done.overlaps), said.text,
         done.failed.length ? `${plural(done.failed.length, 'planting')} left as it was: ${done.failed[0].why}` : '',
-        done.planOfRecord ? 'the plan as it stood is kept under Snapshots as the plan of record' : ''].filter(Boolean).join(' · '), said.actions);
+        done.planOfRecord ? 'the plan as it stood is kept under Earlier versions as the plan of record' : ''].filter(Boolean).join(' · '), said.actions);
       return true;
     }
     UI.toast([`${cap(cropWord(t.line.crop.name))} ${PAST[t.id]}${date === now ? (off ? ' today' : '') : ` ${shortDay(date)}`}${off > 0 ? `, ${days(off)} late` : off < 0 ? `, ${days(-off)} early` : ''}`,
@@ -1325,7 +1325,7 @@
       said.text, ...moved, off && !moved.length && !sown ? 'nothing else moves' : '',
       done.held ? `${plural(done.held, 'planting')} would have left ${App.planYear()} and stayed where ${done.held === 1 ? 'it was' : 'they were'}` : '',
       done.failed.length ? `${plural(done.failed.length, 'planting')} left as it was: ${done.failed[0].why}` : '',
-      done.planOfRecord ? 'the plan as it stood is kept under Snapshots as the plan of record' : ''].filter(Boolean).join(' · '), withReviewStock(said.actions, done.seedSummary));
+      done.planOfRecord ? 'the plan as it stood is kept under Earlier versions as the plan of record' : ''].filter(Boolean).join(' · '), withReviewStock(said.actions, done.seedSummary));
     return true;
   }
   const backText = done => (done.restored ? ` · ${plural(done.restored, 'planting')} back on the day first planned` : '');
@@ -1411,7 +1411,7 @@
       said.text, ...moved, !moved.length && !sown && !area ? 'nothing else moves' : '',
       done.held ? `${plural(done.held, 'planting')} would have left ${App.planYear()} and stayed where ${done.held === 1 ? 'it was' : 'they were'}` : '',
       done.failed.length ? `${plural(done.failed.length, 'planting')} left as ${done.failed.length === 1 ? 'it was' : 'they were'}: ${done.failed[0].why}` : '',
-      done.planOfRecord ? 'the plan as it stood is kept under Snapshots as the plan of record' : ''].filter(Boolean).join(' · '), withReviewStock(said.actions, done.seedSummary));
+      done.planOfRecord ? 'the plan as it stood is kept under Earlier versions as the plan of record' : ''].filter(Boolean).join(' · '), withReviewStock(said.actions, done.seedSummary));
   }
   function markAll(keys, el) {
     const list = keys.map(byKey).filter(t => t && isOpen(t)), now = App.today();
@@ -2498,7 +2498,7 @@
     if (!done) return;
     UI.toast([`Everything recorded in ${year} taken back`, done.sowings ? plural(done.sowings, 'sowing') : '', done.jobs ? plural(done.jobs, 'other task') : '', done.delays ? `${plural(done.delays, 'task')} put back on ${done.delays === 1 ? 'its' : 'their'} day` : '',
       done.skips ? `${plural(done.skips, 'skip')} cleared` : '', done.lost ? 'some seed could not go back: its lot is gone' : '', done.failed.length ? `${plural(done.failed.length, 'planting')} left as it was: ${done.failed[0].why}` : '',
-      done.overlaps ? `${done.overlaps === 1 ? 'one planting now overlaps another' : done.overlaps + ' plantings now overlap others'}: see Loose ends` : '', done.snapshot ? 'the plan as it stood is under Snapshots' : ''].filter(Boolean).join(' · '), { label: 'Undo', run: App.undo });
+      done.overlaps ? `${done.overlaps === 1 ? 'one planting now overlaps another' : done.overlaps + ' plantings now overlap others'}: see Loose ends` : '', done.snapshot ? 'the plan as it stood is under Earlier versions' : ''].filter(Boolean).join(' · '), { label: 'Undo', run: App.undo });
   }
   const hint = nodes => { const el = $('tkHint'); if (el) { clear(el); add(el, nodes); } };
 

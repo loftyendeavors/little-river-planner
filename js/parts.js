@@ -15,6 +15,7 @@
     full: 'M4 10V4h6M14 4h6v6M20 14v6h-6M10 20H4v-6',
     left: 'm15 5-7 7 7 7',
     right: 'm9 5 7 7-7 7',
+    devices: 'M4 15V6.5h13V9M2.5 18.5H12M15 11.5h6v8h-6Z',
     up: 'm5 15 7-7 7 7',
     down: 'm5 9 7 7 7-7',
     close: 'm6 6 12 12M18 6 6 18',
@@ -30,7 +31,15 @@
     more: 'M5 12h.01M12 12h.01M19 12h.01',
     ends: 'M10 6h10M10 12h10M10 18h10M4 6l1 1 2-2M4.5 12h1.5M4.5 18h1.5',
     packet: 'M5 8 7 4h10l2 4v10a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2ZM5 8h14M12 17v-5M12 14c2 0 3-1 3-2.5M12 13c-2 0-3-1-3-2.5',
-    save: 'M4 20V10l3-5h10l3 5v10ZM9 20v-6h6v6M9 10h6'
+    save: 'M4 20V10l3-5h10l3 5v10ZM9 20v-6h6v6M9 10h6',
+    drop: 'M12 3.5c3.5 4.3 5.5 7 5.5 10a5.5 5.5 0 0 1-11 0c0-3 2-5.7 5.5-10Z',
+    tower: 'M12 21V4M8 21h8M12 8c-1.5-2.5-3.5-3-5.5-3 0 2.2 2 4 5.5 3ZM12 8c1.5-2.5 3.5-3 5.5-3 0 2.2-2 4-5.5 3ZM12 14.5c-1.5-2.5-3.5-3-5.5-3 0 2.2 2 4 5.5 3ZM12 14.5c1.5-2.5 3.5-3 5.5-3 0 2.2-2 4-5.5 3Z',
+    crate: 'M4 8h16v12H4ZM4 12h16M4 16h16M8 8v12M16 8v12',
+    clock: 'M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17ZM12 7v5l3.5 2',
+    file: 'M6 3h8l4.5 4.5V21H6ZM14 3v4.5h4.5M12 11v6M9.5 14.5 12 17l2.5-2.5',
+    photo: 'M4 8h3.5L9 5.5h6L16.5 8H20v11H4ZM12 9.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z',
+    spark: 'M12 4c.8 5 2.5 7 8 8-5.5 1-7.2 3-8 8-.8-5-2.5-7-8-8 5.5-1 7.2-3 8-8Z',
+    day: 'M6.5 5h11a3 3 0 0 1 3 3v9.5a3 3 0 0 1-3 3h-11a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3ZM3.5 10h17M8 3v4M16 3v4'
   };
   const icon = name => s('svg', { class: 'np-icon', viewBox: '0 0 24 24', 'aria-hidden': 'true', dataset: { icon: name } }, s('path', { d: ICONS[name] }));
 
@@ -53,6 +62,8 @@
     return h('div.np-step', { role: 'group', 'aria-label': name }, side(-1, 'minus', 'Less', least != null && value <= least),
       h('output', h('b', String(value)), unit ? h('small', unit) : null), side(1, 'plus', 'More', most != null && value >= most));
   }
+  /** On or off for one thing, said beside it: the words are its name for a reader. Where it stands is `aria-checked`, set by the page. */
+  const toggle = (name, press, on) => h('button.np-toggle', { type: 'button', role: 'switch', 'aria-label': name, 'aria-checked': String(!!on), onclick: press });
   /** A card: its name and one gray line, what it holds, and a foot that says what to do beside its key. wide: how many of the page's 12 columns. */
   function card({ title, note, wide = 4, body = [], foot } = {}) {
     return h('section.np-card', { 'aria-label': title, style: { '--np-wide': wide } },
@@ -212,5 +223,5 @@
   /** The bar's own signs, put into the page as it opens: index.html names the sign, and it is drawn here once. */
   for (const el of document.querySelectorAll('[data-sign]')) el.prepend(icon(el.dataset.sign));
 
-  root.LRFParts = { icon, key, segment, stepper, card, tile, head, pagesOf, phoneHead, places, scale, photo, beds };
+  root.LRFParts = { icon, key, segment, stepper, toggle, card, tile, head, pagesOf, phoneHead, places, scale, photo, beds };
 })(window);

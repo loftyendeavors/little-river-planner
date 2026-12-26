@@ -1,7 +1,7 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — the build in view, and what each build changed.
  *
- * The header says which build is running. A press on it opens "What changed": every build, latest first, with one line on
+ * The farm's page says which build is running, or how much is new. A press there opens "What's new": every build, latest first, with one line on
  * what it did and three things to try.
  *
   * The label and the list are not written here, nor by hand: tools/shared.cjs writes them into js/built.js when the site is
@@ -43,7 +43,7 @@
       root.location.reload();
     }
   }
-  /** Focus goes back to whatever opened the sheet if it can still be seen; from the Save menu, which is shut by then, to the menu's own key. */
+  /** Focus goes back to whatever opened the sheet if it can still be seen; else to the farm's name. */
   function close() {
     if (!dlg) return;
     dlg.close(); dlg.remove(); dlg = null;
@@ -60,7 +60,7 @@
     opener = document.activeElement;
     const last = seen();
     dlg = h('dialog.dialog.wc', { id: 'changesDlg', oncancel: e => { e.preventDefault(); close(); } },
-      h('h2', 'What changed'),
+      h('h2', 'What’s new'),
       h('p.wc-lead', { dataset: { hook: 'changes-lead' } }, 'Every build, latest first: what it did, and for some, things to try on your own plan.'),
       newer ? h('p.wc-newer', { id: 'changesNewer', dataset: { hook: 'changes-newer' } }, h('span', 'A newer build than this one is ready.'), h('button.btn', { type: 'button', disabled: isReloading(), onclick: reloadNow }, 'Reload')) : null,
       h('div.wc-list', { id: 'changesList' }, BUILDS.map(b => h('section.wc-build', { dataset: { hook: 'changes-build', build: b.label, fresh: later(b.label, last) ? '1' : '' } },
@@ -75,31 +75,16 @@
     const known = BUILDS.map(b => b.label).filter(l => !later(l, running)).sort((a, b) => (later(a, b) ? -1 : 1))[0];
     if (known && later(known, last)) keep(known);
   }
-  /** The foot of the Save menu says the build that is running ("Preview 0.53"). It opens the sheet, as the menu's own "What changed" does. */
-  function init(label) {
-    running = String(label || '').replace(/^Preview\s+/, '');
-    const chip = $('buildChip');
-    if (chip && h) {
-      chip.replaceChildren(h('span', 'Preview '), h('b', running));
-      chip.setAttribute('aria-label', `Preview ${running}: what changed`);
-    }
-    for (const el of [chip, $('changesMenuBtn')]) {
-      if (el) el.addEventListener('click', () => {
-        const m = $('dataMenu'), b = $('dataBtn');
-        if (m) m.hidden = true;
-        if (b) b.setAttribute('aria-expanded', 'false');
-        open();
-      });
-    }
-  }
-  /** A newer build has been fetched and waits for a reload: the farm's name in the bar carries a dot, as the number and "What changed" in its menu do, and the sheet says so with the one press. */
+  /** The build that is running, by its label ("Preview 0.53"). */
+  function init(label) { running = String(label || '').replace(/^Preview\s+/, ''); }
+  /** How many builds this browser has not opened the list for; none in a browser that never opened it, where every build would count. */
+  const fresh = () => (seen() ? BUILDS.filter(b => later(b.label, seen()) && !later(b.label, running)).length : 0);
+  /** A newer build has been fetched and waits for a reload: the farm's name in the bar carries a dot, "What's new" on its page says it, and the sheet says so with the one press. */
   function ready(onReload) {
     newer = true;
     if (typeof onReload === 'function') reloader = onReload;
-    const chip = $('buildChip');
-    if (chip) { chip.dataset.newer = '1'; chip.title = 'A newer build is ready: reload the page to use it. Press for what changed.'; }
-    for (const id of ['dataBtn', 'changesMenuBtn']) { const el = $(id); if (el) el.dataset.newer = '1'; }
+    for (const id of ['dataBtn', 'buildChip']) $(id).dataset.newer = '1';
   }
 
-  root.LRFChanges = { builds: BUILDS, init, open, close, ready, later, running: () => running };
+  root.LRFChanges = { builds: BUILDS, init, open, close, ready, later, fresh, running: () => running };
 })(typeof window !== 'undefined' ? window : globalThis);

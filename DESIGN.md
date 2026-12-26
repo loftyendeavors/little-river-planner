@@ -58,7 +58,7 @@ the same place, as plain words with a line under the one on screen. **Nothing in
 the pages' place is as wide as the widest of them. When you press another word the green slides there, the edge in front first, and slows down without a bounce; the line slides
 between two pages of a word; the page below fades in (`js/barglide.js`). A part of the farm that is switched off takes its page, or its
 word, with it and leaves no gap. A page built again brings its own head, with its word's pages as tabs, and they leave the bar then.
-At the right stand Find as its sign alone, Loose ends while something needs you, Undo and Redo while there is something to undo or redo, and Scout. The farm's name opens the Save menu.
+At the right stand Find as its sign alone, Loose ends while something needs you, Undo and Redo while there is something to undo or redo, and Scout. The farm's name opens the farm's page, and is green while that page is open.
 **While all is well the bar says nothing about saving;** any trouble stands there in words and is pressed there. A count that waits on a page (orders to review) shows on its
 word until the page is beside it. Below 1400 a whole thing leaves: the year, the words Undo and Redo, then the rest in the order `fitHeader` gives (`js/main.js`).
 Nothing wraps, and no letter shrinks.

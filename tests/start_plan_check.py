@@ -36,7 +36,7 @@ STATE = """() => { const A = LRFApp, p = A.state.plan, s = p.settings, eng = A.s
   start: (() => { const b = document.getElementById('firstStart'); return !!b && !b.hidden && b.getClientRects().length > 0; })(),
   farm: s.farm, year: s.year, dates: LRFFarmDates.KEYS.map(k => s[k]), own: LRFFarmDates.KEYS.every(k => LRFFarmDates.read(eng).own[k]),
   n: [p.gardens.length, p.beds.length, p.plantings.length, (p.varieties || []).length], edit: LRFMapEdit.on(), view: A.state.view,
-  save: document.getElementById('saveState').dataset.state, note: document.getElementById('buildNote').textContent }; }"""
+  save: document.getElementById('saveState').dataset.state }; }"""
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
     ctx = browser.new_context(viewport={"width": WIDTH, "height": 900}, accept_downloads=True, locale="en-US"); ctx.add_init_script(FAKE)
@@ -91,7 +91,6 @@ with sync_playwright() as pw:
         check("Start the plan: the plan is the grower's own, with the name and year typed, the two frosts typed and the three dates worked from them, all five its own", not now["sample"] and now["farm"] == FARM and now["year"] == 2028 and now["dates"] == worked["dates"] and now["own"], now)
         check("it holds no ground, no planting and no variety of the sample's", now["n"] == [0, 0, 0, 0], now["n"])
         check("the first screen's strip is gone, the map is open in Edit layout, and the header says the plan is saved", not now["strip"] and now["edit"] and now["view"] == "map" and now["save"] == "saved" and not page.evaluate("!!document.querySelector('[data-hook=\"start-dialog\"]')"), now)
-        check("the Backup menu's line says it was started here, not loaded from a file", "started here on" in now["note"] and "loaded from" not in now["note"], now["note"])
         toast = page.evaluate("""document.querySelector('[data-hook="toast"]').textContent""")
         check("and the page says what to do first, by the control's own name", FARM in toast and "New garden…" in toast, toast)
         page.screenshot(path=str(shots / "start-started.png"))

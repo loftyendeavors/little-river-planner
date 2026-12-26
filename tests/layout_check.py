@@ -1,4 +1,4 @@
-"""Tablet and phone responsive layouts (#246): the bar's words on one row at 1280 and 1024 px, What changed in the Save menu, Seeds horizontal scroll at 1024 px, and phone 390 px no horizontal overflow + >= 44 px touch targets.
+"""Tablet and phone responsive layouts (#246): the bar's words on one row at 1280 and 1024 px, What's new on the farm's page, Seeds horizontal scroll at 1024 px, and phone 390 px no horizontal overflow + >= 44 px touch targets.
 
 usage: python3 -I layout_check.py <app-dir-or-built-site> <shots-dir> [backup.zip]     env: STOP_AT_FAIL=1
 """
@@ -6,7 +6,7 @@ import functools, http.server, json, os, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pages import go, bar, save_menu, full_planner
+from pages import go, bar, farm_page, full_planner
 
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 backup = sys.argv[3] if len(sys.argv) > 3 else None
@@ -89,8 +89,8 @@ with sync_playwright() as pw:
     fit1024 = bar_fit(page, 1024)
     check("at 1024 px too, without wrapping or clipping", fit1024["whole"] and fit1024["pages"] == 10 and len(fit1024["words"]) == 7, fit1024)
 
-    # What changed is in the Save menu, on the build's number and on a line of its own
-    page.locator('[data-hook="save-open"]').click(); page.wait_for_timeout(200)
+    # What's new is on the farm's page
+    page.locator('[data-hook="farm-open"]').click(); page.wait_for_timeout(200)
     open_btn_vis = page.evaluate("(() => {" + HOOKS + " return drawn(hook('changes-open')); })()")
     if open_btn_vis:
         page.locator('[data-hook="changes-open"]').click(); page.wait_for_timeout(300)
@@ -100,13 +100,13 @@ with sync_playwright() as pw:
     })()""")
     if wc["open"]:
         page.keyboard.press("Escape"); page.wait_for_timeout(200)
-    check("at 1024 px What changed opens from the Save menu", open_btn_vis and wc["open"] and wc["lead"] and wc["builds"] >= 1, {"menuBtn": open_btn_vis, "dialog": wc})
+    check("at 1024 px What's new opens from the farm's page", open_btn_vis and wc["open"] and wc["lead"] and wc["builds"] >= 1, {"menuBtn": open_btn_vis, "dialog": wc})
 
-    # the sheet's close puts focus back on a button that can be seen, and a newer build shows its dot on the Save menu's button
+    # the sheet's close puts focus back on a button that can be seen, and a newer build shows its dot on the farm's name
     back = page.evaluate("(() => { const a = document.activeElement; return { id: a && a.id, hook: a && a.dataset.hook }; })()")
-    dot = page.evaluate("(() => { window.LRFChanges.ready(); const b = document.querySelector('[data-hook=\"save-open\"]'); const c = getComputedStyle(b, '::before'); return { content: c.content, w: c.width }; })()")
-    check("at 1024 px closing What changed returns focus to the Save menu button, and a newer build shows its dot there",
-          back["hook"] == "save-open" and dot["content"] not in ("none", "normal", "") and dot["w"] == "8px", {"focus": back, "dot": dot})
+    dot = page.evaluate("(() => { window.LRFChanges.ready(); const b = document.querySelector('[data-hook=\"farm-open\"]'); const c = getComputedStyle(b, '::before'); return { content: c.content, w: c.width }; })()")
+    check("at 1024 px closing What's new returns focus to its key, and a newer build shows its dot on the farm's name",
+          back["hook"] == "changes-open" and dot["content"] not in ("none", "normal", "") and dot["w"] == "8px", {"focus": back, "dot": dot})
 
     # Seeds horizontal scroll at 1024 px
     go(page, 'seeds'); page.wait_for_timeout(500)
@@ -160,7 +160,7 @@ with sync_playwright() as pw:
       }
       return { total, ticks, bad };
     })()""")
-    save_menu(page_p); page_p.wait_for_timeout(200)
+    farm_page(page_p); page_p.wait_for_timeout(200)
     phone_menu_btn = page_p.evaluate("(() => {" + HOOKS + " return drawn(hook('changes-open')); })()")
     if phone_menu_btn:
         page_p.locator('[data-hook="changes-open"]').click(); page_p.wait_for_timeout(300)
@@ -170,7 +170,7 @@ with sync_playwright() as pw:
     })()""")
     if phone_wc["open"]:
         page_p.keyboard.press("Escape"); page_p.wait_for_timeout(200)
-    check("at 390 px phone controls measure at least 44 px and What changed opens from the Save menu",
+    check("at 390 px phone controls measure at least 44 px and What's new opens from the farm's page",
           targets["total"] >= 15 and targets["ticks"] >= 1 and not targets["bad"] and phone_menu_btn and phone_wc["open"] and phone_wc["lead"] and phone_wc["builds"] >= 1,
           {"targets": targets, "menuBtn": phone_menu_btn, "dialog": phone_wc})
     page_p.screenshot(path=str(shots / "layout-390-tasks.png"))
