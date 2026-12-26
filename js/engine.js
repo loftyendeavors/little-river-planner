@@ -1046,6 +1046,7 @@
       }
       return { done, id: key };
     }
+    const DAY_PAST = 'day past';   // and of a sown half whose open beds went on without it (#1358)
     const APART = 'sown apart';   // marks the id of a half that keeps its own rows; shareOut leaves it out when it matches trays
     /** One line's plantings as the batches they stand in: [id, members, sowing]. A line stays one batch while any half was saved
      *  with the whole line's rows, or none was saved. Halves saved only with fewer rows of a shared tray were sown apart, so each
@@ -1088,6 +1089,19 @@
       const parts = [...bySpan].map(([at, list]) => apart(at, list));
       return rest.length ? [[key, rest, sow(rest)], ...parts] : parts;
     }
+    /** What the sown trays of one kind are counted by: a crop's plugs apart from every other's, and the towers' sheets together. */
+    const sowScope = (plan, members) => plan.medium === 'rockwool' ? 'rockwool' : 'crop:' + (members[0] && members[0].r.c.id || '');
+    /**
+     * A line sown on its day for some of its beds only. Once that day is past, what is sown stands in watered trays, so the beds still
+     * open are a sowing of their own, in whole rows on fresh trays (#1358). `passed(plan, members, day)` says whether the day is over.
+     */
+    function apartOnceSown([key, members, whole], passed) {
+      const done = members.filter(x => doneOf(x.p, 'sow')), open = members.filter(x => !doneOf(x.p, 'sow'));
+      if (!done.length || !open.length || whole.error || !whole.plan || !whole.plan.tray || !passed(whole.plan, members, doneOf(done[0].p, 'sow'))) return [[key, members, whole]];
+      const sow = list => Sow.sowingBatch({ members: list.map(x => x.opts) }), parts = [sow(open), sow(done)];
+      if (parts.some(x => x.error)) return [[key, members, whole]];
+      return [[key, open, parts[0]], [JSON.stringify([...JSON.parse(key), [APART, DAY_PAST]]), done, parts[1]]];
+    }
     let sowBuilt = null, sowBuiltAsOf = null;
     /** Every sowing batch and each planting's share of one. `asOf` is a later day to lay the kept sets out for (sowingAsOf). */
     function sowBuild(asOf = '') {
@@ -1106,7 +1120,14 @@
         groups.get(groupKey).push({ p, r, opts });
       }
       const keptIn = new Set((S.plantings || []).map(recordedTraySlot).filter(s => s && s.keep).map(s => s.group));
-      for (const [key, members, result] of [...groups].flatMap(([key, members]) => apartWhereSown(key, members, keptIn))) {
+      const lines = [...groups].flatMap(([key, members]) => apartWhereSown(key, members, keptIn)), lastSown = new Map();
+      for (const [, members, { plan }] of lines) for (const { p } of members) {
+        const d = plan && doneOf(p, 'sow'), scope = d && sowScope(plan, members);
+        if (d && !(lastSown.get(scope) >= d)) lastSown.set(scope, d);
+      }
+      // options.sowingDay: the one day a sowing is being recorded for, whatever today is
+      const passed = (plan, members, day) => (options.sowingDay ? [options.sowingDay] : [todayOpt, asOf, lastSown.get(sowScope(plan, members))]).some(d => d && d > day);
+      for (const [key, members, result] of lines.flatMap(line => apartOnceSown(line, passed))) {
         if (result.error) { for (const item of members) plans.set(item.p, sowSingle(item.p, item.r)); continue; }
         const memberIds = members.map(x => x.p.id);
         const shared = members.length > 1;
@@ -1406,7 +1427,7 @@
       for (const b of batches) {
         const plan = b.plan;
         if (!plan || plan.legacy || plan.medium === 'pots') continue;
-        const scope = plan.medium === 'rockwool' ? 'rockwool' : 'crop:' + (b.members[0] && b.members[0].r.c.id || '');
+        const scope = sowScope(plan, b.members);
         for (const m of b.members) {
           const d = doneOf(m.p, 'sow');
           if (d && (!latestByScope.has(scope) || d > latestByScope.get(scope))) latestByScope.set(scope, d);
@@ -1719,6 +1740,15 @@
       const built = sowBuilt || sowBuild();
       if (!built.known.has(p)) return sowSingle(p, r);
       return built.plans.get(p) || sowSingle(p, r);
+    }
+    /**
+     * The engine to ask what a sowing recorded for `date` used. A bed ticked the morning after, for the day the rest of its line was
+     * sown, went into the line's own rows with it, not into the fresh ones it would take today (#1358). Null: this engine will do.
+     */
+    function engineForSowingOn(p, date) {
+      const batches = sowingOn && isIsoDay(date) && !doneOf(p, 'sow') ? (sowBuilt || sowBuild()).batches : [], mine = batches.find(b => b.memberIds.includes(p.id));
+      const half = mine && batches.find(b => b !== mine && sownDay(b) === date && b.id.includes(DAY_PAST) && lineOf(b) === lineOf(mine));
+      return half ? create({ ...S, plantings: [...half.members, ...mine.members].map(m => m.p) }, lib, { ...options, sowingDay: date }) : null;
     }
     /** A planting's sowing as it is to be done on `day`: what a kept set still has open takes fresh trays once its last sowing day is past. */
     function sowingAsOf(p, day) {
@@ -3174,7 +3204,7 @@
       heatedTraySpaces, benchRoom, coolRules, benchList, benchItems, benchDay, traysOn, liveSow, hardenDays: nsHarden, hardenOverride, raisedOutside, cratesOnBenches, carrierSize, potsPerCarrier, propOf, potUpDate, hardenStart, potUpPlanned, hardenPlanned, outPlanned: plannedOutDate,
       yieldOf, statedFor, perSaid, unitOf, priceOf, pickedOn, sellRule, sellVRule, harvestFor, thingsOf, soldOf, grownFor, givenOf, WEIGHED, COUNTED, PATTERNS, nominalDays, fieldPlantingWindow, gWindow, fieldSeasonFor, isStandingCrop,
       aheadOf, standAge, standYear, youngFor, pickedFrom, pickingOn, pickWindows,
-      sowingBatches, sowingOn, shareTrays, sowingAsOf, traySlotFor, keepTraySlots, base: baseOf,
+      sowingBatches, sowingOn, shareTrays, sowingAsOf, engineForSowingOn, traySlotFor, keepTraySlots, base: baseOf,
       plantingsIn, planting: id => plantingById.get(id),
       effective, ENVS, envOf, timingFor, pinned, startRule, startFixed, startHint, STARTS, START_LESS, calc, evaluate, warnings, dateWarnings, cropsAt, bedStatus, nextPlanting, roomFor, overlap, fit,
       footprint, overflow, unbounded, holders, conflicts,

@@ -183,6 +183,9 @@ NODE = [
  ("#1346: keptSets treats an edited sown batch's key as still open and leaves open varieties out of the kept set", "js/engine.js", "if (openNames.has(key)) continue;", "if (allNames.has(key)) continue;"),
  ("#1346: keptSets merges two already-sown sets from separate benches into one", "js/engine.js", "const benchClash = (a, z, per) => isOut(a) !== isOut(z)", "const benchClash = (a, z, per) => false"),
  ("#1346 reading: keptSets ignores a completed set's current name in allNames when hardening days return to an earlier value", "js/engine.js", "const live = peers.filter(k => allNames.has(k)).sort(byLatest)[0];", "const live = null;"),
+ ("#1358: a line half sown on its day stays one sowing the next morning", "js/engine.js", "if (!done.length || !open.length || whole.error", "if (true || !done.length || !open.length || whole.error"),
+ ("#1358: a line is parted on the day it is being sown", "js/engine.js", ".some(d => d && d > day);", ".some(d => d && d >= day);"),
+ ("#1358: a bed ticked the morning after for the day its line was sown takes fresh rows' seed", "js/seedlib.js", "engine.engineForSowingOn ? engine.engineForSowingOn(p, date) : null", "engine.engineForSowingOn ? null : null"),
  ("#1346 reading: keptSets merges an unedited indoor set into an open outdoor set across benches", "js/engine.js", "return cropFlipped(from, to, b) && (!allNames.has(from) || s.more);", "return true;"),
 ]
 PAGE = [

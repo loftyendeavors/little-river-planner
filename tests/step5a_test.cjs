@@ -854,10 +854,10 @@ if (shared) {
       const ats = dt.trays.map(t => t.at);
       const ofs = dt.trays.map(t => t.of);
       check('#678: sealing a partly recorded multi-sheet shared group numbers fresh sheets after the kept sheet with no duplicate sheet numbers',
-        !!s148 && !!s190 && s148.from === 28 && s148.to === 42
+        !!s148 && !!s190 && s148.from === 28 && s148.to === 35   // its own rows: the bed still open went on to the fresh sheets (#1358)
           && s190.groupId === s148.groupId + '|open' && s190.groupTrays === 3 && openOff === 3
           && ats.length === 4 && new Set(ats).size === 4
-          && JSON.stringify(ats) === '[3,4,5,6]' && ofs.every(x => x === 6),
+          && JSON.stringify(ats.slice().sort()) === '[3,4,5,6]' && ofs.every(x => x === 6),
         { s148, s190, openOff, ats, ofs });
       // #791 reading: the kept rows sit on sheet 3 only, so the bench holds the same four sheets the day after as on the day
       const benchOf = e => e.sowingBatches().filter(b => b.plan && b.plan.trayGroup && b.plan.medium === 'rockwool' && iso(b.members[0].r.sow) === mar29)
@@ -1336,6 +1336,35 @@ if (eng.planting('p0372') && eng.planting('p0373') && eng.planting('p0374')) {
     const mixed = apart([phone('p0374', 0, follow), phone('p0372', 1, follow), phone('p0373', 2, follow)]);
     check(`#1048 + #678: one variety ticked on the planned day and two on two late days sync to three trays, in any order (${how})`, !mixed.length, mixed.slice(0, 2));
   }
+}
+// ── 13g. #1358: one bed of a line sown on its day, the other later: the open bed is a sowing of its own from the next morning ──
+{
+  const due = '2027-01-18', next = '2027-01-19', later = '2027-01-20', inv = SL.emptyInventory();
+  const lettuce = plan.varieties.filter(v => v.cropId === 'lettuce_head'), named = n => lettuce.find(v => v.name === n).id;
+  const from = ['p0001', 'p0006', 'p0015', 'p0019'].map(id => plan.plantings.find(p => p.id === id));
+  /** Four lettuce sowings of January 18 in 128-cell trays, of so many plants: two beds of one variety and two others. */
+  const four = [['wt1', 'Willow Tide', 21], ['wt2', 'Willow Tide', 28], ['af', 'Amber Frost', 36], ['ms', 'Marsh Spire', 56]].map(([id, name, plants], i) => {
+    for (let ft = 1; ft <= 25; ft += 0.25) for (const rowsPerBed of [undefined, 2, 3, 4]) {
+      const p = { ...from[i], id, varietyId: named(name), date: '2027-02-15', ft, ...(rowsPerBed ? { rowsPerBed } : {}) }, r = E.create({ ...plan, plantings: [p] }, Lib).calc(p);
+      if (r && r.plants === plants) return p;
+    }
+    throw new Error(`no length gives ${plants} plants`);
+  });
+  const farm = { ...plan, plantings: four }, on = (pl, day) => E.create(pl, Lib, { today: day });
+  const sow = (pl, id, date, today = date) => {
+    const e = on(pl, today), at = `${date}T12:00:00.000Z`, done = W.record(e, inv, e.planting(id), 'sow', { date }, { now: at, uid: () => `${id}-${date}`, today, year: 2027 });
+    const [kept] = e.keepTraySlots([done.planting], at);
+    return { plan: { ...pl, plantings: pl.plantings.map(p => (p.id === id ? kept : p)) }, used: done.quantity };
+  };
+  const rowsOf = (e, id) => { const w = e.calc(e.planting(id)).sowing; return [w.rowsFrom, w.rowsTo, w.trayGroup && w.trayGroup.trays]; };
+  const half = sow(sow(farm, 'af', due).plan, 'wt1', due).plan, sameDay = on(half, due), morning = on(half, next);
+  check('#1358: on the day itself the line keeps its rows in the shared trays, for the bed still to come', JSON.stringify([rowsOf(sameDay, 'wt2'), rowsOf(sameDay, 'ms')]) === '[[16,24,2],[6,16,2]]', [rowsOf(sameDay, 'wt2'), rowsOf(sameDay, 'ms')]);
+  check('#1358: the next morning the open bed takes 5 whole rows beside the other open variety, in one fresh tray', JSON.stringify([rowsOf(morning, 'ms'), rowsOf(morning, 'wt2')]) === '[[0,10,1],[10,15,1]]', [rowsOf(morning, 'ms'), rowsOf(morning, 'wt2')]);
+  check('#1358: and what is sown stays in the rows it was sown in', JSON.stringify([rowsOf(morning, 'af'), rowsOf(morning, 'wt1')]) === '[[0,6,2],[16,20,2]]', [rowsOf(morning, 'af'), rowsOf(morning, 'wt1')]);
+  const late = sow(half, 'wt2', later), after = on(late.plan, later), need = SL.required(after, { today: later, inventory: inv }).rows.find(r => r.variety.name === 'Willow Tide');
+  check('#1358: sown two days late it takes the 40 seeds its 5 rows hold', late.used === 40 && after.calc(after.planting('wt2')).seeds === 40 && need.planned === 72 && need.toSow === 0, [late.used, need.planned, need.toSow]);
+  const told = sow(half, 'wt2', due, next), both = on(told.plan, next);
+  check('#1358: ticked the next morning for the day it was sown, it takes its share of the line, and the line is whole again', told.used === 37 && both.calc(both.planting('wt1')).sowing.memberIds.length === 2, [told.used, both.calc(both.planting('wt1')).sowing.memberIds]);
 }
 // ── 13h. #1048: a set of several trays sown late: what is sown stays where its row said, and what is open is laid out around it ──
 {
