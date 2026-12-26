@@ -25,7 +25,7 @@ When the last page is built, the older rules go and the new ones are this page.
 
 Made from the shared parts: `css/parts.css` holds the sizes and colors, `js/parts.js` builds them (`LRFParts`). A new page puts the class `np` on its own
 root and has no size, corner or color of its own. What only one page has goes in a sheet of its own, `css/page-<name>.css`, which `index.html` loads after
-`css/parts.css`; the Nursery's, the farm walk's and the Forecast's still stand at the foot of `css/parts.css`. The old and new sheets never
+`css/parts.css`, as the farm walk's and Today's do; the Nursery's and the Forecast's still stand at the foot of `css/parts.css`. The old and new sheets never
 reach each other's pages: every name in the new ones begins with `np`, and `css/app.css` never says it (`tools/scale.mjs` holds that, and the steps).
 Drawings and the owner's words: `docs/design/parts` and `docs/design/round-4/FAMILY.md` on the branch `design/all-together`.
 
@@ -111,6 +111,7 @@ What is pressed is at least 48 by 48.
 | Part (`LRFParts`) | For |
 |---|---|
 | `head`, `phoneHead`, `places` | The page's title with its tabs and keys, on a computer and on a phone; the row of houses |
+| `tickRow` | A job to tick, with its picture |
 | `card`, `tile` | A card with its foot; a crop's photo |
 | `key`, `segment`, `stepper` | A key in its four looks; a choice of view; minus and plus round a figure |
 | `scale`, `photo`, `beds` | One question's answers in one bar; a photo to press; the beds of a place, to say where something stands |

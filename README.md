@@ -44,7 +44,7 @@ It is built for and used at Little River Farm, a small farm with field beds, tun
 
 - **Climate.** Live readings, tonight's outlook and the controls of each greenhouse, through its HeadGrower controller.
 - **Water.** Every irrigation zone's week, sized on Monday for one approval, with the extra runs that a dry week asks for. Irrigation clocks (Hunter Hydrawise), fertilizer tanks and injectors, soil meters, lab results and leaks.
-- **The farm walk.** One question a page, on a phone, in the greenhouse: how the plants look, how thick the stems are, leaks, and whether the plants wilt at midday.
+- **The farm walk.** One question a page, on a phone, in the greenhouse: how the plants look, how thick the stems are, leaks, and what is wrong and where, touched on a drawing of the beds. It asks again about each problem until it is gone, and ends on the week's jobs.
 - **One weekly move for each house.** The walk and the readings feed one set of rules, which suggests a single change for the week and says why.
 
 <p>
@@ -59,10 +59,9 @@ In use for planning the 2027 season on one farm. It is not offered to the public
 | Works today | Being built | Planned |
 |---|---|---|
 | Map, Timeline, Successions, crop figures | A new Map, garden by garden | Accounts with a sign-in, and a guided first setup |
-| Nursery, jobs, seed stock and orders | The rest of the farm walk: following a problem from week to week, and this week's move | A new grower's own land drawn behind the Map |
-| Forecast, restaurant links, orders | A new look, page by page, on laptop and phone | Pest and disease risk for each house |
-| Climate readings and controls, water records | | A phone layout of the Map |
-| One weekly approval for every irrigation zone | | |
+| Nursery, jobs, seed stock and orders | A new look, page by page, on laptop and phone | A new grower's own land drawn behind the Map |
+| Forecast, restaurant links, orders | | Pest and disease risk for each house |
+| Climate readings and controls, water records, the farm walk, one weekly approval for every irrigation zone | | A phone layout of the Map |
 
 The order of work is in the [roadmap](docs/ROADMAP.md). Inside the app, **What changed** lists every build.
 
@@ -134,7 +133,8 @@ Work reaches `main` only through a pull request whose checks have passed. The si
 
 | To find out | Read |
 |---|---|
-| What the planner is for, and every decision in force | [docs/PRODUCT.md](docs/PRODUCT.md) |
+| What the planner is for, and the rules it keeps | [docs/PRODUCT.md](docs/PRODUCT.md) |
+| What was decided, and when | [docs/decisions.md](docs/decisions.md) |
 | What is next, and what is not yet scheduled | [docs/ROADMAP.md](docs/ROADMAP.md), [docs/IDEAS.md](docs/IDEAS.md) |
 | How a screen should look and read | [DESIGN.md](DESIGN.md), [docs/glossary.md](docs/glossary.md) |
 | What each greenhouse crop needs | [docs/crop-guide.md](docs/crop-guide.md) |

@@ -386,7 +386,7 @@
   }
   function feedDelivery(group) {
     // The injector's evidence belongs to the watering, whichever report's figures were accepted for its water: a controller's
-    // report chosen in a review carries no feed of its own and must not take the grower's away (Codex on #113).
+    // report chosen in a review carries no feed of its own and must not take the grower's away.
     let feed=group.chosen.feed;
     if(!feed) {
       const others=group.reports.filter(r=>r.feed);
