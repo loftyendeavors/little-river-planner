@@ -72,7 +72,7 @@ What is pressed is at least 48 by 48.
 - **The bar stands at the foot**, 64 high, the same under every page: Today, Houses, Harvest, More; a sign over a word, the place you are in on pale green. The Map joins it
   when it is built for a phone. A place leads only to pages that fit a phone, and one whose part of the farm is off leaves no gap. What waits is counted on its place: orders to
   review on Harvest, Loose ends on More.
-- **More** holds the Nursery's week, Find, Loose ends, saving and backup, Scout and the full planner, one line each with what it says now. In the full planner "Phone", at the left of the bar over the
+- **More** holds the Nursery's week, Find, Loose ends, Count seed, saving and backup, Scout and the full planner, one line each with what it says now. In the full planner "Phone", at the left of the bar over the
   page, comes back.
 - **A page not yet built again** keeps the farm's name over it, or the pages of Houses while one of them is open, with Undo and Scout at the right. A page built again brings
   `phoneHead`, as More does.

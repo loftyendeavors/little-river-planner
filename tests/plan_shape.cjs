@@ -1288,6 +1288,13 @@
     'seedInventory.adjustments[].kind': 'text',
     'seedInventory.adjustments[].lotId': 'text',
     'seedInventory.adjustments[].reason': 'text',
+    'seedInventory.counts': 'map',                       // #1261: each count of the seed, '2027-1' and on, and the rows it has been down
+    'seedInventory.counts.*': 'object',
+    'seedInventory.counts.*.rows': 'map',                // by lot id, or 'v:<variety>|seeds' where nothing is entered
+    'seedInventory.counts.*.rows.*': 'object',
+    'seedInventory.counts.*.rows.*.noYear': 'bool',
+    'seedInventory.counts.*.rows.*.updatedAt': 'text stamp',
+    'seedInventory.counts.*.rows.*.was': 'number',       // what the lot held before this count
     'seedInventory.importReceipts': 'records',
     'seedInventory.importReceipts[]': 'object',
     'seedInventory.importReceipts[].id': 'text',

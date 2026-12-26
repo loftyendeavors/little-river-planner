@@ -342,7 +342,7 @@
   }
 
   // ── the lines over the list ──
-  const packet = () => s('svg.np-packet', { viewBox: '0 0 24 34', 'aria-hidden': 'true' }, s('path', { d: 'M3 8h18v21a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3ZM4 8l2-6h12l2 6' }));
+  const packet = () => s('svg.np-seed-sign', { viewBox: '0 0 24 34', 'aria-hidden': 'true' }, s('path', { d: 'M3 8h18v21a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3ZM4 8l2-6h12l2 6' }));
   const line = (sign, words, keys, data) => h('div.np-line-card', { dataset: data }, sign, h('p', words), h('div', keys));
   /** Kinds on the list with no lot of seed entered, in one line with one key; the first of them is where Count seed opens. */
   function unentered(m) {
@@ -414,7 +414,7 @@
       body.push(h('div.np-trays', { 'data-many': many > 6 }, g.trays.map(x => h('figure', many > 24 ? smallTray(x.t, size[1], lit) : drawTray(x.t, size[0], size[1], { lit, dots: many < 4 }).svg, count ? h('figcaption', `${g.wool ? 'Sheet' : 'Tray'} ${num(x.at)}`) : null))));
       body.push(h('div.np-names-list', g.jobs.map(t => {
         const over = !isOpen(t), on = meant.includes(t);
-        return h('div.np-pick', { dataset: { job: '1', line: t.key }, 'data-on': on }, chip(t.key), tile(t.line),
+        return h('div.np-variety', { dataset: { job: '1', line: t.key }, 'data-on': on }, chip(t.key), tile(t.line),
           h('p', at(h('button', { type: 'button', onclick: quietly(() => show({ what: 'job', key: t.key, back: g.jobs[0].key })) }, t.line.name), keyId('name', t.key)), whereOf(g, t).map(x => h('small', x))),
           over ? h('small', doneWord(t, m.now)) : press ? at(P.key(on ? 'Sown to here' : 'To here', pressed(t.key), { on: open.stop === t.key }), keyId('cells', t.key)) : null);
       })));
@@ -435,8 +435,8 @@
     const phone = onPhone(), over = !isOpen(t), amount = !over && t.sow ? Desk().amount(t.key) : null, places = Desk().places(t.key), seed = Desk().seed(t, m.stock), says = Desk().says(t), putId = keyId('putone', t.key), k = { big: phone };
     const where = whereOf(g, t), carried = !t.sow && Desk().carried(t), told = typed && typed.key === t.key ? typed : null, sum = t.sow && leftOf(t) > 0 ? Desk().amountText(leftOf(t), t.line.unit) : '';
     const back = open.back ? () => show({ what: 'tray', key: open.back, stop: null }) : null;
-    const place = h('select.np-box', { 'aria-label': 'Which bed to show on the Map' }, places.map(x => h('option', { value: x.id }, x.name)));
-    const note = h('input.np-box', { type: 'text', id: 'nuNote', maxLength: 400, placeholder: 'Add a note', value: says.note, 'aria-label': `Note for ${t.line.name}` });
+    const place = h('select.np-input', { 'aria-label': 'Which bed to show on the Map' }, places.map(x => h('option', { value: x.id }, x.name)));
+    const note = h('input.np-input', { type: 'text', id: 'nuNote', maxLength: 400, placeholder: 'Add a note', value: says.note, 'aria-label': `Note for ${t.line.name}` });
     note.addEventListener('change', () => Desk().note(t.key, note.value));
     note.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') note.blur(); });
     let go = null, used = null;
@@ -448,7 +448,7 @@
       }, { look: 'go', big: phone });
       go.id = 'nuPanelGo';
       if (told) {
-        const box = h('input.np-box', { type: 'number', id: 'nuUsed', min: 0, step: amount.stockUnit === 'g' ? 'any' : 1, value: told.value, 'aria-label': `Seed used, in ${amount.unit === 'g' ? 'grams' : amount.unit}` }), words = h('small', { role: 'status' });
+        const box = h('input.np-input', { type: 'number', id: 'nuUsed', min: 0, step: amount.stockUnit === 'g' ? 'any' : 1, value: told.value, 'aria-label': `Seed used, in ${amount.unit === 'g' ? 'grams' : amount.unit}` }), words = h('small', { role: 'status' });
         const read = () => { typed = { key: t.key, value: box.validity.badInput ? 'NaN' : box.value }; const r = amount.says(typed.value); go.disabled = !r.ok; go.textContent = r.ok ? `Sown, ${Desk().amountText(r.value, amount.unit)}` : 'Sown'; words.textContent = r.words; };
         box.addEventListener('input', read);
         box.addEventListener('keydown', e => e.stopPropagation());
