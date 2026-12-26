@@ -1,0 +1,43 @@
+"""Deliberate faults for counting the seed (js/seedlib.js, "counting the seed", #1261). Each is put into a copy of the app folder, and the
+line of seed_count_test.cjs named beside it must fail.
+usage: python3 -I mutate_seedcount.py <app> <scratch> <tests-dir> <plan.json> [node | list] [words…]
+"""
+import json, shutil, subprocess, sys
+from pathlib import Path
+app, scratch, tests, plan = [Path(x).resolve() for x in sys.argv[1:5]]
+mode = sys.argv[5] if len(sys.argv) > 5 else "node"; words = [w.lower() for w in sys.argv[6:]]
+FAULTS = [
+ ("a picture is rounded to the nearest seed", "return packet.unit !== 'g' || q >= 10 ? Math.floor(q + 1e-9)", "return packet.unit !== 'g' || q >= 10 ? Math.round(q)", "a picture saves"),
+ ("a full packet is what the lot holds now", "    if (!log.length) return Number(lot.quantity) || 0;", "    return Number(lot.quantity) || 0;", "with no packet size"),
+ ("1 1/2 is read as a half", "+(part[1] || 0) + part[2] / part[3]", "part[2] / part[3]", "typed:"),
+ ("a weight is taken for seeds", "Math.floor(weighed[1] * packet.rate + 1e-9)", "Math.floor(+weighed[1])", "typed:"),
+ ("a year is made up for a new packet", "year: packet.year || '' }, ctx)", "year: packet.year || ctx.year }, ctx)", "Cannes Mix"),
+ ("a count that confirms the figure is not remembered", "updateLot(inventory, lotId, patch, 'count', ctx, 'Seed count') || lib, lotId", "updateLot(inventory, lotId, patch, 'count', ctx, 'Seed count') || lib, said.quantity === was ? '' : lotId", "counted is remembered"),
+ ("a new count wipes the one before", "lib.counts = { ...(lib.counts || {}), [`${ctx.year}-${next}`]", "lib.counts = { [`${ctx.year}-${next}`]", "counted is remembered"),
+ ("Enough is said with a packet still to count", "r.short = same && !r.open ?", "r.short = same ?", "enough is not said"),
+ ("one lot stands for all of its variety", "trim6((held.get(`${r.stockKey}|${r.unit}`) || 0) + (Number(r.lot.quantity) || 0))", "Number(r.lot.quantity) || 0", "enough is not said"),
+ ("the figures before the count are today's", "v.was += r.mark && r.mark.was != null ? r.mark.was : Number(r.lot.quantity) || 0;", "v.was += Number(r.lot.quantity) || 0;", "at the end"),
+ ("seed on order is short", "held + v.row.onOrder < v.row.toSow", "held < v.row.toSow", "at the end"),
+ ("a sowing due today is not said", "isoOf(i.start) <= today", "isoOf(i.start) < today", "a sowing that is due"),
+ ("a year that can't be told is asked again", "mark.noYear = true;", "mark.noYear = false;", "can’t be told"),
+ ("plants are counted as seed", "(l.unit === 'seeds' || l.unit === 'g') && /^[vc]", "l.unit && /^[vc]", "the list"),
+]
+if mode == "list": print(json.dumps({"node": len(FAULTS)})); sys.exit(0)
+faults = [f for f in FAULTS if not words or any(w in f[0].lower() for w in words)]
+copy = scratch / "mutant-seedcount"
+if copy.exists(): shutil.rmtree(copy)
+shutil.copytree(app, copy, ignore=shutil.ignore_patterns("dev"))
+target = copy / "js/seedlib.js"; original = target.read_text(encoding="utf-8")
+def run():
+    out = subprocess.run(["node", str(tests / "seed_count_test.cjs"), str(copy), str(plan), str(tests / "farm/data/inventory.json")], capture_output=True, text=True, timeout=120)
+    try: return json.loads(out.stdout.strip().splitlines()[-1])
+    except Exception: return None
+base = run()
+if not base or not base.get("finished") or base["failed"]: raise SystemExit("The unchanged check did not pass: " + json.dumps(base)[:400])
+caught, missed, broken = [], [], []
+for name, was, new, line in faults:
+    if original.count(was) != 1: broken.append(name); print("BROKEN", name, "count=", original.count(was), flush=True); continue
+    target.write_text(original.replace(was, new), encoding="utf-8")
+    said = run(); found = bool(said) and any(line in f for f in said["failed"])
+    (caught if found else missed).append(name); print("caught" if found else "MISSED", name, flush=True)
+print(json.dumps({"mode": mode, "faults": len(faults), "caught": len(caught), "missed": missed, "broken": broken}))

@@ -394,13 +394,14 @@
     if (found.length !== 1) throw new Error('That lot is no longer there.');
     return found[0];
   }
-  /** A new lot. input: { key, unit, quantity, status: 'usable' | 'ordered' | 'excluded', year?, supplier?, note? } */
+  /** A new lot. input: { key, unit, quantity, status: 'usable' | 'ordered' | 'excluded', year?, supplier?, note?, packSize? } */
   function addLot(inventory, input, ctx) {
     const lib = readable(inventory), unit = STOCK_UNITS.includes(input.unit) ? input.unit : 'seeds', status = ['usable', 'ordered', 'excluded'].includes(input.status) ? input.status : 'usable';
     if (!/^[vc]:.+/.test(String(input.key || ''))) throw new Error('Choose the variety this seed belongs to.');
     const lot = { quantity: amountOf(input.quantity, unit, 'Quantity'), year: yearOf(input.year === undefined ? ctx.year : input.year), supplier: String(input.supplier || '').trim(), lotNumber: String(input.lotNumber || '').trim(), usable: status === 'usable',
       storageNote: String(input.storageNote || '').trim(), note: String(input.note || '').trim(), key: input.key, unit, status, id: 'seed_lot_' + ctx.uid(), createdAt: ctx.now, updatedAt: ctx.now, name: ctx.name || '' };
     if (status !== 'ordered') lot.reviewedForYear = ctx.year;
+    if (input.packSize > 0) { lot.packSize = amountOf(input.packSize, unit, 'A full packet'); lot.packs = 1; }
     lib.lots.push(lot); logged(lib, 'add', null, lot, '', ctx);
     return lib;
   }
@@ -1092,6 +1093,143 @@
     return { planting, inventory: returned ? lib : null, returned, lost, kind: s.kind, unit: s.unit, stockUnit: s.stockUnit };
   }
 
+  // ───────────────────────────── counting the seed ─────────────────────────────
+  // A count goes down every packet once (#1261, js/seedcount.js). What is left is written on the lot, as any recount is. That a row was
+  // counted is kept beside the lots, so a count that finds the figure right, "None" where nothing is entered and "Can't tell" are
+  // remembered too, on every device:   seedInventory.counts['2027-1'].rows['<lot id>' or 'v:<variety>|seeds'] = { updatedAt, was?, noYear? }
+  // was: what the lot held before this count (0 for a lot the count added). noYear: its year can't be told, so it isn't asked again.
+  const COUNT_LEVELS = [1, 0.75, 0.5, 0.25, 0];
+  const countIds = (inventory, year) => Object.keys((inventory && inventory.counts) || {}).map(k => /^(\d{4})-(\d+)$/.exec(k)).filter(m => m && +m[1] === +year).map(m => +m[2]);
+  /** The count in hand for a season: the latest one started, or its first. */
+  const countId = (inventory, year) => `${year}-${Math.max(1, ...countIds(inventory, year))}`;
+  const countMarks = (inventory, id) => { const c = inventory && inventory.counts && inventory.counts[id]; return c && c.rows && typeof c.rows === 'object' ? c.rows : {}; };
+  /** What a lot held when it was first entered, in the unit it is kept in: where no packet size is on file, that is its full packet. */
+  function firstHeld(inventory, lot) {
+    const log = (Array.isArray(inventory.adjustments) ? inventory.adjustments : []).filter(e => e && e.lotId === lot.id && e.after).sort((a, b) => String(a.at || '').localeCompare(String(b.at || '')));
+    if (!log.length) return Number(lot.quantity) || 0;
+    const moved = log.filter(e => e.before && e.after.unit && e.before.unit !== e.after.unit).pop();
+    return Number(moved ? moved.after.quantity : (log[0].before || log[0].after).quantity) || 0;
+  }
+  /**
+   * The full packet of a lot: { size, packs, grams, rate, unit }. size is in the lot's unit; grams what one packet weighs and rate its
+   * seeds per gram, both only where the lot itself knows its seeds and its weight.
+   */
+  function packetOf(inventory, lot) {
+    const packs = Number.isInteger(lot.packs) && lot.packs > 1 ? lot.packs : 1;
+    const grams = sizeOf(lot.packLabel).grams || (lot.purchaseWeightG > 0 ? lot.purchaseWeightG / packs : null);
+    const size = (lot.unit === 'g' && grams) || (lot.packSize > 0 ? +lot.packSize : lot.purchasedQuantity > 0 ? lot.purchasedQuantity / packs : firstHeld(inventory, lot) / packs);
+    return { size, packs, grams, rate: lot.unit === 'seeds' && grams && size ? size / grams : null, unit: lot.unit };
+  }
+  /** So many full packets, in whole seeds, or in grams (whole from 10 up). Always rounded down: a count never says more than there is. */
+  function packetsHold(packet, n) {
+    const q = packet.size * n;
+    return packet.unit !== 'g' || q >= 10 ? Math.floor(q + 1e-9) : Math.floor(q * 10 + 1e-9) / 10;
+  }
+  /** What he typed for a packet: 130, 1/2, 1 1/2 or 18 g. Returns { quantity, about }; throws in words. */
+  function readLeft(text, packet) {
+    const t = String(text || '').trim().replace(/,/g, '').replace(/\s*([¼½¾])/g, (_, c) => ' ' + { '¼': '1/4', '½': '1/2', '¾': '3/4' }[c]).trim();
+    const part = /^(?:(\d+)\s+)?(\d+)\s*\/\s*(\d+)$/.exec(t), weighed = /^(\d*\.?\d+)\s*(?:g|grams?)$/i.exec(t);
+    if (part && +part[3]) {
+      if (!(packet.size > 0)) throw new Error('Say how much a full packet holds first.');
+      return { quantity: packetsHold(packet, +(part[1] || 0) + part[2] / part[3]), about: false };
+    }
+    if (weighed && packet.unit === 'seeds') {
+      if (!packet.rate) throw new Error('The weight of this packet isn’t known, so grams can’t be counted as seeds. Type the seeds, or 1/2.');
+      return { quantity: Math.floor(weighed[1] * packet.rate + 1e-9), about: true };
+    }
+    const n = weighed ? +weighed[1] : t === '' ? NaN : Number(t);
+    if (!Number.isFinite(n) || n < 0 || n > 1e9 || (packet.unit === 'seeds' && !Number.isInteger(n))) throw new Error(packet.unit === 'g' ? 'Type grams, such as 18, or 1/2 for half a packet.' : 'Type whole seeds, such as 130, or 1/2 for half a packet.');
+    return { quantity: n, about: false };
+  }
+  /**
+   * Every row of the count, by crop and variety, A to Z: each lot of seed on hand, and each variety still to be sown that has none.
+   * Plants, bulbs, cloves, seed potatoes and lots on order are left out. need: what is still to sow of it (required()'s own row), late:
+   * its sowings due by today and not recorded. have: what the variety's lots hold in that unit, and onOrder what is on its way; open: how many of its rows are not
+   * counted yet; short: what is missing, null while one is open or the plan counts it in another unit.
+   */
+  function countList(engine, inventory, { today, year }) {
+    const id = countId(inventory, year), marks = countMarks(inventory, id), needs = new Map(), rows = [], shelf = stock(inventory);
+    for (const r of required(engine, { today, inventory }).rows) if ((r.unit === 'seeds' || r.unit === 'g') && r.toSow > 0) needs.set(r.key, r);
+    const needFor = (key, unit) => needs.get(`${key}|${unit}`) || needs.get(`${key}|${unit === 'g' ? 'seeds' : 'g'}`) || null;
+    const seen = new Set(), lots = (inventory && Array.isArray(inventory.lots) ? inventory.lots : []).filter(l => l && l.deleted !== true && l.usable === true && lifeOf(l) === 'usable' && (l.unit === 'seeds' || l.unit === 'g') && /^[vc]:.+/.test(String(l.key || '')));
+    for (const lot of lots) {
+      const variety = lot.key.startsWith('v:') ? engine.variety(lot.key.slice(2)) || null : null, crop = engine.crop(variety ? variety.cropId : lot.key.slice(2)) || null, need = needFor(lot.key, lot.unit);
+      const material = crop ? crop.plantingMaterial || (crop.material === 'bulb' ? 'bulb' : 'seed') : 'seed';
+      if (material !== 'seed' && !need) continue;
+      const mark = marks[lot.id] || null, asksYear = !!mark && !lot.year && !mark.noYear && lot.quantity > 0;
+      seen.add(lot.key);
+      rows.push({ key: lot.id, stockKey: lot.key, unit: lot.unit, lot, variety, crop, name: variety ? variety.name : lot.name || (crop && crop.name) || 'Seed', supplier: lot.supplier || supplierOf(variety), packet: packetOf(inventory, lot), need, mark, asksYear, counted: !!mark && !asksYear });
+    }
+    for (const r of needs.values()) {
+      const stockKey = r.key.slice(0, r.key.lastIndexOf('|'));
+      if (!r.variety || seen.has(stockKey)) continue;
+      const mark = marks[r.key] || null;
+      rows.push({ key: r.key, stockKey, unit: r.unit, lot: null, variety: r.variety, crop: r.crop, name: r.variety.name, supplier: supplierOf(r.variety), packet: null, need: r, mark, asksYear: false, counted: !!mark });
+    }
+    const open = new Map(), held = new Map(), text = (a, b) => String(a || '').localeCompare(String(b || ''));
+    for (const r of rows) {
+      if (!r.counted) open.set(r.stockKey, (open.get(r.stockKey) || 0) + 1);
+      if (r.lot) held.set(`${r.stockKey}|${r.unit}`, trim6((held.get(`${r.stockKey}|${r.unit}`) || 0) + (Number(r.lot.quantity) || 0)));
+    }
+    for (const r of rows) {
+      const same = !!r.need && r.need.unit === r.unit;
+      r.toSow = r.need ? r.need.toSow : 0;
+      r.first = r.need ? r.need.first : null;
+      r.late = r.need ? r.need.items.filter(i => i.start && isoOf(i.start) <= today) : [];
+      r.have = held.get(`${r.stockKey}|${r.unit}`) || 0;
+      r.onOrder = (shelf[`${r.stockKey}|${r.unit}`] || {}).onOrder || 0;
+      r.open = open.get(r.stockKey) || 0;
+      r.short = same && !r.open ? Math.max(0, trim6(r.toSow - r.have)) : null;
+    }
+    rows.sort((a, b) => text(a.crop && a.crop.name, b.crop && b.crop.name) || text(a.name, b.name) || text(a.lot && a.lot.createdAt, b.lot && b.lot.createdAt) || text(a.key, b.key));
+    return { id, rows, counted: rows.filter(r => r.counted).length };
+  }
+  /** At the end: the varieties short now, soonest sowing first, and how many were short by the figures the count began with. */
+  function countShort(list) {
+    const by = new Map();
+    for (const r of list.rows) {
+      if (!r.need || r.need.unit !== r.unit) continue;
+      const k = `${r.stockKey}|${r.unit}`, v = by.get(k) || { row: r, was: 0 };
+      if (r.lot) v.was += r.mark && r.mark.was != null ? r.mark.was : Number(r.lot.quantity) || 0;
+      by.set(k, v);
+    }
+    // seed on order is not short, as the order sheet has it: the two say the same
+    const all = [...by.values()], lacks = (v, held) => held + v.row.onOrder < v.row.toSow;
+    return { before: all.filter(v => lacks(v, v.was)).length,
+      now: all.filter(v => lacks(v, v.row.have)).map(v => v.row).sort((a, b) => (a.first || Infinity) - (b.first || Infinity) || a.name.localeCompare(b.name)) };
+  }
+  /** Keep that a row was counted. It changes the inventory it is given, which is always a copy. */
+  function markCounted(lib, key, was, ctx, noYear) {
+    const id = countId(lib, ctx.year), counts = { ...(lib.counts || {}) }, rows = { ...countMarks(lib, id) }, old = rows[key];
+    const mark = { updatedAt: ctx.now, ...(old && old.was != null ? { was: old.was } : was != null ? { was } : {}) };
+    if (noYear === undefined ? old && old.noYear : noYear) mark.noYear = true;
+    rows[key] = mark;
+    lib.counts = { ...counts, [id]: { ...counts[id], rows } };
+    return lib;
+  }
+  /** A lot is counted. said: { quantity } what is left, { year } the year on it, or { noYear: true } when it can't be told. */
+  function countLot(inventory, lotId, said, ctx) {
+    const lib = readable(inventory), was = Number(findLot(lib, lotId).quantity) || 0, patch = { reviewedForYear: ctx.year };
+    if (said.quantity !== undefined) patch.quantity = said.quantity;
+    if (said.year !== undefined) patch.year = said.year;
+    return markCounted(updateLot(inventory, lotId, patch, 'count', ctx, 'Seed count') || lib, lotId, was, ctx, said.year ? false : said.noYear);
+  }
+  /** "None" where nothing is entered: nothing to change, and it is remembered. */
+  const countNone = (inventory, rowKey, ctx) => markCounted(readable(inventory), rowKey, null, ctx);
+  /** A packet found in the count that no lot stands for: a new lot, counted. packet: { key, unit, quantity, packSize, supplier, year? }. */
+  function countAdd(inventory, packet, ctx) {
+    const lib = addLot(inventory, { ...packet, status: 'usable', year: packet.year || '' }, ctx), lot = lib.lots[lib.lots.length - 1];
+    markCounted(lib, lot.id, 0, ctx);
+    delete countMarks(lib, countId(lib, ctx.year))[`${lot.key}|${lot.unit}`];   // its "None" no longer stands
+    return lib;
+  }
+  /** Begin again at zero: the next count of the season. The counts before it, and every change they logged, stay. */
+  function countAgain(inventory, ctx) {
+    const lib = readable(inventory), next = Math.max(1, ...countIds(lib, ctx.year)) + 1;
+    lib.counts = { ...(lib.counts || {}), [`${ctx.year}-${next}`]: { rows: {} } };
+    return lib;
+  }
+
   /** A seed count as a weight and as packets, where the variety's page gave the figures. */
   function measures(seeds, v) {
     const out = { weight: '', packets: '' };
@@ -1105,5 +1243,6 @@
   }
 
   return { norm, startOf, BASES, supplierKey, varietyKey, urlKey, hostOf, inferCrop, matches, elsewhere, fields, apply, record, derived, newCrop, required, seasonOf, yearOfDate, onTasks, staysIn, seedUsed, stock, measures, emptyInventory, slimLog, stockUnit, lifeOf, lotsFor, addLot, quickLot, updateLot, receiveLot, deleteLot, moveLot, unlisted, setOnHand,
+    COUNT_LEVELS, countId, packetOf, packetsHold, readLeft, countList, countShort, countLot, countNone, countAdd, countAgain,
     sizeOf, packs, cover, toCover, money, perGram, orderSheet, orderText, orderCsv, supplierOf, boughtFrom, lotsOf, materialOf, sowing, shortFor, lotsToUse, typedAmount, shareAmount, recordSowing, dayShortages, seedUseSummary, takeBackSowing, doneDate, realDay, yearAway, YEAR_DAYS, SOWN_KINDS, DONE_ORDER, unheld, DONE_WORD, STOCK_UNITS, UNIT_WORD, STAGES };
 });
