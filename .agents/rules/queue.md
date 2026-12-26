@@ -4,6 +4,8 @@ trigger: always_on
 
 # Little River Planner: the shared queue
 
+**You test; Claude builds** (owner's word, December 26, 2026, 9:39 am: "we can use antigravity for testing however"). This line stands over everything below it. Take no issue and push no code. When you are given a pull request or a running build, try it as a grower would, and write on it what you did, what you saw, and each fault with the steps that show it. `lane:gemini` no longer gives you work.
+
 You are Gemini, working beside Claude on this repository. GitHub labels are the channel between you: `lane:gemini` is your work, `review:gemini` is a pull request waiting for your reading, `blocked:owner` is never taken.
 
 - When you start with no task given, run the `/lrf-queue` skill and take the next item. Do not stop to ask the owner which issue is next.

@@ -18,13 +18,13 @@ The one page of what the planner is building next and in what order. The owner's
 
 | Item | Who | Latest |
 |---|---|---|
-| Shared trays, one at a time because all change `js/engine.js`: #1060 (mended in #1067), then #1063 and #1064, then #1048 and #1065. **If #1060, #1063 or #1064 is not merged by the end of January 10, #791 is taken back out** (owner, Dec 22) | Antigravity | Jan 8 |
-| Nursery and seed bugs: #749, #777, #778, #779, #780, #781, #782, #783. They share `js/sowview.js`, `js/week.js` and `js/seedlib.js`, so one at a time where they overlap, #1048 included | Antigravity | Jan 15 |
-| **#1261: count seed by pressing the picture that looks like the packet.** He counts every packet before the first sowing and is away from January 20. Goes ahead of other seed work | Antigravity | Jan 8 |
-| #1053: a chef orders a named variety only up to what is available that week, and can ask for more | Antigravity | before the first chef orders |
+| Shared trays, one at a time because all change `js/engine.js`: #1060 (mended in #1067), then #1063 and #1064, then #1048 and #1065. **If #1060, #1063 or #1064 is not merged by the end of January 10, #791 is taken back out** (owner, Dec 22) | Claude | Jan 8 |
+| Nursery and seed bugs: #749, #777, #778, #779, #780, #781, #782, #783. They share `js/sowview.js`, `js/week.js` and `js/seedlib.js`, so one at a time where they overlap, #1048 included | Claude | Jan 15 |
+| **#1261: count seed by pressing the picture that looks like the packet.** He counts every packet before the first sowing and is away from January 20. Goes ahead of other seed work | Claude | Jan 8 |
+| #1053: a chef orders a named variety only up to what is available that week, and can ask for more | Claude | before the first chef orders |
 | #245: the two-device and phone test, the two scenarios left (both computers offline at once; a phone) | the owner's hands, about 30 minutes | Jan 10 |
 | #488: the variety fetch and order import services on the code on `main` | the owner's hands in Cloudflare | Jan 10 |
-| #712: the chef link's sheet and requests kept by the sync service | Antigravity | the chef sessions, week of Dec 21 |
+| #712: the chef link's sheet and requests kept by the sync service | Claude | the chef sessions, week of Dec 21 |
 
 **Everything keeps going until then: builds and design rounds side by side** (owner, Dec 23). These items keep their dates and a builder; they use other files than the steering work, so neither waits for the other.
 
@@ -103,15 +103,15 @@ Every kept page has one issue a builder can work from. The drawings are on the b
 |---|---|---|---|---|
 | 1 | **#1302** | The shared parts: the top bar with six words, a phone's bar at the foot, letters, keys, colors, corners. Claude | nothing | **Done** December 25 (#1396, #1398) |
 | 1a | #1393 | The first touch after a rest answers at once, on every page. The shared parts' chat | #1302's first pull request | **Done** December 25 (#1399) |
-| 2 | **#1389 to #1392** | The Map, in four steps: the farm, a garden opened, planting (it takes today's Map's place), the phone. Claude | #1302, #1388 (no screen, Antigravity); step 3 also #1387 (the same) | Only if it is on `main` by January 11 |
+| 2 | **#1389 to #1392** | The Map, in four steps: the farm, a garden opened, planting (it takes today's Map's place), the phone. Claude | #1302, #1388; step 3 also #1387 | Only if it is on `main` by January 11 |
 | 3 | **#1372** | Changing the temperature a vent opens at moves the roof with it. No screen. Claude, since December 25 | nothing: answered December 26, limits he set himself move too | No |
-| 4 | **#1373** | What comes on when: the trial page. Antigravity | #1302, #1372 | The page is for his judging; the houses need it from March 15 |
+| 4 | **#1373** | What comes on when. Claude | #1302, #1372 | No: the houses need it from March 15 |
 
-**Then, once he has seen #1373 built, in this order.** Until then they carry no lane label, and nobody takes one.
+**Then, in this order.** They no longer wait for #1373 as a trial: Claude builds them all (his word, December 26).
 
 | Issue | Page | Waits on, besides #1302 | Before January 18? |
 |---|---|---|---|
-| **#1301**, part 1 | Nursery, This week: he sows with it on January 18. Being built by Claude since December 25; it does not wait for #1373 | nothing | **Yes,** by January 11 or after his return |
+| **#1301**, part 1 | Nursery, This week: he sows with it on January 18. **Done** December 26 (#1405) | nothing | **Yes,** by January 11 or after his return |
 | **#1310**, sheet 1 | The printed nursery sheet | not even #1302 | **Yes,** by January 11; else today's report stays |
 | #1281 | Forecast, To sell first | #1374 | A gain, not a need: the first "sow by" is in May |
 | #1306, step 1 | A house's own page (April 2) | nothing | No |
@@ -135,7 +135,7 @@ Every kept page has one issue a builder can work from. The drawings are on the b
 | #1383 | A new farm's crop library; the rest of its walk is #1161 to #1163 | #1340, figures for about 100 crops | No |
 | #1384 | Seed packets by photo | #1261, his 20 photos, #1092 | No |
 
-**Work in them that has no screen** goes to Antigravity as its own issue when its page is next. Filed and free to start: #1372, #1374, #1387, #1388; #1375 in its turn.
+**Work in them that has no screen** gets its own issue when its page is next. #1374, #1387 and #1388 are built; #1372 is next, #1375 in its turn.
 
 **Four pull requests from before** (#1290, #1291, #1297, #1309) are not merged as they stand; each says on itself what becomes of it.
 
@@ -144,7 +144,7 @@ Every kept page has one issue a builder can work from. The drawings are on the b
 Part of "Done when" on every issue above.
 
 1. **Made from the shared parts** (`css/parts.css`, `js/parts.js`). No color, letter size, corner or gap of its own. What only one page has is named once in `css/parts.css`. Where a drawing and `docs/design/round-4/FAMILY.md` (on `design/all-together`) differ on these, FAMILY wins; on what stands where, the drawing wins.
-2. **Pictures of the built page beside the drawing** on the pull request, at 1707 by 842 and 390 by 844, at rest and pressed, with every difference listed. From his plan, read only, where the drawing is of his plan; else the made-up farm. They are sent to him; only #1373 waits for his answer before it merges.
+2. **Pictures of the built page beside the drawing** on the pull request, at 1707 by 842 and 390 by 844, at rest and pressed, with every difference listed. From his plan, read only, where the drawing is of his plan; else the made-up farm. They are sent to him; none waits for his answer before it merges.
 3. **Also looked at** 1280 and 3440 wide. Below 1400 a whole thing leaves, nothing is squeezed; from 2400 what was one press away stands open.
 4. **Nothing is lost.** Before building, list on the issue what today's page shows and does; each has a place or is asked about.
 5. **A part of the farm that is off** (`js/features.js`) takes its page, rows and words with it, and leaves no hole. An empty page says why in one sentence and has one green key (`docs/design/shell/corners-1/corners-2-empty.png`, kept December 24).
