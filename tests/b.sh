@@ -69,7 +69,9 @@ for n in "$@"; do
     step2b) python3 -I $T/step2b_check.py $APP $S/step2b 2>&1 | tally step2b ;;
     maint) python3 -I $T/maint_check.py $APP $S/maint $PLAN 2>&1 | tally maintenance ;;
     sync) python3 -I $T/sync_check.py $APP $S/sync $REPO 2>&1 | tally sync-and-snapshots ;;
-    crop-data) python3 -I $T/cropdata_check.py $APP $S/crop-data 2>&1 | tally crop-data ;;   # the Crop data page: looking moves nothing; every figure saves, answers once and is taken back; days counted from; a planting's card and back
+    crop-data) python3 -I $T/cropdata_check.py $APP $S/crop-data 2>&1 | tally crop-data ;;   # the Crop data page: looking moves nothing; every figure waits for Save, answers once and is taken back; days counted from; a planting's card and back
+    crop-save) python3 -I $T/cropsave_check.py $APP $S/crop-save 2>&1 | tally crop-save ;;   # what waits on Crops: several figures in one step, Cancel, the ask on leaving, a change from elsewhere, a phone
+    crop-save-site) python3 -I $T/cropsave_check.py $SITE $S/crop-save-site $ZIP 2>&1 | tally crop-save-built-site ;;
     crop-data-site) python3 -I $T/cropdata_check.py $SITE $S/crop-data-site $ZIP 2>&1 | tally crop-data-built-site ;;
     step3a) python3 -I $T/step3a_check.py $APP $S/step3a 2>&1 | tally step3a ;;
     step3b) python3 -I $T/step3b_check.py $APP $S/step3b 2>&1 | tally step3b ;;

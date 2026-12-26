@@ -12,6 +12,8 @@ For the deliberate faults only: BOXES=40 tries the first 40 boxes of each screen
 import functools, http.server, json, os, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import save_crops
 SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 backup = sys.argv[3] if len(sys.argv) > 3 else None
@@ -256,6 +258,7 @@ with sync_playwright() as pw:
     taken = None
     if cell:
         page.mouse.click(cell["x"], cell["y"]); page.keyboard.press("Control+a"); page.keyboard.type(str(int(float(cell["was"] or 50)) + 3)); page.keyboard.press("Enter"); wait(900)
+        save_crops(page); page.locator("#cdSheet input.np-cr-f[data-key$=yield]").first.focus()   # with the cursor in a box again, as it is when the grower goes on typing
         taken = js("return { ...saved(), inBox: !!document.activeElement && document.activeElement.tagName === 'INPUT' }")
         page.keyboard.press("Control+z"); wait(900)
     undone = js("return saved()")

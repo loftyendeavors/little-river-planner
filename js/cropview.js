@@ -9,15 +9,18 @@
  * "Every crop's defaults", under the three dots, opens the farm's own.
  *
  * Sources names where each figure comes from. A change is typed where the figure stands, and an emptied box goes back to the default.
- * Enter goes on to the next figure, Escape puts back what was there. What a change did is said once, along the foot of the card it was
- * made on, with Undo, and stands until the next change.
+ * Enter goes on to the next figure, Escape puts back what was there. A figure typed or chosen waits, with a dark edge, until Save: the
+ * foot of its card says what the waiting ones do to the season. Save writes them as one step, and what it did is said along the same
+ * foot, with one Undo, until the next change. Leaving with something waiting asks. What is pressed and not typed (a price confirmed, a
+ * crop or a product added, taken away or renamed) is written at once.
  *
  * Nothing is written by opening the page, a crop or a place. What is shown is worked out in js/cropdata.js; what is typed is
- * written by the calls of js/appassume.js. "Days counted from" is kept as it stands: see js/cropdata.js, daysToKeep.
+ * written by the calls of js/appassume.js, first to a draft of the plan (`draft` there), then as one step to the plan itself. "Days counted from" is kept as it stands: see js/cropdata.js, daysToKeep.
  */
 (function (root) {
   'use strict';
-  const App = root.LRFApp, UI = root.LRFUI, P = root.LRFParts, D = root.LRFCropData, N = root.LRFNursery, E = root.LRFEngine, F = root.LRFForecast, Check = root.LRFCropCheck;
+  const Plan = root.LRFApp, UI = root.LRFUI, P = root.LRFParts, D = root.LRFCropData, N = root.LRFNursery, E = root.LRFEngine, F = root.LRFForecast, Check = root.LRFCropCheck;
+  let App = Plan;   // the plan, or while `within` runs the plan with what waits for Save in it
   const { h, clear, num, day } = UI;
   const { PLACE, SHORT, IN, FROM, HOW, KINDS, KIND_IDS, plural } = D;
   const $ = UI.$, fig = Check.fig, money = UI.dollars;
@@ -36,7 +39,7 @@
   const ui = { cur: null, shut: false, table: false, figure: 'price', sources: false, sort: 'revenue', dir: 1, show: '', kind: '', pinned: null, query: '', from: null, said: null, focus: null, every: false, open: new Set(), parts: new Set(['bed']), finding: false, menu: false, acting: 0, dirty: true, frame: 0, drawn: null, held: false, asked: new Map(), listScroll: 0, sheetScroll: 0 };
   let thumbsRev = 0, viewShown = false;
   const drawn = { ok: false, eng: null, seen: null, friends: false, thumbs: -1, size: '', date: '', key: '' };
-  const stateKey = () => JSON.stringify([ui.cur, ui.table, ui.figure, ui.sources, ui.sort, ui.dir, ui.show, ui.kind, ui.pinned, ui.query, ui.from, ui.every, [...ui.open], [...ui.parts], ui.finding, ui.menu, ui.said ? ui.said.text : '', [...ui.asked.entries()]]);
+  const stateKey = () => JSON.stringify([ui.cur, ui.table, ui.figure, ui.sources, ui.sort, ui.dir, ui.show, ui.kind, ui.pinned, ui.query, ui.from, ui.every, [...ui.open], [...ui.parts], ui.finding, ui.menu, ui.said ? ui.said.text : '', wait.rev, [...ui.asked.entries()]]);
   const sizeNow = () => SIZES.map(q => +q.matches).join('');
   const friendsNow = () => !!(App.friendsFarm && App.friendsFarm());
   const needsRender = () => ui.dirty || !drawn.ok || drawn.eng !== App.state.engine || drawn.seen !== App.seenEngine() || drawn.friends !== friendsNow() || drawn.thumbs !== thumbsRev || drawn.size !== sizeNow() || drawn.date !== App.today() || drawn.key !== stateKey();
@@ -117,6 +120,269 @@
       P.key('', () => { ui.said = null; schedule(); }, { icon: 'close', look: 'quiet', label: 'Close this message' }));
   }
 
+  // ───────────────────────── figures that wait for Save ─────────────────────────
+  // items: what waits, by the figure it is, in the order each was typed last: { id, key, value, place, run, reads, was }. An edit can turn the
+  // figures before it (a yield a season into one a week), so one typed again counts from its last typing. draft: the plan with all of it put
+  // in (js/appassume.js), from which the card and One figure are drawn. busy: changes still being worked out, one after the other
+  const wait = { items: new Map(), draft: null, line: Promise.resolve(), busy: 0, rev: 0, asking: false, saving: null };   // saving: settles when the Save at work has ended
+  /** Run with the page's plan being another: a draft, or the plan itself. Only while it runs, so nothing in it may wait. */
+  function within(app, run) {
+    const was = App;
+    App = app;
+    root.LRFThings.on(app);
+    try { return run(); } finally { App = was; root.LRFThings.on(was); }
+  }
+  const drafted = run => within(wait.draft ? wait.draft.app : Plan, run);
+  /** One figure has a box in more than one place: its name without the place. */
+  const figureOf = key => key.replace(/^(strip|row|sheet|ask|sold|none)\|/, '');
+  const waits = key => wait.items.has(figureOf(key));
+  let made = null;   // while the boxes of a place are made only to be found: figure → { put, reads }
+  const known = (key, put, reads) => { if (made) made.set(figureOf(key), { put, reads }); };
+  /** The box a waiting figure is typed in, as the plan drawn from has it now: what it reads, and how it is written there. */
+  function boxOf(item) {
+    if (item.run) return { put: item.run, reads: item.reads ? item.reads() : '' };
+    const { place } = item, was = made;
+    made = new Map();
+    try {
+      if (place.crop === 'farm') farmSheet();
+      else {
+        const m = crops().get(place.crop);
+        if (!m) return null;
+        if (place.at === 'ask') priceBox(m, 'ask');
+        else if (place.at === 'table') { const C = columns(place.figure); for (const c of C) c[3](m); } else cropSheet(m);
+      }
+      return made.get(item.id) || null;
+    } finally { made = was; }
+  }
+  /** Write one waiting figure to a draft. Answers whether it changed anything there. */
+  async function putIn(draft, item) {
+    const steps = draft.steps.length;
+    draft.refused = '';
+    await within(draft.app, () => { const box = boxOf(item); return box && box.put(item.value); });
+    item.steps = draft.steps.slice(steps);
+    return item.steps.length > 0;
+  }
+  const readsNow = item => within(Plan, () => (boxOf(item) || { reads: null }).reads);
+  /** Put everything that waits into a new draft of the plan as it stands, in order. What changes nothing there waits no more. */
+  async function redraft() {
+    const draft = Plan.draft(), refused = [];
+    for (const item of [...wait.items.values()]) {
+      if (await putIn(draft, item)) continue;
+      wait.items.delete(item.id);
+      if (draft.refused) refused.push(draft.refused);
+    }
+    wait.draft = wait.items.size ? draft : null;
+    return refused;
+  }
+  /** One after the other: a figure typed while the one before is being worked out is worked out on top of it. */
+  function inLine(run) {
+    wait.busy++;
+    $('cdWrap').setAttribute('aria-busy', 'true');
+    const done = wait.line.then(run).catch(error => { say(error && error.message ? error.message : 'That could not be taken.'); return false; }).finally(() => { if (!--wait.busy) $('cdWrap').removeAttribute('aria-busy'); wait.rev++; schedule(); });
+    wait.line = done;
+    return done;
+  }
+  /**
+   * A figure typed or chosen: it waits for Save. `run(value)` writes one that has no box of its own, and `reads()` says what the plan has for
+   * it. Answers whether it was taken: turned down, what waited before still does. Typed while a Save is at work, it waits for the next one.
+   */
+  function hold(key, value, run, reads) {
+    const id = figureOf(key), scope = key.split('|');
+    const place = scope[0] === 'ask' ? { at: 'ask', crop: scope[1] } : ui.table ? { at: 'table', figure: ui.figure, crop: scope[1] } : { at: 'card', crop: ui.cur };
+    return inLine(async () => {
+      await wait.saving;
+      const had = wait.items.get(id);
+      let refused = [];
+      if (had) {
+        const before = new Map(wait.items);
+        wait.items.delete(id);
+        wait.items.set(id, { ...had, value });
+        refused = await redraft();
+        if (refused.length) {
+          wait.items = before;
+          await redraft();
+        }
+      } else {
+        if (!wait.draft || wait.draft.base !== Plan.state.plan) await redraft();
+        const item = { id, key, value, place, run, reads }, draft = wait.draft || Plan.draft();
+        item.was = readsNow(item);
+        if (await putIn(draft, item)) {
+          wait.items.set(id, item);
+          wait.draft = draft;
+        } else if (draft.refused) refused = [draft.refused];
+      }
+      if (refused.length) { say(refused.join(' ')); return false; }
+      ui.said = null;
+      return true;
+    });
+  }
+  /** Nothing waits any more, and every box reads as the plan does. A Save already at work is not called back: its Undo is. */
+  function letGo() {
+    if (wait.saving) return;
+    wait.items.clear();
+    wait.draft = null;
+    wait.rev++;
+    ui.said = null;
+    schedule();
+  }
+  /** The undo key, while figures wait: the last one typed or chosen waits no more. The plan's own last step is not what the grower means then. */
+  function takeBack() {
+    if (App.state.view !== 'assume' || !wait.items.size && !wait.busy) return false;
+    inLine(async () => {
+      if (wait.saving) return;
+      wait.items.delete([...wait.items.keys()].pop());
+      await redraft();
+    });
+    return true;
+  }
+  /**
+   * The plan has changed under what waits: by Undo, or from another device. What waits goes on waiting, on the plan as it now stands. A
+   * figure that changed there too is said, so that Save never writes over it unseen. Answers whether one did.
+   */
+  function follow() {
+    if (!wait.items.size && !wait.busy) return Promise.resolve(false);
+    return inLine(async () => {
+      await wait.saving;
+      return onNewPlan();
+    });
+  }
+  async function onNewPlan() {
+    if (!wait.items.size || wait.draft && wait.draft.base === Plan.state.plan) return false;
+    const news = [], before = [...wait.items.values()];
+    for (const item of before) {
+      const now = readsNow(item);
+      if (now !== item.was && now != null) news.push(`${nounOf(item)} is now ${now || 'empty'} in the plan`);
+      item.was = now;
+    }
+    const refused = await redraft(), gone = before.filter(item => !wait.items.has(item.id)), told = [];
+    if (news.length) told.push(`${news.join(', ')}${wait.items.size ? '. What you typed still waits' : ''}`);
+    const lost = gone.length === 1 ? ['waits', 'it'] : ['wait', 'them'];
+    if (gone.length && (refused.length || !news.length || gone.some(item => item.was == null))) told.push(refused.join(' ') || `${listOf(gone.map(nounOf))} no longer ${lost[0]}: the plan has ${gone.some(item => item.was == null) ? `no place for ${lost[1]} now` : lost[1]}`);
+    if (told.length) say(told.join('. '));
+    return news.length > 0;
+  }
+
+  // ── what waits, in words ──
+  const NOUN = { yield: 'yield', price: 'price', unit: 'unit', nursery: 'nursery days', growing: 'growing days', harvest: 'harvest days', held: 'harvest days', end: 'last picking', turnover: 'turnover', inRow: 'spacing', rowSp: 'row spacing', rowsPerBed: 'rows',
+    tapeLines: 'drip lines', season: 'season', frost: 'frost', how: 'start', tray: 'plug tray', cells: 'cells', spc: 'seeds a cell', perCell: 'seeds a cell', grams: 'seed a tray', station: 'extra cells', germ: 'germination', spare: 'spare plants', seedsFt: 'seeds a foot',
+    potup: 'potting up', upat: 'potting up', pot: 'pot size', carrier: 'carrier', bench: 'bench', heat: 'days of heat', harden: 'hardening off', picked: 'picking', pattern: 'picking', span: 'harvest period', young: 'young yield', keep: 'storage', home: 'personal use',
+    house: 'personal use', from: 'days counted from', starts: 'days counted from', less: 'days less', share: 'share', helper: 'size', days: 'harvest days', before: 'days ahead', over: 'overplanting', garden: 'kind of place', variety: 'variety days', confirm: 'price' };
+  function nounOf(item) {
+    const parts = item.key.split('|');
+    if (parts[0] === 'v' && parts[2] === 'days') return 'nursery days';
+    if (parts[0] === 'v') return NOUN[parts[2]];
+    return NOUN[parts[0]] || NOUN[parts[parts.length - 1]] || 'figure';
+  }
+  const many = (noun, n) => (n === 1 || /s$|storage|use|up|off|germination|picking/.test(noun) ? noun : `${noun}s`);
+  /** What Save saves: "yield and storage", "2 prices, confirm 5", "4 changes". On a phone, one typed figure is said as it is typed: "13 lb". */
+  function saveWords(phone) {
+    const L = [...wait.items.values()], typed = L.filter(x => x.id !== 'confirm'), sure = L.length > typed.length ? wait.items.get('confirm').value.length : 0, by = new Map();
+    for (const item of typed) by.set(nounOf(item), (by.get(nounOf(item)) || 0) + 1);
+    const said = [...by].map(([noun, n]) => (n > 1 ? `${n} ${many(noun, n)}` : ui.table && noun === 'price' ? '1 price' : noun)), yes = sure ? `confirm ${num(sure)}` : '';
+    if (!typed.length) return yes;
+    if (phone && sure) return `${typed.length}, ${yes}`;
+    return [said.length > (phone ? 1 : 2) ? plural(typed.length, 'change') : said.join(' and '), yes].filter(Boolean).join(', ');
+  }
+  /** The step's own name, for its answer and its Undo. */
+  function stepLabel() {
+    const steps = wait.draft.steps, L = [...new Set(steps.map(x => x.label))];
+    if (L.length === 1) return L[0];
+    const head = /^(.*?): /.exec(L[0]), one = head && L.every(x => x.startsWith(head[0])) ? head[0] : '';
+    if (one && L.length < 4) return one + L.map(x => x.slice(one.length)).join(', ');
+    const words = saveWords(false).replace(/(^|, )confirm (\d+)$/, '$1$2 confirmed');
+    return `${one || (ui.table ? 'Crops: ' : `${shownCard()}: `)}${words}`;
+  }
+  const shownCard = () => (ui.cur && ui.cur !== 'farm' ? crops().get(ui.cur).c.name : 'Every crop');
+  /** What else the answer says: what each step says of itself, and once for all of them what they do to the sowings. */
+  function stepMore() {
+    const { steps, app } = wait.draft, more = [...new Set(steps.flatMap(x => x.more))];
+    if (!steps.some(x => x.sown)) return more.join(' · ');
+    const sowings = D.sowingsSaid(Plan.state.engine, app.state.engine);
+    return [...more, sowings || (more.length || steps.some(x => !x.sown) ? '' : 'nothing in the plan moves')].filter(Boolean).join(' · ');
+  }
+  /** Save all that waits as one step. Turned down, or cancelled in the window that asks, all of it still waits. */
+  async function saveAll() {
+    while (wait.busy && !wait.saving) await wait.line;
+    if (wait.saving) return false;
+    let ended;
+    wait.saving = new Promise(done => { ended = done; });
+    schedule();
+    try {
+      while (wait.items.size) {
+        if (wait.draft.base !== Plan.state.plan) {
+          if (await onNewPlan()) return false;   // a figure that waits was changed there too: it is seen before it is saved
+          continue;
+        }
+        const done = await act(() => Plan.saveDraft(wait.draft, stepLabel(), stepMore()));
+        if (done === 'moved') continue;
+        if (!done) return false;
+        wait.items.clear();
+        wait.draft = null;
+        wait.rev++;
+        schedule();
+      }
+      return true;
+    } finally {
+      wait.saving = null;
+      ended();
+      schedule();
+      if (wait.draft && wait.draft.base !== Plan.state.plan) follow();   // the plan changed while a window asked, and the answer was no
+    }
+  }
+  /** Go on to something else. With figures waiting it asks first, once: save them, leave without, or stay. */
+  function leave(go, stay) {
+    if (!wait.items.size && !wait.busy) { go(); return true; }
+    if (!wait.asking) askLeave(go, stay);
+    return false;
+  }
+  async function askLeave(go, stay) {
+    wait.asking = true;
+    let way = 'go';
+    try {
+      await wait.line;
+      if (wait.items.size) way = await leaveWindow();
+      if (way === 'save') way = await saveAll() ? 'go' : 'stay';
+      else if (way === 'go' && wait.items.size) letGo();
+    } finally { wait.asking = false; }
+    if (way === 'go') go(); else if (stay) stay();
+  }
+  function leaveWindow() {
+    return new Promise(resolve => {
+      const done = way => { dialog.close(); dialog.remove(); resolve(way); };
+      const save = h('button.btn.primary', { type: 'button', dataset: { hook: 'cd-leave-save' }, onclick: () => done('save') }, 'Save');
+      const dialog = h('dialog.dialog', { id: 'cdLeave', oncancel: e => { e.preventDefault(); done('stay'); } }, h('h2', `Save ${saveWords(false)}?`), h('p', 'What you changed is not in the plan yet.'), h('p', seasonSaid()),
+        h('div.dialog-actions', h('button.btn', { type: 'button', dataset: { hook: 'cd-leave-stay' }, onclick: () => done('stay') }, 'Stay'), h('button.btn', { type: 'button', dataset: { hook: 'cd-leave-go' }, onclick: () => done('go') }, 'Leave without saving'), save));
+      document.body.append(dialog);
+      dialog.showModal();
+      save.focus();
+    });
+  }
+  /** What the waiting figures do to the season: of the open crop, or of the whole plan where they are not that crop's alone. */
+  function seasonSaid() {
+    const from = within(Plan, crops), to = drafted(crops), id = ui.table || ui.cur === 'farm' || [...wait.items.values()].some(x => x.place.crop !== ui.cur) ? null : ui.cur;
+    const less = (a, b) => (Math.abs(b - a) < 0.5 ? null : h(`b${b < a ? '.np-cr-hot' : ''}`, `${money(Math.abs(b - a))} ${b < a ? 'less' : 'more'}`));
+    if (!id) return Math.abs(from.worth - to.worth) < 0.5 ? ['Projected ', h('b.np-cr-to', money(from.worth)), ' '] : ['Projected ', h('b.np-cr-to', `${money(from.worth)} to ${money(to.worth)}`), ' ', less(from.worth, to.worth)];
+    const a = from.get(id), b = to.get(id), main = m => m.units.filter(u => u.total > 0).sort((x, y) => y.worth - x.worth || y.total - x.total)[0], amount = u => (u ? F.amount(u.total, u.unit, u.group) : 'nothing');
+    const [x, y] = [amount(main(a)), amount(main(b))], unit = /^[\d.,]+(.*)$/, same = unit.exec(x) && unit.exec(y) && unit.exec(x)[1] === unit.exec(y)[1];
+    if (x !== y) return ['This season ', h('b.np-cr-to', `${same ? x.slice(0, x.length - unit.exec(x)[1].length) : x} to ${y}`), ' ', less(a.worth, b.worth)];
+    if (Math.abs(a.worth - b.worth) >= 0.5) return ['This season ', h('b.np-cr-to', `${money(a.worth)} to ${money(b.worth)}`), ' ', less(a.worth, b.worth)];
+    let n = 0, most = 0;
+    for (const p of from.plan.plantings) {
+      const was = p.cropId === id && from.eng.calc(p), now = was && to.eng.planting(p.id) && to.eng.calc(to.eng.planting(p.id));
+      if (!now || +was.first === +now.first && +was.last === +now.last) continue;
+      n++;
+      const shift = E.dayDiff(now.first, was.first);
+      if (Math.abs(shift) > Math.abs(most)) most = shift;
+    }
+    return n ? ['This season ', h('b.np-cr-to', plural(n, 'planting')), most ? ` picked up to ${plural(Math.abs(most), 'day')} ${most > 0 ? 'later' : 'sooner'}` : ' picked to another day'] : ['This season ', h('b.np-cr-to', x === 'nothing' ? 'as it is' : x), ' as it is'];
+  }
+  /** Cancel, and the one key that saves. */
+  const waitKeys = () => [key('Cancel', letGo, { look: PHONE.matches ? 'white' : undefined, shut: !!wait.saving }, { hook: 'cd-cancel', key: 'cancel' }), key(`Save ${saveWords(PHONE.matches)}`, () => saveAll(), { look: 'go', shut: !!wait.saving }, { hook: 'cd-save', key: 'save' })];
+  const waitFoot = () => (wait.items.size ? h('div.np-cr-wait', { dataset: { hook: 'cd-wait' } }, h('p', { role: 'status' }, seasonSaid()), waitKeys()) : null);
+
+  /** Along the foot of a card: what the last save did, or while figures wait, what they do and the keys (over them, what was turned down). */
+  const feet = () => [bar(), waitFoot()];
+
   // ───────────────────────── a figure, typed in place ─────────────────────────
   const shownAs = (v, o) => (v == null ? '' : o.money ? price(v) : o.percent ? `${fig(v)}%` : fig(v));
   // The name of a source is separate from the way a figure is printed. A zero can be a setting, too.
@@ -144,7 +410,7 @@
   const sourceButton = () => key('Sources', () => { ui.sources = !ui.sources; schedule(); }, { on: ui.sources }, { key: 'sources' });
   const help = () => UI.help('Press a crop to see the figures used in the plan.', null, [
     ['Spacing in inches', 'Between plants is the distance from one plant to the next in the same row. Between rows is measured from the center of one row to the center of the next.'],
-    ['Editing', 'Type in a shaded field or in the bar of a crop’s year. Press Enter to save or Escape to cancel. Undo reverses the last change.'],
+    ['Editing', 'Type in a shaded field or in the bar of a crop’s year. Enter goes on to the next figure and Escape puts back what was there. What you change waits, with a dark edge, until you press Save. Undo reverses the whole save.'],
     ['Sources', 'Sources says where each figure comes from. A crop setting takes precedence over the crop library or the farm defaults in Every crop’s defaults.'],
     ['Links', 'Underlined words open a related part of the planner.']
   ], { label: 'About Crops' });
@@ -172,14 +438,18 @@
     hint.style.left = `${Math.max(8, Math.min(rect.right - hint.offsetWidth, root.innerWidth - hint.offsetWidth - 8))}px`;
   }
   /**
-   * One figure. `value` is what is in force, `mine` the grower's own (null: a default). `save(n)` writes it; null takes the grower's own
-   * away. A figure equal to the one in force is not written. What cannot be read is refused in words and never half taken.
+   * One figure. `value` is what is in force, `mine` the grower's own (null: a default). Typed, it waits for Save; `save(n)` writes it, and
+   * null takes the grower's own away. A figure equal to the one in force is not written. What cannot be read is refused in words and never half taken.
    */
   function box(o) {
     const shown = shownAs(o.value, o), own = o.mine != null && o.mine !== false;
     const source = origin(o, own);
     const el = h(`input.np-cr-f${o.cls || ''}`, { type: 'text', inputMode: o.digits ? 'numeric' : 'decimal', autocomplete: 'off', value: shown, placeholder: o.ph || '', title: o.tip || null, 'aria-label': o.label, 'aria-description': source, dataset: { key: o.key, source } });
-    const clearSetting = () => act(() => o.save(null)).then(done => { if (!done) el.value = shown; });
+    const put = n => (n == null ? own && o.save(null) : !(o.value != null && Math.abs(n - o.value) < 1e-9) && o.save(n));
+    known(o.key, put, shown);
+    if (waits(o.key)) el.classList.add('on');
+    const take = n => hold(o.key, n).then(done => { if (!done) el.value = shown; });   // turned down: the box reads as before
+    const clearSetting = () => take(null);
     if (own && o.reset) el.dataset.reset = o.reset;
     el.addEventListener('focus', () => {
       if (!menuQuiet) showHint(el, own && o.reset ? clearSetting : null);
@@ -209,15 +479,19 @@
         return;
       }
       if (o.value != null && Math.abs(n - o.value) < 1e-9) { el.value = shown; return; }
-      act(() => o.save(n)).then(done => { if (!done) el.value = shown; });   // turned down: the box reads as the plan does
+      take(n);
     });
     return el;
   }
-  /** A menu. Its options are [value, words]; a null is a line between two sets, and { group, options } a set under a name. */
+  /** A menu. Its options are [value, words]; a null is a line between two sets, and { group, options } a set under a name. What is chosen
+   *  waits for Save, but a choice that `now` answers for (one more unit, a line taken away) is done at once. */
   function pick(o) {
     const option = ([value, text]) => h('option', { value, selected: String(value) === String(o.value) }, text);
     const source = origin(o, o.mine);
-    return h(`select.np-cr-f${o.cls || ''}`, { title: o.tip || null, 'aria-label': o.label, 'aria-description': source, dataset: { key: o.key, source }, onchange: e => act(() => o.save(e.target.value)) },
+    const flat = o.options.flatMap(x => (!x ? [] : x.group ? x.options : [x])), chosen = flat.find(([value]) => String(value) === String(o.value));
+    known(o.key, value => String(value) !== String(o.value) && o.save(value), chosen ? String(chosen[1]) : '');
+    return h(`select.np-cr-f${o.cls || ''}${waits(o.key) ? '.on' : ''}`, { title: o.tip || null, 'aria-label': o.label, 'aria-description': source, dataset: { key: o.key, source },
+      onchange: e => { const { value } = e.target; if (o.now && o.now(value)) act(() => o.save(value)); else hold(o.key, value); } },
       o.options.map(x => (!x ? h('hr') : x.group ? h('optgroup', { label: x.group }, x.options.map(option)) : option(x))));
   }
   const daysWord = n => (n === 1 ? 'day' : 'days');
@@ -262,7 +536,7 @@
   // ───────────────────────── what a press writes ─────────────────────────
   const words = (m, env, text) => `${m.c.name}${env && m.places.length > 1 ? `, ${SHORT[env].toLowerCase()}` : ''}: ${text}`;
   const fromTo = (a, b) => (a == null || a === '' ? `${b}` : `${a} to ${b}`);
-  /** A step on a record that moves sowings and no harvest: the answer says what it does to the sowings. */
+  /** A step on a record that moves sowings and no harvest: `sown` has the answer say what it does to the sowings (`stepMore`). */
   function recordStep(m, label, ops) {
     if (!ops) return false;
     const before = App.state.engine, after = App.engineAfter(ops), grown = [];
@@ -270,7 +544,7 @@
       const t = p.timing && after.timingFor(m.id, null, p.env);
       if (t && t.bed !== p.bed && p.timing.off) grown.push(`growing ${p.bed} to ${t.bed} days${m.places.length > 1 ? ` ${IN[p.env]}` : ''}, because they count from ${FROM[p.timing.start]}`);
     }
-    return App.revise(label, ops, { still: true, more: [...grown, D.sowingsSaid(before, after)].filter(Boolean).join(' · ') || 'nothing in the plan moves' });
+    return App.revise(label, ops, { still: true, more: grown, sown: true });
   }
   const setRecord = (m, change, text) => recordStep(m, words(m, null, text), D.cropOps(App.state.engine, m.c, change));
   function setGrowing(m, p, n) {
@@ -338,10 +612,24 @@
     return App.revise(words(m, null, text), ops, { still: true, more: Math.abs(a - b) > 1e-6 ? `${fig(a)} to ${fig(b)} plants per foot of bed` : m.n ? 'its plantings keep the spacing they were given' : '' });
   }
   const confirmPrice = (m, on) => {
+    // a price or a unit that waits is confirmed with it, not the one the plan still has
+    if (on && (wait.items.has(`${m.id}|price`) || wait.items.has(`${m.id}|unit`) || wait.items.has(`unit|${m.id}`))) return hold(`confirm|${m.id}`, true, () => App.setLookedAll([m.id]));
+    // a tick that only waits is taken off again before it is saved
+    const rest = wait.items.get('confirm');
+    if (!on && rest && rest.value.includes(m.id)) {
+      const asks = new Set(drafted(crops).open.map(x => x.id));   // one that a later change asks about again is not confirmed by this
+      return hold('confirm', rest.value.filter(id => id !== m.id && !asks.has(id)));
+    }
     if (!on && m.hc.price.mine != null) { say('This price is your own, so it counts as confirmed · type another to change it'); return true; }
     const left = crops().open.filter(x => x.id !== m.id).length;
     return App.setLooked(m.id, on, on ? (left ? `${plural(left, 'price')} to go` : 'every price is confirmed') : '');
   };
+
+  /** Every price that still waits to be confirmed: they wait for Save together. */
+  function confirmRest() {
+    const had = wait.items.get('confirm'), ids = [...(had ? had.value : []), ...drafted(crops).open.map(m => m.id)];
+    hold('confirm', ids, L => { const open = new Set(crops().open.map(m => m.id)), rest = L.filter(id => open.has(id)); return rest.length > 0 && App.setLookedAll(rest); });
+  }
 
   // ───────────────────────── the list ─────────────────────────
   const mainYield = m => (m.hc.micro ? 1 : m.main.cell && m.main.cell.value) || 0;
@@ -415,7 +703,7 @@
     if (m.hc.micro) return h('span.np-cr-u', 'tray');
     const left = root.LRFThings.unitsLeft(m), units = [...new Set([...UNITS, m.hc.unit.fallback, m.hc.unit.value])].filter(u => u === m.hc.unit.value || left.includes(u));
     const also = at === 'sold' ? [] : [{ group: 'Also sell it by', options: left.map(u => [`+${u}`, u]) }];
-    return pick({ key: at === 'sheet' ? `unit|${m.id}` : `${at}|${m.id}|unit`, value: m.hc.unit.value, mine: m.hc.unit.mine != null, base: 'Crop record', label: at === 'row' ? `${full(m)}, sold by` : 'Sold by', options: [...units.map(u => [u, u]), ...also],
+    return pick({ key: at === 'sheet' ? `unit|${m.id}` : `${at}|${m.id}|unit`, value: m.hc.unit.value, mine: m.hc.unit.mine != null, base: 'Crop record', label: at === 'row' ? `${full(m)}, sold by` : 'Sold by', options: [...units.map(u => [u, u]), ...also], now: u => u.startsWith('+'),
       save: u => (u.startsWith('+') ? root.LRFThings.sellAlso(m, u.slice(1), at === 'row' ? 'row' : 'sold') : setUnit(m, u)) });
   }
   const onPhone = () => document.body.classList.contains('phone');
@@ -592,36 +880,39 @@
   }
 
   // ───────────────────────── one figure of every crop ─────────────────────────
-  /** A figure's columns: [title, sorts by, width, what a crop has there]. A crop it does not apply to has a dash. */
+  /** A figure's columns: [title, sorts by, width, what a crop has there, given what its waiting figures read before]. A crop it does not apply to has a dash. */
   function columns(id) {
     const ground = m => m.places.find(x => x.env !== 'tower'), soil = m => !m.hc.micro && !m.cover && !!ground(m), sown = m => ['tp', 'pot'].includes(m.how) && !m.hc.micro && !m.cover, seeded = m => sown(m) || (m.how === 'ds' && !m.hc.micro && !m.cover), was = v => h('span.np-cr-was', v);
     const p = m => m.main, only = (ok, of) => m => (ok(m) ? of(m) : NA());
+    const had = PHONE.matches ? null : ['Was', '', id === 'days' ? 96 : 64, (m, text) => (text ? was(text) : null)];
     return {
       price: [['Price', 'price', PHONE.matches ? 120 : 136, m => (m.cover ? NA() : [field(priceBox(m, 'row'), unitBox(m, 'row')), ...listed(m).map(x => field(root.LRFThings.priceBox(m, x, 'row', box), root.LRFThings.unitBox(m, x, 'row', pick)))])],
-        PHONE.matches ? null : ['Library', '', 64, m => (m.hc.price.fallback > 0 && !m.cover ? was(price(m.hc.price.fallback)) : null)]],
+        had, PHONE.matches ? null : ['Library', '', 64, m => (m.hc.price.fallback > 0 && !m.cover ? was(price(m.hc.price.fallback)) : null)]],
       yield: [['Yield', 'yield', 208, m => (m.hc.micro || m.cover ? NA() : field(yieldBox(m, p(m), 'row'), perWord(m, p(m))))],
-        PHONE.matches ? null : ['Library', '', 64, m => { const c = p(m).cell; return !m.cover && c && c.fallback != null ? was(p(m).sellable ? `${fig(c.fallback * 100)}%` : fig(c.fallback)) : null; }]],
+        had, PHONE.matches ? null : ['Library', '', 64, m => { const c = p(m).cell; return !m.cover && c && c.fallback != null ? was(p(m).sellable ? `${fig(c.fallback * 100)}%` : fig(c.fallback)) : null; }]],
       days: [['Nursery', 'nursery', 72, m => (m.cover || !p(m).nursery && !D.raised(m.c) ? NA() : field(nurseryBox(m, p(m), 'row')))],
         ['Growing', 'growing', 88, m => field(p(m).varies || m.hc.micro ? byDays(m, p(m), () => open(m.id, { varieties: true })) : growingBox(m, p(m), 'row'))],
-        ['Harvest', 'harvest', 104, m => (m.hc.micro || m.cover ? NA() : field(p(m).season ? endBox(m, p(m), 'row') : harvestBox(m, p(m), 'row')))]],
+        ['Harvest', 'harvest', 104, m => (m.hc.micro || m.cover ? NA() : field(p(m).season ? endBox(m, p(m), 'row') : harvestBox(m, p(m), 'row')))], had],
       spacing: [['Between plants', '', 104, only(soil, m => field(spaceBox(m, 'inRow', 'row'), 'in'))], ['Between rows', '', 104, only(soil, m => field(spaceBox(m, 'rowSp', 'row'), 'in'))],
-        PHONE.matches ? null : ['A foot of bed', '', 96, m => (soil(m) ? was(plural(D.perFoot(App.state.engine, m.c, ground(m).env), 'plant').replace(/^[\d.]+/, x => fig(+x))) : NA())]],
+        had, PHONE.matches ? null : ['A foot of bed', '', 96, m => (soil(m) ? was(plural(D.perFoot(App.state.engine, m.c, ground(m).env), 'plant').replace(/^[\d.]+/, x => fig(+x))) : NA())]],
       trays: [['Plug tray', '', 96, only(m => sown(m) && soil(m) && m.c.prop !== 'pot', m => field(trayPick(m), 'cells'))], ['Seeds a cell', '', 96, only(sown, m => field(recordBox(m, 'Seeds per cell', 'spc', { min: 0.1, max: 50, table: true, label: `${full(m)}, seeds per cell` })))],
-        ['Spare plants', '', 96, only(m => sown(m) || (m.how === 'plant' && !m.cover && !m.hc.micro), m => field(recordBox(m, 'Spare plants', 'spare', { farm: m.how === 'plant' && !farmFig().spareSet ? 0 : farmFig().spare, unit: '%', max: 100, table: true, label: `${full(m)}, spare plants in percent` }), '%'))]],
-      seed: [['Germination', '', 104, only(seeded, m => field(germination(m, true), '%'))], ['Seeds a foot', '', 136, only(m => m.how === 'ds' && !m.hc.micro && !m.cover, m => field(recordBox(m, 'Seeds per foot of row', 'seedsFt', { max: 1000, ph: 'one a plant', table: true, label: `${full(m)}, seeds per foot of row` })))]],
-      water: [['Drip lines', '', 104, only(soil, m => field(dripBox(m)))]]
+        ['Spare plants', '', 96, only(m => sown(m) || (m.how === 'plant' && !m.cover && !m.hc.micro), m => field(recordBox(m, 'Spare plants', 'spare', { farm: m.how === 'plant' && !farmFig().spareSet ? 0 : farmFig().spare, unit: '%', max: 100, table: true, label: `${full(m)}, spare plants in percent` }), '%'))], had],
+      seed: [['Germination', '', 104, only(seeded, m => field(germination(m, true), '%'))], ['Seeds a foot', '', 136, only(m => m.how === 'ds' && !m.hc.micro && !m.cover, m => field(recordBox(m, 'Seeds per foot of row', 'seedsFt', { max: 1000, ph: 'one a plant', table: true, label: `${full(m)}, seeds per foot of row` })))], had],
+      water: [['Drip lines', '', 104, only(soil, m => field(dripBox(m)))], had]
     }[id].filter(Boolean);
   }
   /** The figures there are to show: water leaves with its part of the farm. */
   const figures = () => [['price', 'Price'], ['yield', 'Yield'], ['days', 'Days'], ['spacing', 'Spacing'], ['trays', 'Trays'], ['seed', 'Seed'], App.feature('water') ? ['water', 'Water'] : null].filter(Boolean);
   /** On a phone wide boxes leave a crop's name no room beside them: it stands on a line of its own, and where there are several each says what it is. */
   const stacked = C => PHONE.matches && C.reduce((all, c) => all + c[2], 0) > 160;
+  /** What a crop's figures on show read before they were changed, in the order of their boxes. */
+  const wasOf = m => [...wait.items.values()].filter(x => x.id !== 'confirm' && x.key.split('|')[1] === m.id && x.place.figure === ui.figure && x.was).map(x => x.was).join(', ');
   function figureRow(m, C, most) {
     const several = m.places.filter(x => x.n).length > 1 && ['yield', 'days'].includes(ui.figure), money_ = ui.figure === 'price';
-    const note = foundVariety(m) ? under(m) : several ? h('small', `${SHORT[m.main.env]}, ${num(m.main.n)} of ${plural(m.n, 'planting')}`) : m.n || m.cover ? null : h('small', 'Not planted');
+    const had = wasOf(m), note = PHONE.matches && had ? h('small', `was ${had}`) : foundVariety(m) ? under(m) : several ? h('small', `${SHORT[m.main.env]}, ${num(m.main.n)} of ${plural(m.n, 'planting')}`) : m.n || m.cover ? null : h('small', 'Not planted');
     return h('div.np-cr-r', { role: 'row', dataset: { crop: m.id } },
       h('div.np-cr-who', { role: 'cell' }, photo(m, PHONE.matches ? 40 : 28, foundVariety(m)), h('div', h('button.np-cr-name', { type: 'button', title: 'Open this crop', dataset: { hook: 'cd-open', key: `name|${m.id}` }, onclick: () => open(m.id) }, shownName(m)), note)),
-      C.map(([text, , , of]) => h('div.np-cr-n', { role: 'cell' }, stacked(C) && C.length > 1 ? h('small.np-cr-over', text) : null, [of(m)].flat().map(x => (x && ui.sources ? annotated(x) : x)))),
+      C.map(([text, , , of]) => h('div.np-cr-n', { role: 'cell' }, stacked(C) && C.length > 1 ? h('small.np-cr-over', text) : null, [of(m, had)].flat().map(x => (x && ui.sources && !x.matches('.np-cr-was') ? annotated(x) : x)))),
       PHONE.matches ? null : [money_ && !LESS.matches ? share(most ? m.worth / most : 0) : null, h('div.np-cr-n.c-rev', { role: 'cell' }, h('b', m.worth ? money(m.worth) : '–'))],
       money_ ? h('div.np-cr-ticks', { role: 'cell' }, tick(m)) : null);
   }
@@ -632,21 +923,26 @@
       phone ? null : h('div.np-cr-r.np-cr-hd', { role: 'row' }, h('div', { role: 'columnheader', 'aria-sort': sorted('name') }, by('name', 'Crop')),
         C.map(([text, id]) => (id ? h('div.np-cr-lead', { role: 'columnheader', 'aria-sort': sorted(id) }, by(id, text)) : h('div.np-cr-lead', { role: 'columnheader' }, h('span', text)))),
         bars ? h('span') : null, col('.c-rev', 'revenue', 'Revenue'), money_ ? h('span', { role: 'columnheader', 'aria-label': 'Price confirmed' }) : null),
-      rows(L, m => figureRow(m, C, most)));
+      rows(L, m => drafted(() => figureRow(crops().get(m.id), C, most))));
   }
   function drawFigure(host) {
     if (!figures().some(([id]) => id === ui.figure)) ui.figure = 'price';
-    const all = crops(), L = shown(), C = columns(ui.figure), most = Math.max(...all.list.map(m => m.worth), 0), n = ONE.matches ? 1 : WIDE.matches ? 4 : 2, high = Math.ceil(L.length / n);
+    // the lines stand in the plan's order, so that none moves away while a figure of it waits
+    const all = drafted(crops), L = shown(), C = drafted(() => columns(ui.figure)), most = Math.max(...all.list.map(m => m.worth), 0), n = ONE.matches ? 1 : WIDE.matches ? 4 : 2, high = Math.ceil(L.length / n);
     const priced = all.list.filter(m => m.toConfirm || m.confirmed), sure = priced.length - all.open.length;
     UI.add(host, h('div.np-cr-scroll.np-cr-tables', { style: { '--np-cr-n': L.length ? n : 1 } }, L.length ? Array.from({ length: n }, (_, i) => L.slice(i * high, (i + 1) * high)).filter(x => x.length).map(x => figureTable(x, C, most)) : h('section.np-cr-card', emptyNote())),
-      !all.list.length && !ui.said ? null : h('section.np-cr-foot', ui.said ? bar() : [ui.figure === 'price' && priced.length ? [h('p', h('b', `${num(sure)} of ${num(priced.length)}`), ' confirmed'), share(sure / priced.length)] : null,
-        PHONE.matches ? null : h('p.np-cr-sum', 'Projected ', h('b', money(all.worth))),
-        ui.figure === 'price' && all.open.length ? key(ui.show === 'ask' ? 'Show every crop' : `Show the ${num(all.open.length)} to confirm`, () => showOnly('ask'), {}, { show: 'ask', key: 'show|ask' }) : null, sourceButton()]));
+      wait.items.size && ui.said ? h('section.np-cr-foot', bar()) : null,
+      !all.list.length && !ui.said ? null : h('section.np-cr-foot', ui.said && !wait.items.size ? bar() : [ui.figure === 'price' && priced.length ? [h('p', h('b', `${num(sure)} of ${num(priced.length)}`), ' confirmed'), share(sure / priced.length)] : null,
+        wait.items.size ? h('p.np-cr-sum', { role: 'status' }, seasonSaid()) : PHONE.matches ? null : h('p.np-cr-sum', 'Projected ', h('b', money(all.worth))),
+        ui.figure !== 'price' || !all.open.length ? null : [wait.items.size ? null : key(ui.show === 'ask' ? 'Show every crop' : `Show the ${num(all.open.length)} to confirm`, () => showOnly('ask'), {}, { show: 'ask', key: 'show|ask' }),
+          key(sure ? `Confirm the other ${num(all.open.length)}` : `Confirm all ${num(all.open.length)}`, confirmRest, {}, { hook: 'cd-confirm-rest', key: 'confirm-rest' })],
+        wait.items.size ? waitKeys() : sourceButton()]));
   }
 
   // ───────────────────────── the head ─────────────────────────
   const showOnly = what => { ui.show = ui.show === what ? '' : what; ui.query = ''; ui.finding = false; ui.menu = false; ui.pinned = null; schedule(); };
   function goTo(id) {
+    if (wait.items.size || wait.busy) { leave(() => goTo(id)); return; }
     ui.menu = false;
     if (id === 'seeds') { goView('seeds'); return; }
     ui.table = id === 'one';
@@ -708,7 +1004,7 @@
     if (phone) {
       const priced = all.list.filter(m => m.toConfirm || m.confirmed);
       const name = ui.table ? { price: 'Prices', yield: 'Yields' }[ui.figure] || figures().find(x => x[0] === ui.figure)[1] : 'Crops';
-      const note = ui.table ? ui.figure === 'price' ? `${num(priced.length - all.open.length)} of ${num(priced.length)} confirmed` : 'Of every crop' : `${num(all.list.filter(m => m.n).length)} this season`, any = all.list.length > 0;
+      const note = ui.table ? ui.figure === 'price' ? `${num(priced.length - drafted(crops).open.length)} of ${num(priced.length)} confirmed` : 'Of every crop' : `${num(all.list.filter(m => m.n).length)} this season`, any = all.list.length > 0;
       const back = ui.table ? () => goTo('assume') : own ? () => root.LRFPhoneBar.open() : null, find = key('', findPress, { icon: 'find', look: 'white', label: 'Find a crop or variety' }, { hook: 'cd-finding', key: 'finding' });
       return UI.add(host, P.phoneHead(name, { note: any ? note : null, back, keys: [finding || !any ? null : find, dots()] }), finding ? finder() : null, ui.table && any ? h('div.np-cr-segs', figureSeg()) : null, any && narrowed().length ? h('div.np-cr-only', narrowed()) : null);
     }
@@ -732,7 +1028,7 @@
     const L = crops().open, sure = crops().list.filter(m => m.confirmed).length;
     UI.add(host, h('h3', L.length ? `${plural(L.length, 'price')} to confirm` : 'Every price is confirmed'),
       h('div.np-cr-scroll', L.map(m => h('div.np-cr-r', { dataset: { ask: m.id } }, h('div.np-cr-who', photo(m, 28), h('button.np-cr-name', { type: 'button', onclick: () => open(m.id) }, shownName(m))),
-        h('div.np-cr-n', field(priceBox(m, 'ask'), unitOf(m))), h('div.np-cr-n.c-rev', h('b', money(m.worth))), h('div.np-cr-ticks', tick(m))))),
+        h('div.np-cr-n', drafted(() => field(priceBox(crops().get(m.id), 'ask'), unitOf(m)))), h('div.np-cr-n.c-rev', h('b', money(m.worth))), h('div.np-cr-ticks', tick(m))))),
       h('p.np-cr-quiet', `${num(sure)} of ${num(sure + L.length)} are confirmed`));
   }
   let quietLink = null;   // the way to Loose ends while nothing is counted (js/panels.js writes it): lent to the list under Check
@@ -836,7 +1132,7 @@
     if (!m.more.length) return null;
     const add = env => {
       ui.asked.set(m.id, [...(ui.asked.get(m.id) || []), env]);
-      cache.delete(App.state.engine);
+      for (const app of [Plan, wait.draft && wait.draft.app]) if (app) cache.delete(app.state.engine);
       ui.focus = `strip|${m.id}|${env}|growing`;
       schedule();
     };
@@ -863,14 +1159,14 @@
     const op = (bold, text, run, hook) => acts.push(h('button.np-key', { type: 'button', dataset: { hook: hook || 'cd-mend' }, onclick: run }, bold ? h('b', bold) : null, text));
     if (i.kind === 'end') {
       const p = m.places.find(x => x.env === i.env);
-      for (const [date, name] of endDays(m.year, i.env).slice(0, 2)) op(day(date), name, () => act(() => setEnd(m, p, E.d2s(date).slice(5))), 'cd-end-day');
+      for (const [date, name] of endDays(m.year, i.env).slice(0, 2)) op(day(date), name, () => hold(`strip|${m.id}|${p.env}|end`, E.d2s(date).slice(5)), 'cd-end-day');
       op('', 'Another day', () => { const el = document.querySelector(`#cdSheet [data-key="strip|${CSS.escape(m.id)}|${i.env}|end"]`); if (el) el.focus(); });
-    } else if (i.kind === 'from') op('', `Count from ${FROM[i.hint.from]}`, () => act(() => App.setStarts([startChange(m.id, i.hint)], words(m, null, `days counted from ${FROM[i.hint.from]}`))), 'cd-guide');
+    } else if (i.kind === 'from') op('', `Count from ${FROM[i.hint.from]}`, () => hold(`starts|${m.id}`, startChange(m.id, i.hint), change => App.setStarts([change], words(m, null, `days counted from ${FROM[change.from]}`)), () => FROM[App.state.engine.startRule(m.id).from]), 'cd-guide');
     else if (i.kind === 'product' && i.t) {
       const [asks, answers] = root.LRFThings.question(m, i);
       say = `${i.say} ${asks}`.trim();
       for (const [bold, text, run] of answers) op(bold, text, run);
-    } else if (i.kind === 'raise') op('', `Use ${i.days} days`, () => act(() => setRecord(m, { gh: i.days / 7, startDays: i.days }, `nursery ${i.days} days`)));
+    } else if (i.kind === 'raise') op('', `Use ${i.days} days`, () => hold(`nursery|${m.id}`, i.days, days => setRecord(m, { gh: days / 7, startDays: days }, `nursery ${days} days`), () => String(Math.round((crops().get(m.id).c.gh || 0) * 7))));
     return h(`p${QUIET.has(i.kind) ? '.quiet' : ''}`, { dataset: { issue: i.kind } }, h('span', say), acts.length ? h('span.np-cr-opts', acts) : null);
   }
 
@@ -936,13 +1232,10 @@
           line('Pots per carrier', pick({ key: `carrier|${m.id}`, value: carrier, mine: !!carrier, label: 'Pots per carrier', options: [[0, `The farm’s${eng.carrierSize(null) ? ` ${eng.carrierSize(null)}` : ''}`], [10, 10], [15, 15]], save: v => { const ops = D.cropOps(eng, c, { carrierSize: +v || null }); return recordStep(m, words(m, null, +v ? `${v} pots a carrier` : 'pots a carrier as the farm’s'), ops && ops.concat(+v ? D.carrierOps(plan, null) || [] : [])); } })));
       }
       if (soil.nursery) {
-        const outside = c.raisedOutside === true;
+        const outside = c.raisedOutside === true, benchKey = `bench|${m.id}`;
+        known(benchKey, on => on !== outside && setRecord(m, { raisedOutside: on || null }, on ? 'raised outdoors from sowing' : 'raised under cover'), outside ? 'on' : 'off');
         R.push(h('label.np-cr-l', h('span', 'Outdoor bench'), h('input', {
-          type: 'checkbox', checked: outside, dataset: { key: `bench|${m.id}` },
-          onchange: e => {
-            const on = e.target.checked;
-            act(() => setRecord(m, { raisedOutside: on || null }, on ? 'raised outdoors from sowing' : 'raised under cover'));
-          }
+          type: 'checkbox', class: waits(benchKey) ? 'on' : null, checked: outside, dataset: { key: benchKey }, onchange: e => hold(benchKey, e.target.checked)
         })));
         if (outside) R.push(line('Hardening off', fixed('Not needed')));
         else {
@@ -1044,7 +1337,7 @@
     const places = D.varietyPlaces(eng, m, v, App.shows(eng));
     const has = new Set(places);
     const name = D.varietyName(v, m.c);
-    const opened = ui.open.has(v.id);
+    const opened = ui.open.has(v.id) || !!made;
     const rule = eng.sellVRule(v.id);
     const cells = cols.map(env => {
       if (!has.has(env)) {
@@ -1106,7 +1399,7 @@
     const found = foundVariety(m);
     const all = eng.varietiesOf(m.id).slice().sort((a, b) => (b === found) - (a === found) || (m.used.get(b.id) || { n: 0 }).n - (m.used.get(a.id) || { n: 0 }).n);
     const most = 6;
-    const L = ui.every || all.length <= most + 1 ? all : all.slice(0, most);
+    const L = ui.every || made || all.length <= most + 1 ? all : all.slice(0, most);
     const rest = all.length - L.length;
     const baseCols = m.places.map(p => p.env).filter(env => env !== 'tray');
     const extraCols = new Set();
@@ -1161,7 +1454,7 @@
     return [PHONE.matches ? null : h('header.np-cr-head', h('div.np-cr-tt', h('h2', 'Every crop’s defaults'), h('p', 'A crop follows them until it has a figure of its own.')), sourceButton(), away()),
       h('div.np-cr-in', h(`section.np-cr-farm${any ? '' : '.bare'}`, h('div.np-cr-fr.np-cr-fh', { 'aria-hidden': 'true' }, h('span', 'Default'), any ? h('span', 'Crops with their own') : null),
         R.map(([name, what, control, unit, crop]) => h('div.np-cr-fr', h('label', h('span', h('b', name), h('small', what), sourceLabel(control)), field(control, unit)), any ? h('div.np-cr-fw', crop) : null))),
-      grows()), bar()];
+      grows()), ...feet()];
   }
   /** What kind of place each garden is: it decides which of a crop's figures its plantings take. */
   function grows() {
@@ -1185,13 +1478,14 @@
   }
   function comboBox(key, shownText, own, label, options, title, take, cls = '', base = 'Not set') {
     const source = origin({ key, base }, own);
-    const el = h(`input.np-cr-f.dt${cls}`, { type: 'text', autocomplete: 'off', value: shownText, placeholder: 'not set', role: 'combobox', 'aria-expanded': 'false', 'aria-controls': 'cdEnds', 'aria-label': label, 'aria-description': source, dataset: { key, source } });
+    known(key, md => take(md), shownText);
+    const el = h(`input.np-cr-f.dt${cls}${waits(key) ? '.on' : ''}`, { type: 'text', autocomplete: 'off', value: shownText, placeholder: 'not set', role: 'combobox', 'aria-expanded': 'false', 'aria-controls': 'cdEnds', 'aria-label': label, 'aria-description': source, dataset: { key, source } });
     const openMenu = () => showMenu(el, title, options(), choose);
     const choose = md => {
       chosenBox = el;
       el.value = shownText;
       hideMenu();
-      act(() => take(md));
+      hold(key, md);
     };
     el.addEventListener('focus', () => {
       if (menuQuiet || chosenBox === el) {
@@ -1218,7 +1512,7 @@
       if (raw === shownText) return;
       el.value = shownText;
       if (raw === '') {
-        if (own) act(() => take(null));
+        if (own) hold(key, null);
         return;
       }
       const md = D.dayTyped(raw, crops().year);
@@ -1226,7 +1520,7 @@
         say(`Type a day, such as Oct 15 or 10/15 · “${raw}” was not taken`);
         return;
       }
-      act(() => take(md));
+      hold(key, md);
     });
     return el;
   }
@@ -1344,19 +1638,20 @@
       to('timeline', `${day(m.from)} to ${day(m.to)}: open the Timeline`, num(m.n), m.n === 1 ? 'planting' : 'plantings'));
   }
   /** Another page of the planner: on a phone its own page there, and one a phone has no page for opens in the full planner, as Find does. */
-  const goView = view => {
+  const goView = view => leave(() => {
     if (onPhone() && ['harvest', 'timeline'].includes(view)) { root.LRFSowView.openPage(view); return; }
     if (onPhone()) root.LRFSowView.leavePhone();
     App.setView(view);
-  };
-  function cropSheet(m) {
+  });
+  /** `m` is the crop with what waits in it; `saved` is the crop as the plan has it, for what it comes to until Save. */
+  function cropSheet(m, saved = m) {
     const from = ui.from && ui.from.cropId === m.id ? ui.from : null, phone = PHONE.matches, own = m.issues.filter(i => !i.t), ask = L => (L.length ? h('div.np-cr-issues', L.map(i => issue(m, i))) : null), bedded = m.places.some(p => p.env !== 'tower');
     const back = from ? key(from.label, goBack, { icon: 'left' }, { hook: 'cd-back-card' }) : null;
-    return [phone ? back : h('header.np-cr-head', photo(m, 48), h('div.np-cr-tt', h('h2', shownName(m)), renameKey(m)), back, sums(m), h('div.np-cr-keys', confirmPriceKey(m), sourceButton(), away())),
-      h('div.np-cr-in', phone ? h('div.np-cr-phone-sums', sums(m), confirmPriceKey(m)) : null, yearOf(m), ask(own.filter(i => !QUIET.has(i.kind))),
+    return [phone ? back : h('header.np-cr-head', photo(m, 48), h('div.np-cr-tt', h('h2', shownName(m)), renameKey(m)), back, sums(saved), h('div.np-cr-keys', confirmPriceKey(m), sourceButton(), away())),
+      h('div.np-cr-in', phone ? h('div.np-cr-phone-sums', sums(saved), confirmPriceKey(m)) : null, yearOf(m), ask(own.filter(i => !QUIET.has(i.kind))),
         root.LRFThings.table(m, { ...kit, firstPrice: m.lines.length ? priceBox(m, 'sold') : null, firstUnit: m.lines.length ? unitBox(m, 'sold') : null }),
         h('div.np-cr-cols', fold('bed', bedded ? 'Bed' : 'Tower', bed(m), says.bed), fold('nursery', m.hc.micro ? 'Tray' : 'Trays and seed', nursery(m), says.nursery), fold('harvest', 'Harvest and sale', harvest(m), says.harvest), seasonGroup(m), fold('varieties', 'Varieties', varieties(m), () => varietiesSaid(m))), ask(own.filter(i => QUIET.has(i.kind))), foot(m),
-        phone ? h('p.np-cr-quiet', key('Name and family', () => rename(m), { look: 'quiet' }, { hook: 'cd-rename' })) : null), bar()];
+        phone ? h('p.np-cr-quiet', key('Name and family', () => rename(m), { look: 'quiet' }, { hook: 'cd-rename' })) : null), ...feet()];
   }
   function varietiesSaid(m) {
     const n = App.state.engine.varietiesOf(m.id).length, used = m.used.size;
@@ -1365,8 +1660,9 @@
 
   // ───────────────────────── drawing the page ─────────────────────────
   function drawSheet(host) {
-    if (ui.cur === 'farm') return UI.add(host, farmSheet());
-    UI.add(host, cropSheet(crops().get(ui.cur)));
+    if (ui.cur === 'farm') return UI.add(host, drafted(farmSheet));
+    const saved = crops().get(ui.cur);
+    UI.add(host, drafted(() => cropSheet(crops().get(ui.cur), saved)));
     // a figure that no line names carries its source beside it
     if (ui.sources) for (const el of host.querySelectorAll('.np-cr-sl [data-source], .np-cr-counted [data-source]')) (el.closest('.np-cr-box') || el).after(sourceLabel(el, true));
     return null;
@@ -1380,6 +1676,7 @@
     ui.dirty = false;
     const host = $('cdWrap'), list = $('cdList'), sheet = $('cdSheet'), asks = $('cdAsk');
     if (ui.cur && ui.cur !== 'farm' && !App.state.engine.crop(ui.cur)) ui.cur = null;
+    host.toggleAttribute('data-waits', wait.items.size > 0);
     // where there is room for both, the first crop of the list stands open beside it until it is closed
     if (WIDE.matches && !ui.table && !ui.cur && !ui.shut) { const first = shown()[0]; if (first) ui.cur = first.id; }
     const was = document.activeElement, id = ui.focus || (host.contains(was) && was.dataset ? was.dataset.key : null), inSheet = !!was && !!was.closest && !!was.closest('#cdSheet'), caret = was && was.id === 'cdFind' ? was.selectionStart : null, picked = !!ui.focus;
@@ -1402,6 +1699,7 @@
     if (!sheet.hidden) drawSheet(sheet);
     asks.hidden = !WIDEST.matches || ui.table || !crops().list.length;
     if (!asks.hidden) drawAsk(asks);
+    if (sheet.hidden && !ui.table && wait.items.size) UI.add(list, waitFoot());   // prices typed beside a list with no crop open
     if (!sheet.hidden && arrives && viewShown && !STILL.matches) sheet.animate([{ opacity: 0, translate: '24px 0' }, { opacity: 1, translate: '0 0' }], MOVE);
     // on a phone, a figure to go to in a group that is shut opens the group
     if (ui.focus && PHONE.matches) { const shut = [...host.querySelectorAll('.np-cr-part[hidden]')].find(el => [...el.querySelectorAll('[data-key]')].some(x => x.dataset.key === ui.focus)); if (shut) { ui.parts.add(shut.previousElementSibling.dataset.part); shut.hidden = false; shut.previousElementSibling.setAttribute('aria-expanded', 'true'); } }
@@ -1444,6 +1742,7 @@
   /** Open a crop, or 'farm' for the farm's defaults. Nothing in the plan changes. */
   function open(id, options = {}) {
     if (id !== 'farm' && !App.state.engine.crop(id)) return false;
+    if ((ui.table || ui.cur !== id) && (wait.items.size || wait.busy)) return leave(() => open(id, options));
     if (ui.cur !== id) { ui.every = false; ui.open.clear(); ui.said = null; }
     if (ui.from && ui.from.cropId !== id) ui.from = null;
     ui.cur = id;
@@ -1470,6 +1769,7 @@
     return true;
   }
   function close() {
+    if (wait.items.size || wait.busy) { leave(close); return; }
     ui.focus = ui.cur === 'farm' ? 'dots' : `name|${ui.cur}`;
     ui.cur = null;
     ui.shut = true;
@@ -1484,6 +1784,7 @@
   }
   /** Back to the planting's card the page was opened from: the view it stood on, with the planting still picked. */
   function goBack() {
+    if (wait.items.size || wait.busy) { leave(goBack); return; }
     const { view, sel } = ui.from;
     ui.from = null;
     App.setView(view);
@@ -1491,6 +1792,7 @@
   }
   /** The whole list at what wants a look: Loose ends opens it. */
   function check() {
+    if (wait.items.size || wait.busy) { leave(check); return; }
     ui.show = 'check';
     ui.query = '';
     ui.pinned = null;
@@ -1502,6 +1804,7 @@
 
   /** The list at the prices to confirm: the Forecast's note opens it. */
   function ask() {
+    if (wait.items.size || wait.busy) { leave(ask); return; }
     const first = crops().open[0];
     ui.show = 'ask';
     ui.query = '';
@@ -1611,6 +1914,11 @@
         return;
       }
     }
+    if (e.key === 'Escape' && !ui.menu && wait.items.size && !(t.matches && t.matches('input, select, textarea')) && !document.querySelector('.hint')) {
+      e.preventDefault();
+      leave(() => { if (sheetShown()) close(); });
+      return;
+    }
     if (e.key === 'Escape' && ui.menu) { ui.menu = false; ui.focus = 'dots'; schedule(); return; }
     if (!(t === document.body || host.contains(t)) || (t.matches && t.matches('input, select, textarea'))) return;
     if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && ui.cur && ui.cur !== 'farm' && sheetShown()) {
@@ -1621,7 +1929,14 @@
   function init() {
     quietLink = $('asLoose');
     UI.answerHere(answer);
-    App.on('plan', () => { if (ui.said && ui.said.step !== top()) ui.said = null; schedule(); });
+    App.on('plan', () => { if (ui.said && ui.said.step !== top()) ui.said = null; if (!wait.saving) follow(); schedule(); });
+    // another page of the planner is another place to go: on a phone, Stay also keeps this one as the page the phone is on
+    App.onLeave(go => {
+      if (App.state.view !== 'assume' || !wait.items.size && !wait.busy) return false;
+      leave(go, () => { if (onPhone()) root.LRFSowView.openPage('assume'); });
+      return true;
+    });
+    root.addEventListener('beforeunload', e => { if (wait.items.size || wait.busy) { e.preventDefault(); e.returnValue = ''; } });
     App.on('view', () => {
       if (App.state.view === 'assume') {
         if (needsRender()) render();
@@ -1652,5 +1967,5 @@
     document.addEventListener('pointerdown', e => { if (ui.menu && !(e.target.closest && e.target.closest('.np-cr-dots, .hint'))) { ui.menu = false; schedule(); } }, true);
   }
 
-  root.LRFCropView = { init, act, open, check, ask, add: adder, loose, crops, focusNext: key => { ui.focus = key; schedule(); }, state: ui };
+  root.LRFCropView = { init, act, hold, takeBack, leave: (id, go) => (!ui.table && ui.cur === id ? (go(), true) : leave(go)), open, check, ask, add: adder, loose, crops, focusNext: key => { ui.focus = key; schedule(); }, state: ui };
 })(window);

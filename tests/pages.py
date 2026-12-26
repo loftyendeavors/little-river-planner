@@ -33,6 +33,23 @@ def press_page(page, view):
     page.click(tab)
 
 
+def save_crops(page, answer=True):
+    """On Crops: press Save, so that what was typed or chosen goes into the plan, and answer its window where it has one to ask.
+    False where nothing waits (nothing was changed, or it was turned down)."""
+    drawn = "new Promise(done => requestAnimationFrame(() => setTimeout(() => requestAnimationFrame(() => done()), 30)))"
+    page.wait_for_function("!document.querySelector('#cdWrap[aria-busy]')")
+    page.evaluate(drawn)
+    if not page.locator('[data-hook="cd-save"]').count():
+        return False
+    page.click('[data-hook="cd-save"]')
+    page.wait_for_function("document.querySelector('dialog[open]') || !document.querySelector('[data-hook=cd-save]')")
+    if page.locator('dialog[open]').count():
+        page.click('dialog[open] .btn.primary' if answer else 'dialog[open] .dialog-actions .btn:not(.primary)')
+        page.wait_for_function("!document.querySelector('dialog[open]')" + (" && !document.querySelector('[data-hook=cd-save]')" if answer else ''))
+    page.evaluate(drawn)
+    return True
+
+
 def shown(page, sel, wait=400):
     """On the Forecast: press a choice of what the table shows, or a line of More. Both stand under a key of the head, which is
     opened first and shut again after, so that nothing is left lying over the table. False where the page offers no such choice."""

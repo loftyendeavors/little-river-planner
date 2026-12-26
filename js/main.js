@@ -293,7 +293,7 @@
     // are the planner's, as they are anywhere outside a box: a figure just typed and taken is still undone from its own box.
     const writing = typing && unsent.has(e.target);
     if (mod && !writing && (e.key.toLowerCase() === 'z' || e.key.toLowerCase() === 'y') && document.querySelector('dialog[open]')) return;
-    if (mod && !writing && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? App.redo() : App.undo(); return; }
+    if (mod && !writing && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) App.redo(); else if (!root.LRFCropView.takeBack()) App.undo(); return; }
     if (mod && !writing && e.key.toLowerCase() === 'y') { e.preventDefault(); App.redo(); return; }
     // Escape with a sheet or dialog open closes that, and nothing behind it
     if (e.key === 'Escape' && document.querySelector('dialog[open]')) return;

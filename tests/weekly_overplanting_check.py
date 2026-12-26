@@ -2,6 +2,8 @@
 import functools, http.server, json, os, shutil, sys, threading
 from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import save_crops
 
 app, old = map(Path, sys.argv[1:3])
 checks = {}
@@ -44,6 +46,11 @@ def import_text(page, text):
 def set_field(field, value):
     field.fill(value)
     field.press('Tab')
+
+def set_over(page, field, value):
+    """The farm's own percentage, typed on Crops and saved."""
+    set_field(field, value)
+    save_crops(page)
 
 CAPTURE_SYNC_HOST = """Object.defineProperty(window, 'LRFSync', {
     configurable: true,
@@ -107,27 +114,30 @@ def run(browser):
         }""")
         key = page.evaluate("LRFApp.contentKey()")
         set_field(field, '10')
+        hook('cd-save').click()
         expect(hook('cd-said')).to_contain_text('could not be kept')
-        check("failed snapshot leaves the plan and field unchanged",
-              field.input_value() == '0' and page.evaluate("LRFApp.contentKey()") == key)
+        check("failed snapshot leaves the plan unchanged, with the figure still waiting",
+              field.input_value() == '10' and hook('cd-save').is_visible() and page.evaluate("LRFApp.contentKey()") == key)
         page.evaluate("window.failSnapshot = false; window.delaySnapshot = true")
-        set_field(field, '10')
+        hook('cd-save').click()
         page.wait_for_function("!!window.releaseSnapshot")
         race = page.evaluate("""async () => {
           const A = LRFApp, before = A.state.plan.settings, after = { ...before, houseKeeps: false };
           A.commit('Concurrent setting', [{ kind: 'settings', before, after }], { unchecked: true });
+          window.delaySnapshot = false;
           await window.releaseSnapshot();
-          return A.state.plan.settings.houseKeeps === false && A.weeklyOverplanting() === null;
+          return A.state.plan.settings.houseKeeps === false;
         }""")
-        expect(hook('cd-said')).to_contain_text('The plan changed')
-        check("a concurrent edit during the snapshot is kept and the opt-in is refused",
-              race and field.input_value() == '0')
-        page.evaluate("window.delaySnapshot = false; LRFApp.undo()")
+        page.wait_for_function("LRFApp.weeklyOverplanting() === 10")
+        check("a concurrent edit during the snapshot is kept, and the percentage is saved on top of it",
+              race and page.evaluate("LRFApp.state.plan.settings.houseKeeps") is False)
+        page.evaluate("LRFApp.undo(); LRFApp.undo()")
+        page.evaluate("async () => { for (const r of await LRFSnaps.list()) if (r.name === 'Before setting weekly overplanting') await LRFSnaps.remove(r.id); }")
         before = page.evaluate("""() => {
           const A = LRFApp, p = A.state.plan.plantings.find(p => A.sowingOf(p)?.estimate > 0);
           return p && { p, sowing: A.sowingOf(p).estimate, count: A.state.plan.plantings.length };
         }""")
-        set_field(field, '10')
+        set_over(page, field, '10')
         page.wait_for_function("LRFApp.weeklyOverplanting() !== null")
         snapshot = page.evaluate("""async () => {
           const row = (await LRFSnaps.list()).find(r => r.name === 'Before setting weekly overplanting');
@@ -153,7 +163,7 @@ def run(browser):
         check("the solver targets 110 heads", amount is not None and abs(amount - 110) < 1e-8)
 
         page.evaluate("LRFCropView.open('farm')")
-        set_field(field, '20')
+        set_over(page, field, '20')
         page.wait_for_function("LRFApp.weeklyOverplanting() !== 10")
         page.evaluate("LRFApp.setView('succession')")
         check("the current draft still uses the percentage it started with",
@@ -175,7 +185,7 @@ def run(browser):
               target.count() == 1 and 'target 110 heads' in target.inner_text() and page.evaluate(RUN, run_id) == saved)
 
         page.evaluate("LRFCropView.open('farm')")
-        set_field(field, '')
+        set_over(page, field, '')
         page.wait_for_function("LRFApp.weeklyOverplanting() === null")
         draft()
         check("clearing the setting gives new drafts a 0% target", target.count() == 1 and 'target 100 heads' in target.inner_text())
@@ -186,7 +196,7 @@ def run(browser):
         page.evaluate("LRFApp.setWeeklyOverplanting(10)")
         draft()
         page.evaluate("LRFCropView.open('farm')")
-        set_field(field, '20')
+        set_over(page, field, '20')
         page.wait_for_function("LRFApp.weeklyOverplanting() === 20")
         page.evaluate("LRFApp.setView('succession')")
         crop = hook('succ-crop')
@@ -201,7 +211,7 @@ def run(browser):
         page.evaluate("LRFApp.setWeeklyOverplanting(10)")
         page.evaluate("LRFSuccessions.open()")
         page.evaluate("LRFCropView.open('farm')")
-        set_field(field, '20')
+        set_over(page, field, '20')
         page.wait_for_function("LRFApp.weeklyOverplanting() === 20")
         page.evaluate("LRFApp.setView('succession')")
         crop.select_option(focus['cropId'])
@@ -261,7 +271,7 @@ def run(browser):
         sample_field = sample.locator('[data-key="farm|over"]')
         if sample_field.count() == 1 and sample_field.is_visible():
             sample_before = sample_field.input_value()
-            set_field(sample_field, '10')
+            set_over(sample, sample_field, '10')
             expect(sample_field).to_be_enabled()
             sample_after = sample_field.input_value()
         else:

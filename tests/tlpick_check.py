@@ -10,6 +10,8 @@ usage: python3 -I tlpick_check.py <app-dir-or-built-site> <shots-dir> [backup.zi
 import functools, http.server, json, os, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import save_crops
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 backup = sys.argv[3] if len(sys.argv) > 3 else None
 WIDTH = int(os.environ.get("WIDTH", "1707")); STOP = os.environ.get("STOP_AT_FAIL") == "1"
@@ -307,10 +309,7 @@ def run(pw):
             grow_box.click()
             grow_box.fill(str(int(fresh_cand["bed"]) - 5))
             grow_box.press("Enter")
-            wait(250)
-            if page.locator("dialog[open] .btn.primary").count():
-                page.locator("dialog[open] .btn.primary").click()
-                wait(250)
+            save_crops(page)
         fresh_tl = js("""A.setView('timeline'); await sleep(400);
           const b1 = barOf(arg.id), n1 = b1 ? parseFloat(b1.style.getPropertyValue('--n')) : null;
           A.setView('assume'); await sleep(200);

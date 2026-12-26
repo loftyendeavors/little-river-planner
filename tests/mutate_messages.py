@@ -53,7 +53,7 @@ PAGE = [
  ("what it is expected to give goes back among the boxes", PN, "          h('li', h('span', 'Ground free again'), h('b', through === Infinity ? 'Stays planted' : day(E.addDays(through, 1))))),\n        yieldLine(eng, p, r),", "          h('li', h('span', 'Ground free again'), h('b', through === Infinity ? 'Stays planted' : day(E.addDays(through, 1))))),"),
  ("a click on a bare Timeline row moves the date without a word", TL, "        if (+App.state.date !== +was) UI.toast(", "        if (false) UI.toast("),
  ("Undo after a click on a bare row leaves the date where it went", TL, "{ label: 'Undo', run: () => App.setDate(was) });", "{ label: 'Undo', run: () => {} });"),
- ("his own days typed for a crop offer nothing", AS, "kind === 'crops' && val ? keptOwn(id, list, val, label, ops) : {}", "{}"),
+ ("his own days typed for a crop offer nothing", AS, "kind === 'crops' && val ? { owns: [[id, list, val, label]] } : {}", "{}"),
  ("Codex on #93: setting the varieties too moves dates without showing them first", AS, "more, { ask: true, offers: see ? [see] : [] });", "more, { offers: see ? [see] : [] });"),
  ("Codex on #93: setting the varieties too no longer offers the plantings", AS, "more, { ask: true, offers: see ? [see] : [] });", "more, { ask: true });"),
  ("Set its varieties too sets only one", AS, "              for (const row of rows) {\n                for (const e of row.envs) setCell(next, 'varieties', row.v.id, e, 'dtm', days);", "              for (const row of rows.slice(0, 1)) {\n                for (const e of row.envs) setCell(next, 'varieties', row.v.id, e, 'dtm', days);"),

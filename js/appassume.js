@@ -29,7 +29,8 @@
       worthSaid,
       dollars,
       FD,
-      save
+      save,
+      held   // set in a draft (below): what this copy of the module writes to in place of the plan
     } = ctx;
 
     // ───────────────────────── assumptions ─────────────────────────
@@ -173,7 +174,12 @@
     }
     /** `options.shown`: whoever called has shown what the step does, worth and ground booked twice included, and the grower agreed. */
     async function assume(label, ops, options = {}) {
+      if (held) return held.take(label, ops, options);
       const basePlan = state.plan;
+      for (const own of options.owns || []) {
+        const kept = keptOwn(...own, ops);
+        options = { ...options, more: [options.more, kept.more].filter(Boolean).join(' · '), offers: [...(options.offers || []), ...(kept.offers || [])] };
+      }
       const plan = withOps(basePlan, ops, 'do');
       const engine = E.create(plan, Lib);
       const hit = impact(state.engine, engine);
@@ -185,14 +191,19 @@
       const settles = hit.settled ? `${hit.settled} double booking${hit.settled === 1 ? ' is' : 's are'} settled` : '';
       const outs = hit.changed ? pullOuts(state.engine, engine) : 0;
       const also = [worth, settles, outs ? `${outs} Pull out row${outs === 1 ? '' : 's'} on Tasks move${outs === 1 ? 's' : ''} with it` : ''].filter(Boolean).join(' · ');
+      const asks = (options.asks || []).join(' ');   // what a waiting figure asks before it is saved, said in the one window
       if (hit.overlaps && !options.shown) {
-        const ok = await UI.confirm({ title: label, confirmLabel: 'Apply', body: `${moves}. ${hit.overlaps} pair${hit.overlaps === 1 ? '' : 's'} of plantings would then be booked into the same ground. They are not refused, because the plan was only ever as good as the number. They will wait under “Loose ends”.${also ? ' Also: ' + also + '.' : ''}`, detail });
+        const ok = await UI.confirm({ title: label, confirmLabel: 'Apply', body: `${moves}. ${hit.overlaps} pair${hit.overlaps === 1 ? '' : 's'} of plantings would then be booked into the same ground. They are not refused, because the plan was only ever as good as the number. They will wait under “Loose ends”.${also ? ' Also: ' + also + '.' : ''}${asks && ' ' + asks}`, detail });
         if (!ok) return false;
+      } else if (asks) {
+        if (!await UI.confirm({ title: label, confirmLabel: 'Apply', body: `${asks} ${moves}. One undo takes it all back.`, detail })) return false;
       } else if (options.ask && hit.changed && !options.shown) {
         // Several lines of the list changed at once: say what moves before it does.
         if (!await UI.confirm({ title: label, confirmLabel: 'Apply', body: `${moves}. No new double bookings. One undo takes it all back.`, detail })) return false;
       }
-      commit(label, ops, { unchecked: true, prebuilt: { basePlan, plan, engine } });
+      // the plan moved while the window stood open: steps worked out on the plan before would write over what arrived
+      if (options.together && state.plan !== basePlan) return 'moved';
+      if (!commit(label, ops, { unchecked: true, prebuilt: { basePlan, plan, engine } })) return false;
       // `options.more` and `options.offers`: what else is so after the step, and what can be done about it from the answer (L3)
       // `options.still`: a step that is not meant to move a harvest says so only when it does move one
       const led = hit.changed || (!also && !options.still) ? moves.charAt(0).toLowerCase() + moves.slice(1) : '';
@@ -205,6 +216,7 @@
       const setting = plan.settings?.weeklyOverplanting;
       return setting?.v === 1 && validOverplanting(setting.pct) ? setting.pct : null;
     }
+    const OVER_SNAP = 'Before setting weekly overplanting';
     async function setWeeklyOverplanting(pct) {
       if (elsewhere()) return refuse(elsewhere());
       if (pct !== null && !validOverplanting(pct)) return refuse('Enter a percentage from 0 to 1000, or leave it blank.');
@@ -212,7 +224,7 @@
       if (setting != null && setting.v !== 1) return refuse('Open this plan in a planner that supports its weekly overplanting setting.');
       if (pct === weeklyOverplanting(plan)) return false;
       if (!setting && !isSample()) {
-        const kept = await save.snapshot('Before setting weekly overplanting', { plan, quiet: true });
+        const kept = await save.snapshot(OVER_SNAP, { plan, quiet: true });
         if (!kept) return refuse('Weekly overplanting could not be saved because the plan snapshot could not be kept.');
         if (state.plan !== plan) return refuse('The plan changed while its snapshot was being kept. Enter the weekly overplanting again.');
       }
@@ -307,7 +319,7 @@
       const ops = listStep(next => {
         for (const e of list) setCell(next, kind, id, e, 'dtm', val);
       });
-      return ops ? assume(label, ops, kind === 'crops' && val ? keptOwn(id, list, val, label, ops) : {}) : Promise.resolve(false);
+      return ops ? assume(label, ops, kind === 'crops' && val ? { owns: [[id, list, val, label]] } : {}) : Promise.resolve(false);
     }
     /**
      * The grower's own days typed for a crop do not reach a planting whose variety has days of its own there (its row on the list, or the
@@ -530,12 +542,19 @@
     // three is a figure. A mark moves nothing by itself; the switch, and saying a crop is sold in full, change what counts as sold,
     // so what either does to the season's worth is shown before it is done.
     /** One crop's line with a mark set (`house`: true, `looked`: a year) or, with nothing, taken off. */
-    const markStep = (cropId, key, value) => listStep(next => {
+    const markStep = (cropIds, key, value) => listStep(next => {
       next.sell = next.sell || {};
-      const record = { ...(next.sell[cropId] || {}) };
-      if (value == null || value === false) delete record[key]; else record[key] = value;
-      if (Object.keys(record).length) next.sell[cropId] = record; else delete next.sell[cropId];
+      for (const cropId of [cropIds].flat()) {
+        const record = { ...(next.sell[cropId] || {}) };
+        if (value == null || value === false) delete record[key]; else record[key] = value;
+        if (Object.keys(record).length) next.sell[cropId] = record; else delete next.sell[cropId];
+      }
     });
+    /** The same tick on several crops, in one step. */
+    function setLookedAll(cropIds) {
+      const ops = markStep(cropIds.filter(id => state.engine.crop(id)), 'looked', planYear()), n = cropIds.length;
+      return ops ? assume(`${n} price${n === 1 ? '' : 's'} confirmed for ${planYear()}`, ops, { still: true }) : Promise.resolve(false);
+    }
     /**
      * Tick a crop as looked at for the plan's year, or take the tick off. One step, and nothing else in the plan changes. The tick
      * is said in a message of its own, whose Undo takes back the tick and nothing before it; `note` is added to what it says.
@@ -634,6 +653,7 @@
     }
     /** Ask before a step that would change what a thing counts as. `options.told`: whoever called has said it already. */
     async function thingsFirst(cropId, label, ops, options) {
+      if (held) return held.ask({ cropId });
       const hit = options && options.told ? null : thingsAfter(cropId, ops);
       return !hit || askFirst({ title: label, confirmLabel: 'Apply', body: `${hit.said} No date changes, and one undo takes it back.` });
     }
@@ -770,11 +790,11 @@
           : t2.counts && !t.counts ? `${name} has every figure it needs, and is counted from now on. Today the plan counts ${before.said}. With it: ${after.said}.`
           : !t2.counts && t.counts ? `${name} would no longer be counted (${waits}), and ${c.name} would be forecast as it was before ${name} was added. Today the plan counts ${before.said}. Then: ${after.said}.`
           : `Today the plan counts ${before.said}. Then: ${after.said}.`;
-        const yes = await askFirst({ title: label, confirmLabel: unitTo ? 'Change the unit' : 'Apply', body: `${unitSaid}${what} ${worthTold(was, now).replace(/^p/, 'P')}. No date changes, and one undo takes it back.` });
+        const yes = held ? held.ask({ cropId, lead: unitSaid.trim() }) : await askFirst({ title: label, confirmLabel: unitTo ? 'Change the unit' : 'Apply', body: `${unitSaid}${what} ${worthTold(was, now).replace(/^p/, 'P')}. No date changes, and one undo takes it back.` });
         if (options.asked) options.asked(yes);
         if (!yes) return false;
       }
-      if (!commit(label, ops, { unchecked: true })) return false;
+      if (!commit(label, ops, { unchecked: true, more: [state2, options.more] })) return false;
       toast(`${label}${state2 ? ' · ' + state2 : ''}${options.more ? ' · ' + options.more : ''} · ${worthTold(was, now)}`, { label: 'Undo', run: undo });
       return { was, now, counts: t2.counts };
     }
@@ -808,6 +828,69 @@
       return assume(label, [{ kind: 'assume', before: current, after: emptyList(next) ? null : next }], options);
     }
     const setStart = (cropId, change, label) => setStarts([{ cropId, ...change }], label);
+
+    // ───────────────────────── figures that wait for Save ─────────────────────────
+    /**
+     * The plan as it would stand with the figures that wait on the page Crops (js/cropview.js). It has this module's own setters, bound to
+     * a copy of the plan: what each writes is worked out on top of the one before, and is the step it would have made at once. Nothing
+     * reaches the plan until `saveDraft`. `steps`: { label, ops, more, sown }; `refused`: why the last one was turned down.
+     */
+    function draft() {
+      const base = state.plan;
+      let engine = state.engine;
+      const d = { base, steps: [], asks: [], owns: [], offers: [], snaps: new Set(), refused: '' };
+      const now = Object.create(state, {
+        plan: { value: base, writable: true },
+        engine: { get: () => engine || (engine = E.create(now.plan, Lib)) },
+        undo: { get: () => [...state.undo, ...d.steps] }
+      });
+      const no = text => { d.refused = text; return false; };
+      const take = (label, ops, options = {}) => {
+        if (elsewhere()) return no(elsewhere());
+        if (!ops || !ops.length) return false;
+        now.plan = withOps(now.plan, ops, 'do');
+        engine = null;
+        d.steps.push({ label, ops, more: [options.more].flat().filter(Boolean), sown: !!options.sown });
+        d.owns.push(...(options.owns || []));
+        d.offers.push(...(options.offers || []));
+        return true;
+      };
+      const own = create({ ...ctx, state: now, commit: take, refuse: no, toast: () => {},
+        UI: { ...UI, confirm: async o => { d.asks.push({ said: `${o.title} ${o.body}` }); return true; } },
+        save: { ...save, snapshot: async name => { d.snaps.add(name); return true; } },
+        held: { take, ask: o => { d.asks.push(o); return true; } } });
+      d.app = Object.assign(Object.create(root.LRFApp), own, { state: now, revise: own.assume, engineAfter: ops => E.create(withOps(now.plan, ops, 'do'), Lib) });
+      return d;
+    }
+    const WHOLE = new Set(['assume', 'settings', 'map', 'inventory', 'trays', 'nursery']);   // kept in the plan as one record, where the rest are lists of them
+    /** The steps of a draft as one: a record that several of them wrote is written once, from as it was to as it ends. */
+    function together(steps) {
+      const out = new Map();
+      for (const op of steps.flatMap(step => step.ops)) {
+        const record = op.after || op.before, key = `${op.kind || ''}|${op.key || (record && !WHOLE.has(op.kind) ? record.id : '')}`, had = out.get(key);
+        out.set(key, had ? { ...had, after: op.after } : { ...op });
+      }
+      return [...out.values()].filter(op => JSON.stringify(op.before ?? null) !== JSON.stringify(op.after ?? null));
+    }
+    /**
+     * Save a draft: one step, one Undo. What its figures ask before they are written, and ground it would book twice, are asked in one
+     * window. Returns true, false (turned down, or Cancel: all of it still waits), or 'moved' when the plan has changed since the
+     * draft was made: it is then made again on the plan as it stands.
+     */
+    async function saveDraft(d, label, more) {
+      if (elsewhere()) return refuse(elsewhere());
+      if (state.plan !== d.base) return 'moved';
+      const ops = together(d.steps);
+      if (!ops.length) return false;
+      for (const name of d.snaps) {
+        const kept = await save.snapshot(name, { plan: d.base, quiet: true });
+        if (!kept && (name === OVER_SNAP || save.snapsKept())) return refuse('The plan as it stands could not be kept as a snapshot first, so nothing was saved.');
+        if (state.plan !== d.base) return 'moved';
+      }
+      const crops = [...new Set(d.asks.map(a => a.cropId).filter(Boolean))].map(id => { const hit = thingsAfter(id, ops); return hit ? hit.said : ''; });
+      const asks = [...new Set([...d.asks.map(a => a.said || a.lead), ...crops].filter(Boolean))];
+      return assume(label, ops, { together: true, still: true, asks, owns: d.owns, offers: d.offers, more });
+    }
 
     // ───────────────────────── figures kept on plantings ─────────────────────────
     // A planting that carries its own days does not listen to the list. The audit (js/audit.js) finds them, shows what a
@@ -960,6 +1043,9 @@
       sellOps,
       setSellV,
       setLooked,
+      setLookedAll,
+      draft,
+      saveDraft,
       setHouseFarm,
       THING_UNITS,
       thingsAfter,
