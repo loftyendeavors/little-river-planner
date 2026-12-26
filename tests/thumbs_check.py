@@ -305,7 +305,7 @@ with sync_playwright() as pw:
         page.evaluate("LRFApp.setView('timeline')")
         page.wait_for_timeout(500)
         tl_ok = page.evaluate("""(uri) => {
-          const imgs = [...document.querySelectorAll('.tl-name .thumb img')];
+          const imgs = [...document.querySelectorAll('.np-tl-name .thumb img')];
           return imgs.some(i => i.src === uri);
         }""", got['kard'])
         check('trimmed store thumbnail renders in Seeds list, Seeds gallery, Map and Timeline',

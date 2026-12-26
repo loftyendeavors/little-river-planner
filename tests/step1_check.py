@@ -59,7 +59,7 @@ import io
 from PIL import Image
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pages import go
+from pages import go, on_timeline
 SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 _buf = io.BytesIO(); Image.new('RGB', (320, 240), (86, 140, 92)).save(_buf, 'JPEG', quality=80); JPEG = _buf.getvalue()
 
@@ -137,33 +137,33 @@ with sync_playwright() as pw:
 
     # the opening label is never clipped, at any zoom
     view(page, 'timeline')
-    kinds = {'full': 0, 'short': 0, 'bare': 0}
+    page.wait_for_selector('[data-hook="tl-room"] .np-tl-n')   # which beds have room is worked out between frames
+    kinds = {'words': 0, 'bare': 0}
     clipped = []
-    for zoom in page.eval_on_selector_all('[data-tl-zoom]', 'els => els.map(e => e.dataset.tlZoom)'):
-        page.click('[data-tl-zoom="%s"]' % zoom)
+    for zoom in ('days', 'weeks', 'months'):
+        on_timeline(page, '[data-tl-zoom="%s"]' % zoom)
         page.wait_for_timeout(300)
-        boxes = page.eval_on_selector_all('.tl-open', """els => els.map(e => { const r = document.createRange(); r.selectNodeContents(e); const t = r.getBoundingClientRect(), b = e.getBoundingClientRect(), cs = getComputedStyle(e);
-          return { text: e.textContent, box: b.width, inner: e.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), ink: t.width, title: e.title, days: e.title.match(/: ([\\d,]+) days/)[1] }; })""")
+        boxes = page.eval_on_selector_all('.np-tl-open', """els => els.map(e => { const r = document.createRange(); r.selectNodeContents(e); const t = r.getBoundingClientRect(), b = e.getBoundingClientRect(), cs = getComputedStyle(e);
+          return { text: e.textContent, box: b.width, inner: e.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), ink: t.width, title: e.title, says: /: [\\d,]+ days/.test(e.title) }; })""")
         for b in boxes:
-            kind = 'bare' if not b['text'] else 'short' if b['text'].endswith(' d') else 'full' if b['text'].endswith(' days open') else '?'
-            kinds[kind] = kinds.get(kind, 0) + 1
-            if b['text'] and (b['ink'] > b['inner'] + 0.6 or not b['text'].startswith(b['days'])):
+            kinds['words' if b['text'] else 'bare'] += 1
+            if b['text'] and b['ink'] > b['inner'] + 0.6:
                 clipped.append({'zoom': zoom, **b})
-            if not b['title'].startswith('Open '):
+            if not b['title'].startswith('Open ') or not b['says']:
                 clipped.append({'zoom': zoom, 'no title': b})
-    check('every opening’s label fits its box: words in full, “26 d”, or none, with the detail on hover', not clipped and kinds.get('?', 0) == 0 and kinds['full'] > 0 and kinds['short'] > 0, {'kinds': kinds, 'clipped': clipped[:3]})
+    check('every opening’s words fit its box or give way to its plus alone, with its days and how many on hover', not clipped and kinds['words'] > 0, {'kinds': kinds, 'clipped': clipped[:3]})
     # a bar names its crop first, then its variety; the crop's name is the last thing to give way, and nothing is cut off
     bars_by_zoom = {}
-    for zoom in page.eval_on_selector_all('[data-tl-zoom]', 'els => els.map(e => e.dataset.tlZoom)'):
-        page.click('[data-tl-zoom="%s"]' % zoom)
+    for zoom in ('days', 'weeks', 'months'):
+        on_timeline(page, '[data-tl-zoom="%s"]' % zoom)
         page.wait_for_timeout(300)
         bars_by_zoom[zoom] = page.evaluate("""(() => { const eng = LRFApp.state.engine, out = { bars: 0, both: 0, crop: 0, bare: 0, pics: 0, bad: [] };
-          const plain = n => String(n || '').replace(/\\s*\\([^)]*\\)\\s*$/, '').trim() || String(n || '');
-          for (const el of document.querySelectorAll('.tl-row:not(.tl-pool) .tl-bar[data-planting]')) {
-            const p = eng.planting(el.dataset.planting), r = eng.calc(p), name = el.querySelector('.tl-name'), text = name.textContent, crop = r.c.name, variety = r.c.vname || '';
+          const plain = n => String(n || '').replace(/\\s*\\([^)]*\\)\\s*$/, '').trim() || String(n || ''), named = n => [LRFUI.cropName(n), plain(LRFUI.cropName(n))];
+          for (const el of document.querySelectorAll('.np-tl-row:not(.np-tl-pool) .np-tl-bar[data-planting]')) {
+            const p = eng.planting(el.dataset.planting), r = eng.calc(p), name = el.querySelector('.np-tl-name'), text = name.textContent, crop = r.c.name, variety = r.c.vname || '';
             out.bars++; if (name.querySelector('.thumb img')) out.pics++;
-            const ok = text === '' || text === crop || text === plain(crop) || (variety && (text === crop + ' · ' + variety || text === plain(crop) + ' · ' + variety));
-            if (!text) out.bare++; else if (text.includes(' · ')) out.both++; else out.crop++;
+            const ok = text === '' || named(crop).some(n => text === n || (variety && text.startsWith(n + ', ') && variety.startsWith(text.slice(n.length + 2))));
+            if (!text) out.bare++; else if (variety && text.endsWith(variety)) out.both++; else out.crop++;
             const fits = name.scrollWidth <= name.clientWidth + 1 && name.getBoundingClientRect().right <= el.getBoundingClientRect().right + 1;
             if (!ok || !fits || !el.title.toLowerCase().includes(crop.toLowerCase())) out.bad.push({ text, crop, variety, ok, fits, w: Math.round(el.getBoundingClientRect().width) });
           }
@@ -174,8 +174,9 @@ with sync_playwright() as pw:
     # pressing on a picture starts the planner's drag, not the browser's dragging of the image (which cancels it)
     page.evaluate("window.__ev = []; for (const t of ['dragstart', 'pointercancel']) window.addEventListener(t, e => window.__ev.push(t), true)")
     grabbed = {}
-    for what, selector in (('a bar on the timeline', '.tl-row:not(.tl-pool) .tl-bar[data-planting] .thumb img'), ('a crop in the library', '#libList .lib-row .thumb img')):
-        page.evaluate("(sel) => { const s = document.getElementById('tlScroll').getBoundingClientRect(), el = [...document.querySelectorAll(sel)].find(e => { const r = e.getBoundingClientRect(); return !sel.startsWith('.tl-row') || (r.left > s.left + 160 && r.right < s.right - 60); }); el.setAttribute('data-grab', '1'); el.scrollIntoView({ block: 'center' }); }", selector)
+    on_timeline(page, '[data-hook="tl-library"]')
+    for what, selector in (('a bar on the timeline', '.np-tl-row:not(.np-tl-pool) .np-tl-bar[data-planting] .thumb img'), ('a crop in the library', '#libList .lib-row .thumb img')):
+        page.evaluate("(sel) => { const s = document.getElementById('tlScroll').getBoundingClientRect(), el = [...document.querySelectorAll(sel)].find(e => { const r = e.getBoundingClientRect(); return !sel.startsWith('.np-tl-row') || (r.left > s.left + 160 && r.right < s.right - 60); }); el.setAttribute('data-grab', '1'); el.scrollIntoView({ block: 'center' }); }", selector)
         page.wait_for_timeout(150)
         box = page.locator('[data-grab="1"]').bounding_box()
         page.evaluate("document.querySelector('[data-grab]').removeAttribute('data-grab')")
@@ -188,7 +189,7 @@ with sync_playwright() as pw:
         page.mouse.up()
         page.wait_for_timeout(100)
     check('a drag can start on a photo: on a timeline bar and in the crop library', all(g['dragging'] and not g['events'] for g in grabbed.values()), grabbed)
-    page.click('[data-tl-zoom="months"]')
+    on_timeline(page, '[data-tl-zoom="months"]')
     page.screenshot(path=os.path.join(shots, 'timeline-openings-1480.png'))
 
     # a seed lot in one line

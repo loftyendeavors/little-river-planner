@@ -274,10 +274,10 @@ with sync_playwright() as pw:
 
     # ── the ways into Live trays from the plan ──
     go(page, 'timeline'); wait(700)
-    strip = js("const row = document.querySelector('.tl-row.tl-strip'); if (!row) return null; row.scrollIntoView({ block: 'center' }); const r = row.querySelector('.tl-lane').getBoundingClientRect(), s = $('tlScroll').getBoundingClientRect(); return { x: Math.max(r.left, s.left + 150) + 40, y: r.top + r.height / 2, title: row.title };")
+    strip = js("const row = document.querySelector('.np-tl-row.np-tl-strip'); if (!row) return null; row.scrollIntoView({ block: 'center' }); const r = row.querySelector('.np-tl-lane').getBoundingClientRect(), s = $('tlScroll').getBoundingClientRect(); return { x: Math.max(r.left, s.left + 150) + 40, y: r.top + r.height / 2, title: row.title };")
     if strip:
         wait(200)
-        strip = js("const row = document.querySelector('.tl-row.tl-strip'), r = row.querySelector('.tl-lane').getBoundingClientRect(), s = $('tlScroll').getBoundingClientRect(); return { x: Math.max(r.left, s.left + 150) + 40, y: r.top + r.height / 2, title: row.title };")
+        strip = js("const row = document.querySelector('.np-tl-row.np-tl-strip'), r = row.querySelector('.np-tl-lane').getBoundingClientRect(), s = $('tlScroll').getBoundingClientRect(); return { x: Math.max(r.left, s.left + 150) + 40, y: r.top + r.height / 2, title: row.title };")
         page.mouse.click(strip["x"], strip["y"]); wait(500)
         got = js("return { view: S.view, tab: NV.tab(), title: txt('nuTitle') };")
         check("a click on the timeline's strip of live trays goes to Live trays in the Nursery, and its tooltip says so", got["view"] == "trays" and got["tab"] == "live" and "in the Nursery view" in strip["title"], [got, strip["title"]])

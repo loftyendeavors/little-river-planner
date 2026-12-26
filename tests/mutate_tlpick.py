@@ -1,5 +1,5 @@
 """Deliberate faults for the Timeline showing the bed the card is showing (#88), and an opening's way back to its bed: the row's
-orange edge, the ring on the planting open in the bed's season, the Timeline told when the card opens a row, the row brought into view
+green name, the ring on the planting open in the bed's season, the Timeline told when the card opens a row, the row brought into view
 (on going to the Timeline, and for a pick made elsewhere) up or down only and only when hidden, and the way back at the opening's head.
 Each is put into a copy of the app folder, and a line of tlpick_check.py that passed with no fault in it must fail.
 usage: python3 -I mutate_tlpick.py <app> <scratch> <tests-dir> [page | list] [words…]     env FROM=, TO= to run a part
@@ -28,10 +28,9 @@ def alone(cmd, timeout, env=None, cwd=None):
             if mark.encode() in open("/proc/%s/environ" % pid, "rb").read().split(b"\0"): os.kill(int(pid), signal.SIGKILL)
         except OSError: pass
     return out, err
-CD, TL, AH, CSS, DR = "js/card.js", "js/timeline.js", "js/ahead.js", "css/app.css", "js/drag.js"
+CD, TL, AH, DR = "js/card.js", "js/timeline.js", "js/ahead.js", "js/drag.js"
 PAGE = [
- ("the picked bed's row has no orange along it", CSS, ".tl-row.sel::after { content: ''; position: absolute; inset: 0; border-block: 2px solid var(--flag); pointer-events: none; z-index: 5; }\n", ""),
- ("Codex on #89: the orange is drawn on the Timeline round the row, not on the row", CSS, ".tl-row.sel::after { content: ''; position: absolute; inset: 0;", ".tl-row.sel::after { content: ''; position: absolute; inset: -120px 0;"),
+ ("the picked bed's row has no green name", "css/parts.css", ".np-tl-row.sel > .np-tl-label { color: var(--np-g4); }\n", ""),
  ("Codex on #89: a bed hidden by the Timeline's filter or a closed garden is not opened to", TL, "    if (!row && pick.bed && revealSpace(eng, eng.bedOf(pick.bed))) row = find();\n", ""),
  ("Codex on #89: a bed picked does not open its closed garden", TL, "    if (s !== 'tower' && s !== 'trays' && prefs.shut[key]) { delete prefs.shut[key]; changed = true; }", "    void key;"),
  ("the planting open in the bed's season is not ringed", TL, "bar: (C && C.openRow && C.openRow()) || null, bed: sel.id };", "bar: null, bed: sel.id };"),

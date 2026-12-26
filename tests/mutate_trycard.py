@@ -48,11 +48,11 @@ PAGE = [
  ("a bar shows no hint", CD, "    hintTimer = setTimeout(() => showHint(bar), 350);", "    hintTimer = 0;"),
  ("a bar keeps its hover text beside the hint", CD, "bar.lrfTitle = bar.getAttribute('title'); bar.removeAttribute('title');", "bar.lrfTitle = bar.getAttribute('title');"),
  ("a right-click opens the browser's own menu", CD, "    document.addEventListener('contextmenu', onContext);\n", ""),
- ("on the Timeline the card floats over the rows again: nothing makes room for it", CSS, "  body[data-card=\"on\"][data-view=\"timeline\"] .stage:has(> .lrf-card:not(.leaving)) { padding-right: calc(384px + 2 * var(--space-12)); }\n", ""),
+ ("on the Timeline the card floats over the rows again: nothing makes room for it", "css/parts.css", ".np-timeline[data-beside=\"full\"] .np-tl-work { padding-right: 418px; }\n", ""),
  ("Codex on #85: on a phone Grown for sale's \"?\" is 24 high", CSS, "  .lrf-card .card-use .help-btn, .lrf-card .bed-season-use .help-btn { width: var(--control-phone); height: var(--control-phone); }\n", ""),
  ("Codex on #85: on a phone Planting details is a line high", CSS, "  .lrf-card .card-foot .link { display: inline-flex; align-items: center; min-height: var(--control-phone); }\n", ""),
  ("on the Map the card rests with a card's soft shadow, not a floating thing's", CSS, "  body[data-view=\"timeline\"] .card.float.lrf-card { box-shadow: var(--shadow-card); }", "  .card.float.lrf-card { box-shadow: var(--shadow-card); }"),
- ("Codex on #85: the card docks however narrow the window", CSS, "@media (min-width: 1200px) {\n  body[data-card", "@media (min-width: 701px) {\n  body[data-card"),
+ ("the card docks however narrow the window", CD, "const DOCKED = root.matchMedia('(min-width: 1200px)');", "const DOCKED = root.matchMedia('(min-width: 701px)');"),
  ("Codex on #85: a box being typed in loses what is typed when the card docks", CD, "DOCKED.addEventListener('change', () => { place();", "DOCKED.addEventListener('change', () => { draw();"),
  # Retired with 325f08c: "a bed is left under the card when the window widens to dock it" and "back on the Map from the
  # Timeline, the docked card's planting's bed is left past the map's edge". Each took away a reveal at a moment the card's own
@@ -70,7 +70,6 @@ PAGE = [
  ("Dec 3: a card on its way out still takes presses", CD, "    el.inert = true; el.classList.add('leaving');", "    el.classList.add('leaving');"),
  ("Dec 3: a pick while the card leaves makes a second card", CD, "    const old = stage.querySelector(':scope > .lrf-card.leaving');", "    const old = null;"),
  ("Dec 3: the photo lies on dotted ground again", CSS, "#map.on-photo { background: transparent; }\n", ""),
- ("Dec 3: the map narrows for the card again", CSS, "  body[data-card=\"on\"][data-view=\"timeline\"] .stage:has(> .lrf-card:not(.leaving)) {", "  body[data-card=\"on\"] .stage:has(> .lrf-card:not(.leaving)) {"),
  ("Dec 3: a window made larger or smaller leaves the pick under the card", MP, "      if (App.state.ready && cardOnMap()) revealPick();", "      void 0;"),
  ("Codex on #146: a pan cancelled part way is left past the photo's edge", MP, "    if (done && done.kind === 'pan') {", "    if (done && done.kind === 'pan' && e.type !== 'pointercancel') {"),
  ("the reviewer of #146: the sheet's shadow is drawn inside the map and scales with it", CSS, ".map-sheet { position: absolute; left: 0; top: 0; background: var(--paper); box-shadow: 0 2px 4px rgba(19, 36, 28, 0.16), 0 12px 32px rgba(19, 36, 28, 0.22);", ".map-sheet { position: absolute; left: 0; top: 0; background: var(--paper); box-shadow: 0 1px 2px rgba(19, 36, 28, 0.16), 0 3px 8px rgba(19, 36, 28, 0.22);"),

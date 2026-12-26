@@ -209,7 +209,7 @@ def run(pw):
     check("sown and planted, and recorded: only its picking days are still pressed, and its bar is not pulled", presses == ["pick", "out"] and js("return plan()") == recorded, [presses, changed(recorded, ident)])
     js("A.setView('timeline')")
     page.wait_for_timeout(500)
-    page.locator(f"#tlBody .tl-bar[data-planting='{ident}']").first.click(button="right")
+    page.locator(f"#tlBody .np-tl-bar[data-planting='{ident}']").first.click(button="right")
     page.wait_for_timeout(300)
     page.locator("[data-hook='card-menu-item'][data-act='date']").click()
     page.wait_for_timeout(500)

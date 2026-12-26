@@ -477,8 +477,8 @@ def run(pw):
         check("its panel says it failed, with Take the mark off, and it is one step", did["panel"] and did["back"] and did["undo"] == before["undo"] + 1, did)
         js(page, "A.setView('timeline'); return null;")
         settle(page)
-        grey = js(page, "const b = document.querySelector('.tl-bar[data-planting=\"' + arg + '\"]'); return b ? { cls: b.className, title: b.title } : null;", subj["id"])
-        check("it stays on record, greyed, on the Timeline", grey and "tl-failed" in grey["cls"] and grey["title"].startswith("Failed"), grey)
+        grey = js(page, "const b = document.querySelector('.np-tl-bar[data-planting=\"' + arg + '\"]'); return b ? { cls: b.className, title: b.title } : null;", subj["id"])
+        check("it stays on record, greyed, on the Timeline", grey and "np-tl-failed" in grey["cls"] and grey["title"].startswith("Failed"), grey)
         js(page, "A.setView('timeline'); A.select({ type: 'planting', id: arg }); return null;", subj["id"])
         settle(page)
         page.screenshot(path=str(shots / "failed-panel.png"))
@@ -559,17 +559,17 @@ def run(pw):
         check("the twin is gone again: the plan is exactly as it was", snap(page)["plan"] == before["plan"])
 
     # ── a planting marked failed in a group the Timeline draws as one bar is drawn apart, greyed: in a space of crates and in a bank of towers ──
-    for where, sel in [("a space of crates", ".tl-row.tl-crop .tl-sum"), ("a bank of towers", ".tl-bank .tl-sum")]:
+    for where, sel in [("a space of crates", ".np-tl-row.np-tl-crop .np-tl-sum"), ("a bank of towers", ".np-tl-bank .np-tl-sum")]:
         before = snap(page)
         js(page, "A.setView('timeline'); return null;")
         settle(page)
-        sub = js(page, """const el = [...document.querySelectorAll(arg + ':not(.tl-failed)')].find(el => { const p = S.engine.planting(el.dataset.first); return p && A.failedRange(p); });
+        sub = js(page, """const el = [...document.querySelectorAll(arg + ':not(.np-tl-failed)')].find(el => { const p = S.engine.planting(el.dataset.first); return p && A.failedRange(p); });
           if (!el) return null; const id = el.dataset.first, key = el.dataset.sum, range = A.failedRange(S.engine.planting(id)); A.markFailed(id, range.hi); return { id, key, on: range.hi };""", sel)
         check(f"the Timeline has a bar that sums the plantings of {where}, one of them started, for the check", sub)
         if not sub: continue
         settle(page)
-        drawn_as = js(page, """const own = document.querySelector('.tl-bar[data-planting="' + arg.id + '"]'), sum = [...document.querySelectorAll('.tl-sum')].find(el => el.dataset.first === arg.id), rest = [...document.querySelectorAll('.tl-sum')].find(el => el.dataset.sum === arg.key);
-          const el = own || sum; return { failed: S.engine.planting(arg.id).failed || null, greyed: !!el && el.classList.contains('tl-failed') && /^Failed/.test(el.title), rest: rest ? rest.classList.contains('tl-failed') : null };""", sub)
+        drawn_as = js(page, """const own = document.querySelector('.np-tl-bar[data-planting="' + arg.id + '"]'), sum = [...document.querySelectorAll('.np-tl-sum')].find(el => el.dataset.first === arg.id), rest = [...document.querySelectorAll('.np-tl-sum')].find(el => el.dataset.sum === arg.key);
+          const el = own || sum; return { failed: S.engine.planting(arg.id).failed || null, greyed: !!el && el.classList.contains('np-tl-failed') && /^Failed/.test(el.title), rest: rest ? rest.classList.contains('np-tl-failed') : null };""", sub)
         check(f"a failed planting summed with others in {where} on the Timeline is drawn apart, greyed and saying it failed, and the others are not", drawn_as["failed"] and drawn_as["greyed"] and drawn_as["rest"] is not True, {**sub, **drawn_as})
         js(page, "A.undo(); return null;")
         settle(page)
@@ -745,15 +745,16 @@ def run(pw):
         check("its card says it is picked on no day (#153)", bar == "None" and nh["first"] not in bar, {"pick": bar, **nh})
         js(page, "A.select(null); LRFCard.turn(arg); A.setView('timeline'); return null;", was_on)
         settle(page)
-        js(page, "const b = document.querySelector('.tl-bar[data-planting=\"' + arg + '\"]'); if (b) b.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' }); return null;", nh["id"])
+        js(page, "const b = document.querySelector('.np-tl-bar[data-planting=\"' + arg + '\"]'); if (b) b.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' }); return null;", nh["id"])
         settle(page)
-        tl = js(page, """const b = document.querySelector('.tl-bar[data-planting="' + arg + '"]'); if (!b) return null;
+        tl = js(page, """const b = document.querySelector('.np-tl-bar[data-planting="' + arg + '"]'); if (!b) return null;
           const r = b.getBoundingClientRect(), part = c => { const i = b.querySelector('.' + c); if (!i) return null; const q = i.getBoundingClientRect(); return { left: q.left, right: q.right }; };
           const y = Math.round(r.top + r.height / 2), x = Math.round(r.right + 3), hit = document.elementFromPoint(x, y);
-          return { left: r.left, right: r.right, grow: part('ph-grow'), turn: part('ph-turn'), pick: part('ph-pick'), title: b.title, past: !!hit && hit.closest('.tl-bar') === b, x, inView: x < innerWidth };""", nh["id"])
+          return { left: r.left, right: r.right, grow: part('ph-grow'), pick: part('ph-pick'), title: b.title, past: !!hit && hit.closest('.np-tl-bar') === b, x, inView: x < innerWidth };""", nh["id"])
         check("on the Timeline its growing tint ends with its bar, and the bar takes no click past the day its bed is free (#153)",
               tl and tl["grow"] and tl["inView"] and tl["grow"]["right"] <= tl["right"] + 0.5 and not tl["past"] and not tl["pick"] and "no harvest" in tl["title"], tl)
-        check("and it grows to the frost's day, where its turnover begins (#153)", tl and tl["grow"] and tl["turn"] and abs(tl["grow"]["right"] - tl["turn"]["left"]) <= 0.5, tl)
+        grown = js(page, "const lane = document.querySelector('.np-tl-bar[data-planting=\"' + arg + '\"]').closest('.np-tl-lane').getBoundingClientRect(), p = S.engine.planting(arg), r = S.engine.calc(p); return lane.left + (E.dayDiff(r.last, new Date(A.planYear(), 0, 1)) + 1) * LRFTimeline.scale();", nh["id"])
+        check("and it grows to the frost's day, the last it is drawn (#153)", tl and tl["grow"] and abs(tl["right"] - grown) <= 0.6, [tl, grown])
         js(page, "A.undo(); return null;")
         settle(page)
         check("Undo gives back the plan exactly (#153)", snap(page)["plan"] == before["plan"])

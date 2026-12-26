@@ -55,7 +55,7 @@ def run(pw):
     # frames running, three seconds at most. A slow runner measured a slide still on its way after a fixed 700 ms; a fast one
     # waits no longer than before. A thing meant to stay put stays put either way; nothing here hides a move that should not be.
     SETTLE = """() => new Promise(done => {
-      const at = () => { const c = document.querySelector('.lrf-card'), t = document.querySelector('.tl-tools');
+      const at = () => { const c = document.querySelector('.lrf-card'), t = document.getElementById('tlHead');
         const r = e => { if (!e) return ''; const b = e.getBoundingClientRect(); return [b.left, b.top, b.width, b.height].map(n => Math.round(n)).join(','); };
         return [r(c), r(t)].join('|'); };
       const end = performance.now() + 3000; let last = at(), still = 0;
@@ -162,10 +162,11 @@ def run(pw):
           mid["same"] and mid["focus"] and mid["value"] == typed and mid["held"] and left["moved"] and left["box"] == typed, [typed, mid, left])
     # below 1200 wide on the Timeline the card floats too: it does not dock, and the Timeline keeps its width
     js("A.setView('timeline'); return null;"); page.set_viewport_size({"width": 1100, "height": 960}); wait(600)
-    tl_narrow = js("const c = card(); return { card: !!c, docked: LRFCard.docked(), pad: c ? getComputedStyle(c.parentElement).paddingRight : null };")
+    press(page, "[data-hook='tl-card-more']", 400)
+    tl_narrow = js("const c = card(), v = $('timelineView').getBoundingClientRect(), s = $('tlScroll').getBoundingClientRect(); return { card: !!c, docked: LRFCard.docked(), room: Math.round(v.right - s.right) };")
     page.set_viewport_size({"width": 1280, "height": 960}); wait(600)
     check("below 1200 wide on the Timeline the card floats over it: it does not dock, and the Timeline keeps its width (Codex on #85)",
-          tl_narrow["card"] and not tl_narrow["docked"] and tl_narrow["pad"] == "0px", tl_narrow)
+          tl_narrow["card"] and not tl_narrow["docked"] and tl_narrow["room"] <= 24, tl_narrow)
     page.set_viewport_size({"width": WIDTH, "height": 960}); wait(500)
 
     # a planting picked directly (for example from a Timeline bar), the bed's name back, x to close.
@@ -183,29 +184,34 @@ def run(pw):
 
     # ══ the Timeline: a bar, a row ══
     js("A.setView('timeline'); A.select(null); return null;"); wait(800)
-    js("for (let k = 0; k < 60; k++) { const b = document.querySelector('#tlBody .tl-group-name[aria-expanded=\"false\"]'); if (!b) break; b.click(); } return null;"); wait(300)
-    tb = js("""const v = $('timelineView').getBoundingClientRect(); const bar = [...document.querySelectorAll('#tlBody .tl-bar[data-planting]')].find(b => { const r = b.getBoundingClientRect(); const p = eng.planting(b.dataset.planting), x = p && eng.calc(p); return x && !eng.isPool(x.b) && r.width > 40 && r.top > v.top + 140 && r.bottom < v.bottom - 260 && r.right < v.right - 420; });
+    js("for (let k = 0; k < 60; k++) { const b = document.querySelector('#tlBody .np-tl-shut[aria-expanded=\"false\"]'); if (!b) break; b.click(); } return null;"); wait(300)
+    tb = js("""const v = $('timelineView').getBoundingClientRect(); const bar = [...document.querySelectorAll('#tlBody .np-tl-bar[data-planting]')].find(b => { const r = b.getBoundingClientRect(); const p = eng.planting(b.dataset.planting), x = p && eng.calc(p); return x && !eng.isPool(x.b) && r.width > 40 && r.top > v.top + 140 && r.bottom < v.bottom - 260 && r.right < v.right - 420; });
       if (!bar) return null; const r = bar.getBoundingClientRect(); return { id: bar.dataset.planting, x: Math.round(r.left + Math.min(20, r.width / 2)), y: Math.round(r.top + r.height / 2), bed: eng.planting(bar.dataset.planting).bedId };""")
     check("the Timeline has a bar clear of where the card stands, for the check to click", bool(tb), tb)
     if tb:
         page.mouse.click(tb["x"], tb["y"]); wait(500)
-        t1 = js("const c = card(), s = document.querySelector('.stage').getBoundingClientRect(), r = c ? c.getBoundingClientRect() : null, v = $('timelineView').getBoundingClientRect(), m = document.querySelector('.tl-months'); return { kind: c && c.dataset.kind, sel: S.sel && S.sel.id, panel: panel(), top: r ? Math.round(r.top - s.top) : null, clear: r ? Math.round(r.left - v.right) : null, monthsClear: r && m ? Math.round(r.left - m.getBoundingClientRect().right) : null };")
-        check("on the Timeline a click on a bar opens the planting's card in place of the side panel, docked where it stands on the Map, and the Timeline and its months make room for it",
-              t1["kind"] == "planting" and t1["sel"] == tb["id"] and not t1["panel"] and t1["top"] is not None and 8 <= t1["top"] <= 16 and t1["clear"] is not None and t1["clear"] >= 0 and (t1["monthsClear"] is None or t1["monthsClear"] >= 0), t1)
+        SHORT = "const c = $('tlSide'), m = document.querySelector('.np-tl-months'), box = c.getBoundingClientRect(); return { kind: drawn(c) ? c.dataset.kind : null, sel: S.sel && S.sel.id, whole: !!card(), panel: panel(), clear: Math.round(box.left - Math.min(m.getBoundingClientRect().right, $('tlScroll').getBoundingClientRect().right)), above: Math.round(box.top - $('tlScroll').getBoundingClientRect().top) };"
+        s1 = js(SHORT)
+        check("on the Timeline a click on a bar opens the page's own card beside the chart, in place of the side panel, and the chart makes room for it",
+              s1["kind"] == "planting" and s1["sel"] == tb["id"] and not s1["whole"] and not s1["panel"] and s1["clear"] >= 0 and s1["above"] == 0, s1)
+        press(page, "[data-hook='tl-card-more']", 500)
+        t1 = js("const c = card(), r = c ? c.getBoundingClientRect() : null, sc = $('tlScroll').getBoundingClientRect(); return { kind: c && c.dataset.kind, sel: S.sel && S.sel.id, panel: panel(), short: drawn($('tlSide')), clear: r ? Math.round(r.left - sc.right) : null };")
+        check("Everything about it puts the planting's card in its place, docked at the same edge, and the chart still ends beside it",
+              t1["kind"] == "planting" and t1["sel"] == tb["id"] and not t1["panel"] and not t1["short"] and t1["clear"] is not None and t1["clear"] >= 0, t1)
         page.screenshot(path=str(shots / f"timeline-planting-{WIDTH}.png"))
         press(page, "[data-hook='card-close']", 300)
         # the hint on a bar, in place of its hover text
         page.mouse.move(tb["x"], tb["y"]); wait(800)
-        hn = js(f"const h = hook('card-hint'), b = document.querySelector('#tlBody .tl-bar[data-planting=\"{tb['id']}\"]'), p = eng.planting('{tb['id']}'), r = eng.calc(p); return {{ hint: drawn(h), text: h ? h.textContent : '', crop: r.c.name, title: b ? b.getAttribute('title') : 'gone', field: LRFUI.day(r.field) }};")
+        hn = js(f"const h = hook('card-hint'), b = document.querySelector('#tlBody .np-tl-bar[data-planting=\"{tb['id']}\"]'), p = eng.planting('{tb['id']}'), r = eng.calc(p); return {{ hint: drawn(h), text: h ? h.textContent : '', crop: r.c.name, title: b ? b.getAttribute('title') : 'gone', field: LRFUI.day(r.field) }};")
         check("held over a bar, a hint card says what it is (its crop, its days, how to open it), and the bar's own hover text is held back", hn["hint"] and hn["crop"] in hn["text"] and hn["field"] in hn["text"] and "right-click for more" in hn["text"] and hn["title"] is None, hn)
         page.mouse.move(5, 300); wait(300)
-        hn2 = js(f"const b = document.querySelector('#tlBody .tl-bar[data-planting=\"{tb['id']}\"]'); return {{ hint: !!hook('card-hint'), title: b ? b.getAttribute('title') : null }};")
+        hn2 = js(f"const b = document.querySelector('#tlBody .np-tl-bar[data-planting=\"{tb['id']}\"]'); return {{ hint: !!hook('card-hint'), title: b ? b.getAttribute('title') : null }};")
         check("the pointer gone, the hint goes and the bar's hover text is back", not hn2["hint"] and bool(hn2["title"]), hn2)
         # the right-click menu
         page.mouse.click(tb["x"], tb["y"], button="right"); wait(400)
         mn = js("const m = hook('card-menu'); return { menu: drawn(m), acts: hooks('card-menu-item').map(x => x.dataset.act), sel: S.sel && S.sel.id, card: card() && card().dataset.kind };")
         check("a right-click on a bar opens the card's menu where the pointer is: Open, Change the date…, Send to To place, Remove planting; the planting is picked",
-              mn["menu"] and all(a in mn["acts"] for a in ["open", "date", "wait", "remove"]) and "full" not in mn["acts"] and mn["sel"] == tb["id"] and mn["card"] == "planting", mn)
+              mn["menu"] and all(a in mn["acts"] for a in ["open", "date", "wait", "remove"]) and "full" not in mn["acts"] and mn["sel"] == tb["id"], mn)
         page.screenshot(path=str(shots / f"timeline-menu-{WIDTH}.png"))
         press(page, "[data-hook='card-menu-item'][data-act='date']", 400)
         cl = js("return { menu: !!hook('card-menu'), cal: drawn(hook('card-cal')), days: hooks('card-cal-day').length };")

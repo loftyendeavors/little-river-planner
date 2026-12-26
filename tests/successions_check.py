@@ -625,7 +625,7 @@ with sync_playwright() as pw:
     words = js("""const bad = []; A.setView('succession'); await new Promise(r => setTimeout(r, 900));
       for (const el of [document.body]) { const t = el.innerText; for (const w of ['Plan a series', 'A series', 'Repeat as successions', 'Add successions', 'Plan to a weekly amount', 'Plan a longer series']) if (t.includes(w)) bad.push(w); }
       A.setView('timeline'); await new Promise(r => setTimeout(r, 300));
-      const labels = [...document.querySelectorAll('#timeline [title], .tl-wait [title], .tl-waithead')].map(el => (el.title || '') + ' ' + el.textContent);
+      const labels = [...document.querySelectorAll('#timeline [title], .np-tl-wait [title], .np-tl-waithead')].map(el => (el.title || '') + ' ' + el.textContent);
       return bad.concat(labels.filter(t => /the series|a series/i.test(t)));""")
     check("no screen visited says “series” for a succession, nor “Plan to a weekly amount”", words == [], words)
     # a phone's width, in the full planner (a review of #150): every control of the three cards in each way of planning is in view and on top.

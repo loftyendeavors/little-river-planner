@@ -110,7 +110,7 @@ with sync_playwright() as pw:
     pick(sub["one"])
     spot = js("""const box = $('timelineView').getBoundingClientRect();
       for (let y = Math.round(box.top) + 8; y < box.top + 70; y += 6) for (let x = Math.round(box.right) - 12; x > box.left; x -= 12) { const el = document.elementFromPoint(x, y);
-        if (el && $('timelineView').contains(el) && !el.closest('button, .tl-row, input, select, a, [role]')) return { x, y }; }
+        if (el && $('timelineView').contains(el) && !el.closest('button, .np-tl-row, input, select, a, [role]')) return { x, y }; }
       return null;""")
     check("there is a bare place beside the Timeline's tools to click", bool(spot), spot)
     if spot and has("#fHw"):

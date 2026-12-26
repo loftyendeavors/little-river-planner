@@ -643,7 +643,7 @@ def run_surface(context, floating):
                     verify(f"#444 {label} never says what is next and offers no Find a crop button",
                            shared["findBtns"] == 0 and not shared["leaks"], shared)
 
-                # 5. Timeline bar end mark, clean-up days, opening after, and Timeline hover tip (including staged Nov 24 + 2 turnover days -> Nov 27)
+                # 5. the Timeline's bar ends with the day the bed comes out, the opening starts once its clean-up days are over, and its hover tip
                 page.evaluate("LRFApp.select(null); LRFApp.setView('timeline');")
                 page.wait_for_timeout(500)
                 staged = page.evaluate("""bedId => {
@@ -655,28 +655,25 @@ def run_surface(context, floating):
                   return { ok, id: p.id, bedId, freeFrom: `${y}-11-27` };
                 }""", oa["bed"])
                 page.wait_for_timeout(500)
-                page.evaluate("id => { const b = document.querySelector('#tlBody .tl-bar[data-planting=\"' + id + '\"]'); if (b) b.scrollIntoView({ block: 'center', inline: 'center' }); }", staged["id"])
+                page.evaluate("id => { const b = document.querySelector('#tlBody .np-tl-bar[data-planting=\"' + id + '\"]'); if (b) b.scrollIntoView({ block: 'center', inline: 'center' }); }", staged["id"])
                 page.wait_for_timeout(300)
                 tl_geom = page.evaluate("""({ id, bedId, freeFrom }) => {
-                  const b = document.querySelector('#tlBody .tl-bar[data-planting="' + id + '"]');
+                  const b = document.querySelector('#tlBody .np-tl-bar[data-planting="' + id + '"]');
                   if (!b) return null;
-                  const mark = b.querySelector('[data-hook="tl-out-mark"]');
-                  const turn = b.querySelector('.ph-turn');
-                  const row = b.closest('.tl-row');
-                  const open = row ? row.querySelector('.tl-open[data-opening^="' + bedId + '|' + freeFrom + '|"]') : null;
-                  const br = b.getBoundingClientRect(), mr = mark && mark.getBoundingClientRect(), tr = turn && turn.getBoundingClientRect();
+                  const lane = b.closest('.np-tl-lane').getBoundingClientRect(), E = LRFEngine, ppd = LRFTimeline.scale();
+                  const dayAt = x => E.d2s(E.addDays(new Date(LRFApp.planYear(), 0, 1), Math.round((x - lane.left) / ppd)));
+                  const free = LRFSuccession.openings(LRFApp.state.engine, { bedId, empty: true }).find(o => E.d2s(o.from) === freeFrom);
+                  const br = b.getBoundingClientRect();
                   return {
                     x: Math.round(br.left + Math.min(24, br.width / 2)),
                     y: Math.round(br.top + br.height / 2),
-                    hasMark: !!(mr && mr.width > 0),
-                    hasTurn: !!(tr && tr.width > 0),
-                    markBeforeTurn: !!(mr && tr && Math.abs(mr.right - tr.left) <= 2.5),
-                    hasOpenAfter: !!open,
+                    ends: dayAt(br.right),   // the first day the bar does not cover
+                    hasOpenAfter: !!free,
                     title: b.getAttribute('title') || ''
                   };
                 }""", staged)
-                verify("#444 Timeline bar ends with end mark, 2 clean-up days, and Nov 27 opening",
-                       bool(tl_geom) and tl_geom["hasMark"] and tl_geom["hasTurn"] and tl_geom["markBeforeTurn"] and tl_geom["hasOpenAfter"]
+                verify("#444 Timeline bar ends with Nov 24, the day it comes out, and the ground is open from Nov 27, after 2 clean-up days",
+                       bool(tl_geom) and tl_geom["ends"].endswith("-11-25") and tl_geom["hasOpenAfter"]
                        and "Comes out Nov 24 · Nothing planned here after this" in tl_geom["title"], tl_geom)
                 if tl_geom:
                     page.mouse.move(tl_geom["x"], tl_geom["y"])

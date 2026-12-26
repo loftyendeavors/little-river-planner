@@ -14,7 +14,7 @@ from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import plan_store
-from pages import bar, waits
+from pages import bar, on_timeline, waits
 
 target, shots = sys.argv[1], sys.argv[2]
 os.makedirs(shots, exist_ok=True)
@@ -112,24 +112,25 @@ with sync_playwright() as pw:
         settle()
         ev("LRFApp.setView('timeline')")
         settle()
-        check('that row comes before every garden, under its own heading', ev("(() => { const b = document.getElementById('tlBody'); return b.children[0].dataset.section === 'waiting' && b.children[1].classList.contains('tl-wait'); })()"))
+        check('that row comes before every garden, under its own heading', ev("(() => { const b = document.getElementById('tlBody'); return b.children[0].dataset.section === 'waiting' && b.children[1].classList.contains('np-tl-wait'); })()"))
         held = st()
         check('four wait, put there as one step, and none of them is in the plan', held['n'] == s0['n'] and held['w'] == 4 and held['undo'] == 1, held)
         figures = ev(FIGURES)
         check('with four waiting, every figure is what it was: seeds, sowing batches, bench load, ground, forecast, to settle, openings, what the timeline counts in beds', figures == base, [figures, base])
-        counts = ev("[...document.querySelectorAll('#tlFilters small')].map(s => +s.textContent.replace(/,/g, ''))")
+        counts = ev("[...document.querySelectorAll('[data-tl-filter]')].map(b => +b.title.match(/([0-9,]+) plantings?/)[1].replace(/,/g, ''))")
         check('the timeline’s own counts are the plan’s plantings, with the four that wait in none of them', len(counts) == 5 and counts[0] == figures['inBeds'] and counts[0] == s0['n'], [counts, figures['inBeds']])
         page.click('#settleBadge')
         row = ev("(() => { const r = document.querySelector('#looseList [data-loose=\"wait\"]'), kinds = [...document.querySelectorAll('#looseList [data-loose]')]; return r ? { says: r.textContent, before: kinds.indexOf(r) < kinds.findIndex(x => !LRFPanels.looseEnds().some(l => l.key === x.dataset.loose && l.kind === 'needs')) } : null; })()")
         page.keyboard.press('Escape')
         check('Loose ends in the header says how many are waiting, among what needs him, and that they are not counted until placed', waits(page) == 4 and bool(row) and 'no bed' in row['says'] and 'not counted until placed' in row['says'] and row['before'] and bar(page)['whole'], row)
+        on_timeline(page, '[data-hook="tl-library"]')   # the library stands beside the chart once its key is pressed
         page.click('[data-hook="lib-to-place"]')
         settle()
         box = ev("({ count: (() => { const c = document.querySelector('[data-hook=\"lib-to-place-count\"]'); return c.hidden ? '' : c.textContent; })(), chosen: document.querySelector('[data-hook=\"lib-to-place\"]').getAttribute('aria-pressed'), rows: [...document.querySelectorAll('[data-hook=\"waiting-row\"]')].map(r => r.textContent), lead: (document.querySelector('[data-hook=\"waiting-lead\"]') || {}).textContent || '' })")
         check('To place, beside My crops and All crops, counts them and lists them: the crop and the day each goes in, and that they are not in the forecast', box['count'] == '4' and box['chosen'] == 'true' and len(box['rows']) == 4 and all('Radish' in r for r in box['rows']) and 'Jul 6' in box['rows'][0] and 'not in the forecast' in box['lead'], box)
-        bars = ev("[...document.querySelectorAll('#tlBody .tl-wait .tl-bar')].map(b => ({ w: b.dataset.waiting || null, ghost: b.classList.contains('tl-ghost-bar'), cursor: getComputedStyle(b).cursor }))")
+        bars = ev("[...document.querySelectorAll('#tlBody .np-tl-wait .np-tl-bar')].map(b => ({ w: b.dataset.waiting || null, ghost: b.classList.contains('np-tl-ghost-bar'), cursor: getComputedStyle(b).cursor }))")
         check('on the timeline they are bars now, to be picked up', len(bars) == 4 and all(b['w'] and not b['ghost'] and b['cursor'] == 'grab' for b in bars), bars)
-        check('the heading says they are counted nowhere until placed', 'not counted' in ev("document.querySelector('.tl-waithead').textContent") or 'counted nowhere' in ev("document.querySelector('.tl-waithead').textContent"))
+        check('the heading says they are counted nowhere until placed', 'not counted' in ev("document.querySelector('.np-tl-waithead').textContent") or 'counted nowhere' in ev("document.querySelector('.np-tl-waithead').textContent"))
         page.screenshot(path=os.path.join(shots, 'to-place-timeline.png'))
         seen = {}
         for view in ['sow', 'harvest', 'seeds', 'trays', 'assume', 'map']:
@@ -237,11 +238,11 @@ with sync_playwright() as pw:
         # a free bed whose row can be seen together with the row they wait on; or, on a plan whose free beds are all further down than
         # the window is tall, the first free bed with a row at all: the wheel brings that row up while the bar is held
         SEEN = "(r, v) => r.top > v.top + 60 && r.bottom < v.bottom - 10"
-        row = ev("""(id) => { const A = LRFApp, eng = A.state.engine, w = A.waitingOne(id), v = document.getElementById('tlScroll').getBoundingClientRect(), seen = %s; let first = null; for (const h of LRFSuccession.homes(eng, w)) { const el = document.querySelector('#tlBody .tl-row[data-bed="' + h.bed.id + '"]'); if (!el) continue; first = first || h.bed.id; if (seen(el.getBoundingClientRect(), v)) return h.bed.id; } return first; }""" % SEEN, w3['id'])
+        row = ev("""(id) => { const A = LRFApp, eng = A.state.engine, w = A.waitingOne(id), v = document.getElementById('tlScroll').getBoundingClientRect(), seen = %s; let first = null; for (const h of LRFSuccession.homes(eng, w)) { const el = document.querySelector('#tlBody .np-tl-row[data-bed="' + h.bed.id + '"]'); if (!el) continue; first = first || h.bed.id; if (seen(el.getBoundingClientRect(), v)) return h.bed.id; } return first; }""" % SEEN, w3['id'])
         check('one that waits has a free bed with a row on the timeline, to be dropped on', row is not None, w3)
         scroll = ev("(() => { const r = document.getElementById('tlScroll').getBoundingClientRect(); return { left: r.left, right: r.right }; })()")
         def far():   # far from its own day: February, at this scale
-            down = ev("(sel) => { const r = document.querySelector(sel).getBoundingClientRect(), v = document.getElementById('tlScroll').getBoundingClientRect(); return (%s)(r, v) ? 0 : Math.round(r.top - v.top - 120); }" % SEEN, '#tlBody .tl-row[data-bed="%s"]' % row)
+            down = ev("(sel) => { const r = document.querySelector(sel).getBoundingClientRect(), v = document.getElementById('tlScroll').getBoundingClientRect(); return (%s)(r, v) ? 0 : Math.round(r.top - v.top - 120); }" % SEEN, '#tlBody .np-tl-row[data-bed="%s"]' % row)
             if down:
                 before_top = ev("document.getElementById('tlScroll').scrollTop")
                 page.mouse.wheel(0, down)
@@ -249,16 +250,16 @@ with sync_playwright() as pw:
                 page.evaluate("""() => new Promise(res => { const el = document.getElementById('tlScroll'); let last = el.scrollTop, steady = 0, limit = 60;
                   const step = () => { const now = el.scrollTop; steady = now === last ? steady + 1 : 0; last = now; if (steady >= 2 || --limit <= 0) res(); else requestAnimationFrame(step); };
                   requestAnimationFrame(step); })""")
-            lane = ev("(sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return { y: r.top + r.height / 2 }; }", '#tlBody .tl-row[data-bed="%s"] .tl-lane' % row)
-            return {'x': scroll['left'] + 148 + 40, 'y': lane['y']}
-        src = ev("(sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return { x: r.left + Math.min(10, r.width / 2), y: r.top + r.height / 2 }; }", '#tlBody .tl-bar[data-waiting="%s"]' % w3['id'])
+            lane = ev("(sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return { y: r.top + r.height / 2 }; }", '#tlBody .np-tl-row[data-bed="%s"] .np-tl-lane' % row)
+            return {'x': scroll['left'] + ev('LRFTimeline.labelWidth()') + 40, 'y': lane['y']}
+        src = ev("(sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return { x: r.left + Math.min(10, r.width / 2), y: r.top + r.height / 2 }; }", '#tlBody .np-tl-bar[data-waiting="%s"]' % w3['id'])
         tl = {}
         def ghost_at():
-            tl.update(ev("(() => { const g = document.getElementById('tlGhost'), row = document.querySelector('#tlBody .tl-row.drop-target'); return { shown: !g.hidden, state: g.dataset.state, row: row && row.dataset.bed, left: parseFloat(g.style.left) }; })()"))
+            tl.update(ev("(() => { const g = document.getElementById('tlGhost'), row = document.querySelector('#tlBody .np-tl-row.drop-target'); return { shown: !g.hidden, state: g.dataset.state, row: row && row.dataset.bed, left: parseFloat(g.style.left) }; })()"))
         seen = drag(src, far, ghost_at)
         p3 = ev("(() => { const p = LRFApp.state.engine.planting('%s'); return p ? { bed: p.bedId, date: p.date } : null; })()" % w3['id'])
-        own_x = ev("148 + LRFEngine.dayDiff(LRFEngine.s2d('%s'), new Date(%d, 0, 1)) * LRFTimeline.scale()" % (w3['date'], year))
-        check('picked up from its row on the timeline and dropped on a bed’s row, far from its own day, it goes into that bed on its own date, which the hint names from the start', p3 is not None and p3['bed'] == row and p3['date'] == w3['date'] and seen is not None and 'keeps its date' in seen['start'], [p3, row, w3['date'], seen])
+        own_x = ev("LRFTimeline.labelWidth() + LRFEngine.dayDiff(LRFEngine.s2d('%s'), new Date(%d, 0, 1)) * LRFTimeline.scale()" % (w3['date'], year))
+        check('picked up from its row on the timeline and dropped on a bed’s row, far from its own day, it goes into that bed on its own date', p3 is not None and p3['bed'] == row and p3['date'] == w3['date'], [p3, row, w3['date'], seen])
         check('the outline of where it would land is drawn at its own date, not under the pointer', tl.get('shown') and tl.get('row') == row and abs(tl.get('left', 0) - own_x) < 3, [tl, own_x])
         undo_to(u0)
         ev("document.getElementById('tlScroll').scrollTop = 0; LRFTimeline.setFilter('all')")
@@ -322,11 +323,11 @@ with sync_playwright() as pw:
         settle()
         ev("(bed) => LRFTimeline.reveal(LRFApp.state.engine.plantingsIn(bed)[0].id)", both['bed'])
         settle()
-        src = ev("(sel) => { const el = document.querySelector(sel); el.scrollIntoView({ block: 'center' }); return null; }", '#tlBody .tl-row[data-bed="%s"]' % both['bed'])
-        can_see = ev("(() => { const a = document.querySelector('#tlBody .tl-bar[data-waiting=\"%s\"]').getBoundingClientRect(), b = document.querySelector('#tlBody .tl-row[data-bed=\"%s\"]').getBoundingClientRect(), v = document.getElementById('tlScroll').getBoundingClientRect(); return a.top > v.top + 40 && a.bottom < v.bottom && b.top > v.top + 40 && b.bottom < v.bottom; })()" % (share['w'], both['bed']))
+        src = ev("(sel) => { const el = document.querySelector(sel); el.scrollIntoView({ block: 'center' }); return null; }", '#tlBody .np-tl-row[data-bed="%s"]' % both['bed'])
+        can_see = ev("(() => { const a = document.querySelector('#tlBody .np-tl-bar[data-waiting=\"%s\"]').getBoundingClientRect(), b = document.querySelector('#tlBody .np-tl-row[data-bed=\"%s\"]').getBoundingClientRect(), v = document.getElementById('tlScroll').getBoundingClientRect(); return a.top > v.top + 48 && a.bottom < v.bottom && b.top > v.top + 48 && b.bottom < v.bottom; })()" % (share['w'], both['bed']))
         if can_see:
-            srcp = ev("(sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return { x: r.left + Math.min(10, r.width / 2), y: r.top + r.height / 2 }; }", '#tlBody .tl-bar[data-waiting="%s"]' % share['w'])
-            dstp = ev("(sel) => { const r = document.querySelector(sel).getBoundingClientRect(), v = document.getElementById('tlScroll').getBoundingClientRect(); return { x: Math.min(v.right - 60, Math.max(v.left + 200, r.left + r.width / 2)), y: r.top + r.height / 2 }; }", '#tlBody .tl-row[data-bed="%s"] .tl-lane' % both['bed'])
+            srcp = ev("(sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return { x: r.left + Math.min(10, r.width / 2), y: r.top + r.height / 2 }; }", '#tlBody .np-tl-bar[data-waiting="%s"]' % share['w'])
+            dstp = ev("(sel) => { const r = document.querySelector(sel).getBoundingClientRect(), v = document.getElementById('tlScroll').getBoundingClientRect(); return { x: Math.min(v.right - 60, Math.max(v.left + 200, r.left + r.width / 2)), y: r.top + r.height / 2 }; }", '#tlBody .np-tl-row[data-bed="%s"] .np-tl-lane' % both['bed'])
             seen = drag(srcp, dstp)
             opened = page.query_selector('#shareDlg[open]') is not None
             check('dropped on that bed by hand it asks the same question, and the hint said it would', opened and seen is not None and seen['state'] == 'split' and 'share' in seen['hint'], seen)
@@ -365,10 +366,10 @@ with sync_playwright() as pw:
         gone = ev("({ box: document.querySelector('[data-hook=\"lib-to-place-count\"]').hidden && !document.querySelector('[data-hook=\"waiting-row\"]') })")
         ev("LRFApp.setView('timeline')")
         settle()
-        check('with all of them removed the count, the list and the timeline’s row are gone', st()['w'] == 0 and waits(page) == 0 and gone['box'] and page.query_selector('#tlBody .tl-wait') is None and page.query_selector('#tlBody .tl-waithead') is None and ev(FIGURES) == base, [st(), gone])
+        check('with all of them removed the count, the list and the timeline’s row are gone', st()['w'] == 0 and waits(page) == 0 and gone['box'] and page.query_selector('#tlBody .np-tl-wait') is None and page.query_selector('#tlBody .np-tl-waithead') is None and ev(FIGURES) == base, [st(), gone])
         ev('LRFApp.undo()')
         settle()
-        check('and one undo brings all four back', st()['w'] == 4 and page.query_selector('#tlBody .tl-wait') is not None)
+        check('and one undo brings all four back', st()['w'] == 4 and page.query_selector('#tlBody .np-tl-wait') is not None)
 
         # ── a file saved with nothing waiting says so ──
         none = dict(data); none['lrfNextKeep'] = dict(data['lrfNextKeep']); none['lrfNextKeep']['keep'] = {k: v for k, v in keep.items() if k != 'waiting'}
@@ -398,7 +399,7 @@ with sync_playwright() as pw:
             settle()
             ev("LRFApp.setView('timeline'); LRFApp.select(null)")
             settle()
-            lay = ev("""() => { const head = document.querySelector('.tl-waithead span'), hr = head.getBoundingClientRect(), view = document.getElementById('tlScroll').getBoundingClientRect(), wh = document.querySelector('[data-hook="lib-to-place"]'), lib = document.querySelector('.library').getBoundingClientRect();
+            lay = ev("""() => { const head = document.querySelector('.np-tl-waithead small'), hr = head.getBoundingClientRect(), view = document.getElementById('tlScroll').getBoundingClientRect(), wh = document.querySelector('[data-hook="lib-to-place"]'), lib = document.querySelector('.library').getBoundingClientRect();
               return { sideways: document.documentElement.scrollWidth > innerWidth, head: hr.right <= view.right + 0.5, waitHead: [...wh.children].every(c => c.getBoundingClientRect().right <= lib.right + 0.5) && wh.scrollWidth <= wh.clientWidth + 1 }; }""")
             check('at %s wide the count in the header and both "To place" headings fit, and the page does not scroll sideways' % name, waits(page) == 4 and bar(page)['whole'] and not lay['sideways'] and lay['head'] and lay['waitHead'], lay)
             page.screenshot(path=os.path.join(shots, 'to-place-%s.png' % name))

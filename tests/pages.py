@@ -118,3 +118,17 @@ def save_menu(page):
         more(page, 'more-save')
     else:
         page.click('#dataBtn')
+
+
+def on_timeline(page, sel, wait=150):
+    """On the Timeline: press a choice that stands in the menu of its head (the scale, a day to go to, the list of open ground, the
+    season strip). The menu is opened first where it is shut, and shut again after, so that nothing is left lying over the chart."""
+    key = page.locator('[data-hook="tl-menu-key"]')
+    opened = not page.locator(sel).locator('visible=true').count()
+    if opened:
+        key.click()
+    page.locator(sel).locator('visible=true').first.click(timeout=4000)
+    page.wait_for_timeout(wait)
+    if opened and key.get_attribute('aria-expanded') == 'true':
+        key.click()
+    page.wait_for_timeout(50)

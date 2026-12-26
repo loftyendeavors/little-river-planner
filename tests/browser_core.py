@@ -116,38 +116,42 @@ with sync_playwright() as pw:
     check("sizing up every space for a drag takes well under a second", perf < 600, {"ms": perf, "untimed": tries[0], "tries": tries[1:]})
 
     # timeline: the crowded kinds are summaries until opened; opened, every place has a row and every planting a bar
-    shut = js("({banks: document.querySelectorAll('.tl-row.tl-bank').length, towerRows: [...document.querySelectorAll('.tl-row[data-bed]')].filter(r => eng.isTower(eng.bedOf(r.dataset.bed))).length, strips: document.querySelectorAll('.tl-row.tl-strip').length, cropRows: document.querySelectorAll('.tl-row.tl-pool:not(.tl-strip)').length, towerGardens: new Set(S.plan.beds.filter(b => b.active !== false && eng.isTower(b)).map(b => b.gardenId)).size, pools: S.plan.beds.filter(b => b.active !== false && eng.isPool(b)).length})")
+    go(page, 'timeline')
+    page.wait_for_timeout(500)
+    shut = js("({banks: document.querySelectorAll('.np-tl-row.np-tl-bank').length, towerRows: [...document.querySelectorAll('.np-tl-row[data-bed]')].filter(r => eng.isTower(eng.bedOf(r.dataset.bed))).length, strips: document.querySelectorAll('.np-tl-row.np-tl-strip').length, cropRows: document.querySelectorAll('.np-tl-row.np-tl-pool:not(.np-tl-strip)').length, towerGardens: new Set(S.plan.beds.filter(b => b.active !== false && eng.isTower(b)).map(b => b.gardenId)).size, pools: S.plan.beds.filter(b => b.active !== false && eng.isPool(b)).length})")
     check("as it opens, the timeline shows each bank of towers as one row and live trays as one strip", shut["banks"] == shut["towerGardens"] and shut["towerRows"] == 0 and shut["strips"] == shut["pools"] and shut["cropRows"] == 0, shut)
     # open every summary: each bank, each crate crop, the trays
     for _ in range(60):
-        if not js("(() => { const el = document.querySelector('.tl-group-name[aria-expanded=\"false\"], .tl-fold[aria-expanded=\"false\"]'); if (el) el.click(); return !!el; })()"):
+        if not js("(() => { const el = document.querySelector('.np-tl-shut[aria-expanded=\"false\"], .np-tl-fold[aria-expanded=\"false\"]'); if (el) el.click(); return !!el; })()"):
             break
     page.wait_for_timeout(200)
-    tl = js("({rows: new Set([...document.querySelectorAll('.tl-row[data-bed]:not(.tl-pool)')].map(r => r.dataset.bed)).size, poolRows: document.querySelectorAll('.tl-row.tl-pool:not(.tl-strip)').length, bars: document.querySelectorAll('.tl-bar[data-planting]').length, sums: document.querySelectorAll('.tl-bar.tl-sum').length, poolBars: document.querySelectorAll('.tl-pool .tl-bar').length, trayCrops: new Set(S.plan.plantings.filter(p => eng.isPool(eng.bedOf(p.bedId))).map(p => p.cropId)).size, trayBatches: S.plan.plantings.filter(p => eng.isPool(eng.bedOf(p.bedId))).length, shown: S.plan.beds.filter(b => b.active !== false && (eng.gardenOf(b) || {}).active !== false && !eng.isPool(b)).length})")
+    tl = js("({rows: new Set([...document.querySelectorAll('.np-tl-row[data-bed]:not(.np-tl-pool)')].map(r => r.dataset.bed)).size, poolRows: document.querySelectorAll('.np-tl-row.np-tl-pool:not(.np-tl-strip)').length, bars: document.querySelectorAll('.np-tl-bar[data-planting]').length, sums: document.querySelectorAll('.np-tl-bar.np-tl-sum').length, poolBars: document.querySelectorAll('.np-tl-pool .np-tl-bar').length, trayCrops: new Set(S.plan.plantings.filter(p => eng.isPool(eng.bedOf(p.bedId))).map(p => p.cropId)).size, trayBatches: S.plan.plantings.filter(p => eng.isPool(eng.bedOf(p.bedId))).length, shown: S.plan.beds.filter(b => b.active !== false && (eng.gardenOf(b) || {}).active !== false && !eng.isPool(b)).length})")
     check("opened, the timeline has a row for every place and one for each tray crop, with every planting on it", tl["rows"] == tl["shown"] and tl["poolRows"] == tl["trayCrops"] and tl["bars"] == n0 and tl["sums"] == 0 and tl["poolBars"] == tl["trayBatches"], tl)
+    js("LRFPanels.setLibraryShut(false)")   # the crops to drag stand beside the chart once their key is pressed
+    page.wait_for_timeout(200)
     js("LRFTimeline.setScale(4)")
     page.wait_for_timeout(150)
     ppd = js("LRFTimeline.scale()")
-    js(f"""document.querySelector('.tl-row[data-bed="{free['id']}"]').scrollIntoView({{block: 'center'}})""")
+    js(f"""document.querySelector('.np-tl-row[data-bed="{free['id']}"]').scrollIntoView({{block: 'center'}})""")
     page.wait_for_timeout(150)
-    lane = js(f"""(() => {{ const row = document.querySelector('.tl-row[data-bed="{free['id']}"]'); const r = row.querySelector('.tl-lane').getBoundingClientRect(); const s = document.getElementById('tlScroll').getBoundingClientRect(); return {{left: r.left, y: r.top + r.height / 2, visibleLeft: Math.max(r.left, s.left + 150)}}; }})()""")
+    lane = js(f"""(() => {{ const row = document.querySelector('.np-tl-row[data-bed="{free['id']}"]'); const r = row.querySelector('.np-tl-lane').getBoundingClientRect(); const s = document.getElementById('tlScroll').getBoundingClientRect(); return {{left: r.left, y: r.top + r.height / 2, visibleLeft: Math.max(r.left, s.left + LRFTimeline.labelWidth() + 2)}}; }})()""")
     lib = page.locator('.lib-row[data-crop="carrot"]').first.bounding_box()
     tx = lane["visibleLeft"] + 260
     drag({"x": lib["x"] + 60, "y": lib["y"] + 12}, {"x": tx, "y": lane["y"]})
     drop = js(f"(() => {{ const p = S.plan.plantings[S.plan.plantings.length - 1]; return {{added: S.plan.plantings.length - {n0}, bedOk: p.bedId === '{free['id']}', date: p.date, expected: E.d2s(E.addDays(new Date(A.planYear(), 0, 1), Math.floor(({tx} - {lane['left']}) / {ppd})))}}; }})()")
     check("a crop dropped on a timeline row is planted on the date under the pointer", drop["added"] == 1 and drop["bedOk"] and drop["date"] == drop["expected"], drop)
-    bar = page.locator(f'.tl-row[data-bed="{free["id"]}"] .tl-bar').first.bounding_box()
+    bar = page.locator(f'.np-tl-row[data-bed="{free["id"]}"] .np-tl-bar').first.bounding_box()
     drag({"x": bar["x"] + 8, "y": bar["y"] + 8}, {"x": bar["x"] + 8 + 14 * ppd, "y": bar["y"] + 8}, steps=6)
     check("sliding its bar two weeks reschedules it", js("S.plan.plantings[S.plan.plantings.length - 1].date") == js(f"E.d2s(E.addDays(E.s2d('{drop['date']}'), 14))"))
     page.keyboard.press("Control+z")
     page.keyboard.press("Control+z")
     if tl["poolBars"]:
         # a tray batch is not dragged: it follows weekly demand
-        js("document.querySelector('.tl-row.tl-pool:not(.tl-strip)').scrollIntoView({block: 'center'})")
+        js("document.querySelector('.np-tl-row.np-tl-pool:not(.np-tl-strip)').scrollIntoView({block: 'center'})")
         page.wait_for_timeout(200)
         page.screenshot(path=str(shots / "03-timeline-trays.png"))
-        pb = page.locator('.tl-pool .tl-bar').nth(3).bounding_box()
-        pid = js("document.querySelectorAll('.tl-pool .tl-bar')[3].dataset.planting")
+        pid = js("(() => { const v = document.getElementById('tlScroll').getBoundingClientRect(); return [...document.querySelectorAll('.np-tl-pool .np-tl-bar')].find(b => { const r = b.getBoundingClientRect(); return r.left > v.left + LRFTimeline.labelWidth() && r.left < v.right - 100 && r.top > v.top + 60 && r.bottom < v.bottom; }).dataset.planting; })()")
+        pb = page.locator(f'.np-tl-pool .np-tl-bar[data-planting="{pid}"]').bounding_box()
         was = js(f"eng.planting('{pid}').date")
         seen = drag({"x": pb["x"] + 4, "y": pb["y"] + 6}, {"x": pb["x"] + 60, "y": pb["y"] + 6}, hold=lambda: js(hint), steps=6)
         check("a tray batch dragged on the timeline stays put, and says where demand is changed", js(f"eng.planting('{pid}').date") == was and seen["state"] == "blocked" and "in the Nursery view" in seen["hint"], seen)

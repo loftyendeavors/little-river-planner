@@ -36,6 +36,7 @@ PRE = ("const A = LRFApp, S = A.state, E = LRFEngine, UI = LRFUI, eng = () => S.
        "const sleep = ms => new Promise(r => setTimeout(r, ms));"
        "const hook = n => document.querySelector('[data-hook=\"' + n + '\"]'), hooks = n => [...document.querySelectorAll('[data-hook=\"' + n + '\"]')];"
        "const drawn = el => !!el && !el.hidden && el.getClientRects().length > 0 && getComputedStyle(el).display !== 'none';"
+       "const tier = z => { const k = hook('tl-menu-key'); if (k.getAttribute('aria-expanded') !== 'true') k.click(); document.querySelector('[data-tl-zoom=\"' + z + '\"]').click(); if (hook('tl-menu-key').getAttribute('aria-expanded') === 'true') hook('tl-menu-key').click(); };"
        "const hush = () => { const t = hook('toast'); if (t) t.replaceChildren(); };"
        "const said = () => { const t = hook('toast'), s = t && t.querySelector('span'), p = document.querySelector('[data-hook=cd-said] p'); return p ? p.textContent : s ? s.textContent : ''; };"   # Crop data answers on its own page
        "const offers = () => [...hooks('toast-action'), ...hooks('cd-undo'), ...hooks('cd-offer')].map(b => b.textContent);"
@@ -70,7 +71,7 @@ def run(pw):
       for (const p of S.plan.plantings) { const r = eng().calc(p); if (!r || !eng().isSoilBed(r.b) || p.done) continue;
         const res = A.preview({ plantingId: p.id }, { bedId: p.bedId, date: E.addDays(r.field, 4) }); if (res.state !== 'ok') continue;
         out.push({ id: p.id, bed: p.bedId, label: A.cropLabel(p), where: A.bedLabel(r.b), field: +r.field }); if (out.length > 40) break; }
-      A.setView('timeline'); await sleep(700); document.querySelector('[data-tl-zoom="days"]').click(); await sleep(500);
+      A.setView('timeline'); await sleep(700); tier('days'); await sleep(500);
       for (const x of out) { A.setDate(new Date(x.field)); await sleep(60); const bar = document.querySelector('#tlBody [data-hook="tl-planting"][data-planting="' + CSS.escape(x.id) + '"]'); if (!bar) continue;
         const v = sc.getBoundingClientRect(), b0 = bar.getBoundingClientRect(); sc.scrollTop += b0.top - (v.top + 160); sc.scrollLeft += b0.left - (v.left + 400); await sleep(150);
         const b = bar.getBoundingClientRect(), lane = bar.parentElement.getBoundingClientRect(), ppd = LRFTimeline.scale();
@@ -151,10 +152,10 @@ def run(pw):
     check("and what it is expected to give stands with the schedule, before the boxes", order["yieldIn"], order)
 
     # ══ 8. a click on a bare Timeline row says the date moved, with the way back ══
-    bare = js("""A.select(null); A.setView('timeline'); await sleep(500); document.querySelector('[data-tl-zoom="months"]').click(); await sleep(400);
+    bare = js("""A.select(null); A.setView('timeline'); await sleep(500); tier('months'); await sleep(400);
       A.setDate(new Date(A.planYear(), 4, 1)); await sleep(200); sc.scrollTop = 0; await sleep(150);
       const v = sc.getBoundingClientRect();
-      for (const row of document.querySelectorAll('#tlBody [data-hook="tl-space"]')) { const lane = row.querySelector('.tl-lane'); if (!lane) continue; const r = lane.getBoundingClientRect();
+      for (const row of document.querySelectorAll('#tlBody [data-hook="tl-space"]')) { const lane = row.querySelector('.np-tl-lane'); if (!lane) continue; const r = lane.getBoundingClientRect();
         if (r.top < v.top + 60 || r.bottom > v.bottom - 20) continue;
         for (let x = Math.max(r.left, v.left + 200) + 3; x < Math.min(r.right, v.right) - 20; x += 13) { const el = document.elementFromPoint(x, r.top + r.height / 2); if (el === lane) return { x: Math.round(x), y: Math.round(r.top + r.height / 2), was: +S.date }; } }
       return null;""")

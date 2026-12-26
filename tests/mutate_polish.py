@@ -17,13 +17,13 @@ mode, *terms = sys.argv[4:]
 faults = {
     "page": [
         ("the Timeline's lengths lose their tabular figures", "app.css",
-         ".tl-label small { font: 500 var(--type-11) var(--body); font-variant-numeric: tabular-nums; color: var(--muted); }", ".tl-label small { font: 500 var(--type-11) var(--body); color: var(--muted); }",
+         ".np-tl-label small { font: 500 var(--type-11) var(--body); font-variant-numeric: tabular-nums; color: var(--muted); }", ".np-tl-label small { font: 500 var(--type-11) var(--body); color: var(--muted); }",
          "1. the Timeline's lengths, months and counts"),
         ("Crop data's figures lose their tabular figures", "app.css",
          ".cd-list.typed .cd-f { font-variant-numeric: tabular-nums; }", ".cd-list.typed .cd-f { font-variant-numeric: normal; }",
          "1. Crop data is in the text typeface"),
         ("the plate is a strong tint of the crop", "app.css",
-         ".tl-bar .tl-name { background: color-mix(in srgb, var(--crop) 26%, #fff);", ".tl-bar .tl-name { background: color-mix(in srgb, var(--crop) 80%, #fff);",
+         ".np-tl-bar .np-tl-name { background: color-mix(in srgb, var(--crop) 26%, #fff);", ".np-tl-bar .np-tl-name { background: color-mix(in srgb, var(--crop) 80%, #fff);",
          "2. the name reads at 4.5:1"),
         ("the plate sits at the top of the bar", "app.css",
          "height: 12px; line-height: 12px; margin-top: 2px; text-shadow: none; }", "height: 12px; line-height: 12px; margin-top: 0px; text-shadow: none; }",

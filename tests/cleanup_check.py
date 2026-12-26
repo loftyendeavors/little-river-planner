@@ -6,7 +6,7 @@ import functools, http.server, json, os, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pages import shown
+from pages import on_timeline, shown
 SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 backup = sys.argv[3] if len(sys.argv) > 3 else None
@@ -124,7 +124,7 @@ with sync_playwright() as pw:
 
     # ── the timeline ──
     js("A.setView('timeline'); return 1;"); wait(900); look("the timeline")
-    page.click('[data-hook="openings-open"]'); wait(700); look("Openings, the list"); page.keyboard.press("Escape"); wait(300)
+    on_timeline(page, '[data-hook="openings-open"]', 700); look("Openings, the list"); page.keyboard.press("Escape"); wait(300)
 
     # ── Harvest ──
     js("A.setView('harvest'); return 1;"); wait(1100)

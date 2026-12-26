@@ -57,7 +57,7 @@ PAGE = [
  ("the list opens on every opening, those where nothing fits among them", OP, "scroll: 0, all: false };", "scroll: 0, all: true };"),
  ("the head counts every opening as one where something fits", OP, "if (here) { total++; if (any) fitting++; }", "if (here) { total++; fitting++; }"),
  ("a double-click on Plant reaches the Undo that comes under it", OP, "if (Date.now() - ans.made < SETTLE) return; ", ""),
- ("the crop chosen stays after Done", OP, "button.addEventListener('click', () => open({ cropId: '' }));", "button.addEventListener('click', () => open());"),
+ ("the crop chosen stays after Done", "js/timeline.js", "root.LRFOpenings.open({ cropId: '' });", "root.LRFOpenings.open();"),
  ("a start several crops share is wiped from the box", OP, "if (v && !c && starts.length > 1) { note.textContent = 'Several crops start so: pick one'; note.hidden = false; return; }", ""),
  ("the Forecast's link stands on any week with nothing picked, before the season too", HV, "return F.gaps(shownModel(), [row]).some(g => g.i0 <= col.i0 && col.i1 <= g.i1);", "return true;"),
  ("Undo on the row takes nothing back", OP, "answer = null; App.undo({ quiet: true }); } }, 'Undo')", "answer = null; App.emit('plan'); } }, 'Undo')"),

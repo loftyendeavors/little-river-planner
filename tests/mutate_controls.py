@@ -52,14 +52,9 @@ PAGE = [
  # the card
  ("the card's Undo is underlined text again", CD, "last.canUndo ? h('button.btn.small', { type: 'button', dataset: { hook: 'card-undo' }", "last.canUndo ? h('button.link', { type: 'button', dataset: { hook: 'card-undo' }"),
  # Days · Weeks · Months, and the pills
- ("the Timeline reads Months first again", IX, '            <button type="button" data-tl-zoom="days" data-hook="tl-by-choice" aria-pressed="false">Days</button>\n            <button type="button" data-tl-zoom="weeks" data-hook="tl-by-choice" aria-pressed="false">Weeks</button>\n            <button type="button" data-tl-zoom="months" data-hook="tl-by-choice" aria-pressed="true" title="The whole year">Months</button>\n',
-  '            <button type="button" data-tl-zoom="months" data-hook="tl-by-choice" aria-pressed="true" title="The whole year">Months</button>\n            <button type="button" data-tl-zoom="weeks" data-hook="tl-by-choice" aria-pressed="false">Weeks</button>\n            <button type="button" data-tl-zoom="days" data-hook="tl-by-choice" aria-pressed="false">Days</button>\n'),
- ("the Timeline's switch is 28 high again", CSS, ".tl-zoom .seg { flex: none; }", ".tl-zoom .seg { flex: none; } .tl-zoom .seg button { min-height: 26px; }"),
- ("the Timeline's choices are separate buttons again", IX, '<div class="seg tl-by" role="group" aria-label="Show by" data-hook="tl-by">', '<div class="tl-by" role="group" aria-label="Show by" data-hook="tl-by">'),
- ("+ no longer steps the Timeline's scale", TL, "$('tlZoomIn').addEventListener('click', () => setScale(ppd * 1.5));", "$('tlZoomIn').addEventListener('click', () => setScale(ppd * 1.25));"),
- ("the Timeline's growing spaces are not pills", TL, "host.append(h('button.chip', { type: 'button', dataset: { tlFilter: id, hook: 'tl-filter' }", "host.append(h('button', { type: 'button', dataset: { tlFilter: id, hook: 'tl-filter' }"),
- ("the Timeline's pills are 28 high", CSS, ".tl-filters .chip { white-space: nowrap; }", ".tl-filters .chip { white-space: nowrap; min-height: 28px; }"),
- ("Towers shows every kind of space", TL, "onclick: () => setFilter(id) }", "onclick: () => setFilter('all') }"),
+ ("the Timeline reads Months first again", TL, "const el = P.segment('Show by', TIERS,", "const el = P.segment('Show by', [...TIERS].reverse(),"),
+ ("+ no longer steps the Timeline's scale", TL, "'Zoom in', 1.5)", "'Zoom in', 1.25)"),
+ ("Towers shows every kind of space", TL, "list, filterNow(), setFilter)", "list, filterNow(), () => setFilter('all'))"),
  # Nursery › Set-up
  ("the Nursery's ticks say nothing of what they come to", BN, "      h('span', h('b', label), h('small', does)));", "      h('span', h('b', label)));"),
  ("the trays' tick sets the opposite", BN, "on => App.setOwn('trays', on ? null : 'variety',", "on => App.setOwn('trays', on ? 'variety' : null,"),
