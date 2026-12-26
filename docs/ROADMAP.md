@@ -104,14 +104,14 @@ Every kept page has one issue a builder can work from. The drawings are on the b
 | 1 | **#1302** | The shared parts: the top bar with six words, letters, keys, colors, corners. Claude | nothing | Yes: on `main` by **January 11**, or it waits until he is back |
 | 1a | #1393 | The first touch after a rest answers at once, on every page. The shared parts' chat | #1302's first pull request | Yes, a small mend |
 | 2 | **#1389 to #1392** | The Map, in four steps: the farm, a garden opened, planting (it takes today's Map's place), the phone. Claude | #1302, #1388 (no screen, Antigravity); step 3 also #1387 (the same) | Only if it is on `main` by January 11 |
-| 3 | **#1372** | Changing the temperature a vent opens at moves the roof with it. No screen. Antigravity | nothing | No |
+| 3 | **#1372** | Changing the temperature a vent opens at moves the roof with it. No screen. Claude, since December 25 | his answer: do limits he set himself move too? | No |
 | 4 | **#1373** | What comes on when: the trial page. Antigravity | #1302, #1372 | The page is for his judging; the houses need it from March 15 |
 
 **Then, once he has seen #1373 built, in this order.** Until then they carry no lane label, and nobody takes one.
 
 | Issue | Page | Waits on, besides #1302 | Before January 18? |
 |---|---|---|---|
-| **#1301**, part 1 | Nursery, This week: he sows with it on January 18 | nothing | **Yes,** by January 11 or after his return |
+| **#1301**, part 1 | Nursery, This week: he sows with it on January 18. Being built by Claude since December 25; it does not wait for #1373 | nothing | **Yes,** by January 11 or after his return |
 | **#1310**, sheet 1 | The printed nursery sheet | not even #1302 | **Yes,** by January 11; else today's report stays |
 | #1281 | Forecast, To sell first | #1374 | A gain, not a need: the first "sow by" is in May |
 | #1306, step 1 | A house's own page (April 2) | nothing | No |
