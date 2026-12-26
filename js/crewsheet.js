@@ -253,7 +253,7 @@
   const printBench = () => print(benchSheet(App.state.date), false);
 
   function init() {
-    // beside Year, with the map's date: the sheet is for the day the map shows (shown with the Map only, as Year is)
+    // beside Year on today's Map, with its date (shown with it only, as Year is). On the Map built again the sheet is asked for in Find, beside Print
     const btn = h('button.tool-btn.crew-print', { type: 'button', id: 'crewPrintMap', dataset: { hook: 'crew-print-map' }, title: 'A sheet for the crew: the farm, the beds with work on the map’s day, and what to do in each' }, 'Print for the crew');
     btn.addEventListener('click', printMap);
     const year = $('mapYearBtn');

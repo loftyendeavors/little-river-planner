@@ -5,17 +5,17 @@
  *   const studio = new LRFMapPaint.Studio();
  *   await studio.open(colors)                     starts the painter's thread. Where there can be none it paints here, between frames
  *   studio.photos(Map of key => Blob)             the pictures it may need; those it has are not sent again
- *   studio.ask(place, job, urgency, done)         one job for a place at a time: a newer wish takes the older one's place in the line.
+ *   studio.ask(place, job, urgency, done)         job.what: 'garden' (from the whole farm, if not said), 'opened', 'cast' or 'yearRows' (js/mapopen.js). One job for a place at a time: a newer wish takes the older one's place in the line.
  *                                                 done(picture, box, pieces): a canvas or bitmap, where it lies in the Map's units, and, with
  *                                                 job.run, every changed bed as it was and as it is
- *   studio.drop(place), studio.idle(), studio.apart    apart: is there a thread of its own?
+ *   studio.hurry(place, job, urgency), studio.drop(place), studio.idle(), studio.apart    apart: is there a thread of its own?
  *
  * The thread starts from the text of the two functions that draw (LRFMapDraw.make and `make` here), never from a file of its own, so it
  * is the same on the site and in the one-file copy, which has no second file to load.
  */
 (function (root) {
   'use strict';
-  function make(draw) {
+  function make(draw, open) {
     'use strict';
     const MARGIN = 30, LARGEST = 4096;
     // drawn by the processor, not the graphics card: the card then has only finished pictures to show, and never waits for a shadow while the Map moves
@@ -48,7 +48,7 @@
       }
       return { c, box, pieces };
     }
-    return { garden };
+    return { garden, ...open };
   }
 
   /** What the painter's thread does with what it is sent. It runs there, never here. */
@@ -72,8 +72,8 @@
         postMessage({ said: 'photos', n });
       },
       paint({ job }) {
-        const { c, box, pieces } = paint.garden(job), picture = c.transferToImageBitmap(), small = pieces && pieces.map(p => ({ ...p, c: p.c.transferToImageBitmap() }));
-        postMessage({ said: 'picture', picture, box, pieces: small }, [picture, ...(small || []).map(p => p.c)]);
+        const { c, box, pieces } = paint[job.what || 'garden'](job), picture = c && c.transferToImageBitmap(), small = pieces && pieces.map(p => ({ ...p, c: p.c.transferToImageBitmap() }));
+        postMessage({ said: 'picture', picture, box, pieces: small }, [...(picture ? [picture] : []), ...(small || []).map(p => p.c)]);
       }
     };
     self.onmessage = async e => {
@@ -115,7 +115,7 @@
       const Draw = root.LRFMapDraw;
       Draw.wear(colors);
       Draw.photos(key => this.here[key]);
-      this.paint = make(Draw);
+      this.paint = make(Draw, root.LRFMapOpen.make(Draw));
       const started = this.start(colors).catch(error => {
         this.why = String(error.message || error);
       });
@@ -123,7 +123,7 @@
     }
     /** The thread. One that comes late (a slow line, the first time) is taken up when it is there; till then the page paints. */
     async start(colors) {
-      const source = `const draw = (${root.LRFMapDraw.make})(), paint = (${make})(draw);\n(${thread})(draw, paint);`;
+      const source = `const draw = (${root.LRFMapDraw.make})(), paint = (${make})(draw, (${root.LRFMapOpen.make})(draw));\n(${thread})(draw, paint);`;
       const worker = new Worker(URL.createObjectURL(new Blob([source], { type: 'text/javascript' })));
       await new Promise((ready, no) => {
         worker.onerror = e => no(new Error(e.message || 'no painter'));
@@ -154,6 +154,12 @@
       await this.coming;
       return list.length > 0;
     }
+    /** The page keeps the pictures too, for paper, which is drawn here. */
+    async keep() {
+      if (!this.apart) return;
+      const list = [...this.has].filter(([key]) => !(key in this.here));
+      await this.take(list);
+    }
     async take(list) {
       await Promise.all(list.map(async ([key, blob]) => {
         this.here[key] = await createImageBitmap(blob).catch(() => null);
@@ -168,6 +174,13 @@
     drop(place) {
       this.jobs.delete(place);
     }
+    /** A job already asked for is wanted sooner. False: it is not there any more, another took its place. */
+    hurry(place, job, urgency) {
+      const waiting = this.jobs.get(place);
+      if (!waiting || waiting.job !== job) return this.busy && this.doing === job;
+      waiting.urgency = Math.min(waiting.urgency, urgency);
+      return true;
+    }
     idle() {
       return !this.busy && !this.jobs.size;
     }
@@ -177,14 +190,15 @@
       this.jobs.delete(place);
       this.busy = true;
       this.done = first.done;
+      this.doing = first.job;
       if (this.apart) {
         this.worker.postMessage({ take: 'paint', job: first.job });
         return;
       }
       const rest = root.requestIdleCallback || (act => root.setTimeout(act, 8));
       rest(() => {
-        const { c, box, pieces } = this.paint.garden(first.job), flat = p => (p.transferToImageBitmap ? p.transferToImageBitmap() : p);
-        this.hears({ said: 'picture', picture: flat(c), box, pieces: pieces && pieces.map(p => ({ ...p, c: flat(p.c) })) });
+        const { c, box, pieces } = this.paint[first.job.what || 'garden'](first.job), flat = p => (p.transferToImageBitmap ? p.transferToImageBitmap() : p);
+        this.hears({ said: 'picture', picture: c && flat(c), box, pieces: pieces && pieces.map(p => ({ ...p, c: flat(p.c) })) });
       }, { timeout: 200 });
     }
     hears(m) {

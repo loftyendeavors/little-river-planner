@@ -14,11 +14,16 @@
  *   view.fly(to), view.zoomBy(step, x, y), view.home()        to: { s: pixels to one of the Map's units, x, y: what stands in the middle }
  *   view.place(id)                    a bed's box on the screen, on the whole pixels it is drawn on
  *   view.near()                       is the camera closer than the whole farm?
- * tell: { day, mark, stop, rest, hand, point, far }, each called as its name says.
+ *   view.setFront(day => front)       some beds come forward, the others step back (js/mapsay.js, inFront); null: none
+ *   view.placesOf(garden)             where each of a garden's beds lies on the screen, its card under 'card'
+ *   view.nearest(at, things, box, most)   the thing nearest to a place on the ground, no more than `most` pixels off
+ *   view.away(on)                     the farm goes from sight while a garden stands open
+ *   view.show(host, picture, box, fade), view.unrollIn(host, picture, box, upright)   a finished picture into any place, over the last one
+ * tell: { day, mark, stop, rest, hand, point, far, press }, each called as its name says.
  */
 (function (root) {
   'use strict';
-  const { Spring, LEN, still, later, drop, clock, clamp } = root.LRFSpring;
+  const { Spring, LEN, still, later, drop, clock, clamp, round3 } = root.LRFSpring;
   const h = root.LRFUI.h, Draw = root.LRFMapDraw;
   const EASE = 'cubic-bezier(.45,.05,.15,1)';
 
@@ -42,27 +47,27 @@
       this.name = name;
       this.most = most;
       this.free = [];
-      this.going = new WeakSet();
+      this.lent = new WeakMap();   // a mark for each use of a canvas: what ends late gives back only its own use
     }
     take() {
       const c = this.free.pop() || document.createElement('canvas');
+      this.lent.set(c, {});
       quiet(c);
       c.className = this.name;
       c.style.cssText = '';
       return c;
     }
     give(c) {
+      if (this.free.includes(c)) return;
+      this.lent.delete(c);
       c.remove();
       quiet(c);
       if (this.free.length < this.most) this.free.push(c);
     }
-    /** Give it back when something has ended. Asked twice for the same one, it still comes back once: two places never hold one canvas. */
+    /** Give it back when something has ended. Asked twice, or given back in the meantime, it still comes back once: two places never hold one canvas. */
     giveAfter(c, ended) {
-      if (this.going.has(c)) return;
-      this.going.add(c);
-      const end = () => {
-        this.going.delete(c);
-        this.give(c);
+      const use = this.lent.get(c), end = () => {
+        if (use && this.lent.get(c) === use) this.give(c);
       };
       ended.then(end, end);
     }
@@ -82,12 +87,28 @@
           corner.append(c);
         }
         await new Promise(done => root.setTimeout(done, 60));
-        for (const c of few) this.give(c);
+        for (const c of few) this.give(c);   // new ones: never lent before
       }
       corner.remove();
     }
   }
   const NEAR = new Pool('np-pic', 24), SMALL = new Pool('np-pic', 170);
+
+  /** An element with pictures in it goes, and its canvases go back to where they came from. */
+  function clearOut(el) {
+    for (const c of el.matches('canvas') ? [el] : el.querySelectorAll('canvas.np-pic')) NEAR.give(c);
+    el.remove();
+  }
+
+  function clearAfter(list, ended) {
+    for (const el of list) {
+      if (el.matches('canvas')) NEAR.giveAfter(el, ended);
+      else {
+        const end = () => (el.isConnected ? clearOut(el) : null);
+        ended.then(end, end);
+      }
+    }
+  }
 
   /** A place that always shows one picture, with a second canvas under it for the next. The next fades in over it, or runs along the beds. */
   class Pair {
@@ -165,11 +186,12 @@
 
   class View {
     constructor(host, { studio, foot, tell }) {
-      Object.assign(this, { host, studio, foot, tell, day: 0, ask: 'name', gardens: new Map(), names: new Map(), speed: { z: 0, x: 0, y: 0 }, mode: '', cam: { x: 0, y: 0, z: 0 } });
+      Object.assign(this, { host, studio, foot, tell, day: 0, ask: 'name', front: null, gardens: new Map(), names: new Map(), speed: { z: 0, x: 0, y: 0 }, mode: '', cam: { x: 0, y: 0, z: 0 } });
       this.gds = h('div.np-gardens');
       this.world = h('div.np-world', this.gds);
       this.labels = h('div.np-names', { 'aria-hidden': 'true' });
       host.append(this.world, this.labels);
+      this.sight = new Spring({ o: 1 }, [[this.gds, v => ({ opacity: String(round3(clamp(1 - (1 - v.o) * 1.15))) })], [this.labels, v => ({ opacity: String(round3(clamp(v.o))) })]]);
       this.size();
       this.hands();
     }
@@ -252,6 +274,23 @@
     place(id) {
       const q = this.lay.bed(id).q, s = this.s, D = this.dpr, K = s * D, f = Math.round, X = f((this.w / 2 - this.cam.x * s) * D), Y = f((this.h / 2 - this.cam.y * s) * D), x = f(q[0] * K), y = f(q[1] * K), level = q[2] > q[3];
       return [(X + x) / D, (Y + y) / D, (level ? f((q[0] + q[2]) * K) - x : f(q[2] * K)) / D, (level ? f(q[3] * K) : f((q[1] + q[3]) * K) - y) / D];
+    }
+    /** Where every bed of a garden lies on the screen now, and its card: where an opened garden comes from and goes back to. */
+    placesOf(g) {
+      const out = new Map([['card', this.screen(g.sheet)]]);
+      if (g.kind === 'crates') {
+        const { spec } = this.say.garden(g, this.day, this.ask), s = this.s, x = this.w / 2 - this.cam.x * s, y = this.h / 2 - this.cam.y * s;
+        for (const [id, q] of Draw.crateBoxes(spec, { S: s, dpr: this.dpr })) out.set(id, [q[0] + x, q[1] + y, q[2], q[3]]);
+      } else for (const b of g.beds) out.set(b.id, this.place(b.id));
+      return out;
+    }
+    nearest([x, y], things, box, most) {
+      const far = q => Math.hypot(Math.max(q[0] - x, 0, x - q[0] - q[2]), Math.max(q[1] - y, 0, y - q[1] - q[3]));
+      const [first] = things.map(t => [far(box(t)), t]).sort((a, b) => a[0] - b[0]);
+      return first && first[0] * this.s <= most ? first[1] : null;
+    }
+    away(on) {
+      this.sight.go({ o: on ? 0 : 1 }, { d: 0.38 });
     }
     near() {
       return !!this.goal && this.goal.s > this.home().s * 1.06;
@@ -388,6 +427,12 @@
       }
       v.z = speed;
     }
+    /** It stops where it is. */
+    halt() {
+      this.mode = '';
+      this.holding = false;
+      this.landed();
+    }
     landed() {
       this.speed = { z: 0, x: 0, y: 0 };
       this.goal = { s: this.s, x: this.cam.x, y: this.cam.y };
@@ -488,6 +533,7 @@
         const was = this.holding, late = still() || p.timeStamp - t > 90;
         this.holding = false;
         delete el.dataset.held;
+        if (!enough(p) && p.type === 'pointerup' && !p.button) this.tell.press(at(p));
         if (!enough(p) || !was) return;
         this.glide = late ? [0, 0] : speed.map(v => clamp(v, -3200, 3200));
         this.zoomTo = clamp(this.cam.z, Math.log(this.least()), Math.log(this.most));
@@ -504,8 +550,16 @@
       c.style.cssText = `width:${w}px;height:${tall}px;z-index:1;transform:translate3d(${box[0]}px,${box[1]}px,0) scale(${box[2] / w},${box[3] / tall})`;
       host.append(c);
       const ended = still() || !fade ? Promise.resolve() : c.animate([{ opacity: 0 }, { opacity: 1 }], { duration: fade * 1000, easing: 'ease-out' }).finished;
-      for (const e of old) NEAR.giveAfter(e, ended);
+      clearAfter(old, ended);
       return c;
+    }
+    /** The same, and the new one runs along the beds from their photos to their feet. */
+    unrollIn(host, picture, box, upright) {
+      const old = [...host.children], c = hold(NEAR.take(), picture), inner = h('div', c), outer = h('div.np-window', inner);
+      c.style.cssText = `width:${picture.width}px;height:${picture.height}px;transform:scale(${box[2] / picture.width},${box[3] / picture.height})`;
+      outer.style.cssText = `width:${box[2]}px;height:${box[3]}px;z-index:1;transform:translate3d(${box[0]}px,${box[1]}px,0)`;
+      host.append(outer);
+      clearAfter(old, slide(outer, inner, box, upright, 0).finished);
     }
     /**
      * Another question: every garden's answer is made first, then all of them come together. The new word and its green run along each bed from the
@@ -531,7 +585,7 @@
     }
     /** Which beds change between two days, and how. A leap over so many days that most of the farm changes is one soft change instead. */
     changed(from, to) {
-      if (!this.studio.apart || still() || !from || from.day === to.day || from.ask !== this.ask) return new Map();
+      if (!this.studio.apart || still() || !from || from.day === to.day || from.ask !== this.ask || from.front || to.front) return new Map();
       const out = new Map();
       for (const [id, [now, what]] of to.marks) {
         const [was, before] = from.marks.get(id) || [0, ''];
@@ -539,13 +593,18 @@
       }
       return out.size > 40 ? new Map() : out;
     }
+    setFront(of) {
+      this.frontOf = of;
+      this.refresh();
+    }
     refresh() {
       if (!this.lay || !this.lay.gardens.length) return;
+      this.front = this.frontOf ? this.frontOf(this.day) : null;
       const home = this.home(), to = this.goal, near = to.s > home.s * 1.2, w = this.w / 2 / to.s, tall = this.h / 2 / to.s, sweep = this.sweep;
-      const today = { day: this.day, ask: this.ask, marks: this.before && this.before.day === this.day ? this.before.marks : this.say.marks(this.day) }, change = this.changed(this.before, today);
+      const today = { day: this.day, ask: this.ask, front: !!this.front, marks: this.before && this.before.day === this.day ? this.before.marks : this.say.marks(this.day) }, change = this.changed(this.before, today);
       this.before = today;
       for (const [id, G] of this.gardens) {
-        const g = G.g, q = g.sheet, seen = q[0] < to.x + w && q[0] + q[2] > to.x - w && q[1] < to.y + tall && q[1] + q[3] > to.y - tall, { spec, key } = this.say.garden(g, this.day, this.ask);
+        const g = G.g, q = g.sheet, seen = q[0] < to.x + w && q[0] + q[2] > to.x - w && q[1] < to.y + tall && q[1] + q[3] > to.y - tall, { spec, key } = this.say.garden(g, this.day, this.ask, this.front);
         const upright = g.kind !== 'crates' && !(g.beds[0] || {}).level, roll = (box, come, plain) => {
           if (!sweep || sweep.done) {
             plain();
@@ -631,7 +690,7 @@
     ready() {
       const s = this.home().s;
       for (const [id, G] of this.gardens) this.studio.ask(`ready ${id}`, { spec: G.spec, S: s, dpr: this.dpr }, 8, (picture, box) => G.pair.warm(picture, box));
-      return SMALL.ready(120);
+      return SMALL.ready(120).then(() => NEAR.ready(10));
     }
     /** A garden's name, always over it, and its count where there is room before the next name on its line. */
     name(s) {
@@ -644,7 +703,7 @@
         const words = n.g.name.split(' ');
         let text = [n.g.name, `${words[0]} ${words[words.length - 1]}`, words[0]].find(t => t.length > 3 && size(t) <= edge) || n.g.name;
         while (text.length > 2 && size(text) > edge) text = `${text.replace(/…$/, '').slice(0, -1).trim()}…`;
-        const count = this.say.name(n.g, this.day, this.ask).find(t => size(text) + 7 + Draw.width(t, 15, 400) <= edge) || '', key = `${text}|${count}`;
+        const count = this.say.name(n.g, this.day, this.front ? 'name' : this.ask).find(t => size(text) + 7 + Draw.width(t, 15, 400) <= edge) || '', key = `${text}|${count}`;
         if (n.key === key) continue;
         any = true;
         Object.assign(n, { key, text, w: size(text) + (count ? 7 + Draw.width(count, 15, 400) : 0) });
@@ -701,5 +760,5 @@
       this.refresh();
     }
   }
-  root.LRFMapView = { View };
+  root.LRFMapView = { View, SMALL, hold, clearOut };
 })(window);

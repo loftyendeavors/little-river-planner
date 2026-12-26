@@ -15,7 +15,7 @@
 (function (root) {
   'use strict';
   /** Seconds. The hand is answered in press and bed; light needs a little longer, so that it is seen to travel; a garden opens in garden. */
-  const LEN = { press: 0.1, bed: 0.2, light: 0.24, small: 0.36, page: 0.5, garden: 0.62, grow: 0.62, far: 0.7 };
+  const LEN = { press: 0.1, bed: 0.2, light: 0.24, small: 0.36, dusk: 0.42, page: 0.5, garden: 0.62, grow: 0.62, far: 0.7 };
   /** How many springs in a row, and the pace at which each kind has all but arrived. */
   const PACE = { 2: 6.638, 3: 8.406, 4: 10.045 };
   const FACTORIAL = [1, 1, 2, 6], BINOMIAL = [[1], [1, 1], [1, 2, 1], [1, 3, 3, 1]];
@@ -26,6 +26,7 @@
   const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
   const smooth = v => clamp(v) * clamp(v) * (3 - 2 * clamp(v));
   const round3 = v => Math.round(v * 1000) / 1000 || 0;
+  const lerp = (a, b, t) => a + (b - a) * t;
   const round5 = v => Math.round(v * 1e5) / 1e5 || 0;
   const move = (x, y, scale) => `translate(${round3(x)}px,${round3(y)}px)${scale == null ? '' : ` scale(${round5(scale)})`}`;
   const clock = () => performance.now();
@@ -63,11 +64,12 @@
       this.draws = parts.filter(p => typeof p === 'function');
       this.playing = [];
       this.run = false;
+      this.wait = 0;
       this.show(this.v);
     }
     time() {
       const a = this.playing[0];
-      return Math.max(0, a ? (a.currentTime || 0) / 1000 : (clock() - this.t0) / 1000);
+      return Math.max(0, (a ? a.currentTime || 0 : clock() - this.t0) / 1000 - this.wait);
     }
     /** Value, speed, change of speed and its change, of one number, t seconds after the start. */
     motion(name, t) {
@@ -113,7 +115,10 @@
       Object.assign(this.v, v);
       this.show(this.v);
     }
-    /** o.d: how long, in seconds; o.each: its own length for one of the numbers; o.springs: how many in a row (2 answers sooner than 3). */
+    /**
+     * o.d: how long, in seconds; o.each: its own length for one of the numbers; o.springs: how many in a row (2 answers sooner than 3);
+     * o.wait: seconds before it starts; o.near: a share of what can be seen, for a thing whose last hundredth of a pixel shows.
+     */
     go(to, o = {}) {
       const n = o.springs || 3, start = {}, old = this.playing;
       for (const name in this.v) {
@@ -150,16 +155,17 @@
         if (o.done) o.done();
         return this;
       }
-      this.N = this.length();
+      this.N = this.length(o.near || 1);
+      this.wait = o.wait || 0;
       this.run = true;
       this.t0 = clock();
       if (this.parts.length) {
         const places = [];
         for (let i = 0; i < this.N; i++) places.push(this.at(i / 60));
         places.push(this.v);
-        this.playing = this.parts.map(([el, style]) => el.animate(frames(places, style), { duration: this.N / 60 * 1000, fill: 'backwards', easing: 'linear' }));
+        this.playing = this.parts.map(([el, style]) => el.animate(frames(places, style), { duration: this.N / 60 * 1000, delay: this.wait * 1000, fill: 'backwards', easing: 'linear' }));
         // turned round in the middle: the picture on the screen is already this one, so it goes on with the next, or it would stand still for a frame
-        if (old.length) for (const a of this.playing) a.currentTime = 1000 / 60;
+        if (old.length && !this.wait) for (const a of this.playing) a.currentTime = 1000 / 60;
         this.show(this.v);
         this.playing[0].finished.then(arrive, () => {});
       }
@@ -171,10 +177,10 @@
       return this;
     }
     /** How many sixtieths of a second until every number has arrived and stands. */
-    length() {
+    length(near) {
       let n = 6;
       const there = name => {
-        const [place, speed] = this.motion(name, n / 60), small = unseen(name);
+        const [place, speed] = this.motion(name, n / 60), small = unseen(name) * near;
         return Math.abs(place - this.v[name]) < small && Math.abs(speed) < small * 40;
       };
       while (n < 200 && !Object.keys(this.v).every(there)) n++;
@@ -194,5 +200,5 @@
     }
   }
 
-  root.LRFSpring = { Spring, LEN, still, later, drop, clock, clamp, smooth, round3, move };
+  root.LRFSpring = { Spring, LEN, still, later, drop, clock, clamp, smooth, lerp, round3, round5, move };
 })(window);

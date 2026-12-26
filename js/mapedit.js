@@ -421,7 +421,7 @@
   // ── on and off ──
   function open(focus = {}) {
     const view = App.state.view;
-    if (view !== 'map') App.setView('map');
+    if (view !== 'map') App.setView('map', true);
     if (!S.on) {
       if (App.endMixing) App.endMixing();   // a bed that was being mixed is done with when the layout opens
       S.on = true;
@@ -470,6 +470,7 @@
     if (!planting && !bedId && M.spaces().length && (!M.isFitted() || (addedGarden && !M.allInView()))) {
       M.fit();
     }
+    if (backView === 'newmap') App.setView(backView);
     if (planting && eng().planting(planting)) {
       if (backView && backView !== App.state.view) App.setView(backView);
       App.select({ type: 'planting', id: planting });

@@ -19,7 +19,7 @@
   'use strict';
   const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine;
   const { h, clear, add, day, num, span } = UI;
-  const KEY = 'lrf.tryCard', SAID_FOR = 8000, VIEWS = ['map', 'timeline'];
+  const KEY = 'lrf.tryCard', SAID_FOR = 8000, VIEWS = ['map', 'newmap', 'timeline'];
   // an answer that asks for a decision (more than one button) stands on the card at least as long as the page's toast would hold it
   const sayFor = s => (s && s.actions.length > 1 ? Math.max(SAID_FOR, UI.toastFor(s.actions.length)) : SAID_FOR);
   const NARROW = root.matchMedia('(max-width: 700px)');
@@ -111,7 +111,7 @@
     if (fullHeight()) place();   // the card takes its height back
   }
   function placeSaid() {
-    if (!saidEl || saidEl.hidden || !card || !card.isConnected || card.classList.contains('leaving')) return;
+    if (!saidEl || saidEl.hidden || !card || !card.isConnected || card.classList.contains('leaving') || own()) return;
     const stage = card.parentElement;
     const view = document.getElementById(App.state.view === 'map' ? 'mapView' : 'timelineView');
     if (!stage || !view) return;
@@ -797,7 +797,7 @@
     revealPicked();
   }
 
-  const takesAdd = bed => App.state.view === 'map' && eng().isSoilBed(bed) && bed.active !== false && eng().gardenOf(bed)?.active !== false && !App.windowState() && !root.LRFMapEdit?.on();
+  const takesAdd = bed => App.onMap() && eng().isSoilBed(bed) && bed.active !== false && eng().gardenOf(bed)?.active !== false && !App.windowState() && !root.LRFMapEdit?.on();
   const canAddToBed = bed => App.state.sel?.type === 'bed' && App.state.sel.id === bed?.id && takesAdd(bed);
 
   // Use the Library's placement rules for the entire time the crop holds the ground. This form only offers
@@ -1118,8 +1118,16 @@
   }
 
   // ── drawing the card ──
+  /** On the Map built again (#1390) the card stands in the Map's own drawer, under "All details": the drawer places it. */
+  const own = () => App.state.view === 'newmap';
+  const stageNow = () => (own() ? root.LRFMapPage.details() : document.querySelector('.stage'));
   function place() {
     if (!card) return;
+    if (own()) {
+      card.style.top = card.style.maxHeight = '';
+      if (saidEl) saidEl.style.top = '';
+      return;
+    }
     const stage = card.parentElement, view = document.getElementById(App.state.view === 'map' ? 'mapView' : 'timelineView');
     const tools = view && view.querySelector(App.state.view === 'map' ? '.map-tools' : '.tl-tools');
     if (!stage || !view) return;
@@ -1171,7 +1179,7 @@
   }
   function draw() {
     const standingNow = sync(), Edit = root.LRFMapEdit, layout = standingNow && Edit && Edit.on();
-    const what = !standingNow ? null : layout ? (Edit.boxes() ? { kind: 'layout' } : null) : held();
+    const what = !standingNow || !stageNow() ? null : layout ? (Edit.boxes() ? { kind: 'layout' } : null) : held();
     if (bedAdd && (what?.kind !== 'bed' || what.bed.id !== bedAdd.bedId || !canAddToBed(what.bed))) bedAdd = null;
     homeLayout(what && what.kind);
     if (layout) { if (!what) { if (card) { leave(card); card = null; } hideSaid(); shown = ''; closeCardPops(); return; } }
@@ -1187,7 +1195,11 @@
     }
     const parts = what ? partsOf(what) : null;
     if (!parts) { if (card) { leave(card); card = null; } hideSaid(); shown = ''; closeCardPops(); return; }
-    const stage = document.querySelector('.stage');
+    const stage = stageNow();
+    if (card && card.parentElement !== stage) {   // it stood on another page, or in a drawer that has another card now
+      card.remove();
+      card = null;
+    }
     if (!card) card = freshCard(stage);
     const controls = () => [...card.querySelectorAll('button, input, select')];
     const keep = card.scrollTop, focus = document.activeElement && card.contains(document.activeElement) ? controls().indexOf(document.activeElement) : -1;
@@ -1214,7 +1226,7 @@
     revealing = requestAnimationFrame(() => {
       revealing = 0;
       const sel = App.state.sel, p = sel && sel.type === 'planting' ? eng().planting(sel.id) : null, id = sel && sel.type === 'bed' ? sel.id : p && p.bedId;
-      if (id && card && App.state.view === 'map') root.LRFMap.revealBed(id, p && p.id);
+      if (id && card && App.onMap()) root.LRFMap.revealBed(id, p && p.id);
     });
   }
 
@@ -1301,6 +1313,13 @@
     if (!t || !t.closest) return;
     const bar = t.closest('#tlBody .tl-bar[data-planting]'), fill = t.closest('#mapBeds [data-planting]'), bedEl = t.closest('#map [data-bed]'), row = t.closest('#tlBody .tl-row[data-bed]');
     const pid = (bar && bar.dataset.planting) || (fill && fill.dataset.planting), bedId = !pid && ((bedEl && bedEl.dataset.bed) || (row && !t.closest('.tl-bar') && row.dataset.bed));
+    const at = own() ? root.LRFMapPage.under(e.clientX, e.clientY) : null;
+    if (at) {   // its menu, where it is: the bed's garden stays closed
+      const one = at.planting && eng().planting(at.planting);
+      e.preventDefault();
+      openMenu(one ? plantingMenu(one) : bedMenu(eng().bedOf(at.bed)), null, { x: e.clientX, y: e.clientY });
+      return;
+    }
     const p = pid ? eng().planting(pid) : null, bed = bedId ? eng().bedOf(bedId) : null;
     if (!p && !bed) return;
     e.preventDefault();
@@ -1511,6 +1530,6 @@
   }
 
   root.LRFCard = { init, tick, on: () => on, docked: () => !!card && docked(), turn, standing, bedSeasonOn, renderBedSeason: bedSeason, backToBed, openBedFromMap, keepBedFocus, openRow, removeOpenRow, menu: (spec, anchor) => openMenu(spec, anchor),
-    walk, walking: () => walking, ringed, keyFigure, layout: layoutChanged, pickDay };
+    walk, walking: () => walking, redraw: draw, ringed, keyFigure, layout: layoutChanged, pickDay };
   init();
 })(window);
