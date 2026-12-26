@@ -2,7 +2,8 @@
 day for day; every tray stands once with every variety's rows counted as Tasks counts them; its key records each sowing on it, as one step
 with Undo, and never the next tray on a double press; a row pressed records down to the end of that variety; late work is answered on the
 row; a week off is asked first; the week is the same on both pages, and stays through a plan brought in by sync; a tray has one number
-wherever it is said; on a phone the same; the sowing report holds every tray once on letter sheets, none overflowing, each with its number.
+wherever it is said; on a phone the same; the printed sheet (js/nurserysheet.js) says in both its forms the trays, rows and seeds the list says, live trays counted, and no
+page of it is cut.
 usage: python3 -I traymap_check.py <app-dir>          WIDTH=1280 (default) or a wider one
 """
 import datetime
@@ -109,7 +110,7 @@ with sync_playwright() as p:
     ready = page.text_content('[data-hook="nursery-panel"]')
     check("what to get ready says trays, mix and seed", all(w in ready for w in ("Get ready", "tray", "of mix", "Seeds")), ready[:200])
     page.click("#nuReady")
-    # one number for a tray wherever it is said: the row's words, its picture, the tray map and the report
+    # one number for a tray wherever it is said: the row's words, its picture, and the tray map
     said = page.evaluate('''() => { const norm = t => t.toLowerCase().replace(/^.*?((?:tray|sheet) \\d+).*$/, '$1'), out = [];
       const days = LRFTrayMap.days(LRFSowView.figures().list), shared = LRFSowView.figures().list.filter(l => l.group && l.groupLines.length > 1 && l.rowsTo <= l.group.tray.rows * (Math.floor(l.rowsFrom / l.group.tray.rows) + 1));
       for (const l of shared) { const at = LRFTrayMap.dayTrays(LRFSowView.figures().list.filter(x => LRFTrayMap.inTrays(x) && x.date === l.date)).trays.find(t => t.parts.some(p => p.key === l.key));
@@ -125,35 +126,82 @@ with sync_playwright() as p:
     check("the key of a tray a week or more off records nothing and asks first, as on Tasks", page.evaluate("JSON.stringify(LRFApp.state.plan.plantings.map(p => p.done || null))") == before and page.is_visible('[data-hook="tasks-ahead-ask"]'))
     page.click('[data-hook="tasks-ahead-no"]')
 
-    # the report: every tray once, no sheet overflowing, each with its number
-    for day in (pick["shared"], pick["big"]):
-        n = page.evaluate("d => LRFTrayMapView.prepare(d)", day)
-        r = page.evaluate("""(() => { const s = [...document.querySelectorAll('#printSheet .tm-sheet')]; return { sheets: s.length,
-          over: s.map(x => x.querySelector('.tm-p-body').scrollHeight - x.querySelector('.tm-p-body').clientHeight), trays: document.querySelectorAll('#printSheet .tm-p-tray').length,
-          pages: s.map(x => x.querySelector('.tm-p-right').textContent), ready: !!s[0].querySelector('.tm-p-prep'), sign: s.map(x => !!x.querySelector('.tm-p-sign')), alone: s.some(x => x.querySelector('.tm-p-body').children.length === 1 && x.querySelector('.tm-p-sign')),
-          labels: [...document.querySelectorAll('#printSheet .tm-p-labels')].every(l => { const v = [...l.children].map(c => c.getBoundingClientRect()); return v.every((b, i) => i === 0 || b.top >= v[i - 1].bottom - 0.5); }) }; })()""")
-        want = page.evaluate("d => LRFTrayMap.dayTrays(LRFSowView.figures().list.filter(l => LRFTrayMap.inTrays(l) && l.date === d)).trays.length", day)
-        check(f"the report of {day} holds every tray once", r["trays"] == want and n == r["sheets"], [r["trays"], want])
-        check(f"no sheet of {day} overflows, and its labels do not overlap", all(o <= 0 for o in r["over"]) and r["labels"], r["over"])
-        check(f"every sheet of {day} says its page, the first says what to get ready, the last is signed and never alone", all(f"Page {i + 1} of {n}" in t for i, t in enumerate(r["pages"])) and r["ready"] and r["sign"][-1] and sum(r["sign"]) == 1 and not r["alone"], r)
-    check("a day of seven trays or more runs to a second sheet", page.evaluate("d => LRFTrayMapView.prepare(d)", pick["big"]) >= 2)
-    # the button at the head of the page prints what is on screen: each sowing day of the week, or the day picked
+    # the printed sheet: both forms say the trays, the rows and the seeds the plan has and the list says; live trays counted; nothing cut
+    PAPER = r"""([form, days]) => { const n = LRFNurserySheet.prepare(form, days), el = document.querySelector('#printSheet > *').cloneNode(true); el.dataset.measure = 'true'; document.body.append(el);
+      const all = (x, q) => [...x.querySelectorAll(q)], text = x => (x ? x.textContent.trim() : ''), page = form === 'page', pages = all(el, '[data-hook="nursery-sheet"]'), whole = t => +String(t).replace(/,/g, '');
+      const label = l => { const at = l.children, says = text(l), rows = page ? text(at[2]).split('–') : (says.match(/Rows? (\d+)(?: to (\d+))?/) || []).slice(1);
+        return { key: l.dataset.line, from: +rows[0], to: +(rows[1] || rows[0]), seeds: whole(page ? text(at[4]) : (text(at[2]).match(/^[\d,]+/) || [])[0]) }; };
+      const inside = b => { const f = b.getBoundingClientRect(); return b.scrollHeight <= b.clientHeight + 1 && all(b, '*').every(x => { const r = x.getBoundingClientRect(); return (x.closest('svg') && x.tagName !== 'svg') || (r.left > f.left - 1 && r.right < f.right + 1 && r.bottom < f.bottom + 1); }); };
+      const out = { n, days: pages.map(p => p.dataset.day), numbers: pages.map(p => text(p.querySelector('.np-sheet-n'))), signs: pages.map(p => all(p, '.np-sheet-sign').length),
+        trays: all(el, '[data-hook="nursery-sheet-tray"]').map(t => ({ name: t.dataset.name, n: +t.dataset.trays, rows: all(t, '.np-sheet-label[data-line]').map(label) })), live: all(el, '[data-hook="nursery-sheet-live"]').map(x => [x.dataset.line, +x.dataset.trays]),
+        whole: pages.every(p => inside(p.querySelector('.np-sheet-body'))), alone: pages.some(p => { const b = p.querySelector('.np-sheet-body').children; return b.length === 1 && b[0].className === 'np-sheet-sign' && pages.length > 1; }), headLast: pages.some(p => p.querySelector('.np-sheet-body').lastElementChild.className === 'np-sheet-head'),
+        apart: all(el, '.np-sheet-labels').every(l => { const v = all(l, '.np-sheet-label').map(c => c.getBoundingClientRect()); return v.every((b, i) => !i || b.top >= v[i - 1].bottom - 0.5); }), small: all(el, '*').filter(x => parseFloat(getComputedStyle(x).fontSize) < 11.99 && !x.closest('svg')).length };
+      el.remove(); return out; }"""
+    WANT = """days => { const lines = LRFSowView.figures().list.filter(l => days.includes(l.date) && l.kind !== 'direct');
+      return { trays: days.reduce((n, d) => n + LRFTrayMap.dayTrays(lines.filter(l => LRFTrayMap.inTrays(l) && l.date === d)).trays.length, 0), live: Object.fromEntries(lines.filter(l => l.kind === 'live').map(l => [l.key, Math.ceil(l.trays - 1e-9)])),
+        seeds: Object.fromEntries(lines.filter(LRFTrayMap.inTrays).map(l => [l.key, l.amount])), rows: Object.fromEntries(lines.filter(LRFTrayMap.inTrays).map(l => [l.key, l.batch.rowsSown])) }; }"""
+    live_day = page.evaluate("(() => { const n = new Map(); for (const l of LRFSowView.figures().list) { const x = n.get(l.date) || new Set(); x.add(l.kind); n.set(l.date, x); } return [...n].find(([, k]) => k.has('live') && k.has('plugs') && k.has('rockwool'))[0]; })()")
+    ten = page.evaluate("LRFTrayMap.days(LRFSowView.figures().list).find(d => LRFTrayMap.dayTrays(LRFSowView.figures().list.filter(l => LRFTrayMap.inTrays(l) && l.date === d)).trays.length >= 10)")
+
+    def fits(r):
+        return r["whole"] and r["apart"] and not r["alone"] and not r["headLast"] and not r["small"] and r["numbers"] == [f"Page {i + 1} of {r['n']}" for i in range(r["n"])]
+
+    for day in dict.fromkeys((pick["shared"], pick["big"], live_day, ten)):
+        want = page.evaluate(WANT, [day])
+        drawn, paged = page.evaluate(PAPER, ["drawn", [day]]), page.evaluate(PAPER, ["page", [day]])
+        got = {k: [0, 0] for k in want["seeds"]}
+        for t in drawn["trays"]:
+            for r in t["rows"]:
+                got[r["key"]][0] += r["seeds"] * t["n"]
+                got[r["key"]][1] += (r["to"] - r["from"] + 1) * t["n"]
+        check(f"both sheets of {day} say the same trays, rows and seeds", drawn["trays"] == paged["trays"] and drawn["live"] == paged["live"], [drawn["trays"], paged["trays"]])
+        check(f"the sheet of {day} holds every tray once, each sowing's rows and seeds, and every live tray", sum(t["n"] for t in drawn["trays"]) == want["trays"] and dict(map(tuple, drawn["live"])) == want["live"]
+              and all(got[k] == [want["seeds"][k], want["rows"][k]] for k in got), [got, want])
+        check(f"nothing of {day} is cut, overlaps or is under 9 points on either sheet, each page has its number and the last is signed", all(fits(r) and r["signs"] == [0] * (r["n"] - 1) + [1] for r in (drawn, paged)), [drawn, paged])
+        open_day(page, day)
+        listed = page.evaluate(DRAWN, day)
+        names = {g["name"] for g in listed["groups"]}
+        rows = {r["key"]: r["seeds"] for r in listed["rows"]}
+        check(f"a tray that stands alone on the list of {day} has the same name on paper, and every variety the same seeds", {t["name"] for t in drawn["trays"] if t["name"] in names} >= {g["name"] for g in listed["groups"] if len([t for t in drawn["trays"] if {r["key"] for r in t["rows"]} & set(g["keys"])]) == 1}
+              and all(rows[k].replace(",", "") == str(v[0]) for k, v in got.items()), [names, [t["name"] for t in drawn["trays"]], rows, got])
+    check("ten trays of one variety are drawn once, counted ten times", sum(t["n"] for t in page.evaluate(PAPER, ["drawn", [ten]])["trays"]) >= 10 > len(page.evaluate(PAPER, ["drawn", [ten]])["trays"]))
+    page.evaluate("LRFSowView.figures().list.forEach((l, i) => { l.was = l.name; l.name = ['Madame Butterfly Improved Bronze with White', 'Chantilly Extra Early Long Stemmed Salmon'][i % 2]; })")
+    check("long variety names wrap or go over to the next page whole", all(fits(page.evaluate(PAPER, [form, [day]])) for form in ("drawn", "page") for day in (pick["big"], live_day)))
+    page.evaluate("LRFSowView.figures().list.forEach(l => { l.name = l.was; delete l.was; })")
+    # what no day of the farm has: a tray of twenty varieties with long names, and pots sown in part
+    odd = page.evaluate('''([PAPER, day]) => { const real = LRFNurseryWeek.dayOf, paper = eval(PAPER), out = [];
+      LRFNurseryWeek.dayOf = iso => { const d = real(iso), g = d.groups.find(x => x.kind === 'trays'), x = g.trays[0], job = g.jobs[0], p = x.t.parts[0], kin = [...Array(20).keys()].map(i => ({ ...job, key: 'v' + i, line: { ...job.line, key: 'v' + i } }));
+        const t = { ...x.t, cells: 200, rows: 20, cols: 10, emptyFrom: null, parts: kin.map((k, i) => ({ ...p, key: k.key, line: k.line, name: 'Madame Butterfly Improved Bronze with White ' + i, from: i + 1, to: i + 1, cells: 10, amount: 10, openAmount: 10, partial: false, state: 'open' })) };
+        const half = { ...job, key: 'pots', state: 'part', line: { ...job.line, key: 'pots', state: 'part', amount: 98, openAmount: 49, doneAmount: 49, skippedAmount: 0 } };
+        return { ...d, groups: [{ ...g, trays: [{ t, at: 1, of: 1 }], jobs: kin, open: kin }, { kind: 'pots', title: 'Pots', trays: [], jobs: [half], open: [half], day: iso }] }; };
+      try { for (const form of ['drawn', 'page']) out.push({ ...paper([form, [day]]), pots: document.querySelector('#printSheet [data-line="pots"]').textContent }); } finally { LRFNurseryWeek.dayOf = real; }
+      return out; }''', [PAPER, pick["tray"]])
+    check("a tray with more names than a page holds stands again with the rest of them: every name once, none cut", all(fits(r) and [x["key"] for t in r["trays"] for x in t["rows"]] == [f"v{i}" for i in range(20)] and sum(t["n"] for t in r["trays"]) == 1 for r in odd), odd)
+    check("pots sown in part say what is left and what is done", all("49 seeds left, 49 done" in r["pots"] for r in odd), [r["pots"] for r in odd])
+    # full trays of one variety stand as one drawing: a further tray is named only where the sowing goes on past the last of them
+    runs = page.evaluate('''([PAPER, day]) => { const real = LRFNurseryWeek.dayOf, paper = eval(PAPER), out = [];
+      try { for (const over of [false, true]) { LRFNurseryWeek.dayOf = iso => { const d = real(iso), g = d.groups.find(x => x.kind === 'trays'), x = g.trays[0], job = g.jobs[0], p = x.t.parts[0];
+          const full = i => ({ ...x.t, key: 'full' + i, emptyFrom: null, parts: [{ ...p, from: 1, to: x.t.rows, before: i > 1, after: i < 4 || over }] });
+          return { ...d, groups: [{ ...g, trays: [1, 2, 3, 4].map(i => ({ t: full(i), at: i, of: 4 })), jobs: [job], open: [job] }] }; };
+        for (const form of ['drawn', 'page']) { paper([form, [day]]); out.push([over, /goes on in/i.test(document.querySelector('#printSheet').textContent)]); } } } finally { LRFNurseryWeek.dayOf = real; }
+      return out; }''', [PAPER, pick["tray"]])
+    check("trays drawn as one name a further tray only where there is one", all(over == said for over, said in runs), runs)
+    # Print at the head of the page prints what is on screen: each day of the week that has work, or the day picked
     page.evaluate("window.print = () => {}")
     busy = page.evaluate("(() => { const n = new Map(); for (const d of LRFTrayMap.days(LRFSowView.figures().list)) { const m = LRFTrays.monday(d); n.set(m, (n.get(m) || []).concat(d)); } return [...n.values()].find(x => x.length >= 2 && x.length <= 4); })()")
-    PAPER = "(() => { const s = [...document.querySelectorAll('#printSheet .tm-sheet')]; return { days: s.filter(x => x.querySelector('.tm-p-prep')).map(x => x.querySelector('.tm-p-sub').textContent), pages: s.map(x => x.querySelector('.tm-p-right').textContent), trays: document.querySelectorAll('#printSheet .tm-p-tray').length }; })()"
-    NEED = "days => days.reduce((n, d) => n + LRFTrayMap.dayTrays(LRFSowView.figures().list.filter(l => LRFTrayMap.inTrays(l) && l.date === d)).trays.length, 0)"
+    printed = "[...new Set([...document.querySelectorAll('#printSheet [data-hook=\"nursery-sheet\"]')].map(p => p.dataset.form + ' ' + p.dataset.day))]"
     page.evaluate("d => LRFTraysView.openWeek(LRFTrays.monday(d))", busy[0])
     page.wait_for_timeout(300)
-    page.click("#nuPrint")
-    page.click('[data-hook="tray-map-print"]')
-    paper = page.evaluate(PAPER)
-    check("a week prints each of its sowing days, each starting a sheet, with every tray, numbered as one report", len(paper["days"]) == len(busy) and paper["trays"] == page.evaluate(NEED, busy) and all(f"Page {i + 1} of {len(paper['pages'])}" in t for i, t in enumerate(paper["pages"])), paper)
+    for hook, form in (("tray-map-print", "drawn"), ("nursery-page-print", "page")):
+        page.click("#nuPrint")
+        page.click(f'[data-hook="{hook}"]')
+        paper = page.evaluate(printed)
+        check(f"a week prints each of its days, each starting a page ({form})", paper[:1] == [f"{form} {busy[0]}"] and {f"{form} {d}" for d in busy} <= set(paper) and (form == "page" or len(paper) == len(busy)), paper)
     page.click(f'#nuDays [data-day="{busy[1]}"]')
     page.wait_for_timeout(300)
     page.click("#nuPrint")
     page.click('[data-hook="tray-map-print"]')
-    paper = page.evaluate(PAPER)
-    check("a day picked prints that day alone", len(paper["days"]) == 1 and paper["trays"] == page.evaluate(NEED, busy[1:2]), paper)
+    check("a day picked prints that day alone", page.evaluate(printed) == [f"drawn {busy[1]}"])
     page.context.close()
 
     page = new_page()
@@ -962,9 +1010,9 @@ with sync_playwright() as p:
           const nuRow = [...document.querySelectorAll('[data-hook="nursery-job"]')].find(r => r.dataset.line === c.key);
           const nuGroup = nuRow && nuRow.closest('[data-hook="nursery-group"]');
           const readySeed = [...document.querySelectorAll('[data-hook="nursery-panel"] [data-seed]')].find(el => el.dataset.seed === c.name);
-          LRFTrayMapView.prepare('2027-03-29');
-          const pReady = [...document.querySelectorAll('#printSheet .tm-p-prep .tm-p-seed')].find(el => (el.querySelector('span:not(.tm-box)') || {}).textContent === c.name);
-          const pBand = [...document.querySelectorAll('#printSheet .tm-p-v')].find(el => (el.querySelector('.tm-p-vn') || {}).textContent === c.name);
+          LRFNurserySheet.prepare('drawn', ['2027-03-29']);
+          const pReady = [...document.querySelectorAll('#printSheet .np-sheet-seeds [data-seed]')].find(el => el.dataset.seed === c.name);
+          const pBand = [...document.querySelectorAll('#printSheet .np-sheet-label')].find(el => el.dataset.line === c.key);
           const wk = document.createElement('div');
           wk.append(LRFSowView.sheet());
           const wkRow = [...wk.querySelectorAll('tr')].find(tr => tr.textContent.includes(c.name) && tr.textContent.includes('Tower Line A'));
@@ -983,7 +1031,7 @@ with sync_playwright() as p:
             nuWhere: nuRow ? nuRow.querySelector('.np-where').textContent : '',
             readyAmt: readySeed ? readySeed.lastElementChild.textContent : '',
             readyFlag: readySeed && readySeed.querySelector('.np-hot') ? readySeed.querySelector('.np-hot').textContent : '',
-            printReadyAmt: pReady ? (pReady.querySelector('b') || {}).textContent || '' : '',
+            printReadyAmt: pReady ? pReady.children[2].textContent : '',
             printBandText: pBand ? pBand.textContent : '',
             wkText: wkRow ? wkRow.textContent : '',
             benchText: benchRow ? benchRow.textContent : '',
@@ -1027,11 +1075,11 @@ with sync_playwright() as p:
               and sow_notes == {"a": "Initial sow note", "b": "Tower 2 sow only"}
               and sow_map == "p0155",
               {"tk_a1": tk_a1, "nu_a1": nu_a1, "sow_notes": sow_notes, "sow_map": sow_map})
-        check("#679 sowing: Get ready and printed reports ask for 49 seeds while keeping the complete 14-row sheet diagram un-repacked with 49 done · 49 left",
+        check("#679 sowing: Get ready and printed reports ask for 49 seeds while keeping the complete 14-row sheet, with 49 seeds left and 49 done",
               nu_a1["readyAmt"] == "49"
-              and nu_a1["printReadyAmt"] == "49 seeds"
+              and nu_a1["printReadyAmt"] == "49"
               and "rows 1 to 14" in nu_a1["nuWhere"].lower()
-              and "Rows 1–14 · 98 cells" in nu_a1["printBandText"] and "49 done · 49 left" in nu_a1["printBandText"]
+              and "Rows 1 to 14" in nu_a1["printBandText"] and "49 seeds left, 49 done" in nu_a1["printBandText"]
               and "49 seeds left" in nu_a1["wkText"] and "Tower Line A 2" in nu_a1["wkText"] and "Tower Line A 1, 2" not in nu_a1["wkText"]
               and "49 seeds left" in nu_a1["benchText"],
               nu_a1)
@@ -1052,7 +1100,7 @@ with sync_playwright() as p:
               done_both["onHand"] == 2402
               and done_both["state"] == "done"
               and done_both["amount"] == 98 and done_both["doneAmount"] == 98
-              and done_both["printReadyAmt"] == "98 seeds"
+              and done_both["printReadyAmt"] == ""
               and "98 seeds" in done_both["printBandText"] and "Sown" in done_both["printBandText"]
               and "98 seeds" in done_both["wkText"] and "Tower Line A 1, 2" in done_both["wkText"],
               done_both)
@@ -1084,8 +1132,8 @@ with sync_playwright() as p:
               tk_a2["onHand"] == 2451
               and "49 seeds left to sow" in tk_a2["tkSub"] and "Tower Line A 1" in tk_a2["tkSub"] and "Tower Line A 1, 2" not in tk_a2["tkSub"]
               and map_a2 == "p0148"
-              and nu_a2["readyAmt"] == "49" and nu_a2["printReadyAmt"] == "49 seeds" and "49 done · 49 left" in nu_a2["printBandText"]
-              and after_a1["onHand"] == 2402 and after_a1["state"] == "done" and after_a1["printReadyAmt"] == "98 seeds"
+              and nu_a2["readyAmt"] == "49" and nu_a2["printReadyAmt"] == "49" and "49 seeds left, 49 done" in nu_a2["printBandText"]
+              and after_a1["onHand"] == 2402 and after_a1["state"] == "done" and after_a1["printReadyAmt"] == ""
               and undone_a2["onHand"] == 2500 and undone_a2["state"] == "open" and undone_a2["readyAmt"] == "98",
               {"tk_a2": tk_a2, "map_a2": map_a2, "nu_a2": nu_a2, "after_a1": after_a1, "undone_a2": undone_a2})
         sp2.context.close()
@@ -1119,10 +1167,10 @@ with sync_playwright() as p:
         sp3.evaluate("LRFTraysView.open('week'); LRFSowView.show('2027-03-29'); const k = document.getElementById('nuReady'); if (k && k.getAttribute('aria-pressed') !== 'true') k.click();")
         sp3.wait_for_timeout(200)
         part_short_nu = sp3.evaluate(READ_SOW_PART, sow_case)
-        check("#679 sowing: skipping one tower drops seed need to 49, shows 49 skipped · 49 left and clears a 70-seed shortage; recording one tower drops stock to 21 and warns short of 49 on Tasks and Get ready",
+        check("#679 sowing: skipping one tower drops seed need to 49, shows 49 seeds left and 49 skipped and clears a 70-seed shortage; recording one tower drops stock to 21 and warns short of 49 on Tasks and Get ready",
               short_both_tk["tkFlag"] == "Seed short: 70 of 98 seeds" and short_both_nu["readyFlag"] == "70 seeds on hand"
               and "49 seeds left to sow" in skip_tk["tkSub"] and "1 of 2 skipped" in skip_tk["tkSub"] and skip_tk["tkFlag"] == ""
-              and skip_nu["readyAmt"] == "49" and skip_nu["readyFlag"] == "" and "49 skipped · 49 left" in skip_nu["printBandText"]
+              and skip_nu["readyAmt"] == "49" and skip_nu["readyFlag"] == "" and "49 seeds left, 49 skipped" in skip_nu["printBandText"]
               and part_short_tk["onHand"] == 21 and part_short_tk["tkFlag"] == "Seed short: 21 of 49 seeds"
               and part_short_nu["readyAmt"] == "49" and part_short_nu["readyFlag"] == "21 seeds on hand",
               {"short_both_tk": short_both_tk, "short_both_nu": short_both_nu, "skip_tk": skip_tk, "skip_nu": skip_nu, "part_short_tk": part_short_tk, "part_short_nu": part_short_nu})

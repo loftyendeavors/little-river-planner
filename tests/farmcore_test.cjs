@@ -2273,7 +2273,7 @@ t('midday answers against every meter band distinguish heat, thirst, and roots',
 t('three wet evenings and limp plants overrule a dry balance but never size a leaking valve', () => {
   const K = req('walklog.js');
   const x = drip();
-  const points = [9, 10, 11].map(i => x.point(i, 23, 100));
+  const points = [9, 10, 11].map(i => x.point(i, 23, 98));
   const opts = { readings: points, dryBack: ['east'] };
   const question = () => walkAt(withWater(x.book), opts).turgor[0];
   assert.equal(question().meter.wetEvenings, 3);
@@ -2317,6 +2317,22 @@ t('roots on an ideal meter prevent a wetter steer even when the balance asks for
   assert.deepStrictEqual(F.houseMove(input), week.move);
   assert.ok(!week.rows.water[0].call.run && !week.rows.water[0].timing.lean);
   assert.ok(!F.digest(week).changes.some(change => change.what === 'last run'));
+});
+
+t('from 96% of usable water it is Too wet on the chart, on the walk and in the week alike', () => {
+  const chart = req('watercharts.js');
+  for (const refill of [50, 60]) {
+    for (let level = 0; level <= 100; level += 0.5) {
+      assert.equal(chart.rzMeta(chart.rzState(level, refill)).word, F.rootZoneState(level, refill), `${level}% over ${refill}%`);
+    }
+  }
+  const beds = bedsOfMoveCrop(eng, A, 'tomato', JUN28);
+  const e = withWater({ zones: { east: { id: 'east', name: 'East', gardenId: A, beds } } });
+  const looks = { tomato: { headScale: -1 }, cherry: { headScale: 0 } };
+  const wetter = pctFull => F.houseMove({ engine: e, gardenId: A, date: JUN28, checkin: walkFor(e, A, JUN28, looks), checkins: [walkFor(e, A, JUN21, looks)],
+    soilMeter: { east: { bedId: beds[0], pctFull, dryLine: 60, ready: true } }, levers: ['water'] }).ways.find(w => w.id === 'fuller').ruledOut;
+  assert.match(wetter(96), /reads wet/);
+  assert.doesNotMatch(wetter(95.5), /reads wet/);
 });
 
 // ── #799: per-bed soil water balance and valveConsensus ──

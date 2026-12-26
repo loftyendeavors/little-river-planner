@@ -27,7 +27,7 @@ const LEGACY_MULTI_STATEMENT_FILES = [
   'js/featuresview.js', 'js/find.js', 'js/folder.js', 'js/forecast.js', 'js/guide.js',
   'js/harvestview.js', 'js/housecontrols.js', 'js/hydrawise.js', 'js/invite.js', 'js/kept.js',
   'js/library.js', 'js/main.js', 'js/map.js', 'js/mapedit.js', 'js/mapgeo.js', 'js/maplens.js',
-  'js/merge.js', 'js/nursery.js', 'js/nurseryweek.js', 'js/openings.js', 'js/orders.js', 'js/panels.js', 'js/planio.js',
+  'js/merge.js', 'js/nursery.js', 'js/nurserysheet.js', 'js/nurseryweek.js', 'js/openings.js', 'js/orders.js', 'js/panels.js', 'js/planio.js',
   'js/planshape.js', 'js/rails.js', 'js/season.js', 'js/seedcard.js', 'js/seedlib.js', 'js/seeds.js',
   'js/series.js', 'js/snapshots.js', 'js/sowing.js', 'js/sowview.js', 'js/store.js', 'js/succession.js',
   'js/successions.js', 'js/swap.js', 'js/sync.js', 'js/things.js', 'js/thumbs.js', 'js/timeline.js',
