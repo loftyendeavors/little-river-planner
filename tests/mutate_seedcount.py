@@ -8,7 +8,7 @@ app, scratch, tests, plan = [Path(x).resolve() for x in sys.argv[1:5]]
 mode = sys.argv[5] if len(sys.argv) > 5 else "node"; words = [w.lower() for w in sys.argv[6:]]
 FAULTS = [
  ("a picture is rounded to the nearest seed", "return packet.unit !== 'g' || q >= 10 ? Math.floor(q + 1e-9)", "return packet.unit !== 'g' || q >= 10 ? Math.round(q)", "a picture saves"),
- ("a full packet is what the lot holds now", "    if (!log.length) return Number(lot.quantity) || 0;", "    return Number(lot.quantity) || 0;", "with no packet size"),
+ ("a full packet is what the lot holds now", "const from = moved ? moved.after : log.length ? log[0].before || log[0].after : lot;", "const from = moved ? moved.after : lot;", "with no packet size"),
  ("1 1/2 is read as a half", "+(part[1] || 0) + part[2] / part[3]", "part[2] / part[3]", "typed:"),
  ("a weight is taken for seeds", "Math.floor(weighed[1] * packet.rate + 1e-9)", "Math.floor(+weighed[1])", "typed:"),
  ("a year is made up for a new packet", "year: packet.year || '' }, ctx)", "year: packet.year || ctx.year }, ctx)", "Cannes Mix"),
@@ -20,6 +20,9 @@ FAULTS = [
  ("seed on order is short", "held + v.row.onOrder < v.row.toSow", "held < v.row.toSow", "at the end"),
  ("a sowing due today is not said", "isoOf(i.start) <= today", "isoOf(i.start) < today", "a sowing that is due"),
  ("a year that can't be told is asked again", "mark.noYear = true;", "mark.noYear = false;", "can’t be told"),
+ ("a year alone counts the packet", "if (said.quantity === undefined && !countMarks(lib, countId(lib, ctx.year))[lotId]) {", "if (false) {", "a year alone"),
+ ("a wrong year stays when it can't be told", "patch.year = said.noYear ? null : said.year;", "if (!said.noYear) patch.year = said.year;", "a year alone"),
+ ("a refiled lot keeps its packet in the old unit", "!moved && lot.packSize > 0", "lot.packSize > 0", "a lot refiled"),
  ("plants are counted as seed", "(l.unit === 'seeds' || l.unit === 'g') && /^[vc]", "l.unit && /^[vc]", "the list"),
 ]
 if mode == "list": print(json.dumps({"node": len(FAULTS)})); sys.exit(0)

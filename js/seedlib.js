@@ -1103,12 +1103,15 @@
   /** The count in hand for a season: the latest one started, or its first. */
   const countId = (inventory, year) => `${year}-${Math.max(1, ...countIds(inventory, year))}`;
   const countMarks = (inventory, id) => { const c = inventory && inventory.counts && inventory.counts[id]; return c && c.rows && typeof c.rows === 'object' ? c.rows : {}; };
-  /** What a lot held when it was first entered, in the unit it is kept in: where no packet size is on file, that is its full packet. */
+  /**
+   * What a lot held when it was first entered, and whether it was refiled in another unit since (moveLot): then what it held as it was
+   * refiled, for what its order says of its packets is still in the old one.
+   */
   function firstHeld(inventory, lot) {
     const log = (Array.isArray(inventory.adjustments) ? inventory.adjustments : []).filter(e => e && e.lotId === lot.id && e.after).sort((a, b) => String(a.at || '').localeCompare(String(b.at || '')));
-    if (!log.length) return Number(lot.quantity) || 0;
     const moved = log.filter(e => e.before && e.after.unit && e.before.unit !== e.after.unit).pop();
-    return Number(moved ? moved.after.quantity : (log[0].before || log[0].after).quantity) || 0;
+    const from = moved ? moved.after : log.length ? log[0].before || log[0].after : lot;
+    return { held: Number(from.quantity) || 0, moved: !!moved };
   }
   /**
    * The full packet of a lot: { size, packs, grams, rate, unit }. size is in the lot's unit; grams what one packet weighs and rate its
@@ -1117,7 +1120,8 @@
   function packetOf(inventory, lot) {
     const packs = Number.isInteger(lot.packs) && lot.packs > 1 ? lot.packs : 1;
     const grams = sizeOf(lot.packLabel).grams || (lot.purchaseWeightG > 0 ? lot.purchaseWeightG / packs : null);
-    const size = (lot.unit === 'g' && grams) || (lot.packSize > 0 ? +lot.packSize : lot.purchasedQuantity > 0 ? lot.purchasedQuantity / packs : firstHeld(inventory, lot) / packs);
+    const { held, moved } = firstHeld(inventory, lot);
+    const size = (lot.unit === 'g' && grams) || (!moved && lot.packSize > 0 ? +lot.packSize : !moved && lot.purchasedQuantity > 0 ? lot.purchasedQuantity / packs : held / packs);
     return { size, packs, grams, rate: lot.unit === 'seeds' && grams && size ? size / grams : null, unit: lot.unit };
   }
   /** So many full packets, in whole seeds, or in grams (whole from 10 up). Always rounded down: a count never says more than there is. */
@@ -1207,11 +1211,18 @@
     lib.counts = { ...counts, [id]: { ...counts[id], rows } };
     return lib;
   }
-  /** A lot is counted. said: { quantity } what is left, { year } the year on it, or { noYear: true } when it can't be told. */
+  /**
+   * A lot is counted. said: { quantity } what is left, { year } the year on it, or { noYear: true } when it can't be told, which takes a
+   * wrong one off. A year alone counts nothing: before what is left is said, it is only kept on the lot.
+   */
   function countLot(inventory, lotId, said, ctx) {
     const lib = readable(inventory), was = Number(findLot(lib, lotId).quantity) || 0, patch = { reviewedForYear: ctx.year };
+    if (said.year !== undefined || said.noYear) patch.year = said.noYear ? null : said.year;
+    if (said.quantity === undefined && !countMarks(lib, countId(lib, ctx.year))[lotId]) {
+      if (said.noYear) throw new Error('Say what is left first, then that its year can’t be told.');
+      return updateLot(inventory, lotId, { year: patch.year }, 'details', ctx);
+    }
     if (said.quantity !== undefined) patch.quantity = said.quantity;
-    if (said.year !== undefined) patch.year = said.year;
     return markCounted(updateLot(inventory, lotId, patch, 'count', ctx, 'Seed count') || lib, lotId, was, ctx, said.year ? false : said.noYear);
   }
   /** "None" where nothing is entered: nothing to change, and it is remembered. */

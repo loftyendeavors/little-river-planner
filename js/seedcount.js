@@ -22,7 +22,10 @@
   const dayOf = d => (d ? d.toLocaleDateString('en-US', { month: 'long', day: 'numeric' }) : '');
   const amount = (q, unit) => (unit === 'g' ? `${num(q, q > 0 && q < 10 ? 1 : 0)} g` : num(q));
   const unitWord = unit => (unit === 'g' ? 'Grams' : 'Seeds');
-  const lotWeight = r => { const said = /^\s*(\d+\s*\/\s*\d+|\d[\d,.]*)\s*(oz|ounces?|lbs?|pounds?|kg|g|grams?)\b/i.exec(r.lot.packLabel || ''); return said ? `${said[1].replace(/\s/g, '')} ${/^o/i.test(said[2]) ? 'oz' : /^[pl]/i.test(said[2]) ? 'lb' : said[2].toLowerCase().replace(/grams?/, 'g')}` : `${num(r.packet.grams, r.packet.grams < 10 ? 1 : 0)} g`; };
+  const lotWeight = r => {
+    const said = /^\s*(\d+\s*\/\s*\d+|\d[\d,.]*)\s*(oz|ounces?|lbs?|pounds?|kg|g|grams?)\b/i.exec(r.lot.packLabel || '');
+    return said ? `${said[1].replace(/\s/g, '')} ${/^o/i.test(said[2]) ? 'oz' : /^[pl]/i.test(said[2]) ? 'lb' : said[2].toLowerCase().replace(/grams?/, 'g')}` : `${num(r.packet.grams, r.packet.grams < 10 ? 1 : 0)} g`;
+  };
   /** The full packet in words: "Packet of 250", "1 oz, about 5,600", "2 packets of 50", "1/4 lb". short: as the table's column has it. */
   function packetWords(r, short) {
     const p = r.packet;
@@ -91,7 +94,10 @@
       id = next.lots[next.lots.length - 1].id;
       return next;
     });
-    if (done) { ui.touched.add(id); ui.became.set(r.key, id); }
+    if (done) {
+      ui.touched.add(id);
+      ui.became.set(r.key, id);
+    }
     return done && id;
   }
   const saveYear = (r, year) => edit(r, year ? `packed for ${year}` : 'year can’t be told', (lib, ctx) => SL.countLot(lib, r.lot.id, year ? { year } : { noYear: true }, ctx));
@@ -119,14 +125,21 @@
     list = SL.countList(App.state.engine, App.inventoryNow(), { today: App.today(), year: App.planYear() });
   }
   const words = r => `${r.name} ${r.crop ? r.crop.name : ''} ${r.supplier}`.toLowerCase();
-  const found = () => { const q = ui.query.trim().toLowerCase().split(/\s+/).filter(Boolean); return list.rows.filter(r => q.every(w => words(r).includes(w))); };
+  const found = () => {
+    const q = ui.query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    return list.rows.filter(r => q.every(w => words(r).includes(w)));
+  };
   const shownRows = () => (ui.query.trim() ? found() : list.rows.filter(r => FILTERS.find(f => f[0] === ui.filter)[2](r) || ui.touched.has(r.key)));
   /** A sowing that is due and not ticked would come off this packet a second time if it is ticked after the count (rule 10). */
   function lateLine(r) {
     if (!r.late.length) return null;
     const n = r.late.reduce((k, i) => k + i.amount, 0), first = r.late.reduce((a, b) => (a.start < b.start ? a : b)).start;
     return h('p.np-late', { dataset: { hook: 'count-late' } }, h('span', `${amount(n, r.need.unit)}${r.need.unit === 'g' ? '' : ' seeds'} due ${dayOf(first)} not ticked off. If sown, tick it before you count.`),
-      Parts.key('Tasks', () => { close(); root.LRFSowView.openPage('sow'); root.LRFSowView.show(App.today()); }, {}));
+      Parts.key('Tasks', () => {
+        close();
+        root.LRFSowView.openPage('sow');
+        root.LRFSowView.show(App.today());
+      }, {}));
   }
   const verdict = (r, e = enough(r)) => [e.lead ? h('b', { dataset: { kind: e.kind } }, e.lead) : null, e.lead ? ` ${e.rest}` : e.rest];
   const yearAsk = (r, press) => {
@@ -134,22 +147,37 @@
     return [h('p.np-ask', 'Year on the packet'), choices('Year on the packet', [[y, String(y)], [y - 1, String(y - 1)], [y - 2, String(y - 2)], ['old', older ? String(now) : 'Older'], ['no', 'Can’t tell']], older ? 'old' : now, press)];
   };
   function pressYear(r, value, at) {
-    if (value === 'old') { ui.pad = { key: r.key, what: 'year', text: '' }; ui.page = 'pad'; draw(); return; }
+    if (value === 'old') {
+      ui.pad = { key: r.key, what: 'year', text: '', from: ui.page };
+      ui.page = 'pad';
+      draw();
+      return;
+    }
     if (saveYear(r, value === 'no' ? null : value)) settle(r, at.parentNode);
   }
   const sizeAsk = (r, sizes) => {
     const now = ui.size.get(r.key), own = now && !sizes.includes(now);
     return [h('p.np-ask', `${unitWord(r.unit)} in a full packet`), choices('A full packet', [...sizes.map(n => [n, num(n)]), ['other', own ? num(now) : 'Other']], own ? 'other' : now, n => {
-      if (n === 'other') { ui.pad = { key: r.key, what: 'size', text: '', from: ui.page }; ui.page = 'pad'; } else ui.size.set(r.key, n);
+      if (n === 'other') {
+        ui.pad = { key: r.key, what: 'size', text: '', from: ui.page };
+        ui.page = 'pad';
+      } else ui.size.set(r.key, n);
       draw();
     })];
   };
-  const pressLeft = (r, p) => (n, at) => { if (saveLeft(r, SL.packetsHold(p, n))) settle(r, at.parentNode); };
+  const pressLeft = (r, p) => (n, at) => {
+    if (saveLeft(r, SL.packetsHold(p, n))) settle(r, at.parentNode);
+  };
   /** What an open row asks: the year, a packet's size, the unopened ones, the pictures. */
   function asks(r) {
     if (r.asksYear) return yearAsk(r, (v, at) => pressYear(r, v, at));
     if (!r.lot) {
-      if (!ui.have.has(r.key)) return h('div.np-pair', Parts.key('None', e => { if (saveLeft(r, 0)) settle(r, e.currentTarget.parentNode); }, { look: 'white' }), Parts.key('I have a packet', () => { ui.have.add(r.key); draw(); }, { look: 'ink' }));
+      if (!ui.have.has(r.key)) return h('div.np-pair', Parts.key('None', e => {
+        if (saveLeft(r, 0)) settle(r, e.currentTarget.parentNode);
+      }, { look: 'white' }), Parts.key('I have a packet', () => {
+        ui.have.add(r.key);
+        draw();
+      }, { look: 'ink' }));
       const p = { size: ui.size.get(r.key) || 0, unit: r.unit };
       return [sizeAsk(r, SIZES), p.size ? pictures(r, p, null, pressLeft(r, p)) : null];
     }
@@ -158,36 +186,63 @@
     if (p.packs === 1) return [pictures(r, p, now.level, pressLeft(r, p)), r.counted ? yearAsk(r, (v, at) => pressYear(r, v, at)) : null];
     const full = ui.full.has(r.key) ? ui.full.get(r.key) : now.full;
     return [h('p.np-ask', 'Unopened packets'), choices('Unopened packets', Array.from({ length: p.packs + 1 }, (_, n) => [n, n ? String(n) : 'None']), full, (n, at) => {
-      if (n === p.packs) { if (saveLeft(r, SL.packetsHold(p, n))) settle(r, at.parentNode); return; }
+      if (n === p.packs) {
+        if (saveLeft(r, SL.packetsHold(p, n))) settle(r, at.parentNode);
+        return;
+      }
       ui.full.set(r.key, n);
       draw();
-    }), h('p.np-ask', 'And one open'), pictures(r, p, full === now.full ? now.level : null, pressLeft(r, p), { base: full || 0, shut: full == null, several: true }), r.counted ? yearAsk(r, (v, at) => pressYear(r, v, at)) : null];
+    }), h('p.np-ask', 'And one open'), pictures(r, p, full === now.full ? now.level : null, pressLeft(r, p), { base: full || 0, shut: full == null || full === p.packs, several: true }), r.counted ? yearAsk(r, (v, at) => pressYear(r, v, at)) : null];
   }
   const under = r => [packetWords(r), r.lot && r.lot.year].filter(Boolean).join(', ');
   function card(r) {
     const e = enough(r), q = r.lot ? Number(r.lot.quantity) : 0;
     if (r.counted && !ui.again.has(r.key)) {
-      return h('div.np-row', { dataset: { row: r.key, done: '1' } }, h('button.np-row-head', { type: 'button', 'aria-expanded': 'false', onclick: () => { ui.again.add(r.key); draw(); } }, thumb(r, 44),
+      return h('div.np-row', { dataset: { row: r.key, done: '1' } }, h('button.np-row-head', { type: 'button', 'aria-expanded': 'false', onclick: () => {
+        ui.again.add(r.key);
+        draw();
+      } }, thumb(r, 44),
         h('span.np-row-name', h('b', r.name), r.need ? [e.lead ? h('small', { dataset: { kind: e.kind } }, e.lead) : null, h('small', e.rest)] : h('small', under(r))),
         h('span.np-row-left', h('b', r.lot ? amount(q, r.unit) : 'None'), packet(share(r), 34))), lateLine(r));
     }
     const level = r.asksYear && r.packet.packs === 1 ? standing(r).level : null, typed = r.mark && r.lot, year = ui.filter === 'none' ? '' : dayOf(r.first);
     const head = [thumb(r, 44), h('span.np-row-name', h('b', r.name), h('small', r.lot ? (level != null ? `${packetWords(r)}, ${levelWords(level)}` : under(r)) : [`${amount(r.toSow, r.unit)} to sow`, year].filter(Boolean).join(', ')))];
-    return h('div.np-row', { dataset: { row: r.key } }, h('div.np-row-top', r.counted ? h('button.np-row-head', { type: 'button', 'aria-expanded': 'true', onclick: () => { ui.again.delete(r.key); draw(); } }, head) : h('span.np-row-head', head),
-      r.lot || ui.have.has(r.key) ? h('button.np-box', { type: 'button', 'aria-label': `Type what is left of ${r.name}`, dataset: marks({ typed: typed && '1' }), onclick: () => { ui.pad = { key: r.key, what: 'left', text: '', weigh: false }; ui.page = 'pad'; draw(); } }, typed ? amount(q, r.unit) : unitWord(r.unit)) : null),
+    return h('div.np-row', { dataset: { row: r.key } }, h('div.np-row-top', r.counted ? h('button.np-row-head', { type: 'button', 'aria-expanded': 'true', onclick: () => {
+      ui.again.delete(r.key);
+      draw();
+    } }, head) : h('span.np-row-head', head),
+      r.lot || ui.have.has(r.key) ? h('button.np-box', { type: 'button', 'aria-label': `Type what is left of ${r.name}`, dataset: marks({ typed: typed && '1' }), onclick: () => {
+        ui.pad = { key: r.key, what: 'left', text: '', weigh: false, from: ui.page };
+        ui.page = 'pad';
+        draw();
+      } }, typed ? amount(q, r.unit) : unitWord(r.unit)) : null),
     asks(r), r.counted && r.need ? h('p.np-say', verdict(r)) : null, lateLine(r));
   }
 
   // ── the table, to type in ──
-  const typedAs = r => { if (!r.mark) return ''; if (!r.lot) return '0'; const at = standing(r), part = { 0.75: '3/4', 0.5: '1/2', 0.25: '1/4' }[at.level]; if (at.level == null || r.lot.quantity === 0) return amount(r.lot.quantity, r.unit); return at.level === 1 && r.packet.packs === 1 ? '1/1' : [at.full || '', part || ''].filter(Boolean).join(' ') + (part ? '' : '/1'); };
+  const typedAs = r => {
+    if (!r.mark) return '';
+    if (!r.lot) return '0';
+    const at = standing(r), part = { 0.75: '3/4', 0.5: '1/2', 0.25: '1/4' }[at.level];
+    if (at.level == null || r.lot.quantity === 0) return amount(r.lot.quantity, r.unit);
+    return at.level === 1 && r.packet.packs === 1 ? '1/1' : [at.full || '', part || ''].filter(Boolean).join(' ') + (part ? '' : '/1');
+  };
   function cell(name, value, save, attrs = {}) {
     const el = h('input.np-cell', { type: 'text', value, autocomplete: 'off', spellcheck: false, 'aria-label': name, ...attrs });
     let was = value;
-    const take = () => { if (el.value.trim() === was.trim()) return true; was = el.value; return save(el.value.trim()); };
+    const take = () => {
+      if (el.value.trim() === was.trim()) return true;
+      was = el.value;
+      return save(el.value.trim());
+    };
     el.addEventListener('change', () => setTimeout(take));   // once the keyboard stands in the next cell: the row is made again, and draw() puts it back there
     el.addEventListener('focus', () => el.select());
     el.addEventListener('keydown', e => {
-      if (e.key === 'Escape') { el.value = was; e.stopPropagation(); return; }
+      if (e.key === 'Escape') {
+        el.value = was;
+        e.stopPropagation();
+        return;
+      }
       if (e.key !== 'Enter') return;
       e.preventDefault();
       const key = el.closest('[data-row]').dataset.row, rows = shownRows(), next = rows[rows.findIndex(r => r.key === key) + 1] || rows.find(r => !r.counted && r.key !== key);   // from the last row, back to the first one still open
@@ -196,8 +251,19 @@
     });
     return el;
   }
-  const focusLeft = key => { const row = key && page().querySelector(`[data-row="${CSS.escape(key)}"]`), size = row && row.querySelector('[data-cell="size"]'), el = size && !size.value && !row.dataset.done ? size : row && row.querySelector('[data-cell="left"]'); if (el) { el.focus(); el.scrollIntoView({ block: 'nearest' }); } };
-  function wrong(r, text) { if (text) ui.wrong.set(r.key, text); else ui.wrong.delete(r.key); draw(); return !text; }
+  const focusLeft = key => {
+    const row = key && page().querySelector(`[data-row="${CSS.escape(key)}"]`), size = row && row.querySelector('[data-cell="size"]'), el = size && !size.value && !row.dataset.done ? size : row && row.querySelector('[data-cell="left"]');
+    if (el) {
+      el.focus();
+      el.scrollIntoView({ block: 'nearest' });
+    }
+  };
+  function wrong(r, text) {
+    if (text) ui.wrong.set(r.key, text);
+    else ui.wrong.delete(r.key);
+    draw();
+    return !text;
+  }
   function typeLeft(r, text) {
     if (!text) return true;
     try {
@@ -208,7 +274,12 @@
     } catch (error) { return wrong(r, error.message); }
   }
   function typeYear(r, text) {
-    if (text === '?') { ui.wrong.delete(r.key); if (saveYear(r, null)) settle(r); return true; }
+    if (text === '?' && !r.mark) return wrong(r, 'Say what is left first, then ? for a year you can’t tell.');
+    if (text === '?') {
+      ui.wrong.delete(r.key);
+      if (saveYear(r, null)) settle(r);
+      return true;
+    }
     if (!/^(19|20)\d\d$/.test(text) || +text > App.planYear() + 1) return wrong(r, 'Type the year on the packet, such as 2025, or ? if you can’t tell.');
     ui.wrong.delete(r.key);
     if (saveYear(r, +text)) settle(r);
@@ -216,7 +287,11 @@
   }
   function typeSize(r, text) {
     const n = Number(text.replace(/,/g, ''));
-    if (text && n === 0) { ui.wrong.delete(r.key); if (saveLeft(r, 0)) settle(r); return true; }
+    if (text && n === 0) {
+      ui.wrong.delete(r.key);
+      if (saveLeft(r, 0)) settle(r);
+      return true;
+    }
     if (!Number.isInteger(n) || n < 1) return wrong(r, 'Type how many seeds a full packet holds, such as 250.');
     ui.size.set(r.key, n);
     return wrong(r, '');
@@ -225,12 +300,27 @@
     const e = enough(r), p = r.packet || { size: ui.size.get(r.key) || 0, packs: 1, unit: r.unit }, now = r.mark ? (r.lot ? standing(r) : { full: 0, level: 0 }) : { full: null, level: null }, bad = ui.wrong.get(r.key);
     const full = ui.full.has(r.key) ? ui.full.get(r.key) : now.full, several = p.packs > 1;
     const pics = pictures(r, p, several && full !== now.full ? null : now.level, (n, at) => {
-      if (several && full == null) { wrong(r, 'Say how many are unopened first, or type it: 1 1/2 is one unopened and one half.'); return; }
-      if (!r.lot && n && !p.size) { wrong(r, 'Type how much a full packet holds first.'); return; }
+      if (several && full == null) {
+        wrong(r, 'Say how many are unopened first, or type it: 1 1/2 is one unopened and one half.');
+        return;
+      }
+      if (!r.lot && n && !p.size) {
+        wrong(r, 'Type how much a full packet holds first.');
+        return;
+      }
       ui.wrong.delete(r.key);
       if (saveLeft(r, SL.packetsHold(p, n))) settle(r, at.parentNode);
-    }, { base: full || 0, several });
-    const unopened = several ? h('select.np-cell', { 'aria-label': `Unopened packets of ${r.name}`, title: 'Unopened packets', onchange: ev => { const n = +ev.target.value; if (n === p.packs) { if (saveLeft(r, SL.packetsHold(p, n))) settle(r); } else { ui.full.set(r.key, n); ui.wrong.delete(r.key); draw(); } } },
+    }, { base: full || 0, several, shut: several && full === p.packs });
+    const unopened = several ? h('select.np-cell', { 'aria-label': `Unopened packets of ${r.name}`, title: 'Unopened packets', onchange: ev => {
+      const n = +ev.target.value;
+      if (n === p.packs) {
+        if (saveLeft(r, SL.packetsHold(p, n))) settle(r);
+      } else {
+        ui.full.set(r.key, n);
+        ui.wrong.delete(r.key);
+        draw();
+      }
+    } },
       full == null ? h('option', { value: '', selected: true }, '–') : null, Array.from({ length: p.packs + 1 }, (_, n) => h('option', { value: n, selected: n === full }, String(n)))) : null;
     return h('tr', { dataset: marks({ row: r.key, done: r.counted && '1' }) },
       h('td', h('div.np-row-top', thumb(r, 40), h('span.np-row-name', h('b', r.name), h('small', r.lot ? r.supplier || 'No supplier' : 'Nothing entered')))),
@@ -259,40 +349,86 @@
     if (shape === now && host.childElementCount && !extra) return;
     shape = extra ? '' : now;
     const crops = [];
-    rows.forEach((r, i) => { const id = r.crop ? r.crop.id : ''; if (!crops.length || crops[crops.length - 1].id !== id) crops.push({ id, name: r.crop ? r.crop.name : 'No crop', rows: [], nodes: [] }); crops[crops.length - 1].rows.push(r); crops[crops.length - 1].nodes.push(nodes[i]); });
+    rows.forEach((r, i) => {
+      const id = r.crop ? r.crop.id : '';
+      if (!crops.length || crops[crops.length - 1].id !== id) crops.push({ id, name: r.crop ? r.crop.name : 'No crop', rows: [], nodes: [] });
+      crops[crops.length - 1].rows.push(r);
+      crops[crops.length - 1].nodes.push(nodes[i]);
+    });
     clear(host);
     const none = h('p.np-say', ui.query.trim() ? 'No packet on the list by that name.' : 'Nothing here.');
     if (wide.matches) host.append(h('div.np-table', h('table', h('thead', h('tr', HEADS.map(t => h('th', { scope: 'col' }, t)))), crops.map(c => h('tbody', h('tr.np-crop', h('th', { colspan: HEADS.length, scope: 'rowgroup' }, c.name)), c.nodes))), rows.length ? null : none));
     else if (!rows.length) host.append(h('section.np-count-card', none));
-    else for (const c of crops) { const first = ui.filter === 'none' && ui.page === 'list' ? c.rows.map(r => r.first).filter(Boolean).sort((a, b) => a - b)[0] : null; host.append(h('section.np-count-card', { 'aria-label': c.name }, h('header', h('h3', c.name), first ? h('small', `Sown ${dayOf(first)}`) : null), c.nodes)); }
+    else for (const c of crops) {
+      const first = ui.filter === 'none' && ui.page === 'list' ? c.rows.map(r => r.first).filter(Boolean).sort((a, b) => a - b)[0] : null;
+      host.append(h('section.np-count-card', { 'aria-label': c.name }, h('header', h('h3', c.name), first ? h('small', `Sown ${dayOf(first)}`) : null), c.nodes));
+    }
     if (extra) host.append(extra);
-    else if (rows.length && !ui.query.trim()) host.append(h('div.np-count-end', Parts.key('What is short now', () => { ui.page = 'end'; draw(); }, { look: 'white' })));
+    else if (rows.length && !ui.query.trim()) host.append(h('div.np-count-end', Parts.key('What is short now', () => {
+      ui.page = 'end';
+      draw();
+    }, { look: 'white' })));
   }
 
   // ── the pages ──
   const head = (title, note, leave, label) => h('header.np-top', { dataset: { part: 'head' } }, Parts.key('', leave, { icon: 'close', look: 'white', label }), h('h1', title, note ? h('small', note) : null),
     wide.matches ? null : Parts.key('', () => { if (App.undo({ forStep: ui.steps[ui.steps.length - 1] })) ui.steps.pop(); }, { icon: 'undo', look: 'white', label: 'Undo', shut: !ui.steps.length || ui.steps[ui.steps.length - 1] !== top() }));
-  const toList = () => { ui.page = 'list'; ui.query = ''; ui.adding = null; ui.pad = null; draw(); };
+  const toList = () => {
+    ui.page = ui.page === 'find' && list.rows.length && list.counted === list.rows.length ? 'end' : 'list';
+    ui.query = '';
+    ui.adding = null;
+    ui.pad = null;
+    draw();
+  };
   const progress = () => h('div.np-level', { role: 'progressbar', 'aria-label': 'Counted', 'aria-valuemin': 0, 'aria-valuemax': list.rows.length, 'aria-valuenow': list.counted }, h('i', { style: { width: `${list.rows.length ? list.counted / list.rows.length * 100 : 0}%` } }));
-  const filters = () => h('div.np-chips', { dataset: { part: 'chips' }, role: 'group', 'aria-label': 'Which packets' }, FILTERS.map(([id, name, test]) => h('button', { type: 'button', 'aria-pressed': String(ui.filter === id), onclick: () => { ui.filter = id; ui.touched.clear(); draw(); const l = page().querySelector('.np-count-list'); if (l) l.scrollTop = 0; } }, `${name} ${num(list.rows.filter(test).length)}`)));
-  const finder = () => { const el = h('input', { type: 'search', placeholder: 'Find a packet', 'aria-label': 'Find a packet by variety, crop or supplier', autocomplete: 'off', value: ui.query, dataset: { hook: 'count-find' }, oninput: e => { ui.query = e.target.value; draw(true); } }); el.addEventListener('keydown', e => { if (e.key === 'Enter' && wide.matches) { e.preventDefault(); focusLeft((shownRows()[0] || {}).key); } }); return h('label.np-find', Parts.icon('find'), el); };
+  const filters = () => h('div.np-chips', { dataset: { part: 'chips' }, role: 'group', 'aria-label': 'Which packets' }, FILTERS.map(([id, name, test]) => h('button', { type: 'button', 'aria-pressed': String(ui.filter === id), onclick: () => {
+    ui.filter = id;
+    ui.touched.clear();
+    draw();
+    const l = page().querySelector('.np-count-list');
+    if (l) l.scrollTop = 0;
+  } }, `${name} ${num(list.rows.filter(test).length)}`)));
+  const finder = () => {
+    const el = h('input', { type: 'search', placeholder: 'Find a packet', 'aria-label': 'Find a packet by variety, crop or supplier', autocomplete: 'off', value: ui.query, dataset: { hook: 'count-find' }, oninput: e => {
+      ui.query = e.target.value;
+      draw(true);
+    } });
+    el.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && wide.matches) {
+        e.preventDefault();
+        focusLeft((shownRows()[0] || {}).key);
+      }
+    });
+    return h('label.np-find', Parts.icon('find'), el);
+  };
   const counted = () => `${num(list.counted)} of ${num(list.rows.length)} counted`;
   function listPage() {
     if (wide.matches) return [h('div.np-count-head', h('h1', 'Count seed'), h('div.np-count-so', { dataset: { part: 'so' } }, h('p', counted()), progress()), finder(), Parts.key('Add a packet', () => startAdding(), { look: 'ink' }), Parts.key('Close', close, { look: 'white' })),
       h('div.np-count-bar', filters(), h('p', 'Type ', h('b', '1/2'), ', ', h('b', '130'), ' or ', h('b', '18 g'), '. ', h('b', 'Enter'), ' goes to the next packet. A year you can’t tell is ', h('b', '?'), '.')), h('div.np-count-list')];
     return [head('Count seed', counted(), close, 'Close'), h('div', { dataset: { part: 'so' } }, progress()), filters(), h('div.np-count-list'),
-      h('div.np-count-foot', h('button.np-find', { type: 'button', dataset: { hook: 'count-find' }, onclick: () => { ui.page = 'find'; draw(); page().querySelector('input').focus(); } }, Parts.icon('find'), 'Find a packet'), Parts.key('Add one', () => startAdding(), { look: 'ink', big: true }))];
+      h('div.np-count-foot', h('button.np-find', { type: 'button', dataset: { hook: 'count-find' }, onclick: () => {
+        ui.page = 'find';
+        draw();
+        page().querySelector('input').focus();
+      } }, Parts.icon('find'), 'Find a packet'), Parts.key('Add one', () => startAdding(), { look: 'ink', big: true }))];
   }
   function findPage() {
     const rows = ui.query.trim() ? found() : [], kinds = new Set(rows.map(r => r.stockKey)).size;
     return [head('Find a packet', rows.length ? `${num(rows.length)} packet${rows.length === 1 ? '' : 's'}, ${kinds} variet${kinds === 1 ? 'y' : 'ies'}` : 'By variety, crop or supplier', toList, 'Back to the list'), finder(), h('div.np-count-list')];
   }
-  const findKeys = () => h('div.np-pair', Parts.key('Another packet', () => startAdding(ui.query), { look: 'white' }), Parts.key('Not on the list', () => { startAdding(ui.query); ui.adding.unknown = true; draw(); }, { look: 'white' }));
+  const findKeys = () => h('div.np-pair', Parts.key('Another packet', () => startAdding(ui.query), { look: 'white' }), Parts.key('Not on the list', () => {
+    startAdding(ui.query);
+    ui.adding.unknown = true;
+    draw();
+  }, { look: 'white' }));
 
   // a packet no row stands for: another of a variety, or one the planner has never heard of
   const live = () => App.state.plan.varieties.filter(v => v && v.active !== false && !v.deleted && !v.stub);
   const seedCrop = c => !!c && (c.plantingMaterial || (c.material === 'bulb' ? 'bulb' : 'seed')) === 'seed';
-  const unitFor = (v, crop) => { const r = v && list.rows.find(x => x.stockKey === 'v:' + v.id); return r ? r.unit : crop && crop.micro && App.state.engine.liveSow(crop).how !== 'cells' ? 'g' : 'seeds'; };
+  const unitFor = (v, crop) => {
+    const r = v && list.rows.find(x => x.stockKey === 'v:' + v.id);
+    return r ? r.unit : crop && crop.micro && App.state.engine.liveSow(crop).how !== 'cells' ? 'g' : 'seeds';
+  };
   function startAdding(query = '') {
     ui.adding = { query, varietyId: '', unknown: false, name: '', cropId: '', supplier: '', from: ui.page };
     ui.size.delete('new');
@@ -303,7 +439,10 @@
   }
   function matching(query) {
     const q = query.trim().toLowerCase().split(/\s+/).filter(Boolean), eng = App.state.engine;
-    return live().filter(v => { const c = eng.crop(v.cropId), text = `${v.name} ${c ? c.name : ''} ${SL.supplierOf(v)}`.toLowerCase(); return seedCrop(c) && q.every(w => text.includes(w)); }).sort((a, b) => a.name.localeCompare(b.name));
+    return live().filter(v => {
+      const c = eng.crop(v.cropId), text = `${v.name} ${c ? c.name : ''} ${SL.supplierOf(v)}`.toLowerCase();
+      return seedCrop(c) && q.every(w => text.includes(w));
+    }).sort((a, b) => a.name.localeCompare(b.name));
   }
   /** The row a packet being added would be: what sizeAsk and pictures need. */
   function newRow() {
@@ -311,19 +450,28 @@
     return { key: 'new', stockKey: variety ? 'v:' + variety.id : '', unit: unitFor(variety, crop), variety, crop, name: variety ? variety.name : a.name.trim(), supplier: a.unknown ? a.supplier.trim() : SL.supplierOf(variety), lot: null };
   }
   function keepNew(r, quantity) {
-    if (App.isSample()) { UI.toast('This is the sample plan. Load your own first.'); return; }
+    if (App.isSample()) {
+      UI.toast('This is the sample plan. Load your own first.');
+      return;
+    }
     const packSize = ui.size.get('new');
     let id = '';
     if (r.variety) id = addPacket(r, { quantity, packSize });
     else {
       const block = App.stockBlock();
-      if (block) { UI.toast(block); return; }
+      if (block) {
+        UI.toast(block);
+        return;
+      }
       const ctx = { now: new Date().toISOString(), uid: App.uid, year: App.planYear(), name: r.name }, inventory = App.inventoryNow();
       let made, after;
       try {
         made = SL.quickLot(App.state.plan, inventory, { name: r.name, cropId: ui.adding.cropId, vendor: r.supplier, year: '', quantity, unit: r.unit }, ctx);
         after = SL.countAdd(inventory, { key: 'v:' + made.variety.id, unit: r.unit, quantity, packSize, supplier: r.supplier || SL.supplierOf(made.variety) }, ctx);
-      } catch (error) { UI.toast(error.message); return; }
+      } catch (error) {
+        UI.toast(error.message);
+        return;
+      }
       const ops = [{ kind: 'inventory', before: App.state.plan.seedInventory || null, after }];
       if (made.added) ops.unshift({ kind: 'variety', before: null, after: made.added });
       if (saved(App.commit(`${r.name}: a packet with ${amount(quantity, r.unit)}${r.unit === 'g' ? '' : ' seeds'} added`, ops, { unchecked: true }))) id = after.lots[after.lots.length - 1].id;
@@ -333,23 +481,46 @@
     ui.size.delete('new');
     toList();
     const el = page().querySelector(`[data-row="${CSS.escape(id)}"]`);
-    if (el) { el.scrollIntoView({ block: 'center' }); if (wide.matches) el.querySelector('[data-cell="year"]').focus(); }
+    if (el) {
+      el.scrollIntoView({ block: 'center' });
+      if (wide.matches) el.querySelector('[data-cell="year"]').focus();
+    }
   }
   function addPage() {
     const a = ui.adding, out = [head(a.unknown ? 'Not on the list' : 'Add a packet', '', toList, 'Back to the list')], r = newRow();
     const field = (name, el) => h('label.np-field', h('span', name), el), crops = App.state.engine.crops().filter(seedCrop).sort((x, y) => x.name.localeCompare(y.name));
     if (!a.unknown && !r.variety) {
       const hits = a.query.trim() ? matching(a.query) : [], host = h('div');
-      const box = h('input', { type: 'search', placeholder: 'Variety, crop or supplier', 'aria-label': 'Which variety', autocomplete: 'off', value: a.query, oninput: e => { a.query = e.target.value; draw(true); } });
-      host.append(...hits.slice(0, 30).map(v => { const c = App.state.engine.crop(v.cropId); return h('button.np-row-head', { type: 'button', dataset: { pick: v.id }, onclick: () => { a.varietyId = v.id; draw(); } }, thumb({ variety: v, crop: c, name: v.name }, 44), h('span.np-row-name', h('b', v.name), h('small', [c && c.name, SL.supplierOf(v)].filter(Boolean).join(', ')))); }));
+      const box = h('input', { type: 'search', placeholder: 'Variety, crop or supplier', 'aria-label': 'Which variety', autocomplete: 'off', value: a.query, oninput: e => {
+        a.query = e.target.value;
+        draw(true);
+      } });
+      host.append(...hits.slice(0, 30).map(v => {
+        const c = App.state.engine.crop(v.cropId);
+        return h('button.np-row-head', { type: 'button', dataset: { pick: v.id }, onclick: () => {
+          a.varietyId = v.id;
+          draw();
+        } }, thumb({ variety: v, crop: c, name: v.name }, 44), h('span.np-row-name', h('b', v.name), h('small', [c && c.name, SL.supplierOf(v)].filter(Boolean).join(', '))));
+      }));
       return [...out, h('label.np-find', Parts.icon('find'), box), h('div.np-count-list', hits.length ? h('section.np-count-card.np-hits', host) : a.query.trim() ? h('section.np-count-card', h('p.np-say', 'No variety by that name.')) : null,
-        h('div.np-pair', Parts.key('Not on the list', () => { a.unknown = true; a.name = a.query; draw(); }, { look: 'white' })))];
+        h('div.np-pair', Parts.key('Not on the list', () => {
+          a.unknown = true;
+          a.name = a.query;
+          draw();
+        }, { look: 'white' })))];
     }
     const ready = a.unknown ? !!(a.name.trim() && a.cropId) : true, size = ui.size.get('new'), own = r.variety && list.rows.filter(x => x.stockKey === r.stockKey && x.packet && x.packet.size > 0).map(x => x.packet.size)[0];
     const sizes = own && !SIZES.includes(own) ? [own, ...SIZES.slice(0, 3)] : SIZES, p = { size: size || 0, unit: r.unit };
     const asked = h('div.np-row', a.unknown ? null : h('div.np-row-top', thumb(r, 44), h('span.np-row-name', h('b', r.name), h('small', [r.crop && r.crop.name, r.supplier].filter(Boolean).join(', ')))),
-      ready ? [sizeAsk(r, sizes), size ? pictures(r, p, null, n => { if (n) keepNew(r, SL.packetsHold(p, n)); else toList(); }) : null] : h('p.np-say', 'Name it and choose its crop, then say how full it is.'));
-    const type = key => e => { const was = !!(a.name.trim() && a.cropId); a[key] = e.target.value; if (was !== !!(a.name.trim() && a.cropId) || key === 'cropId') draw(true); };
+      ready ? [sizeAsk(r, sizes), size ? pictures(r, p, null, n => {
+        if (n) keepNew(newRow(), SL.packetsHold(p, n));
+        else toList();
+      }) : null] : h('p.np-say', 'Name it and choose its crop, then say how full it is.'));
+    const type = key => e => {
+      const was = !!(a.name.trim() && a.cropId);
+      a[key] = e.target.value;
+      if (was !== !!(a.name.trim() && a.cropId) || key === 'cropId') draw(true);
+    };
     return [...out, h('div.np-count-list', h('section.np-count-card', a.unknown ? h('div.np-fields', field('Variety', h('input', { type: 'text', value: a.name || (a.name = a.query), autocomplete: 'off', dataset: { cell: 'name' }, oninput: type('name') })),
       field('Crop', h('select', { dataset: { cell: 'crop' }, onchange: type('cropId') }, h('option', { value: '' }, 'Choose'), crops.map(c => h('option', { value: c.id, selected: c.id === a.cropId }, c.name)))),
       field('Supplier', h('input', { type: 'text', value: a.supplier, autocomplete: 'off', dataset: { cell: 'supplier' }, oninput: type('supplier') }))) : null, asked))];
@@ -358,32 +529,49 @@
   // a number pad, so the phone's own keyboard never covers the packet
   function padPage() {
     const d = ui.pad, r = d.key === 'new' ? newRow() : rowOf(d.key);
-    if (!r) { toList(); return []; }
-    const p = r.packet || { size: ui.size.get(r.key) || 0, unit: r.unit, rate: null }, leave = () => { ui.page = d.from || 'list'; ui.pad = null; draw(); };
+    const p = r.packet || { size: ui.size.get(r.key) || 0, unit: r.unit, rate: null }, leave = () => {
+      ui.page = d.from;
+      ui.pad = null;
+      draw();
+    };
     const title = d.what === 'year' ? 'Year on the packet' : d.what === 'size' ? `${unitWord(r.unit)} in a full packet` : r.name, note = d.what === 'left' ? packetWords(r) : r.name;
     const grams = d.what === 'left' && (d.weigh || r.unit === 'g');
     let said = null, why = '';
     if (d.text) {
       try {
         if (d.what === 'left') said = SL.readLeft(d.text + (grams ? ' g' : ''), p);
-        else if (d.what === 'year' && (!/^(19|20)\d\d$/.test(d.text) || +d.text > App.planYear() + 1)) { if (d.text.length >= 4) why = 'That is not a year on a packet.'; }
+        else if (d.what === 'year' && (!/^(19|20)\d\d$/.test(d.text) || +d.text > App.planYear() + 1)) {
+          if (d.text.length >= 4) why = 'That is not a year on a packet.';
+        }
         else if (+d.text > 0) said = { quantity: +d.text };
       } catch (error) { why = error.message; }
     }
     const e = said && d.what === 'left' ? enough(r, r.have - (r.lot ? Number(r.lot.quantity) : 0) + said.quantity, r.open <= (r.counted ? 0 : 1)) : null;
-    const press = c => { if (c === 'back') d.text = d.text.slice(0, -1); else if (d.text.length < 9 && (c !== '.' || !d.text.includes('.'))) d.text += c; draw(); };
+    const press = c => {
+      if (c === 'back') d.text = d.text.slice(0, -1);
+      else if (d.text.length < 9 && (c !== '.' || !d.text.includes('.'))) d.text += c;
+      draw();
+    };
     const go = () => {
       if (!said) return;
-      if (d.what === 'size') { ui.size.set(r.key, said.quantity); leave(); return; }
+      if (d.what === 'size') {
+        ui.size.set(r.key, said.quantity);
+        leave();
+        return;
+      }
       if (!(d.what === 'year' ? saveYear(r, said.quantity) : saveLeft(r, said.quantity))) return;
-      ui.page = 'list';
+      ui.page = d.from;
       ui.pad = null;
       settle(r);
       const next = nextOpen(r.stockKey);
       if (next) next.scrollIntoView({ block: 'center' });
     };
     const face = c => h('button', { type: 'button', 'aria-label': c === 'back' ? 'Take the last figure away' : c === '.' ? 'Point' : null, disabled: c === '.' && !grams, dataset: marks({ soft: (c === 'back' || c === '.') && '1' }), onclick: () => press(c) }, c === 'back' ? Parts.icon('rub') : c);
-    return [head(title, note, leave, 'Back to the list'), d.what === 'left' && p.rate ? Parts.segment('Count or weigh', [[false, 'Seeds'], [true, 'Weight']], d.weigh, v => { d.weigh = v; d.text = ''; draw(); }) : null,
+    return [head(title, note, leave, 'Back to the list'), d.what === 'left' && p.rate ? Parts.segment('Count or weigh', [[false, 'Seeds'], [true, 'Weight']], d.weigh, v => {
+      d.weigh = v;
+      d.text = '';
+      draw();
+    }) : null,
       h('section.np-count-card.np-pad-said', { 'aria-live': 'polite' }, d.what === 'left' ? packet(said && p.size ? Math.min(1, said.quantity / (p.size * (p.packs || 1))) : 0, 120) : null,
         h('div', h('p.np-pad-figure', d.text || '0', grams ? h('small', ' g') : null), why ? h('p.np-wrong', why) : null, said && said.about ? h('p', h('b', `About ${num(said.quantity)} seeds`)) : null, e ? h('p', verdict(r, e)) : null)),
       h('div.np-pad', ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'back'].map(face)), Parts.key(d.what === 'size' ? 'Use this size' : 'Save, and next', go, { look: 'go', big: true, shut: !said })];
@@ -391,20 +579,35 @@
 
   function endPage() {
     const { now, before } = SL.countShort(list), all = list.counted === list.rows.length, none = list.rows.filter(r => r.counted && !r.lot).length, lots = list.rows.filter(r => r.lot && r.counted).length;
-    const short = now.map(r => { const lack = r.toSow - r.have - r.onOrder; return h('div.np-row', { dataset: { short: r.stockKey } }, h('div.np-row-top', thumb(r, 44), h('span.np-row-name', h('b', r.name), h('small', `Sown ${dayOf(r.first)}`)), h('span.np-row-lack', h('b', { dataset: { kind: 'short' } }, `${amount(lack, r.unit)} short`), h('small', `${amount(r.have, r.unit)} for ${amount(r.toSow, r.unit)}`), r.onOrder ? h('small', `${amount(r.onOrder, r.unit)} on order`) : null)), bar(r.have / r.toSow, 'short')); });
+    const short = now.map(r => {
+      const lack = r.toSow - r.have - r.onOrder;
+      return h('div.np-row', { dataset: { short: r.stockKey } }, h('div.np-row-top', thumb(r, 44), h('span.np-row-name', h('b', r.name), h('small', `Sown ${dayOf(r.first)}`)), h('span.np-row-lack', h('b', { dataset: { kind: 'short' } }, `${amount(lack, r.unit)} short`), h('small', `${amount(r.have, r.unit)} for ${amount(r.toSow, r.unit)}`), r.onOrder ? h('small', `${amount(r.onOrder, r.unit)} on order`) : null)), bar(r.have / r.toSow, 'short'));
+    });
     return [head(all ? `All ${num(list.rows.length)} counted` : counted(), `${num(lots)} packet${lots === 1 ? '' : 's'}, ${num(none)} variet${none === 1 ? 'y' : 'ies'} with none`, close, 'Close'),
       h('div.np-count-list', h('section.np-count-card', h('div.np-count-sum', h('h3', now.length ? `${num(now.length)} variet${now.length === 1 ? 'y is' : 'ies are'} short` : 'Nothing is short'), h('p', `Before the count it was ${num(before)}`), all ? null : h('p', 'Packets not counted yet stand at what was entered before.')), short),
-        h('div.np-pair', Parts.key('Back to the list', toList, { look: 'white' }), all ? Parts.key('Start a new count', () => { if (saved(App.editStock('A new seed count', (lib, ctx) => SL.countAgain(lib, ctx)))) { ui = { ...fresh(), steps: ui.steps }; read(); draw(); } }, { look: 'white' }) : null)),
+        h('div.np-pair', Parts.key('Back to the list', toList, { look: 'white' }), all ? Parts.key('Start a new count', () => { if (saved(App.editStock('A new seed count', (lib, ctx) => SL.countAgain(lib, ctx)))) {
+          ui = { ...fresh(), steps: ui.steps };
+          read();
+          draw();
+        } }, { look: 'white' }) : null)),
       Parts.key('Open the order sheet', () => root.LRFSeeds.openOrder(), { look: 'go', big: true })];
   }
 
   /** typing: only what follows from the words being typed is drawn, so the box keeps its place in them. */
   function draw(typing) {
     if (!isOpen()) return;
+    if (ui.page === 'pad' && ui.pad.key !== 'new' && !rowOf(ui.pad.key)) {
+      ui.page = 'list';
+      ui.query = '';
+      ui.pad = null;
+    }   // Undo or another device took its packet away
     const el = page(), was = el.querySelector('.np-count-list'), top = was ? was.scrollTop : 0, same = el.dataset.page === ui.page && el.dataset.wide === String(wide.matches);
     el.dataset.page = ui.page;
     el.dataset.wide = String(wide.matches);
-    if (!same) { keep = new Map(); shape = ''; }
+    if (!same) {
+      keep = new Map();
+      shape = '';
+    }
     const at = document.activeElement, cellAt = typing && el.contains(at) ? [at.dataset.cell, at.selectionStart] : null, inRow = el.contains(at) && at.dataset.cell && at.closest('[data-row]'), text = inRow && at.value, isList = ui.page === 'list' || ui.page === 'find';
     const made = { list: listPage, find: findPage, add: addPage, pad: padPage, end: endPage }[ui.page]().filter(Boolean);
     if (!isList || !same) clear(el).append(...made);
@@ -421,9 +624,21 @@
     if (!same && !el.contains(document.activeElement)) el.focus({ preventScroll: true });   // a page that takes another's place keeps the keyboard
     if (inRow && !at.isConnected) {
       const key = inRow.dataset.row, put = [key, ui.became.get(key)].map(k => k && el.querySelector(`[data-row="${CSS.escape(k)}"] [data-cell="${at.dataset.cell}"]`)).find(Boolean);
-      if (put) { put.focus({ preventScroll: true }); if (ui.wrong.has(key) && at.dataset.cell === 'left') { put.value = text; put.select(); } }
+      if (put) {
+        put.focus({ preventScroll: true });
+        if (ui.wrong.has(key) && at.dataset.cell === 'left') {
+          put.value = text;
+          put.select();
+        }
+      }
     }
-    if (cellAt && !el.contains(document.activeElement)) { const box = cellAt[0] ? el.querySelector(`[data-cell="${cellAt[0]}"]`) : el.querySelector('input'); if (box) { box.focus(); if (cellAt[1] != null && box.setSelectionRange) box.setSelectionRange(cellAt[1], cellAt[1]); } }
+    if (cellAt && !el.contains(document.activeElement)) {
+      const box = cellAt[0] ? el.querySelector(`[data-cell="${cellAt[0]}"]`) : el.querySelector('input');
+      if (box) {
+        box.focus();
+        if (cellAt[1] != null && box.setSelectionRange) box.setSelectionRange(cellAt[1], cellAt[1]);
+      }
+    }
   }
 
   // ── opening and leaving ──
@@ -445,11 +660,16 @@
       if (list.rows.length && list.counted === list.rows.length) ui.page = 'end';
       draw();
       const first = wide.matches && ui.page === 'list' ? (shownRows().find(r => !r.counted) || {}).key : '';
-      if (first) focusLeft(first); else page().querySelector('button').focus({ preventScroll: true });
+      if (first) focusLeft(first);
+      else page().querySelector('button').focus({ preventScroll: true });
     };
     const block = App.stockBlock();
     if (!block) start();
-    else App.loadInventory().then(() => { const still = App.stockBlock(); if (still) UI.toast(still); else start(); }).catch(() => UI.toast(block));
+    else App.loadInventory().then(() => {
+      const still = App.stockBlock();
+      if (still) UI.toast(still);
+      else start();
+    }).catch(() => UI.toast(block));
   }
   function close() {
     if (!isOpen()) return;
@@ -459,13 +679,31 @@
     if (back && back.isConnected) back.focus({ preventScroll: true });
   }
   function init() {
-    const again = () => { if (isOpen()) { read(); draw(); } };
+    const again = () => {
+      if (isOpen()) {
+        read();
+        draw();
+      }
+    };
     App.on('plan', again);
     App.on('view', close);
     for (const b of document.querySelectorAll('header.np-bar [data-view-btn]')) b.addEventListener('click', close);
-    wide.addEventListener('change', () => { if (isOpen()) { fit(); if (ui.page === 'find' || (ui.page === 'pad' && !ui.pad.from)) toList(); else draw(); } });
-    root.addEventListener('resize', () => { if (isOpen()) fit(); });
-    page().addEventListener('keydown', e => { if (e.key !== 'Escape' || e.defaultPrevented) return; e.preventDefault(); if (ui.page === 'list' || ui.page === 'end') close(); else toList(); });
+    wide.addEventListener('change', () => {
+      if (isOpen()) {
+        fit();
+        if (ui.page === 'find' || (ui.page === 'pad' && ui.pad.from !== 'add')) toList();
+        else draw();
+      }
+    });
+    root.addEventListener('resize', () => {
+      if (isOpen()) fit();
+    });
+    page().addEventListener('keydown', e => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      e.preventDefault();
+      if (ui.page === 'list' || ui.page === 'end') close();
+      else toList();
+    });
     $('sdCount').addEventListener('click', open);
   }
   root.LRFSeedCount = { init, open, close };

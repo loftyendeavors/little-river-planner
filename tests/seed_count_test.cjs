@@ -106,6 +106,20 @@ test('a sowing that is due and not ticked is said on its row', () => {
   same([on(new Date(due.getFullYear(), due.getMonth(), due.getDate() - 1)).late.length, on(due).late.length > 0], [0, true]);
 });
 
+test('a year alone counts nothing, and "Can’t tell" takes a wrong year off', () => {
+  const { plan, id } = one({ quantity: 250, year: null }), dated = withStock(plan, SL.countLot(plan.seedInventory, id, { year: 2025 }, phone()));
+  same([lotOf(dated, id).year, row(dated, id).counted, dated.seedInventory.counts], [2025, false, undefined]);
+  assert.throws(() => SL.countLot(plan.seedInventory, id, { noYear: true }, phone()));
+  const told = withStock(dated, SL.countLot(SL.countLot(dated.seedInventory, id, { quantity: 125 }, phone()), id, { noYear: true }, phone()));
+  same([lotOf(told, id).year, row(told, id).counted, row(told, id).asksYear], [null, true, false]);
+});
+test('a lot refiled from grams to seeds has its packet in seeds', () => {
+  const { plan, id } = one({ quantity: 500, unit: 'seeds', bought: { packSize: 500, purchasedQuantity: 500, packs: 1 } });
+  lotOf(plan, id).unit = 'g';
+  const seeds = withStock(plan, SL.moveLot(plan.seedInventory, id, { unit: 'seeds', quantity: 120000 }, phone()));
+  same(worth(row(seeds, id).packet), [120000, 90000, 60000, 30000, 0]);
+});
+
 const joined = (start, mine, theirs) => { const out = M.merge(start, mine, theirs); assert(out.ok, out.why); return out; };
 test('two devices: rows counted on each, a "None" and a year that can’t be told all stand, whichever syncs', () => {
   const rows = listOf(FARM).rows, [a, b] = rows.filter(r => r.lot && !r.lot.year), none = rows.find(r => !r.lot);

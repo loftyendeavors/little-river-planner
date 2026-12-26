@@ -87,6 +87,10 @@ with sync_playwright() as p:
     check("phone: one unopened and one half full of 50 is 75, in the one lot", next(r for r in page.evaluate(LIST)["rows"] if r["key"] == two["key"])["lot"]["q"] == 75)
     shot(page, "phone-2-enough")
 
+    row.locator(".np-row-head").click(); row.locator('[aria-label="Unopened packets"] [data-value="2"]').click(); row.locator(".np-row-head").click()
+    check("phone: with both unopened there is no open one to press", all(b.is_disabled() for b in row.locator("[data-pics] button").all()) and next(r for r in page.evaluate(LIST)["rows"] if r["key"] == two["key"])["lot"]["q"] == 100)
+    row.locator(".np-row-head").click()
+
     heavy = next(r for r in rows if r["lot"] and r["lot"]["size"] == 15000); row = page.locator(f'[data-row="{heavy["key"]}"]')
     row.scroll_into_view_if_needed(); row.locator(".np-box").click()
     page.click('#countPage .np-seg button:text-is("Weight")')
@@ -108,17 +112,25 @@ with sync_playwright() as p:
     check("phone: None is remembered, and a packet of 1,000 half full is a new lot of 500 that asks its year", next(r for r in after if r["key"] == a["key"])["counted"] and len(made) == 1 and made[0]["lot"]["q"] == 500 and made[0]["lot"]["year"] is None and made[0]["asksYear"], made)
     page.click(f'[data-row="{made[0]["key"]}"] .np-pick button >> nth=1')
 
+    # the packet a pad stands for is taken back while the pad is open
+    c = [r for r in page.evaluate(LIST)["rows"] if not r["lot"] and not r["counted"]][0]; row = page.locator(f'[data-row="{c["key"]}"]')
+    row.locator('.np-key:text-is("I have a packet")').click(); row.locator('[aria-label="A full packet"] [data-value="100"]').click(); row.locator('[data-pics] [data-value="1"]').click()
+    one = next(r for r in page.evaluate(LIST)["rows"] if r["stock"] == c["stock"]); page.click(f'[data-row="{one["key"]}"] .np-box'); page.click('#countPage [aria-label="Undo"]')
+    check("phone: Undo on the pad of a packet just added goes back to the list", page.locator("#countPage").get_attribute("data-page") == "list" and page.locator("#countPage [data-row]").count() > 1)
+
     # another packet of one he has, and one the planner has never heard of
     page.click('#countPage [data-hook="count-find"]'); page.fill('#countPage input[type="search"]', b["name"].lower())
     check("phone: Find brings up the packet by its name", b["name"] in page.locator("#countPage .np-count-list").inner_text())
     shot(page, "phone-7-find"); right(page, "phone, Find: ")
+    page.locator("#countPage .np-row-head").first.click(); page.locator("#countPage .np-box").first.click(); page.click('#countPage [aria-label="Back to the list"]')
+    check("phone: the pad opened from Find goes back to Find, with what he typed", page.locator("#countPage").get_attribute("data-page") == "find" and page.input_value('#countPage input[type="search"]') == b["name"].lower())
     page.click('#countPage .np-key:text-is("Another packet")')
     page.click('#countPage [aria-label="A full packet"] [data-value="250"]'); page.click('#countPage [data-pics] [data-value="1"]')
     twins = [r for r in page.evaluate(LIST)["rows"] if r["stock"] == b["stock"]]
     check("phone: another packet of it is a second lot, beside the first", sorted(r["lot"]["q"] for r in twins) == [250, 500], twins)
     page.click('#countPage .np-key:text-is("Add one")'); page.click('#countPage .np-key:text-is("Not on the list")')
-    page.fill('#countPage [data-cell="name"]', "Harbor Test"); page.select_option('#countPage [data-cell="crop"]', index=1)
-    page.click('#countPage [aria-label="A full packet"] [data-value="100"]'); shot(page, "phone-7b-new"); page.click('#countPage [data-pics] [data-value="0.25"]')
+    page.fill('#countPage [data-cell="name"]', "Harbr"); page.select_option('#countPage [data-cell="crop"]', index=1)
+    page.click('#countPage [aria-label="A full packet"] [data-value="100"]'); page.fill('#countPage [data-cell="name"]', "Harbor Test"); shot(page, "phone-7b-new"); page.click('#countPage [data-pics] [data-value="0.25"]')
     check("phone: one that isn't in the library is added with its packet", page.evaluate("LRFApp.state.plan.varieties.some(v => v.name === 'Harbor Test')") and any(r["name"] == "Harbor Test" and r["lot"]["q"] == 25 for r in page.evaluate(LIST)["rows"]))
 
     # stopped halfway, and gone on with
@@ -162,6 +174,9 @@ with sync_playwright() as p:
         check(at + "1/2 saves half and lights its picture, and Tab goes across to the year", got["lot"]["q"] == r["lot"]["size"] // 2 and page.locator(f'[data-row="{r["key"]}"] [data-value="0.5"][aria-pressed="true"]').count() == 1 and page.evaluate("document.activeElement.dataset.cell") == "year", got)
         keys(page, "2025", "Enter")
         check(at + "a year typed and Enter goes to the next row", next(x for x in page.evaluate(LIST)["rows"] if x["key"] == r["key"])["counted"] and page.evaluate("document.activeElement.closest('[data-row]').dataset.row") == rows[i + 1]["key"])
+        u = next(x for x in page.evaluate(LIST)["rows"] if x["lot"] and not x["lot"]["year"] and not x["asksYear"] and not x["counted"])
+        page.focus(cell(u["key"], "year")); keys(page, "2025", "Enter")
+        check(at + "a year typed before what is left counts nothing", (lambda x: x["lot"]["year"] == 2025 and not x["counted"])(next(x for x in page.evaluate(LIST)["rows"] if x["key"] == u["key"])))
         n = next(x for x in rows if not x["lot"])
         page.focus(cell(n["key"], "size")); keys(page, "200", "Enter"); keys(page, "half", "Enter")
         wrong = page.locator(f'[data-row="{n["key"]}"] [role="alert"]').count()
