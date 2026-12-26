@@ -1221,7 +1221,8 @@ t('needsYou (#702): on the day of an approved extra run the zone counts it still
   const standing = book => rowOf(FW.weekWater(felt(book), JUL3, onDay(FRIDAYS)), 'o1');
   const asks = book => FW.needsYou(felt(book), JUL3, onDay(FRIDAYS)).items.some(i => i.zones.some(z => z.zoneId === 'o1' && !z.answer));
   const without = alsoRan(friday(), ranOn([JUL2, JUL3], [['o1', 37, 1]]));
-  assert.deepStrictEqual([asks(without), asks(morning)], [true, false]);
+  assert.deepStrictEqual([asks(without), asks(morning), asks(both)], [true, false, false], 'the run still to come, and the run that came after the squeeze');
+  assert.strictEqual(standing(both).ends.level, standing(morning).ends.level);
   assert.deepStrictEqual([standing(morning).now.state, standing(morning).now.level], ['Too dry', standing(without).now.level]);
   assert.notStrictEqual(standing(morning).now.level, saturday(morning).now.level, 'the squeeze is read');
   assert.ok(standing(morning).ends.level > standing(without).ends.level + 30);

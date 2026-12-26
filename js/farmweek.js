@@ -268,7 +268,7 @@
   const atMonday = (consensus, day) => (day === mondayOf(day) ? consensus : null);
   /** Every squeeze of a garden's walks this week up to a day, each on its own day: a joined walk keeps only a valve's last. */
   const squeezesOf = (book, gardenId, day) => ({ date: day, soil: K.walks(book, gardenId).filter(w => w.date <= day && A.weekOf(w.date) === A.weekOf(day))
-    .flatMap(w => K.checkinOf(w).soil.map(row => ({ ...row, date: row.date || w.date }))) });
+    .flatMap(w => Object.values(w.soil || {}).filter(isRow).map(row => ({ ...row, date: row.date || w.date }))) });
   function valveLine(ctx, zone, { week, walk, day, seen, current, areaOf, consensus }) {
     const { eng, book, opts } = ctx;
     const plantings = zone.occupants.map(o => eng.planting(o.plantingId));
@@ -2136,7 +2136,7 @@
 
   // ── every zone's week, for one approval (#702) ──
   /**
-   * What a valve is known to have run, by farm day: { minutes, inches, runs, starts }. A day with none between two known ones ran
+   * What a valve is known to have run, by farm day: { minutes, inches, runs, starts, each }, each run beside them with the time it began. A day with none between two known ones ran
    * nothing. A day before the first known one or after the last is left out: whether it ran is not known. Inches are null where
    * the water of a run is not known; a day whose runs disagree, or have no length, is left out.
    */
@@ -2158,7 +2158,8 @@
       }
       const ran = groups.filter(group => group.chosen.status !== 'Skipped');
       const inches = inchesOfRuns(ran, areaOf);
-      out.set(day, { minutes: round(sum.minutes, 1), inches: inches === null ? null : round(inches, 3), runs: groups.length, starts: startsOf(ran, timeZone, farmDay) });
+      out.set(day, { minutes: round(sum.minutes, 1), inches: inches === null ? null : round(inches, 3), runs: groups.length, starts: startsOf(ran, timeZone, farmDay),
+        each: ran.map(group => ({ ms: Date.parse(runTime(group, farmDay)), minutes: W.runSummary([group]).minutes, inches: inchesOfRuns([group], areaOf) })) });
     }
     return out;
   }
@@ -2183,7 +2184,7 @@
   function levelsRead(sizing, z, lead, date) {
     const now = F.valveConsensus(sizing.eng, sizing.book, z, date, { checkin: sizing.checkin, link: (sizing.opts.links || {})[z.gardenId] });
     const bed = [lead, now.lead].map(x => x && now.beds.find(b => b.bedId === x.bedId)).find(Boolean);   // the bed that set Monday's week may be pulled since
-    return (bed?.soil?.daily || []).filter(r => r.source !== 'account').map(r => ({ date: r.date, meterId: r.source, pctUsable: r.level }));
+    return (bed?.soil?.daily || []).filter(r => r.source !== 'account').map(r => ({ date: r.date, ms: r.readAt, meterId: r.source, pctUsable: r.level }));
   }
   /**
    * A zone's root zone, evening by evening from Monday to Sunday, on the minutes given: what ran where that is known, a level
@@ -2209,7 +2210,10 @@
     }
     const startDr = resolveStartDr(sizing, z, monday, hydrology, meta);
     const known = ranByDay(sizing, z.id, areaOf, monday, date);
-    const read = levelsRead(sizing, z, lead, date);
+    const inchesOf = minutes => minutes / 60 * rate;
+    const raised = (r, inches) => ({ ...r, pctUsable: round(Math.min(100, r.pctUsable + inches / tawIn * 100), 1) });
+    // a reading holds from its hour on, so what ran after it that day comes on top
+    const read = levelsRead(sizing, z, lead, date).map(r => raised(r, (known.get(r.date)?.each || []).filter(run => run.ms > r.ms).reduce((sum, run) => sum + (run.inches ?? inchesOf(run.minutes)), 0)));
     const plannedOn = day => (skipDays.includes(day) ? 0 : minutesADay) + (extra[day] || 0);
     const owed = Math.min(extra[date] || 0, Math.max(0, plannedOn(date) - (known.get(date)?.minutes || 0)));   // today's extra run, until it is seen to have run
     const series = demand.map(d => {
@@ -2217,10 +2221,9 @@
       const done = got && (d.date < date || got.runs >= runsADay) ? got : null;   // the rest of today's runs are still to come
       const toCome = !done ? plannedOn(d.date) : d.date < date ? 0 : owed;
       return { date: d.date, etcIn: d.etcIn, rainIn: d.rainIn, highF: d.highF, minutes: (done ? done.minutes : 0) + toCome,
-        ...(done && done.inches !== null ? { appliedIn: done.inches + toCome / 60 * rate } : {}) };
+        ...(done && done.inches !== null ? { appliedIn: done.inches + inchesOf(toCome) } : {}) };
     });
-    // a reading sets where its day ends, and today's was taken before the extra run still to come
-    const meters = read.filter(r => r.date > monday).map(r => (r.date === date && owed ? { ...r, pctUsable: Math.min(100, r.pctUsable + owed / 60 * rate / tawIn * 100) } : r));
+    const meters = read.filter(r => r.date > monday).map(r => (r.date === date ? raised(r, inchesOf(owed)) : r));   // it sets where its day ends, with today's extra run still to come
     const sim = F.soilWaterForward({ tawIn, p, refill, covered: meta.covered, kind: meta.kind, inPerHour: rate, startDr }, series, { meters });
     return { sim, series, read, meters, refill, kc, rate, tawIn, startLevel: sim.startLevel, bandSource: lead?.bandSource || 'table' };
   }
