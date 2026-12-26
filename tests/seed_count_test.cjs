@@ -113,11 +113,16 @@ test('a year alone counts nothing, and "Can’t tell" takes a wrong year off', (
   const told = withStock(dated, SL.countLot(SL.countLot(dated.seedInventory, id, { quantity: 125 }, phone()), id, { noYear: true }, phone()));
   same([lotOf(told, id).year, row(told, id).counted, row(told, id).asksYear], [null, true, false]);
 });
-test('a lot refiled from grams to seeds has its packet in seeds', () => {
-  const { plan, id } = one({ quantity: 500, unit: 'seeds', bought: { packSize: 500, purchasedQuantity: 500, packs: 1 } });
-  lotOf(plan, id).unit = 'g';
-  const seeds = withStock(plan, SL.moveLot(plan.seedInventory, id, { unit: 'seeds', quantity: 120000 }, phone()));
-  same(worth(row(seeds, id).packet), [120000, 90000, 60000, 30000, 0]);
+test('a lot refiled from grams to seeds has its full packet in seeds, however much of it was left that day', () => {
+  for (const [bought, left] of [[{ packSize: 500 }, 500], [{ packSize: 500, packLabel: '500 g' }, 250], [{ purchasedQuantity: 1000, packs: 2 }, 250], [{}, 250]]) {
+    const { plan, id } = one({ quantity: 500, bought });
+    lotOf(plan, id).unit = 'g';
+    let inv = left < 500 ? SL.updateLot(plan.seedInventory, id, { quantity: left }, 'count', phone()) : plan.seedInventory;
+    inv = SL.moveLot(inv, id, { unit: 'seeds', quantity: left * 240 }, phone());
+    const { packet } = row(withStock(plan, inv), id);
+    same(worth(packet), [120000, 90000, 60000, 30000, 0], JSON.stringify(bought));
+    if (bought.packLabel) same(SL.readLeft('18 g', packet).quantity, 4320);
+  }
 });
 
 const joined = (start, mine, theirs) => { const out = M.merge(start, mine, theirs); assert(out.ok, out.why); return out; };
