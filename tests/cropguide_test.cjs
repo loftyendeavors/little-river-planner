@@ -529,8 +529,8 @@ t('pepper and cucumber targets, bounds, settling, pace step, depletionP and Kc s
 
   assert.deepEqual([G.crops.pepper.climate.paceStep.value, G.crops.cucumber.climate.paceStep.value], [1, 1]);
   assert.deepEqual([F.depletionP('pepper', 5), F.depletionP('cucumber', 5)], [0.3, 0.5]);
-  assert.deepEqual(F.KC.pepper, { ini: 0.6, mid: 1.05, end: 0.9, stages: [25, 35, 40, 20] });
-  assert.deepEqual(F.KC.cucumber, { ini: 0.6, mid: 1.0, end: 0.75, stages: [20, 30, 40, 15] });
+  assert.deepEqual(F.KC.pepper, { ini: 0.6, mid: 1.05, trellisedMid: 1.15, end: 0.9, stages: [25, 35, 40, 20] });
+  assert.deepEqual(F.KC.cucumber, { ini: 0.6, mid: 1.0, trellisedMid: 1.15, end: 0.75, stages: [20, 30, 40, 15] });
   assert.deepEqual(F.KC.lettuce, { ini: 0.7, mid: 1.0, end: 0.95, stages: [20, 30, 15, 10] });
 
   if (eng) {
