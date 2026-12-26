@@ -1027,7 +1027,7 @@
     const flatRanges = isRow(opts.tissueRanges) && Object.values(opts.tissueRanges).some(Array.isArray) ? opts.tissueRanges : null;
     const gardenRanges = isRow(opts.tissueRanges) && isRow(opts.tissueRanges[gardenId]) ? opts.tissueRanges[gardenId] : null;
     const tissueRanges = leafInfo.tissues.length ? (gardenRanges || flatRanges || opts.ranges) : undefined;
-    const pastMoves = A.movesOf(kept.season).filter(m => m.week < kept.week);   // the whole season's: a move that failed weeks ago is still out
+    const pastMoves = K.movesGiven(book, gardenId, kept.season).filter(m => m.week < kept.week);   // the whole season's: a move that failed weeks ago is still out
     const lab = W.houseLabSummary(seen, gardenId, eng.plan, { asOf: day });
     const since = labsSince(ctx, gardenId, day);
     // any test since settles an overdue one; only a salts figure, and not one of ground still unplanted, settles an unchecked probe
@@ -1136,7 +1136,7 @@
   function askWorked(ctx, gardenId, kept, checkins) {
     const { eng, book, date, opts } = ctx;
     const lastMonday = addDays(mondayOf(date), -7);
-    const move = A.movesOf(kept.season).find(m => m.week === A.weekOf(lastMonday));
+    const move = K.movesGiven(book, gardenId, kept.season).find(m => m.week === A.weekOf(lastMonday));
     const way = move && F.moveWay(move.id);
     if (!way || way.slow) return null;
     if (way.lever === 'hand') {
