@@ -124,6 +124,22 @@ test('a lot refiled from grams to seeds has its full packet in seeds, however mu
     if (bought.packLabel) same(SL.readLeft('18 g', packet).quantity, 4320);
   }
 });
+test('a lot whose packet was turned into seeds with it, as his bought by the ounce were, keeps that packet, and a refile after it still counts', () => {
+  const { plan, id } = one({ quantity: 28, bought: { packSize: 28.35, purchasedQuantity: 28.35, purchaseWeightG: 28.35, packLabel: '1 Ounce' } });
+  const lot = lotOf(plan, id);
+  lot.unit = 'g';
+  const was = { unit: 'g', quantity: 28.35, packSize: 28.35, purchasedQuantity: 28.35 }, now = { unit: 'seeds', quantity: 2288, packSize: 2288, purchasedQuantity: 2288 };
+  Object.assign(lot, now);
+  plan.seedInventory.adjustments = [...(plan.seedInventory.adjustments || []), { id: 'turned', lotId: id, at: '2026-12-09T18:06:00.000Z', kind: 'details', reason: '', before: was, after: now }];
+  const { packet } = row(plan, id);
+  same(worth(packet), [2288, 1716, 1144, 572, 0]);
+  same(SL.readLeft('14.175 g', packet).quantity, 1144);
+  lot.packSize = null;
+  same(worth(row(plan, id).packet)[0], 2288, 'by what was bought');
+  lot.packSize = 2288;
+  const back = SL.moveLot(plan.seedInventory, id, { unit: 'g', quantity: 28.35 }, phone()), again = SL.moveLot(back, id, { unit: 'seeds', quantity: 4576 }, phone());
+  same(worth(row(withStock(plan, again), id).packet)[0], 4576, 'refiled after');
+});
 
 const joined = (start, mine, theirs) => { const out = M.merge(start, mine, theirs); assert(out.ok, out.why); return out; };
 test('two devices: rows counted on each, a "None" and a year that can’t be told all stand, whichever syncs', () => {

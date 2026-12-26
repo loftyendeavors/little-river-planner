@@ -1104,12 +1104,14 @@
   const countId = (inventory, year) => `${year}-${Math.max(1, ...countIds(inventory, year))}`;
   const countMarks = (inventory, id) => { const c = inventory && inventory.counts && inventory.counts[id]; return c && c.rows && typeof c.rows === 'object' ? c.rows : {}; };
   /**
-   * What a lot held when it was first entered, and `by`: what a figure of its first unit is multiplied by to read in the one it is kept
-   * in now, from the lines that refiled it (moveLot). 1 for a lot never refiled, 0 where an empty lot was, for then nothing says.
+   * What a lot held when it was first entered, and `by(field)`: what that field is multiplied by to read in the unit the lot is kept in
+   * now, from the lines that refiled it since the field was last set: moveLot leaves the packet in the old unit, another hand may turn it
+   * with the lot. 1 where nothing refiled it since, 0 where an empty lot was refiled, for then nothing says. No field: from the start.
    */
   function firstHeld(inventory, lot) {
     const log = (Array.isArray(inventory.adjustments) ? inventory.adjustments : []).filter(e => e && e.lotId === lot.id && e.after).sort((a, b) => String(a.at || '').localeCompare(String(b.at || '')));
-    const by = log.filter(e => e.before && e.after.unit && e.before.unit !== e.after.unit).reduce((k, e) => (e.before.quantity > 0 ? k * e.after.quantity / e.before.quantity : 0), 1);
+    const set = field => log.map(e => !!field && !!e.before && field in e.after && e.before[field] !== e.after[field]).lastIndexOf(true) + 1;
+    const by = field => log.slice(set(field)).filter(e => e.before && e.after.unit && e.before.unit !== e.after.unit).reduce((k, e) => (e.before.quantity > 0 ? k * e.after.quantity / e.before.quantity : 0), 1);
     return { held: Number((log.length ? log[0].before || log[0].after : lot).quantity) || 0, by };
   }
   /**
@@ -1119,7 +1121,8 @@
   function packetOf(inventory, lot) {
     const packs = Number.isInteger(lot.packs) && lot.packs > 1 ? lot.packs : 1;
     const grams = sizeOf(lot.packLabel).grams || (lot.purchaseWeightG > 0 ? lot.purchaseWeightG / packs : null);
-    const { held, by } = firstHeld(inventory, lot), size = (lot.unit === 'g' && grams) || (lot.packSize > 0 ? +lot.packSize : (lot.purchasedQuantity > 0 ? lot.purchasedQuantity : held) / packs) * by;
+    const { held, by } = firstHeld(inventory, lot), bought = lot.purchasedQuantity > 0 ? lot.purchasedQuantity * by('purchasedQuantity') : held * by();
+    const size = (lot.unit === 'g' && grams) || (lot.packSize > 0 ? lot.packSize * by('packSize') : bought / packs);
     return { size, packs, grams, rate: lot.unit === 'seeds' && grams && size ? size / grams : null, unit: lot.unit };
   }
   /** So many full packets, in whole seeds, or in grams (whole from 10 up). Always rounded down: a count never says more than there is. */

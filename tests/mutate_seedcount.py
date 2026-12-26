@@ -22,7 +22,9 @@ FAULTS = [
  ("a year that can't be told is asked again", "mark.noYear = true;", "mark.noYear = false;", "can’t be told"),
  ("a year alone counts the packet", "if (said.quantity === undefined && !countMarks(lib, countId(lib, ctx.year))[lotId]) {", "if (false) {", "a year alone"),
  ("a wrong year stays when it can't be told", "patch.year = said.noYear ? null : said.year;", "if (!said.noYear) patch.year = said.year;", "a year alone"),
- ("a refiled lot keeps its packet in the old unit", ": held) / packs) * by;", ": held) / packs);", "a lot refiled"),
+ ("a refiled lot keeps its packet in the old unit", "lot.packSize * by('packSize')", "+lot.packSize", "however much of it was left"),
+ ("what was bought stays in the old unit", "lot.purchasedQuantity * by('purchasedQuantity')", "lot.purchasedQuantity", "however much of it was left"),
+ ("a packet turned with its lot is turned twice", "log.slice(set(field))", "log", "turned into seeds with it"),
  ("plants are counted as seed", "(l.unit === 'seeds' || l.unit === 'g') && /^[vc]", "l.unit && /^[vc]", "the list"),
 ]
 if mode == "list": print(json.dumps({"node": len(FAULTS)})); sys.exit(0)
