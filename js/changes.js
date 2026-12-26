@@ -43,11 +43,11 @@
       root.location.reload();
     }
   }
-  /** Focus goes back to whatever opened the sheet if it can still be seen: the chip, or at a width where the chip is hidden, the Save menu's button. */
+  /** Focus goes back to whatever opened the sheet if it can still be seen; from the Save menu, which is shut by then, to the menu's own key. */
   function close() {
     if (!dlg) return;
     dlg.close(); dlg.remove(); dlg = null;
-    const back = [opener, $('buildChip'), $('dataBtn')].find(el => el && el.isConnected && el.getClientRects().length);
+    const back = [opener, $('dataBtn')].find(el => el && el.isConnected && el.getClientRects().length);
     if (back) back.focus();
     opener = null;
   }
@@ -75,18 +75,16 @@
     const known = BUILDS.map(b => b.label).filter(l => !later(l, running)).sort((a, b) => (later(a, b) ? -1 : 1))[0];
     if (known && later(known, last)) keep(known);
   }
-  /** The header's chip says the build that is running ("Preview 0.53"), and opens the sheet. */
+  /** The foot of the Save menu says the build that is running ("Preview 0.53"). It opens the sheet, as the menu's own "What changed" does. */
   function init(label) {
     running = String(label || '').replace(/^Preview\s+/, '');
     const chip = $('buildChip');
     if (chip && h) {
       chip.replaceChildren(h('span', 'Preview '), h('b', running));
       chip.setAttribute('aria-label', `Preview ${running}: what changed`);
-      chip.addEventListener('click', open);
     }
-    const menuBtn = $('changesMenuBtn');
-    if (menuBtn) {
-      menuBtn.addEventListener('click', () => {
+    for (const el of [chip, $('changesMenuBtn')]) {
+      if (el) el.addEventListener('click', () => {
         const m = $('dataMenu'), b = $('dataBtn');
         if (m) m.hidden = true;
         if (b) b.setAttribute('aria-expanded', 'false');
@@ -94,13 +92,12 @@
       });
     }
   }
-  /** A newer build has been fetched and waits for a reload: the chip carries a dot, and the sheet says so with the one press. */
+  /** A newer build has been fetched and waits for a reload: the farm's name in the bar carries a dot, as the number and "What changed" in its menu do, and the sheet says so with the one press. */
   function ready(onReload) {
     newer = true;
     if (typeof onReload === 'function') reloader = onReload;
     const chip = $('buildChip');
     if (chip) { chip.dataset.newer = '1'; chip.title = 'A newer build is ready: reload the page to use it. Press for what changed.'; }
-    // where the chip is hidden (a tablet, a phone) the Save menu's button and its "What changed" line carry the same dot
     for (const id of ['dataBtn', 'changesMenuBtn']) { const el = $(id); if (el) el.dataset.newer = '1'; }
   }
 

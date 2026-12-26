@@ -562,7 +562,7 @@
 
     // ───────────────────────────── snapshots ─────────────────────────────
     // The whole plan as it stood at a moment, kept in this browser (and, when named, in the cloud) so it can be gone back to.
-    const Snaps = root.LRFSnaps || null, Sync = root.LRFSync || null;
+    const Snaps = (!(root.LRFPutAway && root.LRFPutAway.on) && root.LRFSnaps) || null, Sync = root.LRFSync || null;
     let sync = null, snapDay = '', flushing = false;
     const recordKeys = new Map();
     let snapsAvailable = null;
@@ -1027,7 +1027,7 @@
       emit('joined');
     }
     function startSync(photosReady) {
-      if (!Sync || sync) return;
+      if (!Sync || sync || (root.LRFPutAway && root.LRFPutAway.on)) return;   // a practice copy is never synced (js/putaway.js)
       let lastJoin = null;
       sync = Sync.create({
         idle, join: async (start, theirs, o) => { lastJoin = await joinPlans(start, theirs, o); return lastJoin; }, taken: info => sayTaken({ ...info, twice: lastJoin && lastJoin.twice }),

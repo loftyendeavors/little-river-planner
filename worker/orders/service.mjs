@@ -1,5 +1,5 @@
 // Private service binding only. Never publish a route or a workers.dev endpoint.
-import { newBook, kitchen, submit, decide, reserveWeek, workSummary, farmView, OrderError } from './book.mjs';
+import { newBook, kitchen, submit, decide, reserveWeek, workSummary, farmView, saveDelivery, OrderError } from './book.mjs';
 import { invoiceBody, createInvoice, target, invoicePdf, mailInvoice } from './quickbooks.mjs';
 import { connected, setup, callback, kitchensOf, matchBooks, findStandin } from './connection.mjs';
 import { saveContact, contactOf, contactView } from './billing.mjs';
@@ -167,7 +167,7 @@ export async function handle(env, path, payload, now = Date.now(), send = fetch)
           }
         }
       } else if (input.action !== 'menu') throw new OrderError('Choose an order.');
-      return kitchen(book,sheet,today);
+      return kitchen(book,sheet,today,now);
     }
     if (path !== '/farm' || !Array.isArray(harvest)) throw new OrderError('Refresh the order book.');
     if (input.action === 'summary') return workSummary(book);
@@ -177,6 +177,9 @@ export async function handle(env, path, payload, now = Date.now(), send = fetch)
       reserveWeek(book,input,harvest,today,now,payload.sheets);
       queueDecision(book,input,trial(env));
       dirty = true;
+    } else if (input.action === 'delivery-save') {
+      saveDelivery(book,input);
+      dirty = true;
     } else if (input.action === 'retry') {
       const job = current()?.invoice;
       if (input.revision !== book.revision || job?.state !== 'check' || job.id || !job.target) {
@@ -184,6 +187,16 @@ export async function handle(env, path, payload, now = Date.now(), send = fetch)
       }
       if (expired(job,now)) throw new OrderError('Reconcile this invoice in QuickBooks before continuing.',409);
       prepare(env,current());
+      dirty = true;
+    } else if (input.action === 'practice-remove') {
+      // Only an order billed to Intuit's practice company, named by its key, once its invoice is settled. Real invoices keep their order.
+      const o = current();
+      if (input.revision !== book.revision) throw new OrderError('Orders changed. Refresh and try again.',409);
+      if (!o?.invoice?.target?.startsWith('sandbox/') || !['created','check'].includes(o.invoice.state)) {
+        throw new OrderError('Only a finished practice order can be taken out.',409);
+      }
+      book.orders = book.orders.filter(x => x !== o);
+      if (book.outbox) book.outbox = book.outbox.filter(j => j.state !== 'pending' || !j.id.startsWith(o.key+'-'));
       dirty = true;
     } else if (input.action !== 'list') {
       if (['approve','pack'].includes(input.action) && !target(env)) {

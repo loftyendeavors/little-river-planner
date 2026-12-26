@@ -46,10 +46,11 @@ The one page of what the planner is building next and in what order. The owner's
 | 1 | #927, #800 | A repaired zone released on the right Monday; the week sized to end Sunday in Ideal | **merged Dec 21** (#965, #973) |
 | 2 | #1008 | House forecasts start from the last day and are shown only where they beat "same as yesterday" | **merged Dec 21** |
 | 3 | **#1011** | One move a house a week. The older rule is gone; targets, summary, sizing and season record follow the one that stays | **merged Dec 23** |
-| 4 | **#1012** | The engine gets every reading the farm has, the bag drain first. **Being built** (#1219) | Jan 15 |
+| 4 | **#1012** | The engine gets every reading the farm has, the bag drain first | **merged Dec 23** |
 | 5 | #801, #928 | Meters on their own scale; one "too wet" line. One after the other | Jan 22 |
 | 6 | #702 | Every zone's week for one approval, which also keeps the week's move in the season record | Jan 29 |
 | 7 | #856 | Feed: each element's ppm and heading, a new recipe suggested at the fill, House A's worked out from stage, soil test and conditions | Feb 19 |
+| 8 | #1375 | Later vents wait while the days ahead are forecast to reach the house's limit. Small; may go in any gap between two | May 31 |
 
 ### Beside it
 
@@ -57,10 +58,10 @@ The one page of what the planner is building next and in what order. The owner's
 |---|---|---|---|---|---|
 | Walk | **#1013** | "How do the plants look?": the drawing. **Kept Dec 23 as round 7** | drawing | done | done |
 | Walk | **#1013** | The round 7 screen. **Merged:** the record (#1047), plants, second signs and stems (#1111, #1196), leaks and midday check (#1205). **Left:** finds and open problems (#1102, #1103), what got done and the week's list (#1182), this week's move (#1183), lab results, soil squeeze and the opening page (#1184, #1181, #1185). Then tried on his phone inside House A | T2 | #1183: #1012 | Feb 12 |
-| Water | #695, step 0 | Prove a clock change on clock 205 zone 4, which is empty. The service side is live (#1020, #1027); the test is with him | T3 | his sign-in and the clocks turned on | Jan 8 |
+| Water | #695, step 0 | Prove a clock change on clock 205 zone 4, which is empty. The service side is live (#1020, #1027); the test is with him: test sheet of Dec 22 on the issue, no sign-in needed | T3 | him at the clock, switched on, its water shut off; station 4 resumed first (the clocks are suspended to Mar 15) | Jan 8 |
 | Water | #858 | This week: Needs you, every zone's row, one approval | T2 | #702 | Feb 12 |
 | Water | #695 | Approved minutes sent to the clocks, inside each zone's longest run | T3 | step 0, #702, #858 | Mar 12 |
-| Climate | the controls test | Every vent, fan and heater, in all three houses | the owner, at the houses | him | Jan 29 |
+| Climate | the controls test | Every vent, fan and heater, in all three houses. **Done Dec 22** (House A and the Glass GH tried with him there; House B wired like House A, on his word). Not to be asked again | done | done | done |
 | Climate | **#1014** | Climate shows the engine's targets and move, House B's two crops blended. Shown only | T3 | #1011, #1012 | Feb 12 |
 | Climate | #826, #824 | Season, Coming week and Doors, kept Dec 21; building from Dec 22. Season: `houses-headgrower` #9, then #1021 (T3), then #1022 | T3, T2 | one another | Mar 5 |
 | Climate | **#1206** | Disease risk on Now, kept Dec 23, with Septoria mended: the rules, then the page | T3, T2 | the page: #1192 | week of Mar 15 |
@@ -78,8 +79,8 @@ The plants settle for a week and most moves need two walks, so the first real mo
 | Issue | What | Tier | Latest |
 |---|---|---|---|
 | the owner | Mark each meter full and at its refill point; bucket tests; cherry's own valve | his hands | planting week |
-| **#1015** | Each house's own page, from the kept boards (replaces #478) | T2 | Apr 2 |
-| #480 | The greenhouse service follows the approved week, after the controls test and a week on watch | T3 | Apr 30 |
+| **#1306**, step 1 | Each house's own page, in the redesign's look; what #1015 lists stands on it | T2 | Apr 2 |
+| #480 | The greenhouse service follows the approved week, after a week on watch (the controls test is done, Dec 22) | T3 | Apr 30 |
 | **#1018** | One damp-night rule. The count is done (#1010); he picks the line, then one evening line | T3 | his pick, then Apr 30 |
 | **#1017** | House equipment warnings from the engine, which knows the backup heater and what is planted | T3 | Apr 30 |
 | filed once #1013 is built | Scout takes the walk's readings by voice, into the same record as the slider | T3 | May |
@@ -92,14 +93,75 @@ The plants settle for a week and most moves need two walks, so the first real mo
 
 Dates are the latest each piece can land and still be ready for House A, not forecasts.
 
+## 3. The redesign
+
+Every kept page has one issue a builder can work from. The drawings are on the branch `design/all-together`; the issue says which picture counts. Who builds: `docs/PRODUCT.md`, December 25, 2026. Label: `redesign`.
+
+**The order**
+
+| | Issue | What | Waits on | Before January 18? |
+|---|---|---|---|---|
+| 1 | **#1302** | The shared parts: the top bar with six words, letters, keys, colors, corners. Claude | nothing | Yes: on `main` by **January 11**, or it waits until he is back |
+| 1a | #1393 | The first touch after a rest answers at once, on every page. The shared parts' chat | #1302's first pull request | Yes, a small mend |
+| 2 | **#1389 to #1392** | The Map, in four steps: the farm, a garden opened, planting (it takes today's Map's place), the phone. Claude | #1302, #1388 (no screen, Antigravity); step 3 also #1387 (the same) | Only if it is on `main` by January 11 |
+| 3 | **#1372** | Changing the temperature a vent opens at moves the roof with it. No screen. Antigravity | nothing | No |
+| 4 | **#1373** | What comes on when: the trial page. Antigravity | #1302, #1372 | The page is for his judging; the houses need it from March 15 |
+
+**Then, once he has seen #1373 built, in this order.** Until then they carry no lane label, and nobody takes one.
+
+| Issue | Page | Waits on, besides #1302 | Before January 18? |
+|---|---|---|---|
+| **#1301**, part 1 | Nursery, This week: he sows with it on January 18 | nothing | **Yes,** by January 11 or after his return |
+| **#1310**, sheet 1 | The printed nursery sheet | not even #1302 | **Yes,** by January 11; else today's report stays |
+| #1281 | Forecast, To sell first | #1374 | A gain, not a need: the first "sow by" is in May |
+| #1306, step 1 | A house's own page (April 2) | nothing | No |
+| #1377 | Watering clocks | Skip and other minutes: #695 | No: the clocks are off to March 15 |
+| #1376 | Autopilot | worth it after #702 and #1014; sending: #695 | No |
+| #1386 | The chef's phone, on its own branch | not #1302; December 26 over | No: its time by March 1, the rest by April |
+| #1308 | Orders, Inventory, Invoices | December 26 over | No: first orders about April 19 |
+| #1318 | Delivery days | #1308 step 1, and the chef's page sending its time (#1386 step 2); over today's Orders if #1308 isn't in by March 1 | No |
+| #1299, then #1304 | Today; putting off a job | nothing; #1304 on #1299 step 1 | No: not in his first week of sowing |
+| #1379 | Harvest sheet | the Map (#1391) | No |
+| #1303 | Timeline | #1374 | No |
+| #1305 | Successions on the Map | the Map (#1391), #1374 | No |
+| #1378 | Which bed | the Map (#1391, #1392), #1102 | No |
+| #1282, then #1300 | Crops; Seed | #1300 on #1282 step 1 and #1261 | No: #1261 is the part he needs |
+| #1307 | Pests and diseases | #1258, #1206 | No |
+| #1380 | Feed and tanks | nothing | No |
+| #1381 | Loose ends, Find, Print and the small windows | nothing | No |
+| #1298 | Saving itself, settings, sign-in, no signal | steps 1 to 4 have no new screen | No: his plan stays on today's saving |
+| #1382 | Leaving a part of the farm out | shares its page with #1298 | No |
+| #1322 | Towers and crates | the Map (#1391); step 1 on nothing | No |
+| #1383 | A new farm's crop library; the rest of its walk is #1161 to #1163 | #1340, figures for about 100 crops | No |
+| #1384 | Seed packets by photo | #1261, his 20 photos, #1092 | No |
+
+**Work in them that has no screen** goes to Antigravity as its own issue when its page is next. Filed and free to start: #1372, #1374, #1387, #1388; #1375 in its turn.
+
+**Four pull requests from before** (#1290, #1291, #1297, #1309) are not merged as they stand; each says on itself what becomes of it.
+
+### Rules for every page
+
+Part of "Done when" on every issue above.
+
+1. **Made from the shared parts** (`css/parts.css`, `js/parts.js`). No color, letter size, corner or gap of its own. What only one page has is named once in `css/parts.css`. Where a drawing and `docs/design/round-4/FAMILY.md` (on `design/all-together`) differ on these, FAMILY wins; on what stands where, the drawing wins.
+2. **Pictures of the built page beside the drawing** on the pull request, at 1707 by 842 and 390 by 844, at rest and pressed, with every difference listed. From his plan, read only, where the drawing is of his plan; else the made-up farm. They are sent to him; only #1373 waits for his answer before it merges.
+3. **Also looked at** 1280 and 3440 wide. Below 1400 a whole thing leaves, nothing is squeezed; from 2400 what was one press away stands open.
+4. **Nothing is lost.** Before building, list on the issue what today's page shows and does; each has a place or is asked about.
+5. **A part of the farm that is off** (`js/features.js`) takes its page, rows and words with it, and leaves no hole. An empty page says why in one sentence and has one green key (`docs/design/shell/corners-1/corners-2-empty.png`, kept December 24).
+6. **One solid green key a screen.** No key that leads nowhere: what can't be kept yet isn't shown.
+7. Keys 48 high, 56 for the main key on the phone. A suggestion is as easy to refuse as to take.
+8. The words and figures in a drawing marked as examples are never built in.
+9. The old page's code, styles and checks go in the same change.
+10. Nothing on the chef's page before the meeting of December 26 is over.
+
 ## After this
 
 - **Soil temperature sets first planting dates** (owner's idea, Dec 19, 3:45 pm; `docs/IDEAS.md`). For 2027 only an in-season "soil ready" To do from the meters (e.g. "Front Field South: soil at 4 in above 50 °F for five mornings"); planning dates from each garden's own record from 2028. The owner plans a WH52 in every garden (Dec 19, 6:25 pm); for the 2027 To do they must be in the field gardens by mid-March, set at about 4 in. **With it, soil temperature in the feed model** (owner, Dec 19, 5:52 pm): how fast nitrogen is released from organic matter and fertilizer, and phosphorus held back in cold soil. Rules after #856.
-- **The rest of round 21's boards, as their own screen batch:** the map's lenses and layers (`TheMap`), placing Dosatrons, meters and valves (`Equipment`), the dashboard (`Dashboard`), the phone push (`PhonePush`). The house pages are #1015.
+- **The rest of round 21's boards, as their own screen batch:** the map's lenses and layers (`TheMap`), placing Dosatrons, meters and valves (`Equipment`), the dashboard (`Dashboard`), the phone push (`PhonePush`). The house pages are #1306.
 - A new grower's first hour: the blank-farm walk (#343), before any tester is invited. Accounts and a guided start.
 - The shell and map trials that need the owner's preview first (#253, #254, #255).
 - QuickBooks: items remade (#348) in January, sales read as harvest data (#347) when invoicing starts.
-- The set-up film (#345), last.
+- Scout's tour in the app (#1296), in place of the set-up film (#345). Drawn first; built once the pages it visits have their new look.
 
 ## Rules of this page
 

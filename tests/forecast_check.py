@@ -11,6 +11,8 @@ usage: python3 -I forecast_check.py <app-dir-or-built-site> <shots-dir> [backup.
 import csv, functools, http.server, json, os, re, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import go
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 backup = sys.argv[3] if len(sys.argv) > 3 else None
 WIDTH = int(os.environ.get("WIDTH", "1280")); STOP = os.environ.get("STOP_AT_FAIL") == "1"
@@ -112,8 +114,8 @@ with sync_playwright() as pw:
 
     # ══ the tab and the frame ══
     tabs = js("return hooks('view-tab').map(b => [b.dataset.viewBtn, b.textContent.trim()]);")
-    check("the tab once called Harvest reads Forecast, between Successions and Tasks; no tab reads Harvest", [t[1] for t in tabs][:5] == ["Map", "Timeline", "Successions", "Forecast", "Tasks"] and ["harvest", "Forecast"] in tabs and not any(t[1] == "Harvest" for t in tabs), tabs)
-    page.click('[data-hook="view-tab"][data-view-btn="harvest"]'); wait(900)
+    check("the page once called Harvest reads Forecast, under the word Harvest; no page reads Harvest", ["harvest", "Forecast"] in tabs and not any(t[1] == "Harvest" for t in tabs) and js("return document.querySelector('[data-view-btn=harvest]').closest('.np-word').dataset.word;") == "harvest", tabs)
+    go(page, 'harvest'); wait(900)
     check("the page opens on the whole season", js("return { fit: table().fit, pressed: hook('fc-season-btn').getAttribute('aria-pressed') };") == {"fit": "season", "pressed": "true"})
     click('[data-hv-grain="week"]', 600)   # the checks from here read each week's figure in full
     page.evaluate("LRFApp.setDate(new Date(LRFApp.planYear(), 6, 14))"); wait(400)

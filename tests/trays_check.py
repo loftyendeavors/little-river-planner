@@ -13,6 +13,7 @@ from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import plan_store
+from pages import go
 
 target, shots = Path(sys.argv[1]), Path(sys.argv[2])
 scenario = sys.argv[3] if len(sys.argv) > 3 else "device"
@@ -118,7 +119,7 @@ with sync_playwright() as pw:
     ready()
     truth = js("(() => { const list = T.batches(eng, E), plan = (S.plan.liveTrayPlans || [])[0]; return {batches: list.length, trays: list.reduce((n, b) => n + b.trays, 0), revenue: list.reduce((n, b) => n + b.revenue, 0), plans: (S.plan.liveTrayPlans || []).length, rows: plan ? plan.rows.length : 0, plan: plan && plan.name, plantings: S.plan.plantings.length, crops: S.plan.crops.length}; })()")
     original = js("JSON.stringify({plans: S.plan.liveTrayPlans, trays: S.plan.plantings.filter(p => p.liveTray).map(p => [p.liveTray.key, p.date, p.trays, p.price, p.dtm, p.cropId]).sort(), crops: S.plan.crops})")
-    page.click('[data-view-btn="trays"]')
+    go(page, 'trays')
     wait_until("S.view === 'trays' && !!document.getElementById('nuTitle')", timeout=5000)
     settle()
     opened_on = js("({tab: LRFTraysView.tab(), title: document.getElementById('nuTitle').textContent, tabs: [...document.querySelectorAll('#nuTabs button')].map(b => b.textContent), nav: document.querySelector('[data-view-btn=\"trays\"]').textContent})")
@@ -288,7 +289,7 @@ with sync_playwright() as pw:
 
     # the seed list knows the tray crops; the other views still open
     for view in ("seeds", "assume", "timeline", "harvest", "map"):
-        page.click(f'[data-view-btn="{view}"]')
+        go(page, view)
         wait_until(f"S.view === '{view}'", timeout=5000)
         settle()
     check("the other views still open", js("S.view") == "map" and js("document.querySelectorAll('#mapBeds .bed').length") > 50)
@@ -297,7 +298,7 @@ with sync_playwright() as pw:
 
     if scenario == "cloud":
         # leave one real change in place, then read the plan back out of the page database
-        page.click('[data-view-btn="trays"]')
+        go(page, 'trays')
         wait_until("S.view === 'trays'", timeout=5000)
         settle()
         tab("live")

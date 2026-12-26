@@ -1,0 +1,88 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
+/* The shared parts (#1302): what every page of the new look is made from. Their sizes and colors are in css/parts.css, and DESIGN.md
+ * says when each is used. A new page puts the class "np" on its own root and builds from these; it draws no key, card or head of its own.
+ * Each function gives back an element. A press is a function; a page that has none to give leaves the key out.
+ */
+(function (root) {
+  'use strict';
+  const { h, s } = root.LRFUI;
+
+  /** One line weight, 24 by 24, in the color of the words beside it. */
+  const ICONS = {
+    find: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM15.5 15.5 20 20',
+    undo: 'M9 7 4.5 11.5 9 16M5 11.5h9a5 5 0 0 1 0 10h-2',
+    redo: 'M15 7l4.5 4.5L15 16M19 11.5h-9a5 5 0 0 0 0 10h2',
+    full: 'M4 10V4h6M14 4h6v6M20 14v6h-6M10 20H4v-6',
+    left: 'm15 5-7 7 7 7',
+    right: 'm9 5 7 7-7 7',
+    up: 'm5 15 7-7 7 7',
+    down: 'm5 9 7 7 7-7',
+    close: 'm6 6 12 12M18 6 6 18',
+    tick: 'm5 12.5 4.5 4.5L19 7.5',
+    plus: 'M12 5v14M5 12h14',
+    minus: 'M5 12h14',
+    today: 'M7 5h10a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3ZM8 3v4M16 3v4M8.5 13.5l2.5 2.5 4.5-5',
+    map: 'M9 4 3.5 6.2v13.6L9 17.6l6 2.4 5.5-2.2V4.2L15 6.4 9 4ZM9 4v13.6M15 6.4V20',
+    houses: 'M3.5 20v-9a8.5 7 0 0 1 17 0v9ZM12 4v16M3.5 12h17',
+    harvest: 'M4 10h16l-1.6 9a1.5 1.5 0 0 1-1.5 1.2H7.1A1.5 1.5 0 0 1 5.6 19L4 10ZM7.5 10a4.5 5.5 0 0 1 9 0',
+    more: 'M5 12h.01M12 12h.01M19 12h.01',
+    ends: 'M10 6h10M10 12h10M10 18h10M4 6l1 1 2-2M4.5 12h1.5M4.5 18h1.5',
+    save: 'M4 20V10l3-5h10l3 5v10ZM9 20v-6h6v6M9 10h6'
+  };
+  const icon = name => s('svg', { class: 'np-icon', viewBox: '0 0 24 24', 'aria-hidden': 'true', dataset: { icon: name } }, s('path', { d: ICONS[name] }));
+
+  /**
+   * A key. look: 'go' the one solid green key of a screen, 'pale' the same act said again elsewhere, 'white' on the page's ground,
+   * 'quiet' words alone; none: tinted, on a card. big: 56 high, the main key on a phone. A key with an icon and no words needs `label`.
+   */
+  function key(words, press, { look, icon: sign, label, big, on, shut } = {}) {
+    return h('button.np-key', { type: 'button', 'aria-label': label, 'aria-pressed': on == null ? null : String(!!on), 'data-look': look, 'data-big': !!big,
+      'data-bare': !words, disabled: !!shut, onclick: press }, sign ? icon(sign) : null, words);
+  }
+  /** A choice of view: its sides lie in one tray, the chosen one in white. sides: [[value, words], …] */
+  function segment(name, sides, chosen, choose) {
+    return h('div.np-seg', { role: 'group', 'aria-label': name }, sides.map(([value, words]) =>
+      h('button', { type: 'button', 'aria-pressed': String(value === chosen), onclick: () => choose(value) }, words)));
+  }
+  /** Minus and plus round a figure. by(-1) or by(1) is what a press does. least, most: a side that can go no further is shut. */
+  function stepper(name, value, unit, by, { least, most } = {}) {
+    const side = (way, sign, words, shut) => key('', () => by(way), { icon: sign, label: `${words}: ${name}`, shut });
+    return h('div.np-step', { role: 'group', 'aria-label': name }, side(-1, 'minus', 'Less', least != null && value <= least),
+      h('output', h('b', String(value)), unit ? h('small', unit) : null), side(1, 'plus', 'More', most != null && value >= most));
+  }
+  /** A card: its name and one gray line, what it holds, and a foot that says what to do beside its key. wide: how many of the page's 12 columns. */
+  function card({ title, note, wide = 4, body = [], foot } = {}) {
+    return h('section.np-card', { 'aria-label': title, style: { '--np-wide': wide } },
+      title ? h('header', h('h3', title), note ? h('span', note) : null) : null, body,
+      foot ? h('footer', h('p', h('b', foot.lead), foot.note ? h('small', foot.note) : null), foot.keys || null) : null);
+  }
+  /** A crop's photo, square with a small corner, 40 or 48. thumb: what LRFThumbs.el takes, so a crop with no photo keeps its letter. */
+  function tile(thumb, big) {
+    return h('span.np-tile', root.LRFThumbs.el({ ...thumb, size: big ? 48 : 40 }));
+  }
+  /** The head of a page: its title, its pages as tabs, then its keys. tabs: [[view, words], …]; the page on screen is marked. */
+  function head(title, { tabs = [], view, open, keys } = {}) {
+    return h('header.np-head', h('h1', title),
+      tabs.length > 1 ? h('nav', { 'aria-label': title }, tabs.map(([id, words]) =>
+        h('button', { type: 'button', 'aria-current': id === view ? 'page' : null, onclick: () => open(id) }, words))) : null,
+      keys ? h('div.np-keys', keys) : null);
+  }
+  /** The head of a page on a phone: the way back if the page was opened from another, its title over one gray line, its keys at the right edge. */
+  function phoneHead(title, { note, back, keys } = {}) {
+    return h('header.np-top', back ? key('', back, { icon: 'left', look: 'white', label: 'Back' }) : null, h('h1', title, note ? h('small', note) : null), keys || null);
+  }
+  /**
+   * The row of houses, over every page of Houses & Fields. rows: { id, name, figure, note, bad }. The figure is a reading; the note says
+   * what is coming or what is dry, and `bad` puts it in orange: it needs the grower now.
+   */
+  function places(rows, at, open) {
+    return h('nav.np-places', { 'aria-label': 'Houses and fields' }, rows.map(r =>
+      h('button', { type: 'button', 'aria-current': r.id === at ? 'page' : null, onclick: () => open(r.id) }, h('b', r.name),
+        r.note ? h('small', { 'data-bad': !!r.bad }, r.note) : null, r.figure ? h('span', r.figure) : null)));
+  }
+
+  /** The bar's own signs, put into the page as it opens: index.html names the sign, and it is drawn here once. */
+  for (const el of document.querySelectorAll('[data-sign]')) el.prepend(icon(el.dataset.sign));
+
+  root.LRFParts = { icon, key, segment, stepper, card, tile, head, phoneHead, places };
+})(window);

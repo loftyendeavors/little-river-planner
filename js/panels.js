@@ -577,19 +577,22 @@
    * pressed, on the map's day where the planting is in the ground then, else its first day in. Null for a tray, a tower, containers
    * or a bench. wrap: how the caller lays out a labelled box ((label, control, note) → element).
    */
+  /** Where a count of lines comes from, `now` being LRFWaterFeed.linesOf's answer: in its box, and on the crop card's figure. */
+  function linesFrom(eng, p, now) {
+    const mates = root.LRFWaterFeed.lineMates(eng, p).length - 1, by = now.by && now.by.id !== p.id ? App.cropLabel(now.by) : '';
+    return now.from === 'planting' ? (mates ? 'Set on this planting. One header: the plantings in the bed at the same time show this count.' : 'Set on this planting.')
+      : now.from === 'bed' ? `As set on ${by}, in the bed at the same time.` : now.from === 'crop' ? `The usual count of ${by && by !== App.cropLabel(p) ? by : 'its crop'}.` : App.feature('water') ? 'Not set: the bed’s water is not worked out until it is.' : 'Not set.';
+  }
   function linesBox(eng, p, wrap) {
     const W = root.LRFWaterFeed, r = p && eng.calc(p);
     if (!W || !r || !eng.isSoilBed(r.b) || eng.isPool(r.b)) return null;   // core: shown whether or not Water and feed is on (#342)
-    const now = W.linesOf(eng, p, App.state.date), mates = W.lineMates(eng, p).length - 1;
+    const now = W.linesOf(eng, p, App.state.date);
     const seg = h('div.seg.lines-seg', { role: 'group', 'aria-label': 'Lines of drip tape', dataset: { lines: String(now.lines ?? '') } });
     for (let n = 1; n <= 6; n++) seg.append(h('button', { type: 'button', 'aria-pressed': String(now.lines === n), dataset: { lines: String(n) }, onclick: () => {
       const done = App.setLines(p.id, n);
       if (done) UI.toast(done.label, { label: 'Undo', run: App.undo });
     } }, String(n)));
-    const by = now.by && now.by.id !== p.id ? App.cropLabel(now.by) : '';
-    const says = now.from === 'planting' ? (mates ? 'Set on this planting. One header: the plantings in the bed at the same time show this count.' : 'Set on this planting.')
-      : now.from === 'bed' ? `As set on ${by}, in the bed at the same time.` : now.from === 'crop' ? `The usual count of ${by && by !== App.cropLabel(p) ? by : 'its crop'}.` : App.feature('water') ? 'Not set: the bed’s water is not worked out until it is.' : 'Not set.';
-    return h('div', { dataset: { hook: 'card-lines', from: now.from || 'none' } }, wrap('Tape lines', seg, says));
+    return h('div', { dataset: { hook: 'card-lines', from: now.from || 'none' } }, wrap('Tape lines', seg, linesFrom(eng, p, now)));
   }
   const LINES_FIELD = (label, control, says) => h('div.field', h('span', label), control, h('small', says));
   /** A bed's lines on the map's day, for the planting in the ground then: on the bed's card and panel. Null with nothing in it. */
@@ -1115,7 +1118,10 @@
       return [{ ft: n, startFt: Math.min(f.a0, r.cap - n) > 0 ? Math.min(f.a0, r.cap - n) : null }, 'Change length'];
     },
     dtm(p, raw) { const n = Math.round(+raw); return [n > 0 ? { dtm: n, timingMode: 'manual' } : { dtm: null, timingMode: p.timingMode === 'manual' ? null : p.timingMode }, 'Change days to harvest']; },
-    hw: raw => [raw === '' ? { hw: null, harvestMode: null } : { hw: Math.max(0, Math.round(+raw)), harvestMode: 'window' }, 'Change harvest days'],
+    // a last day of its own (harvestEnd) stands over any count of days in the engine, so a count set after it takes it off
+    hw: raw => [{ ...(raw === '' ? { hw: null, harvestMode: null } : { hw: Math.max(0, Math.round(+raw)), harvestMode: 'window' }), harvestEnd: null }, 'Change harvest days'],
+    /** How many days it is picked: the one rule in js/rails.js, shared by the card, the side panel, Scout and Loose ends. */
+    picked: (eng, p, raw) => [Rails.picked(eng, p, raw), 'Change harvest days'],
   };
 
   /** Where a planting's days to harvest come from, in a line: the list, the supplier's figure, its own, or the crop's default.
@@ -1214,8 +1220,8 @@
         h('div.field-pair',
           field('Days to harvest', h('input', { type: 'number', id: 'fDtm', min: 1, max: 730, value: p.dtm > 0 ? p.dtm : '', placeholder: String(c.dtm),
             onchange: e => set(...edit.dtm(p, e.target.value)) })),
-          field('Harvest days', h('input', { type: 'number', id: 'fHw', min: 0, max: 400, value: p.hw != null && p.hw !== '' ? p.hw : '', placeholder: r.harvestMode === 'season' ? 'To season end' : String(c.hw),
-            onchange: e => set(...edit.hw(e.target.value)) }))),
+          field('Harvest days', h('input', { type: 'number', id: 'fHw', min: 0, max: 400, value: E.validDate(E.s2d(p.harvestEnd)) ? Math.max(0, E.dayDiff(E.s2d(p.harvestEnd), r.first) + 1) : p.hw != null && p.hw !== '' ? p.hw : '', placeholder: r.harvestMode === 'season' ? 'To season end' : String(c.hw),
+            onchange: e => set(...edit.picked(eng, p, e.target.value)) }))),
         h('p.help', { dataset: { hook: 'dtm-said' } }, daysSaid(eng, p, r)),
         standField(eng, p, r),
         useField,
@@ -1285,11 +1291,11 @@
   // ── Loose ends, in the header: the one list for what needs the grower (DESIGN.md, rule 4) ──
   // Two kinds. "Needs you" is counted, and its count alone is in orange on the button; "when you have a minute" is listed and
   // not counted, so the count stays worth looking at. Each row opens where the thing is mended. Ground booked twice is this
-  // file's own row; the others are handed over by the pages that own them (LRFSeeds.loose, LRFCropView.loose).
+  // file's own row; the others are handed over by the pages that own them (LRFSeries.loose, LRFSeeds.loose, LRFCropView.loose).
   let looseRows = [], looseBox = null, looseWhole = false, looseNote = null;
   const isPhone = () => document.body.classList.contains('phone');
   // Rows whose fix lives on a desktop-only page: on a phone, pressing one says so in one line rather than bouncing back to Tasks.
-  const LOOSE_DESKTOP = { ground: 'the Map', lots: 'Seeds', starts: 'Seeds', differ: 'Crop data', look: 'Crop data', yields: 'Crop data', guide: 'Crop data' };
+  const LOOSE_DESKTOP = { ground: 'the Map', wait: 'the Timeline', lots: 'Seeds', starts: 'Seeds', differ: 'Crop data', look: 'Crop data', yields: 'Crop data', guide: 'Crop data' };
   function looseDesktop(r) {
     if (r.desktop === true) return 'a computer';
     if (typeof r.desktop === 'string' && r.desktop) return r.desktop;
@@ -1303,7 +1309,7 @@
     if (!el) { holdSettle = false; return; }
     host.scrollTop += el.getBoundingClientRect().top - host.getBoundingClientRect().top;
   }
-  const LOOSE = { newer: -1, ground: 0, lots: 1, differ: 2, look: 3, yields: 4, guide: 5, starts: 6, photos: 7 }, KINDS = [['needs', 'Needs you'], ['minute', 'When you have a minute']];
+  const LOOSE = { newer: -1, ground: 0, wait: 0.5, lots: 1, differ: 2, look: 3, yields: 4, guide: 5, starts: 6, photos: 7 }, KINDS = [['needs', 'Needs you'], ['minute', 'When you have a minute']];
   /** Ask until when a past-due heated-house or tunnel crop is staying in, through the overlap check. */
   function askStillPicking(item) {
     const Week = root.LRFWeek;
@@ -1492,9 +1498,9 @@
    * Crop data page's rows are left out: all of them can wait, so the count does not need them, and they cost the most.
    */
   function looseEnds(all = true) {
-    if (App.isSample()) return [];
+    if (App.isSample()) return root.LRFSeries ? root.LRFSeries.loose() : [];   // the sample's own faults are nobody's; a planting he sent to wait is
     const n = settleCount(), rows = n ? [{ key: 'ground', kind: 'needs', name: 'Ground booked twice, or longer than its bed', detail: 'On the Map: each has a fix in one click', word: num(n), n, open: showSettle }] : [];
-    const pages = all ? [root.LRFSeeds, root.LRFCropView] : [root.LRFSeeds];
+    const pages = all ? [root.LRFSeries, root.LRFSeeds, root.LRFCropView] : [root.LRFSeries, root.LRFSeeds];
     for (const page of pages) if (page && page.loose) rows.push(...page.loose());
     if (all) rows.push(...pullOutLooseRows());
     if (root.LRFCard && root.LRFCard.on()) rows.push(...noticeRows());
@@ -1609,13 +1615,13 @@
     const k = n ? 0 : looseRows.length;
     if (link) { link.hidden = !k; link.textContent = k ? `${num(k)} loose end${k === 1 ? '' : 's'}` : ''; }
     if (!n) {
-      if (link && looseFrom === link && k) fillLoose();
+      if (looseFrom && looseFrom !== badge && k) fillLoose();
       else closeLoose();
       return atRest();
     }
     if (link && looseFrom === link) closeLoose();
     clear(badge); add(badge, 'Loose ends', h('b', num(n)));
-    badge.title = `${num(n)} ${n === 1 ? 'thing needs' : 'things need'} you: ground booked twice, plantings longer than their bed, or seed no row can count. What can wait is under it.`;
+    badge.title = `${num(n)} ${n === 1 ? 'thing needs' : 'things need'} you: ground booked twice, plantings longer than their bed or with none, seed no row can count. What can wait is under it.`;
     if (looseBox) fillLoose();
     atRest();
   }
@@ -1692,9 +1698,9 @@
     });
   }
 
-  root.LRFPanels = { init() { initLibrary(); initInspector(); }, isMine, setScope, openLibrary, scope: () => lib.scope, renderLibrary, drawHand, sowingBox, LATER_SAID, onHandSays, edit, settleCount, showSettle, savedLine, looseEnds, needsYou, drawLoose: () => laterSettle(), settled, useWords: USE_WORDS,
+  root.LRFPanels = { init() { initLibrary(); initInspector(); }, isMine, setScope, openLibrary, scope: () => lib.scope, renderLibrary, drawHand, sowingBox, LATER_SAID, onHandSays, edit, settleCount, showSettle, savedLine, looseEnds, needsYou, openLoose, drawLoose: () => laterSettle(), settled, useWords: USE_WORDS,
     // The Map can switch between the details panel and the card without changing the selection.
     redraw() { render(); if (App.state.view === 'map') placeSoon(); }, standBox, standSays, standWords: STAND_WORDS,
     // the parts of a planting's panel its card shows as rows (js/card.js), each the panel's own
-    failSays, failBuyerRisk, failBuyerRiskNow, sownText, rowPicker, linesBox, bedLinesBox, matesBox, severalPart, yieldLine, sowingNote, daysSaid, givesPart, seasonNotes, renderTrayBatch, settleItems };
+    failSays, failBuyerRisk, failBuyerRiskNow, sownText, rowPicker, linesFrom, linesBox, bedLinesBox, matesBox, severalPart, yieldLine, sowingNote, daysSaid, givesPart, seasonNotes, renderTrayBatch, settleItems };
 })(window);

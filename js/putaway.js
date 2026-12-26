@@ -1,0 +1,275 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
+/* A copy that is put away (#1314): the grower's own plan, opened in memory to practice on, and gone when he leaves it.
+ *
+ * The first script of the page, because the copy is a page load of its own (?practice=2027-05-03, or ?practice for today) and everything
+ * below has to be in place before any other script can keep a reference to the real thing. Some 25 files write to the browser's storage
+ * and a dozen call the network; none of them has to know. In a copy:
+ *   storage   what the browser holds is read once, into memory. Every read and write from then on is of that, and the real storage and
+ *             databases refuse. One door is left: reading the plan's photos (photo()), in a transaction that can only read.
+ *   network   the page's own files, and three addresses on the farm's service: Scout's voice (/say) and his hearing (/hear, /listen).
+ *             No sync is made (js/appsave.js), and only voice() knows the service's address and key, so nothing reaches equipment.
+ *             A Content Security Policy tells the browser the same.
+ *   others    no lock and no channel to another window, no folder, no download.
+ *   the day   the page's clock starts at 7:00 am on the day asked for. Work due before it is recorded, in the copy, on its own day.
+ * If any of it can't be put in place the page stops there, says so, and opens no plan.
+ *
+ * open({ day }) and leave() are the whole of it for whoever wants a copy. With no day it is today and nothing is recorded first.
+ */
+(root => {
+  'use strict';
+  const KEY = 'practice', PLAN = 'lrf-next:plan', SYNC = 'lrf-next:sync', HEARS = ['/say', '/hear', '/listen'];
+  const doc = root.document, RealDate = root.Date;
+  const here = new URL(root.location.href), on = here.searchParams.has(KEY);
+  const iso = d => [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-');
+  const real = iso(new RealDate());                    // the real day, whatever the copy's clock says
+  const isDay = text => /^20\d\d-\d\d-\d\d$/.test(text) && iso(new RealDate(text + 'T12:00')) === text;
+  const address = day => {
+    const to = new URL(root.location.href);
+    to.searchParams.delete(KEY);
+    if (day !== null) to.searchParams.set(KEY, day);
+    return to.href;
+  };
+
+  /** Only from a plan of his own that this browser holds: a sample, a plan that would not open or one kept elsewhere can't be copied. */
+  function canOpen() {
+    const A = root.LRFApp;
+    return !on && !!A?.state.ready && !A.state.unreadable && !A.isSample() && A.storage() === 'device';
+  }
+  /** Open the copy, in this window. A change still waiting to be saved is saved first, and if it can't be, he stays where he is. */
+  async function open({ day = '' } = {}) {
+    if (!canOpen()) return false;
+    const A = root.LRFApp;
+    if (A.pending() && !(await A.kept())) {
+      root.LRFUI.toast('Your last change isn’t saved yet, so practice was not opened.');
+      return false;
+    }
+    root.location.assign(address(isDay(day) ? day : ''));
+    return true;
+  }
+  const leave = () => root.location.replace(address(null));
+
+  /** The day to practice on: May 3 of the plan's year while that is still to come, and after it today, with today's own jobs. */
+  function practiceDay() {
+    const may = root.LRFApp.planYear() + '-05-03';
+    return may > real ? may : '';
+  }
+  const dayName = day => new RealDate(day + 'T12:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+
+  /** The way in, in the Save menu. */
+  function button() {
+    const el = doc.getElementById('practiceBtn');
+    if (!el) return;
+    const show = () => {
+      el.hidden = !canOpen();
+      if (el.hidden) return;
+      const day = practiceDay();
+      el.querySelector('small').textContent = `Go through ${day ? dayName(day) : 'today'} with Scout. Nothing is saved or sent`;
+    };
+    el.addEventListener('click', () => open({ day: practiceDay() }));
+    root.LRFApp.on('plan', show);
+    show();
+  }
+
+  if (!on) {
+    root.LRFPutAway = { on: false, day: '', open, leave, canOpen, ready: button, voice: () => null };
+    return;
+  }
+
+  // ── from here on: a copy ──
+  const asked = here.searchParams.get(KEY), day = isDay(asked) ? asked : real;
+  const put = (thing, name, value) => {
+    Object.defineProperty(thing, name, { value, configurable: false, enumerable: true, writable: false });
+    if (thing[name] !== value) throw Error(name);
+  };
+  const refuse = () => {
+    throw new root.DOMException('This is a practice copy: nothing is stored.', 'InvalidStateError');
+  };
+  const no = what => {
+    root.LRFUI?.toast(what);
+    return null;
+  };
+
+  function memory(from) {
+    const held = new Map(from);
+    return Object.freeze({
+      getItem: k => (held.has(String(k)) ? held.get(String(k)) : null),
+      setItem: (k, v) => void held.set(String(k), String(v)),
+      removeItem: k => void held.delete(String(k)),
+      clear: () => held.clear(),
+      key: i => [...held.keys()][i] ?? null,
+      get length() { return held.size; }
+    });
+  }
+
+  let service = null, databases = null, openDatabase = null;
+  function shut() {
+    // 1. storage. The note of the sync is taken out of the copy: what is left of it is the address for Scout's voice, in here
+    const kept = root.localStorage, all = [];
+    for (let i = 0; i < kept.length; i++) all.push([kept.key(i), kept.getItem(kept.key(i))]);
+    if (!all.some(([k, v]) => k === PLAN && v)) return false;
+    try {
+      const note = JSON.parse(all.find(([k]) => k === SYNC)?.[1] || '{}');
+      if (note.token && /^https:\/\/lrf-plan-sync\.[a-z0-9-]+\.workers\.dev$/.test(note.url)) service = Object.freeze({ base: note.url, key: note.token });
+    } catch { /* no voice of her own: the device's is used */ }
+    databases = root.indexedDB;
+    openDatabase = root.IDBFactory?.prototype.open;
+    put(root, 'localStorage', memory(all.filter(([k]) => k !== SYNC)));
+    put(root, 'sessionStorage', memory([]));
+    put(root, 'indexedDB', undefined);
+    put(root, 'caches', undefined);
+    put(doc, 'cookie', '');
+    for (const name of ['setItem', 'removeItem', 'clear']) put(root.Storage.prototype, name, refuse);
+    if (root.IDBFactory) for (const name of ['open', 'deleteDatabase']) put(root.IDBFactory.prototype, name, refuse);
+
+    // 2. network
+    const live = service && service.base.replace(/^http/, 'ws') + '/hear';
+    const rule = doc.createElement('meta');
+    rule.httpEquiv = 'Content-Security-Policy';
+    rule.content = `connect-src 'self' blob: data: ${service ? HEARS.map(p => service.base + p).join(' ') + ' ' + live : ''}`.trim();
+    doc.head.prepend(rule);
+    const may = (url, method) => {
+      const to = new URL(url, root.location.href);
+      if (/^(?:blob|data):$/.test(to.protocol)) return true;
+      if (to.origin === root.location.origin) return /^(?:GET|HEAD)$/i.test(method);
+      return !!service && method.toUpperCase() === 'POST' && HEARS.some(p => to.href === service.base + p);
+    };
+    const { fetch, WebSocket } = root;
+    put(root, 'fetch', (what, how) => {
+      const asks = what instanceof root.Request, url = asks ? what.url : what, method = how?.method || (asks ? what.method : 'GET');
+      return may(url, method) ? fetch.call(root, what, how) : Promise.reject(new TypeError('This is a practice copy: nothing is sent.'));
+    });
+    put(root, 'WebSocket', WebSocket && function (url, ...rest) {
+      if (!live || String(url) !== live) throw new root.DOMException('This is a practice copy: nothing is sent.', 'SecurityError');
+      return new WebSocket(url, ...rest);
+    });
+    for (const name of ['XMLHttpRequest', 'EventSource', 'WebTransport', 'RTCPeerConnection', 'webkitRTCPeerConnection', 'Worker', 'SharedWorker', 'claude']) put(root, name, undefined);
+    put(root.navigator, 'sendBeacon', () => false);
+
+    // 3. other windows, folders and files
+    put(root, 'BroadcastChannel', undefined);
+    put(root.navigator, 'locks', undefined);
+    put(root.navigator, 'storage', undefined);
+    for (const name of ['showDirectoryPicker', 'showSaveFilePicker', 'showOpenFilePicker']) put(root, name, undefined);
+    if (root.ServiceWorkerContainer) put(root.ServiceWorkerContainer.prototype, 'register', () => Promise.reject(Error('practice')));
+    put(root, 'open', () => no('Practice: no other page is opened'));
+    const press = root.HTMLElement.prototype.click, isFile = a => a.hasAttribute('download');
+    put(root.HTMLAnchorElement.prototype, 'click', function () {
+      return isFile(this) ? no('Practice: no file is made') : press.call(this);
+    });
+    doc.addEventListener('click', e => {
+      const a = e.target.closest?.('a[download]');
+      if (!a) return;
+      e.preventDefault();
+      no('Practice: no file is made');
+    }, true);
+    doc.addEventListener('keydown', e => {             // Ctrl+S would download a backup, of the copy
+      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 's') return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }, true);
+
+    // 4. the day: the clock is moved, and runs
+    const shift = day === real ? 0 : new RealDate(day + 'T07:00') - RealDate.now(), now = () => RealDate.now() + shift;
+    put(root, 'Date', new Proxy(RealDate, {
+      construct: (D, args, as) => Reflect.construct(D, args.length ? args : [now()], as === root.Date ? D : as),
+      apply: D => new D(now()).toString(),
+      get: (D, name) => (name === 'now' ? now : Reflect.get(D, name))
+    }));
+    return true;
+  }
+
+  /** The plan's photos, the only thing read from the real databases. A database that isn't there is not made. */
+  function photo(name) {
+    if (!databases || !openDatabase) return Promise.resolve(null);
+    return new Promise(resolve => {
+      const ask = openDatabase.call(databases, 'lrf-next');
+      ask.onupgradeneeded = () => ask.transaction.abort();
+      ask.onerror = () => resolve(null);
+      ask.onsuccess = () => {
+        const db = ask.result, end = got => {
+          db.close();
+          resolve(typeof got === 'string' ? got : null);
+        };
+        try {
+          const got = db.transaction('blobs', 'readonly').objectStore('blobs').get(name);
+          got.onsuccess = () => end(got.result);
+          got.onerror = () => end(null);
+        } catch {
+          end(null);
+        }
+      };
+    });
+  }
+
+  /** What was due before the day, recorded on the day it was planned for: a job can open the next one, so more than once round. */
+  function catchUp() {
+    const A = root.LRFApp, S = root.LRFSowView;
+    const shelf = A.state.plan.seedInventory || A.inventoryNow();
+    const behind = () => S.tasks().filter(t => (t.state === 'open' || t.state === 'part') && !t.before && t.due < day).flatMap(t => t.items().map(i => ({ ...i, date: t.due })));
+    // each job is given once: one that the planner turns down stays late on the list, where he would find it in May too
+    const given = new Set();
+    for (;;) {
+      const list = behind().filter(i => !given.has(i.id + '|' + i.kind));
+      if (!list.length) break;
+      for (const i of list) given.add(i.id + '|' + i.kind);
+      A.recordWork(list, { date: day, follow: false });
+    }
+    // The seed is the seed on the shelf now. Four months of sowings would empty it, with none of the spring's orders in, and every
+    // question of the day would come with a warning that he won't meet in May.
+    const drawn = A.state.plan.seedInventory;
+    if (shelf && drawn !== shelf) A.commit('Seed', [{ kind: 'inventory', before: drawn, after: shelf }], { quiet: true });
+  }
+
+  const say = what => {                                // the band of Scout's tour, over every page
+    const band = doc.getElementById('copyBand');
+    band.querySelector('b').lastChild.data = what;
+    band.hidden = false;
+  };
+  /** Called once the plan is open (js/main.js). */
+  async function ready() {
+    const A = root.LRFApp;
+    if (!A.state.ready || A.state.unreadable) return;
+    const work = doc.querySelector('main.work'), away = () => no('Not in practice');
+    Object.assign(root.LRFBackupUI, { openSync: away, openSnaps: away });
+    doc.getElementById('copyLeave').addEventListener('click', leave);
+    A.setView('sow');
+    if (day > real) {
+      work.inert = true;
+      say(`. Getting ${dayName(day)} ready…`);
+      await A.loadInventory().catch(() => {});
+      await new Promise(done => root.setTimeout(done, 50));   // so that the words are on the screen while the work is done
+      try {
+        catchUp();
+      } finally {
+        work.inert = false;
+      }
+      A.state.undo.length = A.state.redo.length = 0;    // what stands is where the day starts: nothing of it is his to undo
+      A.state.last = null;
+      doc.getElementById('toast').classList.remove('show');
+    }
+    say(`, ${dayName(day)}.`);
+    A.setDate(new RealDate(day + 'T12:00'));
+    A.emit('plan');
+    doc.body.dataset.copy = 'ready';
+  }
+
+  let opens = false, why = '';
+  try {
+    opens = shut();
+    if (!opens) why = 'No plan is kept in this browser yet.';
+  } catch {
+    why = 'This browser can’t keep a practice copy apart from your plan.';
+  }
+  if (!opens) {
+    const link = doc.createElement('a'), line = doc.createElement('p');
+    link.href = address(null);
+    link.textContent = 'Back to the planner';
+    line.append(why + ' Nothing was changed. ', link);
+    doc.body.replaceChildren(line);
+    root.stop();                                       // no script after this one is read
+    throw Error(why);
+  }
+  doc.body.classList.add('practice');
+  doc.title = 'Practice · ' + doc.title;
+  root.LRFPutAway = Object.freeze({ on: true, day, open, leave, canOpen, ready, photo, voice: () => service });
+})(window);
