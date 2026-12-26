@@ -6,6 +6,9 @@ What the owner decided, and when. Newest first; an older line stands unless a ne
 
 | Date | Decision |
 |---|---|
+| Dec 26, 2026 | **The redesign is finished before the owner tests by hand** (10:42 am: "we must complete full re-design before its worth doing any of those tests"). The two-device test (#245) and the Cloudflare updates (#488) move behind it. |
+| Dec 26, 2026 | **The other kept pages start now,** a few at a time, without waiting for What comes on when (10:43 am, "Start them now", on the question that recommended it). It lifts the wait of December 25. |
+| Dec 26, 2026 | **House A's tomatoes are the first sowing, January 6** (10:57 am: "Jan 5 or 6 for actual sowing date"), and the rest starts February 6. It replaces January 18. He may still change it in the planner. |
 | Dec 26, 2026 | **Claude builds everything, Antigravity tests** (9:39 am: "I want you to do the work assigned to antigravity. we can use antigravity for testing however. I want you to build"). It replaces December 14's "Antigravity builds as much as possible" and the trial page of December 25: Claude builds What comes on when (#1373) too, and the pages behind it no longer wait for a trial to be judged (Claude reads it so: the trial was of Antigravity). **All of it runs in the cloud** (9:37 am: "I dont want anything local"). |
 | Dec 26, 2026 | **Opus 5.6 at high effort is the least for every build and every screen, extra high for the demanding parts** (9:49 am). It replaces the mix of Opus and Sonnet of December 22. See AGENTS.md §1. |
 | Dec 25, 2026 | **The Nursery's week is kept as built** (11:30 pm, on the pictures of the built page beside its drawing, laptop and phone: "Keep the seed tray today Jan 18 looks great"; #1405). January 18: Tray 1, Tray 2 and the Stock tray, 7 varieties, 288 seeds, the same as his live plan read that evening. |
