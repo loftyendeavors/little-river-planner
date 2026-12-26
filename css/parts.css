@@ -311,4 +311,7 @@
 .np-count .np-table .np-cell:focus { outline: 2px solid var(--np-ink); outline-offset: 0; box-shadow: none; }
 .np-count[data-wide="true"] .np-hits .np-row-head { padding: var(--np-space-4) 0; }
 @media (hover: hover) { :is(.np-pick, .np-chips) button:not(:disabled, [aria-pressed="true"]):hover { background: color-mix(in srgb, var(--np-field) 94%, var(--np-ink)); } }
-@media print { .np-bar, .np-foot, .np-line, .np-more, .np-count { display: none !important; } }
+/* the dot that keeps the screen from dozing (js/awake.js): nobody sees it. On a phone it lies on the white bar at the foot */
+.np-awake { position: fixed; right: 1px; bottom: 2px; z-index: 200; width: 2px; height: 2px; background: var(--np-sage); pointer-events: none; }
+.phone > .np-awake { background: #fff; }
+@media print { .np-bar, .np-foot, .np-line, .np-more, .np-count, .np-awake { display: none !important; } }
