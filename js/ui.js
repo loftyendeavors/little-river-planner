@@ -332,9 +332,9 @@
 
   /* A control's title, said by the planner's own hint (the card of "?", smaller) in place of the browser's slow box: a quarter second
    * after the pointer comes to rest on it, and at once when the keyboard brings it focus. The title is taken off while the hint
-   * stands, so the browser's own never shows, and put back after, so that "?" can still list what each control does. On the Map,
-   * the Timeline, the Forecast and Crop data; a bar of the Timeline has a hint of its own (js/card.js). */
-  const TIP_IN = '#mapView, #timelineView, #harvestView, #assumeView', TIP_NOT = '.tl-bar, .hint';
+   * stands, so the browser's own never shows, and put back after, so that "?" can still list what each control does. On the Map, the ground of
+   * Edit layout, the Timeline, the Forecast and Crop data; a bar of the Timeline has a hint of its own (js/card.js). */
+  const TIP_IN = '#mapPage, #mapView, #timelineView, #harvestView, #assumeView', TIP_NOT = '.tl-bar, .hint';
   let tip = null, tipFor = null, tipTimer = 0;
   function tipOff() {
     clearTimeout(tipTimer);

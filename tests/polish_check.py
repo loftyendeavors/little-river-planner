@@ -240,9 +240,9 @@ def run(browser, open_pages, close_page):
     for word in ("today", "plan", "nursery", "houses", "harvest", "crops"):
         page.click(f'[data-word-btn="{word}"]'); page.wait_for_timeout(200)
         b = bar(page); says[word] = [js("return S.view;"), b["beside"], js("return [...document.querySelectorAll('.np-words [data-here]')].filter(vis).length;")]
-    check("6. each of the six words opens its page and shows its pages beside it, one page marked; a word with one page shows none",
+    check("6. each of the six words opens its page and shows its pages beside it, one page marked; a word with one page shows none, nor does Plan on the Map, whose own head has them",
           bar(page)["words"] == ["Today", "Plan", "Nursery", "Houses & Fields", "Harvest", "Crops"]
-          and says == {"today": ["sow", [], 1], "plan": ["map", ["Map", "Timeline", "Successions"], 1], "nursery": ["trays", [], 1], "houses": ["climate", ["Climate", "Water"], 1], "harvest": ["harvest", [], 1], "crops": ["assume", ["Figures", "Seed"], 1]}, says)
+          and says == {"today": ["sow", [], 1], "plan": ["map", [], 1], "nursery": ["trays", [], 1], "houses": ["climate", ["Climate", "Water"], 1], "harvest": ["harvest", [], 1], "crops": ["assume", ["Figures", "Seed"], 1]}, says)
     js("for (const v of ['water', 'climate']) document.querySelector(`[data-view-btn=\"${v}\"]`).hidden = true; return 1;"); page.wait_for_timeout(100)
     shut = bar(page)
     gap = js("const k = [...document.querySelectorAll('.np-word')].filter(vis).map(w => w.getBoundingClientRect()); return k.slice(1).map((r, i) => Math.round(r.left - k[i].right));")

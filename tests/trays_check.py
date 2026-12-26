@@ -313,13 +313,14 @@ with sync_playwright() as pw:
     # a copy of the page built from a newer backup than the plan saved here says so, and switches on request
     if js("A.storage()") == "device":
         plan_store.wait_for(page, "text => !!text", timeout=5.0)
-        page.evaluate("localStorage.setItem('lrf.tryCard', '0')")   # the newer-plan notice is read in the side panel; the card is the default since #175
+        page.evaluate("localStorage.setItem('lrf.tryCard', '0')")   # the newer-plan notice is read in the Timeline's side panel; the card is the default since #175
         older_plan = plan_store.read_json(page)
         older_plan["lrfNext"] = {**(older_plan.get("lrfNext") or {}), "backup": "2026-11-01T00:00:00.000Z"}
         older_plan["plantings"] = older_plan["plantings"][:len(older_plan["plantings"]) - 100]
         plan_store.write_json(page, older_plan)
         page.reload()
         ready()
+        js("A.setView('timeline')"); page.wait_for_timeout(400)
         older = js("({plantings: S.plan.plantings.length, notice: !!document.querySelector('.insp-section.newer'), text: (document.querySelector('.insp-section.newer .help') || {}).textContent})")
         page.screenshot(path=str(shots / "t5-newer-plan.png"))
         check("an older plan saved in this browser is opened, with a notice that a newer one came with the page", older["plantings"] == truth["plantings"] - 100 and older["notice"] and f"{truth['plantings']}" in older["text"], older)
@@ -331,17 +332,20 @@ with sync_playwright() as pw:
         )
         page.reload()
         ready()
+        js("A.setView('timeline')"); page.wait_for_timeout(400)
         check("'Keep this one' is remembered", not js("!!document.querySelector('.insp-section.newer')") and js("S.plan.plantings.length") == truth["plantings"] - 100)
         reopened_plan = plan_store.read_json(page)
         reopened_plan.get("lrfNext", {}).pop("passedOver", None)
         plan_store.write_json(page, reopened_plan)
         page.reload()
         ready()
+        js("A.setView('timeline')"); page.wait_for_timeout(400)
         page.locator(".insp-section.newer .btn.primary").click()
         page.wait_for_selector("dialog.dialog")
         with page.expect_navigation(timeout=20000):
             page.locator("dialog.dialog .btn.danger").click()
         ready()
+        js("A.setView('timeline')"); page.wait_for_timeout(400)
         switched = js("({plantings: S.plan.plantings.length, notice: !!document.querySelector('.insp-section.newer'), trays: (S.plan.liveTrayPlans || []).length, source: S.plan.lrfNext.source})")
         check("'Use the newer plan' replaces it after a confirmation", switched["plantings"] == truth["plantings"] and not switched["notice"] and switched["trays"] == truth["plans"], switched)
     browser.close()

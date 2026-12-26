@@ -178,7 +178,7 @@
   }
   /** A card's measures, saved ones first, and the box of its beds on the ground. */
   function sized(card) {
-    const saved = Shape.onMap(card.onMap).on || {}, spaces = card.gardens.flatMap(g => g.spaces), boxes = spaces.map(box);
+    const saved = (Shape && Shape.onMap(card.onMap).on) || {}, spaces = card.gardens.flatMap(g => g.spaces), boxes = spaces.map(box);
     const ground = [
       Math.min(...spaces.map((s, i) => s.x - boxes[i].hu)), Math.min(...spaces.map((s, i) => s.y - boxes[i].hv)),
       Math.max(...spaces.map((s, i) => s.x + boxes[i].hu)), Math.max(...spaces.map((s, i) => s.y + boxes[i].hv)),
@@ -378,7 +378,7 @@
     last = { text, cards: cards.map(c => ({ ...c.out, ids: c.ids })) };
     return last.cards;
   }
-  const short = variety => Shape.shortName(variety && variety.short);
+  const short = variety => (Shape ? Shape.shortName(variety && variety.short) : '');
 
   return { of, short };
 });

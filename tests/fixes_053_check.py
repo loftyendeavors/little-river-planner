@@ -137,6 +137,7 @@ with sync_playwright() as pw:
 
     # ══ several varieties in a bed: a tick leaves the list where it was ══
     # the subject: a planting that offers "Several varieties…" and whose crop has more varieties than the list shows at once
+    js("A.setView('timeline')"); wait(400)   # where the planting's panel stands beside the plan
     found = None
     cands = js("""const n = new Map(); for (const v of S.plan.varieties) if (v.active !== false && !v.deleted) n.set(v.cropId, (n.get(v.cropId) || 0) + 1);
       const seen = new Set(), out = []; for (const p of S.plan.plantings) { if (seen.has(p.cropId) || (n.get(p.cropId) || 0) < 10) continue; const b = eng.bedOf(p.bedId); if (!b || !eng.isSoilBed(b)) continue; seen.add(p.cropId); out.push({ id: p.id, n: n.get(p.cropId) }); }

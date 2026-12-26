@@ -249,7 +249,7 @@
     try { root.print(); } catch (_) { UI.toast('Printing is not available in this view.'); }
     setTimeout(done, 1500);
   }
-  const printMap = () => print(mapSheet(App.state.date), true);
+  const printMap = () => print(mapSheet(root.LRFMapPage.day()), true);
   const printBench = () => print(benchSheet(App.state.date), false);
 
   root.LRFCrewSheet = { fieldWork, mapSheet, benchSheet, printMap, printBench, FIRST_PAGE };

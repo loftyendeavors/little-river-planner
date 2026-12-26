@@ -10,7 +10,7 @@
  * Planting, moving and arranging (#1391) are tools: one at a time has the farm in hand, brings its own beds forward and stands at the foot with
  * its keys. A tool is { kind, front(day), strip(), fresh(), press(id), esc(), end(), … } (js/mapplant.js, js/mapmove.js, js/maparrange.js).
  *
- *   const acts = LRFMapActs.create(page)       page: { own, view, studio, say(), lay(), day(d), hand(), unsay(), takeFocus() }
+ *   const acts = LRFMapActs.create(page)       page: { own, view, studio, say(), lay(), day(d), pick(), unsay(), takeFocus() }
  *   acts.crops(bed), acts.arrange()            the crops to plant (for one open bed); the farm arranged by hand
  *   acts.take(from, now)                       the hand pulls on the farm at a point: a planting comes with it, or null and the farm moves
  *   acts.run()                                 the beds a succession being planned would take (js/successions.js)
@@ -21,6 +21,7 @@
  *   acts.dayIs(), acts.asked()                 another day, another question
  *   acts.reveal(bed), acts.goGarden(id)        for the doors that name a bed or a garden
  *   acts.enter(bed)                            the same as a press, from the keyboard
+ *   acts.keys()                                the keyboard goes to the card of what a door has picked
  *   acts.full(planting)                        a planting picked, with All details open
  *   acts.details()                             where js/card.js draws, while All details is open
  */
@@ -322,6 +323,7 @@
     /** The planner's pick, made here: it needs no other day and no other garden. */
     function select(sel) {
       fromPage = true;
+      page.pick();
       App.select(sel);
       fromPage = false;
     }
@@ -558,6 +560,11 @@
         openGarden(g, [box[0] + box[2] / 2, box[1] + box[3] / 2]);
         keyboard = true;
         pressBed(bed, null);
+      },
+      /** What a door picked has the keyboard: now, or as soon as its card stands. */
+      keys() {
+        keyboard = true;
+        if (face) drawer.el.focus({ preventScroll: true });
       },
       plays() {
         if (tool || ['crop', 'find', 'crops'].includes(mode)) back();

@@ -660,7 +660,8 @@
   function settle(t) {
     const keepFocus = t && (t.kind === 'action' || t.kind === 'buyer');
     const held = document.querySelector('.lrf-card:not(.leaving)');
-    if (!keepFocus && held && App.state.sel && ['map', 'timeline'].includes(App.state.view)) { if (!held.hasAttribute('tabindex')) held.tabIndex = -1; held.focus({ preventScroll: true }); }
+    if (!keepFocus && App.state.sel && root.LRFMapPage.showing() && root.LRFMapPage.acts()) root.LRFMapPage.acts().keys();
+    else if (!keepFocus && held && App.state.sel && ['map', 'timeline'].includes(App.state.view)) { if (!held.hasAttribute('tabindex')) held.tabIndex = -1; held.focus({ preventScroll: true }); }
     if (guard) guard();
     if (!App.state.sel || App.state.sel.type !== 'planting') return;   // only a planting picked can be removed by those keys
     let timer = 0;

@@ -1141,7 +1141,7 @@
     rendering = true;
     try {
       const host = $('inspectorBody'), keep = host.scrollTop, sel = App.state.sel, eng = App.state.engine;
-      if (root.LRFCard && root.LRFCard.standing()) { clear(host); holdSettle = false; return; }   // one card for whatever is picked: no box twice in the page
+      if (root.LRFCard && root.LRFCard.standing()) { clear(host); holdSettle = false; stale = true; return; }   // one card for whatever is picked: no box twice in the page
       const restore = sel?.type === 'bed' ? root.LRFCard.keepBedFocus(host) : null;
       clear(host);
       // an opening that has gone (something was planted in it) gives way to its bed
@@ -1568,7 +1568,7 @@
     App.on('sel', render);
     App.on('photos', render);
     App.on('window', () => { if (App.state.sel?.type === 'bed') render(); });
-    App.on('view', () => { if (stale) render(); });
+    App.on('view', () => { if (stale || root.LRFCard.standing()) render(); });   // the Map has the card in its place: with the tick off, the panel is drawn as the Timeline comes back
     App.on('date', () => {
       const sel = App.state.sel, ground = $('statGround');
       if (sel && sel.type === 'bed') render();

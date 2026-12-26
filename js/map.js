@@ -153,7 +153,7 @@
   }
   function draw() {
     const { plan, engine, mapImageUrl: url } = App.state, map = plan.map || {}, photo = $('mapPhoto'), width = map.imgW || 2000, height = map.imgH || 1200;
-    const came = drawn !== null && photoSeen !== (url ? `${width}x${height}` : ''), strange = drawn !== null && !plan.beds.some(b => beds.has(b.id));
+    const came = drawn !== null && photoSeen !== (url ? `${width}x${height}` : ''), strange = drawn !== null && beds.size > 0 && !plan.beds.some(b => beds.has(b.id));
     measure();
     drawn = engine;
     photoSeen = url ? `${width}x${height}` : '';

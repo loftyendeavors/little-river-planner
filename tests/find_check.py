@@ -160,6 +160,7 @@ def from_today(shown, today):
 
 def run_page(page):
     load(page)
+    page.evaluate("LRFApp.setView('timeline')"); page.wait_for_timeout(300)   # on the Map the same key opens the Map's own Find (tests/newmap_check.py)
     plan0, undo0 = page.evaluate("__fd.plan()"), page.evaluate("__fd.undo()")
     today = page.evaluate("+LRFApp.state.date")
 
@@ -373,7 +374,7 @@ def run_page(page):
     page.wait_for_timeout(150)
     meta = page.evaluate("__fd.open()")
     page.keyboard.press("Escape")
-    page.evaluate("LRFApp.setView('map'); document.activeElement.blur()")
+    page.evaluate("LRFApp.setView('timeline'); document.activeElement.blur()")
     page.keyboard.press("/")
     page.wait_for_timeout(150)
     slash = page.evaluate("__fd.open()")
@@ -932,13 +933,13 @@ def run_actions(page):
     pr_share = page.evaluate("""(() => { const d = document.querySelector('#hvShare[open]');
       return { view: LRFApp.state.view, open: !!d, focus: !!d && d.contains(document.activeElement), prints: window.__fdPrintCount }; })()""")
     page.keyboard.press("Escape"); page.wait_for_timeout(150)
-    find(page, "print")
+    find(page, "print order")   # the seventh of them stands under "more"
     pr_order_go = enter_on(page, "action", "action:order-sheet", 250)
     pr_order = page.evaluate("""(() => { const d = document.querySelector('#orderDlg[open]');
       return { view: LRFApp.state.view, open: !!d, focus: !!d && d.contains(document.activeElement), prints: window.__fdPrintCount }; })()""")
     page.keyboard.press("Escape"); page.wait_for_timeout(150)
     check("print lists available print choices and opens each destination without calling window.print (#756)",
-          {"action:print-crew", "action:print-week-list", "action:print-sowing-report", "action:print-week", "action:list-to-send", "action:order-sheet"} <= set(pr_ids)
+          {"action:print-crew", "action:print-week-list", "action:print-sowing-report", "action:print-week", "action:list-to-send"} <= set(pr_ids)
           and pr_week_go and pr_week == {"view": "sow", "visible": True, "focus": True, "prints": 0}
           and pr_sow_go and pr_sow == {"view": "trays", "tab": "week", "visible": True, "focus": True, "prints": 0}
           and pr_share_go and pr_share == {"view": "harvest", "open": True, "focus": True, "prints": 0}
@@ -1034,6 +1035,7 @@ def run_touch_actions(context):
     load(page)
     page.evaluate("(() => { window.__fdPrintCount = 0; window.print = () => { window.__fdPrintCount++; }; })()")
     page.evaluate("document.querySelector('[data-word-btn=plan]').focus()")
+    page.evaluate("LRFApp.setView('timeline')"); page.wait_for_timeout(300)   # on the Map this key opens the Map's own Find
     page.locator(hook("find-open")).tap()
     page.wait_for_timeout(150)
     opened = page.evaluate("__fd.open()")

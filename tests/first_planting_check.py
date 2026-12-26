@@ -1,6 +1,6 @@
-"""L1 (#367) in a real browser: on a brand-new plan starting on Jan 1, dropping or tapping Carrots on a field bed
-lands on Apr 24 (not Jan 1), pick date moves to Jul 3, heated greenhouses stay on Jan 1, dropping a second crop on
-Jan 1 detects the Apr 24 occupant to offer Split/Replace, and moving a planting too early (Tomatoes to Apr 26)
+"""L1 (#367) in a real browser: on a brand-new plan starting on Jan 1, Carrots planted on a field bed from the Map
+stand on Apr 24 (not Jan 1), pick date moves to Jul 3, heated greenhouses stay on Jan 1, a second crop on the same bed
+meets the Apr 24 occupant and asks how to share, and moving a planting too early (Tomatoes to Apr 26)
 shows the engine's warning on the calendar, planting card, bed-season card, classic side panels, Timeline bar + hover hint,
 and as a single-line flag on Tasks.
 
@@ -107,92 +107,55 @@ with sync_playwright() as pw:
         wait(500)
         check("new 2027 plan opens on Jan 1", setup["day"] == "2027-01-01", setup)
 
-        # Switch library to All crops so Carrots, Tomatoes, and Beets appear
-        page.click('[data-hook="lib-to-all"]')
+        def crop_on(crop, bed_id):
+            """On the Map: a crop picked from the list and a bed pressed, on the day the Map stands on."""
+            js("A.setView('map'); return null;")
+            page.evaluate("async () => { await LRFMapPage.whenReady(); LRFMapPage.acts().crops(); }")
+            wait(400)
+            page.fill(".np-drawer input", crop)
+            page.keyboard.press("Enter")
+            wait(500)
+            js("LRFMapPage.acts().tool().press(arg); return null;", bed_id)
+            wait(400)
+            return js("""const d = $('shareAsk'), strip = document.querySelector('.np-doing');
+              return { day: E.d2s(LRFMapPage.day()), ask: !!d, says: strip ? strip.innerText : '' };""")
+
+        def plant_it(crop_id):
+            page.get_by_role("button", name="Plant it").click()
+            wait(600)
+            return js("""const p = S.plan.plantings.find(x => x.cropId === arg), r = p && eng().calc(p);
+              return p ? { id: p.id, bed: p.bedId, date: p.date, first: r && E.d2s(r.first), last: r && E.d2s(r.last), warns: eng().dateWarnings(p).length, undo: S.undo.length } : null;""", crop_id)
+
+        # ── 1. Carrots onto Field 1 while the Map is on Jan 1 ──
+        lit = crop_on("Carrots", "b-f1")
+        check("Carrots laid on a field bed on Jan 1 say Apr 24, the first planting day", lit["day"] == "2027-01-01" and "Apr 24" in lit["says"] and "Jan 1" not in lit["says"], lit)
+        car = plant_it("carrot")
+        check("and are planted on Apr 24, to pick Jul 3 – Aug 1, with no warning",
+              bool(car) and car["bed"] == "b-f1" and car["date"] == "2027-04-24" and car["first"] == "2027-07-03" and car["last"] == "2027-08-01" and not car["warns"] and car["undo"], car)
+
+        # ── 2. Tomatoes onto Field 2 ──
+        lit = crop_on("Tomatoes", "b-f2")
+        tom = plant_it("tomato")
+        check("Tomatoes laid on Field 2 on Jan 1 are planted on May 10",
+              bool(tom) and tom["date"] == "2027-05-10" and tom["bed"] == "b-f2", [lit, tom])
+
+        # ── 3. Beets onto Field 1 run into the Carrots of Apr 24 ──
+        lit = crop_on("Beets", "b-f1")
+        check("Beets pressed on Field 1 on Jan 1 meet the Apr 24 Carrots: how the bed is shared is asked, and nothing is planted yet",
+              lit["ask"] and js("return S.plan.plantings.length;") == 2, lit)
+        page.keyboard.press("Escape")
         wait(250)
-
-        def lib_row(crop_id):
-            return js("""const el = document.querySelector('#libList .lib-row[data-crop="' + arg + '"]:not(.lib-var)');
-              if (!el) return null;
-              el.scrollIntoView({ block: 'center' });
-              const r = el.getBoundingClientRect();
-              return { x: Math.round(r.left + 60), y: Math.round(r.top + r.height / 2) };""", crop_id)
-
-        def bed_spot(bed_id):
-            """New Year's Day on a bed's row."""
-            js("for (const b of [...document.querySelectorAll('#tlBody .tl-group-name[aria-expanded=\"false\"]')]) b.click(); const s = document.getElementById('tlScroll'); s.scrollLeft = 0; return null;")
-            wait(150)
-            return js("""const row = document.querySelector('#tlBody .tl-row[data-bed="' + arg + '"] .tl-lane');
-              if (!row) return null;
-              row.scrollIntoView({ block: 'center' }); document.getElementById('tlScroll').scrollLeft = 0;
-              const r = row.getBoundingClientRect(), y = Math.round(r.top + r.height / 2);
-              for (let x = Math.round(r.left) - 20; x < r.left + 60; x++) { const t = LRFTimeline.targetAt(x, y); if (t && t.bedId === arg && E.d2s(t.date) === '2027-01-01') return { x, y, ok: true }; }
-              return { y, ok: false };""", bed_id)
-
-        # ── 1. Drag Carrots onto Field 1's row at Jan 1 ──
-        rc = lib_row("carrot")
-        b1 = bed_spot("b-f1")
-        check("Carrots row and Field 1 bed are visible for drag", bool(rc) and bool(b1 and b1["ok"]), [rc, b1])
-        page.mouse.move(rc["x"], rc["y"])
-        page.mouse.down()
-        page.mouse.move(rc["x"] + 25, rc["y"] + 8, steps=3)
-        page.mouse.move(b1["x"], b1["y"], steps=10)
-        wait(250)
-        ghost = js("const g = document.querySelector('.drag-ghost'); return g ? { state: g.dataset.state, text: g.textContent } : null;")
-        check("drag ghost previews Apr 24 as the first planting day instead of Jan 1",
-              bool(ghost) and ghost["state"] == "ok" and "Apr 24" in ghost["text"] and "first planting day" in ghost["text"], ghost)
-        page.mouse.up()
-        wait(500)
-
-        car = js("""const p = S.plan.plantings[0], r = p && eng().calc(p);
-          const s = hook('card-said'), w = hook('planting-warn');
-          return { p, first: r && E.d2s(r.first), last: r && E.d2s(r.last), said: drawn(s) ? s.textContent : '', undo: drawn(hook('card-undo')), warn: drawn(w), mapDay: E.d2s(S.date) };""")
-        check("Carrots dropped on Jan 1 lands on Apr 24 with Jul 3 – Aug 1 pick and no warning on card",
-              bool(car["p"]) and car["p"]["date"] == "2027-04-24" and car["first"] == "2027-07-03" and car["last"] == "2027-08-01"
-              and "Apr 24" in car["said"] and "Jan 1" in car["said"] and car["undo"] and not car["warn"], car)
-
-        # ── 2. Tap-to-place Tomatoes onto Field 2's row at Jan 1 ──
-        js("A.select(null); return null;")
-        wait(400)
-        rt = lib_row("tomato")
-        b2 = bed_spot("b-f2")
-        page.mouse.click(rt["x"], rt["y"])
-        wait(250)
-        page.mouse.click(b2["x"], b2["y"])
-        wait(500)
-        tom = js("""const p = S.plan.plantings.find(x => x.cropId === 'tomato');
-          return p ? { id: p.id, date: p.date, bed: p.bedId } : null;""")
-        js("A.arm(null); return null;")
-        check("Tomatoes tapped onto Field 2 on Jan 1 lands on May 10",
-              bool(tom) and tom["date"] == "2027-05-10" and tom["bed"] == "b-f2", tom)
-
-        # ── 3. Dropping Beets onto Field 1 on Jan 1 detects the Apr 24 Carrots ──
-        js("A.select(null); return null;")
-        wait(400)
-        rb = lib_row("beet")
-        b1 = bed_spot("b-f1")
-        page.mouse.click(rb["x"], rb["y"])
-        wait(250)
-        page.mouse.click(b1["x"], b1["y"])
-        wait(350)
-        asked = js("return { said: $('toast').textContent, n: S.plan.plantings.length };")
-        js("A.arm(null); return null;")
-        wait(200)
-        check("Beets pressed onto Field 1 at Jan 1 run into the Apr 24 Carrots: refused in words, nothing planted",
-              "eld by" in asked["said"] and asked["n"] == 2, asked)
+        page.keyboard.press("Escape")
 
         # ── 4. Heated greenhouse stays on Jan 1 ──
-        js("A.select(null); return null;")
-        wait(400)
-        rc = lib_row("carrot")
-        bg1 = bed_spot("b-g1")
-        page.mouse.click(rc["x"], rc["y"])
-        wait(200)
-        page.mouse.click(bg1["x"], bg1["y"])
-        wait(500)
+        lit = crop_on("Carrots", "b-g1")
+        page.get_by_role("button", name="Plant it").click()
+        wait(600)
         gh = js("const p = S.plan.plantings.find(x => x.bedId === 'b-g1'); return p ? { date: p.date } : null;")
-        check("Carrots dropped on a heated greenhouse with no open window stays on Jan 1",
-              bool(gh) and gh["date"] == "2027-01-01", gh)
+        check("Carrots laid in a heated greenhouse with no open window stay on Jan 1",
+              bool(gh) and gh["date"] == "2027-01-01", [lit, gh])
+        js("A.setView('timeline'); return null;")
+        wait(400)
 
         # ── 5. Move Tomatoes to Apr 26 via calendar -> warnings appear across all views ──
         js("A.select({ type: 'planting', id: arg }); return null;", tom["id"])

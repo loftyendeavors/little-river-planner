@@ -56,7 +56,7 @@ SERIES = """async () => { const A = LRFApp, eng = A.state.engine, S = LRFSuccess
     if (planted.length) out.grown.push([c.name, planted.some(selected)]);
   }
   A.setView('map'); A.select(null); return out; }"""
-LAYOUT = "(() => { const w = document.querySelector('main.work').getBoundingClientRect(), f = document.getElementById('firstRun'), fr = f.getBoundingClientRect(), top = document.querySelector('header.np-bar').getBoundingClientRect(); return { shown: !f.hidden && fr.height > 0, under: fr.top > top.bottom - 1.5 && fr.top - top.bottom < parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--gap-plate') || 0) + 1.5, above: Math.abs(w.top - (f.hidden ? top.bottom : fr.bottom)) < 1.5, fills: Math.abs(w.bottom - innerHeight) < 1.5, sideways: document.documentElement.scrollWidth > innerWidth + 1, tall: document.documentElement.scrollHeight > innerHeight + 1, across: Math.abs(fr.left - top.left) < 1.5 && Math.abs(fr.right - top.right) < 1.5 }; })()"
+LAYOUT = "(() => { const w = [document.getElementById('mapPage'), document.querySelector('main.work')].find(el => el.getClientRects().length).getBoundingClientRect(), f = document.getElementById('firstRun'), fr = f.getBoundingClientRect(), top = document.querySelector('header.np-bar').getBoundingClientRect(); return { shown: !f.hidden && fr.height > 0, under: fr.top > top.bottom - 1.5 && fr.top - top.bottom < parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--gap-plate') || 0) + 1.5, above: Math.abs(w.top - (f.hidden ? top.bottom : fr.bottom)) < 1.5, fills: Math.abs(w.bottom - innerHeight) < 1.5, sideways: document.documentElement.scrollWidth > innerWidth + 1, tall: document.documentElement.scrollHeight > innerHeight + 1, across: Math.abs(fr.left - top.left) < 1.5 && Math.abs(fr.right - top.right) < 1.5 }; })()"
 
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
@@ -92,6 +92,7 @@ with sync_playwright() as pw:
           return out; }""")
         check('asked for a crop it does not plan (live trays, cover crops), the Successions page says so and does not open (%d crops)' % len(swap), len(swap) >= 3 and all(s[1] and s[2] and ('Live trays in the Nursery view' in s[3] or 'no harvest' in s[3]) for s in swap), [s for s in swap if not (s[1] and s[2])][:4])
         link = ev("""() => { const A = LRFApp, eng = A.state.engine, out = {};
+          A.setView('timeline');
           const first = test => A.state.plan.plantings.find(p => { const c = eng.crop(p.cropId), r = eng.calc(p); return c && !p.liveTray && r && test(c, r); });
           let cover = first(c => eng.isCoverCrop(c)); const plain = first((c, r) => LRFSuccessions.plans(eng, c) && eng.spaceKind(r.b) === 'bed');
           if (!cover) {   // the plan has none: one is planted for the look, and taken out again
@@ -146,6 +147,7 @@ with sync_playwright() as pw:
         # ── 2. a browser that holds no plan ──
         page.route('**/data/**', lambda r: r.abort())
         page.goto('about:blank'); page.goto(url); ready()
+        ev("LRFApp.setView('timeline')")   # its details panel holds the notice; the strip stands on every page
         first = ev("({ sample: LRFApp.isSample(), n: LRFApp.state.plan.plantings.length, text: document.getElementById('firstRun').textContent.replace(/\\s+/g, ' ').trim(), status: document.getElementById('saveState').textContent, load: !!document.getElementById('firstLoad').offsetParent, folder: !!document.getElementById('firstFolder').offsetParent, welcome: (document.querySelector('.welcome') || {}).textContent, welcomeFolder: !!document.getElementById('welcomeFolder') })")
         check('a browser with nothing stored opens on the sample', first['sample'] and first['n'] < 50, first)
         check('and says so across the page: no plan of yours is in this browser, and a plan does not follow you between browsers', 'No plan of yours is in this browser' in first['text'] and 'does not follow you' in first['text'] and 'still there' in first['text'], first['text'])

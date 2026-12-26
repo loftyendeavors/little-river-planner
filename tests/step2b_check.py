@@ -386,6 +386,7 @@ with sync_playwright() as pw:
         check('four more can be made to wait straight away', st()['w'] == 4 and st()['undo'] == 1)
         ev("LRFApp.select({ type: 'waiting', id: LRFApp.waiting()[0].id })"); page.wait_for_selector('#wtHomes'); ev('LRFApp.undo()')
         settle()
+        page.wait_for_selector('#wtHomes', state='detached', timeout=5000)   # the drawer slides away
         check('undoing that while one of them is shown leaves nothing selected that is no longer there', st()['w'] == 0 and st()['sel'] is None and page.query_selector('#wtHomes') is None, st())
         ev('LRFApp.redo()')
         settle()

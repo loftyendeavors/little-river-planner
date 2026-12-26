@@ -72,8 +72,9 @@ with sync_playwright() as pw:
     check("the Backup menu says “Load a backup…” and “Download a backup”, and names no other planner", menu.get("load") == "Load a backup…" and menu.get("down") == "Download a backup" and "plan as one file" in (menu.get("downSmall") or ""), menu)
     page.click("#dataBtn"); wait(300); look("the Backup menu"); page.keyboard.press("Escape"); js("$('dataMenu').hidden = true; return 1;")
 
-    # ── the map and its panels ──
-    look("the map, with the plan's overview")
+    # ── the Map, and the panels beside the Timeline ──
+    look("the Map")
+    js("A.setView('timeline'); return 1;"); wait(500); look("the Timeline, with the plan's overview")
     page.click("#dataBtn"); page.click("#buildChip"); wait(400); look("What changed"); page.keyboard.press("Escape"); wait(300)
     check("the overview's row of figures reaches both edges of its box", (js("return boxes();") or []) and js("return holes();") == [], js("return holes();"))
     four = js("""const p = S.plan.plantings.find(p => { const r = eng.calc(p), b = S.plan.beds.find(b => b.id === p.bedId); return r && b && !eng.isRack(b) && !eng.isTower(b) && r.cells && !r.ct && !r.tw && !r.rack; });
@@ -112,7 +113,7 @@ with sync_playwright() as pw:
       return { bad, gardens: groups.filter(t => /run out of room|runs out of room/.test(t)).length, rows: groups.length, kept, edited }; })()""") or {}
     check("no screen of the Successions page says “run” or “sowings” for a succession and its plantings, and its “?” says the gardens to go on to in one line", words.get("kept") is True and words.get("edited") is True and words.get("bad") == [] and words.get("gardens") == 1, words)
     page.keyboard.press("Escape"); wait(200)
-    js("A.setView('map'); A.select(null); return 1;"); wait(400)
+    js("A.setView('timeline'); A.select(null); A.setDate(E.s2d('2027-06-15')); return 1;"); wait(400)
 
     # ── the season bar ──
     frost = js("return [...document.querySelectorAll('#seasonMarks .season-frost')].map(el => { const b = el.querySelector('b'), bg = b ? getComputedStyle(b).backgroundColor : ''; return { word: b ? b.textContent : null, bg, plain: [...el.childNodes].filter(n => n.nodeType === 3 && n.textContent.trim()).length }; });") or []

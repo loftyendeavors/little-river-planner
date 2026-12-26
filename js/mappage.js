@@ -18,7 +18,7 @@
   const FOOT = 68, REACH = 1.2;
   const page = UI.$('mapPage');
   const own = {};   // the page's parts, once it is made
-  let view = null, acts = null, pointer = null, studio = null, lay = null, say = null, ask = 'name', engine = null, reading = 0, hovered = null, standsOn = null, menuOpen = false, opened = false, touched = false, fresh = false, photosFrom = null;
+  let view = null, acts = null, pointer = null, studio = null, lay = null, say = null, ask = 'name', engine = null, reading = 0, hovered = null, standsOn = null, menuOpen = false, opened = false, touched = false, left = null, fresh = false, photosFrom = null;
 
   /** While the ground is edited it is js/mapedit.js's, on js/map.js. */
   const showing = () => App.state.view === 'map' && !document.body.dataset.layout;
@@ -107,11 +107,20 @@
     view.setDay(d);
     hand();
   }
-  /** The day the page stands on becomes the planner's. */
+  /** The day the page stands on becomes the planner's, but not the one the page itself opened on: until he sets a day or picks something here, Tasks and the Nursery stay on their own week. */
   function hand() {
     drop(own.hands);
+    if (!touched && !App.state.sel && say && view.day === opensOn()) {
+      left = +App.state.date;
+      return;
+    }
     if (say && view.day !== opensOn()) touched = true;   // from now on another plan (a sync, an edit) leaves him on his day
     if (say && E.dayDiff(App.state.date, say.dateOf[view.day]) !== 0) App.setDate(say.dateOf[view.day]);
+  }
+  /** He picks something, or looks for it, on the day that is drawn: that day is the planner's from now on. */
+  function standsHere() {
+    touched = true;
+    hand();
   }
   const step = days => goDay(view.day + days);
   const jump = () => goDay(view.day === today().day && say.fullest != null ? say.fullest : today().day);
@@ -379,7 +388,7 @@
       hand();
     } } });
     for (const el of [view.gds, view.labels]) el.setAttribute('data-waits', '');
-    acts = root.LRFMapActs.create({ own, view, studio, say: () => say, lay: () => lay, stands: () => showing() && !!say && !!lay && !!lay.gardens.length && standsOn === App.state.engine, day: goDay, unsay, words, takeFocus, mark: mark1, stand: id => {
+    acts = root.LRFMapActs.create({ own, view, studio, say: () => say, lay: () => lay, stands: () => showing() && !!say && !!lay && !!lay.gardens.length && standsOn === App.state.engine, day: goDay, pick: standsHere, unsay, words, takeFocus, mark: mark1, stand: id => {
       const b = id && lay.bed(id);
       if (b) stop = { id, garden: b.garden };
     } });
@@ -508,7 +517,7 @@
 
   // ── keys: a day back and on, / Find, W this week, O open ground, 1 to 5 the question, Esc one step back; from bed to bed where the keyboard is on them ──
   function key(e) {
-    if (!showing() || !say || !lay.gardens.length || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open], .card-cal, .card-menu')) return;
+    if (!showing() || !say || !lay.gardens.length || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open], .card-cal, .card-menu') || e.target.closest?.('#pocket') || (e.key === 'Escape' && document.querySelector('#pocket:not([hidden])'))) return;   // Scout has its own keys, and Esc closes Scout first
     const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName || '') || e.target.isContentEditable;
     if (typing && !(e.key === 'Escape' && ['find', 'crops'].includes(acts.mode()))) return;
     const at = /^Arrow|^Enter$|^ $/.test(e.key) && !menuOpen ? walks(document.activeElement) : '', tool = acts.tool(), act = !tool && { '/': acts.find, w: acts.week, o: acts.open, p: () => acts.crops(), a: acts.arrange }[e.key.toLowerCase()];
@@ -569,6 +578,7 @@
       page.hidden = !showing();
       if (!showing()) {
         if (view) view.stop();
+        drop(own.hands);   // the day belongs to the page he goes to from here on
         unsay();
         return;
       }
@@ -580,7 +590,7 @@
       if (!acts || !say || standsOn !== App.state.engine) return;
       // the Timeline may have gone to another day, and a door may have picked something, while this page was away
       const day = clamp(E.dayDiff(App.state.date, say.dateOf[0]), 0, say.days - 1);
-      if (day !== view.day) view.setDay(day);
+      if (day !== view.day && (touched || App.state.sel || +App.state.date !== left)) view.setDay(day);
       // the door goes on after this: what it picks counts, and no longer what was picked before it
       root.queueMicrotask(() => {
         if (!showing() || standsOn !== App.state.engine) return;
@@ -594,7 +604,12 @@
       if (showing() && acts && say && standsOn === App.state.engine) acts.run();
     });
     App.on('sel', () => {
-      if (showing() && acts) acts.follow();
+      if (!showing() || !acts) return;
+      // picked by a door while the page still stood on the day it opened on: it goes to the door's
+      const day = App.state.sel && !touched && say && standsOn === App.state.engine ? E.dayDiff(App.state.date, say.dateOf[0]) : view.day;
+      if (App.state.sel) touched = true;
+      if (day !== view.day) view.setDay(day);
+      acts.follow();
     });
     App.on('date', how => {
       if (how && how.moved && showing() && standsOn !== App.state.engine) touched = true;   // a door's day, before the plan has been read
@@ -645,10 +660,11 @@
   /** The bar's Find, while this page is on screen: its own drawer, with what the planner finds elsewhere under it. */
   function find() {
     if (!showing() || !acts || !say || !lay.gardens.length) return false;
+    standsHere();
     acts.find();
     return true;
   }
-  root.LRFMapPage = { init, showing, view: () => view, say: () => say, lay: () => lay, acts: () => acts, ask: () => ask, setAsk, point, under, boxOf, find, crops, garden, reveal, redraw, anew, whenReady,
+  root.LRFMapPage = { init, showing, day: () => (say && view ? say.dateOf[view.day] : App.state.date), view: () => view, say: () => say, lay: () => lay, acts: () => acts, ask: () => ask, setAsk, point, under, boxOf, find, crops, garden, reveal, redraw, anew, whenReady,
     /** Where js/card.js draws today's crop card: in All details while that is open. */
     details: () => (showing() && acts ? acts.details() : null), full: id => acts.full(id), studio: () => studio };
 })(window);

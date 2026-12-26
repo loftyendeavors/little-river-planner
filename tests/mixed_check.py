@@ -215,7 +215,7 @@ with sync_playwright() as pw:
         check("pressed, the two take half the bed each, that ground is no longer booked twice, and it says so with the season's worth", shared["groups"] == twice["groups"] - 1 and "no longer booked twice" in shared["toast"] and "projected revenue" in shared["toast"] and shared["undo"] == 1 and shared["twice"] == "" and shared["label"].startswith("Shares "), shared)
         page.evaluate("LRFApp.undo()"); wait(300)
         check("one Undo books it twice again, as it was", js("return { key: A.contentKey(), groups: R.cleanup(eng).groups.length }") == {"key": key0, "groups": twice["groups"]})
-    js("A.setDate(E.s2d(arg.date)); A.select(null)", sub); wait(300)
+    js("A.setView('map'); A.setDate(E.s2d(arg.date)); A.select(null)", sub); wait(300)
 
     # ══ what is not asked ══
     rec = js("const p = eng.planting(arg.id); A.commit('A check: record it as planted', [{ before: p, after: { ...p, done: { field: p.date } } }], { unchecked: true }); const a = A.preview({ cropId: arg.cropId, varietyId: arg.others[0] }, { bedId: arg.bedId, date: S.date }); A.place({ cropId: arg.cropId, varietyId: arg.others[0] }, arg.bedId, S.date, {}); return { state: a.state, text: a.text, ask: !!$('shareAsk'), toast: txt('toast'), n: inBed(arg.bedId).length };", sub)
@@ -234,18 +234,18 @@ with sync_playwright() as pw:
     check("after all of it the plan is the one he started from", js("return { key: A.contentKey(), undo: S.undo.length }")["key"] == key0)
 
     # ══ the farm photo, when a plan arrives with variety photos and none of the farm ══
-    ph0 = js("return { gap: A.photoGaps().map, href: ($('mapPhoto').getAttribute('href') || '').slice(0, 5), note: !!(S.plan.lrfNext && S.plan.lrfNext.mapImage) }")
-    check("the farm photo is on the map", not ph0["gap"] and len(ph0["href"]) > 0, ph0)
+    ph0 = js("return { gap: A.photoGaps().map, href: (S.mapImageUrl || '').slice(0, 5), note: !!(S.plan.lrfNext && S.plan.lrfNext.mapImage) }")
+    check("the farm photo is on the ground of the farm", not ph0["gap"] and len(ph0["href"]) > 0, ph0)
     came = page.evaluate("""async () => { const A = LRFApp, plan = { ...A.state.plan }; delete plan.lrfNext;
       const ok = await A.importBackup(new File([JSON.stringify(plan)], 'the cloud', { type: 'application/json' }), { exact: true, asked: true, quiet: true, thumbs: JSON.stringify(LRFThumbs.all()) });
       await new Promise(r => setTimeout(r, 700));
-      return { ok: !!ok, gap: A.photoGaps().map, href: (document.getElementById('mapPhoto').getAttribute('href') || '').slice(0, 5), note: !!(A.state.plan.lrfNext && A.state.plan.lrfNext.mapImage), n: A.state.plan.plantings.length }; }""")
+      return { ok: !!ok, gap: A.photoGaps().map, href: (LRFApp.state.mapImageUrl || '').slice(0, 5), note: !!(A.state.plan.lrfNext && A.state.plan.lrfNext.mapImage), n: A.state.plan.plantings.length }; }""")
     check("a plan opened the way the cloud hands it over, with variety photos and no farm photo, leaves the farm photo where it is", came["ok"] and not came["gap"] and came["href"] == ph0["href"] and came["note"] == ph0["note"] and came["n"] == start["n"], {"before": ph0, "after": came})
     if ph0["note"]:
         # a browser that has already lost its note of the photo, with the photo's bytes still kept: the note is written again on the next load
         page.evaluate("""async () => { const A = LRFApp, S = A.state; delete S.plan.lrfNext.mapImage; const p = S.plan.plantings[0]; A.commit('A check: touch the plan', [{ before: p, after: { ...p, notes: (p.notes || '') + ' ' } }], { unchecked: true }); A.undo(); await new Promise(r => setTimeout(r, 2500)); }""")
         page.reload(); ready(); page.wait_for_timeout(1500)
-        healed = page.evaluate("({ gap: LRFApp.photoGaps().map, href: (document.getElementById('mapPhoto').getAttribute('href') || '').slice(0, 5), note: !!(LRFApp.state.plan.lrfNext && LRFApp.state.plan.lrfNext.mapImage), n: LRFApp.state.plan.plantings.length })")
+        healed = page.evaluate("({ gap: LRFApp.photoGaps().map, href: (LRFApp.state.mapImageUrl || '').slice(0, 5), note: !!(LRFApp.state.plan.lrfNext && LRFApp.state.plan.lrfNext.mapImage), n: LRFApp.state.plan.plantings.length })")
         check("a browser that lost its note of the photo and still holds the photo puts it back by itself on the next load", not healed["gap"] and healed["href"] == "blob:" and healed["note"] and healed["n"] == start["n"], healed)
         page.reload(); ready(); page.wait_for_timeout(800)
         check("and it is still there after one more load", page.evaluate("!LRFApp.photoGaps().map && !!(LRFApp.state.plan.lrfNext && LRFApp.state.plan.lrfNext.mapImage)"))
