@@ -491,10 +491,10 @@
     });
   }
 
-  /** Where a find is, in words: its beds, and the spot where there is only one. */
+  /** Where a find is, in words: its beds, and the spot where there is only one. A bed taken off the Map since is left out. */
   function whereOf(ctx, places) {
-    const beds = places.map(x => x.bedId).filter(Boolean);
-    const spot = places.length === 1 && places[0].spot;
+    const beds = places.map(x => x.bedId).filter(id => ctx.engine.bedOf(id));
+    const spot = beds.length && places.length === 1 && places[0].spot;
     return [bedsLabel(ctx.engine, ctx.house.id, beds), spot ? low(spotOf(spot)) : ''].filter(Boolean).join(', ');
   }
 

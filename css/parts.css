@@ -867,6 +867,17 @@ button.np-kind { display: flex; align-items: center; gap: var(--np-space-12); wi
   .phone .np-walk-page:not([data-slim]) .np-walk-jobs > .np-walk-line { min-height: 64px; }
   .phone .np-walk-page:not([data-slim]) .np-walk-thumb { width: 48px; height: 48px; }
 }
+/* a phone on its side has the words beside the beds, so that the whole length of a bed can be touched */
+@media (max-height: 600px) {
+  .np-beds { grid-template-columns: repeat(var(--np-beds), minmax(56px, 152px)); column-gap: var(--np-space-8); }
+  .np-bed-ground { min-height: 72px; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .phone .np-walk-page:has(.np-beds) { display: grid; grid-template: 48px minmax(0, 1fr) / minmax(0, 1fr) 256px; }
+  .phone .np-walk-page:has(.np-beds) > .np-walk-see { margin: var(--np-space-8) 0 var(--np-space-8) var(--np-space-12); }
+  .phone .np-walk-page:has(.np-beds) > .np-walk-say { align-content: center; justify-content: center; padding-block: var(--np-space-8); overflow: auto; }
+  .phone .np-beds { padding-block: var(--np-space-4); }
+}
 .phone .np-walk-soil img { height: min(137vw, calc(100% - var(--np-say, 320px) + 64px)); object-fit: cover; }
 
 /* the wheel on a phone: the size stands over the plants, so its words are the wheel's own */

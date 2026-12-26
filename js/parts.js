@@ -282,7 +282,7 @@
           key.toggleAttribute('data-blue', here.some(m => m.look === 'blue' && covers(m, i)));
         });
         if (!tall) continue;
-        const pitch = wide ? 47 : 35, count = Math.max(n, Math.floor((tall - 8) / pitch)), first = (tall - (count - 1) * pitch) / 2;
+        const room = wide ? 47 : 35, count = Math.max(n, Math.floor((tall - 8) / room)), pitch = Math.min(room, tall / count), first = (tall - (count - 1) * pitch) / 2;
         if (bed.tall !== tall) {
           bed.tall = tall;
           bed.dots = Array.from({ length: count * 2 }, (_, i) => h('i', { style: `left:${i % 2 ? 70 : 30}%;top:${first + Math.floor(i / 2) * pitch}px` }));
@@ -290,7 +290,7 @@
         const under = [], over = [], looks = [];
         for (const m of here) {
           const lit = Array.from({ length: count }, (_, i) => i).filter(i => (first + i * pitch) / tall >= top(m) - REACH && (first + i * pitch) / tall <= foot(m) + REACH);
-          if (!lit.length) continue;
+          if (!lit.length) lit.push(Math.min(count - 1, Math.max(0, Math.round(((m.from + m.to) / 2 * tall - first) / pitch))));   // a short bed has fewer rows than places to touch
           const y = first + (lit[0] - 0.5) * pitch;
           for (const i of lit) looks[i] = m.look === 'hot' || !looks[i] ? m.look : looks[i];
           under.push(h('u', { dataset: { look: m.look }, style: `top:${y}px;height:${lit.length * pitch}px` }));

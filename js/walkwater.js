@@ -129,7 +129,7 @@
     // A bed two valves water stands once a valve, so the choice says which valve leaks.
     const riseRow = rise && rows.find(row => row.bedId === rise.bedId);
     const marks = () => [
-      riseRow && { id: riseRow.id, parts: [rise.spot], look: 'blue', words: 'Meter' },
+      riseRow && { id: riseRow.id, ...(rise.spot ? { parts: [rise.spot] } : { from: 0, to: 1 }), look: 'blue', words: 'Meter' },
       draft.spot && { id: draft.zoneId + '|' + draft.bedId, parts: [draft.spot], ...draft.at, look: 'hot' }
     ].filter(Boolean);
     const list = P.beds(rows, SPOT_ORDER.map(spot => [spot, spotOf(spot)]), ([mark]) => {

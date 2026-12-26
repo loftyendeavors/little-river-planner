@@ -859,7 +859,7 @@
     }
 
     function makeContext(stop, nav) {
-      const crops = houseCrops(App.state.engine, stop.gardenId, day);
+      const crops = houseCrops(App.state.engine, stop.gardenId, stop.asOf || day);
       return {
         house: { id: stop.gardenId, name: stop.name, stop, crops },
         day,
@@ -1010,6 +1010,7 @@
       /** Goes on from a page already left, such as "Any leaks?" once the leak is placed. */
       function advanceFrom(pageId) {
         const listNow = pagesOf(stop);
+        if (cur?.id === pageId) hist.push(cur);
         const histIdx = hist.map(p => p.id).lastIndexOf(pageId);
         if (histIdx >= 0) hist.length = histIdx + 1;
         pass(listNow.find(p => p.id === pageId), listNow);
@@ -1158,6 +1159,22 @@
     /** What a house has at the lab, and what came back since it was last walked. */
     const labCards = stop => root.LRFWalkView.kit.labCards?.(makeContext(stop), K.walks(book(), stop.gardenId).filter(w => w.date <= day && K.passed(book(), stop.gardenId, w.date).length).at(-1)?.date || '') || [];
 
+    /**
+     * Every sample at the lab or just back, with the place it was taken in as it stood that day: a crop can be out before its report comes, and the
+     * report is read against that crop. A place with nothing left to walk keeps its answered samples until the day ends.
+     */
+    function labSamples(houses) {
+      const empty = App.state.plan.gardens.filter(g => g.active !== false && (!gardenId || g.id === gardenId) && !houses.some(stop => stop.gardenId === g.id))
+        .map(g => ({ gardenId: g.id, name: g.name, steps: [], leaks: [], turgor: [], zones: [] }));
+      return [...houses, ...empty].flatMap(stop => {
+        const days = new Set(labCards(stop).map(card => card.key.split('|')[1]));
+        return [...days].flatMap(asOf => {
+          const then = { ...stop, asOf };
+          return labCards(then).filter(card => card.key.split('|')[1] === asOf && (stop.steps.length || !card.done || card.on === day)).map(card => ({ ...card, stop: then }));
+        }).sort((a, b) => b.done - a.done);
+      });
+    }
+
     function outsideStops() {
       const stops = route(day, gardenId);
       const shown = stops.filter(stop => !isHouse(stop)).map(stop => ({ id: stop.gardenId, name: stop.name, stop }));
@@ -1192,8 +1209,8 @@
       clearPageCleanups();
       atHouse = null;
       const houses = route(day, gardenId).filter(isHouse);
-      if (weekdayOf(day) !== 'Monday' && !houses.some(stop => K.passed(book(), stop.gardenId, day).length)) {
-        const cards = houses.flatMap(stop => labCards(stop).map(card => ({ ...card, stop })));
+      if (!houses.length || (weekdayOf(day) !== 'Monday' && !houses.some(stop => K.passed(book(), stop.gardenId, day).length))) {
+        const cards = labSamples(houses);
         if (cards.length) return labStart(houses, cards);
       }
       housesPage(houses);

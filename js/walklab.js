@@ -19,7 +19,7 @@
   const MOST_PERCENT = 10;   // more of one element than a dry leaf holds: most likely a decimal point left out
 
   /** Names a lab gives, shorter than a find's own. */
-  const SHORT = { bacterialCanker: 'Canker', grayMold: 'Gray mold', septoria: 'Septoria' };
+  const SHORT = { bacterialCanker: 'Canker', grayMold: 'Gray mold', grayMoldFruit: 'Gray mold', septoria: 'Septoria' };
   /** The diseases shown as photos, the likeliest to be sent to a lab first, and the names listed behind "Another name". Which crops get each is the crop guide's to say. */
   const PHOTOS = ['bacterialCanker', 'grayMold', 'bactSpot', 'septoria', 'powderyMildew', 'downyMildew', 'leafMold', 'bactSpeck'];
   const NAMES = ['bactSpeck', 'lateBlight', 'earlyBlight', 'tswv', 'pith', 'rootRot', 'angularLeafSpot', 'gummyStem', 'leafMold', 'powderyMildew', 'downyMildew', 'grayMold', 'bactSpot', 'septoria', 'bacterialCanker'];
@@ -48,7 +48,8 @@
   const isAt = (row, find) => row.walk === find.walk && row.find === find.find;
   const waiting = (ctx, find) => waitingIn(ctx).find(row => isAt(row, find));
 
-  const readingOf = (test, name) => test.readings.find(r => low(r.analyte) === low(name));
+  const isOf = (reading, name) => low(reading.analyte) === low(name);
+  const readingOf = (test, name) => test.readings.find(r => isOf(r, name));
   /** What the lab said of a problem, once its report is in: the word for its element, 'named', or 'none' where a disease lab found nothing. */
   function resultOf(ctx, find) {
     const rows = answeredIn(ctx).filter(row => isAt(row, find));
@@ -66,7 +67,7 @@
   /** The answer being given on a sample: empty, or what is already kept. */
   function draftOf(ctx, key, sample) {
     if (ctx.session.lab?.key !== key) {
-      const reading = sample.test?.readings[0], other = sample.test?.readings[1];
+      const [reading, ...rest] = sample.test?.readings || [], other = rest.find(r => L.readingWord(r) === 'low');
       ctx.session.lab = {
         key,
         word: reading ? L.readingWord(reading) : null,
@@ -137,11 +138,16 @@
     const code = askedOf(ctx, sample), name = elementName(ctx, code), at = stamp(), id = 'walk-tissue-' + sample.walk + '-' + sample.find;
     const [value, from, to] = numbersOf(draft), read = Boolean(wordOf(draft));
     const lowOne = draft.word === 'low' ? code : draft.other;
-    const beds = [...new Set(sample.places.map(x => x.bedId).filter(Boolean))];
+    // A bed can be taken off the Map while its sample is at the lab.
+    const beds = [...new Set(sample.places.map(x => x.bedId))].filter(bedId => ctx.engine.plan.beds.some(b => b.id === bedId && b.gardenId === ctx.house.id));
     ctx.save(() => {
+      // The rest of a report filled in on Water, its number, its lab and its other elements, stays as it is.
+      const had = L.one(ctx.book, id), was = had && readingOf(had, name), other = draft.other && elementName(ctx, draft.other);
+      const figures = read ? { value, range: [from, to], unit: unitOf(code) } : was && !was.range ? { value: was.value, unit: was.unit, method: was.method } : {};
+      const rest = (had?.readings || []).filter(r => !isOf(r, name) && (r.value !== '' || L.readingWord(r) !== 'low') && !(other && isOf(r, other) && L.readingWord(r) !== 'low'));
       const tested = L.save(ctx.book, id, {
-        kind: 'tissue', date: ctx.day, lab: sample.lab, sampleName: sample.sampleName, gardenId: ctx.house.id, bedIds: beds,
-        readings: [{ analyte: name, word: draft.word, ...(read ? { value, range: [from, to], unit: unitOf(code) } : {}) }, ...(draft.other ? [{ analyte: elementName(ctx, draft.other), word: 'low' }] : [])]
+        kind: 'tissue', date: ctx.day, lab: sample.lab, sampleName: sample.sampleName, gardenId: ctx.house.id, ...had, bedIds: beds,
+        readings: [{ analyte: name, word: draft.word, ...figures }, ...(other && !rest.some(r => isOf(r, other)) ? [{ analyte: other, word: 'low' }] : []), ...rest]
       }, ctx.engine.plan);
       const linked = K.linkSample(tested, ctx.house.id, ctx.day, sample.find, id, { walk: sample.walk, at });
       const named = lowOne || code;   // with nothing low, a problem an earlier result renamed takes its own name back
@@ -178,8 +184,11 @@
   // ── a disease lab: the name it gave ──
   function namesOf(ctx, sample) {
     const here = new Map(findEntries(ctx).map(x => [x.code, x]));
-    const photos = [...new Set([sample.code, ...PHOTOS])].filter(code => PHOTOS.includes(code) && here.get(code)?.src).slice(0, MOST_PHOTOS).map(code => here.get(code));
-    return { photos, rest: NAMES.filter(code => here.has(code) && !photos.some(x => x.code === code)) };
+    // A lab names the mold, not the part of the plant: gray mold found on the fruit stays there.
+    const onFruit = [sample.code, sample.answer?.note].includes('grayMoldFruit');
+    const [shown, listed] = [PHOTOS, NAMES].map(codes => codes.map(code => (onFruit && code === 'grayMold' ? 'grayMoldFruit' : code)));
+    const photos = [...new Set([sample.code, ...shown])].filter(code => shown.includes(code) && here.get(code)?.src).slice(0, MOST_PHOTOS).map(code => here.get(code));
+    return { photos, rest: listed.filter(code => here.has(code) && !photos.some(x => x.code === code)) };
   }
   const lineOf = (ctx, sample, code) => (code === sample.code && !sample.named ? ASK.lab.found.same : ASK.lab.act[code] || findSay(ctx, code));
 
@@ -259,8 +268,8 @@
     const at = waitingIn(ctx).map(row => ({ key: keyOf(row), src: src(row), name: nameOf(row) + '?', done: false, lines: [card[row.kind](place(row)), ASK.open.lab(row.days) + '.'] }));
     const back = answeredIn(ctx).filter(row => row.on >= lastWalk).map(row => {
       const said = resultOf(ctx, row);
-      const name = said === 'low' || said === 'named' ? nameOf(row) : said === 'none' ? nameOf(row) + '?' : card.not(low(nameOf(row)));
-      return { key: keyOf(row), src: src(row), name, done: true, lines: [card.back(place(row)), row.kind === 'disease' ? ASK.open.said[said || 'none'] + '.' : ASK.lab.say[0]()] };
+      const name = said === 'low' || said === 'named' ? nameOf(row) : ['in-range', 'high'].includes(said) ? card.not(low(nameOf(row))) : nameOf(row) + '?';
+      return { key: keyOf(row), src: src(row), name, done: true, on: row.on, lines: [card.back(place(row)), row.kind === 'disease' ? ASK.open.said[said || 'none'] + '.' : ASK.lab.say[0]()] };
     });
     return [...back, ...at];
   }
