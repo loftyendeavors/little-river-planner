@@ -505,28 +505,8 @@
       unsaid[1] ? h('p.np-mut', unsaid[1]) : null],
       none.length ? [P.key('Count seed', () => countSeed(none[0]), { look: phone ? 'go' : 'pale', big: phone })] : null];
   }
-  /**
-   * What has been sown in the nursery and still stands there, a line for each variety and day of sowing: where too little came up, more
-   * of it is sown. [{ id: the planting the record goes on (its largest), p, s, name, date, seeds, again: [{ id, batchId, date, quantity, unit }] }]
-   */
-  function sownOnes() {
-    const eng = App.state.engine, SL = root.LRFSeedLib, now = App.today(), rows = new Map();
-    for (const p of App.state.plan.plantings) {
-      if (!(p.done && p.done.sow) || SL.againRefused(eng, p)) continue;
-      const s = SL.sowing(eng, p);
-      if (!s.r.field || E.d2s(s.r.field) < now) continue;
-      const key = `${s.key}|${s.done}`, row = rows.get(key) || { key, date: s.done, unit: s.unit, name: s.variety ? s.variety.name : s.crop.name, line: { crop: s.crop, variety: s.variety }, ids: new Set(), seeds: 0, most: -1, again: [], out: s.r.field };
-      row.ids.add(p.id);
-      row.seeds += SL.seedUsed(p, s.unit) || 0;
-      const again = SL.sownAgain(p).map(x => ({ ...x, id: p.id }));
-      row.seeds -= again.reduce((n, x) => n + x.quantity, 0);
-      row.again.push(...again);
-      if (s.amount > row.most) Object.assign(row, { most: s.amount, id: p.id, s });
-      if (s.r.field < row.out) row.out = s.r.field;
-      rows.set(key, row);
-    }
-    return [...rows.values()].sort((a, b) => (a.date === b.date ? a.name.localeCompare(b.name) : a.date < b.date ? 1 : -1));
-  }
+  /** What can be sown again, and what was (LRFSeedLib.sownRows), with what the page draws of each. */
+  const sownOnes = () => root.LRFSeedLib.sownRows(App.state.engine, App.today()).map(x => ({ ...x, unit: x.s.unit, name: (x.s.variety || x.s.crop).name, line: { crop: x.s.crop, variety: x.s.variety } }));
   const dayOn = iso => (iso === App.today() ? 'today' : day(d(iso)));
   const moreOf = (n, unit) => (unit === 'g' ? `${Desk().amountText(n, unit)} more` : `${num(n)} more ${n === 1 ? 'seed' : 'seeds'}`);
   const againSays = row => row.again.map(x => `${moreOf(x.quantity, x.unit)} ${dayOn(x.date)}`).join(', ');
@@ -553,9 +533,16 @@
     const phone = onPhone(), rows = sownOnes(), row = open.what === 'more-of' && rows.find(x => x.key === open.key), trays = sownTrays(rows);
     if (!row) return [headOf('Sow more', 'Press what came up thin'), rows.length ? trays.map(({ g, date, rows: on }) => h('section.np-again',
       h('header', g && g.trays.length ? h('span.np-minis', g.trays.slice(0, 4).map(x => smallTray(x.t, 48, () => true))) : null, h('p', h('b', g ? g.title : 'Sown'), h('small', phone && ago(date) ? `Sown ${ago(date)}` : [`Sown ${dayOn(date)}`, ago(date)].filter(Boolean).join(', '))), on.every(x => x.unit === 'seeds') ? h('span', 'Seeds') : null),
-      on.map(x => at(h('button', { type: 'button', dataset: { hook: 'nursery-more' }, onclick: () => { typed = null; show({ what: 'more-of', key: x.key }); if (!phone) { focusOn = 'nuMoreSeeds'; render(); } } },
+      on.map(x => at(h('button', { type: 'button', dataset: { hook: 'nursery-more' }, onclick: () => { typed = null; show({ what: 'more-of', key: x.key }); if (!phone && x.can) { focusOn = 'nuMoreSeeds'; render(); } } },
         x.jobs.length ? chip(x.jobs[0].key) : null, tile(x.line), h('p', h('b', x.name), whereSown(x).map(w => h('small', w)), x.again.length ? h('small', { 'data-sown': true }, againSays(x)) : null),
-        h('b', x.unit === 'seeds' ? num(x.seeds) : Desk().amountText(x.seeds, x.unit)), P.icon('right')), `nuMore-${x.key}`)))) : h('p.np-mut', 'Nothing sown is still in the nursery.'), null];
+        h('b', !x.first ? '' : x.unit === 'seeds' ? num(x.seeds) : Desk().amountText(x.seeds, x.unit)), P.icon('right')), `nuMore-${x.key}`)))) : h('p.np-mut', 'Nothing sown is still in the nursery.'), null];
+
+    const mine = p => row.jobs.some(t => t.key === p.key), pics = row.groups.flatMap(g => g.trays.filter(x => g.kind === 'trays' && x.t.parts.some(mine)).map(x => ({ g, x }))).slice(0, 3), places = whereSown(row);
+    const head = headOf(row.name, row.first ? `${Desk().amountText(row.seeds, row.unit)}, sown ${dayOn(row.date)}` : '', tile(row.line, true), () => { typed = null; show({ what: 'more' }); });
+    const where = h('section.np-again-where', pics.map(({ x }) => drawTray(x.t, pics.length > (phone ? 1 : 2) ? 60 : 76, pics.length > (phone ? 1 : 2) ? 104 : 132, { lit: mine }).svg),
+      h('p', row.groups[0] ? h('span', row.groups[0].title) : null, places.map(w => h('b', w)), h('small', row.can ? `They go out with the rest, ${day(d(row.out))}.` : row.why)));
+    const before = row.again.length ? h('section.np-again', row.again.map(x => h('div', h('p', h('b', moreOf(x.quantity, x.unit)), h('small', `Sown ${dayOn(x.date)}`)), P.key('Undo', () => { const y = App.takeBackAgain(x.id, x.batchId); if (y) UI.toast(`${row.name}: taken back${y.returned ? `, ${Desk().amountText(y.returned, y.stockUnit)} back on the shelf` : ''}`, { label: 'Undo', run: App.undo }); render(); })))) : null;
+    if (!row.can) return [head, [where, before], null];
 
     const now = App.today(), was = plus(now, -1), told = typed && typed.key === row.key ? typed : { key: row.key, value: '', date: now }, SL = root.LRFSeedLib, unit = row.s.stockUnit, grams = unit === 'g', by = grams ? 0.1 : 1;
     const held = SL.lotsToUse(App.inventoryNow(), row.s.key, unit).reduce((n, l) => n + Number(l.quantity), 0);
@@ -587,13 +574,11 @@
     read();
     const days = [[now, 'Today'], was >= row.date ? [was, 'Yesterday'] : null, row.date < was ? ['other', 'Another day'] : null].filter(Boolean);
     const choose = v => { typed = { ...typed, date: v === 'other' ? typed.date : v, other: v === 'other' }; focusOn = v === 'other' ? 'nuMoreDay' : null; render(); };
-    const mine = p => row.jobs.some(t => t.key === p.key), pics = row.groups.flatMap(g => g.trays.filter(x => g.kind === 'trays' && x.t.parts.some(mine)).map(x => ({ g, x }))).slice(0, 3), places = whereSown(row);
-    return [headOf(row.name, `${Desk().amountText(row.seeds, row.unit)}, sown ${dayOn(row.date)}`, tile(row.line, true), () => { typed = null; show({ what: 'more' }); }),
-      [h('section.np-again-where', pics.map(({ x }) => drawTray(x.t, pics.length > (phone ? 1 : 2) ? 60 : 76, pics.length > (phone ? 1 : 2) ? 104 : 132, { lit: mine }).svg),
-        h('p', row.groups[0] ? h('span', row.groups[0].title) : null, places.map(w => h('b', w)), h('small', `They go out with the rest, ${day(row.out)}.`))),
+    return [head,
+      [where,
       h('section.np-again-set', h('div', { role: 'group', 'aria-label': grams ? 'Grams' : 'Seeds' }, less, h('label', box, h('span', grams ? 'grams' : 'seeds')), more), level, words),
       days.length > 1 ? h('section.np-again-day', h('b', 'Sown'), P.segment('Sown', days, other ? 'other' : told.date, choose), day_) : null,
-      row.again.length ? h('section.np-again', row.again.map(x => h('div', h('p', h('b', moreOf(x.quantity, x.unit)), h('small', `Sown ${dayOn(x.date)}`)), P.key('Undo', () => { const y = App.takeBackAgain(x.id, x.batchId); if (y) UI.toast(`${row.name}: taken back${y.returned ? `, ${Desk().amountText(y.returned, y.stockUnit)} back on the shelf` : ''}`, { label: 'Undo', run: App.undo }); render(); })))) : null],
+      before],
       go];
   }
   /** The panel that stands open: its body, or null once what it was about is no longer on the page. */

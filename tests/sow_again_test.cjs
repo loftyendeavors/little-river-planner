@@ -73,4 +73,21 @@ tryCase('sown again on a device that also took out another planting, which the o
   const r = M.merge(sown, m, t);
   return [r.ok && lot(r.plan, LOT) === HELD - NEED - 10 && r.report.items.some(x => x.kind === 'kept') && !r.report.items.some(x => x.kind === 'sowing-of-removed-planting'), [r.why, r.report]];
 });
+const old = { ...FARM, plantings: FARM.plantings.map(p => (p.id === ID ? { ...p, done: { ...p.done, sow: DAY } } : p)) };   // marked sown with no word of its seed, as an older record is
+const season = plan => { const rows = SL.required(eng(plan), { today: LATER }).rows.filter(r => r.key === `${pick.s.key}|${pick.s.unit}`); return [rows.reduce((k, r) => k + r.total, 0), rows.reduce((k, r) => k + r.used, 0)]; };
+const rowOf = (plan, today) => SL.sownRows(eng(plan), today).find(r => r.ids.has(ID));
+tryCase('a sowing whose seed was never recorded still counts the plan\'s own amount for the season, with the ten more on top', () => {
+  const was = season(old), is = season(again(old, ID, LATER, 10)), full = [season(sown), season(again(sown, ID, LATER, 10))];
+  return [is[0] === was[0] + 10 && is[1] === was[1] + 10 && full[1][0] === full[0][0] + 10 && full[1][1] === full[0][1] + 10, [was, is, full]];
+});
+tryCase('the list under Sow more: the first sowing\'s seed, less what was sown again, whether it was recorded or not', () => {
+  const said = [rowOf(sown, LATER), rowOf(again(sown, ID, LATER, 10), LATER), rowOf(old, LATER), rowOf(again(old, ID, LATER, 10), LATER)];
+  return [said.every(r => r.can && r.seeds === said[0].seeds) && said[1].again[0].quantity === 10 && said[0].seeds >= NEED, said.map(r => [r.seeds, r.can, r.again])];
+});
+tryCase('what was sown again can always be taken back: late to plant out, planted out, failed, or its first sowing taken back on another device', () => {
+  const plan = again(sown, ID, LATER, 10), out = E.d2s(eng(plan).calc(planting(plan, ID)).field), late = later(out, 1), change = f => ({ ...plan, plantings: plan.plantings.map(p => (p.id === ID ? f(p) : p)) });
+  const plans = [plan, kept(plan, W.record(eng(plan), plan.seedInventory, planting(plan, ID), 'field', { date: out }, ctx(late))), change(p => ({ ...p, workflow: { ...p.workflow, outcome: 'failed' } })), change(p => ({ ...p, done: {} }))];
+  const rows = plans.map(x => rowOf(x, late));
+  return [rows.every((r, k) => r && !r.can && r.why && r.again.length === 1 && lot(back(plans[k], ID, r.again[0].batchId, late), LOT) === HELD - NEED) && !rowOf(sown, late), rows.map(r => r && [r.why, r.can, r.again])];
+});
 finished = true;
