@@ -25,13 +25,13 @@ Ask for “Morning briefing” to hear today’s open jobs grouped by nursery an
 
 ## Where things are
 
-The bar over every page has six words. The word you are on shows its pages beside it, and the page on screen is green.
+The bar over every page starts with the **Map**, in green with its sign, so that it is one press away from anywhere. Six words follow it. The word you are on is green. Where it has more than one page, they stand after the last word, with a line under the one on screen. The words never move: the green slides from one to the next.
 
 | Word | Page | What it is for |
 |---|---|---|
+| **Map** | Map | Where each crop goes: drag crops onto beds, move and share them |
 | **Today** | Tasks | The week's work, nursery and field, ticked as it is done |
-| **Plan** | **Map** | Where each crop goes: drag crops onto beds, move and share them |
-| | **Timeline** | When each crop goes in and comes out, with the openings between |
+| **Plan** | **Timeline** | When each crop goes in and comes out, with the openings between |
 | | **Successions** | Repeated sowings and the growing space they occupy |
 | **Nursery** | Nursery | The week's nursery jobs with their trays and benches, live trays, supplies, and the benches themselves |
 | **Houses & Fields** | **Climate** | The greenhouses as their controllers last read them |

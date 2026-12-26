@@ -53,7 +53,7 @@ with sync_playwright() as pw:
 
     # ── Tasks: the name, and how far ahead it lists ──
     nav = js("return [...document.querySelectorAll('[data-hook=\"view-tab\"]')].filter(b => !b.hidden).map(b => b.textContent.trim());")
-    check('the pages are Tasks, Map, Timeline, Successions, Nursery, Forecast, Figures and Seed, under the six words (Water and Climate on by default and left out here)', [n for n in nav if n not in ('Water', 'Climate')] == ['Tasks', 'Map', 'Timeline', 'Successions', 'Nursery', 'Forecast', 'Figures', 'Seed'], nav)
+    check('the pages are Map, Tasks, Timeline, Successions, Nursery, Forecast, Figures and Seed, under the Map and the six words (Water and Climate on by default and left out here)', [n for n in nav if n not in ('Water', 'Climate')] == ['Map', 'Tasks', 'Timeline', 'Successions', 'Nursery', 'Forecast', 'Figures', 'Seed'], nav)
     go(page, 'sow'); wait(800)
     COUNT = """const week = '2027-05-03', span = (w, n) => { const until = E.d2s(E.addDays(E.s2d(w), 7 * n - 1)); return V.figures().list.filter(l => l.week >= w && l.week <= until && l.state !== 'done').length + V.jobs().filter(l => l.week >= w && l.week <= until && !l.passed && l.state !== 'done').length; };
       const rows = () => document.querySelectorAll('#swWrap .tk-list .tk-row:not(.done)').length;"""

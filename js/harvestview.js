@@ -966,7 +966,7 @@
       const S = root.LRFSuccession, m = model('commercial'), again = new Set(S.candidates(eng, false)), rows = new Map();
       for (const row of m.rows) {
         if (row.group === 'micro' || !(row.total > 1e-9) || !again.has(eng.crop(row.cropId))) continue;
-        const gaps = S.emptyWeeks(eng, m, row).filter(g => E.d2s(g.to) >= today).map(g => ({ ...g, row, offer: null, why: null }));
+        const gaps = S.emptyWeeks(eng, m, row).filter(g => E.d2s(g.to) >= today && !S.gapHidden(eng.plan, row, g)).map(g => ({ ...g, row, offer: null, why: null }));
         if (gaps.length) rows.set(row.key, gaps);
       }
       sown.set(eng, kept = { eng, today, rows, work: rows.size ? S.fillGaps(eng, { use: 'commercial', today, model: m }) : null, busy: false });
@@ -996,6 +996,13 @@
     App.openAhead({ mode: 'succession', by: 'amount', cropId: row.cropId, thing: row.thing || '', varietyId: offer ? offer.varietyId : undefined, bedId: offer ? offer.bed.id : undefined,
       from: E.d2s(gap.from), to: E.d2s(gap.to), want: want > 0 ? Number(want.toFixed(2)) : undefined });
   }
+
+  /** The gaps left empty on purpose, as the plan keeps them. The record is emptied and never taken away: two devices joined would bring it back (js/merge.js). */
+  const leftEmpty = () => (App.state.plan.lrfNext || {}).gapsHidden || {};
+  const keepEmpty = (after, words) => App.commit(words, [{ kind: 'own', key: 'gapsHidden', before: leftEmpty(), after }], { unchecked: true }) && UI.toast(`${words}.`, { label: 'Undo', run: App.undo });
+  const leaveEmpty = gap => keepEmpty({ ...leftEmpty(), [root.LRFSuccession.gapKey(gap.row, gap)]: E.d2s(gap.to) }, `${UI.cropName(gap.row.name)}: ${UI.span(gap.from, gap.to)} left empty on purpose`);
+  const ofRow = row => key => key.slice(0, -11) === row.key;   // a key is the row's own and the gap's first day (js/succession.js, gapKey)
+  const showEmpty = row => keepEmpty(Object.fromEntries(Object.entries(leftEmpty()).filter(([key]) => !ofRow(row)(key))), `${UI.cropName(row.name)}: weeks with none are shown again`);
 
   // ── the small windows that open under a key ──
   let menu = '';   // which of the head's two is open: 'show' or 'more'. Both are always in the page, so that Find can press what is in them
@@ -1032,6 +1039,8 @@
       gap && gap.why ? h('p', { dataset: { hook: 'fc-gap-why' } }, `None from ${UI.span(gap.from, gap.to)}. ${gap.why}`) : null,
       gap ? line('Plan these weeks', '', () => planGap(gap), { dataset: { hook: 'fc-gap-plan' } }) : null,
       gap && root.LRFOpenings ? line('Openings that fit', '', () => root.LRFOpenings.open({ cropId: row.cropId, week: { key: row.key, unit: row.unit, from: gap.from, to: E.addDays(gap.from, 6), grain: 'week', label: `week of ${day(gap.from)}`, target: null, use: 'commercial' } }), { dataset: { hook: 'fc-gap-openings' } }) : null,
+      gap ? line(`Leave ${UI.span(gap.from, gap.to)} empty`, 'It is not asked for again', () => leaveEmpty(gap), { dataset: { hook: 'fc-gap-hide' } }) : null,
+      Object.keys(leftEmpty()).some(ofRow(row)) ? line('Show weeks left empty', '', () => showEmpty(row), { dataset: { hook: 'fc-gap-show' } }) : null,
       plannable(row) && !gap ? line('Plan more', '', () => App.openAhead({ mode: 'succession', by: 'amount', cropId: row.cropId, ...(row.thing ? { thing: row.thing } : {}) }), { dataset: { hook: 'fc-plan' } }) : null,
       many ? line(opened.has(row.key) ? 'Hide the varieties' : 'Show the varieties', '', () => toggle(row), { dataset: { hook: 'fc-varieties' } }) : null,
       eng.crop(row.cropId) ? line(`Open ${name}`, '', () => root.LRFCropView.open(row.cropId), { dataset: { hook: 'fc-crop' } }) : null,
@@ -1054,7 +1063,7 @@
     const next = ORDERS[(ORDERS.indexOf(order) + 1) % ORDERS.length];
     // the table is drawn afresh at a click: a keyboard keeps its place on the button
     const sortBtn = h('button.np-fc-sort', { type: 'button', id: 'hvSort', dataset: { hook: 'fc-sort', order }, title: `${ORDER_SAYS[order]}. Click for ${ORDER_SAYS[next].toLowerCase()}`, 'aria-label': `Season: ${ORDER_SAYS[order]}. Click for ${ORDER_SAYS[next].toLowerCase()}`,
-      onclick: () => { const kept = document.activeElement === $('hvSort'); order = next; render(); if (kept && $('hvSort')) $('hvSort').focus(); } }, order === 'name' ? 'A to Z' : 'Season', order === 'low' ? P.icon('up') : null);
+      onclick: () => { order = next; render(); } }, order === 'name' ? 'A to Z' : 'Season', order === 'low' ? P.icon('up') : null);
     // revenue over each column, a kind on a kind; the best week of each month says its figure and the season's best says it in bold
     const total = cols.map((c, k) => fig.byKind.reduce((n, x) => n + x.cols[k], 0)), top = Math.max(1, ...total);
     const bestOf = k => { for (let j = 0; j < cols.length; j++) if (months[j] === months[k] && (total[j] > total[k] || (total[j] === total[k] && j < k))) return false; return total[k] >= 1; };
@@ -1205,8 +1214,8 @@
     helpBtn.dataset.hook = 'fc-help';
     const show = showing(m, marked, wk), showKey = P.key(showsNow(), () => setMenu(menu === 'show' ? '' : 'show'), { look: 'quiet' }), moreKey = P.key('', () => setMenu(menu === 'more' ? '' : 'more'), { look: 'quiet', icon: 'more', label: 'More' });
     showKey.append(P.icon('down'));
-    showKey.dataset.hook = 'fc-show';
-    moreKey.dataset.hook = 'fc-more-menu';
+    showKey.id = 'hvShowKey'; showKey.dataset.hook = 'fc-show';
+    moreKey.id = 'hvMoreKey'; moreKey.dataset.hook = 'fc-more-menu';
     const more = [line('Recorded harvest', 'What was picked, beside its forecast', recordedHarvest, { id: 'hvRecorded', dataset: { hook: 'fc-recorded' } }),
       line('Buyer demand', 'What each buyer takes, week by week', () => openBuyerDemand(), { id: 'hvBuyers', dataset: { hook: 'fc-buyers' } }),
       root.LRFChefSetup && chefShown() ? line('Chef links', 'What each kitchen sees', () => root.LRFChefSetup.open(), { dataset: { hook: 'fc-chef-links' } }) : null,
@@ -1228,9 +1237,12 @@
     const rows = m.rows.filter(r => r.total > 0 && (group === 'all' || r.group === group) && (!needle || r.name.toLowerCase().includes(needle) || UI.cropName(r.name).toLowerCase().includes(needle) || r.varieties.some(v => v.name.toLowerCase().includes(needle))));
     const cols = columns(m), any = m.rows.some(r => r.total > 0), fig = figures(m, cols);
     const nothing = (words, go, press) => h('section.np-fc-empty', { dataset: { hook: 'fc-empty' } }, h('p', words), P.key(go, press, { look: 'go' }));
+    // the page is also drawn with nothing pressed, once the days to sow by are worked out: the focus stays on the key it was on
+    const held = host.contains(document.activeElement) ? document.activeElement.id : '';
     UI.add(clear(host), drawHead(m, marked, wk),
       !any ? nothing('Nothing in this plan has a harvest to forecast yet.', 'Open the Map', () => App.setView('map'))
         : !rows.length ? nothing('No crop matches.', 'Show every crop', () => { query = ''; group = 'all'; render(); }) : table(m, cols, rows, fig));
+    if (held && $(held)) $(held).focus({ preventScroll: true });
     const scroller = $('hvScroll'), at = fit ? 'season' : grain;
     if (scroller) {
       if (fit) {

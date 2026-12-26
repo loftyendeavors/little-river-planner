@@ -83,11 +83,11 @@ with sync_playwright() as pw:
     # ── 1280 and 1024 wide (desktop/tablet) ──
     ctx, page = open_page(1280, 900)
     fit1280 = bar_fit(page, 1280)
-    check("at 1280 px the six words and the open one's pages stand whole on one row, all ten pages switched on", fit1280["whole"] and fit1280["pages"] == 10 and len(fit1280["words"]) == 6, fit1280)
+    check("at 1280 px the Map, the six words and the open one's pages stand whole on one row, all ten pages switched on", fit1280["whole"] and fit1280["pages"] == 10 and len(fit1280["words"]) == 7, fit1280)
     page.screenshot(path=str(shots / "layout-1280.png"))
 
     fit1024 = bar_fit(page, 1024)
-    check("at 1024 px too, without wrapping or clipping", fit1024["whole"] and fit1024["pages"] == 10 and len(fit1024["words"]) == 6, fit1024)
+    check("at 1024 px too, without wrapping or clipping", fit1024["whole"] and fit1024["pages"] == 10 and len(fit1024["words"]) == 7, fit1024)
 
     # What changed is in the Save menu, on the build's number and on a line of its own
     page.locator('[data-hook="save-open"]').click(); page.wait_for_timeout(200)
