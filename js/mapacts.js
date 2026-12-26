@@ -4,10 +4,16 @@
  *
  * What is picked is the planner's own pick (App.state.sel), so every door that picks a bed or a planting (Find, Tasks, Openings, Forecast,
  * Loose ends, Scout, Undo) arrives here the same way as a press: its garden opens on a day it stands there, the bed is marked, its card is in.
- * "All details" is today's crop card (js/cropcard.js), drawn by js/card.js into the same drawer. An open bed opens it too, until Plant a crop
- * answers (#1391), and so does what has no card of its own: a bed at rest, an opening, a planting that waits for a bed.
+ * "All details" is the crop card (js/cropcard.js), drawn by js/card.js into the same drawer; it opens too for what has no card of its own: a bed at
+ * rest, an opening, a planting that waits for a bed. An open bed asks what goes in.
+ *
+ * Planting, moving and arranging (#1391) are tools: one at a time has the farm in hand, brings its own beds forward and stands at the foot with
+ * its keys. A tool is { kind, front(day), strip(), fresh(), press(id), esc(), end(), … } (js/mapplant.js, js/mapmove.js, js/maparrange.js).
  *
  *   const acts = LRFMapActs.create(page)       page: { own, view, studio, say(), lay(), day(d), hand(), unsay(), takeFocus() }
+ *   acts.crops(bed), acts.arrange()            the crops to plant (for one open bed); the farm arranged by hand
+ *   acts.take(from, now)                       the hand pulls on the farm at a point: a planting comes with it, or null and the farm moves
+ *   acts.run()                                 the beds a succession being planned would take (js/successions.js)
  *   acts.farm()                                another plan stands: what is open stays open
  *   acts.press(p), acts.over(garden), acts.down(garden)     a press on the farm at p; the hand over a garden, and down on it
  *   acts.week(), acts.open(), acts.find(), acts.whole(), acts.next(1), acts.esc()     what the keys do; esc: false when nothing was left to close
@@ -64,12 +70,17 @@
     } });
 
     // ── which beds come forward ──
+    /** The succession being planned in Successions, once it has been asked to be seen: what it would plant, and where. */
+    const planned = () => {
+      const run = root.LRFSuccessions.ghosts();
+      return run && run.placed.some(x => lay().bed(x.bed.id)) ? run.placed : null;
+    };
     const front = () => {
       if (tool) return tool.front && (day => tool.front(day));
-      if (!['week', 'open', 'crop'].includes(mode)) return null;
-      const kept = {}, kind = mode, what = sought;
+      if (!['week', 'open', 'crop', 'run'].includes(mode)) return null;
+      const kept = {}, kind = mode, what = sought, run = kind === 'run' && planned();
       return day => {
-        if (kept.day !== day || kept.say !== say()) Object.assign(kept, { day, say: say(), front: say().inFront(kind, day, what && say().spot(what.crop, what.variety, day)) });
+        if (kept.day !== day || kept.say !== say()) Object.assign(kept, { day, say: say(), front: say().inFront(kind, day, run || (what && say().spot(what.crop, what.variety, day))) });
         return kept.front;
       };
     };
@@ -463,6 +474,13 @@
         asked = null;
         if (wish && wish.garden) this.goGarden(wish.garden);
         else follow(!wish);
+        this.run();
+      },
+      /** What Successions would plant stands forward here too, until it is added or put away there. */
+      run() {
+        if (!planned()) {
+          if (mode === 'run') back();
+        } else if (!mode && !garden.now && !face) setMode('run');
       },
       /** A garden by its id in the plan: all towers stand on one card, all crates on one. */
       goGarden(id) {

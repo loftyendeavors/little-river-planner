@@ -406,7 +406,7 @@
   function revealOnMap(s) {
     if (!s?.b || !A.onMap() || isPhone()) return;
     place();
-    root.LRFMap?.revealBed(s.b.id, s.p?.id);
+    root.LRFMapPage.reveal(s.b.id);
   }
 
   function adoptSubj(next, openOnMap) {

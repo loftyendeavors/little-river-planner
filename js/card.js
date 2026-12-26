@@ -1,8 +1,8 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — the card, part 1 (DESIGN.md, rules 2 and 3), tried beside the side panel.
  *
- * The default on the Map and the Timeline (his word, Dec 4, 2026). One tick, "Floating card", in the Map's "?", turns it off for the side panel; kept by this browser only (never in the plan).
- * Off, nothing here draws anything and every screen is as it was. On, on the Map and the Timeline, a bed or a planting picked
+ * The default on the Map and the Timeline (his word, Dec 4, 2026). One tick, "Floating card", in the Timeline's "?", turns it off there for the side panel; kept by this browser only (never in the plan).
+ * The Map has no side panel: there it is always the card, in the Map's own drawer. On the Timeline, a bed or a planting picked
  * opens one floating card in place of the side panel: the head (what it is, "⋯", ×), one picture, one line of what it comes to,
  * the boxes changed most, a tick, then rows that open in place and show their figures while closed. With nothing picked there is
  * no panel. On, there is no side panel in any state of the Map or the Timeline (the owner's decision of Nov 30, #130): an
@@ -28,9 +28,10 @@
   const docked = () => DOCKED.matches && App.state.view === 'timeline';   // on the Map the card floats over a map that never changes size
   const MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-  let on = false;
-  // the card is the default on the Map and the Timeline (his word, Dec 4): only an untick, kept as '0', brings the side panel back
-  try { on = root.localStorage.getItem(KEY) !== '0'; } catch (_) { /* a browser that keeps nothing: the card, the default */ }
+  let ticked = false;
+  // the card is the default (his word, Dec 4): only an untick, kept as '0', brings the side panel back, on the Timeline
+  try { ticked = root.localStorage.getItem(KEY) !== '0'; } catch (_) { /* a browser that keeps nothing: the card, the default */ }
+  const on = () => ticked || App.onMap();
   // what to settle, walked on the bed's card from Loose ends: while it is walked, every bed with something to settle is ringed on the map
   let walking = false, walkAt = 0, ringsOf = null;
   let walkDate = null, walkMoving = false;   // the date to give back when the walk ends; whether the walk itself is moving the date now
@@ -81,10 +82,10 @@
     if (!seen(r.b)) return null;
     return e.isPool(r.b) ? { kind: 'tray', p, r } : { kind: 'planting', p, r };
   }
-  /** Whether the card stands in place of the side panel now: with the tick on, on the Map and the Timeline, always. With nothing
+  /** Whether the card stands in place of the side panel now: on the Map always, on the Timeline with the tick on. With nothing
    *  picked there is no panel; Edit layout's boxes are the card's too. */
   function standing() {
-    return !!(on && App.state.ready && inView());
+    return !!(on() && App.state.ready && inView());
   }
   function sync() {
     const yes = standing();
@@ -110,18 +111,22 @@
     clear(saidEl);
     if (fullHeight()) place();   // the card takes its height back
   }
+  /** What the card floats over where it is not in the Map's drawer: the Timeline, or the ground while the layout is edited. */
+  const underCard = () => document.getElementById(App.onMap() ? 'mapView' : 'timelineView');
+  /** The top of the bar with Done, while the layout is edited; 0 without one. */
+  function editBar() {
+    const bar = App.onMap() && document.getElementById('lePill');
+    return bar && !bar.hidden ? bar.getBoundingClientRect().top : 0;
+  }
   function placeSaid() {
     if (!saidEl || saidEl.hidden || !card || !card.isConnected || card.classList.contains('leaving') || own()) return;
     const stage = card.parentElement;
-    const view = document.getElementById(App.state.view === 'map' ? 'mapView' : 'timelineView');
+    const view = underCard();
     if (!stage || !view) return;
     const s = stage.getBoundingClientRect();
     const c = card.getBoundingClientRect();
     const v = view.getBoundingClientRect();
-    const feet = App.state.view === 'map'
-      ? ['mapBar', 'lePill'].map(id => document.getElementById(id)).filter(el => el && !el.hidden).map(el => el.getBoundingClientRect()).filter(r => r.height)
-      : [];
-    const foot = (fullHeight() ? root.innerHeight - 8 : feet.length ? Math.min(...feet.map(r => r.top)) - 8 : v.bottom - 12) - s.top;
+    const foot = (fullHeight() ? root.innerHeight - 8 : (editBar() || v.bottom - 4) - 8) - s.top;
     const hgt = saidEl.offsetHeight;
     // a card at full height reaches the window's foot: it ends above the answer for as long as that stands, so no figure is under it
     if (fullHeight() && !docked()) card.style.maxHeight = Math.max(160, Math.round(foot - (c.top - s.top) - hgt - 8)) + 'px';
@@ -788,7 +793,7 @@
   }
 
   function openBedFromMap(bedId, plantingId) {
-    if (on && plantingId) {
+    if (on() && plantingId) {
       App.select({ type: 'planting', id: plantingId });
       revealPicked();
       return;
@@ -1017,7 +1022,7 @@
     const x = items[walkAt], was = walking;
     walking = true;
     // the date to give back when the walk ends: the one it found, or the last he set himself while it was walked (never the walk's own)
-    if (!was) { ringsOf = null; walkDate = { give: E.d2s(App.state.date) }; if (root.LRFMap) root.LRFMap.repaint(); }
+    if (!was) { ringsOf = null; walkDate = { give: E.d2s(App.state.date) }; root.LRFMapPage.redraw(); }
     if (E.validDate(x.date)) { walkMoving = true; try { App.setDate(x.date); } finally { walkMoving = false; } }
     App.select(x.planting && eng().planting(x.planting) ? { type: 'planting', id: x.planting } : { type: 'bed', id: x.beds[0] });
     // the answer to a mend goes with the card to what is next: said in the press that picks it, it goes with the pick (the 'sel' handler)
@@ -1029,7 +1034,7 @@
     const back = walkDate; walkDate = null;
     // the date the walk found, or the last he chose himself while it was walked, is given back however the walk ends
     if (back && back.give && E.d2s(App.state.date) !== back.give) App.setDate(E.s2d(back.give));
-    if (root.LRFMap) root.LRFMap.repaint();
+    root.LRFMapPage.redraw();
   }
   /** Edit layout opened or closed (js/mapedit.js asks): closed while what to settle is walked, the walk goes on at what is next. */
   function layoutChanged() {
@@ -1058,28 +1063,10 @@
   }
   /** Whether a bed is ringed on the map: while what to settle is walked, every bed with something to settle. */
   function ringed(bedId) {
-    if (!walking || !on) return false;
+    if (!walking || !on()) return false;
     const e = eng();
     if (!ringsOf || ringsOf.engine !== e) ringsOf = { engine: e, beds: new Set(settleList().flatMap(x => x.beds)) };
     return ringsOf.beds.has(bedId);
-  }
-
-  // ── the plan's figure, in the map's own key (#130, scope 4): the spaces planted on the planning date, or the season's plantings ──
-  function keyFigure(season) {
-    const bar = document.getElementById('mapBar'), title = bar && bar.querySelector('.bar-title');
-    if (!title) return;
-    // with the tick on, the figure stands under the key's title, so it takes as little of the key's width as the title itself (the
-    // groups of the key keep their room beside the docked card); off, the title stands alone, as on main
-    let head = title.parentElement.classList.contains('bar-head') ? title.parentElement : null, fig = bar.querySelector('.bar-fig');
-    if (!fig) fig = h('span.bar-fig', { dataset: { hook: 'map-key-figure' }, hidden: true });
-    fig.hidden = !on;
-    if (!on) { if (head) { head.before(title); head.remove(); } fig.remove(); return; }
-    if (!head) { head = h('span.bar-head'); title.before(head); }
-    if (title.parentElement !== head || fig.parentElement !== head) head.append(title, fig);
-    const e = eng(), spaces = App.state.plan.beds.filter(b => b.active !== false && !e.isPool(b) && App.shows(e).bed(b));
-    fig.textContent = season ? plural(App.state.plan.plantings.length, 'planting')
-      : `${num(spaces.filter(b => e.cropsAt(b.id, App.state.date).length).length)} of ${plural(spaces.length, 'space')}`;
-    fig.title = season ? 'The plantings of the season' : `Growing spaces with something in the ground on ${day(App.state.date)}, of all of them`;
   }
 
   // ── an opening, a planting waiting for a bed, a live tray batch: drawn by their own panel's code, in the card's head and parts ──
@@ -1133,8 +1120,7 @@
       if (saidEl) saidEl.style.top = '';
       return;
     }
-    const stage = card.parentElement, view = document.getElementById(App.state.view === 'map' ? 'mapView' : 'timelineView');
-    const tools = view && view.querySelector(App.state.view === 'map' ? '.map-tools' : '.tl-tools');
+    const stage = card.parentElement, view = underCard(), tools = view && view.querySelector('.map-tools, .tl-tools');
     if (!stage || !view) return;
     if (docked()) {
       card.style.top = '';
@@ -1142,12 +1128,10 @@
       placeSaid();
       return;
     }   // docked beside the Timeline: the style sheet places it
-    // floating: under the view's tools, and on the Map above its key, so nothing of either is under it
+    // floating: under the view's tools, and above the bar with Done while the layout is edited, so nothing of either is under it
     const s = stage.getBoundingClientRect(), v = view.getBoundingClientRect(), t = tools ? tools.getBoundingClientRect() : v;
-    // what stands at the map's foot: its key, or while the layout is edited the bar with Done (the key is hidden then)
-    const feet = App.state.view === 'map' ? ['mapBar', 'lePill'].map(id => document.getElementById(id)).filter(el => el && !el.hidden).map(el => el.getBoundingClientRect()).filter(r => r.height) : [];
     const top = Math.round(Math.max(v.top, t.bottom) - s.top + 8);
-    const foot = fullHeight() ? root.innerHeight - 8 : feet.length ? Math.min(...feet.map(r => r.top)) - 8 : v.bottom - 12;
+    const foot = fullHeight() ? root.innerHeight - 8 : (editBar() || v.bottom - 4) - 8;
     card.style.top = top + 'px';
     card.style.maxHeight = Math.max(160, Math.round(foot - s.top - top)) + 'px';
     placeSaid();
@@ -1215,7 +1199,7 @@
     place();
     // over the map, a space just picked, a bench or a tower as much as a bed, is moved clear of the card as the card first comes or
     // turns to it, and as the Map is come back to with the card open (Codex on #85); a bed picked on the map asks the same itself
-    // (openBedFromMap). The map moves only when the card would hide the space (js/map.js, reveal)
+    // (openBedFromMap). The Map brings its garden forward (js/mapacts.js, reveal)
     const key = App.state.view + ' ' + keyOf(App.state.sel);
     if (key !== shown) revealPicked();
     card.scrollTop = key === shown ? keep : 0;   // another pick opens at its head
@@ -1231,7 +1215,7 @@
     revealing = requestAnimationFrame(() => {
       revealing = 0;
       const sel = App.state.sel, p = sel && sel.type === 'planting' ? eng().planting(sel.id) : null, id = sel && sel.type === 'bed' ? sel.id : p && p.bedId;
-      if (id && card && App.onMap()) root.LRFMap.revealBed(id, p && p.id);
+      if (id && card) root.LRFMapPage.reveal(id);
     });
   }
 
@@ -1313,11 +1297,11 @@
     if (first) first.focus({ preventScroll: true });
   }
   function onContext(e) {
-    if (!on || !inView()) return;
+    if (!on() || !inView()) return;
     const t = e.target;
     if (!t || !t.closest) return;
-    const bar = t.closest('#tlBody .tl-bar[data-planting]'), fill = t.closest('#mapBeds [data-planting]'), bedEl = t.closest('#map [data-bed]'), row = t.closest('#tlBody .tl-row[data-bed]');
-    const pid = (bar && bar.dataset.planting) || (fill && fill.dataset.planting), bedId = !pid && ((bedEl && bedEl.dataset.bed) || (row && !t.closest('.tl-bar') && row.dataset.bed));
+    const bar = t.closest('#tlBody .tl-bar[data-planting]'), row = t.closest('#tlBody .tl-row[data-bed]');
+    const pid = bar && bar.dataset.planting, bedId = !pid && row && !t.closest('.tl-bar') && row.dataset.bed;
     const at = own() ? root.LRFMapPage.under(e.clientX, e.clientY) : null;
     if (at) {   // its menu, where it is: the bed's garden stays closed
       const one = at.planting && eng().planting(at.planting);
@@ -1460,7 +1444,7 @@
     hint.style.top = Math.round(below ? b.bottom + 8 : Math.max(8, b.top - 8 - hint.offsetHeight)) + 'px';
   }
   function onOver(e) {
-    if (!on || App.state.view !== 'timeline' || e.pointerType === 'touch') return;
+    if (!ticked || App.state.view !== 'timeline' || e.pointerType === 'touch') return;
     const bar = e.target.closest && e.target.closest('#tlBody .tl-bar[data-planting]');
     if (bar === hintBar) return;
     hideHint();
@@ -1469,20 +1453,18 @@
     hintTimer = setTimeout(() => showHint(bar), 350);
   }
 
-  // ── the tick, under the Map's "?" ──
+  // ── the tick, under the Timeline's "?" ──
   function tick() {
-    const box = h('input', { type: 'checkbox', checked: on, dataset: { hook: 'card-try' }, onchange: e => turn(e.target.checked) });
-    return h('label.card-try', box, h('span', 'On the Map and the Timeline, a bed or a planting opens in a card over the view. Untick for the side panel instead; kept in this browser only.'));
+    const box = h('input', { type: 'checkbox', checked: ticked, dataset: { hook: 'card-try' }, onchange: e => turn(e.target.checked) });
+    return h('label.card-try', box, h('span', 'A bed or a planting opens in a card beside the Timeline. Untick for the side panel instead; kept in this browser only.'));
   }
   function turn(yes) {
-    on = !!yes;
-    try { root.localStorage.setItem(KEY, on ? '1' : '0'); } catch (_) { /* kept for this page only */ }
+    ticked = !!yes;
+    try { root.localStorage.setItem(KEY, ticked ? '1' : '0'); } catch (_) { /* kept for this page only */ }
     endWalk(); walking = false; ringsOf = null;
     draw();
     root.LRFPanels.redraw();
-    if (root.LRFMapEdit && root.LRFMapEdit.on()) root.LRFMapEdit.redrawBar();   // Edit layout's bar: its figures and "?" come and go with the tick
     root.LRFPanels.drawLoose();   // a newer plan and pictures missing are rows of Loose ends while it is on
-    if (root.LRFMap && App.state.ready) root.LRFMap.repaint();   // the plan's figure in the map's key
   }
 
   function init() {
@@ -1527,14 +1509,12 @@
     // docked or floating: placed again, not drawn again, so a box being typed in keeps what is typed (Codex on #85); the Timeline makes
     // room or takes it back, and on the Map a space the card would hide is moved clear (Codex on #85)
     DOCKED.addEventListener('change', () => { place(); revealPicked(); });
-    // the map's key opened or closed ("+3", "Less") changes how far down the card may reach: placed again, so the key stays clear (GPT Zoom Out on #146)
-    if (root.ResizeObserver) { const feet = new ResizeObserver(() => { if (card && App.state.view === 'map') place(); }); for (const id of ['mapBar', 'lePill']) { const el = document.getElementById(id); if (el) feet.observe(el); } }
     root.addEventListener('resize', () => { if (card) place(); closePops(); });
     // Edit layout opened, changed and closed: it asks the card to draw again itself (LRFCard.layout, from js/mapedit.js)
     draw();
   }
 
-  root.LRFCard = { init, tick, on: () => on, docked: () => !!card && docked(), turn, standing, bedSeasonOn, renderBedSeason: bedSeason, backToBed, openBedFromMap, keepBedFocus, openRow, removeOpenRow, menu: (spec, anchor) => openMenu(spec, anchor),
-    walk, walking: () => walking, redraw: draw, ringed, keyFigure, layout: layoutChanged, pickDay };
+  root.LRFCard = { init, tick, on, docked: () => !!card && docked(), turn, standing, bedSeasonOn, renderBedSeason: bedSeason, backToBed, openBedFromMap, keepBedFocus, openRow, removeOpenRow, menu: (spec, anchor) => openMenu(spec, anchor),
+    walk, walking: () => walking, redraw: draw, ringed, layout: layoutChanged, pickDay };
   init();
 })(window);

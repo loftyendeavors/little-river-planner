@@ -380,7 +380,7 @@
     toMap();
     App.select(null);
     // after the Map has framed the farm on coming into view
-    requestAnimationFrame(() => requestAnimationFrame(() => root.LRFMap.fitGarden(id, true)));
+    requestAnimationFrame(() => requestAnimationFrame(() => root.LRFMapPage.garden(id)));
   }
   function goBed(id) { toMap(); root.LRFCard.openBedFromMap(id); }
   /** A day the Map shows the planting in its bed: the day in hand if it does, else its first such day in the plan's year. */

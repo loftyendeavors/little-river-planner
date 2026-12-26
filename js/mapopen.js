@@ -17,7 +17,7 @@
   'use strict';
   function make(draw) {
     'use strict';
-    const { C, width } = draw, { mix, clear, shades, growing, more, box, text, margin, body, bed, ring, sheet, picture, pictured, plus, cropTone, openTone, crateParts, crateEnds, CORNER } = draw.kit;
+    const { C, width } = draw, { mix, clear, shades, growing, more, box, text, margin, body, bed, ring, sheet, picture, pictured, plus, cropTone, openTone, crateEnds, CORNER } = draw.kit;
     const mid = b => b.q[0] + b.q[2] / 2, middle = (a, b) => (a.q[0] + b.q[0] + b.q[2]) / 2;
     const say = (g, t, x, y, size, weight, color, align = 'center') => text(g, t, x, y, size, weight, color, align);
     /** A name on as few lines as it needs. */

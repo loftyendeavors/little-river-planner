@@ -72,126 +72,9 @@
     if (!shown && !q && lib.scope === 'mine') host.append(h('p.empty', 'No crops in your plan yet. See ', h('button.link', { type: 'button', dataset: { hook: 'lib-to-all' }, onclick: () => setScope('all') }, 'All crops'), ' to add one.'));
     else if (!shown) host.append(h('p.empty', q ? `No crop or variety matches “${lib.query}”.` : 'No crops yet.'));
     // While a crop is carried, Done at the foot puts it down (L3); Esc still does
-    $('libHint').textContent = App.state.armed ? (App.state.view === 'timeline' ? 'Click where it fits, or on any row at a date.' : 'Click a bed to plant it. Shift-click to plant more.') : 'Drag a crop onto a bed. Or click it, then a bed.';
+    $('libHint').textContent = App.state.armed ? 'Click where it fits, or on any row at a date.' : 'Drag a crop onto a row at a date. Or click it, then a row.';
     $('libDone').hidden = !App.state.armed;
   }
-  /**
-   * On the Map, a crop carried from the library is named at the foot of the map, where the pointer is, with Done: until it is
-   * planted or put down a click on a bed plants it instead of picking the bed, and the pointer is a cross (the grower, Dec 3).
-   * It stands above the mixing pill when a bed is being mixed as well.
-   */
-  let handPill = null, handStates = null, handOpen = false, handPaint = 0, handDate = 0;
-  /** Every bed's own answer for the carried crop on the map's day (LRFDrag.survey); soil beds that take it whole or in part are counted and listed. */
-  function handFits(carried) {
-    const eng = App.state.engine, rows = root.LRFDrag.survey(carried, App.state.date), fits = [];
-    for (const { bed, res } of rows) {
-      const b = eng.bedOf(bed.id);
-      if (!b || !eng.isSoilBed(b) || (res.state !== 'ok' && res.state !== 'partial')) continue;
-      fits.push({ id: b.id, whole: res.state === 'ok', label: App.bedLabel(b), size: res.state === 'ok' ? 'whole bed' : `${UI.num(res.r.physicalLength, 1)} ${eng.capUnit(b)}` });
-    }
-    return { states: new Map(rows.map(x => [x.bed.id, x.res.state])), fits: fits.filter(f => f.whole).concat(fits.filter(f => !f.whole)) };
-  }
-  const fitSaid = fits => {
-    const whole = fits.filter(f => f.whole).length, part = fits.length - whole;
-    if (!fits.length) return 'No bed has room for it on this day';
-    return `${whole ? `${whole} whole bed${whole === 1 ? '' : 's'} fit` : 'No whole bed fits'}${part ? ` · ${part} ${part === 1 ? 'has' : 'have'} partial room` : ''}`;
-  };
-  /** The beds the carried crop fits, marked on the map; drawn a frame later so that a map redrawn by the same change does not wipe the marks. */
-  function paintHand() {
-    handPaint = 0;
-    if (!handStates || !handPill || handPill.hidden || root.LRFDrag.active()) return;
-    root.LRFMap.showDrop(handStates, null);
-  }
-  function clearHand() {
-    clearTimeout(handDate);
-    if (!handStates) return;
-    handStates = null;
-    if (!root.LRFDrag.active()) root.LRFMap.showDrop(null);
-  }
-  function closeHandList(focus) {
-    handOpen = false;
-    if (!handPill) return;
-    const list = handPill.querySelector('.hand-list'), toggle = handPill.querySelector('.hand-beds');
-    if (list) list.remove();
-    if (toggle) { toggle.setAttribute('aria-expanded', 'false'); if (focus) toggle.focus(); }
-  }
-  /** Choosing a bed in the list is a click on that bed (Shift keeps the crop carried). */
-  function chooseHandBed(id, keep) {
-    closeHandList(false);
-    if (App.state.armed) App.place(App.state.armed, id, App.state.date, { putDown: !keep });
-  }
-  function openHandList(fits) {
-    handOpen = true;
-    const toggle = handPill.querySelector('.hand-beds'), opts = () => [...handPill.querySelectorAll('.hand-opt')];
-    toggle.setAttribute('aria-expanded', 'true');
-    const list = h('div.hand-list', { role: 'group', 'aria-label': 'Beds that fit', dataset: { hook: 'hand-list' },
-      onmousedown: e => e.preventDefault(), // keep focus in the pill so Safari's blur never closes the list before the click lands
-      onkeydown: e => {
-        const at = opts().indexOf(document.activeElement);
-        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeHandList(true); }
-        else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const all = opts(); all[(at + (e.key === 'ArrowDown' ? 1 : all.length - 1)) % all.length].focus(); }
-      } },
-      ...fits.map(f => h('button.hand-opt', { type: 'button', dataset: { hook: 'hand-opt', bed: f.id }, onclick: e => chooseHandBed(f.id, e.shiftKey) }, `${f.label} — ${f.size}`)));
-    handPill.append(list);
-    const first = opts()[0];
-    if (first) first.focus();
-  }
-  function drawHand() {
-    const carried = App.state.ready && App.state.armed, on = !!carried && App.state.view === 'map' && !document.body.dataset.layout && !!$('mapView');
-    if (!on) { clearHand(); if (handPill) handPill.hidden = true; handOpen = false; return; }
-    if (!handPill) {
-      handPill = h('div.le-pill.hand-pill', { id: 'handPill', dataset: { hook: 'hand-pill' } });
-      handPill.addEventListener('focusout', e => { if (handOpen && !handPill.contains(e.relatedTarget)) closeHandList(false); });
-      $('mapView').append(handPill);
-    }
-    handPill.hidden = false;
-    const m = App.mixing && App.mixing();   // read from the plan, not from the mixing pill, which may be drawn after this
-    handPill.classList.toggle('over', !!(m && App.state.engine.bedOf(m.bedId)));
-    const { states, fits } = handFits(carried);
-    handStates = states; handOpen = false;
-    cancelAnimationFrame(handPaint); handPaint = requestAnimationFrame(paintHand);
-    const toggle = h('button.btn.hand-beds', { type: 'button', hidden: !fits.length, 'aria-haspopup': 'true', 'aria-expanded': 'false', dataset: { hook: 'hand-beds' }, title: 'The beds it fits, to choose from a list',
-      onclick: () => { if (handOpen) closeHandList(true); else openHandList(fits); } }, `Beds (${fits.length})`);
-    clear(handPill).append(h('b', 'Planting'), h('span', `${App.cropLabel(carried)} · click a bed · Shift-click to plant more`),
-      h('span.hand-fit', { dataset: { hook: 'hand-fit' } }, fitSaid(fits)), toggle,
-      h('button.btn.primary', { type: 'button', dataset: { hook: 'hand-done' }, title: 'Put it down: a click picks a bed again (Esc)', onclick: () => App.arm(null) }, 'Done'));
-    placePills();
-  }
-  /** After a crop is picked from the library by key, focus goes to the list of beds that fit it, so the keys can carry on from there. */
-  function focusHandList() {
-    const toggle = handPill && !handPill.hidden && handPill.querySelector('.hand-beds');
-    if (toggle && !toggle.hidden) toggle.focus();
-  }
-  /**
-   * The Planting and mixing pills stand in the part of the map that nothing covers: where a card floats over the map (the details
-   * panel below 1080 wide, the card below 1200, or over the whole map), they are centred in what is left to its left, so the card
-   * never lies over Done (Codex on #151: a click on Done landed on the card, the crop stayed carried and the next bed was planted).
-   * Use the opening panel's resting edge, so Done is reachable during the slide too.
-   */
-  function placePills() {
-    const view = $('mapView'), pills = [handPill, $('mixPill')].filter(p => p && !p.hidden);
-    if (!view || !pills.length) return;
-    const v = view.getBoundingClientRect();
-    let right = v.right;
-    const details = document.querySelector('.inspector'), card = document.querySelector('.lrf-card:not(.leaving)');
-    for (const el of [details, card]) {
-      if (!el || !el.getClientRects().length) continue;
-      const style = getComputedStyle(el);
-      if (style.visibility === 'hidden') continue;
-      const r = el.getBoundingClientRect();
-      let left = r.left;
-      if (el === card && el.offsetParent) left = el.offsetParent.getBoundingClientRect().left + el.offsetLeft;
-      if (el === details && style.position === 'fixed' && App.state.sel) left = document.documentElement.clientWidth - el.offsetWidth - (parseFloat(style.right) || 0);
-      if (r.width && r.height && left > v.left && left < right && r.bottom > v.top && r.top < v.bottom) right = left;
-    }
-    const free = right - v.left;
-    for (const p of pills) {
-      p.style.left = right < v.right ? `${Math.round(free / 2)}px` : '';
-      p.style.maxWidth = right < v.right ? `${Math.max(0, Math.round(free - 24))}px` : '';
-    }
-  }
-  let settle = 0;
-  const placeSoon = () => { placePills(); requestAnimationFrame(placePills); clearTimeout(settle); settle = setTimeout(placePills, 320); };   // the card slides in over --speed-move
   /** Turn the library's switch: 'mine', 'all', or 'wait' (To place). */
   function setScope(scope) {
     if (!['mine', 'all', 'wait'].includes(scope)) return;
@@ -249,20 +132,17 @@
     };
     host.addEventListener('click', e => {
       if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 5) return;
-      const pickBtn = e.target.closest('.lib-pick');
       activate(e);
-      if (e.detail === 0 && pickBtn) focusHandList();
     });
     host.addEventListener('keydown', e => {
       if ((e.key === 'Enter' || e.key === ' ') && !e.target.closest('button') && e.target.closest('.lib-row')) {
         e.preventDefault();
         activate(e);
-        focusHandList();
       }
     });
     $('libSearch').addEventListener('input', e => { lib.query = e.target.value; renderLibrary(); });
     $('libDone').addEventListener('click', () => App.arm(null));
-    // the library can be put away for more room on the map; the choice is kept in this browser only
+    // the library can be put away for more room; the choice is kept in this browser only
     try { if (root.localStorage.getItem(SHUT_KEY) === '1') setLibraryShut(true); } catch (_) { /* open, the default */ }
     // where the fold is off (the layout edited, a phone) a press would only keep a choice for later: it does nothing (review of #257)
     const foldOff = () => !!document.body.dataset.layout || document.body.classList.contains('phone');
@@ -282,11 +162,10 @@
     }
     App.on('plan', renderLibrary);
     App.on('armed', renderLibrary);
-    App.on('view', () => { if (App.state.armed || libStale) renderLibrary(); });
-    for (const kind of ['armed', 'view', 'mixing', 'plan']) App.on(kind, drawHand);
-    App.on('date', () => { if (!App.state.armed) return; clearTimeout(handDate); handDate = setTimeout(drawHand, 150); });   // the day moves in a run: ask the beds once it settles
-    for (const kind of ['sel', 'mixing', 'view']) App.on(kind, placeSoon);
-    root.addEventListener('resize', placeSoon);
+    App.on('view', () => {
+      if (App.state.armed && App.state.view !== 'timeline') App.arm(null);   // a crop in hand is the Timeline's: it does not go with him to another page
+      if (App.state.armed || libStale) renderLibrary();
+    });
   }
 
   // ═════════════════════════════ inspector ═════════════════════════════
@@ -544,7 +423,6 @@
       h('div.stats.dims', { id: 'bedDims', 'aria-label': 'Size of this space' }, dims),
       h('div.stats', stat(`On ${day(date)}`, status.crops.length ? `${num(status.used, 1)} of ${num(status.cap, 1)} ${unit} planted` : status.resting ? 'Turning over' : 'Free'),
         stat('This season', `${all.length} planting${all.length === 1 ? '' : 's'}`)));
-    if (root.LRFMapLens) host.append(root.LRFMapLens.bedLine(bed));   // the figure the map's colour stands for, in a lens other than Crop
     if (soil) { const lines = bedLinesBox(eng, bed, date, LINES_FIELD); if (lines) host.append(h('section.insp-section.form', lines)); }   // H0: the lines of the planting in the ground on the map's day
     if (root.LRFCard.bedSeasonOn(bed)) { host.append(root.LRFCard.renderBedSeason(bed, all, status)); return; }
     if (root.LRFMapEdit && (soil || !eng.isPool(bed))) host.append(h('p.insp-aside', h('button.btn.small', { type: 'button', id: 'bedLayoutEdit', dataset: { hook: 'bed-layout-edit' },
@@ -1295,7 +1173,7 @@
   let looseRows = [], looseBox = null, looseWhole = false, looseNote = null;
   const isPhone = () => document.body.classList.contains('phone');
   // Rows whose fix lives on a desktop-only page: on a phone, pressing one says so in one line rather than bouncing back to Tasks.
-  const LOOSE_DESKTOP = { ground: 'the Map', wait: 'the Timeline', lots: 'Seeds', starts: 'Seeds', differ: 'Crop data', look: 'Crop data', yields: 'Crop data', guide: 'Crop data' };
+  const LOOSE_DESKTOP = { ground: 'the Map', wait: 'the Map', lots: 'Seeds', starts: 'Seeds', differ: 'Crop data', look: 'Crop data', yields: 'Crop data', guide: 'Crop data' };
   function looseDesktop(r) {
     if (r.desktop === true) return 'a computer';
     if (typeof r.desktop === 'string' && r.desktop) return r.desktop;
@@ -1698,9 +1576,8 @@
     });
   }
 
-  root.LRFPanels = { init() { initLibrary(); initInspector(); }, isMine, setScope, openLibrary, scope: () => lib.scope, renderLibrary, drawHand, sowingBox, LATER_SAID, onHandSays, edit, settleCount, showSettle, savedLine, looseEnds, needsYou, openLoose, drawLoose: () => laterSettle(), settled, useWords: USE_WORDS,
-    // The Map can switch between the details panel and the card without changing the selection.
-    redraw() { render(); if (App.state.view === 'map') placeSoon(); }, standBox, standSays, standWords: STAND_WORDS,
+  root.LRFPanels = { init() { initLibrary(); initInspector(); }, isMine, setScope, openLibrary, scope: () => lib.scope, renderLibrary, sowingBox, LATER_SAID, onHandSays, edit, settleCount, showSettle, savedLine, looseEnds, needsYou, openLoose, drawLoose: () => laterSettle(), settled, useWords: USE_WORDS,
+    redraw: render, standBox, standSays, standWords: STAND_WORDS,
     // the parts of a planting's panel its card shows as rows (js/card.js), each the panel's own
     failSays, failBuyerRisk, failBuyerRiskNow, sownText, rowPicker, linesFrom, linesBox, bedLinesBox, matesBox, severalPart, yieldLine, sowingNote, daysSaid, givesPart, seasonNotes, renderTrayBatch, settleItems };
 })(window);

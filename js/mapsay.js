@@ -6,7 +6,7 @@
  *
  *   const say = LRFMapSay.of(engine, lay)     one reader for an engine and where its beds stand (LRFMapLay.read)
  *   say.garden(garden, day, ask, front)       { spec, key }: what the painter draws, and a word that changes only when the picture does
- *   say.inFront(kind, day, spot)              the beds that come forward while the others step back: 'week', 'open', or 'crop' with a spot:
+ *   say.inFront(kind, day, spot)              the beds that come forward while the others step back: 'week', 'open', 'run' with what Successions would plant, or 'crop' with a spot:
  *                                             { lit, show, words, coming, title, note }. While he plants or moves, js/mapplant.js and
  *                                             js/mapmove.js give their own, with { tier: how well each bed suits, 1 to 4 (4: only a part of it
  *                                             is free), on: the bed he has chosen, laid: [{ bed, p, r }] drawn as if they stood there, gone: the
@@ -278,6 +278,15 @@
         for (const b of beds) if (!on(b.id, day).crops.length && on(b.id, day).open) out.lit.add(b.id);
         const feet = beds.filter(b => out.lit.has(b.id) && eng.isSoilBed(b.bed)).reduce((n, b) => n + eng.capOf(b.bed), 0);
         return { ...out, title: 'Open ground', note: `${count(out.lit.size, 'bed')}${feet ? `, ${Math.round(feet).toLocaleString('en-US')} ft` : ''}` };
+      }
+      if (kind === 'run') {
+        const all = sought.filter(s => lay.bed(s.bed.id)), x = planting(sought[0].p, sought[0].r);
+        for (const { bed, p, r } of all) {
+          const d = said(eng.occupancyFrom(p, r));
+          out.lit.add(bed.id);
+          if (!out.words.has(bed.id)) out.words.set(bed.id, [`Plant ${d}`, d]);
+        }
+        return { ...out, title: [x.full, x.crop].filter(Boolean).join(' '), note: `${count(sought.length, 'planting')} being planned in Successions, none added yet` };
       }
       if (kind === 'crop') {
         for (const id of sought.now) out.show.add(id);

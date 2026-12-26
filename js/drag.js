@@ -1,18 +1,13 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* Little River Farm Planner — dragging crops and plantings onto growing spaces.
+/* Little River Farm Planner — dragging crops and plantings onto the Timeline. (On the Map the hand is js/mapmove.js.)
  *
  * Built on pointer events so one code path serves mouse and pen. Touch uses
- * tap-to-arm instead (tap a crop, then tap beds), because a finger drag on a
- * map has to stay free for panning.
+ * tap-to-arm instead (tap a crop, then a row at a date), because a finger drag
+ * has to stay free for scrolling.
  *
- * A crop from the library is planted on the planning date. A planting picked
- * up on the map keeps its own date and only changes ground; on the timeline it
- * takes the date it is dropped on. Hold Alt to leave the original and place a copy.
+ * A crop from the library, and a planting picked up, take the date they are dropped on. Hold Alt to leave the original and place a copy.
  * A planting that has no bed yet (one of a series, waiting to be placed) keeps its
  * own date wherever it is dropped: the series set its dates, the drop chooses its ground.
- *
- * While something is in the air every space on the map shows what a drop
- * there would do: take it, take part of it, trade places, or nothing.
  */
 (function (root) {
   'use strict';
@@ -21,7 +16,7 @@
   let pending = null, drag = null;
 
   function watch(e, spec) {
-    if (e.pointerType === 'touch' || e.button !== 0) return;
+    if (App.state.view !== 'timeline' || e.pointerType === 'touch' || e.button !== 0) return;
     pending = { spec, x: e.clientX, y: e.clientY };
     root.addEventListener('pointermove', onMove);
     root.addEventListener('pointerup', onUp);
@@ -30,54 +25,30 @@
     root.addEventListener('keyup', onKey);
   }
   const payloadNow = () => drag.base.plantingId ? { ...drag.base, copy: drag.copy || undefined } : drag.base;
-  /** A moved planting keeps its date on the map; a library crop goes in on the planning date. */
+  /** The day a drop there means: the day under the pointer, but for a planting that waits, which keeps its own. */
   function dateFor(target) {
     if (drag.base.waitingId) { const w = App.waitingOne(drag.base.waitingId); return w ? E.s2d(w.date) : App.state.date; }
-    if (target.date) return target.date;
-    const p = drag.base.plantingId ? App.state.engine.planting(drag.base.plantingId) : null;
-    return p ? E.s2d(p.date) : App.state.date;
-  }
-  /** One pass over the farm: what would a drop of `payload` on `date` do in each space? Each space answers for itself (App.preview); nothing is guessed from an empty bed. */
-  function survey(payload, date) {
-    const rows = [];
-    const eng = App.state.engine;
-    const shows = App.shows();   // #355: a space a part switched off hides is not drawn, so it is not asked either
-    for (const bed of App.state.plan.beds) {
-      const g = eng.gardenOf(bed);
-      if (bed.active === false || (g && g.active === false) || !shows.bed(bed) || !shows.garden(g)) continue;
-      rows.push({ bed, res: App.preview(payload, { bedId: bed.id, date, survey: true }) });
-    }
-    return rows;
-  }
-  function surveyMap() {
-    drag.states = new Map();
-    for (const { bed, res } of survey(payloadNow(), dateFor({}))) drag.states.set(bed.id, res.state);
+    return target.date || App.state.date;
   }
   function begin(spec, alt, x, y) {
     const ghost = h('div.drag-ghost', h('i', { style: { background: spec.color } }), h('b', spec.label), h('span.drag-hint', ''));
     document.body.append(ghost);
     document.body.classList.add('dragging');
-    drag = { base: spec.payload, label: spec.label, grabDays: spec.grabDays || 0, copy: !!alt && !!spec.payload.plantingId, ghost, target: null, states: null, x, y };
-    if (App.state.view === 'map') { surveyMap(); root.LRFMap.showDrop(drag.states, null); }
+    drag = { base: spec.payload, label: spec.label, grabDays: spec.grabDays || 0, copy: !!alt && !!spec.payload.plantingId, ghost, target: null, x, y };
   }
   function update(x, y, altKey) {
     if (!drag) return;
     drag.x = x;
     drag.y = y;
-    const onMap = App.state.view === 'map';
-    const copy = !!altKey && !!drag.base.plantingId;
-    if (copy !== drag.copy) {
-      drag.copy = copy;
-      if (onMap) surveyMap();
-    }
+    drag.copy = !!altKey && !!drag.base.plantingId;
     drag.ghost.style.transform = `translate(${x + 14}px, ${y + 12}px)`;
     drag.ghost.classList.toggle('copying', drag.copy);
-    const spot = onMap ? root.LRFMap.targetAt(x, y) : root.LRFTimeline.targetAt(x, y, drag.grabDays);
+    const spot = root.LRFTimeline.targetAt(x, y, drag.grabDays);
     const hint = drag.ghost.querySelector('.drag-hint');
     if (!spot) {
       drag.target = null;
       drag.ghost.dataset.state = '';
-      hint.textContent = drag.base.waitingId ? `Drop on a ${onMap ? 'bed' : 'row'} · it keeps its date, ${UI.day(dateFor({}))}` : onMap ? (drag.base.plantingId ? 'Drop on a bed · Alt copies' : 'Drop on a bed') : 'Drop on a row at a date';
+      hint.textContent = drag.base.waitingId ? `Drop on a row · it keeps its date, ${UI.day(dateFor({}))}` : 'Drop on a row at a date';
     } else {
       const target = { ...spot, date: dateFor(spot) };
       const preview = App.preview(payloadNow(), target);
@@ -86,8 +57,7 @@
       drag.ghost.dataset.state = preview.state;
       hint.textContent = `${App.bedLabel(bed)} · ${preview.text}`;
     }
-    if (onMap) root.LRFMap.showDrop(drag.states, drag.target);
-    else root.LRFTimeline.showDrop(drag.target);
+    root.LRFTimeline.showDrop(drag.target);
   }
   function onMove(e) {
     if (pending && !drag && Math.hypot(e.clientX - pending.x, e.clientY - pending.y) > 5) {
@@ -113,8 +83,7 @@
     const done = drag; drag = null;
     done.ghost.remove();
     document.body.classList.remove('dragging');
-    root.LRFMap.showDrop(null); root.LRFTimeline.showDrop(null);
-    if (App.state.armed && root.LRFPanels) root.LRFPanels.drawHand();   // a crop still carried keeps its beds marked
+    root.LRFTimeline.showDrop(null);
     return done;
   }
   function onUp() {
@@ -124,5 +93,5 @@
   function cancel() { finish(); }
 
   root.addEventListener('keydown', e => { if (e.key === 'Escape' && drag) { e.stopPropagation(); cancel(); } }, true);
-  root.LRFDrag = { watch, cancel, survey, active: () => !!drag, pending: () => !!pending };
+  root.LRFDrag = { watch, active: () => !!drag };
 })(window);

@@ -4,11 +4,8 @@
  *
  * This file is the page: its head, its keys, the strip at its foot, the question's menu and the words over a bed under the pointer. What the
  * beds say is js/mapsay.js, where they stand js/maplay.js, how they are drawn js/mapdraw.js, the pictures and the camera js/mapview.js. What a
- * press does, a garden opened, a bed's card, This week, Open ground and Find are js/mapacts.js (#1390).
- *
- * Until step 3 (#1391) brings it to main it opens at an address of its own, …/#new-map, as the view "newmap", and today's Map stays whole.
- * There every door that opens the Map opens this one (App.setView), and what those doors call by LRFMap is answered here. Plant a crop and
- * Arrange stand on it and answer in step 3.
+ * press does, a garden opened, a bed's card, This week, Open ground and Find are js/mapacts.js (#1390); planting, moving and arranging by hand are
+ * js/mapplant.js, js/mapmove.js and js/maparrange.js (#1391). While the layout is edited the ground itself stands here instead (js/map.js).
  *
  * It opens on today from the first field date to the first fall frost, else on the fullest day. The day is App.state.date, the Timeline's too;
  * while the season is drawn along or plays, the page goes ahead of it and hands it over when it stands.
@@ -60,7 +57,8 @@
     own.play = Parts.key('', play, { icon: 'play', look: 'white', label: 'Play the season' });
     own.curve = h('div.np-curve', { role: 'slider', tabindex: 0, 'aria-label': 'Day of the season', 'aria-valuemin': 0 });
     const small = (icon, label, act) => Parts.key('', act, { icon, look: 'white', label });
-    own.foot = h('div.np-map-strip', small('left', 'A day back', () => step(-1)), own.day, small('right', 'A day on', () => step(1)), own.jump, own.play, own.curve,
+    own.sample = h('p.np-map-sample', { hidden: true }, 'Sample layout');
+    own.foot = h('div.np-map-strip', small('left', 'A day back', () => step(-1)), own.day, small('right', 'A day on', () => step(1)), own.jump, own.play, own.curve, own.sample,
       h('div.np-keys', small('minus', 'Farther', () => zoom(-0.6)), small('plus', 'Closer', () => zoom(0.6)), Parts.key('Arrange', () => acts.arrange(), { icon: 'arrange', look: 'white' })));
 
     own.doing = h('div.np-map-strip.np-doing', { role: 'group', 'aria-label': 'What comes forward', dataset: { hook: 'map-doing' } });
@@ -219,6 +217,7 @@
     asked();
     view.setAsk(ask);
     acts.asked();
+    root.LRFMapLens.asked();
   }
 
   // ── a bed under the pointer: the line and the tray, and what stands in it on the line of the gardens' names. A name in the way steps aside ──
@@ -463,6 +462,7 @@
     if (await photos()) view.photos = (view.photos || 0) + 1;
     if (turn !== reading) return;
     view.day = -1;
+    own.sample.hidden = !App.isSample();
     drawCurve();
     standsOn = engine;
     // a door that brought him here (Find, Tasks, Forecast) has set the day
@@ -536,17 +536,13 @@
     e.stopPropagation();   // the planner's own Esc and "/" have been answered here
   }
 
-  // ── the doors: what the rest of the planner calls by LRFMap is answered here while this is the Map ──
-  function doors() {
-    const old = { ...root.LRFMap };
-    Object.assign(root.LRFMap, {
-      revealBed: (id, planting) => (showing() ? acts && acts.reveal(id) : old.revealBed(id, planting)),
-      fitGarden: (id, eased) => (showing() ? started(() => acts.goGarden(id)) : old.fitGarden(id, eased)),
-      repaint: () => {
-        old.repaint();
-        if (showing() && acts && say) acts.redraw();
-      }
-    });
+  /** Where a bed is drawn now, in the window's pixels: for what is asked beside it. Null: this page does not show it. */
+  function boxOf(id) {
+    if (!showing() || !say || !lay.bed(id)) return null;
+    const button = own.over.querySelector(`.np-open > .np-beds [data-bed="${CSS.escape(id)}"]`);
+    if (button) return button.getBoundingClientRect();
+    const r = own.map.getBoundingClientRect(), [x, y, w, tall] = view.place(id);
+    return new DOMRect(r.left + x, r.top + y, w, tall);
   }
   /** Once the page is made, which the first door may have to wait for. */
   const started = act => (own.started ? own.started.then(act) : null);
@@ -583,12 +579,16 @@
       if (day !== view.day) view.setDay(day);
       // the door goes on after this: what it picks counts, and no longer what was picked before it
       root.queueMicrotask(() => {
-        if (showing() && standsOn === App.state.engine) acts.follow();
+        if (!showing() || standsOn !== App.state.engine) return;
+        acts.follow();
+        acts.run();
       });
     };
-    doors();
     App.on('view', shown);
     App.on('plan', plan);
+    App.on('ghost', () => {
+      if (showing() && acts && say && standsOn === App.state.engine) acts.run();
+    });
     App.on('sel', () => {
       if (showing() && acts) acts.follow();
     });
@@ -615,18 +615,30 @@
       if (menuOpen && !own.menu.contains(e.target) && !own.ask.contains(e.target)) menu(false);
     }, true);
   }
-  /** For paper asked for in Find: the plan has been read and every garden stands. */
+  // ── doors ──
+  /** A bed picked elsewhere, brought forward: its garden opens, or the one open changes. */
+  function reveal(id) {
+    if (showing() && acts) acts.reveal(id);
+  }
+  /** What the rest of the planner has to say of the beds has changed, though the plan has not: they are read again. */
+  function redraw() {
+    if (showing() && acts && say) acts.redraw();
+  }
+  /** The plan has been read and every garden stands. */
   async function whenReady() {
     while (!(page.hasAttribute('data-ready') && standsOn === App.state.engine)) await new Promise(done => root.setTimeout(done, 60));
     await studio.keep();
   }
+  /** Loose ends, for the plantings that wait: the crops, with those first. */
+  const crops = () => whenReady().then(() => acts.crops());
+  const garden = id => started(() => acts.goGarden(id));
   /** The bar's Find, while this page is on screen: its own drawer, with what the planner finds elsewhere under it. */
   function find() {
     if (!showing() || !acts || !say || !lay.gardens.length) return false;
     acts.find();
     return true;
   }
-  root.LRFMapPage = { init, showing, view: () => view, say: () => say, lay: () => lay, acts: () => acts, ask: () => ask, setAsk, point, under, find, whenReady,
+  root.LRFMapPage = { init, showing, view: () => view, say: () => say, lay: () => lay, acts: () => acts, ask: () => ask, setAsk, point, under, boxOf, find, crops, garden, reveal, redraw, whenReady,
     /** Where js/card.js draws today's crop card: in All details while that is open. */
     details: () => (showing() && acts ? acts.details() : null), full: id => acts.full(id), studio: () => studio };
 })(window);

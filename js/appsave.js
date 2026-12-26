@@ -282,7 +282,6 @@
       }
       const keepDate = keepPlace && E.validDate(state.date) && state.date.getFullYear() === yearOf(core);
       if (!keepDate) state.date = defaultDate();
-      if (!keepPlace) root.LRFMap.fit(true);
       emit('plan');
       if (!keepDate) emit('date');
       if (!keepPlace || selGone) emit('sel');

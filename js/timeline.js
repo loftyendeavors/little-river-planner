@@ -984,10 +984,11 @@
     const toggle = $('tlOpenToggle');
     toggle.setAttribute('aria-pressed', String(prefs.openings));
     toggle.addEventListener('click', () => { prefs.openings = !prefs.openings; savePrefs(); toggle.setAttribute('aria-pressed', String(prefs.openings)); render(); });
-    toggle.after(UI.help('The season bed by bed, from nursery sowing through harvest and turnover.', () => document.querySelector('#timelineView .tl-tools'), [
+    toggle.after(UI.help('The season bed by bed, from nursery sowing through harvest and turnover.', () => document.querySelector('#timelineView .tl-tools'), () => [
       ['Bars', 'Coloured bars show nursery time (light), field growth, harvest window, and bed turnover.'],
       ['Openings', 'Dashed empty gaps where another crop can fit. Click any opening or press Openings list… to fill gaps.'],
-      ['Navigation', 'Use Days / Weeks / Months, Ctrl + scroll to zoom, or drag bars left and right to move dates.']
+      ['Navigation', 'Use Days / Weeks / Months, Ctrl + scroll to zoom, or drag bars left and right to move dates.'],
+      ...(root.LRFCard ? [['Floating card', root.LRFCard.tick()]] : [])
     ], { label: 'How the Timeline works' }));
     App.on('plan', render);
     App.on('ghost', render);

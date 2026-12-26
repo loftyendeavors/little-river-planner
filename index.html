@@ -147,12 +147,12 @@
 <section class="first-run sync-strip" id="syncStrip" aria-label="Cloud sync" hidden></section>
 <section class="first-run window-strip" id="windowStrip" aria-label="The planner is open in another window" hidden></section>
 
-<!-- the Map built again (#1389): at …/#new-map until it takes today's Map's place -->
+<!-- the Map (js/mappage.js); #mapView below is the ground it is measured on, on the page while the layout is edited (js/map.js) -->
 <section class="np np-map" id="mapPage" aria-label="Map"></section>
 <main class="work">
   <aside class="library" aria-label="Crop library">
     <header>
-      <div class="lib-head"><h2>Crop library</h2><button type="button" class="lib-shut" id="libShut" data-hook="lib-shut" title="Hide the crop library, for more room on the map" aria-label="Hide the crop library" aria-controls="libList" aria-expanded="true">‹</button></div>
+      <div class="lib-head"><h2>Crop library</h2><button type="button" class="lib-shut" id="libShut" data-hook="lib-shut" title="Hide the crop library" aria-label="Hide the crop library" aria-controls="libList" aria-expanded="true">‹</button></div>
       <input type="search" id="libSearch" placeholder="Search crops and varieties" aria-label="Search crops and varieties" autocomplete="off">
       <div class="seg" role="group" aria-label="Which crops to list">
         <button type="button" data-lib-scope="mine" aria-pressed="true" title="Crops you have planted this season, or keep varieties of">My crops</button>
@@ -171,10 +171,7 @@
   <section class="stage">
     <div class="view view-map" id="mapView">
       <div class="map-sheet" id="mapSheet" aria-hidden="true"></div>
-      <svg id="map" role="application" aria-label="Farm map">
-        <defs>
-          <pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" class="hatch-bg"/><line x1="0" y1="0" x2="0" y2="6" class="hatch-line"/></pattern>
-        </defs>
+      <svg id="map" role="application" aria-label="The ground, while the layout is edited">
         <g id="mapWorld">
           <image id="mapPhoto" x="0" y="0" preserveAspectRatio="none"/>
           <g id="mapPlates"></g>
@@ -183,24 +180,14 @@
           <g id="mapGardens"></g>
         </g>
       </svg>
-      <div class="map-tools" role="group" aria-label="Map tools">
+      <div class="map-tools" role="group" aria-label="The ground: closer, farther, the photo">
         <button type="button" class="icon-btn" id="mapZoomIn" aria-label="Zoom in">+</button>
         <button type="button" class="icon-btn" id="mapZoomOut" aria-label="Zoom out">−</button>
         <button type="button" class="tool-btn" id="mapFit">Fit farm</button>
         <button type="button" class="tool-btn" id="mapPhotoToggle" aria-pressed="true">Photo</button>
-        <button type="button" class="tool-btn lens-btn" id="mapLabelToggle" data-hook="labels-menu" aria-haspopup="menu" aria-expanded="false" aria-controls="mapLabelsMenu" title="Names on the map: Off, Names, or Names and call-outs">Labels</button>
+        <button type="button" class="tool-btn" id="mapDimToggle" aria-pressed="true" title="Grey and darken the farm photo behind the beds. Kept on this computer.">Dim photo</button>
       </div>
-      <p class="map-sample" id="mapSample" hidden>Sample layout</p>
       <div class="map-scale" id="mapScale" aria-hidden="true"></div>
-      <div class="map-foot">
-        <div class="map-bar" id="mapBar">
-          <span class="bar-title" data-hook="lens-heading">Whole season</span>
-          <div class="map-legend" id="mapLegend" role="group" aria-label="The colours of the map: the groups of crops in the ground. Click a group to show only that group."></div>
-          <button type="button" class="legend-more" id="legendMore" data-hook="legend-more" aria-expanded="false" hidden></button>
-          <p class="map-key"><i class="k-grow"></i>growing <i class="k-pick"></i>harvest <i class="k-turn"></i>turning over <label class="k-dim" title="Grey and darken the farm photo a little behind the beds. Kept on this computer."><input type="checkbox" id="mapDimToggle">Dim photo</label></p>
-        </div>
-      </div>
-      <div class="tip" id="tip" data-hook="map-tip" hidden></div>
     </div>
 
     <div class="view view-timeline" id="timelineView">

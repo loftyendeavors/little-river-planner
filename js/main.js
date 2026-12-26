@@ -64,7 +64,6 @@
   root.LRFFind.init();
   root.LRFRiverBar.init();
   root.LRFScoutGuide.init();
-  root.LRFCrewSheet.init();
   root.LRFInvite.init();
   root.LRFClimateView.init();
   root.LRFMapPage.init();

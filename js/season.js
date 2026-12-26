@@ -1,8 +1,8 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* Little River Farm Planner — the season ribbon.
+/* Little River Farm Planner — the season ribbon, under the Timeline. (The Map's own strip is js/mappage.js.)
  *
- * The planning date drives everything: the map shows that day, a dropped crop
- * is planted on that day. The ribbon is the date control, drawn over a chart
+ * The planning date drives everything: a dropped crop is planted on that day.
+ * The ribbon is the date control, drawn over a chart
  * of how full the farm is week by week, with the frost dates marked.
  *
  * "Season…" on the ribbon opens the farm's dates (the two frost dates and the three days that bound
@@ -263,7 +263,7 @@
     let pending = 0;
     let dirtyChart = false;
     let dirtyDate = false;
-    const isShown = () => ['map', 'timeline'].includes(App.state.view);
+    const isShown = () => App.state.view === 'timeline';
     const flushChart = () => {
       cancelAnimationFrame(pending);
       pending = requestAnimationFrame(() => {

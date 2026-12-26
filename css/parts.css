@@ -595,6 +595,7 @@ button.np-kind { display: flex; align-items: center; gap: var(--np-space-12); wi
 .np-day small { display: block; font: 400 var(--np-type-13)/16px var(--np-face); color: var(--np-mut); white-space: nowrap; }
 .np-day small:empty { display: none; }
 .np-day + .np-key + .np-key { width: 104px; padding: 0; }
+.np-map-sample { margin: 0; font: 400 var(--np-type-13)/16px var(--np-face); color: var(--np-mut); white-space: nowrap; }
 .np-curve { position: relative; flex: 1; min-width: 0; height: 52px; margin: 0 var(--np-space-16) 0 var(--np-space-24); cursor: ew-resize; touch-action: none; }
 .np-curve svg { position: absolute; left: 0; top: -4px; display: block; width: 100%; height: 44px; overflow: visible; }
 .np-area { fill: var(--np-g4); fill-opacity: 0.1; }
