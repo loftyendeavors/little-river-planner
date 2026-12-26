@@ -9,7 +9,7 @@
 def go(page, view):
     """Press the page's name in the bar; where it is not beside an open word, press that word first."""
     tab = f'[data-view-btn="{view}"]'
-    if not page.locator(tab).is_visible():
+    if not page.locator(f'.np-word[data-open] {tab}').is_visible():   # the pages of the word just left are still fading out
         page.click(f'.np-word:has({tab}) > [data-word-btn]')
         if page.evaluate("LRFApp.state.view") == view:
             return
