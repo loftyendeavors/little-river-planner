@@ -992,6 +992,7 @@
   }
   /** Successions with this crop and its empty weeks filled in: the variety, the bed's garden and the amount of the offer, or the crop's usual week. */
   function planGap(gap) {
+    if (onPhone()) root.LRFSowView.leavePhone();   // Successions is a page of the full planner
     const S = root.LRFSuccession, { row, offer } = gap, want = offer ? offer.week : S.usualWeek(S.weeksOf(model('commercial'), row));
     App.openAhead({ mode: 'succession', by: 'amount', cropId: row.cropId, thing: row.thing || '', varietyId: offer ? offer.varietyId : undefined, bedId: offer ? offer.bed.id : undefined,
       from: E.d2s(gap.from), to: E.d2s(gap.to), want: want > 0 ? Number(want.toFixed(2)) : undefined });
@@ -1029,32 +1030,73 @@
     key.setAttribute('aria-expanded', 'false');
     if (back && key.isConnected) key.focus();
   }
-  /** What else can be done with a crop, under the dots at the end of its name. */
+  /** What else can be done with a crop, under the dots at the end of its name. On a phone, only what can be done there. */
   function openRow(key, row, { gaps, many }) {
     const was = rowMenu && rowMenu.key === key;
     shutRow();
     if (was) return;
-    const eng = App.state.engine, gap = gaps && gaps[0], name = UI.cropName(row.name), to = row.group === 'flower' ? 'produce' : 'flower';
+    const eng = App.state.engine, phone = onPhone(), gap = gaps && gaps[0], name = UI.cropName(row.name), to = row.group === 'flower' ? 'produce' : 'flower';
     const box = h('div.np-pop.np-fc-row-menu', { role: 'group', 'aria-label': row.name },
       gap && gap.why ? h('p', { dataset: { hook: 'fc-gap-why' } }, `None from ${UI.span(gap.from, gap.to)}. ${gap.why}`) : null,
       gap ? line('Plan these weeks', '', () => planGap(gap), { dataset: { hook: 'fc-gap-plan' } }) : null,
-      gap && root.LRFOpenings ? line('Openings that fit', '', () => root.LRFOpenings.open({ cropId: row.cropId, week: { key: row.key, unit: row.unit, from: gap.from, to: E.addDays(gap.from, 6), grain: 'week', label: `week of ${day(gap.from)}`, target: null, use: 'commercial' } }), { dataset: { hook: 'fc-gap-openings' } }) : null,
+      gap && !phone && root.LRFOpenings ? line('Openings that fit', '', () => root.LRFOpenings.open({ cropId: row.cropId, week: { key: row.key, unit: row.unit, from: gap.from, to: E.addDays(gap.from, 6), grain: 'week', label: `week of ${day(gap.from)}`, target: null, use: 'commercial' } }), { dataset: { hook: 'fc-gap-openings' } }) : null,
       gap ? line(`Leave ${UI.span(gap.from, gap.to)} empty`, 'It is not asked for again', () => leaveEmpty(gap), { dataset: { hook: 'fc-gap-hide' } }) : null,
       Object.keys(leftEmpty()).some(ofRow(row)) ? line('Show weeks left empty', '', () => showEmpty(row), { dataset: { hook: 'fc-gap-show' } }) : null,
-      plannable(row) && !gap ? line('Plan more', '', () => App.openAhead({ mode: 'succession', by: 'amount', cropId: row.cropId, ...(row.thing ? { thing: row.thing } : {}) }), { dataset: { hook: 'fc-plan' } }) : null,
+      phone ? null : [plannable(row) && !gap ? line('Plan more', '', () => App.openAhead({ mode: 'succession', by: 'amount', cropId: row.cropId, ...(row.thing ? { thing: row.thing } : {}) }), { dataset: { hook: 'fc-plan' } }) : null,
       many ? line(opened.has(row.key) ? 'Hide the varieties' : 'Show the varieties', '', () => toggle(row), { dataset: { hook: 'fc-varieties' } }) : null,
       eng.crop(row.cropId) ? line(`Open ${name}`, '', () => root.LRFCropView.open(row.cropId), { dataset: { hook: 'fc-crop' } }) : null,
-      row.group !== 'micro' ? line(`List with ${to === 'flower' ? 'flowers' : 'vegetables'}`, '', () => moveCrop(row, to), { dataset: { hook: 'fc-move-group' } }) : null);
+      row.group !== 'micro' ? line(`List with ${to === 'flower' ? 'flowers' : 'vegetables'}`, '', () => moveCrop(row, to), { dataset: { hook: 'fc-move-group' } }) : null]);
     $('hvWrap').append(box);
     const at = key.getBoundingClientRect(), high = box.offsetHeight, wide = box.offsetWidth;
     box.style.left = Math.max(8, Math.min(at.left, innerWidth - wide - 8)) + 'px';
-    const under = innerHeight - 8 - high, top = $('hvScroll').getBoundingClientRect().top;
+    const under = innerHeight - 8 - high, top = ($('hvScroll') || $('hvWrap')).getBoundingClientRect().top;
     box.style.top = (at.bottom + 4 <= under ? at.bottom + 4 : at.top - 4 - high >= top ? at.top - 4 - high : Math.max(top, under)) + 'px';
     key.setAttribute('aria-expanded', 'true');
     rowMenu = { box, key };
     box.querySelector('button').focus({ preventScroll: true });
   }
   const toggle = row => { if (!opened.delete(row.key)) opened.add(row.key); render(); };
+
+  /** The four steps of a run of weeks: the nearer a week is to the crop's own best, the stronger. */
+  const toneOf = (v, peak) => (v > peak * 0.8 ? 4 : v > peak * 0.5 ? 3 : v > peak * 0.25 ? 2 : 1);
+  /** The crops with weeks of none, the first day to sow leading; a gap nothing fills waits behind. */
+  const bySowing = shown => { const at = r => { const g = shown.get(r.key)[0]; return g.offer ? +g.offer.sow : 9e15 + +g.from; }; return (a, b) => at(a) - at(b); };
+
+  // ── on a phone: the crops with weeks of none, then every crop with its season as one bar ──
+  const onPhone = () => document.body.classList.contains('phone');
+  function phonePage(m) {
+    const s = F.season(m), months = F.periods(m, 'month', s.i0, s.i1), i0 = months[0].i0, days = months[months.length - 1].i1 - i0 + 1, cols = F.periods(m, 'week', s.i0, s.i1), share = n => `${(n / days * 100).toFixed(2)}%`;
+    const shown = gapsNow().rows, short = m.rows.filter(r => shown.has(r.key)).sort(bySowing(shown)), live = m.rows.filter(r => r.total > 0), rows = F.GROUPS.flatMap(([g]) => (group === 'all' || group === g ? ordered(live.filter(r => r.group === g)) : []));
+    const said = (row, size, small) => [root.LRFThumbs.el({ cropId: row.cropId, color: row.color, label: row.name, size }), h('span', h('b', UI.cropName(row.name)), h('small', small))];
+    const gapLine = row => {
+      const gaps = shown.get(row.key), { offer, why } = gaps[0];
+      return h('button', { type: 'button', 'aria-haspopup': why ? 'true' : null, 'aria-expanded': why ? 'false' : null, dataset: { hook: 'fc-short', crop: row.cropId }, onclick: e => (why ? openRow(e.currentTarget, row, { gaps }) : planGap(gaps[0])) },
+        said(row, 40, gaps.map((g, k) => [k ? ', ' : null, h('span', UI.span(g.from, g.to))])), offer ? h('span.np-fc-sow', 'Sow by', h('b', day(offer.sow))) : why ? h('span.np-fc-why', 'See why') : null);
+    };
+    /** The weeks of a crop, those that touch and are as strong as each other in one piece. */
+    const bar = row => {
+      const each = cols.map(c => F.sum(row.days, c.i0, c.i1)), peak = Math.max(...each), runs = [];
+      cols.forEach((c, k) => {
+        if (!(each[k] > 1e-9)) return;
+        const tone = toneOf(each[k], peak), last = runs[runs.length - 1], next = !!last && last.i1 === c.i0 - 1;
+        if (next && last.tone === tone) last.i1 = c.i1;
+        else { if (next) last.out = false; runs.push({ i0: c.i0, i1: c.i1, tone, in: !next, out: true }); }
+      });
+      const from = runs.filter(r => r.in), to = runs.filter(r => r.out);
+      return h('span.np-fc-year', { role: 'img', 'aria-label': from.map((r, k) => UI.span(m.date(r.i0), m.date(to[k].i1))).join(', ') }, runs.map(r => h('i.np-fc-c', { 'data-tone': r.tone, 'data-kind': row.group, 'data-in': r.in, 'data-out': r.out, style: { left: share(r.i0 - i0), width: r.out ? share(r.i1 - r.i0 + 1) : `calc(${share(r.i1 - r.i0 + 1)} + 0.5px)` } })));
+    };
+    const kinds = [['all', 'Every crop', live.length], ...F.GROUPS.map(([g, words]) => [g, words, live.filter(r => r.group === g).length])].filter(x => x[2]), now = kinds.find(x => x[0] === group) || kinds[0];
+    const kindKey = P.key(now[1], () => setMenu(menu === 'kinds' ? '' : 'kinds'), { look: 'quiet' });
+    kindKey.append(P.icon('down'));
+    kindKey.dataset.hook = 'fc-kinds';
+    return [
+      P.phoneHead('Forecast', { keys: h('p.np-fc-worth', { title: GROSS, dataset: { hook: 'fc-worth' } }, h('b', money(m.rows.reduce((n, r) => n + r.worth, 0))), 'projected revenue') }),
+      short.length ? h('section.np-fc-shorts', { dataset: { hook: 'fc-shorts' } }, h('h2', 'Weeks with none'), short.map(gapLine)) : null,
+      h('section.np-fc-every', { dataset: { hook: 'fc-every' } },
+        h('div.np-fc-months', { 'aria-hidden': 'true' }, months.map((c, k) => h('span', { 'data-odd': k % 2 === 0, style: { width: share(c.i1 - c.i0 + 1) } }, UI.MONTHS[c.start.getMonth()][0]))),
+        h('h2', kinds.length > 2 ? menuOf('kinds', kindKey, kinds.map(([g, words, n]) => line(words, `${num(n)}`, () => { group = g; render(); }, { 'aria-pressed': String(g === now[0]), dataset: { hook: 'fc-kind' } }))) : now[1]),
+        h('ul', rows.map(row => h('li', { dataset: { hook: 'fc-crop-line', crop: row.cropId } }, said(row, 32, F.amount(row.total, row.unit, row.group)), bar(row)))))];
+  }
 
   // ── the table: one row a crop, one height; a run of weeks in one color a step stronger the nearer it is to the crop's best ──
   function table(m, cols, rows, fig) {
@@ -1089,7 +1131,7 @@
       return h('tr' + cls, label, sum, cols.map((c, k) => {
         const { v, text, full } = each[k], before = k > 0 && each[k - 1].text, after = k < cols.length - 1 && each[k + 1].text, same = !!text && !first[k] && before === text, gap = gaps && !text && gaps.find(x => x.from <= c.end && x.to >= c.start);
         const press = gap ? () => planGap(gap) : gaps && !text ? () => planGap(gaps[0]) : row && row.key ? () => sources(row, c, part) : null;
-        return h('td.np-fc-c', { 'data-tone': text && row !== null ? (v > peak * 0.8 ? 4 : v > peak * 0.5 ? 3 : v > peak * 0.25 ? 2 : 1) : null, 'data-kind': text && row !== null ? g : null, 'data-zero': !text, 'data-same': same, 'data-long': !!text && after === text && !first[k + 1],
+        return h('td.np-fc-c', { 'data-tone': text && row !== null ? toneOf(v, peak) : null, 'data-kind': text && row !== null ? g : null, 'data-zero': !text, 'data-same': same, 'data-long': !!text && after === text && !first[k + 1],
           'data-in': !!text && !before, 'data-out': !!text && !after, 'data-first': first[k], dataset: row && row.key ? { hook: 'fc-period', from: E.d2s(c.start), to: E.d2s(c.end), ...(gap ? { gap: E.d2s(gap.from) } : {}) } : null,
           title: gap ? `No ${row.name.toLowerCase()}, ${UI.span(gap.from, gap.to)}: press to plan it` : row && row.key ? `${row.name}, ${colTitle(c)}: ${full}` : text ? `${colTitle(c)}: ${full}` : null, onclick: press }, text);
       }));
@@ -1118,10 +1160,10 @@
       if (many && isOpen) for (const v of row.varieties) { const vc = carries(m, v); under({ hook: 'fc-variety' }, v.name, v.name, cash$ ? h('b', money(v.worth - (vc ? v.carriedWorth : 0))) : amount(v.total - (vc ? v.carriedTotal : 0), row.unit, row.group), ownOf(m, v)); }
     }
     const heading = (words, data, none) => body.push(h('tr.np-fc-group', { 'data-none': none, dataset: data }, h('th', { colSpan: 2, scope: 'rowgroup' }, words), h('td', { colSpan: cols.length })));
-    const short = rows.filter(r => shown.has(r.key)), sowOf = r => { const g = shown.get(r.key)[0]; return g.offer ? +g.offer.sow : 9e15 + +g.from; };
+    const short = rows.filter(r => shown.has(r.key));
     if (short.length) {
       heading('Weeks with none', { hook: 'fc-none' }, true);
-      for (const row of short.sort((a, b) => sowOf(a) - sowOf(b))) cropLines(row, row.group, shown.get(row.key));
+      for (const row of short.sort(bySowing(shown))) cropLines(row, row.group, shown.get(row.key));
     }
     for (const [g, , long] of F.GROUPS) {
       const part = rows.filter(r => r.group === g), listed = ordered(part.filter(r => !shown.has(r.key)));
@@ -1236,10 +1278,12 @@
     const needle = query.trim().toLowerCase();
     const rows = m.rows.filter(r => r.total > 0 && (group === 'all' || r.group === group) && (!needle || r.name.toLowerCase().includes(needle) || UI.cropName(r.name).toLowerCase().includes(needle) || r.varieties.some(v => v.name.toLowerCase().includes(needle))));
     const cols = columns(m), any = m.rows.some(r => r.total > 0), fig = figures(m, cols);
-    const nothing = (words, go, press) => h('section.np-fc-empty', { dataset: { hook: 'fc-empty' } }, h('p', words), P.key(go, press, { look: 'go' }));
-    UI.add(clear(host), drawHead(m, marked, wk),
-      !any ? nothing('Nothing in this plan has a harvest to forecast yet.', 'Open the Map', () => App.setView('map'))
-        : !rows.length ? nothing('No crop matches.', 'Show every crop', () => { query = ''; group = 'all'; render(); }) : table(m, cols, rows, fig));
+    const phone = onPhone(), nothing = (words, go, press) => h('section.np-fc-empty', { dataset: { hook: 'fc-empty' } }, h('p', words), P.key(go, press, { look: 'go' }));
+    const none = () => nothing('Nothing in this plan has a harvest to forecast yet.', phone ? 'Open the full planner' : 'Open the Map', () => { if (phone) root.LRFSowView.leavePhone(); App.setView('map'); });
+    host.toggleAttribute('data-phone', phone);
+    UI.add(clear(host), phone ? (any ? phonePage(model('commercial')) : [P.phoneHead('Forecast'), none()]) : [drawHead(m, marked, wk),
+      !any ? none()
+        : !rows.length ? nothing('No crop matches.', 'Show every crop', () => { query = ''; group = 'all'; render(); }) : table(m, cols, rows, fig)]);
     const scroller = $('hvScroll'), at = fit ? 'season' : grain;
     if (scroller) {
       if (fit) {
@@ -1264,6 +1308,7 @@
     // the column marked as now or the columns' ends (dayKey). While another page shows, a change is only noted (dirty).
     const titled = () => { const el = $('hvTitle'); if (el) el.textContent = titleOf(App.state.date); };
     App.on('plan', render);
+    App.on('phone', render);
     App.on('view', () => { shutRow(); if (App.state.view !== 'harvest') { if (menu) setMenu(''); return; } if (dirty || drawnFor !== dayKey() || drawnSync !== syncKey()) render(); else { titled(); gapsNow(); } });
     App.on('date', () => { if (App.state.view !== 'harvest') dirty = true; else if (dirty || drawnFor !== dayKey()) render(); else titled(); });
     const onSyncChange = () => {
