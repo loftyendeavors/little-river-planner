@@ -7,7 +7,7 @@
  * never filled in.
  *
  * A week runs Monday to Sunday and is worked out on the day of its walk, so Saturday's answer is Monday's: the crops' ages, the
- * figures he approved and the dates given to Houses do not slide. A walk is one on which plants were read (farmcore.plantsRead, the
+ * figures approved and the dates given to Houses do not slide. A walk is one on which plants were read (farmcore.plantsRead, the
  * week's own test): a squeeze, a problem, a job or a crop the model does not steer is passed on and counts as no walk. With no walk
  * yet that week, it is worked out on the day asked.
  */
@@ -50,7 +50,7 @@
     const read = F.plantsRead(Object.values(plants), F.units(eng, walk.gardenId, walk.date, links).climate.occupants);
     return { ...walk, plants, soil: rowsOf('soil'), drain: K.drainOf(walk), turgor: rowsOf('turgor'), problems: rowsOf('problems'), jobs: rowsOf('jobs'), answers: rowsOf('answers'), set: rowsOf('set'), picks: rowsOf('picks'), read };
   }
-  /** His word for a crop as the move's own key; a crop the move does not steer keeps its word. */
+  /** The grower's word for a crop as the move's own key; a crop the move does not steer keeps its word. */
   const cropKey = word => F.normalizeMoveCrop(word) || word;
   /** The walks of one week read as one: the later reading of a plant, a zone, a bag drain, a problem, a job, a crop's fruit set or a pick stands. Its day is the last one plants were read on; each squeeze keeps its own. */
   function joined(walks) {
@@ -93,7 +93,7 @@
     }
     return out;
   }
-  /** A walk in weekPlan's shape, with his picks and each crop's fruit set answer beside it. */
+  /** A walk in weekPlan's shape, with the grower's picks and each crop's fruit set answer beside it. */
   function checkin(eng, walk) {
     const c = K.checkinOf(walk);
     const set = Object.entries(walk.set || {}).flatMap(([id, row]) => (isRow(row) ? [[cropKey(row.crop || id), row.answer]] : []));
@@ -102,7 +102,7 @@
   }
   /** What is wrong in the house as of the last of these walks, one week's: the week's own finds, and those of the weeks before that
    *  are still open (K.openFinds), less every one last answered Gone. End rot, split fruit and the others K.NOT_ASKED_AGAIN lists
-   *  are not asked about again, so an earlier one counts only in a week he answered it better, same or worse. A code counts once:
+   *  are not asked about again, so an earlier one counts only in a week it was answered better, same or worse. A code counts once:
    *  an earlier find of one already counted is marked again, and gives its crop alone (farmcore.problemSignals). */
   function standingFinds(eng, book, walks) {
     const { gardenId, date } = walks.at(-1);
@@ -1063,7 +1063,7 @@
     const ticked = J.jobReplies(book, gardenId).filter(j => j.date <= day).map(j => ({ ...j, crop: F.profileKeyOfMoveCrop(j.crop) || j.crop }));
     const workDone = kept.past.flatMap(w => answersOf(w).filter(j => j.reply === 'done').map(j => ({ ...j, date: w.date }))).concat(ticked)
       .filter(j => j.date >= addDays(day, -daysIn(j.crop))).map(j => j.id + ':' + j.crop);
-    // each job's last word since the Monday of the last week walked: his answer on a walk or a tick on To do, the tick where both are of one day
+    // each job's last word since the Monday of the last week walked: the answer on a walk or a tick on To do, the tick where both are of one day
     const lastWeek = kept.past.filter(w => weekOfWalk(w) === weekOfWalk(kept.past.at(-1)));
     const said = lastWeek.flatMap(w => answersOf(w).map(j => ({ job: j, date: w.date }))).concat(ticked.filter(j => lastWeek.length && j.date >= mondayOf(lastWeek[0].date)).map(j => ({ job: j, date: j.date })));
     const lastWord = new Map(said.sort((a, b) => a.date.localeCompare(b.date)).map(({ job }) => [job.id + ':' + (F.profileKeyOfMoveCrop(job.crop) || job.crop), job]));
@@ -1130,7 +1130,7 @@
   }
 
   // ── what the walk still has to ask (#1178) ──
-  const ODD_BANDS = 2;   // START: how many water bands a meter stands from the others before he is asked to squeeze the soil there
+  const ODD_BANDS = 2;   // START: how many water bands a meter stands from the others before the grower is asked to squeeze the soil there
   /** Whether last week's move worked, asked where it can be told: a fast way kept in last week's record, its crop read then and
    *  now, and a hand way only once its job is ticked. proposed is the drawing's own rule: worked, partly or didnt from the two readings. */
   function askWorked(ctx, gardenId, kept, checkins) {

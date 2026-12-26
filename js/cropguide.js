@@ -4,7 +4,7 @@
    No logic, no screen, no saved data. Units are the farm's: °F, %, g/m³, mm, hours, days.
    Kinds:
      - 'sourced': published figure from a named source (carries boolean `opened`: false when read only through a summary)
-     - 'owner': grower's own rule or figure
+     - 'owner': a rule or figure the farm set for itself
      - 'starting': starting value with no published page behind it
      - 'learned': learned from the farm's own records
    Anything that can send to a controller refuses figures with `kind: 'starting'` or `opened: false`. */
@@ -581,7 +581,7 @@
             soil: ['climate', 'water-timing'],
             bag: ['climate', 'water', 'feed']
           },
-          source: 'Owner unified farm model, Dec 14, 2026',
+          source: 'The planner’s farm model (#441)',
           checked: '2026-12-15',
           kind: 'owner'
         }
@@ -797,7 +797,7 @@
             soil: ['climate', 'water-timing'],
             bag: ['climate', 'water', 'feed']
           },
-          source: 'Owner unified farm model, Dec 14, 2026',
+          source: 'The planner’s farm model (#441)',
           checked: '2026-12-15',
           kind: 'owner'
         }
@@ -1017,7 +1017,7 @@
             soil: ['climate', 'water-timing'],
             bag: ['climate', 'water', 'feed']
           },
-          source: 'Owner unified farm model, Dec 14, 2026',
+          source: 'The planner’s farm model (#441)',
           checked: '2026-12-15',
           kind: 'owner'
         }
@@ -1284,7 +1284,7 @@
       label: 'Something else',
       picture: 'camera',
       signals: { task: 'Add a photo; it goes to the season record.' },
-      source: 'Owner unified farm model, Dec 14, 2026',
+      source: 'The planner’s farm model (#441)',
       checked: '2026-12-15',
       kind: 'owner'
     },
@@ -1526,7 +1526,7 @@
       problemKind: 'other',
       label: 'Not named yet',
       signals: {},
-      source: 'Owner kept walk plant reading drawing, Dec 22, 2026 (#1079)',
+      source: 'The planner’s plant reading (#1079)',
       checked: '2026-12-22',
       kind: 'owner'
     },
