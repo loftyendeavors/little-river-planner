@@ -94,7 +94,7 @@ check('#1174 example: June 28 gives four jobs, two ticked Wednesday, July 5 What
   // July 5: "What got done?" lists the other two
   const due05 = J.dueJobs(b, A1, jul05);
   // Tick one of them on July 5 (leaf mold)
-  b = K.tick(b, J.jobId(A1, jun28, 'find:lm-1', 'Take off the leaves with leaf mold'), jul05, `${jul05}T08:30:00.000Z`);
+  b = K.tick(b, J.jobId(A1, jun28, 'find:lm-1', 'Take off the moldy leaves'), jul05, `${jul05}T08:30:00.000Z`);
   // July 5 finishes and asks for k-1 again (still open from June 28) plus a fresh move
   const rows05 = [
     { key: 'sample:k-1', text: 'Take a tissue sample', note: 'Looks like low potassium', bedId: bedA2 },
@@ -414,7 +414,7 @@ check('#1174 write-once walk jobs never rewrite existing rows, replace unedited 
   bFixBed = J.keepJobs(bFixBed, A1, jun28, J.jobsOf(bFixBed, A1, jun28, { beds: farm.beds }), `${jun28}T09:10:00.000Z`);
   bFixBed = K.problem(bFixBed, A1, jun28, { id: 'lm-fix', code: 'leafMold', places: [{ bedId: bedA2, spot: 'middle' }], severity: 'patches', at: `${jun28}T09:15:00.000Z` });
   bFixBed = J.keepJobs(bFixBed, A1, jun28, J.jobsOf(bFixBed, A1, jun28, { beds: farm.beds }), `${jun28}T09:20:00.000Z`);
-  const fixBedId = J.jobId(A1, jun28, 'find:lm-fix', 'Take off the leaves with leaf mold');
+  const fixBedId = J.jobId(A1, jun28, 'find:lm-fix', 'Take off the moldy leaves');
   const fixBedTask = K.tasks(bFixBed).find(t => t.id === fixBedId);
 
   return [
@@ -443,7 +443,7 @@ check('#1174 write-once walk jobs never rewrite existing rows, replace unedited 
     && !bOutdatedReturn.tasks[drainLong28] && Boolean(bOutdatedReturn.tasks[drainLong12])
     && openAfterReturn.length === 1 && openAfterReturn[0].id === drainLong12 && openAfterReturn[0].created === jul12
     && dueAfterReturn.length === 1 && dueAfterReturn[0].id === drainLong12 && dueAfterReturn[0].created === jul12
-    && fixBedTask && fixBedTask.bedId === bedA2 && fixBedTask.note.includes('Bed 2') && fixBedTask.text === 'Take off the leaves with leaf mold' && !bFixBed.tasks[fixBedId].body,
+    && fixBedTask && fixBedTask.bedId === bedA2 && fixBedTask.note.includes('Bed 2') && fixBedTask.text === 'Take off the moldy leaves' && !bFixBed.tasks[fixBedId].body,
     {
       sameDayKeys: Object.keys(bSameDay.tasks),
       bedSame: K.tasks(bBedSame),

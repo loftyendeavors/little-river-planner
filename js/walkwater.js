@@ -1,5 +1,6 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* Farm walk · water pages: any leaks, where a leak is, what kind, and how the plants held up at midday. */
+/* Farm walk · water pages: any leaks, where a leak is, what kind, how the plants held up at midday, and the soil by a meter that
+ * disagrees with the others. */
 (function (root) {
   'use strict';
   const Walk = root.LRFWalkView;
@@ -7,12 +8,15 @@
   const UI = root.LRFUI;
   const F = root.LRFCore;
   const K = root.LRFWalkLog;
+  const J = root.LRFWalkJobs;
+  const Q = root.LRFEquipment;
+  const FW = root.LRFFarmWeek;
   const Thumbs = root.LRFThumbs;
   const P = root.LRFParts;
-  if (!Walk || !App || !UI || !P || !F || !K) return;
+  if (!Walk || !App || !UI || !P || !F || !K || !J || !Q || !FW) return;
 
   const { h } = UI;
-  const { ASK, SPOT_ORDER, CROPS, pictureSrc, stamp, cap, low, bed, bedsLabel, spotOf, paintStrip, glider, leakReason, middayReason } = Walk.kit;
+  const { ASK, SPOT_ORDER, CROPS, pictureSrc, stamp, cap, low, bed, bedRow, spotOf, paintStrip, glider, leakReason, middayReason } = Walk.kit;
 
   function leakKeyOf(row) {
     return (row?.zoneIds || []).join(',');
@@ -99,22 +103,6 @@
     });
   }
 
-  function bedSubLabel(ctx, zone, bedId, shared) {
-    const garden = ctx.engine.gardenOf(ctx.engine.bedOf(bedId));
-    if (garden && garden.id !== ctx.house.id) {
-      return shared ? garden.name + ' · ' + zone.name : garden.name;
-    }
-    if (shared) return zone.name;
-    const matched = ctx.house.crops
-      .filter(c => c.occupants.some(o => o.bedId === bedId))
-      .map(c => c.short);
-    if (matched.length) return matched.join(', ');
-    const occs = F.units(ctx.engine, ctx.house.id, ctx.day).climate.occupants.filter(o => o.bedId === bedId);
-    const names = [...new Set(occs.map(o => ctx.engine.crop(o.cropId)?.name).filter(Boolean))];
-    if (names.length) return names.join(', ');
-    return '';
-  }
-
   function leakWherePage(ctx) {
     const draft = ctx.session.leakDraft || (ctx.session.leakDraft = {
       from: 'new',
@@ -131,33 +119,24 @@
     const rise = draft.row?.signs?.find(sign => sign.kind === 'rise') || null;
     const allBeds = zones.flatMap(z => z.beds || []);
 
-    const eng = ctx.engine;
-    const rows = zones.flatMap(zone => (zone.beds || []).map(bedId => {
-      const shared = allBeds.indexOf(bedId) !== allBeds.lastIndexOf(bedId);
-      const garden = eng.gardenOf(eng.bedOf(bedId));
-      const occs = garden ? F.units(eng, garden.id, ctx.day).climate.occupants.filter(o => o.bedId === bedId) : [];
-      const first = occs[0] && eng.crop(occs[0].cropId);
-      return {
-        id: zone.id + '|' + bedId,
-        zone,
-        bedId,
-        bed: String(eng.bedOf(bedId)?.bed || bedId),
-        name: bedSubLabel(ctx, zone, bedId, false) || 'Open',
-        note: shared ? zone.name : '',
-        tile: first ? P.tile({ varietyId: occs[0].varietyId, cropId: first.id, color: eng.cropColor(first), label: first.name }) : null
-      };
-    }));
+    const rows = zones.flatMap(zone => (zone.beds || []).map(bedId => ({
+      ...bedRow(ctx, bedId),
+      id: zone.id + '|' + bedId,
+      zone,
+      bedId,
+      note: allBeds.indexOf(bedId) !== allBeds.lastIndexOf(bedId) ? zone.name : ''
+    })));
     // A bed two valves water stands once a valve, so the choice says which valve leaks.
     const riseRow = rise && rows.find(row => row.bedId === rise.bedId);
     const marks = () => [
-      riseRow && { id: riseRow.id, part: rise.spot, look: 'blue', words: 'Meter' },
-      draft.spot && { id: draft.zoneId + '|' + draft.bedId, part: draft.spot, look: 'hot', words: 'Leak' }
+      riseRow && { id: riseRow.id, ...(rise.spot ? { parts: [rise.spot] } : { from: 0, to: 1 }), look: 'blue', words: 'Meter' },
+      draft.spot && { id: draft.zoneId + '|' + draft.bedId, parts: [draft.spot], ...draft.at, look: 'hot' }
     ].filter(Boolean);
-    const list = P.beds(rows, SPOT_ORDER.map(spot => [spot, spotOf(spot)]), (id, spot) => {
-      const row = rows.find(x => x.id === id);
-      Object.assign(draft, { zoneId: row.zone.id, bedId: row.bedId, spot });
+    const list = P.beds(rows, SPOT_ORDER.map(spot => [spot, spotOf(spot)]), ([mark]) => {
+      const row = rows.find(x => x.id === mark?.id);
+      Object.assign(draft, { zoneId: row?.zone.id || null, bedId: row?.bedId || null, spot: mark?.parts[0] || null, at: mark && { from: mark.from, to: mark.to } });
       show();
-    }, marks());
+    }, marks(), { one: true });
     const page = ctx.page({
       stage: draft.from === 'leaks' ? 1 : 2,
       fill: true,
@@ -167,11 +146,10 @@
     function show() {
       const row = rows.find(x => x.id === draft.zoneId + '|' + draft.bedId);
       const ready = Boolean(row && draft.spot);
-      list.mark(marks());
       page.say(ready
         ? { word: `${bed(draft.bedId)}, ${low(spotOf(draft.spot))}`, line: [row.name, row.note].filter(Boolean).join(', ') }
         : { word: ASK.lwhere.word, line: riseRow ? ASK.lwhere.rose : ASK.lwhere.line });
-      ctx.key(ready ? 'Next' : 'Press a bed above', !ready);
+      ctx.key(ready ? 'Next' : ASK.where.key, !ready);
     }
     show();
 
@@ -295,27 +273,14 @@
     });
   }
 
-  function rootJobsFor(ctx, q) {
-    const out = [];
-    const seen = new Set();
-    const meters = q.meters?.length ? q.meters : q.meter ? [q.meter] : [];
-    for (const meter of meters) {
-      const res = F.turgorReading('limp', { crop: q.crop, hot: q.hot, meter });
-      if (!res.roots || !meter.bedId || seen.has(meter.bedId)) continue;
-      seen.add(meter.bedId);
-      out.push({
-        bedId: meter.bedId,
-        text: 'Pull one limp plant at the end of ' + bedsLabel(ctx.engine, ctx.house.id, [meter.bedId]) + ' and look at the roots.'
-      });
-    }
-    return out;
+  /** The root check a limp answer gives: the very row the end of the walk keeps, so it is one job however it was added. */
+  function rootJobOf(ctx, q, book) {
+    return J.jobsOf(book, ctx.house.id, ctx.day, { beds: ctx.engine.plan.beds }).find(job => job.key === 'roots:' + q.crop) || null;
   }
 
-  function existingRootTask(bookNow, gardenId, day, job) {
-    return K.tasks(bookNow).find(t =>
-      t.gardenId === gardenId && (!t.done || t.done === day) && t.bedId === job.bedId && t.text === job.text
-    ) || null;
-  }
+  const limpBook = (ctx, q) => (ctx.walk?.turgor?.[q.crop]?.answer === 'limp' ? ctx.book : K.turgor(ctx.book, ctx.house.id, ctx.day, { ...q, answer: 'limp', at: stamp() }));
+
+  const rootTaskOf = (ctx, job) => K.tasks(ctx.book).find(t => t.from?.key === job.key && t.text === job.text && t.gardenId === ctx.house.id && (!t.done || t.done === ctx.day)) || null;
 
   function midShow(ctx) {
     return ctx.house.stop.turgor.map(q => q.crop);
@@ -327,29 +292,17 @@
 
     const saved = ctx.walk?.turgor?.[q.crop];
     let picked = saved?.answer || null;
-    const rootJobs = rootJobsFor(ctx, q);
-
-    const rootKey = !rootJobs.length ? null : P.key('Check the roots', () => {
-      const missing = rootJobs.filter(job => !existingRootTask(ctx.book, ctx.house.id, ctx.day, job));
-      if (picked !== 'limp' || !missing.length) return;
-      ctx.save(() => {
-        let next = ctx.book;
-        const at = stamp();
-        if (ctx.walk?.turgor?.[q.crop]?.answer !== 'limp') {
-          next = K.turgor(next, ctx.house.id, ctx.day, { ...q, answer: 'limp', at });
-        }
-        for (const job of missing) {
-          next = K.task(next, {
-            id: App.uid(),
-            text: job.text,
-            bedId: job.bedId,
-            gardenId: ctx.house.id,
-            date: ctx.day,
-            at
-          });
-        }
-        return next;
-      }, 'Root check added to To do', () => show());
+    const rootJob = rootJobOf(ctx, q, limpBook(ctx, q));
+    const rootKey = !rootJob ? null : P.key('Check the roots', () => {
+      if (picked !== 'limp' || rootTaskOf(ctx, rootJob)) return;
+      ctx.save(() => K.walkTask(limpBook(ctx, q), {
+        ...rootJob,
+        id: J.jobId(ctx.house.id, ctx.day, rootJob.key, rootJob.text),
+        gardenId: ctx.house.id,
+        date: ctx.day,
+        from: { walk: K.keyOf(ctx.house.id, ctx.day), key: rootJob.key },
+        at: stamp()
+      }), 'Root check added to To do', () => show());
     }, { look: 'white', big: true });
     if (rootKey) rootKey.dataset.hook = 'walk-roots-todo';
 
@@ -383,11 +336,10 @@
       const i = codes.indexOf(picked);
       page.say(i < 0 ? { word: ASK.mid.word, line: cap(middayReason(q)) } : { word: ASK.mid.words[i], line: ASK.mid.say[i] });
       if (rootKey) {
-        const open = rootJobs.some(job => !existingRootTask(ctx.book, ctx.house.id, ctx.day, job));
-        const allDone = rootJobs.every(job => existingRootTask(ctx.book, ctx.house.id, ctx.day, job)?.done);
+        const task = rootTaskOf(ctx, rootJob);
         rootKey.hidden = picked !== 'limp';
-        rootKey.textContent = open ? 'Check the roots' : allDone ? 'Roots checked' : 'On To do';
-        rootKey.disabled = !open;
+        rootKey.textContent = !task ? 'Check the roots' : task.done ? 'Roots checked' : 'On To do';
+        rootKey.disabled = Boolean(task);
       }
       ctx.key(picked ? 'Next' : 'Press a word above', !picked);
     }
@@ -414,8 +366,78 @@
     });
   }
 
+  /**
+   * The one meter to check in this house. Its answer sets it aside, and then the farm week stops asking about it, so the question is read once
+   * a walk. A walk opened again later finds its answer in the record, without the two figures.
+   */
+  function soilAsk(ctx) {
+    const { session, house, engine, day } = ctx;
+    if (session.soilAsk === undefined) session.soilAsk = FW.walkAsks(engine, house.id, day, FW.weekOpts(engine, day)).soil;
+    const kept = Object.values(ctx.walk?.soil || {}).find(row => row.bedId && row.spot);
+    // The jobs after a squeeze read the odd meter as the low one: dry soil proves it right, damp soil calls for a reseat. A meter above the others isn't asked about.
+    const live = session.soilAsk?.pctFull < session.soilAsk?.others ? session.soilAsk : null;
+    return kept && !(live && live.bedId === kept.bedId && live.spot === kept.spot) ? { bedId: kept.bedId, spot: kept.spot } : live;
+  }
+
+  function soilShow(ctx) {
+    const ask = soilAsk(ctx);
+    return ask ? [ask.bedId] : [];
+  }
+
+  function soilPage(ctx) {
+    const ask = soilAsk(ctx);
+    if (!ask) return ctx.next();
+    const { codes, words, say } = ASK.soil;
+    const at = { bedId: ask.bedId, spot: ask.spot };
+    const kept = () => ctx.walk?.soil?.['bed:' + at.bedId + '|' + at.spot]?.feel || null;
+    const metersOf = eq => Q.activePlacements(eq).filter(p => p.gardenId === ctx.house.id && p.bedId === at.bedId && p.endAt == null);
+    let picked = codes.includes(kept()) ? kept() : null;
+
+    const reel = h('div.np-walk-reel.np-walk-soil', codes.map((code, i) =>
+      h('img', { src: pictureSrc('pictures/walk-soil-' + code + '.webp'), alt: words[i] + ' soil in a hand. ' + say[i] })));
+    const turn = place => {
+      reel.style.transform = `translateX(${-100 * place}%)`;
+    };
+    const bar = P.scale(ASK.soil.word, codes.map((code, i) => [code, words[i]]), { chosen: picked, tint: 'soil', choose: code => {
+      picked = code;
+      show();
+    }, slide: place => {
+      reel.setAttribute('data-held', '');
+      turn(place);
+    } });
+    // A bed with meters in two places needs the place as well.
+    const alone = new Set(metersOf(ctx.book).map(p => p.spot)).size < 2;
+    const page = ctx.page({ see: reel, bar, ask: ASK.soil.ask(low(bed(at.bedId)), alone ? '' : low(spotOf(at.spot))) });
+    function show() {
+      const i = codes.indexOf(picked);
+      bar.set(picked);
+      reel.removeAttribute('data-held');
+      turn(Math.max(0, i));
+      page.say(i < 0 ? { word: ASK.soil.word, line: ask.others == null ? '' : ASK.soil.line(Math.round(ask.pctFull), Math.round(ask.others)) } : { word: words[i], line: say[i] });
+      ctx.key(picked ? 'Next' : 'Press a word above', !picked);
+    }
+    show();
+
+    ctx.onNext(() => {
+      if (!picked) return;
+      const before = kept();
+      if (before === picked) return ctx.next();
+      ctx.save(() => {
+        let next = ctx.book;
+        const now = stamp();
+        // A meter set aside by today's first answer is judged again when dry becomes damp, or damp dry.
+        if (before && (before === 'dry') !== (picked === 'dry')) {
+          for (const p of metersOf(next)) if (p.spot === at.spot && p.steppedOut?.since === ctx.day) next = Q.reseatProbe(next, p.id, { now }).book;
+        }
+        const meter = ask.others == null ? undefined : { pctFull: ask.pctFull, dryLine: ask.dryLine };
+        return K.soil(next, ctx.house.id, ctx.day, { ...at, feel: picked, meter, at: now });
+      }, 'Soil check saved', () => ctx.next());
+    });
+  }
+
   Walk.register('leaks', { stage: 1, show: leakShow, render: leaksPage });
   Walk.register('lwhere', { stage: 1, render: leakWherePage });
   Walk.register('lkind', { stage: 1, render: leakKindPage });
   Walk.register('mid', { stage: 1, show: midShow, render: midPage });
+  Walk.register('soil', { stage: 1, show: soilShow, render: soilPage });
 })(window);
