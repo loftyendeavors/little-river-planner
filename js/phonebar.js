@@ -46,6 +46,7 @@
   function make(saveMenu) {
     doors = {
       ends: door('Loose ends', Parts.icon('ends'), () => root.LRFPanels.openLoose(doors.ends.el), { hook: 'more-loose' }),
+      count: door('Count seed', Parts.icon('packet'), () => root.LRFSeedCount.open(), { hook: 'more-count' }),
       save: door('Saving and backup', Parts.icon('save'), e => saveMenu(e, doors.save.el), { hook: 'more-save' }),
       scout: door('Scout', $('pmark').querySelector('svg').cloneNode(true), () => root.LRFRiverBar.open(), { hook: 'more-scout' }),
       full: door('Full planner', Parts.icon('full'), () => root.LRFSowView.leavePhone(), { hook: 'full-planner' }),
@@ -54,6 +55,7 @@
     doors.save.el.setAttribute('aria-haspopup', 'true');
     doors.save.el.setAttribute('aria-expanded', 'false');
     doors.save.el.hidden = document.body.classList.contains('practice');   // nothing in a practice copy is saved
+    doors.count.note.textContent = 'Press how full each packet is';
     doors.scout.note.textContent = 'Ask about your farm';
     doors.full.el.id = 'wkFull';
     doors.full.el.title = 'The whole planner. It is made for a computer screen: on a phone the map and the tables do not fit.';
