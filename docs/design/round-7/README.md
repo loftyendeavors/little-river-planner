@@ -1,13 +1,13 @@
 # Round 7: what he asked for and nobody had drawn (December 25, 2026, night)
-Chat: "Planner: The one chat that runs builds and design". Drawings only; nothing is built. The brief the agents had is `WORK.md`. His answers come in review book 5, inside the dashboard (`../dashboard`).
+Chat: "Planner: The one chat that runs builds and design". Drawings only; nothing is built. The brief the agents had is `WORK.md`. **Answered December 26, 2026: `../review-book-5/answers.md`.**
 
 | Page | Folder | Started from | His word |
 |---|---|---|---|
-| Planting on the Map, from a plus or from a typed crop and date | `planting` | the kept Map, `../map-look/round-8` | waits |
-| A bed's card with its drip lines; a garden's own settings | `bed-card` | the kept Map's card and `../crop-card/round-11` | waits |
-| Making a garden, and changing one | `making-a-garden` | `../farm-drawing/round-1`, kept December 23 | waits |
-| The Map for a new grower's farm: three made-up farms, a field of 120 beds folded into rows | `new-grower-map` | the kept Map and its placing rule | waits |
-| Water's small windows, listed: 50, down to 10 cards, six of them to draw | `water-windows` | `js/waterview.js` and three more files | waits |
+| Planting on the Map, from a plus or from a typed crop and date | `planting` | the kept Map, `../map-look/round-8` | **kept** |
+| A bed's card with its drip lines; a garden's own settings | `bed-card` | the kept Map's card and `../crop-card/round-11` | card: **change**; a garden's settings: **kept** |
+| Making a garden, and changing one | `making-a-garden` | `../farm-drawing/round-1`, kept December 23 | **kept** |
+| The Map for a new grower's farm: three made-up farms, a field of 120 beds folded into rows | `new-grower-map` | the kept Map and its placing rule | **kept** |
+| Water's small windows, listed: 50, down to 10 cards, six of them to draw | `water-windows` | `js/waterview.js` and three more files | **kept**, with season goals |
 
 ## For the builder, found while drawing
 - **Planting:** the order of the beds is the drawing's rule, not the planner's: a bed as long as he usually plants that crop, then longer, then shorter, the same plant family last; a bed that just finished a crop before one open all season (asked in the book). Not drawn: typing live, Feet and Rows, the field menus.
