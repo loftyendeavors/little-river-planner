@@ -85,12 +85,14 @@
     cucumber: { key: 'cucumber', name: 'Cucumbers', short: 'Cucumbers', many: 'cucumbers', strip: 'cucumber', tomato: false },
     pepper: { key: 'pepper', name: 'Peppers', short: 'Peppers', many: 'peppers', strip: 'pepper', tomato: false }
   };
+  /** Words to look for only: the figures the planner steers by are in the crop guide. */
+  const TOMATO_SAY = ['Small, pale leaves. Stem under 8 mm.', 'Flowers near the tip. Stem 8 to 9 mm.', 'Leaves open by noon. Stem 10 to 12 mm.', 'Top starting to curl. Stem 13 or 14 mm.', 'Top curled tight. Stem 15 mm or more.'];
   /** Every question's words in one place: the pages show them, and Scout can say them (#1217). */
   const ASK = {
     look: {
       ask: crop => `How do most ${crop.name.toLowerCase()} look?`,
       say: {
-        tomato: ['Small, pale leaves. Stem under 8 mm.', 'Flowers near the tip. Stem 8 to 9 mm.', 'Leaves open by noon. Stem 10 to 12 mm.', 'Top starting to curl. Stem 13 or 14 mm.', 'Top curled tight. Stem 15 mm or more.'],
+        tomato: TOMATO_SAY,
         cherry: ['Thin stem. Small, pale leaves.', 'Stem a little thin. Flowers near the tip.', 'Leaves open by noon. Top not curled.', 'Stem thickening. Top starting to curl.', 'Thick stem. Top curled tight.'],
         cucumber: ['Thin tip. Long gaps between leaves.', 'Tip a little thin. Gaps a little long.', 'Even gaps. Strong tendrils.', 'Tip thickening. Gaps getting short.', 'Thick, bunched tip. Very big leaves.'],
         pepper: ['Small leaves. Small, weak flowers.', 'Leaves a little small. Thin stem.', 'Even leaves. Strong white flowers.', 'Leaves getting big. Stem thickening.', 'Big, dark leaves. Large flowers.']
