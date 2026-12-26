@@ -2050,89 +2050,45 @@
     const d = parts.find(x => x.type === 'day')?.value;
     return { day: y && mo && d ? `${y}-${mo}-${d}` : null, ms };
   }
-  function compareMarkAt(a, b, timeZone) {
-    const da = markDayOf(a && a.at, timeZone);
-    const db = markDayOf(b && b.at, timeZone);
-    if (da.day && db.day && da.day !== db.day) {
-      return da.day > db.day ? 1 : -1;
-    }
-    if (da.day && !db.day) {
-      return 1;
-    }
-    if (!da.day && db.day) {
-      return -1;
-    }
-    if (da.ms !== null && db.ms !== null && da.ms !== db.ms) {
-      return da.ms > db.ms ? 1 : -1;
-    }
-    return 0;
-  }
-  function markEntries(marks) {
-    if (!isObj(marks)) {
-      return [];
-    }
-    const byKey = new Map();
-    const add = (kind, item) => {
-      if (!isObj(item) || !MARK_KINDS.includes(kind)) {
+  /**
+   * A placement's marks as the meter's own code keeps them (js/equipment.js, markEntriesOf): one for each kind and day. Two on a day
+   * are told apart by their time where both have one; else the later in the history stands, and the mark that counts now over both.
+   */
+  function markDays(marks, timeZone) {
+    const out = new Map();
+    const put = (kind, raw) => {
+      if (!isObj(raw) || !MARK_KINDS.includes(kind)) {
         return;
       }
-      const entry = { kind, reading: item.reading, at: item.at };
-      const k = canon(entry);
-      if (byKey.has(k)) {
-        byKey.delete(k);
+      const entry = { kind, reading: raw.reading, at: raw.at };
+      const { day, ms } = markDayOf(raw.at, timeZone);
+      const key = `${day || canon(raw.at)}|${kind}`;
+      const prev = out.get(key);
+      if (!prev || ms === null || prev.ms === null || ms >= prev.ms) {
+        out.set(key, { entry, ms });
       }
-      byKey.set(k, entry);
     };
-    if (Array.isArray(marks.history)) {
-      for (const item of marks.history) {
-        if (isObj(item)) {
-          add(item.kind, item);
-        }
+    if (isObj(marks)) {
+      for (const item of Array.isArray(marks.history) ? marks.history : []) {
+        put(isObj(item) ? item.kind : '', item);
+      }
+      for (const kind of MARK_KINDS) {
+        put(kind, marks[kind]);
       }
     }
-    for (const kind of MARK_KINDS) {
-      if (isObj(marks[kind])) {
-        add(kind, marks[kind]);
-      }
-    }
-    return [...byKey.values()];
+    return out;
   }
-  function joinMarkSlot(ctx, path, kind, hasBase, sMark, mMark, tMark) {
-    if (same(mMark, tMark)) {
-      return tMark;
-    }
-    if (hasBase && same(sMark, mMark)) {
-      return tMark;
-    }
-    if (hasBase && same(sMark, tMark)) {
-      return mMark;
-    }
-    if (mMark == null && tMark != null) {
-      return tMark;
-    }
-    if (tMark == null && mMark != null) {
-      return mMark;
-    }
-    const cmp = compareMarkAt(mMark, tMark, ctx.timeZone);
-    if (cmp > 0) {
-      return mMark;
-    }
-    if (cmp < 0) {
-      return tMark;
-    }
-    said(ctx, { kind: 'same-box', path: path.concat('marks', kind), mine: mMark, theirs: tMark });
-    return tMark;
-  }
-  /** One placement's meter marks (#801 part 2a): full and refill each join by their own day (later counts), and history keeps both devices' entries once each. */
+  /**
+   * One placement's meter marks (#801 part 2a), joined day by day: what one side set, put right or took back is that side's. Two
+   * readings of one kind for one day: the later time, or the cloud's, and this device's is reported. The marks that count now and the
+   * history are then made from the days, so neither can say what the other does not.
+   */
   function joinPlacementMarks(ctx, path, base, m, t) {
     const hasBase = isObj(base);
     const sMarks = hasBase ? base.marks : undefined;
     const mMarks = m.marks;
     const tMarks = t.marks;
-    if (same(mMarks, tMarks)) {
-      return tMarks;
-    }
-    if (hasBase && same(sMarks, mMarks)) {
+    if (same(mMarks, tMarks) || (hasBase && same(sMarks, mMarks))) {
       return tMarks;
     }
     if (hasBase && same(sMarks, tMarks)) {
@@ -2142,136 +2098,39 @@
       said(ctx, { kind: 'same-box', path: path.concat('marks'), mine: mMarks, theirs: tMarks });
       return tMarks;
     }
-    const sObj = isObj(sMarks) ? sMarks : {};
-    const mObj = isObj(mMarks) ? mMarks : {};
-    const tObj = isObj(tMarks) ? tMarks : {};
+    const S = markDays(sMarks, ctx.timeZone);
+    const A = markDays(mMarks, ctx.timeZone);
+    const B = markDays(tMarks, ctx.timeZone);
+    const joined = [];
+    for (const key of new Set([...S.keys(), ...A.keys(), ...B.keys()])) {
+      const was = S.get(key);
+      const mine = A.get(key);
+      const theirs = B.get(key);
+      const unchanged = side => same(was && was.entry, side && side.entry);
+      let stands = theirs;
+      if (unchanged(theirs) || (!theirs && !unchanged(mine))) {
+        stands = mine;
+      } else if (mine && theirs && !unchanged(mine) && !same(mine.entry.reading, theirs.entry.reading)) {
+        if (mine.ms !== null && theirs.ms !== null && mine.ms !== theirs.ms) {
+          stands = mine.ms > theirs.ms ? mine : theirs;
+        } else {
+          const box = side => ({ reading: side.entry.reading, at: side.entry.at });
+          said(ctx, { kind: 'same-box', path: path.concat('marks', mine.entry.kind), mine: box(mine), theirs: box(theirs) });
+        }
+      }
+      if (stands) {
+        joined.push({ key, entry: stands.entry });
+      }
+    }
+    joined.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));   // by day, and full before refill
     const out = {};
-    for (const kind of MARK_KINDS) {
-      const joined = joinMarkSlot(ctx, path, kind, hasBase, sObj[kind], mObj[kind], tObj[kind]);
-      if (joined !== undefined && joined !== null) {
-        out[kind] = joined;
-      }
+    for (const { entry } of joined) {
+      out[entry.kind] = { reading: entry.reading, at: entry.at };
     }
-    const sEntries = hasBase ? markEntries(sMarks) : [];
-    const mEntries = markEntries(mMarks);
-    const tEntries = markEntries(tMarks);
-    const sKeys = new Set(sEntries.map(canon));
-    const mKeys = new Set(mEntries.map(canon));
-    const tKeys = new Set(tEntries.map(canon));
-    const kept = new Map();
-    const put = (entry, side, pos) => {
-      const k = canon(entry);
-      const prev = kept.get(k);
-      if (!prev) {
-        kept.set(k, { entry, side, mPos: side === 'm' ? pos : null, tPos: side === 't' ? pos : null });
-      } else {
-        if (side === 'm' && prev.mPos === null) {
-          prev.mPos = pos;
-        }
-        if (side === 't') {
-          prev.side = 't';
-          if (prev.tPos === null) {
-            prev.tPos = pos;
-          }
-        }
-      }
-    };
-    for (let i = 0; i < mEntries.length; i++) {
-      const e = mEntries[i];
-      if (!sKeys.has(canon(e)) || tKeys.has(canon(e))) {
-        put(e, 'm', i);
-      }
+    if (joined.length > Object.keys(out).length) {
+      out.history = joined.map(x => x.entry);
     }
-    for (let i = 0; i < tEntries.length; i++) {
-      const e = tEntries[i];
-      if (!sKeys.has(canon(e)) || mKeys.has(canon(e))) {
-        put(e, 't', i);
-      }
-    }
-    for (const kind of MARK_KINDS) {
-      if (isObj(out[kind])) {
-        const entry = { kind, reading: out[kind].reading, at: out[kind].at };
-        if (!kept.has(canon(entry))) {
-          put(entry, 't', null);
-        }
-      }
-    }
-    const groupKeyOf = entry => `${entry.kind}|${markDayOf(entry.at, ctx.timeZone).day || ''}`;
-    const seqByGroup = list => {
-      const map = new Map();
-      for (const e of list) {
-        const g = groupKeyOf(e);
-        if (!map.has(g)) {
-          map.set(g, []);
-        }
-        map.get(g).push(canon(e));
-      }
-      return map;
-    };
-    const sGroups = hasBase ? seqByGroup(sEntries) : new Map();
-    const mGroups = seqByGroup(mEntries);
-    const tGroups = seqByGroup(tEntries);
-    const groupPrefer = new Map();
-    for (const item of kept.values()) {
-      const g = groupKeyOf(item.entry);
-      if (groupPrefer.has(g)) {
-        continue;
-      }
-      const sSeq = sGroups.get(g) || [];
-      const mSeq = mGroups.get(g) || [];
-      const tSeq = tGroups.get(g) || [];
-      groupPrefer.set(g, hasBase && same(tSeq, sSeq) && !same(mSeq, sSeq) ? 'm' : 't');
-    }
-    const cmpEntries = (a, b, pinTop) => {
-      const cmp = compareMarkAt(a.entry, b.entry, ctx.timeZone);
-      if (cmp !== 0) {
-        return cmp;
-      }
-      if (a.entry.kind !== b.entry.kind) {
-        return a.entry.kind === 'full' ? -1 : 1;
-      }
-      if (pinTop) {
-        const aTop = isObj(out[a.entry.kind]) && same(out[a.entry.kind], { reading: a.entry.reading, at: a.entry.at });
-        const bTop = isObj(out[b.entry.kind]) && same(out[b.entry.kind], { reading: b.entry.reading, at: b.entry.at });
-        if (aTop !== bTop) {
-          return aTop ? 1 : -1;
-        }
-      }
-      const prefer = groupPrefer.get(groupKeyOf(a.entry)) || 't';
-      const aPri = prefer === 'm' ? a.mPos : a.tPos;
-      const bPri = prefer === 'm' ? b.mPos : b.tPos;
-      const aIn = aPri !== null ? 1 : 0;
-      const bIn = bPri !== null ? 1 : 0;
-      if (aIn !== bIn) {
-        return aIn - bIn;
-      }
-      if (aIn === 1 && aPri !== bPri) {
-        return aPri - bPri;
-      }
-      const aSec = prefer === 'm' ? a.tPos : a.mPos;
-      const bSec = prefer === 'm' ? b.tPos : b.mPos;
-      if (aSec !== null && bSec !== null && aSec !== bSec) {
-        return aSec - bSec;
-      }
-      return canon(a.entry).localeCompare(canon(b.entry));
-    };
-    const items = [...kept.values()].sort((a, b) => cmpEntries(a, b, false));
-    for (const kind of MARK_KINDS) {
-      const ofKind = items.filter(x => x.entry.kind === kind);
-      const latest = ofKind[ofKind.length - 1]?.entry;
-      if (latest && (!isObj(out[kind]) || compareMarkAt(latest, out[kind], ctx.timeZone) > 0)) {
-        out[kind] = { reading: latest.reading, at: latest.at };
-      }
-    }
-    const entries = items.sort((a, b) => cmpEntries(a, b, true)).map(x => x.entry);
-    const matchesTop = e => isObj(out[e.kind]) && same(out[e.kind], { reading: e.reading, at: e.at });
-    if (entries.length && entries.some(e => !matchesTop(e))) {
-      out.history = entries;
-    }
-    if (!Object.keys(out).length) {
-      return null;
-    }
-    return out;
+    return joined.length ? out : null;
   }
   function corePlacement(rec) {
     const out = {};
