@@ -58,8 +58,6 @@
   const MAX_SOLAR_WM2 = 1500;
   const MAX_LIGHT_MOL = 125;
   const LAT_LIMIT_DEG = 66;
-  /** Mid-season Kc for greenhouse vines trained vertically to 1.5–2 m (FAO-56 Ch. 6, Table 12, Footnote 2). */
-  const TRELLISED_VINE_KC_MID = 1.20;
   const LIGHT_SOURCE_INSIDE = 'inside';
   const LIGHT_SOURCE_OUTSIDE_COVER = 'outside-times-cover';
   const EPS = 1e-9;
@@ -441,14 +439,14 @@
     return Object.keys(F.KC).find(k => raw.includes(k)) || null;
   }
 
-  /** Mid-season Kc for a vertically trained greenhouse vine: per-crop trellisedMid from cropguide.js if set, else TRELLISED_VINE_KC_MID (1.20). */
+  /** Mid-season Kc for a crop trained 1.5 to 2 m up, from the crop guide (FAO-56 Table 12, footnote 2); null where the guide gives none. */
   function trellisedKcMidFor(kcKey) {
     const entry = kcKey && G && G.crops && G.crops[kcKey];
     if (!entry) {
       return null;
     }
     const guideMid = entry.water && entry.water.kc && entry.water.kc.value && entry.water.kc.value.trellisedMid;
-    return finite(guideMid) ? guideMid : TRELLISED_VINE_KC_MID;
+    return finite(guideMid) ? guideMid : null;
   }
 
   /** Whether a covered crop is vertically trellised (applies to greenhouse vine crops in cropguide.js). */
@@ -1690,7 +1688,6 @@
     WM2_TO_MJ,
     MJ_TO_MM,
     ALMERIA_PEAK_DAY,
-    TRELLISED_VINE_KC_MID,
     LIGHT_SOURCE_INSIDE,
     LIGHT_SOURCE_OUTSIDE_COVER,
     gallonsFor,
