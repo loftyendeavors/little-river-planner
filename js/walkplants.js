@@ -1,150 +1,27 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* Farm walk · plant pages: look, signs and three stems (#1179). */
+/* Farm walk · plant pages: how a crop looks, the signs that go with it, and three stems on the wheel. */
 (function (root) {
   'use strict';
   const Walk = root.LRFWalkView;
   const UI = root.LRFUI;
+  const P = root.LRFParts;
   const F = root.LRFCore;
   const K = root.LRFWalkLog;
-  if (!Walk || !UI || !F || !K) return;
+  if (!Walk || !UI || !P || !F || !K) return;
 
   const { h, s, num } = UI;
-  const {
-    WORDS,
-    pictureSrc,
-    stamp,
-    weekdayOf,
-    cap,
-    low,
-    rowBtn,
-    stripImage,
-    lookFromWalk,
-    stemFromWalk,
-    lastWalkLook,
-    isStemDue,
-    pickStemTarget,
-    stemHintOf,
-    signsFor
-  } = Walk.kit;
+  const { WORDS, ASK, pictureSrc, plantBox, stamp, weekdayOf, cap, low, paintStrip, glider, stillMotion, lookFromWalk, stemFromWalk, lastWalkLook, isStemDue, pickStemTarget, stemHintOf, signsFor } = Walk.kit;
 
   const FAR = ['2 to 3 in.', 'about 3 in.', '3 to 5 in.', '5 to 6 in.', 'over 6 in.'];
-  const STEM_SIZES = [6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
   const lerp3 = (a, b, c, u) => (u >= 0 ? b + (c - b) * u : b + (b - a) * u);
   const middleOf = list => [...list].sort((a, b) => a - b)[1];
   const sameSet = (a, b) => a.length === b.length && a.every(x => b.includes(x));
-  const reducedMotion = () => Boolean(root.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
 
-  function paintPlant(canvas, svg, meta, u) {
-    canvas._walkU = u;
-    const stage = canvas.parentElement;
-    if (!stage) return;
-    const width = stage.clientWidth;
-    const height = stage.clientHeight;
-    if (!width || !height) return;
-    const dpr = Math.min(3, root.devicePixelRatio || 1);
-    const side = Math.max(height, Math.min(width, height / 0.69));
-    canvas.width = Math.max(1, Math.round(side * dpr));
-    canvas.height = Math.max(1, Math.round(side * dpr));
-    canvas.style.width = side + 'px';
-    canvas.style.height = side + 'px';
-    canvas.style.left = (width - side) / 2 + 'px';
-    canvas.style.top = '0';
-    const im = stripImage(meta.strip);
-    if (!im.complete || !im.naturalWidth) {
-      if (!canvas._walkWait) {
-        canvas._walkWait = true;
-        im.addEventListener('load', () => {
-          canvas._walkWait = false;
-          if (canvas.isConnected) paintPlant(canvas, svg, meta, canvas._walkU);
-        }, { once: true });
-      }
-      return;
-    }
-    const frame = im.naturalHeight;
-    const pos = Math.max(0, Math.min(12, (u + 2) * 3));
-    const idx = Math.min(11, Math.floor(pos));
-    const mix = pos - idx;
-    const ctx = canvas.getContext('2d');
-    ctx.imageSmoothingQuality = 'high';
-    ctx.globalAlpha = 1 - mix;
-    ctx.drawImage(im, idx * frame, 0, frame, frame, 0, 0, canvas.width, canvas.height);
-    if (mix > 0.001) {
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = mix;
-      ctx.drawImage(im, (idx + 1) * frame, 0, frame, frame, 0, 0, canvas.width, canvas.height);
-    }
-    if (!svg) return;
-    if (!meta.tomato) {
-      svg.replaceChildren();
-      return;
-    }
-    const left = (width - side) / 2;
-    const top = side * 2.8 / 19;
-    const bottom = side * (2.8 + lerp3(2.3, 4.4, 7.6, u / 2)) / 19;
-    const center = left + side * 0.5;
-    const x = center + meta.side * (Math.min(side, width) * 0.5 - 34);
-    const midY = (top + bottom) / 2;
-    const label = FAR[Math.round(u) + 2];
-    const pillW = label.length * 6.8 + 20;
-    const cx = Math.max(pillW / 2 + 8, Math.min(width - pillW / 2 - 8, x));
-    svg.replaceChildren(
-      s('g.w-far-lines',
-        s('path.w-far-guide', { d: `M${center} ${top}H${x}M${center} ${bottom}H${x}` }),
-        s('path.w-far-bar', { d: `M${x} ${top}V${bottom}M${x - 4} ${top}h8M${x - 4} ${bottom}h8` })),
-      s('rect.w-far-pill', { x: cx - pillW / 2, y: midY - 13, width: pillW, height: 26, rx: 13 }),
-      s('text.w-far-text', { x: cx, y: midY + 5, 'text-anchor': 'middle' }, label));
-  }
+  /** The room behind a plant, blurred. */
+  const roomPicture = () => h('img.np-walk-cover', { src: pictureSrc('pictures/walk-room.webp'), alt: '' });
 
-  function paintStemOverlay(svg, mm) {
-    const k = mm || 11;
-    const r = k / 25.4 / 2 * 0.98775;
-    const px = x => (x + 0.67) / 1.9 * 900;
-    const left = px(-0.0048 - r);
-    const right = px(-0.0048 + r);
-    const y = 380;
-    const center = (left + right) / 2;
-    const label = mm ? mm + ' mm' : '? mm';
-    const bw = label.length * 25 + 48;
-    const txt = s('text', {
-      x: center,
-      y: y - 104,
-      'text-anchor': 'middle',
-      fill: mm ? '#fff' : '#13241c'
-    }, label);
-    txt.setAttribute('font-size', '48');
-    txt.setAttribute('font-weight', '600');
-    svg.replaceChildren(
-      s('path', {
-        d: `M${left} ${y - 60}V${y + 60}M${right} ${y - 60}V${y + 60}`,
-        stroke: '#13241c',
-        'stroke-width': 5,
-        'stroke-linecap': 'round'
-      }),
-      s('path', {
-        d: `M${left + 8} ${y}H${right - 8}`,
-        stroke: '#fff',
-        'stroke-width': 14,
-        opacity: 0.8
-      }),
-      s('path', {
-        d: `M${left + 8} ${y}H${right - 8}M${left + 30} ${y - 18}L${left + 7} ${y}L${left + 30} ${y + 18}M${right - 30} ${y - 18}L${right - 7} ${y}L${right - 30} ${y + 18}`,
-        fill: 'none',
-        stroke: '#13241c',
-        'stroke-width': 7,
-        'stroke-linecap': 'round',
-        'stroke-linejoin': 'round'
-      }),
-      s('rect', {
-        x: center - bw / 2,
-        y: y - 160,
-        width: bw,
-        height: 78,
-        rx: 39,
-        fill: mm ? '#13241c' : '#fff',
-        stroke: '#13241c',
-        'stroke-width': 4
-      }),
-      txt);
+  function layPlant(canvas, box) {
+    canvas.style.cssText = `width:${box.side}px;height:${box.side}px;left:${box.left}px;top:${box.top}px`;
   }
 
   function findCrop(ctx, cropKey) {
@@ -160,123 +37,84 @@
     const isFull = crop.key === 'tomato';
     const stemDue = isFull ? isStemDue(ctx.book, ctx.house.id, ctx.day) : false;
 
-    let u = savedRead.look ?? 0;
-    let z = u;
+    let z = savedRead.look ?? 0;
     let set = savedRead.look != null;
-    let run = 0;
+    let box = null;
 
-    const canvas = h('canvas', { role: 'img', 'aria-label': crop.name });
-    const stageSvg = s('svg', { 'aria-hidden': 'true' });
-    const stage = h('div.w-stage.w-plant', canvas, stageSvg);
-    const wordEl = h('b');
-    const lastEl = h('em');
-    const descEl = h('p');
-    const sayEl = h('div.w-say', { 'aria-live': 'polite' }, wordEl, lastEl, descEl);
-    const wordBtns = WORDS.map((label, i) => {
-      const value = i - 2;
-      return h('button', {
-        type: 'button',
-        dataset: { word: String(value) },
-        'aria-pressed': 'false',
-        onclick: () => choose(value)
-      }, label);
-    });
-    const answersEl = h('div.w-an.w-n5', ...wordBtns);
-
-    ctx.page({
-      stage: 0,
-      crop: crop.key,
-      title: crop.name,
-      note: 'How do most of them look?' + (crop.where ? ' ' + cap(crop.where) + '.' : ''),
-      body: [stage, sayEl, answersEl],
-      key: ''
-    });
-
-    function show() {
-      for (const btn of wordBtns) {
-        btn.setAttribute('aria-pressed', String(set && Number(btn.dataset.word) === z));
-      }
-      wordEl.textContent = WORDS[z + 2];
-      wordEl.className = set ? 'w-c' + Math.abs(z) : '';
-      descEl.textContent = crop.say[z + 2];
-      lastEl.textContent = set && lastWalk
-        ? 'Last ' + weekdayOf(lastWalk.date) + ': ' + WORDS[lastWalk.look + 2]
-        : '';
-      ctx.key(set ? 'Next' : 'Looks balanced');
+    const canvas = h('canvas.np-walk-plant', { role: 'img', 'aria-label': crop.name });
+    const lines = s('svg', { class: 'np-walk-gap', 'aria-hidden': 'true' });
+    const far = h('span.np-walk-tag', { 'aria-hidden': 'true' });
+    // How far the first open flower stands below the tip, on tomatoes: it moves with the plant.
+    function mark(place) {
+      if (!crop.tomato) return;
+      const u = place / 3 - 2;
+      const top = box.top + box.side * 2.8 / 19 + 4;
+      const end = box.top + box.side * (2.8 + lerp3(2.3, 4.4, 7.6, u / 2)) / 19 - 8;
+      const x = box.left + box.side / 2 - 11;
+      const d = `M${x} ${top}V${end}M${x - 6} ${top}h12M${x - 6} ${end}h12`;
+      lines.replaceChildren(s('path', { d }), s('path', { d }));
+      far.textContent = FAR[Math.max(0, Math.min(4, Math.round(u) + 2))];
+      far.style.right = `calc(100% - ${x - 16}px)`;
+      far.style.top = (top + end) / 2 - 16 + 'px';
     }
+    const plant = glider((z + 2) * 3, place => {
+      if (!box || !canvas.isConnected) return;
+      paintStrip(canvas, crop.strip, place, box.side);
+      mark(place);
+    });
+    const bar = P.scale(crop.name, WORDS.map((word, i) => [i - 2, word]), { chosen: z, tint: 'growth', choose, slide: u => {
+      plant.set(u * 3);
+      tell(Math.round(u) - 2);
+    } });
+    const page = ctx.page({ stage: 0, crop: crop.key, see: [roomPicture(), canvas, crop.tomato ? [lines, far] : null], bar });
 
-    function glide(to) {
-      const from = u;
-      const token = ++run;
-      const started = performance.now();
-      const duration = reducedMotion() ? 1 : 240;
-      const step = now => {
-        if (token !== run || !canvas.isConnected) return;
-        const q = Math.min(1, (now - started) / duration);
-        u = from + (to - from) * (1 - (1 - q) ** 3);
-        paintPlant(canvas, stageSvg, crop, q === 1 ? to : u);
-        if (q < 1) requestAnimationFrame(step);
-      };
-      requestAnimationFrame(step);
+    const tell = look => page.say({ word: WORDS[look + 2], line: ASK.look.say[crop.key][look + 2] });
+    function show() {
+      bar.set(z);
+      tell(z);
+      page.say({
+        ask: set && lastWalk ? `Last ${weekdayOf(lastWalk.date)}: ${low(WORDS[lastWalk.look + 2])}` : ASK.look.ask(crop)
+      });
+      ctx.key(set ? 'Next' : 'Looks balanced');
     }
 
     function choose(val) {
       z = Math.max(-2, Math.min(2, Math.round(val)));
       set = true;
       show();
-      glide(z);
+      plant.to((z + 2) * 3);
     }
 
     // The picture slides under a thumb from where it is: a finger landing on it moves nothing.
-    let x0 = null;
-    let u0 = 0;
-    stage.onpointerdown = e => {
-      if (e.button && e.button !== 0) return;
-      x0 = e.clientX;
-      u0 = u;
-      run++;
-      try {
-        stage.setPointerCapture?.(e.pointerId);
-      } catch (_) {
-        // Synthetic pointer events may have no active pointer to capture.
-      }
+    let from = null;
+    let began = 0;
+    page.see.onpointerdown = e => {
+      if (e.button) return;
+      from = e.clientX;
+      began = plant.at;
+      plant.stop();
+      page.see.setPointerCapture(e.pointerId);
     };
-    stage.onpointermove = e => {
-      if (x0 == null) return;
-      u = Math.max(-2, Math.min(2, u0 + (e.clientX - x0) / 72));
-      paintPlant(canvas, stageSvg, crop, u);
+    page.see.onpointermove = e => {
+      if (from != null) plant.set(Math.max(0, Math.min(12, began + (e.clientX - from) / 24)));
     };
     const endDrag = e => {
-      if (x0 == null) return;
-      const far = Math.abs(e.clientX - x0) > 12;
-      x0 = null;
-      if (far) choose(Math.round(u));
-      else glide(z);
+      if (from == null) return;
+      const moved = Math.abs(e.clientX - from) > 12;
+      from = null;
+      if (moved && e.type === 'pointerup') choose(plant.at / 3 - 2);
+      else plant.to((z + 2) * 3);
     };
-    stage.onpointerup = endDrag;
-    stage.onpointercancel = endDrag;
+    page.see.onpointerup = endDrag;
+    page.see.onpointercancel = endDrag;
+    ctx.onCleanup(() => plant.stop());
 
-    if (typeof ResizeObserver === 'function') {
-      const ro = new ResizeObserver(() => {
-        if (canvas.isConnected) {
-          requestAnimationFrame(() => {
-            if (canvas.isConnected) paintPlant(canvas, stageSvg, crop, u);
-          });
-        }
-      });
-      ro.observe(stage);
-      ctx.onCleanup(() => {
-        run++;
-        ro.disconnect();
-      });
-    } else {
-      ctx.onCleanup(() => {
-        run++;
-      });
-    }
-
-    paintPlant(canvas, stageSvg, crop, u);
     show();
+    page.fit(() => {
+      box = plantBox(page.room());
+      layPlant(canvas, box);
+      plant.set((z + 2) * 3);
+    });
 
     ctx.onNext(() => {
       const headScale = set ? z : 0;
@@ -294,14 +132,6 @@
         const rowSigns = Array.isArray(row.signs) ? row.signs : [];
         return sameSet(rowSigns, keepSigns);
       });
-
-      if (isFull && changed) {
-        ctx.session.noStem = false;
-        if (headScale === 0 && !stemDue) {
-          ctx.session.mm = [0, 0, 0];
-          ctx.session.mmFill = false;
-        }
-      }
 
       if (allOccsSame && !hasStemToClear) {
         return ctx.next();
@@ -354,31 +184,23 @@
     const initial = savedRead.signs.filter(id => validIds.has(id));
     const got = [...initial];
 
-    const rows = available.map(item => {
-      const btn = rowBtn({
-        pic: 'pictures/look-sign-' + item.id + '.webp',
-        title: item.label,
-        pressed: got.includes(item.id),
-        attrs: { dataset: { sign: item.id } },
-        onclick: () => {
-          const idx = got.indexOf(item.id);
-          if (idx < 0) got.push(item.id);
-          else got.splice(idx, 1);
-          btn.setAttribute('aria-pressed', String(idx < 0));
-          ctx.key(got.length ? 'Next' : 'None of these');
-        }
-      });
-      return btn;
-    });
-
-    ctx.page({
-      stage: 0,
-      crop: crop.key,
-      title: 'Any of these on them?',
-      note: crop.short + ', ' + low(WORDS[z + 2]) + '. Press each one you see.',
-      body: h('div.w-rows', ...rows),
-      key: got.length ? 'Next' : 'None of these'
-    });
+    let seen = Math.max(0, available.findIndex(item => got.includes(item.id)));
+    const reel = h('div.np-walk-reel', available.map(item => h('img', { src: pictureSrc('pictures/look-sign-' + item.id + '.webp'), alt: item.label })));
+    const bar = P.scale('Signs', available.map(item => [item.id, item.label]), { chosen: got, many: true, choose: id => {
+      const idx = got.indexOf(id);
+      if (idx < 0) got.push(id);
+      else got.splice(idx, 1);
+      seen = available.findIndex(item => item.id === id);
+      show();
+    } });
+    const page = ctx.page({ stage: 0, crop: crop.key, see: reel, bar, ask: ASK.signs.ask(crop) });
+    function show() {
+      bar.set(got);
+      reel.style.transform = `translateX(${-100 * seen}%)`;
+      page.say({ word: available[seen].label, line: available[seen].say });
+      ctx.key(got.length ? 'Next' : 'None of these');
+    }
+    show();
 
     ctx.onNext(() => {
       const existingPlants = ctx.walk?.plants || {};
@@ -407,118 +229,311 @@
   }
 
   function stemShow(ctx, crop) {
-    if (crop.key !== 'tomato') return [];
+    if (crop.key !== 'tomato') return false;
     const read = lookFromWalk(ctx.walk, crop.occupants);
-    const z = read.look || 0;
-    const due = isStemDue(ctx.book, ctx.house.id, ctx.day);
-    if (!z && !due) return [];
-    const target = pickStemTarget(ctx.engine, ctx.book, ctx.house.id, ctx.day, crop.occupants);
-    if (!target) return [];
-    return ctx.session.noStem ? [0] : [0, 1, 2];
+    if (!read.look && !isStemDue(ctx.book, ctx.house.id, ctx.day)) return false;
+    return Boolean(pickStemTarget(ctx.engine, ctx.book, ctx.house.id, ctx.day, crop.occupants));
   }
 
-  function stemPage(ctx, idx) {
-    const i = Number(idx);
-    const crop = findCrop(ctx, 'tomato');
-    if (!crop) return ctx.next();
-    const target = pickStemTarget(ctx.engine, ctx.book, ctx.house.id, ctx.day, crop.occupants);
+  // ── the wheel of stems ── each size is drawn at its own width, 6.04 px a millimeter; the one in the middle is sharp and its size stands under it
+  const LEAST = 6;
+  const MOST = 16;
+  const PX_MM = 6.04;
+  const PICTURE = [988, 1672];
+  /** In each picture, how wide the stem is and where its middle stands. */
+  const STEMS = { 6: [88, 483.5], 7: [103, 487], 8: [118, 482.5], 9: [133, 486.2], 10: [148, 500.5], 11: [163, 491], 12: [178, 484.2], 13: [193, 483], 14: [208, 502.5], 15: [223, 504], 16: [238, 482.5] };
+  const SIZES = Object.keys(STEMS).map(Number);
+  const EDGES = [7.5, 9.5, 12.5, 14.5];
+  const wordOf = mm => (mm < 8 ? 0 : mm < 10 ? 1 : mm <= 12 ? 2 : mm < 15 ? 3 : 4);
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const onWheel = mm => clamp(Math.round(mm), LEAST, MOST);
+  const smooth = v => {
+    const q = clamp(v, 0, 1);
+    return q * q * (3 - 2 * q);
+  };
+
+  function stemPicture(mm) {
+    const [wide, middle] = STEMS[mm];
+    const q = mm * PX_MM / wide;
+    const style = { left: -middle * q + 'px', width: PICTURE[0] * q + 'px' };
+    const soft = h('img', { src: pictureSrc(`pictures/walk-stem-${mm}-soft.webp`), alt: '', draggable: false, style });
+    const sharp = h('img', { src: pictureSrc(`pictures/walk-stem-${mm}.webp`), alt: '', draggable: false, style });
+    return { el: h('div.np-stem', { 'aria-hidden': 'true' }, soft, sharp), soft, sharp, mm };
+  }
+
+  function stemPage(ctx, cropKey) {
+    const crop = findCrop(ctx, cropKey);
+    const target = crop && pickStemTarget(ctx.engine, ctx.book, ctx.house.id, ctx.day, crop.occupants);
     if (!target) return ctx.next();
-    const hint = stemHintOf(ctx.engine, target, crop.allOccs);
     const keptMm = stemFromWalk(ctx.walk, crop.occupants, target.plantingId);
-    const keptText = keptMm != null ? num(keptMm, 1) + ' mm' : '';
-    const skipLabel = keptText ? 'Keep ' + keptText : 'Skip the stems';
+    const last = K.walks(ctx.book, ctx.house.id).filter(w => w.date < ctx.day).map(w => [w.date, stemFromWalk(w, crop.occupants, target.plantingId)]).filter(([, mm]) => mm != null).at(-1);
 
-    const img = h('img', { alt: 'A tomato stem, close up' });
-    const stageSvg = s('svg', { viewBox: '0 0 900 675', preserveAspectRatio: 'xMidYMid slice', 'aria-hidden': 'true' });
-    const stage = h('div.w-stage', img, stageSvg);
-    const capText = keptText
-      ? 'Saved middle: ' + keptText + '. The dots show each size, cut across.'
-      : 'The dots show each size, cut across.';
-    const capEl = h('p.w-cap', h('span', capText));
-    const sizeBtns = STEM_SIZES.map(v => h('button', {
-      type: 'button',
-      dataset: { mm: String(v) },
-      'aria-label': v + ' mm',
-      'aria-pressed': 'false',
-      onclick: () => pickSize(v)
-    }, String(v), h('i', { style: { '--mm': String(v) }, 'aria-hidden': 'true' })));
-    const gridEl = h('div.w-an.w-n5.w-mm', ...sizeBtns);
+    const sizes = [0, 0, 0];
+    let plant = 0;
+    let all = false;       // the three are measured, and the middle one is shown
+    let touched = false;
+    let typing = false;
+    let typed = 0;         // a caliper reading that is no size on the wheel, such as 11.4
+    let x = onWheel(keptMm || 11);
+    let near = 0;          // 0 on the wheel, 1 with the three plants side by side
+    let shape = null;
+    let run = 0;
+    const now = () => typed || onWheel(x);
 
-    ctx.page({
-      stage: 0,
-      crop: 'tomato',
-      title: 'Stem, plant ' + (i + 1) + ' of 3',
-      note: hint,
-      body: [stage, capEl, gridEl],
-      key: ''
+    const stems = SIZES.map(stemPicture);
+    const figures = SIZES.map(mm => {
+      const b = h('b', String(mm)), unit = h('small', 'mm');
+      return { mm, b, unit, el: h('div.np-stem-mm', { 'aria-hidden': 'true' }, b, unit) };
     });
+    const words = WORDS.map(word => h('div.np-stem-word', { 'aria-hidden': 'true' }, word));
+    const trio = h('div');
+    let three = [];
+    const fade = h('div.np-stem-fade');
+    const wheel = h('div.np-wheel', { role: 'slider', tabIndex: 0, 'aria-label': 'Stem size', 'aria-valuemin': String(LEAST), 'aria-valuemax': String(MOST) },
+      stems.map(x => x.el), trio, fade, figures.map(x => x.el), words);
 
-    function show() {
-      const mm = ctx.session.mm[i];
-      const k = mm || 11;
-      img.src = pictureSrc('pictures/stem-' + k + '.webp');
-      paintStemOverlay(stageSvg, mm);
-      for (const btn of sizeBtns) {
-        btn.setAttribute('aria-pressed', String(Number(btn.dataset.mm) === mm));
+    const plants = P.scale('Plants', [0, 1, 2].map(j => [j, h('span', `Plant ${j + 1}`, h('b'))]), { choose: toPlant });
+    const rows = h('div.np-walk-facts');
+    const left = h('div.np-walk-left');
+    const page = ctx.page({ stage: 0, crop: 'tomato', see: wheel, bar: [h('div.np-stem-room'), plants, rows], left, word: 'Stem size' });
+    page.el.dataset.wheel = '';
+
+    // ── where things stand ──
+    const size = () => {
+      const { w, h: tall, foot, phone } = page.room();
+      const wide = !phone && w >= 1000;
+      const base = wide ? tall - 132 : phone ? foot - 10 : tall - 160;
+      const gap = wide ? (w - 148) / 10 : Math.max(20.5 * PX_MM, Math.min(w * 0.335, 200));
+      // The stems are 675 px tall as drawn; a taller page draws them larger, so they still run off its top.
+      const larger = Math.max(1, (base + 24) / 675);
+      shape = { w, wide, base, gap, larger, middle: w / 2, top: Math.max(wide ? -64 : -52, base - 675 * larger), number: wide ? base + 20 : base + 46, word: wide ? base + 76 : base + 114 };
+      const deep = wide ? 130 : 112;
+      fade.style.top = base - deep + 'px';
+      fade.style.setProperty('--np-solid', deep + 'px');
+      wheel.toggleAttribute('data-wide', wide);
+      for (const f of figures) f.width = f.b.offsetWidth;
+      paint();
+    };
+    const at = mm => (shape.wide ? shape.middle + (mm - 11) * shape.gap : shape.middle + (mm - x) * shape.gap);
+    const cell = j => 16 + (shape.w - 32) * (j + 0.5) / 3;
+    const lit = away => smooth(1 - Math.abs(away) * 1.25);
+    function paint() {
+      if (!shape) return;
+      const { w, wide, middle, top } = shape;
+      for (const st of stems) {
+        const l = lit(st.mm - x), left = at(st.mm);
+        st.el.style.transform = `translate(${left}px, ${top}px) scale(${shape.larger})`;
+        st.sharp.style.opacity = l;
+        st.soft.style.opacity = 1 - l * l;
+        st.el.style.zIndex = l > 0.5 ? 2 : 1;
+        st.el.style.opacity = wide || !near ? 1 : (three.some(t => t.mm === st.mm) ? 0 : 1) * (1 - near);
+        st.el.style.visibility = left < -190 || left > w + 190 ? 'hidden' : 'visible';
       }
-      ctx.key(mm ? 'Next' : skipLabel, false);
+      three.forEach((st, j) => {
+        const l = lit(st.mm - x) * (1 - near) + (j === st.lead ? near : 0);
+        st.el.style.transform = `translate(${at(st.mm) * (1 - near) + cell(j) * near}px, ${top}px) scale(${shape.larger})`;
+        st.sharp.style.opacity = l;
+        st.soft.style.opacity = 1 - l * l;
+        st.el.style.zIndex = l > 0.5 ? 2 : 1;
+      });
+      for (const f of figures) {
+        const l = lit(f.mm - x), left = at(f.mm) - l * 19, scale = wide ? 0.4167 + 0.5833 * l : 0.4688 + 0.5312 * l;
+        f.el.style.transform = `translate(${left}px, ${shape.number}px) scale(${scale})`;
+        f.el.style.opacity = (0.6 + 0.4 * l) * (wide ? 1 : 1 - near * (1 - l));
+        f.unit.style.opacity = smooth((l - 0.45) / 0.55);
+        f.unit.style.left = 80 + f.width / 2 + 8 + 'px';
+        f.el.style.visibility = left < -18 || left > w + 18 ? 'hidden' : 'visible';
+      }
+      const own = typed ? wordOf(typed) : -1;
+      words.forEach((el, i) => {
+        const a = i ? smooth((x - EDGES[i - 1]) / 0.16) : 1, b = i < 4 ? 1 - smooth((x - EDGES[i] + 0.16) / 0.16) : 1;
+        el.style.opacity = own < 0 ? a * b : Number(own === i);
+        el.style.transform = `translate(${wide ? at(clamp(x, LEAST, MOST)) : middle}px, ${shape.word}px)`;
+      });
+      wheel.setAttribute('aria-valuenow', String(onWheel(x)));
+      wheel.setAttribute('aria-valuetext', `${now()} millimeters, ${WORDS[wordOf(now())]}`);
     }
 
-    function pickSize(v) {
-      if (ctx.session.mm[i] === v) {
-        ctx.session.mm[i] = 0;
-      } else {
-        ctx.session.mm[i] = v;
-        ctx.session.noStem = false;
+    // ── the figures and keys under it ──
+    function show() {
+      const chosen = all ? sizes.indexOf(middleOf(sizes)) : plant;
+      plants.set(chosen);
+      plants.querySelectorAll('b').forEach((b, j) => {
+        b.textContent = sizes[j] && (all || j !== plant) ? String(sizes[j]) : '';
+      });
+      page.say({ ask: all ? ASK.stem.all : cap(stemHintOf(ctx.engine, target, crop.allOccs)) });
+      const mm = all ? middleOf(sizes) : 0;
+      rows.replaceChildren(...(mm ? [last && ['Last time', num(last[1], 1) + ' mm'], ['Counts toward', mm < 8 ? 'More leaf' : mm > 12 ? 'More fruit' : 'No change']].filter(Boolean).map(([a, b]) => h('p', h('span', a), h('b', b))) : []));
+      if (typing) {
+        const input = h('input', { type: 'text', inputMode: 'decimal', autocomplete: 'off', 'aria-label': 'Millimeters', onkeydown: e => {
+          if (e.key === 'Enter') useTyped();
+        } });
+        left.replaceChildren(h('label.np-walk-field', input, h('small', 'mm')));
+        input.focus();
+        return ctx.key('Use it');
       }
+      left.replaceChildren(...(all ? [] : [P.key(ctx.onPhone() ? 'Type it' : 'Type a caliper reading', () => {
+        typing = true;
+        show();
+      }, { look: 'white', big: true })]));
+      const rest = sizes.some((v, j) => j !== plant && !v);
+      ctx.key(all ? 'Next' : !touched && !sizes.some(Boolean) ? (keptMm != null ? `Keep ${num(keptMm, 1)} mm` : 'Skip the stems') : rest ? 'Next plant' : 'Done');
+    }
+    function useTyped() {
+      const mm = Math.round(parseFloat(left.querySelector('input').value.replace(',', '.')) * 10) / 10;
+      typing = false;
+      if (mm >= 4 && mm <= 20) go(mm);
       show();
     }
-
-    function afterStems(fromSkip) {
-      const list = ctx.pages();
-      let lastStem = -1;
-      for (let j = 0; j < list.length; j++) {
-        if (list[j].name === 'stem') lastStem = j;
+    function name(mm) {
+      typed = Number.isInteger(mm) && mm >= LEAST && mm <= MOST ? 0 : mm;
+      for (const f of figures) {
+        f.b.textContent = typed && f.mm === onWheel(mm) ? String(mm) : String(f.mm);
+        f.width = f.b.offsetWidth;
       }
-      const nextPage = lastStem >= 0 ? list[lastStem + 1] : null;
-      const opts = fromSkip && i > 0 ? { from: 'stem:0' } : undefined;
-      if (nextPage) ctx.go(nextPage, opts);
-      else ctx.go(null);
+    }
+    /** Turns the wheel to a size: a spring that keeps the finger's speed and never passes the size it lands on. */
+    function glide(to, speed = 0, time = 0.42) {
+      const me = ++run, end = all && !shape.wide ? 1 : 0;
+      const off = x - to, spread = near - end;
+      const w = clamp(Math.max(6.6 / time, off ? -speed / off : 0), 0, 34);
+      const push = (off && -speed / off > w ? -w * off : speed) + w * off;
+      let began = 0;
+      const rest = () => {
+        x = to;
+        near = end;
+        if (!near) side();
+        paint();
+      };
+      if (stillMotion()) return rest();
+      requestAnimationFrame(function step(t) {
+        if (me !== run || !wheel.isConnected) return;
+        if (!began) began = t - 1000 / 60;
+        const sec = (t - began) / 1000, e = Math.exp(-w * sec);
+        x = to + (off + push * sec) * e;
+        near = end + spread * (1 + w * sec) * e;
+        if (Math.abs(x - to) < 0.002 && Math.abs(near - end) < 0.002) return rest();
+        paint();
+        requestAnimationFrame(step);
+      });
+    }
+    function go(mm, time) {
+      touched = true;
+      name(mm);
+      glide(onWheel(mm), 0, time);
+    }
+    /** The three plants beside each other, once all are measured. */
+    function side() {
+      const lead = sizes.indexOf(middleOf(sizes));
+      three = all && !shape.wide ? sizes.map(mm => ({ ...stemPicture(onWheel(mm)), lead })) : [];
+      trio.replaceChildren(...three.map(st => st.el));
+    }
+    function toPlant(j) {
+      if (typing) typing = false;
+      if (!all) {
+        if (j === plant) return show();
+        if (touched || sizes[plant]) sizes[plant] = now();
+      }
+      all = false;
+      plant = j;
+      show();
+      if (sizes[j]) go(sizes[j], 0.5);
+      else glide(onWheel(x));
+    }
+    function nextPlant() {
+      sizes[plant] = now();
+      const open = [1, 2].map(d => (plant + d) % 3).find(j => !sizes[j]);
+      if (open != null) {
+        plant = open;
+        return show();
+      }
+      all = true;
+      side();
+      show();
+      go(middleOf(sizes), 0.6);
     }
 
-    function skipStems() {
-      ctx.session.noStem = true;
-      ctx.session.mm = [0, 0, 0];
-      ctx.session.mmFill = false;
-      afterStems(true);
-    }
+    let held = null;
+    wheel.onpointerdown = e => {
+      if (held || e.button) return;
+      if (typing) {
+        typing = false;
+        show();
+      }
+      run++;
+      held = { id: e.pointerId, from: e.clientX, x, moved: false, trail: [[e.timeStamp, e.clientX]] };
+      wheel.setPointerCapture(e.pointerId);
+    };
+    wheel.onpointermove = e => {
+      if (!held || e.pointerId !== held.id) return;
+      const far = e.clientX - held.from;
+      if (!held.moved) {
+        if (Math.abs(far) < 5) return;
+        held.moved = touched = true;
+        held.from += Math.sign(far) * 5;
+        if (typed) name(onWheel(x));
+        if (all) {
+          plant = sizes.indexOf(middleOf(sizes));
+          all = false;
+          near = 0;
+          side();
+        }
+        show();
+      }
+      held.trail.push([e.timeStamp, e.clientX]);
+      while (held.trail.length > 2 && e.timeStamp - held.trail[0][0] > 80) held.trail.shift();
+      const to = held.x + (e.clientX - held.from) / shape.gap * (shape.wide ? 1 : -1), give = v => 0.5 * v / (1 + 0.7 * v);
+      x = to < LEAST ? LEAST - give(LEAST - to) : to > MOST ? MOST + give(to - MOST) : to;
+      paint();
+    };
+    const drop = e => {
+      if (!held || e.pointerId !== held.id) return;
+      const was = held;
+      held = null;
+      if (!was.moved) {
+        if (e.type !== 'pointerup') return glide(onWheel(x), 0, 0.3);
+        const px = e.clientX - wheel.getBoundingClientRect().left;
+        if (all) return toPlant(shape.wide ? sizes.indexOf(middleOf(sizes)) : clamp(Math.floor((px - 16) / (shape.w - 32) * 3), 0, 2));
+        go(onWheel(shape.wide ? 11 + (px - shape.middle) / shape.gap : x + (px - shape.middle) / shape.gap), 0.38);
+        return show();
+      }
+      const a = was.trail[0], b = was.trail.at(-1), ms = b[0] - a[0];
+      const speed = ms > 8 && e.timeStamp - b[0] < 60 && x >= LEAST && x <= MOST ? clamp((b[1] - a[1]) / ms * 1000 / shape.gap * (shape.wide ? 1 : -1), -30, 30) : 0;
+      const to = onWheel(x + speed * 0.2);
+      glide(to, speed, clamp(0.36 + 0.05 * Math.abs(to - x), 0.36, 0.62));
+    };
+    wheel.onpointerup = drop;
+    wheel.onpointercancel = drop;
+    wheel.onkeydown = e => {
+      const by = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
+      if (!by || all) return;
+      e.preventDefault();
+      go(clamp(onWheel(x) + by, LEAST, MOST), 0.3);
+      show();
+    };
+    ctx.onCleanup(() => {
+      run++;
+    });
 
+    if (keptMm != null) name(keptMm);
     show();
+    page.fit(size);
 
     ctx.onNext(() => {
-      const mm = ctx.session.mm[i];
-      if (!mm) return skipStems();
-      if (i < 2 && !ctx.session.mmFill) {
-        return ctx.go('stem:' + (i + 1));
+      if (typing) return useTyped();
+      if (!all) {
+        if (!touched && !sizes.some(Boolean)) return ctx.next();
+        return nextPlant();
       }
-      const missing = ctx.session.mm.findIndex(v => !v);
-      if (missing >= 0) {
-        ctx.session.mmFill = true;
-        return ctx.go('stem:' + missing);
-      }
-      ctx.session.mmFill = false;
-      const middle = middleOf(ctx.session.mm);
-      const savedTargetMm = ctx.walk?.plants?.[target.plantingId + '|2']?.headMm;
-      if (savedTargetMm === middle) {
-        return afterStems(false);
-      }
+      const middle = middleOf(sizes);
+      if (ctx.walk?.plants?.[target.plantingId + '|2']?.headMm === middle) return ctx.next();
       ctx.save(() => K.plant(ctx.book, ctx.house.id, ctx.day, {
         plantingId: target.plantingId,
         varietyId: target.varietyId,
         plant: 2,
         headMm: middle,
         at: stamp()
-      }), 'Stem saved', () => afterStems(false));
+      }), 'Stem saved', () => ctx.next());
     });
   }
 
