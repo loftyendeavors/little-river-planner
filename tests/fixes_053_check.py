@@ -13,7 +13,7 @@ import functools, http.server, json, os, re, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pages import bar, save_menu
+from pages import bar, farm_page
 SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 backup = sys.argv[3] if len(sys.argv) > 3 else None
@@ -37,8 +37,6 @@ PRE = ("const A = LRFApp, S = A.state, $ = id => document.getElementById(id), en
        "const drawn = el => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';"
        "const box = el => { if (!el || !el.getClientRects().length) return null; const r = el.getBoundingClientRect(); return { left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), bottom: Math.round(r.bottom), w: Math.round(r.width), h: Math.round(r.height) }; };"
        "const saved = () => ({ key: A.contentKey(), undo: S.undo.length });"
-       # the build's number, in the foot of the Save menu
-       "const foot = () => { const c = $('buildChip'); return { chip: box(c), words: c ? c.textContent : '', inMenu: !!c && !!c.closest('#dataMenu'), button: !!c && c.tagName === 'BUTTON', said: c ? c.getAttribute('aria-label') : '', note: txt('buildNote') }; };"
        # the sheet "What changed", as it is read: its parts found by their hooks (tests/README.md, "Hooks"), so that a change of look leaves this alone
        "const hook = (name, within) => (within || document).querySelector(`[data-hook=\"${name}\"]`), hooks = (name, within) => [...(within || document).querySelectorAll(`[data-hook=\"${name}\"]`)];"
        "const sheet = () => { const d = $('changesDlg'); if (!d || !d.open) return null; const r = d.getBoundingClientRect(), l = $('changesList'), done = $('changesDone');"
@@ -80,14 +78,13 @@ with sync_playwright() as pw:
     js("A.setView('timeline'); A.select(null);"); wait(700)
     key0 = js("return A.contentKey()")
 
-    # ══ the build in view ══ (in the foot of the Save menu since the bar has six words, #1302)
+    # ══ the build in view ══
     size(WIDTH)
     page.click("#dataBtn"); wait(300)
-    seen = js("return foot()"); inside = js("const m = $('dataMenu').getBoundingClientRect(), c = $('buildChip').getBoundingClientRect(); return m.bottom <= innerHeight && c.bottom <= m.bottom && c.height >= 24;")
-    check("the Save menu's last line says the build that is running, by the label the page's own script carries: a button named for what it opens, with the plan's facts beside it",
-          bool(seen["chip"]) and seen["words"] == f"Preview {LABEL}" and seen["inMenu"] and seen["button"] and seen["said"] == f"Preview {LABEL}: what changed" and seen["note"].startswith(f"Preview {LABEL} · ") and inside, [seen, inside])
-    shot("build-in-menu")
-    page.keyboard.press("Escape"); wait(200)
+    seen = js("const c = $('buildChip'); return { box: box(c), words: c.innerText, button: c.tagName === 'BUTTON' };")
+    check("the farm's page says the build that is running, by the label the page's own script carries, on a key that opens what is new",
+          bool(seen["box"]) and seen["button"] and f"Preview {LABEL}" in seen["words"], seen)
+    shot("build-on-farm-page")
     check("and the bar itself stays on one line", bar(page)["whole"] and bar(page)["high"] <= 60, bar(page))
 
     # ══ what changed ══
@@ -97,20 +94,20 @@ with sync_playwright() as pw:
     opened = press_build() and js("return sheet()")
     labels = [b["label"] for b in (opened or {}).get("builds", [])]
     order = [tuple(int(x) for x in l.split(".")) for l in labels if re.fullmatch(r"\d+(\.\d+)+", l or "")]
-    check("a press opens “What changed”: a title, one sentence, and every build latest first, this build's own first and said to be this build",
-          bool(opened) and opened["title"] == "What changed" and 20 < len(opened["lead"]) < 120 and len(labels) >= 7 and len(order) == len(labels) and order == sorted(order, reverse=True) and len(set(order)) == len(order)
+    check("a press opens “What’s new”: a title, one sentence, and every build latest first, this build's own first and said to be this build",
+          bool(opened) and opened["title"] == "What’s new" and 20 < len(opened["lead"]) < 120 and len(labels) >= 7 and len(order) == len(labels) and order == sorted(order, reverse=True) and len(set(order)) == len(order)
           and labels[0] == LABEL and opened["builds"][0]["when"].endswith("this build") and sum(b["when"].endswith("this build") for b in opened["builds"]) == 1 and all(b["head"] == f"Preview {b['label']}" for b in opened["builds"]), opened)
     check("each build has one line on what it did, at most three things to try, and the day it was merged", bool(opened) and all(5 < len(b["did"]) <= 260 and 0 <= b["steps"] <= 3 and re.match(r"[A-Z][a-z]{2} \d{1,2}", b["when"]) for b in opened["builds"]), opened)
     check("it is a sheet that changes nothing: “Done” is its one dark button and it has no × as well; it fits the window, and its list scrolls between the title and the foot", bool(opened) and opened["dark"] == ["Done"] and opened["close"] == 0 and opened["inside"] and opened["scrolls"] and opened["foot"] and opened["newer"] is None, opened)
     shot("what-changed")
     first_time = bool(opened) and all(b["fresh"] for b in opened["builds"])
     press("#changesDone", 400)
-    done = js("return { open: !!$('changesDlg'), focus: document.activeElement === $('dataBtn'), ...saved() }")
+    done = js("return { open: !!$('changesDlg'), focus: document.activeElement === $('buildChip'), ...saved() }")
     again = press_build() and js("return sheet()")
     page.keyboard.press("Escape"); wait(400)
     esc = js("return { open: !!$('changesDlg'), ...saved() }")
     check("the first time in a browser every build is marked “New”; opened again, none is", first_time and bool(again) and len(again["builds"]) == len(labels) and not any(b["fresh"] for b in again["builds"]), [opened, again])
-    check("“Done” closes it and gives the Save menu's button the focus back; Escape closes it too; the plan is as it was, with nothing to undo", not done["open"] and done["focus"] and not esc["open"] and esc["key"] == key0 and esc["undo"] == 0, [done, esc])
+    check("“Done” closes it and gives the focus back to the key that opened it; Escape closes it too; the plan is as it was, with nothing to undo", not done["open"] and done["focus"] and not esc["open"] and esc["key"] == key0 and esc["undo"] == 0, [done, esc])
     # a build newer than the one this browser has opened the list for is marked, and no other
     older = labels[1] if len(labels) > 1 else ""
     js("try { localStorage.setItem('lrf.changes.seen', arg); } catch (e) {}", older)
@@ -118,22 +115,23 @@ with sync_playwright() as pw:
     shut()
     check("where the list was last opened on the build before, this build alone is marked “New”", bool(part) and [b["label"] for b in part["builds"] if b["fresh"]] == [LABEL], part)
     # a newer build fetched and waiting for a reload: said on the chip, and in the sheet with the one press
-    before_dot = js("const c = $('buildChip'); return { newer: c.dataset.newer || '', dot: getComputedStyle(c, '::after').content }")
+    said = lambda: js("return { words: $('buildChip').innerText, dot: getComputedStyle($('dataBtn'), '::before').content }")
+    quiet = said()
     js("LRFChanges.ready()"); wait(200)
-    dot = js("const c = $('buildChip'), a = getComputedStyle(c, '::after'); return { newer: c.dataset.newer || '', dot: a.content, w: parseFloat(a.width), bg: a.backgroundColor, title: c.title }")
+    waiting = said()
     told = press_build() and js("return sheet()")
     shot("what-changed-newer")
     shut()
-    check("when a newer build is ready the chip carries a dot and says so, and the sheet says it with “Reload”, a plain button: “Done” is still the one dark one",
-          before_dot["newer"] == "" and before_dot["dot"] in ("none", "normal") and dot["newer"] == "1" and dot["dot"] not in ("none", "normal") and dot["w"] >= 5 and "newer build is ready" in dot["title"]
-          and bool(told) and bool(told["newer"]) and "newer build" in told["newer"]["text"] and told["newer"]["press"] == [["Reload", False]] and told["dark"] == ["Done"], [before_dot, dot, told])
-    js("const c = $('buildChip'); delete c.dataset.newer;")
+    check("when a newer build is ready the farm's name carries a dot, its page says so, and the sheet says it with “Reload”, a plain button: “Done” is still the one dark one",
+          quiet["dot"] in ("none", "normal") and "newer" not in quiet["words"] and waiting["dot"] not in ("none", "normal") and "newer" in waiting["words"]
+          and bool(told) and bool(told["newer"]) and "newer build" in told["newer"]["text"] and told["newer"]["press"] == [["Reload", False]] and told["dark"] == ["Done"], [quiet, waiting, told])
+    js("for (const id of ['dataBtn', 'buildChip']) delete $(id).dataset.newer;")
     size(390, 800); wait(500)
-    save_menu(page); wait(300)
-    phone = js("const t = document.querySelector('header.np-bar'); return { phone: document.body.classList.contains('phone'), chip: drawn($('buildChip')), high: Math.round(t.getBoundingClientRect().height), side: t.scrollWidth > t.clientWidth + 1, note: txt('buildNote') }")
-    page.keyboard.press("Escape")
+    farm_page(page); wait(300)
+    phone = js("return { phone: document.body.classList.contains('phone'), key: drawn($('buildChip')), words: $('buildChip').innerText, side: $('farmView').scrollWidth > $('farmView').clientWidth }")
     size(WIDTH); wait(500)
-    check("on a phone the Save menu opens from More, and its last line says the build there too", phone["phone"] and phone["chip"] and phone["high"] <= 60 and not phone["side"] and phone["note"].startswith(f"Preview {LABEL} · "), phone)
+    check("on a phone the farm's page opens from More, fits the screen and says the build there too", phone["phone"] and phone["key"] and not phone["side"] and f"Preview {LABEL}" in phone["words"], phone)
+    js("A.setView('map')")
 
     # ══ several varieties in a bed: a tick leaves the list where it was ══
     # the subject: a planting that offers "Several varieties…" and whose crop has more varieties than the list shows at once

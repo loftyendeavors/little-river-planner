@@ -57,7 +57,7 @@ with sync_playwright() as pw:
     def shot(name): page.screenshot(path=str(shots / f"{name}-{WIDTH}.png"))
     key0 = js("return A.contentKey()")
     order0 = js("return { p: S.plan.plantings.map(p => p.id).join(','), b: S.plan.beds.map(b => b.id).join(','), g: S.plan.gardens.map(g => g.id).join(',') }")
-    start = js("return { n: S.plan.plantings.length, undo: S.undo.length, marked: F.build(eng).personal, label: txt('buildNote') }")
+    start = js("return { n: S.plan.plantings.length, undo: S.undo.length, marked: F.build(eng).personal, label: LRFChanges.running() }")
     check("a plan is open, nothing is marked for personal use and there is nothing to undo; the build says its own label", start["n"] > 300 and start["undo"] == 0 and start["marked"] == 0 and (os.environ.get("LRF_LABEL") or "(LRF_LABEL is not set)") in start["label"], start)
 
     # ── subjects ──

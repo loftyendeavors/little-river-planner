@@ -368,7 +368,7 @@ try:
         page.locator('dialog[open] [data-hook=wf-setup-tape]').click()
         page.locator('[data-hook=wf-kit-tape]').select_option('other')
         for label, value in [('Name', 'Own tape'), ('Emitter spacing (in)', '8'), ('Rated flow (gpm per 100 ft)', '0.5'), ('Rated at (psi)', '8'), ('Emitter exponent', '0.5'), ('Lowest pressure (psi)', '4'), ('Highest pressure (psi)', '12')]:
-            page.get_by_label(label, exact=True).fill(value)
+            page.locator('dialog[open]').get_by_label(label, exact=True).fill(value)
         page.locator('dialog[open] [data-hook=wf-submit]').click()
         page.wait_for_timeout(100)
         chosen = page.locator('[data-hook=wf-kit-tape]')

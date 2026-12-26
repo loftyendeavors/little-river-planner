@@ -757,7 +757,7 @@
     if (!isSample() || state.unreadable) return refuse('A plan is already in this browser. Download a backup of it before starting another.');
     if (elsewhere()) return refuse(elsewhere());
     // a device set up for Cloud sync has a plan to fetch: an empty plan is not started over that. Where the cloud holds none, there is nothing to fetch and the new plan is the first sent
-    if (save.cloudMayHoldPlan()) return refuse('This device is connected to Cloud sync. Get the plan from the cloud, or disconnect under Backup before starting a new one.');
+    if (save.cloudMayHoldPlan()) return refuse('This device is connected to Cloud sync. Get the plan from the cloud, or disconnect under Devices and sync before starting a new one.');
     const start = startPlanCheck(input);
     if (!start.ok) return refuse(start.why);
     const file = new File([JSON.stringify(IO.blank(Lib, start))], 'a new plan', { type: 'application/json' });
@@ -780,7 +780,7 @@
     if (elsewhere()) return refuse(elsewhere());
     if (isSample()) return startPlan(input);
     if (state.unreadable) return refuse('The plan stored in this browser could not be opened. The choices are at the top of the page.');
-    if (save.syncConfigured()) return refuse('Disconnect Cloud sync under Backup first, so the old plan is not joined back in. Connect again afterwards and keep the new plan.');
+    if (save.syncConfigured()) return refuse('Disconnect Cloud sync first, under Devices and sync on the farm’s page, so the old plan is not joined back in. Connect again afterwards and keep the new plan.');
     const start = startPlanCheck(input);
     if (!start.ok) return refuse(start.why);
     const kept = await save.snapshot(`Before starting over (${start.farm}, ${start.year})`, { plan: state.plan, quiet: true });
@@ -788,7 +788,7 @@
     const file = new File([JSON.stringify(IO.blank(Lib, start))], 'a new plan', { type: 'application/json' });
     if (!(await save.importBackup(file, { quiet: true, fresh: true, asked: true, entry: 'new plan', why: `Before starting over (${start.farm}, ${start.year})` }))) return false;
     try { await shared.store.saveNow(state.plan); } catch (_) { /* the save line says so */ }
-    toast(`${start.farm}, ${start.year}: a new plan is started. The plan before is under Snapshots.`, { label: 'Snapshots', run: () => root.LRFBackupUI && root.LRFBackupUI.openSnaps() });
+    toast(`${start.farm}, ${start.year}: a new plan is started. The plan before is under Earlier versions.`, { label: 'Earlier versions', run: () => root.LRFBackupUI && root.LRFBackupUI.openSnaps() });
     return true;
   }
 
