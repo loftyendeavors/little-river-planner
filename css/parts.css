@@ -192,6 +192,11 @@
 .full-here > .np-bar .np-back { display: flex; font-weight: 600; }
 /* and nothing in it is saved, so nothing is said of saving, on a phone either */
 .practice .np-said { display: none; }
+/* the dot that keeps the screen from dozing (js/awake.js): nobody sees it. On a phone it lies on the white bar at the foot */
+.np-awake { position: fixed; right: 1px; bottom: 2px; z-index: 200; width: 2px; height: 2px; background: var(--np-sage); pointer-events: none; }
+.phone > .np-awake { background: #fff; }
+@media print { .np-bar, .np-foot, .np-line, .np-more, .np-awake { display: none !important; } }
+
 /* ── the Map (js/mappage.js) ── its beds wear the greens above, in the shades a body of light needs; js/mapdraw.js reads them here by name */
 .np-map {
   --np-map-young: #e2f2e3; --np-map-young-foot: #dbeedc; --np-map-young-row: #b5d9bc; --np-map-young-deep: #7fab8c;   /* just planted: light, foot, rows, the deepest a row may be */
