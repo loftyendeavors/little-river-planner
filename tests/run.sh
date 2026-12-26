@@ -113,6 +113,7 @@ for part in ${@:-build node app1 app2 app3 app4 app5 app6 app7 app8 app9 site1 s
       ; WIDTH=390 sh $T/b.sh field-jobs delay-fit controller \
       ; sh $T/b.sh \
       snapshot-first \
+      awake \
       crew-sheet \
       ;;
     app8) sh $T/b.sh \
