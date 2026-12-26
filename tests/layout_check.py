@@ -373,9 +373,7 @@ with sync_playwright() as pw:
         ctx_h, pg_h = open_page(pw_w, pw_h)
         pg_h.wait_for_function("() => !!LRFApp.state.plan.seedInventory || LRFApp.state.inventoryRead === 'ready'", timeout=20000)
         # Flow 1: tick a Field task (raises two-button toast), then immediately open Record harvest…
-        pg_h.locator('#tkTabs [data-half="field"]').click()
-        pg_h.wait_for_timeout(200)
-        pg_h.locator('.tk-list[data-half="field"] [data-hook="tasks-tick"]').first.click()
+        pg_h.locator('#tkRows [data-kind="plant"] [data-hook="tasks-tick"]').first.click()
         pg_h.wait_for_timeout(250)
         had_tick_toast = pg_h.evaluate("(() => { const t = document.getElementById('toast'); return !!t && t.classList.contains('show'); })()")
         pg_h.locator('[data-hook="task-pick"]').click()

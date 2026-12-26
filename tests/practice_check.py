@@ -169,10 +169,13 @@ def run(p, width, mic, tone):
     ev("LRFApp.setView('sow')")
     sheet = ev("""() => { const d = document.createElement('dialog'); d.className = 'dialog'; document.body.append(d); d.showModal();
       const said = getComputedStyle(d, '::before').content; d.close(); d.remove(); return said; }""")
-    page.locator("#pmark").click()
+    if phone:
+        page.click('#phoneBar [data-place="more"]'); page.click('[data-hook="more-scout"]')
+    else: page.locator("#pmark").click()
     card = page.locator("#pcard").bounding_box()
     scout = says() or ev("getComputedStyle(document.getElementById('pname'), '::after').content").find("Practice") >= 0
     page.locator("#pclose").click()
+    ev("LRFApp.setView('sow')")
     page.emulate_media(media="print")
     paper = ev("getComputedStyle(document.body, '::before').content")
     page.emulate_media(media="screen")
@@ -194,7 +197,7 @@ def run(p, width, mic, tone):
     done = ev("LRFScoutGuide.day().jobs")
     check(name("Scout asks in her own voice, hears him, and records the day in the copy"), done == 0 and ev(work) != start and len(asked) >= 3 and ("WS", SERVICE.replace("https", "wss") + "/hear") in sent,
           [done, asked[-4:], sorted(set(sent))])
-    page.locator("#undoBtn").click()
+    ev("LRFApp.undo()")
     check(name("undo works in the copy"), ev("LRFScoutGuide.day().jobs") > 0)
 
     # ── the rest of the planner, and what tries to get out ──
