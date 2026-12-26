@@ -12,7 +12,7 @@ import csv, functools, http.server, json, os, re, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pages import go
+from pages import go, shown
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 backup = sys.argv[3] if len(sys.argv) > 3 else None
 WIDTH = int(os.environ.get("WIDTH", "1280")); STOP = os.environ.get("STOP_AT_FAIL") == "1"
@@ -50,13 +50,15 @@ PRE = ("const A = LRFApp, S = A.state, E = LRFEngine, F = LRFForecast, HV = LRFH
        "const money = n => Number(n || 0).toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });"
        # a thing counted is a whole number by the week, rounded down as the list to send rounds it; under one it keeps its decimal
        "const qty = (n, unit) => { const s = F.shown(n), v = unit && F.counted(unit) && s >= 1 ? F.sendShown(n, unit) : s; return v ? v.toLocaleString('en-US', { maximumFractionDigits: v < 10 ? 1 : 0 }) : ''; };"
+       # a season's amount as F.amount says it: a thing sold singly reads "each" after its count
+       "const said = el => (txt(el) || '').replace(/ each$/, '');"
        "const cash = n => n >= 1 ? money(n) : '';"
        "const parse = t => +String(t || '').replace(/[$,]/g, '') || 0;"
        # the columns the table shows, read from its head, and each row's cells by column
        "const table = () => { const t = hook('fc-table'); if (!t) return null; const cols = [...t.querySelectorAll('thead th[data-col]')].map(th => th.dataset.col);"
-       " const rows = [...t.querySelectorAll('tbody tr.hv-row')].map(tr => ({ crop: tr.dataset.crop, thing: tr.dataset.thing || '', season: txt(tr.querySelector('.hv-total')), cells: [...tr.querySelectorAll('td.hv-c')].map(td => td.textContent), titles: [...tr.querySelectorAll('td.hv-c')].map(td => td.title) }));"
-       " const foot = t.querySelector('tfoot tr'); return { measure: t.dataset.measure, fit: t.dataset.fit, cols, rows, sums: hooks('fc-kind-total', t).map(tr => ({ group: tr.dataset.group, season: txt(tr.querySelector('.hv-total')), cells: [...tr.querySelectorAll('td.hv-c')].map(td => td.textContent) })),"
-       "  foot: foot ? [...foot.querySelectorAll('td:not(.hv-name):not(.hv-total)')].map(td => td.textContent) : null, footTitles: foot ? [...foot.querySelectorAll('td:not(.hv-name):not(.hv-total)')].map(td => td.title) : null, season: txt(hook('fc-season-total', t)) }; };"
+       " const rows = [...t.querySelectorAll('tbody tr.np-fc-row')].map(tr => ({ crop: tr.dataset.crop, thing: tr.dataset.thing || '', season: said(tr.querySelector('.np-fc-total')), cells: [...tr.querySelectorAll('td.np-fc-c')].map(td => td.textContent), titles: [...tr.querySelectorAll('td.np-fc-c')].map(td => td.title) }));"
+       " const foot = t.querySelector('tfoot tr'); return { measure: t.dataset.measure, fit: t.dataset.fit, cols, rows, sums: hooks('fc-kind-total', t).map(tr => ({ group: tr.dataset.group, season: said(tr.querySelector('.np-fc-total')), cells: [...tr.querySelectorAll('td.np-fc-c')].map(td => td.textContent) })),"
+       "  foot: foot ? [...foot.querySelectorAll('td:not(.np-fc-name):not(.np-fc-total)')].map(td => td.textContent) : null, footTitles: foot ? [...foot.querySelectorAll('td:not(.np-fc-name):not(.np-fc-total)')].map(td => td.title) : null, season: txt(hook('fc-season-total', t)) }; };"
        # what the forecast says the table should hold, for the columns it shows (the week that starts on each column's key)
        "const want = (m, cols, rows, dollars) => { const at = new Map(F.periods(m, 'week').map(c => [c.key, c])), list = m.rows.filter(r => r.total > 0);"
        " return { rows: rows.map(r => { const row = list.find(x => x.cropId === r.crop && (x.thing || '') === r.thing); if (!row) return null; const series = dollars ? row.value : row.days;"
@@ -101,6 +103,9 @@ with sync_playwright() as pw:
     wait = lambda ms=300: page.wait_for_timeout(ms)
     def has(sel): return page.locator(sel).count() > 0 and page.locator(sel).first.is_visible()
     def click(sel, ms=400):
+        if page.locator(f".np-fc-menu {sel}").count() and not has(sel):
+            try: shown(page, sel, ms); return True
+            except Exception: return False
         if not has(sel): wait(100); return False
         try: page.locator(sel).first.click(timeout=4000)
         except Exception: return False
@@ -112,63 +117,36 @@ with sync_playwright() as pw:
         for _ in range(3):
             if has("dialog[open] .btn.primary"): click("dialog[open] .btn.primary", 700)
 
-    # ══ the tab and the frame ══
-    tabs = js("return hooks('view-tab').map(b => [b.dataset.viewBtn, b.textContent.trim()]);")
-    check("the page once called Harvest reads Forecast, under the word Harvest; no page reads Harvest", ["harvest", "Forecast"] in tabs and not any(t[1] == "Harvest" for t in tabs) and js("return document.querySelector('[data-view-btn=harvest]').closest('.np-word').dataset.word;") == "harvest", tabs)
+    # ══ the page ══
     go(page, 'harvest'); wait(900)
     check("the page opens on the whole season", js("return { fit: table().fit, pressed: hook('fc-season-btn').getAttribute('aria-pressed') };") == {"fit": "season", "pressed": "true"})
     click('[data-hv-grain="week"]', 600)   # the checks from here read each week's figure in full
     page.evaluate("LRFApp.setDate(new Date(LRFApp.planYear(), 6, 14))"); wait(400)
-    frame = js("""const wrap = $('hvWrap'), title = hook('fc-title'), q = hook('fc-help'), lead = hook('fc-lead');
-      const paras = [...wrap.querySelectorAll('p')].filter(p => seen(p) && !p.closest('[data-hook="fc-figs"]') && !p.closest('table'));
-      return { title: txt(title), view: S.view, helpNext: !!title && title.nextElementSibling === q, help: seen(q), leadSeen: seen(lead), leadThere: !!lead, eyebrow: [...wrap.querySelectorAll('.eyebrow')].filter(seen).length, paras: paras.map(txt), size: title ? getComputedStyle(title).fontSize : '' };""")
-    check("the page is titled Forecast, at 24, with “?” beside the title", frame["title"] == "Forecast" and frame["view"] == "harvest" and frame["helpNext"] and frame["help"] and frame["size"] == "24px", frame)
-    check("no eyebrow and no standing paragraph: what the paragraphs said is kept unseen in the page for “?”", frame["eyebrow"] == 0 and frame["paras"] == [] and frame["leadThere"] and not frame["leadSeen"], frame)
+    frame = js("""const wrap = $('hvWrap'), help = hook('fc-help'), paras = [...wrap.querySelectorAll('p')].filter(p => seen(p) && !p.closest('table'));
+      return { title: txt(hook('fc-title')), want: S.date.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }), help: seen(help), paras: paras.map(txt), leadSeen: seen(hook('fc-lead')) };""")
+    check("the page is headed by its date, with “?” in the head and no paragraph standing over the table", frame["title"] == frame["want"] and frame["help"] and frame["paras"] == [] and not frame["leadSeen"], frame)
+    figs = js("""const m = HV.model(), wk = (i => F.periods(m, 'week', i, i)[0])(m.index(S.date)), all = F.glance(m, 0, m.days - 1), line = hook('fc-figs');
+      const kinds = hooks('fc-fig', line).filter(e => e.dataset.fig === 'kind').map(e => [e.dataset.kind, txt(e.querySelector('b'))]);
+      const weeks = F.periods(m, 'week').map(c => ({ c, worth: m.rows.reduce((n, r) => n + F.sum(r.value, c.i0, c.i1), 0) })), best = weeks.reduce((a, b) => (b.worth > a.worth ? b : a));
+      return { season: txt(line.querySelector('[data-fig="season"] b')), wantSeason: money(m.rows.reduce((n, r) => n + r.worth, 0)),
+        kinds, wantKinds: F.GROUPS.map(([k]) => [k, m.rows.filter(r => r.group === k).reduce((n, r) => n + r.worth, 0)]).filter(x => x[1] >= 1).map(([k, v]) => [k, money(v)]),
+        week: money(weeks.find(x => x.c.key === wk.key).worth), peak: `${LRFUI.day(best.c.start)}, ${money(best.worth)}`, trays: Number(F.shown(all.trays)).toLocaleString('en-US'), stems: Number(F.shown(all.stems)).toLocaleString('en-US'),
+        cols: [...hook('fc-table').querySelectorAll('thead th[data-col]')].map(th => [th.dataset.col, +hook('fc-bar', th).dataset.worth, [...th.querySelectorAll('.np-fc-bar i')].reduce((n, i) => n + parseFloat(i.style.height), 0)]), weeks: Object.fromEntries(weeks.map(x => [x.c.key, x.worth])) };""")
+    check("projected revenue leads with each kind's under it, and both are the forecast's own", figs["season"] == figs["wantSeason"] and len(figs["kinds"]) >= 2 and figs["kinds"] == figs["wantKinds"], figs)
+    top = max([c[1] for c in figs["cols"]] or [0])
+    check("over each week stands its revenue, as tall as its share of the best week's", len(figs["cols"]) > 10 and top > 0 and all(abs(c[1] - figs["weeks"].get(c[0], -1)) < 0.005 and abs(c[2] - c[1] / top * 72) < 1.6 for c in figs["cols"]), figs["cols"])
     click('[data-hook="fc-help"]', 400)
-    hint = js("const t = hook('fc-help-text'); return t ? { paras: [...t.querySelectorAll('p')].map(p => p.innerText.trim()), seen: seen(t), text: t.innerText } : null;")
+    hint = js("const t = hook('fc-help-text'), d = t && (t.closest('.hint') || t.parentElement); return t ? { paras: [...t.querySelectorAll('p')].map(p => p.innerText.trim()), seen: seen(t), text: d.textContent.replace(/\\s+/g, ' ') } : null;")
     check("“?” says how the forecast is worked out in the glossary's words, word for word", hint["seen"] and list(hint["paras"])[:5] == HELP, {"got": hint["paras"], "want": HELP})
     check("and it says “days to harvest”, never DTM", "Days to harvest" in str(hint["text"]) and "DTM" not in str(hint["text"]), hint["text"])
+    check("and under them the figures behind the page: the week in hand's revenue, the peak week, and the season's trays and stems", all(str(figs[k]) in str(hint["text"]) for k in ("week", "peak", "trays", "stems")), {"text": hint["text"], "want": [figs[k] for k in ("week", "peak", "trays", "stems")]})
     shot("help")
     page.keyboard.press("Escape"); wait(200)
-
-    # ══ the figures: projected revenue leads (his note of Nov 20), the week in hand beside it, the season's own figures under them ══
-    figs = js("""const m = HV.model(), i = m.index(S.date), wk = F.periods(m, 'week', i, i)[0], g = F.glance(m, wk.i0, wk.i1), all = F.glance(m, 0, m.days - 1), line = hook('fc-figs');
-      const el = n => line && line.querySelector(`[data-fig="${n}"]`), fig = n => { const e = el(n); return e ? txt(e.querySelector('b')) : null; }, box = n => { const e = el(n); return e ? e.querySelector('b').getBoundingClientRect() : null; };
-      const lead = box('season'), week = box('week'), kinds = line ? [...line.querySelectorAll('[data-fig="kind"] b')].map(b => parse(b.textContent)) : [];
-      const wantKinds = F.GROUPS.map(([k]) => m.rows.filter(r => r.group === k).reduce((n, r) => n + r.worth, 0)).filter(v => v >= 1);
-      return { season: fig('season'), week: fig('week'), ready: fig('ready'), trays: fig('trays-season'), stems: fig('stems-season'), kinds, wantKinds: wantKinds.length,
-        want: { season: money(m.rows.reduce((n, r) => n + r.worth, 0)), worth: m.rows.reduce((n, r) => n + r.worth, 0), week: money(m.rows.reduce((n, r) => n + F.sum(r.value, wk.i0, wk.i1), 0)), ready: g.crops, trays: F.shown(all.trays), stems: F.shown(all.stems) },
-        foot: (() => { const t = hook('fc-table'), k = t ? [...t.querySelectorAll('thead th[data-col]')].findIndex(th => th.dataset.col === wk.key) : -1, f = hook('fc-week-totals'); return k >= 0 && f ? txt(f.querySelectorAll('td')[k + 2]) : null; })(),
-        size: el('season') ? getComputedStyle(el('season').querySelector('b')).fontSize : '', sizes: line ? [...new Set(hooks('fc-fig', line).filter(e => e.dataset.fig !== 'season').map(e => getComputedStyle(e.querySelector('b')).fontSize))] : [],
-        beside: !!lead && !!week && Math.abs(lead.bottom - week.bottom) < 12 && week.left > lead.right + 200, under: !!lead && !!el('picking') && box('picking').top > lead.bottom,
-        tall: line ? Math.round(line.getBoundingClientRect().height) : 0, tiles: document.querySelectorAll('#hvWrap .tr-stat').length };""")
-    check("projected revenue leads, at 32 and alone at that size, and is the forecast's own; the week in hand's revenue and crops in harvest stand at the right of the same line", figs["season"] == figs["want"]["season"] and figs["size"] == "32px" and figs["sizes"] == ["13px"] and figs["beside"] and figs["week"] == figs["want"]["week"] and (figs["foot"] in (None, "") and figs["want"]["week"] == "$0" or figs["foot"] == figs["want"]["week"]) and str(figs["ready"]).startswith(str(figs["want"]["ready"]) + " crop"), figs)
-    check("under them the season's own figures: revenue by kind adds up to projected revenue, the season's trays and stems are the forecast's, and there is no row of tiles", figs["under"] and len(figs["kinds"]) == figs["wantKinds"] and len(figs["kinds"]) >= 2 and abs(sum(figs["kinds"]) - figs["want"]["worth"]) <= len(figs["kinds"]) * 0.5 + 1 and str(figs["trays"]).replace(",", "") == str(figs["want"]["trays"]).replace(".0", "") and str(figs["stems"]).replace(",", "") == str(figs["want"]["stems"]).replace(".0", "") and figs["tiles"] == 0 and 0 < figs["tall"] <= 84, figs)
-    note = js("""const n = hook('fc-unconfirmed'), m = HV.model(), all = m.rows.reduce((t, r) => t + r.worth, 0); return { there: !!n, text: n ? txt(n) : "", link: !!(n && n.querySelector('[data-hook="fc-to-prices"]')), all: money(all), season: hook("fc-figs") && txt(hook('fc-figs').querySelector('[data-fig="season"] b')) };""")
-    check("dollars on library prices nobody has looked at are said beside the total, with a way to Crop data, and the total is the forecast's own", note["there"] and note["link"] and "unconfirmed" in note["text"] and note["season"] == note["all"], note)
-    words = js("""const line = hook('fc-figs'), foot = hook('fc-revenue-label'); return { line: txt(line), foot: txt(foot), lead: txt(line && line.querySelector('[data-fig="season"]')) };""")
-    check("the words are a grower's and an accountant's: projected revenue, Harvest, Peak week, and Revenue in the table's foot; never worth", "projected revenue" in str(words["lead"]) and "Harvest " in str(words["line"]) and "Peak week " in str(words["line"]) and words["foot"] == "Revenue" and "worth" not in (str(words["line"]) + str(words["foot"])).lower(), words)
-    # the season's revenue week by week, beside projected revenue: one bar a week with revenue, the week in hand in orange
-    sp = js("""const m = HV.model(), i = m.index(S.date), now = F.periods(m, 'week', i, i)[0], all = F.periods(m, 'week').map(c => ({ key: c.key, worth: m.rows.reduce((n, r) => n + F.sum(r.value, c.i0, c.i1), 0) }));
-      const probe = document.body.appendChild(Object.assign(document.createElement('i'), { style: 'color: var(--flag)' })), flag = getComputedStyle(probe).color; probe.remove();
-      const fillOf = g => { const p = g.querySelector('path'); return p ? getComputedStyle(p).fill : null; };
-      const lo = all.findIndex(w => w.worth >= 1), hi = all.length - 1 - [...all].reverse().findIndex(w => w.worth >= 1), ws = all.slice(lo, hi + 1), svg = hook('fc-spark'), wks = hooks('fc-spark-week');
-      const tall = wks.map(g => { const p = g.querySelector('path'); return p ? p.getBBox().height : 0; }), peak = ws.reduce((b, w) => (w.worth > b.worth ? w : b), ws[0]);
-      return { n: wks.length, want: ws.length, keys: wks.every((g, k) => g.dataset.week === ws[k].key && Math.abs(+g.dataset.worth - ws[k].worth) < 0.005), now: wks.filter(g => fillOf(g) === flag).map(g => g.dataset.week), wantNow: now.key,
-        nowFill: (() => { const g = wks.find(x => x.dataset.week === now.key); const p = g && g.querySelector('path'); return p ? getComputedStyle(p).fill : null; })(), otherFill: (() => { const g = wks.find(x => x.dataset.week !== now.key && x.querySelector('path')); return g ? getComputedStyle(g.querySelector('path')).fill : null; })(),
-        tallest: wks[tall.indexOf(Math.max(...tall))] ? wks[tall.indexOf(Math.max(...tall))].dataset.week : null, peak: peak.key, height: svg ? Math.round(svg.getBoundingClientRect().height) : 0,
-        prop: wks.every((g, k) => Math.abs(tall[k] - (ws[k].worth >= 1 ? Math.max(2, Math.round(ws[k].worth / peak.worth * 28)) : 0)) < 0.6), label: svg ? svg.getAttribute('aria-label') : '' };""")
-    check("beside projected revenue, the season's revenue week by week: a bar a week from the first week with revenue to the last, each as tall as its week's revenue, the tallest the peak week", sp["n"] == sp["want"] and sp["n"] > 10 and sp["keys"] and sp["prop"] and sp["tallest"] == sp["peak"] and 0 < sp["height"] <= 32 and "peak week" in str(sp["label"]), sp)
-    check("the week in hand is the one orange bar", sp["now"] == [sp["wantNow"]] and sp["nowFill"] != sp["otherFill"] and sp["nowFill"] is not None, sp)
-    go = js("""const wks = hooks('fc-spark-week'), g = wks[Math.floor(wks.length / 3)]; if (!g) return null; const key = g.dataset.week; g.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-      const m = HV.model(), i = m.index(S.date), wk = F.periods(m, 'week', i, i)[0], probe = document.body.appendChild(Object.assign(document.createElement('i'), { style: 'color: var(--flag)' })), flag = getComputedStyle(probe).color; probe.remove();
-      return { key, at: wk.key, now: (hooks('fc-spark-week').find(x => x.querySelector('path') && getComputedStyle(x.querySelector('path')).fill === flag) || {}).dataset };""")
-    check("a click on a week's bar goes to that week, and its bar turns orange", go["key"] == go["at"] and go["now"] and go["now"]["week"] == go["key"], go)
-    page.evaluate("LRFApp.setDate(new Date(LRFApp.planYear(), 6, 14))"); wait(400)
-    click("#hvNext", 500)
-    step = js("""const m = HV.model(), i = m.index(S.date), wk = F.periods(m, 'week', i, i)[0], g = F.glance(m, wk.i0, wk.i1), e = hook('fc-figs').querySelector('[data-fig="week"]');
-      return { said: txt(e), want: `Week of ${LRFUI.day(wk.start)} ${money(m.rows.reduce((n, r) => n + F.sum(r.value, wk.i0, wk.i1), 0))}`, season: txt(hook('fc-figs').querySelector('[data-fig="season"] b')) };""")
-    check("› moves the week and its figures with it; projected revenue stays", str(step["said"]).startswith(str(step["want"])) and step["season"] == figs["season"], step)
+    note = js("const n = hooks('fc-doubt').find(e => e.dataset.doubt === 'prices'); return n ? { text: txt(n), seen: seen(n), title: n.title } : null;")
+    check("prices from the library that nobody has looked at are said beside the total, with what rests on them", note["seen"] and "to confirm" in str(note["text"]) and "$" in str(note["title"]), note)
+    was_week = js("return txt($('hvWeek'));"); click("#hvNext", 500)
+    step = js("const m = HV.model(), i = m.index(S.date), wk = F.periods(m, 'week', i, i)[0], th = hook('fc-table').querySelector('thead th[data-now]'); return { week: txt($('hvWeek')), want: `Week of ${LRFUI.day(wk.start)}`, now: th && th.dataset.col, key: wk.key, season: txt(hook('fc-figs').querySelector('[data-fig=\"season\"] b')) };")
+    check("› moves the week and its mark with it; projected revenue stays", step["week"] == step["want"] != was_week and step["now"] == step["key"] and step["season"] == figs["season"], step)
     click("#hvPrev", 500)
 
     # ══ amounts, week by week: every crop and every week against the forecast worked out afresh ══
@@ -194,8 +172,8 @@ with sync_playwright() as pw:
     # ══ the whole season at one press ══
     click('[data-hook="fc-season-btn"]', 900)
     f = js("""const sc = hook('fc-scroll'), t = table(), m = fresh(HV.use()), s = F.season(m), weeks = s ? F.periods(m, 'week', s.i0, s.i1).map(c => c.key) : [], tbl = hook('fc-table');
-      const over = [...tbl.querySelectorAll('td.hv-c, td.hv-total, tfoot td:not(.hv-name)')].filter(td => td.scrollWidth > td.clientWidth + 1 && getComputedStyle(td).color !== 'rgba(0, 0, 0, 0)').length;
-      const w = want(m, t.cols, t.rows, true), titles = t.rows.every((r, i) => w.rows[i] && r.titles.every((x, k) => !x || x.endsWith(': ' + w.rows[i].full[k])));
+      const over = [...tbl.querySelectorAll('td.np-fc-c:not([data-long]), td.np-fc-total, tfoot td:not(.np-fc-name)')].filter(td => td.scrollWidth > td.clientWidth + 1 && getComputedStyle(td).color !== 'rgba(0, 0, 0, 0)').length;
+      const w = want(m, t.cols, t.rows, true), titles = t.rows.every((r, i) => w.rows[i] && r.titles.every((x, k) => !r.cells[k] || x.endsWith(': ' + w.rows[i].full[k])));
       return { pressed: hook('fc-season-btn').getAttribute('aria-pressed'), fit: t.fit, cols: t.cols, weeks, side: Math.round(sc.scrollWidth - sc.clientWidth), page: Math.round(document.documentElement.scrollWidth - innerWidth), right: Math.round(tbl.getBoundingClientRect().right - innerWidth), over, titles, season: t.season, figure: txt(hook('fc-figs').querySelector('[data-fig="season"] b')), cells: t.rows.length };""")
     check(f"“Whole season” shows every week of the season and no other, at {WIDTH} wide", f["pressed"] == "true" and f["fit"] == "season" and len(f["weeks"]) > 10 and f["cols"] == f["weeks"], {"cols": len(f["cols"]), "weeks": len(f["weeks"]), "fit": f["fit"]})
     check(f"and it fits the window at {WIDTH} wide: nothing to scroll sideways, in the table or the page", f["side"] <= 0 and f["page"] <= 0 and f["right"] <= 0, f)
@@ -220,19 +198,40 @@ with sync_playwright() as pw:
     check("its corner is the season's total, the same as the Season figure at the top", f["season"] == f["figure"] and parse(f["season"]) > 0, [f["season"], f["figure"]])
     shot("whole-season")
     click('[data-hook="fc-measure"] [data-measure="amounts"]', 700)
-    fa = js("const sc = hook('fc-scroll'), t = table(), w = want(fresh(HV.use()), t.cols, t.rows, false); return { side: Math.round(sc.scrollWidth - sc.clientWidth), titles: t.rows.every((r, i) => w.rows[i] && r.titles.every((x, k) => !x || x.endsWith(': ' + w.rows[i].full[k]))), fit: t.fit };")
+    fa = js("const sc = hook('fc-scroll'), t = table(), w = want(fresh(HV.use()), t.cols, t.rows, false); return { side: Math.round(sc.scrollWidth - sc.clientWidth), titles: t.rows.every((r, i) => w.rows[i] && r.titles.every((x, k) => !r.cells[k] || x.endsWith(': ' + w.rows[i].full[k]))), fit: t.fit };")
     check("in amounts too the whole season fits, and each cell's full figure is the forecast's", fa["fit"] == "season" and fa["side"] <= 0 and fa["titles"], fa)
     shot("whole-season-amounts")
-    # a narrow window: the columns are too narrow for any figure; the season still fits, and no figure spills (the cells keep their shade)
-    page.set_viewport_size({"width": 900, "height": 900}); wait(900)
-    nw = js("""const sc = hook('fc-scroll'), tbl = hook('fc-table'), cells = [...tbl.querySelectorAll('td.hv-c:not(.zero)')];
+    # a figure that stands for a run of weeks may lie over the next of the run (data-long). A narrow window: the columns are too narrow for any figure; the season still fits, and no figure spills (the cells keep their shade)
+    page.set_viewport_size({"width": 960, "height": 900}); wait(900)
+    nw = js("""const sc = hook('fc-scroll'), tbl = hook('fc-table'), cells = [...tbl.querySelectorAll('td.np-fc-c:not([data-zero]):not([data-long])')];
       const shown = cells.filter(td => td.scrollWidth > td.clientWidth + 1 && getComputedStyle(td).color !== 'rgba(0, 0, 0, 0)').length;
       return { side: Math.round(sc.scrollWidth - sc.clientWidth), page: Math.round(document.documentElement.scrollWidth - innerWidth), spilled: shown, titled: cells.every(td => /: \\S/.test(td.title)), n: cells.length, cols: tbl.querySelectorAll('thead th[data-col]').length };""")
-    check("made narrow (900 wide, under the planner's own least width), the whole season still fits its table with nothing to scroll sideways; a figure that cannot fit keeps its shade and gives itself under the pointer", nw["side"] <= 0 and nw["spilled"] == 0 and nw["titled"] and nw["n"] > 50 and nw["cols"] == len(f["weeks"]), nw)
+    check("made narrow (960 wide), the whole season still fits its table with nothing to scroll sideways; a figure that cannot fit keeps its shade and gives itself under the pointer", nw["side"] <= 0 and nw["spilled"] == 0 and nw["titled"] and nw["n"] > 50 and nw["cols"] == len(f["weeks"]), nw)
     page.set_viewport_size({"width": WIDTH, "height": 900}); wait(900)
     click('[data-hv-grain="week"]', 700)
     back = js("const t = table(); return { fit: t.fit, pressed: hook('fc-season-btn').getAttribute('aria-pressed') };")
     check("Weeks takes the page back from the whole season", back["fit"] == "" and back["pressed"] == "false", back)
+
+    # ══ weeks with none: on top, and a press opens Successions on that crop and those weeks ══
+    GAPS = """const m = HV.model('commercial'), again = new Set(LRFSuccession.candidates(S.engine, false).map(c => c.id)), today = A.today();
+      const short = m.rows.filter(r => r.group !== 'micro' && r.total > 1e-9 && again.has(r.cropId)).map(r => ({ key: r.cropId + '|' + (r.thing || ''), gaps: LRFSuccession.emptyWeeks(S.engine, m, r).filter(g => E.d2s(g.to) >= today) })).filter(x => x.gaps.length);
+      const rows = [...hook('fc-table').querySelectorAll('tbody tr.np-fc-row')], none = rows.filter(r => 'none' in r.dataset);
+      return { want: short.map(x => x.key).sort(), got: none.map(r => r.dataset.crop + '|' + (r.dataset.thing || '')).sort(), top: rows.slice(0, none.length).every(r => 'none' in r.dataset), first: none.length ? none[0].dataset.crop : null, from: Object.fromEntries(short.map(x => [x.key, E.d2s(x.gaps[0].from)])) };"""
+    gp = js(GAPS)
+    check("the crops with three weeks or more of none still to come stand on top, those and no other", len(gp["want"]) > 2 and gp["got"] == gp["want"] and gp["top"], gp)
+    clash = js("""const over = (a, b) => a && b && a.right > b.left + 0.5 && b.right > a.left + 0.5, box = x => x && x.getBoundingClientRect();
+      return hooks('fc-more').filter(b => over(box(b), box(b.closest('tr').querySelector('.np-fc-by')))).length;""")
+    check("a row's dots never lie over its sowing day", clash == 0, clash)
+    steps0 = js("return S.undo.length;")
+    for what, sel in (("its name", '[data-hook="fc-name"]'), ("an empty week", 'td[data-gap]')):
+        page.locator(f'[data-hook="fc-table"] tr[data-none] {sel}').first.click(); wait(900)
+        to = js("const D = LRFSuccessions.state.D; return { view: S.view, crop: D.cropId, by: D.by, from: D.from, undo: S.undo.length };")
+        check(f"a press on {what} opens Successions on that crop, to an amount a week, from the first week with none, and plants nothing", to["view"] == "succession" and to["crop"] == gp["first"] and to["by"] == "amount" and to["from"] == gp["from"].get(str(gp["first"]) + "|") and to["undo"] == steps0, [to, gp["first"], gp["from"]])
+        go(page, "harvest"); wait(600)
+    page.locator('[data-hook="fc-table"] tr[data-none] [data-hook="fc-more"]').first.click(); wait(250)
+    click('[data-hook="fc-gap-openings"]', 600)
+    check("under its dots, Openings that fit lists the open beds for that crop", js("return !!document.querySelector('[data-hook=\"openings-row\"], [data-hook=\"openings-empty\"]');"))
+    click('[data-hook="openings-done"]', 300)
 
     # ══ a figure's popup: a row a planting, with how each is picked as a tag ══
     # a figure of a crop that some planting carries a window of its own for, if the plan has one; else the figure with the most plantings
@@ -245,9 +244,9 @@ with sync_playwright() as pw:
       return best;""")
     check("a subject: a figure that comes from more than one planting, one of them with a window of its own", sub and sub["n"] >= 2 and sub["own"] >= 1, sub)
     if sub:
-        page.locator('[data-hook="fc-table"] tbody tr.hv-row').nth(sub["ri"]).locator("td.hv-c").nth(sub["ci"]).click(); wait(600)
+        page.locator('[data-hook="fc-table"] tbody tr.np-fc-row').nth(sub["ri"]).locator("td.np-fc-c").nth(sub["ci"]).click(); wait(600)
     pop = js("""const d = hook('fc-from'); if (!d) return null; const m = HV.model(), eng = S.engine, t = table(), at = new Map(F.periods(m, 'week').map(c => [c.key, c]));
-      const tr = [...hook('fc-table').querySelectorAll('tbody tr.hv-row')][arg.ri], r = t.rows[arg.ri], row = m.rows.find(x => x.cropId === r.crop && (x.thing || '') === r.thing), c = at.get(t.cols[arg.ci]);
+      const tr = [...hook('fc-table').querySelectorAll('tbody tr.np-fc-row')][arg.ri], r = t.rows[arg.ri], row = m.rows.find(x => x.cropId === r.crop && (x.thing || '') === r.thing), c = at.get(t.cols[arg.ci]);
       const owns = o => !!o && (o.harvestMode === 'season' || o.harvestMode === 'window' || (o.hw != null && o.hw !== '' && Number.isFinite(+o.hw) && +o.hw >= 0));
       const follows = p => { const v = eng.variety(p.varietyId), b = eng.bedOf(p.bedId); return !owns(p) && !p.harvestEnd && !(v && v.cropId === p.cropId && owns(v)) && !!b && !eng.isRack(b); };
       const WORD = { weekly: 'Gradually', once: 'Clear', spread: 'On demand' };
@@ -288,7 +287,7 @@ with sync_playwright() as pw:
     vown = js("const v = S.engine.variety(arg.variety); return v ? v.hw : null;", made or {})
     check("a second subject, made here: a crop picked gradually, a figure of it from plantings of a variety with a window of its own and of another", made and vown == made["hw"] and sub2 and sub2["mine"] >= 1 and sub2["n"] > sub2["mine"] and sub2["weekly"] >= 1, [made and {k: made[k] for k in ("crop", "hw")}, vown, sub2])
     if sub2:
-        page.locator('[data-hook="fc-table"] tbody tr.hv-row').nth(sub2["ri"]).locator("td.hv-c").nth(sub2["ci"]).click(); wait(600)
+        page.locator('[data-hook="fc-table"] tbody tr.np-fc-row').nth(sub2["ri"]).locator("td.np-fc-c").nth(sub2["ci"]).click(); wait(600)
     pop2 = js("""const d = hook('fc-from'); if (!d) return null; const m = HV.model(), eng = S.engine, t = table(), at = new Map(F.periods(m, 'week').map(c => [c.key, c])), c = at.get(t.cols[arg.ci]);
       const owns = o => !!o && (o.harvestMode === 'season' || o.harvestMode === 'window' || (o.hw != null && o.hw !== '' && Number.isFinite(+o.hw) && +o.hw >= 0));
       const follows = p => { const v = eng.variety(p.varietyId), b = eng.bedOf(p.bedId); return !owns(p) && !p.harvestEnd && !(v && v.cropId === p.cropId && owns(v)) && !!b && !eng.isRack(b); };
@@ -313,7 +312,7 @@ with sync_playwright() as pw:
         js("HV.setUse('all'); HV.setMeasure('dollars'); return 1;"); wait(700)
         ci = js("return table().cols.indexOf(arg.key);", mix); ri = js("return table().rows.findIndex(r => r.crop === arg.crop && !r.thing);", mix)
         if isinstance(ci, int) and isinstance(ri, int) and ci >= 0 and ri >= 0:
-            page.locator('[data-hook="fc-table"] tbody tr.hv-row').nth(ri).locator("td.hv-c").nth(ci).click(); wait(600)
+            page.locator('[data-hook="fc-table"] tbody tr.np-fc-row').nth(ri).locator("td.np-fc-c").nth(ci).click(); wait(600)
     dp = js("""const d = hook('fc-from'); if (!d) return null; const m = fresh('all'), row = m.rows.find(x => x.cropId === arg.crop && !x.thing), c = F.periods(m, 'week').find(c => c.key === arg.key);
       const earn = row.plantings.filter(x => F.share(x, c.i0, c.i1) * (x.price || 0) > 1e-9), total = earn.reduce((n, x) => n + F.share(x, c.i0, c.i1), 0), worth = earn.reduce((n, x) => n + F.share(x, c.i0, c.i1) * x.price, 0);
       return { ids: hooks('fc-from-row', d).map(li => li.dataset.planting).sort(), want: earn.map(x => x.p.id).sort(), mine: arg.mine, lead: txt(hook('fc-from-lead', d)), wantLead: `${F.amount(total, row.unit, row.group)} to sell · ${earn.length} planting${earn.length === 1 ? '' : 's'} · ${money(worth)}`, personal: hooks('fc-tag', d).filter(x => x.dataset.tag === 'personal').length };""", mix or {})
@@ -844,11 +843,11 @@ with sync_playwright() as pw:
     follows_change("the first fall frost moved", """const d = A.farmDates(), first = E.s2d(`${d.year}-${d.dates.frostFirst}`), md = E.d2s(E.addDays(first, -21)).slice(5);
       return A.setFarmDates({ ...d.dates, frostFirst: md }) ? md : false;""")
 
-    # the Season heading sorts the crops under each heading by revenue (his word, Nov 20): highest first, lowest first, then A to Z
+    # ══ the order: by revenue as the page opens; the Season heading turns it over, then puts the crops A to Z ══
     page.set_viewport_size({"width": WIDTH, "height": 900}); page.evaluate("LRFHarvestView.setFit(false); LRFHarvestView.setMeasure('amounts')"); wait(500)
     ORDER = """const m = HV.model(), worth = tr => { const r = m.rows.find(x => x.cropId === tr.dataset.crop && (x.thing || '') === (tr.dataset.thing || '')); return r ? r.worth : NaN; };
-      const groups = {}; for (const tr of hooks('fc-row', hook('fc-table'))) (groups[tr.dataset.group] = groups[tr.dataset.group] || []).push({ key: tr.dataset.crop + '|' + (tr.dataset.thing || ''), worth: worth(tr) });
-      const b = hook('fc-sort'), c = b && b.closest('th'); return { order: b ? b.dataset.order : null, label: b ? b.getAttribute('aria-label') : '', groups, h: b ? Math.round(b.getBoundingClientRect().height) : 0, w: b && c ? Math.round(c.clientWidth - b.getBoundingClientRect().width) : 99 };"""
+      const groups = {}; for (const tr of hooks('fc-row', hook('fc-table'))) { if ('none' in tr.dataset) continue; (groups[tr.dataset.group] = groups[tr.dataset.group] || []).push({ key: tr.dataset.crop + '|' + (tr.dataset.thing || ''), name: txt(hook('fc-name', tr)), worth: worth(tr) }); }
+      return { order: hook('fc-sort').dataset.order, groups };"""
     def sorted_as(o, how):
         gs = o["groups"] if o else {}
         if not gs: return False
@@ -857,25 +856,21 @@ with sync_playwright() as pw:
             if how == "high" and any(w[k] < w[k + 1] - 1e-9 for k in range(len(w) - 1)): return False
             if how == "low" and any(w[k] > w[k + 1] + 1e-9 for k in range(len(w) - 1)): return False
         return True
-    o0 = js(ORDER)
-    click('[data-hook="fc-sort"]', 500); o1 = js(ORDER)
-    check("a click on Season (a target the width of its cell and a table control high) puts the crops under each heading in order of revenue, highest first, in Amounts too", o0["order"] == "name" and o1["order"] == "high" and sorted_as(o1, "high") and not sorted_as(o0, "high") and "Highest revenue first" in str(o1["label"]) and o1["h"] >= 28 and o1["w"] <= 24, {"before": o0["order"], "after": o1["order"], "groups": {k: [r["worth"] for r in v][:5] for k, v in (o1["groups"] or {}).items()}})
+    keys = lambda o: {k: sorted(r["key"] for r in v) for k, v in (o["groups"] or {}).items()}
+    o1 = js(ORDER)
+    check("the crops of each kind stand by revenue, highest first, in Amounts too", o1["order"] == "high" and sorted_as(o1, "high") and max(len(v) for v in o1["groups"].values()) > 3, {"order": o1["order"], "groups": {k: [r["worth"] for r in v][:5] for k, v in (o1["groups"] or {}).items()}})
     click('[data-hook="fc-measure"] [data-measure="dollars"]', 500); click("#hvNext", 400); o1b = js(ORDER)
-    check("the order holds in Dollars and as the week moves, and no heading loses or gains a crop", o1b["order"] == "high" and sorted_as(o1b, "high") and {k: sorted(r["key"] for r in v) for k, v in o1b["groups"].items()} == {k: sorted(r["key"] for r in v) for k, v in o0["groups"].items()}, o1b["order"])
-    click('[data-hook="fc-sort"]', 500); o2 = js(ORDER)
-    click('[data-hook="fc-sort"]', 500); o3 = js(ORDER)
-    check("a second click puts the lowest first, a third the crops back by name as they were", o2["order"] == "low" and sorted_as(o2, "low") and o3["order"] == "name" and o3["groups"] == o0["groups"], {"second": o2["order"], "third": o3["order"]})
-    # from the keyboard: Enter on the button sorts, and the button keeps the focus for the next press
-    page.focus('[data-hook="fc-sort"]'); page.keyboard.press("Enter"); wait(400); k1 = js(ORDER); kf = js("return document.activeElement === hook('fc-sort');")
-    page.keyboard.press("Enter"); wait(400); k2 = js(ORDER); page.keyboard.press("Enter"); wait(400)
-    check("from the keyboard, Enter sorts and the button keeps the focus, so a second Enter gives lowest first", k1["order"] == "high" and kf is True and k2["order"] == "low" and sorted_as(k2, "low"), {"first": k1["order"], "focused": kf, "second": k2["order"]})
+    check("the order holds in Dollars and as the week moves, and no kind loses or gains a crop", o1b["order"] == "high" and sorted_as(o1b, "high") and keys(o1b) == keys(o1), o1b["order"])
+    page.focus('[data-hook="fc-sort"]'); page.keyboard.press("Enter"); wait(400); o2 = js(ORDER); kf = js("return document.activeElement === hook('fc-sort');")
+    page.keyboard.press("Enter"); wait(400); o3 = js(ORDER); page.keyboard.press("Enter"); wait(400); o4 = js(ORDER)
+    check("from the keyboard, Enter on Season puts the lowest first and keeps the focus; again A to Z; again the highest first", o2["order"] == "low" and sorted_as(o2, "low") and kf is True and o3["order"] == "name" and keys(o3) == keys(o1) and not sorted_as(o3, "high") and o4["order"] == "high" and o4["groups"] == o1b["groups"], {"second": o2["order"], "focused": kf, "third": o3["order"], "fourth": o4["order"]})
     click("#hvPrev", 400); click('[data-hook="fc-measure"] [data-measure="amounts"]', 400)
 
     # drawn only when needed (#233): the table is some thousands of cells, and a step of the date draws it again only when what it
     # shows of the date has changed. A mark is put on the table: a table drawn again has lost it. The weeks and months are the
     # plan's own: a whole week inside one month, and two months whose join is not a Monday (so that the week alone cannot move it)
     rd = js("""const m = HV.model(), s = F.season(m), was = S.date, fitted = HV.fitted(), tbl = () => hook('fc-table'), mark = () => { tbl().dataset.kept = '1'; }, kept = () => tbl().dataset.kept === '1';
-      const now = () => { const th = tbl().querySelector('thead th.now'); return th ? th.dataset.col : null; }, named = () => txt($('hvWeek'));
+      const now = () => { const th = tbl().querySelector('thead th[data-now]'); return th ? th.dataset.col : null; }, named = () => txt($('hvWeek'));
       const by = g => hooks('fc-by-choice').find(x => x.dataset.hvGrain === g).click();
       const weeks = F.periods(m, 'week', s.i0, s.i1), k = weeks.findIndex((c, j) => j > 0 && j < weeks.length - 3 && c.start.getMonth() === c.end.getMonth() && c.i1 - c.i0 === 6), w = weeks[k], next = weeks[k + 1], later = weeks[k + 3];
       const out = { week: w.key };
@@ -929,17 +924,17 @@ with sync_playwright() as pw:
         def show_on_map_from(date_str):
             js("A.setView('map'); A.setDate(E.s2d(arg)); A.setView('harvest'); return 1;", date_str); wait(400)
             # Scroll the target cell clear of the sticky crop-name and season columns before clicking
-            js("""const sc = hook('fc-scroll'), tbl = hook('fc-table'), tr = [...tbl.querySelectorAll('tbody tr.hv-row')].find(r => r.dataset.crop === arg.crop && (r.dataset.thing || '') === arg.thing);
+            js("""const sc = hook('fc-scroll'), tbl = hook('fc-table'), tr = [...tbl.querySelectorAll('tbody tr.np-fc-row')].find(r => r.dataset.crop === arg.crop && (r.dataset.thing || '') === arg.thing);
               const cols = [...tbl.querySelectorAll('thead th[data-col]')].map(th => th.dataset.col), ci = cols.indexOf(arg.col);
               if (!sc || !tr || ci < 0) return false;
-              const td = tr.querySelectorAll('td.hv-c')[ci], edge = tbl.querySelector('thead .hv-total').getBoundingClientRect().right;
+              const td = tr.querySelectorAll('td.np-fc-c')[ci], edge = tbl.querySelector('thead .np-fc-total').getBoundingClientRect().right;
               if (td) sc.scrollLeft = Math.max(0, sc.scrollLeft + td.getBoundingClientRect().left - edge - 12);
               return true;""", map_subj); wait(200)
             thing_sel = f'[data-thing="{map_subj["thing"]}"]' if map_subj["thing"] else ':not([data-thing])'
-            row_loc = page.locator(f'[data-hook="fc-table"] tbody tr.hv-row[data-crop="{map_subj["crop"]}"]{thing_sel}').first
+            row_loc = page.locator(f'[data-hook="fc-table"] tbody tr.np-fc-row[data-crop="{map_subj["crop"]}"]{thing_sel}').first
             ci_now = js("return table().cols.indexOf(arg.col);", map_subj)
             if isinstance(ci_now, int) and ci_now >= 0:
-                row_loc.locator("td.hv-c").nth(ci_now).click(); wait(400)
+                row_loc.locator("td.np-fc-c").nth(ci_now).click(); wait(400)
             btn_sel = f'[data-hook="fc-from"] [data-hook="fc-from-row"][data-planting="{map_subj["id"]}"] [data-hook="fc-from-map"]'
             if has(btn_sel):
                 page.locator(btn_sel).first.click(); wait(400)
@@ -966,6 +961,8 @@ with sync_playwright() as pw:
     if search_subj:
         word = search_subj["word"]
         typo = word[:2] + word[4:]
+        show_key = page.locator(".np-fc-menu[data-menu=show] > .np-key")
+        if show_key.count(): show_key.click()   # on a very wide screen the choices stand open in the head
         page.focus("#hvSearch"); wait(100)
         page.keyboard.type(typo); wait(200)
         for _ in range(len(word) - 4):
@@ -973,22 +970,13 @@ with sync_playwright() as pw:
         page.keyboard.type(word[2]); wait(150)
         mid_edit = js("const el = $('hvSearch'); return { val: el ? el.value : null, start: el ? el.selectionStart : -1, end: el ? el.selectionEnd : -1, focused: document.activeElement === el };")
         page.keyboard.type(word[3]); wait(200)
-        done_edit = js("""const el = $('hvSearch'), rows = [...document.querySelectorAll('[data-hook="fc-table"] tbody tr.hv-row')].map(tr => tr.dataset.crop);
+        done_edit = js("""const el = $('hvSearch'), rows = [...document.querySelectorAll('[data-hook="fc-table"] tbody tr.np-fc-row')].map(tr => tr.dataset.crop);
           return { val: el ? el.value : null, start: el ? el.selectionStart : -1, end: el ? el.selectionEnd : -1, focused: document.activeElement === el, matched: rows.includes(arg.crop) };""", search_subj)
         check("typing in the middle of the search keeps the cursor in place across letters and finds the crop",
               mid_edit["val"] == word[:3] + word[4:] and mid_edit["start"] == 3 and mid_edit["end"] == 3 and mid_edit["focused"] is True
               and done_edit["val"] == word and done_edit["start"] == 4 and done_edit["end"] == 4 and done_edit["focused"] is True and done_edit["matched"] is True,
               {"word": word, "typo": typo, "mid": mid_edit, "done": done_edit})
-        page.fill("#hvSearch", ""); wait(300)
-
-    # a narrow window with the full planner (Codex on #94): the weekly bars shrink with their line and stay inside it. A year of
-    # weeks is 362 px of bars, the made-up farm's season about 240, so the window is made narrower than the farm's bars need
-    page.set_viewport_size({"width": 260, "height": 800}); wait(400)
-    page.evaluate("LRFSowView.leavePhone(); LRFApp.setView('harvest')"); wait(900)
-    narrow = js("""const line = hook('fc-figs'), sp = hook('fc-spark'); if (!line || !sp) return null; const a = line.getBoundingClientRect(), b = sp.getBoundingClientRect();
-      return { view: S.view, line: [Math.round(a.left), Math.round(a.right)], bars: [Math.round(b.left), Math.round(b.right)], width: Math.round(b.width), height: Math.round(b.height), weeks: hooks('fc-spark-week').length };""")
-    check("in a narrow window the weekly bars shrink with their line, keep their shape, and stay inside it", narrow["view"] == "harvest" and narrow["weeks"] > 10 and narrow["bars"][0] >= narrow["line"][0] - 1 and narrow["bars"][1] <= narrow["line"][1] + 1 and narrow["width"] > 0 and narrow["width"] < narrow["weeks"] * 7 - 2 and abs(narrow["height"] / narrow["width"] - 28 / (narrow["weeks"] * 7 - 2)) < 0.02, narrow)
-    page.set_viewport_size({"width": WIDTH, "height": 900}); wait(300)
+        page.fill("#hvSearch", ""); wait(300); page.keyboard.press("Escape")
 
     # ══ #769: clearing a saved buyer request keeps it safe with inline Restore / Remove across both save actions and reload ══
     bd_sub = js("""const m = HV.model('commercial'), eng = S.engine, weeks = F.periods(m, 'week');

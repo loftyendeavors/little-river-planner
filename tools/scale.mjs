@@ -40,7 +40,8 @@ const MARKS = [
   '.tl-bar', '.tl-bar .ph-turn', '.tl-bar .ph-nursery', '.tl-bar .ph-grow', '.tl-cell', '.tl-ghost', '.tl-open', '.tl-cursor::before',
   '.season-cursor',
   // the swatch of a key is the mark it explains
-  '.tl-key i', '.map-key i', '.legend-chip i', '.bn-tip-row i', '.hv-crop i', '.drag-ghost i', '.fc-fig.now.keyed::before', '.lens-scale > .lens-step', '.year-key > .lens-step', '.lens-swatch',
+  '.tl-key i', '.map-key i', '.legend-chip i', '.bn-tip-row i', '.hv-crop i', '.drag-ghost i', '.lens-scale > .lens-step', '.year-key > .lens-step', '.lens-swatch',
+  '.np-fc-bar i:first-of-type', '.np-fc-lead p i',   // the Forecast's revenue over each week, and the square of each kind beside it
   '.lkm.found',                           // round 23: the still, square drop on the Water map
 ];
 // Type sized to the thing it is drawn on: a label on the map grows with the map, a letter that stands for a photograph with its tile.
@@ -257,8 +258,8 @@ export function check(folder) {
     ...rules(css).filter(r => /animation-iteration-count\s*:/.test(r.body)).map(r => `${r.sel.slice(0, 70)} gives a count apart from its animation, where this check cannot hold it`),
     ...(loops.length && !still ? ['nothing stops the loops under prefers-reduced-motion'] : [])]);
   // a list of what is left alone that names something no longer there would hide a new fault behind an old excuse
-  const sels = new Set(rules(css).map(r => r.sel)), waits = seen.filter(s => s.d.prop === 'animation').map(s => s.d.value).join(' , ');
-  const used = (list, prop) => list.filter(sel => !seen.some(s => s.rule.sel === sel && prop.includes(s.d.prop)));
+  const sels = new Set([...rules(css), ...(parts === null ? [] : rules(parts))].map(r => r.sel)), waits = seen.filter(s => s.d.prop === 'animation').map(s => s.d.value).join(' , ');
+  const used = (list, prop) => list.filter(sel => ![...seen, ...news].some(s => s.rule.sel === sel && prop.includes(s.d.prop)));
   line('everything listed as left alone is still in the style sheet: each mark, each label sized to its drawing, each wait',
     [...used(MARKS, ['border-radius']).map(s => `the mark ${s} has no corner`), ...used(SIZED, ['font', 'font-size']).map(s => `${s} has no size`), ...WAITS.filter(w => !waits.includes(w)).map(w => `no animation "${w}"`), ...(parts === null ? [] : GLIDES.filter(g => !news.some(s => s.rule.sel === g && s.left === 'glide')).map(g => `${g} does not glide`)), ...LOOPS.filter(n => !loops.some(s => nameOf(s) === n)).map(n => `no loop "${n}"`), ...MARKS.concat(SIZED).filter(s => !sels.has(s)).map(s => `${s} is not a rule`)]);
   // sizes belong to the style sheet: a size set by a script is one this check cannot see

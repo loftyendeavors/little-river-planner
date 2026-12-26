@@ -259,7 +259,7 @@
     if (bedIds.length) bedIds.map(id => eng.bedOf(id)).forEach(take);
     else spaces(eng, crop, gardenIds).forEach(take);
     const first = list.length;
-    // a garden whose beds were named one by one is not opened again by "then": a bed left out of it stays out (Codex on #157)
+    // a garden whose beds were named one by one is not opened again by "then": a bed left out of it stays out
     const named = new Set(bedIds.length ? list.map(x => x.bed.gardenId) : []);
     for (const b of spaces(eng, crop, then)) if (eng.spaceKind(b) === kind && !seen.has(b.id) && !named.has(b.gardenId)) { seen.add(b.id); list.push({ bed: b, then: true }); }
     if (!list.length) return { error: bedIds.length ? 'This crop cannot go in the beds chosen.' : 'Choose a garden with ground this crop can go in.' };

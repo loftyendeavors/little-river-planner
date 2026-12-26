@@ -88,15 +88,16 @@
   function drawWords() {
     const view = App.state.view, was = shown && nav.querySelector(`[data-view-btn="${shown}"]`);
     for (const word of words) {
-      const pages = pagesOf(word), on = pages.includes(view), many = pages.length > 1, key = keyOf(word), waits = word.querySelector('[data-view-btn][data-pending]:not([hidden])');
+      // a page of the new look with a head of its own says its word's pages there (js/parts.js, pagesOf): the bar keeps the word alone
+      const pages = pagesOf(word), on = pages.includes(view), own = on && !!word.querySelector(`[data-view-btn="${view}"][data-own-head]`), many = pages.length > 1, open = on && many && !own, key = keyOf(word), waits = word.querySelector('[data-view-btn][data-pending]:not([hidden])');
       word.hidden = !pages.length;   // its pages are switched off: the word goes with them and the bar closes up
       word.toggleAttribute('data-many', many);
-      word.toggleAttribute('data-open', on && many);
+      word.toggleAttribute('data-open', open);
       key.toggleAttribute('data-here', on);
-      if (on) key.setAttribute('aria-current', many ? 'true' : 'page');
+      if (on) key.setAttribute('aria-current', open ? 'true' : 'page');
       else key.removeAttribute('aria-current');
       // a count that waits on a page shows on its word while the page itself is not beside it
-      if (waits && !(on && many)) key.dataset.pending = waits.dataset.pending;
+      if (waits && !open) key.dataset.pending = waits.dataset.pending;
       else delete key.dataset.pending;
       for (const tab of tabsOf(word)) tab.setAttribute('aria-pressed', String(tab.dataset.viewBtn === view));
     }

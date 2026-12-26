@@ -10,7 +10,7 @@ import csv, http.server, json, os, socketserver, sys, threading, functools, path
 from playwright.sync_api import sync_playwright
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pages import go
+from pages import go, shown
 SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 
 target, shots = sys.argv[1], sys.argv[2]
@@ -56,43 +56,40 @@ with sync_playwright() as pw:
     page.evaluate("LRFApp.setDate(new Date(LRFApp.planYear(), 6, 14))")
     page.wait_for_timeout(150)
     figs = page.evaluate("Object.fromEntries([...document.querySelectorAll('[data-hook=\"fc-fig\"]')].map(e => [e.dataset.fig, e.querySelector('b').textContent]))")
-    facts = page.evaluate("""() => { const F = LRFForecast, m = LRFHarvestView.model(), i = m.index(LRFApp.state.date), wk = F.periods(m, 'week', i, i)[0], g = F.glance(m, wk.i0, wk.i1), all = F.glance(m, 0, m.days - 1);
-      return { crops: g.crops, worth: Math.round(m.rows.reduce((n, r) => n + F.sum(r.value, wk.i0, wk.i1), 0)), rows: m.rows.filter(r => r.total > 0).length, seasonTrays: F.shown(all.trays), seasonStems: F.shown(all.stems), week: wk.key }; }""")
-    # his note of Nov 20: the season's own figures under projected revenue; the week's crops in harvest beside it
-    check('the figures: crops in harvest that week, the season’s trays and stems, the harvest season', all(k in figs for k in ('season', 'week', 'ready', 'trays-season', 'stems-season', 'picking')) and figs['ready'].startswith(str(facts['crops'])) and figs['trays-season'].replace(',', '') == str(facts['seasonTrays']).replace('.0', '') and figs['stems-season'].replace(',', '') == str(facts['seasonStems']).replace('.0', ''), [figs, facts])
-    check('the week’s figure is its value in dollars', figs.get('week', '').replace('$', '').replace(',', '') == str(facts['worth']), [figs.get('week'), facts['worth']])
-    rows = page.eval_on_selector_all('#hvTable tbody tr.hv-row', 'els => els.length')
-    groups = page.eval_on_selector_all('#hvTable tbody tr.hv-group', 'els => els.map(e => e.dataset.group)')
+    facts = page.evaluate("(() => { const rows = LRFHarvestView.model().rows; return { worth: Math.round(rows.reduce((n, r) => n + r.worth, 0)), rows: rows.filter(r => r.total > 0).length }; })()")
+    check('projected revenue is the season\'s own', figs.get('season', '').replace('$', '').replace(',', '') == str(facts['worth']), [figs, facts])
+    rows = page.eval_on_selector_all('#hvTable tbody tr.np-fc-row', 'els => els.length')
+    groups = page.eval_on_selector_all('#hvTable tbody [data-hook="fc-group"]', 'els => els.map(e => e.dataset.group)')
     check('a row for every crop with a harvest, under three headings', rows == facts['rows'] and groups == ['produce', 'micro', 'flower'], [rows, facts['rows'], groups])
     # a cell against the model
-    cell = page.evaluate("""() => { const F = LRFForecast, m = LRFHarvestView.model(), row = m.rows.find(r => /Lettuce/.test(r.name)), tr = document.querySelector(`#hvTable tr.hv-row[data-crop="${row.cropId}"]`);
-      const now = [...document.querySelectorAll('#hvTable thead th')].findIndex(th => th.classList.contains('now')), td = tr.children[now], i = m.index(LRFApp.state.date), wk = F.periods(m, 'week', i, i)[0];
-      return { shown: td.textContent, want: F.shown(F.sum(row.days, wk.i0, wk.i1)), total: tr.querySelector('.hv-total').textContent, wantTotal: F.amount(row.total, row.unit, row.group), bg: getComputedStyle(td).backgroundColor }; }""")
+    cell = page.evaluate("""() => { const F = LRFForecast, m = LRFHarvestView.model(), row = m.rows.find(r => /Lettuce/.test(r.name)), tr = document.querySelector(`#hvTable tr.np-fc-row[data-crop="${row.cropId}"]`);
+      const now = [...document.querySelectorAll('#hvTable thead th')].findIndex(th => 'now' in th.dataset), td = tr.children[now], i = m.index(LRFApp.state.date), wk = F.periods(m, 'week', i, i)[0];
+      return { shown: td.textContent, want: F.shown(F.sum(row.days, wk.i0, wk.i1)), total: tr.querySelector('.np-fc-total').textContent, wantTotal: F.amount(row.total, row.unit, row.group), bg: getComputedStyle(td).backgroundColor }; }""")
     check('a cell shows what the forecast holds for that crop and week', cell['shown'].replace(',', '') == str(int(cell['want'])) and cell['total'] == cell['wantTotal'] and cell['bg'] not in ('rgba(0, 0, 0, 0)', 'transparent'), cell)
     page.screenshot(path=os.path.join(shots, 'harvest-weeks.png'))
     # grains
-    page.click('[data-hv-grain="month"]')
+    shown(page, '[data-hv-grain="month"]')
     months = page.eval_on_selector_all('#hvTable thead th', 'els => els.length - 2')
-    page.click('[data-hv-grain="day"]')
+    shown(page, '[data-hv-grain="day"]')
     days = page.eval_on_selector_all('#hvTable thead th', 'els => els.length - 2')
     check('months and days are other cuts of the same table', 6 <= months <= 12 and days == 28, [months, days])
     page.screenshot(path=os.path.join(shots, 'harvest-days.png'))
-    page.click('[data-hv-grain="week"]')
+    shown(page, '[data-hv-grain="week"]')
     # kinds
-    page.click('[data-hv-group="flower"]')
-    only = page.eval_on_selector_all('#hvTable tbody tr.hv-group', 'els => els.map(e => e.dataset.group)')
-    sumrow = page.eval_on_selector_all('#hvTable tbody tr.hv-sum', 'els => els.map(e => e.querySelector(".hv-name").textContent)')
+    shown(page, '[data-hv-group="flower"]')
+    only = page.eval_on_selector_all('#hvTable tbody [data-hook="fc-group"]', 'els => els.map(e => e.dataset.group)')
+    sumrow = page.eval_on_selector_all('#hvTable tbody tr.np-fc-sum', 'els => els.map(e => e.querySelector(".np-fc-name").textContent)')
     check('one kind can be shown alone, and stems add up', only == ['flower'] and sumrow == ['All stems'], [only, sumrow])
-    page.click('[data-hv-group="all"]')
+    shown(page, '[data-hv-group="all"]')
     # varieties open
-    opened = page.evaluate("""() => { const b = [...document.querySelectorAll('#hvTable .hv-crop')].find(x => !x.disabled); const before = document.querySelectorAll('#hvTable tr.hv-var').length; b.click(); return [before, document.querySelectorAll('#hvTable tr.hv-var').length]; }""")
+    opened = page.evaluate("""() => { const b = document.querySelector('#hvTable [data-hook="fc-name"][aria-expanded]'); const before = document.querySelectorAll('#hvTable tr.np-fc-var').length; b.click(); return [before, document.querySelectorAll('#hvTable tr.np-fc-var').length]; }""")
     check('a crop opens to its varieties', opened[0] == 0 and opened[1] >= 2, opened)
     # the week steps with the planning date
-    page.click('#hvNext')
+    shown(page, '#hvNext')
     wk2 = page.inner_text('#hvWeek')
     check('the week steps forward', 'Jul 19' in wk2, wk2)
     # where a figure comes from
-    page.evaluate("document.querySelector('#hvTable td.hv-c:not(.zero)').click()")
+    page.evaluate("document.querySelector('#hvTable td.np-fc-c:not([data-zero])').click()")
     page.wait_for_selector('#hvFrom')
     src = page.eval_on_selector_all('#hvFrom ul li', 'els => els.length')
     check('a figure says which plantings it comes from', src >= 1, src)
