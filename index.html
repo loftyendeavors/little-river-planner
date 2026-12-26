@@ -43,6 +43,12 @@
     </div>
   </div>
   <nav class="np-words" aria-label="Pages" data-hook="views-nav">
+    <div class="np-word" data-word="map">
+      <button type="button" class="np-tab np-map-key" data-word-btn="map" data-sign="map" data-hook="word">Map</button>
+      <div class="np-pages" role="group" aria-label="Map">
+        <button type="button" class="np-tab" data-view-btn="map" data-hook="view-tab" aria-pressed="false" title="The plan on the farm: where each crop goes">Map</button>
+      </div>
+    </div>
     <div class="np-word" data-word="today">
       <button type="button" class="np-tab" data-word-btn="today" data-hook="word">Today</button>
       <div class="np-pages" role="group" aria-label="Today">
@@ -52,7 +58,6 @@
     <div class="np-word" data-word="plan">
       <button type="button" class="np-tab" data-word-btn="plan" data-hook="word">Plan</button>
       <div class="np-pages" role="group" aria-label="Plan">
-        <button type="button" class="np-tab" data-view-btn="map" data-hook="view-tab" aria-pressed="false" title="The plan on the farm: where each crop goes">Map</button>
         <button type="button" class="np-tab" data-view-btn="timeline" data-hook="view-tab" aria-pressed="false" title="The plan through the season: when each crop goes in and comes out">Timeline</button>
         <button type="button" class="np-tab" data-view-btn="succession" data-hook="view-tab" aria-pressed="false" title="A crop planted again and again: whole beds a number of days apart, to an amount a week, or back to back">Successions</button>
       </div>
@@ -455,6 +460,7 @@
 <script src="js/scoutguide.js"></script>
 <script src="js/scoutpics.js"></script>
 <script src="js/phonebar.js"></script>
+<script src="js/barglide.js"></script>
 <script src="js/main.js"></script>
 <script src="js/pwa.js"></script>
 <script src="js/awake.js"></script>
