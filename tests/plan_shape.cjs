@@ -268,6 +268,14 @@
     'gardens[].measuredSize.widthFt': 'number',
     'gardens[].name': 'text',
     'gardens[].notes': 'text',
+    'gardens[].onMap': 'object whole',           // #1387: how the garden stands on the Map; says nothing about the ground
+    'gardens[].onMap.apart': 'number',
+    'gardens[].onMap.long': 'number',
+    'gardens[].onMap.name': 'text',
+    'gardens[].onMap.spare': 'number',
+    'gardens[].onMap.turned': 'bool',
+    'gardens[].onMap.x': 'number',
+    'gardens[].onMap.y': 'number',
     'gardens[].open': 'text',
     'gardens[].order': 'number',
     'gardens[].soilK': 'null|number',
@@ -1482,6 +1490,7 @@
     'varieties[].seedsPerLb': 'number',
     'varieties[].seedsPerOz': 'number',
     'varieties[].seedsPerPacket': 'number',
+    'varieties[].short': 'text',                 // #1387: its short name on the Map, for the whole farm
     'varieties[].sku': 'text',
     'varieties[].source': 'text',
     'varieties[].spc': 'number',                // N1: its own seeds a cell; read only where typed
