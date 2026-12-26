@@ -60,7 +60,6 @@
   root.LRFSeries.init();
   root.LRFSuccessions.init();
   root.LRFBackupUI.init();
-  root.LRFFeaturesView.init();
   root.LRFFind.init();
   root.LRFRiverBar.init();
   root.LRFScoutGuide.init();
@@ -68,7 +67,7 @@
   root.LRFClimateView.init();
   root.LRFMapPage.init();
   // The build's label is written by tools/shared.cjs into js/built.js, with what each build did (the checks read it there too,
-  // tests/env.sh). The foot of the Save menu says it, with the plan's own facts beside it.
+  // tests/env.sh). The farm's page says it.
   root.LRFChanges.init(`Preview ${(root.LRFBuilt && root.LRFBuilt.label) || '?'}`);
 
   // ── the words, and after them the pages of the open one (#1302) ──
@@ -102,7 +101,10 @@
       if (from === to) Glide.slide(was, now);
       else Glide.glide(nav, from && keyOf(from), keyOf(to));
     }
+    if (!now) Glide.glide(nav);   // the farm's own page stands under no word
     shown = now ? view : '';
+    if (view === 'farm') $('dataBtn').setAttribute('aria-current', 'page');
+    else $('dataBtn').removeAttribute('aria-current');
     switched.takeRecords();   // its own marks are not a page switched on or off: without this it would answer itself for ever
   }
   const switched = new MutationObserver(drawWords);
@@ -138,8 +140,6 @@
     // the header names the farm whose plan is open (0.94 lets a plan be started for any farm); a plan with no name keeps the planner's own
     document.querySelector('.np-farm-name').textContent = String((plan.settings && plan.settings.farm) || '').replace(/\s+/g, ' ').trim() || 'Little River';
     fitHeader();
-    const waits = App.waiting().length;
-    $('buildFacts').textContent = ` · ${plan.plantings.length} plantings${waits ? `, ${waits} more to place` : ''} · ${info.sample ? 'sample plan' : info.source === 'new' && info.startedAt ? `started here on ${String(info.startedAt).slice(0, 10)}` : info.from ? `loaded from ${info.from} on ${String(info.importedAt).slice(0, 10)}` : info.backup ? `started from your backup of ${String(info.backup).slice(0, 10)}` : ''} · ${info.lastExport ? `last backup downloaded ${String(info.lastExport).slice(0, 10)}` : 'no backup downloaded yet'}`;
   });
   // A browser that holds no plan says so across the page, in every view, with the two ways to bring one in.
   // The same strip speaks for a stored plan that would not open: it is kept as it is until the grower chooses what to do.
@@ -211,18 +211,15 @@
   $('firstUse').addEventListener('click', () => App.useShown());
   $('undoBtn').addEventListener('click', App.undo);
   $('redoBtn').addEventListener('click', App.redo);
-  // The farm's name opens the Save menu, which says the status first. A press on the status, while the bar shows it, does what it always
-  // did: with a plan folder it writes the file now; with trouble it retries, or opens Cloud sync when the cloud wants a choice or the
-  // passphrase; otherwise it opens the menu.
-  $('saveState').addEventListener('click', e => {
-    const f = App.folder(), failed = $('saveState').dataset.state === 'error';
-    if ($('saveState').dataset.ask === 'cloud') { root.LRFBackupUI.openSync(); return; }
-    if (failed) { App.retrySave(); return; }
-    if (f.connected && !f.conflict) { App.saveNow(); return; }
-    e.stopPropagation(); if (menu.hidden) toggleMenu(e, menuButton);
+  // A press on the save's words, while the bar shows them: with a plan folder it writes the file now; with trouble it retries, or opens
+  // Cloud sync when the cloud wants a choice or the passphrase; otherwise it opens the farm's page, which says where the plan is kept.
+  $('saveState').addEventListener('click', () => {
+    const f = App.folder();
+    if ($('saveState').dataset.ask === 'cloud') root.LRFBackupUI.openSync();
+    else if ($('saveState').dataset.state === 'error') App.retrySave();
+    else if (f.connected && !f.conflict) App.saveNow();
+    else root.LRFFarmPage.open();
   });
-  // the same act from inside the menu
-  $('saveSaid').addEventListener('click', e => { if (!e.target.closest('[data-save-act]')) return; closeMenu(); if ($('saveState').dataset.ask === 'cloud') root.LRFBackupUI.openSync(); else App.retrySave(); });
 
   /**
    * The bar on one line, whatever the window and the farm's name. Where room is short a whole thing leaves, in this order, until the
@@ -255,54 +252,14 @@
   // measure when header content changes (a count shown, a status said), coalesced to one reflow per frame
   new MutationObserver(refit).observe(document.querySelector('header.np-bar'), { subtree: true, childList: true, characterData: true, attributeFilter: ['hidden', 'data-open', 'data-pending', 'data-state'] });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitHeader);
+  root.LRFFarmPage.init();
+  root.LRFPhoneBar.init();
 
-  // Backup menu
-  const menu = $('dataMenu'), menuButton = $('dataBtn');
-  let menuFrom = menuButton;   // what opened it, and has the keyboard back: the farm's name, or on a phone its line under More
-  const closeMenu = restoreFocus => {
-    const had = menu.contains(document.activeElement);
-    menu.hidden = true;
-    menuFrom.setAttribute('aria-expanded', 'false');
-    if ((restoreFocus || had) && !document.querySelector('dialog[open]')) menuFrom.focus();
-  };
-  function toggleMenu(e, from) {
-    e.stopPropagation();
-    menuFrom = from;
-    menu.hidden = !menu.hidden;
-    from.setAttribute('aria-expanded', String(!menu.hidden));
-  }
-  menuButton.addEventListener('click', e => toggleMenu(e, menuButton));
-  root.LRFPhoneBar.init(toggleMenu);
-  document.addEventListener('click', e => { if (!menu.hidden && !menu.contains(e.target)) closeMenu(); });
-  $('exportBtn').addEventListener('click', () => { closeMenu(); App.exportBackup(); });
-  $('saveNowBtn').addEventListener('click', () => { closeMenu(); App.saveNow(); });
   // Ctrl+S or Cmd+S saves the plan to its file, as it would in any program that has one.
   document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); if (App.state.ready) App.saveNow(); } });
-  /** Where the plan file lives, and the one thing to do about it: choose a folder, reconnect it, settle which plan it holds, or leave it. */
-  function folderMenu() {
-    const host = $('folderMenu'), f = App.folder(), U = root.LRFUI, h = U.h, when = iso => { const d = new Date(iso); return Number.isFinite(+d) ? `${U.MONTHS[d.getMonth()]} ${d.getDate()}, ${d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'an unknown time'; };
-    const item = (title, small, run, id) => h('button', { type: 'button', id, onclick: () => { closeMenu(); run(); } }, h('b', title), small ? h('small', small) : null);
-    host.replaceChildren();
-    const cloud = App.syncInfo().configured;
-    $('saveNowNote').textContent = f.connected && !f.conflict ? `Writes the plan file in “${f.name}”${cloud ? ' and sends it to the cloud' : ''} (Ctrl+S)` : cloud ? 'Sends the plan to the cloud now (Ctrl+S)' : 'Downloads a backup file (Ctrl+S)';
-    if (!f.supported) { host.append(h('p.menu-note', App.storage() === 'cloud' ? 'On this page the plan is saved to the page’s own database as you work. Saving to a file by itself needs the site opened in Chrome or Edge on a computer.' : 'This browser cannot write to a folder by itself; Chrome and Edge on a computer can. The plan is kept in this browser: download a backup now and then.')); return; }
-    if (f.needsPermission) host.append(item(`Reconnect the folder “${f.name}”`, 'The browser asks before it lets the planner write there again', App.reconnectFolder, 'folderReconnect'));
-    else if (f.conflict) host.append(
-      h('p.menu-note', f.conflict.broken ? `“${f.name}” holds a plan file that cannot be read.` : `“${f.name}” holds a plan saved ${when(f.conflict.savedAt || f.conflict.modified)}${f.conflict.mine ? ' from this browser' : ' somewhere else'}, with ${f.conflict.plantings} plantings. Nothing is written there until you choose.`),
-      f.conflict.broken ? null : item('Open the folder’s plan', 'Replaces the plan open here', App.openFolderPlan, 'folderOpen'),
-      item('Keep this plan, and save it over the folder’s', 'The folder’s plan file is replaced', App.overwriteFolder, 'folderOverwrite'));
-    else if (f.connected) host.append(
-      h('p.menu-note', { id: 'folderNote' }, `Kept in the folder “${f.name}”${f.savedAt ? `, last written ${when(f.savedAt)}` : ''}. Saved there a moment after every change, with a copy of each earlier day in “history”.`),
-      item('Stop saving to this folder', 'Its files are left as they are', App.leaveFolder, 'folderLeave'));
-    if (!f.connected && !f.needsPermission) host.append(item('Keep the plan in a folder…', 'Saved there by itself as you work. A synced folder keeps a copy off this computer.', App.chooseFolder, 'folderChoose'));
-    else if (f.connected) host.append(item('Change folder…', '', App.chooseFolder, 'folderChange'));
-  }
-  App.on('folder', folderMenu); App.on('plan', folderMenu); App.on('sync', folderMenu);
-  $('importBtn').addEventListener('click', () => $('importFile').click());
-  $('importFile').addEventListener('change', e => { const file = e.target.files[0]; e.target.value = ''; closeMenu(); if (file) App.importBackup(file); });
+  $('importFile').addEventListener('change', e => { const file = e.target.files[0]; e.target.value = ''; if (file) App.importBackup(file); });
   // Photos for the plan that is open: the plan is never replaced by anything chosen here.
-  $('photosBtn').addEventListener('click', () => $('photosFile').click());
-  $('photosFile').addEventListener('change', e => { const files = [...e.target.files]; e.target.value = ''; closeMenu(); if (files.length) App.addPhotos(files); });
+  $('photosFile').addEventListener('change', e => { const files = [...e.target.files]; e.target.value = ''; if (files.length) App.addPhotos(files); });
 
   // Drop a backup file anywhere on the page. A picture or a photo file dropped is added to the open plan.
   const hasFiles = e => e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files');
@@ -331,19 +288,19 @@
     // Escape with a sheet or dialog open closes that, and nothing behind it
     if (e.key === 'Escape' && document.querySelector('dialog[open]')) return;
     // (the series tool is a form: Escape leaves it from inside its fields too, and nothing is added)
-    if (e.key === 'Escape') { if (!menu.hidden) closeMenu(true); else if (App.state.armed) App.arm(null); else if (App.state.sel && !typing) App.select(null); return; }
+    if (e.key === 'Escape') { if (App.state.armed) App.arm(null); else if (App.state.sel && !typing) App.select(null); return; }
     if (typing || !App.state.ready) return;
     const removing = e.key === 'Delete' || e.key === 'Backspace';
     // the selected item is behind whatever is open over it: a sheet, a card's calendar or question, a menu, the share question, a
     // Tasks pop-up. Their keys are theirs, and a Delete pressed in one removes nothing (#152: a day focused in the date picker)
-    if (removing && (document.querySelector(OVER) || !menu.hidden)) return;
+    if (removing && document.querySelector(OVER)) return;
     // and only where the pick is drawn: the Map and the Timeline. On Tasks, Seeds or any other view a Delete removes nothing (#152)
     if (removing && !App.onMap() && App.state.view !== 'timeline') return;
     if (removing && App.state.sel && App.state.sel.type === 'planting') { e.preventDefault(); App.removePlantings([App.state.sel.id]); return; }
     // a bed's season with a planting's row open: Delete is that row's Remove (one with recorded work asks first)
     if (removing && App.state.sel && App.state.sel.type === 'bed' && root.LRFCard && root.LRFCard.removeOpenRow()) { e.preventDefault(); return; }
     if (removing && App.state.sel && App.state.sel.type === 'waiting') { e.preventDefault(); App.removeWaiting([App.state.sel.id]); return; }
-    if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && (App.state.view === 'map' || App.state.view === 'timeline') && !document.querySelector(OVER) && menu.hidden) { e.preventDefault(); App.setDate(E.addDays(App.state.date, (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 7 : 1))); }
+    if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && (App.state.view === 'map' || App.state.view === 'timeline') && !document.querySelector(OVER)) { e.preventDefault(); App.setDate(E.addDays(App.state.date, (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 7 : 1))); }
   });
 
   // One rule for every number box on the page, the ones drawn later too: a figure changes only by being typed.

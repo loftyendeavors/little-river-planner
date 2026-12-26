@@ -14,7 +14,7 @@ import wave
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pages import save_menu
+from pages import farm_page
 
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -117,7 +117,7 @@ def run(p, width, mic, tone):
       o.onsuccess = () => { const t = o.result.transaction('blobs', 'readwrite'); t.objectStore('blobs').put('{"kept":"beside"}', 'attic-new'); t.oncomplete = () => { o.result.close(); ok(); }; }; })""")
     page.reload()
     page.wait_for_function("window.LRFApp?.state.ready && LRFApp.linkService()")
-    save_menu(page)
+    farm_page(page)
     offer = hook("practice-open").inner_text()
     lots = "LRFApp.loadInventory().then(() => JSON.stringify(LRFApp.inventoryNow().lots))"
     shelf = ev(lots)
@@ -141,7 +141,7 @@ def run(p, width, mic, tone):
 
     day = ev("LRFScoutGuide.day()")
     check(name("it opens on May 3, with that day's own jobs, nothing late and nothing to undo"),
-          "Monday, May 3" in offer and ev("LRFApp.today()") == "2027-05-03" and day["jobs"] == due > 0 and day["late"] == 0 and ev("LRFApp.state.undo.length") == 0 and ev("new Date().getHours()") == 7,
+          "May 3" in offer and ev("LRFApp.today()") == "2027-05-03" and day["jobs"] == due > 0 and day["late"] == 0 and ev("LRFApp.state.undo.length") == 0 and ev("new Date().getHours()") == 7,
           [offer, due, day["jobs"], day["late"]])
     check(name("seed on the shelf is as it was"), len(shelf) > 100 and ev(lots) == shelf)
     check(name("photos and records kept beside the plan can be read"), ev("LRFPutAway.photo('attic-new')") == '{"kept":"beside"}' and ev("LRFPutAway.photo('none')") is None)

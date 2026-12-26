@@ -11,7 +11,10 @@ import json
 import re
 import sys
 import threading
+from pathlib import Path
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import farm_page, feature
 
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -58,7 +61,7 @@ try:
             """Every line of words on the page and every hint a visible control carries that speaks of the hidden parts."""
             page.wait_for_timeout(wait)
             text = page.evaluate("""(() => { const parts = [document.body.innerText];
-              for (const el of document.querySelectorAll('[title], [aria-label]')) { if (el.closest('[hidden], #featuresDlg') || !el.getClientRects().length) continue; parts.push(el.getAttribute('title') || '', el.getAttribute('aria-label') || ''); }
+              for (const el of document.querySelectorAll('[title], [aria-label]')) { if (el.closest('[hidden]') || !el.getClientRects().length) continue; parts.push(el.getAttribute('title') || '', el.getAttribute('aria-label') || ''); }
               return parts.join('\\n'); })()""")
             # the switch's own answer (its toast, Undo's label, the save state) names the part, as it must
             return [where + ': ' + line.strip()[:140] for line in text.split('\n') if said.search(line) and not re.search(r'switched o(n|ff)|Nothing in the plan matches', line)]
@@ -71,12 +74,8 @@ try:
             page.evaluate("LRFMapPage.whenReady()")
             return page.evaluate("LRFMapPage.lay().gardens.reduce((n, g) => n + g.beds.length + (g.holds || []).length, 0)")
 
-        def sheet(key, word):
-            # the plan's menu, Features…, the part's row, On or Off, Done
-            page.locator('#dataBtn').click()
-            page.locator('#featuresBtn').click()
-            page.locator(f'[data-hook=feature-row][data-feature={key}] [data-hook=feature-{word}]').click()
-            page.locator('[data-hook=features-done]').click()
+        def switch(key, on):
+            feature(page, key, on)
             page.wait_for_timeout(250)
 
         records, hidden, spaces_on = page.evaluate(RECORDS), page.evaluate(HIDDEN), map_spaces()
@@ -96,14 +95,12 @@ try:
         check('On a plan that holds no switch, Towers and Crates and containers read on, and the map draws every space',
               page.evaluate("LRFApp.feature('towers') && LRFApp.feature('crates')") is True and spaces_on > 0 and farm['hiddenBeds'] > 0,
               {'spaces': spaces_on, 'farm': farm})
-        page.locator('#dataBtn').click()
-        page.locator('#featuresBtn').click()
+        farm_page(page)
         offered = page.evaluate("[...document.querySelectorAll('[data-hook=feature-row]')].map(r => r.dataset.feature + ':' + r.dataset.on).join()")
-        page.locator('[data-hook=features-done]').click()
-        check('The Features sheet offers Towers and Crates and containers, both on', 'towers:true' in offered and 'crates:true' in offered, offered)
+        check('The farm’s page offers Towers and Crates and pots, both on', 'towers:true' in offered and 'crates:true' in offered, offered)
 
-        sheet('towers', 'off')
-        sheet('crates', 'off')
+        switch('towers', False)
+        switch('crates', False)
         check('Switched off in Features, both read off and the plan says so; nothing else in it moved',
               page.evaluate("LRFApp.state.plan.settings.features.towers === false && LRFApp.state.plan.settings.features.crates === false") and page.evaluate(RECORDS) == records)
 
@@ -146,14 +143,14 @@ try:
             page.locator('#leMediaBag').click()
             page.wait_for_timeout(150)
         bag_before_off = page.evaluate("id => LRFApp.state.engine.bedOf(id)?.media ?? null", soil_bed)
-        sheet('water', 'off')
+        page.evaluate("LRFApp.setFeature('water', false)")   # as another device would: the farm's page is not over the map
         page.wait_for_timeout(150)
         both_off_seen = words('edit layout soil bed (water and crates off)', 100)
         both_off_panel = page.evaluate("(document.getElementById('layoutPanel') || {}).innerText || ''")
         both_off_field = page.locator('#leMediaField').count()
         both_off_bag = page.evaluate("id => LRFApp.state.engine.bedOf(id)?.media ?? null", soil_bed)
         set_con_off = page.evaluate("LRFMapEdit.setMedia('container')")
-        sheet('crates', 'on')
+        page.evaluate("LRFApp.setFeature('crates', true)")
         page.wait_for_timeout(150)
         water_off_btns = page.evaluate("[...document.querySelectorAll('#leMedia button')].map(b => b.dataset.media)")
         water_off_pressed = page.evaluate("[...document.querySelectorAll('#leMedia button[aria-pressed=\"true\"]')].map(b => b.dataset.media)")
@@ -162,11 +159,11 @@ try:
         if page.locator('#leMediaContainer').count():
             page.locator('#leMediaContainer').click()
             page.wait_for_timeout(150)
-        sheet('crates', 'off')
+        page.evaluate("LRFApp.setFeature('crates', false)")
         page.wait_for_timeout(150)
         set_bag_off = page.evaluate("LRFMapEdit.setMedia('bag')")
         con_kept_hidden = page.locator('#leMediaField').count() == 0 and page.evaluate("id => LRFApp.state.engine.bedOf(id)?.media ?? null", soil_bed) == 'container'
-        sheet('crates', 'on')
+        page.evaluate("LRFApp.setFeature('crates', true)")
         page.wait_for_timeout(150)
         con_restored = page.evaluate("id => ({ media: LRFApp.state.engine.bedOf(id)?.media ?? null, pressed: (document.querySelector('#leMedia [aria-pressed=\"true\"]') || {}).dataset?.media ?? null })", soil_bed)
         page.evaluate(f"LRFMapEdit.on() && LRFMapEdit.close(true); while (LRFApp.state.undo.length > {media_undo0}) LRFApp.undo()")
@@ -403,23 +400,23 @@ try:
 
         check('Hidden, every tower, crate, container type and their plantings are kept, record for record', page.evaluate(HIDDEN) == hidden and page.evaluate(RECORDS) == records)
 
-        sheet('towers', 'on')
-        sheet('crates', 'on')
+        switch('towers', True)
+        switch('crates', True)
         view('trays')
         page.evaluate("LRFTraysView.setTab('week')")
         check('Switched on again, every space is drawn, Tasks lists every row and the records are the very ones',
               map_spaces() == spaces_on and page.evaluate('LRFSowView.tasks().length') == tasks_on and page.evaluate(RECORDS) == records,
               {'spaces': [spaces_on, map_spaces()], 'tasks': [tasks_on, page.evaluate('LRFSowView.tasks().length')]})
-        page.evaluate("document.getElementById('dataBtn').click(); document.getElementById('featuresBtn').click()")
-        page.wait_for_timeout(200)
-        ft_btn = page.locator('#featuresDlg [data-hook="feature-row"] button').first
-        ft_btn.focus()
+        farm_page(page)
+        side = page.locator('[data-hook=feature-row][data-feature=towers] [data-hook=feature-switch]')
+        side.focus()
         page.keyboard.press('Enter'); page.wait_for_timeout(200)
-        ft_kept = page.evaluate("(() => { const a = document.activeElement; return !!a && !!a.closest('#featuresDlg [data-hook=\"feature-row\"]'); })()")
-        page.locator('#featuresDlg [data-hook="features-done"]').click(); page.wait_for_timeout(200)
-        ft_back = page.evaluate("document.activeElement && document.activeElement.id === 'dataBtn'")
-        page.evaluate("LRFApp.setFeature('towers', true); LRFApp.setFeature('crates', true); while (LRFApp.state.undo.length) LRFApp.undo()")
-        check('Features sheet preserves focus across toggle redraw and returns focus to opener on close', ft_kept and ft_back, [ft_kept, ft_back])
+        page.keyboard.press('Escape'); page.wait_for_timeout(200)
+        left = page.evaluate("LRFApp.feature('towers')") and side.evaluate('el => el === document.activeElement')
+        page.keyboard.press('Enter'); page.click('dialog[open] .btn.primary'); page.wait_for_timeout(250)
+        turned = page.evaluate("!LRFApp.feature('towers')") and side.evaluate('el => el === document.activeElement')
+        page.evaluate("while (LRFApp.state.undo.length) LRFApp.undo()")
+        check('By keyboard a part is asked about before it goes, Escape keeps it, and the switch keeps the focus throughout', left and turned, [left, turned])
         check('No error on the page', not errors, errors[:3])
         browser.close()
 except Exception as error:   # a check that stops says so in its result
