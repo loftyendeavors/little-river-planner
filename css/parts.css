@@ -627,15 +627,20 @@ b.np-seeds { font-size: var(--np-type-16); }
 .np-again-day { display: flex; flex-wrap: wrap; align-items: center; gap: var(--np-space-12); }
 .np-panel .np-again-day .np-seg { flex: 1; background: var(--np-field); }
 .np-again-day .np-seg button { flex: 1; }
-/* below 1400 "How" goes under "Where"; from 2400 the panel stands open beside a whole list */
-@media (max-width: 1399px) {
-  .np-beside[data-open] { grid-template-columns: minmax(0, 1fr) 460px; }
-  .np-list:not([data-slim]), .np-list[data-late]:not([data-slim]) { --np-group: 76px 214px minmax(0, 1fr) 176px 156px; --np-row: 60px minmax(0, 1fr) 136px 56px; }
-  .np-list[data-hand]:not([data-slim]), .np-list[data-late][data-hand]:not([data-slim]) { --np-group: 76px 186px minmax(0, 1fr) 150px 140px; --np-row: 60px minmax(0, 1fr) 116px 48px 148px; }
-  .np-list .np-how, .np-head h1 small { display: none; }
+/* below 1600 "How" goes under "Where", so a variety's name keeps its room; from 2400 the panel stands open beside a whole list */
+@media (max-width: 1599px) {
+  .np-list:not([data-slim]), .np-list[data-late]:not([data-slim]) { --np-group: 84px 246px minmax(0, 1fr) 176px 156px; --np-row: 60px minmax(0, 1fr) 160px 56px; }
+  .np-list[data-hand]:not([data-slim]), .np-list[data-late][data-hand]:not([data-slim]) { --np-group: 84px 246px minmax(0, 1fr) 156px 156px; --np-row: 60px minmax(0, 1fr) 150px 56px 172px; }
+  .np-list .np-how { display: none; }
   .np-list[data-late] .np-group:not([data-late]) > .np-group-key { padding-left: 0; }
   .np-group[data-late] > .np-group-key { grid-template-columns: 1fr; }
   .np-list .np-where .np-how-in { display: block; }
+}
+@media (max-width: 1399px) {
+  .np-beside[data-open] { grid-template-columns: minmax(0, 1fr) 460px; }
+  .np-head h1 small { display: none; }
+  .np-list:not([data-slim]), .np-list[data-late]:not([data-slim]) { --np-group: 84px 214px minmax(0, 1fr) 176px 156px; --np-row: 60px minmax(0, 1fr) 136px 56px; }
+  .np-list[data-hand]:not([data-slim]), .np-list[data-late][data-hand]:not([data-slim]) { --np-group: 84px 186px minmax(0, 1fr) 150px 140px; --np-row: 60px minmax(0, 1fr) 116px 48px 148px; }
   .np-list[data-slim] { --np-group: 68px 176px minmax(0, 1fr); --np-row: 60px minmax(0, 1fr) 108px 48px; }
 }
 @media (min-width: 2400px) {
