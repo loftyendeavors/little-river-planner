@@ -26,7 +26,7 @@
   const cap = str => (str ? str[0].toUpperCase() + str.slice(1) : '');
   const low = str => (str ? str[0].toLowerCase() + str.slice(1) : '');
   const bed = id => 'Bed ' + (App.state.engine.bedOf(id)?.bed || id);
-  /** The record names a spot by the door, the middle or the back; the page says south, middle or north. The door is taken to be the south end. */
+  /** The record says door, middle or back; the page says south, middle or north. `door` always means the south end: a house can have a door at each end. */
   const SPOT_WORDS = { door: 'South', middle: 'Middle', back: 'North' };
   const SPOT_ORDER = ['back', 'middle', 'door'];
   const spotOf = spot => SPOT_WORDS[spot] || cap(String(spot || ''));
