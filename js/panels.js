@@ -631,10 +631,10 @@
   }
   /** What a recorded sowing took, in words, from the planting's own record. */
   function sownText(s) {
-    const mine = s.uses.filter(u => u && u.source === 'sowing' && u.unit === s.stockUnit), total = mine.reduce((n, u) => n + (+u.quantity || 0), 0), loose = mine.filter(u => !u.lotId).reduce((n, u) => n + (+u.quantity || 0), 0);
-    if (!total) return 'No seed use was recorded with it.';
+    const mine = s.uses.filter(u => u && u.source === 'sowing' && u.unit === s.stockUnit), total = mine.reduce((n, u) => n + (+u.quantity || 0), 0), again = SL.sownAgain(s.r.planting).map(x => ` ${s.stockUnit === 'g' ? `${qty(x.quantity, 'g')} more` : `${num(x.quantity)} more seed${x.quantity === 1 ? '' : 's'}`} sown ${dayY(E.s2d(x.date))}.`).join(''), loose = mine.filter(u => !u.lotId).reduce((n, u) => n + (+u.quantity || 0), 0);
+    if (!total) return `No seed use was recorded with it.${again}`;
     const word = s.unit === 'g' ? 'g of seed' : s.unit;
-    return loose >= total ? `${num(total, s.unit === 'g' ? 1 : 0)} ${word} used, none of it from a counted lot.` : `${num(total, s.unit === 'g' ? 1 : 0)} ${word} used${loose ? `, ${num(loose, s.unit === 'g' ? 1 : 0)} of them not from a counted lot` : ', all off stock'}.`;
+    return loose >= total ? `${num(total, s.unit === 'g' ? 1 : 0)} ${word} used, none of it from a counted lot.${again}` : `${num(total, s.unit === 'g' ? 1 : 0)} ${word} used${loose ? `, ${num(loose, s.unit === 'g' ? 1 : 0)} of them not from a counted lot` : ', all off stock'}.${again}`;
   }
   /**
    * The sowing of one planting: a date and the seed used, recorded in one step, or what was recorded and a way to

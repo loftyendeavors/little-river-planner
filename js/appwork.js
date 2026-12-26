@@ -798,6 +798,15 @@
       const p = state.engine.planting(id), s = p && sowingOf(p);
       return s ? sowingStep(`${cropLabel(p)}: sowing taken back`, ctx => ({ before: p, ...Week.takeBack(state.engine, inventoryNow(), p, s.kind, ctx) })) : null;
     }
+    /** More seed sown for a planting already sown, or one such taken back: input { date, quantity }. One undoable step each. */
+    function sowAgain(id, input) {
+      const p = state.engine.planting(id);
+      return p ? sowingStep(`${cropLabel(p)}: more sown ${day(E.s2d(input.date))}`, ctx => ({ before: p, ...SL.sowAgain(state.engine, inventoryNow(), p, input, ctx) })) : null;
+    }
+    function takeBackAgain(id, batchId) {
+      const p = state.engine.planting(id);
+      return p ? sowingStep(`${cropLabel(p)}: more sown, taken back`, ctx => ({ before: p, ...SL.takeBackAgain(state.engine, inventoryNow(), p, batchId, ctx) })) : null;
+    }
     /**
      * Several sowings as one undoable step. Each planting is worked exactly as it would be alone, with the seed stock
      * carried from one to the next, so two plantings of a variety draw the same lots down in turn. A planting that
@@ -1523,6 +1532,8 @@
       sowingOf,
       recordSowing,
       takeBackSowing,
+      sowAgain,
+      takeBackAgain,
       recordSowings,
       recordWork,
       previewWork,

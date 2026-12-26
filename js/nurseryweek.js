@@ -369,7 +369,7 @@
 
   // ── beside the list; on a phone, the whole screen ──
   const closing = () => at(P.key('Close', () => show(null), { look: onPhone() ? 'white' : null }), 'nuClose');
-  const headOf = (title, note, pic) => (onPhone() ? P.phoneHead(title, { note, keys: closing() }) : h('header', pic || null, h('p', h('h3', title), note ? h('small', note) : null), closing()));
+  const headOf = (title, note, pic, back) => (onPhone() ? P.phoneHead(title, { note, back, keys: closing() }) : h('header', back ? P.key('', back, { icon: 'left', label: 'Back' }) : null, pic || null, h('p', h('h3', title), note ? h('small', note) : null), closing()));
   /** The seed of one variety's rows on one tray: what they take, or of a sowing recorded in part what is left and what is done. */
   function partSeeds(p, t) {
     const got = p.amount == null ? t.line.amount : p.amount, unit = p.unit || t.line.unit, seeds = n => (n > 0 ? Desk().amountText(unit === 'g' ? n : Math.round(n), unit) : '');
@@ -505,10 +505,102 @@
       unsaid[1] ? h('p.np-mut', unsaid[1]) : null],
       none.length ? [P.key('Count seed', () => countSeed(none[0]), { look: phone ? 'go' : 'pale', big: phone })] : null];
   }
+  /**
+   * What has been sown in the nursery and still stands there, a line for each variety and day of sowing: where too little came up, more
+   * of it is sown. [{ id: the planting the record goes on (its largest), p, s, name, date, seeds, again: [{ id, batchId, date, quantity, unit }] }]
+   */
+  function sownOnes() {
+    const eng = App.state.engine, SL = root.LRFSeedLib, now = App.today(), rows = new Map();
+    for (const p of App.state.plan.plantings) {
+      if (!(p.done && p.done.sow) || SL.againRefused(eng, p)) continue;
+      const s = SL.sowing(eng, p);
+      if (!s.r.field || E.d2s(s.r.field) < now) continue;
+      const key = `${s.key}|${s.done}`, row = rows.get(key) || { key, date: s.done, unit: s.unit, name: s.variety ? s.variety.name : s.crop.name, line: { crop: s.crop, variety: s.variety }, ids: new Set(), seeds: 0, most: -1, again: [], out: s.r.field };
+      row.ids.add(p.id);
+      row.seeds += SL.seedUsed(p, s.unit) || 0;
+      const again = SL.sownAgain(p).map(x => ({ ...x, id: p.id }));
+      row.seeds -= again.reduce((n, x) => n + x.quantity, 0);
+      row.again.push(...again);
+      if (s.amount > row.most) Object.assign(row, { most: s.amount, id: p.id, s });
+      if (s.r.field < row.out) row.out = s.r.field;
+      rows.set(key, row);
+    }
+    return [...rows.values()].sort((a, b) => (a.date === b.date ? a.name.localeCompare(b.name) : a.date < b.date ? 1 : -1));
+  }
+  const dayOn = iso => (iso === App.today() ? 'today' : day(d(iso)));
+  const moreOf = (n, unit) => (unit === 'g' ? `${Desk().amountText(n, unit)} more` : `${num(n)} more ${n === 1 ? 'seed' : 'seeds'}`);
+  const againSays = row => row.again.map(x => `${moreOf(x.quantity, x.unit)} ${dayOn(x.date)}`).join(', ');
+  const moreKey = (big, white) => (sownOnes().length ? at(P.key('Sow more', () => show(open && open.what.startsWith('more') ? null : { what: 'more' }), { look: white ? 'white' : null, big, on: open && open.what.startsWith('more') ? true : null }), 'nuMore') : null);
+  /** Those rows by the tray they stand in, as the week's list has them: [{ g: the group, or null where no tray is known, rows }]. Each row gets the jobs it was sown as. */
+  function sownTrays(rows) {
+    const jobs = root.LRFSowView.tasks().filter(t => t.sow && !isOpen(t) && t.state !== 'skipped'), out = new Map();
+    for (const row of rows) row.jobs = jobs.filter(t => t.line.members.some(x => row.ids.has(x.p.id)));
+    const mine = new Set(rows.flatMap(row => row.jobs)), groups = groupsOf(jobs.filter(t => mine.has(t)));
+    paintMore(groups);
+    for (const row of rows) {
+      row.groups = groups.filter(g => row.jobs.some(t => g.jobs.includes(t)));
+      const g = row.groups[0] || null, key = g || row.date;
+      if (!out.has(key)) out.set(key, { g, date: row.date, rows: [] });
+      out.get(key).rows.push(row);
+    }
+    for (const { g, rows: on } of out.values()) if (g) on.sort((x, y) => g.jobs.indexOf(x.jobs[0]) - g.jobs.indexOf(y.jobs[0]));
+    return [...out.values()].sort((x, y) => (x.date === y.date ? groups.indexOf(x.g) - groups.indexOf(y.g) : x.date < y.date ? 1 : -1));
+  }
+  const ago = iso => { const n = diff(App.today(), iso); return n > 1 ? `${plural(n, 'day')} ago` : n === 1 ? 'yesterday' : ''; };
+  const whereSown = row => row.groups.flatMap(g => row.jobs.filter(t => g.kind === 'trays' && g.jobs.includes(t)).flatMap(t => whereOf(g, t)));
+  /** Sow more: the varieties by the tray they were sown in, then how many more, and when, of the one pressed. */
+  function morePanel() {
+    const phone = onPhone(), rows = sownOnes(), row = open.what === 'more-of' && rows.find(x => x.key === open.key), trays = sownTrays(rows);
+    if (!row) return [headOf('Sow more', 'Press what came up thin'), rows.length ? trays.map(({ g, date, rows: on }) => h('section.np-again',
+      h('header', g && g.trays.length ? h('span.np-minis', g.trays.slice(0, 4).map(x => smallTray(x.t, 48, () => true))) : null, h('p', h('b', g ? g.title : 'Sown'), h('small', phone && ago(date) ? `Sown ${ago(date)}` : [`Sown ${dayOn(date)}`, ago(date)].filter(Boolean).join(', '))), on.every(x => x.unit === 'seeds') ? h('span', 'Seeds') : null),
+      on.map(x => at(h('button', { type: 'button', dataset: { hook: 'nursery-more' }, onclick: () => { typed = null; show({ what: 'more-of', key: x.key }); if (!phone) { focusOn = 'nuMoreSeeds'; render(); } } },
+        x.jobs.length ? chip(x.jobs[0].key) : null, tile(x.line), h('p', h('b', x.name), whereSown(x).map(w => h('small', w)), x.again.length ? h('small', { 'data-sown': true }, againSays(x)) : null),
+        h('b', x.unit === 'seeds' ? num(x.seeds) : Desk().amountText(x.seeds, x.unit)), P.icon('right')), `nuMore-${x.key}`)))) : h('p.np-mut', 'Nothing sown is still in the nursery.'), null];
+
+    const now = App.today(), was = plus(now, -1), told = typed && typed.key === row.key ? typed : { key: row.key, value: '', date: now }, SL = root.LRFSeedLib, unit = row.s.stockUnit, grams = unit === 'g', by = grams ? 0.1 : 1;
+    const held = SL.lotsToUse(App.inventoryNow(), row.s.key, unit).reduce((n, l) => n + Number(l.quantity), 0);
+    typed = told;
+    const go = P.key('Sown', () => {
+      const x = App.sowAgain(row.id, { date: typed.date, quantity: Number(box.value) });
+      if (!x) return;
+      typed = null;
+      UI.toast(`${row.name}: ${moreOf(x.quantity, x.stockUnit)} sown${x.used.length ? `, ${Desk().amountText(x.quantity - x.untracked, x.stockUnit)} off stock` : ''}`, { label: 'Undo', run: App.undo });
+      show({ what: 'more' });
+    }, { look: 'go', big: phone });
+    go.id = 'nuPanelGo'; go.dataset.hook = 'nursery-more-go';
+    const box = h('input', { type: 'number', id: 'nuMoreSeeds', inputMode: grams ? 'decimal' : 'numeric', min: grams ? 0 : 1, step: grams ? 'any' : 1, value: told.value, placeholder: '0', 'aria-label': grams ? 'Seed used, in grams' : 'Seeds sown again' });
+    const turn = way => { box.value = String(Math.max(0, Math.round((Number(box.value || 0) + way * by) * 10) / 10) || ''); read(); };
+    const less = P.key('', () => turn(-1), { icon: 'minus', look: phone ? null : 'white', label: `Less: ${grams ? 'grams' : 'seeds'}` }), more = P.key('', () => turn(1), { icon: 'plus', look: phone ? null : 'white', label: `More: ${grams ? 'grams' : 'seeds'}` });
+    const words = h('small', { role: 'status' }), left = h('i'), level = held > 0 ? h('div.np-level', { 'aria-hidden': 'true' }, left) : null;
+    const other = told.other || (told.date !== now && told.date !== was), day_ = other ? h('input.np-input', { type: 'date', id: 'nuMoreDay', min: row.date, max: now, value: told.date, 'aria-label': 'Sown again on' }) : null;
+    const read = () => {
+      typed = { ...typed, value: box.value, date: day_ ? day_.value : typed.date };
+      const n = Number(box.value), good = n > 0 && (grams || Number.isInteger(n)) && !box.validity.badInput && !!typed.date && (!day_ || day_.validity.valid);
+      go.disabled = !good;
+      go.textContent = good ? `Sown, ${Desk().amountText(n, unit)}` : 'Sown';
+      less.disabled = !(n > 0);
+      box.style.width = `calc(${Math.max(1, box.value.length)} * (1ch - 0.04em))`;
+      words.textContent = good || !held ? root.LRFPanels.onHandSays(row.s, n) : `${Desk().amountText(held, unit)} on hand.`;
+      if (level) { left.style.width = `${Math.round(100 * Math.max(0, held - (n > 0 ? n : 0)) / held)}%`; level.dataset.kind = n > held ? 'short' : 'ok'; }
+    };
+    for (const el of [box, day_]) if (el) { el.addEventListener('input', read); el.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter' && !go.disabled) go.click(); }); }
+    read();
+    const days = [[now, 'Today'], was >= row.date ? [was, 'Yesterday'] : null, row.date < was ? ['other', 'Another day'] : null].filter(Boolean);
+    const choose = v => { typed = { ...typed, date: v === 'other' ? typed.date : v, other: v === 'other' }; focusOn = v === 'other' ? 'nuMoreDay' : null; render(); };
+    const mine = p => row.jobs.some(t => t.key === p.key), pics = row.groups.flatMap(g => g.trays.filter(x => g.kind === 'trays' && x.t.parts.some(mine)).map(x => ({ g, x }))).slice(0, 3), places = whereSown(row);
+    return [headOf(row.name, `${Desk().amountText(row.seeds, row.unit)}, sown ${dayOn(row.date)}`, tile(row.line, true), () => { typed = null; show({ what: 'more' }); }),
+      [h('section.np-again-where', pics.map(({ x }) => drawTray(x.t, pics.length > (phone ? 1 : 2) ? 60 : 76, pics.length > (phone ? 1 : 2) ? 104 : 132, { lit: mine }).svg),
+        h('p', row.groups[0] ? h('span', row.groups[0].title) : null, places.map(w => h('b', w)), h('small', `They go out with the rest, ${day(row.out)}.`))),
+      h('section.np-again-set', h('div', { role: 'group', 'aria-label': grams ? 'Grams' : 'Seeds' }, less, h('label', box, h('span', grams ? 'grams' : 'seeds')), more), level, words),
+      days.length > 1 ? h('section.np-again-day', h('b', 'Sown'), P.segment('Sown', days, other ? 'other' : told.date, choose), day_) : null,
+      row.again.length ? h('section.np-again', row.again.map(x => h('div', h('p', h('b', moreOf(x.quantity, x.unit)), h('small', `Sown ${dayOn(x.date)}`)), P.key('Undo', () => { const y = App.takeBackAgain(x.id, x.batchId); if (y) UI.toast(`${row.name}: taken back${y.returned ? `, ${Desk().amountText(y.returned, y.stockUnit)} back on the shelf` : ''}`, { label: 'Undo', run: App.undo }); render(); })))) : null],
+      go];
+  }
   /** The panel that stands open: its body, or null once what it was about is no longer on the page. */
   function panelOf(m) {
     if (!open) return wide() && !onPhone() && m.open.some(t => t.sow) ? readyPanel(m).map((x, i) => (i ? x : h('header', h('p', h('h3', 'Get ready'))))) : null;
     if (open.what === 'ready') return readyPanel(m);
+    if (open.what.startsWith('more')) return morePanel();
     const g = [...m.groups, ...m.finished].find(x => holds(x, open.key)), t = g && g.jobs.find(x => x.key === open.key);
     if (!g || (open.what === 'tray' && (!g.open.length || !g.trays.length))) { open = null; return panelOf(m); }
     return open.what === 'tray' ? trayPanel(g, m) : jobPanel(t, g, m);
@@ -559,7 +651,7 @@
       keys: [h('div.np-print', print, printing ? h('div.np-pop', { role: 'group', 'aria-label': 'Print' },
         choice('nuPrintTrays', 'Trays drawn', () => Paper.print('drawn', drawn), { hook: 'tray-map-print' }, drawn.length ? `Every tray, ${m.day ? 'this day' : 'each sowing day of the week'}` : 'No trays to sow then', !drawn.length),
         choice('nuPrintPage', 'On one page', () => Paper.print('page', paged), { hook: 'nursery-page-print' }, paged.length ? `The same trays, small, and what leaves the benches${m.day ? '' : ', a page a day'}` : 'Nothing to do in the nursery then', !paged.length), choice('nuPrintList', 'The list alone', () => root.LRFCrewSheet.printBench(), { hook: 'crew-print-bench' }, 'The week and the benches on one page')) : null),
-      m.open.some(t => t.sow) ? at(P.key('Get ready', () => show(open && open.what === 'ready' ? null : { what: 'ready' }), { look: 'white', on: open && open.what === 'ready' ? true : null }), 'nuReady') : null,
+      m.open.some(t => t.sow) ? at(P.key('Get ready', () => show(open && open.what === 'ready' ? null : { what: 'ready' }), { look: 'white', on: open && open.what === 'ready' ? true : null }), 'nuReady') : null, moreKey(false, true),
       at(P.key('Whole week', () => { open = null; if (m.day) Desk().show(null, m.week); else goDay(m.week === T.monday(m.now) ? m.now : (m.open[0] || { due: m.week }).due); }, { look: 'white', on: !m.day }), 'nuWeek'),
       h('div.np-trio', stepKey(-1, 'left'), at(P.key('Today', () => { open = null; Desk().show(m.day ? m.now : null, T.monday(m.now)); }, { look: 'white' }), 'nuToday'), stepKey(1, 'right'))]
     };
@@ -630,7 +722,7 @@
       h('div.np-trio', at(P.key('', () => step(m, -1), { icon: 'left', look: 'white', label: `Back one ${m.day ? 'day' : 'week'}` }), 'nuBack'), at(P.key('', () => step(m, 1), { icon: 'right', look: 'white', label: `Forward one ${m.day ? 'day' : 'week'}` }), 'nuOn')), crest()] }),
     daysEl(m), linesOver(m), days, m.groups.length ? null : empty(m), m.groups.some(g => !g.late) ? null : nextEl(m),
     m.finished.length ? h('section.np-group.np-done-card', h('h3', m.day ? 'Done' : 'Done this week', h('small', amountsDone(m))), m.finished.map(g => doneEl(g, m))) : null,
-    h('div.np-hands', at(P.key([m.day ? day(d(m.day)) : `${day(d(m.week))} to ${day(d(plus(m.week, 6)))}`, P.icon('down')], () => Desk().calendar('nuDate'), { look: 'white', big: true }), 'nuDate'), m.open.some(t => t.sow) ? at(P.key('Get ready', () => show({ what: 'ready' }), { look: 'white', big: true }), 'nuReady') : null)];
+    h('div.np-hands', at(P.key([m.day ? day(d(m.day)) : `${day(d(m.week))} to ${day(d(plus(m.week, 6)))}`, P.icon('down')], () => Desk().calendar('nuDate'), { look: 'white', big: true }), 'nuDate'), m.open.some(t => t.sow) ? at(P.key('Get ready', () => show({ what: 'ready' }), { look: 'white', big: true }), 'nuReady') : null, moreKey(true, true))];
   }
   const amountsDone = m => plural(m.finished.length, 'job');
 
