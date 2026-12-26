@@ -35,7 +35,7 @@
     const from = isOpen(), pages = pagesOf(place);
     close();
     if (from && pages.includes(App.state.view)) return;   // back from More to the page that was left
-    root.LRFSowView.openPage(Parts.opensOn(pages));
+    root.LRFSowView.openPage(root.LRFOrders.opensOn(pages));
   }
 
   // ── More ──
