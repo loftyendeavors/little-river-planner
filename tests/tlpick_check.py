@@ -357,6 +357,33 @@ def run(pw):
       return { ft, offer: q.ft, back: S.plan.plantings.length === was.size, crop: q.crop.id, bed: q.bed.id, want: `${LRFUI.num(q.ft, 1)} of ${LRFUI.num(q.opening.length, 1)} ft`, said };""")
     check("a crop that needs only part of the bed says how many feet of it go in, and that many are planted", bool(part) and part["said"].startswith(part["want"]) and part["ft"] is not None and abs(part["ft"] - part["offer"]) < 0.01 and part["back"], part)
 
+    # ── a crop that comes too much at once: the moves are drawn before any is made, "Keep as it is" leaves the plan, and one press moves them all as one step ──
+    moved = js("""A.select(null); await sleep(150);
+      const was = JSON.stringify(S.plan.plantings), steps = S.undo.length, days = () => [...document.querySelectorAll('#tlBody [data-hook="tl-move"]')].length;
+      let p = null;
+      for (const q of S.plan.plantings) {
+        const r = eng.calc(q), rows = r && r.harvestDays > 0 && eng.isSoilBed(r.b) ? LRFHarvestView.model().rows.filter(x => x.cropId === q.cropId && x.total > 1e-6) : [];
+        if (!rows.length) continue;
+        const it = LRFSuccession.betterDays(eng, rows.find(x => !x.thing) || rows[0], { plantingId: q.id, today: A.today() });
+        let x; do x = it.next(); while (!x.done);
+        if (x.value.spread && x.value.spread.moves.length > 1) { p = q; break; }
+      }
+      if (!p) return { found: false };
+      A.select({ type: 'planting', id: p.id });
+      for (let i = 0; i < 60 && !hook('tl-card-spread'); i++) await sleep(100);
+      hook('tl-card-spread').click(); await sleep(200);
+      const lines = document.querySelectorAll('[data-hook="tl-moves-bed"]').length, onChart = days(), asked = JSON.stringify(S.plan.plantings) === was;
+      hook('tl-moves-keep').click(); await sleep(200);
+      const kept = JSON.stringify(S.plan.plantings) === was && !days() && !!hook('tl-card-spread') && S.undo.length === steps;
+      hook('tl-card-spread').click(); await sleep(200);
+      hook('tl-moves-go').click(); await sleep(400);
+      const then = JSON.parse(was), changed = S.plan.plantings.filter((q, i) => JSON.stringify(q) !== JSON.stringify(then[i])), shifts = changed.map(q => Math.abs(LRFEngine.dayDiff(LRFEngine.s2d(q.date), LRFEngine.s2d(then.find(o => o.id === q.id).date))));
+      const out = { found: true, lines, onChart, asked, kept, changed: changed.length, shifts, step: S.undo.length - steps, gone: !days(), card: S.sel && S.sel.id === p.id };
+      A.undo({ quiet: true }); await sleep(200);
+      return { ...out, back: JSON.stringify(S.plan.plantings) === was };""")
+    check("a crop that comes too much at once: the moves are drawn first and kept or made, all in one step, and Undo takes them back",
+          moved["found"] and moved["lines"] == moved["onChart"] == moved["changed"] > 1 and moved["asked"] and moved["kept"] and all(n in (7, 14) for n in moved["shifts"]) and moved["step"] == 1 and moved["gone"] and moved["card"] and moved["back"], moved)
+
     # ── #1260: a plan of another year opened while the Timeline is out of sight and zoomed in is ruled with its own Mondays ──
     mondays = js("""const shown = () => { const y = A.planYear(), d = new Date(y, 0, 1); while (d.getDay() !== 1) d.setDate(d.getDate() + 1);
         return { year: y, first: [...document.querySelectorAll('#tlTicks .np-tl-tick.mon')].slice(0, 3).map(e => +e.textContent), want: [0, 7, 14].map(n => d.getDate() + n) }; };

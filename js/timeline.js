@@ -1071,6 +1071,40 @@
     fitList = kept.concat(fitList);
     if (bar) { pill.classList.add('tried'); pill.parentNode.append(bar); }
   }
+  /** Sowings that would move: each drawn on its new days with its number, the old place pale, and all else stepped back. None is in the plan. */
+  let movesNow = [];
+  function showMoves(list) {
+    const body = $('tlBody'), eng = App.state.engine;
+    if (!list.length && !movesNow.length) return;
+    if (list === movesNow && body.querySelector('.np-tl-move')) return;
+    const fresh = list !== movesNow;
+    movesNow = list;
+    for (const el of body.querySelectorAll('.np-tl-move')) el.remove();
+    for (const el of body.querySelectorAll('.np-tl-was, .np-tl-moved')) el.classList.remove('np-tl-was', 'np-tl-moved');
+    body.classList.toggle('moving', !!list.length);
+    const kept = fitList;
+    fitList = [];
+    list.forEach((m, i) => {
+      const old = barOf(m.p.id), through = eng.occupancyThrough(m.q, m.r);
+      if (!old) return;
+      const bar = barEl({ from: eng.occupancyFrom(m.q, m.r), to: through === Infinity ? yearEnd() : through, through, field: m.r.field, first: m.r.first, last: m.r.last, sow: m.r.sow, lane: +old.style.getPropertyValue('--lane') || 0, color: eng.cropColor(m.r.c), cls: '.np-tl-move', dataset: { hook: 'tl-move', move: String(i) }, tries: namesOf(m.r.c), pictured: pictureOf(m.p), alt: m.r.c.name, title: `Not moved yet: ${App.cropLabel(m.p)} would go in ${day(m.r.field)}, not ${day(m.was.field)}` });
+      if (!bar) return;
+      old.classList.add('np-tl-was');
+      old.closest('.np-tl-row').classList.add('np-tl-moved');
+      bar.prepend(h('em', num(i + 1)));
+      old.parentNode.append(bar);
+    });
+    for (const fit of fitList) fit();
+    fitList = kept.concat(fitList);
+    if (list.length && fresh) seeMove(0);
+  }
+  /** Bring one of the moves into the middle of the chart, up or down only, where its row can't be seen. */
+  function seeMove(i) {
+    const bar = document.querySelector(`#tlBody .np-tl-move[data-move="${i}"]`), scroll = $('tlScroll');
+    if (!bar) return;
+    const box = bar.getBoundingClientRect(), view = scroll.getBoundingClientRect(), top = view.top + scroll.querySelector('.np-tl-head').offsetHeight;
+    if (box.top < top + 24 || box.bottom > view.top + scroll.clientHeight) scroll.scrollTop += box.top - top - Math.max(0, (view.top + scroll.clientHeight - top - box.height) / 2);
+  }
   /** The bed's card opened or closed one of its plantings: the Timeline rings it, and brings its row into view if it was hidden. */
   function showPick() {
     if (!App.state.ready || App.state.view !== 'timeline') return;
@@ -1378,5 +1412,5 @@
     });
   }
 
-  root.LRFTimeline = { init, targetAt, showDrop, setScale, setFilter, reveal, showGhosts, showPick, sectionOf, scale: () => ppd, fit: fitPpd, prefs: () => prefs, beside, tryIn, hueOf, alone: standAlone, aloneNow: () => now.alone, refocus, get levels() { return { least: leastPpd(), weeks: weeksAt(), days: daysAt(), max: mostPpd() }; }, labelWidth: () => labelW, findOpen: () => findOpen(true) };
+  root.LRFTimeline = { init, targetAt, showDrop, setScale, setFilter, reveal, showGhosts, showPick, sectionOf, scale: () => ppd, fit: fitPpd, prefs: () => prefs, beside, tryIn, showMoves, seeMove, hueOf, alone: standAlone, aloneNow: () => now.alone, refocus, get levels() { return { least: leastPpd(), weeks: weeksAt(), days: daysAt(), max: mostPpd() }; }, labelWidth: () => labelW, findOpen: () => findOpen(true) };
 })(window);

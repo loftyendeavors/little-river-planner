@@ -5,7 +5,9 @@
  * a week with none is seen beside the planting that could fill it. Open ground pressed: what fits it, best first (LRFSuccession.fillGaps:
  * what fills weeks the crop has none, then what earns most), the first of them drawn in the bed at once.
  *
- * "Plan …" plants the chosen crop as it is drawn, with Undo, and is all this card changes. "Other day" is the calendar every page uses;
+ * "Plan …" plants the chosen crop as it is drawn. Where another day in its bed would end a gap of the crop's, a key moves the planting there;
+ * where a crop comes too much at once, "See how" shows up to three sowings a week or two from where they stand, old place and new,
+ * and moves them or leaves them (LRFSuccession.betterDays). Each is one step with one Undo. "Other day" is the calendar every page uses;
  * "Everything about it" and "Change it first" open the full card (js/card.js), where everything else is changed. Any other pick (a bed, a tray batch, a planting with no bed)
  * has the full card from the start. js/card.js asks `holds` whether this one stands in its place.
  */
@@ -21,6 +23,8 @@
   const keyOf = sel => sel ? `${sel.type}:${sel.id}` : '';
   let full = '';   // the pick whose full card was asked for
   let fits = null;   // what fits the opening picked: { eng, id, list, done, chosen, all }
+  let better = null; // what another day would give the crop of the planting picked: { eng, id, fill, spread }
+  let moving = '';   // the planting whose crop's moves are shown, not yet made
 
   /** What the card is for, or null where the full card stands, or nothing is picked. */
   function what() {
@@ -53,6 +57,24 @@
     return el;
   }
 
+  /** Work that yields between its steps, done between frames for as long as it is still wanted. */
+  function slowly(steps, wanted, done) {
+    const step = () => {
+      if (!wanted()) return;
+      const until = performance.now() + 8;
+      for (;;) {
+        const x = steps.next();
+        if (x.done) {
+          done(x.value);
+          return;
+        }
+        if (performance.now() >= until) break;
+      }
+      setTimeout(step, 0);
+    };
+    setTimeout(step, 0);
+  }
+
   // ── a planting ──
   function vessel(r) {
     const s = r.sowing;
@@ -60,19 +82,35 @@
     if (s.medium === 'pots') return `${num(r.c.potSize || 4.5, 2)} in pots`;
     return s.medium === 'rockwool' ? 'rockwool' : `${num((s.tray || {}).cells || r.c.tray)}-cell trays`;
   }
+  /** The Forecast's line for a planting's crop: the crop itself, or the first of what it is sold as. */
+  function rowOf(model, r) {
+    const rows = model.rows.filter(x => x.cropId === r.c.id && x.total > 1e-6);
+    return rows.find(x => !x.thing) || rows[0];
+  }
+  /** What another day would give this crop, worked out between frames and kept while the plan stands: { fill, spread }, null until found. */
+  function betterFor(p, r) {
+    const eng = App.state.engine;
+    if (better && better.eng === eng && better.id === p.id) return better;
+    const mine = better = { eng, id: p.id, fill: null, spread: null }, model = root.LRFHarvestView.model(), row = rowOf(model, r);
+    if (row && !K.readOnly()) slowly(S.betterDays(eng, row, { plantingId: p.id, today: App.today(), model, free: q => !K.closed(q, eng.calc(q)).plant && !K.closed(q, eng.calc(q)).sow }), () => better === mine, found => {
+      Object.assign(mine, found);
+      if (mine.fill || mine.spread) draw();
+    });
+    return mine;
+  }
   /**
    * The crop a week, round this planting's own weeks: this one's part in its color, the other beds' gray, and the weeks of a gap (three or
    * more with none, S.emptyWeeks, as Forecast counts them) orange. Null for a crop the Forecast has no line for.
    */
-  function weeksOf(p, r) {
-    const eng = App.state.engine, model = root.LRFHarvestView.model(), rows = model.rows.filter(x => x.cropId === r.c.id && x.total > 1e-6), row = rows.find(x => !x.thing) || rows[0];
+  function weeksOf(p, r, closes) {
+    const eng = App.state.engine, model = root.LRFHarvestView.model(), row = rowOf(model, r);
     if (!row || !(r.harvestDays > 0)) return null;
     const alone = { ...eng, plan: { ...eng.plan, plantings: [p] }, calc: q => (q === p ? r : eng.calc(q)) };
     const mine = F.build(alone, { year: App.planYear() }).rows.find(x => x.key === row.key), weeks = F.periods(model, 'week'), at = i => weeks.findIndex(w => w.i0 <= i && w.i1 >= i);
     const from = at(Math.max(0, model.index(r.first))), to = at(Math.min(model.days - 1, model.index(r.last)));
     if (from < 0 || to < 0) return null;
-    // the gap that is nearest its picking, if one is within four weeks of it
-    const gap = S.emptyWeeks(eng, model, row).map(g => ({ ...g, a: at(model.index(g.from)), z: at(model.index(g.to)) })).map(g => ({ ...g, off: g.z < from ? from - g.z : g.a > to ? g.a - to : 0 })).filter(g => g.off <= 4).sort((a, b) => a.off - b.off)[0] || null;
+    // the gap another day would end, where there is one; else the gap nearest its picking, if one is within four weeks of it
+    const gap = S.emptyWeeks(eng, model, row).map(g => ({ ...g, a: at(model.index(g.from)), z: at(model.index(g.to)) })).map(g => ({ ...g, off: g.z < from ? from - g.z : g.a > to ? g.a - to : 0 })).filter(g => (closes ? g.from <= closes.to && g.to >= closes.from : g.off <= 4)).sort((a, b) => a.off - b.off)[0] || null;
     const n = Math.min(16, Math.max(11, to - from + 6)), start = Math.max(0, Math.min(weeks.length - n, gap && gap.a < from ? Math.max(from - n + 2, Math.min(gap.a - 2, from - 3)) : from - 3));
     const list = weeks.slice(start, start + n).map((w, i) => ({ from: w.start, all: F.sum(row.days, w.i0, w.i1), own: mine ? F.sum(mine.days, w.i0, w.i1) : 0, none: !!gap && start + i >= gap.a && start + i <= gap.z }));
     return { list, gap, unit: row.unit, group: F.groupOf(r.c, row.unit, (eng.plan.lrfNext || {}).groups) };
@@ -94,13 +132,59 @@
     const eng = App.state.engine, w = K.worth(p, r), picked = r.harvestDays > 0, sown = r.sow && r.sow < r.field, direct = !sown && r.seeds > 0, where = root.LRFTimeline.aloneNow() && eng.isSoilBed(r.b) ? `bed ${r.b.bed}` : App.bedLabel(r.b);
     const plants = r.plants ? plural(Math.round(r.plants), eng.isTower(r.b) ? 'site' : 'plant') : '';
     const rows = [sown ? ['Sow', day(r.sow), vessel(r)] : null, [direct ? 'Sow' : 'In the bed', day(r.field), plants], w ? ['Yield', w.amount, w.money] : null].filter(Boolean);
-    const x = weeksOf(p, r), warns = eng.dateWarnings(p, r), other = mark(P.key('Other day', () => root.LRFCard.openCalendar(p, other)), { hook: 'tl-card-day' });
+    const { fill, spread } = betterFor(p, r), x = weeksOf(p, r, fill && fill.gap), warns = eng.dateWarnings(p, r), other = mark(P.key('Other day', () => root.LRFCard.openCalendar(p, other)), { hook: 'tl-card-day' });
     return [head(P.tile({ varietyId: p.varietyId, cropId: p.cropId, color: eng.cropColor(r.c), label: r.c.vname || r.c.name }, true), r.c.vname || listName(r.c), `${r.c.vname ? listName(r.c) + ', ' : ''}${where}`),
       h('h2', { dataset: { hook: 'tl-card-pick' } }, picked ? `Pick ${days(r.first, r.last)}` : `Grows to ${day(r.last < r.field ? r.field : r.last)}`),
       h('dl', rows.map(([k, v, note]) => [h('dt', k), h('dd', h('b', v)), h('dd', note)])),
       ...warns.map(q => h('p.np-tl-watch', { dataset: { hook: 'tl-card-watch' } }, UI.plainDays(q.t))),
-      x ? h('section', h('header', h('h3', { dataset: { none: x.gap ? '' : 'no' } }, x.gap ? `No ${low(r.c)} ${days(x.gap.from, x.gap.to)}` : `${listName(r.c)}, all beds`), h('span', `${F.unitWord ? F.unitWord(2, x.unit, x.group) || 'each' : x.unit} a week`)), chart(x, root.LRFTimeline.hueOf(eng.cropColor(r.c)))) : null,
-      h('footer', K.readOnly() || K.closed(p, r).plant ? null : other, mark(P.key('Everything about it', more), { hook: 'tl-card-more' }))];
+      x ? h('section', h('header', h('h3', { dataset: { none: x.gap ? '' : 'no' } }, x.gap ? `No ${low(r.c)} ${days(x.gap.from, x.gap.to)}` : `${listName(r.c)}, all beds`), h('span', `${F.unitWord ? F.unitWord(2, x.unit, x.group) || 'each' : x.unit} a week`)), fill ? h('p.np-mut', { dataset: { hook: 'tl-card-fill' } }, `${sooner(fill.days)} ${fill.left ? `leaves ${plural(fill.left, 'week')} with none` : 'fills it'}, pick ${days(fill.r.first, fill.r.last)}`) : null, chart(x, root.LRFTimeline.hueOf(eng.cropColor(r.c)))) : null,
+      spread ? h('div.np-tl-rest', h('span', `${shown(spread.fullest.was, p, r)} in the fullest week around it, could be ${shown(spread.fullest.now, p, r)}`), mark(h('button', { type: 'button', title: 'The same crop, picked more evenly: what would move, before anything does', onclick: () => showMoves(p.id) }, 'See how'), { hook: 'tl-card-spread' })) : null,
+      fill ? h('div.np-tl-rest', h('span'), mark(h('button', { type: 'button', onclick: more }, 'Everything about it'), { hook: 'tl-card-more' })) : null,
+      h('footer', K.readOnly() || K.closed(p, r).plant ? null : other, fill ? mark(P.key(fill.r.sow && fill.r.sow < fill.r.field ? `Sow ${day(fill.r.sow)}, plant ${day(fill.r.field)}` : `Sow ${day(fill.r.field)}`, () => moveAll([fill], r), { look: 'go' }), { hook: 'tl-card-fill-go' }) : mark(P.key('Everything about it', more), { hook: 'tl-card-more' }))];
+  }
+
+  // ── what would move ──
+  const sooner = n => `${Math.abs(n) === 7 ? 'A week' : `${['', '', 'Two', 'Three', 'Four'][Math.abs(n) / 7]} weeks`} ${n < 0 ? 'sooner' : 'later'}`;
+  const amountOf = (n, p, r) => {
+    const unit = rowOf(root.LRFHarvestView.model(), r).unit;
+    return F.amount(n, unit, F.groupOf(r.c, unit, (App.state.engine.plan.lrfNext || {}).groups));
+  };
+  const shown = (n, p, r) => num(F.sendShown(n, rowOf(root.LRFHarvestView.model(), r).unit), n < 10 ? 1 : 0);
+  function showMoves(id) {
+    moving = id;
+    draw();
+    const side = root.document.getElementById('tlSide'), to = side.querySelector(id ? '[data-key="tl-moves-go"]' : '[data-key="tl-card-spread"]');
+    side.scrollTop = 0;
+    if (to) to.focus({ preventScroll: true });
+  }
+  const firstDayOf = r => (r.sow && r.sow < r.field ? r.sow : r.field);
+  /** The weeks as planned, pale, and after the moves beside them. */
+  function twoWeeks(list, color, say, figure) {
+    const top = Math.max(...list.map(w => Math.max(w.was, w.now)), 1e-6), step = Math.ceil(list.length / 4);
+    return h('div.np-tl-weeks.np-tl-two', { style: color }, list.map((w, i) => h('div', { style: { '--was': (w.was / top).toFixed(3), '--now': (w.now / top).toFixed(3) }, title: `Week of ${day(w.from)}: ${say(w.now)}, ${say(w.was)} as planned` },
+      h('b', w.now > 1e-6 && (!i || figure(w.now) !== figure(list[i - 1].now)) ? figure(w.now) : ''), h('i.was'), h('i'), h('small', i % step ? '' : day(w.from)))));
+  }
+  function movesCard({ p, r }, { moves, weeks, fullest, picked }) {
+    const eng = App.state.engine, alone = root.LRFTimeline.aloneNow(), back = () => showMoves('');
+    const line = (m, i) => h('button', { type: 'button', dataset: { hook: 'tl-moves-bed', key: 'move' + i }, onclick: () => root.LRFTimeline.seeMove(i) }, h('i', num(i + 1)),
+      P.tile({ varietyId: m.p.varietyId, cropId: m.p.cropId, color: eng.cropColor(m.r.c), label: m.r.c.vname || m.r.c.name }), h('span', h('b', alone && /^\d/.test(String(m.r.b.bed)) ? `Bed ${m.r.b.bed}` : App.bedLabel(m.r.b)), h('small', sooner(m.days))),
+      h('span', h('b', `Sow ${day(firstDayOf(m.r))}`), h('small', `was ${day(firstDayOf(m.was))}`)));
+    return [head(P.tile({ cropId: p.cropId, color: eng.cropColor(r.c), label: r.c.name }, true), `${listName(r.c)}, spread out`, picked.now === picked.was ? `${plural(picked.now, 'week')} of picking, as now` : `${plural(picked.now, 'week')} of picking, not ${num(picked.was)}`),
+      h('div.np-tl-fullest', h('p', h('b', { dataset: { hook: 'tl-moves-now' } }, amountOf(fullest.now, p, r)), h('small', 'in the fullest week')), h('p', h('b', amountOf(fullest.was, p, r)), h('small', 'as planned'))),
+      h('section', twoWeeks(weeks, root.LRFTimeline.hueOf(eng.cropColor(r.c)), n => amountOf(n, p, r), n => shown(n, p, r))),
+      h('div.np-tl-fits-list.np-tl-moves', moves.map(line)),
+      h('footer', mark(P.key('Keep as it is', back), { hook: 'tl-moves-keep' }), mark(P.key(moves.length === 1 ? 'Move it' : moves.length === 2 ? 'Move both' : `Move all ${num(moves.length)}`, () => moveAll(moves, r), { look: 'go' }), { hook: 'tl-moves-go' }))];
+  }
+  /** The moves made in one step, with one Undo. What the plan's own rules turn down, they say themselves, and then none is made. */
+  function moveAll(moves, r) {
+    const one = moves[0], label = moves.length === 1 ? `${App.cropLabel(one.p)}, ${App.bedLabel(one.r.b)}: ${sooner(one.days).toLowerCase()}` : `${num(moves.length)} sowings of ${low(r.c)} moved`;
+    moving = '';
+    if (!App.commit(label, moves.map(m => ({ before: m.p, after: m.q })), { page: true })) {
+      draw();
+      return;
+    }
+    root.requestAnimationFrame(root.LRFTimeline.showPick);   // the chart may have been left on another garden: back to the planting picked, once it is drawn
+    UI.toast(moves.length === 1 ? `${listName(r.c)}, ${App.bedLabel(one.r.b)}: ${firstDayOf(one.r) < one.r.field ? `sow ${day(one.r.sow)}, plant ${day(one.r.field)}` : `sow ${day(one.r.field)}`}` : label, { label: 'Undo', run: App.undo });
   }
 
   // ── open ground ──
@@ -111,24 +195,12 @@
     const eng = App.state.engine;
     if (fits && fits.eng === eng && fits.id === o.id) return;
     const mine = fits = { eng, id: o.id, list: [], done: false, chosen: 0, all: false };
-    const steps = S.fillGaps(eng, { bedId: o.bed.id, today: App.today(), openings: [o], model: root.LRFHarvestView.model('commercial') });
-    const step = () => {
-      if (fits !== mine) return;
-      const until = performance.now() + 8;
-      for (;;) {
-        const x = steps.next();
-        if (x.done) {
-          mine.list = x.value.list.filter(q => !q.frost && q.worth > 0 && q.sow >= E.s2d(App.today()));
-          mine.done = true;
-          if (!mine.list.length) mine.list = bare(eng, o);
-          draw();
-          return;
-        }
-        if (performance.now() >= until) break;
-      }
-      setTimeout(step, 0);
-    };
-    setTimeout(step, 0);
+    slowly(S.fillGaps(eng, { bedId: o.bed.id, today: App.today(), openings: [o], model: root.LRFHarvestView.model('commercial') }), () => fits === mine, found => {
+      mine.list = found.list.filter(q => !q.frost && q.worth > 0 && q.sow >= E.s2d(App.today()));
+      mine.done = true;
+      if (!mine.list.length) mine.list = bare(eng, o);
+      draw();
+    });
   }
   function redrawn(change) {
     Object.assign(fits, change);
@@ -178,6 +250,8 @@
     if (!side || App.state.view !== 'timeline' || !App.state.ready) return;
     const x = what(), key = keyOf(App.state.sel);
     if (!x || x.kind !== 'opening') T.tryIn('', null);
+    if (!x || x.kind !== 'planting' || moving !== x.p.id) moving = '';
+    const moves = moving && betterFor(x.p, x.r).spread;
     if (!x) {
       side.hidden = true;
       side.replaceChildren();
@@ -187,13 +261,14 @@
       side.hidden = false;
       side.dataset.key = key;
       side.dataset.kind = x.kind;
-      UI.add(UI.clear(side), x.kind === 'planting' ? plantingCard(x) : openCard(x));
+      UI.add(UI.clear(side), moves ? movesCard(x, moves) : x.kind === 'planting' ? plantingCard(x) : openCard(x));
       side.scrollTop = top;
       const again = had && (side.querySelector(`[data-key="${had}"][aria-pressed="true"]`) || side.querySelector(`[data-key="${had}"]`));
       if (again) again.focus({ preventScroll: true });
     }
     T.beside(!WIDE.matches ? '' : x ? 'short' : root.LRFCard.docked() ? 'full' : '');
-    if (x && !WIDE.matches) T.showPick();   // on a phone the card takes its height from the chart: the row it is about stays in sight
+    T.showMoves(moves ? moves.moves : []);
+    if (x && !moves && !WIDE.matches) T.showPick();   // on a phone the card takes its height from the chart: the row it is about stays in sight
   }
   function init() {
     for (const kind of ['sel', 'view', 'photos']) App.on(kind, draw);
