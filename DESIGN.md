@@ -92,8 +92,7 @@ A list, a tag, a switch, a box to type in, a ring and the charts are drawn but n
 *From here on: for the pages not yet built again.*
 
 1. **One frame for every page.** A page that is read has one width in one place (`--frame`), so its title does not move from
-   tab to tab; Forecast, Seeds and Crop data may run wider (`--frame-wide`). Climate stands as wide as the header over it (the grower, Dec 16, 2026). Where a page is wide its parts stand side by side (Tasks'
-   lists beside the coming weeks, Water's boards in two columns, Nursery supplies beside fertilizer, the page that changes the benches two-up). A
+   tab to tab; Forecast, Seeds and Crop data may run wider (`--frame-wide`). Climate stands as wide as the header over it (the grower, Dec 16, 2026). Where a page is wide its parts stand side by side (Water's boards in two columns, Nursery supplies beside fertilizer, the page that changes the benches two-up). A
    title that says what is on screen ("Today", "Forecast"). One line of figures; one of them
    may lead, at the largest size. A lead may stand on a line of its own above that line, with a small chart of its own
    course beside it and the period in hand at the right (the Forecast: projected revenue, revenue by week as ink bars on the
@@ -148,7 +147,7 @@ A list, a tag, a switch, a box to type in, a ring and the charts are drawn but n
 - **Depth**: what the planner draws on the ground is a white plate with a soft fall and a hairline ring, never a border. The
   farm (Map, Timeline) runs to the window's edges, with the header, the library, the tools and the season as plates over it,
   12 in from the window (`--gap-plate`); the Map's sheet runs under them, never over them, stops at the side panel where that
-  stands beside the map, and the page never scrolls sideways. Tasks and Water are cards on the ground; Forecast, Nursery, Seeds and Successions are one white
+  stands beside the map, and the page never scrolls sideways. Water is cards on the ground; Forecast, Nursery, Seeds and Successions are one white
   sheet; Crop data is two, side by side. A floating thing has the strong shadow.
 - **Motion**: 120 ms for a press or a tick; 240 ms for something that arrives or moves; one easing; none when the computer
   asks for reduced motion. **A picture may move without end where the thing it shows does** (the grower's word, Dec 16, 2026): clouds, rain, snow,
@@ -205,7 +204,18 @@ inside a card or a table) and `--control-phone` (44, anything pressed on a phone
 
 The bar is described above. On a phone, and on a window 860 high or less, the plates stand closer to the edge.
 
-Tasks was built to it, and Seeds stands in it: no eyebrow, no standing paragraph, no standing notice, the title at 24 with "?" beside it, and one line of figures.
+Seeds stands in it: no eyebrow, no standing paragraph, no standing notice, the title at 24 with "?" beside it, and one line of figures.
+
+**Today** (`js/today.js`) fills the window and draws what `LRFSowView.desk.page()` gives it; it works out no figure of its own.
+
+- **The week, three totals, one list.** The strip says what each day holds in words. The totals add up the list under them, and one pressed shows only its own jobs. What does
+  not fit in three is one total, "more jobs", with its kinds named.
+- **A row ends on one line:** the ring, the crop, the job and its place, how much, then what the grower has to know before starting (seed short, days late, sheet and rows).
+- **A job's card** takes the middle column on a computer and stands at the foot on a phone: what it is, one main key, "Put it off", and the rest under More.
+- **A short day goes on** to the next jobs, which have no ring because they are not due. More than four late jobs stand behind their total while the day has work of its own.
+- **One solid key:** Scout's Start gives way to the card's key while a card is open.
+- **On a phone** the day is changed by the strip, the title's calendar or Coming up, and the farm bar stands under the list.
+- **Whole week** keeps the older lists under the new head.
 
 **The Nursery** has the new head over its four pages: This week, Benches, Live trays, Supplies. The benches are changed from Benches ("Change benches"), and that page
 closes with "Done". Only This week is built again (`js/nurseryweek.js`); the other three keep the old look under the new head, and are for a computer.
@@ -219,8 +229,8 @@ closes with "Done". Only This week is built again (`js/nurseryweek.js`); the oth
   variety. With nothing picked the panel says what to get ready: trays, mix, seed.
 - **A tray has twelve colors of its own** (`--np-fruit-1` to `-12`), given in the order varieties go in the week. They tell two rows apart and mean nothing else.
 - **On a phone** each tray is a card, opened on a screen of its own with the tray and one key at the foot. Get ready is a screen as well.
-- A sowing's row on Tasks still has its trays drawn small at the right with their number and size under them. A tray has one number wherever it is said: its place among
-  the trays its sowings share. Tasks and the Nursery keep one day or week between them.
+- A sowing's row on Today says its sheet and rows in words; its card has the tray drawn small beside them. A tray has one number wherever it is said: its place among
+  the trays its sowings share. Today and the Nursery keep one day or week between them.
 
 Field jobs stand by work area in the plan's garden order, beds in natural order, and have no "Mark all done": where an area has two or more
 jobs of one kind free to do, its line carries one button that names them ("Finish 8 towers"), and a job whose bed is not free is never in it.

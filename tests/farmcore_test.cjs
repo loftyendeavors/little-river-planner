@@ -2062,6 +2062,11 @@ t('leak unmarked soil meters are listed until marked full and refill point, excl
   x.book.probePlacements.p.startAt = x.time(-2, 8);
   x.book.probePlacements.p.bedId = x.beds[1];
   assert.equal(x.read().unmarkedMeters.length, 0);
+  // A deep one shows whether water passes the roots; it is never asked for marks.
+  x.book.probePlacements.p.bedId = x.beds[0];
+  assert.equal(x.read().unmarkedMeters.length, 1);
+  x.book.probePlacements.p.depthIn = 14;
+  assert.equal(x.read().unmarkedMeters.length, 0);
 });
 t('leak rise needs eight usable points in six hours, away from rain and runs', () => {
   const x = drip();
@@ -2082,6 +2087,17 @@ t('leak rise needs eight usable points in six hours, away from rain and runs', (
     assert.equal(y.read({ readings, countedRain: () => 0 }).items.length, 1);
     assert.equal(y.read({ readings, countedRain: () => 0.1 }).items.length, 0);
   }
+  // A refill point marked again at midnight reads the same soil higher: no water came in.
+  {
+    const z = drip();
+    const mark = (i, h, reading) => ({ at: z.time(i, h), reading });
+    const read = refill => {
+      z.book.probePlacements.p.marks = { full: mark(0, 8, 27), ...refill };
+      return z.read({ readings: [z.point(3, 2), z.point(3, 6)].map(r => ({ ...r, value: 20 })), depletion: { p: 0.4 } }).items.length;
+    };
+    assert.equal(read({ refill: mark(0, 8, 17) }), 0);
+    assert.equal(read({ refill: mark(3, 12, 13), history: [{ kind: 'refill', ...mark(0, 8, 17) }, { kind: 'refill', ...mark(3, 12, 13) }] }), 0);
+  }
   x.run(2, 10);
   assert.equal(test(points), 0);
 });
@@ -2100,6 +2116,16 @@ t('leak weak response needs two consecutive long runs on the same probe', () => 
   assert.equal(add(4, 3), 1);
   const stop = F.walkRoute(withWater(x.book), DATE, { readings }).stops.find(s => s.gardenId === A);
   assert.ok(stop.turgor.some(q => q.reasons.some(r => r.kind === 'leak' && r.signs.some(sign => sign.kind === 'weak'))));
+  // The same three points on the meter are fewer points of usable water once the refill point is marked again lower: no weak line.
+  const z = drip();
+  const mark = (i, reading) => ({ at: z.time(i, 4), reading });
+  z.book.probePlacements.p.marks = { full: mark(0, 27), refill: mark(4, 10), history: [{ kind: 'refill', ...mark(0, 22) }, { kind: 'refill', ...mark(4, 10) }] };
+  const raw = [];
+  for (let i = 0; i < 8; i++) {
+    z.run(i, 10);
+    raw.push({ ...z.point(i, 11), value: 22 }, { ...z.point(i, 13), value: 25 });
+  }
+  assert.equal(z.read({ readings: raw, depletion: { p: 0.4 } }).items.length, 0);
 });
 t('leak metered gallons replace the stock estimate and learn separately', () => {
   const x = drip([2.2]);
@@ -2263,6 +2289,21 @@ t('three wet evenings and limp plants overrule a dry balance but never size a le
   points.splice(1, 1);
   assert.equal(question().meter.wetEvenings, 1);
 });
+t('the walk reads a bed by its middle meter of three, and a deep one never calls the roots wet', () => {
+  const x = drip();
+  const spots = { p: 100, back: 100, door: 40 };
+  const readings = [];
+  const place = (id, channel, more) => { x.book.probePlacements[id] = { ...x.book.probePlacements.p, id, channel, spot: id, ...more }; };
+  place('back', 'soil_ch2');
+  place('door', 'soil_ch3');
+  for (const [id, level] of Object.entries(spots)) {
+    for (const i of [9, 10, 11]) readings.push({ ...x.point(i, 23, level), id: id + i, channel: x.book.probePlacements[id].channel });
+  }
+  const meters = () => walkAt(withWater(x.book), { readings, dryBack: ['east'] }).turgor[0].meters.map(m => [m.band, m.wetEvenings]);
+  assert.deepStrictEqual(meters(), [['Too wet', 3]]);
+  x.book.probePlacements.back.depthIn = 14;
+  assert.deepStrictEqual(meters(), [['Too dry', 0]]);
+});
 t('roots on an ideal meter prevent a wetter steer even when the balance asks for water', () => {
   const beds = bedsOfMoveCrop(eng, A, 'tomato', JUN28);
   const e = withWater({ zones: { east: { id: 'east', name: 'East', gardenId: A, beds } } });
@@ -2419,7 +2460,7 @@ t('valveConsensus (#799 Front Field South): bed 4 sets 41 min, bed 9 lettuce RAW
   assert.strictEqual(tight.minutes, 30);
   assert.strictEqual(tight.capped, true);
 });
-t('bedSoilWater (#799 Rules 5 & 6): keeps daily per-bed levels, takes driest of several meters, ignores unmarked raw sensor %, respects squeeze precedence and crop boundaries', () => {
+t('bedSoilWater (#799 Rules 5 & 6): keeps daily per-bed levels, takes the middle of three meters and the drier of two, never a deep one, ignores unmarked raw sensor %, respects squeeze precedence and crop boundaries', () => {
   const days = [
     { date: '2027-06-30', etcIn: 0.20, appliedIn: 0, rainIn: 0 },
     { date: '2027-07-01', etcIn: 0.20, appliedIn: 0.10, rainIn: 0 },
@@ -2430,9 +2471,10 @@ t('bedSoilWater (#799 Rules 5 & 6): keeps daily per-bed levels, takes driest of 
     refill: { reading: 17, at: '2027-06-25T10:00:00.000Z' }
   };
   const meters = [
-    { date: '2027-07-01', at: '2027-07-01T14:00:00.000Z', meterId: 'door', spot: 'door', value: 24, marks },
-    { date: '2027-07-01', at: '2027-07-01T14:00:00.000Z', meterId: 'mid', spot: 'middle', value: 18, marks },
-    { date: '2027-07-01', at: '2027-07-01T14:00:00.000Z', meterId: 'back', spot: 'back', value: 22, marks },
+    { date: '2027-07-01', at: '2027-07-01T14:00:00.000Z', meterId: 'door', spot: 'door', value: 18, marks },
+    { date: '2027-07-01', at: '2027-07-01T14:00:00.000Z', meterId: 'mid', spot: 'middle', value: 25, marks },
+    { date: '2027-07-01', at: '2027-07-01T14:00:00.000Z', meterId: 'back', spot: 'back', value: 26, marks },
+    { date: '2027-07-01', at: '2027-07-01T14:00:00.000Z', meterId: 'deep', spot: 'middle', value: 16, depthIn: 14 },
     { date: '2027-07-01', at: '2027-07-01T14:00:00.000Z', meterId: 'out', spot: 'out', pctUsable: 10, steppedOut: true },
     { date: '2027-07-02', at: '2027-07-02T14:00:00.000Z', meterId: 'raw', value: 12 }
   ];
@@ -2441,12 +2483,18 @@ t('bedSoilWater (#799 Rules 5 & 6): keeps daily per-bed levels, takes driest of 
   assert.strictEqual(res.daily[0].source, 'account');
   assert.strictEqual(res.daily[1].source, 'meter');
   assert.strictEqual(res.daily[1].meterId, 'mid');
-  assert.strictEqual(res.daily[1].level, 64);
-  assert.strictEqual(res.daily[1].band, 'Getting dry');
+  assert.strictEqual(res.daily[1].level, 92);
+  assert.strictEqual(res.daily[1].band, 'Ideal');
   assert.strictEqual(res.daily[1].meterCount, 3);
-  assert.strictEqual(res.daily[1].meterSpread, 24);
+  assert.strictEqual(res.daily[1].meterSpread, 32);
+  assert.deepStrictEqual(res.meter.driest, { meterId: 'door', spot: 'door', level: 64, under: 28 });
+  assert.deepStrictEqual(res.deep, [{ meterId: 'deep', spot: 'middle', depthIn: 14, date: '2027-07-01', sensor: 16, level: null }]);
+  assert.deepStrictEqual(res.bands, { refill: 60, ideal: [68, 96], source: 'meter', markedOn: '2027-06-25' });
   assert.strictEqual(res.daily[2].source, 'account');
-  assert.ok(res.daily[2].level > 40 && res.daily[2].level < 64, JSON.stringify(res.daily[2]));
+  assert.ok(res.daily[2].level > 64 && res.daily[2].level < 92, JSON.stringify(res.daily[2]));
+  const levelOf = list => F.bedSoilWater({ bedId: 'b1', crop: 'tomato', tawIn: 1.5, p: 0.4, startLevel: 90 }, days, [], list).daily[1].level;
+  assert.strictEqual(levelOf(meters.slice(0, 2)), 64);
+  assert.strictEqual(levelOf([...meters.slice(0, 3), { ...meters[2], meterId: 'fourth', value: 27 }]), 92);
   const withSqueeze = F.bedSoilWater({ bedId: 'b1', crop: 'tomato', tawIn: 1.5, p: 0.4, startLevel: 90 }, days, [{ date: '2027-07-01', feel: 'soggy' }], meters);
   assert.strictEqual(withSqueeze.daily[1].source, 'feel');
   assert.strictEqual(withSqueeze.daily[1].level, 100);
@@ -2460,10 +2508,34 @@ t('bedSoilWater (#799 Rules 5 & 6): keeps daily per-bed levels, takes driest of 
   assert.strictEqual(F.waterCropKeyOf(eng, { cropId: 'bean_bush' }), 'bean');
   assert.strictEqual(F.waterCropKeyOf(eng, { cropId: 'salanova' }), 'lettuce');
 });
-t('valveConsensus (#799 Rules 5 & 6): reads placed soil meters from book.soil, takes the driest meter per bed, ignores readings before marks, and breaks equal-want ties toward the drier bed', () => {
+t('a soil mark redone counts from its day on: the days before keep their figure in the bed and the valve', () => {
+  const Q = req('equipment.js');
+  const start = { probePlacements: { p: { id: 'p', bedId: 'b1', startAt: '2027-06-01T12:00:00.000Z' } } };
+  const mark = (book, kind, reading, at) => Q.setMark(book, 'p', kind, { reading, at }).book;
+  let book = mark(start, 'full', 27, '2027-06-20T12:00:00.000Z');
+  const reading = (date, value) => ({ date, at: date + 'T14:00:00.000Z', meterId: 'p', bedId: 'b1', value, marks: book.probePlacements.p.marks });
+  const days = ['2027-06-24', '2027-06-25', '2027-06-30', '2027-07-01'].map(date => ({ date, etcIn: 0 }));
+  const levels = () => F.bedSoilWater({ bedId: 'b1', tawIn: 1.5, p: 0.4 }, days, [], days.map(d => reading(d.date, 18))).daily.map(d => (d.source === 'meter' ? d.level : null));
+  assert.deepStrictEqual(levels(), [null, null, null, null]);
+  book = mark(book, 'refill', 17, '2027-06-25T21:00:00.000Z');
+  assert.deepStrictEqual(levels(), [null, 64, 64, 64]);
+  book = mark(book, 'full', 22, '2027-07-01T12:00:00.000Z');
+  assert.deepStrictEqual(levels(), [null, 64, 64, 68]);
+  const valve = F.soilWaterForward({ kind: 'house', tawIn: 1.5, refill: 60 }, days, { meters: days.map(d => reading(d.date, 18)) });
+  assert.deepStrictEqual(valve.daily.slice(1).map(d => d.level), [64, 64, 68]);
+});
+t('a valve goes by the bed that would dry out first, each bed at its own meters\' level', () => {
+  const marks = { full: { reading: 27, at: '2027-06-20T12:00:00.000Z' }, refill: { reading: 17, at: '2027-06-20T12:00:00.000Z' } };
+  const at = (bedId, spot, value) => ({ date: '2027-07-01', at: '2027-07-01T14:00:00.000Z', meterId: bedId + spot, bedId, spot, value, marks });
+  const level = meters => F.soilWaterForward({ kind: 'house', tawIn: 1.5, refill: 60 }, [{ date: '2027-07-01', etcIn: 0 }], { meters }).level;
+  const three = [at('b1', 'door', 17), at('b1', 'middle', 25), at('b1', 'back', 26)];
+  assert.strictEqual(level(three), 92);
+  assert.strictEqual(level([...three, at('b2', 'middle', 23)]), 84);
+});
+t('valveConsensus (#799 Rules 5 & 6): reads placed soil meters from book.soil, takes the drier of two meters per bed, ignores readings from days before the marks, and breaks equal-want ties toward the drier bed', () => {
   const marks = {
-    full: { reading: 27, at: '2027-07-01T12:00:00.000Z' },
-    refill: { reading: 17, at: '2027-07-01T12:00:00.000Z' }
+    full: { reading: 27, at: '2027-07-02T12:00:00.000Z' },
+    refill: { reading: 17, at: '2027-07-02T12:00:00.000Z' }
   };
   const probePlacements = {
     pDoor: { id: 'pDoor', gateway: 'Barn', channel: 'soil_ch1', gardenId: 'g-meter-799', bedId: 'g-meter-799-b2', spot: 'door', startAt: '2027-06-01T00:00:00.000Z', marks },

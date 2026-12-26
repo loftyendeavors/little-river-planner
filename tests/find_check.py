@@ -898,7 +898,7 @@ def run_actions(page):
     bd_esc = page.evaluate("({ closed: !document.querySelector('dialog[open]'), focus: document.activeElement && document.activeElement.dataset.hook })")
     check("buyer demand opens Weekly buyer demand on Forecast with focus inside and Escape returns focus (#756)",
           bd_first and bd_go and bd_open == {"view": "harvest", "open": True, "focus": True, "prints": 0}
-          and bd_esc == {"closed": True, "focus": "fc-buyers"},
+          and bd_esc == {"closed": True, "focus": "fc-more-menu"},
           {"bd_rows": bd_rows[:3], "bd_open": bd_open, "bd_esc": bd_esc})
 
     # Crew sheet -> field and nursery print choices, never starts printing

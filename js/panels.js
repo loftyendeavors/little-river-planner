@@ -627,7 +627,7 @@
     const lots = SL.lotsToUse(App.inventoryNow(), s.key, s.stockUnit), onHand = lots.reduce((k, l) => k + Number(l.quantity), 0), word = s.unit === 'g' ? 'g of seed' : s.unit, name = s.variety ? s.variety.name : s.crop.name;
     return !onHand ? `No ${s.unit === 'g' ? 'seed' : word} on hand ${s.variety ? 'for ' + name : 'with no variety chosen'}, so nothing comes off stock.`
       : n <= onHand ? `${qty(onHand, s.stockUnit)} on hand${lots.length > 1 ? ` in ${lots.length} lots, oldest used first` : ''}: ${qty(Math.round((onHand - n) * 1e6) / 1e6, s.stockUnit)} left after this.`
-        : `Only ${qty(onHand, s.stockUnit)} on hand: the other ${qty(Math.round((n - onHand) * 1e6) / 1e6, s.stockUnit)} is recorded as used without a counted lot.`;
+        : `Only ${qty(onHand, s.stockUnit)} on hand: this records the other ${qty(Math.round((n - onHand) * 1e6) / 1e6, s.stockUnit)} as used without a counted lot.`;
   }
   /** What a recorded sowing took, in words, from the planting's own record. */
   function sownText(s) {

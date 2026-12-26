@@ -290,26 +290,24 @@ with sync_playwright() as pw:
             js("A.select(null);")
     else: check("a click on the timeline's strip of live trays goes to Live trays in the Nursery (this plan has no tray demand: nothing to click)", not js("return (S.plan.liveTrayPlans || []).some(p => p.year === year)"))
 
-    # ── Harvest: the weekly amount, from the head of the page and from a crop's row ──
+    # ── Forecast: what is done from its head, and the weekly amount from a crop's row ──
     go(page, 'harvest'); wait(800)
-    hvw = js("""const head = document.querySelector('.hv-head-acts'), bar = document.querySelector('.hv-bar'), tops = [...bar.children].map(c => Math.round(c.getBoundingClientRect().top + c.getBoundingClientRect().height / 2));
-      const rows = [...document.querySelectorAll('#hvTable tr.hv-row')], plans = [...document.querySelectorAll('#hvTable .hv-plan')];
-      const can = id => { const c = eng.crop(id); return !!c && LRFSuccessions.plans(eng, c); };
-      return { acts: head ? [...head.children].map(b => [b.dataset.hook || b.id, b.textContent]) : null, primary: head?.querySelector('.primary')?.id, oneLine: Math.max(...tops) - Math.min(...tops) <= 14, inBar: !!bar.querySelector('#hvShareBtn, #hvPlanBar'), near: head ? Math.round(head.getBoundingClientRect().right - document.querySelector('.hv-bar').getBoundingClientRect().right) : null,
-        clipped: head ? [...head.children].filter(b => b.scrollWidth > b.clientWidth + 1 || b.getBoundingClientRect().right > innerWidth).length : -1, rows: rows.length, want: rows.filter(r => can(r.dataset.crop)).map(r => r.dataset.crop), got: plans.map(p => p.dataset.crop),
-        micro: rows.filter(r => { const c = eng.crop(r.dataset.crop); return c && c.micro; }).filter(r => r.querySelector('.hv-plan')).length, hidden: plans.length ? getComputedStyle(plans[0]).opacity : null, side: document.documentElement.scrollWidth > innerWidth + 1 };""")
-    forecast_actions = [["fc-recorded", "Recorded harvest…"], ["fc-buyers", "Buyer demand…"], ["hvShareBtn", "A list to send…"]]
-    check("the Forecast header offers recorded harvest, buyer demand, and the list to send as its primary action, with the filters on one line",
-          hvw["acts"] == forecast_actions and hvw["primary"] == "hvShareBtn" and hvw["oneLine"] and not hvw["inBar"] and hvw["clipped"] == 0 and not hvw["side"], hvw)
-    check("every crop that can be planned to an amount has “plan…” on its row, tray crops have none, and it shows only when the row is pointed at", hvw["got"] == hvw["want"] and len(hvw["want"]) > 5 and hvw["micro"] == 0 and hvw["hidden"] == "0", hvw)
-    if hvw["want"]:
-        cid = hvw["want"][min(3, len(hvw["want"]) - 1)]
-        page.locator(f'#hvTable tr.hv-row[data-crop={json.dumps(cid)}]').hover(); wait(250)
-        seen = js(f"const b = document.querySelector('#hvTable tr.hv-row[data-crop=' + JSON.stringify({json.dumps(cid)}) + '] .hv-plan'), r = b.getBoundingClientRect(), c = b.closest('td').getBoundingClientRect(); return {{ opacity: getComputedStyle(b).opacity, inside: r.left >= c.left - 1 && r.right <= c.right + 1, label: b.getAttribute('aria-label') }};")
-        page.locator(f'#hvTable tr.hv-row[data-crop={json.dumps(cid)}] .hv-plan').click(); wait(800)
+    page.locator(".np-fc-menu[data-menu=more] > .np-key").click(); wait(250)
+    hvw = js("""const seen = b => !!b && b.getClientRects().length > 0 && b.scrollWidth <= b.clientWidth + 1 && b.getBoundingClientRect().right <= innerWidth && b.getBoundingClientRect().left >= 0;
+      return { recorded: seen(document.querySelector('[data-hook="fc-recorded"]')), buyers: seen(document.querySelector('[data-hook="fc-buyers"]')), send: seen($('hvShareBtn')), side: document.documentElement.scrollWidth > innerWidth + 1 };""")
+    page.keyboard.press("Escape"); wait(150)
+    check("the Forecast's head gives the list to send, and under More the recorded harvest and buyer demand", hvw == {"recorded": True, "buyers": True, "send": True, "side": False}, hvw)
+    dots = js("""const out = { got: [], want: [], micro: 0 }, can = id => { const c = eng.crop(id); return !!c && LRFSuccessions.plans(eng, c); };
+      for (const b of document.querySelectorAll('#hvTable [data-hook="fc-more"]')) { b.click(); const has = !!document.querySelector('[data-hook="fc-plan"], [data-hook="fc-gap-plan"]'); b.click(); const c = eng.crop(b.dataset.crop);
+        if (has) out.got.push(b.dataset.crop); if (can(b.dataset.crop)) out.want.push(b.dataset.crop); if (has && c && c.micro) out.micro++; }
+      out.left = !!document.querySelector('.np-fc-row-menu'); return out;""")
+    check("every crop that can be planned to an amount offers it under the dots of its row, and tray crops do not", dots["got"] == dots["want"] and len(dots["want"]) > 5 and dots["micro"] == 0 and not dots["left"], dots)
+    if dots["want"]:
+        cid = js(f"const can = {json.dumps(dots['want'])}; return [...document.querySelectorAll('#hvTable tr.np-fc-row:not([data-none])')].map(r => r.dataset.crop).find(id => can.includes(id)) || null;")
+        page.locator(f'#hvTable [data-hook="fc-more"][data-crop={json.dumps(cid)}]').first.click(); wait(250)
+        page.locator('[data-hook="fc-plan"]').click(); wait(800)
         tool = js("const D = LRFSuccessions.state.D; return { view: S.view, by: D.by, crop: D.cropId, dates: D.datesFor, want: +D.want > 0, undo: S.undo.length, key: A.contentKey() };")
-        check("pointed at, it shows inside the crop's cell; pressed, it opens the Successions page on that crop, to an amount a week, and adds nothing", seen["opacity"] == "1" and seen["inside"] and "succession" in seen["label"] and tool["view"] == "succession" and tool["by"] == "amount" and tool["want"] and tool["undo"] == 0 and tool["key"] == key0, [seen, tool])
-        check("and on the crop of that row, by picking dates", tool["crop"] == cid and tool["dates"] == "picking", [tool, cid])
+        check("Plan more opens the Successions page on that crop, to an amount a week by picking dates, and adds nothing", tool["view"] == "succession" and tool["by"] == "amount" and tool["crop"] == cid and tool["dates"] == "picking" and tool["want"] and tool["undo"] == 0 and tool["key"] == key0, tool)
     go(page, 'harvest'); wait(500)
     rec_ooy = js("""const prevDate = S.date, prevEntries = (S.plan.lrfNext && S.plan.lrfNext.harvestEntries) ? [...S.plan.lrfNext.harvestEntries] : null;
       const p0 = S.plan.plantings[0], crop = S.engine.crop(p0.cropId);
