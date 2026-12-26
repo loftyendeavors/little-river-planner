@@ -206,9 +206,12 @@
       glass: /glass/i.test((h.plan && h.plan.cover) || h.structure),
       startMs: Date.parse(h.now.at),
       startT: h.now.tempF,
-      backupF: other ? other.atF : null
+      backupF: other ? other.atF : null,
+      // the doors as they are marked to stand at a time (#1118, js/climatehand.js); null where nothing is marked
+      doors: r => (doorsAt ? doorsAt(h.id, r) : null)
     };
   }
+  let doorsAt = null;   // set by the page: (house id, forecast hour) -> { air: LRFCore.doorAir(), size, therms } or null
   /* inside air, hour by hour, from the outside forecast: an estimate, not yet checked against the houses, and always said as one */
   function wxInsideModel(p, rows) {
     const gain = p.glass ? WXK.gainF.glass : WXK.gainF.poly,
@@ -220,14 +223,21 @@
       const sky = r.skyPct == null ? 50 : r.skyPct;
       let to = r.tempF + WXK.nightOverOutF;
       if (!wxIsNight(r.ms)) to = Math.max(to, r.tempF + gain * wxSunFactor(r.ms) * (1 - (WXK.skyCut * sky) / 100));
-      const set = p.setF(r.ms);
+      const set = p.setF(r.ms), unheated = to;
       if (isNum(set)) to = Math.max(to, set - WXK.heatUnderSetF / 2); // the heater cycles between coming on and the set point
       if (p.backupF != null) to = Math.max(to, p.backupF); // a heater on its own thermostat holds the house there whatever the controller does
+      // both doors open with the wind known: the air going through thins the sun's lift and can be more than the heater makes up
+      const doors = r.ms > p.startMs && p.doors ? p.doors(r) : null, air = doors && doors.air;
+      if (air && air.state === 'both' && air.cfm) {
+        const held = Math.max(isNum(set) ? set - WXK.heatUnderSetF / 2 : -Infinity, p.backupF ?? -Infinity);
+        const open = root.LRFCore.insideWithDoors({ outF: r.tempF, unheatedF: unheated, heldF: isNum(held) ? held : null, cfm: air.cfm.mid, size: doors.size, therms: doors.therms });
+        if (open !== null) to = open;
+      }
       ema = ema == null ? to : ema + (to - ema) * (1 - Math.exp(-(r.ms - prev) / HOUR / WXK.lagH));
       prev = r.ms;
       if (r.ms <= p.startMs) continue;
       const w = clamp((r.ms - p.startMs) / (WXK.blendH * HOUR), 0, 1);
-      pts.push({ ms: r.ms, tempF: Math.round(lerp(p.startT, ema, w) * 10) / 10, outF: r.tempF });
+      pts.push({ ms: r.ms, tempF: Math.round(lerp(p.startT, ema, w) * 10) / 10, outF: r.tempF, ...(air && { door: air.state, cfm: air.cfm ? air.cfm.mid : null, doorWhy: air.why }) });
     }
     return pts;
   }
@@ -333,6 +343,20 @@
     });
     if (first && !(turn && turn.ms < first.ms)) return { by: 'other', ms: first.ms, other, ...end };   // whichever is called on first
     return turn ? { by: 'controller', ms: turn.ms, ...end } : { by: '', ...end };
+  }
+  /** What the doors marked open add to tonight's main heat: { therms (null where it cannot be worked out), why: 'wind' | 'size' |
+   * 'one' | null }; null where no door is marked open for the night, or there is no forecast. An estimate. */
+  function doorNight(h) {
+    const [a, b] = tonight(h), pts = ((TL[h.id] || {}).pts || []).filter(p => p.src === 'f' && p.ms >= a && p.ms < b);
+    const open = pts.filter(p => p.door === 'both' || p.door === 'one');
+    if (!open.length) return null;
+    const called = p => {
+      const hp = heatPointAt(h, p.ms);
+      return hp !== null && p.tempF <= hp + 2;
+    };
+    /* an hour with the doors shut adds nothing; one with them not said is not known */
+    const therms = root.LRFCore.doorTherms(pts.map(p => ({ inF: p.tempF, outF: p.outF, cfm: !p.door || p.door === 'shut' ? 0 : p.cfm, called: called(p) })), { therms: h.gas && h.gas.thermsPerHour });
+    return { therms, why: therms !== null ? null : open.some(p => p.door === 'one') ? 'one' : (open.find(p => p.doorWhy) || {}).doorWhy || 'wind' };
   }
   /** The last day of a house, from its hours: the 24-hour average, and how many of its hours the air was damp. Null with under 12 hours read. */
   function lastDay(h, damp) {
@@ -809,6 +833,10 @@
     dayStart,
     dayStats,
     dayWord,
+    doorNight,
+    set doorsAt(f) {
+      doorsAt = f;
+    },
     el,
     eventOf,
     factsOf,

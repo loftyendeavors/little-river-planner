@@ -100,7 +100,7 @@ with sync_playwright() as pw:
         check("the new plan holds none of the library farm's product, cost, soil or bench figures, and opens on January 1 of its year", kept["owner"] == [] and kept["day"] == "2028-1-1", kept)
         page.evaluate("() => LRFSeason.openDates()"); page.wait_for_timeout(200)
         page.fill(hook("farm-name"), "Hollow Oak Orchard"); page.fill(hook("farm-year"), "2029"); page.click(hook("farm-save")); page.wait_for_timeout(300)
-        renamed = page.evaluate("() => ({ farm: LRFApp.state.plan.settings.farm, year: LRFApp.state.plan.settings.year, brand: document.querySelector('.brand-name').textContent, sub: document.getElementById('seasonYear').textContent, open: !!document.getElementById('seasonDlg') })")
+        renamed = page.evaluate("() => ({ farm: LRFApp.state.plan.settings.farm, year: LRFApp.state.plan.settings.year, brand: document.querySelector('.np-farm-name').textContent, sub: document.getElementById('seasonYear').textContent, open: !!document.getElementById('seasonDlg') })")
         check("the farm's name and year are changed after the start, in the Season dialog: the plan, the header and the year all follow, in one step", renamed["farm"] == "Hollow Oak Orchard" and renamed["year"] == 2029 and renamed["brand"] == "Hollow Oak Orchard" and renamed["sub"] == "2029" and not renamed["open"], renamed)
         page.evaluate("() => LRFApp.undo()"); page.wait_for_timeout(200)
         check("and one undo puts both back", page.evaluate("() => LRFApp.state.plan.settings.farm + '|' + LRFApp.state.plan.settings.year") == FARM + "|2028")

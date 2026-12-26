@@ -51,8 +51,11 @@ last-picking
 frostrule
 forecast
 trycard
+cropcard
 swap
 tasks2
+field-jobs
+delay-fit
 tick
 today
 yearedge
@@ -105,9 +108,12 @@ equipment
 features
 first-planting
 removal
+bedyear
 pull-out
 map-place
 drills
+scoutneeds
+practice
 "
 # the script of a set and what it is given; F is the folder its copies are made in
 script() {
@@ -159,8 +165,11 @@ script() {
     frostrule) SCRIPT=$T/mutate_frostrule.py; ARGS="$APP $F $T $PLAN" ;;
     forecast) SCRIPT=$T/mutate_forecast.py; ARGS="$APP $F $T" ;;
     trycard) SCRIPT=$T/mutate_trycard.py; ARGS="$APP $F $T" ;;
+    cropcard) SCRIPT=$T/mutate_cropcard.py; ARGS="$APP $F $T $PLAN" ;;   # #1123: seed short and the sentence (node), the card's pulls and a pressed bed (page)
     swap) SCRIPT=$T/mutate_swap.py; ARGS="$APP $F $T $PLAN" ;;
     tasks2) SCRIPT=$T/mutate_tasks2.py; ARGS="$APP $F $T $PLAN" ;;
+    field-jobs) SCRIPT=$T/mutate_field_jobs.py; ARGS="$APP $F $T" ;;   # #758: field work by area (page)
+    delay-fit) SCRIPT=$T/mutate_delay_fit.py; ARGS="$APP $F $T" ;;   # #759: a delay's days asked of the save (page)
     tick) SCRIPT=$T/mutate_tick.py; ARGS="$APP $F $T" ;;
     today) SCRIPT=$T/mutate_today.py; ARGS="$APP $F $T" ;;   # Tasks with Today first
     yearedge) SCRIPT=$T/mutate_yearedge.py; ARGS="$APP $F $T $PLAN" ;;
@@ -202,10 +211,13 @@ script() {
     equipment) SCRIPT=$T/mutate_equipment.py; ARGS="$APP $F $T $PLAN $REPO" ;;   # #642: missing-gateway probe rows and blank probe-health limits (js/equipment.js)
     features) SCRIPT=$T/mutate_features.py; ARGS="$APP $F $T" ;;   # #355: Towers and Crates and containers switched off (page)
     first-planting) SCRIPT=$T/mutate_first_planting.py; ARGS="$APP $F $T $PLAN" ;;
+    bedyear) SCRIPT=$T/mutate_bedyear.py; ARGS="$APP $F $T $PLAN" ;;   # #1388: what stands in a bed, what follows, whether its ground is open (node)
     removal) SCRIPT=$T/mutate_removal.py; ARGS="$APP $F $T $PLAN" ;;   # #442: a planting's day out and what follows it (node)
     pull-out) SCRIPT=$T/mutate_pull_out.py; ARGS="$APP $F $T $PLAN" ;;   # #443: Pull out rows on Tasks, Loose ends and Yield card (node, page)
     map-place) SCRIPT=$T/mutate_map_place.py; ARGS="$APP $REPO $F $T" ;;   # #596: the Map keeps its day, zoom/place and picked bed on incoming sync
     drills) SCRIPT=$T/drill_check.py; ARGS="--faults $APP $REPO $F $T" ;;   # #635: ten loss drills (at least one deliberate fault for each kind of loss)
+    scoutneeds) SCRIPT=$T/mutate_scoutneeds.py; ARGS="$APP $F $T $PLAN" ;;   # #1158: Scout what-needs-me, engine warning day fields, river varietyId, all four kinds and ring rule
+    practice) SCRIPT=$T/mutate_practice.py; ARGS="$APP $F $T" ;;   # #1314: a practice copy that stores, sends, syncs or opens on the wrong day (page)
     *) return 1 ;;
   esac
 }

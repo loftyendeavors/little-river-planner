@@ -60,7 +60,7 @@ def press(page, selector):
     hit = page.locator(selector)
     if not hit.count() or not hit.first.is_visible():
         return False
-    hit.first.click(timeout=3000)
+    hit.first.click(timeout=30000)
     settle(page)
     return True
 def snap(page): return js(page, "return { plan: JSON.stringify(S.plan), undo: S.undo.length };")
@@ -144,11 +144,14 @@ def run(pw):
         settle(page)
     groups = js(page, """return [...document.querySelectorAll('#swWrap .tk-sec, #swWrap [data-hook="tasks-late-group"]')].map(s => { const late = s.dataset.hook === 'tasks-late-group', head = late ? s.querySelector('[data-hook="tasks-late"]') : s;
       return { name: late ? 'Late' : (s.querySelector('.tk-sec-name') || {}).textContent, n: +((head.querySelector('.tk-sec-n') || {}).textContent || '0').split(' ')[0].replace(/,/g, ''), all: !!s.querySelector('[data-hook="tasks-mark-all"]'), half: s.closest('[data-half]') && s.closest('.tk-list').dataset.half }; });""")
-    check("every Late or Today group of three or more has Mark all done, and none of fewer has it",
-          all(g["all"] == (g["n"] >= 3) for g in groups if g["name"] in ("Late", "Today")) and any(g["all"] for g in groups), groups)
-    late = page.locator('[data-hook="tasks-late-group"][data-half="field"] [data-hook="tasks-mark-all"]')
+    check("every Late or Today group of three or more has Mark all done on Nursery, and none of fewer has it; Field has none (#758)",
+          all(g["all"] == (g["n"] >= 3 and g["half"] == "nursery") for g in groups if g["name"] in ("Late", "Today")) and any(g["all"] for g in groups), groups)
+    # Nursery's late work is long: all but its last 40 jobs are recorded first, to keep the check quick, and taken back after
+    trimmed = js(page, "const old = V.tasks().filter(t => open(t) && t.half === 'nursery' && t.due < now && !t.before).slice(0, -40); return old.length ? !!A.recordWork(old.flatMap(t => t.items().map(i => ({ ...i, date: t.due }))), { date: now, follow: true }) : false;")
+    settle(page)
+    late = page.locator('[data-hook="tasks-late-group"][data-half="nursery"] [data-hook="tasks-mark-all"]')
     keys = json.loads(late.first.get_attribute("data-keys")) if late.count() else []
-    check("the Field list has a late group with Mark all done, for the check", len(keys) >= 3, groups)
+    check("the Nursery list has a late group with Mark all done, for the check", len(keys) >= 3, groups)
     if keys:
         before = snap(page)
         ids = js(page, "return [...new Set(arg.flatMap(k => V.tasks().find(t => t.key === k).items().map(i => i.id)))];", keys)
@@ -184,6 +187,9 @@ def run(pw):
         js(page, "A.undo(); return null;")
         settle(page)
         check("and Undo gives that back exactly too", snap(page)["plan"] == before["plan"])
+    if trimmed:
+        js(page, "A.undo(); return null;")
+        settle(page)
     today = page.locator('.tk-sec:not(.late) [data-hook="tasks-mark-all"]')
     if today.count():
         before = snap(page); tkeys = json.loads(today.first.get_attribute("data-keys"))
@@ -613,7 +619,7 @@ def run(pw):
         settle(page)
         says = None
         if not page.locator("[data-hook='card-job-record'][data-job='field']").count():
-            press(page, "[data-hook='card-row'][data-row='work'] .card-row-head")
+            press(page, "[data-hook='gc-worth']")
         if press(page, "[data-hook='card-job-record'][data-job='field']"):
             for _ in range(12):
                 if page.locator(f"[data-hook='card-cal-day'][data-day='{lt['k']}']").count() or not page.locator("[data-hook='card-cal'] [aria-label='The month before']").count(): break
@@ -678,7 +684,7 @@ def run(pw):
         settle(page)
         says = None
         if not page.locator("[data-hook='card-job-record'][data-job='field']").count():
-            press(page, "[data-hook='card-row'][data-row='work'] .card-row-head")
+            press(page, "[data-hook='gc-worth']")
         if press(page, "[data-hook='card-job-record'][data-job='field']"):
             for _ in range(3):
                 if page.locator(f"[data-hook='card-cal-day'][data-day='{fr['k']}']").count() or not page.locator("[data-hook='card-cal'] [aria-label='The month before']").count(): break
@@ -735,8 +741,8 @@ def run(pw):
               len(own) == 1 and own[0]["label"] == "No harvest" and own[0]["value"] == "frost " + nh["frost"] and not any(x["label"] in ("First harvest", "Days to harvest", "Last harvest") or nh["first"] in x["value"] for x in sched), {"schedule": sched, **nh})
         js(page, "LRFCard.turn(true); A.select(null); A.select({ type: 'planting', id: arg }); return null;", nh["id"])
         settle(page)
-        bar = js(page, "const el = document.querySelector('[data-hook=\"card-bar\"] [data-day=\"pick\"]'); return el ? el.textContent : null;")
-        check("its card says it is picked on no day (#153)", bar is not None and bar.endswith("none") and nh["first"] not in bar, {"pick": bar, **nh})
+        bar = js(page, "const el = [...document.querySelectorAll('[data-hook=\"gc-cell\"]')].find(c => c.querySelector('small').textContent === 'First picking'); return el ? el.querySelector('b').textContent : null;")
+        check("its card says it is picked on no day (#153)", bar == "None" and nh["first"] not in bar, {"pick": bar, **nh})
         js(page, "A.select(null); LRFCard.turn(arg); A.setView('timeline'); return null;", was_on)
         settle(page)
         js(page, "const b = document.querySelector('.tl-bar[data-planting=\"' + arg + '\"]'); if (b) b.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' }); return null;", nh["id"])

@@ -12,6 +12,7 @@
  *                 over: how much warmer than that the house was measured to stay. `by` is the output that works it,
  *                 or own (a thermostat of its own), always (runs all the time), hand, or ask: nobody has said. `next`: the output it is to go on.
  *                 free: outputs that are joined to nothing
+ *                 house, doors, usual (door day), cloth and net are not worked by anything, and have no `by` (js/climatesetup.js)
  *   gas           therms an hour of the controller's heat burns, and dollars a therm; null where they are not known
  */
 (function (root) {
@@ -23,6 +24,7 @@
   const backup = { corner: 'se', role: 'backup', startsAtF: 40 };
   /* where each thing's figures came from (#1046) */
   const QUOTE = 'Rimol’s August 2026 quote', TRIED = 'Tried in the house with you, Dec 22', YOURS = 'Your word, Dec 22';
+  const FIRST = 'The planner’s first record, Dec 16', BOBCAT = 'Rimol’s invoice, Jun 2026';
   /* tried one by one with the owner in House A, Dec 22, 2026: Heat 1 is the main heater, Cool 1 all the louvers, Vent C the one roof vent, and Heat 2,
    * Cool 2 to 4 and Vent D move nothing. House B is wired the same (his word, that day). The fan and shutter in the peak run on a thermostat of their own,
    * and are to go on Cool 2 */
@@ -30,14 +32,16 @@
   const gear = {
     heater: { by: 'h1', btu: BTU, fuel: 'natural-gas', src: QUOTE + ', and your word, Dec 22' },
     backup: { by: 'own', atF: 40, btu: BTU, fuel: 'natural-gas', src: 'Thermostat: your word, Dec 16. Size: ' + QUOTE },
-    ridge: { by: 'vent3', src: QUOTE }, louvers: { by: 'c1', n: 4, src: QUOTE }, exhaust: { by: 'none', n: 0, src: TRIED },
-    shutter: { by: 'own', n: 1, next: 'c2', src: TRIED }, haf: { by: 'always', n: 4, src: QUOTE }, paddle: { by: 'always', n: 2, src: YOURS }
+    ridge: { by: 'vent3', long: 48, src: QUOTE }, louvers: { by: 'c1', n: 4, size: 36, src: QUOTE }, exhaust: { by: 'none', n: 0, src: TRIED },
+    shutter: { by: 'own', n: 1, cfm: 2697, next: 'c2', src: TRIED }, haf: { by: 'always', n: 4, cfm: 1410, src: QUOTE }, paddle: { by: 'always', n: 2, src: YOURS },
+    doors: { n: 2, wide: 8, high: 8, kind: 'Slides', src: YOURS }, usual: { set: false, which: 'Both', far: 'All the way', o: 9, c: 16, t: 70 },
+    cloth: { color: 'White', op: 20, side: 'East', wide: 20, long: 48, src: YOURS }, house: { wide: 26, long: 48, cover: 'Polycarbonate', src: QUOTE }
   };
   const data = [
-    { id: 'a', name: 'Production House A', structure: 'Rimol institutional, 26 × 48 ft, polycarbonate', gas: reznor,
+    { id: 'a', name: 'Production House A', hotAm2026: 57, cloth2026: { on: '07-27', cooler: 0.7, err: 1.9 }, structure: 'Rimol institutional, 26 × 48 ft, polycarbonate', gas: reznor,
       drives: { h1: { as: 'heater', name: 'Main heat' }, c1: { as: 'louvers', name: 'Louvers' }, ...free }, gear,
       plan: { ...arch, heaters: [{ corner: 'sw', role: 'controller' }, backup] } },
-    { id: 'b', name: 'Production House B', structure: 'Rimol institutional, 26 × 48 ft, polycarbonate', gas: reznor,
+    { id: 'b', name: 'Production House B', hotAm2026: 37, cloth2026: { on: '07-27', cooler: 0.2, err: 2.6 }, structure: 'Rimol institutional, 26 × 48 ft, polycarbonate', gas: reznor,
       drives: { h1: { as: 'heater', name: 'Main heat' }, c1: { as: 'louvers', name: 'Louvers' }, ...free }, gear,
       plan: { ...arch, heaters: [{ corner: 'sw', role: 'controller' }, backup] } },
     // tried one by one with the owner in the house, Dec 22, 2026: Heat 1 fires the boiler, Cool 1 opens the front louvers, Cool 2 runs the exhaust fan, Vent C opens the roof vents and
@@ -48,13 +52,15 @@
     { id: 'glass', name: 'Glass GH', structure: 'Glass greenhouse', gas: null,
       drives: { h1: { as: 'heater', name: 'Boiler' }, h2: { as: 'none' }, c1: { as: 'louvers', name: 'Front louvers' }, c2: { as: 'exhaust', name: 'Exhaust fan' }, c3: { as: 'none' }, c4: { as: 'none' } },
       gear: { boiler: { by: 'own', atF: 50, over: -1, src: 'Heat 1: tried in the house with you, Dec 22. Fail-safe: your word, Dec 16' }, ridge: { by: 'vent3', src: TRIED }, sides: { by: 'vent4', src: TRIED },
-        louvers: { by: 'c1', n: 2, src: TRIED }, exhaust: { by: 'c2', n: 1, src: TRIED }, paddle: { by: 'always', n: 2, src: TRIED }, lights: { by: 'none', src: YOURS } },
+        louvers: { by: 'c1', n: 2, src: TRIED }, exhaust: { by: 'c2', n: 1, src: TRIED }, paddle: { by: 'always', n: 2, src: TRIED }, lights: { by: 'none', src: YOURS },
+        doors: { n: 1, src: FIRST }, house: { wide: 14, long: 37, cover: 'Glass', src: FIRST } },
       plan: { shape: 'glass', widthFt: 14, lengthFt: 37.2, cover: 'glass', doors: ['south'], benches: 'benches', ridgeVent: true,
         heaters: [{ corner: 'nw', role: 'controller' }] }, ownThermostatF: 49 },
     // the cucumber house is being built and is not on the controller: it has a record, for the page its equipment is set up on, and no other (#1046)
     { id: 'cuke', name: 'Cuke house', structure: 'Rimol Bobcat. Being built', offController: true, gas: null, drives: {}, plan: null,
-      gear: { sides: { by: 'own', long: 44, src: 'Rimol’s invoices, Jun and Nov 2026' }, louvers: { by: 'own', n: 1, size: 24, src: 'Rimol’s invoice, Jun 2026' },
-        shutter: { by: 'ask', n: 1, cfm: 2697, src: 'Rimol’s invoice, Jun 2026' }, haf: { by: 'ask', n: 2, cfm: 1020, src: 'Rimol’s invoice, Jun 2026' } } }
+      gear: { sides: { by: 'motor', long: 44, src: 'Rimol’s invoices, Jun and Nov 2026' }, louvers: { by: 'motor', n: 1, size: 24, src: BOBCAT },
+        shutter: { by: 'ask', n: 1, cfm: 2697, src: BOBCAT }, haf: { by: 'ask', n: 2, cfm: 1020, src: BOBCAT }, net: { mesh: '50 mesh', src: YOURS },
+        doors: { n: 1, wide: 3.5, high: 7, kind: 'Slides', src: BOBCAT }, house: { wide: 16, long: 44, cover: 'Poly film', src: 'Your word, Nov 15' } } }
   ];
   root.LRFHousesData = data;
   if (typeof module === 'object' && module.exports) {

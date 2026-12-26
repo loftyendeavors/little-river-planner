@@ -30,6 +30,8 @@ node $REPO/tools/scale.mjs check $REPO | named "scale"   # every size, corner an
 node $T/traymap_test.cjs $REPO | named "tray map"   # which rows of which tray, what the day takes, where a label stands (js/traymap.js)
 node $T/benchfloor_test.cjs $REPO | named "bench floor"   # a day's load set out bench by bench, and how a bench's spaces are drawn (js/nursery.js)
 node $T/rockwool_test.cjs $APP $PLAN | named "rockwool"
+node $T/cropcard_test.cjs $APP $PLAN | named "crop card: sentence and seed short, backup"
+node $T/cropcard_test.cjs $APP $SHIP | named "crop card: sentence and seed short, compact"
 node $T/step1_test.cjs $APP $PLAN | named "step1, backup"
 node $T/step1_test.cjs $APP $SHIP | named "step1, compact"
 node $T/step3a_test.cjs $APP $PLAN $OLD | named "step3a, backup"
@@ -41,6 +43,8 @@ node $T/step5a_test.cjs $APP $SHIP $OLD | named "step5a, compact"
 node $T/step5b_test.cjs $APP $PLAN $OLD | named "step5b, backup"
 node $T/step5b_test.cjs $APP $SHIP $OLD | named "step5b, compact"
 node $T/succession_test.cjs $APP $SHIP $OLD | named "succession"   # with $OLD: a run by days apart or a weekly amount gives what it gave before
+node $T/bedyear_test.cjs $APP $PLAN | named "bed year, backup"   # #1388: what stands in a bed on a day, what comes after, whether its ground is open; the week and the fullest day
+node $T/bedyear_test.cjs $APP $SHIP | named "bed year, compact"
 node $T/run_test.cjs $APP $PLAN | named "runs, backup"   # E4: a run of successions, by beds or to an amount a week, whole beds only; the spacing found, the overshoot said, the frost marked, field dates and room still stopping
 node $T/run_test.cjs $APP $SHIP | named "runs, compact"
 node $T/waiting_test.cjs $APP $PLAN | named "waiting, backup"
@@ -58,6 +62,8 @@ node $T/last_picking_test.cjs $APP $PLAN $OLD | named "last picking, backup"   #
 node $T/last_picking_test.cjs $APP $SHIP $OLD | named "last picking, compact"
 node $T/early_young_test.cjs $APP $PLAN $OLD | named "early and young, backup"   # E2c part 2: a thing first picked days before its crop's days to harvest, and a cane stand by its age; nothing moves with the boxes empty
 node $T/early_young_test.cjs $APP $SHIP $OLD | named "early and young, compact"
+node $T/climatehand_test.cjs $APP $PLAN | named "doors by hand"   # #824: each change kept with house, end, how far and whose; two devices; Undo; the usual day against a press; wind and a cold night; a netted house; Glass GH's door
+node $T/climatesums_test.cjs $APP $PLAN | named "doors and cloth in the figures"   # #1118: air through two doors, heat and gas, the heater night, damp by vapor pressure, the cloth on the targets and the water; nothing marked, nothing changed
 node $T/e2d_test.cjs $APP $PLAN $OLD | named "rows in the figure, backup"   # E2d: a sown crop's figure says the rows it was typed for, a plant's its spacing; a row-foot holds; nothing moves with neither said; the two joined as one value
 node $T/e2d_test.cjs $APP $SHIP $OLD | named "rows in the figure, compact"
 node $T/swap_test.cjs $APP $PLAN | named "swap, backup"   # the variety swap: the sowing days kept, the harvest moved by the difference in days
@@ -112,6 +118,7 @@ node $T/diseaseweather_test.cjs $APP $PLAN | named "disease weather, backup"   #
 node $T/diseaseweather_test.cjs $APP $SHIP | named "disease weather, compact"
 TZ=Europe/Berlin node $T/diseaseweather_test.cjs $APP $PLAN | named "disease weather, backup, Berlin"
 TZ=Pacific/Auckland node $T/diseaseweather_test.cjs $APP $SHIP | named "disease weather, compact, Auckland"
+node $T/cropclock_test.cjs $REPO | named "crop clock"   # #351: shadow-mode crop clock thermal and photothermal rules (js/cropclock.js)
 node $T/climatesay_test.cjs $APP | named "climate headline"   # the sentence at the head of Climate: what leads, and nothing said that is not known
 node $T/housecontrols_test.cjs | named "house controls"   # #505: what comes on when, the heat that stays in Auto, closing up for wind, suggestions and steering
 node $T/water_feed_test.cjs | named "water and feed"
@@ -120,11 +127,14 @@ node $T/dosatrons_test.cjs $APP $PLAN | named "dosatron record"   # #416: one re
 node $T/labtests_test.cjs $APP $PLAN $OLD | named "lab test record"   # #628 (#416 build 2): one record for a soil, tissue, plant sap or water test: legacy reconciliation, printed readings, no cross-method comparison, baseline renewal, shaped, noted, joined and backward compatible
 node $T/advice_record_test.cjs $APP $PLAN | named "advice record"   # #317: the season's record of advice, one per house per week: kept, shaped, noted and joined from two devices
 node $T/walk_record_test.cjs $APP $PLAN | named "walk record"   # #451: the farm walk's readings, the week they feed, his tasks and the run-off check: kept, shaped, noted and joined from two phones
+node $T/walk_jobs_test.cjs $APP $PLAN | named "walk jobs"   # #1174: every walk job is one row in tasks, no second store, kept on Finish and listed on What got done?
 node $T/sales_test.cjs $APP $PLAN | named "sales"   # #347: invoice lines read as sale records: one set read twice, a voided invoice gone, an edited line corrected, an unplaced line held once; joined from two devices; no figure of the plan moved
 node $T/hydrawise_test.cjs | named "controller rules"   # a station as a planner zone, a controller's run as a report of a watering, which runs are offered
 node $T/tape_test.cjs $APP $PLAN | named "drip tape and lines"   # H0: tape, regulators and injectors; a planting's lines, one count a bed at a time; flow from the plantings in the ground; the ledger by bed
 node $T/start_plan_test.cjs $APP | named "start a plan"   # a plan started from nothing: the field dates worked from the two frosts, and the empty plan itself
 node $T/first_planting_test.cjs $APP $PLAN $OLD | named "first planting"   # L1 (#367): first sensible date on early drops and deduplicated date warnings; nothing moves on the existing plan
+node $T/scoutneeds_test.cjs $APP $PLAN $OLD | named "scout needs, backup"   # #1158: Scout what-needs-me order, engine warning day fields, varietyId seed stock, ring rule, zero movement
+node $T/scoutneeds_test.cjs $APP $SHIP $OLD | named "scout needs, compact"
 node $T/store_test.cjs $APP | named "store"   # saving with two windows of one browser open: the count beside the plan, the one window that holds it
 node $T/backup_io_test.cjs $APP | named "backup zip and carry"   # zip reading bounds/CRC (js/zip.js) and restore carry of sales/saleItems (js/planio.js)
 node $T/folder_test.cjs $APP | named "folder"   # saving to the plan folder: same-second writes, queued force saves, and mid-save forget

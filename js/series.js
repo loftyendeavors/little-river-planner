@@ -3,7 +3,7 @@
  *
  *   To place          plantings with no bed: one sent there from its bed, or (from before 0.84) a series asked to wait. A date
  *                     is never moved to make one fit. They count toward nothing (seeds, sowing, benches, the forecast) until
- *                     placed, so the number waiting is shown wherever the page is: in the header, above the crop library, and
+ *                     placed, so the number waiting is shown wherever the page is: in Loose ends, above the crop library, and
  *                     on a row of their own at the top of the timeline.
  *   Sharing a bed     dropped on a free bed a waiting planting takes it whole. Dropped where one crop holds the
  *                     ground then, it asks how the bed is to be shared: by length or by rows.
@@ -70,15 +70,14 @@
     return true;
   }
 
-  // ───────────────────────────── "To place": the third side of the library's switch, and the count in the header ─────────────────────────────
+  // ───────────────────────────── "To place": the third side of the library's switch, and a row of Loose ends ─────────────────────────────
   // The plantings that wait for a bed are listed where crops are picked, as a third choice beside My crops and All crops: not a box that
-  // stands above the library. The choice carries an orange count while anything waits, seen from either list of crops.
+  // stands above the library. The choice carries an orange count while anything waits, seen from either list of crops. From any other
+  // page Loose ends counts them, in a row that opens the list (the grower's kept card, Dec 24, 2026).
   function drawBox(fromSel) {
-    const badge = $('waitBadge'), count = document.querySelector('.lib-wait-n');
-    if (!badge || !App.state.ready) return;
+    const count = document.querySelector('.lib-wait-n');
+    if (!App.state.ready) return;
     const n = App.waiting().length;
-    badge.hidden = !n;
-    if (n) { clear(badge); add(badge, h('b', num(n)), ' to place', h('span.wb-more', ' · not counted here')); badge.title = `${plural(n, 'planting')} ${n === 1 ? 'has' : 'have'} no bed yet. ${n === 1 ? 'It is' : 'They are'} not counted in seeds required, the sowing lists, bench load or the forecast until placed. Click to see ${n === 1 ? 'it' : 'them'}.`; }
     if (count) { count.hidden = !n; count.textContent = n ? num(n) : ''; }
     // the list itself is drawn by the library on plan changes; selection changes still redraw To place when shown
     const P2 = root.LRFPanels;
@@ -103,23 +102,26 @@
     }
     if (!shown) add(host, h('p.empty', `No planting waiting matches “${query}”.`));
   }
-  function initBox() {
-    // the count in the header opens To place in the library, on the Map or the Timeline
-    $('waitBadge').addEventListener('click', () => {
-      if (!['map', 'timeline'].includes(App.state.view)) App.setView('timeline');
-      if (root.LRFPanels) {
-        if (root.LRFPanels.openLibrary) root.LRFPanels.openLibrary();
-        root.LRFPanels.setScope('wait');
-      }
-      const el = $('libList');
-      el.classList.remove('flash');
-      void el.offsetWidth;
-      el.classList.add('flash');
-      if (App.state.view === 'timeline') {
-        const s = $('tlScroll');
-        if (s) s.scrollTop = 0;
-      }
-    });
+  /** To place, opened in the library beside the Map or the Timeline. */
+  function showWaiting() {
+    if (!['map', 'timeline'].includes(App.state.view)) App.setView('timeline');
+    if (root.LRFPanels) {
+      if (root.LRFPanels.openLibrary) root.LRFPanels.openLibrary();
+      root.LRFPanels.setScope('wait');
+    }
+    const el = $('libList');
+    el.classList.remove('flash');
+    void el.offsetWidth;
+    el.classList.add('flash');
+    if (App.state.view === 'timeline') {
+      const s = $('tlScroll');
+      if (s) s.scrollTop = 0;
+    }
+  }
+  /** Its row in Loose ends. */
+  function loose() {
+    const n = App.waiting().length;
+    return n ? [{ key: 'wait', kind: 'needs', name: 'Plantings with no bed yet', detail: 'On the Map or Timeline: not counted until placed', word: num(n), n, open: showWaiting }] : [];
   }
 
   // ───────────────────────────── sharing a bed ─────────────────────────────
@@ -164,9 +166,8 @@
   }
 
   function init() {
-    initBox();
     App.on('plan', () => drawBox(false));
     App.on('sel', () => drawBox(true));
   }
-  root.LRFSeries = { init, waitingPanel, share, drawBox, fillWaiting };
+  root.LRFSeries = { init, waitingPanel, share, drawBox, fillWaiting, loose };
 })(window);

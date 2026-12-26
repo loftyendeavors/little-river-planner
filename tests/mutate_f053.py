@@ -29,12 +29,9 @@ def alone(cmd, timeout, env=None, cwd=None):
     return out, err
 PN, MN, CH, BT, UI, MP, ME, CSS = "js/panels.js", "js/main.js", "js/changes.js", "js/built.js", "js/ui.js", "js/map.js", "js/mapedit.js", "css/app.css"
 PAGE = [
- ("the header says another build's label", MN, "root.LRFChanges.init(BUILD_NOTE.replace(' · ', ''));", "root.LRFChanges.init('Preview 0.01');"),
+ ("the Save menu says another build's label", MN, "root.LRFChanges.init(`Preview ${(root.LRFBuilt && root.LRFBuilt.label) || '?'}`);", "root.LRFChanges.init('Preview 0.01');"),
  ("the chip is not named for what it opens", CH, "chip.setAttribute('aria-label', `Preview ${running}: what changed`);", ""),
- ("at narrow widths the build's number stands beside the year and takes width from the header", CSS, ".top:is([data-brand=\"short\"], [data-brand=\"cut\"]) .build-chip { grid-column: 3; grid-row: 2; justify-self: start; align-self: start; min-height: 0; border: 0; padding: 0; line-height: 1.2; }\n", ".top:is([data-brand=\"short\"], [data-brand=\"cut\"]) .build-chip { grid-column: 4; grid-row: 1 / 3; }\n"),
- ("at narrow widths the chip keeps the word “Preview”", CSS, ".top:is([data-brand=\"short\"], [data-brand=\"cut\"]) .build-chip span { display: none; }\n", ""),
- ("the header never takes the short form: the brand stays in full and the tabs run out of room (0.99)", MN, "    top.dataset.brand = 'short';\n    if (whole()) return;\n", "    return;\n"),
- ("above 1400 the chip has no edge", CSS, "min-height: var(--control-in); border: 1px solid var(--line); border-radius: var(--corner-pill); background: none; padding: 0 var(--space-8); font: 500 var(--type-11) var(--mono);", "min-height: var(--control-in); border: 0; border-radius: var(--corner-pill); background: none; padding: 0 var(--space-8); font: 500 var(--type-11) var(--mono);"),
+ ("the build's number is too small to press", CSS, "display: inline-block; min-height: 24px; padding: 0; font: inherit;", "display: inline-block; padding: 0; font: inherit;"),
  ("the builds are listed oldest first", CH, "BUILDS.map(b => h('section.wc-build',", "BUILDS.slice().reverse().map(b => h('section.wc-build',"),
  ("the newest entry is not this build's", BT, "    builds: [\n", "    builds: [\n      { label: '99.0', on: '2026-01-01', did: 'A build that was never made, put first in the list.', steps: ['Nothing to try.'] },\n"),
  ("no build is said to be the one running", CH, "b.label === running ? `${when(b.on)} · this build` : when(b.on)", "when(b.on)"),
@@ -49,7 +46,6 @@ PAGE = [
  ("a newer build that is ready is not said on the chip", CH, "if (chip) { chip.dataset.newer = '1'; chip.title = ", "if (chip) { chip.title = "),
  ("a newer build that is ready is not said in the sheet", CH, "      newer ? h('p.wc-newer',", "      false ? h('p.wc-newer',"),
  ("“Reload” is a second dark button", CH, "h('button.btn', { type: 'button', onclick: () => root.location.reload() }, 'Reload')", "h('button.btn.primary', { type: 'button', onclick: () => root.location.reload() }, 'Reload')"),
- ("on a phone the chip is shown and the header takes two lines", CSS, "body.phone .brand-sub, body.phone .build-chip, body.phone .bn { display: none !important; }", "body.phone .brand-sub, body.phone .bn { display: none !important; } body.phone .build-chip { min-width: 96px; }"),
  ("“On the map” is listed in the side panel again", PN, "    renderCleanup(host);\n  }\n", "    renderCleanup(host);\n    add(host, h('section.insp-section.howto', h('h3', 'On the map'), h('ul.how', h('li', h('b', 'Plant'), 'Drag a crop from the library onto a bed.'))));\n  }\n"),
  ("the Map's “?” is the first of the tools, not the last", MP, "    tools.append(UI.help(null, () => tools, () => [", "    tools.prepend(UI.help(null, () => tools, () => ["),
  ("the Map's card is one column", CSS, ".hint.cols dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-8) var(--space-16); }", ".hint.cols dl { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-8) var(--space-16); }"),

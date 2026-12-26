@@ -50,6 +50,9 @@ check('at 1:100 the weights halve and the strength stays', near(D.weigh(book, ha
 check('one tank of 17-5-17 at 100 ppm is 19.6 lb in 20 gallons at 1:200', near(D.weigh(book, d2, 'a').cm.lb, 19.64, 0.01) && near(D.strength(book, d2).n, 100, 0.01), D.weigh(book, d2, 'a'));
 const of = formula => D.one(D.save(book, 'd1', { ...d1, formula }), 'd1');
 check('each formula gives its source’s strength: 149 ppm N for 5-11-26, 110 for lettuce', near(D.strength(book, of('fruiting')).n, 148.5, 0.2) && near(D.strength(book, of('lettuce')).n, 110, 0.3), [D.strength(book, of('fruiting')), D.strength(book, of('lettuce'))]);
+const nitrates = D.one(D.save(D.save(base, 'd1', { ...pair, tanks: { a: { gallons: 20 }, b: { gallons: 20 } } }), 'd1', { ...pair, tanks: { a: { gallons: 20 }, b: { gallons: 20 } }, formula: 'nitrates' }), 'd1'), nBook = D.save(base, 'd1', nitrates);
+check('calcium nitrate with potassium nitrate is 13 lb and 9.6 lb in two 20 gallon tanks at 1:200: 100 ppm N, 132 ppm K2O, no phosphorus', near(D.weigh(nBook, nitrates, 'a')[CN].lb, 13, 1e-9) && near(D.weigh(nBook, nitrates, 'b')['potassium-nitrate'].lb, 9.6, 1e-9)
+  && near(D.strength(nBook, nitrates).n, 100, 0.5) && near(D.strength(nBook, nitrates).k, 132.3, 0.5) && D.strength(nBook, nitrates).p === 0 && !D.tooThick(nBook, nitrates) && D.tooThick(nBook, { ...nitrates, ratio: 800 }), D.strength(nBook, nitrates));
 check('a tank whose mix is not said leaves the strength and the weights unknown, never half', D.strength(book, of('')).n === null && D.weigh(book, of(''), 'a') === null
   && D.strength(book, { ...d2, ppm: null }).n === null
   && D.strength({ ...book, products: { ...book.products, [CN]: { ...book.products[CN], n: null } } }, d1).n === null);
@@ -322,6 +325,222 @@ tryCheck('a placed Dosatron fits the plan shape, merges whole, and an old Dosatr
     && joinedPos.ok && joinedPos.plan.lrfNext.waterFeed.dosatrons.d1.at.x === 400 && joinedPos.plan.lrfNext.waterFeed.dosatrons.d1.at.y === 500
     && joinedPos.report.items.length > 0,
     { shPlaced, shLegacy, joinedPos }
+  ];
+});
+// 7. #856 part 1: elemental ppm at the dripper, custom pair recipe, baseRecipe (nitrates), and ppmFor
+const KN = 'potassium-nitrate', MB4 = 'masterblend-4-18-38', HY5 = 'hydroponic-5-11-26', MB8 = 'masterblend-8-15-36';
+
+tryCheck('elements() gives elemental N, P, K, Ca, Mg and S for single salts and stays unchanged across ratios', () => {
+  const nEl = D.elements(nBook, nitrates);
+  const nEl100 = D.elements(nBook, D.one(D.save(nBook, 'd1', { ...nitrates, ratio: 100 }), 'd1'));
+  const epsBook = D.save(nBook, 'd1', {
+    ...nitrates,
+    recipe: { a: { [CN]: 0.65 }, b: { [KN]: 0.48, [EP]: 0.625 } }
+  });
+  const epsEl = D.elements(epsBook, D.one(epsBook, 'd1'));
+  return [
+    near(nEl.N, 99.76, 0.1) && nEl.P === 0 && near(nEl.K, 109.86, 0.1)
+    && near(nEl.Ca, 73.99, 0.1) && nEl.Mg === 0 && nEl.S === 0
+    && nEl.unknown.length === 0
+    && near(nEl100.N, nEl.N, 1e-9) && near(nEl100.K, nEl.K, 1e-9) && near(nEl100.Ca, nEl.Ca, 1e-9)
+    && near(epsEl.N, 99.76, 0.1) && epsEl.P === 0 && near(epsEl.K, 109.86, 0.1)
+    && near(epsEl.Ca, 73.99, 0.1) && near(epsEl.Mg, 36.70, 0.1) && near(epsEl.S, 48.30, 0.1)
+    && epsEl.unknown.length === 0,
+    { nEl, nEl100, epsEl }
+  ];
+});
+
+tryCheck('elements() converts label P and K to elements and marks Ca, Mg and S unknown (never zero) for blended products', () => {
+  const tom = D.elements(book, d1), tomStr = D.strength(book, d1);
+  const tomA = D.elements(book, d1, 'a');
+  const fru = D.elements(book, of('fruiting')), fruStr = D.strength(book, of('fruiting'));
+  const letEl = D.elements(book, of('lettuce')), letStr = D.strength(book, of('lettuce'));
+  const s17 = D.elements(book, d2), s17Str = D.strength(book, d2);
+  return [
+    near(tom.N, tomStr.n, 1e-9) && near(tom.P, tomStr.p * 0.436, 1e-9) && near(tom.K, tomStr.k * 0.830, 1e-9)
+    && tom.Ca === null && tom.Mg === null && tom.S === null && tom.unknown.join() === MB4
+    && near(tomA.N, 92.87, 0.1) && near(tomA.Ca, 113.84, 0.1) && tomA.P === 0 && tomA.K === 0 && tomA.Mg === 0 && tomA.S === 0 && tomA.unknown.length === 0
+    && near(fru.N, fruStr.n, 1e-9) && near(fru.P, fruStr.p * 0.436, 1e-9) && near(fru.K, fruStr.k * 0.830, 1e-9)
+    && fru.Ca === null && fru.Mg === null && fru.S === null && fru.unknown.join() === HY5
+    && near(letEl.N, letStr.n, 1e-9) && near(letEl.P, letStr.p * 0.436, 1e-9) && near(letEl.K, letStr.k * 0.830, 1e-9)
+    && letEl.Ca === null && letEl.Mg === null && letEl.S === null && letEl.unknown.join() === MB8
+    && near(s17.N, 100, 0.01) && near(s17.P, s17Str.p * 0.436, 1e-9) && near(s17.K, s17Str.k * 0.830, 1e-9)
+    && s17.Ca === null && s17.Mg === null && s17.S === null && s17.unknown.join() === 'cm',
+    { tom, tomA, fru, letEl, s17 }
+  ];
+});
+
+tryCheck('elements() returns null when any tank mix is not said or a product figure is missing', () => {
+  const unsetPair = D.elements(book, of(''));
+  const unsetSingle = D.elements(book, { ...d2, ppm: null });
+  const halfMissing = D.elements(nBook, { ...nitrates, recipe: { a: { [CN]: 0.65 } } });
+  const nullN = D.elements({ ...nBook, products: { ...nBook.products, [CN]: { ...nBook.products[CN], n: null } } }, nitrates);
+  const allNull = el => ['N', 'P', 'K', 'Ca', 'Mg', 'S'].every(k => el[k] === null) && el.unknown.length === 0;
+  return [
+    allNull(unsetPair) && allNull(unsetSingle) && allNull(halfMissing)
+    && nullN.N === null && near(nullN.Ca, 73.99, 0.1) && near(nullN.K, 109.86, 0.1) && nullN.unknown.join() === CN,
+    { unsetPair, unsetSingle, halfMissing, nullN }
+  ];
+});
+
+tryCheck('without a recipe of its own, every Dosatron formula and single tank keeps the exact pounds and strengths as today', () => {
+  const expected = {
+    tomato: { a: { [CN]: 20 }, b: { [MB4]: 20, [EP]: 12.5 }, n: 116.83, p: 107.84, k: 227.67 },
+    fruiting: { a: { [CN]: 21.5 }, b: { [HY5]: 32.5 }, n: 148.51, p: 107.10, k: 253.13 },
+    lettuce: { a: { [CN]: 15.625 }, b: { [MB8]: 15.625, [EP]: 9.375 }, n: 109.98, p: 70.21, k: 168.51 },
+    nitrates: { a: { [CN]: 13 }, b: { [KN]: 9.6 }, n: 99.76, p: 0, k: 132.29 }
+  };
+  for (const [key, exp] of Object.entries(expected)) {
+    const b = D.save(base, 'dp', { name: 'Pair ' + key, formula: key, tanks: { a: { gallons: 20 }, b: { gallons: 20 } } });
+    const rec = D.one(b, 'dp');
+    const legacy = { ...rec };
+    delete legacy.recipe;
+    for (const row of [rec, legacy]) {
+      const wa = D.weigh(b, row, 'a'), wb = D.weigh(b, row, 'b'), st = D.strength(b, row);
+      for (const [pid, lb] of Object.entries(exp.a)) if (!near(wa[pid]?.lb, lb, 1e-9)) return [false, { key, slot: 'a', got: wa, exp }];
+      for (const [pid, lb] of Object.entries(exp.b)) if (!near(wb[pid]?.lb, lb, 1e-9)) return [false, { key, slot: 'b', got: wb, exp }];
+      if (!near(st.n, exp.n, 0.05) || !near(st.p, exp.p, 0.05) || !near(st.k, exp.k, 0.05)) return [false, { key, st, exp }];
+    }
+    if (rec.recipe !== null) return [false, { key, recipe: rec.recipe }];
+  }
+  const legacySingle = { ...d2 };
+  delete legacySingle.recipe;
+  const w1 = D.weigh(book, d2, 'a').cm.lb, w2 = D.weigh(book, legacySingle, 'a').cm.lb;
+  const s1 = D.strength(book, d2), s2 = D.strength(book, legacySingle);
+  return [
+    d2.recipe === null && near(w1, W.stockWeight(100, 17, 20, 200), 1e-9) && near(w1, 19.6362, 0.001) && near(w2, w1, 1e-9)
+    && near(s1.n, 100, 1e-9) && near(s2.n, 100, 1e-9) && near(s1.p, s2.p, 1e-9) && near(s1.k, s2.k, 1e-9),
+    { w1, w2, s1, s2 }
+  ];
+});
+
+tryCheck('a pair recipe overrides its formula without changing FORMULAS, scales with ratio, and adds its products to the shelf', () => {
+  const formulasBefore = JSON.stringify(D.FORMULAS);
+  const b0 = D.save(base, 'hb', { name: 'House B', formula: 'fruiting', tanks: { a: { gallons: 20 }, b: { gallons: 20 } } });
+  const hbBase = D.one(b0, 'hb'), baseEl = D.elements(b0, hbBase);
+  const custom = { a: { [CN]: 1.075 }, b: { [HY5]: 1.625, [KN]: 0.0625 } };
+  const b1 = D.save(b0, 'hb', { ...hbBase, recipe: custom });
+  const hb1 = D.one(b1, 'hb'), el1 = D.elements(b1, hb1), wb1 = D.weigh(b1, hb1, 'b');
+  const b100 = D.save(b1, 'hb', { ...hb1, ratio: 100 }), hb100 = D.one(b100, 'hb'), el100 = D.elements(b100, hb100);
+  const bPeer = D.save(b1, 'peer', { name: 'Other fruiting', formula: 'fruiting', tanks: { a: { gallons: 20 }, b: { gallons: 20 } } });
+  const peerW = D.weigh(bPeer, D.one(bPeer, 'peer'), 'b');
+  const bZero = D.save(b0, 'hb', { ...hbBase, recipe: { a: { [CN]: 1.0768 }, b: { [KN]: 0 } } });
+  const hbZero = D.one(bZero, 'hb');
+  return [
+    JSON.stringify(D.FORMULAS) === formulasBefore
+    && Boolean(b1.products[KN])
+    && near(wb1[KN].lb, 1.25, 1e-9) && near(wb1[HY5].lb, 32.5, 1e-9)
+    && near(el1.K - baseEl.K, 14.30, 0.1) && near(el1.N - baseEl.N, 5.13, 0.1)
+    && near(D.weigh(b100, hb100, 'b')[KN].lb, 0.625, 1e-9)
+    && near(el100.K, el1.K, 1e-9) && near(el100.N, el1.N, 1e-9)
+    && !(KN in peerW) && near(peerW[HY5].lb, 32.5, 1e-9)
+    && Object.keys(hbZero.recipe.b).length === 0 && Object.keys(D.mixOf(bZero, hbZero, 'b')).length === 0
+    && D.elements(bZero, hbZero).K === 0 && near(D.elements(bZero, hbZero).N, 100, 0.1),
+    { wb1, dK: el1.K - baseEl.K, dN: el1.N - baseEl.N, peerW, hbZero }
+  ];
+});
+
+tryCheck('a pair recipe refuses negative pounds, unknown products, bad shape, and any phosphate or sulfate product in tank A', () => {
+  const withCustom = {
+    ...book,
+    products: {
+      ...book.products,
+      sop: W.product('sop', { name: 'Potassium sulfate', n: 0, p: 0, k: 50 }),
+      mkp: W.product('mkp', { name: 'Monopotassium phosphate', n: 0, p: 52, k: 34 })
+    }
+  };
+  const tryRec = recipe => D.dosatron('d1', { ...d1, recipe }, withCustom);
+  const bAllowed = tryRec({ a: { [CN]: 1 }, b: { sop: 0.2, mkp: 0.1, [EP]: 0.5 } });
+  return [
+    refused(() => tryRec({ a: { [CN]: -0.1 }, b: {} }), /under zero/)
+    && refused(() => tryRec({ a: { [CN]: NaN }, b: {} }), /pounds a gallon/)
+    && refused(() => tryRec({ a: { [CN]: true }, b: {} }), /pounds a gallon/)
+    && refused(() => tryRec({ a: { [CN]: 1 } }), /both tanks/)
+    && refused(() => tryRec('bad'), /both tanks/)
+    && refused(() => tryRec({ a: {}, b: {}, c: {} }), /tanks a and b/)
+    && refused(() => tryRec({ a: { 'no-such-fert': 1 }, b: {} }), /not saved/)
+    && refused(() => tryRec({ a: { constructor: 1 }, b: {} }), /not saved/)
+    && refused(() => tryRec({ a: { [MB4]: 1 }, b: {} }), /phosphate.*tank A/i)
+    && refused(() => tryRec({ a: { cm: 1 }, b: {} }), /phosphate.*tank A/i)
+    && refused(() => tryRec({ a: { mkp: 1 }, b: {} }), /phosphate.*tank A/i)
+    && refused(() => tryRec({ a: { [EP]: 0.5 }, b: {} }), /sulfate.*tank A/i)
+    && refused(() => tryRec({ a: { 'sulfuric-acid-35': 0.1 }, b: {} }), /sulfate.*tank A/i)
+    && refused(() => tryRec({ a: { sop: 0.5 }, b: {} }), /sulfate.*tank A/i)
+    && bAllowed.recipe.b.sop === 0.2 && bAllowed.recipe.b.mkp === 0.1 && bAllowed.recipe.b[EP] === 0.5,
+    { bAllowed }
+  ];
+});
+
+tryCheck('a Dosatron with a custom recipe fits the plan shape and merges whole when two devices edit it', () => {
+  const bRec = D.save(nBook, 'd1', { ...nitrates, recipe: { a: { [CN]: 0.4354 }, b: { [KN]: 0.7257 } } });
+  const recPlan = withBook(farm, bRec);
+  const shRec = SH.check(recPlan);
+  const devA = D.save(nBook, 'd1', { ...nitrates, recipe: { a: { [CN]: 0.4354 }, b: { [KN]: 0.7257 } } });
+  const devB = D.save(nBook, 'd1', { ...nitrates, recipe: { a: { [CN]: 0.8630 }, b: { [KN]: 0.2419 } } });
+  const mergedRec = M.merge(withBook(farm, nBook), withBook(farm, devA), withBook(farm, devB));
+  const keptRec = mergedRec.ok && mergedRec.plan.lrfNext.waterFeed.dosatrons.d1.recipe;
+  return [
+    !shRec.unknown.length && !shRec.wrong.length
+    && Shape.check(recPlan, opt).length === Shape.check(farm, opt).length
+    && mergedRec.ok && keptRec && keptRec.a[CN] === 0.8630 && keptRec.b[KN] === 0.2419
+    && mergedRec.report.items.length > 0,
+    { shRec, keptRec, report: mergedRec.report }
+  ];
+});
+
+tryCheck('baseRecipe() matches the UVM House A table (1:200, 100 ppm N, 20 gal tanks) across all soil K classes and null', () => {
+  const rows = [
+    ['low', 8.7, 14.5, 166, 50],
+    ['medium', 13.0, 9.7, 111, 74],
+    ['optimum', 17.3, 4.8, 55, 98],
+    ['over', 21.5, 0, 0, 123]
+  ];
+  for (const [soilK, caLb, knLb, kPpm, caPpm] of rows) {
+    const r = D.baseRecipe({ ppmN: 100, soilK, ratio: 200 });
+    const gotCa = (r.a[CN] || 0) * 20, gotKn = (r.b[KN] || 0) * 20;
+    if (!near(gotCa, caLb, 0.1) || !near(gotKn, knLb, 0.1)
+      || !near(r.elements.N, 100, 0.05) || !near(r.elements.K, kPpm, 0.6) || !near(r.elements.Ca, caPpm, 0.6)
+      || r.elements.P !== 0 || r.elements.Mg !== 0 || r.elements.S !== 0
+      || r.assumed !== false || r.soilK !== soilK || r.lacks.join() !== 'P,Mg,S') {
+      return [false, { soilK, gotCa, gotKn, r }];
+    }
+    if (soilK === 'over' && Object.keys(r.b).length !== 0) return [false, { soilK, b: r.b }];
+  }
+  const assumed = D.baseRecipe({ ppmN: 100, soilK: null });
+  const med = D.baseRecipe({ ppmN: 100, soilK: 'medium' });
+  const at100 = D.baseRecipe({ ppmN: 100, soilK: 'medium', ratio: 100 });
+  const savedAt100 = D.save(base, 'ha', { name: 'House A', formula: 'nitrates', ratio: 100, tanks: { a: { gallons: 20 }, b: { gallons: 20 } }, recipe: at100.recipe });
+  const ha100 = D.one(savedAt100, 'ha'), ha100El = D.elements(savedAt100, ha100);
+  const zeroN = D.baseRecipe({ ppmN: 0, soilK: 'medium' });
+  return [
+    assumed.assumed === true && assumed.soilK === 'medium' && /no soil test yet/i.test(assumed.note)
+    && near(assumed.a[CN], med.a[CN], 1e-9) && near(assumed.b[KN], med.b[KN], 1e-9)
+    && near(at100.a[CN], med.a[CN] / 2, 1e-9) && near(at100.b[KN], med.b[KN] / 2, 1e-9)
+    && near(at100.recipe.a[CN], med.a[CN], 1e-9) && near(at100.elements.N, 100, 1e-9)
+    && near(D.mixOf(savedAt100, ha100, 'a')[CN], at100.a[CN], 1e-9)
+    && near(ha100El.N, 100, 1e-9) && near(ha100El.K, at100.elements.K, 1e-9) && near(ha100El.Ca, at100.elements.Ca, 1e-9)
+    && Object.keys(zeroN.a).length === 0 && Object.keys(zeroN.b).length === 0 && zeroN.elements.N === 0
+    && refused(() => D.baseRecipe({ ppmN: -1, soilK: 'medium' }), /nitrogen/)
+    && refused(() => D.baseRecipe({ ppmN: 100, soilK: 'high' }), /soil potassium/)
+    && refused(() => D.baseRecipe({ ppmN: 100, soilK: 'constructor' }), /soil potassium/)
+    && refused(() => D.baseRecipe({ ppmN: 100, ratio: 0.5 }), /ratio/),
+    { assumed, at100, ha100El, zeroN }
+  ];
+});
+
+tryCheck('ppmFor() divides weekly nitrogen need by daily water: 0.25 lb/1,000 sq ft/wk gives 174, 58 and 35 ppm at 1, 3 and 5 L/m2/day', () => {
+  const p1 = D.ppmFor({ lbNPer1000SqFtWeek: 0.25, litresPerSqMDay: 1 });
+  const p3 = D.ppmFor({ lbNPer1000SqFtWeek: 0.25, litresPerSqMDay: 3 });
+  const p5 = D.ppmFor({ lbNPer1000SqFtWeek: 0.25, litresPerSqMDay: 5 });
+  const p0 = D.ppmFor({ lbNPer1000SqFtWeek: 0, litresPerSqMDay: 3 });
+  return [
+    Math.round(p1) === 174 && Math.round(p3) === 58 && Math.round(p5) === 35 && p0 === 0
+    && near(p1, 174.37, 0.05) && near(p3, 58.12, 0.05) && near(p5, 34.87, 0.05)
+    && refused(() => D.ppmFor({ lbNPer1000SqFtWeek: -0.1, litresPerSqMDay: 3 }), /nitrogen/)
+    && refused(() => D.ppmFor({ lbNPer1000SqFtWeek: 0.25, litresPerSqMDay: 0 }), /water/)
+    && refused(() => D.ppmFor({ lbNPer1000SqFtWeek: 0.25, litresPerSqMDay: -1 }), /water/)
+    && refused(() => D.ppmFor({}), /nitrogen/),
+    { p1, p3, p5, p0 }
   ];
 });
 finished = true;

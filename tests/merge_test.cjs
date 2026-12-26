@@ -585,6 +585,47 @@ tryCase('a yield is one value with its basis: on a crop and on a planting, the b
   const c = r.ok && r.plan.crops.find(x => x.id === CROP.id), p = r.ok && planting(r.plan, X1);
   return [ok(r) && c.yield === 9 && c.yBasis === 'plant' && c.note === 'mine' && p.yield === 9 && p.yieldBasis === 'plant' && items(r, 'same-box').length === 2, [c && [c.yield, c.yBasis], p && [p.yield, p.yieldBasis], r.report]];
 });
+tryCase('a planting\'s harvest end joins whole with harvest days and mode: laptop sets 10 days and phone sets August 1, never both, in either order; one-sided edits pass through (#1349)', () => {
+  const s = setP(FARM, X1, { hw: undefined, harvestMode: undefined, harvestEnd: undefined });
+  const laptop = setP(s, X1, { hw: 10, harvestMode: 'window', harvestEnd: undefined, note: 'laptop' });
+  const phone = setP(s, X1, { hw: undefined, harvestMode: undefined, harvestEnd: '2027-08-01', price: 6 });
+  const a = M.merge(s, laptop, phone), b = M.merge(s, phone, laptop);
+  const pa = a.ok && planting(a.plan, X1), pb = b.ok && planting(b.plan, X1);
+  const sa = a.ok ? items(a, 'same-box') : [], sb = b.ok ? items(b, 'same-box') : [];
+  const bothOrders = ok(a) && ok(b)
+    && pa.harvestEnd === '2027-08-01' && pa.hw === undefined && pa.harvestMode === undefined && pa.note === 'laptop' && pa.price === 6
+    && sa.length === 1 && same(sa[0].path, ['plantings', '#' + X1, 'hw+harvestMode+harvestEnd']) && same(sa[0].keys, ['hw', 'harvestMode', 'harvestEnd'])
+    && same(sa[0].mine, { hw: 10, harvestMode: 'window' }) && same(sa[0].theirs, { harvestEnd: '2027-08-01' })
+    && pb.hw === 10 && pb.harvestMode === 'window' && pb.harvestEnd === undefined && pb.note === 'laptop' && pb.price === 6
+    && sb.length === 1 && same(sb[0].path, ['plantings', '#' + X1, 'hw+harvestMode+harvestEnd']) && same(sb[0].keys, ['hw', 'harvestMode', 'harvestEnd'])
+    && same(sb[0].mine, { harvestEnd: '2027-08-01' }) && same(sb[0].theirs, { hw: 10, harvestMode: 'window' });
+  // each of the three fields participates: hw vs harvestEnd (mode unchanged), and harvestMode vs harvestEnd (hw absent)
+  const s2 = setP(s, X1, { harvestMode: 'window' });
+  const r2a = M.merge(s2, setP(s2, X1, { hw: 10 }), setP(s2, X1, { harvestEnd: '2027-08-01' }));
+  const r2b = M.merge(s2, setP(s2, X1, { harvestEnd: '2027-08-01' }), setP(s2, X1, { hw: 10 }));
+  const hwVsEnd = ok(r2a) && ok(r2b)
+    && planting(r2a.plan, X1).hw === undefined && planting(r2a.plan, X1).harvestMode === 'window' && planting(r2a.plan, X1).harvestEnd === '2027-08-01' && items(r2a, 'same-box').length === 1
+    && planting(r2b.plan, X1).hw === 10 && planting(r2b.plan, X1).harvestMode === 'window' && planting(r2b.plan, X1).harvestEnd === undefined && items(r2b, 'same-box').length === 1;
+  const r3a = M.merge(s, setP(s, X1, { harvestMode: 'season' }), setP(s, X1, { harvestEnd: '2027-08-01' }));
+  const r3b = M.merge(s, setP(s, X1, { harvestEnd: '2027-08-01' }), setP(s, X1, { harvestMode: 'season' }));
+  const modeVsEnd = ok(r3a) && ok(r3b)
+    && planting(r3a.plan, X1).harvestMode === undefined && planting(r3a.plan, X1).harvestEnd === '2027-08-01' && items(r3a, 'same-box').length === 1
+    && planting(r3b.plan, X1).harvestMode === 'season' && planting(r3b.plan, X1).harvestEnd === undefined && items(r3b, 'same-box').length === 1;
+  // one device only changes harvest end (clearing an earlier last day), other changes an unrelated field: identical in both orders, no clash
+  const s4 = setP(s, X1, { harvestEnd: '2027-07-20' }), l4 = setP(s4, X1, { hw: 10, harvestMode: 'window', harvestEnd: undefined }), p4 = setP(s4, X1, { note: 'from phone' });
+  const r4a = M.merge(s4, l4, p4), r4b = M.merge(s4, p4, l4);
+  const oneSide = ok(r4a) && ok(r4b) && same(planting(r4a.plan, X1), planting(r4b.plan, X1))
+    && planting(r4a.plan, X1).hw === 10 && planting(r4a.plan, X1).harvestMode === 'window' && planting(r4a.plan, X1).harvestEnd === undefined && planting(r4a.plan, X1).note === 'from phone'
+    && !r4a.report.items.length && !r4b.report.items.length;
+  // a waiting planting joins the three fields whole too, in lrfNext and lrfNextKeep
+  const wait = (plan, change) => { const w = [{ id: 'w-hw', cropId: 'c', date: '2027-05-01', wait: { s: 's1', k: 1, of: 2, every: 7 }, ...change }]; return { ...plan, lrfNext: { ...(plan.lrfNext || {}), waiting: w }, lrfNextKeep: { v: 1, savedAt: '2027-03-01T08:00:00.000Z', device: 'd', keep: { waiting: w } } }; };
+  const sw = wait(FARM, {}), rw = M.merge(sw, wait(sw, { hw: 10, harvestMode: 'window' }), wait(sw, { harvestEnd: '2027-08-01' }));
+  const w1 = rw.ok && rw.plan.lrfNext.waiting[0], w2 = rw.ok && rw.plan.lrfNextKeep.keep.waiting[0];
+  const waitingOk = ok(rw) && w1.harvestEnd === '2027-08-01' && w1.hw === undefined && w1.harvestMode === undefined
+    && w2.harvestEnd === '2027-08-01' && w2.hw === undefined && w2.harvestMode === undefined && items(rw, 'same-box').length === 2;
+  return [bothOrders && hwVsEnd && modeVsEnd && oneSide && waitingOk,
+    { bothOrders, hwVsEnd, modeVsEnd, oneSide, waitingOk, pa: pa && [pa.hw, pa.harvestMode, pa.harvestEnd], pb: pb && [pb.hw, pb.harvestMode, pb.harvestEnd], sa, sb }];
+});
 tryCase('a crop\'s selling line is taken whole: a unit from one device never meets a price from the other; two crops\' lines are still joined', () => {
   const sell = (plan, id, line) => ({ ...plan, assumptions: { ...(plan.assumptions || {}), sell: { ...((plan.assumptions || {}).sell || {}), [id]: line } } });
   const s = sell(sell(FARM, 'crop.a', { unit: 'lb', price: 4 }), 'crop-b', { unit: 'lb', price: 3 });
@@ -1731,6 +1772,17 @@ tryCase('houses: two devices change one thing: taken whole, the cloud\'s, and sa
   const r = M.merge(EQUIPPED, changeGear('heater', thing('h1', { btu: 100000 })), changeGear('heater', thing('h1', { btu: 150000, fuel: 'propane' })));
   const alike = M.merge(EQUIPPED, changeGear('heater', thing('h1', { btu: 100000 })), changeGear('heater', thing('h1', { btu: 100000 }, '2027-01-06T10:00:00.000Z')));
   return [ok(r) && gearOf(r).heater.btu === 150000 && gearOf(r).heater.fuel === 'propane' && items(r, 'same-box').length === 1 && ok(alike) && !alike.report.items.length, [r.report, alike.report]];
+});
+tryCase('houses: the backup thermostat set on two devices keeps both settings by their days (both ways), and another field changed with it is still said', () => {
+  const at40 = changeGear('backup', thing('own', { atF: 40 }));
+  const one = changeGear('backup', thing('own', { atF: 45, was: [{ to: '2026-12-20', atF: 40 }] }, '2026-12-20T15:00:00.000Z'));
+  const two = changeGear('backup', thing('own', { atF: 42, was: [{ to: '2026-12-22', atF: 40 }] }, '2026-12-22T15:00:00.000Z'));
+  const got = [M.merge(at40, one, two), M.merge(at40, two, one)];
+  const want = thing('own', { atF: 42, was: [{ to: '2026-12-20', atF: 40 }, { to: '2026-12-22', atF: 45 }] }, '2026-12-22T15:00:00.000Z');
+  const sized = changeGear('backup', thing('own', { atF: 40, btu: 100000 }, '2026-12-23T15:00:00.000Z'));
+  const other = M.merge(at40, one, sized);
+  return [got.every(r => ok(r) && same(gearOf(r).backup, want) && !r.report.items.length) && ok(other) && gearOf(other).backup.atF === 45 && gearOf(other).backup.btu === 100000 &&
+    items(other, 'same-box').length === 1, [got.map(r => [gearOf(r).backup, r.report.items]), gearOf(other).backup]];
 });
 tryCase('houses: a thing taken out on one device and changed on the other stays, as changed (both ways)', () => {
   const gone = changeGear('haf', { gone: true, src: 'You', at: '2027-01-07T10:00:00.000Z' }), changed = changeGear('haf', thing('always', { n: 2 }));

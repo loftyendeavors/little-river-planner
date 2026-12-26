@@ -773,10 +773,20 @@
       variety ? h('label.fld', h('span', 'Variety for the succession'), variety) : null), button };
   }
   /** A short week of a crop: the period lies in one of the Forecast's own gaps of it (weeks between its first and last harvest with nothing
-   *  picked, LRFForecast.gaps), and it is a crop that can go into an opening (js/openings.js). Before or after its season is no short week. */
-  function shortHere(row, col, part) {
+   *  picked, LRFForecast.gaps), or saved buyer demand exceeds commercial supply, and it is a crop that can go into an opening (js/openings.js). */
+  function shortHere(row, col, part, target) {
     const eng = App.state.engine, S = root.LRFSuccession, c = eng.crop(row.cropId);
-    if (!root.LRFOpenings || !S || !c || part === 'carried' || F.sum(row.days, col.i0, col.i1) > 1e-9 || !S.candidates(eng, false).includes(c)) return false;
+    if (!root.LRFOpenings || !S || !c || part === 'carried' || !S.candidates(eng, false).includes(c)) return false;
+    if (target > 0) {
+      const haveRaw = F.spanSupply(model('commercial'), App.seenEngine(), row.key, col.start, col.end, { use: 'commercial' }).available;
+      const have = grain === 'day' ? F.shown(haveRaw) : F.sendShown(haveRaw, row.unit);
+      if (target > have + 1e-9) return true;
+    }
+    if (grain === 'week') {
+      const demand = buyerDemand(row, col.key).reduce((n, x) => n + x.amount, 0);
+      if (demand > 0 && demand > weeklySupply(model('commercial'), row, col).available + 1e-9) return true;
+    }
+    if (F.sum(row.days, col.i0, col.i1) > 1e-9) return false;
     return F.gaps(shownModel(), [row]).some(g => g.i0 <= col.i0 && col.i1 <= g.i1);
   }
   /** How a planting is picked, in Crop data's own words, as a tag. */
@@ -790,7 +800,7 @@
    * Where a figure comes from: the plantings picked in that stretch, one row each, with how each is picked as tags. A figure in
    * dollars comes only from the plantings that earn it: one for personal use, or with no price, is not among them.
    */
-  function sources(row, col, part) {
+  function sources(row, col, part, opts = {}) {
     const eng = App.state.engine, picked = !dollars() && series === 'picked' && shownModel().keeps;
     const shows = App.shows(eng);   // a planting a part switched off in Features hides is not listed (#355); the row's figure still counts it
     const list = row.plantings.map(x => ({ ...x, here: F.share(x, col.i0, col.i1, picked, part) })).filter(x => x.here > 1e-9 && (!dollars() || x.here * (x.price || 0) > 1e-9) && shows.planting(x.p)).sort((a, b) => b.here - a.here), total = list.reduce((n, x) => n + x.here, 0);
@@ -819,17 +829,58 @@
         x.age ? tag('stand', `${x.age.season === 1 ? '1st' : '2nd'} season · ${num(x.age.share, 1)}%`, `Planted in ${x.age.year}: a young stand gives this share of a mature stand’s yield, from its crop’s card`) : null];
     };
     const planning = planFromPeriod(row, col, close);
+    if (opts && opts.week && opts.week.target > 0 && planning && planning.target && planning.target.value === '') {
+      planning.target.value = String(opts.week.target);
+      planning.update();
+    }
+    const targetNow = () => {
+      if (planning && planning.target) {
+        const t = planning.target;
+        if (t.value !== '' && t.validity.valid && Number.isFinite(t.valueAsNumber) && t.valueAsNumber > 0) return t.valueAsNumber;
+        return null;
+      }
+      if (grain === 'week') {
+        const sum = buyerDemand(row, col.key).reduce((n, x) => n + x.amount, 0);
+        return sum > 0 ? sum : null;
+      }
+      return null;
+    };
+    // a week short of this crop leads to the ground that could fill it: the Openings list, on this crop
+    const openingsSlot = h('div');
+    const drawOpenings = () => {
+      clear(openingsSlot);
+      if (!shortHere(row, col, part, targetNow())) return;
+      openingsSlot.append(h('p.hv-openings', h('button.link', { type: 'button', dataset: { hook: 'fc-openings' }, title: `The openings where ${row.name.toLowerCase()} would supply this ${grain}, with what each would add`, onclick: () => {
+        const typed = targetNow(), demand = grain === 'week' ? buyerDemand(row, col.key).reduce((n, x) => n + x.amount, 0) : 0;
+        const target = typed ?? (demand > 0 ? demand : null);
+        close();
+        root.LRFOpenings.open({ cropId: row.cropId, week: { key: row.key, unit: row.unit, from: col.start, to: col.end, grain, label: colTitle(col), target, part, use: target > 0 ? 'commercial' : model().personal ? shownModel().use : 'commercial' } });
+      } }, 'Openings that fit')));
+    };
+    drawOpenings();
+    if (planning && planning.target) planning.target.addEventListener('input', drawOpenings);
     const lead = `${F.amount(total, row.unit, row.group)} ${picked ? 'picked' : 'to sell'} · ${num(list.length)} planting${list.length === 1 ? '' : 's'}`;
+    const addedNote = opts && opts.added ? h('p.hv-openings', { role: 'status', dataset: { hook: 'fc-from-added' } },
+      `Added ${opts.added.says}. `,
+      h('button.btn.small', {
+        type: 'button',
+        dataset: { hook: 'fc-from-undo' },
+        onclick: () => {
+          App.undo({ quiet: true });
+          close();
+          showPeriod(opts.week);
+        },
+      }, 'Undo')) : null;
     const dialog = h('dialog.dialog.wide', { id: 'hvFrom', dataset: { hook: 'fc-from' }, oncancel: e => { e.preventDefault(); close(); } },
       h('h2', `${row.name}${part === 'carried' ? `, carried in from ${(row.carriedFrom && row.carriedFrom.length ? row.carriedFrom : [App.planYear() - 1]).join(' and ')}` : ''}, ${colTitle(col)}`), h('p', { dataset: { hook: 'fc-from-lead' } }, lead, !picked && worth >= 1 ? ` · ${money(worth)}` : ''),
+      addedNote,
       h('ul.hv-from', list.map(x => h('li.row', { dataset: { hook: 'fc-from-row', planting: x.p.id, pattern: x.pattern, here: String(x.here) } },
         root.LRFThumbs.el({ varietyId: x.p.varietyId, cropId: x.p.cropId, color: eng.cropColor(x.r.c), label: x.r.c.vname || x.r.c.name, size: 40 }),
         h('span', h('b.row-name', { dataset: { hook: 'fc-from-variety' } }, x.r.c.vname || 'No variety chosen'),
           h('span.row-detail', h('span', { dataset: { hook: 'fc-from-bed' } }, App.bedLabel(x.r.b, eng)), ` · ${when(x)}`), h('span.fc-tags', tags(x))),
         h('span.row-word', h('span', { dataset: { hook: 'fc-from-amount' } }, F.amount(x.here, row.unit, row.group)),
           h('button.link', { type: 'button', dataset: { hook: 'fc-from-map' }, onclick: () => go(x) }, 'Show on the map'))))),
-      // a week short of this crop leads to the ground that could fill it: the Openings list, on this crop
-      shortHere(row, col, part) ? h('p.hv-openings', h('button.link', { type: 'button', dataset: { hook: 'fc-openings' }, title: `The openings where ${row.name.toLowerCase()} would supply this ${grain}, with what each would add`, onclick: () => { close(); root.LRFOpenings.open({ cropId: row.cropId, week: { key: row.key, unit: row.unit, from: col.start, to: col.end, grain, label: colTitle(col), use: model().personal ? shownModel().use : 'commercial' } }); } }, 'Openings that fit')) : null,
+      openingsSlot,
       planning?.fields,
       grain === 'week' ? h('button.btn.small', {type:'button',onclick:() => { close(); openBuyerDemand(row,col.key); }}, 'Weekly buyer demand…') : null,
       h('div.dialog-actions',
@@ -837,6 +888,22 @@
         h('span.grow'),
         h('button.btn.primary', { type: 'button', onclick: close }, 'Done')));
     document.body.append(dialog); dialog.showModal();
+  }
+  /** Reopen a Forecast period popup (the way back from Openings after Plant, and after Undo there). */
+  function showPeriod(week, opts = {}) {
+    if (!week) return false;
+    if (week.use === 'commercial' && use === 'personal') { use = 'commercial'; dirty = true; }
+    if (App.state.view !== 'harvest') App.setView('harvest');
+    if (dirty) render();
+    const m = shownModel();
+    const row = m.rows.find(r => r.key === week.key);
+    if (!row) return false;
+    const fromIso = E.d2s(week.from);
+    const toIso = E.d2s(week.to);
+    const col = F.periods(m, week.grain || grain).find(c => E.d2s(c.start) === fromIso && E.d2s(c.end) === toIso);
+    if (!col) return false;
+    sources(row, col, week.part, { ...opts, week });
+    return true;
   }
 
   // ── the page ──
@@ -1022,6 +1089,16 @@
       h('p', 'Change a figure on Crop data. Click a figure to see its plantings.'),
       marked ? h('p.hv-note', { id: 'hvOwnNote' }, `${num(marked)} planting${marked === 1 ? ' is' : 's are'} marked for personal use. ${marked === 1 ? 'It is' : 'They are'} picked and counted like any other, ${m.use === 'commercial' ? 'and left out of this page while it shows Commercial' : m.use === 'personal' ? 'and this page shows only those' : 'so the quantities here include them'}; revenue, and “A list to send…”, count only what is grown to sell.`) : null);
   }
+  /** Draw the page afresh while Find a crop is being typed in: the new box takes the cursor, the selection and the phone's keyboard. */
+  function redrawTyping(box) {
+    const start = box.selectionStart, end = box.selectionEnd, dir = box.selectionDirection || 'none';
+    render();
+    const again = $('hvSearch');
+    if (!again) return;
+    again.focus({ preventScroll: true });
+    if (start != null && end != null) again.setSelectionRange(start, end, dir);
+    else again.setSelectionRange(query.length, query.length);
+  }
   /** What "?" shows: the words kept unseen in the page, as they stand when it is opened. */
   function helpText() {
     const kept = $('hvLead');
@@ -1042,18 +1119,7 @@
     const seg = (value, label) => h('button', { type: 'button', 'aria-pressed': String(!fit && grain === value), dataset: { hvGrain: value, hook: 'fc-by-choice' }, onclick: () => { grain = value; fit = false; render(); } }, label);
     const chip = (value, label, n) => h('button.chip', { type: 'button', 'aria-pressed': String(group === value), dataset: { hvGroup: value, hook: 'fc-filter' }, onclick: () => { group = value; render(); } }, label, h('small', num(n)));
     const search = h('input', { type: 'search', id: 'hvSearch', placeholder: 'Find a crop', value: query, autocomplete: 'off', 'aria-label': 'Find a crop or variety' });
-    search.addEventListener('input', () => {
-      const start = search.selectionStart;
-      const end = search.selectionEnd;
-      const dir = search.selectionDirection || 'none';
-      query = search.value;
-      render();
-      const again = $('hvSearch');
-      if (!again) return;
-      again.focus({ preventScroll: true });
-      if (start != null && end != null) again.setSelectionRange(start, end, dir);
-      else again.setSelectionRange(query.length, query.length);
-    });
+    search.addEventListener('input', () => { query = search.value; redrawTyping(search); });
     const noYield = m.unset.filter(u => u.why.startsWith('no yield'));
     if (!helpBtn) helpBtn = UI.help(helpText, () => $('hvWrap'), () => figNotes, { id: 'hvHelp', label: 'How the forecast is worked out' });
     helpBtn.dataset.hook = 'fc-help';
@@ -1127,7 +1193,8 @@
       if (!App.state.ready) { dirty = true; return; }
       if (syncKey() === drawnSync) return;
       if (App.state.view !== 'harvest') { dirty = true; return; }
-      render();
+      const box = $('hvSearch');
+      if (box && box === document.activeElement) redrawTyping(box); else render();
     };
     App.on('sync', onSyncChange);
     App.on('window', onSyncChange);
@@ -1135,6 +1202,6 @@
     let soon = 0;
     root.addEventListener('resize', () => { fitHeight($('hvScroll')); if (!fit) return; if (App.state.view !== 'harvest') { dirty = true; return; } clearTimeout(soon); soon = setTimeout(render, 150); });
   }
-  root.LRFHarvestView = { init, render, model, openBuyerDemand, get dirty() { return dirty; }, series: () => series, use: () => (model().personal ? use : 'all'), setUse(value) { if (USES.some(u => u[0] === value)) { use = value; render(); } },
+  root.LRFHarvestView = { init, render, model, openBuyerDemand, showPeriod, get dirty() { return dirty; }, series: () => series, use: () => (model().personal ? use : 'all'), setUse(value) { if (USES.some(u => u[0] === value)) { use = value; render(); } },
     tight, measure: () => measure, setMeasure(value) { if (value === 'amounts' || value === 'dollars') { measure = value; render(); } }, fitted: () => fit, setFit(on) { fit = !!on; if (fit) grain = 'week'; render(); } };
 })(window);

@@ -1,14 +1,16 @@
 // Run with node --test tools/orders_test.mjs. No requests leave the process.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
 import { fakeBucket } from './fake_r2.mjs';
 import worker from '../worker/lrf-plan-sync.js';
 import { handle, drain } from '../worker/orders/service.mjs';
 import { target } from '../worker/orders/quickbooks.mjs';
 import { callback } from '../worker/orders/connection.mjs';
-import { monday } from '../worker/orders/book.mjs';
+import { monday, offers } from '../worker/orders/book.mjs';
 import ui from '../js/orders.js';
 import Sales from '../js/sales.js';
+const require = createRequire(import.meta.url);
 const now = Date.parse('2027-08-11T01:00:00Z');
 const day = '2027-08-10';
 const week = '2027-08-09';
@@ -490,6 +492,69 @@ test('one accepted message per event, single private destination and no billing 
   }
 });
 
+test('the farm is told by the greenhouse relay: once each, no address given, and a refusal is held for review',async()=>{
+  const {chef,farm,act,env}=setup(), seen=[];
+  const {sendPending}=await import('../worker/orders/service.mjs');
+  await chef(cart());
+  await sendPending(env);
+  assert.equal((await farm()).mail.pending,1);
+  assert.equal((await farm()).mail.ready,false);
+  env.FARM_MAIL={send:async m=>{seen.push(m);return {ok:true};}};
+  assert.equal((await farm()).mail.ready,true);
+  await sendPending(env);
+  await sendPending(env);
+  assert.equal(seen.length,1);
+  assert.deepEqual(Object.keys(seen[0]).sort(),['subject','text']);
+  assert.match(seen[0].subject,/Order requested · Kitchen a/);
+  env.FARM_MAIL.send=async()=>{seen.push(0);throw Error('relay');};
+  await farm(act(await farm(),'reserve'));
+  await sendPending(env);
+  await sendPending(env);
+  assert.equal(seen.length,2);
+  assert.equal((await farm()).mail.review,1);
+});
+test('orders leave the farm mailbox room for freeze warnings, and what waits goes the next day',async()=>{
+  const {env}=setup();
+  const {flushNotices}=await import('../worker/orders/notifications.mjs');
+  let book={outbox:Array.from({length:45},(_,i)=>({id:'n'+i,subject:'s',text:'t',state:'pending',attempts:0,until:0}))}, sent=0;
+  env.FARM_MAIL={send:async()=>{sent++;return {ok:true};}};
+  const flush=at=>flushNotices(env,async()=>({book:structuredClone(book)}),async s=>{book=structuredClone(s.book);},undefined,at);
+  for (let i=0;i<8;i++) await flush(now);
+  assert.equal(sent,40);
+  assert.equal(book.outbox.length,5);
+  await flush(now+86400000);
+  assert.equal(sent,45);
+});
+
+test('a finished practice order is taken out with its hold and unsent notices, and nothing else is',async()=>{
+  const {chef,farm,act,run,saved,env}=setup();
+  await chef(cart(item(4000)));
+  await chef(cart(item(6000)),'b');
+  const key=(await saved()).orders.find(o=>o.buyer==='a').key;
+  const remove=async (more={})=>farm({action:'practice-remove',key,revision:(await saved()).revision,...more});
+  await assert.rejects(remove(),e=>e.status===409);
+  await farm(act(await farm(),'approve',{key}));
+  await assert.rejects(remove(),e=>e.status===409);
+  await run();
+  await assert.rejects(remove({revision:0}),e=>e.status===409);
+  assert.equal((await farm()).stock[0].free,20000);
+  const left=await remove();
+  assert.deepEqual(left.orders.map(o=>[o.buyer,o.state]),[['b','pending']]);
+  assert.equal(left.stock[0].free,24000);
+  assert.deepEqual((await saved()).outbox.map(j=>/Kitchen b/.test(j.subject)),[true]);
+});
+test('an order billed to the real books can never be taken out',async()=>{
+  const {chef,farm,act,run,saved,env}=setup();
+  env.QBO_MAP.mode='production';
+  env.LIVE_COMPANY='100';
+  await chef(cart());
+  await farm(act(await farm(),'approve'));
+  await run();
+  assert.equal((await saved()).orders[0].invoice.state,'created');
+  await assert.rejects(farm(act(await farm(),'practice-remove')),e=>e.status===409);
+  assert.equal((await saved()).orders.length,1);
+});
+
 test('a private sender claims a snapshot once, even with racing polls and a lost acknowledgment',async()=>{
   const {chef,farm,env}=setup();
   const service=(await import('../worker/orders/service.mjs')).default;
@@ -890,8 +955,10 @@ function signedOut({production=false}={}) {
     if (u.pathname.includes('/companyinfo/')) return Response.json({CompanyInfo:{CompanyName:intuit.company}});
     if (u.pathname.endsWith('/pdf')) return new Response('%PDF-1.4 made up',{headers:{'content-type':'application/pdf'}});
     if (u.pathname.endsWith('/send')) { mails.push(u); if (intuit.mail==='lost') throw Error('lost'); return Response.json({},{status:intuit.mail}); }
-    if (/from Customer/.test(q)) return Response.json({QueryResponse:{Customer:[
-      {Id:'40',DisplayName:'KITCHEN A LLC',PrimaryEmailAddr:{Address:'books@a.example'}},{Id:'41',DisplayName:'Someone Else'}]}});
+    const people = [{Id:'40',SyncToken:'0',DisplayName:'KITCHEN A LLC',PrimaryEmailAddr:{Address:'books@a.example'},BillAddr:{Line1:'1 Pier Rd',City:'Exampletown',CountrySubDivisionCode:'MA',PostalCode:'02000'}},
+      {Id:'41',SyncToken:'0',DisplayName:'Someone Else'}];
+    if (/from Customer/.test(q)) return Response.json({QueryResponse:{Customer:people}});
+    if (/\/customer\/\d+$/.test(u.pathname)) return Response.json({Customer:people.find(c=>u.pathname.endsWith('/'+c.Id))});
     if (/from Item/.test(q)) return Response.json({QueryResponse:{Item:[{Id:'3',Name:'Vegetables'},{Id:'4',Name:'Flowers'},{Id:'6',Name:'Microgreens'}]}});
     if (/from Invoice/.test(q)) return Response.json({QueryResponse:{Invoice:[intuit.lastInvoice]}});
     const b = JSON.parse(options.body);
@@ -901,7 +968,10 @@ function signedOut({production=false}={}) {
   const chef = input => handle(env,'/kitchen',{input,sheet:sheet('a')},now,send);
   const back = (more={},at=now) => callback(env,{code:'once',realmId:'100',...more},at,send);
   const signIn = async (more) => { const {go} = (await farm({action:'qb-connect'})).qb; return back({state:new URL(go).searchParams.get('state'),...more}); };
-  const settle = (more={}) => farm({action:'qb-save',company:intuit.company,customers:{a:'40'},items:{veg:'3',micro:'6'},kitchens:[{id:'a',name:'Kitchen A'}],...more});
+  const kitchens = [{id:'a',name:'Kitchen A'}];
+  const settle = (more={}) => farm({action:'qb-company',company:intuit.company,kitchens,...more});
+  const check = async (more={}) => farm({action:'bill-contact',kitchens,kitchen:'a',business:'Kitchen A LLC',emails:['books@a.example'],
+    address:{street:'1 Pier Rd',town:'Exampletown',state:'MA',zip:'02000'},ok:true,revision:(await farm()).billingRevision,...more});
   const invoices = () => calls.filter(c=>/\/invoice\?requestid=/.test(c.url)).map(c=>({url:c.url,body:JSON.parse(c.options.body)}));
   const bill = async () => {
     await chef(cart());
@@ -910,7 +980,7 @@ function signedOut({production=false}={}) {
     await drain(env,send,now);
     return farm();
   };
-  return {env,calls,mails,intuit,send,farm,chef,back,signIn,settle,invoices,bill};
+  return {env,calls,mails,intuit,send,farm,chef,back,signIn,settle,check,invoices,bill};
 }
 test('signing in opens Intuit with a one-time state, and nothing can be billed until the company is confirmed',async()=>{
   const {farm,back,signIn,settle,env} = signedOut();
@@ -930,25 +1000,24 @@ test('signing in opens Intuit with a one-time state, and nothing can be billed u
   assert.deepEqual([v.qb.kitchens[0].likely,v.qb.kitchens[0].customer,v.qb.items.veg.likely,v.qb.items.micro.likely],['40','','3','6']);
   assert.doesNotMatch(JSON.stringify(v),/trial-secret|tok-access|tok-refresh|"100"/);
   await assert.rejects(settle({company:'Another'}),/which company/);
-  await assert.rejects(settle({customers:{a:'999'}}),/Choose a customer/);
   v = await settle();
-  assert.deepEqual([v.mode,v.billTo.a,v.qb.confirmed],['sandbox','books@a.example',true]);
+  assert.deepEqual([v.mode,v.billTo.a,v.qb.confirmed],['sandbox','',true]);
   assert.equal((await env.BOOK.get('orders/v1')),null);
 });
 test('a kitchen is billed as before: general item, crop in words, its usual terms and pay buttons',async()=>{
-  const {signIn,settle,bill,invoices} = signedOut();
-  await signIn(); await settle();
+  const {signIn,settle,check,bill,invoices} = signedOut({production:true});
+  await signIn(); await settle(); await check();
   const v = await bill();
   assert.equal(v.orders[0].invoice.state,'created');
   const [{url,body}] = invoices();
-  assert.match(url,/^https:\/\/sandbox-quickbooks\.api\.intuit\.com\/v3\/company\/100\/invoice\?requestid=/);
+  assert.match(url,/^https:\/\/quickbooks\.api\.intuit\.com\/v3\/company\/100\/invoice\?requestid=/);
   assert.equal(body.CustomerRef.value,'40');
   assert.deepEqual([body.Line[0].Description,body.Line[0].SalesItemLineDetail.ItemRef.value,body.Line[0].Amount],['Tomato · lb','3',24]);
   assert.deepEqual([body.SalesTermRef?.value,body.BillEmail.Address,body.AllowOnlineCreditCardPayment,body.AllowOnlineACHPayment],['3','books@a.example',true,true]);
 });
 test('a tray of microgreens goes under Microgreens, and a crop with no item is held',async()=>{
   const {signIn,settle,chef,farm,env,send,invoices} = signedOut();
-  await signIn(); await settle({items:{micro:'6'}});
+  await signIn(); const {qb} = await settle(); await farm({action:'qb-items',company:qb.company,revision:qb.revision,items:{veg:''}});
   await chef(cart({row:'micro_pea',unit:'tray',variant:'',cents:800,amount:2000}));
   let v = await farm();
   await farm({action:'approve',key:v.orders[0].key,revision:v.revision});
@@ -960,8 +1029,8 @@ test('a tray of microgreens goes under Microgreens, and a crop with no item is h
   assert.equal(v.orders[0].invoice.state,'check');
 });
 test('the invoice PDF is read through the service, and one press mails it once to the address shown',async()=>{
-  const {signIn,settle,bill,farm,mails,intuit} = signedOut();
-  await signIn(); await settle();
+  const {signIn,settle,check,bill,farm,mails,intuit} = signedOut({production:true});
+  await signIn(); await settle(); await check();
   let v = await bill();
   const key = v.orders[0].key, send = more => farm({action:'invoice-send',key,revision:v.revision,to:'books@a.example',...more});
   assert.equal(atob((await farm({action:'invoice-pdf',key})).pdf).slice(0,5),'%PDF-');
@@ -977,8 +1046,8 @@ test('the invoice PDF is read through the service, and one press mails it once t
   assert.equal(intuit.mail,200);
 });
 test('two presses mail once, and a lost answer is never repeated by itself',async()=>{
-  const {signIn,settle,bill,farm,mails,intuit,env,send:fetcher} = signedOut();
-  await signIn(); await settle();
+  const {signIn,settle,check,bill,farm,mails,intuit,env,send:fetcher} = signedOut({production:true});
+  await signIn(); await settle(); await check();
   let v = await bill();
   intuit.mail = 'lost';
   const press = () => farm({action:'invoice-send',key:v.orders[0].key,revision:v.revision,to:'books@a.example'});
@@ -992,8 +1061,8 @@ test('two presses mail once, and a lost answer is never repeated by itself',asyn
   assert.equal(mails.length,1);
 });
 test('an address QuickBooks refuses can be tried again',async()=>{
-  const {signIn,settle,bill,farm,mails,intuit} = signedOut();
-  await signIn(); await settle();
+  const {signIn,settle,check,bill,farm,mails,intuit} = signedOut({production:true});
+  await signIn(); await settle(); await check();
   let v = await bill();
   intuit.mail = 400;
   const press = () => farm({action:'invoice-send',key:v.orders[0].key,revision:v.revision,to:'books@a.example'});
@@ -1021,31 +1090,21 @@ test('the real keys end the trial: sign in again, confirm again, and no trial in
   assert.match(invoices().at(-1).url,/^https:\/\/quickbooks\.api\.intuit\.com\/v3\/company\/200\//);
 });
 test('signing in to another company clears the matches, the same one keeps them, and disconnecting stops billing',async()=>{
-  const {signIn,settle,farm,calls,back,env} = signedOut();
+  const {signIn,settle,farm,calls,back,env} = signedOut({production:true});
   await signIn(); await settle();
   const again = new URL((await farm({action:'qb-connect'})).qb.go).searchParams.get('state');
   assert.deepEqual([await back({state:again}),await back({state:again})],[true,false]);
-  assert.equal((await farm()).mode,'sandbox');
+  assert.equal((await farm()).mode,'production');
   let v = await farm({action:'qb-disconnect'});
   assert.equal(v.mode,'off');
   assert.ok(calls.some(c=>c.url.endsWith('/revoke')));
-  assert.ok(!await env.BOOK.get('oauth/sandbox/100/trial'));
+  assert.ok(!await env.BOOK.get('oauth/production/100/real'));
   await signIn();
   v = await farm({action:'qb',kitchens:[{id:'a',name:'Kitchen A'}]});
   assert.deepEqual([v.mode,v.qb.kitchens[0].customer],['off','40']);
   await signIn({realmId:'300'});
   v = await farm({action:'qb',kitchens:[{id:'a',name:'Kitchen A'}]});
   assert.deepEqual([v.mode,v.qb.kitchens[0].customer],['off','']);
-});
-test('saving one kitchen leaves the others matched',async()=>{
-  const {signIn,settle,farm} = signedOut();
-  await signIn(); await settle();
-  const two = [{id:'a',name:'Kitchen A'},{id:'b',name:'Kitchen B'}];
-  let v = await settle({customers:{b:'41'},items:{},kitchens:two});
-  assert.deepEqual(v.qb.kitchens.map(k=>k.customer),['40','41']);
-  v = await settle({customers:{a:''},items:{},kitchens:two});
-  assert.deepEqual(v.qb.kitchens.map(k=>k.customer),['','41']);
-  assert.equal(v.qb.items.veg.item,'3');
 });
 test('Intuit’s return page reaches only the order service, says what happened and gives nothing away',async()=>{
   const seen = [];
@@ -1146,7 +1205,7 @@ function booksRig({production=false,customers,items}={}) {
     return Response.json({Invoice:{Id:'50',DocNumber:'1082',CustomerRef:b.CustomerRef,TotalAmt:b.Line.reduce((n,l)=>n+l.Amount,0)}});
   };
   const kitchens = [{id:'harbor',name:'Harbor Café'},{id:'dune',name:'Dune House'},{id:'newk',name:'New Kitchen'}];
-  const farm = (input={action:'list'},s=sheet('harbor')) => handle(env,'/farm',{input:{kitchens,...input},harvest,sheet:s,origin:'https://sync.example'},now,send);
+  const farm = (input={action:'list'},s=sheet('harbor'),at=now) => handle(env,'/farm',{input:{kitchens,...input},harvest,sheet:s,origin:'https://sync.example'},at,send);
   const signIn = async () => {
     const {go} = (await farm({action:'qb-connect'})).qb;
     assert.equal(await callback(env,{code:'once',realmId:'100',state:new URL(go).searchParams.get('state')},now,send),true);
@@ -1161,8 +1220,7 @@ test('rule 8 and 9: confirming the company is separate, sandbox falls back to a 
   const sb = booksRig({items:[{Id:'1',Name:'Produce',Type:'Category'},{Id:'2',Name:'Box',Type:'Inventory'},{Id:'9',Name:'General Services',Type:'Service'}]});
   await sb.signIn();
   const before = await sb.stored();
-  await assert.rejects(sb.farm({action:'qb-contact',company:sb.qb.company,kitchen:'harbor',customer:'40',
-    emails:[{email:'books@harbor.example',who:'',on:true}],address:null,paper:false,revision:1}),/Confirm the company/);
+  await assert.rejects(sb.farm({action:'qb-test'}),/Confirm the company/);
   assert.equal(sb.writes.length,0);
   assert.equal(await sb.stored(),before);
   const confirmed = await sb.confirmCompany();
@@ -1178,271 +1236,590 @@ test('rule 8 and 9: confirming the company is separate, sandbox falls back to a 
   assert.deepEqual([updated.qb.items.veg.item,updated.qb.items.flower.item,updated.qb.items.micro.item],['3','9','9']);
 });
 
-test('rule 1 and 2: an old record reads as its one email ticked with no address without rewriting, and QB emails and addresses deduplicate',async()=>{
-  const rig = booksRig();
-  await rig.signIn();
-  const raw = JSON.parse(await rig.stored());
-  raw.confirmed = true;
-  raw.items = {veg:'3',flower:'4',micro:'6'};
-  raw.customers = {
-    harbor:{id:'40',name:'Harbor Cafe LLC',email:'books@harbor.example',term:'3',card:true,bank:false},
-    dune:{id:'41',name:'Dune House',email:'desk@dune.example',term:'',card:false,bank:false}
-  };
-  const legacyJson = JSON.stringify(raw);
-  await rig.env.BOOK.put('quickbooks/v1',legacyJson);
-  const v = await rig.farm({action:'qb'});
-  assert.equal(await rig.stored(),legacyJson);
-  const h = v.qb.kitchens.find(k => k.id === 'harbor');
-  const d = v.qb.kitchens.find(k => k.id === 'dune');
-  assert.equal(h.ready,true);
-  assert.equal(h.address,null);
-  assert.equal(h.paper,false);
-  assert.deepEqual(h.emails,[
-    {email:'books@harbor.example',who:'',on:true,inQb:true},
-    {email:'old@harbor.example',who:'',on:false,inQb:true}
-  ]);
-  assert.equal(h.addresses.length,2);
-  assert.deepEqual(h.addresses.map(a => a.from),['Billing address in QuickBooks','Shipping address in QuickBooks']);
-  assert.equal(d.addresses.length,1);
-  assert.equal(v.billTo.harbor,'books@harbor.example');
-  assert.deepEqual(v.billing.harbor,{emails:['books@harbor.example'],address:[],paper:false,ready:true});
-  assert.equal(await rig.stored(),legacyJson);
-});
-
-test('rule 2, 3, 4, 6 and 7: Harbor Cafe saves two emails and a PO box, updates only that customer, bills and sends without unticked email or rewriting made invoice',async()=>{
-  const rig = booksRig();
-  await rig.signIn();
-  let v = await rig.confirmCompany();
-  const h0 = v.qb.kitchens.find(k => k.id === 'harbor');
-  const poBox = v.qb.people.find(p => p.id === '40').addresses[0].value;
-  // Save Dune House to 41 first, and verify updating Harbor (40) only updates 40 and updating Dune (41) only updates 41.
-  v = await rig.farm({action:'qb-contact',company:rig.qb.company,kitchen:'dune',customer:'41',
-    emails:[{email:'desk@dune.example',who:'Office',on:true}],address:null,paper:false,revision:v.qb.revision});
-  assert.equal(rig.writes.at(-1).body.Id,'41');
-  assert.equal(rig.writes.at(-1).body.SyncToken,'2');
-  assert.equal('BillAddr' in rig.writes.at(-1).body,false);
-  assert.deepEqual(Object.keys(rig.writes.at(-1).body).sort(),['Id','PrimaryEmailAddr','SyncToken','sparse']);
-  assert.equal(rig.qb.customers.find(c => c.Id === '41').BillAddr.Line1,'12 Beach Rd');
-
-  v = await rig.farm({action:'qb-contact',company:rig.qb.company,kitchen:'harbor',customer:'40',
-    emails:[
-      {email:'books@harbor.example',who:'Dana, bookkeeper',on:true},
-      {email:'chef@harbor.example',who:'Chef',on:true},
-      {email:'old@harbor.example',who:'',on:false}
-    ],
-    address:poBox,paper:true,revision:v.qb.revision});
-  const w = rig.writes.at(-1).body;
-  assert.equal(w.Id,'40');
-  assert.equal(w.sparse,true);
-  assert.equal(w.SyncToken,'1');
-  assert.equal(w.PrimaryEmailAddr.Address,'books@harbor.example, chef@harbor.example');
-  assert.deepEqual(w.BillAddr,poBox);
-  assert.deepEqual(Object.keys(w).sort(),['BillAddr','Id','PrimaryEmailAddr','SyncToken','sparse']);
-  assert.equal(rig.qb.customers.find(c => c.Id === '41').PrimaryEmailAddr.Address,'desk@dune.example');
-  const savedHarbor = v.qb.kitchens.find(k => k.id === 'harbor');
-  assert.equal(savedHarbor.ready,true);
-  assert.equal(savedHarbor.paper,true);
-  assert.deepEqual(savedHarbor.address,poBox);
-  assert.deepEqual(v.billing.harbor,{emails:['books@harbor.example','chef@harbor.example'],address:['PO Box 12','Exampletown, MA 02000'],paper:true,ready:true});
-
-  // Harbor Cafe buys 20 heads of lettuce ($55).
-  const harborSheet = {v:1,restaurant:{id:'harbor',name:'Harbor Café'},updated:day,farm:{name:'Farm'},mondays:[week],
-    crops:[{id:'let',kind:'veg',name:'Lettuce',unit:'head',min:1,price:2.75,weekly:[50],photo:'',varieties:[]}],trays:{mixes:[]}};
-  const hStock = [{row:'let',sku:'let|head',unit:'head',week,picked:40000}];
-  await handle(rig.env,'/kitchen',{input:{action:'submit',id:crypto.randomUUID(),day,items:[{row:'let',variant:'',unit:'head',amount:20000,cents:275}]},sheet:harborSheet},now,rig.send);
-  const listed = await handle(rig.env,'/farm',{input:{action:'list'},harvest:hStock,sheet:harborSheet,origin:'https://sync.example'},now,rig.send);
-  await handle(rig.env,'/farm',{input:{action:'approve',key:listed.orders[0].key,revision:listed.revision},harvest:hStock,sheet:harborSheet,origin:'https://sync.example'},now,rig.send);
-  await drain(rig.env,rig.send,now);
-  const inv = rig.invoices()[0];
-  assert.equal(inv.CustomerRef.value,'40');
-  assert.equal(inv.BillEmail.Address,'books@harbor.example, chef@harbor.example');
-  assert.deepEqual(inv.BillAddr,poBox);
-  assert.doesNotMatch(JSON.stringify(inv),/old@harbor\.example|34 Harbor Road/);
-
-  // Send refuses any mismatched list (wrong order, missing address, unticked email) and sends only ticked list.
-  const ready = await handle(rig.env,'/farm',{input:{action:'list'},harvest:hStock,sheet:harborSheet,origin:'https://sync.example'},now,rig.send);
-  const sendOrder = to => handle(rig.env,'/farm',{input:{action:'invoice-send',key:ready.orders[0].key,revision:ready.revision,to},harvest:hStock,sheet:harborSheet,origin:'https://sync.example'},now,rig.send);
-  await assert.rejects(sendOrder(['books@harbor.example']),/address changed/);
-  await assert.rejects(sendOrder(['books@harbor.example','chef@harbor.example','old@harbor.example']),/address changed/);
-  assert.equal(rig.mails.length,0);
-
-  // Changing Harbor's address and email after the invoice is made never rewrites the made invoice, but moves where Send goes.
-  const newAddr = {Line1:'99 Dock St',City:'Exampletown',CountrySubDivisionCode:'MA',PostalCode:'02000'};
-  v = await rig.farm({action:'qb-contact',company:rig.qb.company,kitchen:'harbor',customer:'40',
-    emails:[{email:'billing@harbor.example',who:'AP',on:true},{email:'books@harbor.example',who:'Dana',on:true},{email:'old@harbor.example',who:'',on:false}],
-    address:newAddr,paper:false,revision:v.qb.revision});
-  assert.equal(rig.invoices().length,1);
-  const book = await (await rig.env.BOOK.get('orders/v1')).json();
-  assert.deepEqual(book.orders[0].invoice.body.BillAddr,poBox);
-  await assert.rejects(sendOrder(['books@harbor.example','chef@harbor.example']),/address changed/);
-  const sent = await sendOrder(['billing@harbor.example','books@harbor.example']);
-  assert.equal(sent.orders[0].invoice.mail.state,'sent');
-  assert.equal(rig.mails.length,1);
-  assert.equal(rig.mails[0].searchParams.get('sendTo'),'billing@harbor.example,books@harbor.example');
-  assert.doesNotMatch(rig.mails[0].searchParams.get('sendTo'),/old@harbor\.example/);
-  assert.equal(h0.customer,'');
-});
-
-test('rule 4 refusals leave QuickBooks and quickbooks/v1 untouched, and paper-only with address is ready',async()=>{
-  const rig = booksRig();
-  await rig.signIn();
-  let v = await rig.confirmCompany();
-  v = await rig.farm({action:'qb-contact',company:rig.qb.company,kitchen:'harbor',customer:'40',
-    emails:[{email:'books@harbor.example',who:'',on:true}],address:null,paper:false,revision:v.qb.revision});
-  const snap = await rig.stored(), writesBefore = rig.writes.length;
-  const save = overrides => rig.farm({action:'qb-contact',company:rig.qb.company,kitchen:'dune',customer:'41',
-    emails:[{email:'desk@dune.example',who:'',on:true}],address:null,paper:false,revision:v.qb.revision,...overrides});
-  await assert.rejects(save({company:'Wrong Farm'}),/which company/);
-  await assert.rejects(save({emails:[{email:'not-an-email',who:'',on:true}]}),/email/);
-  await assert.rejects(save({emails:[{email:'a@b.co,c@d.co',who:'',on:true}]}),/email/);
-  await assert.rejects(save({address:{Line1:'12 Main St'}}),/street, town, state and ZIP/);
-  await assert.rejects(save({address:'12 Main St'}),/mailing address/);
-  await assert.rejects(save({address:{Line1:'12 Main St',City:'Town',CountrySubDivisionCode:'MA',PostalCode:'bad'}}),/street, town, state and ZIP/);
-  await assert.rejects(save({address:null,paper:true}),/paper copy/);
-  const long1 = 'a'.repeat(42)+'@example.com', long2 = 'b'.repeat(42)+'@example.com';
-  await assert.rejects(save({emails:[{email:long1,who:'',on:true},{email:long2,who:'',on:true}]}),/100 characters/);
-  await assert.rejects(save({customer:'40'}),/already matched/);
-  await assert.rejects(save({revision:v.qb.revision - 1}),/settings changed/);
-  assert.equal(rig.writes.length,writesBefore);
-  assert.equal(await rig.stored(),snap);
-
-  // QuickBooks refusal saves nothing; unsure answer saves nothing and is safe to press again.
-  rig.qb.writeOutcome = 'refuse';
-  await assert.rejects(save({}),/refused/);
-  assert.equal(await rig.stored(),snap);
-  rig.qb.writeOutcome = 'lost-before';
-  await assert.rejects(save({}),/Press Save again/);
-  assert.equal(await rig.stored(),snap);
-  rig.qb.writeOutcome = null;
-
-  // Paper copy with chosen address and no ticked emails is ready (Rule 3); without paper it is not ready.
-  const paperAddr = {Line1:'PO Box 7',City:'Exampletown',CountrySubDivisionCode:'MA',PostalCode:'02000'};
-  v = await save({emails:[{email:'desk@dune.example',who:'',on:false}],address:paperAddr,paper:true});
-  assert.equal(v.qb.kitchens.find(k => k.id === 'dune').ready,true);
-  v = await rig.farm({action:'qb-contact',company:rig.qb.company,kitchen:'dune',customer:'41',
-    emails:[{email:'desk@dune.example',who:'',on:false}],address:paperAddr,paper:false,revision:v.qb.revision});
-  assert.equal(v.qb.kitchens.find(k => k.id === 'dune').ready,false);
-});
-
-test('rule 2 and 5: a free-form QB address passes back verbatim, and QB changes appear unticked while saved choices stand',async()=>{
-  const freeAddr = {Line1:'PO Box 12',Line2:'Wellfleet, MA 02667'};
-  const rig = booksRig({customers:[
-    {Id:'40',SyncToken:'1',Active:true,DisplayName:'Harbor Cafe',PrimaryEmailAddr:{Address:'books@harbor.example'},BillAddr:{Id:'5', ...freeAddr}}
-  ]});
-  await rig.signIn();
-  let v = await rig.confirmCompany();
-  const readBack = v.qb.people[0].addresses[0].value;
-  assert.deepEqual(readBack,freeAddr);
-  v = await rig.farm({action:'qb-contact',company:rig.qb.company,kitchen:'harbor',customer:'40',
-    emails:[{email:'books@harbor.example',who:'Dana',on:true}],address:readBack,paper:false,revision:v.qb.revision});
-  assert.deepEqual(rig.writes.at(-1).body.BillAddr,freeAddr);
-
-  // Someone edits QuickBooks directly: new email and new billing address.
-  rig.qb.customers[0].PrimaryEmailAddr = {Address:'changed@harbor.example'};
-  rig.qb.customers[0].BillAddr = {Id:'6',Line1:'77 New Pier',City:'Wellfleet',CountrySubDivisionCode:'MA',PostalCode:'02667'};
-  const after = await rig.farm({action:'qb'});
-  const h = after.qb.kitchens.find(k => k.id === 'harbor');
-  assert.deepEqual(h.emails,[
-    {email:'books@harbor.example',who:'Dana',on:true,inQb:false},
-    {email:'changed@harbor.example',who:'',on:false,inQb:true}
-  ]);
-  assert.deepEqual(h.address,freeAddr);
-  assert.equal(h.addresses.length,2);
-  assert.equal(h.addresses[h.pick].value.Line2,'Wellfleet, MA 02667');
-  assert.equal(after.billTo.harbor,'books@harbor.example');
-});
-
-test('rule 4 new customer: refuses active or inactive name collisions, and replays one requestid on a repeated press',async()=>{
-  const rig = booksRig();
-  await rig.signIn();
-  let v = await rig.confirmCompany();
-  const snap = await rig.stored();
-  // Active name collision
-  await assert.rejects(rig.farm({action:'qb-contact',company:rig.qb.company,kitchen:'k1',name:'Dune House',customer:'new',
-    emails:[{email:'a@dune.example',who:'',on:true}],address:null,paper:false,revision:v.qb.revision}),/already in QuickBooks/);
-  // Inactive name collision (Active: false)
-  await assert.rejects(rig.farm({action:'qb-contact',company:rig.qb.company,kitchen:'k2',name:'Old Bistro',customer:'new',
-    emails:[{email:'a@bistro.example',who:'',on:true}],address:null,paper:false,revision:v.qb.revision}),/already in QuickBooks/);
-  assert.equal(rig.writes.length,0);
-  assert.equal(await rig.stored(),snap);
-
-  // First press creates customer in QB then reply drops -> unsure error, nothing saved to quickbooks/v1.
-  const countBefore = rig.qb.customers.length;
-  const req = {action:'qb-contact',company:rig.qb.company,kitchen:'newk',name:'New Kitchen',customer:'new',
-    emails:[{email:'chef@newk.example',who:'Chef',on:true}],
-    address:{Line1:'5 Main St',City:'Exampletown',CountrySubDivisionCode:'MA',PostalCode:'02000'},
-    paper:false,revision:v.qb.revision};
-  rig.qb.writeOutcome = 'lost-after';
-  await assert.rejects(rig.farm(req),/Press Save again/);
-  assert.equal(await rig.stored(),snap);
-  assert.equal(rig.qb.customers.length,countBefore + 1);
-
-  // Repeated press sends the exact same requestid, creates no second customer, and finishes saving.
-  rig.qb.writeOutcome = null;
-  await assert.doesNotReject(async () => {
-    v = await rig.farm(req);
-  });
-  assert.equal(rig.writes.length,2);
-  assert.ok(rig.writes[0].reqId.length >= 8);
-  assert.equal(rig.writes[0].reqId,rig.writes[1].reqId);
-  assert.equal(rig.qb.customers.length,countBefore + 1);
-  assert.equal(v.qb.kitchens.find(k => k.id === 'newk').customer,'71');
-  // A third press at the old revision is refused.
-  await assert.rejects(rig.farm(req),/settings changed/);
-});
-
-test('rule 10: contact emails, addresses and QuickBooks customer names never leave the farm side',async()=>{
-  const rig = booksRig({customers:[
-    {Id:'40',SyncToken:'1',Active:true,DisplayName:'Private Books Entity LLC',
-      PrimaryEmailAddr:{Address:'secret-ap@harbor.example'},
-      BillAddr:{Line1:'PO Box 999',City:'SecretTown',CountrySubDivisionCode:'MA',PostalCode:'02667'}}
-  ]});
-  await rig.signIn();
-  let v = await rig.confirmCompany();
-  v = await rig.farm({action:'qb-contact',company:rig.qb.company,kitchen:'harbor',customer:'40',
-    emails:[{email:'secret-ap@harbor.example',who:'Secret Bookkeeper',on:true}],
-    address:{Line1:'PO Box 999',City:'SecretTown',CountrySubDivisionCode:'MA',PostalCode:'02667'},
-    paper:true,revision:v.qb.revision});
+// ── Where each kitchen's invoices go (#1241) ──
+const pier = {street:'10 Pier Road',town:'Exampletown',state:'MA',zip:'02000'};
+const contact = (rig,more={}) => async at => rig.farm({action:'bill-contact',kitchen:'harbor',business:'Harbor Cafe LLC',emails:['office@harbor.example'],address:pier,ok:true,
+  revision:(await rig.farm()).billingRevision,...more},undefined,at);
+// Harbor Café buys 12 lb, the order is packed and its invoice made.
+async function billed(rig) {
   const s = {...sheet('harbor'),restaurant:{id:'harbor',name:'Harbor Café'}};
-  const menu = await handle(rig.env,'/kitchen',{input:{action:'menu'},sheet:s},now,rig.send);
-  const sub = await handle(rig.env,'/kitchen',{input:cart(),sheet:s},now,rig.send);
-  const sum = await handle(rig.env,'/farm',{input:{action:'summary'},harvest,sheet:s},now,rig.send);
+  await handle(rig.env,'/kitchen',{input:cart(),sheet:s},now,rig.send);
+  const v = await rig.farm({action:'list'},s);
+  await rig.farm({action:'approve',key:v.orders[0].key,revision:v.revision},s);
+  await drain(rig.env,rig.send,now);
+  return rig.farm({action:'list'},s);
+}
+const mail = (rig,v,to=['office@harbor.example']) => rig.farm({action:'invoice-send',key:v.orders[0].key,revision:v.revision,to});
+
+test('a kitchen’s emails and address are kept with QuickBooks off, and still read checked July 27 the next day',async()=>{
+  const rig = booksRig(), july = Date.parse('2027-07-27T14:00:00Z');
+  let v = await rig.farm();
+  assert.deepEqual(v.billing.harbor,{emails:[],address:[],business:'',place:null,checked:'',paper:false,ready:false});
+  assert.equal(v.billingRevision,0);
+  await contact(rig)(july);
+  v = await rig.farm({action:'list'},undefined,july+86400000);
+  assert.deepEqual(v.billing.harbor,{business:'Harbor Cafe LLC',emails:['office@harbor.example'],address:['10 Pier Road','Exampletown, MA 02000'],place:pier,
+    checked:'2027-07-27',paper:false,ready:true});
+  assert.equal(v.billing.dune.checked,'');
+  assert.equal(rig.calls.length,0);
+  assert.equal(await rig.env.BOOK.get('orders/v1'),null);
+});
+test('details nobody has checked are saved without a day, and any change takes the day off',async()=>{
+  const rig = booksRig();
+  let v = await contact(rig,{address:null,ok:false})();
+  assert.deepEqual([v.billing.harbor.emails,v.billing.harbor.place,v.billing.harbor.checked],[['office@harbor.example'],null,'']);
+  v = await contact(rig)();
+  assert.equal(v.billing.harbor.checked,day);
+  v = await contact(rig,{emails:['new@harbor.example'],ok:undefined})();
+  assert.deepEqual([v.billing.harbor.emails,v.billing.harbor.checked,v.billing.harbor.ready],[['new@harbor.example'],'',false]);
+});
+test('Yes is refused without an email or a whole address, and a stale page cannot save over a newer one',async()=>{
+  const rig = booksRig();
+  await contact(rig)();
+  const before = await (await rig.env.BOOK.get('billing/v1')).text();
+  for (const [more,why] of [[{address:null},/whole mailing address/],[{emails:[]},/Add an email/],[{address:{...pier,zip:''}},/street, town, state and ZIP/],
+    [{address:{...pier,state:'Mass'}},/street, town, state and ZIP/],[{emails:['not an email']},/email address/],[{emails:['a@b.co','A@b.co']},/listed once/],
+    [{emails:['a'.repeat(50)+'@b.example','c'.repeat(50)+'@b.example']},/100 characters/],[{kitchen:'nobody'},/Choose a kitchen/],[{revision:0},/details changed/],[{business:'Two\nlines'},/business name/]]) {
+    await assert.rejects(contact(rig,more)(),why);
+  }
+  assert.equal(await (await rig.env.BOOK.get('billing/v1')).text(),before);
+});
+test('on Intuit’s practice company nothing about a restaurant is written, billed or mailed',async()=>{
+  const rig = booksRig();
+  await rig.signIn(); await rig.confirmCompany();
+  // Matched on the page before, to one of Intuit's made-up customers.
+  await rig.env.BOOK.put('quickbooks/v1',JSON.stringify({...JSON.parse(await rig.stored()),customers:{harbor:{id:'40',name:'Harbor Cafe LLC'}}}));
+  let v = await contact(rig)();
+  assert.equal(v.billing.harbor.checked,day);
+  assert.equal(v.billing.harbor.books,undefined);
+  v = await billed(rig);
+  assert.equal(v.orders[0].invoice.state,'created');
+  const [made] = rig.invoices();
+  assert.equal(made.CustomerRef.value,'40');
+  assert.doesNotMatch(JSON.stringify(made),/harbor\.example|Pier Road|BillEmail|BillAddr/);
+  await assert.rejects(mail(rig,v),/practice company/);
+  assert.deepEqual([rig.writes.length,rig.mails.length],[0,0]);
+  const t = await rig.farm({action:'qb-test'});
+  assert.equal(t.qb.test.number,'1082');
+});
+test('a practice company confirmed before this change still bills, once Intuit answers',async()=>{
+  const rig = booksRig();
+  await rig.signIn(); await rig.confirmCompany();
+  const {standin,...old} = JSON.parse(await rig.stored());
+  assert.equal(standin,'40');
+  await rig.env.BOOK.put('quickbooks/v1',JSON.stringify(old));
+  const v = await billed(rig);
+  assert.deepEqual([v.orders[0].invoice.state,rig.invoices()[0]?.CustomerRef.value],['created','40']);
+});
+test('confirming the real books matches every kitchen, however many',async()=>{
+  const many = Array.from({length:25},(_,i)=>({id:'k'+i,name:'Bistro '+i}));
+  const rig = booksRig({production:true,customers:many.map((k,i)=>({Id:String(100+i),SyncToken:'0',Active:true,DisplayName:k.name}))});
+  await rig.signIn();
+  await rig.farm({action:'qb-company',company:rig.qb.company,kitchens:many});
+  assert.deepEqual(Object.values(JSON.parse(await rig.stored()).customers).map(c=>c.id),many.map((_,i)=>String(100+i)));
+});
+test('an unchecked kitchen is packed and billed, and Send waits until its details are checked',async()=>{
+  const rig = booksRig({production:true});
+  await rig.signIn(); await rig.confirmCompany();
+  await contact(rig,{ok:false})();
+  const v = await billed(rig), [made] = rig.invoices();
+  assert.equal(v.orders[0].invoice.state,'created');
+  assert.deepEqual([made.CustomerRef.value,made.BillEmail,made.BillAddr],['40',undefined,undefined]);
+  await assert.rejects(mail(rig,v),/Harbor Café’s email and mailing address are not checked/);
+  assert.equal(rig.mails.length,0);
+  await contact(rig)();
+  await assert.rejects(mail(rig,v,['other@harbor.example']),/address changed/);
+  assert.equal((await mail(rig,v)).orders[0].invoice.mail.state,'sent');
+  assert.equal(rig.mails[0].searchParams.get('sendTo'),'office@harbor.example');
   const book = await (await rig.env.BOOK.get('orders/v1')).json();
-  const leak = /secret-ap@harbor\.example|PO Box 999|SecretTown|Private Books Entity|Secret Bookkeeper/i;
-  for (const out of [menu,sub,sum,book.outbox || []]) {
-    assert.doesNotMatch(JSON.stringify(out),leak);
+  assert.equal(book.orders[0].invoice.body.BillAddr,undefined);
+});
+test('on the real books an empty address is filled, a different email is left alone until he presses, and the invoice uses his',async()=>{
+  const rig = booksRig({production:true,customers:[
+    {Id:'40',SyncToken:'1',Active:true,DisplayName:'Harbor Cafe LLC',PrimaryEmailAddr:{Address:'old@harbor.example'}},
+    {Id:'41',SyncToken:'2',Active:true,DisplayName:'Dune House'}]});
+  await contact(rig)();
+  await rig.signIn();
+  assert.equal(rig.writes.length,0);
+  await rig.confirmCompany();
+  assert.deepEqual(rig.writes.map(w=>w.body),[{sparse:true,Id:'40',SyncToken:'1',
+    BillAddr:{Line1:'10 Pier Road',City:'Exampletown',CountrySubDivisionCode:'MA',PostalCode:'02000'}}]);
+  let v = await rig.farm();
+  assert.deepEqual(v.billing.harbor.books,{state:'differs',name:'Harbor Cafe LLC',emails:['old@harbor.example']});
+  await billed(rig);
+  const [made] = rig.invoices();
+  assert.deepEqual([made.BillEmail?.Address,made.BillAddr?.Line1,made.BillAddr?.Line2,made.SalesTermRef?.value],['office@harbor.example','Harbor Cafe LLC','10 Pier Road','3']);
+  assert.equal(rig.qb.customers[0].PrimaryEmailAddr.Address,'old@harbor.example');
+  v = await contact(rig,{replace:true})();
+  assert.equal(rig.qb.customers[0].PrimaryEmailAddr.Address,'office@harbor.example');
+  assert.deepEqual(v.billing.harbor.books,{state:'kept',name:'Harbor Cafe LLC'});
+  assert.equal(rig.qb.customers[1].SyncToken,'2');
+});
+test('the same address written another way in QuickBooks is the same, and a different one is shown and kept',async()=>{
+  const at = BillAddr => booksRig({production:true,customers:[{Id:'40',SyncToken:'1',Active:true,DisplayName:'Harbor Cafe LLC',PrimaryEmailAddr:{Address:'office@harbor.example'},BillAddr}]});
+  const same = at({Id:'7',Line1:'HARBOR CAFE LLC',Line2:'10 Pier Road',Line3:'Exampletown, MA  02000'}), other = at({Id:'7',Line1:'PO Box 12',City:'Exampletown',CountrySubDivisionCode:'MA',PostalCode:'02000'});
+  for (const rig of [same,other]) { await rig.signIn(); await rig.confirmCompany(); await contact(rig)(); }
+  assert.deepEqual((await same.farm()).billing.harbor.books,{state:'kept',name:'Harbor Cafe LLC'});
+  assert.deepEqual((await other.farm()).billing.harbor.books,{state:'differs',name:'Harbor Cafe LLC',address:['PO Box 12','Exampletown, MA 02000']});
+  assert.deepEqual([same.writes.length,other.writes.length,other.qb.customers[0].BillAddr.Line1],[0,0,'PO Box 12']);
+});
+test('a name that is only likely is asked once and never billed on a guess',async()=>{
+  const rig = booksRig({production:true,customers:[{Id:'40',SyncToken:'1',Active:true,DisplayName:'Harbor Freight Tools'},{Id:'41',SyncToken:'2',Active:true,DisplayName:'Dune House'}]});
+  await rig.signIn(); await rig.confirmCompany();
+  let v = await contact(rig)();
+  assert.deepEqual(v.billing.harbor.books,{state:'ask',likely:{id:'40',name:'Harbor Freight Tools'}});
+  v = await billed(rig);
+  assert.equal(v.orders[0].invoice.state,'check');
+  assert.deepEqual([rig.writes.length,rig.invoices().length],[0,0]);
+  await contact(rig,{kitchen:'dune',business:'Dune House'})();
+  // A customer that is another kitchen's, or not there, is not taken.
+  v = await contact(rig,{customer:'41'})();
+  assert.equal(v.billing.harbor.books.state,'ask');
+  rig.qb.customers.push({Id:'43',SyncToken:'0',Active:true,DisplayName:'HC Partners'});
+  v = await contact(rig,{customer:'43'})();
+  assert.deepEqual(v.billing.harbor.books,{state:'kept',name:'HC Partners'});
+  v = await contact(rig)();
+  assert.equal(v.billing.harbor.books.state,'kept');
+  assert.equal(rig.writes.at(-1).body.Id,'43');
+});
+test('when QuickBooks does not answer, his details are still saved and it says so',async()=>{
+  const rig = booksRig({production:true,customers:[{Id:'40',SyncToken:'1',Active:true,DisplayName:'Harbor Cafe'}]});
+  await rig.signIn(); await rig.confirmCompany();
+  rig.qb.writeOutcome = 'lost-before';
+  let v = await contact(rig)();
+  assert.deepEqual([v.billing.harbor.checked,v.billing.harbor.books.state],[day,'later']);
+  assert.match(v.billing.harbor.books.reason,/did not confirm/);
+  rig.qb.writeOutcome = null;
+  v = await contact(rig)();
+  assert.equal(v.billing.harbor.books.state,'kept');
+});
+test('contacts saved on the page before are read once, unchecked, and outlast signing in to the real books',async()=>{
+  const rig = booksRig();
+  await rig.signIn();
+  const old = JSON.parse(await rig.stored());
+  old.customers = {harbor:{id:'40',name:'Harbor Cafe LLC',emails:[{email:'office@harbor.example',on:true},{email:'old@harbor.example',on:false}],
+    address:{Line1:'10 Pier Road',City:'Exampletown',CountrySubDivisionCode:'MA',PostalCode:'02000'},paper:true},dune:{id:'41',name:'Dune House',email:'desk@dune.example'}};
+  await rig.env.BOOK.put('quickbooks/v1',JSON.stringify(old));
+  let v = await rig.farm();
+  assert.deepEqual([v.billing.harbor.emails,v.billing.harbor.place,v.billing.harbor.checked],[['office@harbor.example'],pier,'']);
+  assert.deepEqual([v.billing.dune.emails,v.billing.dune.place],[['desk@dune.example'],null]);
+  Object.assign(rig.env,{QBO_CLIENT_ID:'real',QBO_CLIENT_SECRET:'real-secret'});
+  const {go} = (await rig.farm({action:'qb-connect'})).qb;
+  assert.equal(await callback(rig.env,{code:'once',realmId:'900',state:new URL(go).searchParams.get('state')},now,rig.send),true);
+  assert.equal(JSON.parse(await rig.stored()).customers,undefined);
+  v = await rig.farm();
+  assert.deepEqual([v.billing.harbor.emails,v.billing.dune.emails],[['office@harbor.example'],['desk@dune.example']]);
+});
+test('emails, addresses and business names never leave the farm side',async()=>{
+  const rig = booksRig({production:true});
+  await rig.signIn(); await rig.confirmCompany();
+  await contact(rig,{business:'Private Entity LLC',emails:['secret-ap@harbor.example'],address:{...pier,street:'PO Box 999'}})();
+  await billed(rig);
+  const s = {...sheet('harbor'),restaurant:{id:'harbor',name:'Harbor Café'}};
+  const out = [await handle(rig.env,'/kitchen',{input:{action:'menu'},sheet:s},now,rig.send),
+    await handle(rig.env,'/kitchen',{input:cart(item(2000)),sheet:s},now,rig.send),
+    await rig.farm({action:'summary'},s),(await (await rig.env.BOOK.get('orders/v1')).json()).outbox || []];
+  for (const part of out) assert.doesNotMatch(JSON.stringify(part),/secret-ap|PO Box 999|Private Entity|Harbor Cafe LLC/);
+  assert.doesNotMatch(JSON.stringify(await rig.farm({action:'qb'})),/tok-access|tok-refresh|"100"|production\/100/);
+});
+
+test('#1053 made-up farm examples hold through sheet, sync worker, offer, order and invoice', async () => {
+  const ChefLinks = require('../js/cheflinks.js');
+  const E = require('../js/engine.js');
+  const F = require('../js/forecast.js');
+  const library = require('../js/library.js');
+  const farmPlan = structuredClone(require('../tests/farm/data/backup-plan.json'));
+  const engine = E.create(farmPlan, library);
+  const model = F.kept(engine, { use: 'commercial' });
+  const bistro = farmPlan.customers.find(c => c.kind === 'wholesale');
+  const grocer = farmPlan.customers.find(c => c.kind === 'wholesale' && c.id !== bistro.id);
+  const built = ChefLinks.buildSheet(farmPlan, engine, bistro.id, model);
+  const builtGrocer = ChefLinks.buildSheet(farmPlan, engine, grocer.id, model);
+
+  // Publish through the real sync worker and read back so dropped fields cannot hide.
+  const { bucket } = fakeBucket();
+  const stamp = (await bucket.put('plan', 'farm-plan')).etag;
+  const syncEnv = { PLAN: bucket, SYNC_KEY: crypto.randomUUID() };
+  const site = 'https://loftyendeavors.github.io';
+  const login = await worker.fetch(new Request('https://sync/login', {
+    method: 'POST', headers: { origin: site, 'content-type': 'application/json' },
+    body: JSON.stringify({ key: syncEnv.SYNC_KEY })
+  }), syncEnv);
+  const { token } = await login.json();
+  const publish = async (tok, s, create = true) => {
+    const put = await worker.fetch(new Request('https://sync/chef/links/' + tok, {
+      method: 'PUT',
+      headers: { origin: site, authorization: 'Bearer ' + token, 'x-lrf-base': stamp, 'content-type': 'application/json' },
+      body: JSON.stringify({ sheet: s, create })
+    }), syncEnv);
+    assert.equal(put.status, 200);
+    const read = await worker.fetch(new Request('https://sync/chef/s/' + tok), syncEnv);
+    assert.equal(read.status, 200);
+    return (await read.json()).sheet;
+  };
+  const liveSheet = await publish('b'.repeat(43), built);
+  const grocerSheet = await publish('g'.repeat(43), builtGrocer);
+
+  for (const [wk, cropRe, varRe, expectedAmt, overAmt] of [
+    ['2027-08-16', /^Lettuce$/, /Meadow Tide/, 2, 3],
+    ['2027-06-14', /^Beets$/, /Pewter Rose/, 1, 2],
+    ['2027-07-26', /^Asian eggplant$/, /Quill Bell/, 0.5, 1],
+  ]) {
+    const wi = liveSheet.mondays.indexOf(wk);
+    const c = liveSheet.crops.find(x => cropRe.test(x.name));
+    const v = c.varieties.find(x => varRe.test(x.name));
+    assert.ok(Array.isArray(v.weekly));
+    assert.equal(v.weekly[wi], expectedAmt);
+    const at = Date.parse(wk + 'T14:00:00Z');
+    const env = { BOOK: fakeBucket().bucket };
+    const menu = await handle(env, '/kitchen', { input: { action: 'menu' }, sheet: liveSheet }, at);
+    const offer = menu.weeks.find(w => w.week === wk).items.find(x => x.row === c.id);
+    const vo = offer.varieties.find(x => x.id === v.id);
+    assert.equal(vo.cap, Math.round(expectedAmt * 1000));
+    assert.equal(vo.remaining, Math.round(expectedAmt * 1000));
+    assert.equal(vo.min, Math.min(offer.min, vo.cap));
+    await assert.rejects(handle(env, '/kitchen', {
+      input: { action: 'submit', id: crypto.randomUUID(), day: wk, items: [{ row: c.id, variant: v.id, unit: c.unit, amount: Math.round(overAmt * 1000), cents: vo.cents }] },
+      sheet: liveSheet
+    }, at), { status: 409 });
+    const after = await handle(env, '/kitchen', {
+      input: { action: 'submit', id: crypto.randomUUID(), day: wk, items: [{ row: c.id, variant: v.id, unit: c.unit, amount: Math.round(expectedAmt * 1000), cents: vo.cents }] },
+      sheet: liveSheet
+    }, at);
+    const voAfter = after.weeks.find(w => w.week === wk).items.find(x => x.row === c.id).varieties.find(x => x.id === v.id);
+    assert.equal(voAfter.remaining, 0);
+    assert.equal(after.weeks.find(w => w.week === wk).items.find(x => x.row === c.id).remaining, offer.cap - Math.round(expectedAmt * 1000));
+  }
+
+  // What rounds down to nothing stays in the list with 0 remaining and cannot be ordered.
+  const qWeek = '2027-07-26';
+  const qAt = Date.parse(qWeek + 'T14:00:00Z');
+  const qCrop = grocerSheet.crops.find(x => /^Asian eggplant$/.test(x.name));
+  const qVar = qCrop.varieties.find(x => /Quill Bell/.test(x.name));
+  assert.ok(Array.isArray(qVar.weekly));
+  assert.equal(qVar.weekly[grocerSheet.mondays.indexOf(qWeek)], 0);
+  const qEnv = { BOOK: fakeBucket().bucket };
+  const qMenu = await handle(qEnv, '/kitchen', { input: { action: 'menu' }, sheet: grocerSheet }, qAt);
+  const qOffer = qMenu.weeks.find(w => w.week === qWeek).items.find(x => x.row === qCrop.id);
+  const qVo = qOffer.varieties.find(x => x.id === qVar.id);
+  assert.ok(qVo && qVo.cap === 0 && qVo.remaining === 0);
+  for (const amount of [500, 0]) {
+    await assert.rejects(handle(qEnv, '/kitchen', {
+      input: { action: 'submit', id: crypto.randomUUID(), day: qWeek, items: [{ row: qCrop.id, variant: qVar.id, unit: qCrop.unit, amount, cents: qVo.cents }] },
+      sheet: grocerSheet
+    }, qAt), { status: 409 });
+  }
+
+  // $9.00 lettuce variety at 30 heads bills $270.00 (not $52.50), refuses stale $1.75 price, and customer price still wins first.
+  const pricedPlan = structuredClone(farmPlan);
+  const letSheetCrop = built.crops.find(c => c.id === 'lettuce_head');
+  const bigVar = letSheetCrop.varieties.find(v => v.weekly.some(n => n >= 30));
+  assert.ok(bigVar);
+  const wi30 = bigVar.weekly.findIndex(n => n >= 30);
+  const wk30 = built.mondays[wi30];
+  pricedPlan.assumptions = pricedPlan.assumptions || {};
+  pricedPlan.assumptions.sellV = { ...(pricedPlan.assumptions.sellV || {}), [bigVar.id]: { price: 9 } };
+  const pEng = E.create(pricedPlan, library);
+  const pSheet = await publish('b'.repeat(43), ChefLinks.buildSheet(pricedPlan, pEng, bistro.id, F.kept(pEng, { use: 'commercial' })), false);
+  const pLet = pSheet.crops.find(c => c.id === 'lettuce_head');
+  assert.equal(pLet.price, 1.75);
+  assert.equal(pLet.varieties.find(v => v.id === bigVar.id).price, 9);
+
+  const at30 = Date.parse(wk30 + 'T14:00:00Z');
+  const posts = [];
+  const qbSend = async (url, options) => {
+    if (url.includes('/tokens/')) return Response.json({ access_token: 'valid', refresh_token: 'rot', expires_in: 3600 });
+    posts.push(JSON.parse(options.body));
+    const b = posts.at(-1);
+    return Response.json({ Invoice: { Id: '9', DocNumber: '309', CustomerRef: b.CustomerRef, TotalAmt: b.Line.reduce((n, l) => n + l.Amount, 0) } });
+  };
+  const invEnv = {
+    BOOK: fakeBucket().bucket,
+    QBO_MAP: { realm: '100', mode: 'sandbox', customers: { [bistro.id]: '10' }, items: { 'lettuce_head|head': '22' } },
+    QBO_CLIENT_ID: 'test', QBO_CLIENT_SECRET: 'test', QBO_REFRESH_TOKEN: 'test'
+  };
+  await assert.rejects(handle(invEnv, '/kitchen', {
+    input: { action: 'submit', id: crypto.randomUUID(), day: wk30, items: [{ row: 'lettuce_head', variant: bigVar.id, unit: 'head', amount: 30000, cents: 175 }] },
+    sheet: pSheet
+  }, at30), { status: 412 });
+  await handle(invEnv, '/kitchen', {
+    input: { action: 'submit', id: crypto.randomUUID(), day: wk30, items: [{ row: 'lettuce_head', variant: bigVar.id, unit: 'head', amount: 30000, cents: 900 }] },
+    sheet: pSheet
+  }, at30);
+  const letHarvest = [{ row: 'lettuce_head', sku: 'lettuce_head|head', unit: 'head', week: wk30, picked: 50000 }];
+  const view = await handle(invEnv, '/farm', { input: { action: 'list' }, harvest: letHarvest, sheet: pSheet }, at30);
+  await assert.doesNotReject(handle(invEnv, '/farm', { input: { action: 'approve', key: view.orders[0].key, revision: view.revision }, harvest: letHarvest, sheet: pSheet }, at30));
+  await drain(invEnv, qbSend, at30);
+  assert.equal(posts.length, 1);
+  assert.equal(posts[0].Line[0].Amount, 270);
+  assert.deepEqual(posts[0].Line[0].SalesItemLineDetail, { ItemRef: { value: '22' }, Qty: 30, UnitPrice: 9 });
+
+  const custPlan = structuredClone(pricedPlan);
+  custPlan.customers.find(c => c.id === bistro.id).prices = { lettuce_head: { unit: 'head', price: 2.5 } };
+  const cEng = E.create(custPlan, library);
+  const cSheet = ChefLinks.buildSheet(custPlan, cEng, bistro.id, F.kept(cEng, { use: 'commercial' }));
+  const cLet = cSheet.crops.find(c => c.id === 'lettuce_head');
+  assert.equal(cLet.price, 2.5);
+  assert.equal(cLet.varieties.find(v => v.id === bigVar.id).price, undefined);
+});
+
+test('#1053 two orders of a variety, Farm choice plus a variety, and Farm choice defaults all hold', async () => {
+  const s = () => ({
+    v: 1, restaurant: { id: 'a', name: 'Kitchen a' }, updated: day, farm: { name: 'Farm' }, mondays: [week],
+    crops: [{
+      id: 'let', kind: 'veg', name: 'Lettuce', unit: 'head', min: 2, price: 2, weekly: [10], photo: '',
+      varieties: [
+        { id: 'v1', name: 'Crisp', weeks: [0], weekly: [4], price: 5 },
+        { id: 'v2', name: 'Butter', weeks: [0], weekly: [6] },
+        { id: 'v3', name: 'Tiny', weeks: [0], weekly: [1] }
+      ]
+    }],
+    trays: { mixes: [] }
+  });
+  const line = (variant, amount, cents = variant === 'v1' ? 500 : 200) => ({ row: 'let', variant, unit: 'head', amount, cents });
+  const env = { BOOK: fakeBucket().bucket };
+  const chef = input => handle(env, '/kitchen', { input, sheet: s() }, now);
+
+  // Farm's choice keeps the crop's minimum (2) and price ($2).
+  await assert.rejects(chef(cart(line('', 1000, 200))), { status: 409 });
+  await assert.rejects(chef(cart(line('', 2000, 500))), { status: 412 });
+
+  // Short variety (v3: cap 1 < crop min 2) allows 1, refuses 2.
+  await assert.rejects(chef(cart(line('v3', 2000))), { status: 409 });
+
+  // Two orders of v1 cannot exceed its 4-head limit together.
+  await chef(cart(line('v1', 2000)));
+  await assert.rejects(chef(cart(line('v1', 3000))), { status: 409 });
+  await chef(cart(line('v1', 2000)));
+  await assert.rejects(chef(cart(line('v1', 2000))), { status: 409 });
+
+  // 6 heads of crop remain (4 used by v1). Single order of Farm's choice (4) + v2 (3) exceeds crop's 6.
+  await assert.rejects(chef(cart(line('', 4000), line('v2', 3000))), { status: 409 });
+  await assert.rejects(chef(cart(line('v2', 3000), line('', 4000))), { status: 409 });
+  const done = await chef(cart(line('', 3000), line('v2', 3000)));
+  const itemOffer = done.weeks[0].items[0];
+  assert.equal(itemOffer.remaining, 0);
+  assert.equal(itemOffer.varieties.find(v => v.id === 'v2').remaining, 0);
+  assert.equal(itemOffer.varieties.find(v => v.id === 'v3').remaining, 0);
+
+  // Fresh book: Farm's choice takes 9 of 10 -> v1 (cap 4) is capped by remaining crop (1).
+  const env2 = { BOOK: fakeBucket().bucket };
+  const chef2 = input => handle(env2, '/kitchen', { input, sheet: s() }, now);
+  const after9 = await chef2(cart(line('', 9000)));
+  assert.equal(after9.weeks[0].items[0].varieties.find(v => v.id === 'v1').remaining, 1000);
+  await assert.rejects(chef2(cart(line('v1', 2000))), { status: 409 });
+  await chef2(cart(line('v3', 1000)));
+  assert.equal((await chef2({ action: 'menu' })).weeks[0].items[0].remaining, 0);
+});
+
+test('#1053 approving, line review and taking back an approval hold named varieties to their limit and price', async () => {
+  const mkSheet = (v1Cap = 4, v1Price = 5, v2Cap = 6) => ({
+    v: 1, restaurant: { id: 'a', name: 'Kitchen a' }, updated: day, farm: { name: 'Farm' }, mondays: [week],
+    crops: [{
+      id: 'tom', kind: 'veg', name: 'Tomato', unit: 'lb', min: 1, price: 2, weekly: [18], photo: '',
+      varieties: [
+        { id: 'v1', name: 'Quirk', weeks: [0], weekly: [v1Cap], price: v1Price },
+        { id: 'v2', name: 'Sweet', weeks: [0], weekly: [v2Cap] }
+      ]
+    }],
+    trays: { mixes: [] }
+  });
+  const { env } = setup();
+  const chef = (input, sh = mkSheet()) => handle(env, '/kitchen', { input, sheet: sh }, now);
+  const farm = (input = { action: 'list' }, sh = mkSheet()) => handle(env, '/farm', { input, harvest, sheet: sh }, now);
+
+  // Submit 4 lb of v1 at $5/lb and 3 lb of v2 at $2/lb.
+  await chef(cart(
+    { row: 'tom', variant: 'v1', unit: 'lb', amount: 4000, cents: 500 },
+    { row: 'tom', variant: 'v2', unit: 'lb', amount: 3000, cents: 200 }
+  ));
+  let v = await farm();
+  const key1 = v.orders[0].key;
+
+  // Shrinking v1 cap to 3 lb blocks approval even though crop cap (18 lb) easily covers 7 lb.
+  await assert.rejects(farm({ action: 'approve', key: key1, revision: v.revision }, mkSheet(3, 5, 6)), { status: 412 });
+  // Changing v1 price blocks approval; changing v1 cap to 0 blocks approval.
+  await assert.rejects(farm({ action: 'approve', key: key1, revision: v.revision }, mkSheet(4, 6, 6)), { status: 412 });
+  await assert.rejects(farm({ action: 'approve', key: key1, revision: v.revision }, mkSheet(0, 5, 6)), { status: 412 });
+
+  // Line review can deny the shrunken v1 while approving v2.
+  const partial = await farm({
+    action: 'reserve', key: key1, revision: v.revision,
+    decisions: ['Unavailable', 'approve'], amounts: [0, 3000]
+  }, mkSheet(3, 5, 6));
+  assert.equal(partial.orders[0].state, 'reserved');
+  // Taking that back against the shrunken sheet is refused (v1 requested 4 > 3).
+  await assert.rejects(farm({ action: 'reopen', key: key1, revision: partial.revision }, mkSheet(3, 5, 6)), { status: 409 });
+  // Taking it back against the original sheet (v1 cap 4) succeeds.
+  v = await farm({ action: 'reopen', key: key1, revision: partial.revision }, mkSheet(4, 5, 6));
+  assert.equal(v.orders[0].state, 'pending');
+
+  // Reserve Order 1 at reduced v1 = 2 lb (freeing 2 lb of v1), then kitchen orders 2 lb of v1 in Order 2.
+  v = await farm({ action: 'reserve', key: key1, revision: v.revision, amounts: [2000, 3000] });
+  await chef(cart({ row: 'tom', variant: 'v1', unit: 'lb', amount: 2000, cents: 500 }));
+  v = await farm();
+  const key2 = v.orders[0].key;
+  // Reopening Order 1 (which wants 4 lb of v1) fails while Order 2 holds 2 lb of v1 (2 + 4 > 4), even though crop cap is 18 lb!
+  await assert.rejects(farm({ action: 'reopen', key: key1, revision: v.revision }),
+    e => e.status === 409 && /Quirk/.test(e.message));
+  // Declining Order 2 frees the 2 lb of v1 so reopening Order 1 succeeds.
+  v = await farm({ action: 'decline', key: key2, revision: v.revision });
+  v = await farm({ action: 'reopen', key: key1, revision: v.revision });
+  assert.equal(v.orders.find(o => o.key === key1).state, 'pending');
+});
+
+test('#1053 old sheets without variety weekly or price give today’s offers exactly', async () => {
+  const old = sheet('a');
+  assert.equal(old.crops[0].varieties[0].weekly, undefined);
+  assert.equal(old.crops[0].varieties[0].price, undefined);
+  const [offer] = offers({ orders: [], uses: [] }, old, week);
+  const vo = offer.varieties[0];
+  assert.equal(vo.cap, offer.cap);
+  assert.equal(vo.remaining, offer.remaining);
+  assert.equal(vo.min, offer.min);
+  assert.equal(vo.cents, offer.cents);
+  const { chef, farm, act } = setup();
+  await chef(cart({ ...item(18000), variant: 'red' }));
+  const v = await farm();
+  const res = await farm(act(v, 'reserve'));
+  assert.equal(res.orders[0].state, 'reserved');
+  const back = await farm(act(res, 'reopen'));
+  assert.equal(back.orders[0].state, 'pending');
+});
+
+
+
+
+// New York clock: EDT is four hours behind UTC, EST five.
+const rule = {days:[2,4,6],times:[{from:'14:00',to:'16:00'},{from:'08:00',to:'10:00'}],by:'12:00',before:1};
+const morning = {from:'08:00',to:'10:00'};
+const at = s => Date.parse(s);
+function delivering() {
+  const t = setup();
+  const on = (date) => ({...sheet('a'),mondays:[monday(date)]});
+  const chefAt = (when,date,input={action:'menu'}) => handle(t.env,'/kitchen',{input,sheet:on(date)},at(when));
+  const order = (date,time,more={}) => ({...cart(item(1000)),day:date,...(time && {time}),...more});
+  const set = async (delivery=rule) => t.farm({action:'delivery-save',revision:(await t.farm()).revision,delivery});
+  return {...t,chefAt,order,set};
+}
+
+test('the grower saves days, times in order and a cut-off; bad or stale settings and chefs are refused',async()=>{
+  const {farm,chef,set,saved,env}=delivering();
+  assert.equal((await farm()).delivery,null);
+  const view=await set();
+  assert.deepEqual(view.delivery.times.map(t=>t.from),['08:00','14:00']);
+  const good=await saved();
+  for (const bad of [{days:[]},{days:[2,2]},{days:[0]},{days:[8]},{times:[]},{times:[morning,morning]},
+    {times:[{from:'10:00',to:'10:00'}]},{times:[{from:'8:00',to:'10:00'}]},{times:Array.from({length:13},(_,i)=>({from:'08:'+(10+i),to:'10:00'}))},
+    {by:'24:00'},{before:8},{before:-1},{before:1.5}]) await assert.rejects(set({...rule,...bad}),{status:400});
+  await assert.rejects(farm({action:'delivery-save',revision:view.revision}),{status:400});
+  await assert.rejects(farm({action:'delivery-save',revision:view.revision-1,delivery:null}),{status:409});
+  await assert.rejects(chef({action:'delivery-save',revision:view.revision,delivery:null}),{status:400});
+  assert.deepEqual(await saved(),good);
+  const service=(await import('../worker/orders/service.mjs')).default;
+  const {bucket}=fakeBucket();
+  await bucket.put('plan','plan');
+  await bucket.put('chef/links/'+'a'.repeat(43)+'.json',JSON.stringify(sheet('a')),
+    {customMetadata:{account:'a',year:'2027',base:(await bucket.head('plan')).etag}});
+  const res=await worker.fetch(new Request('https://sync/chef/s/'+'a'.repeat(43)+'/orders',{method:'POST',
+    headers:{'content-type':'application/json'},
+    body:JSON.stringify({input:{action:'delivery-save',revision:view.revision,delivery:null}})}),
+    {PLAN:bucket,SYNC_KEY:crypto.randomUUID(),ORDERS:{fetch:(u,init)=>service.fetch(new Request(u,init),env,{waitUntil:()=>{}})}});
+  assert.equal(res.status,400);
+  assert.deepEqual(await saved(),good);
+  assert.equal((await set(null)).delivery,null);
+});
+
+test('a day is offered and taken up to the cut-off, then refused with nothing saved',async()=>{
+  const {chefAt,order,set,saved}=delivering();
+  await set();
+  const open='2027-07-28T15:59:00Z', shut='2027-07-28T16:00:00Z'; // Wednesday 11:59 and 12:00
+  const menu=await chefAt(open,'2027-07-29');
+  assert.equal(menu.dates[0],'2027-07-29');
+  assert.ok(menu.dates.every(d=>[2,4,6].includes(new Date(d).getUTCDay())));
+  assert.equal(menu.times.length,2);
+  assert.equal(menu.cutoffs['2027-07-29'],at(shut));
+  assert.deepEqual(menu.weeks.map(w=>w.week),[...new Set(menu.dates.map(monday))]);
+  const sent=order('2027-07-29',morning);
+  await chefAt(open,'2027-07-29',sent);
+  assert.equal((await chefAt(shut,'2027-07-29')).dates[0],'2027-07-31');
+  const before=await saved();
+  for (const input of [order('2027-07-29',morning),order('2027-07-29'),
+    order('2027-07-30',morning),order('2027-07-30'), // Friday
+    order('2027-07-31',{from:'09:00',to:'10:00'}),order('2027-07-31',{from:'08:00',to:'16:00'}),order('2027-07-31','08:00')]) {
+    await assert.rejects(chefAt(shut,'2027-07-29',input),{status:409});
+  }
+  assert.deepEqual(await saved(),before);
+  // Sent twice: still received after the cut-off, but not with another time or none.
+  assert.equal((await chefAt(shut,'2027-07-29',sent)).orders.length,1);
+  for (const time of [{from:'14:00',to:'16:00'},undefined]) {
+    await assert.rejects(chefAt(shut,'2027-07-29',{...sent,time}),/earlier order/);
+  }
+  assert.deepEqual(await saved(),before);
+});
+
+test('the cut-off follows the New York clock across both daylight-saving changes',async()=>{
+  const {chefAt,set}=delivering();
+  await set({...rule,days:[1,2,3,4,5,6,7]});
+  for (const [date,cutoff] of [
+    ['2027-03-14','2027-03-13T17:00:00Z'],['2027-03-15','2027-03-14T16:00:00Z'],
+    ['2027-11-07','2027-11-06T16:00:00Z'],['2027-11-08','2027-11-07T17:00:00Z']]) {
+    const open=new Date(at(cutoff)-60000).toISOString();
+    assert.equal((await chefAt(open,date)).cutoffs[date],at(cutoff),date);
+    await assert.rejects(chefAt(cutoff,date,{...cart(item(1000)),day:date}),/closed/);
+    await chefAt(open,date,{...cart(item(1000)),day:date});
   }
 });
 
-test('rule 4 new customer: ignores browser requestId across kitchens and refuses a mismatched or already-matched customer reply',async()=>{
-  const rig = booksRig();
-  await rig.signIn();
-  let v = await rig.confirmCompany();
-  // Two kitchens send the exact same browser requestId; server derives its own and creates two distinct customers.
-  v = await rig.farm({action:'qb-contact',company:rig.qb.company,kitchen:'bay',name:'Bay Kitchen',customer:'new',
-    requestId:'abcd1234',emails:[{email:'books@bay.example',who:'',on:true}],address:null,paper:false,revision:v.qb.revision});
-  const bayId = v.qb.people.find(p => p.name === 'Bay Kitchen').id;
-  v = await rig.farm({action:'qb-contact',company:rig.qb.company,kitchen:'cove',name:'Cove Kitchen',customer:'new',
-    requestId:'abcd1234',emails:[{email:'desk@cove.example',who:'',on:true}],address:null,paper:false,revision:v.qb.revision});
-  const coveId = v.qb.people.find(p => p.name === 'Cove Kitchen').id;
-  assert.notEqual(bayId,coveId);
-  assert.notEqual(rig.writes[0].reqId,'abcd1234');
-  assert.notEqual(rig.writes[0].reqId,rig.writes[1].reqId);
-  const storedAfter = JSON.parse(await rig.stored());
-  assert.equal(storedAfter.customers.bay.id,bayId);
-  assert.equal(storedAfter.customers.cove.id,coveId);
-
-  // Even if QuickBooks returns a different customer name or an Id already matched to another kitchen, refuse and save nothing.
-  const snap = await rig.stored();
-  rig.qb.writeOutcome = () => ({Customer:{Id:'99',SyncToken:'0',Active:true,DisplayName:'Bay Kitchen'}});
-  await assert.rejects(rig.farm({action:'qb-contact',company:rig.qb.company,kitchen:'newk',name:'New Kitchen',customer:'new',
-    emails:[{email:'chef@newk.example',who:'',on:true}],address:null,paper:false,revision:v.qb.revision}),/different customer/);
-  assert.equal(await rig.stored(),snap);
-
-  rig.qb.writeOutcome = () => ({Customer:{Id:bayId,SyncToken:'0',Active:true,DisplayName:'New Kitchen'}});
-  await assert.rejects(rig.farm({action:'qb-contact',company:rig.qb.company,kitchen:'newk',name:'New Kitchen',customer:'new',
-    emails:[{email:'chef@newk.example',who:'',on:true}],address:null,paper:false,revision:v.qb.revision}),/already matched/);
-  assert.equal(await rig.stored(),snap);
+test('same-day ordering refuses a time that has started, and a day with none left',async()=>{
+  const {chefAt,order,set}=delivering();
+  await set({...rule,by:'23:00',before:0});
+  const day='2027-07-29', eight='2027-07-29T12:00:00Z', two='2027-07-29T18:00:00Z';
+  await chefAt('2027-07-29T11:59:00Z',day,order(day,morning));
+  await assert.rejects(chefAt(eight,day,order(day,morning)),/already started/);
+  await chefAt(eight,day,order(day,{from:'14:00',to:'16:00'}));
+  assert.equal((await chefAt(eight,day)).dates[0],day);
+  assert.notEqual((await chefAt(two,day)).dates[0],day);
+  await assert.rejects(chefAt(two,day,order(day)),/closed/);
 });
 
+test('with no setting the menu keeps its shape, a time is refused and an old order still answers',async()=>{
+  const {chef,set,saved}=delivering();
+  const menu=await chef();
+  assert.deepEqual(Object.keys(menu),['restaurant','dates','weeks','orders']);
+  assert.equal(menu.dates.length,14);
+  await assert.rejects(chef({...cart(),time:morning}),{status:409});
+  assert.equal((await saved().catch(()=>null))?.orders.length||0,0);
+  const sent=cart();
+  await chef(sent);
+  const first=(await saved()).orders[0];
+  assert.equal(first.signature,JSON.stringify([day,'',[['tom','','lb',12000,200]]]));
+  assert.equal('time' in first,false);
+  await set({...rule,days:[1]});
+  assert.equal((await chef(sent)).orders.length,1);
+});
 
+test('an order keeps its time through setting changes, both views, the email and billing',async()=>{
+  const {chefAt,order,set,farm,act,saved,run,posts}=delivering();
+  await set();
+  const when='2027-07-28T12:00:00Z', date='2027-07-29';
+  await chefAt(when,date,order(date,morning));
+  await chefAt(when,date,order(date));
+  const sent=(await saved()).orders;
+  assert.match((await saved()).outbox[0].text,/Delivery requested for 2027-07-29, 08:00 to 10:00\n/);
+  assert.match((await saved()).outbox[1].text,/Delivery requested for 2027-07-29\n/);
+  await set({days:[1],times:[{from:'18:00',to:'19:00'}],by:'09:00',before:2});
+  await set(null);
+  assert.deepEqual((await saved()).orders,sent);
+  const view=await farm();
+  assert.deepEqual(view.orders.map(o=>o.time),[undefined,morning]);
+  assert.deepEqual((await chefAt(when,date)).orders.map(o=>o.time),[undefined,morning]);
+  const picked=[{...harvest[0],week:monday(date)}];
+  let v=view;
+  for (const o of view.orders) {
+    v=await farm({action:'approve',key:o.key,revision:v.revision},picked,{...sheet('a'),mondays:[monday(date)]});
+  }
+  await run();await run();
+  assert.equal(posts.length,2);
+  assert.deepEqual(v.orders.map(o=>[o.state,o.time]),[['final',undefined],['final',morning]]);
+});

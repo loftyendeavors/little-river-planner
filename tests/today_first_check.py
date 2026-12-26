@@ -315,8 +315,8 @@ def sowing_row(page, SOWN):
     # the card, from the same code: Mark all done again, the card on
     js(page, GIVE, sub["key"]); js(page, "A.recordWork([{ id: arg, kind: 'harden' }], { date: plus(now, -4) }); return null;", sub["id"])
     js(page, "LRFCard.turn(true); return null;"); panel()
-    if not js(page, "const r = document.querySelector('[data-hook=\"card-row\"][data-row=\"work\"]'); return !!r && r.classList.contains('open');"):
-        press("[data-hook='card-row'][data-row='work'] .card-row-head")
+    if not js(page, "return !!document.querySelector('[data-hook=\"gc-more\"]');"):
+        press("[data-hook='gc-worth']")
     c = js(page, "const c = hook('card-sow'); return c ? { state: c.dataset.state, said: (hook('card-sow-later-said') || {}).textContent, amount: (hook('card-sow-later-quantity') || {}).value, buttons: [...c.querySelectorAll('button')].map(b => b.textContent) } : null;")
     cw = js(page, "return { when: (hook('card-sow-later-when') || {}).textContent, note: (hook('card-sow-later-note') || {}).textContent };")
     page.fill("[data-hook='card-sow-later-quantity']", "30"); press("[data-hook='card-sow-later-take']")
@@ -380,8 +380,8 @@ def sowing_row(page, SOWN):
     if two:
         sub = two; panel(); r2 = js(page, ROW, two["id"])
         js(page, "LRFCard.turn(true); return null;"); panel()
-        if not js(page, "const r = document.querySelector('[data-hook=\"card-row\"][data-row=\"work\"]'); return !!r && r.classList.contains('open');"):
-            press("[data-hook='card-row'][data-row='work'] .card-row-head")
+        if not js(page, "return !!document.querySelector('[data-hook=\"gc-more\"]');"):
+            press("[data-hook='gc-worth']")
         w2 = js(page, "return (hook('card-sow-later-when') || {}).textContent;"); press("[data-hook='card-sow-later-take']")
         s2 = js(page, "const s = hook('card-cal-says'), c = document.querySelector('[data-hook=\"card-cal-day\"][aria-current=\"date\"]'); return [s ? s.textContent : '', c ? c.dataset.day : null];")
         page.keyboard.press("Escape")
@@ -471,7 +471,7 @@ def run(pw):
     opened = js(page, """const g = lateGroup('field'), b = lateLine('field'), rows = g ? [...g.querySelectorAll('[data-hook="tasks-late-rows"] [data-hook="tasks-row"]')].map(r => r.dataset.line) : [], all = g && g.querySelector('[data-hook="tasks-mark-all"]');
       return { rows, want: lateOf('field').map(t => t.key), dues: lateOf('field').map(t => t.due), expanded: b.getAttribute('aria-expanded'), text: b.textContent, want2: 'Late' + tally(lateOf('field')) + ' · since ' + short(lateOf('field')[0].due), keys: all ? JSON.parse(all.dataset.keys) : null, nursery: lateLine('nursery').getAttribute('aria-expanded'), nurseryRows: lateGroup('nursery').querySelectorAll('[data-hook="tasks-row"]').length };""")
     check("pressed, Late opens in place: exactly the half's late tasks, oldest first, in the plan's own order", opened["expanded"] == "true" and opened["rows"] == opened["want"] and opened["dues"] == sorted(opened["dues"]) and len(opened["rows"]) >= 3, {k: opened[k] for k in ("expanded", "rows", "want")})
-    check("opened, its line says the same, and Mark all done stands on it for exactly those tasks", opened["text"] == opened["want2"] and opened["keys"] == opened["want"], {k: opened[k] for k in ("text", "want2", "keys")})
+    check("opened, its line says the same, and field work has no Mark all done (#758)", opened["text"] == opened["want2"] and opened["keys"] is None, {k: opened[k] for k in ("text", "want2", "keys")})
     check("the other half's Late stays folded", opened["nursery"] == "false" and opened["nurseryRows"] == 0, opened)
     page.screenshot(path=str(shots / f"late-open-{WIDTH}.png"))
     js(page, "V.show(plus(now, 1)); return null;")
@@ -648,6 +648,8 @@ def run(pw):
         settle(page)
         js(page, "$('toast').classList.remove('show'); return null;")
         last0 = js(page, "return JSON.stringify(A.lastChange());")   # the message of the search's own Undo, put away: the answer looked for is the press's
+        # the calendar no longer offers a day the save refuses (#759, delay_fit_check.py), so it is told the day fits: the save checks again, and answers
+        js(page, "window.__ask = A.delayCheck; A.delayCheck = () => ({ ok: true, engine: S.engine, failed: [] }); return null;")
         dl = page.locator(f'[data-hook="tasks-row"][data-line={json.dumps(no["key"])}] [data-hook="tasks-delay"]')
         if dl.count():
             dl.first.click()
@@ -663,6 +665,7 @@ def run(pw):
               ans["here"] and ans["text"].startswith("Not delayed to " + js(page, "return short(plus(now, 1));") + ": ") and no["why"] in ans["text"] and "would overlap" in ans["text"] and ans["text"].endswith("Nothing changed."), ans)
         check("it is said once: on the row, in no message, and not kept as the last change for a panel to say again", ans["n"] == 1 and ans["toast"] == "" and ans["last"] == last0, {**ans, "was": last0})
         check("the answer lies over no control of its row", ans["tick"], ans)
+        js(page, "A.delayCheck = window.__ask; return null;")
         after = snap(page)
         check("nothing changed: the plan is as it was, the job is still late, and there is nothing new to undo", after["plan"] == before["plan"] and after["undo"] == before["undo"] and ans["still"] and ans["state"] == "open", {"undo": [before["undo"], after["undo"]], "state": ans["state"]})
         page.screenshot(path=str(shots / f"refused-{WIDTH}.png"))
@@ -834,12 +837,15 @@ def run(pw):
               bool(rest) and said(one["n"], True) in rest and bool(dh) and said(one["n"], True) in dh, {"want": said(one["n"], True), "rest": rest, "day": dh})
         page.keyboard.press("Escape")
         settle(page)
-    al = js(page, CLOSES + "const rows = lateOf('field'); return rows.length >= 3 ? { n: closes(rows.flatMap(t => t.items())) } : null;")
+    # field work is finished an area at a time (#758): the calendar is the one an area's button opens, for that button's jobs
+    al = js(page, CLOSES + """if (lateLine('field').getAttribute('aria-expanded') !== 'true') lateLine('field').click();
+      const all = [...lateGroup('field').querySelectorAll('[data-hook="tasks-area-all"]')], at = all.findIndex(b => closes(JSON.parse(b.dataset.jobs)) > 0);
+      return at < 0 ? null : { at, n: closes(JSON.parse(all[at].dataset.jobs)) };""")
     check("the field's late work holds plantings whose sowing was never recorded, for the check", al and al["n"] > 0, al)
     if al and al["n"] > 0:
         js(page, "if (lateLine('field').getAttribute('aria-expanded') !== 'true') lateLine('field').click(); return null;")
         settle(page)
-        page.locator('.tk-list[data-half="field"] [data-hook="tasks-late-group"] [data-hook="tasks-mark-all"]').first.click()
+        page.locator('.tk-list[data-half="field"] [data-hook="tasks-late-group"] [data-hook="tasks-area-all"]').nth(al["at"]).click()
         settle(page)
         each = page.locator('[data-hook="tasks-mark-all-each"]')
         small = each.locator('small').text_content() if each.count() else None
@@ -849,7 +855,7 @@ def run(pw):
             settle(page)
         dh2 = js(page, "return $('tkHint') ? $('tkHint').textContent : null;")
         n = al["n"]; short = "%d sowing%s %s as done" % (n, "" if n == 1 else "s", "counts" if n == 1 else "count")
-        check("Mark all done's calendar says it on Each on the day it was due, on the choice it opens on and on the choice pointed at",
+        check("an area button's calendar says it on Each on the day it was due, on the choice it opens on and on the choice pointed at",
               bool(small) and short in small and bool(rest2) and said(n, True) in rest2 and bool(dh2) and dh2.startswith("Each on the day it was due") and said(n, True) in dh2, {"want": said(n, True), "small": small, "rest": rest2, "day": dh2})
         page.keyboard.press("Escape")
         settle(page)
@@ -973,9 +979,9 @@ def run(pw):
             check("on a phone, the Late line stands directly under Today's rows, within one short scroll, and is 44 high for a thumb", pf["under"] and pf["top"] + pf["height"] <= pf["H"] * 1.5 and pf["height"] >= 44, pf)
             late_line(pp, "field").click()
             settle(pp)
-            po = js(pp, """const g = lateGroup('field'), all = g.querySelector('[data-hook="tasks-mark-all"]'), d = g.querySelector('[data-hook="tasks-row"] [data-hook="tasks-delay"]'), W = document.documentElement.clientWidth;
+            po = js(pp, """const g = lateGroup('field'), all = g.querySelector('[data-hook="tasks-area-all"]'), d = g.querySelector('[data-hook="tasks-row"] [data-hook="tasks-delay"]'), W = document.documentElement.clientWidth;
               return { rows: g.querySelectorAll('[data-hook="tasks-row"]').length, want: lateOf('field').length, all: all ? Math.round(all.getBoundingClientRect().height) : 0, delay: d ? Math.round(d.getBoundingClientRect().height) : 0, wide: [...document.querySelectorAll('#swWrap *')].filter(el => el.getClientRects().length && el.getBoundingClientRect().right > W + 1).length };""")
-            check("on a phone, Late opens its rows in place; Mark all done and a late row's way to put it off are 44 high; nothing runs off the side", po["rows"] == po["want"] and po["all"] >= 44 and po["delay"] >= 44 and po["wide"] == 0, po)
+            check("on a phone, Late opens its rows in place; an area's button and a late row's way to put it off are 44 high; nothing runs off the side", po["rows"] == po["want"] and po["all"] >= 44 and po["delay"] >= 44 and po["wide"] == 0, po)
             pp.screenshot(path=str(shots / "phone-late-open.png"))
         browser.close()
 
@@ -1176,8 +1182,8 @@ def run(pw):
     # Card on Marsh Spire p0001 (100 on hand, 80 planned): blank, Use planned 80, -5, 2.5, 0, 40, reload, Undo, take-back
     js(p777, "LRFCard.turn(true); A.setView('map'); A.select({ type: 'planting', id: 'p0001' }); return null;")
     settle(p777)
-    if not js(p777, "const r = document.querySelector('[data-hook=\"card-row\"][data-row=\"work\"]'); return !!r && r.classList.contains('open');"):
-        p777.locator('[data-hook="card-row"][data-row="work"] .card-row-head').click()
+    if not js(p777, "return !!document.querySelector('[data-hook=\"gc-more\"]');"):
+        p777.locator('[data-hook="gc-worth"]').click()
         settle(p777)
     card777 = js(p777, """const inp = hook('card-sow-quantity'), rec = hook('card-sow-record'), planBtn = hook('card-sow-planned'), note = () => (hook('card-sow-note') || {}).textContent || '';
       const set = v => { inp.value = v; inp.dispatchEvent(new Event('input', { bubbles: true })); };

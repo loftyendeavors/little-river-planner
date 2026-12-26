@@ -45,7 +45,7 @@ HARVEST = """(() => { const wrap = document.getElementById('hvWrap').getBounding
   const inner = [wrap.left + parseFloat(cs.paddingLeft), wrap.right - parseFloat(cs.paddingRight)], table = document.getElementById('hvTable').getBoundingClientRect();
   return { left: Math.round(r.left - inner[0]), right: Math.round(inner[1] - r.right), fits: s.scrollWidth <= s.clientWidth + 1, hug: Math.abs(r.width - table.width) <= 4, tableWider: table.width > inner[1] - inner[0], inside: r.left >= inner[0] - 1 && r.right <= inner[1] + 1 }; })()"""
 
-LIGHT = {'ink': '#13241c', 'paper': '#eff1ee'}   # the page's own two colours (css/app.css, :root, the look of Dec 11): what a computer set to dark must still be given
+LIGHT = {'ink': '#13241c', 'paper': '#e4ebe7'}   # the page's own two colours (css/app.css, :root; the sage ground of #1302): what a computer set to dark must still be given
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
     # The planner has one look. Two of the four windows are opened on a computer set to dark, and must be the light page all the same:

@@ -40,7 +40,7 @@
     climate: 'climate',
   };
   const examples = [
-    ['Daily briefing', 'Daily briefing'],
+    ['What needs me?', 'What needs me?'],
     ['House crop plan', 'Crop plan'],
     ['Crop fit', 'Crop fit'],
     ['Crop steering', 'Crop steering'],
@@ -64,6 +64,7 @@
   };
   const MON = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
   const RESTS = {
+    needs: 'Seed counts, jobs and the season as planned',
     gaps: 'The season as planned',
     next: 'Tasks as planned',
     ready: 'This planting’s own dates',
@@ -100,6 +101,104 @@
   let lastPlan = null;
   let lastChangeAt = 0;
   let sessionPlanKey = '';
+  let needsCache = null;
+  let ringTimer = 0;
+  let invLoadWatched = null;
+  let turnSeq = 0;
+
+  const VOICE_CONFIRMABLE = new Set(['harvest', 'count', 'done']);
+  const SPOKEN_SMALL = {
+    one: 1,
+    two: 2,
+    three: 3,
+    four: 4,
+    five: 5,
+    six: 6,
+    seven: 7,
+    eight: 8,
+    nine: 9,
+  };
+  const SPOKEN_TENS = {
+    twenty: 20,
+    thirty: 30,
+    forty: 40,
+    fifty: 50,
+    sixty: 60,
+    seventy: 70,
+    eighty: 80,
+    ninety: 90,
+  };
+  const SPOKEN_NUMS = {
+    zero: 0,
+    ...SPOKEN_SMALL,
+    ten: 10,
+    eleven: 11,
+    twelve: 12,
+    thirteen: 13,
+    fourteen: 14,
+    fifteen: 15,
+    sixteen: 16,
+    seventeen: 17,
+    eighteen: 18,
+    nineteen: 19,
+    ...SPOKEN_TENS,
+  };
+  const SMALL_RE = Object.keys(SPOKEN_SMALL).join('|');
+  const ONES_RE = Object.keys(SPOKEN_NUMS)
+    .filter(k => !Object.hasOwn(SPOKEN_TENS, k))
+    .join('|');
+  const TENS_RE = Object.keys(SPOKEN_TENS).join('|');
+  const UNDER_100_RE = `(?:(?:${TENS_RE})(?:[\\s-]+(?:${SMALL_RE}))?|${ONES_RE})`;
+  const CARDINAL_WORDS_RE = `(?:(?:a|${SMALL_RE})\\s+hundred(?:(?:\\s+and)?\\s+${UNDER_100_RE})?|${UNDER_100_RE})`;
+  const CARDINAL_RE = `(?:${CARDINAL_WORDS_RE}|\\d+)`;
+  const PRIOR_NUM_RE = new RegExp(
+    `(?:^|[\\s,-])(?:\\d+|${Object.keys(SPOKEN_NUMS).join('|')}|hundred|thousand|million|dozen|couple|few|several|half|quarter)[\\s-]+$|\\d+\\.$`,
+    'i'
+  );
+  const NEXT_NUM_RE = new RegExp(
+    `^[\\s-]+(?:\\d+|${Object.keys(SPOKEN_NUMS).join('|')}|hundred|thousand|million|dozen|half|quarter)\\b`,
+    'i'
+  );
+  const FRACTION_RE = new RegExp(`\\b(${CARDINAL_RE})\\s+and\\s+((?:a\\s+)?half|(?:a\\s+)?quarter|three\\s+quarters?)\\b`, 'gi');
+  const HALF_UNIT_RE = /\b(?:a\s+)?half\s+(?:a\s+|an\s+)?(pound|lb|gram|g|pint|quart)\b/gi;
+  const PRIOR_AND_RE = /\band[\s-]+$/i;
+
+  function parseCardinal(phrase) {
+    const s = String(phrase || '').trim().toLowerCase();
+    if (/^\d+$/.test(s)) return Number(s);
+    const m = s.match(new RegExp(`^(?:(a|${SMALL_RE})\\s+hundred(?:\\s+and)?(?:\\s+(.+))?|(.+))$`));
+    if (!m) return NaN;
+    let total = 0;
+    if (m[1]) total += (m[1] === 'a' ? 1 : SPOKEN_SMALL[m[1]]) * 100;
+    const rest = (m[2] || m[3] || '').trim();
+    if (!rest) return m[1] ? total : NaN;
+    if (Object.hasOwn(SPOKEN_NUMS, rest)) return total + SPOKEN_NUMS[rest];
+    const parts = rest.split(/[\s-]+/).filter(Boolean);
+    if (parts.length === 2 && Object.hasOwn(SPOKEN_TENS, parts[0]) && Object.hasOwn(SPOKEN_SMALL, parts[1])) {
+      return total + SPOKEN_TENS[parts[0]] + SPOKEN_SMALL[parts[1]];
+    }
+    return NaN;
+  }
+
+  function spokenNumbers(text) {
+    const src = String(text || '');
+    const out = src
+      .replace(FRACTION_RE, (match, numStr, frac, offset, whole) => {
+        const before = whole.slice(0, offset);
+        const after = whole.slice(offset + match.length);
+        if (PRIOR_NUM_RE.test(before) || NEXT_NUM_RE.test(after)) return match;
+        const base = parseCardinal(numStr);
+        if (!Number.isFinite(base)) return match;
+        const add = /three/i.test(frac) ? 0.75 : /quarter/i.test(frac) ? 0.25 : 0.5;
+        return String(base + add);
+      })
+      .replace(HALF_UNIT_RE, (match, unit, offset, whole) => {
+        const before = whole.slice(0, offset);
+        if (PRIOR_NUM_RE.test(before) || PRIOR_AND_RE.test(before)) return match;
+        return '0.5 ' + unit;
+      });
+    return out;
+  }
 
   const isPhone = () => innerWidth <= 700 || document.body.classList.contains('phone');
   const todayDate = () => E.s2d(A.today());
@@ -346,7 +445,7 @@
     }
     const beside = hasPlantingCard() && innerWidth >= 820;
     bar.classList.toggle('scout-beside', beside);
-    const header = document.querySelector('header.top');
+    const header = document.querySelector('header.np-bar');
     const top = header ? Math.max(56, Math.round(header.getBoundingClientRect().bottom + 12)) : 74;
     bar.style.top = top + 'px';
     bar.style.maxHeight = Math.max(200, innerHeight - top - 12) + 'px';
@@ -358,50 +457,239 @@
       .sort((a, b) => a.due.localeCompare(b.due));
   }
 
+  function applyRing(hot) {
+    get('mark').classList.toggle('scout-hot', !!hot);
+    crest.classList.toggle('scout-hot', !!hot);
+  }
+
+  function needsNow() {
+    if (!A.state.ready || A.state.unreadable) {
+      return {
+        today: A.today(),
+        lead: 'Nothing is late.',
+        list: [],
+        hot: false,
+        lateCount: 0,
+        nextJob: null,
+        missing: { seeds: false },
+      };
+    }
+    const eng = A.seenEngine();
+    const today = A.today();
+    // Not A.stockBlock(): that starts a failed read again, and this runs after every failure, so it would ask without end.
+    const stockRead = () => !!A.state.plan?.seedInventory || A.state.inventoryRead === 'ready';
+    if (!stockRead() && A.state.inventoryRead !== 'failed') A.loadInventory().catch(() => {});
+    const blocked = !stockRead();
+    if (blocked && A.state.inventoryLoad && invLoadWatched !== A.state.inventoryLoad) {
+      const load = (invLoadWatched = A.state.inventoryLoad);
+      load.finally(() => {
+        if (invLoadWatched !== load) return;
+        needsCache = null;
+        if (!bar.hidden) render(false);
+        else scheduleRing();
+      });
+    }
+    const invKey = blocked
+      ? 'blocked:' + (A.state.inventoryRead || '')
+      : A.state.plan?.seedInventory || A.state.inventoryBase || 'empty';
+    if (
+      needsCache &&
+      needsCache.plan === A.state.plan &&
+      needsCache.eng === eng &&
+      needsCache.today === today &&
+      needsCache.invKey === invKey
+    ) {
+      return needsCache.data;
+    }
+    const inv = blocked ? null : A.inventoryNow();
+    const data = root.LRFScoutNeeds.read({
+      engine: eng,
+      today,
+      tasks: root.LRFSowView ? root.LRFSowView.tasks() : [],
+      settleCount: root.LRFPanels ? root.LRFPanels.settleCount(eng) : 0,
+      inventory: inv,
+      seedStock: args => F.river.call('seed_stock', args),
+      shows: A.shows(eng),
+    });
+    needsCache = { plan: A.state.plan, eng, today, invKey, data };
+    return data;
+  }
+
+  function syncRing() {
+    ringTimer = 0;
+    if (!A.state.ready || A.state.unreadable) {
+      applyRing(false);
+      return;
+    }
+    applyRing(needsNow().hot);
+  }
+
+  function scheduleRing() {
+    needsCache = null;
+    if (ringTimer) clearTimeout(ringTimer);
+    if (!bar.hidden) {
+      syncRing();
+    } else {
+      ringTimer = setTimeout(syncRing, 0);
+    }
+  }
+
+  function runNeedsAction(act) {
+    if (!act) return;
+    if (act.kind === 'tasks') return go('view:sow');
+    if (act.kind === 'settle') {
+      close(false);
+      root.LRFPanels?.showSettle();
+      return;
+    }
+    if (act.kind === 'seeds') {
+      if (act.varietyId && F.riverRoutes().some(r => r.id === 'view:seeds') && root.LRFSeeds?.showFound) {
+        root.LRFSeeds.showFound({ varietyId: act.varietyId });
+      }
+      return go('view:seeds');
+    }
+    if (act.kind === 'planting') {
+      if (isPhone()) close(false);
+      A.setView('map');
+      if (act.day && Number(act.day.slice(0, 4)) === A.planYear()) A.setDate(E.s2d(act.day));
+      A.select({ type: 'planting', id: act.plantingId });
+      return;
+    }
+    if (act.kind === 'bed') {
+      if (isPhone()) close(false);
+      A.setView('map');
+      if (act.date && Number(act.date.slice(0, 4)) === A.planYear()) A.setDate(E.s2d(act.date));
+      A.select({ type: 'bed', id: act.bedId });
+    }
+  }
+
+  function renderNeeds(k) {
+    const rows = k.list.slice(0, 3).map(item =>
+      makeRow({
+        c: item.crop,
+        v: item.variety,
+        mark: item.mark,
+        name: item.name,
+        why: item.why,
+        late: item.late,
+        pic: item.kind === 'seed' ? seedMeter(item.have, item.need) : null,
+        act: item.action ? [item.action.label, () => runNeedsAction(item.action)] : null,
+      })
+    );
+    const out = [h('h2.sc-h', k.lead)];
+    if (rows.length) out.push(h('div.sc-list', { dataset: { hook: 'scout-needs' } }, rows));
+    const rest = k.list.slice(3);
+    if (rest.length) {
+      const allLater =
+        !rest.some(item => item.hot) &&
+        rest.every(item => !item.day || !k.list[2].day || item.day > k.list[2].day);
+      out.push(h('p.sc-d', allLater ? `${rest.length} more, all later.` : `${rest.length} more.`));
+    }
+    if (k.missing?.seeds && F.riverRoutes().some(r => r.id === 'view:seeds')) {
+      const note =
+        A.state.inventoryRead === 'failed'
+          ? 'Seed counts could not be read.'
+          : 'Seed counts aren’t loaded yet.';
+      out.push(h('p.sc-d', note));
+    }
+    return out;
+  }
+
   function openingNodes() {
     if (subj) {
       if (subj.r) {
+        const eng = A.seenEngine();
         const r = subj.r;
         const T = todayDate();
         const heading = E.validDate(r.field)
           ? `${r.c.name}, ${r.field > T ? 'in ' + day(r.field) : 'in since ' + day(r.field)}`
           : r.c.name;
-        return [h('h2.sc-h', heading), seasonBar(r, true, T)];
+        const soon = root.LRFScoutNeeds.earlyOf(eng, subj.p, r, A.today());
+        const warnRow = soon
+          ? makeRow({
+              mark: '!',
+              late: true,
+              name: `${many(soon.days, 'day')} early`,
+              why: soon.frost
+                ? `Last frost in ${eng.gardenOf(subj.b).name} is ${day(E.s2d(soon.to))}`
+                : `Safe there from ${day(E.s2d(soon.to))}`,
+            })
+          : null;
+        return [h('h2.sc-h', heading), seasonBar(r, true, T), warnRow].filter(Boolean);
       }
       return [h('h2.sc-h', 'Nothing planted here'), h('p.sc-d', `${subj.name} has no planting in this season.`)];
     }
-    const jobs = openTasks();
-    const late = jobs.filter(t => t.due < A.today());
-    const next = jobs.find(t => t.due >= A.today());
-    const line = late.length
-      ? `${many(late.length, 'job')} late. Start there.`
-      : next
-        ? `Nothing is late. Next is ${next.title.replace(/^./, c => c.toLowerCase())}, ${day(E.s2d(next.due))}.`
-        : 'Nothing is late.';
-    return [h('h2.sc-h', line)];
+    return renderNeeds(needsNow());
   }
 
   function pillList() {
     if (transient || pending) return [];
     const base = subj?.r
       ? ['When is it ready?', 'Enough seed?', 'What comes after?', 'How many plants?']
-      : ['Which beds are open?', 'What’s next?'];
+      : turns.length
+        ? ['What needs me?', 'Which beds are open?']
+        : ['Which beds are open?', 'What’s next?'];
     const asked = turns.at(-1)?.q?.toLowerCase();
     return base.filter(p => p.toLowerCase() !== asked);
   }
 
+  // Her own voice is made by the farm's service. A customer or a price never goes there: the device's voice says those.
+  function aloud(text, opts) {
+    const s = A.state.plan ? voice() : null;
+    root.LRFScoutDay.speak(text, { ...opts, service: s && !keptHere(text) ? s : null });
+  }
+
+  function speakTurn(t, opts = {}) {
+    if (!t?.speech || bar.hidden) return;
+    stopVoice?.();
+    aloud(t.speech, {
+      control: t.listenBtn || null,
+      token: t.id,
+      quiet: opts.quiet !== false,
+      onStart: opts.onStart,
+      onDone: opts.onDone,
+    });
+  }
+
+  function makeListenBtn(t) {
+    if (!t?.speech) return null;
+    const dayMod = root.LRFScoutDay;
+    const active = dayMod.currentToken() === t.id;
+    const btn = h(
+      'button.btn.quiet.small.sc-listen',
+      { type: 'button', dataset: { hook: 'scout-listen' } },
+      active ? 'Stop' : 'Listen'
+    );
+    btn.onclick = () => {
+      if (!btn.isConnected || bar.hidden) return;
+      stopVoice?.();
+      dayMod.prepare();
+      if (dayMod.currentToken() === t.id) return dayMod.stop();
+      if (t.onListen) return t.onListen(btn);
+      aloud(t.speech, { control: btn, token: t.id, quiet: false });
+    };
+    t.listenBtn = btn;
+    if (active) dayMod.setControl(t.id, btn);
+    return btn;
+  }
+
   function renderTurnOpen(t, cls) {
+    const listenBtn = makeListenBtn(t);
+    const foot = t.rests || listenBtn
+      ? h('div.sc-foot', t.rests ? h('div.sc-rest', t.rests) : null, listenBtn)
+      : null;
     return h(
       'div.' + cls,
       t.q ? h('div.sc-said', t.q) : null,
       h('div.sc-ans', t.nodes),
-      t.rests ? h('div.sc-rest', t.rests) : null
+      foot
     );
   }
 
   function render(scrollToEnd = false) {
     if (bar.hidden) return;
     headDate.textContent = fullDate(todayDate());
+    applyRing(A.state.ready && !A.state.unreadable && needsNow().hot);
     if (subj) {
       subjEl.hidden = false;
       subjColor.style.background = subj.color;
@@ -482,29 +770,48 @@
     }
   }
 
+  // Whatever takes a review's place on the screen ends it: a "yes" is only ever about the review he can see.
   function pushTurn(q, nodes, opts = {}) {
     transient = null;
-    if (opts.kind !== 'review-keep') disarmOldReviews();
+    if (opts.kind !== 'review') pending = null;
+    disarmOldReviews();
     for (const t of turns) t.shut = true;
-    turns.push({
+    const turn = {
+      id: ++turnSeq,
       q: q || '',
       nodes: nodes.filter(Boolean),
       rests: opts.rests || '',
+      speech: opts.speech || '',
+      onListen: opts.onListen || null,
+      listenBtn: null,
       shut: false,
-      kind: opts.kind === 'review-keep' ? 'review' : opts.kind || 'info',
-    });
+      kind: opts.kind || 'info',
+    };
+    turns.push(turn);
     if (turns.length > 4) turns = turns.slice(-4);
     render(true);
+    if (opts.spoken && turn.speech) {
+      speakTurn(turn, { quiet: true, onStart: opts.onSpeakStart, onDone: opts.onSpeakDone });
+    }
+    return turn;
   }
 
   function updateTurn(nodes, opts = {}) {
     transient = null;
     if (!turns.length) return pushTurn('', nodes, opts);
+    if (opts.kind !== 'review') pending = null;
     const cur = turns.at(-1);
+    cur.id = ++turnSeq;
     cur.nodes = nodes.filter(Boolean);
     if (opts.rests !== undefined) cur.rests = opts.rests;
+    if (opts.speech !== undefined) cur.speech = opts.speech;
+    if (opts.onListen !== undefined) cur.onListen = opts.onListen;
     if (opts.kind) cur.kind = opts.kind;
     render(true);
+    if (opts.spoken && cur.speech) {
+      speakTurn(cur, { quiet: true, onStart: opts.onSpeakStart, onDone: opts.onSpeakDone });
+    }
+    return cur;
   }
 
   function showTransient(nodes) {
@@ -544,8 +851,10 @@
   function sayInfo(q, title, note, extra = [], opts = {}) {
     pending = null;
     const nodes = infoNodes(title, note, extra);
-    if (q == null) updateTurn(nodes, opts);
-    else pushTurn(q, nodes, opts);
+    const speech = opts.speech !== undefined ? opts.speech : note || title || '';
+    const nextOpts = { ...opts, speech };
+    if (q == null) updateTurn(nodes, nextOpts);
+    else pushTurn(q, nodes, nextOpts);
   }
 
   function update() {
@@ -554,6 +863,7 @@
   }
 
   function open(viaKeyboard = false) {
+    root.LRFScoutGuide.pause();
     if (bar.hidden) {
       lastFocus = document.activeElement;
     }
@@ -684,19 +994,119 @@
     );
   }
 
-  const stale = q => sayInfo(q ?? null, 'The plan or date changed', 'Ask again to review the current values.');
+  const stale = (q, opts = {}) =>
+    sayInfo(q ?? null, 'The plan or date changed', 'Ask again to review the current values.', [], opts);
 
-  function undo(step) {
+  function rowValue(rows, key) {
+    const hit = (rows || []).find(r => r[0] === key);
+    return hit ? hit[1] : '';
+  }
+
+  function reviewSpeech(draft, info) {
+    if (info.slot) {
+      if (info.slot === 'bed') return { text: 'Which bed?', listenAfter: true, confirmable: false };
+      if (info.slot === 'pick' && draft.kind === 'harvest' && info.choices?.length > 1) {
+        const locs = new Set(info.choices.map(c => String(c.detail || '').split(' · ')[0]).filter(Boolean));
+        if (locs.size > 1) return { text: 'Which bed?', listenAfter: true, confirmable: false };
+      }
+      return { text: info.heading || 'Tell me which one.', listenAfter: true, confirmable: false };
+    }
+    if (!info.apply) {
+      return { text: info.hint || info.heading || '', listenAfter: false, confirmable: false };
+    }
+    const todayLbl = todayDate().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    const rows = info.rows || [];
+    const warn = info.warning ? ' ' + info.warning : '';
+    if (draft.kind === 'harvest') {
+      const varName = rows[0]?.[0] || '';
+      const prodName = rows[0]?.[1] || '';
+      const loc = rowValue(rows, 'Location').replace(/ bed /i, ', bed ');
+      const amt = rowValue(rows, 'Marketable');
+      const picked = rowValue(rows, 'Picked');
+      const same = varName.toLowerCase() === prodName.toLowerCase();
+      const what = prodName ? (same ? prodName.toLowerCase() : `${prodName.toLowerCase()}, ${varName}`) : varName;
+      const when = picked && picked !== todayLbl ? `, for ${picked}` : '';
+      return {
+        text: `${amt} of ${what}, ${loc}${when}.${warn} Shall I save it?`,
+        listenAfter: true,
+        confirmable: true,
+      };
+    }
+    if (draft.kind === 'count') {
+      const variety = rows[0]?.[0] || '';
+      const nextCount = rowValue(rows, 'New count');
+      // the count replaces one lot's figure, so a lot with a number is always named
+      const lot = /^Lot /.test(rows[0]?.[1]) ? ', ' + rows[0][1] : '';
+      return {
+        text: `${nextCount} on hand for ${variety}${lot}.${warn} Shall I save it?`,
+        listenAfter: true,
+        confirmable: true,
+      };
+    }
+    if (draft.kind === 'done') {
+      // the job as the card has it: what, which variety, where, how many plantings, and its day when that is not today
+      const [title, name = ''] = (rows[0]?.[0] || '').split(' · ');
+      const due = rows[0]?.[1] || '';
+      const many = rows[1]?.[1] || '';
+      const job = [
+        title.toLowerCase(),
+        title.toLowerCase().includes(name.toLowerCase()) ? '' : name,
+        (rows[2]?.[0] === 'For' ? 'for ' : '') + (rows[2]?.[1] || '').replace(/ bed /gi, ', bed '),
+        /^1 /.test(many) ? '' : many,
+        due && due !== todayLbl ? 'planned for ' + due : '',
+      ].filter(Boolean).join(', ');
+      const completed = rowValue(rows, 'Completed');
+      const when = completed && completed !== todayLbl ? `, ${completed}` : '';
+      return {
+        text: `Mark ${job}, done${when}.${warn} Shall I save it?`,
+        listenAfter: true,
+        confirmable: true,
+      };
+    }
+    const detail = rows
+      .filter(([k]) => !['Map date', 'Planting', 'Location'].includes(k))
+      .slice(0, 3)
+      .map(([k, v]) => `${k}: ${v}`)
+      .join('. ');
+    const loc = rowValue(rows, 'Location').replace(/ bed /i, ', bed ');
+    const lead = [detail || info.heading, loc].filter(Boolean).join(', ');
+    return {
+      text: `${lead}.${warn} Press Confirm to save that.`,
+      listenAfter: false,
+      confirmable: false,
+    };
+  }
+
+  function commitSpeech(draft, storedFailed) {
+    if (storedFailed) return 'Saved in memory, but browser saving failed. Check Backup before leaving.';
+    if (draft.kind === 'harvest') return 'Done. It’s in the harvest log.';
+    if (draft.kind === 'count') return 'Done. Seed count updated.';
+    if (draft.kind === 'done') return 'Done. Marked done in Tasks.';
+    return 'Done. Saved to the plan.';
+  }
+
+  function undo(step, opts = {}) {
+    const q = opts.q ?? null;
     if (step && lastStep === step && A.undo({ forStep: step, quiet: true })) {
       lastStep = null;
-      sayInfo(null, 'Change undone');
+      sayInfo(q, 'Change undone', '', [], { ...opts, speech: 'Undone. Put it back.' });
+    } else if (!step) {
+      sayInfo(q, 'Nothing to undo', 'Ask Scout to save something first.', [], {
+        ...opts,
+        speech: 'Nothing from Scout to undo.',
+      });
     } else {
-      sayInfo(null, 'Check Undo in the planner', 'This is no longer the last change.');
+      sayInfo(q, 'Check Undo in the planner', 'This is no longer the last change.', [], {
+        ...opts,
+        speech: 'That’s no longer the last change. Check Undo in the planner.',
+      });
     }
   }
 
-  function commit(previous) {
-    if (previous !== pending || box.value.trim() || !fresh(previous)) return stale(null);
+  function commit(previous, opts = {}) {
+    if (!previous || previous.consumed || previous !== pending || box.value.trim() || !fresh(previous)) {
+      return stale(null, opts);
+    }
     const { draft, info } = previous;
     const next = actions.plan(draft);
     if (
@@ -706,40 +1116,56 @@
       next.warning !== info.warning ||
       next.source !== info.source
     ) {
-      return stale(null);
+      return stale(null, opts);
     }
+    previous.consumed = true;
     showTransient(infoNodes('Applying change…'));
     const before = A.state.undo.at(-1);
     try {
       const result = next.apply();
       const step = A.state.undo.at(-1);
       if (before === step) {
-        return sayInfo(null, 'Nothing changed', result?.refused || A.lastChange()?.text || 'Check this change in the planner.');
+        return sayInfo(
+          null,
+          'Nothing changed',
+          result?.refused || A.lastChange()?.text || 'Check this change in the planner.',
+          [],
+          opts
+        );
       }
       if (!next.verify()) {
-        return sayInfo(null, 'Check the change in the planner', 'Review the record before trying again.');
+        return sayInfo(null, 'Check the change in the planner', 'Review the record before trying again.', [], opts);
       }
       lastStep = step;
       pending = null;
       const acts = [makeBtn('Undo', () => undo(step), { small: true })];
       const pageRoute = F.riverRoutes().find(r => r.id === 'view:' + next.page);
       if (pageRoute) acts.push(makeBtn(pageRoute.name, () => go(pageRoute.id), { small: true }));
-      const note = A.lastChange()?.stored === false ? 'Saving failed. Check Backup before leaving.' : next.heading;
-      updateTurn(infoNodes('Applied to the plan', note, [h('div.sc-acts', acts)]), { kind: 'info' });
+      const storedFailed = A.lastChange()?.stored === false;
+      const note = storedFailed ? 'Saving failed. Check Backup before leaving.' : next.heading;
+      updateTurn(infoNodes('Applied to the plan', note, [h('div.sc-acts', acts)]), {
+        kind: 'info',
+        spoken: !!opts.spoken,
+        speech: commitSpeech(draft, storedFailed),
+      });
     } catch (_) {
-      sayInfo(null, 'Check the planner', 'I could not verify the change. Review the record before retrying.');
+      pending = null;
+      sayInfo(null, 'Check the planner', 'I could not verify the change. Review the record before retrying.', [], opts);
     }
   }
 
-  function review(draft, state, q) {
-    if (!fresh(state)) return stale(q);
+  function review(draft, state, q, opts = {}) {
+    if (!fresh(state)) return stale(q, opts);
     const info = actions.plan(draft);
     if (info.navigate) {
       close(false);
       info.navigate();
       return;
     }
-    pending = info.apply || info.slot ? { ...state, draft, info } : null;
+    const rs = reviewSpeech(draft, info);
+    pending = info.apply || info.slot
+      ? { ...state, draft, info, voiceAsked: false, confirmable: rs.confirmable, consumed: false }
+      : null;
     const current = pending;
     const nodes = infoNodes(info.heading, info.hint);
     for (const [name, value] of info.rows || []) {
@@ -766,6 +1192,7 @@
             pending = null;
             turns.pop();
             transient = null;
+            root.LRFScoutDay.stop();
             render(false);
             box.focus();
           },
@@ -778,89 +1205,37 @@
       if (fallback) btns.push(fallback);
     }
     if (btns.length) nodes.push(h('div.sc-stack', btns));
-    if (q == null) updateTurn(nodes, { kind: current ? 'review' : 'info' });
-    else pushTurn(q, nodes, { kind: current ? 'review-keep' : 'info' });
+    const turnOpts = {
+      kind: current ? 'review' : 'info',
+      speech: rs.text,
+      spoken: !!opts.spoken,
+      onSpeakDone: ok => {
+        if (ok && current && pending === current) {
+          if (rs.confirmable) current.voiceAsked = true;
+          if (rs.listenAfter && !bar.hidden && !document.hidden) {
+            listen({ followUp: true });
+          }
+        }
+      },
+    };
+    if (q == null) updateTurn(nodes, turnOpts);
+    else pushTurn(q, nodes, turnOpts);
   }
 
   // ── local engine answers (Rule 5) ──
   function summerGaps() {
     const eng = A.seenEngine();
-    const shows = A.shows(eng);
-    const yr = A.planYear();
-    const a = E.s2d(`${yr}-05-15`);
-    const z = E.s2d(`${yr}-09-15`);
-    const startAt = new Date(Math.max(+a, +todayDate()));
-    if (startAt > z) return [];
-    const out = [];
-    for (const b of eng.plan.beds) {
-      if (b.active === false || !eng.isSoilBed(b) || !shows.bed(b)) continue;
-      const g = eng.gardenOf(b);
-      if (!g || g.active === false || !shows.garden(g)) continue;
-      let run = 0;
-      let best = 0;
-      let from = null;
-      let start = null;
-      for (let d = new Date(startAt); d <= z; d = E.addDays(d, 1)) {
-        if (!eng.cropsAt(b.id, d).length) {
-          if (!run) start = d;
-          run += 1;
-          if (run > best) {
-            best = run;
-            from = start;
-          }
-        } else {
-          run = 0;
-        }
-      }
-      if (best >= 30) out.push({ b, days: best, from });
-    }
-    return out.sort((p, q2) => q2.days - p.days);
+    return root.LRFScoutNeeds.summerGaps(eng, A.today(), A.shows(eng));
   }
 
-  function seedSummaryFor(v, eng) {
-    const reply = F.river.call('seed_stock', { variety: v.name });
-    if (reply.status === 'stock') return reply;
-    if (reply.status === 'variety') {
-      const SL = root.LRFSeedLib;
-      const inv = A.inventoryNow();
-      const key = 'v:' + v.id;
-      const stock = SL.stock(inv);
-      const rows = SL.required(eng, { today: A.today() }).rows.filter(r => r.variety?.id === v.id);
-      const summary = [];
-      for (const unit of ['seeds', 'g']) {
-        const total = stock[key + '|' + unit];
-        if (!total) continue;
-        const onHand = +total.onHand.toFixed(6);
-        const onOrder = +total.onOrder.toFixed(6);
-        const days = new Map();
-        let unknown = false;
-        for (const row of rows) {
-          if (row.unit !== unit) continue;
-          for (const item of row.items) {
-            const job = SL.sowing(eng, item.p);
-            if (!job || job.sown || job.failed) continue;
-            if (!(item.amount > 0) || !Number.isFinite(job.estimate) || !E.validDate(item.start)) {
-              unknown = true;
-              break;
-            }
-            if (job.estimate <= 0) continue;
-            const dStr = E.d2s(item.start);
-            days.set(dStr, (days.get(dStr) || 0) + job.estimate);
-          }
-        }
-        let next = null;
-        if (unknown) {
-          next = { unknown: true };
-        } else if (days.size) {
-          const d0 = [...days.keys()].sort()[0];
-          const need = +days.get(d0).toFixed(6);
-          next = { day: d0, need, short: Math.max(0, +(need - onHand).toFixed(6)) };
-        }
-        summary.push({ unit, onHand, onOrder, next });
-      }
-      return { status: 'stock', varietyId: v.id, variety: v.name, summary };
-    }
-    return reply;
+  function seedSummaryFor(v) {
+    return F.river.call('seed_stock', { varietyId: v.id });
+  }
+
+  function isNeedsAsk(q) {
+    return /^(?:what needs me|what needs my attention|what needs attention|anything need me|what should i (?:look at|do first)|daily briefing|morning briefing|briefing|check in)$/.test(
+      q
+    );
   }
 
   function matchLocalIntent(q) {
@@ -897,6 +1272,14 @@
     return null;
   }
 
+  function speechForNeeds(k) {
+    const parts = [k.lead];
+    for (const item of k.list.slice(0, 3)) {
+      parts.push(`${item.name}. ${item.why}.`);
+    }
+    return parts.filter(Boolean).join(' ');
+  }
+
   function answerLocal(kind, s) {
     const eng = A.seenEngine();
     const T = todayDate();
@@ -909,7 +1292,7 @@
         makeRow({
           mark: String(x.b.bed),
           name: eng.gardenOf(x.b).name,
-          why: x.days >= 120 ? 'Open all summer' : `${x.days} days from ${day(x.from)}`,
+          why: x.full ? 'Open all summer' : `${x.days} days from ${day(x.from)}`,
           pic: yearBar(eng, x.b),
           act: [
             'Show',
@@ -922,7 +1305,10 @@
           ],
         })
       );
-      return [h('h2.sc-h', head), rows.length ? h('div.sc-list', rows) : null];
+      const speech = g.length
+        ? `${head}. Longest is ${bedLabel(eng, g[0].b)}, ${g[0].full ? 'open all summer' : `${g[0].days} days from ${day(g[0].from)}`}.`
+        : head;
+      return { nodes: [h('h2.sc-h', head), rows.length ? h('div.sc-list', rows) : null], speech };
     }
     if (kind === 'next') {
       const by = new Map();
@@ -946,15 +1332,14 @@
       const acts = F.riverRoutes().some(r => r.id === 'view:sow')
         ? h('div.sc-acts', makeBtn('Tasks', () => go('view:sow'), { small: true }))
         : null;
-      return [h('h2.sc-h', head), rows.length ? h('div.sc-list', rows) : null, acts];
+      const speech = list.length
+        ? `Next is ${list[0].t.title}, ${day(E.s2d(list[0].t.due))}.`
+        : 'No jobs are planned.';
+      return { nodes: [h('h2.sc-h', head), rows.length ? h('div.sc-list', rows) : null, acts], speech };
     }
     if (!s?.r) {
-      return [
-        h(
-          'p.sc-d',
-          s ? `Nothing is planted in ${s.name}.` : 'Press a bed or a planting first, or name one.'
-        ),
-      ];
+      const msg = s ? `Nothing is planted in ${s.name}.` : 'Press a bed or a planting first, or name one.';
+      return { nodes: [h('p.sc-d', msg)], speech: msg };
     }
     const r = s.r;
     const v = eng.variety(s.p.varietyId);
@@ -965,17 +1350,27 @@
       const det = E.validDate(r.field)
         ? `Goes in ${day(r.field)}${E.validDate(r.sow) && r.sow < r.field ? `, sown ${day(r.sow)}` : ''}.`
         : '';
-      return [h('h2.sc-h', head), seasonBar(r, true, T), det ? h('p.sc-d', det) : null];
+      const speech = E.validDate(r.first) && E.validDate(r.last)
+        ? `First picking is ${day(r.first)}, through ${day(r.last)}.${det ? ' ' + det : ''}`
+        : `${r.c.name} has no harvest dates yet.`;
+      return { nodes: [h('h2.sc-h', head), seasonBar(r, true, T), det ? h('p.sc-d', det) : null], speech };
     }
     if (kind === 'plants') {
       const len = r.physicalLength || r.len || s.b.l;
       const inRow = r.inRow ?? r.c.inRow;
       const det = [len ? `${len} ft of bed` : '', inRow ? `${inRow} in. apart in the row` : ''].filter(Boolean).join(', ');
-      return [h('h2.sc-h', many(r.plants || 0, 'plant')), det ? h('p.sc-d', det + '.') : null];
+      const countTxt = many(r.plants || 0, 'plant');
+      return {
+        nodes: [h('h2.sc-h', countTxt), det ? h('p.sc-d', det + '.') : null],
+        speech: det ? `${countTxt}, ${det}.` : `${countTxt}.`,
+      };
     }
     if (kind === 'after') {
       if (!E.validDate(r.last)) {
-        return [h('h2.sc-h', 'Nothing yet'), h('p.sc-d', 'Nothing is planned after this.')];
+        return {
+          nodes: [h('h2.sc-h', 'Nothing yet'), h('p.sc-d', 'Nothing is planned after this.')],
+          speech: 'Nothing is planned after this.',
+        };
       }
       const others = eng
         .plantingsIn(s.b.id)
@@ -992,43 +1387,66 @@
         const stay = staying[0];
         const until = stay.end === Infinity ? 'all season' : `until ${day(stay.end)}`;
         const also = following[0] ? ` ${following[0].r.c.name} goes in ${day(following[0].r.field)}.` : '';
-        return [
-          h('h2.sc-h', `${stay.r.c.name} stays ${until}`),
-          seasonBar(stay.r, true, T),
-          h('p.sc-d', `In this bed from ${day(stay.r.field)}.${also}`),
-        ];
+        return {
+          nodes: [
+            h('h2.sc-h', `${stay.r.c.name} stays ${until}`),
+            seasonBar(stay.r, true, T),
+            h('p.sc-d', `In this bed from ${day(stay.r.field)}.${also}`),
+          ],
+          speech: `${stay.r.c.name} stays ${until}, in this bed from ${day(stay.r.field)}.${also}`,
+        };
       }
       const next = following[0];
       if (!next) {
-        return [h('h2.sc-h', 'Nothing yet'), h('p.sc-d', `The bed is free from ${day(E.addDays(r.last, 1))}.`)];
+        const free = `The bed is free from ${day(E.addDays(r.last, 1))}.`;
+        return {
+          nodes: [h('h2.sc-h', 'Nothing yet'), h('p.sc-d', free)],
+          speech: `Nothing yet. ${free}`,
+        };
       }
       const gap = Math.round((next.r.field - r.last) / 864e5);
-      return [
-        h('h2.sc-h', `${next.r.c.name}, in ${day(next.r.field)}`),
-        seasonBar(next.r, true, T),
-        h('p.sc-d', `${many(gap, 'day')} after the last picking.`),
-      ];
+      const det = `${many(gap, 'day')} after the last picking.`;
+      return {
+        nodes: [
+          h('h2.sc-h', `${next.r.c.name}, in ${day(next.r.field)}`),
+          seasonBar(next.r, true, T),
+          h('p.sc-d', det),
+        ],
+        speech: `${next.r.c.name} goes in ${day(next.r.field)}, ${det}`,
+      };
     }
     if (kind === 'seed') {
-      if (!v) return [h('p.sc-d', 'No variety is chosen for this planting, so there is no seed to count.')];
-      const reply = seedSummaryFor(v, eng);
+      if (!v) {
+        const msg = 'No variety is chosen for this planting, so there is no seed to count.';
+        return { nodes: [h('p.sc-d', msg)], speech: msg };
+      }
+      const reply = seedSummaryFor(v);
+      if (reply.status === 'unavailable') {
+        const msg = 'Seed counts aren’t available right now.';
+        return { nodes: [h('h2.sc-h', msg)], speech: msg };
+      }
+      if (reply.status === 'check_lots') {
+        const msg = `${v.name} has a lot record that needs attention.`;
+        return { nodes: [h('h2.sc-h', 'Check the lot records in Seeds'), h('p.sc-d', msg)], speech: msg };
+      }
       if (reply.status !== 'stock' || !reply.summary.length) {
         const seedsAct = F.riverRoutes().some(x => x.id === 'view:seeds')
           ? h('div.sc-acts', makeBtn('Add a lot', () => go('view:seeds'), { small: true }))
           : null;
-        return [
-          h('h2.sc-h', 'I don’t have a seed count for it'),
-          h('p.sc-d', `${v.name} has no lot on Seeds.`),
-          seedsAct,
-        ];
+        const msg = `${v.name} has no lot on Seeds.`;
+        return {
+          nodes: [h('h2.sc-h', 'I don’t have a seed count for it'), h('p.sc-d', msg), seedsAct],
+          speech: `I don’t have a seed count for it. ${msg}`,
+        };
       }
       const row = reply.summary.find(x => x.next && x.next.short > 0) || reply.summary.find(x => x.unit === 'seeds') || reply.summary[0];
       const unitWord = n => (row.unit === 'g' ? `${n} g` : many(n, 'seed'));
       if (row.next && row.next.unknown) {
-        return [
-          h('h2.sc-h', 'Check the next sowing in Seeds'),
-          h('p.sc-d', `${unitWord(row.onHand)} of ${v.name} on hand.`),
-        ];
+        const msg = `${unitWord(row.onHand)} of ${v.name} on hand.`;
+        return {
+          nodes: [h('h2.sc-h', 'Check the next sowing in Seeds'), h('p.sc-d', msg)],
+          speech: `${msg} Check the next sowing in Seeds.`,
+        };
       }
       if (row.next && row.next.short > 0) {
         const orderAct = F.riverRoutes().some(x => x.id === 'view:seeds')
@@ -1036,26 +1454,25 @@
           : null;
         const needText = row.unit === 'g' ? `${row.next.need} g` : n0(row.next.need);
         const haveText = row.unit === 'g' ? `${row.onHand} g` : n0(row.onHand);
-        return [
-          h('h2.sc-h', `Not quite: ${unitWord(row.next.short)} short`),
-          seedMeter(row.onHand, row.next.need),
-          h(
-            'p.sc-d',
-            `${day(E.s2d(row.next.day))} needs ${needText}. You have ${haveText}.${row.onOrder ? ` ${unitWord(row.onOrder)} on order.` : ''}`
-          ),
-          orderAct,
-        ];
+        const det = `${day(E.s2d(row.next.day))} needs ${needText}. You have ${haveText}.${row.onOrder ? ` ${unitWord(row.onOrder)} on order.` : ''}`;
+        return {
+          nodes: [
+            h('h2.sc-h', `Not quite: ${unitWord(row.next.short)} short`),
+            seedMeter(row.onHand, row.next.need),
+            h('p.sc-d', det),
+            orderAct,
+          ],
+          speech: `Not quite, ${unitWord(row.next.short)} short. ${det}`,
+        };
       }
       const nextNote = row.next
         ? ` Next sowing ${day(E.s2d(row.next.day))} needs ${unitWord(row.next.need)}.`
         : '';
-      return [
-        h('h2.sc-h', 'Yes, enough'),
-        h(
-          'p.sc-d',
-          `${unitWord(row.onHand)} of ${v.name} on hand.${row.onOrder ? ` ${unitWord(row.onOrder)} on order.` : ''}${nextNote}`
-        ),
-      ];
+      const det = `${unitWord(row.onHand)} of ${v.name} on hand.${row.onOrder ? ` ${unitWord(row.onOrder)} on order.` : ''}${nextNote}`;
+      return {
+        nodes: [h('h2.sc-h', 'Yes, enough'), h('p.sc-d', det)],
+        speech: `Yes, you have enough. ${det}`,
+      };
     }
     return null;
   }
@@ -1065,6 +1482,8 @@
     const s = A.linkService();
     return A.sync()?.riverEnabled?.() && /^https:\/\/lrf-plan-sync\.[a-z0-9-]+\.workers\.dev$/.test(s?.base) ? s : null;
   }
+  /** Where her voice is made and his words are written down. In a practice copy that is all the service may be used for (js/putaway.js). */
+  const voice = () => (root.LRFPutAway.on ? root.LRFPutAway.voice() : service());
 
   const NUMBER = '(?:\\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty)';
   const MONEY = new RegExp(
@@ -1102,13 +1521,21 @@
     });
   }
 
-  async function cloud(text, query, state) {
+  async function cloud(text, query, state, opts = {}) {
     const s = service();
-    if (!fresh(state) || !s) return stale(text);
+    const spoken = !!opts.spoken;
+    if (!fresh(state) || !s) return stale(text, { spoken });
     pending = null;
     showTransient(infoNodes('Scout is looking…'));
     const ctl = (request = new AbortController());
     const timer = setTimeout(() => ctl.abort(), 45000);
+    const holdTimer = spoken
+      ? setTimeout(() => {
+          if (request === ctl && !ctl.signal.aborted && !bar.hidden) {
+            aloud('Let me look.', { quiet: true });
+          }
+        }, 1000)
+      : 0;
     const reads = [];
     let last = false;
     let older = false;
@@ -1128,16 +1555,19 @@
         data = await res.json();
         if (request !== ctl) return;
         if (ctl.signal.aborted) throw Error();
-        if (!fresh(state) || service()?.base !== s.base) return stale(text);
+        if (!fresh(state) || service()?.base !== s.base) return stale(text, { spoken });
         if (res.status === 429) {
-          return sayInfo(text, 'Daily AI limit reached', 'Local commands still work.', [h('div.sc-stack', searchBtn(query))]);
+          return sayInfo(text, 'Daily AI limit reached', 'Local commands still work.', [h('div.sc-stack', searchBtn(query))], {
+            spoken,
+            speech: 'Daily AI limit reached. Local commands still work.',
+          });
         }
         if (!res.ok) throw Error();
         older = older || data.first === 'slow';
         if (!data.look || last) break;
         const got = await root.LRFScoutReads.read(data.look);
         if (request !== ctl) return;
-        if (!fresh(state)) return stale(text);
+        if (!fresh(state)) return stale(text, { spoken });
         if (!got) throw Error();
         if (reads.some(r => JSON.stringify(r) === JSON.stringify(got))) last = true;
         else reads.push(got);
@@ -1166,27 +1596,39 @@
         if (dest) btns.push(dest);
       }
       btns.push(searchBtn(query));
-      pushTurn(text, [h('h2.sc-h', head), h('p.sc-d', data.answer), h('div.sc-stack', btns)], { rests, kind: 'ai' });
+      clearTimeout(holdTimer);
+      pushTurn(text, [h('h2.sc-h', head), h('p.sc-d', data.answer), h('div.sc-stack', btns)], {
+        rests,
+        kind: 'ai',
+        speech: data.answer,
+        spoken,
+      });
     } catch (_) {
       if (request === ctl && !bar.hidden) {
-        sayInfo(text, 'AI unavailable', 'Local commands still work.', [h('div.sc-stack', searchBtn(query))]);
+        sayInfo(text, 'AI unavailable', 'Local commands still work.', [h('div.sc-stack', searchBtn(query))], {
+          spoken,
+          speech: 'AI is unavailable right now. Local commands still work.',
+        });
       }
     } finally {
       clearTimeout(timer);
+      clearTimeout(holdTimer);
     }
   }
 
-  function unfamiliar(text, query, state, routes) {
+  function unfamiliar(text, query, state, routes, opts = {}) {
+    const spoken = !!opts.spoken;
     const kept = service() && keptHere(text);
     if (service() && !kept && !/^(?:please )?(?:find|search|look up|go to|take me to)\b/.test(actions.norm(text))) {
-      return cloud(text, query, state);
+      return cloud(text, query, state, { spoken });
     }
     const stack = h('div.sc-stack', searchBtn(query), makeBtn('All actions', () => suggest(true)));
-    const nodes = infoNodes('Find in the planner', text, [
-      kept ? h('p.sc-d', 'Not sent to Scout’s AI: customers, their orders and prices stay in the planner.') : null,
-      stack,
-    ]);
-    pushTurn(text, nodes);
+    const keptNote = 'Not sent to Scout’s AI: customers, their orders and prices stay in the planner.';
+    const nodes = infoNodes('Find in the planner', text, [kept ? h('p.sc-d', keptNote) : null, stack]);
+    pushTurn(text, nodes, {
+      spoken,
+      speech: kept ? keptNote : 'I didn’t find a match for that. Try Search the planner.',
+    });
     const ctl = (request = new AbortController());
     root.LRFRiverNav.suggest(root.LanguageModel, text, routes, ctl.signal).then(id => {
       if (id && !ctl.signal.aborted && fresh(state)) {
@@ -1196,58 +1638,62 @@
     });
   }
 
-  function briefing(opts, state, offset = 0, list = opts.list, q = null) {
-    if (!fresh(state)) return stale(q);
+  function briefing(opts, state, offset = 0, list = opts.list, q = null, spoken = false) {
+    if (!fresh(state)) return stale(q, { spoken });
     const route = 'tasks:' + opts.when + ':' + opts.scope;
-    if (!F.riverRoutes().some(r => r.id === route)) return sayInfo(q, 'Tasks are unavailable.');
+    if (!F.riverRoutes().some(r => r.id === route)) return sayInfo(q, 'Tasks are unavailable.', '', [], { spoken });
     const dayMod = root.LRFScoutDay;
     const data = dayMod.read(opts);
     const page = dayMod.page(data, offset);
     const sub = data.count + (data.done ? ' · ' + data.done + ' done' : '') + (data.late ? ' · ' + data.late + ' earlier' : '');
     const nodes = infoNodes(data.heading, sub);
     const btns = [];
-    let speaking = null;
-    const play = () => {
-      if (!fresh(state)) return stale(null);
-      if (speaking.textContent === 'Stop') return dayMod.stop();
-      dayMod.speak(list && page.items.length ? page.speech : data.summary, speaking);
-    };
-    speaking = makeBtn('Listen', play);
-    btns.push(speaking);
     if (list) {
       for (const item of page.items) {
         nodes.push(h('div.sc-row-main', h('b', item.title), h('div.sc-d', item.detail)));
       }
-      if (page.more) btns.push(makeBtn('Next jobs', () => briefing(opts, state, offset + 3, true, null)));
-      if (offset) btns.push(makeBtn('Previous jobs', () => briefing(opts, state, offset - 3, true, null)));
-      btns.push(makeBtn('Day at a glance', () => briefing(opts, state, 0, false, null)));
+      if (page.more) btns.push(makeBtn('Next jobs', () => briefing(opts, state, offset + 3, true, null, false)));
+      if (offset) btns.push(makeBtn('Previous jobs', () => briefing(opts, state, offset - 3, true, null, false)));
+      if (opts.when !== 'today' || opts.scope !== 'all') {
+        btns.push(makeBtn('Day at a glance', () => briefing(opts, state, 0, false, null, false)));
+      }
     } else {
       for (const group of data.groups) {
         const label = group.id === 'field' ? 'Field' : 'Nursery';
         btns.push(
-          makeBtn(label + ' · ' + group.rows.length, () => briefing({ ...opts, scope: group.id }, state, 0, true, null), {
+          makeBtn(label + ' · ' + group.rows.length, () => briefing({ ...opts, scope: group.id }, state, 0, true, null, false), {
             detail: [...new Set(group.rows.map(t => t.title))].slice(0, 3).join(' · '),
           })
         );
       }
-      if (data.rows.length) btns.push(makeBtn('Read my tasks', () => briefing(opts, state, 0, true, null)));
+      if (data.rows.length) btns.push(makeBtn('Read my tasks', () => briefing(opts, state, 0, true, null, false)));
     }
     btns.push(makeBtn('Open Tasks', () => (fresh(state) ? go(route) : stale(null))));
     nodes.push(h('div.sc-stack', btns));
     pending = null;
-    if (q == null) updateTurn(nodes, { kind: 'day' });
-    else pushTurn(q, nodes, { kind: 'day' });
+    const speech = list && page.items.length ? page.speech : data.summary;
+    const turnOpts = {
+      kind: 'day',
+      speech,
+      spoken: !!spoken,
+      onListen: btn => {
+        if (!fresh(state)) return stale(null);
+        const cur = turns.find(t => t.listenBtn === btn);
+        aloud(speech, { control: btn, token: cur?.id || null, quiet: false });
+      },
+    };
+    if (q == null) updateTurn(nodes, turnOpts);
+    else pushTurn(q, nodes, turnOpts);
     box.blur();
-    play();
   }
 
-  function grow(req, state, id, date, q = null) {
-    if (!fresh(state)) return stale(q);
+  function grow(req, state, id, date, q = null, spoken = false) {
+    if (!fresh(state)) return stale(q, { spoken });
     let data;
     try {
       data = root.LRFScoutGrow.read(req, A, id, date);
     } catch {
-      return sayInfo(q, 'Check the crop plan', 'I could not read the house. Review the planting and try again.');
+      return sayInfo(q, 'Check the crop plan', 'I could not read the house. Review the planting and try again.', [], { spoken });
     }
     growing = true;
     pending = null;
@@ -1257,7 +1703,7 @@
     for (const opt of data.options || []) {
       btns.push(
         makeBtn(opt.label, () =>
-          grow({ ...req, today: !opt.date && req.today, index: opt.index ?? req.index }, state, opt.id, opt.date, null)
+          grow({ ...req, today: !opt.date && req.today, index: opt.index ?? req.index }, state, opt.id, opt.date, null, false)
         )
       );
     }
@@ -1275,14 +1721,71 @@
       }
     }
     if (btns.length) nodes.push(h('div.sc-stack', btns));
-    if (q == null) updateTurn(nodes, { kind: 'grow' });
-    else pushTurn(q, nodes, { kind: 'grow' });
+    const turnOpts = { kind: 'grow', speech: data.lines.join(' '), spoken: !!spoken };
+    if (q == null) updateTurn(nodes, turnOpts);
+    else pushTurn(q, nodes, turnOpts);
     box.blur();
   }
 
-  async function runQuery(raw) {
+  const SPOKEN_YES = /^(?:yes|yeah|yep|yup|save it|save|thats right|that is right|correct|do it|go ahead)$/;
+  const SPOKEN_NO = /^(?:no|nope|nah|cancel|dont save|do not save|leave it|never mind|nevermind)$/;
+  const SPOKEN_UNDO = /^(?:undo|undo that|take that back|put it back)$/;
+  const SPOKEN_PICK_PHRASE = new RegExp(
+    `^(?:(?:hey )?scout[, ]+)?(?:\\d+(?:\\.\\d+)?|${CARDINAL_WORDS_RE})\\s*(?:pounds?|lbs?|bu|bunch(?:es)?|pints?|quarts?|heads?|stems?|clamshells?)\\b.+\\b(?:from|in)\\b`,
+    'i'
+  );
+  const SPOKEN_NOT_PICK = /\b(?:wants?|wanted|needs?|needed|orders?|ordered|chefs?|restaurants?|customers?|dollars?|bucks)\b|\$/i;
+  const REVISE_CARDINAL_RE = new RegExp(
+    `^((?:actually|i meant|make it|change it to|no)[,:]?\\s+)?(${CARDINAL_WORDS_RE})(\\s+(?:pounds?|lbs?|seeds?|grams?|g|bunches|each|heads?|pints?|quarts?))?$`,
+    'i'
+  );
+
+  function noteOnPending(msg, spoken = false) {
+    transient = null;
+    const cur = turns.at(-1);
+    if (cur && cur.kind === 'review') {
+      cur.nodes = cur.nodes.filter(n => n.dataset?.hook !== 'scout-voice-note');
+      const note = h('p.sc-d', { dataset: { hook: 'scout-voice-note' } }, msg);
+      const stackAt = cur.nodes.findIndex(n => n.classList?.contains('sc-stack'));
+      if (stackAt >= 0) cur.nodes.splice(stackAt, 0, note);
+      else cur.nodes.push(note);
+    }
+    render(false);
+    if (spoken && msg) aloud(msg, { quiet: true });
+  }
+
+  function parseDraftFor(text, spoken) {
+    const clean = spoken ? spokenNumbers(text).replace(/[.!]+$/, '').trim() : text;
+    let draft = actions.parse(clean);
+    if (!draft && spoken && SPOKEN_PICK_PHRASE.test(clean) && !SPOKEN_NOT_PICK.test(clean)) {
+      draft = actions.parse('I picked ' + clean.replace(/^(?:hey )?scout[, ]+/i, ''));
+    }
+    return draft;
+  }
+
+  function revisePending(previous, text, spoken) {
+    let clean = spoken ? spokenNumbers(text).replace(/^(?:hey )?scout[, ]+/i, '').replace(/[.!?]+$/, '').trim() : text;
+    if (spoken) {
+      const m = clean.match(REVISE_CARDINAL_RE);
+      if (m) {
+        const val = parseCardinal(m[2]);
+        if (Number.isFinite(val)) clean = (m[1] || '') + val + (m[3] || '');
+      }
+    }
+    const rev = actions.revise(previous.draft, clean, previous.info);
+    if (rev) return rev;
+    if (['bed', 'pick'].includes(previous.info?.slot)) {
+      const eng = A.seenEngine();
+      const spotted = root.LRFRiverWalk.spot(clean, eng, anchor?.plan === A.state.plan ? anchor.id : null);
+      if (spotted?.bed && spotted.only) return { ...previous.draft, bed: spotted.bed.id, pick: null, plant: null };
+    }
+    return null;
+  }
+
+  async function runQuery(raw, opts = {}) {
     const text = String(raw || '').trim();
     if (!text) return;
+    const spoken = !!opts.spoken;
     const previous = pending;
     box.value = '';
     clearSuggestions();
@@ -1290,25 +1793,91 @@
     stopVoice?.();
     stopWork();
     if (!A.state.ready || A.state.unreadable) {
-      return sayInfo(text, 'Open a readable plan first');
+      return sayInfo(text, 'Open a readable plan first', '', [], { spoken });
     }
     const state = stamp();
     const q = actions.norm(text);
+    const qClean = q.replace(/^(?:hey )?scout /, '').replace(/^please /, '').replace(/ please$/, '');
+
+    if (q === 'cancel' && !previous) return close();
+    if (previous && !fresh(previous)) return stale(text, { spoken });
+
+    if (previous && spoken) {
+      if (previous.info.apply) {
+        if (SPOKEN_YES.test(qClean)) {
+          if (previous.voiceAsked && previous.confirmable && VOICE_CONFIRMABLE.has(previous.draft.kind)) {
+            return commit(previous, { spoken: true });
+          }
+          noteOnPending('Press Confirm to save that.', true);
+          return;
+        }
+        if (SPOKEN_NO.test(qClean)) {
+          pending = null;
+          return sayInfo(text, 'Nothing saved', 'Left as it was.', [], {
+            spoken: true,
+            speech: 'Okay, nothing saved.',
+          });
+        }
+        const revised = revisePending(previous, text, true);
+        if (revised) return review(revised, previous, text, { spoken: true });
+        const freshDraft = parseDraftFor(text, true);
+        if (!freshDraft && previous.voiceAsked) {
+          noteOnPending(
+            'I didn’t catch yes or no, so nothing was saved. Press Confirm to save it, or tell me what to change.',
+            true
+          );
+          return;
+        }
+      } else if (previous.info.slot) {
+        if (SPOKEN_NO.test(qClean)) {
+          pending = null;
+          return sayInfo(text, 'Nothing saved', 'Cancelled.', [], { spoken: true, speech: 'Okay, cancelled.' });
+        }
+        const revised = revisePending(previous, text, true);
+        if (revised) return review(revised, previous, text, { spoken: true });
+      }
+    }
+
     if (q === 'cancel') return close();
-    if (previous && !fresh(previous)) return stale(text);
-    if (previous && /^(?:yes|confirm|save|ok|do it)$/.test(q)) return review(previous.draft, previous, null);
+    if (previous && !spoken && /^(?:yes|confirm|save|ok|do it)$/.test(q)) return review(previous.draft, previous, null);
+    if (!previous && spoken && SPOKEN_YES.test(qClean)) {
+      return sayInfo(text, 'Nothing waiting to save', 'Ask a question or tell me a job first.', [], {
+        spoken: true,
+        speech: 'Nothing is waiting to save.',
+      });
+    }
 
     // Local "what's next?" runs ahead of LRFScoutDay, which otherwise matches "whats next".
-    const qClean = q.replace(/^(?:hey )?scout /, '').replace(/^please /, '').replace(/ please$/, '');
     if (!previous && /^(?:whats|what is) next$|^(?:next|upcoming) jobs?$/.test(qClean)) {
-      const nodes = answerLocal('next', subj);
-      return pushTurn(text, nodes, { rests: RESTS.next, kind: 'local' });
+      const ans = answerLocal('next', subj);
+      return pushTurn(text, ans.nodes, { rests: RESTS.next, kind: 'local', speech: ans.speech, spoken });
     }
 
     const insight = root.LRFScoutGrow.request(text);
-    if (insight && !previous) return grow(insight, state, undefined, undefined, text);
+    if (insight && !previous) return grow(insight, state, undefined, undefined, text, spoken);
     const daily = root.LRFScoutDay.request(text);
-    if (daily && !previous) return briefing(daily, state, 0, daily.list, text);
+    if (
+      !previous &&
+      (isNeedsAsk(qClean) || (daily && daily.when === 'today' && daily.scope === 'all' && !daily.list))
+    ) {
+      if (A.stockBlock() && F.riverRoutes().some(r => r.id === 'view:seeds')) {
+        showTransient(infoNodes('Checking seed inventory…'));
+        const ctl = (request = new AbortController());
+        await A.loadInventory();
+        if (ctl.signal.aborted) return;
+        if (!fresh(state)) return stale(text, { spoken });
+        needsCache = null;
+      }
+      const k = needsNow();
+      applyRing(k.hot);
+      return pushTurn(text, renderNeeds(k), {
+        rests: RESTS.needs,
+        kind: 'local',
+        speech: speechForNeeds(k),
+        spoken,
+      });
+    }
+    if (daily && !previous) return briefing(daily, state, 0, daily.list, text, spoken);
 
     const target = root.LRFRiverNav.request(text);
     const routes = F.riverRoutes();
@@ -1324,7 +1893,9 @@
       /^(?:turn|crank|raise|lower|set) (?:the )?(?:house|greenhouse|tunnel|glass house|plug house)\b.*\b(?:up|down|to \d+|\d+ ?(?:degrees?|f))\b/.test(q)
     ) {
       const dest = routeBtn(routes.find(r => r.id === (/water|valve|pump|irrigat|controller/.test(q) ? 'view:water' : 'view:orders')));
-      return sayInfo(text, 'No action taken', 'Use the planner controls for this request.', dest ? [h('div.sc-stack', dest)] : []);
+      return sayInfo(text, 'No action taken', 'Use the planner controls for this request.', dest ? [h('div.sc-stack', dest)] : [], {
+        spoken,
+      });
     }
 
     if (actions.verb(text) === 'menu') {
@@ -1333,32 +1904,36 @@
       return;
     }
 
+    if (spoken && SPOKEN_UNDO.test(qClean)) {
+      return undo(lastStep, { spoken: true, q: text });
+    }
     if (['undo', 'redo'].includes(actions.verb(text))) {
       const undoBtn =
         q.startsWith('undo') && lastStep && A.state.undo.at(-1) === lastStep
           ? h('div.sc-stack', makeBtn('Undo ' + lastStep.label, () => undo(lastStep)))
           : null;
-      return sayInfo(text, 'Recent changes', 'Use the planner’s history for other changes.', undoBtn ? [undoBtn] : []);
+      return sayInfo(text, 'Recent changes', 'Use the planner’s history for other changes.', undoBtn ? [undoBtn] : [], { spoken });
     }
 
     const read = root.LRFRiver.parse(text);
-    let draft = actions.parse(text);
-    if (!draft && previous && !read) draft = actions.revise(previous.draft, text, previous.info);
+    let draft = parseDraftFor(text, spoken);
+    if (!draft && previous && !read) draft = revisePending(previous, text, spoken);
     if (draft?.kind === 'done' || draft?.kind === 'count' || read?.name === 'seed_stock') {
       showTransient(infoNodes('Checking seed inventory…'));
       const ctl = (request = new AbortController());
       await A.loadInventory();
       if (ctl.signal.aborted) return;
-      if (!fresh(state)) return stale(text);
+      if (!fresh(state)) return stale(text, { spoken });
     }
-    if (draft) return review(draft, state, text);
+    if (draft) return review(draft, state, text, { spoken });
     if (read?.name === 'seed_stock') {
       const rows = root.LRFRiver.results(F.river.call(read.name, read.args));
       const nodes = [h('h2.sc-h', 'Seed stock')];
       for (const row of rows) {
         nodes.push(h('div.sc-row-main', h('b', row.name), h('div.sc-d', row.detail)));
       }
-      return pushTurn(text, nodes, { rests: RESTS.seed, kind: 'local' });
+      const speech = rows.map(r => `${r.name}. ${r.detail}.`).join(' ');
+      return pushTurn(text, nodes, { rests: RESTS.seed, kind: 'local', speech, spoken });
     }
 
     // Subject follow-ups and local engine Q&A (Rules 2, 4, 5).
@@ -1367,7 +1942,7 @@
       const curAnchor = anchor?.plan === state.plan ? anchor.id : subj?.b?.id || null;
       const spotted = root.LRFRiverWalk.spot(text, eng, curAnchor);
       if (spotted?.gap) {
-        return sayInfo(text, 'I don’t have that', spotted.message);
+        return sayInfo(text, 'I don’t have that', spotted.message, [], { spoken });
       }
       const matched = spotted?.only
         ? { kind: intent || 'ready', cropHint: '' }
@@ -1382,7 +1957,9 @@
             return sayInfo(
               text,
               `No ${cropHint} in ${bedLabel(eng, spotted.bed)}`,
-              'Nothing by that name is planned in this bed.'
+              'Nothing by that name is planned in this bed.',
+              [],
+              { spoken }
             );
           }
           adoptSubj(subject, true);
@@ -1402,10 +1979,17 @@
             const ctl = (request = new AbortController());
             await A.loadInventory();
             if (ctl.signal.aborted) return;
-            if (!fresh(state)) return stale(text);
+            if (!fresh(state)) return stale(text, { spoken });
           }
-          const nodes = answerLocal(localKind, subject);
-          if (nodes) return pushTurn(text, nodes, { rests: RESTS[localKind] || '', kind: 'local' });
+          const ans = answerLocal(localKind, subject);
+          if (ans) {
+            return pushTurn(text, ans.nodes, {
+              rests: RESTS[localKind] || '',
+              kind: 'local',
+              speech: ans.speech,
+              spoken,
+            });
+          }
         }
       }
     }
@@ -1413,10 +1997,10 @@
     if (routes.some(r => r.id === 'view:map')) {
       const eng = A.seenEngine();
       const bed = root.LRFRiverWalk.resolve(text, eng, anchor?.plan === state.plan ? anchor.id : null, A.state.date);
-      if (bed?.gap) return sayInfo(text, 'I don’t have that', bed.message);
+      if (bed?.gap) return sayInfo(text, 'I don’t have that', bed.message, [], { spoken });
       if (bed?.gardens) {
-        const btns = bed.gardens.map(name => makeBtn(name, () => runQuery(name + ' bed ' + bed.bed)));
-        return sayInfo(text, 'Which garden?', bed.message, [h('div.sc-stack', btns)]);
+        const btns = bed.gardens.map(name => makeBtn(name, () => runQuery(name + ' bed ' + bed.bed, { spoken })));
+        return sayInfo(text, 'Which garden?', bed.message, [h('div.sc-stack', btns)], { spoken });
       }
       if (bed?.id) {
         const bedObj = eng.bedOf(bed.id);
@@ -1437,15 +2021,16 @@
             )
           )
         );
-        return pushTurn(text, nodes, { rests: 'The plan for this bed', kind: 'walk' });
+        const speech = [bed.detail, ...bed.lines].filter(Boolean).join('. ');
+        return pushTurn(text, nodes, { rests: 'The plan for this bed', kind: 'walk', speech, spoken });
       }
     }
 
-    unfamiliar(text, target.query, state, routes);
+    unfamiliar(text, target.query, state, routes, { spoken });
   }
 
   async function submit() {
-    return runQuery(box.value);
+    return runQuery(box.value, { spoken: false });
   }
 
   // ── voice input (unchanged privacy & cancellation rules) ──
@@ -1460,106 +2045,317 @@
     showTransient(infoNodes(title, note, extra));
   }
 
-  function heard(text) {
-    stopWork();
-    transient = null;
-    clearSuggestions();
-    box.value = text;
-    update();
-    render(false);
-    box.focus();
-    if (box.scrollWidth > box.clientWidth) {
-      meanwhile('Check the words, then send', text);
+  function heard(text, cut = false) {
+    const clean = String(text || '').trim();
+    if (!clean) return;
+    if (clean.length > box.maxLength) return meanwhile('Try a shorter request');
+    if (cut) {
+      stopWork();
+      transient = null;
+      clearSuggestions();
+      box.value = clean;
+      update();
+      render(false);
+      box.focus();
+      if (box.scrollWidth > box.clientWidth) {
+        meanwhile('Check the words, then send', clean);
+      }
+      return;
     }
+    runQuery(clean, { spoken: true });
   }
 
   const SPOKEN = 'lrf-scout-clips';
   let agreed = false;
   let writing = null;
 
-  function speakAway(note) {
-    if (!service() || !root.LRFRiverWalk.canRecord()) return meanwhile('On-device speech unavailable', note);
+  const canSend = () => !!voice() && (root.LRFScoutVoice.canHear() || root.LRFRiverWalk.canRecord());
+  const SENDS = 'This device can’t write down speech by itself. A recording of what you say goes to your farm’s own cloud account to be written down, and isn’t kept. Scout asks this once.';
+  function hasAgreed() {
     try {
       agreed = agreed || root.localStorage.getItem(SPOKEN) === 'yes';
     } catch {}
-    if (agreed) return record();
+    return agreed;
+  }
+  function agree() {
+    agreed = true;
+    try {
+      root.localStorage.setItem(SPOKEN, 'yes');
+    } catch {}
+  }
+
+  function speakAway(note, followUp = false) {
+    if (!canSend()) {
+      if (!followUp) meanwhile('On-device speech unavailable', note);
+      return;
+    }
+    if (hasAgreed()) return record(followUp);
+    if (followUp) return;
     const agreeBtn = makeBtn('Use the microphone', () => {
-      agreed = true;
-      try {
-        root.localStorage.setItem(SPOKEN, 'yes');
-      } catch {}
-      record();
+      root.LRFScoutDay.prepare();
+      agree();
+      record(false);
     });
-    meanwhile(
-      'Speak to Scout on this device?',
-      'This device can’t write down speech by itself. A recording of what you say goes to your farm’s own cloud account to be written down, and isn’t kept. Scout asks this once.',
-      [h('div.sc-stack', agreeBtn)]
-    );
+    meanwhile('Speak to Scout on this device?', SENDS, [h('div.sc-stack', agreeBtn)]);
+  }
+
+  // ── her voice and his answer, for a run of questions (js/scoutguide.js): the same voice, microphone and consent, none of this card ──
+  const Speech = () => root.SpeechRecognition || root.webkitSpeechRecognition;
+
+  /** How an answer can be heard here: 'ready', 'ask' (his word is owed first: SENDS), or 'no'. Speech that Chrome can add is asked for. */
+  async function hearing() {
+    const ready = await root.LRFRiverWalk.state(Speech());
+    if (ready === 'available') return 'ready';
+    if (ready === 'downloadable' || ready === 'downloading') {
+      root.LRFRiverWalk.install(Speech());   // a minute or so: he presses until then
+      return 'no';
+    }
+    return !canSend() ? 'no' : hasAgreed() ? 'ready' : 'ask';
+  }
+
+  /**
+   * Listen for one answer. Exactly one of these is called, once, and none after the returned function has stopped it:
+   *   words(text)   what he said, whole
+   *   nothing()     he said nothing, or half a sentence
+   *   off(reason)   nothing can be heard: no microphone, no signal, or the day's limit
+   * `soon(text)` is what has been said so far, and `began()` that the microphone is on.
+   */
+  function ear({ began, soon, words, nothing, off }) {
+    const ctl = new AbortController();
+    let over = false;
+    let live = null;
+    const tell = fn => (...args) => {
+      if (over) return;
+      over = true;
+      fn(...args);
+    };
+    const said = tell(words), silent = tell(nothing), fail = tell(off);
+    const whole = (text, cut) => (cut || !String(text || '').trim() ? silent() : said(String(text).trim()));
+    const written = async (clip, cut) => {
+      if (over) return;
+      const s = voice();
+      if (!s) return fail('');
+      if (!clip.size) return silent();
+      const timer = setTimeout(() => ctl.abort(), 20000);
+      try {
+        const res = await postClip(s, clip, ctl.signal);
+        if (res.status === 429) return fail('That’s all I can hear today.');
+        if (res.status === 413 || res.status === 422) return silent();
+        if (!res.ok) return fail('');
+        whole((await res.json()).text, cut);
+      } catch (_) {
+        fail('');
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+    const isOn = () => over || began();
+    (async () => {
+      const ready = await root.LRFRiverWalk.state(Speech());
+      if (over) return;
+      if (ready === 'available') {
+        live = root.LRFRiverWalk.listen(
+          Speech(),
+          text => whole(text),
+          reason => {
+            if (reason === 'Listening stopped.') said('stop');   // the one word it keeps for itself
+            else if (reason !== undefined) silent();
+          },
+          { followUp: true }
+        );
+        return isOn();
+      }
+      if (!canSend() || !hasAgreed()) return fail('');
+      if (root.LRFScoutVoice.canHear()) {
+        live = root.LRFScoutVoice.hear(voice(), {
+          patience: 6000,
+          began: isOn,
+          words: text => over || soon(text),
+          ended: (reason, more) => {
+            if (more) return;
+            if (reason) fail(reason);
+            else silent();
+          },
+          heard: whole,
+          clip: written,
+        });
+        return;
+      }
+      live = root.LRFRiverWalk.record(
+        isOn,
+        written,
+        reason => {
+          if (reason) fail(reason);
+          else if (reason === '') silent();
+        },
+        { followUp: true }
+      );
+    })().catch(() => fail(''));
+    return () => {
+      if (over) return;
+      over = true;
+      ctl.abort();
+      live?.();
+    };
   }
 
   const comeBack = () => meanwhile('Speech is ready', 'Press the microphone to speak.');
 
-  function record() {
-    if (document.hidden) return comeBack();
-    meanwhile('Starting the microphone…');
+  function record(followUp = false) {
+    if (document.hidden) return followUp ? undefined : comeBack();
+    if (!followUp) meanwhile('Starting the microphone…');
     micOn(true);
+    if (root.LRFScoutVoice.canHear()) return hearLive(followUp);
     stopVoice = root.LRFRiverWalk.record(
-      () => meanwhile('Listening…', 'Press the square when you have finished. Up to 20 seconds.'),
-      writeDown,
+      () => {
+        if (!followUp) meanwhile('Listening…', 'Stop talking when done, or press the square. Up to 20 seconds.');
+      },
+      (clip, cut) => writeDown(clip, followUp, cut),
       reason => {
         stopVoice = null;
         micOn(false);
         if (reason) meanwhile('Microphone off', reason);
-        else resetBody();
-      }
+        else if (!followUp) resetBody();
+      },
+      { followUp }
     );
   }
 
-  async function writeDown(clip) {
-    const s = service();
-    if (bar.hidden) return;
-    if (!s) return meanwhile('Speech unavailable', 'Type your request here.');
-    if (!clip.size) return meanwhile('No words heard', 'Press the microphone to try again, or type your request.');
-    meanwhile('Writing it down…');
-    const ctl = (request = writing = new AbortController());
-    const timer = setTimeout(() => ctl.abort(), 45000);
-    try {
-      const res = await fetch(s.base + '/listen', {
-        method: 'POST',
-        signal: ctl.signal,
-        redirect: 'error',
-        credentials: 'omit',
-        cache: 'no-store',
-        referrerPolicy: 'no-referrer',
-        headers: { Authorization: 'Bearer ' + s.key, 'Content-Type': clip.type },
-        body: clip,
-      });
-      const data = await res.json();
-      if (request !== ctl) return;
-      if (ctl.signal.aborted) throw Error();
-      if (res.status === 429) return meanwhile('Daily AI limit reached', 'Type your request here.');
-      if (res.status === 413 || res.status === 422) return meanwhile('Try a shorter request');
-      if (!res.ok || typeof data.text !== 'string') throw Error();
-      if (!data.text) return meanwhile('No words heard', 'Press the microphone to try again, or type your request.');
-      heard(data.text);
-    } catch (_) {
-      if (request === ctl && !bar.hidden) {
-        meanwhile('Speech unavailable', 'Type your request here, or try again in a moment.');
-      }
-    } finally {
-      clearTimeout(timer);
+  // The live line: the words come when he has stopped talking. After her own question the review stays on the screen, and silence ends it.
+  function hearLive(followUp) {
+    let on = true;
+    const over = () => {
+      if (stopVoice === stop) stopVoice = null;
+    };
+    const live = root.LRFScoutVoice.hear(voice(), {
+      patience: followUp ? 6000 : 0,
+      began: () => {
+        if (!followUp) meanwhile('Listening…', 'Stop talking when done, or press the square. Up to 20 seconds.');
+      },
+      words: text => {
+        if (on && !followUp && text) meanwhile('Listening…', text);
+      },
+      ended: (reason, more) => {
+        on = false;
+        micOn(false);
+        if (!more) over();
+        if (followUp) return;
+        if (reason) meanwhile('Microphone off', reason);
+        else if (more) meanwhile('Writing it down…');
+        else resetBody();
+      },
+      heard: (text, cut) => {
+        over();
+        heard(text, cut);
+      },
+      clip: (blob, cut) => {
+        over();
+        writeDown(blob, followUp, cut);
+      },
+    });
+    const stop = reason => {
+      const waiting = !on && stopVoice === stop;
+      live(reason);
+      over();
+      if (!waiting) return;
+      transient = null;                                // "Writing it down…", for words that are no longer wanted
+      render(false);
+    };
+    stop.finish = live.finish;
+    stopVoice = stop;
+  }
+
+  function failFollowUp() {
+    if (pending?.info?.apply) {
+      noteOnPending('I couldn’t hear that, so nothing was saved. Press Confirm to save it.', true);
+    } else if (pending?.info?.slot) {
+      noteOnPending('I couldn’t hear that. Press the microphone to try again, or type your answer.', true);
+    } else {
+      meanwhile('Speech unavailable', 'Type your request here, or try again in a moment.');
     }
   }
 
-  async function listen() {
+  // He types instead: the words still being written down are dropped, so that an earlier "yes" can't save over his correction.
+  function dropWords() {
+    if (!writing) return;
+    const ctl = writing;
+    if (request === ctl) request = null;
+    writing = null;
+    ctl.abort();
+    transient = null;
+    render(false);
+  }
+
+  const postClip = (s, clip, signal) =>
+    fetch(s.base + '/listen', {
+      method: 'POST',
+      signal,
+      redirect: 'error',
+      credentials: 'omit',
+      cache: 'no-store',
+      referrerPolicy: 'no-referrer',
+      headers: { Authorization: 'Bearer ' + s.key, 'Content-Type': clip.type },
+      body: clip,
+    });
+
+  async function writeDown(clip, followUp = false, cut = false) {
+    const s = voice();
+    if (bar.hidden) return;
+    if (!s) {
+      return followUp ? failFollowUp() : meanwhile('Speech unavailable', 'Type your request here.');
+    }
+    if (!clip.size) {
+      return followUp ? undefined : meanwhile('No words heard', 'Press the microphone to try again, or type your request.');
+    }
+    if (!followUp) meanwhile('Writing it down…');
+    const ctl = (request = writing = new AbortController());
+    const timer = setTimeout(() => ctl.abort(), 45000);
+    try {
+      const res = await postClip(s, clip, ctl.signal);
+      if (request !== ctl) return;
+      if (ctl.signal.aborted) throw Error();
+      if (res.status === 429) {
+        return followUp ? failFollowUp() : meanwhile('Daily AI limit reached', 'Type your request here.');
+      }
+      if (res.status === 413 || res.status === 422) {
+        return followUp ? failFollowUp() : meanwhile('Try a shorter request');
+      }
+      if (!res.ok) throw Error();
+      const data = await res.json();
+      if (request !== ctl) return;
+      if (ctl.signal.aborted || typeof data.text !== 'string') throw Error();
+      if (!data.text) {
+        return followUp ? undefined : meanwhile('No words heard', 'Press the microphone to try again, or type your request.');
+      }
+      heard(data.text, cut);
+    } catch (_) {
+      if (request === ctl && !bar.hidden) {
+        if (followUp) failFollowUp();
+        else meanwhile('Speech unavailable', 'Type your request here, or try again in a moment.');
+      }
+    } finally {
+      clearTimeout(timer);
+      if (writing === ctl) writing = null;
+      if (request === ctl) request = null;
+    }
+  }
+
+  async function listen(opts = {}) {
+    const followUp = !!(opts && opts.followUp);
+    if (!followUp) root.LRFScoutDay.prepare();
+    root.LRFScoutDay.stop();
     if (stopVoice) return (stopVoice.finish || stopVoice)();
     if (request && request === writing) return;
-    const Recognition = root.SpeechRecognition || root.webkitSpeechRecognition;
-    stopWork();
+    const Recognition = Speech();
+    if (!followUp) {
+      stopWork();
+      if (voice()) root.LRFScoutVoice.warm(voice());
+    }
     const ctl = (request = new AbortController());
     const ready = await root.LRFRiverWalk.state(Recognition);
     if (ctl.signal.aborted) return;
     if (ready === 'downloadable' || ready === 'downloading') {
+      if (followUp) return;
       meanwhile(
         'Getting speech ready…',
         'First time on this computer only. Chrome is adding English speech, so Scout can listen without sending anything.'
@@ -1570,20 +2366,22 @@
       if (ok && document.hidden) return comeBack();
       return ok ? listen() : speakAway('Chrome could not add English speech. Type your request here, or use your computer’s own dictation.');
     }
-    if (ready !== 'available') return speakAway('Type your request here, or use your device’s own dictation.');
+    if (ready !== 'available') {
+      return speakAway('Type your request here, or use your device’s own dictation.', followUp);
+    }
     micOn(true);
     stopVoice = root.LRFRiverWalk.listen(
       Recognition,
       text => {
-        stopVoice();
-        if (text.length > box.maxLength) return meanwhile('Try a shorter request');
+        stopVoice?.();
         heard(text);
       },
       reason => {
         stopVoice = null;
         micOn(false);
-        if (reason) meanwhile('Microphone off', reason);
-      }
+        if (reason && !(pending && reason === 'Listening stopped.')) meanwhile('Microphone off', reason);
+      },
+      { followUp }
     );
   }
 
@@ -1602,15 +2400,17 @@
     }
     get('mark').onclick = () => (bar.hidden ? open(false) : close(true));
     get('voice').onclick = () => {
+      root.LRFScoutDay.prepare();
       open(false);
       listen();
     };
-    get('mic').onclick = listen;
+    get('mic').onclick = () => listen();
     get('close').onclick = () => close(true);
     subjClear.onclick = () => {
       subj = null;
       intent = null;
       anchor = null;
+      root.LRFScoutDay.stop();
       if (A.state.sel) {
         selecting = true;
         try {
@@ -1621,8 +2421,17 @@
       }
       render(false);
     };
+    box.onkeydown = e => {
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key.length === 1 || e.key === 'Backspace' || e.key === 'Delete')) {
+        root.LRFScoutDay.stop();
+        stopVoice?.();
+        dropWords();
+      }
+    };
     box.oninput = () => {
+      root.LRFScoutDay.stop();
       stopVoice?.();
+      dropWords();
       suggest();
     };
     get('bar').onsubmit = event => {
@@ -1644,16 +2453,19 @@
       },
       true
     );
+    const stopAll = () => {
+      stopVoice?.();
+      root.LRFScoutDay.stop();
+    };
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) {
-        stopVoice?.();
-        root.LRFScoutDay.stop();
-      }
+      if (document.hidden) stopAll();
     });
+    root.addEventListener('pagehide', stopAll);
     A.on('sel', () => {
       if (bar.hidden || selecting) return;
       const next = seen();
       if (!sameSubj(next, subj)) {
+        stopAll();
         subj = next;
         anchor = subj?.b ? { plan: A.state.plan, id: subj.b.id } : null;
         turns = [];
@@ -1668,7 +2480,8 @@
       }
     });
     A.on('plan', () => {
-      root.LRFScoutDay.stop();
+      stopAll();
+      needsCache = null;
       const nextKey = planIdentity();
       const nextChangeAt = A.lastChange()?.at || 0;
       const changedHands =
@@ -1678,7 +2491,10 @@
       lastPlan = A.state.plan;
       lastChangeAt = nextChangeAt;
       sessionPlanKey = nextKey;
-      if (bar.hidden) return;
+      if (bar.hidden) {
+        scheduleRing();
+        return;
+      }
       if (changedHands) {
         turns = [];
         transient = null;
@@ -1703,7 +2519,7 @@
       render(false);
     });
     A.on('date', () => {
-      root.LRFScoutDay.stop();
+      stopAll();
       if (bar.hidden) return;
       if (growing) {
         growing = false;
@@ -1717,7 +2533,12 @@
     });
     root.addEventListener('resize', place);
     root.visualViewport?.addEventListener('resize', place);
+    scheduleRing();
   }
 
-  root.LRFRiverBar = { init };
+  root.LRFRiverBar = {
+    init, open: () => open(false), close, hearing, agree, ear,
+    say: (text, onDone) => aloud(text, { quiet: true, onDone }),
+    warm: () => voice() && root.LRFScoutVoice.warm(voice()),
+  };
 })(window);

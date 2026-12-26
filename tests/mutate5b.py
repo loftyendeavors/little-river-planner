@@ -48,7 +48,7 @@ NODE = [
  ("a completed move disappears when hardening is disabled", "js/week.js", "engine.hardenPlanned(r) || engine.hardenStart(r)", "engine.hardenPlanned(r)"),
  ("outdoor starts still get hardening jobs", "js/engine.js", "if (!canHarden(r) || raisedOutside(r))", "if (!canHarden(r))"),
  ("outdoor starts take heated bench space", "js/engine.js", "const outdoor = raisedOutside(it.r);", "const outdoor = false;"),
- ("indoor and outdoor starts share a tray", "js/engine.js", "...outer.slice(1)]);", "outer[1]]);"),
+ ("indoor and outdoor starts share a tray", "js/engine.js", "...outer.slice(1).filter(x => !(Array.isArray(x) && x[0] === APART))]);", "outer[1]]);"),
  ("the crop always hardens for the farm default", "js/engine.js", "const days = nsHarden(r.c);", "const days = nsHarden();"),
  ("zero hardening days on the crop fall back to the farm", "js/engine.js", "hardenOverride(c) ??", "hardenOverride(c) ||"),
  ("tower seedlings harden off", "js/engine.js", "          const hs = hardenStart(it.r);", "          const hs = hardenStart(it.r) || addDays(it.r.field, -7);"),
@@ -92,11 +92,11 @@ NODE = [
  ("part of a tray on the shelf is taken", "js/nursery.js", "(!bags && !Number.isInteger(n)))) throw", "false)) throw"),
  ("benches changed here are lost to an older backup", "js/planio.js", "if (prev.nursery && prev.nursery.lrfEdited === true) { plan.nursery = prev.nursery; notes.push('your benches'); }", ""),
  ("every plan's benches are carried, touched or not", "js/planio.js", "if (prev.nursery && prev.nursery.lrfEdited === true) {", "if (prev.nursery) {"),
- ("the shelf is lost to an older backup", "js/planio.js", "for (const key of ['crates', 'trayStart', 'trays', 'groups', 'supplies']) if (mine[key]) keep[key] = mine[key];", "for (const key of ['crates', 'trayStart', 'trays', 'groups']) if (mine[key]) keep[key] = mine[key];"),
+ ("the shelf is lost to an older backup", "js/planio.js", "for (const key of ['crates', 'trayStart', 'trays', 'groups', 'supplies', 'houses']) if (mine[key]) keep[key] = mine[key];", "for (const key of ['crates', 'trayStart', 'trays', 'groups', 'houses']) if (mine[key]) keep[key] = mine[key];"),
  ("a weighed lot turned into seeds keeps its grams", "js/seedlib.js", "    if (to.quantity !== undefined) after.quantity = amountOf(to.quantity, after.unit, 'Quantity');\n", ""),
  ("seeds per gram reads a pound as a gram", "js/seedlib.js", "v.seedsPerLb > 0 ? v.seedsPerLb / LB_G : null);", "v.seedsPerLb > 0 ? v.seedsPerLb : null);"),
  ("the heated room moved by itself", "js/engine.js", "const benchEstimate = sp => Math.floor(nonNegative(sp.w) * nonNegative(sp.l) * benchPacking() / TRAY_FT2);", "const benchEstimate = sp => Math.ceil(nonNegative(sp.w) * nonNegative(sp.l) * benchPacking() / TRAY_FT2);"),
- ("plug tray sharing splits varieties by per-variety germ, buffer or spc", "js/engine.js", ": [inner[0], ...inner.slice(2, 14)], outer[1]]);", ": inner.filter((_, i) => i !== 1), outer[1]]);"),
+ ("plug tray sharing splits varieties by per-variety germ, buffer or spc", "js/engine.js", ": [inner[0], ...inner.slice(2, 14)], ", ": inner.filter((_, i) => i !== 1), "),
  ("equal three- and six-way bed splits miss the rounding tolerance", "js/engine.js", "rows * Math.floor((physicalLength * 12 + 1e-8) / inRow);", "rows * Math.floor(physicalLength * 12 / inRow);"),
  ("shared rockwool bench load stays fractional instead of matching traysOn", "js/engine.js", "if (!(lot.n > 0) || Math.abs(whole - lot.n) <= 1e-9) continue;", "continue;"),
  ("reused plug trays stay busy until field day instead of pot-up day", "js/nursery.js", "const trayTo = potUp && potUp < it.to ? potUp : it.to;", "const trayTo = it.to;"),
@@ -119,7 +119,7 @@ NODE = [
  ("#780: raised-outside partial plug tray leaks scaled space onto heated benches", "js/engine.js", "if (entry.outdoor) {\n            outdoors[kind] += addEq;\n            outdoorLoad += addEq;\n          } else if (entry.harden) {", "if (false) {\n            outdoors[kind] += addEq;\n            outdoorLoad += addEq;\n          } else if (entry.harden) {"),
  ("#781: potUpDate ignores deliberate potting delay", "js/engine.js", "return planned ? (potUpDelay(r.planting, planned) || planned) : null;", "return planned;"),
  ("#781: potUpDate lets deliberate delay beat recorded potting date", "js/engine.js", "      if (actual) return s2d(actual);\n      return planned ? (potUpDelay(r.planting, planned) || planned) : null;", "      const delayed = planned ? potUpDelay(r.planting, planned) : null;\n      if (delayed) return delayed;\n      return actual ? s2d(actual) : planned;"),
- ("#781: potUpDate keeps a stale potting delay after the planting moves", "js/engine.js", "if (!isIsoDay(put.from) || !isIsoDay(put.to) || put.own !== d2s(planned)) return null;", "if (!isIsoDay(put.from) || !isIsoDay(put.to)) return null;"),
+ ("#781: potUpDate keeps a stale potting delay after the planting moves", "js/engine.js", "return put.own === d2s(planned) || ", "return true || "),
  ("#781: a delayed or late potting splits the shared sowing", "js/engine.js", "potUpDate: dayText(potUpPlanned(r)), hardenDate", "potUpDate: dayText(potUpDate(r)), hardenDate"),
  ("#781: propOf counts failed batchmates in shared pot carriers", "js/engine.js", "          if (selfActive && active > 0) batchCells = active;", "          if (false) batchCells = active;"),
  ("#781: carrierLots drops a potting recorded on the day of failure", "js/nursery.js", "if (!from || (from >= it.to && !recorded)) continue;", "if (!from || from >= it.to) continue;"),
@@ -127,20 +127,22 @@ NODE = [
 ]
 PAGE = [
  ("a change to the benches says nothing of the room", "js/bench.js", "UI.toast(room ? `${label} · ${room}` : label, { label: 'Undo', run: App.undo });", "UI.toast(label, { label: 'Undo', run: App.undo });"),
- ("only the heated benches are drawn", "js/bench.js", "const charts = fig.weeks.length ? fig.shown.map(kind =>", "const charts = fig.weeks.length ? fig.shown.slice(0, 1).map(kind =>"),
+ ("only the heated benches are drawn", "js/bench.js", "h('div.bn-kinds', fig.shown.map(kind =>", "h('div.bn-kinds', fig.shown.slice(0, 1).map(kind =>"),
  # Not a fault any more: "the Week view does not redraw the benches" (the page not listening for a change to the nursery). A change to the
  # benches is a step of the plan, and the Tasks page redraws on every step of the plan, so taking that listener out changes nothing there.
  ("the Seeds list is built whole on every change", "js/seeds.js", "      if (was && was.sig === sig && same(was)) { drawn.kept++; return was.nodes; }", ""),
  ("a row of the Seeds list is kept though its variety changed", "js/seeds.js", "was => was.v === v, () => rowOf(v, flat), { v });", "() => true, () => rowOf(v, flat), { v });"),
  ("supplies ignore the shelf on the page", "js/bench.js", "sup = N.supplies(eng, App.planYear(), (App.state.plan.lrfNext || {}).supplies || null, fig);", "sup = N.supplies(eng, App.planYear(), null, fig);"),
- ('how a tray is sown is not kept on the crop', 'js/app.js', '    after.liveSow = live;   // once he has touched it', "    if (live.how === 'cells') after.liveSow = live; else delete after.liveSow;   // once he has touched it"),
+ ('how a tray is sown is not kept on the crop', 'js/appwork.js', '    after.liveSow = live;   // once he has touched it', "    if (live.how === 'cells') after.liveSow = live; else delete after.liveSow;   // once he has touched it"),
  ("the bench outside is never said to be full", "js/bench.js", "else if (t.cap - t.used < 0.05) { state = 'full';", "else if (false) { state = 'full';"),
- ("a bench edit is not marked as made here", "js/app.js", "const after = { ...changed, lrfEdited: true };", "const after = { ...changed };"),
+ ("a bench edit is not marked as made here", "js/appwork.js", "const after = { ...changed, lrfEdited: true };", "const after = { ...changed };"),
  ("the Week view words a tray in cells by weight", "js/sowview.js", "how.how === 'cells' ? ` · ${num(how.cells)} cells, ${num(how.perCell, 1)} seed${how.perCell === 1 ? '' : 's'} a cell` : ", "false ? '' : "),
  ('adding a crop to the grown-on list says nothing of what it does', 'js/bench.js', "const room = [roomText(done), say ? say() : ''].filter(Boolean).join(' · ');", 'const room = roomText(done);'),
  ('tower crops are offered for the grown-on list', 'js/bench.js', "if (it.kind === 'prop' && !it.r.tw) raised.set(it.p.cropId, cropName(it.p.cropId));", "if (it.kind === 'prop') raised.set(it.p.cropId, cropName(it.p.cropId));"),
- ('a tray crop opens as an open tray on the page', 'js/app.js', '    live.how = state.engine.liveSow(state.engine.crop(cropId)).how;   // the way it is counted now, said or not', "    live.how = live.how || 'open';"),
+ ('a tray crop opens as an open tray on the page', 'js/appwork.js', '    live.how = state.engine.liveSow(state.engine.crop(cropId)).how;   // the way it is counted now, said or not', "    live.how = live.how || 'open';"),
  ("#780: dayFigure drops the details button when surviving bench load rounds below 0.5", "js/bench.js", "const said = hasItems ? h('button.link',", "const said = used ? h('button.link',"),
+ ("#1345: start-up never gives today to the engine", "js/app.js", "E.setToday(todayText());", ""),
+ ("#1345: turning the day with the page open leaves the engine on yesterday", "js/app.js", "if (!E.setToday(todayText())) return false;", "if (true) return false;"),
 ]
 if mode == "list": print(json.dumps({"node": len(NODE), "page": len(PAGE)})); sys.exit(0)
 faults = NODE if mode == "node" else PAGE

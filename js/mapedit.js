@@ -1805,7 +1805,7 @@
       h('div.le-tools',
         h('button.le-tool', { type: 'button', id: 'leNew', 'aria-pressed': String(S.tool === 'block'), onclick: () => setTool('block') }, h('b', 'New garden…'), h('small', 'Drag a block on the map; beds fill it')),
         h('button.le-tool', { type: 'button', id: 'leTape', 'aria-pressed': String(S.tool === 'tape'), onclick: () => setTool('tape') }, h('b', 'Measure…'), h('small', `A distance on the ${ph()}, and its scale`))),
-      topsPart(),
+      topsPart() || '',   // null with no soil bed, which a plain append writes out as a word
       h('p.lib-meta', 'Gardens'), list,
       h('p.lib-hint', 'Click a garden to pick all of it. Shift-click adds another.'));
     // what is picked is kept in sight in the list, as it is on the map
@@ -1892,10 +1892,10 @@
     App.on('view', () => { if (S.on && App.state.view !== 'map') close(); });
     App.on('sel', () => { if (S.on && App.state.sel) close(); });
     App.on('armed', () => { if (S.on && App.state.armed) close(); });
-    // The header's count to place opens a list in a side panel, and so does the ground's row of Loose ends; while the layout is edited
-    // those panels are the layout's own. So a press on either button leaves the layout first: what it opens is then there to see. (In the
+    // Two rows of Loose ends open a list in a side panel (the ground's, and the plantings with no bed); while the layout is edited those
+    // panels are the layout's own. So a press on its button leaves the layout first: what it opens is then there to see. (In the
     // capture phase, to run ahead of the button's own listener, wherever in it the press lands.)
-    for (const id of ['waitBadge', 'settleBadge']) { const count = $(id); if (count) count.addEventListener('click', () => { if (S.on) close(); }, true); }
+    $('settleBadge').addEventListener('click', () => { if (S.on) close(); }, true);
   }
   init();
 

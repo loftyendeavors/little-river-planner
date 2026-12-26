@@ -23,12 +23,48 @@ export function monday(day) {
   check(typeof day === 'string' && Number.isFinite(+date) && date.toISOString().slice(0, 10) === day, 'Choose a valid date.');
   return new Date(+date - (date.getUTCDay() + 6) % 7 * dayMs).toISOString().slice(0, 10);
 }
+const weekday = date => (new Date(date).getUTCDay() + 6) % 7 + 1; // Monday is 1
+const newYork = new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York',hourCycle:'h23',
+  year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
+const ahead = t => Date.parse(newYork.format(t).replace(' ','T')+'Z') - t;
+// The instant the New York clock reads this. A repeated hour means the first one; a skipped one, just after the jump.
+function instant(date, time) {
+  const wall = Date.parse(date+'T'+time+'Z');
+  const tries = [-dayMs,dayMs].map(d => wall - ahead(wall + d));
+  const exact = tries.filter(t => t + ahead(t) === wall);
+  return exact.length ? Math.min(...exact) : Math.max(...tries);
+}
+// Ordering closes at the cut-off, or sooner when the day's last delivery time has started.
+function closes(rule, date) {
+  const before = new Date(Date.parse(date) - rule.before * dayMs).toISOString().slice(0,10);
+  return Math.min(instant(before,rule.by), instant(date,rule.times[rule.times.length-1].from));
+}
+const clock = t => typeof t === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(t);
+// The grower's delivery days, times and cut-off. null goes back to any of the next 14 days.
+export function saveDelivery(book, input) {
+  check(input.revision === book.revision, 'Orders changed. Refresh before saving delivery times.', 409);
+  if (input.delivery === null) {
+    delete book.delivery;
+    return;
+  }
+  const { days, times, by, before } = input.delivery || {};
+  check(Array.isArray(days) && days.length && days.every(d => Number.isInteger(d) && d >= 1 && d <= 7) &&
+    new Set(days).size === days.length, 'Choose each delivery day once.');
+  check(Array.isArray(times) && times.length && times.length <= 12 &&
+    times.every(t => clock(t?.from) && clock(t.to) && t.from < t.to) &&
+    new Set(times.map(t => t.from+t.to)).size === times.length,
+    'List 1 to 12 delivery times, each once, each ending after it starts.');
+  check(clock(by) && Number.isInteger(before) && before >= 0 && before <= 7,
+    'Choose an order-by time, 0 to 7 days before delivery.');
+  book.delivery = { days:[...days].sort(), by, before,
+    times:times.map(({from,to}) => ({from,to})).sort((a,b) => (a.from+a.to).localeCompare(b.from+b.to)) };
+}
 const seasonOf = sheet => sheet.mondays[Math.floor(sheet.mondays.length/2)].slice(0,4);
 const slot = (line, week) => [line.row, line.unit, week].join('|');
 const used = (order, line) => order.state === 'declined' ? 0 : line.final ?? line.approved ?? line.requested;
-function claimed(book, buyer, line, week) {
+function claimed(book, buyer, line, week, variant = null) {
   return book.orders.filter(o => o.buyer === buyer && o.week === week)
-    .reduce((sum, o) => sum + o.lines.reduce((n, l) => n + (l.row === line.row && l.unit === line.unit ? used(o,l) : 0), 0), 0);
+    .reduce((sum, o) => sum + o.lines.reduce((n, l) => n + (l.row === line.row && l.unit === line.unit && (variant === null || l.variant === variant) ? used(o,l) : 0), 0), 0);
 }
 export function offers(book, sheet, week) {
   if (sheet.planning) return [];
@@ -42,56 +78,86 @@ export function offers(book, sheet, week) {
     const row = c.id, kind = c.unit ? c.kind || 'veg' : 'micro';
     const remaining = Math.max(0, cap - claimed(book, sheet.restaurant.id, { row, unit }, week));
     const min = Math.ceil((c.min || 1) * 1000);
-    const varieties = (c.varieties || []).filter(v => v.weeks.includes(i)).map(v => ({ id:v.id, name:v.name, photo:v.photo }));
+    const varieties = (c.varieties || []).filter(v => v.weeks.includes(i)).flatMap(v => {
+      const hasPrice = v.price != null;
+      const vCents = hasPrice ? Math.round(v.price * 100) : cents;
+      if (hasPrice && (!Number.isSafeInteger(vCents) || vCents <= 0 || vCents > 10000000 || Math.abs(vCents - v.price * 100) > 1e-6)) return [];
+      const hasWeekly = v.weekly != null;
+      if (hasWeekly && (!Array.isArray(v.weekly) || v.weekly.length !== sheet.mondays.length || !Number.isFinite(v.weekly[i]) || v.weekly[i] < 0)) return [];
+      const vCap = hasWeekly ? Math.min(cap, Math.floor(v.weekly[i] * 1000)) : cap;
+      const vRemaining = hasWeekly ? Math.min(remaining, Math.max(0, vCap - claimed(book, sheet.restaurant.id, { row, unit }, week, v.id))) : remaining;
+      const vMin = hasWeekly && vCap > 0 ? Math.min(min, vCap) : min;
+      return [{ id:v.id, name:v.name, photo:v.photo, min:vMin, cents:vCents, cap:vCap, remaining:vRemaining }];
+    });
     return [{ row, name:c.name, photo:c.photo, unit, kind, min, cents, cap, remaining, varieties }];
   });
 }
 // This is the only projection returned across the restaurant link.
-export function kitchen(book, sheet, today) {
-  const dates = Array.from({length:14}, (_,i) => new Date(Date.parse(today) + dayMs*i).toISOString().slice(0,10));
+export function kitchen(book, sheet, today, now) {
+  const rule = book.delivery;
+  const dates = Array.from({length:14}, (_,i) => new Date(Date.parse(today) + dayMs*i).toISOString().slice(0,10))
+    .filter(d => !rule || rule.days.includes(weekday(d)) && now < closes(rule,d));
   const weeks = [...new Set(dates.map(monday))].map(week => ({ week, items:offers(book,sheet,week) }));
   const orders = book.orders.filter(o => o.buyer === sheet.restaurant.id && o.season === seasonOf(sheet))
-    .map(o => ({ id:o.id, day:o.day, state:o.state, note:o.note, dispatchedAt:o.dispatchedAt,
+    .map(o => ({ id:o.id, day:o.day, ...(o.time && {time:o.time}), state:o.state, note:o.note, dispatchedAt:o.dispatchedAt,
       lines:o.lines.map(({ name, unit, variety, requested, approved, final, cents, reservationReason, declineReason }) =>
         ({ name, unit, variety, requested, approved, final, cents, reservationReason, declineReason })) }));
-  return { restaurant:sheet.restaurant.name, dates, weeks, orders };
+  return { restaurant:sheet.restaurant.name, dates, weeks, orders,
+    ...(rule && { times:rule.times, cutoffs:Object.fromEntries(dates.map(d => [d,closes(rule,d)])) }) };
 }
 export function submit(book, sheet, input, today, now) {
   check(!sheet.planning, 'This link is in season planning. Ordering is paused.', 409);
-  const { id, day, items, note = '' } = input;
+  const { id, day, time, items, note = '' } = input;
   check(typeof id === 'string' && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(id), 'Start this order again.');
   check(Array.isArray(items) && items.length && items.every(x => x && typeof x === 'object') && items.length <= 48 && typeof note === 'string' && note.length <= 280, 'Check the order.');
   const buyer = sheet.restaurant.id;
   const previous = book.orders.find(o => o.buyer === buyer && o.id === id);
-  const signature = JSON.stringify([day,note,items.map(x => [x.row,x.variant,x.unit,x.amount,x.cents])]);
+  // The time joins the comparison only when sent, so orders saved without one compare as before.
+  const signature = JSON.stringify([day,note,items.map(x => [x.row,x.variant,x.unit,x.amount,x.cents]),
+    ...(time === undefined ? [] : [[time?.from,time?.to]])]);
   if (previous) {
     check(previous.signature === signature, 'Review the earlier order before sending another.', 409);
     return false;
   }
   const week = monday(day);
   check(day >= today && Date.parse(day) < Date.parse(today) + 14 * dayMs, 'Choose one of the next 14 days.');
+  const rule = book.delivery;
+  let picked;
+  if (rule) {
+    check(rule.days.includes(weekday(day)), 'The farm does not deliver that day. Refresh and choose another.', 409);
+    check(now < closes(rule,day), 'Ordering for that day has closed. Refresh and choose another.', 409);
+    if (time !== undefined) {
+      picked = rule.times.find(t => t.from === time?.from && t.to === time?.to);
+      check(picked, 'That delivery time is not offered. Refresh and choose another.', 409);
+      check(now < instant(day,picked.from), 'That delivery time has already started. Choose a later one.', 409);
+    }
+  } else check(time === undefined, 'Delivery times are not offered now. Refresh and try again.', 409);
   check(book.orders.filter(o => o.buyer === buyer && o.placed === today).length < 30, 'Contact the farm to add another order.', 429);
   const catalog = offers(book,sheet,week);
   const seen = new Set();
   const lines = items.map(item => {
     check(item && typeof item === 'object', 'Check the order line.');
     const row = catalog.find(r => r.row === item.row && r.unit === item.unit);
-    check(row && row.cents === item.cents, 'The offer changed. Refresh and check the price and unit.', 412);
+    check(row, 'The offer changed. Refresh and check the price and unit.', 412);
     const variant = item.variant;
-    const v = row.varieties.find(x => x.id === variant);
+    const v = variant ? row.varieties.find(x => x.id === variant) : null;
     check(variant === '' || v, 'Choose a listed variety.');
+    const target = v || row;
+    check(target.cents === item.cents, 'The offer changed. Refresh and check the price and unit.', 412);
     const key = JSON.stringify([row.row,variant]);
     check(!seen.has(key), 'Combine duplicate lines.');
     seen.add(key);
     const n = quantity(item.amount,row.unit);
-    check(n >= row.min && n <= row.remaining && n % (byWeight(row.unit) ? 500 : 1000) === 0 && lineCents(row,n) > 0,
+    const limit = v ? Math.min(row.remaining, v.remaining) : row.remaining;
+    check(n >= target.min && n <= limit && n % (byWeight(row.unit) ? 500 : 1000) === 0 && lineCents(target,n) > 0,
       'Check the minimum, amount and remaining weekly offer.', 409);
     row.remaining -= n;
-    return { row:row.row, unit:row.unit, cents:row.cents, name:row.name, kind:row.kind, requested:n, variant, variety:v?.name || '' };
+    if (v) v.remaining -= n;
+    return { row:row.row, unit:row.unit, cents:target.cents, name:row.name, kind:row.kind, requested:n, variant, variety:v?.name || '' };
   });
   book.orders.unshift({ id, key:crypto.randomUUID(), buyer, name:sheet.restaurant.name, placed:today, at:now,
     season:seasonOf(sheet),
-    week, day, lines, state:'pending', note:note.trim(), signature });
+    week, day, ...(picked && {time:{...picked}}), lines, state:'pending', note:note.trim(), signature });
   return true;
 }
 
@@ -151,10 +217,10 @@ export function availability(book, harvest, except) {
 export function farmView(book,harvest) {
   const stock = [...availability(book,harvest).values()];
   const orders = book.orders.map(o => ({
-    key:o.key, buyer:o.buyer, season:o.season, planned:!!o.planned, day:o.day, week:o.week, name:o.name, state:o.state, note:o.note, lines:o.lines, dispatchedAt:o.dispatchedAt,
+    key:o.key, buyer:o.buyer, season:o.season, planned:!!o.planned, day:o.day, ...(o.time && {time:o.time}), week:o.week, name:o.name, state:o.state, note:o.note, lines:o.lines, dispatchedAt:o.dispatchedAt,
     invoice:o.invoice && { state:o.invoice.state, reason:o.invoice.reason, number:o.invoice.number, id:o.invoice.id, mail:o.invoice.mail && {state:o.invoice.mail.state,reason:o.invoice.mail.reason,to:o.invoice.mail.to,at:o.invoice.mail.at} }
   }));
-  return { revision:book.revision, stock, orders, lineReview:true, reopen:true };
+  return { revision:book.revision, stock, orders, lineReview:true, reopen:true, delivery:book.delivery || null };
 }
 // The service owns the uncommitted snapshot. Any failure discards it in full.
 export function reserveWeek(book, input, harvest, today, now, sheets) {
@@ -225,11 +291,19 @@ export function decide(book, input, harvest, today, now, sheet) {
     check(sheet && sheet.restaurant.id === o.buyer && seasonOf(sheet) === o.season, 'Refresh the restaurant link before taking this back.',412);
     const catalog = offers(book,sheet,o.week);
     for (const l of o.lines) {
+      const c = catalog.find(x => x.row === l.row && x.unit === l.unit);
       const same = o.lines.filter(x => x.row === l.row && x.unit === l.unit);
-      const cap = catalog.find(x => x.row === l.row && x.unit === l.unit)?.cap ?? 0;
+      const cap = c?.cap ?? 0;
       const others = claimed(book,o.buyer,l,o.week) - same.reduce((n,x) => n + used(o,x),0);
       check(others + same.reduce((n,x) => n + x.requested,0) <= cap,
         `This kitchen’s weekly share no longer covers ${l.name}. The order stays as it is.`,409);
+      if (l.variant) {
+        const vCap = c?.varieties.find(x => x.id === l.variant)?.cap ?? 0;
+        const sameV = same.filter(x => x.variant === l.variant);
+        const othersV = claimed(book,o.buyer,l,o.week,l.variant) - sameV.reduce((n,x) => n + used(o,x),0);
+        check(othersV + sameV.reduce((n,x) => n + x.requested,0) <= vCap,
+          `This kitchen’s weekly share no longer covers ${l.variety || l.name}. The order stays as it is.`,409);
+      }
     }
     o.lines = o.lines.map(({ approved, sku, reservationReason, declineReason, ...asked }) => asked);
     o.state = 'pending';
@@ -240,7 +314,7 @@ export function decide(book, input, harvest, today, now, sheet) {
   }
   // A decision is an approval or one of the fixed reasons for denial.
   // Keep zeroes in the original positions for the chef and for packing.
-  const removed = new Map();
+  const removed = new Map(), removedV = new Map();
   if (reviewed) {
     check(o.state==='pending' && Array.isArray(decisions) && decisions.length===o.lines.length &&
       decisions.every(d=>['approve','Unavailable','Below quality standards','Short harvest'].includes(d)) &&
@@ -252,6 +326,7 @@ export function decide(book, input, harvest, today, now, sheet) {
       if (decisions[i]==='approve') return;
       const id=slot(l,o.week);
       removed.set(id,(removed.get(id)||0)+l.requested);
+      if (l.variant) removedV.set(id+'|'+l.variant,(removedV.get(id+'|'+l.variant)||0)+l.requested);
     });
   }
   if (action === 'decline') {
@@ -269,8 +344,11 @@ export function decide(book, input, harvest, today, now, sheet) {
     for (const [i,l] of o.lines.entries()) {
       if (reviewed && decisions[i]!=='approve') continue;
       const c = catalog.find(x => x.row === l.row && x.unit === l.unit);
-      check(c && c.name === l.name && c.cents === l.cents && (!l.variant || c.varieties.some(v => v.id === l.variant)) &&
-        claimed(book,o.buyer,l,o.week) - (removed.get(slot(l,o.week))||0) <= c.cap, 'The offer changed. Check the order with the chef.', 412);
+      const v = l.variant ? c?.varieties.find(x => x.id === l.variant) : null;
+      check(c && c.name === l.name && (!l.variant || v) && (v ? v.cents : c.cents) === l.cents &&
+        claimed(book,o.buyer,l,o.week) - (removed.get(slot(l,o.week))||0) <= c.cap &&
+        (!v || claimed(book,o.buyer,l,o.week,l.variant) - (removedV.get(slot(l,o.week)+'|'+l.variant)||0) <= v.cap),
+        'The offer changed. Check the order with the chef.', 412);
     }
   }
   const stock = availability(book,harvest);

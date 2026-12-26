@@ -93,6 +93,8 @@ t('heat the controller does not run is told with the night, and is no fault', ()
   assert.deepEqual(needs(read(), answers), []);
   assert.equal(H.nightWords(house(read(), answers), NOW), "Low last night 44°F, with 25°F outside. The main heat did not run. Other heat ran about 54 minutes, estimated.");
   assert.equal(H.nightWords(house(read(), { night: { a: { ...night, date: '2027-01-11' } } }), NOW), '');
+  // where the backup is counted from its firings (#1133), the older one-swing-an-hour guess is not said beside it
+  assert.equal(H.nightWords({ ...house(read(), answers), backupCounted: true }, NOW), 'Low last night 44°F, with 25°F outside. The main heat did not run.');
 });
 t('a day with no reading has no figures, not zeros', () => {
   const days = shape(read(), { hours: { a: { '2027-01-10': [], [TODAY]: [row(1)] } } }).days.a;
@@ -162,11 +164,11 @@ t('an output a thing stands on is never read as joined to nothing: said again it
 });
 t('what one browser remembered is taken into the plan once: the plan’s own word stands, and 200,000 is not taken for A or B', () => {
   const list = shipped();
-  const owned = { a: { heater: { btu: 200000 }, haf: { cfm: 1410 }, backup: { atF: 45 } }, b: { heater: { btu: 200000 } }, glass: { louvers: { n: 3 } } };
+  const owned = { a: { heater: { btu: 200000 }, haf: { cfm: 1500 }, backup: { atF: 45 } }, b: { heater: { btu: 200000 } }, glass: { louvers: { n: 3 } } };
   const freed = { glass: { c2: true, c3: true } };
   const planned = { a: { gear: { backup: { by: 'own', atF: 38, src: 'You', at: STAMP } } } };
   const took = HC.takeIn(list, planned, owned, freed, STAMP);
-  assert.deepEqual([took.a.gear.haf.cfm, took.a.gear.backup.atF, 'heater' in took.a.gear, 'b' in took], [1410, 38, false, false]);
+  assert.deepEqual([took.a.gear.haf.cfm, took.a.gear.backup.atF, 'heater' in took.a.gear, 'b' in took], [1500, 38, false, false]);
   assert.equal(took.glass.gear.louvers.n, 3);
   assert.deepEqual(took.glass.free, { c2: true }, 'c3 was joined to nothing already');
   assert.equal(HC.takeIn(list, took, owned, freed, STAMP), null, 'a second opening takes nothing in');

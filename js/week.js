@@ -263,7 +263,7 @@
       // a job that moved its planting stands on the new day already; one that moves nothing is listed on the day chosen, for as long as the plan's own day is where it was
       if (put && own === put.to) st.delayedFrom = put.from;
       // a late hardening moves potting up's own day too where the sowing was never recorded: what he put off stays put off (#782)
-      else if (put && !MOVES.includes(st.kind) && (put.own === own || (st.kind === 'potup' && put.own === d2s(addDays(st.planned, -pushShift(stack, 'harden')))))) { st.planned = s2d(put.to); st.delayedFrom = put.from; }
+      else if (put && !MOVES.includes(st.kind) && (put.own === own || (st.kind === 'potup' && !done(p, 'sow') && put.own === d2s(addDays(st.planned, -pushShift(stack, 'harden')))))) { st.planned = s2d(put.to); st.delayedFrom = put.from; }
       st.skipped = !st.done && !st.passed ? skipOf(p, st.kind) : null;
       if (st.kind === 'out') st.skipped = null;
       st.pushed = st.done ? pushed(p, st.kind) : null;
@@ -275,7 +275,8 @@
       } else if (st.kind === 'sow' && !r.sowSet && sowOrigin) {
         st.late = dayDiff(s2d(st.done), s2d(sowOrigin.sowOn));
       } else {
-        const shift = pushShift(stack, st.kind);
+        // a sowing's day holds only its own push: a late hardening leaves it where it is (#1065)
+        const shift = pushShift(st.kind === 'sow' ? stack.filter(x => x.kind === 'sow' || x.cleared) : stack, st.kind);
         st.late = dayDiff(s2d(st.done), st.planned) + shift;
       }
     }

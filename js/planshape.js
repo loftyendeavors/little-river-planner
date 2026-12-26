@@ -173,7 +173,7 @@
       }
     }
     const labTestTextKeys = ['kind', 'date', 'lab', 'reportId', 'sampleName', 'gardenId', 'note'];
-    const labReadingTextKeys = ['analyte', 'value', 'unit', 'method'];
+    const labReadingTextKeys = ['analyte', 'value', 'unit', 'method', 'word'];
     for (const [where, of] of LAB_TESTS) {
       const list = of(plan);
       if (list == null) {
@@ -239,6 +239,11 @@
         Object.values(house.gear || {}).some(thing => !isObj(thing) || ['by', 'next', 'fuel', 'src', 'at'].some(k => thing[k] !== null && typeof thing[k] === 'object')));
       if (bad) {
         out.push({ level: 'hold', where, what: 'has greenhouse equipment that is not kept by house and thing' });
+      }
+      // #824: what was worked by hand, one change a key (js/climatehand.js)
+      if (isObj(map) && Object.values(map).some(house => isObj(house) && house.log != null && (!isObj(house.log) ||
+        Object.values(house.log).some(c => !isObj(c) || ['at', 'kind', 'end', 'by', 'day', 'fixes'].some(k => c[k] !== null && typeof c[k] === 'object'))))) {
+        out.push({ level: 'hold', where, what: 'has a greenhouse door record or shade cloth record that is not kept change by change' });
       }
     }
     for (const [where, of] of CROP_TARGETS) {
@@ -651,10 +656,24 @@
         if (!Array.isArray(t.readings) || !t.readings.length) {
           note(`${at}.readings`, 'a lab test with no readings');
         } else {
+          const wordOnlyOk = t.kind === 'tissue' || t.kind === 'sap';
           for (let i = 0; i < t.readings.length; i++) {
             const r = t.readings[i];
-            if (!isObj(r) || !given(r.analyte) || !given(r.value)) {
+            const validWord = isObj(r) && ['low', 'in-range', 'high'].includes(r.word);
+            if (!isObj(r) || !given(r.analyte) || (!given(r.value) && !(wordOnlyOk && validWord))) {
               note(`${at}.readings.${i}`, 'a lab reading with no analyte or value');
+            }
+            if (isObj(r) && given(r.word) && !validWord) {
+              note(`${at}.readings.${i}.word`, `a lab reading has an unknown word (${r.word})`);
+            }
+            if (isObj(r) && r.range !== undefined) {
+              const badRange = !Array.isArray(r.range) || r.range.length !== 2
+                || typeof r.range[0] !== 'number' || typeof r.range[1] !== 'number'
+                || !Number.isFinite(r.range[0]) || !Number.isFinite(r.range[1])
+                || r.range[0] < 0 || r.range[1] <= r.range[0];
+              if (badRange) {
+                note(`${at}.readings.${i}.range`, 'a lab reading has an invalid range');
+              }
             }
           }
         }
@@ -780,11 +799,36 @@
         const dated = typeof walk.date === 'string' && walk.date.length === 10 && isDay(walk.date);
         if (!dated) note(`${at}.date`, `a day that does not read as one (${walk.date})`);
         if (!gardens.has(walk.gardenId)) note(`${at}.gardenId`, `a farm walk names a house that is not there (${walk.gardenId})`);
-        for (const part of ['plants', 'soil', 'leaks', 'turgor', 'problems', 'answers', 'jobs', 'steps']) {
+        for (const part of ['plants', 'soil', 'drain', 'leaks', 'turgor', 'problems', 'answers', 'suggestions', 'samples', 'set', 'pages', 'picks', 'jobs', 'steps']) {
           for (const [id, row] of entriesOf(walk, part)) {
             const here = `${at}.${part}.${id}`;
             const found = part === 'leaks' && row.result === 'found';
-            timed(here, row, dated && !found ? walk.date : null);
+            const laterOk = found || part === 'suggestions' || part === 'samples' || (part === 'problems' && given(row.namedAt));
+            timed(here, row, dated && !laterOk ? walk.date : null);
+            if (part === 'drain') {
+              const hasBand = row.band !== undefined && row.band !== null;
+              const hasOz = row.inOz !== undefined || row.outOz !== undefined;
+              if (hasBand && hasOz) {
+                note(here, 'a drain check has both a band and ounces');
+              } else if (hasBand) {
+                if (!['little', 'right', 'much'].includes(row.band)) {
+                  note(`${here}.band`, `a drain band is not little, right or much (${row.band})`);
+                }
+                if (row.ec !== undefined && row.ec !== null) {
+                  note(`${here}.ec`, 'a drain band cannot carry drain EC');
+                }
+              } else {
+                if (typeof row.inOz !== 'number' || !Number.isFinite(row.inOz) || row.inOz <= 0) {
+                  note(`${here}.inOz`, `a drain ounces-in figure is not above zero (${row.inOz})`);
+                }
+                if (typeof row.outOz !== 'number' || !Number.isFinite(row.outOz) || row.outOz < 0 || (typeof row.inOz === 'number' && Number.isFinite(row.inOz) && row.outOz > row.inOz)) {
+                  note(`${here}.outOz`, `a drain ounces-out figure is out of range (${row.outOz})`);
+                }
+                if (row.ec !== undefined && row.ec !== null && (typeof row.ec !== 'number' || !Number.isFinite(row.ec) || row.ec < 0 || row.ec > 20)) {
+                  note(`${here}.ec`, `a drain EC is out of range (${row.ec})`);
+                }
+              }
+            }
             if (found && (!Number.isFinite(Date.parse(row.foundAt)) || !row.zoneId || !row.bedId)) {
               note(here, 'a leak without a time, a zone or a bed');
             }
@@ -840,6 +884,15 @@
               if (row.photos !== undefined && (!Array.isArray(row.photos) || row.photos.length > 3 || row.photos.some(p => typeof p !== 'string' || !p.trim()))) {
                 note(`${here}.photos`, 'a problem has an invalid photo list or more than three photos');
               }
+              if (given(row.namedBy) && !['grower', 'scout', 'lab'].includes(row.namedBy)) {
+                note(`${here}.namedBy`, `a problem has an unknown namer (${row.namedBy})`);
+              }
+              if (given(row.namedAt) && !(typeof row.namedAt === 'string' && Number.isFinite(Date.parse(row.namedAt)))) {
+                note(`${here}.namedAt`, `a problem naming time does not read as one (${row.namedAt})`);
+              }
+              if (row.keptUnknown !== undefined && typeof row.keptUnknown !== 'boolean') {
+                note(`${here}.keptUnknown`, 'a problem keptUnknown mark is not true or false');
+              }
             }
             if (part === 'answers') {
               if (typeof row.walk !== 'string' || !row.walk.includes('|')) {
@@ -864,6 +917,98 @@
                 note(`${here}.answer`, `an answer is not gone, better, same or worse (${row.answer})`);
               }
             }
+            if (part === 'suggestions') {
+              if (typeof row.find !== 'string' || !row.find.trim()) {
+                note(`${here}.find`, 'a suggestion does not name the problem');
+              }
+              if (!['waiting', 'answered', 'failed'].includes(row.state)) {
+                note(`${here}.state`, `a suggestion has an unknown state (${row.state})`);
+              }
+              if (given(row.askedAt) && !(typeof row.askedAt === 'string' && Number.isFinite(Date.parse(row.askedAt)))) {
+                note(`${here}.askedAt`, `a suggestion asked time does not read as one (${row.askedAt})`);
+              }
+              if (given(row.answeredAt) && !(typeof row.answeredAt === 'string' && Number.isFinite(Date.parse(row.answeredAt)))) {
+                note(`${here}.answeredAt`, `a suggestion answered time does not read as one (${row.answeredAt})`);
+              }
+              if (row.names !== undefined) {
+                if (!Array.isArray(row.names) || row.names.length > 3 || row.names.some(n => !isObj(n) || typeof n.code !== 'string' || !n.code.trim() || n.code === 'unknown')) {
+                  note(`${here}.names`, 'a suggestion has an invalid list of names or more than three');
+                }
+              }
+            }
+            if (part === 'samples') {
+              if (typeof row.find !== 'string' || !row.find.trim()) {
+                note(`${here}.find`, 'a sample does not name the problem');
+              }
+              if (!['tissue', 'disease'].includes(row.kind)) {
+                note(`${here}.kind`, `a sample kind is not tissue or disease (${row.kind})`);
+              }
+              const takenOk = typeof row.takenOn === 'string' && row.takenOn.length === 10 && isDay(row.takenOn);
+              if (!takenOk) {
+                note(`${here}.takenOn`, `a sample day does not read as one (${row.takenOn})`);
+              } else if (dated && row.takenOn < walk.date) {
+                note(`${here}.takenOn`, 'a sample day is before the problem was found');
+              }
+              if (given(row.testId) && row.kind !== 'tissue') {
+                note(`${here}.testId`, 'a disease sample links a tissue lab test');
+              }
+              if (row.answer !== undefined) {
+                if (row.kind !== 'disease' || !isObj(row.answer)) {
+                  note(`${here}.answer`, 'a sample has an invalid disease lab answer');
+                } else {
+                  if (typeof row.answer.code !== 'string' || !row.answer.code.trim() || row.answer.code === 'unknown') {
+                    note(`${here}.answer.code`, 'a disease lab answer has no valid result code');
+                  }
+                  const onOk = typeof row.answer.on === 'string' && row.answer.on.length === 10 && isDay(row.answer.on);
+                  if (!onOk) {
+                    note(`${here}.answer.on`, `a disease lab answer day does not read as one (${row.answer.on})`);
+                  } else if (takenOk && row.answer.on < row.takenOn) {
+                    note(`${here}.answer.on`, 'a disease lab answer is dated before the sample was taken');
+                  }
+                }
+              }
+            }
+            if (part === 'set') {
+              if (typeof row.crop !== 'string' || !row.crop.trim()) {
+                note(`${here}.crop`, 'a fruit set answer does not name the crop');
+              }
+              if (!['setting', 'dropping'].includes(row.answer)) {
+                note(`${here}.answer`, `a fruit set answer is not setting or dropping (${row.answer})`);
+              }
+            }
+            if (part === 'pages') {
+              const fixed = ['stem', 'leaks', 'mid', 'soil', 'new', 'done', 'worked', 'set', 'move', 'also', 'finish'];
+              const idx = id.indexOf(':');
+              const prefOk = idx > 0 && ['look', 'signs', 'open'].includes(id.slice(0, idx)) && id.slice(idx + 1).length > 0 && id.slice(idx + 1) === id.slice(idx + 1).trim();
+              if (id !== id.trim() || (!fixed.includes(id) && !prefOk)) {
+                note(here, `a walk page name is unknown (${id})`);
+              }
+            }
+            if (part === 'picks') {
+              if (id === 'way') {
+                if (typeof row.id !== 'string' || !row.id.trim()) {
+                  note(`${here}.id`, 'a chosen way does not name the move');
+                }
+                if (typeof row.crop !== 'string' || !row.crop.trim()) {
+                  note(`${here}.crop`, 'a chosen way does not name the crop');
+                }
+              } else if (id === 'worked') {
+                if (typeof row.week !== 'string' || !/^\d{4}-W(?:0[1-9]|[1-4]\d|5[0-3])$/.test(row.week)) {
+                  note(`${here}.week`, `a last-week move check names a week that does not read as one (${row.week})`);
+                }
+                if (typeof row.id !== 'string' || !row.id.trim()) {
+                  note(`${here}.id`, 'a last-week move check does not name the move');
+                }
+                if (typeof row.crop !== 'string' || !row.crop.trim()) {
+                  note(`${here}.crop`, 'a last-week move check does not name the crop');
+                }
+                if (!['worked', 'partly', 'didnt'].includes(row.answer)) {
+                  note(`${here}.answer`, `a last-week move answer is not worked, partly or didnt (${row.answer})`);
+                }
+              } else {
+                note(here, `a walk pick is not way or worked (${id})`);
+              }
+            }
             if (given(row.plantingId) && !plantingIds.has(row.plantingId)) note(`${here}.plantingId`, `a reading names a planting that is not there (${row.plantingId})`);
             outside(`${here}.headMm`, row.headMm, 0, 40, 'a head in millimetres');
             outside(`${here}.headScale`, row.headScale, -2, 2, 'a head against the pictures');
@@ -872,7 +1017,22 @@
         }
       }
       for (const [id, row] of entriesOf(book, 'tasks')) {
-        for (const part of ['body', 'tick']) if (isObj(row[part])) timed(`${where}.tasks.${id}.${part}`, row[part], null);
+        for (const part of ['auto', 'body', 'tick']) if (isObj(row[part])) timed(`${where}.tasks.${id}.${part}`, row[part], null);
+        if (isObj(row.tick) && row.tick.with !== undefined && (typeof row.tick.with !== 'string' || !row.tick.with.trim())) {
+          note(`${where}.tasks.${id}.tick.with`, 'a sibling tick does not name the task that closed it');
+        }
+        if (row.from !== undefined) {
+          if (!isObj(row.from) || typeof row.from.walk !== 'string' || !row.from.walk.includes('|') || typeof row.from.key !== 'string' || !row.from.key.trim()) {
+            note(`${where}.tasks.${id}.from`, 'a walk job does not name its walk and key');
+          } else {
+            const idx = row.from.walk.lastIndexOf('|');
+            const g = row.from.walk.slice(0, idx);
+            const d = row.from.walk.slice(idx + 1);
+            if (!g || !(d.length === 10 && isDay(d))) {
+              note(`${where}.tasks.${id}.from`, 'a walk job names a walk that does not read as one');
+            }
+          }
+        }
       }
       for (const [key, week] of entriesOf(book, 'weeks')) {
         for (const part of ['read', 'call', 'intent']) if (isObj(week[part])) timed(`${where}.weeks.${key}.${part}`, week[part], null);

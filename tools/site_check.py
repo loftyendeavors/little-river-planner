@@ -9,6 +9,8 @@ import functools, gzip, hashlib, http.server, json, re, shutil, sys, tempfile, t
 from pathlib import Path
 from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'tests'))
+from pages import go
 
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -226,7 +228,7 @@ def run_reload_checks(browser, site_dir, errors):
         else:
             state["build"] = "C"
             install_update_spy(page)
-            page.click("#buildChip")
+            page.click("#dataBtn"); page.click("#buildChip")
             btn = page.locator('[data-hook="changes-newer"] button')
             btn.wait_for(state="visible", timeout=5000)
             navs.clear()
@@ -992,7 +994,7 @@ with sync_playwright() as pw:
     page.reload(); ready(); page.wait_for_timeout(800)
     out["offline"] = js("({plantings: S.plan.plantings.length, photo: (document.getElementById('mapPhoto').getAttribute('href') || '').slice(0, 5), beds: document.querySelectorAll('#mapBeds .bed').length, fonts: [...document.fonts].filter(f => f.status === 'loaded').length})")
     out["export"] = page.evaluate("(async () => { const A = LRFApp; try { const IO = LRFPlanIO; return 'ok'; } catch (e) { return String(e); } })()")
-    page.click('[data-view-btn="seeds"]'); page.wait_for_timeout(500)
+    go(page, 'seeds'); page.wait_for_timeout(500)
     out["seeds_offline"] = page.evaluate("""(async () => { const A = LRFApp, S = A.state, v = S.plan.varieties.find(v => v.url && v.catalogDtm), rec = await A.varietyRecord(v.id);
       const r = LRFReader.readPasted('Days To Maturity\\n55 days\\nDAYS TO MATURITY: From transplanting.', 'https://www.johnnyseeds.com/x-1.html', 'Offline Test');
       await A.loadInventory(); await new Promise(r => setTimeout(r, 400));
@@ -1002,7 +1004,7 @@ with sync_playwright() as pw:
     cell = f'.sd-var[data-variety="{row}"] .sd-stock'
     page.fill(cell, "40"); page.dispatch_event(cell, "change"); page.wait_for_timeout(900)
     page.reload(); page.wait_for_function("window.LRFApp && LRFApp.state.ready"); page.wait_for_timeout(700)
-    page.click('[data-view-btn="seeds"]'); page.wait_for_timeout(500)
+    go(page, 'seeds'); page.wait_for_timeout(500)
     out["stock_kept_offline"] = js(f"({{onHand: (LRFApp.stockNow()['v:{row}|seeds'] || {{}}).onHand, shown: document.querySelector('.sd-var[data-variety=\"{row}\"] .sd-stock').value, save: document.getElementById('saveState').textContent}})")
     # vendor sizes come from the backup's own lists; a sowing recorded with the network still off draws that lot down
     out["sizes_offline"] = js("({sized: [...document.querySelectorAll('#sdBody td.sd-size')].filter(td => / × /.test(td.textContent)).length, shippedLists: Object.keys(S.packsBase).length})")

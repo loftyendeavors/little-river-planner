@@ -6,6 +6,9 @@ Everything expected is worked out in the page from the plan that is open, so the
 """
 import functools, http.server, json, os, pathlib, socketserver, sys, threading
 from playwright.sync_api import sync_playwright
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import go
 
 target, shots = sys.argv[1], sys.argv[2]
 os.makedirs(shots, exist_ok=True)
@@ -76,7 +79,7 @@ with sync_playwright() as pw:
     facts = js(FACTS)
     n0 = facts['plantings']
     js("LRFApp.setDate(new Date(LRFApp.planYear(), 5, 15))")
-    page.click('[data-view-btn="timeline"]')
+    go(page, 'timeline')
     page.wait_for_selector('.tl-row')
     page.wait_for_timeout(400)
 
@@ -100,7 +103,7 @@ with sync_playwright() as pw:
     page.reload()
     page.wait_for_function('window.LRFApp && LRFApp.state.ready', timeout=30000)
     js("LRFApp.setDate(new Date(LRFApp.planYear(), 5, 15))")
-    page.click('[data-view-btn="timeline"]')
+    go(page, 'timeline')
     page.wait_for_selector('.tl-row')
     page.wait_for_timeout(300)
     check('the choice is remembered when the page is opened again', page.get_attribute('#tlFilters [aria-pressed="true"]', 'data-tl-filter') == 'crate' and len(js("[...new Set([...document.querySelectorAll('.tl-row[data-bed]')].map(r => r.dataset.bed))]")) == len(facts['beds'].get('crate', [])))
@@ -184,7 +187,7 @@ with sync_playwright() as pw:
         page.mouse.click(box['x'], box['y'])
         page.wait_for_timeout(200)
         check('a click on the strip goes to the Trays view, where the trays are planned', js("LRFApp.state.view") == 'trays')
-        page.click('[data-view-btn="timeline"]')
+        go(page, 'timeline')
         page.wait_for_timeout(250)
     js("document.getElementById('tlScroll').scrollTop = 0")
 
@@ -330,7 +333,7 @@ with sync_playwright() as pw:
     page.reload()
     page.wait_for_function('window.LRFApp && LRFApp.state.ready', timeout=30000)
     js("LRFApp.setDate(new Date(LRFApp.planYear(), 5, 15))")
-    page.click('[data-view-btn="timeline"]')
+    go(page, 'timeline')
     page.wait_for_selector('.tl-row')
     page.wait_for_timeout(400)
     tip = page.get_attribute('.tl-zoom', 'title') or ''
@@ -348,7 +351,7 @@ with sync_playwright() as pw:
     check('“Weeks” goes to the weeks scale and keeps the planning date in sight', centre['ppd'] == 8 and centre['left'] < centre['x'] < centre['right'], centre)
     page.reload()
     page.wait_for_function('window.LRFApp && LRFApp.state.ready', timeout=30000)
-    page.click('[data-view-btn="timeline"]')
+    go(page, 'timeline')
     page.wait_for_selector('.tl-row')
     page.wait_for_timeout(400)
     kept = js("({ ppd: LRFTimeline.scale(), toast: document.getElementById('toast').textContent })")

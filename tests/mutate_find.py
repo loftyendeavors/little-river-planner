@@ -34,7 +34,7 @@ def alone(cmd, timeout, env=None, cwd=None):
 FD, SD, CSS, EN = "js/find.js", "js/seeds.js", "css/app.css", "js/engine.js"
 PAGE = [
  ("the header's control loses its hint", FD, "button.title = `Find  ${mac ? '⌘K' : 'Ctrl K'}`;", "button.title = 'Search';"),
- ("the header's control is square", CSS, ".find-btn { border-radius: var(--corner-pill); color: var(--ink-2); }", ".find-btn { color: var(--ink-2); }"),
+ ("the header's control has no magnifier", "index.html", ' id="findBtn" data-sign="find"', ' id="findBtn"'),
  ("a crop opens Crop data on no crop", FD, "root.LRFCropView.open(id);", "App.setView('assume');"),
  ("Ctrl+K opens nothing", FD, "!e.shiftKey && e.key.toLowerCase() === 'k') { if (open())", "!e.shiftKey && e.key.toLowerCase() === 'j') { if (open())"),
  ("“/” opens Find from inside a box", FD, "if (e.key === '/' && !typing && ", "if (e.key === '/' && "),
@@ -80,8 +80,6 @@ PAGE = [
  ("review 4 of #128: a question word passed over still adds to a row's rank (“take me to bed 14” opens a tower)", FD, "if (needed) s += x;", "s += x;"),
  ("review 4 of #128: a letter that stands where a name has it starts any word while it is the last typed (“show me house b” lists basil)", FD, "i === words.length - 1 && !(i > 0 && pairs.has(words[i - 1] + ' ' + w))", "i === words.length - 1"),
  ("review 3 of #128: every space answers to “bed” as much as a bed does (“bed 14” lists the towers first)", FD, "best = t.kinds[0] === f ? 2 : 1;", "best = 2;"),
- ("review 3 of #128: the views' names are made small with Water off to give the button room", CSS, "dialog.find { position: fixed;", "@media (min-width: 701px) and (max-width: 1340px) { .views button { font-size: var(--type-13); } }\ndialog.find { position: fixed;"),
- ("review 3 of #128: the header's buttons are drawn closer to give the button room", CSS, "dialog.find { position: fixed;", "@media (max-width: 1340px) { .top-actions { gap: var(--space-4); } }\ndialog.find { position: fixed;"),
  ("review 2 of #128: the word still typed starts a kind of place (“Amber B” finds every bed)", FD, "if (!best && t.kinds.includes(f)) best = t.kinds[0] === f ? 2 : 1;", "if (!best && t.kinds.some(k => k.startsWith(f))) best = 2;"),
  ("review of #128: a single figure among other words starts a number", FD, "(/\\d/.test(word) || !last)", "!last"),
  ("review of #128: the counts in a row's detail are matched", FD, "words: [...new Set(where.flatMap(wordsOf))],", "words: [...new Set([...where, show.detail || ''].flatMap(wordsOf))],"),
@@ -104,7 +102,7 @@ PAGE = [
  ("Openings opens the Timeline without its list", FD, "root.LRFOpenings.open({ cropId: '' }); } }));", "} }));"),
  ("Water is listed while its tab is hidden", FD, "if (!tab || tab.hidden) continue;", "if (!tab) continue;"),
  ("the box does not name the row in hand", FD, "box.setAttribute('aria-activedescendant', el.id);", ""),
- ("Find opens on the phone", FD, "App.state.ready && !document.body.classList.contains('phone') &&", "App.state.ready &&"),
+ ("on a phone a bed is opened on a page that has no Map", FD, "    if (phone() && !here(t.id)) root.LRFSowView.leavePhone();\n", ""),
  ("the index outlives a change to the plan", FD, "App.on('plan', () => { index = null;", "App.on('plan', () => {"),
  ("review of #128: the index waits for Find to be built", FD, "    idle = root.requestIdleCallback ? root.requestIdleCallback(run, { timeout: 2000 }) : root.setTimeout(run, 200);\n", ""),
  ("orange on every row", CSS, ".find .find-row.on { background:", ".find .find-row { background:"),

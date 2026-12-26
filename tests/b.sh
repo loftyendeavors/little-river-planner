@@ -115,6 +115,7 @@ for n in "$@"; do
     loose-site) python3 -I $T/loose_check.py $SITE $S/loose-site $ZIP 2>&1 | tally loose-ends-built-site ;;
     room) python3 -I $T/room_check.py $APP $S/room 2>&1 | tally room-for-a-crop ;;   # the Timeline and the library: room for a crop, a shut garden's band, To place
     room-site) python3 -I $T/room_check.py $SITE $S/room-site $ZIP 2>&1 | tally room-for-a-crop-built-site ;;
+    cropcard) python3 -I $T/cropcard_check.py $APP $S/cropcard 2>&1 | tally crop-card ;;   # #1123: the crop card's pulls and typed figures with Undo, a pressed bed, the walk, a window only reading
     trycard) python3 -I $T/trycard_check.py $APP $S/trycard 2>&1 | tally try-the-card ;;   # the card, part 1, behind its tick
     trycard-site) python3 -I $T/trycard_check.py $SITE $S/trycard-site $ZIP 2>&1 | tally try-the-card-built-site ;;
     failed-buyer-risk) python3 -I $T/failed_buyer_risk_check.py $APP $S/failed-buyer-risk 2>&1 | tally failed-buyer-risk ;;   # #767: buyer requests/approvals at risk when marking a crop failed
@@ -136,6 +137,9 @@ for n in "$@"; do
     openings) python3 -I $T/openings_check.py $APP $S/openings 2>&1 | tally openings ;;   # every opening on the farm in one list: the beds' own openings and what fits, Plant, Undo, the way back, the Forecast's link
     find) python3 -I $T/find_check.py $APP $S/find 2>&1 | tally find ;;   # Find: one card that finds anything in the plan and takes you there; the header's button fits with Water on
     river) python3 -I $T/river_check.py $APP 2>&1 | tally river ;;
+    phone-bar) python3 -I $T/phone_bar_check.py $APP 2>&1 | tally phone-bar ;;   # #1302: a phone's bar at the foot, More, and trouble with saving in sight on every page
+    practice) python3 -I $T/practice_check.py $APP 2>&1 | tally practice ;;   # #1314: a practice copy: nothing stored, synced or sent but Scout's voice; about two minutes, as fast as she speaks
+    scoutvoice) python3 -I $T/scoutvoice_check.py $APP 2>&1 | tally scoutvoice ;;   # #1216: Scout's voice and the live line on the page, with a made-up microphone
     scout) python3 -I $T/scout_check.py $APP 2>&1 | tally scout ;;   # Scout's test questions, answered with no AI (tests/scout/)
     messages) python3 -I $T/messages_check.py $APP $S/messages 2>&1 | tally l3-messages ;;   # #91, L3 part 1: the messages and small fixes
     messages-site) python3 -I $T/messages_check.py $SITE $S/messages-site $ZIP 2>&1 | tally l3-messages-built-site ;;
@@ -149,6 +153,8 @@ for n in "$@"; do
     shelf) python3 -I $T/shelf_check.py $APP $S/shelf 2>&1 | tally shelf-offer ;;   # a short variety offers seed of its crop already on the shelf; one click opens the swap sheet with it chosen; a lot no planting uses says what it could stand in for
     swap-site) python3 -I $T/swap_check.py $SITE $S/swap-site $ZIP 2>&1 | tally variety-swap-built-site ;;
     tasks2) python3 -I $T/tasks2_check.py $APP $S/tasks2 2>&1 | tally tasks-part-2 ;;   # Tasks part 2: Upcoming weeks, Trays to fill, Mark all done, the bed flag, a tick ahead asked first, everything recorded taken back, a planting marked failed
+    delay-fit) python3 -I $T/delay_fit_check.py $APP $S/delay-fit 2>&1 | tally delay-fit ;;   # #759: a delay checked over the whole planting before it is pressed, and what it does to the season
+    field-jobs) python3 -I $T/field_jobs_check.py $APP $S/field-jobs 2>&1 | tally field-jobs ;;   # #758: field work by area, a named button an area, held beds never in it
     tick) python3 -I $T/tick_check.py $APP $S/tick 2>&1 | tally tick ;;
     rapid-tick) python3 -I $T/rapid_tick_check.py $APP $S/rapid-tick 2>&1 | tally rapid-tick ;;
     rapid-tick-site) python3 -I $T/rapid_tick_check.py $SITE $S/rapid-tick-site $ZIP 2>&1 | tally rapid-tick-site ;;
@@ -170,7 +176,7 @@ for n in "$@"; do
     ground) WIDTHS=$(widths 1280) python3 -I $REPO/tools/ground_check.py $APP $S/ground 2>&1 | tally garden-ground ;;   # a garden's own ground (#180): the grips in Edit layout, its size typed and dragged, guard rails, pots it holds
     map-views) WIDTHS=$(widths 1280,1707,3440) python3 -I $REPO/tools/map_views_check.py $APP $S/map-views 2>&1 | tally map-and-every-other-view ;;
     crew-sheet) python3 -I $T/crew_sheet_check.py $APP 2>&1 | tally crew-sheet ;;   # the crew's map sheet and bench sheet (#269)
-    map-keys) python3 -I $T/map_keys_check.py $APP 2>&1 | tally map-keys ;;   # the map by keyboard, the scale bar zoomed right in, a bed's next change (#252)
+    map-keys) python3 -I $T/map_keys_check.py $APP 2>&1 | tally map-keys ;;   # the map by keyboard, the scale bar zoomed right in (#252)
     map-labels) python3 -I $T/map_labels_check.py $APP 2>&1 | tally map-labels ;;   # Labels: Off, Names, Names and call-outs; call-outs only zoomed in to work (#294)
     map-place) python3 -I $T/map_place_check.py $APP $S/map-place $REPO 2>&1 | tally map-place ;;   # #596: the Map keeps its day, zoom/place and picked bed on incoming sync
     map-lenses) WIDTHS=$(widths 1280,1707,3440) python3 -I $T/map_lenses_check.py $APP $S/map-lenses 2>&1 | tally map-lenses ;;

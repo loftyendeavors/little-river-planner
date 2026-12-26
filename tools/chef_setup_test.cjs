@@ -255,6 +255,88 @@ async function exercise() {
   assert.equal(unconfiguredLinks.eligible(customer), false);
   assert.equal(await unconfiguredLinks.publish(), false);
 
+  // #1053: each variety carries its own weekly share (without applying the crop minimum) and its own price.
+  const Snap = require('../js/chefsnap.js');
+  const checkExample = (s, weekKey, cropRe, varRe, expectedCrop, expectedVar) => {
+    const wi = s.mondays.indexOf(weekKey);
+    assert.ok(wi >= 0, weekKey);
+    const cropRow = s.crops.find(c => cropRe.test(c.name));
+    assert.ok(cropRow, String(cropRe));
+    assert.equal(cropRow.weekly[wi], expectedCrop);
+    const vr = cropRow.varieties.find(v => varRe.test(v.name));
+    assert.ok(vr && vr.weeks.includes(wi), String(varRe));
+    assert.equal(vr.weekly[wi], expectedVar);
+  };
+  checkExample(live, '2027-08-16', /^Lettuce$/, /Meadow Tide/, 114, 2);
+  checkExample(live, '2027-06-14', /^Beets$/, /Pewter Rose/, 6, 1);
+  checkExample(live, '2027-07-26', /^Asian eggplant$/, /Quill Bell/, 2.5, 0.5);
+  const grocer = plan.customers.find(c => c.kind === 'wholesale' && c.id !== kitchen);
+  const grocerSheet = C.buildSheet(plan, engine, grocer.id, model);
+  checkExample(grocerSheet, '2027-07-26', /^Asian eggplant$/, /Quill Bell/, 1.5, 0);
+
+  // #1053: variety's own price ($9 lettuce) wins over crop price ($1.75), while a matching customer price still wins first.
+  const letCrop = live.crops.find(c => c.id === 'lettuce_head');
+  const letVar = letCrop.varieties[0];
+  const varPricePlan = structuredClone(plan);
+  varPricePlan.assumptions = varPricePlan.assumptions || {};
+  varPricePlan.assumptions.sellV = { ...(varPricePlan.assumptions.sellV || {}), [letVar.id]: { price: 9 } };
+  const vpEng = E.create(varPricePlan, library);
+  const vpSheet = C.buildSheet(varPricePlan, vpEng, kitchen, F.kept(vpEng, { use: 'commercial' }));
+  const vpCrop = vpSheet.crops.find(c => c.id === 'lettuce_head');
+  assert.equal(vpCrop.price, 1.75);
+  assert.equal(vpCrop.varieties.find(v => v.id === letVar.id).price, 9);
+  assert.equal(vpCrop.varieties.find(v => v.id !== letVar.id).price, undefined);
+
+  const custPricePlan = structuredClone(varPricePlan);
+  custPricePlan.customers.find(c => c.id === kitchen).prices = { lettuce_head: { unit: 'head', price: 2.5 } };
+  const cpEng = E.create(custPricePlan, library);
+  const cpCrop = C.buildSheet(custPricePlan, cpEng, kitchen, F.kept(cpEng, { use: 'commercial' })).crops.find(c => c.id === 'lettuce_head');
+  assert.equal(cpCrop.price, 2.5);
+  assert.equal(cpCrop.varieties.find(v => v.id === letVar.id).price, undefined);
+
+  const wrongUnitPlan = structuredClone(varPricePlan);
+  wrongUnitPlan.customers.find(c => c.id === kitchen).prices = { lettuce_head: { unit: 'lb', price: 2.5 } };
+  const wuEng = E.create(wrongUnitPlan, library);
+  const wuCrop = C.buildSheet(wrongUnitPlan, wuEng, kitchen, F.kept(wuEng, { use: 'commercial' })).crops.find(c => c.id === 'lettuce_head');
+  assert.equal(wuCrop.price, 1.75);
+  assert.equal(wuCrop.varieties.find(v => v.id === letVar.id).price, 9);
+
+  // #1053: chefsnap clean caps variety weekly amounts to the crop offer, keeps positive variety prices, and preserves old sheets.
+  const dirty = structuredClone(vpSheet);
+  const dirtyCrop = dirty.crops.find(c => c.id === 'lettuce_head');
+  const dirtyVar = dirtyCrop.varieties.find(v => v.id === letVar.id);
+  const activeW = dirtyVar.weeks[0];
+  const offW = dirtyCrop.weekly.findIndex((n, i) => !dirtyVar.weeks.includes(i));
+  dirtyVar.weekly[activeW] = dirtyCrop.weekly[activeW] + 50;
+  if (offW >= 0) dirtyVar.weekly[offW] = 5;
+  dirtyVar.secret = 'private';
+  const cleaned = Snap.clean(dirty);
+  assert.deepEqual(Snap.stray(cleaned), []);
+  assert.deepEqual(Snap.audit(cleaned), []);
+  const cleanCrop = cleaned.crops.find(c => c.id === 'lettuce_head');
+  const cleanVar = cleanCrop.varieties.find(v => v.id === letVar.id);
+  assert.equal(cleanVar.weekly[activeW], cleanCrop.weekly[activeW]);
+  if (offW >= 0) assert.equal(cleanVar.weekly[offW], 0);
+  assert.equal(cleanVar.price, 9);
+  assert.equal(cleanVar.secret, undefined);
+  const overAudit = structuredClone(cleaned);
+  overAudit.crops.find(c => c.id === 'lettuce_head').varieties[0].weekly[activeW] = cleanCrop.weekly[activeW] + 1;
+  assert.ok(Snap.audit(overAudit).length > 0);
+  const oldSheet = structuredClone(live);
+  for (const c of oldSheet.crops) for (const v of c.varieties || []) { delete v.weekly; delete v.price; }
+  const cleanedOld = Snap.clean(oldSheet);
+  assert.deepEqual(Snap.audit(cleanedOld), []);
+  assert.equal(cleanedOld.crops.find(c => c.varieties?.length).varieties[0].weekly, undefined);
+  const subCent = structuredClone(oldSheet);
+  const subCrop = subCent.crops.find(c => c.varieties?.length >= 2);
+  subCrop.varieties[0].price = 0.001;
+  subCrop.varieties[1].price = true;
+  const cleanedSub = Snap.clean(subCent);
+  const cleanedSubCrop = cleanedSub.crops.find(c => c.id === subCrop.id);
+  assert.equal(cleanedSubCrop.varieties[0].price, undefined);
+  assert.equal(cleanedSubCrop.varieties[1].price, undefined);
+  assert.deepEqual(Snap.audit(cleanedSub), []);
+
   console.log('Chef scopes, hidden varieties, crop totals, cloud save, pricing, units, herbs and inbox publish sync passed.');
 }
 exercise().catch(error => {

@@ -42,6 +42,8 @@
   }
   // Public planning rows contain labels only. Commercial harvests determine
   // what is on the plan, even for a kitchen with no assigned share yet.
+  // The day on the grower's own calendar: by the clock in Greenwich an evening's sheet says tomorrow.
+  const today = (d = new Date()) => [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-');
   const kindOf = group => group === 'produce' ? 'veg' : group;
   function catalog(plan, engine, model, mode) {
     const list = [];
@@ -126,6 +128,22 @@
     if (cropPrice > 0 && unique.includes(cropPrice)) return cropPrice;
     return Math.min(...unique);
   }
+  function customerPrice(buyer, cropId, unit) {
+    const entry = buyer?.prices && Object.hasOwn(buyer.prices, cropId) ? buyer.prices[cropId] : null;
+    if (!entry || typeof entry !== 'object' || normUnit(entry.unit) !== normUnit(unit)) return 0;
+    return parsePrice(entry.price);
+  }
+  function varietyPrice(row, v, buyer, engine, cropPrice) {
+    if (row.thing || customerPrice(buyer, row.cropId, row.unit) > 0) return 0;
+    if (typeof engine.harvestFor !== 'function') return 0;
+    const h = engine.harvestFor(row.cropId, v.id);
+    const hUnit = h && (h.micro ? 'tray' : h.unit?.value);
+    if (!h || normUnit(hUnit) !== normUnit(row.unit)) return 0;
+    const p = harvestPrice(h);
+    if (!(p > 0)) return 0;
+    const rounded = Math.round(p * 100) / 100;
+    return rounded > 0 && rounded !== Math.round(cropPrice * 100) / 100 ? rounded : 0;
+  }
   function defaultUnitOf(engine, cropId, micro) {
     if (micro) return 'tray';
     const crop = engine.crop?.(cropId);
@@ -144,7 +162,7 @@
     if (setup && setup.mode !== 'live') {
       const list = selected(catalog(plan, engine, model, setup.mode), setup);
       const sheet = Snap.clean({ farm: { name: plan.settings?.farm || 'Farm' }, restaurant: { id: buyer.id, name: buyer.name },
-        updated: new Date().toISOString().slice(0, 10), mondays: periods.map(col => col.key), crops: [] });
+        updated: today(), mondays: periods.map(col => col.key), crops: [] });
       sheet.planning = { mode: setup.mode, catalog: list.map(c => ({
         name: c.name.slice(0, 100), scheduled: c.scheduled, kind: c.kind, photo: c.photo,
         varieties: c.varieties.map(v => v.name.slice(0, 120))
@@ -196,17 +214,29 @@
         const varieties = [];
         for (const v of row.varieties || []) {
           if (hidden.has(v.id) || !v.id || !v.name || !engine.variety(v.id)?.name) continue;
-          const weeks = periods.flatMap((col, i) => weekly[i] && quantity(v.days, col) > 1e-9 ? [i] : []);
+          const weeks = [];
+          const vWeekly = periods.map((col, i) => {
+            if (!weekly[i]) return 0;
+            const supply = quantity(v.days, col);
+            if (!(supply > 1e-9)) return 0;
+            weeks.push(i);
+            const share = F.buyerAmount(supply, row.cropId, row.key, col.key, options);
+            return Math.max(0, Math.min(weekly[i], roundDown(share, unit)));
+          });
           if (!weeks.length) continue;
           if (!safeKey(v.id)) throw new Error('A variety needs a stable identifier.');
           const label = v.name.replace(/[®™]/g, '').replace(/\s+F1\b/g, '').trim();
-          varieties.push({ id: v.id, name: label, photo: 'v_' + slug(label), weeks });
+          const vp = varietyPrice(row, v, buyer, engine, price);
+          varieties.push({
+            id: v.id, name: label, photo: 'v_' + slug(label), weeks, weekly: vWeekly,
+            ...(vp > 0 ? { price: vp } : {})
+          });
         }
         crops.push({ id, name, unit, price, min, photo, kind, weekly, varieties });
       }
     }
     const sheet = Snap.clean({ v: 1, farm: { name: plan.settings?.farm || 'Farm' },
-      restaurant: { id: buyer.id, name: buyer.name }, updated: new Date().toISOString().slice(0, 10),
+      restaurant: { id: buyer.id, name: buyer.name }, updated: today(),
       mondays: periods.map(col => col.key), kinds: offered, crops, trays: { mixes } });
     if (Snap.stray(sheet).length || Snap.audit(sheet).length || sheet.crops.length !== crops.length ||
         (sheet.trays?.mixes.length || 0) !== mixes.length) throw new Error('Check the restaurant forecast.');

@@ -6,6 +6,8 @@ usage: python3 -I sowing_view_check.py <app-dir-or-html-file> <shots-dir>
 import functools, http.server, json, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import go
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 is_file = target.is_file()
 if is_file: url = target.as_uri(); server = None
@@ -29,7 +31,7 @@ with sync_playwright() as pw:
     js = lambda body: page.evaluate("(() => { " + PRE + " " + body.replace("WEEK0", WEEK[0]) + " })()")
     ready = lambda: (page.wait_for_function("window.LRFApp && LRFApp.state.ready"), page.wait_for_timeout(700))
     page.goto(url); ready()
-    page.click('[data-view-btn="sow"]'); page.wait_for_timeout(400)
+    go(page, 'sow'); page.wait_for_timeout(400)
     # a week with what the check needs: a batch several plantings share, another line beside it, varieties of one crop that
     # share trays, and sowings before it that are not recorded
     WEEK[0] = js("""const f = V.figures(), weeks = [...new Set(f.list.map(l => l.week))].sort();
@@ -157,11 +159,13 @@ with sync_playwright() as pw:
             past: [...p.querySelectorAll('.tk-cell:not([disabled])')].every(c => c.dataset.pick >= A.today()), pending: !!document.querySelector('.tk-row.pending'), mode: V.where().pop }};""")
         page.hover(f'#tkPop [data-pick="{target}"]'); wait(200); hint = page.inner_text("#tkHint")
         page.click(f'#tkPop [data-pick="{target}"]'); wait(600)
+        if page.locator('#tkPop [data-hook="tasks-delay-save"]').is_visible(): page.click('#tkPop [data-hook="tasks-delay-save"]'); wait(600)   # a day that changes the season's amounts has its own button (#759)
         check("Delay opens the calendar on the task's month: the day it is on is marked and cannot be picked, no day before today can be, and a day pointed at says what it would do",
               pop["shown"] and pop["head"] == "Delay it to" and pop["mode"] == "delay" and pop["pending"] and pop["past"] and pop["cur"] == [[str(int(plan["tp"]["date"][8:])), True]] and "3 days later" in hint and "what follows it moves as many days" in hint, {"pop": pop, "hint": hint})
         row(plan["live"]["key"]).locator(".tk-main").hover(); row(plan["live"]["key"]).locator(".tk-put").click(); wait(450)
         live_to = js(f"return E.d2s(E.addDays(E.s2d('{plan['live']['date']}'), 3))")
         page.click(f'#tkPop [data-pick="{live_to}"]'); wait(600)
+        if page.locator('#tkPop [data-hook="tasks-delay-save"]').is_visible(): page.click('#tkPop [data-hook="tasks-delay-save"]'); wait(600)   # a day that changes the season's amounts has its own button (#759)
         planned = js(f"""const tp = {json.dumps(plan["tp"]["ids"])}.map(id => S.engine.planting(id)), live = S.engine.planting({json.dumps(plan["live"]["id"])}), rl = S.engine.calc(live), plus = (iso, n) => E.d2s(E.addDays(E.s2d(iso), n));
           const outs = {json.dumps(plan["tp"]["out"])}, t = V.tasks().find(t => t.sow && t.line.members.some(m => m.p.id === tp[0].id)); V.show(t.due); const rowEl = [...document.querySelectorAll('.tk-row')].find(r => r.dataset.line === t.key);
           return {{ tp: tp.map((p, i) => [E.d2s(S.engine.calc(p).sow), E.d2s(S.engine.calc(p).field) === plus(outs[i], 3), !!(p.done && p.done.sow), p.tasks && p.tasks.delay && p.tasks.delay.sow]), live: [live.date, E.d2s(rl.first) === plus('{plan["live"]["ready"]}', 3), !!(live.done && live.done.sow)],
@@ -229,7 +233,7 @@ with sync_playwright() as pw:
     clk_page.goto(url)
     clk_page.wait_for_function("window.LRFApp && LRFApp.state.ready")
     clk_page.wait_for_timeout(500)
-    clk_page.click('[data-view-btn="sow"]')
+    go(clk_page, 'sow')
     clk_page.wait_for_timeout(400)
     done_cal = clk_page.evaluate("""async () => {
       const A = LRFApp, V = LRFSowView;
@@ -264,7 +268,7 @@ with sync_playwright() as pw:
     early_page.goto(url)
     early_page.wait_for_function("window.LRFApp && LRFApp.state.ready")
     early_page.wait_for_timeout(500)
-    early_page.click('[data-view-btn="sow"]')
+    go(early_page, 'sow')
     early_page.wait_for_timeout(400)
     early_cal = early_page.evaluate("""async () => {
       const A = LRFApp, E = LRFEngine, V = LRFSowView, eng = A.state.engine;
@@ -297,7 +301,7 @@ with sync_playwright() as pw:
     # undo walks all of it back; a reload keeps what was recorded
     count = js("return S.undo.length") - pick["undo"]
     kept = js("return S.plan.plantings.filter(p => p.done && (p.done.sow || p.done.field)).length")
-    page.reload(); ready(); page.click('[data-view-btn="sow"]'); page.wait_for_timeout(500)
+    page.reload(); ready(); go(page, 'sow'); page.wait_for_timeout(500)
     again = js("return { done: S.plan.plantings.filter(p => p.done && (p.done.sow || p.done.field)).length, title: document.getElementById('wkTitle').textContent, fold: (document.querySelector('.tk-fold') || {}).textContent || '', save: document.getElementById('saveState').textContent.trim() }")
     check("recorded sowings are still there after the page is reloaded, and the page opens on today", again["done"] == kept and kept > 0 and again["title"] == "Today" and "Completed today" in again["fold"], {"again": again, "kept": kept})
     wide = js("return { x: document.documentElement.scrollWidth > window.innerWidth, list: [...document.querySelectorAll('.view-sow .tk-list, .view-sow .tk-week')].some(e => e.scrollWidth > e.clientWidth + 1) }")

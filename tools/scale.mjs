@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // One scale under every screen: the steps of type, corners and motion, named once in css/app.css (:root) and used everywhere.
 // DESIGN.md says what each step is for. This file is the one place the steps are written as numbers for a program.
+// While old pages and new ones stand side by side (#1302) there are two sheets, each with its own steps: css/app.css for the pages not yet
+// built again, css/parts.css for the bar and the new ones. This check also holds the two apart: a name of one is never in the other.
 //
 //   node tools/scale.mjs check     every size, corner, space and speed in css/app.css is a step, or is listed below as left alone;
 //                                  the last line is {"passed": N, "of": M, "failed": [...]}, as every check prints it
@@ -19,12 +21,18 @@ export const SCALE = {
   speed: { press: 120, move: 240 },      // ms: a press or a tick; something that arrives or moves
   ease: 'cubic-bezier(0.22, 0.9, 0.3, 1)',
 };
+// the steps of css/parts.css: its spaces are the same, and it moves at the speeds above
+export const PARTS = { type: [13, 15, 16, 20, 30, 48, 64], corner: [8, 12, 18], space: SCALE.space };
+const nearest = (steps, px) => steps.reduce((best, s) => (Math.abs(s - px) < Math.abs(best - px) ? s : best), steps[0]);
 // where a size that is not a step goes
 export const typeStep = px => (px < 12 ? 11 : px < 14 ? 13 : px < 16.5 ? 15 : px <= 20 ? 18 : px <= 27 ? 24 : 32);
 export const cornerStep = px => (px <= 5 ? 4 : px <= 9 ? 8 : px <= 15 ? 12 : px < 99 ? 20 : 'pill');
 export const speedStep = ms => (ms < 180 ? 'press' : 'move');
 // the nearest step; a value midway between two goes to the lower, so that nothing grows out of its box
-export const spaceStep = px => SCALE.space.reduce((best, s) => (Math.abs(s - px) < Math.abs(best - px) ? s : best), SCALE.space[0]);
+export const spaceStep = px => nearest(SCALE.space, px);
+// how each sheet writes a step, and where a value that is not one goes
+const OLD = { file: 'css/app.css', steps: SCALE, pre: '', round: 'pill', type: typeStep, corner: cornerStep };
+const NEW = { file: 'css/parts.css', steps: PARTS, pre: 'np-', round: 'round', type: px => nearest(PARTS.type, px), corner: px => (px < 99 ? nearest(PARTS.corner, px) : 'round') };
 
 // ---- left alone, each for a reason. An entry that no longer matches anything fails the check: the list cannot go stale. ----
 // Corners of marks on a chart: drawn to the chart's own measure, a day or a foot of bed, not to a control's.
@@ -33,7 +41,6 @@ const MARKS = [
   '.season-cursor',
   // the swatch of a key is the mark it explains
   '.tl-key i', '.map-key i', '.legend-chip i', '.bn-tip-row i', '.hv-crop i', '.drag-ghost i', '.fc-fig.now.keyed::before', '.lens-scale > .lens-step', '.year-key > .lens-step', '.lens-swatch',
-  '.brand-mark',                          // the planner's own mark: a drawing
   '.lkm.found',                           // round 23: the still, square drop on the Water map
 ];
 // Type sized to the thing it is drawn on: a label on the map grows with the map, a letter that stands for a photograph with its tile.
@@ -48,12 +55,15 @@ const LOOPS = [
   'fs-fall', 'fs-sway',                   // rain and snow
   'fs-twinkle',                           // stars, and frost on the grass
   'fs-mist',                              // the air of a damp house
-  'fs-spin',                              // a fan that the controller has on
+  'fs-spin',                              // a fan that the controller has on, or one drawn on Setup
+  'fs-whirl',                             // a ceiling fan's blades, seen end on, in Setup's drawing of the house
   'fs-breathe', 'fs-puff',                // a heater that is on: its glow, its warm air
   'lkp',                                  // only the ring behind a likely leak on the Water map
+  'sg-voice',                             // only the glow around Scout while she speaks (kept as drawn, Dec 23, 2026; #1259)
 ];
 const LOOP_IN = /^\.cl \.fs-/;
 const LEAK_RING = '.lkm.likely::before';
+const VOICE_GLOW = '[data-mode="speaking"] .sg-ring::before';
 // Sizes in points are the printed sheets' and are left: paper is not a screen.
 // Space inside the parts DESIGN.md says to leave alone: the Timeline, the Harvest table, the bench chart and the supplies table,
 // the seed gallery, the printed week. Their density is their own.
@@ -111,20 +121,20 @@ const ms = t => { const m = t.match(/^(\d*\.?\d+)(ms|s)$/); return m ? (m[2] ===
 const EASINGS = /^(ease|ease-in|ease-out|ease-in-out|linear|step-start|step-end|cubic-bezier\(.*\)|steps\(.*\)|var\(--(tk-)?ease\))$/;
 
 // One declaration read against the scale: what it should be written as (to), and what is wrong with it as it stands (off).
-function read(rule, d) {
+function read(rule, d, set) {
   const v = bare(d.value), imp = tail(d.value), still = { to: d.value, off: null, moved: [] };
   const reduced = rule.within.some(w => /prefers-reduced-motion/.test(w));
   if (d.prop === 'font-size' || d.prop === 'font') {
     if (SIZED.includes(rule.sel)) return { ...still, left: 'sized' };
     if (/^(inherit|0)$/.test(v)) return still;
     const parts = d.prop === 'font' ? split(v, ' ') : [v];
-    const at = parts.findIndex(p => /^(\d*\.?\d+(px|pt)|var\(--type-\d+\))(\/.+)?$/.test(p));
+    const at = parts.findIndex(p => /^(\d*\.?\d+(px|pt)|var\(--(np-)?type-\d+\))(\/.+)?$/.test(p));
     if (at < 0) return { ...still, off: 'a size that is not a step' };
     const [size, ...lh] = parts[at].split('/');
     if (/pt$/.test(size)) return { ...still, left: 'print' };
-    const step = /^var/.test(size) ? +size.match(/\d+/)[0] : typeStep(parseFloat(size));
-    if (!SCALE.type.includes(step)) return { ...still, off: `${size} is not a step` };
-    const token = `var(--type-${step})`;
+    const step = /^var/.test(size) ? +size.match(/\d+/)[0] : set.type(parseFloat(size));
+    if (!set.steps.type.includes(step)) return { ...still, off: `${size} is not a step` };
+    const token = `var(--${set.pre}type-${step})`;
     if (size === token) return still;
     parts[at] = [token, ...lh].join('/');
     return { to: parts.join(' ') + imp, off: `${size} is not written as a step (${token})`, moved: [['type', size, step + 'px']] };
@@ -132,12 +142,13 @@ function read(rule, d) {
   if (d.prop === 'border-radius') {
     if (MARKS.includes(rule.sel)) return { ...still, left: 'mark' };
     const moved = [];
+    const given = [...set.steps.corner, set.round].map(step => `var(--${set.pre}corner-${step})`);
     const parts = split(v, ' ').map(p => {
-      if (/^(0|inherit|\/|var\(--corner-(4|8|12|20|pill)\))$/.test(p)) return p;
-      const step = p === 'var(--radius)' ? 8 : p === '50%' ? 'pill' : /^\d*\.?\d+px$/.test(p) ? cornerStep(parseFloat(p)) : null;
+      if (/^(0|inherit|\/)$/.test(p) || given.includes(p)) return p;
+      const step = p === 'var(--radius)' ? 8 : p === '50%' ? set.round : /^\d*\.?\d+px$/.test(p) ? set.corner(parseFloat(p)) : null;
       if (step === null) { moved.push(null); return p; }
-      moved.push(['corner', p, step === 'pill' ? 'pill' : step + 'px']);
-      return `var(--corner-${step})`;
+      moved.push(['corner', p, step === set.round ? step : step + 'px']);
+      return `var(--${set.pre}corner-${step})`;
     });
     if (moved.includes(null)) return { ...still, off: 'a corner that is not a step' };
     return moved.length ? { to: parts.join(' ') + imp, off: `${moved.map(m => m[1]).join(' ')} is not written as a step`, moved } : still;
@@ -148,7 +159,7 @@ function read(rule, d) {
     const parts = split(v, ' ').map(p => {
       const px = /^\d*\.?\d+px$/.test(p) ? parseFloat(p) : null;
       if (px === null || px <= 2 || px > 32) return p;                 // nothing, a hair, a placement, or a figure worked out (calc, %, a name)
-      const token = `var(--space-${spaceStep(px)})`;
+      const token = `var(--${set.pre}space-${spaceStep(px)})`;
       moved.push(['space', p, spaceStep(px) + 'px']);
       return token;
     });
@@ -183,16 +194,16 @@ function read(rule, d) {
 }
 
 // Every declaration the scale is about, read once.
-function survey(css) {
+function survey(css, set = OLD) {
   const seen = [];
   for (const rule of rules(css)) for (const d of declarations(rule.body)) {
-    const r = read(rule, d);
+    const r = read(rule, d, set);
     if (r) seen.push({ rule, d, ...r, at: rule.from + d.at });
   }
   return seen;
 }
-export function move(css) {
-  const seen = survey(css).filter(s => s.to !== s.d.value).sort((a, b) => b.at - a.at);
+export function move(css, set = OLD) {
+  const seen = survey(css, set).filter(s => s.to !== s.d.value).sort((a, b) => b.at - a.at);
   let out = css;
   for (const s of seen) out = out.slice(0, s.at) + s.to + out.slice(s.at + s.d.value.length);
   const table = {};
@@ -200,13 +211,11 @@ export function move(css) {
   return { css: out, table, changed: seen.length };
 }
 // the steps as :root names them
-function named(css) {
+function named(css, set = OLD) {
   const root = rules(css).find(r => r.sel === ':root');
   const got = Object.fromEntries(declarations(root ? root.body : '').map(d => [d.prop, d.value]));
-  const want = { '--corner-pill': SCALE.pill, '--speed-press': SCALE.speed.press + 'ms', '--speed-move': SCALE.speed.move + 'ms', '--ease': SCALE.ease };
-  for (const n of SCALE.type) want[`--type-${n}`] = n + 'px';
-  for (const n of SCALE.corner) want[`--corner-${n}`] = n + 'px';
-  for (const n of SCALE.space) want[`--space-${n}`] = n + 'px';
+  const want = set === OLD ? { '--corner-pill': SCALE.pill, '--speed-press': SCALE.speed.press + 'ms', '--speed-move': SCALE.speed.move + 'ms', '--ease': SCALE.ease } : { '--np-corner-round': '99px' };
+  for (const kind of ['type', 'corner', 'space']) for (const n of set.steps[kind]) want[`--${set.pre}${kind}-${n}`] = n + 'px';
   const wrong = Object.keys(want).filter(k => got[k] !== want[k]).map(k => `${k} is ${got[k] === undefined ? 'not named' : got[k]}, not ${want[k]}`);
   const twice = Object.keys(want).filter(k => (css.match(new RegExp(`(^|[\\s;{])${k}\\s*:`, 'g')) || []).length > 1).map(k => `${k} is named more than once`);
   return [...wrong, ...twice];
@@ -223,15 +232,25 @@ export function check(folder) {
   line('every padding and gap from 3 px to 32 is a step of the scale (4 8 12 16 24 32), written by its name, outside the parts whose density is left alone', seen.filter(s => SPACE.test(s.d.prop) && s.off).map(where));
   line('every transition and every animation runs at one of the two speeds (120 ms, 240 ms) on the one easing, or is a wait that is listed', of(['transition', 'animation', 'transition-duration', 'animation-duration']));
   line('the steps are named once, in :root, with the values DESIGN.md gives', named(css));
+  // the second sheet: its own steps, and nothing of either sheet in the other
+  const file = path.join(folder, NEW.file), parts = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null, news = parts === null ? [] : survey(parts, NEW);
+  line('css/parts.css is held the same way to its own steps (type 13 15 16 20 30 48 64, corners 8 12 18 and round, the same spaces and speeds)',
+    parts === null ? ['there is no css/parts.css beside css/app.css'] : [...news.filter(s => s.off).map(where), ...named(parts, NEW), ...news.filter(s => s.left === 'loop').map(s => `${s.rule.sel} loops`)]);
+  const bare1 = (parts === null ? [] : rules(parts)).filter(r => r.sel !== ':root').flatMap(r => split(r.sel, ',')).filter(sel => !/\.np(?![\w])/.test(sel));
+  line('the two sheets are apart: every rule of css/parts.css is for a part or a page of the new look, and css/app.css names neither', [
+    ...bare1.map(sel => `css/parts.css reaches past the new look: ${sel.slice(0, 80)}`), ...rules(css).filter(r => /\bnp-|\.np(?![\w-])/.test(r.sel + r.body)).map(r => `css/app.css names a part: ${r.sel.slice(0, 80)}`)]);
   const loops = seen.filter(s => s.left === 'loop'), nameOf = s => split(bare(s.d.value), ' ')[0];
   const still = rules(css).some(r => r.within.some(w => /prefers-reduced-motion: reduce/.test(w)) && split(r.sel, ',').includes('.cl *') && /animation:\s*none\s*!important/.test(r.body));
   const stillLeak = rules(css).some(r => r.sel === LEAK_RING && r.within.some(w => /prefers-reduced-motion:\s*reduce/.test(w)) &&
     /animation:\s*none\b/.test(r.body) && /opacity:\s*0\b/.test(r.body));
+  const stillVoice = rules(css).some(r => r.sel === VOICE_GLOW && r.within.some(w => /prefers-reduced-motion:\s*reduce/.test(w)) && /animation:\s*none\b/.test(r.body));
   line('what moves without end is listed, stands in a picture and nowhere else, and stops when the computer asks for reduced motion', [
     ...loops.filter(s => !LOOPS.includes(nameOf(s))).map(s => `${s.rule.sel.slice(0, 70)} loops "${nameOf(s)}", which is not listed`),
     ...loops.filter(s => nameOf(s) === 'lkp' ? s.rule.sel !== LEAK_RING || bare(s.d.value) !== 'lkp 2s ease-out infinite'
+      : nameOf(s) === 'sg-voice' ? s.rule.sel !== VOICE_GLOW
       : split(s.rule.sel, ',').some(sel => !LOOP_IN.test(sel))).map(s => `${s.rule.sel.slice(0, 70)} has an unexpected loop`),
     ...(!stillLeak ? ['the leak ring must stop under prefers-reduced-motion'] : []),
+    ...(!stillVoice ? ['the glow around Scout must stop under prefers-reduced-motion'] : []),
     ...rules(css).filter(r => /animation-iteration-count\s*:/.test(r.body)).map(r => `${r.sel.slice(0, 70)} gives a count apart from its animation, where this check cannot hold it`),
     ...(loops.length && !still ? ['nothing stops the loops under prefers-reduced-motion'] : [])]);
   // a list of what is left alone that names something no longer there would hide a new fault behind an old excuse
@@ -250,8 +269,11 @@ export function check(folder) {
   // the page that says what each step is for names the same steps
   const design = path.join(folder, 'DESIGN.md');
   const text = fs.existsSync(design) ? fs.readFileSync(design, 'utf8') : null;
-  const want = [SCALE.type.join(', '), SCALE.corner.join(', '), SCALE.space.join(', '), `${SCALE.speed.press} ms`, `${SCALE.speed.move} ms`];
-  line('DESIGN.md names the same steps as this check', text === null ? ['there is no DESIGN.md beside css/ and js/'] : want.filter(w => !text.includes(w)).map(w => `DESIGN.md does not say "${w}"`));
+  const steps = set => [set.type.join(', '), set.corner.join(', '), set.space.join(', '), `${SCALE.speed.press} ms`, `${SCALE.speed.move} ms`];
+  // the new look's steps stand above "The five rules", the older pages' under it
+  const [above, under = ''] = (text || '').split(/^## The five rules$/m);
+  line('DESIGN.md names the same steps as this check', text === null ? ['there is no DESIGN.md beside css/ and js/'] : [
+    ...steps(PARTS).filter(w => !above.includes(w)).map(w => `for a page of the new look DESIGN.md does not say "${w}"`), ...steps(SCALE).filter(w => !under.includes(w)).map(w => `DESIGN.md does not say "${w}"`)]);
   const failed = lines.filter(l => l.bad.length);
   for (const l of lines) console.log(`${l.bad.length ? 'FAIL' : 'ok  '} ${l.name}${l.bad.length ? '\n     ' + l.bad.slice(0, 12).join('\n     ') + (l.bad.length > 12 ? `\n     … and ${l.bad.length - 12} more` : '') : ''}`);
   const left = k => seen.filter(s => s.left === k).length;
@@ -265,10 +287,12 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const folder = path.resolve(where || path.join(path.dirname(fileURLToPath(import.meta.url)), '..'));
   if (what === 'check') process.exit(check(folder) ? 0 : 1);
   else if (what === 'move' || what === 'table') {
-    const file = path.join(folder, 'css/app.css'), css = fs.readFileSync(file, 'utf8'), r = move(css);
-    if (what === 'move') fs.writeFileSync(file, r.css);
-    const rows = Object.entries(r.table).map(([k, n]) => [...k.split('\t'), n]).sort((a, b) => a[0].localeCompare(b[0]) || parseFloat(a[1]) - parseFloat(b[1]));
-    for (const [kind, from, to, n] of rows) console.log(`${kind.padEnd(7)} ${String(from).padEnd(34)} → ${String(to).padEnd(14)} ${n}`);
-    console.log(`${r.changed} declarations ${what === 'move' ? 'moved' : 'would move'}`);
+    for (const set of [OLD, NEW]) {
+      const file = path.join(folder, set.file), css = fs.readFileSync(file, 'utf8'), r = move(css, set);
+      if (what === 'move') fs.writeFileSync(file, r.css);
+      const rows = Object.entries(r.table).map(([k, n]) => [...k.split('\t'), n]).sort((a, b) => a[0].localeCompare(b[0]) || parseFloat(a[1]) - parseFloat(b[1]));
+      for (const [kind, from, to, n] of rows) console.log(`${kind.padEnd(7)} ${String(from).padEnd(34)} → ${String(to).padEnd(14)} ${n}`);
+      console.log(`${set.file}: ${r.changed} declarations ${what === 'move' ? 'moved' : 'would move'}`);
+    }
   } else { console.log('usage: node tools/scale.mjs check | move | table  [folder]'); process.exit(2); }
 }

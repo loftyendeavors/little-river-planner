@@ -8,6 +8,8 @@ usage: python3 -I r1_check.py <app-dir-or-built-site> <shots-dir> [backup.zip]  
 import functools, http.server, json, os, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import go, bar as bar_now
 SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 backup = sys.argv[3] if len(sys.argv) > 3 else None
@@ -61,31 +63,26 @@ with sync_playwright() as pw:
     start = js("return { n: S.plan.plantings.length, undo: S.undo.length, today: A.today(), now };")
     check("the page believes it is May 5 of the plan's year, with a plan in it and nothing to undo", start["today"].endswith("-05-05") and start["now"].endswith("-05-03") and start["n"] > 300 and start["undo"] == 0, start)
 
-    # ── the top bar: eight views in three groups (Successions joined the first in 0.84); Water and Climate stand among them only where they are in use (water_feed_check.py, climate_page_check.py) ──
-    bar = js("""const nav = document.querySelector('nav.views'), kids = [...nav.children].filter(e => !e.hidden).map(e => e.matches('[data-hook="view-tab"]') ? e.textContent.trim() : e.className === 'views-sep' ? '|' : '?');
-      const top = document.querySelector('header.top'), btns = [...nav.querySelectorAll('[data-hook="view-tab"]')].filter(b => !b.hidden);
-      return { kids, ids: btns.map(b => b.dataset.viewBtn), titles: btns.every(b => (b.title || '').length > 10), clipped: btns.filter(b => b.scrollWidth > b.clientWidth + 1).map(b => b.textContent),
-        seps: [...nav.querySelectorAll('.views-sep')].map(e => { const r = e.getBoundingClientRect(); return r.width >= 1 && r.height >= 8; }), side: top.scrollWidth > top.clientWidth + 1 || document.documentElement.scrollWidth > innerWidth + 1, high: top.getBoundingClientRect().height };""")
-    check("the top bar reads Map, Timeline, Successions, Forecast | Tasks, Nursery, Seeds | Crop data: three groups with a rule between them", [k for k in bar["kids"] if k not in ("Water", "Climate")] == ["Map", "Timeline", "Successions", "Forecast", "|", "Tasks", "Nursery", "Seeds", "|", "Crop data"] and all(bar["seps"]) and len(bar["seps"]) == 2, bar)
-    check("the views keep their ids (the Nursery is still the view 'trays', Tasks still 'sow'), and each says in a tooltip what it is for", [i for i in bar["ids"] if i not in ("water", "climate")] == ["map", "timeline", "succession", "harvest", "sow", "trays", "seeds", "assume"] and bar["titles"], bar)
+    # ── the bar: six words, and the pages of the open one beside it (#1302); how it fits is held by polish_check.py ──
+    bar = js("""const words = [...document.querySelectorAll('.np-word')];
+      return { order: words.map(w => [w.querySelector('[data-word-btn]').textContent, ...[...w.querySelectorAll('[data-view-btn]')].map(b => b.dataset.viewBtn)]), titles: [...document.querySelectorAll('[data-hook="view-tab"]')].every(b => (b.title || '').length > 10) };""")
+    check("the bar reads Today, Plan, Nursery, Houses & Fields, Harvest, Crops, and every page has its place under one of them, by the id it always had (the Nursery is still the view 'trays', Tasks still 'sow')",
+          bar["order"] == [["Today", "sow"], ["Plan", "map", "timeline", "succession"], ["Nursery", "trays"], ["Houses & Fields", "climate", "water"], ["Harvest", "orders", "harvest"], ["Crops", "assume", "seeds"]], bar)
+    check("each page says in a tooltip what it is for", bar["titles"], bar)
     wait(400)
-    crowd = js("""const w = $('waitBadge'), wasHidden = w.hidden, wasHtml = w.innerHTML, s = $('saveState'), wasText = s.textContent;
-      w.hidden = false; w.innerHTML = '<b>12</b> to place<span class="wb-more"> · not counted here</span>'; s.textContent = 'Saved · folder + cloud 12:44';
-      const top = document.querySelector('header.top'), acts = [...document.querySelectorAll('.top-actions > *')].filter(e => getComputedStyle(e).display !== 'none' && !e.hidden);
-      const out = { side: top.scrollWidth > top.clientWidth + 1 || document.documentElement.scrollWidth > innerWidth + 1, off: acts.filter(e => e.getBoundingClientRect().right > innerWidth + 1).length, high: top.getBoundingClientRect().height,
-        clipped: [...document.querySelectorAll('nav.views button, #waitBadge, #settleBadge')].filter(b => b.scrollWidth > b.clientWidth + 1).map(b => b.textContent), settle: !$('settleBadge').hidden };
-      w.hidden = wasHidden; w.innerHTML = wasHtml; s.textContent = wasText; return out;""")
-    check("the bar fits on one line with both counts showing and the longest save note: nothing clipped, nothing off the side", not bar["side"] and bar["clipped"] == [] and not crowd["side"] and crowd["off"] == 0 and crowd["clipped"] == [] and crowd["high"] <= 60 and bar["high"] <= 60, [bar, crowd])
+    crowd = js("const s = $('saveState'), was = [s.textContent, s.dataset.state]; s.textContent = 'Browser full · not saved · click to retry'; s.dataset.state = 'error'; return was;"); wait(300)
+    full = bar_now(page); js("const s = $('saveState'); [s.textContent, s.dataset.state] = %s; return 0;" % json.dumps(crowd)); wait(200)
+    check("the bar fits on one line with Loose ends counted and the longest save note: nothing clipped, nothing off the side", full["whole"] and bool(full["said"]) and full["high"] <= 60 and bar_now(page)["whole"], full)
 
     # ── To settle, in the header: since the frame it is a row of Loose ends (tests/loose_check.py holds the list itself) ──
-    st = js("""const b = $('settleBadge'), cs = getComputedStyle(b), w = getComputedStyle($('waitBadge'));
+    st = js("""const b = $('settleBadge'), cs = getComputedStyle(b);
       return { hidden: b.hidden, text: b.textContent, count: LRFPanels.settleCount(), lots: LRFPanels.looseEnds().filter(r => r.key === 'lots').reduce((n, r) => n + r.n, 0), raw: (() => { const c = LRFRails.cleanup(eng); return { groups: c.groups.length, long: new Set(c.long.map(x => x.r.b.gardenId + '|' + x.want + '|' + x.cap)).size }; })(),
         bg: cs.backgroundColor, flagBg: (() => { const p = document.createElement('i'); p.style.background = 'var(--flag-soft)'; document.body.append(p); const c = getComputedStyle(p).backgroundColor; p.remove(); return c; })(), title: b.title };""")
     n_settle = st["raw"]["groups"] + st["raw"]["long"]
     said = lambda n: "Loose ends" + (str(n + st["lots"]) if n + st["lots"] else "")   # what the button reads with n to settle
     check("the header counts what waits under To settle: ground booked twice, and plantings longer than their bed a garden at a time", n_settle > 0 and not st["hidden"] and st["text"] == said(n_settle) and st["count"] == n_settle, st)
     check("it is quiet: the page's own ink on its own surface, not the colour of a warning, and its tooltip says what it counts", st["bg"] != st["flagBg"] and "booked twice" in st["title"], st)
-    page.click('[data-view-btn="sow"]'); wait(500)
+    go(page, 'sow'); wait(500)
     click("#settleBadge", 300); click('#looseList [data-loose="ground"]', 600)
     went = js("const el = $('toSettle'), host = $('inspectorBody'); return { view: S.view, sel: S.sel, there: !!el, head: el ? el.querySelector('h3').textContent : '', seen: el ? el.getBoundingClientRect().top < innerHeight - 80 && el.getBoundingClientRect().top >= host.getBoundingClientRect().top - 4 : false, fixes: el ? el.querySelectorAll('.fix').length : 0, undo: S.undo.length, key: A.contentKey() };")
     check("a click on it from another view goes to the map with the list in view, whole, and changes nothing", went["view"] == "map" and went["sel"] is None and went["there"] and went["head"] == f"To settle · {n_settle}" and went["seen"] and went["fixes"] == n_settle and went["undo"] == 0 and went["key"] == key0, went)
@@ -109,7 +106,7 @@ with sync_playwright() as pw:
     page.screenshot(path=str(shots / f"r1-settle-{WIDTH}.png"))
 
     # ── the Nursery: it opens on Week, with Set-up apart at the end ──
-    page.click('[data-view-btn="trays"]'); wait(700)
+    go(page, 'trays'); wait(700)
     nu = js("""const tabs = [...document.querySelectorAll('#nuTabs button[data-tab]')], last = tabs[tabs.length - 1].getBoundingClientRect(), before = tabs[tabs.length - 2].getBoundingClientRect();
       return { tab: NV.tab(), title: txt('nuTitle'), tabs: tabs.map(b => [b.dataset.tab, b.textContent, b.getAttribute('aria-pressed')]), lead: txt('nuLead').length, apart: Math.round(last.left - before.right),
         top: Math.round($('nuTabs').getBoundingClientRect().top), clipped: tabs.filter(b => b.scrollWidth > b.clientWidth + 1).length, library: getComputedStyle(document.querySelector('.library')).display };""")
@@ -175,10 +172,10 @@ with sync_playwright() as pw:
     click('#nuTabs [data-tab="week"]'); click("#nuToTasks", 600)
     to = js("return { view: S.view, scope: V.scope(), where: V.where(), title: txt('wkTitle') };")
     check("from Week to Tasks: the same week, with the Nursery's list the one a phone would show", to["view"] == "sow" and to["scope"] == "nursery" and to["where"]["week"] == js("return now") and to["where"]["day"] is None and to["title"] == "This week", to)
-    js("A.setView('trays'); A.setDate(E.addDays(E.s2d(now), 21));"); wait(500); page.click('[data-view-btn="sow"]'); wait(500)
+    js("A.setView('trays'); A.setDate(E.addDays(E.s2d(now), 21));"); wait(500); go(page, 'sow'); wait(500)
     far = js("return { view: S.view, where: V.where(), title: txt('wkTitle'), want: E.d2s(E.addDays(E.s2d(now), 21)) };")
     check("a later week in the Nursery is the week Tasks opens on, by the top bar too", far["view"] == "sow" and far["where"]["week"] == far["want"] and far["where"]["day"] is None and far["title"].startswith("Week of "), far)
-    js("A.setDate(E.s2d(A.today())); A.setView('map');"); wait(300); page.click('[data-view-btn="sow"]'); wait(500)
+    js("A.setDate(E.s2d(A.today())); A.setView('map');"); wait(300); go(page, 'sow'); wait(500)
     check("from anywhere else Tasks opens on today", js("return V.where().day === A.today()"))
     js("V.setScope('all'); V.showWeek(now);"); wait(400)
     LATE = '[data-hook="tasks-late"][aria-expanded="false"]'   # what is late is one line under today's work: opened, its rows stand under it
@@ -186,11 +183,12 @@ with sync_playwright() as pw:
 
     # ── Tasks: nursery and field apart ──
     TK = """const today = A.today(), end = E.d2s(E.addDays(E.s2d(now), 6)), open = t => t.state === 'open' || t.state === 'part', ORD = [...NS, ...NJ, ...FS, ...FJ];
+      const area = key => { const t = V.tasks().find(x => x.key === key), g = t.line.garden || t.line.members[0].r.g; return [g.order || 0, g.id]; };
       const left = half => V.tasks().filter(t => t.half === half && open(t) && t.due <= end), did = half => V.tasks().filter(t => t.half === half && t.on && t.on >= now && t.on <= end);
       // what leads on This week (0.98): the rest of the week's own work, done on any day counting as done; what is late is said beside it
       const own = half => V.tasks().filter(t => t.half === half && t.due >= now && t.due <= end && (!open(t) || t.due >= today)), late = V.tasks().filter(t => open(t) && t.due < today).length;
       const lists = [...document.querySelectorAll('.view-sow .tk-list')].map(l => ({ id: l.dataset.half, head: l.querySelector('h3').textContent, count: l.querySelector('.tk-count').textContent, box: (r => [Math.round(r.left), Math.round(r.top), Math.round(r.width)])(l.getBoundingClientRect()),
-        rows: [...l.querySelectorAll('.tk-row:not(.done)')].map(r => [r.dataset.due, ORD.indexOf(r.dataset.kind), r.dataset.kind, r.dataset.line]), want: left(l.dataset.half).length, done: did(l.dataset.half).length, ownOpen: own(l.dataset.half).filter(open).length, ownDone: own(l.dataset.half).filter(t => !open(t)).length }));"""
+        rows: [...l.querySelectorAll('.tk-row:not(.done)')].map(r => [r.dataset.due, ORD.indexOf(r.dataset.kind), r.dataset.kind, r.dataset.line, area(r.dataset.line)]), want: left(l.dataset.half).length, done: did(l.dataset.half).length, ownOpen: own(l.dataset.half).filter(open).length, ownDone: own(l.dataset.half).filter(t => !open(t)).length }));"""
     tk = js(TK + """ return { title: txt('wkTitle'), range: txt('tkRange'), where: V.where(), lists, late, gone: ['#wkKinds', '.sw-stats', '.sw-record', '#wkScope', '#wkSpan', '.wk-half'].filter(s => document.querySelector(s)), days: document.querySelectorAll('#tkDays .tk-day').length, mode: [...document.querySelectorAll('#tkMode button')].map(b => [b.textContent, b.getAttribute('aria-pressed')]),
         bench: !!document.querySelector('.view-sow .bn'), line: txt('bnLine'), print: txt('wkPrint'), side: document.querySelector('.view-sow').scrollWidth > document.querySelector('.view-sow').clientWidth + 1,
         cells: [...document.querySelectorAll('#tkDays .tk-day')].map(b => [b.dataset.day, b.querySelector('em').textContent]), wantCells: [0, 1, 2, 3, 4, 5, 6].map(i => { const k = E.d2s(E.addDays(E.s2d(now), i)), dn = V.tasks().filter(t => t.on === k).length, op = k < today ? 0 : V.tasks().filter(t => open(t) && t.due === k).length; return [k, op ? op.toLocaleString('en-US') : dn ? '✓ ' + dn : '']; }) };""")
@@ -198,10 +196,15 @@ with sync_playwright() as pw:
     kinds = lambda h: [r[2] for r in hv[h]["rows"]]
     today0 = js("return A.today()")
     inorder = lambda rows: [r[:2] for r in rows] == sorted([r[:2] for r in rows], key=lambda r: (0 if r[0] == today0 else 1 if r[0] < today0 else 2, r[0], r[1]))
+    # the field's day is walked by work area (#758), not by kind: by day, then the plan's order of gardens, an area's jobs together
+    def byarea(rows):
+        key = lambda r: (0 if r[0] == today0 else 1 if r[0] < today0 else 2, r[0])
+        runs = [x for i, x in enumerate((r[0], r[4][1]) for r in rows) if i == 0 or x != (rows[i - 1][0], rows[i - 1][4][1])]
+        return [(*key(r), r[4][0]) for r in rows] == sorted((*key(r), r[4][0]) for r in rows) and len(runs) == len(set(runs))
     check("the week is in two lists under their own headings, Nursery first and Field after it, side by side where there is room", [h["id"] for h in tk["lists"]] == ["nursery", "field"] and hv["nursery"]["head"] == "Nursery" and hv["field"]["head"] == "Field" and tk["title"] == "This week" and tk["where"]["day"] is None
           and (hv["nursery"]["box"][0] < hv["field"]["box"][0] and hv["nursery"]["box"][1] == hv["field"]["box"][1] if WIDTH > 900 else True) and tk["mode"] == [["Day", "false"], ["Week", "true"]], tk)
     check("the nursery's list is the raising of the plant: sowing in trays and rockwool, live trays, potting up, hardening off, and nothing else", "nursery" in hv and set(kinds("nursery")) <= set(NURSERY_SOW + NURSERY_JOBS) and len(hv["nursery"]["rows"]) == hv["nursery"]["want"] and hv["nursery"]["want"] > 0 and inorder(hv["nursery"]["rows"]), hv.get("nursery"))
-    check("the field's list is planting, wherever the plant goes, with seed sown in the ground and crates moved out", "field" in hv and set(kinds("field")) <= set(FIELD_SOW + FIELD_JOBS) and len(hv["field"]["rows"]) == hv["field"]["want"] and hv["field"]["want"] > 0 and inorder(hv["field"]["rows"]), hv.get("field"))
+    check("the field's list is planting, wherever the plant goes, with seed sown in the ground and crates moved out", "field" in hv and set(kinds("field")) <= set(FIELD_SOW + FIELD_JOBS) and len(hv["field"]["rows"]) == hv["field"]["want"] and hv["field"]["want"] > 0 and byarea(hv["field"]["rows"]), hv.get("field"))
     lines = [r[3] for h in tk["lists"] for r in h["rows"]]
     check("every task still to do is in one list and only one, and each heading counts what is done of what it holds", len(lines) == hv["nursery"]["want"] + hv["field"]["want"] and len(set(lines)) == len(lines) and all(h["count"] == f"{h['ownDone']} of {h['ownDone'] + h['ownOpen']}" for h in tk["lists"]) and tk["range"] == f"{sum(h['ownOpen'] for h in tk['lists'])} to do · {tk['late']:,} late", [len(lines), [h["count"] for h in tk["lists"]], tk["range"]])
     check("nothing stands between the head and the work: no tiles, no row of kinds, no record bar, no switch of halves; a week of seven days, and the two lists", tk["gone"] == [] and tk["days"] == 7, tk["gone"])
@@ -263,7 +266,7 @@ with sync_playwright() as pw:
     kept = page.evaluate("localStorage.getItem('lrf-next:tasks')")
     js("NV.setTab('supplies');"); wait(400)   # the Nursery is left on another tab: a new visit must not find it there
     page.reload(); page.wait_for_function("window.LRFApp && LRFApp.state.ready"); wait(900)
-    page.click('[data-view-btn="sow"]'); wait(600)
+    go(page, 'sow'); wait(600)
     rem = js("return { scope: V.scope(), where: V.where(), title: txt('wkTitle'), nursery: NV.tab(), key: A.contentKey() };")
     check("which list was last asked for is remembered in the browser from one visit to the next, for a phone to open on; nothing of it is in the plan, and the page opens on today", json.loads(kept or "{}") == {"scope": "field"} and rem["scope"] == "field" and rem["where"]["tab"] == "field" and rem["title"] == "Today" and rem["key"] == key0, [kept, rem])
     check("the Nursery opens on Week again at each visit", rem["nursery"] == "week", rem["nursery"])
@@ -288,7 +291,7 @@ with sync_playwright() as pw:
         js("V.show(A.today());"); wait(400)
 
     # ── the ways into Live trays from the plan ──
-    page.click('[data-view-btn="timeline"]'); wait(700)
+    go(page, 'timeline'); wait(700)
     strip = js("const row = document.querySelector('.tl-row.tl-strip'); if (!row) return null; row.scrollIntoView({ block: 'center' }); const r = row.querySelector('.tl-lane').getBoundingClientRect(), s = $('tlScroll').getBoundingClientRect(); return { x: Math.max(r.left, s.left + 150) + 40, y: r.top + r.height / 2, title: row.title };")
     if strip:
         wait(200)
@@ -306,7 +309,7 @@ with sync_playwright() as pw:
     else: check("a click on the timeline's strip of live trays goes to Live trays in the Nursery (this plan has no tray demand: nothing to click)", not js("return (S.plan.liveTrayPlans || []).some(p => p.year === year)"))
 
     # ── Harvest: the weekly amount, from the head of the page and from a crop's row ──
-    page.click('[data-view-btn="harvest"]'); wait(800)
+    go(page, 'harvest'); wait(800)
     hvw = js("""const head = document.querySelector('.hv-head-acts'), bar = document.querySelector('.hv-bar'), tops = [...bar.children].map(c => Math.round(c.getBoundingClientRect().top + c.getBoundingClientRect().height / 2));
       const rows = [...document.querySelectorAll('#hvTable tr.hv-row')], plans = [...document.querySelectorAll('#hvTable .hv-plan')];
       const can = id => { const c = eng.crop(id); return !!c && LRFSuccessions.plans(eng, c); };
@@ -325,7 +328,7 @@ with sync_playwright() as pw:
         tool = js("const D = LRFSuccessions.state.D; return { view: S.view, by: D.by, crop: D.cropId, dates: D.datesFor, want: +D.want > 0, undo: S.undo.length, key: A.contentKey() };")
         check("pointed at, it shows inside the crop's cell; pressed, it opens the Successions page on that crop, to an amount a week, and adds nothing", seen["opacity"] == "1" and seen["inside"] and "succession" in seen["label"] and tool["view"] == "succession" and tool["by"] == "amount" and tool["want"] and tool["undo"] == 0 and tool["key"] == key0, [seen, tool])
         check("and on the crop of that row, by picking dates", tool["crop"] == cid and tool["dates"] == "picking", [tool, cid])
-    page.click('[data-view-btn="harvest"]'); wait(500)
+    go(page, 'harvest'); wait(500)
     rec_ooy = js("""const prevDate = S.date, prevEntries = (S.plan.lrfNext && S.plan.lrfNext.harvestEntries) ? [...S.plan.lrfNext.harvestEntries] : null;
       const p0 = S.plan.plantings[0], crop = S.engine.crop(p0.cropId);
       S.plan.lrfNext = S.plan.lrfNext || {};
@@ -348,11 +351,11 @@ with sync_playwright() as pw:
     # ── the words: nothing on any page names a view or a button that is gone ──
     seen_text = {}
     def sweep(name):
-        seen_text[name] = js("return [document.querySelector('header.top').innerText, document.querySelector('main.work').innerText, ...[...document.querySelectorAll('main.work [title], header.top [title]')].map(e => e.title), ...[...document.querySelectorAll('main.work [aria-label]')].map(e => e.getAttribute('aria-label'))].join(' ⏎ ');")
+        seen_text[name] = js("return [document.querySelector('header.np-bar').innerText, document.querySelector('main.work').innerText, ...[...document.querySelectorAll('main.work [title], header.np-bar [title]')].map(e => e.title), ...[...document.querySelectorAll('main.work [aria-label]')].map(e => e.getAttribute('aria-label'))].join(' ⏎ ');")
     for view in ("map", "timeline", "harvest", "sow", "assume", "seeds"):
-        page.click(f'[data-view-btn="{view}"]'); wait(700 if view != "seeds" else 1300); sweep(view)
+        go(page, view); wait(700 if view != "seeds" else 1300); sweep(view)
     js("LRFCropView.open('farm');"); wait(500); sweep("crop-data-every-crop"); js("LRFCropView.check();"); wait(500); sweep("crop-data-check")
-    page.click('[data-view-btn="trays"]'); wait(500)
+    go(page, 'trays'); wait(500)
     for tabname in ("week", "live", "supplies", "setup"):
         js(f"NV.setTab('{tabname}');"); wait(350); sweep("nursery-" + tabname)
     js("NV.setTab('week');")
@@ -363,10 +366,10 @@ with sync_playwright() as pw:
     check("the Seeds filter for varieties whose days have no stated start says so in the planner's present words", "Days counted from: not said" in chip and not any("starting point" in c for c in chip), chip)
     fitc = js("const f = $('sdFilters'); return { wide: f.scrollWidth > f.clientWidth + 1, clipped: [...f.querySelectorAll('button')].filter(b => b.scrollWidth > b.clientWidth + 1).map(b => b.textContent), side: document.documentElement.scrollWidth > innerWidth + 1 };")
     check("and the longer name still fits its row", not fitc["wide"] and fitc["clipped"] == [] and not fitc["side"], fitc)
-    page.click('[data-view-btn="map"]'); wait(400)
+    go(page, 'map'); wait(400)
     end = js("return { key: A.contentKey(), undo: S.undo.length, n: S.plan.plantings.length, bg: getComputedStyle(document.body).backgroundColor };")
     check("after all of it the plan is as it was found", end["key"] == key0 and end["undo"] == 0 and end["n"] == start["n"], end)
-    check("the page is light, whatever the computer says", end["bg"] in ("rgb(239, 241, 238)", "rgb(224, 228, 223)"), end["bg"])   # the look's ground, and its deeper tray under the Map and Timeline
+    check("the page is light, whatever the computer says", end["bg"] == "rgb(228, 235, 231)", end["bg"])   # the sage ground, under every page
     page.evaluate("localStorage.removeItem('lrf-next:tasks')")
     ctx.close()
 
@@ -375,11 +378,11 @@ with sync_playwright() as pw:
     js = lambda body: page.evaluate("(() => { " + PRE + " " + body + " })()")
     ph = js("""const vis = e => !!e && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width > 0, sc = $('tkTabs'), today = A.today(), open = t => t.state === 'open' || t.state === 'part';
       return { phone: document.body.classList.contains('phone'), view: S.view, shown: [...document.querySelectorAll('.view-sow .tk-list')].filter(vis).map(h => h.dataset.half), tabs: sc ? [...sc.querySelectorAll('button')].map(b => b.dataset.half) : [], scope: vis(sc), btn: sc ? Math.min(...[...sc.querySelectorAll('button')].map(b => b.getBoundingClientRect().height)) : 0,
-        inside: sc ? sc.getBoundingClientRect().right <= innerWidth + 1 && sc.getBoundingClientRect().left >= 0 : false, settle: vis($('settleBadge')), line: !!$('bnLine'), bench: !!document.querySelector('.view-sow .bn'), nav: vis(document.querySelector('nav.views')), title: txt('wkTitle'),
-        side: document.documentElement.scrollWidth > innerWidth + 1 || document.querySelector('.view-sow').scrollWidth > document.querySelector('.view-sow').clientWidth + 1, top: document.querySelector('header.top').getBoundingClientRect().height, rows: [...document.querySelectorAll('.tk-row')].filter(vis).length,
+        inside: sc ? sc.getBoundingClientRect().right <= innerWidth + 1 && sc.getBoundingClientRect().left >= 0 : false, settle: !!document.querySelector('#phoneBar [data-place="more"][data-pending]'), line: !!$('bnLine'), bench: !!document.querySelector('.view-sow .bn'), nav: vis(document.querySelector('nav.np-words')), title: txt('wkTitle'),
+        side: document.documentElement.scrollWidth > innerWidth + 1 || document.querySelector('.view-sow').scrollWidth > document.querySelector('.view-sow').clientWidth + 1, top: document.querySelector('header.np-bar').getBoundingClientRect().height, rows: [...document.querySelectorAll('.tk-row')].filter(vis).length,
         left: { nursery: V.tasks().filter(t => t.half === 'nursery' && open(t) && t.due <= today).length, field: V.tasks().filter(t => t.half === 'field' && open(t) && t.due <= today).length } };""")
     check("on a phone the tasks are still the whole page, one list at a time under two tabs, with nothing running off sideways and the header on one line", ph["phone"] and ph["view"] == "sow" and ph["title"] == "Today" and ph["tabs"] == ["nursery", "field"] and len(ph["shown"]) == 1 and ph["rows"] > 0 and not ph["side"] and not ph["nav"] and ph["top"] <= 60, ph)
-    check("which list to show can be chosen there with a thumb; Loose ends is in the header, and the bench line and the chart are left off", ph["scope"] and ph["inside"] and ph["btn"] >= 34 and ph["settle"] and not ph["line"] and not ph["bench"], ph)
+    check("which list to show can be chosen there with a thumb; what waits in Loose ends is counted on More, and the bench line and the chart are left off", ph["scope"] and ph["inside"] and ph["btn"] >= 34 and ph["settle"] and not ph["line"] and not ph["bench"], ph)
     page.locator('#tkTabs [data-half="field"]').click(); page.wait_for_timeout(500)
     for i in range(page.locator('.tk-list:not(.off) [data-hook="tasks-late"][aria-expanded="false"]').count()): page.locator('.tk-list:not(.off) [data-hook="tasks-late"][aria-expanded="false"]').first.click(); page.wait_for_timeout(250)
     pn = js("const vis = e => getComputedStyle(e).display !== 'none'; return { scope: V.scope(), halves: [...new Set([...document.querySelectorAll('.tk-row')].filter(r => vis(r.closest('.tk-list'))).map(r => r.closest('.tk-list').dataset.half))], rows: [...document.querySelectorAll('.tk-row:not(.done)')].filter(r => vis(r.closest('.tk-list'))).length, title: txt('wkTitle'), side: document.documentElement.scrollWidth > innerWidth + 1 };")

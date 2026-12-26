@@ -15,46 +15,23 @@
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="css/fonts.css">
 <link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/parts.css">
 </head>
 <body data-view="map">
 
-<header class="top" data-hook="top-bar">
-  <div class="brand">
-    <span class="brand-mark" aria-hidden="true"></span>
-    <span class="brand-name">Little River</span>
-    <span class="brand-sub">Farm planner <b id="seasonYear"></b></span>
-    <button type="button" class="build-chip" id="buildChip" data-hook="build-chip" aria-haspopup="dialog" title="The build that is running. Press for what each build changed, with three things to try."></button>
-  </div>
-  <nav class="views" aria-label="Views" data-hook="views-nav">
-    <button type="button" data-view-btn="map" data-hook="view-tab" aria-pressed="true" title="The plan on the farm: where each crop goes">Map</button>
-    <button type="button" data-view-btn="timeline" data-hook="view-tab" aria-pressed="false" title="The plan through the season: when each crop goes in and comes out">Timeline</button>
-    <button type="button" data-view-btn="succession" data-hook="view-tab" aria-pressed="false" title="A crop planted again and again: whole beds a number of days apart, to an amount a week, or back to back">Successions</button>
-    <button type="button" data-view-btn="harvest" data-hook="view-tab" aria-pressed="false" title="What the plan gives and earns, week by week, and over the season">Forecast</button>
-    <i class="views-sep" aria-hidden="true"></i>
-    <button type="button" data-view-btn="sow" data-hook="view-tab" aria-pressed="false" title="The week’s work, nursery and field, ticked as it is done">Tasks</button>
-    <button type="button" data-view-btn="orders" data-hook="view-tab" aria-pressed="false" hidden title="Review restaurant requests, pick, pack and check invoices">Orders</button>
-    <button type="button" data-view-btn="trays" data-hook="view-tab" aria-pressed="false" title="The week’s nursery jobs, trays and benches; live trays, supplies and the benches’ set-up">Nursery</button>
-    <button type="button" data-view-btn="water" data-hook="view-tab" aria-pressed="false" hidden title="Fertility and irrigation records by garden">Water</button>
-    <button type="button" data-view-btn="climate" data-hook="view-tab" aria-pressed="false" hidden title="The greenhouses as the controllers last read them">Climate</button>
-    <button type="button" data-view-btn="seeds" data-hook="view-tab" aria-pressed="false" title="Varieties, seed stock and orders">Seeds</button>
-    <i class="views-sep" aria-hidden="true"></i>
-    <button type="button" data-view-btn="assume" data-hook="view-tab" aria-pressed="false" title="Every figure a crop rests on: price, days, yield, nursery and bed">Crop data</button>
-  </nav>
-  <div class="top-actions">
-    <button type="button" class="icon-btn find-btn" id="findBtn" aria-label="Find" aria-haspopup="dialog" aria-expanded="false" aria-keyshortcuts="Control+K Meta+K" title="Find  Ctrl K" data-hook="find-open"></button>
-    <button type="button" class="wait-badge" id="waitBadge" hidden></button>
-    <button type="button" class="settle-badge" id="settleBadge" hidden></button>
-    <button type="button" class="btn wk-full" id="wkFull" data-hook="full-planner" title="The whole planner. It is made for a computer screen: on a phone the map and the tables do not fit." aria-label="Full planner"><span>Full planner</span><svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></svg></button>
-    <button type="button" class="icon-btn" id="undoBtn" data-hook="undo-btn" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>↶</button>
-    <button type="button" class="icon-btn" id="redoBtn" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled>↷</button>
-    <div class="menu save-menu">
-      <button type="button" class="save-state" id="saveState" data-hook="save-state" data-state="loading">Opening plan…</button><button type="button" class="save-open" id="dataBtn" data-hook="save-open" aria-haspopup="true" aria-expanded="false" aria-label="Saving and backup">▾</button>
-      <div class="menu-pop" id="dataMenu" hidden>
+<section class="copy-band" id="copyBand" aria-label="Practice copy" data-hook="copy-band" hidden><p><b>Practice<span> copy of your farm</span>.</b> <span>Nothing here is saved or sent.</span></p><button type="button" class="btn" id="copyLeave" data-hook="copy-leave" title="Back to your own plan">Leave</button></section>
+
+<header class="np-bar" data-hook="top-bar">
+  <button type="button" class="np-tab np-back" id="phoneBack" data-sign="left" data-hook="phone-back" title="Back to the phone’s own pages">Phone</button>
+  <div class="menu np-farm">
+    <button type="button" class="np-farm-key" id="dataBtn" data-hook="save-open" aria-haspopup="true" aria-expanded="false" title="Saving and backup"><span class="np-farm-name">Little River</span> <small class="np-farm-year" id="seasonYear"></small></button>
+    <div class="menu-pop" id="dataMenu" hidden>
         <div class="save-said" id="saveSaid" data-hook="save-said"></div>
         <button type="button" id="saveNowBtn"><b>Save now</b><small id="saveNowNote">Downloads a backup file</small></button>
         <div id="folderMenu"></div>
         <button type="button" id="syncBtn"><b>Cloud sync…</b><small id="syncNote">Keep a copy off this computer, for a second computer or a phone</small></button>
         <button type="button" id="snapBtn"><b>Snapshots…</b><small>Go back to the plan as it was</small></button>
+        <button type="button" id="practiceBtn" data-hook="practice-open" hidden><b>Practice day</b><small></small></button>
         <button type="button" id="featuresBtn" data-hook="features-open" hidden><b>Features…</b><small>Parts of the planner switched on or off for this farm</small></button>
         <button type="button" id="exportBtn"><b>Download a backup</b><small>The plan as one file, to keep somewhere safe or load again</small></button>
         <button type="button" id="importBtn"><b>Load a backup…</b><small>Replace this plan with a .zip or .json backup</small></button>
@@ -62,19 +39,68 @@
         <button type="button" id="photosBtn"><b>Add photos…</b><small>The farm photo or variety photos for this plan. The plan is not replaced.</small></button>
         <input type="file" id="photosFile" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp,.json,.zip,application/json,application/zip" multiple hidden>
         <button type="button" id="changesMenuBtn" data-hook="changes-open"><b>What changed…</b><small>Every build, latest first, and what is new</small></button>
-        <p id="buildNote"></p>
+        <p id="buildNote"><button type="button" class="menu-build" id="buildChip" data-hook="build-chip" aria-haspopup="dialog" title="The build that is running. Press for what each build changed, with three things to try."></button><span id="buildFacts"></span></p>
+    </div>
+  </div>
+  <nav class="np-words" aria-label="Pages" data-hook="views-nav">
+    <div class="np-word" data-word="today">
+      <button type="button" class="np-tab" data-word-btn="today" data-hook="word">Today</button>
+      <div class="np-pages" role="group" aria-label="Today">
+        <button type="button" class="np-tab" data-view-btn="sow" data-hook="view-tab" aria-pressed="false" title="The week’s work, nursery and field, ticked as it is done">Tasks</button>
       </div>
     </div>
-<div id="priver">
- <button type="button" id="pmark" title="Ask Scout · Alt K" aria-label="Ask Scout" aria-controls="pcard" aria-expanded="false" aria-keyshortcuts="Alt+K">
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" aria-hidden="true" width="18" height="18">
+    <div class="np-word" data-word="plan">
+      <button type="button" class="np-tab" data-word-btn="plan" data-hook="word">Plan</button>
+      <div class="np-pages" role="group" aria-label="Plan">
+        <button type="button" class="np-tab" data-view-btn="map" data-hook="view-tab" aria-pressed="false" title="The plan on the farm: where each crop goes">Map</button>
+        <button type="button" class="np-tab" data-view-btn="timeline" data-hook="view-tab" aria-pressed="false" title="The plan through the season: when each crop goes in and comes out">Timeline</button>
+        <button type="button" class="np-tab" data-view-btn="succession" data-hook="view-tab" aria-pressed="false" title="A crop planted again and again: whole beds a number of days apart, to an amount a week, or back to back">Successions</button>
+      </div>
+    </div>
+    <div class="np-word" data-word="nursery">
+      <button type="button" class="np-tab" data-word-btn="nursery" data-hook="word">Nursery</button>
+      <div class="np-pages" role="group" aria-label="Nursery">
+        <button type="button" class="np-tab" data-view-btn="trays" data-hook="view-tab" aria-pressed="false" title="The week’s nursery jobs, trays and benches; live trays, supplies and the benches’ set-up">Nursery</button>
+      </div>
+    </div>
+    <div class="np-word" data-word="houses">
+      <button type="button" class="np-tab" data-word-btn="houses" data-hook="word">Houses &amp; Fields</button>
+      <div class="np-pages" role="group" aria-label="Houses &amp; Fields">
+        <button type="button" class="np-tab" data-view-btn="climate" data-hook="view-tab" aria-pressed="false" hidden title="The greenhouses as the controllers last read them">Climate</button>
+        <button type="button" class="np-tab" data-view-btn="water" data-hook="view-tab" aria-pressed="false" hidden title="Fertility and irrigation records by garden">Water</button>
+      </div>
+    </div>
+    <div class="np-word" data-word="harvest">
+      <button type="button" class="np-tab" data-word-btn="harvest" data-hook="word">Harvest</button>
+      <div class="np-pages" role="group" aria-label="Harvest">
+        <button type="button" class="np-tab" data-view-btn="orders" data-hook="view-tab" aria-pressed="false" hidden title="Review restaurant requests, pick, pack and check invoices">Orders</button>
+        <button type="button" class="np-tab" data-view-btn="harvest" data-hook="view-tab" aria-pressed="false" title="What the plan gives and earns, week by week, and over the season">Forecast</button>
+      </div>
+    </div>
+    <div class="np-word" data-word="crops">
+      <button type="button" class="np-tab" data-word-btn="crops" data-hook="word">Crops</button>
+      <div class="np-pages" role="group" aria-label="Crops">
+        <button type="button" class="np-tab" data-view-btn="assume" data-hook="view-tab" aria-pressed="false" title="Every figure a crop rests on: price, days, yield, nursery and bed">Figures</button>
+        <button type="button" class="np-tab" data-view-btn="seeds" data-hook="view-tab" aria-pressed="false" title="Varieties, seed stock and orders">Seed</button>
+      </div>
+    </div>
+  </nav>
+  <div class="np-acts">
+    <button type="button" class="np-tab np-said" id="saveState" data-hook="save-state" data-state="loading" hidden>Opening plan…</button>
+    <button type="button" class="np-tab np-slim" id="findBtn" data-sign="find" aria-label="Find" aria-haspopup="dialog" aria-expanded="false" aria-keyshortcuts="Control+K Meta+K" title="Find  Ctrl K" data-hook="find-open"><span>Find</span></button>
+    <button type="button" class="np-tab" id="settleBadge" hidden></button>
+    <button type="button" class="np-tab np-slim" id="undoBtn" data-sign="undo" data-hook="undo-btn" title="Undo (Ctrl+Z)" aria-label="Undo" disabled><span>Undo</span></button>
+    <button type="button" class="np-tab np-slim" id="redoBtn" data-sign="redo" data-hook="redo-btn" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" hidden><span>Redo</span></button>
+    <div class="np-scout" id="priver">
+      <button type="button" id="pmark" title="Ask Scout · Alt K" aria-label="Ask Scout" aria-controls="pcard" aria-expanded="false" aria-keyshortcuts="Alt+K">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" aria-hidden="true" width="28" height="28">
   <path fill="#10231c" d="M19 87Q42 60 25 41L62 24Q69 31 72 39Q80 40 87 48Q80 47 74 51C81 63 72 68 68 58Q65 69 81 87Q51 108 19 87Z"/>
   <path fill="#fff" stroke="#10231c" stroke-width="4.8" stroke-linejoin="round" d="M32 57Q25 53 30 44Q20 48 16 55C7 50 11 35 23 30Q16 31 11 36C9 20 29 10 47 17Q44 13 37 12C46 0 68 3 71 17Q83 12 88 26L82 25Q91 37 79 41Q78 36 73 33Q74 38 70 41L61 36Q58 45 46 47Q35 48 32 57Z"/>
   <circle cx="64.5" cy="45.5" r="3.2" fill="#fff"/>
 </svg><span>Scout</span>
- </button>
- <button type="button" id="pvoice" title="Speak to Scout" aria-label="Speak to Scout" aria-controls="pcard"></button>
-</div>
+      </button>
+      <button type="button" id="pvoice" title="Speak to Scout" aria-label="Speak to Scout" aria-controls="pcard"></button>
+    </div>
   </div>
 </header>
 <aside id="pocket" aria-label="Scout" hidden>
@@ -141,10 +167,6 @@
   </aside>
 
   <section class="stage">
-    <nav class="order-switch seg" aria-label="Farm work" id="orderSwitch" hidden>
-      <button type="button" data-order-view="sow" aria-pressed="true">Tasks</button>
-      <button type="button" data-order-view="orders" aria-pressed="false">Orders</button>
-    </nav>
     <div class="view view-map" id="mapView">
       <div class="map-sheet" id="mapSheet" aria-hidden="true"></div>
       <svg id="map" role="application" aria-label="Farm map">
@@ -278,9 +300,20 @@
   </aside>
 </main>
 
+<!-- a phone: the page More, the line where trouble with saving stands, and the bar at the foot (js/phonebar.js) -->
+<section class="np np-more" id="morePage" aria-label="More" data-hook="more-page" hidden></section>
+<div class="np-line" id="saveLine"></div>
+<nav class="np-foot" id="phoneBar" aria-label="Places" data-hook="phone-bar">
+  <button type="button" data-place="today" data-sign="today" data-hook="place">Today</button>
+  <button type="button" data-place="houses" data-sign="houses" data-hook="place">Houses</button>
+  <button type="button" data-place="harvest" data-sign="harvest" data-hook="place">Harvest</button>
+  <button type="button" data-place="more" data-sign="more" data-hook="place">More</button>
+</nav>
+
 <div class="toast" id="toast" role="status" aria-live="polite" data-hook="toast"></div>
 <div class="file-drop" aria-hidden="true"><p>Drop the backup to load it</p></div>
 
+<script src="js/putaway.js"></script>
 <script src="js/library.js"></script>
 <script src="js/guide.js"></script>
 <script src="js/sowing.js"></script>
@@ -299,8 +332,10 @@
 <script src="js/succession.js"></script>
 <script src="js/audit.js"></script>
 <script src="js/farmdates.js"></script>
+<script src="js/bedyear.js"></script>
 <script src="js/store.js"></script>
 <script src="js/ui.js"></script>
+<script src="js/parts.js"></script>
 <script src="js/thumbs.js"></script>
 <script src="js/folder.js"></script>
 <script src="js/snapshots.js"></script>
@@ -343,6 +378,12 @@
 <script src="js/openings.js"></script>
 <script src="js/series.js"></script>
 <script src="js/successions.js"></script>
+<script src="js/cardsay.js"></script>
+<script src="js/cardkit.js"></script>
+<script src="js/cardyear.js"></script>
+<script src="js/cardbed.js"></script>
+<script src="js/cardscout.js"></script>
+<script src="js/cropcard.js"></script>
 <script src="js/card.js"></script>
 <script src="js/backupui.js"></script>
 <script src="js/featuresview.js"></script>
@@ -360,6 +401,7 @@
 <script src="js/farmcore.js"></script>
 <script src="js/waterneed.js"></script>
 <script src="js/walklog.js"></script>
+<script src="js/walkjobs.js"></script>
 <script src="js/farmweek.js"></script>
 <script src="js/service.js"></script>
 <script src="js/watercharts.js"></script>
@@ -380,13 +422,16 @@
 <script src="js/housecontrols.js"></script>
 <script src="js/climatesay.js"></script>
 <script src="js/climateset.js"></script>
-<script src="js/climategear.js"></script>
+<script src="js/climatesetup.js"></script>
+<script src="js/climatehand.js"></script>
 <script src="js/climateseason.js"></script>
+<script src="js/climateweek.js"></script>
 <script src="js/climateboard.js"></script>
 <script src="js/climateview.js"></script>
 <script src="js/river.js"></script>
 <script src="js/rivernav.js"></script>
 <script src="js/riverwalk.js"></script>
+<script src="js/scoutvoice.js"></script>
 <script src="js/walkview.js"></script>
 <script src="js/walkplants.js"></script>
 <script src="js/walkwater.js"></script>
@@ -399,7 +444,11 @@
 <script src="js/scoutday.js"></script>
 <script src="js/scoutgrow.js"></script>
 <script src="js/scoutreads.js"></script>
+<script src="js/scoutneeds.js"></script>
 <script src="js/riverbar.js"></script>
+<script src="js/scoutguide.js"></script>
+<script src="js/scoutpics.js"></script>
+<script src="js/phonebar.js"></script>
 <script src="js/main.js"></script>
 <script src="js/pwa.js"></script>
 </body>

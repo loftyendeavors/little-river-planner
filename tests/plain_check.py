@@ -6,6 +6,8 @@ usage: python3 -I plain_check.py <app-dir-or-built-site> <shots-dir> [backup.zip
 import functools, http.server, json, os, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import go
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 backup = sys.argv[3] if len(sys.argv) > 3 else None
 WIDTH = int(os.environ.get("WIDTH", "1280")); STOP = os.environ.get("STOP_AT_FAIL") == "1"
@@ -51,8 +53,8 @@ with sync_playwright() as pw:
 
     # ── Tasks: the name, and how far ahead it lists ──
     nav = js("return [...document.querySelectorAll('[data-hook=\"view-tab\"]')].filter(b => !b.hidden).map(b => b.textContent.trim());")
-    check('the views are Map, Timeline, Successions, Forecast, Tasks, Nursery, Seeds, Crop data (0.31: three groups, Trays is Nursery; E3: Harvest is Forecast; E4: Successions; Water and Climate on by default and left out here)', [n for n in nav if n not in ('Water', 'Climate')] == ['Map', 'Timeline', 'Successions', 'Forecast', 'Tasks', 'Nursery', 'Seeds', 'Crop data'], nav)
-    page.click('[data-view-btn="sow"]'); wait(800)
+    check('the pages are Tasks, Map, Timeline, Successions, Nursery, Forecast, Figures and Seed, under the six words (Water and Climate on by default and left out here)', [n for n in nav if n not in ('Water', 'Climate')] == ['Tasks', 'Map', 'Timeline', 'Successions', 'Nursery', 'Forecast', 'Figures', 'Seed'], nav)
+    go(page, 'sow'); wait(800)
     COUNT = """const week = '2027-05-03', span = (w, n) => { const until = E.d2s(E.addDays(E.s2d(w), 7 * n - 1)); return V.figures().list.filter(l => l.week >= w && l.week <= until && l.state !== 'done').length + V.jobs().filter(l => l.week >= w && l.week <= until && !l.passed && l.state !== 'done').length; };
       const rows = () => document.querySelectorAll('#swWrap .tk-list .tk-row:not(.done)').length;"""
     t0 = js(COUNT + " return { h2: txt('wkTitle'), range: txt('tkRange'), today: A.today(), where: V.where(), print: txt('wkPrint'), mode: [...document.querySelectorAll('#tkMode button')].map(b => [b.dataset.mode, b.textContent, b.getAttribute('aria-pressed')]) };")
@@ -146,7 +148,7 @@ with sync_playwright() as pw:
     js("LRFCropCheck.view({ by: 'crop', all: false });"); page.keyboard.press('Escape'); wait(300)
 
     # ── links: nothing to set up on the Seeds bar ──
-    page.click('[data-view-btn="seeds"]'); wait(900)
+    go(page, 'seeds'); wait(900)
     bar = js("const b = [...document.querySelectorAll('#seedsView button, .view-seeds button')].map(x => x.textContent.trim()); return { add: txt('sdAddLink'), reader: b.filter(t => /Link reader/.test(t)), how: LRFSeeds.linkHow(), ready: LRFSeeds.serviceReady() };")
     check('the Seeds bar adds a variety from a link, and has no “Link reader” on it', bar['add'] == 'Add from a link' and bar['reader'] == [] and bar['how'] == 'none' and bar['ready'] is False, bar)
     click('#sdAddLink'); wait(500)
@@ -179,7 +181,7 @@ with sync_playwright() as pw:
     check('on a phone the tasks are the whole page: today, one list at a time, and no sheet to print', ph['phone'] and ph['h2'] == 'Today' and ph['tabs'] == 'flex' and not ph['print'], ph)
     ctx2.close()
 
-    page.click('[data-view-btn="map"]'); wait(300)
+    go(page, 'map'); wait(300)
     end = js("return { key: A.contentKey(), n: St.plan.plantings.length, bg: getComputedStyle(document.body).backgroundColor };")
     check('after all of it the plan is what it was', end['key'] == start['key'] and end['n'] == start['n'], end)
     check('the page is light, whatever the computer says', sum(int(x) for x in end['bg'].replace('rgb(', '').replace(')', '').split(',')[:3]) > 600, end['bg'])

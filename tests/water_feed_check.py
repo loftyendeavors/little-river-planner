@@ -8,6 +8,8 @@ from pathlib import Path
 import sys
 import threading
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import go, bar
 SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -49,12 +51,12 @@ try:
         def shown(selector):
             return page.locator(selector).is_visible()
         def water_parts():
-            # the page's ways in, wherever they stand: its tab, its lists on Tasks and on Supplies
+            # the page's ways in, wherever they stand: its name in the bar, its lists on Tasks and on Supplies
             page.evaluate("LRFApp.setView('sow')")
             tasks = page.locator('[data-hook=wf-tasks]').count()
             page.evaluate("LRFApp.setView('trays'); LRFTraysView.setTab('supplies')")
             supplies = page.locator('#wfSuppliesHeading').count()
-            return {'tab': shown('[data-view-btn=water]'), 'tasks': tasks, 'supplies': supplies}
+            return {'tab': page.evaluate("!document.querySelector('[data-view-btn=water]').hidden"), 'tasks': tasks, 'supplies': supplies}
         def switch(key, word):
             # the farm's switch (#342): the plan's menu, Features…, the part's row, On or Off, Done
             page.locator('#dataBtn').click()
@@ -63,14 +65,13 @@ try:
             page.locator('[data-hook=features-done]').click()
         # a plan that holds no switch (every plan made before #342): Water and feed is on, and its tab is there
         check('On a plan that holds no switch, Water and feed is on: its tab is there, and its row in Features says so',
-              shown('[data-view-btn=water]') and page.evaluate("LRFApp.feature('water')") is True
-              and page.evaluate("[...document.querySelectorAll('.views [data-view-btn]')].filter(b => !b.hidden).length") == 10)
+              page.evaluate("!document.querySelector('[data-view-btn=water]').hidden && LRFApp.feature('water')") is True and bar(page)['pages'] == 10)
         switch('water', 'off')
         check('Switched off in Features, for the farm: no tab, nothing on Tasks or Supplies, and the plan says off',
               water_parts() == {'tab': False, 'tasks': 0, 'supplies': 0} and page.evaluate("LRFApp.state.plan.settings.features.water") is False)
         switch('water', 'on')
-        check('Switched on again, it brings the page back', shown('[data-view-btn=water]') and page.evaluate("LRFApp.state.plan.settings.features.water") is True)
-        press('Water')
+        check('Switched on again, it brings the page back', bar(page)['pages'] == 10 and page.evaluate("LRFApp.state.plan.settings.features.water") is True)
+        go(page, 'water')
         check_current_words('Dosatrons')
         press('Fertility')
         check_current_words('Fertility')
@@ -107,7 +108,7 @@ try:
         page.locator('[data-hook=wf-return-tasks]').click()
         check('Once that is done Tasks says there is no tank to refill', 'No tank to refill' in page.locator('[data-hook=wf-tasks]').inner_text(), page.locator('[data-hook=wf-tasks]').inner_text())
         page.set_viewport_size({'width': 1480, 'height': 900})
-        press('Water')
+        go(page, 'water')
         press('Fertility')
         gardens.select_option(garden_id)
         check('Applied nutrients and mixed nutrients occupy separate rows',
@@ -243,7 +244,7 @@ try:
               and page.evaluate('document.documentElement.scrollWidth===document.documentElement.clientWidth'))
         press('Back to Tasks')
         page.set_viewport_size({'width': 1480, 'height': 900})
-        press('Water')
+        go(page, 'water')
         press('Fertility')
         press('Fertilizer supplies')
         press('Stock history')
@@ -346,31 +347,25 @@ try:
         page.wait_for_function('window.LRFApp?.state.ready')
         page.clock.set_fixed_time(f'{year}-06-12T14:00:00Z')
         page.evaluate("LRFApp.setView('map')")
-        def tabs_fit(width):
+        def bar_fits(width):
             page.set_viewport_size({'width': width, 'height': 840})
-            # the tabs are measured in their own typeface: before it has loaded, a narrower one stands in and the row fits whatever the style sheet says
+            # the words are measured in their own typeface: before it has loaded, a narrower one stands in and the bar fits whatever the style sheet says
             page.evaluate("async () => { await Promise.all([...document.fonts].map(f => f.load().catch(() => null))); await document.fonts.ready; await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); }")
-            return page.evaluate("""() => { const nav = document.querySelector('.views'), box = nav.getBoundingClientRect(), chip = document.getElementById('buildChip').getBoundingClientRect();
-                const tabs = [...nav.querySelectorAll('[data-view-btn]')].filter(b => !b.hidden), last = tabs.at(-1).getBoundingClientRect();
-                return { fit: tabs.length === 10 && nav.scrollWidth <= nav.clientWidth && last.right <= box.right + 1 && chip.right <= box.left,
-                         long: getComputedStyle(document.querySelector('.brand-sub')).fontSize !== '0px' }; }""")
-        # the header at its fullest: Loose ends counted and the save line at its longest, as a grower's page stands a moment after it opens
+            return bar(page)
+        # the bar at its fullest: Loose ends counted, the word with the most pages open
         page.wait_for_function("!document.getElementById('settleBadge').hidden && /^Saved/.test(document.getElementById('saveState').textContent.trim())")
-        # a width just past each place the style sheet changes the header (1540, 1760), with the laptops' own widths and either side of where the brand's form changes
-        fits = {width: tabs_fit(width) for width in (1280, 1366, 1401, 1440, 1441, 1536, 1541, 1600, 1681, 1707, 1740, 1761)}
+        fits = {width: bar_fits(width) for width in (1280, 1366, 1401, 1440, 1441, 1536, 1541, 1600, 1681, 1707, 1740, 1761)}
         page.set_viewport_size({'width': 1280, 'height': 840})
-        own = page.evaluate("""() => { const tab = document.querySelector('.views [data-view-btn]'), name = document.querySelector('.brand-name');
+        own = page.evaluate("""() => { const key = document.querySelector('[data-hook=word]'), name = document.querySelector('.np-farm-name');
             return { faces: [...document.fonts].map(f => f.family.replace(/"/g, '') + ' ' + f.status).sort(),
-                     tab: document.fonts.check(getComputedStyle(tab).font) && /^"?Instrument Sans/.test(getComputedStyle(tab).fontFamily),
+                     tab: document.fonts.check(getComputedStyle(key).font) && /^"?Instrument Sans/.test(getComputedStyle(key).fontFamily),
                      brand: /^"?Instrument Sans/.test(getComputedStyle(name).fontFamily) }; }""")
         # one typeface on screen (DESIGN.md, the look of Dec 11): the other two are declared for the printed sheets and load only there
         check('The header is measured in the planner’s own typeface, not in whatever stands in for it',
               own['tab'] and own['brand'] and 'Instrument Sans loaded' in own['faces'], own)
-        check('With Water on the row of ten views fits from a small laptop up: its last tab in sight, the build’s number not covered', all(f['fit'] for f in fits.values()), fits)
-        # the room the tabs have depends on the brand's form, which the header chooses by measuring (0.99): asserted outright at both
-        # ends, so that a row a few pixels short of room is not left to how one machine draws the faces (#127)
-        check('The brand steps down only where the room asks: in full on a wide window, shorter on a small laptop', fits[1761]['long'] and not fits[1280]['long'], {w: f['long'] for w, f in fits.items()})
-        press('Water')
+        check('With Water on the bar’s ten pages fit from a small laptop up: every word and the open one’s pages in sight, nothing covered', all(f['whole'] and f['pages'] == 10 for f in fits.values()), fits)
+        check('Things leave the bar only where the room asks: none on a wide window, the year first on a small laptop', fits[1761]['gone'] == [] and fits[1280]['gone'][:1] == ['year'] and 'name' not in fits[1280]['gone'], {w: f['gone'] for w, f in fits.items()})
+        go(page, 'water')
         selected = page.evaluate('''() => { const W = LRFWaterFeed; LRFApp.saveWaterFeed(W.put({}, 'products', W.product('sample', { name: 'Sample soluble fertilizer', bag: 25, n: 10 })), 'Product saved');
             return LRFApp.state.plan.gardens.filter(g => g.active !== false && LRFApp.state.plan.beds.some(b => b.gardenId === g.id))[0].id; }''')
         first_id = dosatron('Dosatron', selected, 1, 5, 100)
@@ -435,7 +430,7 @@ try:
               and page.evaluate("LRFWaterFeed.groups(LRFApp.state.plan.lrfNext.waterFeed,'run').length===2"))
         press('Cancel')
         page.set_viewport_size({'width':1280,'height':840})
-        press('Water')
+        go(page, 'water')
         press('Fertility')
         page.get_by_label('Garden',exact=True).select_option(selected)
         page.get_by_text('Logged waterings by week and season',exact=True).click()
@@ -459,7 +454,7 @@ try:
         dosatron('Second', second, page.evaluate("LRFWaterFeed.stockWeight(100, 10, 5, 200)"), 5, 200, 2.7)
         page.reload()
         page.wait_for_function('window.LRFApp?.state.ready')
-        press('Water')
+        go(page, 'water')
         press('Fertility')
         press('Record watering')
         page.get_by_label('Garden watered').select_option(second)
@@ -930,7 +925,7 @@ try:
         }""", before_legacy_snap['plan'])
         page.reload()
         page.wait_for_function('window.LRFApp?.state.ready')
-        press('Water')
+        go(page, 'water')
         press('Fertility')
         press('Lab tests')
         page.get_by_label('Garden', exact=True).select_option(houses['b'])
@@ -1020,7 +1015,7 @@ try:
                     wet: { ...p, id: 'wet', at: at(12, 23), kind: 'soilmoisture', pctUsable: 105 }
                 } }, 'Record a fill and bed meter readings');
         }""")
-        press('Water')
+        go(page, 'water')
         marker = page.locator('[data-hook="wf-leak-marker"]')
         marker.hover()
         check('A likely leak pulses at the identified bed and points to the walk',
@@ -1042,10 +1037,71 @@ try:
               and page.locator('[data-hook="wf-needs"]').evaluate('el => el.scrollWidth <= el.clientWidth + 1'))
         # A clear check on the walk leaves the inference for the next fill.
         walk = page.locator('[data-hook="walk"]')
+        next_key = walk.locator('[data-hook="walk-next"]')
         def walk_press(label):
             walk.get_by_role('button', name=re.compile('^' + re.escape(label))).first.click()
+        def walk_btn_rects():
+            return walk.evaluate("""d => [...d.querySelectorAll('.w-pg button')].map(b => {
+                const r = b.getBoundingClientRect();
+                return [Math.round(r.left * 10), Math.round(r.top * 10), Math.round(r.width * 10), Math.round(r.height * 10)];
+            })""")
+        def walk_same_rects(a, b):
+            return len(a) == len(b) and all(abs(x - y) <= 5 for ra, rb in zip(a, b) for x, y in zip(ra, rb))
+        def walk_fit():
+            return walk.evaluate("""d => {
+                const keys = [...d.querySelectorAll('.w-ft button')];
+                const rects = keys.map(k => k.getBoundingClientRect());
+                const k = d.querySelector('[data-hook="walk-next"]');
+                return {
+                    noX: d.scrollWidth <= d.clientWidth + 1,
+                    noY: d.scrollHeight <= d.clientHeight + 1,
+                    keysInView: rects.length === 2 && rects.every(r => r.top >= 0 && r.bottom <= window.innerHeight + 1
+                        && r.left >= 0 && r.right <= window.innerWidth + 1),
+                    label: k?.textContent.trim(),
+                    disabled: Boolean(k?.disabled)
+                };
+            }""")
         page.locator('[data-hook="wf-leak-walk"]').click()
-        walk_press('No leak')
+        leak_init_disabled = walk.locator('[data-page^="leaks:"]').is_visible() and next_key.is_disabled() and next_key.inner_text().strip() == 'Choose one'
+        # Finding a leak from Water's card (lrf:leak-walk) marks the risen meter dot and gives one To do.
+        leak_before = walk_btn_rects()
+        walk.locator('[data-leak-answer="found"]').click()
+        leak_still = walk_same_rects(leak_before, walk_btn_rects())
+        page.wait_for_timeout(320)
+        next_key.click()
+        lwhere_dot = walk.locator('[data-page="lwhere"] [data-bed="house-a-3"][data-spot="middle"].w-dot').is_visible()
+        lwhere_disabled = next_key.is_disabled() and next_key.inner_text().strip() == 'Press a spot'
+        lwhere_before = walk_btn_rects()
+        walk.locator('[data-bed="house-a-3"][data-spot="middle"]').click()
+        walk.locator('[data-bed="house-a-2"][data-spot="door"]').click()
+        lwhere_single = (walk.locator('[data-page="lwhere"] .w-grid button[aria-pressed="true"]').count() == 1
+                         and walk.locator('[data-bed="house-a-2"][data-spot="door"]').get_attribute('aria-pressed') == 'true')
+        lwhere_still = walk_same_rects(lwhere_before, walk_btn_rects())
+        page.wait_for_timeout(320)
+        next_key.click()
+        lkind_disabled = walk.locator('[data-page="lkind"]').is_visible() and next_key.is_disabled() and next_key.inner_text().strip() == 'Choose one'
+        lkind_before = walk_btn_rects()
+        walk.locator('[data-kind="fitting"]').click()
+        lkind_still = walk_same_rects(lkind_before, walk_btn_rects())
+        page.wait_for_timeout(320)
+        next_key.click()
+        water_leak_ok = (walk.get_by_role('button', name='Mark fixed', exact=True).is_visible()
+                         and page.evaluate("""() => {
+                             const b = LRFApp.state.plan.lrfNext.waterFeed;
+                             const tasks = LRFWalkLog.tasks(b);
+                             const leak = LRFWalkLog.walks(b)[0]?.leaks?.[tasks[0]?.id];
+                             return tasks.length === 1 && leak?.bedId === 'house-a-2' && leak.spot === 'door' && leak.kind === 'fitting';
+                         }"""))
+        walk_press('Undo')
+        check('Finding a leak from Water uses the round 7 pages with a single-press grid, meter dot, no movement, and creates one To do',
+              leak_init_disabled and leak_still and lwhere_dot and lwhere_disabled and lwhere_single and lwhere_still
+              and lkind_disabled and lkind_still and water_leak_ok and not errors,
+              {'init': leak_init_disabled, 'still': [leak_still, lwhere_still, lkind_still],
+               'dot': lwhere_dot, 'single': lwhere_single, 'water_leak_ok': water_leak_ok, 'errors': errors})
+        page.locator('[data-hook="wf-leak-walk"]').click()
+        walk.locator('[data-leak-answer="none"]').click()
+        page.wait_for_timeout(320)
+        next_key.click()
         walk_press('Done')
         check('A clear walk reading keeps the suspected leak on the map',
               marker.count() == 1 and page.evaluate("""() => {
@@ -1056,39 +1112,69 @@ try:
         check('A dismissal takes the suspected leak off the map and stays in the record',
               marker.count() == 0 and page.evaluate('LRFAdviceLog.leakAnswers(LRFApp.state.plan.lrfNext.waterFeed).length') == 1)
         page.emulate_media(reduced_motion='no-preference')
-        # #876 With no suspicion, find a leak from Anything new and attach
+        # #876 / #1180 With no suspicion, find a leak from Anything new and attach
         # the grower's own picture. The task and the leak share its reference.
+        page.set_viewport_size({'width': 360, 'height': 640})
         page.locator('[data-hook="wf-walk"]').click()
         stop = walk.locator('[data-garden="g-house-a"]')
         stop.get_by_role('button', name=re.compile('^Anything')).click()
         walk_press('Leak')
         walk.locator('[data-bed="house-a-2"][data-spot=middle]').click()
-        walk_press('Next')
+        fit_lwhere_360 = walk_fit()
+        page.wait_for_timeout(320)
+        next_key.click()
         walk.locator('[data-kind=tape]').click()
         walk.locator('input[type=file]').set_input_files(Path(sys.argv[1]) / 'pictures/r23-leak-tape.webp')
-        walk_press('Add to To do')
+        walk.locator('[data-hook="walk-photo"][aria-pressed="true"]').wait_for()
+        fit_lkind_360 = walk_fit()
+        page.wait_for_timeout(320)
+        next_key.click()
         walk_press('Done')
-        check('The bed, spot, kind and photo go on the walk with a single repair task',
-              page.evaluate("""() => {
+        page.set_viewport_size({'width': 390, 'height': 844})
+        check('The bed, spot, kind and photo go on the walk with a single repair task and fit at 360x640',
+              fit_lwhere_360['noX'] and fit_lwhere_360['noY'] and fit_lwhere_360['keysInView']
+              and fit_lkind_360['noX'] and fit_lkind_360['noY'] and fit_lkind_360['keysInView']
+              and page.evaluate("""() => {
                   const b = LRFApp.state.plan.lrfNext.waterFeed;
                   const [task] = LRFWalkLog.tasks(b);
                   const leak = LRFWalkLog.walks(b)[0].leaks[task?.id];
                   return leak?.bedId === 'house-a-2' && leak.spot === 'middle' && leak.kind === 'tape'
                       && leak.photo === task.photo && !!LRFThumbs.get(task.photo);
-              }"""))
+              }"""), {'lwhere': fit_lwhere_360, 'lkind': fit_lkind_360})
         check('A confirmed leak stays still and cannot be dismissed as a false alarm',
               marker.evaluate("""b => getComputedStyle(b,'::before').animationName === 'none'
                   && parseFloat(getComputedStyle(b).borderTopLeftRadius) < b.offsetWidth / 2""")
               and not page.locator('[data-hook="wf-leak-dismiss"]').count() and not errors, errors)
+        def water_state(day_str):
+            return page.evaluate("""day => {
+                const eng = LRFApp.state.engine;
+                const fw = LRFFarmWeek.farmWeek(eng, day).weeks['g-house-a'];
+                const row = fw?.rows?.water?.find(r => r.unitId === 'east');
+                const w = LRFWalkLog.walks(LRFApp.state.plan.lrfNext.waterFeed, 'g-house-a').find(x => x.date === day);
+                const t = w?.turgor?.tomato;
+                const reading = t ? LRFCore.turgorReading(t.answer, t) : null;
+                return { status: row?.status, call: row?.call || null, reading };
+            }""", day_str)
+        page.set_viewport_size({'width': 360, 'height': 640})
         page.locator('[data-hook="wf-walk"]').click()
         stop.get_by_role('button', name=re.compile('^How do they hold up')).click()
+        mid_init_disabled = walk.locator('[data-page="mid:tomato"]').is_visible() and next_key.is_disabled() and next_key.inner_text().strip() == 'Choose one'
+        mid_before = walk_btn_rects()
         walk.locator('[data-answer=limp]').click()
-        def held():
-            words = walk.inner_text().lower()
-            return 'as approved' in words and not re.search(r'skip a run|hold back|water (by )?today', words)
+        mid_still = walk_same_rects(mid_before, walk_btn_rects())
+        fit_mid_360 = walk_fit()
+        walk.locator('[data-hook="walk-roots-todo"]').click()
+        mid_after_todo_still = walk_same_rects(mid_before, walk_btn_rects())
+        state_may13 = water_state('2027-05-13')
         check('Three wet evenings on bed 3 count as a reading without skipping a run on the leaking valve',
-              held() and 'one reading' in walk.inner_text().lower(), walk.inner_text())
-        walk_press('Add a To do')
+              mid_init_disabled and mid_still and mid_after_todo_still
+              and fit_mid_360['noX'] and fit_mid_360['noY'] and fit_mid_360['keysInView']
+              and state_may13['status'] == 'as-approved' and state_may13['call'] is None
+              and state_may13['reading'] and state_may13['reading']['roots'] is True
+              and state_may13['reading']['reading'] == 'less',
+              {'init': mid_init_disabled, 'still': [mid_still, mid_after_todo_still], 'fit': fit_mid_360, 'state': state_may13})
+        page.wait_for_timeout(320)
+        next_key.click()
         check('A limp crop over wet ground gives the grower a separate root check on that bed',
               walk.evaluate('d => d.scrollWidth <= d.clientWidth + 1') and page.evaluate("""() => {
                   const b = LRFApp.state.plan.lrfNext.waterFeed;
@@ -1100,6 +1186,7 @@ try:
                       && tasks.find(t => !t.photo)?.bedId === 'house-a-3';
               }"""))
         walk_press('Done')
+        page.set_viewport_size({'width': 390, 'height': 844})
         def open_repair():
             return marker.is_visible() and page.evaluate("""() => {
                 const b = LRFApp.state.plan.lrfNext.waterFeed;
@@ -1159,20 +1246,32 @@ try:
                 const dry = { ...b.soil.wet, id: day, at: day + 'T13:00:00Z', pctUsable: 10 };
                 LRFApp.saveWaterFeed({ ...b, soil: { ...b.soil, [day]: dry } }, 'Read the dry meter');
             }""", day)
-            page.locator('[data-hook="wf-walk"]').click()
-            stop.get_by_role('button', name=re.compile('^How do they hold up.*Full size')).click()
         dry_check(tomorrow)
         for answer in ('firm', 'flagged', 'limp'):
+            page.locator('[data-hook="wf-walk"]').click()
+            stop.get_by_role('button', name=re.compile('^How do they hold up.*Full size')).click()
             walk.locator(f'[data-answer={answer}]').click()
+            page.wait_for_timeout(320)
+            next_key.click()
+            st = water_state(tomorrow)
             check(f'A {answer} answer does not change a run while the repaired valve is held',
-                  held(), walk.inner_text())
-        walk_press('Done')
+                  st['status'] == 'as-approved' and st['call'] is None, st)
+            walk.locator('[data-hook="walk-close"]').click()
         dry_check('2027-05-17')
+        page.locator('[data-hook="wf-walk"]').click()
+        stop.get_by_role('button', name=re.compile('^How do they hold up.*Full size')).click()
         walk.locator('[data-answer=limp]').click()
-        check('Once the valve is free, limp plants and dry soil call for water today',
-              'water today' in walk.inner_text().lower() and 'Too dry' in walk.inner_text()
-              and not errors, [walk.inner_text(), errors])
-        walk_press('Done')
+        page.wait_for_timeout(320)
+        next_key.click()
+        # Multiple crops with a midday question get one page each: Cherry follows Full size.
+        second_crop_page = walk.locator('[data-page="mid:cherry"]').is_visible()
+        st_free = water_state('2027-05-17')
+        check('Once the valve is free, limp plants and dry soil call for water today, and a second crop gets its own midday page',
+              second_crop_page
+              and st_free['call'] and st_free['call']['action'] == 'Water today'
+              and st_free['reading'] and st_free['reading']['meter']['band'] == 'Too dry'
+              and not errors, [second_crop_page, st_free, errors])
+        walk.locator('[data-hook="walk-close"]').click()
         # #1179: House A plant walk (one question a page: Lush, two signs, three stems,
         # cherry balanced) at 360x640, close and reopen with answers kept, no movement after press, and one Undo a page.
         page.set_viewport_size({'width': 360, 'height': 640})

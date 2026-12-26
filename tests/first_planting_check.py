@@ -9,6 +9,8 @@ usage: python3 -I first_planting_check.py <app-dir-or-built-site> <shots-dir> [b
 import functools, http.server, json, os, re, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import full_planner
 
 target, shots = Path(sys.argv[1]), Path(sys.argv[2])
 shots.mkdir(parents=True, exist_ok=True)
@@ -193,7 +195,7 @@ with sync_playwright() as pw:
         # ── 5. Move Tomatoes to Apr 26 via calendar -> warnings appear across all views ──
         js("A.select({ type: 'planting', id: arg }); return null;", tom["id"])
         wait(350)
-        page.click('[data-hook="card-date"]')
+        page.click('[data-cell="plant"]')
         wait(250)
         # Navigate calendar back one month from May to April, focus Apr 26, read preview warnings, click Apr 26
         page.click('.card-cal-month button[aria-label="The month before"]')
@@ -209,6 +211,9 @@ with sync_playwright() as pw:
         page.click(apr26)
         wait(450)
 
+        every = """const b = hook('gc-worth'); if (b && !hook('gc-more')) b.click();"""   # every date warning stands under the card's revenue
+        js(every)
+        wait(250)
         card_warns = js("""return drawn(hook('planting-warn')) ? [...hook('planting-warn').querySelectorAll('p')].map(p => ({ kind: p.dataset.kind, text: p.textContent })) : [];""")
         check("Tomatoes card shows both field-start and last-frost warnings in plain days",
               any(w["kind"] == "field" and "May 10" in w["text"] for w in card_warns)
@@ -218,8 +223,10 @@ with sync_playwright() as pw:
         # Check expanded row in bed-season card for Field 2
         js("LRFCard.openBedFromMap('b-f2', arg); return null;", tom["id"])
         wait(400)
+        js(every)
+        wait(250)
         bed_card_warns = js("""return drawn(hook('planting-warn')) ? [...hook('planting-warn').querySelectorAll('p')].map(p => ({ kind: p.dataset.kind, text: p.textContent })) : [];""")
-        check("expanded bed-season row on Field 2 card shows date warnings too",
+        check("a planting opened from Field 2 on the Map shows its date warnings on its card",
               any(w["kind"] == "frost" and "May 10" in w["text"] for w in bed_card_warns), bed_card_warns)
 
         # Switch to classic side panels (planting inspector + bed panel)
@@ -233,9 +240,8 @@ with sync_playwright() as pw:
 
         page.set_viewport_size({"width": 650, "height": 900})
         wait(250)
-        if js("return document.body.classList.contains('phone');"):
-            page.click("#wkFull")
-            wait(250)
+        full_planner(page)
+        wait(250)
         js("A.setView('map'); A.select({ type: 'bed', id: 'b-f2' }); return null;")
         wait(350)
         bed_row_warn = js("""const el = hook('bed-planting-warn'); return el && drawn(el) ? el.textContent : '';""")

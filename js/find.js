@@ -1,7 +1,7 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — Find: one card that finds anything in the plan and takes the grower there.
  *
- * Opened by Ctrl+K (⌘K), by "/" where no box has the focus, and by the round button in the header. Type, and the views, gardens,
+ * Opened by Ctrl+K (⌘K), by "/" where no box has the focus, and by its key in the bar. Type, and the views, gardens,
  * beds, crops, varieties, plantings and suppliers that match stand in groups; ↑ and ↓ move, Enter goes, Esc closes and gives the
  * focus back to where it was. It only looks: it writes no field of the plan and adds no step to Undo. Each result is opened by a
  * function its own page already has (a view, a pick on the Map, Crop data at a crop, Seeds at a variety).
@@ -33,9 +33,11 @@
   const ALL = 40;      // the plantings of a variety or a crop named: the first 40, and the row that opens the rest
   const RECENT = 5;
   // the words a view is also found by: what a grower calls what is on it
-  const VIEWS = [['map', ['farm']], ['timeline', ['season', 'bars']], ['succession', ['runs', 'series']], ['harvest', ['harvest', 'revenue', 'picking']], ['sow', ['week', 'work', 'sowing', 'today']],
-    ['orders', ['restaurant', 'chef', 'picking', 'packing', 'delivery', 'invoices', 'quickbooks']],
-    ['trays', ['trays', 'benches', 'bench']], ['water', ['irrigation', 'fertility', 'feed']], ['climate', ['greenhouses', 'houses', 'temperature', 'humidity', 'weather']], ['seeds', ['varieties', 'lots', 'order']], ['assume', ['crops', 'days', 'yield', 'price', 'figures']]];
+  const VIEWS = [['sow', ['week', 'work', 'sowing', 'today']], ['map', ['farm']], ['timeline', ['season', 'bars']], ['succession', ['runs', 'series']], ['trays', ['trays', 'benches', 'bench']],
+    ['climate', ['greenhouses', 'houses', 'temperature', 'humidity', 'weather']], ['water', ['irrigation', 'fertility', 'feed']],
+    ['orders', ['restaurant', 'chef', 'picking', 'packing', 'delivery', 'invoices', 'quickbooks']], ['harvest', ['harvest', 'revenue', 'picking']], ['assume', ['crops', 'days', 'yield', 'price', 'figures']], ['seeds', ['varieties', 'lots', 'order']]];
+  // what two pages were called before the bar had six words (#1302): both are still found by that name
+  const WAS = { assume: 'Crop data', seeds: 'Seeds' };
   // inside another page's frame some print controls are omitted (js/sowview.js, js/harvestview.js, js/seeds.js)
   const framed = (() => {
     try {
@@ -60,13 +62,14 @@
     const tab = document.querySelector(`[data-view-btn="${id}"]`);
     return !!tab && !tab.hidden;
   }
-  /** The views as the header names them, Water and Climate only while their tabs are shown; and Openings, which is a list over the Timeline. */
+  /** The pages as the bar names them, Water and Climate only while they are switched on; and Openings, which is a list over the Timeline. */
   function views() {
     const out = [];
     for (const [id, also] of VIEWS) {
       const tab = document.querySelector(`[data-view-btn="${id}"]`);
       if (!tab || tab.hidden) continue;
-      out.push(thing('view', 'view:' + id, tab.textContent.trim(), also, { detail: tab.title || '', thumb: { glyph: true }, go: () => App.setView(id) }));
+      const name = tab.textContent.trim(), word = tab.closest('.np-word').querySelector('[data-word-btn]').textContent;
+      out.push(thing('view', 'view:' + id, WAS[id] || name, [name, word, ...also], { name, detail: tab.title || '', thumb: { glyph: true }, go: () => App.setView(id) }));
     }
     if (root.LRFOpenings) out.push(thing('view', 'view:openings', 'Openings', ['open', 'gaps', 'room'], { detail: 'Every open stretch of bed where something on your crop list fits', thumb: { glyph: true },
       go: () => { if (App.state.view !== 'timeline') App.setView('timeline'); root.LRFOpenings.open({ cropId: '' }); } }));
@@ -513,11 +516,11 @@
 
   function make() {
     box = h('input.find-box', { type: 'text', role: 'combobox', autocomplete: 'off', spellcheck: false, 'aria-autocomplete': 'list', 'aria-expanded': 'false', 'aria-controls': 'findList',
-      'aria-label': 'Find in the plan', placeholder: 'A bed, crop, variety, planting, month, garden or supplier', dataset: { hook: 'find-box' } });
+      'aria-label': 'Find in the plan', dataset: { hook: 'find-box' } });
     list = h('div.find-list', { id: 'findList', role: 'listbox', tabIndex: -1, 'aria-label': 'Found', dataset: { hook: 'find-list' } });
     none = h('p.find-none', { dataset: { hook: 'find-none' }, hidden: true });
     status = h('p.find-status', { role: 'status', 'aria-live': 'polite' });
-    const esc = h('button.find-key', { type: 'button', tabIndex: -1, 'aria-label': 'Close Find', title: 'Close (Esc)', dataset: { hook: 'find-close' }, onclick: () => close(true) }, 'Esc');
+    const esc = h('button.find-key', { type: 'button', tabIndex: -1, 'aria-label': 'Close Find', title: 'Close (Esc)', dataset: { hook: 'find-close' }, onclick: () => close(true) });
     card = h('dialog.card.float.find', { 'aria-label': 'Find', dataset: { hook: 'find' } },
       h('div.find-head', h('span.find-lens', lens()), box, esc),
       list, none,
@@ -628,8 +631,7 @@
     if (t.kind === 'more') { t.go(); return; }
     recent = [t, ...recent.filter(x => !(x.kind === t.kind && x.id === t.id))].slice(0, RECENT);
     close(false);
-    t.go();
-    settle(t);
+    jump(t);
   }
   /** After a jump the keyboard goes to what was opened (the card of what is picked). Where a planting is picked, a Backspace or
    *  Delete typed in the moment after (a slip of the typing just done) removes nothing; the moment ends after a second and a half,
@@ -654,7 +656,7 @@
   }
 
   // ── open and close ──
-  const able = () => App.state.ready && !document.body.classList.contains('phone') && !document.querySelector('dialog[open]:not(.find)');
+  const able = () => App.state.ready && !document.querySelector('dialog[open]:not(.find)');
   /** Esc while Find is open closes Find and nothing under it (a card's calendar, a menu): heard before any other listener. */
   const escape = e => { if (e.key === 'Escape' && card && card.open) { e.preventDefault(); e.stopImmediatePropagation(); close(true); } };
   function open() {
@@ -664,6 +666,8 @@
     if (!card) make();
     from = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
     box.value = '';
+    box.placeholder = phone() ? 'A crop, bed or page' : 'A bed, crop, variety, planting, month, garden or supplier';
+    card.querySelector('.find-key').textContent = phone() ? 'Close' : 'Esc';
     opened = new Set();
     card.showModal();
     root.addEventListener('keydown', escape, true);
@@ -690,7 +694,6 @@
     const button = document.getElementById('findBtn');
     const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '');
     if (button) {
-      button.replaceChildren(lens());
       button.title = `Find  ${mac ? '⌘K' : 'Ctrl K'}`;
       button.addEventListener('click', () => { if (card && card.open) close(true); else open(); });
     }
@@ -709,7 +712,14 @@
 
   const phone = () => document.body.classList.contains('phone');
   const here = id => String(id).startsWith('tasks:') ||
-    ['view:sow', 'view:climate', 'view:water', 'action:record-harvest'].includes(id);
+    ['view:sow', 'view:climate', 'view:water', 'view:orders', 'action:record-harvest'].includes(id);
+  /** Go to a thing, from a phone too: what stands only on a page made for a computer opens in the full planner. */
+  function jump(t) {
+    root.LRFPhoneBar.close();
+    if (phone() && !here(t.id)) root.LRFSowView.leavePhone();
+    if (phone() && t.kind === 'view') root.LRFSowView.openPage(t.id.slice(5));
+    else { t.go(); settle(t); }
+  }
   function destinations() {
     const out = [...views(), ...actions()];
     function add(id, name, detail, go) {
@@ -748,13 +758,10 @@
   function riverGo(id){
     const t=destinations().find(row=>row.id===id);
     if(!t)return false;
-    if(phone()&&!here(id))root.LRFSowView.leavePhone();
-    if(phone()&&t.kind==='view'&&id!=='view:openings')root.LRFSowView.openPage(id.slice(5));
-    else{t.go();settle(t)}
+    jump(t);
     return true;
   }
   function ask(text) {
-    if (phone()) root.LRFSowView.leavePhone();
     if (open()) { box.value = text; draw(); }
   }
   root.LRFFind = { riverRoutes, riverGo, river, ask, init, open, close, isOpen: () => !!(card && card.open), timing: () => ({ ...timing }), built: () => !!index, recent: () => recent.map(t => t.kind + ' ' + t.id) };

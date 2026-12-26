@@ -16,6 +16,7 @@ for part in ${@:-build node app1 app2 app3 app4 app5 app6 app7 app8 app9 site1 s
       sh $T/b.sh offline; (cd $REPO && node tools/sync_client_test.mjs $REPO/js $OLD 2>&1 | named "sync client, built site") ;;
     app1) sh $T/b.sh \
       trycard \
+      cropcard \
       failed-buyer-risk \
       map-labels \
       tape \
@@ -88,6 +89,7 @@ for part in ${@:-build node app1 app2 app3 app4 app5 app6 app7 app8 app9 site1 s
       step1 \
       find \
       river \
+      scoutvoice \
       scout \
       seedlotrow \
       step2a \
@@ -104,9 +106,11 @@ for part in ${@:-build node app1 app2 app3 app4 app5 app6 app7 app8 app9 site1 s
       step3b \
       openings \
       windows \
+      practice \
+      phone-bar \
       sowing \
       rapid-tick \
-      ; WIDTH=390 sh $T/b.sh controller \
+      ; WIDTH=390 sh $T/b.sh field-jobs delay-fit controller \
       ; sh $T/b.sh \
       snapshot-first \
       crew-sheet \

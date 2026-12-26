@@ -17,7 +17,7 @@ window.LRFScoutReads = (() => {
       .replace(/([^s])s\b/g, '$1');
   const tidy = o => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== '' && v != null && !(Array.isArray(v) && !v.length)));
   const page = id => {
-    const tab = document.querySelector('nav.views [data-view-btn="' + id + '"]');
+    const tab = document.querySelector('.np-words [data-view-btn="' + id + '"]');
     return !!tab && !tab.hidden;
   };
 
