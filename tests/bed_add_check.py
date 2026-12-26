@@ -51,7 +51,7 @@ def run(page):
         page.wait_for_function("LRFMapPage.acts() && LRFMapPage.acts().face()")
         if js("return LRFMapPage.acts().face().kind;") != "details":
             page.get_by_role("button", name="All details", exact=True).click()
-        hook("card-more").wait_for()
+        page.wait_for_function("document.querySelectorAll('[data-hook=card-more]').length === 1")   # the card before it has faded out
 
     def open_add():
         hook("card-more").click()

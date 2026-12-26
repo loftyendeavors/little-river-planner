@@ -22,7 +22,8 @@
  *   up           its beds stand upright on the Map, `turned` already counted
  *   wide, high   the card's size, `turned` already counted
  *
- * What is saved wins, part by part, and a part outside its bounds (LRFPlanShape.onMap) counts as not saved. Where no garden is
+ * What is saved wins, part by part, and a part outside its bounds (LRFPlanShape.onMap) counts as not saved, as
+ * all of it does where that file did not load. Where no garden is
  * placed, the rule places all of them. Where some are, those never move, and each of the others goes to the nearest free place beside
  * its true neighbor. The answer is kept until a garden, a bed or what is shown changes; a change of crops does not work it out again.
  * The same farm gives the same answer in every browser: only + - * / and square roots are used, which are the same everywhere.
@@ -178,7 +179,7 @@
   }
   /** A card's measures, saved ones first, and the box of its beds on the ground. */
   function sized(card) {
-    const saved = Shape.onMap(card.onMap).on || {}, spaces = card.gardens.flatMap(g => g.spaces), boxes = spaces.map(box);
+    const saved = Shape?.onMap(card.onMap).on || {}, spaces = card.gardens.flatMap(g => g.spaces), boxes = spaces.map(box);
     const ground = [
       Math.min(...spaces.map((s, i) => s.x - boxes[i].hu)), Math.min(...spaces.map((s, i) => s.y - boxes[i].hv)),
       Math.max(...spaces.map((s, i) => s.x + boxes[i].hu)), Math.max(...spaces.map((s, i) => s.y + boxes[i].hv)),
@@ -378,7 +379,7 @@
     last = { text, cards: cards.map(c => ({ ...c.out, ids: c.ids })) };
     return last.cards;
   }
-  const short = variety => Shape.shortName(variety && variety.short);
+  const short = variety => Shape?.shortName(variety && variety.short) || null;
 
   return { of, short };
 });
