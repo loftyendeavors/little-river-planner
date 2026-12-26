@@ -1,8 +1,8 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — where each garden stands on the Map (#1387).
  *
- * The Map draws the gardens as cards on an open page, not in their true places. What the grower set himself is kept with the plan
- * (gardens[].onMap, written by App.setOnMap). What he has not set is worked out here: gardens keep their order and their side as they
+ * The Map draws the gardens as cards on an open page, not in their true places. What the grower set by hand is kept with the plan
+ * (gardens[].onMap, written by App.setOnMap). What the grower has not set is worked out here: gardens keep their order and their side as they
  * lie on the ground, and the space between them closes. The rule is the one of the kept drawing (docs/design/map-look/round-8,
  * src/place.js, on the branch design/all-together). Nothing here writes to a plan, and nothing here moves a bed on the ground.
  *

@@ -1,14 +1,14 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* Arranging the farm on the Map (#1391), carried over from the drawing he kept on December 25, 2026: any garden is picked up and set down where
- * he likes, or turned. Near an edge of a neighbor, or an even gap from it, it falls in line; the pale place under it is where it will stand,
+/* Arranging the farm on the Map (#1391): any garden is picked up and set down where
+ * the grower likes, or turned. Near an edge of a neighbor, or an even gap from it, it falls in line; the pale place under it is where it will stand,
  * and it never lands on another. The ground, the beds and their feet are not touched: that is Edit layout, which opens from here.
  *
  *   const arrange = LRFMapArrange.create(desk)     desk: what js/mapacts.js lends its tools
  *   arrange.start()
- *   arrange.tool                                   what js/mapacts.js asks while he arranges
+ *   arrange.tool                                   what js/mapacts.js asks while the grower arranges
  *
  * Each garden set down or turned is one step of the planner (App.setOnMap), and Undo takes it back. With the first, every garden's place is
- * kept as he sees it: else those he has not touched would be set out anew around the one he moved (js/mapplace.js).
+ * kept as it is seen: else those not touched yet would be set out anew around the one that was moved (js/mapplace.js).
  */
 (function (root) {
   'use strict';
@@ -23,12 +23,12 @@
 
   function create(desk) {
     const { view, own } = desk, gardens = () => desk.lay().gardens, one = id => gardens().find(g => g.id === id), record = g => App.state.plan.gardens.find(x => x.id === g.record);
-    /** a: { edge, before: every garden's place when he pressed Arrange, steps, id: the garden in hand or last pressed, chosen, waits } */
+    /** a: { edge, before: every garden's place when the grower pressed Arrange, steps, id: the garden in hand or last pressed, chosen, waits } */
     let a = null, foot = null;
 
     // ── where it may stand ──
     const others = id => gardens().filter(g => g.id !== id).map(g => g.sheet);
-    /** The place nearest to x, y where a garden of w by h stands free, on the ground he arranges on. Null: there is none. */
+    /** The place nearest to x, y where a garden of w by h stands free, on the ground the grower arranges on. Null: there is none. */
     function freeAt(id, x, y, w, tall, edge = a.edge) {
       const O = others(id), X = v => clamp(v, edge[0], Math.max(edge[0], edge[2] - w)), Y = v => clamp(v, edge[1], Math.max(edge[1], edge[3] - tall)), free = (l, t) => !O.some(o => hits([l, t, w, tall], o));
       x = X(x);
@@ -101,7 +101,7 @@
       }), label);
     }
 
-    // ── the frame round the garden he means, the place it will stand on, and the lines it falls in with ──
+    // ── the frame round the garden the grower means, the place it will stand on, and the lines it falls in with ──
     const frame = h('i.np-frame', { 'aria-hidden': 'true' }), ground = h('i.np-place', { 'aria-hidden': 'true' });
     const frames = new Spring({ x: 0, y: 0, w: 0, t: 0 }, [v => Object.assign(frame.style, { transform: shift(v.x, v.y), width: `${round3(v.w)}px`, height: `${round3(v.t)}px` })]), glows = new Spring({ o: 0 }, [[frame, v => ({ opacity: String(round3(clamp(v.o))) })]]);
     function mark(id) {
@@ -187,7 +187,7 @@
       a.waits = App.undo({ quiet: true, forStep: last });
       forget();
     }
-    /** The farm as it stood when he pressed Arrange, as one step. */
+    /** The farm as it stood when the grower pressed Arrange, as one step. */
     function again() {
       if (!a.waits && changed().length) keep(changed().map(g => ({ id: g.id, onMap: a.before.get(g.id) })), 'The Map as it was');
       forget();
@@ -212,7 +212,7 @@
       foot.over.disabled = !changed().length;
     }
 
-    /** The ground he arranges on: the farm, and some room round it. It grows with the farm, and never shrinks while he arranges. */
+    /** The ground the grower arranges on: the farm, and some room round it. It grows with the farm, and never shrinks meanwhile. */
     function reach() {
       const { box } = desk.lay(), out = wider(box, PAST), e = a.edge;
       a.edge = e ? [Math.min(e[0], box[0]), Math.min(e[1], box[1]), Math.max(e[2], box[2]), Math.max(e[3], box[3])] : out;
@@ -226,7 +226,7 @@
         a.chosen = !!g;
         mark(g ? g.id : null);
       },
-      /** The mouse over a garden, before he has pressed one. */
+      /** The mouse over a garden, before the grower has pressed one. */
       hover(at) {
         const g = at && !view.mode ? nearest(at, 8) : null;
         own.root.toggleAttribute('data-grab', !!g);

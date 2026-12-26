@@ -1,5 +1,5 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* Pointing at a bed on the Map (#1389): a line and a tray, his choice of December 25, 2026, out of four ways.
+/* Pointing at a bed on the Map (#1389): a line and a tray.
  *
  * The line: on the bed a press would pick, at once, a little off it so that it shows on a white bed too. It does not travel.
  * The tray: the ground under all beds of one variety that lie side by side is another tone, so they stand together. It stands still while the

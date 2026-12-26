@@ -1,12 +1,12 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* How the farm is drawn (#1389): a bed, a garden, towers and crates, into any canvas. Carried over from the Map he kept on December 25, 2026.
+/* How the farm is drawn (#1389): a bed, a garden, towers and crates, into any canvas.
  *
  * The same bed stands on the Map, and later on Harvest, Which bed, Successions and paper, so it is drawn here once. White is open. Green
  * is a crop: pale while it grows, a clear step deeper while it is picked. One green for every crop: the photo says which. The corner of a
  * bed is a fifth of its width at every size, and its photo has the same corner. An upright bed has its photo at the south end and its number
  * at the north; a level bed is read from the left.
  *
- *   draw.wear(colors)            the colors by name; the page reads them from css/parts.css (--np-map-…), see COLORS
+ *   draw.wear(colors)            the colors by name; the page reads them from css/page-map.css (--np-map-…), see COLORS
  *   draw.photos(key => image)    where a variety's picture is found
  *   draw.garden(ctx, spec, o)    a garden from the whole farm. o: { S: pixels to one of the Map's units, dpr, ox, oy: the units at the
  *                                canvas's corner }. The spec is what js/mapsay.js gives: plain values, so that it can be sent to a worker
@@ -206,7 +206,7 @@
       });
       g.restore();
     }
-    /** The bed that suits best what he is about to plant (tier 1); the others that suit it stay white. */
+    /** The bed that suits best what the grower is about to plant (tier 1); the others that suit it stay white. */
     const bestTone = () => ({ a: C.best, b: C.best, m: C['best-row'], d: C['best-deep'], white: true });
     const openTone = () => ({ ...shades('open'), line: C['open-line'], white: true });
     const restTone = () => ({ ...shades('rest'), bare: true });
@@ -365,7 +365,7 @@
       g.stroke();
     }
     /**
-     * The line round a bed that comes forward. Where a crop looks for its bed: strong round the best and round the one he has chosen, quieter
+     * The line round a bed that comes forward. Where a crop looks for its bed: strong round the best and round the one the grower has chosen, quieter
      * round the others that suit it, thin where only a part is free, none where the same family has just stood (tiers 1 to 4).
      */
     const RINGS = { 1: 3, 2: 1.6, 4: 1.2 };

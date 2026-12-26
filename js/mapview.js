@@ -1,11 +1,11 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* The Map's camera and its finished pictures (#1389). Carried over from the Map he kept on December 25, 2026.
+/* The Map's camera and its finished pictures (#1389).
  *
  * One layer is the world: every garden, as a finished picture. The camera only moves that layer; the browser's own compositor does the rest.
  * A garden has a picture for the whole farm and, near, one made for exactly the scale the camera is going to. A new picture comes over the old
  * one; nothing is drawn on the way.
  *
- * Why it is smooth, and must stay so: pictures are handed to canvases that stay, never to new ones (a new canvas costs his laptop up to half a
+ * Why it is smooth, and must stay so: pictures are handed to canvases that stay, never to new ones (a new canvas costs a laptop up to half a
  * second); each is used once, unseen, ahead of the hand; only place, size and opacity move; the Map begins on a whole pixel of the screen.
  *
  *   const view = new LRFMapView.View(host, { studio, foot: 68, tell });
@@ -267,7 +267,7 @@
       for (const m of this.names.values()) m.el.removeAttribute('data-aside');
       this.put(!this.mode);
     }
-    /** Another place: its last picture stays where he sees it until the one for the new place is there, which then goes over from there. */
+    /** Another place: its last picture stays where the grower sees it until the one for the new place is there, which then goes over from there. */
     sends(g, old) {
       const G = this.gardens.get(g.id), n = this.names.get(g.id), q = g.sheet, off = n.off || [0, 0], turned = Math.abs(old[2] - q[2]) > 1 || Math.abs(old[3] - q[3]) > 1;
       const from = { x: old[0] + old[2] / 2 + off[0] - q[0] - q[2] / 2, y: old[1] + old[3] / 2 + off[1] - q[1] - q[3] / 2, r: turned ? 90 : 0 };

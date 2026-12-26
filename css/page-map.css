@@ -129,7 +129,7 @@
 .np-tip { position: absolute; left: 0; top: 0; z-index: 7; height: 32px; padding: 0 var(--np-space-12); border-radius: var(--np-corner-round); background: var(--np-ink); color: #fff; font: 600 var(--np-type-15)/32px var(--np-face); white-space: nowrap; pointer-events: none; }
 .np-tip small { margin-left: var(--np-space-8); font: 400 var(--np-type-15)/32px var(--np-face); color: rgba(255, 255, 255, 0.8); }
 .np-map[data-hold], .np-map[data-hold] :is(.np-farm-map, .np-beds button) { cursor: grabbing; }
-/* the farm arranged by hand (js/maparrange.js): the garden he means, the place it will stand on, the line it falls in with */
+/* the farm arranged by hand (js/maparrange.js): the garden the grower means, the place it will stand on, the line it falls in with */
 .np-frame { position: absolute; left: 0; top: 0; z-index: 3; border: 2px solid var(--np-ink); border-radius: var(--np-corner-12); opacity: 0; pointer-events: none; }
 .np-place { position: absolute; left: 0; top: 0; border-radius: var(--np-corner-12); background: color-mix(in srgb, var(--np-g4) 8%, transparent); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--np-g4) 50%, transparent); opacity: 0; pointer-events: none; will-change: transform; }
 .np-guide { position: absolute; z-index: 3; background: var(--np-g4); pointer-events: none; }
@@ -153,7 +153,7 @@
 .np-answers small { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .np-doing:has(.np-map-field) { --np-key-bar: var(--np-key); gap: var(--np-space-8); }
 .np-map .np-key[data-look="go"]:disabled { background: var(--np-field); color: #8b9a91; opacity: 1; }
-/* the details of what he plants, where a bed's card opens */
+/* the details of what the grower plants, where a bed's card opens */
 .np-form { --np-key-bar: var(--np-key); display: grid; gap: var(--np-space-8); margin-top: var(--np-space-12); }
 .np-form-body { min-height: 0; overflow-y: auto; margin: 0 calc(-1 * var(--np-space-4)); padding: 0 var(--np-space-4); scrollbar-width: thin; }
 .np-form-more { margin-top: var(--np-space-16); padding-top: var(--np-space-16); border-top: 1px solid var(--np-line); }

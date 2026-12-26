@@ -1,5 +1,5 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* Springs: movement that can be turned round at any moment (#1389, carried over from the Map he kept on December 25, 2026).
+/* Springs: movement that can be turned round at any moment (#1389).
  *
  * One spring for everything: critically damped, so it never swings past; three in a row, so it starts softly as well as it ends. Where a
  * thing is, how fast it goes and how that speed is changing are known at every moment, so a new press carries on from there.

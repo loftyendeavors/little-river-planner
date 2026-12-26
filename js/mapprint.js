@@ -1,6 +1,6 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* The Map on paper (#1390): what stands on the screen, the farm on its day with its question, or the garden that is open, on white. No
- * shadows and little ink. It is drawn the moment he prints, by Ctrl+P or from Find; the sheet for the crew is another one (js/crewsheet.js).
+ * shadows and little ink. It is drawn the moment the grower prints, by Ctrl+P or from Find; the sheet for the crew is another one (js/crewsheet.js).
  */
 (function (root) {
   'use strict';

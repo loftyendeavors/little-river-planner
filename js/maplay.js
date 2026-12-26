@@ -1,7 +1,7 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* Where gardens and beds stand on the Map (#1389). Carried over from the Map he kept on December 25, 2026.
+/* Where gardens and beds stand on the Map (#1389).
  *
- * A garden stands where the grower puts it, not in its true place, and one he has not placed where the placing rule sets it (js/mapplace.js,
+ * A garden stands where the grower puts it, not in its true place, and one the grower has not placed where the placing rule sets it (js/mapplace.js,
  * #1387). Inside it the beds keep their order and their side, as they lie on the ground; only the measure is the Map's: every bed is as thick
  * as any other, wide enough for a photo and a name, and its length is a hint of its true one.
  *

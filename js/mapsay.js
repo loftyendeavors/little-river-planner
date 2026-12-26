@@ -7,9 +7,9 @@
  *   const say = LRFMapSay.of(engine, lay)     one reader for an engine and where its beds stand (LRFMapLay.read)
  *   say.garden(garden, day, ask, front)       { spec, key }: what the painter draws, and a word that changes only when the picture does
  *   say.inFront(kind, day, spot)              the beds that come forward while the others step back: 'week', 'open', 'run' with what Successions would plant, or 'crop' with a spot:
- *                                             { lit, show, words, coming, title, note }. While he plants or moves, js/mapplant.js and
+ *                                             { lit, show, words, coming, title, note }. While the grower plants or moves, js/mapplant.js and
  *                                             js/mapmove.js give their own, with { tier: how well each bed suits, 1 to 4 (4: only a part of it
- *                                             is free), on: the bed he has chosen, laid: [{ bed, p, r }] drawn as if they stood there, gone: the
+ *                                             is free), on: the bed the grower has chosen, laid: [{ bed, p, r }] drawn as if they stood there, gone: the
  *                                             plantings that are lifted off their beds }
  *   say.opened(garden, day, ask, front)       { spec, key } of the garden opened (js/mapopen.js); say.rows(garden): the same as rows on one scale
  *   say.headline(garden, day)                 what is said beside an opened garden's name

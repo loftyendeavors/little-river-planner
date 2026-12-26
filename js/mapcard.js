@@ -1,5 +1,5 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* What slides in from the right on the Map (#1390): a bed's card, All details, and Find. Carried over from the Map he kept on December 25, 2026.
+/* What slides in from the right on the Map (#1390): a bed's card, All details, and Find.
  *
  *   const drawer = new LRFMapCard.Drawer()     drawer.el stands in the page
  *   drawer.show(key, parts, { whole, name })   key: another key, another card: the old one goes as the new one comes. whole: as tall as the page

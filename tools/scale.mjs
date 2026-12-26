@@ -40,7 +40,7 @@ const MARKS = [
   '.tl-bar', '.tl-bar .ph-turn', '.tl-bar .ph-nursery', '.tl-bar .ph-grow', '.tl-cell', '.tl-ghost', '.tl-open', '.tl-cursor::before',
   '.season-cursor',
   // the swatch of a key is the mark it explains
-  '.tl-key i', '.bn-tip-row i', '.hv-crop i', '.drag-ghost i', '.fc-fig.now.keyed::before',
+  '.tl-key i', '.bn-tip-row i', '.hv-crop i', '.drag-ghost i',
   '.np-fc-bar i:first-of-type', '.np-fc-lead p i',   // the Forecast's revenue over each week, and the square of each kind beside it
   '.lkm.found',                           // round 23: the still, square drop on the Water map
 ];

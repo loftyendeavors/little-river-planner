@@ -1,5 +1,5 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* Moving a planting on the Map (#1391), carried over from the drawing he kept on December 25, 2026: from its card with a press, or by hand. A
+/* Moving a planting on the Map (#1391): from its card with a press, or by hand. A
  * planted bed is simply pulled; the beds that can have it show their edge, and the one under the hand says when it would be picked there.
  * Carried past the edge of its garden, the garden closes under the hand and the whole farm answers. Let go over nothing, it goes back.
  *
@@ -127,7 +127,7 @@
       made();
       desk.again();
     }
-    /** The bed he means to move it to; pressed, not yet moved. */
+    /** The bed the grower means to move it to; pressed, not yet moved. */
     function choose(id) {
       const a = m.can.get(id);
       if (!a || m.to === id || (!m.far && !lit().some(x => x.id === id))) return;
@@ -324,11 +324,11 @@
         const a = m.can.get(id);
         return !a ? null : a.how === 'trade' ? { name: `Trades with ${traded(a)}`, rest: '' } : { name: a.how === 'part' ? `${UI.num(a.res.r.physicalLength, 1)} ft free` : 'Free', rest: picks(a.res.r) };
       },
-      /** The garden he stood in is closed: the farm answers now. */
+      /** The garden the grower stood in is closed: the farm answers now. */
       away() {
         if (!m.far) widely();
       },
-      /** He has gone on to another garden with it. */
+      /** The grower has gone on to another garden with it. */
       into(g) {
         if (!m.far && g.id !== gardenOf(m.id).id) widely();
       },

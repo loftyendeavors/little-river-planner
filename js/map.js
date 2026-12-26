@@ -17,7 +17,7 @@
   const $ = UI.$;
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
-  const view = { x: 0, y: 0, z: 1, home: 1, moved: false };   // moved: he has panned or zoomed since the farm was last fitted
+  const view = { x: 0, y: 0, z: 1, home: 1, moved: false };   // moved: the grower has panned or zoomed since the farm was last fitted
   const beds = new Map();        // bed's id -> { bed, geo, and once drawn g, tag }
   const seated = new Map();      // bed's id -> Map(planting's id -> [container index])
   const layers = { photo: true, dim: true };
@@ -185,7 +185,7 @@
   function drawPhoto() {
     const url = App.state.mapImageUrl, shows = !!url && layers.photo, map = $('map');
     $('mapPhoto').style.display = shows ? '' : 'none';
-    $('mapSheet').style.display = shows ? '' : 'none';   // the photo lies on the page as a sheet: a crisp edge with a soft shadow under it (his word, Dec 3)
+    $('mapSheet').style.display = shows ? '' : 'none';   // the photo lies on the page as a sheet: a crisp edge with a soft shadow under it
     map.classList.toggle('on-photo', shows);
     map.classList.toggle('photo-dim', shows && layers.dim);
     $('mapPhotoToggle').hidden = !url;
@@ -460,7 +460,7 @@
       layers.photo = !layers.photo;
       drawPhoto();
     });
-    // how he likes to see the photo is this computer's, not the plan's
+    // how the grower likes to see the photo is this computer's, not the plan's
     layers.dim = kept() !== '0';
     $('mapDimToggle').addEventListener('click', () => {
       layers.dim = !layers.dim;
@@ -489,7 +489,7 @@
   };
 
   // ── what Edit layout asks ──
-  /** The ground comes on the page (Edit layout opens) and goes. It comes as he left it, or whole where he has not moved it. */
+  /** The ground comes on the page (Edit layout opens) and goes. It comes as it was left, or whole where it was never moved. */
   function lock(open) {
     on = !!open;
     halt();

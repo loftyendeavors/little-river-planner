@@ -1,6 +1,6 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* Planting on the Map (#1391), carried over from the drawings he kept on December 25, 2026 (docs/design/map-look/round-8 and round-7/planting
- * on design/all-together): he picks a crop, every bed that can take it says so, he presses one and plants it.
+/* Planting on the Map (#1391; drawings: docs/design/map-look/round-8 and round-7/planting
+ * on design/all-together): the grower picks a crop, every bed that can take it says so, and a press on one plants it.
  *
  *   const plant = LRFMapPlant.create(desk)      desk: what js/mapacts.js lends its tools (see there)
  *   plant.list(bed)                             the crops, in the drawer: all of them, or for one open bed
@@ -14,7 +14,7 @@
   const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, Parts = root.LRFParts, Cards = root.LRFMapCard, Rails = root.LRFRails, Answer = root.LRFMapAnswer;
   const { h, clear, num } = UI;
 
-  /** A day as he types it: "Aug 4", "aug 4", "4 Aug", "8/4". Null: no day of the year. */
+  /** A day as the grower types it: "Aug 4", "aug 4", "4 Aug", "8/4". Null: no day of the year. */
   function dayTyped(text, year) {
     const m = /^\s*([a-z]{3,})\.?\s+(\d{1,2})\s*$/i.exec(text) || /^\s*(\d{1,2})\s*\/\s*(\d{1,2})(?:\s*\/\s*\d+)?\s*$/.exec(text), back = /^\s*(\d{1,2})\s+([a-z]{3,})\.?\s*$/i.exec(text), [month, date] = m ? [m[1], +m[2]] : back ? [back[2], +back[1]] : [];
     const i = /^\d/.test(month || '') ? month - 1 : UI.MONTHS.findIndex(n => n.toLowerCase() === String(month).slice(0, 3).toLowerCase()), d = new Date(year, i, date);
@@ -71,12 +71,12 @@
     }
     function fill(words, stay) {
       const q = plain(words), day = desk.day(), today = say().dayOf(new Date()) === day, at = stay ? finder.list.scrollTop : 0, all = ask().crops();
-      const twice = new Set(all.filter(c => c.his).map(c => c.name).filter((n, i, list) => list.indexOf(n) !== i));   // two crops of one name are told apart by the planner's own
+      const twice = new Set(all.filter(c => c.listed).map(c => c.name).filter((n, i, list) => list.indexOf(n) !== i));   // two crops of one name are told apart by the planner's own
       for (const c of all) if (twice.has(c.name)) c.name = c.crop.name;
-      const hits = all.filter(c => (q ? plain(c.name).includes(q) || plain(c.crop.name).includes(q) || c.kinds.some(k => plain(k.name).includes(q)) : c.his)).sort((a, z) => z.his - a.his || a.name.localeCompare(z.name));
+      const hits = all.filter(c => (q ? plain(c.name).includes(q) || plain(c.crop.name).includes(q) || c.kinds.some(k => plain(k.name).includes(q)) : c.listed)).sort((a, z) => z.listed - a.listed || a.name.localeCompare(z.name));
       const groups = [[], [], []];
       for (const c of hits) {
-        const kinds = q && !plain(c.name).includes(q) ? c.kinds.filter(k => plain(k.name).includes(q)) : null;   // a variety he typed
+        const kinds = q && !plain(c.name).includes(q) ? c.kinds.filter(k => plain(k.name).includes(q)) : null;   // a variety the grower typed
         const rows = kinds && kinds.length ? kinds.map(k => row(c, day, k)) : [row(c, day), ...(unfolded === c.crop.id ? c.kinds.map(k => row(c, day, k)) : [])], here = (kinds && kinds.length ? kinds : c.kinds.length ? c.kinds : [undefined]).some(k => ask().answer(load(c, k), day, want).whole);
         groups[!here ? 2 : c.crop.method === 'TP' ? 1 : 0].push(...rows);
       }
@@ -125,7 +125,7 @@
       if (was && hand.of.has(was)) lay(was, true);
       made();
     }
-    /** The crop laid into a bed before he agrees: the bed takes its color, and the line at the foot says when he picks. */
+    /** The crop laid into a bed before the grower agrees: the bed takes its color, and the line at the foot gives the picking dates. */
     function lay(id, quiet) {
       const a = hand.of.get(id) || hand.offers.all.get(id), res = App.preview(hand.payload, { bedId: id, date: say().dateOf[hand.day] });
       if (!res.p) return;
@@ -137,7 +137,7 @@
       desk.again();
       fresh();
     }
-    /** The planting as he has set its amount. */
+    /** The planting as the grower has set its amount. */
     function reckon() {
       const c = hand.chosen, { by, ft, rows, count, inRow } = hand.amount, bed = desk.lay().bed(c.id).bed;
       let p = { ...c.base };
@@ -162,7 +162,7 @@
 
     // ── the line at the foot ──
     const picks = r => (!E.validDate(r.first) ? '' : +r.first === +r.last ? `Pick ${said(r.first)}` : `Pick ${said(r.first)} to ${said(r.last)}`);
-    /** [what, and when he picks it]: of the bed he has chosen, else of all that are offered. */
+    /** [what, and its picking dates]: of the bed chosen, else of all that are offered. */
     function line() {
       const c = hand.chosen, { whole, beds: offers } = hand.offers;
       if (c) return [say().where(c.id), c.a && c.a.how === 'late' ? `${picks(c.r)}, after the ground closes` : picks(c.r)];
@@ -171,7 +171,7 @@
       return [whole.length ? `${beds(whole.length)} ${whole.length === 1 ? 'has' : 'have'} room` : `${beds(offers.length)} ${offers.length === 1 ? 'has' : 'have'} room in part`,
         `${all.length > 1 && whole.length ? `${say().where(all[0].id)} is best. ` : ''}${one ? picks(all[0].res.r) : `Pick from ${said(first.first)}`}`];
     }
-    /** The day of the field: the day it goes into the bed, or for plants he starts, the day they are sown. */
+    /** The day of the field: the day it goes into the bed, or for plants the grower starts, the day they are sown. */
     const sowDay = () => {
       const r = hand.chosen ? hand.chosen.r : (hand.offers.beds[0] || { res: {} }).res.r;
       return r && r.sow ? say().dayOf(r.sow) : hand.day;
@@ -254,7 +254,7 @@
       desk.again();
       fresh();
     }
-    /** Drawn again as a whole, but never while he types in it. */
+    /** Drawn again as a whole, but never while the grower types in it. */
     function drawDetails(always) {
       if (!details || (!always && desk.drawer.el.contains(document.activeElement) && document.activeElement.matches('input'))) return;
       const { name, amount, chosen: c, payload } = hand, shown = c || hand.offers.beds[0], r = c ? c.r : shown && shown.res.r, w = !!payload.waitingId, soil = !c || eng().isSoilBed(desk.lay().bed(c.id).bed), part = c && c.a && c.a.tier === Answer.PART;
@@ -278,7 +278,7 @@
       const go = Parts.key('Plant it', e => plant(e.shiftKey), { look: 'go', shut: !c });
       desk.drawer.show('planting', [h('header.np-drawer-head', h('p', h('b', 'Plant a crop')), Parts.key('', () => tool.details(), { icon: 'close', label: 'Close the details' })), body, h('p.np-led-2', r ? picks(r) : ''), h('div.np-drawer-keys', Parts.key('Cancel', desk.back), go)], { name: 'Plant a crop' });
       form.date.fresh();
-      body.scrollTop = was;   // on a low window it scrolls, and what he set stays under his hand
+      body.scrollTop = was;   // on a low window it scrolls, and what was set stays under the hand
     }
 
     // ── it is planted ──

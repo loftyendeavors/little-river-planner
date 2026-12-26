@@ -1,5 +1,5 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* How an opened garden is drawn (#1390), carried over from the Map he kept on December 25, 2026: every bed with its photo, its rows and its
+/* How an opened garden is drawn (#1390): every bed with its photo, its rows and its
  * number, what grows above it, which and when below it, and what comes then. Neighbors that share a crop or a variety say it once. Asked
  * what follows, a garden is rows on one scale, April to December: pale grows, deep is picked, white is open ground.
  *

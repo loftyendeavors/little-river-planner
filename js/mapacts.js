@@ -104,7 +104,7 @@
     /** What is being done stands at the foot, in the season's place: a title, one line, and its keys. */
     function strip() {
       const f = view.front, key = (words, act) => Parts.key(words, act, { look: 'white' });
-      if (tool && strip.of === tool) {   // what he types into it stays
+      if (tool && strip.of === tool) {   // what the grower types into it stays
         tool.fresh();
         return;
       }
@@ -253,7 +253,7 @@
       const open = lay().gardens.filter(g => g.kind === 'beds').flatMap(g => g.beds).filter(b => say().isOpen(b.id, view.day));
       return view.nearest(at, open, ({ q, level }) => (level ? [q[0], q[1], q[3], q[3]] : [q[0], q[1] + q[3] - q[2], q[2], q[2]]), 2);
     }
-    /** On the farm a bed he presses is meant itself; beside it, the nearest that takes what he has in hand. */
+    /** On the farm the bed that is pressed is meant itself; beside it, the nearest that takes what is in hand. */
     function pressWith(at, all) {
       const near = new Set(tool.near()), b = view.nearest(at, all, x => x.q, 0) || view.nearest(at, all.filter(x => near.has(x.id)), x => x.q, 24);
       if (b) tool.press(b.id);
@@ -385,7 +385,7 @@
       else if (face.near) page.mark(face.bed);
       if (keyboard) drawer.el.focus({ preventScroll: true });
     }
-    /** What a bed's card can do. One planting can be moved from it; of several, the one he opens. */
+    /** What a bed's card can do. One planting can be moved from it; of several, the one the grower opens. */
     const keysOf = () => ({ close: () => shut(), details, move: face.crate ? null : id => mover.start(App.state.engine.planting(id)) });
     function cardNow() {
       return face.crate ? say().crateCard(face.crate, view.day) : face.bed ? say().card(face.bed, face.day ?? view.day, face.planting) : null;
@@ -395,7 +395,7 @@
       const card = face.back ? cardNow() : null, key = `details ${face.planting || face.bed}`, wayBack = card ? Parts.key(card.name, () => {
         show({ ...face, kind: face.crate ? 'crate' : 'bed' }, cardNow() || card);
       }, { icon: 'left' }) : null;
-      if (drawer.key === key && host.isConnected) {   // the same card, drawn again by js/card.js where it stands: he keeps his place in it
+      if (drawer.key === key && host.isConnected) {   // the same card, drawn again by js/card.js where it stands: the grower keeps the place in it
         const was = host.previousElementSibling, said = b => (b ? b.textContent : '');
         if (said(was) === said(wayBack)) return;
         if (was) was.remove();
@@ -507,7 +507,7 @@
         garden.open(g, {});
       },
       reveal(bed) {
-        if (App.state.sel && App.state.sel.near) return;   // pressed on the farm itself, from close by: he stays there
+        if (App.state.sel && App.state.sel.near) return;   // pressed on the farm itself, from close by: the grower stays there
         const g = page.stands() && gardenOf(bed);
         if (g && !(garden.now && garden.now.garden.id === g.id)) garden.open(g, {});
       },

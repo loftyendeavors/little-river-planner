@@ -1,5 +1,5 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* A garden opened on the Map (#1390), carried over from the Map he kept on December 25, 2026: it opens out of its own place, stands over the
+/* A garden opened on the Map (#1390): it opens out of its own place, stands over the
  * farm, which goes from sight, and goes back there. From one garden to the next, one goes home while the other opens. Asked what follows,
  * its beds turn into rows.
  *

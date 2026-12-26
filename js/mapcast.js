@@ -1,5 +1,5 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* A garden on its way: it opens out of its own place and goes back there (#1390). Carried over from the Map he kept on December 25, 2026.
+/* A garden on its way: it opens out of its own place and goes back there (#1390).
  *
  * What travels is the garden itself: its card, every bed with its photo, its rows and its number, and then its words. The painter hands it
  * over in pieces (js/mapopen.js, cast). Only place, size and opacity move, on springs, so that it can be turned round at any moment.

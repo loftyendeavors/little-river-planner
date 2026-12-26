@@ -1,6 +1,6 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* The painter (#1389): draws gardens into finished pictures away from the page, in a thread of its own, so that nothing is drawn while the
- * Map moves. Carried over from the Map he kept on December 25, 2026.
+ * Map moves.
  *
  *   const studio = new LRFMapPaint.Studio();
  *   await studio.open(colors)                     starts the painter's thread. Where there can be none it paints here, between frames

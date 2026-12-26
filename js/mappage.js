@@ -1,6 +1,6 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* The Map, built again (#1389): the whole farm on one light page that stands still. Every bed says what is in it, white beds are open, and five
- * questions change what the beds answer. Kept by the owner as drawn, December 25, 2026 (docs/design/map-look/round-8 on design/all-together).
+ * questions change what the beds answer. Its drawings are docs/design/map-look/round-8 on design/all-together.
  *
  * This file is the page: its head, its keys, the strip at its foot, the question's menu and the words over a bed under the pointer. What the
  * beds say is js/mapsay.js, where they stand js/maplay.js, how they are drawn js/mapdraw.js, the pictures and the camera js/mapview.js. What a
@@ -106,17 +106,17 @@
     view.setDay(d);
     hand();
   }
-  /** The day the page stands on becomes the planner's, but not the one the page itself opened on: until he sets a day or picks something here, Tasks and the Nursery stay on their own week. */
+  /** The day the page stands on becomes the planner's, but not the one the page itself opened on: until the grower sets a day or picks something here, Tasks and the Nursery stay on their own week. */
   function hand() {
     drop(own.hands);
     if (!touched && !App.state.sel && say && view.day === opensOn()) {
       left = +App.state.date;
       return;
     }
-    if (say && view.day !== opensOn()) touched = true;   // from now on another plan (a sync, an edit) leaves him on his day
+    if (say && view.day !== opensOn()) touched = true;   // from now on another plan (a sync, an edit) leaves the day alone
     if (say && E.dayDiff(App.state.date, say.dateOf[view.day]) !== 0) App.setDate(say.dateOf[view.day]);
   }
-  /** He picks something, or looks for it, on the day that is drawn: that day is the planner's from now on. */
+  /** The grower picks something, or looks for it, on the day that is drawn: that day is the planner's from now on. */
   function standsHere() {
     touched = true;
     hand();
@@ -340,7 +340,7 @@
     to.focus();
   }
   /**
-   * The page takes the keyboard back from what has gone (a drawer, a garden). Out of a box he typed in, or after a letter that is a key of the
+   * The page takes the keyboard back from what has gone (a drawer, a garden). Out of a box the grower typed in, or after a letter that is a key of the
    * page, it does so quietly: the browser would show that as the keyboard having come to the farm, with its outline and a bed's words.
    */
   function takeFocus() {
@@ -348,7 +348,7 @@
     own.map.focus({ preventScroll: true });
   }
   /**
-   * The keys mean the beds only where the keyboard brought him: after a press with the mouse the arrows stay the days. The browser alone can't
+   * The keys mean the beds only where the keyboard brought the grower: after a press with the mouse the arrows stay the days. The browser alone can't
    * tell: it takes a bed pressed with the mouse for the keyboard's at the first key after it.
    */
   let tabbed = false;   // Tab since the last press
@@ -392,7 +392,7 @@
       if (b) stop = { id, garden: b.garden };
     } });
     own.map.addEventListener('pointerdown', e => {
-      own.map.setAttribute('data-quiet', '');   // from here on he has the mouse in hand
+      own.map.setAttribute('data-quiet', '');   // from here on the grower has the mouse in hand
       if (e.button || !hovered || acts.garden.now) return;
       acts.down(lay.bed(hovered).garden);
     });
@@ -411,7 +411,7 @@
       own.wide = own.curve.offsetWidth;
       if (say) mark(view.exact);
     }).observe(own.map);
-    // the strip is a little narrower while he is near
+    // the strip is a little narrower while the grower is near
     new ResizeObserver(() => {
       own.wide = own.curve.offsetWidth;
       if (say) mark(view.exact);
@@ -474,7 +474,7 @@
     own.sample.hidden = !App.isSample();
     drawCurve();
     standsOn = engine;
-    // a door that brought him here (Find, Tasks, Forecast) has set the day
+    // a door that brought the grower here (Find, Tasks, Forecast) has set the day
     const day = touched || App.state.sel ? clamp(E.dayDiff(App.state.date, say.dateOf[0]), 0, say.days - 1) : opensOn();
     view.day = day;
     view.exact = day;
@@ -577,7 +577,7 @@
       page.hidden = !showing();
       if (!showing()) {
         if (view) view.stop();
-        drop(own.hands);   // the day belongs to the page he goes to from here on
+        drop(own.hands);   // the day belongs to the page the grower goes to from here on
         unsay();
         return;
       }

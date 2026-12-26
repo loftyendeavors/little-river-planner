@@ -11,13 +11,13 @@
  *   ask.all(payload, day)          every bed's answer: a map by id
  *   ask.offered(payload, day)      { beds: the answers a crop is offered, the best first, each with `tier` (1 to 4), `why` and `words`, all }
  *   ask.firstDay(payload, day)     the first day from it on that a bed takes the crop whole, else the first of the year; null: none does
- *   ask.crops(day, bed)            every crop on his list with its varieties: { crop, name, kinds, whole, first, sown }: how many beds take it
+ *   ask.crops(day, bed)            every crop on the grower's list with its varieties: { crop, name, kinds, whole, first, sown }: how many beds take it
  *                                  that day (or whether that one bed does), the day of its first pick, and the day it is sown
  *
  * payload is App.preview's: { cropId, varietyId }, { waitingId } or { plantingId }. A day is counted from January 1 of the plan's year.
  *
- * Best first (his order, December 25, 2026): the bed that has just finished a crop, then one that was open all season; before that, a bed as
- * long as the ones he plants this crop in, and last one where the same family has just stood.
+ * Best first: the bed that has just finished a crop, then one that was open all season; before that, a bed as
+ * long as the ones the grower plants this crop in, and last one where the same family has just stood.
  */
 (function (root) {
   'use strict';
@@ -53,7 +53,7 @@
     const all = (payload, day) => new Map(suited(cropOf(payload)).map(b => [b.id, bed(payload, b.id, day)]));
 
     // ── the order, and the one fact that sets a bed apart ──
-    /** The length of the beds he plants this crop in; 0 where he has no habit. */
+    /** The length of the beds the grower plants this crop in; 0 where there is no habit. */
     function usual(cropId) {
       const n = new Map();
       for (const b of beds) for (const p of eng.isSoilBed(b.bed) ? eng.plantingsIn(b.id) : []) if (p.cropId === cropId) n.set(eng.capOf(b.bed), (n.get(eng.capOf(b.bed)) || 0) + 1);
@@ -101,7 +101,7 @@
     }
     const firstDay = (payload, day) => firstFrom(payload, day) ?? (day ? firstFrom(payload, 0) : null);
 
-    // ── his crops ──
+    // ── the grower's crops ──
     /** Where a crop has no season on a day, it has none in any bed of that kind: asked once for each kind. */
     function wholeFor(payload, day, only) {
       const crop = cropOf(payload), shut = new Set(), out = [];
@@ -114,7 +114,7 @@
       }
       return out;
     }
-    const his = c => used.has(c.id) || eng.varietiesOf(c.id).length > 0;
+    const listed = c => used.has(c.id) || eng.varietiesOf(c.id).length > 0;
     function kindsOf(cropId) {
       const n = new Map();
       for (const p of eng.plan.plantings) if (p.cropId === cropId) n.set(p.varietyId, (n.get(p.varietyId) || 0) + 1);
@@ -129,9 +129,9 @@
       }
       return seen.get(key);
     }
-    /** All that can stand on the Map; those not on his list are only found by their name. */
+    /** All that can stand on the Map; those not on the grower's list are only found by their name. */
     function crops() {
-      return eng.crops().filter(c => !c.micro && suited(c).length).map(c => ({ crop: c, name: root.LRFMapSay.cropWord(c.name), his: his(c), uses: used.get(c.id) || 0, kinds: kindsOf(c.id) }));
+      return eng.crops().filter(c => !c.micro && suited(c).length).map(c => ({ crop: c, name: root.LRFMapSay.cropWord(c.name), listed: listed(c), uses: used.get(c.id) || 0, kinds: kindsOf(c.id) }));
     }
     return { beds, bed, all, offered, firstDay, crops, answer, cropOf, kindsOf, last };
   }
