@@ -401,7 +401,7 @@ with sync_playwright() as pw:
         appears(A, "LRFApp.state.plan.plantings.length === %d && /newer plan was opened from the cloud/.test(document.getElementById('toast').textContent)" % (n0 - 7))
         settle(A)
         up = A.evaluate("({ n: LRFApp.state.plan.plantings.length, toast: document.getElementById('toast').textContent, strip: document.getElementById('syncStrip').hidden })")
-        check('opened again with nothing changed since its last sync, a browser takes the newer plan by itself and says so', up['n'] == n0 - 7 and 'newer plan was opened from the cloud' in up['toast'] and 'Snapshots' in up['toast'] and up['strip'] and state()['plan']['etag'] == e6, up)
+        check('opened again with nothing changed since its last sync, a browser takes the newer plan by itself and says so', up['n'] == n0 - 7 and 'newer plan was opened from the cloud' in up['toast'] and 'Earlier versions' in up['toast'] and up['strip'] and state()['plan']['etag'] == e6, up)
         check('keeping the plan it had as a snapshot', any(s['auto'] and s['n'] == n0 - 6 for s in snaps(A)), snaps(A))
         change(A, 1); A.wait_for_function("LRFApp.syncInfo().cloud.etag !== '%s' && LRFApp.syncInfo().status === 'in-step' && !LRFApp.syncInfo().busy" % e6, timeout=30000)
         e7 = state()['plan']['etag']

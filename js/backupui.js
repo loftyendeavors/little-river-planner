@@ -328,7 +328,7 @@
     if (!snapDlg || turn !== d.turn) return;
     d.take.disabled = App.isSample() || !!App.state.unreadable || !got.available; d.name.disabled = d.take.disabled;
     $('snapRules').textContent = `The planner also takes one by itself at the start of each day the plan is changed, and before anything that replaces the whole plan. Its newest 20 are kept${c.join ? ', and beside them the plan as it stood before each taking-in of another device’s changes (the newest 5, and the first of each hour for a day)' : ''}. A named one is kept until you delete it${c.configured ? ', and is copied to the cloud' : ''}.`;
-    d.note.textContent = !got.available ? 'This browser gives the page no database to keep snapshots in (a private window does that). Download a backup instead.' : App.isSample() ? 'This is the sample plan. Snapshots are of your own plan.' : got.cloudNote;
+    d.note.textContent = !got.available ? 'This browser gives the page no database to keep snapshots in (a private window does that). Download a backup instead.' : App.isSample() ? 'This is the sample plan. Earlier versions are of your own plan.' : got.cloudNote;
     d.note.hidden = !d.note.textContent;
     if (!got.rows.length) { d.list.replaceChildren(h('li.snap-empty', { id: 'snapEmpty' }, 'None yet.')); return; }
     const where = r => (r.here && r.cloud ? 'this browser + cloud' : r.here ? 'this browser' : 'cloud');
