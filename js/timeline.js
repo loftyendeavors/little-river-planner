@@ -1,16 +1,19 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — the season timeline.
  *
- * One row per growing space, one bar per planting: a thin lead-in for nursery
- * time, a lighter stretch while the crop grows, the full colour while it is
- * harvested, and a hatched tail for turnover. A drop on a row plants on the
- * date under the pointer; dragging a bar reschedules or moves it.
+ * One row per growing space, one bar per planting: pale while the crop grows, stronger while it is picked, in the crop's own soft
+ * color (css/parts.css holds how strong), and white after it until the ground is free again. A crop started in trays has a line that
+ * leads in to its bar while Sowing days is on. A drop on a row plants on the date under the pointer; dragging a bar reschedules or
+ * moves it. js/timelinecard.js is what stands beside the chart once a planting or open ground is pressed.
  *
- * What is shown is chosen at the top: everything, or only the field, the houses
- * and tunnels, the towers or the crates. The crowded kinds are drawn as a summary
- * that opens: a bank of towers is one row until it is opened to single towers, a
- * crate space is one row per crop until a crop is opened to its plantings, and
- * live trays are one strip of trays standing each week.
+ * The whole farm stands first, every garden under its name; a garden's name opens it alone, its beds as tall as the page allows, with
+ * keys to the garden before and after. The head's tray leaves only the field, the houses, the towers or the crates. The crowded kinds
+ * are drawn as a summary that opens: a bank of towers is one row until it is opened to single towers, a crate space is one row per crop
+ * until a crop is opened to its plantings, and live trays are one strip of trays standing each week.
+ *
+ * Open ground is a white pill with a plus where a whole bed stands open and something on the crop list fits it without meeting a frost.
+ * What fits takes a moment to work out, so it is done between frames once the bars are on the page, and kept for the plan it was
+ * worked out for (openWork). Open ground, pressed in the head, leaves only the beds that have some.
  *
  * A crop carried from the library (clicked there, and not yet dropped) is drawn where it would grow: every other bar goes to half
  * strength, each opening of a whole bed it fits is lit, and the planting is drawn in it as any planting is, on the first day it can
@@ -22,35 +25,38 @@
  * plantings that have no bed yet wait on a row of their own at the top, each on its own date, to be
  * dragged down onto a row.
  *
- * The scale is continuous, set by the buttons above the chart (or Ctrl and the
- * wheel); the plain wheel scrolls the rows. Every position is a day count multiplied by one
- * number (--ppd, pixels per day) in the style sheet, so zooming changes that
- * number and nothing is drawn again; only the labels are fitted again, by
- * measured width, so none is ever cut off.
+ * The scale is continuous, set under the head's Months key (or Ctrl and the wheel); the plain wheel scrolls the rows. Every position is
+ * a day count multiplied by one number (--ppd, pixels per day) in the style sheet, so zooming changes that number and nothing is drawn
+ * again; only the labels are fitted again, by measured width, so none is ever cut off. At rest April to December fill the page, and
+ * January to March are a scroll to the left.
  */
 (function (root) {
   'use strict';
-  const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine;
+  const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, P = root.LRFParts;
   const { h, clear, day, span, num } = UI;
   const $ = UI.$;
-  const LABEL_W = 148, LANE_H = 22, MAX_PPD = 48, WEEKS_AT = 4.5, DAYS_AT = 16, CROWDED = 6;
+  const CROWDED = 6, OPENS_AT = 3, LAST_MONTH = 11;   // the year opens on April 1 and at rest runs to its last day
   const PREF_KEY = 'lrf-next:timeline';
-  const FILTERS = [['all', 'All'], ['field', 'Field'], ['cover', 'Greenhouses and tunnels'], ['tower', 'Towers'], ['crate', 'Crates']];
+  const FILTERS = [['all', 'Whole farm'], ['field', 'Field'], ['cover', 'Houses'], ['tower', 'Towers'], ['crate', 'Crates']];
   const SECTIONS = ['field', 'cover', 'tower', 'crate', 'trays'];
-  const SECTION_NAME = { field: 'Field', cover: 'Greenhouses and tunnels', tower: 'Towers', crate: 'Crates and pots', trays: 'Live trays' };
+  const SECTION_NAME = { field: 'Field', cover: 'Houses', tower: 'Towers', crate: 'Crates and pots', trays: 'Live trays' };
+  const TIERS = [['days', 'Days'], ['weeks', 'Weeks'], ['months', 'Months']];
+  const BIG = root.matchMedia('(min-width: 2400px)');   // so wide that what is one press away stands open
   const natural = (a, b) => String(a).localeCompare(String(b), undefined, { numeric: true });
   const plural = (n, one, many) => `${num(n)} ${n === 1 ? one : many || one + 's'}`;
 
   // ── what this browser remembers about the timeline: the filter, the scale, what is opened or shut ──
-  const prefs = { filter: 'all', ppd: 0, open: {}, shut: {}, openings: true };
+  const prefs = { filter: 'all', ppd: 0, open: {}, shut: {}, openings: true, sowing: false, strip: false };
+  // and what lasts only while the page is open: the garden that stands alone, and whether only beds with room are left
+  const now = { alone: '', room: false, menu: false };
   function loadPrefs() {
     try {
       const kept = JSON.parse(root.localStorage.getItem(PREF_KEY) || 'null');
       if (!kept || typeof kept !== 'object') return;
       if (FILTERS.some(f => f[0] === kept.filter)) prefs.filter = kept.filter;
-      if (kept.ppd > 0 && kept.ppd <= MAX_PPD) prefs.ppd = +kept.ppd;
+      if (kept.ppd > 0 && kept.ppd <= 400) prefs.ppd = +kept.ppd;
       for (const key of ['open', 'shut']) if (kept[key] && typeof kept[key] === 'object') prefs[key] = Object.fromEntries(Object.entries(kept[key]).filter(([, v]) => v === true));
-      prefs.openings = kept.openings !== false;
+      prefs.openings = kept.openings !== false; prefs.sowing = kept.sowing === true; prefs.strip = kept.strip === true;
     } catch (_) { /* nothing remembered: the defaults stand */ }
   }
   let saveTimer = 0;
@@ -64,7 +70,8 @@
   root.addEventListener('pagehide', writePrefs);
 
   // ── the scale ──
-  let ppd = 3.2, atFit = true, sized = false, dirty = true, headYear = 0, held = null;
+  let labelW = 72, barH = 24, lanePitch = 27, lanePad = 3;   // the page's own steps, whole farm or one garden (steps)
+  let ppd = 5.8, atFit = true, sized = false, dirty = true, headYear = 0, held = null;
   let lastScrollW = 0, lastPpd = 0, lastTier = '', drawnSelKey = '', firstScroll = false;
   let yCache = 0, yStart = null, yEnd = null, yDays = 365;
   function syncYear() {
@@ -81,10 +88,17 @@
   const idx = d => E.dayDiff(d, yearStart());
   const xOf = d => idx(d) * ppd;
   const clampDay = d => d < yearStart() ? yearStart() : d > yearEnd() ? yearEnd() : d;
-  const laneRoom = () => Math.max(120, $('tlScroll').clientWidth - LABEL_W);
+  const laneRoom = () => Math.max(120, $('tlScroll').clientWidth - labelW);
+  const opensAt = () => idx(new Date(App.planYear(), OPENS_AT, 1));
   /** The smallest scale: the whole year across the room there is. The plan is locked to its year, so there is nothing further out to see. */
-  const fitPpd = () => laneRoom() / yearDays();
-  const tierOf = v => v >= DAYS_AT ? 'days' : v >= WEEKS_AT ? 'weeks' : 'months';
+  const leastPpd = () => laneRoom() / yearDays();
+  /** The scale at rest, Months: April 1 to the year's end across the page; with a card beside the chart, to November 10, so the bars keep nearly their size. */
+  const fitPpd = () => laneRoom() / (idx(document.querySelector('#timelineView').hasAttribute('data-beside') ? new Date(App.planYear(), 10, 10) : new Date(App.planYear(), LAST_MONTH, 31)) - opensAt() + 1);
+  /** Weeks: about three months across, a week wide enough to read; Days: about four weeks across. */
+  const weeksPpd = () => Math.max(8, laneRoom() / 98), daysPpd = () => Math.max(26, laneRoom() / 28);
+  const mostPpd = () => daysPpd() * 1.8;
+  const weeksAt = () => Math.sqrt(fitPpd() * weeksPpd()), daysAt = () => Math.max(16, Math.sqrt(weeksPpd() * daysPpd()));
+  const tierOf = v => v >= daysAt() ? 'days' : v >= weeksAt() ? 'weeks' : 'months';
   const at = (a, n) => n == null ? { '--a': a } : { '--a': a, '--n': n };
 
   // where whole beds stand open (beds with nothing planned all year included, as the Openings list shows them), worked out once per plan state
@@ -101,6 +115,69 @@
     }
     openCache.set(eng, map);
     return map;
+  }
+  // ── open ground: the openings something fits without meeting a frost, worked out between frames ──
+  // The answer is kept for the plan it was worked out for; until a changed plan has its own, the page draws the last one known, by the
+  // opening's own name (its bed and its days), so nothing blinks out while it is worked out again.
+  const openWork = { eng: null, fits: new Map(), known: new Map(), done: false, turn: 0 };
+  const idle = root.requestIdleCallback ? fn => root.requestIdleCallback(fn, { timeout: 400 }) : fn => setTimeout(() => fn({ timeRemaining: () => 6 }), 16);
+  const hasRoom = o => (openWork.eng === App.state.engine && openWork.fits.has(o.id) ? openWork.fits.get(o.id) : openWork.known.get(o.id)) === true;
+  /** Does anything on the crop list fit it, on a day that has not gone by, and not cut down by a frost? The crops that fit most stand first in `order`, so most answers come at once. */
+  function takesAny(eng, o, order, today) {
+    const S = root.LRFSuccession;
+    for (let i = 0; i < order.length; i++) {
+      if (!S.suits(eng, order[i], o.bed)) continue;
+      const t = S.tryCrop(eng, o, order[i], { today });
+      if (!t.ok || t.frost || !(t.r.harvestDays > 0)) continue;
+      if (i) order.unshift(...order.splice(i, 1));
+      return true;
+    }
+    return false;
+  }
+  function* workOpen(eng) {
+    const today = App.today(), order = root.LRFSuccession.candidates(eng).slice().sort((a, b) => (a.dtm || 0) - (b.dtm || 0));
+    for (const list of openingsBy(eng).values()) for (const o of list) {
+      if (openWork.fits.has(o.id)) continue;
+      openWork.fits.set(o.id, takesAny(eng, o, order, today));
+      yield o;
+    }
+  }
+  /** Work it out for the plan as it stands, a few thousandths of a second at a time, and draw each as it is known. `whole`: at once. */
+  function findOpen(whole) {
+    const eng = App.state.engine;
+    if (!root.LRFSuccession) { openWork.done = true; return; }
+    if (openWork.eng === eng && (openWork.done || (openWork.turn && !whole))) return;
+    if (openWork.eng !== eng) {
+      for (const [id, yes] of openWork.fits) openWork.known.set(id, yes);
+      Object.assign(openWork, { eng, fits: new Map(), done: false });
+    }
+    const turn = ++openWork.turn, steps = workOpen(eng), late = [];
+    const finish = () => {
+      openWork.turn = 0; openWork.done = true;
+      if (App.state.view !== 'timeline' || dirty || eng !== App.state.engine) return;
+      if (now.room || late.some(o => openWork.known.has(o.id) && openWork.known.get(o.id) !== openWork.fits.get(o.id))) { render(); return; }
+      for (const o of late) if (hasRoom(o) && spots.has(o.id)) spots.get(o.id)();
+      sayRoom(); drawHeadRow();
+    };
+    if (whole) { for (const o of steps) late.push(o); openWork.turn = 0; openWork.done = true; return; }
+    const step = left => {
+      if (turn !== openWork.turn || eng !== App.state.engine) return;
+      const until = performance.now() + Math.max(3, Math.min(8, left.timeRemaining()));
+      for (;;) {
+        const x = steps.next();
+        if (x.done) { finish(); return; }
+        late.push(x.value);
+        if (performance.now() >= until) break;
+      }
+      idle(step);
+    };
+    idle(step);
+  }
+  /** What the page shows of an opening: from today where it began before, and in the open field no longer than to the first frost. Null where nothing is left of it. */
+  function shownOpen(eng, o) {
+    const today = E.s2d(App.today()), from = o.from < today ? today : o.from, frost = o.garden.type === 'field' ? eng.frostDates(App.planYear()).first : null;
+    const cut = E.validDate(frost) && o.to >= frost && from < frost, to = cut ? E.addDays(frost, -1) : o.to;
+    return to < from ? null : { from, to, starts: !o.after || o.from < today, ends: !o.before };
   }
   /**
    * Room for a crop: the crop carried from the library, and every opening of a whole bed whose days it fits, a bed with nothing planned
@@ -134,11 +211,10 @@
   let ruler = null;
   const fonts = {}, widths = new Map();
   function fontProbe(kind) {
-    return kind === 'room' ? h('div.tl-room-say', { style: { visibility: 'hidden' } }, h('b', 'x')) : kind === 'open' ? h('div.tl-open', { style: { visibility: 'hidden' } }) : kind === 'cell' ? h('div.tl-cell', { style: { visibility: 'hidden' } }, 'x') : kind === 'tray' ? h('div.tl-row.tl-pool', { style: { visibility: 'hidden' } }, h('div.tl-bar', h('span.tl-name', 'x'))) : h('div.tl-bar', { style: { visibility: 'hidden' } }, h('span.tl-name', 'x'));
+    const hidden = { style: { visibility: 'hidden' } };
+    return kind === 'room' ? h('div.np-tl-room-say', hidden, h('b', 'x')) : kind === 'open' ? h('div.np-tl-open', hidden) : kind === 'cell' ? h('div.np-tl-cell', hidden, 'x') : h('div.np-tl-bar', hidden, h('span.np-tl-name', h('b', 'x'), ' x'));
   }
-  function fontTarget(kind, probe) {
-    return kind === 'bar' || kind === 'room' ? probe.firstChild : kind === 'tray' ? probe.querySelector('.tl-name') : probe;
-  }
+  const fontTarget = (kind, probe) => kind === 'name' || kind === 'room' ? probe.querySelector('b') : kind === 'bar' ? probe.firstChild : probe;
   function primeFonts(kinds) {
     const need = kinds.filter(k => !fonts[k]);
     if (!need.length) return;
@@ -164,23 +240,19 @@
     return w;
   }
   const forgetFonts = () => { for (const key of Object.keys(fonts)) delete fonts[key]; widths.clear(); };
-  // A bar says what crop it is before it says which variety: "Carrot · Early Orange". Where that will not fit, the
-  // variety gives way first, then anything in brackets after the crop's name; the crop's name itself is the last thing to go.
-  // A small photo leads the bar where there is one and room for it. Nothing is ever cut off: the hover has it all.
-  const BAR_PAD = 11, ICON = 14, ICON_ROOM = ICON + 4, OPEN_PAD = 17, CELL_PAD = 5;
+  // A bar says its crop, then its variety: "Carrots, Early Orange". Where that will not fit, the variety gives way to its first word, then
+  // to nothing; the crop's name itself is the last thing to go, and its photo stands where not even that fits. The words stand in the pale
+  // part, clear of the stronger days it is picked; a planting picked almost from its first day has them in the stronger part instead.
+  // Nothing is ever cut off: the hover has it all. Each is [the crop, in bold; the rest].
+  const CLEAR = 12, OPEN_PAD = 44, CELL_PAD = 5;
   const plainCrop = name => String(name || '').replace(/\s*\([^)]*\)\s*$/, '').trim() || String(name || '');
+  const listName = c => UI.cropName(c.name || '');
   function namesOf(c, tail) {
-    const crop = c.name || '', variety = c.vname || '', short = plainCrop(crop), end = tail ? ' ' + tail : '';
-    return [...new Set(variety ? [`${crop} · ${variety}${end}`, `${short} · ${variety}${end}`, crop + end, short + end, tail || ''] : [crop + end, short + end, tail || ''])].filter(Boolean);
+    const crop = listName(c), short = plainCrop(crop), variety = c.vname || '', first = variety.split(/\s+/)[0], end = tail ? ' ' + tail : '';
+    const tries = [...(variety ? [[crop + ',', ` ${variety}${end}`], [short + ',', ` ${variety}${end}`], ...(end || first.length < 3 ? [] : [[crop + ',', ' ' + first]])] : []), [crop, end], [short, end], ...(end ? [['', tail]] : [])];
+    return tries.filter((t, i) => tries.findIndex(u => u[0] === t[0] && u[1] === t[1]) === i);
   }
-  function pickLabel(kind, tries, width, icon) {
-    for (const withIcon of icon ? [true, false] : [false]) {
-      const room = width - BAR_PAD - (withIcon ? ICON_ROOM : 0);
-      const text = tries.find(t => measure(kind, t) <= room);
-      if (text) return { text, icon: withIcon };
-    }
-    return { text: '', icon: icon && width >= ICON + 2 };
-  }
+  const wide = t => (t[0] ? measure('name', t[0]) : 0) + (t[1] ? measure('bar', t[1]) : 0);
   // everything whose words depend on the scale, fitted again whenever it changes
   let fitList = [];
   const sums = new Map();   // planting id → the summary bar that holds it
@@ -188,14 +260,32 @@
   let pick = { row: null, bar: null, bed: null };
   function refit() { for (const fit of fitList) fit(); }
 
-  const inkCache = new Map();
-  const inkOf = color => { let v = inkCache.get(color); if (!v) { v = UI.inkOn(color); inkCache.set(color, v); } return v; };
+  /**
+   * A crop's own hue, from the color it has in the plan. The strength is the sheet's (css/parts.css: every crop alike, about half), so this
+   * gives the hue, and how light and how full the plan's own color is, held to a narrow range there. No crop is gray, and none is near the
+   * orange red that means "needs you now": a gray takes a leaf green, a red moves toward wine and an orange toward ochre.
+   */
+  const hueCache = new Map();
+  function hueOf(color) {
+    let kept = hueCache.get(color);
+    if (kept) return kept;
+    const hex = /^#([0-9a-f]{6})$/i.exec(color || ''), n = parseInt(hex ? hex[1] : '7c8279', 16);
+    const [r, g, b] = [n >> 16, (n >> 8) & 255, n & 255].map(v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+    const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b), m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b), s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+    const L = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, A = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, B = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
+    let C = Math.hypot(A, B), H = (Math.atan2(B, A) * 180 / Math.PI + 360) % 360;
+    if (C < 0.03) { H = 138; C = 0.075; } else if (H > 12 && H < 38) { H = 5; C = Math.max(C, 0.075); } else if (H >= 38 && H < 62) { H = 64; C = Math.max(C, 0.075); }
+    kept = `--l:${Math.min(1, Math.max(0, (L - 0.32) / 0.45)).toFixed(3)};--c:${C.toFixed(4)};--h:${H.toFixed(1)}`;
+    hueCache.set(color, kept);
+    return kept;
+  }
   const thumbCache = new Map();   // per-render clone cache for local data-URI bar icons
   function barThumb(pictured, color, alt) {
+    const ICON = barH - 4;
     const T = root.LRFThumbs;
     const local = pictured.varietyId ? !!(T.all && T.all()[pictured.varietyId]) : !!(T.forCrop && T.forCrop(pictured.cropId));
     if (!local) return T.el({ ...pictured, color, label: alt || '', size: ICON });
-    const k = `${pictured.varietyId || 'c:' + pictured.cropId}|${color}`;
+    const k = `${pictured.varietyId || 'c:' + pictured.cropId}|${color}|${ICON}`;
     let tmpl = thumbCache.get(k);
     if (!tmpl) { tmpl = T.el({ ...pictured, color, label: alt || '', size: ICON }); thumbCache.set(k, tmpl); }
     return tmpl.cloneNode(true);
@@ -206,63 +296,63 @@
    * the words to try in order, a picture if it has one, and what it is: a planting, or a summary of several.
    */
   function barEl(x) {
-    const from = clampDay(x.from), to = clampDay(x.to);
-    if (to < yearStart() || from > yearEnd()) return null;
-    const a = idx(from), n = idx(to) - a + 1;
-    const seg = (cls, s, e) => {
-      s = clampDay(s); e = clampDay(e);
-      if (e < s) return null;
-      const i = document.createElement('i');
-      i.className = cls;
-      i.style.cssText = `--a:${idx(s) - a};--n:${idx(e) - idx(s) + 1}`;
-      return i;
-    };
-    const icon = x.pictured ? barThumb(x.pictured, x.color, x.alt) : null, text = document.createTextNode('');
-    const name = document.createElement('span');
-    name.className = 'tl-name';
-    if (icon) name.append(icon);
-    name.append(text);
-    // growing runs to the day before the first picking; with nothing picked (the frost first, #153) to its last day, and never past
-    // the bar's own end, so that neither its tint nor where it takes a click runs beyond the days it holds the ground
-    const beforePick = E.addDays(x.first, -1), grownTo = x.last < beforePick ? x.last : beforePick;
-    const outDay = E.validDate(x.out) ? x.out : null;
-    const turnBase = outDay || x.last;
+    const from = clampDay(x.from), beforePick = E.addDays(x.first, -1), picks = x.last >= x.first, outDay = E.validDate(x.out) ? x.out : null;
+    // what is drawn runs to the last picking, or the day it comes out where it stands on after that; what is left until the ground is free is
+    // white. With nothing picked (the frost first) it grows to its last day.
+    let done = outDay && outDay > x.last ? outDay : x.last < x.field ? x.to : x.last;
+    if (done > x.to) done = x.to;
+    if (done < x.from) done = x.from;
+    if (done < yearStart() || x.from > yearEnd()) return null;
+    const to = clampDay(done), a = idx(from), n = idx(to) - a + 1, cutL = x.from < yearStart(), cutR = done > yearEnd();
     const el = document.createElement('div');
-    el.className = x.cls ? 'tl-bar ' + x.cls.slice(1).replace(/\./g, ' ') : 'tl-bar';
-    el.style.cssText = `--a:${a};--n:${n};top:${x.lane * LANE_H + 3}px;--crop:${x.color};color:${inkOf(x.color)}`;
+    el.className = x.cls ? 'np-tl-bar ' + x.cls.slice(1).replace(/\./g, ' ') : 'np-tl-bar';
+    el.style.cssText = `--a:${a};--n:${n};--lane:${x.lane};${hueOf(x.color)}`;
     if (x.dataset) Object.assign(el.dataset, x.dataset);
     if (x.title) el.title = x.title;
-    const g1 = seg('ph-grow', x.field, grownTo > to ? to : grownTo);
-    if (g1) el.append(g1);
-    if (x.last >= x.first) { const p1 = seg('ph-pick', x.first, x.last); if (p1) el.append(p1); }
-    if (outDay && x.last >= x.first && outDay > x.last) { const g2 = seg('ph-grow', E.addDays(x.last, 1), outDay > to ? to : outDay); if (g2) el.append(g2); }
-    if (x.through !== Infinity && x.through > turnBase) { const t1 = seg('ph-turn', E.addDays(turnBase < x.field ? x.field : turnBase, 1), x.through); if (t1) el.append(t1); }
-    if (outDay && outDay >= from && outDay <= to) {
-      const outMark = document.createElement('i');
-      outMark.className = 'ph-out';
-      outMark.style.cssText = `--a:${idx(outDay) - a + 1}`;
-      outMark.dataset.hook = 'tl-out-mark';
-      el.append(outMark);
-    }
-    el.append(name);
-    // Nursery time happens off the bed, so it is a lead-in line rather than part of the bar.
+    // Nursery time happens off the bed, so it is a line that leads in rather than part of the bar (Sowing days)
     if (x.sow && x.sow < x.field) {
       const s = clampDay(x.sow), lead = a - idx(s);
       if (lead > 0) {
-        const nur = document.createElement('i');
+        const nur = document.createElement('u');
         nur.className = 'ph-nursery';
         nur.style.cssText = `--a:${-lead};--n:${lead}`;
         nur.title = `Sow ${day(x.sow)}`;
         el.append(nur);
       }
     }
+    const parts = [];
+    const seg = (cls, s, e) => {
+      s = clampDay(s < from ? from : s); e = clampDay(e > to ? to : e);
+      if (e < s) return null;
+      const i = document.createElement('i'), days = idx(e) - idx(s) + 1;
+      i.className = cls;
+      i.style.cssText = `--a:${idx(s) - a};--n:${days}`;
+      el.append(i); parts.push(i);
+      return { i, days };
+    };
+    const grow = seg('ph-grow', x.from, picks && beforePick < done ? beforePick : done);
+    const pick = picks ? seg('ph-pick', x.first, x.last) : null;
+    if (picks && outDay && outDay > x.last) seg('ph-grow', E.addDays(x.last, 1), outDay);
+    if (!parts.length) return null;
+    parts[0].classList.toggle('end-l', !cutL); parts[parts.length - 1].classList.toggle('end-r', !cutR);
+    // its photo and its words ride along the bar's left edge as the chart is slid, and leave with it
+    const photo = x.pictured ? barThumb(x.pictured, x.color, x.alt) : null, name = document.createElement('span'), bold = document.createElement('b'), rest = document.createTextNode('');
+    name.className = 'np-tl-name';
+    if (photo) name.append(photo);
+    name.append(bold, rest);
+    el.append(name);
     let shown = null;
     fitList.push(() => {
-      const label = x.fixed != null ? { text: measure(x.kind || 'bar', x.fixed) <= Math.max(4, n * ppd) - BAR_PAD ? x.fixed : '', icon: false } : pickLabel(x.kind || 'bar', x.tries, Math.max(4, n * ppd), !!icon);
-      if (shown && shown.text === label.text && shown.icon === label.icon) return;
-      shown = label; text.data = label.text;
-      if (icon) icon.hidden = !label.icon;
-      name.classList.toggle('pic', label.icon);
+      const start = photo ? barH + 6 : 10, room = grow ? grow.days * ppd - start - (pick ? CLEAR : barH / 2) : pick.days * ppd - start - CLEAR, later = grow && pick ? pick.days * ppd - 10 - CLEAR : 0;
+      let text = x.tries.find(t => wide(t) <= room), past = 0;
+      if (!text && later) { text = x.tries.find(t => wide(t) <= later); if (text) past = Math.max(0, grow.days * ppd + 10 - start); }
+      const say = text || ['', ''], pic = !!photo && n * ppd >= barH - 2, key = `${say.join('')}|${Math.round(past)}|${pic}`;
+      if (key === shown) return;
+      shown = key;
+      bold.textContent = say[0]; rest.data = say[1];
+      if (photo) photo.hidden = !pic;
+      name.style.setProperty('--past', past + 'px');
+      name.classList.toggle('pic', pic);
     });
     return el;
   }
@@ -272,7 +362,7 @@
     const sel = pick.bar === p.id;
     // what a series would add: drawn where it would go, and not yet a planting (it cannot be picked up or selected)
     if (item.ghost) return barEl({ from: eng.occupancyFrom(p, r), to: through === Infinity ? yearEnd() : through, through, field: r.field, first: r.first, last: r.last, sow: r.sow, lane, color: eng.cropColor(r.c),
-      cls: '.tl-ghost-bar', dataset: { ghost: p.id }, tries: namesOf(r.c), pictured: pictureOf(p), alt: r.c.name, title: `Not added yet: ${App.cropLabel(p)} would go in ${day(r.field)} · ${r.harvestDays > 0 ? 'harvest ' + span(r.first, r.last) : 'no harvest'}` });
+      cls: '.np-tl-ghost-bar', dataset: { ghost: p.id }, tries: namesOf(r.c), pictured: pictureOf(p), alt: r.c.name, title: `Not added yet: ${App.cropLabel(p)} would go in ${day(r.field)} · ${r.harvestDays > 0 ? 'harvest ' + span(r.first, r.last) : 'no harvest'}` });
     // a tray batch is named by its row and shows its trays; every other bar names its crop, then its variety
     // a planting marked failed stays on record, greyed, to the day before it failed (at least its first day, when it failed in the nursery)
     const from = eng.occupancyFrom(p, r), held = through === Infinity ? yearEnd() : through, failed = r.failed ? `Failed ${day(E.s2d(r.failed))} · ` : '';
@@ -283,7 +373,7 @@
     const nextText = outDay && root.LRFWeek && root.LRFWeek.nextHere ? root.LRFWeek.nextHere(eng, p, r, { rem }) : '';
     const outNote = outDay ? ` · Comes out ${day(outDay)}${nextText ? ` · ${nextText}` : ''}` : '';
     return barEl({ from, to: held < from ? from : held, through, field: r.field, first: r.first, last: r.last, out: tray ? null : outDay, sow: r.sow, lane, color: eng.cropColor(r.c),
-      cls: (sel ? '.sel' : '') + (r.failed ? '.tl-failed' : ''), dataset: { hook: 'tl-planting', planting: p.id, ...(warns.length ? { warn: warns[0].k } : {}) }, kind: tray ? 'tray' : 'bar', fixed: tray ? num(r.len) : null, tries: tray ? null : namesOf(r.c), pictured: tray ? null : pictureOf(p), alt: r.c.name,
+      cls: (sel ? '.sel' : '') + (r.failed ? '.np-tl-failed' : ''), dataset: { hook: 'tl-planting', planting: p.id, ...(warns.length ? { warn: warns[0].k } : {}) }, tries: tray ? [['', num(r.len)]] : namesOf(r.c), pictured: tray ? null : pictureOf(p), alt: r.c.name,
       title: failed + (tray ? `${root.LRFTrays.short(r.c.name)} · ${num(r.len)} tray${r.len === 1 ? '' : 's'} · sow ${day(r.field)} · ready ${day(r.first)}${outNote}` : `${App.cropLabel(p)} · in ${day(r.field)} · ${!(r.harvestDays > 0) ? 'no harvest' : 'harvest ' + span(r.first, r.last)}${outNote}${warnNote}`) });
   }
   /** Several plantings drawn as one bar: the same crop going in on the same day. It is not dragged; a click opens it to its plantings. */
@@ -294,7 +384,7 @@
     // plantings marked failed are summed apart from the others (their key says so), so a group is failed whole or not at all
     const failed = !ghost && items.every(x => x.r.failed), said = failed ? `Failed · ${words.title}` : words.title;
     const el = barEl({ from: new Date(g.from), to: endless ? yearEnd() : through, through, field: min(x => +x.r.field), first: min(x => +x.r.first), last: max(x => +x.r.last), sow: sows.length ? new Date(Math.min(...sows)) : null,
-      lane, color: eng.cropColor(first.r.c), cls: ghost ? '.tl-ghost-bar' : '.tl-sum' + (holdsSel ? '.sel' : '') + (failed ? '.tl-failed' : ''), dataset: ghost ? { ghost: first.p.id } : { sum: g.key, first: first.p.id }, tries: words.tries, pictured: words.pictured, alt: first.r.c.name, title: ghost ? 'Not added yet. ' + words.title.replace(/\. Click to open[^.]*\.$/, '.') : said });
+      lane, color: eng.cropColor(first.r.c), cls: ghost ? '.np-tl-ghost-bar' : '.np-tl-sum' + (holdsSel ? '.sel' : '') + (failed ? '.np-tl-failed' : ''), dataset: ghost ? { ghost: first.p.id } : { sum: g.key, first: first.p.id }, tries: words.tries, pictured: words.pictured, alt: first.r.c.name, title: ghost ? 'Not added yet. ' + words.title.replace(/\. Click to open[^.]*\.$/, '.') : said });
     if (el && !ghost) for (const x of items) sums.set(x.p.id, el);
     return el;
   }
@@ -315,9 +405,9 @@
     const through = eng.occupancyThrough(x.p, x.r);
     return { ...x, bed, from: +eng.occupancyFrom(x.p, x.r), to: through === Infinity ? Infinity : +through };
   });
-  const laneEl = lanes => h('div.tl-lane', { style: { height: (lanes * LANE_H + 6) + 'px' } });
+  const laneEl = lanes => h('div.np-tl-lane', { style: { height: (lanes ? lanes * lanePitch + 2 * lanePad - lanePitch + barH : 0) + 'px' } });
   /** A row off the page is not drawn until it is scrolled to. It is given its height here so the page is as tall either way. */
-  const rowEl = (spec, attrs, label, lane, two) => h(spec, { ...attrs, style: { containIntrinsicBlockSize: `auto ${Math.max(two ? 37 : 29, parseFloat(lane.style.height) + 1)}px` } }, label, lane);
+  const rowEl = (spec, attrs, label, lane, two) => h(spec, { ...attrs, style: { containIntrinsicBlockSize: `auto ${Math.max(two ? 36 : 0, parseFloat(lane.style.height))}px` } }, label, lane);
 
   /** Which part of the farm a space belongs to, for the filters. A garden with towers and beds shows under both. */
   function sectionOf(eng, bed, garden) {
@@ -336,7 +426,7 @@
     const months = clear($('tlMonths'));
     for (let m = 0; m < 12; m++) {
       const a = idx(new Date(year, m, 1)), n = idx(new Date(year, m + 1, 0)) - a + 1;
-      months.append(h('div.tl-month', { style: at(a, n) }, h('span', h('b.short', UI.MONTHS[m]), h('b.full', `${new Date(year, m, 1).toLocaleString('en-US', { month: 'long' })} ${year}`))));
+      months.append(h('div.np-tl-month', { style: at(a, n) }, h('span', h('b.short', UI.MONTHS[m]), h('b.full', `${new Date(year, m, 1).toLocaleString('en-US', { month: 'long' })} ${year}`)), h('i', { style: at(14) }, '15')));
     }
     ruled = '';
   }
@@ -345,13 +435,19 @@
    * a number, every day once a day has. Only what shows is on the page, so the wide scales stay light to draw.
    */
   let ruled = '';
-  function drawRules(tier, weekNumbers) {
-    const mode = `${App.planYear()}|${tier}|${weekNumbers}`;
+  function drawRules(tier) {
+    const year = App.planYear(), frost = App.state.engine.frostDates(year), mode = `${year}|${tier}|${+frost.last}|${+frost.first}`;
     if (mode === ruled) return;
     ruled = mode;
-    const year = App.planYear(), days = yearDays(), ticks = clear($('tlTicks')), grid = clear($('tlGrid'));
-    for (let m = 0; m < 12; m++) grid.append(h('i.g-month', { style: at(idx(new Date(year, m, 1))) }));
-    if (tier === 'months' && !weekNumbers) return;
+    const days = yearDays(), ticks = clear($('tlTicks')), grid = clear($('tlGrid')), marks = clear($('tlMarks'));
+    // every other month has a ground of its own, so a month is read down the whole chart without a rule
+    for (let m = 0; m < 12; m += 2) grid.append(h('i.g-month', { style: at(idx(new Date(year, m, 1)), idx(new Date(year, m + 1, 0)) - idx(new Date(year, m, 1)) + 1) }));
+    for (const [d, words] of [[frost.last, 'last frost'], [frost.first, 'first frost']]) {
+      if (!E.validDate(d) || d.getFullYear() !== year) continue;
+      grid.append(h('i.g-frost', { style: at(idx(d)) }));
+      marks.append(h('span.np-tl-frost', { style: at(idx(d)), title: `${words.charAt(0).toUpperCase() + words.slice(1)}, ${day(d)}`, dataset: { hook: 'tl-frost' } }, words));
+    }
+    if (tier === 'months') return;
     // At the days scale there are a year of numbers and rules, most of them off the page: they are kept a month to a box,
     // and a month off the page is not drawn. (A number fits inside its own day there, so a box never cuts one off.)
     let tickBox = ticks, gridBox = grid, boxStart = 0;
@@ -359,27 +455,46 @@
       const d = E.addDays(yearStart(), i), monday = d.getDay() === 1;
       if (tier === 'days' && d.getDate() === 1) {
         const n = idx(new Date(year, d.getMonth() + 1, 0)) - i + 1;
-        boxStart = i; tickBox = h('div.tk-m', { style: at(i, n) }); gridBox = h('div.g-m', { style: at(i, n) });
+        boxStart = i; tickBox = h('div.np-tl-tick-m', { style: at(i, n) }); gridBox = h('div.np-tl-grid-m', { style: at(i, n) });
         ticks.append(tickBox); grid.append(gridBox);
       }
       if (!monday && tier !== 'days') continue;
-      tickBox.append(h('i.tk' + (monday ? '.mon' : ''), { style: at(i - boxStart) }, String(d.getDate())));
-      if (d.getDate() !== 1 && tier !== 'months') gridBox.append(h('i.' + (monday ? 'g-week' : 'g-day'), { style: at(i - boxStart) }));
+      tickBox.append(h('i.np-tl-tick' + (monday ? '.mon' : ''), { style: at(i - boxStart) }, String(d.getDate())));
+      if (d.getDate() !== 1) gridBox.append(h('i.' + (monday ? 'g-week' : 'g-day'), { style: at(i - boxStart) }));
     }
   }
-  /** The filters offered: Towers and Crates only while their parts are on in Features (#355). */
+  /** The filters offered: Towers and Crates only while their parts are on in Features. */
   const filtersOn = () => { const v = App.shows(); return FILTERS.filter(([id]) => (id !== 'tower' || v.towers) && (id !== 'crate' || v.crates)); };
   /** The filter in hand: one kept for a part switched off reads All, and is kept for when it is on again. */
   const filterNow = () => filtersOn().some(f => f[0] === prefs.filter) ? prefs.filter : 'all';
-  function drawFilters(counts) {
-    const host = clear($('tlFilters'));
-    for (const [id, name] of filtersOn()) host.append(h('button.chip', { type: 'button', dataset: { tlFilter: id, hook: 'tl-filter' }, 'aria-pressed': String(filterNow() === id), title: id === 'all' ? 'Every growing space' : `Only ${SECTION_NAME[id].toLowerCase()}`, onclick: () => setFilter(id) }, name, h('small', num(counts[id] || 0))));
-  }
-
   // ── rows ──
-  function groupHead(name, small, expanded, toggle, title) {
-    return h('div.tl-group', h('button.tl-group-name', { type: 'button', 'aria-expanded': String(expanded), title: title || '', onclick: toggle }, h('span.caret', expanded ? '▾' : '▸'), name, h('small', small)));
+  /**
+   * A garden's name over its rows: pressed, the garden stands alone. One gray line says its beds, and at the right how many have room.
+   * `fold` shuts it to one line and opens it again; it shows while the pointer is on the line, and always where the garden is shut.
+   */
+  function groupHead(name, note, { open, title, fold, beds, more } = {}) {
+    const said = beds ? h('p.np-tl-has', { dataset: { hook: 'garden-room' } }) : null;
+    if (said) roomSaid.push({ el: said, beds });
+    return h('div.np-tl-group' + (fold && fold.shut ? '.shut' : ''), h('div', h('button.np-tl-group-name', { type: 'button', title: title || '', dataset: { hook: 'tl-garden' }, onclick: open }, h('b', name), P.icon('right')), h('small', note), more || null, said,
+      fold ? h('button.np-tl-shut', { type: 'button', 'aria-expanded': String(!fold.shut), 'aria-label': fold.title, title: fold.title, dataset: { hook: 'tl-fold' }, onclick: fold.press }, P.icon(fold.shut ? 'down' : 'up')) : null));
   }
+  // where each garden's count of beds with room is said, and how each opening not yet known to take anything is drawn once it is
+  let roomSaid = [], spots = new Map();
+  const bedsWithRoom = beds => beds.filter(b => (openingsBy(App.state.engine).get(b.id) || []).some(hasRoom)).length;
+  function sayRoom() {
+    for (const { el, beds } of roomSaid) { const n = prefs.openings || now.room ? bedsWithRoom(beds) : 0; el.textContent = n ? `${plural(n, 'bed')} with room this season` : ''; }
+  }
+  /** "4 beds, 80 ft each", or the shortest and the longest where they differ. */
+  function sizeWords(eng, spaces) {
+    const soil = eng.isSoilBed(spaces[0]), one = soil ? 'bed' : eng.isTower(spaces[0]) ? 'tower' : 'space', sizes = [...new Set(spaces.map(b => soil ? +b.l || 0 : +eng.capOf(b) || 0))].sort((a, b) => a - b), unit = soil ? 'ft' : eng.capUnit(spaces[0]);
+    const said = sizes.length > 1 ? `${num(sizes[0], 1)} to ${num(sizes[sizes.length - 1], 1)} ${unit}` : `${num(sizes[0], 1)} ${unit}${spaces.length > 1 ? ' each' : ''}`;
+    return `${plural(spaces.length, one)}, ${said}`;
+  }
+  /** A bed's label: its number in line with its first bar; a name in words (a crate's crop, a bank of towers) wraps in small letters. */
+  const labelEl = (name, small, attrs = {}) => {
+    const words = typeof name !== 'string' || name.length > 4;
+    return h('div.np-tl-label' + (words ? '.words' : ''), { ...attrs, title: attrs.title || [typeof name === 'string' ? name : '', small].filter(Boolean).join(', ') }, typeof name === 'string' ? h('b', name) : name, small ? h('small', small) : null);
+  };
   const flip = (bag, key) => () => { if (bag[key]) delete bag[key]; else bag[key] = true; savePrefs(); render(); };
   // the crop carried from the library, worked out for this drawing, and how many of the openings it fits are drawn on the page
   let room = null, roomHere = 0;
@@ -387,31 +502,44 @@
     const lanes = lanesFor(items), lane = laneEl(lanes), sel = App.state.sel;
     // an opening is drawn under the bars: ground free before, after or between what is planned
     for (const o of open || []) {
-      const a = idx(o.from), n = idx(o.to) - a + 1, next = o.before ? `before the ${o.before.r.c.name.toLowerCase()}` : o.after ? `after the ${o.after.r.c.name.toLowerCase()}` : 'open';
-      const fit = room && room.fits.get(o.id);
-      // The words stand in the part of the opening before the nursery line of a planting that comes after it, so the line never
-      // crosses them: the days up to the first such line that reaches into the opening.
-      let clear = n;
-      for (const x of items) {
-        const r = x.r;
-        if (!r || !r.sow || !(r.sow < r.field)) continue;
-        const s0 = idx(clampDay(r.sow)), f0 = idx(clampDay(r.field));
-        if (f0 > a && s0 < a + n) clear = Math.min(clear, Math.max(0, s0 - a));
-      }
-      const full = `${num(o.days)} days open`, short = `${num(o.days)} d`, text = document.createTextNode('');
-      const box = h('div.tl-open' + (sel && sel.type === 'opening' && sel.id === o.id ? '.sel' : '') + (fit ? '.fit' : ''), { style: at(a, n), dataset: fit ? { opening: o.id, room: o.id, hook: 'room-opening' } : { opening: o.id },
-        title: fit ? '' : `Open ${span(o.from, o.to)}: ${num(o.days)} days ${next}. Click to see what fits.`, 'aria-label': `${num(o.days)} days open, ${span(o.from, o.to)}` }, h('span.tl-ow', { style: { '--c': clear } }, h('span', text)));
-      // never cut off: the words in full where the clear part is wide enough, "26 d" where it is not, nothing where even that will not fit
-      fitList.push(() => {
-        const w = Math.max(0, clear * ppd - 1), label = fit ? '' : measure('open', full) + OPEN_PAD <= w ? full : measure('open', short) + OPEN_PAD <= w ? short : '';
-        if (text.data !== label) { text.data = label; box.classList.toggle('bare', !label); }
-      });
-      lane.append(box);
-      if (fit) roomIn(lane, eng, o, fit, a, n, lanes);
+      const fit = room && room.fits.get(o.id), picked = sel && sel.type === 'opening' && sel.id === o.id;
+      const draw = () => {
+        const x = openEl(eng, o, fit, picked);
+        if (x) { lane.prepend(x.el); fitList.push(x.fit); }
+        return x;
+      };
+      if (fit || picked || hasRoom(o)) draw();
+      else spots.set(o.id, () => { spots.delete(o.id); const x = draw(); if (x) x.fit(); });
+      if (fit) { const a = idx(o.from); roomIn(lane, eng, o, fit, a, idx(o.to) - a + 1, lanes); }
     }
     for (const item of items) { const el = plantingBar(item, item.lane); if (el) lane.append(el); }
-    const selBed = pick.row === bed.id;
-    body.append(rowEl('div.tl-row' + (selBed ? '.sel' : '') + (extra && extra.cls || ''), { dataset: { hook: 'tl-space', bed: bed.id, ...(extra && extra.dataset || {}) } }, h('div.tl-label', label, small ? h('small', small) : null), lane, !!extra));
+    const selBed = pick.row === bed.id, twice = lanes > 1 && eng.isSoilBed(bed) ? twiceIn(eng, items) : '';
+    body.append(rowEl('div.np-tl-row' + (selBed ? '.sel' : '') + (extra && extra.cls || ''), { dataset: { hook: 'tl-space', bed: bed.id, ...(extra && extra.dataset || {}) } }, labelEl(label, small, twice ? { title: twice, dataset: { twice: '', hook: 'tl-twice' } } : {}), lane, !!extra));
+  }
+  /** What stands on the same ground on the same days in one bed, in a sentence for its orange tag; '' for none. */
+  function twiceIn(eng, items) {
+    for (const x of items) {
+      const on = x.ghost ? [] : eng.conflicts(x.p, x.r).filter(o => !o.rest && o.p);
+      if (on.length) return `Booked twice: ${App.cropLabel(x.p)} and ${App.cropLabel(on[0].p)} stand on the same ground`;
+    }
+    return '';
+  }
+  /** One opening: a white pill with a plus, and from when it is open. Where a carried crop fits, the pill is lit and the crop's own bar says the rest. */
+  function openEl(eng, o, fit, picked) {
+    const s = fit ? { from: o.from, to: o.to } : shownOpen(eng, o);
+    if (!s) return null;
+    const a = idx(clampDay(s.from)), n = idx(clampDay(s.to)) - a + 1, next = o.before ? `before the ${o.before.r.c.name.toLowerCase()}` : o.after ? `after the ${o.after.r.c.name.toLowerCase()}` : 'open';
+    const tries = fit ? [] : s.starts && s.ends ? ['Open all season', 'All season'] : s.starts ? [`Open to ${day(s.to)}`, `To ${day(s.to)}`] : s.ends ? [`Open from ${day(s.from)}`, `From ${day(s.from)}`] : [`Open ${day(s.from)} to ${day(s.to)}`, `From ${day(s.from)}`];
+    const text = document.createTextNode('');
+    const el = h('div.np-tl-open' + (picked ? '.sel' : '') + (fit ? '.fit' : ''), { style: at(a, n), dataset: fit ? { opening: o.id, room: o.id, hook: 'room-opening' } : { opening: o.id, hook: 'tl-opening' },
+      title: fit ? '' : `Open ${span(o.from, o.to)}: ${num(o.days)} days ${next}. Press to see what fits.`, 'aria-label': `${num(o.days)} days open, ${span(o.from, o.to)}` }, h('span.np-tl-ow', P.icon('plus'), h('span', text)));
+    // never cut off: the words in full where the clear part is wide enough, "From Aug 4" where it is not, the plus alone where even that will not fit
+    return { el, fit: () => {
+      // at rest the year opens in April: what began before it is read from there
+      const w = (atFit && a < opensAt() && a + n > opensAt() ? a + n - opensAt() : n) * ppd - 4, label = tries.find(t => measure('open', t) + OPEN_PAD <= w) || '';
+      if (text.data !== label) text.data = label;
+      el.classList.toggle('bare', !label); el.classList.toggle('slim', w < 28);
+    } };
   }
   /** What a carried crop would give, in the unit it is sold in: "85 bunches". */
   function roomAmount(eng, t) {
@@ -427,12 +555,12 @@
   function roomIn(lane, eng, o, fit, a0, n0, lanes) {
     const t = fit.t, r = t.r, through = t.through, from = eng.occupancyFrom(t.p, r);
     const bar = barEl({ from, to: through === Infinity ? yearEnd() : through, through, field: r.field, first: r.first, last: r.last, sow: r.sow, lane: 0, color: eng.cropColor(r.c),
-      cls: '.tl-room', dataset: { room: o.id, hook: 'room-bar' }, tries: namesOf(r.c), pictured: pictureOf(t.p), alt: r.c.name });
+      cls: '.np-tl-room', dataset: { room: o.id, hook: 'room-bar' }, tries: namesOf(r.c), pictured: pictureOf(t.p), alt: r.c.name });
     if (!bar) return;
     roomHere++;
     lane.append(bar);
     const amount = roomAmount(eng, t), when = pickWords(r), a = idx(clampDay(from)), z = idx(through === Infinity ? yearEnd() : clampDay(through)) + 1, end = a0 + n0;
-    const tall = lanes * LANE_H + 6 >= 3 + 16 + 4 + 14, b = h('b'), rest = document.createTextNode(''), say = h('div.tl-room-say', { dataset: { hook: 'room-words', room: o.id }, hidden: true }, b, rest);
+    const tall = lanes > 1, b = h('b'), rest = document.createTextNode(''), say = h('div.np-tl-room-say', { dataset: { hook: 'room-words', room: o.id }, hidden: true }, b, rest);
     lane.append(say);
     // a crop started in trays says the day its trays are sown first, where there is room for it
     const sown = r.sow && r.sow < r.field ? `sow ${day(r.sow)} · ` : '', tries = amount ? [...(sown ? [[amount, ` ${sown}${when}`]] : []), [amount, ` ${when}`], [amount, '']] : [['', sown + when], ['', when]];
@@ -457,7 +585,7 @@
   }
   /**
    * A garden that is shut: an 8 px band of how full its ground is, week by week (the feet held on each day of the week, over the
-   * feet it has, as an amount in ink), and while a crop is carried an orange line under the weeks it could start there. What holds
+   * feet it has, as an amount in ink), and while a crop is carried a green line under the weeks it could start there. What holds
    * the ground is what the openings and the guard rails count (eng.holders): each planting by its footprint, and a bed set to rest.
    */
   function shutBand(head, eng, spaces) {
@@ -473,18 +601,18 @@
       }
       for (let i = 0; i < days; i++) held[i] += Math.min(L, mine[i]);
     });
-    const band = h('div.tl-band', { dataset: { hook: 'garden-band' }, 'aria-hidden': 'true' });
+    const band = h('div.np-tl-band', { dataset: { hook: 'garden-band' }, 'aria-hidden': 'true' });
     for (let i = 0; i < days;) {
       let j = i; while (j + 1 < days && E.addDays(yearStart(), j + 1).getDay() !== 1) j++;
       let sum = 0; for (let k = i; k <= j; k++) sum += held[k];
       const share = sum / (j - i + 1) / cap, pct = Math.round(share * 100);
-      band.append(h('i', { style: { ...at(i, j - i + 1), '--p': share > 0 ? Math.round(6 + 50 * share) + '%' : '0%' }, title: `Week of ${day(E.addDays(yearStart(), i))}: ${pct}% of its ground held` }));
+      band.append(h('i', { style: { ...at(i, j - i + 1), '--p': share > 0 ? Math.round(12 + 70 * share) + '%' : '0%' }, title: `Week of ${day(E.addDays(yearStart(), i))}: ${pct}% of its ground held` }));
       i = j + 1;
     }
     if (room) {
       const ids = new Set(spaces.map(b => b.id)), here = [...room.fits.values()].filter(f => ids.has(f.o.bed.id));
       for (const f of here) { const s0 = idx(clampDay(f.t.earliest)), s1 = idx(clampDay(f.t.latest || f.t.earliest)); band.append(h('b', { style: at(s0, s1 - s0 + 1), dataset: { hook: 'band-start' } })); }
-      if (here.length) head.querySelector('small').append(' · ', h('b.tl-fits', { dataset: { hook: 'band-fits' } }, `${plainCrop(room.crop.name)} fits ${num(here.length)}`));
+      if (here.length) head.querySelector('small').append(' · ', h('b.np-tl-fits', { dataset: { hook: 'band-fits' } }, `${plainCrop(room.crop.name)} fits ${num(here.length)}`));
     }
     head.classList.add('banded');
     head.append(band);
@@ -492,9 +620,10 @@
 
   /** A bank of towers: one row, the towers that are planted alike drawn as one bar, until it is opened to single towers. */
   function bankRows(body, eng, group, key) {
-    const { garden, spaces, count } = group, opened = !!prefs.open[key];
-    body.append(groupHead(garden.name, `${plural(spaces.length, 'tower')}${opened ? '' : ' as one row'} · ${plural(count, 'planting')}`, opened, flip(prefs.open, key), opened ? 'Show the bank as one row' : 'Show every tower on a row of its own'));
-    if (opened) { for (const bed of spaces) bedRow(body, eng, bed, itemsOf(eng, bed), null, h('b', 'Tower ' + bed.bed), `${num(eng.capOf(bed))} ${eng.capUnit(bed)}`); return; }
+    const { garden, spaces, count } = group, alone = now.alone === key, opened = alone || !!prefs.open[key];
+    if (!alone) body.append(groupHead(garden.name, `${sizeWords(eng, spaces)}${opened ? '' : ', as one row'}`, { open: () => standAlone(key), title: `${garden.name} alone, every tower on a row of its own. ${plural(count, 'planting')}.`,
+      fold: { shut: !opened, press: flip(prefs.open, key), title: opened ? 'Show the bank as one row' : 'Show every tower on a row of its own' } }));
+    if (opened) { for (const bed of spaces) bedRow(body, eng, bed, itemsOf(eng, bed), null, String(bed.bed), `Tower ${bed.bed}, ${num(eng.capOf(bed))} ${eng.capUnit(bed)}`); return; }
     const merged = new Map();
     for (const bed of spaces) for (const item of itemsOf(eng, bed)) {
       const k = [item.p.cropId, item.p.varietyId || '', item.from, item.to, item.ghost ? 'ghost' : '', item.r.failed ? 'failed' : ''].join('|');   // a failed tower is summed apart, even where it ends the day a healthy one does
@@ -504,40 +633,41 @@
     const list = [...merged.values()], lanes = lanesFor(list), lane = laneEl(lanes);
     for (const g of list) {
       const c = g.list[0].r.c, n = g.list.length, towers = g.list.map(x => x.bed.bed).sort(natural);
-      const el = summaryBar(g, g.lane, { tries: namesOf(c, `× ${num(n)}`), pictured: pictureOf(g.list[0].p),
+      const el = summaryBar(g, g.lane, { tries: namesOf(c, n > 1 ? `× ${num(n)}` : ''), pictured: pictureOf(g.list[0].p),
         title: `${App.cropLabel(g.list[0].p)} · ${plural(n, 'tower')} (${towers.join(', ')}) · in ${day(g.list[0].r.field)} · harvest ${span(g.list[0].r.first, g.list[0].r.last)}. Click to open the bank.` });
       if (el) lane.append(el);
     }
-    body.append(rowEl('div.tl-row.tl-bank', { dataset: { fold: key } }, h('div.tl-label', { title: 'Show every tower on a row of its own' }, h('b', 'All towers'), h('small', plural(spaces.reduce((s, b) => s + eng.capOf(b), 0), 'site'))), lane, true));
+    body.append(rowEl('div.np-tl-row.np-tl-bank', { dataset: { fold: key } }, labelEl('All towers', plural(spaces.reduce((s, b) => s + eng.capOf(b), 0), 'site'), { title: 'Show every tower on a row of its own' }), lane, true));
   }
 
   /** A space of crates with many plantings: one row per crop, a month's planting drawn as one bar, until the crop is opened. */
   function crateRows(body, eng, bed, items) {
-    body.append(rowEl('div.tl-row.tl-space.tl-ct', { dataset: { bed: bed.id } }, h('div.tl-label', h('b', bed.bed), h('small', `${num(eng.capOf(bed))} ${eng.capUnit(bed)}`)), laneEl(0), true));
+    body.append(rowEl('div.np-tl-row.np-tl-space.np-tl-ct', { dataset: { bed: bed.id } }, labelEl(String(bed.bed), `${num(eng.capOf(bed))} ${eng.capUnit(bed)}`), laneEl(0), true));
     const byCrop = new Map();
     for (const item of items) { if (!byCrop.has(item.p.cropId)) byCrop.set(item.p.cropId, []); byCrop.get(item.p.cropId).push(item); }
     const crops = [...byCrop.keys()].sort((a, b) => natural((eng.crop(a) || {}).name, (eng.crop(b) || {}).name));
     for (const cropId of crops) {
       const list = byCrop.get(cropId), key = `crop:${bed.id}:${cropId}`, opened = !!prefs.open[key], name = plainCrop((eng.crop(cropId) || {}).name) || 'Crop';
-      const label = h('button.tl-fold', { type: 'button', 'aria-expanded': String(opened), title: opened ? 'Show each month’s planting as one bar' : 'Show every planting', onclick: flip(prefs.open, key) }, h('span.caret', opened ? '▾' : '▸'), h('b', name));
-      if (opened) { bedRow(body, eng, bed, list, null, label, plural(list.length, 'planting'), { cls: '.tl-crop', dataset: { crop: cropId } }); continue; }
+      const label = h('button.np-tl-fold', { type: 'button', 'aria-expanded': String(opened), title: opened ? 'Show each month’s planting as one bar' : 'Show every planting', onclick: flip(prefs.open, key) }, h('b', name), P.icon(opened ? 'up' : 'down'));
+      if (opened) { bedRow(body, eng, bed, list, null, label, plural(list.length, 'planting'), { cls: '.np-tl-crop', dataset: { crop: cropId } }); continue; }
       const merged = new Map();
       for (const item of list) { const k = String(item.from) + (item.ghost ? '|ghost' : '') + (item.r.failed ? '|failed' : ''); if (!merged.has(k)) merged.set(k, { key: key + '|' + k, from: item.from, to: 0, list: [] }); const g = merged.get(k); g.list.push(item); g.to = Math.max(g.to, item.to); }
       const groups = [...merged.values()], lanes = lanesFor(groups), lane = laneEl(lanes);
       for (const g of groups) {
         const n = g.list.length, holds = g.list.reduce((s, x) => s + (x.r.len || 0), 0), unit = eng.capUnit(bed) === 'containers' ? 'crate' : eng.capUnit(bed), varieties = new Set(g.list.map(x => x.r.c.vname).filter(Boolean));
-        const el = n === 1 ? plantingBar(g.list[0], g.lane) : summaryBar(g, g.lane, { tries: [`${plural(n, 'planting')} · ${plural(holds, unit)}`, plural(n, 'planting'), `× ${num(n)}`], pictured: null,
+        const el = n === 1 ? plantingBar(g.list[0], g.lane) : summaryBar(g, g.lane, { tries: [['', `${plural(n, 'planting')}, ${plural(holds, unit)}`], ['', plural(n, 'planting')], ['', `× ${num(n)}`]], pictured: null,
           title: `${name} · ${plural(n, 'planting')} in ${plural(holds, unit)}${varieties.size ? ` · ${[...varieties].slice(0, 6).join(', ')}${varieties.size > 6 ? ` and ${num(varieties.size - 6)} more` : ''}` : ''} · in ${day(new Date(g.from))}. Click to open ${name.toLowerCase()} to its plantings.` });
         if (el) lane.append(el);
       }
-      body.append(rowEl('div.tl-row.tl-crop', { dataset: { bed: bed.id, crop: cropId, fold: key } }, h('div.tl-label', label, h('small', plural(list.length, 'planting'))), lane, true));
+      body.append(rowEl('div.np-tl-row.np-tl-crop', { dataset: { bed: bed.id, crop: cropId, fold: key } }, labelEl(label, plural(list.length, 'planting')), lane, true));
     }
   }
 
   /** Live trays: one strip, the most trays standing in each week, until it is opened to a row per crop. */
   function trayRows(body, eng, group, key) {
     const { garden, spaces, count } = group, opened = !!prefs.open[key];
-    body.append(groupHead(garden.name, `live trays · ${plural(count, 'batch', 'batches')}`, opened, flip(prefs.open, key), opened ? 'Show the trays as one strip' : 'Show a row for each tray crop'));
+    const say = opened ? 'Show the trays as one strip' : 'Show a row for each tray crop';
+    body.append(groupHead(garden.name, `live trays, ${plural(count, 'batch', 'batches')}`, { open: flip(prefs.open, key), title: say, fold: { shut: !opened, press: flip(prefs.open, key), title: say } }));
     for (const bed of spaces) {
       const items = itemsOf(eng, bed), days = yearDays(), load = new Float64Array(days), y0 = +yearStart(), y1 = +yearEnd();
       for (const item of items) { const a = Math.max(0, idx(new Date(Math.max(item.from, y0)))), b = Math.min(days - 1, idx(new Date(Math.min(item.to, y1)))); for (let i = a; i <= b; i++) load[i] += item.r.len || 0; }
@@ -548,14 +678,14 @@
         let most = 0; for (let k = i; k <= j; k++) most = Math.max(most, load[k]);
         if (most > 0) {
           const text = document.createTextNode(''), words = num(most), n = j - i + 1;
-          const cell = h('div.tl-cell', { style: { ...at(i, n), '--p': Math.round(14 + 46 * most / peak) + '%' }, title: `Week of ${day(E.addDays(yearStart(), i))}: up to ${plural(most, 'live tray')} on the benches` }, text);
+          const cell = h('div.np-tl-cell', { style: { ...at(i, n), '--p': Math.round(14 + 46 * most / peak) + '%' }, title: `Week of ${day(E.addDays(yearStart(), i))}: up to ${plural(most, 'live tray')} on the benches` }, text);
           fitList.push(() => { const label = measure('cell', words) + CELL_PAD <= n * ppd - 1 ? words : ''; if (text.data !== label) text.data = label; });
           lane.append(cell);
         }
         i = j + 1;
       }
-      body.append(rowEl('div.tl-row.tl-pool.tl-strip', { dataset: { bed: bed.id, pool: '' }, title: 'Trays standing on the benches each week. Planned from weekly demand under Live trays, in the Nursery view.' },
-        h('div.tl-label', h('b', 'Live trays'), h('small', items.length ? `${plural(crops, 'crop')} · most ${num(peak)} at once` : 'no weekly demand yet')), lane, true));
+      body.append(rowEl('div.np-tl-row.np-tl-pool.np-tl-strip', { dataset: { bed: bed.id, pool: '' }, title: 'Trays standing on the benches each week. Planned from weekly demand under Live trays, in the Nursery view.' },
+        labelEl('Live trays', items.length ? `${plural(crops, 'crop')}, most ${num(peak)} at once` : 'no weekly demand yet'), lane, true));
       if (!opened) continue;
       // the benches are not one place, so each tray crop gets a row: each bar is a batch from sowing to ready, labelled with its trays
       const byCrop = new Map();
@@ -564,8 +694,8 @@
       for (const cropId of names) {
         const list = byCrop.get(cropId), lanes = lanesFor(list), row = laneEl(lanes);
         for (const item of list) { const el = plantingBar(item, item.lane, true); if (el) row.append(el); }
-        body.append(rowEl('div.tl-row.tl-pool', { dataset: { bed: bed.id, pool: cropId }, title: 'Planned from weekly demand under Live trays, in the Nursery view' },
-          h('div.tl-label', h('b', root.LRFTrays.short((eng.crop(cropId) || {}).name) || 'Trays'), h('small', `${num(list.reduce((n, x) => n + x.r.len, 0))} trays`)), row, true));
+        body.append(rowEl('div.np-tl-row.np-tl-pool', { dataset: { bed: bed.id, pool: cropId }, title: 'Planned from weekly demand under Live trays, in the Nursery view' },
+          labelEl(root.LRFTrays.short((eng.crop(cropId) || {}).name) || 'Trays', `${num(list.reduce((n, x) => n + x.r.len, 0))} trays`), row, true));
       }
     }
   }
@@ -588,14 +718,14 @@
     for (const x of items) {
       const { w, r } = x, color = eng.cropColor(r.c), through = x.to === Infinity ? Infinity : new Date(x.to), label = App.cropLabel(w), nth = w.wait && w.wait.of > 1 ? ` · ${num(w.wait.k)} of ${num(w.wait.of)}` : '';
       const el = barEl({ from: new Date(x.from), to: through === Infinity ? yearEnd() : through, through, field: r.field, first: r.first, last: r.last, sow: r.sow, lane: x.lane, color,
-        cls: x.ghost ? '.tl-ghost-bar' : sel && sel.type === 'waiting' && sel.id === w.id ? '.sel' : '', dataset: x.ghost ? { ghost: w.id } : { waiting: w.id }, tries: namesOf(r.c), pictured: pictureOf(w), alt: r.c.name,
+        cls: x.ghost ? '.np-tl-ghost-bar' : sel && sel.type === 'waiting' && sel.id === w.id ? '.sel' : '', dataset: x.ghost ? { ghost: w.id } : { waiting: w.id }, tries: namesOf(r.c), pictured: pictureOf(w), alt: r.c.name,
         title: x.ghost ? `Not added yet: ${label} would wait to be placed, for ${day(r.field)}` : `${label}${nth} · goes in ${day(r.field)} · no bed yet. Drag it onto a row; it keeps its date.` });
       if (el) lane.append(el);
     }
     const n = list.length;
-    body.append(h('div.tl-section.tl-waithead', { dataset: { section: 'waiting' }, title: 'Not in a bed yet, so not in the forecast, seed or sowing lists.' },
-      h('span', 'To place', h('small', n ? `${plural(n, 'planting')} with no bed yet · counted nowhere until placed` : 'what the succession would leave to place'))));
-    body.append(rowEl('div.tl-row.tl-wait', { dataset: { wait: '' } }, h('div.tl-label', { title: 'Plantings waiting for a space. Drag one onto a row to place it.' }, h('b', 'No bed yet'), h('small', 'drag onto a row')), lane, true));
+    body.append(h('div.np-tl-section.np-tl-waithead', { dataset: { section: 'waiting' }, title: 'Not in a bed yet, so not in the forecast, seed or sowing lists.' },
+      h('div', h('h3', 'To place'), h('small', n ? `${plural(n, 'planting')} with no bed yet, counted nowhere until placed. Drag one onto a row.` : 'what the succession would leave to place'))));
+    body.append(rowEl('div.np-tl-row.np-tl-wait', { dataset: { wait: '' } }, labelEl('No bed yet', 'drag onto a row', { title: 'Plantings waiting for a space. Drag one onto a row to place it.' }), lane, true));
   }
 
   const selKeyOf = (sel, p) => (sel ? `${sel.type}|${sel.id || ''}|${p.row || ''}|${p.bar || ''}|${p.bed || ''}` : '');
@@ -608,46 +738,43 @@
     if (tier !== lastTier) {
       lastTier = tier;
       inner.dataset.tier = tier;
-      for (const button of document.querySelectorAll('[data-tl-zoom]')) button.setAttribute('aria-pressed', String(button.dataset.tlZoom === tier));
+      drawHeadRow();
     }
-    // numbers in the head only where they fit: a week's first day from about 17 px a week, every day from about 15 px a day
-    drawRules(tier, ppd * 7 >= 17);
-    $('tlZoomOut').disabled = atFit; $('tlZoomIn').disabled = ppd >= MAX_PPD - 1e-6;
+    drawRules(tier);
+    const out = $('tlZoomOut'), more = $('tlZoomIn');
+    if (out) { out.disabled = ppd <= leastPpd() + 1e-6; more.disabled = ppd >= mostPpd() - 1e-6; }
   }
   /** Set the initial scale (or refit on a new year) while #tlBody is empty so bars mount once at the final --ppd. */
   function preSize(yearChanged) {
     if (sized && !(yearChanged && atFit)) return;
     const w = $('tlScroll').clientWidth;
     if (!w) return;
-    const fit = fitPpd();
-    const next = !sized ? Math.min(MAX_PPD, Math.max(fit, +prefs.ppd || fit)) : fit;
-    const wasSized = sized;
-    ppd = next; atFit = next <= fit + 1e-9;
+    ppd = sized || !prefs.ppd ? fitPpd() : Math.min(mostPpd(), Math.max(leastPpd(), prefs.ppd));
+    atFit = sized || !prefs.ppd;
+    if (!sized) firstScroll = true;
     sized = true; lastScrollW = w;
-    if (!wasSized && !atFit) firstScroll = true;
     applyScaleStyle();
+  }
+  /** How tall a bar and a row are, and how wide the column of names: a garden alone has the room, the whole farm is close; towers and crates have names, not numbers. */
+  function steps() {
+    const alone = !!now.alone, filter = filterNow(), next = [alone && !/^(crate|trays)/.test(now.alone) ? 64 : filter === 'tower' || filter === 'crate' ? 140 : 72, alone ? 32 : 24, alone ? 5 : 3];
+    if (next[0] === labelW && next[1] === barH && next[2] === lanePad && $('tlInner').style.getPropertyValue('--ll')) return;
+    if (next[1] !== barH) forgetFonts();
+    const left = sized ? $('tlScroll').scrollLeft / ppd : 0, sameLabel = next[0] === labelW;
+    [labelW, barH, lanePad] = next; lanePitch = barH + 3;
+    const inner = $('tlInner');
+    inner.dataset.alone = String(alone);
+    for (const [name, v] of [['--ll', labelW], ['--hb', barH], ['--pitch', lanePitch], ['--pad', lanePad]]) inner.style.setProperty(name, v + 'px');
+    if (sized && atFit && !sameLabel) { ppd = fitPpd(); applyScaleStyle(); $('tlScroll').scrollLeft = left * ppd; }
   }
 
   function render() {
     if (!App.state.ready || App.state.view !== 'timeline') { dirty = true; return; }
-    dirty = false; fitList = []; sums.clear(); thumbCache.clear(); hideHint(); pick = pickOf();
-    const eng = App.state.engine, plan = App.state.plan, host = clear($('tlBody')), body = document.createDocumentFragment();
-    // the openings: all of them while Openings is on; while a crop is carried, the ones it fits whether or not
-    room = roomFor(eng); roomHere = 0;
-    const open = new Map();
-    for (const [id, list] of openingsBy(eng)) { const shown = prefs.openings ? list : room ? list.filter(o => room.fits.has(o.id)) : []; if (shown.length) open.set(id, shown); }
-    host.classList.toggle('room', !!room);
-    const ghosts = root.LRFSuccessions ? root.LRFSuccessions.ghosts() : null;
-    ghostBy = new Map();
-    for (const x of (ghosts && ghosts.placed) || []) { if (!ghostBy.has(x.bed.id)) ghostBy.set(x.bed.id, []); ghostBy.get(x.bed.id).push({ p: x.p, r: x.r, ghost: true }); }
-    const yearChanged = headYear !== App.planYear();
-    drawHead();
-    waitRows(body, eng, ghosts);
-    preSize(yearChanged);
-    if (sized) applyScaleStyle();   // a new year's head has no rules yet, and a scale that stays put draws none by itself
-    const shows = App.shows(eng);   // Towers or Crates and containers off (#355): their rows are not drawn; nothing is left out of the plan
+    dirty = false; fitList = []; sums.clear(); thumbCache.clear(); hideHint(); pick = pickOf(); roomSaid = []; spots = new Map();
+    const eng = App.state.engine, plan = App.state.plan, shows = App.shows(eng);   // Towers or Crates and containers off: their rows are not drawn; nothing is left out of the plan
     const gardens = [...plan.gardens].filter(g => g.active !== false && shows.garden(g)).sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || String(a.name).localeCompare(String(b.name)));
-    const sections = new Map(SECTIONS.map(s => [s, []])), counts = { all: 0 };
+    const sections = new Map(SECTIONS.map(s => [s, []]));
+    counts = { all: 0 };
     for (const garden of gardens) {
       const parts = new Map();
       for (const bed of plan.beds.filter(b => b.gardenId === garden.id && b.active !== false && shows.bed(b)).sort((a, b) => natural(a.bed, b.bed))) { const s = sectionOf(eng, bed, garden); if (!parts.has(s)) parts.set(s, []); parts.get(s).push(bed); }
@@ -657,48 +784,190 @@
         sections.get(s).push({ garden, spaces, count });
       }
     }
-    drawFilters(counts);
     const filter = filterNow(), all = filter === 'all';
-    for (const s of all ? SECTIONS : [filter]) {
-      const groups = sections.get(s);
-      if (!groups.length) continue;
-      if (all) body.append(h('div.tl-section', { dataset: { section: s } }, h('span', SECTION_NAME[s], h('small', s === 'trays' ? plural(counts[s] || 0, 'batch', 'batches') : `${plural(groups.length, s === 'tower' ? 'bank' : 'garden')} · ${plural(counts[s] || 0, 'planting')}`))));
-      for (const group of groups) {
-        const key = `${s}:${group.garden.id}`;
-        if (s === 'trays') { trayRows(body, eng, group, key); continue; }
-        if (s === 'tower') { bankRows(body, eng, group, key); continue; }
-        const shut = !!prefs.shut[key], head = groupHead(group.garden.name, `${plural(group.spaces.length, 'space')} · ${plural(group.count, 'planting')}`, !shut, flip(prefs.shut, key));
+    drawn = (all ? SECTIONS : [filter]).flatMap(s => sections.get(s).map(group => ({ s, key: `${s}:${group.garden.id}`, ...group })));
+    if (now.alone && !drawn.some(x => x.key === now.alone)) now.alone = '';
+    steps();
+    const host = clear($('tlBody')), body = document.createDocumentFragment();
+    // the openings: all of them while Openings is on; while a crop is carried, the ones it fits whether or not
+    room = roomFor(eng); roomHere = 0;
+    const open = new Map();
+    for (const [id, list] of openingsBy(eng)) { const shown = prefs.openings || now.room ? list : room ? list.filter(o => room.fits.has(o.id)) : []; if (shown.length) open.set(id, shown); }
+    host.classList.toggle('room', !!room); host.classList.toggle('sowing', prefs.sowing);
+    const ghosts = root.LRFSuccessions ? root.LRFSuccessions.ghosts() : null;
+    ghostBy = new Map();
+    for (const x of (ghosts && ghosts.placed) || []) { if (!ghostBy.has(x.bed.id)) ghostBy.set(x.bed.id, []); ghostBy.get(x.bed.id).push({ p: x.p, r: x.r, ghost: true }); }
+    const yearChanged = headYear !== App.planYear();
+    drawHead();
+    waitRows(body, eng, ghosts);
+    preSize(yearChanged);
+    if (sized) applyScaleStyle();   // a new year's head has no rules yet, and a scale that stays put draws none by itself
+    if (now.room) findOpen(true);
+    const keep = bed => !now.room || (openingsBy(eng).get(bed.id) || []).some(hasRoom), alone = now.alone;
+    let last = body.firstChild ? 'waiting' : '';
+    for (const { s, key, garden, spaces, count } of drawn) {
+      if (alone ? key !== alone : now.room && !spaces.some(keep)) continue;
+      const group = { garden, spaces: spaces.filter(keep), count };
+      // the kind of ground on top is said in the corner over the names, so only the next kinds have a line of their own
+      if (all && !alone && s !== last && last) body.append(h('div.np-tl-section', { dataset: { section: s } }, h('div', h('h3', SECTION_NAME[s]))));
+      last = s;
+      if (s === 'trays') { trayRows(body, eng, group, key); continue; }
+      if (s === 'tower') { bankRows(body, eng, group, key); continue; }
+      const shut = !alone && !!prefs.shut[key];
+      if (!alone) {
+        const head = groupHead(garden.name, sizeWords(eng, spaces), { open: () => standAlone(key), title: `${garden.name} alone. ${plural(count, 'planting')}.`, beds: s === 'crate' ? null : spaces,
+          fold: { shut, press: flip(prefs.shut, key), title: shut ? `Show the beds of ${garden.name}` : `Shut ${garden.name} to one line` } });
         body.append(head);
-        if (shut) { if (s === 'field' || s === 'cover') shutBand(head, eng, group.spaces); continue; }
-        for (const bed of group.spaces) {
-          const items = itemsOf(eng, bed);
-          if (eng.isCt(bed) && items.length > CROWDED && new Set(items.map(x => x.p.cropId)).size > 1) { crateRows(body, eng, bed, items); continue; }
-          bedRow(body, eng, bed, items, open.get(bed.id), h('b', bed.bed), eng.isSoilBed(bed) ? `${num(bed.l, 1)} ft` : `${num(eng.capOf(bed))} ${eng.capUnit(bed)}`, eng.isCt(bed) ? { cls: '.tl-ct' } : null);
-        }
+        if (shut) { if (s === 'field' || s === 'cover') shutBand(head, eng, spaces); continue; }
+      }
+      for (const bed of group.spaces) {
+        const items = itemsOf(eng, bed);
+        if (eng.isCt(bed) && items.length > CROWDED && new Set(items.map(x => x.p.cropId)).size > 1) { crateRows(body, eng, bed, items); continue; }
+        bedRow(body, eng, bed, items, open.get(bed.id), String(bed.bed), eng.isSoilBed(bed) ? `${num(bed.l, 1)} ft` : `${num(eng.capOf(bed))} ${eng.capUnit(bed)}`, eng.isCt(bed) ? { cls: '.np-tl-ct' } : null);
       }
     }
-    if (!body.querySelector('.tl-group, .tl-row[data-bed]')) body.append(h('p.tl-none', all ? 'No growing space is set up yet.' : `This plan has no ${SECTION_NAME[filter].toLowerCase()}.`));
-    roomLine(eng);
-    primeFonts(room ? ['bar', 'open', 'cell', 'tray', 'room'] : ['bar', 'open', 'cell', 'tray']);
+    if (!last || (last === 'waiting' && !drawn.length)) body.append(nothing(filter));
+    $('tlInner').toggleAttribute('data-none', !last);
+    corner(true);
+    sayRoom();
+    drawHeadRow();
+    primeFonts(room ? ['name', 'bar', 'open', 'cell', 'room'] : ['name', 'bar', 'open', 'cell']);
     refit();
     host.append(body);
     drawnSelKey = selKeyOf(App.state.sel, pick);
     cursor();
+    if (root.LRFTimelineCard) root.LRFTimelineCard.draw();
+    findOpen();
   }
-  /** One line beside Openings while a crop is carried: its picture, where it fits, and × to put it down. */
-  function roomLine(eng) {
-    const host = $('tlRoomLine');
-    if (!host) return;
-    clear(host);
-    host.hidden = !room;
-    if (!room) return;
-    const farm = room.fits.size, name = App.cropLabel({ cropId: room.crop.id, ...(room.varietyId ? { varietyId: room.varietyId } : {}) });
-    const says = !farm ? 'fits no opening on the farm' : `fits ${roomHere ? num(roomHere) : 'none'} here · ${num(farm)} on the farm`;
-    host.append(root.LRFThumbs.el({ ...(room.varietyId ? { varietyId: room.varietyId } : {}), cropId: room.crop.id, color: eng.cropColor(room.crop), label: room.crop.name, size: 20 }),
-      h('b', name), h('span', { dataset: { hook: 'room-count' } }, says),
-      h('button.tl-room-x', { type: 'button', 'aria-label': `Put ${name} down`, title: `Put ${name} down`, onclick: () => App.arm(null) }, '×'));
+  /** Why there is nothing to see, in one sentence, with the one key that puts it right. */
+  function nothing(filter) {
+    const [say, words, press] = !drawn.length && filter === 'all' ? ['No garden or bed is drawn yet, so there is nothing to plan the season on.', 'Draw the farm', () => { App.setView('map'); root.LRFMapEdit.open(); }]
+      : now.room ? ['No bed has room this season for a crop on your list.', 'Show every bed', () => { now.room = false; render(); }]
+        : [`This plan has no ${SECTION_NAME[filter].toLowerCase()}.`, 'Whole farm', () => setFilter('all')];
+    return h('div.np-tl-none', { dataset: { hook: 'tl-none' } }, h('p', say), P.key(words, press, { look: 'go' }));
   }
-  /** What is picked, as the Timeline shows it (#88): the bed whose row is edged (a bed picked, or an opening's bed); the planting
+  // the gardens of this drawing in their order, and how many plantings each kind of ground has
+  let drawn = [], counts = { all: 0 };
+  /** One garden alone, its beds taller, or the whole farm again. */
+  function standAlone(key) {
+    const was = now.alone;
+    now.alone = key;
+    render();
+    const scroll = $('tlScroll');
+    if (key) { scroll.scrollTop = 0; return; }
+    const at = drawn.findIndex(x => x.key === was), head = at >= 0 && document.querySelectorAll('#tlBody .np-tl-group')[at];
+    if (head) scroll.scrollTop = head.offsetTop;
+  }
+  /** What stands over the names: the kind of ground on top, which changes as the page is scrolled; for a garden alone, what its rows are. */
+  let cornerSays = '';
+  function corner(fresh) {
+    const top = $('tlScroll').scrollTop + 8, heads = document.querySelectorAll('#tlBody .np-tl-section'), first = drawn[0];
+    let says = now.alone ? { tower: 'Tower', crate: 'Crop', trays: 'Crop' }[now.alone.split(':')[0]] || 'Bed' : App.waiting().length ? 'To place' : first ? SECTION_NAME[first.s] : '';
+    if (!now.alone && !fresh) for (const el of heads) if (el.offsetTop <= top && el.dataset.section !== 'waiting') says = SECTION_NAME[el.dataset.section];
+    says = says.split(' ')[0] === 'Crates' ? 'Crates' : says;
+    if (says !== cornerSays) $('tlCorner').textContent = cornerSays = says;
+  }
+
+  // ── the head: Plan and its pages, which part of the farm, and what is done to the page ──
+  const GONE = ['season', 'sowing', 'library', 'words', 'seg', 'name'];   // what leaves the head where it has no room, whole and in this order; the menu under Months has it then
+  const wideOpen = () => BIG.matches;
+  function setSowing(on) { prefs.sowing = on; savePrefs(); render(); }
+  const libraryOn = () => !document.body.hasAttribute('data-lib-shut');
+  const setLibrary = on => { root.LRFPanels.setLibraryShut(!on); drawHeadRow(); };
+  function setRoom(on) { now.room = on; if (!on || !now.alone) $('tlScroll').scrollTop = 0; render(); }
+  function setStrip(on) { prefs.strip = on; savePrefs(); showStrip(); drawHeadRow(); }
+  const showStrip = () => document.body.toggleAttribute('data-tl-strip', prefs.strip);
+  function toDay(value) {
+    App.setDate(E.s2d(value));
+    const scroll = $('tlScroll'), x = xOf(App.state.date);
+    if (x < scroll.scrollLeft || x > scroll.scrollLeft + laneRoom() - 40) scroll.scrollLeft = Math.max(0, x - laneRoom() / 3);
+  }
+  /** The one calendar, for the page's own day. */
+  function askDay(anchor) {
+    const y = App.planYear();
+    root.LRFCard.pickDay(anchor, { title: 'Go to a day', value: E.d2s(App.state.date), min: `${y}-01-01`, max: `${y}-12-31`, says: v => [h('p', h('b', UI.dayLong(E.s2d(v))))], pick: v => { now.menu = false; toDay(v); drawHeadRow(); } });
+  }
+  const presetPpd = { months: fitPpd, weeks: weeksPpd, days: daysPpd };
+  function setTier(id) {
+    const scroll = $('tlScroll');
+    if (id === 'months') { setScale(fitPpd()); scroll.scrollLeft = opensAt() * ppd; return; }
+    const x = xOf(App.state.date) - scroll.scrollLeft, seen = x >= 0 && x <= laneRoom();
+    setScale(presetPpd[id](), scroll.getBoundingClientRect().left + labelW + (seen ? x : laneRoom() / 3));
+  }
+  function tiers() {
+    const el = P.segment('Show by', TIERS, tierOf(ppd), setTier);
+    el.dataset.hook = 'tl-by';
+    [...el.children].forEach((b, i) => Object.assign(b.dataset, { tlZoom: TIERS[i][0], key: 'by-' + TIERS[i][0], hook: 'tl-by-choice' }));
+    return el;
+  }
+  const leaves = (what, key) => { key.dataset.for = what; return key; };
+  /** A key's hook for the checks, and the name the head finds it again by when it is drawn anew under the grower's finger. */
+  const said = (key, data, title) => { Object.assign(key.dataset, data, { key: data.hook }); if (title) key.title = title; return key; };
+  /** What the Months key opens: the scale, the day, and what is not needed at every glance. */
+  function menuEl() {
+    const step = (id, data, sign, label, by) => { const k = said(P.key('', () => setScale(ppd * by), { icon: sign, label }), data); k.id = id; return k; };
+    const line = (data, words, note, press, on) => said(h('button', { type: 'button', 'aria-pressed': on == null ? null : String(!!on), onclick: press }, h('b', words), h('small', note)), data);
+    const swatch = (cls, words) => h('li', h('i.' + cls), words);
+    return h('div.np-tl-menu', { role: 'group', 'aria-label': 'The page', dataset: { hook: 'tl-menu' } },
+      h('div.np-tl-scale-row', tiers(), step('tlZoomOut', { hook: 'tl-zoom-out' }, 'minus', 'Zoom out', 1 / 1.5), step('tlZoomIn', { hook: 'tl-zoom-in' }, 'plus', 'Zoom in', 1.5)),
+      h('div.np-tl-only', { dataset: { for: 'seg' } }, filterSeg()),
+      line({ hook: 'tl-day' }, 'Go to a day', day(App.state.date), e => askDay(e.currentTarget)),
+      h('div.np-tl-only', { dataset: { for: 'sowing' } }, line({ hook: 'tl-sowing' }, 'Sowing days', 'A line from the day its trays are sown', () => setSowing(!prefs.sowing), prefs.sowing)),
+      h('div.np-tl-only', { dataset: { for: 'library' } }, line({ hook: 'tl-library' }, 'Crop library', 'Drag a crop onto a bed', () => setLibrary(!libraryOn()), libraryOn())),
+      line({ hook: 'openings-open' }, 'List of open ground', 'Every opening on the farm, and what fits', () => { now.menu = false; drawHeadRow(); root.LRFOpenings.open({ cropId: '' }); }),
+      line({ hook: 'tl-openings' }, 'Open ground on the chart', 'Where a whole bed has room', () => { prefs.openings = !prefs.openings; savePrefs(); render(); }, prefs.openings),
+      line({ hook: 'tl-strip' }, 'Season strip', 'How full the farm is, play the season, its dates', () => setStrip(!prefs.strip), prefs.strip),
+      h('ul.np-tl-key', { 'aria-label': 'What the chart shows' }, swatch('k-grow', 'growing'), swatch('k-pick', 'picked'), swatch('k-sow', 'in trays'), swatch('k-open', 'open ground'), swatch('k-watch', 'a day to check'), swatch('k-twice', 'bed booked twice')),
+      h('p.np-mut', 'Drag a bar to move it. Hold empty chart to slide it; Ctrl and the wheel change the scale.'));
+  }
+  function filterSeg() {
+    const list = filtersOn(), el = P.segment('Which growing spaces to show', list, filterNow(), setFilter);
+    [...el.children].forEach((b, i) => { const id = list[i][0]; Object.assign(b.dataset, { tlFilter: id, key: 'filter-' + id, hook: 'tl-filter' }); b.title = `${id === 'all' ? 'Every growing space' : `Only ${SECTION_NAME[id].toLowerCase()}`}, ${plural(counts[id] || 0, 'planting')}`; });
+    return el;
+  }
+  function drawHeadRow() {
+    const host = $('tlHead');
+    if (!host || !App.state.ready || App.state.view !== 'timeline') return;
+    const had = document.activeElement && host.contains(document.activeElement) ? document.activeElement.dataset.key : '', one = now.alone && drawn.find(x => x.key === now.alone);
+    let place = filterSeg();
+    if (one) {
+      const at = drawn.indexOf(one), go = by => standAlone(drawn[at + by].key);
+      place = h('div.np-tl-one', said(P.key('Whole farm', () => standAlone(''), { icon: 'left', look: 'white' }), { hook: 'tl-whole' }), h('h2', { dataset: { hook: 'tl-alone' } }, one.garden.name),
+        said(P.key('', () => go(-1), { icon: 'up', look: 'white', label: at > 0 ? `The garden before, ${drawn[at - 1].garden.name}` : 'The garden before', shut: at <= 0 }), { hook: 'tl-before' }),
+        said(P.key('', () => go(1), { icon: 'down', look: 'white', label: at < drawn.length - 1 ? `The next garden, ${drawn[at + 1].garden.name}` : 'The next garden', shut: at >= drawn.length - 1 }), { hook: 'tl-after' }));
+    }
+    const beds = (one ? [one] : drawn).filter(x => x.s === 'field' || x.s === 'cover').flatMap(x => x.spaces), n = openWork.done ? bedsWithRoom(beds) : 0;
+    const ground = beds.length ? said(P.key(['Open ground', n ? h('span.np-tl-n', `${plural(n, 'bed')}`, h('span', { dataset: { for: 'season' } }, ' this season')) : null], () => setRoom(!now.room), { look: 'white', on: now.room }), { hook: 'tl-room' }, 'Only the beds with room for a crop on your list') : null;
+    const tier = TIERS.find(t => t[0] === tierOf(ppd))[1], big = wideOpen();
+    const scale = said(P.key(big ? '' : [tier, P.icon('down')], () => { now.menu = !now.menu; drawHeadRow(); }, { look: 'white', label: big ? 'More' : null, icon: big ? 'more' : null }), { hook: 'tl-menu-key' }, 'The scale, a day to go to, and more');
+    scale.setAttribute('aria-expanded', String(now.menu));
+    const keys = room ? null : [
+      leaves('sowing', said(P.key('Sowing days', () => setSowing(!prefs.sowing), { look: 'white', on: prefs.sowing }), { hook: 'tl-sowing' }, 'A line from the day its trays are sown to the day it goes in the bed')),
+      leaves('library', said(P.key('Crop library', () => setLibrary(!libraryOn()), { look: 'white', on: libraryOn() }), { hook: 'tl-library' }, 'Your crops at the left, to drag onto a bed')),
+      big ? tiers() : null, h('div.np-print', scale, now.menu ? menuEl() : null), ground];
+    const head = P.head('Plan', { tabs: P.pagesOf('timeline'), view: 'timeline', open: v => root.LRFSowView.openPage(v), keys: keys || [roomLine()] });
+    head.querySelector('nav').after(place);
+    host.replaceChildren(head);
+    fitHead(head);
+    if (had) { const again = host.querySelector(`[data-key="${CSS.escape(had)}"]`); if (again) again.focus({ preventScroll: true }); }
+  }
+  /** Where the head has no room, one whole thing after another leaves it. */
+  function fitHead(head) {
+    const gone = [];
+    head.dataset.gone = '';
+    for (const what of GONE) {
+      if (head.scrollWidth <= head.clientWidth + 1) break;
+      gone.push(what); head.dataset.gone = gone.join(' ');
+    }
+  }
+  /** While a crop is carried, one line in the keys' place: its picture, where it fits, and × to put it down. */
+  function roomLine() {
+    const eng = App.state.engine, farm = room.fits.size, name = App.cropLabel({ cropId: room.crop.id, ...(room.varietyId ? { varietyId: room.varietyId } : {}) });
+    const says = !farm ? 'fits no open ground on the farm' : `fits ${roomHere ? num(roomHere) : 'none'} here, ${num(farm)} on the farm`;
+    return h('div.np-tl-room-line', { id: 'tlRoomLine', dataset: { hook: 'room-line' } }, P.tile({ ...(room.varietyId ? { varietyId: room.varietyId } : {}), cropId: room.crop.id, color: eng.cropColor(room.crop), label: room.crop.name }),
+      h('b', name), h('span', { dataset: { hook: 'room-count' } }, says), said(P.key('', () => App.arm(null), { icon: 'close', label: `Put ${name} down` }), { hook: 'room-off' }));
+  }
+  /** What is picked, as the Timeline shows it: the bed whose row is edged (a bed picked, or an opening's bed); the planting
    *  whose bar is ringed (a planting picked, or the planting row open in the bed's card or panel, which follows the card as it is
    *  opened and closed); and the bed to bring into view. */
   function pickOf() {
@@ -719,13 +988,13 @@
     if (!sel) return;
     const each = (query, fn) => { for (const el of document.querySelectorAll(query)) fn(el); }, on = el => el.classList.add('sel');
     if (pick.bar) { const bar = barOf(pick.bar); if (bar) on(bar); }
-    if (sel.type === 'waiting') { each(`.tl-bar[data-waiting="${CSS.escape(sel.id)}"]`, on); return; }
-    if (sel.type === 'opening') each(`.tl-open[data-opening="${CSS.escape(sel.id)}"]`, on);
-    if (pick.row) each(`.tl-row[data-bed="${CSS.escape(pick.row)}"]:not(.tl-pool)`, on);
+    if (sel.type === 'waiting') { each(`.np-tl-bar[data-waiting="${CSS.escape(sel.id)}"]`, on); return; }
+    if (sel.type === 'opening') each(`.np-tl-open[data-opening="${CSS.escape(sel.id)}"]`, on);
+    if (pick.row) each(`.np-tl-row[data-bed="${CSS.escape(pick.row)}"]:not(.np-tl-pool)`, on);
   }
   /** A planting's bar as drawn, or the summary bar that holds it. */
   function barOf(id) {
-    const bar = document.querySelector(`#tlBody .tl-bar[data-planting="${CSS.escape(id)}"]`) || sums.get(id);
+    const bar = document.querySelector(`#tlBody .np-tl-bar[data-planting="${CSS.escape(id)}"]`) || sums.get(id);
     return bar && bar.isConnected ? bar : null;
   }
   /** Bring the row of what is picked into view, up or down only, and only when none of it can be seen: the date stays where it
@@ -733,15 +1002,31 @@
   function showRow() {
     if (!pick.bar && !pick.bed) return;
     const scroll = $('tlScroll'), eng = App.state.engine;
-    const find = () => { const bar = pick.bar && barOf(pick.bar); return (bar && bar.closest('.tl-row')) || (pick.bed && document.querySelector(`#tlBody .tl-row[data-bed="${CSS.escape(pick.bed)}"]`)); };
+    const find = () => { const bar = pick.bar && barOf(pick.bar); return (bar && bar.closest('.np-tl-row')) || (pick.bed && document.querySelector(`#tlBody .np-tl-row[data-bed="${CSS.escape(pick.bed)}"]`)); };
     let row = find();
     // hidden by the filter, a closed garden or a bank of towers: opened to, then found again on the page drawn afresh
     if (!row && pick.bed && revealSpace(eng, eng.bedOf(pick.bed))) row = find();
     if (!row || !scroll.clientHeight) return;
-    const box = row.getBoundingClientRect(), view = scroll.getBoundingClientRect(), head = scroll.querySelector('.tl-head');
+    const box = row.getBoundingClientRect(), view = scroll.getBoundingClientRect(), head = scroll.querySelector('.np-tl-head');
     const top = view.top + (head ? head.offsetHeight : 0), bottom = view.top + scroll.clientHeight;
     if (box.bottom > top && box.top < bottom) return;
     scroll.scrollTop += box.top - top - Math.max(0, (bottom - top - box.height) / 3);
+  }
+  /** One crop drawn in an opening it fits, ringed green, in place of the pill: what is chosen on the card beside the chart. Nothing is in the plan. */
+  let tried = { id: '', at: null };
+  function tryIn(id, x) {
+    if (tried.id === id && tried.at === x && (!id || document.querySelector('#tlBody .np-tl-try'))) return;
+    tried = { id, at: x };
+    for (const el of document.querySelectorAll('#tlBody .np-tl-try')) el.remove();
+    for (const el of document.querySelectorAll('#tlBody .np-tl-open.tried')) el.classList.remove('tried');
+    const pill = id && x && document.querySelector(`#tlBody .np-tl-open[data-opening="${CSS.escape(id)}"]`);
+    if (!pill) return;
+    const eng = App.state.engine, r = x.r, through = eng.occupancyThrough(x.p, r), kept = fitList;
+    fitList = [];
+    const bar = barEl({ from: eng.occupancyFrom(x.p, r), to: through === Infinity ? yearEnd() : through, through, field: r.field, first: r.first, last: r.last, sow: r.sow, lane: 0, color: eng.cropColor(r.c), cls: '.np-tl-try', dataset: { hook: 'tl-try' }, tries: namesOf(r.c), pictured: pictureOf(x.p), alt: r.c.name, title: 'Not planted: how it would stand here' });
+    for (const fit of fitList) fit();
+    fitList = kept.concat(fitList);
+    if (bar) { pill.classList.add('tried'); pill.parentNode.append(bar); }
   }
   /** The bed's card opened or closed one of its plantings: the Timeline rings it, and brings its row into view if it was hidden. */
   function showPick() {
@@ -751,11 +1036,11 @@
   function cursor() {
     if (!App.state.ready) return;
     const el = $('tlCursor');
-    const hasRows = dirty || !!$('tlBody').querySelector('.tl-group, .tl-row');
-    el.hidden = !hasRows;
+    const hasRows = dirty || !!$('tlBody').querySelector('.np-tl-group, .np-tl-row'), said = $('tlToday');
+    el.hidden = said.hidden = !hasRows;
     if (!hasRows) return;
-    el.style.setProperty('--a', idx(App.state.date));
-    el.dataset.label = UI.day(App.state.date);
+    for (const x of [el, said]) x.style.setProperty('--a', idx(App.state.date));
+    said.textContent = UI.day(App.state.date);
   }
 
   // ── scale and filter ──
@@ -766,21 +1051,20 @@
   /** Change the scale, keeping the day under `anchorX` (a screen x; the middle of the lanes if none) where it is. */
   function setScale(next, anchorX, remember = true) {
     const scroll = $('tlScroll'), box = scroll.getBoundingClientRect(), fit = fitPpd();
-    next = Math.min(MAX_PPD, Math.max(fit, +next || fit));
-    const offset = Math.max(0, (anchorX == null ? box.left + LABEL_W + laneRoom() / 2 : anchorX) - box.left - LABEL_W);
+    next = Math.min(mostPpd(), Math.max(leastPpd(), +next || fit));
+    const offset = Math.max(0, (anchorX == null ? box.left + labelW + laneRoom() / 2 : anchorX) - box.left - labelW);
     // The page scrolls in whole pixels. Through one run of the wheel the day is worked out once and held, so the rounding of each step does not add up.
     const same = held && held.offset === offset && Math.abs(scroll.scrollLeft - held.left) <= 1 && performance.now() - held.at < 600;
     const dayAt = same ? held.day : (scroll.scrollLeft + offset) / ppd;
-    ppd = next; atFit = next <= fit + 1e-9;
+    ppd = next; atFit = Math.abs(next - fit) < 1e-6;
     showScale();
     scroll.scrollLeft = Math.max(0, dayAt * ppd - offset);
     held = { offset, day: dayAt, left: scroll.scrollLeft, at: performance.now() };
     if (remember) { prefs.ppd = atFit ? 0 : ppd; savePrefs(); }
   }
-  const PRESET = { months: () => fitPpd(), weeks: () => 8, days: () => 26 };
   function setFilter(id) {
     if (!filtersOn().some(f => f[0] === id) || id === filterNow()) return;
-    prefs.filter = id; savePrefs();
+    prefs.filter = id; now.alone = ''; savePrefs();
     $('tlScroll').scrollTop = 0;
     render();
   }
@@ -798,6 +1082,8 @@
     if (!shows.bed(bed) || !shows.garden(garden)) return false;   // a space a part switched off hides has no row to open to
     const s = sectionOf(eng, bed, garden), key = `${s}:${garden.id}`;
     let changed = false;
+    if (now.alone && now.alone !== key) { now.alone = drawn.some(x => x.key === key) ? key : ''; changed = true; }   // beside a garden that stands alone, the other garden stands alone in its place
+    if (now.room) { now.room = false; changed = true; }
     if (filterNow() !== 'all' && filterNow() !== s && s !== 'trays') { prefs.filter = s; changed = true; }
     if (s === 'tower' && !prefs.open[key]) { prefs.open[key] = true; changed = true; }
     if (s !== 'tower' && s !== 'trays' && prefs.shut[key]) { delete prefs.shut[key]; changed = true; }
@@ -807,17 +1093,17 @@
   }
   /** Bring what the series tool would add into sight: the first of its ghost bars. False when none is on the page. */
   function showGhosts() {
-    const el = document.querySelector('#tlBody .tl-row[data-bed] .tl-ghost-bar') || document.querySelector('#tlBody .tl-ghost-bar');
+    const el = document.querySelector('#tlBody .np-tl-row[data-bed] .np-tl-ghost-bar') || document.querySelector('#tlBody .np-tl-ghost-bar');
     if (!el) return false;
     bringIntoView(null, el);
     return true;
   }
   function bringIntoView(plantingId, bar) {
-    const el = bar || document.querySelector(`.tl-bar[data-planting="${CSS.escape(plantingId)}"]`), scroll = $('tlScroll');
+    const el = bar || document.querySelector(`.np-tl-bar[data-planting="${CSS.escape(plantingId)}"]`), scroll = $('tlScroll');
     if (!el) return;
     const box = el.getBoundingClientRect(), view = scroll.getBoundingClientRect();
     if (box.top < view.top + 44 || box.bottom > view.bottom - 4) scroll.scrollTop += box.top - view.top - view.height / 2;
-    if (box.right < view.left + LABEL_W + 20 || box.left > view.right - 20) scroll.scrollLeft += box.left - view.left - LABEL_W - 60;
+    if (box.right < view.left + labelW + 20 || box.left > view.right - 20) scroll.scrollLeft += box.left - view.left - labelW - 60;
   }
 
   /** Bed and date under a screen point. */
@@ -825,43 +1111,59 @@
     const scroll = $('tlScroll').getBoundingClientRect();
     if (cx < scroll.left || cx > scroll.right || cy < scroll.top || cy > scroll.bottom) return null;
     const el = document.elementFromPoint(cx, cy);
-    const row = el && el.closest && el.closest('.tl-row');
+    const row = el && el.closest && el.closest('.np-tl-row');
     if (!row || !row.dataset.bed) return null;
-    const label = row.querySelector('.tl-label');
-    const nameRight = label ? label.getBoundingClientRect().right : scroll.left + LABEL_W;
+    const label = row.querySelector('.np-tl-label');
+    const nameRight = label ? label.getBoundingClientRect().right : scroll.left + labelW;
     if (cx < nameRight) return null;
-    const lane = row.querySelector('.tl-lane').getBoundingClientRect();
+    const lane = row.querySelector('.np-tl-lane').getBoundingClientRect();
     const dayIndex = Math.floor((cx - lane.left) / ppd) - grabDays;
     if (dayIndex < 0 || dayIndex >= yearDays()) return null;
     return { bedId: row.dataset.bed, date: E.addDays(yearStart(), dayIndex), row };
   }
   function showDrop(target) {
-    for (const row of document.querySelectorAll('.tl-row.drop-target')) row.classList.remove('drop-target');
+    for (const row of document.querySelectorAll('.np-tl-row.drop-target')) row.classList.remove('drop-target');
     const ghost = $('tlGhost');
     if (!target) { ghost.hidden = true; return; }
-    const row = target.row && target.row.isConnected ? target.row : document.querySelector(`.tl-row[data-bed="${CSS.escape(target.bedId)}"]`);
+    const row = target.row && target.row.isConnected ? target.row : document.querySelector(`.np-tl-row[data-bed="${CSS.escape(target.bedId)}"]`);
     if (!row) { ghost.hidden = true; return; }
     row.classList.add('drop-target');
     const res = target.preview, inner = $('tlInner').getBoundingClientRect(), box = row.getBoundingClientRect();
     if (!res || !res.r || !res.from) { ghost.hidden = true; return; }
     const end = res.through === Infinity ? yearEnd() : clampDay(res.through);
     ghost.hidden = false; ghost.dataset.state = res.state;
-    Object.assign(ghost.style, { left: (LABEL_W + xOf(clampDay(res.from))) + 'px', width: Math.max(6, xOf(E.addDays(end, 1)) - xOf(clampDay(res.from))) + 'px', top: (box.top - inner.top + 3) + 'px', height: Math.max(8, box.height - 7) + 'px' });
+    Object.assign(ghost.style, { left: (labelW + xOf(clampDay(res.from))) + 'px', width: Math.max(6, xOf(E.addDays(end, 1)) - xOf(clampDay(res.from))) + 'px', top: (box.top - inner.top + 3) + 'px', height: Math.max(8, box.height - 7) + 'px' });
   }
 
-  /** The first time the timeline is on the page, and whenever its room changes: the remembered scale, or the whole year. */
+  /** The day at the chart's left edge. Kept as the chart is slid: when its room grows, the browser has already moved a chart that no longer reaches across. */
+  let leftDay = 0;
+  /** The first time the timeline is on the page, and whenever its room changes: the remembered scale, or the one at rest. The first day on the page stays the first. */
   function settle(wHint) {
-    if (App.state.view !== 'timeline') return;
-    const w = wHint != null ? Math.round(wHint) : $('tlScroll').clientWidth;
-    if (!w) return;
+    if (App.state.view !== 'timeline') return false;
+    const scroll = $('tlScroll'), w = wHint != null ? Math.round(wHint) : scroll.clientWidth;
+    if (!w) return false;
     const first = !sized;
     if (!first && w === lastScrollW) return false;
     lastScrollW = w;
+    const from = leftDay;
     sized = true;
-    if (first) setScale(prefs.ppd || fitPpd(), null, false);
-    else if (atFit || ppd < fitPpd()) setScale(fitPpd(), null, false);
-    else showScale();
+    if (first) { ppd = prefs.ppd || fitPpd(); atFit = !prefs.ppd; }
+    else if (atFit) ppd = fitPpd();
+    ppd = Math.min(mostPpd(), Math.max(leastPpd(), ppd));
+    showScale();
+    if (!first) { scroll.scrollLeft = from * ppd; leftDay = from; }
+    drawHeadRow();
     return first;
+  }
+  /** What stands beside the chart: '' for nothing, 'short' for the page's own card, 'full' for everything about what is picked (js/card.js). The chart gives it its room. */
+  function beside(what) {
+    const view = $('timelineView');
+    if ((view.dataset.beside || '') === (what || '')) return;
+    if (what) view.dataset.beside = what; else delete view.dataset.beside;
+    if (App.state.view !== 'timeline') return;
+    settle();
+    const bar = pick.bar && barOf(pick.bar), box = bar && bar.getBoundingClientRect(), v = $('tlScroll').getBoundingClientRect();
+    if (box && (box.right < v.left + labelW + 20 || box.left > v.right - 20)) bringIntoView(null, bar);   // the narrower chart has cut the picked bar off
   }
 
   /** Plant the carried crop in an opening it fits, on the first day it can go in. The same step as a drop: App.place. */
@@ -875,7 +1177,7 @@
   function hideHint() {
     if (hint) hint.hidden = true;
     hintFor = '';
-    for (const el of document.querySelectorAll('#tlBody .tl-room.on')) el.classList.remove('on');
+    for (const el of document.querySelectorAll('#tlBody .np-tl-room.on')) el.classList.remove('on');
   }
   /** What a carried crop would be in one opening: where, the days it would go in, when it is picked, when the ground is free, what it gives. */
   function showHint(el) {
@@ -884,20 +1186,20 @@
     if (hintFor === id && hint && !hint.hidden) return;
     hideHint();
     hintFor = id;
-    const eng = App.state.engine, { o, t } = fit, r = t.r, bar = document.querySelector(`#tlBody .tl-room[data-room="${CSS.escape(id)}"]`);
+    const eng = App.state.engine, { o, t } = fit, r = t.r, bar = document.querySelector(`#tlBody .np-tl-room[data-room="${CSS.escape(id)}"]`);
     if (!bar) return;
     bar.classList.add('on');
-    if (!hint) { hint = h('div.hint.tl-room-hint', { id: 'tlRoomHint', role: 'tooltip', dataset: { hook: 'room-hint' } }); document.body.append(hint); }
+    if (!hint) { hint = h('div.np.np-tl-room-hint', { id: 'tlRoomHint', role: 'tooltip', dataset: { hook: 'room-hint' } }); document.body.append(hint); }
     const B = d => h('b', day(d)), later = t.latest && +t.latest > +t.earliest ? [', or any day to ', B(t.latest)] : [];
     const goes = r.sow && r.sow < r.field ? ['Sow in trays ', B(r.sow), ' · Plant out ', B(r.field), ...later] : ['Sow ', B(r.field), ...later];
     const free = t.through === Infinity ? ' · Holds it to the season’s end' : [' · Free ', B(E.addDays(t.through, 1))], amount = roomAmount(eng, t), name = App.cropLabel(t.p);
     clear(hint);
-    hint.append(h('div.tl-rh-head', root.LRFThumbs.el({ ...(t.p.varietyId ? { varietyId: t.p.varietyId } : {}), cropId: r.c.id, color: eng.cropColor(r.c), label: r.c.name, size: 40 }),
+    hint.append(h('div.np-tl-rh-head', P.tile({ ...(t.p.varietyId ? { varietyId: t.p.varietyId } : {}), cropId: r.c.id, color: eng.cropColor(r.c), label: r.c.name }),
       h('div', h('b', name.charAt(0).toUpperCase() + name.slice(1)), h('small', `${App.bedLabel(o.bed)} · not planted yet`))),
       h('p', goes, ' · Pick ', B(r.first), ' to ', B(r.last), free),
       h('p', `${num(+r.physicalLength || +r.len, 1)} ft${amount ? ' · ' + amount : ''}`),
       t.frost ? h('p', { dataset: { hook: 'room-hint-frost' } }, UI.plainDays(t.frost)) : null,
-      h('p.tl-rh-foot', 'Click to plant it here · Undo follows'));
+      h('p.np-tl-rh-foot', 'Click to plant it here · Undo follows'));
     hint.hidden = false;
     const at = bar.getBoundingClientRect(), box = hint.getBoundingClientRect(), left = Math.max(8, Math.min(at.left, innerWidth - box.width - 8));
     const below = at.bottom + 8, top = below + box.height > innerHeight - 8 ? Math.max(8, at.top - box.height - 8) : below;
@@ -909,9 +1211,9 @@
     const scroll = $('tlScroll');
     let press = null, pan = null;
     const wheel = { factor: 1, x: 0, frame: 0 };
-    const inLanes = e => e.clientX > scroll.getBoundingClientRect().left + LABEL_W;
+    const inLanes = e => e.clientX > scroll.getBoundingClientRect().left + labelW;
     scroll.addEventListener('pointerdown', e => {
-      const barEl = e.target.closest('.tl-bar');
+      const barEl = e.target.closest('.np-tl-bar');
       press = { x: e.clientX, y: e.clientY, barEl, pointerType: e.pointerType };
       if (e.pointerType === 'touch' || e.button !== 0 || e.target.closest('button')) return;
       if (barEl && barEl.dataset.planting) {
@@ -953,7 +1255,7 @@
       // a carried crop, clicked where it is drawn: planted there on the first day it can go, as a drop there plants it
       const roomEl = App.state.armed && e.target.closest('[data-room]');
       if (roomEl) { plantRoom(roomEl.dataset.room); return; }
-      const barEl = e.target.closest('.tl-bar'), row = e.target.closest('.tl-row');
+      const barEl = e.target.closest('.np-tl-bar'), row = e.target.closest('.np-tl-row');
       if (barEl && barEl.dataset.planting) { App.select({ type: 'planting', id: barEl.dataset.planting }); return; }
       if (barEl && barEl.dataset.waiting) { App.select({ type: 'waiting', id: barEl.dataset.waiting }); return; }
       if (barEl && barEl.dataset.ghost !== undefined) return;
@@ -961,14 +1263,14 @@
       if (barEl && barEl.dataset.first) { const id = barEl.dataset.first; reveal(id); App.select({ type: 'planting', id }); requestAnimationFrame(() => bringIntoView(id)); return; }
       if (!row) return;
       if (row.dataset.pool !== undefined) { if (root.LRFTraysView && root.LRFTraysView.open) root.LRFTraysView.open('live'); else App.setView('trays'); return; }
-      if (!row.dataset.bed) { const fold = row.dataset.fold; if (fold && e.target.closest('.tl-label')) flip(prefs.open, fold)(); return; }
+      if (!row.dataset.bed) { const fold = row.dataset.fold; if (fold && e.target.closest('.np-tl-label')) flip(prefs.open, fold)(); return; }
       const spot = targetAt(e.clientX, e.clientY);
       if (App.state.armed && spot) { App.place(App.state.armed, spot.bedId, spot.date); return; }
-      const openEl = e.target.closest('.tl-open');
+      const openEl = e.target.closest('.np-tl-open');
       if (openEl) { App.select({ type: 'opening', id: openEl.dataset.opening, bedId: row.dataset.bed }); return; }
       App.select({ type: 'bed', id: row.dataset.bed });
       // the date moves to the day clicked, and says so, with the way back (L3)
-      if (spot && e.target.closest('.tl-lane')) {
+      if (spot && e.target.closest('.np-tl-lane')) {
         const was = App.state.date;
         App.setDate(spot.date);
         if (+App.state.date !== +was) UI.toast(`The date is now ${day(App.state.date)} (was ${day(was)})`, { label: 'Undo', run: () => App.setDate(was) });
@@ -978,30 +1280,24 @@
       const box = $('tlScale').getBoundingClientRect(), index = Math.floor((e.clientX - box.left) / ppd);
       if (index >= 0 && index < yearDays()) App.setDate(E.addDays(yearStart(), index));
     });
-    for (const button of document.querySelectorAll('[data-tl-zoom]')) button.addEventListener('click', () => setScale(PRESET[button.dataset.tlZoom](), scroll.getBoundingClientRect().left + LABEL_W + xOf(App.state.date) - scroll.scrollLeft));
-    $('tlZoomIn').addEventListener('click', () => setScale(ppd * 1.5));
-    $('tlZoomOut').addEventListener('click', () => setScale(ppd / 1.5));
-    const toggle = $('tlOpenToggle');
-    toggle.setAttribute('aria-pressed', String(prefs.openings));
-    toggle.addEventListener('click', () => { prefs.openings = !prefs.openings; savePrefs(); toggle.setAttribute('aria-pressed', String(prefs.openings)); render(); });
-    toggle.after(UI.help('The season bed by bed, from nursery sowing through harvest and turnover.', () => document.querySelector('#timelineView .tl-tools'), () => [
-      ['Bars', 'Coloured bars show nursery time (light), field growth, harvest window, and bed turnover.'],
-      ['Openings', 'Dashed empty gaps where another crop can fit. Click any opening or press Openings list… to fill gaps.'],
-      ['Navigation', 'Use Days / Weeks / Months, Ctrl + scroll to zoom, or drag bars left and right to move dates.'],
-      ...(root.LRFCard ? [['Floating card', root.LRFCard.tick()]] : [])
-    ], { label: 'How the Timeline works' }));
+    $('tlToday').addEventListener('click', e => { e.stopPropagation(); askDay($('tlToday')); });
+    showStrip();
+    document.addEventListener('pointerdown', e => { if (now.menu && !e.target.closest('#tlHead .np-print, .card-cal')) { now.menu = false; drawHeadRow(); } });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && now.menu && !document.querySelector('.card-cal')) { now.menu = false; drawHeadRow(); e.stopPropagation(); } }, true);
+    BIG.addEventListener('change', drawHeadRow);
+    root.addEventListener('resize', () => { if (App.state.view === 'timeline') drawHeadRow(); });
     App.on('plan', render);
     App.on('ghost', render);
     App.on('armed', () => { hideHint(); if (App.state.view === 'timeline') render(); else dirty = true; });
     // the one hint card for a carried crop's planting, under the pointer
     scroll.addEventListener('pointerover', e => { const el = e.target.closest && e.target.closest('[data-room]'); if (el) showHint(el); else hideHint(); });
     scroll.addEventListener('pointerleave', hideHint);
-    scroll.addEventListener('scroll', hideHint, { passive: true });
+    scroll.addEventListener('scroll', () => { hideHint(); corner(); if (scroll.clientWidth === lastScrollW) leftDay = scroll.scrollLeft / ppd; }, { passive: true });
     App.on('sel', () => {
       if (App.state.view !== 'timeline') return;
       // a planting chosen somewhere else (the panel, a list) is brought out of whatever summary holds it
       const sel = App.state.sel;
-      if (sel && sel.type === 'planting' && !document.querySelector(`.tl-bar[data-planting="${CSS.escape(sel.id)}"]`) && reveal(sel.id)) { requestAnimationFrame(() => bringIntoView(sel.id)); return; }
+      if (sel && sel.type === 'planting' && !document.querySelector(`.np-tl-bar[data-planting="${CSS.escape(sel.id)}"]`) && reveal(sel.id)) { requestAnimationFrame(() => bringIntoView(sel.id)); return; }
       markSel();
       // picked somewhere else (the card, a list): its row is brought into view if it was hidden; a click here is on a row in view (#88)
       showRow();
@@ -1019,18 +1315,15 @@
       if (App.state.view !== 'timeline') return;
       if (dirty) render(); else markSel();   // the card may have opened another of the bed's plantings while the Timeline was away
       const sel = App.state.sel;
-      if (sel && sel.type === 'planting' && !document.querySelector(`.tl-bar[data-planting="${CSS.escape(sel.id)}"]`) && reveal(sel.id)) { requestAnimationFrame(() => bringIntoView(sel.id)); return; }
+      if (sel && sel.type === 'planting' && !document.querySelector(`.np-tl-bar[data-planting="${CSS.escape(sel.id)}"]`) && reveal(sel.id)) { requestAnimationFrame(() => bringIntoView(sel.id)); return; }
       if (firstScroll || !sized || pick.bar || pick.bed) requestAnimationFrame(() => {
         const first = settle() || firstScroll;
         firstScroll = false;
-        if (first) {
-          const x = xOf(App.state.date) - laneRoom() / 2;
-          if (scroll.scrollLeft === 0 && x > 0) scroll.scrollLeft = x;
-        }
+        if (first) scroll.scrollLeft = Math.max(0, atFit ? opensAt() * ppd : xOf(App.state.date) - laneRoom() / 2);
         showRow();   // what the card holds, brought into view if it is hidden (#88)
       });
     });
   }
 
-  root.LRFTimeline = { init, targetAt, showDrop, setScale, setFilter, reveal, showGhosts, showPick, sectionOf, scale: () => ppd, fit: fitPpd, prefs: () => prefs, levels: { weeks: WEEKS_AT, days: DAYS_AT, max: MAX_PPD } };
+  root.LRFTimeline = { init, targetAt, showDrop, setScale, setFilter, reveal, showGhosts, showPick, sectionOf, scale: () => ppd, fit: fitPpd, prefs: () => prefs, beside, tryIn, hueOf, alone: standAlone, aloneNow: () => now.alone, get levels() { return { least: leastPpd(), weeks: weeksAt(), days: daysAt(), max: mostPpd() }; }, labelWidth: () => labelW, findOpen: () => findOpen(true) };
 })(window);

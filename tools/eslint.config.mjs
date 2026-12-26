@@ -30,7 +30,7 @@ const LEGACY_MULTI_STATEMENT_FILES = [
   'js/merge.js', 'js/nursery.js', 'js/nurserysheet.js', 'js/nurseryweek.js', 'js/openings.js', 'js/orders.js', 'js/panels.js', 'js/planio.js',
   'js/planshape.js', 'js/rails.js', 'js/season.js', 'js/seedcard.js', 'js/seedlib.js', 'js/seeds.js',
   'js/series.js', 'js/snapshots.js', 'js/sowing.js', 'js/sowview.js', 'js/store.js', 'js/succession.js',
-  'js/successions.js', 'js/swap.js', 'js/sync.js', 'js/things.js', 'js/thumbs.js', 'js/timeline.js',
+  'js/successions.js', 'js/swap.js', 'js/sync.js', 'js/things.js', 'js/thumbs.js', 'js/timeline.js', 'js/timelinecard.js',
   'js/traymap.js', 'js/traymapview.js', 'js/trays.js', 'js/traysview.js', 'js/ui.js', 'js/waterfeed.js',
   'js/waterview.js', 'js/week.js', 'worker/lrf-order-import.js', 'worker/lrf-plan-sync.js',
   'worker/lrf-variety-fetch.js', 'worker/orders/service.mjs',

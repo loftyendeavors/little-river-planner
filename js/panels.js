@@ -82,14 +82,24 @@
     for (const b of document.querySelectorAll('[data-lib-scope]')) b.setAttribute('aria-pressed', String(b.dataset.libScope === scope));
     renderLibrary();
   }
-  const SHUT_KEY = 'lrf-next:lib-shut';
-  function setLibraryShut(on) {
+  // The Map and the Timeline each keep their own word on it: the Map has the library open until it is folded; the Timeline has it shut
+  // until its Crop library key is pressed, or open from the start on a screen so wide that it costs nothing.
+  const shutKey = () => (App.state.view === 'timeline' ? 'lrf-next:lib-shut-timeline' : 'lrf-next:lib-shut');
+  function libraryKept() {
+    let kept = null;
+    try { kept = root.localStorage.getItem(shutKey()); } catch (_) { /* a browser that keeps nothing: as it comes */ }
+    return kept == null ? App.state.view === 'timeline' && !root.matchMedia('(min-width: 2400px)').matches : kept === '1';
+  }
+  function showLibraryShut(on) {
     document.body.toggleAttribute('data-lib-shut', on);
     const shutBtn = $('libShut');
     const openBtn = $('libOpen');
     if (shutBtn) shutBtn.setAttribute('aria-expanded', String(!on));
     if (openBtn) openBtn.setAttribute('aria-expanded', String(!on));
-    try { root.localStorage.setItem(SHUT_KEY, on ? '1' : '0'); } catch (_) { /* a browser that keeps nothing still works */ }
+  }
+  function setLibraryShut(on) {
+    showLibraryShut(on);
+    try { root.localStorage.setItem(shutKey(), on ? '1' : '0'); } catch (_) { /* a browser that keeps nothing still works */ }
   }
   function openLibrary() {
     if (document.body.hasAttribute('data-lib-shut')) setLibraryShut(false);
@@ -143,7 +153,8 @@
     $('libSearch').addEventListener('input', e => { lib.query = e.target.value; renderLibrary(); });
     $('libDone').addEventListener('click', () => App.arm(null));
     // the library can be put away for more room; the choice is kept in this browser only
-    try { if (root.localStorage.getItem(SHUT_KEY) === '1') setLibraryShut(true); } catch (_) { /* open, the default */ }
+    showLibraryShut(libraryKept());
+    App.on('view', () => showLibraryShut(libraryKept()));
     // where the fold is off (the layout edited, a phone) a press would only keep a choice for later: it does nothing (review of #257)
     const foldOff = () => !!document.body.dataset.layout || document.body.classList.contains('phone');
     $('libShut').addEventListener('click', () => {
@@ -1576,7 +1587,7 @@
     });
   }
 
-  root.LRFPanels = { init() { initLibrary(); initInspector(); }, isMine, setScope, openLibrary, scope: () => lib.scope, renderLibrary, sowingBox, LATER_SAID, onHandSays, edit, settleCount, showSettle, savedLine, looseEnds, needsYou, openLoose, drawLoose: () => laterSettle(), settled, useWords: USE_WORDS,
+  root.LRFPanels = { init() { initLibrary(); initInspector(); }, isMine, setScope, openLibrary, setLibraryShut, scope: () => lib.scope, renderLibrary, sowingBox, LATER_SAID, onHandSays, edit, settleCount, showSettle, savedLine, looseEnds, needsYou, openLoose, drawLoose: () => laterSettle(), settled, useWords: USE_WORDS,
     redraw: render, standBox, standSays, standWords: STAND_WORDS,
     // the parts of a planting's panel its card shows as rows (js/card.js), each the panel's own
     failSays, failBuyerRisk, failBuyerRiskNow, sownText, rowPicker, linesFrom, linesBox, bedLinesBox, matesBox, severalPart, yieldLine, sowingNote, daysSaid, givesPart, seasonNotes, renderTrayBatch, settleItems };

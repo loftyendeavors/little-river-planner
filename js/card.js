@@ -1120,7 +1120,7 @@
       if (saidEl) saidEl.style.top = '';
       return;
     }
-    const stage = card.parentElement, view = underCard(), tools = view && view.querySelector('.map-tools, .tl-tools');
+    const stage = card.parentElement, view = underCard(), tools = view && view.querySelector('.map-tools, #tlHead');
     if (!stage || !view) return;
     if (docked()) {
       card.style.top = '';
@@ -1168,7 +1168,7 @@
   }
   function draw() {
     const standingNow = sync(), Edit = root.LRFMapEdit, layout = standingNow && Edit && Edit.on();
-    const what = !standingNow || !stageNow() ? null : layout ? (Edit.boxes() ? { kind: 'layout' } : null) : held();
+    const what = !standingNow || !stageNow() || (!layout && root.LRFTimelineCard && root.LRFTimelineCard.holds()) ? null : layout ? (Edit.boxes() ? { kind: 'layout' } : null) : held();
     if (bedAdd && (what?.kind !== 'bed' || what.bed.id !== bedAdd.bedId || !canAddToBed(what.bed))) bedAdd = null;
     homeLayout(what && what.kind);
     if (layout) { if (!what) { if (card) { leave(card); card = null; } hideSaid(); shown = ''; closeCardPops(); return; } }
@@ -1300,8 +1300,8 @@
     if (!on() || !inView()) return;
     const t = e.target;
     if (!t || !t.closest) return;
-    const bar = t.closest('#tlBody .tl-bar[data-planting]'), row = t.closest('#tlBody .tl-row[data-bed]');
-    const pid = bar && bar.dataset.planting, bedId = !pid && row && !t.closest('.tl-bar') && row.dataset.bed;
+    const bar = t.closest('#tlBody .np-tl-bar[data-planting]'), row = t.closest('#tlBody .np-tl-row[data-bed]');
+    const pid = bar && bar.dataset.planting, bedId = !pid && row && !t.closest('.np-tl-bar') && row.dataset.bed;
     const at = own() ? root.LRFMapPage.under(e.clientX, e.clientY) : null;
     if (at) {   // its menu, where it is: the bed's garden stays closed
       const one = at.planting && eng().planting(at.planting);
@@ -1427,7 +1427,7 @@
   }
   function showHint(bar) {
     const e = eng(), p = e.planting(bar.dataset.planting), r = p && e.calc(p);
-    if (!r || !bar.isConnected) return;
+    if (!r || !bar.isConnected || (bar.classList.contains('sel') && root.LRFTimelineCard.holds())) return;   // the card beside the chart says it already
     const through = e.occupancyThrough(p, r), free = through === Infinity ? null : E.addDays(through, 1), v = e.variety(p.varietyId), sow = r.sow && r.sow < r.field;
     const outInfo = comesOutInfo(e, p, r);
     hint = h('div.card-hint', { role: 'tooltip', dataset: { hook: 'card-hint' } },
@@ -1445,7 +1445,7 @@
   }
   function onOver(e) {
     if (!ticked || App.state.view !== 'timeline' || e.pointerType === 'touch') return;
-    const bar = e.target.closest && e.target.closest('#tlBody .tl-bar[data-planting]');
+    const bar = e.target.closest && e.target.closest('#tlBody .np-tl-bar[data-planting]');
     if (bar === hintBar) return;
     hideHint();
     if (!bar || document.body.classList.contains('dragging')) return;
@@ -1515,6 +1515,6 @@
   }
 
   root.LRFCard = { init, tick, on, docked: () => !!card && docked(), turn, standing, bedSeasonOn, renderBedSeason: bedSeason, backToBed, openBedFromMap, keepBedFocus, openRow, removeOpenRow, menu: (spec, anchor) => openMenu(spec, anchor),
-    walk, walking: () => walking, redraw: draw, ringed, layout: layoutChanged, pickDay };
+    walk, walking: () => walking, redraw: draw, ringed, layout: layoutChanged, pickDay, openCalendar };
   init();
 })(window);
