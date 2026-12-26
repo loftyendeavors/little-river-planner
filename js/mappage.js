@@ -338,8 +338,12 @@
     own.map.toggleAttribute('data-quiet', !!document.activeElement && document.activeElement.matches('input, textarea, select'));
     own.map.focus({ preventScroll: true });
   }
-  /** The keys mean the beds only where the keyboard brought him: after a press with the mouse the arrows stay the days. */
-  const walks = el => !!el && el.matches(':focus-visible') && !el.hasAttribute('data-quiet') && (el === own.map ? 'farm' : el.closest('.np-beds') ? 'garden' : '');
+  /**
+   * The keys mean the beds only where the keyboard brought him: after a press with the mouse the arrows stay the days. The browser alone can't
+   * tell: it takes a bed pressed with the mouse for the keyboard's at the first key after it.
+   */
+  let tabbed = false;   // Tab since the last press
+  const walks = el => tabbed && !!el && el.matches(':focus-visible') && !el.hasAttribute('data-quiet') && (el === own.map ? 'farm' : el.closest('.np-beds') ? 'garden' : '');
 
   const zoom = by => view.zoomBy(by, view.w / 2, (view.h - FOOT) / 2);
   /** The page may have another size: the farm and an open garden are fitted to it. */
@@ -595,8 +599,12 @@
         view.refresh();
       }
     });
-    root.addEventListener('keydown', key, true);
+    root.addEventListener('keydown', e => {
+      if (e.key === 'Tab') tabbed = true;
+      key(e);
+    }, true);
     document.addEventListener('pointerdown', e => {
+      tabbed = false;
       if (menuOpen && !own.menu.contains(e.target) && !own.ask.contains(e.target)) menu(false);
     }, true);
   }

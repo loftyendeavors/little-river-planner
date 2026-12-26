@@ -257,7 +257,7 @@
       show(next, card);
     }
     function show(next, card) {
-      face = next;
+      face = { ...next, sel: App.state.sel };
       if (mode === 'find') setMode('');
       if (face.kind === 'details') showDetails();
       else {
@@ -298,8 +298,9 @@
       face = { ...face, kind: 'details' };
       showDetails();
     }
-    /** The card goes. told: the pick is gone already. */
+    /** The card goes, and its pick with it; what has been picked since, on another page, stays. told: the pick is gone already. */
     function shut(told) {
+      const since = !!face && face.sel !== App.state.sel;
       if (face) {
         const { bed } = face, now = garden.now, inside = drawer.el.contains(document.activeElement);
         face = null;
@@ -312,7 +313,7 @@
           else page.takeFocus();
         }
       }
-      if (!told && App.state.sel) App.select(null);
+      if (!told && !since && App.state.sel) App.select(null);
     }
 
     // ── one step back ──
