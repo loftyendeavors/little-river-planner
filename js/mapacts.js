@@ -14,7 +14,7 @@
  *   acts.crops(bed), acts.arrange()            the crops to plant (for one open bed); the farm arranged by hand
  *   acts.take(from, now)                       the hand pulls on the farm at a point: a planting comes with it, or null and the farm moves
  *   acts.run()                                 the beds a succession being planned would take (js/successions.js)
- *   acts.farm()                                another plan stands: what is open stays open
+ *   acts.takes(), then acts.farm()             another plan stands: what is open stays open
  *   acts.anew()                                another farm or a file was opened: nothing of the last one is kept
  *   acts.press(p), acts.over(garden), acts.down(garden)     a press on the farm at p; the hand over a garden, and down on it
  *   acts.week(), acts.open(), acts.find(), acts.whole(), acts.next(1), acts.esc()     what the keys do; esc: false when nothing was left to close
@@ -464,10 +464,19 @@
       open: () => toggle('open'),
       mode: () => mode,
       garden, face: () => face, crops, tool: () => tool,
-      farm() {
-        if (tool && !tool.farm()) setMode('');   // it is planted, or moved: the new plan shows it
-        garden.farm(lay(), say());
+      /** Another plan: what is in hand and the garden that is open take it in before anything is asked of them, for a bed of theirs may be gone. */
+      takes() {
+        const kept = !tool || tool.farm();   // no: it is planted, or moved, and the new plan shows it; or what was in hand is gone
+        if (!kept) {
+          tool.end();
+          tool = null;
+          mode = '';
+        }
         view.setFront(front());
+        garden.farm(lay(), say());
+        if (!kept) setMode('');
+      },
+      farm() {
         strip();
         if (mode === 'find' && finder) fill(finder.input.value);
         if (mode === 'crops') plant.fill();

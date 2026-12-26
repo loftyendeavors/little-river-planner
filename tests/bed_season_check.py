@@ -449,11 +449,13 @@ def run_surface(context, floating):
                 page.keyboard.press(k)
                 out.append(key() == before and record(sample["id"]) is not None and still())
             return out
+        page.evaluate("LRFApp.setView('map')")   # there a crop put on ground that is held asks how to share it
         asked_here = page.evaluate("""a => { const p = LRFApp.state.engine.planting(a.id); LRFApp.setDate(LRFEngine.s2d(a.day));
           LRFApp.place({ cropId: p.cropId, varietyId: p.varietyId || undefined }, a.bed, LRFEngine.s2d(a.day), {}); return !!document.getElementById('shareAsk'); }""",
           {"id": sample["id"], "bed": sample["bed"], "day": sample["picking"]})
         share_keys = both_keys(lambda: page.locator("#shareAsk").count() == 1) if asked_here else []
         page.keyboard.press("Escape")
+        page.evaluate("bed => { LRFApp.setView('timeline'); LRFApp.select({type: 'bed', id: bed}); }", sample["bed"])
         verify("with the share question open, Delete and Backspace remove nothing and leave it open", asked_here and all(share_keys) and page.locator("#shareAsk").count() == 0, [asked_here, share_keys])
         select_bed(sample["bed"])
         if row.get_attribute("aria-expanded") != "true":

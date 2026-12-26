@@ -462,7 +462,7 @@
     M.lock(false);
     button.setAttribute('aria-pressed', 'false');
     refresh();
-    if (App.state.view === 'map') App.setView((planting && backView) || 'map');   // the page he came from, or the Map: the ground goes
+    if (App.state.view === 'map') App.setView(backView || 'map');   // the page he came from; the ground goes
     if (planting && eng().planting(planting)) {
       App.select({ type: 'planting', id: planting });
     } else if (bedId && bedOf(bedId)) {

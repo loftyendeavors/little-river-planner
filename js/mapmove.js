@@ -337,10 +337,12 @@
         return true;
       },
       farm() {
-        if (leaves || !eng().planting(m.p.id)) return false;
         const p = eng().planting(m.p.id);
-        Object.assign(m, { p, id: p.bedId, can: look(p), to: null });
+        if (leaves || !p || !desk.lay().bed(p.bedId)) return false;
+        for (const L of m.lifts) L.el.remove();
+        Object.assign(m, { p, id: p.bedId, can: look(p), to: null, lifts: [] });
         made();
+        later(0, up);
         return true;
       },
       end() {

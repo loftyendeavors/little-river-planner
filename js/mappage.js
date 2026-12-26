@@ -473,7 +473,7 @@
     view.farm(lay, say, ask);
     if (fresh) view.stand(view.home());
     fresh = false;
-    acts.garden.farm(lay, say);   // an open garden first: a bed of it may be gone
+    acts.takes();
     dayIs(day);
     mark(day);
     hand();
