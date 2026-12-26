@@ -15,7 +15,7 @@ NODE = [
     (
         "a crop is offered in a place it has no yield of its own for",
         SU,
-        "if (!ownYield(eng, crop, variety, o.bed)) { if (got.t) misses.push({ by: 'yield', o }); continue; }",
+        "if (!ownYield(eng, crop, variety, o.bed, got.y)) { if (got.t) misses.push({ by: 'yield', o }); else if (got.miss.by === 'past') misses.push({ ...got.miss, o }); continue; }",
         "",
     ),
     (
@@ -33,8 +33,8 @@ NODE = [
     (
         "the day given is a day before the last one that fills the first empty week",
         SU,
-        "if ((y.first || r.first) > gap.from) continue;",
-        "if ((y.first || r.first) >= gap.from) continue;",
+        "if (first > gap.from) continue;",
+        "if (first >= gap.from) continue;",
     ),
     (
         "one bed is offered to two gaps",
