@@ -254,6 +254,12 @@
       saved,
       write,
       stamp,
+      mail: () => (live.status || {}).mail,
+      async setMail(level) {
+        const from = live;
+        const now = await Service.ask('/houses/approve', { body: { id: 'mail', confirm: level }, what: WHAT });
+        if (from.status) from.status.mail = now.mail;
+      },
       names: () => Object.fromEntries(sortedHouses().map(h => [h.id, viewName(h)])),
       onShow() {
         closeHouse(true);

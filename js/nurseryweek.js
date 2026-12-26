@@ -370,13 +370,18 @@
   // ── beside the list; on a phone, the whole screen ──
   const closing = () => at(P.key('Close', () => show(null), { look: onPhone() ? 'white' : null }), 'nuClose');
   const headOf = (title, note, pic) => (onPhone() ? P.phoneHead(title, { note, keys: closing() }) : h('header', pic || null, h('p', h('h3', title), note ? h('small', note) : null), closing()));
+  /** The seed of one variety's rows on one tray: what they take, or of a sowing recorded in part what is left and what is done. */
+  function partSeeds(p, t) {
+    const got = p.amount == null ? t.line.amount : p.amount, unit = p.unit || t.line.unit, seeds = n => (n > 0 ? Desk().amountText(unit === 'g' ? n : Math.round(n), unit) : '');
+    return p.partial && isOpen(t) ? [`${seeds(p.openAmount)} left`, p.doneAmount > 0 ? `${num(Math.round(p.doneAmount))} done` : ''].filter(Boolean).join(', ') : seeds(got);
+  }
   /** Where a tray's names stand beside it: level with their rows, pushed apart where rows are few. */
   function namesBeside(g, x, pic, height, upTo, m) {
     const parts = [...x.t.parts].sort((a, b) => a.from - b.from), room = height / Math.max(1, parts.length), size = room >= 96 ? 'l' : room >= 60 ? 'm' : 's', box = h('div.np-names', { 'data-size': size });
     for (const p of parts) {
       const t = g.jobs.find(j => j.key === p.key);
       if (!t) continue;
-      const over = !isOpen(t), meant = upTo >= 0 && g.jobs.indexOf(t) <= upTo, got = p.amount == null ? t.line.amount : p.amount, unit = p.unit || t.line.unit, rows = x.t.plain ? '' : rowsWord(p), seeds = n => (n > 0 ? Desk().amountText(unit === 'g' ? n : Math.round(n), unit) : ''), amount = p.partial && !over ? [`${seeds(p.openAmount)} left`, p.doneAmount > 0 ? `${num(Math.round(p.doneAmount))} done` : ''].filter(Boolean).join(', ') : seeds(got);
+      const over = !isOpen(t), meant = upTo >= 0 && g.jobs.indexOf(t) <= upTo, rows = x.t.plain ? '' : rowsWord(p), amount = partSeeds(p, t);
       box.append(at(h('button.np-name', { type: 'button', dataset: { job: '1', line: t.key }, onclick: quietly(() => show({ what: 'job', key: t.key, back: g.jobs[0].key })) }, chip(t.key), size === 's' ? null : tile(t.line, size === 'l'),
         h('span', h('b', t.line.name), size === 's' ? h('small', [amount, rows.toLowerCase()].filter(Boolean).join(', ')) : [amount, rows].filter(Boolean).map(w => h('small', w)), over || meant || upTo >= 0 ? h('small', { 'data-sown': over || meant }, over ? doneWord(t, m.now) : meant ? 'sown' : 'not yet') : null)), keyId('name', t.key)));
     }
@@ -426,7 +431,7 @@
     const foot = [
       h('div.np-panel-sum', meant.length ? [h('b', seedWords(meant) || plural(meant.length, 'variety', 'varieties')), h('span', left.length ? `${seedWords(left) ? seedWords(left).replace(/ seeds?$/, '') : num(left.length)} to go` : '')] : press ? h('span', 'Stopped part-way? Press the last variety you finished.') : null),
       phone && !meant.length && m.groups.filter(x => x.trays.length).length > 1 ? stripOf(g, m) : null,
-      h('div.np-panel-keys', meant.length ? P.key('Undo', () => { open = { ...open, stop: null }; render(); }, { look: phone ? 'white' : null, big: phone }) : phone || live || g.wool ? null : P.key('Print the day', () => root.LRFTrayMapView.printDays([g.day])), at(go, 'nuPanelGo'))];
+      h('div.np-panel-keys', meant.length ? P.key('Undo', () => { open = { ...open, stop: null }; render(); }, { look: phone ? 'white' : null, big: phone }) : phone || live || g.wool ? null : P.key('Print the day', () => root.LRFNurserySheet.print('drawn', [g.day])), at(go, 'nuPanelGo'))];
     return [headOf(g.title, note), body, foot];
   }
   /** On a phone, the day's other trays under the one drawn. */
@@ -466,9 +471,12 @@
         back ? P.key('The whole tray', back, k) : null),
       over ? null : note, phone || !places.length ? null : h('div.np-to-map', places.length > 1 ? place : null, P.key('Show on the Map', () => Desk().toMap(t.key, places.length > 1 ? place.value : places[0].id), { look: 'quiet' }))]];
   }
-  /** Get ready: the trays, the mix and the seed of what is still to sow, as Tasks' "Trays to fill" and Supplies count them. */
-  function readyPanel(m) {
-    const jobs = m.open.filter(t => t.sow), f = root.LRFSowView.fillFigures(jobs), N = root.LRFNursery, own = (App.state.plan.lrfNext || {}).supplies || null, bag = own && +own.bagCuFt > 0 ? +own.bagCuFt : N.BAG_CUFT;
+  /**
+   * What is still to sow takes: the trays, the mix and the seed, as Tasks' "Trays to fill" and Supplies count them. For Get ready and for
+   * the printed sheet. seeds: [{ t: a job of it, need, wants: what stock is asked for }]; unsaid: live tray crops with no seed figure.
+   */
+  function readyOf(all) {
+    const jobs = all.filter(t => t.sow && isOpen(t)), f = root.LRFSowView.fillFigures(jobs), N = root.LRFNursery, own = (App.state.plan.lrfNext || {}).supplies || null, bag = own && +own.bagCuFt > 0 ? +own.bagCuFt : N.BAG_CUFT;
     const mat = TM.materials(jobs.map(t => t.line), id => N.mixEach(own, id), bag), mix = f ? f.mix : 0, bags = mix > 0 ? Math.ceil(mix / bag - 1e-9) : 0, seeds = new Map(), unsaid = new Set();
     for (const t of jobs) {
       const l = t.line, id = `${l.variety ? l.variety.id : 'c:' + l.crop.id}|${l.unit}`, need = leftOf(t);
@@ -477,14 +485,24 @@
       row.need += need; row.wants += l.estimate || 0;
       seeds.set(id, row);
     }
+    return { f, pots: mat.pots, mix, bag, bags, mixSays: `uses ${num(mix, mix < 10 ? 2 : 0)} cu ft of ${num(bag, 1)} a bag`, seeds: [...seeds.values()],
+      unsaid: [mat.mixUnsaid ? `No mix figure for ${plural(mat.mixUnsaid, 'tray')}: say it under Supplies.` : '', unsaid.size ? `No seed figure for ${plural(unsaid.size, 'live tray crop')}: say it under Live trays.` : ''] };
+  }
+  /** What there is of a kind of seed, where that is too little for it; '' where there is enough or stock is not read. */
+  function shortSays({ t, wants }, stock) {
+    const x = Desk().seed(t, stock);
+    return !x || x.have + 1e-9 >= wants ? '' : !x.entered ? 'no seed entered' : x.have > 0 ? `${Desk().amountText(x.have, x.unit)} on hand` : x.ordered > 0 ? 'on order, none on hand' : 'none on hand';
+  }
+  function readyPanel(m) {
+    const { f, pots, bags, mixSays, seeds, unsaid } = readyOf(m.open);
     const figure = (b, small) => h('div', h('b', b), h('small', small)), none = unentered(m), phone = onPhone();
-    const shortOf = ({ t, wants }) => { const x = Desk().seed(t, m.stock); return !x || x.have + 1e-9 >= wants || (!x.entered && none.length === seeds.size) ? null : h('small.np-hot', !x.entered ? 'no seed entered' : x.have > 0 ? `${Desk().amountText(x.have, x.unit)} on hand` : x.ordered > 0 ? 'on order, none on hand' : 'none on hand'); };
+    const shortOf = x => { const says = shortSays(x, m.stock); return !says || (says === 'no seed entered' && none.length === seeds.length) ? null : h('small.np-hot', says); };
     return [headOf('Get ready', m.day ? `${weekday(m.day)}, ${day(d(m.day))}` : ''),
-      [f || mat.pots ? h('div.np-figures', f ? f.sizes.map(([label, n]) => (/^\d+$/.test(label) ? figure(plural(n, 'tray'), `of ${label} cells`) : figure(num(n), n === 1 ? label : `${label}s`))) : null, mat.pots ? figure(plural(mat.pots, 'pot'), 'to sow in') : null,
-        bags ? figure(`${plural(bags, 'bag')} of mix`, `uses ${num(mix, mix < 10 ? 2 : 0)} cu ft of ${num(bag, 1)} a bag`) : null) : h('p.np-mut', 'No trays to fill.'),
-      mat.mixUnsaid ? h('p.np-mut', `No mix figure for ${plural(mat.mixUnsaid, 'tray')}: say it under Supplies.`) : null,
-      seeds.size ? h('div.np-seed-list', h('p.np-mut', h('span', plural(seeds.size, 'variety', 'varieties')), h('span', 'Seeds')), [...seeds.values()].map(x => h('div', { dataset: { seed: x.t.line.name } }, tile(x.t.line), h('p', x.t.line.name, h('small', subOf(x.t)), shortOf(x)), h('b', x.t.line.unit === 'seeds' ? num(x.need) : Desk().amountText(x.need, x.t.line.unit))))) : null,
-      unsaid.size ? h('p.np-mut', `No seed figure for ${plural(unsaid.size, 'live tray crop')}: say it under Live trays.`) : null],
+      [f || pots ? h('div.np-figures', f ? f.sizes.map(([label, n]) => (/^\d+$/.test(label) ? figure(plural(n, 'tray'), `of ${label} cells`) : figure(num(n), n === 1 ? label : `${label}s`))) : null, pots ? figure(plural(pots, 'pot'), 'to sow in') : null,
+        bags ? figure(`${plural(bags, 'bag')} of mix`, mixSays) : null) : h('p.np-mut', 'No trays to fill.'),
+      unsaid[0] ? h('p.np-mut', unsaid[0]) : null,
+      seeds.length ? h('div.np-seed-list', h('p.np-mut', h('span', plural(seeds.length, 'variety', 'varieties')), h('span', 'Seeds')), seeds.map(x => h('div', { dataset: { seed: x.t.line.name } }, tile(x.t.line), h('p', x.t.line.name, h('small', subOf(x.t)), shortOf(x)), h('b', x.t.line.unit === 'seeds' ? num(x.need) : Desk().amountText(x.need, x.t.line.unit))))) : null,
+      unsaid[1] ? h('p.np-mut', unsaid[1]) : null],
       none.length ? [P.key('Count seed', () => countSeed(none[0]), { look: phone ? 'go' : 'pale', big: phone })] : null];
   }
   /** The panel that stands open: its body, or null once what it was about is no longer on the page. */
@@ -530,7 +548,7 @@
   }
   /** The head's title and keys on a computer: the tabs are the Nursery's (js/traysview.js). */
   function head() {
-    const m = Desk().nursery(), days = root.LRFTrayMapView.daysShown();
+    const m = Desk().nursery(), Paper = root.LRFNurserySheet, drawn = Paper.days('drawn'), paged = Paper.days('page');
     const stepKey = (by, sign) => at(P.key('', () => step(m, by), { icon: sign, look: 'white', label: `${by < 0 ? 'Back' : 'Forward'} one ${m.day ? 'day' : 'week'}` }), by < 0 ? 'nuBack' : 'nuOn');
     const print = at(P.key('Print', () => { printing = !printing; render(); }, { look: 'white' }), 'nuPrint');
     print.setAttribute('aria-expanded', String(printing));
@@ -539,11 +557,19 @@
     return {
       title: [h('button.np-title-key', { type: 'button', id: 'nuDate', 'aria-haspopup': 'dialog', title: 'Go to another day', onclick: () => Desk().calendar('nuDate') }, titleOf(m), P.icon('down')), h('small', noteOf(m))],
       keys: [h('div.np-print', print, printing ? h('div.np-pop', { role: 'group', 'aria-label': 'Print' },
-        choice('nuPrintTrays', 'Trays drawn', () => root.LRFTrayMapView.printDays(days), { hook: 'tray-map-print' }, days.length ? `Every tray, ${m.day ? 'this day' : 'each sowing day of the week'}` : 'No trays to sow then', !days.length), choice('nuPrintList', 'The list alone', () => root.LRFCrewSheet.printBench(), { hook: 'crew-print-bench' }, 'The week and the benches on one page')) : null),
+        choice('nuPrintTrays', 'Trays drawn', () => Paper.print('drawn', drawn), { hook: 'tray-map-print' }, drawn.length ? `Every tray, ${m.day ? 'this day' : 'each sowing day of the week'}` : 'No trays to sow then', !drawn.length),
+        choice('nuPrintPage', 'On one page', () => Paper.print('page', paged), { hook: 'nursery-page-print' }, paged.length ? `The same trays, small, and what leaves the benches${m.day ? '' : ', a page a day'}` : 'Nothing to do in the nursery then', !paged.length), choice('nuPrintList', 'The list alone', () => root.LRFCrewSheet.printBench(), { hook: 'crew-print-bench' }, 'The week and the benches on one page')) : null),
       m.open.some(t => t.sow) ? at(P.key('Get ready', () => show(open && open.what === 'ready' ? null : { what: 'ready' }), { look: 'white', on: open && open.what === 'ready' ? true : null }), 'nuReady') : null,
       at(P.key('Whole week', () => { open = null; if (m.day) Desk().show(null, m.week); else goDay(m.week === T.monday(m.now) ? m.now : (m.open[0] || { due: m.week }).due); }, { look: 'white', on: !m.day }), 'nuWeek'),
       h('div.np-trio', stepKey(-1, 'left'), at(P.key('Today', () => { open = null; Desk().show(m.day ? m.now : null, T.monday(m.now)); }, { look: 'white' }), 'nuToday'), stepKey(1, 'right'))]
     };
+  }
+
+  // ── what the printed sheet says (js/nurserysheet.js): the same groups, names, rows and seeds as the list ──
+  /** One day's nursery work: its groups, what they take, and what is planted out from the benches. */
+  function dayOf(iso) {
+    const all = root.LRFSowView.tasks().filter(t => (t.sow ? t.line.date : t.due) === iso), jobs = all.filter(t => t.half === 'nursery');
+    return { day: iso, groups: groupsOf(jobs), ready: readyOf(jobs), out: all.filter(t => t.id === 'plant' && root.LRFCrewSheet.fromBench(t.line)) };
   }
 
   // ── the page ──
@@ -626,5 +652,5 @@
     return true;
   }
   root.document.addEventListener('pointerdown', e => { if (printing && !e.target.closest('.np-print')) { printing = false; render(); } });
-  root.LRFNurseryWeek = { draw, head, escape, showPrint: () => { printing = true; render(); }, pick: key => { open = { what: 'tray', key, stop: null }; }, forget: () => { open = null; printing = false; typed = null; } };
+  root.LRFNurseryWeek = { dayOf, says: { DOTS, isOpen, seedsACell, partSeeds, partsOf, rowsWord, whereOf, wordOf, shortSays }, draw, head, escape, showPrint: () => { printing = true; render(); }, pick: key => { open = { what: 'tray', key, stop: null }; }, forget: () => { open = null; printing = false; typed = null; } };
 })(window);

@@ -1,7 +1,7 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — what was sold, read from invoice lines (#347), with no screen attached.
  *
- * The only harvest figure that counts is what is sold (the owner's word, Dec 11, 2026). Each line of an invoice in the
+ * The only harvest figure that counts is what is sold. Each line of an invoice in the
  * farm's books becomes one sale record, kept beside the plan in `lrfNext.sales` as harvest records are kept in
  * `lrfNext.harvestEntries`. Personal use is not in the books, so it is never read here; it stays the crop's percent on
  * Crop data.

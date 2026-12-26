@@ -966,7 +966,7 @@
       const S = root.LRFSuccession, m = model('commercial'), again = new Set(S.candidates(eng, false)), rows = new Map();
       for (const row of m.rows) {
         if (row.group === 'micro' || !(row.total > 1e-9) || !again.has(eng.crop(row.cropId))) continue;
-        const gaps = S.emptyWeeks(eng, m, row).filter(g => E.d2s(g.to) >= today).map(g => ({ ...g, row, offer: null, why: null }));
+        const gaps = S.emptyWeeks(eng, m, row).filter(g => E.d2s(g.to) >= today && !S.gapHidden(eng.plan, row, g)).map(g => ({ ...g, row, offer: null, why: null }));
         if (gaps.length) rows.set(row.key, gaps);
       }
       sown.set(eng, kept = { eng, today, rows, work: rows.size ? S.fillGaps(eng, { use: 'commercial', today, model: m }) : null, busy: false });
@@ -996,6 +996,13 @@
     App.openAhead({ mode: 'succession', by: 'amount', cropId: row.cropId, thing: row.thing || '', varietyId: offer ? offer.varietyId : undefined, bedId: offer ? offer.bed.id : undefined,
       from: E.d2s(gap.from), to: E.d2s(gap.to), want: want > 0 ? Number(want.toFixed(2)) : undefined });
   }
+
+  /** The gaps left empty on purpose, as the plan keeps them. The record is emptied and never taken away: two devices joined would bring it back (js/merge.js). */
+  const leftEmpty = () => (App.state.plan.lrfNext || {}).gapsHidden || {};
+  const keepEmpty = (after, words) => App.commit(words, [{ kind: 'own', key: 'gapsHidden', before: leftEmpty(), after }], { unchecked: true }) && UI.toast(`${words}.`, { label: 'Undo', run: App.undo });
+  const leaveEmpty = gap => keepEmpty({ ...leftEmpty(), [root.LRFSuccession.gapKey(gap.row, gap)]: E.d2s(gap.to) }, `${UI.cropName(gap.row.name)}: ${UI.span(gap.from, gap.to)} left empty on purpose`);
+  const ofRow = row => key => key.slice(0, -11) === row.key;   // a key is the row's own and the gap's first day (js/succession.js, gapKey)
+  const showEmpty = row => keepEmpty(Object.fromEntries(Object.entries(leftEmpty()).filter(([key]) => !ofRow(row)(key))), `${UI.cropName(row.name)}: weeks with none are shown again`);
 
   // ── the small windows that open under a key ──
   let menu = '';   // which of the head's two is open: 'show' or 'more'. Both are always in the page, so that Find can press what is in them
@@ -1032,6 +1039,8 @@
       gap && gap.why ? h('p', { dataset: { hook: 'fc-gap-why' } }, `None from ${UI.span(gap.from, gap.to)}. ${gap.why}`) : null,
       gap ? line('Plan these weeks', '', () => planGap(gap), { dataset: { hook: 'fc-gap-plan' } }) : null,
       gap && root.LRFOpenings ? line('Openings that fit', '', () => root.LRFOpenings.open({ cropId: row.cropId, week: { key: row.key, unit: row.unit, from: gap.from, to: E.addDays(gap.from, 6), grain: 'week', label: `week of ${day(gap.from)}`, target: null, use: 'commercial' } }), { dataset: { hook: 'fc-gap-openings' } }) : null,
+      gap ? line(`Leave ${UI.span(gap.from, gap.to)} empty`, 'It is not asked for again', () => leaveEmpty(gap), { dataset: { hook: 'fc-gap-hide' } }) : null,
+      Object.keys(leftEmpty()).some(ofRow(row)) ? line('Show weeks left empty', '', () => showEmpty(row), { dataset: { hook: 'fc-gap-show' } }) : null,
       plannable(row) && !gap ? line('Plan more', '', () => App.openAhead({ mode: 'succession', by: 'amount', cropId: row.cropId, ...(row.thing ? { thing: row.thing } : {}) }), { dataset: { hook: 'fc-plan' } }) : null,
       many ? line(opened.has(row.key) ? 'Hide the varieties' : 'Show the varieties', '', () => toggle(row), { dataset: { hook: 'fc-varieties' } }) : null,
       eng.crop(row.cropId) ? line(`Open ${name}`, '', () => root.LRFCropView.open(row.cropId), { dataset: { hook: 'fc-crop' } }) : null,

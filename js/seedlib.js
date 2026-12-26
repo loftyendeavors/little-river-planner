@@ -823,7 +823,7 @@
   const doneDate = (p, kind) => { const v = p && p.done && typeof p.done === 'object' ? p.done[kind] : null; return realDay(v) ? v : null; };
   const DONE_ORDER = [['sow', 'potup'], ['sow', 'harden'], ['sow', 'field'], ['potup', 'harden'], ['potup', 'field'], ['harden', 'field'], ['amend', 'field'], ['field', 'move'], ['field', 'sidedress'], ['field', 'harvest'],
     ...['sow', 'potup', 'harden', 'amend', 'field', 'move', 'sidedress', 'harvest', 'care'].map(k => [k, 'flip'])];
-  // The one order no record is held to (#782): a potting up he put off, against the hardening off or planting after it. What really
+  // The one order no record is held to (#782): a potting up put off, against the hardening off or planting after it. What really
   // happened is recorded, here, by js/week.js and where two devices' records meet (js/merge.js). `plantings`: the records at hand.
   const unheld = (first, second, ...plantings) => first === 'potup' && (second === 'harden' || second === 'field') && plantings.some(p => {
     const put = p && p.tasks && p.tasks.delay && p.tasks.delay.potup;
@@ -1134,7 +1134,7 @@
     const q = packet.size * n;
     return packet.unit !== 'g' || q >= 10 ? Math.floor(q + 1e-9) : Math.floor(q * 10 + 1e-9) / 10;
   }
-  /** What he typed for a packet: 130, 1/2, 1 1/2 or 18 g. Returns { quantity, about }; throws in words. */
+  /** What is typed for a packet: 130, 1/2, 1 1/2 or 18 g. Returns { quantity, about }; throws in words. */
   function readLeft(text, packet) {
     const t = String(text || '').trim().replace(/,/g, '').replace(/\s*([¼½¾])/g, (_, c) => ' ' + { '¼': '1/4', '½': '1/2', '¾': '3/4' }[c]).trim();
     const part = /^(?:(\d+)\s+)?(\d+)\s*\/\s*(\d+)$/.exec(t), weighed = /^(\d*\.?\d+)\s*(?:g|grams?)$/i.exec(t);

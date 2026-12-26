@@ -1,7 +1,6 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* The farm walk (#876, #1179). Keeps opening, saving, the six-row page frame,
- * page registration and order, the first page, and the earlier water/leak/midday
- * cards until their own issues replace them. */
+/* The farm walk: opening and saving, the frame every page stands in, which page comes next, the start, and the cards for what
+ * stands outside the houses. The pages themselves are in walkplants, walkwater, walkfinds and walkweek. */
 (function (root) {
   'use strict';
   const App = root.LRFApp;
@@ -12,7 +11,8 @@
   const K = root.LRFWalkLog;
   const Q = root.LRFEquipment;
   const Thumbs = root.LRFThumbs;
-  const { h, s, num } = UI;
+  const P = root.LRFParts;
+  const { h, num } = UI;
 
   const book = () => F.waterFeedOf(App.state.engine);
   const zoneTime = () => Q.farmTimeZone(App.state.plan);
@@ -25,10 +25,13 @@
   const cap = str => (str ? str[0].toUpperCase() + str.slice(1) : '');
   const low = str => (str ? str[0].toLowerCase() + str.slice(1) : '');
   const bed = id => 'Bed ' + (App.state.engine.bedOf(id)?.bed || id);
-  const place = row => bed(row.bedId) + ', ' + row.spot;
-  const text = (title, hint) => h('span', h('b', title), hint && h('span.walk-note', hint));
-  const button = (style, onclick, ...body) => h('button.walk-' + style, { type: 'button', onclick }, body);
-  const choice = (title, hint, click) => button('choice', click, text(title, hint));
+  /** The record names a spot by the door, the middle or the back; the page says south, middle or north. The door is taken to be the south end. */
+  const SPOT_WORDS = { door: 'South', middle: 'Middle', back: 'North' };
+  const SPOT_ORDER = ['back', 'middle', 'door'];
+  const spotOf = spot => SPOT_WORDS[spot] || cap(String(spot || ''));
+  const place = row => bed(row.bedId) + ', ' + low(spotOf(row.spot));
+  const stillMotion = () => Boolean(root.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+  const choice = (title, hint, press, more) => h('button.np-walk-choice', { type: 'button', onclick: press, ...(more || {}) }, h('b', title), hint ? h('small', hint) : null);
   const pictureSrc = path => root.LRF_BUNDLED?.pictures?.[path] || path;
 
   const GUARD_MS = 300;
@@ -74,87 +77,54 @@
     return registry.has(name);
   }
 
-  function tick() {
-    return s('svg', {
-      width: 18,
-      height: 18,
-      viewBox: '0 0 24 24',
-      fill: 'none',
-      stroke: '#fff',
-      'stroke-width': 3.6,
-      'stroke-linecap': 'round',
-      'stroke-linejoin': 'round',
-      'aria-hidden': 'true'
-    }, s('path', { d: 'M5 12.500l4.700 4.700L19 7.500' }));
-  }
-
-  function checkBadge() {
-    return h('i.w-ck', { 'aria-hidden': 'true' }, tick());
-  }
-
-  function rowBtn({ pic, title, sub, pressed, attrs, onclick }) {
-    const cls = pic ? 'button.w-r' : 'button.w-r.w-txt';
-    const media = typeof pic === 'string'
-      ? h('img', { src: pictureSrc(pic), alt: '' })
-      : pic || null;
-    return h(cls, {
-      type: 'button',
-      'aria-pressed': String(Boolean(pressed)),
-      ...(attrs || {}),
-      onclick
-    }, media, h('span', h('b', title), sub && h('small', sub)), checkBadge());
-  }
-
-  const answers = {
-    firm: ['Firm all day', 'Held out at 1 pm', 'firm'],
-    flagged: ['Flagged, then back', 'Limp at 1 pm, firm by 7 pm', 'mid'],
-    limp: ['Still limp by evening', 'Not back by 7 pm', 'limp']
-  };
   const WORDS = ['Spindly', 'Lean', 'Balanced', 'Lush', 'Bullish'];
-  const TOM_SAY = [
-    'Thin stem, small pale leaves, flowers near the tip.',
-    'Stem a little thin, flowers near the tip.',
-    'Leaves open by noon, top not curled.',
-    'Stem thickening, top starting to curl.',
-    'Thick stem, top curled tight, flowers far down.'
-  ];
   const CROP_ORDER = ['tomato', 'cherry', 'cucumber', 'pepper'];
   const CROPS = {
-    tomato: { key: 'tomato', name: 'Full-size tomatoes', short: 'Full size', strip: 'full', say: TOM_SAY, tomato: true, side: 1 },
-    cherry: { key: 'cherry', name: 'Cherry tomatoes', short: 'Cherry', strip: 'cherry', say: TOM_SAY, tomato: true, side: -1 },
-    cucumber: {
-      key: 'cucumber',
-      name: 'Cucumbers',
-      short: 'Cucumbers',
-      strip: 'cucumber',
-      tomato: false,
-      say: [
-        'Thin tip. Long gaps between leaves.',
-        'Tip a little thin. Gaps a little long.',
-        'Even gaps between leaves. Strong tendrils.',
-        'Tip thickening. Gaps getting short.',
-        'Thick, bunched tip. Very big, drooping leaves.'
-      ]
-    },
-    pepper: {
-      key: 'pepper',
-      name: 'Peppers',
-      short: 'Peppers',
-      strip: 'pepper',
-      tomato: false,
-      say: [
-        'Small leaves. Small, weak flowers.',
-        'Leaves a little small. Stem a little thin.',
-        'Even leaves. Strong white flowers.',
-        'Leaves getting big. Stem thickening.',
-        'Big, dark leaves. Large flowers on thick stalks.'
-      ]
-    }
+    tomato: { key: 'tomato', name: 'Full-size tomatoes', short: 'Full size', many: 'full size', strip: 'full', tomato: true },
+    cherry: { key: 'cherry', name: 'Cherry tomatoes', short: 'Cherry', many: 'cherries', strip: 'cherry', tomato: true },
+    cucumber: { key: 'cucumber', name: 'Cucumbers', short: 'Cucumbers', many: 'cucumbers', strip: 'cucumber', tomato: false },
+    pepper: { key: 'pepper', name: 'Peppers', short: 'Peppers', many: 'peppers', strip: 'pepper', tomato: false }
   };
-  const SIGN_LABELS = { pale: 'Big pale flowers' };
+  /** Words to look for only: the figures the planner steers by are in the crop guide. */
+  const TOMATO_SAY = ['Small, pale leaves. Stem under 8 mm.', 'Flowers near the tip. Stem 8 to 9 mm.', 'Leaves open by noon. Stem 10 to 12 mm.', 'Top starting to curl. Stem 13 or 14 mm.', 'Top curled tight. Stem 15 mm or more.'];
+  /** Every question's words in one place: the pages show them, and Scout can say them (#1217). */
+  const ASK = {
+    look: {
+      ask: crop => `How do most ${crop.name.toLowerCase()} look?`,
+      say: {
+        tomato: TOMATO_SAY,
+        cherry: ['Thin stem. Small, pale leaves.', 'Stem a little thin. Flowers near the tip.', 'Leaves open by noon. Top not curled.', 'Stem thickening. Top starting to curl.', 'Thick stem. Top curled tight.'],
+        cucumber: ['Thin tip. Long gaps between leaves.', 'Tip a little thin. Gaps a little long.', 'Even gaps. Strong tendrils.', 'Tip thickening. Gaps getting short.', 'Thick, bunched tip. Very big leaves.'],
+        pepper: ['Small leaves. Small, weak flowers.', 'Leaves a little small. Thin stem.', 'Even leaves. Strong white flowers.', 'Leaves getting big. Stem thickening.', 'Big, dark leaves. Large flowers.']
+      }
+    },
+    signs: {
+      ask: crop => `Press any you see on the ${crop.many}`,
+      signs: {
+        curl: ['Curled tops', 'Leaves at the tip roll in and stay rolled.'],
+        pale: ['Pale flowers', 'Larger and paler than the ones below.'],
+        shoot: ['Suckers', 'A leafy shoot growing out of a cluster.'],
+        small: ['Small flowers', 'Small, weak, few to a cluster.'],
+        pale2: ['Pale new leaves', 'The newest leaves are the palest.']
+      }
+    },
+    stem: { ask: '6 in. below the tip', all: 'The middle of the three' },
+    leaks: { word: 'Any leaks?', line: 'Look for a spray, a drip or a puddle.', words: ['No leak', 'Found one'] },
+    lwhere: { ask: 'Where is the leak?', word: 'Press the spot', line: 'Anywhere on your beds.', rose: 'The blue dot is the meter that rose.' },
+    lkind: { word: 'What kind?', line: 'Press the one it looks like.' },
+    mid: {
+      ask: crop => `How do the ${crop} hold up in the heat?`,
+      word: 'How were they?',
+      codes: ['firm', 'flagged', 'limp'],
+      words: ['Firm', 'Flagged', 'Limp'],
+      say: ['Held out at 1 pm.', 'Limp at 1 pm, firm again by 7 pm.', 'Limp at 1 pm, not back by 7 pm.']
+    },
+    new: { ask: 'Press what you see', word: 'Anything new?', line: 'A leak, a dry spot, a puddle.' }
+  };
+  /** "You stopped at …", by page. */
+  const STOPPED = { stem: 'stems', leaks: 'leaks', mid: 'midday', soil: 'soil', open: 'open problems', new: 'new problems', done: 'last week’s jobs', worked: 'last week’s move', set: 'fruit set', move: 'the move', also: 'this week’s list' };
   const STEM_DUE_DAYS = 12;
   const LAST_LOOK_DAYS = 14;
-  const wordClass = z => 'walk-word-' + Math.abs(z);
   const strips = {};
 
   function stripImage(name) {
@@ -346,27 +316,82 @@
   function signsFor(cropKey, look, lastLook) {
     if (!F.needsSigns(cropKey, look, lastLook)) return [];
     const list = F.SECOND_SIGNS.tomato?.[look > 0 ? 'bullish' : 'lean'] || [];
-    return list.map(item => ({ id: item.id, label: SIGN_LABELS[item.id] || item.label }));
+    return list.map(item => ({ id: item.id, label: ASK.signs.signs[item.id]?.[0] || item.label, say: ASK.signs.signs[item.id]?.[1] || '' }));
   }
 
-  function paintThumb(canvas, stripName, look) {
-    const im = stripImage(stripName);
-    const draw = () => {
-      if (!canvas.isConnected || !im.naturalWidth) return;
-      const cw = canvas.clientWidth;
-      if (!cw) return;
-      const frame = im.naturalHeight;
-      const w = Math.max(1, Math.round(cw * 3));
-      const hPx = 78 * 3;
-      canvas.width = w;
-      canvas.height = hPx;
-      const ctx = canvas.getContext('2d');
-      const scale = hPx / (frame * 0.66);
-      ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(im, (look + 2) * 3 * frame, 0, frame, frame, (w - frame * scale) / 2, 0, frame * scale, frame * scale);
+  /** Draws one crop's picture at a place between its frames, mixing the two beside it. */
+  function paintStrip(canvas, name, place, side) {
+    canvas._at = place;
+    const im = stripImage(name);
+    if (!im.complete || !im.naturalWidth) {
+      if (!canvas._waits) {
+        canvas._waits = true;
+        im.addEventListener('load', () => {
+          canvas._waits = false;
+          if (canvas.isConnected) paintStrip(canvas, name, canvas._at, canvas.clientWidth);
+        }, { once: true });
+      }
+      return;
+    }
+    const frame = im.naturalHeight;
+    const last = Math.round(im.naturalWidth / frame) - 1;
+    const px = Math.max(1, Math.round(side * Math.min(3, root.devicePixelRatio || 1)));
+    if (canvas.width !== px) canvas.width = canvas.height = px;
+    const at = Math.max(0, Math.min(last, place));
+    const idx = Math.min(last - 1, Math.floor(at));
+    const mix = at - idx;
+    const ctx = canvas.getContext('2d');
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    ctx.clearRect(0, 0, px, px);
+    ctx.imageSmoothingQuality = 'high';
+    ctx.globalAlpha = 1 - mix;
+    ctx.drawImage(im, idx * frame, 0, frame, frame, 0, 0, px, px);
+    if (mix > 0.001) {
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = mix;
+      ctx.drawImage(im, (idx + 1) * frame, 0, frame, frame, 0, 0, px, px);
+    }
+  }
+
+  /** Glides from one place on a picture to another; draw(place) paints it. Returns { to, set, stop }. */
+  function glider(from, draw) {
+    let at = from;
+    let run = 0;
+    return {
+      get at() {
+        return at;
+      },
+      set(place) {
+        run++;
+        at = place;
+        draw(at);
+      },
+      to(place) {
+        const token = ++run, start = at, began = performance.now(), time = stillMotion() ? 0 : 220 + 60 * Math.min(3, Math.abs(place - at));
+        const step = now => {
+          if (token !== run) return;
+          const q = time ? Math.min(1, (now - began) / time) : 1;
+          at = q === 1 ? place : start + (place - start) * (1 - (1 - q) ** 3);
+          draw(at);
+          if (q < 1) requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
+      },
+      stop() {
+        run++;
+      }
     };
-    if (im.complete && im.naturalWidth) requestAnimationFrame(draw);
-    else im.addEventListener('load', () => requestAnimationFrame(draw), { once: true });
+  }
+
+  /** Where the plant stands in the part of the picture in sight: its square's side and its corner. */
+  function plantBox({ w, h: tall, top, foot, phone }) {
+    if (!phone) {
+      const side = Math.round(tall * 1.33);
+      return { side, left: Math.round(w * (w > 900 ? 0.607 : 0.5) - side / 2), top: -10 };
+    }
+    const side = Math.round(Math.max(w, Math.min(w * 1.43, foot - top + 64)));
+    return { side, left: Math.round((w - side) / 2), top: top - 24 };
   }
 
   // A controller link is not yet a saved setting. Match a unique ID or a
@@ -437,31 +462,64 @@
     if (!App.feature('water')) return;
     active?.close();
     const day = today();
-    const dialog = h('dialog.walk-view', {
-      dataset: { hook: 'walk' },
-      'aria-label': 'Walk',
-      oncancel: e => {
-        e.preventDefault();
-        close();
-      }
-    });
-    const error = h('div.walk-error', { hidden: true, role: 'alert' });
-    const main = h('div.walk-content', { tabIndex: -1 });
-    const actions = h('div.walk-actions');
-    const host = h('div.w-walk', { tabIndex: -1, hidden: true });
-    const date = when(Date.now(), { weekday: 'long', month: 'long', day: 'numeric' });
-    dialog.append(
-      h('header.walk-line', h('h2', 'Walk'), h('span.walk-note', date + ' · ' + clock(Date.now())), button('link', close, 'Done')),
-      actions,
-      main,
-      host,
-      error
-    );
+    const dialog = h('dialog.np.np-walk', { dataset: { hook: 'walk' }, 'aria-label': 'Walk' });
+    const error = h('div.np-walk-error', { hidden: true, role: 'alert' });
+    const host = h('div.np-walk-host', { tabIndex: -1 });
+    dialog.append(host, error);
     let saved;
     let committing = false;
     let plan = App.state.plan;
     let pageCleanups = [];
+    let atHouse = null;
+    let drawnAt = 0;
     const sessions = new Map();
+    const onPhone = () => document.body.classList.contains('phone');
+
+    // The walk covers the page, and the bar over it stays in use on a computer. It isn't a modal dialog: Scout opens over it.
+    const pocket = document.getElementById('pocket');
+    const bar = document.querySelector('header.np-bar');
+    const covered = [];
+    function cover() {
+      if (bar && !onPhone()) dialog.style.setProperty('--np-walk-top', Math.round(bar.getBoundingClientRect().bottom + 12) + 'px');
+      for (const el of document.body.children) {
+        if (el === dialog || el === pocket || el.id === 'pguide' || el.inert || el.matches('script, .toast') || (el === bar && !onPhone())) continue;
+        el.inert = true;
+        covered.push(el);
+      }
+    }
+    function uncover() {
+      for (const el of covered.splice(0)) el.inert = false;
+    }
+    // A phone turned on its side can get the computer's bar, and a window made narrow can lose it.
+    const recover = () => {
+      uncover();
+      cover();
+    };
+    // Anything in the bar but Scout and Undo leads away from the walk, or opens under it.
+    const leaveByBar = e => {
+      if (e.target.closest('button') && !e.target.closest('.np-scout, [data-sign="undo"], [data-sign="redo"]')) close();
+    };
+    function stepOut() {
+      if (pocket && !pocket.hidden) root.LRFRiverBar.close();
+      else close();
+    }
+    const onEscape = e => {
+      if (e.key !== 'Escape' || !dialog.open || (document.querySelector('dialog:modal') && !dialog.contains(e.target))) return;
+      e.preventDefault();
+      e.stopPropagation();
+      stepOut();
+    };
+    // The phone's own back is a close request, as it is on a modal dialog.
+    let watcher = null;
+    function watch() {
+      if (typeof root.CloseWatcher !== 'function') return;
+      watcher = new root.CloseWatcher();
+      watcher.onclose = () => {
+        watcher = null;
+        stepOut();
+        if (dialog.open) watch();
+      };
+    }
 
     function clearPageCleanups() {
       const fns = pageCleanups;
@@ -476,7 +534,16 @@
     }
 
     function close() {
+      if (!dialog.open) return;
+      if (atHouse) keepPlace(atHouse);
       clearPageCleanups();
+      document.removeEventListener('keydown', onEscape, true);
+      bar?.removeEventListener('click', leaveByBar, true);
+      const w = watcher;
+      watcher = null;
+      w?.destroy();
+      uncover();
+      root.removeEventListener('resize', recover);
       dialog.close();
       dialog.remove();
       if (active?.dialog === dialog) active = null;
@@ -486,23 +553,40 @@
       dialog,
       close,
       changed: () => {
-        if (!committing && App.state.plan !== plan) close();
+        if (committing || App.state.plan === plan) return;
+        atHouse = null;   // the plan changed under the walk: nothing of this one is written over it
+        close();
       }
     };
     document.body.append(dialog);
-    dialog.showModal();
+    cover();
+    dialog.show();
+    watch();
+    document.addEventListener('keydown', onEscape, true);
+    bar?.addEventListener('click', leaveByBar, true);
+    root.addEventListener('resize', recover);
+    // One press can't answer two pages: a page that has just come takes no press for 0.3 seconds. Close always works.
+    host.addEventListener('click', e => {
+      if (performance.now() - drawnAt >= GUARD_MS || e.target.closest('.np-walk-close')) return;
+      e.preventDefault();
+      e.stopPropagation();
+    }, true);
+
+    function clearError() {
+      error.hidden = true;
+    }
 
     function fail(message) {
       error.textContent = message;
       error.hidden = false;
-      error.scrollIntoView({ block: 'nearest' });
     }
 
+    /** One save and one Undo. The pages passed since the last save go with it. */
     function save(make, label, after) {
       if (!dialog.open) return;
       if (day !== today()) return fail('A new farm day has started. Reopen the walk to record this check.');
       try {
-        const next = make();
+        const next = atHouse ? withPassed(atHouse, make()) : make();
         committing = true;
         if (!App.saveWaterFeed(next, label)) return;
         plan = App.state.plan;
@@ -515,48 +599,94 @@
       }
     }
 
-    function show(back, ...content) {
-      clearPageCleanups();
-      dialog.classList.remove('walk-mode-page');
-      host.hidden = true;
-      host.replaceChildren();
-      error.hidden = true;
-      actions.replaceChildren();
-      if (back) actions.append(button('link', back, 'Back'));
-      if (saved && saved === App.state.undo.at(-1)) {
-        const step = saved;
-        actions.append(h('span.walk-note', step.label), button('link', () => App.undo({ forStep: step }), 'Undo'));
-      }
-      main.replaceChildren(...content);
-      dialog.scrollTop = 0;
-      main.focus({ preventScroll: true });
-    }
-
-    function question(stop, key, title, back, ...body) {
-      const steps = stop.steps;
-      const index = steps.indexOf(key);
-      const progress = h('div.walk-progress', { 'aria-hidden': 'true' }, steps.map((_, i) => h(i <= index ? 'b' : 'i')));
-      const line = stop.name + (index < 0 ? '' : ' · step ' + (index + 1) + ' of ' + steps.length);
-      show(back, progress, h('section.walk-card', h('div.walk-kick', line), h('h3', title), body));
-    }
-
     const kept = stop => book().walks?.[K.keyOf(stop.gardenId, day)];
-
-    function clearError() {
-      error.hidden = true;
-    }
 
     function sessionFor(stop) {
       if (!sessions.has(stop.gardenId)) {
-        sessions.set(stop.gardenId, {
-          mm: [0, 0, 0],
-          noStem: false,
-          mmFill: false,
-          leakAnswers: {},
-          leakDraft: null
-        });
+        sessions.set(stop.gardenId, { leakAnswers: {}, leakDraft: null, passed: new Set(), reopen: false });
       }
       return sessions.get(stop.gardenId);
+    }
+
+    /** The book with the pages passed, so that Carry on opens at the next question on any device. */
+    function withPassed(stop, next) {
+      const session = sessionFor(stop);
+      const at = stamp();
+      let out = session.reopen ? K.reopen(next, stop.gardenId, day) : next;
+      const had = new Set(K.passed(out, stop.gardenId, day));
+      for (const name of session.passed) {
+        if (!had.has(name)) out = K.page(out, stop.gardenId, day, name, at);
+      }
+      session.reopen = false;
+      session.passed.clear();
+      return out;
+    }
+
+    /** Pages passed with nothing to save on them are kept when the grower leaves the house. */
+    function keepPlace(stop) {
+      const session = sessionFor(stop);
+      const had = new Set(K.passed(book(), stop.gardenId, day));
+      if (day !== today() || ![...session.passed].some(name => session.reopen || !had.has(name))) return;
+      if ([...session.passed].every(name => had.has(name))) return;
+      save(() => book(), session.passed.has('finish') ? stop.name + ' walked' : 'Walk in ' + stop.name, () => {});
+    }
+
+    /** Puts a page on the screen. way: 1 from the right, -1 from the left, 0 with no movement. */
+    function put(el, way) {
+      drawnAt = performance.now();
+      error.hidden = true;
+      const old = [...host.children].filter(x => !x.hasAttribute('data-gone'));
+      if (!way || !old.length || stillMotion()) {
+        host.replaceChildren(el);
+      } else {
+        for (const x of [...host.children]) if (x.hasAttribute('data-gone')) x.remove();
+        const far = onPhone() ? '100%' : '32px';
+        const move = { duration: 300, easing: 'cubic-bezier(.3, 0, .1, 1)' };
+        const parts = x => [...x.children].filter(c => !c.matches('.np-walk-top'));
+        const from = (way > 0 ? '' : '-') + far, to = (way > 0 ? '-' : '') + far, dim = onPhone() ? 1 : 0;
+        for (const x of old) {
+          x.setAttribute('data-gone', '');
+          delete x.dataset.page;
+          x.inert = true;
+          for (const c of parts(x)) c.animate([{ transform: 'none', opacity: 1 }, { transform: `translateX(${to})`, opacity: dim }], { ...move, fill: 'forwards' });
+          setTimeout(() => x.remove(), 300);
+        }
+        host.append(el);
+        for (const c of parts(el)) c.animate([{ transform: `translateX(${from})`, opacity: dim }, { transform: 'none', opacity: 1 }], move);
+      }
+      host.focus({ preventScroll: true });
+    }
+
+    const tagged = (el, data) => {
+      Object.assign(el.dataset, data);
+      return el;
+    };
+
+    /** The top row of every page: back, the place, the part reached, Scout, close. */
+    function topRow({ name, part, stage, back }) {
+      const scoutMark = document.getElementById('priver');
+      let crest = null;
+      if (scoutMark && !scoutMark.hidden && root.LRFRiverBar) {
+        crest = P.key('', () => root.LRFRiverBar.open(), { look: 'white', label: 'Ask Scout' });
+        crest.append(document.getElementById('pmark').querySelector('svg').cloneNode(true));
+        crest.classList.add('np-walk-crest');
+      }
+      const shut = tagged(P.key('', close, { icon: 'close', look: 'white', label: 'Close' }), { hook: 'walk-close' });
+      shut.classList.add('np-walk-close');
+      return h('header.np-walk-top',
+        back ? tagged(P.key('', back, { icon: 'left', look: 'white', label: 'Back' }), { hook: 'walk-back' }) : null,
+        h('div.np-walk-plate', h('p', h('b', name), part ? h('span', part) : null),
+          stage == null ? null : h('div.np-walk-marks', { role: 'img', 'aria-label': `Part ${stage + 1} of ${STAGES.length}` }, STAGES.map((_, i) => h('i', { 'data-on': i <= stage })))),
+        crest,
+        shut);
+    }
+
+    /** A page of cards: what stands outside the houses, and one leak to mend. */
+    function cardsPage({ name, part, back }, ...cards) {
+      clearPageCleanups();
+      const step = saved && saved === App.state.undo.at(-1) ? saved : null;
+      put(h('div.np-walk-page', { dataset: { kind: 'cards' } }, topRow({ name, part, back }),
+        h('div.np-walk-cards', step ? h('div.np-walk-undo', h('span', step.label), P.key('Undo', () => App.undo({ forStep: step }), { look: 'quiet', icon: 'undo' })) : null, cards)), 0);
     }
 
     function makeContext(stop, nav) {
@@ -579,7 +709,8 @@
         fail,
         clearError,
         close,
-        list,
+        onPhone,
+        list: start,
         todo,
         ...(nav || {})
       };
@@ -591,15 +722,7 @@
       for (const crop of ctx.house.crops) {
         for (const name of CROP_PAGES) {
           const def = registry.get(name);
-          if (!def) continue;
-          const shown = def.show ? def.show(ctx, crop) : true;
-          if (Array.isArray(shown)) {
-            for (const sub of shown) {
-              listOut.push({ name, arg: sub, id: name + ':' + sub });
-            }
-          } else if (shown) {
-            listOut.push({ name, arg: crop.key, id: name + ':' + crop.key });
-          }
+          if (def && (def.show ? def.show(ctx, crop) : true)) listOut.push({ name, arg: crop.key, id: name + ':' + crop.key });
         }
       }
       for (const name of HOUSE_PAGES) {
@@ -617,19 +740,28 @@
       return listOut;
     }
 
-    function openWalk(stop, firstId, walkOpts) {
+    /** The name a page is kept under: a page a crop and a page a problem by themselves, the rest once a house. */
+    const recordName = page => (K.isPageName(page.id) ? page.id : page.name);
+
+    /**
+     * firstId: the page to open at, or the first. opts.whole: the house is walked, so the pages passed are kept and the last one ends it;
+     * without it one question was opened by itself. opts.onExit: where Back from the first page and the last page lead.
+     */
+    function openWalk(stop, firstId, opts = {}) {
       const hist = [];
       let cur = null;
-      let t0 = 0;
+      let way = 1;
       let nextBtn = null;
       let nextHandler = null;
-      const onExit = walkOpts?.onExit || list;
+      let draws = 0;
+      const session = sessionFor(stop);
+      const whole = Boolean(opts.whole);
+      atHouse = whole ? stop : null;
 
-      function guarded(fn) {
-        return () => {
-          if (performance.now() - t0 < GUARD_MS) return;
-          if (fn) fn();
-        };
+      function leave() {
+        if (whole) keepPlace(stop);
+        atHouse = null;
+        (opts.onExit || start)();
       }
 
       function key(label, off) {
@@ -646,280 +778,275 @@
         if (typeof fn === 'function') pageCleanups.push(fn);
       }
 
-      function back() {
-        const prev = hist.pop();
-        if (prev) {
-          cur = prev;
-          drawPage();
-        } else {
-          onExit();
-        }
+      function pass(page, listNow) {
+        if (!whole || !page) return;
+        const name = recordName(page);
+        const idx = listNow.findIndex(p => p.id === page.id);
+        if (idx < 0 || !K.isPageName(name) || listNow.slice(idx + 1).some(p => recordName(p) === name)) return;
+        session.passed.add(name);
       }
 
-      function go(target, opts) {
-        const entry = typeof target === 'string' ? parsePageId(target) : target;
-        if (!entry) return onExit();
-        if (opts?.from) {
-          let j = hist.length - 1;
-          while (j >= 0 && hist[j].id !== opts.from) {
-            j--;
-          }
-          if (j >= 0) hist.length = j + 1;
-          else if (!opts?.replace && cur) hist.push(cur);
-        } else if (!opts?.replace && cur) {
-          hist.push(cur);
-        }
+      function show(entry, direction) {
         cur = entry;
+        way = direction;
         drawPage();
+      }
+
+      function back() {
+        const prev = hist.pop();
+        if (prev) show(prev, -1);
+        else leave();
+      }
+
+      function go(target) {
+        const entry = typeof target === 'string' ? parsePageId(target) : target;
+        if (!entry) return leave();
+        if (cur) hist.push(cur);
+        show(entry, 1);
+      }
+
+      function after(pageId, listNow) {
+        const idx = listNow.findIndex(p => p.id === pageId);
+        const following = idx >= 0 ? listNow[idx + 1] : null;
+        if (following && (whole || !opts.single)) return following;
+        if (whole && idx >= 0) session.passed.add('finish');
+        return null;
       }
 
       function next() {
         const listNow = pagesOf(stop);
-        const idx = cur ? listNow.findIndex(p => p.id === cur.id) : -1;
-        const after = idx >= 0 ? listNow[idx + 1] : null;
-        if (after) {
-          go(after);
-        } else {
-          onExit();
-        }
+        pass(cur, listNow);
+        go(after(cur?.id, listNow));
       }
 
+      /** Goes on from a page already left, such as "Any leaks?" once the leak is placed. */
       function advanceFrom(pageId) {
         const listNow = pagesOf(stop);
-        const idx = listNow.findIndex(p => p.id === pageId);
         const histIdx = hist.map(p => p.id).lastIndexOf(pageId);
         if (histIdx >= 0) hist.length = histIdx + 1;
-        const after = idx >= 0 ? listNow[idx + 1] : null;
-        if (after) {
-          cur = after;
-          drawPage();
-        } else {
-          onExit();
-        }
+        pass(listNow.find(p => p.id === pageId), listNow);
+        const following = after(pageId, listNow);
+        if (following) show(following, 1);
+        else leave();
       }
 
       function returnTo(pageId) {
         const histIdx = hist.map(p => p.id).lastIndexOf(pageId);
-        if (histIdx >= 0) {
-          cur = hist[histIdx];
-          hist.length = histIdx;
-          drawPage();
-        } else {
-          onExit();
-        }
+        if (histIdx < 0) return leave();
+        const entry = hist[histIdx];
+        hist.length = histIdx;
+        show(entry, -1);
       }
 
       function parsePageId(id) {
         const sep = id.indexOf(':');
         if (sep < 0) return { name: id, arg: undefined, id };
-        const name = id.slice(0, sep);
         const raw = id.slice(sep + 1);
-        const arg = /^\d+$/.test(raw) ? Number(raw) : raw;
-        return { name, arg, id };
+        return { name: id.slice(0, sep), arg: /^\d+$/.test(raw) ? Number(raw) : raw, id };
       }
 
-      function page(opts) {
-        const name = cur ? cur.name : '';
-        const stage = opts.stage ?? registry.get(name)?.stage ?? STAGE[name] ?? 0;
-        const where = opts.where
-          ? h('b', opts.where)
-          : h('b', stop.name, ' ', h('i', STAGES[stage]));
-        const closeBtn = h('button.w-close', {
-          type: 'button',
-          dataset: { hook: 'walk-close' },
-          onclick: close
-        }, 'Close');
-        const topEl = h('header.w-top', where, closeBtn);
-        const barEl = h('div.w-bar', { 'aria-hidden': 'true' },
-          opts.where ? [] : [0, 1, 2, 3, 4].map(i => h(i <= stage ? 'i.w-on' : 'i')));
-        const qEl = h('div.w-q', h('h1', opts.title), opts.note ? h('p', opts.note) : null);
-        const bodyNodes = Array.isArray(opts.body) ? opts.body : opts.body ? [opts.body] : [];
-        const bdEl = h('div.w-bd', ...bodyNodes);
-        const extraNodes = Array.isArray(opts.extra) ? opts.extra : opts.extra ? [opts.extra] : [];
-        const exEl = h('div.w-ex', ...extraNodes);
-        const backBtn = h('button.w-k', {
-          type: 'button',
-          dataset: { hook: 'walk-back' },
-          onclick: guarded(opts.onBack || back)
-        }, 'Back');
-        nextBtn = h('button.w-k.w-go', {
-          type: 'button',
-          dataset: { hook: 'walk-next' },
-          onclick: guarded(() => nextHandler && nextHandler())
-        });
-        const ftEl = h('footer.w-ft', backBtn, nextBtn);
-        const pgAttrs = { dataset: { page: cur ? cur.id : '' } };
-        if (opts.crop) pgAttrs.dataset.crop = opts.crop;
-        const pgEl = h('div.w-pg', pgAttrs, topEl, barEl, qEl, bdEl, exEl, ftEl);
-        host.replaceChildren(pgEl);
-        key(opts.key || '', opts.off);
-        return pgEl;
+      /**
+       * Draws one page in the walk's frame. see: what stands in the picture (a list or photos with fill). ask, word, line: the small line, the
+       * large word and the line under it. bar: the answers. left: a white key beside the green one. key, off: the green key's words, and shut.
+       */
+      function page(o) {
+        const stage = o.stage ?? registry.get(cur?.name)?.stage ?? STAGE[cur?.name] ?? 0;
+        const ask = h('p'), word = h('h1'), line = h('p');
+        nextBtn = tagged(P.key(' ', () => nextHandler && nextHandler(), { look: 'go', big: true }), { hook: 'walk-next' });
+        const see = h('div.np-walk-see', { 'data-fill': !!o.fill }, o.see);
+        const words = h('section.np-walk-say', h('div.np-walk-words', { 'aria-live': 'polite' }, ask, word, line), o.bar || null,
+          h('footer.np-walk-keys', o.left || null, nextBtn));
+        const el = h('div.np-walk-page', { dataset: { page: cur ? cur.id : '', kind: o.fill ? 'list' : 'picture' } },
+          topRow({ name: stop.name, part: STAGES[stage], stage, back: o.onBack || back }), see, words);
+        if (o.crop) el.dataset.crop = o.crop;
+        function say(t) {
+          if ('ask' in t) ask.textContent = t.ask || '';
+          if ('word' in t) {
+            word.textContent = t.word;
+            word.toggleAttribute('data-long', String(t.word).length > 14);
+          }
+          if ('line' in t) line.textContent = t.line || '';
+        }
+        say({ ask: o.ask, word: o.word, line: o.line });
+        put(el, way);
+        // On a phone the picture fades out behind the words, however tall they are.
+        if (typeof ResizeObserver === 'function') {
+          const tall = new ResizeObserver(() => el.style.setProperty('--np-say', words.offsetHeight + 'px'));
+          tall.observe(words);
+          onCleanup(() => tall.disconnect());
+        }
+        key(o.key || '', o.off);
+        /** The part of the picture in sight: under the top row and over the words on a phone, the whole of it on a computer. */
+        const room = () => {
+          const w = see.clientWidth, tall = see.clientHeight;
+          return onPhone() ? { w, h: tall, top: el.firstChild.offsetTop + el.firstChild.offsetHeight, foot: words.offsetTop, phone: true } : { w, h: tall, top: 0, foot: tall, phone: false };
+        };
+        /** Runs now and at every change of size, until the page is left. */
+        function fit(draw) {
+          draw();
+          if (typeof ResizeObserver !== 'function') return;
+          const ro = new ResizeObserver(() => requestAnimationFrame(() => el.isConnected && draw()));
+          ro.observe(see);
+          ro.observe(words);
+          onCleanup(() => ro.disconnect());
+        }
+        return { el, see, say, room, fit };
       }
 
       function drawPage() {
         clearPageCleanups();
         nextBtn = null;
         nextHandler = null;
-        error.hidden = true;
-        if (!cur) return onExit();
+        if (!cur) return leave();
         const def = registry.get(cur.name);
         if (!def) return next();
-        t0 = performance.now();
-        dialog.classList.add('walk-mode-page');
-        host.hidden = false;
-        const ctx = makeContext(stop, {
+        // A page still on its way out can finish a save. It must not write on the next page's key.
+        const drawn = ++draws;
+        def.render(makeContext(stop, {
           page,
-          key,
+          key: (label, off) => drawn === draws && key(label, off),
           onNext,
           onCleanup,
           go,
           next,
           back,
+          redraw: () => show(cur, 0),
+          openJobs,
           advanceFrom,
           returnTo,
-          standalone: Boolean(walkOpts?.standalone),
-          leakItem: walkOpts?.leakItem || null,
-          onLeakSaved: walkOpts?.onLeakSaved || null,
+          standalone: Boolean(opts.standalone),
+          leakItem: opts.leakItem || null,
+          onLeakSaved: opts.onLeakSaved || null,
           pages: () => pagesOf(stop)
-        });
-        def.render(ctx, cur.arg);
-        host.focus({ preventScroll: true });
+        }), cur.arg);
       }
 
-      const initialList = pagesOf(stop);
-      if (firstId) {
-        cur = parsePageId(firstId);
-      } else {
-        cur = initialList[0] || null;
-      }
-      if (!cur) return onExit();
-      drawPage();
+      show(firstId ? parsePageId(firstId) : pagesOf(stop)[0] || null, opts.still ? 0 : 1);
     }
 
-    function plantsRow(stop, record, crops) {
-      const readings = crops.map(crop => ({ crop, ...lookFromWalk(record, crop.occupants) }));
-      const anyRead = readings.some(r => r.look != null);
-      const fullCrop = crops.find(c => c.key === 'tomato');
-      const stemTarget = fullCrop ? pickStemTarget(App.state.engine, book(), stop.gardenId, day, fullCrop.occupants) : null;
-      const stemMm = fullCrop ? stemFromWalk(record, fullCrop.occupants, stemTarget?.plantingId) : null;
-      const hint = crops.map((c, i) => (i ? c.short.toLowerCase() : c.short)).join(', ');
-      let detail;
-      if (anyRead || stemMm != null) {
-        const tiles = readings.map(({ crop, look }) => {
-          if (look == null) {
-            return h('span.walk-pp-item', h('span.walk-pp-empty', { 'aria-hidden': 'true' }), crop.short, h('strong.walk-word-un', 'Not read'));
-          }
-          const cv = h('canvas.walk-pp-cv', { 'aria-hidden': 'true' });
-          paintThumb(cv, crop.strip, look);
-          return h('span.walk-pp-item', cv, crop.short, h('strong.' + wordClass(look), WORDS[look + 2]));
-        });
-        if (stemMm != null) {
-          const stemClass = stemMm > 12 || stemMm < 8 ? 'walk-word-1' : 'walk-word-0';
-          tiles.push(h('span.walk-pp-item',
-            h('span.walk-disc', { style: { '--mm': String(stemMm) }, 'aria-hidden': 'true' }, h('i')),
-            'Stem',
-            h('strong.' + stemClass, stemMm + ' mm')));
-        }
-        detail = h('span.walk-pp', tiles);
-      } else {
-        detail = h('span.walk-note', hint);
-      }
-      return h('button.walk-choice.walk-plants-row', {
-        type: 'button',
-        dataset: { hook: 'walk-plants' },
-        onclick: () => openWalk(stop)
-      }, h('span', h('b', 'How do the plants look?'), detail));
-    }
-
-    function list() {
-      const stops = route(day, gardenId);
-      // A root inspection stays on the bed after the question falls off the
-      // route. A leak has its own repair card, with the same ID as its task.
+    // ── the start ──
+    const isHouse = stop => stop.steps.includes('plants') && houseCrops(App.state.engine, stop.gardenId, day).length > 0;
+    // A root inspection stays on the bed after its question falls off the route. A leak has its own repair, with the same id as its task.
+    function openTasks(id) {
       const repairs = new Set(K.walks(book()).flatMap(w => Object.keys(w.leaks || {})));
-      const openBeds = K.tasks(book()).filter(t => t.bedId && !t.done && !repairs.has(t.id));
-      const tasksAt = id => openBeds.filter(t => t.gardenId === id).map(task => {
-        const done = () => save(() => K.tick(book(), task.id, day, stamp()), 'To do finished', list);
-        return h('div.walk-line', { dataset: { task: task.id } },
-          h('span', h('b', 'To do'), h('span.walk-note', task.text)), button('key', done, 'Mark done'));
-      });
-      const cards = stops.map(stop => {
-        const record = kept(stop);
-        const crops = stop.steps.includes('plants') ? houseCrops(App.state.engine, stop.gardenId, day) : [];
-        const leaks = K.walks(book(), stop.gardenId).flatMap(w => Object.values(w.leaks || {}))
-          .filter(r => r.result === 'found' && (!r.fixedAt || Q.farmDayOf(Date.parse(r.fixedAt), zoneTime()) === day));
-        return h('section.walk-card', { dataset: { garden: stop.gardenId } }, h('h3', stop.name),
-          crops.length > 0 && plantsRow(stop, record, crops),
-          stop.leaks.map((row, idx) => choice('Any leaks?', row.name + (row.zoneIds.every(id => book().walks?.[K.keyOf(book().zones?.[id]?.gardenId || stop.gardenId, day)]?.leaks?.['none|' + id]) ? ' · No leak' : ''), () => openWalk(stop, 'leaks:' + idx))),
-          leaks.map(row => choice(row.fixedAt ? 'Fixed' : 'To do', place(row) + ' · ' + F.LEAK_KINDS[row.kind]?.label, () => todo(row))),
-          tasksAt(stop.gardenId),
-          stop.turgor.map(q => {
-            const answer = answers[record?.turgor?.[q.crop]?.answer];
-            return choice('How do they hold up?', q.label + (answer ? ' · ' + answer[0] : ''), () => openWalk(stop, 'mid:' + q.crop));
-          }),
-          choice('Anything new?', 'Drip and water', () => anything(stop)));
-      });
-      // The last crop can leave the house while an inspection is still open.
+      return K.tasks(book()).filter(t => t.bedId && !t.done && !repairs.has(t.id) && t.gardenId === id);
+    }
+    const repairsAt = id => K.walks(book(), id).flatMap(w => Object.values(w.leaks || {}))
+      .filter(r => r.result === 'found' && (!r.fixedAt || Q.farmDayOf(Date.parse(r.fixedAt), zoneTime()) === day));
+
+    /** How much of a house is walked today, and what its card on the start says. */
+    function houseState(stop) {
+      const id = stop.gardenId;
+      const passed = K.passed(book(), id, day);
+      const pages = pagesOf(stop);
+      const resume = K.resumeAt(passed, [...new Set(pages.map(recordName))]);
+      if (passed.length && !resume) {
+        const jobs = K.tasks(book()).filter(t => t.gardenId === id && !t.done).length;
+        return { done: true, lines: ['Walked today.' + (jobs ? ` ${jobs} ${jobs === 1 ? 'job is' : 'jobs are'} on Today.` : '')] };
+      }
+      if (passed.length) {
+        const at = pages.find(p => recordName(p) === resume);
+        const crop = CROPS[at.arg];
+        return { at: at.id, lines: [`You stopped at ${crop && at.name !== 'stem' && at.name !== 'mid' ? crop.short.toLowerCase() : STOPPED[at.name] || STAGES[STAGE[at.name] ?? 0].toLowerCase()}.`] };
+      }
+      const finds = K.openFinds(book(), id, day);
+      const where = finds.length === 1 ? bedsLabel(App.state.engine, id, finds[0].places.map(x => x.bedId).filter(Boolean)) : '';
+      const open = !finds.length ? 'No problems open.' : finds.length === 1
+        ? `${F.PROBLEMS[finds[0].code]?.label || 'A problem'}${where ? ' in ' + where : ''} is still open.` : `${finds.length} problems still open.`;
+      const rise = stop.leaks.length === 1 && stop.leaks[0].signs?.find(sign => sign.kind === 'rise');
+      const also = [stop.leaks.length > 0 && (rise ? 'a leak check in ' + bed(rise.bedId).toLowerCase() : 'leaks'), stop.turgor.length > 0 && has('mid') && 'midday',
+        isStemDue(book(), id, day) && 'stems'].filter(Boolean);
+      return { lines: [open, also.length ? `Also today: ${also.length > 1 ? also.slice(0, -1).join(', ') + ' and ' : ''}${also.at(-1)}.` : ''].filter(Boolean) };
+    }
+
+    function outsideStops() {
+      const stops = route(day, gardenId);
+      const shown = stops.filter(stop => !isHouse(stop)).map(stop => ({ id: stop.gardenId, name: stop.name, stop }));
+      // The last crop can leave a house while an inspection is still open.
       for (const garden of App.state.plan.gardens) {
         if (garden.active === false || (gardenId && garden.id !== gardenId) || stops.some(stop => stop.gardenId === garden.id)) continue;
-        const tasks = tasksAt(garden.id);
-        if (tasks.length && App.shows().garden(garden)) {
-          cards.push(h('section.walk-card', { dataset: { garden: garden.id } }, h('h3', garden.name), tasks));
-        }
+        if (openTasks(garden.id).length && App.shows().garden(garden)) shown.push({ id: garden.id, name: garden.name, stop: null });
       }
-      show(null, ...(cards.length ? cards : [h('section.walk-card', 'No stops on the walk today.')]));
+      return shown;
     }
 
-    function fix(row) {
-      save(() => K.fixLeak(book(), row.id, day, stamp()), 'Leak marked fixed', next => {
-        const fixed = K.walks(next).find(w => w.leaks?.[row.id]);
-        todo(fixed.leaks[row.id]);
+    /** The leaks to mend and the jobs still open in one garden, as rows. */
+    const openJobs = (id, again) => [repairsAt(id).map(row => repairRow(row, again)), openTasks(id).map(task => taskRow(task, again))];
+
+    function start() {
+      clearPageCleanups();
+      atHouse = null;
+      const houses = route(day, gardenId).filter(isHouse);
+      const outside = outsideStops();
+      if (!houses.length) return outsidePage(outside);
+      let first = true;
+      const cards = houses.map(stop => {
+        const state = houseState(stop);
+        const lead = !state.done && first;
+        if (lead) first = false;
+        const main = houseCrops(App.state.engine, stop.gardenId, day)[0];
+        const press = () => {
+          if (state.done) sessionFor(stop).reopen = true;
+          openWalk(stop, state.at, { whole: true });
+        };
+        return h('section.np-walk-house', { dataset: { garden: stop.gardenId } },
+          h('img', { src: pictureSrc('pictures/walk-house-' + (main.tomato ? 'tomato' : 'cucumber') + '.webp'), alt: '' }),
+          h('div', h('h2', { 'data-long': stop.name.length > 12 }, stop.name), state.lines.map(line => h('p', line)),
+            tagged(P.key(state.done ? 'Change an answer' : state.at ? 'Carry on' : 'Walk ' + stop.name, press, { look: lead ? 'go' : 'white', big: true }), { hook: 'walk-house' })));
       });
+      const names = outside.map(x => x.name);
+      put(h('div.np-walk-page', { dataset: { kind: 'start' } },
+        topRow({ name: 'Walk', part: when(Date.now(), { weekday: 'long', month: 'long', day: 'numeric' }) }),
+        h('div.np-walk-houses', cards),
+        outside.length ? h('div.np-walk-outside', h('p', h('b', 'Outside'), h('small', names.length > 3 ? `${names.slice(0, 2).join(', ')} and ${names.length - 2} more` : names.join(', '))),
+          tagged(P.key('Look', () => outsidePage(outsideStops(), start), { look: 'white', big: true }), { hook: 'walk-outside' })) : null), 0);
     }
 
-    function todo(row) {
+    function taskRow(task, again) {
+      const done = () => save(() => K.tick(book(), task.id, day, stamp()), 'To do finished', again);
+      return h('div.np-walk-line', { dataset: { task: task.id } }, h('p', h('b', task.text), h('small', bed(task.bedId))), P.key('Mark done', done));
+    }
+
+    /** Fields, and houses with no plants: what each is asked today. */
+    function outsidePage(rows, back) {
+      const again = () => outsidePage(outsideStops(), back);
+      const single = { single: true, onExit: again };
+      const cards = rows.map(({ id, name, stop }) => P.card({
+        title: name,
+        body: h('div.np-walk-rows', { dataset: { garden: id } },
+          (stop?.leaks || []).map((row, idx) => {
+            const clear = row.zoneIds.every(zone => book().walks?.[K.keyOf(book().zones?.[zone]?.gardenId || id, day)]?.leaks?.['none|' + zone]);
+            return choice('Any leaks?', row.name + (clear ? '. No leak' : ''), () => openWalk(stop, 'leaks:' + idx, single));
+          }),
+          openJobs(id, again),
+          (stop?.turgor || []).map(q => {
+            const answer = ASK.mid.words[ASK.mid.codes.indexOf(kept(stop)?.turgor?.[q.crop]?.answer)];
+            return choice('How do they hold up?', q.label + (answer ? '. ' + answer : ''), () => openWalk(stop, 'mid:' + q.crop, single));
+          }),
+          stop ? choice('Anything new?', 'A leak, a dry spot, a puddle', () => openWalk(stop, 'new', single)) : null)
+      }));
+      cardsPage({ name: rows.length ? 'Outside' : 'Walk', back }, cards.length ? cards : P.card({ body: h('p', 'No stops on the walk today.') }));
+    }
+
+    const repairRow = (row, again) => choice(row.fixedAt ? 'Fixed' : F.LEAK_KINDS[row.kind]?.task || 'Mend the leak', place(row), () => todo(row, again));
+
+    function todo(row, back = start) {
       const kind = F.LEAK_KINDS[row.kind];
       const uri = Thumbs.get(row.photo);
       const another = row.fixedAt && F.leakReport(App.state.engine, day).states[row.zoneId]?.open;
-      const found = when(row.foundAt, { weekday: 'long' }) + ' ' + clock(row.foundAt);
-      show(list, h('section.walk-card', h('div.walk-line', h('b', 'To do'),
-        h('span.walk-chip' + (row.fixedAt ? '.walk-green' : '.walk-red'), row.fixedAt ? 'Fixed' : 'Leak found')),
-      h('div.walk-line', uri && h('img', { src: uri, alt: 'Photo from the walk', width: 104, height: 74 }),
-        h('span', h('b', kind?.task || 'Mend the leak'), h('span', place(row), kind && ' · ' + kind.label.toLowerCase()), h('span.walk-note', found))),
-      row.photo && !uri && h('span.walk-note', 'Photo unavailable on this device.'),
-      row.fixedAt
-        ? h('div.walk-why.walk-green', h('b', 'Fixed ' + clock(row.fixedAt) + '. '), another ? 'Another leak is open on this zone.' : 'Its water counts again from now.')
-        : [h('span.walk-note', 'Until it’s mended its water isn’t counted. It runs as approved.'), button('key', () => fix(row), 'Mark fixed')]));
-    }
-
-    function anything(stop) {
-      const tiles = h('div.walk-tiles',
-        h('div.walk-choice', text('Pests', 'thrips, mites')),
-        h('div.walk-choice', text('Leaves', 'spots, mildew')),
-        h('div.walk-choice', text('Stem and fruit', 'end rot, cracks')),
-        h('div.walk-choice.walk-current', text('Drip and water', 'leak, dry spot')));
-      function water(code, title, hint) {
-        const previous = kept(stop)?.problems?.[code + '|house'];
-        return choice(title, previous ? 'Recorded' : hint, () => {
-          if (previous) return;
-          save(() => K.problem(book(), stop.gardenId, day, { code, at: stamp() }), title + ' recorded', () => anything(stop));
-        });
-      }
-      const leak = choice('Leak', 'Where, what kind, a photo', () => {
-        sessionFor(stop).leakDraft = {
-          from: 'anything',
-          row: null,
-          zoneId: null,
-          bedId: null,
-          spot: null,
-          kind: null,
-          uri: null,
-          onSaved: todo
-        };
-        openWalk(stop, 'lwhere', { onExit: () => anything(stop) });
+      const fix = () => save(() => K.fixLeak(book(), row.id, day, stamp()), 'Leak marked fixed', next => {
+        todo(K.walks(next).find(w => w.leaks?.[row.id]).leaks[row.id], back);
       });
-      leak.classList.add('walk-current');
-      question(stop, 'look', 'Anything new?', list, tiles, h('div.walk-kick', 'Drip and water'), leak,
-        water('drySpot', 'Dry spot', 'Not wetting'), water('puddle', 'Puddle', 'Standing after a run'));
+      cardsPage({ name: 'To do', part: row.fixedAt ? 'Fixed' : 'Leak found', back }, P.card({
+        title: kind?.task || 'Mend the leak',
+        body: [
+          h('div.np-walk-line', uri ? h('img', { src: uri, alt: 'Photo from the walk' }) : null,
+            h('p', h('b', place(row)), h('small', [kind?.label, when(row.foundAt, { weekday: 'long' }) + ' ' + clock(row.foundAt)].filter(Boolean).join(', ')))),
+          row.photo && !uri ? h('p.np-walk-note', 'Photo unavailable on this device.') : null,
+          h('p.np-walk-note', row.fixedAt ? `Fixed ${clock(row.fixedAt)}. ${another ? 'Another leak is open on this zone.' : 'Its water counts again from now.'}` : 'Until it’s mended its water isn’t counted. It runs as approved.'),
+          row.fixedAt ? null : P.key('Mark fixed', fix, { look: 'go', big: true })
+        ]
+      }));
     }
 
     if (item?.open) return todo(item.open);
@@ -930,12 +1057,14 @@
           r.zoneIds.length === (item.zoneIds || []).length && r.zoneIds.every((id, i) => id === item.zoneIds[i]));
         return openWalk(stop, 'leaks:' + (matchIdx >= 0 ? matchIdx : 'item'), {
           standalone: true,
+          single: true,
+          still: true,
           leakItem: item,
           onLeakSaved: todo
         });
       }
     }
-    list();
+    start();
   }
 
   App.on('view', () => active?.close());
@@ -946,34 +1075,8 @@
   });
 
   const kit = {
-    WORDS,
-    CROPS,
-    CROP_ORDER,
-    pictureSrc,
-    stamp,
-    weekdayOf,
-    daysBetween,
-    cap,
-    low,
-    bed,
-    bedsLabel,
-    cropKeyOf,
-    place,
-    zoneTime,
-    tick,
-    checkBadge,
-    rowBtn,
-    stripImage,
-    houseCrops,
-    lookFromWalk,
-    stemFromWalk,
-    lastWalkLook,
-    isStemDue,
-    pickStemTarget,
-    stemHintOf,
-    signsFor,
-    leakReason,
-    middayReason
+    WORDS, CROPS, ASK, SPOT_ORDER, pictureSrc, stamp, weekdayOf, cap, low, bed, bedsLabel, spotOf, place, choice,
+    paintStrip, glider, plantBox, stillMotion, lookFromWalk, stemFromWalk, lastWalkLook, isStemDue, pickStemTarget, stemHintOf, signsFor, leakReason, middayReason
   };
 
   root.LRFWalkView = { open, register, has, kit };

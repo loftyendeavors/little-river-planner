@@ -1038,71 +1038,79 @@ try:
         # A clear check on the walk leaves the inference for the next fill.
         walk = page.locator('[data-hook="walk"]')
         next_key = walk.locator('[data-hook="walk-next"]')
+        house = walk.locator('.np-walk-house[data-garden="g-house-a"]')
+        def tap(key):
+            page.wait_for_timeout(320)   # a page that has just come takes no press
+            key.click()
         def walk_press(label):
-            walk.get_by_role('button', name=re.compile('^' + re.escape(label))).first.click()
-        def walk_btn_rects():
-            return walk.evaluate("""d => [...d.querySelectorAll('.w-pg button')].map(b => {
+            tap(walk.get_by_role('button', name=re.compile('^' + re.escape(label))).first)
+        def walk_next():
+            tap(next_key)
+        def walk_word(word):
+            tap(walk.locator(f'[data-word="{word}"]'))
+        def walk_at():
+            return walk.locator('.np-walk-page').get_attribute('data-page')
+        def walk_on(target=None):
+            """Goes on by the green key to the page asked for, or to the end of the house. A question that must be answered gets its first word."""
+            for _ in range(16):
+                at = walk_at()
+                if not at or (target and at.startswith(target)):
+                    break
+                if next_key.is_disabled():
+                    walk_word(walk.locator('[data-word]').first.get_attribute('data-word'))
+                walk_next()
+        def key_words():
+            return ('- ' if next_key.is_disabled() else '') + next_key.inner_text().strip()
+        def walk_keys():
+            # what a thumb is over: the answers' bar, the keys at the foot, the top row
+            return walk.evaluate("""d => [...d.querySelectorAll('.np-scale, .np-walk-keys > :last-child, .np-walk-top button')].map(b => {
                 const r = b.getBoundingClientRect();
-                return [Math.round(r.left * 10), Math.round(r.top * 10), Math.round(r.width * 10), Math.round(r.height * 10)];
+                return [r.top, r.right, r.height].map(Math.round);
             })""")
-        def walk_same_rects(a, b):
-            return len(a) == len(b) and all(abs(x - y) <= 5 for ra, rb in zip(a, b) for x, y in zip(ra, rb))
         def walk_fit():
             return walk.evaluate("""d => {
-                const keys = [...d.querySelectorAll('.w-ft button')];
-                const rects = keys.map(k => k.getBoundingClientRect());
-                const k = d.querySelector('[data-hook="walk-next"]');
-                return {
-                    noX: d.scrollWidth <= d.clientWidth + 1,
-                    noY: d.scrollHeight <= d.clientHeight + 1,
-                    keysInView: rects.length === 2 && rects.every(r => r.top >= 0 && r.bottom <= window.innerHeight + 1
-                        && r.left >= 0 && r.right <= window.innerWidth + 1),
-                    label: k?.textContent.trim(),
-                    disabled: Boolean(k?.disabled)
-                };
+                const rects = [...d.querySelectorAll('.np-walk-keys button, .np-walk-top button')].filter(k => k.offsetWidth).map(k => k.getBoundingClientRect());
+                const bar = d.querySelector('.np-scale');
+                return d.scrollWidth <= d.clientWidth + 1 && (!bar || bar.scrollWidth <= bar.clientWidth + 1) && rects.length >= 3
+                    && rects.every(r => r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth && r.height >= 44);
             }""")
+        def bed_part(bed, part):
+            row = walk.locator(f'[data-bed-row="east|{bed}"]')
+            if row.get_attribute('aria-expanded') == 'false':
+                tap(row)
+            tap(walk.locator(f'[data-bed="east|{bed}"][data-spot="{part}"]'))
         page.locator('[data-hook="wf-leak-walk"]').click()
-        leak_init_disabled = walk.locator('[data-page^="leaks:"]').is_visible() and next_key.is_disabled() and next_key.inner_text().strip() == 'Choose one'
-        # Finding a leak from Water's card (lrf:leak-walk) marks the risen meter dot and gives one To do.
-        leak_before = walk_btn_rects()
-        walk.locator('[data-leak-answer="found"]').click()
-        leak_still = walk_same_rects(leak_before, walk_btn_rects())
-        page.wait_for_timeout(320)
-        next_key.click()
-        lwhere_dot = walk.locator('[data-page="lwhere"] [data-bed="house-a-3"][data-spot="middle"].w-dot').is_visible()
-        lwhere_disabled = next_key.is_disabled() and next_key.inner_text().strip() == 'Press a spot'
-        lwhere_before = walk_btn_rects()
-        walk.locator('[data-bed="house-a-3"][data-spot="middle"]').click()
-        walk.locator('[data-bed="house-a-2"][data-spot="door"]').click()
-        lwhere_single = (walk.locator('[data-page="lwhere"] .w-grid button[aria-pressed="true"]').count() == 1
-                         and walk.locator('[data-bed="house-a-2"][data-spot="door"]').get_attribute('aria-pressed') == 'true')
-        lwhere_still = walk_same_rects(lwhere_before, walk_btn_rects())
-        page.wait_for_timeout(320)
-        next_key.click()
-        lkind_disabled = walk.locator('[data-page="lkind"]').is_visible() and next_key.is_disabled() and next_key.inner_text().strip() == 'Choose one'
-        lkind_before = walk_btn_rects()
-        walk.locator('[data-kind="fitting"]').click()
-        lkind_still = walk_same_rects(lkind_before, walk_btn_rects())
-        page.wait_for_timeout(320)
-        next_key.click()
-        water_leak_ok = (walk.get_by_role('button', name='Mark fixed', exact=True).is_visible()
-                         and page.evaluate("""() => {
-                             const b = LRFApp.state.plan.lrfNext.waterFeed;
-                             const tasks = LRFWalkLog.tasks(b);
-                             const leak = LRFWalkLog.walks(b)[0]?.leaks?.[tasks[0]?.id];
-                             return tasks.length === 1 && leak?.bedId === 'house-a-2' && leak.spot === 'door' && leak.kind === 'fitting';
-                         }"""))
+        leak_first = walk_at().startswith('leaks:') and key_words() == '- Press a word above'
+        # Finding a leak from Water's card (lrf:leak-walk) marks the meter that rose and gives one To do.
+        before = walk_keys()
+        walk_word('found')
+        leak_still = before == walk_keys()
+        walk_next()
+        where_first = (walk_at() == 'lwhere' and key_words() == '- Press a bed above'
+                       and walk.locator('[data-bed="east|house-a-3"][data-spot="middle"][data-blue]').count() == 1)
+        bed_part('house-a-3', 'middle')
+        bed_part('house-a-2', 'door')
+        where_one = (walk.locator('.np-bed-parts [aria-pressed="true"]').count() == 1
+                     and walk.locator('[data-bed="east|house-a-2"][data-spot="door"]').get_attribute('aria-pressed') == 'true')
+        walk_next()
+        kind_first = walk_at() == 'lkind' and key_words() == '- Press a photo'
+        tap(walk.locator('[data-kind="fitting"]'))
+        walk_next()
+        leak_kept = (walk.get_by_role('button', name='Mark fixed', exact=True).is_visible()
+                     and page.evaluate("""() => {
+                         const b = LRFApp.state.plan.lrfNext.waterFeed;
+                         const tasks = LRFWalkLog.tasks(b);
+                         const leak = LRFWalkLog.walks(b)[0]?.leaks?.[tasks[0]?.id];
+                         return tasks.length === 1 && leak?.bedId === 'house-a-2' && leak.spot === 'door' && leak.kind === 'fitting';
+                     }"""))
         walk_press('Undo')
-        check('Finding a leak from Water uses the round 7 pages with a single-press grid, meter dot, no movement, and creates one To do',
-              leak_init_disabled and leak_still and lwhere_dot and lwhere_disabled and lwhere_single and lwhere_still
-              and lkind_disabled and lkind_still and water_leak_ok and not errors,
-              {'init': leak_init_disabled, 'still': [leak_still, lwhere_still, lkind_still],
-               'dot': lwhere_dot, 'single': lwhere_single, 'water_leak_ok': water_leak_ok, 'errors': errors})
+        check('Finding a leak from Water marks the meter that rose, keeps one place, and creates one To do',
+              leak_first and leak_still and where_first and where_one and kind_first and leak_kept and not errors,
+              [leak_first, leak_still, where_first, where_one, kind_first, leak_kept, errors])
         page.locator('[data-hook="wf-leak-walk"]').click()
-        walk.locator('[data-leak-answer="none"]').click()
-        page.wait_for_timeout(320)
-        next_key.click()
-        walk_press('Done')
+        walk_word('none')
+        walk_next()
+        walk_press('Close')
         check('A clear walk reading keeps the suspected leak on the map',
               marker.count() == 1 and page.evaluate("""() => {
                   const b = LRFApp.state.plan.lrfNext.waterFeed;
@@ -1111,40 +1119,8 @@ try:
         page.locator('[data-hook="wf-leak-dismiss"]').click()
         check('A dismissal takes the suspected leak off the map and stays in the record',
               marker.count() == 0 and page.evaluate('LRFAdviceLog.leakAnswers(LRFApp.state.plan.lrfNext.waterFeed).length') == 1)
-        page.emulate_media(reduced_motion='no-preference')
-        # #876 / #1180 With no suspicion, find a leak from Anything new and attach
+        # #876 / #1180 With no suspicion, find a leak on "Anything new?" and attach
         # the grower's own picture. The task and the leak share its reference.
-        page.set_viewport_size({'width': 360, 'height': 640})
-        page.locator('[data-hook="wf-walk"]').click()
-        stop = walk.locator('[data-garden="g-house-a"]')
-        stop.get_by_role('button', name=re.compile('^Anything')).click()
-        walk_press('Leak')
-        walk.locator('[data-bed="house-a-2"][data-spot=middle]').click()
-        fit_lwhere_360 = walk_fit()
-        page.wait_for_timeout(320)
-        next_key.click()
-        walk.locator('[data-kind=tape]').click()
-        walk.locator('input[type=file]').set_input_files(Path(sys.argv[1]) / 'pictures/r23-leak-tape.webp')
-        walk.locator('[data-hook="walk-photo"][aria-pressed="true"]').wait_for()
-        fit_lkind_360 = walk_fit()
-        page.wait_for_timeout(320)
-        next_key.click()
-        walk_press('Done')
-        page.set_viewport_size({'width': 390, 'height': 844})
-        check('The bed, spot, kind and photo go on the walk with a single repair task and fit at 360x640',
-              fit_lwhere_360['noX'] and fit_lwhere_360['noY'] and fit_lwhere_360['keysInView']
-              and fit_lkind_360['noX'] and fit_lkind_360['noY'] and fit_lkind_360['keysInView']
-              and page.evaluate("""() => {
-                  const b = LRFApp.state.plan.lrfNext.waterFeed;
-                  const [task] = LRFWalkLog.tasks(b);
-                  const leak = LRFWalkLog.walks(b)[0].leaks[task?.id];
-                  return leak?.bedId === 'house-a-2' && leak.spot === 'middle' && leak.kind === 'tape'
-                      && leak.photo === task.photo && !!LRFThumbs.get(task.photo);
-              }"""), {'lwhere': fit_lwhere_360, 'lkind': fit_lkind_360})
-        check('A confirmed leak stays still and cannot be dismissed as a false alarm',
-              marker.evaluate("""b => getComputedStyle(b,'::before').animationName === 'none'
-                  && parseFloat(getComputedStyle(b).borderTopLeftRadius) < b.offsetWidth / 2""")
-              and not page.locator('[data-hook="wf-leak-dismiss"]').count() and not errors, errors)
         def water_state(day_str):
             return page.evaluate("""day => {
                 const eng = LRFApp.state.engine;
@@ -1157,26 +1133,58 @@ try:
             }""", day_str)
         page.set_viewport_size({'width': 360, 'height': 640})
         page.locator('[data-hook="wf-walk"]').click()
-        stop.get_by_role('button', name=re.compile('^How do they hold up')).click()
-        mid_init_disabled = walk.locator('[data-page="mid:tomato"]').is_visible() and next_key.is_disabled() and next_key.inner_text().strip() == 'Choose one'
-        mid_before = walk_btn_rects()
-        walk.locator('[data-answer=limp]').click()
-        mid_still = walk_same_rects(mid_before, walk_btn_rects())
-        fit_mid_360 = walk_fit()
-        walk.locator('[data-hook="walk-roots-todo"]').click()
-        mid_after_todo_still = walk_same_rects(mid_before, walk_btn_rects())
+        tap(house.locator('[data-hook="walk-house"]'))
+        walk_on('new')
+        walk_press('Leak')
+        bed_part('house-a-2', 'middle')
+        fits = {'where': walk_fit()}
+        walk_next()
+        tap(walk.locator('[data-kind=tape]'))
+        walk.locator('input[type=file]').set_input_files(Path(sys.argv[1]) / 'pictures/r23-leak-tape.webp')
+        walk.locator('[data-hook="walk-photo"][aria-pressed="true"]').wait_for()
+        fits['kind'] = walk_fit()
+        walk_next()
+        walk.locator('[data-page="new"]').wait_for()
+        walk_press('Close')
+        page.set_viewport_size({'width': 390, 'height': 844})
+        check('The bed, spot, kind and photo go on the walk with a single repair task and fit at 360x640',
+              fits['where'] and fits['kind']
+              and page.evaluate("""() => {
+                  const b = LRFApp.state.plan.lrfNext.waterFeed;
+                  const [task, ...more] = LRFWalkLog.tasks(b).filter(t => t.photo);
+                  const leak = LRFWalkLog.walks(b)[0].leaks[task?.id];
+                  return !more.length && leak?.bedId === 'house-a-2' && leak.spot === 'middle' && leak.kind === 'tape'
+                      && leak.photo === task.photo && !!LRFThumbs.get(task.photo);
+              }"""), fits)
+        page.emulate_media(reduced_motion='no-preference')
+        check('A confirmed leak stays still and cannot be dismissed as a false alarm',
+              marker.evaluate("""b => getComputedStyle(b,'::before').animationName === 'none'
+                  && parseFloat(getComputedStyle(b).borderTopLeftRadius) < b.offsetWidth / 2""")
+              and not page.locator('[data-hook="wf-leak-dismiss"]').count() and not errors, errors)
+        page.emulate_media(reduced_motion='reduce')
+        # The open leak on the crop's own valve is a reason to ask how it held up.
+        page.set_viewport_size({'width': 360, 'height': 640})
+        page.locator('[data-hook="wf-walk"]').click()
+        tap(house.locator('[data-hook="walk-house"]'))
+        walk_on('mid:tomato')
+        mid_first = key_words() == '- Press a word above'
+        before = walk_keys()
+        walk_word('limp')
+        mid_still = before == walk_keys()
+        fits['mid'] = walk_fit()
+        tap(walk.locator('[data-hook="walk-roots-todo"]'))
+        roots_said = walk.locator('[data-hook="walk-roots-todo"]').inner_text() == 'On To do' and walk_at() == 'mid:tomato'
+        walk_press('Close')
+        page.set_viewport_size({'width': 390, 'height': 844})
         state_may13 = water_state('2027-05-13')
         check('Three wet evenings on bed 3 count as a reading without skipping a run on the leaking valve',
-              mid_init_disabled and mid_still and mid_after_todo_still
-              and fit_mid_360['noX'] and fit_mid_360['noY'] and fit_mid_360['keysInView']
+              mid_first and mid_still and roots_said and fits['mid']
               and state_may13['status'] == 'as-approved' and state_may13['call'] is None
               and state_may13['reading'] and state_may13['reading']['roots'] is True
               and state_may13['reading']['reading'] == 'less',
-              {'init': mid_init_disabled, 'still': [mid_still, mid_after_todo_still], 'fit': fit_mid_360, 'state': state_may13})
-        page.wait_for_timeout(320)
-        next_key.click()
+              [mid_first, mid_still, roots_said, fits, state_may13])
         check('A limp crop over wet ground gives the grower a separate root check on that bed',
-              walk.evaluate('d => d.scrollWidth <= d.clientWidth + 1') and page.evaluate("""() => {
+              page.evaluate("""() => {
                   const b = LRFApp.state.plan.lrfNext.waterFeed;
                   const answer = LRFWalkLog.walks(b)[0].turgor.tomato;
                   const tasks = LRFWalkLog.tasks(b);
@@ -1185,8 +1193,6 @@ try:
                       && tasks.find(t => t.photo)?.bedId === 'house-a-2'
                       && tasks.find(t => !t.photo)?.bedId === 'house-a-3';
               }"""))
-        walk_press('Done')
-        page.set_viewport_size({'width': 390, 'height': 844})
         def open_repair():
             return marker.is_visible() and page.evaluate("""() => {
                 const b = LRFApp.state.plan.lrfNext.waterFeed;
@@ -1199,12 +1205,12 @@ try:
         page.locator('[data-hook="wf-leak-corner"]').get_by_role('button', name=re.compile('To do')).click()
         repair = walk.get_by_role('button', name='Mark fixed', exact=True)
         check('Opening the map repair shows the photo and leaves the split open',
-              repair.is_visible() and walk.get_by_role('img').is_visible() and open_repair(), walk.inner_text())
-        walk_press('Done')
+              repair.is_visible() and walk.get_by_role('img', name='Photo from the walk').is_visible() and open_repair(), walk.inner_text())
+        walk_press('Close')
         page.locator('[data-hook="wf-check-leak"]').click()
         check('Opening the same repair from Water still waits for the grower',
               repair.is_visible() and open_repair(), walk.inner_text())
-        repair.click()
+        tap(repair)
         check('Mark fixed closes only the repair and leaves the root inspection open',
               not marker.count() and page.evaluate("""() => {
                   const b = LRFApp.state.plan.lrfNext.waterFeed;
@@ -1216,25 +1222,26 @@ try:
         check('Undo of the repair restores the leak card', open_repair() and not errors, errors)
         # The inspection is still owed tomorrow even if no midday check is due.
         page.locator('[data-hook="wf-leak-walk"]').click()
-        repair.click()
-        walk_press('Done')
+        tap(repair)
+        walk_press('Close')
         tomorrow = '2027-05-14'
         page.clock.set_fixed_time(tomorrow + 'T14:00:00Z')
         page.locator('[data-hook="wf-walk"]').click()
+        tap(house.locator('[data-hook="walk-house"]'))
+        walk_on('new')
         job = page.evaluate('LRFWalkLog.tasks(LRFApp.state.plan.lrfNext.waterFeed).find(t => !t.done)')
-        inspection = stop.locator('[data-task="' + job['id'] + '"]')
-        check('The next walk still lists the inspection at the house without a new midday question',
-              inspection.is_visible() and job['text'] in inspection.inner_text()
-              and not stop.get_by_role('button', name=re.compile('^How do they hold up')).count())
-        inspection.get_by_role('button').click()
+        inspection = walk.locator('[data-task="' + job['id'] + '"]')
+        check('The next walk still lists the inspection in the house',
+              inspection.is_visible() and job['text'] in inspection.inner_text())
+        tap(inspection.get_by_role('button'))
         recorded = page.evaluate('id => LRFApp.state.plan.lrfNext.waterFeed.tasks[id].tick.on', job['id'])
         check('Finishing the inspection records its own day and takes it off the walk',
               recorded == tomorrow and inspection.count() == 0)
-        walk_press('Undo')
-        page.locator('[data-hook="wf-walk"]').click()
+        walk_press('Close')
+        page.evaluate('LRFApp.undo()')
         check('One Undo restores the inspection without reopening the leak',
-              inspection.is_visible() and not marker.count() and not errors, errors)
-        walk_press('Done')
+              page.evaluate('id => !LRFWalkLog.tasks(LRFApp.state.plan.lrfNext.waterFeed).find(t => t.id === id).done', job['id'])
+              and not marker.count() and not errors, errors)
         # A hot day prompts another check after repair, even with a dry meter.
         def dry_check(day):
             page.clock.set_fixed_time(day + 'T14:00:00Z')
@@ -1246,249 +1253,140 @@ try:
                 const dry = { ...b.soil.wet, id: day, at: day + 'T13:00:00Z', pctUsable: 10 };
                 LRFApp.saveWaterFeed({ ...b, soil: { ...b.soil, [day]: dry } }, 'Read the dry meter');
             }""", day)
+        def midday(answer):
+            # Carries on from the last page passed, and once the house is walked it opens at the first page again.
+            page.locator('[data-hook="wf-walk"]').click()
+            tap(house.locator('[data-hook="walk-house"]'))
+            walk_on('mid:tomato')
+            walk_word(answer)
+            walk_next()
         dry_check(tomorrow)
         for answer in ('firm', 'flagged', 'limp'):
-            page.locator('[data-hook="wf-walk"]').click()
-            stop.get_by_role('button', name=re.compile('^How do they hold up.*Full size')).click()
-            walk.locator(f'[data-answer={answer}]').click()
-            page.wait_for_timeout(320)
-            next_key.click()
+            midday(answer)
+            walk_on()   # to the end of the house, so the next answer changes this one
             st = water_state(tomorrow)
             check(f'A {answer} answer does not change a run while the repaired valve is held',
                   st['status'] == 'as-approved' and st['call'] is None, st)
-            walk.locator('[data-hook="walk-close"]').click()
+            walk_press('Close')
         dry_check('2027-05-17')
-        page.locator('[data-hook="wf-walk"]').click()
-        stop.get_by_role('button', name=re.compile('^How do they hold up.*Full size')).click()
-        walk.locator('[data-answer=limp]').click()
-        page.wait_for_timeout(320)
-        next_key.click()
+        midday('limp')
         # Multiple crops with a midday question get one page each: Cherry follows Full size.
-        second_crop_page = walk.locator('[data-page="mid:cherry"]').is_visible()
+        second_crop_page = walk_at() == 'mid:cherry'
         st_free = water_state('2027-05-17')
         check('Once the valve is free, limp plants and dry soil call for water today, and a second crop gets its own midday page',
               second_crop_page
               and st_free['call'] and st_free['call']['action'] == 'Water today'
               and st_free['reading'] and st_free['reading']['meter']['band'] == 'Too dry'
               and not errors, [second_crop_page, st_free, errors])
-        walk.locator('[data-hook="walk-close"]').click()
-        # #1179: House A plant walk (one question a page: Lush, two signs, three stems,
-        # cherry balanced) at 360x640, close and reopen with answers kept, no movement after press, and one Undo a page.
+        walk_press('Close')
+        # #1179, #1185: a whole house at 360x640: Lush, two signs, three stems, cherry balanced. It is stopped after the plants, carried on
+        # at the next question after the app was closed, and each page's answer is one Undo.
         page.set_viewport_size({'width': 360, 'height': 640})
         page.clock.set_fixed_time('2027-06-28T13:00:00Z')
         page.evaluate("""() => {
             LRFClimateView.walkDays = () => null;
             LRFApp.saveWaterFeed({}, 'Clear walk for plant reading check');
         }""")
-        page.locator('[data-hook="wf-walk"]').click()
-        plants_btn = stop.locator('[data-hook="walk-plants"]')
-        first_row_ok = (plants_btn.is_visible()
-                        and 'How do the plants look?' in plants_btn.inner_text()
-                        and 'Full size, cherry' in plants_btn.inner_text())
-        def btn_rects():
-            return walk.evaluate("""d => [...d.querySelectorAll('.w-pg button')].map(b => {
-                const r = b.getBoundingClientRect();
-                return [Math.round(r.left * 10), Math.round(r.top * 10), Math.round(r.width * 10), Math.round(r.height * 10)];
-            })""")
-        def same_rects(a, b):
-            return len(a) == len(b) and all(abs(x - y) <= 5 for ra, rb in zip(a, b) for x, y in zip(ra, rb))
-        def fit_360_check():
-            return walk.evaluate("""d => {
-                const keys = [...d.querySelectorAll('.w-ft button')];
-                const rects = keys.map(k => k.getBoundingClientRect());
-                const k = d.querySelector('[data-hook="walk-next"]');
-                return {
-                    noX: d.scrollWidth <= d.clientWidth + 1,
-                    noY: d.scrollHeight <= d.clientHeight + 1,
-                    keysInView: rects.length === 2 && rects.every(r => r.top >= 0 && r.bottom <= window.innerHeight + 1
-                        && r.left >= 0 && r.right <= window.innerWidth + 1),
-                    label: k?.textContent.trim(),
-                    disabled: Boolean(k?.disabled)
-                };
+        def turn_to(mm):
+            wheel = walk.locator('.np-wheel')
+            wheel.focus()
+            for _ in range(12):
+                now = int(wheel.get_attribute('aria-valuenow'))
+                if now == mm:
+                    break
+                page.keyboard.press('ArrowRight' if now < mm else 'ArrowLeft')
+        def stem_kept():
+            return page.evaluate("""() => {
+                const eng = LRFApp.state.engine, p = LRFApp.state.plan.lrfNext.waterFeed.walks?.['g-house-a|2027-06-28']?.plants || {};
+                const full = LRFCore.units(eng, 'g-house-a', '2027-06-28').climate.occupants.filter(o => LRFCore.moveCropOf(eng, o) === 'tomato');
+                const rows = full.map(o => p[o.plantingId + '|2']).filter(Boolean);
+                return rows.length === 1 ? rows[0].headMm : rows.length ? rows : null;
             }""")
-        plants_btn.click()
-        next_key = walk.locator('[data-hook="walk-next"]')
-        # 0.3 s guard: an immediate press right after page render is ignored.
-        next_key.click()
-        guard_ok = walk.locator('[data-page="look:tomato"]').is_visible()
-        untouched_ok = (next_key.inner_text().strip() == 'Looks balanced'
-                        and walk.locator('input[type="range"]').count() == 0
-                        and walk.locator('[data-word]').count() == 5)
-        look_before = btn_rects()
-        walk.locator('[data-word="1"]').click()
-        look_still = same_rects(look_before, btn_rects())
-        fit_look = fit_360_check()
-        page.wait_for_timeout(320)
-        next_key.click()
-        signs_open = walk.locator('[data-page="signs:tomato"]').is_visible() and next_key.inner_text().strip() == 'None of these'
-        signs_before = btn_rects()
-        walk.locator('[data-sign="curl"]').click()
-        walk.locator('[data-sign="pale"]').click()
-        signs_still = same_rects(signs_before, btn_rects())
-        fit_signs = fit_360_check()
-        page.wait_for_timeout(320)
-        next_key.click()
-        stem0_open = (walk.locator('[data-page="stem:0"]').is_visible()
-                      and next_key.inner_text().strip() == 'Skip the stems'
-                      and not next_key.is_disabled())
-        stem_before = btn_rects()
-        walk.locator('[data-mm="12"]').click()
-        stem_still = same_rects(stem_before, btn_rects())
-        # Second press on the chosen size clears it and restores Skip the stems.
-        walk.locator('[data-mm="12"]').click()
-        stem0_cleared = (walk.locator('[data-mm="12"]').get_attribute('aria-pressed') == 'false'
-                         and next_key.inner_text().strip() == 'Skip the stems'
-                         and not next_key.is_disabled())
-        walk.locator('[data-mm="12"]').click()
-        fit_stem = fit_360_check()
-        page.wait_for_timeout(320)
-        next_key.click()
-        stem1_skip = (walk.locator('[data-page="stem:1"]').is_visible()
-                      and not next_key.is_disabled()
-                      and next_key.inner_text().strip() == 'Skip the stems')
-        walk.locator('[data-mm="13"]').click()
-        page.wait_for_timeout(320)
-        next_key.click()
-        stem2_skip = (walk.locator('[data-page="stem:2"]').is_visible()
-                      and not next_key.is_disabled()
-                      and next_key.inner_text().strip() == 'Skip the stems')
-        walk.locator('[data-mm="15"]').click()
-        page.wait_for_timeout(320)
-        next_key.click()
-        cherry_untouched = (walk.locator('[data-crop="cherry"]').is_visible()
-                            and next_key.inner_text().strip() == 'Looks balanced')
-        page.wait_for_timeout(320)
-        next_key.click()
-        plant_saved = page.evaluate("""() => {
-            const eng = LRFApp.state.engine;
-            const b = LRFApp.state.plan.lrfNext.waterFeed;
-            const w = b.walks?.['g-house-a|2027-06-28'];
-            const p = w?.plants || {};
-            const occs = LRFCore.units(eng, 'g-house-a', '2027-06-28').climate.occupants;
-            const full = occs.filter(o => LRFCore.moveCropOf(eng, o) === 'tomato');
-            const cherry = occs.filter(o => LRFCore.moveCropOf(eng, o) === 'cherry');
-            const fullP1 = full.every(o => {
-                const r = p[o.plantingId + '|1'];
-                return r && r.plant === 1 && r.headScale === 1
-                    && Array.isArray(r.signs) && r.signs.length === 2
-                    && r.signs.includes('curl') && r.signs.includes('pale');
-            });
-            const stems = full.map(o => p[o.plantingId + '|2']).filter(Boolean);
-            const stemOk = stems.length === 1 && stems[0].plant === 2
-                && stems[0].headMm === 13 && stems[0].headScale === undefined;
-            const cherryOk = cherry.length > 0 && cherry.every(o => {
-                const r = p[o.plantingId + '|1'];
-                return r && r.plant === 1 && r.headScale === 0 && !r.signs && !p[o.plantingId + '|2'];
-            });
-            const fw = LRFFarmWeek.farmWeek(eng, '2027-06-28').weeks['g-house-a'];
-            return { fullCount: full.length, fullP1, stemOk, stemPlanting: stems[0]?.plantingId,
-                cherryOk, moveKind: fw?.move?.kind, moveFirst: fw?.move?.first?.label };
-        }""")
-        row_after_text = stop.locator('[data-hook="walk-plants"]').inner_text()
-        # Close and open again: look and signs stay selected; stem shows Saved middle: 13 mm without prefilling 3 plants.
-        walk_press('Done')
+        def plants_kept():
+            return page.evaluate("""() => {
+                const eng = LRFApp.state.engine, p = LRFApp.state.plan.lrfNext.waterFeed.walks?.['g-house-a|2027-06-28']?.plants || {};
+                const occs = LRFCore.units(eng, 'g-house-a', '2027-06-28').climate.occupants;
+                const of = key => occs.filter(o => LRFCore.moveCropOf(eng, o) === key).map(o => p[o.plantingId + '|1']);
+                const one = rows => JSON.stringify([...new Set(rows.map(r => r ? [r.plant, r.headScale, [...(r.signs || [])].sort()].join() : 'none'))]);
+                return [one(of('tomato')), one(of('cherry'))];
+            }""")
         page.locator('[data-hook="wf-walk"]').click()
-        reopen_row_text = stop.locator('[data-hook="walk-plants"]').inner_text()
-        stop.locator('[data-hook="walk-plants"]').click()
-        reopen_look_ok = (walk.locator('[data-word="1"]').get_attribute('aria-pressed') == 'true'
-                          and next_key.inner_text().strip() == 'Next')
-        page.wait_for_timeout(320)
+        start_ok = house.locator('[data-hook="walk-house"]').inner_text() == 'Walk House A'
+        tap(house.locator('[data-hook="walk-house"]'))
+        # 0.3 s guard: an immediate press right after a page comes is ignored.
         next_key.click()
-        reopen_signs_ok = (walk.locator('[data-sign="curl"]').get_attribute('aria-pressed') == 'true'
-                           and walk.locator('[data-sign="pale"]').get_attribute('aria-pressed') == 'true'
-                           and next_key.inner_text().strip() == 'Next')
-        page.wait_for_timeout(320)
-        next_key.click()
-        reopen_stem_ok = (walk.locator('[data-mm][aria-pressed="true"]').count() == 0
-                          and 'Saved middle: 13 mm' in walk.locator('.w-cap').inner_text()
-                          and next_key.inner_text().strip() == 'Keep 13 mm'
-                          and not next_key.is_disabled())
-        # Starting a re-measure then skipping on plant 2 drops unsaved size, keeps 13 mm, and moves to cherry.
-        walk.locator('[data-mm="11"]').click()
-        page.wait_for_timeout(320)
-        next_key.click()
-        page.wait_for_timeout(320)
-        next_key.click()
-        skip_p2_ok = (walk.locator('[data-crop="cherry"]').is_visible()
-                      and page.evaluate("""pid => LRFApp.state.plan.lrfNext.waterFeed.walks?.['g-house-a|2027-06-28']?.plants?.[pid + '|2']?.headMm""", plant_saved['stemPlanting']) == 13)
-        # Back from cherry returns to plant 1 of 3; fresh 3-plant re-measure (12, 10, 15) saves the true middle 12 mm.
-        page.wait_for_timeout(320)
-        walk.locator('[data-hook="walk-back"]').click()
-        back_to_stem0 = walk.locator('[data-page="stem:0"]').is_visible()
-        walk.locator('[data-mm="12"]').click()
-        page.wait_for_timeout(320)
-        next_key.click()
-        walk.locator('[data-mm="10"]').click()
-        page.wait_for_timeout(320)
-        next_key.click()
-        walk.locator('[data-mm="15"]').click()
-        page.wait_for_timeout(320)
-        next_key.click()
-        remeasure_mm = page.evaluate("""pid => LRFApp.state.plan.lrfNext.waterFeed.walks?.['g-house-a|2027-06-28']?.plants?.[pid + '|2']?.headMm""", plant_saved['stemPlanting'])
-        walk.locator('[data-hook="walk-close"]').click()
-        # One Undo reverts the re-measure to 13 mm; next Undo takes back Cherry; next Undo takes back all 3 stems as one save.
-        after_undo = page.evaluate("""() => {
-            LRFApp.undo();
-            const eng = LRFApp.state.engine;
-            const occs = LRFCore.units(eng, 'g-house-a', '2027-06-28').climate.occupants;
-            const full = occs.filter(o => LRFCore.moveCropOf(eng, o) === 'tomato');
-            const cherry = occs.filter(o => LRFCore.moveCropOf(eng, o) === 'cherry');
-            const p0 = LRFApp.state.plan.lrfNext.waterFeed.walks?.['g-house-a|2027-06-28']?.plants || {};
-            const step0 = {
-                remeasureReverted: full.some(o => p0[o.plantingId + '|2']?.headMm === 13)
-            };
-            LRFApp.undo();
-            const p1 = LRFApp.state.plan.lrfNext.waterFeed.walks?.['g-house-a|2027-06-28']?.plants || {};
-            const step1 = {
-                cherryGone: cherry.every(o => !p1[o.plantingId + '|1']),
-                fullKept: full.every(o => p1[o.plantingId + '|1']?.headScale === 1),
-                stemKept: full.some(o => p1[o.plantingId + '|2']?.headMm === 13)
-            };
-            LRFApp.undo();
-            const p2 = LRFApp.state.plan.lrfNext.waterFeed.walks?.['g-house-a|2027-06-28']?.plants || {};
-            const step2 = {
-                stemGone: full.every(o => !p2[o.plantingId + '|2']),
-                signsKept: full.every(o => p2[o.plantingId + '|1']?.signs?.length === 2)
-            };
-            return { ...step0, ...step1, ...step2 };
-        }""")
-        # Skipping on plant 2 with no saved stem drops unsaved plant 1 size, saves nothing, and reaches cherry.
+        guard_ok = walk_at() == 'look:tomato' and key_words() == 'Looks balanced'
+        before, still, fit = walk_keys(), [], []
+        walk_word(1)
+        still.append(before == walk_keys())
+        fit.append(walk_fit())
+        walk_next()
+        signs_ok = walk_at() == 'signs:tomato' and key_words() == 'None of these'
+        before = walk_keys()
+        walk_word('curl')
+        walk_word('pale')
+        still.append(before == walk_keys())
+        fit.append(walk_fit())
+        walk_next()
+        stem_skip = walk_at() == 'stem:tomato' and key_words() == 'Skip the stems'
+        fit.append(walk_fit())
+        turn_to(12)
+        turn_to(11)
+        stem_words = [key_words()]
+        # Closed with one plant measured: that size is dropped, and the app opens the walk again at the stems with the answers kept.
+        walk_press('Close')
         page.locator('[data-hook="wf-walk"]').click()
-        stop.locator('[data-hook="walk-plants"]').click()
-        page.wait_for_timeout(320)
-        next_key.click()
-        page.wait_for_timeout(320)
-        next_key.click()
-        walk.locator('[data-mm="11"]').click()
-        page.wait_for_timeout(320)
-        next_key.click()
-        page.wait_for_timeout(320)
-        next_key.click()
-        skip_fresh_ok = (walk.locator('[data-crop="cherry"]').is_visible()
-                         and page.evaluate("""pid => !LRFApp.state.plan.lrfNext.waterFeed.walks?.['g-house-a|2027-06-28']?.plants?.[pid + '|2']""", plant_saved['stemPlanting']))
-        walk.locator('[data-hook="walk-close"]').click()
+        carry_ok = (house.locator('[data-hook="walk-house"]').inner_text() == 'Carry on' and 'You stopped at stems.' in house.inner_text()
+                    and stem_kept() is None and plants_kept()[0] == '["1,1,curl,pale"]')
+        tap(house.locator('[data-hook="walk-house"]'))
+        carry_ok = carry_ok and walk_at() == 'stem:tomato'
+        for mm in (12, 13, 15):
+            turn_to(mm)
+            walk_next()
+            next_key.click()   # a double press answers for one plant only
+            stem_words.append(key_words())
+        stem_ok = stem_skip and stem_words == ['Next plant', 'Next plant', 'Done', 'Next'] and '13' in walk.locator('.np-wheel').get_attribute('aria-valuetext')
+        walk_next()
+        cherry_ok = walk_at() == 'look:cherry' and key_words() == 'Looks balanced' and stem_kept() == 13
+        walk_next()
+        plants_ok = plants_kept() == ['["1,1,curl,pale"]', '["1,0,"]'] and page.evaluate("""() => {
+            const move = LRFFarmWeek.farmWeek(LRFApp.state.engine, '2027-06-28').weeks['g-house-a']?.move;
+            return move?.kind === 'move' && move.first?.label === 'Warmer days';
+        }""")
+        # The rest of the house, then the first page again with every answer as it was given.
+        walk_on()
+        walked_ok = 'Walked today.' in house.inner_text() and house.locator('[data-hook="walk-house"]').inner_text() == 'Change an answer'
+        tap(house.locator('[data-hook="walk-house"]'))
+        again = [walk_at() == 'look:tomato', walk.locator('[data-word="1"]').get_attribute('aria-pressed') == 'true', key_words() == 'Next']
+        walk_next()
+        again += [walk.locator('[data-word="curl"]').get_attribute('aria-pressed') == 'true', key_words() == 'Next']
+        walk_next()
+        again += [key_words() == 'Keep 13 mm']
+        walk_next()
+        again += [walk_at() == 'look:cherry', stem_kept() == 13]
+        # Back at the stems, three new sizes save their own middle. A caliper reading that is no size on the wheel can be typed.
+        tap(walk.locator('[data-hook="walk-back"]'))
+        for mm in (12, 10):
+            turn_to(mm)
+            walk_next()
+        walk_press('Type it')
+        walk.locator('.np-walk-field input').fill('11.4')
+        walk_next()
+        walk_next()
+        walk_next()
+        again += [stem_kept() == 11.4]
+        walk_press('Close')
+        undone = []
+        for _ in range(4):
+            page.evaluate('LRFApp.undo()')
+            undone.append([stem_kept(), *plants_kept()])
         page.set_viewport_size({'width': 390, 'height': 844})
-        check('House A plant walk runs one question a page at 360x640 with no movement after a press, keeps answers across reopen, skips or re-measures stems cleanly, and undoes one page at a time',
-              first_row_ok and guard_ok and untouched_ok and look_still and signs_open and signs_still
-              and stem0_open and stem_still and stem0_cleared and stem1_skip and stem2_skip
-              and all(f['noX'] and f['noY'] and f['keysInView'] and not f['disabled'] and f['label'] == 'Next'
-                      for f in (fit_look, fit_signs, fit_stem))
-              and cherry_untouched and plant_saved['fullCount'] > 0 and plant_saved['fullP1']
-              and plant_saved['stemOk'] and plant_saved['cherryOk']
-              and plant_saved['moveKind'] == 'move' and plant_saved['moveFirst'] == 'Warmer days'
-              and all(w in row_after_text and w in reopen_row_text for w in ('Lush', 'Balanced', '13 mm'))
-              and reopen_look_ok and reopen_signs_ok and reopen_stem_ok
-              and skip_p2_ok and back_to_stem0 and remeasure_mm == 12 and skip_fresh_ok
-              and after_undo['remeasureReverted'] and after_undo['cherryGone']
-              and after_undo['fullKept'] and after_undo['stemKept']
-              and after_undo['stemGone'] and after_undo['signsKept']
-              and not errors,
-              {'first_row_ok': first_row_ok, 'guard_ok': guard_ok, 'untouched_ok': untouched_ok,
-               'still': [look_still, signs_still, stem_still], 'fits': [fit_look, fit_signs, fit_stem],
-               'signs_open': signs_open, 'stem_flags': [stem0_open, stem0_cleared, stem1_skip, stem2_skip],
-               'cherry_untouched': cherry_untouched, 'plant_saved': plant_saved,
-               'reopen': [reopen_look_ok, reopen_signs_ok, reopen_stem_ok, skip_p2_ok, back_to_stem0, remeasure_mm, skip_fresh_ok],
-               'row_after': row_after_text, 'after_undo': after_undo, 'errors': errors})
+        lush, balanced = '["1,1,curl,pale"]', '["1,0,"]'
+        check('House A is walked one question a page at 360x640: nothing moves under a press, stopping keeps the answers and Carry on opens the next question, '
+              'the middle of three stems is kept, and one Undo takes back one page',
+              start_ok and guard_ok and all(still) and all(fit) and signs_ok and carry_ok and stem_ok and cherry_ok and plants_ok and walked_ok and all(again)
+              and undone[0] == [13, lush, balanced] and undone[-1] == [None, lush, '["none"]'] and not errors,
+              [start_ok, guard_ok, still, fit, signs_ok, carry_ok, stem_ok, stem_words, cherry_ok, plants_ok, walked_ok, again, undone, errors])
         page.evaluate("""() => {
             const at = (day, hour) => new Date(Date.UTC(2027, 4, day, hour)).toISOString();
             const gardenId = 'g-house-a';

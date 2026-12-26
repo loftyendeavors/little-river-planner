@@ -92,8 +92,125 @@
         r.note ? h('small', { 'data-bad': !!r.bad }, r.note) : null, r.figure ? h('span', r.figure) : null)));
   }
 
+  /**
+   * One question's answers in one bar, the chosen word under a white pill. words: [[value, word], …]. choose(value) on a press or when a drag
+   * lets go; slide(place), 0 to the last, while the finger is still down. tint: 'growth', 'heat', 'leak' or none. Nothing chosen: no pill.
+   * many: each word is on or off by itself. The element's own set(value) moves the pill, and set(list) marks the words where there are many.
+   */
+  function scale(name, words, { chosen = null, choose, slide, tint, many } = {}) {
+    const pill = many ? null : h('i', { 'aria-hidden': 'true' });
+    let at = chosen, from = null, moved = false;
+    const keys = words.map(([value, word]) => h('button', { type: 'button', dataset: { word: String(value) }, onclick: () => {
+      if (!moved) choose(value);
+      moved = false;
+    } }, word));
+    const el = h('div.np-scale', { role: 'group', 'aria-label': name, 'data-tint': tint, 'data-many': !!many }, pill, keys);
+    const middle = i => keys[i].offsetLeft + keys[i].offsetWidth / 2;
+    const put = (left, width) => Object.assign(pill.style, { transform: `translateX(${left}px)`, width: width + 'px' });
+    function lay() {
+      const key = pill && keys[words.findIndex(([value]) => value === at)];
+      if (!pill) return;
+      pill.hidden = !key;
+      if (key) put(key.offsetLeft, key.offsetWidth);
+    }
+    el.set = value => {
+      at = value;
+      const on = v => (many ? value.includes(v) : v === value);
+      words.forEach(([v], i) => keys[i].setAttribute('aria-pressed', String(on(v))));
+      lay();
+    };
+    /** Where along the words a finger stands: 0 on the first, 1 on the second, and between them between. */
+    function place(x) {
+      let i = 0;
+      while (i < keys.length - 2 && x > middle(i + 1)) i++;
+      return Math.max(0, Math.min(keys.length - 1, i + (x - middle(i)) / (middle(i + 1) - middle(i))));
+    }
+    if (!many && words.length > 1) {
+      el.addEventListener('pointerdown', e => {
+        if (e.button) return;
+        from = e.clientX;
+        moved = false;
+      });
+      el.addEventListener('pointermove', e => {
+        if (from == null || (!moved && Math.abs(e.clientX - from) < 12)) return;
+        if (!moved) {
+          moved = true;
+          el.setPointerCapture(e.pointerId);
+          el.dataset.held = '';
+          pill.hidden = false;
+        }
+        const u = place(e.clientX - el.getBoundingClientRect().left), i = Math.min(keys.length - 2, Math.floor(u)), mix = u - i;
+        const mid = middle(i) + (middle(i + 1) - middle(i)) * mix, width = keys[i].offsetWidth + (keys[i + 1].offsetWidth - keys[i].offsetWidth) * mix;
+        put(mid - width / 2, width);
+        if (slide) slide(u);
+      });
+      const drop = e => {
+        if (from == null) return;
+        from = null;
+        delete el.dataset.held;
+        if (!moved) return;
+        if (e.type === 'pointerup') choose(words[Math.round(place(e.clientX - el.getBoundingClientRect().left))][0]);
+        else {
+          el.set(at);
+          const back = words.findIndex(([value]) => value === at);
+          if (slide && back >= 0) slide(back);
+        }
+        // The click that ends a drag is not a second answer.
+        setTimeout(() => {
+          moved = false;
+        });
+      };
+      el.addEventListener('pointerup', drop);
+      el.addEventListener('pointercancel', drop);
+    }
+    if (pill && root.ResizeObserver) new ResizeObserver(lay).observe(el);
+    el.set(many ? chosen || [] : chosen);
+    return el;
+  }
+  /** A photo to press, its words on a white label in its corner. src: a picture's address; at: where it is held when it is cut. */
+  function photo(words, src, press, { on, at } = {}) {
+    return h('button.np-photo', { type: 'button', 'aria-pressed': on == null ? null : String(!!on), onclick: press }, h('img', { src, alt: '', style: at ? { objectPosition: at } : null }), h('b', words));
+  }
+  /**
+   * The beds of a place, to say where something stands. On a phone each bed is a row that opens its three parts; wider, the beds stand side by side
+   * as on the Map and a part is one press. rows: { id, bed, name, note, tile }; parts: [[value, word], …], first to last as they are drawn.
+   * press(id, part). marks: [{ id, part, words, look }], look 'hot' (the grower's find) or 'blue' (what a meter says). The element's mark(list) draws them again.
+   */
+  function beds(rows, parts, press, marks = []) {
+    let open = marks.find(m => m.look === 'hot')?.id ?? (rows.length === 1 ? rows[0].id : null);
+    const wordOf = part => (parts.find(([value]) => value === part) || [])[1] || '';
+    const all = rows.map(row => {
+      const said = h('span.np-bed-said'), keys = parts.map(([part, word]) => h('button', { type: 'button', dataset: { bed: row.id, spot: part }, 'aria-label': `Bed ${row.bed}, ${word.toLowerCase()}`, onclick: () => press(row.id, part) }, word));
+      const head = h('button.np-bed-head', { type: 'button', dataset: { bedRow: row.id }, onclick: () => {
+        open = open === row.id ? null : row.id;
+        lay();
+      } }, h('b', row.bed), row.tile || null, h('span', row.name, row.note ? h('small', row.note) : null), said);
+      return { row, keys, said, head, el: h('div.np-bed', head, h('div.np-bed-parts', keys)) };
+    });
+    const el = h('div.np-beds', all.map(b => b.el));
+    function lay() {
+      for (const b of all) {
+        const mine = marks.filter(m => m.id === b.row.id);
+        b.el.dataset.open = String(open === b.row.id);
+        b.head.setAttribute('aria-expanded', String(open === b.row.id));
+        b.said.replaceChildren(...mine.map(m => h('em', { 'data-look': m.look }, m.words ? `${m.words}, ${wordOf(m.part).toLowerCase()}` : wordOf(m.part))));
+        b.keys.forEach((key, i) => {
+          const here = mine.filter(m => m.part === parts[i][0]);
+          key.setAttribute('aria-pressed', String(here.some(m => m.look === 'hot')));
+          key.toggleAttribute('data-blue', here.some(m => m.look === 'blue'));
+        });
+      }
+    }
+    el.mark = list => {
+      marks = list;
+      lay();
+    };
+    lay();
+    return el;
+  }
+
   /** The bar's own signs, put into the page as it opens: index.html names the sign, and it is drawn here once. */
   for (const el of document.querySelectorAll('[data-sign]')) el.prepend(icon(el.dataset.sign));
 
-  root.LRFParts = { icon, key, segment, stepper, card, tile, head, pagesOf, phoneHead, places };
+  root.LRFParts = { icon, key, segment, stepper, card, tile, head, pagesOf, phoneHead, places, scale, photo, beds };
 })(window);

@@ -204,6 +204,22 @@ with sync_playwright() as pw:
           ok_exact is True and len(after_exact["ids"]) == 0,
           {"ok": ok_exact, "count": len(after_exact["ids"])})
 
+    # Weeks left empty on purpose: a cloud plan from a planner too old to know them says nothing of them; one that knows them is taken at its word
+    page.evaluate("""() => LRFApp.commit('Weeks left empty', [{ kind: 'own', key: 'gapsHidden', before: {}, after: { 'beet|lb|2027-08-02': '2027-08-29' } }], { unchecked: true })""")
+    CLOUD = """(() => {
+      const plan = LRFPlanIO.join(LRFApp.state.plan, { v: 1, rest: {}, varieties: {} });
+      delete plan.lrfNext;
+      plan.lrfNextKeep = { v: 1, savedAt: '2027-06-01T00:00:00.000Z', keep: %s };
+      return plan;
+    })()"""
+    left = "(S.plan.lrfNext || {}).gapsHidden || {}"
+    open_json_backup(CLOUD % "{}", "cloud-plan.json", "none", "{ exact: true, asked: true, quiet: true, entry: 'cloud' }")
+    after_old = js(left)
+    open_json_backup(CLOUD % "{ gapsHidden: {} }", "cloud-plan.json", "none", "{ exact: true, asked: true, quiet: true, entry: 'cloud' }")
+    after_new = js(left)
+    check("weeks left empty on purpose outlast a cloud plan from an older planner, and go when a newer one has shown them again",
+          after_old == {"beet|lb|2027-08-02": "2027-08-29"} and after_new == {}, [after_old, after_new])
+
     # 6. Sales and saleItems carry seam through importBackup: app backups merge by id and empty arrays do not wipe local records
     page.evaluate("""async () => {
       const plan = LRFPlanIO.join(LRFApp.state.plan, { v: 1, rest: {}, varieties: {} });

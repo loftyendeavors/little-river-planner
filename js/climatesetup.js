@@ -2,9 +2,10 @@
 /* Climate's Setup page (#1046): what each greenhouse has, one row a thing, opened in place, with the house drawn end on from the south
  * beside it. It is the one place these are changed: the record is js/housesdata.js with what the plan has over it (js/housecontrols.js),
  * and every change goes into the plan by the ordinary change path. A figure nobody gave reads "Not said", never 0. Nothing here is sent
- * to a controller. The kept drawing: docs/design/proposals/1046-824 on design/climate-setup-and-by-hand.
+ * to a controller. Below the houses stands which of the greenhouse service's emails go out; that is kept by the service, not in the plan. The kept drawing: docs/design/proposals/1046-824 on design/climate-setup-and-by-hand.
  *
  * start(view): { isOn, house, houses, show(yes, house, kind), turn(house), draw, close }. view: host, App, saved() (plan.lrfNext.houses),
+ * mail() -> 'emergencies', 'all', or nothing from a service that cannot say, setMail(level) -> a promise that fails with words for the page,
  * write(houses, label) -> taken or not, stamp(), names (house id -> what it is called), onShow, views (redraws the switch of houses).
  */
 (function (root) {
@@ -416,6 +417,33 @@
       dim.style.width = 2 * q.W * q.pf + 'px';
       dim.textContent = G.house && is(G.house.wide) ? G.house.wide + ' ft' : '';
     }
+    // ── which emails go out ──
+    const MAILS = [['emergencies', 'Emergencies only'], ['all', 'Every email']];
+    let mailing = '', mailSaid = '';   // the choice on its way to the service, and why the last one did not land
+    async function setMail(level) {
+      if (mailing || view.mail() === level) return;
+      mailing = level;
+      mailSaid = '';
+      draw();
+      try {
+        await view.setMail(level);
+      } catch (e) {
+        mailSaid = 'Not saved. ' + e.message;
+      }
+      mailing = '';
+      draw();
+    }
+    function mailCard() {
+      const now = mailing || view.mail(), card = el('section', 'card cset-mail');
+      card.dataset.hook = 'climate-mail';
+      card.innerHTML = `<div><h3>Emails about all houses</h3><p>${now === 'all' ? 'Emergencies, and also a note each morning, wind and cold warnings, and small things such as a slow clock.' : nb('Sent when a house is near freezing, its heat is failing, its alarm is on, it stops reading, a vent is open in a high wind warning, or a change you sent did not go through.')}</p></div>`;
+      const seg = card.appendChild(el('span', 'seg cl-pick'));
+      seg.setAttribute('role', 'group');
+      seg.setAttribute('aria-label', 'Emails about all houses');
+      for (const [level, word] of MAILS) seg.appendChild(press('', word, 'mail.' + level, () => setMail(level))).setAttribute('aria-pressed', String(now === level));
+      if (mailSaid) card.appendChild(said(mailSaid));
+      return card;
+    }
     const scroller = () => host.closest('.cl-desk');
     /** The open row is brought into sight, under the picture where that stays at the top. */
     function near() {
@@ -429,7 +457,7 @@
     function draw() {
       if (!on) return;
       G = things();
-      const now = JSON.stringify([who, pick, adding, G, (view.saved() || {})[who], mine() && done, name(who), phone()]);
+      const now = JSON.stringify([who, pick, adding, G, (view.saved() || {})[who], mine() && done, name(who), phone(), view.mail(), mailing, mailSaid]);
       if (now === shown && host.firstChild) return;
       shown = now;
       const scroll = scroller(), top = scroll ? scroll.scrollTop : 0, at = host.contains(document.activeElement) ? document.activeElement.dataset.at : '';
@@ -455,6 +483,8 @@
         for (const k of left) foot.appendChild(press('btn', nameOf(k), 'add.' + k, () => { add(k); draw(); near(); }));
         foot.appendChild(press('btn quiet', 'Cancel', 'adding', () => { adding = false; draw(); }));
       } else if (left.length) foot.appendChild(press('btn', 'Add something', 'adding', () => { adding = true; draw(); }));
+      host.querySelector('.cset-mail')?.remove();
+      if (view.mail()) host.appendChild(mailCard());
       paint();
       if (scroll) scroll.scrollTop = top;
       const again = at && host.querySelector(`[data-at="${at}"]`);
