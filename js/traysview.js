@@ -1,10 +1,10 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — the Nursery view (view id "trays": it began as the view of live trays alone).
  *
- * Everything raised on a bench. Week: how full the benches are through the season, to choose a week by; then that week's nursery
- * jobs, which are Tasks' own list (js/sowview.js), what to get ready, the trays they fill, and the benches. Live trays: weekly demand for whole trays and the sowing it asks for;
+ * Everything raised on a bench, under one head with its pages as tabs. This week: the week's nursery work by the tray that is filled
+ * (js/nurseryweek.js). Benches: how full they are through the season, and what stands on them on a day. Live trays: weekly demand for whole trays and the sowing it asks for;
  * the demand table is edited in place, each change regenerates that plan's batches as one step, and batches already sown stay as
- * recorded. Supplies: what the season uses. Set-up: the benches themselves and the rules for what stands where (js/bench.js).
+ * recorded. Supplies: what the season uses. Set-up, which opens from Benches: the benches themselves and the rules for what stands where (js/bench.js).
  */
 (function (root) {
   'use strict';
@@ -19,15 +19,16 @@
   const weight = g => !g ? '—' : g < 453.6 ? `${num(g, 0)} g` : `${num(g / 453.592, 1)} lb`;
   let dirty = true;
 
-  // ── the parts of the nursery. A visit starts on Week; the tab is kept while the page is open ──
+  // ── the parts of the nursery. A visit starts on This week; the tab is kept while the page is open ──
   const TABS = [
-    ['week', 'Week', 'How full the benches are through the season, to choose a week by; then the week’s nursery jobs, what to get ready, the trays they fill and the benches they stand on. The jobs are the Nursery’s list from Tasks: a tick in either place is the same record.'],
+    ['week', 'This week', 'The week’s nursery work by the tray you fill. The jobs are the Nursery’s list from Tasks: recorded in either place it is the same record.'],
+    ['benches', 'Benches', 'How full the benches are through the season, and what stands on them on a day. Press a week or choose a day.'],
     ['live', 'Live trays', 'Whole 10 × 20 trays sold live. Say how many are wanted each week and how long each crop takes: every batch is sown that many days before the Monday it is due, and stands on the heated benches until then.'],
     ['supplies', 'Supplies', 'What the season uses of trays, rockwool, pots and mix, less what is on the shelf.'],
-    ['setup', 'Set-up', 'The benches themselves, and the rules for what stands where. Changing any of it moves no sowing, planting or harvest day.']
+    ['setup', 'Change benches', 'The benches themselves, and the rules for what stands where. Changing any of it moves no sowing, planting or harvest day.']
   ];
-  // Week was two tabs: what asks for either by its old name is shown Week
-  const asked = id => (id === 'room' || id === 'sow' ? 'week' : id);
+  // what asks for a page by the name it had before is shown the page that holds it
+  const asked = id => ({ room: 'benches', sow: 'week' })[id] || id;
   let tab = 'week', drawn = null;
   /** A tab's line without the parts switched off in Features (#355). */
   function leadOf(text) {
@@ -37,6 +38,7 @@
   function setTab(next) {
     const to = asked(next);
     if (!TABS.some(t => t[0] === to)) return false;
+    if (to !== tab) root.LRFNurseryWeek.forget();
     tab = to;
     render();
     return true;
@@ -74,12 +76,12 @@
     const now = was === null ? null : top();
     if (now !== null) $('trWrap').parentElement.scrollTop += now - was;
   }
-  /** Week, on one week: from a chart's column or from Live trays. */
-  function openWeek(week) {
+  /** This week, on one week: from Live trays. Or Benches on it, from a chart's column. */
+  function openWeek(week, page = 'week') {
     const now = App.today();
     root.LRFSowView.place(null, week);
     dated(T.monday(now) === week ? now : week);
-    open('week');
+    open(page);
   }
 
   // ── figures the page is drawn from, worked out once per plan state ──
@@ -267,21 +269,26 @@
   }
 
   // ── the tabs ──
-  const BESIDE = 160;   // px: less of a gap than this under the jobs is left
-  /** Week: how full the benches are, the week's jobs beside what to get ready and the trays they fill, then the benches on the day. */
-  function weekTab() {
-    const Sow = root.LRFSowView, side = root.LRFTrayMapView.side();
-    if (!Sow.where().week) Sow.place(null, T.monday(E.d2s(App.state.date)));
-    const parts = Sow.nurseryParts(), next = parts.next, date = d(benchesDay());
-    const on = next ? h('p.nw-next', `Next: ${next.title.charAt(0).toLowerCase()}${next.title.slice(1)}, ${dayName(d(next.day))}. `, h('button.link', { type: 'button', dataset: { hook: 'nursery-next-week' }, onclick: () => openWeek(next.week) }, 'Go to that week')) : null;
-    parts.list.append(...[on].filter(Boolean));
-    const work = h('div.nw-work', parts.list, side, Bench.floor(date) || '');
-    const paint = () => {
-      root.LRFTrayMapView.paint(side, parts.rows, parts.open);
-      // where the trays run well past the jobs, the benches stand under the jobs and beside the trays, so no blank is left there
-      work.classList.toggle('beside', side.offsetHeight - parts.list.offsetHeight > BESIDE);
-    };
-    return { nodes: [Bench.season(Sow.where().week, date), parts.bar, work], paint };
+  /** Benches: how full they are week by week, then the benches on the day. */
+  function benchesTab() {
+    const Sow = root.LRFSowView, date = d(benchesDay());
+    return [Bench.season(Sow.where().week, date), Bench.floor(date) || h('p.tr-note.nu-none', 'Nothing in this plan stands on a bench.')];
+  }
+  /** The head over every page of the Nursery: its title, its pages, its keys. On a phone This week brings its own, and the other pages are for a computer. */
+  function drawHead(lead) {
+    const host = clear($('nuHead'));
+    host.hidden = document.body.classList.contains('phone');
+    if (host.hidden) return;
+    const week = tab === 'week' ? root.LRFNurseryWeek.head() : null, name = TABS.find(x => x[0] === tab)[1];
+    const go = (id, words) => root.LRFParts.key(words, () => setTab(id), { look: 'white' });
+    const print = () => { const key = root.LRFParts.key('Print', () => root.LRFCrewSheet.printBench(), { look: 'white' }); key.dataset.hook = 'crew-print-bench'; key.title = 'The week as a list on one page: what stands on the benches, what is sown and what leaves, today marked'; return key; };
+    const help = () => UI.help(lead, () => $('trWrap'), () => [...$('trWrap').querySelectorAll('.nu-stats .tr-stat')].map(t => [(t.querySelector('span') || {}).textContent || '', [(t.querySelector('strong') || {}).textContent, (t.querySelector('small') || {}).textContent].filter(Boolean).join(', ')]));
+    const el = root.LRFParts.head(week ? week.title : name, { name: 'Nursery', tabs: TABS.filter(t => t[0] !== 'setup'), view: tab === 'setup' ? 'benches' : tab, open: setTab,
+      keys: week ? week.keys : [help(), tab === 'benches' ? [go('setup', 'Change benches'), print()] : tab === 'setup' ? go('benches', 'Done') : null] });
+    el.querySelector('h1').id = 'nuTitle';
+    el.querySelector('nav').id = 'nuTabs';
+    el.querySelectorAll('nav button').forEach((b, i) => { b.dataset.tab = TABS[i][0]; b.id = `nuTab-${TABS[i][0]}`; });
+    host.append(el);
   }
   /** Live trays: the season's figures, each demand plan, and under them the same batches week by week. */
   function liveTab() {
@@ -303,29 +310,23 @@
   function render() {
     if (!App.state.ready || App.state.view !== 'trays') { dirty = true; return; }
     dirty = false;
-    const host = $('trWrap'), scroller = host.parentElement, keep = drawn === tab ? scroller.scrollTop : 0;
+    if (document.body.classList.contains('phone')) tab = 'week';   // the other pages are for a computer
+    const host = $('trWrap'), lead = leadOf(TABS.find(x => x[0] === tab)[2]), scroller = host.parentElement, keep = drawn === tab ? scroller.scrollTop : 0;
+    const had = document.activeElement && scroller.contains(document.activeElement) ? document.activeElement.id : '';
     const active = document.activeElement && host.contains(document.activeElement) ? document.activeElement : null;
     const focus = active ? [active.getAttribute('aria-label'), active.closest('[data-plan]') && active.closest('[data-plan]').dataset.plan, active.dataset && active.dataset.key] : null;
-    const lead = leadOf(TABS.find(x => x[0] === tab)[2]);
     clear(host);
     host.dataset.tab = tab;
-    const week = tab === 'week' ? weekTab() : null;
-    const part = ([id, label]) => h('button', { type: 'button', dataset: { tab: id }, 'aria-pressed': String(id === tab), onclick: () => setTab(id) }, label);
-    add(host,
-      h('header.as-head.nu-head', h('h2', { id: 'nuTitle' }, 'Nursery'),
-        UI.help(lead, () => host, () => [...host.querySelectorAll('.nu-stats .tr-stat')].map(t => [(t.querySelector('span') || {}).textContent || '', [(t.querySelector('strong') || {}).textContent, (t.querySelector('small') || {}).textContent].filter(Boolean).join(', ')])),
-        // Set-up, done once, stands apart from the pages of the season and stays in sight
-        h('div.nu-tabs', { id: 'nuTabs', role: 'group', 'aria-label': 'Which part of the nursery' }, h('div.seg', TABS.slice(0, 3).map(part)),
-          week ? h('div.nu-print',
-            root.LRFCrewSheet ? h('button.btn.small.crew-print', { type: 'button', dataset: { hook: 'crew-print-bench' }, title: 'The week as a list on one page: what stands on the benches, what is sown and what leaves, today marked', onclick: () => root.LRFCrewSheet.printBench() }, 'Print week list') : null,
-            root.LRFTrayMapView.printButton()) : null,
-          h('div.seg.nu-setup', part(TABS[3])))),
-      h('p.nu-lead', { id: 'nuLead' }, lead),
-      week ? week.nodes : tab === 'live' ? liveTab() : tab === 'supplies' ? [suppliesTab(), root.LRFWaterView.supplies()] : Bench.setup());
-    if (week) week.paint();
+    const week = tab === 'week';
+    document.body.toggleAttribute('data-nursery-full', false);
+    if ((week || tab === 'benches') && !root.LRFSowView.where().week) root.LRFSowView.place(null, T.monday(E.d2s(App.state.date)));
+    drawHead(lead);
+    if (week) root.LRFNurseryWeek.draw(host, had);
+    else add(host, tab === 'benches' ? benchesTab() : tab === 'live' ? liveTab() : tab === 'supplies' ? [suppliesTab(), root.LRFWaterView.supplies()] : Bench.setup());
+    if (had && !week && $(had)) $(had).focus({ preventScroll: true });
     drawn = tab;
     scroller.scrollTop = keep;
-    if (focus && (focus[0] || focus[2])) {
+    if (!week && focus && (focus[0] || focus[2])) {
       const again = [...host.querySelectorAll('input, select, button')].find(el => (focus[2] && el.dataset && el.dataset.key === focus[2])
         || (focus[0] && el.getAttribute('aria-label') === focus[0] && (!focus[1] || (el.closest('[data-plan]') && el.closest('[data-plan]').dataset.plan === focus[1]))));
       if (again) again.focus({ preventScroll: true });
@@ -333,10 +334,16 @@
   }
 
   function init() {
-    // on Week the list draws the page (js/sowview.js): it holds a row in place while it is ticked
-    const own = () => { if (App.state.view !== 'trays' || tab !== 'week') render(); };
+    // on This week the list draws the page (js/sowview.js)
+    const own = () => {
+      if (App.state.view !== 'trays') document.body.toggleAttribute('data-nursery-full', false);
+      if (App.state.view !== 'trays' || tab !== 'week') render();
+    };
     App.on('plan', own);
-    App.on('view', own);
+    App.on('view', () => {
+      if (App.state.view !== 'trays') root.LRFNurseryWeek.forget();
+      own();
+    });
     App.on('nursery', own);
     const redrawn = root.LRFSowView.samePlanYear();
     App.on('date', detail => {

@@ -32,7 +32,7 @@ def finish():
 LINKS = ["nursery-next-week", "live-week-open", "bench-day-list", "bench-peak-day", "panel-bed", "bed-planting-back", "panel-live-trays", "panel-mate", "card-bed", "opening-back", "fc-from-map",
          "seeds-open-crop", "succ-see", "succ-kept-link", "succ-undrop", "yield-to-list", "yield-to-days", "yield-differs", "yield-typed-crop", "thing-open",
          "supply-carrier-setting", "start-to-setup", "start-to-live", "start-to-seeds",
-         "nursery-to-tasks", "nursery-week-tasks", "tasks-tray-map", "bench-line-go", "bench-strip-go", "loose-link", "settle-bed", "fc-to-prices"]
+         "nursery-to-tasks", "tasks-tray-map", "bench-line-go", "bench-strip-go", "loose-link", "settle-bed", "fc-to-prices"]
 # the title of a card of To settle is a link drawn as that card's title: underlined, no edge and no ground, at its title's size
 TITLES = ["settle-bed"]
 # How a control looks, read from the page: underlined, an edge, a ground, its height, its type, how strongly it is drawn, and its contrast.
@@ -263,7 +263,7 @@ def run(pw):
       const take = where => { for (const b of document.querySelectorAll('button')) { if (!drawn(b) || b.closest('[hidden]')) continue; const l = look(b);
         if (l.under || LINKS.includes(b.dataset.hook)) seen.push({ where, hook: b.dataset.hook || '', text: l.text, ok: LINKS.includes(b.dataset.hook) && (TITLES.includes(b.dataset.hook) ? l.under && !l.edge && !l.ground : asLink(l)) }); } };
       const views = [['map', () => { A.setView('map'); A.select(null); }], ['timeline', () => A.setView('timeline')], ['successions', () => LRFSuccessions.open({})], ['forecast', () => A.setView('harvest')], ['tasks', () => A.setView('sow')],
-        ['bench room', () => { A.setView('trays'); LRFTraysView.setTab('week'); }], ['live trays', () => LRFTraysView.setTab('live')], ['supplies', () => LRFTraysView.setTab('supplies')], ['set-up', () => LRFTraysView.setTab('setup')],
+        ['this week', () => { A.setView('trays'); LRFTraysView.setTab('week'); }], ['bench room', () => LRFTraysView.setTab('benches')], ['live trays', () => LRFTraysView.setTab('live')], ['supplies', () => LRFTraysView.setTab('supplies')], ['set-up', () => LRFTraysView.setTab('setup')],
         ['seeds', () => A.setView('seeds')], ['crop data, every crop', () => LRFCropView.open('farm')], ['crop data', () => LRFCropView.open(LRFCropView.crops().list[0].id)], ['crop data, check', () => LRFCropView.check()]];
       for (const [where, go] of views) { go(); await sleep(700); take(where); }
       A.setView('timeline'); await sleep(400); A.select({ type: 'planting', id: arg.id }); await sleep(400); take('a planting'); A.select({ type: 'bed', id: arg.bed }); await sleep(400); take('a bed');

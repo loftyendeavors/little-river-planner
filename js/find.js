@@ -121,17 +121,17 @@
     }
     if (viewOpen('trays') && root.LRFTraysView && root.LRFCrewSheet) {
       out.push(thing('action', 'action:print-week-list', 'Print week list', ['crew sheet', 'nursery', 'bench', 'benches', 'sheet'], {
-        detail: 'On Nursery › Week · benches, sowings and trays for the week',
+        detail: 'On Nursery · benches, sowings and trays for the week',
         thumb: { glyph: true },
-        go: () => goNurseryPrint('.nu-print .crew-print'),
+        go: () => goNurseryPrint('nuPrintList'),
         rank: 1
       }));
     }
     if (viewOpen('trays') && root.LRFTraysView && root.LRFTrayMapView) {
       out.push(thing('action', 'action:print-sowing-report', 'Print sowing report', ['nursery', 'trays', 'tray', 'sheet'], {
-        detail: 'On Nursery › Week · pull list and tray maps on paper',
+        detail: 'On Nursery · pull list and tray maps on paper',
         thumb: { glyph: true },
-        go: () => goNurseryPrint('.nu-print .tm-print'),
+        go: () => goNurseryPrint('nuPrintTrays'),
         rank: 2
       }));
     }
@@ -471,16 +471,20 @@
     toMap();
     root.LRFCrewSheet.printMap();
   }
-  function goNurseryPrint(sel) {
+  function goNurseryPrint(id) {
     if (!root.LRFTraysView) return;
-    root.LRFTraysView.open('week');
-    const btn = document.querySelector('#trWrap ' + sel);
-    if (btn && !btn.disabled) {
-      btn.focus({ preventScroll: true });
+    if (phone()) {   // This week has no Print on a phone: the press prints
+      root.LRFSowView.openPage('trays');
+      const days = root.LRFTrayMapView.daysShown();
+      if (id === 'nuPrintList') root.LRFCrewSheet.printBench();
+      else if (days.length) root.LRFTrayMapView.printDays(days);
+      else UI.toast('No trays to sow in the week on screen.');
       return;
     }
-    const fallback = document.querySelector('#trWrap .nu-print button:not(:disabled)');
-    if (fallback) fallback.focus({ preventScroll: true });
+    root.LRFTraysView.open('week');
+    root.LRFNurseryWeek.showPrint();
+    const found = document.getElementById(id), key = found && found.disabled ? document.getElementById('nuPrintList') : found;
+    if (key) key.focus({ preventScroll: true });
   }
   function goTasksPrint() {
     if (App.state.view !== 'sow') App.setView('sow');
@@ -728,7 +732,7 @@
 
   const phone = () => document.body.classList.contains('phone');
   const here = id => String(id).startsWith('tasks:') ||
-    ['view:sow', 'view:climate', 'view:water', 'view:orders', 'action:record-harvest'].includes(id);
+    ['view:sow', 'view:trays', 'view:climate', 'view:water', 'view:orders', 'action:record-harvest', 'action:print-week-list', 'action:print-sowing-report'].includes(id);
   /** Go to a thing, from a phone too: what stands only on a page made for a computer opens in the full planner. */
   function jump(t) {
     root.LRFPhoneBar.close();

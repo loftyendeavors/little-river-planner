@@ -131,6 +131,7 @@ for n in "$@"; do
     seedcard-site) python3 -I $T/seedcard_check.py $SITE $S/seedcard-site $ZIP 2>&1 | tally seed-card-built-site ;;
     thumbs) python3 -I $T/thumbs_check.py $APP $S/thumbs 2>&1 | tally variety-thumbs ;;   # #753: shared photo store thumbnails, white side-band trimming, grower upload protection and offline reload
     thumbs-site) python3 -I $T/thumbs_check.py $SITE $S/thumbs-site $ZIP 2>&1 | tally variety-thumbs-built-site ;;
+    seedcount) python3 -I $T/seed_count_check.py $APP $S/seedcount 2>&1 | tally seed-count ;;   # #1261: a whole count by thumb alone, stopped halfway and gone on with, and by the keyboard alone
     seedlotrow) python3 -I $T/seed_lot_row_check.py $APP $S/seedlotrow 2>&1 | tally seed-lot-row ;;   # Seeds, Add a seed lot: Add stays on the page and clickable from phone to ultrawide, a new variety typed, and Enter says what the button says
     seedlotrow-site) python3 -I $T/seed_lot_row_check.py $SITE $S/seedlotrow-site $ZIP 2>&1 | tally seed-lot-row-built-site ;;
     tlpick) python3 -I $T/tlpick_check.py $APP $S/tlpick 2>&1 | tally timeline-shows-the-pick ;;   # #88: the Timeline shows the bed the card is showing; an opening's way back at its head

@@ -2206,6 +2206,8 @@ body.phone .work { grid-template-columns: minmax(0, 1fr); grid-template-rows: mi
 body.phone .stage { grid-row: 1; grid-template-rows: minmax(0, 1fr); }
 body.phone .view { display: none; }
 body.phone .view-sow { display: block; }
+body.phone[data-view="trays"] .view-sow { display: none; }
+body.phone[data-view="trays"] .view-trays { display: block; }
 body.phone .sw-wrap { gap: var(--space-12); }
 body.phone .tk-top { gap: 2px var(--space-8); align-items: center; }
 body.phone .tk-top h2 { font-size: var(--type-32); }
@@ -2289,7 +2291,7 @@ body.phone .dialog { max-width: calc(100vw - 16px); max-height: calc(100vh - 16p
 body.phone .toast { --toast-bottom: 150px; top: auto; bottom: var(--toast-bottom); max-width: calc(100vw - 16px); width: max-content; }
 
 /* The Tasks confirmation leaves room for the checkbox column and its touch targets. */
-body.phone[data-view="sow"] .toast {
+body.phone:is([data-view="sow"], [data-view="trays"]) .toast {
   left: auto;
   right: var(--space-8);
   max-width: calc(100vw - var(--space-8) - var(--space-32) - var(--control-phone));
@@ -2297,27 +2299,27 @@ body.phone[data-view="sow"] .toast {
   border-radius: var(--corner-20);
   transform: translateY(-14px);
 }
-body.phone[data-view="sow"] .toast.show { transform: translateY(0); }
-body.phone[data-view="sow"] .toast > span {
+body.phone:is([data-view="sow"], [data-view="trays"]) .toast.show { transform: translateY(0); }
+body.phone:is([data-view="sow"], [data-view="trays"]) .toast > span {
   min-width: 0;
   min-height: 0;
   max-height: calc(100dvh - var(--toast-bottom) - var(--space-24));
   overflow-y: auto;
   overflow-wrap: anywhere;
 }
-body.phone[data-view="sow"] .toast-action { min-height: var(--control-phone); white-space: normal; overflow-wrap: break-word; }
+body.phone:is([data-view="sow"], [data-view="trays"]) .toast-action { min-height: var(--control-phone); white-space: normal; overflow-wrap: break-word; }
 /* Two actions share a row under the message, leaving the full width for its text. */
-body.phone[data-view="sow"] .toast:has(.toast-action + .toast-action) {
+body.phone:is([data-view="sow"], [data-view="trays"]) .toast:has(.toast-action + .toast-action) {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr) auto;
   align-items: stretch;
   row-gap: var(--space-8);
 }
-body.phone[data-view="sow"] .toast:has(.toast-action + .toast-action) > span { grid-column: 1 / -1; }
+body.phone:is([data-view="sow"], [data-view="trays"]) .toast:has(.toast-action + .toast-action) > span { grid-column: 1 / -1; }
 /* On a phone, a toast never covers Record a harvest's buttons or fields (DESIGN.md, rule 3; #658). */
 body.phone:has(dialog.pick-sheet[open]) .toast,
-body.phone[data-view="sow"]:has(dialog.pick-sheet[open]) .toast:has(.toast-action + .toast-action) { display: none; }
+body.phone:is([data-view="sow"], [data-view="trays"]):has(dialog.pick-sheet[open]) .toast:has(.toast-action + .toast-action) { display: none; }
 
 /* a planting's jobs, ticked where the planting is */
 .schedule li { align-items: baseline; gap: var(--space-8); }
@@ -2466,10 +2468,6 @@ body.phone .loose-ask-acts .btn { min-height: var(--control-phone); }
 .cleanup.flash { animation: wait-flash 0.9s ease-out; }
 
 /* the Nursery: a title one line high, the tabs under it, so the tabs stay where they are from one to the next */
-.nu-head h2 { white-space: nowrap; }
-.nu-tabs { display: inline-flex; margin: 14px 0 0; }
-.nu-tabs button { flex: none; min-width: 124px; padding: var(--space-8) var(--space-12); white-space: nowrap; }
-.nu-lead { margin: 12px 0 0; max-width: 78ch; color: var(--ink-2); font-size: var(--type-15); }
 .tr-stats.nu-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 @media (max-width: 1100px) { .tr-stats.nu-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .nu-none { margin-top: 26px; }
@@ -2960,11 +2958,9 @@ body.phone .tk-mode button, body.phone .tk-tabs button { min-height: calc(var(--
    A title that says what is on screen, with "?" beside it. One line of figures. The page's own controls. Then the work.
    (On the Nursery the controls are its four tabs, and they stand over the figures: see below.)
    No eyebrow and no standing paragraph: what a paragraph said is behind "?" (the words stay in the page, unseen, and "?" reads
-   them). Nursery and Seeds stand in it; Tasks was built to it. */
+   them). Seeds stands in it; Tasks was built to it. */
 /* only these pages: the Forecast page has no eyebrow and no paragraph of its own to hide (below) */
-.nu-head .eyebrow, .sd-title .eyebrow, #nuLead { display: none; }
-.nu-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-8) var(--space-12); max-width: none; }
-.nu-head h2 { font-size: var(--type-24); }
+.sd-title .eyebrow { display: none; }
 .sd-title { display: flex; align-items: center; gap: var(--space-8); }
 /* a page's one line of figures: the words in grey, each value in ink and bold (the Nursery's is the same line, made of its tiles) */
 .frame-figs { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-4) var(--space-24); margin: 0; font-size: var(--type-13); color: var(--muted); }
@@ -2975,11 +2971,9 @@ body.phone .tk-mode button, body.phone .tk-tabs button { min-height: calc(var(--
 
 /* the Nursery's figures: one line under the title, the values in ink and bold; each figure's second line is behind "?" */
 #trWrap { display: flex; flex-direction: column; }
-#trWrap > .nu-head { order: 0; }
-#trWrap > .nu-tabs { order: 1; align-self: flex-start; }   /* the tabs keep their place from one to the next: the figures differ, so they stand under */
 #trWrap > .nu-stats { order: 2; }
 #trWrap > * { order: 3; }
-#trWrap > .nu-head, #trWrap > .nu-stats, #trWrap > .nu-tabs { flex: none; }
+#trWrap > .nu-stats { flex: none; }
 .tr-stats.nu-stats { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-4) var(--space-24); margin: var(--space-16) 0 0; }
 .nu-stats .tr-stat { display: flex; align-items: baseline; gap: var(--space-8); padding: 0; border: 0; border-radius: 0; background: none; }
 .nu-stats .tr-stat span { font: 400 var(--type-13) var(--body); text-transform: none; letter-spacing: 0; color: var(--muted); }
@@ -4058,7 +4052,7 @@ td select { padding-left: var(--space-4); background-position: right 6px center;
 /* the three kinds of page. The farm: plates over the map. The desk: cards on the ground (Tasks, Water). The sheet: one
    white page on the ground, for what is read (Forecast, Nursery, Seeds, Successions) */
 .view-sow, .view-water { background: transparent; }
-.view-seeds, .view-trays, .view-harvest, .view-succession { background: var(--raised); margin: var(--gap-plate); border-radius: var(--corner-20); box-shadow: var(--shadow-card); }
+.view-seeds, .view-trays > .tr-wrap:not([data-tab="week"]), .view-harvest, .view-succession { background: var(--raised); margin: var(--gap-plate); border-radius: var(--corner-20); box-shadow: var(--shadow-card); }
 .view-timeline { background: var(--raised); margin: var(--gap-plate); border-radius: var(--corner-20); box-shadow: var(--shadow-plate); overflow: hidden; }
 .tl-head, .tl-corner { background: var(--raised); }
 .tl-tools { padding: 10px 12px; border-bottom-color: var(--line-soft); }
@@ -4112,12 +4106,14 @@ body[data-view="map"]:has(#map:not(.on-photo)) { background: #c3d7c3; }
   --page-pad: clamp(16px, 1.7vw, 34px);
   --page-top: 30px;
 }
-.view-trays, .view-succession, .view-harvest, .view-seeds {
+.view-succession, .view-harvest, .view-seeds {
   width: min(100% - 2 * var(--gap-plate), var(--frame) + 2 * var(--page-pad)); margin-inline: auto; container: page / inline-size;
 }
 .view-harvest, .view-seeds { width: min(100% - 2 * var(--gap-plate), var(--frame-wide) + 2 * var(--page-pad)); }
-.view-sow, .view-water { container: page / inline-size; }
+.view-sow, .view-water, .view-trays { container: page / inline-size; }
 .view > .as-wrap { max-width: none !important; margin: 0; padding: var(--page-top) var(--page-pad); }
+.view-trays { background: none; }   /* the Nursery stands on the ground: This week is all of the new look, its other pages are a plate each */
+.view-trays > .tr-wrap[data-tab="week"] { display: block !important; padding: 0; }
 .view-sow > .as-wrap, .view-water > .as-wrap { max-width: calc(var(--frame) + 2 * var(--page-pad)) !important; margin-inline: auto; }
 .hv-wrap .as-head, .hv-wrap .tr-stats, .hv-wrap .fc-figs, .hv-bar, .hv-wrap > .hv-note,
 .hv-wrap:has(.hv-scroll.fit) :is(.as-head, .fc-figs, .hv-bar) { max-width: none; margin-inline: 0; }
@@ -4127,7 +4123,7 @@ body[data-view="map"]:has(#map:not(.on-photo)) { background: #c3d7c3; }
 
 
 /* ── 11.2 the masthead: a page says its name once, at one size, and its figures under it ── */
-.as-head h2, .nu-head h2, #wkTitle, .wf-title h2, .su-head h2, .sd-title h2, .hv-head h2, #nuTitle {
+.as-head h2, #wkTitle, .wf-title h2, .su-head h2, .sd-title h2, .hv-head h2 {
   font: 700 var(--type-24)/1.1 var(--display); letter-spacing: -0.034em; font-stretch: 100%;
 }
 .tr-wrap h3, .wf-board-head h3, .bn-head h3, .bn-edit h3, .su-main h3, .wf-block h3, .bn-sup h3 { font: 700 var(--type-18)/1.2 var(--display); letter-spacing: -0.022em; font-stretch: 100%; }
@@ -4436,7 +4432,7 @@ body.phone :is(.tk-mode, .tk-tabs) { padding: 1px; }
 /* on a short window (a laptop of 860 or less) the page and the card tighten cleanly so a crop's card shows its last row above its bar */
 @media (max-height: 860px) {
   :root { --page-top: var(--space-12); }
-  .view-seeds, .view-trays, .view-harvest, .view-succession { margin-top: var(--space-4); }
+  .view-seeds, .view-harvest, .view-succession { margin-top: var(--space-4); }
 
 }
 /* ══ 13. The sweep after the look (Dec 12): what the look left awkward on the made-up farm ══ */
@@ -4448,8 +4444,6 @@ body.phone :is(.tk-mode, .tk-tabs) { padding: 1px; }
   .tk-upcoming .tk-up-stack { grid-column: 1; grid-row: 3; margin-top: var(--space-4); }
   .tk-upcoming .tk-up-stack .tk-up-thumb { width: 28px; height: 28px; }
 }
-/* the Nursery's four tabs keep their width when the page beneath them stands in two columns */
-.tr-wrap > .nu-tabs { justify-self: start; }
 /* beside the season's supplies the fertilizer list starts level with them, with no rule of its own over it */
 .tr-wrap[data-tab="supplies"] > .wf-block { margin-top: 22px; border-top: 0; padding-top: 0; }
 .tr-wrap[data-tab="supplies"] > .wf-block .btn:first-child { margin-left: 0; }
@@ -4506,50 +4500,8 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
 }
 }
 
-/* ── The tray map (js/traymapview.js): beside the jobs on the Nursery's Week page, and the sowing report it prints ──
-   On the page: the tray of the sowing picked, drawn to its grid with a row for each variety, then what to get ready. The trays' own colours are drawn by the script
-   (a tray is dark plastic whatever the page's ground). */
-.tm { display: grid; gap: var(--space-16); min-width: 0; }
-.tm:empty { display: none; }
-.tm-tray, .tm-ready { min-width: 0; padding: var(--space-16); border-radius: var(--corner-12); background: var(--look-ground, #e4ebe7); }
-.tm h3 { margin: 0; font-size: var(--type-18); font-weight: 600; line-height: 1.3; }
-.tm-detail { font-size: var(--type-13); color: var(--muted); line-height: 1.4; font-variant-numeric: tabular-nums; }
-.tm-tray-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-4) var(--space-12); }
-.tm-which { margin-left: auto; align-self: center; }
-.tm-which span { min-width: 56px; text-align: center; font-variant-numeric: tabular-nums; }
-.tm-crop { margin-top: var(--space-4); }
-.tm-body { display: flex; align-items: flex-start; margin-top: var(--space-16); }
+/* ── The sowing report (js/traymapview.js), and a sowing's trays drawn small ── */
 .tm-svg { flex: none; display: block; font-family: var(--body); }
-.tm-labels { flex: 1; min-width: 0; position: relative; }
-.tm-band { cursor: pointer; transition: opacity var(--speed-press) var(--ease); }
-.tm-row { position: absolute; left: 0; width: max-content; max-width: 100%; display: flex; align-items: center; gap: var(--space-12); padding: var(--space-8) var(--space-16) var(--space-8) var(--space-8); border: 0; border-radius: var(--corner-12); background: none; text-align: left; transition: background var(--speed-press) var(--ease), box-shadow var(--speed-press) var(--ease); }
-.tm-row.hot, button.tm-row:hover { background: var(--raised); box-shadow: inset 0 0 0 1px var(--line-soft); }
-.tm-row.hot .tick, button.tm-row:hover .tick { border-color: var(--ink); }
-.tm-row .tick { flex: none; }
-.tm-row .tick svg { width: 12px; height: 12px; opacity: 0; }
-.tm-row.done .tick, .tm-row.done.hot .tick, button.tm-row.done:hover .tick { background: var(--good); border-color: var(--good); }
-.tm-row.done .tick svg { opacity: 1; }
-.tm-row .tick path { fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.tm-row.skipped .tick { background: var(--line); border-color: var(--line); }
-.tm-row.none { padding-left: 44px; }
-.tm-sw { display: none; width: 4px; align-self: stretch; border-radius: var(--corner-pill); flex: none; }
-.tm-text { display: grid; min-width: 0; flex: 1; }
-.tm-name { font-size: var(--type-15); font-weight: 600; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tm-row .tm-detail { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tm-word { flex: none; align-self: stretch; display: flex; align-items: center; gap: var(--space-8); min-width: 78px; margin-left: var(--space-12); padding-left: var(--space-16); border-left: 1px solid var(--line-soft); font-size: var(--type-13); color: var(--muted); }
-.tm-word i { width: 8px; height: 8px; border-radius: var(--corner-pill); background: var(--line); }
-.tm-row.done .tm-word { color: var(--ink); }
-.tm-row.done .tm-word i { background: var(--good); }
-.tm-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: var(--space-12); min-height: var(--control); margin-top: var(--space-16); }
-.tm-foot .tm-detail { margin-right: auto; }
-/* narrow: the tray above, its varieties as a plain list under it */
-.tm-tray.stack .tm-body { display: block; }
-.tm-tray.stack .tm-svg { margin: 0 auto; }
-.tm-tray.stack .tm-labels { height: auto !important; margin-top: var(--space-12); }
-.tm-tray.stack .tm-row { position: static; width: 100%; max-width: none; }
-.tm-tray.stack .tm-sw { display: block; }
-.tm-tray.stack .tm-word { margin-left: auto; }
-.tm-tray.stack .tm-name, .tm-tray.stack .tm-row .tm-detail { white-space: normal; overflow-wrap: anywhere; }
 
 /* The sowing report: letter, portrait, half-inch margins. Every sheet is 7.5 × 9.9 in, on the screen where it is filled and on
    paper alike, and is filled by the script until the next row of trays would not fit, so nothing is cut across sheets. Ink only; sizes in points, as the printed sheets' are. */
@@ -4682,14 +4634,8 @@ button.tm-mini:hover, button.tm-mini:focus-visible { background: var(--surface);
   body.phone .bnf { display: none; }
 }
 
-/* ══ 15. The Nursery's Week page (Dec 15): the season, the week, its jobs beside the trays they fill, the benches ══
-   The bar and the list are Tasks' own parts (`.tk-week`, `.tk-list`), laid flat on the Nursery's one white sheet. */
+/* ══ 15. The Nursery's benches (Dec 15): the season, then the day ══ */
 @media screen {
-  .nu-tabs { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-12); margin: -6px 0 -6px var(--space-12); }   /* the tabs stand on the title's line and leave it where it is on every page */
-  .nu-print { display: flex; flex-wrap: wrap; gap: var(--space-8); margin-left: auto; }
-  .nu-tabs .nu-print button { flex: none; min-width: 0; padding: 0 var(--space-12); }
-  .nu-tabs .nu-setup { margin-left: auto; }
-  .nu-tabs .nu-print + .nu-setup { margin-left: 0; }
   #bnRoom { margin-top: var(--space-24); }
   #bnRoom .bn-head { gap: var(--space-8) var(--space-16); }
   #bnRoom .bn-head small { font-size: var(--type-13); color: var(--muted); }
@@ -4726,79 +4672,8 @@ button.tm-mini:hover, button.tm-mini:focus-visible { background: var(--surface);
   .bn-reading[data-state="full"] i { background: var(--warn); }
   .bn-reading[data-state="over"] i { background: var(--bad); }
   .bn-strip { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-4) var(--space-16); margin: var(--space-12) 0 0; font-size: var(--type-13); color: var(--muted); }
-  /* the week and its controls stand on the sheet, level with the page's headings; the grey bar under them holds the seven days alone */
-  .view-trays .tk-week { margin-top: var(--space-16); padding: 0; border-radius: 0; background: none; box-shadow: none; }
-  .view-trays .tk-wk-head { padding: 0; }
-  .view-trays .tk-wk-date { margin-left: 0; padding-left: 0; }
-  /* a day's jobs stand beside its date, in a tag so the two numbers are not read as one; the pair is centred under its weekday */
-  .view-trays .tk-days { margin-top: var(--space-8); padding: var(--space-4); border-radius: var(--corner-12); background: var(--look-ground); }
-  .view-trays .tk-day { flex-flow: row wrap; justify-content: center; gap: 0; padding: var(--space-8) 0 var(--space-4); border-radius: var(--corner-8); }
-  .view-trays .tk-day small { flex: 0 0 100%; text-align: center; }
-  .view-trays .tk-day .tk-face { width: 28px; height: 28px; margin-top: 1px; }
-  .view-trays .tk-day .tk-face b { width: 28px; height: 28px; }
-  .view-trays .tk-day.now .tk-face b { width: 24px; height: 24px; }
-  .view-trays .tk-face .tk-ring { inset: -2px; width: 32px; height: 32px; }
-  .view-trays .tk-day em:not(:empty) { margin-inline: var(--space-4); }
-  .view-trays .tk-day em:not(:empty, .ok) { min-width: 20px; padding: 1px var(--space-4); border-radius: var(--corner-pill); background: var(--raised); box-shadow: 0 0 0 1px var(--line-soft); font-size: var(--type-11); text-align: center; color: var(--ink-2); }
-  .view-trays .tk-day .tk-late-dot { vertical-align: 1px; }
-  .view-trays .tk-list { border-radius: 0; background: none; box-shadow: none; overflow: visible; }
-  .view-trays .tk-list > header { flex-wrap: wrap; padding: 0 0 var(--space-8); }
-  .view-trays .tk-list h3 { font: 700 var(--type-18)/1.2 var(--display); }
-  .view-trays .tk-count, .view-trays .tk-late-jump { margin-left: 0; }
-  .tk-to-tasks { margin-left: auto; }
-  .nw-work { display: grid; grid-template-columns: minmax(0, 1fr) 340px; grid-template-rows: auto 1fr; column-gap: var(--space-32); align-items: start; margin-top: var(--space-24); }
-  .nw-work > .bnf { grid-column: 1 / -1; min-width: 0; }
-  .nw-work.beside > .tm { grid-row: 1 / span 2; grid-column: 2; }
-  .nw-work.beside > .bnf { grid-column: 1; }
-  .nw-work:not(:has(> .tm > *)) { grid-template-columns: minmax(0, 1fr); }
-  .nw-work:not(:has(> .tm > *)) > .tm { display: none; }
-  .view-trays .tk-sec, .view-trays .tk-main, .view-trays .tk-late-btn { padding-left: var(--space-8); padding-right: var(--space-8); }
-  .view-trays .tk-share { padding-left: 0; padding-right: var(--space-8); }
-  /* a day's line: the day, then its jobs and trays at the right, on a rule of its own */
-  .view-trays .tk-sec { margin-bottom: var(--space-4); padding-block: var(--space-24) var(--space-8); border-bottom: 1px solid var(--line); }
-  .view-trays .tk-sec-name { font-size: var(--type-18); line-height: 1.2; }
-  .view-trays .tk-sec-n { margin-left: auto; font-weight: 600; color: var(--ink-2); }
-  .view-trays .tk-sec .tk-all { margin-left: var(--space-8); }
-  .view-trays .tk-sec .tk-all { margin-block: calc(-1 * var(--space-8)); }   /* a day with the button stands level with the day beside it */
-  .view-trays .tk-inner { padding-left: 104px; }
-  .view-trays .tk-row { border-radius: var(--corner-8); }
-  .view-trays .tk-row.shared { border-radius: 0; }
-  .view-trays .tk-row.shared::after { left: 0; }
-  .view-trays .tk-row + .tk-row::before { left: 104px; }
-  .view-trays .tk-row.mapped { background: var(--look-ground); }
-  .view-trays .tk-late { border-top: 0; margin-top: 0; }
-  .view-trays .tk-late.open .tk-late-head { position: static; }
   .bnf-house:not(:has(.bnf-benches)) { padding-block: var(--space-12); }
   .bnf-house:not(:has(.bnf-benches)) .bnf-house-head { margin: 0; }
-  .nw-next { margin: 0; padding: 0 var(--space-8) var(--space-16); text-align: center; font-size: var(--type-13); color: var(--muted); }
-  .tm-ready-lead { display: flex; flex-wrap: wrap; gap: var(--space-8) var(--space-24); margin-top: var(--space-12); }
-  .tm-ready-lead > div { display: grid; }
-  .tm-ready-lead b { font: 700 var(--type-24)/1.15 var(--display); color: var(--ink); font-variant-numeric: tabular-nums; }
-  .tm-ready-lead span { font-size: var(--type-13); color: var(--muted); }
-  .tm-ready-line small { display: block; font-size: var(--type-11); font-weight: 600; line-height: 1.3; color: var(--warn); }
-  .tm-ready-part { display: grid; gap: 2px; margin-top: var(--space-12); }
-  .tm-ready summary { cursor: pointer; }
-  .tm-ready :is(h4, summary) { margin: 0; font: 400 var(--type-13)/1.4 var(--body); color: var(--muted); }
-  .tm-ready-line { display: flex; align-items: baseline; gap: var(--space-8); font-size: var(--type-13); line-height: 1.5; }
-  .tm-ready-line i { width: 8px; height: 8px; border-radius: var(--corner-pill); flex: none; align-self: center; }
-  .tm-ready-line span { min-width: 0; }
-  .tm-ready-line b { margin-left: auto; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
-  .tm-ready p { margin: 0; }
-}
-/* the tabs draw closer before the two prints push Set-up off their line */
-@container page (max-width: 1000px) {
-  .nu-tabs button[data-tab] { min-width: 0; padding-inline: var(--space-12); }
-}
-/* where the page is wide the days stand in two columns, each day whole */
-@container page (min-width: 1400px) {
-  .view-trays .tk-body:has(> .tk-day-jobs ~ .tk-day-jobs) { columns: 2; column-gap: var(--space-32); }
-  .view-trays .tk-day-jobs { break-inside: avoid; }
-  .view-trays .tk-body > :not(.tk-day-jobs) { break-inside: avoid; }
-  .tm { position: sticky; top: var(--space-16); }
-}
-@container page (max-width: 900px) {
-  .nw-work { grid-template-columns: minmax(0, 1fr); }
-  .nw-work.beside > .tm { grid-row: auto; grid-column: 1; margin-top: var(--space-24); }
 }
 
 /* ══ Crop data (js/cropview.js): the list of crops, and the sheet of the one picked, as two plates side by side ══

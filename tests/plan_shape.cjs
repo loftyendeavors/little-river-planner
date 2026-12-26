@@ -268,6 +268,14 @@
     'gardens[].measuredSize.widthFt': 'number',
     'gardens[].name': 'text',
     'gardens[].notes': 'text',
+    'gardens[].onMap': 'object whole',           // #1387: how the garden stands on the Map; says nothing about the ground
+    'gardens[].onMap.apart': 'number',
+    'gardens[].onMap.long': 'number',
+    'gardens[].onMap.name': 'text',
+    'gardens[].onMap.spare': 'number',
+    'gardens[].onMap.turned': 'bool',
+    'gardens[].onMap.x': 'number',
+    'gardens[].onMap.y': 'number',
     'gardens[].open': 'text',
     'gardens[].order': 'number',
     'gardens[].soilK': 'null|number',
@@ -956,6 +964,8 @@
     'lrfNext.facts.*.*.set': 'any',
     'lrfNext.facts.*.*.was': 'any',
     'lrfNext.from': 'text quiet',
+    'lrfNext.gapsHidden': 'map',   // weeks with none hidden on purpose (#1374): the row and the gap's first day, to its last day. Emptied, never taken away (js/merge.js, unsaid)
+    'lrfNext.gapsHidden.*': 'text',
     'lrfNext.groups': 'map',
     'lrfNext.groups.*': 'text',
     'lrfNext.importedAt': 'text quiet',
@@ -1288,6 +1298,13 @@
     'seedInventory.adjustments[].kind': 'text',
     'seedInventory.adjustments[].lotId': 'text',
     'seedInventory.adjustments[].reason': 'text',
+    'seedInventory.counts': 'map',                       // #1261: each count of the seed, '2027-1' and on, and the rows it has been down
+    'seedInventory.counts.*': 'object',
+    'seedInventory.counts.*.rows': 'map',                // by lot id, or 'v:<variety>|seeds' where nothing is entered
+    'seedInventory.counts.*.rows.*': 'object',
+    'seedInventory.counts.*.rows.*.noYear': 'bool',
+    'seedInventory.counts.*.rows.*.updatedAt': 'text stamp',
+    'seedInventory.counts.*.rows.*.was': 'number',       // what the lot held before this count
     'seedInventory.importReceipts': 'records',
     'seedInventory.importReceipts[]': 'object',
     'seedInventory.importReceipts[].id': 'text',
@@ -1473,6 +1490,7 @@
     'varieties[].seedsPerLb': 'number',
     'varieties[].seedsPerOz': 'number',
     'varieties[].seedsPerPacket': 'number',
+    'varieties[].short': 'text',                 // #1387: its short name on the Map, for the whole farm
     'varieties[].sku': 'text',
     'varieties[].source': 'text',
     'varieties[].spc': 'number',                // N1: its own seeds a cell; read only where typed

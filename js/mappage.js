@@ -50,11 +50,11 @@
     };
     own.where = h('b', { dataset: { hook: 'map-garden' } });
     own.about = h('small');
-    own.ask = h('button.np-key.np-ask', { type: 'button', 'data-look': 'white', 'aria-haspopup': 'menu', 'aria-expanded': 'false', dataset: { hook: 'map-ask' }, onclick: () => menu(!menuOpen) });
+    own.ask = h('button.np-key.np-map-ask', { type: 'button', 'data-look': 'white', 'aria-haspopup': 'menu', 'aria-expanded': 'false', dataset: { hook: 'map-ask' }, onclick: () => menu(!menuOpen) });
     own.week = Parts.key(['This week ', own.weekCount = h('small')], () => acts.week(), { look: 'white', on: false });
     own.open = Parts.key(['Open ground ', own.openCount = h('small')], () => acts.open(), { look: 'white', on: false });
     const head = Parts.head('Plan', { tabs: pages(), view: 'map', open: id => (id === 'map' ? null : root.LRFSowView.openPage(id)), keys: [own.ask, own.week, own.open, waits(Parts.key('Plant a crop', null, { look: 'go' }))] });
-    head.querySelector('.np-keys').before(h('div.np-way', own.whole), h('div.np-turns', turn('up', 'The garden before', -1), turn('down', 'The next garden', 1)), h('p.np-where', { role: 'status' }, own.where, own.about));
+    head.querySelector('.np-keys').before(h('div.np-way', own.whole), h('div.np-turns', turn('up', 'The garden before', -1), turn('down', 'The next garden', 1)), h('p.np-map-where', { role: 'status' }, own.where, own.about));
 
     own.date = h('b');
     own.note = h('small');
@@ -63,10 +63,10 @@
     own.play = Parts.key('', play, { icon: 'play', look: 'white', label: 'Play the season' });
     own.curve = h('div.np-curve', { role: 'slider', tabindex: 0, 'aria-label': 'Day of the season', 'aria-valuemin': 0 });
     const small = (icon, label, act) => Parts.key('', act, { icon, look: 'white', label });
-    own.foot = h('div.np-strip', small('left', 'A day back', () => step(-1)), own.day, small('right', 'A day on', () => step(1)), own.jump, own.play, own.curve,
+    own.foot = h('div.np-map-strip', small('left', 'A day back', () => step(-1)), own.day, small('right', 'A day on', () => step(1)), own.jump, own.play, own.curve,
       h('div.np-keys', small('minus', 'Farther', () => zoom(-0.6)), small('plus', 'Closer', () => zoom(0.6)), waits(Parts.key('Arrange', null, { icon: 'arrange', look: 'white' }))));
 
-    own.doing = h('div.np-strip.np-doing', { role: 'group', 'aria-label': 'What comes forward', dataset: { hook: 'map-doing' } });
+    own.doing = h('div.np-map-strip.np-doing', { role: 'group', 'aria-label': 'What comes forward', dataset: { hook: 'map-doing' } });
     own.map = h('div.np-farm-map', { tabindex: 0, role: 'application', 'aria-label': 'The farm. The arrow keys go from bed to bed, up and down from garden to garden, Enter opens.', dataset: { hook: 'new-map' } });
     own.heard = h('p.np-heard', { 'aria-live': 'polite' });
     own.said = h('p.np-said-of', { 'aria-hidden': 'true', dataset: { hook: 'map-said' } });

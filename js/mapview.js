@@ -119,7 +119,7 @@
   /** A place that always shows one picture, with a second canvas under it for the next. The next fades in over it, or runs along the beds. */
   class Pair {
     constructor(host) {
-      this.el = h('div.np-pair');
+      this.el = h('div.np-map-pair');
       host.append(this.el);
       this.at = 0;
       this.two = [0, 1].map(() => {
@@ -192,7 +192,7 @@
       Object.assign(this, { host, studio, foot, tell, day: 0, ask: 'name', front: null, gardens: new Map(), names: new Map(), speed: { z: 0, x: 0, y: 0 }, mode: '', cam: { x: 0, y: 0, z: 0 } });
       this.gds = h('div.np-gardens');
       this.world = h('div.np-world', this.gds);
-      this.labels = h('div.np-names', { 'aria-hidden': 'true' });
+      this.labels = h('div.np-map-names', { 'aria-hidden': 'true' });
       host.append(this.world, this.labels);
       this.sight = new Spring({ o: 1 }, [[this.gds, v => ({ opacity: String(round3(clamp(1 - (1 - v.o) * 1.15))) })], [this.labels, v => ({ opacity: String(round3(clamp(v.o))) })]]);
       this.size();
@@ -211,7 +211,7 @@
       }
       for (const g of lay.gardens) {
         if (!this.gardens.has(g.id)) {
-          const el = h('div.np-garden', { dataset: { garden: g.id } }), label = h('div.np-name');
+          const el = h('div.np-garden', { dataset: { garden: g.id } }), label = h('div.np-map-name');
           this.gds.append(el);
           this.labels.append(label);
           this.gardens.set(g.id, { el, pair: new Pair(el) });

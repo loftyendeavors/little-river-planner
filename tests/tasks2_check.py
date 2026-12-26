@@ -1036,13 +1036,10 @@ def run(pw):
             tk_pot = js(pp2, "const r = row(arg.key); return r ? (r.querySelector('.tk-sub') || {}).textContent || '' : '';", po)
             js(pp2, "LRFTraysView.open('week'); V.show(now); return null;")
             settle(pp2)
-            for _ in range(pp2.locator('#trWrap [data-hook="tasks-late"][aria-expanded="false"]').count()):
-                pp2.locator('#trWrap [data-hook="tasks-late"][aria-expanded="false"]').first.click()
-                settle(pp2)
-            nu_pot = js(pp2, "const r = [...document.querySelectorAll('#trWrap .tk-row')].find(x => x.dataset.line === arg.key); return r ? (r.querySelector('.tk-sub') || {}).textContent || '' : '';", po)
-            pp2.locator(f'#trWrap .tk-row[data-line={json.dumps(po["key"])}] .tk-words').click()
+            nu_pot = js(pp2, """const r = [...document.querySelectorAll('[data-hook="nursery-job"]')].find(x => x.dataset.line === arg.key), g = r && r.closest('[data-hook="nursery-group"]'), at = g ? [...g.querySelectorAll('[data-hook="nursery-job"]')].indexOf(r) : 0, to = g ? g.querySelectorAll('.np-group-to p') : []; return r ? r.textContent + ' | ' + (to[at] || to[0]).textContent : '';""", po)
+            pp2.locator(f'[data-hook="nursery-job"][data-line={json.dumps(po["key"])}] p button').click()
             settle(pp2)
-            pp2.locator(f'#trWrap .tk-row[data-line={json.dumps(po["key"])}] [data-act="map"]').click()
+            pp2.click("[data-hook='nursery-panel'] .np-key:text-is('Show on the Map')")
             settle(pp2)
             nu_map = js(pp2, "return S.sel && S.sel.id;")
             want_pots = f"{po['b']['pots']:,} pot"

@@ -13,10 +13,12 @@
  *   openings()  "Where is there room?": stretches of a bed that stand empty before, after or between the
  *               crops planned there, and fits() the crops whose whole cycle (growing, harvest, turnover)
  *               goes into one. Radishes before the eggplant; cabbage after the potatoes.
+ *   fillGaps()  "This crop has weeks with none: which open bed fills them, and by what day?" The last day to sow, the
+ *               first and last picking, how much a week and what it earns. One answer for every page that asks (#1374).
  *
- * Both obey the guard rails (nothing lands on ground that is held) and the season (nothing goes out
+ * All obey the guard rails (nothing lands on ground that is held) and the season (nothing goes out
  * before its first field date or into a closed house). A frost date never stops a planting: it is placed,
- * and carries the engine's frost note (frostNote). Neither changes the plan: they return plantings for the
+ * and carries the engine's frost note (frostNote). None changes the plan: they return plantings for the
  * app to add as one step.
  *
  * No DOM and no storage in this file. It runs in the browser and in Node.
@@ -1836,6 +1838,208 @@
     };
   }
 
-  return { planRun, earliestFeasible, pastSowings, sizeBedOptions, weeklyTarget, freeOn, spaceOut, runs, runPlantings, isRun, runGardens, runSource, NEAR, spaces, gardensFor, suits, openings, unheatedStart, candidates, tryCrop, fits, fitForPeriod, benchRoom, seasonTrouble, frostNote, summerNote, seedStockFor, kindWord, unitOfKind, LIMIT,
+  // ───────────────────────────── what fills a crop's weeks with none, and what earns most (#1374) ─────────────────────────────
+  // One answer for Forecast ("Sow by"), Timeline and Successions. A gap is three weeks or more with nothing of a crop, between its first
+  // picking of the year and its last. The day given is the last one that still has it picked from the first day of the first empty week.
+  const GAP_WEEKS = 3;   // fewer weeks with none are no gap
+  const HOT_DAYS = 4;    // so many days of a week in the crop's own summer gap (Crop data), and the week is too hot, not empty
+  /** What a row of the Forecast gives in each week, without stock carried in: [{ key, start, end, i0, i1, n }], weeks with none left out. */
+  function weeksOf(model, row) {
+    return F.periods(model, 'week').map(c => ({ ...c, n: F.sum(row.days, c.i0, c.i1) - (row.carried ? F.sum(row.carried, c.i0, c.i1) : 0) })).filter(c => c.n > EPS);
+  }
+  /**
+   * A crop's usual week: the amount it reaches in a quarter of the weeks it is picked. The first and last weeks of a picking are
+   * short, so the middle week would size a planting to those.
+   */
+  function usualWeek(weeks) {
+    const list = weeks.map(c => c.n).sort((a, b) => a - b);
+    return list.length ? list[Math.min(list.length - 1, Math.floor(list.length * 0.75))] : 0;
+  }
+  /** The name a gap hidden on purpose is kept by (lrfNext.gapsHidden: this, to the gap's last day). */
+  const gapKey = (row, gap) => `${row.key}|${E.d2s(gap.from)}`;
+  /** Is this gap hidden on purpose? For as long as it lies inside the days hidden. */
+  function gapHidden(plan, row, gap) {
+    const kept = (plan.lrfNext || {}).gapsHidden || {}, from = E.d2s(gap.from), to = E.d2s(gap.to);
+    return Object.keys(kept).some(key => key.slice(0, -11) === row.key && key.slice(-10) <= from && String(kept[key]) >= to);
+  }
+  /** The gaps of one crop's row: [{ from, to, weeks }]. Weeks too hot for it are no part of one, and part the weeks on either side. */
+  function emptyWeeks(eng, model, row) {
+    const crop = eng.crop(row.cropId), grown = eng.variety(mostGrown(eng, row)), out = [];
+    for (const g of F.gaps(model, [row])) {
+      let run = null;
+      for (const c of F.periods(model, 'week', g.i0, g.i1)) {
+        if (crop && eng.blackoutOverlapDays(crop, c.start, c.end, grown) >= HOT_DAYS) { run = null; continue; }
+        if (!run) out.push(run = { from: c.start, to: c.end, weeks: 0 });
+        run.to = c.end;
+        run.weeks++;
+      }
+    }
+    return out.filter(g => g.weeks >= GAP_WEEKS);
+  }
+  /** What stands against a planting, worst first: the frost cuts it, its summer gap is in it, it follows its own family. */
+  const against = t => (t.frost ? 4 : 0) + (t.r.blackoutDays > 0 ? 2 : 0) + (t.rotation ? 1 : 0);
+  /**
+   * Does what a planting gives (`y`, see given) rest on a yield of the grower's own? A product with a yield of its own does; the crop's own
+   * line, and what is packed from it, rest on the crop's yield for the place the bed stands in. The library's starting figure is not one.
+   */
+  const ownYield = (eng, crop, variety, bed, y) => (y.by === 'thing' && !y.packed) || (eng.harvestFor(crop.id, variety).cells[eng.envOf(bed)] || {}).by !== 'default';
+  /** The variety most is picked of on a row, of those still in use; undefined where its plantings name none. */
+  const mostGrown = (eng, row) => (((row && row.varieties) || []).find(v => { const x = eng.variety(v.id); return x && x.active !== false && !x.deleted; }) || {}).id;
+  /** What one planting gives, as the Forecast counts it: the row it gives to, with its weeks. Null where it gives none of it. */
+  function givesOf(eng, p, r, key, use) {
+    const alone = { ...eng, plan: { ...eng.plan, plantings: [p] }, calc: q => (q === p ? r : eng.calc(q)) };
+    const model = F.build(alone, { year: planYear(eng), use }), rows = model.rows.filter(x => x.total > EPS), row = key ? rows.find(x => x.key === key) : rows.find(x => !x.thing) || rows[0];
+    if (!row) return null;
+    const weeks = weeksOf(model, row);
+    return { row, weeks, units: row.total, week: usualWeek(weeks), worth: key ? row.worth : rows.reduce((n, x) => n + x.worth, 0) };
+  }
+  /**
+   * The days a planting gives something (`y`, see given): `first` and `last`, its own picking days or its product's, and `until`, the last day
+   * that picking still serves: a crop cleared in one cut is all picked on the first day, and there after it only for as long as it keeps.
+   */
+  function daysOf(y, r) {
+    const first = y.first || r.first, last = y.last || r.last;
+    return { first, last, until: y.pattern === 'once' ? E.addDays(first, Math.max(1, Math.round((y.keep || 0) * 7)) - 1) : last };
+  }
+  /** A planting on offer, as every page reads it. `sow` is the day to sow, in trays or in the bed; `week` what it gives in a usual week. */
+  const offered = (eng, kind, crop, x, gives, more = {}, days = daysOf(given(eng, { crop, thing: gives.row.thing || '' }, x.t.p, x.t.r), x.t.r)) => ({ kind, crop, varietyId: x.t.p.varietyId || '', bed: x.o.bed, garden: x.o.garden, opening: x.o, p: x.t.p, r: x.t.r, ft: x.t.r.physicalLength,
+    sow: x.t.r.sow || x.t.r.field, plant: x.t.r.field, nursery: !!x.t.r.sow, firstPick: days.first, lastPick: days.last, week: gives.week, units: gives.units, unit: gives.row.unit, worth: gives.worth,
+    frost: x.t.frost || null, summer: x.t.summer || null, rotation: !!x.t.rotation, ...more });
+  /**
+   * The last day one crop can go into an opening and still be picked from the first day of a gap: { t, y } (tryCrop's answer on that day, and what it gives), or
+   * { y, miss: { by, why?, spare? } } where it cannot: 'past' (that day has gone by), 'held' (it does not fit there), 'late' (the bed opens
+   * later), 'shut' (it is taken again before). Null where it never gives this row anything there. `days` keeps the day found for a garden.
+   */
+  function lastDay(eng, o, crop, variety, row, gap, days, today) {
+    const weekEnd = E.addDays(F.monday(gap.from), 6), known = days.get(o.garden.id);
+    let ideal = known || null, miss = null, y = null;
+    for (let d = known ? known.plant : gap.from, n = 0; n < 500; d = E.addDays(d, -1), n++) {
+      const p = { id: 'opening-probe', bedId: o.bed.id, cropId: crop.id, ...(variety ? { varietyId: variety } : {}), date: E.d2s(d) }, r = eng.evaluate(p);
+      y = r && given(eng, { crop, thing: row.thing || '' }, p, r);
+      if (!y || `${crop.id}|${y.unit}${y.thing ? '|' + y.thing : ''}` !== row.key) return null;
+      const { first, until } = daysOf(y, r);
+      if (first > gap.from) continue;
+      if (until < (ideal && +d !== +ideal.plant ? weekEnd : gap.from)) break;   // sown this early it is over before the week is
+      if (!ideal) days.set(o.garden.id, ideal = { plant: d, sow: r.sow || r.field });
+      if (today && ideal.sow < today) { miss = { by: 'past' }; break; }
+      if (d < o.from) { miss = miss || { by: 'late' }; break; }
+      if (d > o.to) { miss = miss || { by: 'shut' }; continue; }
+      const t = tryCrop(eng, o, crop, { varietyId: variety, date: E.d2s(d), today, inner: true });
+      if (t.ok && t.r.harvestDays > 0 && y.units > 0) return { t, y };
+      if (t.pastSow) break;   // earlier days have gone by, and the last one has not: what stood in the way of that one is the reason
+      if (!miss || miss.by === 'shut') miss = { by: 'held', why: t.why || 'Nothing would be ready before the season ends', spare: t.spare == null ? -Infinity : t.spare };
+    }
+    return { y, miss: { by: 'shut', ...miss, day: ideal } };
+  }
+  /** The open beds that fill one gap of a crop's row, best first, or `why` there are none. Only beds open from end to end: a succession goes in by the bed. */
+  function* bedsFor(eng, row, gap, ask) {
+    const crop = eng.crop(row.cropId), variety = mostGrown(eng, row), beds = [], misses = [], days = new Map();
+    if (!crop || !candidates(eng, false).includes(crop)) return { beds, why: `${row.name} is not a crop that is sown again through the season, so no sowing fills these weeks.` };
+    const usual = F.sendShown(usualWeek(weeksOf(ask.model, row)), row.unit);
+    for (const o of ask.openings) {
+      if (!suits(eng, crop, o.bed)) continue;
+      yield 0;
+      const got = lastDay(eng, o, crop, variety, row, gap, days, ask.today);
+      if (!got) continue;
+      if (!ownYield(eng, crop, variety, o.bed, got.y)) { if (got.t) misses.push({ by: 'yield', o }); else if (got.miss.by === 'past') misses.push({ ...got.miss, o }); continue; }
+      if (got.miss) { misses.push({ ...got.miss, o }); continue; }
+      const { week } = givesOf(eng, got.t.p, got.t.r, row.key, ask.use);
+      beds.push({ o, t: got.t, y: got.y, usual, week, adds: usual > 0 ? Math.min(week, usual) : week });
+    }
+    beds.sort((a, b) => against(a.t) - against(b.t) || (Math.abs(b.adds - a.adds) > EPS ? b.adds - a.adds : 0) || b.t.r.field - a.t.r.field);
+    return { beds, crop, why: beds.length ? null : whyNone(crop, misses) };
+  }
+  /** Why no open bed fills a gap, in one sentence. */
+  function whyNone(crop, misses) {
+    const of = by => misses.filter(m => m.by === by), late = of('late'), day0 = m => day(m.day.plant);
+    const held = of('held').sort((a, b) => b.spare - a.spare)[0];
+    if (held) return `${held.o.garden.name} ${held.o.bed.bed}: ${held.why}.`;
+    if (of('yield').length) return `No yield of its own is set for ${crop.name} where a bed is open then. Set it on Crop data.`;
+    if (late.length) return `No bed is open on ${day0(late[0])}, its last day to go in. The next opens ${day(late.reduce((a, m) => (m.o.from < a ? m.o.from : a), late[0].o.from))}.`;
+    const shut = of('shut').find(m => m.day);
+    if (shut) return `No bed is open on ${day0(shut)}, its last day to go in.`;
+    const past = of('past');   // only where it has gone by for every bed: gardens can differ by days
+    return past.length ? `Its last day to sow was ${day(past.reduce((a, m) => (m.day.sow > a ? m.day.sow : a), past[0].day.sow))}.` : `No bed is open that ${crop.name} can go in.`;
+  }
+  /** One of those beds as an offer: cut to the crop's usual week where the whole bed gives more. */
+  function gapOffer(eng, row, crop, gap, x, ask) {
+    if (x.offer) return x.offer;
+    let t = x.t;
+    if (x.usual > 0 && x.usual < x.week - EPS) {
+      const { first, last } = daysOf(x.y, t.r), to = x.y.pattern === 'once' ? E.addDays(first, Math.max(7, Math.round((x.y.keep || 0) * 7)) - 1) : last;   // one cut serves a week at least
+      const sized = sizeBedOptions(eng, { opening: x.o, cropId: crop.id, varietyId: t.p.varietyId, thing: row.thing, date: t.p.date, from: E.d2s(first), to: E.d2s(to), want: x.usual, targetMode: 'additional', use: ask.use, today: ask.today });
+      const meet = sized.ok && sized.options.find(y => y.id === 'meet' && y.p);
+      if (meet && meet.ft < x.o.length - EPS) t = { ...t, p: meet.p, r: meet.r };
+    }
+    return x.offer = offered(eng, 'gap', crop, { o: x.o, t }, givesOf(eng, t.p, t.r, row.key, ask.use), { row, gap });
+  }
+  /** What earns most in one opening: every crop the farm grows, as a whole bed on the first day it can go in. */
+  function* earners(eng, o, ask) {
+    const out = [];
+    for (const crop of candidates(eng)) {
+      yield 0;
+      if (!suits(eng, crop, o.bed)) continue;
+      const rows = ask.model.rows.filter(r => r.cropId === crop.id), variety = mostGrown(eng, rows.find(r => !r.thing) || rows[0]);
+      let t = tryCrop(eng, o, crop, { varietyId: variety, today: ask.today });
+      if (t.pastSow) t = tryCrop(eng, o, crop, { varietyId: variety, today: ask.today, date: E.d2s(E.addDays(E.s2d(t.p.date), E.dayDiff(ask.today, t.sow))) });
+      const gives = t.ok && t.r.harvestDays > 0 ? givesOf(eng, t.p, t.r, '', ask.use) : null;
+      if (gives && gives.worth > 0 && ownYield(eng, crop, variety, o.bed, given(eng, { crop, thing: gives.row.thing || '' }, t.p, t.r))) out.push(offered(eng, 'earns', crop, { o, t }, gives));
+    }
+    return out;
+  }
+  /**
+   * What would fill the weeks a crop has none (#1374). ask: { use = 'commercial', today?, bedId?, model? (the Forecast's), openings? }.
+   * Gives { gaps, list }. `gaps` is every gap of the year: { row, crop, from, to, weeks, hidden, offer, why }, `offer` null where it is hidden
+   * or no open bed fills it, and `why` says which. `list` is the offers, best first.
+   *   - for the farm: each gap has its own bed, never one bed twice. The gap whose sowing earns most has the first pick;
+   *   - for one bed (`bedId`): what could go in it, one or the other. What fills a gap first, by what it earns, then what earns most.
+   * Changes nothing. It works a step at a time and yields between, so that a page can draw: its answer is what it returns.
+   */
+  function* fillGaps(eng, options = {}) {
+    const use = options.use || 'commercial', model = options.model || F.build(eng, { year: planYear(eng), use });
+    const all = options.openings || openings(eng, { empty: true, bedId: options.bedId });
+    const ask = { use, model, today: parseToday(options.today), openings: all.filter(o => o.whole && (!options.bedId || o.bed.id === options.bedId) && (use === 'all' || F.useOfBed(eng, o.bed).personal === (use === 'personal'))) };
+    const gaps = [], open = [];
+    for (const row of model.rows) {
+      if (row.group === 'micro' || !(row.total > EPS)) continue;   // live trays follow their weekly demand, not a bed
+      for (const gap of emptyWeeks(eng, model, row)) {
+        const g = { row, crop: eng.crop(row.cropId), ...gap, hidden: gapHidden(eng.plan, row, gap), offer: null, why: null };
+        gaps.push(g);
+        if (g.hidden) { g.why = 'Hidden on purpose.'; continue; }
+        const found = yield* bedsFor(eng, row, gap, ask);
+        g.why = found.why;
+        if (found.beds.length) open.push({ g, gap, beds: found.beds });
+      }
+    }
+    const list = [], taken = new Map(), offer = (x, bed) => gapOffer(eng, x.g.row, x.g.crop, x.gap, bed, ask);
+    if (options.bedId) for (const x of open) list.push(x.g.offer = offer(x, x.beds[0]));
+    else while (open.length) {
+      let best = null;
+      for (const x of open.slice()) {
+        const bed = x.beds.find(b => !taken.has(b.o.bed.id));
+        if (!bed) { x.g.why = `Every open bed it fits goes to a crop that earns more: ${[...new Set(x.beds.map(b => taken.get(b.o.bed.id)))].join(', ')}.`; open.splice(open.indexOf(x), 1); continue; }
+        const got = offer(x, bed);
+        if (!best || got.worth > best.got.worth + EPS) best = { x, got };
+        yield 0;
+      }
+      if (!best) break;
+      list.push(best.x.g.offer = best.got);
+      taken.set(best.got.bed.id, best.x.g.row.name);
+      open.splice(open.indexOf(best.x), 1);
+    }
+    list.sort((a, b) => b.worth - a.worth);
+    if (options.bedId) {
+      const more = [];
+      for (const o of ask.openings) for (const x of yield* earners(eng, o, ask)) {
+        if (list.some(y => y.crop.id === x.crop.id)) continue;
+        const was = more.findIndex(y => y.crop.id === x.crop.id);
+        if (was < 0) more.push(x); else if (against(x) < against(more[was]) || (against(x) === against(more[was]) && x.worth > more[was].worth)) more[was] = x;
+      }
+      list.push(...more.sort((a, b) => against(a) - against(b) || b.worth - a.worth));
+    }
+    return { gaps, list };
+  }
+
+  return { planRun, earliestFeasible, pastSowings, sizeBedOptions, weeklyTarget, freeOn, spaceOut, runs, runPlantings, isRun, runGardens, runSource, NEAR, spaces, gardensFor, suits, openings, unheatedStart, candidates, tryCrop, fits, fitForPeriod, fillGaps, emptyWeeks, usualWeek, weeksOf, gapKey, benchRoom, seasonTrouble, frostNote, summerNote, seedStockFor, kindWord, unitOfKind, LIMIT,
     waiting, isWaiting, bare, landing, splits, homes, about, room, refSpace };
 });

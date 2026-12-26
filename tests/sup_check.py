@@ -297,7 +297,7 @@ with sync_playwright() as pw:
           }};
           A.revise('sow Gable Moon', recOps('sow', {json.dumps(sow_day)}));
           A.delayWork(S.plan.plantings.map(p => ({{ id: p.id, kind: 'potup' }})), {json.dumps(delay_day)});
-          A.setView('trays'); LRFTraysView.setTab('week'); LRFTraysView.benchesOn({json.dumps(mid_day)});""")
+          A.setView('trays'); LRFTraysView.setTab('benches'); LRFTraysView.benchesOn({json.dumps(mid_day)});""")
         dpage.wait_for_timeout(500)
         dpage.locator('[data-hook="bench-day-list"][data-pool="heated"]').click(); dpage.wait_for_timeout(250)
         mid_ui = djs("""const dlg = document.querySelector('[data-hook="bench-day-details"]');
@@ -325,7 +325,7 @@ with sync_playwright() as pw:
           A.revise('bed 1 failed May 3', [{{ before: p, after: LRFWeek.fail(p, {json.dumps(mid_day)}, {json.dumps(mid_day + 'T15:00:00Z')}) }}]);""")
         dpage.wait_for_timeout(500)
         dpage.reload(); dpage.wait_for_function("window.LRFApp && LRFApp.state.ready && LRFApp.state.plan.plantings.length === 2", timeout=20000); dpage.wait_for_timeout(600)
-        djs(f"A.setView('trays'); LRFTraysView.setTab('week'); LRFTraysView.benchesOn({json.dumps(delay_day)});")
+        djs(f"A.setView('trays'); LRFTraysView.setTab('benches'); LRFTraysView.benchesOn({json.dumps(delay_day)});")
         dpage.wait_for_timeout(450)
         dpage.locator('[data-hook="bench-day-list"][data-pool="heated"]').click(); dpage.wait_for_timeout(250)
         fail_ui = djs(f"""const dlg = document.querySelector('[data-hook="bench-day-details"]');

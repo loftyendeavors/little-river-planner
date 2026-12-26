@@ -63,7 +63,8 @@ SCREENS = [
     ("water", "A.setView('water');", f"{VIEW} === 'water'"),   # on: the made-up farm holds no switch (#342)
     ("forecast", "A.setView('harvest');", f"{VIEW} === 'harvest'"),
     ("tasks", "A.setView('sow');", f"{VIEW} === 'sow'"),
-    ("nursery-bench-room", "A.setView('trays'); LRFTraysView.setTab('week');", f"{VIEW} === 'trays' && LRFTraysView.tab() === 'week'"),
+    ("nursery-this-week", "A.setView('trays'); LRFTraysView.setTab('week');", f"{VIEW} === 'trays' && LRFTraysView.tab() === 'week'"),
+    ("nursery-bench-room", "A.setView('trays'); LRFTraysView.setTab('benches');", f"{VIEW} === 'trays' && LRFTraysView.tab() === 'benches'"),
     ("nursery-live-trays", "A.setView('trays'); LRFTraysView.setTab('live');", f"{VIEW} === 'trays' && LRFTraysView.tab() === 'live'"),
     ("nursery-supplies", "A.setView('trays'); LRFTraysView.setTab('supplies');", f"{VIEW} === 'trays' && LRFTraysView.tab() === 'supplies'"),
     ("nursery-set-up", "A.setView('trays'); LRFTraysView.setTab('setup');", f"{VIEW} === 'trays' && LRFTraysView.tab() === 'setup'"),

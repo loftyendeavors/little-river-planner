@@ -46,8 +46,8 @@ with sync_playwright() as pw:
     def undo(): page.keyboard.press("Escape"); js("A.undo()"); wait(350)
     bench_row = lambda i: f"#bnEditor tbody tr:nth-child({i})"
     def tab(name): js(f"LRFTraysView.setTab('{name}');"); wait(350)   # one of the Nursery's pages
-    def on_week(body):   # read something that is drawn on Week, and come back to Set-up
-        tab("week"); out = js(body); tab("setup"); return out
+    def on_week(body):   # read something that is drawn on Benches, and come back to Set-up
+        tab("benches"); out = js(body); tab("setup"); return out
     def fill(sel, value):   # a field a fault has removed is not typed into: the named line after it fails, and the check goes on
         loc = page.locator(sel)
         if not loc.count(): wait(100); return False
@@ -57,7 +57,7 @@ with sync_playwright() as pw:
 
     # ── the bench section as it opens: one kind of bench, nothing changed ──
     key0 = js("return A.contentKey()")
-    go(page, 'trays'); wait(700)
+    go(page, 'trays'); wait(700); tab("benches")
     week = js("return { charts: [...document.querySelectorAll('#bnRoom .bn-kind-day')].map(c => c.dataset.pool), reading: document.querySelector('[data-hook=\"bench-reading\"]').textContent, editor: !!$('bnEditor'), add: !!$('bnEdit') };")
     tab("setup")
     first = js("""const f = B.figures(), lines = [...document.querySelectorAll('.tr-wrap .bn .bn-pools li')].map(l => ({ pool: l.dataset.pool, state: l.dataset.state, text: l.textContent }));
@@ -66,7 +66,7 @@ with sync_playwright() as pw:
     heated = next((l for l in first["lines"] if l["pool"] == "heated"), None)
     check("the bench section says, for each kind of bench with room, how many benches, how many tray spaces and its fullest day", heated and f"{first['benches']} benches" in heated["text"] and f"{first['room']['heated']:,} tray spaces" in heated["text"] and first["tight"] and f"{round(first['tight']['used'], 1):g}" in heated["text"].replace(",", "") and week["charts"] == first["shown"], [first, week])
     check("with every bench under heat there is one chart, and hardening off has a line saying it is counted under heat", first["shown"] == ["heated"] and any(l["pool"] == "harden" and "No bench is listed outside" in l["text"] and f"{first['days']} days before planting out" in l["text"] for l in first["lines"]), first["lines"])
-    check("Week says how the season stands on its fullest day, and lists no bench to edit; with benches listed it has no button to add them", f"{round(first['tight']['used'])} of {first['tight']['cap']:,}" in week["reading"] and not week["editor"] and not week["add"], week)
+    check("Benches says how the season stands on its fullest day, and lists no bench to edit; with benches listed it has no button to add them", f"{round(first['tight']['used'])} of {first['tight']['cap']:,}" in week["reading"] and not week["editor"] and not week["add"], week)
     page.screenshot(path=str(shots / "n1-bench-room.png"))
 
     # ── the benches, in place ──
@@ -76,7 +76,7 @@ with sync_playwright() as pw:
         same: rows.filter(r => r.querySelector('.bn-same')).length, shared: [...N.sharedNames(list.filter(b => b.active))].length, tab: LRFTraysView.tab(), title: $('nuTitle').textContent, close: !!$('bnEditClose'), toggle: !!$('bnEdit'),
         lines: document.querySelectorAll('#bnSetup .bn-pools li').length, above: !!(document.querySelector('#bnSetup .bn-pools').compareDocumentPosition($('bnEditor')) & 4), boxes: [...document.querySelectorAll('#bnSetup .bn-edit-head h3')].map(e => e.textContent), facts: [...document.querySelectorAll('#bnCount .bn-facts dt')].map(e => e.textContent), key: A.contentKey(), undo: S.undo.length,
         wide: $('bnEditor').querySelector('table').scrollWidth > $('bnEditor').querySelector('.tr-scroll').clientWidth + 1, packing: $('bnPacking').value, hard: $('bnHarden').value };""")
-    check("Set-up lists every bench with its name, kind and what its area gives, always open, under a line of the room they give (0.31: no toggle, no ×)", ed["rows"] == ed["list"] and ed["rows"] > 0 and ed["holds"] == ed["est"] and all(k == "heated" for k in ed["kinds"]) and ed["tab"] == "setup" and ed["title"] == "Nursery" and not ed["close"] and not ed["toggle"] and ed["lines"] >= 1 and ed["above"] and not ed["wide"], ed)
+    check("Set-up lists every bench with its name, kind and what its area gives, always open, under a line of the room they give (0.31: no toggle, no ×)", ed["rows"] == ed["list"] and ed["rows"] > 0 and ed["holds"] == ed["est"] and all(k == "heated" for k in ed["kinds"]) and ed["tab"] == "setup" and ed["title"] == "Change benches" and not ed["close"] and not ed["toggle"] and ed["lines"] >= 1 and ed["above"] and not ed["wide"], ed)
     check("Set-up has three subjects, each under its own heading: the benches, hardening off and growing on, how trays and crates are counted (0.31)", ed["boxes"] == ["Benches", "Hardening off and growing on", "How trays and crates are counted"], ed["boxes"])
     check("how trays and crates are counted is a named list there: shared trays, and the sheltered crates where the plan has any", "Shared trays" in ed["facts"] and all(f in ("Sheltered crates", "Shared trays") for f in ed["facts"]), ed["facts"])
     check("benches that share a name are marked", (ed["same"] >= 2) == (ed["shared"] >= 1), ed)
@@ -175,7 +175,7 @@ with sync_playwright() as pw:
     check("Escape while typing drops what was typed and nothing else: the benches stay open, on Set-up (0.31: there is nothing to close)", esc["editor"] and esc["tab"] == "setup" and esc["undo"] == steps and "typed and left" not in esc["name"] and "typed and left" not in esc["field"], esc)
     tab("week")
     away = js("return { editor: !!$('bnEditor'), undo: S.undo.length };")
-    page.click('#nuTabs [data-tab="setup"]'); wait(350)
+    tab("benches"); page.click("#nuHead .np-keys .np-key:text-is('Change benches')"); wait(350)
     check("going to Week and back to Set-up changes nothing, and the benches are as they were left", not away["editor"] and away["undo"] == steps and js("return LRFTraysView.tab()") == "setup" and js("return !!$('bnEditor') && S.undo.length") == steps, away)
     for _ in range(steps): js("A.undo()"); wait(120)
     wait(300)
@@ -193,7 +193,7 @@ with sync_playwright() as pw:
     js("if (S.undo.length) A.undo();"); wait(300)
     page.click("#bnLineGo"); wait(500)
     went = js("return { view: S.view, tab: LRFTraysView.tab(), undo: S.undo.length };")
-    check("the line leads to the same week in the Nursery", went["view"] == "trays" and went["tab"] == "week" and went["undo"] == 0, went)
+    check("the line leads to the benches, in the Nursery", went["view"] == "trays" and went["tab"] == "benches" and went["undo"] == 0, went)
 
     # ── how a live tray is sown ──
     go(page, 'trays'); wait(600); tab("live")
@@ -334,7 +334,7 @@ with sync_playwright() as pw:
         ipage.evaluate("async b => LRFApp.importBackup(new File([JSON.stringify(b)], 'iso-780.json', {type: 'application/json'}), {quiet: true, asked: true})", setup780["isoPlan"])
         ipage.wait_for_function("LRFApp.state.plan.plantings.length === 2", timeout=20000)
         ipage.reload(); ipage.wait_for_function("window.LRFApp && LRFApp.state.ready && LRFApp.state.plan.plantings.length === 2"); ipage.wait_for_timeout(500)
-        ijs(f"A.setDate(E.s2d({json.dumps(setup780['checkIso'])})); LRFTraysView.open('week');")
+        ijs(f"A.setDate(E.s2d({json.dumps(setup780['checkIso'])})); LRFTraysView.open('benches');")
         ipage.wait_for_timeout(500)
         after_fail1 = ijs("""
           const fig = document.querySelector('#bnRoom .bn-kind-day[data-pool="heated"]');
@@ -383,7 +383,7 @@ with sync_playwright() as pw:
         # Sub-half custom tray (6x10 in = 0.3 spaces) still keeps the details button so no survivor is hidden
         ipage.evaluate("async b => LRFApp.importBackup(new File([JSON.stringify(b)], 'tiny-780.json', {type: 'application/json'}), {quiet: true, asked: true})", setup780["tinyPlan"])
         ipage.wait_for_function("LRFApp.state.plan.plantings.length === 1", timeout=20000)
-        ijs(f"A.setDate(E.s2d({json.dumps(setup780['checkIso'])})); LRFTraysView.open('week');")
+        ijs(f"A.setDate(E.s2d({json.dumps(setup780['checkIso'])})); LRFTraysView.open('benches');")
         ipage.wait_for_timeout(450)
         tiny_res = ijs("""
           const fig = document.querySelector('#bnRoom .bn-kind-day[data-pool="heated"]');
@@ -459,7 +459,7 @@ with sync_playwright() as pw:
           const floorDrawn = document.querySelectorAll('#bnFloor .bnf-house[data-pool="heated"] .bnf-tray').length;
           return {{ today: A.today(), allNeed, openNeed, onD1, benchUsed, floorDrawn }};
         }})()"""
-        mpage.evaluate(f"() => {{ LRFApp.setDate(LRFEngine.s2d({json.dumps(subj1345['d1'])})); LRFTraysView.open('week'); }}")
+        mpage.evaluate(f"() => {{ LRFApp.setDate(LRFEngine.s2d({json.dumps(subj1345['d1'])})); LRFTraysView.open('benches'); }}")
         mpage.wait_for_timeout(350)
         monday_state = mpage.evaluate(read_1345)
         # Advance clock to 800 ms before midnight on d1, let focus reschedule the midnight timer, then wait across midnight into d2 without reloading
@@ -487,7 +487,7 @@ with sync_playwright() as pw:
         mpage2.goto(url); mpage2.wait_for_function("window.LRFApp && LRFApp.state.ready"); mpage2.wait_for_timeout(500)
         mpage2.evaluate("async b => LRFApp.importBackup(new File([JSON.stringify(b)], 'tue-1345.json', {type: 'application/json'}), {quiet: true, asked: true})", saved_1345)
         mpage2.wait_for_function(f"LRFApp.state.plan.plantings.length === {len(subj1345['plan']['plantings'])}", timeout=20000)
-        mpage2.evaluate(f"() => {{ LRFApp.setDate(LRFEngine.s2d({json.dumps(subj1345['d1'])})); LRFTraysView.open('week'); }}")
+        mpage2.evaluate(f"() => {{ LRFApp.setDate(LRFEngine.s2d({json.dumps(subj1345['d1'])})); LRFTraysView.open('benches'); }}")
         mpage2.wait_for_timeout(350)
         tuesday_fresh = mpage2.evaluate(read_1345)
         mctx2.close()

@@ -51,6 +51,7 @@
   root.LRFPanels.init();
   root.LRFCropView.init();
   root.LRFSeeds.init();
+  root.LRFSeedCount.init();
   root.LRFTraysView.init();
   root.LRFSowView.init();
   root.LRFHarvestView.init();

@@ -16,6 +16,7 @@ NODE = [
   ('the join takes the house whole', "'lrfNext.houses.*': joinMissing,", "'lrfNext.houses.*': joinWholeKept,", 'houses: two devices change two things'),
   ('an output a thing stands on is still read as joined to nothing', "if (freed[key] && !held.has(key)) drives[key]", "if (freed[key]) drives[key]", 'houses: Nothing said of an output on one device', 'housecontrols.js'),
   ('a planner too old to know the houses\' record takes it away', "      mine = unsaid(start, mine);\n      theirs = unsaid(start, theirs);\n", "", 'houses: a plan sent by an older planner'),
+  ('a planner too old to know the weeks hidden on purpose takes them away', "['houses', 'gapsHidden'].reduce(", "['houses'].reduce(", 'weeks with none hidden on purpose'),
   # by shape
   ('the same box changed on both sides: this device\'s value stands', "    said(ctx, { kind: 'same-box', path, mine: m, theirs: t });\n    return t;\n  }\n  function joinObject", "    said(ctx, { kind: 'same-box', path, mine: m, theirs: t });\n    return m;\n  }\n  function joinObject", 'the same box changed to different values'),
   ('the same box changed on both sides is not reported', "    said(ctx, { kind: 'same-box', path, mine: m, theirs: t });\n    return t;\n  }\n  function joinObject", "    return t;\n  }\n  function joinObject", 'the same box changed to different values'),
@@ -25,6 +26,7 @@ NODE = [
   ('a record the cloud added is dropped', "      else if (!S.has(rec.id)) out.push(rec);                                    // the cloud added it", "      else if (!S.has(rec.id)) { /* dropped */ }", 'a record added on each side'),
   ('a bed\'s place on the map is joined half from each side', "const WHOLE = new Set(['beds[].px', ", "const WHOLE = new Set([", 'a thing taken whole'),
   ('a garden\'s ground is joined half from each side', "'gardens[].growingEnvironment', 'gardens[].ground',", "'gardens[].growingEnvironment',", 'a garden\'s ground is taken whole'),
+  ('a garden\'s place on the Map is joined half from each side', "'gardens[].ground', 'gardens[].onMap',", "'gardens[].ground',", 'one garden moved on the Map on both devices'),
   ('of two stamps the earlier is kept', "return m > t ? m : t;", "return m > t ? t : m;", 'a stamp: the later one'),
   ('who saved a file is reported as a box changed on both sides', "    if (alike(pat).some(p => QUIET.has(p))) return t;\n", "", 'a plan as a file holds it'),
   ('a key named __proto__ is lost', "if (key === '__proto__') Object.defineProperty(out, key, { value, enumerable: true, writable: true, configurable: true }); else out[key] = value;", "out[key] = value;", 'a key of any name'),

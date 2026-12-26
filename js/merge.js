@@ -107,7 +107,7 @@
     'lrfNext.runs[]', 'lrfNext.buyerDemand[]', 'lrfNext.harvestEntries[]', 'plantings[].run',
     // #347: a row of the table that places an item's spelling or SKU: read as one (js/sales.js). A sale has a rule of its own (joinSale).
     'lrfNext.saleItems[]',
-    'assumptions.starts.*', 'settings.cropTypeList', 'settings.weeklyOverplanting', 'settings.lastPicking', 'assumptions.sell.*', 'assumptions.sellV.*', 'cropUnits.*', 'crops[].liveSow', 'gardens[].growingEnvironment', 'gardens[].ground', 'seedInventory.lots[].germination', 'liveTrayPlans[]']);
+    'assumptions.starts.*', 'settings.cropTypeList', 'settings.weeklyOverplanting', 'settings.lastPicking', 'assumptions.sell.*', 'assumptions.sellV.*', 'cropUnits.*', 'crops[].liveSow', 'gardens[].growingEnvironment', 'gardens[].ground', 'gardens[].onMap', 'seedInventory.lots[].germination', 'liveTrayPlans[]']);
   /**
    * Who saved a file and with what, and what a device notes for itself about the plan it holds (when it was loaded, from which
    * file, whether it has the farm photo): the cloud's, and nothing is said. A device that takes a joined plan in keeps its own.
@@ -2364,14 +2364,15 @@
    */
   /**
    * #1046: a planner from before the houses' equipment was saved leaves the whole key out of what it sends. Nothing takes the key away
-   * (it is only ever emptied: js/climateview.js), so a side without it says nothing of it: it holds what the start held.
+   * (it is only ever emptied: js/climateview.js), so a side without it says nothing of it: it holds what the start held. The same holds
+   * for the weeks with none hidden on purpose (#1374): the page that shows one again leaves the record, emptied.
    */
   function unsaid(start, side) {
     const at = [p => p.lrfNext, p => p.lrfNextKeep?.keep], put = [(p, v) => ({ ...p, lrfNext: v }), (p, v) => ({ ...p, lrfNextKeep: { ...p.lrfNextKeep, keep: v } })];
-    return at.reduce((plan, of, i) => {
-      const was = of(start)?.houses, own = of(plan);
-      return was !== undefined && (own === undefined || (isObj(own) && own.houses === undefined)) ? put[i](plan, { ...own, houses: was }) : plan;
-    }, side);
+    return ['houses', 'gapsHidden'].reduce((said, key) => at.reduce((plan, of, i) => {
+      const was = of(start)?.[key], own = of(plan);
+      return was !== undefined && (own === undefined || (isObj(own) && own[key] === undefined)) ? put[i](plan, { ...own, [key]: was }) : plan;
+    }, said), side);
   }
   function merge(start, mine, theirs, options) {
     const report = { items: [], dropped: [] };

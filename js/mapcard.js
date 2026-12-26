@@ -58,7 +58,7 @@
     return h('div.np-year', { 'aria-hidden': 'true' }, [[59, 'Mar'], [120, 'May'], [181, 'Jul'], [243, 'Sep'], [304, 'Nov']].map(([d, m]) => h('u', { style: { left: at(d) } }, m)),
       h('div', y.others.map(([a, z]) => part('.np-other', a, z + 1)), part('.np-grows', y.from, y.to + 1), y.first == null ? null : part('.np-picked', y.first, y.to + 1), h('s', { style: { left: at(y.day) } })));
   }
-  const figures = list => h('dl.np-figures', list.map(([name, value]) => h('div', h('dt', name), h('dd', value))));
+  const figures = list => h('dl.np-map-figures', list.map(([name, value]) => h('div', h('dt', name), h('dd', value))));
   function bed(card, acts) {
     const head = h('header.np-drawer-head', card.photo ? Parts.tile(card.photo, true) : null, h('p', h('b', card.name), h('small', card.sub)), close(acts.close));
     const several = card.several && h('div.np-several', card.several.map(p => h('button', { type: 'button', dataset: { planting: p.id }, 'aria-current': p.on ? 'true' : null, onclick: () => acts.details(p.id) }, Parts.tile(p.photo), h('b', p.name), h('small', p.when))));
@@ -67,17 +67,17 @@
 
   // ── Find ──
   function row({ thumb, name, detail, word, quiet, go }) {
-    return h('button.np-row', { type: 'button', onclick: go }, thumb, h('span', h('b', name), detail ? h('small', detail) : null), h('em', quiet ? h('small', quiet) : null, word));
+    return h('button.np-map-row', { type: 'button', onclick: go }, thumb, h('span', h('b', name), detail ? h('small', detail) : null), h('em', quiet ? h('small', quiet) : null, word));
   }
   function find(acts) {
     const input = h('input', { type: 'text', placeholder: 'A crop or a variety', spellcheck: false, autocomplete: 'off', 'aria-label': 'Find', oninput: () => acts.type(input.value), onkeydown: e => {
       if (e.key !== 'Enter') return;
       e.preventDefault();
-      const first = list.querySelector('.np-row');
+      const first = list.querySelector('.np-map-row');
       if (first) first.click();
     } });
-    const list = h('div.np-list');
-    return { input, parts: [h('header.np-drawer-head', h('p', h('b', 'Find')), close(acts.close)), h('label.np-input', Parts.icon('find'), input), list], fill: rows => {
+    const list = h('div.np-map-list');
+    return { input, parts: [h('header.np-drawer-head', h('p', h('b', 'Find')), close(acts.close)), h('label.np-map-input', Parts.icon('find'), input), list], fill: rows => {
       clear(list).append(...rows);
       list.scrollTop = 0;
     } };
