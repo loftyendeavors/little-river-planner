@@ -270,7 +270,7 @@ with sync_playwright() as pw:
         wide: r.width >= innerWidth - 24, count: rows.length, minRow: Math.min(...rows.map(x => Math.round(x.getBoundingClientRect().height))) };""")
     check("pressing it opens the list as a sheet inside the screen with 44 px rows",
           bool(psheet) and psheet["sheet"] and psheet["inView"] and psheet["wide"] and psheet["count"] >= 5 and psheet["minRow"] >= 44, psheet)
-    page_of = js("return ['lots', 'starts', 'differ', 'look', 'yields', 'guide'].find(k => document.querySelector(`#looseList [data-loose="${k}"]`))")
+    page_of = js("""return ['lots', 'starts', 'differ', 'look', 'yields', 'guide'].find(k => document.querySelector(`#looseList [data-loose="${k}"]`))""")
     press(f'#looseList [data-loose="{page_of}"]', 250)
     pdesk = js(f"""const n = document.querySelector('#looseList [data-loose-note="{page_of}"]'), b = document.querySelector('#looseList [data-loose="{page_of}"]');
       return {{ open: !!$('looseList'), view: S.view, note: n ? n.textContent : '', expanded: b ? b.getAttribute('aria-expanded') : '', ...saved() }};""")
