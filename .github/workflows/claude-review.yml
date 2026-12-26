@@ -1,4 +1,4 @@
-# The second Claude reading of a pull request (AGENTS.md, "Development workflow"), run on the API.
+# The API reviewer of a pull request (AGENTS.md section 4).
 # It runs once when a pull request is opened ready or marked ready, or when the owner or a collaborator comments "@claude review".
 # Independent by construction: it starts fresh, with only the diff, AGENTS.md and the files it opens.
 # One plain Messages API call (.github/claude/review.mjs): billed as API use, which the planner-CI
