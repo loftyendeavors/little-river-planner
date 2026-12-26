@@ -302,6 +302,7 @@
   /** A planting whose record of work this script cannot read is joined by shape alone. */
   const readable = p => (p.done == null || isObj(p.done)) && (p.workflow == null || (isObj(p.workflow) && ['history', 'seedUse'].every(k => p.workflow[k] == null || Array.isArray(p.workflow[k]))));
   const kindOf = line => (isObj(line) ? line.kind : undefined), batchOf = line => (isObj(line) && line.batchId != null ? line.batchId : null);
+  const isAgain = line => isObj(line) && line.source === 'again';   // seed sown again into a tray already sown: no line of history names it
   /** The sowing a line of history names, if it names one. */
   const sowingOf = line => (isObj(line) && isObj(line.sowingReview) && line.sowingReview.batchId != null ? line.sowingReview.batchId : null);
   /** A job as it is recorded on a planting: its day, and the line of history that recorded it (the last line of its kind, when that is a completion). */
@@ -533,7 +534,10 @@
     //   its planting is in no plan               what only one side changed is that side's (a planting removed after it was sown)
     const net = (inv, batch) => { let n = 0; for (const e of listOf(inv, 'adjustments')) if (batchIn(e) === batch && e.lotId != null) n = round6(n + changeOf(e)); return n; };
     const home = new Map(), lines = new Map();
-    for (const side of [start, mine, theirs, plan]) for (const p of listOf(side, 'plantings')) for (const x of linesOf(p, 'history')) if (sowingOf(x) != null) home.set(String(sowingOf(x)), p.id);
+    for (const side of [start, mine, theirs, plan]) for (const p of listOf(side, 'plantings')) {
+      for (const x of linesOf(p, 'history')) if (sowingOf(x) != null) home.set(String(sowingOf(x)), p.id);
+      for (const u of linesOf(p, 'seedUse')) if (isAgain(u) && batchOf(u) != null) home.set(String(batchOf(u)), p.id);
+    }
     const placed = new Set(listOf(plan, 'plantings').map(p => p.id));
     for (const p of listOf(plan, 'plantings')) for (const u of linesOf(p, 'seedUse')) if (isObj(u) && u.lotId != null && batchOf(u) != null) lines.set(String(batchOf(u)), round6((lines.get(String(batchOf(u))) || 0) - num(u.quantity)));
     const startIds = new Set(listOf(iS, 'adjustments').map(e => e.id)), sideOf = new Map(), unlinked = [];
@@ -1640,11 +1644,14 @@
     const inv = stockOf(plan);
     if (inv) {
       for (const p of listOf(plan, 'plantings')) {
-        const n = q => new Set(linesOf(q, 'seedUse').map(batchOf).filter(b => b != null)).size;
+        const n = q => new Set(linesOf(q, 'seedUse').filter(u => !isAgain(u)).map(batchOf).filter(b => b != null)).size;   // a tray sown again draws more than once
         if (n(p) > Math.max(1, n(M.get(p.id)), n(T.get(p.id)))) return `A planting draws seed for more than one sowing (${p.id}).`;
       }
       const home = new Map(), lines = new Map();
-      for (const side of [start, mine, theirs, plan]) for (const p of listOf(side, 'plantings')) for (const x of linesOf(p, 'history')) if (sowingOf(x) != null) home.set(String(sowingOf(x)), p.id);
+      for (const side of [start, mine, theirs, plan]) for (const p of listOf(side, 'plantings')) {
+        for (const x of linesOf(p, 'history')) if (sowingOf(x) != null) home.set(String(sowingOf(x)), p.id);
+        for (const u of linesOf(p, 'seedUse')) if (isAgain(u) && batchOf(u) != null) home.set(String(batchOf(u)), p.id);
+      }
       for (const p of listOf(plan, 'plantings')) for (const u of linesOf(p, 'seedUse')) if (isObj(u) && u.lotId != null && batchOf(u) != null) { const key = batchOf(u) + '\u0000' + u.lotId; lines.set(key, round6((lines.get(key) || 0) + num(u.quantity))); }
       let want;
       try { want = counts(start, mine, theirs, plan, (batch, lotId, s, m, t) => (P.has(home.get(batch)) ? -(lines.get(batch + '\u0000' + lotId) || 0) : byLog(s, m, t))); } catch (_) { return 'The seed on hand could not be added up.'; }

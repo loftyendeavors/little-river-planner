@@ -32,7 +32,7 @@ Drawings and the owner's words: `docs/design/parts` and `docs/design/round-4/FAM
 
 | | |
 |---|---|
-| Letters | 13, 15, 16, 20, 30, 48, 64. Instrument Sans in two weights, 400 and 600. 13 for a second line under a name, 15 for words, 16 for a name in a list, 20 for a card's title or a figure, 30 for the page's title, 48 for the one figure a page may lead with, 64 for one thing only: the single number being set on a page (Harvest, Watering clocks, Feed). Nothing under 13, except in the Timeline, the Forecast table and labels on the Map |
+| Letters | 13, 15, 16, 20, 30, 48, 64. Instrument Sans in two weights, 400 and 600. 13 for a second line under a name, 15 for words, 16 for a name in a list, 20 for a card's title or a figure, 30 for the page's title, 48 for the one figure a page may lead with, 64 for one thing only: the single number being set on a page (Harvest, Watering clocks, Feed, Sow more). Nothing under 13, except in the Timeline, the Forecast table and labels on the Map |
 | Corners | 8, 12, 18, and round. 8 for a photo or a side of a switch, 12 for a key, 18 for a card and the bar |
 | Gaps | 4, 8, 12, 16, 24, 32. Cards stand 12 apart; inside a card the margin is 24, on a phone 16 |
 | Keys | 48 high, 40 in the bar and on the Map, 56 for the main key on a phone |
