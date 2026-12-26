@@ -1159,7 +1159,7 @@
     const here = F.units(eng, gardenId, date, opts.links || {}).climate.occupants;
     const meters = meterReadings(eng, asOf(book, date, farmDay), gardenId, date, here, farmDay).filter(m => finite(m.pctFull) && finite(m.dryLine))
       .flatMap(m => [...new Set(here.filter(o => o.bedId === m.placement.bedId).map(o => F.moveCropOf(eng, o)).filter(Boolean))]
-        .map(crop => ({ crop, id: m.placement.id, bedId: m.placement.bedId, spot: m.placement.spot || null, pctFull: m.pctFull, dryLine: m.dryLine, band: F.WATER_BANDS.indexOf(F.waterBand(m.pctFull, m.dryLine)) })));
+        .map(crop => ({ crop, id: m.placement.id, bedId: m.placement.bedId, spot: m.placement.spot || null, pctFull: m.pctFull, dryLine: m.dryLine, band: F.WATER_BANDS.indexOf(F.rootZoneState(m.pctFull, m.dryLine)) })));
     const odd = meters.map(m => {
       const others = meters.filter(o => o.crop === m.crop && o.id !== m.id);
       return { m, others, off: others.length >= 2 ? Math.abs(m.band - median(others.map(o => o.band))) : 0 };
