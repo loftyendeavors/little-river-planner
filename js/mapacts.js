@@ -408,6 +408,7 @@
     }
     /** "All details" pressed, on the card's own crop, or on one of several. */
     function details(planting) {
+      if (!planting && face.crate) planting = ((cardNow() || {}).several || [{}])[0].id;   // crates of one crop stand among others on their line: its own first sowing
       const sel = App.state.sel, { planting: p } = sel ? about(sel) : {};
       if (planting && !(p && p.id === planting)) {
         sowing = 'details';
