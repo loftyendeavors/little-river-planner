@@ -100,7 +100,7 @@
       h('dl', rows.map(([k, v, note]) => [h('dt', k), h('dd', h('b', v)), h('dd', note)])),
       ...warns.map(q => h('p.np-tl-watch', { dataset: { hook: 'tl-card-watch' } }, UI.plainDays(q.t))),
       x ? h('section', h('header', h('h3', { dataset: { none: x.gap ? '' : 'no' } }, x.gap ? `No ${low(r.c)} ${days(x.gap.from, x.gap.to)}` : `${listName(r.c)}, all beds`), h('span', `${F.unitWord ? F.unitWord(2, x.unit, x.group) || 'each' : x.unit} a week`)), chart(x, root.LRFTimeline.hueOf(eng.cropColor(r.c)))) : null,
-      h('footer', K.readOnly() ? null : other, mark(P.key('Everything about it', more), { hook: 'tl-card-more' }))];
+      h('footer', K.readOnly() || K.closed(p, r).plant ? null : other, mark(P.key('Everything about it', more), { hook: 'tl-card-more' }))];
   }
 
   // ── open ground ──
@@ -147,7 +147,7 @@
       q.kind === 'bare' ? null : h('span', h('b', UI.dollars(q.worth)), h('small', F.amount(q.units, q.unit, F.groupOf(q.crop, q.unit, (eng.plan.lrfNext || {}).groups)))));
     const parts = [];
     shown.forEach((q, i) => {
-      if (list[0].kind !== 'earns' && (!i || shown[i - 1].kind !== q.kind)) parts.push(h('h3', { gap: 'Fills weeks you run short', earns: 'Earns most, if it sells', bare: 'Fits, with no yield of your own to go by yet' }[q.kind]));
+      if (list[0].kind !== 'earns' && (!i || shown[i - 1].kind !== q.kind)) parts.push(h('h3', { gap: 'Fills weeks you run short', earns: 'Earns most, if it sells', bare: F.useOfBed(eng, bed).personal ? 'Fits, for your own use' : 'Fits, with no yield of your own to go by yet' }[q.kind]));
       parts.push(row(q, i));
     });
     return [head(null, `${/^\d/.test(String(bed.bed)) ? 'Bed ' : ''}${bed.bed}, ${when}`, note),

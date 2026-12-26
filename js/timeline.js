@@ -895,7 +895,7 @@
   const wideOpen = () => BIG.matches;
   function setSowing(on) { prefs.sowing = on; savePrefs(); render(); }
   const libraryOn = () => !document.body.hasAttribute('data-lib-shut');
-  const setLibrary = on => { root.LRFPanels.setLibraryShut(!on); drawHeadRow(); };
+  const setLibrary = on => { if (on) root.LRFPanels.openLibrary(); else root.LRFPanels.setLibraryShut(true); drawHeadRow(); };
   function setRoom(on) { now.room = on; if (!on || !now.alone) $('tlScroll').scrollTop = 0; render(); }
   function setStrip(on) { prefs.strip = on; savePrefs(); showStrip(); drawHeadRow(); }
   const showStrip = () => document.body.toggleAttribute('data-tl-strip', prefs.strip);
@@ -985,8 +985,11 @@
     fitHead(head);
     if (had) refocus(had);
   }
-  /** The head is drawn anew at a press: the key that was pressed keeps the keyboard. */
-  function refocus(key) { const again = document.querySelector(`:is(#tlHead, #tlFoot) [data-key="${CSS.escape(key)}"]`); if (again) again.focus({ preventScroll: true }); }
+  /** The head is drawn anew at a press: the key that was pressed keeps the keyboard, the one in the menu where the head has no room for its twin. With the menu shut, the menu's key has it. */
+  function refocus(key) {
+    const seen = name => [...document.querySelectorAll(`:is(#tlHead, #tlFoot) [data-key="${CSS.escape(name)}"]`)].find(el => el.offsetParent !== null), again = seen(key) || seen('tl-menu-key');
+    if (again) again.focus({ preventScroll: true });
+  }
   /** Where the head has no room, one whole thing after another leaves it. */
   function fitHead(head) {
     const gone = [];
@@ -1297,7 +1300,7 @@
       const barEl = e.target.closest('.np-tl-bar'), row = e.target.closest('.np-tl-row');
       if (barEl && barEl.dataset.planting) { App.select({ type: 'planting', id: barEl.dataset.planting }); return; }
       if (barEl && barEl.dataset.waiting) { App.select({ type: 'waiting', id: barEl.dataset.waiting }); return; }
-      if (barEl && barEl.dataset.ghost !== undefined) return;
+      if (barEl && (barEl.dataset.ghost !== undefined || barEl.classList.contains('np-tl-try'))) return;   // not in the plan: there is nothing to pick
       if (row && row.dataset.wait !== undefined) return;
       if (barEl && barEl.dataset.first) { const id = barEl.dataset.first; reveal(id); App.select({ type: 'planting', id }); requestAnimationFrame(() => bringIntoView(id)); return; }
       if (!row) return;

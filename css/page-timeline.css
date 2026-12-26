@@ -147,7 +147,7 @@ body[data-view="timeline"] .np-timeline { display: grid; grid-template: auto min
 .np-tl-open { position: absolute; top: var(--pad); left: calc(var(--a) * var(--ppd) * 1px + 2px); width: max(8px, calc(var(--n) * var(--ppd) * 1px - 4px)); height: var(--hb); border-radius: var(--np-corner-round); background: #fff; box-shadow: inset 0 0 0 1px var(--np-g2); color: var(--np-g4); font: 400 var(--np-type-15)/20px var(--np-face); white-space: nowrap; cursor: pointer; }
 .np-tl-open:hover { background: color-mix(in srgb, var(--np-g1) 40%, #fff); }
 .np-tl-open.sel { box-shadow: inset 0 0 0 2px var(--np-g4); }
-.np-tl-open.tried { visibility: hidden; }
+.np-tl-open.tried { opacity: 0; }   /* it still takes the press beside the crop drawn in it */
 .np-tl-ow { display: flex; align-items: center; height: 100%; }
 .np-tl-ow .np-icon { position: sticky; left: calc(var(--ll) + 6px); width: 18px; height: 18px; margin: 0 4px; }
 .np-tl-ow > span { position: sticky; left: calc(var(--ll) + 34px); padding: 0 var(--np-space-4); }

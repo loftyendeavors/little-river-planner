@@ -3362,8 +3362,8 @@ h2, h3, .date-big { letter-spacing: -0.022em; }
 .chip small, .seg button small { font-family: var(--body); font-variant-numeric: tabular-nums; opacity: 0.8; }   /* a count reads at 4.5:1 or more, on white and on the ground */
 
 /* a tool that is on says so with a dot, not with ink */
-.tool-btn[aria-pressed="true"], #tlOpenToggle[aria-pressed="true"] { background: var(--raised); color: var(--ink); border: 0; }
-.tool-btn[aria-pressed="true"]:not(#mapEditToggle)::before, #tlOpenToggle[aria-pressed="true"]::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: var(--corner-pill); background: var(--good); vertical-align: 1px; }
+.tool-btn[aria-pressed="true"] { background: var(--raised); color: var(--ink); border: 0; }
+.tool-btn[aria-pressed="true"]:not(#mapEditToggle)::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: var(--corner-pill); background: var(--good); vertical-align: 1px; }
 
 /* a box to type in or choose from */
 input[type="search"], input[type="text"], input[type="number"], input[type="date"], input[type="url"], input[type="password"], input[type="email"], input:not([type]), textarea, select, :is(input, select, textarea).field, .fld input {
