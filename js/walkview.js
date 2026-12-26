@@ -751,6 +751,7 @@
       let way = 1;
       let nextBtn = null;
       let nextHandler = null;
+      let draws = 0;
       const session = sessionFor(stop);
       const whole = Boolean(opts.whole);
       atHouse = whole ? stop : null;
@@ -897,9 +898,11 @@
         if (!cur) return leave();
         const def = registry.get(cur.name);
         if (!def) return next();
+        // A page still on its way out can finish a save. It must not write on the next page's key.
+        const drawn = ++draws;
         def.render(makeContext(stop, {
           page,
-          key,
+          key: (label, off) => drawn === draws && key(label, off),
           onNext,
           onCleanup,
           go,
