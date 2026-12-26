@@ -1670,7 +1670,7 @@
       // deleted or refiled in the joined plan too. A lot that stays on hand has to get its seed back.
       const drew = (batch, lotId, m, t) => {
         const key = batch + '\u0000' + lotId, id = home.get(batch), n = lines.get(key) || 0, own = [[M, linesM], [T, linesT]].filter(([has, x]) => has.has(id) && near(x.get(key) || 0, n)).length, lot = lotP.get(String(lotId));
-        return near(m, t) && (own === 2 || (own === 1 && !!lot && (lot.deleted === true || lot.unit !== unitOf.get(key)))) ? t : -n;
+        return near(m, t) && (own === 2 || (own === 1 && !!lot && (lot.deleted === true || (unitOf.has(key) && lot.unit !== unitOf.get(key))))) ? t : -n;
       };
       let want;
       try { want = counts(start, mine, theirs, plan, (batch, lotId, s, m, t) => (P.has(home.get(batch)) ? drew(batch, lotId, m, t) : byLog(s, m, t))); } catch (_) { return 'The seed on hand could not be added up.'; }

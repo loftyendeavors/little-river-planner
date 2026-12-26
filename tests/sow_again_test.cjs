@@ -85,7 +85,7 @@ tryCase('taken back after its lot was deleted, where the other device drew on th
   const sent = again(sown, ID, LATER, 10), drop = plan => ({ ...plan, seedInventory: SL.deleteLot(plan.seedInventory, LOT, ctx(LATER)) }), gone = back(drop(sent), ID, SL.sownAgain(planting(sent, ID))[0].batchId, LATER), more = again(sent, ID, LATER, 5, 'mine');
   const one = unsow(drop(sown)), recount = plan => ({ ...plan, seedInventory: SL.updateLot(plan.seedInventory, LOT, { quantity: 50 }, 'count', ctx(LATER, 'mine')) });
   const away = recount({ ...sent, plantings: sent.plantings.filter(p => p.id !== ID) });   // the planting taken out, its seed left used
-  const got = [[sent, gone, more], [sent, more, gone], [sent, gone, recount(sent)], [sown, one, recount(sown)], [sown, recount(sown), one], [sent, away, gone], [sent, gone, away]].map(x => M.merge(...x));
+  const got = [[sent, gone, more], [sent, more, gone], [sent, gone, recount(sent)], [sown, one, recount(sown)], [sown, recount(sown), one], [sent, away, gone], [sent, gone, away], [sown, away, gone], [sown, gone, away]].map(x => M.merge(...x));
   return [got.every(r => !r.ok && /does not add up/.test(r.why)), got.map(r => [r.why, r.plan && lot(r.plan, LOT)])];
 });
 tryCase('undone on one device, taken back on the other: gone, its seed on the lot once', () => {
