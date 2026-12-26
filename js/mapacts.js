@@ -15,6 +15,7 @@
  *   acts.take(from, now)                       the hand pulls on the farm at a point: a planting comes with it, or null and the farm moves
  *   acts.run()                                 the beds a succession being planned would take (js/successions.js)
  *   acts.farm()                                another plan stands: what is open stays open
+ *   acts.anew()                                another farm or a file was opened: nothing of the last one is kept
  *   acts.press(p), acts.over(garden), acts.down(garden)     a press on the farm at p; the hand over a garden, and down on it
  *   acts.week(), acts.open(), acts.find(), acts.whole(), acts.next(1), acts.esc()     what the keys do; esc: false when nothing was left to close
  *   acts.dayIs(), acts.asked()                 another day, another question
@@ -348,7 +349,7 @@
         return;
       }
       const { planting: p, bed } = about(sel), g = gardenOf(bed), inside = fromPage || stay;
-      if (sel.type === 'planting' && !p) {   // it is not in the plan: there is nothing to show
+      if (sel.type === 'planting' ? !p : bed && !App.state.engine.bedOf(bed)) {   // it is not in the plan: there is nothing to show
         sowing = '';
         shut(true);
         return;
@@ -511,6 +512,13 @@
         shut();
         garden.close();
         view.fly(view.home());
+      },
+      anew() {
+        asked = null;
+        sowing = '';
+        if (mode) back();
+        shut(true);
+        garden.close(true);
       },
       /** Another day: the open garden and what comes forward answer again; a card stays while its crop still stands. */
       dayIs() {

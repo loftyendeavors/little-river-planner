@@ -17,6 +17,9 @@ def go(page, view):
         page.click(f'.np-word:has({tab}) > [data-word-btn]')
         if page.evaluate("LRFApp.state.view") == view:
             return
+        if own.is_visible():   # the word opened the Map, whose own head has the names
+            own.click()
+            return
     page.click(tab)
 
 

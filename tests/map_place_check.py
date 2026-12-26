@@ -66,7 +66,8 @@ for _ in range(60):
     except Exception:
         time.sleep(0.25)
 
-MAP_STATE = """(pid) => {
+MAP_STATE = """async (pid) => {
+  if (window.LRFApp.state.view === 'map' && window.LRFApp.state.plan.beds.length) await window.LRFMapPage.whenReady();   // the plan is read a little at a time: what counts is where the Map comes to stand
   const A = window.LRFApp, M = window.LRFMapPage, E = window.LRFEngine, v = M.view(), open = M.acts().garden.now, face = M.acts().face();
   const p = pid ? A.state.plan.plantings.find(x => x.id === pid) : null;
   return {

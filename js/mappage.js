@@ -18,7 +18,7 @@
   const FOOT = 68, REACH = 1.2;
   const page = UI.$('mapPage');
   const own = {};   // the page's parts, once it is made
-  let view = null, acts = null, pointer = null, studio = null, lay = null, say = null, ask = 'name', engine = null, reading = 0, hovered = null, standsOn = null, menuOpen = false, opened = false, touched = false, photosFrom = null;
+  let view = null, acts = null, pointer = null, studio = null, lay = null, say = null, ask = 'name', engine = null, reading = 0, hovered = null, standsOn = null, menuOpen = false, opened = false, touched = false, fresh = false, photosFrom = null;
 
   /** While the ground is edited it is js/mapedit.js's, on js/map.js. */
   const showing = () => App.state.view === 'map' && !document.body.dataset.layout;
@@ -421,7 +421,7 @@
     await ready;
   }
   /** The pictures the Map can need, as the planner keeps them. A variety with none is a bed without a picture. */
-  async function photos() {
+  async function photos(say) {
     const all = root.LRFThumbs.all();
     if (photosFrom && photosFrom.all === all && photosFrom.say === say) return false;
     const list = say.photos().filter(id => root.LRFThumbs.get(id));
@@ -455,12 +455,13 @@
     });
   }
   async function stand(next, reader, turn) {
+    // until its pictures are here the last plan is what the page shows and answers for
+    if (next.gardens.length && await photos(reader)) view.photos = (view.photos || 0) + 1;
+    if (turn !== reading) return;
     say = reader;
     lay = next;
     unsay();
     if (!lay.gardens.length) return;
-    if (await photos()) view.photos = (view.photos || 0) + 1;
-    if (turn !== reading) return;
     view.day = -1;
     own.sample.hidden = !App.isSample();
     drawCurve();
@@ -470,6 +471,9 @@
     view.day = day;
     view.exact = day;
     view.farm(lay, say, ask);
+    if (fresh) view.stand(view.home());
+    fresh = false;
+    acts.garden.farm(lay, say);   // an open garden first: a bed of it may be gone
     dayIs(day);
     mark(day);
     hand();
@@ -601,7 +605,7 @@
       view.setDay(day);
     });
     root.LRFThumbs.on(async () => {
-      if (showing() && opened && await photos()) {
+      if (showing() && opened && await photos(say)) {
         view.photos = (view.photos || 0) + 1;
         view.refresh();
       }
@@ -619,6 +623,12 @@
   /** A bed picked elsewhere, brought forward: its garden opens, or the one open changes. */
   function reveal(id) {
     if (showing() && acts) acts.reveal(id);
+  }
+  /** Another farm, another year or a file was opened: the whole farm again on its usual day, with nothing picked or in hand. */
+  function anew() {
+    touched = false;
+    fresh = true;
+    if (opened) acts.anew();
   }
   /** What the rest of the planner has to say of the beds has changed, though the plan has not: they are read again. */
   function redraw() {
@@ -638,7 +648,7 @@
     acts.find();
     return true;
   }
-  root.LRFMapPage = { init, showing, view: () => view, say: () => say, lay: () => lay, acts: () => acts, ask: () => ask, setAsk, point, under, boxOf, find, crops, garden, reveal, redraw, whenReady,
+  root.LRFMapPage = { init, showing, view: () => view, say: () => say, lay: () => lay, acts: () => acts, ask: () => ask, setAsk, point, under, boxOf, find, crops, garden, reveal, redraw, anew, whenReady,
     /** Where js/card.js draws today's crop card: in All details while that is open. */
     details: () => (showing() && acts ? acts.details() : null), full: id => acts.full(id), studio: () => studio };
 })(window);

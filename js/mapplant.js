@@ -231,7 +231,7 @@
     }
 
     // ── its details, where a bed's card opens ──
-    let form = null;
+    let form = null, body = null;
     const line2 = (name, ...parts) => h('div.np-form-row', h('span', name), h('div', parts)), button = (words, act, hook) => h('button.np-map-field.np-wide', { type: 'button', onclick: act, dataset: { hook } }, words, Parts.icon('down'));
     function figure(value, unit, name, take, before) {
       const box = h('input', { type: 'text', inputmode: 'decimal', value: String(value), 'aria-label': name, onfocus: () => box.select(), onkeydown: e => {
@@ -273,9 +273,12 @@
         soil && r.rows ? line2('Rows', own && amount.by !== 'rows' ? figure(num(r.rows), '', 'Rows', v => set({ count: Math.round(v) })) : fact(num(r.rows)), own ? figure(num(r.inRow, 1), 'in. apart', 'Inches between plants', v => set({ inRow: v }), 'Plants') : fact(num(r.inRow, 1), 'in. apart')) : null,
         r.trays ? line2('Trays', fact(num(r.trays), `of ${num(r.c.tray)} cells`)) : null,
         r.seeds ? line2('Seed', fact(num(r.seeds), 'seeds'), r.sow && kind.method === 'TP' ? h('em', `Sow ${said(r.sow)}`) : null) : null));
+      const was = body ? body.scrollTop : 0;
+      body = h('div.np-form-body', rows);
       const go = Parts.key('Plant it', e => plant(e.shiftKey), { look: 'go', shut: !c });
-      desk.drawer.show('planting', [h('header.np-drawer-head', h('p', h('b', 'Plant a crop')), Parts.key('', () => tool.details(), { icon: 'close', label: 'Close the details' })), rows, h('p.np-led-2', r ? picks(r) : ''), h('div.np-drawer-keys', Parts.key('Cancel', desk.back), go)], { name: 'Plant a crop' });
+      desk.drawer.show('planting', [h('header.np-drawer-head', h('p', h('b', 'Plant a crop')), Parts.key('', () => tool.details(), { icon: 'close', label: 'Close the details' })), body, h('p.np-led-2', r ? picks(r) : ''), h('div.np-drawer-keys', Parts.key('Cancel', desk.back), go)], { name: 'Plant a crop' });
       form.date.fresh();
+      body.scrollTop = was;   // on a low window it scrolls, and what he set stays under his hand
     }
 
     // ── it is planted ──

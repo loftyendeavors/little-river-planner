@@ -4163,6 +4163,7 @@ dialog.chef-setup[open] { animation-name: lrf-fade; }
 /* ── 12. fit: what the planner's checks measured in build 1 ── */
 /* the Map's sheet runs under the plates to the window's edge, and no further: the page never scrolls sideways */
 .work { overflow-x: clip; }
+body[data-layout] .work { overflow: clip; }   /* the photo reaches past the window: without this, a press or a focus could scroll the whole page */
 /* a switch whose sides are sentences may take two lines in a narrow window rather than run out of it (Cloud sync) */
 .bk-join button { flex: 0 1 auto; white-space: normal; line-height: 1.25; padding-block: var(--space-4); }
 /* every select carries the drawn arrow, so every select keeps room for it: the boxes that set their own narrow padding too */
