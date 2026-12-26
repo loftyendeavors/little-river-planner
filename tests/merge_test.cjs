@@ -1821,6 +1821,11 @@ tryCase('houses: a plan sent by an older planner, which leaves the record out, t
   const a = M.merge(EQUIPPED, EQUIPPED, older), b = M.merge(noted(EQUIPPED), noted(EQUIPPED), { ...noted(FARM), plantings: older.plantings });
   return [ok(a) && ok(b) && gearOf(a).heater.btu === 150000 && planting(a.plan, X2).note === 'from the older one' && b.plan.lrfNextKeep.keep.houses.a.gear.haf.n === 4, [a.report, b.report]];
 });
+tryCase('weeks with none hidden on purpose: a plan sent by an older planner, which leaves them out, takes nothing away; one shown again goes', () => {
+  const hide = gaps => ({ ...FARM, lrfNext: { ...FARM.lrfNext, gapsHidden: gaps } }), start = hide({ 'beet|lb|2027-08-02': '2027-08-29' }), older = setP(FARM, X2, { note: 'from the older one' });
+  const a = M.merge(start, start, older), b = M.merge(start, older, start), c = M.merge(start, hide({}), setP(start, X2, { note: 't' }));
+  return [ok(a) && ok(b) && ok(c) && [a, b].every(r => r.plan.lrfNext?.gapsHidden?.['beet|lb|2027-08-02'] === '2027-08-29' && planting(r.plan, X2).note === 'from the older one') && !Object.keys(c.plan.lrfNext.gapsHidden || {}).length, [a, b, c].map(r => r.plan?.lrfNext?.gapsHidden ?? null)];
+});
 tryCase('houses: a change undone on one device (the record emptied) goes on the other', () => {
   const r = M.merge(EQUIPPED, equipped(FARM, {}), setP(EQUIPPED, X2, { note: 't' }));
   return [ok(r) && !Object.keys(r.plan.lrfNext.houses || {}).length && !r.report.items.length, r.report];

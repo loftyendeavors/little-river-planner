@@ -231,7 +231,7 @@
     <div class="view view-harvest" id="harvestView"><div class="as-wrap tr-wrap hv-wrap" id="hvWrap"></div></div>
     <section class="view view-orders" id="ordersView" aria-label="Restaurant orders"></section>
     <div class="view view-sow" id="sowView"><div class="as-wrap tr-wrap sw-wrap" id="swWrap"></div></div>
-    <div class="view view-trays" id="traysView"><div class="as-wrap tr-wrap" id="trWrap"></div></div>
+    <div class="view view-trays" id="traysView"><div class="np np-nursery-head" id="nuHead"></div><div class="as-wrap tr-wrap" id="trWrap"></div></div>
 
     <div class="view view-water" id="waterView"><div class="as-wrap" id="wfWrap"></div></div>
     <div class="view view-climate" id="climateView"></div>
@@ -259,6 +259,7 @@
               <button type="button" data-sd-tab="gallery" aria-pressed="false">Gallery</button>
             </div>
             <div class="sd-filters" id="sdFilters" role="group" aria-label="Which varieties to list"></div>
+            <button type="button" class="btn" id="sdCount" data-hook="count-seed" title="Go down every packet once and say how full it is">Count seed</button>
             <button type="button" class="btn" id="sdOrder" title="What is short today, by supplier, in each supplier’s own sizes">Order sheet…</button>
           </div>
           <div class="sd-scroll" id="sdScroll" data-hook="seeds-scroll">
@@ -302,6 +303,7 @@
 
 <!-- a phone: the page More, the line where trouble with saving stands, and the bar at the foot (js/phonebar.js) -->
 <section class="np np-more" id="morePage" aria-label="More" data-hook="more-page" hidden></section>
+<section class="np np-count" id="countPage" tabindex="-1" aria-label="Count seed" data-hook="count-page" hidden></section>
 <div class="np-line" id="saveLine"></div>
 <nav class="np-foot" id="phoneBar" aria-label="Places" data-hook="phone-bar">
   <button type="button" data-place="today" data-sign="today" data-hook="place">Today</button>
@@ -364,12 +366,14 @@
 <script src="js/cropview.js"></script>
 <script src="js/seeds.js"></script>
 <script src="js/seedcard.js"></script>
+<script src="js/seedcount.js"></script>
 <script src="js/swap.js"></script>
 <script src="js/bench.js"></script>
 <script src="js/traysview.js"></script>
 <script src="js/sowview.js"></script>
 <script src="js/traymap.js"></script>
 <script src="js/traymapview.js"></script>
+<script src="js/nurseryweek.js"></script>
 <script src="js/cheflinks.js"></script>
 <script src="js/chefsetup.js"></script>
 <script src="js/chefinbox.js"></script>
@@ -416,6 +420,7 @@
 <script src="js/housesdata.js"></script>
 <script src="js/houses.js"></script>
 <script src="js/diseaseweather.js"></script>
+<script src="js/diseaserisk.js"></script>
 <script src="js/climatekit.js"></script>
 <script src="js/climatecharts.js"></script>
 <script src="js/climatescene.js"></script>

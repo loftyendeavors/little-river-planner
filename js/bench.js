@@ -1,7 +1,7 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — the benches: their room week by week, the benches themselves, and what a season uses.
  *
- * Drawn in the Nursery view, each in its own place: season() and floor() on Week, setup() on Set-up, supplies() on Supplies.
+ * Drawn in the Nursery view, each in its own place: season() and floor() on Benches, setup() on Set-up, supplies() on Supplies.
  * line() is the one line another view shows of it, with the way to the Nursery.
  *
  * Seedling trays, tower seedlings, potted seedlings and live trays stand under heat; from the day they start
@@ -143,7 +143,7 @@
       const hide = () => { tipTimer = setTimeout(() => { tip.hidden = true; }, 80); };
       const choose = () => {
         refocus = ['week', w.week];
-        root.LRFTraysView.openWeek(w.week);
+        root.LRFTraysView.openWeek(w.week, 'benches');
       };
       col.addEventListener('pointerenter', show);
       col.addEventListener('pointerleave', hide);
@@ -388,7 +388,7 @@
       h('button.btn', { type: 'button', id: 'bnDate', 'aria-haspopup': 'dialog', title: 'Go to another day', dataset: { act: 'cal', mode: 'bench', hook: 'bench-date' } }, `${UI.DAYS[date.getDay()]}, ${day(date)}${year}`),
       step(1, 'The next day', '›'));
   }
-  /** Week: how full the benches are, on the day in hand and through the season, to choose a week by. The benches themselves are changed on Set-up. */
+  /** Benches: how full they are, on the day in hand and through the season, to choose a week by. The benches themselves are changed on Set-up. */
   function season(week, date) {
     const fig = figures();
     const none = !fig.benches.some(b => b.active);
@@ -719,7 +719,7 @@
     const parts = fig.shown.map(kind => { const p = wk && wk.pools ? wk.pools[kind] : null; return p && (p.used > 1e-9 || p.cap) ? { kind, used: p.used, cap: p.cap, over: p.cap > 0 && p.over > 0.05 } : null; }).filter(Boolean);
     return h('p.bn-line', { id: 'bnLine', dataset: { state: parts.some(x => x.over) ? 'over' : '' } }, h('b', `On the benches${now === T.monday(App.today()) ? ' ' : ', '}${weekName(now)}`),
       parts.length ? parts.map(x => h('span', { dataset: { pool: x.kind } }, `${N.kindName(x.kind)} ${x.cap ? `${num(x.used, 0)} of ${num(x.cap)}` : `${num(x.used, 0)} tray spaces`}${x.over ? ' ▲' : ''}`)) : h('span', 'nothing'),
-      h('button.link', { type: 'button', id: 'bnLineGo', dataset: { hook: 'bench-line-go' }, onclick: () => { if (root.LRFTraysView) root.LRFTraysView.open('week'); } }, 'Trays and benches, in Nursery'));
+      h('button.link', { type: 'button', id: 'bnLineGo', dataset: { hook: 'bench-line-go' }, onclick: () => { if (root.LRFTraysView) root.LRFTraysView.open('benches'); } }, 'Benches, in Nursery'));
   }
 
   /** One line for Live trays, where weekly demand is typed: how the heated benches stand through the season, live trays' part of the fullest day, and the way to Week. */
@@ -728,7 +728,7 @@
     if (!r) return null;
     const share = t.live > 1e-9 ? ` · live trays are ${Math.round(t.live / t.used * 100)}% of it` : '';
     return h('p.bn-strip', { id: 'bnStrip', dataset: { state: r.state, hook: 'bench-strip' } }, h('span', 'Heated benches'), readingEl({ ...r, text: r.text + share }),
-      h('button.link', { type: 'button', id: 'bnStripGo', dataset: { hook: 'bench-strip-go' }, title: 'Every kind of bench, week by week', onclick: () => root.LRFTraysView.openWeek(T.monday(E.d2s(t.date))) }, 'Open that week'));
+      h('button.link', { type: 'button', id: 'bnStripGo', dataset: { hook: 'bench-strip-go' }, title: 'Every kind of bench, week by week', onclick: () => root.LRFTraysView.openWeek(T.monday(E.d2s(t.date)), 'benches') }, 'Open that week'));
   }
 
   // ── what the season uses, less what is on the shelf ──
@@ -852,6 +852,6 @@
       h('div.tr-scroll', h('table.as.bn-supplies', h('thead', h('tr', h('th', 'Supply'), h('th', 'Needed'), h('th', 'Counted as'), h('th', 'On hand'), h('th', 'To buy'), h('th', { title: `Cubic feet of potting mix one ${crate ? 'tray, pot or crate' : 'tray or pot'} takes` }, 'Mix each, cu ft'), h('th', 'Mix, cu ft'))), body)));
   }
 
-  // openEditor is kept for what was written against the old toggle: the benches are the Set-up tab now, and shutting them is going back to Week.
-  root.LRFBench = { figures, season, floor, dayWords, setup, line, strip, supplies, KINDS, weekName, openEditor(on = true) { if (root.LRFTraysView) root.LRFTraysView.open(on ? 'setup' : 'week'); } };
+  // openEditor is kept for what was written against the old toggle: the benches are changed on a page of their own now, opened from Benches, and shutting it goes back there.
+  root.LRFBench = { figures, season, floor, dayWords, setup, line, strip, supplies, KINDS, weekName, openEditor(on = true) { if (root.LRFTraysView) root.LRFTraysView.open(on ? 'setup' : 'benches'); } };
 })(window);

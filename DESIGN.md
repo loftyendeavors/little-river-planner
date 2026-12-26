@@ -72,7 +72,7 @@ What is pressed is at least 48 by 48.
 - **The bar stands at the foot**, 64 high, the same under every page: Today, Houses, Harvest, More; a sign over a word, the place you are in on pale green. The Map joins it
   when it is built for a phone. A place leads only to pages that fit a phone, and one whose part of the farm is off leaves no gap. What waits is counted on its place: orders to
   review on Harvest, Loose ends on More.
-- **More** holds Find, Loose ends, saving and backup, Scout and the full planner, one line each with what it says now. In the full planner "Phone", at the left of the bar over the
+- **More** holds the Nursery's week, Find, Loose ends, Count seed, saving and backup, Scout and the full planner, one line each with what it says now. In the full planner "Phone", at the left of the bar over the
   page, comes back.
 - **A page not yet built again** keeps the farm's name over it, or the pages of Houses while one of them is open, with Undo and Scout at the right. A page built again brings
   `phoneHead`, as More does.
@@ -93,7 +93,7 @@ A list, a tag, a switch, a box to type in, a ring and the charts are drawn but n
 
 1. **One frame for every page.** A page that is read has one width in one place (`--frame`), so its title does not move from
    tab to tab; Forecast, Seeds and Crop data may run wider (`--frame-wide`). Climate stands as wide as the header over it (the grower, Dec 16, 2026). Where a page is wide its parts stand side by side (Tasks'
-   lists beside the coming weeks, Water's boards in two columns, Nursery supplies beside fertilizer, Nursery set-up two-up). A
+   lists beside the coming weeks, Water's boards in two columns, Nursery supplies beside fertilizer, the page that changes the benches two-up). A
    title that says what is on screen ("Today", "Forecast"). One line of figures; one of them
    may lead, at the largest size. A lead may stand on a line of its own above that line, with a small chart of its own
    course beside it and the period in hand at the right (the Forecast: projected revenue, revenue by week as ink bars on the
@@ -205,19 +205,27 @@ inside a card or a table) and `--control-phone` (44, anything pressed on a phone
 
 The bar is described above. On a phone, and on a window 860 high or less, the plates stand closer to the edge.
 
-Tasks was built to it. Nursery and Seeds stand in it: no eyebrow, no standing paragraph, no standing notice, the
-title at 24 with "?" beside it, and one line of figures. The Nursery's
-tabs stand on the title's line, Set-up apart from them at the right end, because it is done once and must not be hidden. The sowing report, the page's
-one main button, stands there too and prints what is on screen, the day or the week; the week list is beside it. Its Week page (Dec 15)
-goes from the season to the day: how full the benches are through the season, to choose a week by; the week's bar; its jobs beside what to
-get ready and the tray of the one picked; the benches, which stand under the jobs and beside the trays where the trays run well past them. The bar and the list are Tasks' own, drawn by Tasks' code and laid flat on the Nursery's
-sheet, the week and its controls level with the page's headings and the seven days alone in a grey bar under them: a job is one row with one tick wherever it is shown, and the two pages keep one day or week between them. A sowing's row, there and on
-Tasks, has its trays drawn small at the right with their number and size under them. They are drawn there only: Trays to fill, at the head of Tasks' list,
-gives the totals in figures. A tray has one number wherever it is said: its place among the trays its sowings share.
+Tasks was built to it, and Seeds stands in it: no eyebrow, no standing paragraph, no standing notice, the title at 24 with "?" beside it, and one line of figures.
+
+**The Nursery** has the new head over its four pages: This week, Benches, Live trays, Supplies. The benches are changed from Benches ("Change benches"), and that page
+closes with "Done". Only This week is built again (`js/nurseryweek.js`); the other three keep the old look under the new head, and are for a computer.
+
+- **This week is by the tray that is filled.** Each day is a heading and its trays, a tray's varieties in the order they go in it, each with its rows, its cells and
+  its seed. Trays that one sowing runs across stand as one group, because a sowing is recorded whole. A group has one key, "Tray 1 sown".
+- **A tray has one name everywhere:** on its head, its key, the phone's picker and when it is open. "Tray 2" where a set is sown a tray at a time, by the number Tasks and the
+  printed sheet give it. A set of its own is named by its crop, "Stock tray", "3 Lettuce sheets", because those numbers start from 1 again in every set. Under the name,
+  the cells the whole tray has, then its seed.
+- **The tray stands beside the list, drawn cell for cell,** the end the rows are counted from at the top. A row pressed on it says "sown to here", and snaps to the end of that
+  variety. With nothing picked the panel says what to get ready: trays, mix, seed.
+- **A tray has twelve colors of its own** (`--np-fruit-1` to `-12`), given in the order varieties go in the week. They tell two rows apart and mean nothing else.
+- **On a phone** each tray is a card, opened on a screen of its own with the tray and one key at the foot. Get ready is a screen as well.
+- A sowing's row on Tasks still has its trays drawn small at the right with their number and size under them. A tray has one number wherever it is said: its place among
+  the trays its sowings share. Tasks and the Nursery keep one day or week between them.
+
 Field jobs stand by work area in the plan's garden order, beds in natural order, and have no "Mark all done": where an area has two or more
 jobs of one kind free to do, its line carries one button that names them ("Finish 8 towers"), and a job whose bed is not free is never in it.
 Sowings that share trays stand under a neutral tag with a tray on it (bold, corner 8), and a grey rail down the left holds the rows it speaks for: it says how the
-trays are filled, so it is never amber. On the Nursery a day's line is the day at 18, its jobs and trays at the right, on a hairline. The day's benches are ground-grey floors (corner 12) inside
+trays are filled, so it is never amber. On Benches the day's benches are ground-grey floors (corner 12) inside
 the white sheet, one for each house and kind of bench, each bench a white top drawn to scale, and the trays on it in four colours for
 their kinds (`--tr-live`, `--tr-tray`, `--tr-rockwool`, `--tr-pot`), never a crop's hue; a house with nothing in it that day is one line. A line of
 filter pills, never two, lights a crop's trays; the crops with no room on it are in a menu at its end. The day stands over the benches with an arrow at each

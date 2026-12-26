@@ -300,6 +300,7 @@ Sync works from the planner's web address, in any current browser. The single of
 | `js/mapedit.js` | Editing the layout: picking, moving, sizing, turning, copying, adding and removing spaces, a new garden drawn as a block, tidying, pots and crates, measuring and the photo's scale. |
 | `js/guide.js` | Crop defaults checked against Johnny's Selected Seeds and the New England Vegetable Management Guide. |
 | `js/seeds.js`, `js/seedlib.js` | The seed library: one list of varieties with what the plan needs of each, seed stock, vendor sizes, sowing records, a photo gallery, the crops, a detail panel, and the importer. |
+| `js/seedcount.js` | Count seed (#1261): every packet as a row with pictures of how full it is, on a phone as cards with a number pad, on a computer as a table to type in. Its rules and what it saves are in `js/seedlib.js` |
 | `js/sowing.js`, `js/week.js`, `js/sowview.js` | Practical sowing (plug trays, whole rows, batches shared by plantings); the tasks of a planting and what recording one moves; and the Tasks view, nursery and field. |
 | `js/succession.js` | Planning ahead, as pure functions: a series of plantings, openings and what fits them, and plantings that have no bed yet (where one would land, how a bed could be shared). All obey the guard rails and the season. |
 | `js/bedyear.js` | A bed's year, as pure functions: what stands in it on a day, what comes after, whether its ground is open, its week, and the farm's fullest day. Every page that counts open beds asks here |

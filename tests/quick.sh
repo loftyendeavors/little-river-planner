@@ -47,6 +47,7 @@ node $T/bedyear_test.cjs $APP $PLAN | named "bed year, backup"   # #1388: what s
 node $T/bedyear_test.cjs $APP $SHIP | named "bed year, compact"
 node $T/mapplace_test.cjs $APP $PLAN | named "gardens on the Map, backup"   # #1387: where a garden nobody has placed stands, what is saved wins, nothing saved moves, one answer for one farm
 node $T/mapplace_test.cjs $APP $SHIP | named "gardens on the Map, compact"
+node $T/gap_test.cjs $APP $PLAN | named "weeks with none"   # #1374: which open bed fills them, the last day to sow, what it gives; one bed each, sized to the usual week, no place without a yield of its own
 node $T/run_test.cjs $APP $PLAN | named "runs, backup"   # E4: a run of successions, by beds or to an amount a week, whole beds only; the spacing found, the overshoot said, the frost marked, field dates and room still stopping
 node $T/run_test.cjs $APP $SHIP | named "runs, compact"
 node $T/waiting_test.cjs $APP $PLAN | named "waiting, backup"
@@ -102,6 +103,7 @@ node $T/n1_test.cjs $APP $PLAN $OLD "$W/pre-nursery/js" | named "starting and nu
 node $T/n1_test.cjs $APP $SHIP $OLD "$W/pre-nursery/js" | named "starting and nursery, compact"
 node $T/rails_test.cjs $APP $PLAN | named "rails"
 node $T/assume_test.cjs $APP $PLAN | named "assume"
+node $T/seed_count_test.cjs $APP $PLAN $FARM/inventory.json | named "seed count"   # #1261: what a picture and a typed amount save, what is remembered, is there enough, two devices joined
 node $T/merge_test.cjs $APP $PLAN $FARM/inventory.json | named "merge"   # two copies of one plan joined, record by record: the rules, the five tests, 500 pairs of runs of edits
 node $T/shape_test.cjs $APP $PLAN $FARM/inventory.json $SCRATCH | named "shape"   # the plan's shape written down (plan_shape.cjs), held to itself, to the merge's own rules and to the farm and the planner's own edits
 node $T/plan_guard_test.cjs $APP $PLAN $OLD | named "plan guard"   # one check of a plan's shape where a plan comes in (js/planshape.js): what is held, in the words it was held in before, what is only noted, and the join as the build before's
@@ -120,6 +122,10 @@ node $T/diseaseweather_test.cjs $APP $PLAN | named "disease weather, backup"   #
 node $T/diseaseweather_test.cjs $APP $SHIP | named "disease weather, compact"
 TZ=Europe/Berlin node $T/diseaseweather_test.cjs $APP $PLAN | named "disease weather, backup, Berlin"
 TZ=Pacific/Auckland node $T/diseaseweather_test.cjs $APP $SHIP | named "disease weather, compact, Auckland"
+node $T/diseaserisk_test.cjs $APP $PLAN $REPO | named "disease risk, backup"   # #1206 PR 1: house disease risk rules, 2026 House A/B table, cache, edge cases (js/diseaserisk.js)
+node $T/diseaserisk_test.cjs $APP $SHIP $REPO | named "disease risk, compact"
+TZ=Europe/Berlin node $T/diseaserisk_test.cjs $APP $PLAN $REPO | named "disease risk, backup, Berlin"
+TZ=Pacific/Auckland node $T/diseaserisk_test.cjs $APP $SHIP $REPO | named "disease risk, compact, Auckland"
 node $T/cropclock_test.cjs $REPO | named "crop clock"   # #351: shadow-mode crop clock thermal and photothermal rules (js/cropclock.js)
 node $T/climatesay_test.cjs $APP | named "climate headline"   # the sentence at the head of Climate: what leads, and nothing said that is not known
 node $T/housecontrols_test.cjs | named "house controls"   # #505: what comes on when, the heat that stays in Auto, closing up for wind, suggestions and steering

@@ -59,7 +59,7 @@ with sync_playwright() as p:
     page.wait_for_function("window.LRFApp && LRFApp.state.ready")
     busiest = page.evaluate(BUSIEST)
     check("the made-up farm has trays on the benches", busiest["used"] > 1, busiest)
-    page.evaluate("d => { LRFApp.setDate(LRFEngine.s2d(d)); LRFTraysView.open('week'); }", busiest["day"])
+    page.evaluate("d => { LRFApp.setDate(LRFEngine.s2d(d)); LRFTraysView.open('benches'); }", busiest["day"])
     page.wait_for_selector("#bnFloor .bnf-bench")
     d = page.evaluate(DRAWN)
     check("the trays drawn on each kind of bench are the day's count, as far as its benches reach", all(k["drawn"] == min(k["count"], k["cap"]) for k in d["kinds"]), d["kinds"])
@@ -68,20 +68,19 @@ with sync_playwright() as p:
     check("every bench has a name a screen reader can say", all(b["named"] for b in d["benches"]))
     check("the page does not scroll sideways", not d["sideways"])
 
-    # a crop picked stays picked when another day of the week is shown, the press keeps the keyboard, and the week's list of jobs stays
+    # a crop picked stays picked when another day of the week is shown, and the press keeps the keyboard
     page.click("#bnFloor .bnf-lot")
     key = page.evaluate("document.querySelector('#bnFloor .bnf-lot[aria-pressed=\"true\"]').dataset.key")
-    jobs = page.evaluate("[...document.querySelectorAll('#trWrap .tk-row')].map(r => r.dataset.line).join()")
     weekday = page.evaluate("(LRFApp.state.date.getDay() + 6) % 7")
     by = 1 if weekday < 6 else -1
     page.locator(f'#bnFloor [data-hook="bench-day-step"][data-by="{by}"]').focus()
     page.keyboard.press("Enter")
     page.wait_for_timeout(250)
-    after = page.evaluate("""k => ({ day: LRFEngine.d2s(LRFApp.state.date), focus: document.activeElement && document.activeElement.dataset.by, jobs: [...document.querySelectorAll('#trWrap .tk-row')].map(r => r.dataset.line).join(),
+    after = page.evaluate("""k => ({ day: LRFEngine.d2s(LRFApp.state.date), focus: document.activeElement && document.activeElement.dataset.by,
       picked: [...document.querySelectorAll('#bnFloor .bnf-lot[aria-pressed="true"]')].map(b => b.dataset.key),
       stands: [...document.querySelectorAll('#bnFloor .bnf-lot')].some(b => b.dataset.key === k) })""", key)
     nxt = page.evaluate("d => LRFEngine.d2s(LRFEngine.addDays(LRFEngine.s2d(d[0]), d[1]))", [busiest["day"], by])
-    check("another day of the week shows that day's benches, keeps the keyboard, and leaves the list of jobs as it was", after["day"] == nxt and after["focus"] == str(by) and after["jobs"] == jobs, after)
+    check("another day of the week shows that day's benches, and keeps the keyboard", after["day"] == nxt and after["focus"] == str(by), after)
     check("the crop picked stays picked while it still stands there", after["picked"] == ([key] if after["stands"] else []), [key, after])
     d = page.evaluate(DRAWN)
     check("the next day's trays are its own count", all(k["drawn"] == min(k["count"], k["cap"]) for k in d["kinds"]), d["kinds"])
@@ -120,7 +119,7 @@ with sync_playwright() as p:
         check("a crop picked from the rest comes onto the line, lit", put and page.evaluate(LOTS)["lines"] == 1 and page.evaluate("document.querySelectorAll('#bnFloor .bnf-tray.hot').length") > 0, key)
         page.locator(f".bnf-lots > .bnf-lot[data-key='{key}']").click()
 
-    # with no bench listed there is nothing to draw, and Week asks for benches
+    # with no bench listed there is nothing to draw, and the page asks for benches
     page.evaluate("""(() => { const ids = LRFApp.state.engine.benchList().map(b => b.id);
       LRFApp.editNursery('Benches removed', n => { for (const id of ids) n = LRFNursery.removeBench(n, id); return n; }); })()""")
     page.wait_for_timeout(250)

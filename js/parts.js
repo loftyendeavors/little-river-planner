@@ -20,13 +20,16 @@
     close: 'm6 6 12 12M18 6 6 18',
     tick: 'm5 12.5 4.5 4.5L19 7.5',
     plus: 'M12 5v14M5 12h14',
+    tray: 'M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM5 9h14M5 15h14M12 3v18',
     minus: 'M5 12h14',
+    rub: 'M21 5H9l-7 7 7 7h12ZM12 9l6 6M18 9l-6 6',
     today: 'M7 5h10a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3ZM8 3v4M16 3v4M8.5 13.5l2.5 2.5 4.5-5',
     map: 'M9 4 3.5 6.2v13.6L9 17.6l6 2.4 5.5-2.2V4.2L15 6.4 9 4ZM9 4v13.6M15 6.4V20',
     houses: 'M3.5 20v-9a8.5 7 0 0 1 17 0v9ZM12 4v16M3.5 12h17',
     harvest: 'M4 10h16l-1.6 9a1.5 1.5 0 0 1-1.5 1.2H7.1A1.5 1.5 0 0 1 5.6 19L4 10ZM7.5 10a4.5 5.5 0 0 1 9 0',
     more: 'M5 12h.01M12 12h.01M19 12h.01',
     ends: 'M10 6h10M10 12h10M10 18h10M4 6l1 1 2-2M4.5 12h1.5M4.5 18h1.5',
+    packet: 'M5 8 7 4h10l2 4v10a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2ZM5 8h14M12 17v-5M12 14c2 0 3-1 3-2.5M12 13c-2 0-3-1-3-2.5',
     save: 'M4 20V10l3-5h10l3 5v10ZM9 20v-6h6v6M9 10h6'
   };
   const icon = name => s('svg', { class: 'np-icon', viewBox: '0 0 24 24', 'aria-hidden': 'true', dataset: { icon: name } }, s('path', { d: ICONS[name] }));
@@ -60,10 +63,10 @@
   function tile(thumb, big) {
     return h('span.np-tile', root.LRFThumbs.el({ ...thumb, size: big ? 48 : 40 }));
   }
-  /** The head of a page: its title, its pages as tabs, then its keys. tabs: [[view, words], …]; the page on screen is marked. */
-  function head(title, { tabs = [], view, open, keys } = {}) {
+  /** The head of a page: its title, its pages as tabs, then its keys. tabs: [[view, words], …]; the page on screen is marked. `name` says the tabs' group where the title is not words alone. */
+  function head(title, { tabs = [], view, open, keys, name } = {}) {
     return h('header.np-head', h('h1', title),
-      tabs.length > 1 ? h('nav', { 'aria-label': title }, tabs.map(([id, words]) =>
+      tabs.length > 1 ? h('nav', { 'aria-label': name || title }, tabs.map(([id, words]) =>
         h('button', { type: 'button', 'aria-current': id === view ? 'page' : null, onclick: () => open(id) }, words))) : null,
       keys ? h('div.np-keys', keys) : null);
   }

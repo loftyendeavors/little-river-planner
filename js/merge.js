@@ -2001,10 +2001,136 @@
     }
     return Object.keys(out).length ? out : t;
   }
-  const PLACEMENT_PARTS = new Set(['endAt', 'steppedOut', 'steppedOutAt', 'at', 'atUpdatedAt']);
+  const PLACEMENT_PARTS = new Set(['endAt', 'steppedOut', 'steppedOutAt', 'at', 'atUpdatedAt', 'marks']);
+  const MARK_KINDS = ['full', 'refill'];
+  const MARK_DAY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+  const MARK_TZ_RE = /(?:Z|[+-]\d{2}:?\d{2})$/i;
+  const markDayFormatters = new Map();
   function isoMs(raw) {
     const ms = typeof raw === 'string' ? Date.parse(raw) : NaN;
     return Number.isFinite(ms) ? ms : null;
+  }
+  function markDayOf(raw, timeZone) {
+    if (typeof raw !== 'string') {
+      return { day: null, ms: null };
+    }
+    const text = raw.trim();
+    const match = MARK_DAY_RE.exec(text);
+    if (match) {
+      const y = Number(match[1]);
+      const mo = Number(match[2]);
+      const d = Number(match[3]);
+      const dt = new Date(Date.UTC(y, mo - 1, d));
+      if (y >= 2000 && dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d) {
+        return { day: text, ms: null };
+      }
+      return { day: null, ms: null };
+    }
+    if (!MARK_TZ_RE.test(text)) {
+      return { day: null, ms: null };
+    }
+    const ms = Date.parse(text);
+    if (!Number.isFinite(ms)) {
+      return { day: null, ms: null };
+    }
+    const tz = typeof timeZone === 'string' && timeZone.trim() ? timeZone.trim() : 'America/New_York';
+    let fmt = markDayFormatters.get(tz);
+    if (!fmt) {
+      try {
+        fmt = new Intl.DateTimeFormat('en-US', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' });
+      } catch (_) {
+        fmt = markDayFormatters.get('America/New_York')
+          || new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' });
+      }
+      markDayFormatters.set(tz, fmt);
+    }
+    const parts = fmt.formatToParts(new Date(ms));
+    const y = parts.find(x => x.type === 'year')?.value;
+    const mo = parts.find(x => x.type === 'month')?.value;
+    const d = parts.find(x => x.type === 'day')?.value;
+    return { day: y && mo && d ? `${y}-${mo}-${d}` : null, ms };
+  }
+  /**
+   * A placement's marks as the meter's own code keeps them (js/equipment.js, markEntriesOf): one for each kind and day. Two on a day
+   * are told apart by their time where both have one; else the later in the history stands, and the mark that counts now over both.
+   */
+  function markDays(marks, timeZone) {
+    const out = new Map();
+    const put = (kind, raw) => {
+      if (!isObj(raw) || !MARK_KINDS.includes(kind)) {
+        return;
+      }
+      const entry = { kind, reading: raw.reading, at: raw.at };
+      const { day, ms } = markDayOf(raw.at, timeZone);
+      const key = `${day || canon(raw.at)}|${kind}`;
+      const prev = out.get(key);
+      if (!prev || ms === null || prev.ms === null || ms >= prev.ms) {
+        out.set(key, { entry, ms });
+      }
+    };
+    if (isObj(marks)) {
+      for (const item of Array.isArray(marks.history) ? marks.history : []) {
+        put(isObj(item) ? item.kind : '', item);
+      }
+      for (const kind of MARK_KINDS) {
+        put(kind, marks[kind]);
+      }
+    }
+    return out;
+  }
+  /**
+   * One placement's meter marks (#801 part 2a), joined day by day: what one side set, put right or took back is that side's. Two
+   * readings of one kind for one day: the later time, or the cloud's, and this device's is reported. The marks that count now and the
+   * history are then made from the days, so neither can say what the other does not.
+   */
+  function joinPlacementMarks(ctx, path, base, m, t) {
+    const hasBase = isObj(base);
+    const sMarks = hasBase ? base.marks : undefined;
+    const mMarks = m.marks;
+    const tMarks = t.marks;
+    if (same(mMarks, tMarks) || (hasBase && same(sMarks, mMarks))) {
+      return tMarks;
+    }
+    if (hasBase && same(sMarks, tMarks)) {
+      return mMarks;
+    }
+    if ((mMarks != null && !isObj(mMarks)) || (tMarks != null && !isObj(tMarks))) {
+      said(ctx, { kind: 'same-box', path: path.concat('marks'), mine: mMarks, theirs: tMarks });
+      return tMarks;
+    }
+    const S = markDays(sMarks, ctx.timeZone);
+    const A = markDays(mMarks, ctx.timeZone);
+    const B = markDays(tMarks, ctx.timeZone);
+    const joined = [];
+    for (const key of new Set([...S.keys(), ...A.keys(), ...B.keys()])) {
+      const was = S.get(key);
+      const mine = A.get(key);
+      const theirs = B.get(key);
+      const unchanged = side => same(was && was.entry, side && side.entry);
+      let stands = theirs;
+      if (unchanged(theirs) || (!theirs && !unchanged(mine))) {
+        stands = mine;
+      } else if (mine && theirs && !unchanged(mine) && !same(mine.entry.reading, theirs.entry.reading)) {
+        if (mine.ms !== null && theirs.ms !== null && mine.ms !== theirs.ms) {
+          stands = mine.ms > theirs.ms ? mine : theirs;
+        } else {
+          const box = side => ({ reading: side.entry.reading, at: side.entry.at });
+          said(ctx, { kind: 'same-box', path: path.concat('marks', mine.entry.kind, key.split('|')[0]), mine: box(mine), theirs: box(theirs) });   // by its day: two clashed days are two rows to him
+        }
+      }
+      if (stands) {
+        joined.push({ key, entry: stands.entry });
+      }
+    }
+    joined.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));   // by day, and full before refill
+    const out = {};
+    for (const { entry } of joined) {
+      out[entry.kind] = { reading: entry.reading, at: entry.at };
+    }
+    if (joined.length > Object.keys(out).length) {
+      out.history = joined.map(x => x.entry);
+    }
+    return joined.length ? out : null;
   }
   function corePlacement(rec) {
     const out = {};
@@ -2078,7 +2204,7 @@
     said(ctx, { kind: 'same-box', path: path.concat('endAt'), mine: mEnd, theirs: tEnd });
     return tEnd;
   }
-  /** One soil-probe placement (#703): core location stays whole, a set endAt from either side stands, and steppedOut/at follow their stamp. */
+  /** One soil-probe placement (#703, #801): core location stays whole, a set endAt from either side stands, steppedOut/at follow their stamp, and marks join by day. */
   function joinPlacement(ctx, pat, path, s, m, t) {
     if (m == null || t == null) {
       return keepChanged(ctx, path, m, t);
@@ -2117,6 +2243,10 @@
     }
     if (stepStamp !== undefined) {
       out.steppedOutAt = stepStamp;
+    }
+    const marks = joinPlacementMarks(ctx, path, base, m, t);
+    if (marks !== undefined) {
+      out.marks = marks;
     }
     return out;
   }
@@ -2234,14 +2364,15 @@
    */
   /**
    * #1046: a planner from before the houses' equipment was saved leaves the whole key out of what it sends. Nothing takes the key away
-   * (it is only ever emptied: js/climateview.js), so a side without it says nothing of it: it holds what the start held.
+   * (it is only ever emptied: js/climateview.js), so a side without it says nothing of it: it holds what the start held. The same holds
+   * for the weeks with none hidden on purpose (#1374): the page that shows one again leaves the record, emptied.
    */
   function unsaid(start, side) {
     const at = [p => p.lrfNext, p => p.lrfNextKeep?.keep], put = [(p, v) => ({ ...p, lrfNext: v }), (p, v) => ({ ...p, lrfNextKeep: { ...p.lrfNextKeep, keep: v } })];
-    return at.reduce((plan, of, i) => {
-      const was = of(start)?.houses, own = of(plan);
-      return was !== undefined && (own === undefined || (isObj(own) && own.houses === undefined)) ? put[i](plan, { ...own, houses: was }) : plan;
-    }, side);
+    return ['houses', 'gapsHidden'].reduce((said, key) => at.reduce((plan, of, i) => {
+      const was = of(start)?.[key], own = of(plan);
+      return was !== undefined && (own === undefined || (isObj(own) && own[key] === undefined)) ? put[i](plan, { ...own, [key]: was }) : plan;
+    }, said), side);
   }
   function merge(start, mine, theirs, options) {
     const report = { items: [], dropped: [] };
@@ -2254,7 +2385,11 @@
       mine = unsaid(start, mine);
       theirs = unsaid(start, theirs);
       const order = options && Array.isArray(options.order) ? options.order.filter(pair => Array.isArray(pair) && pair.length === 2) : [];
-      const ctx = { report, rules: RULES, order, sowings: new Map() };
+      const sTz = start.settings && start.settings.timeZone;
+      const mTz = mine.settings && mine.settings.timeZone;
+      const tTz = theirs.settings && theirs.settings.timeZone;
+      const timeZone = (same(sTz, tTz) && !same(sTz, mTz) ? mTz : tTz) || mTz || sTz || 'America/New_York';
+      const ctx = { report, rules: RULES, order, sowings: new Map(), timeZone };
       let plan = join(ctx, '', [], start, mine, theirs);
       if (plan === mine || plan === theirs) return { ok: true, plan: settleUses(start, mine, theirs, plan), report };   // one side changed nothing: the other's plan, with its bare picks held to their word
       plan = settleStock(ctx, start, mine, theirs, settleTwins(ctx, start, mine, theirs, settleTrays(ctx, start, mine, theirs, plan)));
@@ -2324,7 +2459,8 @@
    * another device has changed since: the record after the step is the start, the record before it one side, the record now the other.
    */
   function joinOne(place, start, mine, theirs) {
-    const report = { items: [], dropped: [] }, ctx = { report, rules: RULES, order: [], sowings: new Map() };
+    const report = { items: [], dropped: [] };
+    const ctx = { report, rules: RULES, order: [], sowings: new Map(), timeZone: 'America/New_York' };
     return { value: join(ctx, place, [place], start, mine, theirs), items: report.items };
   }
 
