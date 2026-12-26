@@ -2958,8 +2958,9 @@ body.phone .tk-mode button, body.phone .tk-tabs button { min-height: calc(var(--
    A title that says what is on screen, with "?" beside it. One line of figures. The page's own controls. Then the work.
    (On the Nursery the controls are its four tabs, and they stand over the figures: see below.)
    No eyebrow and no standing paragraph: what a paragraph said is behind "?" (the words stay in the page, unseen, and "?" reads
-   them). Nursery and Seeds stand in it; Tasks was built to it. */
+   them). Seeds stands in it; Tasks was built to it. */
 /* only these pages: the Forecast page has no eyebrow and no paragraph of its own to hide (below) */
+.sd-title .eyebrow { display: none; }
 .sd-title { display: flex; align-items: center; gap: var(--space-8); }
 /* a page's one line of figures: the words in grey, each value in ink and bold (the Nursery's is the same line, made of its tiles) */
 .frame-figs { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-4) var(--space-24); margin: 0; font-size: var(--type-13); color: var(--muted); }
