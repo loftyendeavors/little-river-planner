@@ -232,6 +232,13 @@ with sync_playwright() as pw:
     click('[data-hook="fc-gap-openings"]', 600)
     check("under its dots, Openings that fit lists the open beds for that crop", js("return !!document.querySelector('[data-hook=\"openings-row\"], [data-hook=\"openings-empty\"]');"))
     click('[data-hook="openings-done"]', 300)
+    # the page is drawn again by itself once the days to sow by are worked out, and that may fall behind an open window
+    page.locator('[data-hook="fc-more-menu"]').focus()
+    js("document.getElementById('hvBuyers').click(); return 1;"); wait(150)
+    js("HV.render(); return 1;"); page.keyboard.press("Escape"); wait(150)
+    after = js("return { open: !!document.querySelector('dialog[open]'), focus: document.activeElement.dataset.hook };")
+    js("HV.render(); return 1;")
+    check("drawn again behind a window, or under the focus, the page gives the focus back to the same key", after == {"open": False, "focus": "fc-more-menu"} and js("return document.activeElement.dataset.hook;") == "fc-more-menu", after)
     # left empty on purpose: the gap is asked for no more, in the plan as on the page; Undo, or the same dots, bring it back
     NONE = "return { gaps: [...hook('fc-table').querySelectorAll('tr[data-none]')].filter(r => r.dataset.crop === arg).reduce((n, r) => n + r.querySelectorAll('td[data-gap]').length, 0), kept: Object.keys((S.plan.lrfNext || {}).gapsHidden || {}), record: 'gapsHidden' in (S.plan.lrfNext || {}), plantings: S.plan.plantings.length };"
     dots = lambda: (page.locator(f'[data-hook="fc-table"] tr.np-fc-row[data-crop="{gp["first"]}"] [data-hook="fc-more"]').first.click(), wait(250))
@@ -513,6 +520,32 @@ with sync_playwright() as pw:
       };""")
     wait(400)
     check("#693: a subject crop, variety note and restaurant buyerDemand staged for the season sheet check", bool(chef_sub and chef_sub["cust"]), chef_sub)
+
+    # ══ Asked: what is left to sell once restaurants have what they asked for ══
+    if chef_sub:
+        go(page, "harvest"); wait(500)
+        # twice what there is: well past the fifth under that still counts as covered
+        twice = js("""const before = S.plan.lrfNext.buyerDemand, after = before.map(x => x.product === arg.key && x.amount === arg.shAmt ? { ...x, amount: arg.shAmt * 2 } : x);
+          return A.commit('Twice the short orders', [{ kind: 'own', key: 'buyerDemand', before, after }]) && arg.shAmt * 2;""", chef_sub); wait(400)
+        press_asked = lambda word: js("const b = [...document.querySelectorAll('#hvWrap .np-seg button')].find(b => txt(b) === arg); if (b) b.click(); return !!b;", word)
+        offered = press_asked("Asked"); wait(900)
+        led = js("""const m = HV.model('commercial'), row = m.rows.find(r => r.key === arg.key), at = new Map(F.periods(m, 'week').map(c => [c.key, c])), orders = S.plan.lrfNext.buyerDemand.filter(x => x.product === arg.key);
+          const tr = [...document.querySelectorAll('[data-hook="fc-asked-row"]')].find(r => r.dataset.crop === row.cropId && !r.dataset.thing), cell = k => tr.querySelector(`[data-week="${k}"]`), num = el => +txt(el).replace(/[^0-9.-]/g, '');
+          const covered = orders.filter(x => x.amount === arg.covAmt), short = orders.filter(x => x.amount === arg.twice), have = x => F.sum(row.days, at.get(x.week).i0, at.get(x.week).i1);
+          const foot = document.querySelector('#hvTable tfoot .np-fc-total'), lead = document.querySelector('#hvFigs [data-fig="season"]').textContent.match(/[$][0-9,]+/g).map(x => +x.replace(/[$,]/g, ''));
+          return { none: 'none' in tr.dataset, left: covered.map(x => [x.week, num(cell(x.week)), F.sendShown(have(x) - x.amount, row.unit)]), gone: short.map(x => txt(cell(x.week))), missing: num(tr.querySelector('.np-fc-total')), want: F.shown(short.reduce((n, x) => n + x.amount - have(x), 0)),
+            top: tr.previousElementSibling.classList.contains('np-fc-group'), lead, open: num(foot), season: Math.round(m.rows.reduce((n, r) => n + r.worth, 0)), from: short[0].week, crop: row.cropId };""", {**chef_sub, "twice": twice}) if offered else None
+        check("with orders saved, Asked shows what is left of each week, and leaves empty the weeks there is too little for", led and all(a == b for _, a, b in led["left"]) and led["gone"] == ["", ""], led)
+        check("a crop with too little stands first and says how much it is short of the orders", led and led["none"] and led["missing"] == led["want"], led)
+        check("what is asked and what is still open make up the season's revenue", led and abs(led["lead"][0] + led["open"] - led["season"]) <= 1 and led["lead"][1] == led["season"], led)
+        if led:
+            page.locator('[data-hook="fc-asked-row"][data-none] [data-hook="fc-short-go"]').first.click(); wait(900)
+            to = js("const D = LRFSuccessions.state.D; return { view: S.view, crop: D.cropId, by: D.by, from: D.from };")
+            check("its key opens Successions on that crop and its short weeks", to["view"] == "succession" and to["by"] == "amount" and (to["crop"] != led["crop"] or to["from"] == led["from"]), [to, led["crop"], led["from"]])
+            go(page, "harvest"); wait(500)
+            press_asked("To sell"); wait(500)
+            check("To sell comes back as it was left", js("return !!hook('fc-table') && !hook('fc-asked');"))
+        js("A.undo({ quiet: true }); return 1;"); wait(400)
     if chef_sub:
         click("#hvShareBtn", 500)
         for_opts = js("const sel = hook('fc-share-for'); return sel ? { val: sel.value, opts: [...sel.options].map(o => o.textContent), hasSeason: [...$('hvShareRange').options].some(o => o.value === 'season') } : null;")

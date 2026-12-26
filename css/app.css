@@ -3245,6 +3245,7 @@ body[data-view="climate"] .view-climate, body[data-view="harvest"] .view-harvest
 body:is([data-view="climate"], [data-view="harvest"]) :is(.library, .inspector, .season, .view-sow) { display: none; }
 body:is([data-view="climate"], [data-view="harvest"]) .work { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 body:is([data-view="climate"], [data-view="harvest"]) .stage { grid-template-rows: minmax(0, 1fr); }
+body.phone[data-view="harvest"] .view-harvest { overflow-y: auto; overscroll-behavior: contain; }
 #wfWrap { max-width: 960px; }
 .wf-line, .wf-choice { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-16); }
 .wf-line { margin: var(--space-8) 0; }

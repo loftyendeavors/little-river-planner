@@ -78,6 +78,8 @@
     const word = document.querySelector(`.np-words [data-view-btn="${view}"]`).closest('.np-word');
     return [...word.querySelectorAll('[data-view-btn]')].filter(tab => !tab.hidden).map(tab => [tab.dataset.viewBtn, tab.textContent]);
   }
+  /** Which of Harvest's pages its word opens: Orders while something is to be packed or sent today, else the Forecast. */
+  const opensOn = pages => (pages[0] === 'orders' && pages[1] && !root.LRFOrders.today() ? pages[1] : pages[0]);
   /** The head of a page on a phone: the way back if the page was opened from another, its title over one gray line, its keys at the right edge. */
   function phoneHead(title, { note, back, keys } = {}) {
     return h('header.np-top', back ? key('', back, { icon: 'left', look: 'white', label: 'Back' }) : null, h('h1', title, note ? h('small', note) : null), keys || null);
@@ -212,5 +214,5 @@
   /** The bar's own signs, put into the page as it opens: index.html names the sign, and it is drawn here once. */
   for (const el of document.querySelectorAll('[data-sign]')) el.prepend(icon(el.dataset.sign));
 
-  root.LRFParts = { icon, key, segment, stepper, card, tile, head, pagesOf, phoneHead, places, scale, photo, beds };
+  root.LRFParts = { icon, key, segment, stepper, card, tile, head, pagesOf, opensOn, phoneHead, places, scale, photo, beds };
 })(window);
