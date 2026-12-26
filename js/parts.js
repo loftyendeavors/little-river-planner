@@ -318,5 +318,6 @@
   /** The bar's own signs, put into the page as it opens: index.html names the sign, and it is drawn here once. */
   for (const el of document.querySelectorAll('[data-sign]')) el.prepend(icon(el.dataset.sign));
 
-  root.LRFParts = { icon, key, segment, stepper, card, tile, head, pagesOf, phoneHead, places, scale, photo, tickRow, beds };
+  const onPhone = () => document.body.classList.contains('phone');
+  root.LRFParts = { onPhone, icon, key, segment, stepper, card, tile, head, pagesOf, phoneHead, places, scale, photo, tickRow, beds };
 })(window);

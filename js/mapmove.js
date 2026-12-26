@@ -14,7 +14,7 @@
  */
 (function (root) {
   'use strict';
-  const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, Parts = root.LRFParts, Draw = root.LRFMapDraw, Answer = root.LRFMapAnswer;
+  const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, Parts = root.LRFParts, Draw = root.LRFMapDraw, Pocket = root.LRFMapPocket, Answer = root.LRFMapAnswer;
   const { Spring, LEN, still, later, clamp, move: shift, round3 } = root.LRFSpring, { h, clear } = UI;
   const START = 8, P = 20;   // how far a pull goes before it carries; the room round what the hand holds, for its shadow
 
@@ -109,9 +109,10 @@
 
     function start(p) {
       const g = gardenOf(p.bedId);
-      if (!begin(p, false)) return;
+      if (!begin(p, Parts.onPhone())) return;   // on a phone the garden makes way, and the farm answers from close by
       const inside = !m.far && garden() && garden().garden.id === g.id;
       desk.begin(tool, { stay: inside });
+      if (Parts.onPhone() && lit().some(a => gardenOf(a.id).id === g.id)) desk.view.fly(desk.view.fit(g));
       if (m.far) return;
       if (!inside || garden().rows) desk.garden.open(g, {});
       up();
@@ -292,7 +293,18 @@
     }
 
     // ── the line at the foot ──
+    /** On a phone: the beds that can have it, its own garden's first. */
+    function pocket() {
+      const off = Parts.key('Cancel', cancel, { look: 'white' }), go_ = Parts.key('Move it', () => go(false), { look: 'go' });
+      foot = { go: go_, sheet: Pocket.sheet({ title: '', note: '', rows: [], keys: [off, go_] }) };
+      return foot.sheet.parts;
+    }
+    function freshPocket(note) {
+      const home = gardenOf(m.id).id, own = a => (gardenOf(a.id).id === home ? 0 : 1), all = lit().slice().sort((a, b) => own(a) - own(b));
+      foot.sheet.set([`Move ${m.name}`, note], all.map(a => ({ bed: a.id, name: say().where(a.id), detail: a.how === 'trade' ? traded(a) : '', quiet: a.how === 'trade' ? 'Trade' : a.how === 'part' ? `${UI.num(a.res.r.physicalLength, 1)} ft free` : 'Free', on: m.to === a.id, go: () => choose(a.id) })));
+    }
     function strip() {
+      if (Parts.onPhone()) return pocket();
       const lead = h('b'), note = h('small'), other = Parts.key('Another garden', everywhere, { look: 'white' }), off = Parts.key('Cancel', cancel, { look: 'white' }), go_ = Parts.key('Move it', () => go(false), { look: 'go' });
       foot = { lead, note, other, go: go_ };
       return [h('p.np-answers', { role: 'status', dataset: { hook: 'move-says' } }, lead, note), h('div.np-keys', other, off, go_)];
@@ -304,11 +316,16 @@
     function fresh() {
       if (!m || !foot) return;
       const a = m.to && m.can.get(m.to), n = lit().length;
-      foot.lead.textContent = `Move ${m.name}`;
-      foot.note.textContent = a ? `To ${near(m.to)}, ${picks(a.res.r)}${a.how === 'trade' ? `. ${traded(a)} comes to ${near(m.id)}` : ''}` : m.hand ? 'Let go over a marked bed. With Alt a copy is left' : m.far ? `${n} bed${n === 1 ? '' : 's'} on the farm can take it` : 'Press one of the marked beds';
-      foot.other.hidden = m.far;
       foot.go.disabled = !a;
       foot.go.textContent = a && a.how === 'trade' ? 'Trade places' : 'Move it';
+      const note = a ? `To ${near(m.to)}, ${picks(a.res.r)}${a.how === 'trade' ? `. ${traded(a)} comes to ${near(m.id)}` : ''}` : m.hand ? 'Let go over a marked bed. With Alt a copy is left' : m.far ? `${n} bed${n === 1 ? '' : 's'} on the farm can take it` : 'Press one of the marked beds';
+      if (foot.sheet) {
+        freshPocket(note);
+        return;
+      }
+      foot.lead.textContent = `Move ${m.name}`;
+      foot.note.textContent = note;
+      foot.other.hidden = m.far;
     }
 
     const tool = {

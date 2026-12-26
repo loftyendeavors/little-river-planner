@@ -302,7 +302,7 @@
   }
   function placeEl(t) {
     const places = Desk().places(t.key), words = placeOf(t);
-    if (phone() || !places.length) return { words };
+    if (!places.length) return { words };
     if (places.length === 1) return { words: h('button.np-link', { type: 'button', title: 'Show it on the Map', dataset: { act: 'map', hook: 'tasks-map' } }, words) };
     return { words, pick: h('div.np-to-map', h('select.np-input', { 'aria-label': 'Which bed to show on the Map', dataset: { mapPick: t.key, hook: 'tasks-map-pick' } }, places.map(x => h('option', { value: x.id, selected: x.id === m0(t, places) }, x.name))), act('Show on the Map', { act: 'map', hook: 'tasks-map' }, { look: 'quiet' })) };
   }

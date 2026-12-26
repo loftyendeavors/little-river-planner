@@ -1,12 +1,12 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* The phone's own frame (#1302): the bar at the foot with Today, Houses, Harvest and More, the page More, and the line over the bar where
- * trouble with saving stands on every page. Which pages a phone has is PLACES; the Map joins it when it is built for a phone (#1392).
+/* The phone's own frame (#1302): the bar at the foot with Today, Map, Houses, Harvest and More, the page More, and the line over the bar where
+ * trouble with saving stands on every page. Which pages a phone has is PLACES.
  * js/sowview.js decides when the planner is on a phone and which page is on screen there; css/parts.css draws all of it.
  */
 (function (root) {
   'use strict';
   const App = root.LRFApp, Parts = root.LRFParts, { $, h } = root.LRFUI;
-  const PLACES = { today: ['sow'], houses: ['climate', 'water'], harvest: ['orders'] }, UNDER_MORE = ['trays'];
+  const PLACES = { today: ['sow'], map: ['map'], houses: ['climate', 'water'], harvest: ['orders'] }, UNDER_MORE = ['trays'];
   const onPhone = () => document.body.classList.contains('phone');
   const tab = view => document.querySelector(`[data-view-btn="${view}"]`);
   /** The pages of a place that are switched on: a page whose part of the farm is off is hidden in the bar over the page too. */
@@ -59,8 +59,8 @@
     doors.count.note.textContent = 'Press how full each packet is';
     doors.scout.note.textContent = 'Ask about your farm';
     doors.full.el.id = 'wkFull';
-    doors.full.el.title = 'The whole planner. It is made for a computer screen: on a phone the map and the tables do not fit.';
-    doors.full.note.textContent = 'Map, Timeline and Crops';
+    doors.full.el.title = 'The whole planner. It is made for a computer screen: on a phone its tables do not fit.';
+    doors.full.note.textContent = 'Timeline, Crops and Forecast';
     $('morePage').append(Parts.phoneHead('More'),
       h('button.np-door.np-look', { type: 'button', dataset: { hook: 'more-find' }, onclick: () => root.LRFFind.open() }, Parts.icon('find'), h('span', 'Find a crop, bed or page')),
       ...Object.values(doors).map(d => d.el));
