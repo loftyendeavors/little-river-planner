@@ -255,7 +255,9 @@ with sync_playwright() as pw:
         blobs_page = blobs_ctx.new_page()
         blobs_page.set_default_timeout(20000)
         blobs_page.goto(url)
-        blobs_page.wait_for_function("window.LRFApp && LRFApp.state.ready")
+        # a page reads its small photos a moment after it is ready; the made-up farm ships some, so any at all means they are in
+        photos_in = "window.LRFApp && LRFApp.state.ready && LRFThumbs.count() > 0"
+        blobs_page.wait_for_function(photos_in)
         blobs_page.wait_for_function("document.getElementById('saveState').dataset.state === 'saved'")
 
         blobs_res = blobs_page.evaluate("""async () => {
@@ -297,8 +299,7 @@ with sync_playwright() as pw:
         }""")
         blobs_page.wait_for_timeout(1000)
         blobs_page.reload()
-        blobs_page.wait_for_function("window.LRFApp && LRFApp.state.ready")
-        blobs_page.wait_for_timeout(300)
+        blobs_page.wait_for_function(photos_in)
         reloaded = blobs_page.evaluate("""([v1Id, v2Id]) => ({
           mapNote: !!(LRFApp.state.plan.lrfNext && LRFApp.state.plan.lrfNext.mapImage),
           hasV1: !!LRFThumbs.get(v1Id),
@@ -343,18 +344,70 @@ with sync_playwright() as pw:
           const [r1, r2] = await Promise.all([LRFApp.keepThumb(v1Id, uri), LRFApp.keepThumb(v2Id, uri)]);
           return { r1, r2, mem1: !!LRFThumbs.get(v1Id), mem2: !!LRFThumbs.get(v2Id) };
         }""", [blobs_res.get("v1Id", ""), blobs_res.get("v2Id", "")])
-        blobs_page.reload()
-        blobs_page.wait_for_function("window.LRFApp && LRFApp.state.ready")
-        blobs_page.wait_for_timeout(300)
-        overlap_reloaded = blobs_page.evaluate("""([v1Id, v2Id]) => ({
-          has1: !!LRFThumbs.get(v1Id),
-          has2: !!LRFThumbs.get(v2Id),
-        })""", [blobs_res.get("v1Id", ""), blobs_res.get("v2Id", "")])
+        both = """([v1Id, v2Id]) => ({ has1: !!LRFThumbs.get(v1Id), has2: !!LRFThumbs.get(v2Id) })"""
+        pair = [blobs_res.get("v1Id", ""), blobs_res.get("v2Id", "")]
+
+        def photos_after_reload(page):
+            page.goto(url)
+            page.wait_for_function(photos_in)
+            return page.evaluate(both, pair)
+
+        overlap_reloaded = photos_after_reload(blobs_page)
         check("overlapping keepThumb calls keep both photos in memory and after reload",
               overlap.get("r1") is True and overlap.get("r2") is True
               and overlap.get("mem1") and overlap.get("mem2")
               and overlap_reloaded.get("has1") and overlap_reloaded.get("has2"),
               {"overlap": overlap, "reloaded": overlap_reloaded})
+
+        # a photo added while the stored ones are still being read: the page reads them late here, as a slow computer does
+        blobs_page.evaluate("id => LRFApp.keepThumb(id, null)", pair[1])
+        def slow_page():
+            page = blobs_ctx.new_page()
+            page.set_default_timeout(20000)
+            page.add_init_script("""
+              const get = IDBObjectStore.prototype.get;
+              IDBObjectStore.prototype.get = function (key) {
+                const real = get.call(this, key);
+                if (key !== 'thumbs') return real;
+                window.readingPhotos = true;
+                return {
+                  get result() { return real.result; }, get error() { return real.error; },
+                  set onsuccess(run) { real.onsuccess = () => setTimeout(() => { window.readingPhotos = false; run(); }, 800); },
+                  set onerror(run) { real.onerror = run; },
+                };
+              };
+            """)
+            page.goto(url)
+            page.wait_for_function("window.LRFApp && LRFApp.state.ready && window.readingPhotos")
+            return page
+
+        slow = slow_page()
+        early = slow.evaluate("""async id => {
+          const c = document.createElement('canvas'); c.width = c.height = 8;
+          c.getContext('2d').fillRect(0, 0, 8, 8);
+          const during = window.readingPhotos;
+          return { during, kept: await LRFApp.keepThumb(id, c.toDataURL('image/jpeg')) };
+        }""", pair[1])
+        slow.close()
+        early_reloaded = photos_after_reload(blobs_page)
+        check("a photo added while the stored photos are still being read does not lose them",
+              early == {"during": True, "kept": True} and early_reloaded.get("has1") and early_reloaded.get("has2"),
+              {"early": early, "reloaded": early_reloaded})
+
+        # a file with the plan only, opened in that same moment: it brings no photos, so the ones here stay
+        blobs_page.goto("about:blank")   # one window at a time holds the plan, and only that one may open a file
+        slow = slow_page()
+        opened = slow.evaluate("""async () => {
+          const plan = JSON.parse(JSON.stringify(LRFApp.state.plan));
+          delete plan.lrfNext;
+          const during = window.readingPhotos;
+          return { during, opened: await LRFApp.importBackup(new File([JSON.stringify(plan)], 'mine.json', { type: 'application/json' }), { asked: true }) };
+        }""")
+        slow.close()
+        opened_reloaded = photos_after_reload(blobs_page)
+        check("a plan-only file opened while the stored photos are still being read keeps them",
+              opened == {"during": True, "opened": True} and opened_reloaded.get("has1") and opened_reloaded.get("has2"),
+              {"opened": opened, "reloaded": opened_reloaded})
         blobs_ctx.close()
 
         # memory backend: farm and variety photos still show for the session, with an unsaved warning and unsaved header
