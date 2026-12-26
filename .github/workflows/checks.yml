@@ -333,6 +333,7 @@ jobs:
       # bookkeeping, after the verdict and unable to change it: where the run's time went
       - uses: actions/checkout@v4
         if: always()
+        timeout-minutes: 2
         continue-on-error: true
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -378,14 +379,24 @@ jobs:
             github.event.pull_request.head.repo.full_name == github.repository)) }}
     needs: [plan, all]
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 8
     permissions:
       contents: read
       pull-requests: read
       issues: read
       statuses: write
     steps:
-      - uses: actions/checkout@v4
+      - id: code
+        uses: actions/checkout@v4
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 1
+          persist-credentials: false
+      - if: steps.code.outcome != 'success'
+        uses: actions/checkout@v4
+        timeout-minutes: 2
         with:
           ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 1
