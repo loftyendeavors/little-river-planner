@@ -7284,7 +7284,13 @@ dialog.walk-view.walk-mode-page > .walk-error {
 .w-way { align-content: center; }
 .w-way.w-no { background: none; }
 .w-way.w-no b { color: var(--muted); }
-.w-ticks .card { margin: 0; }
+.w-ticks .card { margin: 0; box-shadow: inset 0 0 0 1px var(--line); }
+.w-ticks .row { min-height: var(--w-row); padding: var(--space-8) var(--space-16); }
+.w-ticks .row + .row { border-top: 1px solid var(--line-soft); }
+.w-ticks .row > img { object-fit: cover; }
+.w-ticks .row.w-row-text { grid-template-columns: minmax(0, 1fr); }
+.w-ticks .row-name { display: block; line-height: 20px; }
+.w-ticks .row-detail { line-height: 16px; }
 .w-note { color: var(--ink-2); padding: 0 var(--space-4); font-size: var(--type-13); line-height: 20px; }
 .w-two { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-12); }
 .w-two > div { display: flex; flex-direction: column; gap: var(--space-8); }
@@ -7302,6 +7308,7 @@ dialog.walk-view.walk-mode-page > .walk-error {
   color: var(--ink); text-align: center; width: 100%; -webkit-appearance: none; appearance: none;
 }
 .w-walk textarea { height: 112px; text-align: left; padding: var(--space-16); resize: none; }
+.w-walk textarea:focus-visible { outline: 2px solid var(--flag); outline-offset: -2px; }
 
 @container (max-height: 600px) {
   .w-walk { --w-ans: 56px; --w-gap: var(--space-8); }

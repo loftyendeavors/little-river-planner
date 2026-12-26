@@ -1185,7 +1185,11 @@ try:
                       && tasks.find(t => t.photo)?.bedId === 'house-a-2'
                       && tasks.find(t => !t.photo)?.bedId === 'house-a-3';
               }"""))
-        walk_press('Done')
+        # #1182: the midday page now leads on to This week; close there, saving no walk jobs.
+        if walk.locator('[data-page="also"]').is_visible():
+            walk.locator('[data-hook="walk-close"]').click()
+        else:
+            walk_press('Done')
         page.set_viewport_size({'width': 390, 'height': 844})
         def open_repair():
             return marker.is_visible() and page.evaluate("""() => {
@@ -1359,6 +1363,9 @@ try:
                             and next_key.inner_text().strip() == 'Looks balanced')
         page.wait_for_timeout(320)
         next_key.click()
+        if walk.locator('[data-page="also"]').is_visible():
+            walk.locator('[data-hook="walk-close"]').click()
+            page.locator('[data-hook="wf-walk"]').click()
         plant_saved = page.evaluate("""() => {
             const eng = LRFApp.state.engine;
             const b = LRFApp.state.plan.lrfNext.waterFeed;
@@ -2034,6 +2041,297 @@ try:
                'edited_saved': edited_saved, 'after_status_clear': after_status_clear,
                'after_status_reedit': after_status_reedit, 'after_manual_edit': after_manual_edit, 'errors': errors})
         ny_ctx.close()
+        # #1182: Walk week pages (What got done, This week in the house, Your to do) over two Mondays,
+        # plus 360x640 and 390x844 fit (<=4 jobs no scroll, >4 jobs only list scrolls) and no button shift on press.
+        w1182 = browser.new_page(viewport={'width': 360, 'height': 640}, timezone_id='UTC')
+        w1182.add_init_script(SIDE_PANEL)
+        w1182.on('pageerror', lambda err: errors.append(str(err)))
+        w1182.route('https://fonts.googleapis.com/**', lambda route: route.fulfill(status=200, content_type='text/css', body=sheet))
+        w1182.route('https://fonts.gstatic.com/own/*', lambda route: route.fulfill(status=200, content_type='font/woff2',
+                    headers={'access-control-allow-origin': '*'}, body=(faces / 'fonts' / route.request.url.rsplit('/', 1)[1]).read_bytes()))
+        w1182.goto(f'http://127.0.0.1:{server.server_port}/')
+        w1182.wait_for_function('window.LRFApp?.state.ready')
+        w1182.evaluate("async () => { await Promise.all([...document.fonts].map(f => f.load().catch(() => null))); await document.fonts.ready; }")
+        w1182.clock.set_fixed_time('2027-06-28T13:00:00Z')
+        w1182.evaluate("""() => {
+            LRFClimateView.walkDays = () => null;
+            const K = LRFWalkLog;
+            const jun28 = '2027-06-28';
+            let b = K.problem({}, 'g-house-a', jun28, {
+                id: 'th-1', code: 'thrips', places: [{ bedId: 'house-a-3', spot: 'middle' }],
+                severity: 'patches', at: jun28 + 'T12:00:00.000Z'
+            });
+            b = K.problem(b, 'g-house-a', jun28, {
+                id: 'k-1', code: 'kDef', places: [{ bedId: 'house-a-2', spot: 'door' }],
+                severity: 'few', at: jun28 + 'T12:01:00.000Z'
+            });
+            LRFApp.saveWaterFeed(b, 'Stage Monday June 28 finds for #1182');
+            LRFApp.setView('sow');
+        }""")
+        w_dlg = w1182.locator('[data-hook="walk"]')
+        w_next = w_dlg.locator('[data-hook="walk-next"]')
+        w_stop_a = w_dlg.locator('[data-garden="g-house-a"]')
+        def w_btn_rects():
+            return w_dlg.evaluate("""d => [...d.querySelectorAll('.w-pg button')].map(b => {
+                const r = b.getBoundingClientRect();
+                return [Math.round(r.left * 10), Math.round(r.top * 10), Math.round(r.width * 10), Math.round(r.height * 10)];
+            })""")
+        def w_same_rects(a, b):
+            return len(a) == len(b) and all(abs(x - y) <= 5 for ra, rb in zip(a, b) for x, y in zip(ra, rb))
+        def w_measure(width, height):
+            w1182.set_viewport_size({'width': width, 'height': height})
+            w1182.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+            return w_dlg.evaluate("""d => {
+                const pg = d.querySelector('.w-pg');
+                const bd = d.querySelector('.w-bd');
+                const ticks = d.querySelector('.w-ticks');
+                const keys = [...d.querySelectorAll('.w-ft button')];
+                const extra = [...d.querySelectorAll('.w-ex button')];
+                const inView = el => {
+                    const r = el.getBoundingClientRect();
+                    return r.top >= -1 && r.bottom <= window.innerHeight + 1 && r.left >= -1 && r.right <= window.innerWidth + 1;
+                };
+                return {
+                    noX: d.scrollWidth <= d.clientWidth + 1 && (!pg || pg.scrollWidth <= pg.clientWidth + 1),
+                    pgNoY: d.scrollHeight <= d.clientHeight + 1 && (!pg || pg.scrollHeight <= pg.clientHeight + 1),
+                    bdNoY: !bd || bd.scrollHeight <= bd.clientHeight + 1,
+                    ticksNoY: !ticks || ticks.scrollHeight <= ticks.clientHeight + 1,
+                    ticksScrolls: Boolean(ticks && ticks.scrollHeight > ticks.clientHeight + 1),
+                    keysInView: keys.length === 2 && keys.every(inView),
+                    extraInView: extra.every(inView),
+                    ticksH: ticks ? [ticks.scrollHeight, ticks.clientHeight] : null
+                };
+            }""")
+        def w_advance():
+            w1182.wait_for_timeout(320)
+            w_next.click()
+        # Monday June 28: House A walk -> 4 jobs (topPlants, sign:shoot, thrips, kDef), no What got done page.
+        w1182.get_by_role('button', name='Irrigation and soil readings').click()
+        w1182.locator('[data-hook="wf-walk"]').click()
+        w_stop_a.locator('[data-hook="walk-plants"]').click()
+        w_dlg.locator('[data-word="1"]').click()
+        w_advance()
+        w_dlg.locator('[data-sign="shoot"]').click()
+        w_advance()
+        # Skip stems, cherry looks balanced -> lands directly on This week in House A (no done page).
+        w_advance()
+        w_advance()
+        jun28_also_open = w_dlg.locator('[data-page="also"]').is_visible()
+        jun28_four_jobs = w_dlg.locator('[data-hook="walk-week-item"]').count() == 4
+        jun28_ask_text = w_dlg.locator('[data-hook="walk-ask-again"]').inner_text()
+        jun28_finish_key = w_next.inner_text().strip() == 'Finish House A'
+        jun28_also_360 = w_measure(360, 640)
+        jun28_also_390 = w_measure(390, 844)
+        w1182.set_viewport_size({'width': 360, 'height': 640})
+        # Add grower's own To do: at most 90 letters, no due day, on list at once, no button shift.
+        w_dlg.locator('[data-hook="walk-add-todo"]').click()
+        todo_open = (w_dlg.locator('[data-page="todo"]').is_visible()
+                     and w_next.is_disabled() and w_next.inner_text().strip() == 'Add'
+                     and w_dlg.locator('[data-hook="walk-todo-input"]').get_attribute('maxlength') == '90')
+        todo_before = w_btn_rects()
+        w_dlg.locator('[data-hook="walk-todo-input"]').fill('Fix the door latch')
+        todo_still = w_same_rects(todo_before, w_btn_rects())
+        todo_enabled = not w_next.is_disabled()
+        todo_360 = w_measure(360, 640)
+        todo_390 = w_measure(390, 844)
+        w1182.set_viewport_size({'width': 360, 'height': 640})
+        w_advance()
+        after_todo_also = (w_dlg.locator('[data-page="also"]').is_visible()
+                           and w_dlg.locator('[data-hook="walk-week-item"]').count() == 5
+                           and 'Fix the door latch' in w_dlg.locator('[data-page="also"]').inner_text())
+        own_saved = w1182.evaluate("""() => {
+            const list = LRFWalkLog.tasks(LRFApp.state.plan.lrfNext.waterFeed).filter(t => t.text === 'Fix the door latch');
+            return list.length === 1 && list[0].gardenId === 'g-house-a' && list[0].due === null && list[0].created === '2027-06-28' && !list[0].from;
+        }""")
+        # Finish House A calls keepJobs once -> one save, one Undo removes all 4 walk jobs at once.
+        w_advance()
+        jun28_finished = w_stop_a.is_visible() and w1182.evaluate("""() => {
+            const tasks = LRFWalkLog.tasks(LRFApp.state.plan.lrfNext.waterFeed);
+            const walkJobs = tasks.filter(t => t.from && t.from.walk === 'g-house-a|2027-06-28');
+            return walkJobs.length === 4 && tasks.length === 5;
+        }""")
+        jun28_undo_ok = w1182.evaluate("""() => {
+            LRFApp.undo();
+            const tasks = LRFWalkLog.tasks(LRFApp.state.plan.lrfNext.waterFeed);
+            return tasks.length === 1 && tasks[0].text === 'Fix the door latch';
+        }""")
+        # Finish June 28 again so all 4 walk jobs are saved, then tick 2 on Wednesday June 30.
+        w1182.locator('[data-hook="wf-walk"]').click()
+        w_stop_a.locator('[data-hook="walk-plants"]').click()
+        w_advance()
+        w_advance()
+        w_advance()
+        w_advance()
+        w_advance()
+        w_dlg.get_by_role('button', name='Done', exact=True).click()
+        w1182.evaluate("""() => {
+            const K = LRFWalkLog;
+            let b = LRFApp.state.plan.lrfNext.waterFeed;
+            const idOf = key => K.tasks(b).find(t => t.from && t.from.key === key).id;
+            b = K.tick(b, idOf('work:topPlants:tomato'), '2027-06-30', '2027-06-30T12:00:00.000Z');
+            b = K.tick(b, idOf('sign:shoot'), '2027-06-30', '2027-06-30T12:05:00.000Z');
+            LRFApp.saveWaterFeed(b, 'Tick two jobs Wednesday');
+        }""")
+        # Monday July 5: What got done asks the 2 unticked walk jobs + own To do; tick 1 walk job + own To do;
+        # the last June 28 job comes back ONCE on This week in House A and stays dated June 28.
+        w1182.clock.set_fixed_time('2027-07-05T13:00:00Z')
+        w1182.locator('[data-hook="wf-walk"]').click()
+        w_stop_a.locator('[data-hook="walk-plants"]').click()
+        w_advance()
+        w_advance()
+        job_ids = w1182.evaluate("""() => Object.fromEntries(LRFWalkLog.tasks(LRFApp.state.plan.lrfNext.waterFeed)
+            .filter(t => t.from).map(t => [t.from.key, t.id]))""")
+        done_open = w_dlg.locator('[data-page="done"]').is_visible()
+        done_items = w_dlg.locator('[data-hook="walk-done-item"]')
+        done_count = done_items.count()
+        done_texts = done_items.all_inner_texts()
+        done_key_none = w_next.inner_text().strip() == 'None of them yet'
+        done_before = w_btn_rects()
+        # Toggle first job on then off, then tick all 3 ("All done"), then untick sample:k-1 ("Next").
+        th_btn = w_dlg.locator(f'[data-hook="walk-done-item"][data-task-id="{job_ids["find:th-1"]}"]')
+        k_btn = w_dlg.locator(f'[data-hook="walk-done-item"][data-task-id="{job_ids["sample:k-1"]}"]')
+        own_btn = done_items.filter(has_text='Fix the door latch')
+        th_btn.click()
+        done_key_one = w_next.inner_text().strip() == 'Next'
+        done_still_1 = w_same_rects(done_before, w_btn_rects())
+        th_btn.click()
+        done_key_off = w_next.inner_text().strip() == 'None of them yet' and th_btn.get_attribute('aria-pressed') == 'false'
+        th_btn.click()
+        own_btn.click()
+        k_btn.click()
+        done_key_all = w_next.inner_text().strip() == 'All done'
+        done_still_2 = w_same_rects(done_before, w_btn_rects())
+        k_btn.click()
+        done_key_partial = w_next.inner_text().strip() == 'Next'
+        done_360 = w_measure(360, 640)
+        done_390 = w_measure(390, 844)
+        w1182.set_viewport_size({'width': 360, 'height': 640})
+        w_advance()
+        jul05_also_open = w_dlg.locator('[data-page="also"]').is_visible()
+        jul05_items = w_dlg.locator('[data-hook="walk-week-item"]').all_inner_texts()
+        jul05_ask_before_gone = w_dlg.locator('[data-hook="walk-ask-again"]').inner_text()
+        w_advance()
+        jul05_state = w1182.evaluate("""() => {
+            const K = LRFWalkLog;
+            const tasks = K.tasks(LRFApp.state.plan.lrfNext.waterFeed);
+            const sample = tasks.filter(t => t.from && t.from.key === 'sample:k-1');
+            const th = tasks.find(t => t.from && t.from.key === 'find:th-1');
+            const own = tasks.find(t => t.text === 'Fix the door latch');
+            return {
+                sampleCount: sample.length,
+                sampleId: sample[0]?.id,
+                sampleCreated: sample[0]?.created,
+                sampleDone: sample[0]?.done,
+                thDone: th?.done,
+                ownDone: own?.done
+            };
+        }""")
+        # Undo July 5 Finish (which saved work:suckers:tomato), then one Undo reverts BOTH ticks from What got done.
+        jul05_undo_done = w1182.evaluate("""() => {
+            LRFApp.undo();
+            LRFApp.undo();
+            const K = LRFWalkLog;
+            const tasks = K.tasks(LRFApp.state.plan.lrfNext.waterFeed);
+            const th = tasks.find(t => t.from && t.from.key === 'find:th-1');
+            const own = tasks.find(t => t.text === 'Fix the door latch');
+            return !th?.done && !own?.done;
+        }""")
+        # Answering thrips Gone today removes it from Asked again Monday while keeping looks like low potassium.
+        w1182.evaluate("""() => {
+            const K = LRFWalkLog;
+            const b = K.answer(LRFApp.state.plan.lrfNext.waterFeed, 'g-house-a', '2027-07-05', {
+                walk: 'g-house-a|2027-06-28', find: 'th-1', answer: 'gone', at: '2027-07-05T13:10:00.000Z'
+            });
+            LRFApp.saveWaterFeed(b, 'Answer thrips gone');
+        }""")
+        w1182.locator('[data-hook="wf-walk"]').click()
+        w_stop_a.locator('[data-hook="walk-plants"]').click()
+        w_advance()
+        w_advance()
+        w_advance()
+        jul05_ask_after_gone = w_dlg.locator('[data-hook="walk-ask-again"]').inner_text()
+        w_dlg.locator('[data-hook="walk-close"]').click()
+        # Overflow stress: 4 due jobs fit without scrolling at 360x640 and 390x844; 7 jobs scroll only .w-ticks with keys in view.
+        w1182.clock.set_fixed_time('2027-07-12T13:00:00Z')
+        w1182.evaluate("""() => {
+            const K = LRFWalkLog;
+            let b = {};
+            for (let i = 1; i <= 4; i++) {
+                b = K.task(b, { id: 'own-' + i, text: 'House B check ' + i, gardenId: 'g-house-b', date: '2027-07-05', at: '2027-07-05T10:0' + i + ':00.000Z' });
+            }
+            LRFApp.saveWaterFeed(b, 'Stage 4 due jobs on House B');
+        }""")
+        w1182.locator('[data-hook="wf-walk"]').click()
+        w_stop_b = w_dlg.locator('[data-garden="g-house-b"]')
+        w_stop_b.locator('[data-hook="walk-plants"]').click()
+        w_advance()
+        four_done_360 = w_measure(360, 640)
+        four_done_390 = w_measure(390, 844)
+        w1182.set_viewport_size({'width': 360, 'height': 640})
+        w_advance()
+        four_also_360 = w_measure(360, 640)
+        four_also_390 = w_measure(390, 844)
+        w_dlg.locator('[data-hook="walk-close"]').click()
+        w1182.evaluate("""() => {
+            const K = LRFWalkLog;
+            let b = LRFApp.state.plan.lrfNext.waterFeed;
+            for (let i = 5; i <= 7; i++) {
+                b = K.task(b, { id: 'own-' + i, text: 'House B check ' + i, gardenId: 'g-house-b', date: '2027-07-05', at: '2027-07-05T10:0' + i + ':00.000Z' });
+            }
+            LRFApp.saveWaterFeed(b, 'Stage 7 due jobs on House B');
+        }""")
+        w1182.locator('[data-hook="wf-walk"]').click()
+        w_stop_b.locator('[data-hook="walk-plants"]').click()
+        w_advance()
+        seven_done_360 = w_measure(360, 640)
+        seven_done_390 = w_measure(390, 844)
+        w1182.set_viewport_size({'width': 360, 'height': 640})
+        w_advance()
+        seven_also_360 = w_measure(360, 640)
+        seven_also_390 = w_measure(390, 844)
+        w_dlg.locator('[data-hook="walk-close"]').click()
+        # Zero jobs on House B: neither What got done nor This week in House B shows.
+        w1182.evaluate("LRFApp.saveWaterFeed({}, 'Clear House B jobs')")
+        w1182.locator('[data-hook="wf-walk"]').click()
+        w_stop_b.locator('[data-hook="walk-plants"]').click()
+        w_advance()
+        zero_jobs_exited = w_stop_b.is_visible() and w_dlg.locator('[data-page="also"]').count() == 0 and w_dlg.locator('[data-page="done"]').count() == 0
+        w1182.close()
+        check('Two-Monday walk asks unticked jobs with one Undo, takes own to-dos, keeps carry-overs once, and fits 360x640 and 390x844',
+              jun28_also_open and jun28_four_jobs and jun28_finish_key
+              and 'Thrips' in jun28_ask_text and 'looks like low potassium' in jun28_ask_text
+              and all(m['noX'] and m['pgNoY'] and m['bdNoY'] and m['ticksNoY'] and m['keysInView'] and m['extraInView']
+                      for m in (jun28_also_360, jun28_also_390, todo_360, todo_390, done_360, done_390,
+                                four_done_360, four_done_390, four_also_360, four_also_390))
+              and todo_open and todo_still and todo_enabled and after_todo_also and own_saved
+              and jun28_finished and jun28_undo_ok
+              and done_open and done_count == 3
+              and not any('Top the plants' in t or 'suckers' in t.lower() for t in done_texts)
+              and any('Yours, added June 28' in t for t in done_texts)
+              and done_key_none and done_key_one and done_still_1 and done_key_off
+              and done_key_all and done_still_2 and done_key_partial
+              and jul05_also_open
+              and sum(1 for t in jul05_items if 'Take a tissue sample' in t) == 1
+              and not any('thrips' in t.lower() or 'Fix the door latch' in t for t in jul05_items)
+              and 'Thrips' in jul05_ask_before_gone and 'looks like low potassium' in jul05_ask_before_gone
+              and 'Thrips' not in jul05_ask_after_gone and 'Looks like low potassium' in jul05_ask_after_gone
+              and jul05_state == {
+                  'sampleCount': 1, 'sampleId': job_ids['sample:k-1'],
+                  'sampleCreated': '2027-06-28', 'sampleDone': None,
+                  'thDone': '2027-07-05', 'ownDone': '2027-07-05'
+              }
+              and jul05_undo_done
+              and all(m['noX'] and m['pgNoY'] and m['keysInView'] and m['extraInView']
+                      for m in (seven_done_360, seven_done_390, seven_also_360, seven_also_390))
+              and seven_done_360['ticksScrolls'] and seven_also_360['ticksScrolls']
+              and zero_jobs_exited and not errors,
+              {'jun28': [jun28_also_open, jun28_four_jobs, jun28_ask_text, jun28_finish_key, jun28_finished, jun28_undo_ok],
+               'todo': [todo_open, todo_still, todo_enabled, after_todo_also, own_saved],
+               'done': [done_open, done_count, done_texts, done_key_none, done_key_one, done_still_1, done_key_off, done_key_all, done_still_2, done_key_partial],
+               'jul05': [jul05_also_open, jul05_items, jul05_ask_before_gone, jul05_ask_after_gone, jul05_state, jul05_undo_done],
+               'fit4': [jun28_also_360, jun28_also_390, four_done_360, four_done_390, four_also_360, four_also_390],
+               'fit7': [seven_done_360, seven_done_390, seven_also_360, seven_also_390],
+               'zero': zero_jobs_exited, 'errors': errors})
         browser.close()
 except Exception as exc:
     failed.append(str(exc))
