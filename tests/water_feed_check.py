@@ -1051,13 +1051,14 @@ try:
         def walk_at():
             return walk.locator('.np-walk-page').get_attribute('data-page')
         def walk_on(target=None):
-            """Goes on by the green key to the page asked for, or to the end of the house. A question that must be answered gets its first word."""
+            """Goes on by the green key to the page asked for, or to the end of the house. A question that must be answered gets its first word,
+            and a problem still open is no better, so that it stays open."""
             for _ in range(16):
                 at = walk_at()
-                if not at or (target and at.startswith(target)):
+                if not at or at == 'end' or (target and at.startswith(target)):
                     break
                 if next_key.is_disabled():
-                    walk_word(walk.locator('[data-word]').first.get_attribute('data-word'))
+                    walk_word('same' if at.startswith('open') else walk.locator('[data-word]').first.get_attribute('data-word'))
                 walk_next()
         def key_words():
             return ('- ' if next_key.is_disabled() else '') + next_key.inner_text().strip()
@@ -1075,9 +1076,6 @@ try:
                     && rects.every(r => r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth && r.height >= 44);
             }""")
         def bed_part(bed, part):
-            row = walk.locator(f'[data-bed-row="east|{bed}"]')
-            if row.get_attribute('aria-expanded') == 'false':
-                tap(row)
             tap(walk.locator(f'[data-bed="east|{bed}"][data-spot="{part}"]'))
         page.locator('[data-hook="wf-leak-walk"]').click()
         leak_first = walk_at().startswith('leaks:') and key_words() == '- Press a word above'
@@ -1086,11 +1084,11 @@ try:
         walk_word('found')
         leak_still = before == walk_keys()
         walk_next()
-        where_first = (walk_at() == 'lwhere' and key_words() == '- Press a bed above'
+        where_first = (walk_at() == 'lwhere' and key_words() == '- Touch the spot above'
                        and walk.locator('[data-bed="east|house-a-3"][data-spot="middle"][data-blue]').count() == 1)
         bed_part('house-a-3', 'middle')
         bed_part('house-a-2', 'door')
-        where_one = (walk.locator('.np-bed-parts [aria-pressed="true"]').count() == 1
+        where_one = (walk.locator('.np-bed-ground [aria-pressed="true"]').count() == 1
                      and walk.locator('[data-bed="east|house-a-2"][data-spot="door"]').get_attribute('aria-pressed') == 'true')
         walk_next()
         kind_first = walk_at() == 'lkind' and key_words() == '- Press a photo'
@@ -1326,7 +1324,7 @@ try:
         page.clock.set_fixed_time('2027-06-28T13:00:00Z')
         page.evaluate("""() => {
             LRFClimateView.walkDays = () => null;
-            LRFApp.saveWaterFeed({}, 'Clear walk for plant reading check');
+            LRFApp.saveWaterFeed(LRFWalkLog.problem({}, 'g-house-a', '2027-06-21', { id: 'lm-1', code: 'leafMold', places: [{ bedId: 'house-a-3', spot: 'middle' }], severity: 'few', at: '2027-06-21T12:00:00.000Z' }), 'Leaf mold found last Monday');
         }""")
         def turn_to(mm):
             wheel = walk.locator('.np-wheel')
@@ -1394,8 +1392,32 @@ try:
             const move = LRFFarmWeek.farmWeek(LRFApp.state.engine, '2027-06-28').weeks['g-house-a']?.move;
             return move?.kind === 'move' && move.first?.label === 'Warmer days';
         }""")
-        # The rest of the house, then the first page again with every answer as it was given.
+        # The rest of the house ends on what the walk said: a word a crop, and the find asked again numbered on its own bed.
         walk_on()
+        house_sum = walk.locator('[data-hook="walk-sum"]')
+        house_end = walk.evaluate("""d => ({
+            words: [...d.querySelectorAll('.np-walk-sum dl > div')].map(x => x.innerText.split('\\n').filter(Boolean)),
+            beds: [...d.querySelectorAll('.np-walk-beds > div')].map(x => [x.querySelector('b').textContent, [...x.querySelectorAll('em')].map(n => n.textContent)]),
+            finds: [...d.querySelectorAll('.np-walk-sum li')].map(x => x.innerText.split('\\n').filter(Boolean)),
+        })""") if house_sum.count() else {}
+        house_end.update(page=walk_at(), key=key_words(), fit=walk_fit())
+        tap(walk.locator('[data-hook="walk-change"]'))
+        house_end['change'] = walk_at()
+        walk_press('Close')
+        page.locator('[data-hook="wf-walk"]').click()
+        tap(house.locator('[data-hook="walk-house"]'))
+        walk_on()
+        walk_next()
+        house_end['next'] = [walk_at(), 'House B' in walk.locator('.np-walk-top').inner_text()]
+        check('A walked house ends on a word a crop, the move and its find numbered on bed 3, and its keys lead back to its answers or on to House B',
+              house_end.get('words') == [['Full size', 'Lush'], ['Cherry', 'Balanced'], ['The move', 'Warmer days']]
+              and dict(house_end['beds']) == {'Bed 1': [], 'Bed 2': [], 'Bed 3': ['1'], 'Bed 4': []}
+              and house_end['finds'] == [['1', 'Leaf mold', 'Bed 3, middle']]
+              and house_end['page'] == 'end' and house_end['key'] == 'Walk House B' and house_end['fit']
+              and house_end['change'] == 'look:tomato' and house_end['next'][0] != 'end' and house_end['next'][1] and not errors, [house_end, errors])
+        # From the start, the first page again with every answer as it was given.
+        walk_press('Close')
+        page.locator('[data-hook="wf-walk"]').click()
         walked_ok = 'Walked today.' in house.inner_text() and house.locator('[data-hook="walk-house"]').inner_text() == 'Change an answer'
         tap(house.locator('[data-hook="walk-house"]'))
         again = [walk_at() == 'look:tomato', walk.locator('[data-word="1"]').get_attribute('aria-pressed') == 'true', key_words() == 'Next']
@@ -1418,7 +1440,7 @@ try:
         again += [stem_kept() == 11.4]
         walk_press('Close')
         undone = []
-        for _ in range(5):
+        for _ in range(7):   # the problem still open and the week's move are each a step of their own
             page.evaluate('LRFApp.undo()')
             undone.append([stem_kept(), *plants_kept()])
         page.set_viewport_size({'width': 390, 'height': 844})
@@ -1450,9 +1472,6 @@ try:
             tap(walk.locator(f'[data-group="{group}"]'))
             tap(walk.locator(f'[data-problem="{code}"]'))
         def spot(bed, part):
-            row = walk.locator(f'[data-bed-row="{bed}"]')
-            if row.get_attribute('aria-expanded') == 'false':
-                tap(row)
             tap(walk.locator(f'[data-bed="{bed}"][data-spot="{part}"]'))
         feed_before = feed_row()
         page.set_viewport_size({'width': 360, 'height': 640})
@@ -1467,10 +1486,20 @@ try:
         walk_word('patches')
         fits += [walk_fit(), before == walk_keys()]
         walk_next()
-        asked_where = key_words() == '- Press a bed above'
+        asked_where = key_words() == '- Touch the spot above'
         spot('house-a-2', 'back')
         fits += [walk_fit()]
+        # A slide down the bed marks a longer stretch. The leaf sent to a lab is kept in the same save.
+        ground = walk.locator('.np-bed-ground:has([data-bed="house-a-3"])').bounding_box()
+        page.mouse.move(ground['x'] + ground['width'] / 2, ground['y'] + ground['height'] * 0.5)
+        page.mouse.down()
+        page.mouse.move(ground['x'] + ground['width'] / 2, ground['y'] + ground['height'] * 0.7)
+        page.mouse.move(ground['x'] + ground['width'] / 2, ground['y'] + ground['height'] * 0.9)
+        page.mouse.up()
+        tap(walk.locator('[data-hook="walk-sample"]'))
         walk_next()
+        walk.locator('[data-page="new"]').wait_for()
+        sent = page.evaluate("LRFWalkLog.openSamples(LRFApp.state.plan.lrfNext.waterFeed, '2099-01-01').map(x => [x.kind, x.code])")
         find_open('pests', 'thrips')
         walk_next()
         walk_next()
@@ -1502,7 +1531,7 @@ try:
         b_codes = codes_shown()
         walk_press('Close')
         page.set_viewport_size({'width': 390, 'height': 844})
-        septoria = {'septoria': ['patches', ['house-a-2 back'], False]}
+        septoria = {'septoria': ['patches', ['house-a-2 back', 'house-a-3 door', 'house-a-3 middle'], False]}
         codes_ok = page.evaluate("""([a, b]) => {
             const P = LRFCore.PROBLEMS, crops = code => P[code].crops || [];
             return [...a, ...b].every(code => P[code]) && a.length > 20 && b.length > 20
@@ -1510,10 +1539,10 @@ try:
         }""", [a_codes, b_codes])
         check('Anything new keeps two finds with their beds and a photo, opens one again to change it, Undo takes back one save at a time, '
               'the feed stays as it was, and House B lists nothing only tomatoes get',
-              all(fits) and asked_where and two_kept == {**septoria, 'thrips': thrips}
+              all(fits) and asked_where and sent == [['disease', 'septoria']] and two_kept == {**septoria, 'thrips': thrips}
               and changed == {**septoria, 'thrips': ['patches', ['house-a-2 back'], True]}
               and change_undone == two_kept and find_undone == septoria and feed_same and codes_ok and not errors,
-              [fits, asked_where, two_kept, changed, change_undone, find_undone, feed_same, codes_ok, a_codes, b_codes, errors])
+              [fits, asked_where, sent, two_kept, changed, change_undone, find_undone, feed_same, codes_ok, a_codes, b_codes, errors])
         page.evaluate('LRFApp.undo()')
         page.evaluate("""() => {
             const at = (day, hour) => new Date(Date.UTC(2027, 4, day, hour)).toISOString();
@@ -2164,12 +2193,16 @@ try:
             """Walk a house, pressing on with no answer until one of these pages, or its end; the pages passed are given back."""
             if not jobs_walk.is_visible():
                 jobs.evaluate('LRFWalkView.open()')
+            if jobs_page() == 'end':
+                jobs.wait_for_timeout(320)
+                jobs_walk.locator('[data-hook="walk-close"]').click()
+                jobs.evaluate('LRFWalkView.open()')
             if jobs_page() is None:
                 jobs.wait_for_timeout(320)
                 jobs_walk.locator(f'[data-garden="{garden}"] [data-hook="walk-house"]').click()
                 jobs.wait_for_timeout(60)
             seen = [jobs_page()]
-            while seen[-1] and seen[-1] not in stop and len(seen) < 20:
+            while seen[-1] not in (None, 'end', *stop) and len(seen) < 20:
                 jobs_on()
                 seen.append(jobs_page())
             jobs.wait_for_timeout(320)
@@ -2237,8 +2270,7 @@ try:
             jobs_done.filter(has_text=words).click()
             return jobs_key.inner_text(), jobs_walk.locator('h1').inner_text(), jobs_fit()['key']
         done_ticks = [jobs_tick('thrips'), jobs_tick('thrips'), jobs_tick('thrips'), jobs_tick('door latch'), jobs_tick('sample'), jobs_tick('sample')]
-        jobs_on()
-        jobs.wait_for_timeout(320)
+        jobs_to('g-house-a', 'also')
         july_week = {'page': jobs_page(), 'jobs': jobs_week.all_inner_texts(), 'again': jobs_walk.locator('[data-hook="walk-ask-again"]').inner_text()}
         jobs_on()
         july_kept = jobs_tasks()
@@ -2264,6 +2296,9 @@ try:
         jobs.evaluate("LRFApp.saveWaterFeed({}, 'No jobs')")
         jobs.evaluate("document.querySelector('[data-hook=\"walk-close\"]')?.click()")
         no_jobs = jobs_to('g-house-b')
+        no_jobs_sum = jobs_walk.locator('[data-hook="walk-sum"]').inner_text()
+        check('A balanced house with no problem open ends without a move, and says that nothing is asked again',
+              'The move' not in no_jobs_sum and 'Nothing to ask again.' in no_jobs_sum, no_jobs_sum)
         check("Two Mondays of walk jobs: the week's list is kept in one save, the grower's own stands on it, and what was not done comes back once",
               june_week['page'] == 'also' and 'done' not in june and june_week['key'] == 'Finish House A'
               and len(june_week['jobs']) == 4 and all(any(w in j for j in june_week['jobs']) for w in ('Top the plants', 'suckers', 'Treat the thrips', 'tissue sample'))
@@ -2282,11 +2317,224 @@ try:
               and july_again.endswith('Looks like low potassium')
               and all(jobs_good(f) and not f['over'] for f in june_week['fit'] + done_rest['fit'] + [own_rest['fit'], own_typed['fit']])
               and all(jobs_good(f) and f['over'] for f in long_lists)
-              and no_jobs[-1] is None and 'done' not in no_jobs and 'also' not in no_jobs and not errors,
+              and no_jobs[-1] == 'end' and 'done' not in no_jobs and 'also' not in no_jobs and not errors,
               {'june': june, 'june_week': june_week, 'own': [own_rest, own_typed, own_kept], 'june_kept': june_kept, 'june_undone': june_undone,
                'july': july, 'done_rest': done_rest, 'done_ticks': done_ticks, 'july_week': july_week, 'july_kept': july_kept, 'july_undone': july_undone, 'july_again': july_again,
                'long_lists': long_lists, 'no_jobs': no_jobs, 'errors': errors})
         jobs.close()
+
+        # A tissue report comes back: Low is three presses from the problem's page. It closes the sample, leaves the problem open and the feed as it was.
+        lab_page = browser.new_page(viewport={'width': 390, 'height': 844}, timezone_id='UTC', reduced_motion='reduce')
+        lab_page.set_default_timeout(8000)
+        lab_page.add_init_script(SIDE_PANEL)
+        lab_page.on('pageerror', lambda err: errors.append(str(err)))
+        lab_page.goto(f'http://127.0.0.1:{server.server_port}/')
+        lab_page.wait_for_function('window.LRFApp?.state.ready')
+        lab_page.clock.set_fixed_time('2027-06-28T13:00:00Z')
+        lab_page.evaluate("""() => {
+            LRFClimateView.walkDays = () => null;
+            const K = LRFWalkLog, found = { id: 'k-1', code: 'kDef', places: [{ bedId: 'house-a-2', spot: 'door' }], severity: 'few', at: '2027-06-21T12:00:00.000Z' };
+            LRFApp.saveWaterFeed(K.sample(K.problem({}, 'g-house-a', '2027-06-21', found), 'g-house-a', '2027-06-21', { find: 'k-1', kind: 'tissue', at: '2027-06-21T12:00:00.000Z' }), 'A tissue sample taken');
+            LRFApp.setView('water');
+        }""")
+        lab_page.evaluate('LRFWalkView.open()')
+        lab_walk = lab_page.locator('[data-hook="walk"]')
+        lab_key = lab_walk.locator('[data-hook="walk-next"]')
+        def lab_at():
+            return lab_page.evaluate("document.querySelector('.np-walk-page:not([data-gone])')?.dataset.page || null")
+        def lab_press(target):
+            lab_page.wait_for_timeout(320)   # a page takes no press in its first moment
+            target.click()
+            lab_page.wait_for_timeout(60)
+        def lab_kept():
+            return lab_page.evaluate("""() => {
+                const book = LRFApp.state.plan.lrfNext.waterFeed, K = LRFWalkLog;
+                return { waiting: K.openSamples(book, '2027-06-28').length, open: K.openFinds(book, 'g-house-a', '2027-06-28').map(x => x.code), tests: (book.labTests || []).map(t => t.readings[0]),
+                    feed: JSON.stringify(LRFFarmWeek.farmWeek(LRFApp.state.engine, '2027-06-28').weeks['g-house-a']?.rows?.feed || null) };
+            }""")
+        lab_before = lab_kept()
+        lab_press(lab_walk.locator('[data-garden="g-house-a"] [data-hook="walk-house"]'))
+        for _ in range(14):
+            if (lab_at() or '').startswith('open:'):
+                break
+            lab_press(lab_key)
+        lab_press(lab_walk.locator('[data-hook="walk-lab"]'))
+        lab_rest = [lab_walk.locator('h1').inner_text(), lab_key.is_disabled()]
+        lab_press(lab_walk.locator('[data-word="low"]'))
+        lab_press(lab_key)
+        lab_low, lab_says = lab_kept(), [lab_at(), lab_walk.locator('.np-walk-tag').inner_text(), lab_walk.locator('[data-hook="walk-lab"]').count()]
+        lab_page.reload()
+        lab_page.wait_for_function('window.LRFApp?.state.ready')
+        lab_reloaded = lab_kept()
+        # With its report taken away the sample waits again. A figure ten times too big is asked about; three that fit choose the word.
+        lab_page.evaluate("LRFApp.saveWaterFeed({ ...LRFApp.state.plan.lrfNext.waterFeed, labTests: [] }, 'The report taken away')")
+        lab_page.evaluate('LRFClimateView.walkDays = () => null; LRFApp.setView("water"); LRFWalkView.open()')
+        lab_press(lab_walk.locator('[data-garden="g-house-a"] [data-hook="walk-house"]'))
+        lab_press(lab_walk.locator('[data-hook="walk-lab"]'))
+        lab_press(lab_walk.locator('[data-hook="walk-figures"]'))
+        lab_boxes = lab_walk.locator('[data-hook="walk-lab-figures"] input')
+        for box, figure in enumerate(('42', '2.5', '4')):
+            lab_boxes.nth(box).fill(figure)
+        lab_much = [lab_key.is_disabled(), lab_walk.locator('.np-walk-words').inner_text()]
+        lab_boxes.nth(0).fill('4.2')
+        lab_press(lab_key)
+        lab_figures = [lab_walk.locator('[data-word="high"]').get_attribute('aria-pressed')]
+        # Potassium is not low, so the page asks what else on the report is; the element pressed gives the problem its name.
+        lab_press(lab_key)
+        lab_press(lab_walk.locator('[data-problem="yellowLower"]'))
+        lab_press(lab_key)
+        lab_figures.append(lab_kept()['tests'])
+        lab_named = lab_kept()
+        # On a day between two walks the samples lead. A disease lab's name is taken only from the green key, and one Undo takes it back whole.
+        lab_page.evaluate("LRFWalkView.close?.()")
+        lab_page.clock.set_fixed_time('2027-07-02T13:00:00Z')
+        lab_page.reload()
+        lab_page.wait_for_function('window.LRFApp?.state.ready')
+        lab_page.evaluate("""() => {
+            const K = LRFWalkLog, at = '2027-06-28T12:00:00.000Z', found = { id: 'c-1', code: 'bacterialCanker', places: [{ bedId: 'house-a-3', spot: 'middle' }], severity: 'few', at };
+            LRFClimateView.walkDays = () => null;
+            LRFApp.saveWaterFeed(K.sample(K.problem(LRFApp.state.plan.lrfNext.waterFeed, 'g-house-a', '2027-06-28', found), 'g-house-a', '2027-06-28', { find: 'c-1', kind: 'disease', at }), 'A sample for the lab');
+            LRFApp.setView('water');
+            LRFWalkView.open();
+        }""")
+        def lab_disease():
+            return lab_page.evaluate("""() => {
+                const book = LRFApp.state.plan.lrfNext.waterFeed, row = LRFWalkLog.walks(book, 'g-house-a').flatMap(w => Object.values(w.problems)).find(x => x.id === 'c-1');
+                return [row.code, row.namedBy || '', LRFWalkLog.openSamples(book, '2027-07-02').length, LRFWalkLog.openFinds(book, 'g-house-a', '2027-07-02').some(x => x.find === 'c-1')];
+            }""")
+        lab_card = lab_walk.locator('[data-sample$="c-1"]')
+        lab_between = [lab_at(), lab_card.locator('h2').inner_text(), lab_walk.locator('[data-hook="walk-now"]').count()]
+        lab_press(lab_card.locator('[data-hook="walk-lab"]'))
+        lab_press(lab_walk.locator('[data-hook="walk-lab-other"]'))
+        lab_press(lab_walk.locator('[data-problem="lateBlight"]'))
+        lab_names = [lab_disease()]
+        lab_press(lab_key)
+        lab_names.append(lab_disease())
+        lab_between += [lab_card.locator('h2').inner_text()]
+        lab_page.evaluate('LRFApp.undo()')
+        lab_names.append(lab_disease())
+        check('A tissue report that says low closes its sample and is there after a reload, leaves the problem open and the feed as it was, and three figures choose the word',
+              lab_before['waiting'] == 1 and lab_rest == ['Potassium', True] and lab_low['waiting'] == 0 and lab_low['open'] == ['kDef'] and lab_low['feed'] == lab_before['feed']
+              and lab_low['tests'][0]['analyte'] == 'Potassium' and lab_low['tests'][0]['word'] == 'low' and lab_low['tests'][0]['value'] == ''
+              and lab_says[0].startswith('open:') and 'low' in lab_says[1] and lab_says[2] == 0 and lab_reloaded == lab_low
+              and lab_much[0] and '4.2' in lab_much[1] and lab_figures[0] == 'true'
+              and [lab_figures[1][0][k] for k in ('value', 'range', 'word')] == ['4.2', [2.5, 4], 'high'] and lab_named['open'] == ['yellowLower'] and lab_named['waiting'] == 0 and not errors,
+              {'before': lab_before, 'rest': lab_rest, 'low': lab_low, 'says': lab_says, 'reloaded': lab_reloaded, 'much': lab_much, 'figures': lab_figures, 'named': lab_named, 'errors': errors})
+        check('Between two walks the sample at the lab leads the walk, the lab\'s name for a disease is kept once it is saved, the problem stays open, and one Undo takes it back',
+              lab_between == [None, 'Canker?', 1, 'Late blight'] and lab_names == [['bacterialCanker', '', 1, True], ['lateBlight', 'lab', 0, True], ['bacterialCanker', '', 1, True]] and not errors,
+              {'between': lab_between, 'names': lab_names, 'errors': errors})
+        lab_page.close()
+
+        # The week's one move: last week's is answered first, and what the page offers is what the farm week holds. Nothing is sent.
+        move_page = browser.new_page(viewport={'width': 390, 'height': 844}, timezone_id='UTC', reduced_motion='reduce')
+        move_page.set_default_timeout(8000)
+        move_page.add_init_script(SIDE_PANEL)
+        move_page.on('pageerror', lambda err: errors.append(str(err)))
+        asked_out = []
+        move_page.on('request', lambda req: None if req.resource_type in ('font', 'stylesheet') or (req.method == 'GET' and req.url.startswith((f'http://127.0.0.1:{server.server_port}/', 'data:', 'blob:'))) else asked_out.append(req.url))
+        move_page.goto(f'http://127.0.0.1:{server.server_port}/')
+        move_page.wait_for_function('window.LRFApp?.state.ready')
+        move_page.clock.set_fixed_time('2027-06-28T13:00:00Z')
+        move_page.evaluate("""() => {
+            LRFClimateView.walkDays = () => null;
+            const K = LRFWalkLog, F = LRFCore, eng = LRFApp.state.engine, looks = { 'g-house-a': { tomato: 1 }, 'g-house-b': { pepper: 1 } };
+            let b = {};
+            for (const day of ['2027-06-21', '2027-06-28']) for (const [house, look] of Object.entries(looks)) for (const o of F.units(eng, house, day).climate.occupants) {
+                const crop = F.moveCropOf(eng, o);
+                if (crop) b = K.plant(b, house, day, { plantingId: o.plantingId, varietyId: o.varietyId, headScale: look[crop] || 0, at: day + 'T12:00:00.000Z' });
+            }
+            b = LRFAdviceLog.intendWeek(b, 'g-house-a', '2027-06-21', { mode: 'lean', at: '2027-06-21T14:00:00.000Z',
+                move: { kind: 'move', first: { id: 'drier', lever: 'water' }, lead: { crop: 'tomato', dir: 1 } } });
+            LRFApp.saveWaterFeed(b, 'June 21 and today');
+            LRFApp.setView('water');
+        }""")
+        move_walk = move_page.locator('[data-hook="walk"]')
+        move_key = move_walk.locator('[data-hook="walk-next"]')
+        move_ways = move_walk.locator('[data-hook="walk-way"]')
+        def move_at():
+            return move_page.evaluate("document.querySelector('.np-walk-page:not([data-gone])')?.dataset.page || null")
+        def move_press(target):
+            move_page.wait_for_timeout(320)   # a page takes no press in its first moment
+            target.click()
+            move_page.wait_for_timeout(60)
+        def move_start():
+            """From the end of a house back to the start, where its card is."""
+            if move_at() == 'end':
+                move_press(move_walk.locator('[data-hook="walk-close"]'))
+            if not move_walk.is_visible():
+                move_page.evaluate('LRFWalkView.open()')
+        def move_to(garden, stop):
+            move_start()
+            if move_at() is None:
+                move_press(move_walk.locator(f'[data-garden="{garden}"] [data-hook="walk-house"]'))
+            for _ in range(20):
+                if move_at() in (stop, 'end', None):
+                    break
+                move_press(move_key)
+            return move_at()
+        def move_plan(garden='g-house-a'):
+            return move_page.evaluate("""garden => {
+                const eng = LRFApp.state.engine, w = LRFFarmWeek.farmWeek(eng, '2027-06-28', LRFFarmWeek.weekOpts(eng, '2027-06-28')).weeks[garden], { walks, tasks, ...rest } = LRFApp.state.plan.lrfNext.waterFeed;
+                return { word: w.move.first?.label, how: w.move.first?.how, screens: LRFCore.digest(w).headline, open: w.move.ways.filter(x => !x.ruledOut).map(x => x.label),
+                    out: w.move.ways.filter(x => x.ruledOut).map(x => [x.label, x.ruledOut]), picks: LRFWalkLog.picksOf({ walks }, garden, '2027-06-28'), rest: JSON.stringify(rest),
+                    finished: LRFWalkLog.passed({ walks }, garden, '2027-06-28').includes('finish'), jobs: LRFWalkLog.tasks({ walks, tasks }).filter(t => t.gardenId === garden && t.from?.key.startsWith('move:')).map(t => t.from.key) };
+            }""", garden)
+        def move_card(garden='g-house-a'):
+            move_start()
+            return move_walk.locator(f'[data-garden="{garden}"]').inner_text()
+        before = move_plan()
+        move_to('g-house-a', 'worked')
+        last_week = [move_walk.locator('.np-walk-words').inner_text(), move_walk.locator('[data-word="didnt"]').get_attribute('aria-pressed')]
+        move_press(move_key)
+        offered, on_page = move_plan(), {'at': move_at(), 'word': move_walk.locator('h1').inner_text(), 'words': move_walk.locator('.np-walk-words').inner_text(), 'key': move_key.inner_text()}
+        move_press(move_walk.locator('[data-hook="walk-other-ways"]'))
+        ways_out = move_walk.locator('[data-hook="walk-ways-out"]')
+        ways_page = {'open': move_ways.locator('b').all_inner_texts(), 'out': ways_out.inner_text(), 'pressed': ways_out.locator('button').count()}
+        # A way by hand goes on the week's list, and the house's card names it.
+        move_press(move_ways.filter(has_text='More fruit'))
+        move_press(move_key)
+        by_hand = {'at': move_at(), 'jobs': move_walk.locator('[data-hook="walk-week-item"]').all_inner_texts(), 'plan': move_plan()}
+        move_press(move_key)
+        hand_done = [move_card(), move_plan()]
+        # Not this week takes back the way, its job and its line on the card.
+        move_to('g-house-a', 'move')
+        move_press(move_walk.locator('[data-hook="walk-no-move"]'))
+        move_to('g-house-a', None)
+        none_kept = [move_card(), move_plan()]
+        # Where no job is left for the week the move is the house's last page: its key still says Use it, and one Undo takes back both.
+        last_page = [move_to('g-house-b', 'move'), move_key.inner_text(), move_plan('g-house-b')]
+        move_press(move_key)
+        last_page += [move_at(), move_card('g-house-b'), move_plan('g-house-b')]
+        move_page.evaluate('LRFApp.undo()')
+        last_page.append(move_plan('g-house-b'))
+        check("This week's move: last week's is answered, the page offers the farm week's own move and ways, the one chosen is the week's on every page, and nothing is sent",
+              'Drier beds' in last_week[0] and last_week[1] == 'true' and offered['picks']['worked']['answer'] == 'didnt'
+              and on_page['at'] == 'move' and on_page['word'] == offered['word'] == offered['screens'] and offered['how'] in on_page['words'] and on_page['key'] == 'Use it'
+              and ways_page['open'] == offered['open'] and offered['out'][0][0] == 'Drier beds' and all(w in ways_page['out'] for row in offered['out'] for w in row) and ways_page['pressed'] == 0
+              and by_hand['at'] == 'also' and any('This week\u2019s move' in j for j in by_hand['jobs']) and by_hand['plan']['word'] == by_hand['plan']['screens'] == 'More fruit'
+              and 'More fruit' in hand_done[0] and hand_done[1]['jobs'] == ['move:more:tomato'] and hand_done[1]['finished']
+              and 'move' not in none_kept[0] and none_kept[1]['picks']['way'] is None and none_kept[1]['jobs'] == [] and none_kept[1]['finished']
+              and last_page[0] == 'move' and last_page[1] == 'Use it' and last_page[3] == 'end' and last_page[2]['word'] in last_page[4] and last_page[5]['finished']
+              and not last_page[6]['finished'] and last_page[6]['picks']['way'] is None
+              and all(p['rest'] == before['rest'] for p in (offered, by_hand['plan'], hand_done[1], none_kept[1])) and asked_out == [] and not errors,
+              {'last_week': last_week, 'offered': offered, 'on_page': on_page, 'ways': ways_page, 'by_hand': by_hand, 'hand_done': hand_done, 'none_kept': none_kept,
+               'last_page': last_page, 'asked_out': asked_out, 'errors': errors})
+        # More fruit would be the move, and the house was hot: the walk asks whether flowers set first, and dropping flowers take that move away.
+        move_page.evaluate("""() => {
+            const own = LRFFarmWeek.weekOpts;
+            LRFFarmWeek.weekOpts = (...args) => ({ ...own(...args), houseAir: { 'g-house-a': { days: Array.from({ length: 7 }, (_, i) => ({ date: '2027-06-' + (22 + i), highF: 92 })) } } });
+            LRFApp.saveWaterFeed({ ...LRFApp.state.plan.lrfNext.waterFeed }, 'A hot week');
+        }""")
+        hot_before = move_plan()
+        flowers = [move_to('g-house-a', 'set'), move_walk.locator('.np-walk-words p').first.inner_text(), move_key.is_disabled()]
+        move_press(move_walk.locator('[data-word="dropping"]'))
+        move_press(move_key)
+        flowers += [move_at(), move_walk.locator('h1').inner_text()]
+        hot_after = move_plan()
+        check('After a hot week the walk asks whether flowers are setting, and where they drop More fruit is no longer the move',
+              hot_before['word'] == 'More fruit' and flowers[0] == 'set' and '92 °F' in flowers[1] and flowers[2] and flowers[3] == 'move' and flowers[4] == hot_after['word'] != 'More fruit'
+              and any(row[0] == 'More fruit' for row in hot_after['out']) and not errors, {'before': hot_before, 'flowers': flowers, 'after': hot_after, 'errors': errors})
+        move_page.close()
         browser.close()
 except Exception as exc:
     failed.append(str(exc))

@@ -129,14 +129,14 @@
     // A bed two valves water stands once a valve, so the choice says which valve leaks.
     const riseRow = rise && rows.find(row => row.bedId === rise.bedId);
     const marks = () => [
-      riseRow && { id: riseRow.id, part: rise.spot, look: 'blue', words: 'Meter' },
-      draft.spot && { id: draft.zoneId + '|' + draft.bedId, part: draft.spot, look: 'hot', words: 'Leak' }
+      riseRow && { id: riseRow.id, parts: [rise.spot], look: 'blue', words: 'Meter' },
+      draft.spot && { id: draft.zoneId + '|' + draft.bedId, parts: [draft.spot], ...draft.at, look: 'hot' }
     ].filter(Boolean);
-    const list = P.beds(rows, SPOT_ORDER.map(spot => [spot, spotOf(spot)]), (id, spot) => {
-      const row = rows.find(x => x.id === id);
-      Object.assign(draft, { zoneId: row.zone.id, bedId: row.bedId, spot });
+    const list = P.beds(rows, SPOT_ORDER.map(spot => [spot, spotOf(spot)]), ([mark]) => {
+      const row = rows.find(x => x.id === mark?.id);
+      Object.assign(draft, { zoneId: row?.zone.id || null, bedId: row?.bedId || null, spot: mark?.parts[0] || null, at: mark && { from: mark.from, to: mark.to } });
       show();
-    }, marks());
+    }, marks(), { one: true });
     const page = ctx.page({
       stage: draft.from === 'leaks' ? 1 : 2,
       fill: true,
@@ -146,11 +146,10 @@
     function show() {
       const row = rows.find(x => x.id === draft.zoneId + '|' + draft.bedId);
       const ready = Boolean(row && draft.spot);
-      list.mark(marks());
       page.say(ready
         ? { word: `${bed(draft.bedId)}, ${low(spotOf(draft.spot))}`, line: [row.name, row.note].filter(Boolean).join(', ') }
         : { word: ASK.lwhere.word, line: riseRow ? ASK.lwhere.rose : ASK.lwhere.line });
-      ctx.key(ready ? 'Next' : 'Press a bed above', !ready);
+      ctx.key(ready ? 'Next' : ASK.where.key, !ready);
     }
     show();
 

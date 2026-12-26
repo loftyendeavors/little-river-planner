@@ -61,7 +61,8 @@
     move: 4,
     ways: 4,
     also: 4,
-    todo: 4
+    todo: 4,
+    end: 4
   };
   const CROP_PAGES = ['look', 'signs', 'stem'];
   const HOUSE_PAGES = ['leaks', 'mid', 'soil', 'open', 'new', 'done', 'worked', 'set', 'move', 'also'];
@@ -111,7 +112,16 @@
     },
     stem: { ask: '6 in. below the tip', all: 'The middle of the three' },
     leaks: { word: 'Any leaks?', line: 'Look for a spray, a drip or a puddle.', words: ['No leak', 'Found one'] },
-    lwhere: { ask: 'Where is the leak?', word: 'Press the spot', line: 'Anywhere on your beds.', rose: 'The blue dot is the meter that rose.' },
+    lwhere: { ask: 'Where is the leak?', word: 'Touch the spot', line: 'Anywhere on your beds.', rose: 'Blue is where the meter rose.' },
+    where: {
+      word: 'Where is it?',
+      line: 'Slide along a bed for a longer stretch.',
+      again: 'Touch it again to take it off.',
+      key: 'Touch the spot above',
+      places: n => n + ' places',
+      sample: { tissue: 'Tissue sample taken', disease: 'Sent to a lab' },
+      asked: 'Asked about until the result is back.'
+    },
     lkind: { word: 'What kind?', line: 'Press the one it looks like.' },
     mid: {
       ask: crop => `How do the ${crop} hold up in the heat?`,
@@ -135,10 +145,89 @@
       words: ['Gone', 'Better', 'Same', 'Worse'],
       say: { gone: 'Asked no more after today.', again: 'Asked again next Monday.', job: 'It gets a job this week.' },
       found: day => 'Found ' + day,
-      lab: days => (days > 1 ? days + ' days at the lab' : days ? '1 day at the lab' : 'Sent to the lab today')
+      lab: days => (days > 1 ? days + ' days at the lab' : days ? '1 day at the lab' : 'Sent to the lab today'),
+      said: { low: 'The lab says low', 'in-range': 'The lab says in range', high: 'The lab says high', named: 'Named by the lab', none: 'The lab found nothing clear' }
     },
+    lab: {
+      ask: where => `Tissue sample${where ? ', ' + where : ''}. What does it say?`,
+      line: 'The report prints the word beside it.',
+      codes: ['low', 'in-range', 'high'],
+      words: ['Low', 'In range', 'High'],
+      say: [() => 'The feed is unchanged.', cause => `Then something else ${cause}.`, () => 'Not short of it. Something else.'],
+      cause: {
+        nDef: 'pales the leaves', pDef: 'turns the leaves purple', kDef: 'scorches the edges', yellowLower: 'yellows the leaves', feDef: 'pales the new leaves',
+        mnDef: 'mottles the leaves', bDef: 'kills the tips', caDef: 'burns the new leaves', sDef: 'pales the new leaves'
+      },
+      fig: {
+        ask: (name, percent) => `${name} on the report, ${percent ? 'percent' : 'ppm'}`,
+        word: 'Three figures',
+        line: 'Press a box and type it.',
+        boxes: ['Your sample', 'Range from', 'Range to'],
+        read: 'Read from your three figures.',
+        turned: 'The range runs from its low figure to its high one.',
+        much: figure => figure + '%?',
+        meant: (name, figure) => `Not likely for ${name.toLowerCase()}. Did you mean ${figure}?`
+      },
+      other: {
+        ask: 'On the same report, is one of these low?',
+        none: 'None of these',
+        line: { 'in-range': name => name + ' is in range.', high: name => name + ' is high.' },
+        key: name => name + ' is low'
+      },
+      found: {
+        ask: where => `What did the lab find${where ? ' in ' + where : ''}?`,
+        word: 'What is it?',
+        thought: name => `You thought it was ${name}.`,
+        saw: name => `You saw ${name}.`,
+        unnamed: 'You left it without a name.',
+        same: 'The lab says what you thought.',
+        key: name => 'Name it ' + name,
+        clear: 'Nothing clear',
+        clearLine: 'It keeps the name you gave it.'
+      },
+      named: { ask: where => `What did the lab name${where ? ' in ' + where : ''}?`, word: 'Another name', line: 'Press its name.' },
+      act: { lateBlight: 'It spreads in days. Call it in today.' },
+      card: {
+        tissue: where => `Tissue sample from ${where}.`,
+        disease: where => `Sample from ${where}.`,
+        back: where => `Back from the lab. ${where}.`,
+        not: name => 'Not ' + name,
+        change: 'Change the result'
+      }
+    },
+    next: { word: 'Next walk', now: 'Walk now', due: 'This week’s, not walked yet' },
     new: { ask: 'Press where you see it', word: 'Anything new?', more: 'Anything else?', line: 'Pests, spots, a leak, a dry spot.', outside: 'A leak, a dry spot, a puddle.' },
     done: { ask: 'What got done last week?', word: 'Press what’s done', line: 'The rest come back this week.', all: 'All done', allLine: 'Nothing comes back.' },
+    worked: {
+      ask: way => `${way}. Did last week’s move work?`,
+      codes: ['worked', 'partly', 'didnt'],
+      words: ['Worked', 'Partly', 'Didn’t'],
+      pace: { 1: ['slow', 'growing slowly'], 0: ['on pace', 'on pace'], '-1': ['fast', 'growing fast'] },
+      line: (was, now, since) => `${cap(was)} ${since}, and ${now} today.`
+    },
+    set: {
+      ask: high => (high ? `The house reached ${high} °F. Are flowers setting?` : 'The house has been hot. Are flowers setting?'),
+      word: 'The flowers',
+      line: 'Look at the newest clusters.',
+      codes: ['setting', 'dropping'],
+      words: ['Setting', 'Dropping'],
+      say: ['Small fruit behind the flowers.', 'Bare stalks and dry flowers.']
+    },
+    move: {
+      none: 'No move',
+      even: 'Everything looks balanced. Leave the house as it is.',
+      once: looks => `${looks} for the first time. Two Mondays the same call for a move.`,
+      stuck: 'Every way is ruled out this week.',
+      why: 'Why not',
+      ask: 'This week’s move',
+      other: 'Other ways',
+      not: 'Not this week',
+      hand: 'A job by hand.',
+      sent: 'Nothing is sent until you approve the week.',
+      also: crops => `The ${crops} it too.`,
+      chosen: way => `This week’s move: ${way}.`
+    },
+    ways: { ask: crop => `To bring the ${crop} back to balanced`, pace: crop => `To bring the ${crop} back to pace`, out: 'Not this week' },
     also: { ask: house => 'This week in ' + house, line: 'Next Monday asks what got done.', none: 'No jobs', off: 'What no longer applies is off the list.', again: 'Asked again next Monday' },
     todo: {
       ask: house => 'A job of your own in ' + house,
@@ -149,6 +238,13 @@
       add: 'Add this?',
       addLine: 'It goes on this week’s list.',
       field: 'Your job'
+    },
+    end: {
+      word: house => house + ' done',
+      jobs: n => (n ? `${n} ${n === 1 ? 'job' : 'jobs'} this week.` : 'No jobs this week.'),
+      again: 'Asked again next Monday',
+      none: 'Nothing to ask again.',
+      move: 'The move'
     }
   };
   /** "You stopped at …", by page. */
@@ -344,6 +440,19 @@
   }
 
   /** One bed as the pages show it: its number, what stands in it, and that crop's tile. A bed of another garden is named by its garden. */
+  /** A mark along a bed in words: "south", or "middle to south". */
+  const stretchOf = parts => [...new Set([parts[0], parts.at(-1)])].map(spot => low(spotOf(spot))).join(' to ');
+  /** Saved places as marks: parts of a bed that touch are one stretch. */
+  function stretches(places) {
+    const out = [];
+    for (const { bedId, spot } of places.filter(x => x.spot).toSorted((a, b) => SPOT_ORDER.indexOf(a.spot) - SPOT_ORDER.indexOf(b.spot))) {
+      const last = out.findLast(m => m.id === bedId);
+      if (last && SPOT_ORDER.indexOf(last.parts.at(-1)) + 1 === SPOT_ORDER.indexOf(spot)) last.parts.push(spot);
+      else if (!last?.parts.includes(spot)) out.push({ id: bedId, parts: [spot] });
+    }
+    return out;
+  }
+
   function bedRow(ctx, bedId) {
     const eng = ctx.engine, garden = eng.gardenOf(eng.bedOf(bedId));
     const occs = garden ? F.units(eng, garden.id, ctx.day).climate.occupants.filter(o => o.bedId === bedId) : [];
@@ -624,11 +733,13 @@
     bar?.addEventListener('click', leaveByBar, true);
     root.addEventListener('resize', recover);
     // One press can't answer two pages: a page that has just come takes no press for 0.3 seconds. Close always works.
-    host.addEventListener('click', e => {
+    const early = e => {
       if (performance.now() - drawnAt >= GUARD_MS || e.target.closest('.np-walk-close')) return;
       e.preventDefault();
       e.stopPropagation();
-    }, true);
+    };
+    host.addEventListener('click', early, true);
+    host.addEventListener('pointerdown', e => e.target.closest('.np-beds') && early(e), true);   // a bed is marked as it is touched
 
     function clearError() {
       error.hidden = true;
@@ -822,9 +933,19 @@
         (opts.onExit || start)();
       }
 
-      function key(label, off) {
+      /** The house is walked and kept: the page that sums it up. A save that was refused leads back to the start, where the house still says Carry on. */
+      function end() {
+        keepPlace(stop);
+        if (!K.passed(book(), stop.gardenId, day).includes('finish')) return leave();
+        if (cur) hist.push(cur);
+        show({ name: 'end', arg: undefined, id: 'end' }, 1);
+      }
+      const goOn = () => (whole && session.passed.has('finish') ? end() : leave());
+
+      /** The last page's key says that it ends the house; own keeps the key's own words, where it also takes what the page offers. */
+      function key(label, off, own) {
         if (!nextBtn) return;
-        if (whole && !off && pagesOf(stop).at(-1)?.id === cur.id) label = 'Finish ' + stop.name;
+        if (whole && !off && !own && pagesOf(stop).at(-1)?.id === cur.id) label = 'Finish ' + stop.name;
         nextBtn.disabled = Boolean(off);
         nextBtn.textContent = label;
       }
@@ -859,7 +980,7 @@
 
       function go(target) {
         const entry = typeof target === 'string' ? parsePageId(target) : target;
-        if (!entry) return leave();
+        if (!entry) return goOn();
         if (cur) hist.push(cur);
         show(entry, 1);
       }
@@ -882,7 +1003,7 @@
       function finish(make, label) {
         pass(cur, pagesOf(stop));
         if (whole) session.passed.add('finish');
-        save(make, label, leave);
+        save(make, label, whole ? end : leave);
         session.passed.delete('finish');   // still there only where the save was refused
       }
 
@@ -894,7 +1015,7 @@
         pass(listNow.find(p => p.id === pageId), listNow);
         const following = after(pageId, listNow);
         if (following) show(following, 1);
-        else leave();
+        else goOn();
       }
 
       function returnTo(pageId) {
@@ -914,8 +1035,9 @@
 
       /**
        * Draws one page in the walk's frame. see: what stands in the picture (a list or photos with fill). ask, word, line: the small line, the
-       * large word and the line under it. bar: the answers. left: a white key beside the green one. key, off: the green key's words, and shut; look 'white' where the key
-       * only leads to more to choose from.
+       * large word and the line under it. part: the words beside the house's name, where they are not the part reached. bar: the answers. left: a white
+       * key beside the green one. key, off: the green key's words, and shut; own: those words stand on the house's last page too; look 'white' where the
+       * key only leads to more to choose from.
        */
       function page(o) {
         const stage = o.stage ?? registry.get(cur?.name)?.stage ?? STAGE[cur?.name] ?? 0;
@@ -925,7 +1047,7 @@
         const words = h('section.np-walk-say', h('div.np-walk-words', { 'aria-live': 'polite' }, ask, word, line), o.bar || null,
           h('footer.np-walk-keys', o.left || null, nextBtn));
         const el = h('div.np-walk-page', { dataset: { page: cur ? cur.id : '', kind: o.fill ? 'list' : 'picture' } },
-          topRow({ name: stop.name, part: STAGES[stage], stage, back: o.onBack || back }), see, words);
+          topRow({ name: stop.name, part: o.part || STAGES[stage], stage, back: o.onBack || back }), see, words);
         if (o.crop) el.dataset.crop = o.crop;
         function say(t) {
           if ('ask' in t) ask.textContent = t.ask || '';
@@ -943,7 +1065,7 @@
           tall.observe(words);
           onCleanup(() => tall.disconnect());
         }
-        key(o.key || '', o.off);
+        key(o.key || '', o.off, o.own);
         /** The part of the picture in sight: under the top row and over the words on a phone, the whole of it on a computer. */
         const room = () => {
           const w = see.clientWidth, tall = see.clientHeight;
@@ -986,11 +1108,13 @@
           standalone: Boolean(opts.standalone),
           leakItem: opts.leakItem || null,
           onLeakSaved: opts.onLeakSaved || null,
-          pages: () => pagesOf(stop)
+          pages: () => pagesOf(stop),
+          change: () => walkHouse(stop, -1),
+          nextHouse: () => nextHouse(stop)
         }), cur.arg);
       }
 
-      show(firstId ? parsePageId(firstId) : pagesOf(stop)[0] || null, opts.still ? 0 : 1);
+      show(firstId ? parsePageId(firstId) : pagesOf(stop)[0] || null, opts.still ? 0 : opts.way || 1);
     }
 
     // ── the start ──
@@ -1010,8 +1134,9 @@
       const pages = pagesOf(stop);
       const resume = K.resumeAt(passed, [...new Set(pages.map(recordName))]);
       if (passed.length && !resume) {
-        const jobs = K.tasks(book()).filter(t => t.gardenId === id && !t.done).length;
-        return { done: true, lines: ['Walked today.' + (jobs ? ` ${jobs} ${jobs === 1 ? 'job is' : 'jobs are'} on Today.` : '')] };
+        const jobs = registry.get('also')?.count(makeContext(stop)) || 0;
+        const way = root.LRFWalkView.kit.chosenWay?.(makeContext(stop));
+        return { done: true, lines: ['Walked today.' + (jobs ? ' ' + ASK.end.jobs(jobs) : ''), way ? ASK.move.chosen(way.label) : ''].filter(Boolean) };
       }
       if (passed.length) {
         const at = pages.find(p => recordName(p) === resume);
@@ -1021,13 +1146,17 @@
       const finds = K.openFinds(book(), id, day);
       const where = finds.length === 1 ? bedsLabel(App.state.engine, id, finds[0].places.map(x => x.bedId).filter(Boolean)) : '';
       const open = !finds.length ? 'No problems open.' : finds.length === 1
-        ? `${F.PROBLEMS[finds[0].code]?.label || 'A problem'}${where ? ' in ' + where : ''} is still open.` : `${finds.length} problems still open.`;
+        ? `${kit.findName?.(makeContext(stop), finds[0].code) || 'A problem'}${where ? ' in ' + where : ''} is still open.` : `${finds.length} problems still open.`;
       const rise = stop.leaks.length === 1 && stop.leaks[0].signs?.find(sign => sign.kind === 'rise');
       const soil = pages.find(p => p.name === 'soil');
       const also = [stop.leaks.length > 0 && (rise ? 'a leak check in ' + bed(rise.bedId).toLowerCase() : 'leaks'), stop.turgor.length > 0 && has('mid') && 'midday',
         soil && 'soil in ' + low(bed(soil.arg)), isStemDue(book(), id, day) && 'stems'].filter(Boolean);
-      return { lines: [open, also.length ? `Also today: ${also.length > 1 ? also.slice(0, -1).join(', ') + ' and ' : ''}${also.at(-1)}.` : ''].filter(Boolean) };
+      const atLab = labCards(stop).filter(card => !card.done).length;
+      return { lines: [open + (atLab ? ` ${atLab === 1 ? 'A sample is' : atLab + ' samples are'} at the lab.` : ''), also.length ? `Also today: ${also.length > 1 ? also.slice(0, -1).join(', ') + ' and ' : ''}${also.at(-1)}.` : ''].filter(Boolean) };
     }
+
+    /** What a house has at the lab, and what came back since it was last walked. */
+    const labCards = stop => root.LRFWalkView.kit.labCards?.(makeContext(stop), K.walks(book(), stop.gardenId).filter(w => w.date <= day && K.passed(book(), stop.gardenId, w.date).length).at(-1)?.date || '') || [];
 
     function outsideStops() {
       const stops = route(day, gardenId);
@@ -1043,10 +1172,51 @@
     /** The leaks to mend and the jobs still open in one garden, as rows. */
     const openJobs = (id, again) => [repairsAt(id).map(row => repairRow(row, again)), openTasks(id).map(task => taskRow(task, again))];
 
+    /** Opens a house where its card on the start leads: at the first page, at the question it stopped at, or, once walked, at the first page with every answer there. */
+    function walkHouse(stop, way) {
+      const state = houseState(stop);
+      if (state.done) sessionFor(stop).reopen = true;
+      openWalk(stop, state.at, { whole: true, way });
+    }
+
+    /** The house to walk once this one is done: the next one not finished, or null. */
+    function nextHouse(stop) {
+      const houses = route(day, gardenId).filter(isHouse);
+      const at = houses.findIndex(x => x.gardenId === stop.gardenId);
+      const next = [...houses.slice(at + 1), ...houses.slice(0, Math.max(at, 0))].find(x => !houseState(x).done);
+      return next ? { name: next.name, open: () => walkHouse(next) } : null;
+    }
+
+    /** The first page. Between two walks, with a sample at the lab or just back, that leads; on a Monday, and once a house is begun, the houses do. */
     function start() {
       clearPageCleanups();
       atHouse = null;
       const houses = route(day, gardenId).filter(isHouse);
+      if (weekdayOf(day) !== 'Monday' && !houses.some(stop => K.passed(book(), stop.gardenId, day).length)) {
+        const cards = houses.flatMap(stop => labCards(stop).map(card => ({ ...card, stop })));
+        if (cards.length) return labStart(houses, cards);
+      }
+      housesPage(houses);
+    }
+
+    const startTop = back => topRow({ name: 'Walk', part: when(Date.now(), { weekday: 'long', month: 'long', day: 'numeric' }), back });
+
+    function labStart(houses, cards) {
+      const first = cards.find(card => !card.done);
+      const walked = houses.every(stop => K.walks(book(), stop.gardenId).some(w => A.weekOf(w.date) === A.weekOf(day) && K.passed(book(), stop.gardenId, w.date).length));
+      let monday = E.addDays(E.s2d(day), 1);
+      while (monday.getDay() !== 1) monday = E.addDays(monday, 1);
+      put(h('div.np-walk-page', { dataset: { kind: 'start', start: 'lab' } }, startTop(),
+        h('div.np-walk-houses', cards.map(card => h('section.np-walk-house', { dataset: { sample: card.key } },
+          h('img', { src: card.src, alt: '' }),
+          h('div', h('h2', { 'data-long': true }, card.name), card.lines.map(line => h('p', line)),
+            tagged(P.key(card.done ? ASK.lab.card.change : 'Lab result', () => openWalk(card.stop, 'lab:' + card.key, { single: true }), { look: card === first ? 'go' : 'white', big: true }), { hook: 'walk-lab' }))))),
+        h('div.np-walk-outside', h('p', h('b', ASK.next.word), h('small', walked ? monday.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }) : ASK.next.due)),
+          tagged(P.key(ASK.next.now, () => housesPage(houses, start), { look: 'white', big: true }), { hook: 'walk-now' }))), 0);
+    }
+
+    function housesPage(houses, back) {
+      clearPageCleanups();
       const outside = outsideStops();
       if (!houses.length) return outsidePage(outside);
       let first = true;
@@ -1055,21 +1225,17 @@
         const lead = !state.done && first;
         if (lead) first = false;
         const main = houseCrops(App.state.engine, stop.gardenId, day)[0];
-        const press = () => {
-          if (state.done) sessionFor(stop).reopen = true;
-          openWalk(stop, state.at, { whole: true });
-        };
         return h('section.np-walk-house', { dataset: { garden: stop.gardenId } },
           h('img', { src: pictureSrc('pictures/walk-house-' + (main.tomato ? 'tomato' : 'cucumber') + '.webp'), alt: '' }),
           h('div', h('h2', { 'data-long': stop.name.length > 12 }, stop.name), state.lines.map(line => h('p', line)),
-            tagged(P.key(state.done ? 'Change an answer' : state.at ? 'Carry on' : 'Walk ' + stop.name, press, { look: lead ? 'go' : 'white', big: true }), { hook: 'walk-house' })));
+            tagged(P.key(state.done ? 'Change an answer' : state.at ? 'Carry on' : 'Walk ' + stop.name, () => walkHouse(stop), { look: lead ? 'go' : 'white', big: true }), { hook: 'walk-house' })));
       });
       const names = outside.map(x => x.name);
       put(h('div.np-walk-page', { dataset: { kind: 'start' } },
-        topRow({ name: 'Walk', part: when(Date.now(), { weekday: 'long', month: 'long', day: 'numeric' }) }),
+        startTop(back),
         h('div.np-walk-houses', cards),
         outside.length ? h('div.np-walk-outside', h('p', h('b', 'Outside'), h('small', names.length > 3 ? `${names.slice(0, 2).join(', ')} and ${names.length - 2} more` : names.join(', '))),
-          tagged(P.key('Look', () => outsidePage(outsideStops(), start), { look: 'white', big: true }), { hook: 'walk-outside' })) : null), 0);
+          tagged(P.key('Look', () => outsidePage(outsideStops(), () => housesPage(houses, back)), { look: 'white', big: true }), { hook: 'walk-outside' })) : null), 0);
     }
 
     function taskRow(task, again) {
@@ -1145,7 +1311,7 @@
   });
 
   const kit = {
-    WORDS, CROPS, ASK, SPOT_ORDER, pictureSrc, stamp, weekdayOf, shortDate, cap, low, bed, bedRow, bedsLabel, spotOf, place, choice, overRoom,
+    WORDS, CROPS, ASK, SPOT_ORDER, pictureSrc, stamp, weekdayOf, shortDate, cap, low, bed, bedRow, bedsLabel, spotOf, stretchOf, stretches, place, choice, overRoom,
     paintStrip, glider, plantBox, stillMotion, lookFromWalk, stemFromWalk, lastWalkLook, isStemDue, pickStemTarget, stemHintOf, signsFor, leakReason, middayReason
   };
 
