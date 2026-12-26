@@ -123,7 +123,7 @@
         go: () => goNurseryPrint('nuPrintTrays'),
         rank: 2
       }));
-      out.push(thing('action', 'action:print-nursery-page', 'Print nursery sheet on one page', ['sowing report', 'sow', 'trays', 'tray', 'day'], {
+      out.push(thing('action', 'action:print-nursery-page', 'Nursery sheet on one page', ['print', 'sowing report', 'sow', 'trays', 'tray', 'day'], {
         detail: 'On Nursery · the same trays, small, and what leaves the benches',
         thumb: { glyph: true },
         go: () => goNurseryPrint('nuPrintPage'),

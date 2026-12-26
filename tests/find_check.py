@@ -825,7 +825,7 @@ def run_header(context):
     # the Nursery's sheets: This week has no Print on a phone, so a press on one prints it, and the next press is not lost
     page.evaluate("(() => { window.__fdPrintCount = 0; window.print = () => { window.__fdPrintCount++; }; })()")
     printed = {}
-    for ident, words in (("action:print-week-list", "Print week list"), ("action:print-sowing-report", "Print nursery sheet"), ("action:print-nursery-page", "Print nursery sheet on one page")):
+    for ident, words in (("action:print-week-list", "Print week list"), ("action:print-sowing-report", "Print nursery sheet"), ("action:print-nursery-page", "Nursery sheet on one page")):
         page.evaluate("d => { LRFSowView.show(d); }", page.evaluate("LRFTrayMap.days(LRFSowView.figures().list)[0]"))
         page.evaluate("window.__fdPrintCount = 0; const s = document.getElementById('printSheet'); if (s) s.replaceChildren(); window.__fdErrors = []; window.addEventListener('error', e => window.__fdErrors.push(e.message));")
         more(page, "more-find")
