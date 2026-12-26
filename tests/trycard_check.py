@@ -607,7 +607,7 @@ def run(pw):
     page.set_viewport_size({"width": WIDTH, "height": 960}); wait(400)
     js("A.setView('timeline'); return null;"); wait(300)
 
-    # ══ Find (#128) opens a bed and a planting in the docked card, with the tick on: no side panel ══
+    # ══ Find (#128) opens a bed and a planting in the Map's own card, with the tick on: no side panel ══
     def found(text, kind, id_):
         js("A.setView('timeline'); A.select(null); return null;"); wait(300)
         if not js("return LRFFind.isOpen();"): page.keyboard.press("Control+k"); wait(200)
@@ -621,12 +621,12 @@ def run(pw):
             row = page.locator(f"[data-hook='find-row'][data-kind='{kind}'][data-id='{id_}']")
         hit = row.count() > 0
         if hit: row.first.click(); wait(700)
-        return {"hit": hit, **js("return { kind: card() && card().dataset.kind, sel: S.sel && S.sel.type + ':' + S.sel.id, panel: panel(), view: S.view, find: LRFFind.isOpen() };")}
+        return {"hit": hit, **js("return { kind: (face => face && document.querySelector('[data-hook=map-drawer]').textContent ? (face.planting ? 'planting' : 'bed') : null)(LRFMapPage.acts().face()), sel: S.sel && S.sel.type + ':' + S.sel.id, panel: panel(), view: S.view, find: LRFFind.isOpen() };")}
     fb = found(pick["label"], "bed", BED)
     fp = found(pick["title"], "planting", PID)
     js("A.select(null); return null;"); wait(300)
-    check("Find opens a bed and a planting from its results in the docked card, with no side panel (tick on)",
-          fb["hit"] and fb["kind"] == "bed" and fb["sel"] == "bed:" + BED and not fb["panel"] and fb["view"] == "map" and fp["hit"] and fp["kind"] == "planting" and fp["sel"] == "planting:" + PID and not fp["panel"], [fb, fp])
+    check("Find opens a bed and a planting from its results in the Map's card, with no side panel (tick on)",
+          fb["hit"] and fb["kind"] and fb["sel"] == "bed:" + BED and not fb["panel"] and fb["view"] == "map" and fp["hit"] and fp["kind"] == "planting" and fp["sel"] == "planting:" + PID and not fp["panel"], [fb, fp])
 
     # ══ unticked: as before ══
     js("A.setView('timeline'); return null;"); wait(300)
@@ -919,7 +919,7 @@ def run(pw):
         fo = {"opening": o, "shown": shown, "opened": opened, "undone": undone, "off_same": off_same, "back": js("return all();") == before}
     check("a planting marked failed on its card leaves its ground an opening, which opens in the card; Undo, and separately “Take the mark off”, give the plan back as it was",
           bool(fo) and fo["shown"] and fo["opened"]["kind"] == "opening" and fo["opened"]["sel"] == "opening" and not fo["opened"]["panel"] and fo["undone"] and fo["off_same"] and fo["back"], [fail, fo])
-    # Tasks' "Show on the map" opens the planting in the docked card with the tick on (#129 taken in)
+    # Tasks' "Show on the map" opens the planting in the Map's card with the tick on (#129 taken in)
     js("A.select(null); A.setView('sow'); return null;"); wait(800)
     tk = None
     for k in range(js("return document.querySelectorAll('#swWrap [data-act=\"open\"]').length;") or 0):
@@ -927,8 +927,8 @@ def run(pw):
         if page.locator("#swWrap [data-act='map']").count(): break
     if page.locator("#swWrap [data-act='map']").count():
         page.locator("#swWrap [data-act='map']").first.click(); wait(800)
-        tk = js("return { view: S.view, kind: card() && card().dataset.kind, sel: S.sel && S.sel.type, panel: panel() };")
-    check("on Tasks, “Show on the map” opens the planting in the docked card on the Map, with no side panel (tick on)",
+        tk = js("return { view: S.view, kind: (face => face && document.querySelector('[data-hook=map-drawer]').textContent ? (face.planting ? 'planting' : 'bed') : null)(LRFMapPage.acts().face()), sel: S.sel && S.sel.type, panel: panel() };")
+    check("on Tasks, “Show on the map” opens the planting's card on the Map, with no side panel (tick on)",
           bool(tk) and tk["view"] == "map" and tk["kind"] == "planting" and tk["sel"] == "planting" and not tk["panel"], tk)
     # #486: showing or hiding the card's message never shifts any field inside the card
     steady = {}

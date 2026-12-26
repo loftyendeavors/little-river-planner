@@ -173,9 +173,9 @@ def run(page, width):
     page.get_by_role('button', name='Arrange', exact=True).click(); page.wait_for_timeout(500)
     page.get_by_role('button', name='Edit layout', exact=True).click(); page.wait_for_timeout(400)
     mode = js("""({ on: LRFMapEdit.on(), body: document.body.dataset.layout, map: !!document.getElementById('mapPage').offsetParent, side: getComputedStyle(document.getElementById('layoutSide')).display,
-      panel: getComputedStyle(document.getElementById('layoutPanel')).display, title: document.querySelector('#layoutPanel h2').textContent, gardens: document.querySelectorAll('#leList .le-garden').length, pill: !document.getElementById('lePill').hidden })""")
-    check(tag + 'the Map’s Edit layout key opens the drawing of the ground: its own list on the left, its own panel on the right, the Map itself put away',
-          mode['on'] and mode['body'] == 'on' and not mode['map'] and mode['side'] != 'none' and mode['panel'] != 'none' and mode['gardens'] >= 1 and mode['pill'], mode)
+      panel: (r => (r.width * r.height > 1 ? 'shown' : 'none'))(document.getElementById('layoutPanel').getBoundingClientRect()), gardens: document.querySelectorAll('#leList .le-garden').length, pill: !document.getElementById('lePill').hidden })""")
+    check(tag + 'the Map’s Edit layout key opens the drawing of the ground: its own list on the left, its bar, no panel until something is picked, the Map itself put away',
+          mode['on'] and mode['body'] == 'on' and not mode['map'] and mode['side'] != 'none' and mode['panel'] == 'none' and mode['gardens'] >= 1 and mode['pill'], mode)
     js("LRFMap.fit()")
     stats = js("({ fits: T.fits('#layoutSide .le-garden b, #layoutSide .le-tool b, #lePill b, #lePill > span'), spaces: +(document.querySelector('[data-hook=layout-figures]').textContent.match(/([\\d,]+) growing/) || [])[1].replace(/,/g, ''), drawn: LRFMap.spaces().length })")
     check(tag + 'its bar counts the spaces on the ground, and no label is clipped or wrapped', stats['fits'] and stats['spaces'] == stats['drawn'], stats)

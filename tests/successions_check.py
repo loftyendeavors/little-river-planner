@@ -670,6 +670,7 @@ with sync_playwright() as pw:
           foc.get("id") == "suTo" and foc.get("want") == "42" and typed_to.get("to") == "2027-10-15" and typed_to.get("D_to") == "2027-10-15" and outside.get("kept"),
           {"focus": foc, "typed": typed_to, "outside": outside})
     # #613: Ctrl+Z clears the green Added line, a later change of something else leaves it, and Edit remaining plantings is off with none remaining
+    js("A.setDate(new Date(year, 0, 1)); return null;")   # a new run starts from the planning date, which the pages visited above have moved
     js("void A.openAhead({ mode: 'succession', cropId: arg.crop }); return 1;", sub); wait(500)
     added613 = js("""const btn = q('succ-add');
       if (!btn || btn.disabled) return null;
