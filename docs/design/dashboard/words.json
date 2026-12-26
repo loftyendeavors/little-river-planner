@@ -1,21 +1,21 @@
 {
  "ready": [
   1405,
+  1409,
   1403,
   1402,
   1258,
   1400
  ],
- "building": [
-  1390,
-  1310
- ],
+ "building": [],
  "merged": {
   "1362": "Soil meter marks survive when two devices join",
   "1288": "The week’s move hears everything you say on the walk",
   "1260": "Crop data, Map and Timeline open faster",
   "1404": "Count your seed by picture",
-  "1406": "Lettuce sown for only some beds counts right"
+  "1406": "Lettuce sown for only some beds counts right",
+  "1407": "Trays already sown keep their size when Crop data changes",
+  "1408": "Late potting up keeps its trays on the bench"
  },
  "prs": {
   "1405": {
@@ -80,6 +80,16 @@
    "t": "The walk: problems still open",
    "say": "Waits for your word on the walk",
    "held": true
+  },
+  "1409": {
+   "t": "The printed nursery sheet",
+   "ends": [
+    1310
+   ]
+  },
+  "1411": {
+   "t": "A skipped sowing asks for no seed, tray or bench room",
+   "say": "Built and green. Waits on your answer"
   }
  }
 }
