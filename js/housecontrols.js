@@ -351,11 +351,17 @@
     const settled = s => ({ ...s, ...Object.fromEntries(HEAT.filter(k => s[k].mode === 'ON').map(k => [k, { ...s[k], mode: 'AUTO' }])) });
     /** The limit a move would pass; empty when it may be made. */
     const limit = by => {
-      const then = made(change(by));
+      const sent = change(by), then = made(sent);
       if (alarm) {
         const [name, low, high] = ALARMS[id];
         if (then.set[id] < low || then.set[id] > high) return `The ${name} alarm goes from ${low} to ${high}°F.`;
         if (then.set.alarm1h - then.set.alarm1l < APART) return `The two alarms stay ${APART}° apart or more.`;
+      }
+      /* the greenhouse service takes a set point or a heat only while Heat 1 is in Auto, and sends nothing to an output that is on by hand */
+      if (sent.prog1 || HEAT.some(k => sent[k])) {
+        const hand = HEAT.find(k => set[k].mode === 'ON' && (k === HEAT[0] || sent[k]));
+        if (hand) return `${CODE[hand]} is on by hand. Put it back in Auto first.`;
+        if (set[HEAT[0]].mode !== 'AUTO') return `${CODE[HEAT[0]]} is off, and it has to be in Auto before a set point or a heat is changed.`;
       }
       for (const t of heats) {
         const under = then.set[t.id].offset;
