@@ -286,12 +286,11 @@ try:
         check('Preparing the order leaves the plan untouched',before_order==page.evaluate('LRFApp.contentKey()'))
         page.evaluate('''id => LRFApp.saveWaterFeed(LRFDosatrons.empty(LRFApp.state.plan.lrfNext.waterFeed, id, 'a', { id: 'ran-out-2', at: new Date().toISOString(), entered: new Date().toISOString(), plan: LRFApp.state.plan }), 'Empty')''', tank_id)
         def ways_in():
-            # a tower's panel (a soil bed's shows its season instead), and the work to do that Tasks counts
+            # a tower's panel (a soil bed's shows its season instead), and the water work that Today shows
             page.evaluate("() => { const e = LRFApp.state.engine; LRFApp.setView('map'); LRFApp.select({ type: 'bed', id: LRFApp.state.plan.beds.find(b => e.isTower(b)).id }); }")
             button = page.get_by_role('button', name='Water and feed history…', exact=True).count()
             page.evaluate("LRFApp.select(null); LRFApp.setView('sow')")
-            said = page.locator('#tkRange').inner_text()   # since 0.98 the head counts today's own work, and says "nothing to do" when there is none
-            got = re.search(r'([\d,]+) to do', said); todo = int(got.group(1).replace(',', '')) if got else 0
+            todo = page.locator('#swWrap [data-hook="wf-tasks"]').count()
             page.evaluate("LRFApp.setView('map')")
             return button, todo
         way_on, todo_on = ways_in()
@@ -300,7 +299,7 @@ try:
         page.evaluate("LRFApp.setView('map')")
         switch('water', 'off')
         way_off, todo_off = ways_in()
-        check('Switched off, a bed’s panel has no way in to the garden’s records, and the empty tank is not counted in the work to do',
+        check('Switched off, a bed’s panel has no way in to the garden’s records, and the empty tank is not on Today',
               (way_on, way_off) == (1, 0) and todo_on - todo_off == 1, [way_on, way_off, todo_on, todo_off])
         check('Switched off, the page and its lists go, and every record stays in the plan',
               water_parts() == {'tab': False, 'tasks': 0, 'supplies': 0} and page.evaluate("JSON.stringify(LRFApp.state.plan.lrfNext.waterFeed)") == book_on
@@ -1631,7 +1630,6 @@ try:
             water: LRFApp.feature('water'),
             climate: LRFApp.feature('climate'),
             wf: document.querySelectorAll('#swWrap [data-hook="wf-tasks"]').length,
-            climateCard: document.querySelectorAll('#swWrap [data-hook="climate-phone"]').length,
         })"""
         before_join = phone_join.evaluate(phone_cards)
         join_btn.click()
@@ -1641,17 +1639,17 @@ try:
         if start_cancel.is_visible():
             start_cancel.click()
         after_cancel = phone_join.evaluate(phone_cards)
-        phone_join.evaluate("() => { const h2 = document.querySelector('#swWrap h2'); if (h2) h2._keep910 = true; }")
+        phone_join.evaluate("() => { const h2 = document.querySelector('#swWrap h1'); if (h2) h2._keep910 = true; }")
         phone_join.evaluate("() => LRFApp.sync().run('poll')")
-        same_heading = phone_join.evaluate("() => Boolean(document.querySelector('#swWrap h2')?._keep910)")
+        same_heading = phone_join.evaluate("() => Boolean(document.querySelector('#swWrap h1')?._keep910)")
         phone_join.evaluate("() => LRFApp.sync().disconnect()")
         after_disconnect = phone_join.evaluate(phone_cards)
-        check('On a 390 px phone, joining a friend’s farm removes owner-only Water and feed and Greenhouses cards from Tasks at once without redrawing on routine sync polls',
-              before_join == {'view': 'sow', 'phone': True, 'friend': False, 'water': True, 'climate': True, 'wf': 1, 'climateCard': 1}
-              and after_join_before_cancel == {'view': 'sow', 'phone': True, 'friend': True, 'water': False, 'climate': False, 'wf': 0, 'climateCard': 0}
-              and after_cancel == {'view': 'sow', 'phone': True, 'friend': True, 'water': False, 'climate': False, 'wf': 0, 'climateCard': 0}
+        check('On a 390 px phone, joining a friend’s farm removes the owner’s Water and feed from Today at once without redrawing on routine sync polls',
+              before_join == {'view': 'sow', 'phone': True, 'friend': False, 'water': True, 'climate': True, 'wf': 1}
+              and after_join_before_cancel == {'view': 'sow', 'phone': True, 'friend': True, 'water': False, 'climate': False, 'wf': 0}
+              and after_cancel == {'view': 'sow', 'phone': True, 'friend': True, 'water': False, 'climate': False, 'wf': 0}
               and same_heading is True
-              and after_disconnect == {'view': 'sow', 'phone': True, 'friend': False, 'water': True, 'climate': True, 'wf': 1, 'climateCard': 1}
+              and after_disconnect == {'view': 'sow', 'phone': True, 'friend': False, 'water': True, 'climate': True, 'wf': 1}
               and not errors,
               {'before': before_join, 'afterJoin': after_join_before_cancel, 'afterCancel': after_cancel, 'sameHeading': same_heading, 'afterDisconnect': after_disconnect, 'errors': errors})
         phone_ctx.close()

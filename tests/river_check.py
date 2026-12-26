@@ -71,11 +71,13 @@ def run(browser, width):
       const rect = s => document.querySelector(s).getBoundingClientRect();
       const r = rect('#priver');
       return r.right <= innerWidth && rect('#dataBtn').right <= r.left &&
-        (innerWidth < 500 ? rect('#pmark').height >= 44 : Math.abs(r.height-rect('.np-words button').height)<1);
+        (innerWidth < 500 ? !!document.querySelector('#phoneBar [data-place="more"]') : Math.abs(r.height-rect('.np-words button').height)<1);
     }"""))
     field, body = page.locator("#pinput"), page.locator("#pbody")
     confirm = body.locator(".river-confirm")
-    page.click("#pmark")
+    if width < 500:   # on a phone Scout stands on More, and on the key that starts the day
+        page.click('#phoneBar [data-place="more"]'); page.click('[data-hook="more-scout"]')
+    else: page.click("#pmark")
     check("Scout opens as one card with no old sheet or confirm", page.is_visible("#pcard") and not confirm.count() and not page.locator("#psheet").count())
     field.fill("sow")
     check("suggestions follow typing", page.locator('[data-hook="scout-suggest"]').is_visible() and not confirm.count())
@@ -1537,7 +1539,7 @@ def whole_day(browser, width, aloud):
         if question != "Save it anyway?":
             asked.append(question)
         no = len(asked) == 2
-        for i in ev("""() => { const rows = new Set([...document.querySelectorAll('.tk-row.asked')].map(r => r.dataset.line));
+        for i in ev("""() => { const rows = new Set([...document.querySelectorAll('[data-asked]')].map(r => r.dataset.line));
           return LRFSowView.tasks().filter(t => rows.has(t.key)).flatMap(t => t.items()); }"""):
             (left if no else yes)[f"{i['id']} {i['kind']}"] = i
         if aloud:
@@ -1560,7 +1562,7 @@ def whole_day(browser, width, aloud):
     hook("guide-yes").click()
     line = hook("guide-line").inner_text()
     check(f"after the run the list says how it went and offers nothing more that day, {width} wide, {'by voice' if aloud else 'by pressing'}",
-          page.locator("#pguide").is_hidden() and "done" in line and "left for later" in line and "left for later" in end and hook("guide-start").count() == 0 and not page.locator(".tk-row.asked").count(), [end, line])
+          page.locator("#pguide").is_hidden() and "done" in line and "left for later" in line and "left for later" in end and hook("guide-start").count() == 0 and not page.locator("[data-asked]").count(), [end, line])
     page.close()
     return asked, out, said
 
@@ -1584,17 +1586,17 @@ def guide(browser, width):
         page.wait_for_function("n => _film.length > n", arg=n)
 
     def ringed():
-        return ev("[...document.querySelectorAll('.tk-row.asked')].map(r => r.dataset.line)")
+        return ev("[...document.querySelectorAll('[data-asked]')].map(r => r.dataset.line)")
 
     def items():            # what the question up now is about
-        return ev("""() => { const rows = new Set([...document.querySelectorAll('.tk-row.asked')].map(r => r.dataset.line));
+        return ev("""() => { const rows = new Set([...document.querySelectorAll('[data-asked]')].map(r => r.dataset.line));
           return LRFSowView.tasks().filter(t => rows.has(t.key)).flatMap(t => t.items()); }""")
 
     plan0, key0, all0 = ev("work()"), ev("LRFApp.contentKey()"), ev("openNow().map(t => t.key)")
     # on a phone the offer is a key beside the title, whose own line has the counts
     offer = hook("guide-start").get_attribute("aria-label") if width < 500 else hook("guide-line").inner_text()
     check(name("Tasks offers the run in writing, and she says nothing before the press"),
-          hook("guide-start").count() == 1 and f"{len(all0)} jobs today" in offer and ev("_film.length") == 0, offer)
+          hook("guide-start").count() == 1 and sum(int(w) for w in offer.replace(",", "").split() if w.isdigit()) == len(all0) and ev("_film.length") == 0, offer)
     listed = ev("""() => LRFScoutGuide.day().list.map(q => { const v = q.look(), ts = LRFSowView.tasks().filter(t => (v.rows || []).includes(t.key));
       return { place: q.place, due: ts.map(t => t.due), act: [...new Set(ts.map(t => t.title.split(' ')[0]))], half: ts.map(t => t.half), order: ts[0]?.half === 'field' ? LRFSowView.areaOf(ts[0]).order || 0 : -1,
         out: ts.some(t => t.id === 'out'), beds: ts.flatMap(t => t.line.open.map(m => m.r.b.id)), rows: v.rows, ask: v.ask }; })""")
@@ -1622,7 +1624,7 @@ def guide(browser, width):
     check(name("she says how many jobs there are and asks one whole question, with those jobs ringed on the list"),
           first.endswith("?") and ev("q => _film[0].text.endsWith(LRFScoutGuide.aloud(q))", listed[0]["ask"]) and sorted(ringed()) == sorted(listed[0]["rows"]) and not any(c.isdigit() for c in ev("_film[0].text").replace("June 12", "").replace("June 13", "")), [first, ev("_film[0].text"), ringed()])
     box = page.locator("#pguide .sg-card").bounding_box()
-    row = page.locator(".tk-row.asked").first.bounding_box()
+    row = page.locator("[data-asked]").first.bounding_box()
     check(name("her card is on the screen, and it does not cover the job she means"),
           box["x"] >= 0 and box["x"] + box["width"] <= width and box["y"] + box["height"] <= 844 and hook("guide-yes").bounding_box()["height"] >= 54 and
           (row["y"] + 40 < box["y"] or row["x"] + row["width"] <= box["x"]), [box, row])
@@ -1717,7 +1719,7 @@ def guide(browser, width):
     reply("Not yet.")
     check(name("not yet changes nothing on the plan and goes on"), ev("work()") == held and "stays on your list" in heard_last() and hook("guide-count").inner_text().startswith("3 of"), [heard_last(), hook("guide-count").inner_text()])
     third, mine = ask.inner_text(), items()
-    kinds, filled = len(ringed()), ev("LRFTrayMapView.traysFor([...document.querySelectorAll('.tk-row.asked')].map(r => r.dataset.line), 0).n")
+    kinds, filled = len(ringed()), ev("LRFTrayMapView.traysFor([...document.querySelectorAll('[data-asked]')].map(r => r.dataset.line), 0).n")
     said_to_end()
     reply(f"Yes, all {kinds} trays.")
     check(name("as many trays as there are kinds is not all the trays"), kinds != filled and "in Tasks" in lead.inner_text() and ev("work()") == held, [kinds, filled, lead.inner_text()])
