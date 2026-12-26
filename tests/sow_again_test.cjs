@@ -74,6 +74,18 @@ tryCase('a take-back undone stands again, though the other device still has it t
   const s = again(sown, ID, LATER, 10), t0 = back(s, ID, SL.sownAgain(planting(s, ID))[0].batchId, LATER), t = { ...t0, plantings: t0.plantings.map(p => (p.id === ID ? { ...p, note: 'kept' } : p)) }, got = [M.merge(t0, s, t), M.merge(t0, t, s)];
   return [got.every(r => r.ok && lot(r.plan, LOT) === HELD - NEED - 10 && SL.sownAgain(planting(r.plan, ID)).length === 1 && planting(r.plan, ID).note === 'kept'), got.map(r => [r.why, r.report])];
 });
+const noted = (plan, note) => ({ ...plan, plantings: plan.plantings.map(p => (p.id === ID ? { ...p, note } : p)) });
+const unsow = plan => kept(plan, W.takeBack(eng(plan), plan.seedInventory, planting(plan, ID), 'sow', ctx(LATER)));   // the first sowing taken back
+tryCase('taken back after its lot was deleted, on one device or on both: the seed is on no lot, and the two plans still join', () => {
+  const sent = again(sown, ID, LATER, 10), drop = plan => ({ ...plan, seedInventory: SL.deleteLot(plan.seedInventory, LOT, ctx(LATER)) }), undo = plan => back(plan, ID, SL.sownAgain(planting(sent, ID))[0].batchId, LATER), gone = undo(drop(sent)), first = unsow(drop(sown));
+  const got = [[gone, noted(gone, 'a'), noted(gone, 'b')], [sent, gone, noted(sent, 'b')], [sent, noted(sent, 'a'), gone], [sown, gone, noted(sown, 'b')], [sown, noted(sown, 'a'), gone], [sent, gone, undo(sent)], [sent, undo(sent), gone], [first, noted(first, 'a'), noted(first, 'b')]].map(x => M.merge(...x));
+  return [got.every(r => r.ok && !SL.sownAgain(planting(r.plan, ID)).length && M.merge(r.plan, noted(r.plan, 'c'), noted(r.plan, 'd')).ok), got.map(r => r.why)];
+});
+tryCase('undone on one device, taken back on the other: gone, its seed on the lot once', () => {
+  const sent = again(sown, ID, LATER, 10), undone = noted(sown, 'undone'), taken = back(sent, ID, SL.sownAgain(planting(sent, ID))[0].batchId, LATER);
+  const got = [[undone, taken], [taken, undone]].map(([m, t]) => M.merge(sent, m, t));
+  return [got.every(r => r.ok && lot(r.plan, LOT) === HELD - NEED && !SL.sownAgain(planting(r.plan, ID)).length && planting(r.plan, ID).note === 'undone' && M.merge(r.plan, noted(r.plan, 'c'), noted(r.plan, 'd')).ok), got.map(r => [r.why, r.plan && lot(r.plan, LOT)])];
+});
 tryCase('the first sowing taken back on one device and sown again on the other: the seed of both follows its own record, and it is all to sow again', () => {
   const m = again(sown, ID, LATER, 10, 'mine'), t = kept(sown, W.takeBack(eng(sown), sown.seedInventory, planting(sown, ID), 'sow', ctx(LATER, 'theirs')));
   return [[M.merge(sown, m, t), M.merge(sown, t, m)].every(r => r.ok && !(planting(r.plan, ID).done || {}).sow && lot(r.plan, LOT) === HELD - 10 && SL.sowing(eng(r.plan), planting(r.plan, ID)).estimate === NEED), [M.merge(sown, m, t).why, M.merge(sown, t, m).why]];
