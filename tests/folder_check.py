@@ -33,8 +33,8 @@ with sync_playwright() as pw:
     ready = lambda: (page.wait_for_function("window.LRFApp && LRFApp.state.ready"), page.wait_for_timeout(900))
     page.goto(url); ready()
 
-    before = js("return { supported: F.supported(), info: F.info(), status: document.getElementById('saveState').textContent, menu: document.getElementById('folderMenu').textContent, note: document.getElementById('saveNowNote').textContent };")
-    check("with no folder the plan is kept in the browser, Save now downloads a file, and the menu offers a folder", not before["info"]["connected"] and "Saved on this device" in before["status"] and "Downloads a backup file" in before["note"] and (not before["supported"] or "Keep the plan in a folder" in before["menu"]), before)
+    before = js("return { supported: F.supported(), info: F.info(), status: document.getElementById('saveState').textContent, menu: document.getElementById('folderMenu').textContent, saveNow: !document.getElementById('saveNowBtn').hidden };")
+    check("with no folder the plan is kept in the browser, nothing offers to save into one, and the page offers a folder", not before["info"]["connected"] and "Saved on this device" in before["status"] and not before["saveNow"] and (not before["supported"] or "Keep the plan in a folder" in before["menu"]), before)
 
     # the folder is chosen: the plan goes into it at once, and again after every change
     first = js("const f = await F.use(await dirOf(), { keep: false }); const done = await A.saveToFolder(); const file = await readPlan(), plan = JSON.parse(file.text); return { f, done, plantings: plan.plantings.length, mine: S.plan.plantings.length, own: plan.lrfNextKeep, device: F.device(), files: await names(), status: document.getElementById('saveState').textContent, same: JSON.stringify(plan.plantings) === JSON.stringify(S.plan.plantings) };")
@@ -66,7 +66,7 @@ with sync_playwright() as pw:
       const there = JSON.parse((await readPlan()).text);
       return { mine, there: there.plantings.length, device: there.lrfNextKeep.device, info: F.info(), status: document.getElementById('saveState').textContent, menu: document.getElementById('folderMenu').textContent };""")
     check("when the file was changed somewhere else, saving stops: the other plan is left alone and the app asks", clash["there"] == clash["mine"] - 5 and clash["device"] == "another-computer" and clash["info"]["conflict"] and "Folder holds another plan" in clash["status"] and "Open the folder’s plan" in clash["menu"] and "somewhere else" in clash["menu"], clash)
-    page.click("#dataBtn"); page.wait_for_timeout(200); page.screenshot(path=str(shots / "folder-conflict.png")); page.keyboard.press("Escape"); page.mouse.click(300, 400)
+    page.click("#dataBtn"); page.click("#copyBtn"); page.wait_for_timeout(200); page.screenshot(path=str(shots / "folder-conflict.png")); page.keyboard.press("Escape")
 
     # it survives a reload, still asking; opening the folder's plan takes it, with what was settled there
     page.reload(); ready()

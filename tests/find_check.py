@@ -13,7 +13,7 @@ import functools, http.server, json, os, re, sys, threading, unicodedata
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pages import bar, more
+from pages import bar, farm_page, more
 
 target, shots = Path(sys.argv[1]), Path(sys.argv[2])
 backup = sys.argv[3] if len(sys.argv) > 3 else None
@@ -752,22 +752,15 @@ def run_header(context):
     off = {w: fits(w) for w in (1281, 1300, 1340, 1341)}
     check("with Water off the bar fits as well", all(o["pages"] == 9 and o["fits"] and o["sizes"] == ["15px"] for o in off.values()), off)
     page.evaluate("LRFApp.setView('map')")
-    # #431 keyboard: Save menu Escape restores focus to #dataBtn; modal Escape restores focus to the Save menu's button, which its opener is in; Escape over Find keeps page ? hint open until Find closes first
-    page.locator("#dataBtn").click()
-    page.wait_for_timeout(150)
-    page.evaluate("document.getElementById('saveNowBtn').focus()")
-    page.keyboard.press("Escape")
-    page.wait_for_timeout(150)
-    menu_esc = page.evaluate("({ closed: document.getElementById('dataMenu').hidden, focus: document.activeElement && document.activeElement.id })")
-    check("Escape closes the Save menu and returns focus to its button (#431)", menu_esc["closed"] and menu_esc["focus"] == "dataBtn", menu_esc)
-    page.locator("#dataBtn").click()
+    # #431 keyboard: Escape in a modal dialog gives the focus back to its opener; Escape over Find keeps page ? hint open until Find closes first
+    farm_page(page)
     page.locator("#buildChip").click()
     page.wait_for_timeout(200)
     dlg_open = page.evaluate("!!document.querySelector('dialog[open]')")
     page.keyboard.press("Escape")
     page.wait_for_timeout(200)
     dlg_esc = page.evaluate("({ closed: !document.querySelector('dialog[open]'), focus: document.activeElement && document.activeElement.id })")
-    check("Escape closes a modal dialog and returns focus to the button its opener stands behind (#431)", dlg_open and dlg_esc["closed"] and dlg_esc["focus"] == "dataBtn", [dlg_open, dlg_esc])
+    check("Escape closes a modal dialog and returns focus to the button that opened it (#431)", dlg_open and dlg_esc["closed"] and dlg_esc["focus"] == "buildChip", [dlg_open, dlg_esc])
     page.evaluate("LRFApp.setView('timeline')"); page.wait_for_timeout(300)
     help_btn = page.locator("[aria-label='How the Timeline works']").first
     help_ok = help_btn.count() > 0

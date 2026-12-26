@@ -112,10 +112,10 @@ def full_planner(page):
         more(page, 'full-planner')
 
 
-def save_menu(page):
-    """Open the Save menu: the farm's name, or on a phone its line under More."""
+def farm_page(page):
+    """Open the farm's page: the farm's name, or on a phone its line under More."""
     if on_phone(page):
-        more(page, 'more-save')
+        more(page, 'more-farm')
     else:
         page.click('#dataBtn')
 
@@ -131,3 +131,11 @@ def water(page, name):
     if not tab(name).is_visible():
         tab('This week').click()
     tab(name).click()
+
+
+def feature(page, key, on):
+    """Switch a part of the planner on or off where the grower does: the farm's page, the part's switch, and the question before off."""
+    farm_page(page)
+    page.click(f'[data-hook=feature-row][data-feature={key}] [data-hook=feature-switch]')
+    if not on:
+        page.click('dialog[open] .btn.primary')

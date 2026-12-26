@@ -127,7 +127,7 @@ with sync_playwright() as pw:
 
         # Start over, with ?invites, in a browser with a plan and no Cloud sync
         ctx, page = fresh(browser, '?invites')
-        check('with ?invites the Backup menu offers Invite someone… and Start over…', page.locator('[data-hook=invite-open]').count() == 1 and page.locator('[data-hook=start-over]').count() == 1)
+        check('with ?invites the farm’s page offers Invite someone and Start over', page.locator('[data-hook=invite-open]').count() == 1 and page.locator('[data-hook=start-over]').count() == 1)
         if page.evaluate('LRFApp.isSample()'):
             page.evaluate("(async () => LRFApp.startPlan({ farm: 'First Farm', year: LRFApp.planYear(), frostLast: '05-01', frostFirst: '10-01' }))()")
             page.evaluate("(() => { const p = LRFApp.state.plan; return true; })()")

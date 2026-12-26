@@ -61,7 +61,7 @@
     if (asking) return false;
     const s = App.sync();
     if (!s) { UI.toast('This copy of the planner cannot use Cloud sync, so the invite was not used.'); return false; }
-    if (App.syncInfo().configured) { UI.toast('This browser is already connected to Cloud sync. The invite was not used: disconnect under Backup first to use it.'); return false; }
+    if (App.syncInfo().configured) { UI.toast('This browser is already connected to Cloud sync. The invite was not used: disconnect under Devices and sync on the farm’s page first to use it.'); return false; }
     const at = validAddress(invite && invite.url);
     if (!at) { UI.toast('The invite could not be read. Ask for a new link.'); return false; }
     const name = cleanName(invite && invite.name);
@@ -134,34 +134,13 @@
     };
     arrive();
     root.addEventListener('hashchange', arrive);   // a link opened in a tab that already shows the planner
-    if (!trial()) return;
-    const menu = document.getElementById('dataMenu'), after = document.getElementById('snapBtn');
-    if (!menu || !after) return;
-    const closeMenu = () => {
-      menu.hidden = true;
-      const btn = document.getElementById('dataBtn');
-      if (btn) btn.setAttribute('aria-expanded', 'false');
-    };
-    const invite_ = h('button', {
-      type: 'button',
-      id: 'inviteBtn',
-      dataset: { hook: 'invite-open' },
-      onclick: () => {
-        closeMenu();
-        inviteDialog();
-      }
-    }, h('b', 'Invite someone…'), h('small', 'A link that connects another browser to a farm’s plan (trial)'));
-    const over = h('button', {
-      type: 'button',
-      id: 'startOverBtn',
-      dataset: { hook: 'start-over' },
-      onclick: () => {
-        closeMenu();
-        if (root.LRFStart) root.LRFStart.open(true);
-      }
-    }, h('b', 'Start over…'), h('small', 'An empty plan in place of this one, the plan kept as a snapshot first (trial)'));
-    after.after(invite_, over);
+  }
+  /** The trial's two keys for the farm's page; none unless the page's address asks for them. */
+  function keys() {
+    if (!trial()) return [];
+    return [h('button.np-key', { type: 'button', id: 'inviteBtn', title: 'A link that connects another browser to a farm’s plan (trial)', dataset: { hook: 'invite-open' }, onclick: inviteDialog }, 'Invite someone'),
+      h('button.np-key', { type: 'button', id: 'startOverBtn', title: 'An empty plan in place of this one, the plan kept as a snapshot first (trial)', dataset: { hook: 'start-over' }, onclick: () => root.LRFStart.open(true) }, 'Start over')];
   }
 
-  root.LRFInvite = { init, make, take, use };
+  root.LRFInvite = { init, keys, make, take, use };
 })(window);

@@ -363,7 +363,7 @@
     };
     const hand = v.week.byHand.filter(g => App.shows().garden(gardenOf(g.gardenId)));
     return h('section.np-card.np-w-farm', { 'aria-label': 'Autopilot, the farm', 'data-extra': asked || null },
-      h('header', P.icon('star'), h('h3', 'Autopilot, the farm'), h('small', dry ? `${count(dry, 'zone')} too dry by Sunday if left` : v.zones.every(sundayOf) ? 'No zone goes too dry by Sunday' : '')),
+      h('header', P.icon('spark'), h('h3', 'Autopilot, the farm'), h('small', dry ? `${count(dry, 'zone')} too dry by Sunday if left` : v.zones.every(sundayOf) ? 'No zone goes too dry by Sunday' : '')),
       h('div.np-w-farm-row', { 'data-head': '' }, h('i'), h('i'), read ? h('span.np-w-bands', h('i', 'Too dry'), h('i', 'Ideal'), h('i', 'Too wet')) : h('i'), h('span.np-w-each', 'Each day'), asked ? h('span', 'Extra run') : null),
       v.zones.map(row),
       read ? h('p.np-w-legend', h('span', h('i', { dataset: { kind: 'now' } }), 'Now'), h('span', h('i', { dataset: { kind: 'left', tone: asked ? 'hot' : 'good' } }), asked ? 'Sunday, if left' : 'Sunday, on these minutes'), asked ? h('span', h('i', { dataset: { kind: 'more' } }), 'Sunday, with the extra run') : null) : null,

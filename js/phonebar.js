@@ -6,7 +6,7 @@
 (function (root) {
   'use strict';
   const App = root.LRFApp, Parts = root.LRFParts, { $, h } = root.LRFUI;
-  const PLACES = { today: ['sow'], houses: ['climate', 'water'], harvest: ['orders', 'harvest'] }, UNDER_MORE = ['trays'];
+  const PLACES = { today: ['sow'], houses: ['climate', 'water'], harvest: ['orders', 'harvest'] }, UNDER_MORE = ['trays', 'farm'];
   const onPhone = () => document.body.classList.contains('phone');
   const tab = view => document.querySelector(`[data-view-btn="${view}"]`);
   /** The pages of a place that are switched on: a page whose part of the farm is off is hidden in the bar over the page too. */
@@ -43,19 +43,16 @@
     const note = h('small');
     return { note, el: h('button.np-door', { type: 'button', dataset, onclick: run }, sign, h('span', h('b', name), note), Parts.icon('right')) };
   }
-  function make(saveMenu) {
+  function make() {
     doors = {
       nursery: door('Nursery', Parts.icon('tray'), () => root.LRFSowView.openPage('trays'), { hook: 'more-nursery' }),
       ends: door('Loose ends', Parts.icon('ends'), () => root.LRFPanels.openLoose(doors.ends.el), { hook: 'more-loose' }),
       count: door('Count seed', Parts.icon('packet'), () => root.LRFSeedCount.open(), { hook: 'more-count' }),
-      save: door('Saving and backup', Parts.icon('save'), e => saveMenu(e, doors.save.el), { hook: 'more-save' }),
+      farm: door('Your farm', Parts.icon('save'), () => root.LRFFarmPage.open(), { hook: 'more-farm' }),
       scout: door('Scout', $('pmark').querySelector('svg').cloneNode(true), () => root.LRFRiverBar.open(), { hook: 'more-scout' }),
       full: door('Full planner', Parts.icon('full'), () => root.LRFSowView.leavePhone(), { hook: 'full-planner' }),
     };
-    doors.save.el.id = 'moreSave';
-    doors.save.el.setAttribute('aria-haspopup', 'true');
-    doors.save.el.setAttribute('aria-expanded', 'false');
-    doors.save.el.hidden = document.body.classList.contains('practice');   // nothing in a practice copy is saved
+    doors.farm.el.hidden = document.body.classList.contains('practice');   // nothing in a practice copy is saved
     doors.count.note.textContent = 'Press how full each packet is';
     doors.scout.note.textContent = 'Ask about your farm';
     doors.full.el.id = 'wkFull';
@@ -75,7 +72,7 @@
     doors.ends.note.toggleAttribute('data-bad', !!n);
     doors.ends.el.disabled = !n && !k;
     // while the line over the bar speaks, it isn't said here a second time
-    doors.save.note.textContent = $('dataBtn').dataset.newer ? 'A newer build is ready' : $('saveState').hidden ? $('saveState').textContent : 'Cloud sync, snapshots, a backup file';
+    doors.farm.note.textContent = $('dataBtn').dataset.newer ? 'A newer build is ready' : $('saveState').hidden ? $('saveState').textContent : 'Season, parts, saving and backup';
     doors.scout.el.classList.toggle('scout-hot', $('pmark').classList.contains('scout-hot'));
   }
   function open() {
@@ -88,18 +85,17 @@
     draw();
   }
 
-  /** On a phone the save's words stand over the bar and its menu opens from More; everywhere else both are in the bar over the page. */
+  /** On a phone the save's words stand over the bar at the foot; everywhere else they are in the bar over the page. */
   function home() {
     const phone = onPhone(), top = document.querySelector('header.np-bar');
     if (phone) $('saveLine').append($('saveState'));
     else top.querySelector('.np-acts').prepend($('saveState'));
-    (phone ? document.body : top.querySelector('.np-farm')).append($('dataMenu'));
     $('dataBtn').disabled = phone || document.body.classList.contains('practice');   // a phone only reads the farm's name there
     if (phone) draw();
     else close();
   }
-  function init(saveMenu) {
-    make(saveMenu);
+  function init() {
+    make();
     for (const key of $('phoneBar').children) key.addEventListener('click', () => press(key.dataset.place));
     $('phoneBack').addEventListener('click', () => root.LRFSowView.toPhone());
     App.on('phone', home);

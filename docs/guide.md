@@ -45,11 +45,13 @@ The **Map** stands first in the bar over every page, one press away on a compute
 | **Figures** | Every number a crop rests on |
 | **Seed** | Varieties, seed stock and orders |
 
-- **The farm's name**, at the left, opens saving, cloud sync, snapshots, backups, photos and **What changed**.
+- **The farm's name**, at the left, opens the farm's page:
+  - **Your farm:** its name, its year and [the season's dates](#the-seasons-dates).
+  - **What your farm does:** houses, water, towers and crates, each on or off. Off hides that part, and its records are kept.
+  - **Your plan:** **Devices and sync**, **Earlier versions**, **Take a copy** (backups and the plan folder), **Photos**, **What’s new** and a **Practice day**.
 - **Find** (Ctrl+K, or `/`) goes to any page, garden, bed, crop, variety or planting.
 - **Loose ends** lists what needs you, such as plantings with no bed or ground booked twice. Its number counts only those.
-- **Features…**, under the farm's name, switches off a part of the planner the farm doesn't use. Its records are kept.
-- **On a phone** the bar is at the foot of the screen: Today, Houses, Harvest and More. **More** holds the Nursery, Count seed, saving, Scout and the full planner.
+- **On a phone** the bar is at the foot of the screen: Today, Houses, Harvest and More. **More** holds the Nursery, Count seed, the farm's page, Scout and the full planner.
 
 ## Planting on the map
 
@@ -88,7 +90,7 @@ One bed can't be laid over another. A bed with plantings can't be removed, or ma
 
 ## The season's dates
 
-**Season…**, below the Timeline, holds five days that the plan is worked out from: the last spring frost, the first fall frost, the first field day for cool crops and for warm crops, and the day outdoor planting ends.
+The farm's page, and **Season…** below the Timeline, hold five days that the plan is worked out from: the last spring frost, the first fall frost, the first field day for cool crops and for warm crops, and the day outdoor planting ends. On the farm's page, press a date and the calendar says what each day would do to the plan before you pick it.
 
 - A frost-tender crop isn't offered open ground before the last spring frost.
 - In open ground, the first fall frost ends a frost-tender crop's harvest. What it would have given after that day is taken off its yield: lose 40 of 90 picking days and it loses 40/90. A planting given a last day of its own is picked to that day.
@@ -146,7 +148,7 @@ A planting's harvest is what it is counted by (plants, feet of bed or trays), ti
 
 ## Climate, water and orders
 
-These need services of the farm's own, and Climate and Water can be switched off under **Features…**.
+These need services of the farm's own, and Climate and Water can be switched off on the farm's page.
 
 - **Climate** reads the greenhouse controllers through the farm's sync service, and is empty until the device is on cloud sync.
 - **Water** works by hand from the start: record tanks, waterings, soil and lab results. Irrigation clocks join it through the sync service. Soil meters are read from a file, or by a small [reader on the farm's computer](../tools/equipment/START-HERE.txt).
@@ -166,13 +168,13 @@ Press the white-crested chicken in the bar, or Alt+K, and type or speak. "Show m
 
 ## Saving, backup and sync
 
-**The plan lives in the browser you loaded it into, on that computer.** Another browser or computer starts empty. Clearing the browser's site data removes the plan, its photos and its snapshots, so keep a copy somewhere else in at least one of these ways. All of them are under the farm's name.
+**The plan lives in the browser you loaded it into, on that computer.** Another browser or computer starts empty. Clearing the browser's site data removes the plan, its photos and its earlier versions, so keep a copy somewhere else in at least one of these ways. All of them are on the farm's page, behind the farm's name.
 
 | Way | What it does |
 |---|---|
-| **Keep the plan in a folder…** (Chrome and Edge) | Writes the plan and its photos to a folder after each change, with the plan as it stood at the end of each of the last 30 days. A folder in a synced drive keeps it off the computer too |
-| **Download a backup** | One `.json` file with the plan. **It holds no photos and no snapshots** |
-| **Cloud sync…** | The plan and its photos in the farm's own storage, for a second computer or a phone |
+| **Take a copy**, **Keep the plan in a folder** (Chrome and Edge) | Writes the plan and its photos to a folder after each change, with the plan as it stood at the end of each of the last 30 days. A folder in a synced drive keeps it off the computer too |
+| **Take a copy**, **Download a backup** | One `.json` file with the plan. **It holds no photos and no earlier versions** |
+| **Devices and sync** | The plan and its photos in the farm's own storage, for a second computer or a phone |
 
 **Save now**, or Ctrl+S, writes at once.
 
@@ -180,7 +182,7 @@ Press the white-crested chicken in the bar, or Alt+K, and type or speak. "Show m
 
 The plan in the browser stays the one you work on, with or without a connection. Changes are sent a few seconds after you make them, and the cloud keeps a copy from the end of each of the last 30 days. Setting up the service is in [worker/README.md](../worker/README.md#plan-sync-setting-it-up).
 
-**When two devices have both changed the plan**, each device follows its own setting under **Cloud sync…**:
+**When two devices have both changed the plan**, each device follows its own setting under **Devices and sync**:
 
 - **Ask me which plan to keep.** Every device starts this way. Nothing is replaced until you choose.
 - **Keep both, record by record.** The two plans are joined while the page is idle, with a snapshot kept first, so a sowing ticked on a phone and a bed moved on a computer are both kept. If both changed the same thing, the one that reached the cloud first stands. **See what differed** lists those, and **Use mine**, where it is offered, puts yours back. If the plans can't be joined safely, the planner asks which to keep. This needs version 3 or later of the sync service.
@@ -189,12 +191,12 @@ On a device set to ask, a newer plan is opened by itself only when the planner s
 
 The passphrase is typed once on each device and not kept. The browser holds a sign-in instead, which ends if the passphrase is changed. Five wrong tries lock the service for a quarter of an hour, and longer each time after.
 
-### Snapshots
+### Earlier versions
 
-**Snapshots…** lists the whole plan as it stood at earlier moments. The planner takes one at the first change of each day and before anything that replaces the plan, and keeps the newest 20. One you name yourself is kept until you delete it. **Go back to it** keeps today's plan as a snapshot first, so it can be undone.
+**Earlier versions**, on the farm's page, lists the whole plan as it stood at earlier moments. The planner takes one at the first change of each day and before anything that replaces the plan, and keeps the newest 20. One you name yourself is kept until you delete it. **Go back to it** keeps today's plan as a snapshot first, so it can be undone.
 
-Snapshots stay in this browser. They are not in a downloaded backup or the plan folder, and clearing the browser's site data removes them. A named snapshot taken while cloud sync is on is also copied to the cloud; one taken before that is not.
+These snapshots stay in this browser. They are not in a downloaded backup or the plan folder, and clearing the browser's site data removes them. A named snapshot taken while cloud sync is on is also copied to the cloud; one taken before that is not.
 
 ## Photos
 
-The plan folder and cloud sync keep the farm photo and the variety photos with the plan. A downloaded backup doesn't, so a farm that relies on backups should keep its own copies of its photos. The planner can load an older `.zip` backup, which has photos in it, but doesn't make one. **Add photos…** adds pictures without replacing the plan, and never writes over a variety photo you already have.
+The plan folder and cloud sync keep the farm photo and the variety photos with the plan. A downloaded backup doesn't, so a farm that relies on backups should keep its own copies of its photos. The planner can load an older `.zip` backup, which has photos in it, but doesn't make one. **Photos**, on the farm's page, adds pictures without replacing the plan, and never writes over a variety photo you already have.
