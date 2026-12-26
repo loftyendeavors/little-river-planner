@@ -20,7 +20,7 @@ def check(name, ok, detail=None):
     else: failed.append(f"{name}: {json.dumps(detail, default=str)[:600]}")
 
 PRE = """const A = LRFApp, S = A.state, V = LRFSowView, open = t => t.state === 'open' || t.state === 'part', now = A.today(), rows = () => [...document.querySelectorAll('#tkRows [data-line]')],
-  keys = () => rows().filter(r => !r.dataset.next && r.dataset.kind !== 'season' && (r.dataset.state === 'open' || r.dataset.state === 'part')).map(r => r.dataset.line).sort(), job = k => V.tasks().find(t => t.key === k);"""
+  keys = () => rows().filter(r => !r.dataset.next && r.dataset.kind !== 'house' && (r.dataset.state === 'open' || r.dataset.state === 'part')).map(r => r.dataset.line).sort(), job = k => V.tasks().find(t => t.key === k);"""
 
 def run(page):
     js = lambda body, arg=None: page.evaluate("arg => { " + PRE + body + " }", arg)
@@ -98,6 +98,29 @@ def run(page):
         undo_all()
     check("Undo has given back the plan as it was", plan() == start)
 
+    # a job of last Monday's farm walk, a leak found on it and a To do with no day (May 5 is a Wednesday; the walk was April 26)
+    js("""const K = LRFWalkLog, bed = S.plan.beds[0], g = bed.gardenId, at = '2027-04-26T12:00:00Z', zone = { id: 'z-walk', gardenId: g, beds: [bed.id], name: 'Zone 1' };
+      let b = { ...(S.plan.lrfNext?.waterFeed || {}) }; b.zones = { ...(b.zones || {}), 'z-walk': zone };
+      b = K.walkTask(b, { id: 'walk-lean', text: 'Lean and lower', gardenId: g, bedId: bed.id, date: '2027-04-26', from: { walk: g + '|2027-04-26', key: 'work:lean:tomato' }, at });
+      b = K.leak(b, g, '2027-05-03', { id: 'leak-1', zoneId: 'z-walk', bedId: bed.id, spot: K.SPOTS[0], kind: 'tape', result: 'found', at: '2027-05-03T12:00:00Z' });
+      b = K.task(b, { id: 'own-1', text: 'Fix the door latch', gardenId: g, date: '2027-04-01', at });
+      A.saveWaterFeed(b, 'Farm walk');""")
+    settle()
+    ASKED = "return LRFWalkJobs.dueJobs(S.plan.lrfNext.waterFeed, S.plan.beds[0].gardenId, '2027-05-10').map(t => t.id).sort();"
+    farm = js("return rows().filter(r => r.dataset.kind === 'house').map(r => [r.dataset.line, r.innerText.replace(/\\s+/g, ' ')]);")
+    late = {k: "late" in v for k, v in farm}
+    check("a walk's job, a leak and a To do of a house are on today's list; only the job of the week before is late", late == {"walk-lean": True, "leak-1": False, "own-1": False}, farm)
+    check("each says the house it is in", all(js("return A.state.engine.gardenOf(S.plan.beds[0]).name;") in v for _, v in farm), farm)
+    check("the next walk would ask about the open job", "walk-lean" in js(ASKED), js(ASKED))
+    press("tasks-house-tick", line("walk-lean"))
+    check("ticked here, the next walk does not ask", "walk-lean" not in js(ASKED), js(ASKED))
+    js("A.undo();")
+    settle()
+    check("one Undo, and it asks again", "walk-lean" in js(ASKED), js(ASKED))
+    press("tasks-house-tick", line("leak-1"))
+    check("a leak ticked here is mended", js("return LRFWalkLog.walks(S.plan.lrfNext.waterFeed).some(w => w.leaks?.['leak-1']?.fixedOn || w.leaks?.['leak-1']?.fixedAt);"))
+    undo_all()
+
     # a day with nothing due lists what comes next
     free = js("""const days = new Set(V.tasks().filter(open).map(t => t.due)); for (let i = 1; i < 40; i++) { const k = LRFEngine.d2s(LRFEngine.addDays(LRFEngine.s2d(now), i)); if (!days.has(k)) return k; } return null;""")
     js("V.show(arg);", free)
@@ -119,15 +142,57 @@ def run(page):
     check("Record harvest is there on the whole week too", page.locator('#swWrap [data-act="harvest"]').is_visible())
     check("nothing runs off the side", js("return document.documentElement.scrollWidth <= innerWidth + 1;"))
 
+def service(asked):
+    """A stand-in greenhouse service: three houses, House B the furthest over the point where it opens. Keeps what was asked of it."""
+    at = "2027-05-05T13:55:00Z"
+    vent = {"mode": "5-STEP", "man": 0, "st": 12, "p1": 7, "p2": 15, "p3": 25, "p4": 50, "p5": 99}
+    kept = {"h1": {"mode": "AUTO", "offset": 2}, "h2": {"mode": "AUTO", "offset": 4}, "vent3": vent, "vent4": vent, "alarm1l": 33, "alarm1h": 95, **{f"c{i}": {"mode": "OFF", "offset": 25} for i in range(1, 5)}}
+    prog = {"dayst": "06:00", "daysp": 68, "nitst": "18:00", "nitsp": 62, "difst": "04:00", "difsp": 62}
+    now = {k: {"name": k, "at": at, "readAt": at, "t": t, "rh": 70, "setF": 68, "heat1": False, "heat2": False, "vent": 15, "cool": [False], "alarm": "NONE", "prog": prog, "writes": True, "hold": False, "set": kept} for k, t in {"a": 75, "b": 86, "glass": 74}.items()}
+    def answer(route):
+        path = route.request.url.split("/sync", 1)[1].split("?")[0]
+        asked.append([route.request.method, path])
+        body = {"configured": True, "notices": [], "changes": False} if path.endswith("status") else now if path.endswith("now") else [] if path.endswith("hours") else {}
+        route.fulfill(status=200, content_type="application/json", body=json.dumps(body))
+    return answer
+
+def cards(page):
+    """What stands beside the jobs: the houses by the last reading, and the week's picking by the forecast and the harvest records."""
+    js = lambda body, arg=None: page.evaluate("arg => { " + PRE + body + " }", arg)
+    asked = []
+    page.route("**/sync/houses/**", service(asked))
+    js("A.linkService = () => ({ base: location.origin + '/sync', key: 'made-up', v: 1 }); A.setFeature('climate', false); A.setView('map'); A.setView('sow');")
+    page.wait_for_timeout(500)
+    check("with Climate off no house is shown and none is asked for", page.locator('[data-hook="today-houses"]').count() == 0 and asked == [], asked)
+    js("A.setFeature('climate', true); A.setView('map'); A.setView('sow');")
+    page.wait_for_timeout(900)
+    card = page.locator('[data-hook="today-houses"]')
+    check("with Climate on the warmest house over its range is on the dial, and the others under it", card.count() == 1 and card.get_attribute("data-house") == "b" and "86°" in card.inner_text() and sorted(js("return [...document.querySelectorAll('[data-hook=\"today-house\"]')].map(r => r.dataset.house);")) == ["a", "glass"], card.count() and card.inner_text())
+    check("Today only reads the houses", all(m == "GET" for m, _ in asked), asked)
+    page.screenshot(path=str(shots / f"cards-{WIDTH}.png"), full_page=True)
+
+    want = """const F = LRFForecast, a = LRFTrays.monday(now), m = F.kept(A.seenEngine(), { year: 2027 }), from = LRFEngine.s2d(a), to = LRFEngine.addDays(from, 6);
+      return m.rows.filter(r => r.group !== 'micro').map(r => [LRFUI.cropName(r.name), F.spanSupply(m, A.seenEngine(), r.key, from, to).picking]).filter(r => r[1] >= 0.5);"""
+    plan, shown = dict(js(want)), js("return [...document.querySelectorAll('[data-hook=\"today-picking\"] div > p > b')].map(b => b.textContent);")
+    check("the picking card names crops the forecast has for this week, and stays away in a week with none", all(n in plan for n in shown) and bool(shown) == bool(plan), [plan, shown])
+    if card.count():
+        name = page.locator('[data-hook="today-house"] b').first.inner_text()
+        page.locator('[data-hook="today-house"]').first.click()
+        page.wait_for_timeout(900)
+        opened = js("return [...document.querySelectorAll('.cl-house h3')].map(x => x.innerText);")
+        check("a press on a house opens its own page under Climate", len(opened) > 0 and name in opened[0], [name, opened])
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
     ctx = browser.new_context(viewport={"width": WIDTH, "height": 844}, is_mobile=PHONE, has_touch=PHONE, reduced_motion="reduce", timezone_id="America/New_York")
     page = ctx.new_page()
-    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("pageerror", lambda e: errors.append((e.stack or str(e))[:300]))
     page.clock.set_fixed_time("2027-05-05T10:00:00-04:00")
     page.goto(f"http://127.0.0.1:{server.server_address[1]}/index.html")
     page.wait_for_function("window.LRFApp && LRFApp.state.ready && (LRFApp.state.inventoryRead === 'ready' || !!LRFApp.state.plan.seedInventory)")
-    try: run(page)
+    try:
+        run(page)
+        cards(page)
     except Exception as e: check("the check ran to its end", False, repr(e)[:500])
     check("no error on the page", not errors, errors[:4])
     browser.close()

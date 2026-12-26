@@ -68,6 +68,15 @@ TOUR = r"""
     return !('onMap' in S.plan.gardens[1]);
   });
   await step('a variety given a short name, and one too long refused', () => { const v = () => S.plan.varieties[0]; must(A.setShort(v().id, ' Tropea ')); return !A.setShort(v().id, 'Fifteen letters') && v().short === 'Tropea'; });
+  await step('where the farm is set, taken back whole and set again; one that is no place refused; taken away', () => {
+    const is = p => LRFMerge.same(S.plan.settings.place || null, p), at = { lat: 44.12345, lon: -72.5, name: 'Up north' }, n = S.undo.length;
+    must(A.setPlace({ lat: 44.123451, lon: -72.5, name: ' Up north ' }));
+    if (S.undo.length !== n + 1 || !is(at) || A.setPlace(at) || A.setPlace({ lat: 144, lon: 0 }) || !is(at)) return false;
+    A.undo(); if (!is(null)) return false;
+    A.redo(); if (!is(at)) return false;
+    must(A.setPlace(null)); if (!is(null) || A.setPlace(null)) return false;
+    return A.setPlace(at);
+  });
   await step('a bed edited', () => A.updateBeds([S.plan.beds[2].id], { note: 'a note' }, 'A note'));
   await step('a bed marked as grow bags', () => { const b = S.plan.beds.find(x => eng().isSoilBed(x)); return b ? A.updateBeds([b.id], { media: 'bag' }, 'Grow bags') : 'no subject'; });
   await step('the farm\'s dates changed', () => { const d = A.farmDates().dates; return A.setFarmDates({ ...d, frostLast: d.frostLast === '05-12' ? '05-13' : '05-12' }); });

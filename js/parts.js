@@ -30,7 +30,9 @@
     more: 'M5 12h.01M12 12h.01M19 12h.01',
     ends: 'M10 6h10M10 12h10M10 18h10M4 6l1 1 2-2M4.5 12h1.5M4.5 18h1.5',
     packet: 'M5 8 7 4h10l2 4v10a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2ZM5 8h14M12 17v-5M12 14c2 0 3-1 3-2.5M12 13c-2 0-3-1-3-2.5',
-    save: 'M4 20V10l3-5h10l3 5v10ZM9 20v-6h6v6M9 10h6'
+    save: 'M4 20V10l3-5h10l3 5v10ZM9 20v-6h6v6M9 10h6',
+    pen: 'M5 19l1-4.5L16.5 4a2 2 0 0 1 3 3L9 17.5Z',
+    mic: 'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0ZM5 11a7 7 0 0 0 14 0M12 18v4M9 22h6'
   };
   const icon = name => s('svg', { class: 'np-icon', viewBox: '0 0 24 24', 'aria-hidden': 'true', dataset: { icon: name } }, s('path', { d: ICONS[name] }));
 
@@ -94,7 +96,7 @@
 
   /**
    * One question's answers in one bar, the chosen word under a white pill. words: [[value, word], …]. choose(value) on a press or when a drag
-   * lets go; slide(place), 0 to the last, while the finger is still down. tint: 'growth', 'heat', 'leak' or none. Nothing chosen: no pill.
+   * lets go; slide(place), 0 to the last, while the finger is still down. tint: 'growth', 'heat', 'leak', 'range', 'soil' or none. Nothing chosen: no pill.
    * many: each word is on or off by itself. The element's own set(value) moves the pill, and set(list) marks the words where there are many.
    */
   function scale(name, words, { chosen = null, choose, slide, tint, many } = {}) {
@@ -167,50 +169,151 @@
     el.set(many ? chosen || [] : chosen);
     return el;
   }
-  /** A photo to press, its words on a white label in its corner. src: a picture's address; at: where it is held when it is cut. */
-  function photo(words, src, press, { on, at } = {}) {
-    return h('button.np-photo', { type: 'button', 'aria-pressed': on == null ? null : String(!!on), onclick: press }, h('img', { src, alt: '', style: at ? { objectPosition: at } : null }), h('b', words));
+  /** A photo to press, its words on a white label in its corner. src: a picture's address; at: where it is held when it is cut; count: a number in its corner. */
+  function photo(words, src, press, { on, at, count } = {}) {
+    return h('button.np-photo', { type: 'button', 'aria-pressed': on == null ? null : String(!!on), onclick: press }, h('img', { src, alt: '', style: at ? { objectPosition: at } : null }), h('b', words), count ? h('i', String(count)) : null);
   }
   /**
-   * The beds of a place, to say where something stands. On a phone each bed is a row that opens its three parts; wider, the beds stand side by side
-   * as on the Map and a part is one press. rows: { id, bed, name, note, tile }; parts: [[value, word], …], first to last as they are drawn.
-   * press(id, part). marks: [{ id, part, words, look }], look 'hot' (the grower's find) or 'blue' (what a meter says). The element's mark(list) draws them again.
+   * A job to tick: a ring at the left, its words, and its picture at the right edge. picture: a picture's address; none: a pencil, for a job in
+   * the grower's own words. press(on) says how it stands after the press; a ticked row folds to its name.
    */
-  function beds(rows, parts, press, marks = []) {
-    let open = marks.find(m => m.look === 'hot')?.id ?? (rows.length === 1 ? rows[0].id : null);
-    const wordOf = part => (parts.find(([value]) => value === part) || [])[1] || '';
+  function tickRow(title, note, picture, press, on = false) {
+    const row = h('button.np-tick', { type: 'button', 'aria-pressed': String(on), onclick: () => {
+      on = !on;
+      row.setAttribute('aria-pressed', String(on));
+      press(on);
+    } }, h('i', icon('tick')), h('p', h('b', title), note ? h('small', note) : null), h('span', picture ? h('img', { src: picture, alt: '' }) : icon('pen')));
+    return row;
+  }
+  const REACH = 0.068;   // a touch lights the plants this near it, of a bed's length of 1: about two rows
+  /**
+   * The beds of a place side by side, as they lie, to touch where something stands. A touch marks the plants there, a slide along the bed a longer stretch,
+   * and a touch on a mark takes it off. rows: { id, bed, name }; parts: [[value, word], …], from the top of a bed to its foot, the first and the last
+   * written over and under the beds. change(marks) hears the grower's marks after each touch, each with the parts it lies in. marks: { id, look, words } with
+   * from and to (0 to 1 down the bed), or the parts it lies in; look 'hot' (the grower's), 'note' (something else found there) or 'blue' (what a meter says). one: a single
+   * spot, which a new touch moves.
+   */
+  function beds(rows, parts, change, marks = [], { one = false } = {}) {
+    const n = parts.length;
+    const partOf = y => Math.min(n - 1, Math.max(0, Math.floor(y * n)));
+    const middleOf = part => (parts.findIndex(([value]) => value === part) + 0.5) / n;
+    const placed = m => (m.from === undefined ? { ...m, from: middleOf(m.parts[0]) - 0.2 / n, to: middleOf(m.parts.at(-1)) + 0.2 / n } : { ...m });
+    const top = m => Math.min(m.from, m.to), foot = m => Math.max(m.from, m.to);
+    const covers = (m, i) => partOf(top(m)) <= i && i <= partOf(foot(m));
+    let list = marks.map(placed), held = null, upAt = -Infinity;
+    const mine = id => list.filter(m => m.look === 'hot' && (id === undefined || m.id === id));
+    const said = () => change(mine().map(({ parts: _, ...m }) => ({ ...m, parts: parts.filter((_, i) => covers(m, i)).map(([value]) => value) })));
+
     const all = rows.map(row => {
-      const said = h('span.np-bed-said'), keys = parts.map(([part, word]) => h('button', { type: 'button', dataset: { bed: row.id, spot: part }, 'aria-label': `Bed ${row.bed}, ${word.toLowerCase()}`, onclick: () => press(row.id, part) }, word));
-      const head = h('button.np-bed-head', { type: 'button', dataset: { bedRow: row.id }, onclick: () => {
-        open = open === row.id ? null : row.id;
-        lay();
-      } }, h('b', row.bed), row.tile || null, h('span', row.name, row.note ? h('small', row.note) : null), said);
-      return { row, keys, said, head, el: h('div.np-bed', head, h('div.np-bed-parts', keys)) };
+      // The keyboard and a screen reader press a part; a finger touches the ground under them.
+      const keys = parts.map(([part, word], i) => h('button', { type: 'button', dataset: { bed: row.id, spot: part }, 'aria-label': `Bed ${row.bed}, ${word.toLowerCase()}`, onclick: e => {
+        if (e.timeStamp - upAt < 500) return;
+        const had = mine(row.id).filter(m => covers(m, i));
+        if (one) list = list.filter(m => m.look !== 'hot');
+        else list = list.filter(m => !had.includes(m));
+        if (!had.length) list.push(placed({ id: row.id, parts: [part], look: 'hot' }));
+        draw();
+        said();
+      } }));
+      const plants = h('div.np-bed-plants'), ground = h('div.np-bed-ground', plants, keys);
+      const bed = { row, keys, plants, ground, el: h('div.np-bed', h('header', h('b', row.bed), h('span', row.name), row.note ? h('small', row.note) : null), ground) };
+      ground.addEventListener('pointerdown', e => press(bed, e));
+      ground.addEventListener('pointermove', e => slide(bed, e));
+      ground.addEventListener('pointerup', e => release(bed, e));
+      ground.addEventListener('pointercancel', () => {   // the touch became a roll sideways through the beds
+        if (!held) return;
+        list = held.before;
+        held = null;
+        draw();
+        said();
+      });
+      return bed;
     });
-    const el = h('div.np-beds', all.map(b => b.el));
-    function lay() {
-      for (const b of all) {
-        const mine = marks.filter(m => m.id === b.row.id);
-        b.el.dataset.open = String(open === b.row.id);
-        b.head.setAttribute('aria-expanded', String(open === b.row.id));
-        b.said.replaceChildren(...mine.map(m => h('em', { 'data-look': m.look }, m.words ? `${m.words}, ${wordOf(m.part).toLowerCase()}` : wordOf(m.part))));
-        b.keys.forEach((key, i) => {
-          const here = mine.filter(m => m.part === parts[i][0]);
-          key.setAttribute('aria-pressed', String(here.some(m => m.look === 'hot')));
-          key.toggleAttribute('data-blue', here.some(m => m.look === 'blue'));
+    const el = h('div.np-beds', { style: `--np-beds:${rows.length}` }, h('small', parts[0][1]), all.map(b => b.el), h('small', parts[n - 1][1]));
+
+    const heightAt = (bed, e) => {
+      const box = bed.ground.getBoundingClientRect();
+      return Math.min(0.999, Math.max(0, (e.clientY - box.top) / box.height));
+    };
+    function press(bed, e) {
+      if (e.button) return;
+      const y = heightAt(bed, e), before = list;
+      const old = mine(bed.row.id).find(m => y >= top(m) - REACH && y <= foot(m) + REACH);
+      held = { before, old, mark: old ? { ...old, from: Math.abs(y - old.from) < Math.abs(y - old.to) ? old.to : old.from, to: y } : { id: bed.row.id, look: 'hot', from: y, to: y }, start: y, moved: false };
+      if (!old) {
+        list = [...list.filter(m => !one || m.look !== 'hot'), held.mark];
+        draw();
+        said();
+      }
+      bed.ground.setPointerCapture(e.pointerId);
+    }
+    function slide(bed, e) {
+      if (!held) return;
+      const y = heightAt(bed, e);
+      if (!held.moved && Math.abs(y - held.start) < 0.03) return;
+      held.moved = true;
+      held.mark.to = y;
+      if (one) held.mark.from = y;
+      list = [...list.filter(m => m !== held.old && m !== held.mark), held.mark];
+      draw();
+      said();
+    }
+    function release(bed, e) {
+      if (!held) return;
+      upAt = e.timeStamp;
+      if (held.old && !held.moved) list = list.filter(m => m !== held.old);
+      // Stretches that ran into each other are one.
+      const near = mine(bed.row.id).filter(m => m !== held.mark && list.includes(held.mark) && top(m) <= foot(held.mark) + REACH && foot(m) >= top(held.mark) - REACH);
+      if (near.length) {
+        const both = [held.mark, ...near];
+        list = [...list.filter(m => !both.includes(m)), { ...held.mark, from: Math.min(...both.map(top)), to: Math.max(...both.map(foot)) }];
+      }
+      held = null;
+      draw();
+      said();
+    }
+
+    function draw() {
+      for (const bed of all) {
+        const tall = bed.plants.clientHeight, wide = bed.plants.clientWidth > 120;
+        const here = list.filter(m => m.id === bed.row.id);
+        bed.keys.forEach((key, i) => {
+          key.setAttribute('aria-pressed', String(here.some(m => m.look === 'hot' && covers(m, i))));
+          key.toggleAttribute('data-blue', here.some(m => m.look === 'blue' && covers(m, i)));
         });
+        if (!tall) continue;
+        const room = wide ? 47 : 35, count = Math.max(n, Math.floor((tall - 8) / room)), pitch = Math.min(room, tall / count), first = (tall - (count - 1) * pitch) / 2;
+        if (bed.tall !== tall) {
+          bed.tall = tall;
+          bed.dots = Array.from({ length: count * 2 }, (_, i) => h('i', { style: `left:${i % 2 ? 70 : 30}%;top:${first + Math.floor(i / 2) * pitch}px` }));
+        }
+        const under = [], over = [], looks = [];
+        for (const m of here) {
+          const lit = Array.from({ length: count }, (_, i) => i).filter(i => (first + i * pitch) / tall >= top(m) - REACH && (first + i * pitch) / tall <= foot(m) + REACH);
+          if (!lit.length) lit.push(Math.min(count - 1, Math.max(0, Math.round(((m.from + m.to) / 2 * tall - first) / pitch))));   // a short bed has fewer rows than places to touch
+          const y = first + (lit[0] - 0.5) * pitch;
+          for (const i of lit) looks[i] = m.look === 'hot' || !looks[i] ? m.look : looks[i];
+          under.push(h('u', { dataset: { look: m.look }, style: `top:${y}px;height:${lit.length * pitch}px` }));
+          if (!m.words) continue;
+          const same = over.find(x => x.dataset.at === String(lit[0]));
+          if (same) same.append(', ' + m.words.toLowerCase());
+          else over.push(h('em', { dataset: { look: m.look, at: lit[0] }, style: y > 40 ? `bottom:${tall - y + 4}px` : 'top:4px' }, m.words));
+        }
+        bed.dots.forEach((dot, i) => (looks[Math.floor(i / 2)] ? (dot.dataset.look = looks[Math.floor(i / 2)]) : delete dot.dataset.look));
+        if (bed.plants.childElementCount && bed.dots[0].parentNode === bed.plants) {
+          bed.plants.querySelectorAll('u, em').forEach(x => x.remove());
+          bed.plants.prepend(...under);
+          bed.plants.append(...over);
+        } else bed.plants.replaceChildren(...under, ...bed.dots, ...over);
       }
     }
-    el.mark = list => {
-      marks = list;
-      lay();
-    };
-    lay();
+    if (typeof ResizeObserver === 'function') new ResizeObserver(draw).observe(el);
+    draw();
     return el;
   }
 
   /** The bar's own signs, put into the page as it opens: index.html names the sign, and it is drawn here once. */
   for (const el of document.querySelectorAll('[data-sign]')) el.prepend(icon(el.dataset.sign));
 
-  root.LRFParts = { icon, key, segment, stepper, card, tile, head, pagesOf, phoneHead, places, scale, photo, beds };
+  root.LRFParts = { icon, key, segment, stepper, card, tile, head, pagesOf, phoneHead, places, scale, photo, tickRow, beds };
 })(window);

@@ -25,7 +25,7 @@ When the last page is built, the older rules go and the new ones are this page.
 
 Made from the shared parts: `css/parts.css` holds the sizes and colors, `js/parts.js` builds them (`LRFParts`). A new page puts the class `np` on its own
 root and has no size, corner or color of its own. What only one page has goes in a sheet of its own, `css/page-<name>.css`, which `index.html` loads after
-`css/parts.css`; the Nursery's, the farm walk's and the Forecast's still stand at the foot of `css/parts.css`. The old and new sheets never
+`css/parts.css`, as the farm walk's and Today's do; the Nursery's and the Forecast's still stand at the foot of `css/parts.css`. The old and new sheets never
 reach each other's pages: every name in the new ones begins with `np`, and `css/app.css` never says it (`tools/scale.mjs` holds that, and the steps).
 Drawings and the owner's words: `docs/design/parts` and `docs/design/round-4/FAMILY.md` on the branch `design/all-together`.
 
@@ -111,6 +111,7 @@ What is pressed is at least 48 by 48.
 | Part (`LRFParts`) | For |
 |---|---|
 | `head`, `phoneHead`, `places` | The page's title with its tabs and keys, on a computer and on a phone; the row of houses |
+| `tickRow` | A job to tick, with its picture |
 | `card`, `tile` | A card with its foot; a crop's photo |
 | `key`, `segment`, `stepper` | A key in its four looks; a choice of view; minus and plus round a figure |
 | `scale`, `photo`, `beds` | One question's answers in one bar; a photo to press; the beds of a place, to say where something stands |
@@ -246,6 +247,10 @@ Seeds stands in it: no eyebrow, no standing paragraph, no standing notice, the t
 - **A job's card** takes the middle column on a computer and stands at the foot on a phone: what it is, one main key, "Put it off", and the rest under More.
 - **A short day goes on** to the next jobs, which have no ring because they are not due. More than four late jobs stand behind their total while the day has work of its own.
 - **One solid key:** Scout's Start gives way to the card's key while a card is open.
+- **Beside the jobs, only today:** the houses (`js/todaycards.js`, by what Climate last read) with the one that needs the grower on the dial, and this week's picking against what is
+  recorded. A card with no figures is not drawn; Coming up and the benches fill the room. How hot a shut house would get is never said, because the estimate counts no vent.
+- **The jobs of a house** (the greenhouse season's, what the farm walk left, leaks, To dos that name a house) stand last in the list, with their place. A walk's job is its week's and
+  late from the next Monday; one with no day is never late.
 - **On a phone** the day is changed by the strip, the title's calendar or Coming up, and the farm bar stands under the list.
 - **Whole week** keeps the older lists under the new head.
 

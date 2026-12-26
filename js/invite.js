@@ -1,7 +1,7 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /**
- * Invite links (#278, a trial: the parts that make a link or start over show only with ?invites in the page's address, until
- * the owner has tried them on a second device). An invite is the planner's own address with
+ * Invite links (a trial: the parts that make a link or start over show only with ?invites in the page's address, until
+ * they have been tried on a second device). An invite is the planner's own address with
  *   #join=<the sync service's address, its passphrase and the farm's name, as base64url JSON>
  * The part after # never reaches a server. It is read once as the page opens and taken out of the address at once, so it is
  * not left in the address bar, a bookmark or a shared tab. The browser it opens in is asked before it connects; once

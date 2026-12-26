@@ -222,38 +222,53 @@
     const area = groundOf(flow.beds, areaOf);
     return flow.gpm > 0 && area ? round(W.inchesOver(flow.gpm * 60, area), 3) : null;
   }
-  /** The week before, Monday to Sunday in farm time, as it ran: from the waterings the plan holds. None kept is not known (null), never "did not run". A run whose reports disagree is counted apart (`disputed`), and no sum is given over it.
-   *  So is one whose time does not read in any report of it, one turned down in review included (`noTime`, except a non-conflicting skipped run): the one other date it holds is the day it was first written down, which says only that it ran no later. It is counted in each week it may belong to, all but those that began after that day; with no such day either, in every week. */
-  function lastWeekOf(ctx, zoneId, areaOf) {
-    const { runs, date, timeZone, farmDay } = ctx;
-    const from = addDays(mondayOf(date), -7);
-    const to = addDays(from, 6);
-    const timeOf = group => [group.chosen, ...group.reports].map(r => r.at).find(farmDay);
-    const dayOf = group => farmDay(timeOf(group));
-    const ofValve = runs.filter(group => group.chosen.zoneId === zoneId);
-    const mine = ofValve.filter(group => dayOf(group) >= from && dayOf(group) <= to);
-    const noTime = ofValve.filter(group => !dayOf(group) && (group.workConflict || group.chosen.status !== 'Skipped') && !(farmDay(group.reports[0].entered) < from)).length;
-    if (!mine.length && !noTime) return null;
-    const ran = mine.filter(group => !group.workConflict && group.chosen.status !== 'Skipped');
-    const sum = W.runSummary(mine);
+  /** When a watering began: the first of its reports whose time reads. */
+  const runTime = (group, farmDay) => [group.chosen, ...group.reports].map(r => r.at).find(farmDay);
+  /** The hour and minute of each watering on the farm's own clock, earliest first. */
+  function startsOf(groups, timeZone, farmDay) {
     const clock = new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-    const starts = ran.map(group => clock.format(new Date(timeOf(group)))).sort();
-    const inches = ran.map(group => {
+    return groups.map(group => clock.format(new Date(runTime(group, farmDay)))).sort();
+  }
+  /** The inches some waterings put over the beds they reached, or null where the water of one is not known. */
+  function inchesOfRuns(groups, areaOf) {
+    const inches = groups.map(group => {
       const { gallons } = W.water(group);
       const shares = W.runBeds(group);
       const beds = shares ? shares.filter(b => b.gpm !== 0).map(b => b.id) : group.chosen.beds;
       const area = groundOf(beds, areaOf);
       return gallons !== null && area ? W.inchesOver(gallons, area) : null;
     });
+    return inches.includes(null) ? null : inches.reduce((total, x) => total + x, 0);
+  }
+  /** The week before, Monday to Sunday in farm time, as it ran: from the waterings the plan holds. None kept is not known (null), never "did not run". A run whose reports disagree is counted apart (`disputed`), and no sum is given over it.
+   *  So is one whose time does not read in any report of it, one turned down in review included (`noTime`, except a non-conflicting skipped run): the one other date it holds is the day it was first written down, which says only that it ran no later. It is counted in each week it may belong to, all but those that began after that day; with no such day either, in every week. */
+  function lastWeekOf(ctx, zoneId, areaOf) {
+    const { runs, date, timeZone, farmDay } = ctx;
+    const from = addDays(mondayOf(date), -7);
+    const to = addDays(from, 6);
+    const dayOf = group => farmDay(runTime(group, farmDay));
+    const ofValve = runs.filter(group => group.chosen.zoneId === zoneId);
+    const mine = ofValve.filter(group => dayOf(group) >= from && dayOf(group) <= to);
+    const noTime = ofValve.filter(group => !dayOf(group) && (group.workConflict || group.chosen.status !== 'Skipped') && !(farmDay(group.reports[0].entered) < from)).length;
+    if (!mine.length && !noTime) return null;
+    const ran = mine.filter(group => !group.workConflict && group.chosen.status !== 'Skipped');
+    const sum = W.runSummary(mine);
+    const starts = startsOf(ran, timeZone, farmDay);
+    const inches = inchesOfRuns(ran, areaOf);
     const apart = sum.disputed + noTime;
     const whole = !sum.unknown && !apart;
     return { from, to, runs: ran.length || !apart ? ran.length : null, days: ran.length || !apart ? new Set(ran.map(dayOf)).size : null, skipped: sum.skipped, disputed: sum.disputed, noTime,
       minutesARun: ran.length && !sum.unknownMinutes && !apart ? round(sum.minutes / ran.length, 1) : null,
       first: starts[0] || null, last: starts.at(-1) || null,
       gallons: whole ? round((sum.metered || 0) + (sum.estimated || 0), 1) : null,
-      inches: !whole || inches.includes(null) ? null : round(inches.reduce((total, x) => total + x, 0), 2) };
+      inches: !whole || inches === null ? null : round(inches, 2) };
   }
   /** One valve's line for the week. When a water forecast is given, thisWeek is sized by #800; what the week already changes for this valve is said in the digest's own words. In a house the model does not steer there is no week: the valve runs as scheduled. */
+  /** A week is worked out from Monday's root zone: what a valve's beds ask of it on a later day is left out, and Monday's is read in its place. */
+  const atMonday = (consensus, day) => (day === mondayOf(day) ? consensus : null);
+  /** Every squeeze of a garden's walks this week up to a day, each on its own day: a joined walk keeps only a valve's last. */
+  const squeezesOf = (book, gardenId, day) => ({ date: day, soil: K.walks(book, gardenId).filter(w => w.date <= day && A.weekOf(w.date) === A.weekOf(day))
+    .flatMap(w => Object.values(w.soil || {}).filter(isRow).map(row => ({ ...row, date: row.date || w.date }))) });
   function valveLine(ctx, zone, { week, walk, day, seen, current, areaOf, consensus }) {
     const { eng, book, opts } = ctx;
     const plantings = zone.occupants.map(o => eng.planting(o.plantingId));
@@ -265,8 +280,11 @@
     const checks = plantings.map(p => ({ plantingId: p.id, ...W.plantingFertility(seen, p, eng.plan, { asOf: day }) })).filter(x => x.latestCheck);
     const lastWeek = lastWeekOf(ctx, zone.id, areaOf);
     const savedZone = (book.zones && book.zones[zone.id]) || zone;
+    const approvedLast = lastWeek ? null : A.approvedBefore(book, day, zone.id);
     const sized = !byHand && hasWaterForecast(opts && opts.forecast)
       ? sizeWeek({
+        ...(approvedLast ? { schedule: approvedLast } : {}),
+        ...(ctx.leaks ? { leaks: ctx.leaks } : {}),
         eng,
         book: seen,
         date: day,
@@ -275,7 +293,8 @@
         forecastDays: opts.forecast && Array.isArray(opts.forecast.days) ? opts.forecast.days : undefined,
         week,
         walk,
-        consensus,
+        checkin: squeezesOf(seen, zone.gardenId, day),
+        consensus: atMonday(consensus, day),
         lastWeek,
         runs: ctx.runs,
         areaFor: ctx.areaFor,
@@ -961,6 +980,17 @@
     }
     return { tissue: tissues[0] || null, tissues, saps, any: tissues.length > 0 || saps.length > 0 };
   }
+  /** What the beds of each valve ask of it on a day, by zone; a valve with one bed needs none. */
+  function consensusesOf({ eng, book, opts }, seen, zones, day, gardenId, walkCheckin) {
+    const { forecast } = opts;
+    return Object.fromEntries(zones.filter(z => (z.bedIds || []).length > 1).map(z => [z.id, F.valveConsensus(eng, seen, book.zones[z.id], day, {
+      checkin: walkCheckin,
+      link: (opts.links || {})[gardenId],
+      forecastDays: forecast && Array.isArray(forecast.days) ? forecast.days : undefined,
+      et0In: forecast && finite(forecast.et0In) ? forecast.et0In : undefined,
+      hotEt0In: forecast && finite(forecast.hotEt0In) ? forecast.hotEt0In : undefined
+    })]));
+  }
   function houseWeek(ctx, gardenId) {
     const { eng, book, date, opts, areaFor, farmDay } = ctx;
     const links = opts.links || {};
@@ -973,19 +1003,7 @@
     const zones = units.zones.filter(z => !z.proposed);
     const areaOf = areaFor(gardenId);
     const walkCheckin = kept.walk ? checkinWith(eng, book, kept.walk, kept.sameWeek) : undefined;
-    const consensuses = {};
-    for (const z of zones) {
-      if ((z.bedIds || []).length <= 1) {
-        continue;
-      }
-      consensuses[z.id] = F.valveConsensus(eng, seen, book.zones[z.id], day, {
-        checkin: walkCheckin,
-        link: links[gardenId],
-        forecastDays: opts.forecast && Array.isArray(opts.forecast.days) ? opts.forecast.days : undefined,
-        et0In: opts.forecast && finite(opts.forecast.et0In) ? opts.forecast.et0In : undefined,
-        hotEt0In: opts.forecast && finite(opts.forecast.hotEt0In) ? opts.forecast.hotEt0In : undefined
-      });
-    }
+    const consensuses = consensusesOf(ctx, seen, zones, day, gardenId, walkCheckin);
     const linesFor = (week, current) => zones.map(z => valveLine(ctx, z, { week, walk: kept.walk, day, seen, current, areaOf, consensus: consensuses[z.id] || null }));
     if (here.length && !here.some(o => o.crop)) return { season: kept.season, valves: linesFor(), notKnown: ['steered-crop'] };   // no week, and never "empty": something stands here that the model does not steer
     const current = heldNow(kept.season, date, farmDay);
@@ -1558,26 +1576,27 @@
       ? forecast.et0In
       : (forecast && finite(forecast.et0Mm) ? forecast.et0Mm / MM_PER_IN : null);
     const cropKc = finite(kc) && kc > 0 ? kc : 1;
+    const srcOf = i => (positional ? list[i] : byDate.get(dayDates[i]));
+    const uses = dayDates.map((date, i) => {
+      const src = srcOf(i);
+      if (src && finite(src.etcIn)) {
+        return Math.max(0, src.etcIn);
+      }
+      const et0 = et0FromEntry(src, date, covered) ?? defaultEt0;
+      const dayKc = src && finite(src.kc) && src.kc > 0 ? src.kc : cropKc;
+      return et0 == null ? null : Math.max(0, et0 * dayKc) * lit(date);
+    });
+    const known = uses.map((use, i) => i).filter(i => uses[i] != null);
+    if (!known.length) {
+      return null;
+    }
+    // The hourly forecast starts at the hour it is read, so the day itself has no full figures: it uses what the nearest day with them does, and counts no rain.
+    const useOf = i => uses[known.reduce((best, k) => (Math.abs(k - i) < Math.abs(best - i) ? k : best))];
     const out = [];
     for (let i = 0; i < dayDates.length; i++) {
       const date = dayDates[i];
-      const src = positional ? list[i] : byDate.get(date);
-      if (!src && defaultEt0 == null) {
-        return null;
-      }
-      let etcIn = null;
-      if (src && finite(src.etcIn)) {
-        etcIn = Math.max(0, src.etcIn);
-      } else {
-        const et0 = et0FromEntry(src, date, covered) ?? defaultEt0;
-        if (et0 != null) {
-          const dayKc = src && finite(src.kc) && src.kc > 0 ? src.kc : cropKc;
-          etcIn = Math.max(0, et0 * dayKc) * lit(date);
-        }
-      }
-      if (etcIn == null) {
-        return null;
-      }
+      const src = srcOf(i);
+      const etcIn = useOf(i);
       const rainIn = covered ? 0 : (src && finite(src.rainIn) && src.rainIn > 0 ? src.rainIn : 0);
       const highF = src && finite(src.highF) ? src.highF : (src && finite(src.tmaxF) ? src.tmaxF : null);
       const minutes = src && finite(src.minutes) ? Math.max(0, src.minutes) : null;
@@ -2115,6 +2134,355 @@
     };
   }
 
+  // ── every zone's week, for one approval (#702) ──
+  /**
+   * What a valve is known to have run, by farm day: { minutes, inches, runs, starts, each }, each run beside them with the time it began. A day with none between two known ones ran
+   * nothing. A day before the first known one or after the last is left out: whether it ran is not known. Inches are null where
+   * the water of a run is not known; a day whose runs disagree, or have no length, is left out.
+   */
+  function ranByDay({ runs, timeZone, farmDay }, zoneId, areaOf, from, to) {
+    const byDay = new Map();
+    for (const group of runs.filter(g => g.chosen.zoneId === zoneId)) {
+      const day = farmDay(runTime(group, farmDay));
+      if (day && day >= from && day <= to) {
+        byDay.set(day, [...(byDay.get(day) || []), group]);
+      }
+    }
+    const seen = [...byDay.keys()].sort(), last = seen.at(-1);
+    const out = new Map();
+    for (let day = seen[0]; last && day <= last; day = addDays(day, 1)) {
+      const groups = byDay.get(day) || [];
+      const sum = W.runSummary(groups);
+      if (sum.disputed || sum.unknownMinutes) {
+        continue;
+      }
+      const ran = groups.filter(group => group.chosen.status !== 'Skipped');
+      const inches = inchesOfRuns(ran, areaOf);
+      out.set(day, { minutes: round(sum.minutes, 1), inches: inches === null ? null : round(inches, 3), runs: groups.length, starts: startsOf(ran, timeZone, farmDay),
+        each: ran.map(group => ({ ms: Date.parse(runTime(group, farmDay)), minutes: W.runSummary([group]).minutes, inches: inchesOfRuns([group], areaOf) })) });
+    }
+    return out;
+  }
+  /** The forecast an approval was sized on, with the newest word on each day over it: a day nobody read since stays as it was counted. */
+  function withNewest(planned, days) {
+    const byDate = new Map((planned || []).map(d => [d.date, d]));
+    for (const d of days || []) {
+      byDate.set(d.date, { ...byDate.get(d.date), ...d });
+    }
+    return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+  }
+  /** What a zone's root zone is worked out from, as sizeWeek takes it. startLevel is Monday's, once a week is approved. */
+  function sizingOf(ctx, line, { walk, kept, planned }) {
+    const { eng, book, date, opts, areaFor, runs, timeZone, farmDay } = ctx;
+    const forecast = opts.forecast || {};
+    const days = withNewest(planned, forecast.days);
+    const seen = asOf(book, date, farmDay);
+    return { eng, book: seen, date, opts, walk, checkin: squeezesOf(seen, line.gardenId, date), consensus: atMonday(line.consensus, date), lastWeek: line.lastWeek, runs, areaFor, timeZone, farmDay, leaks: ctx.leaks,
+      forecast: { ...forecast, days }, forecastDays: days, ...(kept && finite(kept.startLevel) ? { startLevel: kept.startLevel } : {}) };
+  }
+  /** The meters and the hand on the bed that sets a valve, by day: what a balance takes its level from. */
+  function levelsRead(sizing, z, lead, date) {
+    const now = F.valveConsensus(sizing.eng, sizing.book, z, date, { checkin: sizing.checkin, link: (sizing.opts.links || {})[z.gardenId] });
+    const bed = [lead, now.lead].map(x => x && now.beds.find(b => b.bedId === x.bedId)).find(Boolean);   // the bed that set Monday's week may be pulled since
+    return (bed?.soil?.daily || []).filter(r => r.source !== 'account').map(r => ({ date: r.date, ms: r.readAt, meterId: r.source, pctUsable: r.level }));
+  }
+  /**
+   * A zone's root zone, evening by evening from Monday to Sunday, on the minutes given: what ran where that is known, a level
+   * where one was read, and the forecast after today. extra: the minutes of the one-offs approved, by day.
+   */
+  function zoneWeek(sizing, zone, { minutesADay, runsADay, skipDays = [], extra = {}, areaOf }) {
+    const { date } = sizing;
+    const monday = mondayOf(date);
+    const week = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
+    const { z, book } = resolveZoneRecord(sizing, zone.zoneId);
+    if (!z) {
+      return null;
+    }
+    const meta = resolveZoneKind(sizing, z, monday);
+    const hydrology = resolveZoneHydrology(sizing, z, book, monday, meta);
+    const { rate, tawIn, p, refill, kc, lead } = hydrology;
+    if (!(rate > 0) || !(tawIn > 0) || !finite(minutesADay)) {
+      return null;
+    }
+    const demand = resolveDemandDays(week, sizing.forecastDays, sizing.forecast, meta.covered, kc, litOf(sizing, meta));
+    if (!demand) {
+      return null;
+    }
+    const startDr = resolveStartDr(sizing, z, monday, hydrology, meta);
+    const known = ranByDay(sizing, z.id, areaOf, monday, date);
+    const inchesOf = minutes => minutes / 60 * rate;
+    const raised = (r, inches) => ({ ...r, pctUsable: round(Math.min(100, r.pctUsable + inches / tawIn * 100), 1) });
+    // a reading holds from its hour on, so what ran after it that day comes on top
+    const read = levelsRead(sizing, z, lead, date).map(r => raised(r, (known.get(r.date)?.each || []).filter(run => run.ms > r.ms).reduce((sum, run) => sum + (run.inches ?? inchesOf(run.minutes)), 0)));
+    const plannedOn = day => (skipDays.includes(day) ? 0 : minutesADay) + (extra[day] || 0);
+    const owed = Math.min(extra[date] || 0, Math.max(0, plannedOn(date) - (known.get(date)?.minutes || 0)));   // today's extra run, until it is seen to have run
+    const series = demand.map(d => {
+      const got = known.get(d.date);
+      const done = got && (d.date < date || got.runs >= runsADay) ? got : null;   // the rest of today's runs are still to come
+      const toCome = !done ? plannedOn(d.date) : d.date < date ? 0 : owed;
+      return { date: d.date, etcIn: d.etcIn, rainIn: d.rainIn, highF: d.highF, minutes: (done ? done.minutes : 0) + toCome,
+        ...(done && done.inches !== null ? { appliedIn: done.inches + inchesOf(toCome) } : {}) };
+    });
+    const meters = read.filter(r => r.date > monday).map(r => (r.date === date ? raised(r, inchesOf(owed)) : r));   // it sets where its day ends, with today's extra run still to come
+    const sim = F.soilWaterForward({ tawIn, p, refill, covered: meta.covered, kind: meta.kind, inPerHour: rate, startDr }, series, { meters });
+    return { sim, series, read, meters, refill, kc, rate, tawIn, startLevel: sim.startLevel, bandSource: lead?.bandSource || 'table' };
+  }
+  /** A root zone as it stands on a day: as read that day, or as the evening before left it. short: the inches it is under its refill point. */
+  function levelNow({ sim, read, refill, tawIn, startLevel }, date) {
+    const readToday = read.find(r => r.date === date);
+    const before = sim.daily.findLast(d => d.date < date);
+    const level = readToday ? readToday.pctUsable : before ? before.level : startLevel;
+    return { level, state: F.rootZoneState(level, refill), short: round(Math.max(0, refill - level) / 100 * tawIn, 2) };
+  }
+  /** Which way a zone's water goes from last week to this one, by its minutes at its rate: under 0.05 in is no change, a fifth of what the crop uses in the week or more is a lot. */
+  function changeOf(ran, before, plan, account) {
+    if (!account || !before || !finite(plan.minutesADay)) {
+      return null;
+    }
+    const lastMinutes = before.from === 'ran' ? ran.minutesARun * ran.runs : before.minutesADay * (7 - (before.daysOff || 0));
+    const inches = round((plan.minutesADay * (7 - plan.skipDays.length) - lastMinutes) / 60 * account.rate, 2);
+    const way = Math.abs(inches) < 0.05 ? 'same' : inches > 0 ? 'more' : 'less';
+    return { way, inches, lot: way !== 'same' && Math.abs(inches) >= 0.2 * account.sim.etcIn };
+  }
+  const evening = (r, refill) => ({ date: r.date, etc: r.etcIn, rain: r.rainIn, irrigation: r.appliedIn, minutes: r.minutes, pctFull: r.level, state: r.state, dryLine: refill, drained: r.drainedIn });
+  /** Last week's evenings: what ran and the level where one was read. The weather it had is not kept, so nothing is worked out between them. */
+  const eveningsBefore = (monday, ran, read, refill) => Array.from({ length: 7 }, (_, i) => addDays(monday, i - 7)).map(date => {
+    const done = ran.get(date);
+    const seen = read.find(r => r.date === date);
+    return { date, etc: null, rain: null, irrigation: done ? done.inches : null, minutes: done ? done.minutes : null, pctFull: seen ? seen.pctUsable : null,
+      state: seen ? F.rootZoneState(seen.pctUsable, refill) : null, dryLine: refill, drained: null };
+  });
+  /** A valve's schedule before this week: as it ran, or the figures last approved where no run of it is known. */
+  function scheduleBefore(ctx, line) {
+    const ran = line.lastWeek;
+    if (ran && finite(ran.minutesARun) && ran.runs > 0 && ran.days > 0) {
+      const runsADay = Math.max(1, Math.round(ran.runs / ran.days));
+      return { minutesADay: Math.round(ran.minutesARun * (ran.runs / ran.days)), minutesARun: Math.round(ran.minutesARun), runsADay, from: 'ran' };
+    }
+    const kept = ran ? null : A.approvedBefore(ctx.book, ctx.date, line.zoneId);
+    const daysOff = kept?.skipDays?.length;
+    return kept ? { minutesADay: kept.minutesADay, minutesARun: kept.minutesARun, runsADay: kept.runsADay, from: 'approved', ...(daysOff ? { daysOff } : {}) } : null;
+  }
+  /** Why the autopilot leaves a zone on the schedule it has, or ''. */
+  function holdsFor(ctx, line, week) {
+    if (week && week.mode === 'hand') {
+      return 'This house is set by hand';
+    }
+    if (ctx.leaks.states[line.zoneId]?.held) {
+      return 'A leak is suspected: it runs as before until the Monday after the repair';
+    }
+    if (!line.crops.length) {
+      return 'Nothing is growing on it';
+    }
+    if (line.thisWeek.sizing && finite(line.thisWeek.sizing.minutesADay)) {
+      return line.thisWeek.sizing.minutesADay > A.MAX_MINUTES ? 'It would need more minutes than a day has, so its flow or its area looks wrong' : '';
+    }
+    return hasWaterForecast(ctx.opts.forecast) ? 'Its flow or its last minutes are not known, so none can be worked out' : 'There is no forecast for the week yet';
+  }
+  /** Whether a zone's clock is in place: null with no clock named on it. Without the list of clocks it is taken to be. */
+  function clockIn(ctx, line) {
+    if (!line.controller || line.station == null) {
+      return null;
+    }
+    const clocks = ctx.opts.clocks?.controllers;
+    const same = name => String(name || '').trim().toLowerCase() === String(line.controller).trim().toLowerCase();
+    return !Array.isArray(clocks) || clocks.some(c => same(c.name));
+  }
+  function whyOf({ hold, steer, account }) {
+    const why = [];
+    const say = (kind, text) => why.push({ kind, text });
+    if (hold) {
+      say('held', hold + '.');
+    }
+    if (steer) {
+      const others = steer.sameValve.map(crop => F.MOVE_CROP_LABELS[crop].plural);
+      say('steer', steer.how + (others.length ? ` The ${others.join(' and ')} on this valve get the same.` : ''));
+    }
+    if (account) {
+      say('soil', `The soil starts the week at ${Math.round(account.startLevel)}% of usable water, ${account.read.length ? 'as read' : 'worked out'}.`);
+      say('need', `The crop uses ${account.sim.etcIn.toFixed(2)} in from Monday to Sunday.`);
+      if (account.sim.countedRainIn > 0) {
+        say('rain', `${account.sim.countedRainIn.toFixed(2)} in of rain is counted.`);
+      }
+    }
+    return why;
+  }
+  /** One zone's row: last week as it ran, this week, why, and where the root zone ends Sunday; and why it is left as it is, where it is. */
+  function weekRow(ctx, line, { week, walk, approval, extra }) {
+    const { eng, date, areaFor } = ctx;
+    const monday = mondayOf(date);
+    const areaOf = areaFor(line.gardenId);
+    const kept = approval?.zones[line.zoneId] || null;
+    const before = scheduleBefore(ctx, line);
+    const { sizing: sized } = line.thisWeek;
+    const hold = kept ? '' : holdsFor(ctx, line, week);
+    const inPlace = clockIn(ctx, line);
+    const wanted = kept ? kept.wanted : !hold && sized.capped ? sized.wanted : null;
+    const plan = { minutesADay: null, minutesARun: null, runsADay: null, skipDays: [], ...(kept || (hold ? before : sized)) };
+    const same = before && plan.minutesADay === before.minutesADay && plan.runsADay === before.runsADay;
+    plan.state = kept ? kept.state
+      : inPlace === null ? 'no valve'
+        : !inPlace ? 'draft'
+          : hold ? 'held'
+            : sized.steerWeek ? 'steer'
+              : same ? 'same' : 'change';
+    const ranBefore = ranByDay(ctx, line.zoneId, areaOf, addDays(monday, -7), addDays(monday, -1));
+    const starts = [...ranBefore.values()].map(d => d.starts).filter(list => list.length === plan.runsADay).at(-1) || [];
+    const account = zoneWeek(sizingOf(ctx, line, { walk, kept, planned: approval?.days }), line, { ...plan, extra, areaOf });
+    const steer = plan.state === 'steer' && week?.move.kind === 'move' && week.move.first.lands?.zoneId === line.zoneId ? week.move.first : null;
+    const evenings = account ? account.sim.daily : [];
+    const row = {
+      zoneId: line.zoneId, name: line.name, gardenId: line.gardenId, clock: line.controller || null, station: line.station ?? null,
+      gardens: [...new Set(line.beds.map(id => eng.bedOf(id)?.gardenId).filter(Boolean).concat(line.gardenId))], crops: line.crops,
+      lastWeek: before,
+      thisWeek: { minutesADay: plan.minutesADay, minutesARun: plan.minutesARun, runsADay: plan.runsADay, starts, skipDays: plan.skipDays, state: plan.state },
+      change: changeOf(line.lastWeek, before, plan, account),
+      atMax: finite(wanted) ? { wanted } : null,
+      refill: account ? account.refill : null,
+      now: account ? levelNow(account, date) : null,
+      ends: account ? { level: account.sim.level, state: account.sim.state } : null,
+      why: whyOf({ hold, steer, account }),
+      estimated: !account || account.bandSource !== 'meter',
+      measured: Boolean(account && account.read.some(r => r.meterId === 'meter')),
+      ...(steer ? { alsoReaches: [...steer.sameValve] } : {}),
+      sharesFeedWith: line.feed.sharedWith,
+      startLevel: account ? account.startLevel : null,
+      inches: account ? { drew: account.sim.etcIn, rain: account.sim.countedRainIn, toGoOn: account.sim.appliedIn, lowestPct: account.sim.minLevel } : null,
+      days: account ? [...eveningsBefore(monday, ranBefore, account.read, account.refill), ...evenings.map(d => evening(d, account.refill))] : []
+    };
+    return { row, hold };
+  }
+  /** A garden's valves outside the houses the model steers: a house's lines, with no walk and no move. */
+  function fieldLines(ctx, gardenId) {
+    const { eng, book, date, opts, areaFor, farmDay } = ctx;
+    const seen = asOf(book, date, farmDay);
+    const zones = F.units(eng, gardenId, date, opts.links || {}).zones.filter(z => !z.proposed);
+    const consensuses = consensusesOf(ctx, seen, zones, date, gardenId);
+    return zones.map(z => valveLine(ctx, z, { day: date, seen, areaOf: areaFor(gardenId), consensus: consensuses[z.id] || null }));
+  }
+  /** Everything a week's rows and its one-offs are worked out from, once for the farm. */
+  function farmLines(eng, date, opts) {
+    const farm = farmWeek(eng, date, opts);
+    const ctx = contextOf(eng, date, opts);
+    ctx.leaks = F.leakReport(eng, date);
+    const gardens = eng.plan.gardens.filter(g => g && g.active !== false);
+    const lines = gardens.flatMap(g => farm.valves[g.id] || fieldLines(ctx, g.id));
+    shareFeed(lines);
+    const walks = Object.fromEntries(F.houseIds(eng).map(id => [id, houseBook(eng, ctx.book, id, date, opts.links || {}, ctx.farmDay).walk]));
+    const approval = A.approvalOf(ctx.book, date);
+    const yes = A.oneOffsOf(ctx.book, date).filter(a => a.fate === 'approved');
+    const extraOf = id => Object.fromEntries(yes.filter(a => a.zoneId === id).map(a => [a.on, a.minutes]));
+    return { farm, ctx, gardens, lines, walks, approval, extraOf };
+  }
+  /**
+   * Every zone's week, for one approval: last week as it ran and this week, in minutes a day. opts are weekOpts', with
+   * opts.clocks (the irrigation service's list of clocks) where it is known: a zone whose clock is not on it is a draft.
+   * An approved week keeps its figures and never grows by itself; opts.anew works it out again, to be approved in its place.
+   *   approval  what advicelog.approveWeek keeps when it is approved: the zones with minutes, the forecast they rest on, and each
+   *             house's reading and move. zoneIds are those zones: a held zone keeps its schedule and is not one of them.
+   */
+  function weekWater(eng, date, opts = {}) {
+    const { farm, ctx, gardens, lines, walks, approval, extraOf } = farmLines(eng, date, opts);
+    const standing = opts.anew ? null : approval;
+    const worked = lines.map(line => weekRow(ctx, line, { week: farm.weeks[line.gardenId], walk: walks[line.gardenId], approval: standing, extra: extraOf(line.zoneId) }));
+    const rows = worked.map(x => x.row);
+    const monday = mondayOf(date);
+    const zones = Object.fromEntries(worked.filter(x => !x.hold).map(x => x.row)
+      .map(r => [r.zoneId, { ...r.thisWeek, startLevel: r.startLevel, ...(r.atMax ? { wanted: r.atMax.wanted } : {}) }]));
+    const days = withNewest(approval?.days, opts.forecast?.days).filter(d => d.date >= monday && d.date <= addDays(monday, 6));
+    const houses = Object.fromEntries(Object.entries(farm.weeks).filter(([, week]) => week.mode !== 'guard').map(([id, week]) => [id, {
+      read: week.read ? { walk: K.keyOf(id, week.date), plants: week.read.plants.length, score: week.read.score, balance: week.read.balance, paceScore: week.read.paceScore, pace: week.read.pace } : null,
+      plan: { mode: week.mode, move: week.move, state: week.state }
+    }]));
+    return {
+      week: A.weekOf(date), monday, rows,
+      byHand: gardens.filter(g => eng.plan.beds.some(b => b.gardenId === g.id) && !rows.some(r => r.gardens.includes(g.id))).map(g => ({ gardenId: g.id, name: g.name })),
+      approved: approval ? { at: approval.at, by: approval.by, zoneIds: Object.keys(approval.zones) } : null,
+      zoneIds: Object.keys(zones),
+      approval: { zones, days, houses }
+    };
+  }
+
+  // ── what needs a yes between Mondays (#702) ──
+  /** One zone's one-off, where it would go under its refill point before Monday on the schedule it has. A schedule nobody approved or saw run is not known, and asks nothing. */
+  function oneOffFor(ctx, line, { row, walk, approval, extra, answers }) {
+    const { date } = ctx;
+    const kept = approval?.zones[line.zoneId];
+    const schedule = kept || row.lastWeek;
+    const on = addDays(date, 1);
+    if (!line.crops.length || extra[on] || ctx.leaks.states[line.zoneId]?.held) {
+      return null;
+    }
+    const areaOf = ctx.areaFor(line.gardenId);
+    const sizing = sizingOf(ctx, line, { walk, kept, planned: approval?.days });
+    const account = zoneWeek(sizing, line, { ...schedule, extra, areaOf });
+    if (!account) {
+      return null;
+    }
+    const planned = (approval?.days || []).map(d => ({ ...d, ...(finite(d.et0In) ? { etcIn: d.et0In * (account.kc || 1) } : {}) }));
+    const ask = sizeOneOff({ ...sizing, schedule, skipDays: schedule.skipDays, startLevel: account.startLevel, days: account.series, plannedDays: planned, meters: account.meters }, line.zoneId, date);
+    if (!ask || ask.minutes > A.MAX_MINUTES) {   // more than a day has: the zone's own row says its flow looks wrong
+      return null;
+    }
+    const reason = ask.cause ? ask.cause.slice(0, -(ask.day.length + 1)) : 'dry-zone:' + line.zoneId;
+    if (answers.some(a => a.zoneId === line.zoneId && a.reason === reason && a.fate === 'declined')) {
+      return null;
+    }
+    const withRun = zoneWeek(sizing, line, { ...schedule, extra: { ...extra, [ask.day]: ask.minutes }, areaOf });
+    return { reason, on: ask.day, zone: { zoneId: line.zoneId, name: line.name, gardenId: line.gardenId, minutes: ask.minutes, runs: ask.runs, atMax: ask.capped ? { wanted: ask.wanted } : null,
+      left: { level: account.sim.level, state: account.sim.state }, ends: ask.endsSunday, days: withRun.sim.daily.map(d => evening(d, account.refill)), answer: null, ...(ask.blockedBy ? { blockedBy: ask.blockedBy } : {}) } };
+  }
+  /** Rain that was counted when the week was approved and did not fall, in inches. */
+  function rainShort(reason, planned, days) {
+    const rained = (list, day) => (list || []).find(d => d.date === day)?.rainIn || 0;
+    const day = reason.startsWith('missed-rain:') ? reason.slice('missed-rain:'.length) : null;
+    return day ? round(rained(planned, day) - rained(days, day), 2) : null;
+  }
+  const CLEAR_FINISH = ['move', 'sample', 'soil', 'roots', 'set', 'drain'];   // jobs of a walk that end when they are done; the crops' weekly work and finds the next walk asks after are not among them
+  /** Last week's asks nobody ticked, and those of the week before it, which have moved to To do. */
+  function unfinished({ book, date }) {
+    const monday = mondayOf(date);
+    const answered = A.asksAnswered(book);
+    const asks = K.tasks(book).filter(task => !task.done && !answered.has(task.id) && task.from && CLEAR_FINISH.includes(task.from.key.split(':')[0])).map(task => {
+      const asked = task.from.walk.slice(task.from.walk.lastIndexOf('|') + 1);
+      return { id: task.id, key: task.from.key, text: task.text, note: task.note || '', gardenId: task.gardenId || task.from.walk.slice(0, task.from.walk.lastIndexOf('|')), asked, age: E.dayDiff(E.s2d(date), E.s2d(asked)) };
+    });
+    const within = (from, to) => asks.filter(a => a.asked >= from && a.asked < to).sort((a, b) => a.asked.localeCompare(b.asked) || a.id.localeCompare(b.id));
+    return { carried: within(addDays(monday, -7), monday), toTodo: within(addDays(monday, -14), addDays(monday, -7)) };
+  }
+  /**
+   * What waits for a yes between Mondays, one item for one cause, each zone its own press: { cause, reason, kind, on, short, push,
+   * zones }. kind is rainMissed or crossing (a zone going under its refill point); a zone's days are its week with the run in it.
+   * A yes stays on its row until its day has passed; one left alone does not come back in the week for the same reason. Beside
+   * them last week's asks not done yet (carried), and the older ones that have moved to To do (toTodo).
+   */
+  function needsYou(eng, date, opts = {}) {
+    const { farm, ctx, lines, walks, approval, extraOf } = farmLines(eng, date, opts);
+    const answers = A.oneOffsOf(ctx.book, date);
+    const items = new Map();
+    const put = ({ reason, on, zone }) => {
+      const cause = reason + ':' + on;
+      if (!items.has(cause)) {
+        const rain = reason.startsWith('missed-rain:');
+        items.set(cause, { cause, reason, kind: rain ? 'rainMissed' : 'crossing', on, short: rainShort(reason, approval?.days, withNewest(approval?.days, opts.forecast?.days)), push: true, zones: [] });
+      }
+      items.get(cause).zones.push(zone);
+    };
+    for (const line of lines) {
+      const extra = extraOf(line.zoneId);
+      const row = { lastWeek: scheduleBefore(ctx, line) };
+      const given = answers.filter(a => a.zoneId === line.zoneId && a.fate === 'approved' && a.on >= date);
+      for (const a of given) {
+        put({ reason: a.reason, on: a.on, zone: { zoneId: line.zoneId, name: line.name, gardenId: line.gardenId, minutes: a.minutes, answer: { fate: a.fate, at: a.at } } });
+      }
+      const ask = oneOffFor(ctx, line, { row, walk: walks[line.gardenId], approval, extra, answers });
+      if (ask) {
+        put(ask);
+      }
+    }
+    return { week: A.weekOf(date), items: [...items.values()], ...unfinished(ctx) };
+  }
+
   // ── shared opts for every screen (#1012) ──
   const HOUR_MS = 3600000;
   const FORECAST_MAX_ISSUED_MS = 12 * HOUR_MS;
@@ -2468,7 +2836,7 @@
     return out;
   }
 
-  const api = { climateOutlook, farmWeek, walkAsks, weekOpts, weekForecast, sizeWeek, sizeOneOff, NO_PLACE };
+  const api = { climateOutlook, farmWeek, walkAsks, weekWater, needsYou, weekOpts, weekForecast, sizeWeek, sizeOneOff, NO_PLACE };
   if (node) module.exports = api;
   root.LRFFarmWeek = api;
 })(typeof self !== 'undefined' ? self : globalThis);

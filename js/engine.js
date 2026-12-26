@@ -1625,7 +1625,7 @@
         ownLocked.sort(compareLockedSlot);
         // Unshared off-day slots carry pre-edit row offsets from their old planned-day group. Keep those literal
         // positions only when ownLocked alone partitions [0, maxOwnTo) from row 0 with no overlap or empty gap
-        // (preserving one-step full-tray batch ticks such as #678 round 2); never let newly arriving unlocked items
+        // (preserving one-step full-tray batch ticks); never let newly arriving unlocked items
         // backfill rows below ownLocked, or an already-sown off-day variety moves when a partner joins (#1063).
         let useLiteralOwn = ownLocked.length > 0;
         if (useLiteralOwn) {

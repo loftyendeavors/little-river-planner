@@ -166,8 +166,8 @@
     hint.style.left = `${Math.max(8, Math.min(rect.right - hint.offsetWidth, root.innerWidth - hint.offsetWidth - 8))}px`;
   }
   /**
-   * One figure. `value` is what is in force, `mine` the grower's own (null: a default). `save(n)` writes it; null takes his
-   * away. A figure equal to the one in force is not written. What cannot be read is refused in words and never half taken.
+   * One figure. `value` is what is in force, `mine` the grower's own (null: a default). `save(n)` writes it; null takes the
+   * grower's away. A figure equal to the one in force is not written. What cannot be read is refused in words and never half taken.
    */
   function box(o) {
     const shown = shownAs(o.value, o), own = o.mine != null && o.mine !== false;
@@ -340,7 +340,7 @@
     const q = ui.query.trim().toLowerCase();
     const key = SORT[ui.sort];
     const L = baseList().filter(m => !ui.kind || cropKind(m) === ui.kind);
-    // a crop opened by a link that is not among his, or outside the chosen kind, is listed while it is open
+    // a crop opened by a link that is not on the farm's list, or outside the chosen kind, is listed while it is open
     const keepOpen = ui.cur && ui.cur !== 'farm' && ((!q && !ui.show && !ui.kind) || ui.pinned === ui.cur);
     if (keepOpen && !L.some(m => m.id === ui.cur) && all.get(ui.cur)) {
       L.push(all.get(ui.cur));
@@ -1056,7 +1056,7 @@
     if (p.once) return box({ key: `${at}|${m.id}|${p.env}|held`, source: 'Season', value: null, ph: `to ${day(e.date)}`, whole: true, min: 1, max: 400, cls: '.dt', tip: 'Cleared in one cut, and the bed is held to the season’s end. Type its harvest days to free it sooner.', label: `${full(m)}, harvest days, held to ${day(e.date)}`, save: n => setHarvest(m, p, n) });
     const options = () => {
       const L = endDays(m.year, p.env).map(([date, name]) => ({ md: E.d2s(date).slice(5), date, name })), back = e.fallback ? { md: null, date: e.fallback, name: { farm: 'The farm’s day', frost: 'First frost', cover: 'Frost, under cover', close: 'The garden closes', record: 'The crop’s own day', year: 'Year’s end' }[e.fallbackBy] } : null;
-      // the day in force without one of his is taken by following it, not by writing it down
+      // the day in force, where the grower set none, is taken by following it, not by writing it down
       const rest = L.filter(o => !back || +o.date !== +back.date);
       return (back ? [back, ...rest] : rest).map(o => ({ ...o, on: e.mine ? o.md === e.mine : o.md === null && e.by !== 'year' }));
     };
@@ -1353,7 +1353,7 @@
     dialog.showModal();
     name.select();
   }
-  /** Add a crop: one the planner knows that is not in his list, or a new name. It is in the list, and in no bed. */
+  /** Add a crop: one the planner knows that is not on the farm's list, or a new name. It is in the list, and in no bed. */
   function adder(text) {
     const eng = App.state.engine, mine = new Set(crops().list.map(m => m.id)), norm = root.LRFSeedLib.norm;
     const find = h('input', { type: 'search', id: 'cdAddName', value: text, placeholder: 'Name a crop, or pick one the planner knows', 'aria-label': 'Name of the crop', autocomplete: 'off', oninput: () => fill() }), list = h('div.cd-al', { role: 'list' });

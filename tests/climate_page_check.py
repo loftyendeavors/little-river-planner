@@ -462,7 +462,7 @@ with sync_playwright() as pw:
       for (const [id, text, due] of [['day-a', 'Turn the day heat down', '2027-01-14'], ['warm-a', 'Warm the late nights', '2027-01-08'], ['dry', 'Turn on Dehumidify', '2027-03-17'],
           ['lit-a', 'Does Heat 1 fire up?', '2027-01-08'], ['wide-b', 'Fix the vents before May', '2027-01-14'], ['stray-b', 'Was another heater running?', '2027-03-17']]) b = LRFWalkLog.task(b, { id: 'season-2027-' + id, text, due, date: '2027-01-02', at: '2027-01-02T12:00:00Z' });
       LRFApp.saveWaterFeed(LRFWalkLog.tick(b, 'season-2027-wide-b', '2027-01-12', '2027-01-12T12:00:00Z'), 'Season To do'); }""")
-    ON_TASKS = "() => [...document.querySelectorAll('[data-hook=tasks-season]')].map(r => [r.dataset.line, r.querySelector('[role=checkbox]').getAttribute('aria-checked'), r.querySelector('.tk-when')?.textContent || ''])"
+    ON_TASKS = "() => [...document.querySelectorAll('[data-hook=tasks-house]')].map(r => [r.dataset.line, r.querySelector('[role=checkbox]').getAttribute('aria-checked'), r.querySelector('.tk-when')?.textContent || ''])"
     page2.evaluate("() => { LRFApp.setView('sow'); LRFSowView.showWeek(LRFApp.today()); }")
     page2.clock.run_for(400)
     listed = page2.evaluate(ON_TASKS)

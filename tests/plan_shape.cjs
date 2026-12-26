@@ -452,6 +452,7 @@
     'lrfNext.waterFeed.weeks.*.call.note': 'text',
     'lrfNext.waterFeed.weeks.*.call.at': 'text',
     'lrfNext.waterFeed.weeks.*.intent': 'object rule',
+    'lrfNext.waterFeed.weeks.*.intent.none': 'bool',   // the approval that kept it was taken back
     'lrfNext.waterFeed.weeks.*.intent.mode': 'text',
     'lrfNext.waterFeed.weeks.*.intent.move': 'null|object',
     'lrfNext.waterFeed.weeks.*.intent.move.id': 'text',
@@ -472,6 +473,22 @@
     'lrfNext.waterFeed.weeks.*.intent.state.until': 'null|text',
     'lrfNext.waterFeed.weeks.*.intent.state.lastCheckin': 'null|text',
     'lrfNext.waterFeed.weeks.*.intent.at': 'text',
+    // #702: the whole farm's water for a week, approved in one press ("farm|<week>"): one decision, taken whole, the later stands
+    'lrfNext.waterFeed.weeks.*.approval': 'object rule',
+    'lrfNext.waterFeed.weeks.*.approval.zones': 'null|map',
+    'lrfNext.waterFeed.weeks.*.approval.zones.*': 'object',
+    'lrfNext.waterFeed.weeks.*.approval.zones.*.minutesADay': 'null|number',
+    'lrfNext.waterFeed.weeks.*.approval.zones.*.minutesARun': 'null|number',
+    'lrfNext.waterFeed.weeks.*.approval.zones.*.runsADay': 'null|number',
+    'lrfNext.waterFeed.weeks.*.approval.zones.*.state': 'text',
+    'lrfNext.waterFeed.weeks.*.approval.zones.*.startLevel': 'null|number',
+    'lrfNext.waterFeed.weeks.*.approval.zones.*.starts': 'list',
+    'lrfNext.waterFeed.weeks.*.approval.zones.*.skipDays': 'list',
+    'lrfNext.waterFeed.weeks.*.approval.zones.*.wanted': 'number',
+    'lrfNext.waterFeed.weeks.*.approval.days': 'any',   // the forecast the week was sized on, as it was read
+    'lrfNext.waterFeed.weeks.*.approval.by': 'text',
+    'lrfNext.waterFeed.weeks.*.approval.was': 'any',    // what stood before, for Undo: the approval and each house's move
+    'lrfNext.waterFeed.weeks.*.approval.at': 'text',
     'lrfNext.waterFeed.weeks.*.changes': 'map rule',
     'lrfNext.waterFeed.weeks.*.changes.*': 'object rule',
     'lrfNext.waterFeed.weeks.*.changes.*.proposal': 'object rule',
@@ -1401,6 +1418,10 @@
     'settings.lastOutdoorField': 'text',
     'settings.microV2': 'bool',
     'settings.overheadFt': 'number',
+    'settings.place': 'object whole',             // where the farm is; the heights of its land follow from it (js/land.js)
+    'settings.place.lat': 'number',
+    'settings.place.lon': 'number',
+    'settings.place.name': 'text',
     'settings.prices': 'map',
     'settings.prices.*': 'any',
     'settings.prodBase': 'text',

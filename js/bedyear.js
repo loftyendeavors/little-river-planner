@@ -86,7 +86,7 @@
     // ── open ground: the planner's own openings, the whole bed, where enough of the grower's crops still go in and are picked ──
     let whole = null, crops = null;
     const openOf = new Map(), fitted = new Map();
-    /** The crops tried: his own list; where that is too short to ever reach the number (a farm just started), the library's. */
+    /** The crops tried: the farm's own list; where that is too short to ever reach the number (a farm just started), the library's. */
     function tried() {
       const mine = S.candidates(eng, true), list = mine.length >= AT_LEAST ? mine : S.candidates(eng, false);
       return list.slice().sort((a, b) => a.dtm - b.dtm);   // the quickest first: they fit most often, and the count is reached sooner
