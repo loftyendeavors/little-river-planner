@@ -154,7 +154,8 @@ A list, a tag, a switch, a box to type in, a ring and the charts are drawn but n
   asks for reduced motion. **A picture may move without end where the thing it shows does** (the grower's word, Dec 16, 2026): clouds, rain, snow,
   stars, mist, a fan that is on, a heater that is on. It moves at the thing's own pace, it says nothing that the words beside it do
   not, and it stays in the picture: never a control, a figure, a chart or a notice. One exception, kept as drawn (Dec 23, 2026, #1259): the glow
-  around Scout moves while she speaks, because it shows whose turn it is.
+  around Scout moves while she speaks, because it shows whose turn it is. And one thing nobody sees moves on every page (#1393, `js/awake.js`): a dot of two pixels in the
+  color of the page, so that the screen doesn't doze and the first touch after a rest answers at once. It stops a minute after the last touch and with the page out of sight; a phone and paper have none.
 
 ## Parts, made once
 

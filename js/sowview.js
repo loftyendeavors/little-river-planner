@@ -2187,7 +2187,7 @@
     const here = live(), end = plus(ui.week, 6);
     if (!here && !later()) return [];
     return root.LRFWalkLog.tasks(seasonBook())
-      .filter(t => t.id.startsWith('season-') && t.due && (t.done ? here && t.done === now : t.due <= end && (here || t.due >= ui.week)))
+      .filter(t => t.id.startsWith('season-') && !root.LRFClimateSeason.retired(t.id) && t.due && (t.done ? here && t.done === now : t.due <= end && (here || t.due >= ui.week)))
       .sort((p, q) => p.due.localeCompare(q.due) || p.id.localeCompare(q.id));
   }
   function seasonList(jobs, now) {

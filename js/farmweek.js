@@ -21,9 +21,10 @@
   const F = node ? require('./farmcore.js') : root.LRFCore;
   const C = node ? require('./climate.js') : root.LRFClimate;
   const K = node ? require('./walklog.js') : root.LRFWalkLog;
+  const J = node ? require('./walkjobs.js') : root.LRFWalkJobs;
   const D = node ? require('./dosatrons.js') : root.LRFDosatrons;
   const L = node ? require('./labtests.js') : root.LRFLabTests;
-  if (!E || !W || !Q || !A || !F || !K || !D || !L || !C) throw Error('farmweek needs js/engine.js, waterfeed.js, dosatrons.js, labtests.js, equipment.js, advicelog.js, climate.js, farmcore.js and walklog.js loaded first.');
+  if (!E || !W || !Q || !A || !F || !K || !J || !D || !L || !C) throw Error('farmweek needs js/engine.js, waterfeed.js, dosatrons.js, labtests.js, equipment.js, advicelog.js, climate.js, farmcore.js, walklog.js and walkjobs.js loaded first.');
 
   const finite = Number.isFinite;
   const round = (n, places) => Number(n.toFixed(places));
@@ -47,9 +48,11 @@
     const rowsOf = part => Object.fromEntries(Object.entries(walk[part] || {}).filter(([, row]) => isRow(row)));
     const plants = rowsOf('plants');
     const read = F.plantsRead(Object.values(plants), F.units(eng, walk.gardenId, walk.date, links).climate.occupants);
-    return { ...walk, plants, soil: rowsOf('soil'), drain: K.drainOf(walk), turgor: rowsOf('turgor'), problems: rowsOf('problems'), jobs: rowsOf('jobs'), read };
+    return { ...walk, plants, soil: rowsOf('soil'), drain: K.drainOf(walk), turgor: rowsOf('turgor'), problems: rowsOf('problems'), jobs: rowsOf('jobs'), answers: rowsOf('answers'), set: rowsOf('set'), picks: rowsOf('picks'), read };
   }
-  /** The walks of one week read as one: the later reading of a plant, a zone, a bag drain, a problem or a job stands. Its day is the last one plants were read on; each squeeze keeps its own. */
+  /** His word for a crop as the move's own key; a crop the move does not steer keeps its word. */
+  const cropKey = word => F.normalizeMoveCrop(word) || word;
+  /** The walks of one week read as one: the later reading of a plant, a zone, a bag drain, a problem, a job, a crop's fruit set or a pick stands. Its day is the last one plants were read on; each squeeze keeps its own. */
   function joined(walks) {
     if (!walks.length) return null;
     const part = name => Object.assign({}, ...walks.map(w => w[name]));
@@ -62,37 +65,68 @@
         if (F.TURGOR.includes(row.answer)) turgor[crop] = { ...row, date: walk.date };
       }
     }
-    return { gardenId, date, read: read.length > 0, plants: part('plants'), soil, drain: part('drain'), turgor, problems: part('problems'), jobs: part('jobs') };
+    const set = Object.assign({}, ...walks.map(w => Object.fromEntries(Object.entries(w.set).map(([id, row]) => [cropKey(row.crop || id), row]))));
+    return { gardenId, date, read: read.length > 0, plants: part('plants'), soil, drain: part('drain'), turgor, problems: part('problems'), jobs: part('jobs'), set, picks: part('picks') };
   }
-  /** A walk in weekPlan's shape, each plant and problem with its crop and variety: the plan's own where the reading does not say. */
-  function checkin(eng, walk) {
-    const named = row => {
-      let out = row;
-      if (!out.varietyId && out.plantingId) {
-        const planting = eng.planting(out.plantingId);
-        if (planting && planting.varietyId) out = { ...out, varietyId: planting.varietyId };
-      }
-      const bedIds = Array.isArray(out.beds) ? [...new Set(out.beds)] : [];
-      if (bedIds.length && walk && walk.date && (!out.crop || (!out.varietyId && !out.plantingId))) {
-        const occ = F.occupants(eng, bedIds, walk.date);
-        if (occ.length) {
-          const add = {};
-          if (!out.crop && occ.every(o => o.crop || o.cropId)) {
-            const crops = [...new Set(occ.map(o => o.crop || o.cropId))];
-            if (crops.length === 1) add.crop = crops[0];
-          }
-          if (!out.varietyId && !out.plantingId && occ.every(o => o.varietyId)) {
-            const varieties = [...new Set(occ.map(o => o.varietyId))];
-            if (varieties.length === 1) add.varietyId = varieties[0];
-          }
-          if (Object.keys(add).length) out = { ...out, ...add };
+  /** A reading with its crop and variety: the plan's own, of the day it was taken, where the reading does not say. */
+  function named(eng, row, date) {
+    let out = row;
+    if (!out.varietyId && out.plantingId) {
+      const planting = eng.planting(out.plantingId);
+      if (planting && planting.varietyId) out = { ...out, varietyId: planting.varietyId };
+    }
+    const bedIds = Array.isArray(out.beds) ? [...new Set(out.beds)] : [];
+    if (bedIds.length && date && (!out.crop || (!out.varietyId && !out.plantingId))) {
+      const occ = F.occupants(eng, bedIds, date);
+      if (occ.length) {
+        const add = {};
+        if (!out.crop && occ.every(o => o.crop || o.cropId)) {
+          const crops = [...new Set(occ.map(o => o.crop || o.cropId))];
+          if (crops.length === 1) add.crop = crops[0];
         }
+        if (!out.varietyId && !out.plantingId && occ.every(o => o.varietyId)) {
+          const varieties = [...new Set(occ.map(o => o.varietyId))];
+          if (varieties.length === 1) add.varietyId = varieties[0];
+        }
+        if (Object.keys(add).length) out = { ...out, ...add };
       }
-      return out;
-    };
-    const c = K.checkinOf(walk);
-    return { ...c, entries: c.entries.map(named), problems: c.problems.map(named) };
+    }
+    return out;
   }
+  /** A walk in weekPlan's shape, with his picks and each crop's fruit set answer beside it. */
+  function checkin(eng, walk) {
+    const c = K.checkinOf(walk);
+    const set = Object.entries(walk.set || {}).flatMap(([id, row]) => (isRow(row) ? [[cropKey(row.crop || id), row.answer]] : []));
+    return { ...c, entries: c.entries.map(row => named(eng, row, walk.date)), problems: c.problems.map(row => named(eng, row, walk.date)),
+      ...(set.length ? { fruitSet: Object.fromEntries(set) } : {}), picks: K.picksOf(walk) };
+  }
+  /** What is wrong in the house as of the last of these walks, one week's: the week's own finds, and those of the weeks before that
+   *  are still open (K.openFinds), less every one last answered Gone. End rot, split fruit and the others K.NOT_ASKED_AGAIN lists
+   *  are not asked about again, so an earlier one counts only in a week he answered it better, same or worse. A code counts once:
+   *  an earlier find of one already counted is marked again, and gives its crop alone (farmcore.problemSignals). */
+  function standingFinds(eng, book, walks) {
+    const { gardenId, date } = walks.at(-1);
+    const monday = mondayOf(date);
+    const last = new Map();
+    for (const row of walks.flatMap(w => Object.values(w.answers))) last.set(row.walk + '|' + row.find, row);
+    const answerOn = (walk, id, row) => (last.get(walk + '|' + id) || last.get(walk + '|' + row.id) || {}).answer;
+    const own = Object.assign({}, ...walks.map(w => Object.fromEntries(Object.entries(w.problems).filter(([id, row]) => answerOn(K.keyOf(gardenId, w.date), id, row) !== 'gone')
+      .map(([id, row]) => [id, named(eng, row, w.date)]))));
+    const earlier = K.openFinds(book, gardenId, addDays(date, 1)).filter(f => f.date < monday);
+    for (const { walk, find, answer } of last.values()) {
+      const from = book.walks[walk];
+      const row = from && from.gardenId === gardenId && from.date < monday && from.problems && from.problems[find];
+      if (isRow(row) && K.ANSWERS.includes(answer) && answer !== 'gone' && !earlier.some(f => f.walk === walk && f.find === find)) earlier.push({ walk, find, date: from.date, row });
+    }
+    const finds = Object.values(own);
+    for (const f of earlier.sort((a, b) => b.date.localeCompare(a.date))) {
+      const row = named(eng, f.row, f.date);
+      finds.push(finds.some(x => x.code === row.code) ? { ...row, again: true } : row);
+    }
+    return finds;
+  }
+  /** A week's walks up to one of them, as weekPlan reads them: that walk's readings, or all of them joined, and every find still standing by then. */
+  const checkinWith = (eng, book, walk, walks) => ({ ...checkin(eng, walk), problems: standingFinds(eng, book, walks), standing: true });
   const weekOfWalk = walk => A.weekOf(walk.date);
   const answersOf = walk => Object.values((walk && walk.jobs) || {});
 
@@ -462,11 +496,11 @@
     }
     return null;
   }
-  /** Fresh soil moisture meters from book.soil and book.soilDays, driest per valve and per crop (#1012). Raw unmarked Ecowitt % is never read as % usable water. */
-  function soilMetersOf(eng, seen, gardenId, day, zones, here, farmDay) {
+  /** Each fresh soil moisture meter of the house from book.soil and book.soilDays, its latest reading (#1012). Raw unmarked Ecowitt % is never read as % usable water. */
+  function meterReadings(eng, seen, gardenId, day, here, farmDay) {
     const placements = Q.activePlacements(seen);
     if (!placements.length) {
-      return { map: undefined, known: false };
+      return [];
     }
     const voids = seen.voids || {};
     const freshFrom = addDays(day, -1);
@@ -633,9 +667,11 @@
       }
       takeLatest(parseReading({ value: parsed.value }, p, obsMs, rDay));
     }
-    if (!byPlacement.size) {
-      return { map: undefined, known: false };
-    }
+    return [...byPlacement.values()];
+  }
+  /** Those meters, the driest per valve and per crop. */
+  function soilMetersOf(eng, seen, gardenId, day, zones, here, farmDay) {
+    const meters = meterReadings(eng, seen, gardenId, day, here, farmDay);
     const chosen = {};
     const scores = {};
     const takeDriest = (targetKey, m) => {
@@ -656,7 +692,7 @@
       }
     };
     const houseZoneIds = new Set(zones.map(z => z.id));
-    for (const m of byPlacement.values()) {
+    for (const m of meters) {
       const bedId = m.placement.bedId;
       const directZone = Q.zoneOfPlacement(m.placement, seen);
       if (directZone && houseZoneIds.has(directZone.id)) {
@@ -943,7 +979,7 @@
     const here = units.climate.occupants;
     const zones = units.zones.filter(z => !z.proposed);
     const areaOf = areaFor(gardenId);
-    const walkCheckin = kept.walk ? checkin(eng, kept.walk) : undefined;
+    const walkCheckin = kept.walk ? checkinWith(eng, book, kept.walk, kept.sameWeek) : undefined;
     const consensuses = {};
     for (const z of zones) {
       if ((z.bedIds || []).length <= 1) {
@@ -1012,10 +1048,17 @@
     const steeredZones = zones.filter(z => z.occupants.some(o => o.crop));
     const hasPastWater = steeredZones.length > 0 && steeredZones.every(z => Boolean(soil[z.id] && soil[z.id].days && soil[z.id].days.length));
     const daysIn = crop => Math.max(...here.filter(o => o.crop === crop).map(o => o.ageDays), -1);
-    const lastWalk = kept.past.length ? joined(kept.past.filter(w => weekOfWalk(w) === weekOfWalk(kept.past.at(-1)))) : null;
-    const workDone = kept.past.flatMap(w => answersOf(w).filter(j => j.reply === 'done' && w.date >= addDays(day, -daysIn(j.crop))).map(j => j.id + ':' + j.crop));
+    // a job ticked on To do counts as one answered on the walk; one ticked after the week's day changes the next week, as a lab test does
+    const ticked = J.jobReplies(book, gardenId).filter(j => j.date <= day).map(j => ({ ...j, crop: F.profileKeyOfMoveCrop(j.crop) || j.crop }));
+    const workDone = kept.past.flatMap(w => answersOf(w).filter(j => j.reply === 'done').map(j => ({ ...j, date: w.date }))).concat(ticked)
+      .filter(j => j.date >= addDays(day, -daysIn(j.crop))).map(j => j.id + ':' + j.crop);
+    // each job's last word since the Monday of the last week walked: his answer on a walk or a tick on To do, the tick where both are of one day
+    const lastWeek = kept.past.filter(w => weekOfWalk(w) === weekOfWalk(kept.past.at(-1)));
+    const said = lastWeek.flatMap(w => answersOf(w).map(j => ({ job: j, date: w.date }))).concat(ticked.filter(j => lastWeek.length && j.date >= mondayOf(lastWeek[0].date)).map(j => ({ job: j, date: j.date })));
+    const lastWord = new Map(said.sort((a, b) => a.date.localeCompare(b.date)).map(({ job }) => [job.id + ':' + (F.profileKeyOfMoveCrop(job.crop) || job.crop), job]));
+    const lastAnswers = [...lastWord.values()];
     const week = F.weekPlan({ engine: eng, gardenId, date: day, links, checkin: walkCheckin, checkins: kept.past.map(w => checkin(eng, w)),
-      state, pastMoves, sameWeek: kept.sameWeek.map(w => checkin(eng, w)), asOf: date, forecast: opts.forecast, houseAir: houseAirInfo.air, soil, soilMeter: meterInfo.map, ...(soilMetersByDay ? { soilMetersByDay } : {}), waterEC: waterEC === null ? undefined : waterEC, labOverdue: lab.checkDue && !since.length, labSince: saltsSince ? saltsSince.date : null, lastAnswers: answersOf(lastWalk), workDone,
+      state, pastMoves, sameWeek: kept.sameWeek.map((w, i) => checkinWith(eng, book, w, kept.sameWeek.slice(0, i + 1))), asOf: date, forecast: opts.forecast, houseAir: houseAirInfo.air, soil, soilMeter: meterInfo.map, ...(soilMetersByDay ? { soilMetersByDay } : {}), waterEC: waterEC === null ? undefined : waterEC, labOverdue: lab.checkDue && !since.length, labSince: saltsSince ? saltsSince.date : null, lastAnswers, workDone,
       evidence: { sme, tissue: leafInfo.tissue, ...(leafInfo.tissues.length ? { tissues: leafInfo.tissues } : {}), ...(leafInfo.saps.length ? { saps: leafInfo.saps } : {}), ranges: tissueRanges, probe: probe ? probe.ec : undefined, calibration } });
     const missing = { walk: !walked, forecast: !opts.forecast, lab: !lab.reports.some(r => finite(r.solubleSalts)), probe: !probe, 'probe-check': probe && !calibration, valves: !zones.length, 'held-now': !finite(current.night) || !finite(current.day), 'house-air': !houseAirInfo.known, 'soil-meter': !meterInfo.known, 'past-water': !hasPastWater, 'leaf-test': !leafInfo.any, 'water-ec': waterEC === null };
     return { week, season: kept.season, current, valves: linesFor(week, current), notKnown: Object.keys(missing).filter(k => missing[k]).concat(NO_PLACE) };
@@ -1040,15 +1083,10 @@
     return out;
   }
 
-  /**
-   * Every house's week on a farm day ("2027-05-13"), from the plan alone. What it gives is also what farmcore.sectionSignals takes.
-   * opts.forecast: { sun, highF, dewRisk } for the week, from the forecast Houses keeps (never fetched here); opts.links: each
-   * house's controller and growing method, as farmcore.units reads them. The plan has a place for neither yet.
-   */
-  function farmWeek(eng, date, opts = {}) {
+  /** What every house's week is worked out from, on a farm day. */
+  function contextOf(eng, date, opts) {
     A.weekOf(date);   // refuses a day that does not read as one
     const book = F.waterFeedOf(eng);
-    const until = list => list.filter(x => x && String(x.date) <= date);
     const areaFor = id => W.bedBasis(eng, eng.plan.gardens.find(g => g.id === id)).areaOf;
     const timeZone = Q.farmTimeZone(eng.plan);
     /** The farm's day of a time; null for one that does not read, so that one bad record does not stop every house. */
@@ -1057,7 +1095,18 @@
         return Q.farmDayOf(stamp, timeZone);
       } catch { return null; }
     };
-    const ctx = { eng, book, date, opts, areaFor, runs: W.groups(book, 'run', { untimed: true }), timeZone, farmDay };
+    return { eng, book, date, opts, areaFor, runs: W.groups(book, 'run', { untimed: true }), timeZone, farmDay };
+  }
+
+  /**
+   * Every house's week on a farm day ("2027-05-13"), from the plan alone. What it gives is also what farmcore.sectionSignals takes.
+   * opts.forecast: { sun, highF, dewRisk } for the week, from the forecast Houses keeps (never fetched here); opts.links: each
+   * house's controller and growing method, as farmcore.units reads them. The plan has a place for neither yet.
+   */
+  function farmWeek(eng, date, opts = {}) {
+    const ctx = contextOf(eng, date, opts);
+    const { book } = ctx;
+    const until = list => list.filter(x => x && String(x.date) <= date);
     const out = { date, weeks: {}, walks: until(K.walks(book)).map(w => checkin(eng, w)), current: {}, links: opts.links || {}, stepHistory: until(K.stepHistory(book)), season: {}, valves: {}, notKnown: {} };
     for (const id of F.houseIds(eng)) {
       const house = houseWeek(ctx, id);
@@ -1067,6 +1116,73 @@
     }
     shareFeed(Object.values(out.valves).flat());
     return out;
+  }
+
+  // ── what the walk still has to ask (#1178) ──
+  const ODD_BANDS = 2;   // START: how many water bands a meter stands from the others before he is asked to squeeze the soil there
+  /** Whether last week's move worked, asked where it can be told: a fast way kept in last week's record, its crop read then and
+   *  now, and a hand way only once its job is ticked. proposed is the drawing's own rule: worked, partly or didnt from the two readings. */
+  function askWorked(ctx, gardenId, kept, checkins) {
+    const { eng, book, date, opts } = ctx;
+    const lastMonday = addDays(mondayOf(date), -7);
+    const move = A.movesOf(kept.season).find(m => m.week === A.weekOf(lastMonday));
+    const way = move && F.moveWay(move.id);
+    if (!way || way.slow) return null;
+    if (way.lever === 'hand') {
+      const done = K.tasks(book).some(task => {
+        if (!task.from || !(task.done >= lastMonday && task.done <= date)) return false;
+        const [kind, id, crop] = task.from.key.split(':');
+        const at = task.from.walk.lastIndexOf('|');
+        return kind === 'move' && id === move.id && (!crop || F.normalizeMoveCrop(crop) === move.crop)
+          && task.from.walk.slice(0, at) === gardenId && task.from.walk.slice(at + 1) < mondayOf(date);
+      });
+      if (!done) return null;
+    }
+    const read = F.moveReadings(eng, gardenId, move, checkins, { links: opts.links });
+    if (!read) return null;
+    const now = Math.sign(read.now) === Math.sign(read.was) ? Math.abs(read.now) : 0;
+    return { id: move.id, crop: move.crop, ...read, proposed: !now ? 'worked' : now < Math.abs(read.was) ? 'partly' : 'didnt' };
+  }
+  /** Whether to ask if flowers are setting: the week would be More fruit without that answer, and the house reached the crop's day ceiling in the last 7 days. Dropping flowers already found rule More fruit out. */
+  function askSet(ctx, gardenId, kept) {
+    if (!kept.walk) return false;
+    const { book, date, opts } = ctx;
+    const walks = { ...book.walks };
+    for (const w of kept.sameWeek) {
+      const key = K.keyOf(gardenId, w.date);
+      const { worked } = w.picks;
+      walks[key] = { ...walks[key], set: {}, picks: worked ? { worked } : {} };
+    }
+    const { week } = houseWeek({ ...ctx, book: { ...book, walks } }, gardenId);
+    if (!week || week.move.kind !== 'move' || week.move.first.id !== 'more') return false;
+    const { air } = houseAirOf(opts, gardenId, date, null);
+    const ceiling = F.dayCeilingOf(week.move.lead.crop);
+    return !!air && finite(air.highF) && finite(ceiling) && air.highF >= ceiling;
+  }
+  /** The one spot to squeeze: a meter ODD_BANDS or more from the middle band of the others on its crop in this house, two others at
+   *  least. A silent or stepped-out meter is neither asked about nor counted. pctFull and dryLine are the meter's, others the middle of theirs. */
+  function askSoil(ctx, gardenId) {
+    const { eng, book, date, opts, farmDay } = ctx;
+    const here = F.units(eng, gardenId, date, opts.links || {}).climate.occupants;
+    const meters = meterReadings(eng, asOf(book, date, farmDay), gardenId, date, here, farmDay).filter(m => finite(m.pctFull) && finite(m.dryLine))
+      .flatMap(m => [...new Set(here.filter(o => o.bedId === m.placement.bedId).map(o => F.moveCropOf(eng, o)).filter(Boolean))]
+        .map(crop => ({ crop, id: m.placement.id, bedId: m.placement.bedId, spot: m.placement.spot || null, pctFull: m.pctFull, dryLine: m.dryLine, band: F.WATER_BANDS.indexOf(F.waterBand(m.pctFull, m.dryLine)) })));
+    const odd = meters.map(m => {
+      const others = meters.filter(o => o.crop === m.crop && o.id !== m.id);
+      return { m, others, off: others.length >= 2 ? Math.abs(m.band - median(others.map(o => o.band))) : 0 };
+    }).filter(x => x.off >= ODD_BANDS && x.m.spot)
+      .sort((x, y) => y.off - x.off || x.m.id.localeCompare(y.m.id))[0];
+    if (!odd) return null;
+    const { bedId, spot, crop, pctFull, dryLine } = odd.m;
+    return { bedId, spot, crop, pctFull, dryLine, others: round(median(odd.others.map(o => o.pctFull)), 1) };
+  }
+  /** The questions this walk still owes, for the screen only to show: { worked: { id, crop, was, now, proposed } or null, set: true
+   *  or false, soil: { bedId, spot, crop, pctFull, dryLine, others } or null }. opts as farmWeek's. */
+  function walkAsks(eng, gardenId, date, opts = {}) {
+    const ctx = contextOf(eng, date, opts);
+    const kept = houseBook(eng, ctx.book, gardenId, date, opts.links || {}, ctx.farmDay);
+    const checkins = kept.walk ? kept.past.map(w => checkin(eng, w)).concat(checkinWith(eng, ctx.book, kept.walk, kept.sameWeek)) : [];
+    return { worked: kept.walk ? askWorked(ctx, gardenId, kept, checkins) : null, set: askSet(ctx, gardenId, kept), soil: askSoil(ctx, gardenId) };
   }
 
   // Read-only preview. Recompute age and neighbours on each forecast day.
@@ -2359,7 +2475,7 @@
     return out;
   }
 
-  const api = { climateOutlook, farmWeek, weekOpts, weekForecast, sizeWeek, sizeOneOff, NO_PLACE };
+  const api = { climateOutlook, farmWeek, walkAsks, weekOpts, weekForecast, sizeWeek, sizeOneOff, NO_PLACE };
   if (node) module.exports = api;
   root.LRFFarmWeek = api;
 })(typeof self !== 'undefined' ? self : globalThis);
