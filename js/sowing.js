@@ -88,8 +88,18 @@
   /**
    * The tray a planting is sown in: its own choice, else its crop's, else the crop's saved cell count matched to a template.
    * A tower sowing with no tray named for it goes into `sheet`, the rockwool sheet, when one is given.
+   * One already sown stands in the tray saved with it (`sown`), whatever its crop's tray was changed to since (#1359).
    */
-  function resolve({ crop = {}, planting = {}, nursery = {}, tower = false, sheet = null } = {}) {
+  function resolve(options = {}) {
+    const now = chosen(options), { sown, nursery = {} } = options;
+    if (!sown || now.source === 'planting' || now.medium !== sown.medium) return now;
+    const like = t => t.rows === sown.rows && t.columns === sown.cols && t.cells === sown.cells, known = everyTray(nursery).filter(t => !t.invalid).map(normalizeTray).filter(like);
+    const named = known.find(t => String(sown.group).includes(JSON.stringify(t.id)));   // two trays can have the same rows and not the same size
+    if (like(now.tray) && (!named || named.id === now.tray.id)) return now;
+    const tray = named || known[0] || { id: 'sown-' + sown.cells, name: sown.cells + '-cell tray', cells: sown.cells, rows: sown.rows, columns: sown.cols, widthIn: 10, lengthIn: 20, active: true };
+    return { ...now, tray: clone(tray), source: 'sown', requestedId: tray.id, warnings: [], synthetic: false };
+  }
+  function chosen({ crop = {}, planting = {}, nursery = {}, tower = false, sheet = null }) {
     const warnings = [], candidates = everyTray(nursery), selected = text(planting.trayId) || text(crop.trayId);
     const source = text(planting.trayId) ? 'planting' : text(crop.trayId) ? 'crop' : 'legacy';
     if (selected) {
@@ -135,7 +145,7 @@
     if (options.rack === true || options.boughtIn === true || planting.established === true || crop.micro || (bulbMat && !tower) || (crop.method !== 'TP' && !tower)) return null;
     const plants = nonnegative(options.plants);
     if (plants == null) return { error: 'Planting quantity must be a finite, nonnegative number.', warnings: [] };
-    const resolved = resolve({ crop, planting, nursery, tower, sheet: options.sheet }), tray = resolved.tray, warnings = resolved.warnings.slice();
+    const resolved = resolve({ crop, planting, nursery, tower, sheet: options.sheet, sown: options.sown }), tray = resolved.tray, warnings = resolved.warnings.slice();
     const germValue = positive(crop.germ) || positive(settings.germ) || 85, germination = Math.min(100, Math.max(0.1, germValue)) / 100;
     // N1: a crop's own spare (crop.spare) beats the farm's; a cell of several seeds said to be one station (crop.station) sows no
     // cells over for germination. Neither is there unless the grower typed it on Crop data.
