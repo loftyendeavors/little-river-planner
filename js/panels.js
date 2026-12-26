@@ -1173,7 +1173,7 @@
   let looseRows = [], looseBox = null, looseWhole = false, looseNote = null;
   const isPhone = () => document.body.classList.contains('phone');
   // Rows whose fix lives on a desktop-only page: on a phone, pressing one says so in one line rather than bouncing back to Tasks.
-  const LOOSE_DESKTOP = { ground: 'the Map', wait: 'the Map', lots: 'Seeds', starts: 'Seeds', differ: 'Crop data', look: 'Crop data', yields: 'Crop data', guide: 'Crop data' };
+  const LOOSE_DESKTOP = { lots: 'Seeds', starts: 'Seeds', differ: 'Crop data', look: 'Crop data', yields: 'Crop data', guide: 'Crop data' };
   function looseDesktop(r) {
     if (r.desktop === true) return 'a computer';
     if (typeof r.desktop === 'string' && r.desktop) return r.desktop;
@@ -1395,6 +1395,7 @@
       return;
     }
     closeLoose();
+    root.LRFPhoneBar.close();   // the Map may already be the page under More
     r.open();
   }
   function fillLoose() {

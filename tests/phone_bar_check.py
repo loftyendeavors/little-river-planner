@@ -50,27 +50,27 @@ with sync_playwright() as p:
         page.evaluate(ORDERS)
         full = frame()
         check(at + "a phone opens on Today, and the bar has a place for what the farm has, with what waits counted",
-              first["on"] == ["Today"] and first["places"][:2] == ["Today", "Houses"] and len(first["places"]) == 3 and waits.isdigit() and full["places"] == ["Today", "Houses", "Harvest 3", f"More {waits}"], [first, full])
-        seen = {"today": full, "houses": press("houses")}
+              first["on"] == ["Today"] and first["places"][:3] == ["Today", "Map", "Houses"] and len(first["places"]) == 4 and waits.isdigit() and full["places"] == ["Today", "Map", "Houses", "Harvest 3", f"More {waits}"], [first, full])
+        seen = {"today": full, "map": press("map"), "houses": press("houses")}
         page.click('.np-bar [data-view-btn="water"]'); seen["water"] = frame()
         seen["harvest"] = press("harvest"); seen["more"] = press("more")
         check(at + "each place opens its page in one press, and Houses has Climate and Water beside each other",
-              [seen[k]["view"] for k in ("houses", "water", "harvest")] == ["climate", "water", "orders"] and [seen[k]["on"] for k in ("houses", "water", "harvest", "more")] == [["Houses"], ["Houses"], ["Harvest"], ["More"]]
+              [seen[k]["view"] for k in ("map", "houses", "water", "harvest")] == ["map", "climate", "water", "orders"] and [seen[k]["on"] for k in ("map", "houses", "water", "harvest", "more")] == [["Map"], ["Houses"], ["Houses"], ["Harvest"], ["More"]]
               and seen["houses"]["pages"] == seen["water"]["pages"] == ["Climate", "Water"] and seen["today"]["pages"] == seen["harvest"]["pages"] == [] and seen["more"]["more"], seen)
         back = press("harvest")
-        check(at + "from More the page he left is one press away, as he left it", back["view"] == "orders" and not back["more"] and back["on"] == ["Harvest"], back)
+        check(at + "from More the page before it is one press away, as it was", back["view"] == "orders" and not back["more"] and back["on"] == ["Harvest"], back)
         check(at + "what is pressed is at least 48 by 48, and nothing runs off the side", all(not s["small"] and not s["off"] and not s["side"] for s in seen.values()), {k: [s["small"], s["off"], s["side"]] for k, s in seen.items()})
 
         # trouble with saving stands in sight on every page and is pressed there; while all is well nothing is said
         page.evaluate("() => { window.tried = 0; LRFApp.retrySave = () => { window.tried++; }; }")
         for words, state in (("Browser full · not saved · click to retry", "error"), ("Saved here · cloud waiting", "saved"), ("Not saving · stored plan unreadable", "error")):
             page.evaluate(SAY, [words, state])
-            told = {place: press(place)["said"] for place in ("today", "houses", "harvest", "more")}
+            told = {place: press(place)["said"] for place in ("today", "map", "houses", "harvest", "more")}
             check(at + f"“{words}” can be read whole on every page", all(t == words for t in told.values()), told)
         page.click("#saveState")
         check(at + "and is pressed there", page.evaluate("window.tried") == 1)
         page.evaluate(SAY, ["Saved · cloud 5:12 PM", "saved"])
-        quiet = {place: press(place)["said"] for place in ("today", "houses", "harvest", "more")}
+        quiet = {place: press(place)["said"] for place in ("today", "map", "houses", "harvest", "more")}
         check(at + "saved, it says nothing there, and More has the line and the way to the Save menu", not any(quiet.values()) and page.locator("#moreSave small").inner_text() == "Saved · cloud 5:12 PM", quiet)
         page.click("#moreSave")
         menu = page.evaluate("(r => [r.left >= 0, r.right <= innerWidth, r.top >= 0, r.bottom <= innerHeight, r.height > 200])(document.getElementById('dataMenu').getBoundingClientRect())")
@@ -86,7 +86,7 @@ with sync_playwright() as p:
         check(at + "the full planner has the save's words and its menu in its own bar, and Phone comes back", whole == {"bar": 0, "words": True, "menu": True} and home["on"] == ["Today"] and home["said"] == "Save failed · click to retry", [whole, home])
         page.evaluate("() => { LRFApp.sync = () => null; LRFApp.emit('sync'); LRFApp.setFeature('climate', false); LRFApp.setFeature('water', false); }")
         bare = frame()
-        check(at + "with houses, water and orders off the bar closes up", bare["places"] == ["Today", f"More {waits}"], bare["places"])
+        check(at + "with houses, water and orders off the bar closes up", bare["places"] == ["Today", "Map", f"More {waits}"], bare["places"])
         page.context.close()
     browser.close()
 check("no error was written", not errors, errors[:5])

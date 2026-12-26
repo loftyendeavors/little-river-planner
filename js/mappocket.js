@@ -90,7 +90,7 @@
   function laidOut(g, W, H, { rows, parts }) {
     const iw = W - 2 * PAD, ih = H - 2 * PAD, out = (kind, tall, boxes, more) => ({ kind, w: W, h: Math.round(tall + 2 * PAD), boxes, level: kind !== 'standing', ...more });
     if (g.kind === 'towers') {
-      const lines = Math.max(...g.beds.map(b => b.line)) + 1, count = Array.from({ length: lines }, () => 0), most = Math.max(...count.map((_, i) => g.beds.filter(b => b.line === i).length)), p = clamp(ih / most, 34, 44);
+      const lines = Math.max(...g.beds.map(b => b.line)) + 1, count = Array.from({ length: lines }, () => 0), most = Math.max(...count.map((_, i) => g.beds.filter(b => b.line === i).length)), p = clamp(ih / most, 49, 52);
       return out('towers', most * p - 5, g.beds.map(b => [b.id, [PAD + b.line * (iw / lines), PAD + count[b.line]++ * p, p - 5, p - 5]]), { pitch: p, column: iw / lines });
     }
     if (g.kind === 'crates') {
@@ -99,7 +99,7 @@
     }
     const beds = g.beds, level = beds[0].level, longest = Math.max(...beds.map(b => b.long)), across = Lay.ranks(beds.map(b => b.q[0]), level ? 8 : 3), n = across.count, wide = (iw - GAP * (n - 1)) / n;
     if (level) {
-      const columns = Array.from({ length: n }, (_, c) => beds.filter(b => across(b.q[0]) === c).sort((a, b) => a.q[1] - b.q[1])), p = clamp((ih + GAP) / Math.max(...columns.map(l => l.length)), 46, n > 1 ? 62 : 68);
+      const columns = Array.from({ length: n }, (_, c) => beds.filter(b => across(b.q[0]) === c).sort((a, b) => a.q[1] - b.q[1])), p = clamp((ih + GAP) / Math.max(...columns.map(l => l.length)), 50, n > 1 ? 62 : 68);
       return out('level', Math.max(...columns.map(l => l.length)) * p - GAP, columns.flatMap((list, c) => list.map((b, i) => [b.id, [PAD + c * (wide + GAP), PAD + i * p, Math.max(p - GAP, wide * b.long / (n > 1 ? Math.max(...list.map(x => x.long)) : longest)), p - GAP]])));
     }
     if (wide < 60) {
@@ -172,10 +172,11 @@
       return el;
     }
     // several crops end to end: the bed's date stands once, beside its number, and each has its own name and photo
-    if (many) el.append(h('i.np-number', [b.number, word].filter(Boolean).join('\u2002')));
+    const headed = [b.number, word].filter(Boolean).join('\u2002'), fits = Draw.width(headed, 13, 600) <= q[2] - 6;   // in a narrow bed the date goes under the name nearest its head
+    if (many) el.append(h('i.np-number', fits ? headed : b.number));
     else if (number) el.append(number);
-    const high = list.map((s, i) => len * (s.f1 - s.f0) - (i === list.length - 1 ? 22 : 0)), size = Math.min(q[2] - 8, 92, many ? Math.max(20, Math.min(...high) - (small ? 34 : 40)) : high[0] * 0.5);
-    list.forEach((s, i) => el.append(h('span.np-part', { style: { bottom: `${round3(len * s.f0)}px`, height: `${round3(high[i])}px` } }, h('span.np-words-of', h('b', b.called && !b.parts.some(p => p.name !== p.crop) ? b.called : names(s.parts)), many ? null : said), photo(photosOf(s.parts), size))));
+    const high = list.map((s, i) => len * (s.f1 - s.f0) - (i === list.length - 1 ? 22 : 0)), size = Math.min(q[2] - 8, 92, many ? Math.max(20, Math.min(...high) - (small ? 34 : 40) - (fits ? 0 : 16)) : high[0] * 0.5);
+    list.forEach((s, i) => el.append(h('span.np-part', { style: { bottom: `${round3(len * s.f0)}px`, height: `${round3(high[i])}px` } }, h('span.np-words-of', h('b', b.called && !b.parts.some(p => p.name !== p.crop) ? b.called : names(s.parts)), many && (fits || i < list.length - 1) ? null : said), photo(photosOf(s.parts), size))));
     return el;
   }
   /** Towers of one planting that stand side by side are one button, with their words beside them. */
