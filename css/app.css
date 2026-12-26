@@ -2389,7 +2389,6 @@ body.phone .find-foot { display: none; }
 .btn.quiet { border-color: transparent; background: none; color: var(--ink-2); }
 .btn.quiet:not(:disabled):hover { border-color: transparent; background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); }
 .btn.small, .inspector .btn, table .btn, .tk-list .tk-soft, .tk-pop .tk-soft { min-height: var(--control-in); }
-/* the Timeline's tools are the page's: 32, as the Forecast's are (L3), and they keep to two lines at 1280 */
 .btn.small { padding: 0 var(--space-8); }
 
 /* A link goes somewhere and is underlined: one look, wherever it stands (L3). It shows a view, a panel, a list or a card and
