@@ -405,7 +405,7 @@
   function draw(host) {
     const m = Desk().page(), was = host.querySelector('#tkRows'), at = was ? was.scrollTop : 0;
     UI.clear(host);
-    UI.add(host, h('div.np.np-today', { 'data-phone': phone(), 'data-week': !m.day }, m.day ? dayEl(m) : [headOf(m), stripOf(m)]));
+    UI.add(host, h('div.np.np-today', { 'data-phone': phone(), 'data-week': !m.day }, m.day ? dayEl(m) : [headOf(m), stripOf(m), phone() ? h('div.np-under', harvestKey()) : null]));
     const rows = host.querySelector('#tkRows');
     if (rows && !m.fresh) rows.scrollTop = at;
   }

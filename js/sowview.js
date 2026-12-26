@@ -1777,10 +1777,11 @@
     if (t.due < now) ui.shown[t.half + ':late'] = true;
     if (onNursery() && t.half !== 'nursery') { App.setView('sow'); }
     if (!rowOf(t.key)) show(day, T.monday(day));
+    if (!rowOf(t.key) && t.due < now) ui.work = 'late';   // more late jobs than the day shows of itself
     ui.open = t.key;
     render();
     const row = rowOf(t.key);
-    if (row) { row.scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' }); row.querySelector('.tk-words, .np-do-open').focus({ preventScroll: true }); }
+    if (row) { row.scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' }); row.querySelector('.tk-words, .np-do-open')?.focus({ preventScroll: true }); }
   }
   /**
    * Whose first harvest a record moves (App.previewWork's firsts), in a few words: from and to where they are one pair, else how
