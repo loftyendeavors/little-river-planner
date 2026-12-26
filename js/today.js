@@ -420,6 +420,7 @@
   }
   /** The jobs of the week after the one shown, which are a press away on a smaller screen. */
   function nextCard(m) {
+    if (!m.live && !m.later) return null;   // a week gone by has only what was done in it
     const a = plus(m.week, 7), rows = m.jobs.filter(t => isOpen(t) && t.due >= a && t.due <= plus(a, 6)).sort((p, q) => p.due.localeCompare(q.due));
     return rows.length ? h('section.np-card.np-weekon', { 'aria-label': 'Next', dataset: { hook: 'tasks-next-week' } }, h('header', h('h3', 'Next'), h('small', datesOf(a))), h('div', rows.map(t => rowEl(t, m, true)))) : null;
   }
@@ -448,6 +449,11 @@
   function everyCard(m, high) {
     const farm = Farm.list(m.now, high), day = [['houses', Cards.houses()], ['night', Cards.night()], ['picking', Cards.picking(m)], ['water', waterCard(m)], ['soon', soonCard(m, high ? high < 460 : innerHeight < 1000)]].filter(x => x[1]);
     return [...day.map(([id, el]) => ({ id, el, name: NAMES[id], icon: ICONS[id], title: el.matches('.np-card') ? el.querySelector('h3').textContent : 'Tanks to fill and meters to mark' })), ...farm];
+  }
+  /** The cards to arrange: the benches among them also while they are empty, because the day may have them to fill a column. */
+  function toArrange(m) {
+    const all = everyCard(m), el = all.some(c => c.id === 'benches') ? null : benchCard(m);
+    return el ? [...all, { id: 'benches', el, name: NAMES.benches, icon: ICONS.benches, title: 'On the benches' }] : all;
   }
   /** What stands on Rest of the farm: every card that is not on the day. */
   function restOf(m, high) {
@@ -481,7 +487,7 @@
     UI.clear(host);
     if (large()) m.farm = false;
     if (!m.live || !m.day || phone()) Arrange.stop();
-    UI.add(host, h('div.np.np-today', { 'data-phone': phone(), 'data-week': !m.day }, Arrange.on() ? Arrange.page(everyCard(m)) : m.farm && !phone() ? [headOf(m), Farm.page(high => restOf(m, high))] : m.day ? dayEl(m) : [headOf(m), stripOf(m), phone() ? h('div.np-under', harvestKey()) : null]));
+    UI.add(host, h('div.np.np-today', { 'data-phone': phone(), 'data-week': !m.day }, Arrange.on() ? Arrange.page(toArrange(m)) : m.farm && !phone() ? [headOf(m), Farm.page(high => restOf(m, high))] : m.day ? dayEl(m) : [headOf(m), stripOf(m), phone() ? h('div.np-under', harvestKey()) : null]));
     const rows = host.querySelector('#tkRows');
     if (rows && !m.fresh) rows.scrollTop = at;
   }

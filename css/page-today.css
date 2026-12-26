@@ -26,6 +26,8 @@
 .np-day-col > * { flex: none; }
 .np-day-col > :last-child { flex: 1 1 auto; min-height: 0; overflow: auto; }
 .np-day-col > .np-guest { flex: 0 1 auto; min-height: 0; overflow: auto; }
+.np-farm-col:has(> :nth-child(2)) { overflow: auto; }   /* two cards that are taller than the page scroll together, so the second is never squeezed */
+.np-farm-col > :last-child:not(:first-child) { flex: 1 0 auto; }
 .np-guest .mc-todo-body { grid-template-columns: minmax(0, 1fr); }
 /* Scout's offer */
 .np-offer { display: flex; align-items: center; gap: var(--np-space-8); min-height: 64px; padding: var(--np-space-8) var(--np-space-8) var(--np-space-8) var(--np-space-16); }
