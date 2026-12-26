@@ -146,6 +146,7 @@ Before a new date is applied, the window says which harvests and yields would ch
 A planting's harvest is what it is counted by (plants, feet of bed or trays), times the crop's yield, times the share that can be sold, spread over its picking days. Revenue is that harvest at the crop's own price.
 
 - Click a figure to see the plantings it comes from.
+- The hill over the weeks is the season's revenue: vegetables in front, microgreens and flowers behind, with the fullest week marked.
 - **Weeks with none** lists crops with a break in their harvest.
 - **Asked** sets what restaurants have asked for beside what is left to sell, week by week, and says where you fall short.
 - **Picked** sets what was picked beside what the plan expected, and says what to do about a crop that is well off.

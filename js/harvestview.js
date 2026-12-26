@@ -945,6 +945,7 @@
   // ── the page ──
   /** What the page says beyond what stands on it, for "?": the week's kinds in harvest, trays and stems, the harvest season, the peak week, the year's edges. */
   let figNotes = [];
+  const HILL = 116;   // px, over the weeks
   const GROSS = 'Gross: marketable yield × sold share × each crop’s price, before costs';
   /** What the head shows: the season's revenue and each kind's, each week's in kinds, and what of the plan the forecast can say nothing for. */
   function figures(m, cols) {
@@ -1159,18 +1160,24 @@
     const months = cols.map(c => c.start.getMonth());
     return { months, first: months.map((n, k) => !k || n !== months[k - 1]), odd: months.map(n => n % 2 === 1) };
   }
-  /** Over the weeks: a bar a week, its parts on each other from the first up, then the month and the day. The best week of each month says its figure and the best of all says it in bold. */
-  function weekHeads(m, cols, parts, says) {
-    const i = todayIndex(m), { months, first, odd } = monthsOf(cols), total = cols.map((c, k) => parts.reduce((n, x) => n + x.cols[k], 0)), top = Math.max(1, ...total);
+  const inThousands = n => (Math.floor(n / 100 + 1e-9) / 10).toFixed(1);
+  const wideOf = cols => (fit ? (innerWidth - 400) / cols.length : 44);   // px a column, near enough to choose what is written in it
+  const stacked = (cols, parts) => cols.map((c, k) => parts.reduce((n, x) => n + x.cols[k], 0));
+  /**
+   * Over the weeks: a bar a week, its parts on each other from the first up, then the month and the day. The best week of each month says its figure and the best of all says it in bold.
+   * With `hill` that stands there in place of the bars, over all the weeks, and each month says what `month(c)` gives beside its name.
+   */
+  function weekHeads(m, cols, parts, says, { hill = null, month = null } = {}) {
+    const i = todayIndex(m), { months, first, odd } = monthsOf(cols), total = stacked(cols, parts), top = Math.max(1, ...total);
     const bestOf = k => total[k] >= 1 && months.every((n, j) => n !== months[k] || total[j] < total[k] || (total[j] === total[k] && j >= k));
     const bar = k => h('span.np-fc-bar', { 'aria-hidden': 'true', dataset: { hook: 'fc-bar', worth: String(total[k]) } },
       bestOf(k) ? h('small', { 'data-peak': total[k] === top }, tight(money(total[k]), total[k])) : null,
       [...parts].reverse().map(x => (x.cols[k] / top * 72 >= 0.5 ? h('i', { dataset: { kind: x.g }, style: { height: `${(x.cols[k] / top * 72).toFixed(1)}px` } }) : null)));
-    const wide = fit ? (innerWidth - 400) / cols.length : 44, whole = k => months.filter(n => n === months[k]).length * wide >= 84;   // a month's name in full where its own columns hold the longest of them
+    const wide = wideOf(cols), roomOf = k => months.filter(n => n === months[k]).length * wide, whole = k => roomOf(k) >= 84;   // a month's name in full where its own columns hold the longest of them
     return cols.map((c, k) => {
       const now = c.i0 <= i && c.i1 >= i;
       return h('th', { scope: 'col', 'data-first': first[k], 'data-odd': odd[k], 'data-now': now, 'data-weekend': !!c.weekend, dataset: { col: c.key }, title: `Go to ${colTitle(c)}: ${says(c, total[k], k)}`, onclick: () => App.setDate(c.start) },
-        bar(k), grain === 'month' ? null : h('b', first[k] ? (whole(k) ? LONG : UI.MONTHS)[months[k]] : ''), h('button', { type: 'button', 'aria-label': `Go to ${colTitle(c)}`, 'aria-current': now ? 'date' : null }, h('span', c.label)));
+        hill ? (k ? null : hill) : bar(k), grain === 'month' ? null : h('b', first[k] ? (whole(k) ? LONG : UI.MONTHS)[months[k]] : '', first[k] && month && wide >= 33 && roomOf(k) >= 128 ? h('small', month(c)) : null), h('button', { type: 'button', 'aria-label': `Go to ${colTitle(c)}`, 'aria-current': now ? 'date' : null }, h('span', c.label)));
     });
   }
   /**
@@ -1185,6 +1192,13 @@
         'data-in': !!text && !before, 'data-out': !!text && !after, 'data-first': first[k], dataset, title, onclick: press }, text);
     });
   }
+  /** The season's revenue as hills, a kind on a kind: vegetables in front, what microgreens and then flowers add behind them, and the fullest week marked. */
+  function revenueHill(cols, kinds, season) {
+    const total = stacked(cols, kinds), top = Math.max(...total), rough = top / 2.4, ten = 10 ** Math.floor(Math.log10(Math.max(1, rough))), step = [5, 2, 1].find(n => n * ten <= rough) * ten || 1, TONE = { micro: 'micro', flower: 'flower' };
+    const sheets = kinds.map((x, n) => ({ tone: TONE[x.g] || 'veg', points: stacked(cols, kinds.slice(0, n + 1)).map((v, k) => [k + 0.5, v]) })).reverse(), best = total.indexOf(top);
+    return h('div.np-fc-hill', { dataset: { hook: 'fc-hill' } }, P.land({ label: `${money(season)} projected, the fullest week ${day(cols[best].start)}`, from: 0, to: cols.length, tall: HILL, sheets,
+      scale: [1, 2, 3].map(n => n * step).filter(v => v <= top).map(v => [v, `$${tight(money(v), v)}`]), pins: [{ x: best + 0.5, figure: `$${tight(money(top), top)}`, look: 'strong' }] }));
+  }
   const sheet = (name, more, cols, head, body, foot, lead = 2) => h('div.np-fc-scroll', { id: 'hvScroll', tabindex: 0, role: 'region', 'aria-label': name, dataset: { hook: 'fc-scroll' } },
     h('table.np-fc-table', { id: 'hvTable', style: { '--np-fc-weeks': cols.length }, ...more },
       h('colgroup', Array.from({ length: lead }, () => h('col')), monthsOf(cols).odd.map(x => h('col', { 'data-odd': x }))), h('thead', head), h('tbody', body), foot ? h('tfoot', foot) : null));
@@ -1196,14 +1210,19 @@
     // the table is drawn afresh at a click: a keyboard keeps its place on the button
     const sortBtn = h('button.np-fc-sort', { type: 'button', id: 'hvSort', dataset: { hook: 'fc-sort', order }, title: `${ORDER_SAYS[order]}. Click for ${ORDER_SAYS[next].toLowerCase()}`, 'aria-label': `Season: ${ORDER_SAYS[order]}. Click for ${ORDER_SAYS[next].toLowerCase()}`,
       onclick: () => { order = next; render(); } }, order === 'name' ? 'A to Z' : 'Season', order === 'low' ? P.icon('up') : null);
-    const crops = c => F.cropCount(rows.filter(r => F.sum(r.days, c.i0, c.i1) > 1e-9));
+    const crops = c => F.cropCount(rows.filter(r => F.sum(r.days, c.i0, c.i1) > 1e-9)), worth = (from, to) => rows.reduce((n, r) => n + F.sum(r.value, from, to), 0), hilly = fig.byKind.length > 0 && cols.length > 1;   // one column has no way from one height to the next
+    const monthWorth = c => { const a = new Date(c.start.getFullYear(), c.start.getMonth(), 1), n = worth(Math.max(0, m.index(a)), Math.min(m.days - 1, m.index(new Date(a.getFullYear(), a.getMonth() + 1, 0)))); return n >= 1000 ? `$${inThousands(n)}k` : cash(n); };
     const head = h('tr',
       h('th.np-fc-name', { scope: 'col', 'aria-label': 'Crop' }, h('div.np-fc-lead', { id: 'hvFigs', dataset: { hook: 'fc-figs', use: fig.marked ? m.use : '' } },
-        h('p', { title: GROSS, dataset: { hook: 'fc-fig', fig: 'season' } }, h('b', money(fig.season)), ` projected revenue${fig.worthSays ? ' · ' + fig.worthSays : ''}`),
+        h('p', { title: GROSS, dataset: { hook: 'fc-fig', fig: 'season' } }, h('b', { dataset: { hook: 'fc-season-total' } }, money(fig.season)), ` projected revenue${fig.worthSays ? ' · ' + fig.worthSays : ''}`),
         fig.byKind.map(k => h('p', { dataset: { hook: 'fc-fig', fig: 'kind', kind: k.g } }, h('i', { dataset: { kind: k.g } }), h('span', k.name + ' '), h('b', money(k.worth)))),
         h('div.np-fc-doubts', doubts(m)))),
       h('th.np-fc-total', { scope: 'col', 'aria-sort': order === 'high' ? 'descending' : order === 'low' ? 'ascending' : 'none' }, sortBtn),
-      weekHeads(m, cols, fig.byKind, (c, n) => `${money(n)}, ${num(crops(c))} crop${crops(c) === 1 ? '' : 's'}`));
+      weekHeads(m, cols, fig.byKind, (c, n) => `${money(n)}, ${num(crops(c))} crop${crops(c) === 1 ? '' : 's'}`, hilly ? { hill: revenueHill(cols, fig.byKind, fig.season), month: monthWorth } : {}));
+    // each column's revenue, under the hill: in amounts and in dollars alike it is in dollars. A narrow column holds it in thousands, and the narrowest only says it at a touch
+    const each = cols.map(c => worth(c.i0, c.i1)), most = Math.max(1, ...each), wide = wideOf(cols), thousands = wide < 28;
+    const weeks = h('tr.np-fc-worth', { dataset: { hook: 'fc-week-totals' } }, h('td.np-fc-name'), h('td.np-fc-total', { title: GROSS }, wide < 22 ? '' : `A ${grain}, $${thousands ? '1,000s' : ''}`),
+      cols.map((c, k) => { const n = each[k], v = cash(n); return h('td.np-fc-c', { 'data-odd': odd[k], 'data-peak': n === most, title: v ? `${colTitle(c)}: ${v}` : null }, !v || wide < 22 ? '' : thousands ? inThousands(n) : tight(v, n)); }));
     const body = [], none = gapsNow().rows, shown = m.use === 'personal' ? new Map() : none;
     /** A line: a figure a column, in its own unit or in dollars. The figure in full is in its title. A figure like the one before it is kept for a reader and for the pointer, and not written again till the next month. */
     const lineOf = (cls, label, sum, values, { row = null, best, unit = null, part, group: g, gaps } = {}) => {
@@ -1259,11 +1278,7 @@
       Object.assign(tr.dataset, { hook: 'fc-kind-total', group: g });
       body.push(tr);
     }
-    // each week's revenue, and the season's: in amounts and in dollars alike, the foot is in dollars
-    const worth = c => rows.reduce((n, r) => n + F.sum(r.value, c.i0, c.i1), 0);
-    const foot = h('tr', { dataset: { hook: 'fc-week-totals' } }, h('td.np-fc-name', { title: GROSS, dataset: { hook: 'fc-revenue-label' } }, model().personal > 0 ? 'Revenue, commercial only' : 'Revenue'),
-      sumCell(h('b', money(rows.reduce((n, r) => n + r.worth, 0))), { dataset: { hook: 'fc-season-total' } }), cols.map((c, k) => { const n = worth(c), v = cash(n); return h('td.np-fc-c', { 'data-odd': odd[k], title: v ? `${colTitle(c)}: ${v}` : null }, say(v, n)); }));
-    return sheet('What each crop gives', { 'data-fit': fit, dataset: { hook: 'fc-table', measure, fit: fit ? 'season' : '', grain } }, cols, head, body, foot);
+    return sheet('What each crop gives', { 'data-fit': fit, 'data-hill': hilly, dataset: { hook: 'fc-table', measure, fit: fit ? 'season' : '', grain } }, cols, [head, weeks], body, null);
   }
   // ── Asked: what is left to sell once restaurants have what they asked for ──
   /** A crop as Asked shows it: what is left in each week, what is asked and still open in dollars, and its short weeks. */

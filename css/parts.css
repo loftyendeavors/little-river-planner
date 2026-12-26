@@ -807,6 +807,26 @@ div.np-fc-show:not(.np-pop) :is(input[type="search"], .np-key) { background: #ff
 .np-fc-table i[data-kind="still"] { background: var(--np-g1); }
 .np-fc-table i[data-kind="under"] { background: var(--np-hot-soft); }
 @media (hover: hover) { .np-fc-table thead th[data-col]:hover .np-fc-bar i { filter: brightness(0.9); } }
+/* the hill lies over the month's stripes, from the first week to the last, and a press goes through it to the week under it */
+.np-fc-hill { position: absolute; top: 0; left: 0; z-index: 1; width: calc(var(--np-fc-weeks) * 100%); pointer-events: none; }
+.np-fc-table[data-hill] .np-fc-lead i { background: linear-gradient(135deg, var(--np-hill-3), var(--np-foot-3)); }
+.np-fc-table[data-hill] .np-fc-lead i[data-kind="micro"] { background: linear-gradient(135deg, var(--np-hill-micro), var(--np-foot-micro)); }
+.np-fc-table[data-hill] .np-fc-lead i[data-kind="flower"] { background: linear-gradient(135deg, var(--np-hill-flower), var(--np-foot-flower)); }
+.np-fc-hill .np-land { display: block; text-align: left; }
+.np-fc-hill .np-land-view { border-radius: 0; --np-air: transparent; --np-far: transparent; }
+.np-fc-hill .np-land stop:is([data-stop="air"], [data-stop="far"]) { stop-opacity: 0; }
+.np-fc-hill .np-land-scale { position: absolute; z-index: 1; left: var(--np-space-8); height: 100%; }
+.np-fc-table[data-hill] thead th { top: -116px; height: 164px; }
+.np-fc-table[data-hill] thead th:has(.np-fc-hill) { z-index: 5; }
+.np-fc-table[data-hill] thead .np-fc-total { z-index: 6; }
+.np-fc-table[data-hill] thead .np-fc-name { z-index: 7; }
+.np-fc-table thead th > b small { margin-left: var(--np-space-8); font-size: var(--np-type-13); font-weight: 400; color: var(--np-mut); }
+.np-fc-table .np-fc-worth td { position: sticky; top: 48px; z-index: 3; height: 24px; background-color: #fff; line-height: 24px; }
+.np-fc-table .np-fc-worth td[data-odd] { background-color: var(--np-fc-odd); }
+.np-fc-table .np-fc-worth .np-fc-c { color: var(--np-ink); }
+.np-fc-table .np-fc-worth :is(.np-fc-name, .np-fc-total) { color: var(--np-mut); font-size: var(--np-type-13); }
+.np-fc-table .np-fc-worth .np-fc-total { padding-right: var(--np-space-32); text-align: right; }
+.np-fc-worth [data-peak] { font-weight: 600; }
 .np-fc-table thead th[data-first] { z-index: 4; }   /* a month's name runs over the weeks after its first */
 .np-fc-table thead .np-fc-total { z-index: 5; cursor: default; }
 .np-fc-table thead .np-fc-name { z-index: 6; cursor: default; }
