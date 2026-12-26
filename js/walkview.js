@@ -119,6 +119,14 @@
       words: ['Firm', 'Flagged', 'Limp'],
       say: ['Held out at 1 pm.', 'Limp at 1 pm, firm again by 7 pm.', 'Limp at 1 pm, not back by 7 pm.']
     },
+    soil: {
+      ask: (bedName, spotName) => `Squeeze the soil by the ${spotName ? 'meter in ' + bedName + ', ' + spotName : bedName + ' meter'}`,
+      word: 'Dry or wet?',
+      line: (reads, others) => `Its meter reads ${reads}%, the others near ${others}%.`,
+      codes: ['dry', 'moist', 'wet'],
+      words: ['Dry', 'Moist', 'Wet'],
+      say: ['Falls apart.', 'Holds a ball.', 'Water runs out.']
+    },
     new: { ask: 'Press where you see it', word: 'Anything new?', more: 'Anything else?', line: 'Pests, spots, a leak, a dry spot.', outside: 'A leak, a dry spot, a puddle.' },
     done: { ask: 'What got done last week?', word: 'Press what’s done', line: 'The rest come back this week.', all: 'All done', allLine: 'Nothing comes back.' },
     also: { ask: house => 'This week in ' + house, line: 'Next Monday asks what got done.', again: 'Asked again next Monday' },
@@ -1005,8 +1013,9 @@
       const open = !finds.length ? 'No problems open.' : finds.length === 1
         ? `${F.PROBLEMS[finds[0].code]?.label || 'A problem'}${where ? ' in ' + where : ''} is still open.` : `${finds.length} problems still open.`;
       const rise = stop.leaks.length === 1 && stop.leaks[0].signs?.find(sign => sign.kind === 'rise');
+      const soil = pages.find(p => p.name === 'soil');
       const also = [stop.leaks.length > 0 && (rise ? 'a leak check in ' + bed(rise.bedId).toLowerCase() : 'leaks'), stop.turgor.length > 0 && has('mid') && 'midday',
-        isStemDue(book(), id, day) && 'stems'].filter(Boolean);
+        soil && 'soil in ' + low(bed(soil.arg)), isStemDue(book(), id, day) && 'stems'].filter(Boolean);
       return { lines: [open, also.length ? `Also today: ${also.length > 1 ? also.slice(0, -1).join(', ') + ' and ' : ''}${also.at(-1)}.` : ''].filter(Boolean) };
     }
 

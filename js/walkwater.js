@@ -1,5 +1,6 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* Farm walk · water pages: any leaks, where a leak is, what kind, and how the plants held up at midday. */
+/* Farm walk · water pages: any leaks, where a leak is, what kind, how the plants held up at midday, and the soil by a meter that
+ * disagrees with the others. */
 (function (root) {
   'use strict';
   const Walk = root.LRFWalkView;
@@ -8,9 +9,11 @@
   const F = root.LRFCore;
   const K = root.LRFWalkLog;
   const J = root.LRFWalkJobs;
+  const Q = root.LRFEquipment;
+  const FW = root.LRFFarmWeek;
   const Thumbs = root.LRFThumbs;
   const P = root.LRFParts;
-  if (!Walk || !App || !UI || !P || !F || !K || !J) return;
+  if (!Walk || !App || !UI || !P || !F || !K || !J || !Q || !FW) return;
 
   const { h } = UI;
   const { ASK, SPOT_ORDER, CROPS, pictureSrc, stamp, cap, low, bed, bedRow, spotOf, paintStrip, glider, leakReason, middayReason } = Walk.kit;
@@ -364,8 +367,77 @@
     });
   }
 
+  /**
+   * The one meter to check in this house. Its answer sets it aside, and then the farm week stops asking about it, so the question is read once
+   * a walk. A walk opened again later finds its answer in the record, without the two figures.
+   */
+  function soilAsk(ctx) {
+    const { session, house, engine, day } = ctx;
+    if (session.soilAsk === undefined) session.soilAsk = FW.walkAsks(engine, house.id, day, FW.weekOpts(engine, day)).soil;
+    const kept = Object.values(ctx.walk?.soil || {}).find(row => row.bedId && row.spot);
+    const live = session.soilAsk;
+    return kept && !(live && live.bedId === kept.bedId && live.spot === kept.spot) ? { bedId: kept.bedId, spot: kept.spot } : live;
+  }
+
+  function soilShow(ctx) {
+    const ask = soilAsk(ctx);
+    return ask ? [ask.bedId] : [];
+  }
+
+  function soilPage(ctx) {
+    const ask = soilAsk(ctx);
+    if (!ask) return ctx.next();
+    const { codes, words, say } = ASK.soil;
+    const at = { bedId: ask.bedId, spot: ask.spot };
+    const kept = () => ctx.walk?.soil?.['bed:' + at.bedId + '|' + at.spot]?.feel || null;
+    const metersOf = eq => Q.activePlacements(eq).filter(p => p.gardenId === ctx.house.id && p.bedId === at.bedId && p.endAt == null);
+    let picked = codes.includes(kept()) ? kept() : null;
+
+    const reel = h('div.np-walk-reel.np-walk-soil', codes.map((code, i) =>
+      h('img', { src: pictureSrc('pictures/walk-soil-' + code + '.webp'), alt: words[i] + ' soil in a hand. ' + say[i] })));
+    const turn = place => {
+      reel.style.transform = `translateX(${-100 * place}%)`;
+    };
+    const bar = P.scale(ASK.soil.word, codes.map((code, i) => [code, words[i]]), { chosen: picked, tint: 'soil', choose: code => {
+      picked = code;
+      show();
+    }, slide: place => {
+      reel.setAttribute('data-held', '');
+      turn(place);
+    } });
+    // A bed with meters in two places needs the place as well.
+    const alone = new Set(metersOf(ctx.book).map(p => p.spot)).size < 2;
+    const page = ctx.page({ see: reel, bar, ask: ASK.soil.ask(low(bed(at.bedId)), alone ? '' : low(spotOf(at.spot))) });
+    function show() {
+      const i = codes.indexOf(picked);
+      bar.set(picked);
+      reel.removeAttribute('data-held');
+      turn(Math.max(0, i));
+      page.say(i < 0 ? { word: ASK.soil.word, line: ask.others == null ? '' : ASK.soil.line(Math.round(ask.pctFull), Math.round(ask.others)) } : { word: words[i], line: say[i] });
+      ctx.key(picked ? 'Next' : 'Press a word above', !picked);
+    }
+    show();
+
+    ctx.onNext(() => {
+      if (!picked) return;
+      const before = kept();
+      if (before === picked) return ctx.next();
+      ctx.save(() => {
+        let next = ctx.book;
+        const now = stamp();
+        // A meter set aside by today's first answer is judged again when dry becomes damp, or damp dry.
+        if (before && (before === 'dry') !== (picked === 'dry')) {
+          for (const p of metersOf(next)) if (p.spot === at.spot && p.steppedOut?.since === ctx.day) next = Q.reseatProbe(next, p.id, { now }).book;
+        }
+        const meter = ask.others == null ? undefined : { pctFull: ask.pctFull, dryLine: ask.dryLine };
+        return K.soil(next, ctx.house.id, ctx.day, { ...at, feel: picked, meter, at: now });
+      }, 'Soil check saved', () => ctx.next());
+    });
+  }
+
   Walk.register('leaks', { stage: 1, show: leakShow, render: leaksPage });
   Walk.register('lwhere', { stage: 1, render: leakWherePage });
   Walk.register('lkind', { stage: 1, render: leakKindPage });
   Walk.register('mid', { stage: 1, show: midShow, render: midPage });
+  Walk.register('soil', { stage: 1, show: soilShow, render: soilPage });
 })(window);

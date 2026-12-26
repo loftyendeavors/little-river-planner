@@ -96,7 +96,7 @@
 
   /**
    * One question's answers in one bar, the chosen word under a white pill. words: [[value, word], …]. choose(value) on a press or when a drag
-   * lets go; slide(place), 0 to the last, while the finger is still down. tint: 'growth', 'heat', 'leak' or none. Nothing chosen: no pill.
+   * lets go; slide(place), 0 to the last, while the finger is still down. tint: 'growth', 'heat', 'leak', 'soil' or none. Nothing chosen: no pill.
    * many: each word is on or off by itself. The element's own set(value) moves the pill, and set(list) marks the words where there are many.
    */
   function scale(name, words, { chosen = null, choose, slide, tint, many } = {}) {

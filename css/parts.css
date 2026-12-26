@@ -555,6 +555,7 @@ button.np-kind { display: flex; align-items: center; gap: var(--np-space-12); wi
 .np-scale[data-tint="growth"] { background: linear-gradient(90deg, var(--np-amb-soft), var(--np-g1) 50%, var(--np-g2) 115%); }
 .np-scale[data-tint="heat"] { background: linear-gradient(90deg, var(--np-g1), var(--np-amb-soft) 50%, color-mix(in srgb, var(--np-hot) 34%, #fff) 115%); }
 .np-scale[data-tint="leak"] { background: linear-gradient(90deg, var(--np-g1) 30%, var(--np-hot-soft) 70%); }
+.np-scale[data-tint="soil"] { background: linear-gradient(90deg, color-mix(in srgb, var(--np-fruit-7) 40%, #fff), color-mix(in srgb, var(--np-fruit-7) 72%, #fff) 50%, color-mix(in srgb, var(--np-blu) 46%, #fff) 94%); }
 .np-scale > i { position: absolute; left: 0; top: var(--np-space-4); bottom: var(--np-space-4); border-radius: var(--np-corner-8); background: #fff; transition: transform var(--speed-move) var(--ease), width var(--speed-move) var(--ease); }
 .np-scale > i[hidden] { display: none; }
 .np-scale[data-held] > i { transition: none; }
@@ -663,6 +664,11 @@ button.np-kind { display: flex; align-items: center; gap: var(--np-space-12); wi
 .np-walk-dots svg { display: block; width: 100%; margin-bottom: var(--np-space-8); }
 .np-walk-dots circle { fill: var(--np-g2); transition: fill var(--speed-press) var(--ease); }
 .np-walk-dots circle[data-on] { fill: var(--np-hot-ink); }
+
+/* the soil squeezed in a hand: the arm comes in from the top edge, over one plain ground */
+.np-walk-see:has(> .np-walk-soil) { background: var(--np-tray); }
+.np-walk-soil img { max-height: 1200px; object-fit: contain; object-position: 50% 0; }
+.np-walk-reel[data-held] { transition: none; }
 
 /* the wheel of stems */
 .np-wheel { position: absolute; inset: 0; overflow: hidden; outline-offset: -4px; cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
@@ -807,6 +813,8 @@ button.np-kind { display: flex; align-items: center; gap: var(--np-space-12); wi
   .phone .np-walk-page:not([data-slim]) .np-walk-jobs > .np-walk-line { min-height: 64px; }
   .phone .np-walk-page:not([data-slim]) .np-walk-thumb { width: 48px; height: 48px; }
 }
+.phone .np-walk-soil img { height: min(137vw, calc(100% - var(--np-say, 320px) + 64px)); object-fit: cover; }
+
 /* the wheel on a phone: the size stands over the plants, so its words are the wheel's own */
 .phone .np-walk-page[data-wheel] { --np-under: var(--np-sage); }
 .phone .np-walk-page[data-wheel] h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

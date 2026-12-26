@@ -1281,6 +1281,45 @@ try:
               and st_free['reading'] and st_free['reading']['meter']['band'] == 'Too dry'
               and not errors, [second_crop_page, st_free, errors])
         walk_press('Close')
+        # #1181: a squeeze of soil by the one meter far from the others. Its answer sets that meter aside, and the walk still goes on.
+        def soil_walk(levels):
+            page.evaluate("""levels => {
+                LRFClimateView.walkDays = () => null;
+                const gardenId = 'g-house-a', probePlacements = {}, soil = {};
+                levels.forEach((pctUsable, i) => {
+                    const p = { id: 'm' + i, gardenId, bedId: 'house-a-' + (i + 1), spot: 'middle', gateway: 'Barn', channel: 'soil_ch' + (i + 1), startAt: '2027-05-01T06:00:00Z' };
+                    probePlacements[p.id] = p;
+                    soil[p.id] = { ...p, at: '2027-05-17T11:00:00Z', kind: 'soilmoisture', pctUsable };
+                });
+                LRFApp.saveWaterFeed({ probePlacements, soil }, 'Three meters in House A');
+            }""", levels)
+            page.locator('[data-hook="wf-walk"]').click()
+            tap(house.locator('[data-hook="walk-house"]'))
+            walk_on('soil')
+            return walk_at()
+        def soil_kept():
+            return page.evaluate("""() => {
+                const b = LRFApp.state.plan.lrfNext.waterFeed;
+                const jobs = LRFWalkJobs.jobsOf(b, 'g-house-a', '2027-05-17').map(j => j.text).filter(x => /soil meter|drip line/.test(x));
+                return [Object.values(b.walks?.['g-house-a|2027-05-17']?.soil || {}).map(r => [r.bedId, r.spot, r.feel]), jobs, Boolean(b.probePlacements.m2.steppedOut)];
+            }""")
+        in_line = soil_walk([64, 66, 65])
+        walk_press('Close')
+        soil_page = [soil_walk([64, 66, 31]), key_words(), '31%' in walk.inner_text() and '65%' in walk.inner_text()]
+        walk_word('moist')
+        walk_next()
+        soil_after = [walk_at(), soil_kept()]
+        walk_press('Back')
+        walk_word('dry')
+        walk_next()
+        soil_changed = soil_kept()
+        walk_press('Close')
+        page.evaluate('LRFApp.undo()')
+        check('A squeeze is asked for only by a meter far from the others: moist sets that meter aside with one job, a change to dry brings it back, and one Undo takes the change out',
+              not str(in_line).startswith('soil') and soil_page == ['soil:house-a-3', '- Press a word above', True]
+              and soil_after == ['new', [[['house-a-3', 'middle', 'moist']], ['Reseat the soil meter'], True]]
+              and soil_changed == [[['house-a-3', 'middle', 'dry']], ['Check the drip line'], False]
+              and soil_kept() == soil_after[1] and not errors, [in_line, soil_page, soil_after, soil_changed, soil_kept(), errors])
         # #1179, #1185: a whole house at 360x640: Lush, two signs, three stems, cherry balanced. It is stopped after the plants, carried on
         # at the next question after the app was closed, and each page's answer is one Undo.
         page.set_viewport_size({'width': 360, 'height': 640})
