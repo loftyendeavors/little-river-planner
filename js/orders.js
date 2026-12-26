@@ -1665,7 +1665,9 @@
     host.innerHTML = '<p role="status">Checking restaurant orders…</p>';
     return run({action:'list'});
   }
-  const api = {init,enabled,visible,open,today,mount,harvestOf,pickTotals,pickSources,savePick,shareAvailable,splitBalance,
+  /** Which of Harvest's pages its word opens: Orders while something is to be packed or sent today, else the Forecast. */
+  const opensOn = pages => (pages[0] === 'orders' && pages[1] && !today() ? pages[1] : pages[0]);
+  const api = {init,enabled,visible,open,today,opensOn,mount,harvestOf,pickTotals,pickSources,savePick,shareAvailable,splitBalance,
     basketWeights,basketDraft,commitBasket,refreshBasket,deliveryDays,uncovered,crateDraft,splitStamp,
     stockName,otherUseConstraints,otherUseAmount,onHand,harvestSheet};
   if (typeof module === 'object' && module.exports) module.exports = api;

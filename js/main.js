@@ -115,7 +115,7 @@
       open();
       if (App.state.view !== from) Glide.play(document.querySelector('.work'), 'data-turns');
     };
-    keyOf(word).addEventListener('click', turn(() => App.setView(root.LRFParts.opensOn(pagesOf(word)))));
+    keyOf(word).addEventListener('click', turn(() => App.setView(root.LRFOrders.opensOn(pagesOf(word)))));
     for (const tab of tabsOf(word)) tab.addEventListener('click', turn(() => root.LRFSowView.openPage(tab.dataset.viewBtn)));
   }
   App.on('view', drawWords);
