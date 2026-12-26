@@ -122,7 +122,7 @@ def run(pw):
     check("a drop turned down changes nothing", held.get("undo") == 0, held)
 
     # ══ 4. Done at the foot of the library ══
-    lib = js("""A.setView('timeline'); LRFPanels.setLibraryShut(false); await sleep(400); const c = eng().crops().find(x => !x.micro);
+    lib = js("""A.setView('timeline'); LRFPanels.openLibrary(); await sleep(400); const c = eng().crops().find(x => !x.micro);
       const before = { done: drawn(hook('lib-done')), hint: hook('lib-hint').textContent };
       A.arm({ cropId: c.id }); await sleep(250);
       const armed = { done: drawn(hook('lib-done')), text: hook('lib-done') && hook('lib-done').textContent, hint: hook('lib-hint').textContent };

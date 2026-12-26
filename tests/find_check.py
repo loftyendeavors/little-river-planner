@@ -379,7 +379,7 @@ def run_page(page):
     page.wait_for_timeout(150)
     slash = page.evaluate("__fd.open()")
     page.keyboard.press("Escape")
-    page.evaluate("LRFApp.setView('timeline'); LRFPanels.setLibraryShut(false)"); page.wait_for_timeout(300)
+    page.evaluate("LRFApp.setView('timeline'); LRFPanels.openLibrary()"); page.wait_for_timeout(300)
     page.focus("#libSearch")
     page.keyboard.press("/")
     page.wait_for_timeout(150)

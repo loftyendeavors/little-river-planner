@@ -39,7 +39,7 @@ with sync_playwright() as pw:
         page.wait_for_function("LRFApp.state.plan.plantings.length > 600 && !LRFApp.isSample()", timeout=60000); page.wait_for_timeout(1500)
     js = lambda body, arg=None: page.evaluate("(arg) => { " + PRE + " " + body + " }", arg)
     wait = lambda ms=300: page.wait_for_timeout(ms)
-    js("A.setView('timeline'); LRFTimeline.setFilter('all'); LRFPanels.setLibraryShut(false); return null;"); wait(500)
+    js("A.setView('timeline'); LRFTimeline.setFilter('all'); LRFPanels.openLibrary(); return null;"); wait(500)
     for _ in range(60):   # every section open, so that every bed has its row
         if not js("const b = document.querySelector('#tlBody .np-tl-shut[aria-expanded=\"false\"]'); if (b) b.click(); return !!b;"): break
         wait(40)

@@ -315,7 +315,7 @@ def run(pw):
             (mat_setup["crate"], f"Bulbs {crate_bulbs}"),
         )
         for pid, want_qty in card_cases:
-            js(page, "A.select({ type: 'planting', id: arg }); return null;", pid)
+            js(page, "A.select({ type: 'planting', id: arg }); LRFTimelineCard.more(); return null;", pid)
             settle(page)
             js(page, "const b = hook('gc-worth'); if (b && !hook('gc-more')) b.click(); return null;")   # its quantities, under every figure and step
             settle(page)

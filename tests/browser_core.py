@@ -127,7 +127,7 @@ with sync_playwright() as pw:
     page.wait_for_timeout(200)
     tl = js("({rows: new Set([...document.querySelectorAll('.np-tl-row[data-bed]:not(.np-tl-pool)')].map(r => r.dataset.bed)).size, poolRows: document.querySelectorAll('.np-tl-row.np-tl-pool:not(.np-tl-strip)').length, bars: document.querySelectorAll('.np-tl-bar[data-planting]').length, sums: document.querySelectorAll('.np-tl-bar.np-tl-sum').length, poolBars: document.querySelectorAll('.np-tl-pool .np-tl-bar').length, trayCrops: new Set(S.plan.plantings.filter(p => eng.isPool(eng.bedOf(p.bedId))).map(p => p.cropId)).size, trayBatches: S.plan.plantings.filter(p => eng.isPool(eng.bedOf(p.bedId))).length, shown: S.plan.beds.filter(b => b.active !== false && (eng.gardenOf(b) || {}).active !== false && !eng.isPool(b)).length})")
     check("opened, the timeline has a row for every place and one for each tray crop, with every planting on it", tl["rows"] == tl["shown"] and tl["poolRows"] == tl["trayCrops"] and tl["bars"] == n0 and tl["sums"] == 0 and tl["poolBars"] == tl["trayBatches"], tl)
-    js("LRFPanels.setLibraryShut(false)")   # the crops to drag stand beside the chart once their key is pressed
+    js("LRFPanels.openLibrary()")   # the crops to drag stand beside the chart once their key is pressed
     page.wait_for_timeout(200)
     js("LRFTimeline.setScale(4)")
     page.wait_for_timeout(150)

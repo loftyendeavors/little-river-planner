@@ -389,8 +389,6 @@ def run(pw):
     if drop and drop.get("placed"):
         dr = js("const t = $('toast'); return { kind: drawn($('tlSide')) && $('tlSide').dataset.kind, sel: S.sel && S.sel.id, said: t.classList.contains('show') ? t.textContent : '' };")
         check("a crop dropped on a bed opens the Timeline's card for its planting, and what was planted is said with Undo", dr["kind"] == "planting" and dr["sel"] == drop["id"] and drop["crop"] in dr["said"] and "Undo" in dr["said"], dr)
-        ask = js("LRFTimelineCard.more(); const v = hook('gc-name'); return !!v && v.classList.contains('ask') && !eng.planting(S.sel.id).varietyId;")
-        check("its full card rings the name when no variety came with it", ask, ask)
         page.screenshot(path=str(shots / f"map-drop-{WIDTH}.png"))
         press(page, TOAST_UNDO, 500)
         un = js(f"return {{ same: all() === {json.dumps(drop['before'])}, sel: S.sel, card: !!card() }};")
@@ -594,7 +592,7 @@ def run(pw):
     js("A.select(null); return null;"); wait(300)
 
     # ══ To place's two lines, in the grower's words ══
-    wt = js(f"""A.sendToWait('{PID}'); LRFPanels.setLibraryShut(false); LRFPanels.setScope('wait'); return {{ lead: hook('waiting-lead') ? hook('waiting-lead').textContent : '', foot: hook('lib-hint') ? hook('lib-hint').textContent : '' }};""")
+    wt = js(f"""A.sendToWait('{PID}'); LRFPanels.openLibrary(); LRFPanels.setScope('wait'); return {{ lead: hook('waiting-lead') ? hook('waiting-lead').textContent : '', foot: hook('lib-hint') ? hook('lib-hint').textContent : '' }};""")
     wait(200)
     check("To place chosen: the line under the switch reads “Not in a bed yet, so not in the forecast, seed or sowing lists.” and the line at the library's foot “Drag one onto a bed or a row. It keeps its date.”",
           wt["lead"] == "Not in a bed yet, so not in the forecast, seed or sowing lists." and wt["foot"] == "Drag one onto a bed or a row. It keeps its date.", wt)

@@ -49,7 +49,7 @@ with sync_playwright() as pw:
     start = js("return { key: A.contentKey(), n: S.plan.plantings.length };") or {}
     js("""A.setDate(new Date(A.planYear(), 5, 15));
       for (const bed of S.plan.beds) { if (!eng.isSoilBed(bed)) continue; const r = eng.bedStatus(bed, S.date).crops[0]; if (r) { A.select({ type: 'planting', id: r.planting.id }); break; } }""")
-    js("A.setView('timeline');"); wait(900)
+    js("A.setView('timeline'); LRFPanels.openLibrary();"); wait(900)   # the library's own look is read here too
     bar = js("""const b = document.querySelector('#tlBody .np-tl-bar.sel'); if (!b) return null; const s = getComputedStyle(b).boxShadow; return { shadow: s, white: s.indexOf('rgb(255, 255, 255)'), ring: s.lastIndexOf('rgb('), dark: lum(px(s.slice(s.lastIndexOf('rgb('), s.indexOf(')', s.lastIndexOf('rgb(')) + 1))) };""")
     check("on the Timeline the selected bar has a white line between it and its dark outline", bar is not None and 0 <= bar["white"] < bar["ring"] and bar["dark"] < 0.05, bar)
     bars = js("""const all = q('#tlBody .np-tl-bar[data-planting]'), bad = [], seen = new Set(); for (const b of all) { const p = eng.planting(b.dataset.planting), r = p && eng.calc(p), want = r && eng.cropColor(r.c), got = b.style.cssText.replace(/\\s/g, ''); if (!want || !got.includes(LRFTimeline.hueOf(want))) bad.push([b.dataset.planting, want, got]); else seen.add(want); }

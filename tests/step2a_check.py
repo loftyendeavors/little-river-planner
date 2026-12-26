@@ -376,7 +376,7 @@ with sync_playwright() as pw:
     page.set_viewport_size({'width': 1480, 'height': 900})
     page.wait_for_timeout(300)
 
-    js("LRFPanels.setLibraryShut(false)")   # the crops to drag stand at the left once their key is pressed
+    js("LRFPanels.openLibrary()")   # the crops to drag stand at the left once their key is pressed
     page.wait_for_timeout(300)
 
     # ── I. dropping and sliding still land on the day, at a scale that is not a round number ──

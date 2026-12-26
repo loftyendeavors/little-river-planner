@@ -533,7 +533,7 @@ def run(pw):
     second = context.new_page()
     load(second)
     second.wait_for_function("!!LRFApp.windowState()", timeout=20000)
-    second.evaluate("id => LRFApp.select({ type: 'planting', id }); LRFTimelineCard.more()", ident)
+    second.evaluate("id => { LRFApp.select({ type: 'planting', id }); LRFTimelineCard.more(); }", ident)
     second.wait_for_timeout(500)
     held = second.evaluate("""() => { const c = document.querySelector('[data-hook="gc"]'); return !c ? null : {
         typed: c.querySelectorAll('button[data-hook="gc-cell"]').length, pulls: c.querySelectorAll('.gc-end, .gc-grip, [data-tape]').length,
