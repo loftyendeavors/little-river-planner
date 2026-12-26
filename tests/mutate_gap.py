@@ -1,5 +1,6 @@
 """Deliberate faults for what fills the weeks a crop has none (#1374, js/succession.js, fillGaps): a crop offered where it has no yield of
-its own, summer weeks too hot for it taken as empty, a planting as long as its bed, a day that is not the last one, one bed offered twice.
+its own, summer weeks too hot for it taken as empty, a planting as long as its bed, a day that is not the last one, one bed offered twice,
+one cut read as many pickings, a product given its crop's days or refused its own yield, a reason that is not true.
 usage: python3 -I mutate_gap.py <app> <scratch> <tests-dir> <plan.json> [node | list] [words...]
 """
 import json, os, shutil, subprocess, sys
@@ -40,6 +41,36 @@ NODE = [
         SU,
         "taken.set(best.got.bed.id, best.x.g.row.name);",
         "",
+    ),
+    (
+        "a crop cleared in one cut is counted as picked through all its harvest days",
+        SU,
+        "until: y.pattern === 'once' ? E.addDays(first, Math.max(1, Math.round((y.keep || 0) * 7)) - 1) : last",
+        "until: last",
+    ),
+    (
+        "what a bed gives in a week is spread over the crop's harvest days, one cut or not",
+        SU,
+        "const { week } = givesOf(eng, got.t.p, got.t.r, row.key, ask.use);",
+        "const week = got.y.units * 7 / Math.max(7, got.t.r.harvestDays);",
+    ),
+    (
+        "a product picked on days of its own is given its crop's",
+        SU,
+        "const first = y.first || r.first, last = y.last || r.last;",
+        "const first = r.first, last = r.last;",
+    ),
+    (
+        "a product with a yield of its own is read as having none",
+        SU,
+        "(y.by === 'thing' && !y.packed) || ",
+        "",
+    ),
+    (
+        "a day still ahead is said to have gone by",
+        SU,
+        "if (t.pastSow) break;",
+        "if (t.pastSow) { miss = { by: 'past' }; break; }",
     ),
 ]
 

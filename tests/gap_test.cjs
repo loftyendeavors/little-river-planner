@@ -2,7 +2,7 @@
 // What fills the weeks a crop has none (#1374, LRFSuccession.fillGaps). The rules: a gap is three weeks or more with nothing, between two
 // pickings, and weeks too hot for the crop are no part of one; each gap gets an open bed of its own, the last day to sow that still has the
 // crop picked from the first day of the first empty week, and a planting sized to the crop's usual week; what earns most picks its bed first;
-// a crop with no yield of its own for a place is never offered there; where nothing fits, it says why; one bed is answered by what fills a gap,
+// a crop with no yield of its own for a place is never offered there; a crop cleared in one cut, and a product picked on days of its own, by their own days; where nothing fits, it says why; one bed is answered by what fills a gap,
 // then by what earns most; and nothing in the plan moves.
 // usage: node gap_test.cjs <app-dir> <plan.json (backup or shipped)>          VERBOSE=1 prints every gap and its answer
 process.env.TZ = 'America/New_York';
@@ -32,7 +32,10 @@ const tell = g => [g.row.name, d(g.from), d(g.to), g.offer ? [g.offer.garden.nam
   const garden = { id: 'g', name: 'Front Field Extension', type: 'field', active: true, order: 0, dtmFactor: 1, frost: true };
   const beds = ['1', '2', '3'].map(n => ({ id: 'b' + n, gardenId: 'g', bed: n, l: 35, active: true }));
   const like = core.beds.find(b => E.create(copy(core), Lib).isSoilBed(b)), bed = b => ({ ...copy(like), ...b });
-  const make = (plantings, assume = { bean_bush: { field: { yield: 1.2 } } }) => E.create({ ...copy(core), settings: { ...core.settings, year: 2027, frostLast: '05-03', frostFirst: '11-01', firstWarmField: '05-03', lastOutdoorField: '10-01' }, gardens: [garden], beds: beds.map(bed), plantings, crops: [{ id: 'bean_bush', price: 5, dtm: 55, hw: 21, mk: 0.9, yBasis: 'ft', blackout: null }], varieties: [], customers: [], lrfNext: {}, assumptions: { v: 1, crops: assume, varieties: {}, sell: {} } }, Lib);
+  const plain = { family: 'Other', method: 'DS', inRow: 6, rowSp: 12, seedsFt: 2, gh: 0, tray: 72, spc: 1, n: 1, p: 1, k: 1, yBasis: 'ft', yield: 1, mk: 1, seed1000: 1, tower: false, blackout: null };
+  const NEXT = { ...plain, id: 'next', name: 'Next crop', baseUnit: 'lb', price: 1, dtm: 40, hw: 7 };
+  const BEAN = { id: 'bean_bush', price: 5, dtm: 55, hw: 21, mk: 0.9, yBasis: 'ft', blackout: null };
+  const make = (plantings, { crop = BEAN, crops = { bean_bush: { field: { yield: 1.2 } } }, sell = {}, type = 'field' } = {}) => E.create({ ...copy(core), settings: { ...core.settings, year: 2027, turnover: 7, frostLast: '05-03', frostFirst: '11-01', firstCoolField: '04-01', firstWarmField: '05-03', lastOutdoorField: '10-01' }, gardens: [{ ...garden, type }], beds: beds.map(bed), plantings, crops: [crop, NEXT], varieties: [], customers: [], lrfNext: {}, assumptions: { v: 1, crops, varieties: {}, sell } }, Lib);
   const bean = (id, bedId, date) => ({ id, bedId, cropId: 'bean_bush', date });
   const both = (id, date) => [bean(id + '1', 'b1', date), bean(id + '2', 'b2', date)], beans = [...both('a', '2027-05-18'), ...both('b', '2027-07-06')];
   const eng = make(beans), got = fill(eng, { today: '2027-01-05' }), g = got.gaps[0], o = g && g.offer;
@@ -44,6 +47,29 @@ const tell = g => [g.row.name, d(g.from), d(g.to), g.offer ? [g.offer.garden.nam
   check('two weeks with none are no gap', !two.gaps.length, two.gaps.map(tell));
   const oneLb = fill(make([...beans, { ...bean('c', 'b3', '2027-06-14'), ft: 1 }]), { today: '2027-01-05' });
   check('weeks with one foot’s picking in them are short, not none', !oneLb.gaps.length, oneLb.gaps.map(tell));
+  const sown = (cropId, dates, ft) => dates.flatMap(date => ['b1', 'b2'].map(bedId => ({ id: `${date}-${bedId}`, bedId, cropId, date, ...(ft ? { ft } : {}) }))), next = date => ({ id: 'next', bedId: 'b3', cropId: 'next', date }), only = r => r.gaps[0] || {};
+  /** The first empty week of a gap, as the Forecast has it once the offer is in the plan. */
+  const filled = (e, g) => { const m = F.build(E.create({ ...e.plan, plantings: [...e.plan.plantings, { ...g.offer.p, id: 'offer' }] }, Lib), { year: 2027, use: 'commercial' }); return F.sum(m.rows.find(r => r.key === g.row.key).days, m.index(g.from), m.index(g.from) + 6); };
+
+  // cleared in one cut: 50 days, standing for 14, two heads a foot. 40 heads cut on July 26 and 40 on August 30; a whole bed is 70
+  const heads = { crop: { ...plain, id: 'heads', name: 'Heads', baseUnit: 'head', price: 2, dtm: 50, hw: 14 }, crops: { heads: { field: { yield: 2 } } }, sell: { heads: { pattern: 'once', keep: 0 } } }, cuts = sown('heads', ['2027-06-06', '2027-07-11'], 10);
+  const taken = only(fill(make([...cuts, next('2027-08-21')], heads)));
+  check('one cut: a day whose cut falls before the empty week is never offered', d(taken.from || null) === '2027-08-02' && !taken.offer && /Front Field Extension 3: Needs the ground/.test(taken.why), [d(taken.from), taken.offer ? tell(taken) : taken.why]);
+  const cutEng = make(cuts, heads), cut = only(fill(cutEng));
+  check('one cut: sown June 13 to be cut August 2, and 20 ft of the bed for the usual 40 heads', !!cut.offer && d(cut.offer.sow) === '2027-06-13' && cut.offer.ft === 20 && near(cut.offer.units, 40) && near(cut.offer.week, 40) && near(filled(cutEng, cut), 40), tell(cut));
+
+  // a second product with picking days of its own: baby carrots, from 20 days before the carrots, for 10 days
+  const carrots = { crop: { ...plain, id: 'roots', name: 'Roots', baseUnit: 'lb', price: 3, dtm: 60, hw: 21 }, crops: { roots: { field: { yield: 2 } } }, sell: { roots: { things: { baby: { n: 1, name: 'Baby roots', from: 'bed', share: 50, unit: 'lb', price: 6, yield: 2, before: 20, days: 10 } } } } };
+  const babyEng = make(sown('roots', ['2027-06-12', '2027-07-21'], 10), carrots), baby = fill(babyEng).gaps.find(g => g.row.thing === 'baby') || {};
+  check('a product picked on days of its own: baby roots sown June 23 are picked August 2 to 11, cut to their usual week', !!baby.offer && d(baby.offer.sow) === '2027-06-23' && d(baby.offer.firstPick) === '2027-08-02' && d(baby.offer.lastPick) === '2027-08-11' && baby.offer.ft < 35 && baby.offer.week >= baby.offer.units * 0.7 - 1e-6 && filled(babyEng, baby) > 0, baby.row && [tell(baby), baby.offer && baby.offer.week]);
+  const housed = make(sown('roots', ['2027-06-01', '2027-07-20']), { ...carrots, type: 'greenhouse', crops: {}, sell: { roots: { things: { house: { n: 1, name: 'House roots', from: 'place', place: 'heated', unit: 'lb', price: 6, yield: 2 } } } } }), house = fill(housed).gaps.find(g => g.row.thing === 'house') || {};
+  check('a product with a yield of its own for a heated house is offered there', !!house.offer, house.row && tell(house));
+
+  // the reason: the last day is still ahead, and it is the next crop that needs the bed
+  const why = only(fill(make([...beans, next('2027-08-20')]), { today: '2027-06-01' }));
+  check('a day still ahead is not said to have gone by: the reason is the crop that needs the bed next', !!why.why && !why.offer && !/last day to sow was/.test(why.why) && /^Front Field Extension 3: Needs the ground until Aug 29/.test(why.why), why.why);
+  const shutBefore = only(fill(make([...beans, next('2027-06-05')]), { today: '2027-06-01' }));
+  check('nor where the bed is taken before that day', !!shutBefore.why && /^No bed is open on Jun 8/.test(shutBefore.why), shutBefore.why);
 }
 
 // ── the made-up farm, with a yield of its own for every crop and place ──

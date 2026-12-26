@@ -956,7 +956,7 @@
     'lrfNext.facts.*.*.set': 'any',
     'lrfNext.facts.*.*.was': 'any',
     'lrfNext.from': 'text quiet',
-    'lrfNext.gapsHidden': 'map',   // weeks with none hidden on purpose (#1374): the row and the gap's first day, to its last day
+    'lrfNext.gapsHidden': 'map',   // weeks with none hidden on purpose (#1374): the row and the gap's first day, to its last day. Emptied, never taken away (js/merge.js, unsaid)
     'lrfNext.gapsHidden.*': 'text',
     'lrfNext.groups': 'map',
     'lrfNext.groups.*': 'text',

@@ -1878,8 +1878,11 @@
   }
   /** What stands against a planting, worst first: the frost cuts it, its summer gap is in it, it follows its own family. */
   const against = t => (t.frost ? 4 : 0) + (t.r.blackoutDays > 0 ? 2 : 0) + (t.rotation ? 1 : 0);
-  /** Does this crop have a yield of its own for the place a bed stands in? The library's starting figure is not one. */
-  const ownYield = (eng, crop, variety, bed) => (eng.harvestFor(crop.id, variety).cells[eng.envOf(bed)] || {}).by !== 'default';
+  /**
+   * Does what a planting gives (`y`, see given) rest on a yield of the grower's own? A product with a yield of its own does; the crop's own
+   * line, and what is packed from it, rest on the crop's yield for the place the bed stands in. The library's starting figure is not one.
+   */
+  const ownYield = (eng, crop, variety, bed, y) => (y.by === 'thing' && !y.packed) || (eng.harvestFor(crop.id, variety).cells[eng.envOf(bed)] || {}).by !== 'default';
   /** The variety most is picked of on a row, of those still in use; undefined where its plantings name none. */
   const mostGrown = (eng, row) => (((row && row.varieties) || []).find(v => { const x = eng.variety(v.id); return x && x.active !== false && !x.deleted; }) || {}).id;
   /** What one planting gives, as the Forecast counts it: the row it gives to, with its weeks. Null where it gives none of it. */
@@ -1890,32 +1893,43 @@
     const weeks = weeksOf(model, row);
     return { row, weeks, units: row.total, week: usualWeek(weeks), worth: key ? row.worth : rows.reduce((n, x) => n + x.worth, 0) };
   }
+  /**
+   * The days a planting gives something (`y`, see given): `first` and `last`, its own picking days or its product's, and `until`, the last day
+   * that picking still serves: a crop cleared in one cut is all picked on the first day, and there after it only for as long as it keeps.
+   */
+  function daysOf(y, r) {
+    const first = y.first || r.first, last = y.last || r.last;
+    return { first, last, until: y.pattern === 'once' ? E.addDays(first, Math.max(1, Math.round((y.keep || 0) * 7)) - 1) : last };
+  }
   /** A planting on offer, as every page reads it. `sow` is the day to sow, in trays or in the bed; `week` what it gives in a usual week. */
-  const offered = (kind, crop, x, gives, more = {}) => ({ kind, crop, varietyId: x.t.p.varietyId || '', bed: x.o.bed, garden: x.o.garden, opening: x.o, p: x.t.p, r: x.t.r, ft: x.t.r.physicalLength,
-    sow: x.t.r.sow || x.t.r.field, plant: x.t.r.field, nursery: !!x.t.r.sow, firstPick: x.t.r.first, lastPick: x.t.r.last, week: gives.week, units: gives.units, unit: gives.row.unit, worth: gives.worth,
+  const offered = (eng, kind, crop, x, gives, more = {}, days = daysOf(given(eng, { crop, thing: gives.row.thing || '' }, x.t.p, x.t.r), x.t.r)) => ({ kind, crop, varietyId: x.t.p.varietyId || '', bed: x.o.bed, garden: x.o.garden, opening: x.o, p: x.t.p, r: x.t.r, ft: x.t.r.physicalLength,
+    sow: x.t.r.sow || x.t.r.field, plant: x.t.r.field, nursery: !!x.t.r.sow, firstPick: days.first, lastPick: days.last, week: gives.week, units: gives.units, unit: gives.row.unit, worth: gives.worth,
     frost: x.t.frost || null, summer: x.t.summer || null, rotation: !!x.t.rotation, ...more });
   /**
-   * The last day one crop can go into an opening and still be picked from the first day of a gap: { t } (tryCrop's answer on that day), or
-   * { miss: { by, why?, spare? } } where it cannot: 'past' (that day has gone by), 'held' (it does not fit there), 'late' (the bed opens
+   * The last day one crop can go into an opening and still be picked from the first day of a gap: { t, y } (tryCrop's answer on that day, and what it gives), or
+   * { y, miss: { by, why?, spare? } } where it cannot: 'past' (that day has gone by), 'held' (it does not fit there), 'late' (the bed opens
    * later), 'shut' (it is taken again before). Null where it never gives this row anything there. `days` keeps the day found for a garden.
    */
   function lastDay(eng, o, crop, variety, row, gap, days, today) {
     const weekEnd = E.addDays(F.monday(gap.from), 6), known = days.get(o.garden.id);
-    let ideal = known || null, miss = null;
+    let ideal = known || null, miss = null, y = null;
     for (let d = known ? known.plant : gap.from, n = 0; n < 500; d = E.addDays(d, -1), n++) {
-      const p = { id: 'opening-probe', bedId: o.bed.id, cropId: crop.id, ...(variety ? { varietyId: variety } : {}), date: E.d2s(d) }, r = eng.evaluate(p), y = r && given(eng, { crop, thing: row.thing || '' }, p, r);
+      const p = { id: 'opening-probe', bedId: o.bed.id, cropId: crop.id, ...(variety ? { varietyId: variety } : {}), date: E.d2s(d) }, r = eng.evaluate(p);
+      y = r && given(eng, { crop, thing: row.thing || '' }, p, r);
       if (!y || `${crop.id}|${y.unit}${y.thing ? '|' + y.thing : ''}` !== row.key) return null;
-      if ((y.first || r.first) > gap.from) continue;
-      if ((y.last || r.last) < (ideal && +d !== +ideal.plant ? weekEnd : gap.from)) break;   // sown this early it is over before the week is
+      const { first, until } = daysOf(y, r);
+      if (first > gap.from) continue;
+      if (until < (ideal && +d !== +ideal.plant ? weekEnd : gap.from)) break;   // sown this early it is over before the week is
       if (!ideal) days.set(o.garden.id, ideal = { plant: d, sow: r.sow || r.field });
+      if (today && ideal.sow < today) { miss = { by: 'past' }; break; }
       if (d < o.from) { miss = miss || { by: 'late' }; break; }
       if (d > o.to) { miss = miss || { by: 'shut' }; continue; }
       const t = tryCrop(eng, o, crop, { varietyId: variety, date: E.d2s(d), today, inner: true });
-      if (t.ok && t.r.harvestDays > 0 && y.units > 0) return { t };
-      if (t.pastSow) { miss = { by: 'past' }; break; }
+      if (t.ok && t.r.harvestDays > 0 && y.units > 0) return { t, y };
+      if (t.pastSow) break;   // earlier days have gone by, and the last one has not: what stood in the way of that one is the reason
       if (!miss || miss.by === 'shut') miss = { by: 'held', why: t.why || 'Nothing would be ready before the season ends', spare: t.spare == null ? -Infinity : t.spare };
     }
-    return { miss: { by: 'shut', ...miss, day: ideal } };
+    return { y, miss: { by: 'shut', ...miss, day: ideal } };
   }
   /** The open beds that fill one gap of a crop's row, best first, or `why` there are none. Only beds open from end to end: a succession goes in by the bed. */
   function* bedsFor(eng, row, gap, ask) {
@@ -1927,47 +1941,49 @@
       yield 0;
       const got = lastDay(eng, o, crop, variety, row, gap, days, ask.today);
       if (!got) continue;
-      if (!ownYield(eng, crop, variety, o.bed)) { if (got.t) misses.push({ by: 'yield', o }); continue; }
+      if (!ownYield(eng, crop, variety, o.bed, got.y)) { if (got.t) misses.push({ by: 'yield', o }); else if (got.miss.by === 'past') misses.push({ ...got.miss, o }); continue; }
       if (got.miss) { misses.push({ ...got.miss, o }); continue; }
-      const y = given(eng, { crop, thing: row.thing || '' }, got.t.p, got.t.r), week = y.units * 7 / Math.max(7, got.t.r.harvestDays);
-      beds.push({ o, t: got.t, usual, week, adds: usual > 0 ? Math.min(week, usual) : week });
+      const { week } = givesOf(eng, got.t.p, got.t.r, row.key, ask.use);
+      beds.push({ o, t: got.t, y: got.y, usual, week, adds: usual > 0 ? Math.min(week, usual) : week });
     }
     beds.sort((a, b) => against(a.t) - against(b.t) || (Math.abs(b.adds - a.adds) > EPS ? b.adds - a.adds : 0) || b.t.r.field - a.t.r.field);
     return { beds, crop, why: beds.length ? null : whyNone(crop, misses) };
   }
   /** Why no open bed fills a gap, in one sentence. */
   function whyNone(crop, misses) {
-    const of = by => misses.filter(m => m.by === by), [past] = of('past'), late = of('late'), day0 = m => day(m.day.plant);
-    if (past) return `Its last day to sow was ${day(past.day.sow)}.`;
+    const of = by => misses.filter(m => m.by === by), late = of('late'), day0 = m => day(m.day.plant);
     const held = of('held').sort((a, b) => b.spare - a.spare)[0];
     if (held) return `${held.o.garden.name} ${held.o.bed.bed}: ${held.why}.`;
     if (of('yield').length) return `No yield of its own is set for ${crop.name} where a bed is open then. Set it on Crop data.`;
     if (late.length) return `No bed is open on ${day0(late[0])}, its last day to go in. The next opens ${day(late.reduce((a, m) => (m.o.from < a ? m.o.from : a), late[0].o.from))}.`;
     const shut = of('shut').find(m => m.day);
-    return shut ? `No bed is open on ${day0(shut)}, its last day to go in.` : `No bed is open that ${crop.name} can go in.`;
+    if (shut) return `No bed is open on ${day0(shut)}, its last day to go in.`;
+    const past = of('past');   // only where it has gone by for every bed: gardens can differ by days
+    return past.length ? `Its last day to sow was ${day(past.reduce((a, m) => (m.day.sow > a ? m.day.sow : a), past[0].day.sow))}.` : `No bed is open that ${crop.name} can go in.`;
   }
   /** One of those beds as an offer: cut to the crop's usual week where the whole bed gives more. */
   function gapOffer(eng, row, crop, gap, x, ask) {
     if (x.offer) return x.offer;
     let t = x.t;
     if (x.usual > 0 && x.usual < x.week - EPS) {
-      const sized = sizeBedOptions(eng, { opening: x.o, cropId: crop.id, varietyId: t.p.varietyId, thing: row.thing, date: t.p.date, from: E.d2s(t.r.first), to: E.d2s(t.r.last), want: x.usual, targetMode: 'additional', use: ask.use, today: ask.today });
+      const { first, last } = daysOf(x.y, t.r), to = x.y.pattern === 'once' ? E.addDays(first, Math.max(7, Math.round((x.y.keep || 0) * 7)) - 1) : last;   // one cut serves a week at least
+      const sized = sizeBedOptions(eng, { opening: x.o, cropId: crop.id, varietyId: t.p.varietyId, thing: row.thing, date: t.p.date, from: E.d2s(first), to: E.d2s(to), want: x.usual, targetMode: 'additional', use: ask.use, today: ask.today });
       const meet = sized.ok && sized.options.find(y => y.id === 'meet' && y.p);
       if (meet && meet.ft < x.o.length - EPS) t = { ...t, p: meet.p, r: meet.r };
     }
-    return x.offer = offered('gap', crop, { o: x.o, t }, givesOf(eng, t.p, t.r, row.key, ask.use), { row, gap });
+    return x.offer = offered(eng, 'gap', crop, { o: x.o, t }, givesOf(eng, t.p, t.r, row.key, ask.use), { row, gap });
   }
   /** What earns most in one opening: every crop the farm grows, as a whole bed on the first day it can go in. */
   function* earners(eng, o, ask) {
     const out = [];
     for (const crop of candidates(eng)) {
       yield 0;
-      const variety = mostGrown(eng, ask.model.rows.find(r => r.cropId === crop.id && !r.thing));
-      if (!suits(eng, crop, o.bed) || !ownYield(eng, crop, variety, o.bed)) continue;
+      if (!suits(eng, crop, o.bed)) continue;
+      const rows = ask.model.rows.filter(r => r.cropId === crop.id), variety = mostGrown(eng, rows.find(r => !r.thing) || rows[0]);
       let t = tryCrop(eng, o, crop, { varietyId: variety, today: ask.today });
       if (t.pastSow) t = tryCrop(eng, o, crop, { varietyId: variety, today: ask.today, date: E.d2s(E.addDays(E.s2d(t.p.date), E.dayDiff(ask.today, t.sow))) });
       const gives = t.ok && t.r.harvestDays > 0 ? givesOf(eng, t.p, t.r, '', ask.use) : null;
-      if (gives && gives.worth > 0) out.push(offered('earns', crop, { o, t }, gives));
+      if (gives && gives.worth > 0 && ownYield(eng, crop, variety, o.bed, given(eng, { crop, thing: gives.row.thing || '' }, t.p, t.r))) out.push(offered(eng, 'earns', crop, { o, t }, gives));
     }
     return out;
   }
