@@ -496,7 +496,8 @@
     }
     return null;
   }
-  /** Each fresh soil moisture meter of the house from book.soil and book.soilDays, its latest reading (#1012). Raw unmarked Ecowitt % is never read as % usable water. */
+  /** Each fresh soil moisture meter of the house from book.soil and book.soilDays, its latest reading. Raw unmarked Ecowitt % is never
+   *  read as % usable water, and a deep meter never speaks for the roots. */
   function meterReadings(eng, seen, gardenId, day, here, farmDay) {
     const placements = Q.activePlacements(seen);
     if (!placements.length) {
@@ -504,8 +505,9 @@
     }
     const voids = seen.voids || {};
     const freshFrom = addDays(day, -1);
+    const timeZone = Q.farmTimeZone(eng.plan);
     const inHouse = p => {
-      if (!p || Q.isSteppedOut(p)) {
+      if (!p || Q.isSteppedOut(p) || Q.isDeepMeter(p)) {
         return false;
       }
       if (p.gardenId && p.gardenId === gardenId) {
@@ -525,20 +527,9 @@
         const pct = clamp(finite(reading.pctUsable) ? reading.pctUsable : reading.pctFull, 0, 100);
         return { pctFull: round(pct, 1), dryLine, ready: true, score: pct, ms, rDay, placement: p };
       }
-      const full = p.marks && p.marks.full;
-      const refill = p.marks && p.marks.refill;
-      if (finite(reading.value) && finite(full?.reading) && finite(refill?.reading) && full.reading > refill.reading) {
-        const fullMs = full.at != null && full.at !== '' ? Date.parse(String(full.at)) : -Infinity;
-        const refillMs = refill.at != null && refill.at !== '' ? Date.parse(String(refill.at)) : -Infinity;
-        const marksValid = (full.at == null || full.at === '' || finite(fullMs))
-          && (refill.at == null || refill.at === '' || finite(refillMs));
-        const marksBefore = finite(ms)
-          ? (fullMs <= ms && refillMs <= ms)
-          : ((!finite(fullMs) || farmDay(fullMs) <= rDay) && (!finite(refillMs) || farmDay(refillMs) <= rDay));
-        if (marksValid && marksBefore) {
-          const pct = clamp(100 * (1 - pFrac * (full.reading - reading.value) / (full.reading - refill.reading)), 0, 100);
-          return { pctFull: round(pct, 1), dryLine, ready: true, score: pct, ms, rDay, placement: p };
-        }
+      const pct = finite(reading.value) ? Q.bandsFor(p, rDay, pFrac, { timeZone }).pct(reading.value) : null;
+      if (pct !== null) {
+        return { pctFull: round(pct, 1), dryLine, ready: true, score: pct, ms, rDay, placement: p };
       }
       if (typeof reading.feel === 'string' && FEEL_WORDS.includes(reading.feel)) {
         const score = clamp(100 * (1 - FEEL_SHARE[reading.feel] * pFrac), 0, 100);
@@ -669,7 +660,7 @@
     }
     return [...byPlacement.values()];
   }
-  /** Those meters, the driest per valve and per crop. */
+  /** Those meters as one level a bed (LRFCore.bedMeter), and the driest bed per valve and per crop. */
   function soilMetersOf(eng, seen, gardenId, day, zones, here, farmDay) {
     const meters = meterReadings(eng, seen, gardenId, day, here, farmDay);
     const chosen = {};
@@ -692,7 +683,9 @@
       }
     };
     const houseZoneIds = new Set(zones.map(z => z.id));
-    for (const m of meters) {
+    const beds = [...new Set(meters.map(m => m.placement.bedId))]
+      .map(id => F.bedMeter(meters.filter(m => m.placement.bedId === id).map(m => ({ ...m, id: m.placement.id, spot: m.placement.spot, pct: m.score }))));
+    for (const m of beds) {
       const bedId = m.placement.bedId;
       const directZone = Q.zoneOfPlacement(m.placement, seen);
       if (directZone && houseZoneIds.has(directZone.id)) {

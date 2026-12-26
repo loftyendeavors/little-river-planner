@@ -212,6 +212,11 @@ def reply(route, path, query=""):
     if route.request.method == "POST":
         sent = route.request.post_data_json
         service["sent"].append([path, sent])
+        if sent.get("id") == "mail":
+            if service.get("mail_fail"):
+                return route.fulfill(status=502, content_type="application/json", body=json.dumps({"error": "The greenhouse service did not answer."}))
+            service["mail"] = sent["confirm"]
+            return route.fulfill(status=200, content_type="application/json", body=json.dumps({"ok": True, "mail": sent["confirm"]}))
         if path == "/houses/propose":
             if service["propose"] is not None:
                 return route.fulfill(status=200, content_type="application/json", body=json.dumps(service["propose"]))
@@ -232,7 +237,7 @@ def reply(route, path, query=""):
     ask = dict(x.split("=") for x in query.split("&") if x)
     body = {}
     if path == "/houses/status":
-        body = {"configured": service["mode"] != "apart", "notices": [], "changes": service["changes"]}
+        body = {"configured": service["mode"] != "apart", "notices": [], "changes": service["changes"], **({"mail": service["mail"]} if service.get("mail") else {})}
     elif path == "/houses/now":
         at = (service["now_at"] or (NOW - timedelta(minutes=service["age"]))).isoformat()
         body = {}
@@ -365,7 +370,8 @@ with sync_playwright() as pw:
     check("the header keeps to one row at 1280 with Water and Climate both on", row["whole"] and row["beside"] == ["Climate", "Water"], row)
     page.screenshot(path=str(shots / "overview-1280.png"))
     check("a house opens", page.evaluate(PRESS, "House A") and wait(page, "Temperature, yesterday to tomorrow"), None)
-    wait(page, "Gas")
+    wait(page, "Low last night")   # the night and the gas each come with an answer of their own
+    wait(page, "days with readings")
     text = page.evaluate(TEXT)
     check("the open house says last night, and the days the service has no reading for are not counted as nought", "Low last night 44°F" in text and "$18 over the 3 days with readings" in text and "at 1.5 therms an hour" in text, text[:2500])
     page.screenshot(path=str(shots / "house-1280.png"))
@@ -1127,6 +1133,25 @@ with sync_playwright() as pw:
     tap("cloth.side.West")
     cloth = page.evaluate("() => document.querySelector('#clSetup section[data-k=cloth]').innerText")
     check("changing the cloth's side from east to west leaves the width he set", "22 ×" in cloth.replace("\xa0", " ") and "west side" in cloth, cloth)
+    context.close()
+
+    # which emails go out: kept by the greenhouse service, so only its answer moves the choice
+    service["sent"].clear()
+    service["mail"] = "emergencies"
+    context, page = opened()
+    show(page, "51°")
+    on_page("setup")
+    chosen = "() => [...document.querySelectorAll('[data-hook=climate-mail] [aria-pressed=true]')].map(b => b.dataset.at)"
+    first = page.evaluate(chosen)
+    tap("mail.all")
+    until(page, "() => document.querySelector('[data-hook=climate-mail] p').innerText.includes('each morning')")
+    moved = page.evaluate(chosen)
+    service["mail_fail"] = True
+    tap("mail.emergencies")
+    until(page, "() => !!document.querySelector('[data-hook=climate-mail] [role=status]')")
+    check("Setup: which emails go out is asked of the greenhouse service, and a choice it did not take is not shown as taken",
+          first == ["mail.emergencies"] and moved == ["mail.all"] and page.evaluate(chosen) == ["mail.all"] and service["sent"][0] == ["/houses/approve", {"id": "mail", "confirm": "all"}], [first, moved, page.evaluate(chosen), service["sent"]])
+    service["mail"] = service["mail_fail"] = None
     context.close()
 
     # doors worked by hand (#824): marked on a house's Controls, kept with the plan, said on All houses, and nothing sent
