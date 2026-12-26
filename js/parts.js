@@ -30,7 +30,9 @@
     more: 'M5 12h.01M12 12h.01M19 12h.01',
     ends: 'M10 6h10M10 12h10M10 18h10M4 6l1 1 2-2M4.5 12h1.5M4.5 18h1.5',
     packet: 'M5 8 7 4h10l2 4v10a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2ZM5 8h14M12 17v-5M12 14c2 0 3-1 3-2.5M12 13c-2 0-3-1-3-2.5',
-    save: 'M4 20V10l3-5h10l3 5v10ZM9 20v-6h6v6M9 10h6'
+    save: 'M4 20V10l3-5h10l3 5v10ZM9 20v-6h6v6M9 10h6',
+    pen: 'M5 19l1-4.5L16.5 4a2 2 0 0 1 3 3L9 17.5Z',
+    mic: 'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0ZM5 11a7 7 0 0 0 14 0M12 18v4M9 22h6'
   };
   const icon = name => s('svg', { class: 'np-icon', viewBox: '0 0 24 24', 'aria-hidden': 'true', dataset: { icon: name } }, s('path', { d: ICONS[name] }));
 
@@ -172,6 +174,18 @@
     return h('button.np-photo', { type: 'button', 'aria-pressed': on == null ? null : String(!!on), onclick: press }, h('img', { src, alt: '', style: at ? { objectPosition: at } : null }), h('b', words), count ? h('i', String(count)) : null);
   }
   /**
+   * A job to tick: a ring at the left, its words, and its picture at the right edge. picture: a picture's address; none: a pencil, for a job in
+   * the grower's own words. press(on) says how it stands after the press; a ticked row folds to its name.
+   */
+  function tickRow(title, note, picture, press, on = false) {
+    const row = h('button.np-tick', { type: 'button', 'aria-pressed': String(on), onclick: () => {
+      on = !on;
+      row.setAttribute('aria-pressed', String(on));
+      press(on);
+    } }, h('i', icon('tick')), h('p', h('b', title), note ? h('small', note) : null), h('span', picture ? h('img', { src: picture, alt: '' }) : icon('pen')));
+    return row;
+  }
+  /**
    * The beds of a place, to say where something stands. On a phone each bed is a row that opens its three parts; wider, the beds stand side by side
    * as on the Map and a part is one press. rows: { id, bed, name, note, tile }; parts: [[value, word], …], first to last as they are drawn.
    * press(id, part). marks: [{ id, part, words, look }], look 'hot' (the grower's mark here), 'note' (something else found there) or 'blue' (what a meter says). The element's mark(list) draws them again.
@@ -212,5 +226,5 @@
   /** The bar's own signs, put into the page as it opens: index.html names the sign, and it is drawn here once. */
   for (const el of document.querySelectorAll('[data-sign]')) el.prepend(icon(el.dataset.sign));
 
-  root.LRFParts = { icon, key, segment, stepper, card, tile, head, pagesOf, phoneHead, places, scale, photo, beds };
+  root.LRFParts = { icon, key, segment, stepper, card, tile, head, pagesOf, phoneHead, places, scale, photo, tickRow, beds };
 })(window);

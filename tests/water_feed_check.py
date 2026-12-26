@@ -2021,6 +2021,158 @@ try:
                'edited_saved': edited_saved, 'after_status_clear': after_status_clear,
                'after_status_reedit': after_status_reedit, 'after_manual_edit': after_manual_edit, 'errors': errors})
         ny_ctx.close()
+        # The walk's job pages over two Mondays on a small phone: the week's list, a job of the grower's own, and what got done.
+        jobs = browser.new_page(viewport={'width': 360, 'height': 640}, timezone_id='UTC', reduced_motion='reduce')
+        jobs.set_default_timeout(8000)
+        jobs.add_init_script(SIDE_PANEL)
+        jobs.on('pageerror', lambda err: errors.append(str(err)))
+        jobs.goto(f'http://127.0.0.1:{server.server_port}/')
+        jobs.wait_for_function('window.LRFApp?.state.ready')
+        jobs.clock.set_fixed_time('2027-06-28T13:00:00Z')
+        jobs.evaluate("""() => {
+            LRFClimateView.walkDays = () => null;
+            const K = LRFWalkLog, day = '2027-06-28';
+            let b = K.problem({}, 'g-house-a', day, { id: 'th-1', code: 'thrips', places: [{ bedId: 'house-a-3', spot: 'middle' }], severity: 'patches', at: day + 'T12:00:00.000Z' });
+            b = K.problem(b, 'g-house-a', day, { id: 'k-1', code: 'kDef', places: [{ bedId: 'house-a-2', spot: 'door' }], severity: 'few', at: day + 'T12:01:00.000Z' });
+            LRFApp.saveWaterFeed(b, 'Two problems found');
+            LRFApp.setView('water');
+        }""")
+        jobs_walk = jobs.locator('[data-hook="walk"]')
+        jobs_key = jobs_walk.locator('[data-hook="walk-next"]')
+        jobs_done, jobs_week = jobs_walk.locator('[data-hook="walk-done-item"]'), jobs_walk.locator('[data-hook="walk-week-item"]')
+        def jobs_page():
+            return jobs.evaluate("document.querySelector('.np-walk-page:not([data-gone])')?.dataset.page || null")
+        def jobs_on():
+            jobs.wait_for_timeout(320)   # a page takes no press in its first moment
+            jobs_key.click()
+            jobs.wait_for_timeout(60)
+        def jobs_to(garden, *stop):
+            """Walk a house, pressing on with no answer until one of these pages, or its end; the pages passed are given back."""
+            if not jobs_walk.is_visible():
+                jobs.evaluate('LRFWalkView.open()')
+            if jobs_page() is None:
+                jobs.wait_for_timeout(320)
+                jobs_walk.locator(f'[data-garden="{garden}"] [data-hook="walk-house"]').click()
+                jobs.wait_for_timeout(60)
+            seen = [jobs_page()]
+            while seen[-1] and seen[-1] not in stop and len(seen) < 20:
+                jobs_on()
+                seen.append(jobs_page())
+            jobs.wait_for_timeout(320)
+            return seen
+        def jobs_tasks():
+            return jobs.evaluate("() => LRFWalkLog.tasks(LRFApp.state.plan.lrfNext.waterFeed).map(t => ({ id: t.id, text: t.text, key: t.from?.key || '', walk: t.from?.walk || '', due: t.due, created: t.created, done: t.done }))")
+        def jobs_fit(width=360, height=640):
+            """The words and keys are in sight, nothing goes off the side, and a list that is too long rolls by itself."""
+            jobs.set_viewport_size({'width': width, 'height': height})
+            jobs.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+            fit = jobs_walk.evaluate("""d => {
+                const list = d.querySelector('.np-walk-jobs'), at = el => el.getBoundingClientRect();
+                const inside = el => at(el).top >= 0 && at(el).bottom <= innerHeight + 1 && at(el).left >= 0 && at(el).right <= innerWidth + 1;
+                return { side: document.documentElement.scrollWidth <= innerWidth && list.scrollWidth <= list.clientWidth, over: list.scrollHeight > list.clientHeight + 1,
+                         keys: [...d.querySelectorAll('.np-walk-page button:not(.np-walk-jobs *)')].filter(b => b.offsetParent).every(inside),
+                         clear: at(list).bottom <= at(d.querySelector('.np-walk-words')).top + 1, key: Math.round(at(d.querySelector('[data-hook="walk-next"]')).top) };
+            }""")
+            jobs.set_viewport_size({'width': 360, 'height': 640})
+            return fit
+        def jobs_good(fit):
+            return fit['side'] and fit['keys'] and fit['clear']
+
+        # Monday June 28: rampant plants and a shoot past a cluster are answered. No earlier job is due, so nothing is asked about last week.
+        jobs_to('g-house-a', 'look:tomato')
+        jobs_walk.locator('[data-word="1"]').click()
+        june = ['look:tomato'] if jobs_page() == 'look:tomato' else []
+        jobs_on()
+        june += jobs_to('g-house-a', 'signs:tomato', 'also')
+        if jobs_page() == 'signs:tomato':
+            jobs_walk.locator('[data-word="shoot"]').click()
+            jobs_on()
+            june += jobs_to('g-house-a', 'also')
+        june_week = {'page': jobs_page(), 'jobs': jobs_week.all_inner_texts(), 'again': jobs_walk.locator('[data-hook="walk-ask-again"]').inner_text(),
+                     'key': jobs_key.inner_text(), 'fit': [jobs_fit(), jobs_fit(390, 844)]}
+        # A job of the grower's own stands on the list at once, with no day it is due.
+        jobs_walk.locator('[data-hook="walk-add-todo"]').click()
+        jobs.wait_for_timeout(320)
+        own_field = jobs_walk.locator('[data-hook="walk-todo-input"]')
+        own_rest = {'page': jobs_page(), 'key': jobs_key.inner_text(), 'fit': jobs_fit()}
+        own_field.fill('Fix the door latch')
+        own_typed = {'key': jobs_key.inner_text(), 'most': own_field.get_attribute('maxlength'), 'fit': jobs_fit()}
+        own_field.press('Enter')
+        jobs.wait_for_timeout(320)
+        own_kept = {'page': jobs_page(), 'jobs': jobs_week.count(), 'row': [t for t in jobs_tasks() if t['text'] == 'Fix the door latch']}
+        # Finish keeps every job in one save: one Undo takes them all back and leaves the grower's own.
+        jobs_on()
+        june_kept = jobs_tasks()
+        jobs.evaluate('LRFApp.undo()')
+        june_undone = jobs_tasks()
+        jobs_to('g-house-a')
+        jobs.evaluate("""() => {
+            const K = LRFWalkLog;
+            let b = LRFApp.state.plan.lrfNext.waterFeed;
+            for (const key of ['work:topPlants:tomato', 'sign:shoot']) {
+                const job = K.tasks(b).find(t => t.from?.key === key);
+                if (job) b = K.tick(b, job.id, '2027-06-30', '2027-06-30T12:00:00.000Z');
+            }
+            LRFApp.saveWaterFeed(b, 'Two jobs done on Wednesday');
+        }""")
+        # Monday July 5: the two left and the grower's own are asked about once. What is not ticked comes back once, under its first day.
+        jobs.clock.set_fixed_time('2027-07-05T13:00:00Z')
+        july = jobs_to('g-house-a', 'done')
+        done_rest = {'jobs': jobs_done.all_inner_texts(), 'key': jobs_key.inner_text(), 'fit': [jobs_fit(), jobs_fit(390, 844)]}
+        def jobs_tick(words):
+            jobs_done.filter(has_text=words).click()
+            return jobs_key.inner_text(), jobs_walk.locator('h1').inner_text(), jobs_fit()['key']
+        done_ticks = [jobs_tick('thrips'), jobs_tick('thrips'), jobs_tick('thrips'), jobs_tick('door latch'), jobs_tick('sample'), jobs_tick('sample')]
+        jobs_on()
+        jobs.wait_for_timeout(320)
+        july_week = {'page': jobs_page(), 'jobs': jobs_week.all_inner_texts(), 'again': jobs_walk.locator('[data-hook="walk-ask-again"]').inner_text()}
+        jobs_on()
+        july_kept = jobs_tasks()
+        jobs.evaluate('LRFApp.undo(); LRFApp.undo()')
+        july_undone = [t['done'] for t in jobs_tasks() if t['text'] == 'Fix the door latch' or t['key'] == 'find:th-1']
+        # A problem answered gone is not asked about again.
+        jobs.evaluate("""() => LRFApp.saveWaterFeed(LRFWalkLog.answer(LRFApp.state.plan.lrfNext.waterFeed, 'g-house-a', '2027-07-05',
+            { walk: 'g-house-a|2027-06-28', find: 'th-1', answer: 'gone', at: '2027-07-05T13:10:00.000Z' }), 'Thrips gone')""")
+        jobs_to('g-house-a', 'also')
+        july_again = jobs_walk.locator('[data-hook="walk-ask-again"]').inner_text()
+        jobs_on()
+        # Seven jobs roll inside their list with the words and keys still in sight. A house with no job shows neither page.
+        jobs.evaluate("""() => {
+            let b = {};
+            for (let i = 1; i <= 7; i++) b = LRFWalkLog.task(b, { id: 'own-' + i, text: 'Check vent ' + i, gardenId: 'g-house-b', date: '2027-06-28', at: '2027-06-28T10:0' + i + ':00.000Z' });
+            LRFApp.saveWaterFeed(b, 'Seven jobs in House B');
+        }""")
+        jobs_to('g-house-b', 'done')
+        long_lists = [jobs_fit()]
+        jobs_to('g-house-b', 'also')
+        long_lists.append(jobs_fit())
+        jobs_on()
+        jobs.evaluate("LRFApp.saveWaterFeed({}, 'No jobs')")
+        jobs.evaluate("document.querySelector('[data-hook=\"walk-close\"]')?.click()")
+        no_jobs = jobs_to('g-house-b')
+        check("Two Mondays of walk jobs: the week's list is kept in one save, the grower's own stands on it, and what was not done comes back once",
+              june_week['page'] == 'also' and 'done' not in june and june_week['key'] == 'Finish House A'
+              and len(june_week['jobs']) == 4 and all(any(w in j for j in june_week['jobs']) for w in ('Top the plants', 'suckers', 'Treat the thrips', 'tissue sample'))
+              and 'Thrips, looks like low potassium' in june_week['again']
+              and own_rest['page'] == 'todo' and own_rest['key'] == 'Back to the list' and own_typed['key'] == 'Add it' and own_typed['most'] == '90'
+              and own_kept['page'] == 'also' and own_kept['jobs'] == 5 and [(t['due'], t['created'], t['key']) for t in own_kept['row']] == [(None, '2027-06-28', '')]
+              and len(june_kept) == 5 and sum(t['walk'] == 'g-house-a|2027-06-28' for t in june_kept) == 4 and [t['text'] for t in june_undone] == ['Fix the door latch']
+              and july[-1] == 'done' and len(done_rest['jobs']) == 3 and done_rest['key'] == 'None of them yet'
+              and any('Yours, added June 28' in j for j in done_rest['jobs'])
+              and [t[:2] for t in done_ticks] == [('Next', '1 of 3 done'), ('None of them yet', 'Press what\u2019s done'), ('Next', '1 of 3 done'), ('Next', '2 of 3 done'), ('Next', 'All done'), ('Next', '2 of 3 done')]
+              and len({t[2] for t in done_ticks} | {done_rest['fit'][0]['key']}) == 1
+              and sum('tissue sample' in j and 'Not done last week' in j for j in july_week['jobs']) == 1
+              and not any('thrips' in j or 'door latch' in j for j in july_week['jobs'])
+              and [(t['created'], t['done']) for t in july_kept if t['key'] == 'sample:k-1'] == [('2027-06-28', None)]
+              and [t['done'] for t in july_kept if t['text'] == 'Fix the door latch' or t['key'] == 'find:th-1'] == ['2027-07-05', '2027-07-05'] and july_undone == [None, None]
+              and july_again.endswith('Looks like low potassium')
+              and all(jobs_good(f) and not f['over'] for f in june_week['fit'] + done_rest['fit'] + [own_rest['fit'], own_typed['fit']])
+              and all(jobs_good(f) and f['over'] for f in long_lists)
+              and no_jobs[-1] is None and 'done' not in no_jobs and 'also' not in no_jobs and not errors,
+              {'june': june, 'june_week': june_week, 'own': [own_rest, own_typed, own_kept], 'june_kept': june_kept, 'june_undone': june_undone,
+               'july': july, 'done_rest': done_rest, 'done_ticks': done_ticks, 'july_week': july_week, 'july_kept': july_kept, 'july_undone': july_undone, 'july_again': july_again,
+               'long_lists': long_lists, 'no_jobs': no_jobs, 'errors': errors})
+        jobs.close()
         browser.close()
 except Exception as exc:
     failed.append(str(exc))

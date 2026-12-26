@@ -12,7 +12,7 @@
   const Thumbs = root.LRFThumbs;
   if (!Walk || !App || !UI || !P || !F || !K) return;
   const { h, s } = UI;
-  const { ASK, SPOT_ORDER, pictureSrc, stamp, cap, low, bed, bedRow, spotOf, choice, glider } = Walk.kit;
+  const { ASK, SPOT_ORDER, pictureSrc, stamp, cap, low, bed, bedRow, spotOf, choice, overRoom, glider } = Walk.kit;
 
   /**
    * What each group shows, by the crops it is seen on: A tomatoes, B cucumbers and peppers. pics: [code, words, picture, the word on the bar,
@@ -299,7 +299,7 @@
       }, { dataset: { problem: entry.code } });
       return row;
     });
-    const page = ctx.page({ fill: true, see: h('div.np-walk-rows', { 'data-foot': true }, rows), ask: group.other });
+    const page = overRoom(ctx, rows, { ask: group.other });
     function show() {
       const at = more.findIndex(entry => entry.code === ctx.session.find?.code);
       rows.forEach((row, i) => row.setAttribute('aria-pressed', String(i === at)));
@@ -462,6 +462,13 @@
       }
     });
   }
+
+  /** A find's name and photo on the crops in this house, for the pages that list it. */
+  Walk.kit.findName = (ctx, code) => nameOf(code, catalogOf(ctx)).replace('?', '');
+  Walk.kit.findPicture = (ctx, code) => {
+    const pic = code && entriesOf(catalogOf(ctx)).find(entry => entry.code === code)?.pic;
+    return pic ? findPic(pic) : '';
+  };
 
   Walk.register('new', { stage: 2, render: newPage });
   Walk.register('group', { stage: 2, render: groupPage });

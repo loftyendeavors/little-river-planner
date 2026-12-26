@@ -119,7 +119,19 @@
       words: ['Firm', 'Flagged', 'Limp'],
       say: ['Held out at 1 pm.', 'Limp at 1 pm, firm again by 7 pm.', 'Limp at 1 pm, not back by 7 pm.']
     },
-    new: { ask: 'Press where you see it', word: 'Anything new?', more: 'Anything else?', line: 'Pests, spots, a leak, a dry spot.', outside: 'A leak, a dry spot, a puddle.' }
+    new: { ask: 'Press where you see it', word: 'Anything new?', more: 'Anything else?', line: 'Pests, spots, a leak, a dry spot.', outside: 'A leak, a dry spot, a puddle.' },
+    done: { ask: 'What got done last week?', word: 'Press what’s done', line: 'The rest come back this week.', all: 'All done', allLine: 'Nothing comes back.' },
+    also: { ask: house => 'This week in ' + house, line: 'Next Monday asks what got done.', again: 'Asked again next Monday' },
+    todo: {
+      ask: house => 'A job of your own in ' + house,
+      word: 'Type the job',
+      line: 'Press the white line.',
+      say: 'Say the job',
+      sayLine: 'Or press the white line and type.',
+      add: 'Add this?',
+      addLine: 'It goes on this week’s list.',
+      field: 'Your job'
+    }
   };
   /** "You stopped at …", by page. */
   const STOPPED = { stem: 'stems', leaks: 'leaks', mid: 'midday', soil: 'soil', open: 'open problems', new: 'new problems', done: 'last week’s jobs', worked: 'last week’s move', set: 'fruit set', move: 'the move', also: 'this week’s list' };
@@ -367,6 +379,19 @@
       ctx.globalAlpha = mix;
       ctx.drawImage(im, (idx + 1) * frame, 0, frame, frame, 0, 0, px, px);
     }
+  }
+
+  /** A list over the blurred room: the whole pane on a computer, and between the top row and the words on a phone. */
+  function overRoom(ctx, rows, words) {
+    const list = h('div.np-walk-jobs', rows);
+    const page = ctx.page({ ...words, see: [h('img.np-walk-cover', { src: pictureSrc('pictures/walk-room.webp'), alt: '' }), list] });
+    page.fit(() => {
+      const { top, foot, phone } = page.room();
+      if (!phone) return;
+      page.el.style.setProperty('--np-walk-from', top + 8 + 'px');
+      page.el.style.setProperty('--np-walk-upto', page.see.clientHeight - foot + 'px');
+    });
+    return { ...page, list };
   }
 
   /** Glides from one place on a picture to another; draw(place) paints it. Returns { to, set, stop }. */
@@ -781,6 +806,7 @@
 
       function key(label, off) {
         if (!nextBtn) return;
+        if (whole && !off && pagesOf(stop).at(-1)?.id === cur.id) label = 'Finish ' + stop.name;
         nextBtn.disabled = Boolean(off);
         nextBtn.textContent = label;
       }
@@ -832,6 +858,14 @@
         const listNow = pagesOf(stop);
         pass(cur, listNow);
         go(after(cur?.id, listNow));
+      }
+
+      /** The last page's save ends the house as well, so that one Undo takes back both. */
+      function finish(make, label) {
+        pass(cur, pagesOf(stop));
+        if (whole) session.passed.add('finish');
+        save(make, label, leave);
+        session.passed.delete('finish');   // still there only where the save was refused
       }
 
       /** Goes on from a page already left, such as "Any leaks?" once the leak is placed. */
@@ -925,6 +959,7 @@
           onCleanup,
           go,
           next,
+          finish,
           back,
           redraw: () => show(cur, 0),
           openJobs,
@@ -1091,7 +1126,7 @@
   });
 
   const kit = {
-    WORDS, CROPS, ASK, SPOT_ORDER, pictureSrc, stamp, weekdayOf, cap, low, bed, bedRow, bedsLabel, spotOf, place, choice,
+    WORDS, CROPS, ASK, SPOT_ORDER, pictureSrc, stamp, weekdayOf, cap, low, bed, bedRow, bedsLabel, spotOf, place, choice, overRoom,
     paintStrip, glider, plantBox, stillMotion, lookFromWalk, stemFromWalk, lastWalkLook, isStemDue, pickStemTarget, stemHintOf, signsFor, leakReason, middayReason
   };
 

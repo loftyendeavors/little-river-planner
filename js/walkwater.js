@@ -7,12 +7,13 @@
   const UI = root.LRFUI;
   const F = root.LRFCore;
   const K = root.LRFWalkLog;
+  const J = root.LRFWalkJobs;
   const Thumbs = root.LRFThumbs;
   const P = root.LRFParts;
-  if (!Walk || !App || !UI || !P || !F || !K) return;
+  if (!Walk || !App || !UI || !P || !F || !K || !J) return;
 
   const { h } = UI;
-  const { ASK, SPOT_ORDER, CROPS, pictureSrc, stamp, cap, low, bed, bedRow, bedsLabel, spotOf, paintStrip, glider, leakReason, middayReason } = Walk.kit;
+  const { ASK, SPOT_ORDER, CROPS, pictureSrc, stamp, cap, low, bed, bedRow, spotOf, paintStrip, glider, leakReason, middayReason } = Walk.kit;
 
   function leakKeyOf(row) {
     return (row?.zoneIds || []).join(',');
@@ -270,27 +271,14 @@
     });
   }
 
-  function rootJobsFor(ctx, q) {
-    const out = [];
-    const seen = new Set();
-    const meters = q.meters?.length ? q.meters : q.meter ? [q.meter] : [];
-    for (const meter of meters) {
-      const res = F.turgorReading('limp', { crop: q.crop, hot: q.hot, meter });
-      if (!res.roots || !meter.bedId || seen.has(meter.bedId)) continue;
-      seen.add(meter.bedId);
-      out.push({
-        bedId: meter.bedId,
-        text: 'Pull one limp plant at the end of ' + bedsLabel(ctx.engine, ctx.house.id, [meter.bedId]) + ' and look at the roots.'
-      });
-    }
-    return out;
+  /** The root check a limp answer gives: the very row the end of the walk keeps, so it is one job however it was added. */
+  function rootJobOf(ctx, q, book) {
+    return J.jobsOf(book, ctx.house.id, ctx.day, { beds: ctx.engine.plan.beds }).find(job => job.key === 'roots:' + q.crop) || null;
   }
 
-  function existingRootTask(bookNow, gardenId, day, job) {
-    return K.tasks(bookNow).find(t =>
-      t.gardenId === gardenId && (!t.done || t.done === day) && t.bedId === job.bedId && t.text === job.text
-    ) || null;
-  }
+  const limpBook = (ctx, q) => (ctx.walk?.turgor?.[q.crop]?.answer === 'limp' ? ctx.book : K.turgor(ctx.book, ctx.house.id, ctx.day, { ...q, answer: 'limp', at: stamp() }));
+
+  const rootTaskOf = (ctx, job) => K.tasks(ctx.book).find(t => t.from?.key === job.key && t.text === job.text && t.gardenId === ctx.house.id && (!t.done || t.done === ctx.day)) || null;
 
   function midShow(ctx) {
     return ctx.house.stop.turgor.map(q => q.crop);
@@ -302,29 +290,17 @@
 
     const saved = ctx.walk?.turgor?.[q.crop];
     let picked = saved?.answer || null;
-    const rootJobs = rootJobsFor(ctx, q);
-
-    const rootKey = !rootJobs.length ? null : P.key('Check the roots', () => {
-      const missing = rootJobs.filter(job => !existingRootTask(ctx.book, ctx.house.id, ctx.day, job));
-      if (picked !== 'limp' || !missing.length) return;
-      ctx.save(() => {
-        let next = ctx.book;
-        const at = stamp();
-        if (ctx.walk?.turgor?.[q.crop]?.answer !== 'limp') {
-          next = K.turgor(next, ctx.house.id, ctx.day, { ...q, answer: 'limp', at });
-        }
-        for (const job of missing) {
-          next = K.task(next, {
-            id: App.uid(),
-            text: job.text,
-            bedId: job.bedId,
-            gardenId: ctx.house.id,
-            date: ctx.day,
-            at
-          });
-        }
-        return next;
-      }, 'Root check added to To do', () => show());
+    const rootJob = rootJobOf(ctx, q, limpBook(ctx, q));
+    const rootKey = !rootJob ? null : P.key('Check the roots', () => {
+      if (picked !== 'limp' || rootTaskOf(ctx, rootJob)) return;
+      ctx.save(() => K.walkTask(limpBook(ctx, q), {
+        ...rootJob,
+        id: J.jobId(ctx.house.id, ctx.day, rootJob.key, rootJob.text),
+        gardenId: ctx.house.id,
+        date: ctx.day,
+        from: { walk: K.keyOf(ctx.house.id, ctx.day), key: rootJob.key },
+        at: stamp()
+      }), 'Root check added to To do', () => show());
     }, { look: 'white', big: true });
     if (rootKey) rootKey.dataset.hook = 'walk-roots-todo';
 
@@ -358,11 +334,10 @@
       const i = codes.indexOf(picked);
       page.say(i < 0 ? { word: ASK.mid.word, line: cap(middayReason(q)) } : { word: ASK.mid.words[i], line: ASK.mid.say[i] });
       if (rootKey) {
-        const open = rootJobs.some(job => !existingRootTask(ctx.book, ctx.house.id, ctx.day, job));
-        const allDone = rootJobs.every(job => existingRootTask(ctx.book, ctx.house.id, ctx.day, job)?.done);
+        const task = rootTaskOf(ctx, rootJob);
         rootKey.hidden = picked !== 'limp';
-        rootKey.textContent = open ? 'Check the roots' : allDone ? 'Roots checked' : 'On To do';
-        rootKey.disabled = !open;
+        rootKey.textContent = !task ? 'Check the roots' : task.done ? 'Roots checked' : 'On To do';
+        rootKey.disabled = Boolean(task);
       }
       ctx.key(picked ? 'Next' : 'Press a word above', !picked);
     }
