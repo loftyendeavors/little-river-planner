@@ -152,6 +152,7 @@ These need services of the farm's own, and Climate and Water can be switched off
 
 - **Climate** reads the greenhouse controllers through the farm's sync service, and is empty until the device is on cloud sync.
 - **Water** works by hand from the start: record tanks, waterings, soil and lab results. Irrigation clocks join it through the sync service. Soil meters are read from a file, or by a small [reader on the farm's computer](../tools/equipment/START-HERE.txt).
+  A meter is read by its own scale once it is marked. On its card, or in Today, press **Mark full** the morning after a soak and **Mark refill point** the first hot midday the leaves droop and recover by evening. Until then its figures say "estimated".
   **This week** sizes every zone from its soil, its crops and the forecast. **Approve** says yes to all of them at once, a zone can be left out, and a zone that would go too dry before Monday asks for one more run. An approval is kept in the plan. It isn't sent to the clocks, so set the minutes there.
 - **Orders** shows restaurant requests once the orders service is set up ([worker/orders](../worker/orders/README.md)).
 

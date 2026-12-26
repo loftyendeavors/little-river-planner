@@ -7056,6 +7056,10 @@ body.phone .ck-back-link, body.phone .ck-pill-btn, body.phone .ck-preset-btn, bo
 .mc-step.is-done .mc-step-title { color: var(--w-soft); }
 .mc-step-sub { font-size: var(--type-13); line-height: 1.35; color: var(--w-mute); }
 .mc-todo-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-12); max-width: 460px; }
+/* Today sets every button on it to its own letters and ink: these keys keep theirs */
+.mc-todo .wc-key { font-weight: 700; }
+.mc-todo .wc-key--primary { color: #ffffff; }
+.mc-todo .wc-key--approved { color: var(--w-green); }
 .mc-status-note { margin: 0; font-size: var(--type-13); line-height: 1.4; color: var(--w-soft); }
 
 .mc-todo-foot { display: flex; flex-direction: column; gap: var(--space-8); padding-top: var(--space-12); border-top: 1px solid #f1d9c5; }

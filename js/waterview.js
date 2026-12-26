@@ -297,9 +297,9 @@
     const phone=document.body.classList.contains('phone');
     if (!on()) return null;
     const due=V.tasks(), any=D.all(book()).length>0;
-    const meterTodo=root.LRFMeterView?.todoCard?.();
+    const meterTodo=root.LRFMeterView?.todoCard?.('', { dueOnly: true });
     if (!due && !meterTodo && !phone) return null;
-    return h('section.wf-block',{dataset:{hook:'wf-tasks'}},h('h3','Water and feed'),due || (any?note('No tank to refill'):null),meterTodo,
+    return h('section.wf-block',{dataset:{hook:'wf-tasks'}},h('h3','Water and feed'),due || (any && !meterTodo ? note('No tank to refill') : null), meterTodo,
       phone?line(button('Walk', () => root.LRFWalkView.open(), 'wf-phone-walk'),
         any?button('Feed',()=>openDosatrons('feed'),'wf-phone-tanks'):null,
         gardens().length?button('Record watering',()=>runForm(null,''),'wf-phone-run'):null,

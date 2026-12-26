@@ -317,69 +317,22 @@
     return btn;
   }
 
-  /* ── Single #801 rule seam: reads % of usable water, bands, and mark state (no rule arithmetic here) ── */
-
-  function readBandsFromRules(placement, ctx) {
-    const E = root.LRFEquipment;
-    if (E && typeof E.bandsFor === 'function' && placement) {
-      try {
-        return E.bandsFor(placement, ctx || {});
-      } catch (_) {
-        return null;
-      }
-    }
-    return null;
-  }
-
-  function readCoreMeterFromRules(placement, ctx) {
-    if (!placement) {
-      return null;
-    }
-    const FC = root.LRFCore;
-    if (FC && typeof FC.meterReading === 'function') {
-      try {
-        const out = FC.meterReading(placement, ctx || {});
-        if (out != null) {
-          return out;
-        }
-      } catch (_) {
-        return null;
-      }
-    }
-    if (ctx && ctx.soilWaterResult && typeof ctx.soilWaterResult === 'object') {
-      const sw = ctx.soilWaterResult;
-      const list = Array.isArray(sw.meters) ? sw.meters : [];
-      const hit = list.find(function (m) {
-        return m && placement.id != null && (m.placementId === placement.id || m.id === placement.id);
-      });
-      return {
-        bands: sw.bands || null,
-        reading: hit || null
-      };
-    }
-    return null;
-  }
+  /* ── A meter on its own scale: % of usable water, its bands and its marks, all from the rules ── */
 
   /**
    * The one function through which the meter card, March To do and scale sheet read
    * % of usable water, band source ('meter' | 'table'), and full/refill mark state.
-   * Never computes #801's formula in the screen; when #801 is not merged yet,
-   * pctUsable stays null and bands stay estimated.
+   * The rules work the figures out (LRFCore.meterReading, in buildLiveModel). Until a meter is marked, pctUsable stays null and
+   * bands stay estimated.
    */
   function readMeterScale(input) {
     const src = input || {};
     const placement = src.placement || null;
     const directScale = src.scale || null;
-    const directReading = src.meterReading || (directScale && directScale.reading) || null;
-    const equipBands = (directScale && directScale.equipBands) || readBandsFromRules(placement, src) || null;
-    const coreOut = directReading
-      ? { bands: (directScale && directScale.bands) || src.bands || null, reading: directReading }
-      : readCoreMeterFromRules(placement, src);
-    const coreBands = (directScale && directScale.bands) || src.bands || (coreOut && coreOut.bands) || null;
-    const readingObj = directReading || (coreOut && coreOut.reading) || null;
+    const coreBands = src.bands || null;
+    const readingObj = src.meterReading || null;
 
     const marks = (directScale && directScale.marks) ||
-      (equipBands && equipBands.marks) ||
       (coreBands && coreBands.marks) ||
       (placement && placement.marks) ||
       {};
@@ -395,15 +348,13 @@
       ? numOrNull(fullMark.reading)
       : numOrNull(
         (directScale && directScale.fullSensor) ??
-        (coreBands && (coreBands.fullSensor ?? coreBands.tableFull)) ??
-        (equipBands && (equipBands.fullSensor ?? equipBands.tableFull ?? equipBands.full))
+        (coreBands && (coreBands.fullSensor ?? coreBands.tableFull))
       );
     const refillSensor = markedRefill
       ? numOrNull(refillMark.reading)
       : numOrNull(
         (directScale && directScale.refillSensor) ??
-        (coreBands && (coreBands.refillSensor ?? coreBands.tableRefill)) ??
-        (equipBands && (equipBands.refillSensor ?? equipBands.tableRefill ?? equipBands.refill))
+        (coreBands && (coreBands.refillSensor ?? coreBands.tableRefill))
       );
 
     const sensor = numOrNull(
@@ -424,7 +375,6 @@
       : (Array.isArray(directScale && directScale.idealPct) ? directScale.idealPct : null);
 
     const rawSource = (coreBands && coreBands.source) ||
-      (equipBands && equipBands.source) ||
       (directScale && directScale.source) ||
       (marked && pctUsable != null ? 'meter' : 'table');
     const source = rawSource === 'meter' && marked ? 'meter' : 'table';
@@ -441,15 +391,7 @@
       : (directScale && directScale.refillAt ? formatFullDate(directScale.refillAt) : null);
     const markedOn = (coreBands && coreBands.markedOn)
       ? formatFullDate(coreBands.markedOn)
-      : (equipBands && equipBands.markedOn)
-        ? formatFullDate(equipBands.markedOn)
-        : (refillAt || fullAt || null);
-
-    const ruleReady = Boolean(
-      pctUsable != null ||
-      (root.LRFEquipment && typeof root.LRFEquipment.bandsFor === 'function') ||
-      (directScale && directScale.ruleReady)
-    );
+      : (refillAt || fullAt || null);
 
     const outMarks = {};
     if (fullMark) {
@@ -476,60 +418,51 @@
       fullAt: fullAt,
       refillAt: refillAt,
       markedOn: markedOn,
-      marks: outMarks,
-      ruleReady: ruleReady
+      marks: outMarks
     };
   }
 
+  /** A window that only looks saves nothing. */
   function canSaveMarks(opts) {
-    if (opts && typeof opts.onMark === 'function') {
-      return true;
-    }
-    const E = root.LRFEquipment;
-    return Boolean(E && (typeof E.markMeter === 'function' || typeof E.markProbe === 'function'));
+    const App = root.LRFApp;
+    return typeof opts?.onMark === 'function' || Boolean(App && !App.windowState?.());
+  }
+  /** Marks are kept with a meter's place on a bed. A deep meter tells whether water passes the roots, so it is never marked. */
+  function canMark(opts, placement) {
+    return typeof opts?.onMark === 'function' || Boolean(placement && canSaveMarks(opts) && !root.LRFEquipment.isDeepMeter(placement));
   }
 
-  /**
-   * The one seam for persisting "Mark full" and "Mark refill point".
-   * Never writes unschematized fields into plan.lrfNext before #801 merges.
-   */
-  function applyMeterMark(placement, which, reading, at, opts) {
+  const MARK_WITHIN_MS = 3 * 3600000;   // the ground moves in hours: a mark on an older reading would set the scale wrong
+  /** Keep "Mark full" or "Mark refill point" with the meter's reading of now. */
+  function applyMeterMark(model, which, opts) {
     const o = opts || {};
+    const placement = model.placement;
     const kind = which === 'refill' ? 'refill' : 'full';
-    const val = numOrNull(reading);
-    const stamp = at || new Date().toISOString();
+    const val = numOrNull(model.sensor);
+    const stamp = new Date().toISOString();
 
     if (typeof o.onMark === 'function') {
       return o.onMark({ placement: placement, which: kind, reading: val, at: stamp });
     }
     if (val == null) {
-      return {
-        ok: false,
-        message: 'Read the meter first so this mark has a sensor reading.'
-      };
+      return { ok: false, message: 'Read the meter first so this mark has a sensor reading.' };
     }
-    const E = root.LRFEquipment;
+    if (Date.now() - model.readAt > MARK_WITHIN_MS) {
+      return { ok: false, message: 'Its last reading is from ' + formatFullDate(model.readAt) + ', ' + formatClockTime(new Date(model.readAt)) + '. Mark it on a fresh one.' };
+    }
     const App = root.LRFApp;
-    const markFn = E && (typeof E.markMeter === 'function' ? E.markMeter : typeof E.markProbe === 'function' ? E.markProbe : null);
-    if (markFn && App && placement) {
-      try {
-        const book = App.state.plan?.lrfNext?.waterFeed || {};
-        const res = markFn(book, placement.id, kind, { reading: val, at: stamp }, { plan: App.state.plan, now: Date.now() });
-        const label = kind === 'full' ? 'Meter marked full' : 'Meter refill point marked';
-        const saved = App.saveWaterFeed(res.book, label, res.undoBook);
-        if (saved && root.LRFUI && typeof root.LRFUI.toast === 'function') {
-          root.LRFUI.toast(label, { label: 'Undo', run: App.undo });
-        }
-        return { ok: Boolean(saved), message: saved ? label + ' at ' + Math.round(val) + '%.' : 'Could not save mark.' };
-      } catch (ex) {
-        return { ok: false, message: ex && ex.message ? ex.message : 'Could not save mark.' };
+    try {
+      const book = App.state.plan?.lrfNext?.waterFeed || {};
+      const res = root.LRFEquipment.markMeter(book, placement.id, kind, { reading: val, at: stamp }, { plan: App.state.plan, now: Date.now() });
+      const label = (model.listLabel || model.shortName || 'Meter') + (kind === 'full' ? ': marked full' : ': refill point marked');
+      const saved = App.saveWaterFeed(res.book, label, res.undoBook);
+      if (saved && root.LRFUI && typeof root.LRFUI.toast === 'function') {
+        root.LRFUI.toast(label, { label: 'Undo', run: App.undo });
       }
+      return { ok: Boolean(saved), message: saved ? label + ' at ' + Math.round(val) + '%.' : 'Could not save mark.' };
+    } catch (ex) {
+      return { ok: false, message: ex && ex.message ? ex.message : 'Could not save mark.' };
     }
-    return {
-      ok: false,
-      waitingOn: 801,
-      message: 'Marking meters is not available yet. Bands stay estimated from the soil table.'
-    };
   }
 
   /* ── Probe icon and mini tank gauge ── */
@@ -1552,7 +1485,7 @@
       }));
 
       const right = el('div', 'mc-scale-side');
-      const writable = canSaveMarks(o);
+      const writable = canMark(o, currentModel.placement);
       const showMarkedSummary = scale.marked && (!redoing || !writable);
 
       if (showMarkedSummary) {
@@ -1593,10 +1526,11 @@
           right.appendChild(redoWrap);
         }
       } else if (!writable) {
-        const roNote = scale.sensor != null
-          ? 'Sensor reads ' + Math.round(scale.sensor) + '% now. Bands stay estimated from the soil table until meter marking is turned on.'
-          : 'No sensor reading saved yet. Bands stay estimated from the soil table until meter marking is turned on.';
-        right.appendChild(el('p', 'mc-scale-note', roNote));
+        const deep = currentModel.placement && root.LRFEquipment.isDeepMeter(currentModel.placement);
+        right.appendChild(el('p', 'mc-scale-note', (scale.sensor != null ? 'Sensor reads ' + Math.round(scale.sensor) + '% now. ' : 'No sensor reading saved yet. ') +
+          (deep ? 'A deep meter shows whether water passes the roots. It needs no marks.'
+            : !currentModel.placement ? 'Place it on a bed first. Then its full and refill points can be marked.'
+              : 'Bands stay estimated from the soil table until it is marked.')));
       } else {
         const noteText = scale.sensor != null
           ? 'Sensor reads ' + Math.round(scale.sensor) + '% now.' + (scale.estimated ? ' Bands stay estimated from the soil table until both marks exist.' : '')
@@ -1611,7 +1545,7 @@
           kind: fullDone ? 'approved' : 'primary',
           label: fullDone ? 'Full · marked' : 'Mark full',
           onClick: function () {
-            const res = applyMeterMark(currentModel.placement, 'full', scale.sensor, null, o);
+            const res = applyMeterMark(currentModel, 'full', o);
             statusMsg = res && res.message ? res.message : '';
             if (res && res.ok) {
               redoing = false;
@@ -1625,7 +1559,7 @@
           kind: refillDone ? 'approved' : (scale.markedFull ? 'primary' : 'secondary'),
           label: refillDone ? 'Refill · marked' : 'Mark refill point',
           onClick: function () {
-            const res = applyMeterMark(currentModel.placement, 'refill', scale.sensor, null, o);
+            const res = applyMeterMark(currentModel, 'refill', o);
             statusMsg = res && res.message ? res.message : '';
             if (res && res.ok) {
               redoing = false;
@@ -1672,7 +1606,7 @@
     const getItems = typeof o.getItems === 'function' ? o.getItems : function () {
       return list;
     };
-    const initial = getItems();
+    const initial = list.length ? list : getItems();
     const initialUnmarked = initial.filter(function (item) {
       return !readMeterScale(item).marked;
     });
@@ -1685,8 +1619,8 @@
     let selectedId = o.activeId || (initialUnmarked[0] ? initialUnmarked[0].id : (initial[0] ? initial[0].id : ''));
     let statusMsg = '';
 
-    function draw() {
-      const currentList = getItems();
+    function draw(known) {
+      const currentList = known || getItems();
       const unmarked = currentList.filter(function (item) {
         return !readMeterScale(item).marked;
       });
@@ -1725,13 +1659,13 @@
       headLeft.appendChild(el('h3', 'mc-title', todoHeading));
       const todoSub = active.todoSubtitle || active.todoTitle || active.shortName || active.title || '';
       if (todoSub) {
-        headLeft.appendChild(el('span', 'mc-subtitle', '· ' + todoSub));
+        headLeft.appendChild(el('span', 'mc-subtitle', todoSub));
       }
       head.appendChild(headLeft);
 
       const whenText = done
         ? 'marked ' + (scale.fullAt || 'full') + (scale.refillAt ? ' and ' + scale.refillAt : '')
-        : (active.todoWhen || '3rd week of March, before planting');
+        : (active.todoWhen || 'At the bucket test');
       head.appendChild(el('span', 'mc-todo-when', whenText));
       wrap.appendChild(head);
 
@@ -1780,7 +1714,7 @@
         kind: scale.markedFull ? 'approved' : 'primary',
         label: scale.markedFull ? 'Full · marked' : 'Mark full',
         onClick: function () {
-          const res = applyMeterMark(active.placement, 'full', scale.sensor, null, o);
+          const res = applyMeterMark(active, 'full', o);
           statusMsg = res && res.message ? res.message : '';
           draw();
         }
@@ -1791,7 +1725,7 @@
         kind: scale.markedRefill ? 'approved' : (scale.markedFull ? 'primary' : 'secondary'),
         label: scale.markedRefill ? 'Refill · marked' : 'Mark refill point',
         onClick: function () {
-          const res = applyMeterMark(active.placement, 'refill', scale.sensor, null, o);
+          const res = applyMeterMark(active, 'refill', o);
           statusMsg = res && res.message ? res.message : '';
           draw();
         }
@@ -1859,6 +1793,9 @@
             btn.addEventListener('click', function () {
               selectedId = item.id;
               statusMsg = '';
+              if (o.onChoose) {
+                o.onChoose(item.id);
+              }
               draw();
             });
             pills.appendChild(btn);
@@ -1869,7 +1806,7 @@
       }
     }
 
-    draw();
+    draw(initial);
     return wrap;
   }
 
@@ -2231,6 +2168,18 @@
     };
   }
 
+  const MARK_AHEAD_DAYS = 14;
+  /** When a meter's marks are wanted: from two weeks before its bed is planted, since the soak before planting sets "full", and as
+      long as a crop stands there. An empty bed in winter asks for nothing. `next` is the planting an empty bed waits for. */
+  function marksDue(placement) {
+    const App = root.LRFApp;
+    const eng = App.state.engine;
+    const today = root.LRFEngine.s2d(App.today());
+    const planted = eng.cropsAt(placement.bedId, today).length > 0;
+    const next = planted ? null : eng.nextPlanting(placement.bedId, today)?.field || null;
+    return { next: next, now: planted || Boolean(next && root.LRFEngine.dayDiff(next, today) <= MARK_AHEAD_DAYS) };
+  }
+
   function buildLiveModel(placementOrId) {
     const App = root.LRFApp;
     const E = root.LRFEquipment;
@@ -2258,6 +2207,13 @@
     const pts = data.points.length ? data.points : data.seasonPoints;
     const sum = summarizePoints(pts);
 
+    const own = root.LRFCore.meterReading(placement, { eng: App.state.engine, book, date: App.today(), sensor: sum.latestMoist });
+    if (own?.bands.source === 'meter') {
+      for (const pt of data.seasonPoints) {
+        pt.pctUsable = own.pctOn(pt.ms, pt.sensor);
+      }
+    }
+
     const gardenSoil = Object.values(book.soil || {}).filter(function (r) {
       return r && !book.voids?.[r.id] && r.gardenId === placement.gardenId;
     });
@@ -2282,6 +2238,7 @@
       statusBits.push('over 15 min old');
     }
 
+    const due = marksDue(placement);
     const headPlace = desc.zoneName || desc.gardenName;
     const bedPart = formatBedShort(desc.bedDisplay);
     const bedCap = bedPart ? bedPart.charAt(0).toUpperCase() + bedPart.slice(1) : 'Bed';
@@ -2308,11 +2265,14 @@
       tankLabel: tankLabel,
       listLabel: desc.gardenName + ' · ' + bedPart + spotPart,
       todoSubtitle: desc.gardenName + ' · ' + bedPart + spotPart,
-      todoWhen: isCovered(garden) ? '3rd week of March, before planting' : 'At the bucket test',
+      todoWhen: due.next && isCovered(garden) ? 'Before planting, ' + formatFullDate(due.next) : 'At the bucket test',
       subtitle: subParts.join(' · '),
       statusLine: statusBits.join(' · '),
       healthTone: health && health.battery && health.battery.low ? 'low' : (sum.latestAt != null ? 'ok' : 'unknown'),
+      bands: own?.bands,
+      meterReading: own?.reading,
       sensor: sum.latestMoist,
+      readAt: pts.findLast(pt => pt.sensor != null)?.ms,
       nowEc: sum.latestEc,
       dawnEc: sum.dawnEc,
       ecTrend: sum.ecTrend,
@@ -2357,47 +2317,40 @@
     });
   }
 
-  function unmarkedLiveModels(gardenId) {
+  function unmarkedLiveModels(gardenId, dueOnly) {
     const App = root.LRFApp;
     const E = root.LRFEquipment;
     if (!App || !App.state || !App.state.ready || !App.feature('water') || !E) {
       return [];
     }
     const book = App.state.plan?.lrfNext?.waterFeed || {};
-    const current = E.activePlacements(book).filter(function (p) {
-      if (p.endAt != null) {
-        return false;
-      }
-      if (gardenId && p.gardenId !== gardenId) {
-        return false;
-      }
-      return true;
-    });
-    const models = [];
-    for (let i = 0; i < current.length; i++) {
-      const m = buildLiveModel(current[i]);
-      if (m && !readMeterScale(m).marked) {
-        models.push(m);
-      }
-    }
+    const models = E.unmarked(book, App.today(), { plan: App.state.plan })
+      .filter(p => !E.isSteppedOut(p) && (!gardenId || p.gardenId === gardenId) && (!dueOnly || marksDue(p).now))
+      .map(buildLiveModel).filter(Boolean);
     return sortUnmarkedModels(models);
   }
 
+  let todoMeter = '';   // the meter chosen in the To do: Today draws the card again every minute, and a key must not go back to the first one
+  /** The meters to mark, of one garden or of all. With `dueOnly`, those whose marks are wanted now. */
   function todoCard(gardenId, opts) {
     const App = root.LRFApp;
     if (!App || !App.state || !App.state.ready || !App.feature('water') || !canSaveMarks(opts)) {
       return null;
     }
-    const items = unmarkedLiveModels(gardenId);
+    const items = unmarkedLiveModels(gardenId, opts?.dueOnly);
     if (!items.length) {
       return null;
     }
     return renderTodo(items, Object.assign({
       getItems: function () {
-        return unmarkedLiveModels(gardenId);
+        return unmarkedLiveModels(gardenId, opts?.dueOnly);
       },
       onOpenCard: function (item) {
         openCard(item.id);
+      },
+      activeId: todoMeter,
+      onChoose: function (id) {
+        todoMeter = id;
       }
     }, opts || {}));
   }
