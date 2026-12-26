@@ -2153,15 +2153,23 @@
     else finishAll(list.map(t => t.key), date || now);
     render();
   }
-  /** Take back the jobs that were recorded as one, as one step. */
-  function takeBackAll(keys) {
-    const list = keys.map(byKey).filter(t => t && !isOpen(t)), recorded = list.filter(t => t.state !== 'skipped');
-    if (recorded.length < 2 || recorded.length < list.length || !recorded.every(t => t.sow === recorded[0].sow)) { list.forEach(takeBack); return; }
-    const done = recorded[0].sow ? App.takeBackSowings(recorded.flatMap(t => t.line.members.filter(m => m.s.done).map(m => m.p.id)))
-      : App.takeBackWork(recorded.flatMap(t => t.line.members.filter(m => m.st.done).map(m => ({ id: m.p.id, kind: t.line.kind }))));
+  /** The plantings of those jobs whose record was written by the last press of them: one press writes one moment on all it records (js/appwork.js). */
+  function lastRecorded(list) {
+    const all = list.filter(t => t.state !== 'skipped').flatMap(t => t.line.members.filter(m => (t.sow ? m.s : m.st).done).map(m => {
+      const kind = t.sow ? m.s.kind : t.line.kind, entry = Week.lastRecord(m.p, kind);
+      return { t, id: m.p.id, kind, at: String((entry && entry.at) || '') };
+    }));
+    const last = all.reduce((x, r) => (r.at > x ? r.at : x), '');
+    return all.filter(r => (last ? r.at === last : r.t === all[0].t));   // records with no moment are not known to be one press: one job at a time
+  }
+  /** Take back what the last press of those jobs recorded, as one step: never an earlier press, and never a skip beside it. */
+  function takeBackLast(keys) {
+    const list = keys.map(byKey).filter(t => t && !isOpen(t)), last = lastRecorded(list), jobs = [...new Set(last.map(r => r.t))];
+    if (!last.length) { if (list.length) takeBack(list[0]); return; }
+    const done = jobs[0].sow ? App.takeBackSowings(last.map(r => r.id)) : App.takeBackWork(last.map(({ id, kind }) => ({ id, kind })));
     if (!done) return;
-    const units = new Set(recorded.map(stockUnitOf)), unit = units.size === 1 ? [...units][0] : null;
-    UI.toast(`${plural(recorded.length, recorded[0].sow ? 'sowing' : 'job')} taken back${done.returned ? ` · ${unit ? amountText(done.returned, unit) : 'seed'} returned to stock` : ''}${done.lost ? ` · ${unit ? amountText(done.lost, unit) : 'some seed'} could not go back: that lot is gone` : ''}${backText(done)}`, { label: 'Undo', run: App.undo });
+    const units = new Set(jobs.map(stockUnitOf)), unit = units.size === 1 ? [...units][0] : null;
+    UI.toast(`${jobs.length === 1 ? jobs[0].title : plural(jobs.length, jobs[0].sow ? 'sowing' : 'job')} taken back${done.returned ? ` · ${unit ? amountText(done.returned, unit) : 'seed'} returned to stock` : ''}${done.lost ? ` · ${unit ? amountText(done.lost, unit) : 'some seed'} could not go back: that lot is gone` : ''}${backText(done)}`, { label: 'Undo', run: App.undo });
   }
   /** Put jobs answered as one off to another day, on the calendar; `anchor` is the id of the key pressed. */
   function putOff(keys, anchor) {
@@ -2169,7 +2177,7 @@
     if (t && isOpen(t)) openPop('delay', t, anchor);
   }
   const onTask = (key, run) => { const t = byKey(key); if (t && isOpen(t)) run(t); };
-  const desk = { nursery, days: nurseryDays, says: saysOf, seed: seedOf, goesTo, outIfToday, record, putOff, setKey, takeBack: takeBackAll,
+  const desk = { nursery, days: nurseryDays, says: saysOf, seed: seedOf, goesTo, outIfToday, record, putOff, setKey, takeBack: takeBackLast, lastPress: keys => [...new Set(lastRecorded(keys.map(byKey).filter(t => t && !isOpen(t))).map(r => r.t))],
     skip: key => onTask(key, skipTask), note: (key, text) => onTask(key, t => App.noteWork(t.items(), text)),
     /** The seed one sowing takes, as the record will read it: { planned, unit, stockUnit, says(typed) → { ok, value, why, words } }. */
     amount: key => { const t = byKey(key), rs = rowStock(t); return { planned: rs.estimate, unit: rs.unit, stockUnit: rs.stockUnit, can: !!(rs.key && rs.stockUnit), says: typed => { const r = SL.typedAmount(rs, typed); return { ...r, words: r.ok ? root.LRFPanels.onHandSays(rs, r.value) : r.why }; } }; },

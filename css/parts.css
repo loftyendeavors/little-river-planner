@@ -302,6 +302,8 @@ b.np-seeds { font-size: var(--np-type-16); }
 .np-done p { flex: 1; min-width: 0; color: var(--np-mut); }
 .np-done p b { color: var(--np-ink); }
 .np-done p small { display: block; }
+.np-done-keys { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--np-space-8); max-width: 60%; }
+.np-done-keys .np-key { height: auto; min-height: var(--np-key); max-width: 100%; padding-block: var(--np-space-4); white-space: normal; }
 .np-stack { display: flex; }
 .np-stack > * + * { margin-left: calc(-1 * var(--np-space-12)); }
 .np-empty { display: grid; justify-items: center; gap: var(--np-space-24); padding: 64px var(--np-space-24); border-radius: var(--np-corner-18); background: #fff; text-align: center; }
@@ -408,7 +410,9 @@ button.np-kind { display: flex; align-items: center; gap: var(--np-space-12); wi
 .np-late-keys { display: grid; grid-template-columns: 1fr 1fr; gap: var(--np-space-8); margin: var(--np-space-8) 0; }
 .np-late-keys .np-key:first-child { grid-column: 1 / -1; }
 .np-done-card > h3 { margin: var(--np-space-8) 0; }
-[data-phone] .np-done { padding: var(--np-space-8) 0; background: none; }
+[data-phone] .np-done { flex-wrap: wrap; padding: var(--np-space-8) 0; background: none; }
+[data-phone] .np-done p { flex: 1 1 200px; }
+[data-phone] .np-done-keys { max-width: 100%; margin-left: auto; }
 [data-phone] .np-stack { display: none; }
 [data-phone] .np-next { border: 0; border-radius: var(--np-corner-18); background: #fff; }
 .np-hands { position: sticky; bottom: 0; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: var(--np-space-8); padding: var(--np-space-8) 0 var(--np-space-12); background: linear-gradient(transparent, var(--np-sage) 12px); }

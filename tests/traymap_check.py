@@ -1294,6 +1294,81 @@ with sync_playwright() as p:
           all(x == [[0, 3], [3, 6], [6, 12]] for x in seen_1048), seen_1048)
     pg_1048.context.close()
 
+    # a live tray with no grid of its own to draw (an open tray, or a number of cells no tray has): it opens like any other tray
+    pg_live = new_page(clock="2027-02-15T10:00:00")
+    ways = {}
+    for name, how in (("open tray", {"how": "open", "grams": 30}), ("77 cells", {"how": "cells", "cells": 77, "perCell": 2})):
+        for most in (1, 2):
+            before = len(errors)
+            ways[f"{name}, {'one tray' if most == 1 else 'several'}"] = pg_live.evaluate("""([how, most]) => {
+              LRFNurseryWeek.forget();
+              const A = LRFApp, lines = LRFSowView.figures().list.filter(l => l.kind === 'live' && !l.group), trays = l => Math.ceil(l.trays - 1e-9);
+              for (const id of new Set(lines.map(l => l.crop.id))) A.setLiveSow(id, how);
+              const l = LRFSowView.figures().list.find(x => x.kind === 'live' && (most === 1 ? trays(x) === 1 : trays(x) > 1));
+              if (!l) return { none: true };
+              LRFNurseryWeek.forget(); LRFTraysView.open('week'); LRFSowView.show(l.date);
+              const row = [...document.querySelectorAll('[data-hook="nursery-job"]')].find(r => r.dataset.line === l.key), g = row && row.closest('[data-hook="nursery-group"]');
+              let threw = ''; const said = e => { threw = e.message; }; addEventListener('error', said);
+              g.querySelector('button.np-group-tray').click();
+              removeEventListener('error', said);
+              const panel = document.querySelector('[data-hook="nursery-panel"]');
+              return { threw, list: document.querySelectorAll('[data-hook="nursery-group"]').length, panel: panel ? panel.textContent.slice(0, 160) : null, dots: panel ? panel.querySelectorAll('circle').length : -1, rows: panel ? /[Rr]ows? \\d/.test(panel.textContent) : null };
+            }""", [how, most])
+            del errors[before:]   # said here, by the check itself
+    check("a live tray with no grid to draw opens beside the list, with nothing said of rows or cells it has not got",
+          any(not x.get("none") for x in ways.values()) and all(x.get("none") or (not x["threw"] and x["list"] > 0 and x["panel"] and x["dots"] == 0 and not x["rows"]) for x in ways.values()), ways)
+    pg_live.context.close()
+
+    # an amount typed and not recorded is never passed over: by its tray's own key, or by the key for everything late
+    held = {}
+    for way, clock, key in (("tray", "2027-02-15T10:00:00", '[data-hook="nursery-group"] .np-group-key .np-key'), ("all late", "2027-02-20T10:00:00", '[data-hook="nursery-late-all"] .np-key')):
+        pg = new_page(clock=clock)
+        pg.set_viewport_size({"width": 2560, "height": 1000})   # wide enough for the list to keep its keys beside an open sheet
+        pg.wait_for_function("() => !!LRFApp.state.plan.seedInventory || LRFApp.state.inventoryRead === 'ready'")
+        pg.evaluate("LRFTraysView.open('week')")
+        pg.wait_for_timeout(200)
+        pg.locator('[data-hook="nursery-job"]').first.locator("p button").click()
+        pg.locator('[data-hook="nursery-panel"] .np-key', has_text="Seed used").click()
+        pg.fill("#nuUsed", "10")
+        pg.click(key)
+        pg.wait_for_timeout(300)
+        held[way] = pg.evaluate("({ sown: LRFSowView.figures().list.filter(l => l.state === 'done').length, box: (document.getElementById('nuUsed') || {}).value, focus: document.activeElement.id, asks: !!LRFSowView.where().pop, toast: document.getElementById('toast').textContent })")
+        if way == "tray" and held[way]["sown"] == 0:   # left alone again, the key records as planned
+            pg.locator('[data-hook="nursery-panel"] .np-key', has_text="Seed used").click()
+            pg.click(key)
+            pg.wait_for_timeout(300)
+            held["left"] = pg.evaluate("LRFSowView.figures().list.filter(l => l.state === 'done').length")
+        pg.context.close()
+    check("a seed amount typed and not recorded stops the tray's key and Mark them all done, says so and keeps the box; pressed away, the key records",
+          all(held[w]["sown"] == 0 and held[w]["box"] == "10" and held[w]["focus"] == "nuUsed" and not held[w]["asks"] and "typed and not recorded" in held[w]["toast"] for w in ("tray", "all late")) and held.get("left") == 3, held)
+
+    # Undo on a finished tray takes back what its last press recorded, in one step: never a skip, never an earlier press
+    pg_back = new_page(clock="2027-02-15T10:00:00")
+    pg_back.wait_for_function("() => !!LRFApp.state.plan.seedInventory || LRFApp.state.inventoryRead === 'ready'")
+    STANDS = """() => ({ steps: LRFApp.state.undo.length, is: Object.fromEntries(['p0372', 'p0373', 'p0374'].map(id => { const l = LRFSowView.figures().list.find(x => x.members.some(m => m.p.id === id)); return [id, l.skipped ? 'skipped' : l.state]; })) })"""
+    back = {}
+    for way in ("skipped", "two presses"):
+        pg_back.clock.set_fixed_time("2027-02-15T10:00:00")
+        pg_back.evaluate("() => { LRFNurseryWeek.forget(); LRFTraysView.open('week'); LRFSowView.show('2027-02-15'); }")
+        pg_back.evaluate("way => { const key = LRFSowView.figures().list.find(x => x.members.some(m => m.p.id === 'p0372')).key; way === 'skipped' ? LRFSowView.desk.skip(key) : LRFSowView.desk.record([key], {}); }", way)
+        pg_back.wait_for_timeout(800)
+        pg_back.clock.set_fixed_time("2027-02-15T10:05:00")   # a press later
+        pg_back.click('[data-hook="nursery-group"] .np-group-key .np-key')
+        pg_back.wait_for_timeout(800)
+        sown = {**pg_back.evaluate(STANDS), "keys": pg_back.evaluate("[...document.querySelectorAll('[data-hook=\"nursery-done\"] .np-key')].map(k => k.textContent)")}
+        pg_back.locator('[data-hook="nursery-done"] .np-key').first.click()
+        pg_back.wait_for_timeout(300)
+        undone = pg_back.evaluate(STANDS)
+        pg_back.click("#toast [data-hook='toast-action']")
+        pg_back.wait_for_timeout(300)
+        back[way] = [sown, undone, pg_back.evaluate(STANDS)]
+        pg_back.evaluate("() => { while (LRFApp.state.undo.length) LRFApp.undo(); }")
+        pg_back.wait_for_timeout(300)
+    check("Undo on a finished tray takes back what its last key recorded and nothing else, in one step that the message undoes whole",
+          all(x[0]["is"] == {"p0372": first, "p0373": "done", "p0374": "done"} and x[1]["is"] == {"p0372": first, "p0373": "open", "p0374": "open"} and x[1]["steps"] == x[0]["steps"] + 1 and x[2]["is"] == x[0]["is"]
+              for x, first in ((back["skipped"], "skipped"), (back["two presses"], "done"))) and len(back["skipped"][0]["keys"]) == 2 and len(back["two presses"][0]["keys"]) == 1, back)
+    pg_back.context.close()
+
     check("no error on the page", not errors, errors[:3])
     browser.close()
 
