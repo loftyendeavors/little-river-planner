@@ -198,7 +198,7 @@
       if (!record) return false;
       const mine = state.plan.plantings.filter(p => p.run && p.run.id === id), crop = state.engine.crop(record.cropId), what = crop ? crop.name.toLowerCase() : 'a crop';
       const ops = mine.map(before => { if (options.plantings) return { before, after: null }; const after = { ...before }; delete after.run; return { before, after }; });
-      // a planting of the run sent to To place waits with its mark of the run: it goes with the run, or loses the mark, as the others do (Codex on #103)
+      // a planting of the run sent to To place waits with its mark of the run: it goes with the run, or loses the mark, as the others do
       const list0 = waiting(), held = list0.filter(w => w.run && w.run.id === id);
       if (held.length) ops.push(waitingOp(options.plantings ? list0.filter(w => !(w.run && w.run.id === id)) : list0.map(w => { if (!(w.run && w.run.id === id)) return w; const after = { ...w }; delete after.run; return after; })));
       if (options.plantings && state.sel && state.sel.type === 'planting' && mine.some(p => p.id === state.sel.id)) select(null);
@@ -528,7 +528,7 @@
     }
     /**
      * `aim.putDown`: once a crop from the library is planted, nothing is carried any more, so the next click on the map picks a bed
-     * again (the grower, Dec 3: after a drop the "+" stayed and it was not clear how to get back to picking). A drop asks it, and so
+     * again: a "+" that stayed after a drop would leave no clear way back to picking. A drop asks it, and so
      * does a click on the map unless Shift is held. The Timeline's openings keep the crop carried: its line says so and puts it down.
      */
     function place(payload, bedId, date, aim = {}) {

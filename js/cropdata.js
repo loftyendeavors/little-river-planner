@@ -61,7 +61,7 @@
   }
 
   // ───────────────────────── steps on a record ─────────────────────────
-  /** A figure of a crop: the grower's where his own record says it, else the library's or the farm's. */
+  /** A figure of a crop: the grower's where the farm's own record says it, else the library's or the farm's. */
   function cropFig(eng, c, key, farm) {
     const own = ownRec(eng.plan, c.id), lib = libCrop(eng, c.id);
     const mine = own && given(own[key]) ? +own[key] : null;
@@ -254,7 +254,7 @@
     const cell = hc.cells[env];
     return !hc.micro && hc.pattern.value === 'once' && hc.basis === 'plant' && COUNTED.includes(hc.unit.value) && (!cell || cell.value == null || cell.value <= 1);
   };
-  /** When picking ends in a place, for a crop picked to the season's end: the day in force, whose it is, and what cuts a day of his short. */
+  /** When picking ends in a place, for a crop picked to the season's end: the day in force, whose it is, and what cuts the grower's own day short. */
   function endOf(eng, c, hc, env, year) {
     const se = eng.seasonEndOf(c.id, env, year), md = (hc.until || {})[env] || null, mine = md ? E.monthDayDate(year, md) : null;
     if (!se && !mine) return null;
@@ -288,8 +288,8 @@
   /** The places a crop's figures can be set for on this farm. */
   const openTo = (eng, hc, shows = ALL) => (hc.micro ? [] : eng.ENVS.filter(env => (env !== 'tower' || shows.towers) && hc.cells[env].used));
   /**
-   * The places a crop has a line for: where it is planted, and where he has set a figure of his own; with neither, one to set it by.
-   * `asked`: places he has asked a line for, to set a figure there before anything is planted.
+   * The places a crop has a line for: where it is planted, and where the grower has set a figure; with neither, one to set it by.
+   * `asked`: places the grower has asked a line for, to set a figure there before anything is planted.
    */
   function placesOf(eng, c, hc, x, shows = ALL, asked = []) {
     if (hc.micro) return ['tray'];
@@ -362,7 +362,7 @@
   }
 
   // ───────────────────────── a crop picked another way ─────────────────────────
-  /** A figure worked out, kept exact enough that turning it there and back gives the one he started with: 5, and not 4.9999998. */
+  /** A figure worked out, kept exact enough that turning it there and back gives the one it started from: 5, and not 4.9999998. */
   function tidy(n) {
     for (const places of [3, 6]) {
       const short = +n.toFixed(places);
