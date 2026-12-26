@@ -6,7 +6,7 @@
  */
 (function (root) {
   'use strict';
-  const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, P = root.LRFParts, Cards = root.LRFTodayCards, Farm = root.LRFTodayFarm, T = root.LRFTrays;
+  const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, P = root.LRFParts, Cards = root.LRFTodayCards, Farm = root.LRFTodayFarm, Arrange = root.LRFTodayArrange, T = root.LRFTrays;
   const { h, num, day } = UI;
   const Desk = () => root.LRFSowView.desk;
   const d = iso => E.s2d(iso);
@@ -107,14 +107,24 @@
   const stepKey = (m, by) => act('', { act: 'step', by: String(by), hook: 'tasks-step' }, { icon: by < 0 ? 'left' : 'right', look: 'white', label: `${by < 0 ? 'Back' : 'Forward'} one ${m.day ? 'day' : 'week'}` });
   const harvestKey = () => act('Record harvest', { act: 'harvest', hook: 'task-pick' }, { look: 'white', icon: 'harvest' });
   const moreKey = () => withId(act('', { act: 'more', hook: 'tasks-more' }, { look: 'white', icon: 'more', label: 'This season’s records' }), 'tkMore');
+  /** How many cards that are not on the day ask for something. The houses and the tanks are always on it unless they were put away. */
+  function asksElsewhere(m) {
+    const onDay = Arrange.chosen(), away = id => !!onDay && !onDay.includes(id);
+    return Farm.list(m.now).filter(c => c.needs && !onDay?.includes(c.id)).length + (away('houses') && root.LRFClimateView.forToday()?.needs.length ? 1 : 0) + (away('water') && waterCard(m) ? 1 : 0);
+  }
+  const arrangeKey = m => {
+    const key = P.key('Arrange', () => Arrange.start(dayCards(m).map(c => c.id)), { look: 'white' });
+    key.dataset.hook = 'arrange-open';
+    return key;
+  };
   function headOf(m) {
     if (phone()) {
       const scout = m.day === m.now ? root.LRFScoutGuide.phoneKey(!!m.open) : root.LRFScoutGuide.markKey();
       return P.phoneHead(titleKey(m), { note: noteOf(m), keys: [scout, act('Week', { act: 'mode', mode: m.day ? 'week' : 'day', hook: 'tasks-mode' }, { look: 'white', on: !m.day })] });
     }
-    const need = Farm.needs(m.now);
+    const need = asksElsewhere(m);
     return P.head(titleKey(m), { name: 'Today', view: m.farm ? 'farm' : m.day ? 'day' : 'week', tabs: [['day', 'The day'], ['farm', ['Rest of the farm', need ? h('i.np-need', { 'aria-label': `${need} to look at` }, String(need)) : null]], ['week', 'Whole week']], open: view => Desk().mode(view),
-      keys: m.farm ? null : [harvestKey(), m.framed ? null : withId(act('Print', { act: 'print' }, { look: 'white' }), 'wkPrint'), moreKey(),
+      keys: m.farm ? arrangeKey(m) : [harvestKey(), m.framed ? null : withId(act('Print', { act: 'print' }, { look: 'white' }), 'wkPrint'), m.live && m.day ? arrangeKey(m) : null, moreKey(),
         h('div.np-trio', stepKey(m, -1), withId(act('Today', { act: 'today' }, { look: 'white' }), 'wkToday'), stepKey(m, 1))] });
   }
   /** The seven days: what each holds, in words. Today counts its own work; late work stands on the day it was due. */
@@ -398,37 +408,60 @@
   // ── the page ──
   function dayEl(m) {
     const job = m.open ? m.jobs.find(t => t.key === m.open) : null;
-    if (phone()) return [headOf(m), stripOf(m), m.live ? root.LRFScoutGuide.line() : null, workCard(m), h('div.np-under', harvestKey(), act('This season’s records', { act: 'more', hook: 'tasks-more' }, { look: 'quiet' })), h('div.np-farm-col', besideOf(m)), m.live ? Farm.lines(m.now) : null,
+    if (phone()) return [headOf(m), stripOf(m), m.live ? root.LRFScoutGuide.line() : null, workCard(m), h('div.np-under', harvestKey(), act('This season’s records', { act: 'more', hook: 'tasks-more' }, { look: 'quiet' })), h('div.np-farm-col', dayCards(m).map(c => c.el)), m.live ? Farm.lines(m.now) : null,
       job ? h('div.np-veil', { dataset: { act: 'shut' } }, cardEl(job, m)) : null];
     const scout = m.live ? root.LRFScoutGuide.line(!!job) : null;
-    const [mid, right] = besideOf(m);
-    return [headOf(m), stripOf(m), h('div.np-day', h('div.np-day-col', scout, workCard(m)), h('div.np-day-col.np-farm-col', job ? cardEl(job, m) : mid), h('div.np-day-col.np-farm-col', right))];
+    const cards = dayCards(m), cols = colsOf(cards, job);
+    return [headOf(m), stripOf(m), h('div.np-day', { 'data-cols': cols }, h('div.np-day-col', scout, workCard(m)), cols > 1 ? h('div.np-day-col.np-farm-col', job ? cardEl(job, m) : cards[0].el) : null, cols > 2 ? h('div.np-day-col.np-farm-col', cards.slice(1).map(c => c.el)) : null)];
   }
   /**
-   * The farm beside the work: [the middle column, the right one], or on a phone one list. What the farm needs today comes first; the coming weeks
-   * and the benches fill what is left, two cards to the right column at the most. Both have pages of their own, so neither is lost.
+   * The cards beside the work, the middle column's first and up to two for the right one: { id, name, el }. By the grower's own arrangement, or
+   * what the farm needs today first, then the coming weeks and the benches. What finds no room here stands on Rest of the farm.
    */
-  function besideOf(m) {
-    const farm = m.live ? [Cards.houses(), Cards.picking(m), waterCard(m)].filter(Boolean) : [], rest = [soonCard, benchCard];
-    if (phone()) return [...farm, soonCard(m)];
-    const mid = farm.length && farm[0].matches('.np-houses') ? farm.shift() : rest.shift()(m);
-    while (farm.length < 2 && rest.length && !(farm.length && farm[0].matches('.np-guest'))) farm.push(rest.shift()(m, innerHeight < 1000 && (farm.length > 0 || rest.length > 1)));
-    return [mid, farm.length ? farm : rest[0](m)];
+  function dayCards(m) {
+    const make = { houses: () => Cards.houses(), picking: () => Cards.picking(m), water: () => waterCard(m), soon: few => soonCard(m, few), benches: few => benchCard(m, few) }, chosen = m.live && !phone() ? Arrange.chosen() : null;
+    const has = m.live ? { houses: make.houses(), picking: make.picking(), water: make.water() } : {}, farm = chosen ? new Map(Farm.list(m.now).map(c => [c.id, c.el])) : new Map();
+    const stands = id => id === 'soon' || id === 'benches' || !!has[id] || farm.has(id);
+    let ids = (chosen || (has.houses ? ['houses', 'picking', 'water', 'soon', 'benches'] : ['soon', 'picking', 'water', 'benches'])).filter(stands);
+    if (phone()) ids = ['houses', 'picking', 'water', 'soon'].filter(stands);
+    else ids = ids.slice(0, !chosen && ids[1] === 'water' ? 2 : Arrange.MOST);   // the tanks to fill are a long list and have the column to themselves
+    const few = innerHeight < 1000 && ids.length > 2;
+    return ids.map((id, i) => ({ id, el: has[id] || farm.get(id) || make[id](few && i > 0) }));
   }
+  const ICONS = { houses: 'houses', picking: 'harvest', water: 'ends', soon: 'today', benches: 'tray' }, NAMES = { houses: 'Houses', picking: 'Picking', water: 'Water', soon: 'Coming up', benches: 'Benches' };
+  /** Every card there is something to show on today, wherever it stands: { id, name, title, icon, el }. tall: they have the height of the page. */
+  function everyCard(m, tall) {
+    const farm = Farm.list(m.now, tall), day = [['houses', Cards.houses()], ['picking', Cards.picking(m)], ['water', waterCard(m)], ['soon', soonCard(m, !tall && innerHeight < 1000)]].filter(x => x[1]);
+    return [...day.map(([id, el]) => ({ id, el, name: NAMES[id], icon: ICONS[id], title: el.matches('.np-card') ? el.querySelector('h3').textContent : 'Tanks to fill and meters to mark' })), ...farm];
+  }
+  /** What stands on Rest of the farm: every card that is not on the day. */
+  function restOf(m, tall) {
+    const on = new Set(dayCards(m).map(c => c.id));
+    return everyCard(m, tall).filter(c => !on.has(c.id));
+  }
+  const colsOf = (cards, job) => (cards.length > 1 ? 3 : cards.length || job ? 2 : 1);
   /** What stands beside the work, drawn again by itself: a reading of the houses has come in. A job's open card and the list are left alone. */
   function refresh() {
     const m = Desk().page(), hosts = m.day ? [...document.querySelectorAll('#swWrap .np-farm-col')] : [];
-    if (!hosts.length) return;
-    const parts = besideOf(m);
-    if (phone()) hosts[0].replaceChildren(...parts);
-    else if (!hosts[0].querySelector('.np-job-card')) hosts[0].replaceChildren(parts[0]);
-    if (hosts[1]) hosts[1].replaceChildren(...[].concat(parts[1]));
+    if (!hosts.length || Arrange.on()) return;
+    const cards = dayCards(m), els = cards.map(c => c.el);
+    if (phone()) {
+      hosts[0].replaceChildren(...els);
+      return;
+    }
+    if (colsOf(cards, !!m.open) !== hosts.length + 1) {   // a card has come or gone, and the columns with it
+      root.LRFSowView.render();
+      return;
+    }
+    if (!hosts[0].querySelector('.np-job-card')) hosts[0].replaceChildren(els[0]);
+    if (hosts[1]) hosts[1].replaceChildren(...els.slice(1));
   }
   /** Draw the day into `host`, or the head and the strip that stand over the whole week's lists. A list scrolled by hand stays where it was. */
   function draw(host) {
     const m = Desk().page(), was = host.querySelector('#tkRows'), at = was ? was.scrollTop : 0;
     UI.clear(host);
-    UI.add(host, h('div.np.np-today', { 'data-phone': phone(), 'data-week': !m.day }, m.farm && !phone() ? [headOf(m), Farm.page(m.now)] : m.day ? dayEl(m) : [headOf(m), stripOf(m), phone() ? h('div.np-under', harvestKey()) : null]));
+    if (!m.live || !m.day || phone()) Arrange.stop();
+    UI.add(host, h('div.np.np-today', { 'data-phone': phone(), 'data-week': !m.day }, Arrange.on() ? Arrange.page(everyCard(m)) : m.farm && !phone() ? [headOf(m), Farm.page(tall => restOf(m, tall))] : m.day ? dayEl(m) : [headOf(m), stripOf(m), phone() ? h('div.np-under', harvestKey()) : null]));
     const rows = host.querySelector('#tkRows');
     if (rows && !m.fresh) rows.scrollTop = at;
   }

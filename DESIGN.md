@@ -253,6 +253,8 @@ Seeds stands in it: no eyebrow, no standing paragraph, no standing notice, the t
 - **Rest of the farm** (`js/todayfarm.js`) is one press from the day: short seed, open beds, the walk's finds and the room on the benches. The number on its tab counts the cards that ask
   for something soon. Every figure is its own page's (the order sheet, Openings, the walk, the Nursery), and a card with nothing to say is left out, with the rows closing up. On a phone
   each is one line at the foot of the page.
+- **Arrange** (`js/todayarrange.js`), on a computer, says which cards stand beside the day's jobs: three at the most, dragged or moved with a key, with no sizes. Every other card with
+  something to show is on Rest of the farm, so none is lost, and the tab counts one that asks for something. The choice is kept in the browser. With none made the page chooses.
 - **On a phone** the day is changed by the strip, the title's calendar or Coming up, and the farm bar stands under the list.
 - **Whole week** keeps the older lists under the new head.
 
