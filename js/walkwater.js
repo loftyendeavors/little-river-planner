@@ -1,5 +1,5 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* Farm walk · water pages: leaks, where for a leak, leak kind, and midday check (#1180). */
+/* Farm walk · water pages: any leaks, where a leak is, what kind, and how the plants held up at midday. */
 (function (root) {
   'use strict';
   const Walk = root.LRFWalkView;
@@ -8,28 +8,11 @@
   const F = root.LRFCore;
   const K = root.LRFWalkLog;
   const Thumbs = root.LRFThumbs;
-  if (!Walk || !App || !UI || !F || !K) return;
+  const P = root.LRFParts;
+  if (!Walk || !App || !UI || !P || !F || !K) return;
 
   const { h } = UI;
-  const {
-    pictureSrc,
-    stamp,
-    cap,
-    bed,
-    bedsLabel,
-    tick,
-    checkBadge,
-    rowBtn,
-    leakReason,
-    middayReason
-  } = Walk.kit;
-
-  const PLACE = { door: 'by the door', middle: 'in the middle', back: 'at the back' };
-  const MID = {
-    firm: ['Firm all day', 'Held out at 1 pm', 'r23-turgor-firm'],
-    flagged: ['Flagged, then back', 'Limp at 1 pm, firm by 7 pm', 'r23-turgor-mid'],
-    limp: ['Still limp by evening', 'Not back by 7 pm', 'r23-turgor-limp']
-  };
+  const { ASK, SPOT_ORDER, CROPS, pictureSrc, stamp, cap, low, bed, bedsLabel, spotOf, paintStrip, glider, leakReason, middayReason } = Walk.kit;
 
   function leakKeyOf(row) {
     return (row?.zoneIds || []).join(',');
@@ -60,42 +43,25 @@
     const savedNone = allClearOn(ctx.book, ctx.house.id, ctx.day, row);
     let choice = ctx.session.leakAnswers[keyId] || (savedNone ? 'none' : null);
 
-    const stage = h('div.w-stage',
-      h('img', { src: pictureSrc('pictures/r23-leak-tape.webp'), alt: 'Water spraying from split drip tape' }));
-    const capEl = h('p.w-cap',
-      h('span', row.name + ', and the header by the door. Look for wet mulch, a spray or a puddle.'));
-    const btns = [
-      ['none', 'No leak'],
-      ['found', 'Found one']
-    ].map(([code, label]) => {
-      const btn = h('button', {
-        type: 'button',
-        dataset: { leakAnswer: code },
-        'aria-pressed': String(choice === code),
-        onclick: () => {
-          choice = code;
-          ctx.session.leakAnswers[keyId] = code;
-          if (code === 'none' && ctx.session.leakDraft?.from === 'leaks') {
-            ctx.session.leakDraft = null;
-          }
-          for (const other of btns) {
-            other.setAttribute('aria-pressed', String(other === btn));
-          }
-          ctx.key('Next', false);
-        }
-      }, label);
-      return btn;
-    });
-    const ansEl = h('div.w-an.w-n2', ...btns);
-
-    ctx.page({
+    const bar = P.scale(ASK.leaks.word, [['none', ASK.leaks.words[0]], ['found', ASK.leaks.words[1]]], { chosen: choice, tint: 'leak', choose: code => {
+      choice = code;
+      ctx.session.leakAnswers[keyId] = code;
+      if (code === 'none' && ctx.session.leakDraft?.from === 'leaks') ctx.session.leakDraft = null;
+      show();
+    } });
+    const page = ctx.page({
       stage: 1,
-      title: 'Any leaks?',
-      note: cap(leakReason(row)),
-      body: [stage, capEl, ansEl],
-      key: choice ? 'Next' : 'Choose one',
-      off: !choice
+      see: h('img.np-walk-cover', { src: pictureSrc('pictures/walk-leak.webp'), alt: 'Water spraying from a drip line', style: { objectPosition: '62% 30%' } }),
+      bar,
+      ask: cap(leakReason(row)).replace(/\.$/, ''),
+      line: `${row.name}. ${ASK.leaks.line}`
     });
+    function show() {
+      bar.set(choice);
+      page.say({ word: choice ? ASK.leaks.words[choice === 'none' ? 0 : 1] : ASK.leaks.word });
+      ctx.key(choice ? 'Next' : 'Press a word above', !choice);
+    }
+    show();
 
     ctx.onNext(() => {
       if (!choice) return;
@@ -165,62 +131,49 @@
     const rise = draft.row?.signs?.find(sign => sign.kind === 'rise') || null;
     const allBeds = zones.flatMap(z => z.beds || []);
 
-    const rows = [];
-    for (const zone of zones) {
-      for (const bedId of zone.beds || []) {
-        const shared = allBeds.indexOf(bedId) !== allBeds.lastIndexOf(bedId);
-        rows.push({
-          zone,
-          bedId,
-          label: bed(bedId),
-          sub: bedSubLabel(ctx, zone, bedId, shared)
-        });
-      }
-    }
-
-    const cellBtns = [];
-    const grid = h('div.w-grid', { style: { '--n': String(Math.max(1, rows.length)) } },
-      h('b'), h('b', 'Door'), h('b', 'Middle'), h('b', 'Back'));
-
-    function pick(zoneId, bedId, spot, targetBtn) {
-      draft.zoneId = zoneId;
-      draft.bedId = bedId;
-      draft.spot = spot;
-      for (const other of cellBtns) {
-        other.setAttribute('aria-pressed', String(other === targetBtn));
-      }
-      ctx.key('Next', false);
-    }
-
-    for (const item of rows) {
-      grid.append(h('span', item.label, item.sub && h('small', item.sub)));
-      for (const spot of K.SPOTS) {
-        const marked = Boolean(rise && rise.bedId === item.bedId && rise.spot === spot);
-        const selected = draft.zoneId === item.zone.id && draft.bedId === item.bedId && draft.spot === spot;
-        const aria = [item.label, item.sub, spot, marked && 'meter rose'].filter(Boolean).join(', ');
-        const cell = h('button' + (marked ? '.w-dot' : ''), {
-          type: 'button',
-          dataset: { bed: item.bedId, spot, zone: item.zone.id },
-          'aria-pressed': String(selected),
-          'aria-label': aria,
-          onclick: () => pick(item.zone.id, item.bedId, spot, cell)
-        }, tick());
-        cellBtns.push(cell);
-        grid.append(cell);
-      }
-    }
-
-    const ready = Boolean(draft.zoneId && draft.bedId && draft.spot);
-    ctx.page({
+    const eng = ctx.engine;
+    const rows = zones.flatMap(zone => (zone.beds || []).map(bedId => {
+      const shared = allBeds.indexOf(bedId) !== allBeds.lastIndexOf(bedId);
+      const garden = eng.gardenOf(eng.bedOf(bedId));
+      const occs = garden ? F.units(eng, garden.id, ctx.day).climate.occupants.filter(o => o.bedId === bedId) : [];
+      const first = occs[0] && eng.crop(occs[0].cropId);
+      return {
+        id: zone.id + '|' + bedId,
+        zone,
+        bedId,
+        bed: String(eng.bedOf(bedId)?.bed || bedId),
+        name: bedSubLabel(ctx, zone, bedId, false) || 'Open',
+        note: shared ? zone.name : '',
+        tile: first ? P.tile({ varietyId: occs[0].varietyId, cropId: first.id, color: eng.cropColor(first), label: first.name }) : null
+      };
+    }));
+    // A bed two valves water stands once a valve, so the choice says which valve leaks.
+    const riseRow = rise && rows.find(row => row.bedId === rise.bedId);
+    const marks = () => [
+      riseRow && { id: riseRow.id, part: rise.spot, look: 'blue', words: 'Meter' },
+      draft.spot && { id: draft.zoneId + '|' + draft.bedId, part: draft.spot, look: 'hot', words: 'Leak' }
+    ].filter(Boolean);
+    const list = P.beds(rows, SPOT_ORDER.map(spot => [spot, spotOf(spot)]), (id, spot) => {
+      const row = rows.find(x => x.id === id);
+      Object.assign(draft, { zoneId: row.zone.id, bedId: row.bedId, spot });
+      show();
+    }, marks());
+    const page = ctx.page({
       stage: draft.from === 'leaks' ? 1 : 2,
-      title: 'Where is it?',
-      note: rise ? 'The dot is the meter that rose.' : 'Leak. Press a spot.',
-      body: rows.length
-        ? grid
-        : h('p.w-note', 'Set up a water zone with beds in Irrigation first.'),
-      key: ready ? 'Next' : 'Press a spot',
-      off: !ready || !rows.length
+      fill: true,
+      see: rows.length ? list : h('p.np-walk-note', 'Set up a water zone with beds in Irrigation first.'),
+      ask: ASK.lwhere.ask
     });
+    function show() {
+      const row = rows.find(x => x.id === draft.zoneId + '|' + draft.bedId);
+      const ready = Boolean(row && draft.spot);
+      list.mark(marks());
+      page.say(ready
+        ? { word: `${bed(draft.bedId)}, ${low(spotOf(draft.spot))}`, line: [row.name, row.note].filter(Boolean).join(', ') }
+        : { word: ASK.lwhere.word, line: riseRow ? ASK.lwhere.rose : ASK.lwhere.line });
+      ctx.key(ready ? 'Next' : 'Press a bed above', !ready);
+    }
+    show();
 
     ctx.onNext(() => {
       if (!draft.zoneId || !draft.bedId || !draft.spot) return;
@@ -236,36 +189,21 @@
     let photoBusy = false;
     let saving = false;
 
-    const tileBtns = Object.entries(F.LEAK_KINDS).map(([code, value]) => {
-      const btn = h('button.w-t', {
-        type: 'button',
-        dataset: { kind: code },
-        'aria-pressed': String(draft.kind === code),
-        onclick: () => {
-          draft.kind = code;
-          for (const other of tileBtns) {
-            other.setAttribute('aria-pressed', String(other === btn));
-          }
-          syncKey();
-        }
-      },
-      h('img', { src: pictureSrc('pictures/r23-leak-' + code + '.webp'), alt: '' }),
-      h('b', value.label),
-      checkBadge());
-      return btn;
+    const tiles = Object.entries(F.LEAK_KINDS).map(([code, value]) => {
+      const tile = P.photo(value.label, pictureSrc('pictures/r23-leak-' + code + '.webp'), () => {
+        draft.kind = code;
+        for (const other of tiles) other.setAttribute('aria-pressed', String(other === tile));
+        syncKey();
+      }, { on: draft.kind === code });
+      tile.dataset.kind = code;
+      return tile;
     });
-    const tilesEl = h('div.w-tiles', ...tileBtns);
-
-    const photoBtn = h('button', {
-      type: 'button',
-      dataset: { hook: 'walk-photo', photo: '' },
-      'aria-pressed': String(Boolean(draft.uri)),
-      onclick: () => fileInput.click()
-    }, draft.uri ? 'Photo added' : 'Add a photo');
+    const photoBtn = P.key(draft.uri ? 'Photo added' : 'Add a photo', () => fileInput.click(), { look: 'white', big: true, on: Boolean(draft.uri) });
+    photoBtn.dataset.hook = 'walk-photo';
 
     function syncKey() {
       const ready = Boolean(draft.kind) && !photoBusy && !saving;
-      ctx.key(draft.kind ? 'Add to the jobs' : 'Choose one', !ready);
+      ctx.key(draft.kind ? 'Add to the jobs' : 'Press a photo', !ready);
     }
 
     fileInput.onchange = async () => {
@@ -293,16 +231,16 @@
       }
     };
 
-    const placeNote = cap(bed(draft.bedId) + ', ' + (PLACE[draft.spot] || draft.spot));
     ctx.page({
       stage: 1,
-      title: 'What kind?',
-      note: placeNote,
-      body: [tilesEl, fileInput],
-      extra: photoBtn,
-      key: draft.kind ? 'Add to the jobs' : 'Choose one',
-      off: !draft.kind
+      fill: true,
+      see: [h('div.np-walk-photos', tiles), fileInput],
+      ask: `${bed(draft.bedId)}, ${low(spotOf(draft.spot))}`,
+      word: ASK.lkind.word,
+      line: ASK.lkind.line,
+      left: photoBtn
     });
+    syncKey();
 
     ctx.onNext(async () => {
       if (saving || photoBusy || !draft.kind) return;
@@ -311,7 +249,7 @@
       const { bedId, spot, zoneId, kind } = draft;
       const garden = ctx.book.zones?.[zoneId]?.gardenId || ctx.house.id;
       const photoId = draft.uri ? 'walk-' + id : '';
-      const controls = [...ctx.dialog.querySelectorAll('.w-pg button:enabled')];
+      const controls = [...ctx.dialog.querySelectorAll('button:enabled')];
       const found = () => K.leak(ctx.book, garden, ctx.day, {
         id,
         zoneId,
@@ -391,92 +329,77 @@
     let picked = saved?.answer || null;
     const rootJobs = rootJobsFor(ctx, q);
 
-    let rootBtn = null;
-    function syncRootBtn() {
-      if (!rootBtn) return;
-      if (picked !== 'limp') {
-        rootBtn.style.visibility = 'hidden';
-        rootBtn.disabled = true;
-        rootBtn.setAttribute('aria-hidden', 'true');
-        return;
-      }
-      rootBtn.style.visibility = '';
-      rootBtn.removeAttribute('aria-hidden');
+    const rootKey = !rootJobs.length ? null : P.key('Check the roots', () => {
       const missing = rootJobs.filter(job => !existingRootTask(ctx.book, ctx.house.id, ctx.day, job));
-      if (missing.length) {
-        rootBtn.textContent = 'Add a To do: look at the roots';
-        rootBtn.setAttribute('aria-pressed', 'false');
-        rootBtn.disabled = false;
-      } else {
-        const allDone = rootJobs.every(job => existingRootTask(ctx.book, ctx.house.id, ctx.day, job)?.done);
-        rootBtn.textContent = allDone ? 'Root check done' : 'Root check on To do';
-        rootBtn.setAttribute('aria-pressed', 'true');
-        rootBtn.disabled = true;
-      }
-    }
-
-    if (rootJobs.length) {
-      rootBtn = h('button', {
-        type: 'button',
-        dataset: { hook: 'walk-roots-todo' },
-        onclick: () => {
-          if (picked !== 'limp') return;
-          const missing = rootJobs.filter(job => !existingRootTask(ctx.book, ctx.house.id, ctx.day, job));
-          if (!missing.length) return;
-          ctx.save(() => {
-            let next = ctx.book;
-            const at = stamp();
-            if (ctx.walk?.turgor?.[q.crop]?.answer !== 'limp') {
-              next = K.turgor(next, ctx.house.id, ctx.day, { ...q, answer: 'limp', at });
-            }
-            for (const job of missing) {
-              next = K.task(next, {
-                id: App.uid(),
-                text: job.text,
-                bedId: job.bedId,
-                gardenId: ctx.house.id,
-                date: ctx.day,
-                at
-              });
-            }
-            return next;
-          }, 'Root check added to To do', () => syncRootBtn());
+      if (picked !== 'limp' || !missing.length) return;
+      ctx.save(() => {
+        let next = ctx.book;
+        const at = stamp();
+        if (ctx.walk?.turgor?.[q.crop]?.answer !== 'limp') {
+          next = K.turgor(next, ctx.house.id, ctx.day, { ...q, answer: 'limp', at });
         }
-      }, 'Add a To do: look at the roots');
-    }
-
-    const rowBtns = F.TURGOR.map(code => {
-      const [title, sub, pic] = MID[code];
-      const btn = rowBtn({
-        pic: 'pictures/' + pic + '.webp',
-        title,
-        sub,
-        pressed: picked === code,
-        attrs: { dataset: { answer: code } },
-        onclick: () => {
-          picked = code;
-          for (const other of rowBtns) {
-            other.setAttribute('aria-pressed', String(other === btn));
-          }
-          syncRootBtn();
-          ctx.key('Next', false);
+        for (const job of missing) {
+          next = K.task(next, {
+            id: App.uid(),
+            text: job.text,
+            bedId: job.bedId,
+            gardenId: ctx.house.id,
+            date: ctx.day,
+            at
+          });
         }
-      });
-      return btn;
+        return next;
+      }, 'Root check added to To do', () => show());
+    }, { look: 'white', big: true });
+    if (rootKey) rootKey.dataset.hook = 'walk-roots-todo';
+
+    // The plant at 1 pm fills the page; the small one is the same plant at 7 pm.
+    const codes = ASK.mid.codes;
+    const noon = h('canvas.np-walk-plant', { role: 'img', 'aria-label': 'The plant at 1 pm' });
+    const dusk = h('canvas', { role: 'img', 'aria-label': 'The plant at 7 pm' });
+    const evening = h('div.np-walk-evening', h('div', h('img.np-walk-cover', { src: pictureSrc('pictures/walk-dusk.webp'), alt: '' }), dusk), h('span', '7 pm'));
+    const hour = h('span.np-walk-tag', '1 pm');
+    let box = null;
+    const plant = glider(Math.max(0, codes.indexOf(picked)), at => {
+      if (!box || !noon.isConnected) return;
+      paintStrip(noon, 'midday', at, box.side);
+      paintStrip(dusk, 'midday', at <= 1 ? 0 : (at - 1) * 2, 144);
     });
-
-    ctx.page({
+    const bar = P.scale(ASK.mid.word, codes.map((code, i) => [code, ASK.mid.words[i]]), { chosen: picked, tint: 'heat', choose: code => {
+      picked = code;
+      show();
+      plant.to(codes.indexOf(code));
+    }, slide: at => plant.set(at) });
+    const page = ctx.page({
       stage: 1,
       crop: q.crop,
-      title: 'How do they hold up?',
-      note: q.label + ' at midday. ' + cap(middayReason(q)),
-      body: h('div.w-rows', ...rowBtns),
-      extra: rootBtn,
-      key: picked ? 'Next' : 'Choose one',
-      off: !picked
+      see: [h('img.np-walk-cover', { src: pictureSrc('pictures/walk-room.webp'), alt: '' }), noon, hour, evening],
+      bar,
+      left: rootKey,
+      ask: ASK.mid.ask(CROPS[q.crop]?.many || q.label.toLowerCase())
     });
-
-    syncRootBtn();
+    function show() {
+      bar.set(picked);
+      const i = codes.indexOf(picked);
+      page.say(i < 0 ? { word: ASK.mid.word, line: cap(middayReason(q)) } : { word: ASK.mid.words[i], line: ASK.mid.say[i] });
+      if (rootKey) {
+        const open = rootJobs.some(job => !existingRootTask(ctx.book, ctx.house.id, ctx.day, job));
+        const allDone = rootJobs.every(job => existingRootTask(ctx.book, ctx.house.id, ctx.day, job)?.done);
+        rootKey.hidden = picked !== 'limp';
+        rootKey.textContent = open ? 'Check the roots' : allDone ? 'Roots checked' : 'On To do';
+        rootKey.disabled = !open;
+      }
+      ctx.key(picked ? 'Next' : 'Press a word above', !picked);
+    }
+    show();
+    page.fit(() => {
+      box = Walk.kit.plantBox(page.room());
+      Object.assign(noon.style, { width: box.side + 'px', height: box.side + 'px', left: box.left + 'px', top: box.top + 'px' });
+      const { foot, phone } = page.room();
+      for (const el of [hour, evening]) el.style.bottom = phone ? page.see.clientHeight - foot + 24 + 'px' : '24px';
+      plant.set(Math.max(0, codes.indexOf(picked)));
+    });
+    ctx.onCleanup(() => plant.stop());
 
     ctx.onNext(() => {
       if (!picked) return;

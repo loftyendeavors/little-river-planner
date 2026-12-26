@@ -83,6 +83,7 @@ What is pressed is at least 48 by 48.
 | `head`, `phoneHead`, `places` | The page's title with its tabs and keys, on a computer and on a phone; the row of houses |
 | `card`, `tile` | A card with its foot; a crop's photo |
 | `key`, `segment`, `stepper` | A key in its four looks; a choice of view; minus and plus round a figure |
+| `scale`, `photo`, `beds` | One question's answers in one bar; a photo to press; the beds of a place, to say where something stands |
 | `icon` | One line weight |
 
 A list, a tag, a switch, a box to type in, a ring and the charts are drawn but not made: the first page that needs one makes it here, as a part.
