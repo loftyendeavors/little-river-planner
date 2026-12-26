@@ -57,17 +57,22 @@
     }
 
     // ───────────────────────── photos and stock ─────────────────────────
+    let photosRead = Promise.resolve();
+    /** Resolves once the kept photos have been read. A whole plan waits for it, so the photos here can be carried over to it. */
+    const keptPhotosRead = () => photosRead;
     // Thumbnails are kept beside the plan (never in it): the ones that ship with the page for the plan it
     // was drawn from, then whatever was read from a backup's photos or added here.
     async function loadThumbs() {
       const started = shared.planLoads;
       // The kept photos are read in the same queue that writes them. A photo added meanwhile waits its turn: written first, it
       // would be stored without the ones already here, and they would be gone.
-      await queueThumbWrite(async () => {
+      photosRead = queueThumbWrite(async () => {
         let kept = null;
         try { const text = shared.store.backend === 'memory' ? null : await shared.store.loadBlob('thumbs'); kept = text ? JSON.parse(text) : null; } catch (_) { kept = null; }
-        if (shared.planLoads === started) state.keptThumbs = Thumbs.clean(kept);
+        state.keptThumbs = Thumbs.clean(kept);
+        Thumbs.set(state.keptThumbs);
       });
+      await photosRead;
       let base = {};
       if (state.plan.lrfNext && state.plan.lrfNext.source === 'bundled') {
         const inlined = root.LRF_BUNDLED && root.LRF_BUNDLED.thumbs, path = state.bundled && state.bundled.thumbs;
@@ -1509,6 +1514,7 @@
       varietyRecord,
       keepVarietyRecord,
       loadThumbs,
+      keptPhotosRead,
       photoSource,
       refreshRemote,
       rebuildThumbs,
