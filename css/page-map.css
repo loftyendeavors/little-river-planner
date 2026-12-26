@@ -240,10 +240,10 @@ body > .np-map { grid-row: 4; }
 .np-map:not([hidden]) + .work { display: none; }
 /* a farm with no bed yet */
 .np-map[data-none] .np-keys, .np-map[data-none] .np-way { visibility: hidden; }
-.np-none { display: grid; place-content: center; justify-items: center; gap: var(--np-space-24); height: 100%; text-align: center; }
+.np-none { display: grid; place-content: center; justify-items: center; gap: var(--np-space-24); height: 100%; padding: 0 var(--np-space-24); text-align: center; }
 .np-none :is(b, span) { display: block; }
 .np-none b { font-size: var(--np-type-20); line-height: 28px; }
-.np-none span { color: var(--np-mut); }
+.np-none span { max-width: 34ch; text-wrap: balance; color: var(--np-mut); }
 @media (max-width: 1360px) {
   .np-map .np-head .np-key { padding: 0 var(--np-space-12); }
   .np-way { margin-left: var(--np-space-4); }
