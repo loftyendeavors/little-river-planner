@@ -1,6 +1,6 @@
 # Every redesign, and where it is
 
-December 23, 2026, 9:55 pm. All drawings together: branch `design/all-together`. One line a part, so nothing is lost between chats. "Kept" means he said "keep it" or the like; nothing else is built. **When a design moves on, change its line here.** His decisions are in `docs/PRODUCT.md`. His word, 8:29 pm: "main navigation bar, seperation of categories, the bed card, saving, everything. dont want to leave any stones unturned". A branch named here holds a drawing not yet on `main`.
+December 23, 2026, 9:55 pm. All drawings together: branch `design/all-together`. One line a part, so nothing is lost between chats. "Kept" means he said "keep it" or the like; nothing else is built. **When a design moves on, change its line here.** The decisions are in `docs/decisions.md`, and what they add up to in `docs/PRODUCT.md`. His word, 8:29 pm: "main navigation bar, seperation of categories, the bed card, saving, everything. dont want to leave any stones unturned". A branch named here holds a drawing not yet on `main`.
 
 ## Around the pages
 | Part | Newest drawing | State | Next |

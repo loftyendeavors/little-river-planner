@@ -133,6 +133,21 @@ tryCase('a garden\'s ground is taken whole: its width changed here and its middl
   const g = both.plan.gardens.find(x => x.id === G0.id).ground, g1 = one.plan.gardens.find(x => x.id === G0.id).ground;
   return [ok(both) && g.x === 140 && g.w === 12 && items(both, 'same-box').length === 1 && ok(one) && g1.w === 20 && g1.x === 100 && !one.report.items.length, [g, g1, both.report]];
 });
+// how the gardens stand on the Map (#1387)
+const onMap = (plan, at, change) => ({ ...plan, gardens: plan.gardens.map((g, i) => (i === at ? { ...g, onMap: { ...g.onMap, ...change } } : g)) });
+tryCase('a garden set beside another here and a second one turned there: both stand on both, and the ground, the zones and the feet are what they were (#1387)', () => {
+  const start = onMap(onMap(FARM, 0, { x: 52, y: 159.6 }), 1, { x: 154, y: 159.6 }), r = M.merge(start, onMap(start, 0, { x: 905.2, y: 275.2 }), onMap(start, 1, { turned: true }));
+  const bare = plan => ({ ...plan, gardens: plan.gardens.map(({ onMap: gone, ...g }) => g) }), [a, b] = r.plan.gardens;
+  return [ok(r) && same(a.onMap, { x: 905.2, y: 275.2 }) && same(b.onMap, { x: 154, y: 159.6, turned: true }) && !r.report.items.length && same(bare(r.plan), bare(FARM)), [a.onMap, b.onMap, r.report]];
+});
+tryCase('one garden moved on the Map on both devices: one whole record stands, the cloud\'s, and it is reported once (#1387)', () => {
+  const start = onMap(FARM, 0, { x: 52, y: 159.6, long: 64.2 }), r = M.merge(start, onMap(start, 0, { x: 905, long: 90 }), onMap(start, 0, { y: 275, turned: true })), g = r.plan.gardens[0];
+  return [ok(r) && same(g.onMap, { x: 52, y: 275, long: 64.2, turned: true }) && items(r, 'same-box').length === 1 && r.report.items.length === 1 && r.report.items[0].path.join('.') === `gardens.#${g.id}.onMap`, [g.onMap, r.report]];
+});
+tryCase('a garden taken out here takes its place on the Map with it; a short name given there arrives (#1387)', () => {
+  const start = onMap(FARM, 0, { x: 52, y: 44 }), id = FARM.varieties[0].id, r = M.merge(start, { ...start, gardens: start.gardens.slice(1) }, { ...start, varieties: start.varieties.map(v => (v.id === id ? { ...v, short: 'Tropea' } : v)) });
+  return [ok(r) && !r.plan.gardens.some(g => g.id === FARM.gardens[0].id || g.onMap) && r.plan.varieties[0].short === 'Tropea' && !r.report.items.length, r.report];
+});
 tryCase('a bed changed in different boxes, its place among them: both kept', () => {
   const r = M.merge(FARM, { ...FARM, beds: FARM.beds.map(b => (b.id === BED.id ? { ...b, px: { ...b.px, x: 11 } } : b)) }, { ...FARM, beds: FARM.beds.map(b => (b.id === BED.id ? { ...b, note: 'wet end' } : b)) });
   const b = r.plan.beds.find(x => x.id === BED.id);

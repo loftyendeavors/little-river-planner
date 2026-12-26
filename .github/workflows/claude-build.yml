@@ -1,7 +1,7 @@
 # The API builder (AGENTS.md section 4): "@claude build" on an issue, from the owner or a collaborator, builds that issue
 # with .github/claude/build.mjs on the planner-CI promotional API credit (one Messages API tool loop, not Claude Code),
 # opens a ready pull request, starts "All checks" by dispatch and runs the API reviewer on it. It never merges.
-# Model by the issue's tier line: T1 and T2 Sonnet 5.6 (T2 also when no tier is given), T3 Opus 5.6.
+# Opus 5.6 at every tier. An issue that names no single tier is built as T2.
 name: Claude build
 on:
   issue_comment:

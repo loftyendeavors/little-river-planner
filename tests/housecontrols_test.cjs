@@ -94,4 +94,56 @@ check('on Glass GH at 40 F, a non-heat change (vents or cooling) goes through wh
   && HC.freezeAfter('glass', glassSet, { ...glassSet, h2: { mode: 'AUTO', offset: 4 } }, glassProg52, glassProg52, { guardF: 38 }) !== ''
   && HC.freezeAfter('glass', glassSet, glassSet, { daysp: 60 }, { daysp: 62 }, { guardF: 38 }) !== '',
   null);
+{
+  /* one change for everything that has to move with a start temperature: 74 by day, 71 by night, heat 6 under, louvers 4 over, a vent step every 4, hot alarm at 98 */
+  const v = st => ({ ...vent, st }), out = offset => ({ mode: 'OFF', offset }), house = (st, more) => ({ ...set, h1: { mode: 'AUTO', offset: 6 }, h2: out(9), c1: { mode: 'AUTO', offset: 4 }, vent3: v(st), vent4: v(st), alarm1l: 50, ...more });
+  const day = { daysp: 74, nitsp: 71, difsp: 71 }, all = { ...names, c2: { as: 'exhaust', name: 'Exhaust fan' } };
+  const move = (s, prog, id, stage, wanted, where = 'a') => HC.moveStart({ settings: { set: s, guardF: HC.FLOORS[where] }, prog, list: HC.things(s, all).things, house: where }, id, stage, wanted);
+  const after = (s, prog, a) => [Object.fromEntries(Object.entries(s).map(([k, x]) => [k, a.fields[k] === undefined ? x : typeof x === 'object' ? { ...x, ...a.fields[k] } : a.fields[k]])), { ...prog, ...a.fields.prog1 }];
+  const at = (a, stage, ...ids) => ids.map(id => a.stages[stage].rungs.find(r => r.id === id)?.at);
+  const row = a => [at(a, 'day', 'h1', 'vent', 'ventfull'), at(a, 'nite', 'h1', 'vent'), a.stages.day.clashes.vent || ''], late = full => `Fully open only at ${full}°F. The hot alarm goes first, at 98°F.`;
+  same('before: heat 68 and 65, vents 78 and 75, fully open at 94, no clash', row(move(house(4), day, 'vent', 'day', 78)), [[68, 78, 94], [65, 75], '']);
+  const grown = house(HC.startFields(by('vent'), house(4), 74, 80, guard).st);
+  same('by the vent step alone, vents at 80 are fully open at 104, after the hot alarm', row(move(grown, day, 'vent', 'day', 80)), [[68, 80, 104], [65, 77], late(104)]);
+  const up = move(house(4), day, 'vent', 'day', 80), [set80, prog80] = after(house(4), day, up);
+  same('vents asked to open at 80 by day: set points up 2 day and night, heat 8 under so that it stays, fully open at 96, no clash', [up.fields, row(up), up.at, up.why], [{ prog1: { daysp: 76, nitsp: 73, difsp: 73 }, h1: { offset: 8 } }, [[68, 80, 96], [65, 77], ''], 80, '']);
+  same('and at 83 fully open at 99, and it says that the alarm goes first', row(move(house(4), day, 'vent', 'day', 83)), [[68, 83, 99], [65, 80], late(99)]);
+  const night = move(set80, prog80, 'vent', 'nite', 76);
+  same('the night’s vents from 77 to 76: heat at night 65 to 64, before dawn with it, and the day as it was', [night.fields, row(night)], [{ prog1: { nitsp: 72, difsp: 72 } }, [[68, 80, 96], [64, 76], '']]);
+  same('a before dawn of its own stays when the night moves', move(set80, { ...prog80, difsp: 75 }, 'h1', 'nite', 64).fields, { prog1: { nitsp: 72 } });
+  const warm = move(set80, prog80, 'h1', 'day', 69);
+  same('heat from 68 to 69 by day: its distance alone, so the night’s goes from 65 to 66', [warm.fields, row(warm)], [{ h1: { offset: 7 } }, [[69, 80, 96], [66, 77], '']]);
+  const glass = { daysp: 62, nitsp: 58, difsp: 58 }, held = ['day', 'nite'].map(stage => move(house(4), glass, 'h1', stage, 45, 'glass'));
+  same('the glass house stops at heat from 50, asked by day or by night, and says so', held.map(a => [a.fields, a.at, at(a, 'nite', 'h1')[0], /50 °F freeze floor/.test(a.why)]), [[{ h1: { offset: 8 } }, 54, 50, true], [{ prog1: { nitsp: 56, difsp: 56 } }, 50, 50, true]]);
+  const apart = house(6, { h2: { mode: 'AUTO', offset: 9 }, c2: { mode: 'AUTO', offset: 11 } }), two = move(apart, day, 'c1', 'day', 80);
+  same('louvers and roof vent that start apart stay as far apart, and both heats stay', [two.fields, at(two, 'day', 'h1', 'h2', 'c1', 'vent')], [{ prog1: { daysp: 76, nitsp: 73, difsp: 73 }, h1: { offset: 8 }, h2: { offset: 11 } }, [68, 65, 80, 82]]);
+  same('an alarm moves alone', move(house(4), day, 'alarm1h', 'day', 100).fields, { alarm1h: 100 });
+  same('an alarm stops where the greenhouse service would refuse it, and 5 from the other alarm', [['alarm1l', 97], ['alarm1l', 20], ['alarm1h', 140], ['alarm1h', 40]].map(([id, t]) => move(house(4), day, id, 'day', t)).map(a => [a.at, /cold alarm goes|hot alarm goes|5° apart/.exec(a.why)?.[0]]), [[60, 'cold alarm goes'], [32, 'cold alarm goes'], [131, 'hot alarm goes'], [55, '5° apart']]);
+  same('a fan is not guessed at, and a thing that is off or not there is in no answer', [['c2', apart], ['c2', house(4)], ['h2', house(4)]].map(([id, s]) => move(s, day, id, 'day', 80)).map(a => [a.fields, / not moved here| off, |nothing by that name/.exec(a.why)?.[0]]), [[{}, ' not moved here'], [{}, ' off, '], [{}, 'nothing by that name']]);
+  /* the greenhouse service takes a set point or a heat only while Heat 1 is in Auto, and never sends an output that is on by hand */
+  const heats = (h1, h2) => house(4, { h1: { mode: h1, offset: 6 }, h2: { mode: h2, offset: 9 } });
+  same('no set point and no heat moves while Heat 1 is on by hand or off, by day or by night, and it says which', [['ON', 'OFF'], ['ON', 'AUTO'], ['OFF', 'AUTO']].flatMap(m => [['day', 80], ['nite', 76]].map(([stage, t]) => move(heats(...m), day, 'vent', stage, t)).map(a => [a.fields, a.at, /^Heat 1 is (on by hand|off)/.exec(a.why)?.[1]])), ['on by hand', 'on by hand', 'off'].flatMap(why => [[{}, 78, why], [{}, 75, why]]));
+  same('Heat 2 on by hand holds only the moves that change its own distance; an alarm waits for neither', [['vent', 'day', 80], ['h2', 'day', 66], ['h1', 'day', 69], ['vent', 'nite', 76], ['alarm1h', 'day', 100]].map(([id, stage, t]) => move(heats('AUTO', 'ON'), day, id, stage, t)).map(a => [a.fields, a.why.slice(0, 20)]), [[{}, 'Heat 2 is on by hand'], [{}, 'Heat 2 is on by hand'], [{ h1: { offset: 5 } }, ''], [{ prog1: { nitsp: 72, difsp: 72 } }, ''], [{ alarm1h: 100 }, '']]);
+  same('it stops with a heat 31 under the set point, the most the controller holds', [move(house(4, { h1: { mode: 'AUTO', offset: 30 } }), { daysp: 80, nitsp: 80, difsp: 80 }, 'vent', 'day', 88)].map(a => [a.at, a.fields.h1, /more than 31°/.test(a.why)]), [[85, { offset: 31 }, true]]);
+  same('one vent off beside one that is not: the vents start by the one that opens', [move(house(4, { vent3: { ...v(9), mode: 'OFF' } }), day, 'vent', 'day', 80)].map(a => [a.at, a.fields.prog1.daysp, at(a, 'day', 'vent', 'ventfull')]), [[80, 76, [80, 96]]]);
+  same('it stops at a set point of 90, at heat on the set point, and at a cooling order already broken, and says which', [[house(4), 99], [house(4), 60], [house(4, { c2: { mode: 'AUTO', offset: 3 } }), 80]].map(([s, t]) => move(s, day, 'vent', 'day', t)).map(a => [a.at, /90°F|over the set point|Cool 2/.exec(a.why)?.[0]]), [[94, '90°F'], [72, 'over the set point'], [78, 'Cool 2']]);
+  /* Autopilot, by the two ways to the same start temperatures: every distance over the set point grown, and moveStart(). The grower's own limits are kept as set points */
+  const own = { night: [68, 70], day: [70, 74] };
+  same('the grower’s own Autopilot limits move with the set points, only those that are set, and stay when only the night moves', [move(house(4, { steer: { lean: 1, ...own } }), day, 'vent', 'day', 80).fields.steer, move(house(4, { steer: { night: null, day: own.day } }), day, 'vent', 'day', 80).fields.steer, move(house(4, { steer: own }), day, 'vent', 'nite', 76).fields.steer], [{ night: [70, 72], day: [72, 76] }, { day: [72, 76] }, undefined]);
+  const says = (s, prog, crop, sun, lean) => {
+    const under = s.h1.offset, first = s.vent3.mode === 'OFF' ? s.c1.offset : s.vent3.st, steer = { lean, speed: 0, ...s.steer };
+    const told = (over, l) => ({ ...C.advise({ crop, sun, lean: l, settings: { h1t: under, c1t: over, daysp1: prog.daysp, nitsp1: prog.nitsp, difsp1: prog.difsp } }), sky: '', crop: '' });
+    const boundsAt = over => ({ ...HC.limits(C.recipes[crop], under, over), ...s.steer });   // as boundsOf() in js/climateboard.js
+    return HC.suggest({ set: s, prog, list: HC.things(s, names).things, advise: told, steer, boundsAt, walk: { lean: 1, saw: '' } }).map(q => [q.kind, q.stage, q.id === 'set' ? q.to + (q.stage === 'day' ? first : -under) : q.to]);   // as temperatures
+  };
+  const differ = [];
+  let pairs = 0;
+  for (const crop of Object.keys(C.recipes)) for (const steer of [undefined, own, { night: own.night }, { day: own.day }]) for (const shut of [false, true]) for (const h of [2, 6, 10]) for (const st of [3, 5]) for (const d of [-2, 1, 2, 5]) for (const sun of [0, 0.5, 1]) for (const lean of [-1, 0, 2]) {
+    const off = shut ? { mode: 'OFF' } : {}, of = (step, over) => house(4, { h1: { mode: 'AUTO', offset: h }, c1: { mode: 'AUTO', offset: over }, vent3: { ...v(step), ...off }, vent4: { ...v(step), ...off }, alarm1h: 131, ...(steer && { steer }) });
+    const s = of(st, st + 1), id = shut ? 'c1' : 'vent', a = move(s, day, id, 'day', day.daysp + st + (shut ? 1 : 0) + d), [x, y] = [says(of(st + d, st + 1 + d), day, crop, sun, lean), says(...after(s, day, a), crop, sun, lean)];
+    pairs += 1;
+    if (a.why || JSON.stringify(x) !== JSON.stringify(y)) differ.push([crop, steer, shut, h, st, d, sun, lean, x, y, a.why]);
+  }
+  same(`Autopilot suggests the same temperatures either way, by the recipe’s limits and by the grower’s own (${pairs} pairs)`, [differ.length, differ.slice(0, 2)], [0, []]);
+}
 console.log(JSON.stringify({ passed: passed.length, of: passed.length + failed.length, failed }));

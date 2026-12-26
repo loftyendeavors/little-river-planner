@@ -2,31 +2,28 @@
 
 *Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. Not open source: see [LICENSE](../LICENSE).*
 
-The one page of what the planner is building next and in what order. The owner's farm may be named here (AGENTS.md §7). The queue itself is the issue labels; this page says why the order is what it is. **Rewritten Dec 21, 2026:** the steering order below is approved by the owner (1:11 pm). Brought up to date Dec 23.
+The one page of what the planner is building next and in what order. The owner's farm may be named here (AGENTS.md §7). This page is the order of work, and says why; the labels on issues do not set it. The steering order below was approved on Dec 21, 2026, and brought up to date on Dec 26.
 
 ## Where things stand
 
 - The core jobs are built: map and layout, Timeline and successions, nursery (bench room, sowing tab, tray map, crew sheets), Tasks, seeds and the swap, forecast, sync with record-by-record joining, snapshots, invite links (trial), Features, the chef planning sheet and chef links.
-- The first sowing of the season is **January 18, 2027**. House A is planted **the week of March 15**.
+- **The redesign comes first:** every kept page is built before the owner tries the planner with his own hands (Dec 26).
+- The first sowing of the season, House A's tomatoes, is **January 6, 2027**; the rest starts February 6. House A is planted **the week of March 15**.
 - **Water:** the clocks and their pages, Feed, meters, leaks, the season chart, the bed balance (#799) and the week's sizing (#800) are built. The meters' own scale, the week's approval and the feed rule are not, so the Feed and meter screens leave those parts blank or say "estimated".
-- **Walk:** leaks, the midday check and problems. No screen yet asks how the plants look, and the engine has nothing to go on without it.
-- **Engine:** it gives two answers for one week, and most of the farm's readings never reach it.
+- **Walk:** how the plants look, second signs and stems, leaks, the midday check and problems, in the new look. What is left is on #1442.
+- **Engine:** one move a house a week, from every reading the farm has (#1011, #1012).
 - **Climate:** the page, its controls (switched off) and the 2026 archive. Its autopilot is not joined to the engine.
 - **Scout:** in the planner since Dec 22 (#948): finds a page, records a harvest, reviews a change. It does not yet explain a house's week (#1016).
 
-## 1. Before January 18
+## 1. Left over from the list for the first sowing
 
-| Item | Who | Latest |
+Everything else on it is built: shared trays, the nursery and seed bugs, the seed count, named varieties for chefs and the chef link's own store.
+
+| Item | Who | When |
 |---|---|---|
-| Shared trays, one at a time because all change `js/engine.js`: #1060 (mended in #1067), then #1063 and #1064, then #1048 and #1065. **If #1060, #1063 or #1064 is not merged by the end of January 10, #791 is taken back out** (owner, Dec 22) | Antigravity | Jan 8 |
-| Nursery and seed bugs: #749, #777, #778, #779, #780, #781, #782, #783. They share `js/sowview.js`, `js/week.js` and `js/seedlib.js`, so one at a time where they overlap, #1048 included | Antigravity | Jan 15 |
-| **#1261: count seed by pressing the picture that looks like the packet.** He counts every packet before the first sowing and is away from January 20. Goes ahead of other seed work | Antigravity | Jan 8 |
-| #1053: a chef orders a named variety only up to what is available that week, and can ask for more | Antigravity | before the first chef orders |
-| #245: the two-device and phone test, the two scenarios left (both computers offline at once; a phone) | the owner's hands, about 30 minutes | Jan 10 |
-| #488: the variety fetch and order import services on the code on `main` | the owner's hands in Cloudflare | Jan 10 |
-| #712: the chef link's sheet and requests kept by the sync service | Antigravity | the chef sessions, week of Dec 21 |
-
-**Everything keeps going until then: builds and design rounds side by side** (owner, Dec 23). These items keep their dates and a builder; they use other files than the steering work, so neither waits for the other.
+| #778, part 2: a recorded sowing says on its card which lots it used, and can be mended there | Claude | with Crops and Seed (#1282, #1300) |
+| #245: the two-device and phone test, the two scenarios left (both computers offline at once; a phone) | the owner's hands, about 30 minutes | after the redesign |
+| #488: the variety fetch and order import services on the code on `main` | the owner's hands in Cloudflare | after the redesign |
 
 ## 2. One steering loop, from the walk to the valve
 
@@ -61,13 +58,14 @@ The one page of what the planner is building next and in what order. The owner's
 | Water | #695, step 0 | Prove a clock change on clock 205 zone 4, which is empty. The service side is live (#1020, #1027); the test is with him: test sheet of Dec 22 on the issue, no sign-in needed | T3 | him at the clock, switched on, its water shut off; station 4 resumed first (the clocks are suspended to Mar 15) | Jan 8 |
 | Water | #858 | This week: Needs you, every zone's row, one approval | T2 | #702 | Feb 12 |
 | Water | #695 | Approved minutes sent to the clocks, inside each zone's longest run | T3 | step 0, #702, #858 | Mar 12 |
+| Water | #984 | After a drip repair, whether the soil meter keeps the usual response it learned before the break. A question to settle first; nothing to build yet | T3 | the owner's choice | none set |
 | Climate | the controls test | Every vent, fan and heater, in all three houses. **Done Dec 22** (House A and the Glass GH tried with him there; House B wired like House A, on his word). Not to be asked again | done | done | done |
 | Climate | **#1014** | Climate shows the engine's targets and move, House B's two crops blended. Shown only | T3 | #1011, #1012 | Feb 12 |
 | Climate | #826, #824 | Season, Coming week and Doors, kept Dec 21; building from Dec 22. Season: `houses-headgrower` #9, then #1021 (T3), then #1022 | T3, T2 | one another | Mar 5 |
 | Climate | **#1206** | Disease risk on Now, kept Dec 23, with Septoria mended: the rules, then the page | T3, T2 | the page: #1192 | week of Mar 15 |
 | Scout | #948, #1005, #1006 | Live, then 40 test questions, then the farm's own records | T3, T2, T3 | one another | Jan 22 |
 | Scout | **#1016** | Scout explains the house's week | T3 | #1011, #1006 | Feb 26 |
-| Scout | #1157, then #1158, #1159, #1160 | One place: what is open, what needs him, a planting moved by words, follow-ups for the AI. Kept Dec 22. After the nursery and seed bugs due January 18 | T2, T3 | #1153, then #1157 | none set |
+| Scout | #1157, then #1158, #1159, #1160 | One place: what is open, what needs him, a planting moved by words, follow-ups for the AI. Kept Dec 22. The first two are built | T2, T3 | #1153, then #1157 | none set |
 | Scout | #1161, #1162, #1163 | A new grower sets up a farm with Scout, then on a phone. Behind the farm's own work: no tester before #343 says yes | T3, T3, T2 | #1157, one another | none set |
 
 **March 8 to 12, a dress rehearsal:** the whole loop on the made-up farm and on his phone in House A, before planting.
@@ -79,7 +77,7 @@ The plants settle for a week and most moves need two walks, so the first real mo
 | Issue | What | Tier | Latest |
 |---|---|---|---|
 | the owner | Mark each meter full and at its refill point; bucket tests; cherry's own valve | his hands | planting week |
-| **#1306**, step 1 | Each house's own page, in the redesign's look; what #1015 lists stands on it | T2 | Apr 2 |
+| **#1306**, step 1 | Each house's own page, in the redesign's look; what #1015 listed stands on it | T2 | Apr 2 |
 | #480 | The greenhouse service follows the approved week, after a week on watch (the controls test is done, Dec 22) | T3 | Apr 30 |
 | **#1018** | One damp-night rule. The count is done (#1010); he picks the line, then one evening line | T3 | his pick, then Apr 30 |
 | **#1017** | House equipment warnings from the engine, which knows the backup heater and what is planted | T3 | Apr 30 |
@@ -95,47 +93,51 @@ Dates are the latest each piece can land and still be ready for House A, not for
 
 ## 3. The redesign
 
-Every kept page has one issue a builder can work from. The drawings are on the branch `design/all-together`; the issue says which picture counts. Who builds: `docs/PRODUCT.md`, December 25, 2026. Label: `redesign`.
+Every kept page has one issue a builder can work from. The drawings are on the branch `design/all-together`; the issue says which picture counts. Who builds: `AGENTS.md` §4. Label: `redesign`.
 
 **The order**
 
-| | Issue | What | Waits on | Before January 18? |
+| | Issue | What | Waits on | Needed by |
 |---|---|---|---|---|
 | 1 | **#1302** | The shared parts: the top bar with six words, a phone's bar at the foot, letters, keys, colors, corners. Claude | nothing | **Done** December 25 (#1396, #1398) |
 | 1a | #1393 | The first touch after a rest answers at once, on every page. The shared parts' chat | #1302's first pull request | **Done** December 25 (#1399) |
-| 2 | **#1389 to #1392** | The Map, in four steps: the farm, a garden opened, planting (it takes today's Map's place), the phone. Claude | #1302, #1388 (no screen, Antigravity); step 3 also #1387 (the same) | Only if it is on `main` by January 11 |
-| 3 | **#1372** | Changing the temperature a vent opens at moves the roof with it. No screen. Claude, since December 25 | nothing: answered December 26, limits he set himself move too | No |
-| 4 | **#1373** | What comes on when: the trial page. Antigravity | #1302, #1372 | The page is for his judging; the houses need it from March 15 |
+| 2 | **#1389 to #1392** | The Map, in four steps: the farm, a garden opened, planting (it takes today's Map's place), the phone. Claude | #1302, #1388; step 3 also #1387 | Steps 1 to 3 are built, in one pull request (#1456) |
+| 3 | **#1372** | Changing the temperature a vent opens at moves the roof with it. No screen. Claude, since December 25 | nothing: answered December 26, limits he set himself move too | **Done** December 26 (#1452) |
+| 4 | **#1373** | What comes on when. Claude | nothing | The houses need it from March 15 |
 
-**Then, once he has seen #1373 built, in this order.** Until then they carry no lane label, and nobody takes one.
+**Then, in this order.** They no longer wait for #1373 as a trial, and several are built at once where they share no files (his word, December 26). A builder starts its next page when its last one is on `main`.
 
-| Issue | Page | Waits on, besides #1302 | Before January 18? |
+| Issue | Page | Waits on, besides #1302 | Needed by |
 |---|---|---|---|
-| **#1301**, part 1 | Nursery, This week: he sows with it on January 18. Being built by Claude since December 25; it does not wait for #1373 | nothing | **Yes,** by January 11 or after his return |
-| **#1310**, sheet 1 | The printed nursery sheet | not even #1302 | **Yes,** by January 11; else today's report stays |
-| #1281 | Forecast, To sell first | #1374 | A gain, not a need: the first "sow by" is in May |
-| #1306, step 1 | A house's own page (April 2) | nothing | No |
-| #1377 | Watering clocks | Skip and other minutes: #695 | No: the clocks are off to March 15 |
-| #1376 | Autopilot | worth it after #702 and #1014; sending: #695 | No |
-| #1386 | The chef's phone, on its own branch | not #1302; December 26 over | No: its time by March 1, the rest by April |
-| #1308 | Orders, Inventory, Invoices | December 26 over | No: first orders about April 19 |
-| #1318 | Delivery days | #1308 step 1, and the chef's page sending its time (#1386 step 2); over today's Orders if #1308 isn't in by March 1 | No |
-| #1299, then #1304 | Today; putting off a job | nothing; #1304 on #1299 step 1 | No: not in his first week of sowing |
-| #1379 | Harvest sheet | the Map (#1391) | No |
-| #1303 | Timeline | #1374 | No |
-| #1305 | Successions on the Map | the Map (#1391), #1374 | No |
-| #1378 | Which bed | the Map (#1391, #1392), #1102 | No |
-| #1282, then #1300 | Crops; Seed | #1300 on #1282 step 1 and #1261 | No: #1261 is the part he needs |
-| #1307 | Pests and diseases | #1258, #1206 | No |
-| #1380 | Feed and tanks | nothing | No |
-| #1381 | Loose ends, Find, Print and the small windows | nothing | No |
-| #1298 | Saving itself, settings, sign-in, no signal | steps 1 to 4 have no new screen | No: his plan stays on today's saving |
-| #1382 | Leaving a part of the farm out | shares its page with #1298 | No |
-| #1322 | Towers and crates | the Map (#1391); step 1 on nothing | No |
-| #1383 | A new farm's crop library; the rest of its walk is #1161 to #1163 | #1340, figures for about 100 crops | No |
-| #1384 | Seed packets by photo | #1261, his 20 photos, #1092 | No |
+| **#1301**, part 1 | Nursery, This week | nothing | **Done** December 26 (#1405) |
+| **#1310**, sheet 1 | The printed nursery sheet | not even #1302 | **Done** December 26 (#1435) |
+| #1281 | Forecast, To sell first | nothing | The first "sow by" is in May |
+| #1306, step 1 | A house's own page | nothing | April 2 |
+| #1377 | Watering clocks | Skip and other minutes: #695 | March 15: the clocks are off until then |
+| #1376 | Autopilot | worth it after #702 and #1014; sending: #695 | |
+| #1386 | The chef's phone, on its own branch | not #1302; December 26 over | Its time by March 1, the rest by April |
+| #1308 | Orders, Inventory, Invoices | December 26 over | First orders about April 19 |
+| #1318 | Delivery days | #1308 step 1, and the chef's page sending its time (#1386 step 2); over today's Orders if #1308 isn't in by March 1 | |
+| #1299, then #1304 | Today; putting off a job | nothing | Step 1 of Today is **done** December 26 (#1437) |
+| #1379 | Harvest sheet | the Map (#1391) | |
+| #1303 | Timeline | nothing | |
+| #1305 | Successions on the Map | the Map (#1391) | |
+| #1378 | Which bed | the Map (#1391, #1392), #1102 | |
+| #1282, then #1300 | Crops; Seed | #1300 on #1282 step 1 | |
+| #1307 | Pests and diseases | #1206 | |
+| #1380 | Feed and tanks | nothing | |
+| #1381 | Loose ends, Find, Print and the small windows | nothing | |
+| #1298 | Saving itself, settings, sign-in, no signal | steps 1 to 4 have no new screen | His plan stays on today's saving until then |
+| #1382 | Leaving a part of the farm out | shares its page with #1298 | |
+| #1322 | Towers and crates | the Map (#1391); step 1 on nothing | |
+| #1383 | A new farm's crop library; the rest of its walk is #1161 to #1163 | #1340, figures for about 100 crops | |
+| #1384 | Seed packets by photo | his 20 photos, #1092 | |
 
-**Work in them that has no screen** goes to Antigravity as its own issue when its page is next. Filed and free to start: #1372, #1374, #1387, #1388; #1375 in its turn.
+**Work in them that has no screen** gets its own issue when its page is next. #1372, #1374 and #1388 are built, #1387 is in its last reading (#1455), #1375 comes in its turn.
+
+**From review book 5, after the Map's step 3:** making a garden (#1413, T3), a new grower's Map (#1414), a garden's own settings (#1415, T3). After it too: the land behind the Map (#1440, on #1441).
+
+**When Today, Forecast, the walk and the Map are on `main`,** the new pages are laid side by side at three widths and what doesn't match is corrected.
 
 **Four pull requests from before** (#1290, #1291, #1297, #1309) are not merged as they stand; each says on itself what becomes of it.
 
@@ -144,7 +146,7 @@ Every kept page has one issue a builder can work from. The drawings are on the b
 Part of "Done when" on every issue above.
 
 1. **Made from the shared parts** (`css/parts.css`, `js/parts.js`). No color, letter size, corner or gap of its own. What only one page has is named once in `css/parts.css`. Where a drawing and `docs/design/round-4/FAMILY.md` (on `design/all-together`) differ on these, FAMILY wins; on what stands where, the drawing wins.
-2. **Pictures of the built page beside the drawing** on the pull request, at 1707 by 842 and 390 by 844, at rest and pressed, with every difference listed. From his plan, read only, where the drawing is of his plan; else the made-up farm. They are sent to him; only #1373 waits for his answer before it merges.
+2. **Pictures of the built page beside the drawing** on the pull request, at 1707 by 842 and 390 by 844, at rest and pressed, with every difference listed. From his plan, read only, where the drawing is of his plan; else the made-up farm. They are sent to him; none waits for his answer before it merges.
 3. **Also looked at** 1280 and 3440 wide. Below 1400 a whole thing leaves, nothing is squeezed; from 2400 what was one press away stands open.
 4. **Nothing is lost.** Before building, list on the issue what today's page shows and does; each has a place or is asked about.
 5. **A part of the farm that is off** (`js/features.js`) takes its page, rows and words with it, and leaves no hole. An empty page says why in one sentence and has one green key (`docs/design/shell/corners-1/corners-2-empty.png`, kept December 24).
@@ -159,7 +161,6 @@ Part of "Done when" on every issue above.
 - **Soil temperature sets first planting dates** (owner's idea, Dec 19, 3:45 pm; `docs/IDEAS.md`). For 2027 only an in-season "soil ready" To do from the meters (e.g. "Front Field South: soil at 4 in above 50 °F for five mornings"); planning dates from each garden's own record from 2028. The owner plans a WH52 in every garden (Dec 19, 6:25 pm); for the 2027 To do they must be in the field gardens by mid-March, set at about 4 in. **With it, soil temperature in the feed model** (owner, Dec 19, 5:52 pm): how fast nitrogen is released from organic matter and fertilizer, and phosphorus held back in cold soil. Rules after #856.
 - **The rest of round 21's boards, as their own screen batch:** the map's lenses and layers (`TheMap`), placing Dosatrons, meters and valves (`Equipment`), the dashboard (`Dashboard`), the phone push (`PhonePush`). The house pages are #1306.
 - A new grower's first hour: the blank-farm walk (#343), before any tester is invited. Accounts and a guided start.
-- The shell and map trials that need the owner's preview first (#253, #254, #255).
 - QuickBooks: items remade (#348) in January, sales read as harvest data (#347) when invoicing starts.
 - Scout's tour in the app (#1296), in place of the set-up film (#345). Drawn first; built once the pages it visits have their new look.
 

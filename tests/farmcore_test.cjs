@@ -1209,7 +1209,7 @@ t('houseMove case 2 and expected example: second week bullish at 82 F picks Warm
   assert.deepStrictEqual(hot.first.sameValve, ['cherry']);
   assert.deepStrictEqual(hot.first.alsoReaches, ['cherry']);
   assert.deepStrictEqual(hot.first.lands, { where: 'water', zoneId: 'z-ha-1', days: [JUL01] });
-  assert.strictEqual(hot.ways[2].how, 'Leave 6 per new cluster, not 5.');
+  assert.strictEqual(hot.ways[2].how, 'Leave 6 per new cluster, not 5. Leave cherry clusters whole.');
   assert.strictEqual(hot.ways[2].slow, true);
   assert.deepStrictEqual(hot.ways[2].lands, { where: 'todo' });
   assert.strictEqual(hot.ways[3].id, 'leaf');
@@ -1624,7 +1624,7 @@ t('houseMove amendment: all 14 engine inputs and their precedence (hand > meter 
     fruitLoad: { keep: 4 }
   });
   assert.ok(/top of the crop band/i.test(atMaxTank.ways.find(w => w.id === 'feed').ruledOut));
-  assert.strictEqual(atMaxTank.ways.find(w => w.id === 'more').how, 'Leave 5 per new cluster, not 4.');
+  assert.strictEqual(atMaxTank.ways.find(w => w.id === 'more').how, 'Leave 5 per new cluster, not 4. Leave cherry clusters whole.');
   assert.ok(atMaxTank.rests.includes('tankStrength') && atMaxTank.rests.includes('fruitLoad'));
 
   // Topped crop rules out cluster moves; no harvest prediction fields exist anywhere on the result

@@ -17,6 +17,11 @@
   /* a tray's soft colors, for trays only (his word, December 24): a kind of plant keeps one through the page */
   --np-fruit-1: #d2a673; --np-fruit-2: #dfbdb2; --np-fruit-3: #bf7d6b; --np-fruit-4: #dccd9b; --np-fruit-5: #a7656f; --np-fruit-6: #e0b5ae; --np-fruit-7: #c9b49c; --np-fruit-8: #977367;
   --np-fruit-9: #a9c47c; --np-fruit-10: #c98aa0; --np-fruit-11: #6f9ec9; --np-fruit-12: #b9716a; --np-rim: #2b4037; --np-bare: #3a5147;
+  /* the hills of a chart (js/landchart.js), each lighter at its edge than at its foot: greens from the back to the front, then the kinds of crop, then water and dry ground */
+  --np-hill-1: #bfe0cb; --np-foot-1: #8cc1a3; --np-hill-2: #7dba97; --np-foot-2: #3f8261; --np-hill-3: #2f7d57; --np-foot-3: #0c3325;
+  --np-hill-micro: #e9c274; --np-foot-micro: #cf983a; --np-hill-flower: #f1c4dc; --np-foot-flower: #d98bb4;
+  --np-hill-water: #3f76a8; --np-foot-water: #1d4669; --np-hill-more: #cfe1f1; --np-foot-more: #a5c6e2;
+  --np-hill-dry: #f9d3bf; --np-foot-dry: #f1ae90; --np-hill-was: #f1e2d3; --np-foot-was: #e6cdb5;
   --np-foot: 64px;                                           /* the bar at the foot of a phone */
   --np-face: "Instrument Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
 }
@@ -66,6 +71,81 @@
 .np-card > footer small { color: var(--np-mut); }
 .np-tile { display: block; }
 .np-tile, .np-tile > * { flex: none; border-radius: var(--np-corner-8); overflow: hidden; }
+
+/* ── the land chart: hills, their marks, and under them every figure straight under its hour, week or month (js/landchart.js) ── */
+.np-land { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; }
+.np-land [data-tone] { --np-top: var(--np-hill-3); --np-low: var(--np-foot-3); }
+.np-land [data-tone="pale"] { --np-top: color-mix(in srgb, var(--np-hill-2) var(--np-depth), var(--np-hill-1)); --np-low: color-mix(in srgb, var(--np-foot-2) var(--np-depth), var(--np-foot-1)); }
+.np-land [data-tone="deep"] { --np-top: color-mix(in srgb, var(--np-hill-3) var(--np-depth), var(--np-hill-2)); --np-low: color-mix(in srgb, var(--np-foot-3) var(--np-depth), var(--np-foot-2)); }
+.np-land [data-tone="micro"] { --np-top: var(--np-hill-micro); --np-low: var(--np-foot-micro); }
+.np-land [data-tone="flower"] { --np-top: var(--np-hill-flower); --np-low: var(--np-foot-flower); }
+.np-land [data-tone="water"] { --np-top: var(--np-hill-water); --np-low: var(--np-foot-water); }
+.np-land [data-tone="more"] { --np-top: var(--np-hill-more); --np-low: var(--np-foot-more); }
+.np-land [data-tone="dry"] { --np-top: var(--np-hill-dry); --np-low: var(--np-foot-dry); }
+.np-land [data-tone="was"] { --np-top: var(--np-hill-was); --np-low: var(--np-foot-was); }
+.np-land-view { --np-air: #f3f8f5; --np-far: #dcebe2; grid-column: 2; position: relative; overflow: hidden; border-radius: var(--np-corner-12); }
+.np-land-view[data-air="soil"] { --np-air: #f1e6d4; --np-far: #dfc7a1; }
+.np-land-view > svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.np-land-view :where(path:not([fill])) { fill: none; stroke: #fff; vector-effect: non-scaling-stroke; }
+.np-land-edge { stroke-opacity: 0.72; stroke-width: 1.3; }
+.np-land-glow { stroke: color-mix(in srgb, #fff 45%, var(--np-top)); stroke-width: 16; opacity: 0.5; }
+.np-land-shade { flood-color: #0f3a28; flood-opacity: 0.24; }
+.np-land-month { fill: #fff; opacity: 0.45; }
+.np-land-step { stroke: #c9d9cf; }
+.np-land-step[data-on] { stroke: #fff; opacity: 0.2; }
+.np-land-mark { stroke: var(--np-ink); stroke-width: 1.5; opacity: 0.75; }
+.np-land-mark[data-on] { stroke: #fff; opacity: 1; }
+.np-land-view [data-tone="outline"] .np-land-body { fill: #fff; fill-opacity: 0.62; stroke: none; }
+.np-land-view [data-tone="outline"] .np-land-edge { stroke: var(--np-g3); stroke-opacity: 1; stroke-width: 1.6; }
+.np-land stop { stop-color: #fff; }
+.np-land [data-stop="top"] { stop-color: var(--np-top); } .np-land [data-stop="foot"] { stop-color: var(--np-low); }
+.np-land [data-stop="air"] { stop-color: var(--np-air); } .np-land [data-stop="far"] { stop-color: var(--np-far); }
+.np-land [data-stop="dusk"] { stop-color: #f1ddcb; } .np-land [data-stop="early"] { stop-color: #d2dee3; }
+.np-land [data-stop="night"] { stop-color: #b9ccd8; } .np-land [data-stop="dawn"] { stop-color: #f6e7d3; }
+.np-land [data-light="hot"] stop { stop-color: #ffc48c; } .np-land [data-light="cold"] stop { stop-color: #dff1ff; } .np-land [data-light="none"] stop { stop-color: #ffcdb6; }
+/* a mark: its reading, on a thin stem that leaves the edge free */
+.np-land-pin { position: absolute; display: flex; align-items: center; gap: var(--np-space-4); height: 28px; padding: 0 var(--np-space-12); border-radius: var(--np-corner-round); background: #fff; box-shadow: 0 1px 6px rgb(15 58 40 / 0.3); white-space: nowrap; }
+.np-land-pin > span:not(.thumb) { color: var(--np-mut); }
+.np-land-pin[data-photo] { padding-left: 2px; }
+.np-land-pin .thumb { border-radius: var(--np-corner-round); overflow: hidden; }
+.np-land-pin[data-look="strong"] { background: #0f3a28; }
+.np-land-pin[data-look="needs"] { background: var(--np-hot); }
+.np-land-pin[data-look], .np-land-pin[data-look] > span:not(.thumb) { color: #fff; }
+.np-land-stems path { stroke-width: 1.6; }
+.np-land-stems circle { fill: var(--np-g4); stroke: #fff; stroke-width: 2; }
+.np-land-stems circle[data-look="strong"] { fill: #0f3a28; }
+.np-land-stems circle[data-look="needs"] { fill: var(--np-hot); }
+.np-land-said { position: absolute; left: var(--np-space-12); padding: var(--np-space-4) 0; }
+.np-land-said > * { display: block; }
+.np-land-said[data-on] { color: #fff; }
+/* the scale, and the rows of figures */
+.np-land-scale { grid-column: 1; position: relative; display: grid; justify-items: end; padding-right: var(--np-space-8); }
+.np-land-scale span { grid-area: 1 / 1; align-self: start; position: relative; margin-top: -8px; color: var(--np-mut); font: 400 var(--np-type-13)/16px var(--np-face); white-space: nowrap; }
+.np-land-scale:empty { padding: 0; }
+.np-land-rows, .np-land-row { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; }
+.np-land-rows { position: relative; margin-top: var(--np-space-4); }
+.np-land-row { position: relative; min-height: 22px; line-height: 22px; white-space: nowrap; }
+.np-land-row[data-rule] { border-top: 1px solid var(--np-line); }
+.np-land-row > [role="rowheader"]:not(:empty) { display: flex; align-items: center; gap: var(--np-space-8); padding-right: var(--np-space-8); }
+.np-land-row > [role="rowheader"] i { flex: none; width: 12px; height: 12px; border-radius: var(--np-corner-round); background: linear-gradient(135deg, var(--np-top), var(--np-low)); }
+.np-land-row > [role="rowheader"] i[data-tone="outline"] { border: 1.6px solid var(--np-g3); background: #fff; }
+.np-land-row > div { grid-column: 2; position: relative; }
+.np-land-row > div > * { position: absolute; }
+.np-land-row [data-x] { transform: translateX(-50%); }
+.np-land [data-out] { visibility: hidden; }
+.np-land-row [data-look="strong"], .np-land-row [data-look="needs"] { font-weight: 600; }
+.np-land-row [data-look="needs"] { color: var(--np-hot-ink); }
+.np-land-row [data-look="quiet"], .np-land-row [role="columnheader"]:not([data-look], b) { color: var(--np-mut); }
+.np-land-row > b { grid-column: 3; padding-left: var(--np-space-16); text-align: right; }
+.np-land-row .np-land-bar { top: 3px; height: 16px; padding: 0 var(--np-space-8); overflow: hidden; border-radius: var(--np-corner-round); background: var(--np-g4); color: #fff; font: 400 var(--np-type-13)/16px var(--np-face); text-align: center; text-overflow: ellipsis; }
+.np-land-row .np-land-bar[data-quiet] { background: var(--np-g1); color: var(--np-ink); }
+.np-land-row[data-photos] { min-height: 72px; padding-top: var(--np-space-4); }
+.np-land-row[data-photos] > [role="rowheader"] { align-self: start; }
+.np-land-row[data-photos] [data-x] { display: grid; justify-items: center; font: 400 var(--np-type-13)/20px var(--np-face); }
+.np-land-row[data-photos] small { font-size: var(--np-type-13); color: var(--np-mut); }
+.np-land-row .thumb { border-radius: var(--np-corner-8); overflow: hidden; }
+.np-land-at { grid-column: 2; position: relative; }
+.np-land-at i { position: absolute; top: -4px; bottom: -4px; min-width: 40px; transform: translateX(-50%); border-radius: var(--np-corner-8); background: var(--np-g1); }
 
 /* ── the head of a page: its title, its pages, its keys at the right edge ── */
 .np-head { display: flex; align-items: center; gap: var(--np-space-8); min-height: var(--np-key); }
