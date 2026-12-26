@@ -150,6 +150,9 @@ async def worked(g, again):
     """Planted, moved and arranged by hand: g is the whole farm; again opens a plan as another device does."""
     E, W = g.evaluate, g.wait_for_timeout; await E(HANDS); start = await E('H.key()'); day = 150; await E('d => H.P.view().setDay(d)', day)
     async def still(): await W(300); await g.wait_for_function('LRFMapPage.studio().idle()'); await W(700)
+    async def stands(js, arg):   # a garden is seen in its new place once the changed plan stands; if it never is, the check after says so
+        try: await g.wait_for_function(js, arg=arg, timeout=15000)
+        except Exception: pass
     async def undone(): await g.click('#toast button'); await still(); return await E('H.key()') == start
     # a crop from the list
     await g.get_by_role('button', name='Plant a crop').click(); await still(); await g.locator('.np-map-list .np-map-row[data-crop]').first.click(); await W(400)
@@ -181,10 +184,10 @@ async def worked(g, again):
         check('let go over nothing, it goes home and nothing has changed', await E('H.key()') == start and await E("H.P.acts().mode()") == '', await E("[H.P.acts().mode(), document.querySelector('#toast').textContent]"))
     # the farm arranged
     was = await E('H.sheets()'); one = await E("H.P.lay().gardens.find(g => g.kind === 'beds').id"); await g.get_by_role('button', name='Arrange').click(); await still(); doing = g.locator('.np-doing'); q = await E('id => H.garden(id)', one)
-    await g.mouse.move(*q); await g.mouse.down(); await g.mouse.move(q[0] - 40, q[1] + 30, steps=6); await g.mouse.move(q[0] - 90, q[1] + 50, steps=8); await W(200); await g.mouse.up(); await still(); moved = await E('H.sheets()'); bad = await E(PLACES)
+    await g.mouse.move(*q); await g.mouse.down(); await g.mouse.move(q[0] - 40, q[1] + 30, steps=6); await g.mouse.move(q[0] - 90, q[1] + 50, steps=8); await W(200); await g.mouse.up(); await stands('([id, was]) => String(H.sheets()[id]) !== String(was[id])', [one, was]); await still(); moved = await E('H.sheets()'); bad = await E(PLACES)
     check('a garden dragged stands where it was set down, over no other, and the rest have not moved', moved[one] != was[one] and all(moved[k] == was[k] for k in was if k != one) and not bad, [was[one], moved[one], bad])
-    await doing.get_by_role('button', name='Turn it').click(); await still(); turned = await E('H.sheets()'); bad = await E(PLACES); check('turned, it is as wide as it was tall, and over no other', turned[one][2] < turned[one][3] if moved[one][2] > moved[one][3] else turned[one][2] > turned[one][3], [moved[one], turned[one]]); check('a turned garden lies over no other', not bad, bad)
-    await doing.get_by_role('button', name='Undo').click(); await still(); check('Undo takes the turn back, and leaves the move', await E('H.sheets()') == moved)
+    await doing.get_by_role('button', name='Turn it').click(); await stands('([id, was]) => String(H.sheets()[id]) !== String(was[id])', [one, moved]); await still(); turned = await E('H.sheets()'); bad = await E(PLACES); check('turned, it is as wide as it was tall, and over no other', turned[one][2] < turned[one][3] if moved[one][2] > moved[one][3] else turned[one][2] > turned[one][3], [moved[one], turned[one]]); check('a turned garden lies over no other', not bad, bad)
+    await doing.get_by_role('button', name='Undo').click(); await stands('([id, was]) => String(H.sheets()[id]) !== String(was[id])', [one, turned]); await still(); check('Undo takes the turn back, and leaves the move', await E('H.sheets()') == moved)
     other = await again(json.loads(await E('JSON.stringify(H.plan())'))); await other.evaluate(HANDS); there = await other.evaluate('H.sheets()'); await other.context.close(); check('opened on another device, every garden stands where it was set', there == moved, [k for k in moved if there.get(k) != moved[k]])
     await doing.get_by_role('button', name='Edit layout').click(); await W(900); inside = await E("'layout' in document.body.dataset && document.querySelector('#mapPage').hidden"); await g.click('#leDone'); await g.wait_for_function("!document.querySelector('#mapPage').hidden"); await still()
     check('Edit layout opens from there, and Done comes back to the Map as it was', inside and await E('H.sheets()') == moved, inside)
