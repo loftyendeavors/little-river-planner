@@ -1140,7 +1140,9 @@
     const state = lastObs && lastObs.feel === 'soggy' ? 'saturated' : share < 0.25 ? 'wet' : share <= 1 ? 'ok' : 'dry';
     return { drIn: round(dr, 2), rawIn: round(raw, 2), tawIn: taw, p, share: round(share, 2), state, bands: bandsOf(100 * (1 - p)), drainedIn: round(drained, 2), source, observed: lastObs ? lastObs.date : null };
   }
-  const IDEAL_TOP_PCT = 96;   // Ideal runs from refill + 8 points to 96% (rounds 14–21 kept drawings & js/watercharts.js)
+  // Ideal runs from 8 points above the refill point to 96% of usable water. From there up the ground is as good as full: Too wet,
+  // on a chart, on the walk and in the week alike.
+  const IDEAL_TOP_PCT = 96;
   const IDEAL_ABOVE_REFILL = 8;
   /* A zone's bands in % of usable water. source 'table' is a soil estimate and is labelled as one; 'meter' is read off marks. */
   function bandsOf(refill, source = 'table', markedOn = null) {
@@ -1553,7 +1555,7 @@
         source = daySource;
       }
       const level = taw > 0 ? clamp(100 * (1 - dr / taw), 0, 100) : 0;
-      const band = waterBand(level, refill);
+      const band = rootZoneState(level, refill);
       const row = {
         date: x.date,
         drIn: round(dr, 3),
@@ -1584,7 +1586,7 @@
       p,
       refill: round(refill, 1),
       level: round(level, 1),
-      band: waterBand(level, refill),
+      band: rootZoneState(level, refill),
       bandSource,
       bands: bandsOf(refill, bandSource, markedOn),
       share: round(share, 2),
@@ -2110,10 +2112,6 @@
   };
   const TURGOR = ['firm', 'flagged', 'limp'];
   const WATER_BANDS = ['Too dry', 'Getting dry', 'Ideal', 'Too wet'];
-  function waterBand(level, refill) {
-    if (!finite(level) || !finite(refill)) return null;
-    return level >= 100 ? 'Too wet' : level < refill ? 'Too dry' : level < refill + 8 ? 'Getting dry' : 'Ideal';
-  }
   // Use the same placed, usable-water series as the leak report: one bed's meters, read as one level (bedMeter). One day's
   // last evening reading counts once. A gap breaks the run, as does a drier morning.
   function walkMeter(list, date, timeZone, crop) {
@@ -2128,12 +2126,12 @@
     const last = levelOn(p => p.day >= addDays(date, -1) && p.day <= date);
     if (!last) return null;
     const refill = 100 * (1 - (last.depletion ?? depletionP(crop, 0.15 * 25.4)));
-    const band = waterBand(last.pct, refill);
+    const band = rootZoneState(last.pct, refill);
     let wetEvenings = 0;
     if (band === 'Too wet') {
       const evening = day => levelOn(p => p.day === day && Number(clock.format(p.ms)) >= 17);
       let day = evening(date) ? date : addDays(date, -1);
-      while (wetEvenings < 3 && evening(day)?.pct >= 100) {
+      while (wetEvenings < 3 && evening(day)?.pct >= IDEAL_TOP_PCT) {
         wetEvenings++;
         day = addDays(day, -1);
       }
@@ -2176,7 +2174,7 @@
         if (leak) reasons.push({ kind: 'leak', zoneId, signs: leak.signs });
         const direct = opts.soilMeter?.[zoneId];
         const band = direct && !direct.steppedOut && !direct.silent && direct.ready !== false &&
-          waterBand(direct.pctFull, direct.dryLine ?? 100 * (1 - depletionP(profile)));
+          rootZoneState(direct.pctFull, direct.dryLine ?? 100 * (1 - depletionP(profile)));
         if (band && here.includes(direct.bedId)) {
           meters.push({ zoneId, bedId: direct.bedId, band, wetEvenings: Math.min(3, direct.wetEvenings || 0) });
         } else if (!direct) {
@@ -2187,12 +2185,12 @@
         }
         const acct = opts.soil?.[zoneId];
         const past = opts.pastWater?.[zoneId];
-        let balance = waterBand(past?.pctFull, past?.dryLine ?? 100 * (1 - depletionP(profile)));
+        let balance = rootZoneState(past?.pctFull, past?.dryLine ?? 100 * (1 - depletionP(profile)));
         if (!balance && acct?.days?.length) {
           const days = countedDays(eng, zoneId, acct.days.filter(d => d.date <= date), report.states[zoneId]?.intervals);
           if (days.length) {
             const soil = soilWater({ ...acct.zone, crop: profile }, days);
-            balance = waterBand(100 * (1 - soil.drIn / soil.tawIn), 100 * (1 - soil.p));
+            balance = rootZoneState(100 * (1 - soil.drIn / soil.tawIn), 100 * (1 - soil.p));
           }
         }
         for (const meter of meters) {
@@ -3177,7 +3175,7 @@
       }
       if (finite(meter.pctFull)) {
         const dryLine = finite(meter.dryLine) ? meter.dryLine : Math.round((1 - depletionP(profileKey)) * 100);
-        const feel = meter.pctFull <= dryLine ? 'dry' : meter.pctFull >= 95 ? 'wet' : 'moist';
+        const feel = meter.pctFull <= dryLine ? 'dry' : meter.pctFull >= IDEAL_TOP_PCT ? 'wet' : 'moist';
         return { used: true, feel };
       }
       if (finite(meter.ratio)) {
@@ -3563,7 +3561,7 @@
         accountFeel = input.pastWater.state === 'saturated' ? 'soggy' : input.pastWater.state;
       } else if (finite(input.pastWater.pctFull)) {
         const dryLine = finite(input.pastWater.dryLine) ? input.pastWater.dryLine : Math.round((1 - depletionP(a.profileKey)) * 100);
-        accountFeel = input.pastWater.pctFull <= dryLine ? 'dry' : input.pastWater.pctFull >= 95 ? 'wet' : 'moist';
+        accountFeel = input.pastWater.pctFull <= dryLine ? 'dry' : input.pastWater.pctFull >= IDEAL_TOP_PCT ? 'wet' : 'moist';
       }
     } else if (waterRow && waterRow.soil && waterRow.soil.source === 'account') {
       const st = waterRow.soil.state;
@@ -5714,7 +5712,7 @@
 
   const api = { clothMarks, DOORS, doorAir, doorLost, insideWithDoors, doorTherms, doorDamp, heaterCheck, clothOn, clothCut, houseOfGarden, gardenCut, clothDays, clothCourse, clothLight, roofOver, doorContext, climateReadings, seasonTotals, seasonChanges, archiveClimate, leakReport, lostWater, PROFILES, SOURCES, START, BED_MEDIA, groundAge, profileOf, cropKeyOf, methodOf, occupants, houseIds, waterFeedOf, units, houseEnd, eyeBias, readPlant, readHouse, plantsRead, modeOf, deriveEvents,
     climateFor, climateEnvelope, waterFor, feedFor, targetsOf, TRUST, rootZoneEC, tissueTasks, feltIn,
-    LOOK_SCALE, SECOND_SIGNS, LEACH_SHARE, ENGINE_INPUTS, MOVE_LEVERS, moveCropOf, needsSigns, asks, leach, houseMove, judgeMoves, moveReadings, moveWay, stepOn, normalizeMoveCrop, profileKeyOfMoveCrop, dayCeilingOf, waterBand,
+    LOOK_SCALE, SECOND_SIGNS, LEACH_SHARE, ENGINE_INPUTS, MOVE_LEVERS, moveCropOf, needsSigns, asks, leach, houseMove, judgeMoves, moveReadings, moveWay, stepOn, normalizeMoveCrop, profileKeyOfMoveCrop, dayCeilingOf,
     weekPlan, removalRecord, answered, digest,
     PLAUSIBLE, checkLabValues, DEPLETION_P, ROOT_DEPTH, USABLE_WATER_IN_PER_FT, TUNE_SPREAD, SOIL_DEFAULTS, FEEL, PROBE_STATES, depletionP, probeFeel, probeState, soilWater, IDEAL_TOP_PCT, IDEAL_ABOVE_REFILL, idealTarget, rootZoneState, soilWaterForward, waterCropKeyOf, bedCropStage, bedMeter, bedSoilWater, valveConsensus, irrigationCall, feedHold, PROBLEMS, SEVERITY, problemSignals,
     CROP_WORK, REPLIES, cropWork, answerWork, LEAK_KINDS, TURGOR, WATER_BANDS, turgorReading, walkRoute, farmerTask, tickTask, weekTasks, walkSummary, seasonSeries, houseCard, sectionSignals,
