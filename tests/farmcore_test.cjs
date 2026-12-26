@@ -2116,6 +2116,16 @@ t('leak weak response needs two consecutive long runs on the same probe', () => 
   assert.equal(add(4, 3), 1);
   const stop = F.walkRoute(withWater(x.book), DATE, { readings }).stops.find(s => s.gardenId === A);
   assert.ok(stop.turgor.some(q => q.reasons.some(r => r.kind === 'leak' && r.signs.some(sign => sign.kind === 'weak'))));
+  // The same three points on the meter are fewer points of usable water once the refill point is marked again lower: no weak line.
+  const z = drip();
+  const mark = (i, reading) => ({ at: z.time(i, 4), reading });
+  z.book.probePlacements.p.marks = { full: mark(0, 27), refill: mark(4, 10), history: [{ kind: 'refill', ...mark(0, 22) }, { kind: 'refill', ...mark(4, 10) }] };
+  const raw = [];
+  for (let i = 0; i < 8; i++) {
+    z.run(i, 10);
+    raw.push({ ...z.point(i, 11), value: 22 }, { ...z.point(i, 13), value: 25 });
+  }
+  assert.equal(z.read({ readings: raw, depletion: { p: 0.4 } }).items.length, 0);
 });
 t('leak metered gallons replace the stock estimate and learn separately', () => {
   const x = drip([2.2]);

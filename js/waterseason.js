@@ -1673,7 +1673,9 @@
       });
       const zoneOneOffs = collectOneOffs(book, garden.id, zs.zone ? zs.id : null, planYear, timeZone);
       const sinceDate = plantingStartForBeds(eng, zs.bedIds, planYear);
-      const hasUnmarkedMeters = zonePlacements.length > 0 && !markedData.calibratedOn;
+      const hasUnmarkedMeters = !markedData.calibratedOn && zonePlacements.some(function (pl) {
+        return !Q.isDeepMeter(pl);
+      });
 
       let sourceNote = '';
       if (sourceLabels.length) {

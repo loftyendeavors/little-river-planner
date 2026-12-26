@@ -875,7 +875,8 @@
     }
     // Compare consecutive runs with the same meter's history, normalized to a minute.
     // One isolated poor run must not lower the baseline for the very next run.
-    const usual = [];
+    let usual = [];
+    let scale = null;
     let first = null;
     let weak = null;
     for (const [i, r] of runs.entries()) {
@@ -884,6 +885,11 @@
       if (!before || !after.length || after.at(-1).scale !== before.scale || r.minutes < 10 || r.disputed || !dry(before.ms, after.at(-1).ms)) {
         first = null;
         continue;
+      }
+      if (scale !== before.scale) {
+        usual = [];
+        first = null;
+        scale = before.scale;
       }
       const gain = Math.max(...after.map(p => p.value)) - before.value;
       const expected = median(usual) * r.minutes;
@@ -900,8 +906,8 @@
 
   // A raw Ecowitt % is not a point of usable water. Until the scale is marked,
   // accept only explicit usable-water readings, never raw sensor jumps.
-  // Not held at 100: a leak may lift a meter past its full mark. scale is the day
-  // of the marks a point is read by: two points on two scales are no rise.
+  // Not held at 100: a leak may lift a meter past its full mark. scale names the
+  // marks and the crop's share a point is read by: across two scales nothing is compared.
   function leakMeters(eng, book, opts, farmDay, date, tz, Q) {
     const series = new Map();
     const placements = Q.activePlacements(book);
@@ -918,9 +924,10 @@
       let scale = null;
       if (!finite(value) && finite(r.value) && p.marks) {
         const crop = occupants(eng, [p.bedId], farmDay(ms)).find(o => o.crop)?.crop;
-        const bands = Q.bandsFor(p, farmDay(ms), opts.depletion?.[p.id] ?? depletionP(crop, 0.15 * 25.4), { timeZone: tz });
+        const share = opts.depletion?.[p.id] ?? depletionP(crop, 0.15 * 25.4);
+        const bands = Q.bandsFor(p, farmDay(ms), share, { timeZone: tz });
         value = bands.pct(r.value, false);
-        scale = bands.markedOn;
+        scale = bands.markedOn + '|' + share;
       }
       if (!finite(value)) continue;
       if (!series.has(p.id)) series.set(p.id, { placementId: p.id, zoneId: zone.id, bedId: p.bedId, spot: p.spot, deep: Q.isDeepMeter(p), depletion: opts.depletion?.[p.id], points: [] });

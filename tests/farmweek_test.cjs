@@ -1376,6 +1376,13 @@ t('#1012 soil meters from book.soil and book.soilDays: marked dry meter rules ou
   assert.ok(!week(inOneBed(), JUN28, hotAir).weeks[HA].move.ways.find(x => x.id === 'drier').ruledOut, 'the middle of three sets the bed');
   assert.ok(week(inOneBed({ depthIn: 14 }), JUN28, hotAir).weeks[HA].move.ways.find(x => x.id === 'drier').ruledOut, 'of two shallow ones the drier');
 
+  // A reading from the day before the marks were made has no scale yet
+  const late = kind => ({ ...pDry.marks[kind], at: at(JUN28, '12:00') });
+  const before = { ...withTwoMeters,
+    probePlacements: { 'p-dry': { ...pDry, marks: { full: late('full'), refill: late('refill') } } },
+    soilDays: { d1: { ...withTwoMeters.soilDays.d1, date: '2027-06-27', summary: { soilmoisture: [28, 45, 30, ts28 - 86400] } } } };
+  assert.ok(week(before, JUN28, hotAir).notKnown[HA].includes('soil-meter'), 'a mark never reaches back a day');
+
   // Hand squeeze (moist) beats dry meter
   const withHand = K.soil(withTwoMeters, HA, JUN28, { bedId: fullBeds[0], feel: 'moist', at: at(JUN28, '14:00') });
   const resHand = week(withHand, JUN28, hotAir);
@@ -1406,6 +1413,30 @@ t('#1012 soil meters from book.soil and book.soilDays: marked dry meter rules ou
     soilDays: { d1: { id: 'd1', date: '2027-06-26', gateway: 'Barn', gatewayId: 'barn', channel: 'soil_ch1', gardenId: HA, summary: { soilmoisture: [28, 45, 30, tsOld] } } }
   };
   assert.ok(week(staleMeter, JUN28, hotAir).notKnown[HA].includes('soil-meter'), 'stale meter (>1 day) is ignored');
+});
+
+t('the season chart reads marked meters by the day: the middle of three in a bed, the driest bed, each mark from its day on, never a deep one', () => {
+  const WS = req('waterseason.js');
+  const beds = [...new Set(here(HA, '2027-06-28').filter(o => F.moveCropOf(bare, o) === 'tomato').map(o => o.bedId))];
+  const mark = (reading, day) => ({ reading, at: at(day) });
+  const place = (id, bedId, more = {}) => ({ id, gateway: 'Barn', gatewayId: 'barn', channel: 'soil_' + id, gardenId: HA, bedId, spot: id, startAt: '2027-05-01T00:00:00.000Z',
+    marks: { full: mark(27, '2027-06-15'), refill: mark(17, '2027-06-15') }, ...more });
+  const again = { full: mark(24, '2027-06-22'), refill: mark(17, '2027-06-15'), history: [{ kind: 'full', ...mark(27, '2027-06-15') }, { kind: 'full', ...mark(24, '2027-06-22') }, { kind: 'refill', ...mark(17, '2027-06-15') }] };
+  const probePlacements = { door: place('door', beds[0]), mid: place('mid', beds[0]), back: place('back', beds[0]), deep: place('deep', beds[0], { depthIn: 14 }), other: place('other', beds[1], { marks: again }) };
+  const reads = { door: 17, mid: 25, back: 26, deep: 10, other: 24 };
+  const soilDays = {};
+  for (const date of ['2027-06-10', '2027-06-21', '2027-06-22']) {
+    for (const [id, value] of Object.entries(reads)) {
+      soilDays[id + date] = { id: id + date, date, timeZone: 'America/New_York', gateway: 'Barn', gatewayId: 'barn', channel: 'soil_' + id, gardenId: HA, summary: { soilmoisture: [value, value, value, Math.floor(Date.parse(at(date, '22:00')) / 1000)] } };
+    }
+  }
+  const season = placements => WS.collectHouseSeason(engOf({ zones: { a: { id: 'a', gardenId: HA, name: 'A', beds } }, probePlacements: placements, soilDays }), { id: HA }, { today: '2027-07-04' }).zones[0];
+  const zone = season(probePlacements);
+  const pct = value => Number((100 - (100 - zone.refill) * (27 - value) / 10).toFixed(1));
+  assert.deepStrictEqual(zone.evenings.map(e => [e.date, e.level]), [['2027-06-21', pct(24)], ['2027-06-22', pct(25)]]);
+  assert.strictEqual(zone.calibratedOn, 'June 22');
+  assert.match(season({ mid: { ...probePlacements.mid, marks: undefined } }).sourceNote, /not marked yet/);
+  assert.strictEqual(season({ deep: probePlacements.deep }).sourceNote, '');
 });
 
 t('#1012 past watering runs feed soil account; disputed, untimed or unknown-inch runs stay unknown; meter beats past water', () => {
