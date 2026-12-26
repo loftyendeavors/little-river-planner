@@ -14,6 +14,7 @@
  *   acts.dayIs(), acts.asked()                 another day, another question
  *   acts.reveal(bed), acts.goGarden(id)        for the doors that name a bed or a garden
  *   acts.enter(bed)                            the same as a press, from the keyboard
+ *   acts.full(planting)                        a planting picked, with All details open
  *   acts.details()                             where js/card.js draws, while All details is open
  */
 (function (root) {
@@ -201,8 +202,8 @@
         const step = say().stepsOf(id).find(s => s.from <= at && at <= s.to);
         if (step && !(step.from <= day && day <= step.to)) day = step.from;
       }
-      const crops = say().cropsOn(id, day);
-      select(crops.length === 1 ? { type: 'planting', id: crops[0].id, day, near } : { type: 'bed', id, day, near });
+      const crops = say().cropsOn(id, day), on = day === view.day ? undefined : day;   // a day of its own only for a crop of another day
+      select(crops.length === 1 ? { type: 'planting', id: crops[0].id, day: on, near } : { type: 'bed', id, day: on, near });
     }
     /** The planner's pick, made here: it needs no other day and no other garden. */
     function select(sel) {
@@ -233,6 +234,11 @@
         return;
       }
       const { planting: p, bed } = about(sel), g = gardenOf(bed), inside = fromPage || stay;
+      if (sel.type === 'planting' && !p) {   // it is not in the plan: there is nothing to show
+        sowing = '';
+        shut(true);
+        return;
+      }
       if (p && g && !inside) {
         const day = say().dayFor(p, view.day);
         if (day != null && day !== view.day) page.day(day);
@@ -242,7 +248,7 @@
         garden.open(g, {});
       }
       const same = face && face.kind === 'details' && ((p && face.planting === p.id) || (bed && face.bed === bed)), day = sel.day ?? view.day;
-      const crate = g && g.kind === 'crates' ? sel.crate || (p && `c${p.cropId}`) || null : null, card = crate ? say().crateCard(crate, view.day) : g && ['planting', 'bed'].includes(sel.type) ? say().card(bed, day, p && p.id) : null;
+      const crate = g && g.kind === 'crates' ? sel.crate || (p && `c${p.cropId}`) || null : null, card = crate ? say().crateCard(crate, view.day) : g && g.kind !== 'crates' && ['planting', 'bed'].includes(sel.type) ? say().card(bed, day, p && p.id) : null;
       // a planting that is not in the card of that day (another year's, one that has failed) has only its details
       const known = card && (!p || card.planting === p.id || (card.several && card.several.some(x => x.id === p.id)));
       const next = { kind: known ? (crate ? 'crate' : 'bed') : 'details', bed: crate || (g ? bed : null), planting: p ? p.id : null, day: sel.day ?? null, crate, back: known, near: !!sel.near };
@@ -267,11 +273,18 @@
     }
     /** Today's crop card, with a way back to the bed's card where there is one. */
     function showDetails() {
-      const card = face.back ? cardNow() : null, wayBack = card ? Parts.key(card.name, () => {
+      const card = face.back ? cardNow() : null, key = `details ${face.planting || face.bed}`, wayBack = card ? Parts.key(card.name, () => {
         show({ ...face, kind: face.crate ? 'crate' : 'bed' }, cardNow() || card);
       }, { icon: 'left' }) : null;
+      if (drawer.key === key && host.isConnected) {   // the same card, drawn again by js/card.js where it stands: he keeps his place in it
+        const was = host.previousElementSibling, said = b => (b ? b.textContent : '');
+        if (said(was) === said(wayBack)) return;
+        if (was) was.remove();
+        if (wayBack) host.before(wayBack);
+        return;
+      }
       host.replaceChildren();
-      drawer.show(`details ${face.planting || face.bed}`, [wayBack, host], { whole: true, name: 'All details' });
+      drawer.show(key, [wayBack, host], { whole: true, name: 'All details' });
       if (root.LRFCard) root.LRFCard.redraw();
     }
     /** "All details" pressed, on the card's own crop, or on one of several. */
@@ -338,7 +351,7 @@
         const wish = asked;
         asked = null;
         if (wish && wish.garden) this.goGarden(wish.garden);
-        else if (App.state.sel) follow(!wish);
+        else follow(!wish);
       },
       /** A garden by its id in the plan: all towers stand on one card, all crates on one. */
       goGarden(id) {
@@ -353,6 +366,7 @@
         garden.open(g, {});
       },
       reveal(bed) {
+        if (App.state.sel && App.state.sel.near) return;   // pressed on the farm itself, from close by: he stays there
         const g = page.stands() && gardenOf(bed);
         if (g && !(garden.now && garden.now.garden.id === g.id)) garden.open(g, {});
       },
@@ -382,6 +396,11 @@
       asked() {
         if (mode) back();
         garden.redraw(true);
+      },
+      /** A planting with all its details at once: for what is asked of them from a menu. */
+      full(id) {
+        sowing = 'details';
+        App.select({ type: 'planting', id });
       },
       enter(bed) {
         const b = lay().bed(bed), g = b ? b.garden : gardenOf(bed), box = view.place(bed);

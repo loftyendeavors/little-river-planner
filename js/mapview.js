@@ -93,10 +93,16 @@
     }
   }
   const NEAR = new Pool('np-pic', 24), SMALL = new Pool('np-pic', 170);
+  /** A canvas goes back to the pool that lent it; one that has gone back already only leaves the page. */
+  const giveBack = c => {
+    const pool = [NEAR, SMALL].find(p => p.lent.has(c));
+    if (pool) pool.give(c);
+    else c.remove();
+  };
 
   /** An element with pictures in it goes, and its canvases go back to where they came from. */
   function clearOut(el) {
-    for (const c of el.matches('canvas') ? [el] : el.querySelectorAll('canvas.np-pic')) NEAR.give(c);
+    for (const c of el.matches('canvas') ? [el] : el.querySelectorAll('canvas.np-pic')) giveBack(c);
     el.remove();
   }
 
@@ -176,11 +182,8 @@
     over.animate(way(at(-far), at(0)), o);
     if (flat) inner.animate([{ opacity: 0 }, { opacity: 1, offset: 0.6 }, { opacity: 1 }], { ...o, easing: 'linear' });
     if (back) outer.animate([{ opacity: 1 }, { opacity: 1, offset: 0.72 }, { opacity: 0 }], { ...o, easing: 'linear' });
-    const end = () => {
-      SMALL.give(over);
-      SMALL.give(under);
-      outer.remove();
-    };
+    for (const c of [over, under]) SMALL.giveAfter(c, run.finished);
+    const end = () => outer.remove();
     run.finished.then(end, end);
   }
 

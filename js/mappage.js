@@ -342,6 +342,12 @@
   const walks = el => !!el && el.matches(':focus-visible') && !el.hasAttribute('data-quiet') && (el === own.map ? 'farm' : el.closest('.np-beds') ? 'garden' : '');
 
   const zoom = by => view.zoomBy(by, view.w / 2, (view.h - FOOT) / 2);
+  /** The page may have another size: the farm and an open garden are fitted to it. */
+  function fit() {
+    const was = [view.w, view.h, view.dpr].join();
+    view.resize();
+    if (say && acts && was !== [view.w, view.h, view.dpr].join()) acts.resize();
+  }
   const far = () => page.toggleAttribute('data-near', view.near());
 
   // ── the plan ──
@@ -383,10 +389,8 @@
     pointer = new root.LRFMapPoint.Pointer(own.over, { place: id => view.place(id), garden: id => lay.bed(id).garden.id, bedsOf: id => lay.gardens.find(g => g.id === id).beds.map(b => b.id) });
     new ResizeObserver(() => {
       if (!showing()) return;
-      const was = [view.w, view.h, view.dpr].join();
       unsay();
-      view.resize();
-      if (say && was !== [view.w, view.h, view.dpr].join()) acts.resize();
+      fit();
       own.wide = own.curve.offsetWidth;
       if (say) mark(view.exact);
     }).observe(own.map);
@@ -558,7 +562,7 @@
         return;
       }
       if (view) {
-        view.resize();
+        fit();
         if (own.curve) own.wide = own.curve.offsetWidth;
       }
       plan();
@@ -566,7 +570,10 @@
       // the Timeline may have gone to another day, and a door may have picked something, while this page was away
       const day = clamp(E.dayDiff(App.state.date, say.dateOf[0]), 0, say.days - 1);
       if (day !== view.day) view.setDay(day);
-      if (App.state.sel) acts.follow();
+      // the door goes on after this: what it picks counts, and no longer what was picked before it
+      root.queueMicrotask(() => {
+        if (showing() && standsOn === App.state.engine) acts.follow();
+      });
     };
     doors();
     App.on('view', shown);
@@ -608,5 +615,5 @@
   const viewName = () => (wanted() && !document.body.classList.contains('phone') ? VIEW : 'map');
   root.LRFMapPage = { VIEW, init, viewName, showing, view: () => view, say: () => say, lay: () => lay, acts: () => acts, ask: () => ask, setAsk, point, under, find, whenReady,
     /** Where js/card.js draws today's crop card: in All details while that is open. */
-    details: () => (showing() && acts ? acts.details() : null), studio: () => studio };
+    details: () => (showing() && acts ? acts.details() : null), full: id => acts.full(id), studio: () => studio };
 })(window);

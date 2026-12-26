@@ -526,7 +526,7 @@
   /** "Change the date…": the calendar; where the day is a record, why, and the steps with the way to take it back in hand. */
   function changeDate(p, r) {
     const why = r && !r.rack && root.LRFCardKit.closed(p, r).plant;
-    App.select({ type: 'planting', id: p.id });
+    pickWhole(p);
     if (why) {
       root.LRFCropCard.show('work');
       draw();
@@ -541,6 +541,11 @@
       return back.focus({ preventScroll: true });
     });
   }
+  /** Picked with this card open: on the Map built again a pick opens the bed's own card first, and this one behind "All details". */
+  function pickWhole(p) {
+    if (own()) root.LRFMapPage.full(p.id);
+    else App.select({ type: 'planting', id: p.id });
+  }
   function plantingMenu(p) {
     const e = eng(), r = e.calc(p), canFail = r && !e.isPool(r.b) && !(p.failed && p.failed.on) && !!App.failedRange(p);
     return {
@@ -549,7 +554,7 @@
         ['open', 'Open', () => App.select({ type: 'planting', id: p.id })],
         ['date', 'Change the date…', () => changeDate(p, r)],
         r && root.LRFSuccessions && root.LRFSuccessions.plans(e, e.crop(p.cropId), p) ? ['succession', 'Plan a succession of this…', () => App.openAhead({ mode: 'succession', sourceId: p.id })] : null,
-        canFail ? ['fail', 'Mark as failed…', () => { App.select({ type: 'planting', id: p.id }); opened.add('work'); root.LRFCropCard.show('work'); draw(); requestAnimationFrame(() => { const b = card && card.querySelector('.card-fail-way .btn'); if (b) { b.scrollIntoView({ block: 'nearest' }); markFailed(p, b); } }); }] : null,
+        canFail ? ['fail', 'Mark as failed…', () => { pickWhole(p); opened.add('work'); root.LRFCropCard.show('work'); draw(); requestAnimationFrame(() => { const b = card && card.querySelector('.card-fail-way .btn'); if (b) { b.scrollIntoView({ block: 'nearest' }); markFailed(p, b); } }); }] : null,
         null,
         ['wait', 'Send to To place', () => toWait(p)],
         ['remove', 'Remove planting', () => App.removePlantings([p.id]), null, 'bad']]
