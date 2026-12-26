@@ -110,6 +110,12 @@ with sync_playwright() as p:
     check("a page that could not load says so", page.locator(".fo-tabs").count() == 0)
     page.evaluate("() => { window.held = false; LRFApp.emit('sync'); }"); page.wait_for_selector(".fo-tabs"); settle()
     check("and loads by itself once sync has finished", page.locator(".fo-order").count() == 3)
+    if WIDTH >= 600:
+        COUNTS = "[...document.querySelectorAll('.np-words [data-pending]')].filter(b => b.getClientRects().length).map(b => b.textContent + ' ' + b.dataset.pending)"
+        there = page.evaluate(COUNTS); page.evaluate("LRFApp.setView('sow')"); away = page.evaluate(COUNTS)
+        page.click('[data-word-btn="harvest"]'); first = page.evaluate("LRFApp.state.view")
+        check("orders to review are counted beside Orders, and on Harvest from any other page; with nothing to pack yet, Harvest opens Forecast", [there, away, first] == [["Orders 3"], ["Harvest 3"], "harvest"], [there, away, first])
+        page.click('[data-view-btn="orders"]'); page.wait_for_selector(".fo-tabs"); settle()
 
     # He reviews an order line by line
     check("one column shows the list first, a wide page the list and the order", page.locator(".fo-list").is_visible() and page.locator(".fo-det").is_visible() == (WIDTH > 1100))
@@ -142,6 +148,9 @@ with sync_playwright() as p:
     check("the answer offers Undo and the next order to review", page.locator(".fo-say [data-go=reopen]").count() == 1 and "Next" in text(".fo-say [data-go=choose]"))
     check("Confirm and Finish packing stay in reach on a long order", page.evaluate("(() => { const f = document.querySelector('.fo-det footer').getBoundingClientRect(), v = document.getElementById('ordersView').getBoundingClientRect(); return f.bottom <= v.bottom + 1; })()"))
     check("the approved order opens to pack", page.locator("[data-pack]").count() == 4 and "approved" in text(".fo-say"))
+    if WIDTH >= 600:
+        page.evaluate("LRFApp.setView('sow')"); page.click('[data-word-btn="harvest"]'); page.wait_for_selector(".fo-tabs"); settle()
+        check("on a day with an order to pack, Harvest opens Orders", page.evaluate("LRFApp.state.view") == "orders" and page.locator("[data-pack]").count() == 4)
     check("a line cannot be packed before it is picked", go("pack").is_disabled() and "pick 40 heads" in text(".fo-pk"))
     shot("3_packing"); fits("packing")
 
@@ -281,8 +290,12 @@ with sync_playwright() as p:
     check("a missing address is already a form, and the press waits for all of it", bill("harbor", "business").input_value() == "HARBOR CAFE LLC" and "Save, both are right" in yes.inner_text() and yes.is_disabled())
     bill("harbor", "street").fill("5 Wharf Lane"); bill("harbor", "town").fill("Exampletown"); bill("harbor", "zip").fill("0200")
     check("a short ZIP is not enough", yes.is_disabled()); page.wait_for_timeout(300); shot("12b_missing"); fits("a missing address")
-    bill("harbor", "zip").fill("02000"); yes.click(); settle()
-    check("and saves with the same press", kept_in()["harbor"]["address"] == ["5 Wharf Lane", "Exampletown, MA 02000"] and kept_in()["harbor"]["checked"] == DAY, text(".bc"))
+    later = card("harbor").locator('[data-go="bc-later"]'); half = later.is_visible(); bill("harbor", "zip").fill("02000"); page.wait_for_timeout(200); shot("12d_later"); fits("saving for later"); later.click(); settle(); refresh()
+    if not card("harbor").count(): row("harbor").click()
+    held = kept_in()["harbor"]
+    check("an address can be kept before the kitchen is checked", not half and held["address"] == ["5 Wharf Lane", "Exampletown, MA 02000"] and not held["checked"] and "Yes, both are right" in yes.inner_text() and later.count() == 0, [half, held])
+    yes.click(); settle()
+    check("and one press then checks both", kept_in()["harbor"]["address"] == ["5 Wharf Lane", "Exampletown, MA 02000"] and kept_in()["harbor"]["checked"] == DAY, text(".bc"))
     for _ in range(total):
         if not page.locator("[data-check]").count(): break
         k = page.locator("[data-check]").first.get_attribute("data-check")

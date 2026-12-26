@@ -11,6 +11,8 @@ import sys
 import threading
 
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import go, to_place
 SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 
 target, shots = map(Path, sys.argv[1:3])
@@ -99,7 +101,7 @@ def run_case(page, fixture, kind, check):
         field.dispatch_event('change')
 
     def open_kept(run_id):
-        page.locator('[data-hook="view-tab"][data-view-btn="succession"]').click()
+        go(page, 'succession')
         hook('succ-run').and_(page.locator('[data-run="' + run_id + '"]')).click()
 
     def undo_depth():
@@ -170,7 +172,7 @@ def run_case(page, fixture, kind, check):
     check('the kept run counts its waiting member and offers to remove it',
           hook('succ-kept-waiting').is_visible() and '1 planting' in hook('succ-kept-waiting').inner_text()
           and hook('succ-remove-all').is_visible())
-    page.locator('#waitBadge').click()
+    to_place(page)
     waiting_row = hook('waiting-row').and_(page.locator('[data-waiting="' + member + '"]'))
     unit = {'tower': 'One tower', 'containers': '3 containers', 'bench': '3 trays'}[kind]
     label_ok = unit in waiting_row.inner_text()
@@ -207,7 +209,7 @@ def run_case(page, fixture, kind, check):
         hook('succ-see').click()
         ghost = value("""() => {const {p,r} = LRFSuccessions.ghosts().placed[0];
           return {variety:p.varietyId || '', unit:LRFApp.state.engine.yieldOf(p,r).unit};}""")
-        page.locator('[data-hook="view-tab"][data-view-btn="succession"]').click()
+        go(page, 'succession')
         hook('succ-add').click()
         kept = value("""() => {const a=LRFApp, run=a.runs().at(-1), p=a.state.plan.plantings.find(x=>x.run?.id===run.id);
           return {variety:run.varietyId || '', source:run.sourceId, member:p.id};}""")

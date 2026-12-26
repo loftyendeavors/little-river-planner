@@ -308,24 +308,19 @@ def run(pw):
         js(page, "LRFCard.turn(true); A.setView('map'); return null;")
         settle(page)
         crate_bulbs = mat_setup["crateBulbs"]
-        crate_word = "bulb" if crate_bulbs == 1 else "bulbs"
         card_cases = (
-            (mat_setup["pot"], "Planted in the bed · 108 seed pieces", "Seed pieces 108"),
-            (mat_setup["gp"], "Planted in the bed · 60 cloves", "Cloves 60"),
-            (mat_setup["tp"], "Planted in the bed · 210 bulbs", "Bulbs 210"),
-            (mat_setup["crate"], f"Planted in containers · {crate_bulbs} {crate_word}", f"Bulbs {crate_bulbs}"),
+            (mat_setup["pot"], "Seed pieces 108"),
+            (mat_setup["gp"], "Cloves 60"),
+            (mat_setup["tp"], "Bulbs 210"),
+            (mat_setup["crate"], f"Bulbs {crate_bulbs}"),
         )
-        for pid, want_sum, want_qty in card_cases:
+        for pid, want_qty in card_cases:
             js(page, "A.select({ type: 'planting', id: arg }); return null;", pid)
             settle(page)
-            js(page, """const row = document.querySelector('[data-hook="card-row"][data-row="nursery"]');
-              const btn = row && row.querySelector('button[aria-expanded]');
-              if (btn && btn.getAttribute('aria-expanded') !== 'true') btn.click(); return null;""")
+            js(page, "const b = hook('gc-worth'); if (b && !hook('gc-more')) b.click(); return null;")   # its quantities, under every figure and step
             settle(page)
-            ui_c = js(page, """const row = document.querySelector('[data-hook="card-row"][data-row="nursery"]');
-              const btn = row && row.querySelector('button[aria-expanded]'), q = hook('card-quantities');
-              return { sum: btn ? btn.textContent : '', qty: q ? q.textContent : '' };""")
-            check(f"planting card shows {want_sum} and {want_qty} instead of seeds", want_sum in ui_c["sum"] and want_qty in ui_c["qty"] and "Seeds" not in ui_c["qty"] and "seeds" not in ui_c["sum"], ui_c)
+            qty = js(page, "const q = hook('card-quantities'); return q ? q.textContent : '';")
+            check(f"planting card shows {want_qty} instead of seeds", want_qty in qty and "Seeds" not in qty, qty)
         js(page, "LRFCard.turn(false); return null;")
         settle(page)
         for pid, want_qty in ((mat_setup["pot"], "Seed pieces"), (mat_setup["gp"], "Cloves"), (mat_setup["tp"], "Bulbs"), (mat_setup["crate"], "Bulbs")):

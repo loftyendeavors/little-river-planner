@@ -6,6 +6,8 @@ usage: python3 -I sowing_view_check.py <app-dir-or-html-file> <shots-dir>
 import functools, http.server, json, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import go
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 is_file = target.is_file()
 if is_file: url = target.as_uri(); server = None
@@ -29,7 +31,7 @@ with sync_playwright() as pw:
     js = lambda body: page.evaluate("(() => { " + PRE + " " + body.replace("WEEK0", WEEK[0]) + " })()")
     ready = lambda: (page.wait_for_function("window.LRFApp && LRFApp.state.ready"), page.wait_for_timeout(700))
     page.goto(url); ready()
-    page.click('[data-view-btn="sow"]'); page.wait_for_timeout(400)
+    go(page, 'sow'); page.wait_for_timeout(400)
     # a week with what the check needs: a batch several plantings share, another line beside it, varieties of one crop that
     # share trays, and sowings before it that are not recorded
     WEEK[0] = js("""const f = V.figures(), weeks = [...new Set(f.list.map(l => l.week))].sort();
@@ -231,7 +233,7 @@ with sync_playwright() as pw:
     clk_page.goto(url)
     clk_page.wait_for_function("window.LRFApp && LRFApp.state.ready")
     clk_page.wait_for_timeout(500)
-    clk_page.click('[data-view-btn="sow"]')
+    go(clk_page, 'sow')
     clk_page.wait_for_timeout(400)
     done_cal = clk_page.evaluate("""async () => {
       const A = LRFApp, V = LRFSowView;
@@ -266,7 +268,7 @@ with sync_playwright() as pw:
     early_page.goto(url)
     early_page.wait_for_function("window.LRFApp && LRFApp.state.ready")
     early_page.wait_for_timeout(500)
-    early_page.click('[data-view-btn="sow"]')
+    go(early_page, 'sow')
     early_page.wait_for_timeout(400)
     early_cal = early_page.evaluate("""async () => {
       const A = LRFApp, E = LRFEngine, V = LRFSowView, eng = A.state.engine;
@@ -299,7 +301,7 @@ with sync_playwright() as pw:
     # undo walks all of it back; a reload keeps what was recorded
     count = js("return S.undo.length") - pick["undo"]
     kept = js("return S.plan.plantings.filter(p => p.done && (p.done.sow || p.done.field)).length")
-    page.reload(); ready(); page.click('[data-view-btn="sow"]'); page.wait_for_timeout(500)
+    page.reload(); ready(); go(page, 'sow'); page.wait_for_timeout(500)
     again = js("return { done: S.plan.plantings.filter(p => p.done && (p.done.sow || p.done.field)).length, title: document.getElementById('wkTitle').textContent, fold: (document.querySelector('.tk-fold') || {}).textContent || '', save: document.getElementById('saveState').textContent.trim() }")
     check("recorded sowings are still there after the page is reloaded, and the page opens on today", again["done"] == kept and kept > 0 and again["title"] == "Today" and "Completed today" in again["fold"], {"again": again, "kept": kept})
     wide = js("return { x: document.documentElement.scrollWidth > window.innerWidth, list: [...document.querySelectorAll('.view-sow .tk-list, .view-sow .tk-week')].some(e => e.scrollWidth > e.clientWidth + 1) }")
