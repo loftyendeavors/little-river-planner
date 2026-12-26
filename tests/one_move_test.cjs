@@ -763,6 +763,51 @@ t('#1178 rule 5: the way he chose is the week’s move, by his word for each cro
   const { first } = weekAt(pick(cukes, HB, 'wide', 'cuke', JUL1), JUL1, cool, HB).move;
   assert.deepStrictEqual([first.id, first.lands.days], ['wide', [JUL1, '2027-07-02', '2027-07-03']]);
 });
+t('#1434: Not this week leaves the house with no move on every part until the next Monday; a way chosen later in the week, or Undo, brings a move back', () => {
+  const pick = (book, id, day, g = HA, time = '13:10') => K.pickWay(book, g, day, { id, crop: g === HA ? 'tomato' : 'cucumber', at: at(day, time) });
+  const farm = (book, day) => { const got = farmWeek(book, day); return [got.weeks[HA], got.valves[HA], got.weeks[HB]]; };
+  // a climate move, a water move and a job by hand, each turned down on the walk that offers it
+  const lush = walk(walk(bookOf(ZONES.shared), HA, JUN28, SAME), HA, JUL5, SAME);
+  const [offered] = farm(lush, JUL5);
+  const no = pick(lush, F.NO_MOVE, JUL5), [week, valves] = farm(no, JUL5);
+  assert.deepStrictEqual([offered.move.first.id, week.move.declined], ['days', offered.move], 'what was turned down is still told');
+  changesNothing(no, HA, JUL5, week, valves, 'none');
+  assert.deepStrictEqual([week.jobs, week.move.looks], [offered.jobs, offered.move.looks], 'the week’s other jobs and readings stand');
+  assert.ok(said(week).includes('not this week'), said(week));
+  const drier = pick(lush, 'drier', JUL5);
+  assert.deepStrictEqual(watered(...farm(drier, JUL5).slice(0, 2)), ['a-all']);
+  const dry = pick(drier, F.NO_MOVE, JUL5, HA, '13:20');
+  changesNothing(dry, HA, JUL5, ...farm(dry, JUL5).slice(0, 2), 'none');
+  const thin = { cucumber: LEAN, pepper: EVEN }, cukes = [JUN21, JUN28].reduce((b, day) => walk(b, HB, day, thin), lush);
+  const hand = weekAt(cukes, JUN28, AT82, HB), left = pick(cukes, F.NO_MOVE, JUN28, HB);
+  assert.deepStrictEqual([hand.move.first.lever, toDo(hand)], ['hand', [hand.move.first.id]]);
+  changesNothing(left, HB, JUN28, weekAt(left, JUN28, AT82, HB), null, 'none');
+  assert.deepStrictEqual(farm(left, JUN28)[0], farm(cukes, JUN28)[0], 'the other house is as it was');
+  // it holds to Sunday, through a second walk, and not on the Monday after
+  const thursday = '2027-07-08', again = walk(no, HA, thursday, SAME);
+  assert.deepStrictEqual([thursday, '2027-07-11'].map(day => farm(again, day)[0].move.kind), ['none', 'none']);
+  assert.strictEqual(farm(walk(again, HA, JUL12, SAME), JUL12)[0].move.kind, 'move');
+  const chosen = farm(pick(again, 'drier', thursday), thursday)[0].move;
+  assert.deepStrictEqual([chosen.first.id, 'declined' in chosen], ['drier', false]);
+  // turned down on Monday and chosen on Thursday: the three warm days start on Thursday
+  const cool = { [JUL1]: 78 }, wide = pick(walk(left, HB, JUL1, thin), 'wide', JUL1, HB);
+  assert.deepStrictEqual(weekAt(wide, JUL1, cool, HB).move.first.lands.days, [JUL1, '2027-07-02', '2027-07-03']);
+  // Undo gives the plan as it was before, and a later answer on another device stands over an earlier one, whichever joins first
+  assert.deepStrictEqual(farm(K.remove(no, HA, JUL5, 'picks', 'way'), JUL5)[0].move, offered.move);
+  const later = pick(lush, 'drier', JUL5, HA, '15:00');
+  for (const book of [joined(lush, no, later), joined(lush, later, no)]) assert.strictEqual(firstOf(farm(book, JUL5)[0]), 'drier');
+  const shape = SH.check(planOf(no));
+  assert.deepStrictEqual([shape.unknown, shape.wrong], [[], []], 'the answer is in the plan’s shape');
+});
+t('#1434: turned down after the week was approved, a move is not judged by the next walk; a water move is, because its approved minutes stay', () => {
+  const judged = (id, lever, turned) => {
+    const kept = keptWeek(walk(walk(bookOf(ZONES.shared), HA, JUN21, SAME), HA, JUN28, SAME), HA, JUN28, id, lever, 'tomato', 1);
+    const book = walk(turned ? K.pickWay(kept, HA, JUN28, { id: F.NO_MOVE, crop: 'tomato', at: at(JUN28, '15:00') }) : kept, HA, JUL5, SAME);
+    return [!!asksOn(book, JUL5).worked, Boolean(reason(weekAt(book, JUL5, AT82), id)), WS.collectHouseSeason(engOf(book), HA, { today: JUL5, year: 2027 }).zones[0].steers.map(s => s.verdict)];
+  };
+  assert.deepStrictEqual([judged('days', 'climate', false), judged('days', 'climate', true)], [[true, true, ['No change']], [false, false, []]]);
+  assert.deepStrictEqual([judged('drier', 'water', false), judged('drier', 'water', true)], [[true, true, ['No change']], [true, true, ['No change']]]);
+});
 t('#1178 rule 6: a crop job ticked on To do counts as one answered Done on the walk, from the day it was ticked', () => {
   const key = 'work:topPlants:tomato', words = 'Top the plants';
   const base = J.keepJobs([JUN21, JUN28, JUL5].reduce((b, day) => walk(b, HA, day, SAME), bookOf(ZONES.shared)), HA, JUN28, [{ key, text: words }], at(JUN28));

@@ -169,12 +169,17 @@
     return (asks[id] ||= FW.walkAsks(ctx.engine, id, ctx.day, opts));
   }
   const workedOf = ctx => asksOf(ctx).worked;
-  const setCropOf = ctx => (asksOf(ctx).set && planOf(ctx)?.move.lead?.crop) || null;
+  /** The move the week offers the house, also after "Not this week": its ways can be chosen until Sunday. */
+  const offerOf = ctx => {
+    const move = planOf(ctx)?.move;
+    return move?.declined || move;
+  };
+  const setCropOf = ctx => (asksOf(ctx).set && offerOf(ctx)?.lead?.crop) || null;
 
   /** The way kept on this walk, as the week's plan words it, or null: none was chosen, or it is no longer one of the week's open ways. */
   function chosenWay(ctx, book = ctx.book) {
     const pick = K.picksOf(book, ctx.house.id, ctx.day).way;
-    const move = pick && planOf(ctx)?.move;
+    const move = pick && offerOf(ctx);
     const way = move?.kind === 'move' && move.lead.crop === pick.crop && move.ways.find(w => w.id === pick.id && !w.ruledOut);
     return way ? { ...way, crop: pick.crop } : null;
   }
@@ -291,20 +296,15 @@
     return `${crop.short}, ${low(WORDS[lead.look + 2])}${twice ? (mondays ? ' two Mondays running' : ' two weeks running') : ''}`;
   }
 
-  /** The book with this way kept, or with none. A way chosen on an earlier walk of the week gives way, and so does the job it left. */
+  /** The book with this way kept, or "Not this week" in its place. The job that a way chosen earlier in the week left gives way with it. */
   function withWay(ctx, way) {
     const { house, day } = ctx, thisWeek = A.weekOf(day);
     const key = way && `move:${way.id}:${way.crop}`;
     let book = ctx.book;
-    if (!way) {
-      for (const walk of K.walks(book, house.id)) {
-        if (A.weekOf(walk.date) === thisWeek && K.picksOf(walk).way) book = K.remove(book, house.id, walk.date, 'picks', 'way');
-      }
-    }
     for (const task of K.tasks(book)) {
       if (task.gardenId === house.id && kindOf(task) === 'move' && !task.done && task.created < day && A.weekOf(task.created) === thisWeek && task.from.key !== key) book = K.removeTask(book, task.id);
     }
-    return way ? K.pickWay(book, house.id, day, { id: way.id, crop: way.crop, at: stamp() }) : book;
+    return K.pickWay(book, house.id, day, { ...(way ? { id: way.id, crop: way.crop } : { id: F.NO_MOVE, crop: offerOf(ctx).lead.crop }), at: stamp() });
   }
 
   /** Keeps the way, or none, and goes on from the move. With no job for the week that ends the house, in the same save. */
@@ -336,7 +336,8 @@
     const plan = planOf(ctx);
     if (!plan) return ctx.next();
     const { move } = plan;
-    const lead = move.kind === 'move' ? move.lead : move.lead || move.off[0] || move.disagree[0];
+    const lead = offerOf(ctx).lead || move.off[0] || move.disagree[0];
+    const approved = A.approvalOf(ctx.book, ctx.day) ? ASK.move.approved : '';
     const crop = lead ? cropShown(ctx, lead.crop) : ctx.house.crops[0];
     const tomatoes = ctx.house.crops.some(c => c.tomato);
     const plant = h('canvas.np-walk-plant', { role: 'img', 'aria-label': crop.name });
@@ -358,12 +359,24 @@
         // A way chosen before an answer changed can be out by now: said here, so that another move does not take its place unseen.
         ask: move.dropped ? sentences(`${move.dropped.label}: ${low(move.dropped.why)}`) : ASK.move.ask,
         word: way.label,
-        line: sentences(way.how, alsoOf(way), way.lever === 'hand' ? ASK.move.hand : ASK.move.sent),
+        line: sentences(way.how, alsoOf(way), way.lever === 'hand' ? ASK.move.hand : approved || ASK.move.sent),
         left: [other, not],
         key: 'Use it',
         own: true
       });
       ctx.onNext(() => takeWay(ctx, way));
+    } else if (move.declined) {
+      const choose = P.key(ASK.move.choose, () => ctx.go('ways'), { look: 'white', big: true });
+      choose.dataset.hook = 'walk-choose-move';
+      page = ctx.page({
+        see: [roomPicture(), plant],
+        ask: ASK.move.ask,
+        word: ASK.move.none,
+        line: sentences(ASK.move.declined(move.declined.first.label), approved),
+        left: choose,
+        key: 'Next'
+      });
+      ctx.onNext(() => ctx.next());
     } else {
       const why = move.kind === 'stuck' && move.ways.length ? P.key(ASK.move.why, () => ctx.go('ways'), { look: 'white', big: true }) : null;
       if (why) why.dataset.hook = 'walk-why-not';
@@ -392,7 +405,7 @@
   }
 
   function waysPage(ctx) {
-    const move = planOf(ctx)?.move;
+    const move = offerOf(ctx);
     if (move?.kind === 'stuck') return outPage(ctx, move);
     if (move?.kind !== 'move') return ctx.back();
     const { lead } = move;
