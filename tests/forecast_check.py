@@ -232,6 +232,21 @@ with sync_playwright() as pw:
     click('[data-hook="fc-gap-openings"]', 600)
     check("under its dots, Openings that fit lists the open beds for that crop", js("return !!document.querySelector('[data-hook=\"openings-row\"], [data-hook=\"openings-empty\"]');"))
     click('[data-hook="openings-done"]', 300)
+    # the page is drawn again by itself once the days to sow by are worked out, and that may fall behind an open window
+    page.locator('[data-hook="fc-more-menu"]').focus()
+    js("document.getElementById('hvBuyers').click(); return 1;"); wait(150)
+    js("HV.render(); return 1;"); page.keyboard.press("Escape"); wait(150)
+    after = js("return { open: !!document.querySelector('dialog[open]'), focus: document.activeElement.dataset.hook };")
+    js("HV.render(); return 1;")
+    check("drawn again behind a window, or under the focus, the page gives the focus back to the same key", after == {"open": False, "focus": "fc-more-menu"} and js("return document.activeElement.dataset.hook;") == "fc-more-menu", after)
+    # left empty on purpose: the gap is asked for no more, in the plan as on the page; Undo, or the same dots, bring it back
+    NONE = "return { gaps: [...hook('fc-table').querySelectorAll('tr[data-none]')].filter(r => r.dataset.crop === arg).reduce((n, r) => n + r.querySelectorAll('td[data-gap]').length, 0), kept: Object.keys((S.plan.lrfNext || {}).gapsHidden || {}), record: 'gapsHidden' in (S.plan.lrfNext || {}), plantings: S.plan.plantings.length };"
+    dots = lambda: (page.locator(f'[data-hook="fc-table"] tr.np-fc-row[data-crop="{gp["first"]}"] [data-hook="fc-more"]').first.click(), wait(250))
+    n0 = js(NONE, gp["first"]); dots(); click('[data-hook="fc-gap-hide"]', 900); n1 = js(NONE, gp["first"])
+    js("A.undo(); return 1;"); wait(900); n2 = js(NONE, gp["first"])
+    dots(); click('[data-hook="fc-gap-hide"]', 900); dots(); click('[data-hook="fc-gap-show"]', 900); n3 = js(NONE, gp["first"])
+    check("weeks left empty on purpose leave the list and are kept in the plan; Undo and Show weeks left empty bring them back, and the emptied record stays for the other device to read",
+          n0["gaps"] > n1["gaps"] and len(n1["kept"]) == 1 and [n["gaps"] for n in (n2, n3)] == [n0["gaps"]] * 2 and not n2["kept"] and not n3["kept"] and n2["record"] and n3["record"] and n0["plantings"] == n1["plantings"], [n0, n1, n2, n3])
 
     # ══ a figure's popup: a row a planting, with how each is picked as a tag ══
     # a figure of a crop that some planting carries a window of its own for, if the plan has one; else the figure with the most plantings
