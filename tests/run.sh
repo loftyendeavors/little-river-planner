@@ -21,7 +21,6 @@ for part in ${@:-build node app1 app2 app3 app4 app5 app6 app7 app8 app9 site1 s
       map-labels \
       tape \
       controller \
-      climate-page \
       bed-add \
       map-place \
       mapgeo \
@@ -52,6 +51,8 @@ for part in ${@:-build node app1 app2 app3 app4 app5 app6 app7 app8 app9 site1 s
       room \
       backup-save \
       runs \
+      river \
+      seedcount \
       ;;
     app4) sh $T/b.sh \
       numbers \
@@ -68,6 +69,8 @@ for part in ${@:-build node app1 app2 app3 app4 app5 app6 app7 app8 app9 site1 s
       succession-spaces \
       look \
       tick \
+      windows \
+      practice \
       ;;
     app5) sh $T/b.sh \
       join \
@@ -81,6 +84,7 @@ for part in ${@:-build node app1 app2 app3 app4 app5 app6 app7 app8 app9 site1 s
       traymap \
       shape \
       benchfloor \
+      climate-page \
       ;;
     app6) sh $T/b.sh \
       today-first \
@@ -88,11 +92,9 @@ for part in ${@:-build node app1 app2 app3 app4 app5 app6 app7 app8 app9 site1 s
       maint \
       step1 \
       find \
-      river \
       scoutvoice \
       scout \
       seedlotrow \
-      seedcount \
       step2a \
       year-edge \
       ; WIDTHS=${WIDTHS:-1280} sh $T/b.sh map-views \
@@ -106,8 +108,6 @@ for part in ${@:-build node app1 app2 app3 app4 app5 app6 app7 app8 app9 site1 s
       mixed \
       step3b \
       openings \
-      windows \
-      practice \
       phone-bar \
       sowing \
       rapid-tick \

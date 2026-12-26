@@ -14,7 +14,7 @@ const serving = fs.existsSync(path.join(outDir, 'js')) ? fs.readdirSync(path.joi
 const lacking = serving.filter(f => !fs.existsSync(path.join(appDir, 'js', f)));
 if (lacking.length && !process.argv.includes('--drop')) {
   throw new Error(`The app folder has no ${lacking.join(', ')}, which this site serves. It was probably put together before ${lacking.length === 1 ? 'that script was' : 'those scripts were'} added: `
-    + 'copy js/, css/app.css and css/parts.css from this repo into the app folder, put your own changes back on top of them, and build again. (To take a script off the site on purpose, add --drop.)');
+    + 'copy js/ and css/ from this repo into the app folder, put your own changes back on top of them, and build again. (To take a script off the site on purpose, add --drop.)');
 }
 // The same from the other side: the app's own index.html is kept apart from this repo, so it can be the stale part. Every script in the
 // app folder must be one the page loads; a script nothing loads is work that would be served and never run (and what leans on it would break).
@@ -30,7 +30,7 @@ for (const f of fs.readdirSync(path.join(appDir, 'js')).filter(f => f.endsWith('
   put(`js/${f}`, read(`js/${f}`));
   if (loaded.has(f)) files.push(`js/${f}`);
 }
-for (const sheet of ['css/app.css', 'css/parts.css']) files.push(put(sheet, read(sheet)));
+for (const sheet of require('./sheets.cjs')(appDir)) files.push(put(sheet, read(sheet)));
 
 for (const file of require('./walk_pictures.cjs')) {
   files.push(put(file, fs.readFileSync(path.join(appDir, file))));
