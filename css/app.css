@@ -3441,8 +3441,6 @@ select.cc-in { width: auto; max-width: 16ch; cursor: pointer; }
 .cc-follow { margin: 0; }
 @media (hover: none) { .cc-in { border-bottom-color: var(--line); } }
 
-/* The Features sheet (#342): a row per part, its name over one line, and the switch */
-
 /* Fertility view target band, grower check dots, and calibrated/faint probe line (#314) */
 .wf-fertility-fig { margin: 0; display: grid; gap: var(--space-4); max-width: 240px; }
 .wf-fertility-svg { display: block; width: 100%; height: auto; background: var(--surface); border-radius: var(--corner-8); border: 1px solid var(--line-soft); }

@@ -854,7 +854,6 @@ div.np-fc-show:not(.np-pop) :is(input[type="search"], .np-key) { background: #ff
   .np-fc-bar { height: 148px; }
   .np-fc-doubts { display: grid; justify-items: start; gap: 0; height: auto; margin-bottom: 28px; }
 }
-
 /* ── The Nursery's day on paper (js/nurserysheet.js, #1310) ── letter, upright, black, 0.75 in clear at the left. Sizes in points: 38 the day,
    15 a name, 11 on 15 the rest, 9 row numbers, column heads and the foot; nothing smaller. A page is this size where it is measured and where it prints. */
 .np-sheets[data-measure] { position: absolute; left: -20000px; top: 0; }
