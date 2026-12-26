@@ -11,6 +11,7 @@
   const K = root.LRFWalkLog;
   const J = root.LRFWalkJobs;
   const FW = root.LRFFarmWeek;
+  const Q = root.LRFEquipment;
   const Thumbs = root.LRFThumbs;
   const P = root.LRFParts;
   if (!Walk || !App || !UI || !P || !A || !F || !K || !J || !FW) return;
@@ -26,10 +27,10 @@
   const cropOf = task => (['work', 'roots', 'set', 'drain', 'move'].includes(kindOf(task)) ? task.from.key.split(':').at(-1) : '');
   const leakOf = (book, task) => K.walks(book, task.gardenId).map(w => w.leaks?.[task.id]).find(row => row?.result === 'found') || null;
   /** The problem a job came from. One that is no better gives its job on a later walk than the one it was found on. */
+  const problemOn = (walk, id) => Object.entries(walk?.problems || {}).find(([key, row]) => row?.id === id || key === id)?.[1];
   const findOf = (book, task) => {
     const [walk, id] = [task.from?.walk, task.from?.key.slice(kindOf(task).length + 1)];
-    const on = w => Object.entries(w?.problems || {}).find(([key, row]) => row?.id === id || key === id)?.[1];
-    return on(book.walks?.[walk]) || K.walks(book, task.gardenId).map(on).findLast(Boolean) || null;
+    return problemOn(book.walks?.[walk], id) || K.walks(book, task.gardenId).map(w => problemOn(w, id)).findLast(Boolean) || null;
   };
 
   /** The picture beside a job: the grower's own photo first, then what the job is about, then the house's crop. A job in the grower's words has none. */
@@ -65,6 +66,9 @@
     return parts.filter(Boolean).join('. ');
   }
 
+  /** A to-do with a day in a later week waits for that week. */
+  const laterWeek = (task, day) => Boolean(task.due) && A.weekOf(task.due) > A.weekOf(day);
+
   // ── what got done last week ──
   const openLeakIds = book => new Set(K.walks(book).flatMap(w => Object.entries(w.leaks || {})
     .filter(([, leak]) => leak?.result === 'found' && !leak.fixedOn && !leak.fixedAt).map(([id]) => id)));
@@ -75,12 +79,31 @@
    */
   function dueOf(ctx) {
     const { book, day, house, session } = ctx;
-    const earlier = t => (t.from ? t.from.walk.slice(t.from.walk.lastIndexOf('|') + 1) < day : t.created < day);
+    const earlier = t => (t.from ? t.from.walk.slice(t.from.walk.lastIndexOf('|') + 1) < day : t.created < day) && !laterWeek(t, day);
     const due = J.dueJobs(book, house.id, day).filter(earlier);
     if (!session.doneSeen && !K.passed(book, house.id, day).includes('done')) return due;
     const leaks = new Set(K.walks(book).flatMap(w => Object.keys(w.leaks || {})));
     return K.tasks(book).filter(t => t.done === day && t.gardenId === house.id && !leaks.has(t.id) && earlier(t)).concat(due)
       .sort((a, b) => Boolean(b.from) - Boolean(a.from) || String(a.created).localeCompare(String(b.created)) || a.id.localeCompare(b.id));
+  }
+
+  /**
+   * A meter that disagreed with the hand is left out of the week until "Reseat the soil meter" is ticked: from then on it counts again.
+   * The tick taken off on the same walk sets it aside as it was.
+   */
+  function reseat(ctx, book, task, done, now) {
+    const [bedId, spot] = task.from.key.slice('soil:'.length).split('|');
+    if (book.walks?.[task.from.walk]?.soil?.['bed:' + bedId + '|' + spot]?.feel === 'dry') return book;
+    const aside = ctx.session.aside ||= new Map();
+    for (const p of Q.activePlacements(book).filter(p => p.gardenId === ctx.house.id && p.bedId === bedId && p.spot === spot && p.endAt == null)) {
+      if (done && p.steppedOut) {
+        aside.set(p.id, p.steppedOut);
+        book = Q.reseatProbe(book, p.id, { now }).book;
+      } else if (!done && !p.steppedOut && aside.has(p.id)) {
+        book = Q.stepOutProbe(book, p.id, aside.get(p.id), { now }).book;
+      }
+    }
+    return book;
   }
 
   function donePage(ctx) {
@@ -98,10 +121,13 @@
     const page = overRoom(ctx, rows, { ask: ASK.done.ask });
     const withTicks = () => {
       const at = stamp();
-      return items.filter(t => ticked.has(t.id) !== Boolean(t.done)).reduce((book, t) => K.tick(book, t.id, ticked.has(t.id) ? ctx.day : null, at), ctx.book);
+      return items.filter(t => ticked.has(t.id) !== Boolean(t.done)).reduce((book, t) => {
+        const done = ticked.has(t.id), next = K.tick(book, t.id, done ? ctx.day : null, at);
+        return kindOf(t) === 'soil' ? reseat(ctx, next, t, done, at) : next;
+      }, ctx.book);
     };
     // With every job ticked there may be no list for this week, and then this page ends the house.
-    const last = () => !weekOf(ctx, withTicks()).rows.length;
+    const last = () => !weekOf(ctx, withTicks()).open;
     function show() {
       const n = ticked.size, all = n === items.length;
       page.say({ word: !n ? ASK.done.word : all ? ASK.done.all : `${n} of ${items.length} done`, line: all ? ASK.done.allLine : ASK.done.line });
@@ -127,7 +153,19 @@
     return week.farm.weeks[ctx.house.id] || null;
   }
 
-  /** Today's jobs and the record as the end of the walk leaves it: keepJobs decides which earlier job stands and which gives way. */
+  /**
+   * The record as the end of the walk leaves it. keepJobs decides which earlier job stands and which gives way, and a problem answered gone
+   * takes its open job with it, unless the grower has put the job in other words.
+   */
+  function keepWeek(ctx, book, jobs) {
+    const gone = Object.values(ctx.walk?.answers || {}).filter(row => row?.answer === 'gone').map(row => problemOn(book.walks?.[row.walk], row.find)).filter(Boolean);
+    return K.tasks(book).reduce((next, t) => {
+      const over = t.gardenId === ctx.house.id && !t.done && ['find', 'sample', 'name'].includes(kindOf(t)) && gone.includes(findOf(book, t));
+      return over && !K.walkJobReworded(next.tasks[t.id]) ? K.removeTask(next, t.id) : next;
+    }, J.keepJobs(book, ctx.house.id, ctx.day, jobs, stamp()));
+  }
+
+  /** Today's jobs, the record they leave, and the rows of the list. It opens for a job that no longer applies too, so that taking it off is saved. */
   function weekOf(ctx, book = ctx.book) {
     const plan = houseWeek(ctx, ctx.book);
     // Thinning is the week's move, which has a page of its own; without that page it is not on the list.
@@ -136,14 +174,14 @@
       move: null,
       beds: ctx.engine.plan.beds
     });
-    const kept = J.keepJobs(book, ctx.house.id, ctx.day, jobs, stamp());
+    const kept = keepWeek(ctx, book, jobs);
     const order = new Map(jobs.map((job, i) => [job.key, i]));
     const leaks = openLeakIds(kept);
     const todays = ctx.walk?.leaks || {};
     const rank = t => (t.from ? order.get(t.from.key) ?? jobs.length : leaks.has(t.id) ? jobs.length + 1 : jobs.length + 2);
-    const rows = K.tasks(kept).filter(t => t.gardenId === ctx.house.id && !t.done && t.created <= ctx.day && (!leaks.has(t.id) || todays[t.id]))
+    const rows = K.tasks(kept).filter(t => t.gardenId === ctx.house.id && !t.done && t.created <= ctx.day && !laterWeek(t, ctx.day) && (!leaks.has(t.id) || todays[t.id]))
       .sort((a, b) => rank(a) - rank(b) || String(a.created).localeCompare(String(b.created)) || a.id.localeCompare(b.id));
-    return { jobs, kept, rows };
+    return { jobs, kept, rows, open: rows.length > 0 || K.tasks(book).some(t => t.gardenId === ctx.house.id && !kept.tasks[t.id]) };
   }
 
   function againOf(ctx, task) {
@@ -179,8 +217,8 @@
         h('p', h('b', ASK.also.again), h('small', ask.map((name, i) => (i ? low(name) : name)).join(', ')))) : null
     ], {
       ask: ASK.also.ask(ctx.house.name),
-      word: rows.length === 1 ? '1 job' : rows.length + ' jobs',
-      line: ASK.also.line,
+      word: !rows.length ? ASK.also.none : rows.length === 1 ? '1 job' : rows.length + ' jobs',
+      line: rows.length ? ASK.also.line : ASK.also.off,
       left: add,
       key: 'Finish ' + ctx.house.name
     });
@@ -188,7 +226,7 @@
       const before = ctx.book.tasks || {}, after = kept.tasks || {};
       const same = Object.keys(before).length === Object.keys(after).length && Object.keys(after).every(id => before[id] === after[id]);
       if (same) return ctx.next();
-      ctx.finish(() => J.keepJobs(ctx.book, ctx.house.id, ctx.day, jobs, stamp()), 'Walk jobs saved');
+      ctx.finish(() => keepWeek(ctx, ctx.book, jobs), 'Walk jobs saved');
     });
   }
 
@@ -239,9 +277,11 @@
     }
     /** What is heard stands on the line, to be read before it is added. Scout's own ear, with the grower's own answer about sending sound. */
     function listen() {
+      const typed = field.value;
       const heard = text => {
         stop = null;
         if (text) field.value = cap(text).slice(0, MAX_LETTERS);
+        else if (!words()) field.value = typed;
         show();
       };
       field.value = '';
@@ -249,6 +289,7 @@
         began: () => {},
         soon: text => {
           field.value = cap(text).slice(0, MAX_LETTERS);
+          show();
         },
         words: heard,
         nothing: () => heard(''),
@@ -278,6 +319,6 @@
   }
 
   Walk.register('done', { stage: 3, show: ctx => dueOf(ctx).length > 0, render: donePage });
-  Walk.register('also', { stage: 4, show: ctx => weekOf(ctx).rows.length > 0, render: weekPage });
+  Walk.register('also', { stage: 4, show: ctx => weekOf(ctx).open, render: weekPage });
   Walk.register('todo', { stage: 4, render: ownPage });
 })(window);

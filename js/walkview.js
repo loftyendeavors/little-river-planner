@@ -139,7 +139,7 @@
     },
     new: { ask: 'Press where you see it', word: 'Anything new?', more: 'Anything else?', line: 'Pests, spots, a leak, a dry spot.', outside: 'A leak, a dry spot, a puddle.' },
     done: { ask: 'What got done last week?', word: 'Press what’s done', line: 'The rest come back this week.', all: 'All done', allLine: 'Nothing comes back.' },
-    also: { ask: house => 'This week in ' + house, line: 'Next Monday asks what got done.', again: 'Asked again next Monday' },
+    also: { ask: house => 'This week in ' + house, line: 'Next Monday asks what got done.', none: 'No jobs', off: 'What no longer applies is off the list.', again: 'Asked again next Monday' },
     todo: {
       ask: house => 'A job of your own in ' + house,
       word: 'Type the job',
