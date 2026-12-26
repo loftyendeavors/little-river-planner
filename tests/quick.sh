@@ -101,6 +101,7 @@ node $T/n1_test.cjs $APP $PLAN $OLD "$W/pre-nursery/js" | named "starting and nu
 node $T/n1_test.cjs $APP $SHIP $OLD "$W/pre-nursery/js" | named "starting and nursery, compact"
 node $T/rails_test.cjs $APP $PLAN | named "rails"
 node $T/assume_test.cjs $APP $PLAN | named "assume"
+node $T/seed_count_test.cjs $APP $PLAN $FARM/inventory.json | named "seed count"   # #1261: what a picture and a typed amount save, what is remembered, is there enough, two devices joined
 node $T/merge_test.cjs $APP $PLAN $FARM/inventory.json | named "merge"   # two copies of one plan joined, record by record: the rules, the five tests, 500 pairs of runs of edits
 node $T/shape_test.cjs $APP $PLAN $FARM/inventory.json $SCRATCH | named "shape"   # the plan's shape written down (plan_shape.cjs), held to itself, to the merge's own rules and to the farm and the planner's own edits
 node $T/plan_guard_test.cjs $APP $PLAN $OLD | named "plan guard"   # one check of a plan's shape where a plan comes in (js/planshape.js): what is held, in the words it was held in before, what is only noted, and the join as the build before's
