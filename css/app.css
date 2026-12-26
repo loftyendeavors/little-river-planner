@@ -1225,9 +1225,6 @@ body.phone .tk-pop .tk-plain { min-height: 44px; }
 /* the Map has its own season at its foot (js/mappage.js) */
 body[data-view="map"] .season { display: none; }
 
-/* the Map has its own season at its foot (js/mappage.js) */
-body[data-view="map"] .season { display: none; }
-
 .bn-trays { color: var(--ink-2); font-size: var(--type-13); max-width: 110ch; margin-top: 10px; }
 .bn-trays b { color: var(--ink); font-weight: 650; }
 
