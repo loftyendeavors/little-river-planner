@@ -305,7 +305,9 @@
     // ── one step back ──
     function esc() {
       if (face && face.kind === 'details' && face.back && !(root.LRFCard && root.LRFCard.walking())) {
-        show({ ...face, kind: face.crate ? 'crate' : 'bed' }, cardNow());
+        const card = cardNow();
+        if (card) show({ ...face, kind: face.crate ? 'crate' : 'bed' }, card);
+        else shut();   // another day since, and nothing stands there on it
       } else if (face) shut();
       else if (mode === 'find') back();
       else if (garden.now) closeGarden();
