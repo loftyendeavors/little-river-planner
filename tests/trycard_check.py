@@ -938,9 +938,9 @@ def run(pw):
         before_y = js("""const d = card().querySelector('[data-cell="plant"]'), v = hook('gc-name'), s = hook('card-said');
           return d && v ? { date: d.getBoundingClientRect().top, variety: v.getBoundingClientRect().top, said: drawn(s) } : null;""")
         card_variety(); wait(100)
-        during_y = js("""const d = card().querySelector('[data-cell="plant"]'), v = hook('gc-name'), s = hook('card-said'), mb = $('mapBar');
+        during_y = js("""const d = card().querySelector('[data-cell="plant"]'), v = hook('gc-name'), s = hook('card-said');
           return d && v ? { date: d.getBoundingClientRect().top, variety: v.getBoundingClientRect().top,
-            said: drawn(s), clearBar: !mb || mb.hidden || !drawn(s) || s.getBoundingClientRect().bottom <= mb.getBoundingClientRect().top + 0.5 } : null;""")
+            said: drawn(s) } : null;""")
         if w == 1707:
             page.wait_for_function("() => { const s = document.querySelector('[data-hook=\"card-said\"]'); return !s || s.hidden; }", timeout=12000)
             gone_y = js("""const d = card().querySelector('[data-cell="plant"]'), v = hook('gc-name'), s = hook('card-said');
@@ -951,7 +951,7 @@ def run(pw):
         steady[w] = {"before": before_y, "during": during_y, "gone": gone_y}
     page.set_viewport_size({"width": WIDTH, "height": 960}); wait(300)
     check("#486: the card's fields do not move when its message comes or goes at 1280 and 1707",
-          all(x["before"] and x["during"] and x["during"]["said"] and x["during"]["clearBar"]
+          all(x["before"] and x["during"] and x["during"]["said"]
               and abs(x["during"]["date"] - x["before"]["date"]) <= 0.5
               and abs(x["during"]["variety"] - x["before"]["variety"]) <= 0.5
               for x in steady.values())

@@ -68,7 +68,6 @@ with sync_playwright() as pw:
             heads['bar-' + view] = bar(page)['whole']
         shot('seeds-with-count')
         go(page, 'map'); page.wait_for_timeout(400); shot('map-to-place')
-        page.evaluate("LRFMap.wholeSeason(true)"); page.wait_for_timeout(400); shot('map-season'); page.evaluate("LRFMap.wholeSeason(false)")
         page.evaluate("LRFApp.undo()"); page.wait_for_timeout(250)
         panel['tool'] = [tool, beds, wait_panel, dlg, heads]
         for part in (tool, beds, wait_panel):

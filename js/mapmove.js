@@ -77,7 +77,7 @@
       if (big) Draw.kit.bed(g, one.q, one);
       else Draw.one(g, Draw.ready({ ...spec, sheet: [0, 0, w + 2 * P, tall + 2 * P], thick: Math.min(w, tall), beds: [one] }, { S: 1 }), id, one.q);
       const under = h('i', { style: { left: `${P}px`, top: `${P}px`, width: `${w}px`, height: `${tall}px`, borderRadius: `${Math.min(w, tall) * 0.2}px` } });
-      return h('div.np-hand', { 'aria-hidden': 'true' }, under, c);
+      return h('div.np-lifted', { 'aria-hidden': 'true' }, under, c);
     }
     const share = p => {
       const part = say().partOf(desk.lay().bed(p.bedId), desk.day(), p.id);
@@ -197,7 +197,7 @@
       own.root.setAttribute('data-hold', '');
       fresh();
     }
-    const hot = h('i.np-hot', { hidden: true }), tip = h('p.np-tip', { hidden: true, dataset: { hook: 'move-tip' } });
+    const hot = h('i.np-target', { hidden: true }), tip = h('p.np-tip', { hidden: true, dataset: { hook: 'move-tip' } });
     function over(at, copy) {
       const { view, own } = desk, S = garden();
       let id = null, r = null;

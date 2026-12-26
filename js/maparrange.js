@@ -102,7 +102,7 @@
     }
 
     // ── the frame round the garden he means, the place it will stand on, and the lines it falls in with ──
-    const frame = h('i.np-frame', { 'aria-hidden': 'true' }), ground = h('i.np-foot', { 'aria-hidden': 'true' });
+    const frame = h('i.np-frame', { 'aria-hidden': 'true' }), ground = h('i.np-place', { 'aria-hidden': 'true' });
     const frames = new Spring({ x: 0, y: 0, w: 0, t: 0 }, [v => Object.assign(frame.style, { transform: shift(v.x, v.y), width: `${round3(v.w)}px`, height: `${round3(v.t)}px` })]), glows = new Spring({ o: 0 }, [[frame, v => ({ opacity: String(round3(clamp(v.o))) })]]);
     function mark(id) {
       a.id = id;

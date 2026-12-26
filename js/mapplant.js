@@ -189,7 +189,7 @@
         if (d) desk.goDay(say().dayOf(d) + (hand.sown ? hand.day - sowDay() : 0));
         fresh();
       }, onblur: () => fresh() }), what = h('small');
-      return { el: h(`label.np-field.np-day-field${cls || ''}`, cls && hand.sown != null ? null : what, box), fresh() {
+      return { el: h(`label.np-map-field.np-day-field${cls || ''}`, cls && hand.sown != null ? null : what, box), fresh() {
         what.textContent = hand.sown || hand.sown == null ? 'Sown' : 'Set out';
         if (hand.payload.waitingId) what.textContent = 'Its day';
         if (document.activeElement !== box) box.value = said(say().dateOf[hand.sown ? Math.max(0, sowDay()) : hand.day]);
@@ -202,7 +202,7 @@
     };
     let foot = null;
     function strip() {
-      const lead = h('b'), note = h('small'), crop = h('button.np-field', { type: 'button', 'aria-label': 'Another crop', dataset: { hook: 'plant-crop' }, onclick: () => desk.list(hand.chosen ? hand.chosen.id : null) }), date = dateField(), size = h('button.np-field.np-size', { type: 'button', dataset: { hook: 'plant-size' }, onclick: () => tool.details() });
+      const lead = h('b'), note = h('small'), crop = h('button.np-map-field', { type: 'button', 'aria-label': 'Another crop', dataset: { hook: 'plant-crop' }, onclick: () => desk.list(hand.chosen ? hand.chosen.id : null) }), date = dateField(), size = h('button.np-map-field.np-size', { type: 'button', dataset: { hook: 'plant-size' }, onclick: () => tool.details() });
       const off = Parts.key('Cancel', () => (hand.chosen ? unlay() : desk.back()), { look: 'white' }), go = Parts.key('Plant it', e => plant(e.shiftKey), { look: 'go' }), more = Parts.key('Details', () => tool.details(), { look: 'white' }), days = [square('left', 'A day back', () => step(-1)), square('right', 'A day on', () => step(1))];
       go.title = 'With Shift the crop stays in your hand for the next bed';
       for (const k of days) k.disabled = !!hand.payload.waitingId;
@@ -232,7 +232,7 @@
 
     // ── its details, where a bed's card opens ──
     let form = null;
-    const line2 = (name, ...parts) => h('div.np-form-row', h('span', name), h('div', parts)), button = (words, act, hook) => h('button.np-field.np-wide', { type: 'button', onclick: act, dataset: { hook } }, words, Parts.icon('down'));
+    const line2 = (name, ...parts) => h('div.np-form-row', h('span', name), h('div', parts)), button = (words, act, hook) => h('button.np-map-field.np-wide', { type: 'button', onclick: act, dataset: { hook } }, words, Parts.icon('down'));
     function figure(value, unit, name, take, before) {
       const box = h('input', { type: 'text', inputmode: 'decimal', value: String(value), 'aria-label': name, onfocus: () => box.select(), onkeydown: e => {
         if (e.key === 'Enter') box.blur();
@@ -244,7 +244,7 @@
           if (hand && details) drawDetails(true);
         }, 0);
       } });
-      return h('label.np-field.np-figure', before ? h('small', before) : null, box, unit ? h('small', unit) : null);
+      return h('label.np-map-field.np-figure', before ? h('small', before) : null, box, unit ? h('small', unit) : null);
     }
     const fact = (value, unit) => h('span.np-fact', h('b', value), unit ? h('small', unit) : null);
     function set(change) {
