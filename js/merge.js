@@ -2115,7 +2115,7 @@
           stands = mine.ms > theirs.ms ? mine : theirs;
         } else {
           const box = side => ({ reading: side.entry.reading, at: side.entry.at });
-          said(ctx, { kind: 'same-box', path: path.concat('marks', mine.entry.kind), mine: box(mine), theirs: box(theirs) });
+          said(ctx, { kind: 'same-box', path: path.concat('marks', mine.entry.kind, key.split('|')[0]), mine: box(mine), theirs: box(theirs) });   // by its day: two clashed days are two rows to him
         }
       }
       if (stands) {

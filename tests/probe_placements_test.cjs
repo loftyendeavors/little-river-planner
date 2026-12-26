@@ -1104,7 +1104,7 @@ check('meter marks join across offline devices: full and refill survive, later d
   const tied = M.merge(startPlan, planOf(laptopFull), planOf(sameDayOther));
   assert.equal(tied.ok, true, tied.why);
   assert.deepEqual(tied.plan.lrfNext.waterFeed.probePlacements[pid].marks.full, { reading: 29, at: '2027-03-16' });
-  assert.equal(tied.report.items.some(x => x.kind === 'same-box' && x.path.slice(-2).join('.') === 'marks.full'), true);
+  assert.equal(tied.report.items.some(x => x.kind === 'same-box' && x.path.slice(-3).join('.') === 'marks.full.2027-03-16'), true);
 
   // 5. Marks survive alongside concurrent moveProbe (endAt) and stepOutFromSoil (steppedOut), and single-sided Undo holds
   const moved = EQ.moveProbe(basePlaced.book, pid, { bedId: bedB.id, spot: 'door', startAt: '2027-04-01T12:00:00Z' }, ctx).book;
@@ -1210,7 +1210,11 @@ check('meter marks join across offline devices: full and refill survive, later d
     const cloud = theirsBook === theirsOne ? 29 : 25;
     assert.equal(fullOn(p, '2027-04-15'), cloud);
     assert.deepEqual(p.marks.full, { reading: 30, at: '2027-05-10' });
-    assert.deepEqual(items.map(x => [x.kind, x.path.slice(-2).join('.'), x.mine.reading, x.theirs.reading]), [['same-box', 'marks.full', cloud === 29 ? 25 : 29, cloud]]);
+    assert.deepEqual(items.map(x => [x.kind, x.path.slice(-3).join('.'), x.mine.reading, x.theirs.reading]), [['same-box', 'marks.full.2027-03-16', cloud === 29 ? 25 : 29, cloud]]);
+  });
+  // two clashed days of one kind are two things to tell him, each by its day (js/appsave.js shows one row for each place)
+  bothWays(refillOnly, mark(mark(refillOnly, 'full', 25, '2027-03-16').book, 'full', 31, '2027-05-10').book, mark(theirsOne, 'full', 30, '2027-05-10').book, (p, items) => {
+    assert.deepEqual(items.map(x => x.path[x.path.length - 1]).sort(), ['2027-03-16', '2027-05-10']);
   });
   // 11. Finding 3: from a history that holds both readings of a day, putting it right on one device loses it on neither
   const held = withMarks({ full: { reading: 30, at: '2027-05-10' }, refill: { reading: 17, at: '2027-03-20' },
