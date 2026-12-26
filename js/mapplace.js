@@ -379,7 +379,7 @@
     last = { text, cards: cards.map(c => ({ ...c.out, ids: c.ids })) };
     return last.cards;
   }
-  const short = variety => Shape?.shortName(variety && variety.short) || null;
+  const short = variety => (Shape ? Shape.shortName(variety && variety.short) : '');
 
   return { of, short };
 });
