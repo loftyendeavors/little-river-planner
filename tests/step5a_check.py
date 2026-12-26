@@ -659,13 +659,13 @@ with sync_playwright() as pw:
     fl = js("return { phone: document.body.classList.contains('phone'), nav: getComputedStyle(document.querySelector('nav.np-words')).display };")
     check("“Full planner” leaves the phone page for the visit", not fl["phone"] and fl["nav"] != "none", fl)
     ctx.close()
-    # a wide window made narrow, and wide again
+    # a wide window made narrow on the Map, and wide again (#1392)
     ctx, page = open_page(1280, 800)
     page.set_viewport_size({"width": 600, "height": 800}); page.wait_for_timeout(500)
     a = page.evaluate("({ phone: document.body.classList.contains('phone'), view: LRFApp.state.view })")
     page.set_viewport_size({"width": 1280, "height": 800}); page.wait_for_timeout(500)
     b = page.evaluate("({ phone: document.body.classList.contains('phone'), nav: getComputedStyle(document.querySelector('nav.np-words')).display })")
-    check("a window made narrow becomes the week; made wide again, it is the planner", a["phone"] and a["view"] == "sow" and not b["phone"] and b["nav"] != "none", [a, b])
+    check("a window made narrow is the phone’s Map; made wide again, it is the planner", a["phone"] and a["view"] == "map" and not b["phone"] and b["nav"] != "none", [a, b])
     ctx.close()
 
     # ── #776: taking back two late jobs in either order on the planting card, with reloads and Undo/Redo ──

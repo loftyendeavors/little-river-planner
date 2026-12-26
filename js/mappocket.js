@@ -1,5 +1,5 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* The Map on a phone (#1392; drawing: docs/design/map-look/round-8, section 5, on design/all-together).
+/* The Map on a phone (#1392).
  *
  * The farm fills the screen, folded once. A garden that is pressed grows out of its own place until it fills the screen, and stays that garden:
  * every bed where it lies in the field, its words upright. What is being done comes up from the foot, and the farm stays in sight over it.
@@ -95,7 +95,7 @@
     }
     if (g.kind === 'crates') {
       const p = clamp((ih + 14) / Math.max(1, rows.length), 72, 84), most = Math.max(...rows.map(c => c.n));
-      return out('crates', rows.length * p - 14, rows.map((c, i) => [c.id, [PAD, PAD + i * p + 24, iw * (0.4 + 0.6 * c.n / most), p - 38]]), { pitch: p });
+      return out('crates', Math.max(1, rows.length) * p - 14, rows.map((c, i) => [c.id, [PAD, PAD + i * p + 24, iw * (0.4 + 0.6 * c.n / most), p - 38]]), { pitch: p });
     }
     const beds = g.beds, level = beds[0].level, longest = Math.max(...beds.map(b => b.long)), across = Lay.ranks(beds.map(b => b.q[0]), level ? 8 : 3), n = across.count, wide = (iw - GAP * (n - 1)) / n;
     if (level) {
@@ -286,7 +286,8 @@
       }
       const old = this.now, { view } = this;
       if (old && old.garden.id === g.id) return;
-      if (view.mode) view.halt();
+      if (view.mode === 'fly') view.stand(view.goal);   // on its way home: it is there when the garden closes
+      else if (view.mode) view.halt();
       if (old && !o.plain) {
         const all = this.order().map(x => x.id);
         this.turnTo(this.make(g), all.indexOf(g.id) < all.indexOf(old.garden.id) ? -1 : 1);
@@ -423,7 +424,7 @@
       let c = null;
       const { pane } = this;
       pane.addEventListener('pointerdown', e => {
-        if (!on() || !this.now || !this.now.ok || e.button || this.lay.gardens.length < 2) return;
+        if (!on() || !e.isPrimary || !this.now || !this.now.ok || e.button || this.lay.gardens.length < 2) return;
         c = { id: e.pointerId, x: e.clientX, y: e.clientY, last: e.clientX, t: e.timeStamp, speed: 0, way: 0, S: null };
       });
       pane.addEventListener('pointermove', e => {

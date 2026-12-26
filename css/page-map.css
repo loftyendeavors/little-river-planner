@@ -252,10 +252,10 @@ body > .np-map { grid-row: 4; }
   .np-map-strip:not(.np-doing) .np-keys .np-key:last-child { width: var(--np-key-bar); padding: 0; gap: 0; font-size: 0; }
 }
 /* a phone on its side has the computer's page: no keys that are out of sight in its head, and no names on a farm too small for them */
-@media (max-width: 960px) {
+@media (max-width: 960px) and (pointer: coarse) {
   .np-map:not([data-open]) :is(.np-turns, .np-map-where), .np-map[data-open] > .np-head > h1 { display: none; }
 }
-@media (max-height: 500px) {
+@media (max-height: 500px) and (pointer: coarse) {
   body:not(.phone) .np-map:not([data-near]) .np-map-names { display: none; }
   body:not(.phone) .np-map[data-open] .np-map-strip:not(.np-doing) { display: none; }
 }
@@ -296,7 +296,7 @@ body > .np-map { grid-row: 4; }
 .phone > .np-map[data-open] .np-map-three { visibility: hidden; }
 /* a white sheet up from the foot: the season, a list, a bed's card, the question */
 .phone > .np-map :is(.np-map-strip, .np-drawer, .np-menu) { top: auto; left: 0; right: 0; bottom: 0; width: auto; border-radius: var(--np-corner-18) var(--np-corner-18) 0 0; background: #fff; box-shadow: 0 -1px 0 rgba(27, 58, 42, 0.06), 0 -8px 28px rgba(27, 58, 42, 0.14); }
-.phone > .np-map .np-map-strip:not(.np-doing) { z-index: 4; flex-wrap: wrap; height: auto; padding: var(--np-space-16) var(--np-space-12) var(--np-space-12); translate: 0 calc(100% + 30px); visibility: hidden; transition: translate var(--speed-move) var(--ease), visibility var(--speed-move); }
+.phone > .np-map .np-map-strip:not(.np-doing) { z-index: 4; flex-wrap: wrap; height: auto; padding: var(--np-space-16) var(--np-space-12) var(--np-space-12); translate: 0 calc(100% + 30px); visibility: hidden; transition: translate var(--speed-move) var(--ease), visibility var(--speed-move) var(--ease); }
 .phone > .np-map[data-season] .np-map-strip:not(.np-doing) { translate: 0 0; visibility: visible; }
 .phone > .np-map .np-map-strip:not(.np-doing) > * { order: 3; }
 .phone > .np-map .np-map-strip:not(.np-doing) > .np-map-day { flex: 1; order: 0; width: auto; height: var(--np-key); padding-left: var(--np-space-4); text-align: left; }
@@ -304,7 +304,7 @@ body > .np-map { grid-row: 4; }
 .phone > .np-map .np-map-strip:not(.np-doing) > .np-key { height: var(--np-key-big); padding: 0 var(--np-space-12); background: var(--np-field); box-shadow: none; font-size: var(--np-type-16); }
 .phone > .np-map .np-map-strip:not(.np-doing) > .np-key[data-bare] { width: var(--np-key-big); }
 .phone > .np-map .np-map-strip:not(.np-doing) > .np-key:last-of-type { order: 0; height: var(--np-key); }
-.phone > .np-map .np-map-strip:not(.np-doing) > .np-key[aria-label="Play the season"] { flex: 1; width: auto; gap: var(--np-space-8); background: var(--np-g4); color: #fff; }
+.phone > .np-map .np-map-strip:not(.np-doing) > .np-key[data-hook="map-play"] { flex: 1; width: auto; gap: var(--np-space-8); background: var(--np-g4); color: #fff; }
 .phone > .np-map .np-map-strip:not(.np-doing) > .np-keys { display: none; }
 .phone > .np-map .np-map-strip:not(.np-doing) > .np-curve { flex: 0 0 calc(100% - 24px); order: 1; height: 64px; margin: var(--np-space-4) var(--np-space-12) var(--np-space-8); }
 .phone > .np-map .np-curve svg { top: 6px; }
@@ -343,13 +343,13 @@ body.phone:has(> .np-map:not([hidden])) .toast { inset: auto 12px calc(var(--np-
 /* a garden opened there: its card, its ground, and every bed a button of its own */
 .np-pocket { position: absolute; left: 0; right: 0; top: 52px; bottom: 0; z-index: 2; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; touch-action: pan-y; pointer-events: auto; }
 .np-pocket::-webkit-scrollbar { display: none; }
-.np-pocket > .np-open { padding-bottom: 12px; box-sizing: content-box; touch-action: pan-y; }
+.np-pocket > .np-open { padding-bottom: var(--np-space-12); box-sizing: content-box; touch-action: pan-y; }
 :is(.np-pocket-card, .np-pocket-shade) { position: absolute; left: 0; right: 0; top: 0; bottom: 12px; border-radius: var(--np-corner-18); }
 .np-pocket-card { background: var(--np-map-card); }
 .np-pocket-shade { box-shadow: 0 1px 2px rgba(27, 58, 42, 0.14), 0 8px 22px rgba(27, 58, 42, 0.14); }
 [data-house] > .np-pocket-card { background: linear-gradient(90deg, rgba(82, 100, 90, 0.42), transparent 4px calc(100% - 4px), rgba(82, 100, 90, 0.42)), var(--np-map-house); }
 .np-pocket .np-map-beds { bottom: 12px; }
-.np-pocket .np-map-beds > button { display: flex; align-items: center; gap: 10px; padding: 0 var(--np-space-4); border-radius: var(--np-corner-8); color: var(--np-map-on); font: 400 var(--np-type-13)/16px var(--np-face); text-align: left; white-space: nowrap; touch-action: pan-y; }
+.np-pocket .np-map-beds > button { display: flex; align-items: center; gap: var(--np-space-8); padding: 0 var(--np-space-4); border-radius: var(--np-corner-8); color: var(--np-map-on); font: 400 var(--np-type-13)/16px var(--np-face); text-align: left; white-space: nowrap; touch-action: pan-y; }
 .np-pocket .np-map-beds > button::after { content: ""; position: absolute; inset: -3px; }   /* a finger may come down between two beds */
 .np-pocket button[data-pick] { color: var(--np-map-on-pick); }
 .np-pocket button[data-state="open"] { color: var(--np-map-go); }
@@ -360,7 +360,7 @@ body.phone:has(> .np-map:not([hidden])) .toast { inset: auto 12px calc(var(--np-
 [data-state="rest"] > .np-ground { box-shadow: none; }
 .np-pocket button[data-on] > .np-ground, .np-pocket .np-tower[data-on] > .np-ground { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--np-ink); }
 .np-pocket button[data-clash] > .np-ground { box-shadow: inset 0 0 0 2.5px var(--np-map-clash); }
-.np-pit { position: relative; flex: none; display: flex; gap: 1px; overflow: hidden; border-radius: 6px; transform-origin: 0 0; box-shadow: 0 1px 0 rgba(255, 255, 255, 0.52); }
+.np-pit { position: relative; flex: none; display: flex; gap: 1px; overflow: hidden; border-radius: var(--np-corner-8); transform-origin: 0 0; box-shadow: 0 1px 0 rgba(255, 255, 255, 0.52); }
 .np-pit img { flex: 1; min-width: 0; height: 100%; object-fit: cover; }
 .np-pit[data-plus] { place-content: center; align-items: center; background: color-mix(in srgb, var(--np-g4) 10%, transparent); box-shadow: none; }
 .np-pit .np-icon { width: 20px; height: 20px; stroke-width: 2.4; }
@@ -373,15 +373,15 @@ body.phone:has(> .np-map:not([hidden])) .toast { inset: auto 12px calc(var(--np-
 .np-pocket [data-lies="level"] .np-words-of b { line-height: 19px; overflow: hidden; text-overflow: ellipsis; }
 .np-words-of[data-out] { position: absolute; color: var(--np-ink); }
 .np-words-of[data-out] em { color: var(--np-mut); }
-.np-pocket .np-map-beds > button[data-lies="lying"] { padding-right: 14px; }
+.np-pocket .np-map-beds > button[data-lies="lying"] { padding-right: var(--np-space-12); }
 [data-lies="lying"] > .np-number { flex: none; width: 20px; margin: 0 -6px 0 2px; text-align: center; }
 [data-lies="lying"] > .np-words-of { flex: 1; display: flex; align-items: baseline; justify-content: space-between; gap: var(--np-space-12); }
 [data-lies="lying"] > .np-words-of b { overflow: hidden; text-overflow: ellipsis; font-size: var(--np-type-15); }
 [data-lies="lying"] > .np-words-of em { font: 400 var(--np-type-15)/20px var(--np-face); }
 .np-pocket .np-map-beds > button[data-lies="standing"] { display: block; padding: 0; text-align: center; }
 [data-lies="standing"] > .np-number { position: absolute; left: 0; right: 0; top: 6px; }
-.np-part { position: absolute; left: 0; right: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; padding-bottom: 4px; white-space: normal; }
-.np-part .np-words-of { max-width: 100%; padding: 0 3px; }
+.np-part { position: absolute; left: 0; right: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: var(--np-space-4); padding-bottom: var(--np-space-4); white-space: normal; }
+.np-part .np-words-of { max-width: 100%; padding: 0 var(--np-space-4); }
 .np-part b { font-size: var(--np-type-15); line-height: 18px; letter-spacing: -0.01em; }
 [data-small] .np-part .np-words-of { padding: 0; }
 [data-small] .np-part b { font-size: var(--np-type-13); line-height: 16px; letter-spacing: -0.02em; }

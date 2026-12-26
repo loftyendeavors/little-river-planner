@@ -47,8 +47,8 @@
     own.about = h('small');
     own.ask = h('button.np-key.np-map-ask', { type: 'button', 'data-look': 'white', 'aria-haspopup': 'menu', 'aria-expanded': 'false', dataset: { hook: 'map-ask' }, onclick: () => menu(!menuOpen) });
     own.week = Parts.key(['This week ', own.weekCount = h('small')], () => acts.week(), { look: 'white', on: false });
-    own.open = Parts.key(['Open', h('span.np-wide-only', ' ground'), ' ', own.openCount = h('small')], () => acts.open(), { look: 'white', on: false });
-    const head = Parts.head('Map', { keys: [own.ask, own.week, own.open, own.plant = Parts.key(['Plant', h('span.np-wide-only', ' a crop')], () => acts.crops(), { look: 'go' })] });
+    own.open = Parts.key([h('span', 'Open', h('span.np-wide-only', ' ground')), ' ', own.openCount = h('small')], () => acts.open(), { look: 'white', on: false });
+    const head = Parts.head('Map', { keys: [own.ask, own.week, own.open, own.plant = Parts.key([h('span', 'Plant', h('span.np-wide-only', ' a crop'))], () => acts.crops(), { look: 'go' })] });
     own.keys = head.querySelector('.np-keys');
     own.dayKey = Parts.key(own.dayWord = h('span'), () => season(!page.hasAttribute('data-season')), { look: 'white' });
     own.dayKey.append(Parts.icon('down'));
@@ -65,6 +65,7 @@
     own.day = h('button.np-map-day', { type: 'button', id: 'mapDay', 'aria-haspopup': 'dialog', title: 'Pick a day from the calendar', dataset: { hook: 'map-day' }, onclick: calendar }, own.date, own.note);
     own.jump = Parts.key('Today', jump, { look: 'white' });
     own.play = Parts.key('', play, { look: 'white', label: 'Play the season' });
+    own.play.dataset.hook = 'map-play';
     plays('play');
     own.curve = h('div.np-curve', { role: 'slider', tabindex: 0, 'aria-label': 'Day of the season', 'aria-valuemin': 0 });
     const small = (icon, label, act) => Parts.key('', act, { icon, look: 'white', label });
@@ -97,6 +98,7 @@
       menu(false);
       acts.clears();
     } else if (view && view.playing) view.stop();
+    if (!on && Parts.onPhone() && own.foot.contains(document.activeElement)) own.dayKey.focus({ preventScroll: true });
     page.toggleAttribute('data-season', on);
     own.dayKey.setAttribute('aria-expanded', String(on));
     if (on) {
@@ -104,7 +106,10 @@
       mark(view.exact);
     }
   }
-  const plays = icon => own.play.replaceChildren(Parts.icon(icon), h('span.np-phone-only', icon === 'play' ? 'Play season' : 'Pause'));
+  const plays = icon => {
+    own.play.setAttribute('aria-label', icon === 'play' ? 'Play the season' : 'Pause the season');
+    own.play.replaceChildren(Parts.icon(icon), h('span.np-phone-only', icon === 'play' ? 'Play season' : 'Pause'));
+  };
   function drag(el, act, end) {
     let on = false;
     const stop = () => {
@@ -241,7 +246,8 @@
     if (on === menuOpen || !say) return;
     menuOpen = on;
     if (on) drawMenu();
-    if (on && !Parts.onPhone()) {
+    if (Parts.onPhone()) own.menu.style.left = '';
+    else if (on) {
       const k = own.ask.getBoundingClientRect(), o = own.over.getBoundingClientRect();
       own.menu.style.left = `${Math.round(Math.min(k.left - o.left, o.width - own.menu.offsetWidth - 12))}px`;
     }
@@ -451,7 +457,7 @@
     } } });
     if (Parts.onPhone()) Object.assign(view, { phone: { top: Pocket.TOP, whole: false }, foot: Pocket.FOOT });
     for (const el of [view.gds, view.labels]) el.setAttribute('data-waits', '');
-    acts = root.LRFMapActs.create({ own, view, studio, say: () => say, lay: () => lay, stands: () => showing() && !!say && !!lay && !!lay.gardens.length && standsOn === App.state.engine, day: goDay, pick: standsHere, unsay, words, takeFocus, mark: mark1, stand: id => {
+    acts = root.LRFMapActs.create({ own, view, studio, say: () => say, lay: () => lay, stands: () => showing() && !!say && !!lay && !!lay.gardens.length && standsOn === App.state.engine, day: goDay, pick: standsHere, unsay, words, takeFocus, season, mark: mark1, stand: id => {
       const b = id && lay.bed(id);
       if (b) stop = { id, garden: b.garden };
     } });
@@ -739,7 +745,7 @@
     acts.find();
     return true;
   }
-  root.LRFMapPage = { init, showing, day: () => (say && view ? say.dateOf[view.day] : App.state.date), view: () => view, say: () => say, lay: () => lay, acts: () => acts, ask: () => ask, setAsk, point, under, boxOf, find, crops, garden, reveal, redraw, anew, whenReady,
+  root.LRFMapPage = { init, showing, day: () => (say && view ? say.dateOf[view.day] : App.state.date), view: () => view, say: () => say, lay: () => lay, flat: () => flat, acts: () => acts, ask: () => ask, setAsk, point, under, boxOf, find, crops, garden, reveal, redraw, anew, whenReady,
     /** Where js/card.js draws today's crop card: in All details while that is open. */
     details: () => (showing() && acts ? acts.details() : null), full: id => acts.full(id), studio: () => studio };
 })(window);

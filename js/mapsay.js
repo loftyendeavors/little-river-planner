@@ -326,7 +326,7 @@
         out.show.add(b.id);
         out.words.set(b.id, w.what === 'first' ? [`Pick ${d}`, d] : w.what === 'last' ? [`Last pick ${d}`, `Last ${d}`] : [`${x.crop}, ${d}`, `Plant ${d}`, x.crop]);
         if (w.what === 'in') out.coming.set(b.id, [photoOf(x)]);
-        rows.push({ at: +w.on, bed: b.id, photo: { varietyId: photoOf(x), cropId: x.cropId, color: eng.cropColor(w.r.c), label: x.full || x.crop }, name: x.name, detail: where(b.id), quiet: { first: 'Pick ', last: 'Last pick ', in: 'Plant ' }[w.what], word: d });
+        rows.push({ at: +w.on, bed: b.id, planting: w.p.id, photo: { varietyId: photoOf(x), cropId: x.cropId, color: eng.cropColor(w.r.c), label: x.full || x.crop }, name: x.name, detail: where(b.id), quiet: { first: 'Pick ', last: 'Last pick ', in: 'Plant ' }[w.what], word: d });
       }
       out.rows = rows.sort((p, q) => p.at - q.at);
       const note = ['first', 'last', 'in'].filter(k => jobs[k]).map(k => `${jobs[k]} ${JOB[k]}`).join(', ');
