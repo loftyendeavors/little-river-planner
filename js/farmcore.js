@@ -2035,6 +2035,7 @@
           out.leafDiseaseAny = true;
         }
       }
+      if (p.again) continue;   // an open find of an earlier week whose code already counts: only its crop is new
       if (s.soil === 'drier') {
         out.soilDrier = true;
         out.noLater = true;
@@ -2393,6 +2394,7 @@
   };
   const DEFAULT_FRUIT_KEEP = 5;
 
+  /* The one place a crop's word becomes the move's own key: the walk says full, cherry and cuke, the move tomato, cherry and cucumber. */
   function normalizeMoveCrop(raw) {
     if (!raw || typeof raw !== 'string') {
       return null;
@@ -2400,6 +2402,11 @@
     const key = raw.trim().toLowerCase();
     const mapped = MOVE_CROP_ALIAS[key] || key;
     return MOVE_CROP_LABELS[mapped] ? mapped : null;
+  }
+
+  function dayCeilingOf(crop) {
+    const guide = G.crops[profileKeyOfMoveCrop(crop)];
+    return guide && guide.bounds && guide.bounds.dayCeiling ? guide.bounds.dayCeiling.value : null;
   }
 
   function isTomatoCrop(crop) {
@@ -2521,7 +2528,13 @@
   }
 
   /* The leachate check for one soilless-bag crop. Drain share decides first (10 to 20%, Florida HS1274);
-     EC speaks only when the share is right or when a lot drains and it is still salty. A salty bag never gets less water. */
+     EC speaks only when the share is right or when a lot drains and it is still salty. A salty bag never gets less water.
+     Drained by eye (K.drainOf's band, with no ounces) it is too little, right or too much: no percentage, and nothing on salt. */
+  const DRAIN_BY_EYE = {
+    little: { at: -1, waterDeltaMin: 1, action: 'more-water', word: 'Too little', say: 'Salt builds up in the bag. Water 1 minute longer.', job: 'water 1 minute longer', seen: 'Under a tenth drained' },
+    right: { at: 0, waterDeltaMin: 0, action: 'hold', word: 'Right', say: `${LEACH_SHARE[0]} to ${LEACH_SHARE[1]}% is right.`, job: null },
+    much: { at: 1, waterDeltaMin: -1, action: 'less-water', word: 'Too much', say: 'It washes feed out. Water 1 minute less.', job: 'water 1 minute less', seen: 'Over a fifth drained' }
+  };
   function leach(crop, drain, opts = {}) {
     if (!drain || typeof drain !== 'object') {
       return null;
@@ -2533,6 +2546,10 @@
     }
     const inOz = finite(drain.inOz) ? drain.inOz : drain.in;
     const outOz = finite(drain.outOz) ? drain.outOz : drain.out;
+    if (!finite(inOz) && !finite(outOz) && !finite(drain.pct) && Object.hasOwn(DRAIN_BY_EYE, drain.band)) {
+      const { job, seen, ...eye } = DRAIN_BY_EYE[drain.band];
+      return { crop: k, pct: null, salt: 0, ec: null, band, ...eye, job: job && [`${MOVE_CROP_LABELS[k].short}: ${job}`, `${seen}, aim for ${LEACH_SHARE[0]} to ${LEACH_SHARE[1]}%`] };
+    }
     if (!finite(inOz) || inOz <= 0 || !finite(outOz) || outOz < 0 || outOz > inOz) {
       return null;
     }
@@ -3210,17 +3227,9 @@
     return says === Math.sign(look) ? null : ['thin', 'normal', 'thick'][says + 1];
   }
 
-  /* ---------- Did a kept move answer? ----------
-     moves: the weeks' kept moves, [{ date (the week's Monday), id, crop, dir }]. walks: the house's walks, any order. A move is
-     judged by the crop's look on the next walk that read it, a slow one by the second; it answered when the look left that side
-     or came nearer Balanced. answered: true, false, or null (no such walk yet, or more than two weeks went by without one). out:
-     it did not answer and the crop has not read Balanced or gone the other way since, so it is not offered again. A pace move is
-     judged by the house's pace the same way. */
-  function judgeMoves(eng, gardenId, moves, walks, { links, overrides, now } = {}) {
-    if (!moves || !moves.length) {
-      return [];
-    }
-    const from = moves.map(m => m.date).sort()[0];
+  /* How the crop a move was for read on each walk from the move's week on: [{ date, occ, v }], v its look (for a pace move, the
+     house's pace), walks that did not read it left out. */
+  function moveReader(eng, gardenId, from, walks, { links, overrides } = {}) {
     const sorted = (walks || []).filter(w => w && w.date).sort((a, b) => day(a.date) - day(b.date));
     const history = [];
     const read = [];
@@ -3246,28 +3255,60 @@
       }
       return r.seen.get(key);
     };
+    return move => read.filter(r => r.date >= move.date).map(r => ({ date: r.date, occ: r.occ, v: valueOn(r, move) })).filter(r => r.v !== null);
+  }
+  /* The two readings a move is asked about on: its crop as it read in the move's own week and as it reads on the last walk since.
+     Null without both, or where the crop was not off the way the move was for. */
+  function moveReadings(eng, gardenId, move, walks, opts) {
+    const values = moveReader(eng, gardenId, move.date, walks, opts)(move);
+    const was = values.filter(r => r.date <= addDays(move.date, 6)).at(-1);
+    const now = values.filter(r => r.date > addDays(move.date, 6)).at(-1);
+    return was && now && Math.sign(was.v) === move.dir ? { was: was.v, now: now.v } : null;
+  }
+
+  /* ---------- Did a kept move answer? ----------
+     moves: the weeks' kept moves, [{ week, date (the week's Monday), id, crop, dir }]. walks: the house's walks, any order. A move is
+     judged by the crop's look on the next walk that read it, a slow one by the second; it answered when the look left that side
+     or came nearer Balanced. Where he said on a walk whether it worked (picks.worked), his last word is the verdict in place of
+     that: said, his answer. answered: true, false, or null (no such walk yet, or more than two weeks went by without one). out:
+     it did not answer and the crop has not read Balanced or gone the other way since, so it is not offered again. A pace move is
+     judged by the house's pace the same way. */
+  function judgeMoves(eng, gardenId, moves, walks, { links, overrides, now } = {}) {
+    if (!moves || !moves.length) {
+      return [];
+    }
+    const valuesOf = moveReader(eng, gardenId, moves.map(m => m.date).sort()[0], walks, { links, overrides });
+    // a walk handed over without its picks is looked up in the plan, so that Water's season judges as the week does
+    const kept = waterFeedOf(eng).walks || {};
+    const words = (walks || []).filter(w => w && w.date).sort((a, b) => day(a.date) - day(b.date))
+      .map(w => ((w.picks || (kept[`${gardenId}|${w.date}`] || {}).picks || {}).worked)).filter(Boolean);
+    const saidOf = move => (words.filter(x => x.week === move.week && x.id === move.id && normalizeMoveCrop(x.crop) === move.crop).at(-1) || {}).answer || null;
     const standing = (occ, crop) => occ.filter(o => moveCropOf(eng, o) === crop).map(o => o.plantingId);
     return moves.map(move => {
       const sunday = addDays(move.date, 6);
-      const values = read.filter(r => r.date >= move.date).map(r => ({ date: r.date, occ: r.occ, v: valueOn(r, move) })).filter(r => r.v !== null);
+      const values = valuesOf(move);
       const own = values.filter(r => r.date <= sunday).at(-1);
       const after = values.filter(r => r.date > sunday);
       const wait = (moveWay(move.id) || {}).slow ? 2 : 1;
       const judge = after[wait - 1];
+      const said = saidOf(move);
       let answered = null;
-      if (own && Math.sign(own.v) === move.dir && judge && daysBetween(own.date, judge.date) <= 14 * wait) {
+      if (said) {
+        answered = said !== 'didnt';
+      } else if (own && Math.sign(own.v) === move.dir && judge && daysBetween(own.date, judge.date) <= 14 * wait) {
         answered = Math.sign(judge.v) !== move.dir || Math.abs(judge.v) < Math.abs(own.v);
       }
       const left = after.some(r => Math.sign(r.v) !== move.dir);
       const same = !now || !own || standing(own.occ, move.crop).some(id => standing(now, move.crop).includes(id));   // a new planting starts afresh
-      return { ...move, answered, out: answered === false && !left && same };
+      return { ...move, answered, out: answered === false && !left && same, ...(said ? { said } : {}) };
     });
   }
 
   /* One move a house a week, with the reason each other way is out, where each way lands, shared-valve crops,
      and which of the 14 engine inputs decided it (#701 + Dec 18 11:15 am amendment). Pure function; no screen, no saving.
      kind: 'move' acts; 'watch' (a crop is off and waits for a second sign, or his slider and the stems disagree), 'stuck' (every
-     way is out) and 'none' change nothing. input.sameWeek: this week's earlier walks. input.pastMoves: the moves kept in earlier weeks (judgeMoves). */
+     way is out) and 'none' change nothing. input.sameWeek: this week's earlier walks. input.pastMoves: the moves kept in earlier weeks (judgeMoves).
+     checkin.picks.way: the way he chose on the walk, the week's move while it is open; dropped: that choice where it no longer is, with why. */
   function houseMove(input) {
     const nothing = () => ({ kind: 'none', lead: null, first: null, ways: [], off: [], disagree: [], looks: {}, rests: [] });
     const eng = input && input.engine;
@@ -3301,6 +3342,10 @@
     if (!checkin && !directLooks) {
       return nothing();
     }
+    const picked = checkin && checkin.picks && checkin.picks.way;
+    const chosen = picked && moveWay(picked.id) ? { id: picked.id, crop: normalizeMoveCrop(picked.crop) } : null;
+    const droppedFor = why => (chosen ? { dropped: { ...chosen, label: moveWay(chosen.id).label, why } } : {});
+    const CHANGED = 'The plants read differently since you chose it.';
     const validIsoDay = s => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
     const past = Array.isArray(input.past)
       ? input.past
@@ -3421,7 +3466,8 @@
         off,
         disagree,
         looks,
-        rests: ENGINE_INPUTS.filter(k => restsSet.has(k))
+        rests: ENGINE_INPUTS.filter(k => restsSet.has(k)),
+        ...droppedFor(CHANGED)
       };
     }
 
@@ -3462,9 +3508,7 @@
     // House air and weather forecast: only the house's own reading sets inside high; outdoor forecast supplies light and the next bright day.
     const houseAir = input.houseAir || input.week || null;
     const forecast = input.forecast || null;
-    const ceiling = G.crops[a.profileKey] && G.crops[a.profileKey].bounds && G.crops[a.profileKey].bounds.dayCeiling
-      ? G.crops[a.profileKey].bounds.dayCeiling.value
-      : null;
+    const ceiling = dayCeilingOf(a.crop);
     const weekDays = [];
     for (let i = 0; i < 7; i++) {
       weekDays.push(addDays(input.date, i));
@@ -3706,7 +3750,7 @@
       sortedPast.concat(checkin ? [{ ...checkin, date: checkin.date || input.date }] : []), { links: input.links, overrides: input.overrides, now: u.climate.occupants }).filter(m => m.out);
     const triedReason = id => {
       const m = failed.filter(x => x.id === id).at(-1);
-      return m ? `Tried the week of ${asDate(m.date).toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}: the plants did not change.` : '';
+      return m ? `Tried the week of ${asDate(m.date).toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}: ${m.said ? 'you said it did not work' : 'the plants did not change'}.` : '';
     };
     const checksEC = leverDefs.some(m => m.id === 'drier' || m.id === 'bagdry' || m.id === 'bagdryc' || m.lever === 'feed');
     if (checksEC && hasSoilTest) {
@@ -3776,7 +3820,8 @@
       };
     });
 
-    const first = ways.find(w => !w.ruledOut) || null;
+    const wanted = chosen && chosen.crop === a.crop ? ways.find(w => w.id === chosen.id) : null;
+    const first = wanted && !wanted.ruledOut ? wanted : ways.find(w => !w.ruledOut) || null;
     // the week's move starts on the first walk of the week that offered that same move: a second reading neither starts three days over nor skips a second bright day, and a move cleared mid-week is never given days already past
     const needsBegun = Boolean(first && ((first.lever === 'water' && first.id === 'drier') || (first.lever === 'climate' && first.step && first.step.days)));
     if (needsBegun) {
@@ -3793,6 +3838,8 @@
             const problemList = [];
             const soilList = [];
             const drainMap = {};
+            const setMap = {};
+            const picks = {};
             for (const w of upTo) {
               for (const e of w.entries || []) {
                 entryMap.set(`${e.plantingId || ''}|${e.plant || 1}`, e);
@@ -3800,10 +3847,19 @@
               for (const s of w.soil || []) {
                 soilList.push({ ...s, date: s.date || w.date });
               }
+              if (w.standing) {
+                problemList.length = 0;   // that walk's list already holds the finds before it, less the ones gone by then
+              }
               for (const p of w.problems || []) {
                 problemList.push(p);
               }
               Object.assign(drainMap, w.drain || {});
+              Object.assign(setMap, w.fruitSet || (w.blossomDrop ? { house: 'dropping' } : {}));
+              for (const [name, pick] of Object.entries(w.picks || {})) {
+                if (pick) {
+                  picks[name] = pick;
+                }
+              }
               for (const tr of w.turgor || []) {
                 if (tr && tr.crop) {
                   turgorMap.set(tr.crop, { ...tr, date: tr.date || w.date });
@@ -3818,7 +3874,9 @@
               soil: soilList,
               problems: problemList,
               drain: drainMap,
-              turgor: [...turgorMap.values()]
+              turgor: [...turgorMap.values()],
+              ...(Object.values(setMap).includes('dropping') ? { blossomDrop: true } : {}),
+              picks
             };
           }
           let probeAir = houseAir;
@@ -3970,7 +4028,8 @@
       off,
       disagree,
       looks,
-      rests: ENGINE_INPUTS.filter(k => restsSet.has(k))
+      rests: ENGINE_INPUTS.filter(k => restsSet.has(k)),
+      ...(first && first === wanted ? {} : droppedFor(wanted ? wanted.ruledOut : CHANGED))
     };
   }
 
@@ -5675,7 +5734,7 @@
 
   const api = { clothMarks, DOORS, doorAir, doorLost, insideWithDoors, doorTherms, doorDamp, heaterCheck, clothOn, clothCut, houseOfGarden, gardenCut, clothDays, clothCourse, clothLight, roofOver, doorContext, climateReadings, seasonTotals, seasonChanges, archiveClimate, leakReport, lostWater, PROFILES, SOURCES, START, BED_MEDIA, groundAge, profileOf, cropKeyOf, methodOf, occupants, houseIds, waterFeedOf, units, houseEnd, eyeBias, readPlant, readHouse, plantsRead, modeOf, deriveEvents,
     climateFor, climateEnvelope, waterFor, feedFor, targetsOf, TRUST, rootZoneEC, tissueTasks, feltIn,
-    LOOK_SCALE, SECOND_SIGNS, LEACH_SHARE, ENGINE_INPUTS, MOVE_LEVERS, moveCropOf, needsSigns, asks, leach, houseMove, judgeMoves, moveWay, stepOn,
+    LOOK_SCALE, SECOND_SIGNS, LEACH_SHARE, ENGINE_INPUTS, MOVE_LEVERS, moveCropOf, needsSigns, asks, leach, houseMove, judgeMoves, moveReadings, moveWay, stepOn, normalizeMoveCrop, profileKeyOfMoveCrop, dayCeilingOf, waterBand,
     weekPlan, removalRecord, answered, digest,
     PLAUSIBLE, checkLabValues, DEPLETION_P, ROOT_DEPTH, USABLE_WATER_IN_PER_FT, TUNE_SPREAD, SOIL_DEFAULTS, FEEL, PROBE_STATES, depletionP, probeFeel, probeState, soilWater, IDEAL_TOP_PCT, IDEAL_ABOVE_REFILL, idealTarget, rootZoneState, soilWaterForward, waterCropKeyOf, bedCropStage, bedSoilWater, valveConsensus, irrigationCall, feedHold, PROBLEMS, SEVERITY, problemSignals,
     CROP_WORK, REPLIES, cropWork, answerWork, LEAK_KINDS, TURGOR, WATER_BANDS, turgorReading, walkRoute, farmerTask, tickTask, weekTasks, walkSummary, seasonSeries, houseCard, sectionSignals,
