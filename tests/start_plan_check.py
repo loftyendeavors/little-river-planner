@@ -288,7 +288,7 @@ with sync_playwright() as pw:
         check("#487: creating the first garden does not zoom in to fill the map, leaving room to draw a second garden without zooming out",
               z0 > 0 and abs(z1 - z0) < 0.01 and can_make_second and page.evaluate("LRFApp.state.plan.gardens.length") == 2,
               {"z0": z0, "z1": z1, "can_make_second": can_make_second, "gardens": page.evaluate("LRFApp.state.plan.gardens.length")})
-        page.evaluate("LRFMapEdit.close()"); page.wait_for_timeout(350)
+        page.evaluate("LRFMapEdit.close(); LRFApp.setView('map')"); page.wait_for_timeout(350)
         try: page.wait_for_function("LRFMapPage.lay() && LRFMapPage.lay().gardens.length === 2", timeout=8000); both = True
         except Exception: both = False
         check("#487: after Done both gardens stand on the Map", both, page.evaluate("LRFMapPage.lay() && LRFMapPage.lay().gardens.map(g => g.name)"))

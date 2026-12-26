@@ -108,8 +108,8 @@ with sync_playwright() as pw:
         check("new 2027 plan opens on Jan 1", setup["day"] == "2027-01-01", setup)
 
         def crop_on(crop, bed_id):
-            """On the Map: a crop picked from the list and a bed pressed, on the day the Map stands on."""
-            js("A.setView('map'); return null;")
+            """On the Map at January 1: a crop picked from the list and a bed pressed."""
+            js("A.setView('map'); A.setDate(E.s2d('2027-01-01')); return null;")
             page.evaluate("async () => { await LRFMapPage.whenReady(); LRFMapPage.acts().crops(); }")
             wait(400)
             page.fill(".np-drawer input", crop)
@@ -128,7 +128,7 @@ with sync_playwright() as pw:
 
         # ── 1. Carrots onto Field 1 while the Map is on Jan 1 ──
         lit = crop_on("Carrots", "b-f1")
-        check("Carrots laid on a field bed on Jan 1 say Apr 24, the first planting day", lit["day"] == "2027-01-01" and "Apr 24" in lit["says"] and "Jan 1" not in lit["says"], lit)
+        check("Carrots pressed onto a field bed on Jan 1 are laid there on Apr 24, the first planting day", lit["day"] == "2027-04-24" and "Pick Jul 3" in lit["says"], lit)
         car = plant_it("carrot")
         check("and are planted on Apr 24, to pick Jul 3 – Aug 1, with no warning",
               bool(car) and car["bed"] == "b-f1" and car["date"] == "2027-04-24" and car["first"] == "2027-07-03" and car["last"] == "2027-08-01" and not car["warns"] and car["undo"], car)

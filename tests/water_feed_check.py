@@ -346,7 +346,7 @@ try:
         page.goto(f'http://127.0.0.1:{server.server_port}/')
         page.wait_for_function('window.LRFApp?.state.ready')
         page.clock.set_fixed_time(f'{year}-06-12T14:00:00Z')
-        page.evaluate("LRFApp.setView('map')")
+        page.evaluate("LRFApp.setView('timeline')")   # the word with the most pages beside it: the Map has them in its own head
         def bar_fits(width):
             page.set_viewport_size({'width': width, 'height': 840})
             # the words are measured in their own typeface: before it has loaded, a narrower one stands in and the bar fits whatever the style sheet says

@@ -310,6 +310,7 @@
       if (!hand || leaves) return;
       const a = hand.of.get(id) || hand.offers.all.get(id);
       if (hand.chosen && hand.chosen.id === id) return;
+      if (a && a.res.shiftedFrom && ['ok', 'partial'].includes(a.res.state)) desk.goDay(say().dayOf(a.res.r.field));   // its ground opens later in the year: the Map goes to that day
       if (a && (hand.of.has(id) || a.how === 'late')) lay(id);
       else if (a) shareIt(id);
       else UI.toast(`${hand.name.crop} can't stand in ${say().where(id)}.`);

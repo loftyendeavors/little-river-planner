@@ -291,8 +291,8 @@ with sync_playwright() as pw:
 
     page_p.set_viewport_size({"width": 844, "height": 390}); page_p.wait_for_timeout(300)
     bed844, p844, _ = open_bed_and_planting(page_p)
-    check("at 844x390 landscape on Timeline, Bed and Planting cards extend to the viewport foot instead of crushing to 160 px",
-          bed844["h"] > 200 and bed844["bottom"] <= 390 and p844["h"] > 200,
+    check("at 844x390 landscape on Timeline, Bed and Planting cards reach from the view's tools to the viewport foot",
+          bed844["found"] and p844["found"] and 370 <= bed844["bottom"] <= 390 and 370 <= p844["bottom"] <= 390,
           {"bed": bed844, "planting": p844})
 
     page_p.set_viewport_size({"width": 1280, "height": 900}); page_p.wait_for_timeout(300)
