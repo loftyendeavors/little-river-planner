@@ -262,7 +262,7 @@ body > .np-map { grid-row: 4; }
 }
 /* ── on a phone (js/mappocket.js) ── the farm fills the screen; its head lies over it, three keys stand under it, and what is being done comes up
    from the foot */
-.np-map :is(.np-phone-only, .np-map-three:empty, .np-scrim), body:not(.phone) .np-map :is([data-hook="map-day-key"], .np-key[aria-label="Find"], .np-map-strip > .np-map-sample ~ .np-key) { display: none; }
+.np-map :is(.np-phone-only, .np-map-three:empty, .np-scrim), body:not(.phone) .np-map :is(.np-map-daykey, .np-key[aria-label="Find"], .np-map-strip > .np-map-sample ~ .np-key) { display: none; }
 .phone > .np-map { position: relative; display: block; padding: 0; }
 .phone > .np-map[hidden] { display: none; }
 .phone:has(> .np-map:not([hidden])) > .np-bar { display: none; }
@@ -283,7 +283,7 @@ body > .np-map { grid-row: 4; }
 .phone > .np-map .np-way { margin: 0; }
 .phone > .np-map:not([data-near], [data-open]) .np-way, .phone > .np-map:not([data-open]) :is(.np-turns, .np-map-where), .phone > .np-map[data-open] > .np-head > .np-keys { display: none; }
 .phone > .np-map[data-near]:not([data-open]) .np-way .np-key { width: auto; padding: 0 var(--np-space-16) 0 var(--np-space-12); gap: var(--np-space-4); font-size: var(--np-type-15); }
-.phone > .np-map[data-near]:not([data-open]) :is([data-hook="map-day-key"], .np-map-ask) { display: none; }
+.phone > .np-map[data-near]:not([data-open]) :is(.np-map-daykey, .np-map-ask) { display: none; }
 .phone > .np-map .np-map-where { flex: 1; flex-direction: column; align-items: stretch; gap: 0; margin: 0 0 0 var(--np-space-4); }
 .phone > .np-map .np-map-where :is(b, small) { display: block; line-height: 20px; overflow: hidden; text-overflow: ellipsis; }
 .phone > .np-map .np-map-where b { line-height: 24px; }
@@ -305,7 +305,7 @@ body > .np-map { grid-row: 4; }
 .phone > .np-map .np-map-strip:not(.np-doing) > .np-key { height: var(--np-key-big); padding: 0 var(--np-space-12); background: var(--np-field); box-shadow: none; font-size: var(--np-type-16); }
 .phone > .np-map .np-map-strip:not(.np-doing) > .np-key[data-bare] { width: var(--np-key-big); }
 .phone > .np-map .np-map-strip:not(.np-doing) > .np-key:last-of-type { order: 0; height: var(--np-key); }
-.phone > .np-map .np-map-strip:not(.np-doing) > .np-key[data-hook="map-play"] { flex: 1; width: auto; gap: var(--np-space-8); background: var(--np-g4); color: #fff; }
+.phone > .np-map .np-map-strip:not(.np-doing) > .np-key.np-map-play { flex: 1; width: auto; gap: var(--np-space-8); background: var(--np-g4); color: #fff; }
 .phone > .np-map .np-map-strip:not(.np-doing) > .np-keys { display: none; }
 .phone > .np-map .np-map-strip:not(.np-doing) > .np-curve { flex: 0 0 calc(100% - 24px); order: 1; height: 64px; margin: var(--np-space-4) var(--np-space-12) var(--np-space-8); }
 .phone > .np-map .np-curve svg { top: 6px; }

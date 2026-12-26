@@ -52,7 +52,7 @@
     own.keys = head.querySelector('.np-keys');
     own.dayKey = Parts.key(own.dayWord = h('span'), () => season(!page.hasAttribute('data-season')), { look: 'white' });
     own.dayKey.append(Parts.icon('down'));
-    own.dayKey.dataset.hook = 'map-day-key';
+    own.dayKey.classList.add('np-map-daykey');
     own.dayKey.setAttribute('aria-expanded', 'false');
     own.find = Parts.key('', () => find(), { icon: 'find', look: 'white', label: 'Find' });
     own.keys.prepend(own.dayKey);
@@ -65,7 +65,7 @@
     own.day = h('button.np-map-day', { type: 'button', id: 'mapDay', 'aria-haspopup': 'dialog', title: 'Pick a day from the calendar', dataset: { hook: 'map-day' }, onclick: calendar }, own.date, own.note);
     own.jump = Parts.key('Today', jump, { look: 'white' });
     own.play = Parts.key('', play, { look: 'white', label: 'Play the season' });
-    own.play.dataset.hook = 'map-play';
+    own.play.classList.add('np-map-play');
     plays('play');
     own.curve = h('div.np-curve', { role: 'slider', tabindex: 0, 'aria-label': 'Day of the season', 'aria-valuemin': 0 });
     const small = (icon, label, act) => Parts.key('', act, { icon, look: 'white', label });
@@ -108,7 +108,7 @@
   }
   const plays = icon => {
     own.play.setAttribute('aria-label', icon === 'play' ? 'Play the season' : 'Pause the season');
-    own.play.replaceChildren(Parts.icon(icon), h('span.np-phone-only', icon === 'play' ? 'Play season' : 'Pause'));
+    own.play.replaceChildren(Parts.icon(icon), h('span.np-phone-only', icon === 'play' ? 'Play' : 'Pause'));
   };
   function drag(el, act, end) {
     let on = false;
