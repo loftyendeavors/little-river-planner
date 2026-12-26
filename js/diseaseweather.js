@@ -8,7 +8,7 @@
  *
  * Every threshold is a named setting with its source beside it, and NONE is final (final: false): all figures
  * are calibrated against kept controller logs. A steady 99% RH reading counts as wet, not as a stuck sensor (#1018).
- * Tomato leaf mold uses the owner's five-night line (#1018), never the retired two-night rule.
+ * Tomato leaf mold uses the five-night line (#1018).
  * No product and no spray are ever named. */
 (function (root) {
   'use strict';
@@ -34,7 +34,7 @@
   };
   const pad2 = n => String(n).padStart(2, '0');
 
-  /* ---------- Verified sources from #349 Step 1 (Parts 1 & 2, Dec 17, 2026) ---------- */
+  /* ---------- Verified sources (#349) ---------- */
   const SOURCES = {
     ownerDec11: { name: 'Owner decision on #349 (Dec 11, 2026)', url: 'https://github.com/loftyendeavors/little-river-planner/issues/349' },
     ownerLeafMoldLine: { name: 'Owner decision on #1018 (Dec 22, 2026)', url: 'https://github.com/loftyendeavors/little-river-planner/issues/1018' },

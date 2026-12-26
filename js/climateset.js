@@ -2,7 +2,7 @@
 /* What is changed on the Climate page and not yet sent, and how it is sent (#505, #696); with the set points of a house's day,
  * in their block. An open house's controls (js/climateboard.js) and its set points share one draft per house.
  *
- * The owner's own change goes in one press: proposed to the greenhouse service and, if accepted, approved straight away with the
+ * The grower's own change goes in one press: proposed to the greenhouse service and, if accepted, approved straight away with the
  * phrase the service returned; the service's words are shown with the result, not before. Autopilot's suggestions keep two presses
  * (proposed first, written out in the service's words, then sent on a second press). This file never says that something is done on
  * its own account: it gives the service's answer. Before any send, a reading older than 30 minutes or a service report that HeadGrower
@@ -322,7 +322,7 @@
       apply(h);
     }
 
-    // ── sending: one press for owner's changes, two presses for Autopilot suggestions ──
+    // ── sending: one press for the grower's changes, two presses for Autopilot suggestions ──
     const answer = async (path, body, wait) => {
       try {
         return await view.ask(path, { body, ...(wait && { wait }) });
@@ -412,7 +412,7 @@
       draw(h);
       if (mine.wait) setTimeout(() => draw(h), READ_IT);
     }
-    /** One-press send for the owner's own change: proposes and, if accepted, approves straight away with the returned confirm phrase. */
+    /** One-press send for the grower's own change: proposes and, if accepted, approves straight away with the returned confirm phrase. */
     async function apply(h) {
       const mine = of(h.id);
       if (mine.busy || mine.wait) return;

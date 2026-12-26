@@ -6,13 +6,13 @@
  *
  * What an open door does to cooling, gas and damp, and what the cloth takes of the light, are js/farmcore.js's (#1118), all estimates.
  *
- * The record is plan.lrfNext.houses[house].log = { [id]: { at, kind: 'door', end, far, by: 'hand' } }, far 0, 0.5 or 1: his presses, every
+ * The record is plan.lrfNext.houses[house].log = { [id]: { at, kind: 'door', end, far, by: 'hand' } }, far 0, 0.5 or 1: the grower's presses, every
  * one, and no guess. One key a press, so two devices keep both (js/merge.js). What the usual door day says is worked out from Setup
- * whenever it is read and never written, so a guess can never stand in the record against his word. Which of the two a door stands by is
+ * whenever it is read and never written, so a guess can never stand in the record against the grower's. Which of the two a door stands by is
  * settled in one place, LRFCore.doorContext.
  *
  * The cloth is in the same record. { at, kind: 'cloth', end: 'on' | 'off', day, by: 'hand' } says it went on or came off on a day, and
- * { at, kind: 'clothday', end, year, day, by: 'hand' } is his own day for it ('MM-DD', or '' for Scout's again). The newest entry for
+ * { at, kind: 'clothday', end, year, day, by: 'hand' } is the grower's own day for it ('MM-DD', or '' for Scout's again). The newest entry for
  * a season's end stands. A mark whose day was corrected is kept: the correction names it in `fixes`, and only the newest of the two counts
  * (LRFCore.clothMarks, the one reader of the marks). A mark that ticked a To do carries the day it was ticked on before ('' for none) as
  * `was`, for Undo. Scout's days are js/farmcore.js's clothDays(), from last season's record; they are kept nowhere.
@@ -148,7 +148,7 @@
     (kind === 'cloth' ? isDate(c.day) : Number.isInteger(c.year) && typeof c.day === 'string')).map(([id, c]) => ({ ...c, id })).sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || (a.id < b.id ? -1 : 1));
 
   /** How the cloth stands on a day ('2027-07-02') by the marks that stand (LRFCore.clothMarks): the season being looked at, whether the
-   * cloth is on, and his own days for it. `on` and `off` are the marks the season's line shows: `off` is null while the cloth is on, though
+   * cloth is on, and the grower's own days for it. `on` and `off` are the marks the season's line shows: `off` is null while the cloth is on, though
    * it came off once before; `since` is that day then, or ''. A cloth never marked off stays on into the next year. */
   function clothRead(log, today) {
     const marks = Core().clothMarks(log), last = marks.at(-1), isOn = !!last && last.end === 'on';
@@ -169,7 +169,7 @@
     const other = end === 'on' ? at(planned(read, scout, 'off')) : read.on ? read.on.day : at(planned(read, scout, 'on'));
     return { mark: null, value: at(planned(read, scout, end)), min: end === 'off' && other ? dayOn(other, 1) : `${y}-04-01`, max: end === 'on' && other ? dayOn(other, -1) : `${y}-11-30` };
   }
-  /** His day where he picked one, else Scout's; '' where there is neither. */
+  /** The grower's day where one was picked, else Scout's; '' where there is neither. */
   const planned = (read, scout, end) => read.own[end] || (scout && scout[end]) || '';
 
   /** The cloth in words: { say, why, late, done }. scout: clothDays() of last season's record, or null; none: why there is no record. */
@@ -273,7 +273,7 @@
       const all = view.saved() || {};
       return view.write({ ...all, [id]: { ...all[id], log } }, label);
     };
-    /** A press: always kept, also where the usual day says the same, for only his own word stands against the usual day. */
+    /** A press: always kept, also where the usual day says the same, for only a press stands against the usual day. */
     function mark(id, end, far) {
       const s = seen(id);
       if (!s || s.net || !s.doors.some(x => x.end === end)) return;
@@ -414,7 +414,7 @@
     }
     const book = () => (App.state.plan.lrfNext || {}).waterFeed || null;
     const key = () => 'h' + now().toString(36) + Math.random().toString(36).slice(2, 6);
-    /** The cloth's record and his To dos, written in one step, so that one Undo takes back both. */
+    /** The cloth's record and its To dos, written in one step, so that one Undo takes back both. */
     function save(id, log, todos, label) {
       const all = view.saved() || {}, ops = [];
       if (log) ops.push({ kind: 'own', key: 'houses', before: all, after: { ...all, [id]: { ...all[id], log } } });
@@ -437,7 +437,7 @@
       delete log[m.id];
       save(id, log, m.was === undefined ? null : clothTick(book(), id, m.season, m.end, m.was || null, stamp()), `${view.name(id)}: cloth mark taken back`);
     }
-    /** His own day, or '' for Scout's again; a To do already there moves with it. */
+    /** The grower's own day, or '' for Scout's again; a To do already there moves with it. */
     function clothDay(id, ends, year, scout) {
       let log = logOf(id), todos = book();
       for (const [end, md] of Object.entries(ends)) {
@@ -474,7 +474,7 @@
         } });
     }
 
-    /** One line for the season: the cloth between its two days, and under it the year he was told of, where the house has one. */
+    /** One line for the season: the cloth between its two days, and under it the year already named, where the house has one. */
     function track(id, c) {
       const { read, scout, r } = c, on = read.on ? read.on.day.slice(5) : planned(read, scout, 'on'), off = read.off ? read.off.day.slice(5) : planned(read, scout, 'off');
       if (!on || !off) return null;

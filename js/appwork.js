@@ -188,7 +188,7 @@
     const photoWork = { running: false, again: false, fetched: 0, failed: 0, left: 0 };
     /**
      * Fetch and keep thumbnails from the shared photo store (trimming white side bands) or a supplier page.
-     * Never overwrites a photo the grower uploaded himself. With ids, only those varieties are retried.
+     * Never overwrites a photo the grower uploaded. With ids, only those varieties are retried.
      */
     async function rebuildThumbs(ids) {
       if (!state.ready || isSample() || (root.navigator && root.navigator.onLine === false)) return photoWork;
@@ -1466,7 +1466,7 @@
         if ('perCell' in change) { const n = figure(change.perCell, 'Seeds a cell', 0.1, 1000, false); if (n == null) delete live.perCell; else live.perCell = Math.round(n * 10) / 10; }
         if ('grams' in change) { const n = figure(change.grams, 'Grams of seed a tray', 0, 2000, false); after.seedG = n == null ? null : Math.round(n * 10) / 10; }
       } catch (error) { toast(error.message); return null; }
-      after.liveSow = live;   // once he has touched it, the way a tray is sown is on the record and no longer follows a default
+      after.liveSow = live;   // once the grower has touched it, the way a tray is sown is on the record and no longer follows a default
       if (JSON.stringify(after) === JSON.stringify(own)) return { unchanged: true };
       const name = String(own.name || '').replace(/^micro\s*[·-]?\s*/i, '').trim();
       if (!commit(`How ${name} trays are sown`, [{ kind: 'crop', before: own, after }], { unchecked: true })) return null;

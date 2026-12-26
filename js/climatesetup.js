@@ -189,7 +189,7 @@
       return word ? 'On ' + word + (others.length ? ', with the ' + others.map(o => nameOf(o).toLowerCase()).join(' and the ') : '') : 'What works it is not said';
     }
     const words = k => ({ netted: !!G.net, on: g => onWords(k, g), fuel: g => { const f = FUEL.find(x => x[0] === g.fuel); return f ? '. ' + f[1] : ''; } });
-    /** Where a thing's figures came from: his own change carries the day it was made. */
+    /** Where a thing's figures came from: the grower's own change carries the day it was made. */
     function source(g) {
       if (g.src !== 'You') return g.src || '';
       const d = new Date(g.at);
@@ -217,7 +217,7 @@
     function setField(k, field, value) {
       const sets = [[k, { [field]: value }]];
       if (field === 'by') sets[0][1].next = '';
-      /* the width is his: it changes only where the cloth goes over the whole roof, or comes off it */
+      /* the width is the grower's: it changes only where the cloth goes over the whole roof, or comes off it */
       if (k === 'cloth' && field === 'side' && G.house && is(G.house.wide) && (value === 'Whole roof' || G.cloth.side === 'Whole roof')) sets[0][1].wide = value === 'Whole roof' ? roofOver(G.house.wide) : 20;
       if (k === 'cloth' && field === 'weave' && value === 'Aluminized') sets[0][1].color = 'Silver';
       if (k === 'cloth' && field === 'color' && value !== 'Silver' && G.cloth.weave === 'Aluminized') sets[0][1].weave = null;
