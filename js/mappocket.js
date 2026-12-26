@@ -179,7 +179,16 @@
     list.forEach((s, i) => el.append(h('span.np-part', { style: { bottom: `${round3(len * s.f0)}px`, height: `${round3(high[i])}px` } }, h('span.np-words-of', h('b', b.called && !b.parts.some(p => p.name !== p.crop) ? b.called : names(s.parts)), many && (fits || i < list.length - 1) ? null : said), photo(photosOf(s.parts), size))));
     return el;
   }
-  /** Towers of one planting that stand side by side are one button, with their words beside them. */
+  /** Which tower of a button the finger was on: the one nearest to it down the line. A press from the keyboard has no place: null. */
+  function touched(e) {
+    if (!e.detail) return null;
+    const off = piece => {
+      const r = piece.getBoundingClientRect();
+      return Math.abs(r.top + r.height / 2 - e.clientY);
+    };
+    return [...e.currentTarget.querySelectorAll('[data-piece]')].reduce((best, piece) => (best && off(best) <= off(piece) ? best : piece), null)?.dataset.piece;
+  }
+  /** Towers side by side that say the same are one button, with their words beside them. Each is still itself: the one pressed opens. */
   function towersOf(beds, L, { due, name, press }) {
     const boxes = new Map(L.boxes), groups = [];
     for (const b of beds) {
@@ -191,7 +200,7 @@
       const a = boxes.get(list[0].id), z = boxes.get(list[list.length - 1].id), part = list[0].parts[0], tone = list[0].more != null ? Draw.tones.more(list[0].more) : part ? Draw.tones.crop(part) : Draw.tones.open(), word = due(list[0].id), high = z[1] + z[3] - a[1], title = part ? part.name : 'Open';
       const one = list.length < 2 && Draw.width(title, 16, 600) + 8 + Draw.width(word, 15, 400) <= L.column - a[2] - 18;   // side by side where the line has room, else under each other
       const words = [h('b', title, one && word ? h('em', word) : null), !one && word ? h('em', word) : null, list.length > 2 ? h('em', `Towers ${list[0].number} to ${list[list.length - 1].number}`) : null];
-      return h('button', { type: 'button', 'aria-label': name(list[0].id), dataset: { bed: list[0].id, lies: 'towers' }, style: at([a[0], a[1], L.column - 8, high]), onclick: e => press(list[0].id, e) },
+      return h('button', { type: 'button', 'aria-label': name(list[0].id), dataset: { bed: list[0].id, lies: 'towers' }, style: at([a[0], a[1], L.column - 8, high]), onclick: e => press(touched(e) || list[0].id, e) },
         list.map(b => {
           const q = boxes.get(b.id);
           return h('span.np-tower', { dataset: { piece: b.id }, style: at([0, q[1] - a[1], q[2], q[3]]) }, h('i.np-ground', { style: { background: Draw.fill(tone) } }), part ? photo(part.photos, q[2] - 6) : null);

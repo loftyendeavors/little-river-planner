@@ -44,6 +44,15 @@ with sync_playwright() as p:
         bad = page.evaluate(FARM); check(at + "the whole farm stands between the sides of the screen, no garden over another", not bad and page.evaluate("document.documentElement.scrollWidth <= innerWidth"), bad)
         bad = page.evaluate(PRESSED, 200); check(at + "every garden fills the screen, and every bed, tower and crate in it answers a press", not bad, bad)
 
+        # towers that say the same share their words, and each is still pressed as itself
+        tower = page.evaluate("() => { const P = LRFMapPage; for (const g of P.lay().gardens.filter(g => g.kind === 'towers')) P.acts().goGarden(g.ids[0]); return [...document.querySelectorAll('.np-pocket [data-lies=towers]')].map(b => [...b.querySelectorAll('[data-piece]')].map(x => x.dataset.piece)).find(x => x.length > 1)?.at(-1) || ''; }")
+        if tower:
+            page.wait_for_timeout(500)
+            page.locator(f'.np-pocket [data-piece="{tower}"]').click()
+            check(at + "the last of several towers under one name opens, not the first", page.evaluate("id => { const A = LRFMapPage.acts(), f = A.face(); return A.mode() === 'crops' ? A.garden.now && !!document.querySelector(`.np-pocket [data-on] [data-piece=\"${id}\"]`) : !!f && f.bed === id; }", tower), tower)
+            page.evaluate("LRFApp.select(null); LRFMapPage.acts().esc(); LRFMapPage.acts().whole()")
+        else: check(at + "the farm has towers that share their words", False)
+
         def bed_of(id):
             # once its garden stands: a press sooner belongs to the press that opened the garden
             page.wait_for_function("id => { const now = LRFMapPage.acts().garden.now; return now && now.ok && now.garden.beds.some(b => b.id === id); }", arg=id)
