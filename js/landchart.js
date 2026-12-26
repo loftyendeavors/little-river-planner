@@ -47,13 +47,11 @@
     const [a, b, y, z] = [points[0], points[1], points[n - 2], points[n - 1]];
     return [...(a[0] > from && a[0] - from <= b[0] - a[0] ? [[from, a[1]]] : []), ...points, ...(z[0] < to && to - z[0] <= z[0] - y[0] ? [[to, z[1]]] : [])];
   }
-  /** How high a hill stands at x, between the two readings beside it; null where it has none at all. */
+  /** How high a hill stands at x: at a reading or between two that stand side by side. Null where it has none, and nothing is drawn there. */
   function heightAt(points, x) {
-    const known = points.filter(p => p[1] != null), after = known.findIndex(p => p[0] >= x);
-    if (!known.length) return null;
-    if (after < 1) return (known[after] || known[known.length - 1])[1];
-    const [a, b] = [known[after - 1], known[after]];
-    return a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]);
+    const i = points.findIndex(p => p[0] >= x), [a, b] = [points[i - 1], points[i]];
+    if (!b || b[0] === x) return b ? b[1] : null;
+    return !a || a[1] == null || b[1] == null ? null : a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]);
   }
   /** Hills with no color of their own are greens: pale at the back, dark in front. */
   function toned(sheets) {
@@ -67,13 +65,13 @@
 
   /**
    * label   the answer the chart gives, in words, for a reader who can't see it
-   * from, to, low   the ends of the line, and the foot of the scale; its top leaves room for a mark over the highest reading, unless high is given.
+   * from, to, low   the ends of the line, and the foot of the scale; its top leaves room for a mark over the highest reading and over the line, unless high is given.
    *         Leave half a step free at both ends of the line, so the first and last figure have room
    * tall    how high the hills are drawn, in px
    * sheets  the hills, back to front: { points: [[x, reading or null], …], tone, outline }. No tone: greens. Tones: flower, micro, veg,
    *         water, more (water a longer run would add), dry, was. outline: only its edge, for what is not decided yet
    * scale   [[reading, words with their unit], …]
-   * pins    [{ x, sheet or y, figure, name, thumb, look: 'strong' or 'needs' }]. A mark stands on its hill (the first, if none is named); one whose hill has no reading is left out
+   * pins    [{ x, sheet or y, figure, name, thumb, look: 'strong' or 'needs' }]. A mark stands on its hill (the first, if none is named); one whose hill has no reading there is left out
    * light   [{ x, kind: 'hot', 'cold', 'sun' or 'none' }];  night: [sunset, sunrise];  air: 'soil' for ground instead of sky
    * shade   [[from, to], …], every other month;  at: [from, to], the one hour, week or bed that matters;  line: { at, words, note }
    * over    [[x where it begins, words], …], the months over their weeks
@@ -82,10 +80,11 @@
    *         look: 'strong', 'needs' or 'quiet'. sheet: the hill it reads, whose color stands before its name. rule: a line over it
    */
   function land({ label, from, to, low = 0, high, tall = 200, sheets, scale = [], pins = [], light = [], night, air, shade = [], at, line, over, places = [], rows = [] }) {
-    high ??= low + (Math.max(...sheets.flatMap(q => q.points.map(p => p[1] ?? low))) - low || 1) * tall / (tall - ROOM);
+    const most = Math.max(low, ...sheets.flatMap(q => q.points.map(p => p[1] ?? low)), line ? line.at : low), steps = scale.map(([y]) => y);
+    high ??= Math.max(low + (most - low || 1) * tall / (tall - ROOM), ...steps.map(y => low + (y - low) * tall / (tall - 8)));
     const id = `np-land-${++made}`, X = x => (x - from) / (to - from) * WIDE, Y = y => tall - (y - low) / (high - low) * tall;
     const part = x => `${((x - from) / (to - from) * 100).toFixed(2)}%`, use = name => `url(#${id}-${name})`;
-    const hills = toned(sheets), front = hills.findLast(q => !q.outline), defs = [];
+    const hills = toned(sheets), stands = (q, x) => heightAt(toEnds(q.points, from, to), x), front = hills.findLast(q => !q.outline), defs = [];
     const blur = (name, much) => defs.push(s('filter', { id: `${id}-${name}`, filterUnits: 'userSpaceOnUse', x: -20, y: -20, width: WIDE + 40, height: tall + 40 }, much));
     blur('shade', s('feDropShadow', { class: 'np-land-shade', dx: 0, dy: -1, stdDeviation: 5 }));
     blur('soft', s('feGaussianBlur', { stdDeviation: 5 }));
@@ -96,7 +95,7 @@
     const lamps = light.flatMap(({ x, kind }) => LIGHTS[kind].map(lamp => {
       const name = `light-${defs.length}`, lit = kind === 'cold' ? front : hills[0], much = lamp.strong || 0.95;
       defs.push(s('radialGradient', { id: `${id}-${name}`, 'data-light': kind }, stops([[0, 'light', much], [0.4, 'light', much * 0.6], [1, 'light', 0]])));
-      return { behind: lamp.behind, el: s('ellipse', { cx: X(x), cy: kind === 'none' ? tall : Y(heightAt(lit.points, x) ?? low), rx: lamp.rx * WIDE, ry: lamp.ry * tall, fill: use(name) }) };
+      return { behind: lamp.behind, el: s('ellipse', { cx: X(x), cy: kind === 'none' ? tall : Y(stands(lit, x) ?? low), rx: lamp.rx * WIDE, ry: lamp.ry * tall, fill: use(name) }) };
     }));
     const drawn = hills.map((q, i) => {
       const ways = runs(toEnds(q.points, from, to)).map(run => {
@@ -128,7 +127,7 @@
     const deep = line && front.points.filter(p => p[0] <= from + (to - from) / 4).every(p => p[1] >= line.at);
     const said = line && line.words ? h('span.np-land-said', { 'data-on': deep ? 'land' : null, style: deep ? { top: `${Y(line.at)}px` } : { bottom: `${tall - Y(line.at)}px` } }, h('b', line.words), line.note ? h('span', line.note) : null) : null;
     const stems = s('svg', { class: 'np-land-stems', 'aria-hidden': 'true' });
-    const known = pins.map(p => ({ ...p, y: p.y ?? heightAt(sheets[p.sheet || 0].points, p.x) })).filter(p => p.y != null);
+    const known = pins.map(p => ({ ...p, y: p.y ?? stands(sheets[p.sheet || 0], p.x) })).filter(p => p.y != null);
     const marks = known.sort((a, b) => !!b.look - !!a.look).map(p => {
       const stem = s('path', { 'data-look': p.look }), dot = s('circle', { r: 4.6, 'data-look': p.look });
       const el = h('span.np-land-pin', { 'aria-hidden': 'true', 'data-look': p.look, 'data-photo': !!p.thumb }, p.thumb ? root.LRFThumbs.el({ ...p.thumb, size: 24 }) : null, p.name ? h('span', p.name) : null, h('b', p.figure));
