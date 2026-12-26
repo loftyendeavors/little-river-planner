@@ -3,16 +3,9 @@
 # folder ships, where the two could differ. The ones given $OLD also prove that the build moves nothing by itself: every date,
 # every piece of ground, every yield and every forecast figure is the build before's.
 # Each result is given a name ("named", in env.sh), which tests/verdict.py reports it by.
+# The checks share nothing they write, so as many run at once as the computer has cores (JOBS=1: one after another). Each is one
+# line of the list, and prints its result whole when it ends. The longest stands first, so that nothing waits for it at the end.
 . "$(dirname "$0")/env.sh"
-node $T/season_records_test.cjs | named "harvest and buyer records"
-node $T/hooks_test.cjs $REPO | named "hooks"   # every hook a check reads is written by the planner, and nothing styles one
-node $T/glossary_test.cjs $REPO | named "glossary"   # no user-facing string holds a word docs/glossary.md retires
-node $T/agents_plugin_test.cjs $REPO | named "agent plugin guard"   # the Antigravity plugin's push, commit and write guard: a push to main in any spelling, a commit of a file that must not be committed
-node $T/t3_list_test.mjs $REPO | named "t3 file list"   # #573: AGENTS.md section 1, checks.yml and review.mjs agree on every T3 file
-node $T/reading_gate_test.mjs $REPO | named "reading gate"   # #796: All checks waits for an exact-head reading on T3 and rules files
-node $T/api_review_test.mjs $REPO | named "api reviewer and builder"   # #798: effort, Opus SSE streaming, and anthropic-version 2026-10-21
-node $T/screens_test.cjs $REPO $FONTS | named "screens and build"   # #430: offline <!-- escaping and MIME detection, sw.js updateViaCache + throttled install, and thumbnail validation + no-referrer
-node $T/thumbs_test.cjs $REPO | named "variety photo store"   # #753: shared chef photo store matching, white side-band trimming, square crop, grower upload protection
 # the farm kept in the repository is what its generator writes
 rm -rf $W/farm-again && mkdir -p $W/farm-again && cp $FARM/farm-map.jpg $W/farm-again/ && node $T/farm/make_farm.cjs $REPO/js $W/farm-again > /dev/null 2>&1
 python3 -I $T/farm/make_pictures.py $W/farm-again > /dev/null 2>&1   # the pictures are compared by which varieties have one, not byte for byte: a newer drawing library may pack a picture differently
@@ -25,6 +18,17 @@ except Exception: same = False
 if not same: bad.append('tests/farm/data/thumbs.json has a picture for the varieties make_pictures.py draws one for, and no other')
 print(json.dumps({'passed': len(names) + 1 - len(bad), 'of': len(names) + 1, 'failed': bad}))
 PY
+cat > "$W/quick.list" <<'CHECKS'
+node $T/merge_test.cjs $APP $PLAN $FARM/inventory.json | named "merge"   # two copies of one plan joined, record by record: the rules, the five tests, 500 pairs of runs of edits
+node $T/season_records_test.cjs | named "harvest and buyer records"
+node $T/hooks_test.cjs $REPO | named "hooks"   # every hook a check reads is written by the planner, and nothing styles one
+node $T/glossary_test.cjs $REPO | named "glossary"   # no user-facing string holds a word docs/glossary.md retires
+node $T/agents_plugin_test.cjs $REPO | named "agent plugin guard"   # the Antigravity plugin's push, commit and write guard: a push to main in any spelling, a commit of a file that must not be committed
+node $T/t3_list_test.mjs $REPO | named "t3 file list"   # #573: AGENTS.md section 1, checks.yml and review.mjs agree on every T3 file
+node $T/reading_gate_test.mjs $REPO | named "reading gate"   # #796: All checks waits for an exact-head reading on T3 and rules files
+node $T/api_review_test.mjs $REPO | named "api reviewer and builder"   # #798: effort, Opus SSE streaming, and anthropic-version 2026-10-21
+node $T/screens_test.cjs $REPO $FONTS | named "screens and build"   # #430: offline <!-- escaping and MIME detection, sw.js updateViaCache + throttled install, and thumbnail validation + no-referrer
+node $T/thumbs_test.cjs $REPO | named "variety photo store"   # #753: shared chef photo store matching, white side-band trimming, square crop, grower upload protection
 # "backup" is the farm as a full backup's plan, "compact" the plan the app folder ships
 node $REPO/tools/scale.mjs check $REPO | named "scale"   # every size, corner and speed of the style sheet is a step of the one scale (DESIGN.md)
 node $T/traymap_test.cjs $REPO | named "tray map"   # which rows of which tray, what the day takes, where a label stands (js/traymap.js)
@@ -102,19 +106,15 @@ node $T/n1_test.cjs $APP $SHIP $OLD "$W/pre-nursery/js" | named "starting and nu
 node $T/rails_test.cjs $APP $PLAN | named "rails"
 node $T/assume_test.cjs $APP $PLAN | named "assume"
 node $T/seed_count_test.cjs $APP $PLAN $FARM/inventory.json | named "seed count"   # #1261: what a picture and a typed amount save, what is remembered, is there enough, two devices joined
-node $T/merge_test.cjs $APP $PLAN $FARM/inventory.json | named "merge"   # two copies of one plan joined, record by record: the rules, the five tests, 500 pairs of runs of edits
 node $T/shape_test.cjs $APP $PLAN $FARM/inventory.json $SCRATCH | named "shape"   # the plan's shape written down (plan_shape.cjs), held to itself, to the merge's own rules and to the farm and the planner's own edits
 node $T/plan_guard_test.cjs $APP $PLAN $OLD | named "plan guard"   # one check of a plan's shape where a plan comes in (js/planshape.js): what is held, in the words it was held in before, what is only noted, and the join as the build before's
-node --test --test-reporter=tap "$REPO/tools/orders_test.mjs" "$REPO/tools/order_pick_test.mjs" > "$W/orders.tap" 2>&1
-awk '/^not ok /{print} /^# pass /{pass=$3} /^# tests /{total=$3} END{if(total) print pass " of " total " passed"; else print "order tests returned no TAP summary"}' "$W/orders.tap" | named "restaurant orders"
-node --test --test-reporter=tap "$T/equipment_test.mjs" > "$W/equipment.tap" 2>&1
-awk '/^not ok /{print} /^# pass /{pass=$3} /^# tests /{total=$3} END{if(total) print pass " of " total " passed"; else print "equipment tests returned no TAP summary"}' "$W/equipment.tap" | named "equipment adapters"
+node --test --test-reporter=tap "$REPO/tools/orders_test.mjs" "$REPO/tools/order_pick_test.mjs" > "$W/orders.tap" 2>&1; awk '/^not ok /{print} /^# pass /{pass=$3} /^# tests /{total=$3} END{if(total) print pass " of " total " passed"; else print "order tests returned no TAP summary"}' "$W/orders.tap" | named "restaurant orders"
+node --test --test-reporter=tap "$T/equipment_test.mjs" > "$W/equipment.tap" 2>&1; awk '/^not ok /{print} /^# pass /{pass=$3} /^# tests /{total=$3} END{if(total) print pass " of " total " passed"; else print "equipment tests returned no TAP summary"}' "$W/equipment.tap" | named "equipment adapters"
 node $T/probe_placements_test.cjs $APP $PLAN | named "probe placements"
 node $T/soil_farm_day_test.cjs $APP $PLAN | named "soil farm day"
 node $T/probe_health_test.cjs $APP $PLAN | named "probe health"
 node $T/cropguide_test.cjs $REPO $PLAN $REPO/docs/crop-guide.md | named "crop guide"   # #495: one data-only crop guide file with source, date and kind on every figure, send gate, no duplicate tables, and synced docs/crop-guide.md
-node --test --test-reporter=tap "$T/climate_test.mjs" > "$W/climate.tap" 2>&1
-awk '/^not ok /{print} /^# pass /{pass=$3} /^# tests /{total=$3} END{if(total) print pass " of " total " passed"; else print "climate tests returned no TAP summary"}' "$W/climate.tap" | named "greenhouse climate"   # a controller's log, a house's day, the light, and what to set next (js/climate.js)
+node --test --test-reporter=tap "$T/climate_test.mjs" > "$W/climate.tap" 2>&1; awk '/^not ok /{print} /^# pass /{pass=$3} /^# tests /{total=$3} END{if(total) print pass " of " total " passed"; else print "climate tests returned no TAP summary"}' "$W/climate.tap" | named "greenhouse climate"   # a controller's log, a house's day, the light, and what to set next (js/climate.js)
 node $T/houses_test.cjs $APP | named "houses"   # #505: what is said of a greenhouse from its readings, and the night ahead
 node $T/diseaseweather_test.cjs $APP $PLAN | named "disease weather, backup"   # #637 (#349 step 2): a night's temperature and humidity judged for disease weather (js/diseaseweather.js)
 node $T/diseaseweather_test.cjs $APP $SHIP | named "disease weather, compact"
@@ -146,4 +146,14 @@ node $T/backup_io_test.cjs $APP | named "backup zip and carry"   # zip reading b
 node $T/folder_test.cjs $APP | named "folder"   # saving to the plan folder: same-second writes, queued force saves, and mid-save forget
 node $T/snaps_test.cjs $APP | named "snapshots kept"   # which snapshots stay: the plans kept before a taking-in from another device have a rule of their own
 node $REPO/tools/mapgeo_test.cjs | named "map geometry"
-(cd $REPO && node tools/reader_test.mjs 2>&1 | named "page reader"; node tools/worker_test.mjs 2>&1 | named "fetch service"; node tools/sync_worker_test.mjs 2>&1 | named "sync service"; node tools/hydrawise_worker_test.mjs 2>/dev/null | named "controller service"; node tools/houses_worker_test.mjs 2>/dev/null | named "greenhouse service"; node tools/ecowitt_worker_test.mjs 2>&1 | named "soil collector"; node tools/order_import_test.mjs 2>&1 | named "order import"; node tools/sync_client_test.mjs $APP/js $OLD 2>&1 | named "sync client")
+cd $REPO && node tools/reader_test.mjs 2>&1 | named "page reader"
+cd $REPO && node tools/worker_test.mjs 2>&1 | named "fetch service"
+cd $REPO && node tools/sync_worker_test.mjs 2>&1 | named "sync service"
+cd $REPO && node tools/hydrawise_worker_test.mjs 2>/dev/null | named "controller service"
+cd $REPO && node tools/houses_worker_test.mjs 2>/dev/null | named "greenhouse service"
+cd $REPO && node tools/ecowitt_worker_test.mjs 2>&1 | named "soil collector"
+cd $REPO && node tools/order_import_test.mjs 2>&1 | named "order import"
+cd $REPO && node tools/sync_client_test.mjs $APP/js $OLD 2>&1 | named "sync client"
+CHECKS
+one='. "$0"; said=$(eval "$1" 2>&1); flock "$W/quick.lock" printf "%s\n" "$said"'
+grep -v '^#' "$W/quick.list" | xargs -d '\n' -P "${JOBS:-$(nproc)}" -n 1 sh -c "$one" "$T/env.sh"
