@@ -59,7 +59,8 @@ with sync_playwright() as pw:
         """The point of a bed's row on a day, brought into view."""
         js("document.querySelector('#tlBody .tl-row[data-bed=\"' + arg[0] + '\"]').scrollIntoView({ block: 'center' }); $('tlScroll').scrollLeft = Math.max(0, E.dayDiff(E.s2d(arg[1]), new Date(A.planYear(), 0, 1)) * LRFTimeline.scale() - 200); return null;", [bed, date]); wait(250)
         return js("""const r = document.querySelector('#tlBody .tl-row[data-bed="' + arg[0] + '"] .tl-lane').getBoundingClientRect(), y = Math.round(r.top + r.height / 2), v = $('tlScroll').getBoundingClientRect();
-          for (let x = Math.round(v.left) + 149; x < v.right; x++) { const t = LRFTimeline.targetAt(x, y); if (t && t.bedId === arg[0] && E.d2s(t.date) === arg[1]) return { x: x + 1, y }; } return null;""", [bed, date])
+          const on = [];
+          for (let x = Math.round(v.left) + 149; x < v.right; x++) { const t = LRFTimeline.targetAt(x, y); if (t && t.bedId === arg[0] && E.d2s(t.date) === arg[1]) on.push(x); } return on.length ? { x: on[on.length >> 1], y } : null;""", [bed, date])
     def take(): r = lib_row(); page.mouse.click(r["x"], r["y"]); wait(350)
     def drag(to):
         r = lib_row(); page.mouse.move(r["x"], r["y"]); page.mouse.down(); page.mouse.move(r["x"] + 30, r["y"] + 10, steps=3); page.mouse.move(to["x"], to["y"], steps=12); wait(250); page.mouse.up(); wait(600)

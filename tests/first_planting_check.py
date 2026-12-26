@@ -107,13 +107,13 @@ with sync_playwright() as pw:
         wait(500)
         check("new 2027 plan opens on Jan 1", setup["day"] == "2027-01-01", setup)
 
-        def crop_on(crop, bed_id):
+        def crop_on(crop, crop_id, bed_id):
             """On the Map at January 1: a crop picked from the list and a bed pressed."""
             js("A.setView('map'); A.setDate(E.s2d('2027-01-01')); return null;")
             page.evaluate("async () => { await LRFMapPage.whenReady(); LRFMapPage.acts().crops(); }")
             wait(400)
             page.fill(".np-drawer input", crop)
-            page.keyboard.press("Enter")
+            page.click(f'.np-drawer .np-map-row[data-crop="{crop_id}"]')
             wait(500)
             js("LRFMapPage.acts().tool().press(arg); return null;", bed_id)
             wait(400)
@@ -127,20 +127,20 @@ with sync_playwright() as pw:
               return p ? { id: p.id, bed: p.bedId, date: p.date, first: r && E.d2s(r.first), last: r && E.d2s(r.last), warns: eng().dateWarnings(p).length, undo: S.undo.length } : null;""", crop_id)
 
         # ── 1. Carrots onto Field 1 while the Map is on Jan 1 ──
-        lit = crop_on("Carrots", "b-f1")
+        lit = crop_on("Carrots", "carrot", "b-f1")
         check("Carrots pressed onto a field bed on Jan 1 are laid there on Apr 24, the first planting day", lit["day"] == "2027-04-24" and "Pick Jul 3" in lit["says"], lit)
         car = plant_it("carrot")
         check("and are planted on Apr 24, to pick Jul 3 – Aug 1, with no warning",
               bool(car) and car["bed"] == "b-f1" and car["date"] == "2027-04-24" and car["first"] == "2027-07-03" and car["last"] == "2027-08-01" and not car["warns"] and car["undo"], car)
 
         # ── 2. Tomatoes onto Field 2 ──
-        lit = crop_on("Tomatoes", "b-f2")
+        lit = crop_on("Tomatoes", "tomato", "b-f2")
         tom = plant_it("tomato")
         check("Tomatoes laid on Field 2 on Jan 1 are planted on May 10",
               bool(tom) and tom["date"] == "2027-05-10" and tom["bed"] == "b-f2", [lit, tom])
 
         # ── 3. Beets onto Field 1 run into the Carrots of Apr 24 ──
-        lit = crop_on("Beets", "b-f1")
+        lit = crop_on("Beets", "beet", "b-f1")
         check("Beets pressed on Field 1 on Jan 1 meet the Apr 24 Carrots: how the bed is shared is asked, and nothing is planted yet",
               lit["ask"] and js("return S.plan.plantings.length;") == 2, lit)
         page.keyboard.press("Escape")
@@ -148,7 +148,7 @@ with sync_playwright() as pw:
         page.keyboard.press("Escape")
 
         # ── 4. Heated greenhouse stays on Jan 1 ──
-        lit = crop_on("Carrots", "b-g1")
+        lit = crop_on("Carrots", "carrot", "b-g1")
         page.get_by_role("button", name="Plant it").click()
         wait(600)
         gh = js("const p = S.plan.plantings.find(x => x.bedId === 'b-g1'); return p ? { date: p.date } : null;")

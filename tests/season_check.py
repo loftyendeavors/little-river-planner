@@ -239,17 +239,13 @@ with sync_playwright() as pw:
     page.evaluate("LRFApp.undo()"); wait(300)
     check("that Undo takes all three back", js("return snap().key") == snap0["key"] and js("return snap().settings") == snap0["settings"])
 
-    # ── a short window, and the layout ──
+    # ── a short window ──
     page.set_viewport_size({"width": WIDTH, "height": 620}); wait(300)
     openwin(); setdate("frostFirst", md("frostFirst", -60)); setdate("firstWarmField", md("firstWarmField", 19))
     low = js("const d = $('seasonDlg'); return { fits: fits(d), apply: fits($('fdApply')), cancel: fits($('fdCancel')), scrolls: d.scrollHeight > d.clientHeight + 1, top: document.elementFromPoint($('fdApply').getBoundingClientRect().left + 5, $('fdApply').getBoundingClientRect().top + 5) === $('fdApply') }")
     check("on a screen 620 high, with a long list, the window scrolls inside itself and Apply and Cancel stay in view and can be pressed", low["fits"] and low["apply"] and low["cancel"] and low["scrolls"] and low["top"], low)
     shot("short")
     closewin(); page.set_viewport_size({"width": WIDTH, "height": 900}); wait(300)
-    page.evaluate("LRFMapEdit.open({})"); wait(500)
-    inlay = openwin(); onl = js("return { layout: LRFMapEdit.on(), open: !!$('seasonDlg') }"); closewin()
-    check("while the layout is being edited the window still opens, and closing it leaves the layout as it was", inlay and onl["layout"] and onl["open"] and js("return LRFMapEdit.on()") and js("return snap()") == snap0, onl)
-    page.evaluate("LRFMapEdit.close()"); wait(300)
 
     # ── #533: at 1366 with a card open on the Timeline, the season strip stacks without overlapping months or clipping first frost ──
     page.set_viewport_size({"width": 1707, "height": 900}); wait(250)

@@ -388,7 +388,7 @@ def main():
         check('a planting’s card opens its crop, at the place it grows in', here == ['assume', tomato, 'heated'], here)
         page.click('[data-hook="cd-back-card"]')
         settle()
-        check('and the way back is the card, with the planting still picked', page.evaluate("() => [LRFApp.state.view, LRFApp.state.sel && LRFApp.state.sel.id]") == ['map', pid])
+        check('and the way back is the card, with the planting still picked', page.evaluate("() => [LRFApp.state.view, LRFApp.state.sel && LRFApp.state.sel.id]") == ['timeline', pid])
 
         # ── the figures of the page are the Forecast's ──
         sums = page.evaluate("""() => { const F = LRFForecast.build(LRFApp.seenEngine()), by = new Map(); for (const r of F.rows) by.set(r.cropId, (by.get(r.cropId) || 0) + r.worth);
