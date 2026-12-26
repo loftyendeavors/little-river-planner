@@ -115,6 +115,8 @@ if (figuresMatch && savingMatch && whyMatch) {
     ['tools/app_folder.cjs', 'whole site'],
     ['tests/run.sh', 'whole site'],
     ['tests/plan_store.py', 'whole site'],
+    ['tests/invite_check.py', 'whole site'],
+    ['tools/sheets.cjs', 'whole site'],
     ['tests/farm/data/plan.json', 'whole site'],
     ['.github/workflows/checks.yml', 'whole site'],
     ['js/bench.js', 'smoke'],

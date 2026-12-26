@@ -155,5 +155,5 @@ cd $REPO && node tools/ecowitt_worker_test.mjs 2>&1 | named "soil collector"
 cd $REPO && node tools/order_import_test.mjs 2>&1 | named "order import"
 cd $REPO && node tools/sync_client_test.mjs $APP/js $OLD 2>&1 | named "sync client"
 CHECKS
-one='. "$0"; said=$(eval "$1" 2>&1); flock "$W/quick.lock" printf "%s\n" "$said"'
+one='. "$0"; eval "$1" > "$W/quick.$$" 2>&1; flock "$W/quick.lock" cat "$W/quick.$$"; rm -f "$W/quick.$$"'
 grep -v '^#' "$W/quick.list" | xargs -d '\n' -P "${JOBS:-$(nproc)}" -n 1 sh -c "$one" "$T/env.sh"

@@ -98,7 +98,7 @@ jobs:
           # site1 to site6; the app's own checks run as on main, and main runs everything (#264). The whole site set still runs on
           # a pull request that changes a T3 file (AGENTS.md section 1), the scripts that build the site, the made-up farm, or what
           # runs every check. A check that is itself edited runs on the app's folder in the app parts, and on the
-          # built site on main. Anything not known, such as no pull request found or a list of files that cannot be read, runs it all.
+          # built site on main; invite_check.py is on the list because it has no part but site2. Anything not known, such as no pull request found or a list of files that cannot be read, runs it all.
           if [ "$mode" = full ] && [ "$REF" != refs/heads/main ]; then
             number=$PR
             if [ -z "$number" ]; then number=$(gh api -X GET "repos/$GITHUB_REPOSITORY/pulls" -f state=open -f head="$GITHUB_REPOSITORY_OWNER:$BRANCH" --jq '.[0].number // empty' || true); fi
@@ -110,7 +110,7 @@ jobs:
                 # T3 lists (AGENTS.md section 1, plus waterfeed per #553); .github/claude/review.mjs reads these two lines from main.
                 T3_FIGURES='engine|sowing|forecast|farmdates|week|succession|trays|nursery|seedlib|farmcore|farmweek|cropguide|waterfeed'
                 T3_SAVING='store|sync|merge|snapshots|planshape|planio|sales|advicelog|walklog'
-                why=$(printf '%s\n' "$files" | grep -E '^js/('"$T3_FIGURES"'|'"$T3_SAVING"')\.js$|^worker/|^tools/(build_site|shared|app_folder)\.cjs$|^tests/(farm/|(run|b|env|setup)\.sh$|(verdict|pages|plan_store)\.py$|known-faults\.json$)|^\.github/workflows/checks\.yml$' | grep -vE '^tests/.*\.md$' | head -3 | tr '\n' ' ' || true)
+                why=$(printf '%s\n' "$files" | grep -E '^js/('"$T3_FIGURES"'|'"$T3_SAVING"')\.js$|^worker/|^tools/(build_site|shared|sheets|app_folder)\.cjs$|^tests/(farm/|(run|b|env|setup)\.sh$|(verdict|pages|plan_store|invite_check)\.py$|known-faults\.json$)|^\.github/workflows/checks\.yml$' | grep -vE '^tests/.*\.md$' | head -3 | tr '\n' ' ' || true)
                 if [ -z "$why" ]; then whole=""; else whole="#$number changes $why"; fi
               else whole="the files of #$number could not be read"; files=""; fi
             fi
