@@ -20,6 +20,7 @@ print(json.dumps({'passed': len(names) + 1 - len(bad), 'of': len(names) + 1, 'fa
 PY
 cat > "$W/quick.list" <<'CHECKS'
 node $T/merge_test.cjs $APP $PLAN $FARM/inventory.json | named "merge"   # two copies of one plan joined, record by record: the rules, the five tests, 500 pairs of runs of edits
+node $T/sow_again_test.cjs $APP $PLAN $FARM/inventory.json | named "sown again"   # more seed for a tray already sown: the lot, what stays, taking it back, two devices
 node $T/season_records_test.cjs | named "harvest and buyer records"
 node $T/hooks_test.cjs $REPO | named "hooks"   # every hook a check reads is written by the planner, and nothing styles one
 node $T/glossary_test.cjs $REPO | named "glossary"   # no user-facing string holds a word docs/glossary.md retires

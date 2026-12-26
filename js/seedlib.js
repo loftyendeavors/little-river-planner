@@ -193,21 +193,25 @@
     const year = +(engine.plan && engine.plan.settings && engine.plan.settings.year), season = seasonOf(engine, p);
     return +String(to).slice(0, 4) === year && season === year && seasonOf(engine, { ...p, date: to }) === season;
   }
+  const isAgain = u => !!u && u.source === 'again';   // seed sown again into a tray already sown (sowAgain)
+  const seedUses = p => { const x = p && p.workflow && typeof p.workflow === 'object' ? p.workflow.seedUse : null; return Array.isArray(x) ? x.filter(u => u && Number(u.quantity) > 0) : []; };
+  const againLines = (p, unit) => seedUses(p).filter(u => isAgain(u) && u.unit === stockUnit(unit));
   /**
    * The seed a sowing recorded as used, in the unit its lots are kept in. A sowing recorded through its review (recordSowing) says
    * what it used, none included: its batch's uses are counted, and a recorded nothing is 0. An older record says it only by its
-   * uses. Null when nothing says it, or when it was recorded in another unit: the plan's own count stands then.
+   * uses. Null when nothing says it, or when it was recorded in another unit: the plan's own count stands then, and seed sown again
+   * (againLines) is on top of it.
    */
   function seedUsedLines(p, unit) {
     const su = stockUnit(unit);
     const flow = p && p.workflow && typeof p.workflow === 'object' ? p.workflow : {};
-    const uses = Array.isArray(flow.seedUse) ? flow.seedUse.filter(u => u && u.unit === su && Number(u.quantity) > 0) : [];
+    const uses = seedUses(p).filter(u => u.unit === su), again = uses.filter(isAgain);
     // the latest reviewed sowing, unless it was taken back after (a clear-work of its kind): planting out may still say it was sown
     const history = Array.isArray(flow.history) ? flow.history : [];
     const at = history.map(x => !!(x && x.action === 'complete' && x.sowingReview && x.sowingReview.batchId)).lastIndexOf(true);
     const last = at >= 0 && !history.slice(at + 1).some(x => x && x.action === 'clear-work' && x.kind === history[at].kind) ? history[at] : null;
-    if (last) return last.sowingReview.unit && stockUnit(last.sowingReview.unit) !== su ? null : uses.filter(u => u.batchId === last.sowingReview.batchId);
-    return uses.length ? uses : null;
+    if (last) return last.sowingReview.unit && stockUnit(last.sowingReview.unit) !== su ? null : uses.filter(u => u.batchId === last.sowingReview.batchId).concat(again);
+    return uses.length > again.length ? uses : null;
   }
   function seedUsed(p, unit) {
     const lines = seedUsedLines(p, unit);
@@ -289,16 +293,14 @@
       row.plantings++;
       if (p.established === true) { row.established++; continue; }
       const amount = needOf(r, unit);
-      const lines = sown ? seedUsedLines(p, stockUnit(unit)) : null;
-      const used = lines ? trim6(lines.reduce((n, u) => n + Number(u.quantity), 0)) : null;
-      row.total += used != null ? used : amount || 0; row.planned += amount || 0;
-      if (lines) {
-        for (const u of lines) {
-          const target = usedRowOf(u, p.cropId, unit, row), q = Number(u.quantity);
-          if (target !== row) { row.total = trim6(row.total - q); target.total = trim6(target.total + q); }
-          target.used = trim6(target.used + q);
-        }
-      } else if (sown) row.used = trim6(row.used + (amount || 0));
+      const said = sown ? seedUsedLines(p, unit) : null, lines = said || (sown ? againLines(p, unit) : []);
+      row.total += (said ? 0 : amount || 0) + trim6(lines.reduce((n, u) => n + Number(u.quantity), 0)); row.planned += amount || 0;
+      if (sown && !said) row.used = trim6(row.used + (amount || 0));
+      for (const u of lines) {
+        const target = usedRowOf(u, p.cropId, unit, row), q = Number(u.quantity);
+        if (target !== row) { row.total = trim6(row.total - q); target.total = trim6(target.total + q); }
+        target.used = trim6(target.used + q);
+      }
       const start = r.sow || r.field;
       if (sown) row.recorded.push({ p, r, start });
       if (sown) continue;
@@ -846,7 +848,7 @@
     const kind = material === 'seed' && (r.rack || r.plannedSow) ? 'sow' : 'field';
     const amount = needOf(r, unit) || 0;
     const flow = p.workflow && typeof p.workflow === 'object' ? p.workflow : {}, uses = Array.isArray(flow.seedUse) ? flow.seedUse : [];
-    const prior = uses.reduce((n, u) => n + (u && u.unit === stock && Number(u.quantity) > 0 ? Number(u.quantity) : 0), 0);
+    const prior = uses.reduce((n, u) => n + (u && !isAgain(u) && u.unit === stock && Number(u.quantity) > 0 ? Number(u.quantity) : 0), 0);
     const failed = !!(engine.failedOn && engine.failedOn(p));   // marked failed: nothing more is sown for it
     return { kind, unit, stockUnit: stock, key: v ? 'v:' + v.id : 'c:' + p.cropId, variety: v, crop: c, amount, prior, failed, estimate: failed ? 0 : Math.max(0, stock === 'g' ? trim6(amount - prior) : Math.ceil(amount - prior - 1e-9)),
       planned: kind === 'sow' && !r.rack ? r.plannedSow : r.planned, done: doneDate(p, kind), sown: SOWN_KINDS.some(k => doneDate(p, k)), uses, r };
@@ -929,6 +931,107 @@
     }
     return shares;
   }
+  /** Take seed off the lots on hand, oldest first. entries: the lines the planting keeps of it, with what no lot covered as its own line. */
+  function drawSeed(inventory, s, quantity, date, source, ctx) {
+    const unit = s.stockUnit, batchId = ctx.uid(), used = [];
+    let lib = inventory, left = quantity;
+    for (const lot of lotsToUse(inventory, s.key, unit)) {
+      if (!(left > 1e-9)) break;
+      const take = Math.min(left, Number(lot.quantity));
+      lib = updateLot(lib, lot.id, { quantity: unit === 'g' ? trim6(lot.quantity - take) : lot.quantity - take }, 'use', ctx, `Reviewed sowing ${batchId}: ${take} ${unit}`) || lib;
+      used.push({ lotId: lot.id, quantity: take }); left = unit === 'g' ? trim6(left - take) : left - take;
+    }
+    const entries = used.map(u => ({ lotId: u.lotId, quantity: u.quantity, unit, date, batchId, source }));
+    if (left > 1e-9) entries.push({ lotId: null, quantity: left, unit, date, batchId, source, untracked: true });
+    return { batchId, lib, used, left, entries };
+  }
+  /** Put the seed of those lines back on the lots it came off. Seed of a lot that is gone since is `lost`. */
+  function returnSeed(inventory, lines, batchId, ctx) {
+    let lib = inventory, returned = 0, lost = 0;
+    for (const u of lines) {
+      const q = Number(u.quantity);
+      if (!u.lotId || !(q > 0)) continue;
+      const lot = (lib && Array.isArray(lib.lots) ? lib.lots : []).find(l => l && l.id === u.lotId && l.deleted !== true && l.unit === u.unit);
+      if (!lot) { lost = trim6(lost + q); continue; }
+      lib = updateLot(lib, lot.id, { quantity: u.unit === 'g' ? trim6((Number(lot.quantity) || 0) + q) : (Number(lot.quantity) || 0) + q }, 'count', ctx, `Sowing ${batchId} taken back: ${q} ${u.unit} returned`) || lib;
+      returned = trim6(returned + q);
+    }
+    return { lib, returned, lost };
+  }
+  /** The times a sown tray was sown again, in the order they were recorded: [{ batchId, date, quantity, unit }]. */
+  function sownAgain(p) {
+    const out = new Map();
+    for (const u of seedUses(p)) {
+      if (!isAgain(u)) continue;
+      const row = out.get(u.batchId) || { batchId: u.batchId, date: u.date, quantity: 0, unit: u.unit };
+      row.quantity = trim6(row.quantity + Number(u.quantity));
+      out.set(u.batchId, row);
+    }
+    return [...out.values()];
+  }
+  /** Why no more seed can be sown for a planting, or an empty string: it has to be sown in the nursery, by seed, and not planted out or failed. */
+  function againRefused(engine, p) {
+    const s = sowing(engine, p);
+    if (!s || s.kind !== 'sow' || s.r.rack || (s.unit !== 'seeds' && s.unit !== 'g')) return 'Only a sowing raised in the nursery can be sown again.';
+    if (!s.done) return 'Record the sowing first.';
+    if (s.failed) return 'This planting is marked failed.';
+    return SOWN_KINDS.some(k => !['sow', 'potup', 'harden'].includes(k) && doneDate(p, k)) ? 'It is planted out already.' : '';
+  }
+  /**
+   * What the nursery holds that was sown, a row for each variety and day of sowing, the latest first: where too little came up, more of it
+   * is sown (`can`). A planting that was sown again keeps its row for as long as that is recorded, whatever became of it since, because
+   * that is where it is taken back. today: 'YYYY-MM-DD'.
+   * [{ key, id: the planting more is recorded on (its largest), s: its sowing, ids, date, first: is the first sowing recorded, seeds: what it
+   * took, can, why: what stands in the way, out: when the first of it goes out, again: [{ id, batchId, date, quantity, unit }] }]
+   */
+  function sownRows(engine, today) {
+    const rows = new Map();
+    for (const p of engine.plan.plantings || []) {
+      const again = sownAgain(p).map(x => ({ ...x, id: p.id }));
+      if (!again.length && !(p.done && p.done.sow)) continue;
+      const s = sowing(engine, p);
+      if (!s) continue;
+      const out = s.r.field ? isoOf(s.r.field) : '', why = againRefused(engine, p) || (out && out >= today ? '' : 'Its planting day has passed.');
+      if (why && !again.length) continue;
+      const date = s.done || again[0].date, key = [s.key, date, s.done ? '' : 'open', why].join('|'), used = seedUsedLines(p, s.unit);
+      const row = rows.get(key) || { key, date, first: !!s.done, ids: new Set(), seeds: 0, can: !why, why, out, again: [], s: null };
+      row.ids.add(p.id);
+      if (s.done) row.seeds = trim6(row.seeds + (used ? used.reduce((n, u) => n + (isAgain(u) ? 0 : Number(u.quantity)), 0) : s.amount));
+      row.again.push(...again);
+      if (!row.s || s.amount > row.s.amount) Object.assign(row, { s, id: p.id });
+      if (out < row.out) row.out = out;
+      rows.set(key, row);
+    }
+    const nameOf = x => String((x.s.variety || x.s.crop).name);
+    return [...rows.values()].sort((a, b) => (a.date === b.date ? nameOf(a).localeCompare(nameOf(b)) : a.date < b.date ? 1 : -1));
+  }
+  /**
+   * More seed sown for a planting already sown, where too little came up. input: { date, quantity }. The seed comes off the lots and is
+   * counted as used for the season. The sowing day, the plants and every later date stay: the new seedlings take the place of the missing ones.
+   */
+  function sowAgain(engine, inventory, p, input, ctx) {
+    const why = againRefused(engine, p), date = String((input && input.date) || '');
+    if (why) throw new Error(why);
+    const s = sowing(engine, p);
+    if (!realDay(date)) throw new Error('Choose a real calendar date.');
+    if (date > ctx.today) throw new Error('Work that has not happened yet cannot be recorded. Choose today or an earlier day.');
+    if (date < s.done) throw new Error(`That is before it was first sown (${s.done}).`);
+    const quantity = amountOf(input.quantity, s.stockUnit, 'Seed used');
+    if (!(quantity > 0)) throw new Error('Type the seed used.');
+    const { batchId, lib, used, left, entries } = drawSeed(inventory, s, quantity, date, 'again', ctx), flow = p.workflow && typeof p.workflow === 'object' ? p.workflow : {};
+    return { planting: { ...p, workflow: { ...flow, seedUse: [...listOf(flow, 'seedUse'), ...entries] } }, inventory: used.length ? lib : null, used, untracked: left > 1e-9 ? left : 0, quantity, stockUnit: s.stockUnit, batchId };
+  }
+  /**
+   * Take one of those back: its seed goes back on its lots. A line of 0 seeds stays in its place, for the join to tell a sowing taken
+   * back from one the other device has not seen (js/merge.js).
+   */
+  function takeBackAgain(engine, inventory, p, batchId, ctx) {
+    const flow = p.workflow && typeof p.workflow === 'object' ? p.workflow : {}, uses = listOf(flow, 'seedUse'), mine = uses.filter(u => isAgain(u) && u.batchId === batchId && Number(u.quantity) > 0);
+    if (!mine.length) throw new Error('That sowing is no longer recorded.');
+    const { lib, returned, lost } = returnSeed(inventory, mine, batchId, ctx);
+    const { unit, date } = mine[0], none = { lotId: null, quantity: 0, unit, date, batchId, source: 'again' };
+    return { planting: { ...p, workflow: { ...flow, seedUse: [...uses.filter(u => !mine.includes(u)), none] } }, inventory: returned ? lib : null, returned, lost, stockUnit: unit };
+  }
   /**
    * Record a sowing. input: { date: 'YYYY-MM-DD', quantity?: what was used (the plan's own count when left out), note? }.
    * ctx adds today: 'YYYY-MM-DD'. Seed comes off the lots on hand, oldest first; whatever was used beyond them is
@@ -963,16 +1066,7 @@
       if (!read.ok) throw new Error(read.why);
       quantity = read.value;
     }
-    const batchId = ctx.uid(), used = [];
-    let lib = inventory, left = quantity;
-    for (const lot of lotsToUse(inventory, s.key, unit)) {
-      if (!(left > 1e-9)) break;
-      const take = Math.min(left, Number(lot.quantity));
-      lib = updateLot(lib, lot.id, { quantity: unit === 'g' ? trim6(lot.quantity - take) : lot.quantity - take }, 'use', ctx, `Reviewed sowing ${batchId}: ${take} ${unit}`) || lib;
-      used.push({ lotId: lot.id, quantity: take }); left = unit === 'g' ? trim6(left - take) : left - take;
-    }
-    const entries = used.map(u => ({ lotId: u.lotId, quantity: u.quantity, unit, date, batchId, source: 'sowing' }));
-    if (left > 1e-9) entries.push({ lotId: null, quantity: left, unit, date, batchId, source: 'sowing', untracked: true });
+    const { batchId, lib, used, left, entries } = drawSeed(inventory, s, quantity, date, 'sowing', ctx);
     const planned = s.kind === 'sow' && s.planned instanceof Date && !Number.isNaN(+s.planned) ? isoOf(s.planned) : null;
     const entry = { action: 'complete', date, note: String((input && input.note) || '').trim(), at: ctx.now, kind: s.kind, previousActual: null, sowingReview: { v: 1, batchId, unit } };
     if (planned) entry.planned = planned;
@@ -1076,19 +1170,11 @@
   function takeBackSowing(engine, inventory, p, ctx) {
     const s = sowing(engine, p);
     if (!s || !s.done) throw new Error('No sowing is recorded for this planting.');
+    if (sownAgain(p).length) throw new Error('More was sown after it. Take that back first, under Sow more.');
     const flow = p.workflow && typeof p.workflow === 'object' ? p.workflow : {}, history = listOf(flow, 'history'), uses = listOf(flow, 'seedUse');
     const last = history.slice().reverse().find(x => x && x.action === 'complete' && x.kind === s.kind && x.sowingReview && x.sowingReview.batchId), batchId = last ? last.sowingReview.batchId : null;
     const mine = batchId ? uses.filter(u => u && u.batchId === batchId) : [], rest = uses.filter(u => !mine.includes(u));
-    let lib = inventory, returned = 0, lost = 0;
-    for (const u of mine) {
-      const q = Number(u.quantity);
-      if (!u.lotId || !(q > 0)) continue;
-      const lot = (lib && Array.isArray(lib.lots) ? lib.lots : []).find(l => l && l.id === u.lotId && l.deleted !== true && l.unit === u.unit);
-      if (!lot) { lost = trim6(lost + q); continue; }
-      lib = updateLot(lib, lot.id, { quantity: u.unit === 'g' ? trim6((Number(lot.quantity) || 0) + q) : (Number(lot.quantity) || 0) + q }, 'count', ctx, `Sowing ${batchId} taken back: ${q} ${u.unit} returned`) || lib;
-      returned = trim6(returned + q);
-    }
-    const done = { ...p.done };
+    const { lib, returned, lost } = returnSeed(inventory, mine, batchId, ctx), done = { ...p.done };
     delete done[s.kind];
     const workflow = { ...flow, history: [...history, { action: 'clear-work', kind: s.kind, previousActual: s.done, date: ctx.today, note: returned ? `${returned} ${s.stockUnit} returned to stock` : '', at: ctx.now }] };
     if (rest.length) workflow.seedUse = rest; else delete workflow.seedUse;
@@ -1260,5 +1346,5 @@
 
   return { norm, startOf, BASES, supplierKey, varietyKey, urlKey, hostOf, inferCrop, matches, elsewhere, fields, apply, record, derived, newCrop, required, seasonOf, yearOfDate, onTasks, staysIn, seedUsed, stock, measures, emptyInventory, slimLog, stockUnit, lifeOf, lotsFor, addLot, quickLot, updateLot, receiveLot, deleteLot, moveLot, unlisted, setOnHand,
     COUNT_LEVELS, countId, packetOf, packetsHold, readLeft, countList, countShort, countLot, countNone, countAdd, countAgain,
-    sizeOf, packs, cover, toCover, money, perGram, orderSheet, orderText, orderCsv, supplierOf, boughtFrom, lotsOf, materialOf, sowing, shortFor, lotsToUse, typedAmount, shareAmount, recordSowing, dayShortages, seedUseSummary, takeBackSowing, doneDate, realDay, yearAway, YEAR_DAYS, SOWN_KINDS, DONE_ORDER, unheld, DONE_WORD, STOCK_UNITS, UNIT_WORD, STAGES };
+    sizeOf, packs, cover, toCover, money, perGram, orderSheet, orderText, orderCsv, supplierOf, boughtFrom, lotsOf, materialOf, sowing, shortFor, lotsToUse, typedAmount, shareAmount, recordSowing, dayShortages, seedUseSummary, takeBackSowing, sownAgain, againRefused, sownRows, sowAgain, takeBackAgain, doneDate, realDay, yearAway, YEAR_DAYS, SOWN_KINDS, DONE_ORDER, unheld, DONE_WORD, STOCK_UNITS, UNIT_WORD, STAGES };
 });

@@ -6,6 +6,7 @@ What the owner decided, and when. Newest first; an older line stands unless a ne
 
 | Date | Decision |
 |---|---|
+| Dec 26, 2026 | **Too little came up: Sow more** (12:53 and 1:05 pm, both approved in the review book; #1424). A key in the Nursery, while something sown still stands there: press the variety, say the seeds and the day. The seeds come off stock; the planting keeps its date, its bed and its numbers. A planting of its own for the re-sown plants was turned down. A tray added for them isn't counted on the benches or in Supplies. |
 | Dec 26, 2026 | **The redesign is finished before the owner tests by hand** (10:42 am: "we must complete full re-design before its worth doing any of those tests"). The two-device test (#245) and the Cloudflare updates (#488) move behind it. |
 | Dec 26, 2026 | **The other kept pages start now,** a few at a time, without waiting for What comes on when (10:43 am, "Start them now", on the question that recommended it). It lifts the wait of December 25. |
 | Dec 26, 2026 | **House A's tomatoes are the first sowing, January 6** (10:57 am: "Jan 5 or 6 for actual sowing date"), and the rest starts February 6. It replaces January 18. He may still change it in the planner. |

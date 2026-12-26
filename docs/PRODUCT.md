@@ -21,7 +21,7 @@ The owner approved chef ordering on Dec 20, 2026 at 8:53 am. Chefs place orders 
 All four, before the first sowing of 2027 (the date is in `docs/ROADMAP.md`):
 
 1. **Bed map and successions:** what goes where, and when.
-2. **Nursery, sowing and trays.**
+2. **Nursery, sowing and trays.** Where too little came up, the seed sown again is recorded on the same planting (Sow more): it comes off stock, and the planting keeps its date, its bed and its numbers.
 3. **Field tasks and harvest recording,** on a phone in the field.
 4. **Forecast and demand for the restaurant accounts,** over the whole season.
 

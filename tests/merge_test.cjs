@@ -1382,6 +1382,8 @@ tryCase('a slimmed plan joined with an older device\'s whole-copy log: the count
   check('5. a joined log that the lots do not follow fails', /does not follow the joined record/.test(v(logOff)) || /not in the joined plan/.test(v(logOff)), v(logOff));
   const logOnly = { ...good.plan, seedInventory: { ...good.plan.seedInventory, adjustments: [...good.plan.seedInventory.adjustments, { id: 'seed_adjustment_extra', lotId: LOT, kind: 'count', reason: '', before: { quantity: 0 }, after: { quantity: 5 } }] } };
   check('5. and so does a line in the joined log that no lot follows', /does not follow the joined record/.test(v(logOnly)), v(logOnly));
+  const n5 = setP(s5, A1.id, { note: 'm' }), k5 = M.merge(s5, n5, setP(s5, A2.id, { note: 't' })), bare = putPlanting(k5.plan, (({ seedUse, ...workflow }) => ({ ...planting(k5.plan, A1.id), workflow }))(planting(k5.plan, A1.id).workflow));
+  check('5. a sowing both devices hold whose seed lines the joined planting has lost fails', ok(k5) && /does not add up/.test(M.verify(s5, n5, setP(s5, A2.id, { note: 't' }), bare, k5.report)), M.verify(s5, n5, setP(s5, A2.id, { note: 't' }), bare, k5.report));
   check('5. seed lines left on a planting whose sowing was taken back, with the seed back on the lot, fail: the lots are worked a second way, from the lines', ok(j5) && M.verify(s5, m5, t5, j5.plan, j5.report) === '' && /does not add up/.test(M.verify(s5, m5, t5, left, j5.report)), M.verify(s5, m5, t5, left, j5.report));
 }
 
