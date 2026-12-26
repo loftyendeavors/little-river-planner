@@ -5,8 +5,8 @@
  * a week with none is seen beside the planting that could fill it. Open ground pressed: what fits it, best first (LRFSuccession.fillGaps:
  * what fills weeks the crop has none, then what earns most), the first of them drawn in the bed at once.
  *
- * It changes nothing itself. "Other day" is the calendar every page uses, "Everything about it" and "Plan …" open the full card
- * (js/card.js), where a planting is changed and a crop is planted, with Undo. Any other pick (a bed, a tray batch, a planting with no bed)
+ * "Plan …" plants the chosen crop as it is drawn, with Undo, and is all this card changes. "Other day" is the calendar every page uses;
+ * "Everything about it" and "Change it first" open the full card (js/card.js), where everything else is changed. Any other pick (a bed, a tray batch, a planting with no bed)
  * has the full card from the start. js/card.js asks `holds` whether this one stands in its place.
  */
 (function (root) {
@@ -105,7 +105,7 @@
 
   // ── open ground ──
   /** Where nothing that fits has a price and a yield of the grower's own, what fits is still said, with no figure to go by: none is guessed. */
-  const bare = (eng, o) => root.LRFAhead.fitsIn(eng, o).filter(t => t.ok !== false && !t.frost && t.r.harvestDays > 0).map(t => ({ kind: 'bare', crop: t.crop, varietyId: t.p.varietyId || '', p: t.p, r: t.r, ft: t.r.physicalLength, sow: t.r.sow || t.r.field, plant: t.r.field, nursery: !!t.r.sow, firstPick: t.r.first, lastPick: t.r.last })).filter(q => q.sow >= E.s2d(App.today()));
+  const bare = (eng, o) => root.LRFAhead.fitsIn(eng, o).filter(t => t.ok !== false && !t.frost && t.r.harvestDays > 0).map(t => ({ kind: 'bare', crop: t.crop, varietyId: t.p.varietyId || '', p: t.p, r: t.r, ft: t.r.physicalLength, sow: t.r.sow || t.r.field, plant: t.r.field, nursery: !!t.r.sow, firstPick: t.r.first, lastPick: t.r.last, summer: t.summer })).filter(q => q.sow >= E.s2d(App.today()));
   /** What fits, worked out between frames so the press is answered at once, and kept while the plan stands. */
   function findFits(o) {
     const eng = App.state.engine;
@@ -152,12 +152,21 @@
     });
     return [head(null, `${/^\d/.test(String(bed.bed)) ? 'Bed ' : ''}${bed.bed}, ${when}`, note),
       list.length ? h('div.np-tl-fits-list', parts) : h('p.np-mut', { dataset: { hook: 'tl-fit-none' } }, fits.done ? 'Nothing on your crop list fits here before the season ends.' : 'Working out what fits…'),
-      list.length > shown.length ? h('div.np-tl-rest', h('span', `${num(list.length - shown.length)} more fit`), h('button', { type: 'button', dataset: { hook: 'tl-fit-all' }, onclick: () => redrawn({ all: true }) }, 'Show all')) : null,
+      chosen && chosen.summer ? h('p.np-tl-watch', { dataset: { hook: 'tl-fit-watch' } }, UI.plainDays(chosen.summer)) : null,
+      chosen ? h('div.np-tl-rest', list.length > shown.length ? h('button', { type: 'button', dataset: { hook: 'tl-fit-all' }, onclick: () => redrawn({ all: true }) }, `Show ${num(list.length - shown.length)} more`) : h('span'),
+        K.readOnly() ? null : h('button', { type: 'button', dataset: { hook: 'tl-fit-change' }, title: 'Its variety, day and length', onclick: () => change(o, chosen) }, 'Change it first')) : null,
       h('footer', chosen ? h('p', h('b', chosen.nursery ? `Sow ${day(chosen.sow)}` : `Sow ${day(chosen.plant)}`), h('small', chosen.nursery ? `in the bed ${day(chosen.plant)}` : 'straight in the bed')) : h('p'),
-        chosen ? mark(P.key(`Plan ${low(chosen.crop)}`, () => plan(o, chosen), { look: 'go' }), { hook: 'tl-fit-plan' }) : fits.done ? mark(P.key('Everything about it', more), { hook: 'tl-card-more' }) : null)];
+        chosen ? K.readOnly() ? null : mark(P.key(`Plan ${low(chosen.crop)}`, () => plan(o, chosen), { look: 'go' }), { hook: 'tl-fit-plan' }) : fits.done ? mark(P.key('Everything about it', more), { hook: 'tl-card-more' }) : null)];
   }
-  /** Today's way in: the opening's own card, with this crop picked on its day, where its variety, day and length can still be changed and one press plants it. */
+  /** The crop as it stands in the bed on the chart, planted as it is: one step, and one Undo. What the plan's own rules turn down, they say themselves. */
   function plan(o, q) {
+    const p = root.LRFAhead.plant(o, q, q.crop, { noPast: true });
+    if (!p) return;
+    UI.toast(`${listName(q.crop)} planned in ${App.bedLabel(o.bed)}, ${q.nursery ? `sow ${day(q.sow)}, plant ${day(q.plant)}` : `sow ${day(q.plant)}`}`, { label: 'Undo', run: App.undo });
+    App.select({ type: 'planting', id: p.id });
+  }
+  /** The opening's full card with this crop picked on its day: there its variety, day and length are changed, and one press plants it. */
+  function change(o, q) {
     root.LRFAhead.pickIn(o.id, { cropId: q.crop.id, varietyId: q.varietyId || '', date: E.d2s(q.plant), ft: q.ft && q.ft < o.length - 0.01 ? q.ft : '' });
     more();
   }
