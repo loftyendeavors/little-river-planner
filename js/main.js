@@ -71,9 +71,12 @@
   // tests/env.sh). The foot of the Save menu says it, with the plan's own facts beside it.
   root.LRFChanges.init(`Preview ${(root.LRFBuilt && root.LRFBuilt.label) || '?'}`);
 
-  // ── the six words, and the pages of the one he is on beside it (#1302) ──
+  // ── the words, and after them the pages of the open one (#1302) ──
   const nav = document.querySelector('.np-words'), words = [...nav.querySelectorAll('.np-word')];
   const keyOf = word => word.querySelector('[data-word-btn]'), tabsOf = word => [...word.querySelectorAll('[data-view-btn]')];
+  const bar = document.querySelector('header.np-bar'), Glide = root.LRFBarGlide;
+  // each word keeps the room its bold letters need, so that none moves when another opens
+  for (const key of nav.querySelectorAll('.np-tab')) key.lastChild.replaceWith(root.LRFUI.h('span', { dataset: { text: key.textContent } }, key.textContent));
   /** A page whose part of the farm is switched off is `hidden` (Water, Climate and Orders say so themselves), and Find and Scout read that. */
   const pagesOf = word => tabsOf(word).filter(tab => !tab.hidden).map(tab => tab.dataset.viewBtn);
   /** What a word opens: its first page. Harvest opens on Orders while something is to be packed or sent today, else on Forecast. */
@@ -81,31 +84,41 @@
     const pages = pagesOf(word);
     return pages[0] === 'orders' && pages[1] && !root.LRFOrders.today() ? pages[1] : pages[0];
   }
+  let shown = '';   // the page the bar last showed
   function drawWords() {
-    const view = App.state.view;
+    const view = App.state.view, was = shown && nav.querySelector(`[data-view-btn="${shown}"]`);
     for (const word of words) {
       const pages = pagesOf(word), on = pages.includes(view), many = pages.length > 1, key = keyOf(word), waits = word.querySelector('[data-view-btn][data-pending]:not([hidden])');
       word.hidden = !pages.length;   // its pages are switched off: the word goes with them and the bar closes up
+      word.toggleAttribute('data-many', many);
       word.toggleAttribute('data-open', on && many);
-      key.toggleAttribute('data-here', on && !many);
+      key.toggleAttribute('data-here', on);
       if (on) key.setAttribute('aria-current', many ? 'true' : 'page');
       else key.removeAttribute('aria-current');
       // a count that waits on a page shows on its word while the page itself is not beside it
       if (waits && !(on && many)) key.dataset.pending = waits.dataset.pending;
       else delete key.dataset.pending;
-      for (const tab of tabsOf(word)) {
-        const here = tab.dataset.viewBtn === view;
-        tab.setAttribute('aria-pressed', String(here));
-        tab.toggleAttribute('data-here', here);
-      }
+      for (const tab of tabsOf(word)) tab.setAttribute('aria-pressed', String(tab.dataset.viewBtn === view));
     }
+    const now = nav.querySelector(`[data-view-btn="${view}"]`);
+    if (now && now !== was) {
+      const from = was && was.closest('.np-word'), to = now.closest('.np-word');
+      if (from === to) Glide.slide(was, now);
+      else Glide.glide(nav, from && keyOf(from), keyOf(to));
+    }
+    shown = now ? view : '';
     switched.takeRecords();   // its own marks are not a page switched on or off: without this it would answer itself for ever
   }
   const switched = new MutationObserver(drawWords);
   switched.observe(nav, { subtree: true, attributeFilter: ['hidden', 'data-pending'] });
   for (const word of words) {
-    keyOf(word).addEventListener('click', () => App.setView(opens(word)));
-    for (const tab of tabsOf(word)) tab.addEventListener('click', () => root.LRFSowView.openPage(tab.dataset.viewBtn));
+    const turn = open => () => {
+      const from = App.state.view;
+      open();
+      if (App.state.view !== from) Glide.play(document.querySelector('.work'), 'data-turns');
+    };
+    keyOf(word).addEventListener('click', turn(() => App.setView(opens(word))));
+    for (const tab of tabsOf(word)) tab.addEventListener('click', turn(() => root.LRFSowView.openPage(tab.dataset.viewBtn)));
   }
   App.on('view', drawWords);
   drawWords();
@@ -216,13 +229,13 @@
 
   /**
    * The bar on one line, whatever the window and the farm's name. Where room is short a whole thing leaves, in this order, until the
-   * rest fits: the year, the words beside Find and Undo, Scout's word, the word of Loose ends (its count stays), all but the first part
+   * rest fits: the year, the words Undo and Redo, Scout's word, the word of Loose ends (its count stays), all but the first part
    * of a save's trouble, the microphone (it stands in Scout's own card too). Nothing wraps and no letter shrinks. After that the farm's
    * name ends in "…", and in a window as narrow as a tablet's the words can be pushed sideways.
    */
   const LEAVES = ['year', 'acts', 'scout', 'loose', 'tail', 'mic', 'name', 'snug'];
   function fitHeader() {
-    const bar = document.querySelector('header.np-bar'), words = bar.querySelector('.np-words');
+    const words = nav;
     delete bar.dataset.gone;
     if (document.body.classList.contains('phone')) return;
     const fits = () => words.scrollWidth <= words.clientWidth && bar.scrollWidth <= bar.clientWidth;

@@ -63,11 +63,11 @@ with sync_playwright() as pw:
     start = js("return { n: S.plan.plantings.length, undo: S.undo.length, today: A.today(), now };")
     check("the page believes it is May 5 of the plan's year, with a plan in it and nothing to undo", start["today"].endswith("-05-05") and start["now"].endswith("-05-03") and start["n"] > 300 and start["undo"] == 0, start)
 
-    # ── the bar: six words, and the pages of the open one beside it (#1302); how it fits is held by polish_check.py ──
+    # ── the bar: the Map and six words, and the pages of the open one after them (#1302); how it fits is held by polish_check.py ──
     bar = js("""const words = [...document.querySelectorAll('.np-word')];
       return { order: words.map(w => [w.querySelector('[data-word-btn]').textContent, ...[...w.querySelectorAll('[data-view-btn]')].map(b => b.dataset.viewBtn)]), titles: [...document.querySelectorAll('[data-hook="view-tab"]')].every(b => (b.title || '').length > 10) };""")
-    check("the bar reads Today, Plan, Nursery, Houses & Fields, Harvest, Crops, and every page has its place under one of them, by the id it always had (the Nursery is still the view 'trays', Tasks still 'sow')",
-          bar["order"] == [["Today", "sow"], ["Plan", "map", "timeline", "succession"], ["Nursery", "trays"], ["Houses & Fields", "climate", "water"], ["Harvest", "orders", "harvest"], ["Crops", "assume", "seeds"]], bar)
+    check("the bar reads Map, Today, Plan, Nursery, Houses & Fields, Harvest, Crops, and every page has its place under one of them, by the id it always had (the Nursery is still the view 'trays', Tasks still 'sow')",
+          bar["order"] == [["Map", "map"], ["Today", "sow"], ["Plan", "timeline", "succession"], ["Nursery", "trays"], ["Houses & Fields", "climate", "water"], ["Harvest", "orders", "harvest"], ["Crops", "assume", "seeds"]], bar)
     check("each page says in a tooltip what it is for", bar["titles"], bar)
     wait(400)
     crowd = js("const s = $('saveState'), was = [s.textContent, s.dataset.state]; s.textContent = 'Browser full · not saved · click to retry'; s.dataset.state = 'error'; return was;"); wait(300)

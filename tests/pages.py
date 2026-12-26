@@ -20,7 +20,7 @@ def go(page, view):
 # over anything else or off the side. gone: what has left for want of room (js/main.js, fitHeader). said: the save's words, where they stand
 BAR = """(() => {
   const box = e => e.getBoundingClientRect(), top = document.querySelector('header.np-bar'), nav = top.querySelector('.np-words');
-  const drawn = e => e.getClientRects().length > 0, keys = [...nav.querySelectorAll('button')].filter(drawn), n = box(nav), acts = box(top.querySelector('.np-acts')), said = document.getElementById('saveState');
+  const drawn = e => e.checkVisibility({ visibilityProperty: true }), keys = [...nav.querySelectorAll('button')].filter(drawn), n = box(nav), acts = box(top.querySelector('.np-acts')), said = document.getElementById('saveState');
   const inside = b => box(b).left >= n.left - 0.5 && box(b).right <= n.right + 0.5 && b.scrollWidth <= b.clientWidth + 1 && Math.abs(box(b).top - box(keys[0]).top) <= 1;
   return { pages: [...nav.querySelectorAll('[data-view-btn]')].filter(b => !b.hidden).length,
     words: keys.filter(b => b.dataset.wordBtn).map(b => b.textContent), beside: keys.filter(b => b.dataset.viewBtn).map(b => b.textContent),

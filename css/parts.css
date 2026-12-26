@@ -100,14 +100,38 @@
 .np-farm-key:disabled { cursor: default; }
 .np-farm-key:disabled::after { display: none; }
 .np-farm .menu-pop { left: var(--np-space-4); right: auto; transform-origin: top left; }
-/* the words. The one he is on opens into a tray with its pages beside it; the page on screen is the green one */
-.np-words { flex: 0 1 auto; display: flex; align-items: center; gap: var(--np-space-4); min-width: 0; overflow-x: auto; scrollbar-width: none; }
-.np-word { flex: none; display: flex; align-items: center; height: var(--np-key); border-radius: var(--np-corner-12); }
-.np-pages { display: none; }
-.np-word[data-open] { padding: 0 var(--np-space-4); background: var(--np-field); }
-.np-word[data-open] > .np-tab { padding-right: var(--np-space-8); font-weight: 600; }
-.np-word[data-open] > .np-pages { display: flex; }
+/* the words stand still, and the open one is green. After the last word one place holds the pages of the open word: every word's pages lie
+   there, as wide as the widest, so that opening another word moves nothing */
+.np-words { flex: 0 1 auto; position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: max-content; align-items: center; height: var(--np-key); min-width: 0; margin-left: var(--np-space-8); overflow-x: auto; scrollbar-width: none; }
+.np-words .np-tab { padding: 0 var(--np-space-16); }
+.np-words .np-tab > span { display: grid; }
+.np-words .np-tab > span::after { content: attr(data-text); height: 0; overflow: hidden; visibility: hidden; font-weight: 600; }
+.np-word { display: contents; }
+.np-word[hidden] { display: none; }
 .np-tab[data-here] { background: var(--np-g4); color: #fff; font-weight: 600; }
+/* the Map is the place to come back to from every job: its sign and its green set it apart */
+.np-map-key { margin-right: var(--np-space-12); }
+.np-words .np-map-key { color: var(--np-g4); font-weight: 600; }
+.np-words .np-map-key[data-here] { color: #fff; }
+.np-pages { grid-row: 1; grid-column: 8; display: flex; gap: var(--np-space-24); padding-left: var(--np-space-24); visibility: hidden; opacity: 0; translate: -8px 0; transition: opacity var(--speed-press) var(--ease), visibility var(--speed-press) var(--ease), translate var(--speed-press) var(--ease); }
+.np-word:not([data-many]) > .np-pages { display: none; }
+.np-word[data-open] > .np-pages { visibility: visible; opacity: 1; translate: none; transition: opacity var(--speed-move) var(--ease) var(--speed-press), translate var(--speed-move) var(--ease) var(--speed-press); }
+.np-words .np-pages .np-tab { position: relative; padding: 0; color: var(--np-mut); }
+.np-words .np-pages .np-tab[aria-pressed="true"] { color: var(--np-ink); font-weight: 600; }
+.np-pages .np-tab[aria-pressed="true"]::before { content: ""; position: absolute; inset: auto 0 0; height: 3px; border-radius: var(--np-corner-round); background: var(--np-g4); transform-origin: left; }
+/* how it moves (js/barglide.js): the green slides as a cut through a copy of the words, and slows down without a bounce */
+@property --np-left { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --np-right { syntax: "<length>"; inherits: false; initial-value: 0px; }
+.np-glide { position: absolute; inset: 0; overflow: hidden; clip-path: inset(4px var(--np-right) 4px var(--np-left) round 12px); background: var(--np-g4); pointer-events: none; --np-settle: linear(0, 0.055 5%, 0.173 10%, 0.31 15%, 0.442 20%, 0.657 30%, 0.801 40%, 0.888 50%, 0.939 60%, 0.967 70%, 0.983 80%, 1); transition: --np-left 400ms var(--np-settle), --np-right 300ms var(--np-settle); }
+.np-glide[data-way="back"] { transition: --np-left 300ms var(--np-settle), --np-right 400ms var(--np-settle); }
+.np-glide > .np-tab { position: absolute; top: 4px; justify-content: center; padding: 0; color: #fff; font-weight: 600; }
+.np-words[data-glides] > .np-word > .np-tab[data-here] { background: none; color: inherit; font-weight: 400; }
+.np-words[data-glides] > .np-word > .np-map-key[data-here] { color: var(--np-g4); font-weight: 600; }
+.np-pages .np-tab[data-slides]::before { animation: np-slide var(--speed-move) var(--ease) both; }
+@keyframes np-slide { from { transform: translateX(var(--np-shift)) scaleX(var(--np-scale)); } }
+.np-bar ~ .work[data-turns] { animation: np-turn var(--speed-move) var(--ease) both; }
+@keyframes np-turn { from { opacity: 0; translate: 0 12px; } }
+@media (prefers-reduced-motion: reduce) { .np-pages, .np-word[data-open] > .np-pages { transition: none; } }
 .np-tab[data-pending]::after, .np-tab > b { content: attr(data-pending); min-width: 20px; padding: 0 var(--np-space-4); border-radius: var(--np-corner-round); background: var(--np-hot); color: #fff; font: 600 var(--np-type-13)/20px var(--np-face); text-align: center; }
 /* what stands at the right: the save's trouble, while there is any; Find; Loose ends; Undo; Scout */
 .np-acts { flex: none; display: flex; align-items: center; gap: var(--np-space-4); min-width: 0; margin-left: auto; padding-left: var(--np-space-4); }
@@ -121,11 +145,13 @@
 .np-scout .scout-hot svg { border-radius: var(--np-corner-round); box-shadow: 0 0 0 2px var(--np-hot); }
 @media (hover: hover) {
   .np-tab:not([data-here], :disabled):hover, .np-farm-key:not(:disabled):hover { background: var(--np-field); }
-  .np-word[data-open] .np-tab:not([data-here]):hover, .np-scout button:hover { background: color-mix(in srgb, var(--np-field) 94%, var(--np-ink)); }
+  .np-pages .np-tab:not(:disabled):hover { background: none; color: var(--np-ink); }
+  .np-scout button:hover { background: color-mix(in srgb, var(--np-field) 94%, var(--np-ink)); }
   .np-said:hover { background: color-mix(in srgb, var(--np-hot-soft) 94%, var(--np-ink)); }
 }
 /* where room is short a whole thing leaves (js/main.js, fitHeader) */
 .np-bar[data-gone~="year"] .np-farm-year,
+.np-bar #findBtn > span,
 .np-bar[data-gone~="acts"] .np-slim > span,
 .np-bar[data-gone~="scout"] .np-scout span { display: none; }
 .np-bar[data-gone~="loose"] .np-tab:has(> b) { gap: 0; font-size: 0; }
@@ -134,8 +160,13 @@
 .np-bar[data-gone~="mic"] .np-scout button:last-child { display: none; }
 .np-bar[data-gone~="name"] .np-farm { flex: 0 99999 auto; min-width: 88px; }
 .np-bar[data-gone~="name"] .np-farm-name { min-width: 0; }
-.np-bar[data-gone~="snug"] :is(.np-words, .np-acts) { gap: 0; }
-.np-bar[data-gone~="snug"] .np-words .np-tab { padding: 0 var(--np-space-8); }
+.np-bar[data-gone~="snug"] .np-acts { gap: 0; }
+.np-bar[data-gone~="year"] .np-words .np-tab[data-word-btn] { padding: 0 var(--np-space-12); }
+.np-bar[data-gone~="year"] .np-pages { gap: var(--np-space-16); padding-left: var(--np-space-16); }
+.np-bar[data-gone~="snug"] .np-words .np-tab[data-word-btn] { padding: 0 var(--np-space-8); }
+.np-bar[data-gone~="snug"] .np-map-key { margin-right: 0; }
+/* Undo stands there while there is something to undo */
+body:not(.phone) > .np-bar #undoBtn:disabled { display: none; }
 /* a practice copy has its band over the bar */
 .practice > .np-bar { grid-row: 2; }
 /* ── a phone (js/phonebar.js) ── its head: the farm's name, or the pages of Houses while one of them is open; Undo; Scout. A page of the new
@@ -152,8 +183,11 @@
 .phone > .np-bar:has([data-word="houses"][data-open]) .np-farm-key { display: none; }
 .phone > .np-bar .np-words:has([data-word="houses"][data-open]), .phone > .np-bar [data-word="houses"][data-open] > .np-pages { display: flex; }
 .phone > .np-bar :is(.np-word:not([data-word="houses"]), [data-word-btn]) { display: none; }
-.phone > .np-bar .np-word[data-open] { padding: 0; background: var(--np-tray); }
-.phone > .np-bar .np-pages .np-tab { height: var(--np-key); padding: 0 var(--np-space-16); }
+.phone > .np-bar .np-words { margin: 0; }
+.phone > .np-bar .np-pages { gap: 0; padding: 0; border-radius: var(--np-corner-12); background: var(--np-tray); }
+.phone > .np-bar .np-pages .np-tab { height: var(--np-key); padding: 0 var(--np-space-16); color: var(--np-ink); }
+.phone > .np-bar .np-pages .np-tab[aria-pressed="true"] { background: var(--np-g4); color: #fff; }
+.phone > .np-bar .np-pages .np-tab::before { display: none; }
 .np-top { display: flex; align-items: center; gap: var(--np-space-8); min-height: 52px; }
 .np-top h1 { flex: 1; min-width: 0; padding-left: var(--np-space-4); font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.02em; }
 .np-top h1 small { display: block; font: 400 var(--np-type-15)/20px var(--np-face); letter-spacing: 0; color: var(--np-mut); }

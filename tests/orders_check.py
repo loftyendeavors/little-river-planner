@@ -111,8 +111,8 @@ with sync_playwright() as p:
     page.evaluate("() => { window.held = false; LRFApp.emit('sync'); }"); page.wait_for_selector(".fo-tabs"); settle()
     check("and loads by itself once sync has finished", page.locator(".fo-order").count() == 3)
     if WIDTH >= 600:
-        COUNTS = "[...document.querySelectorAll('.np-words [data-pending]')].filter(b => b.getClientRects().length).map(b => b.textContent + ' ' + b.dataset.pending)"
-        there = page.evaluate(COUNTS); page.evaluate("LRFApp.setView('sow')"); away = page.evaluate(COUNTS)
+        COUNTS = "[...document.querySelectorAll('.np-words [data-pending]')].filter(b => b.checkVisibility({ visibilityProperty: true })).map(b => b.textContent + ' ' + b.dataset.pending)"
+        there = page.evaluate(COUNTS); page.evaluate("LRFApp.setView('sow')"); page.wait_for_timeout(300); away = page.evaluate(COUNTS)
         page.click('[data-word-btn="harvest"]'); first = page.evaluate("LRFApp.state.view")
         check("orders to review are counted beside Orders, and on Harvest from any other page; with nothing to pack yet, Harvest opens Forecast", [there, away, first] == [["Orders 3"], ["Harvest 3"], "harvest"], [there, away, first])
         page.click('[data-view-btn="orders"]'); page.wait_for_selector(".fo-tabs"); settle()
