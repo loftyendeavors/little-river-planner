@@ -115,7 +115,7 @@ with sync_playwright() as pw:
     ids = [x["id"] for x in five["list"]]
 
     # ══ one share made shorter by hand ══
-    js("A.setView('timeline'); A.select({ type: 'planting', id: arg })", ids[1]); wait(700)
+    js("A.setView('timeline'); A.select({ type: 'planting', id: arg }); LRFTimelineCard.more()", ids[1]); wait(700)
     page.locator("#fLength").fill(f"{num(sub['cap'] / 5 - 1)}"); page.keyboard.press("Tab"); wait(500)
     check("a share typed shorter is one step", js("return S.undo.length") == 5, js("return S.undo.length"))
     # the panel: who it shares with, and equal shares again

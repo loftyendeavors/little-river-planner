@@ -139,7 +139,7 @@ try:
         page.reload()
         page.wait_for_function('window.LRFApp?.state.ready')
         page.clock.set_fixed_time(f'{year}-07-15T14:00:00Z')
-        js("LRFCard.turn(true); LRFApp.setView('timeline'); LRFApp.select({ type: 'planting', id: 'h0-a' })")
+        js("LRFCard.turn(true); LRFApp.setView('timeline'); LRFApp.select({ type: 'planting', id: 'h0-a' }); LRFTimelineCard.more()")
         page.wait_for_timeout(200)
         cell = page.locator('[data-hook=card] [data-cell=drip]')
         shown = lambda: cell.locator('b').inner_text() if cell.count() == 1 and cell.is_visible() else None

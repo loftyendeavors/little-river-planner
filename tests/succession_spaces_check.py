@@ -113,7 +113,7 @@ def run_case(page, fixture, kind, check):
     expected_bed = fixture['expected'][kind]
     start = str(fixture['year']) + '-06-01'
     end = str(fixture['year']) + '-06-02'
-    value("id => {LRFApp.setView('timeline'); LRFApp.select({type:'planting', id});}", source)
+    value("id => {LRFApp.setView('timeline'); LRFApp.select({type:'planting', id}); LRFTimelineCard.more();}", source)
     hook('panel-succession').click()
     page.wait_for_selector('[data-hook="succ-every"]')
     draft = value('({...LRFSuccessions.state.D})')
@@ -199,7 +199,7 @@ def run_case(page, fixture, kind, check):
     check('Undo restores the complete member and undoing the other steps restores the starting plan',
           recovered == initial and undo_depth() == depth and value('LRFApp.contentKey()') == before, recovered)
     if kind == 'tower':
-        value("id => {LRFApp.setView('timeline'); LRFApp.select({type:'planting', id});}", fixture['namedSource'])
+        value("id => {LRFApp.setView('timeline'); LRFApp.select({type:'planting', id}); LRFTimelineCard.more();}", fixture['namedSource'])
         hook('panel-succession').click()
         picker = hook('succ-variety')
         opened_named = picker.input_value() == fixture['namedVariety']
