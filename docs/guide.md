@@ -147,6 +147,8 @@ A planting's harvest is what it is counted by (plants, feet of bed or trays), ti
 
 - Click a figure to see the plantings it comes from.
 - **Weeks with none** lists crops with a break in their harvest.
+- **Asked** sets what restaurants have asked for beside what is left to sell, week by week, and says where you fall short.
+- **Picked** sets what was picked beside what the plan expected, and says what to do about a crop that is well off.
 - **Send a list** makes an availability list to copy, print or download. Quantities are rounded down, never up, and prices appear only if you ask for them.
 - No summer slowdown is taken off a crop's yield. What is planted to be picked in July counts in July.
 

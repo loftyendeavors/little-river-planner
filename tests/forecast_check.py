@@ -1344,6 +1344,34 @@ with sync_playwright() as pw:
               A.setView('harvest'); return 1;""", ny743)
             wait(300)
 
+    # ══ Picked: what was picked against its forecast, on a July day of the plan's year ══
+    summer = browser.new_context(viewport={"width": 1440, "height": 900}, color_scheme="light").new_page()
+    summer.on("pageerror", lambda e: errors.append(str(e)))
+    summer.clock.set_fixed_time(f"{page.evaluate('LRFApp.planYear()')}-07-15T12:00:00-04:00")
+    summer.goto(url); summer.wait_for_function("window.LRFApp && LRFApp.state.ready"); summer.evaluate("LRFApp.setView('harvest')"); summer.wait_for_timeout(900)
+    # one crop picked at three quarters of its forecast every week, from beds that rest on one yield
+    got = summer.evaluate("(arg) => { " + PRE + """ const m = HV.model('commercial'), today = A.today(), weeks = F.periods(m, 'week').filter(w => E.d2s(w.end) < today);
+      const try1 = row => { const entries = weeks.flatMap((w, k) => row.plantings.map((x, j) => ({ x, j, n: F.share(x, w.i0, w.i1, true) })).filter(y => y.n > 1e-9).map(({ x, j, n }) => ({ id: `t${k}-${j}`, plantingId: x.p.id, cropId: row.cropId, name: row.name, space: '', date: E.d2s(w.start), unit: row.unit, thing: '', marketable: n * 0.75, culls: 0, use: 'commercial' })));
+        const x = entries.length && LRFPicked.read(m, S.engine, entries, today).rows.find(y => y.row === row); return x && x.advice && x.advice.what === 'lower' && x.advice.yield && x.advice.rest.now > 1 ? { entries, x } : null; };
+      const found = m.rows.filter(r => !r.thing).map(try1).find(Boolean); if (!found) return null;
+      A.commit('Harvests', [{ kind: 'own', key: 'harvestEntries', before: null, after: found.entries }]);
+      return { crop: found.x.row.cropId, yield: found.x.advice.yield, picked: Math.round(found.x.picked * found.x.price), forecast: Math.round(found.x.forecast * found.x.price), worth: found.x.row.worth }; }""")
+    check("the farm has a crop to pick under its forecast on July 15", got)
+    if got:
+        summer.wait_for_timeout(700); summer.locator("#hvWrap .np-seg button", has_text="Picked").click(); summer.wait_for_timeout(600)
+        lead = [parse(x) for x in re.findall(r"\$[\d,]+", summer.locator("#hvFigs").inner_text())]
+        check("Picked says what was picked of what was forecast for the same weeks", len(lead) == 2 and abs(lead[0] - got["picked"]) <= 1 and abs(lead[1] - got["forecast"]) <= 1, [lead, got])
+        check("a crop a quarter under every week says so", summer.locator(f'[data-hook="fc-picked-row"][data-crop="{got["crop"]}"] .np-fc-off').inner_text() == "−25%")
+        at = "(y) => LRFApp.state.engine.harvestFor(y.kind === 'crops' ? y.id : LRFApp.state.engine.variety(y.id).cropId, y.kind === 'varieties' ? y.id : undefined).cells[y.env].value"
+        summer.locator('[data-hook="fc-card"][data-what="lower"] [data-hook="fc-card-do"]').click(); summer.wait_for_timeout(900)
+        low = summer.evaluate(at, got["yield"])
+        check("Lower it takes a quarter off its yield, and the card goes", abs(low - got["yield"]["value"] * 0.75) < 0.002 and not summer.locator('[data-hook="fc-card"]').count(), [low, got["yield"]])
+        summer.evaluate("LRFApp.undo()"); summer.wait_for_timeout(900)
+        check("Undo puts the yield and the card back", abs(summer.evaluate(at, got["yield"]) - got["yield"]["value"]) < 1e-9 and summer.locator('[data-hook="fc-card"][data-what="lower"]').count() == 1)
+        summer.locator('[data-hook="fc-card-shut"]').click(); summer.wait_for_timeout(400)
+        check("a card closed is gone, and its crop still says how far off it is", not summer.locator('[data-hook="fc-card"]').count() and summer.locator(".np-fc-off[data-way=under]").count() == 1)
+    summer.context.close()
+
     check("the page raised no error", not errors, errors[:4])
     browser.close()
 finish()
