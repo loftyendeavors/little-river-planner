@@ -6,7 +6,7 @@
 (function (root) {
   'use strict';
   const App = root.LRFApp, Parts = root.LRFParts, { $, h } = root.LRFUI;
-  const PLACES = { today: ['sow'], houses: ['climate', 'water'], harvest: ['orders'] };
+  const PLACES = { today: ['sow'], houses: ['climate', 'water'], harvest: ['orders'] }, UNDER_MORE = ['trays'];
   const onPhone = () => document.body.classList.contains('phone');
   const tab = view => document.querySelector(`[data-view-btn="${view}"]`);
   /** The pages of a place that are switched on: a page whose part of the farm is off is hidden in the bar over the page too. */
@@ -22,7 +22,7 @@
       const place = key.dataset.place, pages = place === 'more' ? null : pagesOf(place);
       const waits = pages ? pages.map(view => tab(view).dataset.pending).find(Boolean) : ends.hidden ? '' : ends.querySelector('b').textContent;
       key.hidden = !!pages && !pages.length;   // its part of the farm is off: the bar closes up
-      if (pages ? !more && pages.includes(App.state.view) : more) key.setAttribute('aria-current', 'page');
+      if (pages ? !more && pages.includes(App.state.view) : more || UNDER_MORE.includes(App.state.view)) key.setAttribute('aria-current', 'page');
       else key.removeAttribute('aria-current');
       if (waits) key.dataset.pending = waits;
       else delete key.dataset.pending;
@@ -45,6 +45,7 @@
   }
   function make(saveMenu) {
     doors = {
+      nursery: door('Nursery', Parts.icon('tray'), () => root.LRFSowView.openPage('trays'), { hook: 'more-nursery' }),
       ends: door('Loose ends', Parts.icon('ends'), () => root.LRFPanels.openLoose(doors.ends.el), { hook: 'more-loose' }),
       save: door('Saving and backup', Parts.icon('save'), e => saveMenu(e, doors.save.el), { hook: 'more-save' }),
       scout: door('Scout', $('pmark').querySelector('svg').cloneNode(true), () => root.LRFRiverBar.open(), { hook: 'more-scout' }),
@@ -57,7 +58,7 @@
     doors.scout.note.textContent = 'Ask about your farm';
     doors.full.el.id = 'wkFull';
     doors.full.el.title = 'The whole planner. It is made for a computer screen: on a phone the map and the tables do not fit.';
-    doors.full.note.textContent = 'Map, Timeline, Nursery and Crops';
+    doors.full.note.textContent = 'Map, Timeline and Crops';
     $('morePage').append(Parts.phoneHead('More'),
       h('button.np-door.np-look', { type: 'button', dataset: { hook: 'more-find' }, onclick: () => root.LRFFind.open() }, Parts.icon('find'), h('span', 'Find a crop, bed or page')),
       ...Object.values(doors).map(d => d.el));
@@ -66,6 +67,8 @@
   function fill() {
     // what can wait is worked out only while nothing needs him, as for the button in the bar over the page (js/panels.js, drawSettle)
     const ends = $('settleBadge'), n = ends.hidden ? '' : ends.querySelector('b').textContent, k = n || !App.state.ready ? 0 : root.LRFPanels.looseEnds().length;
+    const jobs = App.state.ready ? root.LRFSowView.tasks().filter(t => t.half === 'nursery' && (t.state === 'open' || t.state === 'part') && t.due === App.today()).length : 0;
+    doors.nursery.note.textContent = jobs ? `${jobs} ${jobs === 1 ? 'job' : 'jobs'} today` : 'Sowing, potting up and hardening off';
     doors.ends.note.textContent = n ? `${n} need${n === '1' ? 's' : ''} you` : k ? `${k} when you have a minute` : 'Nothing waits for you';
     doors.ends.note.toggleAttribute('data-bad', !!n);
     doors.ends.el.disabled = !n && !k;

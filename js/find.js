@@ -110,17 +110,17 @@
     }
     if (viewOpen('trays') && root.LRFTraysView && root.LRFCrewSheet) {
       out.push(thing('action', 'action:print-week-list', 'Print week list', ['crew sheet', 'nursery', 'bench', 'benches', 'sheet'], {
-        detail: 'On Nursery › Week · benches, sowings and trays for the week',
+        detail: 'On Nursery · benches, sowings and trays for the week',
         thumb: { glyph: true },
-        go: () => goNurseryPrint('.nu-print .crew-print'),
+        go: () => goNurseryPrint('crew-print-bench'),
         rank: 1
       }));
     }
     if (viewOpen('trays') && root.LRFTraysView && root.LRFTrayMapView) {
       out.push(thing('action', 'action:print-sowing-report', 'Print sowing report', ['nursery', 'trays', 'tray', 'sheet'], {
-        detail: 'On Nursery › Week · pull list and tray maps on paper',
+        detail: 'On Nursery · pull list and tray maps on paper',
         thumb: { glyph: true },
-        go: () => goNurseryPrint('.nu-print .tm-print'),
+        go: () => goNurseryPrint('tray-map-print'),
         rank: 2
       }));
     }
@@ -461,16 +461,12 @@
     const btn = document.getElementById('crewPrintMap');
     if (btn && !btn.hidden) btn.focus({ preventScroll: true });
   }
-  function goNurseryPrint(sel) {
+  function goNurseryPrint(hook) {
     if (!root.LRFTraysView) return;
     root.LRFTraysView.open('week');
-    const btn = document.querySelector('#trWrap ' + sel);
-    if (btn && !btn.disabled) {
-      btn.focus({ preventScroll: true });
-      return;
-    }
-    const fallback = document.querySelector('#trWrap .nu-print button:not(:disabled)');
-    if (fallback) fallback.focus({ preventScroll: true });
+    document.getElementById('nuPrint').click();
+    const keys = [...document.querySelectorAll('#nuHead .np-pop button:not(:disabled)')];
+    (keys.find(k => k.dataset.hook === hook) || keys[0]).focus({ preventScroll: true });
   }
   function goTasksPrint() {
     if (App.state.view !== 'sow') App.setView('sow');
