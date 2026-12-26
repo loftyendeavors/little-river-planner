@@ -44,7 +44,7 @@
       bands.push({ part: p, tone: i, from: p.from, to: p.to, name: p.name, rows: W.rowsWord(p), each: each ? num(each, 1) : '', state: p.state,
         crop: crops.length > 1 ? T.short(p.crop) : '', seeds: W.partSeeds(p, job), skipped: p.partial && p.skippedAmount > 0 ? `${num(share(p.skippedAmount))} skipped` : '',
         figure: Desk().amountText(share(p.partial && W.isOpen(job) ? p.openAmount : p.amount), p.unit).replace(/ seeds?$/, ''),
-        runs: [p.before ? `carries on from ${word} ${num(x.at - 1)}` : '', p.after ? `goes on in ${word} ${num(x.at + (x.more || 1))}` : ''].filter(Boolean),
+        runs: [p.before ? `carries on from ${word} ${num(x.at - 1)}` : '', (x.end || p).after ? `goes on in ${word} ${num(x.at + (x.more || 1))}` : ''].filter(Boolean),
         hand: W.isOpen(job) && seed ? W.shortSays(seed, stock) : '' });
       next = p.to + 1;
     });
@@ -58,7 +58,7 @@
       const run = out[out.length - 1];
       if (run && full(x) && full(run[0]) && run[0].t.parts[0].key === x.t.parts[0].key) run.push(x); else out.push([x]);
     }
-    return out.flatMap(run => (run.length > 2 ? [{ ...run[0], more: run.length }] : run));
+    return out.flatMap(run => (run.length > 2 ? [{ ...run[0], more: run.length, end: run[run.length - 1].t.parts[0] }] : run));
   }
   function read(iso) {
     const d = Week().dayOf(iso), W = Week().says, stock = App.stockNow(), kinds = new Map();

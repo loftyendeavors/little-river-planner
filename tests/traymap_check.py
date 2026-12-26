@@ -178,6 +178,14 @@ with sync_playwright() as p:
       return out; }''', [PAPER, pick["tray"]])
     check("a tray with more names than a page holds stands again with the rest of them: every name once, none cut", all(fits(r) and [x["key"] for t in r["trays"] for x in t["rows"]] == [f"v{i}" for i in range(20)] and sum(t["n"] for t in r["trays"]) == 1 for r in odd), odd)
     check("pots sown in part say what is left and what is done", all("49 seeds left, 49 done" in r["pots"] for r in odd), [r["pots"] for r in odd])
+    # full trays of one variety stand as one drawing: a further tray is named only where the sowing goes on past the last of them
+    runs = page.evaluate('''([PAPER, day]) => { const real = LRFNurseryWeek.dayOf, paper = eval(PAPER), out = [];
+      try { for (const over of [false, true]) { LRFNurseryWeek.dayOf = iso => { const d = real(iso), g = d.groups.find(x => x.kind === 'trays'), x = g.trays[0], job = g.jobs[0], p = x.t.parts[0];
+          const full = i => ({ ...x.t, key: 'full' + i, emptyFrom: null, parts: [{ ...p, from: 1, to: x.t.rows, before: i > 1, after: i < 4 || over }] });
+          return { ...d, groups: [{ ...g, trays: [1, 2, 3, 4].map(i => ({ t: full(i), at: i, of: 4 })), jobs: [job], open: [job] }] }; };
+        for (const form of ['drawn', 'page']) { paper([form, [day]]); out.push([over, /goes on in/i.test(document.querySelector('#printSheet').textContent)]); } } } finally { LRFNurseryWeek.dayOf = real; }
+      return out; }''', [PAPER, pick["tray"]])
+    check("trays drawn as one name a further tray only where there is one", all(over == said for over, said in runs), runs)
     # Print at the head of the page prints what is on screen: each day of the week that has work, or the day picked
     page.evaluate("window.print = () => {}")
     busy = page.evaluate("(() => { const n = new Map(); for (const d of LRFTrayMap.days(LRFSowView.figures().list)) { const m = LRFTrays.monday(d); n.set(m, (n.get(m) || []).concat(d)); } return [...n.values()].find(x => x.length >= 2 && x.length <= 4); })()")
