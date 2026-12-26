@@ -1,0 +1,9 @@
+A bed's card with its drip lines, drawn again (round 8, December 26, 2026). How to make the pictures again.
+1. Make /tmp/shop-bed/m and copy ../../map-look/round-8/app, src and make into it.
+2. Copy ../../round-7/bed-card/src/desk.js, pocket.js, ask.js and ui.js over m/app (a garden's name is a key there). Then src/lines.js, lines.css and build.py from here over m/app, and src/rows9.js to m/src.
+   Only lines.js and lines.css were drawn again. In them a garden's settings are round 7's, approved, unchanged. build.py takes rows9.js in and reads the planner's js/ and fonts from /tmp/design.
+3. python3 /tmp/shop-bed/m/app/build.py   writes m/The Map - press it.html (here: press-it.html; #phone opens the phone).
+4. Copy src/shots.sh and src/flow.py to /tmp/shop-bed, make the folder shots there, then: cd /tmp/shop-bed; bash shots.sh   (l1 laptop, l2 laptop-2, p1 phone, p2 phone-2; through /tmp/chrome.lock)
+5. flock /tmp/chrome.lock python3 flow.py   presses through both ways, the counts, a line drawn by hand, Save and Undo on both sizes, and lays nine beds' cards side by side.
+6. before-laptop, before-phone and before-phone-2 are ../../round-7/bed-card/laptop.png, phone.png and phone-3.png. before-laptop-2 is that drawing on bed 9, made the same way (shots.sh with its page).
+7. flock /tmp/chrome.lock python3 ../../round-6/board.py . "A bed's card, with its drip lines"

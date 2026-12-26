@@ -1,0 +1,23 @@
+/* Round 8: a bed's drip lines, drawn again; a garden's settings as approved in round 7. Letters 13 15 16 20, corners 8 12 18, keys 48 (56 on the phone) */
+.gt .gk{padding:0 12px 0 16px;gap:8px}.opn .gt{pointer-events:auto}.gt{align-items:center;margin-left:0}
+.wt9 .keys{opacity:.4;pointer-events:none}
+.fig.gst{margin-top:8px}.gst>div,.sht .gst>div{height:56px}.gst .k.q{padding:0 12px 0 16px}.gst .k.sq{padding:0}.nmf{display:block;width:232px;height:48px;border-radius:12px;box-shadow:inset 0 0 0 1.5px var(--edge)}.nmf input{width:100%;height:100%;border:0;background:none;font:600 15px/20px IS;color:var(--ink);padding:0 16px;outline:none}
+.gst em{font-size:15px}.mor{display:flex;align-items:center;justify-content:space-between;width:100%;height:56px;border-top:1px solid var(--ln)}.fig .mor b{font:600 15px/20px IS;color:var(--ink)}
+.mvs{margin-top:8px;padding:12px 16px;border-radius:12px;background:var(--g1)}.mvs b{display:block;font:600 16px/20px IS}.mvs small{display:block;font:400 15px/20px IS}
+#pho .gk{justify-content:space-between;padding:0 10px 0 12px;gap:4px;min-width:0}#pho .gk span{min-width:0;text-align:left}#pho .sht .k:not(.sq){height:56px;font-size:16px}#pho .sht .gst .k{height:48px}#pho .sht .nmf input{font-size:16px}
+.nosw .sw{display:none}
+.drw.fit .din>.lyr{max-height:calc(100vh - 152px);overflow:auto;scrollbar-width:none}
+.stp{display:inline-flex;align-items:center;gap:0}.stp b,.fig .stp b{font:600 16px/20px IS;color:var(--ink);min-width:32px;text-align:center}.fig .stp .wd9{min-width:72px}.cks.ft9 .k:last-child{flex:1.5}
+/* the bed and its lines */
+.dpb{display:flex;gap:16px;margin:12px 0 4px}.lie{position:relative;flex:none;display:block;border-radius:12px;overflow:hidden}.lie svg{display:block}.ll{position:absolute;left:0;right:0;height:2px;margin-top:-1px;background:#1f5a99}
+.dpr{flex:1;min-width:0;display:flex;flex-direction:column}.dph{display:flex;align-items:center;gap:4px;height:48px;width:100%;flex:none;padding:0 8px 0 16px;white-space:nowrap}.dph b{display:block;font:600 16px/20px IS}.dph small{display:block;color:var(--mut)}.dph .ic{color:var(--mut)}
+.sg9{flex:none;height:104px;background:var(--field);border-radius:12px;padding:4px}.sg9 button{display:block;width:100%;height:48px;padding:0 12px;border-radius:8px;font:400 15px/48px IS;color:var(--mut);white-space:nowrap}.sg9 .on{background:#fff;color:var(--ink);font-weight:600;box-shadow:0 1px 3px #1b3a2a26}.sg9 [aria-disabled=true]{opacity:.45}
+/* one line moved */
+.st9{display:inline-flex;align-items:center;background:var(--field);border-radius:12px}.st9 b{font:600 16px/20px IS;min-width:24px;text-align:center}.cdh .st9 .k{margin:0}
+.lie.big{margin-top:12px;touch-action:none;cursor:ns-resize}.lie.big .ll:before{content:"";position:absolute;left:22px;top:-4px;width:10px;height:10px;border-radius:99px;background:#1f5a99}.ll.on{height:4px;margin-top:-2px}.lie.big .ll.on:before{left:16px;top:-9px;width:22px;height:22px;border-radius:99px;background:#1f5a99;box-shadow:0 0 0 3px #fff}
+.dpm{display:flex;align-items:center;gap:8px;margin-top:12px}.dpm p{padding-left:8px}.dpm b{display:block;font:600 20px/24px IS;letter-spacing:-.015em}.dpm small{display:block;color:var(--mut)}
+/* the same in the picked bed on the Map */
+.dm9{position:absolute;display:block;pointer-events:none;z-index:1;fill:#1f5a99;overflow:visible}
+/* the phone's card, as tall as the one he kept */
+.fg9{display:flex;gap:8px 12px;margin-top:14px}.fg9>*{flex:1 0 auto}.fg9>:nth-child(1){flex:0 1 60px;min-width:max-content}.fg9>:nth-child(2){flex:0 1 84px;min-width:max-content}.fg9>:nth-child(n+4){flex:none}.fg9:has(>:nth-child(5)){flex-wrap:wrap}.fg9 small{display:block;font:400 13px/18px IS;color:var(--mut);white-space:nowrap}.fg9 b{display:block;font:600 15px/20px IS;white-space:nowrap}
+.sht .cc:has(.lie){padding-top:16px}.cc:has(.lie) .led{margin-top:12px}.cc:has(.lie) .sbar{margin:8px 0 0}.cc .dpb{margin:14px 0 0}.cc:has(.lie) .cks{margin-top:14px}#pho .sht .dpm .k{height:56px;width:56px}#pho .sht .dpm .k:last-child:not(.sq){width:auto}#pho .sht .cdh .k{height:48px}

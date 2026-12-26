@@ -1,0 +1,6 @@
+Leaned and lowered. December 26, 2026.
+Source: page.js, page.css (placing only). Parts from ../../parts. Started from ../../round-6/leaned-and-lowered.
+1  sh shoot.sh before     laptop.png, phone.png, phone-2.png, and the three before pictures from round 6's own source, through /tmp/chrome.lock
+2  flock /tmp/chrome.lock python3 ../../round-6/board.py . "Leaned and lowered"
+Rules drawn: next is the row that waited longest, then the lower bed, left before right. Pressing a row that is not done puts it in the large words and the frame; the key marks that row.
+Days and hours are examples, seen on June 28, 2027.

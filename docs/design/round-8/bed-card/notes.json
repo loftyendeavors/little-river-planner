@@ -1,0 +1,88 @@
+{
+ "names": {
+  "laptop": "Lines on the rows: Mocha, bed 4",
+  "laptop-2": "Lines between the rows: Lettuce, bed 9",
+  "phone": "The same card on the phone",
+  "phone-2": "One line moved by hand"
+ },
+ "notes": {
+  "laptop": [
+   [
+    1632,
+    416,
+    "One press: on the rows, or between them"
+   ],
+   [
+    1391,
+    416,
+    "The bed to scale: wide rows, plants, blue lines"
+   ],
+   [
+    1681,
+    363,
+    "Press here to set how many, or move one line"
+   ],
+   [
+    487,
+    390,
+    "The lines are even now, and stand on the rows"
+   ],
+   [
+    1420,
+    563,
+    "Rows says what your kept card said"
+   ]
+  ],
+  "laptop-2": [
+   [
+    1632,
+    416,
+    "The other choice: one line between every two rows"
+   ],
+   [
+    1011,
+    390,
+    "Bed 9 shows its 4 rows, which it didn't before"
+   ]
+  ],
+  "phone": [
+   [
+    352,
+    400,
+    "As tall as the card you kept. Bed 4 stays in sight"
+   ],
+   [
+    340,
+    622,
+    "The same two choices, one press each"
+   ],
+   [
+    287,
+    731,
+    "Your figures stand side by side to make room"
+   ]
+  ],
+  "phone-2": [
+   [
+    350,
+    455,
+    "Press a line in the bed. The four Line keys are gone"
+   ],
+   [
+    210,
+    567,
+    "Here line 2 went 4 inches toward the middle"
+   ],
+   [
+    371,
+    692,
+    "Shows only when one line lies differently from the rest"
+   ],
+   [
+    166,
+    757,
+    "Usual places is gone: On the rows puts them back"
+   ]
+  ]
+ }
+}

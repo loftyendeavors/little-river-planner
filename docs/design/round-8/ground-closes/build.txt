@@ -1,0 +1,8 @@
+The last day to plant outside. December 26, 2026.
+Source: page.js, kept.js, page.css (placing only; it holds the css of the two kept pages it starts from, shell/round-4/settings.css and forecast-crops/round-3/crops.css, and its own lines after them). Parts from ../../parts, photos from ../../photos.
+1  sh shoot.sh            the four pictures, and before-laptop-2.png and before-phone-2.png (the kept crop sheet with kale on it, without the new line). Through /tmp/chrome.lock
+2  before-laptop.png and before-phone.png are today's planner on his plan: copy the planner, run tools/shared.cjs and tools/app_folder.cjs, put tests/farm/data in the app folder's data, then
+   flock /tmp/chrome.lock python3 before.py <app folder> ../../successions/round-11/core.json .
+3  flock /tmp/chrome.lock python3 ../../round-6/board.py . "The last day to plant outside"
+Scout's days: node days.cjs <planner repository> ../../successions/round-11/core.json
+For the builder: the farm's day is settings.lastOutdoorField, as today. A crop's own answer is new: a month and day, or none. It is read where fieldPlantingWindow(bed, year).to is read (js/engine.js, js/succession.js), which knows no crop today.
