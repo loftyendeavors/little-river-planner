@@ -25,7 +25,7 @@ When the last page is built, the older rules go and the new ones are this page.
 
 Made from the shared parts: `css/parts.css` holds the sizes and colors, `js/parts.js` builds them (`LRFParts`). A new page puts the class `np` on its own
 root and has no size, corner or color of its own. What only one page has goes in a sheet of its own, `css/page-<name>.css`, which `index.html` loads after
-`css/parts.css`; the Nursery's, the farm walk's and the Forecast's still stand at the foot of `css/parts.css`. The old and new sheets never
+`css/parts.css`, and its class names begin with the page's (`np-map-day`, not `np-day`), so that no page restyles another; the Nursery's, the farm walk's and the Forecast's still stand at the foot of `css/parts.css`. The old and new sheets never
 reach each other's pages: every name in the new ones begins with `np`, and `css/app.css` never says it (`tools/scale.mjs` holds that, and the steps).
 Drawings and the owner's words: `docs/design/parts` and `docs/design/round-4/FAMILY.md` on the branch `design/all-together`.
 
