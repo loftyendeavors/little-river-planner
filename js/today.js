@@ -6,7 +6,7 @@
  */
 (function (root) {
   'use strict';
-  const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, P = root.LRFParts, Cards = root.LRFTodayCards, T = root.LRFTrays;
+  const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, P = root.LRFParts, Cards = root.LRFTodayCards, Farm = root.LRFTodayFarm, T = root.LRFTrays;
   const { h, num, day } = UI;
   const Desk = () => root.LRFSowView.desk;
   const d = iso => E.s2d(iso);
@@ -112,8 +112,9 @@
       const scout = m.day === m.now ? root.LRFScoutGuide.phoneKey(!!m.open) : root.LRFScoutGuide.markKey();
       return P.phoneHead(titleKey(m), { note: noteOf(m), keys: [scout, act('Week', { act: 'mode', mode: m.day ? 'week' : 'day', hook: 'tasks-mode' }, { look: 'white', on: !m.day })] });
     }
-    return P.head(titleKey(m), { name: 'Today', view: m.day ? 'day' : 'week', tabs: [['day', 'The day'], ['week', 'Whole week']], open: view => Desk().mode(view),
-      keys: [harvestKey(), m.framed ? null : withId(act('Print', { act: 'print' }, { look: 'white' }), 'wkPrint'), moreKey(),
+    const need = Farm.needs(m.now);
+    return P.head(titleKey(m), { name: 'Today', view: m.farm ? 'farm' : m.day ? 'day' : 'week', tabs: [['day', 'The day'], ['farm', ['Rest of the farm', need ? h('i.np-need', { 'aria-label': `${need} to look at` }, String(need)) : null]], ['week', 'Whole week']], open: view => Desk().mode(view),
+      keys: m.farm ? null : [harvestKey(), m.framed ? null : withId(act('Print', { act: 'print' }, { look: 'white' }), 'wkPrint'), moreKey(),
         h('div.np-trio', stepKey(m, -1), withId(act('Today', { act: 'today' }, { look: 'white' }), 'wkToday'), stepKey(m, 1))] });
   }
   /** The seven days: what each holds, in words. Today counts its own work; late work stands on the day it was due. */
@@ -397,7 +398,7 @@
   // ── the page ──
   function dayEl(m) {
     const job = m.open ? m.jobs.find(t => t.key === m.open) : null;
-    if (phone()) return [headOf(m), stripOf(m), m.live ? root.LRFScoutGuide.line() : null, workCard(m), h('div.np-under', harvestKey(), act('This season’s records', { act: 'more', hook: 'tasks-more' }, { look: 'quiet' })), h('div.np-farm-col', besideOf(m)),
+    if (phone()) return [headOf(m), stripOf(m), m.live ? root.LRFScoutGuide.line() : null, workCard(m), h('div.np-under', harvestKey(), act('This season’s records', { act: 'more', hook: 'tasks-more' }, { look: 'quiet' })), h('div.np-farm-col', besideOf(m)), m.live ? Farm.lines(m.now) : null,
       job ? h('div.np-veil', { dataset: { act: 'shut' } }, cardEl(job, m)) : null];
     const scout = m.live ? root.LRFScoutGuide.line(!!job) : null;
     const [mid, right] = besideOf(m);
@@ -427,7 +428,7 @@
   function draw(host) {
     const m = Desk().page(), was = host.querySelector('#tkRows'), at = was ? was.scrollTop : 0;
     UI.clear(host);
-    UI.add(host, h('div.np.np-today', { 'data-phone': phone(), 'data-week': !m.day }, m.day ? dayEl(m) : [headOf(m), stripOf(m), phone() ? h('div.np-under', harvestKey()) : null]));
+    UI.add(host, h('div.np.np-today', { 'data-phone': phone(), 'data-week': !m.day }, m.farm && !phone() ? [headOf(m), Farm.page(m.now)] : m.day ? dayEl(m) : [headOf(m), stripOf(m), phone() ? h('div.np-under', harvestKey()) : null]));
     const rows = host.querySelector('#tkRows');
     if (rows && !m.fresh) rows.scrollTop = at;
   }

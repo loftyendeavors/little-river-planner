@@ -250,6 +250,9 @@ Seeds stands in it: no eyebrow, no standing paragraph, no standing notice, the t
   recorded. A card with no figures is not drawn; Coming up and the benches fill the room. How hot a shut house would get is never said, because the estimate counts no vent.
 - **The jobs of a house** (the greenhouse season's, what the farm walk left, leaks, To dos that name a house) stand last in the list, with their place. A walk's job is its week's and
   late from the next Monday; one with no day is never late.
+- **Rest of the farm** (`js/todayfarm.js`) is one press from the day: short seed, open beds, the walk's finds and the room on the benches. The number on its tab counts the cards that ask
+  for something soon. Every figure is its own page's (the order sheet, Openings, the walk, the Nursery), and a card with nothing to say is left out, with the rows closing up. On a phone
+  each is one line at the foot of the page.
 - **On a phone** the day is changed by the strip, the title's calendar or Coming up, and the farm bar stands under the list.
 - **Whole week** keeps the older lists under the new head.
 

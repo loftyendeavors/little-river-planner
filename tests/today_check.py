@@ -182,6 +182,26 @@ def cards(page):
         opened = js("return [...document.querySelectorAll('.cl-house h3')].map(x => x.innerText);")
         check("a press on a house opens its own page under Climate", len(opened) > 0 and name in opened[0], [name, opened])
 
+def rest(page):
+    """Rest of the farm: what is short by the order sheet's own sum, the finds still open, and a tab that says how many cards ask for something."""
+    js = lambda body, arg=None: page.evaluate("arg => { " + PRE + body + " }", arg)
+    js("""const K = LRFWalkLog, bed = S.plan.beds[0], at = '2027-05-03T12:00:00Z', code = Object.keys(LRFCore.PROBLEMS).find(c => !K.NOT_ASKED_AGAIN.includes(c));
+      A.setView('sow'); V.show(now); A.saveWaterFeed(K.problem(S.plan.lrfNext?.waterFeed || {}, bed.gardenId, '2027-05-03', { id: 'find-1', code, bedId: bed.id, severity: 'few', spot: K.SPOTS[0], at }), 'Farm walk');""")
+    page.wait_for_timeout(400)
+    if not PHONE:
+        page.locator('.np-today nav button', has_text="Rest of the farm").click()
+        page.wait_for_timeout(400)
+    page.screenshot(path=str(shots / f"farm-{WIDTH}.png"), full_page=True)
+    words = page.locator('[data-hook="farm-page"], [data-hook="farm-lines"]').inner_text()
+    check("a find of the walk that is still open is named", js("return LRFCore.PROBLEMS[Object.keys(LRFCore.PROBLEMS).find(c => !LRFWalkLog.NOT_ASKED_AGAIN.includes(c))].label;") in words, words)
+    short = js("""const stock = A.stockNow(), by = new Map(LRFSeedLib.required(S.engine, { today: now, inventory: A.inventoryNow() }).rows.map(r => [r.variety?.id, r]));
+      return [...document.querySelectorAll('[data-hook="farm-seed"]')].map(b => { const r = by.get(b.dataset.variety), has = stock[r.key] || {}; return r.toSow > (has.onHand || 0) + (has.onOrder || 0); });""")
+    check("every variety on the seed card is one the order sheet is short of", all(short) and (PHONE or len(short) > 0), short)
+    if not PHONE:
+        page.locator('.np-today nav button', has_text="Whole week").click()
+        page.wait_for_timeout(300)
+        check("and the whole week is one press from there", js("return V.where().day;") is None and page.locator('[data-hook="farm-page"]').count() == 0)
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
     ctx = browser.new_context(viewport={"width": WIDTH, "height": 844}, is_mobile=PHONE, has_touch=PHONE, reduced_motion="reduce", timezone_id="America/New_York")
@@ -192,6 +212,7 @@ with sync_playwright() as pw:
     page.wait_for_function("window.LRFApp && LRFApp.state.ready && (LRFApp.state.inventoryRead === 'ready' || !!LRFApp.state.plan.seedInventory)")
     try:
         run(page)
+        rest(page)
         cards(page)
     except Exception as e: check("the check ran to its end", False, repr(e)[:500])
     check("no error on the page", not errors, errors[:4])

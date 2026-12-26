@@ -154,6 +154,39 @@
 .np-picking i i { display: block; height: 100%; background: var(--np-g3); }
 .np-picking p > span:last-child { color: var(--np-mut); text-align: right; white-space: nowrap; }
 .np-picking .np-tile, .np-picking .np-tile > * { width: 24px; height: 24px; }
+/* the rest of the farm: rows of cards that share the width, so that no number of them leaves a hole */
+.np-head .np-need { display: inline-grid; place-items: center; min-width: 20px; height: 20px; margin-left: var(--np-space-4); padding: 0 var(--np-space-4); border-radius: var(--np-corner-round); background: var(--np-hot); color: #fff; font: 600 var(--np-type-13)/20px var(--np-face); }
+.np-rest { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--np-space-12); }
+.np-rest > div { flex: 1; min-height: 0; display: flex; gap: var(--np-space-12); }
+.np-rest > div > .np-card { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; overflow: auto; }
+.np-rest > div > .np-card > div { flex: 1; min-height: 0; }
+.np-rest h3 { white-space: normal; }
+.np-rest footer { margin-top: 0; padding-top: var(--np-space-12); }
+.np-rest footer :is(b, small) { display: block; }
+.np-rest-seed > div, .np-rest-finds > div, .np-rest-beds > div { display: flex; flex-direction: column; justify-content: space-evenly; }
+.np-rest-seed > div button { display: grid; grid-template-columns: 40px minmax(0, 1fr) minmax(80px, 1fr) 144px; align-items: center; gap: var(--np-space-12); min-height: 56px; padding: 0; border: 0; border-top: 1px solid var(--np-line); background: none; color: var(--np-ink); text-align: left; }
+.np-rest-seed > div button:first-child { border-top: 0; }
+.np-rest-seed > div button :is(b, span small) { display: block; }
+.np-rest-seed > div button > i { height: 12px; border-radius: var(--np-corner-round); background: var(--np-hot); overflow: hidden; }
+.np-rest-seed i i { display: block; height: 100%; background: var(--np-g3); }
+.np-rest-seed > div button > small { text-align: right; }
+@media (max-width: 1599px) { .np-rest-seed > div button { grid-template-columns: 40px minmax(0, 1fr) auto; } .np-rest-seed > div button > i { display: none; } }   /* too narrow for the bar and the name */
+.np-rest-beds > div { gap: var(--np-space-8); }
+.np-rest-beds > div > div { flex: 1; min-height: 0; max-height: 152px; display: flex; flex-direction: column; }
+.np-rest-beds > div > div > p { margin-bottom: var(--np-space-4); color: var(--np-mut); }
+.np-rest-beds > div > div > div { flex: 1; min-height: 48px; display: flex; gap: var(--np-space-4); padding: var(--np-space-4); border-radius: var(--np-corner-12); background: var(--np-tray); }
+.np-rest-beds > div i { flex: 1; min-width: 0; display: grid; place-items: end center; padding-bottom: var(--np-space-4); border-radius: var(--np-corner-8); background: color-mix(in srgb, var(--np-tray) 72%, var(--np-mut)); color: var(--np-mut); font: 400 var(--np-type-13)/16px var(--np-face); }
+.np-rest-beds > div i[data-look="open"] { background: #fff; color: var(--np-ink); font-weight: 600; }
+.np-rest-beds > div i[data-look="soon"] { background: var(--np-g1); color: var(--np-ink); font-weight: 600; }
+.np-rest-finds > div > p { min-height: 48px; }
+.np-rest-finds > div > p :is(b, small) { display: block; }
+.np-rest-bench svg { display: block; width: 100%; height: 100%; }
+.np-rest-bench rect { fill: #fff; stroke: var(--np-g2); }
+.np-rest-bench rect[data-look="on"] { fill: var(--np-g3); stroke: none; }
+.np-rest-bench rect[data-look="over"] { fill: var(--np-hot); stroke: none; }
+.np-rest-lines button { display: grid; grid-template-columns: 40px minmax(0, 1fr) 20px; align-items: center; gap: var(--np-space-12); width: 100%; min-height: 60px; padding: 0; border: 0; border-top: 1px solid var(--np-line); background: none; color: var(--np-ink); text-align: left; }
+.np-rest-lines header + button { border-top: 0; }
+.np-rest-lines :is(b, small) { display: block; }
 @media (min-width: 1400px) and (max-width: 1599px) { .np-soon .np-stack { display: none; } .np-soon button { grid-template-columns: 112px minmax(0, 1fr) 20px; } }   /* the column is too narrow for the photos and the words */
 /* below 1400 the third column goes under the other two, whole */
 @media (max-width: 1399px) {
