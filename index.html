@@ -16,6 +16,7 @@
 <link rel="stylesheet" href="css/fonts.css">
 <link rel="stylesheet" href="css/app.css">
 <link rel="stylesheet" href="css/parts.css">
+<link rel="stylesheet" href="css/page-map.css">
 </head>
 <body data-view="map">
 
@@ -43,6 +44,12 @@
     </div>
   </div>
   <nav class="np-words" aria-label="Pages" data-hook="views-nav">
+    <div class="np-word" data-word="map">
+      <button type="button" class="np-tab np-map-key" data-word-btn="map" data-sign="map" data-hook="word">Map</button>
+      <div class="np-pages" role="group" aria-label="Map">
+        <button type="button" class="np-tab" data-view-btn="map" data-hook="view-tab" aria-pressed="false" title="The plan on the farm: where each crop goes">Map</button>
+      </div>
+    </div>
     <div class="np-word" data-word="today">
       <button type="button" class="np-tab" data-word-btn="today" data-hook="word">Today</button>
       <div class="np-pages" role="group" aria-label="Today">
@@ -52,7 +59,6 @@
     <div class="np-word" data-word="plan">
       <button type="button" class="np-tab" data-word-btn="plan" data-hook="word">Plan</button>
       <div class="np-pages" role="group" aria-label="Plan">
-        <button type="button" class="np-tab" data-view-btn="map" data-hook="view-tab" aria-pressed="false" title="The plan on the farm: where each crop goes">Map</button>
         <button type="button" class="np-tab" data-view-btn="timeline" data-hook="view-tab" aria-pressed="false" title="The plan through the season: when each crop goes in and comes out">Timeline</button>
         <button type="button" class="np-tab" data-view-btn="succession" data-hook="view-tab" aria-pressed="false" title="A crop planted again and again: whole beds a number of days apart, to an amount a week, or back to back">Successions</button>
       </div>
@@ -74,7 +80,7 @@
       <button type="button" class="np-tab" data-word-btn="harvest" data-hook="word">Harvest</button>
       <div class="np-pages" role="group" aria-label="Harvest">
         <button type="button" class="np-tab" data-view-btn="orders" data-hook="view-tab" aria-pressed="false" hidden title="Review restaurant requests, pick, pack and check invoices">Orders</button>
-        <button type="button" class="np-tab" data-view-btn="harvest" data-hook="view-tab" aria-pressed="false" title="What the plan gives and earns, week by week, and over the season">Forecast</button>
+        <button type="button" class="np-tab" data-view-btn="harvest" data-own-head data-hook="view-tab" aria-pressed="false" title="What the plan gives and earns, week by week, and over the season">Forecast</button>
       </div>
     </div>
     <div class="np-word" data-word="crops">
@@ -217,9 +223,9 @@
     </div>
 
     <div class="view view-succession" id="successionView"><div class="as-wrap su-wrap" id="suWrap"></div></div>
-    <div class="view view-harvest" id="harvestView"><div class="as-wrap tr-wrap hv-wrap" id="hvWrap"></div></div>
+    <div class="view view-harvest np" id="harvestView"><div class="np-forecast" id="hvWrap"></div></div>
     <section class="view view-orders" id="ordersView" aria-label="Restaurant orders"></section>
-    <div class="view view-sow" id="sowView"><div class="as-wrap tr-wrap sw-wrap" id="swWrap"></div></div>
+    <div class="view view-sow" id="sowView"><div id="swWrap"></div></div>
     <div class="view view-trays" id="traysView"><div class="np np-nursery-head" id="nuHead"></div><div class="as-wrap tr-wrap" id="trWrap"></div></div>
 
     <div class="view view-water" id="waterView"><div class="as-wrap" id="wfWrap"></div></div>
@@ -375,10 +381,12 @@
 <script src="js/swap.js"></script>
 <script src="js/bench.js"></script>
 <script src="js/traysview.js"></script>
+<script src="js/today.js"></script>
 <script src="js/sowview.js"></script>
 <script src="js/traymap.js"></script>
 <script src="js/traymapview.js"></script>
 <script src="js/nurseryweek.js"></script>
+<script src="js/nurserysheet.js"></script>
 <script src="js/cheflinks.js"></script>
 <script src="js/chefsetup.js"></script>
 <script src="js/chefinbox.js"></script>
@@ -462,6 +470,7 @@
 <script src="js/phonebar.js"></script>
 <script src="js/mappage.js"></script>
 <script src="js/mapprint.js"></script>
+<script src="js/barglide.js"></script>
 <script src="js/main.js"></script>
 <script src="js/pwa.js"></script>
 <script src="js/awake.js"></script>

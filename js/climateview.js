@@ -1,8 +1,8 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* The Climate page: the greenhouses as they stand, read through the farm's sync service (#505). It is the owner's Houses page moved
- * into the planner, its look kept as far as the planner's scale allows (his word, Dec 16, 2026): the flat scene, the dials, the charts.
+/* The Climate page: the greenhouses as they stand, read through the farm's sync service (#505). The
+ * flat scene, the dials and the charts.
  * It asks the service five things (/houses/status, /now, /hours, /night, /weather), and a sixth, /settings, where the service says it takes
- * changes; until then what a controller is set to comes with its reading (/now, `set`) and is only shown; it writes nothing to the plan. What changes a house is in js/climateset.js (the set points, one-press owner sends, and two-press Autopilot suggestions) and
+ * changes; until then what a controller is set to comes with its reading (/now, `set`) and is only shown; it writes nothing to the plan. What changes a house is in js/climateset.js (the set points, one-press sends, and two-press Autopilot suggestions) and
  * js/climateboard.js (Autopilot on the main page and each open house's controls); what stands in a house is set up on js/climatesetup.js. What it shows comes from js/houses.js (the rules) and js/climatekit.js (the hour the page stands at).
  * It asks every 5 minutes while the page is on screen and not at all when it is hidden, behind another tab, or switched off.
  * It stands on the planner's own parts and scale (DESIGN.md); what is its own is under "Climate" in css/app.css.
@@ -254,6 +254,12 @@
       saved,
       write,
       stamp,
+      mail: key => (live.status || {})[key],
+      async setMail(key, to) {
+        const from = live;
+        const now = await Service.ask('/houses/approve', { body: { id: key, confirm: to }, what: WHAT });
+        if (from.status) from.status[key] = now[key];
+      },
       names: () => Object.fromEntries(sortedHouses().map(h => [h.id, viewName(h)])),
       onShow() {
         closeHouse(true);
@@ -1471,12 +1477,6 @@
   }
 
   // ── coming and going ──
-  /** On a phone the planner is the Tasks page: the way here is a line on it, and the way back is at the head of this one. */
-  function phoneLine() {
-    if (!on() || !phone()) return null;
-    const { h } = UI;
-    return h('section.wf-block', { dataset: { hook: 'climate-phone' } }, h('h3', 'Greenhouses'), h('button.btn', { type: 'button', dataset: { hook: 'climate-phone-open' }, onclick: () => root.LRFSowView.openPage('climate') }, 'Climate in the greenhouses'));
-  }
   function stop() {
     clearTimeout(timer);
     clearInterval(tick);
@@ -1490,8 +1490,15 @@
     busy = false;
     live.at = 0;
   }
+  /** The daily email opens the planner at #climate: taken out of the address at once, and followed when the plan is open. */
+  let linked = root.location.hash === '#climate';
+  if (linked) root.history.replaceState(null, '', root.location.pathname + root.location.search);
   /** Where the page stands after the view, the plan, the sign-in or the window has changed. */
   function follow() {
+    if (linked && App.state.ready) {
+      linked = false;
+      if (on()) return phone() ? root.LRFSowView.openPage('climate') : App.setView('climate');
+    }
     const yes = on(), tab = document.querySelector('[data-view-btn="climate"]');
     if (tab) tab.hidden = !yes;
     if (!yes && App.state.view === 'climate') {
@@ -1535,5 +1542,5 @@
     if (!on() || !signIn || signIn !== Service.signIn() || !live.now || !live.status?.configured) return null;
     return H.shape(records(), live, Date.now());
   }
-  root.LRFClimateView = { init, on, phoneLine, walkDays };
+  root.LRFClimateView = { init, on, walkDays };
 })(window);

@@ -120,7 +120,7 @@
     const stored = () => { try { const s = typeof host.stored === 'function' ? host.stored() : null; return s && Number.isInteger(s.n) ? { n: s.n, ok: !!s.ok } : null; } catch (_) { return null; } };
     /** The two words kept with a note of being in step. `ok`: the plan that note is of is in the browser's storage. */
     const words = (s, ok) => (s ? { n: s.n, stored: !!ok } : { n: null, stored: null });
-    // Worked out once, from the plan the page opened with: is it behind what this browser last noted? It stays so until he chooses.
+    // Worked out once, from the plan the page opened with: is it behind what this browser last noted? It stays so until the grower chooses.
     let noted = false, behind = (() => {
       const s = stored();
       if (!s || !cfg.base || cfg.key == null) return false;

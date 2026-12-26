@@ -1,6 +1,6 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* What the Climate page is drawn with: the sun over the farm, the forecast, and every figure at the hour the page stands at. Moved from
- * the owner's Houses page (Dec 16, 2026, #505), where it was tuned on his own houses. The readings are js/houses.js's; the parts are
+/* What the Climate page is drawn with: the sun over the farm, the forecast, and every figure at the hour the page stands at. The
+ * readings are js/houses.js's; the parts are
  * drawn by js/climatecharts.js, js/climatescene.js and js/climateview.js. It keeps nothing and asks for nothing.
  */
 (function (root) {

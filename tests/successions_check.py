@@ -74,7 +74,7 @@ with sync_playwright() as pw:
 
     # ── the tab ──
     tabs = js("return [...document.querySelectorAll('[data-hook=\"view-tab\"]')].map(b => b.dataset.viewBtn);") or []
-    check("Successions stands after the Timeline, under Plan", "succession" in tabs and tabs.index("succession") == tabs.index("timeline") + 1 and tabs.index("timeline") == tabs.index("map") + 1, tabs)
+    check("Successions stands after the Timeline, under Plan", "succession" in tabs and tabs.index("succession") == tabs.index("timeline") + 1, tabs)
     go(page, 'succession'); wait(1800)
     # from its tab the page asks for the crop first (0.99); with one chosen, the three numbered cards
     asked = js("return { ask: !!q('succ-ask'), cards: qa('succ-card').length, head: txt('succ-title'), inside: !!document.querySelector('[data-hook=\"succ-ask\"] [data-hook=\"succ-title\"]') };") or {}
@@ -594,7 +594,7 @@ with sync_playwright() as pw:
         const stock = market.rows.find(r => r.cropId === row.dataset.crop && !r.thing && r.unit === eng.unitOf(eng.crop(r.cropId)));
         return {from, to, have: stock ? LRFForecast.sendShown(LRFForecast.sum(stock.days, i0, i1), stock.unit) : 0, days: i1-i0+1};
       };
-      const row = rows.find(row => !row.dataset.thing && SU.plans(eng, eng.crop(row.dataset.crop)) &&
+      const row = rows.find(row => !row.dataset.thing && !('none' in row.dataset) && SU.plans(eng, eng.crop(row.dataset.crop)) &&
         [...row.querySelectorAll('[data-hook="fc-period"]')].some(c => period(row,c).have > 0) &&
         [...row.querySelectorAll('[data-hook="fc-period"]')].some(c => !c.textContent.trim() && !period(row,c).have));
       if (!row) return null;
@@ -608,7 +608,7 @@ with sync_playwright() as pw:
       const exact = St.view === 'succession' && D.cropId === crop && !D.thing && D.by === 'amount' && D.datesFor === 'picking' &&
         D.from === demand.from && D.to === demand.to && Math.abs(+D.want - 37 * 7 / demand.days) < 1e-6;
       A.setView('harvest'); await new Promise(r => setTimeout(r, 700));
-      const empty = qa('fc-row').find(r => r.dataset.crop === crop && !r.dataset.thing)?.querySelector('[data-hook="fc-period"].zero');
+      const empty = qa('fc-row').find(r => r.dataset.crop === crop && !r.dataset.thing)?.querySelector('[data-hook="fc-period"][data-zero]');
       if (!empty) return null;
       const nBefore = St.plan.plantings.length;
       const blankFrom = empty.dataset.from, blankTo = empty.dataset.to; empty.click();

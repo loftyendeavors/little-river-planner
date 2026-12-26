@@ -820,10 +820,10 @@ def run_header(context):
     back = page.evaluate("({ phone: document.body.classList.contains('phone'), view: LRFApp.state.view, more: !document.getElementById('morePage').hidden })")
     check("on a phone Find opens from More inside the screen, a bed opens on the Map in the full planner, and Phone comes back to Today",
           min(fits.values()) >= 0 and there == {"phone": False, "view": "map", "sel": bed["id"]} and back == {"phone": True, "view": "sow", "more": False}, [fits, bed, there, back])
-    # the Nursery's two sheets: This week has no Print on a phone, so a press on either prints it, and the next press is not lost
+    # the Nursery's sheets: This week has no Print on a phone, so a press on one prints it, and the next press is not lost
     page.evaluate("(() => { window.__fdPrintCount = 0; window.print = () => { window.__fdPrintCount++; }; })()")
     printed = {}
-    for ident, words in (("action:print-week-list", "Print week list"), ("action:print-sowing-report", "Print sowing report")):
+    for ident, words in (("action:print-week-list", "Print week list"), ("action:print-sowing-report", "Print nursery sheet"), ("action:print-nursery-page", "Nursery sheet on one page")):
         page.evaluate("d => { LRFSowView.show(d); }", page.evaluate("LRFTrayMap.days(LRFSowView.figures().list)[0]"))
         page.evaluate("window.__fdPrintCount = 0; const s = document.getElementById('printSheet'); if (s) s.replaceChildren(); window.__fdErrors = []; window.addEventListener('error', e => window.__fdErrors.push(e.message));")
         more(page, "more-find")
@@ -839,7 +839,7 @@ def run_header(context):
         page.keyboard.press("Escape")
         page.wait_for_timeout(150)
         printed[ident] = says
-    check("on a phone Find prints the Nursery's week list and its sowing report, and the next press on the page is heard",
+    check("on a phone Find prints the Nursery's week list and both forms of its sheet, and the next press on the page is heard",
           all(x["phone"] and x["view"] == "trays" and x["count"] == 1 and x["words"] > 50 and not x["errors"] and x["next"] for x in printed.values()), printed)
     page.close()
 
@@ -896,7 +896,7 @@ def run_actions(page):
     bd_esc = page.evaluate("({ closed: !document.querySelector('dialog[open]'), focus: document.activeElement && document.activeElement.dataset.hook })")
     check("buyer demand opens Weekly buyer demand on Forecast with focus inside and Escape returns focus (#756)",
           bd_first and bd_go and bd_open == {"view": "harvest", "open": True, "focus": True, "prints": 0}
-          and bd_esc == {"closed": True, "focus": "fc-buyers"},
+          and bd_esc == {"closed": True, "focus": "fc-more-menu"},
           {"bd_rows": bd_rows[:3], "bd_open": bd_open, "bd_esc": bd_esc})
 
     # Crew sheet -> the field sheet prints at once, on the Map (#1390: it stands in Find, beside Print); the nursery's is a key to press

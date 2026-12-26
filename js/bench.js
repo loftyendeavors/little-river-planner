@@ -739,7 +739,7 @@
     const cuft = n => num(n, n > 0 && n < 0.1 ? 3 : 2);
     const mixNeed = n => (n > 0 && n < 10 ? cuft(n) : num(n, 0));
     const mixCol = n => (n > 0 && n < 10 ? cuft(n) : num(n, 1));
-    // one figure of his: shown is what he typed ('' where the page shows the round figure or nothing), said is the toast for what he types now
+    // one figure of the grower's: shown is what was typed ('' where the page shows the round figure or nothing), said is the toast for what is typed now
     const cell = (r, kind, shown, label, step, placeholder, said) => {
       const input = h('input.tr-n', { type: 'number', min: 0, max: 1000000, step, value: shown, placeholder, 'aria-label': `${r.name}: ${label}`, inputMode: step === 1 ? 'numeric' : 'decimal', dataset: { f: kind } });
       input.addEventListener('focus', () => input.select());

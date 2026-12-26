@@ -34,7 +34,7 @@
     if (place === 'more') return open();
     const from = isOpen(), pages = pagesOf(place);
     close();
-    if (from && pages.includes(App.state.view)) return;   // he looked under More and comes back to the page he left
+    if (from && pages.includes(App.state.view)) return;   // back from More to the page that was left
     root.LRFSowView.openPage(pages[0]);
   }
 
@@ -67,7 +67,7 @@
   }
   /** What each line of More says now. */
   function fill() {
-    // what can wait is worked out only while nothing needs him, as for the button in the bar over the page (js/panels.js, drawSettle)
+    // what can wait is worked out only while nothing needs the grower, as for the button in the bar over the page (js/panels.js, drawSettle)
     const ends = $('settleBadge'), n = ends.hidden ? '' : ends.querySelector('b').textContent, k = n || !App.state.ready ? 0 : root.LRFPanels.looseEnds().length;
     const jobs = App.state.ready ? root.LRFSowView.tasks().filter(t => t.half === 'nursery' && (t.state === 'open' || t.state === 'part') && t.due === App.today()).length : 0;
     doors.nursery.note.textContent = jobs ? `${jobs} ${jobs === 1 ? 'job' : 'jobs'} today` : 'Sowing, potting up and hardening off';

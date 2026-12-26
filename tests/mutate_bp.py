@@ -64,11 +64,11 @@ PAGE = [
  ("the layout's Grown for is missing", ME, "    if (F && F.useOfBed && App.setUse) {", "    if (false) {"),
  ("the list to send holds personal plantings", HV, "const m = model('commercial'), left = model().personal, wk", "const m = model(), left = model().personal, wk"),
  ("the list to send does not say what it leaves out", HV, "left ? h('p.dlg-hint', { id: 'hvShareOwn' }", "false ? h('p.dlg-hint', { id: 'hvShareOwn' }"),
- ("Harvest offers the choice with nothing marked", HV, "        marked ? h('div.seg.hv-use'", "        true ? h('div.seg.hv-use'"),
+ ("the Forecast offers the choice with nothing marked", HV, "marked ? set('Grown for'", "true ? set('Grown for'"),
  ("Commercial on Harvest shows everything", HV, "const shownModel = () => model(model().personal ? use : 'all');", "const shownModel = () => model('all');"),
  ("the headline does not say which plantings it counts", HV, "fig('week', `Week of ${day(wk.start)}`, money(weekWorth), which, {", "fig('week', `Week of ${day(wk.start)}`, money(weekWorth), '', {"),
  ("the revenue figure does not say it is commercial only", HV, ": marked ? 'commercial only' : '';", ": '';"),
- ("Harvest has no note of what is marked", HV, "      marked ? h('p.hv-note', { id: 'hvOwnNote' }", "      false ? h('p.hv-note', { id: 'hvOwnNote' }"),
+ ("the Forecast has no note of what is marked", HV, "marked ? h('p', { id: 'hvOwnNote' }", "false ? h('p', { id: 'hvOwnNote' }"),
  ("a run to an amount a week does not say personal use is left out", "js/successions.js", " ? ' Plantings for personal use are not counted as giving any.' : ''));", " ? '' : ''));"),
  ("the label is another build's", "js/built.js", 'label: "' + LABEL + '",', 'label: "' + OTHER + '",'),   # the label is written in js/built.js (tools/shared.cjs)
 ]

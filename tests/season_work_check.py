@@ -7,6 +7,8 @@ import sys
 import threading
 
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import shown
 
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -78,7 +80,7 @@ with sync_playwright() as pw:
     assert page.evaluate("LRFSuccession.runPlantings(LRFApp.state.plan,'check-saved-run').length===7")
     passed.append("Conflicting tower, skip, and change interval")
     page.evaluate("LRFApp.setView('harvest')")
-    hook("fc-buyers").click()
+    shown(page, '[data-hook="fc-buyers"]')
     sale = page.evaluate("""() => {
       const m=LRFHarvestView.model('commercial'), E=LRFEngine, F=LRFForecast;
       const r=m.rows.find(r=>r.total>0 && !r.thing && LRFSuccessions.plans(LRFApp.state.engine,LRFApp.state.engine.crop(r.cropId)) && r.unit===LRFApp.state.engine.unitOf(LRFApp.state.engine.crop(r.cropId)));
@@ -97,7 +99,7 @@ with sync_playwright() as pw:
     assert page.locator("#suWant").input_value() == "14"
     assert page.evaluate("LRFApp.state.plan.lrfNext.buyerDemand.length") == 2
     page.evaluate("LRFApp.setView('harvest')")
-    hook("fc-buyers").click()
+    shown(page, '[data-hook="fc-buyers"]')
     page.get_by_label("Demand product").select_option(sale["key"])
     page.get_by_label("Demand week").select_option(sale["week"])
     assert page.get_by_label("Buyer",exact=True).last.input_value() == "Second test buyer"
@@ -153,7 +155,7 @@ with sync_playwright() as pw:
     page.clock.set_fixed_time("2027-06-01T16:00:00Z")
     page.set_viewport_size({"width":1480,"height":950})
     page.evaluate("LRFApp.setView('harvest')")
-    hook("fc-recorded").click()
+    shown(page, '[data-hook="fc-recorded"]')
     assert "72 marketable · 8 culls · forecast picking" in page.get_by_role("dialog").inner_text()
     page.get_by_role("button",name="Done",exact=True).click()
     assert page.evaluate("LRFApp.editMembers('check-saved-run',{}).find(x=>x.p.id==='check-member-2').locked")
@@ -233,7 +235,7 @@ with sync_playwright() as pw:
       return {source:source.id, week:col.key, firstWeek:weeks[0].key, cullWeek:weeks[1].key, emptyWeek:weeks[2].key,
         available:F.sendShown(F.sum(row.days,col.i0,col.i1),row.unit)};
     }""")
-    hook("fc-buyers").click()
+    shown(page, '[data-hook="fc-buyers"]')
     page.get_by_label("Demand product").select_option("basil|lb")
     page.get_by_label("Demand week").select_option(sale["week"])
     comparison = hook("fc-week-comparison")
@@ -247,7 +249,7 @@ with sync_playwright() as pw:
     amount.last.fill(str(sale["available"] + 5))
     assert "7.5 more needed" in comparison.inner_text()
     page.get_by_role("button",name="Cancel",exact=True).click()
-    hook("fc-buyers").click()
+    shown(page, '[data-hook="fc-buyers"]')
     page.get_by_label("Demand product").select_option("basil|lb|check-form")
     page.get_by_label("Demand week").select_option(sale["week"])
     assert "50 marketable picked · 0 culls" in comparison.inner_text() and "0 forecast available" in comparison.inner_text()
@@ -261,7 +263,7 @@ with sync_playwright() as pw:
     assert "10 ordered · 18 forecast available · 8 above orders" in comparison.inner_text()
     assert "Marketable picking 98 lb below forecast · matches orders" in comparison.inner_text()
     page.get_by_role("button",name="Save demand",exact=True).click()
-    hook("fc-buyers").click()
+    shown(page, '[data-hook="fc-buyers"]')
     page.get_by_label("Demand product").select_option("basil|lb")
     page.get_by_label("Demand week").select_option(sale["cullWeek"])
     assert "0 marketable picked · 6 culls" in comparison.inner_text()
@@ -270,7 +272,7 @@ with sync_playwright() as pw:
     page.get_by_role("button",name="Cancel",exact=True).click()
     # #771: a pick keeps what it was grown for when Grown for sale changes, rows saved without a mark among them
     def picked():
-        hook("fc-buyers").click()
+        shown(page, '[data-hook="fc-buyers"]')
         page.get_by_label("Demand product").select_option("basil|lb")
         page.get_by_label("Demand week").select_option(sale["week"])
         line = next(t for t in comparison.inner_text().splitlines() if "culls" in t or "No commercial" in t)
@@ -323,7 +325,7 @@ with sync_playwright() as pw:
     passed.append("A recorded pick keeps what it was grown for when Grown for sale changes, through Undo and a backup")
     page.evaluate("""() => {const A=LRFApp, before=A.state.plan.settings;
       A.commit('View previous calendar year',[{kind:'settings',before,after:{...before,year:2026}}]);}""")
-    hook("fc-buyers").click()
+    shown(page, '[data-hook="fc-buyers"]')
     page.get_by_label("Demand product").select_option("basil|lb")
     page.get_by_label("Demand week").select_option(sale["firstWeek"])
     assert amount.input_value() == "10" and "10 marketable picked · 3 culls" in comparison.inner_text().splitlines()

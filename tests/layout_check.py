@@ -83,11 +83,11 @@ with sync_playwright() as pw:
     # ── 1280 and 1024 wide (desktop/tablet) ──
     ctx, page = open_page(1280, 900)
     fit1280 = bar_fit(page, 1280)
-    check("at 1280 px the six words and the open one's pages stand whole on one row, all ten pages switched on", fit1280["whole"] and fit1280["pages"] == 10 and len(fit1280["words"]) == 6, fit1280)
+    check("at 1280 px the Map, the six words and the open one's pages stand whole on one row, all ten pages switched on", fit1280["whole"] and fit1280["pages"] == 10 and len(fit1280["words"]) == 7, fit1280)
     page.screenshot(path=str(shots / "layout-1280.png"))
 
     fit1024 = bar_fit(page, 1024)
-    check("at 1024 px too, without wrapping or clipping", fit1024["whole"] and fit1024["pages"] == 10 and len(fit1024["words"]) == 6, fit1024)
+    check("at 1024 px too, without wrapping or clipping", fit1024["whole"] and fit1024["pages"] == 10 and len(fit1024["words"]) == 7, fit1024)
 
     # What changed is in the Save menu, on the build's number and on a line of its own
     page.locator('[data-hook="save-open"]').click(); page.wait_for_timeout(200)
@@ -358,9 +358,7 @@ with sync_playwright() as pw:
         ctx_h, pg_h = open_page(pw_w, pw_h)
         pg_h.wait_for_function("() => !!LRFApp.state.plan.seedInventory || LRFApp.state.inventoryRead === 'ready'", timeout=20000)
         # Flow 1: tick a Field task (raises two-button toast), then immediately open Record harvest…
-        pg_h.locator('#tkTabs [data-half="field"]').click()
-        pg_h.wait_for_timeout(200)
-        pg_h.locator('.tk-list[data-half="field"] [data-hook="tasks-tick"]').first.click()
+        pg_h.locator('#tkRows [data-kind="plant"] [data-hook="tasks-tick"]').first.click()
         pg_h.wait_for_timeout(250)
         had_tick_toast = pg_h.evaluate("(() => { const t = document.getElementById('toast'); return !!t && t.classList.contains('show'); })()")
         pg_h.locator('[data-hook="task-pick"]').click()

@@ -1010,42 +1010,10 @@ body[data-view="sow"] .view-sow { background: var(--paper); }
 .sw-wrap { max-width: 1040px; margin-inline: auto; display: flex; flex-direction: column; gap: var(--space-24); font-size: var(--type-15); line-height: 1.35; }
 .sw-wrap button { font: inherit; color: inherit; cursor: pointer; }
 .sw-wrap .bn { margin-top: 12px; }
-.tk-top { display: flex; align-items: flex-end; gap: var(--space-16); flex-wrap: wrap; }
-.tk-top h2 { margin: 0; font: 700 var(--type-32)/1 var(--display); letter-spacing: -0.02em; }
-.tk-range { color: var(--muted); font-weight: 500; padding-bottom: var(--space-4); font-variant-numeric: tabular-nums; }
-.tk-date { margin: calc(-1 * var(--space-4)) 0 calc(-1 * var(--space-4)) calc(-1 * var(--space-8)); border: 0; background: none; padding: var(--space-4) var(--space-8); border-radius: var(--corner-8); display: inline-flex; align-items: center; gap: var(--space-4); font-weight: 600; color: var(--ink) !important; transition: background var(--speed-press) var(--ease); }
-.tk-date:hover, .tk-wk-date:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); }
-.tk-caret { width: 10px; height: 10px; color: var(--muted); fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.tk-quiet { margin-left: auto; }
-.tk-week { background: var(--raised); border-radius: var(--corner-20); box-shadow: var(--tk-card); padding: var(--space-12) var(--space-12) var(--space-8); display: flex; flex-direction: column; gap: var(--space-4); touch-action: pan-y; }
-.tk-wk-head { display: flex; align-items: center; gap: var(--space-8); padding: 0 2px 0 var(--space-8); }
-.tk-wk-date { margin: 0 auto 0 -8px; border: 0; background: none; padding: 0 var(--space-8); border-radius: var(--corner-12); display: inline-flex; align-items: center; gap: var(--space-8); font: 700 var(--type-24)/30px var(--display) !important; letter-spacing: -0.015em; font-variant-numeric: tabular-nums; white-space: nowrap; transition: background var(--speed-press) var(--ease); }
-.tk-wk-date .slim { display: none; }
-.tk-wk-date .tk-caret { width: 11px; height: 11px; margin-top: 2px; }
-.tk-today { animation: tk-rise var(--speed-move) var(--ease); }
-.tk-step { display: flex; gap: 2px; }
-.tk-step button { width: 30px; height: 30px; border: 0; border-radius: var(--corner-pill); background: none; display: grid; place-items: center; transition: background var(--speed-press) var(--ease); }
-.tk-step button:hover { background: var(--tk-soft); }
-.tk-step svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.tk-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--space-4); }
-.tk-day { border: 0; background: none; border-radius: var(--corner-12); padding: var(--space-4); display: flex; flex-direction: column; align-items: center; gap: 2px; transition: background var(--speed-move) var(--ease); -webkit-tap-highlight-color: transparent; }
-.tk-day:hover { background: var(--tk-softer); }
-.tk-day small { font-size: var(--type-13); line-height: 14px; font-weight: 600; color: var(--muted); transition: color var(--speed-move) var(--ease); }
-.tk-day[aria-pressed="true"] small { color: var(--ink); }
-.tk-face { position: relative; width: 38px; height: 38px; display: grid; place-items: center; }
 .tk-ring { transform: rotate(-90deg); }
 .tk-ring circle { fill: none; stroke-width: 3.5; }
 .tk-ring .track { stroke: var(--tk-hair); }
 .tk-ring .fill { stroke: var(--tk-done); stroke-linecap: round; transition: stroke-dashoffset var(--speed-move) var(--ease), opacity var(--speed-move) var(--ease); }
-.tk-face .tk-ring { position: absolute; inset: 0; width: 100%; height: 100%; }
-.tk-face .tk-ring circle { stroke-width: 3; }
-.tk-face b { width: 30px; height: 30px; display: grid; place-items: center; border-radius: var(--corner-pill); font-size: var(--type-15); font-weight: 700; font-variant-numeric: tabular-nums; transition: background var(--speed-move) var(--ease), color var(--speed-move) var(--ease); }
-.tk-day.gone .tk-face b { color: var(--muted); font-weight: 600; }
-.tk-day[aria-pressed="true"] .tk-face b { background: var(--ink); color: var(--raised); }
-.tk-day.now .tk-face b { width: 27px; height: 27px; }
-.tk-day em { font-style: normal; min-height: 16px; font-size: var(--type-13); line-height: 16px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; transition: color var(--speed-move) var(--ease); }
-.tk-day[aria-pressed="true"] em { color: var(--ink); }
-.tk-day em.ok, .tk-day[aria-pressed="true"] em.ok { color: var(--tk-done); }
 .tk-tabs small { font-size: var(--type-13); font-weight: 600; margin-left: 5px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .tk-tabs { display: none; }
 .tk-lists { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-24); align-items: start; }
@@ -1087,7 +1055,6 @@ body[data-view="sow"] .view-sow { background: var(--paper); }
 .tk-late.open .tk-late-head { position: sticky; top: 0; z-index: 2; background: var(--raised); box-shadow: 0 1px 0 var(--tk-hair); }
 /* what is late, beside today's figures and never read as one of them: an orange dot on a day or a tab, an orange word on the card and in the head */
 .tk-late-dot { display: inline-block; width: 6px; height: 6px; margin-left: var(--space-4); border-radius: var(--corner-pill); background: var(--tk-late); vertical-align: 2px; }
-.tk-range-late { border: 0; background: none; padding: 0; font: inherit; color: var(--tk-late) !important; font-weight: 600 !important; cursor: pointer; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--tk-late) 40%, transparent); text-underline-offset: 3px; }
 .tk-fig { white-space: nowrap; }
 .tk-late-jump { margin-left: auto; border: 0; background: none; padding: var(--space-4) var(--space-8); border-radius: var(--corner-8); min-height: var(--control-in); font-size: var(--type-13) !important; font-weight: 600 !important; color: var(--tk-late) !important; font-variant-numeric: tabular-nums; }
 @media (hover: hover) { .tk-late-jump:hover { background: color-mix(in srgb, var(--tk-late) 12%, var(--raised)); } }
@@ -1166,8 +1133,7 @@ body[data-view="sow"] .view-sow { background: var(--paper); }
 .tk-empty p { margin: 0; }
 .tk-next { border: 0; background: var(--tk-soft); border-radius: var(--corner-pill); padding: var(--space-8) var(--space-12); font-size: var(--type-13) !important; font-weight: 600 !important; color: var(--ink) !important; }
 .tk-next:hover { background: color-mix(in srgb, var(--ink) 11%, var(--raised)); }
-.tk-missed { margin: 0; padding: var(--space-8) var(--space-16) var(--space-4); font-size: var(--type-13); color: var(--muted); }
-.tk-day:focus-visible, .tk-mode button:focus-visible, .tk-step button:focus-visible, .tk-today:focus-visible, .tk-date:focus-visible, .tk-wk-date:focus-visible, .tk-tick:focus-visible, .tk-words:focus-visible, .tk-cell:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.tk-tick:focus-visible, .tk-words:focus-visible, .tk-cell:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .tk-scrim { position: fixed; inset: 0; background: transparent; z-index: 60; }
 .tk-scrim[hidden], .tk-pop[hidden] { display: none; }
 .tk-pop { position: fixed; z-index: 61; width: 316px; background: var(--raised); color: var(--ink); border-radius: var(--corner-20); box-shadow: 0 2px 6px rgba(19, 36, 28, 0.08), 0 22px 60px rgba(19, 36, 28, 0.28); padding: var(--space-16); display: flex; flex-direction: column; gap: var(--space-12); font-size: var(--type-15); animation: tk-popin var(--speed-move) var(--ease); }
@@ -1245,10 +1211,6 @@ body.phone .tk-area { min-height: var(--control-phone); }
 .tk-up-stack .tk-up-thumb { width: 32px; height: 32px; border-radius: var(--corner-8); border: 2px solid var(--raised); margin-left: -9px; box-sizing: content-box; }
 .tk-up-stack .tk-up-thumb:first-child { margin-left: 0; }
 .tk-up-stack i { font-style: normal; font-size: var(--type-13); font-weight: 600; color: var(--muted); margin-left: var(--space-4); min-width: 22px; }
-.tk-dots { border: 0; background: none; width: 32px; height: 32px; border-radius: var(--corner-pill); font-size: var(--type-18) !important; font-weight: 700 !important; color: var(--muted) !important; cursor: pointer; line-height: 1; }
-.tk-dots:hover, .tk-dots:focus-visible { background: var(--tk-soft); color: var(--ink) !important; }
-.tk-top > .tk-dots { margin-left: auto; }
-.tk-top > .tk-quiet + .tk-dots { margin-left: 0; }
 .tk-ask { margin: 0; font-size: var(--type-15); line-height: 1.4; }
 .tk-plain { align-self: center; border: 0; background: none; padding: var(--space-4) var(--space-8); font-size: var(--type-15) !important; font-weight: 600 !important; color: var(--muted) !important; text-decoration: underline; text-underline-offset: 3px; }
 body.phone .tk-pop .tk-plain { min-height: 44px; }
@@ -1275,66 +1237,25 @@ body.phone .tk-pop .tk-plain { min-height: 44px; }
 #folderMenu { display: grid; }
 #folderMenu:empty { display: none; }
 
-/* ── harvest forecast, and planning ahead (0.15) ── */
-body[data-view="harvest"] .view-harvest { display: block; }
-body[data-view="harvest"] .library, body[data-view="harvest"] .inspector, body:is([data-view="harvest"], [data-view="map"]) .season { display: none; }
-body[data-view="harvest"] .work { grid-template-columns: minmax(0, 1fr); }
-body[data-view="harvest"] .stage { grid-template-rows: minmax(0, 1fr); }
-.view-harvest { background: var(--surface); overflow: auto; }
+/* the Map has its own season at its foot (js/mappage.js) */
+body[data-view="map"] .season { display: none; }
+
 .bn-trays { color: var(--ink-2); font-size: var(--type-13); max-width: 110ch; margin-top: 10px; }
 .bn-trays b { color: var(--ink); font-weight: 650; }
 
-/* the forecast table: one hue, light to dark, for how much; the number is always there in ink */
 :root { --hv-seq: #2a78d6; }
-.hv-wrap { max-width: none; margin-left: 0; padding-inline: var(--space-24); }
-.hv-wrap .as-head, .hv-wrap .tr-stats, .hv-wrap .fc-figs, .hv-bar, .hv-wrap > .hv-note { max-width: 1240px; margin-inline: var(--frame-edge) auto; }
-.hv-wrap .tr-stats { margin-top: 20px; }
 .hv-bar { display: flex; align-items: center; gap: var(--space-8); flex-wrap: wrap; margin-top: 20px; margin-bottom: 10px; }
 .hv-bar .grow { flex: 1; }
 .hv-bar .seg { flex: none; }
 .hv-bar .seg button { padding-inline: 12px; }
-/* in Dollars the choice of To sell or Picked stays in its place, set aside, so that the bar's other controls do not move */
-.hv-series button[disabled] { color: var(--muted); cursor: default; }
-.hv-series button[disabled][aria-pressed="true"] { background: var(--line-soft); color: var(--ink-2); }
 .hv-bar .sd-filters { margin: 0; }
 .hv-bar input[type="search"] { height: 31px; width: 140px; border: 1px solid var(--line); border-radius: var(--corner-pill); background: var(--raised); padding: 0 12px; font-size: var(--type-13); }
-.hv-scroll { overflow: auto; max-height: calc(100vh - 150px); border: 1px solid var(--line); border-radius: var(--corner-12); background: var(--raised); width: fit-content; max-width: 100%; margin-inline: auto; }
-table.hv { border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; }
-.hv th, .hv td { height: 30px; padding: 0 6px; border-bottom: 1px solid var(--line-soft); white-space: nowrap; }
-.hv thead th { position: sticky; top: 0; z-index: 3; background: var(--raised); font: 500 var(--type-11) var(--body); font-variant-numeric: tabular-nums; color: var(--muted); text-align: center; vertical-align: bottom; padding-bottom: 5px; height: 40px; border-bottom: 1px solid var(--line); cursor: pointer; }
-.hv thead th b { display: block; height: 13px; font: 600 var(--type-11) var(--body); font-variant-numeric: tabular-nums; color: var(--ink-2); text-transform: uppercase; letter-spacing: 0.05em; text-align: left; }
-.hv thead th.now { color: color-mix(in srgb, var(--flag-deep) 85%, var(--ink)); font-weight: 700; box-shadow: inset 0 -2px 0 var(--flag); }
-.hv thead th.wkend { color: var(--muted); }
-.hv .hv-name, .hv .hv-total { position: sticky; z-index: 2; background: var(--raised); text-align: left; }
-.hv .hv-name { left: 0; min-width: 210px; max-width: 260px; }
-.hv .hv-total { left: 210px; min-width: 104px; text-align: right; border-right: 1px solid var(--line); font: 500 var(--type-13) var(--body); font-variant-numeric: tabular-nums; color: var(--ink-2); }
-.hv thead .hv-name, .hv thead .hv-total { z-index: 4; cursor: default; text-align: left; text-transform: uppercase; letter-spacing: 0.06em; }
-.hv thead .hv-total { text-align: right; }
 .hv-crop { display: flex; align-items: center; gap: 7px; width: 100%; border: 0; background: none; padding: 0; text-align: left; font-weight: 600; font-size: var(--type-13); color: var(--ink); overflow: hidden; }
 .hv-crop i { flex: none; width: 10px; height: 10px; border-radius: 3px; background: var(--crop, var(--muted)); }
 .hv-crop span { overflow: hidden; text-overflow: ellipsis; }
 .hv-crop small { flex: none; font: 500 var(--type-11) var(--body); font-variant-numeric: tabular-nums; color: var(--muted); }
 .hv-crop .caret { flex: none; width: 10px; color: var(--muted); font-size: var(--type-11); }
 .hv-crop[disabled] { cursor: default; }
-.hv tr.hv-var .hv-name { padding-left: 32px; font-size: var(--type-13); color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; }
-.hv tr.hv-var td { height: 26px; }
-.hv td.hv-c { min-width: 42px; text-align: right; font: 500 var(--type-13) var(--body); font-variant-numeric: tabular-nums; color: var(--ink); background: color-mix(in srgb, var(--hv-seq) var(--p, 0%), transparent); cursor: pointer; }
-.hv td.hv-c.zero { cursor: default; }
-.hv td.hv-c.zero[title] { cursor: pointer; }
-.hv td.hv-c:not(.zero):hover, .hv td.hv-c.zero[title]:hover { outline: 2px solid var(--ink); outline-offset: -2px; }
-.hv td.hv-c.now, .hv tfoot td.now { box-shadow: inset 1px 0 0 var(--flag), inset -1px 0 0 var(--flag); }
-.hv tr.hv-group th { position: sticky; left: 0; z-index: 2; text-align: left; height: 34px; padding-top: 8px; background: var(--surface); font: 800 var(--type-15)/1 var(--display); font-stretch: 80%; color: var(--ink); }
-.hv tr.hv-group th small { margin-left: 8px; font: 500 var(--type-11) var(--body); font-variant-numeric: tabular-nums; color: var(--muted); }
-.hv tr.hv-group td { background: var(--surface); }
-.hv tr.hv-sum td, .hv tfoot td { font: 600 var(--type-13) var(--body); font-variant-numeric: tabular-nums; color: var(--ink-2); text-align: right; background: var(--surface); }
-.hv tr.hv-sum .hv-name, .hv tfoot .hv-name { background: var(--surface); font: 600 var(--type-13) var(--body); color: var(--ink-2); }
-.hv tr.hv-sum .hv-total, .hv tfoot .hv-total { background: var(--surface); }
-.hv tfoot td { position: sticky; bottom: 0; z-index: 3; border-top: 1px solid var(--line); border-bottom: 0; height: 32px; }
-.hv tfoot .hv-name, .hv tfoot .hv-total { z-index: 4; }
-.hv-note { color: var(--muted); font-size: var(--type-13); margin-top: 12px; max-width: 110ch; }
-.hv-note.warn { color: var(--warn); }
-.hv-empty { padding: 30px; color: var(--ink-2); }
-.hv .btn.hv-move { margin: -6px 0 -6px 8px; }
 .dialog .hv-sheet { margin: 12px 0 0; padding: 12px 14px; max-height: 46vh; overflow: auto; border: 1px solid var(--line-soft); border-radius: var(--corner-8); background: var(--surface); font: 500 var(--type-13)/1.5 var(--mono); white-space: pre-wrap; color: var(--ink); user-select: text; }
 .dialog .hv-opts { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 10px; }
 .dialog .hv-opts label { display: inline-flex; align-items: center; gap: 6px; font-size: var(--type-13); color: var(--ink-2); }
@@ -1464,7 +1385,6 @@ body.print-landscape #printSheet { page: crewland; }
 .p-open small { color: var(--good); font-weight: 600; white-space: nowrap; }
 .p-open:hover span { color: var(--ink); }
 .tl-key .k-open { background: color-mix(in srgb, var(--good) 10%, transparent); border: 1.5px dashed color-mix(in srgb, var(--good) 70%, var(--line)); }
-.hv .hv-name { width: 210px; max-width: 210px; overflow: hidden; }
 @media (max-width: 1400px) {
   /* and the map's tools, which gained "?", keep clear of the scale at the map's other corner */
   .map-tools .tool-btn { padding-inline: var(--space-8); }   /* the tools stay clear of the scale marker (#294) */
@@ -1945,8 +1865,6 @@ ul.moves b { font-weight: 600; color: var(--ink); }
 .as.ah td:first-child { padding-left: var(--space-8); }
 
 .au-new.au-crops { color: var(--warn); }
-.hv-series { flex: none; }
-.hv-series button { padding-inline: 12px; white-space: nowrap; }
 
 /* ── the seed order sheet (0.23) ── */
 .sd-row2 #sdOrder { flex: none; white-space: nowrap; padding: var(--space-4) var(--space-12); font-size: var(--type-13); }
@@ -2010,21 +1928,6 @@ body.phone .view-sow { display: block; }
 body.phone[data-view="trays"] .view-sow { display: none; }
 body.phone[data-view="trays"] .view-trays { display: block; }
 body.phone .sw-wrap { gap: var(--space-12); }
-body.phone .tk-top { gap: 2px var(--space-8); align-items: center; }
-body.phone .tk-top h2 { font-size: var(--type-32); }
-body.phone .tk-range { order: 3; width: 100%; padding: 0; }
-body.phone .tk-week { padding: var(--space-8) var(--space-8) var(--space-4); border-radius: var(--corner-20); }
-body.phone .tk-wk-head { padding: 0 0 0 var(--space-4); gap: var(--space-4); }
-body.phone .tk-wk-date { font-size: var(--type-15) !important; letter-spacing: -0.02em; margin-left: calc(-1 * var(--space-4)); padding: 0 var(--space-4); }
-body.phone .tk-wk-date .wide, body.phone .tk-wk-date .tk-caret { display: none; }
-body.phone .tk-wk-date .slim { display: inline; }
-body.phone .tk-step { gap: 0; }
-body.phone .tk-step button { width: var(--control-phone); height: var(--control-phone); }
-body.phone .tk-days { gap: 2px; }
-body.phone .tk-day { padding: var(--space-4) 0; border-radius: var(--corner-12); }
-body.phone .tk-face { width: 36px; height: 36px; }
-body.phone .tk-face b { width: 28px; height: 28px; font-size: var(--type-15); }
-body.phone .tk-day.now .tk-face b { width: 26px; height: 26px; }
 body.phone .tk-tabs { display: flex; }
 body.phone .tk-lists { grid-template-columns: minmax(0, 1fr); }
 body.phone .tk-list.off { display: none; }
@@ -2038,7 +1941,6 @@ body.phone .tk-tick { width: 44px; height: 44px; margin-top: 0; }
 body.phone .tk-row + .tk-row::before { left: 110px; }
 body.phone .tk-inner { padding: 0 var(--space-16) var(--space-12) var(--space-16); }
 body.phone .tk-put:not(.late) { display: none; }
-body.phone .tk-missed { padding: var(--space-8) var(--space-16) var(--space-4); }
 body.phone .tk-fold { padding: var(--space-16) var(--space-16); }
 body.phone .tk-scrim { background: rgba(19, 36, 28, 0.38); animation: tk-fade var(--speed-move) var(--ease); }
 body.phone .tk-pop { left: 0 !important; right: 0; top: auto !important; bottom: 0; width: auto; border-radius: var(--corner-20) var(--corner-20) 0 0; padding: var(--space-8) var(--space-16) var(--space-24); animation: tk-sheet var(--speed-move) var(--ease); max-height: 92%; overflow-y: auto; }
@@ -2064,12 +1966,9 @@ body.phone .tk-fill-head { display: block; padding: 0; }
 body.phone .tk-fill-sizes { display: block; padding: var(--space-4) 0 0; }
 body.phone .tk-late-trays, body.phone .tk-late-btn .tk-wd { display: none; }
 body.phone .tk-late-btn .tk-sec-n { white-space: nowrap; }
-body.phone .tk-range-late { min-height: var(--control-phone); margin: calc(var(--space-12) * -1) 0; }   /* 44 to press, standing over the line's own height rather than opening it */
-body.phone .tk-pick, body.phone .tk-date, body.phone .sg-go { position: relative; z-index: 1; }   /* the page's recording action, and the day's own button on a narrow phone where the figure wraps under it, keep their whole boxes where the late figure's 44 reaches under them */
 body.phone .tk-fill-head .tk-sec-name { margin-right: var(--space-8); }
 body.phone .tk-fill + .tk-sec { padding-top: var(--space-8); }
 body.phone .tk-share-more { display: none; }
-body.phone .tk-dots { width: var(--control-phone); height: var(--control-phone); }
 body.phone .tk-all { min-height: var(--control-phone); }
 body.phone .tk-late-btn { min-height: var(--control-phone); align-items: center; }
 body.phone .tk-put.late { min-height: var(--control-phone); }   /* how a late job is put off on a phone: 44 high to press */
@@ -2301,16 +2200,6 @@ body.phone .bn-line { display: none; }
 /* Tasks: which half, beside how far ahead; the kinds on a row of their own; each half under a rule of its own */
 .wkp tr.wkp-half th { font: 700 12.5pt/1.2 Georgia, serif; padding-top: 12pt; border-bottom: 1.5pt solid #000; text-transform: uppercase; letter-spacing: 0.05em; }
 
-/* Harvest: the weekly amount, asked from a crop's own row. It shows when the row is pointed at or holds the keyboard. */
-.hv-plan { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); border: 1px solid var(--line); border-radius: var(--corner-pill); background: var(--raised); padding: 1px 8px; font: 600 var(--type-11) var(--body); color: var(--ink-2); opacity: 0; pointer-events: none; }
-.hv tr.hv-row:hover .hv-plan, .hv tr.hv-row:focus-within .hv-plan, .hv-plan:focus-visible { opacity: 1; pointer-events: auto; }
-@media (hover: none) { .hv-plan { opacity: 1; pointer-events: auto; } }
-.hv-plan:hover { border-color: var(--ink-2); color: var(--ink); }
-/* what is done from the page stands at its head, as on Seeds: plan more of a crop, send what is there */
-.hv-wrap .hv-head { display: flex; align-items: flex-end; gap: 12px 28px; flex-wrap: wrap; }
-.hv-head-text { display: grid; gap: 5px; align-self: flex-start; flex: 1 1 520px; max-width: 78ch; min-width: 0; }
-.hv-head-acts { display: flex; gap: 8px; flex: none; margin-left: auto; }
-.hv-head-acts .btn { white-space: nowrap; }
 
 /* ── "Saved": the panel's own word that a change was taken (panels.js), under the heading of a planting's, a space's and the layout's panel ── */
 .insp-saved { position: sticky; top: 0; z-index: 3; margin: 0; padding: var(--space-4) var(--space-12); min-height: 28px; font-size: var(--type-13); line-height: 17px; color: var(--muted); background: var(--surface); border-bottom: 1px solid var(--line-soft); overflow-wrap: anywhere; }
@@ -2331,8 +2220,6 @@ body.phone .bn-line { display: none; }
 .bed-use { font-size: var(--type-13); color: var(--ink-2); padding-top: var(--space-4); }
 .bed-use b { font-weight: 600; }
 #fUse { width: 100%; }
-.hv-use { flex: none; }
-.hv-use button { white-space: nowrap; padding: 5px 12px; }
 
 /* ── mixed beds: the question a drop onto a held bed asks, at the bed (app.js askShare), and the bed being mixed (map.js) ── */
 .share-ask { position: fixed; z-index: 60; width: min(390px, calc(100vw - 16px)); background: var(--raised); border: 1px solid var(--line); border-radius: var(--corner-12); box-shadow: var(--shadow); padding: var(--space-12) var(--space-12) var(--space-8); display: grid; gap: var(--space-8); font-size: var(--type-13); }
@@ -2642,7 +2529,7 @@ body.phone .find-foot { display: none; }
    This block is last in the sheet so that a part looks the same wherever a page's own rule dressed it differently. */
 
 /* A card rests on the page: the soft shadow, no border. A popup floats: the strong shadow. */
-.card, .tk-list, .tk-week { background: var(--raised); border-radius: var(--corner-20); box-shadow: var(--shadow-card); }
+.card, .tk-list { background: var(--raised); border-radius: var(--corner-20); box-shadow: var(--shadow-card); }
 .card.float, .tk-pop { background: var(--raised); border-radius: var(--corner-20); box-shadow: var(--shadow-float); }
 
 /* A row: a photograph 40 square, a name over one line of detail, one word at the right. */
@@ -2656,20 +2543,19 @@ body.phone .find-foot { display: none; }
    any checkbox, in the page's own ink, which the rule near the head of this sheet gives. Said once, there. */
 
 /* Three buttons. Standard: bounded. Main: ink. Quiet: no edge, a soft ground under the pointer. */
-.btn, .tool-btn, .tl-tools > button, .tl-zoom > button, .tk-quiet, .tk-today, .tk-soft {
+.btn, .tool-btn, .tl-tools > button, .tl-zoom > button, .tk-soft {
   height: auto; min-height: var(--control); padding: 0 var(--space-12); border: 1px solid var(--line); border-radius: var(--corner-8);
   background: var(--raised); box-shadow: none; font: 600 var(--type-13) var(--body); color: var(--ink); }
-.btn:hover, .tool-btn:hover, .tl-tools > button:hover, .tl-zoom > button:hover, .tk-quiet:hover, .tk-today:hover, .tk-soft:hover { border-color: var(--ink-2); }
+.btn:hover, .tool-btn:hover, .tl-tools > button:hover, .tl-zoom > button:hover, .tk-soft:hover { border-color: var(--ink-2); }
 .btn.primary, .btn.main, .tool-btn[aria-pressed="true"], .tl-tools > button[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
 .btn.danger { color: var(--bad); }
 .btn.quiet { border-color: transparent; background: none; color: var(--ink-2); }
 .btn.quiet:not(:disabled):hover { border-color: transparent; background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); }
-.btn.small, .inspector .btn, table .btn, .tk-list .tk-soft, .tk-pop .tk-soft, .tk-week .tk-today { min-height: var(--control-in); }
+.btn.small, .inspector .btn, table .btn, .tk-list .tk-soft, .tk-pop .tk-soft { min-height: var(--control-in); }
 /* the Timeline's tools are the page's: 32, as the Forecast's are (L3), and they keep to two lines at 1280 */
 .tl-tools > button, .tl-zoom > button { padding: 0 var(--space-8); }
 .tl-zoom .tl-step { width: var(--control); padding: 0; }
 .btn.small { padding: 0 var(--space-8); }
-.tk-step button { width: var(--control-in); height: var(--control-in); border-radius: var(--corner-8); }
 
 /* A link goes somewhere and is underlined: one look, wherever it stands (L3). It shows a view, a panel, a list or a card and
    changes nothing by itself. What changes the plan, takes a step back or starts a job ("Plan a series…") is a button, above. */
@@ -2677,15 +2563,13 @@ button.link, .link { padding: 0; border: 0; border-radius: 0; background: none; 
 button.link:hover, .link:hover { color: var(--ink); }
 
 /* One switch: bordered, the chosen side in ink. */
-.seg, .tk-mode, .tk-tabs { gap: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--corner-8); background: var(--raised); overflow: hidden; }
+.seg, .tk-tabs { gap: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--corner-8); background: var(--raised); overflow: hidden; }
 .seg { display: flex; }
-.tk-mode { display: inline-flex; }
-.seg button, .tk-mode button, .tk-tabs button { flex: 1 1 0; height: auto; min-height: calc(var(--control) - 2px); padding: 0 var(--space-8); border: 0; border-radius: 0; background: none; box-shadow: none; font-size: var(--type-13); font-weight: 600; color: var(--ink-2); }
-.tk-mode button { flex: none; padding: 0 var(--space-12); }
-.seg button + button, .tk-mode button + button, .tk-tabs button + button { border-left: 1px solid var(--line); }
-.seg button[aria-pressed="true"], .tk-mode button[aria-pressed="true"], .tk-tabs button[aria-selected="true"] { background: var(--ink); color: var(--surface); }
+.seg button, .tk-tabs button { flex: 1 1 0; height: auto; min-height: calc(var(--control) - 2px); padding: 0 var(--space-8); border: 0; border-radius: 0; background: none; box-shadow: none; font-size: var(--type-13); font-weight: 600; color: var(--ink-2); }
+.seg button + button, .tk-tabs button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed="true"], .tk-tabs button[aria-selected="true"] { background: var(--ink); color: var(--surface); }
 .tk-tabs button[aria-selected="true"] small { color: inherit; opacity: 0.75; }
-.inspector .seg button, table .seg button, .tk-week .tk-mode button, .tk-list .seg button { min-height: calc(var(--control-in) - 2px); }
+.inspector .seg button, table .seg button, .tk-list .seg button { min-height: calc(var(--control-in) - 2px); }
 
 /* One filter pill. */
 .chip, .sd-filters select { min-height: var(--control); padding-block: 0; }
@@ -2741,8 +2625,8 @@ button.link:hover, .link:hover { color: var(--ink); }
 .wc-build ol { list-style: decimal; padding-left: var(--space-24); display: grid; gap: 2px; font-size: var(--type-13); color: var(--ink-2); }
 
 /* On a phone, what is pressed is 44 high. */
-body.phone .tk-quiet, body.phone .tk-today, body.phone .tk-soft { min-height: var(--control-phone); }
-body.phone .tk-mode button, body.phone .tk-tabs button { min-height: calc(var(--control-phone) - 2px); }
+body.phone .tk-soft { min-height: var(--control-phone); }
+body.phone .tk-tabs button { min-height: calc(var(--control-phone) - 2px); }
 
 /* ───────────────────────────── The frame (DESIGN.md, rule 1) ─────────────────────────────
    A title that says what is on screen, with "?" beside it. One line of figures. The page's own controls. Then the work.
@@ -3067,46 +2951,10 @@ body.phone .card-find-crop { min-height: var(--control-phone); }
   .fail-risk-more summary { min-height: var(--control-phone); padding: var(--space-8) 0; }
 }
 
-/* ───────────────────────────── The Forecast page in the frame (DESIGN.md, rule 1) ─────────────────────────────
-   The title at 24 with "?" beside it; one line of figures, the season's worth leading; the page's controls; the table.
-   What its paragraphs said is kept unseen in the page and shown by "?". */
-.hv-wrap .hv-head { align-items: center; }
-.hv-head-text { display: flex; align-items: center; gap: var(--space-8); }
-.hv-head-text h2 { font-size: var(--type-24); }
-.fc-figs { margin-top: var(--space-16); }
-/* projected revenue leads, at the largest size; the week in hand at the right of the same line; the season's figures under them */
-.fc-fig.lead b { font: 800 var(--type-32)/1 var(--display); font-stretch: 78%; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
-.fc-break { flex: 0 0 100%; height: 0; }
-/* the Season heading sorts the crops under each heading by revenue: highest, lowest, A to Z */
-.hv-sort { display: flex; align-items: flex-end; justify-content: flex-end; width: 100%; min-height: var(--control-in); border: 0; background: none; padding: 0; font: inherit; color: inherit; text-transform: inherit; letter-spacing: inherit; text-align: inherit; cursor: pointer; }   /* the target fills the cell's width, a table control's height (Codex on #99) */
-.hv-sort:hover, .hv-sort[data-order="high"], .hv-sort[data-order="low"] { color: var(--ink); }
-.hv-sort-arrow { color: var(--ink); }
-/* the season's revenue week by week: light ink bars on the line's baseline, the week in hand in orange, a week darker under the pointer */
-/* in a narrow window it shrinks with its line, keeping its shape, and never pushes the page sideways (Codex on #94) */
-.fc-spark { flex: 0 1 auto; min-width: 0; max-width: 100%; height: auto; margin-left: var(--space-16); overflow: visible; cursor: pointer; }
-.fc-spark path { fill: var(--ink-2); opacity: 0.32; transition: opacity var(--speed-press) var(--ease); }
-.fc-spark-hit { fill: transparent; }
-.fc-spark-week:hover path { opacity: 0.75; }
-.fc-spark-week.now path { fill: var(--flag); opacity: 1; }
-/* the week in hand at the right of the line; when it has a bar, an orange mark is the key to it */
-.fc-fig.now { margin-left: auto; }
-.fc-fig.now.keyed::before { content: ""; display: inline-block; width: 5px; height: 12px; margin-right: var(--space-8); border-radius: 2px 2px 0 0; background: var(--flag); }
-.fc-fig.short::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: var(--space-4); border-radius: var(--corner-pill); background: var(--warn); vertical-align: middle; }
+/* what the Forecast's "?" says */
 .hint .fc-lead p + p { margin-top: var(--space-8); }
 .hint .fc-lead + dl { margin-top: var(--space-12); padding-top: var(--space-12); border-top: 1px solid var(--line-soft); }
-/* the whole season at one press: every week on the screen, the columns sharing what the crop names and the season leave */
-.hv-scroll.fit { width: auto; }
-table.hv.fit { width: 100%; table-layout: fixed; }
-.hv.fit .hv-name { width: 150px; min-width: 150px; max-width: 150px; }
-.hv.fit .hv-total { left: 150px; width: 120px; min-width: 120px; overflow: hidden; text-overflow: ellipsis; }
 .hv-bar .seg button { white-space: nowrap; }
-.hv.fit td.hv-c, .hv.fit tfoot td, .hv.fit thead th { min-width: 0; padding-inline: 1px; font-family: var(--body); font-size: var(--type-11); overflow: hidden; }
-.hv.fit thead th b { overflow: hidden; }
-.hv.fit .hv-name, .hv.fit .hv-total { padding-inline: 6px; }
-.hv.fit tfoot .hv-name, .hv.fit tfoot .hv-total { font-size: var(--type-13); }
-.hv.fit tfoot .hv-name { overflow: hidden; text-overflow: ellipsis; }
-/* a column too narrow for even "1.2k" keeps its shade; the figure is under the pointer and a click away */
-.hv.fit.bare td.hv-c, .hv.fit.bare tfoot td:not(.hv-name):not(.hv-total) { color: transparent; }
 /* a figure's plantings: a row each, its photograph, variety, bed and amount, and how it is picked as tags */
 .dialog ul.hv-from li.row { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: var(--space-12); padding: var(--space-8) 0; }
 .dialog ul.hv-from li.row .row-name { display: block; font: 600 var(--type-13) var(--body); color: var(--ink); }
@@ -3122,10 +2970,10 @@ body[data-view="water"] .library, body[data-view="water"] .inspector, body[data-
 body[data-view="water"] .work { grid-template-columns: minmax(0, 1fr); }
 body[data-view="water"] .stage { grid-template-rows: minmax(0, 1fr); }
 /* Climate fills the stage */
-body[data-view="climate"] .view-climate { display: block; min-height: 0; }
-body[data-view="climate"] :is(.library, .inspector, .season, .view-sow) { display: none; }
-body[data-view="climate"] .work { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
-body[data-view="climate"] .stage { grid-template-rows: minmax(0, 1fr); }
+body[data-view="climate"] .view-climate, body[data-view="harvest"] .view-harvest { display: block; min-height: 0; }
+body:is([data-view="climate"], [data-view="harvest"]) :is(.library, .inspector, .season, .view-sow) { display: none; }
+body:is([data-view="climate"], [data-view="harvest"]) .work { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+body:is([data-view="climate"], [data-view="harvest"]) .stage { grid-template-rows: minmax(0, 1fr); }
 #wfWrap { max-width: 960px; }
 .wf-line, .wf-choice { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-16); }
 .wf-line { margin: var(--space-8) 0; }
@@ -3161,7 +3009,7 @@ dialog.run-edit { width: min(760px, 96vw); max-height: 88vh; overflow: auto; }
 .pick-sheet :is(input,select) { min-width: 0; width: 100%; }
 @media (max-width: 680px) {
   .pick-sheet { max-width: calc(100vw - 16px); max-height: 90dvh; overflow: auto; }
-  .pick-sheet :is(input,select,button), [data-view="sow"] .tk-top > .btn { min-height: var(--control-phone); }
+  .pick-sheet :is(input,select,button) { min-height: var(--control-phone); }
 }
 
 /* Water dashboards and their garden, season and lab sheets. */
@@ -3347,37 +3195,17 @@ body[data-view="water"] .work { grid-template-rows: minmax(0,1fr); }
   .sd-name { flex: 1; }
   .sd-addlot { position: static; flex: none; margin-left: auto; }
 }
-body.phone .tk-wk-head { flex-wrap: wrap; row-gap: var(--space-4); }
-body.phone .tk-wk-date { min-width: 0; min-height: var(--control-phone); }
-body.phone .tk-today { flex: none; padding-inline: var(--space-8); }
-body.phone .tk-mode { flex: none; }
-body.phone .tk-mode button { white-space: nowrap; padding: 0 var(--space-8); min-width: var(--control-phone); min-height: var(--control-phone); }
 body.phone .tk-tabs button { min-height: var(--control-phone); }
 body.phone .tk-x, body.phone .tk-calhead button, body.phone .help-btn { min-width: var(--control-phone); min-height: var(--control-phone); }
 body.phone .tk-x, body.phone .tk-calhead button { width: var(--control-phone); height: var(--control-phone); }
 body.phone .as-wrap { padding-top: var(--space-8); }
-body.phone .tk-pick { z-index: 2; }
-body.phone .tk-date { min-height: var(--control-phone); margin-block: calc(-1 * var(--space-8)); }
 body.phone .wf-board button, body.phone .wf-tools button, body.phone .wf-dashboard-head .btn, body.phone .wf-dashboard-head .seg button, body.phone .wf-more .btn, body.phone #leForm .seg button { min-height: var(--control-phone); }
 @media (pointer: coarse) {
-  .icon-btn, .tk-step button, .tk-x, .tk-calhead button, .card-cal-month .icon-btn { min-width: var(--control-phone); min-height: var(--control-phone); }
+  .icon-btn, .tk-x, .tk-calhead button, .card-cal-month .icon-btn { min-width: var(--control-phone); min-height: var(--control-phone); }
   .tk-cell, .card-cal-day { width: var(--control-phone); height: var(--control-phone); }
-  .tk-mode button, .tk-today, .tk-date, .wf-board .btn, .wf-dashboard-head .btn, .wf-dashboard-head .seg button, #leForm .seg button { min-height: var(--control-phone); }
+  .wf-board .btn, .wf-dashboard-head .btn, .wf-dashboard-head .seg button, #leForm .seg button { min-height: var(--control-phone); }
 }
 
-/* The whole season, tidied (Dec 9 2026): the page's head lines up with the wider table under it; the crop column wide enough
-   for a name and its unit; each figure centred under its week; the table's height kept to the window (js/harvestview.js, fitHeight). */
-.hv-wrap:has(.hv-scroll.fit) :is(.as-head, .fc-figs, .hv-bar) { max-width: var(--frame); }
-.hv-wrap .hv-scroll.fit { max-width: min(100%, var(--frame)); margin-inline: var(--frame-edge) auto; }
-.hv.fit .hv-name { width: 184px; min-width: 184px; max-width: 184px; }
-.hv.fit .hv-total { left: 184px; width: 112px; min-width: 112px; }
-.hv.fit .hv-crop { gap: 6px; }
-.hv.fit .hv-crop small { font-weight: 400; }
-.hv.fit td.hv-c, .hv.fit tfoot td:not(.hv-name):not(.hv-total) { text-align: center; }
-.hv.fit thead th b { text-align: left; padding-left: 1px; letter-spacing: 0; text-overflow: clip; }
-.hv.fit tr.hv-sum .hv-name { text-align: left; }
-.hv.fit tr.hv-var .hv-name { padding-left: 26px; }
-.hv-wrap:has(.hv-scroll) { padding-bottom: var(--space-24); }
 
 /* One group of pots or crates in Edit layout (owner's drawing, Dec 9): picture, then one setting a line in two soft groups */
 .crate-card { padding: var(--space-12); display: grid; gap: var(--space-12); }
@@ -3498,9 +3326,6 @@ select.cc-in { width: auto; max-width: 16ch; cursor: pointer; }
   .fd-farm h3,
   .find-group-name,
   .garden-label,
-  .hv thead .hv-name,
-  .hv thead .hv-total,
-  .hv thead th b,
   .insp-section h3,
   .le-pill b,
   .lib-meta,
@@ -3539,11 +3364,9 @@ select.cc-in { width: auto; max-width: 16ch; cursor: pointer; }
   .date-big,
   .dialog h2,
   .dialog.op-sheet .op-head h2,
-  .fc-fig.lead b,
   .file-drop p,
   .fix-title,
   .garden-label,
-  .hv tr.hv-group th,
   .le-pill b,
   .library h2,
   .insp-head h2,
@@ -3791,8 +3614,8 @@ dialog::backdrop { background: rgb(var(--ink-a) / 0.28); }
 .card-title h2 { font: 700 var(--type-24)/1.1 var(--display); letter-spacing: -0.025em; }
 
 /* ── 6. the pages that are read: a sheet on the ground ── */
-.as th, .hv thead th, .sd thead th, .au th, .wkp thead th { font: 500 var(--type-11) var(--body); color: var(--muted); letter-spacing: 0; }
-.as td, .as th, .hv th, .hv td { border-bottom-color: var(--line-soft); }
+.as th, .sd thead th, .au th, .wkp thead th { font: 500 var(--type-11) var(--body); color: var(--muted); letter-spacing: 0; }
+.as td, .as th { border-bottom-color: var(--line-soft); }
 .eyebrow { font: 500 var(--type-13) var(--body); color: var(--muted); }
 .frame-figs { color: var(--muted); }
 .frame-figs b, .frame-figs strong { color: var(--ink); }
@@ -3803,9 +3626,9 @@ dialog::backdrop { background: rgb(var(--ink-a) / 0.28); }
 
 /* ── 7. second pass ── */
 /* every switch is the same switch: Tasks' Day / Week and its tabs, a picking pattern */
-.tk-mode, .tk-tabs { border: 0; background: var(--track); padding: var(--space-4); gap: 2px; border-radius: var(--corner-8); }
-.tk-mode button, .tk-tabs button { background: none; border: 0; border-radius: var(--corner-4); color: var(--ink-2); }
-.seg button[aria-pressed="true"], .tk-mode button[aria-pressed="true"], .tk-tabs button[aria-selected="true"], .ah-fit[aria-pressed="true"] {
+.tk-tabs { border: 0; background: var(--track); padding: var(--space-4); gap: 2px; border-radius: var(--corner-8); }
+.tk-tabs button { background: none; border: 0; border-radius: var(--corner-4); color: var(--ink-2); }
+.seg button[aria-pressed="true"], .tk-tabs button[aria-selected="true"], .ah-fit[aria-pressed="true"] {
   background: var(--raised); color: var(--ink); border-color: transparent; box-shadow: 0 0 0 1px rgb(var(--ink-a) / 0.05), 0 1px 2px rgb(var(--ink-a) / 0.14), 0 3px 6px -2px rgb(var(--ink-a) / 0.12); }
 .seg button { white-space: nowrap; }
 .seg button small { display: inline; margin-left: 5px; }
@@ -3819,17 +3642,14 @@ td select { padding-left: var(--space-4); background-position: right 6px center;
 /* the three kinds of page. The farm: plates over the map. The desk: cards on the ground (Tasks, Water). The sheet: one
    white page on the ground, for what is read (Forecast, Nursery, Seeds, Successions) */
 .view-sow, .view-water { background: transparent; }
-.view-seeds, .view-trays > .tr-wrap:not([data-tab="week"]), .view-harvest, .view-succession { background: var(--raised); margin: var(--gap-plate); border-radius: var(--corner-20); box-shadow: var(--shadow-card); }
+.view-seeds, .view-trays > .tr-wrap:not([data-tab="week"]), .view-succession { background: var(--raised); margin: var(--gap-plate); border-radius: var(--corner-20); box-shadow: var(--shadow-card); }
 .view-timeline { background: var(--raised); margin: var(--gap-plate); border-radius: var(--corner-20); box-shadow: var(--shadow-plate); overflow: hidden; }
 .tl-head, .tl-corner { background: var(--raised); }
 .tl-tools { padding: 10px 12px; border-bottom-color: var(--line-soft); }
 .tl-tools > button, .tl-zoom > button { border: 0; box-shadow: var(--shadow-rest); }
-.hv-scroll { border: 0; box-shadow: inset 0 0 0 1px var(--line-soft); border-radius: var(--corner-12); }
 .sd-panel { border-left-color: var(--line-soft); }
 .sd-panel.has-card { background: var(--look-ground); }
 
-/* the figure that leads a page is allowed to lead */
-.fc-fig.lead b { font: 700 var(--type-32)/1 var(--display); letter-spacing: -0.035em; font-variant-numeric: tabular-nums; }
 .as-head h2, .sd-title h2, .su-head h2, .wf-title h2, .tr-wrap > h2 { letter-spacing: -0.028em; }
 
 /* the season's curve is the farm's green */
@@ -3873,23 +3693,22 @@ body[data-layout]:has(#map:not(.on-photo)) { background: #c3d7c3; }
   --page-pad: clamp(16px, 1.7vw, 34px);
   --page-top: 30px;
 }
-.view-succession, .view-harvest, .view-seeds {
+.view-succession, .view-seeds {
   width: min(100% - 2 * var(--gap-plate), var(--frame) + 2 * var(--page-pad)); margin-inline: auto; container: page / inline-size;
 }
-.view-harvest, .view-seeds { width: min(100% - 2 * var(--gap-plate), var(--frame-wide) + 2 * var(--page-pad)); }
+.view-seeds { width: min(100% - 2 * var(--gap-plate), var(--frame-wide) + 2 * var(--page-pad)); }
 .view-sow, .view-water, .view-trays { container: page / inline-size; }
 .view > .as-wrap { max-width: none !important; margin: 0; padding: var(--page-top) var(--page-pad); }
 .view-trays { background: none; }   /* the Nursery stands on the ground: This week is all of the new look, its other pages are a plate each */
 .view-trays > .tr-wrap[data-tab="week"] { display: block !important; padding: 0; }
-.view-sow > .as-wrap, .view-water > .as-wrap { max-width: calc(var(--frame) + 2 * var(--page-pad)) !important; margin-inline: auto; }
-.hv-wrap .as-head, .hv-wrap .tr-stats, .hv-wrap .fc-figs, .hv-bar, .hv-wrap > .hv-note,
-.hv-wrap:has(.hv-scroll.fit) :is(.as-head, .fc-figs, .hv-bar) { max-width: none; margin-inline: 0; }
-.hv-scroll, .hv-wrap .hv-scroll.fit { width: auto; max-width: 100%; margin-inline: 0; }
+#swWeek { max-width: none; margin: 0; padding: var(--space-12) var(--space-24) 60px; }   /* the whole week's lists, as wide as the head over them */
+.phone #swWeek { padding-inline: var(--space-12); }
+.view-water > .as-wrap { max-width: calc(var(--frame) + 2 * var(--page-pad)) !important; margin-inline: auto; }
 
 .bn-pools, .bn-facts { max-width: none; }
 
 /* ── 11.2 the masthead: a page says its name once, at one size, and its figures under it ── */
-.as-head h2, #wkTitle, .wf-title h2, .su-head h2, .sd-title h2, .hv-head h2 {
+.as-head h2, #wkTitle, .wf-title h2, .su-head h2, .sd-title h2 {
   font: 700 var(--type-24)/1.1 var(--display); letter-spacing: -0.034em; font-stretch: 100%;
 }
 .tr-wrap h3, .wf-board-head h3, .bn-head h3, .bn-edit h3, .su-main h3, .wf-block h3, .bn-sup h3 { font: 700 var(--type-18)/1.2 var(--display); letter-spacing: -0.022em; font-stretch: 100%; }
@@ -3905,10 +3724,10 @@ body[data-layout]:has(#map:not(.on-photo)) { background: #c3d7c3; }
 .bn-edit, .tr-plan { padding: 16px 18px 18px; }
 .bn-pools li { box-shadow: inset 0 0 0 1px var(--line-soft), inset 3px 0 0 var(--good); border-left: 0; padding: 10px 14px 10px 16px; }
 .bn-line { border: 0; border-radius: var(--corner-12); box-shadow: var(--shadow-rest); padding: 12px 16px; }
-.wf-board, .tk-list, .tk-week, .tk-upcoming { border-radius: var(--corner-20); box-shadow: var(--shadow-card); }
+.wf-board, .tk-list, .tk-upcoming { border-radius: var(--corner-20); box-shadow: var(--shadow-card); }
 
 /* ── 11.4 one table: quiet heads, rows that answer the pointer, boxes that wait until wanted ── */
-.as thead th, .sd thead th, .hv thead th, .bn-edit thead th, .tr-plan thead th, .bn-sup thead th, .tr-weeks thead th, .wf-grid-table thead th {
+.as thead th, .sd thead th, .bn-edit thead th, .tr-plan thead th, .bn-sup thead th, .tr-weeks thead th, .wf-grid-table thead th {
   font: 550 var(--type-11)/1.25 var(--body); color: var(--muted); letter-spacing: 0; text-transform: none;
 }
 :where(.as, .sd, .bn-edit table, .tr-plan table, .bn-sup table, .tr-weeks table) > tbody > tr { transition: background-color var(--speed-press) var(--ease); }
@@ -3927,7 +3746,6 @@ body[data-layout]:has(#map:not(.on-photo)) { background: #c3d7c3; }
 }
 /* a crop's own row in the seed list: a band of the ground, not a grey bar */
 .sd tr.sd-crop > td, .sd-crop > td { background: color-mix(in srgb, var(--look-ground) 70%, #fff); }
-.hv-scroll { box-shadow: inset 0 0 0 1px var(--line); border-radius: var(--corner-12); }
 
 /* ── 11.5 the Timeline: the same sheet, quieter rules, softer bars ── */
 .tl-section { background: color-mix(in srgb, var(--ink) 7%, var(--raised)); border-top: 0; border-bottom: 0; box-shadow: inset 0 1px 0 var(--line), inset 0 -1px 0 var(--line-soft); }
@@ -3979,8 +3797,7 @@ dialog, .dialog { border-radius: var(--corner-20); }
 @container page (min-width: 1400px) {
   .sw-wrap { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); column-gap: var(--space-24); align-items: start; }
   .sw-wrap > * { grid-column: 1; }
-  .sw-wrap > .tk-top, .sw-wrap > .tk-week { grid-column: 1 / -1; }
-  .sw-wrap > .tk-upcoming { grid-column: 2; grid-row: 3 / span 3; }
+  .sw-wrap > .tk-upcoming { grid-column: 2; grid-row: 1 / span 3; }
   /* beside the day's lists a coming week is two lines: its dates, then the nursery and the field side by side */
   .tk-upcoming > .tk-up-row, .tk-upcoming > header { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 14px; column-gap: var(--space-16); row-gap: var(--space-4); }
   .tk-upcoming > .tk-up-row > .tk-up-wk { grid-column: 1 / 3; grid-row: 1; flex-direction: row; align-items: baseline; gap: var(--space-8); }
@@ -4031,7 +3848,7 @@ dialog, .dialog { border-radius: var(--corner-20); }
 .map-tools .tool-btn, .map-tools .icon-btn, .map-tools .help-btn { box-shadow: none; background: none; height: 30px; border-radius: var(--corner-8); }
 .map-tools .tool-btn:hover, .map-tools .icon-btn:not(:disabled):hover, .map-tools .help-btn:hover, .map-tools .tool-btn[aria-pressed="true"] { background: var(--tint); }
 /* figures stand in columns wherever they are read down */
-td, th, .tr-stat b, .frame-figs b, .fc-fig b, .tk-up-fig b, .lib-count { font-variant-numeric: tabular-nums; }
+td, th, .tr-stat b, .frame-figs b, .tk-up-fig b, .lib-count { font-variant-numeric: tabular-nums; }
 /* what opens over the page arrives */
 @media (prefers-reduced-motion: no-preference) {
   dialog[open] { animation: lrf-pop-in var(--speed-move) var(--ease) both; }
@@ -4181,12 +3998,11 @@ body[data-lib-shut]:not([data-layout]):not(.phone):not(.armed) { --lib-w: calc(3
 /* Water's page stands in the same frame as Tasks: its own padding is the page's */
 @media (min-width: 701px) { #wfWrap { padding: var(--page-top) var(--page-pad) 80px; } }
 /* figures stand in columns in a table's head too: a head's own font does not undo them */
-:is(.as, .hv, .sd, .au, .wkp, .bn-edit, .tr-plan, .bn-sup, .tr-weeks, .wf-grid-table) :is(thead th, th) { font-variant-numeric: tabular-nums; }
+:is(.as, .sd, .au, .wkp, .bn-edit, .tr-plan, .bn-sup, .tr-weeks, .wf-grid-table) :is(thead th, th) { font-variant-numeric: tabular-nums; }
 /* on a phone the plates stand closer to the edge and the switches' tracks are thinner, so a small phone shows Today's first job
    on its first screen */
 body.phone { --gap-plate: var(--space-4); }
-body.phone :is(.tk-mode, .tk-tabs) { padding: 1px; }
-.tk-mode button + button { border-left: 0; }
+body.phone .tk-tabs { padding: 1px; }
 /* the "?" among the Map's tools is as wide as it is high */
 .map-tools .help-btn { width: 30px; }
 /* a planting waiting for a bed keeps its picture of 40 in the library's To place list */
@@ -4195,7 +4011,7 @@ body.phone :is(.tk-mode, .tk-tabs) { padding: 1px; }
 /* on a short window (a laptop of 860 or less) the page and the card tighten cleanly so a crop's card shows its last row above its bar */
 @media (max-height: 860px) {
   :root { --page-top: var(--space-12); }
-  .view-seeds, .view-harvest, .view-succession { margin-top: var(--space-4); }
+  .view-seeds, .view-succession { margin-top: var(--space-4); }
 
 }
 /* ══ 13. The sweep after the look (Dec 12): what the look left awkward on the made-up farm ══ */
@@ -4234,7 +4050,7 @@ body.phone :is(.tk-mode, .tk-tabs) { padding: 1px; }
 }
 /* Tasks and phone: drop the stray divider in Nursery/Field switch and keep all phone controls at 44 px */
 .tk-tabs button + button { border-left: 0; }
-body.phone .first-run .btn, body.phone .tk-next, body.phone .tk-top > .btn,
+body.phone .first-run .btn, body.phone .tk-next,
 body.phone .pick-sheet :is(button, select, input:not([type="checkbox"])) { min-height: var(--control-phone); }
 body.phone .view-sow .wf-block { background: var(--raised); border-top: 0; border-radius: var(--corner-20); padding: var(--space-16); box-shadow: var(--shadow-card); }
 /* Seeds: quick-lot dropdown stays inside a phone screen; "+ lot" never overlaps a hovered or selected variety's name */
@@ -4261,65 +4077,6 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
 @media (forced-colors: active) {
   :is(input, select, textarea, button, a):focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
 }
-}
-
-/* ── The sowing report (js/traymapview.js), and a sowing's trays drawn small ── */
-.tm-svg { flex: none; display: block; font-family: var(--body); }
-
-/* The sowing report: letter, portrait, half-inch margins. Every sheet is 7.5 × 9.9 in, on the screen where it is filled and on
-   paper alike, and is filled by the script until the next row of trays would not fit, so nothing is cut across sheets. Ink only; sizes in points, as the printed sheets' are. */
-.tm-measure { position: absolute; left: -20000px; top: 0; }
-.tm-report { font-family: var(--body); color: #111; white-space: normal; }
-.tm-sheet { width: 7.5in; height: 9.9in; display: flex; flex-direction: column; overflow: hidden; font-size: 9.5pt; line-height: 1.35; letter-spacing: 0; font-variant-numeric: tabular-nums; }
-.tm-p-head { flex: none; display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 1.5pt solid #111; padding-bottom: 6pt; margin-bottom: 10pt; }
-.tm-p-title { font-size: 16pt; font-weight: 600; line-height: 1.15; }
-.tm-p-sub { font-size: 9.5pt; color: #333; margin-top: 2pt; }
-.tm-p-right { font-size: 8.5pt; color: #333; text-align: right; line-height: 1.4; }
-.tm-p-body { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
-.tm-p-body > * { flex: none; }
-.tm-p-prep { border-bottom: 1.5pt solid #111; padding-bottom: 8pt; margin-bottom: 10pt; }
-.tm-p-h { font-size: 11pt; font-weight: 600; margin-bottom: 6pt; }
-.tm-p-grid { display: grid; grid-template-columns: max-content minmax(88pt, max-content) minmax(0, 1fr); gap: 16pt; }
-.tm-p-grid > * { min-width: 0; }
-.tm-p-lab { font-size: 8pt; color: #444; margin-bottom: 3pt; }
-.tm-p-line { display: flex; align-items: center; gap: 5pt; line-height: 15pt; white-space: nowrap; }
-.tm-p-line b { font-weight: 600; font-size: 11pt; min-width: 1.2ch; text-align: right; }
-.tm-box { width: 8.5pt; height: 8.5pt; border: 1pt solid #111; flex: none; background: #fff; }
-.tm-p-note { font-size: 8pt; color: #444; margin-top: 3pt; line-height: 1.35; max-width: 92pt; }
-.tm-p-seeds { columns: 2; column-gap: 18pt; }
-.tm-p-seeds.three { columns: 3; column-gap: 10pt; }
-.tm-p-seed { display: flex; align-items: flex-start; gap: 5pt; font-size: 8.5pt; line-height: 13pt; break-inside: avoid; }
-.tm-p-seed .tm-box { margin-top: 2.25pt; }
-.tm-p-seed span { min-width: 0; }
-.tm-p-seed b { margin-left: auto; font-weight: 600; padding-left: 4pt; white-space: nowrap; }
-.tm-p-row { display: grid; grid-template-columns: 1fr 1fr; column-gap: 18pt; margin-bottom: 9pt; }
-.tm-p-tray { min-width: 0; }
-.tm-p-thead { display: flex; align-items: baseline; gap: 6pt; }
-.tm-p-size { font-size: 14pt; font-weight: 600; line-height: 1.2; }
-.tm-p-small { font-size: 8.5pt; color: #333; white-space: nowrap; }
-.tm-p-size { white-space: nowrap; }
-.tm-p-thead .tm-p-small:last-child { margin-left: auto; }
-.tm-p-tsub { font-size: 8.5pt; color: #333; margin: 1pt 0 6pt; }
-.tm-p-tbody { display: flex; align-items: flex-start; }
-.tm-p-labels { flex: 1; min-width: 0; position: relative; }
-.tm-p-v { position: absolute; left: 0; right: 0; display: flex; align-items: flex-start; gap: 6pt; padding-left: 2pt; }
-.tm-p-v .tm-box { width: 9pt; height: 9pt; margin-top: 1.75pt; }
-.tm-p-v.none { padding-left: 17pt; }
-.tm-p-vn { font-size: 10pt; font-weight: 600; line-height: 1.25; margin-bottom: 1.5pt; }
-.tm-p-vd { font-size: 8pt; color: #333; line-height: 1.4; }
-.tm-p-vd.note { font-style: italic; }
-.tm-p-also { border-top: 0.75pt solid #666; padding-top: 8pt; margin-bottom: 9pt; }
-.tm-p-sign { margin-top: auto; display: flex; gap: 18pt; border-top: 0.75pt solid #666; padding-top: 8pt; font-size: 8.5pt; color: #333; }
-.tm-p-sign span { white-space: nowrap; }
-.tm-p-sign i { flex: 1; border-bottom: 0.75pt solid #666; height: 11pt; }
-.tm-p-sign i.wide { flex: 3; }
-@page traymap { size: letter portrait; margin: 0.5in; }
-body.print-traymap #printSheet { page: traymap; }
-@media print {
-  body.printing #printSheet .tm-report { font: 9.5pt/1.35 var(--body); white-space: normal; }
-  .tm-paper { break-after: page; break-inside: avoid; }
-  .tm-paper:last-child { break-after: auto; }
-  .tm-report * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 
 /* ── The tray map's small trays (js/traymapview.js), wherever a sowing in trays is shown: under each Tasks row's picture, under
@@ -5363,10 +5120,12 @@ body:not(.phone) :is(.cl-all, .cl-note) { width: calc(100vw - 2 * var(--gap-plat
 .cset .cset-p{max-width:64ch;margin:0;padding-bottom:var(--space-12);color:var(--ink-2);font-size:var(--type-15)}.cset-f+.cset-p{margin-top:var(--space-8)}
 .cset-end{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-4) var(--space-12);min-height:var(--control);padding-top:var(--space-8);border-top:1px solid var(--line-soft);color:var(--muted)}.cset-end>span{flex:0 1 auto;max-width:56ch}.cset-end .btn{margin-left:auto}.cset-p+.btn+.cset-end,.btn+.cset-end{margin-top:var(--space-12)}
 .cset-end [role=status]{color:var(--ink);font-weight:600}
+.cset .cset-mail{display:block;margin-top:var(--space-16);padding:var(--space-16) var(--space-24)}.cset-mail-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--space-12) var(--space-24)}.cset-mail-row+.cset-mail-row{margin-top:var(--space-16)}.cset-mail-row>div{flex:1 1 320px}.cset-mail h3{font-size:var(--type-18);letter-spacing:-.015em}.cset-mail p{max-width:64ch;margin:var(--space-4) 0 0;color:var(--muted)}.cset-mail-row>[role=status]{flex-basis:100%;font-weight:600}
 .cset-add{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-8);margin-top:var(--space-16);padding-top:var(--space-16);border-top:1px solid var(--line-soft)}.cset-add>span{font-weight:600}
 body.phone .cset .cset-card{display:block}body.phone .cset-l{z-index:4;top:calc(-1*var(--space-12));padding:var(--space-8);background:var(--raised);border-radius:var(--corner-20) var(--corner-20) 0 0;box-shadow:0 1px 0 var(--line-soft)}body.phone .cset-pic{height:164px}body.phone .cset-tag::after{display:none}body.phone .cset-say .cs-eff{display:grid;grid-template-columns:14px auto minmax(0,1fr);align-items:baseline;column-gap:var(--space-8)}body.phone .cset-say .cs-eff em{grid-column:3}body.phone .cset-say .cs-eff b{font-size:var(--type-18)!important}body.phone .cset-t{display:none}
 body.phone .cset-list{padding:0 var(--space-16) var(--space-16)}body.phone .cset-h{grid-template-columns:40px minmax(0,1fr) auto 16px;gap:var(--space-12)}body.phone .cset-fig b{font-size:var(--type-18)}body.phone .cset-b{padding-left:0}
 body.phone .cset-f{min-height:52px}body.phone .cset-f .seg{flex-wrap:nowrap}body.phone .cset-f .cl-pick button{min-height:40px;padding-inline:var(--space-8);white-space:nowrap}body.phone .cset-f .icon-btn{width:44px;height:40px}body.phone .cset-sel{height:var(--control-phone);font-size:var(--type-15)}body.phone .cset-f .cl-stepper .cl-set-v{min-width:92px}
+body.phone .cset .cset-mail{padding:var(--space-16)}body.phone .cset-mail-row{display:block}body.phone .cset-mail .seg{margin-top:var(--space-12)}body.phone .cset-mail .cl-pick button{min-height:var(--control-phone)}
 body.phone .cset-go{display:block;margin:0}
 body.phone .cset-add .btn,body.phone .cset-b .btn{min-height:var(--control-phone)}
 body.phone .cset .cset-end .cl-link{min-height:32px}
@@ -6617,8 +6376,7 @@ body[data-view="orders"] .view-orders { display: block; overflow: auto; backgrou
   --w-bar-max-line: #e3e9e5;
   --w-bar-changed: #dcefe2;
   --w-leak: #d92d20;
-  --w-leak-ink: #b42318;
-  --w-leak-pale: #fdecea;
+  --w-track: #c9d3cd;
   --w-key-lip: #c3ccc2;
   --w-key-ink-lip: #04100a;
   --w-key-edge: rgba(19, 36, 28, 0.14);
@@ -6748,341 +6506,6 @@ button.lk-title:hover b, .lk-more:hover { text-decoration: underline; }
   .lk-marks { gap: var(--space-8); }
   .lk-marks > span { gap: var(--space-4); }
   .lk-corner { max-height: calc(100% - 12px); overflow: auto; top: 6px; }
-}
-
-/* Farm walk · water checks (PhoneWalk, round 23). */
-:root {
-  --w-amber-tint: #fbf3e3;
-  --w-track: #c9d3cd;
-}
-dialog.walk-view {
-  background: var(--w-ground); color: var(--w-ink); font: 500 var(--type-15)/1.35 var(--body);
-  width: min(100%, 420px); max-width: 100%; max-height: 94dvh; padding: var(--space-16);
-  border: 0; overflow: auto; overflow-wrap: anywhere;
-}
-body.phone dialog.walk-view {
-  height: 100dvh; max-height: 100dvh; margin: 0 auto; border-radius: 0;
-  padding-top: max(var(--space-12), env(safe-area-inset-top));
-  padding-bottom: max(var(--space-24), env(safe-area-inset-bottom));
-}
-.walk-view:not(.walk-mode-page) button {
-  border: 0; background: transparent; padding: 0; min-height: var(--control-phone); text-align: left;
-  color: inherit; font: inherit; cursor: pointer; min-width: 0; white-space: normal;
-}
-.walk-view:not(.walk-mode-page) button:disabled { cursor: default; opacity: .55; }
-.walk-view:not(.walk-mode-page) button:focus-visible { outline: 2px solid var(--w-ink); outline-offset: 3px; }
-.walk-view button.walk-link { font-weight: 700; text-align: center; min-width: var(--control-phone); }
-.walk-view:not(.walk-mode-page) img { display: block; object-fit: cover; border-radius: var(--corner-12); flex: none; }
-.walk-content, .walk-card { display: flex; flex-direction: column; gap: var(--space-12); }
-.walk-content { outline: 0; }
-.walk-card { padding: var(--space-16); border-radius: var(--corner-20); background: var(--w-card); box-shadow: var(--w-card-shadow); }
-.walk-card h3, .walk-view h2 { margin: 0; font: 700 var(--type-24)/1.2 var(--body); letter-spacing: -.015em; }
-.walk-view h2 { font-size: var(--type-32); line-height: 34px; }
-.walk-line, .walk-actions, .walk-choice { display: flex; align-items: center; gap: var(--space-12); }
-.walk-line > :last-child:not(:only-child), .walk-actions > :last-child:not(:only-child) { margin-left: auto; }
-.walk-line > span, .walk-choice > span { min-width: 0; flex: 1; }
-.walk-line > .walk-chip { flex: none; }
-.walk-line b, .walk-line span span, .walk-choice b { display: block; }
-.walk-line b { font-size: var(--type-18); line-height: 1.25; }
-.walk-choice b { font-size: var(--type-15); line-height: 1.35; }
-.walk-kick, .walk-note { display: block; color: var(--w-soft); font-size: var(--type-13); }
-.walk-kick { font-size: var(--type-11); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
-.walk-actions:empty { height: var(--space-12); }
-.walk-progress { display: flex; gap: var(--space-4); }
-.walk-progress > * { height: 5px; flex: 1; background: var(--w-track); border-radius: var(--corner-4); }
-.walk-progress b { background: var(--w-ink); }
-.walk-view .walk-key { background: var(--w-ink); color: var(--w-card); text-align: center; min-height: 48px;
-  border-radius: var(--corner-12); font-weight: 700; padding: var(--space-8) var(--space-12); box-shadow: 0 3px 0 var(--w-key-ink-lip); }
-@media (prefers-reduced-motion: no-preference) {
-  .walk-view .walk-key:active { transform: translateY(2px); }
-}
-.walk-view .walk-choice {
-  padding: var(--space-12); border-radius: var(--corner-20); box-shadow: inset 0 0 0 1.5px var(--w-key-lip);
-}
-.walk-why, .walk-error { font-size: var(--type-13); border-radius: var(--corner-12); padding: var(--space-12); background: var(--w-amber-tint); }
-.walk-why b, .walk-error { color: var(--w-amber); }
-.walk-chip { display: inline-flex; align-items: center; gap: var(--space-8); align-self: flex-start; padding: var(--space-4) var(--space-12);
-  border-radius: var(--corner-pill); font-size: var(--type-13); font-weight: 700; background: var(--w-band-wet); color: var(--w-wet); }
-.walk-chip::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: var(--corner-pill); background: currentColor; }
-.walk-red { background: var(--w-leak-pale); }
-.walk-red b, .walk-chip.walk-red { color: var(--w-leak-ink); }
-.walk-chip.walk-red::before { background: var(--w-leak); }
-.walk-green { background: var(--w-green-pale); }
-.walk-green b, .walk-chip.walk-green { color: var(--w-green); }
-.walk-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-12); }
-.walk-tiles .walk-note { margin-top: var(--space-4); }
-.walk-view .walk-current { box-shadow: 0 0 0 2.5px var(--w-ink); }
-
-/* First-page plants summary thumbnails (kept until the new first page arrives). */
-.walk-word-un { color: var(--w-mute); }
-.walk-word-0 { color: var(--w-green); }
-.walk-word-1 { color: var(--w-amber); }
-.walk-word-2 { color: var(--w-dry); }
-.walk-pp { display: flex; gap: var(--space-8); margin-top: var(--space-8); }
-.walk-pp-item {
-  flex: 1 1 0; min-width: 0; border-radius: var(--corner-12); background: var(--w-row-pale);
-  padding: var(--space-8); font-size: var(--type-13); line-height: 1.25; color: var(--w-soft);
-}
-.walk-pp-cv, .walk-pp-empty { display: block; width: 100%; height: 78px; margin-bottom: var(--space-4); border-radius: var(--corner-8); }
-.walk-pp-empty { background: var(--w-card); opacity: .65; }
-.walk-pp-item strong { display: block; font-size: var(--type-15); line-height: 1.25; }
-.walk-disc {
-  display: grid; place-items: center; width: 100%; height: 78px; margin-bottom: var(--space-4);
-  border-radius: var(--corner-8); background: radial-gradient(circle, #f4f7f4, #e7ede9);
-}
-.walk-disc i {
-  width: min(64px, calc(var(--mm) * 4px)); height: min(64px, calc(var(--mm) * 4px));
-  border-radius: var(--corner-pill);
-  background: radial-gradient(circle at 38% 34%, #bcd596, #82a553 52%, #5b7d33);
-  box-shadow: 0 0 0 2px rgba(222, 234, 205, .95), 0 0 5px 3px rgba(206, 224, 184, .8);
-}
-
-/* Farm walk · round 7 page frame and controls (docs/design/water-and-steering/walk-round-7/look/walk.css, #1179).
-   Four heights and no fifth: 44 a key, 56 a row, 72 what is answered in a house (and Back and Next), 112 a picture answer.
-   Six rows, the same on every page, so a press has nothing to move. A chosen answer is a tint with a ring; ink is kept for the one key that goes on. */
-dialog.walk-view[open].walk-mode-page {
-  width: min(100%, 430px); max-width: 100%; height: 100svh; max-height: 100svh;
-  margin: 0 auto; padding: 0; border: 0; border-radius: 0; overflow: hidden;
-  container-type: size; background: var(--paper); overscroll-behavior: contain;
-}
-body.phone dialog.walk-view[open].walk-mode-page {
-  width: 100%; box-shadow: none;
-}
-dialog.walk-view.walk-mode-page > header.walk-line,
-dialog.walk-view.walk-mode-page > .walk-actions,
-dialog.walk-view.walk-mode-page > .walk-content { display: none; }
-dialog.walk-view.walk-mode-page > .walk-error {
-  position: absolute; left: 12px; right: 12px; top: calc(56px + env(safe-area-inset-top, 0px));
-  z-index: 5; box-shadow: var(--shadow-float);
-}
-.w-walk {
-  --w-ans: 72px; --w-gap: var(--space-12); --w-row: 56px; --w-tall: 72px; --w-house: 112px;
-  height: 100%; background: var(--paper); color: var(--ink);
-  font: 400 var(--type-15)/20px var(--body); font-variant-numeric: tabular-nums;
-  overflow-wrap: break-word; outline: 0;
-}
-:where(.w-walk) button {
-  font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0;
-  text-align: left; cursor: pointer; touch-action: manipulation; min-width: 0;
-  -webkit-touch-callout: none; -webkit-user-select: none; user-select: none;
-}
-:where(.w-walk) button:focus-visible { outline: 2px solid var(--flag); outline-offset: 2px; }
-:where(.w-walk) h1, :where(.w-walk) p { margin: 0; font-weight: 400; }
-:where(.w-walk) h1 { font-size: var(--type-24); line-height: 28px; font-weight: 600; letter-spacing: -.01em; }
-:where(.w-walk) b { font-weight: 600; }
-:where(.w-walk) small { font-size: var(--type-15); line-height: 20px; color: var(--ink-2); display: block; }
-:where(.w-walk) img { display: block; }
-
-.w-pg {
-  height: 100%; display: grid;
-  grid-template-rows: 44px 4px auto minmax(0, 1fr) auto var(--w-ans);
-  gap: var(--w-gap);
-  padding: calc(var(--space-4) + env(safe-area-inset-top, 0px)) max(var(--space-12), env(safe-area-inset-right, 0px)) calc(var(--space-12) + env(safe-area-inset-bottom, 0px)) max(var(--space-12), env(safe-area-inset-left, 0px));
-}
-.w-top { display: flex; align-items: center; gap: var(--space-8); }
-.w-top b { flex: 1; padding-left: var(--space-4); }
-.w-top i { font-style: normal; font-weight: 400; color: var(--ink-2); margin-left: 4px; }
-.w-close { height: var(--control-phone); padding: 0 var(--space-8) 0 var(--space-12); font-weight: 600; }
-.w-hear { box-shadow: 0 0 0 4px var(--good); }
-.w-bar { display: grid; grid-template-columns: repeat(5, 1fr); gap: var(--space-4); padding: 0 var(--space-4); }
-.w-bar i { border-radius: var(--corner-4); background: #c3cec7; }
-.w-bar .w-on { background: var(--ink); }
-.w-q { padding: 0 var(--space-4); min-height: 48px; }
-.w-q p { color: var(--ink-2); text-wrap: pretty; }
-.w-q .w-her { color: var(--ink); font-weight: 600; }
-.w-bd { min-height: 0; display: flex; flex-direction: column; gap: var(--w-gap); overflow-y: auto; overscroll-behavior: contain; }
-.w-ex { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: var(--space-12); }
-.w-ex:empty { margin-top: calc(var(--w-gap) * -1); }
-.w-ft { display: grid; grid-template-columns: 96px 1fr; gap: var(--space-12); }
-
-/* what is pressed */
-.w-k, .w-an button, .w-ex button, .w-words button, .w-grid button {
-  border-radius: var(--corner-8); background: var(--raised); box-shadow: inset 0 0 0 1px var(--line);
-  font-weight: 600; text-align: center; padding: 0 var(--space-4);
-  transition: background var(--speed-press) var(--ease);
-}
-.w-k { height: var(--w-ans); }
-.w-go { background: var(--look-key); color: var(--raised); box-shadow: none; font-size: var(--type-18); line-height: 24px; }
-.w-walk .w-k:disabled { background: #cfd8d2; color: var(--ink-2); cursor: default; }
-.w-ex button { min-height: var(--w-row); background: none; }
-.w-an { display: grid; gap: var(--space-12); flex: none; }
-.w-an button { height: var(--w-ans); }
-.w-n2 { grid-template-columns: repeat(2, 1fr); }
-.w-n3 { grid-template-columns: repeat(3, 1fr); }
-.w-n4 { grid-template-columns: repeat(4, 1fr); gap: var(--space-8); }
-.w-n5 { gap: var(--space-8); grid-template-columns: 1fr .9fr 1.14fr .9fr 1fr; }
-.w-n5 button { font-size: var(--type-13); line-height: 16px; padding: 0; }
-.w-mm { grid-template-columns: repeat(5, 1fr); }
-.w-mm button { height: var(--w-ans); font-size: var(--type-18); line-height: 24px; display: flex; align-items: center; justify-content: center; gap: var(--space-4); }
-.w-mm i {
-  flex: none; width: calc(var(--mm) * 1.4px); height: calc(var(--mm) * 1.4px); border-radius: var(--corner-pill);
-  background: radial-gradient(circle at 38% 34%, #bcd596, #82a553 52%, #5b7d33);
-}
-.w-much button { height: var(--w-house); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-8); }
-.w-much svg { width: 72px; height: 48px; }
-.w-walk [aria-pressed="true"] { background-color: #cfdcd4; box-shadow: inset 0 0 0 2px var(--ink); }
-.w-walk button:active { filter: brightness(.95); }
-
-/* the picture, and the words on it */
-.w-stage {
-  position: relative; flex: 1 1 0; min-height: 72px;
-  border-radius: var(--corner-20); overflow: hidden; background: linear-gradient(#fbfcfb, #edf2ee);
-}
-.w-stage canvas, .w-stage svg { position: absolute; display: block; }
-.w-stage svg { inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.w-stage > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.w-plant { touch-action: none; cursor: grab; }
-.w-plant:active { cursor: grabbing; }
-.w-far-lines { fill: none; stroke: var(--ink); stroke-linecap: round; }
-.w-far-guide { stroke-width: 1; opacity: .28; }
-.w-far-bar { stroke-width: 1.7; }
-.w-far-pill { fill: var(--raised); stroke: var(--w-line); }
-.w-far-text { font-size: var(--type-13); font-weight: 600; fill: var(--ink); }
-.w-chip {
-  position: absolute; left: 12px; bottom: 12px; background: var(--raised);
-  border-radius: var(--corner-8); padding: var(--space-8) var(--space-12);
-  font-size: var(--type-13); line-height: 16px; font-weight: 600;
-}
-.w-nop {
-  position: absolute; inset: 0; display: grid; place-items: center;
-  font-size: var(--type-24); line-height: 28px; color: var(--muted);
-  padding: var(--space-24); text-align: center;
-}
-.w-say {
-  flex: none; height: 48px; display: grid; grid-template-columns: auto 1fr;
-  align-items: baseline; padding: 0 var(--space-4);
-}
-.w-say b { font-size: var(--type-24); line-height: 28px; letter-spacing: -.01em; color: var(--muted); }
-.w-say em { font-style: normal; font-size: var(--type-13); color: var(--muted); text-align: right; }
-.w-say p { grid-column: 1 / -1; font-size: var(--type-13); line-height: 20px; color: var(--ink-2); white-space: nowrap; }
-.w-walk .w-c0 { color: var(--good); }
-.w-walk .w-c1 { color: var(--warn); }
-.w-walk .w-c2 { color: var(--flag-deep); }
-.w-cap {
-  height: 40px; flex: none; color: var(--ink-2); display: flex; align-items: center;
-  padding: 0 var(--space-4); font-size: var(--type-13); line-height: 20px;
-}
-.w-cap.w-chk { color: var(--ink); }
-.w-chk b { color: var(--good); margin-right: 4px; }
-.w-cap b { font-weight: 600; }
-
-/* pictures to choose from */
-.w-rows { flex: 1 1 0; min-height: 0; display: grid; grid-auto-rows: minmax(72px, 1fr); gap: var(--space-12); }
-.w-r, .w-shot {
-  position: relative; display: grid; grid-template-columns: 42% 1fr; align-items: center; text-align: left;
-  border-radius: var(--corner-12); overflow: hidden; background: var(--raised);
-  box-shadow: inset 0 0 0 1px var(--line); max-height: 224px;
-}
-.w-r img { position: absolute; left: 0; top: 0; width: 42%; height: 100%; object-fit: cover; }
-.w-r span, .w-shot span { grid-column: 2; padding: var(--space-8) var(--space-32) var(--space-8) var(--space-16); }
-.w-r b, .w-shot b { display: block; font-size: var(--type-18); line-height: 24px; }
-.w-r.w-txt span { grid-column: 1 / -1; }
-.w-walk .w-r[aria-pressed="true"]::after,
-.w-walk .w-t[aria-pressed="true"]::after {
-  content: ''; position: absolute; inset: 0; border-radius: var(--corner-12);
-  box-shadow: inset 0 0 0 4px var(--ink); pointer-events: none;
-}
-.w-ck {
-  position: absolute; right: 12px; top: 12px; width: 24px; height: 24px;
-  border-radius: var(--corner-pill); background: var(--ink); display: none; z-index: 1;
-}
-.w-walk [aria-pressed="true"] > .w-ck { display: grid; place-items: center; }
-.w-ck svg, .w-tk svg { width: 16px; height: 16px; }
-.w-tiles { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: minmax(0, 1fr); gap: var(--space-12); }
-.w-t {
-  position: relative; min-height: 0; border-radius: var(--corner-12); overflow: hidden;
-  background: var(--raised); box-shadow: inset 0 0 0 1px var(--line);
-  display: grid; grid-template-rows: minmax(0, 1fr) auto; text-align: left;
-}
-.w-t img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.w-t b { padding: var(--space-8) var(--space-12); }
-.w-t.w-p { grid-template-rows: 1fr; align-items: center; }
-.w-n {
-  position: absolute; right: 8px; top: 8px; min-width: 24px; height: 24px;
-  border-radius: var(--corner-pill); background: var(--ink); color: var(--raised);
-  font-weight: 600; font-style: normal; display: grid; place-items: center;
-}
-.w-words { flex: 1; display: grid; grid-auto-rows: var(--w-row); gap: var(--space-8); overflow: auto; }
-.w-words button { text-align: left; padding: 0 var(--space-16); }
-.w-shot { cursor: pointer; }
-.w-shot input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
-.w-shot > i { position: absolute; left: 0; top: 0; bottom: 0; width: 42%; display: grid; place-items: center; background: var(--w-row-pale); }
-.w-shot > i img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-
-/* where it is: a bed is a row, three places along it */
-.w-grid {
-  flex: 1; min-height: 0; display: grid; grid-template-columns: 72px repeat(3, 1fr);
-  grid-template-rows: 20px; grid-auto-rows: minmax(44px, 1fr);
-  max-height: calc(20px + var(--n) * 124px); gap: var(--space-12);
-}
-.w-grid > b { text-align: center; }
-.w-grid > span { align-self: center; font-weight: 600; padding-left: var(--space-4); }
-.w-walk .w-grid small { font-size: var(--type-13); line-height: 16px; font-weight: 400; }
-.w-grid button { display: grid; place-items: center; position: relative; }
-.w-grid button svg { display: none; }
-.w-grid [aria-pressed="true"] svg {
-  display: block; width: 24px; height: 24px; padding: var(--space-4);
-  border-radius: var(--corner-pill); background: var(--ink);
-}
-.w-grid .w-dot::before {
-  content: ''; position: absolute; right: 8px; top: 8px; width: 12px; height: 12px;
-  border-radius: var(--corner-pill); background: var(--w-run-deep);
-}
-
-/* lists: a job here is the row it is on Today */
-.w-ticks { flex: 1; min-height: 0; overflow: auto; display: grid; align-content: start; gap: var(--space-12); }
-.w-tk, .w-way {
-  display: grid; align-items: center; text-align: left; min-height: var(--w-tall);
-  border-radius: var(--corner-12); background: var(--raised);
-  box-shadow: inset 0 0 0 1px var(--line); padding: var(--space-8) var(--space-16); width: 100%;
-}
-.w-tk { grid-template-columns: 24px 1fr; gap: var(--space-16); }
-.w-tk > i { width: 24px; height: 24px; border-radius: var(--corner-pill); border: 2px solid #66756d; display: grid; place-items: center; }
-.w-tk > i svg { opacity: 0; }
-.w-tk b, .w-way b { display: block; }
-.w-walk .w-tk small, .w-walk .w-way small { font-size: var(--type-13); line-height: 16px; color: var(--muted); }
-.w-walk .w-tk[aria-pressed="true"] { background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); }
-.w-tk[aria-pressed="true"] > i { background: var(--good); border-color: var(--good); }
-.w-tk[aria-pressed="true"] > i svg { opacity: 1; }
-.w-way { align-content: center; }
-.w-way.w-no { background: none; }
-.w-way.w-no b { color: var(--muted); }
-.w-ticks .card { margin: 0; }
-.w-note { color: var(--ink-2); padding: 0 var(--space-4); font-size: var(--type-13); line-height: 20px; }
-.w-two { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-12); }
-.w-two > div { display: flex; flex-direction: column; gap: var(--space-8); }
-.w-two p { font-size: var(--type-13); color: var(--muted); padding: 0 var(--space-4); }
-.w-two b { display: block; font-size: var(--type-18); line-height: 24px; }
-.w-mv { flex: none; border-radius: var(--corner-20); background: var(--raised); box-shadow: var(--shadow-card); padding: var(--space-16); }
-.w-mv b { display: block; font-size: var(--type-24); line-height: 28px; letter-spacing: -.01em; }
-.w-mv p { margin-top: 4px; }
-.w-walk .w-mv small { font-size: var(--type-13); line-height: 20px; margin-top: 8px; color: var(--muted); }
-.w-fld { display: grid; grid-template-columns: 1fr 128px; align-items: center; gap: var(--space-12); font-weight: 600; margin-bottom: 12px; padding-left: var(--space-4); }
-.w-fld small { font-weight: 400; }
-.w-fld input, .w-walk textarea {
-  height: var(--w-row); border: 0; border-radius: var(--corner-8); background: var(--raised);
-  box-shadow: inset 0 0 0 1px #7d8c84; font: 600 var(--type-18)/24px var(--body);
-  color: var(--ink); text-align: center; width: 100%; -webkit-appearance: none; appearance: none;
-}
-.w-walk textarea { height: 112px; text-align: left; padding: var(--space-16); resize: none; }
-
-@container (max-height: 600px) {
-  .w-walk { --w-ans: 56px; --w-gap: var(--space-8); }
-  .w-much button { height: 72px; }
-  .w-much svg { display: none; }
-  .w-grid, .w-rows { gap: var(--space-8); }
-  .w-rows { grid-auto-rows: minmax(56px, 1fr); }
-}
-@container (max-width: 359px) {
-  .w-n5 { gap: var(--space-4); }
-  .w-n5 button { font-size: var(--type-11); }
-  .w-mm button { font-size: var(--type-15); }
-  .w-say p { font-size: var(--type-11); }
-  .w-grid { grid-template-columns: 56px repeat(3, 1fr); gap: var(--space-8); }
-  .w-ft { grid-template-columns: 72px 1fr; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .w-k, .w-an button, .w-ex button, .w-words button, .w-grid button { transition: none; }
 }
 
 /* ── Water: house season chart (js/waterseason.js, #862) ── */
@@ -7954,23 +7377,14 @@ body.phone .mc-scale-cancel { min-height: var(--control-phone); }
 .sg-keys { display: flex; gap: var(--space-12); }
 .sg-keys .sg-key { flex: 1; min-height: 54px; margin: 0; padding: var(--space-4) var(--space-12); border-radius: var(--corner-12); font-size: var(--type-18); font-weight: 600; }
 .sg-keys .sg-key:not(.primary) { flex: 0.72; }
-#pguide .btn.primary, .sg-line .btn.primary, .btn.primary.sg-go { border-color: var(--good); background: var(--good); color: #fff; }
+#pguide .btn.primary { border-color: var(--good); background: var(--good); color: #fff; }
 .sg-heard { flex: 1; display: flex; align-items: center; min-height: 54px; margin: 0; padding: var(--space-8) var(--space-16); border-radius: var(--corner-12); background: #225090; color: #fff; font-size: var(--type-18); font-weight: 600; line-height: 1.25; }
 .sg-wait { display: flex; align-items: center; gap: var(--space-12); padding: var(--space-12); }
-.sg-wait > div, .sg-line > div { flex: 1; min-width: 0; }
+.sg-wait > div { flex: 1; min-width: 0; }
 .sg-wait b { display: block; font-size: var(--type-18); font-weight: 600; line-height: 1.25; }
 .sg-wait small { display: block; font-size: var(--type-15); line-height: 1.35; color: var(--muted); }
 .sg-wait .btn { min-height: 46px; margin: 0; padding: 0 var(--space-16); border-radius: var(--corner-12); font-size: var(--type-15); font-weight: 600; }
 .sg-end { display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: var(--corner-pill); background: transparent; color: var(--ink-2); }
-.sg-line { display: flex; align-items: center; gap: var(--space-12); margin: var(--space-12) 0; padding: var(--space-12); border-radius: var(--corner-12); background: var(--raised); box-shadow: 0 0 0 1px var(--line); }
-.sg-line b { display: block; font-size: var(--type-15); font-weight: 600; line-height: 1.3; }
-.sg-line small { display: block; font-size: var(--type-15); color: var(--muted); }
-.sg-line small.sg-tag { color: var(--flag-deep); }
-.sg-go { display: inline-flex; align-items: center; gap: var(--space-8); margin: 0; padding: 0 var(--space-12) 0 var(--space-8); font-size: var(--type-15); font-weight: 600; }
-.sg-go .sg-crest { width: 28px; height: 28px; color: var(--ink); box-shadow: none; }
-.sg-go .sg-crest svg { width: 22px; height: 22px; }
-@media (max-width: 389px) { .sg-go { gap: var(--space-4); padding: 0 var(--space-8) 0 var(--space-4); } }   /* on one line with the title at 375 */
-.sg-line .btn { min-height: 44px; margin: 0; padding: 0 var(--space-16); font-size: var(--type-15); font-weight: 600; }
 .tk-row.asked { border-radius: var(--corner-12); box-shadow: 0 0 0 2px var(--good); }
 @media (max-width: 700px) {
   #pguide { z-index: 95; top: auto; left: var(--space-8); right: var(--space-8); bottom: calc(var(--space-8) + env(safe-area-inset-bottom, 0px)); width: auto; }
@@ -7982,7 +7396,7 @@ body.phone .mc-scale-cancel { min-height: var(--control-phone); }
   [data-mode="speaking"] .sg-ring::before { animation: none; }
   .sg-ring circle { transition: none; }
 }
-@media print { #pguide, .sg-line, .sg-go { display: none; } }
+@media print { #pguide { display: none; } }
 
 /* ── The crop card (#1123, design round 10): what it comes to, its year, its bed, and Scout. Two pictures on one kind of plate,
    the page's grey with the bed white on it, each with one line of four figures; everything else is asked for ── */

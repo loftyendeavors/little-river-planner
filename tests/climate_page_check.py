@@ -212,6 +212,11 @@ def reply(route, path, query=""):
     if route.request.method == "POST":
         sent = route.request.post_data_json
         service["sent"].append([path, sent])
+        if sent.get("id") in ("mail", "daily"):
+            if service.get("mail_fail"):
+                return route.fulfill(status=502, content_type="application/json", body=json.dumps({"error": "The greenhouse service did not answer."}))
+            service[sent["id"]] = sent["confirm"]
+            return route.fulfill(status=200, content_type="application/json", body=json.dumps({"ok": True, sent["id"]: sent["confirm"]}))
         if path == "/houses/propose":
             if service["propose"] is not None:
                 return route.fulfill(status=200, content_type="application/json", body=json.dumps(service["propose"]))
@@ -232,7 +237,7 @@ def reply(route, path, query=""):
     ask = dict(x.split("=") for x in query.split("&") if x)
     body = {}
     if path == "/houses/status":
-        body = {"configured": service["mode"] != "apart", "notices": [], "changes": service["changes"]}
+        body = {"configured": service["mode"] != "apart", "notices": [], "changes": service["changes"], **{k: service[k] for k in ("mail", "daily") if service.get(k)}}
     elif path == "/houses/now":
         at = (service["now_at"] or (NOW - timedelta(minutes=service["age"]))).isoformat()
         body = {}
@@ -365,7 +370,8 @@ with sync_playwright() as pw:
     check("the header keeps to one row at 1280 with Water and Climate both on", row["whole"] and row["beside"] == ["Climate", "Water"], row)
     page.screenshot(path=str(shots / "overview-1280.png"))
     check("a house opens", page.evaluate(PRESS, "House A") and wait(page, "Temperature, yesterday to tomorrow"), None)
-    wait(page, "Gas")
+    wait(page, "Low last night")   # the night and the gas each come with an answer of their own
+    wait(page, "days with readings")
     text = page.evaluate(TEXT)
     check("the open house says last night, and the days the service has no reading for are not counted as nought", "Low last night 44°F" in text and "$18 over the 3 days with readings" in text and "at 1.5 therms an hour" in text, text[:2500])
     page.screenshot(path=str(shots / "house-1280.png"))
@@ -456,13 +462,13 @@ with sync_playwright() as pw:
       for (const [id, text, due] of [['day-a', 'Turn the day heat down', '2027-01-14'], ['warm-a', 'Warm the late nights', '2027-01-08'], ['dry', 'Turn on Dehumidify', '2027-03-17'],
           ['lit-a', 'Does Heat 1 fire up?', '2027-01-08'], ['wide-b', 'Fix the vents before May', '2027-01-14'], ['stray-b', 'Was another heater running?', '2027-03-17']]) b = LRFWalkLog.task(b, { id: 'season-2027-' + id, text, due, date: '2027-01-02', at: '2027-01-02T12:00:00Z' });
       LRFApp.saveWaterFeed(LRFWalkLog.tick(b, 'season-2027-wide-b', '2027-01-12', '2027-01-12T12:00:00Z'), 'Season To do'); }""")
-    ON_TASKS = "() => [...document.querySelectorAll('[data-hook=tasks-season]')].map(r => [r.dataset.line, r.querySelector('.tk-tick').getAttribute('aria-checked'), r.querySelector('.tk-when')?.textContent || ''])"
-    page2.evaluate("() => LRFApp.setView('sow')")
+    ON_TASKS = "() => [...document.querySelectorAll('[data-hook=tasks-season]')].map(r => [r.dataset.line, r.querySelector('[role=checkbox]').getAttribute('aria-checked'), r.querySelector('.tk-when')?.textContent || ''])"
+    page2.evaluate("() => { LRFApp.setView('sow'); LRFSowView.showWeek(LRFApp.today()); }")
     page2.clock.run_for(400)
     listed = page2.evaluate(ON_TASKS)
     check("a season To do is on Tasks in its week, a late one too, and not before", listed == [["season-2027-warm-a", "false", "4 days late"], ["season-2027-day-a", "false", ""]], listed)
     page2.screenshot(path=str(shots / "tasks-season-1280.png"))
-    page2.focus("[data-line=season-2027-day-a] .tk-tick")
+    page2.focus("[data-line=season-2027-day-a] [role=checkbox]")
     page2.keyboard.press("Enter")
     page2.clock.run_for(400)
     done = [page2.evaluate(ON_TASKS)[1], page2.evaluate("() => document.activeElement.closest('.tk-row')?.dataset.line")]
@@ -473,13 +479,13 @@ with sync_playwright() as pw:
     check("a check put on To do before shows on neither page, ticked or not, and stays in the plan", on_season == ["season-2027-warm-a", "season-2027-day-a", "season-2027-dry"] and len(page2.evaluate(TASKS)) == 6, [on_season, page2.evaluate(TASKS)])
     both = page2.evaluate("() => document.querySelector('[data-task=season-2027-day-a]').checked")
     page2.evaluate("() => document.querySelector('[data-task=season-2027-day-a]').click()")
-    page2.evaluate("() => { LRFApp.setView('sow'); window.signed = false; LRFApp.setFeature('climate', false); LRFApp.setFeature('water', false); }")
+    page2.evaluate("() => { LRFApp.setView('sow'); LRFSowView.showWeek(LRFApp.today()); window.signed = false; LRFApp.setFeature('climate', false); LRFApp.setFeature('water', false); }")
     page2.clock.run_for(400)
     check("a tick on either page is a tick on both, and with Climate off and signed out they still show", both and page2.evaluate(ON_TASKS) == listed, [both, page2.evaluate(ON_TASKS)])
-    page2.evaluate("() => { for (let i = 0; i < 9; i++) document.querySelector('#swWrap [data-act=week][data-by=\"7\"]').click(); }")
+    page2.evaluate("() => { for (let i = 0; i < 9; i++) document.querySelector('[data-hook=tasks-step][data-by=\"1\"]').click(); }")
     page2.clock.run_for(400)
-    ahead = [[r[0] for r in page2.evaluate(ON_TASKS)], page2.evaluate("() => document.querySelector('#tkRange').textContent")]
-    check("a later week shows what falls due in it, and counts it", ahead[0] == ["season-2027-dry"] and "nothing planned" not in ahead[1], ahead)
+    ahead = [[r[0] for r in page2.evaluate(ON_TASKS)], page2.locator('#tkDate').inner_text()]
+    check("a later week shows what falls due in it", ahead[0] == ["season-2027-dry"], ahead)
     context2.close()
     context2, page2 = opened(width=390, height=844)
     show(page2, "House A")
@@ -1129,6 +1135,43 @@ with sync_playwright() as pw:
     check("changing the cloth's side from east to west leaves the width he set", "22 ×" in cloth.replace("\xa0", " ") and "west side" in cloth, cloth)
     context.close()
 
+    # which emails go out: kept by the greenhouse service, so only its answer moves the choice
+    service["sent"].clear()
+    service["mail"] = "emergencies"
+    context, page = opened()
+    show(page, "51°")
+    on_page("setup")
+    chosen = "() => [...document.querySelectorAll('[data-hook=climate-mail] [aria-pressed=true]')].map(b => b.dataset.at)"
+    first = page.evaluate(chosen)
+    tap("mail.all")
+    until(page, "() => document.querySelector('[data-hook=climate-mail] p').innerText.includes('cold warnings')")
+    moved = page.evaluate(chosen)
+    service["mail_fail"] = True
+    tap("mail.emergencies")
+    until(page, "() => !!document.querySelector('[data-hook=climate-mail] [role=status]')")
+    check("Setup: which emails go out is asked of the greenhouse service, and a choice it did not take is not shown as taken",
+          first == ["mail.emergencies"] and moved == ["mail.all"] and page.evaluate(chosen) == ["mail.all"] and service["sent"][0] == ["/houses/approve", {"id": "mail", "confirm": "all"}], [first, moved, page.evaluate(chosen), service["sent"]])
+    service["mail_fail"] = None
+    alone = page.evaluate("() => document.querySelectorAll('.cset-mail-row').length")
+    context.close()
+    service["sent"].clear()
+    service["daily"] = "on"
+    context, page = opened()
+    show(page, "51°")
+    on_page("setup")
+    tap("daily.off")
+    until(page, "() => document.querySelector('[data-at=\"daily.off\"]').getAttribute('aria-pressed') === 'true'")
+    check("Setup: the daily email is turned off by itself, and is not offered by a service that has none",
+          alone == 1 and page.evaluate(chosen) == ["mail.all", "daily.off"] and service["sent"] == [["/houses/approve", {"id": "daily", "confirm": "off"}]], [alone, page.evaluate(chosen), service["sent"]])
+    page.wait_for_timeout(300)
+    page.evaluate("() => { location.hash = 'climate'; }")
+    page.reload()
+    page.wait_for_function("() => window.LRFApp && LRFApp.state && LRFApp.state.ready", timeout=60000)
+    linked = page.evaluate("() => [LRFApp.state.view, location.hash]")
+    check("the daily email's link opens Climate, and leaves the address", linked == ["climate", ""], linked)
+    service["mail"] = service["daily"] = None
+    context.close()
+
     # doors worked by hand (#824): marked on a house's Controls, kept with the plan, said on All houses, and nothing sent
     service["sent"].clear()
     context, page = opened()
@@ -1476,12 +1519,12 @@ with sync_playwright() as pw:
     context.close()
     service.update({"changes": False, "hold": False})
 
-    # on a phone: from Tasks, a house, its Controls tab, and back
+    # on a phone: from the bar at the foot, a house, its Controls tab, and back
     service["changes"] = True
     context, page = opened(390, 844)
-    page.evaluate("() => document.querySelector('[data-hook=\"climate-phone-open\"]').click()")
+    page.evaluate("() => document.querySelector('#phoneBar [data-place=houses]').click()")
     came = wait(page, "51°")
-    check("on a phone Tasks has the way in, and the page fits its width", came and page.evaluate("() => document.documentElement.scrollWidth") <= 390, page.evaluate("() => document.documentElement.scrollWidth"))
+    check("on a phone the bar at the foot has the way in, and the page fits its width", came and page.evaluate("() => document.documentElement.scrollWidth") <= 390, page.evaluate("() => document.documentElement.scrollWidth"))
     page.evaluate(PRESS, "House A")
     wait(page, "Temperature, yesterday to tomorrow")
     page.clock.run_for(1000)

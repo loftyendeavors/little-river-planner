@@ -57,16 +57,28 @@
     }
 
     // ───────────────────────── photos and stock ─────────────────────────
+    let photosRead = Promise.resolve();
+    /** Resolves once the kept photos have been read. A whole plan waits for it, so the photos here can be carried over to it. */
+    const keptPhotosRead = () => photosRead;
     // Thumbnails are kept beside the plan (never in it): the ones that ship with the page for the plan it
     // was drawn from, then whatever was read from a backup's photos or added here.
     async function loadThumbs() {
-      let base = {}, kept = null;
+      const started = shared.planLoads;
+      // The kept photos are read in the same queue that writes them. A photo added meanwhile waits its turn: written first, it
+      // would be stored without the ones already here, and they would be gone.
+      photosRead = queueThumbWrite(async () => {
+        let kept = null;
+        try { const text = shared.store.backend === 'memory' ? null : await shared.store.loadBlob('thumbs'); kept = text ? JSON.parse(text) : null; } catch (_) { kept = null; }
+        state.keptThumbs = Thumbs.clean(kept);
+        Thumbs.set(state.keptThumbs);
+      });
+      await photosRead;
+      let base = {};
       if (state.plan.lrfNext && state.plan.lrfNext.source === 'bundled') {
         const inlined = root.LRF_BUNDLED && root.LRF_BUNDLED.thumbs, path = state.bundled && state.bundled.thumbs;
         try { base = inlined || (path ? await fetch(path).then(r => (r.ok ? r.json() : {})) : {}); } catch (_) { base = {}; }
       }
-      try { const text = shared.store.backend === 'memory' ? null : await shared.store.loadBlob('thumbs'); kept = text ? JSON.parse(text) : null; } catch (_) { kept = null; }
-      state.keptThumbs = Thumbs.clean(kept);
+      if (shared.planLoads !== started) return;   // a plan opened meanwhile has brought its own photos
       Thumbs.set({ ...Thumbs.clean(base), ...state.keptThumbs });
       refreshRemote();
       Thumbs.index(state.plan); emit('plan');
@@ -188,7 +200,7 @@
     const photoWork = { running: false, again: false, fetched: 0, failed: 0, left: 0 };
     /**
      * Fetch and keep thumbnails from the shared photo store (trimming white side bands) or a supplier page.
-     * Never overwrites a photo the grower uploaded himself. With ids, only those varieties are retried.
+     * Never overwrites a photo the grower uploaded. With ids, only those varieties are retried.
      */
     async function rebuildThumbs(ids) {
       if (!state.ready || isSample() || (root.navigator && root.navigator.onLine === false)) return photoWork;
@@ -1466,7 +1478,7 @@
         if ('perCell' in change) { const n = figure(change.perCell, 'Seeds a cell', 0.1, 1000, false); if (n == null) delete live.perCell; else live.perCell = Math.round(n * 10) / 10; }
         if ('grams' in change) { const n = figure(change.grams, 'Grams of seed a tray', 0, 2000, false); after.seedG = n == null ? null : Math.round(n * 10) / 10; }
       } catch (error) { toast(error.message); return null; }
-      after.liveSow = live;   // once he has touched it, the way a tray is sown is on the record and no longer follows a default
+      after.liveSow = live;   // once the grower has touched it, the way a tray is sown is on the record and no longer follows a default
       if (JSON.stringify(after) === JSON.stringify(own)) return { unchanged: true };
       const name = String(own.name || '').replace(/^micro\s*[·-]?\s*/i, '').trim();
       if (!commit(`How ${name} trays are sown`, [{ kind: 'crop', before: own, after }], { unchecked: true })) return null;
@@ -1502,6 +1514,7 @@
       varietyRecord,
       keepVarietyRecord,
       loadThumbs,
+      keptPhotosRead,
       photoSource,
       refreshRemote,
       rebuildThumbs,

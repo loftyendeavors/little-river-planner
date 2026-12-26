@@ -2,9 +2,11 @@
 /* Climate's Setup page (#1046): what each greenhouse has, one row a thing, opened in place, with the house drawn end on from the south
  * beside it. It is the one place these are changed: the record is js/housesdata.js with what the plan has over it (js/housecontrols.js),
  * and every change goes into the plan by the ordinary change path. A figure nobody gave reads "Not said", never 0. Nothing here is sent
- * to a controller. The kept drawing: docs/design/proposals/1046-824 on design/climate-setup-and-by-hand.
+ * to a controller. Below the houses stands which of the greenhouse service's emails go out; that is kept by the service, not in the plan. The kept drawing: docs/design/proposals/1046-824 on design/climate-setup-and-by-hand.
  *
  * start(view): { isOn, house, houses, show(yes, house, kind), turn(house), draw, close }. view: host, App, saved() (plan.lrfNext.houses),
+ * mail(key) -> what the service has for 'mail' ('emergencies', 'all') and 'daily' ('on', 'off'), or nothing from one that cannot say,
+ * setMail(key, to) -> a promise that fails with words for the page,
  * write(houses, label) -> taken or not, stamp(), names (house id -> what it is called), onShow, views (redraws the switch of houses).
  */
 (function (root) {
@@ -189,7 +191,7 @@
       return word ? 'On ' + word + (others.length ? ', with the ' + others.map(o => nameOf(o).toLowerCase()).join(' and the ') : '') : 'What works it is not said';
     }
     const words = k => ({ netted: !!G.net, on: g => onWords(k, g), fuel: g => { const f = FUEL.find(x => x[0] === g.fuel); return f ? '. ' + f[1] : ''; } });
-    /** Where a thing's figures came from: his own change carries the day it was made. */
+    /** Where a thing's figures came from: the grower's own change carries the day it was made. */
     function source(g) {
       if (g.src !== 'You') return g.src || '';
       const d = new Date(g.at);
@@ -217,7 +219,7 @@
     function setField(k, field, value) {
       const sets = [[k, { [field]: value }]];
       if (field === 'by') sets[0][1].next = '';
-      /* the width is his: it changes only where the cloth goes over the whole roof, or comes off it */
+      /* the width is the grower's: it changes only where the cloth goes over the whole roof, or comes off it */
       if (k === 'cloth' && field === 'side' && G.house && is(G.house.wide) && (value === 'Whole roof' || G.cloth.side === 'Whole roof')) sets[0][1].wide = value === 'Whole roof' ? roofOver(G.house.wide) : 20;
       if (k === 'cloth' && field === 'weave' && value === 'Aluminized') sets[0][1].color = 'Silver';
       if (k === 'cloth' && field === 'color' && value !== 'Silver' && G.cloth.weave === 'Aluminized') sets[0][1].weave = null;
@@ -416,6 +418,40 @@
       dim.style.width = 2 * q.W * q.pf + 'px';
       dim.textContent = G.house && is(G.house.wide) ? G.house.wide + ' ft' : '';
     }
+    // ── which emails go out ──
+    /** One row a choice the service keeps: its key there, its name, the words under it by what is chosen, and what can be chosen. */
+    const MAILS = [
+      { key: 'mail', name: 'Emails about all houses', say: now => now === 'all' ? 'Emergencies, and also wind and cold warnings and small things such as a slow clock.' : nb('Sent when a house is near freezing, its heat is failing, its alarm is on, it stops reading, a vent is open in a high wind warning, or a change you sent did not go through.'), picks: [['emergencies', 'Emergencies only'], ['all', 'Every email']] },
+      { key: 'daily', name: 'Daily email', say: () => 'Each morning at 7: how every house got through the night, and the weather ahead.', picks: [['on', 'On'], ['off', 'Off']] }
+    ];
+    let mailing = null, mailSaid = null;   // {key, to} on its way to the service; {key, words} why the last one did not land
+    async function setMail(key, to) {
+      if (mailing || view.mail(key) === to) return;
+      mailing = { key, to };
+      mailSaid = null;
+      draw();
+      try {
+        await view.setMail(key, to);
+      } catch (e) {
+        mailSaid = { key, words: 'Not saved. ' + e.message };
+      }
+      mailing = null;
+      draw();
+    }
+    function mailCard(rows) {
+      const card = el('section', 'card cset-mail');
+      card.dataset.hook = 'climate-mail';
+      for (const { key, name, say, picks } of rows) {
+        const now = mailing && mailing.key === key ? mailing.to : view.mail(key), row = card.appendChild(el('div', 'cset-mail-row'));
+        row.innerHTML = `<div><h3>${name}</h3><p>${say(now)}</p></div>`;
+        const seg = row.appendChild(el('span', 'seg cl-pick'));
+        seg.setAttribute('role', 'group');
+        seg.setAttribute('aria-label', name);
+        for (const [to, word] of picks) seg.appendChild(press('', word, `${key}.${to}`, () => setMail(key, to))).setAttribute('aria-pressed', String(now === to));
+        if (mailSaid && mailSaid.key === key) row.appendChild(said(mailSaid.words));
+      }
+      return card;
+    }
     const scroller = () => host.closest('.cl-desk');
     /** The open row is brought into sight, under the picture where that stays at the top. */
     function near() {
@@ -429,7 +465,7 @@
     function draw() {
       if (!on) return;
       G = things();
-      const now = JSON.stringify([who, pick, adding, G, (view.saved() || {})[who], mine() && done, name(who), phone()]);
+      const now = JSON.stringify([who, pick, adding, G, (view.saved() || {})[who], mine() && done, name(who), phone(), MAILS.map(m => view.mail(m.key)), mailing, mailSaid]);
       if (now === shown && host.firstChild) return;
       shown = now;
       const scroll = scroller(), top = scroll ? scroll.scrollTop : 0, at = host.contains(document.activeElement) ? document.activeElement.dataset.at : '';
@@ -455,6 +491,9 @@
         for (const k of left) foot.appendChild(press('btn', nameOf(k), 'add.' + k, () => { add(k); draw(); near(); }));
         foot.appendChild(press('btn quiet', 'Cancel', 'adding', () => { adding = false; draw(); }));
       } else if (left.length) foot.appendChild(press('btn', 'Add something', 'adding', () => { adding = true; draw(); }));
+      host.querySelector('.cset-mail')?.remove();
+      const mails = MAILS.filter(m => view.mail(m.key));
+      if (mails.length) host.appendChild(mailCard(mails));
       paint();
       if (scroll) scroll.scrollTop = top;
       const again = at && host.querySelector(`[data-at="${at}"]`);

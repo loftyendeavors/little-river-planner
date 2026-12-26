@@ -16,6 +16,8 @@ The rules under test:
 import functools, http.server, json, os, socketserver, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import shown
 
 target, shots = sys.argv[1], sys.argv[2]
 BACKUP = sys.argv[3] if len(sys.argv) > 3 else None
@@ -56,7 +58,7 @@ SUBJECT = """(() => { const e = LRFApp.state.engine, has = (p, k) => p[k] != nul
       followers: LRFApp.state.plan.plantings.filter(q => q.cropId === p.cropId && !q.liveTray && !has(q, 'yield') && e.envOf(e.bedOf(q.bedId)) === e.envOf(b)).map(q => q.id), priced: LRFApp.state.plan.plantings.filter(q => q.cropId === p.cropId && !has(q, 'price')).map(q => q.id) }; }
   return null; })()"""
 CLIPPED = """(() => { const bad = [];
-  for (const el of document.querySelectorAll('#auditDlg th, #auditDlg .au-n, #auFigs b, #auFigs i, #orderDlg .od-head b, #orderDlg .od-head .btn, #orderDlg .od-n, #orderDlg .od-size, #odTotal, #sdOrder, .hv-series button')) {
+  for (const el of document.querySelectorAll('#auditDlg th, #auditDlg .au-n, #auFigs b, #auFigs i, #orderDlg .od-head b, #orderDlg .od-head .btn, #orderDlg .od-n, #orderDlg .od-size, #odTotal, #sdOrder')) {
     if (!el.getClientRects().length) continue; if (el.scrollWidth > el.clientWidth + 1) bad.push([el.className || el.tagName, el.textContent.slice(0, 40), el.scrollWidth, el.clientWidth]); }
   for (const el of document.querySelectorAll('#auditDlg select')) { if (!el.getClientRects().length) continue; const o = el.selectedOptions[0], c = document.createElement('canvas').getContext('2d'), cs = getComputedStyle(el); c.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
     if (o && c.measureText(o.textContent).width + 26 > el.getBoundingClientRect().width + 1) bad.push(['select', o.textContent, Math.round(c.measureText(o.textContent).width), Math.round(el.getBoundingClientRect().width)]); }
@@ -126,19 +128,19 @@ with sync_playwright() as pw:
 
     # ── a crop that keeps: To sell and Picked in the Harvest view ──
     ev("LRFApp.setView('harvest')"); settle(1200)
-    check('with nothing keeping, the Harvest view has one way of counting', ev("!document.querySelector('.hv-series')"))
+    check('with nothing keeping, the Harvest view has one way of counting', ev("!document.querySelector('[data-hv-series]')"))
     ev("(async id => { await LRFApp.setSell(id, { pattern: 'once' }, 'cleared in one cut'); await LRFApp.setSell(id, { keep: 4 }, 'keeps 4 weeks'); })('%s')" % cid); settle(450)
     if asking(): answer(True)
     ev("LRFApp.setView('harvest')"); settle(1400)
-    hv = ev("""(() => { const m = LRFHarvestView.model(), row = m.rows.find(r => r.cropId === '%s'), seg = document.querySelector('.hv-series'), tr = document.querySelector('#hvTable tr.hv-row[data-crop="%s"]');
-      return { seg: seg ? [...seg.querySelectorAll('button')].map(b => b.textContent + ':' + b.getAttribute('aria-pressed')) : null, keeps: m.keeps, rowKeeps: row.keeps, differ: Array.from(row.days).some((v, i) => Math.abs(v - row.picked[i]) > 1e-9), cells: tr ? [...tr.querySelectorAll('td.hv-c')].map(c => c.textContent).join('|') : '' }; })()""" % (cid, cid))
-    check('a crop that keeps brings “To sell” and “Picked” to the Harvest view, opening on what there is to sell', hv['seg'] == ['To sell:true', 'Picked:false'] and hv['keeps'] and hv['rowKeeps'] == 4 and hv['differ'], hv)
-    page.click('.hv-series [data-hv-series="picked"]'); settle(700)
-    hv2 = ev("(() => { const tr = document.querySelector('#hvTable tr.hv-row[data-crop=\"%s\"]'); return { cells: tr ? [...tr.querySelectorAll('td.hv-c')].map(c => c.textContent).join('|') : '', series: LRFHarvestView.series() }; })()" % cid)
-    check('“Picked” shows what comes out of the ground: a different row of figures for that crop', hv2['series'] == 'picked' and hv2['cells'] != hv['cells'], {'sell': hv['cells'][:120], 'picked': hv2['cells'][:120]})
+    hv = ev("""(() => { const m = LRFHarvestView.model(), row = m.rows.find(r => r.cropId === '%s'), seg = (document.querySelector('[data-hv-series]') || {}).parentElement, tr = document.querySelector('#hvTable tr.np-fc-row[data-crop="%s"]');
+      return { seg: seg ? [...seg.querySelectorAll('button')].map(b => b.textContent + ':' + b.getAttribute('aria-pressed')) : null, keeps: m.keeps, rowKeeps: row.keeps, differ: Array.from(row.days).some((v, i) => Math.abs(v - row.picked[i]) > 1e-9), cells: tr ? [...tr.querySelectorAll('td.np-fc-c')].map(c => c.textContent).join('|') : '' }; })()""" % (cid, cid))
+    check('a crop that keeps brings “To sell” and “As picked” to the Harvest view, opening on what there is to sell', hv['seg'] == ['To sell:true', 'As picked:false'] and hv['keeps'] and hv['rowKeeps'] == 4 and hv['differ'], hv)
+    shown(page, '[data-hv-series="picked"]', 700)
+    hv2 = ev("(() => { const tr = document.querySelector('#hvTable tr.np-fc-row[data-crop=\"%s\"]'); return { cells: tr ? [...tr.querySelectorAll('td.np-fc-c')].map(c => c.textContent).join('|') : '', series: LRFHarvestView.series() }; })()" % cid)
+    check('“As picked” shows what comes out of the ground: a different row of figures for that crop', hv2['series'] == 'picked' and hv2['cells'] != hv['cells'], {'sell': hv['cells'][:120], 'picked': hv2['cells'][:120]})
     check('the Harvest view’s buttons are not clipped', ev(CLIPPED)['count'] == 0, ev(CLIPPED))
     shot('3b-harvest')
-    page.click('.hv-series [data-hv-series="days"]'); settle(300)
+    shown(page, '[data-hv-series="days"]', 300)
     undo(); undo()
     check('two undos take the pattern and the keeping back', ev("LRFApp.contentKey()") == key0)
 

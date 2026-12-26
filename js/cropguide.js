@@ -21,7 +21,7 @@
   const SOURCES = {
     ontario836c: {
       name: 'Ontario 836C (2026)',
-      url: 'https://www.publications.gov.on.ca/store/20170501121/Free_Download_Files/302001.pdf'
+      url: 'https://ongreenhousevegetables.ca/wp-content/uploads/2026/05/OMAFA_PUB-836C_EN_AODA.pdf'
     },
     nevgTomato: {
       name: 'New England guide (tomato)',
@@ -29,7 +29,7 @@
     },
     nederhoff2021: {
       name: 'Nederhoff, NZ Grower, May 2021',
-      url: 'https://issuu.com/hortnz/docs/nzgrower_may_2021_pages/s/12497386'
+      url: 'https://www.tomatoesnz.co.nz/dmsdocument/198-light-balance-pubished-may-2021-nzgrower'
     },
     albertaTomato: {
       name: 'Alberta commercial greenhouse tomato production',
@@ -84,7 +84,8 @@
       name: 'UConn EXT035 and UMD (edema)'
     },
     usuInraeRoots: {
-      name: 'USU and INRAE ephytia (roots on stems)'
+      name: 'INRAE ephytia and USU (roots on stems)',
+      url: 'https://ephytia.inrae.fr/en/Contents/view/5354'
     },
     msuBullish: {
       name: 'MSU P2364 (bullish)'
@@ -134,6 +135,14 @@
     ucIpmLeafminers: {
       name: 'UC IPM (tomato preharvest pests)',
       url: 'https://ipm.ucanr.edu/PMG/C783/m783hpothrpests.html'
+    },
+    umassPowderyMildew: {
+      name: 'UMass Extension (powdery mildew of tomato family crops)',
+      url: 'https://www.umass.edu/agriculture-food-environment/vegetable/fact-sheets/solanaceous-powdery-mildew'
+    },
+    johnnysPruning: {
+      name: 'Johnny’s Selected Seeds (greenhouse tomato trellising and pruning)',
+      url: 'https://www.johnnyseeds.com/on/demandware.static/-/Library-Sites-JSSSharedLibrary/default/dw0e629322/assets/information/tomatoes-greenhouse-pruning-string-trellis-instructions.pdf'
     },
     umassHornworm: {
       name: 'UMass Extension (tomato hornworm)',
@@ -1146,9 +1155,9 @@
       problemKind: 'disorder',
       label: 'Roots growing on the stems',
       picture: 'aerial-roots',
-      signals: { soil: 'drier', air: 'drier', task: 'Check roots and drainage in the bed.' },
+      signals: { soil: 'no-later', air: 'drier', task: 'Check roots, drainage and watering; if the plant wilts too, cut its stem and look for brown inside.' },
       source: ['usuInraeRoots'],
-      checked: '2026-12-15',
+      checked: '2026-12-26',
       kind: 'sourced',
       opened: false
     },
@@ -1248,9 +1257,9 @@
       label: 'White powder on leaves',
       also: 'powdery mildew',
       picture: 'powdery',
-      signals: { task: 'Scout weekly; treat if it spreads.' },
-      source: ['issue349'],
-      checked: '2026-12-15',
+      signals: { task: 'Act at the first spots: sprays prevent it but don’t cure it. Scout weekly.' },
+      source: ['umassPowderyMildew'],
+      checked: '2026-12-26',
       kind: 'sourced',
       opened: false
     },
@@ -1354,9 +1363,9 @@
     caterpillars: {
       problemKind: 'pest',
       label: 'Caterpillars',
-      signals: { task: 'Look for droppings; pick off what you find.' },
+      signals: { task: 'Look for droppings; pick them off, but leave any carrying wasp cocoons.' },
       source: ['umassHornworm'],
-      checked: '2026-12-22',
+      checked: '2026-12-26',
       kind: 'sourced',
       opened: false
     },
@@ -1693,15 +1702,16 @@
   /* Weekly hand jobs suggested from the walk, steer, problems and day out. */
   const work = {
     thinClusters: {
-      label: 'Thin new flower clusters',
+      label: 'Thin new fruit clusters',
       picture: 'cluster',
-      how: 'Leave 4 to 5 flowers on each new cluster.',
+      how: 'When fruit are dime sized, keep 5 to 7 on slicers and 4 on very large kinds. Leave cherry, grape and plum clusters whole.',
       why: 'Lighter fruit load lets the plant grow more leaf.',
       steer: 'leaf',
       crops: ['tomato'],
-      source: 'Starting value, no source',
-      checked: '2026-12-15',
-      kind: 'starting'
+      source: ['johnnysPruning'],
+      checked: '2026-12-26',
+      kind: 'sourced',
+      opened: false
     },
     lowerLeaves: {
       label: 'Strip the lower leaves',

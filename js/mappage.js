@@ -32,7 +32,6 @@
   };
 
   // ── the page ──
-  const pages = () => [['map', 'Map'], ['timeline', 'Timeline'], ['succession', 'Successions']];
   function make() {
     own.root = page;
     own.whole = Parts.key('Whole farm', () => acts.whole(), { icon: 'left', look: 'white' });
@@ -46,7 +45,7 @@
     own.ask = h('button.np-key.np-map-ask', { type: 'button', 'data-look': 'white', 'aria-haspopup': 'menu', 'aria-expanded': 'false', dataset: { hook: 'map-ask' }, onclick: () => menu(!menuOpen) });
     own.week = Parts.key(['This week ', own.weekCount = h('small')], () => acts.week(), { look: 'white', on: false });
     own.open = Parts.key(['Open ground ', own.openCount = h('small')], () => acts.open(), { look: 'white', on: false });
-    const head = Parts.head('Plan', { tabs: pages(), view: 'map', open: id => (id === 'map' ? null : root.LRFSowView.openPage(id)), keys: [own.ask, own.week, own.open, own.plant = Parts.key('Plant a crop', () => acts.crops(), { look: 'go' })] });
+    const head = Parts.head('Map', { keys: [own.ask, own.week, own.open, own.plant = Parts.key('Plant a crop', () => acts.crops(), { look: 'go' })] });
     own.keys = head.querySelector('.np-keys');
     own.keys.before(h('div.np-way', own.whole), h('div.np-turns', turn('up', 'The garden before', -1), turn('down', 'The next garden', 1)), h('p.np-map-where', { role: 'status' }, own.where, own.about));
 

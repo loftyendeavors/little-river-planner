@@ -477,7 +477,7 @@
           mine = [L * m / (m + 1), L];
         }
       } else {
-        // not in equal shares (he has sized them): the share pointed at, or the longest, gives up its second half
+        // not in equal shares (the grower has sized them): the share pointed at, or the longest, gives up its second half
         const able = others.filter(o => wholeWidth(o.rect)), at = target.along;
         const host = (at != null && able.find(o => at >= o.rect.a0 - EPS && at <= Math.min(o.rect.a1, L) + EPS)) || able.slice().sort((a, b) => (spanOf(b, L)[1] - spanOf(b, L)[0]) - (spanOf(a, L)[1] - spanOf(a, L)[0]))[0];
         if (!host) why = 'rows';

@@ -27,7 +27,7 @@
     headers: { Authorization: 'Bearer ' + service.key, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body
   });
 
-  /** After a quiet spell the first reply takes a second or more longer. So when he starts to speak, one word is asked for and thrown away. */
+  /** After a quiet spell the first reply takes a second or more longer. So when the grower starts to speak, one word is asked for and thrown away. */
   function warm(service) {
     if (Date.now() - used < COOLS) return;
     used = Date.now();
@@ -64,7 +64,7 @@
       source.connect(out.destination);
       source.onended = () => {
         playing = false;
-        // a speaker, Bluetooth above all, is still saying the last word: she must not hear her own "save it" as his answer
+        // a speaker, Bluetooth above all, is still saying the last word: Scout must not hear its own "save it" as the answer
         setTimeout(() => end(true), 250 + Math.min(1000, (out.outputLatency || 0) * 1000));
       };
       source.start();
@@ -117,11 +117,11 @@
   /**
    * Listen until the grower has stopped talking. Call it inside the press.
    *   began()             the microphone is on
-   *   words(text, soon)   what has been said so far; soon: he has probably finished
-   *   ended(reason, more) the microphone is off; reason, when it was not he who ended it; more: heard() or clip() is still to come
+   *   words(text, soon)   what has been said so far; soon: the grower has probably finished
+   *   ended(reason, more) the microphone is off; reason, when it was not the grower who ended it; more: heard() or clip() is still to come
    *   heard(text, cut)    the whole of it, after ended(); cut: the twenty seconds ran out, so it may be half a sentence
    *   clip(blob, cut)     the live line did not hold: the same sound as a recording, to be written down the way it was before
-   *   patience            milliseconds to wait for his first word, where he may well say nothing; then it ends by itself
+   *   patience            milliseconds to wait for the first word, where there may well be none; then it ends by itself
    * @returns a function that stops and throws everything away, with .finish() for the press that means "I have finished".
    */
   function hear(service, { began, words, ended, heard, clip, patience }) {
@@ -165,7 +165,7 @@
       if (!held.length) return stop();                 // pressed again before the microphone was on
       still(undefined, true);
       if (!open) return recorded();
-      // quiet is what tells the listener that he has finished; if that does not bring the words, the recording does
+      // quiet is what tells the listener that the grower has finished; if that does not bring the words, the recording does
       const hush = new Int16Array(RATE / 10);
       for (let i = 0; i < 15; i++) line.send(hush.buffer);
       ending = setTimeout(recorded, 2500);
@@ -181,7 +181,7 @@
       const loud = Math.sqrt(piece.reduce((s, v) => s + v * v, 0) / piece.length) / 32767;
       top = Math.max(top, loud);
       if (open) return line.send(piece.buffer);
-      if (!lost) return;                               // quiet is judged against his own voice, so that a fan going all the while is not him
+      if (!lost) return;                               // quiet is judged against the grower's own voice, so that a fan going all the while is not taken for speech
       if (top < 0.012 || loud > top / 4) quiet = 0;
       else if ((quiet += (piece.length / RATE) * 1000) > QUIET) stop.finish();
     }
@@ -247,7 +247,7 @@
         tap = mic.createMediaStreamSource(stream);
         tap.connect(ear);
         began();
-        // words tell whether he has spoken; with no line, only how loud it has been
+        // words tell whether the grower has spoken; with no line, only how loud it has been
         if (patience) idle = setTimeout(() => (open ? spoke : top > 0.02) || stop(), patience);
         await lining;
       } catch (e) {

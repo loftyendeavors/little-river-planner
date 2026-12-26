@@ -5,7 +5,7 @@
  * what it did and three things to try.
  *
   * The label and the list are not written here, nor by hand: tools/shared.cjs writes them into js/built.js when the site is
- * built. Builds up to Dec 10, 2026 keep the words written for them ("did" and up to three "steps"); each later build is one
+ * built. Older builds keep the words written for them ("did" and up to three "steps"); each later build is one
  * merged pull request, and its title is its "did". So a pull request's title is written for a grower who has not read the code,
  * and holds nothing of any grower's plan: no garden, bed, variety or figure.
  *

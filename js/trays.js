@@ -79,7 +79,7 @@
   }
   // The stand-in garden live trays are filed under: the grower calls it the heated greenhouse benches. A plan may still hold it under the name it had before.
   const POOL_NAME = 'Heated greenhouse benches', POOL_NAME_BEFORE = 'Shared heated space';
-  /** That garden's record under its present name, or null when there is nothing to rename. A name the grower gave it himself is left alone. */
+  /** That garden's record under its present name, or null when there is nothing to rename. A name the grower gave it is left alone. */
   const poolRenamed = g => (g && g.liveTrayPool === true && g.name === POOL_NAME_BEFORE ? { ...g, name: POOL_NAME } : null);
   /**
    * Ids worked from what a thing is, for what this script makes that two devices could each make for one real thing: the merge

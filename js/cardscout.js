@@ -197,7 +197,7 @@
     return { text: text || 'Nothing changes', bad: false, idle: !text };
   }
 
-  /** A sentence this does not read goes to Scout's bar, as typed, and is not sent for him. */
+  /** A sentence this does not read goes to Scout's bar, as typed, and is not sent by itself. */
   function handOn(text) {
     const mark = document.getElementById('pmark'), box = document.getElementById('pinput');
     if (mark) mark.click();

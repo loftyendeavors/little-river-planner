@@ -41,6 +41,7 @@ const MARKS = [
   '.season-cursor',
   // the swatch of a key is the mark it explains
   '.tl-key i', '.bn-tip-row i', '.hv-crop i', '.drag-ghost i', '.fc-fig.now.keyed::before',
+  '.np-fc-bar i:first-of-type', '.np-fc-lead p i',   // the Forecast's revenue over each week, and the square of each kind beside it
   '.lkm.found',                           // round 23: the still, square drop on the Water map
 ];
 // Type sized to the thing it is drawn on: a label on the map grows with the map, a letter that stands for a photograph with its tile.
@@ -61,6 +62,8 @@ const LOOPS = [
   'lkp',                                  // only the ring behind a likely leak on the Water map
   'sg-voice',                             // only the glow around Scout while she speaks (kept as drawn, Dec 23, 2026; #1259)
 ];
+// The green of the top bar travels a long way across the words, so it takes longer than what arrives, and settles without a bounce.
+const GLIDES = ['.np-glide', '.np-glide[data-way="back"]'];
 const LOOP_IN = /^\.cl \.fs-/;
 const LEAK_RING = '.lkm.likely::before';
 const VOICE_GLOW = '[data-mode="speaking"] .sg-ring::before';
@@ -141,6 +144,7 @@ function read(rule, d, set) {
   }
   if (d.prop === 'border-radius') {
     if (MARKS.includes(rule.sel)) return { ...still, left: 'mark' };
+    if (/^\d*\.?\d+pt$/.test(v) && split(rule.sel, ',').every(sel => /\.np-sheet/.test(sel))) return { ...still, left: 'print' };   // paper is not a screen
     const moved = [];
     const given = [...set.steps.corner, set.round].map(step => `var(--${set.pre}corner-${step})`);
     const parts = split(v, ' ').map(p => {
@@ -167,6 +171,7 @@ function read(rule, d, set) {
   }
   if (d.prop === 'transition' || d.prop === 'animation') {
     if (/^none$/.test(v) || reduced) return still;
+    if (GLIDES.includes(rule.sel)) return { ...still, left: 'glide' };
     const moved = [];
     let left = null;
     const parts = split(v, ',').map(part => {
@@ -233,10 +238,11 @@ export function check(folder) {
   line('every transition and every animation runs at one of the two speeds (120 ms, 240 ms) on the one easing, or is a wait that is listed', of(['transition', 'animation', 'transition-duration', 'animation-duration']));
   line('the steps are named once, in :root, with the values DESIGN.md gives', named(css));
   // the second sheet: its own steps, and nothing of either sheet in the other
-  const file = path.join(folder, NEW.file), parts = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null, news = parts === null ? [] : survey(parts, NEW);
+  const file = path.join(folder, NEW.file), pages = fs.readdirSync(path.join(folder, 'css')).filter(f => /^page-[\w-]+\.css$/.test(f)).sort();
+  const parts = fs.existsSync(file) ? [file, ...pages.map(f => path.join(folder, 'css', f))].map(f => fs.readFileSync(f, 'utf8')).join('\n') : null, news = parts === null ? [] : survey(parts, NEW);
   line('css/parts.css is held the same way to its own steps (type 13 15 16 20 30 48 64, corners 8 12 18 and round, the same spaces and speeds)',
     parts === null ? ['there is no css/parts.css beside css/app.css'] : [...news.filter(s => s.off).map(where), ...named(parts, NEW), ...news.filter(s => s.left === 'loop').map(s => `${s.rule.sel} loops`)]);
-  const bare1 = (parts === null ? [] : rules(parts)).filter(r => r.sel !== ':root').flatMap(r => split(r.sel, ',')).filter(sel => !/\.np(?![\w])|^@page np-/.test(sel));
+  const bare1 = (parts === null ? [] : rules(parts)).filter(r => r.sel !== ':root' && !/^@property --np-/.test(r.sel) && !r.within.some(w => /^@keyframes np-/.test(w))).flatMap(r => split(r.sel, ',')).filter(sel => !/\.np(?![\w])|^@page np-/.test(sel));
   line('the two sheets are apart: every rule of css/parts.css is for a part or a page of the new look, and css/app.css names neither', [
     ...bare1.map(sel => `css/parts.css reaches past the new look: ${sel.slice(0, 80)}`), ...rules(css).filter(r => /\bnp-|\.np(?![\w-])/.test(r.sel + r.body)).map(r => `css/app.css names a part: ${r.sel.slice(0, 80)}`)]);
   const loops = seen.filter(s => s.left === 'loop'), nameOf = s => split(bare(s.d.value), ' ')[0];
@@ -254,10 +260,10 @@ export function check(folder) {
     ...rules(css).filter(r => /animation-iteration-count\s*:/.test(r.body)).map(r => `${r.sel.slice(0, 70)} gives a count apart from its animation, where this check cannot hold it`),
     ...(loops.length && !still ? ['nothing stops the loops under prefers-reduced-motion'] : [])]);
   // a list of what is left alone that names something no longer there would hide a new fault behind an old excuse
-  const sels = new Set(rules(css).map(r => r.sel)), waits = seen.filter(s => s.d.prop === 'animation').map(s => s.d.value).join(' , ');
-  const used = (list, prop) => list.filter(sel => !seen.some(s => s.rule.sel === sel && prop.includes(s.d.prop)));
+  const sels = new Set([...rules(css), ...(parts === null ? [] : rules(parts))].map(r => r.sel)), waits = seen.filter(s => s.d.prop === 'animation').map(s => s.d.value).join(' , ');
+  const used = (list, prop) => list.filter(sel => ![...seen, ...news].some(s => s.rule.sel === sel && prop.includes(s.d.prop)));
   line('everything listed as left alone is still in the style sheet: each mark, each label sized to its drawing, each wait',
-    [...used(MARKS, ['border-radius']).map(s => `the mark ${s} has no corner`), ...used(SIZED, ['font', 'font-size']).map(s => `${s} has no size`), ...WAITS.filter(w => !waits.includes(w)).map(w => `no animation "${w}"`), ...LOOPS.filter(n => !loops.some(s => nameOf(s) === n)).map(n => `no loop "${n}"`), ...MARKS.concat(SIZED).filter(s => !sels.has(s)).map(s => `${s} is not a rule`)]);
+    [...used(MARKS, ['border-radius']).map(s => `the mark ${s} has no corner`), ...used(SIZED, ['font', 'font-size']).map(s => `${s} has no size`), ...WAITS.filter(w => !waits.includes(w)).map(w => `no animation "${w}"`), ...(parts === null ? [] : GLIDES.filter(g => !news.some(s => s.rule.sel === g && s.left === 'glide')).map(g => `${g} does not glide`)), ...LOOPS.filter(n => !loops.some(s => nameOf(s) === n)).map(n => `no loop "${n}"`), ...MARKS.concat(SIZED).filter(s => !sels.has(s)).map(s => `${s} is not a rule`)]);
   // sizes belong to the style sheet: a size set by a script is one this check cannot see
   const js = path.join(folder, 'js'), scripted = [];
   for (const f of fs.existsSync(js) ? fs.readdirSync(js).filter(f => f.endsWith('.js')).sort() : []) {

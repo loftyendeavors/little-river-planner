@@ -7,6 +7,8 @@ usage: python3 -I bedpanel_check.py <app-dir-or-built-site> <shots-dir> [backup.
 import functools, http.server, json, os, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import shown
 SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 backup = sys.argv[3] if len(sys.argv) > 3 else None
@@ -247,19 +249,19 @@ with sync_playwright() as pw:
     # ── the Harvest page, and the list that is sent ──
     page.evaluate("LRFApp.setView('harvest')"); wait(600)
     hv = js("""const m = F.build(eng, { year: A.planYear() }), c = F.build(eng, { year: A.planYear(), use: 'commercial' }), o = F.build(eng, { year: A.planYear(), use: 'personal' });
-      const seg = $('hvUse'), tiles = ['week', 'season', 'ready'].map(n => (document.querySelector(`[data-hook=fc-fig][data-fig=${n}]`) || {}).textContent || ''), rows = () => [...document.querySelectorAll('#hvTable tr.hv-row')].length;
-      return { seg: seg ? [...seg.querySelectorAll('button')].map(b => [b.dataset.hvUse, b.textContent, b.getAttribute('aria-pressed'), b.getBoundingClientRect().height]) : null, tiles, note: txt('hvOwnNote'), foot: (document.querySelector('[data-hook=fc-revenue-label]') || {}).textContent, footWorth: (document.querySelector('#hvTable tfoot .hv-total') || {}).textContent,
+      const seg = $('hvUse'), lead = (document.querySelector('[data-hook=fc-fig][data-fig=season]') || {}).textContent || '', rows = () => [...document.querySelectorAll('#hvTable tr.np-fc-row')].length;
+      return { seg: seg ? [...seg.querySelectorAll('button')].map(b => [b.dataset.hvUse, b.textContent, b.getAttribute('aria-pressed')]) : null, lead, note: txt('hvOwnNote'), foot: (document.querySelector('[data-hook=fc-revenue-label]') || {}).textContent, footWorth: (document.querySelector('#hvTable tfoot .np-fc-total') || {}).textContent,
         rows: rows(), want: { all: m.rows.filter(r => r.total > 0).length, commercial: c.rows.filter(r => r.total > 0).length, personal: o.rows.filter(r => r.total > 0).length, marked: m.personal, worth: m.rows.reduce((n, r) => n + r.worth, 0) }, side: document.documentElement.scrollWidth > innerWidth + 1 };""")
-    check("once something is marked, Harvest offers Everything, Commercial and Personal use, and opens on Everything", hv["seg"] is not None and [s[:3] for s in hv["seg"]] == [["all", "Everything", "true"], ["commercial", "Commercial", "false"], ["personal", "Personal use", "false"]] and all(s[3] < 40 for s in hv["seg"]) and hv["rows"] == hv["want"]["all"] and not hv["side"], hv)
-    check("its figures say which plantings they count: personal use included in the week's crops in harvest, commercial only in the week's revenue, in projected revenue and in the table's foot", "personal use included" in hv["tiles"][2] and "commercial only" in hv["tiles"][0] and "personal use" not in hv["tiles"][0] and "commercial only" in hv["tiles"][1] and money(hv["want"]["worth"]) in hv["tiles"][1] and hv["footWorth"] == money(hv["want"]["worth"]) and hv["foot"] == "Revenue, commercial only", hv["tiles"][:3])
-    check("behind “?”, a note says how many plantings are marked and what that does", f"{hv['want']['marked']} planting" in hv["note"] and "A list to send" in hv["note"], hv["note"])
+    check("once something is marked, Harvest offers Everything, Commercial and Personal use, and opens on Everything", hv["seg"] is not None and hv["seg"] == [["all", "Everything", "true"], ["commercial", "Commercial", "false"], ["personal", "Personal use", "false"]] and hv["rows"] == hv["want"]["all"] and not hv["side"], hv)
+    check("its revenue says that it counts what is grown to sell, in the lead and in the table's foot", "commercial only" in hv["lead"] and money(hv["want"]["worth"]) in hv["lead"] and hv["footWorth"] == money(hv["want"]["worth"]) and hv["foot"] == "Revenue, commercial only", [hv["lead"], hv["foot"], hv["footWorth"]])
+    check("behind “?”, a note says how many plantings are marked and what that does", f"{hv['want']['marked']} planting" in hv["note"] and "Send a list" in hv["note"], hv["note"])
     shot("harvest-everything")
-    click("#hvUse [data-hv-use=commercial]")
-    hc = js("return { rows: document.querySelectorAll('#hvTable tr.hv-row').length, tile: (document.querySelector('[data-hook=fc-fig][data-fig=week]') || {}).textContent || '', use: LRFHarvestView.use() }")
-    check("Commercial shows only what is grown to sell", hc["rows"] == hv["want"]["commercial"] and "commercial only" in hc["tile"] and hc["use"] == "commercial", hc)
-    click("#hvUse [data-hv-use=personal]")
-    hp = js("return { rows: document.querySelectorAll('#hvTable tr.hv-row').length, tiles: ['week', 'season'].map(n => (document.querySelector(`[data-hook=fc-fig][data-fig=${n}]`) || {}).textContent || ''), foot: (document.querySelector('#hvTable tfoot .hv-total') || {}).textContent }")
-    check("Personal use shows only what is marked, and that it is worth nothing as revenue", hp["rows"] == hv["want"]["personal"] and hp["rows"] >= 1 and "personal use only" in hp["tiles"][0] and "$0" in hp["tiles"][1] and "not counted as revenue" in hp["tiles"][1] and hp["foot"] == "$0", hp)
+    shown(page, "#hvUse [data-hv-use=commercial]")
+    hc = js("return { rows: document.querySelectorAll('#hvTable tr.np-fc-row').length, lead: (document.querySelector('[data-hook=fc-fig][data-fig=season]') || {}).textContent || '', use: LRFHarvestView.use() }")
+    check("Commercial shows only what is grown to sell", hc["rows"] == hv["want"]["commercial"] and "commercial only" in hc["lead"] and hc["use"] == "commercial", hc)
+    shown(page, "#hvUse [data-hv-use=personal]")
+    hp = js("return { rows: document.querySelectorAll('#hvTable tr.np-fc-row').length, lead: (document.querySelector('[data-hook=fc-fig][data-fig=season]') || {}).textContent || '', foot: (document.querySelector('#hvTable tfoot .np-fc-total') || {}).textContent }")
+    check("Personal use shows only what is marked, and that it is worth nothing as revenue", hp["rows"] == hv["want"]["personal"] and hp["rows"] >= 1 and "$0" in hp["lead"] and "not counted as revenue" in hp["lead"] and hp["foot"] == "$0", hp)
     shot("harvest-personal")
     click("#hvShareBtn", 500)
     if has("#hvShareRange"): page.select_option("#hvShareRange", "months"); wait(300)

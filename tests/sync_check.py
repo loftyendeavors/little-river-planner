@@ -22,6 +22,7 @@ from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import plan_store
+from pages import shown
 
 target, shots, repo = sys.argv[1], sys.argv[2], sys.argv[3]
 PLAN_FILE = sys.argv[4] if len(sys.argv) > 4 else None
@@ -698,14 +699,14 @@ with sync_playwright() as pw:
             a2_share = share_chef_count(A2, buyer_idx) if buyer_idx else -1
             a2_links_msg = ''
             if a2_fc['links'] == 1:
-                A2.click('[data-hook="fc-chef-links"]')
+                shown(A2, '[data-hook="fc-chef-links"]')
                 if appears(A2, "!!document.querySelector('dialog[open][aria-label=\"Chef links\"] [role=\"status\"]')?.textContent?.trim()", 10000):
                     a2_links_msg = A2.evaluate("document.querySelector('dialog[open][aria-label=\"Chef links\"] [role=\"status\"]')?.textContent?.trim() || ''")
                 A2.keyboard.press('Escape')
                 appears(A2, "!document.querySelector('dialog[open][aria-label=\"Chef links\"]')")
             a2_inbox_msg = ''
             if a2_fc['inbox'] == 1:
-                A2.click('[data-hook="fc-inbox"]')
+                shown(A2, '[data-hook="fc-inbox"]')
                 if appears(A2, "!!document.querySelector('dialog[open][aria-label=\"Chef inbox\"] [role=\"status\"]')?.textContent?.trim()", 10000):
                     a2_inbox_msg = A2.evaluate("document.querySelector('dialog[open][aria-label=\"Chef inbox\"] [role=\"status\"]')?.textContent?.trim() || ''")
                 A2.keyboard.press('Escape')

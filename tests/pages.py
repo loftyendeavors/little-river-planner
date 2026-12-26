@@ -7,27 +7,52 @@
 
 
 def go(page, view):
-    """Press the page's name in the bar; where it is not beside an open word, press that word first. A page of the new look (the Map) has
-    the names in its own head."""
-    tab, own = f'[data-view-btn="{view}"]', page.locator('#mapPage .np-head nav').get_by_role('button', name={'map': 'Map', 'timeline': 'Timeline', 'succession': 'Successions'}.get(view, 'none'), exact=True)
-    if own.is_visible():
-        own.click()
+    """Press the page's name in the bar, or in the head of the page on screen; where it is in neither, press its word first."""
+    press_page(page, view)
+    if view == 'harvest':
+        settled(page)
+
+
+def settled(page):
+    """The Forecast at rest: it is drawn once more when the last day to sow for each crop with weeks of none is worked out."""
+    page.wait_for_function("LRFApp.state.view !== 'harvest' || [...document.querySelectorAll('#hvWrap tr.np-fc-row[data-none]')].every(tr => tr.querySelector('.np-fc-by'))", timeout=30000)
+
+
+def press_page(page, view):
+    tab, beside = f'[data-view-btn="{view}"]', f'.view:not([hidden]) .np-head [data-page="{view}"]'
+    here = page.locator(f'.np-word[data-open] {tab}')   # the pages of the word just left are still fading out
+    if not here.is_visible() and page.locator(beside).is_visible():
+        page.click(beside)
         return
-    if not page.locator(tab).is_visible():
+    if not here.is_visible():
         page.click(f'.np-word:has({tab}) > [data-word-btn]')
         if page.evaluate("LRFApp.state.view") == view:
             return
-        if own.is_visible():   # the word opened the Map, whose own head has the names
-            own.click()
-            return
+        if page.locator(beside).is_visible():
+            tab = beside
     page.click(tab)
+
+
+def shown(page, sel, wait=400):
+    """On the Forecast: press a choice of what the table shows, or a line of More. Both stand under a key of the head, which is
+    opened first and shut again after, so that nothing is left lying over the table. False where the page offers no such choice."""
+    if not page.locator(sel).count():
+        return False
+    menu = page.evaluate("sel => { const el = document.querySelector(sel), m = el && el.closest('.np-fc-menu'); return m && m.dataset.menu; }", sel)
+    if menu and not page.locator(sel).first.is_visible():
+        page.click(f'.np-fc-menu[data-menu="{menu}"] > .np-key')
+    page.locator(sel).first.click(timeout=8000)
+    page.wait_for_timeout(wait)
+    if menu and page.locator(f'.np-fc-menu[data-menu="{menu}"] > .np-key[aria-expanded="true"]').count():
+        page.keyboard.press('Escape')
+    return True
 
 
 # pages: how many are switched on. words, beside: what is read in the bar. whole: every word and page name in sight on one line, nothing
 # over anything else or off the side. gone: what has left for want of room (js/main.js, fitHeader). said: the save's words, where they stand
 BAR = """(() => {
   const box = e => e.getBoundingClientRect(), top = document.querySelector('header.np-bar'), nav = top.querySelector('.np-words');
-  const drawn = e => e.getClientRects().length > 0, keys = [...nav.querySelectorAll('button')].filter(drawn), n = box(nav), acts = box(top.querySelector('.np-acts')), said = document.getElementById('saveState');
+  const drawn = e => e.checkVisibility({ visibilityProperty: true }), keys = [...nav.querySelectorAll('button')].filter(drawn), n = box(nav), acts = box(top.querySelector('.np-acts')), said = document.getElementById('saveState');
   const inside = b => box(b).left >= n.left - 0.5 && box(b).right <= n.right + 0.5 && b.scrollWidth <= b.clientWidth + 1 && Math.abs(box(b).top - box(keys[0]).top) <= 1;
   return { pages: [...nav.querySelectorAll('[data-view-btn]')].filter(b => !b.hidden).length,
     words: keys.filter(b => b.dataset.wordBtn).map(b => b.textContent), beside: keys.filter(b => b.dataset.viewBtn).map(b => b.textContent),

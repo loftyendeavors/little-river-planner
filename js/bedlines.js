@@ -420,7 +420,7 @@
    * Rules 11 and 12: a step that changes a planting's crop or line count, or, by editing the planting or its bed, its
    * rows across the bed or row spacing, and does not itself set new places, removes `tapeAt` in that step. The planting
    * need not be named by the step (another planting's press changes the bed's count, a wider bed the rows): it is then
-   * added to it, so one Undo puts everything back. Crop data's spacing is not among these: his lines have not moved.
+   * added to it, so one Undo puts everything back. Crop data's spacing is not among these: the drip lines have not moved.
    */
   function settlePlaces(beforeEng, afterEng, ops) {
     if (!beforeEng || !afterEng || !ops.length) {

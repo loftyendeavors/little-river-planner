@@ -1,12 +1,12 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* The owner's greenhouses as they are built: size, shape, openings, heaters, fans, cover and what an hour of heat burns. Plain data,
+/* The farm’s greenhouses as they are built: size, shape, openings, heaters, fans, cover and what an hour of heat burns. Plain data,
  * read only, and no set point in it (those come with each reading). js/houses.js joins a record to its readings by `id`, and only
  * where the sync service says the greenhouse service is joined to it, so on any other farm this file is never used. It is the start: what
  * the plan has of a thing (lrfNext.houses) stands over it, joined by LRFHouseControls.record().
- * From the Houses page’s own records, Dec 16, 2026. A thing he changes is saved with the plan and stands over these.
+ * A thing the grower changes is saved with the plan and stands over these.
  *   heaters       corner of the house; `role` controller, or backup: on a thermostat of its own, which the controller does not see
- *   startsAtF     what a backup's thermostat is set to. It stays there: 40 °F in both houses (the owner, Dec 16, 2026, 3:03 pm)
- *   drives        what each of the controller's outputs moves, where somebody has stood in the house and seen it (the controls test, Dec 22, 2026); one that
+ *   startsAtF     what a backup's thermostat is set to. It stays there: 40 °F in both houses
+ *   drives        what each of the controller's outputs moves, where somebody has stood in the house and seen it; one that
  *                 is not here has not been looked at, and the screen says so rather than guess
  *   gear          what stands in the house: { [kind of js/housecontrols.js GEAR]: { by, n, atF, over, next, and the figures of its ASKS } }. atF: its own thermostat's number;
  *                 over: how much warmer than that the house was measured to stay. `by` is the output that works it,
@@ -17,7 +17,7 @@
  */
 (function (root) {
   'use strict';
-  /* both heaters of A and B are Reznor UDXC-150: 150,000 Btu an hour burned (the owner, Dec 22, 2026, Rimol's list; natural gas) */
+  /* both heaters of A and B are Reznor UDXC-150: 150,000 Btu an hour burned, natural gas */
   const BTU = 150000;
   const reznor = { thermsPerHour: BTU / 100000, dollarsPerTherm: 1.977 };
   const arch = { shape: 'gothic', widthFt: 26, lengthFt: 48, cover: 'twin-wall polycarbonate', doors: ['north', 'south'], benches: 'none', ridgeVent: true, louvers: 4, paddleFans: 2, hafFans: 4, exhaustFans: 0, rollSides: false };
@@ -25,8 +25,8 @@
   /* where each thing's figures came from (#1046) */
   const QUOTE = 'Rimol’s August 2026 quote', TRIED = 'Tried in the house with you, Dec 22', YOURS = 'Your word, Dec 22';
   const FIRST = 'The planner’s first record, Dec 16', BOBCAT = 'Rimol’s invoice, Jun 2026';
-  /* tried one by one with the owner in House A, Dec 22, 2026: Heat 1 is the main heater, Cool 1 all the louvers, Vent C the one roof vent, and Heat 2,
-   * Cool 2 to 4 and Vent D move nothing. House B is wired the same (his word, that day). The fan and shutter in the peak run on a thermostat of their own,
+  /* each output tried in House A: Heat 1 is the main heater, Cool 1 all the louvers, Vent C the one roof vent, and Heat 2,
+   * Cool 2 to 4 and Vent D move nothing. House B is wired the same, by report, not by test. The fan and shutter in the peak run on a thermostat of their own,
    * and are to go on Cool 2 */
   const free = { h2: { as: 'none' }, c2: { as: 'none' }, c3: { as: 'none' }, c4: { as: 'none' }, vent4: { as: 'none' } };
   const gear = {
@@ -44,11 +44,11 @@
     { id: 'b', name: 'Production House B', hotAm2026: 37, cloth2026: { on: '07-27', cooler: 0.2, err: 2.6 }, structure: 'Rimol institutional, 26 × 48 ft, polycarbonate', gas: reznor,
       drives: { h1: { as: 'heater', name: 'Main heat' }, c1: { as: 'louvers', name: 'Louvers' }, ...free }, gear,
       plan: { ...arch, heaters: [{ corner: 'sw', role: 'controller' }, backup] } },
-    // tried one by one with the owner in the house, Dec 22, 2026: Heat 1 fires the boiler, Cool 1 opens the front louvers, Cool 2 runs the exhaust fan, Vent C opens the roof vents and
-    // Vent D the side vents; Heat 2, Cool 3 and Cool 4 move nothing. The boiler also has a fail-safe thermostat of its own, wired to a low of 50 °F and left there (the owner, Dec 16, 2026, 3:03 pm).
-    // With the controller's heat off the sensor was measured at 48 to 49 °F on cold nights (27 to 35 °F outside, Dec 17 to 22, 2026) and 57 to 58 on mild ones (54 to 55 outside),
+    // each output tried in the house: Heat 1 fires the boiler, Cool 1 opens the front louvers, Cool 2 runs the exhaust fan, Vent C opens the roof vents and
+    // Vent D the side vents; Heat 2, Cool 3 and Cool 4 move nothing. The boiler also has a fail-safe thermostat of its own, wired to a low of 50 °F and left there.
+    // With the controller's heat off the sensor was measured at 48 to 49 °F on cold nights (27 to 35 °F outside, December) and 57 to 58 on mild ones (54 to 55 outside),
     // so the estimates go by 49 and the page shows the thermostat's 50 (#1054)
-    // the two ceiling fans always run, there are no circulation fans, and the lights are not in yet (the owner, that day)
+    // the two ceiling fans always run, there are no circulation fans, and the lights are not in yet
     { id: 'glass', name: 'Glass GH', structure: 'Glass greenhouse', gas: null,
       drives: { h1: { as: 'heater', name: 'Boiler' }, h2: { as: 'none' }, c1: { as: 'louvers', name: 'Front louvers' }, c2: { as: 'exhaust', name: 'Exhaust fan' }, c3: { as: 'none' }, c4: { as: 'none' } },
       gear: { boiler: { by: 'own', atF: 50, over: -1, src: 'Heat 1: tried in the house with you, Dec 22. Fail-safe: your word, Dec 16' }, ridge: { by: 'vent3', src: TRIED }, sides: { by: 'vent4', src: TRIED },

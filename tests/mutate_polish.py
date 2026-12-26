@@ -16,21 +16,12 @@ app, work, tests = map(Path, sys.argv[1:4])
 mode, *terms = sys.argv[4:]
 faults = {
     "page": [
-        ("the Forecast's cells go back to the mono face", "app.css",
-         ".hv td.hv-c { min-width: 42px; text-align: right; font: 500 var(--type-13) var(--body); font-variant-numeric: tabular-nums;", ".hv td.hv-c { min-width: 42px; text-align: right; font: 500 var(--type-13) var(--mono);",
-         "1. the Forecast table is in the text typeface"),
-        ("the Forecast's sums and foot row lose their tabular figures", "app.css",
-         ".hv tr.hv-sum td, .hv tfoot td { font: 600 var(--type-13) var(--body); font-variant-numeric: tabular-nums;", ".hv tr.hv-sum td, .hv tfoot td { font: 600 var(--type-13) var(--body);",
-         "1. the Forecast table is in the text typeface"),
         ("the Timeline's lengths lose their tabular figures", "app.css",
          ".tl-label small { font: 500 var(--type-11) var(--body); font-variant-numeric: tabular-nums; color: var(--muted); }", ".tl-label small { font: 500 var(--type-11) var(--body); color: var(--muted); }",
          "1. the Timeline's lengths, months and counts"),
         ("Crop data's figures lose their tabular figures", "app.css",
          ".cd-list.typed .cd-f { font-variant-numeric: tabular-nums; }", ".cd-list.typed .cd-f { font-variant-numeric: normal; }",
          "1. Crop data is in the text typeface"),
-        ("the Forecast's rows grow with the new face", "app.css",
-         ".hv td.hv-c { min-width: 42px;", ".hv td.hv-c { padding-block: 9px; min-width: 42px;",
-         "1. the Forecast table keeps its density"),
         ("the plate is a strong tint of the crop", "app.css",
          ".tl-bar .tl-name { background: color-mix(in srgb, var(--crop) 26%, #fff);", ".tl-bar .tl-name { background: color-mix(in srgb, var(--crop) 80%, #fff);",
          "2. the name reads at 4.5:1"),

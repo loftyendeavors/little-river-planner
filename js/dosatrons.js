@@ -25,7 +25,7 @@
   if (!W) throw Error('dosatrons needs js/waterfeed.js loaded first.');
   const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
   const SLOTS = ['a', 'b'];
-  /** The owner's usual ratio, and the tanks he uses (Dec 16, 2026). Both are starting choices, never limits. */
+  /** The usual ratio and tank size. Both are starting choices, never limits. */
   const USUAL_RATIO = 200;
   const TANK_SIZES = [5, 8, 20, 50];
   const WATERS = { town: 'Town water', well: 'Well water' };

@@ -43,8 +43,6 @@ NODE = [
  ("a figure's carried part is all of it", FC, "part === 'carried' ? (carry ? carry[i - x.lo] : 0)", "part === 'carried' ? series[i - x.lo]"),
 ]
 PAGE = [
- ("the day strip counts earlier work as late", SV, "if (ui.shown.earlier || !isEarlier(t, now)) late++;", "late++;"),
- ("a past day's work not done counts earlier work as on today's list", SV, "t.due === k && (ui.shown.earlier || !isEarlier(t, now))).length;", "t.due === k).length;"),
  ("a task with one planting of the year before is folded as earlier", SV, "before = l => l.members.every(m => SL.yearOfDate(m.p) !== null", "before = l => l.members.some(m => SL.yearOfDate(m.p) !== null"),
  ("a task names only the earliest later season", SV, "later = [...new Set(seasons.filter(x => x > year))].sort((a, b) => a - b);", "later = [...new Set(seasons.filter(x => x > year))].sort((a, b) => a - b).slice(0, 1);"),
  ("Seeds' Left out counts earlier work as sown", SD, " - (r.earlier || 0)), 0);", "), 0);"),
@@ -57,10 +55,10 @@ PAGE = [
  ("Seeds' foot names the next season whatever the season", SD, "h('b', `For ${later.join(' and ')}`)", "h('b', `For ${year + 2}`)"),
  ("Seeds' foot does not say what counts with the next season", SD, "out.later ? h('li', { dataset: { hook: 'seeds-later' } }", "false ? h('li', { dataset: { hook: 'seeds-later' } }"),
  ("Seeds' foot does not say what is earlier work", SD, "out.earlier ? h('li', { dataset: { hook: 'seeds-earlier' } }", "false ? h('li', { dataset: { hook: 'seeds-earlier' } }"),
- ("the carried line is not drawn", HV, "        if (carry) {\n          const from", "        if (false) {\n          const from"),
- ("the crop's line keeps the carried stock", HV, "ownOf(m, row), row, carry ? peak : null", "seriesOf(m, row), row, carry ? peak : null"),
- ("the crop's Season figure keeps the carried stock", HV, "row.total - cut, worth = row.worth - cutWorth;", "row.total, worth = row.worth - cutWorth;"),
- ("the carried line's popup lists every planting", HV, "carriedOf(row), row, peak, row, 'carried'));", "carriedOf(row), row, peak, row));"),
+ ("the carried line is not drawn", HV, "if (carry) under('fc-carried',", "if (false) under('fc-carried',"),
+ ("the crop's line keeps the carried stock", HV, "season, ownOf(m, row), {", "season, seriesOf(m, row), {"),
+ ("the crop's Season figure keeps the carried stock", HV, "row.total - cut, worth = row.worth - cutWorth,", "row.total, worth = row.worth - cutWorth,"),
+ ("the carried line's popup lists every planting", HV, "carriedOf(row), 'carried');", "carriedOf(row), 'all');"),
  ("the carried line stands on Picked", HV, "x.carriedTotal > 1e-9 && !(series === 'picked' && m.keeps && !dollars());", "x.carriedTotal > 1e-9;"),
  ("\"?\" does not say what is carried in", HV, "...(m.carried && m.carried.total > 1e-9 ?", "...(false ?"),
  ("\"?\" does not say what is after Dec 31", HV, "...(m.after && m.after.total > 1e-9 ?", "...(false ?"),

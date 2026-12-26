@@ -236,7 +236,7 @@
     const suits = was && D.gardenHand;
     selectGarden(eng, crop, (suits ? was : null) || gardens.find(g => g.planted && g.garden.type === 'field' && g.kind === 'bed') || gardens.find(g => g.planted) ||
       gardens.find(g => g.garden.type === 'field' && g.kind === 'bed') || gardens[0]);
-    if (!suits) D.gardenHand = false;   // a garden chosen for the crop by the planner is not one the grower picked (Codex on #131)
+    if (!suits) D.gardenHand = false;   // a garden chosen for the crop by the planner is not one the grower picked
     if (D.by === 'amount') D.want = String(round(wantedFor(eng, crop)));
   }
 
@@ -809,7 +809,7 @@
     } else {
       add(out, noticeOf(eng, crop, result));
       if (n) add(out, bedTable(eng, crop, result.lanes, 'draft'));
-      // every planting left out: no row is left to draw, but the way back still stands (Codex on #157)
+      // every planting left out: no row is left to draw, but the way back still stands
       else if (D.drop.length) add(out, h('p.su-said.su-none', { dataset: { hook: 'succ-dropped' } }, `${plural(D.drop.length, 'planting')} left out. `, h('button.link', { type: 'button', dataset: { hook: 'succ-undrop' }, onclick: () => set({ drop: [] }) }, D.drop.length === 1 ? 'Put it back' : 'Put them back')));
     }
     const addLabel = stagedShorter
@@ -929,7 +929,7 @@
       lane.sowings.push(memberOf(eng, x.p, x.r));
     }
     if (lanes.length) add(out, bedTable(eng, crop, lanes, 'kept'));
-    // a planting of it sent to To place waits with its mark of the succession: said here, and taken out with it when asked (Codex on #103)
+    // a planting of it sent to To place waits with its mark of the succession: said here, and taken out with it when asked
     if (held.length) out.append(h('p.su-note', { dataset: { hook: 'succ-kept-waiting' } }, `${plural(held.length, 'planting')} of it ${held.length === 1 ? 'waits' : 'wait'} under To place, with no bed yet.`));
     for (const w of held.sort((x, y) => x.run.n - y.run.n)) {
       const variety = eng.variety(w.varietyId), date = E.s2d(w.date);
@@ -1114,7 +1114,7 @@
       setTimeout(() => { pendingFocus = null; }, 0);
     };
     // a planting's choice closes on a press anywhere else. It is closed where it stands: drawing the page again here would take away the
-    // control under the press before its click, and that press (Add, Cancel, a garden) would be lost (Codex on #157)
+    // control under the press before its click, and that press (Add, Cancel, a garden) would be lost
     document.addEventListener('pointerdown', e => {
       const host = $('suWrap');
       if (host && host.contains(e.target)) {

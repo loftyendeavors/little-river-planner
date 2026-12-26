@@ -8,6 +8,8 @@ usage: python3 -I orders_check.py <app-dir> <shots-dir>     env: WIDTH=390
 import functools, http.server, json, os, subprocess, sys, threading, uuid
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import press_page
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 WIDTH = int(os.environ.get("WIDTH", "1440"))
 HERE = Path(__file__).resolve().parent
@@ -111,11 +113,11 @@ with sync_playwright() as p:
     page.evaluate("() => { window.held = false; LRFApp.emit('sync'); }"); page.wait_for_selector(".fo-tabs"); settle()
     check("and loads by itself once sync has finished", page.locator(".fo-order").count() == 3)
     if WIDTH >= 600:
-        COUNTS = "[...document.querySelectorAll('.np-words [data-pending]')].filter(b => b.getClientRects().length).map(b => b.textContent + ' ' + b.dataset.pending)"
-        there = page.evaluate(COUNTS); page.evaluate("LRFApp.setView('sow')"); away = page.evaluate(COUNTS)
+        COUNTS = "[...document.querySelectorAll('.np-words [data-pending]')].filter(b => b.checkVisibility({ visibilityProperty: true })).map(b => b.textContent + ' ' + b.dataset.pending)"
+        there = page.evaluate(COUNTS); page.evaluate("LRFApp.setView('sow')"); page.wait_for_timeout(300); away = page.evaluate(COUNTS)
         page.click('[data-word-btn="harvest"]'); first = page.evaluate("LRFApp.state.view")
         check("orders to review are counted beside Orders, and on Harvest from any other page; with nothing to pack yet, Harvest opens Forecast", [there, away, first] == [["Orders 3"], ["Harvest 3"], "harvest"], [there, away, first])
-        page.click('[data-view-btn="orders"]'); page.wait_for_selector(".fo-tabs"); settle()
+        press_page(page, "orders"); page.wait_for_selector(".fo-tabs"); settle()
 
     # He reviews an order line by line
     check("one column shows the list first, a wide page the list and the order", page.locator(".fo-list").is_visible() and page.locator(".fo-det").is_visible() == (WIDTH > 1100))

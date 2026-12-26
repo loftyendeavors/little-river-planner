@@ -53,7 +53,7 @@ for n in "$@"; do
     core) python3 -I $T/browser_core.py $APP $S/core 2>&1 | tally core ;;
     sowing) python3 -I $T/sowing_view_check.py $APP $S/sow 2>&1 | tally sowing ;;
     trays) python3 -I $T/trays_check.py $APP $S/trays 2>&1 | tally trays ;;
-    traymap) python3 -I $T/traymap_check.py $APP 2>&1 | tally traymap ;;   # the Nursery's Sowing tab and the sowing report: trays drawn to their rows, a tick that records, sheets that fit
+    traymap) python3 -I $T/traymap_check.py $APP 2>&1 | tally traymap ;;   # the Nursery's This week and its printed sheet: trays drawn to their rows, a key that records, both forms saying the same, pages that fit
     benchfloor) python3 -I $T/benchfloor_check.py $APP 2>&1 | tally benchfloor ;;   # Bench room's benches: the trays drawn are the day's count, bench by bench, none over what a bench holds
     step1) python3 -I $T/step1_check.py $APP $W/backup $ZIP $S/step1 2>&1 | tally step1 ;;
     backup-save) python3 -I $T/backup_save_check.py $APP $ZIP 2>&1 | tally backup-save ;;
@@ -161,6 +161,7 @@ for n in "$@"; do
     tick) python3 -I $T/tick_check.py $APP $S/tick 2>&1 | tally tick ;;
     rapid-tick) python3 -I $T/rapid_tick_check.py $APP $S/rapid-tick 2>&1 | tally rapid-tick ;;
     rapid-tick-site) python3 -I $T/rapid_tick_check.py $SITE $S/rapid-tick-site $ZIP 2>&1 | tally rapid-tick-site ;;
+    today) python3 -I $T/today_check.py $APP $S/today 2>&1 | tally today ;;   # Today: the day's jobs, its totals, a job's card (js/today.js)
     today-first) python3 -I $T/today_first_check.py $APP $S/today-first 2>&1 | tally today-first ;;   # Tasks with Today first: late work one line that opens, a refused delay said on its row, Upcoming weeks after the week on screen
     pull-out) python3 -I $T/pull_out_check.py $APP $S/pull-out 2>&1 | tally pull-out ;;   # #443: Pull out rows on Tasks (heated houses and tunnels only), Loose ends follow-up and Yield card confirm
     pull-out-site) python3 -I $T/pull_out_check.py $SITE $S/pull-out-site $ZIP 2>&1 | tally pull-out-built-site ;;

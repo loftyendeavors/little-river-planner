@@ -7,12 +7,12 @@
  *   size    how many jobs one question stands for; counts: false for one that is not about a job
  *   look()  what stands now, or { gone, done, said, note } where nothing is left to ask:
  *           lead, ask, again   what she says: whole sentences, for the ear
- *           title, tag, pics() what stands on the screen: a short question, a word or two, and pictures (the owner, Dec 23, 2026:
- *                              "no wordy descriptions and explanations on the scout screen")
+ *           title, tag, pics() what stands on the screen: a short question, a word or two, and pictures, never a
+ *                              description or an explanation
  *           yes, no, rows, sig     the keys, the rows on the page, and what the question is about
  *           totals(unit)           the numbers that are all of it: of its trays, sheets, beds, containers or jobs, or with no unit
  *   save()  { said, note, step }              saved, or needed no saving
- *           { warn, facts, ask, title, yes, date }  he has to hear this first; a second yes comes back with `sure`
+ *           { warn, facts, ask, title, yes, date }  the grower has to hear this first; a second yes comes back with `sure`
  *           { refused, note, again }          not saved, and why; again: ask the same question once more
  *           { changed }                not what was asked about any more
  *           { stop }                   saving itself failed
@@ -41,7 +41,7 @@
   // a decimal, and a day of the month, are left to the voice, which says "July 30" the way people do
   const aloud = text => text.replace(new RegExp(`\\b((?:${MONTH}) )?(\\d+\\.\\d+|\\d{1,3}(?:,\\d{3})+|\\d{1,5})\\b`, 'g'), (all, month, n) => (month || n.includes('.') ? all : inWords(+n.replace(/,/g, ''))));
 
-  // ── what he said ──
+  // ── what the grower said ──
   const COUNT = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50 };
   const NUMBER = '\\d+|' + Object.keys(COUNT).reverse().join('|');
   const YES = /^(?:yes|yeah|yep|yup|save it|save|thats right|that is right|correct|do it|go ahead)\b/;   // rule 11 of #1210
@@ -55,7 +55,7 @@
   /**
    * An answer: { yes, date, all, unit }, { no }, { wait }, { undo }, { stop } or { part }; or null for anything else. Every word after a "yes" has
    * to be used, as everywhere in Scout: one that is skipped is how "yes, all but the basil" would be saved as all of it. `all` and
-   * `unit` are the number he put to it ("all ten trays"), for the run to hold against its question.
+   * `unit` are the number the grower put to it ("all ten trays"), for the run to hold against its question.
    */
   function read(text) {
     const q = R.norm(text).replace(/^(?:(?:(?:hey )?scout|um+|uh+|oh|well|okay|ok|so|and) )+/, '').replace(/(?: (?:please|scout|thanks|thank you))+$/, '');
@@ -165,7 +165,7 @@
     ear?.();
     root.LRFScoutDay.stop();
   }
-  /** Say something. `then` runs when it has been said to its end; when it could not be, the words on the screen stand and he presses. */
+  /** Say something. `then` runs when it has been said to its end; when it could not be, the words on the screen stand and wait for a press. */
   function say(text, then) {
     hush();
     const turn = run.turn;
@@ -271,7 +271,7 @@
     });
   }
 
-  /** On to the first question that has no answer yet. `said` answers what he just told her. */
+  /** On to the first question that has no answer yet. `said` answers what Scout was just told. */
   function next(said, note) {
     for (const q of run.list) {
       if (run.marks.has(q)) continue;
@@ -312,7 +312,7 @@
       run.past.push({ q, also });
       return next(a.part ? 'Mark the part you did in Tasks. I’ll leave it on your list.' : q.counts === false ? 'Okay.' : 'Okay, it stays on your list.', a.part ? 'Mark the part in Tasks' : '');
     }
-    if (!asked) return put('');                        // a yes from before the question was out is to nothing he has heard
+    if (!asked) return put('');                        // a yes from before the question was out is to nothing the grower has heard
     save(a.date || (run.sure ? run.sure.date : ''), a.date ? null : run.sure);
   }
   function save(date, sure) {
@@ -361,7 +361,7 @@
     run.place = q.place;                               // she is back where they were: the place isn't said again
     open(q, view, said, note);
   }
-  /** Her bar becomes one line, and the page is his. `said` is told only to somebody who asked for it by voice. */
+  /** Scout's bar becomes one line, and the page is the grower's. `said` is told only to somebody who asked for it by voice. */
   function pause(said) {
     if (!run || run.mode === 'paused' || run.over) return;
     hush();
@@ -374,7 +374,7 @@
     if (!run) return;
     if (run.day !== A.today()) return close();
     Bar().close(false);
-    if (run.phone && !onPhone()) S.toPhone();           // a picture took him to a page that a phone shows whole
+    if (run.phone && !onPhone()) S.toPhone();           // a picture led to a page that a phone shows whole
     const view = run.q.look();
     if (view.gone) {
       run.marks.set(run.q, view.done ? 'done' : 'gone');
@@ -429,7 +429,7 @@
     if (!A.state.ready || A.state.unreadable || A.planYear() !== run.year) return close();
     if (run.mode === 'paused') return;
     const last = run.past.at(-1);
-    if (last && last.step && !A.state.undo.includes(last.step) && !last.q.look().gone) {   // he pressed Undo in the planner
+    if (last && last.step && !A.state.undo.includes(last.step) && !last.q.look().gone) {   // Undo was pressed in the planner
       run.past.pop();
       return reopen(last, 'That’s back on your list.', 'Back on your list');
     }
@@ -492,7 +492,7 @@
       list: cap(more ? `${some.join(', ')} and ${more} more crop${more === 1 ? '' : 's'}.` : `${some.slice(0, -1).join(', ')} and ${some.at(-1)}.`)
     };
   }
-  /** The number that is all of these jobs, by what he counted: none where they are not all of that kind, so "all ten trays" can't stand for a pot. */
+  /** The number that is all of these jobs, by what was counted: none where they are not all of that kind, so "all ten trays" can't stand for a pot. */
   function totals(ts, unit, { says, unit: named }) {
     if (!unit) return says;
     if (unit === 'job' || unit === 'kind') return [ts.length];
@@ -625,6 +625,11 @@
       return false;
     }
   }
+  function keepDay() {
+    try {
+      root.localStorage.setItem(DAY_KEY, A.today());
+    } catch { /* the offer stands again after a reload */ }
+  }
   const canRecord = () => A.state.ready && !A.state.unreadable && !A.isSample() && !A.windowState();
   const jobsWord = n => `${n} job${n === 1 ? '' : 's'}`;
   let starting = false;
@@ -658,31 +663,51 @@
       ended: got => {
         if (got.done || got.later) {
           result = { ...got, day: A.today() };
-          try {
-            root.localStorage.setItem(DAY_KEY, A.today());
-          } catch { /* she offers again after a reload */ }
+          keepDay();
         }
         S.render();
-        document.querySelector('.sg-line')?.scrollIntoView({ block: 'center' });
+        document.querySelector('.np-offer')?.scrollIntoView({ block: 'center' });
       }
     });
   }
-  /** The one line on today's list: her offer, or how the run went. On a phone the offer is a key for the title's row, where the counts already
-   * stand, so that today's first job stays on the first screen. She never speaks before the press. */
-  function line() {
-    if (!canRecord() || run) return null;
-    const crest = document.querySelector('#pmark svg').cloneNode(true);
-    if (result && result.day === A.today())
-      return h('div.sg-line', { dataset: { hook: 'guide-line' } }, h('span.sg-crest', { 'aria-hidden': 'true' }, crest),
-        h('div', h('b', `${jobsWord(result.done)} done`), result.later ? h('small', `${result.later} left for later`) : null));
-    if (ranToday()) return null;
+  /** The run's first key: "Start" while there is a run to offer, or null. `pale` where something else on the page holds the page's main key. */
+  function startKey(pale) {
+    if (!canRecord() || run || ranToday()) return null;
     const { list, jobs, late } = day();
     if (!list.length) return null;
-    const words = `${jobsWord(jobs)} ${late === jobs ? 'late' : 'today'}`, key = { type: 'button', dataset: { hook: 'guide-start' }, onclick: startDay };
-    if (onPhone()) return h('button.btn.primary.sg-go', { ...key, 'aria-label': `Go through ${words} with Scout`, title: 'Go through them with Scout' }, h('span.sg-crest', { 'aria-hidden': 'true' }, crest), 'Start');
-    return h('div.sg-line', { dataset: { hook: 'guide-line' } }, h('span.sg-crest', { 'aria-hidden': 'true' }, crest),
-      h('div', h('b', words), late && late < jobs ? h('small.sg-tag', `${late} late`) : null),
-      h('button.btn.primary', key, 'Start'));
+    const go = root.LRFParts.key('Start', startDay, { look: pale ? 'pale' : 'go', label: onPhone() ? `Go through ${jobsWord(jobs)} ${late === jobs ? 'late' : 'today'} with Scout` : null });
+    go.dataset.hook = 'guide-start';
+    return go;
+  }
+  /** A round key with Scout's own mark, for a page whose bar is not on screen. */
+  function markKey() {
+    const key = root.LRFParts.key('', () => root.LRFRiverBar.open(), { look: 'white', label: 'Ask Scout' });
+    key.append(crest());
+    key.classList.add('np-crest');
+    return key;
+  }
+  const crest = () => document.querySelector('#pmark svg').cloneNode(true);
+  /** For a phone's title line: Scout's mark on the key that starts the run, or alone where there is none to offer. */
+  function phoneKey(pale) {
+    const go = startKey(pale);
+    if (!go) return markKey();
+    go.prepend(crest());
+    go.classList.add('np-offer-key');
+    return go;
+  }
+  /** Today's line of Scout's: what the run got done, or, on a computer, its offer. */
+  function line(pale) {
+    const say = (words, keys) => h('section.np-card.np-offer', { dataset: { hook: 'guide-line' } }, crest(), h('p', words), keys);
+    if (canRecord() && !run && result && result.day === A.today()) return say([h('b', `${jobsWord(result.done)} done`), result.later ? h('small', ` ${result.later} left for later`) : null]);
+    const go = onPhone() ? null : startKey(pale);
+    if (!go) return null;
+    const { jobs, late } = day();
+    return say(h('b', late === jobs ? `${jobsWord(jobs)} late` : [`${jobsWord(jobs - late)} today`, late ? [', ', h('span.np-hot', `${late} late`)] : null], '. Shall we go through them?'), [root.LRFParts.key('Not now', notToday, { look: 'quiet' }), go]);
+  }
+  /** The offer, put away for the rest of the day. */
+  function notToday() {
+    keepDay();
+    S.render();
   }
 
   function init() {
@@ -692,5 +717,5 @@
     document.addEventListener('visibilitychange', () => document.hidden && pause());
     document.addEventListener('keydown', e => e.key === 'Escape' && !document.querySelector('dialog[open]') && pause());
   }
-  root.LRFScoutGuide = { init, start, cropOf, pause: () => pause(), line, day, read, aloud };
+  root.LRFScoutGuide = { init, start, cropOf, pause: () => pause(), line, phoneKey, markKey, day, read, aloud };
 })(window);

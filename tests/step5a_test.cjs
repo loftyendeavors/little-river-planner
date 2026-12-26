@@ -304,7 +304,7 @@ if (shared) {
   const skipped = W.skip(tp.p, 'sow', sowDay), e7 = E.create(withP(plan, skipped), Lib), st7 = W.steps(e7, skipped), l7 = W.lines(e7, withP(plan, skipped), year);
   check('a skipped job says the day it was skipped on, and nothing else about the planting changes', st7[0].skipped === sowDay && st7.slice(1).every(s => !s.skipped) && same(days(e7, skipped), d0) && same({ ...skipped, tasks: undefined }, { ...tp.p, tasks: undefined }) && same(skipped.tasks, { skip: { sow: sowDay } }), skipped.tasks);
   const hl = l7.filter(l => l.members.some(m => m.p.id === tp.p.id)), sk = W.skip(tp.p, 'harden', hd), e8 = E.create(withP(plan, sk), Lib), l8 = W.lines(e8, withP(plan, sk), year).find(l => l.kind === 'harden' && l.members.some(m => m.p.id === tp.p.id));
-  check('a skipped sowing leaves the planting’s other lines open', hl.length > 0 && hl.every(l => l.state === 'open' && !l.skipped), hl.map(l => [l.kind, l.state, l.skipped]));
+  check('a skipped sowing leaves the planting no later jobs: nothing was sown to do them with (#1361)', hl.length === 0, hl.map(l => [l.kind, l.state, l.skipped]));
   check('a line all of whose plantings are skipped says so, and one with a planting still to do does not', l8 && (l8.members.length === 1 ? l8.skipped === hd : !l8.skipped), l8 && [l8.members.length, l8.skipped, l8.state]);
   check('put back, the planting is as it was', same(W.skip(skipped, 'sow', null), tp.p) && /real calendar date/.test(throws(() => W.skip(tp.p, 'sow', 'soon')) || ''));
   const done7 = W.record(e7, inv0, skipped, 'sow', { date: sowDay }, ctx()), e9 = E.create(withP(plan, done7.planting), Lib);
@@ -1421,6 +1421,41 @@ if (eng.planting('p0372') && eng.planting('p0373') && eng.planting('p0374')) {
   check('#1360: put off on purpose, it waits until that day and then past it', says(read(put, wait, '2027-05-04'), POTS) && says(read(put, '2027-05-05', '2027-05-05'), WAITS), [read(put, wait, '2027-05-04'), read(put, '2027-05-05', '2027-05-05')]);
   const over = { 'skipped': { ...half, plantings: half.plantings.map(p => (p.id === b ? { ...p, tasks: { skip: { potup: due } } } : p)) }, 'hardened off': did(half, b, { harden: wait }), 'never recorded as sown': { ...pair, plantings: pair.plantings } };
   check('#1360: skipped, hardened off since, or never recorded as sown, it reads as before', Object.values(over).every(pl => says(read(pl, wait, wait), POTS)), Object.entries(over).map(([k, pl]) => [k, read(pl, wait, wait)]));
+}
+
+// ── 13j. #1361: a sowing skipped was not sown: no seed to buy, no tray, no bench, no later jobs, until it is put back ──
+{
+  const day = '2027-02-15', inv = SL.emptyInventory(), at = (id, change) => ({ ...plan, plantings: plan.plantings.map(p => (p.id === id ? change(p) : p)) }), alike = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+  const read = (pl, id) => {
+    const e = E.create(pl, Lib, { today: day }), s = SL.sowing(e, e.planting(id)), row = SL.required(e, { today: day, inventory: inv }).rows.find(r => r.key === s.key + '|' + s.unit);
+    return { toSow: row ? row.toSow : 0, jobs: W.lines(e, pl, year).filter(l => l.members.some(m => m.p.id === id)).map(l => [l.section, l.skipped ? 'skipped' : l.state]), bench: e.benchItems().filter(x => x.p.id === id).length,
+      rows: ['p0373', 'p0372'].map(x => { const w = e.calc(e.planting(x)).sowing; return [w.rowsFrom, w.rowsTo]; }), harvest: e.yieldOf(e.planting(id)), field: iso(e.calc(e.planting(id)).field) };
+  };
+  const was = read(plan, 'p0374'), off = at('p0374', p => W.skip(p, 'sow', day)), now = read(off, 'p0374');
+  check('#1361: skipped, Ember Tide asks for its 24 seeds no more, and Orchard Lace and Quill Gold have the tray from row 1', was.toSow === 120 && now.toSow === 96 && alike(now.rows, [[0, 3], [3, 9]]), [was.toSow, now.toSow, now.rows]);
+  check('#1361: it has no job to harden off, plant or move out, and stands on no bench', was.jobs.length === 3 && now.jobs.length === 0 && was.bench > 0 && now.bench === 0, [was.jobs, now.jobs, was.bench, now.bench]);
+  const offE = E.create(off, Lib, { today: day });
+  check('#1361: its own panel can still record a later step, if it was sown after all', W.steps(offE, offE.planting('p0374')).filter(x => !x.skipped && !x.done && x.kind !== 'out').length === 3, W.steps(offE, offE.planting('p0374')).map(x => [x.kind, x.skipped]));
+  check('#1361: its day in the ground and its harvest stay in the plan', was.field === now.field && alike(was.harvest, now.harvest), [was.field, now.field]);
+  check('#1361: put back, every figure is as it was', alike(read(at('p0374', p => W.skip(W.skip(p, 'sow', day), 'sow', null)), 'p0374'), was), null);
+  for (const kind of ['harden', 'field']) {
+    const one = read(at('p0374', p => W.skip(p, kind, day)), 'p0374');
+    check(`#1361: skipping only the ${kind} job leaves its seed, its tray and its other jobs`, one.toSow === 120 && one.bench === was.bench && alike(one.rows, was.rows) && one.jobs.length === 3 && one.jobs.filter(x => x[1] === 'skipped').length === 1, one);
+  }
+  const grown = read(at('p0374', p => ({ ...W.skip(p, 'sow', day), done: { harden: '2027-04-05' } })), 'p0374');
+  check('#1361: with later work recorded it was sown, whatever was skipped', grown.bench === was.bench && grown.jobs.length === 3, grown);
+  // three beds of one line: one skipped, one sown on the day, one still open the day after
+  const set = eng.sowingBatches().find(b => b.memberIds.length > 2 && b.plan.tray && !b.plan.legacy && b.plan.medium === 'plugs') || null, two = eng.sowingBatches().find(b => b.memberIds.length === 2 && b.plan.tray && !b.plan.legacy && b.plan.medium === 'plugs' && !b.members[0].r.tw);
+  const beds = set ? set.memberIds.slice(0, 3) : [...two.memberIds, 'third'], third = plan.plantings.find(p => p.id === beds[1]);
+  const farm = set ? plan : { ...plan, plantings: [...plan.plantings, { ...third, id: 'third' }] }, sowOn = iso(eng.calc(eng.planting(beds[0])).sow), after = iso(E.addDays(E.s2d(sowOn), 1));
+  for (const [how, off, up, open] of [['the first', 0, 1, 2], ['the last', 2, 0, 1]]) {
+    const pl = { ...farm, plantings: farm.plantings.map(p => (p.id === beds[off] ? W.skip(p, 'sow', sowOn) : p.id === beds[up] ? { ...p, done: { ...(p.done || {}), sow: sowOn } } : p)) }, e = E.create(pl, Lib, { today: after });
+    const w = id => e.calc(e.planting(id)).sowing, lineName = id => w(id).line || w(id).memberIds[0];
+    check(`#1361: ${how} of three beds skipped, one sown and one open the next day: the skipped one is listed with the open one, and the sown one apart`,
+      lineName(beds[off]) === lineName(beds[open]) && lineName(beds[up]) !== lineName(beds[open]) && !w(beds[open]).memberIds.includes(beds[up]), beds.map(id => [id, lineName(id), w(id).memberIds]));
+  }
+  const direct = eng.plan.plantings.find(p => { const s = SL.sowing(eng, p); return s && s.kind === 'field' && s.unit === 'seeds' && s.amount > 0 && !s.r.rack; }), sowIn = read(plan, direct.id), notIn = read(at(direct.id, p => W.skip(p, 'field', day)), direct.id);
+  check('#1361: a drilling skipped asks for no seed either', notIn.toSow < sowIn.toSow, [direct.id, sowIn.toSow, notIn.toSow]);
 }
 // ── 13h. #1048: a set of several trays sown late: what is sown stays where its row said, and what is open is laid out around it ──
 {

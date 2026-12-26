@@ -158,7 +158,7 @@
       hideToast(true);
     }
   }
-  /** `action` is one { label, run } or a list of them: Undo first, then what the answer offers to do next (L3: his own days typed
+  /** `action` is one { label, run } or a list of them: Undo first, then what the answer offers to do next (L3: the grower's own days typed
    *  for a crop offer its varieties and its plantings; a later step that closes a sowing offers to take its seed off stock). The card
    *  takes the whole answer, every button with it. */
   // A message showing when a window opens stays above it: a modal window enters the top layer after the message, so the message is
@@ -183,7 +183,9 @@
         const active = document.activeElement;
         if (active && active !== document.body && active !== document.documentElement && !this.contains(active)) return;
         const menu = document.getElementById('dataMenu');
-        let target = opener && opener.isConnected && !opener.closest('[hidden]') && opener.offsetParent !== null ? opener : null;
+        // the page under the window may have been drawn again meanwhile: the same key then stands there anew
+        const from = opener && opener.id && !opener.isConnected ? document.getElementById(opener.id) : opener;
+        let target = from && from.isConnected && !from.closest('[hidden]') && from.offsetParent !== null ? from : null;
         if (!target && opener && menu && menu.contains(opener)) target = document.getElementById('dataBtn');
         if (top && (!target || !top.contains(target))) return;
         if (target && typeof target.focus === 'function') target.focus();
@@ -360,7 +362,7 @@
   document.addEventListener('pointerover', e => { if (e.pointerType === 'touch') return; const el = tipTarget(e.target); if (el) tipOn(el); else if (tipFor && !tipFor.contains(e.target)) tipOff(); }, true);
   document.addEventListener('pointerout', e => { if (tipFor && !(e.relatedTarget && tipFor.contains(e.relatedTarget))) tipOff(); }, true);
   // on focus only when the keyboard brought it (a press into a box is focus-visible too, and the hint stood over the rows below while
-  // he typed); and gone at the first key
+  // typing); and gone at the first key
   let byKeys = false;
   document.addEventListener('pointerdown', () => { byKeys = false; tipOff(); }, true);
   document.addEventListener('focusin', e => { const el = tipTarget(e.target); if (el && byKeys) tipOn(el, true); }, true);
@@ -375,5 +377,22 @@
     if (tip && e.key !== 'Tab' && e.key !== 'Shift') tipOff();
   }, true);
 
-  root.LRFUI = { $, h, s, clear, add, day, dayLong, plainDays, span, num, feet, dollars, dateTyped, isoWeek, inkOn, toast, toastFor, syncToast, answerHere: fn => { answerers.push(fn); }, confirm, help, MONTHS, DAYS };
+  /**
+   * A crop's name as a grower says it in a list of crops: many of them, and the kind before the word ("Tomatoes, grape" is Grape tomatoes,
+   * "Cucumber (Snack)" Snack cucumbers). For a list only: the plan keeps the name it was given. Only a word known here is made many; any
+   * other name stands as it is, so an unusual one is never spelled wrong. `Crop · Thing` keeps its thing.
+   */
+  const MANY = { tomato: 'tomatoes', potato: 'potatoes', radish: 'radishes', squash: 'squash', onion: 'onions', shallot: 'shallots', pepper: 'peppers', cucumber: 'cucumbers', eggplant: 'eggplants', carrot: 'carrots',
+    beet: 'beets', turnip: 'turnips', leek: 'leeks', scallion: 'scallions', bean: 'beans', pea: 'peas', melon: 'melons', pumpkin: 'pumpkins', strawberry: 'strawberries', raspberry: 'raspberries',
+    blackberry: 'blackberries', blueberry: 'blueberries', sunflower: 'sunflowers', zinnia: 'zinnias', dahlia: 'dahlias', snapdragon: 'snapdragons', tulip: 'tulips', peony: 'peonies', anemone: 'anemones', chard: 'chard' };
+  function cropName(name) {
+    const [crop, ...thing] = String(name || '').trim().split(' · '), said = /^([^,(]+?)\s*(?:,\s*([^,()]+)|\(([^,()]+)\))$/.exec(crop), kind = said && (said[2] || said[3]).trim(), base = said ? said[1] : crop;
+    const words = base.split(/\s+/), last = words[words.length - 1].toLowerCase(), known = MANY[last] || (Object.values(MANY).includes(last) ? last : '');
+    if (!known || /^micro\b/i.test(crop)) return String(name || '').trim();   // a tray crop is one thing: Micro - Pea
+    // "Sunflower, single" is every sunflower grown for cutting: the word says how one stands, not which crop it is
+    const all = [kind && kind.toLowerCase() !== 'single' ? kind : '', ...words.slice(0, -1), known].filter(Boolean).join(' ').toLowerCase();
+    return [all.charAt(0).toUpperCase() + all.slice(1), ...thing].join(' · ');
+  }
+
+  root.LRFUI = { $, h, s, clear, add, day, dayLong, plainDays, span, num, feet, dollars, cropName, dateTyped, isoWeek, inkOn, toast, toastFor, syncToast, answerHere: fn => { answerers.push(fn); }, confirm, help, MONTHS, DAYS };
 })(window);

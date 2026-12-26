@@ -32,7 +32,7 @@
   const MODES = Object.freeze({ row: 'Complete rows', half: 'Half trays', tray: 'Full trays', exact: 'Exact minimum' });
   const STANDARD_AREA_IN2 = 200;
   const preset = (cells, rows, columns) => Object.freeze({ id: 'tray-' + cells, name: cells + '-cell plug tray', cells, rows, columns, widthIn: 10, lengthIn: 20, active: true, template: true });
-  // Planning templates. The 10 × 20 inch outside footprint is an assumption until the grower enters his own trays.
+  // Planning templates. The 10 × 20 inch outside footprint is an assumption until the grower enters the farm's own trays.
   const DEFAULTS = Object.freeze([preset(32, 8, 4), preset(50, 10, 5), preset(72, 12, 6), preset(98, 14, 7), preset(128, 16, 8), preset(200, 20, 10), preset(288, 24, 12),
     Object.freeze({ id: 'tray-flat-1020', name: '10 × 20 flat', cells: 1, rows: 1, columns: 1, widthIn: 10, lengthIn: 20, active: true, template: true })]);
   // Rockwool for the towers comes as a sheet of 98 cubes, 14 rows of 7, that sits in one open 10 × 20 tray with drainage holes.

@@ -303,6 +303,8 @@ try:
         sheet_text = page.evaluate(f"""(() => {{ const el = LRFCrewSheet.benchSheet(LRFEngine.s2d('{wool_day}')); document.body.append(el);
           const text = el.innerText; el.remove(); return text; }})()""")
         seen += ['bench sheet: ' + line.strip()[:140] for line in sheet_text.split('\n') if said.search(line)]
+        paper_text = page.evaluate(f"['drawn', 'page'].map(form => {{ LRFNurserySheet.prepare(form, ['{wool_day}']); return [...document.querySelectorAll('#printSheet :is(b, span, small, h2, p)')].map(x => x.textContent).join('\\n'); }}).join('\\n')")
+        seen += ['nursery sheet: ' + line.strip()[:140] for line in paper_text.split('\n') if said.search(line)]
         sheet_off = page.evaluate(SHEET_ROWS)
         check('Off, the Nursery’s trays and the week’s bench sheet draw and count no rockwool sheet on a day that holds them',
               wool_day is not None and sheet_hidden > 0 and sheet_off == sheet_on - sheet_hidden and not seen,

@@ -24,7 +24,8 @@ def finish():
     print(json.dumps({"passed": len(results) - len(failed), "of": len(results), "failed": failed, "details": [r for r in results if not r["ok"]][:12], "errors": errors[:6]}, default=str))
     sys.stdout.flush(); os._exit(1 if failed else 0)
 PRE = ("const A = LRFApp, S = A.state, E = LRFEngine, V = LRFSowView, SL = LRFSeedLib, now = A.today(), open = t => t.state === 'open' || t.state === 'part';"
-       "const list = () => document.querySelector('#swWrap .tk-list[data-half=\"field\"]');"
+       "const list = () => document.getElementById('tkRows');"
+       "const fieldRows = () => [...list().querySelectorAll('[data-hook=\"tasks-row\"][data-state=\"open\"]')].filter(r => V.tasks().find(t => t.key === r.dataset.line).half === 'field');"
        "const buttons = () => [...list().querySelectorAll('[data-hook=\"tasks-area-all\"]')];"
        "const jobs = b => JSON.parse(b.dataset.jobs), done = (id, kind) => SL.doneDate(S.engine.planting(id), kind || 'field');"
        "const field = () => V.tasks().filter(t => t.half === 'field' && t.due === now);")
@@ -34,6 +35,10 @@ def settle(page):
     page.evaluate("() => new Promise(res => requestAnimationFrame(() => requestAnimationFrame(res)))")
 def plan(page): return js(page, "return JSON.stringify(S.plan.plantings);")
 def toast(page): return js(page, "return document.getElementById('toast').textContent;")
+
+def by_area(page):
+    """The total the day's field work stands in, pressed: its jobs by area, each area with its key."""
+    js(page, "const b = [...document.querySelectorAll('.np-sums [data-work]')].find(b => ['plant', 'rest'].includes(b.dataset.work)); if (b) b.click(); return null;"); settle(page)
 
 def open_on(browser, month, day, late=None, until=None):
     """A page on that day of the plan's year, with every earlier job recorded on its own day; `late` names plantings planted on another,
@@ -47,8 +52,8 @@ def open_on(browser, month, day, late=None, until=None):
     js(page, """A.setView('sow'); const [late, until] = arg;
       const before = V.tasks().filter(t => open(t) && t.due < (until || now));
       A.recordWork(before.flatMap(t => t.items().map(i => ({ ...i, date: (i.kind === 'field' && late[i.id]) || t.due }))), { date: now, follow: true });
-      V.setScope('field'); return null;""", [late or {}, until])
-    settle(page)
+      return null;""", [late or {}, until])
+    settle(page); by_area(page)
     check(f"the earlier work of {month}/{day} is recorded, for the check to start from", until or not js(page, "return V.tasks().some(t => open(t) && t.due < now && t.half === 'field');"))
     return ctx, page
 
@@ -56,8 +61,8 @@ def run(pw):
     browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
     # ── June 25: the order, the button, what it records, Undo, a change under it, reload ──
     ctx, page = open_on(browser, 6, 25)
-    seen = js(page, """return { rows: [...list().querySelectorAll('.tk-row:not(.done)')].map(r => { const t = V.tasks().find(x => x.key === r.dataset.line), m = t.line.members[0]; return [m.r.g.order, m.r.g.name, String(m.r.b.bed), !!r.querySelector('.tk-flag'), m.p.id]; }),
-      all: list().querySelectorAll('[data-hook="tasks-mark-all"]').length, buttons: buttons().map(b => ({ text: b.textContent, ids: jobs(b).map(j => j.id), h: b.getBoundingClientRect().height })),
+    seen = js(page, """return { rows: fieldRows().map(r => { const t = V.tasks().find(x => x.key === r.dataset.line), m = t.line.members[0]; return [m.r.g.order, m.r.g.name, String(m.r.b.bed), !!r.querySelector('[data-look]'), m.p.id]; }),
+      all: document.querySelectorAll('[data-hook="tasks-mark-all"]').length, buttons: buttons().map(b => ({ text: b.textContent, ids: jobs(b).map(j => j.id), h: b.getBoundingClientRect().height })),
       wide: document.documentElement.scrollWidth - window.innerWidth };""")
     order = sorted(seen["rows"], key=lambda r: (r[0], r[1], int(r[2])))
     check("field jobs stand by work area in the plan's garden order, and by bed in natural order", len(seen["rows"]) == 9 and seen["rows"] == order, seen["rows"])
@@ -84,26 +89,26 @@ def run(pw):
     settle(page)
     check("drawn again, the button counts seven", js(page, "return buttons().map(b => b.textContent);") == ["Finish 7 towers"])
     undo1 = js(page, "return S.undo.length;")
-    js(page, "list().querySelector('.tk-body').append(__old); __old.click(); return null;"); settle(page)
+    js(page, "list().append(__old); __old.click(); return null;"); settle(page)
     said = toast(page)
     check("a press on the older button records the seven still open and says what was left out",
           "7 of 8 towers done, 252 plants. Tower 12 was already recorded." in said and js(page, "return S.undo.length;") == undo1 + 1 and not js(page, "return done('p0469');"), said)
     undo2, after = js(page, "return S.undo.length;"), plan(page)
-    js(page, "list().querySelector('.tk-body').append(__old); __old.click(); return null;"); settle(page)
+    js(page, "list().append(__old); __old.click(); return null;"); settle(page)
     said = toast(page)
     check("with none still open it records nothing and says so", said.startswith("Nothing recorded.") and js(page, "return S.undo.length;") == undo2 and plan(page) == after, said)
     page.wait_for_function("document.getElementById('saveState') && document.getElementById('saveState').dataset.state === 'saved' || LRFApp.storage() === 'memory'", timeout=20000)
     kept = js(page, "return arg.map(id => done(id));", ids)
     page.reload(); page.wait_for_function("window.LRFApp && LRFApp.state.ready", timeout=20000)
     page.evaluate("async () => { await LRFApp.loadInventory(); }")
-    js(page, "A.setView('sow'); V.setScope('field'); return null;"); settle(page)
+    js(page, "A.setView('sow'); return null;"); settle(page); by_area(page)
     again = js(page, "return { done: arg.map(id => done(id)), held: done('p0469'), open: field().filter(open).map(t => t.line.members[0].p.id) };", ids)
     check("after a reload the eight are recorded and the held job is still on the list", again["done"] == kept and all(kept) and not again["held"] and again["open"] == ["p0469"], again)
     ctx.close()
 
     # ── one tower still holds its last planting (planted late): it is in no count ──
     ctx, page = open_on(browser, 6, 25, {"p0226": "2027-06-01"})
-    got = js(page, "return { b: buttons().map(b => [b.textContent, jobs(b).map(j => j.name)]), flags: [...list().querySelectorAll('.tk-row:not(.done) .tk-flag')].map(f => f.textContent) };")
+    got = js(page, "return { b: buttons().map(b => [b.textContent, jobs(b).map(j => j.name)]), flags: fieldRows().flatMap(r => [...r.querySelectorAll('[data-look]')]).map(f => f.textContent) };")
     check("a held tower is left out of the count and keeps its warning", [x[0] for x in got["b"]] == ["Finish 7 towers"] and "Tower 12" not in got["b"][0][1] and len(got["flags"]) == 2, got)
     if got["b"]:
         page.locator('[data-hook="tasks-area-all"]').click(); settle(page)
@@ -111,13 +116,13 @@ def run(pw):
     ctx.close()
     # ── every tower held: no button ──
     ctx, page = open_on(browser, 6, 25, {p: "2027-06-01" for p in ["p0205", "p0212", "p0219", "p0226", "p0233", "p0240", "p0247", "p0254"]})
-    got = js(page, "return { b: buttons().length, all: list().querySelectorAll('[data-hook=\"tasks-mark-all\"]').length, rows: list().querySelectorAll('.tk-row:not(.done)').length, flags: list().querySelectorAll('.tk-row:not(.done) .tk-flag').length };")
+    got = js(page, "return { b: buttons().length, all: document.querySelectorAll('[data-hook=\"tasks-mark-all\"]').length, rows: fieldRows().length, flags: fieldRows().flatMap(r => [...r.querySelectorAll('[data-look]')]).length };")
     check("with every job held there is no button to finish them", got == {"b": 0, "all": 0, "rows": 9, "flags": 9}, got)
     ctx.close()
 
     # ── a day later the eight are late: the button asks the day, as a late tick does ──
     ctx, page = open_on(browser, 6, 26, until="2027-06-25")
-    page.locator('#swWrap .tk-list[data-half="field"] [data-hook="tasks-late"]').click(); settle(page)
+    page.locator('[data-hook="tasks-late"]').click(); settle(page)
     before = plan(page)
     page.locator('[data-hook="tasks-area-all"]').first.click(); settle(page)
     check("on late work the button asks which day, and nothing is recorded yet", js(page, "return V.where().pop;") == "all" and plan(page) == before)

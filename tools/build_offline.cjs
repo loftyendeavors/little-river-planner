@@ -29,7 +29,7 @@ const fonts = [
 const before = html;
 html = html.replace(/^<link rel="preconnect"[^\n]*\n/gm, '').replace(/^<link href="https:\/\/fonts\.googleapis\.com[^\n]*\n/m, '');
 html = html.replace('<link rel="stylesheet" href="css/app.css">', () => `<meta name="lrf-build" content="${label}">\n<style>\n${fonts}\n</style>\n<style>\n${read('css/app.css')}\n</style>`);
-html = html.replace('<link rel="stylesheet" href="css/parts.css">', () => `<style>\n${read('css/parts.css')}\n</style>`);
+for (const sheet of require('./sheets.cjs')(appDir).slice(1)) html = html.replace(`<link rel="stylesheet" href="${sheet}">`, () => `<style>\n${read(sheet)}\n</style>`);
 
 const info = JSON.parse(read('data/plan-info.json')), image = fs.readFileSync(path.join(appDir, info.mapImage.src));
 const imageMime = mimeFor(info.mapImage.src, image);

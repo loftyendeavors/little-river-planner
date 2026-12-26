@@ -1240,71 +1240,45 @@
   }
 
   /**
-   * Read marked-meter daily usable-water evenings (forward-compatible with #801).
-   * Unmarked Ecowitt probes are NEVER converted to % of usable water (farmcore.js line 844).
+   * Each day's usable water by the zone's marked meters, by that day's marks: one level a bed, and the driest bed's.
+   * Unmarked Ecowitt probes are never converted to % of usable water, and a deep meter never sets a bed.
    */
   function collectMarkedMeterEvenings(book, placements, pFraction, planYear, timeZone) {
     const Q = node ? require('./equipment.js') : root.LRFEquipment;
+    const F = node ? require('./farmcore.js') : root.LRFCore;
     const voids = isObj(book && book.voids) ? book.voids : {};
-    const allPlacements = Q && typeof Q.activePlacements === 'function'
-      ? Q.activePlacements(book)
-      : (placements || []);
+    const allPlacements = Q.activePlacements(book);
+    const bandsOn = function (pl, day) {
+      return Q.bandsFor(pl, day, pFraction, { timeZone: timeZone });
+    };
     const marked = (placements || []).filter(function (pl) {
-      if (!pl || pl.steppedOut || isVoided(voids, pl, null)) {
-        return false;
-      }
-      const m = pl.marks;
-      if (!isObj(m) || !isObj(m.full) || !isObj(m.refill)) {
-        return false;
-      }
-      const fullVal = finiteNum(m.full.reading);
-      const refillVal = finiteNum(m.refill.reading);
-      return fullVal != null && refillVal != null && fullVal > refillVal;
+      return pl && !pl.steppedOut && !isVoided(voids, pl, null) && !Q.isDeepMeter(pl) &&
+        bandsOn(pl, planYear + '-12-31').source === 'meter';
     });
     if (!marked.length) {
       return { evenings: [], calibratedOn: null };
     }
-
-    let latestMarkDate = '';
-    for (let i = 0; i < marked.length; i++) {
-      const m = marked[i].marks;
-      const dates = [m.full.at, m.refill.at];
-      for (let j = 0; j < dates.length; j++) {
-        const raw = String(dates[j] || '');
-        const iso = parseIsoDate(raw.slice(0, 10)) ? raw.slice(0, 10) : '';
-        if (iso && iso > latestMarkDate) {
-          latestMarkDate = iso;
-        }
-      }
-    }
+    const markedOn = marked.map(function (pl) {
+      return bandsOn(pl, planYear + '-12-31').markedOn;
+    }).sort().pop();
 
     const byDateProbe = new Map();
     const recordPoint = function (dateIso, pl, sensorVal, obsMs) {
-      if (!parseIsoDate(dateIso) || !Number.isFinite(sensorVal)) {
+      if (!parseIsoDate(dateIso) || Number(dateIso.slice(0, 4)) !== planYear) {
         return;
       }
-      if (planYear && Number(dateIso.slice(0, 4)) !== planYear) {
+      const pct = bandsOn(pl, dateIso).pct(sensorVal);
+      if (pct === null) {
         return;
       }
-      const full = Number(pl.marks.full.reading);
-      const ref = Number(pl.marks.refill.reading);
-      const pctUsable = clamp(100 - pFraction * 100 * (full - sensorVal) / (full - ref), 0, 100);
-      const probeKey = pl.id || (String(pl.gatewayId || pl.gateway || '') + '|' + String(pl.channel || ''));
-      const ts = Number.isFinite(obsMs) ? obsMs : null;
-      let perProbe = byDateProbe.get(dateIso);
-      if (!perProbe) {
-        perProbe = new Map();
-        byDateProbe.set(dateIso, perProbe);
+      const ms = Number.isFinite(obsMs) ? obsMs : -Infinity;
+      if (!byDateProbe.has(dateIso)) {
+        byDateProbe.set(dateIso, new Map());
       }
-      const prev = perProbe.get(probeKey);
-      if (!prev) {
-        perProbe.set(probeKey, { pctUsable: pctUsable, obsMs: ts });
-        return;
-      }
-      if (ts != null && (prev.obsMs == null || ts > prev.obsMs)) {
-        perProbe.set(probeKey, { pctUsable: pctUsable, obsMs: ts });
-      } else if (ts === prev.obsMs && pctUsable < prev.pctUsable) {
-        perProbe.set(probeKey, { pctUsable: pctUsable, obsMs: ts });
+      const perProbe = byDateProbe.get(dateIso);
+      const prev = perProbe.get(pl.id);
+      if (!prev || ms > prev.ms || (ms === prev.ms && pct < prev.pct)) {
+        perProbe.set(pl.id, { id: pl.id, bedId: pl.bedId, spot: pl.spot, pct: pct, ms: ms });
       }
     };
 
@@ -1459,17 +1433,21 @@
         return a[0].localeCompare(b[0]);
       })
       .map(function (pair) {
-        let minPct = Infinity;
-        pair[1].forEach(function (entry) {
-          if (entry.pctUsable < minPct) {
-            minPct = entry.pctUsable;
-          }
+        const meters = Array.from(pair[1].values());
+        const beds = new Set(meters.map(function (m) {
+          return m.bedId;
+        }));
+        const levels = Array.from(beds, function (id) {
+          const ofBed = meters.filter(function (m) {
+            return m.bedId === id;
+          });
+          return F.bedMeter(ofBed).pct;
         });
-        return { date: pair[0], level: Number(minPct.toFixed(1)), source: 'meter' };
+        return { date: pair[0], level: Number(Math.min.apply(null, levels).toFixed(1)), source: 'meter' };
       });
     return {
       evenings: evenings,
-      calibratedOn: latestMarkDate ? formatMonthDay(latestMarkDate) : null
+      calibratedOn: formatMonthDay(markedOn)
     };
   }
 
@@ -1700,7 +1678,9 @@
       });
       const zoneOneOffs = collectOneOffs(book, garden.id, zs.zone ? zs.id : null, planYear, timeZone);
       const sinceDate = plantingStartForBeds(eng, zs.bedIds, planYear);
-      const hasUnmarkedMeters = zonePlacements.length > 0 && !markedData.calibratedOn;
+      const hasUnmarkedMeters = !markedData.calibratedOn && zonePlacements.some(function (pl) {
+        return !Q.isDeepMeter(pl);
+      });
 
       let sourceNote = '';
       if (sourceLabels.length) {

@@ -98,7 +98,7 @@ PAGE = [
  ('clearing a cell leaves a nought behind', 'js/appassume.js', "setCell(next, kind, id, e, 'yield', none ? null : how ? Math.round(+value * 1e6) / 1e6 : figure3(+value));", "setCell(next, kind, id, e, 'yield', figure3(+value || 0));"),
  ('turnover does not say what it settles', 'js/appassume.js', "const settles = hit.settled ? `", "const settles = false ? `"),
  ('a variety’s price is saved on its crop', 'js/cropview.js', "save: n => App.setSellV(v.id, { price: n },", "save: n => App.setSell(c.id, { price: n },"),
- ('the Harvest view never offers “Picked”', 'js/harvestview.js', "m.keeps ? h('div.seg.hv-series'", "false ? h('div.seg.hv-series'"),
+ ('the Forecast never offers “As picked”', 'js/harvestview.js', "m.keeps ? set('What to count'", "false ? set('What to count'"),
  ('“Picked” shows the same figures as “To sell”', 'js/harvestview.js', "const seriesOf = (m, x) => (dollars() ? x.value : series === 'picked' && m.keeps ? x.picked : x.days);", "const seriesOf = (m, x) => (dollars() ? x.value : x.days);"),
  ('the review window has no yield section', 'js/cropcheck.js', "    section('Yield', 'yield',", "    if (false) section('Yield', 'yield',"),
  ('the review does not say what using the list’s yield does', 'js/cropcheck.js', "if (Math.abs(a - b) > 1e-6) out.push(`yield ${num(a)} → ${num(b)}", "if (false) out.push(`yield ${num(a)} → ${num(b)}"),
