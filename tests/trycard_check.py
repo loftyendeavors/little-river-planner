@@ -11,6 +11,8 @@ usage: python3 -I trycard_check.py <app-dir-or-built-site> <shots-dir> [backup.z
 import functools, http.server, json, os, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import full_planner
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 backup = sys.argv[3] if len(sys.argv) > 3 else None
 WIDTH = int(os.environ.get("WIDTH", "1707")); STOP = os.environ.get("STOP_AT_FAIL") == "1"
@@ -198,12 +200,13 @@ def run(pw):
         # each wheel step's zoom is eased: the spaces are read only once the map has stopped (wait() settles from 300 ms). Read
         # while it still moved, a slow runner wheeled on past the space, or clicked where the space had been (#286)
         for key in ("right", "low"):   # a space high up wherever there is one; a lower one only a taller card covers
-            js("A.select(null); LRFMap.fit(); return null;"); settled()
-            for _ in range(14):
-                got = js(SPACES)[key]
-                if got: return got
-                m0 = js("const m = $('mapView').getBoundingClientRect(); return { x: Math.round(m.left + 30), y: Math.round(m.top + m.height / 2) };")
-                page.mouse.move(m0["x"], m0["y"]); page.mouse.wheel(0, -160); settled()
+            for high in (2, 3, 1.5):   # zoomed in about the middle of the left edge, then a third and two thirds down it: which steps bring a space there goes by the map's height
+                js("A.select(null); LRFMap.fit(); return null;"); settled()
+                for _ in range(14):
+                    got = js(SPACES)[key]
+                    if got: return got
+                    m0 = js(f"const m = $('mapView').getBoundingClientRect(); return {{ x: Math.round(m.left + 30), y: Math.round(m.top + m.height / {high}) }};")
+                    page.mouse.move(m0["x"], m0["y"]); page.mouse.wheel(0, -160); settled()
         return None
     subj["right"] = under_card()
     check("the map has a space in plain view in its left half and one at its right, where the card stands, for the check to click", bool(subj["plain"]) and bool(subj["right"]), subj)
@@ -1115,7 +1118,8 @@ def run(pw):
 
     # ══ on a phone: whatever is pressed on the card, its menu and its calendar is 44 high ══
     page.set_viewport_size({"width": 390, "height": 844}); wait(400)
-    js(f"if ($('wkFull') && drawn($('wkFull'))) $('wkFull').click(); A.setView('map'); A.select({{ type: 'planting', id: '{PID}' }}); return null;"); wait(600)
+    full_planner(page)
+    js(f"A.setView('map'); A.select({{ type: 'planting', id: '{PID}' }}); return null;"); wait(600)
     hi = lambda sel: js("const el = document.querySelector(arg); return el ? Math.round(el.getBoundingClientRect().height) : 0;", sel)
     ph = {"x": hi("[data-hook='card-close']"), "date": hi(cell("plant")), "variety": hi("[data-hook='card'] [data-hook='gc-name']"), "row": hi("[data-hook='card'] [data-hook='gc-worth']")}
     press(page, "[data-hook='card-more']", 300); ph["menu"] = hi("[data-hook='card-menu-item']"); page.keyboard.press("Escape"); wait(200)

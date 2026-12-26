@@ -1120,21 +1120,8 @@
     dtm(p, raw) { const n = Math.round(+raw); return [n > 0 ? { dtm: n, timingMode: 'manual' } : { dtm: null, timingMode: p.timingMode === 'manual' ? null : p.timingMode }, 'Change days to harvest']; },
     // a last day of its own (harvestEnd) stands over any count of days in the engine, so a count set after it takes it off
     hw: raw => [{ ...(raw === '' ? { hw: null, harvestMode: null } : { hw: Math.max(0, Math.round(+raw)), harvestMode: 'window' }), harvestEnd: null }, 'Change harvest days'],
-    /**
-     * How many days it is picked, for the crop card's day, pull, figure and sentence. The engine reads a count of days as the whole
-     * harvest, so a harvest already cut short (picked to the season's end, a last day of its own, the frost) is given its last day
-     * instead: it then gives the share picked, and stands past the frost. A whole one takes the count, and so does a crop cleared in
-     * one day, which the frost takes nothing from; the day stands beside the count where the frost would stop it. Emptied: Crop data's.
-     */
-    picked(eng, p, raw) {
-      const r = eng.calc(p), said = 'Change harvest days';
-      if (raw === '' || !r) return edit.hw('');
-      const days = Math.max(0, Math.round(+raw)), last = { harvestEnd: E.d2s(E.addDays(r.first, days - 1)) };
-      const cleared = r.frostCut && !p.harvestEnd && eng.sellRule(p.cropId).pattern === 'once';
-      if (!cleared && (r.harvestMode === 'season' || p.harvestEnd || r.frostCut)) return [last, said];
-      const [count] = edit.hw(days), tried = eng.evaluate({ ...p, ...count });
-      return [tried && tried.frostCut ? { ...count, ...last } : count, said];
-    },
+    /** How many days it is picked: the one rule in js/rails.js, shared by the card, the side panel, Scout and Loose ends. */
+    picked: (eng, p, raw) => [Rails.picked(eng, p, raw), 'Change harvest days'],
   };
 
   /** Where a planting's days to harvest come from, in a line: the list, the supplier's figure, its own, or the crop's default.
@@ -1233,8 +1220,8 @@
         h('div.field-pair',
           field('Days to harvest', h('input', { type: 'number', id: 'fDtm', min: 1, max: 730, value: p.dtm > 0 ? p.dtm : '', placeholder: String(c.dtm),
             onchange: e => set(...edit.dtm(p, e.target.value)) })),
-          field('Harvest days', h('input', { type: 'number', id: 'fHw', min: 0, max: 400, value: p.hw != null && p.hw !== '' ? p.hw : '', placeholder: r.harvestMode === 'season' ? 'To season end' : String(c.hw),
-            onchange: e => set(...edit.hw(e.target.value)) }))),
+          field('Harvest days', h('input', { type: 'number', id: 'fHw', min: 0, max: 400, value: E.validDate(E.s2d(p.harvestEnd)) ? Math.max(0, E.dayDiff(E.s2d(p.harvestEnd), r.first) + 1) : p.hw != null && p.hw !== '' ? p.hw : '', placeholder: r.harvestMode === 'season' ? 'To season end' : String(c.hw),
+            onchange: e => set(...edit.picked(eng, p, e.target.value)) }))),
         h('p.help', { dataset: { hook: 'dtm-said' } }, daysSaid(eng, p, r)),
         standField(eng, p, r),
         useField,
@@ -1304,11 +1291,11 @@
   // ── Loose ends, in the header: the one list for what needs the grower (DESIGN.md, rule 4) ──
   // Two kinds. "Needs you" is counted, and its count alone is in orange on the button; "when you have a minute" is listed and
   // not counted, so the count stays worth looking at. Each row opens where the thing is mended. Ground booked twice is this
-  // file's own row; the others are handed over by the pages that own them (LRFSeeds.loose, LRFCropView.loose).
+  // file's own row; the others are handed over by the pages that own them (LRFSeries.loose, LRFSeeds.loose, LRFCropView.loose).
   let looseRows = [], looseBox = null, looseWhole = false, looseNote = null;
   const isPhone = () => document.body.classList.contains('phone');
   // Rows whose fix lives on a desktop-only page: on a phone, pressing one says so in one line rather than bouncing back to Tasks.
-  const LOOSE_DESKTOP = { ground: 'the Map', lots: 'Seeds', starts: 'Seeds', differ: 'Crop data', look: 'Crop data', yields: 'Crop data', guide: 'Crop data' };
+  const LOOSE_DESKTOP = { ground: 'the Map', wait: 'the Timeline', lots: 'Seeds', starts: 'Seeds', differ: 'Crop data', look: 'Crop data', yields: 'Crop data', guide: 'Crop data' };
   function looseDesktop(r) {
     if (r.desktop === true) return 'a computer';
     if (typeof r.desktop === 'string' && r.desktop) return r.desktop;
@@ -1322,7 +1309,7 @@
     if (!el) { holdSettle = false; return; }
     host.scrollTop += el.getBoundingClientRect().top - host.getBoundingClientRect().top;
   }
-  const LOOSE = { newer: -1, ground: 0, lots: 1, differ: 2, look: 3, yields: 4, guide: 5, starts: 6, photos: 7 }, KINDS = [['needs', 'Needs you'], ['minute', 'When you have a minute']];
+  const LOOSE = { newer: -1, ground: 0, wait: 0.5, lots: 1, differ: 2, look: 3, yields: 4, guide: 5, starts: 6, photos: 7 }, KINDS = [['needs', 'Needs you'], ['minute', 'When you have a minute']];
   /** Ask until when a past-due heated-house or tunnel crop is staying in, through the overlap check. */
   function askStillPicking(item) {
     const Week = root.LRFWeek;
@@ -1511,9 +1498,9 @@
    * Crop data page's rows are left out: all of them can wait, so the count does not need them, and they cost the most.
    */
   function looseEnds(all = true) {
-    if (App.isSample()) return [];
+    if (App.isSample()) return root.LRFSeries ? root.LRFSeries.loose() : [];   // the sample's own faults are nobody's; a planting he sent to wait is
     const n = settleCount(), rows = n ? [{ key: 'ground', kind: 'needs', name: 'Ground booked twice, or longer than its bed', detail: 'On the Map: each has a fix in one click', word: num(n), n, open: showSettle }] : [];
-    const pages = all ? [root.LRFSeeds, root.LRFCropView] : [root.LRFSeeds];
+    const pages = all ? [root.LRFSeries, root.LRFSeeds, root.LRFCropView] : [root.LRFSeries, root.LRFSeeds];
     for (const page of pages) if (page && page.loose) rows.push(...page.loose());
     if (all) rows.push(...pullOutLooseRows());
     if (root.LRFCard && root.LRFCard.on()) rows.push(...noticeRows());
@@ -1628,13 +1615,13 @@
     const k = n ? 0 : looseRows.length;
     if (link) { link.hidden = !k; link.textContent = k ? `${num(k)} loose end${k === 1 ? '' : 's'}` : ''; }
     if (!n) {
-      if (link && looseFrom === link && k) fillLoose();
+      if (looseFrom && looseFrom !== badge && k) fillLoose();
       else closeLoose();
       return atRest();
     }
     if (link && looseFrom === link) closeLoose();
     clear(badge); add(badge, 'Loose ends', h('b', num(n)));
-    badge.title = `${num(n)} ${n === 1 ? 'thing needs' : 'things need'} you: ground booked twice, plantings longer than their bed, or seed no row can count. What can wait is under it.`;
+    badge.title = `${num(n)} ${n === 1 ? 'thing needs' : 'things need'} you: ground booked twice, plantings longer than their bed or with none, seed no row can count. What can wait is under it.`;
     if (looseBox) fillLoose();
     atRest();
   }
@@ -1711,7 +1698,7 @@
     });
   }
 
-  root.LRFPanels = { init() { initLibrary(); initInspector(); }, isMine, setScope, openLibrary, scope: () => lib.scope, renderLibrary, drawHand, sowingBox, LATER_SAID, onHandSays, edit, settleCount, showSettle, savedLine, looseEnds, needsYou, drawLoose: () => laterSettle(), settled, useWords: USE_WORDS,
+  root.LRFPanels = { init() { initLibrary(); initInspector(); }, isMine, setScope, openLibrary, scope: () => lib.scope, renderLibrary, drawHand, sowingBox, LATER_SAID, onHandSays, edit, settleCount, showSettle, savedLine, looseEnds, needsYou, openLoose, drawLoose: () => laterSettle(), settled, useWords: USE_WORDS,
     // The Map can switch between the details panel and the card without changing the selection.
     redraw() { render(); if (App.state.view === 'map') placeSoon(); }, standBox, standSays, standWords: STAND_WORDS,
     // the parts of a planting's panel its card shows as rows (js/card.js), each the panel's own

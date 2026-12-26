@@ -12,6 +12,8 @@ Every jump leaves the plan byte for byte as it was and adds no step to Undo. Fou
 import functools, http.server, json, os, re, sys, threading, unicodedata
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import bar, more
 
 target, shots = Path(sys.argv[1]), Path(sys.argv[2])
 backup = sys.argv[3] if len(sys.argv) > 3 else None
@@ -161,14 +163,14 @@ def run_page(page):
     plan0, undo0 = page.evaluate("__fd.plan()"), page.evaluate("__fd.undo()")
     today = page.evaluate("+LRFApp.state.date")
 
-    # ── the header's control: round, of the design's size, with its hint; it opens Find ──
-    btn = page.evaluate("""(() => { const b = document.querySelector('[data-hook="find-open"]'); if (!b) return null; const s = getComputedStyle(b), r = b.getBoundingClientRect();
-      return { w: Math.round(r.width), h: Math.round(r.height), round: parseFloat(s.borderTopLeftRadius) >= r.height / 2, title: b.title, label: b.getAttribute('aria-label'), lens: !!b.querySelector('svg'), header: !!b.closest('header') }; })()""")
+    # ── the header's control: a key of the bar's height, with its hint; it opens Find ──
+    btn = page.evaluate("""(() => { const b = document.querySelector('[data-hook="find-open"]'); if (!b) return null; const r = b.getBoundingClientRect();
+      return { h: Math.round(r.height), title: b.title, label: b.getAttribute('aria-label'), lens: !!b.querySelector('svg'), header: !!b.closest('header') }; })()""")
     page.click(hook("find-open"))
     page.wait_for_timeout(200)
     opened = page.evaluate("({ open: __fd.open(), focus: document.activeElement && document.activeElement.dataset.hook })")
-    check("a round button of 32 in the header, a magnifier with the hint “Find  Ctrl K”, opens Find with the keyboard in its box",
-          bool(btn) and btn["w"] == 32 and btn["h"] == 32 and btn["round"] and btn["title"] == "Find  Ctrl K" and btn["label"] == "Find" and btn["lens"] and btn["header"] and opened["open"] and opened["focus"] == "find-box", [btn, opened])
+    check("the key in the header, a magnifier with the hint “Find  Ctrl K”, opens Find with the keyboard in its box",
+          bool(btn) and btn["h"] == 40 and btn["title"] == "Find  Ctrl K" and btn["label"] == "Find" and btn["lens"] and btn["header"] and opened["open"] and opened["focus"] == "find-box", [btn, opened])
     page.keyboard.press("Escape")
     page.wait_for_timeout(150)
 
@@ -190,11 +192,11 @@ def run_page(page):
     check("the box says what can be found: a bed, a crop, a variety, a planting, a month, a garden, a supplier",
           all(w in look["place"].lower() for w in ("bed", "crop", "variety", "planting", "month", "garden", "supplier")), look["place"])
 
-    # ── with nothing typed: the views, as the header names them (Water while its tab shows), and Openings ──
+    # ── with nothing typed: the pages, as the bar names them (Water while it is switched on), and Openings ──
     tabs = page.evaluate("[...document.querySelectorAll('[data-hook=\"view-tab\"]')].filter(b => !b.hidden).map(b => b.textContent.trim())")
     empty = page.evaluate("({ groups: __fd.groups(), rows: __fd.rows() })")
     page.screenshot(path=str(shots / "find-empty.png"))
-    check("with nothing typed it lists the views the header shows, and Openings, under Views; nothing under Recent yet",
+    check("with nothing typed it lists the pages the header has, in its order, and Openings, under Views; nothing under Recent yet",
           [g["kind"] for g in empty["groups"]] == ["view"] and [r["name"] for r in empty["rows"]] == tabs + ["Openings"] and all(r["word"] == "View" for r in empty["rows"]), [tabs, empty])
     # the keys inside: End and Home with nothing typed, ↑ from the first row to the last, Tab keeps the keyboard in the box
     page.keyboard.press("End")
@@ -210,16 +212,16 @@ def run_page(page):
           end == n_rows - 1 and home == 0 and wrap == n_rows - 1 and tabbed == "find-box", [end, home, wrap, tabbed, n_rows])
     # the "Esc" in the head closes Find as Esc does; a press outside the card closes it too, and the focus goes back each time
     page.keyboard.press("Escape")
-    page.evaluate("__fd.tab('assume').focus()")
+    page.evaluate("document.querySelector('[data-word-btn=crops]').focus()")
     page.keyboard.press("Control+k"); page.wait_for_timeout(150)
     page.click(hook("find-close")); page.wait_for_timeout(150)
-    by_cap = page.evaluate("({ open: __fd.open(), focus: document.activeElement && document.activeElement.dataset.viewBtn })")
+    by_cap = page.evaluate("({ open: __fd.open(), focus: document.activeElement && document.activeElement.dataset.wordBtn })")
     page.keyboard.press("Control+k"); page.wait_for_timeout(150)
     edge = page.evaluate("(r => ({ x: r.left, b: r.bottom }))(document.querySelector('[data-hook=\"find\"]').getBoundingClientRect())")
     page.mouse.click(max(4, edge["x"] - 40), edge["b"] + 60); page.wait_for_timeout(150)
-    by_press = page.evaluate("({ open: __fd.open(), focus: document.activeElement && document.activeElement.dataset.viewBtn })")
+    by_press = page.evaluate("({ open: __fd.open(), focus: document.activeElement && document.activeElement.dataset.wordBtn })")
     check("the “Esc” in the head closes Find, and so does a press outside the card; each gives the focus back",
-          not by_cap["open"] and by_cap["focus"] == "assume" and not by_press["open"] and by_press["focus"] == "assume", [by_cap, by_press])
+          not by_cap["open"] and by_cap["focus"] == "crops" and not by_press["open"] and by_press["focus"] == "crops", [by_cap, by_press])
     # Water
     water = page.evaluate("!__fd.tab('water').hidden")
     with_water = [r["name"] for r in find(page, "")] if water else []
@@ -251,7 +253,7 @@ def run_page(page):
     subject["plantings"].sort(key=lambda p: from_today(shown, today)(p["id"]))
     n = fold(subject["name"])
     prefix = next((subject["name"][:i] for i in range(1, len(n) + 1) if not any(fold(o).startswith(n[:i]) for o in subject["others"])), subject["name"])
-    page.evaluate("__fd.tab('timeline').focus()")
+    page.evaluate("document.querySelector('[data-word-btn=plan]').focus()")
     page.keyboard.press("Control+k")
     page.wait_for_timeout(150)
     opening_ms = page.evaluate("LRFFind.timing().open")
@@ -331,7 +333,7 @@ def run_page(page):
     check("the day moves only when the Map does not show the planting on the day in hand", moved["ground"] and bool(middle) and middle != moved["day"] and kept_day == middle, [moved, middle, kept_day])
 
     # Ctrl+K again: an empty box, the planting just opened first under Recent; Esc gives the focus back
-    page.evaluate("__fd.tab('seeds').focus()")
+    page.evaluate("document.querySelector('[data-word-btn=crops]').focus()")
     page.keyboard.press("Control+k")
     page.wait_for_timeout(200)
     again = page.evaluate("({ box: document.querySelector('[data-hook=\"find-box\"]').value, groups: __fd.groups(), rows: __fd.rows() })")
@@ -339,10 +341,10 @@ def run_page(page):
           again["box"] == "" and [g["kind"] for g in again["groups"]][:2] == ["recent", "view"] and again["groups"][0]["label"] == "Recent" and again["rows"][0]["id"] == second and again["rows"][0]["on"], again["groups"])
     page.keyboard.press("Escape")
     page.wait_for_timeout(150)
-    back = page.evaluate("({ open: __fd.open(), focus: document.activeElement && document.activeElement.dataset.viewBtn, sel: LRFApp.state.sel })")
+    back = page.evaluate("({ open: __fd.open(), focus: document.activeElement && document.activeElement.dataset.wordBtn, sel: LRFApp.state.sel })")
     kept_lists = page.evaluate("id => [localStorage, sessionStorage].some(st => Object.keys(st).some(k => /find|recent/i.test(k) || ((st.getItem(k) || '').includes('planting ' + id))))", second)
     check("nothing of the picks is put in the browser's storage", not kept_lists)
-    check("Esc closes Find and gives the focus back to where it was, and the pick stays", not back["open"] and back["focus"] == "seeds" and (back["sel"] or {}).get("id") == second, back)
+    check("Esc closes Find and gives the focus back to where it was, and the pick stays", not back["open"] and back["focus"] == "crops" and (back["sel"] or {}).get("id") == second, back)
 
     # one Esc closes Find and nothing under it: a card's calendar open under Find stays open
     page.evaluate("LRFApp.setView('map')"); page.wait_for_timeout(300)
@@ -390,7 +392,7 @@ def run_page(page):
     check("⌘K opens Find; so does “/” where no box has the focus; in a box “/” is typed; on Seeds “/” stays the page's own search",
           meta and slash and not in_box["open"] and in_box["value"] == "/" and not seeds_slash["open"] and seeds_slash["focus"] == "sdSearch", [meta, slash, in_box, seeds_slash])
     page.evaluate("LRFApp.setView('map'); document.activeElement.blur()")
-    page.click("#buildChip"); page.wait_for_timeout(300)
+    page.evaluate("LRFChanges.open()"); page.wait_for_timeout(300)
     sheet = page.evaluate("!!document.querySelector('dialog[open]')")
     page.keyboard.press("Control+k"); page.wait_for_timeout(150)
     over = page.evaluate("__fd.open()")
@@ -733,34 +735,27 @@ def run_header(context):
     def fits(width):
         page.set_viewport_size({"width": width, "height": 840})
         page.evaluate("async () => { await Promise.all([...document.fonts].map(f => f.load().catch(() => null))); await document.fonts.ready; await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); }")
-        return page.evaluate("""() => { const nav = document.querySelector('.views'), box = nav.getBoundingClientRect(), chip = document.getElementById('buildChip').getBoundingClientRect(), f = document.querySelector('[data-hook="find-open"]').getBoundingClientRect();
-          const tabs = [...document.querySelectorAll('[data-hook="view-tab"]')].filter(b => !b.hidden), last = tabs.at(-1).getBoundingClientRect();
-          return tabs.length === 10 && nav.scrollWidth <= nav.clientWidth && last.right <= box.right + 1 && chip.right <= box.left && f.width === 32 && f.left >= box.right && f.right <= innerWidth && f.top >= 0; }""")
+        f = page.evaluate("(r => [Math.round(r.width), Math.round(r.height), r.right <= innerWidth && r.top >= 0])(document.querySelector('[data-hook=\"find-open\"]').getBoundingClientRect())")
+        b = bar(page)
+        return {**b, "find": f, "fits": b["whole"] and f[0] >= 32 and f[1] >= 32 and f[2]}
+    page.evaluate("LRFApp.setView('timeline')")   # the word with the most beside it
     widths = {w: fits(w) for w in (1281, 1340, 1341, 1401, 1681, 1761, 1920)}
     page.set_viewport_size({"width": 1281, "height": 840})
     page.wait_for_timeout(200)
-    page.screenshot(path=str(shots / "find-header-1281-water.png"), clip={"x": 0, "y": 0, "width": 1281, "height": 64})
-    own = page.evaluate("""() => { const tab = document.querySelector('[data-hook="view-tab"]'), name = document.querySelector('.brand-name');
-        return { faces: [...document.fonts].map(f => f.family.replace(/"/g, '') + ' ' + f.status).sort(), tab: document.fonts.check(getComputedStyle(tab).font) && /^"?Instrument Sans/.test(getComputedStyle(tab).fontFamily),
+    page.screenshot(path=str(shots / "find-header-1281-water.png"), clip={"x": 0, "y": 0, "width": 1281, "height": 76})
+    own = page.evaluate("""() => { const key = document.querySelector('[data-hook="word"]'), name = document.querySelector('.np-farm-name');
+        return { faces: [...document.fonts].map(f => f.family.replace(/"/g, '') + ' ' + f.status).sort(), tab: document.fonts.check(getComputedStyle(key).font) && /^"?Instrument Sans/.test(getComputedStyle(key).fontFamily),
                  brand: /^"?Instrument Sans/.test(getComputedStyle(name).fontFamily) }; }""")
     check("the header is measured in the planner's own typeface", own["tab"] and own["brand"] and "Instrument Sans loaded" in own["faces"], own)
-    check("with Water on and the find button in, the row of ten views fits at 1281, 1340, 1341, 1401, 1681, 1761 and 1920: its last tab in sight, the build's number not covered, the button whole beside it",
-          all(widths.values()), widths)
-    # Water turned off (on by default on a plan that holds no switch, #342): nine views, their names at the size the header gives them without the button
+    check("with Water on and the find button in, the six words and the open one's pages fit at 1281, 1340, 1341, 1401, 1681, 1761 and 1920, the button whole beside them",
+          all(w["fits"] and w["pages"] == 10 for w in widths.values()), widths)
+    # Water turned off (on by default on a plan that holds no switch, #342): nine pages
     page.evaluate("LRFApp.setFeature('water', false)")   # the farm's switch (#342)
     page.wait_for_function("/^Saved/.test(document.getElementById('saveState').textContent.trim())", timeout=20000)
-
-    def room(width):
-        page.set_viewport_size({"width": width, "height": 840})
-        page.evaluate("async () => { await Promise.all([...document.fonts].map(f => f.load().catch(() => null))); await document.fonts.ready; await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); }")
-        return page.evaluate("""() => { const nav = document.querySelector('.views'), box = nav.getBoundingClientRect(), chip = document.getElementById('buildChip').getBoundingClientRect(), fb = document.querySelector('[data-hook="find-open"]'), f = fb.getBoundingClientRect();
-          const tabs = [...document.querySelectorAll('[data-hook="view-tab"]')].filter(b => !b.hidden), last = tabs.at(-1).getBoundingClientRect(), acts = [...fb.parentElement.children].filter(x => x.getBoundingClientRect().width > 0).map(x => x.getBoundingClientRect());
-          return { tabs: tabs.length, fits: nav.scrollWidth <= nav.clientWidth && last.right <= box.right + 1 && chip.right <= box.left && f.width === 32 && f.left >= box.right && f.right <= innerWidth,
-                   size: getComputedStyle(tabs[0]).fontSize, gap: acts.length > 1 ? Math.round(acts[1].left - acts[0].right) : -1 }; }""")
-    off = {w: room(w) for w in (1281, 1300, 1340, 1341)}
-    check("with Water off and the find button in, the row of nine views fits at 1281, 1300, 1340 and 1341 with its names at 13 and the header's buttons 8 apart, as without the button: the button costs the header nothing but its own room",
-          all(o["tabs"] == 9 and o["fits"] and o["size"] == "13px" and o["gap"] == 8 for o in off.values()), off)
-    # #431 keyboard: Save menu Escape restores focus to #dataBtn; modal Escape restores focus to #buildChip; Escape over Find keeps page ? hint open until Find closes first
+    off = {w: fits(w) for w in (1281, 1300, 1340, 1341)}
+    check("with Water off the bar fits as well", all(o["pages"] == 9 and o["fits"] and o["sizes"] == ["15px"] for o in off.values()), off)
+    page.evaluate("LRFApp.setView('map')")
+    # #431 keyboard: Save menu Escape restores focus to #dataBtn; modal Escape restores focus to the Save menu's button, which its opener is in; Escape over Find keeps page ? hint open until Find closes first
     page.locator("#dataBtn").click()
     page.wait_for_timeout(150)
     page.evaluate("document.getElementById('saveNowBtn').focus()")
@@ -768,13 +763,14 @@ def run_header(context):
     page.wait_for_timeout(150)
     menu_esc = page.evaluate("({ closed: document.getElementById('dataMenu').hidden, focus: document.activeElement && document.activeElement.id })")
     check("Escape closes the Save menu and returns focus to its button (#431)", menu_esc["closed"] and menu_esc["focus"] == "dataBtn", menu_esc)
+    page.locator("#dataBtn").click()
     page.locator("#buildChip").click()
     page.wait_for_timeout(200)
     dlg_open = page.evaluate("!!document.querySelector('dialog[open]')")
     page.keyboard.press("Escape")
     page.wait_for_timeout(200)
     dlg_esc = page.evaluate("({ closed: !document.querySelector('dialog[open]'), focus: document.activeElement && document.activeElement.id })")
-    check("Escape closes a modal dialog and returns focus to its opener button (#431)", dlg_open and dlg_esc["closed"] and dlg_esc["focus"] == "buildChip", [dlg_open, dlg_esc])
+    check("Escape closes a modal dialog and returns focus to the button its opener stands behind (#431)", dlg_open and dlg_esc["closed"] and dlg_esc["focus"] == "dataBtn", [dlg_open, dlg_esc])
     help_btn = page.locator("#mapView .map-tools .help-btn").first
     help_ok = help_btn.count() > 0
     both_open = {"find": False, "hint": False}
@@ -809,14 +805,23 @@ def run_header(context):
     check("Escape closes Find or Changes without dismissing the page ? hint behind it, and a second Escape closes the hint (#431)",
           help_ok and both_open["find"] and both_open["hint"] and not after_first["find"] and after_first["hint"] and not after_second and chg_open["chg"] and chg_open["hint"] and not chg_first["chg"] and chg_first["hint"] and not chg_second,
           [help_ok, both_open, after_first, after_second, chg_open, chg_first, chg_second])
-    # a phone: no button, and no Find
+    # a phone: Find is under More (#1302). A bed opens in the full planner, where the Map is, and "Phone" there comes back
     page.set_viewport_size({"width": 390, "height": 800})
     page.wait_for_timeout(400)
-    phone = page.evaluate("({ phone: document.body.classList.contains('phone'), shown: (b => !!b && b.getBoundingClientRect().width > 0)(document.querySelector('[data-hook=\"find-open\"]')) })")
-    page.keyboard.press("Control+k")
+    more(page, "more-find")
     page.wait_for_timeout(150)
-    check("on the phone's layout there is no find button and Ctrl+K opens nothing",
-          phone["phone"] and not phone["shown"] and not page.evaluate("(d => !!d && d.open)(document.querySelector('[data-hook=\"find\"]'))"), phone)
+    fits = page.evaluate("(r => ({ left: r.left, right: innerWidth - r.right, top: r.top }))(document.querySelector('[data-hook=\"find\"]').getBoundingClientRect())")
+    bed = page.evaluate("(e => { const b = LRFApp.state.plan.beds.find(x => e.isSoilBed(x) && e.plantingsIn(x.id).length); return { id: b.id, q: e.gardenOf(b).name + ' ' + b.bed }; })(LRFApp.state.engine)")
+    page.keyboard.type(bed["q"])
+    page.wait_for_timeout(200)
+    page.click(f'[data-hook="find-row"][data-kind="bed"][data-id="{bed["id"]}"]')
+    page.wait_for_timeout(400)
+    there = page.evaluate("({ phone: document.body.classList.contains('phone'), view: LRFApp.state.view, sel: (LRFApp.state.sel || {}).id })")
+    page.click("#phoneBack")
+    page.wait_for_timeout(300)
+    back = page.evaluate("({ phone: document.body.classList.contains('phone'), view: LRFApp.state.view, more: !document.getElementById('morePage').hidden })")
+    check("on a phone Find opens from More inside the screen, a bed opens on the Map in the full planner, and Phone comes back to Today",
+          min(fits.values()) >= 0 and there == {"phone": False, "view": "map", "sel": bed["id"]} and back == {"phone": True, "view": "sow", "more": False}, [fits, bed, there, back])
     page.close()
 
 
@@ -1009,7 +1014,7 @@ def run_touch_actions(context):
     page = context.new_page()
     load(page)
     page.evaluate("(() => { window.__fdPrintCount = 0; window.print = () => { window.__fdPrintCount++; }; })()")
-    page.evaluate("__fd.tab('timeline').focus()")
+    page.evaluate("document.querySelector('[data-word-btn=plan]').focus()")
     page.locator(hook("find-open")).tap()
     page.wait_for_timeout(150)
     opened = page.evaluate("__fd.open()")

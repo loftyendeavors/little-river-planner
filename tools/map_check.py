@@ -633,20 +633,21 @@ def run(page, width):
     js("LRFApp.setView('timeline')"); page.wait_for_timeout(120)
     check(tag + 'going to another view ends the editing', not js('LRFMapEdit.on()') and js("!document.body.dataset.layout"))
     js("LRFApp.setView('map')"); page.wait_for_timeout(120)
-    # The header's two counts open a list in a side panel, and in the mode those panels are the layout's own. A press on either leaves the
+    # Loose ends in the header opens two lists in a side panel, and in the mode those panels are the layout's own. A press on either leaves the
     # layout first, so the list is there to see. Pressed from the page's own script, so it is tried whether or not this plan has anything to count.
     shown = "(sel => { const e = document.querySelector(sel); return !!e && getComputedStyle(e).display !== 'none' && e.getClientRects().length > 0; })"
-    for count, panel, what in (('settleBadge', '#inspectorBody', 'to settle'), ('waitBadge', '.library > :not(#layoutSide)', 'to place')):
+    js("(() => { const p = LRFApp.state.plan.plantings.find(x => x.bedId); if (p) LRFApp.sendToWait(p.id); })()"); page.wait_for_timeout(400)   # one planting waits for a bed, put back below
+    for row, panel, what in (('ground', '#inspectorBody', 'to settle'), ('wait', '.library > :not(#layoutSide)', 'to place')):
         js("LRFMapEdit.open({})"); page.wait_for_timeout(150)
-        during = js("({ on: LRFMapEdit.on(), there: !!document.getElementById('%s'), panel: %s(%s) })" % (count, shown, json.dumps(panel)))
-        js("(() => { const e = document.getElementById('%s'); if (e) e.click(); })()" % count); page.wait_for_timeout(250)
-        # the count to settle is a row of Loose ends since the frame: the button opens the list, and the row opens the panel's own
-        if count == 'settleBadge': js("(() => { const r = document.querySelector('#looseList [data-loose=\"ground\"]'); if (r) r.click(); })()"); page.wait_for_timeout(250)
+        during = js("({ on: LRFMapEdit.on(), there: !!document.getElementById('settleBadge'), panel: %s(%s) })" % (shown, json.dumps(panel)))
+        js("(() => { const e = document.getElementById('settleBadge'); if (e) e.click(); })()"); page.wait_for_timeout(250)
+        # the button opens the list, and the row opens the panel's own
+        js("(() => { const r = document.querySelector('#looseList [data-loose=\"%s\"]'); if (r) r.click(); })()" % row); page.wait_for_timeout(250)
         after = js("({ on: LRFMapEdit.on(), layout: !!document.body.dataset.layout, panel: %s(%s), view: LRFApp.state.view, list: (() => { const e = document.getElementById('toSettle'); return !!e && e.getClientRects().length > 0; })(), n: window.LRFPanels && LRFPanels.settleCount ? LRFPanels.settleCount() : null })" % (shown, json.dumps(panel)))
         ok = during['on'] and during['there'] and not during['panel'] and not after['on'] and not after['layout'] and after['panel'] and after['view'] == 'map'
-        if count == 'settleBadge': ok = ok and (after['list'] or not after['n'])
-        check(tag + 'while the layout is edited, a press on the header’s count %s leaves the layout, and the list it opens is there to see' % what, ok, {'during': during, 'after': after})
-    js("LRFApp.select(null)"); page.wait_for_timeout(100)
+        if row == 'ground': ok = ok and (after['list'] or not after['n'])
+        check(tag + 'while the layout is edited, a press on the row of Loose ends %s leaves the layout, and the list it opens is there to see' % what, ok, {'during': during, 'after': after})
+    js("LRFApp.undo(); LRFApp.select(null)"); page.wait_for_timeout(100)
     check(tag + 'no error on the page', not errors, errors[:3])
     return errors
 

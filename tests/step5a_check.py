@@ -6,6 +6,8 @@ usage: python3 -I step5a_check.py <app-dir-or-built-site> <shots-dir> [backup.zi
 import functools, http.server, json, os, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import go, save_menu, full_planner
 SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 backup = sys.argv[3] if len(sys.argv) > 3 else None
@@ -382,7 +384,7 @@ with sync_playwright() as pw:
             check("the panel: the plan is exactly as found, after the day typed early", js("return JSON.stringify(S.plan);") == ea["plan"])
 
     # ── the view ──
-    page.click('[data-view-btn="sow"]'); wait(700)
+    go(page, 'sow'); wait(700)
     folded = js("""const all = V.tasks(), today = A.today(), open = t => t.state === 'open' || t.state === 'part', late = half => all.filter(t => t.half === half && open(t) && t.due < today);
       return [...document.querySelectorAll('.view-sow .tk-list')].map(l => { const line = l.querySelector('[data-hook="tasks-late"]'), rows = [...l.querySelectorAll('.tk-row')];
         return { half: l.dataset.half, late: late(l.dataset.half).length, oldest: (late(l.dataset.half)[0] || {}).due, said: line ? line.textContent : '', shut: line ? line.getAttribute('aria-expanded') : null, shown: l.querySelectorAll('.tk-put.late').length,
@@ -637,7 +639,7 @@ with sync_playwright() as pw:
     page.reload(); page.wait_for_function("window.LRFApp && LRFApp.state.ready"); wait(900)
     kept2 = js(f"const p = S.engine.planting({json.dumps(one['id'])}); return {{ done: p.done && p.done.harden, date: p.date, pushed: !!W.pushed(p, 'harden'), late: W.steps(S.engine, p).find(s => s.kind === 'harden').late }};")
     check("a recorded job, its push and how late it was are in the saved plan", kept2["done"] == first["today"] and kept2["date"] == plus(one["date"], one["late"]) and kept2["pushed"] and kept2["late"] == one["late"], kept2)
-    page.click('[data-view-btn="sow"]'); wait(600)
+    go(page, 'sow'); wait(600)
 
     # ── the printed sheet ──
     sheet = js("""const s = V.sheet(), f = V.figures().list.filter(l => l.week === now), j = V.jobs().filter(l => l.week === now && !l.passed);
@@ -652,7 +654,7 @@ with sync_playwright() as pw:
     page.click("#wkPrint"); wait(200)
     pr = js("return { printed: window.__printed, cls: document.body.classList.contains('printing'), sheet: !!document.querySelector('#printSheet .wkp') };")
     page.emulate_media(media="print"); wait(150)
-    shown = js("return { sheet: getComputedStyle($('printSheet')).display, top: getComputedStyle(document.querySelector('header.top')).display, work: getComputedStyle(document.querySelector('main.work')).display, space: getComputedStyle(document.querySelector('#printSheet .wkp')).whiteSpace };")
+    shown = js("return { sheet: getComputedStyle($('printSheet')).display, top: getComputedStyle(document.querySelector('header.np-bar')).display, work: getComputedStyle(document.querySelector('main.work')).display, space: getComputedStyle(document.querySelector('#printSheet .wkp')).whiteSpace };")
     page.screenshot(path=str(shots / "week-print.png"), full_page=True)
     page.emulate_media(media="screen"); wait(1700)
     check("Print the week sends that sheet, and only that sheet, to the printer", pr["printed"] == 1 and pr["cls"] and pr["sheet"] and shown["sheet"] == "block" and shown["top"] == "none" and shown["work"] == "none" and shown["space"] == "normal", [pr, shown])
@@ -665,17 +667,17 @@ with sync_playwright() as pw:
     wait = lambda ms=350: page.wait_for_timeout(ms)
     ph = js("""const vis = e => !!e && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width > 0, today = A.today(), open = t => t.state === 'open' || t.state === 'part';
       const rows = [...document.querySelectorAll('.view-sow .tk-row')].filter(vis), ticks = rows.map(r => r.querySelector('.tk-tick').getBoundingClientRect()), tabs = [...document.querySelectorAll('#tkTabs button')];
-      return { phone: document.body.classList.contains('phone'), view: S.view, nav: vis(document.querySelector('nav.views')), lib: vis(document.querySelector('.library')), insp: vis(document.querySelector('.inspector')), season: vis(document.querySelector('.season')),
+      return { phone: document.body.classList.contains('phone'), view: S.view, nav: vis(document.querySelector('nav.np-words')), lib: vis(document.querySelector('.library')), insp: vis(document.querySelector('.inspector')), season: vis(document.querySelector('.season')),
         week: vis(document.querySelector('.view-sow')), sideways: document.documentElement.scrollWidth > innerWidth + 1 || document.querySelector('.view-sow').scrollWidth > document.querySelector('.view-sow').clientWidth + 1, title: $('wkTitle').textContent,
         rows: rows.length, halves: [...new Set(rows.map(r => r.closest('.tk-list').dataset.half))], lists: [...document.querySelectorAll('.tk-list')].filter(vis).length, tabs: tabs.map(b => [b.dataset.half, b.getAttribute('aria-selected'), b.textContent]),
         left: ['nursery', 'field'].map(h => V.tasks().filter(t => t.half === h && open(t) && t.due === today).length), wideRows: rows.filter(r => r.getBoundingClientRect().right > innerWidth + 1 || [...r.querySelectorAll('.tk-sub, .tk-title, .tk-put, .tk-flag')].some(c => c.getBoundingClientRect().right > innerWidth + 1)).length,
-        box: Math.min(...ticks.map(b => Math.min(b.width, b.height))), save: vis($('saveState')), backup: vis($('dataBtn')), full: vis($('wkFull')), undo: vis($('undoBtn')), print: !!$('wkPrint'), bench: !!document.querySelector('.view-sow .bn'), line: !!document.querySelector('.view-sow #bnLine'),
-        top: document.querySelector('header.top').getBoundingClientRect().height, step: Math.min(...[...document.querySelectorAll('.tk-step button')].map(b => Math.min(b.getBoundingClientRect().width, b.getBoundingClientRect().height))), day: Math.min(...[...document.querySelectorAll('.tk-day')].map(b => b.getBoundingClientRect().height)),
+        box: Math.min(...ticks.map(b => Math.min(b.width, b.height))), save: vis($('saveState')), backup: vis($('dataBtn')), places: [...document.querySelectorAll('#phoneBar button')].filter(vis).map(b => b.textContent), undo: vis($('undoBtn')), print: !!$('wkPrint'), bench: !!document.querySelector('.view-sow .bn'), line: !!document.querySelector('.view-sow #bnLine'),
+        top: document.querySelector('header.np-bar').getBoundingClientRect().height, step: Math.min(...[...document.querySelectorAll('.tk-step button')].map(b => Math.min(b.getBoundingClientRect().width, b.getBoundingClientRect().height))), day: Math.min(...[...document.querySelectorAll('.tk-day')].map(b => b.getBoundingClientRect().height)),
         head: document.querySelector('.tk-wk-head').scrollWidth <= document.querySelector('.tk-wk-head').clientWidth + 1 };""")
     check("on a phone the planner opens on today's tasks, and they are all there is: no map, no library, no other views", ph["phone"] and ph["view"] == "sow" and ph["week"] and ph["title"] == "Today" and not ph["nav"] and not ph["lib"] and not ph["insp"] and not ph["season"], ph)
     check("one list at a time, Nursery first, each row a block that fits the screen, with nothing running off sideways", ph["rows"] > 0 and ph["lists"] == 1 and ph["halves"] == ["nursery"] and ph["wideRows"] == 0 and not ph["sideways"] and ph["head"], ph)
     check("the ticks, the days and the week buttons are big enough for a thumb", ph["box"] >= 40 and ph["step"] >= 40 and ph["day"] >= 44, ph)
-    check("the header keeps what matters in one line: undo, whether it is saved, Backup (where Cloud sync is), and the way to the full planner", ph["save"] and ph["backup"] and ph["full"] and ph["undo"] and ph["top"] <= 60, ph)
+    check("the head is one line with the farm's name and Undo, the bar at the foot has the way to everything else, and while all is saved nothing is said of it", not ph["save"] and ph["backup"] and ph["places"][0] == "Today" and ph["places"][-1] == "More" and ph["undo"] and ph["top"] <= 60, ph)
     check("two tabs say what is left in each list, and there is no bench line or print button to scroll past", [t[:2] for t in ph["tabs"]] == [["nursery", "true"], ["field", "false"]] and ph["tabs"][0][2] == f"Nursery{ph['left'][0]} left" and ph["tabs"][1][2] == f"Field{ph['left'][1]} left" and not ph["bench"] and not ph["line"] and not ph["print"], ph)
     page.screenshot(path=str(shots / "phone-week.png"))
     pk = js("const l = V.jobs().find(l => l.week === now && l.state === 'open' && l.section === 'harden' && l.date < A.today()); return { key: l.key, ids: l.members.map(m => m.p.id), dates: l.members.map(m => m.p.date), late: E.dayDiff(E.s2d(A.today()), E.s2d(l.date)) };")
@@ -698,13 +700,13 @@ with sync_playwright() as pw:
     nx = js("return { week: V.where().week, day: V.where().day, title: $('wkTitle').textContent, today: !!$('wkToday'), tab: tb => 0 };".replace("tab: tb => 0", "planner: E.d2s(S.date)"))
     check("the other list is one tap away, and so is the next week, whole; “Today” comes back", tb["halves"] == ["field"] and tb["sel"] == "field" and nx["week"].endswith("-05-10") and nx["day"] is None and nx["title"] == "Next week" and nx["today"], [tb, nx])
     page.click("#wkToday"); wait(400)
-    page.click("#dataBtn"); wait(300)
+    save_menu(page); wait(300)
     mn = js("const m = $('dataMenu'), r = m.getBoundingClientRect(), s = $('syncBtn').getBoundingClientRect(); return { open: !m.hidden, in: r.left >= 0 && r.right <= innerWidth + 1, sync: s.width > 0 && s.bottom <= innerHeight };")
     check("Backup opens within the screen, with Cloud sync in reach", mn["open"] and mn["in"] and mn["sync"], mn)
     page.screenshot(path=str(shots / "phone-menu.png"))
     page.keyboard.press("Escape"); wait(200)
-    page.click("#wkFull"); wait(600)
-    fl = js("return { phone: document.body.classList.contains('phone'), nav: getComputedStyle(document.querySelector('nav.views')).display };")
+    full_planner(page); wait(600)
+    fl = js("return { phone: document.body.classList.contains('phone'), nav: getComputedStyle(document.querySelector('nav.np-words')).display };")
     check("“Full planner” leaves the phone page for the visit", not fl["phone"] and fl["nav"] != "none", fl)
     ctx.close()
     # a wide window made narrow, and wide again
@@ -712,7 +714,7 @@ with sync_playwright() as pw:
     page.set_viewport_size({"width": 600, "height": 800}); page.wait_for_timeout(500)
     a = page.evaluate("({ phone: document.body.classList.contains('phone'), view: LRFApp.state.view })")
     page.set_viewport_size({"width": 1280, "height": 800}); page.wait_for_timeout(500)
-    b = page.evaluate("({ phone: document.body.classList.contains('phone'), nav: getComputedStyle(document.querySelector('nav.views')).display })")
+    b = page.evaluate("({ phone: document.body.classList.contains('phone'), nav: getComputedStyle(document.querySelector('nav.np-words')).display })")
     check("a window made narrow becomes the week; made wide again, it is the planner", a["phone"] and a["view"] == "sow" and not b["phone"] and b["nav"] != "none", [a, b])
     ctx.close()
 

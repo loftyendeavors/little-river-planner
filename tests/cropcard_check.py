@@ -13,6 +13,8 @@ usage: python3 -I cropcard_check.py <app-dir-or-built-site> <shots-dir> [backup.
 import functools, http.server, json, os, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import full_planner
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 backup = sys.argv[3] if len(sys.argv) > 3 else None
 WIDTH = int(os.environ.get("WIDTH", "1707")); STOP = os.environ.get("STOP_AT_FAIL") == "1"
@@ -234,6 +236,22 @@ def run(pw):
         now = js(said, ended)
         check("the day chosen for its last picking is its last picking, and ten days fewer give less, not the whole season's", now[0] == ended["pick"] and now[1] == 15 and now[2] < was[2], [ended, was, now])
         js("while (S.undo.length > arg) A.undo()", undos)
+        # the side panel's Harvest days box uses the same rule, keeps its typed days, and emptied goes back to Crop data's days
+        js("LRFCard.turn(false); A.select({ type: 'planting', id: arg.id })", ended)
+        page.wait_for_timeout(300)
+        page.locator("#fHw").fill("15")
+        page.locator("#fHw").press("Tab")
+        page.wait_for_timeout(350)
+        pnow = js("const p = one(arg.id), r = eng.calc(p); return [E.d2s(r.last), r.harvestDays, Math.round(eng.yieldOf(p, r).units * 10) / 10, (document.getElementById('fHw') || {}).value];", ended)
+        page.locator("#fHw").fill("")
+        page.locator("#fHw").press("Tab")
+        page.wait_for_timeout(350)
+        pback = js("const p = one(arg.id), r = eng.calc(p); return [p.hw == null, p.harvestEnd == null, Math.round(eng.yieldOf(p, r).units * 10) / 10, (document.getElementById('fHw') || {}).value];", ended)
+        js("LRFCard.turn(true); while (S.undo.length > arg) A.undo()", undos)
+        page.wait_for_timeout(250)
+        check("the side panel's Harvest days box gives the same proportional pounds on 15 days and emptied goes back to Crop data's days",
+              pnow[0] == ended["pick"] and pnow[1] == 15 and pnow[2] == now[2] and pnow[3] == "15" and pback[0] and pback[1] and pback[2] == round(ended["whole"], 1) and pback[3] == "",
+              [ended, now, pnow, pback])
 
     # ── controls the card before it had ──
     pick("planting", ident)
@@ -527,7 +545,8 @@ def run(pw):
     phone.goto(url)
     phone.wait_for_function("window.LRFApp && LRFApp.state.engine", timeout=60000)
     phone.wait_for_timeout(1200)
-    phone.evaluate("() => { const f = document.getElementById('wkFull'); if (f && f.getClientRects().length) f.click(); LRFApp.setView('map'); }")
+    full_planner(phone)
+    phone.evaluate("LRFApp.setView('map')")
     phone.wait_for_timeout(400)
     seen = phone.evaluate("""() => {
       const A = LRFApp, e = A.state.engine, side = [], cut = [], short = {};

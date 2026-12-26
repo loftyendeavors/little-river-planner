@@ -118,7 +118,7 @@ NODE = [
  ("Mark all done after a tick packs the rest onto other rows (#1048)", "js/engine.js", "lines.size > 1 && !set.facts.some(f => f.day === day);", "lines.size > 1;"),
  ("the later of two phones' sowings keeps rows both recorded (#1048, #678)", "js/engine.js", "text(x.at || '~', y.at || '~')", "text(y.at || '~', x.at || '~')"),
  ("what is left for a later day fills up the earlier day's trays (#1048, #678)", "js/engine.js", "if (held.has(t) ? held.get(t) !== d : t < start) return false;", ""),
- ("a crop's hardening days changed between two ticks part the sown from the open (#1048 reading)", "js/engine.js", "renamed.set(key, keyOf(b));", "continue;"),
+ ("a crop's hardening days changed between two ticks part the sown from the open (#1048 reading)", "js/engine.js", "renamed.set(key, to);", "continue;"),
  ("rows kept for a line's other half push another variety out of its place (#1048)", "js/engine.js", "(!x.keptFor || (x.day === d && x.keptFor !== line))", "(!x.keptFor || x.day === d)"),
  ("the drawn trays of a set sown on two days are numbered day by day (#1048)", "js/traymap.js", "used + set.off, set.of));", "used + set.off));"),
  ("a kept shared group counts the empty trays before its rows as bench room (#791 reading)", "js/engine.js", "const trays = Math.max(extra.set ? 0 : Math.ceil(cells / tray.cells), touched.size);", "const trays = Math.max(extra.set ? 0 : Math.ceil(cells / tray.cells), touched.size ? Math.max(...touched) + 1 : 0);"),
@@ -175,6 +175,15 @@ NODE = [
  ("surviving hardening off keeps only its own lateness after sowing is taken back (#776)", "js/week.js", "shift += x.kind === kind ? combinedFollow(stack, i).days : x.follow.days;", "shift += x.follow.days;"),
  ("a cleared sowing's old custom sowing day hijacks a re-recorded sowing (#776)", "js/week.js", "const sowOrigin = stack.filter(x => !x.cleared).map(x => x.follow).find(f => isDay(f.sowOn) && f.sowOn < f.from);", "const sowOrigin = stack.map(x => x.follow).find(f => isDay(f.sowOn) && f.sowOn < f.from);"),
  ("taking back sowing first wrongly reverts p.date while hardening off survives (#776)", "js/week.js", "if (!stack.length || stack[stack.length - 1].kind !== kind) return null;\n    return combinedFollow(stack, stack.length - 1);", "const hit = stack.findIndex(x => x.kind === kind && !x.cleared);\n    return hit < 0 ? null : combinedFollow(stack, hit);"),
+ ("#1345: create ignores the day set on the engine", "js/engine.js", ": givenToday;", ": null;"),
+ ("#1345: the engine's day overrides a caller's own today", "js/engine.js", "options && options.today !== undefined ? (isIsoDay(options.today) ? options.today : null) : givenToday", "givenToday || (isIsoDay(options.today) ? options.today : null)"),
+ ("#1345: setToday refuses to clear a day once set", "js/engine.js", "const next = isIsoDay(day) ? day : null;", "const next = isIsoDay(day) ? day : givenToday;"),
+ ("#1345: traySlotFor seals a backdated sowing against today instead of its recorded day", "js/engine.js", "const simToday = isIsoDay(options.today) && options.today > date ? options.today : date;", "const simToday = todayOpt && todayOpt > date ? todayOpt : date;"),
+ ("#1346: keptSets takes a renamed set's new name from the edited sown batch instead of the open batches", "js/engine.js", "let to = canOpen ? openTo : null;", "let to = null;"),
+ ("#1346: keptSets treats an edited sown batch's key as still open and leaves open varieties out of the kept set", "js/engine.js", "if (openNames.has(key)) continue;", "if (allNames.has(key)) continue;"),
+ ("#1346: keptSets merges two already-sown sets from separate benches into one", "js/engine.js", "const benchClash = (a, z, per) => isOut(a) !== isOut(z)", "const benchClash = (a, z, per) => false"),
+ ("#1346 reading: keptSets ignores a completed set's current name in allNames when hardening days return to an earlier value", "js/engine.js", "const live = peers.filter(k => allNames.has(k)).sort(byLatest)[0];", "const live = null;"),
+ ("#1346 reading: keptSets merges an unedited indoor set into an open outdoor set across benches", "js/engine.js", "return cropFlipped(from, to, b) && (!allNames.has(from) || s.more);", "return true;"),
 ]
 PAGE = [
  # #779: catching up never finishes work that is still to come (first, so that the check stops early on each)
@@ -197,7 +206,7 @@ PAGE = [
  ("grower manual snapshot named Plan of record is renamed on supersede (#485)", "js/appsave.js", "const mine = allKept.filter(s => s.why === options.why);", "const mine = allKept.filter(s => s.why === options.why || /^Plan of record 2027/.test(s.name || ''));"),
  ("the calendar offers a day after today for a record", "js/sowview.js", "hi: mode === 'go' ? '9999-12-31' : mode === 'delay' ? last : now };", "hi: mode === 'go' ? '9999-12-31' : last };"),
  ("passed-over lines are drawn as waiting", "js/week.js", "const open = line.members.filter(m => !m.st.done && !m.st.passed && !m.st.skipped), dated", "const open = line.members.filter(m => !m.st.done && !m.st.skipped), dated"),
- ("the phone keeps the planner's other views", "css/app.css", "body.phone .views, body.phone .library,", "body.phone .library,"),
+ ("the phone keeps the planner's other views", "css/parts.css", ".phone > .np-bar :is(.np-words, .np-farm-year,", ".phone > .np-bar :is(.np-farm-year,"),
  ("on a phone a row's words run off the screen", "css/app.css", ".tk-sub { display: block; font-size: var(--type-13); color: var(--muted); overflow-wrap: anywhere; }", ".tk-sub { display: block; font-size: 13px; color: var(--muted); white-space: nowrap; }"),
  ("the printed sheet leaves the planner on the page", "css/app.css", ".wkp { white-space: normal;", ".wkp { white-space: pre-wrap;"),
  ("the schedule records the sowing without its seed", "js/panels.js", "!st.done && !st.passed && !st.seed && !open ? h('button.btn.small.job-tick'", "!st.done && !st.passed && !open ? h('button.btn.small.job-tick'"),

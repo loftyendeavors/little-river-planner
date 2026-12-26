@@ -6,6 +6,8 @@ usage: python3 -I step5b_check.py <app-dir-or-built-site> <shots-dir> [backup.zi
 import functools, http.server, json, os, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import go
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 backup = sys.argv[3] if len(sys.argv) > 3 else None
 WIDTH = int(os.environ.get("WIDTH", "1280")); STOP = os.environ.get("STOP_AT_FAIL") == "1"
@@ -55,7 +57,7 @@ with sync_playwright() as pw:
 
     # ── the bench section as it opens: one kind of bench, nothing changed ──
     key0 = js("return A.contentKey()")
-    page.click('[data-view-btn="trays"]'); wait(700)
+    go(page, 'trays'); wait(700)
     week = js("return { charts: [...document.querySelectorAll('#bnRoom .bn-kind-day')].map(c => c.dataset.pool), reading: document.querySelector('[data-hook=\"bench-reading\"]').textContent, editor: !!$('bnEditor'), add: !!$('bnEdit') };")
     tab("setup")
     first = js("""const f = B.figures(), lines = [...document.querySelectorAll('.tr-wrap .bn .bn-pools li')].map(l => ({ pool: l.dataset.pool, state: l.dataset.state, text: l.textContent }));
@@ -181,7 +183,7 @@ with sync_playwright() as pw:
     check("undoing every step puts the benches, and the plan, back exactly as they were", back["key"] == key0 and back["shown"] == ["heated"] and back["undo"] == 0, back)
 
     # ── Tasks shows one line of the benches, and edits nothing (0.31: the section itself is in the Nursery) ──
-    page.click('[data-view-btn="sow"]'); wait(700)
+    go(page, 'sow'); wait(700)
     js("const f = B.figures(), w = f.weeks.find(x => x.pools && x.pools.heated.used > 1); LRFSowView.showWeek(w.week);"); wait(400)
     wk = js("const l = document.querySelector('.view-sow #bnLine'); return { bench: !!document.querySelector('.view-sow .bn'), button: !!document.querySelector('.view-sow #bnEdit'), editor: !!document.querySelector('.view-sow #bnEditor'), supplies: !!document.querySelector('.view-sow #bnSupplies'), line: l ? l.textContent : null, pools: l ? [...l.querySelectorAll('span[data-pool]')].map(x => x.dataset.pool) : [] };")
     named = js("const cur = T.monday(A.today()), m = LRFSowView.where().week, b = document.querySelector('.view-sow #bnLine b'); return { here: B.weekName(cur), next: B.weekName(T.add(cur, 7)), last: B.weekName(T.add(cur, -7)), far: B.weekName(T.add(cur, 21)), moved: m !== cur, head: b ? b.textContent : null, want: 'On the benches' + (m === cur ? ' ' : ', ') + B.weekName(m) };")
@@ -194,7 +196,7 @@ with sync_playwright() as pw:
     check("the line leads to the same week in the Nursery", went["view"] == "trays" and went["tab"] == "week" and went["undo"] == 0, went)
 
     # ── how a live tray is sown ──
-    page.click('[data-view-btn="trays"]'); wait(600); tab("live")
+    go(page, 'trays'); wait(600); tab("live")
     live = js("""const rows = [...document.querySelectorAll('.tr-demand tbody tr')], plan = (S.plan.liveTrayPlans || []).find(p => p.year === year), r = plan && plan.rows[1];
       return { rows: rows.length, hows: rows.map(x => (x.querySelector('.tr-how') || {}).value), row: r && r.id, crop: r && r.cropId, name: r && r.name, head: [...document.querySelectorAll('.tr-demand thead th')].map(e => e.firstChild.textContent),
         trays: T.batches(eng, E).filter(b => b.cropId === (r && r.cropId) && String(b.p.date).slice(0, 4) <= String(year)).reduce((n, b) => n + b.trays, 0), fit: document.querySelector('.tr-demand').scrollWidth <= document.querySelector('.tr-plan .tr-scroll').clientWidth + 1, stat: [...document.querySelectorAll('#trWrap .tr-stat')][2].textContent };""")
@@ -213,15 +215,15 @@ with sync_playwright() as pw:
     a, b = dict(sup0), dict(full["sup"])
     check("supplies follow: those live trays go out in 72-cell trays, where before the kind of tray was not known", b.get("tray-72", 0) > a.get("tray-72", 0) and b.get("live-unsaid", 0) < a.get("live-unsaid", 0) and (b.get("tray-72", 0) - a.get("tray-72", 0)) == (a.get("live-unsaid", 0) - b.get("live-unsaid", 0)) and a.get("open", 0) == b.get("open", 0), [a, b])
     page.screenshot(path=str(shots / "n4-live-sown.png"))
-    page.click('[data-view-btn="sow"]'); wait(600)
+    go(page, 'sow'); wait(600)
     wkline = js(f"const l = LRFSowView.figures().list.find(x => x.kind === 'live' && x.crop && x.crop.id === {json.dumps(live['crop'])}); if (!l) return null; LRFSowView.showWeek(l.week); return {{ week: l.week, unit: l.unit }};")
     wait(600)
     wktext = js(f"const rows = [...document.querySelectorAll('.tk-row[data-kind=live]')].map(r => r.textContent); return rows.filter(t => t.toLowerCase().includes({json.dumps(live['name'])}.toLowerCase()));")
     check("Tasks words that sowing in cells and seeds", wkline and wkline["unit"] == "seeds" and any("12 seeds a cell" in t and "72-cell" in t for t in wktext), [wkline, wktext[:2]])
-    page.click('[data-view-btn="seeds"]'); wait(1200)
+    go(page, 'seeds'); wait(1200)
     seedrow = js(f"const key = 'c:' + {json.dumps(live['crop'])} + '|seeds', r = document.querySelector('#sdBody tr.sd-need[data-key=' + JSON.stringify(key) + ']') || [...document.querySelectorAll('#sdBody .sd-var')].find(x => (S.plan.varieties.find(v => v.id === x.dataset.variety) || {{}}).cropId === {json.dumps(live['crop'])}); return r ? r.textContent : null;")
     check("the Seeds list counts that crop in seeds, with no weight word beside the number", seedrow is not None and "g of seed" not in seedrow, seedrow)
-    page.click('[data-view-btn="trays"]'); wait(500)
+    go(page, 'trays'); wait(500)
     page.select_option(f"{sel} .tr-how", "open"); wait(450)
     fill(f'{sel} input[aria-label$="grams of seed per tray"]', 15)
     opened = js(f"const c = S.plan.crops.find(x => x.id === {json.dumps(live['crop'])}), how = eng.liveSow(eng.crop(c.id)); return {{ how: how.how, grams: how.grams, kept: c.liveSow, g: T.batches(eng, E).filter(b => b.cropId === c.id).reduce((n, b) => n + b.seedG, 0), seeds: T.batches(eng, E).filter(b => b.cropId === c.id).reduce((n, b) => n + b.seeds, 0), cell: document.querySelector({json.dumps(sel)} + ' .tr-seed').textContent }};")
@@ -260,7 +262,7 @@ with sync_playwright() as pw:
     check("undoing clears the shelf again", js("return !(S.plan.lrfNext || {}).supplies && A.contentKey()") == key0)
 
     # ── the Seeds list is redrawn only where it changed ──
-    page.click('[data-view-btn="seeds"]'); wait(1500)
+    go(page, 'seeds'); wait(1500)
     seeds = js("""const v = S.plan.varieties.find(x => x.active !== false && !x.deleted && document.querySelector('#sdBody .sd-var[data-variety="' + x.id + '"]')), rows = [...document.querySelectorAll('#sdBody tr')];
       window.__rows = new Map(rows.map(r => [r.dataset.variety || r.dataset.crop || r.dataset.key, r])); window.__v = v.id; window.__built = LRFSeeds.drawn().builtEver;
       return { rows: rows.length, id: v.id, name: v.name, imgs: document.querySelectorAll('#sdBody img').length, foot: document.querySelector('#sdFoot').textContent, para: document.querySelector('#sdFoot').tagName };""")
@@ -281,7 +283,7 @@ with sync_playwright() as pw:
     refilled = js("const rows = [...document.querySelectorAll('#sdBody tr')]; return { n: rows.length, order: rows.map(r => r.dataset.variety || r.dataset.crop || r.dataset.key).filter(Boolean).length };")
     check("filtering the list away and back leaves it whole and in order", emptied == 0 and refilled["n"] == seeds["rows"], [emptied, refilled, seeds["rows"]])
     check("the plan is as it was found", js("return A.contentKey()") == key0 and js("return S.undo.length") == 0)
-    check("the page is light, whatever the computer says", light_only() in ("rgb(239, 241, 238)", "rgb(224, 228, 223)"), light_only())   # the look's ground, and its deeper tray under the Map and Timeline
+    check("the page is light, whatever the computer says", light_only() == "rgb(228, 235, 231)", light_only())   # the sage ground, under every page
     ctx.close()
 
     # ── a phone has the week and no benches to edit ──
@@ -392,6 +394,110 @@ with sync_playwright() as pw:
         check("#780: a surviving tray under 0.5 tray spaces still keeps the details button reachable",
           0 < tiny_res["used"] < 0.5 and tiny_res["hasBtn"] and "0.3" in tiny_res["btnText"], tiny_res)
     ictx.close()
+
+    # ── #1345: the morning after a half-done shared sowing, at start-up and when the day turns with the page open, the bench count matches Tasks ──
+    sctx, spage = open_page(WIDTH, 900)
+    subj1345 = spage.evaluate("(() => { " + PRE + """
+      const found = new Map();
+      for (const b of eng.sowingBatches()) if (b.plan.trayGroup) found.set(b.plan.trayGroup.id, [...(found.get(b.plan.trayGroup.id) || []), b]);
+      const set = [...found.values()].find(list => {
+        const g = list[0].plan.trayGroup;
+        if (list.length < 2 || g.medium === 'rockwool' || g.trays !== 3) return false;
+        const due = E.d2s(list[0].members[0].r.sow), d1 = E.d2s(E.addDays(E.s2d(due), 1)), d2 = E.d2s(E.addDays(E.s2d(due), 2));
+        const half = list.slice(0, Math.ceil(list.length / 2));
+        let pl = { ...S.plan, plantings: S.plan.plantings.filter(p => list.some(b => b.memberIds.includes(p.id))) };
+        const inv0 = pl.seedInventory || SL.emptyInventory();
+        let m = 0;
+        for (const b of half) {
+          const made = b.memberIds.map(id => LRFWeek.record(E.create(pl, eng.lib), inv0, pl.plantings.find(p => p.id === id), 'sow', { date: d1 }, { now: d1 + 'T10:0' + (m++) + ':00.000Z', uid: () => 'u1345-' + m, today: year + '-12-31', year }).planting);
+          const kept = E.create(pl, eng.lib).keepTraySlots(made, d1 + 'T10:0' + (m - 1) + ':00.000Z');
+          const by = new Map(kept.map(p => [p.id, p]));
+          pl = { ...pl, plantings: pl.plantings.map(p => by.get(p.id) || p) };
+        }
+        const ePlain = E.create(pl, eng.lib), eNext = E.create(pl, eng.lib, { today: d2 });
+        const sum = e => Math.round(pl.plantings.reduce((n, p) => n + e.calc(p).trays, 0));
+        return sum(eNext) > sum(ePlain);
+      });
+      if (!set) return null;
+      const due = E.d2s(set[0].members[0].r.sow), d1 = E.d2s(E.addDays(E.s2d(due), 1)), d2 = E.d2s(E.addDays(E.s2d(due), 2));
+      const ids = set.map(b => b.memberIds), mine = new Set(ids.flat());
+      return {
+        due, d1, d2,
+        half: ids.slice(0, Math.ceil(ids.length / 2)),
+        plan: { ...JSON.parse(JSON.stringify(S.plan)), plantings: JSON.parse(JSON.stringify(S.plan.plantings.filter(p => mine.has(p.id)))) }
+      };
+    })()""")
+    sctx.close()
+    check("#1345: 3-tray shared set subject found on the made-up farm", bool(subj1345))
+    if subj1345:
+        mctx = browser.new_context(viewport={"width": WIDTH, "height": 900}, color_scheme="light")
+        mctx.add_init_script(f"""(() => {{
+          const RealDate = Date;
+          window.__lrfShift = new RealDate({json.dumps(subj1345['d1'] + 'T10:00:00')}).getTime() - RealDate.now();
+          class FakeDate extends RealDate {{
+            constructor(...a) {{ super(...(a.length ? a : [RealDate.now() + window.__lrfShift])); }}
+            static now() {{ return RealDate.now() + window.__lrfShift; }}
+          }}
+          window.Date = FakeDate;
+        }})()""")
+        mpage = mctx.new_page()
+        mpage.on("pageerror", lambda e: errors.append(str(e)))
+        mpage.goto(url); mpage.wait_for_function("window.LRFApp && LRFApp.state.ready"); mpage.wait_for_timeout(500)
+        mpage.evaluate("async b => LRFApp.importBackup(new File([JSON.stringify(b)], 'iso-1345.json', {type: 'application/json'}), {quiet: true, asked: true})", subj1345["plan"])
+        mpage.wait_for_function(f"LRFApp.state.plan.plantings.length === {len(subj1345['plan']['plantings'])}", timeout=20000)
+        mpage.wait_for_function("() => !!LRFApp.state.plan.seedInventory || LRFApp.state.inventoryRead === 'ready'")
+        for group_ids in subj1345["half"]:
+            mpage.evaluate("({ ids, d1 }) => LRFApp.recordWork(ids.map(id => ({ id, kind: 'sow' })), { date: d1 })", {"ids": group_ids, "d1": subj1345["d1"]})
+            mpage.wait_for_timeout(150)
+        read_1345 = f"""(() => {{
+          {PRE}
+          const list = LRFSowView.figures().list.filter(LRFTrayMap.inTrays);
+          const openList = list.filter(l => !l.doneOn);
+          const allNeed = LRFTrayMap.materials(list, null, 0).trays, openNeed = LRFTrayMap.materials(openList, null, 0).trays;
+          const onD1 = S.engine.traysOn(E.s2d({json.dumps(subj1345['d1'])})).plug.reduce((n, x) => n + x.n, 0);
+          const benchUsed = Math.round(S.engine.benchDay(E.s2d({json.dumps(subj1345['d1'])})).pools.heated.used * 1e6) / 1e6;
+          const floorDrawn = document.querySelectorAll('#bnFloor .bnf-house[data-pool="heated"] .bnf-tray').length;
+          return {{ today: A.today(), allNeed, openNeed, onD1, benchUsed, floorDrawn }};
+        }})()"""
+        mpage.evaluate(f"() => {{ LRFApp.setDate(LRFEngine.s2d({json.dumps(subj1345['d1'])})); LRFTraysView.open('week'); }}")
+        mpage.wait_for_timeout(350)
+        monday_state = mpage.evaluate(read_1345)
+        # Advance clock to 800 ms before midnight on d1, let focus reschedule the midnight timer, then wait across midnight into d2 without reloading
+        mpage.evaluate(f"""() => {{
+          const RealDate = Object.getPrototypeOf(Date);
+          window.__lrfShift = new RealDate({json.dumps(subj1345['d1'] + 'T23:59:59.200')}).getTime() - RealDate.now();
+          window.dispatchEvent(new Event('focus'));
+        }}""")
+        mpage.wait_for_timeout(1200)
+        tuesday_open = mpage.evaluate(read_1345)
+        # Also verify fresh page start-up on Tuesday morning before any tick
+        mctx2 = browser.new_context(viewport={"width": WIDTH, "height": 900}, color_scheme="light")
+        mctx2.add_init_script(f"""(() => {{
+          const RealDate = Date;
+          const shift = new RealDate({json.dumps(subj1345['d2'] + 'T07:30:00')}).getTime() - RealDate.now();
+          class FakeDate extends RealDate {{
+            constructor(...a) {{ super(...(a.length ? a : [RealDate.now() + shift])); }}
+            static now() {{ return RealDate.now() + shift; }}
+          }}
+          window.Date = FakeDate;
+        }})()""")
+        saved_1345 = mpage.evaluate("JSON.parse(JSON.stringify(LRFApp.state.plan))")
+        mpage2 = mctx2.new_page()
+        mpage2.on("pageerror", lambda e: errors.append(str(e)))
+        mpage2.goto(url); mpage2.wait_for_function("window.LRFApp && LRFApp.state.ready"); mpage2.wait_for_timeout(500)
+        mpage2.evaluate("async b => LRFApp.importBackup(new File([JSON.stringify(b)], 'tue-1345.json', {type: 'application/json'}), {quiet: true, asked: true})", saved_1345)
+        mpage2.wait_for_function(f"LRFApp.state.plan.plantings.length === {len(subj1345['plan']['plantings'])}", timeout=20000)
+        mpage2.evaluate(f"() => {{ LRFApp.setDate(LRFEngine.s2d({json.dumps(subj1345['d1'])})); LRFTraysView.open('week'); }}")
+        mpage2.wait_for_timeout(350)
+        tuesday_fresh = mpage2.evaluate(read_1345)
+        mctx2.close()
+        mctx.close()
+        check("#1345: the morning after half of a 3-tray set was sown, both when the day turns with the page open and on a fresh start, Tasks and the bench count the same trays",
+          monday_state["allNeed"] == 3 and monday_state["onD1"] == 3
+          and tuesday_open["today"] == subj1345["d2"] and tuesday_open["openNeed"] == 2
+          and tuesday_open["onD1"] == tuesday_open["allNeed"] == 4 and tuesday_open["floorDrawn"] == 4
+          and tuesday_fresh["today"] == subj1345["d2"] and tuesday_fresh["onD1"] == tuesday_fresh["allNeed"] == 4 and tuesday_fresh["floorDrawn"] == 4,
+          {"monday": monday_state, "tuesday_open": tuesday_open, "tuesday_fresh": tuesday_fresh})
 
     check("no error was written to the console", errors == [], errors[:5])
     browser.close()

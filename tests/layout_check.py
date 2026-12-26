@@ -1,10 +1,12 @@
-"""Tablet and phone responsive layouts (#246): ten tabs on one row at 1280 and 1024 px, What changed reachable when the chip hides, Seeds horizontal scroll at 1024 px, and phone 390 px no horizontal overflow + >= 44 px touch targets.
+"""Tablet and phone responsive layouts (#246): the bar's words on one row at 1280 and 1024 px, What changed in the Save menu, Seeds horizontal scroll at 1024 px, and phone 390 px no horizontal overflow + >= 44 px touch targets.
 
 usage: python3 -I layout_check.py <app-dir-or-built-site> <shots-dir> [backup.zip]     env: STOP_AT_FAIL=1
 """
 import functools, http.server, json, os, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import go, bar, save_menu, full_planner
 
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 backup = sys.argv[3] if len(sys.argv) > 3 else None
@@ -72,44 +74,22 @@ with sync_playwright() as pw:
         page.evaluate("async () => { await Promise.all([...document.fonts].map(f => f.load().catch(() => null))); await document.fonts.ready; await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); }")
         return ctx, page
 
-    def tab_fit(page, width):
+    def bar_fit(page, width):
         page.set_viewport_size({"width": width, "height": 768 if width == 1024 else 900})
         page.wait_for_timeout(300)
         page.evaluate("async () => { await document.fonts.ready; await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); }")
-        return page.evaluate("(() => {" + HOOKS + """
-          const top = hook('top-bar'), nav = hook('views-nav'), chip = hook('build-chip');
-          const tabs = hooks('view-tab', nav).filter(drawn);
-          const nr = nav.getBoundingClientRect(), tr = top.getBoundingClientRect();
-          const boxes = tabs.map(b => { const r = b.getBoundingClientRect(); return { text: b.textContent.trim(), top: r.top, left: r.left, right: r.right, lines: b.getClientRects().length, clip: b.scrollWidth > b.clientWidth + 1 }; });
-          const tops = boxes.map(b => b.top);
-          const oneRow = boxes.length === 10 && (Math.max(...tops) - Math.min(...tops) <= 2);
-          const allWhole = boxes.every(b => b.lines === 1 && !b.clip && b.left >= nr.left - 0.5 && b.right <= nr.right + 0.5 && b.left >= 0 && b.right <= innerWidth + 0.5);
-          const cr = chip ? chip.getBoundingClientRect() : null;
-          return {
-            count: boxes.length,
-            oneRow,
-            allWhole,
-            navFit: nav.scrollWidth <= nav.clientWidth + 0.5,
-            topFit: top.scrollWidth <= top.clientWidth + 1 && tr.right <= innerWidth + 1,
-            chipVisible: !!cr && cr.width > 0 && drawn(chip),
-            chipClear: !cr || cr.width === 0 || cr.right <= nr.left + 0.5,
-            boxes
-          };
-        })()""")
+        return bar(page)
 
     # ── 1280 and 1024 wide (desktop/tablet) ──
     ctx, page = open_page(1280, 900)
-    fit1280 = tab_fit(page, 1280)
-    check("at 1280 px all ten view tabs fit on one row inside the viewport with the build chip visible",
-          fit1280["count"] == 10 and fit1280["oneRow"] and fit1280["allWhole"] and fit1280["navFit"] and fit1280["topFit"] and fit1280["chipVisible"] and fit1280["chipClear"], fit1280)
+    fit1280 = bar_fit(page, 1280)
+    check("at 1280 px the six words and the open one's pages stand whole on one row, all ten pages switched on", fit1280["whole"] and fit1280["pages"] == 10 and len(fit1280["words"]) == 6, fit1280)
     page.screenshot(path=str(shots / "layout-1280.png"))
 
-    fit1024 = tab_fit(page, 1024)
-    check("at 1024 px all ten view tabs fit on one row inside the viewport without wrapping or clipping",
-          fit1024["count"] == 10 and fit1024["oneRow"] and fit1024["allWhole"] and fit1024["navFit"] and fit1024["topFit"], fit1024)
+    fit1024 = bar_fit(page, 1024)
+    check("at 1024 px too, without wrapping or clipping", fit1024["whole"] and fit1024["pages"] == 10 and len(fit1024["words"]) == 6, fit1024)
 
-    # What changed remains reachable via Save menu when build chip hides at <= 1180 px
-    chip_hidden = not fit1024["chipVisible"]
+    # What changed is in the Save menu, on the build's number and on a line of its own
     page.locator('[data-hook="save-open"]').click(); page.wait_for_timeout(200)
     open_btn_vis = page.evaluate("(() => {" + HOOKS + " return drawn(hook('changes-open')); })()")
     if open_btn_vis:
@@ -120,17 +100,16 @@ with sync_playwright() as pw:
     })()""")
     if wc["open"]:
         page.keyboard.press("Escape"); page.wait_for_timeout(200)
-    check("at 1024 px when the build chip hides, What changed opens from the Save menu",
-          chip_hidden and open_btn_vis and wc["open"] and wc["lead"] and wc["builds"] >= 1, {"chipHidden": chip_hidden, "menuBtn": open_btn_vis, "dialog": wc})
+    check("at 1024 px What changed opens from the Save menu", open_btn_vis and wc["open"] and wc["lead"] and wc["builds"] >= 1, {"menuBtn": open_btn_vis, "dialog": wc})
 
     # the sheet's close puts focus back on a button that can be seen, and a newer build shows its dot on the Save menu's button
     back = page.evaluate("(() => { const a = document.activeElement; return { id: a && a.id, hook: a && a.dataset.hook }; })()")
-    dot = page.evaluate("(() => { window.LRFChanges.ready(); const b = document.querySelector('[data-hook=\"save-open\"]'); const c = getComputedStyle(b, '::after'); return { content: c.content, w: c.width }; })()")
+    dot = page.evaluate("(() => { window.LRFChanges.ready(); const b = document.querySelector('[data-hook=\"save-open\"]'); const c = getComputedStyle(b, '::before'); return { content: c.content, w: c.width }; })()")
     check("at 1024 px closing What changed returns focus to the Save menu button, and a newer build shows its dot there",
-          back["hook"] == "save-open" and dot["content"] not in ("none", "normal", "") and dot["w"] == "7px", {"focus": back, "dot": dot})
+          back["hook"] == "save-open" and dot["content"] not in ("none", "normal", "") and dot["w"] == "8px", {"focus": back, "dot": dot})
 
     # Seeds horizontal scroll at 1024 px
-    page.locator('[data-hook="view-tab"][data-view-btn="seeds"]').click(); page.wait_for_timeout(500)
+    go(page, 'seeds'); page.wait_for_timeout(500)
     page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
     seeds1024 = page.evaluate("(() => {" + HOOKS + """
       const sc = hook('seeds-scroll'), tbl = hook('seeds-table');
@@ -164,8 +143,8 @@ with sync_playwright() as pw:
           phone_overflow["phone"] and phone_overflow["scrollW"] == 390 and phone_overflow["topH"] <= 60 and phone_overflow["topFit"], phone_overflow)
 
     targets = page_p.evaluate("(() => {" + HOOKS + """
-      const checkHooks = ['undo-btn', 'save-state', 'save-open', 'full-planner', 'tasks-date', 'task-pick', 'tasks-more', 'tasks-week-date', 'tasks-mode', 'tasks-week-step', 'tasks-tab', 'tasks-day', 'tasks-tick'];
-      const needWidth = new Set(['undo-btn', 'save-open', 'tasks-more', 'tasks-mode', 'tasks-week-step', 'tasks-tick']);
+      const checkHooks = ['undo-btn', 'place', 'tasks-date', 'task-pick', 'tasks-more', 'tasks-week-date', 'tasks-mode', 'tasks-week-step', 'tasks-tab', 'tasks-day', 'tasks-tick'];
+      const needWidth = new Set(['undo-btn', 'place', 'tasks-more', 'tasks-mode', 'tasks-week-step', 'tasks-tick']);
       const bad = [];
       let total = 0, ticks = 0;
       for (const name of checkHooks) {
@@ -181,7 +160,7 @@ with sync_playwright() as pw:
       }
       return { total, ticks, bad };
     })()""")
-    page_p.locator('[data-hook="save-open"]').click(); page_p.wait_for_timeout(200)
+    save_menu(page_p); page_p.wait_for_timeout(200)
     phone_menu_btn = page_p.evaluate("(() => {" + HOOKS + " return drawn(hook('changes-open')); })()")
     if phone_menu_btn:
         page_p.locator('[data-hook="changes-open"]').click(); page_p.wait_for_timeout(300)
@@ -196,52 +175,10 @@ with sync_playwright() as pw:
           {"targets": targets, "menuBtn": phone_menu_btn, "dialog": phone_wc})
     page_p.screenshot(path=str(shots / "layout-390-tasks.png"))
 
-    # ── #914: at 390 px in phone mode, the save pill fits Sample plan and Saved · cloud whole and truncates long labels with ellipsis ──
-    save_pill = page_p.evaluate("(() => {" + HOOKS + """
-      const st = hook('save-state'), top = hook('top-bar'), openBtn = hook('save-open'), sb = document.getElementById('settleBadge');
-      const prevNodes = [...st.childNodes].map(n => n.cloneNode(true));
-      const prevHidden = sb ? sb.hidden : null;
-      const measure = (text, hideSettle) => {
-        if (sb) sb.hidden = hideSettle;
-        st.textContent = text;
-        const cs = getComputedStyle(st), sr = st.getBoundingClientRect(), tr = top.getBoundingClientRect(), or = openBtn.getBoundingClientRect();
-        return {
-          text,
-          display: cs.display,
-          overflowX: cs.overflowX,
-          textOverflow: cs.textOverflow,
-          clientW: st.clientWidth,
-          scrollW: st.scrollWidth,
-          whole: st.scrollWidth <= st.clientWidth + 1,
-          h: Math.round(sr.height * 10) / 10,
-          openW: Math.round(or.width * 10) / 10,
-          topFit: top.scrollWidth <= top.clientWidth + 1 && tr.right <= innerWidth + 1,
-          pageW: document.documentElement.scrollWidth
-        };
-      };
-      const out = {
-        sample: measure('Sample plan', true),
-        cloud: measure('Saved · cloud', true),
-        cloudTime: measure('Saved · cloud 2:29 PM', true),
-        long: measure('Not saving · stored plan unreadable', true),
-        savedWithSettle: measure('Saved', false)
-      };
-      if (sb && prevHidden !== null) sb.hidden = prevHidden;
-      st.replaceChildren(...prevNodes);
-      return out;
-    })()""")
-    check("at 390 px in phone mode, the header save pill displays Sample plan and Saved · cloud without clipping and uses block ellipsis for long status",
-          all(m["display"] in ("block", "inline-block") and m["overflowX"] == "hidden" and m["textOverflow"] == "ellipsis"
-              and m["h"] >= 43.5 and m["openW"] >= 43.5 and m["topFit"] and m["pageW"] == 390
-              for m in save_pill.values())
-          and save_pill["sample"]["whole"] and save_pill["cloud"]["whole"] and save_pill["cloudTime"]["whole"] and save_pill["savedWithSettle"]["whole"],
-          save_pill)
-
     # ── #659: Bed and planting cards use full height on phone portrait & short landscape; desktop stays above mapBar ──
     def open_bed_and_planting(pg, view="map"):
-        if pg.locator('[data-hook="full-planner"]').is_visible():
-            pg.locator('[data-hook="full-planner"]').click()
-            pg.wait_for_timeout(300)
+        full_planner(pg)
+        pg.wait_for_timeout(300)
         pg.evaluate(f"LRFApp.setView({json.dumps(view)})")
         pg.wait_for_timeout(300)
         pg.evaluate("""() => {

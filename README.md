@@ -25,26 +25,31 @@ Ask for “Morning briefing” to hear today’s open jobs grouped by nursery an
 
 ## Where things are
 
-The top bar has nine views in three groups.
+The bar over every page has six words. The word you are on shows its pages beside it, and the page on screen is green.
 
-| Group | View | What it is for |
+| Word | Page | What it is for |
 |---|---|---|
-| The plan, and what it gives | **Map** | Where each crop goes: drag crops onto beds, move and share them |
+| **Today** | Tasks | The week's work, nursery and field, ticked as it is done |
+| **Plan** | **Map** | Where each crop goes: drag crops onto beds, move and share them |
 | | **Timeline** | When each crop goes in and comes out, with the openings between |
 | | **Successions** | Repeated sowings and the growing space they occupy |
+| **Nursery** | Nursery | The week's nursery jobs with their trays and benches, live trays, supplies, and the benches themselves |
+| **Houses & Fields** | **Climate** | The greenhouses as their controllers last read them |
+| | **Water** | Fertility and irrigation by garden, tank refills, and irrigation run history |
+| **Harvest** | **Orders** | Restaurant requests: review, pick, pack and send. Harvest opens here on a day something is packed or sent |
 | | **Forecast** | What the plan gives and earns week by week and over the season, a list to send, and planning a crop to a weekly amount |
-| Running the season | **Tasks** | The week's work, nursery and field, ticked as it is done |
-| | **Nursery** | The week's nursery jobs with their trays and benches, live trays, supplies, and the benches themselves |
-| | **Water** | Fertility and irrigation by garden, tank refills, and irrigation run history. Shown where it is in use (below) |
-| | **Seeds** | Varieties, seed stock and orders |
-| The figures underneath | **Crop data** | Days, yield, price, spacing and nursery figures, crop by crop |
+| **Crops** | **Figures** (Crop data) | Days, yield, price, spacing and nursery figures, crop by crop |
+| | **Seed** | Varieties, seed stock and orders |
 
-- **Backup**, at the right, holds saving, the plan folder, Cloud sync, Snapshots and photos.
-- **The build that is running** is said beside the year (“Preview” and its number; on a window 1400 wide or under, the number alone under the year). A press opens **What changed**: every build, latest first, with one line on what it did (and, for the builds up to Dec 10, 2026, things to try), and a mark on the builds this browser has not opened the list for. A dot on it means a newer build is ready: reload. Each build's line is its pull request's title; the number and the list are written into `js/built.js` by `tools/shared.cjs` when the site is built (never committed).
+A part of the farm that is switched off (**Features…** in the Save menu) takes its page, or its word, out of the bar.
+
+On a phone the bar stands at the foot of the screen: **Today**, **Houses** (Climate and Water), **Harvest** (Orders) and **More**, which holds Find, Loose ends, saving and backup, Scout, and the full planner with every page above. There, **Phone** at the left of the bar comes back.
+
+- **The farm's name**, at the left, opens the **Save menu**: saving, the plan folder, Cloud sync, Snapshots, photos and backups. The bar says nothing of saving while all is well; any trouble stands there in words, and a press on it does the one thing to do.
+- **The build that is running** is said at the foot of the Save menu (“Preview” and its number). A press opens **What changed**: every build, latest first, with one line on what it did (and, for the builds up to Dec 10, 2026, things to try), and a mark on the builds this browser has not opened the list for. A dot beside the farm's name means a newer build is ready: reload. Each build's line is its pull request's title; the number and the list are written into `js/built.js` by `tools/shared.cjs` when the site is built (never committed).
 - On the Map, **?** at the end of the map's tools says what can be done there.
 - The crop library folds away to a strip to give the map room, and the choice is kept in that browser. On a phone, and while the layout is being edited, a press on it does nothing.
-- **To place**, beside it, counts plantings that have no bed yet; a click goes to the list.
-- **Loose ends** is the one list for what needs you. Its orange count is only that: places where ground is booked twice or a planting is longer than its bed, and seed that no row of the Seeds list can count. Under those it lists what can wait, uncounted: plantings with figures of their own, crop figures that want a look, published guidance not yet used, yields nobody has checked and crops with no price, and supplier days that do not say where they are counted from. Each row opens where the thing is mended. It is in the header only while something needs you: with nothing counted the button is not there, and what can wait is listed again the next time something does.
+- **Loose ends** is the one list for what needs you. Its orange count is only that: plantings that have no bed yet (a press on their row goes to **To place**), places where ground is booked twice or a planting is longer than its bed, and seed that no row of the Seeds list can count. Under those it lists what can wait, uncounted: plantings with figures of their own, crop figures that want a look, published guidance not yet used, yields nobody has checked and crops with no price, and supplier days that do not say where they are counted from. Each row opens where the thing is mended. It is in the bar only while something needs you: with nothing counted the key is not there, and what can wait is listed again the next time something does.
 - There is no settings page. A fact is changed where its effect shows: a bed on the map, a bench under Nursery, Set-up, a crop's figures on Crop data, the frost dates and the field-season dates under **Season…** on the season bar.
 
 ## Fertility and irrigation
@@ -156,7 +161,7 @@ On the plan's own map, a crop keeps the same pots or crates for as long as it st
 - Work cannot be recorded on a day after today.
 - **Print the week** makes a sheet of the week on screen to carry: a box for each task and a place for the day it was done.
 - One line under the lists says what stands on the benches that week, and leads to the same day or week in the Nursery.
-- On a phone the planner is this view and nothing else: one list at a time, Nursery or Field.
+- On a phone it shows one list at a time, Nursery or Field.
 
 ## Openings, series and plantings to place
 
@@ -243,7 +248,7 @@ Optional. It keeps one copy of the plan off your computers, in storage of your o
 - **A write never lands on a plan the sender has not seen.** If another device has saved since this one last looked, nothing is sent and nothing is replaced: a strip across the page says so, describes both plans, and asks which to keep. That is the whole of it on a device set to **Ask me which plan to keep**, as every device starts.
 - **A newer plan is opened by itself only when the planner starts, and only over a plan that has not been changed since its last sync.** While the page is in use it is offered (**Open it**, **Not now**), never swapped in.
 - Whatever replaces a whole plan, the plan that was open is kept as a snapshot first (below). The cloud also keeps the plan as it stood at the end of each of the last 30 days, and keeps any plan that was replaced on purpose.
-- The save indicator answers for the cloud copy: "Saved · cloud 9:14", "cloud waiting" with no connection, or what it needs from you.
+- The save line answers for the cloud copy: first in the Save menu ("Saved · cloud 9:14"), and in the bar when there is no connection ("cloud waiting") or it needs something from you.
 - The farm photo and the small variety photos travel with the plan.
 - **Two devices that both record: "Keep both, record by record".** One line in **Backup, Cloud sync**, set on each device ("When two devices have both changed the plan"). Turning it on takes a named snapshot and downloads a backup first; it needs version 3 of the sync service. With it on, a plan another device has sent is joined with the plan here, record by record (`js/merge.js`), from the plan the two last shared, which each browser keeps for this: a sowing ticked on a phone and a bed moved on a computer are both kept, and seed is drawn once. It is taken in when the page is idle (nothing dragged, no window open, a moment since the last change), **Undo** and what is selected are kept, and a line says what was taken in and from which device.
 - **Where both devices changed the same thing, the one that reached the cloud first stands**, and a strip says so until it is dismissed: **See what differed** lists each thing, what it is now and what this device had, with **Use mine** to put this device's value back as a change of its own. Things whose parts are read together are never joined half from each device: a planting's place, a job put off, a crop's selling line, a yield and its basis, a live-tray demand plan and its weekly batches. Work recorded on a planting stands over a move made on the other device, which is said and not applied.
@@ -284,6 +289,8 @@ Sync works from the planner's web address, in any current browser. The single of
 | Path | What |
 |---|---|
 | `index.html`, `css/`, `js/` | The app. Plain scripts, no build step needed to run. |
+| `css/parts.css`, `js/parts.js` | The bar over every page, and the shared parts every page of the new look is made from (`DESIGN.md`). `css/app.css` holds the pages not built again yet. |
+| `js/phonebar.js` | A phone's bar at the foot, the page More, and the line where trouble with saving stands. |
 | `js/engine.js` | Planning calculations. |
 | `js/rails.js` | The rules that keep two plantings out of the same ground. |
 | `js/map.js` | The farm map: every space drawn where it lies, what stands in it on the planning date or through the season, dropping and moving plantings, and the view. |
@@ -293,7 +300,8 @@ Sync works from the planner's web address, in any current browser. The single of
 | `js/seeds.js`, `js/seedlib.js` | The seed library: one list of varieties with what the plan needs of each, seed stock, vendor sizes, sowing records, a photo gallery, the crops, a detail panel, and the importer. |
 | `js/sowing.js`, `js/week.js`, `js/sowview.js` | Practical sowing (plug trays, whole rows, batches shared by plantings); the tasks of a planting and what recording one moves; and the Tasks view, nursery and field. |
 | `js/succession.js` | Planning ahead, as pure functions: a series of plantings, openings and what fits them, and plantings that have no bed yet (where one would land, how a bed could be shared). All obey the guard rails and the season. |
-| `js/ahead.js`, `js/series.js` | The same, opened in place: an opening in the details panel; the series tool with its ghost bars; the "To place" list, its count in the header, and the question a held bed asks. |
+| `js/bedyear.js` | A bed's year, as pure functions: what stands in it on a day, what comes after, whether its ground is open, its week, and the farm's fullest day. Every page that counts open beds asks here |
+| `js/ahead.js`, `js/series.js` | The same, opened in place: an opening in the details panel; the series tool with its ghost bars; the "To place" list, its row in Loose ends, and the question a held bed asks. |
 | `js/timeline.js` | The season timeline: filters, summaries that open, one continuous scale. |
 | `js/forecast.js`, `js/harvestview.js` | The harvest forecast: yield by crop and day, the three kinds it is sold as, and the lists that go to a chef. |
 | `js/trays.js`, `js/traysview.js` | Weekly live-tray demand and the batches it produces; and the Nursery view with its four tabs. |

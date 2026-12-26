@@ -12,6 +12,8 @@ usage: python3 -I seedcard_check.py <app-dir-or-built-site> <shots-dir> [backup.
 import functools, http.server, json, os, re, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import full_planner
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 backup = sys.argv[3] if len(sys.argv) > 3 else None
 WIDTH = int(os.environ.get("WIDTH", "1707")); STOP = os.environ.get("STOP_AT_FAIL") == "1"
@@ -561,9 +563,8 @@ def run(pw):
     for w, h in ((1366, 900), (390, 844)):
         page.set_viewport_size({"width": w, "height": h})
         settle(page)
-        if w <= 700 and page.locator('#wkFull').is_visible():
-            page.locator('#wkFull').click()
-            settle(page)
+        full_planner(page)
+        settle(page)
         js(page, "A.setView('seeds'); await frame(); await frame(); return null;")
         fit[w] = js(page, """const f = $('sdFilters'), items = [...f.querySelectorAll('button, select')];
           return { rows: new Set(items.map(el => Math.round(el.getBoundingClientRect().top))).size, wide: f.scrollWidth > f.clientWidth + 1, clipped: [...f.querySelectorAll('button')].filter(b => b.scrollWidth > b.clientWidth + 1).map(b => b.textContent), side: document.documentElement.scrollWidth > innerWidth + 1 };""")

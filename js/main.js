@@ -17,6 +17,7 @@
     if (save) {
       save.textContent = 'Not loaded';
       save.dataset.state = 'error';
+      save.hidden = false;
     }
   };
   const dropStartWatch = () => {
@@ -66,23 +67,68 @@
   root.LRFInvite.init();
   root.LRFClimateView.init();
   // The build's label is written by tools/shared.cjs into js/built.js, with what each build did (the checks read it there too,
-  // tests/env.sh). The header's chip says it from the first moment; the line at the foot of the Backup menu says it with the
-  // plan's own facts.
-  const BUILD_NOTE = `Preview ${(root.LRFBuilt && root.LRFBuilt.label) || '?'} · `;
-  root.LRFChanges.init(BUILD_NOTE.replace(' · ', ''));
+  // tests/env.sh). The foot of the Save menu says it, with the plan's own facts beside it.
+  root.LRFChanges.init(`Preview ${(root.LRFBuilt && root.LRFBuilt.label) || '?'}`);
 
-  for (const button of document.querySelectorAll('[data-view-btn]')) button.addEventListener('click', () => App.setView(button.dataset.viewBtn));
-  App.on('view', () => { for (const button of document.querySelectorAll('[data-view-btn]')) button.setAttribute('aria-pressed', String(button.dataset.viewBtn === App.state.view)); });
+  // ── the six words, and the pages of the one he is on beside it (#1302) ──
+  const nav = document.querySelector('.np-words'), words = [...nav.querySelectorAll('.np-word')];
+  const keyOf = word => word.querySelector('[data-word-btn]'), tabsOf = word => [...word.querySelectorAll('[data-view-btn]')];
+  /** A page whose part of the farm is switched off is `hidden` (Water, Climate and Orders say so themselves), and Find and Scout read that. */
+  const pagesOf = word => tabsOf(word).filter(tab => !tab.hidden).map(tab => tab.dataset.viewBtn);
+  /** What a word opens: its first page. Harvest opens on Orders while something is to be packed or sent today, else on Forecast. */
+  function opens(word) {
+    const pages = pagesOf(word);
+    return pages[0] === 'orders' && pages[1] && !root.LRFOrders.today() ? pages[1] : pages[0];
+  }
+  function drawWords() {
+    const view = App.state.view;
+    for (const word of words) {
+      const pages = pagesOf(word), on = pages.includes(view), many = pages.length > 1, key = keyOf(word), waits = word.querySelector('[data-view-btn][data-pending]:not([hidden])');
+      word.hidden = !pages.length;   // its pages are switched off: the word goes with them and the bar closes up
+      word.toggleAttribute('data-open', on && many);
+      key.toggleAttribute('data-here', on && !many);
+      if (on) key.setAttribute('aria-current', many ? 'true' : 'page');
+      else key.removeAttribute('aria-current');
+      // a count that waits on a page shows on its word while the page itself is not beside it
+      if (waits && !(on && many)) key.dataset.pending = waits.dataset.pending;
+      else delete key.dataset.pending;
+      for (const tab of tabsOf(word)) {
+        const here = tab.dataset.viewBtn === view;
+        tab.setAttribute('aria-pressed', String(here));
+        tab.toggleAttribute('data-here', here);
+      }
+    }
+    switched.takeRecords();   // its own marks are not a page switched on or off: without this it would answer itself for ever
+  }
+  const switched = new MutationObserver(drawWords);
+  switched.observe(nav, { subtree: true, attributeFilter: ['hidden', 'data-pending'] });
+  for (const word of words) {
+    keyOf(word).addEventListener('click', () => App.setView(opens(word)));
+    for (const tab of tabsOf(word)) tab.addEventListener('click', () => root.LRFSowView.openPage(tab.dataset.viewBtn));
+  }
+  App.on('view', drawWords);
+  drawWords();
+
+  // ── saving: while all is well the bar says nothing (#1302). Every other word of the save status stands there and is pressed there, as before ──
+  const saved = $('saveState');
+  const WELL = /^(Opening plan|Opening from the cloud|Saving|Saving to folder|Sending to the cloud|Taking in changes)…$|^Saved(?!.*cloud waiting$)/;
+  function drawSaved() {
+    const said = saved.textContent;
+    saved.hidden = !['error', 'unsaved'].includes(saved.dataset.state) && WELL.test(said);
+    saved.dataset.short = /cloud waiting$/.test(said) ? 'Cloud waiting' : said.split(' · ')[0];   // what is left of it where the bar has no room
+  }
+  new MutationObserver(drawSaved).observe(saved, { childList: true, characterData: true, subtree: true, attributeFilter: ['data-state'] });
+
   App.on('plan', () => {
-    $('undoBtn').disabled = !App.state.undo.length; $('redoBtn').disabled = !App.state.redo.length;
+    $('undoBtn').disabled = !App.state.undo.length; $('redoBtn').hidden = !App.state.redo.length;
     $('undoBtn').title = App.state.undo.length ? `Undo: ${App.state.undo[App.state.undo.length - 1].label} (Ctrl+Z)` : 'Nothing to undo';
     $('seasonYear').textContent = App.planYear();
     const plan = App.state.plan, info = plan.lrfNext || {};
     // the header names the farm whose plan is open (0.94 lets a plan be started for any farm); a plan with no name keeps the planner's own
-    document.querySelector('.brand-name').textContent = String((plan.settings && plan.settings.farm) || '').replace(/\s+/g, ' ').trim() || 'Little River';
+    document.querySelector('.np-farm-name').textContent = String((plan.settings && plan.settings.farm) || '').replace(/\s+/g, ' ').trim() || 'Little River';
     fitHeader();
     const waits = App.waiting().length;
-    $('buildNote').textContent = BUILD_NOTE + `${plan.plantings.length} plantings${waits ? `, ${waits} more to place` : ''} · ${info.sample ? 'sample plan' : info.source === 'new' && info.startedAt ? `started here on ${String(info.startedAt).slice(0, 10)}` : info.from ? `loaded from ${info.from} on ${String(info.importedAt).slice(0, 10)}` : info.backup ? `started from your backup of ${String(info.backup).slice(0, 10)}` : ''} · ${info.lastExport ? `last backup downloaded ${String(info.lastExport).slice(0, 10)}` : 'no backup downloaded yet'}`;
+    $('buildFacts').textContent = ` · ${plan.plantings.length} plantings${waits ? `, ${waits} more to place` : ''} · ${info.sample ? 'sample plan' : info.source === 'new' && info.startedAt ? `started here on ${String(info.startedAt).slice(0, 10)}` : info.from ? `loaded from ${info.from} on ${String(info.importedAt).slice(0, 10)}` : info.backup ? `started from your backup of ${String(info.backup).slice(0, 10)}` : ''} · ${info.lastExport ? `last backup downloaded ${String(info.lastExport).slice(0, 10)}` : 'no backup downloaded yet'}`;
   });
   // A browser that holds no plan says so across the page, in every view, with the two ways to bring one in.
   // The same strip speaks for a stored plan that would not open: it is kept as it is until he chooses what to do.
@@ -154,54 +200,34 @@
   $('firstUse').addEventListener('click', () => App.useShown());
   $('undoBtn').addEventListener('click', App.undo);
   $('redoBtn').addEventListener('click', App.redo);
-  // The save indicator and ▾ are one control. A click on the status does what it always did: with a plan folder it writes the file
-  // now; with trouble it retries, or opens Cloud sync when the cloud wants a choice or the passphrase; otherwise it opens the menu.
-  // ▾ always opens the menu (what Backup opened), which says the status first.
+  // The farm's name opens the Save menu, which says the status first. A press on the status, while the bar shows it, does what it always
+  // did: with a plan folder it writes the file now; with trouble it retries, or opens Cloud sync when the cloud wants a choice or the
+  // passphrase; otherwise it opens the menu.
   $('saveState').addEventListener('click', e => {
     const f = App.folder(), failed = $('saveState').dataset.state === 'error';
     if ($('saveState').dataset.ask === 'cloud') { root.LRFBackupUI.openSync(); return; }
     if (failed) { App.retrySave(); return; }
     if (f.connected && !f.conflict) { App.saveNow(); return; }
-    e.stopPropagation(); $('dataMenu').hidden = false; $('dataBtn').setAttribute('aria-expanded', 'true');   // it opens the menu, as on main; ▾ is the toggle
+    e.stopPropagation(); if (menu.hidden) toggleMenu(e, menuButton);
   });
-  // the same act from inside the menu, for a keyboard that came in by ▾
-  $('saveSaid').addEventListener('click', e => { if (!e.target.closest('[data-save-act]')) return; $('dataMenu').hidden = true; $('dataBtn').setAttribute('aria-expanded', 'false'); if ($('saveState').dataset.ask === 'cloud') root.LRFBackupUI.openSync(); else App.retrySave(); });
+  // the same act from inside the menu
+  $('saveSaid').addEventListener('click', e => { if (!e.target.closest('[data-save-act]')) return; closeMenu(); if ($('saveState').dataset.ask === 'cloud') root.LRFBackupUI.openSync(); else App.retrySave(); });
 
   /**
-   * The header on one line with every tab whole, for a farm's name of any length: the brand takes the longest form that leaves the
-   * row its room (in full; the name and the year; the name cut shorter, with its "…"). Measured again when the window, the row of
-   * views or the header's actions change size (a status said in full, Water turned on, a control another build adds).
+   * The bar on one line, whatever the window and the farm's name. Where room is short a whole thing leaves, in this order, until the
+   * rest fits: the year, the words beside Find and Undo, Scout's word, the word of Loose ends (its count stays), all but the first part
+   * of a save's trouble, the microphone (it stands in Scout's own card too). Nothing wraps and no letter shrinks. After that the farm's
+   * name ends in "…", and in a window as narrow as a tablet's the words can be pushed sideways.
    */
+  const LEAVES = ['year', 'acts', 'scout', 'loose', 'tail', 'mic', 'name', 'snug'];
   function fitHeader() {
-    const top = document.querySelector('header.top'), nav = top && top.querySelector('nav.views'), name = top && top.querySelector('.brand-name');
-    if (!nav || !name) return;
-    delete top.dataset.brand; delete top.dataset.tight; name.style.removeProperty('--brand-cut');
+    const bar = document.querySelector('header.np-bar'), words = bar.querySelector('.np-words');
+    delete bar.dataset.gone;
     if (document.body.classList.contains('phone')) return;
-    const whole = () => {
-      const tabs = [...nav.querySelectorAll('[data-view-btn]')].filter(b => !b.hidden), r = nav.getBoundingClientRect(), last = tabs.length ? tabs[tabs.length - 1].getBoundingClientRect() : r;
-      const brand = top.querySelector('.brand').getBoundingClientRect(), acts = top.querySelector('.top-actions').getBoundingClientRect();
-      // in full and in short the farm's name is shown as far as its own cap allows: squeezed by the row, the next form is tried
-      const named = top.dataset.brand === 'cut' || name.clientWidth >= Math.min(name.scrollWidth, 220) - 1;
-      return named && nav.scrollWidth <= nav.clientWidth + 0.5 && last.right <= r.right + 1 && brand.right <= r.left + 0.5 && r.right <= acts.left + 0.5 && top.scrollWidth <= top.clientWidth + 0.5;
-    };
-    if (whole()) return;
-    top.dataset.brand = 'short';
-    if (whole()) return;
-    top.dataset.brand = 'cut';
-    const from = Math.floor(name.getBoundingClientRect().width) - 8;
-    const cut = () => {
-      for (let w = from; w >= 40; w -= 8) {
-        name.style.setProperty('--brand-cut', w + 'px');
-        if (whole()) return true;
-      }
-      // and where even its last few letters leave a tab cut (the longest failure line on a small laptop), the name gives way altogether
-      name.style.setProperty('--brand-cut', '0px');
-      return whole();
-    };
-    if (cut()) return;
-    // ten views on a tablet, or on a small laptop beside the longest failure line: the tabs stand closer, and the name takes what that frees
-    top.dataset.tight = 'yes';
-    cut();
+    const fits = () => words.scrollWidth <= words.clientWidth && bar.scrollWidth <= bar.clientWidth;
+    for (let n = 1; !fits() && n <= LEAVES.length; n++) bar.dataset.gone = LEAVES.slice(0, n).join(' ');
+    const here = words.querySelector('[data-here]');
+    if (here && words.scrollWidth > words.clientWidth) here.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
   // the header's own parts changing size, or changing at all, measure it again (coalesced per animation frame)
   let fitQueued = 0;
@@ -213,22 +239,29 @@
       });
     }
   };
-  if (root.ResizeObserver) { const watch = new ResizeObserver(refit); for (const el of [document.querySelector('nav.views'), document.querySelector('.top-actions'), document.querySelector('header.top')]) if (el) watch.observe(el); }
+  if (root.ResizeObserver) { const watch = new ResizeObserver(refit); for (const el of [nav, document.querySelector('.np-acts'), document.querySelector('header.np-bar')]) watch.observe(el); }
   root.addEventListener('resize', refit);
   // measure when header content changes (a count shown, a status said), coalesced to one reflow per frame
-  const head = document.querySelector('header.top');
-  if (head && root.MutationObserver) new MutationObserver(refit).observe(head, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'class', 'data-state'] });
+  new MutationObserver(refit).observe(document.querySelector('header.np-bar'), { subtree: true, childList: true, characterData: true, attributeFilter: ['hidden', 'data-open', 'data-pending', 'data-state'] });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitHeader);
 
   // Backup menu
   const menu = $('dataMenu'), menuButton = $('dataBtn');
+  let menuFrom = menuButton;   // what opened it, and has the keyboard back: the farm's name, or on a phone its line under More
   const closeMenu = restoreFocus => {
     const had = menu.contains(document.activeElement);
     menu.hidden = true;
-    menuButton.setAttribute('aria-expanded', 'false');
-    if ((restoreFocus || had) && !document.querySelector('dialog[open]')) menuButton.focus();
+    menuFrom.setAttribute('aria-expanded', 'false');
+    if ((restoreFocus || had) && !document.querySelector('dialog[open]')) menuFrom.focus();
   };
-  menuButton.addEventListener('click', e => { e.stopPropagation(); menu.hidden = !menu.hidden; menuButton.setAttribute('aria-expanded', String(!menu.hidden)); });
+  function toggleMenu(e, from) {
+    e.stopPropagation();
+    menuFrom = from;
+    menu.hidden = !menu.hidden;
+    from.setAttribute('aria-expanded', String(!menu.hidden));
+  }
+  menuButton.addEventListener('click', e => toggleMenu(e, menuButton));
+  root.LRFPhoneBar.init(toggleMenu);
   document.addEventListener('click', e => { if (!menu.hidden && !menu.contains(e.target)) closeMenu(); });
   $('exportBtn').addEventListener('click', () => { closeMenu(); App.exportBackup(); });
   $('saveNowBtn').addEventListener('click', () => { closeMenu(); App.saveNow(); });
