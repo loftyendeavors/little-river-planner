@@ -66,6 +66,19 @@ every line at one size, grouped by what is done together. The chosen row is pale
 round only on a bed or a bar. What changes is printed; the same figure ten times in a row is one figure and a shape. A thing stands in one place on a page. No job needs a
 swipe, a hold or a drag. A slide to send only for the large climate and water changes.
 
+**Charts.** What rises and falls along one line and helps decide something is drawn as hills, by one part (`LRFParts.land`, `js/landchart.js`): a night, a week, a season, a
+field. Where many things are compared at once, rows, bars and cells stay: the Timeline, the Forecast's crops, open beds, trays.
+
+- **The title is the answer** ("House B reached 106°"), and the chart is read without a guess: a scale with its unit at the left, every figure straight under its hour, week or
+  month, what it adds up to at the right. An edge goes through every reading. A reading that is missing leaves the ground open.
+- **The hills are one green**, pale at the back and dark in front; here the shade says which is nearer, not how much. A kind of crop keeps its own color: vegetables green,
+  microgreens ochre, flowers pink. Blue is water, salmon the ground under its dry line.
+- **Light says hot, cold or night,** and a figure says it too. It never moves.
+- **A mark stands on its exact reading,** on a thin stem that leaves the edge free: one dark, or orange red where it needs you, the others white. Figures and marks that would touch
+  give way by themselves, the ones that matter last.
+- **One pale band** runs through the hills and the figures, for the one hour, week or month that matters.
+- **No dashed or dotted line, and no line between months:** every other month is lightly shaded.
+
 **On a phone** (700 wide or less): 12 at the sides, a head with the title at 20 and one gray line, a back key of 48, keys side by side at 56 for the last step.
 What is pressed is at least 48 by 48.
 
@@ -84,9 +97,10 @@ What is pressed is at least 48 by 48.
 | `card`, `tile` | A card with its foot; a crop's photo |
 | `key`, `segment`, `stepper` | A key in its four looks; a choice of view; minus and plus round a figure |
 | `scale`, `photo`, `beds` | One question's answers in one bar; a photo to press; the beds of a place, to say where something stands |
+| `land` | A chart drawn as hills, with its marks and its rows of figures ("Charts") |
 | `icon` | One line weight |
 
-A list, a tag, a switch, a box to type in, a ring and the charts are drawn but not made: the first page that needs one makes it here, as a part.
+A list, a tag, a switch, a box to type in, a ring and the other charts are drawn but not made: the first page that needs one makes it here, as a part.
 
 ## The five rules
 
