@@ -34,7 +34,7 @@ FAULTS = [
  ('a bar is a day short', 'css/parts.css', "left: calc(var(--a) * var(--ppd) * 1px); width: max(4px, calc(var(--n) * var(--ppd) * 1px));", "left: calc(var(--a) * var(--ppd) * 1px); width: max(4px, calc((var(--n) - 1) * var(--ppd) * 1px));"),
  ('the widest view is wider than the page', 'js/timeline.js', "  const fitPpd = () => laneRoom() / (", "  const fitPpd = () => 1.15 * laneRoom() / ("),
  ('the tray strip adds the week up', 'js/timeline.js', "for (let k = i; k <= j; k++) most = Math.max(most, load[k]);", "for (let k = i; k <= j; k++) most += load[k];"),
- ('a long bar loses its name off the left', 'css/parts.css', ".np-tl-name { position: sticky; z-index: 1;", ".np-tl-name { position: relative; z-index: 1;"),
+ ('a long bar loses its name off the left', 'css/page-timeline.css', ".np-tl-name { position: sticky; z-index: 1;", ".np-tl-name { position: relative; z-index: 1;"),
  ('selecting draws the whole chart again', 'js/timeline.js', "      markSel();\n      // picked somewhere else (the card, a list)", "      render();\n      // picked somewhere else (the card, a list)"),
  ('an opening always says its days in full', 'js/timeline.js', "label = tries.find(t => measure('open', t) + (slim() ? 0 : OPEN_PAD) <= w) || '';", "label = tries[0];"),
  ('live trays show under a filter', 'js/timeline.js', "    drawn = (all ? SECTIONS : [filter]).flatMap(", "    drawn = (all ? SECTIONS : [filter, 'trays']).flatMap("),

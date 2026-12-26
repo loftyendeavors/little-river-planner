@@ -30,7 +30,7 @@ def alone(cmd, timeout, env=None, cwd=None):
     return out, err
 CD, TL, AH, DR = "js/card.js", "js/timeline.js", "js/ahead.js", "js/drag.js"
 PAGE = [
- ("the picked bed's row has no green name", "css/parts.css", ".np-tl-row.sel > .np-tl-label { color: var(--np-g4); }\n", ""),
+ ("the picked bed's row has no green name", "css/page-timeline.css", ".np-tl-row.sel > .np-tl-label { color: var(--np-g4); }\n", ""),
  ("Codex on #89: a bed hidden by the Timeline's filter or a closed garden is not opened to", TL, "    if (!row && pick.bed && revealSpace(eng, eng.bedOf(pick.bed))) row = find();\n", ""),
  ("Codex on #89: a bed picked does not open its closed garden", TL, "    if (s !== 'tower' && s !== 'trays' && prefs.shut[key]) { delete prefs.shut[key]; changed = true; }", "    void key;"),
  ("the planting open in the bed's season is not ringed", TL, "bar: (C && C.openRow && C.openRow()) || null, bed: sel.id };", "bar: null, bed: sel.id };"),

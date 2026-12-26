@@ -40,7 +40,7 @@ NODE = [
   ("a crop of a family with no group takes the first group", 'js/engine.js', "(look.byFamily || {})[c.family] || 'other');", "(look.byFamily || {})[c.family] || 'nightshades');", 'family has no group'),
 ]
 PAGE = [
-  ("the selected bar has no white line", 'css/parts.css', ".np-tl-bar.sel { z-index: 3; box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--np-ink); }", ".np-tl-bar.sel { z-index: 3; box-shadow: 0 0 0 4px var(--np-ink); }", 'Timeline the selected bar'),
+  ("the selected bar has no white line", 'css/page-timeline.css', ".np-tl-bar.sel { z-index: 3; box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--np-ink); }", ".np-tl-bar.sel { z-index: 3; box-shadow: 0 0 0 4px var(--np-ink); }", 'Timeline the selected bar'),
   ("a Timeline bar is not its crop's hue", 'js/timeline.js', "--lane:${x.lane};${hueOf(x.color)}`", "--lane:${x.lane};${hueOf('#777777')}`", 'every bar on the Timeline'),
   ("small grey text is the fainter grey again", 'css/app.css', "  --muted: #586a60;", "  --muted: #66786e;", 'small grey text'),
   ("white text stands on the bright orange", 'css/app.css', ".toast-action { border: 0; background: var(--flag-deep);", ".toast-action { border: 0; background: var(--flag);", 'white text never stands'),

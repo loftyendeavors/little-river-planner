@@ -2,7 +2,7 @@
 /* Little River Farm Planner — the season timeline.
  *
  * One row per growing space, one bar per planting: pale while the crop grows, stronger while it is picked, in the crop's own soft
- * color (css/parts.css holds how strong), and white after it until the ground is free again. A crop started in trays has a line that
+ * color (css/page-timeline.css holds how strong), and white after it until the ground is free again. A crop started in trays has a line that
  * leads in to its bar while Sowing days is on. A drop on a row plants on the date under the pointer; dragging a bar reschedules or
  * moves it. js/timelinecard.js is what stands beside the chart once a planting or open ground is pressed.
  *
@@ -264,7 +264,7 @@
   function refit() { for (const fit of fitList) fit(); }
 
   /**
-   * A crop's own hue, from the color it has in the plan. The strength is the sheet's (css/parts.css: every crop alike, about half), so this
+   * A crop's own hue, from the color it has in the plan. The strength is the sheet's (css/page-timeline.css: every crop alike, about half), so this
    * gives the hue, and how light and how full the plan's own color is, held to a narrow range there. No crop is gray, and none is near the
    * orange red that means "needs you now": a gray takes a leaf green, a red moves toward wine and an orange toward ochre.
    */

@@ -48,7 +48,7 @@ PAGE = [
  ("a bar shows no hint", CD, "    hintTimer = setTimeout(() => showHint(bar), 350);", "    hintTimer = 0;"),
  ("a bar keeps its hover text beside the hint", CD, "bar.lrfTitle = bar.getAttribute('title'); bar.removeAttribute('title');", "bar.lrfTitle = bar.getAttribute('title');"),
  ("a right-click opens the browser's own menu", CD, "    document.addEventListener('contextmenu', onContext);\n", ""),
- ("on the Timeline the card floats over the rows again: nothing makes room for it", "css/parts.css", ".np-timeline[data-beside=\"full\"] .np-tl-work { padding-right: 418px; }\n", ""),
+ ("on the Timeline the card floats over the rows again: nothing makes room for it", "css/page-timeline.css", ".np-timeline[data-beside=\"full\"] .np-tl-work { padding-right: 418px; }\n", ""),
  ("Codex on #85: on a phone Grown for sale's \"?\" is 24 high", CSS, "  .lrf-card .card-use .help-btn, .lrf-card .bed-season-use .help-btn { width: var(--control-phone); height: var(--control-phone); }\n", ""),
  ("Codex on #85: on a phone Planting details is a line high", CSS, "  .lrf-card .card-foot .link { display: inline-flex; align-items: center; min-height: var(--control-phone); }\n", ""),
  ("on the Map the card rests with a card's soft shadow, not a floating thing's", CSS, "  body[data-view=\"timeline\"] .card.float.lrf-card { box-shadow: var(--shadow-card); }", "  .card.float.lrf-card { box-shadow: var(--shadow-card); }"),

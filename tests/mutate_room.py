@@ -35,7 +35,7 @@ PAGE = [
  ("the planting is drawn on the last day it could go in, not the first", TL, "const t = fit.t, r = t.r, through = t.through, from = eng.occupancyFrom(t.p, r);", "const t = fit.t, r = t.r, through = t.through, from = t.latest || eng.occupancyFrom(t.p, r);"),
  ("a click plants it on the last day it could go in, not the first", TL, "App.place(App.state.armed, fit.o.bed.id, E.s2d(fit.t.p.date));", "App.place(App.state.armed, fit.o.bed.id, fit.t.latest || E.s2d(fit.t.p.date));"),
  ("a click on a lit opening selects the opening and plants nothing", TL, "      if (roomEl) { plantRoom(roomEl.dataset.room); return; }\n", ""),
- ("every other bar stays at full strength", "css/parts.css", ".np-tl-body.room .np-tl-bar:not(.np-tl-room) { opacity: 0.4; }\n", ""),
+ ("every other bar stays at full strength", "css/page-timeline.css", ".np-tl-body.room .np-tl-bar:not(.np-tl-room) { opacity: 0.4; }\n", ""),
  ("the words stand past the end of the opening", TL, "      const beside = (end - z) * ppd - 14, under = (end - a) * ppd - 10;", "      const beside = (end - z) * ppd + 400, under = (end - a) * ppd + 400;"),
  ("the line in the head counts the farm twice", TL, "farm = room.fits.size, name", "farm = room.fits.size * 2, name"),
  ("the hint never shows", TL, "    hint.hidden = false;\n    const at = bar.getBoundingClientRect()", "    hint.hidden = true;\n    const at = bar.getBoundingClientRect()"),
