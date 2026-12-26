@@ -116,12 +116,18 @@
         rank: 1
       }));
     }
-    if (viewOpen('trays') && root.LRFTraysView && root.LRFTrayMapView) {
-      out.push(thing('action', 'action:print-sowing-report', 'Print sowing report', ['nursery', 'trays', 'tray', 'sheet'], {
-        detail: 'On Nursery · pull list and tray maps on paper',
+    if (viewOpen('trays') && root.LRFTraysView && root.LRFNurserySheet) {
+      out.push(thing('action', 'action:print-sowing-report', 'Print nursery sheet', ['sowing report', 'sow', 'trays', 'tray', 'day'], {
+        detail: 'On Nursery · what to get ready, and every tray drawn',
         thumb: { glyph: true },
         go: () => goNurseryPrint('nuPrintTrays'),
         rank: 2
+      }));
+      out.push(thing('action', 'action:print-nursery-page', 'Nursery sheet on one page', ['print', 'sowing report', 'sow', 'trays', 'tray', 'day'], {
+        detail: 'On Nursery · the same trays, small, and what leaves the benches',
+        thumb: { glyph: true },
+        go: () => goNurseryPrint('nuPrintPage'),
+        rank: 9   // after every other sheet: the list for "print" is short
       }));
     }
     if (viewOpen('sow') && !framed) {
@@ -465,10 +471,10 @@
     if (!root.LRFTraysView) return;
     if (phone()) {   // This week has no Print on a phone: the press prints
       root.LRFSowView.openPage('trays');
-      const days = root.LRFTrayMapView.daysShown();
+      const form = id === 'nuPrintPage' ? 'page' : 'drawn', days = root.LRFNurserySheet.days(form);
       if (id === 'nuPrintList') root.LRFCrewSheet.printBench();
-      else if (days.length) root.LRFTrayMapView.printDays(days);
-      else UI.toast('No trays to sow in the week on screen.');
+      else if (days.length) root.LRFNurserySheet.print(form, days);
+      else UI.toast(form === 'page' ? 'Nothing to do in the nursery in the week on screen.' : 'No trays to sow in the week on screen.');
       return;
     }
     root.LRFTraysView.open('week');
@@ -716,7 +722,7 @@
 
   const phone = () => document.body.classList.contains('phone');
   const here = id => String(id).startsWith('tasks:') ||
-    ['view:sow', 'view:trays', 'view:climate', 'view:water', 'view:orders', 'action:record-harvest', 'action:print-week-list', 'action:print-sowing-report'].includes(id);
+    ['view:sow', 'view:trays', 'view:climate', 'view:water', 'view:orders', 'action:record-harvest', 'action:print-week-list', 'action:print-sowing-report', 'action:print-nursery-page'].includes(id);
   /** Go to a thing, from a phone too: what stands only on a page made for a computer opens in the full planner. */
   function jump(t) {
     root.LRFPhoneBar.close();

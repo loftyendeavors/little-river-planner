@@ -899,3 +899,99 @@ div.np-fc-show:not(.np-pop) :is(input[type="search"], .np-key) { background: #ff
   .np-fc-bar { height: 148px; }
   .np-fc-doubts { display: grid; justify-items: start; gap: 0; height: auto; margin-bottom: 28px; }
 }
+/* ── The Nursery's day on paper (js/nurserysheet.js, #1310) ── letter, upright, black, 0.75 in clear at the left. Sizes in points: 38 the day,
+   15 a name, 11 on 15 the rest, 9 row numbers, column heads and the foot; nothing smaller. A page is this size where it is measured and where it prints. */
+.np-sheets[data-measure] { position: absolute; left: -20000px; top: 0; }
+.np-sheet { box-sizing: border-box; display: flex; flex-direction: column; width: 8.5in; height: 11in; padding: 33pt 36pt 24pt 54pt; overflow: hidden; background: #fff; color: #000; font: 400 11pt/15pt var(--np-face); font-variant-numeric: tabular-nums; letter-spacing: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.np-sheet * { box-sizing: border-box; }
+.np-sheet :is(h1, h2, p) { margin: 0; }
+.np-sheet b { font-weight: 680; }
+.np-sheet i { font-style: normal; }
+.np-sheet small { font-size: 11pt; line-height: 13pt; }
+.np-sheet svg { display: block; flex: none; overflow: visible; }
+.np-sheet svg text { font-family: var(--np-face); }   /* 9 in the drawing's own measure, which is points */
+.np-sheet > header { flex: none; padding-top: 6pt; border-top: 3pt solid #000; }
+.np-sheet > header p { display: flex; align-items: baseline; gap: 14pt; line-height: 18pt; }
+.np-sheet > header p b { font-size: 15pt; }
+.np-sheet-farm { margin-left: auto; font-weight: 680; font-size: 13pt; }
+.np-sheet .np-sheet-farm svg { display: inline-block; width: 13pt; height: 13pt; margin-right: 4pt; vertical-align: -2pt; }
+.np-sheet-n:nth-child(2) { margin-left: auto; }
+.np-sheet h1 { margin: 1.5pt 0 0 -2pt; font: 400 38pt/45pt var(--np-face); letter-spacing: -0.04em; white-space: nowrap; }
+.np-sheet h1 b { font-weight: 700; }
+.np-sheet-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.np-sheet-body > * { flex: none; }
+.np-sheet > footer { flex: none; padding-top: 7pt; font-size: 9pt; line-height: 11pt; }
+.np-sheet-end { margin-left: auto; }
+.np-sheet-box { display: block; flex: none; width: 11.5pt; height: 11.5pt; border: 0.9pt solid #000; border-radius: 3pt; background: #fff; }
+.np-sheet-box svg { width: 100%; height: 100%; }
+.np-sheet-box path { fill: none; stroke: #000; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.np-sheet-head { display: flex; align-items: baseline; gap: 7pt; padding: 6pt 0; }
+.np-sheet h2 { font: 680 16pt/18pt var(--np-face); letter-spacing: -0.02em; }
+.np-sheet .np-sheet-small, .np-sheet .np-sheet-cols { font-size: 9pt; line-height: 12pt; }
+.np-sheet-unsaid { padding-bottom: 6pt; }
+/* what to bring out, and the seed */
+.np-sheet-ready { display: grid; grid-template-columns: 132pt minmax(0, 1fr); gap: 8pt; padding: 12pt 0; }
+.np-sheet-ready > div:first-child p { display: grid; grid-template-columns: 14pt 22pt minmax(0, 1fr); column-gap: 4pt; align-items: baseline; min-height: 18pt; }
+.np-sheet-ready > div:first-child b { font-size: 15pt; text-align: right; }
+.np-sheet-ready > div:first-child .np-sheet-box { align-self: start; margin-top: 2.5pt; }
+.np-sheet-ready small { display: block; font-size: 9pt; line-height: 11pt; }
+.np-sheet-seeds[data-two] { display: grid; grid-template-columns: 1fr 1fr; column-gap: 12pt; }
+.np-sheet-seeds p { display: grid; grid-template-columns: 15pt minmax(0, 1fr) 34pt; min-height: 15pt; line-height: 14pt; align-items: start; }
+.np-sheet-seeds[data-known] p { grid-template-columns: 15pt minmax(0, 1fr) 27pt 37pt 29pt; }
+.np-sheet-seeds p.np-sheet-small { min-height: 12pt; line-height: 12pt; }
+.np-sheet-seeds p > :nth-child(n+3) { text-align: right; }
+.np-sheet-seeds b { letter-spacing: -0.01em; }
+.np-sheet-seeds > .np-sheet-small { grid-column: 1 / -1; padding-left: 15pt; }
+.np-sheet-seeds .np-sheet-box { width: 9.5pt; height: 9.5pt; margin-top: 2pt; }
+.np-sheet-strip { display: flex; flex-wrap: wrap; gap: 4pt 16pt; padding: 6pt 0 9pt; }
+.np-sheet-strip p { display: flex; align-items: center; gap: 5pt; white-space: nowrap; }
+.np-sheet-strip b { font-size: 15pt; }
+/* the trays, two by two */
+.np-sheet-pair { display: grid; grid-template-columns: 1fr 1fr; column-gap: 16pt; padding-bottom: 18pt; }
+.np-sheet-tray { min-width: 0; }
+.np-sheet-tray > p { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 5pt; }
+.np-sheet-tray > p > b { font-size: 13pt; line-height: 18pt; }
+.np-sheet-tray > div { display: flex; }
+.np-sheet-labels { position: relative; flex: 1; min-width: 0; }
+.np-sheet-bar { position: absolute; left: 9.7pt; width: 1.2pt; background: #000; }
+.np-sheet-label { position: absolute; left: 21.5pt; right: 0; }
+.np-sheet-label > .np-sheet-box { position: absolute; left: -17pt; top: 1.75pt; }
+.np-sheet-label > b { display: block; font-size: 15pt; line-height: 16pt; letter-spacing: -0.02em; }
+.np-sheet-label > span { display: block; }
+.np-sheet-lots { display: flex; flex-wrap: wrap; gap: 3pt; padding: 3pt 0; }
+/* a tray's outline to tick, one for each */
+.np-sheet-label > .np-sheet-lots { display: flex; }
+.np-sheet-lots i { width: 12pt; height: 24pt; border: 0.9pt solid #000; border-radius: 3pt; background: #fff; }
+.np-sheet-label > b[data-long] { font-size: 13pt; }   /* a word too long for the column at 15 */
+[data-form="page"] .np-sheet-pair { column-gap: 12pt; padding-bottom: 6pt; }
+[data-form="page"] .np-sheet-label[data-empty] > span { white-space: nowrap; }
+.np-sheet-cols { display: grid; grid-template-columns: 34pt 27pt 30pt; margin-left: auto; text-align: right; }
+[data-form="page"] .np-sheet-label:not([data-empty]) { display: grid; grid-template-columns: minmax(0, 1fr) 34pt 27pt 30pt; }
+[data-form="page"] .np-sheet-label:not([data-empty]) > :is(span, span + b) { text-align: right; }
+[data-form="page"] .np-sheet-label > b { font-size: 12.5pt; line-height: 14pt; letter-spacing: -0.03em; }
+[data-form="page"] .np-sheet-label > b[data-long] { font-size: 11pt; }
+[data-form="page"] .np-sheet-label > span { line-height: 14pt; }
+[data-form="page"] .np-sheet-label > small { grid-column: 1 / -1; }
+/* live trays: an outline to tick for each */
+.np-sheet-live { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12pt; padding-bottom: 12pt; }
+[data-form="page"] :is(.np-sheet-head, .np-sheet-live) { padding: 3pt 0; }
+[data-form="page"] .np-sheet-live > div { display: flex; gap: 7pt; }
+[data-form="page"] .np-sheet-live .np-sheet-lots { flex: none; align-content: flex-start; max-width: 60pt; }
+.np-sheet-live b { font-size: 12.5pt; }
+.np-sheet-live :is(b, p > span) { display: block; }
+.np-sheet-live[data-big] b { font-size: 15pt; line-height: 17pt; }
+.np-sheet-live[data-big] .np-sheet-lots i { width: 22pt; height: 44pt; border-radius: 4.5pt; }
+/* a line with a box: pots, and what leaves the benches */
+.np-sheet-row { display: grid; grid-template-columns: 14pt minmax(0, 6fr) minmax(0, 5fr) minmax(0, 6fr); column-gap: 6pt; padding: 1.5pt 0; }
+.np-sheet-row > .np-sheet-box { margin-top: 1.75pt; }
+.np-sheet-row > :last-child { text-align: right; }
+.np-sheet-sign { display: flex; align-items: flex-end; gap: 6pt; margin-top: auto; padding-top: 12pt; white-space: nowrap; }
+[data-form="page"] .np-sheet-sign { padding-top: 3pt; }
+.np-sheet-sign i { flex: 1; height: 15pt; border-bottom: 0.6pt solid #000; }
+.np-sheet-sign i[data-wide] { flex: 2; }
+@page np-sheet { size: letter portrait; margin: 0; }
+@media print {
+  .np-sheet { page: np-sheet; break-after: page; break-inside: avoid; }
+  .np-sheet:last-child { break-after: auto; }
+  .np-sheet * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
