@@ -397,6 +397,13 @@
     // which side's record of each sowing stands: the seed lines below follow it, and so do the lots (settleStock)
     const sowing = new Map();
     for (const x of [...hs, ...hm, ...ht]) if (sowingOf(x) != null && side.has(kindOf(x))) sowing.set(sowingOf(x), side.get(kindOf(x)));
+    // Seed sown again has no line of history: its own seed lines tell its story. What one side changed is that side's; where both did,
+    // a sowing taken back (a line of 0 seeds) stands taken back, and otherwise the cloud's lines stand.
+    const us = linesOf(s0, 'seedUse'), um = linesOf(m, 'seedUse'), ut = linesOf(t, 'seedUse');
+    for (const batch of new Set([...us, ...um, ...ut].filter(isAgain).map(batchOf).filter(b => b != null))) {
+      const [ls, lm, lt] = [us, um, ut].map(list => list.filter(u => batchOf(u) === batch)), back = list => list.length > 0 && list.every(u => !(num(u.quantity) > 0));
+      sowing.set(batch, same(lm, lt) || same(ls, lm) ? 't' : same(ls, lt) || back(lm) ? 'm' : 't');
+    }
     for (const [batch, who] of sowing) ctx.sowings.set(batch, who);
     // history: the cloud's lines in the cloud's order, without the lines of a job whose story is this device's and which this
     // device no longer has; then this device's lines of those jobs that the cloud's history lacks. Lines of no kind: by the bag.
@@ -405,7 +412,7 @@
     for (const x of hm) if (!loose(x) && side.get(kindOf(x)) === 'm' && take(mineHas, x)) history.push(x);
     history.push(...minus(minus(hm.filter(loose), hs.filter(loose)), ht.filter(loose)));
     // seed used: the lines of a sowing come from the side whose record of that sowing stands. Lines of no known sowing: by the bag.
-    const us = linesOf(s0, 'seedUse'), um = linesOf(m, 'seedUse'), ut = linesOf(t, 'seedUse'), whose = u => sowing.get(batchOf(u)), free = u => whose(u) === undefined;
+    const whose = u => sowing.get(batchOf(u)), free = u => whose(u) === undefined;
     const goneUse = bagOf(minus(us.filter(free), um.filter(free)));
     const seedUse = [...ut.filter(u => (free(u) ? !take(goneUse, u) : whose(u) === 't')), ...um.filter(u => whose(u) === 'm'), ...minus(minus(um.filter(free), us.filter(free)), ut.filter(free))];
     const special = { done: Object.keys(done).length ? done : undefined };

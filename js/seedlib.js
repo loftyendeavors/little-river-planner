@@ -1021,12 +1021,16 @@
     const { batchId, lib, used, left, entries } = drawSeed(inventory, s, quantity, date, 'again', ctx), flow = p.workflow && typeof p.workflow === 'object' ? p.workflow : {};
     return { planting: { ...p, workflow: { ...flow, seedUse: [...listOf(flow, 'seedUse'), ...entries] } }, inventory: used.length ? lib : null, used, untracked: left > 1e-9 ? left : 0, quantity, stockUnit: s.stockUnit, batchId };
   }
-  /** Take one of those back: its seed goes back on its lots. */
+  /**
+   * Take one of those back: its seed goes back on its lots. A line of 0 seeds stays in its place, for the join to tell a sowing taken
+   * back from one the other device has not seen (js/merge.js).
+   */
   function takeBackAgain(engine, inventory, p, batchId, ctx) {
-    const flow = p.workflow && typeof p.workflow === 'object' ? p.workflow : {}, uses = listOf(flow, 'seedUse'), mine = uses.filter(u => isAgain(u) && u.batchId === batchId);
+    const flow = p.workflow && typeof p.workflow === 'object' ? p.workflow : {}, uses = listOf(flow, 'seedUse'), mine = uses.filter(u => isAgain(u) && u.batchId === batchId && Number(u.quantity) > 0);
     if (!mine.length) throw new Error('That sowing is no longer recorded.');
     const { lib, returned, lost } = returnSeed(inventory, mine, batchId, ctx);
-    return { planting: { ...p, workflow: { ...flow, seedUse: uses.filter(u => !mine.includes(u)) } }, inventory: returned ? lib : null, returned, lost, stockUnit: mine[0].unit };
+    const { unit, date } = mine[0], none = { lotId: null, quantity: 0, unit, date, batchId, source: 'again' };
+    return { planting: { ...p, workflow: { ...flow, seedUse: [...uses.filter(u => !mine.includes(u)), none] } }, inventory: returned ? lib : null, returned, lost, stockUnit: unit };
   }
   /**
    * Record a sowing. input: { date: 'YYYY-MM-DD', quantity?: what was used (the plan's own count when left out), note? }.
