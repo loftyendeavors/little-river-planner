@@ -299,9 +299,12 @@
       }, { dataset: { problem: entry.code } });
       return row;
     });
-    const page = ctx.page({ fill: true, see: h('div.np-walk-rows', { 'data-foot': true }, rows), ask: group.other });
+    const left = h('div.np-walk-left');
+    const page = ctx.page({ fill: true, see: h('div.np-walk-rows', { 'data-foot': true }, rows), left, ask: group.other });
     function show() {
       const at = more.findIndex(entry => entry.code === ctx.session.find?.code);
+      const out = at < 0 ? null : takeOut(ctx, ctx.session.find, nameOf(more[at].code, catalog));
+      left.replaceChildren(...(out ? [out] : []));
       rows.forEach((row, i) => row.setAttribute('aria-pressed', String(i === at)));
       page.say(at < 0 ? { word: 'Something else', line: 'Press its name.' } : { word: nameOf(more[at].code, catalog), line: sayOf(more[at].code, catalog) });
       ctx.key(at < 0 ? 'Press a name above' : 'Next', at < 0);
