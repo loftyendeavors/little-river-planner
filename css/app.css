@@ -142,14 +142,13 @@ body.armed .lib-foot { background: var(--flag-soft); }
 #map { width: 100%; height: 100%; display: block; touch-action: none; user-select: none; -webkit-user-select: none; background:
   radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--ink) 16%, transparent) 1px, transparent 0) 0 0 / 22px 22px; }
 /* with the farm photo, the map is the planner's plain paper and the photo lies on it as a sheet: a crisp edge with a soft shadow
-   under it (his word, Dec 3, over a blurred edge and a tone matched to the photo). Where the photo is larger than the map it covers
-   it edge to edge (js/map.js, farmView) */
+   under it. Where the photo is larger than the map it covers it edge to edge (js/map.js, farmView) */
 #map.on-photo { background: transparent; }
 #map { position: relative; }
 /* the sheet: a box under the map, placed in screen pixels by js/map.js (applyView), so its shadow keeps its size at any zoom and is
-   not drawn again on every frame of a pan, as a filter inside the map's own drawing would be (the reviewer of #146) */
+   not drawn again on every frame of a pan, as a filter inside the map's own drawing would be */
 .map-sheet { position: absolute; left: 0; top: 0; background: var(--paper); border-radius: var(--corner-8); box-shadow: 0 0 0 1px rgba(19, 36, 28, 0.34), 0 1px 2px rgba(19, 36, 28, 0.3), 0 6px 14px rgba(19, 36, 28, 0.16), 0 28px 56px -10px rgba(19, 36, 28, 0.34); transform-origin: 0 0; pointer-events: none; will-change: transform; }
-/* a print lying in a tray (the Map study, Dec 4): with the photo shown, the map's ground is a step deeper than the panels beside it,
+/* a print lying in a tray: with the photo shown, the map's ground is a step deeper than the panels beside it,
    with a soft shadow falling in at its top, and the sheet has a rounded corner, a hairline edge and a shadow in three layers: where
    it touches, where it lifts, and the room about it. The photo is cut to the sheet's corner at any zoom (--sheet-corner, js/map.js) */
 .view-map:has(> #map.on-photo) { background: color-mix(in srgb, var(--ink) 7%, var(--paper)); box-shadow: inset 0 14px 26px -16px rgba(19, 36, 28, 0.32), inset 0 1px 0 rgba(19, 36, 28, 0.1); }
@@ -377,7 +376,7 @@ button.as-more:hover { background: var(--paper); color: var(--ink); }
 .insp-head.planting { border-left: 6px solid var(--crop); }
 .eyebrow { font: 500 var(--type-11) var(--mono); text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); }
 .insp-head h2 { font-size: var(--type-24); text-wrap: balance; }
-/* the way back to the bed, first in the head (his, Nov 19: "Everything in …" at the foot was no way back) */
+/* the way back to the bed, first in the head */
 .insp-head > .insp-back { justify-self: start; display: inline-flex; align-items: center; gap: var(--space-4); min-height: var(--control-in); font-size: var(--type-13); font-weight: 600; }
 .insp-back > span { font-size: var(--type-18); line-height: 1; text-decoration: none; }
 .spec { color: var(--ink-2); font-family: var(--mono); font-size: var(--type-13); }
@@ -1040,7 +1039,7 @@ body[data-view="sow"] .view-sow { background: var(--paper); }
 .tk-row.shared::after { content: ''; position: absolute; left: var(--space-4); top: 0; bottom: 0; width: 3px; background: var(--muted); pointer-events: none; }
 .tk-more { display: block; margin: 2px 20px 2px; border: 0; background: none; padding: var(--space-4) 0; font-size: var(--type-13) !important; font-weight: 600 !important; color: var(--muted) !important; text-decoration: underline; text-underline-offset: 3px; }
 .tk-more:hover { color: var(--ink) !important; }
-/* Late, under today's work: one line that opens its rows in place (owner, Nov 30). The orange is the one for what is late. */
+/* Late, under today's work: one line that opens its rows in place. The orange is the one for what is late. */
 .tk-late { border-top: 1px solid var(--tk-hair); margin-top: var(--space-8); }
 .tk-late-head { display: flex; align-items: center; gap: var(--space-8); padding-right: var(--space-16); }
 .tk-late-btn { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: var(--space-8); border: 0; background: none; padding: var(--space-12) var(--space-16); min-height: var(--control); text-align: left; cursor: pointer; transition: background var(--speed-press) var(--ease); }
@@ -1638,7 +1637,7 @@ body.phone .op-scope .link { min-height: var(--control-phone); display: inline-f
 .op-answer b { display: block; font: 600 var(--type-13) var(--body); color: var(--ink); }
 .op-answer small { font-size: var(--type-11); color: var(--muted); }
 .op-none { padding: var(--space-32) var(--space-8); font-size: var(--type-15); color: var(--muted); }
-/* the openings where nothing on his list fits: one quiet line at the foot of the list, to show or hide them */
+/* the openings where nothing on the grower's list fits: one quiet line at the foot of the list, to show or hide them */
 .op-rest { margin: 0; padding: var(--space-16) var(--space-8); font-size: var(--type-13); color: var(--muted); }
 /* the Forecast's way here: one link in a short week's popup */
 .dialog .hv-openings { margin: var(--space-12) 0 var(--space-16); }
@@ -2659,8 +2658,7 @@ body.phone .tk-tabs button { min-height: calc(var(--control-phone) - 2px); }
 /* ───────────────────────────── The card, part 1 (DESIGN.md, rule 2), on by default, its tick "Floating card" ─────────────────────────────
    Only while the tick is on (body[data-card="on"], set by js/card.js): the side panel leaves the Map and the Timeline, and a
    bed or a planting picked opens one card. On the Map it floats over the map, which runs the whole width under it and never
-   changes size: under the map's tools, above its key, as tall as what it holds (his word, Dec 2: the card stays if the map shows
-   behind it). On the Timeline, on a screen 1200 wide or more, it is docked at the right and the rows make room for it, since a
+   changes size: under the map's tools, above its key, as tall as what it holds (the map shows behind it). On the Timeline, on a screen 1200 wide or more, it is docked at the right and the rows make room for it, since a
    row's late season cannot be panned to the way a map can; narrower, it floats under the Timeline's tools. It comes and goes
    with the same short slide at every width.
    Off, none of this applies. */
@@ -2946,7 +2944,7 @@ body.phone .card-find-crop { min-height: var(--control-phone); }
   .card-box select, .card-box input, .card-date, .card-row-head, .lrf-card .btn.small, .stage > .card-said-float .btn.small, .card-menu-item, .card-cal-day, .card-cal-month .icon-btn { min-height: var(--control-phone); }
   .card-cal-day, .card-cal-month .icon-btn { width: var(--control-phone); height: var(--control-phone); }
   .card-cal { width: min(340px, calc(100vw - 16px)); }
-  .lrf-card .card-use .help-btn, .lrf-card .bed-season-use .help-btn { width: var(--control-phone); height: var(--control-phone); }   /* Codex on #85 */
+  .lrf-card .card-use .help-btn, .lrf-card .bed-season-use .help-btn { width: var(--control-phone); height: var(--control-phone); }
   .lrf-card .card-foot .link, .fail-risk-review { display: inline-flex; align-items: center; min-height: var(--control-phone); }
   .fail-risk-more summary { min-height: var(--control-phone); padding: var(--space-8) 0; }
 }
@@ -3207,7 +3205,7 @@ body.phone .wf-board button, body.phone .wf-tools button, body.phone .wf-dashboa
 }
 
 
-/* One group of pots or crates in Edit layout (owner's drawing, Dec 9): picture, then one setting a line in two soft groups */
+/* One group of pots or crates in Edit layout: picture, then one setting a line in two soft groups */
 .crate-card { padding: var(--space-12); display: grid; gap: var(--space-12); }
 .cc-short { justify-self: start; margin: 0; font-size: var(--type-11); font-weight: 600; color: var(--warn); background: var(--warn-soft); padding: var(--space-4) var(--space-8); border-radius: var(--corner-pill); }
 .cc-fig { margin: 0; display: grid; gap: var(--space-8); }
@@ -3522,7 +3520,7 @@ h2, h3, .date-big { letter-spacing: -0.022em; }
 .btn.quiet:not(:disabled):hover { background: var(--tint); }
 .btn.danger { box-shadow: 0 0 0 1px color-mix(in srgb, var(--bad) 40%, transparent), 0 1px 1px rgb(var(--ink-a) / 0.04); }
 
-/* a switch: its sides lie in a track, the chosen one raised in white (the owner's, Nov 30) */
+/* a switch: its sides lie in a track, the chosen one raised in white */
 .seg { border: 0; background: var(--track); padding: var(--space-4); gap: 2px; border-radius: var(--corner-8); overflow: visible; }
 .seg button { background: none; border: 0; border-radius: var(--corner-4); color: var(--ink-2); font-weight: 600; transition: background-color var(--speed-press) var(--ease), color var(--speed-press) var(--ease), box-shadow var(--speed-press) var(--ease); }
 .seg button + button { border-left: 0; }
@@ -3676,7 +3674,7 @@ select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.o
 /* the strip that says no plan is here: a plate, in the flag's tint */
 .first-run { margin: var(--gap-plate) var(--gap-plate) 0; border: 0; border-radius: var(--corner-20); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--flag) 55%, transparent), var(--shadow-card); position: relative; z-index: 25; }
 .loose, .find, .find-sheet { border: 0; box-shadow: var(--shadow-float); }
-/* a farm with no photo stands on a quiet green, not on grey (the owner's, Dec 5: a green that is easy on the eye) */
+/* a farm with no photo stands on a quiet green, not on grey */
 body[data-layout]:has(#map:not(.on-photo)) { background: #c3d7c3; }
 #map:not(.on-photo) .plate { fill: rgb(250 251 249 / 0.96); stroke: rgb(var(--ink-a) / 0.14); filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.12)) drop-shadow(0 5px 10px rgb(0 0 0 / 0.1)); }
 /* photographs get room: in the library a variety's picture is read, not guessed at */
@@ -3684,7 +3682,7 @@ body[data-layout]:has(#map:not(.on-photo)) { background: #c3d7c3; }
 .lib-var > .thumb { width: 24px !important; height: 24px !important; }
 .thumb.key { border-left-width: 3px; }
 
-/* ══ 11. The refinement (Dec 11, afternoon): one frame, one masthead, one table, one card, on every page ══ */
+/* ══ 11. The refinement: one frame, one masthead, one table, one card, on every page ══ */
 
 /* ── 11.1 the frame: every page that is read is the same sheet in the same place; two wide pages may run wider ── */
 :root {
@@ -3840,7 +3838,7 @@ dialog, .dialog { border-radius: var(--corner-20); }
 .tr-plan-head input[type="text"]:hover, .tr-plan-head input:not([type]):hover, .tr-plan-head input:focus { box-shadow: inset 0 0 0 1px var(--line); padding-left: var(--space-8); }
 .tr-plan-head select { width: auto; max-width: 260px; padding-right: var(--space-32); text-overflow: ellipsis; }
 
-/* ══ 12. Third pass (Dec 11, 15:20): the layer on the planner's own scale, and the last quiet things ══ */
+/* ══ 12. Third pass: the layer on the planner's own scale, and the last quiet things ══ */
 /* a scroll bar is thin and quiet, on Windows as on a Mac */
 * { scrollbar-width: thin; scrollbar-color: rgb(var(--ink-a) / 0.24) transparent; }
 /* the Map's tools are one plate, not seven */
@@ -4014,7 +4012,7 @@ body.phone .tk-tabs { padding: 1px; }
   .view-seeds, .view-succession { margin-top: var(--space-4); }
 
 }
-/* ══ 13. The sweep after the look (Dec 12): what the look left awkward on the made-up farm ══ */
+/* ══ 13. The sweep after the look: what the look left awkward on the made-up farm ══ */
 /* a short piece of a task's line (a place, a count) stays whole */
 .tk-bit { white-space: nowrap; }
 /* Upcoming weeks beside the day's lists: each half's figures over its pictures, so neither wraps a word at a time */
@@ -4032,7 +4030,7 @@ body.phone .tk-tabs { padding: 1px; }
   table.sd th[data-col="size"] { width: 168px !important; }
 }
 
-/* ══ 14. Polish sweep (Dec 12): visual, dialog, table and phone rough spots ══ */
+/* ══ 14. Polish sweep: visual, dialog, table and phone rough spots ══ */
 /* Season's dates: the nested "Save name and year" bar stays in flow so it never clips the note below it */
 .dialog.bk.fd .fd-farm .dialog-actions { position: static; margin: var(--space-8) 0 0; padding: 0; border-top: 0; background: none; }
 /* Openings: the crop input sits inside .op-crop-box's own border, with no second box drawn around it */
@@ -4154,7 +4152,7 @@ button.tm-mini:hover, button.tm-mini:focus-visible { background: var(--surface);
   body.phone .bnf { display: none; }
 }
 
-/* ══ 15. The Nursery's benches (Dec 15): the season, then the day ══ */
+/* ══ 15. The Nursery's benches: the season, then the day ══ */
 @media screen {
   #bnRoom { margin-top: var(--space-24); }
   #bnRoom .bn-head { gap: var(--space-8) var(--space-16); }
@@ -4926,7 +4924,7 @@ label.cd-l:has(select) { cursor: pointer; }
 .cl { height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; color: var(--ink); font: 500 var(--type-13)/1.4 var(--body); font-variant-numeric: tabular-nums; position: relative; isolation: isolate; }
 .cl [hidden] { display: none !important; }
 .cl :is(h2, h3, h4, p) { margin: 0; }
-/* as wide as the header's plate over it (the grower, Dec 16, 2026) */
+/* as wide as the header's plate over it */
 .cl-head, .cl-all, .cl-note { width: calc(100% - 2 * var(--gap-plate)); margin-inline: auto; }
 /* these scroll: measured from the window, or a scroll bar that takes room would leave them short of the header on the right. The bar stands in the gap, which on a phone is too narrow for it. */
 body:not(.phone) :is(.cl-all, .cl-note) { width: calc(100vw - 2 * var(--gap-plate)); margin-inline: var(--gap-plate) 0; }
@@ -5956,7 +5954,7 @@ body.phone .cl-house-h { padding-left: var(--space-16); }
   .cw-say { font-size: var(--type-18); }
 }
 
-/* ── the Dosatrons (js/dosatronview.js): every tank, and the set-up on the farm's own map (drawn with the grower, Dec 17) ── */
+/* ── the Dosatrons (js/dosatronview.js): every tank, and the set-up on the farm's own map ── */
 .dv-card { background: var(--raised); border-radius: var(--corner-20); box-shadow: var(--shadow-card); }
 ul.dv-tanks { max-width: 620px; padding: var(--space-4) var(--space-12); }
 .wf-block ul.dv-tanks { padding: 0; }
@@ -6040,7 +6038,7 @@ body.phone .dv .btn, body.phone .dv-tank .btn, body.phone .dv-sheet .btn:not(.dv
 .dv-remove { justify-self: start; margin-top: var(--space-8); }
 @media (max-width: 1100px) { .dv-two { grid-template-columns: minmax(0, 1fr); } .dv-setup { max-width: 480px; } }
 
-/* Restaurant orders: Orders, Harvest sheet, Inventory (docs/PRODUCT.md, Dec 21) */
+/* Restaurant orders: Orders, Harvest sheet, Inventory (docs/PRODUCT.md) */
 .fo{font:var(--type-15)/1.35 var(--body);font-variant-numeric:tabular-nums;color:var(--ink)}
 .fo :is(h2,h3,p,dl,dd){margin:0}
 .fo :is(b,h2,h3){font-weight:600}

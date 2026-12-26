@@ -121,7 +121,7 @@ def run(pw):
       return { hidden, seen: seen(arg.bed), ringed: ringed(), before, after: at() };""", arg)
     check("a planting picked from elsewhere, its row out of sight, is ringed and brought into view, up or down only", plant["hidden"] is False and plant["seen"] is True and plant["ringed"] == [P1] and plant["before"]["left"] > 0 and plant["after"]["left"] == plant["before"]["left"], plant)
 
-    # ── hidden by the Timeline's own settings, kept by the browser: its kind filtered out, its garden closed (Codex on #89) ──
+    # ── hidden by the Timeline's own settings, kept by the browser: its kind filtered out, its garden closed ──
     hid = js("""const T = LRFTimeline, P = T.prefs(), g = eng.gardenOf(eng.bedOf(arg.bed)).id;
       A.select(null); await sleep(150);
       let left = null;

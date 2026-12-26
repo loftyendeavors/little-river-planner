@@ -79,7 +79,7 @@ with sync_playwright() as pw:
     # from its tab the page asks for the crop first (0.99); with one chosen, the three numbered cards
     asked = js("return { ask: !!q('succ-ask'), cards: qa('succ-card').length, head: txt('succ-title'), inside: !!document.querySelector('[data-hook=\"succ-ask\"] [data-hook=\"succ-title\"]') };") or {}
     check("opened from its tab, the page asks for the crop in one card headed “New succession” and drafts nothing", asked.get("ask") and asked.get("cards") == 0 and asked.get("inside") and asked.get("head") == "New succession", asked)
-    # a crop he grows is a tile: one press starts the setup of that crop, as the menu does; the page is then put back to the blank asking state
+    # a crop the grower grows is a tile: one press starts the setup of that crop, as the menu does; the page is then put back to the blank asking state
     tile = js("const t = q('succ-crop-tile'); return t ? t.dataset.crop : null;")
     page.locator('[data-hook="succ-crop-tile"]').first.click(); wait(1200)
     opened = js("return { crop: D.cropId, cards: qa('succ-card').length };") or {}
@@ -157,7 +157,7 @@ with sync_playwright() as pw:
         record: r && r.run ? r.run.bedIds : null, want: all.filter(id => id !== bed), rows: qa('succ-row').length };
       sq2.click(); await new Promise(res => setTimeout(res, 1200)); out.back = D.out.length === 0; return out;""") or {}
     check("a bed pressed in Where is left out: the page sends the garden's other beds as bedIds, and no planting goes in it", not bp.get("none") and bp.get("pressed") == "true" and bp.get("out") and not bp.get("rowsBed") and not bp.get("solverBed") and bp.get("record") == bp.get("want") and bp.get("rows", 0) >= 1 and "left out" in bp.get("title", "") and bp.get("back"), bp)
-    # ── a bed left out and dates with no bed, together (Codex on #157): the notice does not offer the succession's own garden, and a garden it
+    # ── a bed left out and dates with no bed, together: the notice does not offer the succession's own garden, and a garden it
     #    does offer brings no planting into the bed left out. Read off the page's own answer, as Add would keep it ──
     lo = js("""const sq = qa('succ-bed-pick'); if (!sq.length) return { none: true };
       const keep = { by: D.by, every: D.every, datesFor: D.datesFor, from: D.from, to: D.to, then: D.then.slice(), out: D.out.slice() };
@@ -191,7 +191,7 @@ with sync_playwright() as pw:
     check("“Leave this planting out” takes exactly that planting out of the proposal, says so, and adds nothing", dropped.get("ns") == [n for n in before.get("ns", []) if n != target] == dropped.get("solved") and dropped.get("said", "").startswith("1 planting left out") and dropped.get("n") == before.get("n"), dropped)
     press("succ-undrop", 1500)
     check("Put them back brings the planting back", js("return qa('succ-bar').map(b => +b.dataset.n).sort((a, b) => a - b);") == before.get("ns"))
-    # every planting left out: the line and its way back stay (Codex on #157)
+    # every planting left out: the line and its way back stay
     one = js("""const keep = { by: D.by, every: D.every, to: D.to, drop: D.drop.slice() }; Object.assign(D, { by: 'beds', every: '7', to: D.from, drop: [] }); SU.render(); await new Promise(res => setTimeout(res, 1500));
       const bars = qa('succ-bar'); if (bars.length !== 1) { Object.assign(D, keep); SU.render(); await new Promise(res => setTimeout(res, 1200)); return { bars: bars.length }; }
       bars[0].click(); await new Promise(res => setTimeout(res, 500)); q('succ-leave-out').click(); await new Promise(res => setTimeout(res, 1500));
@@ -257,7 +257,7 @@ with sync_playwright() as pw:
     press("succ-undo", 1500)
     check("its Undo puts the run back on its plantings", js("return state();").get("runs") == 1 and js("return state();").get("inRuns") == len(want_rows))
     js("const run = A.runs()[0]; document.querySelector('[data-hook=\"succ-run\"][data-run=\"' + run.id + '\"]').click(); return 1;"); wait(1000)
-    # a planting of the run sent to To place is said on the run, and counted by the tick that takes them out (Codex on #103)
+    # a planting of the run sent to To place is said on the run, and counted by the tick that takes them out
     wt = js("""const run = A.runs()[0], p = S.runPlantings(St.plan, run.id)[0]; A.sendToWait(p.id); await new Promise(r => setTimeout(r, 600));
       document.querySelector('[data-hook="succ-run"][data-run="' + run.id + '"]').click(); await new Promise(r => setTimeout(r, 900));
       const out = { said: txt('succ-kept-waiting'), tick: (q('succ-remove-all') && q('succ-remove-all').closest('label') || {}).textContent || '', n: S.runPlantings(St.plan, run.id).length };
@@ -331,7 +331,7 @@ with sync_playwright() as pw:
         check("a crop on a yield nobody has checked is refused to an amount, in words, with nothing to add", "nobody has checked" in un.get("said", "") and un.get("unchecked") == "1" and not un.get("add"), un)
     else: check("a crop on a yield nobody has checked is refused to an amount, in words, with nothing to add", False, "no such crop in this plan")
 
-    # ── a variety sold in a unit of its own: the amount starts from, and the crop's line is said in, that unit (Codex on #103) ──
+    # ── a variety sold in a unit of its own: the amount starts from, and the crop's line is said in, that unit ──
     vu = js("""const c = eng.crop(arg.crop), v = eng.varietiesOf(c.id)[0]; if (!v) return { none: true };
       const base = eng.unitOf(c), other = base === 'pint' ? 'quart' : 'pint', u0 = St.undo.length; await A.setSellV(v.id, { unit: other }, 'A unit of its own'); await new Promise(r => setTimeout(r, 400));
       A.openAhead({ mode: 'succession', cropId: c.id, varietyId: v.id, by: 'amount' }); await new Promise(r => setTimeout(r, 1800));
@@ -630,7 +630,7 @@ with sync_playwright() as pw:
     check("no screen visited says “series” for a succession, nor “Plan to a weekly amount”", words == [], words)
     # a phone's width, in the full planner (a review of #150): every control of the three cards in each way of planning is in view and on top.
     # The controls are named first at the wide page, way by way: one that is there wide and not drawn at a phone's width is said, by name,
-    # and not passed over for having no place on the screen (Codex on #157)
+    # and not passed over for having no place on the screen
     CTRL = """const ctrl = () => { const count = new Map(); return [...document.querySelectorAll('[data-hook="succ-card"] :is(button, select, input)')].filter(el => !el.disabled).map(el => {
         const k = (el.dataset.hook || el.id || el.tagName) + ':' + (el.dataset.value || el.dataset.bed || el.dataset.garden || el.dataset.n || ''), i = count.get(k) || 0; count.set(k, i + 1); return { el, key: k + '#' + i }; }); };"""
     js("void A.openAhead({ mode: 'succession', cropId: arg.crop }); return 1;", sub); wait(1800)

@@ -492,7 +492,7 @@ def run_page(page):
     page.wait_for_timeout(200)
     check("a view's first letters find it first, and “harvest” finds the Forecast; Enter opens it; Openings opens its list over the Timeline",
           all(went[nm]["first"] and went[nm]["view"] == v for nm, v in (("Timeline", "timeline"), ("Forecast", "harvest"))) and went["harvest"] and went["Openings"] == {"view": "timeline", "sheet": True}, {k: went[k] for k in ("Timeline", "Forecast", "harvest", "Openings")})
-    # a press on a row goes as Enter does (Codex on #128): the second planting of the worked example, by the mouse
+    # a press on a row goes as Enter does: the second planting of the worked example, by the mouse
     page.evaluate("LRFApp.setView('timeline'); LRFApp.select(null)")
     find(page, subject["name"])
     page.click(f'{hook("find-row")}[data-kind="planting"][data-id="{second}"]')

@@ -1422,7 +1422,7 @@ def run(browser, width):
     page.wait_for_function("_film.length === 1")
     check("a task told on the live line is said back in her own voice, and the device stays quiet",
           "8 pounds" in ev("_film[0].text") and "Shall I save it?" in ev("_film[0].text") and confirm.count() == 1 and ev("_said.length") == 0, ev("_film"))
-    page.click("#pmic")   # he speaks over her: she stops, and a yes to a question she never finished saves nothing
+    page.click("#pmic")   # the grower speaks over her: she stops, and a yes to a question she never finished saves nothing
     page.wait_for_function("_lines.length === 2")
     ev("hears('Yes.')")
     page.wait_for_function("_film.length === 2")
@@ -1579,7 +1579,7 @@ def guide(browser, width):
         ev("spoke()")
         page.wait_for_function("n => _lines.length === n + 1", arg=n)
 
-    def reply(text):        # he answers aloud, and she has begun her next sentence
+    def reply(text):        # the grower answers aloud, and she has begun her next sentence
         n = ev("_film.length")
         ev("t => hears(t)", text)
         page.wait_for_function("n => _film.length > n", arg=n)
@@ -1712,7 +1712,7 @@ def guide(browser, width):
         reply("Yes.")
     check(name("yes, yesterday records yesterday, and she says the day"), set(ev("i => doneOf(i)", mine)) == {"2027-06-13"} and "yesterday" in lead.inner_text(), [ev("i => doneOf(i)", mine), lead.inner_text()])
 
-    # not yet, then she waits while he works
+    # not yet, then she waits while the grower works
     held = ev("work()")
     said_to_end()
     reply("Not yet.")

@@ -17,6 +17,7 @@ And of the work done on it by hand (#1391), each step with the pointer and each 
  13. a planting carried to a free bed, traded with a taken one, copied with Alt, let go over nothing
  14. a garden moved and turned, the rest where it was; Edit layout and back; opened again from a backup; Start over
  15. what the beds earn adds up to the Forecast's own figure
+ 16. out of season the day stays through a planting and through a change made on the Timeline; a planting in hand follows its plan
 No picture is compared and no wording is checked.
 """
 import asyncio, functools, http.server, json, sys, threading
@@ -126,6 +127,25 @@ HANDS = """window.H = { P: LRFMapPage, eng: () => LRFApp.state.engine, plan: () 
   /** a planting alone in its bed on the day, that some free bed takes whole, and some taken one trades with */
   carried(day) { const say = H.P.say(), ask = H.ask(), date = say.dateOf[day]; for (const b of say.beds) { const c = say.cropsOn(b.id, day); if (c.length !== 1) continue; const all = [...ask.all({ plantingId: c[0].id }, LRFEngine.s2d(H.eng().planting(c[0].id).date)).values()].filter(a => a.id !== b.id), free = all.find(a => a.how === 'whole' && !say.cropsOn(a.id, day).length), trade = all.find(a => a.how === 'trade' && say.cropsOn(a.id, day).length);
       if (free && trade) return { id: c[0].id, bed: b.id, free: free.id, trade: trade.id, other: trade.res.traded.map(p => p.id) }; } return null; } };"""
+# the day the Map stands on, and what is in hand, when the plan changes under them
+STAYS = """async () => { const P = LRFMapPage, A = LRFApp, E = LRFEngine, eng = () => A.state.engine, w = ms => new Promise(r => setTimeout(r, ms)), key = (q, t) => [...document.querySelectorAll(q + ' .np-key')].find(b => t.test(b.textContent));
+  const rest = async () => { await w(250); await P.whenReady(); for (let i = 0; i < 80 && !P.studio().idle(); i++) await w(50); await w(500); }, day = () => E.d2s(P.day()), set = () => E.d2s(A.state.date), ask = () => LRFMapAnswer.of(eng(), P.lay(), P.say()), out = {};
+  // planted with Shift: another of the crop stays in hand, on the same day
+  const load = c => ({ cropId: c.crop.id, ...(c.kinds.length ? { varietyId: c.kinds[0].id } : {}) }), crop = ask().crops().find(c => c.listed && ask().offered(load(c), P.view().day).whole.length > 1);
+  if (crop) { P.acts().crops(); await rest(); document.querySelector(`[data-crop="${crop.crop.id}"]`).click(); await w(300); const kind = document.querySelector(`[data-kind][data-crop="${crop.crop.id}"]`); if (kind) kind.click(); await rest();
+    const was = day(), tool = P.acts().tool(); tool.press(tool.near()[0]); await rest(); key('.np-doing', /^Plant it/).dispatchEvent(new MouseEvent('click', { shiftKey: true, bubbles: true })); await rest();
+    out.plant = [was, day(), set(), !!P.acts().tool()]; if (P.acts().tool()) P.acts().tool().esc(); await rest(); A.undo({ quiet: true }); await rest(); }
+  // four days later, taken in hand, and the change taken back while it is held: it goes with the day the plan has now
+  const later = p => E.d2s(E.addDays(E.s2d(p.date), 4)), held = A.state.plan.plantings.find(p => { const b = eng().bedOf(p.bedId), at = P.say().dayOf(E.s2d(p.date)); return b && eng().isSoilBed(b) && P.lay().bed(p.bedId) && !p.workflow && later(p).slice(0, 4) === p.date.slice(0, 4) && at >= 0 && P.say().cropsOn(p.bedId, at).length === 1
+    && (A.preview({ plantingId: p.id }, { bedId: p.bedId, date: E.s2d(later(p)) }) || {}).state === 'ok' && [...ask().all({ plantingId: p.id }, E.s2d(p.date)).values()].some(a => a.how === 'whole' && a.id !== p.bedId); });
+  if (held) { const id = held.id, first = held.date, now = () => eng().planting(id); A.updatePlanting(id, { date: later(held) }, 'four days later'); await rest(); P.view().setDay(P.say().dayOf(eng().calc(now()).field)); A.select({ type: 'planting', id }); await rest();
+    key('.np-drawer', /Move to another/).click(); await rest(); A.undo({ quiet: true }); await rest(); const more = key('.np-doing', /^Another garden/); if (more) more.click(); await rest();
+    const bed = P.acts().tool().near().find(b => b !== now().bedId && !P.say().cropsOn(b, P.view().day).length); P.acts().tool().press(bed); await rest(); key('.np-doing', /^Move it/).click(); await rest(); out.move = [first, now().date, bed, now().bedId]; A.undo({ quiet: true }); await rest(); }
+  return out; }"""
+# the day set on the Timeline, and a change made there, before the Map is seen again
+BACK = """async () => { const P = LRFMapPage, A = LRFApp, E = LRFEngine, w = ms => new Promise(r => setTimeout(r, ms));
+  A.select(null); A.setView('timeline'); await w(200); A.setDate(new Date(+A.planYear(), 7, 10)); const p = A.state.plan.plantings.find(p => !p.workflow && (A.preview({ plantingId: p.id }, { bedId: p.bedId, date: E.addDays(E.s2d(p.date), 1) }) || {}).state === 'ok');
+  A.updatePlanting(p.id, { date: E.d2s(E.addDays(E.s2d(p.date), 1)) }, 'a day later'); A.select(null); A.setView('map'); await w(250); await P.whenReady(); await w(300); return [E.d2s(P.day()).slice(5), E.d2s(A.state.date).slice(5)]; }"""
 async def worked(g, again):
     """Planted, moved and arranged by hand: g is the whole farm; again opens a plan as another device does."""
     E, W = g.evaluate, g.wait_for_timeout; await E(HANDS); start = await E('H.key()'); day = 150; await E('d => H.P.view().setDay(d)', day)
@@ -165,7 +185,7 @@ async def worked(g, again):
     check('a garden dragged stands where it was set down, over no other, and the rest have not moved', moved[one] != was[one] and all(moved[k] == was[k] for k in was if k != one) and not bad, [was[one], moved[one], bad])
     await doing.get_by_role('button', name='Turn it').click(); await still(); turned = await E('H.sheets()'); bad = await E(PLACES); check('turned, it is as wide as it was tall, and over no other', turned[one][2] < turned[one][3] if moved[one][2] > moved[one][3] else turned[one][2] > turned[one][3], [moved[one], turned[one]]); check('a turned garden lies over no other', not bad, bad)
     await doing.get_by_role('button', name='Undo').click(); await still(); check('Undo takes the turn back, and leaves the move', await E('H.sheets()') == moved)
-    other = await again(json.loads(await E('JSON.stringify(H.plan())'))); await other.evaluate(HANDS); there = await other.evaluate('H.sheets()'); await other.context.close(); check('opened on another device, every garden stands where he set it', there == moved, [k for k in moved if there.get(k) != moved[k]])
+    other = await again(json.loads(await E('JSON.stringify(H.plan())'))); await other.evaluate(HANDS); there = await other.evaluate('H.sheets()'); await other.context.close(); check('opened on another device, every garden stands where it was set', there == moved, [k for k in moved if there.get(k) != moved[k]])
     await doing.get_by_role('button', name='Edit layout').click(); await W(900); inside = await E("'layout' in document.body.dataset && document.querySelector('#mapPage').hidden"); await g.click('#leDone'); await g.wait_for_function("!document.querySelector('#mapPage').hidden"); await still()
     check('Edit layout opens from there, and Done comes back to the Map as it was', inside and await E('H.sheets()') == moved, inside)
     if not await doing.get_by_role('button', name='Start over').count(): await g.get_by_role('button', name='Arrange').click(); await still()
@@ -207,6 +227,10 @@ async def main():
         await worked(g, lambda data: page(f'{year}-06-20', data))
         check('no error', not g.errors, g.errors[:3]); await g.context.close()
         g = await page(f'{year}-06-20', plan); check('in season it opens on today', await g.evaluate("LRFEngine.d2s(LRFMapPage.say().dateOf[LRFMapPage.view().day])") == f'{year}-06-20'); await g.context.close()
+        g = await page(f'{year - 1}-12-25', plan); stay = await g.evaluate(STAYS); await g.context.close(); g = await page(f'{year - 1}-12-25', plan); back = await g.evaluate(BACK); await g.context.close()
+        check('planted with Shift out of season, the day stays and another is in hand', bool(stay.get('plant')) and len(set(stay['plant'][:3])) == 1 and stay['plant'][3], stay)
+        check('a planting in hand goes with the day the plan has now', bool(stay.get('move')) and stay['move'][0] == stay['move'][1] and stay['move'][2] == stay['move'][3], stay)
+        check('the Map comes back on the day set on the Timeline', back == ['08-10', '08-10'], back)
         off = json.loads(json.dumps(plan)); off['settings']['features'] = {**(off['settings'].get('features') or {}), 'towers': False, 'crates': False}
         g = await page(f'{year}-06-20', off); kinds = await g.evaluate('[...new Set(LRFMapPage.lay().gardens.map(g => g.kind))]'); bad = await g.evaluate(PLACES); check('Towers and Crates off: their cards are gone and the rest stands', kinds == ['beds'] and not bad and not g.errors, [kinds, bad, g.errors[:2]]); await g.context.close()
         bare = json.loads(json.dumps(plan)); bare['beds'] = [x for x in bare['beds'] if x.get('liveTrayPool')]; bare['plantings'] = []

@@ -288,7 +288,7 @@ def sowing_row(page, SOWN):
     l6 = js(page, "return " + LOTS + ";", sub["key"])
     check("the Sowing row: an amount of 30 typed takes 30", l6 == [70], l6)
     js(page, "A.undo(); return null;"); panel()
-    # a day of his own, neither the planned day nor the later step's: said as that day; a day of the year before: said with its year
+    # a day of the grower's own, neither the planned day nor the later step's: said as that day; a day of the year before: said with its year
     own = js(page, "return plus(arg, 15);", sub["planned"]); page.fill('[data-hook="sow-later-date"]', own); press('[data-hook="sow-later-take"]'); to = toast()
     js(page, "A.undo(); return null;"); panel()
     yb = js(page, "return E.d2s(E.addDays(E.s2d(arg), 2 - LRFSeedLib.YEAR_DAYS));", sub["planned"]); page.fill('[data-hook="sow-later-date"]', yb); press('[data-hook="sow-later-take"]'); ty = toast()
@@ -469,7 +469,7 @@ def run(pw):
         check("the answer goes with the next press on the page", gone["said"] == 0 and gone["row"], gone)
         late_line(page, no["half"]).click()
         settle(page)
-        # the Map's side panel, opened on that planting within its eight seconds, does not say the refusal a second time (Codex on #129)
+        # the Map's side panel, opened on that planting within its eight seconds, does not say the refusal a second time
         js(page, "A.setView('timeline'); A.select({ type: 'planting', id: V.tasks().find(t => t.key === arg).line.members[0].p.id }); return null;", no["key"])
         settle(page)
         panel = js(page, "return hooks('panel-saved').filter(e => e.getClientRects().length).map(e => e.textContent);")
@@ -548,7 +548,7 @@ def run(pw):
     check("Mark all done on today's nursery work says how many sowings never recorded now count as done, and that their seed stays in stock, and not that nothing else moves",
           sa["due"] == 0 and want in sa["toast"] and "nothing else moves" not in sa["toast"], {"want": want, **sa})
     check("exactly the sowings of those plantings left Late, as many as the answer says", sorted(set(sa["left"]) & set(sb["quiet"])) == sorted(sb["quiet"]) and len(sa["gone"]) >= 1 and all(i in sb["quiet"] for i in sa["left"]), {"quiet": sb["quiet"], **sa})
-    # the answer offers to take those sowings' seed off stock; not pressed, nothing changes (his word, Dec 1)
+    # the answer offers to take those sowings' seed off stock; not pressed, nothing changes
     acts = js(page, "return [...$('toast').querySelectorAll('[data-hook=\"toast-action\"]')].map(b => b.textContent);")
     check("its answer offers Take seed off stock beside Undo", acts[:2] == ["Undo", "Take seed off stock"], acts)
     LOTS = "const lots = ids => { const keys = new Set(ids.map(id => LRFSeedLib.sowing(S.engine, S.engine.planting(id)).key)); return ((S.plan.seedInventory || {}).lots || []).filter(l => keys.has(l.key || l.stockKey || l.varietyKey || '')).reduce((n, l) => n + (Number(l.quantity) || 0), 0); };"

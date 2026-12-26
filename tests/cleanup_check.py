@@ -208,7 +208,7 @@ with sync_playwright() as pw:
         check("the review window is read both ways: by kind of figure, then by crop", False, "the review window did not open: the plan has no planting that differs from the list, so nothing was read")
         check("the review window names no “old copy”: a copied figure is a “Copied value”", False, "the review window did not open")
 
-    # ── the words, from one glossary (his notes of Nov 16, section 3): the long notes behind "?", the long hovers cut, never DTM ──
+    # ── the words, from one glossary (the grower's notes of Nov 16, section 3): the long notes behind "?", the long hovers cut, never DTM ──
     def card(hook, n=0, wait_ms=300):
         """Opens the n-th "?" with this hook, reads its card (by the card's own hook), and closes it again by the same button."""
         got = js("const b = document.querySelectorAll('[data-hook=%s]')[%d]; if (!b || !b.offsetWidth) return null; b.scrollIntoView({ block: 'center' }); b.click();"

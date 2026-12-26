@@ -392,7 +392,7 @@ with sync_playwright() as pw:
         settle()
         check('and redo makes them wait again', st()['w'] == 4 and st()['undo'] == 1)
 
-        # ── at his sizes ──
+        # ── at the grower's sizes ──
         for name, w, h in [('1280', 1280, 800), ('1480', 1480, 900)]:
             page.set_viewport_size({'width': w, 'height': h})
             settle()

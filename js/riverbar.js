@@ -770,7 +770,7 @@
     }
   }
 
-  // Whatever takes a review's place on the screen ends it: a "yes" is only ever about the review he can see.
+  // Whatever takes a review's place on the screen ends it: a "yes" is only ever about the review the grower can see.
   function pushTurn(q, nodes, opts = {}) {
     transient = null;
     if (opts.kind !== 'review') pending = null;
@@ -1482,7 +1482,7 @@
     const s = A.linkService();
     return A.sync()?.riverEnabled?.() && /^https:\/\/lrf-plan-sync\.[a-z0-9-]+\.workers\.dev$/.test(s?.base) ? s : null;
   }
-  /** Where her voice is made and his words are written down. In a practice copy that is all the service may be used for (js/putaway.js). */
+  /** Where her voice is made and the grower's words are written down. In a practice copy that is all the service may be used for (js/putaway.js). */
   const voice = () => (root.LRFPutAway.on ? root.LRFPutAway.voice() : service());
 
   const NUMBER = '(?:\\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty)';
@@ -2108,15 +2108,15 @@
     meanwhile('Speak to Scout on this device?', SENDS, [h('div.sc-stack', agreeBtn)]);
   }
 
-  // ── her voice and his answer, for a run of questions (js/scoutguide.js): the same voice, microphone and consent, none of this card ──
+  // ── her voice and the grower's answer, for a run of questions (js/scoutguide.js): the same voice, microphone and consent, none of this card ──
   const Speech = () => root.SpeechRecognition || root.webkitSpeechRecognition;
 
-  /** How an answer can be heard here: 'ready', 'ask' (his word is owed first: SENDS), or 'no'. Speech that Chrome can add is asked for. */
+  /** How an answer can be heard here: 'ready', 'ask' (the grower's word is owed first: SENDS), or 'no'. Speech that Chrome can add is asked for. */
   async function hearing() {
     const ready = await root.LRFRiverWalk.state(Speech());
     if (ready === 'available') return 'ready';
     if (ready === 'downloadable' || ready === 'downloading') {
-      root.LRFRiverWalk.install(Speech());   // a minute or so: he presses until then
+      root.LRFRiverWalk.install(Speech());   // a minute or so: the grower presses until then
       return 'no';
     }
     return !canSend() ? 'no' : hasAgreed() ? 'ready' : 'ask';
@@ -2124,8 +2124,8 @@
 
   /**
    * Listen for one answer. Exactly one of these is called, once, and none after the returned function has stopped it:
-   *   words(text)   what he said, whole
-   *   nothing()     he said nothing, or half a sentence
+   *   words(text)   what the grower said, whole
+   *   nothing()     the grower said nothing, or half a sentence
    *   off(reason)   nothing can be heard: no microphone, no signal, or the day's limit
    * `soon(text)` is what has been said so far, and `began()` that the microphone is on.
    */
@@ -2230,7 +2230,7 @@
     );
   }
 
-  // The live line: the words come when he has stopped talking. After her own question the review stays on the screen, and silence ends it.
+  // The live line: the words come when the grower has stopped talking. After her own question the review stays on the screen, and silence ends it.
   function hearLive(followUp) {
     let on = true;
     const over = () => {
@@ -2284,7 +2284,7 @@
     }
   }
 
-  // He types instead: the words still being written down are dropped, so that an earlier "yes" can't save over his correction.
+  // The grower types instead: the words still being written down are dropped, so that an earlier "yes" can't save over the grower's correction.
   function dropWords() {
     if (!writing) return;
     const ctl = writing;

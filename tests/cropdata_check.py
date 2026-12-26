@@ -223,7 +223,7 @@ def main():
         check('a variety that is not planted yet can be given its days', spare and any(x.get('dtm') for x in page.evaluate("v => Object.values((LRFApp.state.plan.assumptions?.varieties || {})[v] || {})", spare['v'])), spare)
         back_to(steps)
 
-        # nursery days that take the sowings away, and a press on the tick of a price he typed, are said as they are
+        # nursery days that take the sowings away, and a press on the tick of a price the grower typed, are said as they are
         open_crop('Kale')
         page.fill(f'[data-key="strip|{kale}|{page.evaluate("id => LRFCropView.crops().get(id).main.env", kale)}|nursery"]', '0')
         page.keyboard.press('Enter')

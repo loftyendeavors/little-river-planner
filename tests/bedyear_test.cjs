@@ -80,7 +80,7 @@ check('ground booked twice gives both plantings', twice && [twice.p.id, other.p.
 const long = annual.find(x => eng.overflow(x.p, x.r));
 check('a planting longer than its bed keeps its length', long && Y.on(long.p.bedId, long.r.field).crops.find(x => x.p.id === long.p.id).place.a1 > eng.capOf(long.r.b), long && long.p.id);
 
-// 2. open ground, the long way: every crop on his list tried in every opening of a whole bed
+// 2. open ground, the long way: every crop on the grower's list tried in every opening of a whole bed
 const frost = E.monthDayDate(YEAR, FD.read(eng).dates.frostFirst), closes = E.monthDayDate(YEAR, FD.read(eng).dates.lastOutdoorField), field = b => eng.gardenOf(b).type === 'field';
 const should = new Map(Y.beds.map(b => [b.id, []]));
 for (const o of S.openings(eng, { empty: true })) {
@@ -184,7 +184,7 @@ check('an established stand is there from January 1, is never said to go in or t
   && !hunt([eng.bedOf(old.bedId)], (b, d) => { const w = oldYear.week(b.id, d), n = oldYear.after(b.id, d); return ((w && w.what === 'in') || (n && !n.open)) && 'goes in'; }).length
   && !(said[0] && !said[0].open) && !said[1] && oldYear.year(old.bedId).length === 1 && ids(oldYear.year(old.bedId)[0].crops) === old.id, old && [ids(oldYear.on(old.bedId, JAN1).crops), oldYear.year(old.bedId).map(s => [s.open, D(s.from), s.crops && ids(s.crops)])]);
 
-// farms of a few plantings, for what the farm given has none of: two bare field beds, and a crop of his that is soon done
+// farms of a few plantings, for what the farm given has none of: two bare field beds, and a crop of the grower's that is soon done
 const bares = Y.beds.filter(b => eng.isSoilBed(b) && field(b) && !eng.plantingsIn(b.id).length);
 const quick = annual.filter(x => eng.isSoilBed(x.r.b) && field(x.r.b) && !eng.isStandingCrop(x.p, x.r) && !x.r.layout).sort((a, z) => E.dayDiff(a.r.last, a.r.field) - E.dayDiff(z.r.last, z.r.field))[0];
 const sowIn = (bed, date, more) => { const p = { id: `${bed.id}-${date}`, bedId: bed.id, cropId: quick.p.cropId, date, ...more }; if (quick.p.varietyId) p.varietyId = quick.p.varietyId; return p; };
@@ -207,7 +207,7 @@ else {
   check('a crop that failed is not counted from that day on', lost.fullest().feet <= Math.max(eng.capOf(one), eng.capOf(two)) && !lost.on(one.id, gone).crops.length && lost.on(one.id, spring).crops.length === 1, lost.fullest().feet);
   const evening = d => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 18, 30), last = gap.y.on(one.id, evening(gap.r(a).last)), shut = gap.y.on(one.id, evening(next.to));
   check('a day with an hour on it is that day: a crop still stands on the evening of its last pick, and ground is open to the end of its last day', last.crops.length === 1 && last.crops[0].next && !!shut.open, [last.crops.length, !!shut.open]);
-  // the ground between the two crops: with three crops on his list that go in and are picked there it is open, with two and one that does not it is not
+  // the ground between the two crops: with three crops on the grower's list that go in and are picked there it is open, with two and one that does not it is not
   const between = S.openings(gap.e, {}).find(o => o.bed.id === one.id && o.whole && +o.from === +next.on), all = S.candidates(eng, false).filter(c => c.id !== quick.p.cropId);
   const goes = all.filter(c => S.tryCrop(gap.e, between, c).ok), not = all.filter(c => !S.tryCrop(gap.e, between, c).ok), self = S.tryCrop(gap.e, between, eng.crop(quick.p.cropId)).ok ? 1 : 0;
   const listed = list => !!BedYear.of(E.create({ ...clone(plan), plantings: [a, z], varieties: [...plan.varieties.filter(v => v.id === quick.p.varietyId), ...list.map((c, i) => ({ id: 'v' + i, cropId: c.id, name: 'V' + i }))] }, Lib)).on(one.id, next.on).open;

@@ -72,7 +72,7 @@
   // ───────────────────────────── "To place": the third side of the library's switch, and a row of Loose ends ─────────────────────────────
   // The plantings that wait for a bed are listed where crops are picked, as a third choice beside My crops and All crops: not a box that
   // stands above the library. The choice carries an orange count while anything waits, seen from either list of crops. From any other
-  // page Loose ends counts them, in a row that opens the list (the grower's kept card, Dec 24, 2026).
+  // page Loose ends counts them, in a row that opens the list.
   function drawBox(fromSel) {
     const count = document.querySelector('.lib-wait-n');
     if (!App.state.ready) return;

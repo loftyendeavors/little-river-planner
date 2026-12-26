@@ -89,6 +89,8 @@
     // ── a crop in hand ──
     /** hand: { payload, offers, by id, chosen: { a, p, r }, amount, day }. */
     let hand = null, details = false, leaves = null;
+    /** Crates are not beds here: a farm that has them is told where they are planted, when no bed takes the crop. */
+    const byCrate = lead => (desk.lay().gardens.some(g => g.kind === 'crates') ? `${lead}Crates are planted on the Timeline.` : '');
     function pick(payload, bed) {
       const w = payload.waitingId && App.waitingOne(payload.waitingId), name = nameOf(payload);
       let day = w ? say().dayOf(E.s2d(w.date)) : desk.day();
@@ -99,7 +101,7 @@
       if (!w && !(bed ? ask().bed(payload, bed, day).how === 'whole' : ask().offered(payload, day).beds.length)) {
         const first = ask().firstDay(payload, day);
         if (first == null) {
-          UI.toast(`No bed takes ${name.crop.toLowerCase()} this year.`);
+          UI.toast(`No bed takes ${name.crop.toLowerCase()} this year.${byCrate(' ')}`);
           return;
         }
         day = first;
@@ -166,7 +168,7 @@
     function line() {
       const c = hand.chosen, { whole, beds: offers } = hand.offers;
       if (c) return [say().where(c.id), c.a && c.a.how === 'late' ? `${picks(c.r)}, after the ground closes` : picks(c.r)];
-      if (!offers.length) return ['No bed takes it on this day', 'Try another day, or press a bed to share it'];
+      if (!offers.length) return ['No bed takes it on this day', `Try another day, or press a bed to share it.${byCrate(' ')}`];
       const all = whole.length ? whole : offers, one = !all[0].first || all.every(a => +a.first === +all[0].first && +a.last === +all[0].last), first = all.reduce((a, z) => (z.first < a.first ? z : a));
       return [whole.length ? `${beds(whole.length)} ${whole.length === 1 ? 'has' : 'have'} room` : `${beds(offers.length)} ${offers.length === 1 ? 'has' : 'have'} room in part`,
         `${all.length > 1 && whole.length ? `${say().where(all[0].id)} is best. ` : ''}${one ? picks(all[0].res.r) : `Pick from ${said(first.first)}`}`];

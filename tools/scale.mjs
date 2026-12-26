@@ -48,7 +48,7 @@ const MARKS = [
 const SIZED = ['.garden-label', '.bed-tag', '.thumb.none span', '.thumb.fill.none span'];
 // Animations that are not an arrival or a press: a wait, a flash that draws the eye, the flourish of a tick. Left as they were.
 const WAITS = ['insp-said 8s', 'wait-flash 0.9s', 'tk-pop 0.5s', 'tk-rise 0.5s'];
-// Loops: what moves without end in a picture, because the thing itself does (the owner's word, Dec 16, 2026). Each is listed by the name
+// Loops: what moves without end in a picture, because the thing itself does. Each is listed by the name
 // of its keyframes, moves only in a part of a picture (LOOP_IN), never on a control, a figure or a chart, and stops when the computer
 // asks for reduced motion. Its speed is the thing's own.
 const LOOPS = [

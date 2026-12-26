@@ -125,7 +125,7 @@ with sync_playwright() as pw:
         check('and asked again while the records stay out of reach, that partial snapshot answers: none is repeated', partial['once'], partial)
         check('and going back to it, with the records readable again, leaves them as they were', partial['back'] and partial['source'] == 'session' and partial['kept'], partial)
         check('and a whole snapshot is never answered by the partial one', partial['whole'], partial)
-        # the plan goes into a folder, the way he keeps it; then this browser forgets everything but the folder's files
+        # the plan goes into a folder, the way the grower keeps it; then this browser forgets everything but the folder's files
         kept = ev("""async () => { const A = LRFApp, F = LRFFolder, dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('Kept plan', { create: true });
           // with a farm photo of its own, as a plan loaded from a backup has
           const canvas = Object.assign(document.createElement('canvas'), { width: 320, height: 200 }), g = canvas.getContext('2d'); g.fillStyle = '#4a7'; g.fillRect(0, 0, 320, 200); g.fillStyle = '#fff'; g.fillRect(40, 40, 60, 30);

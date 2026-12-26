@@ -912,7 +912,7 @@
             // What was kept since the plan was loaded ('attic-new') is read over the records above. It is set to what the join decided for the same
             // varieties, before anything else is written, and is not cleared: whichever of these writes a closed page or a refusing browser leaves
             // undone, what is read beside the plan is the joined record, never the one from before the join over it; and no clearing is left on its
-            // way to take out a page record kept just after (Codex, twice, on #65).
+            // way to take out a page record kept just after.
             since = { ...extras, varieties: Object.fromEntries(Object.keys(extras.varieties || {}).filter(id => attic.varieties && attic.varieties[id] !== undefined).map(id => [id, attic.varieties[id]])) };
             if (wasNew) await shared.store.saveBlob('attic-new', JSON.stringify(since));
             await shared.store.saveBlob('attic', text); core = { ...core, lrfNext: { ...core.lrfNext, attic: 'cloud' } };

@@ -163,7 +163,7 @@
     App.on('plan', renderLibrary);
     App.on('armed', renderLibrary);
     App.on('view', () => {
-      if (App.state.armed && App.state.view !== 'timeline') App.arm(null);   // a crop in hand is the Timeline's: it does not go with him to another page
+      if (App.state.armed && App.state.view !== 'timeline') App.arm(null);   // a crop in hand is the Timeline's: it does not go with the grower to another page
       if (App.state.armed || libStale) renderLibrary();
     });
   }
@@ -205,7 +205,7 @@
   let saidAway = null;
   function sayIfGone() {
     const last = App.lastChange();
-    // a drop is answered by the page's answer: not said again in passing as its pick moves to what it planted (Codex on #97)
+    // a drop is answered by the page's answer: not said again in passing as its pick moves to what it planted
     if (!last || last.kind !== 'saved' || last.page || last.at !== lastSeen || last.at === saidAway || !lastSel || lastSel === selKey() || Date.now() - last.at > 1500) return;
     saidAway = last.at;
     const host = $('toast');
@@ -867,7 +867,7 @@
   const standSaid = age => !age || age.season >= 3 ? '' : age.season === 0 ? ': none of it, before the stand is planted' : `: ${num(age.share, 1)}% of it, in the stand’s ${age.season === 1 ? 'first' : 'second'} season`;
 
   // ── the year a cane stand was planted (E2c part 2): its own block, in a planting's panel and in the bed's season (card.js) ──
-  // A box only he can fill, for a planting of a perennial crop. Empty is a mature stand, as before. Typed, a young stand gives the
+  // A box only the grower can fill, for a planting of a perennial crop. Empty is a mature stand, as before. Typed, a young stand gives the
   // share of a mature stand's yield its crop's card gives for its season; a planting with a yield of its own keeps it as typed.
   const STAND_WORDS = [['Stand planted in', 'The year this stand went into its bed. A stand gives less while it is young: how much, the year it is planted and the year after, is on its crop’s sheet of Crop data. From the third year it gives all of it. Empty: a mature stand, as before.']];
   /** What is so of this stand, in a line under its box: nothing to hide, and nothing said where there is nothing to say. */
@@ -876,7 +876,7 @@
     if (y && y.own) return 'It carries a yield of its own, which stands: no share is taken from it.';
     if (!age) return 'Yours to type. Empty: a mature stand.';
     // each part that is picked in another year than the crop's own line says its own season and share; one picked before the stand
-    // is planted says so with its date (the chat that holds the build, on Codex's Zoom Out of #83): the figures and the words agree
+    // is planted says so with its date: the figures and the words agree
     const own = age.season === 0 ? `First picked ${dayYear(r.first)}, before the stand is planted (${age.year}): none counted that year.`
       : age.season >= 3 ? 'A mature stand: all of its yield.' : `Its ${ORD[age.season]} season: ${num(age.share, 1)}% of a mature stand’s yield.`;
     return [own, ...partsSaid(eng, p, r)].join(' ');
@@ -918,7 +918,7 @@
    *  first harvest, which then reads "Days to harvest", so that the Schedule stays in order and names each day for what it is. */
   function earlyPicks(eng, p, r) {
     // in date order, the earliest first; on one day, the one picked more days early first
-    // kept whenever days before are asked, even where none can apply, so that the number is never silently lost (Codex on #83)
+    // kept whenever days before are asked, even where none can apply, so that the number is never silently lost
     return (eng.soldOf(p, r) || []).filter(x => x.asked).sort((a, b) => a.first - b.first || (b.ahead || 0) - (a.ahead || 0)).map(x => h('li', { dataset: { hook: 'early-pick', thing: x.thing } }, h('span', `${x.name} from`), h('b', `${dayYear(x.first)}${early(eng, p, r, x)}`)));
   }
   /** Where a planting goes into its bed fewer days before its days to harvest than the card's days before: said, not hidden. */
@@ -1053,7 +1053,7 @@
     // Whom it is grown for: a flag, which follows the bed (and the bed its garden) until it is set here.
     const F = root.LRFForecast, use = F.useOf(eng, p), bedUse = F.useOfBed(eng, bed);
     const useBtn = (value, text) => h('button', { type: 'button', 'aria-pressed': String(use.use === value), dataset: { use: value }, onclick: () => { if (use.use !== value) App.setUse('planting', [p.id], value); } }, text);
-    // What the two words mean is behind "?" beside the label (his choice of Nov 18, 09:20); under the switch stands only what is so of
+    // What the two words mean is behind "?" beside the label; under the switch stands only what is so of
     // this planting, and nothing while it follows the default
     const useHelp = use.by === 'planting' ? `Set on this planting. Its bed is ${bedUse.personal ? 'for personal use' : 'commercial'}.`
       : use.by === 'default' ? null
@@ -1376,7 +1376,7 @@
    * Crop data page's rows are left out: all of them can wait, so the count does not need them, and they cost the most.
    */
   function looseEnds(all = true) {
-    if (App.isSample()) return root.LRFSeries ? root.LRFSeries.loose() : [];   // the sample's own faults are nobody's; a planting he sent to wait is
+    if (App.isSample()) return root.LRFSeries ? root.LRFSeries.loose() : [];   // the sample's own faults are nobody's; a planting the grower sent to wait is
     const n = settleCount(), rows = n ? [{ key: 'ground', kind: 'needs', name: 'Ground booked twice, or longer than its bed', detail: 'On the Map: each has a fix in one click', word: num(n), n, open: showSettle }] : [];
     const pages = all ? [root.LRFSeries, root.LRFSeeds, root.LRFCropView] : [root.LRFSeries, root.LRFSeeds];
     for (const page of pages) if (page && page.loose) rows.push(...page.loose());
@@ -1487,8 +1487,8 @@
     const counted = looseEnds(false), n = needsYou(counted);
     looseWhole = !n || !!looseBox;
     looseRows = looseWhole ? looseEnds() : counted;
-    // The button is shown only while something needs the grower (his, Nov 16): with nothing counted it is not in the header. What
-    // can wait is then reached from one quiet link on Crop data, where most of it is listed (L3, his to turn back).
+    // The button is shown only while something needs the grower: with nothing counted it is not in the header. What
+    // can wait is then reached from one quiet link on Crop data, where most of it is listed.
     badge.hidden = !n;
     const k = n ? 0 : looseRows.length;
     if (link) { link.hidden = !k; link.textContent = k ? `${num(k)} loose end${k === 1 ? '' : 's'}` : ''; }

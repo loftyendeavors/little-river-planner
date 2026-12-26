@@ -162,7 +162,7 @@
    *  for a crop offer its varieties and its plantings; a later step that closes a sowing offers to take its seed off stock). The card
    *  takes the whole answer, every button with it. */
   // A message showing when a window opens stays above it: a modal window enters the top layer after the message, so the message is
-  // put back on top (DESIGN.md, rule 3: one answer, not hidden under a window). Read by the API reviewer of #226.
+  // put back on top (DESIGN.md, rule 3: one answer, not hidden under a window).
   if (root.HTMLDialogElement && !root.HTMLDialogElement.prototype.showModal.__lrfToast) {
     const open = root.HTMLDialogElement.prototype.showModal;
     const modalStack = [];

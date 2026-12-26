@@ -168,7 +168,7 @@ def run(pw):
         back = js("press('Undo'); await sleep(250); return { now: +S.date, undo: S.undo.length };")
         check("Undo puts the date back where it was", back["now"] == bare["was"], {"back": back, "was": bare["was"]})
 
-    # ══ 9. his own days typed for a crop: the varieties that keep theirs, set too (what moves shown first), and the plantings ══
+    # ══ 9. the grower's own days typed for a crop: the varieties that keep theirs, set too (what moves shown first), and the plantings ══
     days = js("""A.select(null); A.setView('assume'); await sleep(600); hush();
       const own = (cropId, env) => { const vs = new Map(); for (const p of S.plan.plantings) { if (p.cropId !== cropId) continue; const b = eng().bedOf(p.bedId); if (!b || eng().envOf(b) !== env || eng().pinned(p)) continue;
           const x = eng().effective(p), v = eng().variety(p.varietyId); if (x && v && v.cropId === cropId && !(x.assumed && x.assumed.level === 'crop')) vs.set(v.id, Math.max(vs.get(v.id) || 0, x.dtm || 0)); } return vs; };

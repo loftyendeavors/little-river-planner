@@ -112,7 +112,7 @@ def run(pw):
     BED, PID = pick["bed"], pick["p"]
     HELP = "[aria-label='How the Timeline works']"
 
-    # ══ on by default (his word, Dec 4): nothing kept, the card ══
+    # ══ on by default: nothing kept, the card ══
     def opened():
         return js(f"""A.setView('timeline'); A.select({{ type: 'bed', id: '{BED}' }}); await new Promise(r => setTimeout(r, 400));
           const bed = {{ card: !!card(), panel: panel(), dims: !!$('bedDims'), attr: document.body.dataset.card || null }};
@@ -148,7 +148,7 @@ def run(pw):
     page.set_viewport_size({"width": 1280, "height": 960}); wait(400)
     js(f"A.setView('timeline'); A.select({{ type: 'planting', id: '{PID}' }}); return null;"); wait(600)
     # a length being typed in the card when the window narrows past 1200: the card is placed again, not drawn again, so the box keeps
-    # what is typed and the keyboard, and gives it to the planting when it is left (Codex on #85, on 84db107)
+    # what is typed and the keyboard, and gives it to the planting when it is left
     typed = js(f"const p = eng.planting('{PID}'), r = eng.calc(p); let n = Math.round(r.cap * 0.3); if (Math.abs(n - r.physicalLength) < 1) n = Math.round(r.cap * 0.7); return String(Math.max(1, n));")
     press(page, cell("ft"), 200) if page.locator(cell("ft")).count() else (open_more(), press(page, cell("ft"), 200))
     page.keyboard.press("Control+A"); page.keyboard.type(typed); wait(150)
@@ -294,7 +294,7 @@ def run(pw):
     a, aback, _ = through_panel(lambda: set_value("#fHw", days["hw"]))
     b, bback, bsaid, _ = through_card(lambda: card_day("out", last_day))
     check("a last picking pressed on the card's calendar gives the planting the harvest days the panel's box gives it, said on the card with an Undo that gives the plan back", a == b and f'"hw":{days["hw"]}' in (b or "") and aback and bback and bsaid["undo"] and not bsaid["toast"], [last_day, a, b, aback, bback, bsaid])
-    # the growing space: the card's list is the only way to move a planting to another space with the tick on (Codex on #130)
+    # the growing space: the card's list is the only way to move a planting to another space with the tick on
     # a space of its kind that takes it on its date, found by trying the step and taking it back (the plan is compared after)
     was_sp = js("return all();")
     to_space = js(f"""const p = eng.planting('{PID}'), b = eng.bedOf(p.bedId);
@@ -399,7 +399,7 @@ def run(pw):
     check("“Edit layout” in a bed's card's menu opens Edit layout with its boxes in the card, where the card stands, and no side panel", lay["on"] and lay["kind"] == "layout" and not lay["panel"] and lay["box"] and lay["attr"] == "on", lay)
     press(page, "#leDone", 500)
     lay2 = js("return { on: document.body.dataset.layout === 'on', panel: panel(), view: S.view, sel: S.sel && S.sel.type };")
-    check("Done in Edit layout closes it, back on the Map with the bed picked, and no side panel", not lay2["on"] and not lay2["panel"] and lay2["view"] == "map" and lay2["sel"] == "bed", lay2)
+    check("Done in Edit layout closes it, back on the page it was opened from with the bed picked, and no side panel", not lay2["on"] and not lay2["panel"] and lay2["view"] == "timeline" and lay2["sel"] == "bed", lay2)
     js("A.select(null); return null;"); wait(400)
     js("LRFMapEdit.open({}); return null;"); wait(500)
     lf = js("const f = hook('layout-figures'), beds = LRFMap.spaces().map(id => A.state.engine.bedOf(id)), n = x => LRFUI.num(x); return { card: !!card(), panel: panel(), text: drawn(f) ? f.textContent : '', g: n(new Set(beds.map(b => b.gardenId)).size), s: n(beds.length), q: n(beds.filter(b => A.state.engine.spaceKind(b) === 'bed').reduce((t, b) => t + (+b.w || 0) * (+b.l || 0), 0)), help: drawn(hook('layout-help')) };")
@@ -519,12 +519,12 @@ def run(pw):
     press(page, "[data-hook='card-close']", 500)
     back_d = js("return E.d2s(S.date);")
     check("× ends the walk: no bed is ringed on the map any more, and the planning date is back where the walk found it", rings() == [] and not js("return !!card();") and back_d == d0, [rings()[:5], back_d, d0])
-    # walked again, with the date changed by hand on the way: × leaves his date
+    # walked again, with the date changed by hand on the way: × leaves the grower's date
     press(page, "#settleBadge", 300); press(page, "#looseList [data-loose='ground']", 700)
     hand = js("const d = E.addDays(S.date, 3); A.setDate(d); return E.d2s(d);"); wait(300)
     press(page, "[data-hook='card-close']", 500)
     check("a date he changed during the walk is his: × leaves it", js("return E.d2s(S.date);") == hand and rings() == [], [hand, js("return E.d2s(S.date);")])
-    # his date set mid-walk, then ›: × gives back his date, not the walk's (Codex on #130)
+    # the grower's date set mid-walk, then ›: × gives back the grower's date, not the walk's
     press(page, "#settleBadge", 300); press(page, "#looseList [data-loose='ground']", 700)
     hand2 = js("const d = E.addDays(S.date, 5); A.setDate(d); return E.d2s(d);"); wait(300)
     press(page, "[data-hook='card-settle-next']", 600)
@@ -540,7 +540,7 @@ def run(pw):
     press(page, "[data-hook='card-close']", 500)
     check("a walk started by a mend on a bed picked on the map: Undo, then ×, and the planning date is back where the walk found it",
           started["walking"] and js("return E.d2s(S.date);") == pick["date"] and rings() == [] and js("return all();") == before_walk, [started, js("return E.d2s(S.date);"), pick["date"]])
-    # his change of view wins: to Seeds mid-walk (with Edit layout open from a mend, and without), and the walk ends there
+    # the grower's change of view wins: to Seeds mid-walk (with Edit layout open from a mend, and without), and the walk ends there
     press(page, "#settleBadge", 300); press(page, "#looseList [data-loose='ground']", 700)
     if ko is not None: press(page, f"[data-hook='card-settle-mend'] >> nth={ko}", 700)
     lay_mid = js("return LRFMapEdit.on();")
@@ -554,7 +554,7 @@ def run(pw):
     js("A.setView('map'); return null;"); wait(500)
     check("a change of view to Seeds mid-walk, with Edit layout open from a mend or not, stays on Seeds and ends the walk: no rings when the Map is opened again, and the date given back",
           lay_mid and on_seeds["view"] == "seeds" and not on_seeds["walking"] and on_seeds["d"] == pick["date"] and after_map["rings"] == [] and plain["view"] == "seeds" and not plain["walking"] and rings() == [], [lay_mid, on_seeds, after_map, plain])
-    # an answer goes only with the pick its own press made: a bed's change, then a quick press on one of its rows, and the planting's card says nothing of it (Codex on #130)
+    # an answer goes only with the pick its own press made: a bed's change, then a quick press on one of its rows, and the planting's card says nothing of it
     js(f"A.setView('timeline'); A.setDate(E.s2d('{pick['date']}')); A.select({{ type: 'bed', id: '{BED}' }}); return null;"); wait(500)
     before_c = js("return all() + JSON.stringify(S.plan.beds);"); quiet()
     card_menu_act("use")
@@ -587,7 +587,7 @@ def run(pw):
           pr["row"] and pr["kind"] == "minute" and "The farm photo" in ps["text"] and pf == 1, [pr, ps, pf])
     js("A.select(null); return null;"); wait(300)
 
-    # ══ To place's two lines, in his words ══
+    # ══ To place's two lines, in the grower's words ══
     wt = js(f"""A.sendToWait('{PID}'); LRFPanels.setScope('wait'); return {{ lead: hook('waiting-lead') ? hook('waiting-lead').textContent : '', foot: hook('lib-hint') ? hook('lib-hint').textContent : '' }};""")
     wait(200)
     check("To place chosen: the line under the switch reads “Not in a bed yet, so not in the forecast, seed or sowing lists.” and the line at the library's foot “Drag one onto a bed or a row. It keeps its date.”",

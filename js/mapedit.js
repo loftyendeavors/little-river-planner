@@ -438,7 +438,7 @@
       if (!S.returnBed) S.returnBed = focus.bedId || (eng().planting(focus.returnToPlanting) || {}).bedId || true;
     }
     if (focus.bedIds && focus.bedIds.some(id => bedOf(id))) {
-      // several beds at once, and perhaps a length for them: offered in the length field, and set only when he sets it
+      // several beds at once, and perhaps a length for them: offered in the length field, and set only when the grower sets it
       pick(focus.bedIds);
       const l = focus.propose && +focus.propose.l;
       if (l > 0 && S.picked.length) { S.propose = { l, why: String(focus.propose.why || ''), ids: S.picked.slice() }; refresh(); }
@@ -462,7 +462,7 @@
     M.lock(false);
     button.setAttribute('aria-pressed', 'false');
     refresh();
-    if (App.state.view === 'map') App.setView(backView || 'map');   // the page he came from; the ground goes
+    if (App.state.view === 'map') App.setView(backView || 'map');   // the page the grower came from; the ground goes
     if (planting && eng().planting(planting)) {
       App.select({ type: 'planting', id: planting });
     } else if (bedId && bedOf(bedId)) {
@@ -1130,7 +1130,7 @@
     const layout = { ...(bed.potLayout || {}) }, next = {};
     if (patch.count !== undefined) {
       if (!(patch.count >= 1 && patch.count <= 5000)) { toast('Between 1 and 5,000 containers.'); refresh(); return; }
-      // the same guard rail as Lay out under nets: never fewer containers than the plantings stand in at their busiest (owner's word, Dec 9)
+      // the same guard rail as Lay out under nets: never fewer containers than the plantings stand in at their busiest
       const need = peakNeed(bed);
       if (Math.round(patch.count) < need) { App.refuse(`Its plantings stand in ${plural(need, 'container')} at their busiest: nothing was changed.`); refresh(); return; }
       next.count = Math.round(patch.count);
@@ -1479,7 +1479,7 @@
         mediaNow ? null : h('small', 'Mixed across picked beds.')));
     }
     if (x && !x.round) {
-      // turned a step at a press: a quarter turn for containers, 15° for beds; the box stays for an exact angle (owner's word, Dec 9)
+      // turned a step at a press: a quarter turn for containers, 15° for beds; the box stays for an exact angle
       const step = beds.every(b => kindOf(b) === 'containers') ? 90 : 15;
       const spin = (dir, title, glyphText) => h('button.le-icon', { type: 'button', title, 'aria-label': title, dataset: { hook: dir < 0 ? 'turn-left' : 'turn-right' }, onclick: () => turnTo(x.rot + dir * step) }, glyphText);
       form.append(field('Turned (°)', h('div.le-turnrow', spin(-1, `Turn ${step}° to the left`, '⟲'), number('leTurn', round2(Geo.turn(x.rot)), n => turnTo(n), { min: 0, max: 360, step: 1 }), spin(1, `Turn ${step}° to the right`, '⟳')),
@@ -1493,7 +1493,7 @@
       const pickUse = h('select', { id: 'leUse', dataset: { scope: whole ? 'garden' : 'bed', use: now }, onchange: e => { if (!App.setUse(whole ? 'garden' : 'bed', whole ? [garden.id] : beds.map(b => b.id), e.target.value)) refresh(); } },
         now ? null : h('option', { value: '', selected: true, disabled: true }, 'mixed'),
         h('option', { value: 'commercial', selected: now === 'commercial' }, 'Commercial'), h('option', { value: 'personal', selected: now === 'personal' }, 'Personal use'));
-      // what the two words mean is behind "?" beside the label (his choice of Nov 18, 09:20), as in a planting's panel; under the box,
+      // what the two words mean is behind "?" beside the label, as in a planting's panel; under the box,
       // only what is so of these spaces
       const words = root.LRFPanels && root.LRFPanels.useWords;
       form.append(h('div.field', { id: 'leUseField' }, h('div.field-head', h('label', { for: 'leUse', dataset: { hook: 'use-label' } }, whole ? 'Grown for (the whole garden)' : 'Grown for'),
@@ -1530,7 +1530,7 @@
       act('leRemove', 'Remove', plantings ? 'Not while plantings stand here' : 'Off the map and out of the plan (Delete)', () => remove(), '.danger'))));
   }
   /**
-   * One group of pots or crates, picked in Edit layout (owner's drawing, Dec 9): a picture of the group as the map stands, its
+   * One group of pots or crates, picked in Edit layout: a picture of the group as the map stands, its
    * crops in their colours on the map's date; one line of what it comes to; then the settings one to a line, label left and value
    * right, in two groups (what it is; how its rows are set out); then one button and three small ones. "Lines side by side" is
    * asked only of a plain grid: in netted rows it follows from the count and the crates across.

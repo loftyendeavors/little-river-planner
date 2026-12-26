@@ -710,7 +710,7 @@
     emit('plan'); emit('date'); emit('sel'); emit('view');
     save.onFolderChange();
     if (loadError) {
-      // Kept as it is: saving is held until he brings a plan in or says to start from the one shown. (Before 0.20 the next change wrote over it.)
+      // Kept as it is: saving is held until the grower brings a plan in or says to start from the one shown.
       shared.store.hold();
       state.unreadable = { why: loadError.message, stored: shared.store.raw() != null };
       save.showStatus({ backend: shared.store.backend, state: 'held', detail: loadError.message });
@@ -760,7 +760,7 @@
     if (!start.ok) return refuse(start.why);
     const file = new File([JSON.stringify(IO.blank(Lib, start))], 'a new plan', { type: 'application/json' });
     if (!(await save.importBackup(file, { quiet: true, fresh: true, entry: 'new plan' }))) return false;
-    // said as kept only once it is written: a browser with no storage, or one whose storage is full, opens the plan and cannot keep it (Codex on #125)
+    // said as kept only once it is written: a browser with no storage, or one whose storage is full, opens the plan and cannot keep it
     let kept = shared.store.backend !== 'memory';
     if (kept) try { await shared.store.saveNow(state.plan); } catch (_) { kept = false; }
     const phone = document.body.classList.contains('phone');

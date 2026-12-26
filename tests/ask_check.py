@@ -104,7 +104,7 @@ with sync_playwright() as pw:
         tl_lib = js("const a = A.preview({ cropId: arg.crop, varietyId: arg.variety || undefined }, { bedId: arg.to, date: E.s2d(arg.date) }); A.place({ cropId: arg.crop, varietyId: arg.variety || undefined }, arg.to, E.s2d(arg.date), {}); return { state: a.state, text: a.text, ask: !!$('shareAsk'), toast: txt('toast'), undo: S.undo.length, key: A.contentKey() };", stuck); wait(250)
         check("the crop that was asked on the map is refused on that bed's row of the timeline, in the words a held bed has always had", tl_lib["state"] == "blocked" and not tl_lib["ask"] and "split" not in tl_lib["text"] and tl_lib["undo"] == 0 and tl_lib["key"] == key0 and ("eld by" in tl_lib["toast"] or "esting" in tl_lib["toast"]), tl_lib)
 
-    # two plantings of one bed, one after the other: the later bar dragged with a real mouse onto the earlier one (what he did)
+    # two plantings of one bed, one after the other: the later bar dragged with a real mouse onto the earlier one (what the grower did)
     pair = js("""const out = []; for (const b of soil) { const list = eng.plantingsIn(b.id).filter(p => eng.calc(p)).map(p => ({ p, r: eng.calc(p) })).sort((x, y) => x.r.field - y.r.field);
         for (let i = 0; i + 1 < list.length; i++) { const a = list[i], c = list[i + 1]; if (R.fixed(eng, { p: c.p })) continue; if (!(+c.r.field > +eng.occupancyThrough(a.p, a.r))) continue; if ((eng.occupancyThrough(a.p, a.r) - eng.occupancyFrom(a.p, a.r)) / 864e5 < 40) continue;
           const mid = new Date((+eng.occupancyFrom(a.p, a.r) + +eng.occupancyThrough(a.p, a.r)) / 2), t = { bedId: b.id, date: mid }, v = R.propose(eng, { plantingId: c.p.id }, t);   // the guard rails' own answer, whatever the planner then makes of it

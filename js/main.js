@@ -146,7 +146,7 @@
     $('buildFacts').textContent = ` · ${plan.plantings.length} plantings${waits ? `, ${waits} more to place` : ''} · ${info.sample ? 'sample plan' : info.source === 'new' && info.startedAt ? `started here on ${String(info.startedAt).slice(0, 10)}` : info.from ? `loaded from ${info.from} on ${String(info.importedAt).slice(0, 10)}` : info.backup ? `started from your backup of ${String(info.backup).slice(0, 10)}` : ''} · ${info.lastExport ? `last backup downloaded ${String(info.lastExport).slice(0, 10)}` : 'no backup downloaded yet'}`;
   });
   // A browser that holds no plan says so across the page, in every view, with the two ways to bring one in.
-  // The same strip speaks for a stored plan that would not open: it is kept as it is until he chooses what to do.
+  // The same strip speaks for a stored plan that would not open: it is kept as it is until the grower chooses what to do.
   const firstRun = () => {
     const bad = App.state.unreadable || null, show = App.state.ready && (App.isSample() || !!bad);
     $('firstRun').hidden = !show; $('firstRun').classList.toggle('bad', !!bad); $('firstRun').setAttribute('aria-label', bad ? 'The stored plan could not be opened' : 'No plan in this browser');

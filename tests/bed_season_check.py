@@ -442,7 +442,7 @@ def run_surface(context, floating):
             kept_keys.append(key() == before and record(sample["id"]) is not None and cal.is_visible())
         page.keyboard.press("Escape")
         verify("with a day focused in the open row's date picker, Delete and Backspace remove nothing", has_days and all(kept_keys), kept_keys)
-        # the other things that can stand over the pick (Codex on #152): the share question on the map, the backup menu, and another view
+        # the other things that can stand over the pick: the share question on the map, the backup menu, and another view
         def both_keys(still):
             out = []
             for k in ("Delete", "Backspace"):
@@ -506,7 +506,7 @@ def run_surface(context, floating):
                label == "Remove…" and acts == (["fail", "remove"] if can_fail else ["remove"]) and key() == kept and can_fail, [acts, can_fail])
         page.keyboard.press("Escape")
         verify("Escape closes that question and leaves the plan alone", not menu.is_visible() and key() == kept)
-        # the Delete key asks the same question (Codex on #152)
+        # the Delete key asks the same question
         row.focus()
         page.keyboard.press("Delete")
         keyed = menu.locator(hook("card-menu-item")).evaluate_all("items => items.map(b => b.dataset.act)") if menu.count() else []
