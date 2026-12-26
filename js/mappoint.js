@@ -37,7 +37,7 @@
   class Pointer {
     constructor(host, asks) {
       this.asks = asks;
-      this.tray = h('i.np-under');
+      this.tray = h('i.np-map-under');
       this.edges = [h('i.np-line-on'), h('i.np-line-on')];
       this.shades = [h('i.np-shade'), h('i.np-shade')];
       this.el = h('div.np-pointer', { 'aria-hidden': 'true' }, this.shades, this.tray, this.edges);
@@ -139,7 +139,7 @@
       return out;
     }
     add(q, garden, share) {
-      const f = { q, garden, share, key: q.join(), el: h('i.np-under') };
+      const f = { q, garden, share, key: q.join(), el: h('i.np-map-under') };
       this.tray.after(f.el);
       f.spring = new Spring({ o: 0 }, [() => this.soon()]);
       f.spring.go({ o: 1 }, { d: 0.3 });

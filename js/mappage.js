@@ -51,7 +51,7 @@
 
     own.date = h('b');
     own.note = h('small');
-    own.day = h('button.np-day', { type: 'button', id: 'mapDay', 'aria-haspopup': 'dialog', title: 'Pick a day from the calendar', dataset: { hook: 'map-day' }, onclick: calendar }, own.date, own.note);
+    own.day = h('button.np-map-day', { type: 'button', id: 'mapDay', 'aria-haspopup': 'dialog', title: 'Pick a day from the calendar', dataset: { hook: 'map-day' }, onclick: calendar }, own.date, own.note);
     own.jump = Parts.key('Today', jump, { look: 'white' });
     own.play = Parts.key('', play, { icon: 'play', look: 'white', label: 'Play the season' });
     own.curve = h('div.np-curve', { role: 'slider', tabindex: 0, 'aria-label': 'Day of the season', 'aria-valuemin': 0 });
@@ -352,7 +352,7 @@
    * tell: it takes a bed pressed with the mouse for the keyboard's at the first key after it.
    */
   let tabbed = false;   // Tab since the last press
-  const walks = el => tabbed && !!el && el.matches(':focus-visible') && !el.hasAttribute('data-quiet') && (el === own.map ? 'farm' : el.closest('.np-beds') ? 'garden' : '');
+  const walks = el => tabbed && !!el && el.matches(':focus-visible') && !el.hasAttribute('data-quiet') && (el === own.map ? 'farm' : el.closest('.np-map-beds') ? 'garden' : '');
 
   const zoom = by => view.zoomBy(by, view.w / 2, (view.h - FOOT) / 2);
   /** The page may have another size: the farm and an open garden are fitted to it. */
@@ -551,7 +551,7 @@
   /** Where a bed is drawn now, in the window's pixels: for what is asked beside it. Null: this page does not show it. */
   function boxOf(id) {
     if (!showing() || !say || !lay.bed(id)) return null;
-    const button = own.over.querySelector(`.np-open > .np-beds [data-bed="${CSS.escape(id)}"]`);
+    const button = own.over.querySelector(`.np-open > .np-map-beds [data-bed="${CSS.escape(id)}"]`);
     if (button) return button.getBoundingClientRect();
     const r = own.map.getBoundingClientRect(), [x, y, w, tall] = view.place(id);
     return new DOMRect(r.left + x, r.top + y, w, tall);
@@ -561,7 +561,7 @@
   /** The bed, and the one planting in it, at a point of the window: for the menu of a right click. */
   function under(x, y) {
     if (!showing() || !say || !lay.box) return null;
-    const el = document.elementFromPoint(x, y), button = el && el.closest('.np-beds button');
+    const el = document.elementFromPoint(x, y), button = el && el.closest('.np-map-beds button');
     let id = button && button.dataset.bed;
     if (!id && el && own.map.contains(el) && !acts.garden.now) {
       const r = own.map.getBoundingClientRect(), b = view.nearest(view.at(x - r.left, y - r.top), lay.gardens.flatMap(g => g.beds), q => q.q, 3);

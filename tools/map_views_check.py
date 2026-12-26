@@ -221,24 +221,22 @@ def run(page, width):
       }
       if (!cand) return null;
       const drawn = () => { const p = A.state.engine.planting(cand.id), say = LRFMapPage.say(), at = E.d2s(A.state.date), i = say.dateOf.findIndex(d => E.d2s(d) === at); return LRFMapPage.view().day === i && say.cropsOn(p.bedId, i).some(x => x.id === cand.id); };
+      const comes = async want => { for (let i = 0; i < 40 && drawn() !== want; i++) await new Promise(r => setTimeout(r, 50)); return drawn(); };
       A.setDate(cand.field);
       A.setView('map');
-      await new Promise(r => setTimeout(r, 250));
-      const beforeDrawn = drawn();
+      const beforeDrawn = await comes(true);
       A.setView('timeline');
       await new Promise(r => setTimeout(r, 250));
       const movedOk = A.updatePlanting(cand.id, { date: cand.next }, 'freshness move');
       await new Promise(r => setTimeout(r, 200));
       A.setView('map');
-      await new Promise(r => setTimeout(r, 250));
-      const afterMove = drawn();
+      const afterMove = await comes(false);
       A.setView('timeline');
       await new Promise(r => setTimeout(r, 200));
       if (movedOk) A.undo({ quiet: true });
       await new Promise(r => setTimeout(r, 200));
       A.setView('map');
-      await new Promise(r => setTimeout(r, 250));
-      const afterUndo = drawn();
+      const afterUndo = await comes(true);
       A.setDate(origDate);
       await new Promise(r => setTimeout(r, 200));
       return { id: cand.id, movedOk, beforeDrawn, afterMove, afterUndo };

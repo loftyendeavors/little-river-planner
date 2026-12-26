@@ -306,7 +306,7 @@ def run_page(page):
     page.wait_for_timeout(700)
     there = page.evaluate("""id => ({ open: __fd.open(), view: LRFApp.state.view, sel: LRFApp.state.sel, ground: __fd.inGround(id), card: (LRFMapPage.acts().face() || {}).bed === LRFApp.state.engine.planting(id).bedId,
       focus: !!document.activeElement && !!document.activeElement.closest('.np-drawer'),
-      shown: (() => { const b = document.querySelector('.np-beds [data-bed="' + LRFApp.state.engine.planting(id).bedId + '"]'); return !!b && __fd.seen(b); })(), n: LRFApp.state.plan.plantings.length })""", second)
+      shown: (() => { const b = document.querySelector('.np-map-beds [data-bed="' + LRFApp.state.engine.planting(id).bedId + '"]'); return !!b && __fd.seen(b); })(), n: LRFApp.state.plan.plantings.length })""", second)
     check("Enter on a planting: the Map, on a day the Map shows it in its bed, that planting picked and its card open with the keyboard on it, the bed in sight",
           not there["open"] and there["view"] == "map" and (there["sel"] or {}).get("type") == "planting" and (there["sel"] or {}).get("id") == second and there["ground"] and there["card"] and there["focus"] and there["shown"], there)
     page.screenshot(path=str(shots / "find-map-after-enter.png"))

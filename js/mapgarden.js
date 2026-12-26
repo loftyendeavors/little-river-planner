@@ -166,7 +166,7 @@
       if (view.mode) view.halt();
       if (old && old.pointer) old.pointer.off();
       this.picked = null;
-      const beds = h('div.np-beds', L.boxes.map(([id, q], i) => h('button', { type: 'button', tabindex: i ? -1 : 0, dataset: { bed: id }, 'aria-label': this.tell.name(id, g), style: { left: `${q[0]}px`, top: `${q[1]}px`, width: `${q[2]}px`, height: `${q[3]}px` }, onclick: e => this.tell.press(id, e) })));
+      const beds = h('div.np-map-beds', L.boxes.map(([id, q], i) => h('button', { type: 'button', tabindex: i ? -1 : 0, dataset: { bed: id }, 'aria-label': this.tell.name(id, g), style: { left: `${q[0]}px`, top: `${q[1]}px`, width: `${q[2]}px`, height: `${q[3]}px` }, onclick: e => this.tell.press(id, e) })));
       const line = rows ? h('i.np-day-line', { 'aria-hidden': 'true' }, h('b')) : null, pics = h('div.np-open-pics');
       const el = h('div.np-open', { role: 'group', 'aria-label': g.name, dataset: { garden: g.id, kind: rows ? 'rows' : g.kind }, style: { width: `${L.w}px`, height: `${L.h}px`, left: `${corner[0]}px`, top: `${corner[1]}px`, opacity: '0' } }, pics, line, beds);
       const S = this.now = { garden: g, laid: L, rows, at: corner, el, pics, beds, line, runner: { el, over: null }, ok: false, shown: false, key: '', cast: null, then: [] };
