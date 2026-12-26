@@ -1461,6 +1461,7 @@
     try { root.localStorage.setItem(KEY, ticked ? '1' : '0'); } catch (_) { /* kept for this page only */ }
     endWalk(); walking = false; ringsOf = null;
     draw();
+    root.LRFTimelineCard.draw();   // what is picked changes its card with the choice
     root.LRFPanels.redraw();
     root.LRFPanels.drawLoose();   // a newer plan and pictures missing are rows of Loose ends while it is on
   }

@@ -70,7 +70,9 @@ with sync_playwright() as pw:
         page.click(KEY); page.wait_for_timeout(300); on = page.get_attribute(KEY, 'aria-pressed'); page.click('[data-hook="lib-shut"]'); page.wait_for_timeout(300)
         after = [page.get_attribute(KEY, 'aria-pressed'), js("document.activeElement.dataset.hook")]
         check('1500 wide: the key in the head says whether it is open, and has the keyboard once ‹ is pressed', on == 'true' and after == ['false', 'tl-library'], [on, after])
-        page.set_viewport_size({'width': 1000, 'height': 800}); page.reload(); page.wait_for_function('window.LRFApp && LRFApp.state.ready', timeout=90000); js("LRFApp.setView('timeline')"); page.wait_for_timeout(300)
+        page.set_viewport_size({'width': 1000, 'height': 800}); page.wait_for_timeout(300); on_timeline(page, KEY, 300); page.click('[data-hook="lib-shut"]'); page.wait_for_timeout(300)
+        check('1000 wide, the key in the menu: once ‹ is pressed the menu’s key has the keyboard', js("document.activeElement.dataset.hook") == 'tl-menu-key', js("document.activeElement.dataset.hook || document.activeElement.tagName"))
+        page.reload(); page.wait_for_function('window.LRFApp && LRFApp.state.ready', timeout=90000); js("LRFApp.setView('timeline')"); page.wait_for_timeout(300)
         check('1000 wide: shut, it stays shut across a reload', js(WIDE) == 0)
         crop = js("(() => { const c = LRFApp.state.engine.crops ? LRFApp.state.engine.crops()[0] : null; return c ? c.id : null; })()")
         check('the made-up farm has a crop to carry', bool(crop), crop)

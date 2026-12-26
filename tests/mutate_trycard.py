@@ -30,7 +30,7 @@ def alone(cmd, timeout, env=None, cwd=None):
     return out, err
 CD, PN, SR, MP, UI, CSS, ME, FD, SV = "js/card.js", "js/panels.js", "js/series.js", "js/map.js", "js/ui.js", "css/app.css", "js/mapedit.js", "js/find.js", "js/sowview.js"
 PAGE = [
- ("the tick is not in the Map's “?”", MP, "      ...(root.LRFCard ? [['Floating card', root.LRFCard.tick()]] : []),\n", ""),
+ ("Floating card is not in the Timeline's menu", "js/timeline.js", "      onPhone() ? null : line({ hook: 'card-try' }, 'Floating card', 'Off, what you pick opens in a side panel', () => { root.LRFCard.turn(!root.LRFCard.on()); drawHeadRow(); }, root.LRFCard.on()),\n", ""),
  ("the side panel stays beside the card", CSS, 'body[data-card="on"] .inspector { display: none; }\n', ""),
  ("the card stands over the map's tools", CD, "const top = Math.round(Math.max(v.top, t.bottom) - s.top + 8);", "const top = Math.round(v.top - s.top + 8);"),
  ("the card is wider than 384", CSS, "width: min(384px, calc(100% - 24px)); overflow-y: auto;", "width: min(404px, calc(100% - 24px)); overflow-y: auto;"),

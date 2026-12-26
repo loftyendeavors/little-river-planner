@@ -1370,5 +1370,5 @@
     });
   }
 
-  root.LRFTimeline = { init, targetAt, showDrop, setScale, setFilter, reveal, showGhosts, showPick, sectionOf, scale: () => ppd, fit: fitPpd, prefs: () => prefs, beside, tryIn, hueOf, alone: standAlone, aloneNow: () => now.alone, get levels() { return { least: leastPpd(), weeks: weeksAt(), days: daysAt(), max: mostPpd() }; }, labelWidth: () => labelW, findOpen: () => findOpen(true) };
+  root.LRFTimeline = { init, targetAt, showDrop, setScale, setFilter, reveal, showGhosts, showPick, sectionOf, scale: () => ppd, fit: fitPpd, prefs: () => prefs, beside, tryIn, hueOf, alone: standAlone, aloneNow: () => now.alone, refocus, get levels() { return { least: leastPpd(), weeks: weeksAt(), days: daysAt(), max: mostPpd() }; }, labelWidth: () => labelW, findOpen: () => findOpen(true) };
 })(window);

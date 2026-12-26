@@ -143,6 +143,15 @@ def run(pw):
     again = js("return { on: LRFCard.on(), attr: document.body.dataset.card || null, panel: panel() };")
     check("the tick is still on after the page is opened again", again["on"] and again["attr"] == "on" and not again["panel"], again)
 
+    # turned over while a planting is picked: the planting always has one card, never two and never none
+    js(f"A.setView('timeline'); A.select({{ type: 'planting', id: '{PID}' }}); return null;"); wait(400)
+    ONE = "return { short: drawn($('tlSide')), panel: panel(), card: !!card() };"
+    cards = [js(ONE)]
+    for _ in range(2):
+        on_timeline(page, TRY, 400); cards.append(js(ONE))
+    check("Floating card turned over while a planting is picked: its short card, then the side panel alone, then its short card again",
+          [(c["short"], c["panel"], c["card"]) for c in cards] == [(True, False, False), (False, True, False), (True, False, False)], cards)
+
     # ══ the Timeline: the card is docked beside it, and stands over it where the window is narrow ══
     page.set_viewport_size({"width": 1280, "height": 960}); wait(400)
     js(f"A.setView('timeline'); A.select({{ type: 'planting', id: '{PID}' }}); LRFTimelineCard.more(); return null;"); wait(600)

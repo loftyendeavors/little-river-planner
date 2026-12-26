@@ -2715,7 +2715,6 @@ body.phone .card-find-crop { min-height: var(--control-phone); }
 .card-hint-head span b { font-size: var(--type-15); color: var(--ink); }
 .card-hint-out { color: var(--ink-2); line-height: 1.35; overflow-wrap: break-word; }
 .card-hint-foot { font: var(--type-11) var(--mono); }
-/* the tick in the Map's "?" */
 @media (prefers-reduced-motion: reduce) { .card-row-head i { transition: none; } }
 /* the card, complete behind its tick (#130): Planting details as rows, what to settle walked on the bed's card, the panels it now holds */
 .card-work { margin: 0; }
