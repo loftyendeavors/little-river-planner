@@ -53,22 +53,26 @@ The **Map** stands first in the bar over every page, one press away on a compute
 
 ## Planting on the map
 
-Drag a crop or a variety from the library onto a bed. If the bed is taken on those days, the planner asks:
+Press **Plant a crop** and pick one from the list. The day at the foot of the page is the day it goes in: every bed that can take the crop then lights up and says when you would pick. Press a bed, then **Plant it**. Shift with **Plant it** keeps the crop in hand for the next bed. The plus on an open bed works the other way round: it lists what can go there.
+
+If the bed is taken on those days, the planner asks:
 
 - **Split the length:** everything in the bed closes up, and the new crop takes an equal share at the end.
 - **Split the rows:** the bed's rows are divided.
-- **Replace:** the crop there leaves the bed and waits under **To place**. It is not deleted.
+- **Replace:** the crop there leaves the bed and waits for another. It is not deleted.
 
-After a split, the next varieties dropped on that bed split it again until you press **Done**. No date is moved by any of this, and each drop is one Undo. A planting with recorded work gives up no ground.
+No date is moved by any of this, and each planting is one Undo. A planting with recorded work gives up no ground.
 
-- **To place** holds plantings that have no bed. They count toward nothing (seed, trays or the Forecast) until they have one. A date is never moved to make a planting fit.
-- The menu beside the date sets what the map shows: **Whole season** (everything each bed grows this year), **On this date**, projected revenue, or how much of the season a bed is in use.
+- **Waiting for a bed**, at the head of the list, holds plantings that have none. They count toward nothing (seed, trays or the Forecast) until they have one. A date is never moved to make a planting fit.
+- **To move a crop**, press its bed and then **Move to another bed**, or carry it there with the mouse. Two crops can trade beds. Alt while you carry leaves a copy behind.
+- **Variety**, at the top, changes the question every bed answers: the variety, the next date, what follows, projected revenue, or how much of the season the bed is in use.
+- **Arrange**, at the foot, lets you drag the gardens to where you like to see them, or turn them. It changes the picture only, never the ground.
 - **Grown for:** a planting, a bed or a garden can be marked for personal use. It is still sown and picked like the rest, but left out of revenue and out of the lists you send.
-- Changes in the panel at the side are saved as you make them, each with its own Undo.
+- Changes on a bed's card are saved as you make them, each with its own Undo.
 
 ## Changing the layout
 
-**Edit layout**, on the map, turns the plan into a drawing of the ground. Plantings stay with their beds.
+**Edit layout**, under **Arrange** on the Map, turns the plan into a drawing of the ground, true to scale. Plantings stay with their beds.
 
 | To | Do this |
 |---|---|
@@ -84,7 +88,7 @@ One bed can't be laid over another. A bed with plantings can't be removed, or ma
 
 ## The season's dates
 
-**Season…**, below the map, holds five days that the plan is worked out from: the last spring frost, the first fall frost, the first field day for cool crops and for warm crops, and the day outdoor planting ends.
+**Season…**, below the Timeline, holds five days that the plan is worked out from: the last spring frost, the first fall frost, the first field day for cool crops and for warm crops, and the day outdoor planting ends.
 
 - A frost-tender crop isn't offered open ground before the last spring frost.
 - In open ground, the first fall frost ends a frost-tender crop's harvest. What it would have given after that day is taken off its yield: lose 40 of 90 picking days and it loses 40/90. A planting given a last day of its own is picked to that day.

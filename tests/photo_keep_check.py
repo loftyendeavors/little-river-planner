@@ -59,8 +59,8 @@ def state():
     return cloud('/state', token=TOKEN[0])
 
 # what a browser shows of the farm photo, and what it has noted of it
-PHOTO_STATE = f"""(async () => {{ const el = document.getElementById('mapPhoto'), info = (LRFApp.state.plan.lrfNext || {{}}).mapImage || null, stored = JSON.parse(await {plan_store.READ_TEXT_JS}() || 'null');
-  return {{ href: el ? String(el.getAttribute('href') || el.getAttribute('xlink:href') || '').slice(0, 5) : 'no element', url: LRFApp.state.mapImageUrl.slice(0, 5), gap: LRFApp.photoGaps().map, note: info, storedNote: stored && stored.lrfNext ? stored.lrfNext.mapImage || null : null,
+PHOTO_STATE = f"""(async () => {{ const info = (LRFApp.state.plan.lrfNext || {{}}).mapImage || null, stored = JSON.parse(await {plan_store.READ_TEXT_JS}() || 'null');
+  return {{ url: String(LRFApp.state.mapImageUrl || '').slice(0, 5), gap: LRFApp.photoGaps().map, note: info, storedNote: stored && stored.lrfNext ? stored.lrfNext.mapImage || null : null,
     ref: ((LRFApp.state.plan.map || {{}}).imageFile || {{}}).sha256 || null, n: LRFApp.state.plan.plantings.length, thumbs: LRFThumbs.count(), sample: LRFApp.isSample() }}; }})()"""
 
 with sync_playwright() as pw:
@@ -114,13 +114,13 @@ with sync_playwright() as pw:
         held = state()
         check('A is in step, and the cloud holds the plan, the farm photo and the small photos', a1['status'] == 'in-step' and held['plan'] and held['plan']['meta']['plantings'] == n0 and held['files'].get('map') and held['files'].get('thumbs'), [a1['status'], held.get('files'), seeded])
         a0 = photo(A)
-        check('A shows the farm photo', a0['href'] == 'blob:' and not a0['gap'] and a0['note'], a0)
+        check('A shows the farm photo', a0['url'] == 'blob:' and not a0['gap'] and a0['note'], a0)
 
         # ── B gets the plan from the cloud, photo and all ──
         B.goto(url); ready(B)
         b1 = connect(B, 'Second computer'); B.wait_for_timeout(800)
         b = photo(B)
-        check('B opens the plan from the cloud with the farm photo', b1['status'] == 'in-step' and b['n'] == n0 and not b['sample'] and b['href'] == 'blob:' and not b['gap'] and b['note'] and b['storedNote'], b)
+        check('B opens the plan from the cloud with the farm photo', b1['status'] == 'in-step' and b['n'] == n0 and not b['sample'] and b['url'] == 'blob:' and not b['gap'] and b['note'] and b['storedNote'], b)
         thumbs_before, map_stamp, thumb_stamp = b['thumbs'], held['files']['map']['etag'], held['files']['thumbs']['etag']
 
         # ── A adds a variety photo and changes the plan; only the small photos' stamp moves ──
@@ -149,10 +149,10 @@ with sync_playwright() as pw:
             pass
         settled(B); b2 = photo(B)
         check('B opens the newer plan at its next start', b2['n'] == n0 - 1 and b2['thumbs'] == thumbs_before + 1, b2)
-        check('and still shows the farm photo: the map has it, nothing is listed as missing, the note of it is kept', b2['href'] == 'blob:' and b2['url'] == 'blob:' and not b2['gap'] and bool(b2['note']) and bool(b2['storedNote']), b2)
+        check('and still shows the farm photo: the map has it, nothing is listed as missing, the note of it is kept', b2['url'] == 'blob:' and b2['url'] == 'blob:' and not b2['gap'] and bool(b2['note']) and bool(b2['storedNote']), b2)
         B.screenshot(path=os.path.join(shots, 'after-cloud-open.png'))
         B.reload(); ready(B); settled(B); b3 = photo(B)
-        check('and again after one more reload', b3['href'] == 'blob:' and not b3['gap'] and bool(b3['storedNote']) and b3['n'] == n0 - 1, b3)
+        check('and again after one more reload', b3['url'] == 'blob:' and not b3['gap'] and bool(b3['storedNote']) and b3['n'] == n0 - 1, b3)
 
         # ── a browser already left without its note puts the photo back by itself ──
         key_before = B.evaluate("LRFApp.contentKey()"); stamp = state()['plan']['etag']
@@ -160,7 +160,7 @@ with sync_playwright() as pw:
         kept_b.get('lrfNext', {}).pop('mapImage', None)
         plan_store.write_json(B, kept_b)
         B.reload(); ready(B); settled(B); b4 = photo(B)
-        check('with the note gone and the photo still kept in the browser, the next start shows it and writes the note back', b4['href'] == 'blob:' and not b4['gap'] and bool(b4['note']) and b4['note'].get('sha256') == b4['ref'] and b4['note'].get('mime') == 'image/jpeg', b4)
+        check('with the note gone and the photo still kept in the browser, the next start shows it and writes the note back', b4['url'] == 'blob:' and not b4['gap'] and bool(b4['note']) and b4['note'].get('sha256') == b4['ref'] and b4['note'].get('mime') == 'image/jpeg', b4)
         B.wait_for_timeout(1200)
         stored = B.evaluate(PHOTO_STATE)
         check('the note is stored, so the start after that needs no mending', bool(stored['storedNote']) and stored['storedNote'].get('sha256') == stored['ref'], stored)

@@ -118,6 +118,19 @@ What is pressed is at least 48 by 48.
 | `land` | A chart drawn as hills, with its marks and its rows of figures ("Charts") |
 | `icon` | One line weight |
 
+**On the Map a bed is a drawing** (`js/mapdraw.js`), and Harvest, Which bed and paper draw their beds with it. Its corner is a fifth of its width at every size, its photo's too.
+Letters on a bed go by how thick the bed is, one size for the whole farm: 11 to 14.5 from the whole farm, 18 near. Never under 11: then the words go, and come back as he zooms in.
+Its greens are the four above in the shades a body of light needs, named once in `css/page-map.css` (`--np-map-…`). An orange tag on a bed: two plantings are booked on the same ground, or a bed
+with something to settle while Loose ends are walked.
+
+**The Map's drawer** (`js/mapcard.js`) is the one place something slides in from the right: a bed's card, All details, Find. It is as tall as what it holds, at most the page; the farm is never
+drawn again for it, the open garden stands aside. It keeps the keyboard while it is open, and gives it back to the bed or the farm it came from. Paper (`js/mapprint.js`) is the Map as it stands,
+on white, with little ink.
+
+**A crop in hand on the Map** (`js/mapplant.js`, `js/mapmove.js`), to plant or to move: the beds that suit it are lit, the best one brightest, each with its one reason in it; the rest of the farm steps back and is still pressed
+and answers. What will happen is said at the foot, where the season stood, beside its one green key; nothing is written before that key or the hand let go. A press by a lit bed means that bed. Every refusal
+says why, and everything it does is one Undo. **The farm arranged** (`js/maparrange.js`) stands at the foot the same way: a garden follows the hand, lines show what it stands level with, and it is set down clear of the others.
+
 A list, a tag, a switch, a box to type in, a ring and the other charts are drawn but not made: the first page that needs one makes it here, as a part.
 
 ## The five rules
@@ -178,9 +191,9 @@ A list, a tag, a switch, a box to type in, a ring and the other charts are drawn
   panel, with one stated exception: **the answer block** of a variety's card on Seeds, the card's one tinted block (amber when
   short, green when covered, corner 12), which says what to buy or that it is covered, with its one button (the grower's, Nov 29).
 - **Depth**: what the planner draws on the ground is a white plate with a soft fall and a hairline ring, never a border. The
-  farm (Map, Timeline) runs to the window's edges, with the header, the library, the tools and the season as plates over it,
-  12 in from the window (`--gap-plate`); the Map's sheet runs under them, never over them, stops at the side panel where that
-  stands beside the map, and the page never scrolls sideways. Water is cards on the ground; Forecast, Nursery, Seeds and Successions are one white
+  Timeline and Edit layout run to the window's edges, with the header, the library, the tools and the season as plates over them,
+  12 in from the window (`--gap-plate`); the farm's photo runs under them in Edit layout, never over them, and the page never
+  scrolls sideways. Water is cards on the ground; Forecast, Nursery, Seeds and Successions are one white
   sheet; Crop data is two, side by side. A floating thing has the strong shadow.
 - **Motion**: 120 ms for a press or a tick; 240 ms for something that arrives or moves; one easing; none when the computer
   asks for reduced motion. **A picture may move without end where the thing it shows does** (the grower's word, Dec 16, 2026): clouds, rain, snow,
@@ -212,7 +225,7 @@ had a name of its own for the same part is listed beside it there, so the two ca
 | A filter pill | `.chip` | A pill; the chosen one a tint, its count at 4.5:1 |
 | A box to type in or choose from | `.field`, `.fld` | As high as a button beside it |
 | A menu | `.menu-pop` | Floating, corner 12 |
-| A hint and its "?" | `.hint`, `.help-btn`; in a script, `LRFUI.help(lead, from, more)` | Floating, corner 12; "?" is a round button of 26 (square, 30, among the Map's tools). The hint says what the page's standing paragraph said, then what each of the page's controls does (the words a control shows only under a pointer) |
+| A hint and its "?" | `.hint`, `.help-btn`; in a script, `LRFUI.help(lead, from, more)` | Floating, corner 12; "?" is a round button of 26 (square, 30, among the Timeline's tools). The hint says what the page's standing paragraph said, then what each of the page's controls does (the words a control shows only under a pointer) |
 | A sheet and its foot | `.dialog`; `.sheet-foot` (or `.dialog-actions`) | Corner 20, 24 of padding. The foot: the way back at the left (`.back`), then Cancel and the one main button at the right |
 | A page's line of figures | `.frame-figs` | 13 px, the words in grey and each value in ink and bold. In a narrow panel the figures stand one to a line |
 | The answer block | `.sc-answer` (`data-state` short or covered) | The one tinted block allowed (Colour, above): a lead of 15 over a line or two of 13, and one button at the right. On a variety's card only |
@@ -324,8 +337,8 @@ first kind.
 
 | Kind | What is listed | Where it opens |
 |---|---|---|
-| Needs you (counted) | Ground booked twice, or plantings longer than their bed | The Map, at its list of fixes, each said by Scout at the foot of its card. Outside this walk a card says it in one line, with how many when there is more than one, and one press opens the mends in place |
-| | Plantings with no bed yet | To place, in the library beside the Map or the Timeline |
+| Needs you (counted) | Ground booked twice, or plantings longer than their bed | The Map, bed by bed, each with its fixes on its card and said by Scout at the foot. Outside this walk a card says it in one line, with how many when there is more than one, and one press opens the mends in place |
+| | Plantings with no bed yet | The Map, in its list of crops under Waiting for a bed. Beside the Timeline, To place in the library |
 | | Seed no row can count | Seeds, with the lots shown in the panel as the thing picked |
 | When you have a minute (not counted) | Plantings with figures of their own | Crop data, at Check: one press for what changes nothing, and the window of what differs |
 | | Crop figures that want a look; yields not checked, and crops with no price; published guidance not yet used | Crop data, at Check |
@@ -356,7 +369,7 @@ check on the day it no longer matches anything:
 
 - **The corners of marks on a chart**: a bar, a cell or an opening of the Timeline, a meter, the swatch of a key. They are
   drawn to the chart's own measure (a day, a foot of bed), not to a control's.
-- **Type sized to the thing it is drawn on**: a label on the map grows with the map; a letter that stands for a photograph
+- **Type sized to the thing it is drawn on**: a label on the ground in Edit layout grows with it; a letter that stands for a photograph
   grows with its tile.
 - **Sizes in points**: the printed sheets. Paper is not a screen.
 - **Space inside the parts listed under "Leave alone"**: the Timeline, the Forecast table, the bench chart and the supplies

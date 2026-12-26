@@ -254,10 +254,10 @@ def run(browser, open_pages, close_page):
     js = lambda body, arg=None: page.evaluate("(arg) => { " + PRE + " " + body + " }", arg)
     view = lambda v: (js(f"A.setView('{v}'); return 1;"), page.wait_for_timeout(700), settled(page))
     SAME = """const norm = s => (s || '').replace(/[…\\s.:]+/g, ' ').trim().toLowerCase();
-      return [...document.querySelectorAll('#mapView [title], #timelineView [title], #harvestView [title], #assumeView [title]')].filter(vis).filter(e => { const t = norm(e.title), l = norm(e.getAttribute('aria-label') || e.innerText); return t && t === l; }).map(e => e.title).slice(0, 8);"""
+      return [...document.querySelectorAll('#mapPage [title], #timelineView [title], #harvestView [title], #assumeView [title]')].filter(vis).filter(e => { const t = norm(e.title), l = norm(e.getAttribute('aria-label') || e.innerText); return t && t === l; }).map(e => e.title).slice(0, 8);"""
     TIP = "const t = document.querySelector('[data-hook=\"tip\"]'); return t ? t.textContent : null;"
     hovers = {}
-    for v, sel in (("map", "#mapView .map-tools [title]"), ("timeline", "#timelineView .tl-toolbar [title], #timelineView [title]:not(.tl-bar):not(.tl-bar *)"), ("harvest", '#hvWrap [data-hook="fc-period"][title]'), ("assume", "#assumeView [title]")):
+    for v, sel in (("map", "#mapPage [title]"), ("timeline", "#timelineView .tl-toolbar [title], #timelineView [title]:not(.tl-bar):not(.tl-bar *)"), ("harvest", '#hvWrap [data-hook="fc-period"][title]'), ("assume", "#assumeView [title]")):
         view(v)
         same = js(SAME)
         el = page.locator(sel).filter(visible=True).first
@@ -368,7 +368,7 @@ def run(browser, open_pages, close_page):
         check("11. a garden picked by hand whose kind of space cannot grow the next crop gives way to that crop's own", picked["D"] == cannot["garden"] and swapped["crop"] == cannot["b"] and swapped["garden"] != cannot["garden"] and swapped["planted"], [picked, swapped, cannot])
     else: check("11. a garden picked by hand whose kind of space cannot grow the next crop gives way to that crop's own", False, "no subject")
     # and the garden the planner chose then is not taken for a pick: a third crop that can grow there, but would not be put there by
-    # itself, has its own (Codex on #131)
+    # itself, has its own
     triple = js(G + """const own = c => { const g = gs(c); return g.find(x => x.planted && x.garden.type === 'field' && x.kind === 'bed') || g.find(x => x.planted) || g.find(x => x.garden.type === 'field' && x.kind === 'bed') || g[0]; };
       for (const a of all) for (const ga of gs(a).filter(g => g.kind !== 'bed')) for (const b of all) { if (b === a) continue; const gb = gs(b);
         if (gb.some(g => g.garden.id === ga.garden.id && g.kind === ga.kind) || !gb.some(g => g.planted)) continue; const ob = own(b);

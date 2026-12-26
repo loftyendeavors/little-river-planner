@@ -16,7 +16,7 @@ It is built for and used at Little River Farm, a small farm with field beds, tun
 
 ### Plan the season
 
-- **Map.** The farm drawn to scale. Drag a crop onto a bed, split a bed between crops, and see any day of the season or the whole season at once. A crop can't be dropped on ground that is already taken.
+- **Map.** The whole farm on one page, garden by garden. Pick a crop, and every bed that can take it says when you would pick. Press one and plant it, carry a crop to another bed, split a bed between crops, and see any day of the season. A crop can't be put on ground that is already taken.
 - **Timeline.** Every planting from nursery to turnover, with the open weeks between them.
 - **Successions.** Repeat plantings of one crop: a set number of days apart, back to back, or worked out from the amount wanted each week.
 - **Crop figures.** The days, spacing, yield and price behind every number, crop by crop. A change says what it does to the plan and to projected revenue, and can be undone.
@@ -58,10 +58,10 @@ In use for planning the 2027 season on one farm. It is not offered to the public
 
 | Works today | Being built | Planned |
 |---|---|---|
-| Map, Timeline, Successions, crop figures | A new Map, garden by garden | Accounts with a sign-in, and a guided first setup |
+| Map, Timeline, Successions, crop figures | A phone layout of the Map | Accounts with a sign-in, and a guided first setup |
 | Nursery, jobs, seed stock and orders | One weekly approval for every irrigation zone | A new grower's own land drawn behind the Map |
 | Forecast, restaurant links, orders | A new look, page by page, on laptop and phone | Pest and disease risk for each house |
-| Climate readings and controls, water records, the farm walk | | A phone layout of the Map |
+| Climate readings and controls, water records, the farm walk | | |
 
 The order of work is in the [roadmap](docs/ROADMAP.md). Inside the app, **What changed** lists every build.
 

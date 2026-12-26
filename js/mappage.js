@@ -1,0 +1,680 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
+/* The Map, built again (#1389): the whole farm on one light page that stands still. Every bed says what is in it, white beds are open, and five
+ * questions change what the beds answer. Its drawings are docs/design/map-look/round-8 on design/all-together.
+ *
+ * This file is the page: its head, its keys, the strip at its foot, the question's menu and the words over a bed under the pointer. What the
+ * beds say is js/mapsay.js, where they stand js/maplay.js, how they are drawn js/mapdraw.js, the pictures and the camera js/mapview.js. What a
+ * press does, a garden opened, a bed's card, This week, Open ground and Find are js/mapacts.js (#1390); planting, moving and arranging by hand are
+ * js/mapplant.js, js/mapmove.js and js/maparrange.js (#1391). While the layout is edited the ground itself stands here instead (js/map.js).
+ *
+ * It opens on today from the first field date to the first fall frost, else on the fullest day. The day is App.state.date, the Timeline's too;
+ * while the season is drawn along or plays, the page goes ahead of it and hands it over when it stands.
+ */
+(function (root) {
+  'use strict';
+  const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, Parts = root.LRFParts, Say = root.LRFMapSay, Draw = root.LRFMapDraw;
+  const { Spring, LEN, later, drop, clamp, round3, move } = root.LRFSpring;
+  const { h, s, clear } = UI;
+  const FOOT = 68, REACH = 1.2;
+  const page = UI.$('mapPage');
+  const own = {};   // the page's parts, once it is made
+  let view = null, acts = null, pointer = null, studio = null, lay = null, say = null, ask = 'name', engine = null, reading = 0, hovered = null, standsOn = null, menuOpen = false, opened = false, touched = false, left = null, away = false, bare = null, fresh = false, photosFrom = null;
+
+  /** While the ground is edited it is js/mapedit.js's, on js/map.js. */
+  const showing = () => App.state.view === 'map' && !document.body.dataset.layout;
+  const today = () => {
+    const d = say.dayOf(new Date());
+    return { day: clamp(d, 0, say.days - 1), true: d >= 0 && d < say.days };
+  };
+  const opensOn = () => {
+    const t = today();
+    return (t.true && t.day >= say.season.from && t.day <= say.season.to) || say.fullest == null ? t.day : say.fullest;
+  };
+
+  // ── the page ──
+  function make() {
+    own.root = page;
+    own.whole = Parts.key('Whole farm', () => acts.whole(), { icon: 'left', look: 'white' });
+    const turn = (icon, label, by) => {
+      const key = Parts.key('', () => acts.next(by), { icon, look: 'white', label });
+      key.addEventListener('pointerdown', () => acts.ahead(by));
+      return key;
+    };
+    own.where = h('b', { dataset: { hook: 'map-garden' } });
+    own.about = h('small');
+    own.ask = h('button.np-key.np-map-ask', { type: 'button', 'data-look': 'white', 'aria-haspopup': 'menu', 'aria-expanded': 'false', dataset: { hook: 'map-ask' }, onclick: () => menu(!menuOpen) });
+    own.week = Parts.key(['This week ', own.weekCount = h('small')], () => acts.week(), { look: 'white', on: false });
+    own.open = Parts.key(['Open ground ', own.openCount = h('small')], () => acts.open(), { look: 'white', on: false });
+    const head = Parts.head('Map', { keys: [own.ask, own.week, own.open, own.plant = Parts.key('Plant a crop', () => acts.crops(), { look: 'go' })] });
+    own.keys = head.querySelector('.np-keys');
+    own.keys.before(h('div.np-way', own.whole), h('div.np-turns', turn('up', 'The garden before', -1), turn('down', 'The next garden', 1)), h('p.np-map-where', { role: 'status' }, own.where, own.about));
+
+    own.date = h('b');
+    own.note = h('small');
+    own.day = h('button.np-map-day', { type: 'button', id: 'mapDay', 'aria-haspopup': 'dialog', title: 'Pick a day from the calendar', dataset: { hook: 'map-day' }, onclick: calendar }, own.date, own.note);
+    own.jump = Parts.key('Today', jump, { look: 'white' });
+    own.play = Parts.key('', play, { icon: 'play', look: 'white', label: 'Play the season' });
+    own.curve = h('div.np-curve', { role: 'slider', tabindex: 0, 'aria-label': 'Day of the season', 'aria-valuemin': 0 });
+    const small = (icon, label, act) => Parts.key('', act, { icon, look: 'white', label });
+    own.sample = h('p.np-map-sample', { hidden: true }, 'Sample layout');
+    own.foot = h('div.np-map-strip', small('left', 'A day back', () => step(-1)), own.day, small('right', 'A day on', () => step(1)), own.jump, own.play, own.curve, own.sample,
+      h('div.np-keys', small('minus', 'Farther', () => zoom(-0.6)), small('plus', 'Closer', () => zoom(0.6)), Parts.key('Arrange', () => acts.arrange(), { icon: 'arrange', look: 'white' })));
+
+    own.doing = h('div.np-map-strip.np-doing', { role: 'group', 'aria-label': 'What comes forward', dataset: { hook: 'map-doing' } });
+    own.map = h('div.np-farm-map', { tabindex: 0, role: 'application', 'aria-label': 'The farm. The arrow keys go from bed to bed, up and down from garden to garden, Enter opens.', dataset: { hook: 'new-map' } });
+    own.heard = h('p.np-heard', { 'aria-live': 'polite' });
+    own.said = h('p.np-said-of', { 'aria-hidden': 'true', dataset: { hook: 'map-said' } });
+    own.menu = h('div.np-menu', { role: 'menu', 'aria-label': 'Each bed says' });
+    own.none = h('div.np-none', { hidden: true });
+    own.over = h('div.np-over-map', own.said, own.foot, own.doing, own.menu, own.heard);
+    page.append(head, h('div.np-stage', own.map, own.over, own.none));
+    own.menuMoves = new Spring({ k: 0 }, [[own.menu, v => ({ transform: move(0, (v.k - 1) * 10), opacity: round3(clamp(v.k)) || '0' })]]);
+    slide(own.curve);
+  }
+  function drag(el, act, end) {
+    let on = false;
+    const stop = () => {
+      if (on) end();
+      on = false;
+    };
+    el.addEventListener('pointerdown', p => {
+      on = true;
+      el.setPointerCapture(p.pointerId);
+      act(p);
+    });
+    el.addEventListener('pointermove', p => {
+      if (on) act(p);
+    });
+    el.addEventListener('pointerup', stop);
+    el.addEventListener('pointercancel', stop);
+  }
+  function slide(el) {
+    drag(el, p => {
+      const r = el.getBoundingClientRect();
+      view.stop();
+      view.setDay((p.clientX - r.left) / r.width * (say.days - 1));
+    }, () => {
+      view.setDay(view.day);
+      hand();
+    });
+  }
+
+  // ── the day ──
+  /** Another day, from a key or a door: at once, and the planner's too. */
+  function goDay(d) {
+    view.stop();
+    view.setDay(d);
+    hand();
+  }
+  /** The day the page stands on becomes the planner's, but not the one the page itself opened on: until the grower sets a day or picks something here, Tasks and the Nursery stay on their own week. */
+  function hand() {
+    drop(own.hands);
+    if (!touched && !App.state.sel && say && view.day === opensOn()) {
+      left = +App.state.date;
+      return;
+    }
+    if (say && view.day !== opensOn()) touched = true;   // from now on another plan (a sync, an edit) leaves the day alone
+    if (say && E.dayDiff(App.state.date, say.dateOf[view.day]) !== 0) App.setDate(say.dateOf[view.day]);
+    left = +App.state.date;
+  }
+  /** The grower picks something, or looks for it, on the day that is drawn: that day is the planner's from now on. */
+  function standsHere() {
+    touched = true;
+    hand();
+  }
+  const step = days => goDay(view.day + days);
+  const jump = () => goDay(view.day === today().day && say.fullest != null ? say.fullest : today().day);
+  function play() {
+    if (view.playing) {
+      view.stop();
+      return;
+    }
+    menu(false);
+    acts.plays();
+    const from = say.season.from - 2, to = Math.min(say.days - 1, say.season.to + 18);
+    own.play.replaceChildren(Parts.icon('pause'));
+    view.play(view.day < from - 3 || view.day > say.season.to - 8 ? from : view.day, to);
+  }
+  function calendar() {
+    view.stop();
+    root.LRFSeason.openCalendar(own.day);
+  }
+  function dayIs(day) {
+    const t = today();
+    own.date.textContent = say.said(say.dateOf[day]);
+    own.note.textContent = day === say.fullest ? 'Fullest day' : day !== t.day ? '' : t.true ? 'Today' : 'First day';
+    own.jump.textContent = day === t.day && say.fullest != null ? 'Fullest day' : t.true ? 'Today' : say.said(say.dateOf[t.day]);
+    own.openCount.textContent = say.open(day);
+    own.weekCount.textContent = say.week(day);
+    own.curve.setAttribute('aria-valuenow', day);
+    own.curve.setAttribute('aria-valuetext', own.date.textContent);
+    unsay();
+    acts.dayIs();
+    // while it is drawn along or plays, the rest of the planner hears of the day only when it stands
+    drop(own.hands);
+    if (!view.playing) own.hands = later(400, hand);
+  }
+  function mark(exact) {
+    if (!own.mark) return;
+    const share = exact / (say.days - 1);
+    own.mark.style.transform = `translateX(${(share * own.wide).toFixed(2)}px)`;
+    own.past.style.clipPath = `inset(0 ${(100 - share * 100).toFixed(2)}% 0 0)`;
+  }
+  /** The season as one line: how many beds are planted, day by day; what is past is stronger. */
+  function drawCurve() {
+    const H = 44, most = Math.max(1, say.beds.length), last = say.days - 1;
+    let line = '';
+    for (let d = 0; d <= last; d += 4) line += `L${(d / last * 1000).toFixed(1)} ${(H - 1 - say.planted[d] / most * (H - 6)).toFixed(1)}`;
+    const shape = () => s('svg', { viewBox: `0 0 1000 ${H}`, preserveAspectRatio: 'none', 'aria-hidden': 'true' }, s('path.np-area', { d: `M0 ${H}${line}L1000 ${H}Z` }), s('path.np-edge', { d: `M0 ${H}${line}`, 'vector-effect': 'non-scaling-stroke' }));
+    own.past = shape();
+    own.past.classList.add('np-past');
+    own.mark = h('i');
+    const months = UI.MONTHS.map((m, i) => h('u', { style: { left: `${(say.dayOf(new Date(App.planYear(), i, 1)) / last * 100).toFixed(2)}%` } }, m));
+    clear(own.curve).append(shape(), own.past, ...months, own.mark);
+    own.curve.setAttribute('aria-valuemax', last);
+    own.wide = own.curve.offsetWidth;
+  }
+
+  // ── the question: which word the beds say. Its key names it, and gives the farm's own figure ──
+  function asked() {
+    const words = { name: ['Variety'], date: ['Next date'], next: ['What follows'], money: ['Revenue ', h('small', ask === 'money' ? say.total() : '')], use: ['In use ', h('small', ask === 'use' ? say.use() : '')] }[ask];
+    own.ask.replaceChildren(...words, Parts.icon('down'));
+  }
+  /** One real bed answers each question in the menu: growing, with a crop or open ground after it; in winter, the fullest day's. */
+  function sampleBed(day) {
+    const fits = say.beds.filter(b => !lay.bed(b.id).garden.house).map(b => ({ b, parts: say.partsOf(b, day) })).filter(({ parts }) => parts.length === 1 && !parts[0].pick && parts[0].next && root.LRFThumbs.get(parts[0].photos[0]) && parts[0].name.length <= 8);
+    const worth = x => (say.followOf(x.b, x.parts, day).then ? 1 : 0) + (say.followOf(x.b, x.parts, day).then?.open ? 1 : 0);
+    return fits.map(x => ({ ...x, n: worth(x), day })).sort((a, b) => b.n - a.n)[0];
+  }
+  function sample(key, x) {
+    if (!x) return null;
+    const { parts: [part], b, day } = x, photo = root.LRFThumbs.get(part.photos[0]), chip = (words, tone) => h('span.np-sample', { style: { background: Draw.fill(tone), color: tone.ink || '' } }, h('img', { src: photo, alt: '' }), words);
+    const crop = Draw.tones.crop(part);
+    if (key === 'name') return chip(part.name, crop);
+    if (key === 'date') return chip(`Pick ${say.said(part.next.on)}`, crop);
+    if (key === 'next') {
+      const then = say.followOf(b, x.parts, day).then;
+      return then ? h('span.np-sample', { 'data-two': '', style: { '--np-first': Draw.fill(crop) } }, h('i', h('img', { src: photo, alt: '' })), then.open ? `Open ${then.day}` : then.day) : chip(part.name, crop);
+    }
+    const f = say.figured(b, key);
+    return chip(f.word[0], Draw.tones.more(f.more));
+  }
+  function drawMenu() {
+    const x = sampleBed(view.day) || (say.fullest == null ? null : sampleBed(say.fullest));
+    clear(own.menu).append(h('p', 'Each bed says'), ...Say.QUESTIONS.map(([key, name, what]) => h('button', { type: 'button', role: 'menuitemradio', 'aria-checked': String(key === ask), dataset: { ask: key }, onclick: () => setAsk(key) }, sample(key, x), h('span', h('b', name), h('small', what)))));
+  }
+  function menu(on) {
+    if (on === menuOpen || !say) return;
+    menuOpen = on;
+    if (on) {
+      drawMenu();
+      const k = own.ask.getBoundingClientRect(), o = own.over.getBoundingClientRect();
+      own.menu.style.left = `${Math.round(Math.min(k.left - o.left, o.width - own.menu.offsetWidth - 12))}px`;
+    }
+    own.menu.toggleAttribute('data-on', on);
+    own.menu.inert = !on;
+    own.ask.setAttribute('aria-expanded', String(on));
+    own.menuMoves.go({ k: on ? 1 : 0 }, { d: LEN.small });
+    if (on) own.menu.querySelector('[aria-checked="true"]').focus({ preventScroll: true });
+  }
+  function setAsk(next) {
+    if (menuOpen) own.ask.focus({ preventScroll: true });
+    menu(false);
+    if (next === ask) return;
+    ask = next;
+    unsay();
+    asked();
+    view.setAsk(ask);
+    acts.asked();
+    root.LRFMapLens.asked();
+  }
+
+  // ── a bed under the pointer: the line and the tray, and what stands in it on the line of the gardens' names. A name in the way steps aside ──
+  function point(p) {
+    const tool = acts.tool();
+    if (tool && tool.hover) {
+      tool.hover(p);
+      return;
+    }
+    if (!say || !p || view.mode || !lay.box || acts.garden.now) {
+      unsay();
+      return;
+    }
+    const [x, y] = view.at(...p), inside = b => x >= b.q[0] - REACH && x <= b.q[0] + b.q[2] + REACH && y >= b.q[1] - REACH && y <= b.q[1] + b.q[3] + REACH;
+    let b = hovered && lay.bed(hovered);
+    if (!b || !inside(b)) b = lay.gardens.flatMap(g => g.beds).find(inside);
+    if (!b) {
+      if (hovered && !own.leaves) own.leaves = later(150, unsay);
+      return;
+    }
+    drop(own.leaves);
+    own.leaves = null;
+    if (hovered === b.id) return;
+    const first = !hovered;
+    hovered = b.id;
+    sayOf(lay.bed(b.id), first);
+    const { garden } = lay.bed(b.id);
+    drop(own.makes);
+    own.makes = later(60, () => {
+      if (hovered && lay.bed(hovered).garden === garden && !acts.garden.now) acts.over(garden);
+    });
+  }
+  function sayOf(b, first) {
+    const tool = acts.tool(), { number, name, rest } = (tool && { number: b.number, ...tool.pointed(b.id) }) || say.pointed(b.id, view.day, ask), onBed = b.garden.kind === 'beds', kin = onBed && !tool ? say.kin(b.id, view.day) : [];
+    if (view.front) pointer.to(null);   // what comes forward is what a press means now
+    else pointer.to(b.id, kin);
+    const mine = onBed ? pointer.group(b.id, kin).ids : [b.id], others = kin.filter(id => !mine.includes(id)), gardens = [...new Set(others.map(id => lay.bed(id).garden.name))];
+    const more = [mine.length > 1 ? `${mine.length} beds` : '', others.length ? `${others.length} more in ${gardens.length === 1 ? gardens[0] : `${gardens.length} gardens`}` : ''].filter(Boolean).join(', ');
+    own.said.replaceChildren(...(number ? [h('i', number)] : []), h('b', name), ...(rest ? [h('span', rest)] : []), ...(more ? [h('em', more)] : []));
+    own.said.toggleAttribute('data-first', first);
+    const w = own.said.offsetWidth, q = view.screen(b.garden.sheet), r = view.place(b.id), line = q[1] - 32, x = Math.round(clamp(q[0] + 1, 12, Math.max(12, view.w - w - 12)));
+    const y = Math.round(line > -3 && line < view.h - FOOT - 40 ? line : r[1] > 56 ? r[1] - 34 : r[1] + r[3] + 8);
+    own.said.style.transform = `translate(${x}px,${y}px)`;
+    own.said.dataset.on = '';
+    aside([x - 8, y, w + 16, 30]);
+  }
+  function aside(box) {
+    for (const n of view.names.values()) {
+      const q = box && n.text && view.screen(n.g.sheet), hit = !!q && q[0] + 1 < box[0] + box[2] && q[0] + 1 + n.w > box[0] && q[1] - 23 < box[1] + box[3] && q[1] - 7 > box[1];
+      n.el.toggleAttribute('data-aside', hit);
+    }
+  }
+  function unsay() {
+    drop(own.leaves);
+    own.leaves = null;
+    if (!hovered) return;
+    hovered = null;
+    pointer.to(marked, [], !!marked);
+    delete own.said.dataset.on;
+    aside(null);
+  }
+  /** The bed whose card is open on the farm itself; null: none. The others step back. */
+  let marked = null;
+  function mark1(id) {
+    marked = id;
+    if (pointer && !hovered) pointer.to(id, [], !!id);
+  }
+
+  // ── without a mouse: the farm is one stop of the Tab key; the arrows go from bed to bed in it ──
+  let stop = null;   // the bed the keyboard is on, or a garden without beds of its own (the crates)
+  const stops = () => acts.garden.order().flatMap(g => (g.beds.length ? g.beds.map(b => ({ id: b.id, garden: g })) : [{ id: null, garden: g }]));
+  /** A bed in words: its garden, its number, what stands in it and its next date. */
+  function words(id, g) {
+    if (g.kind === 'crates') {
+      const c = id && say.crateCard(id, view.day);
+      return c ? `${c.name}, ${c.sub}` : `${g.name}, ${say.headline(g, view.day)}`;
+    }
+    const b = lay.bed(id), { name, rest } = say.pointed(id, view.day, 'name');
+    return `${g.name}, ${g.kind === 'towers' ? `tower ${b.bed.bed}` : b.number ? `bed ${b.number}` : b.called}: ${name}${rest ? `, ${rest}` : ''}`;
+  }
+  function standAt(at) {
+    stop = at;
+    const g = at.garden;
+    own.heard.textContent = words(at.id, g);
+    if (!at.id) {
+      unsay();
+      return;
+    }
+    const first = !hovered;
+    if (hovered === at.id) return;
+    hovered = at.id;
+    sayOf(lay.bed(at.id), first);
+  }
+  function walk(e) {
+    const all = stops(), i = Math.max(0, all.findIndex(x => stop && x.id === stop.id && x.garden.id === stop.garden.id)), here = all[i];
+    if (e.key === 'Enter' || e.key === ' ') {
+      if (here.id) acts.enter(here.id);
+      else {
+        acts.goGarden(here.garden.ids[0]);
+        acts.garden.now.beds.querySelector('button').focus({ preventScroll: true });
+      }
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') standAt(all[(i + (e.key === 'ArrowLeft' ? all.length - 1 : 1)) % all.length]);
+    else {
+      const gardens = [...new Set(all.map(x => x.garden))], g = gardens[(gardens.indexOf(here.garden) + (e.key === 'ArrowUp' ? gardens.length - 1 : 1)) % gardens.length];
+      standAt(all.find(x => x.garden === g));
+    }
+  }
+  /** In an opened garden the arrows go from bed to bed too; Enter is the button's own. */
+  function walkOpen(e) {
+    const all = [...acts.garden.now.beds.querySelectorAll('button')], i = all.indexOf(document.activeElement), to = all[(i + (/Left|Up/.test(e.key) ? all.length - 1 : 1)) % all.length];
+    for (const b of all) b.tabIndex = b === to ? 0 : -1;
+    to.focus();
+  }
+  /**
+   * The page takes the keyboard back from what has gone (a drawer, a garden). Out of a box the grower typed in, or after a letter that is a key of the
+   * page, it does so quietly: the browser would show that as the keyboard having come to the farm, with its outline and a bed's words.
+   */
+  function takeFocus() {
+    own.map.toggleAttribute('data-quiet', !tabbed || (!!document.activeElement && document.activeElement.matches('input, textarea, select')));
+    own.map.focus({ preventScroll: true });
+  }
+  /**
+   * The keys mean the beds only where the keyboard brought the grower: after a press with the mouse the arrows stay the days. The browser alone can't
+   * tell: it takes a bed pressed with the mouse for the keyboard's at the first key after it.
+   */
+  let tabbed = false;   // Tab since the last press
+  const walks = el => tabbed && !!el && el.matches(':focus-visible') && !el.hasAttribute('data-quiet') && (el === own.map ? 'farm' : el.closest('.np-map-beds') ? 'garden' : '');
+
+  const zoom = by => view.zoomBy(by, view.w / 2, (view.h - FOOT) / 2);
+  /** The page may have another size: the farm and an open garden are fitted to it. */
+  function fit() {
+    const was = [view.w, view.h, view.dpr].join();
+    view.resize();
+    if (say && acts && was !== [view.w, view.h, view.dpr].join()) acts.resize();
+  }
+  const far = () => page.toggleAttribute('data-near', view.near());
+
+  // ── the plan ──
+  const colors = () => {
+    const css = root.getComputedStyle(page);
+    return Object.fromEntries(Draw.COLORS.map(name => [name, css.getPropertyValue(`--np-map-${name}`).trim()]));
+  };
+  async function start() {
+    make();
+    studio = new root.LRFMapPaint.Studio();
+    const ready = studio.open(colors());
+    view = new root.LRFMapView.View(own.map, { studio, foot: FOOT, tell: { day: dayIs, mark, far, point, press: p => acts.press(p), take: (...a) => acts.take(...a), rest: () => {
+      far();
+      if (marked) mark1(marked);
+      const tool = acts && acts.tool();
+      if (tool && tool.rest) tool.rest();
+    }, hand: () => {
+      menu(false);
+      const tool = acts.tool();
+      if (tool && tool.hand) tool.hand();
+      if (marked && !hovered) pointer.off();
+    }, stop: () => {
+      own.play.replaceChildren(Parts.icon('play'));
+      hand();
+    } } });
+    for (const el of [view.gds, view.labels]) el.setAttribute('data-waits', '');
+    acts = root.LRFMapActs.create({ own, view, studio, say: () => say, lay: () => lay, stands: () => showing() && !!say && !!lay && !!lay.gardens.length && standsOn === App.state.engine, day: goDay, pick: standsHere, unsay, words, takeFocus, mark: mark1, stand: id => {
+      const b = id && lay.bed(id);
+      if (b) stop = { id, garden: b.garden };
+    } });
+    own.map.addEventListener('pointerdown', e => {
+      own.map.setAttribute('data-quiet', '');   // from here on the grower has the mouse in hand
+      if (e.button || !hovered || acts.garden.now) return;
+      acts.down(lay.bed(hovered).garden);
+    });
+    own.map.addEventListener('focus', () => {
+      if (walks(own.map) && say && !acts.garden.now) standAt(stop || stops()[0]);
+    });
+    own.map.addEventListener('blur', () => {
+      own.map.removeAttribute('data-quiet');
+      unsay();
+    });
+    pointer = new root.LRFMapPoint.Pointer(own.over, { place: id => view.place(id), garden: id => lay.bed(id).garden.id, bedsOf: id => lay.gardens.find(g => g.id === id).beds.map(b => b.id) });
+    new ResizeObserver(() => {
+      if (!showing()) return;
+      unsay();
+      fit();
+      own.wide = own.curve.offsetWidth;
+      if (say) mark(view.exact);
+    }).observe(own.map);
+    // the strip is a little narrower while the grower is near
+    new ResizeObserver(() => {
+      own.wide = own.curve.offsetWidth;
+      if (say) mark(view.exact);
+    }).observe(own.curve);
+    // the letters: waited for a little. When they come later than that (a slow line, the first time), the farm is drawn again with them
+    let drawn = false;
+    const letters = Promise.all([400, 600].map(weight => document.fonts.load(`${weight} 14px "Instrument Sans"`))).then(() => {
+      Draw.forget();
+      if (!drawn || !say) return;
+      view.photos = (view.photos || 0) + 1;
+      view.refresh();
+    }, () => {});
+    await Promise.race([letters, new Promise(done => root.setTimeout(done, 1500))]);
+    drawn = true;
+    await ready;
+  }
+  /** The pictures the Map can need, as the planner keeps them. A variety with none is a bed without a picture. */
+  async function photos(say) {
+    const all = root.LRFThumbs.all();
+    if (photosFrom && photosFrom.all === all && photosFrom.say === say) return false;
+    const list = say.photos().filter(id => root.LRFThumbs.get(id));
+    photosFrom = { all, say };
+    const blobs = await Promise.all(list.map(async id => {
+      const uri = root.LRFThumbs.get(id);
+      if (!kept.has(uri)) kept.set(uri, await (await fetch(uri)).blob());
+      return [id, kept.get(uri)];
+    }));
+    return studio.photos(new Map(blobs));
+  }
+  const kept = new Map();
+  /** Another plan: read ahead a little at a time between frames; the last picture stays until the reading is done. */
+  function plan() {
+    if (!showing() || !App.state.ready) return;
+    const eng = App.state.engine;
+    if (engine === eng) return;
+    engine = eng;
+    const turn = ++reading;
+    if (!page.childElementCount) own.started = start();
+    own.started.then(() => {
+      if (turn !== reading) return;
+      const next = root.LRFMapLay.read(eng, App.shows(eng), Say.several(eng, App.shows(eng))), reader = Say.of(eng, next);
+      empty(next);
+      const read = () => {
+        if (turn !== reading) return;
+        if (reader.work(4)) stand(next, reader, turn);
+        else root.setTimeout(read, 0);
+      };
+      read();
+    });
+  }
+  async function stand(next, reader, turn) {
+    // until its pictures are here the last plan is what the page shows and answers for
+    if (next.gardens.length && await photos(reader)) view.photos = (view.photos || 0) + 1;
+    if (turn !== reading) return;
+    say = reader;
+    lay = next;
+    unsay();
+    bare = lay.gardens.length ? null : engine;
+    if (bare) return;
+    const stood = view.day, stayed = opened && !fresh && !away;
+    view.day = -1;
+    own.sample.hidden = !App.isSample();
+    drawCurve();
+    standsOn = engine;
+    // a door that brought the grower here (Find, Tasks, Forecast) or the Timeline has set the day; a change made on the page itself leaves the day that is drawn
+    const set = left != null && +App.state.date !== left, chosen = touched || !!App.state.sel;
+    const day = clamp(set || (chosen && !stayed) ? E.dayDiff(App.state.date, say.dateOf[0]) : chosen ? stood : opensOn(), 0, say.days - 1);
+    away = false;
+    view.day = day;
+    view.exact = day;
+    view.farm(lay, say, ask);
+    if (fresh) view.stand(view.home());
+    fresh = false;
+    acts.takes();
+    dayIs(day);
+    mark(day);
+    hand();
+    asked();
+    far();
+    acts.farm();
+    if (!opened) settle();
+    opened = true;
+  }
+  /** Once the first pictures stand: the gardens come, and what the hand will need is used once, unseen. */
+  function settle() {
+    const wait = act => (studio.idle() ? act() : root.setTimeout(() => wait(act), 40));
+    wait(() => {
+      view.arrive();
+      view.ready().then(() => wait(() => {
+        page.setAttribute('data-ready', '');
+        studio.keep();
+      }));
+    });
+  }
+  /** A farm with no bed yet: what to do first, and no empty card. */
+  function empty(next) {
+    const none = !next.gardens.length;
+    own.none.hidden = !none;
+    own.over.hidden = none;
+    own.map.hidden = none;
+    page.toggleAttribute('data-none', none);
+    if (none && !own.none.childElementCount) own.none.append(h('p', h('b', 'No bed is drawn yet.'), h('span', 'Draw your gardens and beds, and every crop has a place to go.')), Parts.key('Edit layout', () => {
+      root.LRFMapEdit.open();
+    }, { look: 'go' }));
+  }
+
+  // ── keys: a day back and on, / Find, W this week, O open ground, 1 to 5 the question, Esc one step back; from bed to bed where the keyboard is on them ──
+  function key(e) {
+    if (!showing() || !say || !lay.gardens.length || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open], .card-cal, .card-menu, #shareAsk') || e.target.closest?.('#pocket') || (e.key === 'Escape' && document.querySelector('#pocket:not([hidden])'))) return;   // Scout has its own keys, and Esc closes Scout first
+    const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName || '') || e.target.isContentEditable;
+    if (typing && !(e.key === 'Escape' && ['find', 'crops'].includes(acts.mode()))) return;
+    const at = /^Arrow|^Enter$|^ $/.test(e.key) && !menuOpen ? walks(document.activeElement) : '', tool = acts.tool(), act = !tool && { '/': acts.find, w: acts.week, o: acts.open, p: () => acts.crops(), a: acts.arrange }[e.key.toLowerCase()];
+    if (at === 'farm') {
+      walk(e);
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    if (at === 'garden' && /^Arrow/.test(e.key)) {
+      walkOpen(e);
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    const n = Say.QUESTIONS[+e.key - 1], inMenu = menuOpen && /^Arrow(Up|Down)$/.test(e.key);
+    if (inMenu) {
+      const all = [...own.menu.querySelectorAll('button')], at = all.indexOf(document.activeElement);
+      all[(at + (e.key === 'ArrowDown' ? 1 : all.length - 1)) % all.length].focus();
+    } else if (n) {
+      if (!tool) setAsk(n[0]);
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') step((e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 7 : 1));
+    else if (e.key === 'Escape' && menuOpen) {
+      menu(false);
+      own.ask.focus();
+    } else if (act) act();
+    else if (!(e.key === 'Escape' && acts.esc())) return;
+    e.preventDefault();
+    e.stopPropagation();   // the planner's own Esc and "/" have been answered here
+  }
+
+  /** Where a bed is drawn now, in the window's pixels: for what is asked beside it. Null: this page does not show it. */
+  function boxOf(id) {
+    if (!showing() || !say || !lay.bed(id)) return null;
+    const button = own.over.querySelector(`.np-open > .np-map-beds [data-bed="${CSS.escape(id)}"]`);
+    if (button) return button.getBoundingClientRect();
+    const r = own.map.getBoundingClientRect(), [x, y, w, tall] = view.place(id);
+    return new DOMRect(r.left + x, r.top + y, w, tall);
+  }
+  /** Once the page is made, which the first door may have to wait for. */
+  const started = act => (own.started ? own.started.then(act) : null);
+  /** The bed, and the one planting in it, at a point of the window: for the menu of a right click. */
+  function under(x, y) {
+    if (!showing() || !say || !lay.box) return null;
+    const el = document.elementFromPoint(x, y), button = el && el.closest('.np-map-beds button');
+    let id = button && button.dataset.bed;
+    if (!id && el && own.map.contains(el) && !acts.garden.now) {
+      const r = own.map.getBoundingClientRect(), b = view.nearest(view.at(x - r.left, y - r.top), lay.gardens.flatMap(g => g.beds), q => q.q, 3);
+      id = b && b.id;
+    }
+    if (!id || !lay.bed(id)) return null;
+    const crops = say.cropsOn(id, view.day);
+    return { bed: id, planting: crops.length === 1 ? crops[0].id : null };
+  }
+
+  function init() {
+    const shown = () => {
+      page.hidden = !showing();
+      if (!showing()) {
+        away = true;
+        if (view) view.stop();
+        drop(own.hands);   // the day belongs to the page the grower goes to from here on
+        unsay();
+        return;
+      }
+      if (view) {
+        fit();
+        if (own.curve) own.wide = own.curve.offsetWidth;
+      }
+      plan();
+      if (!acts || !say || standsOn !== App.state.engine) return;
+      // the Timeline may have gone to another day, and a door may have picked something, while this page was away
+      const day = clamp(E.dayDiff(App.state.date, say.dateOf[0]), 0, say.days - 1);
+      if (day !== view.day && (touched || App.state.sel || +App.state.date !== left)) view.setDay(day);
+      away = false;
+      // the door goes on after this: what it picks counts, and no longer what was picked before it
+      root.queueMicrotask(() => {
+        if (!showing() || standsOn !== App.state.engine) return;
+        acts.follow();
+        acts.run();
+      });
+    };
+    App.on('view', shown);
+    App.on('plan', plan);
+    App.on('ghost', () => {
+      if (showing() && acts && say && standsOn === App.state.engine) acts.run();
+    });
+    App.on('sel', () => {
+      if (!showing() || !acts) return;
+      // picked by a door while the page still stood on the day it opened on: it goes to the door's
+      const day = App.state.sel && !touched && say && standsOn === App.state.engine ? E.dayDiff(App.state.date, say.dateOf[0]) : view.day;
+      if (App.state.sel) touched = true;
+      if (day !== view.day) view.setDay(day);
+      acts.follow();
+    });
+    App.on('date', how => {
+      if (how && how.moved && showing() && standsOn !== App.state.engine) touched = true;   // a door's day, before the plan has been read
+      if (!(how && how.moved) || !showing() || !say || !lay.gardens.length || engine !== App.state.engine || view.playing) return;
+      const day = E.dayDiff(App.state.date, say.dateOf[0]);
+      if (day === view.day) return;
+      touched = true;
+      view.setDay(day);
+    });
+    root.LRFThumbs.on(async () => {
+      if (showing() && opened && await photos(say)) {
+        view.photos = (view.photos || 0) + 1;
+        view.refresh();
+      }
+    });
+    root.addEventListener('keydown', e => {
+      if (e.key === 'Tab') tabbed = true;
+      key(e);
+    }, true);
+    document.addEventListener('pointerdown', e => {
+      tabbed = false;
+      if (menuOpen && !own.menu.contains(e.target) && !own.ask.contains(e.target)) menu(false);
+    }, true);
+  }
+  // ── doors ──
+  /** A bed picked elsewhere, brought forward: its garden opens, or the one open changes. */
+  function reveal(id) {
+    if (showing() && acts) acts.reveal(id);
+  }
+  /** Another farm, another year or a file was opened: the whole farm again on its usual day, with nothing picked or in hand. */
+  function anew() {
+    touched = false;
+    fresh = true;
+    if (opened) acts.anew();
+  }
+  /** What the rest of the planner has to say of the beds has changed, though the plan has not: they are read again. */
+  function redraw() {
+    if (showing() && acts && say) acts.redraw();
+  }
+  /** The plan has been read and every garden stands. False: the farm has no bed to draw, or the page was left before it stood. */
+  async function whenReady() {
+    while (!(page.hasAttribute('data-ready') && standsOn === App.state.engine)) {
+      if (!showing() || bare === App.state.engine) return false;
+      await new Promise(done => root.setTimeout(done, 60));
+    }
+    await studio.keep();
+    return true;
+  }
+  /** Loose ends, for the plantings that wait: the crops, with those first. */
+  const crops = () => whenReady().then(ok => ok && acts.crops());
+  const garden = id => started(() => acts.goGarden(id));
+  /** The bar's Find, while this page is on screen: its own drawer, with what the planner finds elsewhere under it. */
+  function find() {
+    if (!showing() || !acts || !say || !lay.gardens.length) return false;
+    standsHere();
+    acts.find();
+    return true;
+  }
+  root.LRFMapPage = { init, showing, day: () => (say && view ? say.dateOf[view.day] : App.state.date), view: () => view, say: () => say, lay: () => lay, acts: () => acts, ask: () => ask, setAsk, point, under, boxOf, find, crops, garden, reveal, redraw, anew, whenReady,
+    /** Where js/card.js draws today's crop card: in All details while that is open. */
+    details: () => (showing() && acts ? acts.details() : null), full: id => acts.full(id), studio: () => studio };
+})(window);
