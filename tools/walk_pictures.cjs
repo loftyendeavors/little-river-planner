@@ -6,6 +6,13 @@ module.exports = [
     'sign-curl', 'sign-pale', 'sign-shoot', 'sign-small', 'sign-pale2'
   ].map(name => 'pictures/look-' + name + '.webp'),
   ...['room', 'dusk', 'leak', 'house-tomato', 'house-cucumber'].map(name => 'pictures/walk-' + name + '.webp'),
+  // What a find looks like: on tomatoes, cucumbers and peppers, and in the drip and the soil.
+  ...[
+    't-aphids', 't-bact', 't-bdef', 't-ber', 't-blotchy', 't-canker', 't-crack', 't-drop', 't-fedef', 't-ghost', 't-graystem', 't-kdef', 't-mites', 't-mold', 't-ndef', 't-pdef', 't-pm', 't-roots', 't-sept', 't-speck', 't-spot', 't-thrips', 't-whitefly', 't-wilt', 't-ylow',
+    'c-abort', 'c-cadef', 'c-crooked', 'c-dm', 'c-fedef', 'c-gray', 'c-kdef', 'c-mites', 'c-ndef', 'c-pm', 'c-stem', 'c-wilt', 'c-ylow',
+    'p-aphids', 'p-bact', 'p-ber', 'p-broad', 'p-mg', 'p-pale', 'p-sunscald', 'p-thrips',
+    'puddle', 's-spot'
+  ].map(name => 'pictures/find-' + name + '.webp'),
   // A stem at each size on the wheel: sharp when it is the one chosen, soft beside it.
   ...[6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16].flatMap(mm => ['pictures/walk-stem-' + mm + '.webp', 'pictures/walk-stem-' + mm + '-soft.webp'])
 ];

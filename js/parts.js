@@ -167,14 +167,14 @@
     el.set(many ? chosen || [] : chosen);
     return el;
   }
-  /** A photo to press, its words on a white label in its corner. src: a picture's address; at: where it is held when it is cut. */
-  function photo(words, src, press, { on, at } = {}) {
-    return h('button.np-photo', { type: 'button', 'aria-pressed': on == null ? null : String(!!on), onclick: press }, h('img', { src, alt: '', style: at ? { objectPosition: at } : null }), h('b', words));
+  /** A photo to press, its words on a white label in its corner. src: a picture's address; at: where it is held when it is cut; count: a number in its corner. */
+  function photo(words, src, press, { on, at, count } = {}) {
+    return h('button.np-photo', { type: 'button', 'aria-pressed': on == null ? null : String(!!on), onclick: press }, h('img', { src, alt: '', style: at ? { objectPosition: at } : null }), h('b', words), count ? h('i', String(count)) : null);
   }
   /**
    * The beds of a place, to say where something stands. On a phone each bed is a row that opens its three parts; wider, the beds stand side by side
    * as on the Map and a part is one press. rows: { id, bed, name, note, tile }; parts: [[value, word], …], first to last as they are drawn.
-   * press(id, part). marks: [{ id, part, words, look }], look 'hot' (the grower's find) or 'blue' (what a meter says). The element's mark(list) draws them again.
+   * press(id, part). marks: [{ id, part, words, look }], look 'hot' (the grower's mark here), 'note' (something else found there) or 'blue' (what a meter says). The element's mark(list) draws them again.
    */
   function beds(rows, parts, press, marks = []) {
     let open = marks.find(m => m.look === 'hot')?.id ?? (rows.length === 1 ? rows[0].id : null);

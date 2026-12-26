@@ -12,7 +12,7 @@
   if (!Walk || !App || !UI || !P || !F || !K) return;
 
   const { h } = UI;
-  const { ASK, SPOT_ORDER, CROPS, pictureSrc, stamp, cap, low, bed, bedsLabel, spotOf, paintStrip, glider, leakReason, middayReason } = Walk.kit;
+  const { ASK, SPOT_ORDER, CROPS, pictureSrc, stamp, cap, low, bed, bedRow, bedsLabel, spotOf, paintStrip, glider, leakReason, middayReason } = Walk.kit;
 
   function leakKeyOf(row) {
     return (row?.zoneIds || []).join(',');
@@ -99,22 +99,6 @@
     });
   }
 
-  function bedSubLabel(ctx, zone, bedId, shared) {
-    const garden = ctx.engine.gardenOf(ctx.engine.bedOf(bedId));
-    if (garden && garden.id !== ctx.house.id) {
-      return shared ? garden.name + ' · ' + zone.name : garden.name;
-    }
-    if (shared) return zone.name;
-    const matched = ctx.house.crops
-      .filter(c => c.occupants.some(o => o.bedId === bedId))
-      .map(c => c.short);
-    if (matched.length) return matched.join(', ');
-    const occs = F.units(ctx.engine, ctx.house.id, ctx.day).climate.occupants.filter(o => o.bedId === bedId);
-    const names = [...new Set(occs.map(o => ctx.engine.crop(o.cropId)?.name).filter(Boolean))];
-    if (names.length) return names.join(', ');
-    return '';
-  }
-
   function leakWherePage(ctx) {
     const draft = ctx.session.leakDraft || (ctx.session.leakDraft = {
       from: 'new',
@@ -131,22 +115,13 @@
     const rise = draft.row?.signs?.find(sign => sign.kind === 'rise') || null;
     const allBeds = zones.flatMap(z => z.beds || []);
 
-    const eng = ctx.engine;
-    const rows = zones.flatMap(zone => (zone.beds || []).map(bedId => {
-      const shared = allBeds.indexOf(bedId) !== allBeds.lastIndexOf(bedId);
-      const garden = eng.gardenOf(eng.bedOf(bedId));
-      const occs = garden ? F.units(eng, garden.id, ctx.day).climate.occupants.filter(o => o.bedId === bedId) : [];
-      const first = occs[0] && eng.crop(occs[0].cropId);
-      return {
-        id: zone.id + '|' + bedId,
-        zone,
-        bedId,
-        bed: String(eng.bedOf(bedId)?.bed || bedId),
-        name: bedSubLabel(ctx, zone, bedId, false) || 'Open',
-        note: shared ? zone.name : '',
-        tile: first ? P.tile({ varietyId: occs[0].varietyId, cropId: first.id, color: eng.cropColor(first), label: first.name }) : null
-      };
-    }));
+    const rows = zones.flatMap(zone => (zone.beds || []).map(bedId => ({
+      ...bedRow(ctx, bedId),
+      id: zone.id + '|' + bedId,
+      zone,
+      bedId,
+      note: allBeds.indexOf(bedId) !== allBeds.lastIndexOf(bedId) ? zone.name : ''
+    })));
     // A bed two valves water stands once a valve, so the choice says which valve leaks.
     const riseRow = rise && rows.find(row => row.bedId === rise.bedId);
     const marks = () => [
