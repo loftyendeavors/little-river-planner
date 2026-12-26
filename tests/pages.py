@@ -20,10 +20,11 @@ def settled(page):
 
 def press_page(page, view):
     tab, beside = f'[data-view-btn="{view}"]', f'.view:not([hidden]) .np-head [data-page="{view}"]'
-    if not page.locator(tab).is_visible() and page.locator(beside).is_visible():
+    here = page.locator(f'.np-word[data-open] {tab}')   # the pages of the word just left are still fading out
+    if not here.is_visible() and page.locator(beside).is_visible():
         page.click(beside)
         return
-    if not page.locator(tab).is_visible():
+    if not here.is_visible():
         page.click(f'.np-word:has({tab}) > [data-word-btn]')
         if page.evaluate("LRFApp.state.view") == view:
             return
@@ -51,7 +52,7 @@ def shown(page, sel, wait=400):
 # over anything else or off the side. gone: what has left for want of room (js/main.js, fitHeader). said: the save's words, where they stand
 BAR = """(() => {
   const box = e => e.getBoundingClientRect(), top = document.querySelector('header.np-bar'), nav = top.querySelector('.np-words');
-  const drawn = e => e.getClientRects().length > 0, keys = [...nav.querySelectorAll('button')].filter(drawn), n = box(nav), acts = box(top.querySelector('.np-acts')), said = document.getElementById('saveState');
+  const drawn = e => e.checkVisibility({ visibilityProperty: true }), keys = [...nav.querySelectorAll('button')].filter(drawn), n = box(nav), acts = box(top.querySelector('.np-acts')), said = document.getElementById('saveState');
   const inside = b => box(b).left >= n.left - 0.5 && box(b).right <= n.right + 0.5 && b.scrollWidth <= b.clientWidth + 1 && Math.abs(box(b).top - box(keys[0]).top) <= 1;
   return { pages: [...nav.querySelectorAll('[data-view-btn]')].filter(b => !b.hidden).length,
     words: keys.filter(b => b.dataset.wordBtn).map(b => b.textContent), beside: keys.filter(b => b.dataset.viewBtn).map(b => b.textContent),
