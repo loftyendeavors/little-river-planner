@@ -508,11 +508,23 @@
       photos: () => [...new Set([...beds, ...lay.gardens.flatMap(g => [...g.beds, ...(g.holds || [])])].flatMap(b => eng.plantingsIn(b.id)).map(p => p.varietyId || root.LRFThumbs.varietyOf(p.cropId)))].filter(Boolean) };
   }
 
+  /** The gardens where at least half the beds hold several crops end to end some time in the year: the Map sets those beds wider apart, for their names. */
+  function several(eng, shows) {
+    const parted = b => eng.isSoilBed(b) && eng.plantingsIn(b.id).some(p => {
+      const r = eng.calc(p), at = r && eng.footprint(p, r);
+      return !!at && at.a0 > 0.01;
+    });
+    return eng.plan.gardens.filter(g => g.active !== false && shows.garden(g)).filter(g => {
+      const beds = eng.plan.beds.filter(b => b.gardenId === g.id && b.active !== false && eng.isSoilBed(b));
+      return beds.length > 0 && beds.filter(parted).length * 2 >= beds.length;
+    }).map(g => g.id);
+  }
+
   let last = null;
   /** The reader for an engine as it stands with these beds: kept until either changes. */
   function of(eng, lay) {
     if (!last || last.eng !== eng || last.lay !== lay) last = { eng, lay, reader: read(eng, lay) };
     return last.reader;
   }
-  root.LRFMapSay = { of, QUESTIONS, cropWord };
+  root.LRFMapSay = { of, several, QUESTIONS, cropWord };
 })(window);

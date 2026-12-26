@@ -439,7 +439,7 @@
     if (!page.childElementCount) own.started = start();
     own.started.then(() => {
       if (turn !== reading) return;
-      const next = root.LRFMapLay.read(eng, App.shows(eng)), reader = Say.of(eng, next);
+      const next = root.LRFMapLay.read(eng, App.shows(eng), Say.several(eng, App.shows(eng))), reader = Say.of(eng, next);
       empty(next);
       const read = () => {
         if (turn !== reading) return;

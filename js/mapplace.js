@@ -196,7 +196,8 @@
       high = CRATES.high;
     } else {
       const longest = Math.max(...spaces.map(s => s.len)), shortest = Math.min(...spaces.map(s => s.len));
-      up = boxes.filter(b => b.tall).length * 2 >= boxes.length;
+      const pots = spaces.every(s => !s.solid);   // groups of pots stand anyhow on the ground: the Map sets them upright, side by side
+      up = pots || boxes.filter(b => b.tall).length * 2 >= boxes.length;
       rule = {
         long: Math.round(Math.max(54, Math.min(190, 45 + 1.6 * longest))),
         apart: !up ? APART.level : card.several ? APART.several : APART.up,
@@ -204,7 +205,7 @@
       };
       // counted in the beds' own lines, so that a garden lying a little askew has its rows all the same
       const turn = Geo.frameOf(spaces), at = spaces.map(s => Geo.into(turn, s.x, s.y));
-      const along = rows(at.map(([u, v]) => (up ? v : u)), longest * 0.6), across = rows(at.map(([u, v]) => (up ? u : v)), 1.2);
+      const along = pots ? 1 : rows(at.map(([u, v]) => (up ? v : u)), longest * 0.6), across = pots ? spaces.length : rows(at.map(([u, v]) => (up ? u : v)), 1.2);
       const { long, apart, spare } = { ...rule, ...saved };
       const ends = 2 * EDGE + along * long + (along - 1) * JOIN, sides = 2 * EDGE + (across - 1) * apart + THICK;
       wide = (up ? sides : ends) + spare;
