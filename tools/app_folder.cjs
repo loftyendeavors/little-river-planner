@@ -21,13 +21,15 @@ if (lines.length - kept.length !== SITE_ONLY.length) { console.error(`index.html
 const at = kept.findIndex(line => line.startsWith('<title>'));
 if (at < 0) { console.error('index.html: no <title> line to put the typefaces after'); process.exit(1); }
 kept.splice(at + 1, 0, ...FONTS);
+fs.rmSync(path.join(OUT, 'css'), { recursive: true, force: true });   // a sheet taken off the page must not stay behind
 fs.mkdirSync(path.join(OUT, 'js'), { recursive: true }); fs.mkdirSync(path.join(OUT, 'css'), { recursive: true });
 fs.writeFileSync(path.join(OUT, 'index.html'), kept.join('\n'));
 const scripts = fs.readdirSync(path.join(REPO, 'js')).filter(f => f.endsWith('.js') && f !== 'pwa.js');
 for (const f of scripts) fs.copyFileSync(path.join(REPO, 'js', f), path.join(OUT, 'js', f));
-for (const sheet of ['css/app.css', 'css/parts.css']) fs.copyFileSync(path.join(REPO, sheet), path.join(OUT, sheet));
+const sheets = require('./sheets.cjs')(REPO);
+for (const sheet of sheets) fs.copyFileSync(path.join(REPO, sheet), path.join(OUT, sheet));
 fs.mkdirSync(path.join(OUT, 'pictures'), { recursive: true });
 for (const file of require('./walk_pictures.cjs')) {
   fs.copyFileSync(path.join(REPO, file), path.join(OUT, file));
 }
-console.log(JSON.stringify({ out: OUT, scripts: scripts.length, page: 'index.html', styles: 'css/app.css, css/parts.css' }));
+console.log(JSON.stringify({ out: OUT, scripts: scripts.length, page: 'index.html', styles: sheets.join(', ') }));

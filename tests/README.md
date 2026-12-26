@@ -321,7 +321,7 @@ work gets one focused check of that failure. `faults.yml` is started by hand and
 ## Making a build
 
 1. **Branch** from an up-to-date `main`. One build to a branch.
-2. **The code** is edited where it is served from: `js/`, `css/app.css`, `index.html` (a new script goes in load order). Never
+2. **The code** is edited where it is served from: `js/`, `css/`, `index.html` (a new script or sheet goes in load order). Never
    commit `js/built.js` or `sw.js`; `tools/shared.cjs` writes them ("Two builds side by side"):
    ```
    export LRF_WORK=/tmp/lrf-work
