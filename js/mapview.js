@@ -648,21 +648,21 @@
         if (G.close !== close) return;
         const top = G.top = this.show(G.el, picture, box, had && !this.mode ? 0.2 : 0.32);
         later(still() ? 0 : had ? 210 : 330, () => {
-          if (G.top === top) this.under(G, false);
+          if (G.top === top) this.showFar(G, false);
         });
       });
     }
     farther(G, id) {
       G.close = null;
       G.top = null;
-      this.under(G, true);
+      this.showFar(G, true);
       this.studio.drop(`near ${id}`);
       for (const c of [...G.el.children].filter(e => e.style.zIndex === '1')) {
         c.style.zIndex = 2;
         NEAR.giveAfter(c, c.animate([{ opacity: 1 }, { opacity: 0 }], { duration: still() ? 0 : 380, easing: 'ease-in-out', fill: 'forwards' }).finished);
       }
     }
-    under(G, on) {
+    showFar(G, on) {
       G.hidden = !on;
       G.pair.el.style.visibility = on ? '' : 'hidden';
     }

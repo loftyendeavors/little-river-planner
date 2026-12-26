@@ -21,7 +21,7 @@
   const App = root.LRFApp, UI = root.LRFUI, Parts = root.LRFParts, Cards = root.LRFMapCard;
   const { Spring, LEN, clamp, later, move, round3, still } = root.LRFSpring;
   const { h, clear } = UI;
-  const NEAR = 2.2;   // so close that a bed can be pressed on the farm itself
+  const NEAR = 2.2;   // gone this close, a bed can be pressed on the farm itself. On a very wide screen the whole farm is as large, and a press still opens its garden
   const HURRY = 350;   // milliseconds: a second press within them belongs to the first, which opened the garden
 
   function create(page) {
@@ -185,7 +185,7 @@
         shut();
         return;
       }
-      const b = view.s > NEAR ? view.nearest(at, all, boxOf, 3) : null, g = b ? null : view.nearest(at, lay().gardens, x => x.sheet, 36);
+      const b = view.s > NEAR && view.near() ? view.nearest(at, all, boxOf, 3) : null, g = b ? null : view.nearest(at, lay().gardens, x => x.sheet, 36);
       if (b) pressBed(b.id, null, true);
       else if (g) openGarden(g, p);
     }
