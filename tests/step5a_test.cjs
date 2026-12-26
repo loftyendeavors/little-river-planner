@@ -1444,6 +1444,16 @@ if (eng.planting('p0372') && eng.planting('p0373') && eng.planting('p0374')) {
   }
   const grown = read(at('p0374', p => ({ ...W.skip(p, 'sow', day), done: { harden: '2027-04-05' } })), 'p0374');
   check('#1361: with later work recorded it was sown, whatever was skipped', grown.bench === was.bench && grown.jobs.length === 3, grown);
+  // three beds of one line: one skipped, one sown on the day, one still open the day after
+  const set = eng.sowingBatches().find(b => b.memberIds.length > 2 && b.plan.tray && !b.plan.legacy && b.plan.medium === 'plugs') || null, two = eng.sowingBatches().find(b => b.memberIds.length === 2 && b.plan.tray && !b.plan.legacy && b.plan.medium === 'plugs' && !b.members[0].r.tw);
+  const beds = set ? set.memberIds.slice(0, 3) : [...two.memberIds, 'third'], third = plan.plantings.find(p => p.id === beds[1]);
+  const farm = set ? plan : { ...plan, plantings: [...plan.plantings, { ...third, id: 'third' }] }, sowOn = iso(eng.calc(eng.planting(beds[0])).sow), after = iso(E.addDays(E.s2d(sowOn), 1));
+  for (const [how, off, up, open] of [['the first', 0, 1, 2], ['the last', 2, 0, 1]]) {
+    const pl = { ...farm, plantings: farm.plantings.map(p => (p.id === beds[off] ? W.skip(p, 'sow', sowOn) : p.id === beds[up] ? { ...p, done: { ...(p.done || {}), sow: sowOn } } : p)) }, e = E.create(pl, Lib, { today: after });
+    const w = id => e.calc(e.planting(id)).sowing, lineName = id => w(id).line || w(id).memberIds[0];
+    check(`#1361: ${how} of three beds skipped, one sown and one open the next day: the skipped one is listed with the open one, and the sown one apart`,
+      lineName(beds[off]) === lineName(beds[open]) && lineName(beds[up]) !== lineName(beds[open]) && !w(beds[open]).memberIds.includes(beds[up]), beds.map(id => [id, lineName(id), w(id).memberIds]));
+  }
   const direct = eng.plan.plantings.find(p => { const s = SL.sowing(eng, p); return s && s.kind === 'field' && s.unit === 'seeds' && s.amount > 0 && !s.r.rack; }), sowIn = read(plan, direct.id), notIn = read(at(direct.id, p => W.skip(p, 'field', day)), direct.id);
   check('#1361: a drilling skipped asks for no seed either', notIn.toSow < sowIn.toSow, [direct.id, sowIn.toSow, notIn.toSow]);
 }

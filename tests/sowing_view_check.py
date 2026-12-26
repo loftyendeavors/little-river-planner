@@ -104,7 +104,7 @@ with sync_playwright() as pw:
         check("seed on hand comes off its lot when the sowing is ticked, the message says how much, and a line with seed enough carries no warning", took["now"] == stocked["had"] - stocked["estimate"] and took["fromLots"] and flagged == 0 and f"{stocked['estimate']:,} seed" in took["toast"] and "off stock" in took["toast"], {"took": took, "stocked": stocked, "flagged": flagged})
     else: check("a line with seed on hand exists to test with", False)
 
-    # a skipped task leaves the list and nothing else about its plantings changes; unticking it brings it back
+    # a skipped sowing leaves the list and nothing is changed on its plantings but the mark; its seed is not asked for (#1361); unticking it brings both back
     js("V.showWeek('WEEK0')"); wait()
     skipKey = js("""const t = V.tasks().find(t => t.due >= 'WEEK0' && t.sow && t.state === 'open' && !t.line.group); return t ? t.key : null;""")
     before = js(f"""const t = V.tasks().find(t => t.key === {json.dumps(skipKey)}); return {{ ids: t.line.members.map(m => m.p.id), plain: JSON.stringify(t.line.members.map(m => {{ const {{ tasks, ...rest }} = m.p; return rest; }})), need: SL.required(S.engine).rows.reduce((n, x) => n + x.toSow, 0), undo: S.undo.length, counts: V.tasks().filter(t => t.state === 'open').length }};""")
@@ -117,9 +117,9 @@ with sync_playwright() as pw:
     js("V.show(A.today())"); wait(); unfold()
     said = row(skipKey).locator(".tk-when").text_content()
     row(skipKey).locator(".tk-tick").click(); wait(500)
-    unskipped = js(f"""const t = V.tasks().find(t => t.key === {json.dumps(skipKey)}); return {{ state: t.state, clean: {json.dumps(before["ids"])}.every(id => !(S.engine.planting(id).tasks || {{}}).skip), undo: S.undo.length }};""")
-    check("a skipped task leaves the list on the day it was skipped, nothing of its plantings changes but the mark, and unticking it puts it back",
-          skipped["state"] == "skipped" and skipped["on"] == skipped["today"] and skipped["plain"] == before["plain"] and skipped["marks"] and skipped["need"] == before["need"] and skipped["undo"] == before["undo"] + 1 and not skipped["open"] and "skipped" in skipped["toast"]
+    unskipped = js(f"""const t = V.tasks().find(t => t.key === {json.dumps(skipKey)}); return {{ state: t.state, clean: {json.dumps(before["ids"])}.every(id => !(S.engine.planting(id).tasks || {{}}).skip), need: SL.required(S.engine).rows.reduce((n, x) => n + x.toSow, 0), undo: S.undo.length }};""")
+    check("a skipped task leaves the list on the day it was skipped, nothing of its plantings changes but the mark, its seed is not asked for, and unticking it puts it all back",
+          skipped["state"] == "skipped" and skipped["on"] == skipped["today"] and skipped["plain"] == before["plain"] and skipped["marks"] and skipped["need"] < before["need"] and abs(unskipped["need"] - before["need"]) < 1e-6 and skipped["undo"] == before["undo"] + 1 and not skipped["open"] and "skipped" in skipped["toast"]
           and said == "Skipped" and unskipped["state"] == "open" and unskipped["clean"] and unskipped["undo"] == before["undo"] + 2, {"skipped": skipped, "said": said, "unskipped": unskipped})
 
     # varieties of one crop sharing trays: one line above them says so, and each row says its tray and rows

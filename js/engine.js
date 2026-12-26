@@ -1139,15 +1139,17 @@
         const d = plan && doneOf(p, 'sow'), scope = d && sowScope(plan, members);
         if (d && !(lastSown.get(scope) >= d)) lastSown.set(scope, d);
       }
+      // options.sowingDay: the one day a sowing is being recorded for, whatever today is
+      const passed = (plan, members, day) => (options.sowingDay ? [options.sowingDay] : [todayOpt, asOf, lastSown.get(sowScope(plan, members))]).some(d => d && d > day);
+      const parts = lines.flatMap(line => apartOnceSown(line, passed));
+      // with the part of its line still open, or the sown one where nothing is
       for (const [key, left] of skipped) {
-        const mates = lines.filter(([id]) => id === key || lineOf({ id }) === key).sort((x, y) => x[1].some(m => doneOf(m.p, 'sow')) - y[1].some(m => doneOf(m.p, 'sow')))[0];
+        const mates = parts.filter(([id]) => id === key || lineOf({ id }) === key).sort((x, y) => x[1].some(m => doneOf(m.p, 'sow')) - y[1].some(m => doneOf(m.p, 'sow')))[0];
         const all = [...left, ...(mates ? mates[1].map(m => m.p) : [])].sort((x, y) => place.get(x) - place.get(y));
         for (const p of all) lineId.set(p, all[0].id);
         for (const p of left) plans.set(p, { ...plans.get(p), line: all[0].id });
       }
-      // options.sowingDay: the one day a sowing is being recorded for, whatever today is
-      const passed = (plan, members, day) => (options.sowingDay ? [options.sowingDay] : [todayOpt, asOf, lastSown.get(sowScope(plan, members))]).some(d => d && d > day);
-      for (const [key, members, result] of lines.flatMap(line => apartOnceSown(line, passed))) {
+      for (const [key, members, result] of parts) {
         if (result.error) { for (const item of members) plans.set(item.p, sowSingle(item.p, item.r)); continue; }
         const memberIds = members.map(x => x.p.id);
         const shared = members.length > 1;
