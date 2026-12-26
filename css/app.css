@@ -2460,7 +2460,7 @@ tr.au-none td { padding: var(--space-16) var(--space-12); color: var(--ink-2); f
 .loose-pull-dlg .field { margin-top: var(--space-12); }
 .loose-pull-dlg .help { margin: var(--space-8) 0 0; }
 .tk-row[data-kind="out"] .tk-put:not(.late) { max-width: 102px; white-space: normal; text-align: right; line-height: 1.2; }
-body.phone .loose { left: 8px; right: 8px; top: 60px; width: auto; max-height: calc(100vh - 72px); border-radius: var(--corner-20); overscroll-behavior: contain; }
+body.phone .loose { left: 8px; right: 8px; top: 60px; width: auto; max-height: calc(100dvh - 72px); border-radius: var(--corner-20); overscroll-behavior: contain; }
 body.phone .row.loose-row { min-height: var(--control-phone); }
 body.phone .loose-ask-acts .btn { min-height: var(--control-phone); }
 .cleanup.flash { animation: wait-flash 0.9s ease-out; }
@@ -2841,6 +2841,10 @@ dialog.find::backdrop { background: transparent; }
 .find-none { padding: var(--space-24) var(--space-16); font-size: var(--type-15); color: var(--ink-2); text-align: center; }
 .find-foot { display: flex; gap: var(--space-16); padding: var(--space-8) var(--space-16); border-top: 1px solid var(--line-soft); font-size: var(--type-11); color: var(--muted); }
 .find-foot span { display: inline-flex; align-items: center; gap: var(--space-4); }
+/* from More on a phone: at the top, clear of its keyboard, with a word to press in place of the keys */
+body.phone dialog.find { top: var(--space-8); width: calc(100vw - 16px); max-height: 76dvh; }
+body.phone .find .find-key { min-height: var(--control-phone); padding: 0 var(--space-12); font: 600 var(--type-15) var(--body); }
+body.phone .find-foot { display: none; }
 .find-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* ───────────────────────────── Parts, made once (DESIGN.md) ─────────────────────────────
@@ -6914,11 +6918,6 @@ body[data-view="orders"] .work { grid-template-columns: minmax(0,1fr); grid-temp
 body[data-view="orders"] .stage { grid-template-rows: minmax(0,1fr); }
 body[data-view="orders"] .view-orders { display: block; overflow: auto; background: var(--paper); overscroll-behavior: contain; }
 .view-orders > .fo { width: min(100%,1248px); margin: auto; padding: var(--space-12) var(--space-24) var(--space-32); }
-.stage .order-switch { display: none; }
-body.phone:is([data-view="sow"],[data-view="orders"]) .stage:has(.order-switch:not([hidden])) { grid-template-rows: auto minmax(0,1fr); }
-body.phone:is([data-view="sow"],[data-view="orders"]) .stage .order-switch:not([hidden]) { display: grid; grid-template-columns: 1fr 1fr; margin: var(--space-4) var(--space-8); }
-.stage .order-switch button { min-height: var(--control-phone); font-size: var(--type-15); }
-.order-switch [data-pending]::after { content: attr(data-pending); display: inline-block; margin-left: var(--space-4); padding: 0 var(--space-8); border-radius: var(--corner-pill); color: var(--raised); background: var(--ink); font-size: var(--type-13); }
 @media (max-width: 720px) {
   .view-orders > .fo { padding: 0 var(--space-12) calc(var(--space-24) + env(safe-area-inset-bottom)); }
 }

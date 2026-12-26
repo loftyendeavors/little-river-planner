@@ -516,11 +516,11 @@
 
   function make() {
     box = h('input.find-box', { type: 'text', role: 'combobox', autocomplete: 'off', spellcheck: false, 'aria-autocomplete': 'list', 'aria-expanded': 'false', 'aria-controls': 'findList',
-      'aria-label': 'Find in the plan', placeholder: 'A bed, crop, variety, planting, month, garden or supplier', dataset: { hook: 'find-box' } });
+      'aria-label': 'Find in the plan', dataset: { hook: 'find-box' } });
     list = h('div.find-list', { id: 'findList', role: 'listbox', tabIndex: -1, 'aria-label': 'Found', dataset: { hook: 'find-list' } });
     none = h('p.find-none', { dataset: { hook: 'find-none' }, hidden: true });
     status = h('p.find-status', { role: 'status', 'aria-live': 'polite' });
-    const esc = h('button.find-key', { type: 'button', tabIndex: -1, 'aria-label': 'Close Find', title: 'Close (Esc)', dataset: { hook: 'find-close' }, onclick: () => close(true) }, 'Esc');
+    const esc = h('button.find-key', { type: 'button', tabIndex: -1, 'aria-label': 'Close Find', title: 'Close (Esc)', dataset: { hook: 'find-close' }, onclick: () => close(true) });
     card = h('dialog.card.float.find', { 'aria-label': 'Find', dataset: { hook: 'find' } },
       h('div.find-head', h('span.find-lens', lens()), box, esc),
       list, none,
@@ -631,8 +631,7 @@
     if (t.kind === 'more') { t.go(); return; }
     recent = [t, ...recent.filter(x => !(x.kind === t.kind && x.id === t.id))].slice(0, RECENT);
     close(false);
-    t.go();
-    settle(t);
+    jump(t);
   }
   /** After a jump the keyboard goes to what was opened (the card of what is picked). Where a planting is picked, a Backspace or
    *  Delete typed in the moment after (a slip of the typing just done) removes nothing; the moment ends after a second and a half,
@@ -657,7 +656,7 @@
   }
 
   // ── open and close ──
-  const able = () => App.state.ready && !document.body.classList.contains('phone') && !document.querySelector('dialog[open]:not(.find)');
+  const able = () => App.state.ready && !document.querySelector('dialog[open]:not(.find)');
   /** Esc while Find is open closes Find and nothing under it (a card's calendar, a menu): heard before any other listener. */
   const escape = e => { if (e.key === 'Escape' && card && card.open) { e.preventDefault(); e.stopImmediatePropagation(); close(true); } };
   function open() {
@@ -667,6 +666,8 @@
     if (!card) make();
     from = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
     box.value = '';
+    box.placeholder = phone() ? 'A crop, bed or page' : 'A bed, crop, variety, planting, month, garden or supplier';
+    card.querySelector('.find-key').textContent = phone() ? 'Close' : 'Esc';
     opened = new Set();
     card.showModal();
     root.addEventListener('keydown', escape, true);
@@ -711,7 +712,14 @@
 
   const phone = () => document.body.classList.contains('phone');
   const here = id => String(id).startsWith('tasks:') ||
-    ['view:sow', 'view:climate', 'view:water', 'action:record-harvest'].includes(id);
+    ['view:sow', 'view:climate', 'view:water', 'view:orders', 'action:record-harvest'].includes(id);
+  /** Go to a thing, from a phone too: what stands only on a page made for a computer opens in the full planner. */
+  function jump(t) {
+    root.LRFPhoneBar.close();
+    if (phone() && !here(t.id)) root.LRFSowView.leavePhone();
+    if (phone() && t.kind === 'view') root.LRFSowView.openPage(t.id.slice(5));
+    else { t.go(); settle(t); }
+  }
   function destinations() {
     const out = [...views(), ...actions()];
     function add(id, name, detail, go) {
@@ -750,13 +758,10 @@
   function riverGo(id){
     const t=destinations().find(row=>row.id===id);
     if(!t)return false;
-    if(phone()&&!here(id))root.LRFSowView.leavePhone();
-    if(phone()&&t.kind==='view'&&id!=='view:openings')root.LRFSowView.openPage(id.slice(5));
-    else{t.go();settle(t)}
+    jump(t);
     return true;
   }
   function ask(text) {
-    if (phone()) root.LRFSowView.leavePhone();
     if (open()) { box.value = text; draw(); }
   }
   root.LRFFind = { riverRoutes, riverGo, river, ask, init, open, close, isOpen: () => !!(card && card.open), timing: () => ({ ...timing }), built: () => !!index, recent: () => recent.map(t => t.kind + ' ' + t.id) };

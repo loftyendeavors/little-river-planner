@@ -8,7 +8,7 @@ import functools, http.server, json, os, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pages import go
+from pages import go, more
 
 target, shots = Path(sys.argv[1]), Path(sys.argv[2])
 shots.mkdir(parents=True, exist_ok=True)
@@ -520,7 +520,7 @@ with sync_playwright() as pw:
     # Test Loose ends Pull out row on a 390px phone sheet
     page2.set_viewport_size({"width": 390, "height": 844})
     page2.wait_for_timeout(500)
-    page2.click("#settleBadge")
+    more(page2, "more-loose")
     page2.wait_for_timeout(350)
     phone_loose = js(page2, """
       const box = $('looseList');

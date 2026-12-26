@@ -104,7 +104,7 @@
   switched.observe(nav, { subtree: true, attributeFilter: ['hidden', 'data-pending'] });
   for (const word of words) {
     keyOf(word).addEventListener('click', () => App.setView(opens(word)));
-    for (const tab of tabsOf(word)) tab.addEventListener('click', () => App.setView(tab.dataset.viewBtn));
+    for (const tab of tabsOf(word)) tab.addEventListener('click', () => root.LRFSowView.openPage(tab.dataset.viewBtn));
   }
   App.on('view', drawWords);
   drawWords();
@@ -118,7 +118,6 @@
     saved.dataset.short = /cloud waiting$/.test(said) ? 'Cloud waiting' : said.split(' · ')[0];   // what is left of it where the bar has no room
   }
   new MutationObserver(drawSaved).observe(saved, { childList: true, characterData: true, subtree: true, attributeFilter: ['data-state'] });
-  if (document.body.classList.contains('practice')) $('dataBtn').disabled = true;   // a practice copy is not saved, so its farm's name opens nothing
 
   App.on('plan', () => {
     $('undoBtn').disabled = !App.state.undo.length; $('redoBtn').hidden = !App.state.redo.length;
@@ -209,10 +208,10 @@
     if ($('saveState').dataset.ask === 'cloud') { root.LRFBackupUI.openSync(); return; }
     if (failed) { App.retrySave(); return; }
     if (f.connected && !f.conflict) { App.saveNow(); return; }
-    e.stopPropagation(); $('dataMenu').hidden = false; $('dataBtn').setAttribute('aria-expanded', 'true');   // the farm's name is the toggle
+    e.stopPropagation(); if (menu.hidden) toggleMenu(e, menuButton);
   });
   // the same act from inside the menu
-  $('saveSaid').addEventListener('click', e => { if (!e.target.closest('[data-save-act]')) return; $('dataMenu').hidden = true; $('dataBtn').setAttribute('aria-expanded', 'false'); if ($('saveState').dataset.ask === 'cloud') root.LRFBackupUI.openSync(); else App.retrySave(); });
+  $('saveSaid').addEventListener('click', e => { if (!e.target.closest('[data-save-act]')) return; closeMenu(); if ($('saveState').dataset.ask === 'cloud') root.LRFBackupUI.openSync(); else App.retrySave(); });
 
   /**
    * The bar on one line, whatever the window and the farm's name. Where room is short a whole thing leaves, in this order, until the
@@ -248,13 +247,21 @@
 
   // Backup menu
   const menu = $('dataMenu'), menuButton = $('dataBtn');
+  let menuFrom = menuButton;   // what opened it, and has the keyboard back: the farm's name, or on a phone its line under More
   const closeMenu = restoreFocus => {
     const had = menu.contains(document.activeElement);
     menu.hidden = true;
-    menuButton.setAttribute('aria-expanded', 'false');
-    if ((restoreFocus || had) && !document.querySelector('dialog[open]')) menuButton.focus();
+    menuFrom.setAttribute('aria-expanded', 'false');
+    if ((restoreFocus || had) && !document.querySelector('dialog[open]')) menuFrom.focus();
   };
-  menuButton.addEventListener('click', e => { e.stopPropagation(); menu.hidden = !menu.hidden; menuButton.setAttribute('aria-expanded', String(!menu.hidden)); });
+  function toggleMenu(e, from) {
+    e.stopPropagation();
+    menuFrom = from;
+    menu.hidden = !menu.hidden;
+    from.setAttribute('aria-expanded', String(!menu.hidden));
+  }
+  menuButton.addEventListener('click', e => toggleMenu(e, menuButton));
+  root.LRFPhoneBar.init(toggleMenu);
   document.addEventListener('click', e => { if (!menu.hidden && !menu.contains(e.target)) closeMenu(); });
   $('exportBtn').addEventListener('click', () => { closeMenu(); App.exportBackup(); });
   $('saveNowBtn').addEventListener('click', () => { closeMenu(); App.saveNow(); });

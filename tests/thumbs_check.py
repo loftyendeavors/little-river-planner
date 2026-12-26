@@ -14,6 +14,8 @@ Verifies against a local mock photo store (no external network):
 import base64, functools, http.server, io, json, os, socketserver, sys, threading
 from PIL import Image, ImageDraw
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from pages import full_planner
 
 target = sys.argv[1]
 shots = sys.argv[2]
@@ -313,9 +315,8 @@ with sync_playwright() as pw:
         # Phone width 390 px check & screenshot of Seeds gallery
         page.set_viewport_size({'width': 390, 'height': 844})
         page.wait_for_timeout(300)
-        if page.locator('[data-hook="full-planner"]').count() and page.locator('[data-hook="full-planner"]').first.is_visible():
-            page.locator('[data-hook="full-planner"]').first.click()
-            page.wait_for_timeout(300)
+        full_planner(page)
+        page.wait_for_timeout(300)
         page.evaluate("LRFApp.setView('seeds')")
         page.wait_for_timeout(300)
         page.click('[data-sd-tab="gallery"]')

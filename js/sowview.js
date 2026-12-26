@@ -2463,14 +2463,16 @@
     setTimeout(done, 1500);
   }
 
-  // ── a phone: the week is the whole page ──
-  // Narrower than a small tablet, the planner is this view and nothing else: no map, no library, no other views to stray into.
-  // "Full planner" leaves that for the visit, for a narrow window on a computer.
+  // ── a phone: one page at a time, over the bar at its foot (js/phonebar.js) ──
+  // Narrower than a small tablet, the planner opens on this view and has Climate, Water and Orders beside it: no map, no library, no
+  // other view to stray into. "Full planner" leaves that for the visit; there "Phone", in the bar over the page, comes back.
   const narrow = root.matchMedia ? root.matchMedia('(max-width: 700px)') : null;
-  let fullHere = false, phonePage = '';   // phonePage: the one other page a phone has been sent to from this one (water, climate)
+  let fullHere = false, phonePage = '';   // phonePage: the one other page a phone has been sent to (climate, water, orders)
   function fitPhone() {
-    const phone = !!(narrow && narrow.matches) && !fullHere, was = isPhone();
-    document.body.classList.toggle('phone', phone);
+    const small = !!(narrow && narrow.matches), phone = small && !fullHere, was = isPhone(), list = document.body.classList;
+    list.toggle('phone', phone);
+    list.toggle('full-here', small && fullHere);
+    if (phone !== was) App.emit('phone');
     if (!phone || App.state.view !== phonePage) phonePage = '';
     if (phone && App.state.ready && !phonePage && App.state.view !== 'sow') { App.setView('sow'); return; }
     if (phone !== was && App.state.ready) render();

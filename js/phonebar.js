@@ -1,0 +1,113 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
+/* The phone's own frame (#1302): the bar at the foot with Today, Houses, Harvest and More, the page More, and the line over the bar where
+ * trouble with saving stands on every page. Which pages a phone has is PLACES; the Map joins it when it is built for a phone (#1392).
+ * js/sowview.js decides when the planner is on a phone and which page is on screen there; css/parts.css draws all of it.
+ */
+(function (root) {
+  'use strict';
+  const App = root.LRFApp, Parts = root.LRFParts, { $, h } = root.LRFUI;
+  const PLACES = { today: ['sow'], houses: ['climate', 'water'], harvest: ['orders'] };
+  const onPhone = () => document.body.classList.contains('phone');
+  const tab = view => document.querySelector(`[data-view-btn="${view}"]`);
+  /** The pages of a place that are switched on: a page whose part of the farm is off is hidden in the bar over the page too. */
+  const pagesOf = place => PLACES[place].filter(view => !tab(view).hidden);
+  const isOpen = () => !$('morePage').hidden;
+  let doors = {};
+
+  // ── the bar ──
+  function draw() {
+    if (!onPhone()) return;
+    const more = isOpen(), ends = $('settleBadge');
+    for (const key of $('phoneBar').children) {
+      const place = key.dataset.place, pages = place === 'more' ? null : pagesOf(place);
+      const waits = pages ? pages.map(view => tab(view).dataset.pending).find(Boolean) : ends.hidden ? '' : ends.querySelector('b').textContent;
+      key.hidden = !!pages && !pages.length;   // its part of the farm is off: the bar closes up
+      if (pages ? !more && pages.includes(App.state.view) : more) key.setAttribute('aria-current', 'page');
+      else key.removeAttribute('aria-current');
+      if (waits) key.dataset.pending = waits;
+      else delete key.dataset.pending;
+      key.toggleAttribute('data-newer', !pages && !!$('dataBtn').dataset.newer);
+    }
+    if (more) fill();
+  }
+  function press(place) {
+    if (place === 'more') return open();
+    const from = isOpen(), pages = pagesOf(place);
+    close();
+    if (from && pages.includes(App.state.view)) return;   // he looked under More and comes back to the page he left
+    root.LRFSowView.openPage(pages[0]);
+  }
+
+  // ── More ──
+  function door(name, sign, run, dataset) {
+    const note = h('small');
+    return { note, el: h('button.np-door', { type: 'button', dataset, onclick: run }, sign, h('span', h('b', name), note), Parts.icon('right')) };
+  }
+  function make(saveMenu) {
+    doors = {
+      ends: door('Loose ends', Parts.icon('ends'), () => root.LRFPanels.openLoose(doors.ends.el), { hook: 'more-loose' }),
+      save: door('Saving and backup', Parts.icon('save'), e => saveMenu(e, doors.save.el), { hook: 'more-save' }),
+      scout: door('Scout', $('pmark').querySelector('svg').cloneNode(true), () => root.LRFRiverBar.open(), { hook: 'more-scout' }),
+      full: door('Full planner', Parts.icon('full'), () => root.LRFSowView.leavePhone(), { hook: 'full-planner' }),
+    };
+    doors.save.el.id = 'moreSave';
+    doors.save.el.setAttribute('aria-haspopup', 'true');
+    doors.save.el.setAttribute('aria-expanded', 'false');
+    doors.save.el.hidden = document.body.classList.contains('practice');   // nothing in a practice copy is saved
+    doors.scout.note.textContent = 'Ask about your farm';
+    doors.full.el.id = 'wkFull';
+    doors.full.el.title = 'The whole planner. It is made for a computer screen: on a phone the map and the tables do not fit.';
+    doors.full.note.textContent = 'Map, Timeline, Nursery and Crops';
+    $('morePage').append(Parts.phoneHead('More'),
+      h('button.np-door.np-look', { type: 'button', dataset: { hook: 'more-find' }, onclick: () => root.LRFFind.open() }, Parts.icon('find'), h('span', 'Find a crop, bed or page')),
+      ...Object.values(doors).map(d => d.el));
+  }
+  /** What each line of More says now. */
+  function fill() {
+    // what can wait is worked out only while nothing needs him, as for the button in the bar over the page (js/panels.js, drawSettle)
+    const ends = $('settleBadge'), n = ends.hidden ? '' : ends.querySelector('b').textContent, k = n || !App.state.ready ? 0 : root.LRFPanels.looseEnds().length;
+    doors.ends.note.textContent = n ? `${n} need${n === '1' ? 's' : ''} you` : k ? `${k} when you have a minute` : 'Nothing waits for you';
+    doors.ends.note.toggleAttribute('data-bad', !!n);
+    doors.ends.el.disabled = !n && !k;
+    // while the line over the bar speaks, it isn't said here a second time
+    doors.save.note.textContent = $('dataBtn').dataset.newer ? 'A newer build is ready' : $('saveState').hidden ? $('saveState').textContent : 'Cloud sync, snapshots, a backup file';
+    doors.scout.el.classList.toggle('scout-hot', $('pmark').classList.contains('scout-hot'));
+  }
+  function open() {
+    $('morePage').hidden = false;
+    draw();
+  }
+  function close() {
+    if (!isOpen()) return;
+    $('morePage').hidden = true;
+    draw();
+  }
+
+  /** On a phone the save's words stand over the bar and its menu opens from More; everywhere else both are in the bar over the page. */
+  function home() {
+    const phone = onPhone(), top = document.querySelector('header.np-bar');
+    if (phone) $('saveLine').append($('saveState'));
+    else top.querySelector('.np-acts').prepend($('saveState'));
+    (phone ? document.body : top.querySelector('.np-farm')).append($('dataMenu'));
+    $('dataBtn').disabled = phone || document.body.classList.contains('practice');   // a phone only reads the farm's name there
+    if (phone) draw();
+    else close();
+  }
+  function init(saveMenu) {
+    make(saveMenu);
+    for (const key of $('phoneBar').children) key.addEventListener('click', () => press(key.dataset.place));
+    $('phoneBack').addEventListener('click', () => root.LRFSowView.toPhone());
+    App.on('phone', home);
+    App.on('view', () => {
+      close();
+      draw();
+    });
+    const watch = new MutationObserver(draw);
+    watch.observe($('settleBadge'), { childList: true, attributeFilter: ['hidden'] });
+    watch.observe($('dataBtn'), { attributeFilter: ['data-newer'] });
+    watch.observe($('saveState'), { childList: true, attributeFilter: ['data-state'] });
+    watch.observe(document.querySelector('.np-words'), { subtree: true, attributeFilter: ['hidden', 'data-pending'] });
+    home();
+  }
+  root.LRFPhoneBar = { init, open, close };
+})(window);

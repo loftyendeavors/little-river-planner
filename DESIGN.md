@@ -32,7 +32,7 @@ Drawings and the owner's words: `docs/design/parts` and `docs/design/round-4/FAM
 
 | | |
 |---|---|
-| Letters | 13, 15, 16, 20, 30, 48. Instrument Sans in two weights, 400 and 600. 13 for a second line under a name, 15 for words, 16 for a name in a list, 20 for a card's title or a figure, 30 for the page's title, 48 for the one figure a page may lead with. Nothing under 13, except in the Timeline, the Forecast table and labels on the Map |
+| Letters | 13, 15, 16, 20, 30, 48, 64. Instrument Sans in two weights, 400 and 600. 13 for a second line under a name, 15 for words, 16 for a name in a list, 20 for a card's title or a figure, 30 for the page's title, 48 for the one figure a page may lead with, 64 for one thing only: the single number being set on a page (Harvest, Watering clocks, Feed). Nothing under 13, except in the Timeline, the Forecast table and labels on the Map |
 | Corners | 8, 12, 18, and round. 8 for a photo or a side of a switch, 12 for a key, 18 for a card and the bar |
 | Gaps | 4, 8, 12, 16, 24, 32. Cards stand 12 apart; inside a card the margin is 24, on a phone 16 |
 | Keys | 48 high, 40 in the bar and on the Map, 56 for the main key on a phone |
@@ -66,11 +66,21 @@ every line at one size, grouped by what is done together. The chosen row is pale
 round only on a bed or a bar. What changes is printed; the same figure ten times in a row is one figure and a shape. A thing stands in one place on a page. No job needs a
 swipe, a hold or a drag. A slide to send only for the large climate and water changes.
 
-**On a phone:** 12 at the sides, a head with the title at 20 and one gray line, a back key of 48, keys side by side at 56 for the last step.
+**On a phone** (700 wide or less): 12 at the sides, a head with the title at 20 and one gray line, a back key of 48, keys side by side at 56 for the last step.
+What is pressed is at least 48 by 48.
+
+- **The bar stands at the foot**, 64 high, the same under every page: Today, Houses, Harvest, More; a sign over a word, the place you are in on pale green. The Map joins it
+  when it is built for a phone. A place leads only to pages that fit a phone, and one whose part of the farm is off leaves no gap. What waits is counted on its place: orders to
+  review on Harvest, Loose ends on More.
+- **More** holds Find, Loose ends, saving and backup, Scout and the full planner, one line each with what it says now. In the full planner "Phone", at the left of the bar over the
+  page, comes back.
+- **A page not yet built again** keeps the farm's name over it, or the pages of Houses while one of them is open, with Undo and Scout at the right. A page built again brings
+  `phoneHead`, as More does.
+- **Trouble with saving** stands on a line of its own over the bar, on every page, in whole words, and is pressed there. While all is well there is no line.
 
 | Part (`LRFParts`) | For |
 |---|---|
-| `head`, `places` | The page's title with its tabs and keys; the row of houses |
+| `head`, `phoneHead`, `places` | The page's title with its tabs and keys, on a computer and on a phone; the row of houses |
 | `card`, `tile` | A card with its foot; a crop's photo |
 | `key`, `segment`, `stepper` | A key in its four looks; a choice of view; minus and plus round a figure |
 | `icon` | One line weight |

@@ -14,7 +14,7 @@ import functools, http.server, json, os, re, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pages import go
+from pages import go, full_planner
 SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 backup = sys.argv[3] if len(sys.argv) > 3 else None
@@ -636,7 +636,7 @@ with sync_playwright() as pw:
     js("void A.openAhead({ mode: 'succession', cropId: arg.crop }); return 1;", sub); wait(1800)
     wide = js(CTRL + """const out = {}; for (const mode of ['beds', 'amount', 'refill']) { D.by = mode; SU.render(); await new Promise(r => setTimeout(r, 1200)); out[mode] = ctrl().filter(c => c.el.getClientRects().length).map(c => c.key); } return out;""") or {}
     page.set_viewport_size({"width": 390, "height": 844}); wait(1500)
-    if page.locator("#wkFull").is_visible(): page.click("#wkFull"); wait(1000)
+    full_planner(page); wait(1000)
     js("void A.openAhead({ mode: 'succession', cropId: arg.crop }); return 1;", sub); wait(1800)
     narrow = js(CTRL + """const out = [], seen = { n: 0 }, wide = arg; for (const mode of ['beds', 'amount', 'refill']) { D.by = mode; SU.render(); await new Promise(r => setTimeout(r, 1200));
         const drawn = new Set();

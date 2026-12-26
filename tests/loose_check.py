@@ -255,17 +255,18 @@ with sync_playwright() as pw:
     page.keyboard.press("Escape"); js("A.undo(); window.__looseBack()"); settled()
     check("the list opened at once after an edit is worked out first, and the button with it: both count the plan as it is now, not as it was", quick["word"] == f"{quick['ground']:,}" and quick["ground"] < ground0 and quick["said"] == quick["needs"], [quick, ground0])
 
-    # ══ on a phone, Loose ends is in the header and opens as a sheet (#449) ══
+    # ══ on a phone, Loose ends is a line under More, counted on the bar, and opens as a sheet (#449, #1302) ══
     page.set_viewport_size({"width": 390, "height": 800}); wait(700)
-    phone = js("""const b = $('settleBadge'), br = b.getBoundingClientRect(), top = document.querySelector('header.np-bar').getBoundingClientRect();
-      return { phone: document.body.classList.contains('phone'), badge: drawn(b), text: b.textContent, high: Math.round(br.height),
-        topHigh: Math.round(top.height), side: document.documentElement.scrollWidth > innerWidth + 1, list: !!$('looseList') };""")
-    check("on a phone Loose ends is in the header with its count, 44 high, on one line with nothing running off sideways",
-          phone["phone"] and phone["badge"] and phone["text"] == before["text"] and phone["high"] >= 44 and phone["topHigh"] <= 60 and not phone["side"] and not phone["list"], phone)
-    press("#settleBadge", 300)
+    counted = js("return document.querySelector('#phoneBar [data-place=\"more\"]').dataset.pending")
+    press('#phoneBar [data-place="more"]', 300)
+    phone = js("""const b = document.querySelector('[data-hook="more-loose"]');
+      return { phone: document.body.classList.contains('phone'), text: b.textContent, high: Math.round(b.getBoundingClientRect().height), side: document.documentElement.scrollWidth > innerWidth + 1, list: !!$('looseList') };""")
+    check("on a phone what needs him is counted on More, and Loose ends is a line there that says the same, high enough for a thumb",
+          phone["phone"] and before["text"] == f"Loose ends{counted}" and phone["text"].startswith(f"Loose ends{counted} need") and phone["high"] >= 48 and not phone["side"] and not phone["list"], [phone, counted])
+    press('[data-hook="more-loose"]', 300)
     psheet = js("""const l = $('looseList'); if (!l) return null; const r = l.getBoundingClientRect(), rows = [...l.querySelectorAll('.loose-row')];
       return { sheet: l.classList.contains('loose-sheet'), left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), bottom: Math.round(r.bottom),
-        inView: r.left >= 0 && r.right <= innerWidth + 1 && r.top >= $('settleBadge').getBoundingClientRect().bottom && r.bottom <= innerHeight + 1,
+        inView: r.left >= 0 && r.right <= innerWidth + 1 && r.top >= 0 && r.bottom <= innerHeight + 1,
         wide: r.width >= innerWidth - 24, count: rows.length, minRow: Math.min(...rows.map(x => Math.round(x.getBoundingClientRect().height))) };""")
     check("pressing it opens the list as a sheet inside the screen with 44 px rows",
           bool(psheet) and psheet["sheet"] and psheet["inView"] and psheet["wide"] and psheet["count"] >= 5 and psheet["minRow"] >= 44, psheet)
@@ -276,8 +277,8 @@ with sync_playwright() as pw:
           pdesk["open"] and pdesk["view"] == "sow" and "Map" in pdesk["note"] and "Full planner" in pdesk["note"] and pdesk["expanded"] == "true" and pdesk["key"] == key0 and pdesk["undo"] == undo0, pdesk)
     shot("loose-phone-sheet")
     page.keyboard.press("Escape"); wait(250)
-    pclose = js("return { open: !!$('looseList'), expanded: $('settleBadge').getAttribute('aria-expanded') }")
-    check("Escape closes the phone sheet", not pclose["open"] and pclose["expanded"] == "false", pclose)
+    pclose = js("return { open: !!$('looseList'), back: document.activeElement.dataset.hook }")
+    check("Escape closes the phone sheet, and the keyboard is back on its line", not pclose["open"] and pclose["back"] == "more-loose", pclose)
     page.set_viewport_size({"width": WIDTH, "height": 900}); wait(700)
 
     if undo0: js("A.undo()"); wait(700)

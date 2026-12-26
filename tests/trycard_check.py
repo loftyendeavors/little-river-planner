@@ -11,6 +11,8 @@ usage: python3 -I trycard_check.py <app-dir-or-built-site> <shots-dir> [backup.z
 import functools, http.server, json, os, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import full_planner
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 backup = sys.argv[3] if len(sys.argv) > 3 else None
 WIDTH = int(os.environ.get("WIDTH", "1707")); STOP = os.environ.get("STOP_AT_FAIL") == "1"
@@ -1116,7 +1118,8 @@ def run(pw):
 
     # ══ on a phone: whatever is pressed on the card, its menu and its calendar is 44 high ══
     page.set_viewport_size({"width": 390, "height": 844}); wait(400)
-    js(f"if ($('wkFull') && drawn($('wkFull'))) $('wkFull').click(); A.setView('map'); A.select({{ type: 'planting', id: '{PID}' }}); return null;"); wait(600)
+    full_planner(page)
+    js(f"A.setView('map'); A.select({{ type: 'planting', id: '{PID}' }}); return null;"); wait(600)
     hi = lambda sel: js("const el = document.querySelector(arg); return el ? Math.round(el.getBoundingClientRect().height) : 0;", sel)
     ph = {"x": hi("[data-hook='card-close']"), "date": hi(cell("plant")), "variety": hi("[data-hook='card'] [data-hook='gc-name']"), "row": hi("[data-hook='card'] [data-hook='gc-worth']")}
     press(page, "[data-hook='card-more']", 300); ph["menu"] = hi("[data-hook='card-menu-item']"); page.keyboard.press("Escape"); wait(200)

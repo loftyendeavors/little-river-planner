@@ -14,7 +14,7 @@ import functools, http.server, json, os, re, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pages import bar
+from pages import bar, save_menu
 SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 backup = sys.argv[3] if len(sys.argv) > 3 else None
@@ -130,11 +130,11 @@ with sync_playwright() as pw:
           and bool(told) and bool(told["newer"]) and "newer build" in told["newer"]["text"] and told["newer"]["press"] == [["Reload", False]] and told["dark"] == ["Done"], [before_dot, dot, told])
     js("const c = $('buildChip'); delete c.dataset.newer;")
     size(390, 800); wait(500)
-    page.click("#dataBtn"); wait(300)
+    save_menu(page); wait(300)
     phone = js("const t = document.querySelector('header.np-bar'); return { phone: document.body.classList.contains('phone'), chip: drawn($('buildChip')), high: Math.round(t.getBoundingClientRect().height), side: t.scrollWidth > t.clientWidth + 1, note: txt('buildNote') }")
     page.keyboard.press("Escape")
     size(WIDTH); wait(500)
-    check("on a phone the header keeps to its one line, and the Save menu's last line says the build there too", phone["phone"] and phone["chip"] and phone["high"] <= 60 and not phone["side"] and phone["note"].startswith(f"Preview {LABEL} · "), phone)
+    check("on a phone the Save menu opens from More, and its last line says the build there too", phone["phone"] and phone["chip"] and phone["high"] <= 60 and not phone["side"] and phone["note"].startswith(f"Preview {LABEL} · "), phone)
 
     # ══ the Map's "?" ══
     js("A.setView('map'); A.select(null);"); wait(500)

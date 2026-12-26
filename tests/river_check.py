@@ -709,7 +709,7 @@ def run(browser, width):
         p1, p2 = pair[0], pair[1]
         ev("id => LRFApp.select({ type: 'planting', id })", p1["pid"])
         # Keyboard open & Escape returns focus to where it was before Alt+K.
-        ev("() => document.getElementById('dataBtn').focus()")
+        ev("() => { window._was = [...document.querySelectorAll('#phoneBar button, #phoneBack, #dataBtn')].find(b => b.getClientRects().length); window._was.focus(); }")
         page.keyboard.press("Alt+k")
         check("Alt+K opens Scout on the open planting", page.is_visible("#pcard") and
               page.locator('[data-hook="scout-subject"]').is_visible() and
@@ -739,10 +739,10 @@ def run(browser, width):
             }""")
             check("on a phone nothing runs off the side and every key is at least 44 px",
                   not phone_fit["overflow"] and phone_fit["count"] > 0 and phone_fit["minH"] >= 43.5, phone_fit)
-        # Escape returns focus back to #dataBtn
+        # Escape returns focus to where it was: the farm's name, or on a phone what stands in its place
         page.keyboard.press("Escape")
         check("Escape closes Scout and returns focus back to where it was",
-              not page.is_visible("#pcard") and ev("document.activeElement?.id") == "dataBtn",
+              not page.is_visible("#pcard") and ev("document.activeElement === window._was"),
               ev("document.activeElement?.id"))
         page.keyboard.press("Alt+k")
         # Ask "Enough seed?" on first bed, then "and <second bed>?"

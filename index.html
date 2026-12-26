@@ -22,6 +22,7 @@
 <section class="copy-band" id="copyBand" aria-label="Practice copy" data-hook="copy-band" hidden><p><b>Practice<span> copy of your farm</span>.</b> <span>Nothing here is saved or sent.</span></p><button type="button" class="btn" id="copyLeave" data-hook="copy-leave" title="Back to your own plan">Leave</button></section>
 
 <header class="np-bar" data-hook="top-bar">
+  <button type="button" class="np-tab np-back" id="phoneBack" data-sign="left" data-hook="phone-back" title="Back to the phone’s own pages">Phone</button>
   <div class="menu np-farm">
     <button type="button" class="np-farm-key" id="dataBtn" data-hook="save-open" aria-haspopup="true" aria-expanded="false" title="Saving and backup"><span class="np-farm-name">Little River</span> <small class="np-farm-year" id="seasonYear"></small></button>
     <div class="menu-pop" id="dataMenu" hidden>
@@ -88,7 +89,6 @@
     <button type="button" class="np-tab np-said" id="saveState" data-hook="save-state" data-state="loading" hidden>Opening plan…</button>
     <button type="button" class="np-tab np-slim" id="findBtn" data-sign="find" aria-label="Find" aria-haspopup="dialog" aria-expanded="false" aria-keyshortcuts="Control+K Meta+K" title="Find  Ctrl K" data-hook="find-open"><span>Find</span></button>
     <button type="button" class="np-tab" id="settleBadge" hidden></button>
-    <button type="button" class="np-tab np-hand" id="wkFull" data-sign="full" data-hook="full-planner" title="The whole planner. It is made for a computer screen: on a phone the map and the tables do not fit." aria-label="Full planner"></button>
     <button type="button" class="np-tab np-slim" id="undoBtn" data-sign="undo" data-hook="undo-btn" title="Undo (Ctrl+Z)" aria-label="Undo" disabled><span>Undo</span></button>
     <button type="button" class="np-tab np-slim" id="redoBtn" data-sign="redo" data-hook="redo-btn" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" hidden><span>Redo</span></button>
     <div class="np-scout" id="priver">
@@ -167,10 +167,6 @@
   </aside>
 
   <section class="stage">
-    <nav class="order-switch seg" aria-label="Farm work" id="orderSwitch" hidden>
-      <button type="button" data-order-view="sow" aria-pressed="true">Tasks</button>
-      <button type="button" data-order-view="orders" aria-pressed="false">Orders</button>
-    </nav>
     <div class="view view-map" id="mapView">
       <div class="map-sheet" id="mapSheet" aria-hidden="true"></div>
       <svg id="map" role="application" aria-label="Farm map">
@@ -303,6 +299,16 @@
     <div class="inspector-body" id="inspectorBody"><p class="note">Opening your plan…</p></div>
   </aside>
 </main>
+
+<!-- a phone: the page More, the line where trouble with saving stands, and the bar at the foot (js/phonebar.js) -->
+<section class="np np-more" id="morePage" aria-label="More" data-hook="more-page" hidden></section>
+<div class="np-line" id="saveLine"></div>
+<nav class="np-foot" id="phoneBar" aria-label="Places" data-hook="phone-bar">
+  <button type="button" data-place="today" data-sign="today" data-hook="place">Today</button>
+  <button type="button" data-place="houses" data-sign="houses" data-hook="place">Houses</button>
+  <button type="button" data-place="harvest" data-sign="harvest" data-hook="place">Harvest</button>
+  <button type="button" data-place="more" data-sign="more" data-hook="place">More</button>
+</nav>
 
 <div class="toast" id="toast" role="status" aria-live="polite" data-hook="toast"></div>
 <div class="file-drop" aria-hidden="true"><p>Drop the backup to load it</p></div>
@@ -442,6 +448,7 @@
 <script src="js/riverbar.js"></script>
 <script src="js/scoutguide.js"></script>
 <script src="js/scoutpics.js"></script>
+<script src="js/phonebar.js"></script>
 <script src="js/main.js"></script>
 <script src="js/pwa.js"></script>
 </body>

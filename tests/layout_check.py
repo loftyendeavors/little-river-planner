@@ -6,7 +6,7 @@ import functools, http.server, json, os, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pages import go, bar
+from pages import go, bar, save_menu, full_planner
 
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 backup = sys.argv[3] if len(sys.argv) > 3 else None
@@ -143,8 +143,8 @@ with sync_playwright() as pw:
           phone_overflow["phone"] and phone_overflow["scrollW"] == 390 and phone_overflow["topH"] <= 60 and phone_overflow["topFit"], phone_overflow)
 
     targets = page_p.evaluate("(() => {" + HOOKS + """
-      const checkHooks = ['undo-btn', 'save-state', 'save-open', 'full-planner', 'tasks-date', 'task-pick', 'tasks-more', 'tasks-week-date', 'tasks-mode', 'tasks-week-step', 'tasks-tab', 'tasks-day', 'tasks-tick'];
-      const needWidth = new Set(['undo-btn', 'save-open', 'tasks-more', 'tasks-mode', 'tasks-week-step', 'tasks-tick']);
+      const checkHooks = ['undo-btn', 'place', 'tasks-date', 'task-pick', 'tasks-more', 'tasks-week-date', 'tasks-mode', 'tasks-week-step', 'tasks-tab', 'tasks-day', 'tasks-tick'];
+      const needWidth = new Set(['undo-btn', 'place', 'tasks-more', 'tasks-mode', 'tasks-week-step', 'tasks-tick']);
       const bad = [];
       let total = 0, ticks = 0;
       for (const name of checkHooks) {
@@ -160,7 +160,7 @@ with sync_playwright() as pw:
       }
       return { total, ticks, bad };
     })()""")
-    page_p.locator('[data-hook="save-open"]').click(); page_p.wait_for_timeout(200)
+    save_menu(page_p); page_p.wait_for_timeout(200)
     phone_menu_btn = page_p.evaluate("(() => {" + HOOKS + " return drawn(hook('changes-open')); })()")
     if phone_menu_btn:
         page_p.locator('[data-hook="changes-open"]').click(); page_p.wait_for_timeout(300)
@@ -175,45 +175,10 @@ with sync_playwright() as pw:
           {"targets": targets, "menuBtn": phone_menu_btn, "dialog": phone_wc})
     page_p.screenshot(path=str(shots / "layout-390-tasks.png"))
 
-    # ── #914: at 390 px in phone mode, the save pill fits Sample plan and Saved · cloud whole and truncates long labels with ellipsis ──
-    save_pill = page_p.evaluate("(async () => {" + HOOKS + """
-      const st = hook('save-state'), top = hook('top-bar'), openBtn = hook('save-open'), sb = document.getElementById('settleBadge');
-      const was = [st.textContent, st.dataset.state], prevHidden = sb.hidden;
-      const measure = async (text, state, hideSettle) => {
-        sb.hidden = hideSettle;
-        st.textContent = text; st.dataset.state = state;
-        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-        const cs = getComputedStyle(st), sr = st.getBoundingClientRect(), or = openBtn.getBoundingClientRect();
-        return {
-          text, shown: drawn(st), wide: Math.round(sr.width),
-          ellipsis: cs.display === 'block' && cs.overflowX === 'hidden' && cs.textOverflow === 'ellipsis',
-          whole: st.scrollWidth <= st.clientWidth + 1,
-          h: Math.round(sr.height * 10) / 10,
-          openW: Math.round(or.width * 10) / 10,
-          topFit: top.scrollWidth <= top.clientWidth + 1 && top.getBoundingClientRect().right <= innerWidth + 1,
-          pageW: document.documentElement.scrollWidth
-        };
-      };
-      const out = {
-        sample: await measure('Sample plan', 'saved', true),
-        cloud: await measure('Saved · cloud 2:29 PM', 'saved', false),
-        long: await measure('Not saving · stored plan unreadable', 'error', true),
-        longWithSettle: await measure('Browser full · not saved · click to retry', 'error', false)
-      };
-      sb.hidden = prevHidden; [st.textContent, st.dataset.state] = was;
-      return out;
-    })()""")
-    said = {k: m for k, m in save_pill.items() if k != "cloud"}
-    check("at 390 px in phone mode the header says nothing while all is saved, shows Sample plan whole, and cuts a long trouble with an ellipsis, never away",
-          not save_pill["cloud"]["shown"] and all(m["openW"] >= 43.5 and m["topFit"] and m["pageW"] == 390 for m in save_pill.values())
-          and all(m["shown"] and m["ellipsis"] and m["h"] >= 43.5 and m["wide"] >= 90 for m in said.values()) and save_pill["sample"]["whole"],
-          save_pill)
-
     # ── #659: Bed and planting cards use full height on phone portrait & short landscape; desktop stays above mapBar ──
     def open_bed_and_planting(pg, view="map"):
-        if pg.locator('[data-hook="full-planner"]').is_visible():
-            pg.locator('[data-hook="full-planner"]').click()
-            pg.wait_for_timeout(300)
+        full_planner(pg)
+        pg.wait_for_timeout(300)
         pg.evaluate(f"LRFApp.setView({json.dumps(view)})")
         pg.wait_for_timeout(300)
         pg.evaluate("""() => {

@@ -62,3 +62,27 @@ def to_place(page, by='mouse'):
         page.keyboard.press('Enter')
     else:
         row.click()
+
+
+def on_phone(page):
+    return page.evaluate("document.body.classList.contains('phone')")
+
+
+def more(page, hook):
+    """On a phone: More, in the bar at the foot, then one of its lines by its hook."""
+    page.click('#phoneBar [data-place="more"]')
+    page.click(f'#morePage [data-hook="{hook}"]')
+
+
+def full_planner(page):
+    """On a phone, to the whole planner. Anywhere else it is there already."""
+    if on_phone(page):
+        more(page, 'full-planner')
+
+
+def save_menu(page):
+    """Open the Save menu: the farm's name, or on a phone its line under More."""
+    if on_phone(page):
+        more(page, 'more-save')
+    else:
+        page.click('#dataBtn')
