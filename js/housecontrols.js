@@ -304,18 +304,18 @@
   }
 
   const STAGES = { day: 'daysp', nite: 'nitsp', dif: 'difsp' };
-  const HOTTEST = 90;   // °F, the highest a set point goes: where setTo() in js/climateset.js stops too (MOST, which it keeps to itself), and the greenhouse service
-  const ALARMS = [20, 131], APART = 5;   // °F, as far as the page lets the two alarms go, and how near to each other
+  const HOTTEST = 90;   // °F, the highest set point that may be sent: the greenhouse service's cap, and where setTo() in js/climateset.js stops
+  const ALARMS = { alarm1l: ['cold', 32, 60], alarm1h: ['hot', 50, 131] }, APART = 5;   // °F, what the greenhouse service takes for each alarm, and how near they may come to each other
   /**
-   * What has to move together for one thing to start at another temperature, as one change (#1372): nothing is sent, and nothing given is altered.
+   * What has to move together for one thing to start at another temperature, as one change: nothing is sent, and nothing given is altered.
    * settings: the service's, as at the head of this file. prog: { daysp, nitsp, difsp }. list: things(). house: its id, for the freeze floor.
    * other: as clashes() takes it. id: a thing of the list, or 'alarm1l' or 'alarm1h'. stage: 'day' or 'nite'. wanted: °F.
    * The controller keeps a set point for each stage, and one distance from it for each output, day and night alike. So:
-   *   vents or louvers by day   all three set points move, and every heat's distance by as much, so that heat stays where it was. The limits he set
-   *                             himself (steer.night, steer.day) are kept as set points, so they move by as much, and mean the temperatures they meant
+   *   vents or louvers by day   all three set points move, and every heat's distance by as much, so that heat stays where it was. The grower's own
+   *                             Autopilot limits (steer.night, steer.day) are kept as set points: they move too, and mean the temperatures they meant
    *   heat by day               its own distance alone, and with it its night
    *   either by night           the night's set point, and before dawn while the two are equal. Heat, vents and louvers go together, and the day stays.
-   *                             His own limits stay: no distance has moved, so they mean what they did
+   *                             The Autopilot limits stay: no distance has moved, so they mean what they did
    *   an alarm                  its own temperature
    * No distance of a cooling output is moved, a fan's own number neither, and no vent step.
    * -> { fields: { [key]: fields }, each as edit() in js/climateset.js takes it, and empty when nothing moves;
@@ -328,7 +328,7 @@
     /* two vents are one thing: one that is off beside one that is not has no say in where the thing starts */
     const seen = list.map(t => (isOff(t, set) ? t : { ...t, keys: t.keys.filter(k => set[k].mode !== 'OFF') }));
     const thing = seen.find(t => t.id === id);
-    const alarm = id === 'alarm1l' || id === 'alarm1h';
+    const alarm = id in ALARMS;
     const heats = seen.filter(t => t.kind === 'heat' && !isOff(t, set));
 
     const change = by => {
@@ -353,7 +353,8 @@
     const limit = by => {
       const then = made(change(by));
       if (alarm) {
-        if (id === 'alarm1l' ? then.set[id] < ALARMS[0] : then.set[id] > ALARMS[1]) return `The alarms go from ${ALARMS[0]} to ${ALARMS[1]}°F.`;
+        const [name, low, high] = ALARMS[id];
+        if (then.set[id] < low || then.set[id] > high) return `The ${name} alarm goes from ${low} to ${high}°F.`;
         if (then.set.alarm1h - then.set.alarm1l < APART) return `The two alarms stay ${APART}° apart or more.`;
       }
       for (const t of heats) {

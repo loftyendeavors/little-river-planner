@@ -41,7 +41,7 @@ faults = {
         ("a glass-house heat start of 49 F is allowed in controls", "housecontrols.js", "glass: 50", "glass: 38", "the glass house floor is 50 F"),
         ("a vent moved leaves the heat behind", "housecontrols.js", "{ offset: set[t.id].offset + by }", "{ offset: set[t.id].offset }", "vents asked to open at 80"),
         ("a day moved leaves the night behind", "housecontrols.js", "points(['daysp', 'nitsp', 'difsp'])", "points(['daysp'])", "vents asked to open at 80"),
-        ("a vent moved leaves his own limits behind", "housecontrols.js", "set.steer[k].map(v => v + by)", "set.steer[k]", "Autopilot suggests the same"),
+        ("a vent moved leaves the grower's own limits behind", "housecontrols.js", "set.steer[k].map(v => v + by)", "set.steer[k]", "Autopilot suggests the same"),
         ("the cost ignores the fuel", "housecontrols.js", "...(g.fuel && g.fuel !== 'natural-gas' && { dollarsPerTherm: null }) };", "};", "a heater size he wrote moves the gas"),
         ("the browser's copy wins over the plan", "housecontrols.js", " || (plan && plan.gear && plan.gear[kind])) continue;", ") continue;", "what one browser remembered is taken into the plan once"),
     ],
