@@ -153,10 +153,10 @@
       const kind = F ? F.groupOf(c, recordUnit(c), (plan.lrfNext || {}).groups) : c.micro ? 'micro' : 'produce';
       return by(kind === 'micro' ? 'micro' : kind === 'flower' ? 'flowers' : (look.byFamily || {})[c.family] || 'other');
     }
-    // Each crop in a group wears its own shade of the group's colour (the owner's word of Dec 6, 2026), so that two crops of one
+    // Each crop in a group wears its own shade of the group's colour, so that two crops of one
     // group side by side on the map can be told apart. The crops of a group, by name, are spread evenly across a band of hue
     // either side of the group's, and step through three lightnesses, so neighbours by name differ in both. A crop's shade
-    // depends only on the crops the library and the plan define, not on what is planted (the reviewer of #195).
+    // depends only on the crops the library and the plan define, not on what is planted.
     let shadeOrder = null;
     function shadeOf(c, g) {
       if (!shadeOrder) {
@@ -217,9 +217,9 @@
     // Three kinds of bench: under heat, under cover without heat, and outside, where seedlings harden off.
     const benchKind = sp => sp.kind === 'outside' ? 'outside' : sp.kind === 'unheated' ? 'unheated' : 'heated';
     const benchEstimate = sp => Math.floor(nonNegative(sp.w) * nonNegative(sp.l) * benchPacking() / TRAY_FT2);
-    /** The grower's own count of what a bench holds, where he has given one. */
+    /** The grower's own count of what a bench holds, where one is given. */
     const benchHolds = sp => sp.holds != null && sp.holds !== '' && Number.isFinite(+sp.holds) && +sp.holds >= 0 ? Math.floor(+sp.holds) : null;
-    /** What a bench holds, in tray spaces: his own count, else its area × packing ÷ one tray. */
+    /** What a bench holds, in tray spaces: the grower's own count, else its area × packing ÷ one tray. */
     const benchCap = sp => { const mine = benchHolds(sp); return mine == null ? benchEstimate(sp) : mine; };
     const benchMdPart = v => (validMonthDay(v) ? v : v && validDate(s2d(v)) ? String(v).slice(5) : '');
     const mdInRange = (md, from, to) => (from && to && from > to ? (md >= from || md <= to) : (!from || md >= from) && (!to || md <= to));
@@ -660,7 +660,7 @@
     //             once    the yield is a total, all of it counted the day the crop is ready
     //   days      harvest days · keep  weeks it stores after picking · share  the marketable part, in percent
     //   turnover  days the ground is held after the last harvest
-    //   until     a crop picked to the season's end: the last picking, as a month and day, for each place he set one
+    //   until     a crop picked to the season's end: the last picking, as a month and day, for each place that has one
     //             ({ field: '10-31', heated: '11-25' }). It stands for the season's end there; a place with none keeps it
     //   house     true: the crop is marked as partly kept for personal use (a crop whose share is under 100 is shown so without it)
     //   looked    the year its figures were last looked at and said to be right
@@ -668,8 +668,8 @@
     //   things    more than one thing sold from the crop: { thingId: { id, n, name, from, place, unit, price, pattern, days, share, yield,
     //             counted, weighs, holds, of, before } }. The line itself is the first thing; these are the others (thingsOf, below).
     //   young     a cane stand (a perennial crop) by its age: [the percent of a mature stand's yield it gives the year it is planted,
-    //             the percent the year after]; from the third year it gives all of it. Each is his; an empty one is the published
-    //             figure where there is one (YOUNG, below), else all of it. Read only for a stand whose year he typed (standAge).
+    //             the percent the year after]; from the third year it gives all of it. Each is the grower's; an empty one is the published
+    //             figure where there is one (YOUNG, below), else all of it. Read only for a stand whose year is typed (standAge).
     // settings.houseKeeps === false is the farm's own switch: nothing is kept for personal use, and all that is packed counts as sold.
     const PATTERNS = ['spread', 'weekly', 'once'];
     const amount0 = x => x != null && x !== '' && Number.isFinite(+x) && +x >= 0 ? +x : null;
@@ -838,7 +838,7 @@
       const ends = [new Date(year, 11, 31)];
       const win = gWindow(g, year);
       if (win.close) ends.push(win.close);
-      // his own last picking for the place stands for the season's end there, in place of the frost's and the crop record's; the
+      // the grower's own last picking for the place stands for the season's end there, in place of the frost's and the crop record's; the
       // garden's close still bounds it, since nothing is picked in a closed garden (the card says so beside the date)
       const mine = p ? lineEnd(p, b, year, first) : null;
       if (mine) ends.push(mine);
@@ -1964,7 +1964,7 @@
      */
     function liveSow(c) {
       const x = c && c.micro && c.liveSow && typeof c.liveSow === 'object' ? c.liveSow : null, grams = c && finite(c.seedG) > 0 ? +c.seedG : 0;
-      // The grower sows his tray crops by the cell (pea shoots by weight). So a crop he has said nothing about, and that has
+      // Tray crops are sown by the cell (pea shoots by weight). So a crop with nothing said about it, and that has
       // no weight to count, is taken as sown in cells; it still counts nothing until its two figures are there.
       const how = x && (x.how === 'cells' || x.how === 'open') ? x.how : grams > 0 || !(c && c.micro) ? 'open' : 'cells';
       if (how === 'cells') { const cells = Math.round(positive(x && x.cells, 0)), perCell = positive(x && x.perCell, 0), set = cells > 0 && perCell > 0; return { how: 'cells', cells, perCell, set, seeds: set ? cells * perCell : 0, said: !!x }; }
@@ -1990,11 +1990,11 @@
     }
     /**
      * Is a planting bought in, so that it has no sowing, trays, mix or bench room (N2)? Where it is started from plants
-     * (startedFrom), and either the grower said so (the planting's own Seed | Bought in, or a crop he set to bought-in plants where
-     * the library sows it, or a crop of his own), or it has no nursery work to lose: no weeks in the nursery and no sowing day set
+     * (startedFrom), and either the grower said so (the planting's own Seed | Bought in, or a crop set to bought-in plants where
+     * the library sows it, or a crop the grower added), or it has no nursery work to lose: no weeks in the nursery and no sowing day set
      * by hand. A crop that is bought in only by the library's word (raspberry, blackberry), with nursery weeks given to it or a
      * sowing day set, is raised as it was before N2, its sowing, trays and bench room kept; Seeds still counts it in plants.
-     * A crop record or a planting's record of its crop that repeats the library's word is not his choice: editing its timing writes one.
+     * A crop record or a planting's record of its crop that repeats the library's word is not the grower's choice: editing its timing writes one.
      */
     const libraryMaterial = new Map((lib.crops || []).map(c => [c.id, c.plantingMaterial || (c.material === 'bulb' ? 'bulb' : 'seed')]));
     function nurseryTimed(p, c, b) {
@@ -2011,7 +2011,7 @@
     }
     /** N1: a crop's own spare, percent of the plants a bed takes, or null where it has none and the farm's stands. */
     const spareOf = c => c && c.spare !== null && c.spare !== '' && Number.isFinite(+c.spare) && +c.spare >= 0 && +c.spare <= 100 ? +c.spare : null;
-    /** N1: a cell of several seeds is one station in the bed, so no cells are sown over for germination. Only where he has said so. */
+    /** N1: a cell of several seeds is one station in the bed, so no cells are sown over for germination. Only where the grower has said so. */
     const stationOf = c => !!c && c.station === true && positive(c.spc, 1) > 1;
     function calcRaw(p) {
       const b = plantingBed(p), c = effective(p);
@@ -2019,7 +2019,7 @@
       const g = gardenOf(b) || {};
       const planned = s2d(p.date), field = s2d(fieldDateOf(p));
       const inRow = positive(p.inRow, positive(c.inRow, 12)), rowSp = positive(p.rowSp, positive(c.rowSp, 12));
-      // N1: a crop's own spare (crops[].spare) beats the farm's, where he has typed one; with none, the farm's as before
+      // N1: a crop's own spare (crops[].spare) beats the farm's, where one is typed; with none, the farm's as before
       const germ = clamp(positive(c.germ, positive(settings.germ, 85)), 0.1, 100) / 100, buffer = 1 + nonNegative(spareOf(c) != null ? spareOf(c) : settings.buffer) / 100;
       const tw = isTower(b), rack = isRack(b), ct = isCt(b), physicalLength = lenOf(p, b);
       const split = bedSplitGeometry(p, b), layout = split && !split.issue ? split : null, len = layout ? physicalLength * layout.fraction : physicalLength;
@@ -2335,7 +2335,7 @@
         for (const x of parts || []) {
           if (x.thing && x.age && x.age.season === 0 && +x.first !== +r.first) out.push({ k: 'stand', t: `${x.name} first picked ${d2s(x.first)}, before the stand is planted (${x.age.year}): none counted that year.` });
           if (!x.asked) continue;
-          // what was asked and what applies, with the day it goes into its bed named: never a number that is not so (Codex on #83)
+          // what was asked and what applies, with the day it goes into its bed named: never a number that is not so
           out.push({ k: 'pick', t: x.ahead === x.asked ? `${x.name} first picked ${d2s(x.first)}, ${x.ahead} day${x.ahead === 1 ? '' : 's'} before its days to harvest (${d2s(r.first)}).`
             : x.ahead ? `${x.name} first picked ${d2s(x.first)}, ${x.ahead} of the ${x.asked} days early asked: it goes into its bed ${d2s(r.field)}.`
               : `${x.name}: ${x.asked} days early asked; none can apply: it goes into its bed ${d2s(r.field)} and is first picked with ${r.c.name} on ${d2s(x.first)}.` });
@@ -2820,7 +2820,7 @@
       const perWeek = weekly ? (mine != null ? mine : figure * 7 / nominal) : null, each = weekly ? perWeek * r.harvestDays / 7 : figure;
       // the crop's own figure on the list, where it says its rows or its spacing (E2d); a variety's figure, a planting's own and the crop's record say neither
       const cell = fromC != null ? listedCell('crops', p.cropId, env) : null, scale = heldScale(cell, basis, r), soil = !r.tw && !r.ct && !r.rack, rowsFor = basis === 'ft' && cell && soil ? forRows(cell.rows) : null, inRowFor = basis === 'plant' && cell && soil ? forInRow(cell.inRow) : null;
-      // a young stand gives its share of the list's yield; a yield of the planting's own is his for that planting, and stands
+      // a young stand gives its share of the list's yield; a yield of the planting's own is the grower's for that planting, and stands
       const age = own || liveTray ? null : standAge(p, r), young = age ? age.share / 100 : 1;
       return { basis, count, per: each, mk, part: weekly ? 1 : part, units: count * each * mk * (weekly ? 1 : part) * young * scale, scale, ...(rowsFor ? { rowsFor, rowFeet: r.rows * r.physicalLength, perRowFt: each / rowsFor } : {}), ...(inRowFor ? { inRowFor } : {}), ...(age ? { age } : {}), unit: unitOf(c, v), set, own, price: priceOf(p, c, v),
         pattern: own && pattern === 'weekly' ? 'spread' : pattern, perWeek, nominal, by: own ? 'own' : fromV != null ? 'variety' : fromC != null ? 'crop' : 'default', keep: liveTray ? 0 : rule.keep || 0 };
@@ -2834,12 +2834,12 @@
     // ── a cane stand by its age (E2c part 2) ──
     // A stand gives less while it is young. Published figures for the share of a mature stand's yield it gives the year it is planted
     // and the year after, for the crops whose name says what they are (as isPerennial reads it). They count only for a stand whose
-    // year he typed on its planting (`plantedIn`), and his own figures on Crop data (`assumptions.sell[crop].young`) replace
+    // year is typed on its planting (`plantedIn`), and the grower's own figures on Crop data (`assumptions.sell[crop].young`) replace
     // them. An empty year is a mature stand, as before. From the third year a stand gives all of it.
     //   raspberry   0, 80   Johnny's Selected Seeds, raspberry growing instructions (8859): summer-bearing canes are not picked
     //                       the year they are planted. University of Idaho, Raspberries: 1991 production costs in Northern Idaho
     //                       (Levi et al., 1992), for a commercial planting: 5,200 lb an acre the second year against 6,500 in full
-    //                       production. Fall-bearing raspberries crop the first fall (Johnny's): there the grower types his own.
+    //                       production. Fall-bearing raspberries crop the first fall (Johnny's): there the grower types a figure.
     //   blackberry  0, 80   NC State, Safley, Boldea and Fernandez (2006), costs of producing blackberries in the southeastern US,
     //                       for a commercial planting: 0 lb an acre the year planted, 10,000 the second, 12,500 from the third.
     const YOUNG = [
@@ -2855,7 +2855,7 @@
       return [0, 1].map(i => { const m = mine ? mine[i] : null, fallback = seed ? seed.shares[i] : null; return { mine: m, fallback, value: m != null ? m : fallback, source: seed ? seed.said[i] : null }; });
     }
     /**
-     * How old a stand is: { year, season, share } for a planting of a perennial crop whose year he typed, where `season` is 1 in the
+     * How old a stand is: { year, season, share } for a planting of a perennial crop whose year is typed, where `season` is 1 in the
      * year it was planted, 2 the year after, 3 from then on, counted to the year it is picked in, and `share` the percent of a mature
      * stand's yield it gives then: 0 in a year before it is planted (season 0). null where no year is typed (a mature stand, as before).
      * `year`: the year to count to, where not the year of the planting's first picking (something else it sells, picked earlier).
@@ -2995,7 +2995,7 @@
       // the planting's first picking (aheadOf), counted in its days; a young stand gives its share of it too
       const own = (t, part) => {
         const ahead = aheadOf(t, r), start = ahead ? addDays(r.first, -ahead) : r.first;
-        // a young stand gives its share of it by the year this part is first picked in (Codex on #83: a December picking is that year's)
+        // a young stand gives its share of it by the year this part is first picked in: a December picking is that year's
         const age = y.age ? standAge(p, r, start.getFullYear()) : null, young = age ? age.share / 100 : 1;
         const there = pickedDays(r, t.pattern) + ahead, days = t.days ? Math.min(t.days, there) : there, nominal = t.days || Math.max(1, r.expectedHarvestDays + ahead), weekly = t.pattern === 'weekly';
         const each = weekly ? t.yield * days / 7 : t.yield, cut = weekly ? 1 : clamp(days / Math.max(1, nominal), 0, 1), k = t.counted ? t.weighs : 1;

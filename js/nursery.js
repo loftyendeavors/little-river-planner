@@ -193,17 +193,17 @@
   const BAG_CUFT = 2.8;                        // potting mix is bought by the bag: 2.8 cubic feet, loose fill
   const BAG_NAME = 'Sunshine Mix #5';
   const CASES = { tray: 50, rockwool: 30 };    // plug trays come 50 to a case, rockwool sheets 30
-  const POCKETS = [15, 10];                    // pots a carrying tray holds; the first unless he says the other
+  const POCKETS = [15, 10];                    // pots a carrying tray holds; the first unless the grower says the other
   const CRATE_FILL_FT = 0.5;                   // a crate filled to grow a crop: about 6 inches of mix
-  // Cubic feet of mix one of them takes: round figures to start from, each of which he can type over.
+  // Cubic feet of mix one of them takes: round figures to start from, each of which can be typed over.
   const MIX_EACH = { 'tray-50': 0.2, 'tray-72': 0.15, 'tray-128': 0.11, 'tray-200': 0.1, open: 0.15, 'live-unsaid': 0.15, 'pot-4': 0.015, 'pot-4.5': 0.02 };
   const sig2 = n => { if (!(n > 0)) return null; const p = Math.pow(10, Math.max(0, Math.floor(Math.log10(n)) - 1)); return Math.round(n / p) * p; };
-  /** His own figure of cubic feet of mix one of them takes (`plan.lrfNext.supplies`), or null. One typed in quarts in an earlier build is read as the quarts it was. */
+  /** The grower's own figure of cubic feet of mix one of them takes (`plan.lrfNext.supplies`), or null. One typed in quarts in an earlier build is read as the quarts it was. */
   function ownMix(own, id) {
     const cuft = (own && own.cuft) || {}, quarts = (own && own.mix) || {};
     return cuft[id] != null && Number(cuft[id]) >= 0 ? Number(cuft[id]) : Number(quarts[id]) > 0 ? Math.round(Number(quarts[id]) / DRY_QT_PER_CUFT * 1000) / 1000 : null;
   }
-  /** Cubic feet of mix one of them takes: his figure, or the round one; null when there is neither. */
+  /** Cubic feet of mix one of them takes: the grower's figure, or the round one; null when there is neither. */
   const mixEach = (own, id) => { const mine = ownMix(own, id); return mine != null ? mine : MIX_EACH[id] != null ? MIX_EACH[id] : null; };
   /** The most of something in use on one day, from spans { from, to (the first day it is free again), n }. */
   function mostAtOnce(spans, count = x => x.n) {
@@ -256,7 +256,7 @@
    * Each row: { id, name, need, how: [words], have, buy, pack, fills, mixEach, mixOwn, mixDefault, perBag, mixCuFt }.
    * Nothing comes back unless it is said to: plug trays, live trays, rockwool, pots and mix are counted over the season;
    * carrying trays, the open trays under rockwool and crates come back, and are counted at the most in use on one day.
-   * Mix is in cubic feet and bags. A figure of his beats the round one; one typed in quarts in an earlier build is read as the quarts it was.
+   * Mix is in cubic feet and bags. A figure of the grower's beats the round one; one typed in quarts in an earlier build is read as the quarts it was.
    * `figures` is the season() of the same engine and year, when the caller already has it.
    */
   function supplies(eng, year, own, figures) {
