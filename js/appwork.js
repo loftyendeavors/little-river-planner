@@ -584,7 +584,7 @@
           if (root.LRFZip.isZip(bytes)) { const found = await zipPictures(bytes); if (found.map) await mapFrom(found.map, pictureType(found.map) || 'image/jpeg', false); tally(await addThumbs(found.thumbs)); continue; }
           let data;
           try { data = JSON.parse(new TextDecoder().decode(bytes)); } catch (_) { throw new Error('is not a picture, a photo file or a backup'); }
-          if (data && Array.isArray(data.plantings)) throw new Error('is a plan, not photos. To open it, use Backup, Load a backup');
+          if (data && Array.isArray(data.plantings)) throw new Error('is a plan, not photos. To open it, use Take a copy, Load a backup, on the farm’s page');
           if (data && data.format === 'lrf-photos-1') { if (data.map && data.map.data) { const b = mods.save.fromBase64(data.map.data); await mapFrom(b, pictureType(b) || data.map.mime || 'image/jpeg', false); } tally(await addThumbs(data.thumbs)); continue; }
           if (!data || typeof data !== 'object' || !Object.values(data).some(isThumb)) throw new Error('holds no photos');
           tally(await addThumbs(data));

@@ -95,7 +95,7 @@ with sync_playwright() as pw:
         if js("return !!($('seasonDlg') && $('seasonDlg').open)") is True: page.keyboard.press("Escape"); wait(250)
         if js("return !!$('seasonDlg')") is True: page.evaluate("LRFSeason.closeDates()"); wait(150)   # a fault may have taken Escape away: the check still has to go on
 
-    start = js("return { n: S.plan.plantings.length, undo: S.undo.length, label: txt('buildNote'), dates: FD.read(eng), sample: A.isSample() }")
+    start = js("return { n: S.plan.plantings.length, undo: S.undo.length, label: LRFChanges.running(), dates: FD.read(eng), sample: A.isSample() }")
     year = start["dates"]["year"]; D = start["dates"]["dates"]
     check("a plan is open, there is nothing to undo, and the build says its own label", start["n"] > 300 and start["undo"] == 0 and (os.environ.get("LRF_LABEL") or "(LRF_LABEL is not set)") in start["label"] and not start["sample"], start)
     page.evaluate("LRFApp.setView('timeline')"); wait(400)   # the season's strip is the Timeline's

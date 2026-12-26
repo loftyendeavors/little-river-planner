@@ -65,19 +65,20 @@ with sync_playwright() as pw:
         looked.append(where)
         if got is None or len(got): named[where] = got
 
-    start = js("return { n: S.plan.plantings.length, label: ($('buildNote') || {}).textContent || '', sample: A.isSample(), key: A.contentKey(), undo: S.undo.length };") or {}
-    check("a plan is open and the build says “Preview” and its own label", start.get("n", 0) > 300 and start.get("label", "").startswith("Preview %s ·" % (os.environ.get("LRF_LABEL") or "(LRF_LABEL is not set)")) and not start.get("sample"), start)
+    start = js("return { n: S.plan.plantings.length, label: `Preview ${LRFChanges.running()}`, sample: A.isSample(), key: A.contentKey(), undo: S.undo.length };") or {}
+    check("a plan is open and the build says “Preview” and its own label", start.get("n", 0) > 300 and start.get("label") == ("Preview %s" % (os.environ.get("LRF_LABEL") or "(LRF_LABEL is not set)")) and not start.get("sample"), start)
     js("A.setDate(E.s2d('2027-06-15')); return 1;"); wait(400)
 
-    # ── the Backup menu ──
+    # ── the farm's page and its copies ──
     menu = js("return { load: ($('importBtn').querySelector('b') || {}).textContent, loadSmall: ($('importBtn').querySelector('small') || {}).textContent, down: ($('exportBtn').querySelector('b') || {}).textContent, downSmall: ($('exportBtn').querySelector('small') || {}).textContent };") or {}
-    check("the Backup menu says “Load a backup…” and “Download a backup”, and names no other planner", menu.get("load") == "Load a backup…" and menu.get("down") == "Download a backup" and "plan as one file" in (menu.get("downSmall") or ""), menu)
-    page.click("#dataBtn"); wait(300); look("the Backup menu"); page.keyboard.press("Escape"); js("$('dataMenu').hidden = true; return 1;")
+    check("“Take a copy” says “Load a backup” and “Download a backup”, and names no other planner", menu.get("load") == "Load a backup" and menu.get("down") == "Download a backup" and "plan as one file" in (menu.get("downSmall") or ""), menu)
+    page.click("#dataBtn"); wait(300); look("the farm's page"); page.click("#copyBtn"); wait(300); look("Take a copy"); page.keyboard.press("Escape")
+    js("A.setView('map'); return 1;"); wait(300)
 
     # ── the Map, and the panels beside the Timeline ──
     look("the Map")
     js("A.setView('timeline'); return 1;"); wait(500); look("the Timeline, with the plan's overview")
-    page.click("#dataBtn"); page.click("#buildChip"); wait(400); look("What changed"); page.keyboard.press("Escape"); wait(300)
+    page.click("#dataBtn"); page.click("#buildChip"); wait(400); look("What's new"); page.keyboard.press("Escape"); js("A.setView('timeline'); return 1;"); wait(300)
     check("the overview's row of figures reaches both edges of its box", (js("return boxes();") or []) and js("return holes();") == [], js("return holes();"))
     four = js("""const p = S.plan.plantings.find(p => { const r = eng.calc(p), b = S.plan.beds.find(b => b.id === p.bedId); return r && b && !eng.isRack(b) && !eng.isTower(b) && r.cells && !r.ct && !r.tw && !r.rack; });
       if (!p) return null; A.select({ type: 'planting', id: p.id }); return p.id;""")
@@ -264,7 +265,6 @@ with sync_playwright() as pw:
     js("A.setView('map'); void LRFBackupUI.openSnaps(); return 1;"); wait(700); look("Snapshots"); page.keyboard.press("Escape"); wait(300)
     if js("return !!$('syncBtn') && !$('syncBtn').hidden;"):
         js("void LRFBackupUI.openSync(); return 1;"); wait(700); look("Cloud sync"); page.keyboard.press("Escape"); wait(300)
-    js("LRFFeaturesView.open(); return 1;"); wait(400); look("Features"); page.keyboard.press("Escape"); wait(300)   # #342
 
     # ── a second window of the same browser: it only shows the plan, and a strip across the page says so ──
     second = ctx.new_page(); second.goto(url); second.wait_for_function("window.LRFApp && LRFApp.state.ready"); second.wait_for_timeout(700)

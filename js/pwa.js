@@ -127,11 +127,6 @@
     if (window.LRFUI) {
       window.LRFUI.toast('A newer version of the planner is ready.', { label: 'Reload', run: reloadNewest });
     }
-    const note = document.getElementById('buildNote');
-    if (note && !note.dataset.newer) {
-      note.dataset.newer = '1';
-      note.prepend('A newer version is ready: reload the page to use it. ');
-    }
     if (window.LRFChanges) {
       window.LRFChanges.ready(reloadNewest);
     }

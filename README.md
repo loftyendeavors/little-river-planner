@@ -63,7 +63,7 @@ In use for planning the 2027 season on one farm. It is not offered to the public
 | Forecast, restaurant links, orders | A new look, page by page, on laptop and phone | Pest and disease risk for each house |
 | Climate readings and controls, water records, the farm walk | | |
 
-The order of work is in the [roadmap](docs/ROADMAP.md). Inside the app, **What changed** lists every build.
+The order of work is in the [roadmap](docs/ROADMAP.md). Inside the app, **What’s new**, on the farm's page, lists every build.
 
 ## Principles
 

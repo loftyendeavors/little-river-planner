@@ -53,7 +53,7 @@ with sync_playwright() as pw:
     wait = lambda ms=300: page.wait_for_timeout(ms)
     def shot(name): page.screenshot(path=str(shots / f"{name}-{WIDTH}.png"))
     key0 = js("return A.contentKey()")
-    start = js("return { n: S.plan.plantings.length, undo: S.undo.length, label: txt('buildNote'), view: S.view, fn: typeof A.asksToShare }")
+    start = js("return { n: S.plan.plantings.length, undo: S.undo.length, label: LRFChanges.running(), view: S.view, fn: typeof A.asksToShare }")
     check("a plan is open on the map with nothing to undo; the build says its own label", start["n"] > 300 and start["undo"] == 0 and LABEL in start["label"] and start["view"] == "map", start)
 
     # ══ who is asked, said by the planner itself ══

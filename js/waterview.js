@@ -3259,7 +3259,7 @@
       ['Fertility', 'What each garden was fed, field applications, targets and lab tests.'],
       ['Irrigation', 'Watering runs, zone flow rates and soil moisture by day, week or season.'],
       ['Clocks', 'Hunter irrigation clocks, stations, hard maximums and manual controls.'],
-      ['Turning off', 'Hide this tab anytime from the Save menu under Features… without deleting recorded history.']
+      ['Turning off', 'Turn off Water and feed on the farm’s page (press the farm’s name). Nothing recorded is deleted.']
     ], { label: 'What the Water page holds' });
     return h('div.wf-title', h('h2', 'Water'), help, waterSwitcher());
   }
