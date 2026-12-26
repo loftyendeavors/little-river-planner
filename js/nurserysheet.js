@@ -128,11 +128,12 @@
     let y = top + rim;
     for (const b of bands) {
       const start = y, sown = b.part && b.state !== 'skipped', cw = pw - edge * 2, ch = ph - edge * 2, tone = b.tone % 4, seeds = big && sown && Week().says.DOTS[Week().says.seedsACell(b.part.line)];
-      const cells = s('g', { fill: !sown ? '#fff' : tone ? `url(#${id}${'abcd'[tone]})` : '#dedede', stroke: sown ? '#000' : '#a4a4a4', 'stroke-width': sown ? (big ? 0.6 : 0.42) : 0.4, dataset: { rows: `${b.from}-${b.to}` } }), dots = s('g');
+      const cells = s('g', { fill: !sown ? '#fff' : tone ? `url(#${id}${'abcd'[tone]})` : '#dedede', stroke: sown ? '#000' : '#a4a4a4', 'stroke-width': sown ? (big ? 0.6 : 0.42) : 0.4, dataset: { rows: `${b.from}-${b.to}` } }), dots = s('g'), round = Math.min(cw, ch) * 0.27;
+      let shape = '';   // one shape a variety: filled cell by cell, a print carries the pattern again for every cell and one page passes 30 MB
       for (let r = b.from; r <= b.to; r++, y += ph) {
         for (let c = 0; c < t.cols; c++) {
           const x = left + rim + c * pw;
-          cells.append(s('rect', { x: x + edge, y: y + edge, width: cw, height: ch, rx: Math.min(cw, ch) * 0.27 }));
+          shape += `M${x + edge + round} ${y + edge}h${cw - round * 2}a${round} ${round} 0 0 1 ${round} ${round}v${ch - round * 2}a${round} ${round} 0 0 1 ${-round} ${round}h${round * 2 - cw}a${round} ${round} 0 0 1 ${-round} ${-round}v${round * 2 - ch}a${round} ${round} 0 0 1 ${round} ${-round}z`;
           for (const [dx, dy] of seeds || []) {
             const at = { cx: x + edge + dx * cw, cy: y + edge + dy * ch }, r0 = Math.min(1.5, Math.min(cw, ch) * 0.16);
             if (tone) dots.prepend(s('circle', { ...at, r: r0 * 2, fill: '#fff' }));   // a clear ring, so a seed is not lost in the tone
@@ -141,6 +142,7 @@
         }
         if (ph >= 9.6 || r === b.from || (r === t.rows && (b.to - b.from) * ph >= 9)) svg.append(s('text', { x: left - 4, y: y + ph / 2 + 3.1, 'text-anchor': 'end', 'font-size': 9 }, String(r)));
       }
+      cells.append(s('path', { d: shape }));
       svg.append(cells, dots);
       places.push({ top: start - top, bottom: y - top });
       y += gap;

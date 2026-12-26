@@ -747,8 +747,8 @@ div.np-fc-show:not(.np-pop) :is(input[type="search"], .np-key) { background: #ff
 .np-sheet-label > b[data-long] { font-size: 13pt; }   /* a word too long for the column at 15 */
 [data-form="page"] .np-sheet-pair { column-gap: 12pt; padding-bottom: 6pt; }
 [data-form="page"] .np-sheet-label[data-empty] > span { white-space: nowrap; }
-.np-sheet-cols { display: grid; grid-template-columns: 30pt 30pt 31pt; margin-left: auto; text-align: right; }
-[data-form="page"] .np-sheet-label:not([data-empty]) { display: grid; grid-template-columns: minmax(0, 1fr) 30pt 30pt 31pt; }
+.np-sheet-cols { display: grid; grid-template-columns: 34pt 27pt 30pt; margin-left: auto; text-align: right; }
+[data-form="page"] .np-sheet-label:not([data-empty]) { display: grid; grid-template-columns: minmax(0, 1fr) 34pt 27pt 30pt; }
 [data-form="page"] .np-sheet-label:not([data-empty]) > :is(span, span + b) { text-align: right; }
 [data-form="page"] .np-sheet-label > b { font-size: 12.5pt; line-height: 14pt; letter-spacing: -0.03em; }
 [data-form="page"] .np-sheet-label > b[data-long] { font-size: 11pt; }
