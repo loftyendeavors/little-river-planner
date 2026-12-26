@@ -66,6 +66,7 @@
   root.LRFCrewSheet.init();
   root.LRFInvite.init();
   root.LRFClimateView.init();
+  root.LRFMapPage.init();
   // The build's label is written by tools/shared.cjs into js/built.js, with what each build did (the checks read it there too,
   // tests/env.sh). The foot of the Save menu says it, with the plan's own facts beside it.
   root.LRFChanges.init(`Preview ${(root.LRFBuilt && root.LRFBuilt.label) || '?'}`);
@@ -81,9 +82,10 @@
     return pages[0] === 'orders' && pages[1] && !root.LRFOrders.today() ? pages[1] : pages[0];
   }
   function drawWords() {
-    const view = App.state.view;
+    // a page of the new look has its word's pages as tabs in its own head: they leave the bar, and the word itself is the page he is on (DESIGN.md)
+    const own = root.LRFMapPage.showing(), view = own ? 'map' : App.state.view;
     for (const word of words) {
-      const pages = pagesOf(word), on = pages.includes(view), many = pages.length > 1, key = keyOf(word), waits = word.querySelector('[data-view-btn][data-pending]:not([hidden])');
+      const pages = pagesOf(word), on = pages.includes(view), many = pages.length > 1 && !(on && own), key = keyOf(word), waits = word.querySelector('[data-view-btn][data-pending]:not([hidden])');
       word.hidden = !pages.length;   // its pages are switched off: the word goes with them and the bar closes up
       word.toggleAttribute('data-open', on && many);
       key.toggleAttribute('data-here', on && !many);
@@ -102,9 +104,11 @@
   }
   const switched = new MutationObserver(drawWords);
   switched.observe(nav, { subtree: true, attributeFilter: ['hidden', 'data-pending'] });
+  /** Until the new Map is on main (#1391), "Map" opens it only where the address asks for it. */
+  const showPage = view => App.setView(view === 'map' ? root.LRFMapPage.viewName() : view);
   for (const word of words) {
-    keyOf(word).addEventListener('click', () => App.setView(opens(word)));
-    for (const tab of tabsOf(word)) tab.addEventListener('click', () => root.LRFSowView.openPage(tab.dataset.viewBtn));
+    keyOf(word).addEventListener('click', () => showPage(opens(word)));
+    for (const tab of tabsOf(word)) tab.addEventListener('click', () => (tab.dataset.viewBtn === 'map' ? showPage('map') : root.LRFSowView.openPage(tab.dataset.viewBtn)));
   }
   App.on('view', drawWords);
   drawWords();
@@ -353,5 +357,7 @@
     if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && numberBox(e.target)) e.preventDefault();
   }, true);
 
-  App.start().then(() => root.LRFPutAway.ready()).then(dropStartWatch, failStart);
+  App.start().then(() => root.LRFPutAway.ready()).then(() => {
+    if (App.state.view === 'map' && root.LRFMapPage.viewName() !== 'map') showPage('map');
+  }).then(dropStartWatch, failStart);
 })(window);

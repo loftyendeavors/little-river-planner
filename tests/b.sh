@@ -36,6 +36,7 @@ for n in "$@"; do
     echo "   ($n: left for main; WIDTH=${WIDTH:-1280})"; continue
   fi
   case $n in
+    newmap) python3 -I $T/newmap_check.py $APP $PLAN 2>&1 | tally new-map ;;   # #1389: the Map built again, at #new-map: the opening day, every garden, what a bed says on a day, the counts, names clear of each other, parts off, no bed yet
     dosatrons) python3 -I $T/dosatron_check.py $APP 2>&1 | tally dosatrons ;;   # #416: the Dosatrons' two screens
     equipment) python3 -I $T/equipment_check.py $APP 2>&1 | tally equipment ;;
     water-feed) python3 -I $T/water_feed_check.py $APP 2>&1 | tally water-feed ;;
