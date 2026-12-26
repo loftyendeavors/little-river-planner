@@ -327,8 +327,16 @@
     for (const b of all) b.tabIndex = b === to ? 0 : -1;
     to.focus();
   }
+  /**
+   * The page takes the keyboard back from what has gone (a drawer, a garden). Out of a box he typed in, it does so quietly: the browser would
+   * show that as the keyboard having come to the farm, with its outline and a bed's words.
+   */
+  function takeFocus() {
+    own.map.toggleAttribute('data-quiet', !!document.activeElement && document.activeElement.matches('input, textarea, select'));
+    own.map.focus({ preventScroll: true });
+  }
   /** The keys mean the beds only where the keyboard brought him: after a press with the mouse the arrows stay the days. */
-  const walks = el => !!el && el.matches(':focus-visible') && (el === own.map ? 'farm' : el.closest('.np-beds') ? 'garden' : '');
+  const walks = el => !!el && el.matches(':focus-visible') && !el.hasAttribute('data-quiet') && (el === own.map ? 'farm' : el.closest('.np-beds') ? 'garden' : '');
 
   const zoom = by => view.zoomBy(by, view.w / 2, (view.h - FOOT) / 2);
   const far = () => page.toggleAttribute('data-near', view.near());
@@ -353,7 +361,7 @@
       hand();
     } } });
     for (const el of [view.gds, view.labels]) el.setAttribute('data-waits', '');
-    acts = root.LRFMapActs.create({ own, view, studio, say: () => say, lay: () => lay, stands: () => showing() && !!say && !!lay && !!lay.gardens.length && standsOn === App.state.engine, day: goDay, unsay, words, mark: mark1, stand: id => {
+    acts = root.LRFMapActs.create({ own, view, studio, say: () => say, lay: () => lay, stands: () => showing() && !!say && !!lay && !!lay.gardens.length && standsOn === App.state.engine, day: goDay, unsay, words, takeFocus, mark: mark1, stand: id => {
       const b = id && lay.bed(id);
       if (b) stop = { id, garden: b.garden };
     } });
@@ -364,7 +372,10 @@
     own.map.addEventListener('focus', () => {
       if (walks(own.map) && say && !acts.garden.now) standAt(stop || stops()[0]);
     });
-    own.map.addEventListener('blur', unsay);
+    own.map.addEventListener('blur', () => {
+      own.map.removeAttribute('data-quiet');
+      unsay();
+    });
     pointer = new root.LRFMapPoint.Pointer(own.over, { place: id => view.place(id), garden: id => lay.bed(id).garden.id, bedsOf: id => lay.gardens.find(g => g.id === id).beds.map(b => b.id) });
     new ResizeObserver(() => {
       if (!showing()) return;

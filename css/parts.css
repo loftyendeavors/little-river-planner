@@ -280,7 +280,7 @@
 .np-farm-map > .np-pointer .np-shade { background: var(--np-sage); }
 .np-heard { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .np-farm-map:focus { outline: none; }
-.np-farm-map:focus-visible { outline: 3px solid color-mix(in srgb, var(--np-g4) 53%, transparent); outline-offset: -3px; }
+.np-farm-map:focus-visible:not([data-quiet]) { outline: 3px solid color-mix(in srgb, var(--np-g4) 53%, transparent); outline-offset: -3px; }
 /* a garden opened (js/mapgarden.js): its place among the gardens in the head, the garden itself over the farm, its pieces on the way */
 .np-turns { display: flex; gap: var(--np-space-8); }
 .np-where { display: flex; align-items: baseline; gap: var(--np-space-8); min-width: 0; margin-left: var(--np-space-8); white-space: nowrap; overflow: hidden; }

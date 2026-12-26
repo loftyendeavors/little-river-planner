@@ -7,7 +7,7 @@
  * "All details" is today's crop card (js/cropcard.js), drawn by js/card.js into the same drawer. An open bed opens it too, until Plant a crop
  * answers (#1391), and so does what has no card of its own: a bed at rest, an opening, a planting that waits for a bed.
  *
- *   const acts = LRFMapActs.create(page)       page: { own, view, studio, say(), lay(), day(d), hand(), unsay(), hovered() }
+ *   const acts = LRFMapActs.create(page)       page: { own, view, studio, say(), lay(), day(d), hand(), unsay(), takeFocus() }
  *   acts.farm()                                another plan stands: what is open stays open
  *   acts.press(p), acts.over(garden), acts.down(garden)     a press on the farm at p; the hand over a garden, and down on it
  *   acts.week(), acts.open(), acts.find(), acts.whole(), acts.next(1), acts.esc()     what the keys do; esc: false when nothing was left to close
@@ -154,7 +154,7 @@
       sought = { crop, variety };
       setMode('crop');
       home();
-      own.map.focus({ preventScroll: true });
+      page.takeFocus();
     }
 
     // ── a press ──
@@ -293,7 +293,8 @@
         page.mark(null);
         if (inside) {
           const button = now && [...now.beds.children].find(b => b.dataset.bed === bed);
-          (button || own.map).focus({ preventScroll: true });
+          if (button) button.focus({ preventScroll: true });
+          else page.takeFocus();
         }
       }
       if (!told && App.state.sel) App.select(null);
@@ -316,7 +317,7 @@
       garden.close();
       if (!inside) return;
       page.stand(button);
-      own.map.focus({ preventScroll: true });
+      page.takeFocus();
     }
 
     return {
