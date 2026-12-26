@@ -953,7 +953,10 @@
     const flow = p.workflow && typeof p.workflow === 'object' ? p.workflow : {}, history = listOf(flow, 'history'), uses = listOf(flow, 'seedUse');
     const unit = s.stockUnit, raw = input ? input.quantity : undefined;
     let quantity;
-    if (raw === undefined || raw === null) quantity = amountOf(s.estimate, unit, 'Seed used');
+    if (raw === undefined || raw === null) {
+      const then = s.kind === 'sow' && engine.engineForSowingOn ? engine.engineForSowingOn(p, date) : null;
+      quantity = amountOf(((then && sowing(then, p)) || s).estimate, unit, 'Seed used');
+    }
     else {
       const read = typedAmount(s, raw);
       if (!read.ok) throw new Error(read.why);

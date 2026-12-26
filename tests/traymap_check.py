@@ -719,7 +719,8 @@ with sync_playwright() as p:
     mar30_tasks = page.evaluate("""() => {
       const list = LRFSowView.figures().list.filter(l => l.date === '2027-03-29');
       const by = id => list.find(l => l.members.some(m => m.p.id === id));
-      const wt = by('p0148'), zg = by('p0190');
+      const sown = by('p0148'), zg = by('p0190');
+      const wt = list.find(l => l.state !== 'done' && l.members[0].p.varietyId === sown.members[0].p.varietyId);   // the bed of the same line left open: a sowing of its own the next morning (#1358)
       const rowText = l => {
         const el = l ? document.querySelector(`#swWrap .tk-row[data-line="${l.key}"]`) : null;
         return el ? el.textContent : '';
@@ -758,19 +759,20 @@ with sync_playwright() as p:
       const list = LRFSowView.figures().list.filter(l => l.date === '2027-03-29');
       return LRFTrayMap.dayTrays(list).trays.filter(t => t.wool).map(t => [t.at, t.of]);
     }""")
-    check("#678/#679 (browser): recording p0148 on Mar 29 and viewing on Mar 30 numbers fresh sheets 4-6 after kept sheet 3 with one share banner and no duplicate sheet 3",
+    check("#678/#679 (browser): recording p0148 on Mar 29 and viewing on Mar 30 numbers fresh sheets 4-6 after kept sheet 3, puts the bed left open on fresh sheet 6 beside Zephyr Glow, with one share banner and no duplicate sheet 3",
           mar30_tasks["wtGroup"] is not None
-          and mar30_tasks["zgGroup"] == mar30_tasks["wtGroup"] + "|open"
+          and mar30_tasks["zgGroup"] == mar30_tasks["wtGroup"]
+          and mar30_tasks["wtGroup"].endswith("|open")
           and mar30_tasks["zgOff"] == 3
-          and "sheet 3, rows 1–14" in mar30_tasks["wtText"]
-          and "1 × 98-cell" in mar30_tasks["wtText"]
-          and "sheet 6, rows 1–7" in mar30_tasks["zgText"]
+          and "sheet 6, rows 1–7" in mar30_tasks["wtText"]
+          and "sheet 6, rows 8–14" in mar30_tasks["zgText"]
           and "sheet 3" not in mar30_tasks["zgText"]
           and len([s for s in mar30_tasks["shares"] if "share 3 sheets" in s]) == 1
           and [t["at"] for t in mar30_tasks["trays"]] == [3, 4, 5, 6]
           and all(t["of"] == 6 for t in mar30_tasks["trays"])
+          and [mar30_tasks["trays"][0]["parts"], mar30_tasks["trays"][3]["parts"]] == [["Willow Tide"], ["Willow Tide", "Zephyr Glow"]]
           and "sheet 6 of 6" in mar30_tray_zg
-          and "sheet 3 of 6" in mar30_tray_wt
+          and "sheet 6 of 6" in mar30_tray_wt
           and mar30_undo == [[1, 4], [2, 4], [3, 4], [4, 4]],
           {"tasks": mar30_tasks, "trayZg": mar30_tray_zg, "trayWt": mar30_tray_wt, "undo": mar30_undo})
     page.context.close()
