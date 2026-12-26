@@ -191,8 +191,8 @@ A list, a tag, a switch, a box to type in, a ring and the other charts are drawn
   panel, with one stated exception: **the answer block** of a variety's card on Seeds, the card's one tinted block (amber when
   short, green when covered, corner 12), which says what to buy or that it is covered, with its one button (the grower's, Nov 29).
 - **Depth**: what the planner draws on the ground is a white plate with a soft fall and a hairline ring, never a border. The
-  Timeline and Edit layout run to the window's edges, with the header, the library, the tools and the season as plates over them,
-  12 in from the window (`--gap-plate`); the farm's photo runs under them in Edit layout, never over them, and the page never
+  ground of Edit layout runs to the window's edges, with the header, the library, the tools and the season as plates over it,
+  12 in from the window (`--gap-plate`); the farm's photo runs under them, never over them, and the page never
   scrolls sideways. Water is cards on the ground; Forecast, Nursery, Seeds and Successions are one white
   sheet; Crop data is two, side by side. A floating thing has the strong shadow.
 - **Motion**: 120 ms for a press or a tick; 240 ms for something that arrives or moves; one easing; none when the computer
@@ -350,8 +350,8 @@ Tasks. A new notice is never the way to say that something needs the grower: it 
 
 ## Leave alone
 
-The Timeline's bars. The drag and the tooltip that names the dates before a drop. The bench chart and the supplies table. The
-seed gallery. The density of the Timeline and of the Forecast table. The one typeface of the screen and the three of the printed
+The drag and the tooltip that names the dates before a drop. The bench chart and the supplies table. The
+seed gallery. The density of the Forecast table. The one typeface of the screen and the three of the printed
 sheets (the scale, above). The farm photograph in colour. No glass, no blur.
 
 ## How the scale is held
@@ -372,7 +372,7 @@ check on the day it no longer matches anything:
 - **Type sized to the thing it is drawn on**: a label on the ground in Edit layout grows with it; a letter that stands for a photograph
   grows with its tile.
 - **Sizes in points**: the printed sheets. Paper is not a screen.
-- **Space inside the parts listed under "Leave alone"**: the Timeline, the Forecast table, the bench chart and the supplies
+- **Space inside the parts listed under "Leave alone"**: the Forecast table, the bench chart and the supplies
   table, the seed gallery, the printed week. And any padding or gap of 2 px or less (a hair), or over 32 (a placement: a line
   set in under a photograph, a column kept for a label). A placement that follows a padding has to be kept in step by hand.
 - **Four animations that are not an arrival or a press**: a message that waits before it fades, a flash that draws the eye,

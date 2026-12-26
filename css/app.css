@@ -103,7 +103,7 @@ body[data-lib-shut]:not([data-layout]):not(.phone):not(.armed) .lib-open { displ
 /* on the Timeline the library is opened by a key in the page's head: put away, it leaves nothing at the left */
 body[data-view="timeline"][data-lib-shut]:not([data-layout]):not(.phone):not(.armed) { --lib-w: 0px; }
 body[data-view="timeline"][data-lib-shut]:not([data-layout]):not(.phone):not(.armed) .library { display: none; }
-body[data-view="timeline"][data-lib-shut]:not([data-layout]):not(.phone):not(.armed) .stage { grid-column: 2; }
+@media (min-width: 701px) { body[data-view="timeline"][data-lib-shut]:not([data-layout]):not(.phone):not(.armed) .stage { grid-column: 2; } }
 @media (max-width: 700px) {
   body[data-view="timeline"][data-lib-shut]:not(.armed) .work { grid-template-rows: minmax(0, 1fr); }
   body[data-view="timeline"][data-lib-shut]:not(.armed) .stage { grid-column: 1; }

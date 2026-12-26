@@ -160,6 +160,7 @@
       if (again) again.focus({ preventScroll: true });
     }
     T.beside(!WIDE.matches ? '' : x ? 'short' : root.LRFCard.docked() ? 'full' : '');
+    if (x && !WIDE.matches) T.showPick();   // on a phone the card takes its height from the chart: the row it is about stays in sight
   }
   function init() {
     for (const kind of ['sel', 'view', 'photos']) App.on(kind, draw);

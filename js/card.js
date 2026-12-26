@@ -528,6 +528,11 @@
         else draw();
       } });
   }
+  /** Pick a planting with everything about it shown: on the Timeline the shorter card would otherwise stand in this one's place. */
+  function pickWhole(p) {
+    App.select({ type: 'planting', id: p.id });
+    if (App.state.view === 'timeline') root.LRFTimelineCard.more();
+  }
   /** "Change the date…": the calendar; where the day is a record, why, and the steps with the way to take it back in hand. */
   function changeDate(p, r) {
     const why = r && !r.rack && root.LRFCardKit.closed(p, r).plant;
