@@ -675,6 +675,7 @@ button.np-kind { display: flex; align-items: center; gap: var(--np-space-12); wi
   .np-do:not([data-on]):has(> button.np-do-open):hover, .np-do-fold:hover, .np-soon button:hover { background: var(--np-field); }
   .np-week button:not([aria-pressed="true"]):hover { background: color-mix(in srgb, var(--np-field) 94%, var(--np-ink)); }
 }
+@media (min-width: 1400px) and (max-width: 1599px) { .np-soon .np-stack { display: none; } .np-soon button { grid-template-columns: 112px minmax(0, 1fr) 20px; } }   /* the column is too narrow for the photos and the words */
 /* below 1400 the third column goes under the other two, whole */
 @media (max-width: 1399px) {
   .np-today:not([data-phone], [data-week]) { height: auto; min-height: 100%; }
@@ -700,7 +701,7 @@ button.np-kind { display: flex; align-items: center; gap: var(--np-space-12); wi
 [data-phone] .np-sums button { flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; height: 64px; padding: 0 var(--np-space-12); }
 [data-phone] .np-sums b { font: 600 var(--np-type-20)/24px var(--np-face); }
 [data-phone] .np-sums button > span { flex: none; max-width: 100%; font: 400 var(--np-type-13)/16px var(--np-face); }
-[data-phone] .np-sums button small { display: none; }
+[data-phone] .np-sums button > span:not(.np-stack) > small { display: none; }
 [data-phone] .np-do-list { margin: 0; padding: var(--np-space-4) var(--np-space-8); border-radius: var(--np-corner-18); background: #fff; overflow: visible; }
 [data-phone] .np-do { flex: none; min-height: 60px; max-height: none; }
 [data-phone] .np-ring { order: 1; width: var(--np-key); margin: 0 calc(-1 * var(--np-space-8)) 0 0; }

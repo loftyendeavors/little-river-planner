@@ -78,7 +78,7 @@
     const all = [...late, ...kinds], left = m.own.length + m.season.filter(t => !t.done).length;
     if (all.length > 3) {
       const rest = all.splice(2), rows = rest.flatMap(x => x.rows);
-      all.push({ id: 'rest', n: rows.length, words: 'more jobs', note: phone() && rest.length > 1 ? '' : cap(rest.map(x => x.verb).join(', ')), rows });
+      all.push({ id: 'rest', n: rows.length, words: 'more jobs', note: cap(rest.map(x => x.verb).join(', ')), rows });
     }
     if (m.done.length && all.length < 3) all.push({ id: 'done', n: m.done.length, words: m.done.length === 1 ? 'job done' : 'jobs done', note: left ? `${num(left)} left` : '', rows: m.done, look: 'done' });
     if (left || m.late.length || !(m.live || m.later)) return all;
@@ -92,8 +92,8 @@
 
   // ── the head and the week ──
   function titleOf(m) {
-    const at = d(m.day || m.week), long = phone() && weekday(m.day || m.week).length + MONTH[at.getMonth()].length > 11, year = at.getFullYear() === d(m.now).getFullYear() ? '' : `, ${at.getFullYear()}`;
-    if (m.day) return `${long ? UI.DAYS[at.getDay()] : weekday(m.day)}, ${MONTH[at.getMonth()]} ${at.getDate()}${year}`;
+    const at = d(m.day || m.week), year = at.getFullYear() === d(m.now).getFullYear() ? '' : `, ${at.getFullYear()}`;
+    if (m.day) return `${phone() ? UI.DAYS[at.getDay()] : weekday(m.day)}, ${(phone() ? UI.MONTHS : MONTH)[at.getMonth()]} ${at.getDate()}${year}`;
     const end = d(plus(m.week, 6));
     return `${(phone() ? UI.MONTHS : MONTH)[at.getMonth()]} ${at.getDate()} to ${end.getMonth() === at.getMonth() ? '' : `${(phone() ? UI.MONTHS : MONTH)[end.getMonth()]} `}${end.getDate()}${year}`;
   }
