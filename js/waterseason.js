@@ -1434,9 +1434,14 @@
       })
       .map(function (pair) {
         const meters = Array.from(pair[1].values());
-        const beds = new Set(meters.map(function (m) { return m.bedId; }));
+        const beds = new Set(meters.map(function (m) {
+          return m.bedId;
+        }));
         const levels = Array.from(beds, function (id) {
-          return F.bedMeter(meters.filter(function (m) { return m.bedId === id; })).pct;
+          const ofBed = meters.filter(function (m) {
+            return m.bedId === id;
+          });
+          return F.bedMeter(ofBed).pct;
         });
         return { date: pair[0], level: Number(Math.min.apply(null, levels).toFixed(1)), source: 'meter' };
       });
