@@ -234,19 +234,19 @@ def run(browser, open_pages, close_page):
     check("5. a 30-letter name at 1600 is shown as far as its own cap, and cut only where that does not fit", "name" not in shown["gone"] and shown["shown"] >= min(shown["whole"], 240) - 1, shown)
     js("S.plan.settings.farm = arg; A.emit('plan'); return 1;", names["short"])
 
-    # ══ 6. the six words ══
+    # ══ 6. the Map and the six words ══
     page.set_viewport_size({"width": 1707, "height": 842}); page.wait_for_timeout(250)
     says = {}
-    for word in ("today", "plan", "nursery", "houses", "harvest", "crops"):
+    for word in ("map", "today", "plan", "nursery", "houses", "harvest", "crops"):
         page.click(f'[data-word-btn="{word}"]'); page.wait_for_timeout(200)
         b = bar(page); says[word] = [js("return S.view;"), b["beside"], js("return [...document.querySelectorAll('.np-words [data-here]')].filter(vis).length;")]
-    check("6. each of the six words opens its page and shows its pages beside it, one page marked; a word with one page shows none",
-          bar(page)["words"] == ["Today", "Plan", "Nursery", "Houses & Fields", "Harvest", "Crops"]
-          and says == {"today": ["sow", [], 1], "plan": ["map", ["Map", "Timeline", "Successions"], 1], "nursery": ["trays", [], 1], "houses": ["climate", ["Climate", "Water"], 1], "harvest": ["harvest", [], 1], "crops": ["assume", ["Figures", "Seed"], 1]}, says)
+    check("6. the Map and each of the six words opens its page and shows its pages after the last word, one word marked; a word with one page shows none",
+          bar(page)["words"] == ["Map", "Today", "Plan", "Nursery", "Houses & Fields", "Harvest", "Crops"]
+          and says == {"map": ["map", [], 1], "today": ["sow", [], 1], "plan": ["timeline", ["Timeline", "Successions"], 1], "nursery": ["trays", [], 1], "houses": ["climate", ["Climate", "Water"], 1], "harvest": ["harvest", [], 1], "crops": ["assume", ["Figures", "Seed"], 1]}, says)
     js("for (const v of ['water', 'climate']) document.querySelector(`[data-view-btn=\"${v}\"]`).hidden = true; return 1;"); page.wait_for_timeout(100)
     shut = bar(page)
-    gap = js("const k = [...document.querySelectorAll('.np-word')].filter(vis).map(w => w.getBoundingClientRect()); return k.slice(1).map((r, i) => Math.round(r.left - k[i].right));")
-    check("6. with water, climate and orders off, Houses & Fields goes and the bar closes up", shut["words"] == ["Today", "Plan", "Nursery", "Harvest", "Crops"] and set(gap) == {4}, [shut, gap])
+    gap = js("const k = [...document.querySelectorAll('[data-word-btn]')].filter(vis).map(w => w.getBoundingClientRect()); return k.slice(1).map((r, i) => Math.round(r.left - k[i].right));")
+    check("6. with water, climate and orders off, Houses & Fields goes and the bar closes up", shut["words"] == ["Map", "Today", "Plan", "Nursery", "Harvest", "Crops"] and gap == [12, 0, 0, 0, 0], [shut, gap])
     close_page(page)
 
     # ══ 7. a control's title, said by the planner's own hint ══

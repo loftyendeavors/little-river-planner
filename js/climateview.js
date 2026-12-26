@@ -254,11 +254,11 @@
       saved,
       write,
       stamp,
-      mail: () => (live.status || {}).mail,
-      async setMail(level) {
+      mail: key => (live.status || {})[key],
+      async setMail(key, to) {
         const from = live;
-        const now = await Service.ask('/houses/approve', { body: { id: 'mail', confirm: level }, what: WHAT });
-        if (from.status) from.status.mail = now.mail;
+        const now = await Service.ask('/houses/approve', { body: { id: key, confirm: to }, what: WHAT });
+        if (from.status) from.status[key] = now[key];
       },
       names: () => Object.fromEntries(sortedHouses().map(h => [h.id, viewName(h)])),
       onShow() {
@@ -1496,8 +1496,15 @@
     busy = false;
     live.at = 0;
   }
+  /** The daily email opens the planner at #climate: taken out of the address at once, and followed when the plan is open. */
+  let linked = root.location.hash === '#climate';
+  if (linked) root.history.replaceState(null, '', root.location.pathname + root.location.search);
   /** Where the page stands after the view, the plan, the sign-in or the window has changed. */
   function follow() {
+    if (linked && App.state.ready) {
+      linked = false;
+      if (on()) return phone() ? root.LRFSowView.openPage('climate') : App.setView('climate');
+    }
     const yes = on(), tab = document.querySelector('[data-view-btn="climate"]');
     if (tab) tab.hidden = !yes;
     if (!yes && App.state.view === 'climate') {
