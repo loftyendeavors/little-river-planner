@@ -324,5 +324,5 @@
     }
   }
 
-  root.LRFSeason = { openCalendar, init, openDates, openCalendar, closeDates: () => { if (win) win.close(); } };
+  root.LRFSeason = { init, openDates, openCalendar, closeDates: () => { if (win) win.close(); } };
 })(window);
