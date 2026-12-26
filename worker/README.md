@@ -18,7 +18,7 @@ Optional, once for a farm. A free Cloudflare account is enough for syncing the p
 
 Neither the Worker's address nor the passphrase belongs in this repository, and neither is written in a plan file. The service answers only the planner's own address.
 
-Scout's AI and voice also need a Workers AI binding named `RIVER_AI`. Plan sync works without it.
+Scout's AI and voice also need a Workers AI binding named `RIVER_AI`, and Scout's first choice of AI and its own voice also need an AI Gateway named `scout`. Plan sync works without either.
 
 **This farm's own service** is put up from `main` through Cloudflare's connection to this repository, with the settings in `lrf-plan-sync.wrangler.jsonc`.
 

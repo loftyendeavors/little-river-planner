@@ -36,7 +36,7 @@ Drawings and the owner's words: `docs/design/parts` and `docs/design/round-4/FAM
 | Corners | 8, 12, 18, and round. 8 for a photo or a side of a switch, 12 for a key, 18 for a card and the bar |
 | Gaps | 4, 8, 12, 16, 24, 32. Cards stand 12 apart; inside a card the margin is 24, on a phone 16 |
 | Keys | 48 high, 40 in the bar and on the Map, 56 for the main key on a phone |
-| Movement | 120 ms for a press, 240 ms for what arrives, one easing, none when the computer asks for less. It answers a press or says that a figure changed, never for show |
+| Movement | 120 ms for a press, 240 ms for what arrives, one easing, none when the computer asks for less. The green of the bar alone takes longer, 300 to 400 ms, for the way it travels. It answers a press or says that a figure changed, never for show |
 
 **One color, one meaning**
 
@@ -52,12 +52,15 @@ Drawings and the owner's words: `docs/design/parts` and `docs/design/round-4/FAM
 
 A tick means done and nothing else. Past is quiet, today is strong, what is to come is paler still.
 
-**The bar.** One line, 56 high, the same over every page. Six words: Today, Plan, Nursery, Houses & Fields, Harvest, Crops. The word you are on opens into a pale
-tray with its pages beside it, and the page on screen is green; a word with one page is green itself. A part of the farm that is switched off takes its page, or its
+**The bar.** One line, 56 high, the same over every page. First the Map, with its sign and in green letters: the place to come back to from every job. Then six words:
+Today, Plan, Nursery, Houses & Fields, Harvest, Crops. The word you are on is solid green. The pages of a word that has more than one stand after the last word, always in
+the same place, as plain words with a line under the one on screen. **Nothing in the bar moves aside for anything else:** each word keeps the room its bold letters need, and
+the pages' place is as wide as the widest of them. When you press another word the green slides there, the edge in front first, and slows down without a bounce; the line slides
+between two pages of a word; the page below fades in (`js/barglide.js`). A part of the farm that is switched off takes its page, or its
 word, with it and leaves no gap. A page built again brings its own head, with its word's pages as tabs, and they leave the bar then.
-At the right stand Find, Loose ends while something needs you, Undo, Redo while there is something to redo, and Scout. The farm's name opens the Save menu.
+At the right stand Find as its sign alone, Loose ends while something needs you, Undo and Redo while there is something to undo or redo, and Scout. The farm's name opens the Save menu.
 **While all is well the bar says nothing about saving;** any trouble stands there in words and is pressed there. A count that waits on a page (orders to review) shows on its
-word until the page is beside it. Below 1400 a whole thing leaves: the year, the words beside Find and Undo, then the rest in the order `fitHeader` gives (`js/main.js`).
+word until the page is beside it. Below 1400 a whole thing leaves: the year, the words Undo and Redo, then the rest in the order `fitHeader` gives (`js/main.js`).
 Nothing wraps, and no letter shrinks.
 
 **The page.** Title at 30, its pages as tabs beside it, its keys at the right edge. Under Houses & Fields the row of houses stands over it. Then cards on a grid of

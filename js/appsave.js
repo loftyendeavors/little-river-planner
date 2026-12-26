@@ -32,6 +32,7 @@
       loadExtras,
       Thumbs,
       refreshRemote,
+      keptPhotosRead,
       rebuildThumbs,
       photoGaps,
       importPhotos,
@@ -169,6 +170,7 @@
     }
     const importBackup = async (file, extra) => !!(await loadBackup(file, extra));
     async function applyBackup(file, extra) {
+      await keptPhotosRead();   // the photos kept here are carried over to the plan coming in, so they are read first
       while (joinBusy) await joinBusy;   // another device's changes are being taken in: a whole plan is loaded after that, never across it
       if (elsewhere()) return refuse(elsewhere());   // a whole plan is never loaded in a window that only shows the plan: nothing is kept, replaced or saved
       let parsed;
