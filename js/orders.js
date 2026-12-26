@@ -636,7 +636,7 @@
         }).join('') || `<p class="fo-none">No orders match. ${button('find','Clear search')}</p>`}
         ${past.length?button('earlier','Show '+past.length+' earlier','class="fo-more"'):''}</section>`;
     }
-    // Every line starts as the kitchen asked. He changes an amount, or takes a crop off; the rest is approved as it stands.
+    // Every line starts as the kitchen asked. The grower changes an amount, or takes a crop off; the rest is approved as it stands.
     function review(o) {
       const rows = decisionsFor(o), wants = rows.map(offered);
       const have = onHand(data,o,wants);
@@ -994,11 +994,11 @@
     const forms = k => { const c = billing(k.id); return {emails:!c.emails.length || check.line===k.id+' emails',place:!c.place || check.line===k.id+' place'}; };
     const editing = k => check.line.startsWith(k.id+' ');
     const waits = k => { const f = formOf(k), open = forms(k); return !!(open.emails && wrong.emails(f) || open.place && wrong.place(f)); };
-    // An empty line he has filled in and could keep before he checks the kitchen.
+    // An empty line that is filled in and could be kept before the kitchen is checked.
     const filledIn = k => { const f = formOf(k), open = forms(k), t = check.typed[k.id] || {}; return {emails:open.emails && !!t.emails && !wrong.emails(f),
       place:open.place && ['street','town','zip'].some(n=>t[n]) && !wrong.place(f)}; };
     const canKeep = k => { const x = filledIn(k); return x.emails || x.place; };
-    // Open: each kitchen still to check on a wide screen, the first of them on a phone, and the one he pressed.
+    // Open: each kitchen still to check on a wide screen, the first of them on a phone, and the one pressed.
     function openCards(all) {
       const todo = all.filter(k=>!billing(k.id).checked || billing(k.id).books?.state==='ask');
       return new Set((wide() ? [...todo.map(k=>k.id),check.open] : [check.open || todo[0]?.id]).filter(Boolean));
@@ -1037,8 +1037,8 @@
       return `<section class="bc" aria-label="Where invoices go">${done<all.length?`<div class="bc-h"><h2>Do invoices go here?</h2><small>${done} of ${all.length} checked</small></div>`:''}
         ${all.map(k=>open.has(k.id)?checkCard(k):checkRow(k)).join('')}</section>`;
     }
-    // Yes saves both lines and puts the day on them. Save changes one line, which takes the day off until he says Yes again.
-    // Later keeps the empty lines he has filled in, and leaves the kitchen unchecked.
+    // Yes saves both lines and puts the day on them. Save changes one line, which takes the day off until the next Yes.
+    // Later keeps the empty lines that are filled in, and leaves the kitchen unchecked.
     async function saveCheck(id,yes,later) {
       const k = kitchens().find(x=>x.id===id);
       if (busy || !k) return;
@@ -1084,7 +1084,7 @@
         check.people = null;
       } catch (e) {
         check.error = {id,text:e.message || 'That was not saved. Try again.'};
-        // Someone else may have changed it: show what is kept now, beside what he typed.
+        // Someone else may have changed it: show what is kept now, beside what was typed.
         data = await call({action:'list'}).catch(()=>data);
       } finally {
         busy = false;

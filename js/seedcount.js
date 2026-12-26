@@ -1,5 +1,5 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* Count seed (#1261): a list of every packet, each with pictures of how full it is. He presses the one that looks like his, the row folds
+/* Count seed (#1261): a list of every packet, each with pictures of how full it is. The grower presses the one that looks like the packet, the row folds
  * and says if there is enough for the season. On a phone it is a page of cards with a number pad; from WIDE on it is a table to type in.
  * What a row holds, what a picture is worth and what is saved are js/seedlib.js's ("counting the seed"); this page only shows and asks.
  * The drawings: docs/design/library/rating-board-3/count/.
@@ -612,7 +612,7 @@
     const at = document.activeElement, cellAt = typing && el.contains(at) ? [at.dataset.cell, at.selectionStart] : null, inRow = el.contains(at) && at.dataset.cell && at.closest('[data-row]'), text = inRow && at.value, isList = ui.page === 'list' || ui.page === 'find';
     const made = { list: listPage, find: findPage, add: addPage, pad: padPage, end: endPage }[ui.page]().filter(Boolean);
     if (!isList || !same) clear(el).append(...made);
-    // the list and the box he types in stay as they are; the parts round them that say how far he is are put in new
+    // the list and the box being typed in stay as they are; the parts round them that say how far the count is are put in new
     else for (const part of made.flatMap(n => [...(n.dataset.part ? [n] : []), ...n.querySelectorAll('[data-part]')])) {
       const old = el.querySelector(`[data-part="${part.dataset.part}"]`), held = [...old.querySelectorAll('button')].indexOf(document.activeElement);
       old.replaceWith(part);

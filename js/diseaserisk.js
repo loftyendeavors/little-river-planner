@@ -1,5 +1,5 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* House disease risk rules (#1206 PR 1, rules.md, climate-charts round 7).
+/* House disease risk rules (#1206).
  * Pure rules only: no screen, no saved plan fields, no network, nothing sent to a controller, no product
  * named. Uses js/farmcore.js (standing crops), js/diseaseweather.js (wet leaves & reading helpers), and
  * js/climate.js (dew point, zero duplicated Tetens/Magnus formulas). Every figure carries its source and

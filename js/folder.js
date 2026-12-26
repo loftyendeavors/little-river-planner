@@ -2,7 +2,7 @@
 /* Little River Farm Planner — the plan folder: the plan kept as a file on the computer, written as it changes.
  *
  * A browser keeps a site's data only until that data is cleared. A folder on the computer is the grower's own:
- * it is in his backups, it can sit in a synced drive, it can be copied to another machine. Where the browser
+ * it is in the computer's backups, it can sit in a synced drive, it can be copied to another machine. Where the browser
  * lets a page write to a folder it has been given (Chrome and Edge on a computer), the planner keeps this there:
  *
  *   little-river-plan.json          the whole plan, rewritten a moment after every change
