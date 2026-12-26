@@ -165,7 +165,7 @@ try:
         water_off = None
         if unset_p:
             title = lambda: cell.get_attribute('title') if cell.count() == 1 else ''
-            js(f"LRFApp.setFeature('water', false); LRFApp.select({{ type: 'planting', id: {json.dumps(unset_p)} }})")
+            js(f"LRFApp.setFeature('water', false); LRFApp.select({{ type: 'planting', id: {json.dumps(unset_p)} }}); LRFTimelineCard.more()")
             page.wait_for_timeout(150)
             off_note = title()
             js("LRFApp.undo()")

@@ -1,7 +1,7 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — the card, part 1 (DESIGN.md, rules 2 and 3), tried beside the side panel.
  *
- * The default on the Map and the Timeline. One tick, "Floating card", in the Timeline's "?", turns it off there for the side panel; kept by this browser only (never in the plan).
+ * The default on the Map and the Timeline. "Floating card", in the Timeline's menu, turns it off for the side panel; kept by this browser only (never in the plan).
  * The Map has no side panel: there it is always the card, in the Map's own drawer. On the Timeline, a bed or a planting picked
  * opens one floating card in place of the side panel: the head (what it is, "⋯", ×), one picture, one line of what it comes to,
  * the boxes changed most, a tick, then rows that open in place and show their figures while closed. With nothing picked there is
@@ -1455,11 +1455,7 @@
     hintTimer = setTimeout(() => showHint(bar), 350);
   }
 
-  // ── the tick, under the Timeline's "?" ──
-  function tick() {
-    const box = h('input', { type: 'checkbox', checked: ticked, dataset: { hook: 'card-try' }, onchange: e => turn(e.target.checked) });
-    return h('label.card-try', box, h('span', 'A bed or a planting opens in a card beside the Timeline. Untick for the side panel instead; kept in this browser only.'));
-  }
+  // ── the card, or the side panel in its place: Floating card, in the Timeline's menu ──
   function turn(yes) {
     ticked = !!yes;
     try { root.localStorage.setItem(KEY, ticked ? '1' : '0'); } catch (_) { /* kept for this page only */ }
@@ -1516,7 +1512,7 @@
     draw();
   }
 
-  root.LRFCard = { init, tick, on, docked: () => !!card && docked(), turn, standing, bedSeasonOn, renderBedSeason: bedSeason, backToBed, openBedFromMap, keepBedFocus, openRow, removeOpenRow, menu: (spec, anchor) => openMenu(spec, anchor),
+  root.LRFCard = { init, on, docked: () => !!card && docked(), turn, standing, bedSeasonOn, renderBedSeason: bedSeason, backToBed, openBedFromMap, keepBedFocus, openRow, removeOpenRow, menu: (spec, anchor) => openMenu(spec, anchor),
     walk, walking: () => walking, redraw: draw, ringed, layout: layoutChanged, pickDay, openCalendar };
   init();
 })(window);

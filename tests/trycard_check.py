@@ -12,7 +12,7 @@ import functools, http.server, json, os, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pages import full_planner
+from pages import full_planner, on_timeline
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 backup = sys.argv[3] if len(sys.argv) > 3 else None
 WIDTH = int(os.environ.get("WIDTH", "1707")); STOP = os.environ.get("STOP_AT_FAIL") == "1"
@@ -110,13 +110,13 @@ def run(pw):
     check("the plan has a field bed with three plantings or more and an opening, and in it a planting whose variety can be changed, for the check to work on", bool(pick), pick)
     if not pick: finish()
     BED, PID = pick["bed"], pick["p"]
-    HELP = "[aria-label='How the Timeline works']"
+    TRY = "[data-hook='card-try']"   # a choice of the Timeline's menu
 
     # ══ on by default: nothing kept, the card ══
     def opened():
         return js(f"""A.setView('timeline'); A.select({{ type: 'bed', id: '{BED}' }}); await new Promise(r => setTimeout(r, 400));
           const bed = {{ card: !!card(), panel: panel(), dims: !!$('bedDims'), attr: document.body.dataset.card || null }};
-          A.select({{ type: 'planting', id: '{PID}' }}); await new Promise(r => setTimeout(r, 400));
+          A.select({{ type: 'planting', id: '{PID}' }}); LRFTimelineCard.more(); await new Promise(r => setTimeout(r, 400));
           const pl = {{ card: !!card(), panel: panel(), date: !!$('fDate') }};
           let kept = 'x'; try {{ kept = localStorage.getItem('lrf.tryCard'); }} catch (_) {{}}
           A.select(null); return {{ bed, pl, kept, on: LRFCard.on() }};""".replace("await new Promise(r => setTimeout(r, 400));", ""))
@@ -124,19 +124,18 @@ def run(pw):
     check("on, as the page opens with nothing kept: a bed and a planting open in the card, with no side panel, and nothing is written to the browser",
           first and first["bed"]["card"] and not first["bed"]["panel"] and first["bed"]["attr"] == "on" and first["pl"]["card"] and not first["pl"]["panel"] and first["kept"] is None and first["on"], first)
 
-    # ══ the tick, in the Timeline's "?": unticked keeps 0 and gives the side panel back, past a reopening ══
-    press(page, HELP, 400)
-    tick = js("const t = hook('card-try'); return { there: drawn(t), checked: t ? t.checked : null, said: t ? t.closest('dd').previousElementSibling.textContent : '' };")
-    check("the Timeline's “?” holds a tick, “Floating card”, ticked", tick["there"] and tick["checked"] is True and tick["said"] == "Floating card", tick)
-    press(page, "[data-hook='card-try']", 400)
+    # ══ Floating card, in the Timeline's menu: turned off it keeps 0 and gives the side panel back, past a reopening ══
+    page.click("[data-hook='tl-menu-key']"); wait(200)
+    tick = js("const t = hook('card-try'); return { there: drawn(t), on: t && t.getAttribute('aria-pressed') };")
+    check("the Timeline's menu holds Floating card, on", tick["there"] and tick["on"] == "true", tick)
+    press(page, TRY, 400)
     page.keyboard.press("Escape"); wait(200)
     open_page(); wait(300)
     off = opened()
     check("unticked and opened again: the browser keeps 0, and a bed and a planting open in the side panel as before, with nothing of the card",
           off and not off["bed"]["card"] and off["bed"]["panel"] and off["bed"]["dims"] and not off["bed"]["attr"] and not off["pl"]["card"] and off["pl"]["panel"] and off["pl"]["date"] and off["kept"] == "0" and not off["on"], off)
     js("A.setView('timeline'); return null;"); wait(300)
-    press(page, HELP, 400)
-    press(page, "[data-hook='card-try']", 400)
+    on_timeline(page, TRY, 400)
     turned = js("let kept = null; try { kept = localStorage.getItem('lrf.tryCard'); } catch (_) {} return { kept, attr: document.body.dataset.card || null, panel: panel(), card: !!card() };")
     check("ticked again: the browser keeps 1, and with nothing picked there is no side panel and no card", turned["kept"] == "1" and turned["attr"] == "on" and not turned["panel"] and not turned["card"], turned)
     page.keyboard.press("Escape"); wait(200)
@@ -146,7 +145,7 @@ def run(pw):
 
     # ══ the Timeline: the card is docked beside it, and stands over it where the window is narrow ══
     page.set_viewport_size({"width": 1280, "height": 960}); wait(400)
-    js(f"A.setView('timeline'); A.select({{ type: 'planting', id: '{PID}' }}); return null;"); wait(600)
+    js(f"A.setView('timeline'); A.select({{ type: 'planting', id: '{PID}' }}); LRFTimelineCard.more(); return null;"); wait(600)
     # a length being typed in the card when the window narrows past 1200: the card is placed again, not drawn again, so the box keeps
     # what is typed and the keyboard, and gives it to the planting when it is left
     typed = js(f"const p = eng.planting('{PID}'), r = eng.calc(p); let n = Math.round(r.cap * 0.3); if (Math.abs(n - r.physicalLength) < 1) n = Math.round(r.cap * 0.7); return String(Math.max(1, n));")
@@ -162,7 +161,7 @@ def run(pw):
           mid["same"] and mid["focus"] and mid["value"] == typed and mid["held"] and left["moved"] and left["box"] == typed, [typed, mid, left])
     # below 1200 wide on the Timeline the card floats too: it does not dock, and the Timeline keeps its width
     js("A.setView('timeline'); return null;"); page.set_viewport_size({"width": 1100, "height": 960}); wait(600)
-    press(page, "[data-hook='tl-card-more']", 400)
+    js("LRFTimelineCard.more(); return null;"); wait(300)
     tl_narrow = js("const c = card(), v = $('timelineView').getBoundingClientRect(), s = $('tlScroll').getBoundingClientRect(); return { card: !!c, docked: LRFCard.docked(), room: Math.round(v.right - s.right) };")
     page.set_viewport_size({"width": 1280, "height": 960}); wait(600)
     check("below 1200 wide on the Timeline the card floats over it: it does not dock, and the Timeline keeps its width (Codex on #85)",
@@ -171,7 +170,7 @@ def run(pw):
 
     # a planting picked directly (for example from a Timeline bar), the bed's name back, x to close.
     # Bed season rows have their own disclosure and full-record route, covered in bed_season_check.py.
-    js(f"A.select({{ type: 'planting', id: '{PID}' }}); return null;"); wait(400)
+    js(f"A.select({{ type: 'planting', id: '{PID}' }}); LRFTimelineCard.more(); return null;"); wait(400)
     pl = js(f"""const c = card(), p = S.plan.plantings.find(x => x.id === '{PID}'); if (!c) return null;
       const said = h => (hook(h) || {{}}).textContent || '', cell = k => (c.querySelector(`[data-cell="${{k}}"] b`) || {{}}).textContent || '';
       return {{ kind: c.dataset.kind, title: said('gc-name'), where: said('gc-where'), date: cell('plant'), want: LRFUI.day(E.s2d(p.date)), bar: drawn(c.querySelector('[data-hook="gc-bar"]')), worth: said('gc-worth'), panel: panel() }};""")
@@ -227,7 +226,7 @@ def run(pw):
     def quiet():
         page.evaluate("document.getElementById('toast').classList.remove('show')")
     def through_panel(do, read=None, pid=None):
-        js("LRFCard.turn(false); return null;"); js(f"A.select({{ type: 'planting', id: '{pid or PID}' }}); return null;"); wait(400)
+        js("LRFCard.turn(false); return null;"); js(f"A.select({{ type: 'planting', id: '{pid or PID}' }}); LRFTimelineCard.more(); return null;"); wait(400)
         before = js("return all();")
         do(); wait(500)
         after = read(before) if read else js(f"return rec('{PID}');")
@@ -235,7 +234,7 @@ def run(pw):
         back = js("return all();") == before
         return after, back, before
     def through_card(do, read=None, undo_link=True, pid=None):
-        js("LRFCard.turn(true); return null;"); js(f"A.select({{ type: 'planting', id: '{pid or PID}' }}); return null;"); wait(400)
+        js("LRFCard.turn(true); return null;"); js(f"A.select({{ type: 'planting', id: '{pid or PID}' }}); LRFTimelineCard.more(); return null;"); wait(400)
         before = js("return all();")
         quiet(); do(); wait(500)
         after = read(before) if read else js(f"return rec('{PID}');")
@@ -315,9 +314,9 @@ def run(pw):
 
     # a succession of it: the card's row and the panel's button open the Successions page on the same run (0.84: where "Repeat as a series" added plantings)
     opened = lambda: js("const D = LRFSuccessions.state.D; return JSON.stringify({ view: S.view, crop: D.cropId, variety: D.varietyId, garden: D.gardenId, by: D.by, dates: D.datesFor, from: D.from, to: D.to, every: D.every, n: S.plan.plantings.length });")
-    js("LRFCard.turn(false); return null;"); js(f"A.setView('timeline'); A.select({{ type: 'planting', id: '{PID}' }}); return null;"); wait(500)
+    js("LRFCard.turn(false); return null;"); js(f"A.setView('timeline'); A.select({{ type: 'planting', id: '{PID}' }}); LRFTimelineCard.more(); return null;"); wait(500)
     press(page, "[data-hook='panel-succession']", 1500); a = opened()
-    js("LRFCard.turn(true); return null;"); js(f"A.setView('timeline'); A.select({{ type: 'planting', id: '{PID}' }}); return null;"); wait(500)
+    js("LRFCard.turn(true); return null;"); js(f"A.setView('timeline'); A.select({{ type: 'planting', id: '{PID}' }}); LRFTimelineCard.more(); return null;"); wait(500)
     card_menu_act("succession"); wait(1100); b = opened()
     js("A.setView('timeline'); return null;"); wait(400)
     check("“Plan a succession of this…” in the card's menu opens the Successions page on the run the panel's own button opens it on, and adds nothing", a == b and '"view":"succession"' in (a or "") and json.loads(a or "{}").get("n") == js("return S.plan.plantings.length;"), [a, b])
@@ -338,7 +337,7 @@ def run(pw):
           a == b and f'"id":"{PID}"' not in a and aback and bback and "Removed" in bsaid["said"] and bsaid["undo"] and not bsaid["toast"], [aback, bback, bsaid])
 
     # a sowing day set by hand: the calendar says what the step will do, which lets that day go and works the sowing out again
-    js(f"LRFCard.turn(true); A.select({{ type: 'planting', id: '{PID}' }}); return null;"); wait(300)
+    js(f"LRFCard.turn(true); A.select({{ type: 'planting', id: '{PID}' }}); LRFTimelineCard.more(); return null;"); wait(300)
     own = js(f"const p = eng.planting('{PID}'), r = eng.calc(p); if (!r.sow || !(r.sow < r.field)) return null; const d = iso(E.addDays(r.sowDefault || r.sow, -3)); A.planSowings(['{PID}'], d); const q = eng.planting('{PID}'); return {{ set: !!S.engine.planting('{PID}').sowOn, sow: LRFUI.day(S.engine.calc(S.engine.planting('{PID}')).sow) }};")
     check("the planting can carry a sowing day set by hand, for the check to work on", bool(own) and own["set"], own)
     if own and own["set"]:
@@ -361,7 +360,7 @@ def run(pw):
     FX = js("return (S.plan.plantings.find(p => { const r = eng.calc(p); return r && !eng.isPool(r.b) && LRFRails.fixed(eng, { p }); }) || {}).id || null;")
     check("the plan has a planting that cannot be sent to To place (recorded, or standing for years), for the check to work on", bool(FX), FX)
     if FX:
-        js(f"LRFCard.turn(true); A.select({{ type: 'planting', id: '{FX}' }}); return null;"); wait(400); quiet()
+        js(f"LRFCard.turn(true); A.select({{ type: 'planting', id: '{FX}' }}); LRFTimelineCard.more(); return null;"); wait(400); quiet()
         before = js("return all();")
         press(page, "[data-hook='card-more']", 300); press(page, "[data-hook='card-menu-item'][data-act='wait']", 400)
         fx = js(f"const s = hook('card-said'); return {{ same: all() === arg, sel: S.sel && S.sel.type + ':' + S.sel.id, kind: card() && card().dataset.kind, said: drawn(s) ? s.textContent : '', toast: $('toast').classList.contains('show') }};", before)
@@ -377,7 +376,8 @@ def run(pw):
     check("a change made with no card open is not said, with its Undo, on the bed's card opened after it", stale["card"] and stale["changed"] and stale["said"] == "", stale)
     js("A.undo(); A.select(null); return null;"); wait(300)
 
-    # ══ a drop: answered on the card ══
+    # ══ a drop on the Timeline: the page's own card opens for it, and one line says what was planted, with Undo ══
+    TOAST_UNDO = "#toast [data-hook='toast-action']"
     js("LRFCard.turn(true); A.setView('timeline'); A.select(null); return null;"); wait(400); quiet()
     drop = js("""const before = all(), date = S.date; let bed = null, crop = null;
       const c = S.plan.plantings.map(p => eng.crop(p.cropId)).find(c => c && eng.varietiesOf(c.id).length >= 2 && +c.dtm > 0 && !c.micro);
@@ -387,16 +387,16 @@ def run(pw):
       return { placed: true, id: p.id, before, crop: c.name };""")
     wait(400)
     if drop and drop.get("placed"):
-        dr = js(f"const s = hook('card-said'), v = hook('gc-name'); return {{ kind: card() && card().dataset.kind, sel: S.sel && S.sel.id, said: drawn(s) ? s.textContent : '', undo: drawn(hook('card-undo')), toast: $('toast').classList.contains('show'), ask: !!v && v.classList.contains('ask') && !eng.planting(S.sel.id).varietyId }};")
-        check("a crop dropped on a bed opens its planting's card, which says what was planted with Undo; no toast; the name is ringed when no variety came with it",
-              dr["kind"] == "planting" and dr["sel"] == drop["id"] and drop["crop"] in dr["said"] and dr["undo"] and not dr["toast"] and dr["ask"], dr)
+        dr = js("const t = $('toast'); return { kind: drawn($('tlSide')) && $('tlSide').dataset.kind, sel: S.sel && S.sel.id, said: t.classList.contains('show') ? t.textContent : '' };")
+        check("a crop dropped on a bed opens the Timeline's card for its planting, and what was planted is said with Undo", dr["kind"] == "planting" and dr["sel"] == drop["id"] and drop["crop"] in dr["said"] and "Undo" in dr["said"], dr)
+        ask = js("LRFTimelineCard.more(); const v = hook('gc-name'); return !!v && v.classList.contains('ask') && !eng.planting(S.sel.id).varietyId;")
+        check("its full card rings the name when no variety came with it", ask, ask)
         page.screenshot(path=str(shots / f"map-drop-{WIDTH}.png"))
-        press(page, "[data-hook='card-undo']", 500)
+        press(page, TOAST_UNDO, 500)
         un = js(f"return {{ same: all() === {json.dumps(drop['before'])}, sel: S.sel, card: !!card() }};")
-        check("Undo on the card takes the drop back: the plan is as it was, and the card closes", un["same"] and un["sel"] is None and not un["card"], un)
+        check("Undo takes the drop back: the plan is as it was, and the card closes", un["same"] and un["sel"] is None and not un["card"], un)
     else:
-        check("a crop dropped on a bed opens its planting's card, which says what was planted with Undo; no toast; the name is ringed when no variety came with it", False, drop)
-        check("Undo on the card takes the drop back: the plan is as it was, and the card closes", False, drop)
+        check("a crop dropped on a bed opens the Timeline's card for its planting, and what was planted is said with Undo", False, drop)
 
     # ══ Edit layout: its boxes in the card, its figures in its own bar, no side panel (#130) ══
     js(f"LRFCard.turn(true); A.setView('timeline'); A.select({{ type: 'bed', id: '{BED}' }}); return null;"); wait(400)
@@ -432,7 +432,7 @@ def run(pw):
 
     # ══ everything else the side panel held, in the card (#130); looking changes nothing in the plan ══
     looked = js("return all() + JSON.stringify(S.plan.beds);")
-    js(f"A.select({{ type: 'planting', id: '{PID}' }}); return null;"); wait(400)
+    js(f"A.select({{ type: 'planting', id: '{PID}' }}); LRFTimelineCard.more(); return null;"); wait(400)
     open_more()
     fl = js("""const c = card(), m = hook('gc-more'); return { card: c && c.dataset.kind, panel: panel(), dates: c ? c.querySelectorAll('input[type=date]').length : -1, work: hooks('card-job').length,
       empty: !$('inspectorBody').children.length, space: drawn(hook('card-space')), days: hook('card-days-said') ? hook('card-days-said').textContent : '', qty: hook('card-quantities') ? hook('card-quantities').textContent : '' };""")
@@ -446,7 +446,7 @@ def run(pw):
     js(f"A.select({{ type: 'bed', id: '{BED}' }}); return null;"); wait(400)
     OPEN = js(f"const o = LRFSuccession.openings(eng, {{ bedId: '{BED}', empty: true }})[0]; return o ? o.id : null;")
     def open_ground(bed, oid):
-        js(f"A.select({{ type: 'opening', bedId: '{bed}', id: '{oid}' }}); return null;"); wait(500)
+        js(f"A.select({{ type: 'opening', bedId: '{bed}', id: '{oid}' }}); LRFTimelineCard.more(); return null;"); wait(500)
     open_ground(BED, OPEN)
     op = js("const c = card(), sel = S.sel; return { kind: c && c.dataset.kind, panel: panel(), sel: sel && sel.type, title: hook('card-title') ? hook('card-title').textContent : '', bed: A.bedLabel(eng.bedOf(sel.bedId)), fits: hooks('gc-fit').length };")
     check("an opening opens in the card: the bed's name, and what fits there; no side panel",
@@ -454,13 +454,13 @@ def run(pw):
     added_before = js("return all();")
     press(page, "[data-hook='card'] [data-hook='gc-fit']", 300); quiet()
     press(page, "[data-hook='card'] [data-hook='gc-add']", 700)
-    add = js("const s = hook('card-said'), p = S.sel && S.sel.type === 'planting' ? eng.planting(S.sel.id) : null; return { kind: card() && card().dataset.kind, isNew: !!p && !arg.includes('\"' + p.id + '\"'), said: drawn(s) ? s.textContent : '', undo: drawn(hook('card-undo')), toast: $('toast').classList.contains('show'), last: (A.lastChange() || {}).label || '' };", added_before)
-    press(page, "[data-hook='card-undo']", 600)
-    check("a crop picked on open ground and planted opens the new planting's card, which says what was added with Undo, and no toast; Undo gives the plan back",
-          add["kind"] == "planting" and add["isNew"] and len(add["said"]) > 6 and add["undo"] and not add["toast"] and js("return all();") == added_before, add)
+    add = js("const t = $('toast'), p = S.sel && S.sel.type === 'planting' ? eng.planting(S.sel.id) : null; return { kind: drawn($('tlSide')) && $('tlSide').dataset.kind, isNew: !!p && !arg.includes('\"' + p.id + '\"'), said: t.classList.contains('show') ? t.textContent : '' };", added_before)
+    press(page, TOAST_UNDO, 600)
+    check("a crop picked on open ground and planted opens the Timeline's card for the new planting, and says what was added with Undo, which gives the plan back",
+          add["kind"] == "planting" and add["isNew"] and len(add["said"]) > 10 and "Undo" in add["said"] and js("return all();") == added_before, add)
     js(f"A.select({{ type: 'bed', id: '{BED}' }}); return null;"); wait(400)
     tray = js("const p = S.plan.plantings.find(p => p.liveTray && eng.calc(p) && A.sowingOf(p) && !A.sowingOf(p).done); return p ? p.id : null;")
-    if tray: js(f"A.select({{ type: 'planting', id: '{tray}' }}); return null;"); wait(400)
+    if tray: js(f"A.select({{ type: 'planting', id: '{tray}' }}); LRFTimelineCard.more(); return null;"); wait(400)
     tr = js("const c = card(), s = hook('card-sow'); return { kind: c && c.dataset.kind, panel: panel(), sow: drawn(s) && c.contains(s), dates: c ? c.querySelectorAll('input[type=date]').length : -1, live: !!c && !!c.querySelector('[data-hook=\"panel-live-trays\"]'), trays: !!c && !!c.querySelector('.stats') };")
     check("a live tray batch opens in the card: its trays, days and plan, the variety sown, and its sowing on the calendar; no side panel and no date box",
           bool(tray) and tr["kind"] == "tray" and not tr["panel"] and tr["sow"] and tr["dates"] == 0 and tr["live"] and tr["trays"], [tray, tr])
@@ -564,7 +564,7 @@ def run(pw):
     js(f"A.setView('timeline'); A.setDate(E.s2d('{pick['date']}')); A.select({{ type: 'bed', id: '{BED}' }}); return null;"); wait(500)
     before_c = js("return all() + JSON.stringify(S.plan.beds);"); quiet()
     card_menu_act("use")
-    js("card().querySelector('[data-hook=\\'gc-near\\'], [data-hook=\\'gc-mate\\']').click(); return null;"); wait(400)   # a sliver of a bar in the year
+    js("card().querySelector('[data-hook=\\'gc-near\\'], [data-hook=\\'gc-mate\\']').click(); LRFTimelineCard.more(); return null;"); wait(400)   # a sliver of a bar in the year
     carried = js("const s = hook('card-said'); return { kind: card() && card().dataset.kind, said: drawn(s) ? s.textContent : '', undo: drawn(hook('card-undo')) };")
     js("A.undo(); return null;"); wait(400); quiet()   # the Undo's own toast must not lie over the list opened next
     check("a change answered on a card, then a quick press on another crop of the bed's year: that crop's card says nothing of the change, and offers no Undo for it",
@@ -594,16 +594,16 @@ def run(pw):
     js("A.select(null); return null;"); wait(300)
 
     # ══ To place's two lines, in the grower's words ══
-    wt = js(f"""A.sendToWait('{PID}'); LRFPanels.setScope('wait'); return {{ lead: hook('waiting-lead') ? hook('waiting-lead').textContent : '', foot: hook('lib-hint') ? hook('lib-hint').textContent : '' }};""")
+    wt = js(f"""A.sendToWait('{PID}'); LRFPanels.setLibraryShut(false); LRFPanels.setScope('wait'); return {{ lead: hook('waiting-lead') ? hook('waiting-lead').textContent : '', foot: hook('lib-hint') ? hook('lib-hint').textContent : '' }};""")
     wait(200)
     check("To place chosen: the line under the switch reads “Not in a bed yet, so not in the forecast, seed or sowing lists.” and the line at the library's foot “Drag one onto a bed or a row. It keeps its date.”",
           wt["lead"] == "Not in a bed yet, so not in the forecast, seed or sowing lists." and wt["foot"] == "Drag one onto a bed or a row. It keeps its date.", wt)
-    js("A.undo(); LRFPanels.setScope('mine'); A.select(null); return null;"); wait(300)
+    js("A.undo(); LRFPanels.setScope('mine'); LRFPanels.setLibraryShut(true); A.select(null); return null;"); wait(300)
 
     # ══ on a phone: whatever is pressed on the card, its menu and its calendar is 44 high ══
     page.set_viewport_size({"width": 390, "height": 844}); wait(400)
     full_planner(page)
-    js(f"A.setView('timeline'); A.select({{ type: 'planting', id: '{PID}' }}); return null;"); wait(600)
+    js(f"A.setView('timeline'); A.select({{ type: 'planting', id: '{PID}' }}); LRFTimelineCard.more(); return null;"); wait(600)
     hi = lambda sel: js("const el = document.querySelector(arg); return el ? Math.round(el.getBoundingClientRect().height) : 0;", sel)
     ph = {"x": hi("[data-hook='card-close']"), "date": hi(cell("plant")), "variety": hi("[data-hook='card'] [data-hook='gc-name']"), "row": hi("[data-hook='card'] [data-hook='gc-worth']")}
     press(page, "[data-hook='card-more']", 300); ph["menu"] = hi("[data-hook='card-menu-item']"); page.keyboard.press("Escape"); wait(200)
@@ -636,7 +636,7 @@ def run(pw):
 
     # ══ unticked: as before ══
     js("A.setView('timeline'); return null;"); wait(300)
-    press(page, HELP, 400); press(page, "[data-hook='card-try']", 400); page.keyboard.press("Escape"); wait(200)
+    on_timeline(page, TRY, 400)
     js(f"A.select({{ type: 'bed', id: '{BED}' }}); return null;"); wait(400)
     un = js("let kept = 'x'; try { kept = localStorage.getItem('lrf.tryCard'); } catch (_) {} return { kept, card: !!card(), panel: panel(), dims: drawn($('bedDims')), attr: document.body.dataset.card || null };")
     check("unticked, the browser keeps 0 and a bed opens in the side panel again, with nothing of the card", un["kept"] == "0" and not un["card"] and un["panel"] and un["dims"] and not un["attr"], un)
@@ -654,7 +654,7 @@ def run(pw):
         const st = LRFWeek.steps(eng, p).find(st => !st.done && !st.passed && !st.seed && st.kind !== 'sow'); if (st) return { id: p.id, kind: st.kind }; } return null;""")
     today = js("return A.today();")
     def open_work(pid):
-        js(f"A.setView('timeline'); A.select({{ type: 'planting', id: '{pid}' }}); return null;"); wait(400)
+        js(f"A.setView('timeline'); A.select({{ type: 'planting', id: '{pid}' }}); LRFTimelineCard.more(); return null;"); wait(400)
         open_more()
     jr = None
     if job:
@@ -865,7 +865,7 @@ def run(pw):
     fail = js("""for (const p of S.plan.plantings) { const r = eng.calc(p); if (!r || eng.isPool(r.b) || !eng.isSoilBed(r.b) || p.failed) continue; const g = A.failedRange(p); if (g && g.lo < g.hi) return { id: p.id, lo: g.lo, hi: g.hi }; } return null;""")
     fr = None
     if fail:
-        js(f"A.setView('timeline'); A.select({{ type: 'planting', id: '{fail['id']}' }}); return null;"); wait(400)
+        js(f"A.setView('timeline'); A.select({{ type: 'planting', id: '{fail['id']}' }}); LRFTimelineCard.more(); return null;"); wait(400)
         before = js("return all();"); quiet()
         press(page, "[data-hook='card-more']", 300)
         item = page.locator("[data-hook='card-menu-item'][data-act='fail']")
@@ -905,7 +905,7 @@ def run(pw):
     fo = None
     if fail:
         before = js("return all();")
-        js(f"A.setView('timeline'); A.select({{ type: 'planting', id: '{fail['id']}' }}); return null;"); wait(400)
+        js(f"A.setView('timeline'); A.select({{ type: 'planting', id: '{fail['id']}' }}); LRFTimelineCard.more(); return null;"); wait(400)
         press(page, "[data-hook='card-more']", 300); press(page, "[data-hook='card-menu-item'][data-act='fail']", 500)
         press(page, f"[data-hook='card-cal-day'][data-day='{fail['hi']}']", 600)
         bed_of = js(f"return eng.planting('{fail['id']}').bedId;")
@@ -916,7 +916,7 @@ def run(pw):
         opened = js("return { kind: card() && card().dataset.kind, sel: S.sel && S.sel.type, panel: panel() };")
         js("A.undo(); return null;"); wait(400)
         undone = js("return all();") == before
-        js(f"A.select({{ type: 'planting', id: '{fail['id']}' }}); return null;"); wait(400)
+        js(f"A.select({{ type: 'planting', id: '{fail['id']}' }}); LRFTimelineCard.more(); return null;"); wait(400)
         press(page, "[data-hook='card-more']", 300); press(page, "[data-hook='card-menu-item'][data-act='fail']", 500)
         press(page, f"[data-hook='card-cal-day'][data-day='{fail['hi']}']", 600)
         press(page, "[data-hook='card-failed-back']", 500)
@@ -938,7 +938,7 @@ def run(pw):
           bool(tk) and tk["view"] == "map" and tk["kind"] == "planting" and tk["sel"] == "planting" and not tk["panel"], tk)
     # #486: showing or hiding the card's message never shifts any field inside the card
     steady = {}
-    js(f"A.setView('timeline'); A.select({{ type: 'planting', id: '{PID}' }}); return null;"); wait(400)
+    js(f"A.setView('timeline'); A.select({{ type: 'planting', id: '{PID}' }}); LRFTimelineCard.more(); return null;"); wait(400)
     for w in (1280, 1707):
         page.set_viewport_size({"width": w, "height": 960}); wait(300)
         before_y = js("""const d = card().querySelector('[data-cell="plant"]'), v = hook('gc-name'), s = hook('card-said');
@@ -984,7 +984,7 @@ def run(pw):
         const y = eng.yieldOf(p, r); if (!y || F.useOf(eng, p).personal) continue;
         const parts = eng.soldOf(p, r, y) || [y];
         if (!parts.some(x => x.price > 0 && x.units > 0 && Math.round(F.shown(x.units) * x.price) !== Math.round(x.units * x.price))) continue;
-        A.select({ type: 'planting', id: p.id });
+        A.select({ type: 'planting', id: p.id }); LRFTimelineCard.more();
         if (!hook('gc-more')) hook('gc-worth').click();
         const lines = parts.length > 1 ? [...hook('gc-sold').querySelectorAll('li b')].map(b => b.textContent) : [];
         tested++;

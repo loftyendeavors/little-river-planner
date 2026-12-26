@@ -107,6 +107,7 @@ def open_card_fail_cal(page, planting_id="p0140"):
       A.setDate(E.s2d('2027-06-25'));
       A.setView('timeline');
       A.select({ type: 'planting', id: arg });
+      LRFTimelineCard.more();
       return null;
     """, planting_id)
     page.wait_for_timeout(250)

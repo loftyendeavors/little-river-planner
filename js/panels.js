@@ -82,24 +82,22 @@
     for (const b of document.querySelectorAll('[data-lib-scope]')) b.setAttribute('aria-pressed', String(b.dataset.libScope === scope));
     renderLibrary();
   }
-  // The Map and the Timeline each keep their own word on it: the Map has the library open until it is folded; the Timeline has it shut
-  // until its Crop library key is pressed, or open from the start on a screen so wide that it costs nothing.
-  const shutKey = () => (App.state.view === 'timeline' ? 'lrf-next:lib-shut-timeline' : 'lrf-next:lib-shut');
+  // The Timeline has the library shut until its Crop library key is pressed, or open from the start on a screen so wide that it costs nothing.
+  const SHUT_KEY = 'lrf-next:lib-shut-timeline';
   function libraryKept() {
     let kept = null;
-    try { kept = root.localStorage.getItem(shutKey()); } catch (_) { /* a browser that keeps nothing: as it comes */ }
-    return kept == null ? App.state.view === 'timeline' && !root.matchMedia('(min-width: 2400px)').matches : kept === '1';
+    try { kept = root.localStorage.getItem(SHUT_KEY); } catch (_) { /* a browser that keeps nothing: as it comes */ }
+    return kept == null ? !root.matchMedia('(min-width: 2400px)').matches : kept === '1';
   }
   function showLibraryShut(on) {
     document.body.toggleAttribute('data-lib-shut', on);
     const shutBtn = $('libShut');
-    const openBtn = $('libOpen');
     if (shutBtn) shutBtn.setAttribute('aria-expanded', String(!on));
-    if (openBtn) openBtn.setAttribute('aria-expanded', String(!on));
   }
   function setLibraryShut(on) {
     showLibraryShut(on);
-    try { root.localStorage.setItem(shutKey(), on ? '1' : '0'); } catch (_) { /* a browser that keeps nothing still works */ }
+    try { root.localStorage.setItem(SHUT_KEY, on ? '1' : '0'); } catch (_) { /* a browser that keeps nothing still works */ }
+    App.emit('library');
   }
   function openLibrary() {
     if (document.body.hasAttribute('data-lib-shut')) setLibraryShut(false);
@@ -154,19 +152,14 @@
     $('libDone').addEventListener('click', () => App.arm(null));
     // the library can be put away for more room; the choice is kept in this browser only
     showLibraryShut(libraryKept());
-    App.on('view', () => showLibraryShut(libraryKept()));
     // where the fold is off (the layout edited, a phone) a press would only keep a choice for later: it does nothing (review of #257)
     const foldOff = () => !!document.body.dataset.layout || document.body.classList.contains('phone');
     $('libShut').addEventListener('click', () => {
       if (foldOff()) return;
       if (App.state.armed) App.arm(null);   // a crop in hand is put down: its Done goes with the library
       setLibraryShut(true);
-      const strip = $('libOpen');
-      if (strip.getClientRects().length) strip.focus();
-    });
-    $('libOpen').addEventListener('click', () => {
-      openLibrary();
-      $('libSearch').focus();
+      const key = [...document.querySelectorAll('[data-hook="tl-library"]')].find(e => e.getClientRects().length);
+      if (key) key.focus();
     });
     for (const button of document.querySelectorAll('[data-lib-scope]')) {
       button.addEventListener('click', () => setScope(button.dataset.libScope));

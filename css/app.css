@@ -91,18 +91,11 @@ body[data-view="map"] .view-map, body[data-view="timeline"] .view-timeline, body
 .library h2, .insp-head h2 { font: 700 var(--type-18)/1.1 var(--display); font-stretch: 80%; }
 .lib-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); }
 .lib-shut { width: 26px; height: 26px; border: 1px solid var(--line); border-radius: var(--corner-8); background: var(--raised); color: var(--ink-2); font-size: var(--type-18); line-height: 1; cursor: pointer; }
-.lib-shut:hover, .lib-open:hover { color: var(--ink); border-color: var(--ink-2); }
-.lib-open { display: none; }
-/* put away: a slim strip that opens it again (not on a phone, where the library sits under the map, and not while a crop is carried: its Done is in the library; review of #257) */
-@media (min-width: 701px) {
-body[data-lib-shut]:not([data-layout]):not(.phone):not(.armed) { --lib-w: 36px; }
-body[data-layout] .lib-shut, body.phone .lib-shut { display: none; }   /* where the fold is off, its button is not offered (review of #257) */
-body[data-lib-shut]:not([data-layout]):not(.phone):not(.armed) .library > :not(.lib-open) { display: none; }
-body[data-lib-shut]:not([data-layout]):not(.phone):not(.armed) .lib-open { display: flex; flex-direction: column; align-items: center; gap: var(--space-12); flex: 1; width: 100%; padding: var(--space-12) 0; border: 0; background: none; color: var(--ink-2); cursor: pointer; font-size: var(--type-18); }
-}
-/* on the Timeline the library is opened by a key in the page's head: put away, it leaves nothing at the left */
+.lib-shut:hover { color: var(--ink); border-color: var(--ink-2); }
+/* a key in the Timeline's head opens it: put away, it leaves nothing at the left. While a crop is carried it stands, since its Done is in it */
 body[data-view="timeline"][data-lib-shut]:not([data-layout]):not(.phone):not(.armed) { --lib-w: 0px; }
 body[data-view="timeline"][data-lib-shut]:not([data-layout]):not(.phone):not(.armed) .library { display: none; }
+body[data-layout] .lib-shut, body.phone .lib-shut { display: none; }   /* where it can't be put away, its button is not offered */
 @media (min-width: 701px) { body[data-view="timeline"][data-lib-shut]:not([data-layout]):not(.phone):not(.armed) .stage { grid-column: 2; } }
 @media (max-width: 700px) {
   body[data-view="timeline"][data-lib-shut]:not(.armed) .work { grid-template-rows: minmax(0, 1fr); }
@@ -110,7 +103,6 @@ body[data-view="timeline"][data-lib-shut]:not([data-layout]):not(.phone):not(.ar
 }
 /* and the season strip stands under it only when it is asked for (Season strip, in the page's menu) */
 body[data-view="timeline"]:not([data-tl-strip]) .season { display: none; }
-.lib-open-word { writing-mode: vertical-rl; transform: rotate(180deg); font: 700 var(--type-13)/1 var(--display); letter-spacing: .04em; }
 #libSearch { width: 100%; padding: var(--space-8) var(--space-8); border: 1px solid var(--line); border-radius: var(--corner-8); background: var(--raised); }
 .seg { display: flex; border: 1px solid var(--line); border-radius: var(--corner-8); overflow: hidden; }
 .seg button { flex: 1; border: 0; background: var(--raised); padding: var(--space-4) var(--space-8); font-size: var(--type-13); font-weight: 600; color: var(--ink-2); }
@@ -2724,8 +2716,6 @@ body.phone .card-find-crop { min-height: var(--control-phone); }
 .card-hint-out { color: var(--ink-2); line-height: 1.35; overflow-wrap: break-word; }
 .card-hint-foot { font: var(--type-11) var(--mono); }
 /* the tick in the Map's "?" */
-.card-try { display: flex; align-items: flex-start; gap: var(--space-8); }
-.card-try input { flex: none; margin: 2px 0 0; }
 @media (prefers-reduced-motion: reduce) { .card-row-head i { transition: none; } }
 /* the card, complete behind its tick (#130): Planting details as rows, what to settle walked on the bed's card, the panels it now holds */
 .card-work { margin: 0; }
@@ -3805,8 +3795,6 @@ body[data-layout] .work { overflow: clip; }   /* the photo reaches past the wind
 .map-tools .tool-btn { min-height: 0; }
 /* below 1400 the tools keep the planner's narrower buttons, so they stay clear of the scale marker at the map's other corner (#294) */
 @media (max-width: 1400px) { .map-tools .tool-btn { padding-inline: var(--space-8); } }
-/* the library folded is still a strip of 36 px: its column gives the plate's margin besides */
-body[data-lib-shut]:not([data-layout]):not(.phone):not(.armed) { --lib-w: calc(36px + var(--gap-plate)); }
 /* Water's page stands in the same frame as Tasks: its own padding is the page's */
 @media (min-width: 701px) { #wfWrap { padding: var(--page-top) var(--page-pad) 80px; } }
 /* figures stand in columns in a table's head too: a head's own font does not undo them */

@@ -348,7 +348,7 @@ def run_page(page):
     check("Esc closes Find and gives the focus back to where it was, and the pick stays", not back["open"] and back["focus"] == "crops" and (back["sel"] or {}).get("id") == second, back)
 
     # one Esc closes Find and nothing under it: a card's calendar open under Find stays open
-    page.evaluate("LRFApp.setView('timeline')"); page.wait_for_timeout(300)
+    page.evaluate("LRFApp.setView('timeline'); LRFTimelineCard.more()"); page.wait_for_timeout(300)
     cal = page.evaluate("(b => { if (!b) return false; b.click(); return true; })(document.querySelector('[data-cell=\"plant\"]'))")
     page.wait_for_timeout(300)
     cal_open = page.evaluate("!!document.querySelector('[data-hook=\"card-cal\"]')")
@@ -379,7 +379,7 @@ def run_page(page):
     page.wait_for_timeout(150)
     slash = page.evaluate("__fd.open()")
     page.keyboard.press("Escape")
-    page.evaluate("LRFApp.setView('timeline')"); page.wait_for_timeout(300)
+    page.evaluate("LRFApp.setView('timeline'); LRFPanels.setLibraryShut(false)"); page.wait_for_timeout(300)
     page.focus("#libSearch")
     page.keyboard.press("/")
     page.wait_for_timeout(150)
@@ -768,8 +768,8 @@ def run_header(context):
     page.wait_for_timeout(200)
     dlg_esc = page.evaluate("({ closed: !document.querySelector('dialog[open]'), focus: document.activeElement && document.activeElement.id })")
     check("Escape closes a modal dialog and returns focus to the button its opener stands behind (#431)", dlg_open and dlg_esc["closed"] and dlg_esc["focus"] == "dataBtn", [dlg_open, dlg_esc])
-    page.evaluate("LRFApp.setView('timeline')"); page.wait_for_timeout(300)
-    help_btn = page.locator("[aria-label='How the Timeline works']").first
+    page.evaluate("LRFApp.setView('seeds')"); page.wait_for_timeout(300)
+    help_btn = page.locator("[data-hook='seeds-help']").first
     help_ok = help_btn.count() > 0
     both_open = {"find": False, "hint": False}
     after_first = {"find": False, "hint": False}

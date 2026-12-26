@@ -11,6 +11,9 @@ import threading
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import on_timeline
 SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 
 
@@ -107,9 +110,8 @@ def run_surface(context, floating):
     load(page)
     page.evaluate("LRFApp.setView('timeline')")
     if floating:
-        page.locator("[aria-label='How the Timeline works']").click()
-        loc("card-try").check()
-        page.keyboard.press("Escape")
+        if page.evaluate("!LRFCard.on()"):
+            on_timeline(page, hook("card-try"))
     sample = page.evaluate(SUBJECT)
     verify("the fixture has photos, several rows, turnover, and an opening with crop fits", bool(sample and sample["empty"]))
     if not sample or not sample["empty"]:
@@ -245,7 +247,7 @@ def run_surface(context, floating):
         full.click()
         close()
         verify("the full inspector's × closes the selection", selection() is None and not season.is_visible())
-        page.evaluate("id => LRFApp.select({type: 'planting', id})", sample["id"])
+        page.evaluate("id => LRFApp.select({type: 'planting', id}); LRFTimelineCard.more()", sample["id"])
         close()
         verify("the full inspector's × also closes a planting opened directly", selection() is None and not season.is_visible())
 
@@ -375,7 +377,7 @@ def run_surface(context, floating):
                bool(harvested) and record(sample["id"]) is not None and key() == with_harvest and entries == harvested and "Removed" not in refused and "harvest" in refused and undo_offered == 0,
                [harvested, entries, refused, undo_offered])
         # the same refusal from a picked planting (Delete with the keyboard on the map): the pick stays on it and the refusal is said there
-        page.evaluate("id => LRFApp.select({ type: 'planting', id })", sample["id"])
+        page.evaluate("id => LRFApp.select({ type: 'planting', id }); LRFTimelineCard.more()", sample["id"])
         # Restoring the selected planting can redraw a busy map and card before the refusal is shown.
         page.evaluate("""id => {
           const a = LRFApp;
@@ -466,7 +468,7 @@ def run_surface(context, floating):
         page.keyboard.press("Escape")
         page.evaluate("(() => { document.getElementById('dataMenu').hidden = true; })()")
         verify("with the backup menu open, Delete and Backspace remove nothing", menu_open and all(menu_keys), [menu_open, menu_keys])
-        page.evaluate("id => LRFApp.select({ type: 'planting', id })", sample["id"])
+        page.evaluate("id => LRFApp.select({ type: 'planting', id }); LRFTimelineCard.more()", sample["id"])
         page.evaluate("LRFApp.setView('sow')")
         page.locator("body").focus()
         task_keys = both_keys(lambda: True)
@@ -631,7 +633,7 @@ def run_surface(context, floating):
                     if label == "container group":
                         select_bed(sub["bed"])
                     else:
-                        page.evaluate("id => LRFApp.select({ type: 'planting', id })", sub["id"])
+                        page.evaluate("id => LRFApp.select({ type: 'planting', id }); LRFTimelineCard.more()", sub["id"])
                     page.wait_for_timeout(250)
                     shared = page.evaluate("""() => {
                       const card = document.querySelector('[data-hook="card"]');

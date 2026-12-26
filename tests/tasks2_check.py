@@ -739,7 +739,7 @@ def run(pw):
         own = [x for x in sched if x["hook"] == "schedule-first"]
         check("its Schedule says No harvest and the frost's day, in place of a first and a last harvest day after its bed is free (#153)",
               len(own) == 1 and own[0]["label"] == "No harvest" and own[0]["value"] == "frost " + nh["frost"] and not any(x["label"] in ("First harvest", "Days to harvest", "Last harvest") or nh["first"] in x["value"] for x in sched), {"schedule": sched, **nh})
-        js(page, "LRFCard.turn(true); A.select(null); A.select({ type: 'planting', id: arg }); return null;", nh["id"])
+        js(page, "LRFCard.turn(true); A.select(null); A.select({ type: 'planting', id: arg }); LRFTimelineCard.more(); return null;", nh["id"])
         settle(page)
         bar = js(page, "const el = [...document.querySelectorAll('[data-hook=\"gc-cell\"]')].find(c => c.querySelector('small').textContent === 'First picking'); return el ? el.querySelector('b').textContent : null;")
         check("its card says it is picked on no day (#153)", bar == "None" and nh["first"] not in bar, {"pick": bar, **nh})

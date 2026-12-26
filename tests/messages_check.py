@@ -122,7 +122,7 @@ def run(pw):
     check("a drop turned down changes nothing", held.get("undo") == 0, held)
 
     # ══ 4. Done at the foot of the library ══
-    lib = js("""A.setView('timeline'); await sleep(400); const c = eng().crops().find(x => !x.micro);
+    lib = js("""A.setView('timeline'); LRFPanels.setLibraryShut(false); await sleep(400); const c = eng().crops().find(x => !x.micro);
       const before = { done: drawn(hook('lib-done')), hint: hook('lib-hint').textContent };
       A.arm({ cropId: c.id }); await sleep(250);
       const armed = { done: drawn(hook('lib-done')), text: hook('lib-done') && hook('lib-done').textContent, hint: hook('lib-hint').textContent };
@@ -297,6 +297,10 @@ def run(pw):
       }
       await sleep(250);
       const toastAfterPlant = { show: document.getElementById('toast').classList.contains('show'), text: said(), acts: offers() };
+      // a step made with the planting's full card open: the card says it, with an Undo of its own
+      LRFTimelineCard.more(); await sleep(150);
+      if (plantedId) A.updatePlanting(plantedId, { date: LRFEngine.d2s(new Date(A.planYear(), 5, 16)) });
+      await sleep(250);
       const cardBtn = document.querySelector('[data-hook="card-said"] [data-hook="card-undo"]');
       if (staleToastBtn) staleToastBtn.click();
       await sleep(250);
@@ -336,7 +340,7 @@ def run(pw):
     mu = stale.get("multi") or {}
     check("a seed toast with Undo closes as soon as a newer planting is committed on the Timeline, and pressing its stale Undo leaves the planting in the bed (#483)",
           sp.get("addedLot") and sp.get("hadSeedToast") and sp.get("placed")
-          and not sp.get("toastAfterPlant", {}).get("show") and sp.get("toastAfterPlant", {}).get("acts") == []
+          and "seeds" not in sp.get("toastAfterPlant", {}).get("text", "") and len(sp.get("toastAfterPlant", {}).get("acts", [])) <= 1   # the planting's own answer stands in its place
           and sp.get("plantingStays") and sp.get("plantings") == 1 and sp.get("lots") == 1, sp)
     check("a card's own Undo line clears once another step is committed, and pressing its stale Undo never undoes that newer step (#483)",
           sp.get("hadCardUndo") and cs.get("addedLot2")

@@ -72,7 +72,7 @@ def run(pw):
         p.wait_for_timeout(400)
 
     def pick(kind, ident):
-        js("A.select(null); A.select({ type: arg[0], id: arg[1] })", [kind, ident])
+        js("A.select(null); A.select({ type: arg[0], id: arg[1] }); LRFTimelineCard.more()", [kind, ident])
         page.wait_for_timeout(250)
 
     def undo():
@@ -237,7 +237,7 @@ def run(pw):
         check("the day chosen for its last picking is its last picking, and ten days fewer give less, not the whole season's", now[0] == ended["pick"] and now[1] == 15 and now[2] < was[2], [ended, was, now])
         js("while (S.undo.length > arg) A.undo()", undos)
         # the side panel's Harvest days box uses the same rule, keeps its typed days, and emptied goes back to Crop data's days
-        js("LRFCard.turn(false); A.select({ type: 'planting', id: arg.id })", ended)
+        js("LRFCard.turn(false); A.select({ type: 'planting', id: arg.id }); LRFTimelineCard.more()", ended)
         page.wait_for_timeout(300)
         page.locator("#fHw").fill("15")
         page.locator("#fHw").press("Tab")
@@ -306,7 +306,7 @@ def run(pw):
     check("the farm has an opening with a crop to choose a variety of", room)
     if room:
         page.mouse.move(700, 4)   # off the card: a hand left on the edge of a row makes the table step up and down under it
-        js("A.select({ type: 'opening', id: arg.id, bedId: arg.bed })", room)
+        js("A.select({ type: 'opening', id: arg.id, bedId: arg.bed }); LRFTimelineCard.more()", room)
         page.wait_for_timeout(400)
         page.locator(f"{CARD} [data-hook='gc-fit'][data-crop='{room['crop']}']").first.click()
         page.wait_for_timeout(300)
@@ -533,7 +533,7 @@ def run(pw):
     second = context.new_page()
     load(second)
     second.wait_for_function("!!LRFApp.windowState()", timeout=20000)
-    second.evaluate("id => LRFApp.select({ type: 'planting', id })", ident)
+    second.evaluate("id => LRFApp.select({ type: 'planting', id }); LRFTimelineCard.more()", ident)
     second.wait_for_timeout(500)
     held = second.evaluate("""() => { const c = document.querySelector('[data-hook="gc"]'); return !c ? null : {
         typed: c.querySelectorAll('button[data-hook="gc-cell"]').length, pulls: c.querySelectorAll('.gc-end, .gc-grip, [data-tape]').length,

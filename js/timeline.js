@@ -895,7 +895,7 @@
   const wideOpen = () => BIG.matches;
   function setSowing(on) { prefs.sowing = on; savePrefs(); render(); }
   const libraryOn = () => !document.body.hasAttribute('data-lib-shut');
-  const setLibrary = on => { if (on) root.LRFPanels.openLibrary(); else root.LRFPanels.setLibraryShut(true); drawHeadRow(); };
+  const setLibrary = on => { if (on) root.LRFPanels.openLibrary(); else root.LRFPanels.setLibraryShut(true); };
   function setRoom(on) { now.room = on; if (!on || !now.alone) $('tlScroll').scrollTop = 0; render(); }
   function setStrip(on) { prefs.strip = on; savePrefs(); showStrip(); drawHeadRow(); }
   const showStrip = () => document.body.toggleAttribute('data-tl-strip', prefs.strip);
@@ -939,6 +939,7 @@
       line({ hook: 'openings-open' }, 'List of open ground', 'Every opening on the farm, and what fits', () => { now.menu = false; drawHeadRow(); root.LRFOpenings.open({ cropId: '' }); }),
       line({ hook: 'tl-openings' }, 'Open ground on the chart', 'Where a whole bed has room', () => { prefs.openings = !prefs.openings; savePrefs(); render(); }, prefs.openings),
       onPhone() ? null : line({ hook: 'tl-strip' }, 'Season strip', 'How full the farm is, play the season, its dates', () => setStrip(!prefs.strip), prefs.strip),
+      onPhone() ? null : line({ hook: 'card-try' }, 'Floating card', 'Off, what you pick opens in a side panel', () => { root.LRFCard.turn(!root.LRFCard.on()); drawHeadRow(); }, root.LRFCard.on()),
       h('ul.np-tl-key', { 'aria-label': 'What the chart shows' }, swatch('k-grow', 'growing'), swatch('k-pick', 'picked'), swatch('k-sow', 'in trays'), swatch('k-open', 'open ground'), swatch('k-watch', 'a day to check'), swatch('k-twice', 'bed booked twice')),
       h('p.np-mut', slim() ? 'Slide the chart with a finger, up or sideways. January to March stand at its left.' : 'Drag a bar to move it. Hold empty chart to slide it; Ctrl and the wheel change the scale.'));
   }
@@ -1354,7 +1355,7 @@
       if (!w || App.state.view !== 'timeline') return;
       if (sized && w !== lastScrollW) settle(w);
     }).observe(scroll);
-    App.on('phone', () => { if (App.state.view === 'timeline' && App.state.ready) drawHeadRow(); });
+    for (const what of ['phone', 'library']) App.on(what, () => { if (App.state.view === 'timeline' && App.state.ready) drawHeadRow(); });
     App.on('view', () => {
       if (App.state.view !== 'timeline') return;
       if (dirty) render(); else markSel();   // the card may have opened another of the bed's plantings while the Timeline was away
