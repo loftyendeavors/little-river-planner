@@ -25,10 +25,11 @@
   const mapOf = x => (isObj(x) ? x : {});
   const cap = s => (s ? s[0].toUpperCase() + s.slice(1) : '');
 
+  // The same words the walk's pages use: the door is taken to be the south end.
   const SPOT_WORD = Object.freeze({
-    door: 'by the door',
-    middle: 'in the middle',
-    back: 'at the back'
+    door: 'south',
+    middle: 'middle',
+    back: 'north'
   });
 
   // Action words for walk finds (docs/design/water-and-steering/walk-round-7/app.js ACT).
@@ -40,7 +41,7 @@
     russetMites: 'Treat the russet mites',
     whitefly: 'Treat the whitefly',
     caterpillars: 'Pick off the caterpillars',
-    leafMold: 'Take off the leaves with leaf mold',
+    leafMold: 'Take off the moldy leaves',
     powderyMildew: 'Take off the leaves with powdery mildew',
     downyMildew: 'Take off the leaves with downy mildew',
     septoria: 'Take off the leaves with septoria',
@@ -273,7 +274,8 @@
       const read = F.turgorReading(row.answer, { crop, hot: row.hot === true, meters, meter: row.meter });
       if (read && read.roots) {
         const bid = (read.meter && text(read.meter.bedId)) || (meters.length === 1 ? text(meters[0].bedId) : '') || null;
-        add('roots:' + crop, 'Look at the roots, ' + crop, 'Still limp by evening', bid);
+        const wet = meters.filter(m => F.turgorReading(row.answer, { crop, hot: row.hot === true, meter: m }).roots).map(m => ({ bedId: m.bedId }));
+        add('roots:' + crop, 'Look at the roots, ' + crop, [formatPlaces(wet, beds), 'Pull one limp plant'].filter(Boolean).join('. '), bid);
       }
     }
 

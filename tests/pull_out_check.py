@@ -128,7 +128,7 @@ with sync_playwright() as pw:
 
     go(page, 'sow')
     page.wait_for_timeout(500)
-    js(page, "V.show('2027-11-24');")
+    js(page, "V.showWeek('2027-11-24');")
     page.wait_for_timeout(500)
 
     rendered = js(page, """
@@ -143,7 +143,7 @@ with sync_playwright() as pw:
           titleAttr: put ? put.title : ''
         };
       });
-      const text = ($('swWrap') || {}).innerText || '';
+      const text = rows.map(r => r.innerText).join(' ');
       const bad = /\\b(remove|nothing follows|day out|flip|jobs?)\\b/i.test(text);
       return { items, bad, side: document.querySelector('.view-sow').scrollWidth > document.querySelector('.view-sow').clientWidth + 1 };
     """)
@@ -184,7 +184,7 @@ with sync_playwright() as pw:
     # Check 390px phone Tasks layout with all 4 Pull out rows visible
     page.set_viewport_size({"width": 390, "height": 844})
     page.wait_for_timeout(500)
-    js(page, "V.setScope('field'); V.show('2027-11-24');")
+    js(page, "V.setScope('field'); V.showWeek('2027-11-24');")
     page.wait_for_timeout(400)
     phone_tasks = js(page, """
       const sw = document.querySelector('.view-sow');
@@ -199,7 +199,7 @@ with sync_playwright() as pw:
           phone_tasks["phone"] and phone_tasks["count"] >= 4 and not phone_tasks["side"], phone_tasks)
     page.set_viewport_size({"width": WIDTH, "height": 900})
     page.wait_for_timeout(500)
-    js(page, "V.setScope('all'); V.show('2027-11-24');")
+    js(page, "V.setScope('all'); V.showWeek('2027-11-24');")
     page.wait_for_timeout(400)
 
     # Test "Keep picking longer…" -> popup titled "Keep picking until", overlap refusal says "Nothing changed", valid extension moves harvestEnd, Undo restores
@@ -244,7 +244,7 @@ with sync_playwright() as pw:
           js(page, "return A.contentKey();") == key_before_delay)
 
     # Test ticking 14 days early (clock is Nov 10, Pull out is Nov 24 -> 14 days early!)
-    js(page, "V.show('2027-11-24');")
+    js(page, "V.showWeek('2027-11-24');")
     page.wait_for_timeout(400)
     before_early = js(page, "return { key: A.contentKey(), worth: forecastTotal(), yield: V.yieldTotal(S.engine, ['po-none']) };")
     page.locator(f'.tk-row[data-line="{none_row_key}"] [data-hook="tasks-tick"]').click()

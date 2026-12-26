@@ -46,7 +46,7 @@ def open_on(browser, month, day, late=None, until=None):
     page.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
     page.goto(url); page.wait_for_function("window.LRFApp && LRFApp.state.ready", timeout=20000)
     page.evaluate("async () => { await LRFApp.loadInventory(); }")
-    js(page, """A.setView('sow'); const [late, until] = arg;
+    js(page, """A.setView('sow'); V.showWeek(A.today()); const [late, until] = arg;
       const before = V.tasks().filter(t => open(t) && t.due < (until || now));
       A.recordWork(before.flatMap(t => t.items().map(i => ({ ...i, date: (i.kind === 'field' && late[i.id]) || t.due }))), { date: now, follow: true });
       V.setScope('field'); return null;""", [late or {}, until])
@@ -64,7 +64,7 @@ def cal(page): return js(page, CAL)
 def delay(page, pid):
     """Open the Delay calendar of the task that holds that planting, as a grower does: its row, then Delay."""
     key, half = js(page, "const t = V.tasks().find(t => open(t) && t.items().some(i => i.id === arg)); return [t.key, t.half];", pid)
-    js(page, "A.setView('sow'); V.setScope(arg); return null;", half); settle(page)
+    js(page, "A.setView('sow'); V.showWeek(A.today()); V.setScope(arg); return null;", half); settle(page)
     row = page.locator(f'.tk-row[data-line={json.dumps(key)}]').first
     if not row.locator('[data-act="delay"]:visible').count(): row.locator(".tk-words").click(); settle(page); page.wait_for_timeout(400)
     row.locator('[data-act="delay"]:visible').first.click(); settle(page)
