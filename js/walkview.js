@@ -50,8 +50,8 @@
     new: 2,
     group: 2,
     more: 2,
-    feedw: 2,
     find: 2,
+    much: 2,
     where: 2,
     photos: 2,
     done: 3,
@@ -119,7 +119,7 @@
       words: ['Firm', 'Flagged', 'Limp'],
       say: ['Held out at 1 pm.', 'Limp at 1 pm, firm again by 7 pm.', 'Limp at 1 pm, not back by 7 pm.']
     },
-    new: { ask: 'Press what you see', word: 'Anything new?', line: 'A leak, a dry spot, a puddle.' }
+    new: { ask: 'Press where you see it', word: 'Anything new?', more: 'Anything else?', line: 'Pests, spots, a leak, a dry spot.', outside: 'A leak, a dry spot, a puddle.' }
   };
   /** "You stopped at …", by page. */
   const STOPPED = { stem: 'stems', leaks: 'leaks', mid: 'midday', soil: 'soil', open: 'open problems', new: 'new problems', done: 'last week’s jobs', worked: 'last week’s move', set: 'fruit set', move: 'the move', also: 'this week’s list' };
@@ -311,6 +311,21 @@
     const multi = inBed.length > 1 || new Set(inBed.map(o => o.varietyId || o.plantingId)).size > 1;
     const varName = multi && target.varietyId ? eng.variety(target.varietyId)?.name : '';
     return [bed(target.bedId), varName, '6 in. below the tip'].filter(Boolean).join(', ');
+  }
+
+  /** One bed as the pages show it: its number, what stands in it, and that crop's tile. A bed of another garden is named by its garden. */
+  function bedRow(ctx, bedId) {
+    const eng = ctx.engine, garden = eng.gardenOf(eng.bedOf(bedId));
+    const occs = garden ? F.units(eng, garden.id, ctx.day).climate.occupants.filter(o => o.bedId === bedId) : [];
+    const crop = occs[0] && eng.crop(occs[0].cropId);
+    const groups = ctx.house.crops.filter(c => c.occupants.some(o => o.bedId === bedId)).map(c => c.short);
+    const names = groups.length ? groups : [...new Set(occs.map(o => eng.crop(o.cropId)?.name).filter(Boolean))];
+    return {
+      id: bedId,
+      bed: String(eng.bedOf(bedId)?.bed || bedId),
+      name: (garden && garden.id !== ctx.house.id ? garden.name : names.join(', ')) || 'Open',
+      tile: crop ? P.tile({ varietyId: occs[0].varietyId, cropId: crop.id, color: eng.cropColor(crop), label: crop.name }) : null
+    };
   }
 
   function signsFor(cropKey, look, lastLook) {
@@ -847,12 +862,13 @@
 
       /**
        * Draws one page in the walk's frame. see: what stands in the picture (a list or photos with fill). ask, word, line: the small line, the
-       * large word and the line under it. bar: the answers. left: a white key beside the green one. key, off: the green key's words, and shut.
+       * large word and the line under it. bar: the answers. left: a white key beside the green one. key, off: the green key's words, and shut; look 'white' where the key
+       * only leads to more to choose from.
        */
       function page(o) {
         const stage = o.stage ?? registry.get(cur?.name)?.stage ?? STAGE[cur?.name] ?? 0;
         const ask = h('p'), word = h('h1'), line = h('p');
-        nextBtn = tagged(P.key(' ', () => nextHandler && nextHandler(), { look: 'go', big: true }), { hook: 'walk-next' });
+        nextBtn = tagged(P.key(' ', () => nextHandler && nextHandler(), { look: o.look || 'go', big: true }), { hook: 'walk-next' });
         const see = h('div.np-walk-see', { 'data-fill': !!o.fill }, o.see);
         const words = h('section.np-walk-say', h('div.np-walk-words', { 'aria-live': 'polite' }, ask, word, line), o.bar || null,
           h('footer.np-walk-keys', o.left || null, nextBtn));
@@ -1075,7 +1091,7 @@
   });
 
   const kit = {
-    WORDS, CROPS, ASK, SPOT_ORDER, pictureSrc, stamp, weekdayOf, cap, low, bed, bedsLabel, spotOf, place, choice,
+    WORDS, CROPS, ASK, SPOT_ORDER, pictureSrc, stamp, weekdayOf, cap, low, bed, bedRow, bedsLabel, spotOf, place, choice,
     paintStrip, glider, plantBox, stillMotion, lookFromWalk, stemFromWalk, lastWalkLook, isStemDue, pickStemTarget, stemHintOf, signsFor, leakReason, middayReason
   };
 

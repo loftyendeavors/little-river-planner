@@ -1135,7 +1135,8 @@ try:
         page.locator('[data-hook="wf-walk"]').click()
         tap(house.locator('[data-hook="walk-house"]'))
         walk_on('new')
-        walk_press('Leak')
+        tap(walk.locator('[data-group="water"]'))
+        tap(walk.locator('[data-problem="leak"]'))
         bed_part('house-a-2', 'middle')
         fits = {'where': walk_fit()}
         walk_next()
@@ -1229,6 +1230,7 @@ try:
         page.locator('[data-hook="wf-walk"]').click()
         tap(house.locator('[data-hook="walk-house"]'))
         walk_on('new')
+        tap(walk.locator('[data-group="water"]'))
         job = page.evaluate('LRFWalkLog.tasks(LRFApp.state.plan.lrfNext.waterFeed).find(t => !t.done)')
         inspection = walk.locator('[data-task="' + job['id'] + '"]')
         check('The next walk still lists the inspection in the house',
@@ -1377,7 +1379,7 @@ try:
         again += [stem_kept() == 11.4]
         walk_press('Close')
         undone = []
-        for _ in range(4):
+        for _ in range(5):
             page.evaluate('LRFApp.undo()')
             undone.append([stem_kept(), *plants_kept()])
         page.set_viewport_size({'width': 390, 'height': 844})
@@ -1387,6 +1389,93 @@ try:
               start_ok and guard_ok and all(still) and all(fit) and signs_ok and carry_ok and stem_ok and cherry_ok and plants_ok and walked_ok and all(again)
               and undone[0] == [13, lush, balanced] and undone[-1] == [None, lush, '["none"]'] and not errors,
               [start_ok, guard_ok, still, fit, signs_ok, carry_ok, stem_ok, stem_words, cherry_ok, plants_ok, walked_ok, again, undone, errors])
+        # Two finds on one walk: septoria in one bed, and thrips in two with a photo. Thrips are
+        # opened again, changed, and taken back by Undo. A find never moves the feed.
+        def feed_row():
+            return page.evaluate("""() => JSON.stringify(LRFFarmWeek.farmWeek(LRFApp.state.engine, '2027-06-28').weeks['g-house-a']?.rows?.feed || null)""")
+        def finds_kept():
+            return page.evaluate("""() => Object.fromEntries(Object.values(LRFWalkLog.walks(LRFApp.state.plan.lrfNext.waterFeed, 'g-house-a')
+                .find(w => w.date === '2027-06-28')?.problems || {}).map(r => [r.code, [r.severity, LRFWalkLog.placesOf(r).map(x => x.bedId + ' ' + x.spot), Boolean(r.photo && LRFThumbs.get(r.photo))]]))""")
+        def codes_shown():
+            seen = set()
+            for group in ('pests', 'leaves', 'feed', 'fruit', 'stems'):
+                tap(walk.locator(f'[data-group="{group}"]'))
+                seen |= set(walk.locator('[data-problem]').evaluate_all('els => els.map(el => el.dataset.problem)'))
+                if next_key.is_enabled():
+                    walk_next()
+                    seen |= set(walk.locator('[data-problem]').evaluate_all('els => els.map(el => el.dataset.problem)'))
+                    tap(walk.locator('[data-hook="walk-back"]'))
+                tap(walk.locator('[data-hook="walk-back"]'))
+            return sorted(seen)
+        def find_open(group, code):
+            tap(walk.locator(f'[data-group="{group}"]'))
+            tap(walk.locator(f'[data-problem="{code}"]'))
+        def spot(bed, part):
+            row = walk.locator(f'[data-bed-row="{bed}"]')
+            if row.get_attribute('aria-expanded') == 'false':
+                tap(row)
+            tap(walk.locator(f'[data-bed="{bed}"][data-spot="{part}"]'))
+        feed_before = feed_row()
+        page.set_viewport_size({'width': 360, 'height': 640})
+        page.locator('[data-hook="wf-walk"]').click()
+        tap(house.locator('[data-hook="walk-house"]'))
+        walk_on('new')
+        a_codes = codes_shown()
+        find_open('leaves', 'septoria')
+        fits = [walk_fit()]
+        walk_next()
+        before = walk_keys()
+        walk_word('patches')
+        fits += [walk_fit(), before == walk_keys()]
+        walk_next()
+        asked_where = key_words() == '- Press a bed above'
+        spot('house-a-2', 'back')
+        fits += [walk_fit()]
+        walk_next()
+        find_open('pests', 'thrips')
+        walk_next()
+        walk_next()
+        spot('house-a-2', 'back')
+        spot('house-a-3', 'door')
+        walk.locator('input[type=file]').set_input_files(Path(sys.argv[1]) / 'pictures/find-t-thrips.webp')
+        walk.locator('[data-hook="walk-photo"][aria-pressed="true"]').wait_for()
+        walk_next()
+        walk.locator('[data-page="new"]').wait_for()
+        two_kept = finds_kept()
+        thrips = ['few', ['house-a-2 back', 'house-a-3 door'], True]
+        find_open('pests', 'thrips')
+        walk_next()
+        walk_word('patches')
+        walk_next()
+        spot('house-a-3', 'door')
+        walk_next()
+        walk.locator('[data-page="new"]').wait_for()
+        changed = finds_kept()
+        feed_same = feed_row() == feed_before and feed_before != 'null'
+        walk_press('Close')
+        page.evaluate('LRFApp.undo()')
+        change_undone = finds_kept()
+        page.evaluate('LRFApp.undo()')
+        find_undone = finds_kept()
+        page.locator('[data-hook="wf-walk"]').click()
+        tap(walk.locator('.np-walk-house[data-garden="g-house-b"] [data-hook="walk-house"]'))
+        walk_on('new')
+        b_codes = codes_shown()
+        walk_press('Close')
+        page.set_viewport_size({'width': 390, 'height': 844})
+        septoria = {'septoria': ['patches', ['house-a-2 back'], False]}
+        codes_ok = page.evaluate("""([a, b]) => {
+            const P = LRFCore.PROBLEMS, crops = code => P[code].crops || [];
+            return [...a, ...b].every(code => P[code]) && a.length > 20 && b.length > 20
+                && b.every(code => !crops(code).length || crops(code).some(c => c !== 'tomato' && c !== 'cherry'));
+        }""", [a_codes, b_codes])
+        check('Anything new keeps two finds with their beds and a photo, opens one again to change it, Undo takes back one save at a time, '
+              'the feed stays as it was, and House B lists nothing only tomatoes get',
+              all(fits) and asked_where and two_kept == {**septoria, 'thrips': thrips}
+              and changed == {**septoria, 'thrips': ['patches', ['house-a-2 back'], True]}
+              and change_undone == two_kept and find_undone == septoria and feed_same and codes_ok and not errors,
+              [fits, asked_where, two_kept, changed, change_undone, find_undone, feed_same, codes_ok, a_codes, b_codes, errors])
+        page.evaluate('LRFApp.undo()')
         page.evaluate("""() => {
             const at = (day, hour) => new Date(Date.UTC(2027, 4, day, hour)).toISOString();
             const gardenId = 'g-house-a';
