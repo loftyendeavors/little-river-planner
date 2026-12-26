@@ -811,7 +811,8 @@
   }
   /**
    * Meter scale bands on a given farm day for a crop depletion fraction p (#801 rule 2).
-   * Returns { source: 'meter' | 'table', markedOn, pct(reading) } (with active full/refill when source is 'meter').
+   * Returns { source: 'meter' | 'table', markedOn, pct(reading, held) } (with active full/refill when source is 'meter').
+   * pct is held between 0 and 100, as a figure to show; held false gives it as it comes, for how far a reading moved.
    */
   function bandsFor(placement, day, p, opts = {}) {
     const fallback = { source: 'table', markedOn: null, pct: () => null };
@@ -839,7 +840,7 @@
     const refillVal = refill.reading;
     const span = fullVal - refillVal;
     const markedOn = full.day >= refill.day ? full.day : refill.day;
-    function pct(reading) {
+    function pct(reading, held = true) {
       if (reading == null || typeof reading === 'boolean' || typeof reading === 'object') {
         return null;
       }
@@ -851,8 +852,7 @@
         return null;
       }
       const raw = 100 - pVal * 100 * (fullVal - s) / span;
-      const clamped = Math.max(0, Math.min(100, raw));
-      const out = Number(clamped.toFixed(6));
+      const out = Number((held ? Math.max(0, Math.min(100, raw)) : raw).toFixed(6));
       return Object.is(out, -0) ? 0 : out;
     }
     return {
