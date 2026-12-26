@@ -256,6 +256,7 @@ button.np-group-tray[data-side] { flex-direction: row; align-items: center; just
 .np-minis { display: flex; flex-wrap: wrap; align-items: center; gap: var(--np-space-4); }
 .np-group-to { gap: var(--np-space-12); padding: 0 var(--np-space-8) 0 var(--np-space-24); }
 .np-group-key { align-items: stretch; gap: var(--np-space-8); padding: var(--np-space-8) 0; }
+.np-group-key .np-key { height: auto; min-height: var(--np-key); padding: var(--np-space-4) var(--np-space-8); text-align: center; text-wrap: balance; white-space: normal; }
 .np-job { position: relative; min-height: 60px; padding: var(--np-space-8) 0; }
 [data-tall] .np-job { min-height: 52px; padding: var(--np-space-4) 0; }
 [data-tall]:not(:has(.np-job:nth-child(3))) .np-job { min-height: 76px; }
@@ -359,8 +360,8 @@ b.np-seeds { font-size: var(--np-type-16); }
 /* below 1400 "How" goes under "Where"; from 2400 the panel stands open beside a whole list */
 @media (max-width: 1399px) {
   .np-beside[data-open] { grid-template-columns: minmax(0, 1fr) 460px; }
-  .np-list:not([data-slim]) { --np-group: 76px 214px minmax(0, 1fr) 176px 156px; --np-row: 60px minmax(0, 1fr) 136px 56px; }
-  .np-list[data-hand]:not([data-slim]) { --np-group: 76px 186px minmax(0, 1fr) 150px 140px; --np-row: 60px minmax(0, 1fr) 116px 48px 148px; }
+  .np-list:not([data-slim]), .np-list[data-late]:not([data-slim]) { --np-group: 76px 214px minmax(0, 1fr) 176px 156px; --np-row: 60px minmax(0, 1fr) 136px 56px; }
+  .np-list[data-hand]:not([data-slim]), .np-list[data-late][data-hand]:not([data-slim]) { --np-group: 76px 186px minmax(0, 1fr) 150px 140px; --np-row: 60px minmax(0, 1fr) 116px 48px 148px; }
   .np-list .np-how, .np-head h1 small { display: none; }
   .np-list[data-late] .np-group:not([data-late]) > .np-group-key { padding-left: 0; }
   .np-group[data-late] > .np-group-key { grid-template-columns: 1fr; }
@@ -395,7 +396,7 @@ b.np-seeds { font-size: var(--np-type-16); }
 .np-face > div { flex: 1; min-width: 0; display: grid; gap: var(--np-space-8); }
 .np-face > .np-icon { color: var(--np-mut); }
 .np-nursery[data-phone] h3 { font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.015em; }
-.np-nursery[data-phone] h3 small { margin-left: var(--np-space-8); font: 400 var(--np-type-15)/20px var(--np-face); letter-spacing: 0; }
+.np-nursery[data-phone] h3 small { display: inline-block; margin-left: var(--np-space-8); font: 400 var(--np-type-15)/20px var(--np-face); letter-spacing: 0; }
 .np-face .np-kind { display: flex; align-items: center; gap: var(--np-space-8); }
 .np-face .np-kind + .np-kind { margin-top: var(--np-space-8); }
 .np-kind p { flex: 1; min-width: 0; }

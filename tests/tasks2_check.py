@@ -1036,7 +1036,7 @@ def run(pw):
             tk_pot = js(pp2, "const r = row(arg.key); return r ? (r.querySelector('.tk-sub') || {}).textContent || '' : '';", po)
             js(pp2, "LRFTraysView.open('week'); V.show(now); return null;")
             settle(pp2)
-            nu_pot = js(pp2, "const r = [...document.querySelectorAll('[data-hook="nursery-job"]')].find(x => x.dataset.line === arg.key), g = r && r.closest('[data-hook="nursery-group"]'), at = g ? [...g.querySelectorAll('[data-hook="nursery-job"]')].indexOf(r) : 0, to = g ? g.querySelectorAll('.np-group-to p') : []; return r ? r.textContent + ' | ' + (to[at] || to[0]).textContent : '';", po)
+            nu_pot = js(pp2, """const r = [...document.querySelectorAll('[data-hook="nursery-job"]')].find(x => x.dataset.line === arg.key), g = r && r.closest('[data-hook="nursery-group"]'), at = g ? [...g.querySelectorAll('[data-hook="nursery-job"]')].indexOf(r) : 0, to = g ? g.querySelectorAll('.np-group-to p') : []; return r ? r.textContent + ' | ' + (to[at] || to[0]).textContent : '';""", po)
             pp2.locator(f'[data-hook="nursery-job"][data-line={json.dumps(po["key"])}] p button').click()
             settle(pp2)
             pp2.click("[data-hook='nursery-panel'] .np-key:text-is('Show on the Map')")

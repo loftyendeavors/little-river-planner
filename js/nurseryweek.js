@@ -30,6 +30,7 @@
   // ── the jobs on screen, by the tray that is filled ──
   const isOpen = t => t.state === 'open' || t.state === 'part';
   const wordOf = g => (g.wool ? 'sheet' : 'tray');
+  const cap = x => x.charAt(0).toUpperCase() + x.slice(1);
   const seedsACell = l => (l.kind === 'live' ? App.state.engine.liveSow(l.crop).perCell : l.batch ? l.batch.seedsPerCell : 0) || 0;
   /** Seed of several sowings in one phrase: seeds together, weight beside it. */
   /** The seed a sowing still takes: of one recorded in part, what is left. */
@@ -70,7 +71,27 @@
     together('pots', jobs.filter(t => t.sow && t.id !== 'live' && !drawn.has(t.key)), t => `${t.line.date}|${isOpen(t)}`);
     for (const id of ['potup', 'harden']) together(id, jobs.filter(t => t.id === id), t => `${t.due}|${isOpen(t)}|${isOpen(t) ? '' : t.on}`);
     for (const g of out) finish(g);
+    tellApart(out);
     return out.sort((a, b) => a.day.localeCompare(b.day) || Math.min(...a.jobs.map(t => at.get(t.key))) - Math.min(...b.jobs.map(t => at.get(t.key))));
+  }
+  /**
+   * What fills it, in a name the same on the head, the key, the picker and the open tray: "Stock tray", "3 Lettuce sheets", "Tomato pots".
+   * One crop gives its name; two or more share a tray only where they are sown together, and that tray is said to be shared.
+   */
+  function called(g, word, n) {
+    const crops = [...new Set(g.jobs.map(t => t.line.crop.name))], one = crops.length === 1 ? `${T.short(crops[0])} ${word}` : g.trays.length && g.kind !== 'live' ? `shared ${word}` : word;
+    return n === 1 ? cap(one) : `${n ? `${num(n)} ` : ''}${n ? one : cap(one)}s`;
+  }
+  /** Two groups of one day never carry one name: a numbered tray then says its crop, any other its variety. */
+  function tellApart(groups) {
+    const by = new Map();
+    for (const g of groups) if (g.kind === 'trays') { const k = `${g.day}|${g.title}`; by.set(k, [...(by.get(k) || []), g]); }
+    for (const same of by.values()) if (same.length > 1) for (const g of same) {
+      const crops = [...new Set(g.jobs.map(t => t.line.crop.name))];
+      if (g.numbered && crops.length === 1) g.title = `${T.short(crops[0])} ${g.title.charAt(0).toLowerCase()}${g.title.slice(1)}`;
+      else if (!g.numbered && g.jobs.length === 1) g.title = `${g.trays.length > 1 ? `${num(g.trays.length)} ` : ''}${g.jobs[0].line.name} ${wordOf(g)}${g.trays.length > 1 ? 's' : ''}`;
+      g.sown = `${g.title} sown`;
+    }
   }
   /** What a group is called, what its key says, and how it is drawn. */
   function finish(g) {
@@ -84,26 +105,30 @@
         for (let i = 0; i < n; i++) g.trays.push({ t: one, at: 0, of: 1 });
       }
       g.size = how.how === 'cells' && how.cells > 0 ? num(how.cells) : '';
-      g.title = `${plural(g.trays.length, 'tray')}${g.size ? ` of ${g.size}` : ', open'}`;
-      g.sub = ['live', seeds].filter(Boolean).join(', ');
-      g.sown = `${g.trays.length === 1 ? 'Tray' : `${num(g.trays.length)} trays`} sown`;
+      const n = g.trays.length;
+      g.title = n === 1 ? 'Live tray' : `${num(n)} live trays`;
+      g.sub = g.size ? `${g.size} cells${n > 1 ? ' each' : ''}` : `open tray${n > 1 ? 's' : ''}`;
+      g.seeds = seeds;
+      g.sown = `${g.title} sown`;
       return;
     }
     if (g.kind === 'trays') {
-      const n = g.trays.length, { t, of } = g.trays[0], word = wordOf(g), cells = g.trays.reduce((k, x) => k + x.t.parts.reduce((m, p) => m + p.cells, 0), 0);
+      const n = g.trays.length, { t, of } = g.trays[0], word = wordOf(g);
       g.size = num(t.cells);
       g.numbered = of > n;   // some of a larger set: named by the number the planner gives it, on Tasks and on paper too
       const ats = g.trays.map(x => num(x.at)), named = `${word}${n > 1 ? 's' : ''} ${list(ats)}`;
-      g.title = g.numbered ? named.charAt(0).toUpperCase() + named.slice(1) : `${plural(n, word)} of ${g.size}`;
-      g.sub = g.numbered ? `${g.size} cells${n > 1 ? ' each' : ''}` : `${plural(cells, 'cell')}${g.wool ? ', rockwool' : ''}`;
+      // a set of its own has no number to say: Tasks and the printed sheet count from 1 again in every set, so a day's count would clash with theirs
+      g.title = g.numbered ? cap(named) : called(g, word, n);
+      g.sub = `${g.size} cells${n > 1 ? ' each' : ''}${g.wool ? ', rockwool' : ''}`;
       g.seeds = seeds;
-      g.sown = `${g.numbered ? g.title : n === 1 ? word.replace(/^./, c => c.toUpperCase()) : `${num(n)} ${word}s`} sown`;
+      g.sown = `${g.title} sown`;
       return;
     }
     if (g.kind === 'pots') {
-      const pots = g.jobs.reduce((n, t) => n + (t.line.batch ? t.line.batch.cells : 0), 0);
-      g.title = g.jobs.every(t => t.line.batch && t.line.batch.medium === 'pots') ? plural(pots, 'pot') : plural(pots, 'cell');
-      g.sub = seeds;
+      const n = g.jobs.reduce((k, t) => k + (t.line.batch ? t.line.batch.cells : 0), 0), pots = g.jobs.every(t => t.line.batch && t.line.batch.medium === 'pots');
+      g.title = called(g, pots ? 'pot' : 'tray', 0);
+      g.sub = plural(n, pots ? 'pot' : 'cell');
+      g.seeds = seeds;
       g.sown = `${g.title} sown`;
       return;
     }
@@ -123,7 +148,7 @@
     if (!mine.length) return Desk().handling(t).filter(Boolean);
     if (g.jobs.length === 1 && !g.numbered) return [`${plural(l.batch.rowsSown, 'row')} of ${num(mine[0].x.t.cols)}`];
     if (g.trays.length === 1) return [rowsWord(mine[0].p)];
-    const word = wordOf(g).replace(/^./, c => c.toUpperCase());
+    const word = cap(wordOf(g));
     return mine.map(({ x, p }) => `${word} ${num(x.at)}, ${rowsWord(p).toLowerCase()}`);
   }
   const howOf = t => { const n = seedsACell(t.line); return n ? `${plural(+n.toFixed(1), 'seed')} a cell` : ''; };
@@ -349,8 +374,8 @@
   function trayPanel(g, m) {
     const phone = onPhone(), live = g.kind === 'live', upTo = open.stop ? g.jobs.findIndex(t => t.key === open.stop) : -1, lit = litOf(g, open.stop), press = g.open.length > 1;
     const meant = g.open.filter(t => upTo >= 0 && g.jobs.indexOf(t) <= upTo), left = g.open.filter(t => !meant.includes(t)), rates = [...new Set(g.jobs.map(howOf).filter(Boolean))];
-    const title = g.jobs.length === 1 && !g.numbered ? g.jobs[0].line.name : g.title, all = g.jobs.reduce((n, t) => n + leftOf(t), 0), sown = [...g.done.filter(t => t.state === 'done'), ...meant];
-    const note = sown.length && seedWords(sown) ? `${seedWords(sown).replace(/ seeds?$/, '')} of ${seedWords(g.jobs) || num(all)} sown` : [title === g.title ? `${g.size || ''}${g.size ? ' cells' : ''}` : g.title, rates.length === 1 ? rates[0] : ''].filter(Boolean).join(', ');
+    const all = g.jobs.reduce((n, t) => n + leftOf(t), 0), sown = [...g.done.filter(t => t.state === 'done'), ...meant];
+    const note = sown.length && seedWords(sown) ? `${seedWords(sown).replace(/ seeds?$/, '')} of ${seedWords(g.jobs) || num(all)} sown` : [g.sub, rates.length === 1 ? rates[0] : ''].filter(Boolean).join(', ');
     const pressed = key => () => { open = { ...open, stop: open.stop === key ? null : key }; focusOn = keyId('cells', key); render(); };
     const body = [];
     if (g.trays.length === 1 && !(live && g.jobs.length > 1)) {
@@ -383,7 +408,7 @@
       h('div.np-panel-sum', meant.length ? [h('b', seedWords(meant) || plural(meant.length, 'variety', 'varieties')), h('span', left.length ? `${seedWords(left) ? seedWords(left).replace(/ seeds?$/, '') : num(left.length)} to go` : '')] : press ? h('span', 'Stopped part-way? Press the last variety you finished.') : null),
       phone && !meant.length && m.groups.filter(x => x.trays.length).length > 1 ? stripOf(g, m) : null,
       h('div.np-panel-keys', meant.length ? P.key('Undo', () => { open = { ...open, stop: null }; render(); }, { look: phone ? 'white' : null, big: phone }) : phone || live || g.wool ? null : P.key('Print the day', () => root.LRFTrayMapView.printDays([g.day])), at(go, 'nuPanelGo'))];
-    return [headOf(title, note), body, foot];
+    return [headOf(g.title, note), body, foot];
   }
   /** On a phone, the day's other trays under the one drawn. */
   const stripOf = (g, m) => h('div.np-strip', m.groups.filter(x => x.trays.length && x.day === g.day).slice(0, 5).map(x => h('button', { type: 'button', 'aria-label': `${x.title}, ${x.jobs[0].line.crop.name}`, 'aria-pressed': String(x === g), onclick: () => { open = { what: 'tray', key: x.open[0].key, stop: null }; render(); } }, smallTray(x.trays[0].t, 44, litOf(x)), h('b', x.numbered ? list(x.trays.map(y => num(y.at))) : T.short(x.jobs[0].line.crop.name)))));
@@ -412,7 +437,7 @@
         used = h('label.np-used', h('b', 'Seed used'), box, words);
       }
     }
-    return [headOf(t.line.name, [g.numbered || g.kind !== 'trays' ? g.title : '', ...where, sum].filter(Boolean).join(', ').replace(', Row', ', row'), tile(t.line, true)),
+    return [headOf(t.line.name, [g.title, ...where, sum].filter(Boolean).join(', ').replace(', Row', ', row'), tile(t.line, true)),
       [h('p', subOf(t)), h('p', Desk().goesTo(t).filter(Boolean).join(', ')), carried ? carried.where.map(x => h('p.np-mut', x)) : null, sayings(t), handOf(t, m), seed && !seed.entered ? h('p.np-mut', 'No seed is entered for it.') : null, over ? h('p', doneWord(t, m.now).replace(/^./, c => c.toUpperCase())) : null, saidOf(m, [t.key])],
       [used, go, over ? null : h('div.np-two', at(P.key('Put it off', quietly(() => Desk().putOff([t.key], putId)), k), putId),
         amount && amount.can ? P.key('Seed used', () => { typed = told ? null : { key: t.key, value: String(amount.planned) }; focusOn = told ? null : 'nuUsed'; render(); }, { ...k, on: !!told }) : null,
@@ -540,7 +565,7 @@
     const press = () => show(g.trays.length ? { what: 'tray', key: g.open[0].key, stop: null } : { what: 'job', key: g.open[0].key });
     const job = t => h('div.np-kind', { dataset: { job: '1', line: t.key }, 'data-over': !isOpen(t) }, g.trays.length ? chip(t.key) : null, tile(t.line), h('p', t.line.name, h('small', !isOpen(t) ? doneWord(t, m.now) : tray ? '' : [whereOf(g, t).join(', '), g.kind === 'live' ? Desk().goesTo(t)[0] : ''].filter(Boolean).join(', ')), isOpen(t) ? sayings(t) : null));
     const jobs = g.trays.length ? h('div', g.jobs.map(job)) : h('div', g.jobs.map(t => at(h('button.np-kind', { type: 'button', dataset: { job: '1', line: t.key }, onclick: quietly(() => show({ what: 'job', key: t.key })) }, tile(t.line), h('p', t.line.name, h('small', whereOf(g, t).join(', ')), sayings(t)), P.icon('right')), keyId('job', t.key))));
-    const later = g.late && Desk().outIfToday(keys), title = h('h3', g.title, h('small', g.late ? '' : g.seeds || g.sub));
+    const later = g.late && Desk().outIfToday(keys), title = h('h3', g.title, h('small', [g.sub, g.seeds].filter(Boolean).join(', ')));
     const face = [tray ? drawTray(g.trays[0].t, 64, 104, { lit: litOf(g) }).svg : null, h('div', title, g.late ? h('p.np-hot', `Not ${g.open[0].sow ? 'sown' : 'done'} ${onDue(g.day)}`) : null, g.trays.length && !tray ? h('span.np-minis', small(g, 36, 10)) : null, g.trays.length ? jobs : null)];
     return h('section.np-group', data, g.trays.length ? at(h('button.np-face', { type: 'button', 'aria-label': `${g.title}: ${list(g.jobs.map(t => t.line.name))}`, onclick: quietly(press) }, face, P.icon('right')), keyId('tray', g.jobs[0].key)) : [h('div.np-face', face), jobs],
       later ? h('p', h('b', `${g.open[0].sow ? 'Sown' : 'Done'} today, it goes out ${day(d(later.to))}.`), ` ${plural(later.days, 'day')} later than planned.`) : null, saidOf(m, keys),

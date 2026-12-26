@@ -48,7 +48,7 @@ PICK = """(() => { const all = LRFSowView.figures().list.filter(LRFTrayMap.inTra
 # the page's groups, each tray with what the model gives it: the rows of every variety on it, and the cells its sowings fill
 DRAWN = """(day => { const lines = LRFSowView.figures().list.filter(l => LRFTrayMap.inTrays(l) && l.date === day), model = LRFTrayMap.dayTrays(lines), groups = [...document.querySelectorAll('[data-hook="nursery-group"]')];
   const rows = [...document.querySelectorAll('[data-hook="nursery-job"]')].map(r => ({ key: r.dataset.line, where: r.querySelector('.np-where').textContent, seeds: r.querySelector('.np-seeds').textContent }));
-  return { trays: model.trays.length, groups: groups.map(g => ({ title: g.querySelector('.np-group-tray b').textContent, keys: [...g.querySelectorAll('[data-hook="nursery-job"]')].map(r => r.dataset.line), cells: g.querySelectorAll('.np-group-tray svg g rect').length })), rows,
+  return { trays: model.trays.length, groups: groups.map(g => ({ name: g.querySelector('.np-group-tray b').textContent, size: g.querySelector('.np-group-tray small').textContent.split(' ')[0], key: (g.querySelector('.np-group-key .np-key') || {}).textContent || '', keys: [...g.querySelectorAll('[data-hook="nursery-job"]')].map(r => r.dataset.line), cells: g.querySelectorAll('.np-group-tray svg g rect').length })), rows,
     want: model.trays.map(t => ({ at: t.at, of: t.of, cells: t.cells, keys: t.parts.map(p => p.key), rows: t.parts.map(p => [p.key, p.from, p.to]) })), perLine: lines.map(l => ({ key: l.key, want: l.batch && Number.isInteger(l.batch.rowsSown) ? l.batch.cells : null, amount: l.amount, got: model.trays.reduce((n, x) => n + x.parts.filter(p => p.key === l.key).reduce((k, p) => k + p.cells, 0), 0) })),
     sideways: document.documentElement.scrollWidth > document.documentElement.clientWidth || document.getElementById('traysView').scrollWidth > document.getElementById('traysView').clientWidth }; })"""
 # open Get ready, which counts what is still to sow
@@ -95,6 +95,8 @@ with sync_playwright() as p:
         d = page.evaluate(DRAWN, day)
         stands = [k for g in d["groups"] for k in g["keys"]]
         check(f"every sowing of {day} stands once, and a tray's varieties stand in one group", sorted(stands) == sorted(x["key"] for x in d["perLine"]) and all(any(set(t["keys"]) <= set(g["keys"]) for g in d["groups"]) for t in d["want"]), d)
+        names = [g["name"] for g in d["groups"]]
+        check(f"on {day} no two groups have one name, each key says it, and each tray says the cells the whole of it has", len(set(names)) == len(names) and all(g["name"] in g["key"] for g in d["groups"]) and all(g["size"] in {str(t["cells"]) for t in d["want"] if set(t["keys"]) <= set(g["keys"])} for g in d["groups"]), d["groups"])
         said_rows = {r["key"]: r["where"] for r in d["rows"]}
         alone = [t for t in d["want"] if len(t["keys"]) > 1 and sum(1 for u in d["want"] if set(u["keys"]) & set(t["keys"])) == 1]
         check(f"on {day} each variety's row says the rows the planner gives it", all((f"Rows {a} to {b}" if a != b else f"Row {a}").lower() in said_rows[k].lower() for t in alone for k, a, b in t["rows"]), [alone, said_rows])

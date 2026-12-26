@@ -211,7 +211,10 @@ Tasks was built to it, and Seeds stands in it: no eyebrow, no standing paragraph
 closes with "Done". Only This week is built again (`js/nurseryweek.js`); the other three keep the old look under the new head, and are for a computer.
 
 - **This week is by the tray that is filled.** Each day is a heading and its trays, a tray's varieties in the order they go in it, each with its rows, its cells and
-  its seed. Trays that one sowing runs across stand as one group, because a sowing is recorded whole. A group has one key, "Tray sown", and a row its own.
+  its seed. Trays that one sowing runs across stand as one group, because a sowing is recorded whole. A group has one key, "Tray 1 sown".
+- **A tray has one name everywhere:** on its head, its key, the phone's picker and when it is open. "Tray 2" where a set is sown a tray at a time, by the number Tasks and the
+  printed sheet give it. A set of its own is named by its crop, "Stock tray", "3 Lettuce sheets", because those numbers start from 1 again in every set. Under the name,
+  the cells the whole tray has, then its seed.
 - **The tray stands beside the list, drawn cell for cell,** the end the rows are counted from at the top. A row pressed on it says "sown to here", and snaps to the end of that
   variety. With nothing picked the panel says what to get ready: trays, mix, seed.
 - **A tray has twelve colors of its own** (`--np-fruit-1` to `-12`), given in the order varieties go in the week. They tell two rows apart and mean nothing else.
