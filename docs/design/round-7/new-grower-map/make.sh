@@ -1,0 +1,1 @@
+cd /home/claude/shop/new-grower/map; for f in small blocks field "small plain" "blocks plain" "field plain"; do node src/farm-make.cjs /home/claude/design/ $f | cut -c1-150; FARM=${f/ /-} python3 app/build.py; done

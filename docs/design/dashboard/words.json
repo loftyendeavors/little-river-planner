@@ -13,7 +13,9 @@
  "merged": {
   "1362": "Soil meter marks survive when two devices join",
   "1288": "The week’s move hears everything you say on the walk",
-  "1260": "Crop data, Map and Timeline open faster"
+  "1260": "Crop data, Map and Timeline open faster",
+  "1404": "Count your seed by picture",
+  "1406": "Lettuce sown for only some beds counts right"
  },
  "prs": {
   "1405": {
@@ -39,14 +41,6 @@
   },
   "1400": {
    "t": "Tonight’s notes"
-  },
-  "1404": {
-   "t": "Count your seed by picture",
-   "say": "With your other chat"
-  },
-  "1406": {
-   "t": "Lettuce sown for only some beds",
-   "say": "With your other chat"
   },
   "1209": {
    "t": "Scout’s shorter answers",

@@ -1,8 +1,8 @@
 {
- "at": "2026-12-26T04:37:45.054963+00:00",
+ "at": "2026-12-26T04:58:33.917131+00:00",
  "running": true,
  "round": 1,
- "line": "Round 1. The Nursery’s week is built and kept by you. Your review book has 10 pages, three of them new drawings for the Map.",
+ "line": "Round 1. The seed count and the first sowing fix are in the planner. Your review book has 11 pages.",
  "stop": "",
  "goal": {
   "t": "first sowing",
@@ -45,7 +45,7 @@
   {
    "id": "seedcount",
    "t": "Count your seed",
-   "say": "Once the new count page is in.",
+   "say": "The new page is in the planner: Count seed on Seeds, or under More on your phone.",
    "by": "2027-01-08"
   },
   {
@@ -65,71 +65,62 @@
   {
    "t": "The Map, a garden opened",
    "step": 3,
-   "say": "Testing every garden. The towers’ card crashed and is being mended.",
-   "at": "2026-12-26T04:33:57.155682+00:00"
+   "say": "Keyboard, doors, towers and crates pass. Screen widths are next.",
+   "at": "2026-12-26T04:39:58.992956+00:00"
   },
   {
    "t": "Printed nursery sheet",
-   "step": 2,
-   "say": "Every tray drawn, for January 18.",
-   "at": "2026-12-26T04:33:57.155682+00:00"
-  },
-  {
-   "t": "Drawing: planting on the Map",
-   "step": 4,
-   "say": "In your review book.",
-   "state": "ready",
-   "at": "2026-12-26T04:37:45.025137+00:00"
-  },
-  {
-   "t": "Drawing: a bed’s drip lines, a garden’s settings",
-   "step": 4,
-   "say": "In your review book.",
-   "at": "2026-12-26T04:37:45.025137+00:00",
-   "state": "ready"
-  },
-  {
-   "t": "Drawing: making a garden",
-   "step": 4,
-   "say": "In your review book.",
-   "state": "ready",
-   "at": "2026-12-26T04:37:45.025137+00:00"
+   "step": 3,
+   "say": "Built. Checks and words.",
+   "at": "2026-12-26T04:58:33.857644+00:00"
   },
   {
    "t": "The Nursery’s week",
+   "step": 3,
+   "say": "You kept it. It is being fitted to the seed count that went in at 11:37 pm.",
+   "at": "2026-12-26T04:39:58.992956+00:00"
+  },
+  {
+   "t": "Which open bed fills a week with none",
+   "step": 4,
+   "say": "Fitted. One more reading, because it holds planning figures.",
+   "at": "2026-12-26T04:58:33.857644+00:00"
+  },
+  {
+   "t": "Drawing: the Map for a new grower",
+   "step": 4,
+   "say": "In your review book.",
+   "at": "2026-12-26T04:58:33.857644+00:00",
+   "state": "ready"
+  },
+  {
+   "t": "Drawings in your review book",
    "step": 4,
    "state": "ready",
-   "say": "You kept it tonight. January 18 matches your live plan: 7 varieties, 3 trays, 288 seeds.",
-   "at": "2026-12-26T04:33:57.155682+00:00"
+   "say": "Planting on the Map, drip lines, a garden’s settings, making a garden, Water’s windows.",
+   "at": "2026-12-26T04:39:58.992956+00:00"
+  },
+  {
+   "t": "Sowing fixes, two to four",
+   "step": 2,
+   "say": "The first went in at 11:56 pm. Your other chat is on the second.",
+   "at": "2026-12-26T04:57:57Z"
   },
   {
    "t": "Scout’s shorter answers",
    "step": 3,
    "state": "stuck",
    "say": "One outdated word in a test. The fix was refused by the permission setting.",
-   "at": "2026-12-26T04:33:57.155682+00:00"
-  },
-  {
-   "t": "Seed count and the sowing fixes",
-   "step": 4,
-   "say": "Still with your other chat. I leave them alone until it is quiet.",
-   "at": "2026-12-26T04:30:59Z"
-  },
-  {
-   "t": "Water’s small windows",
-   "step": 4,
-   "state": "ready",
-   "say": "50 windows, down to 10 cards. In your review book.",
-   "at": "2026-12-26T04:37:45.025137+00:00"
+   "at": "2026-12-26T04:33:00Z"
   }
  ],
  "stages": [
   {
    "t": "January 18",
-   "done": 0,
+   "done": 2,
    "of": 7,
    "by": "2027-01-11",
-   "say": "Nursery week, its printed sheet, seed count, four sowing fixes."
+   "say": "The seed count and the first sowing fix are in. Left: the Nursery week, its printed sheet and three fixes."
   },
   {
    "t": "The Map",
@@ -162,6 +153,14 @@
   }
  ],
  "done": [
+  {
+   "t": "Lettuce sown for only some beds counts right",
+   "at": "Dec 25, 11:56 pm"
+  },
+  {
+   "t": "Count your seed by picture",
+   "at": "Dec 25, 11:37 pm"
+  },
   {
    "t": "The Map’s first step: the whole farm",
    "at": "Dec 25"
@@ -198,19 +197,28 @@
   }
  ],
  "gh": {
-  "at": "2026-12-26T04:37:45.054963+00:00",
+  "at": "2026-12-26T04:58:33.917131+00:00",
   "main": {
-   "s": "green",
-   "when": "2026-12-26T02:50:56Z"
+   "s": "running",
+   "when": "2026-12-26T04:56:17Z"
   },
   "prs": [
    {
-    "n": 1400,
-    "t": "Tonight’s notes",
+    "n": 1405,
+    "t": "The Nursery’s week, tray by tray",
+    "s": "behind",
+    "say": "",
+    "held": false,
+    "url": "https://github.com/loftyendeavors/little-river-planner/pull/1405",
+    "ready": false
+   },
+   {
+    "n": 1403,
+    "t": "Which open bed fills a week with none",
     "s": "running",
     "say": "",
     "held": false,
-    "url": "https://github.com/loftyendeavors/little-river-planner/pull/1400",
+    "url": "https://github.com/loftyendeavors/little-river-planner/pull/1403",
     "ready": false
    },
    {
@@ -223,30 +231,21 @@
     "ready": true
    },
    {
+    "n": 1400,
+    "t": "Tonight’s notes",
+    "s": "green",
+    "say": "",
+    "held": false,
+    "url": "https://github.com/loftyendeavors/little-river-planner/pull/1400",
+    "ready": true
+   },
+   {
     "n": 1402,
     "t": "Your garden arrangement is kept with the plan",
     "s": "green",
     "say": "",
     "held": false,
     "url": "https://github.com/loftyendeavors/little-river-planner/pull/1402",
-    "ready": true
-   },
-   {
-    "n": 1403,
-    "t": "Which open bed fills a week with none",
-    "s": "green",
-    "say": "",
-    "held": false,
-    "url": "https://github.com/loftyendeavors/little-river-planner/pull/1403",
-    "ready": true
-   },
-   {
-    "n": 1405,
-    "t": "The Nursery’s week, tray by tray",
-    "s": "green",
-    "say": "",
-    "held": false,
-    "url": "https://github.com/loftyendeavors/little-river-planner/pull/1405",
     "ready": true
    },
    {
@@ -265,15 +264,6 @@
     "say": "Older look. Replaced by a page you kept",
     "held": true,
     "url": "https://github.com/loftyendeavors/little-river-planner/pull/1297",
-    "ready": false
-   },
-   {
-    "n": 1406,
-    "t": "Lettuce sown for only some beds",
-    "s": "running",
-    "say": "With your other chat",
-    "held": false,
-    "url": "https://github.com/loftyendeavors/little-river-planner/pull/1406",
     "ready": false
    },
    {
@@ -329,21 +319,24 @@
     "held": true,
     "url": "https://github.com/loftyendeavors/little-river-planner/pull/1309",
     "ready": false
+   }
+  ],
+  "old": 8,
+  "open": 156,
+  "merged": 32,
+  "last": [
+   {
+    "n": 1406,
+    "t": "Lettuce sown for only some beds counts right",
+    "when": "2026-12-26T04:56:18Z",
+    "url": "https://github.com/loftyendeavors/little-river-planner/pull/1406"
    },
    {
     "n": 1404,
     "t": "Count your seed by picture",
-    "s": "green",
-    "say": "With your other chat",
-    "held": false,
-    "url": "https://github.com/loftyendeavors/little-river-planner/pull/1404",
-    "ready": false
-   }
-  ],
-  "old": 7,
-  "open": 157,
-  "merged": 30,
-  "last": [
+    "when": "2026-12-26T04:37:58Z",
+    "url": "https://github.com/loftyendeavors/little-river-planner/pull/1404"
+   },
    {
     "n": 1362,
     "t": "Soil meter marks survive when two devices join",
@@ -355,25 +348,13 @@
     "t": "The week’s move hears everything you say on the walk",
     "when": "2026-12-26T02:01:51Z",
     "url": "https://github.com/loftyendeavors/little-river-planner/pull/1288"
-   },
-   {
-    "n": 1260,
-    "t": "Crop data, Map and Timeline open faster",
-    "when": "2026-12-26T01:43:32Z",
-    "url": "https://github.com/loftyendeavors/little-river-planner/pull/1260"
-   },
-   {
-    "n": 1289,
-    "t": "Season no longer asks \"Check at the houses\", and its To do button counts settings only",
-    "when": "2026-12-26T01:43:29Z",
-    "url": "https://github.com/loftyendeavors/little-river-planner/pull/1289"
    }
   ]
  },
  "all": {
   "of": 40,
   "done": 4,
-  "ready": 3,
+  "ready": 1,
   "going": 2
  }
 }

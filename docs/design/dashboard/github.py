@@ -27,8 +27,9 @@ for p in api('pulls?state=open&per_page=100'):
     if not k:old+=1;continue
     s=checks(p['head']['sha']) if not p['draft'] else 'draft'
     if s=='none' and k.get('base'):s='running'
+    if not k.get('held') and s!='draft' and api(f"pulls/{p['number']}")[0].get('mergeable') is False:s='behind'
     prs.append(dict(n=p['number'],t=k['t'],s=s,say=k.get('say',''),held=bool(k.get('held')),url=p['html_url']))
-rank={'red':0,'running':1,'draft':2,'none':3,'green':4};prs.sort(key=lambda x:(x['n'] not in K['ready'],rank[x['s']],x['n']))
+rank={'behind':0,'red':0,'running':1,'draft':2,'none':3,'green':4};prs.sort(key=lambda x:(x['n'] not in K['ready'],rank[x['s']],x['n']))
 for x in prs:x['ready']=x['n'] in K['ready'] and x['s']=='green'
 m=api('commits/main')[0];mc=checks(m['sha'])
 iss=[i for i in api('issues?labels=redesign&state=all&per_page=100') if 'pull_request' not in i]

@@ -1,0 +1,8 @@
+{"names":{"laptop":"One field of 120 beds","laptop-2":"Four blocks of 24 beds and two tunnels","laptop-3":"Two gardens, 24 beds","phone":"One field of 120 beds","phone-2":"Two gardens, 24 beds","phone-3":"One ten opened"},
+"notes":{
+"laptop":[[27,270,"The field lies in three rows of 40 beds."],[453,158,"A wider path after every ten beds."],[1682,205,"Every bed shows its number."],[1682,290,"Every bed says its variety."]],
+"laptop-2":[[23,457,"Between gardens there is only room for a name."],[23,300,"The beds are longer and fill the page."]],
+"laptop-3":[[986,440,"The gardens stand next to each other."],[686,630,"The upright beds are a third longer."]],
+"phone":[[300,107,"The field lies in six rows of 20 beds."],[134,130,"Every ten says its bed numbers."]],
+"phone-2":[[300,107,"The farm fills the screen."],[222,520,"The variety names are larger."]],
+"phone-3":[[248,68,"The arrows go to the next ten beds."],[195,741,"A press opens ten beds, all on one screen."]]}}

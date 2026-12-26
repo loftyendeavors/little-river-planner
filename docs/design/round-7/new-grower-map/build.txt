@@ -1,0 +1,23 @@
+The Map for a new grower's farm. To make it again
+1. Copy ../../map-look/round-8 (app, src, make) to a folder W/map. Lay app/ and src/ of this folder over it, and put make.sh and shoot.sh beside it, in W. The scripts name W as /home/claude/shop/new-grower and the planner's checkout as /home/claude/design/ : change both if yours differ.
+2. bash make.sh : writes map/farms/*.js and map/<farm>.html, a page to press for each farm (add #phone for the phone). small, blocks and field are the new drawing; the ones ending in -plain follow the rule as it was in round 8.
+3. flock /tmp/chrome.lock bash shoot.sh 2 1 2 3 b : the pictures, into W/out.
+4. From this folder: flock /tmp/chrome.lock python3 ../../round-6/board.py . "The Map for a new grower's farm"
+
+What is new or changed against round 8
+src/farms.cjs      the three made-up farms: garden names, where they lie in feet, which variety goes in on which day
+src/farm-make.cjs  makes a farm into the shape the Map reads. Sown, first pick and last pick come from the planner's own engine, with his farm's weather and frost days
+src/fold.js        the fold (rule below)
+src/place.js       step 4 is new
+src/data2.js       his gardens' places are taken out (they come with the farm); the fold on the phone; the one card under a folded garden
+src/gardens.js, look.js, ways.js, app/paint.js, view.js, desk.js, ui.js, arrange.js   small changes: his garden numbers and short names out, the farm's name in the bar, the season line counted against the farm's own beds, no letter under 13, a pointed-at bed's words on the name line of a folded field, room to arrange a small farm
+
+The fold, in plain words
+1. Fold a garden only when its beds would come out under 20 px wide in one row (on the phone 13). 20 px is what a 13 px name needs.
+2. Lay it in rows like lines of writing: the first beds at the top left, every row read the way the field is read, north still at the top.
+3. A row ends at a full ten. Take the fewest rows at which a bed is 30 px wide: from there on the Map already writes the bed's number in it. On the phone 13 px is enough and rows are of 20; each ten then says its numbers above it.
+4. Leave a wider path (7 units, a bed is 14.6) after every ten. The rows share the height of the page.
+5. It stays one garden: one white card, one name, one count of open beds. A press opens the ten that was pressed; the arrows go to the next ten.
+
+The placing rule, step 4
+After the gardens are placed, close them up until only a name's room lies between them. Then make all upright beds longer or shorter by one same share until the farm is as high as the page (never more than a third longer, never under 0.6). The width of the page alone then decides how wide a bed is.
