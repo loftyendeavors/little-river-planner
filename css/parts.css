@@ -396,7 +396,8 @@ b.np-seeds { font-size: var(--np-type-16); }
 .np-face > div { flex: 1; min-width: 0; display: grid; gap: var(--np-space-8); }
 .np-face > .np-icon { color: var(--np-mut); }
 .np-nursery[data-phone] h3 { font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.015em; }
-.np-nursery[data-phone] h3 small { display: inline-block; margin-left: var(--np-space-8); font: 400 var(--np-type-15)/20px var(--np-face); letter-spacing: 0; }
+.np-nursery[data-phone] h3:has(> small) { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--np-space-8); }
+.np-nursery[data-phone] h3 small { font: 400 var(--np-type-15)/20px var(--np-face); letter-spacing: 0; }
 .np-face .np-kind { display: flex; align-items: center; gap: var(--np-space-8); }
 .np-face .np-kind + .np-kind { margin-top: var(--np-space-8); }
 .np-kind p { flex: 1; min-width: 0; }
