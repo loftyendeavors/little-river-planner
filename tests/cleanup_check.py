@@ -74,7 +74,6 @@ with sync_playwright() as pw:
 
     # ── the map and its panels ──
     look("the map, with the plan's overview")
-    page.click("#mapHelp"); wait(300); look("the Map's “?”"); page.keyboard.press("Escape"); wait(200)
     page.click("#dataBtn"); page.click("#buildChip"); wait(400); look("What changed"); page.keyboard.press("Escape"); wait(300)
     check("the overview's row of figures reaches both edges of its box", (js("return boxes();") or []) and js("return holes();") == [], js("return holes();"))
     four = js("""const p = S.plan.plantings.find(p => { const r = eng.calc(p), b = S.plan.beds.find(b => b.id === p.bedId); return r && b && !eng.isRack(b) && !eng.isTower(b) && r.cells && !r.ct && !r.tw && !r.rack; });
@@ -217,7 +216,7 @@ with sync_playwright() as pw:
     js("A.setView('seeds'); return 1;"); wait(800)
     long = (long or []) + (js("const b = $('sdReceiveAll'); return b && b.title.length >= 140 ? [b.title] : [];") or [])
     check("the long hovers are cut to their point: none of those the build rewrote is 140 characters or more", long == [], long)
-    js("A.setView('map'); A.select(null); return 1;"); wait(800)
+    js("A.setView('timeline'); A.select(null); return 1;"); wait(800)
     settle = js("const s = $('toSettle'); return s ? { paras: [...s.children].filter(x => x.tagName === 'P').length } : null;")
     said = card("settle-help") or {}
     check("To settle's note is behind its “?”: no paragraph stands under its head, and the “?” leads with “To settle” in bold, then says what is counted", settle is not None and settle["paras"] == 0 and (said.get("rows") or [""])[0] == "To settle" and "booked twice" in said.get("text", ""), {"settle": settle, "said": said})
@@ -246,10 +245,9 @@ with sync_playwright() as pw:
     RETIRED = ["Count them on the benches instead", "Let varieties of one crop share trays", "Count every variety in trays of its own", "They stand on the floor", "plan one now", "Plan a longer series: see it first"]
     old_words, shown = {}, "return " + json.dumps(RETIRED) + ".filter(w => document.body.innerText.includes(w));"
     js("A.select(null); A.setView('trays'); LRFTraysView.setTab('setup'); return 1;"); wait(700); old_words["Nursery's Set-up"] = js(shown)
-    js("A.setView('map'); A.select(null); return 1;"); wait(400); page.click("#mapHelp"); wait(300); old_words["the Map's “?”"] = js(shown); page.keyboard.press("Escape"); wait(200)
     js("const p = S.plan.plantings.find(q => { const r = eng.calc(q); return r && eng.isSoilBed(r.b); }); A.setView('timeline'); A.select({ type: 'planting', id: p.id }); return 1;"); wait(500); old_words["a planting's panel"] = js(shown)
     js("A.select(null); return 1;")
-    check("the words of the old sentences with a link are gone where they stood: the Nursery's Set-up, the Map's “?” and a planting's panel (L3)", len(old_words) == 3 and all(v == [] for v in old_words.values()), old_words)
+    check("the words of the old sentences with a link are gone where they stood: the Nursery's Set-up and a planting's panel (L3)", len(old_words) == 2 and all(v == [] for v in old_words.values()), old_words)
     dtm = {}
     for where, how in [("map", "A.setView('map'); A.select(null);"), ("timeline", "A.setView('timeline');"), ("forecast", "A.setView('harvest');"), ("tasks", "A.setView('sow');"), ("nursery", "A.setView('trays'); LRFTraysView.setTab('week');"),
                        ("seeds", "A.setView('seeds');"), ("crop data", "LRFCropView.open('farm');"), ("a crop's data", "LRFCropView.open(LRFCropView.crops().list[0].id);")]:

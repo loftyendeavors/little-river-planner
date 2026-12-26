@@ -108,7 +108,7 @@ with sync_playwright() as pw:
     check("a plan is open with nothing to undo, on a day of its own year, and the recorder is listening", start["n"] > 300 and start["undo"] == [] and start["recorder"] and start["today"].startswith(str(start["year"])), start)
 
     # ══ (b) a planting's side panel: Harvest days ══
-    js("A.setView('map'); A.select(null);"); wait(500)
+    js("A.setView('timeline'); A.select(null);"); wait(500)
     # a planting that carries harvest days of its own, somewhere a wheel notch down has room to change them
     pl = js("const p = S.plan.plantings.find(p => Number.isFinite(+p.hw) && +p.hw >= 5 && +p.hw <= 300 && eng.calc(p)); if (!p) return null; A.select({ type: 'planting', id: p.id }); return { id: p.id, hw: +p.hw };")
     wait(600)
@@ -170,7 +170,7 @@ with sync_playwright() as pw:
         js(how); wait(900)
         counts[name] = sweep(name, need)
     # a planting's side panel: drawn by a click on a planting, and where the figures of that one planting are kept
-    if pl: js("A.setView('map'); A.select({ type: 'planting', id: arg });", pl["id"]); wait(700)
+    if pl: js("A.setView('timeline'); A.select({ type: 'planting', id: arg });", pl["id"]); wait(700)
     counts["a planting’s side panel"] = sweep("a planting’s side panel", True)
     check("each screen that is known to draw number boxes drew some, so none was passed over for want of a box", all(counts.get(name, 0) > 0 for name, how, need in SCREENS if need) and counts["a planting’s side panel"] >= 3, counts)
 
@@ -199,7 +199,7 @@ with sync_playwright() as pw:
         page.keyboard.press("Escape"); wait(200); js("$('qlVariety').value = ''; $('qlVariety').dispatchEvent(new Event('input', { bubbles: true })); $('qlVariety').blur();"); wait(300)
     check("in the quick line on Seeds, ArrowDown and ArrowUp walk the suggestions under the name being typed, as before", len(sug) == 4 and all(x["open"] and x["n"] >= 3 and x["typed"] == word[0] for x in sug) and [x["on"] for x in sug] == [0, 1, 2, 1], {"typed": word, "suggestions": sug})
     # the layout: the arrows move the ground that is picked, and inside a number box of the layout they move nothing and step nothing
-    js("A.setView('map'); A.select(null);"); wait(500)
+    js("A.setView('timeline'); A.select(null);"); wait(500)
     beds = js("LRFMapEdit.open(); return S.plan.beds.filter(b => eng.isSoilBed(b) && b.active !== false && LRFMap.shapeOf(b.id)).slice(0, 6).map(b => b.id);")
     wait(600)
     place = lambda: js("const s = LRFMap.shapeOf(arg); return s ? [Math.round(s.x * 1000) / 1000, Math.round(s.y * 1000) / 1000] : null", bed)
@@ -226,7 +226,7 @@ with sync_playwright() as pw:
     # take back that typing; anywhere else, and in a box whose typing has been taken, they are the planner's. They used to be taken
     # before the page asked whether a box had the focus, so the key meant for a slip of typing took back the last change to the
     # plan. One change is made first, so that there is something to undo. ══
-    js("A.select(null); A.setView('map')"); wait(400)
+    js("A.select(null); A.setView('timeline')"); wait(400)
     made = js("return !!A.editStock('A lot, filed by the check', (lib, ctx) => LRFSeedLib.addLot(lib, { key: 'v:a-variety-of-the-check', unit: 'seeds', quantity: 10, status: 'usable' }, ctx), 'A variety of the check')"); wait(600)
     one = js("return saved()")
     typed = False
@@ -263,7 +263,7 @@ with sync_playwright() as pw:
     js("if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); S.redo.length = 0;")
     # the same in a box that stays on the page when its typing is taken (the list above draws its boxes afresh, so the box the cursor
     # ends in is a new one): the box says its typing was taken, as a browser does on Enter, and the keys are the planner's again
-    js("A.setView('map')"); wait(400)
+    js("A.setView('timeline')"); wait(400)
     made2 = js("return !!A.editStock('A lot, filed by the check', (lib, ctx) => LRFSeedLib.addLot(lib, { key: 'v:a-variety-of-the-check', unit: 'seeds', quantity: 10, status: 'usable' }, ctx), 'A variety of the check')"); wait(600)
     page.locator("#libSearch").click(); page.keyboard.type("q"); wait(150)
     js("$('libSearch').dispatchEvent(new Event('change', { bubbles: true }));"); page.keyboard.press("Control+z"); wait(700)
@@ -271,7 +271,7 @@ with sync_playwright() as pw:
     check("in a box that stays where it is, once its typing is taken the keys are the planner's again: Ctrl+Z undoes the plan and leaves the box's words", made2 and same_box["focus"] and same_box["value"] == "q" and same_box["key"] == key0 and same_box["undo"] == [], same_box)
     js("$('libSearch').value = ''; $('libSearch').dispatchEvent(new Event('input', { bubbles: true })); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); S.redo.length = 0;")
 
-    js("A.select(null); A.setView('map')"); wait(400)
+    js("A.select(null); A.setView('timeline')"); wait(400)
     end = js("return saved()")
     check("after all of it the plan is the one the check started from, with nothing to undo", end["key"] == key0 and end["undo"] == [], end)
     check("the page raised no error", not errors, errors[:4])

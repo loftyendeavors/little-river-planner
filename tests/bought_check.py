@@ -305,7 +305,7 @@ def run(pw):
     """)
     check("potato, garlic, tulip, and container bulb subjects exist for #662 UI checks", mat_setup and mat_setup["pot"] and mat_setup["crate"] and mat_setup["potPlants"] == 108 and mat_setup["gpPlants"] == 60 and mat_setup["tpPlants"] == 210 and mat_setup["crateBulbs"] > 0, mat_setup)
     if mat_setup and mat_setup["pot"] and mat_setup["crate"]:
-        js(page, "LRFCard.turn(true); A.setView('map'); return null;")
+        js(page, "LRFCard.turn(true); A.setView('timeline'); return null;")
         settle(page)
         crate_bulbs = mat_setup["crateBulbs"]
         card_cases = (

@@ -8,7 +8,6 @@ checked against what the engine works out in that same page. The rules under tes
   - a planting with no bed counts toward nothing, and the number waiting is shown on every view;
   - a waiting planting keeps its own date wherever it is dropped; a free bed takes it whole; a held bed asks how to share;
   - whatever opens to be filled in has an x that leaves without doing anything, and Escape does the same;
-  - what he could do before this step still works: a crop dragged from the library.
 """
 import http.server, json, os, socketserver, sys, threading, functools, pathlib
 from playwright.sync_api import sync_playwright
@@ -48,7 +47,7 @@ FIGURES = """() => { const A = LRFApp, eng = A.state.engine, year = A.planYear()
   const hash = s => { let x = 2166136261; for (let i = 0; i < s.length; i++) { x ^= s.charCodeAt(i); x = Math.imul(x, 16777619); } return x >>> 0; };
   return { plantings: A.state.plan.plantings.length, seeds: hash(JSON.stringify(LRFSeedLib.required(eng))), batches: eng.sowingBatches().length, bench: Math.round(bench * 100), ground,
     forecast: hash(JSON.stringify(m.rows.map(r => [r.cropId, Math.round(r.total * 1000)]))), settle: LRFRails.cleanup(eng).count, openings: LRFSuccession.openings(eng).length,
-    season: A.state.plan.beds.reduce((n, b) => n + LRFMap.seasonOf(eng, b).length, 0), inBeds: A.state.plan.beds.reduce((n, b) => n + eng.plantingsIn(b.id).length, 0) }; }"""
+    inBeds: A.state.plan.beds.reduce((n, b) => n + eng.plantingsIn(b.id).length, 0) }; }"""
 STATE = "({ n: LRFApp.state.plan.plantings.length, w: LRFApp.waiting().length, undo: LRFApp.state.undo.length, sel: LRFApp.state.sel && LRFApp.state.sel.type, view: LRFApp.state.view })"
 
 with sync_playwright() as pw:
@@ -117,7 +116,7 @@ with sync_playwright() as pw:
         held = st()
         check('four wait, put there as one step, and none of them is in the plan', held['n'] == s0['n'] and held['w'] == 4 and held['undo'] == 1, held)
         figures = ev(FIGURES)
-        check('with four waiting, every figure is what it was: seeds, sowing batches, bench load, ground, forecast, to settle, openings, the map’s whole season, what the timeline counts in beds', figures == base and figures['season'] > 50, [figures, base])
+        check('with four waiting, every figure is what it was: seeds, sowing batches, bench load, ground, forecast, to settle, openings, what the timeline counts in beds', figures == base, [figures, base])
         counts = ev("[...document.querySelectorAll('#tlFilters small')].map(s => +s.textContent.replace(/,/g, ''))")
         check('the timeline’s own counts are the plan’s plantings, with the four that wait in none of them', len(counts) == 5 and counts[0] == figures['inBeds'] and counts[0] == s0['n'], [counts, figures['inBeds']])
         page.click('#settleBadge')
@@ -141,7 +140,7 @@ with sync_playwright() as pw:
         ev("LRFApp.setView('sow')")
         settle()
         check('the Sowing view lists nothing for them', ev("LRFApp.waiting().every(w => !document.querySelector('[data-planting=\"' + w.id + '\"], [data-id=\"' + w.id + '\"]'))"))
-        ev("LRFApp.setView('map')")
+        ev("LRFApp.setView('timeline')")
         settle()
         check('the overview says so too', page.query_selector('#ovWaiting') is not None and '4' in page.inner_text('#ovWaiting'))
 
@@ -181,14 +180,14 @@ with sync_playwright() as pw:
         base = loaded
 
         # ── a waiting planting in the details panel ──
-        ev("LRFApp.setView('map'); LRFApp.setDate(new Date(LRFApp.planYear(), 3, 20))")
+        ev("LRFApp.setView('timeline'); LRFApp.setDate(new Date(LRFApp.planYear(), 3, 20))")
         settle()
         if page.get_attribute('[data-hook="lib-to-place"]', 'aria-pressed') != 'true':
             page.click('[data-hook="lib-to-place"]')   # a reload opens the library on My crops
             settle()
         page.click('[data-hook="waiting-row"]'); page.wait_for_selector('#wtHomes')
         w1 = ev("LRFApp.waitingOne(LRFApp.state.sel.id)")
-        check('a click on one shows it in the details panel and turns the map to its day', st()['sel'] == 'waiting' and ev("LRFEngine.d2s(LRFApp.state.date)") == w1['date'] and 'counts toward nothing' in page.inner_text('#wtNote'), [st(), w1['date']])
+        check('a click on one shows it in the details panel and turns the page to its day', st()['sel'] == 'waiting' and ev("LRFEngine.d2s(LRFApp.state.date)") == w1['date'] and 'counts toward nothing' in page.inner_text('#wtNote'), [st(), w1['date']])
         homes = ev("LRFSuccession.homes(LRFApp.state.engine, LRFApp.waitingOne(LRFApp.state.sel.id)).map(h => h.bed.id)")
         listed = ev("[...document.querySelectorAll('#wtHomes [data-home]')].map(b => b.dataset.home)")
         check('it lists the spaces free for all of its days, in season', len(homes) > 0 and listed == homes[:8] and (len(homes) <= 8 or page.query_selector('#wtMore') is not None), [len(homes), listed])
@@ -209,7 +208,7 @@ with sync_playwright() as pw:
         settle()
         check('one undo sends it back to wait, and nothing that is gone stays selected', st()['n'] == s0['n'] and st()['w'] == 4 and ev(FIGURES) == base and st()['sel'] is None, st())
 
-        # ── dragged onto the map: it keeps its own date ──
+        # ── dragged: it keeps its own date ──
         def centre(sel):
             return ev("""(sel) => { const el = document.querySelector(sel); if (!el) return null; el.scrollIntoView({ block: 'center', inline: 'nearest' }); const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height }; }""", sel)
         def drag(src, dst, hold=None):
@@ -229,25 +228,6 @@ with sync_playwright() as pw:
             settle()
             if seen is not None: seen['start'] = start
             return seen
-        ev("LRFApp.select(null); LRFApp.setView('map'); LRFMap.fit(true); LRFApp.setDate(new Date(LRFApp.planYear(), 3, 20))")
-        settle()
-        w2 = ev("LRFApp.waiting()[1]")
-        # a free soil bed that can be seen on the map
-        spot = ev("""(id) => { const A = LRFApp, eng = A.state.engine, w = A.waitingOne(id), box = document.getElementById('map').getBoundingClientRect();
-          for (const h of LRFSuccession.homes(eng, w)) { if (!eng.isSoilBed(h.bed)) continue; const el = document.querySelector('#map [data-bed="' + h.bed.id + '"]'); if (!el) continue; const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
-            if (x > box.left + 30 && x < box.right - 30 && y > box.top + 30 && y < box.bottom - 120) { const at = document.elementFromPoint(x, y); if (at && at.closest('[data-bed]') && at.closest('[data-bed]').dataset.bed === h.bed.id) return { bed: h.bed.id, x, y }; } }
-          return null; }""", w2['id'])
-        states = {}
-        def survey():
-            states.update(ev("({ ok: document.querySelectorAll('#map .bed.drop-ok').length, split: document.querySelectorAll('#map .bed.drop-split').length, blocked: document.querySelectorAll('#map .bed.drop-blocked').length })"))
-        seen = drag('[data-hook="waiting-row"][data-waiting="%s"]' % w2['id'], spot, survey)
-        p2 = ev("(() => { const p = LRFApp.state.engine.planting('%s'), r = p && LRFApp.state.engine.calc(p); return p ? { bed: p.bedId, date: p.date, whole: r.physicalLength >= r.cap - 1e-6 } : null; })()" % w2['id'])
-        check('dragged from the list onto a free bed on the map, it takes the whole bed', spot is not None and p2 is not None and p2['bed'] == spot['bed'] and p2['whole'], [spot, p2, seen])
-        check('it keeps its own date, though the map stood on another day', p2 is not None and p2['date'] == w2['date'] and ev("LRFEngine.d2s(LRFApp.state.date)") != w2['date'], [p2, w2['date']])
-        check('picked up, before it is over any bed, the hint says it keeps its date and names that date', seen is not None and 'keeps its date' in seen['start'] and ev("LRFUI.day(LRFEngine.s2d('%s'))" % w2['date']) in seen['start'], seen)
-        check('over a free bed the hint is that bed and its own day, and the map marks free beds and beds that could be shared', seen is not None and seen['state'] == 'ok' and ev("LRFUI.day(LRFEngine.s2d('%s'))" % w2['date']) in seen['hint'] and states.get('ok', 0) > 5 and states.get('split', 0) > 0, [seen, states])
-        undo_to(u0)
-
         # ── dragged on the timeline ──
         ev("LRFApp.setView('timeline'); LRFTimeline.setFilter('field')")
         settle()
@@ -278,7 +258,7 @@ with sync_playwright() as pw:
         seen = drag(src, far, ghost_at)
         p3 = ev("(() => { const p = LRFApp.state.engine.planting('%s'); return p ? { bed: p.bedId, date: p.date } : null; })()" % w3['id'])
         own_x = ev("148 + LRFEngine.dayDiff(LRFEngine.s2d('%s'), new Date(%d, 0, 1)) * LRFTimeline.scale()" % (w3['date'], year))
-        check('picked up from its row on the timeline and dropped on a bed’s row, far from its own day, it goes into that bed on its own date', p3 is not None and p3['bed'] == row and p3['date'] == w3['date'], [p3, row, w3['date'], seen])
+        check('picked up from its row on the timeline and dropped on a bed’s row, far from its own day, it goes into that bed on its own date, which the hint names from the start', p3 is not None and p3['bed'] == row and p3['date'] == w3['date'] and seen is not None and 'keeps its date' in seen['start'], [p3, row, w3['date'], seen])
         check('the outline of where it would land is drawn at its own date, not under the pointer', tl.get('shown') and tl.get('row') == row and abs(tl.get('left', 0) - own_x) < 3, [tl, own_x])
         undo_to(u0)
         ev("document.getElementById('tlScroll').scrollTop = 0; LRFTimeline.setFilter('all')")
@@ -367,23 +347,8 @@ with sync_playwright() as pw:
         else:
             check('where the ground cannot be shared it is refused in words, with no question', True)
 
-        # ── what he could do before still works ──
-        ev("LRFApp.setView('map')")
+        ev("LRFApp.select(null); LRFApp.setView('timeline')")
         settle()
-        # a crop dragged from the library still plants on the planning date
-        ev("LRFApp.select(null); LRFMap.fit(true)")
-        settle()
-        day0 = '%d-07-06' % year
-        ev("LRFApp.setDate(LRFEngine.s2d('%s'))" % day0)
-        settle()
-        spot = ev("""(crop) => { const A = LRFApp, eng = A.state.engine, box = document.getElementById('map').getBoundingClientRect(); for (const g of document.querySelectorAll('#map .bed')) { const id = g.dataset.bed; if (!eng.isSoilBed(eng.bedOf(id)) || A.preview({ cropId: crop }, { bedId: id, date: A.state.date }).state !== 'ok') continue; const r = g.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
-          if (x > box.left + 30 && x < box.right - 30 && y > box.top + 30 && y < box.bottom - 120) { const at = document.elementFromPoint(x, y); if (at && at.closest('[data-bed]') && at.closest('[data-bed]').dataset.bed === id) return { bed: id, x, y }; } } return null; }""", radish)
-        page.click('[data-lib-scope="mine"]')
-        settle()
-        seen = drag('#libList .lib-row[data-crop="%s"]:not(.lib-var) .lib-name' % radish, spot)
-        lib = ev("(() => { const s = LRFApp.state.sel, p = s && s.type === 'planting' ? LRFApp.state.engine.planting(s.id) : null; return p ? { bed: p.bedId, date: p.date, crop: p.cropId } : null; })()")
-        check('a crop dragged from the library onto a bed still plants it on the planning date, as before', lib is not None and lib['bed'] == spot['bed'] and lib['date'] == day0 and lib['crop'] == radish and st()['n'] == s0['n'] + 1 and st()['w'] == 4, [lib, spot, seen])
-        undo_to(u0)
 
         # ── taking them off the list ──
         page.click('[data-hook="lib-to-place"]')

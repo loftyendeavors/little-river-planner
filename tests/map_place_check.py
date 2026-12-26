@@ -1,11 +1,11 @@
-"""Issue #596: the Map keeps its day, zoom/place, and picked bed when a change arrives from another device.
+"""Issue #596: the Map keeps its day, its open garden, and the picked bed when a change arrives from another device.
 
 usage: python3 -I map_place_check.py <app-or-site-dir> <shots-dir> <repo-dir> [plan-file]
 
 Two real Chrome browsers stand in for two devices against tools/sync_dev_server.mjs:
   - A plan of the same farm and year arriving by (a) "Keep both, record by record" or (b) taking the cloud's plan
-    leaves the Map's day, zoom/place, and picked bed as they were (including when taken while another view is open).
-  - If the picked bed was removed on the other device, the day and zoom stay while the gone selection clears cleanly
+    leaves the Map's day, open garden and picked bed as they were (including when taken while another view is open).
+  - If the picked bed was removed on the other device, the day and garden stay while the gone selection clears cleanly
     in both (a) and (b).
   - Opening a snapshot, a backup file, a new plan, or a cloud plan of another year or another farm still opens on its
     usual day with the whole farm in view and nothing picked.
@@ -67,31 +67,22 @@ for _ in range(60):
         time.sleep(0.25)
 
 MAP_STATE = """(pid) => {
-  const A = window.LRFApp, M = window.LRFMap, L = window.LRFMapLens, E = window.LRFEngine;
-  const v = M.view();
+  const A = window.LRFApp, M = window.LRFMapPage, E = window.LRFEngine, v = M.view(), open = M.acts().garden.now, face = M.acts().face();
   const p = pid ? A.state.plan.plantings.find(x => x.id === pid) : null;
   return {
     view: A.state.view,
     year: A.planYear(),
     farm: (A.state.plan.settings && A.state.plan.settings.farm) || '',
     date: E.d2s(A.state.date),
-    x: Math.round(v.x * 100) / 100,
-    y: Math.round(v.y * 100) / 100,
-    z: Math.round(v.z * 10000) / 10000,
-    fitted: M.isFitted(),
-    wholeSeason: M.wholeSeason(),
-    lens: L ? L.choice() : null,
+    shown: E.d2s(M.say().dateOf[v.day]),
+    garden: open ? open.garden.id : null,
+    whole: !open && !v.near(),
     sel: A.state.sel,
-    bodySel: document.body.dataset.sel || null,
-    cardOpen: !!document.querySelector('[data-hook="card"]:not(.leaving)'),
+    card: face ? face.bed : null,
     note: p ? (p.note || '') : null,
     key: A.contentKey(),
   };
 }"""
-
-
-def close_view(a, b, z_tol=1e-3, xy_tol=20.0):
-    return abs(a['z'] - b['z']) <= z_tol and abs(a['x'] - b['x']) <= xy_tol and abs(a['y'] - b['y']) <= xy_tol
 
 
 with sync_playwright() as pw:
@@ -130,18 +121,17 @@ with sync_playwright() as pw:
             """([iso, g, b]) => {
               LRFApp.setView('map');
               LRFApp.setDate(LRFEngine.s2d(iso));
-              LRFMap.fitGarden(g, false);
+              LRFMapPage.garden(g);
               LRFApp.select({ type: 'bed', id: b });
             }""",
             [day_iso, garden_id, bed_id],
         )
         page.wait_for_function(
-            '(b) => LRFApp.state.sel && LRFApp.state.sel.type === "bed" && LRFApp.state.sel.id === b && !!document.querySelector(\'[data-hook="card"]:not(.leaving)\')',
+            '(b) => LRFApp.state.sel && LRFApp.state.sel.type === "bed" && LRFApp.state.sel.id === b && (LRFMapPage.acts().face() || {}).bed === b',
             arg=bed_id,
             timeout=10000,
         )
-        # let any one-frame reveal settle before measuring view coordinates
-        page.wait_for_timeout(350)
+        page.wait_for_timeout(700)
 
     def load_plan_obj(page, plan_json, name='backup.json'):
         ok = page.evaluate(
@@ -176,9 +166,9 @@ with sync_playwright() as pw:
         settled(B, 'in-step')
         B.wait_for_function('!LRFApp.isSample()', timeout=60000)
 
-        A.evaluate('LRFApp.setView("map"); LRFMap.fit(false, false);')
-        A.wait_for_function('LRFMap.isFitted()', timeout=10000)
-        home_z = A.evaluate('LRFMap.view().z')
+        A.evaluate('LRFApp.setView("map")')
+        A.wait_for_function("document.querySelector('#mapPage').hasAttribute('data-ready')", timeout=20000)
+        A.wait_for_timeout(500)
         default_day = A.evaluate('LRFEngine.d2s(LRFApp.state.date)')
         base_plan_json = A.evaluate("""() => {
           const out = { ...LRFApp.state.plan };
@@ -217,7 +207,7 @@ with sync_playwright() as pw:
 
         place_map(A, july_day, sub['gardenId'], sub['bedId'])
         before_join = A.evaluate(MAP_STATE, sub['plantingId'])
-        check('zooming to one garden starts clearly closer than Fit farm on the chosen July day', before_join['date'] == july_day and before_join['z'] > home_z * 1.4 and before_join['sel'] == {'type': 'bed', 'id': sub['bedId']} and before_join['cardOpen'], [before_join, home_z])
+        check('to begin, a garden is open on the chosen July day with a bed picked', before_join['date'] == july_day and before_join['garden'] and before_join['sel'] == {'type': 'bed', 'id': sub['bedId']} and before_join['card'] == sub['bedId'], before_join)
 
         B.evaluate("(id) => LRFApp.updatePlanting(id, { note: 'join-keeps-place' }, 'A note')", sub['plantingId'])
         settled(B, 'in-step')
@@ -225,7 +215,7 @@ with sync_playwright() as pw:
         after_join = A.evaluate(MAP_STATE, sub['plantingId'])
         b_key = B.evaluate('LRFApp.contentKey()')
         check('record-by-record join brings the other device change in without changing what is saved', after_join['note'] == 'join-keeps-place' and after_join['key'] == b_key, [after_join, b_key])
-        check('record-by-record join keeps the Map day, zoom and place, and picked bed', after_join['date'] == july_day and close_view(after_join, before_join) and after_join['sel'] == {'type': 'bed', 'id': sub['bedId']} and after_join['cardOpen'], [before_join, after_join])
+        check('record-by-record join keeps the Map day, open garden and picked bed', after_join['date'] == july_day and after_join['garden'] == before_join['garden'] and after_join['shown'] == july_day and after_join['sel'] == {'type': 'bed', 'id': sub['bedId']} and after_join['card'] == sub['bedId'], [before_join, after_join])
 
         # ── 2. (a) "Keep both, record by record": picked bed removed on the other device ──
         place_map(A, july_day, sub['emptyA']['gardenId'], sub['emptyA']['bedId'])
@@ -234,7 +224,7 @@ with sync_playwright() as pw:
         settled(B, 'in-step')
         wait_idle_and_poll(A, 'in-step')
         after_join_del = A.evaluate(MAP_STATE, sub['plantingId'])
-        check('record-by-record join keeps the Map day and zoom when the picked bed is removed on the other device, and clears that selection', after_join_del['date'] == july_day and abs(after_join_del['z'] - before_join_del['z']) <= 1e-3 and after_join_del['sel'] is None and after_join_del['bodySel'] is None and not after_join_del['cardOpen'], [before_join_del, after_join_del])
+        check('record-by-record join keeps the Map day and its open garden when the picked bed is removed on the other device, and clears that selection', after_join_del['date'] == july_day and after_join_del['garden'] == before_join_del['garden'] and after_join_del['sel'] is None and after_join_del['card'] is None, [before_join_del, after_join_del])
 
         # ── 3. (b) Taking the cloud's plan: bed stays ──
         A.evaluate('void LRFApp.sync().setJoin(false)')
@@ -255,9 +245,9 @@ with sync_playwright() as pw:
         after_cloud = A.evaluate(MAP_STATE, sub['plantingId'])
         b_key = B.evaluate('LRFApp.contentKey()')
         check('taking the cloud plan brings the change in with the exact same saved plan', after_cloud['note'] == 'cloud-keeps-place' and after_cloud['key'] == b_key, [after_cloud, b_key])
-        check('taking the cloud plan keeps the Map day', after_cloud['date'] == july_day and not after_cloud['wholeSeason'], [offer_cloud, after_cloud])
-        check('taking the cloud plan keeps the Map zoom and place', close_view(after_cloud, offer_cloud), [offer_cloud, after_cloud])
-        check('taking the cloud plan keeps the picked bed and its card open', after_cloud['sel'] == {'type': 'bed', 'id': sub['bedId']} and after_cloud['bodySel'] == 'bed' and after_cloud['cardOpen'], [offer_cloud, after_cloud])
+        check('taking the cloud plan keeps the Map day', after_cloud['date'] == july_day, [offer_cloud, after_cloud])
+        check('taking the cloud plan keeps the garden open', after_cloud['garden'] == offer_cloud['garden'] and after_cloud['shown'] == july_day, [offer_cloud, after_cloud])
+        check('taking the cloud plan keeps the picked bed and its card open', after_cloud['sel'] == {'type': 'bed', 'id': sub['bedId']} and after_cloud['card'] == sub['bedId'], [offer_cloud, after_cloud])
 
         # ── 4. (b) Taking the cloud's plan while on another view, then returning to the Map ──
         before_away = A.evaluate(MAP_STATE, sub['plantingId'])
@@ -270,10 +260,10 @@ with sync_playwright() as pw:
         A.click('#stripOpen')
         settled(A, 'in-step')
         A.evaluate("LRFApp.setView('map')")
-        A.wait_for_function("LRFApp.state.view === 'map' && document.querySelectorAll('#mapBeds .bed').length > 0", timeout=10000)
+        A.wait_for_function("LRFApp.state.view === 'map' && document.querySelector('#mapPage').hasAttribute('data-ready')", timeout=10000)
         A.wait_for_timeout(200)
         after_away = A.evaluate(MAP_STATE, sub['plantingId'])
-        check('taking the cloud plan while on Tasks leaves the Map on its July day, zoom and picked bed when returning', after_away['note'] == 'cloud-from-tasks' and after_away['date'] == july_day and close_view(after_away, before_away) and after_away['sel'] == {'type': 'bed', 'id': sub['bedId']} and after_away['cardOpen'], [before_away, after_away])
+        check('taking the cloud plan while on Tasks leaves the Map on its July day, garden and picked bed when returning', after_away['note'] == 'cloud-from-tasks' and after_away['date'] == july_day and after_away['garden'] == before_away['garden'] and after_away['shown'] == july_day and after_away['sel'] == {'type': 'bed', 'id': sub['bedId']} and after_away['card'] == sub['bedId'], [before_away, after_away])
 
         # ── 5. (b) Taking the cloud's plan: picked bed removed on the other device ──
         place_map(A, july_day, sub['emptyB']['gardenId'], sub['emptyB']['bedId'])
@@ -286,7 +276,7 @@ with sync_playwright() as pw:
         A.click('#stripOpen')
         settled(A, 'in-step')
         after_cloud_del = A.evaluate(MAP_STATE, sub['plantingId'])
-        check('taking the cloud plan keeps the Map day and zoom when the picked bed is removed on the other device, and clears that selection', after_cloud_del['date'] == july_day and abs(after_cloud_del['z'] - offer_del['z']) <= 1e-3 and after_cloud_del['sel'] is None and after_cloud_del['bodySel'] is None and not after_cloud_del['cardOpen'], [offer_del, after_cloud_del])
+        check('taking the cloud plan keeps the Map day and its open garden when the picked bed is removed on the other device, and clears that selection', after_cloud_del['date'] == july_day and after_cloud_del['garden'] == offer_del['garden'] and after_cloud_del['sel'] is None and after_cloud_del['card'] is None, [offer_del, after_cloud_del])
 
         # ── 6. Opening a snapshot still resets to the usual day, whole farm, and no selection ──
         snap = A.evaluate("LRFApp.snapshot('Map place check snapshot', { quiet: true })")
@@ -294,14 +284,14 @@ with sync_playwright() as pw:
         before_snap = A.evaluate(MAP_STATE, sub['plantingId'])
         restored = A.evaluate("(s) => LRFApp.restoreSnapshot({ ...s, kind: 'snap', here: true }, { asked: true })", snap)
         after_snap = A.evaluate(MAP_STATE, sub['plantingId'])
-        check('opening a snapshot still resets the Map to its usual day, whole farm in view, and nothing picked', restored is True and after_snap['date'] == default_day and after_snap['date'] != july_day and after_snap['z'] < before_snap['z'] * 0.7 and abs(after_snap['z'] - home_z) <= home_z * 0.25 and after_snap['sel'] is None and not after_snap['cardOpen'], [before_snap, after_snap, default_day, home_z])
+        check('opening a snapshot still resets the Map to its usual day, whole farm in view, and nothing picked', restored is True and after_snap['date'] == default_day and after_snap['date'] != july_day and after_snap['whole'] and after_snap['sel'] is None and after_snap['card'] is None, [before_snap, after_snap, default_day])
 
         # ── 7. Opening a backup file still resets to the usual day, whole farm, and no selection ──
         place_map(A, july_day, sub['gardenId'], sub['bedId'])
         before_bk = A.evaluate(MAP_STATE, sub['plantingId'])
         bk_ok = load_plan_obj(A, base_plan_json, 'same-farm-backup.json')
         after_bk = A.evaluate(MAP_STATE, sub['plantingId'])
-        check('opening a backup file still resets the Map to its usual day, whole farm in view, and nothing picked', bk_ok is True and after_bk['date'] == default_day and after_bk['date'] != july_day and after_bk['z'] < before_bk['z'] * 0.7 and abs(after_bk['z'] - home_z) <= home_z * 0.25 and after_bk['sel'] is None and not after_bk['cardOpen'], [before_bk, after_bk, default_day, home_z])
+        check('opening a backup file still resets the Map to its usual day, whole farm in view, and nothing picked', bk_ok is True and after_bk['date'] == default_day and after_bk['date'] != july_day and after_bk['whole'] and after_bk['sel'] is None and after_bk['card'] is None, [before_bk, after_bk, default_day])
 
         # Re-align A and B on the base plan before testing other year / other farm cloud arrivals
         push_plan_from_b(base_plan_json, 'base.json')
@@ -317,7 +307,7 @@ with sync_playwright() as pw:
         A.evaluate('LRFApp.sync().openCloud()')
         settled(A, 'in-step')
         after_yr = A.evaluate(MAP_STATE, sub['plantingId'])
-        check('a cloud plan of another year opens on that year usual day with the whole farm in view', after_yr['year'] == year + 1 and after_yr['date'].startswith(f'{year + 1}-') and after_yr['z'] < before_yr['z'] * 0.7 and abs(after_yr['z'] - home_z) <= home_z * 0.25 and after_yr['sel'] is None and not after_yr['cardOpen'], [before_yr, after_yr, home_z])
+        check('a cloud plan of another year opens on that year usual day with the whole farm in view', after_yr['year'] == year + 1 and after_yr['date'].startswith(f'{year + 1}-') and after_yr['whole'] and after_yr['sel'] is None and after_yr['card'] is None, [before_yr, after_yr])
 
         # Re-align A and B on the base plan
         push_plan_from_b(base_plan_json, 'base.json')
@@ -333,7 +323,7 @@ with sync_playwright() as pw:
         A.evaluate('LRFApp.sync().openCloud()')
         settled(A, 'in-step')
         after_farm = A.evaluate(MAP_STATE, sub['plantingId'])
-        check('a cloud plan of another farm opens on its usual day with the whole farm in view', after_farm['date'] == default_day and after_farm['date'] != july_day and after_farm['z'] < before_farm['z'] * 0.7 and abs(after_farm['z'] - home_z) <= home_z * 0.25 and after_farm['sel'] is None and not after_farm['cardOpen'], [before_farm, after_farm, default_day, home_z])
+        check('a cloud plan of another farm opens on its usual day with the whole farm in view', after_farm['date'] == default_day and after_farm['date'] != july_day and after_farm['whole'] and after_farm['sel'] is None and after_farm['card'] is None, [before_farm, after_farm, default_day])
 
         # Re-align A and B on the base plan
         push_plan_from_b(base_plan_json, 'base.json')
@@ -354,7 +344,7 @@ with sync_playwright() as pw:
         A.evaluate('LRFApp.sync().openCloud()')
         settled(A, 'in-step')
         after_beds = A.evaluate(MAP_STATE, sub['plantingId'])
-        check('a cloud plan with disjoint beds opens on its usual day with the whole farm in view', after_beds['date'] == default_day and after_beds['date'] != july_day and after_beds['z'] < before_beds['z'] * 0.7 and abs(after_beds['z'] - home_z) <= home_z * 0.25 and after_beds['sel'] is None and not after_beds['cardOpen'], [before_beds, after_beds, default_day, home_z])
+        check('a cloud plan with disjoint beds opens on its usual day with the whole farm in view', after_beds['date'] == default_day and after_beds['date'] != july_day and after_beds['whole'] and after_beds['sel'] is None and after_beds['card'] is None, [before_beds, after_beds, default_day])
 
         # ── 11. Starting a new plan still resets day and selection ──
         B.evaluate('LRFApp.sync().disconnect()')
@@ -365,7 +355,7 @@ with sync_playwright() as pw:
             year,
         )
         after_new = B.evaluate(MAP_STATE, None)
-        check('starting a new plan still opens on its usual day with nothing picked', started is True and after_new['farm'] == 'Fresh Test Farm' and after_new['date'] != july_day and not after_new['fitted'] and after_new['sel'] is None and not after_new['cardOpen'], after_new)
+        check('starting a new plan still opens on its usual day with nothing picked', started is True and after_new['farm'] == 'Fresh Test Farm' and after_new['date'] != july_day and after_new['sel'] is None and after_new['card'] is None, after_new)
 
         check('no uncaught script errors on either device', not A.errors and not B.errors, {'A': A.errors, 'B': B.errors})
     except Exception as exc:

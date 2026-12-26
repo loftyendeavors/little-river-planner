@@ -208,7 +208,7 @@ def open_bed_card(page, errors, width):
     bed_id = page.evaluate(
         """() => {
             LRFApp.select(null);
-            LRFApp.setView('map');
+            LRFApp.setView('timeline');
             const plan = LRFApp.state.plan;
             const eng = LRFApp.state.engine;
             const shows = LRFApp.shows(eng);

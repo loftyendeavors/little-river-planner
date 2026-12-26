@@ -24,7 +24,7 @@ faults = {
          "const seen = E.create(root.LRFFeatures.seenPlan(state.plan, v), Lib);", "const seen = E.create(state.plan = root.LRFFeatures.seenPlan(state.plan, v), Lib);",
          "Hidden, every tower"),
         ("the map draws the hidden spaces, and Edit layout picks them", "map.js",
-         "      if (!shows.bed(bed) || !shows.garden(eng.gardenOf(bed))) continue;", "",
+         "      if (!shows.bed(bed) || !shows.garden(engine.gardenOf(bed))) continue;", "",
          "Off, the map draws none"),
         ("Tasks lists the hidden parts' rows", "sowview.js",
          "const seen = l => { const v = App.shows(); return v.all || l.members.some(m => v.planting(m.p)); };", "const seen = () => true;",

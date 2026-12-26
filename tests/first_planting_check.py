@@ -103,7 +103,7 @@ with sync_playwright() as pw:
         if setup["edit"]:
             page.click("#leDone")
             wait(300)
-        js("A.select(null); LRFMap.fit(); return null;")
+        js("A.setView('timeline'); A.select(null); return null;")
         wait(500)
         check("new 2027 plan opens on Jan 1", setup["day"] == "2027-01-01", setup)
 
@@ -119,13 +119,17 @@ with sync_playwright() as pw:
               return { x: Math.round(r.left + 60), y: Math.round(r.top + r.height / 2) };""", crop_id)
 
         def bed_spot(bed_id):
-            return js("""const el = document.querySelector('#mapBeds [data-bed="' + arg + '"]');
-              if (!el) return null;
-              const r = el.getBoundingClientRect(), x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2);
-              const at = document.elementFromPoint(x, y), on = at && at.closest('[data-bed]');
-              return { x, y, ok: !!on && on.dataset.bed === arg };""", bed_id)
+            """New Year's Day on a bed's row."""
+            js("for (const b of [...document.querySelectorAll('#tlBody .tl-group-name[aria-expanded=\"false\"]')]) b.click(); const s = document.getElementById('tlScroll'); s.scrollLeft = 0; return null;")
+            wait(150)
+            return js("""const row = document.querySelector('#tlBody .tl-row[data-bed="' + arg + '"] .tl-lane');
+              if (!row) return null;
+              row.scrollIntoView({ block: 'center' }); document.getElementById('tlScroll').scrollLeft = 0;
+              const r = row.getBoundingClientRect(), y = Math.round(r.top + r.height / 2);
+              for (let x = Math.round(r.left) - 20; x < r.left + 60; x++) { const t = LRFTimeline.targetAt(x, y); if (t && t.bedId === arg && E.d2s(t.date) === '2027-01-01') return { x, y, ok: true }; }
+              return { y, ok: false };""", bed_id)
 
-        # ── 1. Drag Carrots onto Field 1 while map is on Jan 1 ──
+        # ── 1. Drag Carrots onto Field 1's row at Jan 1 ──
         rc = lib_row("carrot")
         b1 = bed_spot("b-f1")
         check("Carrots row and Field 1 bed are visible for drag", bool(rc) and bool(b1 and b1["ok"]), [rc, b1])
@@ -147,8 +151,8 @@ with sync_playwright() as pw:
               bool(car["p"]) and car["p"]["date"] == "2027-04-24" and car["first"] == "2027-07-03" and car["last"] == "2027-08-01"
               and "Apr 24" in car["said"] and "Jan 1" in car["said"] and car["undo"] and not car["warn"], car)
 
-        # ── 2. Tap-to-place Tomatoes onto Field 2 while map is still on Jan 1 ──
-        js("A.select(null); LRFMap.fit(); return null;")
+        # ── 2. Tap-to-place Tomatoes onto Field 2's row at Jan 1 ──
+        js("A.select(null); return null;")
         wait(400)
         rt = lib_row("tomato")
         b2 = bed_spot("b-f2")
@@ -157,12 +161,13 @@ with sync_playwright() as pw:
         page.mouse.click(b2["x"], b2["y"])
         wait(500)
         tom = js("""const p = S.plan.plantings.find(x => x.cropId === 'tomato');
-          return p ? { id: p.id, date: p.date, bed: p.bedId, armed: S.armed } : null;""")
-        check("Tomatoes tapped onto Field 2 on Jan 1 lands on May 10 and disarms",
-              bool(tom) and tom["date"] == "2027-05-10" and tom["bed"] == "b-f2" and tom["armed"] is None, tom)
+          return p ? { id: p.id, date: p.date, bed: p.bedId } : null;""")
+        js("A.arm(null); return null;")
+        check("Tomatoes tapped onto Field 2 on Jan 1 lands on May 10",
+              bool(tom) and tom["date"] == "2027-05-10" and tom["bed"] == "b-f2", tom)
 
-        # ── 3. Dropping Beets onto Field 1 on Jan 1 detects the Apr 24 Carrots and asks Split/Replace ──
-        js("A.select(null); LRFMap.fit(); return null;")
+        # ── 3. Dropping Beets onto Field 1 on Jan 1 detects the Apr 24 Carrots ──
+        js("A.select(null); return null;")
         wait(400)
         rb = lib_row("beet")
         b1 = bed_spot("b-f1")
@@ -170,17 +175,14 @@ with sync_playwright() as pw:
         wait(250)
         page.mouse.click(b1["x"], b1["y"])
         wait(350)
-        asked = js("return { ask: !!$('shareAsk'), n: S.plan.plantings.length };")
-        if asked["ask"]:
-            page.keyboard.press("Escape")
-            wait(250)
+        asked = js("return { said: $('toast').textContent, n: S.plan.plantings.length };")
         js("A.arm(null); return null;")
         wait(200)
-        check("dropping Beets onto Field 1 while on Jan 1 detects Apr 24 Carrots and offers Split/Replace",
-              asked["ask"] and asked["n"] == 2, asked)
+        check("Beets pressed onto Field 1 at Jan 1 run into the Apr 24 Carrots: refused in words, nothing planted",
+              "eld by" in asked["said"] and asked["n"] == 2, asked)
 
         # ── 4. Heated greenhouse stays on Jan 1 ──
-        js("A.select(null); LRFMap.fit(); return null;")
+        js("A.select(null); return null;")
         wait(400)
         rc = lib_row("carrot")
         bg1 = bed_spot("b-g1")
@@ -242,7 +244,7 @@ with sync_playwright() as pw:
         wait(250)
         full_planner(page)
         wait(250)
-        js("A.setView('map'); A.select({ type: 'bed', id: 'b-f2' }); return null;")
+        js("A.setView('timeline'); A.select({ type: 'bed', id: 'b-f2' }); return null;")
         wait(350)
         bed_row_warn = js("""const el = hook('bed-planting-warn'); return el && drawn(el) ? el.textContent : '';""")
         check("classic bed panel planting row shows early planting warning",

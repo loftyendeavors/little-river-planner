@@ -89,7 +89,7 @@ def run(page, width):
     if BACKUP and js('LRFApp.isSample()'):
         page.set_input_files('#importFile', BACKUP)
         page.wait_for_function("!LRFApp.isSample() && LRFThumbs.count() > 100", timeout=240000)
-    js("LRFApp.setView('map'); LRFApp.setDate(new Date(LRFApp.planYear(), 5, 15)); LRFMap.fit()"); page.wait_for_timeout(500)
+    js("LRFApp.setView('map'); LRFApp.setDate(new Date(LRFApp.planYear(), 5, 15)); LRFMapEdit.open({}); LRFMap.fit()"); page.wait_for_timeout(500)
     js(HELPERS)
     tag = '%d wide: ' % width
 
@@ -107,68 +107,10 @@ def run(page, width):
 
     key0, digest0, n_beds0, n_gardens0 = js('LRFApp.contentKey()'), js('T.digest()'), js('LRFApp.state.plan.beds.length'), js('LRFApp.state.plan.gardens.length')
 
-    # ───────────── the everyday map ─────────────
-    # crates keep their place
     group = js("""(() => { const e = LRFApp.state.engine; let best = null; for (const id of LRFMap.spaces()) { const b = e.bedOf(id); if (!e.isCt(b)) continue; const n = e.plantingsIn(id).length; if (!best || n > best.n) best = { id, n, count: +b.count }; } return best; })()""")
-    if group and group['n'] >= 3:
-        seats = js("""(id => { const e = LRFApp.state.engine, year = LRFApp.planYear(), out = { clash: 0, moved: 0, short: 0, days: 0, seen: 0 }, where = new Map();
-          for (let m = 0; m < 12; m++) for (const d of [5, 19]) { LRFApp.setDate(new Date(year, m, d)); out.days++;
-            const cells = new Set(), here = e.cropsAt(id, LRFApp.state.date);
-            for (const g of document.querySelectorAll('#mapBeds [data-bed="' + id + '"] g[data-planting]')) {
-              const at = [...g.children].map(c => (c.getAttribute('x') || c.getAttribute('cx')) + ',' + (c.getAttribute('y') || c.getAttribute('cy'))).sort().join(' ');
-              for (const c of at.split(' ')) { if (c && cells.has(c)) out.clash++; cells.add(c); }
-              const was = where.get(g.dataset.planting); if (was !== undefined && was !== at) out.moved++; where.set(g.dataset.planting, at); out.seen++;
-            }
-            const room = +e.bedOf(id).count, want = here.reduce((n, r) => n + Math.max(1, Math.round(r.len)), 0);
-            if (cells.size !== Math.min(room, want) && want <= room) out.short++; }
-          LRFApp.setDate(new Date(year, 5, 15)); return out; })('%s')""" % group['id'])
-        check(tag + 'a crop keeps the same containers on every day it stands, no container holds two crops, and every crop that fits is drawn whole', seats['clash'] == 0 and seats['moved'] == 0 and seats['short'] == 0 and seats['seen'] > 0, seats)
-        js("LRFMap.fitSpaces(['%s'], false)" % group['id']); page.wait_for_timeout(250)
-        # the map names a group's crops inside it where a name fits, or in a call-out beside it where none does (owner's word, Dec 8)
-        box = js("""(id => { const r = document.querySelector('#mapBeds [data-bed="' + id + '"] .bed-base').getBoundingClientRect(); return { x: r.left + 2, y: r.top + 2 }; })('%s')""" % group['id'])
-        page.mouse.move(box['x'], box['y']); page.wait_for_timeout(200)
-        named = js("""document.querySelectorAll('[data-hook="call-outs"]:not([hidden]) [data-hook="call-out"][data-bed="%s"]').length + [...document.querySelectorAll('#mapBeds [data-bed="%s"] [data-hook="bed-label"]')].filter(e => getComputedStyle(e).display !== 'none' && e.textContent).length""" % (group['id'], group['id']))
-        check(tag + 'zoomed in, the crops in a group of containers are named', named >= 1, named)
-        page.screenshot(path=os.path.join(shots, 'crates-%d.png' % width))
-        # a crop dragged within its own group takes other containers; one that went in before it keeps its place
-        CELL = "((id, i) => { const s = LRFMap.shapeOf(id), c = LRFMap.cellsOf(id), G = LRFMapGeo, p = G.outOf(s.rot, -s.W / 2 + (i %% c.columns) * (c.w + c.gap) + c.w / 2, -s.L / 2 + Math.floor(i / c.columns) * (c.l + c.gap) + c.l / 2); return T.client(s.x + p[0], s.y + p[1]); })('%s', %d)"
-        here = js("""(id => { const e = LRFApp.state.engine, seats = LRFMap.seatsOf(id), date = LRFApp.state.date, used = new Set();
-          const list = e.cropsAt(id, date).map(r => ({ id: r.planting.id, from: +e.occupancyFrom(r.planting, r), at: seats.get(r.planting.id) || [] })).filter(x => x.at.length);
-          for (const x of list) for (const i of x.at) used.add(i);
-          const free = []; for (let i = 0; i < LRFMap.cellsOf(id).count; i++) if (!used.has(i)) free.push(i);
-          return { list, free }; })('%s')""" % group['id'])
-        late = sorted(here['list'], key=lambda x: -x['from'])
-        moved_ok, tried = None, 0
-        for cand in late[:4]:
-            for tgt in here['free'][:12]:
-                tried += 1
-                a, b = js(CELL % (group['id'], cand['at'][0])), js(CELL % (group['id'], tgt))
-                seen = drag(a, b, hold=lambda: js("({ ghost: document.querySelectorAll('#mapOver .drop-ghost.cell').length, state: (document.querySelector('#mapOver .drop-ghost.cell') || { dataset: {} }).dataset.state || '' })"), settle=200)
-                if js('LRFApp.contentKey()') != key0:
-                    moved_ok = {'cand': cand, 'tgt': tgt, 'seen': seen}
-                    break
-            if moved_ok: break
-        if moved_ok:
-            after = js("(pid => { const e = LRFApp.state.engine, p = e.planting(pid); return { seat: p.seat, at: LRFMap.seatsOf(p.bedId).get(pid), bed: p.bedId, label: T.undoLabel(), toast: T.toast(), sel: LRFApp.state.sel }; })('%s')" % moved_ok['cand']['id'])
-            n = len(moved_ok['cand']['at'])
-            check(tag + 'a crop dragged within its own group of containers takes the containers it is set down on: shown one by one while it is held, one step, and nothing else about it changes',
-                  after['bed'] == group['id'] and after['at'] == list(range(after['seat'], after['seat'] + n)) and after['seat'] != moved_ok['cand']['at'][0] and moved_ok['seen']['ghost'] == n and moved_ok['seen']['state'] == 'ok' and 'containers' in after['label'] and js('T.digest()') == digest0, {'moved': moved_ok, 'after': after})
-            drawn_at = js("""((id, pid) => { const c = LRFMap.cellsOf(id), s = LRFMap.shapeOf(id), g = document.querySelector('#mapBeds [data-bed="' + id + '"] g[data-planting="' + pid + '"]'); return g ? [...g.children].map(el => { const x = +(el.getAttribute('x') || el.getAttribute('cx')), y = +(el.getAttribute('y') || el.getAttribute('cy')); return Math.round((y + s.L / 2) / (c.l + c.gap) - 0.25) * c.columns + Math.round((x + s.W / 2) / (c.w + c.gap) - 0.25); }).sort((p, q) => p - q) : []; })('%s', '%s')""" % (group['id'], moved_ok['cand']['id']))
-            check(tag + 'and it is drawn there', drawn_at == after['at'], [drawn_at, after['at']])
-            page.keyboard.press('Control+z'); page.wait_for_timeout(150)
-            check(tag + 'Undo puts it back in its own containers', js('LRFApp.contentKey()') == key0 and js("LRFMap.seatsOf('%s').get('%s')" % (group['id'], moved_ok['cand']['id'])) == moved_ok['cand']['at'])
-        else:
-            check(tag + 'a crop could be dragged to free containers in its own group', False, {'tried': tried, 'free': here['free'][:8], 'late': late[:2]})
-        early = sorted(here['list'], key=lambda x: x['from'])
-        if len(early) >= 2 and early[0]['from'] < early[-1]['from']:
-            a, b = js(CELL % (group['id'], early[-1]['at'][0])), js(CELL % (group['id'], early[0]['at'][0]))
-            seen = drag(a, b, hold=lambda: js("(document.querySelector('#mapOver .drop-ghost.cell') || { dataset: {} }).dataset.state || ''"), settle=200)
-            check(tag + 'set down on containers a crop that went in earlier holds, it goes back: those are shown as taken, and the message says why', js('LRFApp.contentKey()') == key0 and seen == 'blocked' and 'taken' in js('T.toast()'), [seen, js('T.toast()')])
-        js('LRFApp.select(null); LRFMap.fit()')
-    else:
-        check(tag + 'a group of containers with several crops was found to test', False, group)
 
-    # the view: asked for by hand it is eased, asked for by the planner it lands at once
+    # ───────────── the view ─────────────
+    # asked for by hand it is eased, asked for by the planner it lands at once
     home = js('LRFMap.zoom()')
     page.click('#mapZoomIn'); mid = js('LRFMap.zoom()'); page.wait_for_timeout(450); zoomed = js('LRFMap.zoom()')
     check(tag + 'the zoom button is eased: the map is on its way a moment after the click and there after it', home <= mid < zoomed and abs(zoomed / home - 1.5) < 0.01, [home, mid, zoomed])
@@ -227,22 +169,22 @@ def run(page, width):
     js('LRFMap.fit()')
 
     # ───────────── the layout mode ─────────────
-    tools = js("""(() => { const t = document.querySelector('.map-tools').getBoundingClientRect(), s = document.getElementById('mapScale').getBoundingClientRect(), b = document.getElementById('mapEditToggle'); return { first: document.querySelector('.map-tools').firstElementChild === b, clear: s.right + 12 < t.left, text: b.textContent, fits: b.scrollWidth <= b.clientWidth + 1 }; })()""")
-    check(tag + '“Edit layout” leads the map’s tools, is not clipped, and the tools stay clear of the scale marker', tools['first'] and tools['clear'] and tools['fits'] and tools['text'] == 'Edit layout', tools)
-    page.click('#mapEditToggle'); page.wait_for_timeout(200)
-    mode = js("""({ on: LRFMapEdit.on(), body: document.body.dataset.layout, lib: getComputedStyle(document.getElementById('libList')).display, side: getComputedStyle(document.getElementById('layoutSide')).display,
-      insp: getComputedStyle(document.getElementById('inspectorBody')).display, panel: getComputedStyle(document.getElementById('layoutPanel')).display, season: document.querySelector('[data-hook=lens-menu]').getClientRects().length ? 'shown' : 'none',
-      pressed: document.getElementById('mapEditToggle').getAttribute('aria-pressed'), title: document.querySelector('#layoutPanel h2').textContent, gardens: document.querySelectorAll('#leList .le-garden').length, pill: !document.getElementById('lePill').hidden })""")
-    check(tag + 'the button turns the map into a drawing of the ground: its own list on the left, its own panel on the right, the crop library and the plan’s panel put away',
-          mode['on'] and mode['body'] == 'on' and mode['lib'] == 'none' and mode['side'] != 'none' and mode['insp'] == 'none' and mode['panel'] != 'none' and mode['season'] == 'none' and mode['pressed'] == 'true' and mode['gardens'] >= 1 and mode['pill'], mode)
+    js("LRFMapEdit.close()"); page.wait_for_timeout(700)
+    page.get_by_role('button', name='Arrange', exact=True).click(); page.wait_for_timeout(500)
+    page.get_by_role('button', name='Edit layout', exact=True).click(); page.wait_for_timeout(400)
+    mode = js("""({ on: LRFMapEdit.on(), body: document.body.dataset.layout, map: !!document.getElementById('mapPage').offsetParent, side: getComputedStyle(document.getElementById('layoutSide')).display,
+      panel: getComputedStyle(document.getElementById('layoutPanel')).display, title: document.querySelector('#layoutPanel h2').textContent, gardens: document.querySelectorAll('#leList .le-garden').length, pill: !document.getElementById('lePill').hidden })""")
+    check(tag + 'the Map’s Edit layout key opens the drawing of the ground: its own list on the left, its own panel on the right, the Map itself put away',
+          mode['on'] and mode['body'] == 'on' and not mode['map'] and mode['side'] != 'none' and mode['panel'] != 'none' and mode['gardens'] >= 1 and mode['pill'], mode)
+    js("LRFMap.fit()")
     stats = js("({ fits: T.fits('#layoutPanel .stat span, #layoutPanel .stat b, #layoutSide .le-garden b, #layoutSide .le-tool b, #lePill b, #lePill span'), spaces: +document.querySelector('#leSpaces b').textContent.replace(/,/g, ''), drawn: LRFMap.spaces().length })")
     check(tag + 'the panel counts the spaces on the map, and no label in it is clipped or wrapped', stats['fits'] and stats['spaces'] == stats['drawn'], stats)
     page.screenshot(path=os.path.join(shots, 'layout-%d.png' % width))
 
     hov = js("(() => { const id = LRFMap.spaces().find(id => { const r = LRFMap.element(id).getBoundingClientRect(), m = document.getElementById('map').getBoundingClientRect(); return r.width > 3 && r.height > 3 && r.left > m.left + 20 && r.right < m.right - 20 && r.top > m.top + 60 && r.bottom < m.bottom - 80; }); const r = LRFMap.element(id).querySelector('.bed-base').getBoundingClientRect(); return { id, x: r.left + r.width / 2, y: r.top + r.height / 2, name: LRFApp.state.engine.bedOf(id).bed }; })()")
     page.mouse.move(hov['x'] - 1, hov['y'] - 1); page.mouse.move(hov['x'], hov['y']); page.wait_for_timeout(80)
-    card = js("({ hidden: document.querySelector('.le-read').hidden, text: document.querySelector('.le-read').textContent, plan: document.getElementById('tip').hidden })")
-    check(tag + 'the pointer over a space reads its garden, its name and what it measures; the plan’s own hover card stays away', not card['hidden'] and str(hov['name']) in card['text'] and card['plan'], card)
+    card = js("({ hidden: document.querySelector('.le-read').hidden, text: document.querySelector('.le-read').textContent })")
+    check(tag + 'the pointer over a space reads its garden, its name and what it measures', not card['hidden'] and str(hov['name']) in card['text'], card)
 
     row = js('T.row(4)')
     if not row:
@@ -252,14 +194,6 @@ def run(page, width):
     js("LRFMap.fitSpaces(%s, false, 0.9)" % json.dumps(ids)); page.wait_for_timeout(250)
     z = js('LRFMap.zoom()')
 
-    # a planting cannot be picked up while the ground is being edited
-    # the first planting drawn that is in view, wherever on the map this plan's first planting happens to lie
-    fill = js("""(() => { const m = document.getElementById('map').getBoundingClientRect(); for (const el of document.querySelectorAll('#mapBeds [data-planting]')) { const r = el.getBoundingClientRect(); if (r.left > m.left && r.right < m.right && r.top > m.top + 50 && r.bottom < m.bottom - 60) return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; } return null; })()""")
-    check(tag + 'a planting drawn in view was found to press on', bool(fill))
-    if fill:
-        page.mouse.move(fill['x'], fill['y']); page.mouse.down(); page.mouse.move(fill['x'] + 3, fill['y'] + 2)
-        ghost = js("!!document.querySelector('.drag-ghost')"); page.mouse.up(); page.wait_for_timeout(80)
-        check(tag + 'pressing on a planting picks its bed: plantings are not picked up while the ground is edited', not ghost and js('LRFApp.state.sel') is None and len(js('LRFMapEdit.picked()')) == 1, [ghost, js('LRFApp.state.sel')])
     js("LRFMapEdit.pick([LRFMap.spaces()[0]])"); page.keyboard.press('Escape'); page.wait_for_timeout(60)
     stays = js("({ on: LRFMapEdit.on(), picked: LRFMapEdit.picked().length })")
     check(tag + 'Escape lets go of what is picked and stays in the mode', stays['on'] and stays['picked'] == 0, stays)
@@ -607,16 +541,12 @@ def run(page, width):
     page.keyboard.press('Escape'); page.wait_for_timeout(60); page.keyboard.press('Escape'); page.wait_for_timeout(120)
     if js('LRFMapEdit.on()'):
         page.keyboard.press('Escape'); page.wait_for_timeout(120)
-    left = js("""({ on: LRFMapEdit.on(), body: document.body.dataset.layout || '', lib: getComputedStyle(document.getElementById('libList')).display, insp: getComputedStyle(document.getElementById('inspectorBody')).display, season: document.querySelector('[data-hook=lens-menu]').getClientRects().length ? 'shown' : 'none',
-      overlay: document.getElementById('mapEdit').childElementCount, pill: document.getElementById('lePill').hidden, legend: getComputedStyle(document.querySelector('.map-foot')).display })""")
-    check(tag + 'Escape, with nothing picked, leaves the mode: the crop library, the plan’s panel, the legend and its heading’s menu are back and nothing of the editor is left on the map',
-          not left['on'] and left['body'] == '' and left['lib'] != 'none' and left['insp'] != 'none' and left['season'] != 'none' and left['overlay'] == 0 and left['pill'] and left['legend'] != 'none', left)
+    left = js("""({ on: LRFMapEdit.on(), body: document.body.dataset.layout || '', map: !!document.getElementById('mapPage').offsetParent, ground: !!document.getElementById('map').getClientRects().length, overlay: document.getElementById('mapEdit').childElementCount, pill: document.getElementById('lePill').hidden })""")
+    check(tag + 'Escape, with nothing picked, leaves the mode: the Map is back and nothing of the editor is left',
+          not left['on'] and left['body'] == '' and left['map'] and not left['ground'] and left['overlay'] == 0 and left['pill'], left)
     check(tag + 'after all of it, the plan is exactly the one that was opened', js('LRFApp.contentKey()') == key0 and js('T.digest()') == digest0)
-    # the plan's own tools work again: a planting can be picked, and the bed panel leads into the mode
-    js("LRFMap.fitSpaces(%s, false, 0.9)" % json.dumps(ids)); page.wait_for_timeout(200)
-    c = js("T.at('%s')" % ids[1]); page.mouse.click(c['x'], c['y']); page.wait_for_timeout(120)
-    sel = js('LRFApp.state.sel')
-    check(tag + 'back in the plan, a click on a bed opens its panel as before', sel is not None and sel['type'] in ('bed', 'planting'), sel)
+    # the bed's panel, beside the Timeline, leads into the mode
+    js("LRFApp.setView('timeline')"); page.wait_for_timeout(300)
     js("LRFApp.select({ type: 'bed', id: '%s' })" % ids[1]); page.wait_for_timeout(100)
     links = js("""(() => {
       const host = document.getElementById('inspectorBody'), b = document.getElementById('bedLayoutEdit');
@@ -635,25 +565,22 @@ def run(page, width):
     js("LRFApp.setView('map')"); page.wait_for_timeout(120)
     # Loose ends in the header opens two lists in a side panel, and in the mode those panels are the layout's own. A press on either leaves the
     # layout first, so the list is there to see. Pressed from the page's own script, so it is tried whether or not this plan has anything to count.
-    shown = "(sel => { const e = document.querySelector(sel); return !!e && getComputedStyle(e).display !== 'none' && e.getClientRects().length > 0; })"
     js("(() => { const p = LRFApp.state.plan.plantings.find(x => x.bedId); if (p) LRFApp.sendToWait(p.id); })()"); page.wait_for_timeout(400)   # one planting waits for a bed, put back below
-    for row, panel, what in (('ground', '#inspectorBody', 'to settle'), ('wait', '.library > :not(#layoutSide)', 'to place')):
+    for row, what in (('ground', 'to settle'), ('wait', 'to place')):
         js("LRFMapEdit.open({})"); page.wait_for_timeout(150)
-        during = js("({ on: LRFMapEdit.on(), there: !!document.getElementById('settleBadge'), panel: %s(%s) })" % (shown, json.dumps(panel)))
+        during = js("LRFMapEdit.on()")
         js("(() => { const e = document.getElementById('settleBadge'); if (e) e.click(); })()"); page.wait_for_timeout(250)
-        # the button opens the list, and the row opens the panel's own
-        js("(() => { const r = document.querySelector('#looseList [data-loose=\"%s\"]'); if (r) r.click(); })()" % row); page.wait_for_timeout(250)
-        after = js("({ on: LRFMapEdit.on(), layout: !!document.body.dataset.layout, panel: %s(%s), view: LRFApp.state.view, list: (() => { const e = document.getElementById('toSettle'); return !!e && e.getClientRects().length > 0; })(), n: window.LRFPanels && LRFPanels.settleCount ? LRFPanels.settleCount() : null })" % (shown, json.dumps(panel)))
-        ok = during['on'] and during['there'] and not during['panel'] and not after['on'] and not after['layout'] and after['panel'] and after['view'] == 'map'
-        if row == 'ground': ok = ok and (after['list'] or not after['n'])
-        check(tag + 'while the layout is edited, a press on the row of Loose ends %s leaves the layout, and the list it opens is there to see' % what, ok, {'during': during, 'after': after})
+        js("(() => { const r = document.querySelector('#looseList [data-loose=\"%s\"]'); if (r) r.click(); })()" % row); page.wait_for_timeout(900)
+        after = js("({ on: LRFMapEdit.on(), layout: !!document.body.dataset.layout, view: LRFApp.state.view, waits: document.querySelectorAll('.np-map-list [data-waiting]').length, walk: LRFCard.walking(), n: LRFPanels.settleCount() })")
+        ok = during and not after['on'] and not after['layout'] and after['view'] == 'map' and (after['waits'] == 1 if row == 'wait' else after['walk'] or not after['n'])
+        check(tag + 'while the layout is edited, a press on the row of Loose ends %s leaves the layout, and what it opens is there to see' % what, ok, {'during': during, 'after': after})
     js("LRFApp.undo(); LRFApp.select(null)"); page.wait_for_timeout(100)
     check(tag + 'no error on the page', not errors, errors[:3])
     return errors
 
 
 def run_no_photo(browser, width):
-    """A farm with no photo: the first view of the map shows every garden (the page is served the plan with no photo shipped)."""
+    """A farm with no photo: the first view of Edit layout shows every garden (the page is served the plan with no photo shipped)."""
     tag = '%d wide, no photo: ' % width
     ctx = browser.new_context(viewport={'width': width, 'height': 900}, service_workers='block')
     ctx.add_init_script(SIDE_PANEL)
@@ -667,25 +594,25 @@ def run_no_photo(browser, width):
     page.route('**/data/plan-info.json', no_image)
     try:
         page.goto(url); page.wait_for_function('window.LRFApp && LRFApp.state.ready', timeout=90000)
-        page.evaluate("LRFApp.setView('map')"); page.wait_for_timeout(900)
+        page.evaluate("LRFApp.setView('map'); LRFMapEdit.open({})"); page.wait_for_timeout(900)
         seen = page.evaluate("""(() => { const m = document.getElementById('map').getBoundingClientRect(); let out = 0, n = 0;
           for (const id of LRFMap.spaces()) { const r = LRFMap.element(id).getBoundingClientRect(); n++; if (r.left < m.left - 1 || r.right > m.right + 1 || r.top < m.top - 1 || r.bottom > m.bottom + 1) out++; }
           return { photo: !!LRFApp.state.mapImageUrl, spaces: n, outside: out, gardens: document.querySelectorAll('#mapGardens .garden-label').length }; })()""")
-        check(tag + 'the first view of the map shows every garden and bed, with nothing outside the window', not seen['photo'] and seen['spaces'] > 0 and seen['outside'] == 0, seen)
+        check(tag + 'the first view of Edit layout shows every garden and bed, with nothing outside the window', not seen['photo'] and seen['spaces'] > 0 and seen['outside'] == 0, seen)
     except Exception as e:
         check(tag + 'the check ran to its end', False, repr(e)[:600])
     ctx.close()
 
 
 def run_card_toast(browser, width):
-    """With a bed's card open on the map, a message in the toast stands in the part of the map the card leaves, not under the card."""
+    """With a bed picked in Edit layout and its card open, a message in the toast stands in the part of the map the card leaves, not under the card."""
     tag = '%d wide, card open: ' % width
     ctx = browser.new_context(viewport={'width': width, 'height': 900}, service_workers='block')
     page = ctx.new_page()   # no init script: the card is the default
     try:
         page.goto(url); page.wait_for_function('window.LRFApp && LRFApp.state.ready', timeout=90000)
         page.evaluate("LRFApp.setView('map')"); page.wait_for_timeout(400)
-        page.evaluate("LRFApp.select({ type: 'bed', id: LRFMap.spaces()[0] })"); page.wait_for_timeout(900)
+        page.evaluate("LRFMapEdit.open({}); LRFMapEdit.pick([LRFMap.spaces()[0]])"); page.wait_for_timeout(900)
         seen = page.evaluate("""new Promise(res => { LRFUI.toast('That would lie on another bed, so it stays where it was. A longer line of words, to see it wrap beside the card.');
           setTimeout(() => { const t = document.getElementById('toast').getBoundingClientRect(), c = document.querySelector('.stage > .lrf-card'), cr = c && c.getBoundingClientRect();
             res({ shown: document.getElementById('toast').classList.contains('show'), card: !!cr && cr.width > 0, gap: cr ? cr.left - t.right : null, left: t.left }); }, 500); })""")
@@ -777,157 +704,6 @@ def run_card_toast(browser, width):
     ctx.close()
 
 
-def run_label_fit(browser):
-    """Multi-word crop labels never fall back to a shared partial word, and a crowded block keeps #230's cap of 8 call-outs and clipped names so no bed is left nameless."""
-    ctx = browser.new_context(viewport={'width': 1280, 'height': 900}, service_workers='block')
-    ctx.add_init_script(SIDE_PANEL)
-    page = ctx.new_page()
-    if BACKUP:
-        page.route('**/*', lambda r: r.continue_() if r.request.url.startswith('http://127.0.0.1') else r.abort())
-    try:
-        page.goto(url); page.wait_for_function('window.LRFApp && LRFApp.state.ready', timeout=90000)
-        if BACKUP and page.evaluate('LRFApp.isSample()'):
-            page.set_input_files('#importFile', BACKUP)
-            page.wait_for_function('!LRFApp.isSample() && LRFThumbs.count() > 100', timeout=240000)
-        page.evaluate("LRFApp.setView('map'); LRFApp.setDate(new Date(LRFApp.planYear(), 5, 15)); LRFMap.fit()")
-        page.wait_for_timeout(400)
-
-        page.evaluate("""() => {
-          const A = LRFApp, plan = A.state.plan, yr = A.planYear(), fpp = LRFMap.feetPerPx();
-          const imgW = (plan.map && plan.map.imgW) || 2400, imgH = (plan.map && plan.map.imgH) || 1200;
-          const ops = [];
-          for (const b of plan.beds) if (b.active !== false) ops.push({ kind: 'bed', before: b, after: { ...b, active: false } });
-          const garden = (id, name, order) => ({ id, name, type: 'field', active: true, order, soilN: null, soilP: null, soilK: null, compost: null, dtmFactor: 1, frost: true, frostOffset: 0, curveMode: 'crop', gapMode: 'crop', open: '', close: '', notes: '' });
-          const crop = (id, name) => ({ id, name, family: 'Nightshade', method: 'TP', inRow: 12, rowSp: 24, seedsFt: 1, gh: 4, tray: 72, spc: 1, dtm: 55, hw: 30, yBasis: 'ft', yield: 1, baseUnit: 'lb', price: 3, fieldSeason: 'warm', harvestMode: 'window' });
-          const bed = (id, num, gardenId, x, y) => ({ id, bed: String(num), gardenId, type: 'RB', orient: 'NS', w: 2.5, l: 4, note: '', active: true, px: { x, y, rot: 0 } });
-          const plant = (id, bedId, cropId) => ({ id, bedId, date: `${yr}-05-15`, cropId, ft: 4, dtm: 55, timingMode: 'manual' });
-          ops.push({ kind: 'garden', before: null, after: garden('lf-anchor-g', 'Anchors', 90) });
-          ops.push({ kind: 'bed', before: null, after: bed('lf-anc-1', 1, 'lf-anchor-g', 80, 80) });
-          ops.push({ kind: 'bed', before: null, after: bed('lf-anc-2', 2, 'lf-anchor-g', imgW - 80, imgH - 80) });
-          const names = [['lf_c1', 'Sweet Potato'], ['lf_c2', 'Sweet Corn'], ['lf_c3', 'Winter Squash'], ['lf_c4', 'Summer Squash'], ['lf_c5', 'Purple Sprouting'], ['lf_c6', 'Butterhead Lettuce']];
-          for (const [id, nm] of names) ops.push({ kind: 'crop', before: null, after: crop(id, nm) });
-          ops.push({ kind: 'garden', before: null, after: garden('lf-pair-g', 'Pair Block', 91) });
-          ops.push({ kind: 'bed', before: null, after: bed('lf-pair-1', 1, 'lf-pair-g', imgW / 2, imgH / 2 - 3 / fpp) });
-          ops.push({ kind: 'bed', before: null, after: bed('lf-pair-2', 2, 'lf-pair-g', imgW / 2, imgH / 2 + 3 / fpp) });
-          ops.push({ before: null, after: plant('lf-pp-1', 'lf-pair-1', 'lf_c1') });
-          ops.push({ before: null, after: plant('lf-pp-2', 'lf-pair-2', 'lf_c2') });
-          A.commit('label fit pair setup', ops, { unchecked: true });
-          LRFMap.fit();
-        }""")
-        page.wait_for_timeout(200)
-        pair = page.evaluate("""() => new Promise(res => {
-          const ids = ['lf-pair-1', 'lf-pair-2'];
-          const r = document.getElementById('map').getBoundingClientRect();
-          const shapes = ids.map(id => LRFMap.shapeOf(id));
-          const x0 = Math.min(...shapes.map(s => s.x - s.W / 2)), x1 = Math.max(...shapes.map(s => s.x + s.W / 2));
-          const y0 = Math.min(...shapes.map(s => s.y - s.L / 2)), y1 = Math.max(...shapes.map(s => s.y + s.L / 2));
-          const wantZ = 80 / shapes[0].L;   // call-outs come once the beds in view are 48 px long (#294)
-          const pad = Math.max(0.15, (Math.min(r.width / ((x1 - x0) * wantZ), (r.height - 100) / ((y1 - y0) * wantZ)) - 1) / 2);   // a floor low enough that a map shortened by a two-row date strip still brings the beds to 48 px
-          LRFMap.fitSpaces(ids, false, pad);
-          requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => {
-            const labels = ids.map(id => [...document.querySelectorAll(`#mapBeds [data-bed="${id}"] [data-hook="bed-label"]`)].filter(e => getComputedStyle(e).display !== 'none' && e.textContent).map(e => e.textContent.trim()));
-            const pills = ids.map(id => { const p = document.querySelector(`[data-hook="call-outs"]:not([hidden]) [data-hook="call-out"][data-bed="${id}"]`); return p ? p.textContent.trim() : ''; });
-            res({ z: LRFMap.zoom(), along: shapes[0].L * LRFMap.zoom(), labels, pills });
-          }, 150))));
-        })""")
-        # each bed is named in full, by a call-out or in the bed (zoomed in to work, #294, the names may fit in the bed itself)
-        named = [pill or ' '.join(lbls) for pill, lbls in zip(pair['pills'], pair['labels'])]
-        check('label fit: multi-word crops with a shared word never label beds with the partial word and get distinct call-outs',
-              named == ['Sweet Potato', 'Sweet Corn'] and all('Sweet' not in lbls for lbls in pair['labels']), pair)
-
-        dense = page.evaluate("""() => new Promise(res => {
-          const A = LRFApp, plan = A.state.plan, yr = A.planYear(), fpp = LRFMap.feetPerPx();
-          const imgW = (plan.map && plan.map.imgW) || 2400, imgH = (plan.map && plan.map.imgH) || 1200;
-          const garden = (id, name, order) => ({ id, name, type: 'field', active: true, order, soilN: null, soilP: null, soilK: null, compost: null, dtmFactor: 1, frost: true, frostOffset: 0, curveMode: 'crop', gapMode: 'crop', open: '', close: '', notes: '' });
-          const bed = (id, num, gardenId, x, y) => ({ id, bed: String(num), gardenId, type: 'RB', orient: 'NS', w: 2.5, l: 4, note: '', active: true, px: { x, y, rot: 0 } });
-          const plant = (id, bedId, cropId) => ({ id, bedId, date: `${yr}-05-15`, cropId, ft: 4, dtm: 55, timingMode: 'manual' });
-          const crops = ['lf_c1', 'lf_c2', 'lf_c3', 'lf_c4', 'lf_c5', 'lf_c6'];
-          const ops = [];
-          for (const id of ['lf-pair-1', 'lf-pair-2']) {
-            const b = plan.beds.find(x => x.id === id);
-            if (b) ops.push({ kind: 'bed', before: b, after: { ...b, active: false } });
-          }
-          ops.push({ kind: 'garden', before: null, after: garden('lf-dense-l', 'Dense West', 92) });
-          ops.push({ kind: 'garden', before: null, after: garden('lf-dense-r', 'Dense East', 93) });
-          const ids = [];
-          for (let col = 0; col < 2; col++) {
-            const gid = col === 0 ? 'lf-dense-l' : 'lf-dense-r';
-            const cx = imgW / 2 + (col === 0 ? -8 : 8) / fpp;
-            for (let row = 0; row < 6; row++) {
-              const id = `lf-d-${col}-${row}`, cy = imgH / 2 + (row - 2.5) * (5.2 / fpp);
-              ids.push(id);
-              ops.push({ kind: 'bed', before: null, after: bed(id, row + 1, gid, cx, cy) });
-              ops.push({ before: null, after: plant(`lf-dp-${col}-${row}`, id, crops[(col * 6 + row) % crops.length]) });
-            }
-          }
-          A.commit('label fit dense setup', ops, { unchecked: true });
-          const r = document.getElementById('map').getBoundingClientRect();
-          const shapes = ids.map(id => LRFMap.shapeOf(id));
-          const x0 = Math.min(...shapes.map(s => s.x - s.W / 2)), x1 = Math.max(...shapes.map(s => s.x + s.W / 2));
-          const y0 = Math.min(...shapes.map(s => s.y - s.L / 2)), y1 = Math.max(...shapes.map(s => s.y + s.L / 2));
-          const wantZ = 80 / shapes[0].L;   // call-outs come once the beds in view are 48 px long (#294)
-          const pad = Math.max(0.15, (Math.min(r.width / ((x1 - x0) * wantZ), (r.height - 100) / ((y1 - y0) * wantZ)) - 1) / 2);   // a floor low enough that a map shortened by a two-row date strip still brings the beds to 48 px
-          LRFMap.fitSpaces(ids, false, pad);
-          requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => {
-            const pills = [...document.querySelectorAll('[data-hook="call-outs"]:not([hidden]) [data-hook="call-out"]')].filter(p => ids.includes(p.dataset.bed));
-            const badPartial = [], nameless = [];
-            const badWords = new Set(['Sweet', 'Winter', 'Summer', 'Purple', 'Butterhead']);
-            for (const id of ids) {
-              const hasPill = pills.some(p => p.dataset.bed === id && p.textContent.trim());
-              const lbls = [...document.querySelectorAll(`#mapBeds [data-bed="${id}"] [data-hook="bed-label"]`)].filter(e => getComputedStyle(e).display !== 'none' && e.textContent.trim()).map(e => e.textContent.trim());
-              if (lbls.some(t => badWords.has(t))) badPartial.push([id, lbls]);
-              if (!hasPill && !lbls.length) nameless.push(id);
-            }
-            res({ along: shapes[0].L * LRFMap.zoom(), pills: pills.length, badPartial, nameless });
-          }, 150))));
-        })""")
-
-        boxed = page.evaluate("""() => new Promise(res => {
-          const A = LRFApp, plan = A.state.plan, yr = A.planYear(), fpp = LRFMap.feetPerPx();
-          const imgW = (plan.map && plan.map.imgW) || 2400, imgH = (plan.map && plan.map.imgH) || 1200;
-          const garden = (id, name, order) => ({ id, name, type: 'field', active: true, order, soilN: null, soilP: null, soilK: null, compost: null, dtmFactor: 1, frost: true, frostOffset: 0, curveMode: 'crop', gapMode: 'crop', open: '', close: '', notes: '' });
-          const bed = (id, num, gardenId, x, y) => ({ id, bed: String(num), gardenId, type: 'RB', orient: 'NS', w: 2.5, l: 4, note: '', active: true, px: { x, y, rot: 0 } });
-          const plant = (id, bedId, cropId) => ({ id, bedId, date: `${yr}-05-15`, cropId, ft: 4, dtm: 55, timingMode: 'manual' });
-          const crops = ['lf_c1', 'lf_c2', 'lf_c3', 'lf_c4', 'lf_c5', 'lf_c6'];
-          const ops = [];
-          for (const b of plan.beds) if (b.id.startsWith('lf-d-') && b.active !== false) ops.push({ kind: 'bed', before: b, after: { ...b, active: false } });
-          ops.push({ kind: 'garden', before: null, after: garden('lf-box-g', 'Boxed Block', 94) });
-          const ids = [];
-          for (let row = 0; row < 3; row++) {
-            for (let col = 0; col < 4; col++) {
-              const id = `lf-box-${row}-${col}`, cx = imgW / 2 + (col - 1.5) * (3.0 / fpp), cy = imgH / 2 + (row - 1) * (4.5 / fpp);
-              ids.push(id);
-              ops.push({ kind: 'bed', before: null, after: bed(id, row * 4 + col + 1, 'lf-box-g', cx, cy) });
-              ops.push({ before: null, after: plant(`lf-bp-${row}-${col}`, id, crops[(row * 4 + col) % crops.length]) });
-            }
-          }
-          A.commit('label fit boxed setup', ops, { unchecked: true });
-          const r = document.getElementById('map').getBoundingClientRect();
-          const shapes = ids.map(id => LRFMap.shapeOf(id));
-          const x0 = Math.min(...shapes.map(s => s.x - s.W / 2)), x1 = Math.max(...shapes.map(s => s.x + s.W / 2));
-          const y0 = Math.min(...shapes.map(s => s.y - s.L / 2)), y1 = Math.max(...shapes.map(s => s.y + s.L / 2));
-          const wantZ = 80 / shapes[0].L;   // call-outs come once the beds in view are 48 px long (#294)
-          const pad = Math.max(0.15, (Math.min(r.width / ((x1 - x0) * wantZ), (r.height - 100) / ((y1 - y0) * wantZ)) - 1) / 2);   // a floor low enough that a map shortened by a two-row date strip still brings the beds to 48 px
-          LRFMap.fitSpaces(ids, false, pad);
-          requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => {
-            const pills = [...document.querySelectorAll('[data-hook="call-outs"]:not([hidden]) [data-hook="call-out"]')].filter(p => ids.includes(p.dataset.bed));
-            const nameless = [];
-            for (const id of ids) {
-              const hasPill = pills.some(p => p.dataset.bed === id && p.textContent.trim());
-              const lbls = [...document.querySelectorAll(`#mapBeds [data-bed="${id}"] [data-hook="bed-label"]`)].filter(e => getComputedStyle(e).display !== 'none' && e.textContent.trim()).map(e => e.textContent.trim());
-              if (!hasPill && !lbls.length) nameless.push(id);
-            }
-            res({ along: shapes[0].L * LRFMap.zoom(), pills: pills.length, nameless });
-          }, 150))));
-        })""")
-        check('label fit: a crowded block of short beds gets at most 8 call-outs (#230) and still leaves no bed without a name, even boxed in',
-              dense['pills'] <= 8 and not dense['badPartial'] and not dense['nameless'] and not boxed['nameless'],
-              {'dense': dense, 'boxed': boxed})
-    except Exception as e:
-        check('label fit: the check ran to its end', False, repr(e)[:600])
-    ctx.close()
-
-
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
     for width in [int(w) for w in (os.environ.get('WIDTHS') or '1480').split(',')]:
@@ -943,7 +719,6 @@ with sync_playwright() as pw:
         ctx.close()
         run_no_photo(browser, width)
         run_card_toast(browser, width)
-    run_label_fit(browser)
     browser.close()
 
 print('\n'.join(results))

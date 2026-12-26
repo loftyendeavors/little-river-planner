@@ -725,8 +725,7 @@ def run(browser, width):
             page.wait_for_timeout(350)
             clear_map = ev("""bid => {
               const s = document.getElementById('pocket').getBoundingClientRect();
-              const bedEl = LRFMap.element(bid)?.querySelector('.bed-base');
-              const b = bedEl?.getBoundingClientRect();
+              const b = LRFMapPage.boxOf(bid);
               return !!(b && b.right <= s.left + 4);
             }""", p1["bid"])
             check("the bed talked about is brought clear of Scout on the map", clear_map)

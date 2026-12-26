@@ -90,16 +90,8 @@ NODE = [
 
 # (name, file, find, replace, words of the check that must fail)
 PAGE = [
-    ('the view jumps instead of gliding', 'js/map.js', "if (calm() || !(ms > 0) || !rect.width) {", "if (true) {", 'zoom button is eased'),
-    ('the mouse wheel lags a frame behind the hand', 'js/map.js', "    cancelAnimationFrame(chase.raf); chase.raf = 0; chase.last = 0;\n    chaseStep(now);", "    cancelAnimationFrame(chase.raf); chase.last = 0;\n    chase.raf = requestAnimationFrame(chaseStep);", 'mouse wheel starts the zoom at once'),
-    ('the mouse wheel jumps the whole notch in one frame', 'js/map.js', "chase.t = now; chase.tau = calm() ? 0 : fine ?", "chase.t = now; chase.tau = true ? 0 : fine ?", 'mouse wheel starts the zoom at once'),
-    ('a notch of the wheel is a larger step than it was', 'js/map.js', "const WHEEL = { step: 1.25,", "const WHEEL = { step: 1.4,", 'mouse wheel starts the zoom at once'),
     ('the wheel zooms about the middle of the map', 'js/map.js', "function onWheel(e) { e.preventDefault(); settle(); zoomAt(e.clientX, e.clientY, Math.exp(", "function onWheel(e) { e.preventDefault(); settle(); const r = $('map').getBoundingClientRect(); zoomAt(r.left + r.width / 2, r.top + r.height / 2, Math.exp(", 'zooms about the pointer'),
     ('a resized window is not fitted again', 'js/map.js', "(!view.fitted || !view.moved)) fit();", "!view.fitted) fit();", 'made smaller is fitted again'),
-    ('a moved view is fitted over', 'js/map.js', "view.x = to.x; view.y = to.y; view.z = to.z; view.moved = true; returnTo = null; revealDue = false;\n    applyView();", "view.x = to.x; view.y = to.y; view.z = to.z; returnTo = null; revealDue = false;\n    applyView();", 'zoomed is left alone'),
-    ('crates are filled in order of the day again', 'js/map.js', "const c = geo.cells, mine = seatsOf(bed, c.count).get(id) || [], group", "const c = geo.cells, mine = Array.from({ length: Math.min(c.count - used, Math.max(1, Math.round(r.len))) }, (_, i) => used + i), group", 'keeps the same containers'),
-    ('a crop is set down on containers that are held', 'js/map.js', "free: got.length === now.length && got[0] === start && got[got.length - 1] === start + now.length - 1 };", "free: true };", 'went in earlier holds'),
-    ('a crop dragged in its own group goes nowhere', 'js/map.js', "if (to && spot.bedId === to.p.bedId) {", "if (false) {", 'could be dragged to free containers'),
     ('the edit of the map’s own settings is not an edit', 'js/app.js', "if (op.kind === 'map') { next.map = to || {}; continue; }   // the photo's scale and the like (mapedit.js)", "if (op.kind === 'map') { continue; }", 'sets the photo’s scale'),
     ('the plan’s panel stays up while the ground is edited', 'css/app.css', "body[data-layout] .library > :not(#layoutSide), body[data-layout] #inspectorBody { display: none; }", "body[data-layout] .library > :not(#layoutSide) { display: none; }", 'turns the map into a drawing'),
     ('the map pans under a bed being dragged', 'js/mapedit.js', "    e.stopImmediatePropagation(); e.preventDefault();\n    settleNudge();", "    settleNudge();", 'stays still while a bed is dragged'),
@@ -162,7 +154,6 @@ GROUND = [
     ('the pots refusal tests the grid’s corners only', 'js/mapedit.js', "fits: !on || Geo.outlineHoldsShape(on, Geo.corners(shape)) };", "fits: !on || Geo.corners(shape).every(c => Geo.inOutline(on, c)) };", 'spans the gap'),
     ('the offer does not say the count now', 'js/mapedit.js', "`${num(now)} now, ${num(fit.count)} after, centred in the ground", "`centred in the ground", 'count now and the count after'),
     # a ground traced dot by dot (#213)
-    ('the plate ignores the outline', 'js/map.js', "const traced = ground && outlineOf(garden);", "const traced = null;", 'plate follows the outline'),
     ('the first dot does not close the outline', 'js/mapedit.js', "pts.length >= 3 && Math.hypot(a[0] - b[0], a[1] - b[1]) <= 9", "pts.length >= 30 && Math.hypot(a[0] - b[0], a[1] - b[1]) <= 9", 'closes it'),
     ('no side’s length is shown while tracing', 'js/mapedit.js', "for (let i = 1; i < pts.length; i++) layer.append(word(", "for (let i = 1; i < 0; i++) layer.append(word(", 'length shown in feet'),
     ('an outline whose sides cross is taken', 'js/mapedit.js', "if (fault) { toast(`${fault}: nothing was changed.`); refresh(); return false; }", "", 'refused in words'),

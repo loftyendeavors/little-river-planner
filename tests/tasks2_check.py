@@ -451,7 +451,7 @@ def run(pw):
     check("the plan has a planting already started and still to be picked, and one not yet started, for the check", subj)
     if subj:
         before = snap(page)
-        js(page, "A.setView('map'); A.select({ type: 'planting', id: arg }); return null;", subj["ahead"])
+        js(page, "A.setView('timeline'); A.select({ type: 'planting', id: arg }); return null;", subj["ahead"])
         settle(page)
         check("a planting not started yet has no Mark as failed…", not js(page, "return drawn(hook('panel-fail'));"))
         done_by = js(page, """const e = S.engine, p = S.plan.plantings.find(p => { const r = e.calc(p); if (!r || p.established) return false; const t = e.occupancyThrough(p, r); return t !== Infinity && E.d2s(t) < now && E.d2s(r.start) < E.d2s(t); });
@@ -479,7 +479,7 @@ def run(pw):
         settle(page)
         grey = js(page, "const b = document.querySelector('.tl-bar[data-planting=\"' + arg + '\"]'); return b ? { cls: b.className, title: b.title } : null;", subj["id"])
         check("it stays on record, greyed, on the Timeline", grey and "tl-failed" in grey["cls"] and grey["title"].startswith("Failed"), grey)
-        js(page, "A.setView('map'); A.select({ type: 'planting', id: arg }); return null;", subj["id"])
+        js(page, "A.setView('timeline'); A.select({ type: 'planting', id: arg }); return null;", subj["id"])
         settle(page)
         page.screenshot(path=str(shots / "failed-panel.png"))
         press(page, '[data-hook="panel-failed-back"]')
@@ -615,7 +615,7 @@ def run(pw):
               hint is not None and lt["want"] in hint and "nothing moves" not in hint, {"hint": hint, "want": lt["want"]})
         # the card's Record… calendar on the same planting says the same
         was_on = js(page, "return LRFCard.on();")
-        js(page, "LRFCard.turn(true); A.setView('map'); A.select({ type: 'planting', id: arg }); return null;", lt["id"])
+        js(page, "LRFCard.turn(true); A.setView('timeline'); A.select({ type: 'planting', id: arg }); return null;", lt["id"])
         settle(page)
         says = None
         if not page.locator("[data-hook='card-job-record'][data-job='field']").count():
@@ -680,7 +680,7 @@ def run(pw):
         check("Tasks: a day that leaves it nothing to pick says no harvest and the frost's day, as its Schedule would, and no first harvest day (#176)",
               hint is not None and want in hint and ("→ " + fr["then"]) not in hint, {"hint": hint, "want": want, **fr})
         was_on = js(page, "return LRFCard.on();")
-        js(page, "LRFCard.turn(true); A.setView('map'); A.select({ type: 'planting', id: arg }); return null;", fr["id"])
+        js(page, "LRFCard.turn(true); A.setView('timeline'); A.select({ type: 'planting', id: arg }); return null;", fr["id"])
         settle(page)
         says = None
         if not page.locator("[data-hook='card-job-record'][data-job='field']").count():
@@ -709,7 +709,7 @@ def run(pw):
     settle(page)
     check("a planting set to be picked on one day only is there for the check (#153)", one and one["days"] == 1, one)
     if one and one["days"] == 1:
-        js(page, "const on = LRFCard.on(); LRFCard.turn(false); A.setView('map'); A.select({ type: 'planting', id: arg }); window.__cardWas = on; return null;", one["id"])
+        js(page, "const on = LRFCard.on(); LRFCard.turn(false); A.setView('timeline'); A.select({ type: 'planting', id: arg }); window.__cardWas = on; return null;", one["id"])
         settle(page)
         rows1 = js(page, "return [...document.querySelectorAll('#jobList > li')].map(li => ({ hook: li.dataset.hook || '', label: (li.querySelector('span') || {}).textContent || '', value: (li.querySelector('b') || {}).textContent || '' }));")
         own1 = [x for x in rows1 if x["hook"] == "schedule-first"]
@@ -733,7 +733,7 @@ def run(pw):
     check("a planting the frost leaves nothing to pick, on a bed free for it, is made for the check (#153)", nh, nh)
     if nh:
         was_on = js(page, "return LRFCard.on();")
-        js(page, "LRFCard.turn(false); A.setView('map'); A.select({ type: 'planting', id: arg }); return null;", nh["id"])
+        js(page, "LRFCard.turn(false); A.setView('timeline'); A.select({ type: 'planting', id: arg }); return null;", nh["id"])
         settle(page)
         sched = js(page, "return [...document.querySelectorAll('#jobList > li')].map(li => ({ hook: li.dataset.hook || '', label: (li.querySelector('span') || {}).textContent || '', value: (li.querySelector('b') || {}).textContent || '' }));")
         own = [x for x in sched if x["hook"] == "schedule-first"]

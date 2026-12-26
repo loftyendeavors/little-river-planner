@@ -175,11 +175,11 @@ with sync_playwright() as pw:
           {"targets": targets, "menuBtn": phone_menu_btn, "dialog": phone_wc})
     page_p.screenshot(path=str(shots / "layout-390-tasks.png"))
 
-    # ── #659: Bed and planting cards use full height on phone portrait & short landscape; desktop stays above mapBar ──
-    def open_bed_and_planting(pg, view="map"):
+    # ── #659: Bed and planting cards use full height on phone portrait & short landscape (the Map on a phone is #1392) ──
+    def open_bed_and_planting(pg):
         full_planner(pg)
         pg.wait_for_timeout(300)
-        pg.evaluate(f"LRFApp.setView({json.dumps(view)})")
+        pg.evaluate("LRFApp.setView('timeline')")
         pg.wait_for_timeout(300)
         pg.evaluate("""() => {
           const plan = LRFApp.state.plan;
@@ -195,15 +195,12 @@ with sync_playwright() as pw:
             const cr = el.getBoundingClientRect();
             return cr.height > 0 && r && cr.top >= r.top - 1 && cr.bottom <= r.bottom + 1;
           }).length : 0;
-          const bar = document.getElementById('mapBar');
-          const br = bar && !bar.hidden ? bar.getBoundingClientRect() : null;
           return {
             found: !!r,
             h: r ? Math.round(r.height) : 0,
             bottom: r ? Math.round(r.bottom) : 0,
             vh: innerHeight,
-            visibleFigures: rows,
-            barTop: br ? Math.round(br.top) : null
+            visibleFigures: rows
           };
         })()""")
         p_m = pg.evaluate("(() => {" + HOOKS + """
@@ -232,14 +229,7 @@ with sync_playwright() as pw:
             pg.wait_for_timeout(200)
         return bed_m, p_m, said_m
 
-    bed390_map, p390_map, said390_map = open_bed_and_planting(page_p, "map")
-    check("at 390x844 on Map, a pressed bed's card uses full height with visible figures that can be pressed, and a visible answer strip",
-          bed390_map["h"] >= 500 and bed390_map["bottom"] <= 844 and bed390_map["visibleFigures"] >= 1 and
-          p390_map["h"] >= 500 and p390_map["visibleButtons"] >= 2 and
-          bool(said390_map) and said390_map["drawn"] and said390_map["inVp"] and not said390_map["covers"],
-          {"bed": bed390_map, "planting": p390_map, "said": said390_map})
-
-    bed390_tl, p390_tl, said390_tl = open_bed_and_planting(page_p, "timeline")
+    bed390_tl, p390_tl, said390_tl = open_bed_and_planting(page_p)
     check("at 390x844 on Timeline, a pressed bed's card uses full height with visible figures that can be pressed",
           bed390_tl["h"] >= 500 and bed390_tl["bottom"] <= 844 and bed390_tl["visibleFigures"] >= 1 and
           p390_tl["h"] >= 500 and p390_tl["visibleButtons"] >= 2 and
@@ -294,23 +284,18 @@ with sync_playwright() as pw:
           full_toast)
 
     page_p.set_viewport_size({"width": 430, "height": 932}); page_p.wait_for_timeout(300)
-    bed430, p430, _ = open_bed_and_planting(page_p, "map")
-    check("at 430x932 on Map, Bed and Planting cards use full height with visible plantings",
+    bed430, p430, _ = open_bed_and_planting(page_p)
+    check("at 430x932 on Timeline, Bed and Planting cards use full height with visible plantings",
           bed430["h"] >= 600 and bed430["bottom"] <= 932 and bed430["visibleFigures"] >= 2 and p430["h"] >= 600,
           {"bed": bed430, "planting": p430})
 
     page_p.set_viewport_size({"width": 844, "height": 390}); page_p.wait_for_timeout(300)
-    bed844, p844, _ = open_bed_and_planting(page_p, "map")
-    check("at 844x390 landscape on Map, Bed and Planting cards extend to the viewport foot instead of crushing to 160 px",
+    bed844, p844, _ = open_bed_and_planting(page_p)
+    check("at 844x390 landscape on Timeline, Bed and Planting cards extend to the viewport foot instead of crushing to 160 px",
           bed844["h"] > 200 and bed844["bottom"] <= 390 and p844["h"] > 200,
           {"bed": bed844, "planting": p844})
 
     page_p.set_viewport_size({"width": 1280, "height": 900}); page_p.wait_for_timeout(300)
-    bed1280, _, _ = open_bed_and_planting(page_p, "map")
-    check("at 1280x900 desktop on Map, the floating Bed card stays above the map footer bar",
-          bed1280["found"] and bed1280["barTop"] is not None and bed1280["bottom"] <= bed1280["barTop"] + 1,
-          bed1280)
-
     # Desktop non-regression (#226 / #658): opening Record a harvest on desktop keeps an active toast visible at top
     page_p.evaluate("LRFApp.setView('sow')")
     page_p.wait_for_timeout(250)

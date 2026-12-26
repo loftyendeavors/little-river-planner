@@ -2,8 +2,7 @@
 The build that is running is said in the header, always: a pill beside the year where there is room, the number alone under
 the year where the header has no room for the pill (from 0.99 the header measures itself to choose; it was a width, 1400 and then 1680), where it costs the header no width. A press opens "What changed": every build, latest first,
 with one line on what it did and three things to try at most, and a mark on the builds this browser has not opened it for.
-On the Map, what can be done is a card of two columns behind "?" at the end of the map's tools, and no longer a list in the side
-panel. Under "Several varieties…" a tick leaves the list of varieties where it was scrolled to. In Edit layout a bed drawn too
+Under "Several varieties…" a tick leaves the list of varieties where it was scrolled to. In Edit layout a bed drawn too
 small for its grips says so, and the box that matches a whole garden to the photo is named for what it does.
 (Loose ends shown only while something needs the grower, the yields nobody has checked as one of its rows, and "Remove this lot"
 are in loose_check.py.)
@@ -78,7 +77,7 @@ with sync_playwright() as pw:
             if not js("return !!document.querySelector('dialog[open]')"): return
             page.keyboard.press("Escape"); wait(300)
 
-    js("A.setView('map'); A.select(null);"); wait(700)
+    js("A.setView('timeline'); A.select(null);"); wait(700)
     key0 = js("return A.contentKey()")
 
     # ══ the build in view ══ (in the foot of the Save menu since the bar has six words, #1302)
@@ -136,28 +135,6 @@ with sync_playwright() as pw:
     size(WIDTH); wait(500)
     check("on a phone the Save menu opens from More, and its last line says the build there too", phone["phone"] and phone["chip"] and phone["high"] <= 60 and not phone["side"] and phone["note"].startswith(f"Preview {LABEL} · "), phone)
 
-    # ══ the Map's "?" ══
-    js("A.setView('map'); A.select(null);"); wait(500)
-    side = js("const p = $('inspectorBody'); return { howto: p.querySelectorAll('.howto').length, said: [...p.querySelectorAll('h3')].map(x => x.textContent).filter(t => /on the map/i.test(t)), link: !!p.querySelector('#ovSuccession') }")
-    tools = js("const t = document.querySelector('.map-tools'), b = $('mapHelp'); return { last: !!b && t.lastElementChild === b, text: b ? b.textContent : '', round: b ? getComputedStyle(b).borderTopLeftRadius : '', box: box(b), said: b ? b.getAttribute('aria-label') : '', open: b ? b.getAttribute('aria-expanded') : '', scale: box($('mapScale')), first: box(t.firstElementChild) }")
-    check("what can be done on the map is no longer listed in the side panel; a round “?” stands at the end of the map's tools", side["howto"] == 0 and side["said"] == [] and not side["link"] and tools["last"] and tools["text"] == "?" and tools["said"] == "What can be done on the map" and tools["open"] == "false" and bool(tools["box"]) and tools["box"]["w"] == tools["box"]["h"], [side, tools])
-    check("with “?” among them the map's tools keep 8 px or more clear of the scale at the map's other corner", bool(tools["scale"]) and bool(tools["first"]) and tools["first"]["left"] >= tools["scale"]["right"] + 8, tools)
-    WANT = ["Plant", "Plan a succession", "Move", "Copy", "Trade", "Share a bed", "Zoom and pan", "Colours"]
-    card = press("#mapHelp", 400) and js("""const c = $('mapHelpCard'); if (!c) return null; const r = c.getBoundingClientRect(), dts = [...c.querySelectorAll('dt')], dds = [...c.querySelectorAll('dd')], b = $('mapHelp').getBoundingClientRect();
-      return { names: dts.map(d => d.textContent), pairs: dts.length === dds.length, beside: dts.every((d, i) => dds[i] && dds[i].getBoundingClientRect().left >= d.getBoundingClientRect().right && Math.abs(dds[i].getBoundingClientRect().top - d.getBoundingClientRect().top) <= 3),
-        oneLine: dts.every(d => { const r = document.createRange(); r.selectNodeContents(d); return r.getClientRects().length === 1; }), full: dds.every(d => d.textContent.trim().length > 10), inside: r.left >= 0 && r.right <= innerWidth && r.top >= b.bottom && r.bottom <= innerHeight, open: $('mapHelp').getAttribute('aria-expanded'), link: !!c.querySelector('dd #ovSuccession'), paragraphs: c.querySelectorAll('p').length };""")
-    check("it opens a card of two columns under it, inside the window: a name and what it does, for planting, a succession, moving, copying, trading, sharing a bed, the view and the colours, then the tools that carry words of their own",
-          bool(card) and card["names"][:8] == WANT and card["pairs"] and card["beside"] and card["oneLine"] and card["full"] and card["inside"] and card["open"] == "true" and card["link"] and card["paragraphs"] == 0, card)
-    shot("map-help")
-    page.keyboard.press("Escape"); wait(250)
-    esc2 = js("return { card: !!$('mapHelpCard'), focus: document.activeElement === $('mapHelp'), open: $('mapHelp').getAttribute('aria-expanded') }")
-    press("#mapHelp", 300); page.mouse.click(100, 26); wait(250)   # the farm's name in the header: a click there does nothing else
-    away = js("return { card: !!$('mapHelpCard'), ...saved() }")
-    check("Escape closes the card and gives “?” the focus back; a click elsewhere closes it; nothing has changed", not esc2["card"] and esc2["focus"] and esc2["open"] == "false" and not away["card"] and away["key"] == key0 and away["undo"] == 0, [esc2, away])
-    went = press("#mapHelp", 300) and press("#ovSuccession", 1500) and js("return { sel: S.sel && S.sel.type, form: !!document.querySelector('[data-hook=\"succ-title\"]'), card: !!$('mapHelpCard'), view: S.view, ...saved() }")
-    js("A.select(null); A.setView('map')"); wait(600)
-    check("“Plan a succession…” in it opens the Successions page on a run of a crop the farm grows, and the card gives way to it", bool(went) and went["form"] and not went["card"] and went["view"] == "succession" and went["key"] == key0, went)
-
     # ══ several varieties in a bed: a tick leaves the list where it was ══
     # the subject: a planting that offers "Several varieties…" and whose crop has more varieties than the list shows at once
     found = None
@@ -190,7 +167,7 @@ with sync_playwright() as pw:
     js("A.select(null)"); wait(300)
 
     # ══ Edit layout: a bed too small for its grips says so; the box that fits a garden to the photo ══
-    press("#mapFit", 500)
+    js("LRFMapEdit.open({})"); wait(700); press("#mapFit", 500)
     bed = js("""const beds = S.plan.beds.filter(b => b.active !== false && eng.isSoilBed(b) && LRFMap.shapeOf(b.id)); beds.sort((a, b) => LRFMap.shapeOf(a.id).L - LRFMap.shapeOf(b.id).L);
       const b = beds[0]; return b ? { id: b.id, garden: b.gardenId, all: S.plan.beds.filter(x => x.gardenId === b.gardenId && x.active !== false).map(x => x.id) } : null""")
     states = []
@@ -213,7 +190,7 @@ with sync_playwright() as pw:
         js("LRFMapEdit.open({ bedIds: arg })", bed["all"]); wait(600)
     fit = js("""const i = $('leDrawn'), f = i && i.closest('label, .field'); return i ? { label: f ? (f.querySelector('span') || f).firstChild.textContent : '', all: f ? f.textContent : '', value: i.value, old: [...document.querySelectorAll('#layoutPanel label, #layoutPanel .field')].some(x => /Drawn at/.test(x.textContent)) } : null""")
     check("with a whole garden picked, the box that matches it to the photo is named “Fit to the photo (%)”, and its line says it is a percent of true size that leaves the beds' real sizes alone", bool(fit) and fit["label"] == "Fit to the photo (%)" and "percent of its true size" in fit["all"] and "real sizes do not change" in fit["all"] and not fit["old"], fit)
-    js("LRFMapEdit.close()"); wait(400); press("#mapFit", 500)
+    press("#mapFit", 500); js("LRFMapEdit.close()"); wait(400)
 
     js("A.select(null); A.setView('map')"); wait(400)
     end = js("return saved()")

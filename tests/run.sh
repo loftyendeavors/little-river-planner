@@ -2,7 +2,7 @@
 # Everything, in parts, so that GitHub can run all 20 jobs in parallel without queuing past the 20-runner cap:
 #   sh tests/run.sh [part …]        parts: build node app1 … app9 site1 … site6 off new smoke1 smoke2 screens
 #                                   (no argument: all but the smoke set and screens, in order)
-# Widths (#427): app parts cover 1280 (and 390 phone / 1707,3440 map-lenses); built-site parts cover 3440, 1707 where that
+# Widths (#427): app parts cover 1280 (and 390 phone); built-site parts cover 3440, 1707 where that
 # width matters, 1480 and 1080/390 without repeating 1280 checks already run on the app folder. Every -site target stays
 # in b.sh for manual runs. "screens" (pictures compared with the build before) is run by hand, not by CI.
 # Run tests/setup.sh first. Nothing may change the repository or the work folder while a part runs.
@@ -18,7 +18,6 @@ for part in ${@:-build node app1 app2 app3 app4 app5 app6 app7 app8 app9 site1 s
       trycard \
       cropcard \
       failed-buyer-risk \
-      map-labels \
       tape \
       controller \
       climate-page \
@@ -38,10 +37,8 @@ for part in ${@:-build node app1 app2 app3 app4 app5 app6 app7 app8 app9 site1 s
       shelf \
       equipment \
       dosatrons \
-      map-keys \
       ;;
     app3) sh $T/b.sh \
-      map-lenses \
       forecast \
       ; WIDTHS=${WIDTHS:-1280} sh $T/b.sh map \
       ; sh $T/b.sh \
@@ -147,7 +144,7 @@ for part in ${@:-build node app1 app2 app3 app4 app5 app6 app7 app8 app9 site1 s
     site1) WIDTH=3440 sh $T/b.sh trycard-site loose-site look-site ;;
     site2) sh $T/b.sh sync-site invite-site join-site ;;
     site3) WIDTH=3440 sh $T/b.sh successions-site r1-site bedpanel-site season-site; sh $T/b.sh site; WIDTH=390 sh $T/b.sh rapid-tick-site ;;
-    site4) WIDTH=1707 sh $T/b.sh today-first-site; WIDTH=3440 sh $T/b.sh tasks2-site forecast-site mixed-site ask-site swap-site; sh $T/b.sh photo-site; WIDTH=1080 sh $T/b.sh hand-site ;;
+    site4) WIDTH=1707 sh $T/b.sh today-first-site; WIDTH=3440 sh $T/b.sh tasks2-site forecast-site mixed-site ask-site swap-site; sh $T/b.sh photo-site hand-site ;;
     site5) sh $T/b.sh polish-site carry start-plan-site; WIDTHS=${WIDTHS:-1707,3440} sh $T/b.sh map-site; WIDTH=3440 sh $T/b.sh cleanup-site room-site; WIDTH=1480 sh $T/b.sh messages-site controls-site ;;
     site6) WIDTH=3440 sh $T/b.sh crop-data-site; WIDTH=1707 sh $T/b.sh crop-data-site cleanup-site forecast-site look-site; sh $T/b.sh tour; WIDTHS=${WIDTHS:-1707,3440} sh $T/b.sh map-views-site; WIDTH=390 sh $T/b.sh bed-add-site ;;
     new) sh $T/b.sh sup importer; WIDTH=3440 sh $T/b.sh sup-site importer-site ;;

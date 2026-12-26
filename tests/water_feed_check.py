@@ -287,7 +287,7 @@ try:
         page.evaluate('''id => LRFApp.saveWaterFeed(LRFDosatrons.empty(LRFApp.state.plan.lrfNext.waterFeed, id, 'a', { id: 'ran-out-2', at: new Date().toISOString(), entered: new Date().toISOString(), plan: LRFApp.state.plan }), 'Empty')''', tank_id)
         def ways_in():
             # a tower's panel (a soil bed's shows its season instead), and the work to do that Tasks counts
-            page.evaluate("() => { const e = LRFApp.state.engine; LRFApp.setView('map'); LRFApp.select({ type: 'bed', id: LRFApp.state.plan.beds.find(b => e.isTower(b)).id }); }")
+            page.evaluate("() => { const e = LRFApp.state.engine; LRFApp.setView('timeline'); LRFApp.select({ type: 'bed', id: LRFApp.state.plan.beds.find(b => e.isTower(b)).id }); }")
             button = page.get_by_role('button', name='Water and feed history…', exact=True).count()
             page.evaluate("LRFApp.select(null); LRFApp.setView('sow')")
             said = page.locator('#tkRange').inner_text()   # since 0.98 the head counts today's own work, and says "nothing to do" when there is none
@@ -308,7 +308,7 @@ try:
         # drip lines are core (#342): a soil bed's tape lines stand on its panel and are changed there with Water and feed off
         lines = page.evaluate("""() => { LRFApp.setDate(new Date(LRFApp.planYear(), 5, 15)); const e = LRFApp.state.engine, W = LRFWaterFeed, d = LRFApp.state.date;
           const bed = LRFApp.state.plan.beds.find(b => e.isSoilBed(b) && !e.isPool(b) && W.bedLinesOn(e, b, d).plantings.length);
-          LRFApp.setView('map'); LRFApp.select({ type: 'bed', id: bed.id }); const p = W.bedLinesOn(e, bed, d).plantings[0];
+          LRFApp.setView('timeline'); LRFApp.select({ type: 'bed', id: bed.id }); const p = W.bedLinesOn(e, bed, d).plantings[0];
           return { id: p.id, was: W.linesOf(e, p, d).lines }; }""")
         box = page.locator('[data-hook=card-lines]')
         shown_off = box.count()

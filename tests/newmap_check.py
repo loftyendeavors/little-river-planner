@@ -1,4 +1,4 @@
-"""The Map built again (#1389), at its own address: python3 -I newmap_check.py <app-dir> <plan.json>
+"""The Map (#1389, #1390, #1391): python3 -I newmap_check.py <app-dir> <plan.json>
 What guards a grower's job, on the made-up farm. The page's answers are held to the engine's, counted here a second way:
   1. it opens on the fullest day of the year outside the growing season, and on today inside it; one press goes to today and one back
   2. every garden with a bed in use stands on it, none over another, and every bed has its place in its garden
@@ -124,7 +124,7 @@ async def main():
         b = await p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
         async def page(day, data, w=1707, h=842):
             c = await b.new_context(viewport={'width': w, 'height': h}, service_workers='block'); g = await c.new_page(); g.errors = []
-            await g.add_init_script(clock(day)); g.on('pageerror', lambda e: g.errors.append(str(e))); await g.goto(base + '#new-map'); await g.wait_for_function('window.LRFApp && LRFApp.state.ready')
+            await g.add_init_script(clock(day)); g.on('pageerror', lambda e: g.errors.append(str(e))); await g.goto(base); await g.wait_for_function('window.LRFApp && LRFApp.state.ready')
             await g.evaluate("t => LRFApp.importBackup(new File([t], 'plan.json'), { exact: true, asked: true })", json.dumps(data))
             await g.wait_for_function("n => { const l = LRFMapPage.lay(), q = document.querySelector('#mapPage'); return LRFApp.state.plan.beds.length === n && l && LRFMapPage.say() && (l.gardens.length ? q.hasAttribute('data-ready') && LRFMapPage.studio().idle() : q.hasAttribute('data-none')); }", arg=len(data['beds'])); await g.wait_for_timeout(400)
             return g

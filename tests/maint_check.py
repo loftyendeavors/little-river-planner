@@ -124,11 +124,6 @@ with sync_playwright() as pw:
         check('and asked again while the records stay out of reach, that partial snapshot answers: none is repeated', partial['once'], partial)
         check('and going back to it, with the records readable again, leaves them as they were', partial['back'] and partial['source'] == 'session' and partial['kept'], partial)
         check('and a whole snapshot is never answered by the partial one', partial['whole'], partial)
-        ev("(() => { LRFApp.select(null); LRFApp.setView('map'); })()"); page.wait_for_timeout(500)
-        page.click('#mapHelp'); page.wait_for_timeout(300)
-        how = ev("(() => { const a = document.getElementById('ovSuccession'), dd = a && a.closest('dd'), dl = dd && dd.parentElement; if (!dd) return null; const dt = dd.previousElementSibling; return { inCell: a.parentElement === dd, whole: dd.childNodes.length === 2 && a.classList.length > 0, name: dt.textContent, pairs: dl.querySelectorAll('dt').length === dl.querySelectorAll('dd').length, oneBlock: a.getBoundingClientRect().left > dt.getBoundingClientRect().right, side: !!document.querySelector('#inspectorBody .howto') }; })()")
-        page.keyboard.press('Escape'); page.wait_for_timeout(200)
-        check('behind the Map\'s "?", the line on successions reads as one sentence beside its name, with its button after it (L3); the side panel no longer lists what the map does', bool(how) and how['inCell'] and how['whole'] and how['pairs'] and how['oneBlock'] and how['name'] == 'Plan a succession' and not how['side'], how)
         # the plan goes into a folder, the way he keeps it; then this browser forgets everything but the folder's files
         kept = ev("""async () => { const A = LRFApp, F = LRFFolder, dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('Kept plan', { create: true });
           // with a farm photo of its own, as a plan loaded from a backup has

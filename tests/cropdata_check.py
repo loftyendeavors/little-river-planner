@@ -380,7 +380,7 @@ def main():
 
         # ── a planting's card opens its crop, and the page goes back to the card ──
         pid = page.evaluate("id => LRFApp.state.plan.plantings.find(p => p.cropId === id && LRFApp.state.engine.envOf(LRFApp.state.engine.bedOf(p.bedId)) === 'heated').id", tomato)
-        page.evaluate("id => { LRFApp.setView('map'); LRFApp.select({ type: 'planting', id }); }", pid)
+        page.evaluate("id => { LRFApp.setView('timeline'); LRFApp.select({ type: 'planting', id }); }", pid)
         page.click('[data-hook="card-more"]')
         page.click('[data-hook="card-menu-item"][data-act="data"]')
         settle()
@@ -437,7 +437,7 @@ def main():
         undo()
         th_undone = page.evaluate("id => LRFCropData.priceConfirmed(LRFApp.state.engine.harvestFor(id), LRFApp.planYear())", tomato)
         check('changing a second product’s unit asks for a typed crop price again, and Undo brings back confirmed', was_confirmed_th and th_unconfirmed and th_undone, [was_confirmed_th, th_unconfirmed, th_undone])
-        page.evaluate("id => { LRFApp.setView('map'); LRFApp.select({ type: 'planting', id }); }", pid)
+        page.evaluate("id => { LRFApp.setView('timeline'); LRFApp.select({ type: 'planting', id }); }", pid)
         page.wait_for_timeout(300)
         page.evaluate("([pid, t]) => LRFApp.setGives(pid, t)", [pid, tid])
         gives = page.evaluate("id => { const e = LRFApp.state.engine, p = e.planting(id); return (e.soldOf(p, e.calc(p)) || []).filter(y => y.units > 0).map(y => y.thing || ''); }", pid)

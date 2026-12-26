@@ -69,7 +69,7 @@ try:
         def map_spaces():
             view('map')
             page.wait_for_timeout(250)
-            return page.locator('#map g.bed[data-bed]').count()
+            return page.evaluate("LRFMapPage.lay().gardens.reduce((n, g) => n + g.beds.length + (g.holds || []).length, 0)")
 
         def sheet(key, word):
             # the plan's menu, Features…, the part's row, On or Off, Done
@@ -111,7 +111,7 @@ try:
         spaces_off = map_spaces()
         seen = words('map')
         view('map')
-        page.locator('#mapEditToggle').click()
+        page.evaluate('LRFMapEdit.open({})')
         seen += words('edit layout')
         page.locator('#leNew').click()
         seen += words('new garden')

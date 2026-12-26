@@ -272,12 +272,13 @@ with sync_playwright() as pw:
         check("#487: the New garden panel omits 'Changes apply as you make them', and Cancel puts the tool away",
               not tool_has_line and not draft_has_line and cancel_tool is None,
               {"tool_has_line": tool_has_line, "draft_has_line": draft_has_line, "cancel_tool": cancel_tool})
-        z0 = page.evaluate("LRFMap.view().z")
+        scale = """(() => { const m = /scale\\(([\\d.]+)/.exec(document.getElementById('mapWorld').getAttribute('transform') || ''); return m ? +m[1] : 0; })()"""
+        z0 = page.evaluate(scale)
         page.evaluate("LRFMapEdit.setTool('block');"); page.wait_for_timeout(150)
         page.mouse.move(mbox["x"] + 460, mbox["y"] + 220); page.mouse.down()
         page.mouse.move(mbox["x"] + 620, mbox["y"] + 340, steps=6); page.mouse.up(); page.wait_for_timeout(250)
         page.click("#leCreate"); page.wait_for_timeout(350)
-        z1 = page.evaluate("LRFMap.view().z")
+        z1 = page.evaluate(scale)
         page.evaluate("LRFMapEdit.setTool('block');"); page.wait_for_timeout(150)
         page.mouse.move(mbox["x"] + 16, mbox["y"] + 220); page.mouse.down()
         page.mouse.move(mbox["x"] + 140, mbox["y"] + 320, steps=6); page.mouse.up(); page.wait_for_timeout(250)
@@ -285,23 +286,12 @@ with sync_playwright() as pw:
         if can_make_second:
             page.click("#leCreate"); page.wait_for_timeout(300)
         check("#487: creating the first garden does not zoom in to fill the map, leaving room to draw a second garden without zooming out",
-              abs(z1 - z0) < 0.01 and can_make_second and page.evaluate("LRFApp.state.plan.gardens.length") == 2,
+              z0 > 0 and abs(z1 - z0) < 0.01 and can_make_second and page.evaluate("LRFApp.state.plan.gardens.length") == 2,
               {"z0": z0, "z1": z1, "can_make_second": can_make_second, "gardens": page.evaluate("LRFApp.state.plan.gardens.length")})
         page.evaluate("LRFMapEdit.close()"); page.wait_for_timeout(350)
-        CLEAR = """(() => {
-          const lib = document.querySelector('.library').getBoundingClientRect();
-          const m = document.getElementById('map').getBoundingClientRect();
-          const plates = [...document.querySelectorAll('#map .plate')].map(e => {
-            const r = e.getBoundingClientRect();
-            return { left: Math.round(r.left), right: Math.round(r.right), gapToLib: Math.round(r.left - lib.right), gapToMap: Math.round(r.left - m.left) };
-          });
-          return { libRight: Math.round(lib.right), mapLeft: Math.round(m.left), plates, allClear: plates.length === 2 && plates.every(p => p.gapToLib >= 12 && p.gapToMap >= 4) };
-        })()"""
-        clear_done = page.evaluate(CLEAR)
-        page.evaluate("LRFMap.fitFarm(false)"); page.wait_for_timeout(300)
-        clear_fit = page.evaluate(CLEAR)
-        check("#487: after Done and after Fit farm, no garden plate sits under or touches the Crop library",
-              clear_done["allClear"] and clear_fit["allClear"], {"done": clear_done, "fit": clear_fit})
+        try: page.wait_for_function("LRFMapPage.lay() && LRFMapPage.lay().gardens.length === 2", timeout=8000); both = True
+        except Exception: both = False
+        check("#487: after Done both gardens stand on the Map", both, page.evaluate("LRFMapPage.lay() && LRFMapPage.lay().gardens.map(g => g.name)"))
         photo_res = page.evaluate("""(async () => {
           const c = document.createElement('canvas'); c.width = 600; c.height = 400; c.getContext('2d').fillRect(0, 0, 600, 400);
           const blob = await new Promise(r => c.toBlob(r, 'image/png'));

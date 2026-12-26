@@ -493,12 +493,12 @@
       return true;
     }
     /**
-     * A drop turned down because the ground is held names the day it was judged on (L3): on the map a crop from the library goes in
-     * on the map's date and a planting keeps its own; on the Timeline it is the day it was dropped on.
+     * A drop turned down because the ground is held names the day it was judged on (L3): a planting's own while it keeps it, else the
+     * day it was planted or dropped on.
      */
     function heldSaid(bed, result, payload, date) {
       const source = payload.plantingId ? state.engine.planting(payload.plantingId) : null, own = !!payload.waitingId || (!!source && E.d2s(date) === source.date);
-      const when = own ? `judged on its own date, ${day(date)}` : result.shiftedFrom ? `judged on ${day(date)}, the first planting day` : state.view === 'map' ? `judged on ${day(date)}, the map’s date` : `judged on ${day(date)}`;
+      const when = own ? `judged on its own date, ${day(date)}` : result.shiftedFrom ? `judged on ${day(date)}, the first planting day` : `judged on ${day(date)}`;
       return `${bedLabel(bed)}: ${result.text.charAt(0).toLowerCase()}${result.text.slice(1)} · ${when}`;
     }
     /** How far a planting moved, said with the move (L3): "4 days later, May 19 → May 23". Nothing when its day stayed. */
@@ -507,9 +507,9 @@
       return n ? `${Math.abs(n)} day${Math.abs(n) === 1 ? '' : 's'} ${n > 0 ? 'later' : 'earlier'}, ${day(was)} → ${day(now)}` : '';
     }
     /**
-     * `aim.putDown`: once a crop from the library is planted, nothing is carried any more, so the next click on the map picks a bed
-     * again (the grower, Dec 3: after a drop the "+" stayed and it was not clear how to get back to picking). A drop asks it, and so
-     * does a click on the map unless Shift is held. The Timeline's openings keep the crop carried: its line says so and puts it down.
+     * `aim.putDown`: once a crop from the library is dropped on the Timeline, nothing is carried any more, so the next click picks
+     * again (the grower, Dec 3: after a drop the "+" stayed and it was not clear how to get back to picking). A click in one of the
+     * Timeline's openings keeps the crop carried: its line says so and puts it down.
      */
     function place(payload, bedId, date, aim = {}) {
       const { putDown, ...at } = aim, down = () => { if (putDown && state.armed && !payload.plantingId && !payload.waitingId) arm(null); };

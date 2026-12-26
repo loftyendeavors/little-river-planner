@@ -24,15 +24,6 @@ def alone(cmd, timeout, env=None, cwd=None):
         except OSError: pass
     return out, err
 FAULTS = [
- ('a space is counted twice for a group when it grows two of its crops', 'js/map.js', "      for (const bedId of beds) row.beds.add(bedId);   // a space counts once for a group, however many of its crops it grows", "      for (const bedId of beds) row.beds.add(bedId + '|' + id);"),
- ('a click on a group in the line under the map shows nothing alone', 'js/map.js', "!highlightGroup || crops.some(c => App.state.engine.colorGroup(c).id === highlightGroup);", "true;"),
- ('a click on a crop of the group shown alone still shows the whole group', 'js/map.js', "highlightCrop ? crops.some(c => c.id === highlightCrop) : ", ""),
- ('the crops of the group shown alone are not listed', 'js/map.js', "      if (on) for (const { c, n: m } of crops) {", "      if (false) for (const { c, n: m } of crops) {"),
- ('the first crop is at the bed\'s own starting end, wherever that points', 'js/map.js', "flip = -Math.sin(turn) + Math.cos(turn) > 0;", "flip = false;"),
- ('every band is the same size', 'js/map.js', "    for (const run of runs) run.part = run.weight / total;", "    for (const run of runs) run.part = 1 / runs.length;"),
- ('the season view is drawn again for every day', 'js/map.js', "    App.on('date', () => { if (!seasonOn()) paint(); });", "    App.on('date', paint);"),
- ('pots and crates are listed in runs, not by crop', 'js/map.js', "byCrop = eng.isCt(bed) || eng.isRack(bed), runs = [];", "byCrop = false, runs = [];"),
- ('a click on a band selects a planting', 'js/map.js', "attrs = { fill: color, class: 'bed-fill pick season', 'data-crop': run.c.id }", "attrs = { fill: color, class: 'bed-fill pick season', 'data-crop': run.c.id, 'data-planting': run.list[0].id }"),
  ('the lot line is built again on every redraw', 'js/seeds.js', "const line = lotRow.node && lotRow.node.dataset.lotFor === v.id ? lotRow.node : (lotRow.node = lotLine(v, cols, flat));", "const line = lotRow.node = lotLine(v, cols, flat);"),
  ('the cursor is lost when the list is drawn again', 'js/seeds.js', "    if (typing && !lotRow.focus) lotRow.focus = typing;", ""),
  ('Escape does not close the lot line', 'js/seeds.js', "onkeydown: e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeLotRow(); } } },", "},"),

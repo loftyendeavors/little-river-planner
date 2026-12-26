@@ -79,7 +79,7 @@ def run(pw):
     # ══ the card off: the bed's season stands in the side panel ══
     # zoomed in, so the year runs past the window and there is a date across to keep
     went = js("""LRFTimeline.setScale(LRFTimeline.scale() * 4); await sleep(400); sc.scrollLeft = Math.round((sc.scrollWidth - sc.clientWidth) / 2); sc.scrollTop = 0; await sleep(200); const before = at();
-      A.setView('map'); await sleep(300); A.select({ type: 'bed', id: arg.bed }); await sleep(300);
+      A.setView('timeline'); await sleep(300); A.select({ type: 'bed', id: arg.bed }); await sleep(300);
       A.setView('timeline'); await sleep(800);
       return { edged: edged(), ringed: ringed(), seen: seen(arg.bed), before, after: at() };""", arg)
     check("a bed picked on the Map is edged in orange along its Timeline row, and no other row is; no bar is ringed while no planting is open", went["edged"] == [BED] and went["ringed"] == [], went)
@@ -128,7 +128,7 @@ def run(pw):
       for (const k of ['field', 'cover', 'tower', 'crate']) { T.setFilter(k); await sleep(300); if (!rowOf(arg.bed)) { left = k; break; } }
       const out = { left };
       if (left) {
-        A.setView('map'); await sleep(300); A.select({ type: 'bed', id: arg.bed }); await sleep(300);
+        A.setView('timeline'); await sleep(300); A.select({ type: 'bed', id: arg.bed }); await sleep(300);
         A.setView('timeline'); await sleep(800);
         out.filtered = { row: !!rowOf(arg.bed), edged: edged(), seen: seen(arg.bed) };
       }

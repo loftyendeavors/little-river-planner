@@ -42,7 +42,7 @@ with sync_playwright() as pw:
         page.set_input_files("#importFile", backup); page.wait_for_timeout(400)
         if page.locator("dialog[open] .btn.primary").count(): page.locator("dialog[open] .btn.primary").click()
         page.wait_for_function("LRFApp.state.plan.plantings.length > 600 && !LRFApp.isSample()", timeout=60000); page.wait_for_timeout(1200)
-    page.evaluate("LRFApp.state.undo.length = 0")   # loading a backup is a step of its own: the checks below count from here
+    page.evaluate("LRFApp.setView('timeline'); LRFApp.state.undo.length = 0")   # the panel stands beside the Timeline; loading a backup is a step of its own: the checks below count from here
     js = lambda body: page.evaluate("(() => { " + PRE + " " + body + " })()")
     wait = lambda ms=300: page.wait_for_timeout(ms)
     def has(sel): return page.locator(sel).count() > 0
@@ -106,16 +106,16 @@ with sync_playwright() as pw:
         shot("refused")
     # a field left by clicking somewhere else: the value is kept, and the change is still said
     pick(sub["one"])
-    spot = js("""const box = $('map').getBoundingClientRect();
-      for (let fy = 0.94; fy > 0.5; fy -= 0.04) for (let fx = 0.03; fx < 0.6; fx += 0.03) { const x = Math.round(box.left + box.width * fx), y = Math.round(box.top + box.height * fy), el = document.elementFromPoint(x, y);
-        if (el && $('map').contains(el) && !el.closest('#mapBeds [data-bed], .map-tools, [data-garden], text')) return { x, y }; }
+    spot = js("""const box = $('timelineView').getBoundingClientRect();
+      for (let y = Math.round(box.top) + 8; y < box.top + 70; y += 6) for (let x = Math.round(box.right) - 12; x > box.left; x -= 12) { const el = document.elementFromPoint(x, y);
+        if (el && $('timelineView').contains(el) && !el.closest('button, .tl-row, input, select, a, [role]')) return { x, y }; }
       return null;""")
-    check("there is open ground on the map to click", bool(spot), spot)
+    check("there is a bare place beside the Timeline's tools to click", bool(spot), spot)
     if spot and has("#fHw"):
         page.fill("#fHw", "5"); page.mouse.click(spot["x"], spot["y"]); wait(400)
         away = js(f"return {{ dtm: eng.planting({json.dumps(sub['one'])}).hw, sel: S.sel, line: line('#inspectorBody'), toast: txt('toast'), shown: $('toast').classList.contains('show') }}")
         said = (away["line"] and away["line"]["state"] == "saved") if away["sel"] else (away["shown"] and away["toast"].startswith("Saved · Change harvest days") and "Undo" in away["toast"])
-        check("a field left by clicking the map keeps what was typed", away["dtm"] == 5, away)
+        check("a field left by clicking elsewhere keeps what was typed", away["dtm"] == 5, away)
         check("and it is still said: in the panel while it is open, and once in a toast when that click closed the panel", bool(said), away)
         page.evaluate("LRFApp.undo()"); wait(200)
     # the word belongs to the panel the change was made in
@@ -273,7 +273,7 @@ with sync_playwright() as pw:
     page.evaluate("id => LRFApp.openAhead({ mode: 'succession', by: 'amount', cropId: id })", sub["cropId"]); wait(1800)
     net = js("const el = document.querySelector('[data-hook=\"succ-have\"]'); return { text: el ? el.textContent : '', there: !!el, view: S.view }")
     check("a run to an amount a week says that plantings for personal use are not counted as giving any of what the plan gives", net["there"] and net["view"] == "succession" and "personal use are not counted" in net["text"], net)
-    page.evaluate("LRFApp.select(null); LRFApp.setView('map')"); wait(400)
+    page.evaluate("LRFApp.select(null); LRFApp.setView('timeline')"); wait(400)
 
     # ── all of it taken back ──
     steps = js("return S.undo.length")
@@ -284,7 +284,7 @@ with sync_playwright() as pw:
     page.evaluate("LRFApp.setView('harvest')"); wait(500)
     plainh = js("return { seg: !!$('hvUse'), note: !!$('hvOwnNote'), tiles: [...document.querySelectorAll('[data-hook=fc-fig]')].map(x => x.textContent).join(' '), foot: (document.querySelector('[data-hook=fc-revenue-label]') || {}).textContent }")
     check("with nothing marked, Harvest is as it was: no choice of whom it is grown for, no note, and no figure says commercial or personal", not plainh["seg"] and not plainh["note"] and "commercial" not in plainh["tiles"] and "personal" not in plainh["tiles"] and plainh["foot"] == "Revenue", plainh)
-    page.evaluate("LRFApp.setView('map')"); wait(300)
+    page.evaluate("LRFApp.setView('timeline')"); wait(300)
 
     # ══ bed growing medium: soil, grow bags or containers (Edit layout only, #450) ══
     page.evaluate("LRFApp.state.undo.length = 0; LRFApp.state.redo.length = 0")
@@ -365,7 +365,7 @@ with sync_playwright() as pw:
     page_card = ctx_card.new_page()
     page_card.on("pageerror", lambda e: errors.append(str(e)))
     page_card.on("console", lambda m: errors.append(m.text) if m.type == "error" and "fonts.g" not in m.text and "ERR_" not in m.text and "Failed to load resource" not in m.text else None)
-    page_card.goto(url); page_card.wait_for_function("window.LRFApp && LRFApp.state.ready", timeout=60000); page_card.wait_for_timeout(600)
+    page_card.goto(url); page_card.wait_for_function("window.LRFApp && LRFApp.state.ready", timeout=60000); page_card.evaluate("LRFApp.setView('timeline')"); page_card.wait_for_timeout(600)
     if backup and page_card.evaluate("LRFApp.isSample()"):
         page_card.set_input_files("#importFile", backup); page_card.wait_for_timeout(400)
         if page_card.locator("dialog[open] .btn.primary").count(): page_card.locator("dialog[open] .btn.primary").click()

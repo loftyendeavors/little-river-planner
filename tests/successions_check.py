@@ -513,7 +513,7 @@ with sync_playwright() as pw:
         taken = resumed = returned = None
         if member:
             run_button = '[data-hook="succ-run"][data-run="%s"]' % rr["id"]
-            js("""LRFCard.turn(true); A.setView('map'); A.setDate(E.s2d(arg.date)); A.select({ type: 'planting', id: arg.id }); return null;""", member); wait(650)
+            js("""LRFCard.turn(true); A.setView('timeline'); A.setDate(E.s2d(arg.date)); A.select({ type: 'planting', id: arg.id }); return null;""", member); wait(650)
             more = page.locator('[data-hook="card-more"]')
             if more.is_visible():
                 more.click(); wait(300)
@@ -560,11 +560,11 @@ with sync_playwright() as pw:
       const own = c => { const gs = S.gardensFor(eng, c).filter(g => g.kind === 'bed'); return ((gs.find(g => g.planted && g.garden.type === 'field') || gs.find(g => g.planted) || gs[0] || {}).garden || {}).id; };
       const p = St.plan.plantings.find(p => { const r = eng.calc(p); return r && eng.spaceKind(r.b) === 'bed' && !eng.isRack(r.b) && SU.plans(eng, eng.crop(p.cropId)) && eng.gardenOf(r.b).type === 'field' && p.varietyId && own(eng.crop(p.cropId)) !== r.b.gardenId; });
       // a bed's panel
-      A.setView('map'); A.select({ type: 'bed', id: p.bedId }); await new Promise(r => setTimeout(r, 500));
+      A.setView('timeline'); A.select({ type: 'bed', id: p.bedId }); await new Promise(r => setTimeout(r, 500));
       const bedBtn = q('bed-succession') || q('card-succession'); if (bedBtn) { bedBtn.click(); await new Promise(r => setTimeout(r, 1500)); }
       out.bed = { btn: !!bedBtn, open: open(), garden: D.gardenId === eng.bedOf(p.bedId).gardenId, dates: D.datesFor, from: D.from === E.d2s(St.date) };
       // a planting's panel
-      A.setView('map'); A.select({ type: 'planting', id: p.id }); await new Promise(r => setTimeout(r, 500));
+      A.setView('timeline'); A.select({ type: 'planting', id: p.id }); await new Promise(r => setTimeout(r, 500));
       const pBtn = q('panel-succession'); if (pBtn) { pBtn.click(); await new Promise(r => setTimeout(r, 1500)); }
       out.planting = { btn: !!pBtn, open: open(), crop: D.cropId === p.cropId, variety: D.varietyId === p.varietyId, garden: D.gardenId === eng.bedOf(p.bedId).gardenId, every: +D.every > 0, after: D.from > p.date };
       // a crop in the library
@@ -581,7 +581,7 @@ with sync_playwright() as pw:
     check("from a planting: it opens on that crop, variety and garden, the run starting after the planting", pl.get("btn") and pl.get("open") and pl.get("crop") and pl.get("variety") and pl.get("garden") and pl.get("after"), pl)
     check("from a crop in the library: it opens on that crop, and does not pick the crop up to plant", lb.get("btn") and lb.get("open") and lb.get("crop") and lb.get("armed"), lb)
     op = js("""const o = S.openings(eng).find(o => o.garden.type === 'field' && S.fits(eng, o, { mine: true }).some(t => t.ok && SU.plans(eng, t.crop)));
-      if (!o) return null; A.setView('map'); A.select({ type: 'opening', id: o.id, bedId: o.bed.id }); await new Promise(r => setTimeout(r, 600));
+      if (!o) return null; A.setView('timeline'); A.select({ type: 'opening', id: o.id, bedId: o.bed.id }); await new Promise(r => setTimeout(r, 600));
       const chip = document.querySelector('#inspectorBody .ah-fit'); if (chip) { chip.click(); await new Promise(r => setTimeout(r, 600)); }
       const btn = q('opening-succession'); if (!btn) return { btn: false };
       const day0 = (LRFAhead.state && LRFAhead.state.O && LRFAhead.state.O.pick) ? null : null; btn.click(); await new Promise(r => setTimeout(r, 1500));

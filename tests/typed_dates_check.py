@@ -52,7 +52,7 @@ with sync_playwright() as pw:
             return page.evaluate(AT, sel)
 
         # ── the map's date ──
-        page.evaluate("LRFApp.setView('map')"); page.wait_for_timeout(300)
+        page.evaluate("LRFApp.setView('timeline')"); page.wait_for_timeout(300)
         # the map's date opens the planner's calendar (#139), with the date typed in a box at its head
         page.click('[data-hook="map-date"]'); page.wait_for_timeout(250)
         check("a subject: the map's date typed, in a box at the head of its calendar", page.evaluate(AT, "#datePick") is not None, page.evaluate("!!document.querySelector('[data-hook=card-cal]')"))
@@ -95,7 +95,7 @@ with sync_playwright() as pw:
         moved = [page.evaluate("LRFSuccessions.state.D.from"), page.evaluate(AT, TO)]
         check("leaving one date for the other takes the first, and the other holds the focus on the page as drawn again", moved[0] == iso(6, 2) and moved[1] == {"value": iso(7, 31), "focused": True}, moved)
         # ── a waiting planting's date, in its panel: the panel is drawn again when the date is taken ──
-        page.evaluate("LRFApp.setView('map')"); page.wait_for_timeout(300)
+        page.evaluate("LRFApp.setView('timeline')"); page.wait_for_timeout(300)
         wid = page.evaluate("""(() => { const A = LRFApp; let w = A.waiting()[0];
           if (!w) { const p = A.state.plan.plantings.find(p => !p.liveTray && !p.done && !p.run && !p.bedLayout); if (p && A.sendToWait(p.id)) w = A.waiting().find(x => x.id === p.id) || A.waiting()[0]; }
           if (!w) return null; A.select({ type: 'waiting', id: w.id }); return w.id; })()"""); page.wait_for_timeout(400)
@@ -110,7 +110,7 @@ with sync_playwright() as pw:
           // a day twelve days on where the planting runs into nothing, so that the move is taken
           const free = p => { const q = { ...p, date: E.d2s(E.addDays(E.s2d(p.date), 12)) }, b = eng.calc(q); return b && !eng.conflicts(q, b).length && E.s2d(q.date).getFullYear() === y ? q.date : null; };
           const p = A.state.plan.plantings.find(p => !p.liveTray && !p.done && !p.run && !p.bedLayout && !p.sowOn && eng.calc(p) && E.s2d(p.date).getFullYear() === y && E.s2d(p.date).getMonth() < 9 && eng.calc(p).sow == null && free(p));
-          if (!p) return null; A.setView('map'); A.select({ type: 'planting', id: p.id }); return { id: p.id, to: free(p) }; })()"""); page.wait_for_timeout(400)
+          if (!p) return null; A.setView('timeline'); A.select({ type: 'planting', id: p.id }); return { id: p.id, to: free(p) }; })()"""); page.wait_for_timeout(400)
         check("a subject: a planting with its panel open, its date in the plan's year", bool(sub) and page.evaluate(AT, "#fDate") is not None, sub)
         if sub and page.evaluate(AT, "#fDate") is not None:
             f = type_into("#fDate", keyed(sub["to"])); kept = page.evaluate("(id) => LRFApp.state.engine.planting(id).date", sub["id"])

@@ -1,7 +1,6 @@
-"""Previews 0.35 and 0.36 (the bed panel build, stage c: mixed beds) in a real browser: a crop dragged onto a bed that is held is asked,
-at the bed, whether to split the length, split the rows or replace; after a split the bed is being mixed and the next drops
-split it again without asking; the line between two shares is dragged on the map; several varieties are ticked in a planting's
-panel; a planting is sent to To place; a planting that is replaced waits there with its date. And the farm photo is kept when
+"""Mixed beds, in a real browser: a crop planted on a bed that is held is asked, at the bed, each time, whether to split the length,
+split the rows or replace; several varieties are ticked in a planting's panel; a planting is sent to wait for a bed; a planting that is
+replaced waits with its date. And the farm photo is kept when
 a plan arrives with variety photos and none of the farm.
 usage: python3 -I mixed_check.py <app-dir-or-built-site> <shots-dir> [backup.zip]     env: WIDTH=1480, STOP_AT_FAIL=1
 """
@@ -65,92 +64,60 @@ with sync_playwright() as pw:
       return null;""")
     check("a subject is found: a planting alone in a whole bed of two rows, with four other varieties of its crop", bool(sub) and bool(sub and sub["otherBed"]), sub)
     if not sub: finish()
-    js("A.setDate(E.s2d(arg.date)); LRFMap.fitGarden(arg.gardenId);", sub); wait(900)
+    js("A.setDate(E.s2d(arg.date)); ", sub); wait(900)
     drop = lambda k, extra="{}": (js("A.place({ cropId: arg[0].cropId, varietyId: arg[0].others[arg[1]] }, arg[0].bedId, S.date, %s);" % extra, [sub, k]), wait(450))
-    bed_box = lambda: js("const r = document.querySelector('#mapBeds [data-bed=\"' + arg.bedId + '\"]').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height, cx: Math.round(r.left + r.width / 2), cy: Math.round(r.top + r.height / 2) };", sub)
+    bed_box = lambda: js("const r = LRFMapPage.boxOf(arg.bedId); return { x: r.left, y: r.top, w: r.width, h: r.height, cx: Math.round(r.left + r.width / 2), cy: Math.round(r.top + r.height / 2) };", sub)
 
     # ══ the drop that asks ══
     seen = js("const a = A.preview({ cropId: arg.cropId, varietyId: arg.others[0] }, { bedId: arg.bedId, date: S.date }), q = A.preview({ cropId: arg.cropId, varietyId: arg.others[0] }, { bedId: arg.bedId, date: S.date, survey: true }); return { state: a.state, text: a.text, survey: q.state };", sub)
-    check("while a crop is in the air, a bed that is held says who holds it and that a drop will split or replace", seen["state"] == "split" and seen["survey"] == "split" and "Held by" in seen["text"] and "drop to split or replace" in seen["text"], seen)
-    # a real drag from the crop library onto the bed
-    row = js("const el = document.querySelector('.lib-row[data-crop=\"' + arg.cropId + '\"]:not(.lib-var)'); if (!el) return null; el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(); return { x: Math.round(r.left + 60), y: Math.round(r.top + r.height / 2) };", sub)
-    check("the crop is in the library to drag", bool(row), row)
+    check("a bed that is held says who holds it and that it will be split or replaced", seen["state"] == "split" and seen["survey"] == "split" and "Held by" in seen["text"] and "drop to split or replace" in seen["text"], seen)
     box = bed_box()
-    if row:
-        page.mouse.move(row["x"], row["y"]); page.mouse.down(); page.mouse.move(row["x"] + 30, row["y"] + 10, steps=3); page.mouse.move(box["cx"], box["cy"], steps=12); wait(250)
-        hint = js("const g = document.querySelector('.drag-ghost'); return g ? { state: g.dataset.state, text: g.textContent, cls: document.querySelector('#mapBeds [data-bed=\"' + arg.bedId + '\"]').closest('.bed').getAttribute('class') } : null;", sub)
-        check("dragged over that bed by a real mouse, the hint says the same and the bed is drawn as one a drop can split", bool(hint) and hint["state"] == "split" and "drop to split or replace" in hint["text"] and "drop-split" in hint["cls"], hint)
-        page.mouse.up(); wait(450)
+    drop(0)
     asked = js("return { ask: ask(), key: A.contentKey(), undo: S.undo.length }")
     a = asked["ask"]
-    check("let go, nothing is planted yet: a question opens at the bed, in view and clear of the bed itself", bool(a) and asked["key"] == key0 and asked["undo"] == 0 and a["inView"] and (a["box"][0] >= box["x"] + box["w"] or a["box"][2] <= box["x"]), {"ask": a, "bed": box})
+    check("planted there, nothing is in the plan yet: a question opens at the bed, in view and clear of the bed itself", bool(a) and asked["key"] == key0 and asked["undo"] == 0 and a["inView"] and (a["box"][0] >= box["x"] + box["w"] or a["box"][2] <= box["x"]), {"ask": a, "bed": box})
     check("it says who holds the bed and until when, and that no date changes", bool(a) and sub["bed"] in a["head"] and sub["label"] in a["head"] and "No date changes" in a["sub"], a)
     half = sub["cap"] / 2
     num = lambda n: f"{n:g}"
-    check("it offers three ways, each saying what it does before it is pressed: split the length, split the rows, replace", bool(a) and [w[0] for w in a["ways"]] == ["length", "rows", "replace"] and f"take {num(half)} ft each of {num(sub['cap'])}" in a["ways"][0][2] and f"from {sub['plants']} plants to" in a["ways"][0][2] and "keeps 1 of 2 rows" in a["ways"][1][2] and "waits under To place, with its date" in a["ways"][2][2], a)
+    check("it offers three ways, each saying what it does before it is pressed: split the length, split the rows, replace", bool(a) and [w[0] for w in a["ways"]] == ["length", "rows", "replace"] and f"take {num(half)} ft each of {num(sub['cap'])}" in a["ways"][0][2] and f"from {sub['plants']} plants to" in a["ways"][0][2] and "keeps 1 of 2 rows" in a["ways"][1][2] and "waits for a bed, with its date" in a["ways"][2][2], a)
     shot("the-question")
     click("#shareAskClose")
     check("its × leaves without doing anything", js("return { ask: !!$('shareAsk'), key: A.contentKey() }") == {"ask": False, "key": key0})
     drop(0); page.keyboard.press("Escape"); wait(250)
-    check("Escape does the same", js("return { ask: !!$('shareAsk'), key: A.contentKey(), mixing: A.mixing() }") == {"ask": False, "key": key0, "mixing": None})
+    check("Escape does the same", js("return { ask: !!$('shareAsk'), key: A.contentKey() }") == {"ask": False, "key": key0})
     drop(0)
     spot = js("const r = $('timebar') ? $('timebar').getBoundingClientRect() : document.querySelector('.timebar, #dateBar, footer').getBoundingClientRect(); return { x: Math.round(r.left + 8), y: Math.round(r.top + 4) };") if js("return !!($('timebar') || document.querySelector('.timebar, #dateBar, footer'))") else {"x": 5, "y": 5}
     page.mouse.click(spot["x"], spot["y"]); wait(250)
     check("and so does a click anywhere else", js("return { ask: !!$('shareAsk'), key: A.contentKey() }") == {"ask": False, "key": key0})
 
-    # ══ split the length, and mixing ══
+    # ══ split the length, and again ══
     worth0 = js("return worth()")
     drop(0); click("#shareAsk [data-way=length]", 600)
-    one = js("""const list = inBed(arg.bedId), bedEl = document.querySelector('#mapBeds [data-bed="' + arg.bedId + '"]').closest('.bed'); return { list, undo: S.undo.length, toast: txt('toast'), mixing: A.mixing(), pill: $('mixPill') && !$('mixPill').hidden ? txt('mixPillText') : null, pillBox: $('mixPill') ? (r => r.left >= 0 && r.right <= innerWidth + 1 && $('mixPill').scrollWidth <= $('mixPill').clientWidth + 1)($('mixPill').getBoundingClientRect()) : false,
-      marked: bedEl.hasAttribute('data-mixing'), sel: S.sel, worth: worth(), saved: (document.querySelector('#inspectorBody .insp-saved') || {}).textContent, label: S.undo.length ? S.undo[S.undo.length - 1].label : '' };""", sub)
+    one = js("return { list: inBed(arg.bedId), undo: S.undo.length, toast: txt('toast'), sel: S.sel, worth: worth(), saved: (document.querySelector('#inspectorBody .insp-saved') || {}).textContent }", sub)
     L = one["list"]
     check("“Split the length”: two plantings share the bed, half each, end to end, in one step", len(L) == 2 and abs(L[0]["len"] - half) < 1e-6 and abs(L[1]["len"] - half) < 1e-6 and abs(L[0]["a1"] - L[1]["a0"]) < 1e-6 and abs(L[1]["a1"] - sub["cap"]) < 1e-6 and one["undo"] == 1, one)
     check("the crop that was there keeps its date and its harvest; the newcomer has the day it was dropped on and is selected", L[0]["id"] == sub["id"] and L[0]["date"] == sub["pdate"] and f"{L[0]['first']}/{L[0]['last']}" == sub["dates"] and L[1]["date"] == sub["date"] and one["sel"] == {"type": "planting", "id": L[1]["id"]}, one)
     check("it is said at the time, once, by the page's answer: where it went, how many feet, and the season's worth before and after; the panel does not say it again (L3)", sub["bed"] in one["toast"] and f"{num(half)} ft" in one["toast"] and ("projected revenue goes from " + money(worth0) + " to " + money(one["worth"]) in one["toast"] or "projected revenue stays " + money(one["worth"]) in one["toast"]) and "Undo" in one["toast"] and not (one["saved"] or "").startswith("Saved"), [one["toast"], one["saved"]])
-    check("the bed is now being mixed: a pill on the map says so, with its plantings, their feet and Done, and the bed is outlined", one["mixing"] == {"bedId": sub["bedId"], "by": "length"} and bool(one["pill"]) and sub["bed"] in one["pill"] and "2 plantings" in one["pill"] and f"{num(half)} ft each" in one["pill"] and one["pillBox"] and one["marked"] and has("#mixDone"), one)
-    hint2 = js("const a = A.preview({ cropId: arg.cropId, varietyId: arg.others[1] }, { bedId: arg.bedId, date: S.date }); return { state: a.state, text: a.text };", sub)
-    check("the next crop in the air is told it will split the bed again, and into what", hint2["state"] == "split" and "Splits again" in hint2["text"] and f": {num(round(sub['cap'] / 3, 1))} ft each" in hint2["text"], hint2)   # a third of whatever bed was found, written as the page writes a figure: one decimal, and none when it is whole
     drop(1)
-    two = js("return { ask: !!$('shareAsk'), list: inBed(arg.bedId), undo: S.undo.length, toast: txt('toast'), pill: txt('mixPillText'), marked: document.querySelector('#mapBeds [data-bed=\"' + arg.bedId + '\"]').closest('.bed').hasAttribute('data-mixing') }", sub)
+    again = js("return ask()")
+    check("the next variety for that bed is asked too, and offered a third of it", bool(again) and again["ways"][0][0] == "length" and "All 3 take" in again["ways"][0][2] and js("return S.undo.length") == 1, again)
+    click("#shareAsk [data-way=length]", 600)
+    two = js("return { list: inBed(arg.bedId), undo: S.undo.length, toast: txt('toast') }", sub)
     third = sub["cap"] / 3
-    check("the next variety dropped on it splits it again without asking: three equal shares, exact to the bed, one more step", not two["ask"] and len(two["list"]) == 3 and all(abs(x["len"] - third) < 1e-6 for x in two["list"]) and abs(two["list"][2]["a1"] - sub["cap"]) < 1e-6 and two["undo"] == 2 and "as each of the 3 has" in two["toast"] and "3 plantings" in two["pill"], two)
-    check("and the bed is still outlined as the one being mixed: the map was drawn afresh by that drop", two["marked"] is True, two["marked"])
-    shot("mixing")
-    click("#mixDone", 250)
-    done = js("return { mixing: A.mixing(), pill: $('mixPill').hidden, marked: !!document.querySelector('#mapBeds .bed[data-mixing]') }")
-    check("Done ends the mixing: the pill goes and the bed is drawn as any other", done == {"mixing": None, "pill": True, "marked": False}, done)
+    check("split again: three equal shares, exact to the bed, one more step", len(two["list"]) == 3 and all(abs(x["len"] - third) < 1e-6 for x in two["list"]) and abs(two["list"][2]["a1"] - sub["cap"]) < 1e-6 and two["undo"] == 2 and "as each of the 3 has" in two["toast"], two)
     drop(2)
     again = js("return ask()")
-    check("after Done, a drop on that bed asks again; with three in it the rows are not offered, since two rows do not divide by four", bool(again) and [w[0] for w in again["ways"]] == ["length", "replace"] and "All 4 take" in again["ways"][0][2] and "and 2 more" in again["head"], again)
+    check("with three in it the rows are not offered, since two rows do not divide by four", bool(again) and [w[0] for w in again["ways"]] == ["length", "replace"] and "All 4 take" in again["ways"][0][2] and "and 2 more" in again["head"], again)
     click("#shareAsk [data-way=length]", 600)
-    page.keyboard.press("Escape"); wait(250)
-    esc = js("return { mixing: A.mixing(), n: inBed(arg.bedId).length, undo: S.undo.length }", sub)
-    check("four in the bed; Escape ends the mixing and undoes nothing", esc == {"mixing": None, "n": 4, "undo": 3}, esc)
     drop(3); click("#shareAsk [data-way=length]", 600)
-    js("A.select({ type: 'bed', id: arg.otherBed })", sub); wait(250)
-    away = js("return { mixing: A.mixing(), n: inBed(arg.bedId).length }", sub)
-    check("five in the bed; selecting another bed ends the mixing too", away == {"mixing": None, "n": 5}, away)
     five = js("return { list: inBed(arg.bedId), settle: LRFPanels.settleCount(), outside: S.plan.plantings.filter(p => p.bedId !== arg.bedId).length }", sub)
-    check("five equal shares that add up to the bed; nothing new waits under To settle and no other bed is touched", all(abs(x["len"] - sub["cap"] / 5) < 1e-6 for x in five["list"]) and abs(five["list"][4]["a1"] - sub["cap"]) < 1e-6 and five["settle"] == start["settle"] and five["outside"] == start["n"] - 1, five)
-
-    # ══ the line between two shares, dragged on the map ══
+    check("five equal shares that add up to the bed; nothing new waits under To settle and no other bed is touched", len(five["list"]) == 5 and all(abs(x["len"] - sub["cap"] / 5) < 1e-6 for x in five["list"]) and abs(five["list"][4]["a1"] - sub["cap"]) < 1e-6 and five["settle"] == start["settle"] and five["outside"] == start["n"] - 1, five)
     ids = [x["id"] for x in five["list"]]
-    js("A.select({ type: 'planting', id: arg })", ids[1]); wait(400)
-    grips = js("""const grips = [...document.querySelectorAll('#mapOver .sel-grip')].map(g => { const r = g.getBoundingClientRect(); return { edge: g.dataset.handle, x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; });
-      const mid = id => { const el = document.querySelector('#mapBeds [data-planting="' + id + '"]'), r = el.getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; };
-      return { grips, next: mid(arg[2]), prev: mid(arg[0]) };""", ids)
-    check("the selected share has a handle at each end", len(grips["grips"]) == 2, grips)
-    end = next((g for g in grips["grips"] if g["edge"] == "end"), None)
-    if end:
-        tx, ty = grips["next"]["x"], grips["next"]["y"]
-        page.mouse.move(end["x"], end["y"]); page.mouse.down(); page.mouse.move(end["x"] + (tx - end["x"]) * 0.3, end["y"] + (ty - end["y"]) * 0.3, steps=4); page.mouse.move(end["x"] + (tx - end["x"]) * 0.6, end["y"] + (ty - end["y"]) * 0.6, steps=4); wait(200)
-        tip = js("return { other: txt('tipOther'), key: A.contentKey() }")
-        page.mouse.up(); wait(450)
-        slid = js("return { list: inBed(arg.bedId), undo: S.undo.length, label: S.undo[S.undo.length - 1].label, saved: (document.querySelector('#inspectorBody .insp-saved') || {}).textContent }", sub)
-        M = slid["list"]; fifth = sub["cap"] / 5
-        check("while its end is pushed into its neighbour, the tip says what the neighbour keeps, and nothing has changed yet", "keeps" in tip["other"] and " ft" in tip["other"] and tip["key"] != key0, tip)
-        check("let go, the line between the two has moved: one grew by what the other gave up, the other three are as they were, in one step", M[1]["len"] > fifth + 0.9 and abs(M[1]["len"] + M[2]["len"] - 2 * fifth) < 1e-6 and abs(M[1]["a1"] - M[2]["a0"]) < 1e-6 and all(abs(M[i]["len"] - fifth) < 1e-6 for i in (0, 3, 4)) and slid["undo"] == 5 and slid["label"].startswith("Move the line between") and (slid["saved"] or "").startswith("Saved"), slid)
-        check("lengths moved by hand are whole feet at the line", abs(M[1]["a1"] - round(M[1]["a1"])) < 1e-6, M[1])
+
+    # ══ one share made shorter by hand ══
+    js("A.setView('timeline'); A.select({ type: 'planting', id: arg })", ids[1]); wait(700)
+    page.locator("#fLength").fill(f"{num(sub['cap'] / 5 - 1)}"); page.keyboard.press("Tab"); wait(500)
+    check("a share typed shorter is one step", js("return S.undo.length") == 5, js("return S.undo.length"))
     # the panel: who it shares with, and equal shares again
     mates = js("return { rows: [...document.querySelectorAll('#fMates li')].map(li => li.textContent), equal: !!$('fEqual'), label: (document.querySelector('#fMatesField > span') || {}).textContent }")
     check("the planting's panel lists who it shares the bed with and how many feet each has", len(mates["rows"]) == 5 and mates["equal"] and sub["bed"] in mates["label"] and sum("this one" in r for r in mates["rows"]) == 1 and all(" ft" in r for r in mates["rows"]), mates)
@@ -166,7 +133,7 @@ with sync_playwright() as pw:
     click("[data-hook='panel-more']", 300); click("[data-hook='card-menu-item'][data-act='wait']", 600)   # L3: in "⋯" at the head of the panel
     sent = js("return { list: inBed(arg[0].bedId), waiting: A.waiting().map(w => ({ id: w.id, date: w.date, bed: w.bedId || null, why: w.wait && w.wait.why, from: w.wait && w.wait.from })), undo: S.undo.length, toast: txt('toast'), row: (LRFPanels.looseEnds(false).find(r => r.key === 'wait') || {}).n || 0, sel: S.sel }", [sub])
     w = [x for x in sent["waiting"] if x["id"] == ids[1]]
-    check("“Send to To place” takes a planting out of the bed and keeps it, with its date, under To place", len(w) == 1 and w[0]["bed"] is None and w[0]["from"] == sub["bedId"] and len(sent["waiting"]) == start["waiting"] + 1 and sent["row"] == start["waiting"] + 1 and "waits under To place" in sent["toast"], sent)
+    check("“Send to To place” takes a planting out of the bed and keeps it, with its date, under To place", len(w) == 1 and w[0]["bed"] is None and w[0]["from"] == sub["bedId"] and len(sent["waiting"]) == start["waiting"] + 1 and sent["row"] == start["waiting"] + 1 and "waits for a bed" in sent["toast"], sent)
     check("the four it shared the bed with take up its ground in equal shares, in the same step", len(sent["list"]) == 4 and all(abs(x["len"] - sub["cap"] / 4) < 1e-6 for x in sent["list"]) and abs(sent["list"][3]["a1"] - sub["cap"]) < 1e-6 and sent["undo"] == 7, sent)
     for _ in range(js("return S.undo.length")): page.evaluate("LRFApp.undo()")
     wait(300)
@@ -210,24 +177,26 @@ with sync_playwright() as pw:
     check("one Undo takes the whole division back", js("return A.contentKey()") == key0)
 
     # ══ split the rows ══
+    js("A.select(null); A.setView('map')"); wait(500)
     drop(0); click("#shareAsk [data-way=rows]", 600)
-    rw = js("return { list: inBed(arg.bedId), mixing: A.mixing(), pill: txt('mixPillText'), toast: txt('toast'), mates: [...document.querySelectorAll('#fMates li')].map(li => li.textContent), settle: LRFPanels.settleCount() }", sub)
-    check("“Split the rows”: each has one of the two rows over the whole length, side by side, and the pill says the rows are shared", len(rw["list"]) == 2 and all(abs(x["len"] - sub["cap"]) < 1e-6 and abs((x["x1"] - x["x0"]) - 0.5) < 1e-6 for x in rw["list"]) and rw["mixing"] == {"bedId": sub["bedId"], "by": "rows"} and "sharing the rows" in rw["pill"] and "1 of 2 rows" in rw["toast"] and all("1 of 2 rows" in m for m in rw["mates"]) and rw["settle"] == start["settle"], rw)
+    js("A.setView('timeline')"); wait(500)   # the side panel, with who shares the bed, is the Timeline's
+    rw = js("return { list: inBed(arg.bedId), toast: txt('toast'), mates: [...document.querySelectorAll('#fMates li')].map(li => li.textContent), settle: LRFPanels.settleCount() }", sub)
+    check("“Split the rows”: each has one of the two rows over the whole length, side by side", len(rw["list"]) == 2 and all(abs(x["len"] - sub["cap"]) < 1e-6 and abs((x["x1"] - x["x0"]) - 0.5) < 1e-6 for x in rw["list"]) and "1 of 2 rows" in rw["toast"] and all("1 of 2 rows" in m for m in rw["mates"]) and rw["settle"] == start["settle"], rw)
+    js("A.setView('map')"); wait(400)
     drop(1)
     rows3 = js("return ask()")
-    check("a third dropped while the rows are being shared cannot have a row: the question comes back, offering only to replace", bool(rows3) and [w[0] for w in rows3["ways"]] == ["replace"], rows3)
+    check("a third crop for a bed whose rows are shared cannot have a row: the question offers only to replace", bool(rows3) and [w[0] for w in rows3["ways"]] == ["replace"], rows3)
     page.keyboard.press("Escape"); wait(200)
     page.evaluate("LRFApp.undo()"); wait(300)
     check("undone, the plan is as it was", js("return A.contentKey()") == key0)
 
     # ══ replace ══
-    page.evaluate("LRFApp.endMixing()")
     drop(0); click("#shareAsk [data-way=replace]", 600)
-    rp = js("return { list: inBed(arg.bedId), waiting: A.waiting().map(w => ({ id: w.id, date: w.date, variety: w.varietyId, bed: w.bedId || null, from: w.wait && w.wait.from, why: w.wait && w.wait.why })), undo: S.undo.length, toast: txt('toast'), mixing: A.mixing(), row: (LRFPanels.looseEnds(false).find(r => r.key === 'wait') || {}).n || 0, n: S.plan.plantings.length, label: S.undo[S.undo.length - 1].label }", sub)
+    rp = js("return { list: inBed(arg.bedId), waiting: A.waiting().map(w => ({ id: w.id, date: w.date, variety: w.varietyId, bed: w.bedId || null, from: w.wait && w.wait.from, why: w.wait && w.wait.why })), undo: S.undo.length, toast: txt('toast'), row: (LRFPanels.looseEnds(false).find(r => r.key === 'wait') || {}).n || 0, n: S.plan.plantings.length, label: S.undo[S.undo.length - 1].label }", sub)
     mine = [x for x in rp["waiting"] if x["id"] == sub["id"]]
-    check("“Replace”: the newcomer has the whole bed and the crop that was there has left it, in one step, with no mixing begun", len(rp["list"]) == 1 and rp["list"][0]["id"] != sub["id"] and abs(rp["list"][0]["len"] - sub["cap"]) < 1e-6 and rp["undo"] == 1 and rp["mixing"] is None and rp["n"] == start["n"] and rp["label"].startswith("Replace "), rp)
-    check("it is not removed: it waits under To place, itself, with its date and its variety, and Loose ends counts it", len(mine) == 1 and mine[0]["date"] == sub["pdate"] and mine[0]["bed"] is None and mine[0]["from"] == sub["bedId"] and len(rp["waiting"]) == start["waiting"] + 1 and rp["row"] == start["waiting"] + 1 and "waits under To place" in rp["toast"] and "projected revenue" in rp["toast"], rp)
-    js("A.select({ type: 'waiting', id: arg.id })", sub); wait(400)
+    check("“Replace”: the newcomer has the whole bed and the crop that was there has left it, in one step", len(rp["list"]) == 1 and rp["list"][0]["id"] != sub["id"] and abs(rp["list"][0]["len"] - sub["cap"]) < 1e-6 and rp["undo"] == 1 and rp["n"] == start["n"] and rp["label"].startswith("Replace "), rp)
+    check("it is not removed: it waits for a bed, itself, with its date and its variety, and Loose ends counts it", len(mine) == 1 and mine[0]["date"] == sub["pdate"] and mine[0]["bed"] is None and mine[0]["from"] == sub["bedId"] and len(rp["waiting"]) == start["waiting"] + 1 and rp["row"] == start["waiting"] + 1 and "waits for a bed" in rp["toast"] and "projected revenue" in rp["toast"], rp)
+    js("A.setView('timeline'); A.select({ type: 'waiting', id: arg.id })", sub); wait(500)
     why = js("return txt('wtWhy')")
     check("its own panel says why it waits and that it keeps its date", "took its bed" in why and sub["bed"] in why and "keeps its date" in why, why)
     shot("replaced")
@@ -259,7 +228,7 @@ with sync_playwright() as pw:
     check("a planting dragged onto ground it can trade places with still trades, as before: the question is for what cannot", swap.get("state") == "swap" and "Trade places" in swap.get("text", ""), swap)
     js("A.setView('timeline'); A.place({ cropId: arg.cropId, varietyId: arg.others[0] }, arg.bedId, S.date, {});", sub); wait(500)
     tl = js("return { ask: ask(), toast: txt('toast'), undo: S.undo.length }")
-    check("dropped on that bed's row in the Timeline, no question is asked: the row is held and the drop is refused in words (0.38: the question is for the library on the map)", not tl["ask"] and ("eld by" in tl["toast"] or "esting" in tl["toast"]), tl)
+    check("dropped on that bed's row in the Timeline, no question is asked: the row is held and the drop is refused in words (0.38: the question is the Map's)", not tl["ask"] and ("eld by" in tl["toast"] or "esting" in tl["toast"]), tl)
     page.keyboard.press("Escape"); wait(200)
     js("A.setView('map')"); wait(400)
     check("after all of it the plan is the one he started from", js("return { key: A.contentKey(), undo: S.undo.length }")["key"] == key0)

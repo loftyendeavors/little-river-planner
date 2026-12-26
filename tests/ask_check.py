@@ -1,5 +1,5 @@
 """Preview 0.38 in a real browser: the question "split the length, split the rows, or replace" is asked only of a crop or a
-variety brought from the library onto the map. A planting that is moved, on the map or on the timeline, is never asked: it trades
+variety planted on the Map. A planting that is moved, on the map or on the timeline, is never asked: it trades
 places where it can and is otherwise refused, and nothing is planted. A crop from the library dropped on a held row of the
 timeline is refused too. His words, 2026-11-13: "it should only try to do that behavior if something is dragged from the library
 on the map page".
@@ -65,14 +65,14 @@ with sync_playwright() as pw:
 
     # ══ the map: the library asks, a moved planting never does ══
     lib_map = js(TALLY, {"library": True})
-    check("on the map, a crop from the library over ground that is held is asked to split or replace", lib_map["split"] > 0 and lib_map["tried"] > 500, lib_map)
+    check("on the map, a crop put on ground that is held is asked to split or replace", lib_map["split"] > 0 and lib_map["tried"] > 500, lib_map)
     mv_map = js(TALLY, {})
     check("on the map, a planting moved onto ground that is held is never asked: of every bed tried, none answers with the question", mv_map["split"] == 0 and mv_map["held"] > 50 and mv_map["tried"] == lib_map["tried"], mv_map)
     check("it trades places where it can, as before, and is refused where it cannot", mv_map["swap"] > 0 and mv_map["blocked"] > 0, mv_map)
     cp_map = js(TALLY, {"copy": True})
     check("a planting copied with Alt is not asked either", cp_map["split"] == 0 and cp_map["held"] > 50, cp_map)
     sv_map = js(TALLY, {"survey": True})
-    check("while a planting is in the air, no bed on the map is drawn as one that would ask", sv_map["split"] == 0 and sv_map["held"] > 50, sv_map)
+    check("while a planting is carried, no bed on the map is shown as one that would ask", sv_map["split"] == 0 and sv_map["held"] > 50, sv_map)
     sv_lib = js(TALLY, {"library": True, "survey": True})
     check("while a crop from the library is in the air, the beds that would ask are still drawn so", sv_lib["split"] > 0, sv_lib)
 
@@ -83,8 +83,8 @@ with sync_playwright() as pw:
           return { id: p.id, from: p.bedId, to: b.id, date: p.date, text: a.text, crop: p.cropId, variety: p.varietyId || null }; } } return null;""")
     check("the plan has a planting that could share another bed and cannot trade places with what holds it, to try", bool(stuck), stuck)
     if stuck:
-        dropped = js("A.setDate(E.s2d(arg.date)); const r = A.place({ plantingId: arg.id }, arg.to, E.s2d(arg.date), {}); return { r: !!r, ask: !!$('shareAsk'), bed: eng.planting(arg.id).bedId, toast: txt('toast'), undo: S.undo.length, key: A.contentKey(), mixing: !!A.mixing() };", stuck)
-        check("dropped there on the map it is refused in words: no question, nothing moved, nothing to undo", not dropped["r"] and not dropped["ask"] and dropped["bed"] == stuck["from"] and dropped["undo"] == 0 and dropped["key"] == key0 and not dropped["mixing"] and ("eld by" in dropped["toast"] or "esting" in dropped["toast"]), dropped)
+        dropped = js("A.setDate(E.s2d(arg.date)); const r = A.place({ plantingId: arg.id }, arg.to, E.s2d(arg.date), {}); return { r: !!r, ask: !!$('shareAsk'), bed: eng.planting(arg.id).bedId, toast: txt('toast'), undo: S.undo.length, key: A.contentKey()};", stuck)
+        check("dropped there on the map it is refused in words: no question, nothing moved, nothing to undo", not dropped["r"] and not dropped["ask"] and dropped["bed"] == stuck["from"] and dropped["undo"] == 0 and dropped["key"] == key0 and ("eld by" in dropped["toast"] or "esting" in dropped["toast"]), dropped)
         check("the words are the ones a held bed has always had, with no offer to split or replace", "split" not in stuck["text"] and "replace" not in stuck["text"] and ("Held by" in stuck["text"] or "Resting" in stuck["text"]), stuck)
         # the same bed, the same day, a crop from the library: asked
         asked = js("A.place({ cropId: arg.crop, varietyId: arg.variety || undefined }, arg.to, E.s2d(arg.date), {}); const el = $('shareAsk'); return { ask: !!el, ways: el ? [...el.querySelectorAll('.fix-btn')].map(b => b.dataset.way) : [], undo: S.undo.length, key: A.contentKey() };", stuck); wait(300)
@@ -92,35 +92,6 @@ with sync_playwright() as pw:
         shot("asked-on-the-map")
         page.keyboard.press("Escape"); wait(250)
         check("Escape leaves it without planting", js("return { ask: !!$('shareAsk'), key: A.contentKey(), undo: S.undo.length }") == {"ask": False, "key": key0, "undo": 0})
-
-    # ══ a bed that is being mixed: the library splits it again, a planting from elsewhere does not ══
-    # a bed is split through the planner's own function, what could trade into it is counted, and it is undone: the first bed with both kinds of mover is the one tried
-    # the one that can trade is one the bed is held against on its own date: where the bed has room beside what stands in it, a planting moved in takes the room, and no trade is offered
-    mix = js("""let tries = 0; const freeNow = p => { const e = S.engine, r = e.calc(p); return !!r && e.isSoilBed(r.b) && !r.partial && !p.bedLayout && !(p.ft > 0) && !R.fixed(e, { p }); };
-      for (const b of soil) { if (!(eng.capOf(b) >= 30)) continue; for (const p of eng.plantingsIn(b.id)) { if (!free(p) || !p.varietyId) continue; const others = eng.varietiesOf(p.cropId).map(v => v.id).filter(id => id !== p.varietyId); if (others.length < 2) continue;
-          const t = { bedId: b.id, date: E.s2d(p.date) }, pay = { cropId: p.cropId, varietyId: others[0] }, sh = R.share(eng, pay, t); if (!sh || !sh.length) continue; if (++tries > 14) return null;
-          A.setDate(E.s2d(p.date)); if (!A.applyShare(pay, sh, 'length')) continue; const e2 = S.engine; let trader = null, mover = null;
-          for (const q of S.plan.plantings) { if (q.bedId === b.id || !freeNow(q)) continue; const tt = { bedId: b.id, date: E.s2d(q.date) }; const can = R.swap(e2, { plantingId: q.id }, tt), pr = can && !trader || !can && !mover ? R.propose(e2, { plantingId: q.id }, tt) : null; if (!pr) continue; if (can) { if (pr.state === 'blocked' && pr.why === 'held') trader = q; } else if (pr.why === 'held') mover = q; if (trader && mover) break; }
-          A.endMixing(); A.undo();
-          if (trader && mover) return { bedId: b.id, id: p.id, date: p.date, crop: p.cropId, others, mover: mover.id, moverDate: mover.date, moverBed: mover.bedId, trader: trader.id, traderDate: trader.date, tries }; break; } } return null;""")
-    wait(300)
-    check("probing for it left the plan as it was", js("return { key: A.contentKey(), mixing: !!A.mixing() }") == {"key": key0, "mixing": False})
-    page.evaluate("LRFApp.state.undo.length = 0; LRFApp.state.redo && (LRFApp.state.redo.length = 0)")
-    check("the plan has a bed to mix, a planting elsewhere that cannot trade into it and one that can, to try", bool(mix), mix)
-    if mix:
-        js("A.setDate(E.s2d(arg.date)); A.place({ cropId: arg.crop, varietyId: arg.others[0] }, arg.bedId, E.s2d(arg.date), {});", mix); wait(300)
-        opened = page.locator("#shareAsk [data-way=length]").count() > 0
-        if opened: page.locator("#shareAsk [data-way=length]").click(); wait(500)
-        m1 = js("return { mixing: A.mixing(), n: eng.plantingsIn(arg.bedId).length, undo: S.undo.length }", mix)
-        check("a variety from the library splits the bed and the bed is being mixed", opened and bool(m1["mixing"]) and m1["mixing"]["bedId"] == mix["bedId"] and m1["undo"] == 1, m1)
-        again = js("const a = A.preview({ cropId: arg.crop, varietyId: arg.others[1] }, { bedId: arg.bedId, date: E.s2d(arg.date) }); return { state: a.state, text: a.text };", mix)
-        check("the next variety from the library splits it again without asking", again["state"] == "split" and "Splits again" in again["text"], again)
-        moved = js("const a = A.preview({ plantingId: arg.mover }, { bedId: arg.bedId, date: E.s2d(arg.moverDate) }); const n = eng.plantingsIn(arg.bedId).length; A.place({ plantingId: arg.mover }, arg.bedId, E.s2d(arg.moverDate), {}); return { state: a.state, text: a.text, ask: !!$('shareAsk'), n0: n, n: S.engine.plantingsIn(arg.bedId).length, bed: S.engine.planting(arg.mover).bedId, undo: S.undo.length };", mix)
-        check("a planting dragged in from another bed does not split the bed being mixed: it is refused, and stays where it was", moved["state"] != "split" and "Splits" not in moved["text"] and not moved["ask"] and moved["n"] == moved["n0"] and moved["bed"] == mix["moverBed"] and moved["undo"] == 1, moved)
-        trade = js("const t = { bedId: arg.bedId, date: E.s2d(arg.traderDate) }, a = A.preview({ plantingId: arg.trader }, t); return { state: a.state, text: a.text, rails: !!R.swap(eng, { plantingId: arg.trader }, t) };", mix)
-        check("and one that can trade places with what stands in the bed being mixed is offered the trade, as on any other bed", trade["rails"] and trade["state"] == "swap" and "Trade places" in trade["text"], trade)
-        page.evaluate("LRFApp.endMixing(); LRFApp.undo()"); wait(300)
-        check("one Undo, and the plan is the one he started from", js("return A.contentKey()") == key0)
 
     # ══ the timeline: nobody is asked ══
     js("A.select(null); A.setView('timeline')"); wait(700)
@@ -166,8 +137,8 @@ with sync_playwright() as pw:
         check("and nothing moved: the planting keeps its date and its bed, there is nothing to undo, and the plan is the one he started from", after["date"] == done["pair"]["lateDate"] and after["bed"] == done["pair"]["bedId"] and after["undo"] == 0 and after["key"] == key0, after)
         check("the toast says why, in the words a held bed has always had", "eld by" in after["toast"] or "esting" in after["toast"], after)
     js("A.select(null); A.setView('map')"); wait(400)
-    end = js("return { key: A.contentKey(), undo: S.undo.length, ask: !!$('shareAsk'), mixing: !!A.mixing() }")
-    check("after all of it the plan is the one he started from, with no question open and no bed being mixed", end["key"] == key0 and not end["ask"] and not end["mixing"], end)
+    end = js("return { key: A.contentKey(), undo: S.undo.length, ask: !!$('shareAsk')}")
+    check("after all of it the plan is the one he started from, with no question open", end["key"] == key0 and not end["ask"], end)
     check("the page raised no error", not errors, errors[:4])
     browser.close()
 finish()

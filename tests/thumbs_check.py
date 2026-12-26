@@ -291,7 +291,7 @@ with sync_playwright() as pw:
         page.wait_for_timeout(200)
 
         page.evaluate("""(id) => {
-          LRFApp.setView('map');
+          LRFApp.setView('timeline');
           const p = (LRFApp.state.plan.plantings || []).find(x => x.varietyId === id && !x.liveTray);
           if (p) LRFApp.select({ type: 'planting', id: p.id });
         }""", ids['kard'])

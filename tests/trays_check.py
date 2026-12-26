@@ -293,7 +293,7 @@ with sync_playwright() as pw:
         go(page, view)
         wait_until(f"S.view === '{view}'", timeout=5000)
         settle()
-    check("the other views still open", js("S.view") == "map" and js("document.querySelectorAll('#mapBeds .bed').length") > 50)
+    check("the other views still open", js("S.view") == "map" and js("!!document.querySelector('#mapPage').offsetParent"))
     if js("A.storage()") != "memory":
         wait_until("(document.getElementById('saveState') || { dataset: {} }).dataset.state === 'saved'", timeout=5000)
 

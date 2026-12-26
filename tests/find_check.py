@@ -303,11 +303,11 @@ def run_page(page):
     page.evaluate("LRFCard.turn(true)")   # the floating card in place of the side panel, as the grower has it
     page.keyboard.press("Enter")
     page.wait_for_timeout(700)
-    there = page.evaluate("""id => ({ open: __fd.open(), view: LRFApp.state.view, sel: LRFApp.state.sel, ground: __fd.inGround(id), card: (c => c ? c.dataset.kind : null)(document.querySelector('[data-hook="card"]')),
-      focus: !!document.activeElement && document.activeElement === document.querySelector('[data-hook="card"]'),
-      shown: (() => { const b = document.querySelector('#map [data-bed="' + LRFApp.state.engine.planting(id).bedId + '"]'); return !!b && __fd.seen(b); })(), n: LRFApp.state.plan.plantings.length })""", second)
+    there = page.evaluate("""id => ({ open: __fd.open(), view: LRFApp.state.view, sel: LRFApp.state.sel, ground: __fd.inGround(id), card: (LRFMapPage.acts().face() || {}).bed === LRFApp.state.engine.planting(id).bedId,
+      focus: !!document.activeElement && !!document.activeElement.closest('.np-drawer'),
+      shown: (() => { const b = document.querySelector('.np-beds [data-bed="' + LRFApp.state.engine.planting(id).bedId + '"]'); return !!b && __fd.seen(b); })(), n: LRFApp.state.plan.plantings.length })""", second)
     check("Enter on a planting: the Map, on a day the Map shows it in its bed, that planting picked and its card open with the keyboard on it, the bed in sight",
-          not there["open"] and there["view"] == "map" and (there["sel"] or {}).get("type") == "planting" and (there["sel"] or {}).get("id") == second and there["ground"] and there["card"] == "planting" and there["focus"] and there["shown"], there)
+          not there["open"] and there["view"] == "map" and (there["sel"] or {}).get("type") == "planting" and (there["sel"] or {}).get("id") == second and there["ground"] and there["card"] and there["focus"] and there["shown"], there)
     page.screenshot(path=str(shots / "find-map-after-enter.png"))
     # a Backspace and a Delete straight after, as if still correcting what was typed: nothing is removed
     page.keyboard.press("Backspace"); page.keyboard.press("Delete"); page.wait_for_timeout(300)
@@ -347,7 +347,7 @@ def run_page(page):
     check("Esc closes Find and gives the focus back to where it was, and the pick stays", not back["open"] and back["focus"] == "crops" and (back["sel"] or {}).get("id") == second, back)
 
     # one Esc closes Find and nothing under it: a card's calendar open under Find stays open
-    page.evaluate("LRFApp.setView('map')"); page.wait_for_timeout(300)
+    page.evaluate("LRFApp.setView('timeline')"); page.wait_for_timeout(300)
     cal = page.evaluate("(b => { if (!b) return false; b.click(); return true; })(document.querySelector('[data-cell=\"plant\"]'))")
     page.wait_for_timeout(300)
     cal_open = page.evaluate("!!document.querySelector('[data-hook=\"card-cal\"]')")
@@ -378,6 +378,7 @@ def run_page(page):
     page.wait_for_timeout(150)
     slash = page.evaluate("__fd.open()")
     page.keyboard.press("Escape")
+    page.evaluate("LRFApp.setView('timeline')"); page.wait_for_timeout(300)
     page.focus("#libSearch")
     page.keyboard.press("/")
     page.wait_for_timeout(150)
@@ -420,12 +421,9 @@ def run_page(page):
     for kind in ("bed", "garden", "variety"):
         t = pick[kind]
         if kind == "garden":
-            # the Map first framed on another garden, so that this one is out of sight until Find frames it
-            went["garden-before"] = page.evaluate("""async id => { const P = LRFApp.state.plan, gs = P.gardens.filter(g => g.id !== id && P.beds.some(b => b.gardenId === g.id));
-              const all = () => { const m = document.getElementById('map').getBoundingClientRect(); return P.beds.filter(b => b.gardenId === id).map(b => document.querySelector('#map [data-bed="' + b.id + '"]')).filter(Boolean)
-                .every(el => { const r = el.getBoundingClientRect(); return r.left >= m.left - 1 && r.right <= m.right + 1 && r.top >= m.top - 1 && r.bottom <= m.bottom + 1; }); };
-              LRFApp.setView('map'); await new Promise(r => setTimeout(r, 200));
-              for (const g of gs) { LRFMap.fitGarden(g.id); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); if (!all()) return false; } return true; }""", t["id"])
+            # the Map with another garden open, so that this one is out of sight until Find opens it
+            went["garden-before"] = page.evaluate("""async id => { LRFApp.setView('map'); LRFApp.select(null); const A = LRFMapPage.acts(); LRFMapPage.garden(LRFMapPage.lay().gardens.find(g => !g.ids.includes(id)).ids[0]);
+              await new Promise(r => setTimeout(r, 1500)); return !!A.garden.now && A.garden.now.garden.ids.includes(id); }""", t["id"])
         rows = find(page, t["q"])
         first = rows[0] if rows else None
         ok_first = bool(first) and first["kind"] == kind and first["id"] == t["id"]
@@ -435,13 +433,11 @@ def run_page(page):
           card: (c => !!c && __fd.seen(c.querySelector('h2, h3') || c))(document.querySelector('[data-hook="seed-card"][data-variety="' + t.id + '"]')),
           filter: __fd.chip(), search: (document.getElementById('sdSearch') || {}).value })""", t)}
         if kind == "garden":
-            page.wait_for_timeout(500)
-            went[kind]["framed"] = page.evaluate("""id => { const m = document.getElementById('map').getBoundingClientRect();
-              const mine = LRFApp.state.plan.beds.filter(b => b.gardenId === id).map(b => document.querySelector('#map [data-bed="' + b.id + '"]')).filter(Boolean);
-              return mine.length > 0 && mine.every(el => { const r = el.getBoundingClientRect(); return r.left >= m.left - 1 && r.right <= m.right + 1 && r.top >= m.top - 1 && r.bottom <= m.bottom + 1; }); }""", t["id"])
+            page.wait_for_timeout(1200)
+            went[kind]["framed"] = page.evaluate("id => { const o = LRFMapPage.acts().garden.now; return !!o && o.garden.ids.includes(id); }", t["id"])
     check("a bed's name with “bed” finds it first; Enter: the Map with that bed picked",
           went["bed"]["first"] and went["bed"]["view"] == "map" and (went["bed"]["sel"] or {}).get("type") == "bed" and went["bed"]["sel"]["id"] == pick["bed"]["id"], went["bed"])
-    check("a garden's name finds it first; Enter: the Map framed on that garden, from another garden it was out of sight in",
+    check("a garden's name finds it first; Enter: the Map with that garden open, from another garden",
           went["garden"]["first"] and went["garden"]["view"] == "map" and went["garden"].get("framed") and went.get("garden-before") is False, [went["garden"], went.get("garden-before")])
     check("a variety's name finds it first; Enter: Seeds at that variety, its row in sight and in hand, its card open; the search and the filter that hid it cleared",
           hid and went["variety"]["first"] and went["variety"]["view"] == "seeds" and went["variety"]["variety"] and went["variety"].get("card") and went["variety"]["search"] == "" and went["variety"]["filter"].startswith("All"), [hid, went["variety"]])
@@ -468,7 +464,7 @@ def run_page(page):
     page.fill("#sdSearch", ""); page.wait_for_timeout(100)
     # a bench, and a planting on one: the Nursery's live trays, where a bench is seen (the Map does not draw one)
     bench = page.evaluate("""(() => { const e = LRFApp.state.engine, P = LRFApp.state.plan, b = P.beds.find(x => e.spaceKind(x) === 'bench'); if (!b) return null;
-      const p = P.plantings.find(q => q.bedId === b.id && __fd.shown()[q.id]); return { bed: b.id, q: LRFApp.bedLabel(b), drawn: !!document.querySelector('#map [data-bed="' + b.id + '"]'), planting: p && p.id, pq: p && LRFApp.cropLabel(p) + ' ' + LRFApp.bedLabel(b) }; })()""")
+      const p = P.plantings.find(q => q.bedId === b.id && __fd.shown()[q.id]); return { bed: b.id, q: LRFApp.bedLabel(b), drawn: !!LRFMapPage.lay().bed(b.id), planting: p && p.id, pq: p && LRFApp.cropLabel(p) + ' ' + LRFApp.bedLabel(b) }; })()""")
     b1 = b2 = None
     if bench:
         page.evaluate("LRFApp.setView('map')")
@@ -771,7 +767,8 @@ def run_header(context):
     page.wait_for_timeout(200)
     dlg_esc = page.evaluate("({ closed: !document.querySelector('dialog[open]'), focus: document.activeElement && document.activeElement.id })")
     check("Escape closes a modal dialog and returns focus to the button its opener stands behind (#431)", dlg_open and dlg_esc["closed"] and dlg_esc["focus"] == "dataBtn", [dlg_open, dlg_esc])
-    help_btn = page.locator("#mapView .map-tools .help-btn").first
+    page.evaluate("LRFApp.setView('timeline')"); page.wait_for_timeout(300)
+    help_btn = page.locator("[aria-label='How the Timeline works']").first
     help_ok = help_btn.count() > 0
     both_open = {"find": False, "hint": False}
     after_first = {"find": False, "hint": False}

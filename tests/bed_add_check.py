@@ -1,4 +1,4 @@
-"""Add one crop from the Map card's ⋯, on the whole bed or an explicitly chosen opening."""
+"""Add one crop from the ⋯ of a bed's details on the Map, on the whole bed or an explicitly chosen opening."""
 import functools
 import http.server
 import json
@@ -45,6 +45,13 @@ def run(page):
           const r = S.engine.calc(p), f = S.engine.footprint(p, r);
           return { p, len: r.physicalLength, start: f.a0, end: f.a1, crop: r.c.id };
         });""", bed)
+
+    def details():
+        """The picked bed's details on the Map: a bed with something in it shows its small card first."""
+        page.wait_for_function("LRFMapPage.acts() && LRFMapPage.acts().face()")
+        if js("return LRFMapPage.acts().face().kind;") != "details":
+            page.get_by_role("button", name="All details", exact=True).click()
+        hook("card-more").wait_for()
 
     def open_add():
         hook("card-more").click()
@@ -96,7 +103,8 @@ def run(page):
     check("the made-up farm supplies a 40 ft bed and a variety that can go in", subject)
     if not subject:
         return
-    js("A.setView('map'); A.setDate(E.s2d(arg.date)); LRFCard.turn(true); LRFMap.fitGarden(arg.garden); A.select({ type: 'bed', id: arg.bed });", subject)
+    js("A.setView('map'); A.setDate(E.s2d(arg.date)); A.select({ type: 'bed', id: arg.bed });", subject)
+    details()
     bed = subject["bed"]
     # #178: the picker lists every crop and variety at once, and a crop's name keeps all of its varieties, with no cut-off.
     open_add()
@@ -162,6 +170,7 @@ def run(page):
     check("28 ft is booked from a later day in the crop’s occupancy window",
           js("return A.addPlantings([arg], 'Book part of the test bed');", subject["holder"]))
     baseline = records(bed)
+    details()
     start(pick=True)
     check("a later booking keeps the full-bed Add disabled on the Map date", not hook("bed-add-save").is_enabled() and
           "Full bed is booked" in hook("bed-add-fit").inner_text() and records(bed) == baseline)
@@ -197,6 +206,7 @@ def run(page):
           new[0]["start"] == 28 and new[0]["end"] == 40 and new[0]["len"] == 12 and new[0]["p"]["date"] == subject["date"])
     hook("card-undo").click()
     check("Undo removes only the new 12 ft planting", records(bed) == baseline)
+    details()
     start(pick=True)
     hook("bed-add-part").click()
     hook("bed-add-save").click()
@@ -222,7 +232,8 @@ def run(page):
     if winter:
         js("""const b = S.engine.bedOf(arg.bed);
           A.updateBeds([arg.bed], { restPeriods: [{ from: arg.date, to: arg.to }] }, 'Rest the test bed');
-          A.setView('map'); A.setDate(E.s2d(arg.date)); LRFCard.turn(true); A.select({ type: 'bed', id: b.id });""", {"bed": bed, **winter})
+          A.setView('map'); A.setDate(E.s2d(arg.date)); A.select(null); A.select({ type: 'bed', id: b.id });""", {"bed": bed, **winter})
+        details()
         open_add()
         hook("bed-add-query").fill(winter["name"])
         hook("bed-add-choice").and_(page.locator(f'[data-crop="{winter["crop"]}"][data-variety=""]')).click()
@@ -244,7 +255,8 @@ def run(page):
     check("the made-up farm supplies a late date with ground but no forecast harvest", late)
     if late:
         js("""A.updateBeds([arg.bed], { restPeriods: [{ from: arg.date, to: arg.to }] }, 'Rest the test bed');
-          A.setDate(E.s2d(arg.date)); A.select({ type: 'bed', id: arg.bed });""", {"bed": bed, **late})
+          A.setDate(E.s2d(arg.date)); A.select(null); A.select({ type: 'bed', id: arg.bed });""", {"bed": bed, **late})
+        details()
         open_add()
         hook("bed-add-query").fill(late["name"])
         hook("bed-add-choice").and_(page.locator(f'[data-crop="{late["crop"]}"][data-variety=""]')).click()

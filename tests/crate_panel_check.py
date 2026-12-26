@@ -47,7 +47,7 @@ def run(page, width):
     if BACKUP and js('LRFApp.isSample()'):
         page.set_input_files('#importFile', BACKUP)
         page.wait_for_function("!LRFApp.isSample() && LRFThumbs.count() > 100", timeout=240000)
-    js("LRFApp.setView('map'); LRFApp.setDate(new Date(LRFApp.planYear(), 6, 15)); LRFMap.fit()"); page.wait_for_timeout(400)
+    js("LRFApp.setView('map'); LRFApp.setDate(new Date(LRFApp.planYear(), 6, 15))"); page.wait_for_timeout(400)
     tag = '%d wide: ' % width
     gid = js(GROUP)
     check(tag + 'the made-up farm has a group of containers with plantings', bool(gid), gid)
@@ -58,15 +58,6 @@ def run(page, width):
     pressed = lambda: js("(() => { const e = document.querySelector('[data-hook=\"rows-run\"] [aria-pressed=\"true\"]'); return e ? e.dataset.rows : null; })()")
     pick = lambda: (js("LRFMapEdit.pick(['%s'])" % gid), page.wait_for_timeout(250))
     turned = lambda a, b: round((b - a) % 360, 2)
-
-    # on the map, before the layout is edited: one name a crop in each group of containers
-    js("LRFMap.fitSpaces(['%s'], false, 0.9)" % gid); page.wait_for_timeout(700)
-    twice = js("""(() => { const e = LRFApp.state.engine; let worst = 0, seen_any = 0;
-      for (const b of LRFApp.state.plan.beds.filter(b => e.isCt(b))) { const g = document.querySelector('#mapBeds [data-bed="' + b.id + '"]'); if (!g) continue;
-        const seen = {}; for (const t of g.querySelectorAll('text.bed-label')) { if (t.style.display === 'none') continue; const k = (t.firstChild && t.firstChild.textContent) || t.textContent; if (!k) continue; seen_any++; seen[k] = (seen[k] || 0) + 1; worst = Math.max(worst, seen[k]); } }
-      seen_any += document.querySelectorAll('[data-hook="call-outs"]:not([hidden]) [data-hook="call-out"]').length;   // with call-outs chosen, pots name their crops there (#373)
-      return { worst, seen_any }; })()""")
-    check(tag + 'on the map, a crop in a group of containers is named once (and names are drawn)', twice['seen_any'] > 0 and twice['worst'] <= 1, twice)
 
     js("LRFMapEdit.open({})"); page.wait_for_timeout(250); pick()
     check(tag + 'picked in Edit layout, the group has a panel of its own: Rows run, ⟲ ⟳ beside Turned, How many',

@@ -1,11 +1,9 @@
 """L3, part 1: the messages and small fixes (#91), in a real browser.
 A planting dragged to a new day on the Timeline says how far, from what day to what day; a move on the Map says where, as before. A drop
-turned down because the ground is held names the day it was judged on: the map's date for a crop from the library, its own date for a
-planting. While a crop is carried the library's foot has Done, which puts it down. An end of a planting dragged along its bed says what
-it did, from the feet it held to the feet it holds, and the tip under the pointer never prints "null". A planting with days of its own
-says so in plain words. A click on a bare Timeline row says the date moved, with the way back. His own days typed for a crop name the
-varieties that keep theirs, and offer to set them too and to see the plantings. A planting's panel puts the schedule and what it is
-expected to give before its boxes. The map's key wraps to a second line before anything waits behind "+n", and the map holds still.
+turned down because the ground is held names the day it was judged on: its own date for a planting. While a crop is carried the
+library's foot has Done, which puts it down; so does leaving the Timeline. A planting with days of its own says so in plain words. A
+click on a bare Timeline row says the date moved, with the way back. His own days typed for a crop name the varieties that keep theirs,
+and offer to set them too and to see the plantings. A planting's panel puts the schedule and what it is expected to give before its boxes.
 The unheated benches and a celled tray with no cells set are named in plain words. With nothing counted, what can wait is reached from
 one quiet link on Crop data.
 Every subject is found on the plan the page was given, by its hooks: nothing here names a crop, a bed, a garden or a date of any plan.
@@ -23,10 +21,6 @@ server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Qui
 threading.Thread(target=server.serve_forever, daemon=True).start()
 url = f"http://127.0.0.1:{server.server_address[1]}/index.html"
 results, failed, errors = [], [], []
-
-# The map has stopped: its frame unchanged for 1.5 s. A headless browser can give the wheel's chase a frame only every half second or
-# so, and the chase moves at most 50 ms of its way in a frame, so a zoom a person sees end at once can still be easing seconds later.
-STEADY = "let last = '', same = 0; for (let i = 0; i < 200 && same < 15; i++) { await sleep(100); const t = document.getElementById('mapWorld').getAttribute('transform'); same = t === last ? same + 1 : 0; last = t; } return last;"
 
 def check(name, ok, detail=None):
     results.append({"name": name, "ok": bool(ok), **({"detail": detail} if detail is not None and not ok else {})})
@@ -47,8 +41,7 @@ PRE = ("const A = LRFApp, S = A.state, E = LRFEngine, UI = LRFUI, eng = () => S.
        "const offers = () => [...hooks('toast-action'), ...hooks('cd-undo'), ...hooks('cd-offer')].map(b => b.textContent);"
        "const press = label => { const b = [...hooks('toast-action'), ...hooks('cd-undo'), ...hooks('cd-offer')].find(x => x.textContent === label); if (b) b.click(); return !!b; };"
        "const apply = async () => { await sleep(150); const d = document.querySelector('dialog[open]'); if (d && d.querySelector('.btn.primary')) { d.querySelector('.btn.primary').click(); await sleep(250); } };"
-       "const fieldOf = id => { const p = eng().planting(id), r = p && eng().calc(p); return r ? +r.field : null; };"
-       "const lenOf = id => { const p = eng().planting(id), r = p && eng().calc(p), f = r && eng().footprint(p, r); return f ? Math.round((Math.min(f.a1, r.cap) - f.a0) * 10) / 10 : null; };")
+       "const fieldOf = id => { const p = eng().planting(id), r = p && eng().calc(p); return r ? +r.field : null; };")
 def run_js(page, body, arg=None):
     return page.evaluate("async (arg) => { %s %s }" % (PRE, body), arg)
 
@@ -123,79 +116,23 @@ def run(pw):
         if (out.moved) break; }
       out.undo = S.undo.length; return out;""")
     c, m = held.get("crop") or {}, held.get("moved") or {}
-    check("a crop from the library turned down on the map because the space is held says so, and names the map's date it was judged on", bool(c) and c["said"].startswith(c["where"] + ": held") and c["said"].endswith("judged on " + c["day"] + ", the map’s date"), held)
+    check("a crop from the library turned down on the map because the space is held says so, and names the day it was judged on", bool(c) and c["said"].startswith(c["where"] + ": held") and c["said"].endswith("judged on " + c["day"]), held)
     check("a planting dragged onto held ground on the map is turned down, stays where it was, and the answer names its own date", bool(m) and m["stays"] and m["said"].startswith(m["where"] + ": ") and m["said"].endswith("judged on its own date, " + m["day"]), held)
     check("a drop turned down changes nothing", held.get("undo") == 0, held)
 
     # ══ 4. Done at the foot of the library ══
-    lib = js("""A.setView('map'); await sleep(300); const c = eng().crops().find(x => !x.micro);
+    lib = js("""A.setView('timeline'); await sleep(400); const c = eng().crops().find(x => !x.micro);
       const before = { done: drawn(hook('lib-done')), hint: hook('lib-hint').textContent };
       A.arm({ cropId: c.id }); await sleep(250);
       const armed = { done: drawn(hook('lib-done')), text: hook('lib-done') && hook('lib-done').textContent, hint: hook('lib-hint').textContent };
-      A.setView('timeline'); await sleep(400); const onTl = { done: drawn(hook('lib-done')), hint: hook('lib-hint').textContent };
-      A.setView('map'); await sleep(300);
       hook('lib-done').click(); await sleep(250);
-      return { before, armed, onTl, after: { armed: S.armed, done: drawn(hook('lib-done')), hint: hook('lib-hint').textContent } };""")
-    check("with no crop carried the library's foot says “Drag a crop onto a bed. Or click it, then a bed.”, with no Done", lib["before"]["done"] is False and lib["before"]["hint"] == "Drag a crop onto a bed. Or click it, then a bed.", lib)
-    check("while a crop is carried, Done stands at the foot of the library, on the Map and on the Timeline", lib["armed"]["done"] is True and lib["armed"]["text"] == "Done" and lib["onTl"]["done"] is True and "Esc" not in lib["armed"]["hint"], lib)
+      const after = { armed: S.armed, done: drawn(hook('lib-done')), hint: hook('lib-hint').textContent };
+      A.arm({ cropId: c.id }); await sleep(150); A.setView('map'); await sleep(400);
+      return { before, armed, after, away: S.armed };""")
+    check("with no crop carried the library's foot has no Done", lib["before"]["done"] is False and bool(lib["before"]["hint"]), lib)
+    check("while a crop is carried on the Timeline, Done stands at the foot of the library", lib["armed"]["done"] is True and lib["armed"]["text"] == "Done" and "Esc" not in lib["armed"]["hint"], lib)
     check("Done puts the crop down, and goes", lib["after"]["armed"] is None and lib["after"]["done"] is False and lib["after"]["hint"] == lib["before"]["hint"], lib)
-
-    # ══ 5. a resize says what it did, once: in the planting's panel, or on its card with the card on; the tip prints no "null" ══
-    fmt = lambda n: ("%d" % n) if abs(n - round(n)) < 1e-9 else ("%.1f" % n)
-    def resize(where):
-        rs = js("""A.setView('map'); await sleep(300); A.select(null); A.setDate(new Date(A.planYear(), 5, 15)); await sleep(400); hush();
-          const m = document.getElementById('map').getBoundingClientRect();
-          for (const p of S.plan.plantings) { const r = eng().calc(p); if (!r || !eng().isSoilBed(r.b) || r.layout || p.done) continue; const f = eng().footprint(p, r);
-            if (!f || f.x0 > 0.001 || f.x1 < 0.999 || Math.min(f.a1, r.cap) - f.a0 < 8 || !(+r.field <= +S.date && +S.date <= +eng().occupancyThrough(p, r))) continue;
-            const el = document.querySelector('#mapBeds [data-planting="' + CSS.escape(p.id) + '"]'); if (!el) continue; const b = el.getBoundingClientRect();
-            if (b.left < m.left + 80 || b.right > m.right - 80 || b.top < m.top + 80 || b.bottom > m.bottom - 120) continue;
-            return { id: p.id, x: Math.round(b.left + b.width / 2), y: Math.round(b.top + b.height / 2), len: lenOf(p.id), cap: r.cap }; }
-          return null;""")
-        check("the plan has a planting standing in part of a bed on the map, for the check to drag its end (%s)" % where, bool(rs), rs)
-        if not rs: return
-        page.mouse.move(rs["x"], rs["y"])
-        # close enough to drag an end, not so close that both ends run off the map: a pick moves no planting that fills the map (Dec 3)
-        # notch by notch, each let to finish (a slow runner can still be easing seconds later), until the planting is drawn large. A small
-        # notch (a quarter of the wheel's full one), so that where the start view frames the farm (its plates' gap moved it, #514) decides
-        # little: a whole notch is a doubling, and lands the planting as far as 40 px under the tools above the map, or too short for its grips
-        FILL = "const m = document.getElementById('map').getBoundingClientRect(), b = document.querySelector('#mapBeds [data-planting=\"' + CSS.escape(arg) + '\"]').getBoundingClientRect(); return { long: Math.max(b.width, b.height), inside: b.top > m.top + 40 && b.bottom < m.bottom - 80 && b.left > m.left && b.right < m.right };"
-        for _ in range(14):
-            if js(FILL, rs["id"])["long"] >= 160: break
-            page.mouse.wheel(0, -75); wait(70); js(STEADY)
-        if not js(FILL, rs["id"])["inside"]:   # one notch too far: both ends off the map
-            page.mouse.wheel(0, 75); wait(70); js(STEADY)
-        # a press ends the wheel's glide and holds the view to its bounds (map.js, settle): made here with the middle button, which picks
-        # nothing, so that the view the grip is found in is the one the drag starts from
-        page.mouse.down(button="middle"); page.mouse.up(button="middle"); wait(300)
-        js(STEADY)
-        grip = js("""A.select({ type: 'planting', id: arg.id }); await sleep(600); const mr = document.getElementById('map').getBoundingClientRect(), inView = x => { const r = x.getBoundingClientRect(); return r.top > mr.top + 40 && r.bottom < mr.bottom - 80 && r.left > mr.left && r.right < mr.right; };
-          const g = hooks('planting-end').filter(inView).find(x => x.getAttribute('data-handle') === 'end') || hooks('planting-end').filter(inView)[0];
-          const fill = document.querySelector('#mapBeds [data-planting="' + CSS.escape(arg.id) + '"]');
-          if (!g || !fill) return null; const b = g.getBoundingClientRect(); return { x: Math.round(b.left + b.width / 2), y: Math.round(b.top + b.height / 2), h: fill.getBoundingClientRect().height, edge: g.getAttribute('data-handle'), card: drawn(hook('card')) };""", rs)
-        check("a planting picked on the map, drawn large enough, has its ends to drag (%s)" % where, bool(grip) and grip["card"] == (where == "card"), grip)
-        if not grip: return
-        js("hush(); return 1;")
-        dy = max(12, round(grip["h"] * 0.3)) * (1 if grip["edge"] == "end" else -1)
-        # the pointer brought over the map lets the view settle where the wheel left it (it is held to the farm photo, whose bounds the look's
-        # frame moved by a plate's gap): the grip is found again where it then stands, and pressed there
-        page.mouse.move(grip["x"], grip["y"])
-        js("const at = () => JSON.stringify(LRFMap.view()); for (let i = 0, was = ''; i < 30; i++) { const now = at(); if (now === was) break; was = now; await sleep(150); } return 1;")
-        again = js("""const g = hooks('planting-end').find(x => x.getAttribute('data-handle') === arg); if (!g) return null; const b = g.getBoundingClientRect(); return { x: Math.round(b.left + b.width / 2), y: Math.round(b.top + b.height / 2) };""", grip["edge"])
-        if again: grip.update(again)
-        page.mouse.move(grip["x"], grip["y"]); page.mouse.down(); page.mouse.move(grip["x"], grip["y"] + dy / 2, steps=3); page.mouse.move(grip["x"], grip["y"] + dy, steps=5)
-        tip = js("const t = hook('map-tip'); return t ? { shown: drawn(t), text: t.textContent } : null;")
-        page.mouse.up(); wait(500)
-        after = js("""const line = arg.where === 'card' ? hook('card-said') : hook('panel-saved');
-          return { len: lenOf(arg.id), toast: said(), line: line ? line.textContent : null, undo: !!line && !!line.querySelector(arg.where === 'card' ? '[data-hook="card-undo"]' : '[data-hook="panel-saved-undo"]') };""", {**rs, "where": where})
-        if where == "panel":
-            check("while an end is dragged, the tip says the length and the plants, and never “null”", bool(tip) and tip["shown"] and "ft" in tip["text"] and "null" not in tip["text"], tip)
-        want = after["len"] is not None and "Resize " in (after["line"] or "") and ("%s → %s ft" % (fmt(rs["len"]), fmt(after["len"]))) in (after["line"] or "")
-        check("an end dragged on the map changes the planting's length, and the planting's %s says what it did, from the feet it held to the feet it holds, with Undo" % ("card" if where == "card" else "panel"), after["len"] != rs["len"] and want and after["undo"], {"after": after, "was": rs["len"]})
-        check("and that is the one answer: nothing else says it (%s)" % where, after["toast"] == "", after)
-        back = js("""const b = arg.where === 'card' ? document.querySelector('[data-hook="card-said"] [data-hook="card-undo"]') : hook('panel-saved-undo'); if (b) b.click(); await sleep(400); return lenOf(arg.id);""", {**rs, "where": where})
-        check("its Undo gives the planting its length back (%s)" % where, back == rs["len"], {"back": back, "was": rs["len"]})
-        js("A.select(null); LRFMap.fit(); return 1;"); wait(300)
-    resize("panel")
+    check("and so does leaving the Timeline: the Map has a crop list of its own", lib["away"] is None, lib)
 
     # ══ 6. a planting with days of its own says so plainly ══
     own = js("""for (const p of S.plan.plantings) { if (!eng().pinned(p)) continue; const r = eng().calc(p); if (!r || eng().isPool(r.b) || (r.c.catalogTiming || {}).activeMode === 'catalog') continue;
@@ -324,35 +261,9 @@ def run(pw):
     check("the link opens the same list under it, every row of it, and closes it again", n.get("open") is True and n.get("listed") == n.get("rows") and n.get("under") is not None and 0 <= n["under"] <= 16 and n.get("shut") is True, loose)
     check("once something needs him again, the button is back in the header and the link goes", loose["back"]["badge"] is True and loose["back"]["link"] is False, loose)
 
-    # ══ 13. the map's key wraps before it hides, and the map holds still ══
-    KEY = """A.select(null); A.setView('map'); await sleep(500);
-      const chips = hooks('legend-chip'), shown = chips.filter(x => !x.hidden), more = hook('legend-more'), tops = [...new Set(shown.map(x => x.offsetTop))].sort((a, b) => a - b);
-      const svg = document.getElementById('map').getBoundingClientRect(), view = document.getElementById('mapView').getBoundingClientRect();
-      return { n: chips.length, shown: shown.length, lines: tops.length, first: shown.filter(x => x.offsetTop === tops[0]).length, more: more.textContent, hidden: chips.length - shown.length,
-        still: Math.abs(svg.height - view.height) < 1.5 && Math.abs(svg.top - view.top) < 1.5, card: drawn(hook('card')) };"""
-    keys = {}
-    for w in (3440, 1480, 800):
-        page.set_viewport_size({"width": w, "height": 960}); wait(600); keys[w] = js(KEY)
-    # the map moved by hand, then the key turned from two lines to fewer by another date: the map stays where it was put (#85's rule)
-    page.set_viewport_size({"width": 1480, "height": 960}); wait(500)
-    js("A.setDate(new Date(A.planYear(), 5, 15)); await sleep(400); return 1;")
-    box = js("const r = document.getElementById('map').getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };")
-    page.mouse.move(box["x"], box["y"])
-    for _ in range(2): page.mouse.wheel(0, -200); wait(80)
-    wait(400)
-    js(STEADY)   # read the frame once the wheel's glide has stopped, not while it still eases (slow runners)
-    LINES = "const t = [...new Set(hooks('legend-chip').filter(x => !x.hidden).map(x => x.offsetTop))]; return { lines: t.length, frame: document.getElementById('mapWorld').getAttribute('transform') };"
-    held1 = js(LINES)
-    lines2 = None
-    for m in (0, 1, 2, 3, 10, 11):
-        held2 = js("A.setDate(new Date(A.planYear(), arg, 10)); await sleep(500); " + LINES, m)
-        if held2["lines"] != held1["lines"]: lines2 = held2; break
-    js("A.setDate(new Date(A.planYear(), 5, 15)); LRFMap.fit(); await sleep(300); return 1;")
     page.set_viewport_size({"width": 1707, "height": 960}); wait(400)
     page.evaluate("try { localStorage.setItem('lrf.tryCard', '1'); } catch (_) {}")
     open_page()
-    resize("card")
-    keys["docked"] = js("""A.setView('map'); await sleep(400); const b = S.plan.beds.find(x => x.active !== false && eng().isSoilBed(x) && LRFCard.bedSeasonOn(x)); A.select({ type: 'bed', id: b.id }); await sleep(800); """ + KEY.replace("A.select(null); ", ""))
 
     # ══ 14. a message's Undo takes back only its own step, never a newer one (#483) ══
     stale = js("""const out = {};
@@ -437,13 +348,6 @@ def run(pw):
           bool((stale.get("restored") or {}).get("plantings")) and bool((stale.get("restored") or {}).get("lots")) and bool((stale.get("restored") or {}).get("undo")), stale.get("restored"))
 
     page.evaluate("try { localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}")
-    ok_lines = lambda k: k["lines"] <= 2 and (k["hidden"] == 0 or k["lines"] == 2) and k["more"] == ("+%d" % k["hidden"] if k["hidden"] else "Key")
-    check("at 1480 the key's groups stand on two lines rather than hide: more show than one line holds, and “+n” counts only what two lines cannot", ok_lines(keys[1480]) and keys[1480]["lines"] == 2 and keys[1480]["shown"] > keys[1480]["first"], keys)
-    check("at 1707 with a bed's card open over the map, the same: two lines before any group waits behind “+n”", keys["docked"]["card"] and ok_lines(keys["docked"]) and (keys["docked"]["hidden"] == 0 or keys["docked"]["shown"] > keys["docked"]["first"]), keys)
-    check("on a wide window every group shows on one line, and on a narrow one what two lines cannot hold waits behind “+n”", keys[3440]["lines"] == 1 and keys[3440]["hidden"] == 0 and keys[3440]["more"] == "Key" and ok_lines(keys[800]) and keys[800]["hidden"] >= 1, keys)
-    check("the key stands over the map: a second line takes nothing from the map's own size", all(k["still"] for k in keys.values()), keys)
-    check("a map moved by hand holds still while its key goes from two lines to fewer", bool(lines2) and held1["lines"] == 2 and lines2["frame"] == held1["frame"], {"two": held1, "fewer": lines2})
-
     page.screenshot(path=str(shots / "messages.png"))
     check("no error on the page", not [e for e in errors if "pageerror" in e], errors[:4])
     browser.close()

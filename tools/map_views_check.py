@@ -4,7 +4,7 @@ usage: python3 -I map_views_check.py <app-dir-or-built-site-dir> <shots-dir> [ba
 Every subject is found on the page: no name from any plan is in here. It makes four changes in Edit layout through the editor's own
 functions (the mouse is tools/map_check.py's business): an empty bed made shorter, a bed added to the end of a row, a whole garden
 copied (a new garden), an empty bed removed. Then it looks at each view:
-  - Map, the plan's own: the new ground is drawn and can be picked; Whole season draws; the bed's panel shows the new size;
+  - Map: the new ground stands on it and can be picked; the bed's panel, beside the Timeline, shows the new size;
   - Timeline: a row for each new bed, none for the removed one;
   - Tasks, Nursery, Harvest, Seeds: word for word what they showed before, because no planting was touched;
   - Crop data: "Where things grow", under Every crop, lists the new garden;
@@ -136,21 +136,23 @@ def run(page, width):
     js('LRFMapEdit.close()'); page.wait_for_timeout(300)
 
     # ── the plan's own map ──
-    drawn = js("%s.map(id => !!LRFMap.shapeOf(id) && !!LRFMap.element(id))" % json.dumps(new_beds))
-    check(tag + 'Map: every new bed is drawn on the plan’s own map', len(new_beds) >= 2 and all(drawn), {'new': len(new_beds), 'drawn': drawn})
+    page.wait_for_timeout(900)
+    drawn = js("%s.map(id => !!LRFMapPage.lay().bed(id))" % json.dumps(new_beds))
+    check(tag + 'Map: every new bed stands on it', len(new_beds) >= 2 and all(drawn), {'new': len(new_beds), 'drawn': drawn})
+    if made['added']:
+        js("LRFApp.select({ type: 'bed', id: '%s' })" % made['added']); page.wait_for_timeout(900)
+        face = js("(LRFMapPage.acts().face() || {}).bed")
+        check(tag + 'Map: a new bed can be picked: its garden opens on it', face == made['added'], face)
+    js("LRFApp.setView('timeline')"); page.wait_for_timeout(300)
     if made['added']:
         js("LRFApp.select({ type: 'bed', id: '%s' })" % made['added']); page.wait_for_timeout(250)
     picked = js("({ sel: LRFApp.state.sel, figures: ['bedWidth', 'bedLength', 'bedArea'].filter(id => document.getElementById(id)).length, fields: document.querySelectorAll('#inspectorBody input:not([type=checkbox]), #inspectorBody select').length })")
-    check(tag + 'Map: a new bed can be picked, and its panel shows its size with nothing to type in', picked['sel'] is not None and picked['sel'].get('id') == made['added'] and picked['figures'] == 3 and picked['fields'] == 0, picked)
+    check(tag + 'a new bed’s panel shows its size with nothing to type in', picked['sel'] is not None and picked['sel'].get('id') == made['added'] and picked['figures'] == 3 and picked['fields'] == 0, picked)
     if a:
         js("LRFApp.select({ type: 'bed', id: '%s' })" % a['id']); page.wait_for_timeout(250)
         shown = js("(document.querySelector('#bedLength b') || {}).textContent")
-        check(tag + 'Map: the shortened bed’s panel shows its new length', shown == ('%g' % (a['l'] - 2)), [shown, a])
+        check(tag + 'the shortened bed’s panel shows its new length', shown == ('%g' % (a['l'] - 2)), [shown, a])
     js('LRFApp.select(null)')
-    js('LRFMap.wholeSeason(true)'); page.wait_for_timeout(500)   # Through the season, one of the key's four (#139)
-    season = js("({ on: LRFMap.wholeSeason() && document.querySelectorAll('#mapBeds .bed-fill.season').length > 0, beds: document.querySelectorAll('#mapBeds > g').length })")
-    js('LRFMap.wholeSeason(false)'); page.wait_for_timeout(300)
-    check(tag + 'Map: Through the season draws with the new ground in it', season['on'] and season['beds'] >= len(beds0) - 1 + len(new_beds) - 1, season)
 
     # ── the timeline ──
     js("LRFApp.setView('timeline')"); page.wait_for_timeout(700)
@@ -179,35 +181,21 @@ def run(page, width):
 
     # ── #1236: returning to Map keeps zoom, pan and picked bed; editing on Timeline updates Map immediately ──
     map_keep = js("""async () => {
-      const b0 = V.soil()[0];
+      const b0 = V.soil()[0], w = ms => new Promise(r => setTimeout(r, ms)), at = () => ({ garden: (LRFMapPage.acts().garden.now || { garden: {} }).garden.id, bed: (LRFMapPage.acts().face() || {}).bed, sel: (LRFApp.state.sel || {}).id });
       if (!b0) return null;
-      LRFApp.setView('map');
-      LRFMap.fitGarden(b0.gardenId);
-      LRFApp.select({ type: 'bed', id: b0.id });
-      await new Promise(r => setTimeout(r, 250));
-      const v0 = LRFMap.view(), sel0 = LRFApp.state.sel;
-      LRFApp.setView('assume');
-      await new Promise(r => setTimeout(r, 200));
-      LRFApp.setView('map');
-      await new Promise(r => setTimeout(r, 250));
-      const v1 = LRFMap.view(), sel1 = LRFApp.state.sel;
-      const lit = !!document.querySelector('#mapBeds > g.sel[data-bed="' + CSS.escape(b0.id) + '"]');
-      LRFApp.select(null);
-      LRFMap.fitFarm();
-      return { id: b0.id, v0, v1, sel0, sel1, lit };
+      LRFApp.setView('map'); LRFApp.select({ type: 'bed', id: b0.id }); await w(1200);
+      const was = at();
+      LRFApp.setView('assume'); await w(300); LRFApp.setView('map'); await w(600);
+      const now = at();
+      LRFApp.select(null); LRFMapPage.acts().whole(); await w(600);
+      return { id: b0.id, was, now };
     }""")
-    check(tag + 'Map: returning from another page keeps zoom, pan and picked bed (#1236)',
-          bool(map_keep) and map_keep['lit']
-          and map_keep['sel1'] is not None and map_keep['sel1'].get('id') == map_keep['id']
-          and abs(map_keep['v1']['x'] - map_keep['v0']['x']) < 1
-          and abs(map_keep['v1']['y'] - map_keep['v0']['y']) < 1
-          and abs(map_keep['v1']['z'] - map_keep['v0']['z']) < 1e-4,
-          map_keep)
+    check(tag + 'Map: returning from another page keeps the open garden and the picked bed (#1236)',
+          bool(map_keep) and map_keep['was']['bed'] == map_keep['id'] and bool(map_keep['was']['garden']) and map_keep['now'] == map_keep['was'], map_keep)
 
     map_fresh = js("""async () => {
       const A = LRFApp, E = LRFEngine, eng = A.state.engine;
-      const origDate = new Date(A.state.date), origSeason = LRFMap.wholeSeason();
-      LRFMap.wholeSeason(false);
+      const origDate = new Date(A.state.date);
       let cand = null;
       for (const p of A.state.plan.plantings) {
         const b = eng.bedOf(p.bedId);
@@ -230,8 +218,8 @@ def run(page, width):
         }
         if (cand) break;
       }
-      if (!cand) { LRFMap.wholeSeason(origSeason); return null; }
-      const drawn = () => !!document.querySelector('#mapBeds [data-planting="' + CSS.escape(cand.id) + '"]');
+      if (!cand) return null;
+      const drawn = () => { const p = A.state.engine.planting(cand.id), say = LRFMapPage.say(), at = E.d2s(A.state.date), i = say.dateOf.findIndex(d => E.d2s(d) === at); return LRFMapPage.view().day === i && say.cropsOn(p.bedId, i).some(x => x.id === cand.id); };
       A.setDate(cand.field);
       A.setView('map');
       await new Promise(r => setTimeout(r, 250));
@@ -251,7 +239,6 @@ def run(page, width):
       await new Promise(r => setTimeout(r, 250));
       const afterUndo = drawn();
       A.setDate(origDate);
-      LRFMap.wholeSeason(origSeason);
       await new Promise(r => setTimeout(r, 200));
       return { id: cand.id, movedOk, beforeDrawn, afterMove, afterUndo };
     }""")

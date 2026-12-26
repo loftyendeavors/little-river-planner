@@ -68,7 +68,7 @@ def run(pw):
             p.wait_for_selector("dialog[open] .btn.danger, dialog[open] .btn.primary", timeout=60000)
             p.click("dialog[open] .btn.danger, dialog[open] .btn.primary")
         p.wait_for_timeout(1200)
-        p.evaluate("() => LRFApp.setView('map')")
+        p.evaluate("() => LRFApp.setView('timeline')")
         p.wait_for_timeout(400)
 
     def pick(kind, ident):
@@ -215,7 +215,7 @@ def run(pw):
     page.wait_for_timeout(500)
     at = js("const n = document.activeElement; return [n && n.dataset.hook, n && n.dataset.job, !!hook('card-cal')]")
     check("“Change the date…” on it is no dead end: it stands on the way to take the planting back", at[0] in ("card-job-back", "card-sow-back") and at[1] in ("field", None) and not at[2], at)
-    js("A.setView('map'); A.undo()")
+    js("A.setView('timeline'); A.undo()")
     page.wait_for_timeout(400)
 
     # ── a crop picked to the season's end, given a last day of its own (a Loose ends mend, Pull out put off): the last word on it stands ──
@@ -546,7 +546,7 @@ def run(pw):
     phone.wait_for_function("window.LRFApp && LRFApp.state.engine", timeout=60000)
     phone.wait_for_timeout(1200)
     full_planner(phone)
-    phone.evaluate("LRFApp.setView('map')")
+    phone.evaluate("LRFApp.setView('timeline')")
     phone.wait_for_timeout(400)
     seen = phone.evaluate("""() => {
       const A = LRFApp, e = A.state.engine, side = [], cut = [], short = {};

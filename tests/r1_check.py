@@ -82,10 +82,10 @@ with sync_playwright() as pw:
     said = lambda n: "Loose ends" + (str(n + st["lots"]) if n + st["lots"] else "")   # what the button reads with n to settle
     check("the header counts what waits under To settle: ground booked twice, and plantings longer than their bed a garden at a time", n_settle > 0 and not st["hidden"] and st["text"] == said(n_settle) and st["count"] == n_settle, st)
     check("it is quiet: the page's own ink on its own surface, not the colour of a warning, and its tooltip says what it counts", st["bg"] != st["flagBg"] and "booked twice" in st["title"], st)
-    go(page, 'sow'); wait(500)
+    go(page, 'timeline'); wait(500)
     click("#settleBadge", 300); click('#looseList [data-loose="ground"]', 600)
     went = js("const el = $('toSettle'), host = $('inspectorBody'); return { view: S.view, sel: S.sel, there: !!el, head: el ? el.querySelector('h3').textContent : '', seen: el ? el.getBoundingClientRect().top < innerHeight - 80 && el.getBoundingClientRect().top >= host.getBoundingClientRect().top - 4 : false, fixes: el ? el.querySelectorAll('.fix').length : 0, undo: S.undo.length, key: A.contentKey() };")
-    check("a click on it from another view goes to the map with the list in view, whole, and changes nothing", went["view"] == "map" and went["sel"] is None and went["there"] and went["head"] == f"To settle · {n_settle}" and went["seen"] and went["fixes"] == n_settle and went["undo"] == 0 and went["key"] == key0, went)
+    check("a click on it beside the Timeline puts the list in view, whole, and changes nothing", went["view"] == "timeline" and went["sel"] is None and went["there"] and went["head"] == f"To settle · {n_settle}" and went["seen"] and went["fixes"] == n_settle and went["undo"] == 0 and went["key"] == key0, went)
     # a box above the list comes and goes (pictures being read after a backup is loaded): the list stays where the click put it
     held = js("""const host = $('inspectorBody'), real = A.photoGaps, top = () => { const el = $('toSettle'); return el ? Math.round(el.getBoundingClientRect().top - host.getBoundingClientRect().top) : null; };
       const out = { before: top(), boxBefore: !!$('photoGaps') };

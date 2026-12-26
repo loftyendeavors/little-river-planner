@@ -129,8 +129,8 @@ with sync_playwright() as pw:
 
     # ══ each row opens where the thing is mended ══
     js("A.setView('sow')"); wait(500)
-    went = row("ground") and js("const el = $('toSettle'); return { view: S.view, sel: S.sel, there: drawn(el), head: el ? el.querySelector('h3').textContent : '', fixes: el ? el.querySelectorAll('.fix').length : 0, list: !!$('looseList'), ...saved() };")
-    check("ground booked twice opens the Map from another view with its list of fixes, one for each counted, and changes nothing", bool(went) and went["view"] == "map" and went["sel"] is None and went["there"] and went["head"] == f"To settle · {st['raw']}" and went["fixes"] == st["raw"] and not went["list"] and went["key"] == key0 and went["undo"] == 0, went)
+    went = row("ground") and js("return { view: S.view, sel: S.sel, walk: LRFCard.walking(), count: (document.querySelector('[data-hook=card-settle-count]') || {}).textContent || '', list: !!$('looseList'), ...saved() };")
+    check("ground booked twice opens the Map from another view and walks what is counted, bed by bed, and changes nothing", bool(went) and went["view"] == "map" and bool(went["sel"]) and went["walk"] and went["count"].endswith(f"of {st['raw']}") and not went["list"] and went["key"] == key0 and went["undo"] == 0, went)
 
     js("A.setView('map')"); wait(300)
     n = js("const c = LRFCropCheck.count(); return c.figures")

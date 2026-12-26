@@ -241,7 +241,7 @@ def sowing_row(page, SOWN):
     ROW = """const c = document.querySelector('[data-sowing="' + arg + '"]'); return c ? { state: c.dataset.state, said: (hook('sow-later-said') || {}).textContent || '', note: (hook('sow-later-note') || {}).textContent || '', day: (hook('sow-later-date') || {}).value, max: (hook('sow-later-date') || {}).max, amount: (hook('sow-later-quantity') || {}).value,
       buttons: [...c.querySelectorAll('button')].map(b => b.textContent), text: c.innerText } : null;"""
     def panel():
-        js(page, "A.setView('map'); A.select({ type: 'planting', id: arg }); $('toast').classList.remove('show'); return null;", sub["id"])
+        js(page, "A.setView('timeline'); A.select({ type: 'planting', id: arg }); $('toast').classList.remove('show'); return null;", sub["id"])
         settle(page)
     def press(sel):
         b = page.locator(sel)
@@ -417,7 +417,7 @@ def sowing_row(page, SOWN):
       if (A.recordWork([{ id: p.id, kind: st.kind }], { date: now })) return { id: p.id, unit: s.unit }; } return null;""")
     check("the Sowing row: a planting not grown from seed with later work recorded, for the check", nb, nb)
     if nb:
-        js(page, "A.setView('map'); A.select({ type: 'planting', id: arg }); return null;", nb["id"])
+        js(page, "A.setView('timeline'); A.select({ type: 'planting', id: arg }); return null;", nb["id"])
         settle(page)
         rb = js(page, "const c = document.querySelector('[data-sowing=\"' + arg + '\"]'); return c ? { state: c.dataset.state, text: c.innerText, buttons: c.querySelectorAll('button').length } : null;", nb["id"])
         check("the Sowing row: a planting not grown from seed keeps today's sentence and offers nothing", bool(rb) and rb["state"] == "later" and "no longer counted as still to sow" in rb["text"] and rb["buttons"] == 0, [nb, rb])
@@ -680,7 +680,7 @@ def run(pw):
         late_line(page, no["half"]).click()
         settle(page)
         # the Map's side panel, opened on that planting within its eight seconds, does not say the refusal a second time (Codex on #129)
-        js(page, "A.setView('map'); A.select({ type: 'planting', id: V.tasks().find(t => t.key === arg).line.members[0].p.id }); return null;", no["key"])
+        js(page, "A.setView('timeline'); A.select({ type: 'planting', id: V.tasks().find(t => t.key === arg).line.members[0].p.id }); return null;", no["key"])
         settle(page)
         panel = js(page, "return hooks('panel-saved').filter(e => e.getClientRects().length).map(e => e.textContent);")
         check("the Map's side panel does not say the refused delay again", len(panel) > 0 and not any("Not changed" in t or no["why"] in t for t in panel), panel)
@@ -1180,7 +1180,7 @@ def run(pw):
     check("#777: desktop Tasks expanded sowing row does not show Adjust seed used", desk_adj == 0, desk_adj)
 
     # Card on Marsh Spire p0001 (100 on hand, 80 planned): blank, Use planned 80, -5, 2.5, 0, 40, reload, Undo, take-back
-    js(p777, "LRFCard.turn(true); A.setView('map'); A.select({ type: 'planting', id: 'p0001' }); return null;")
+    js(p777, "LRFCard.turn(true); A.setView('timeline'); A.select({ type: 'planting', id: 'p0001' }); return null;")
     settle(p777)
     if not js(p777, "return !!document.querySelector('[data-hook=\"gc-more\"]');"):
         p777.locator('[data-hook="gc-worth"]').click()
