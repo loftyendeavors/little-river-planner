@@ -1403,8 +1403,7 @@
     else if (S.tool === 'outline') panel.append(head('Garden outline', (traceGarden() || {}).name || 'Outline', () => setTool('outline'), 'Stop tracing'),
       h('section.insp-section', h('p.note', `Click on the map at each corner of the ground, tracing the ${ph()}. Dots stick to nothing. Click the first dot to close the outline.`),
         h('p.help', { dataset: { hook: 'trace-said' } }, `${plural(S.trace ? S.trace.pts.length : 0, 'dot')} · each side’s length shows in feet, from the ${ph()}’s scale. Escape stops.`)));
-    else if (!S.picked.length) panelFarm();
-    else panelPicked();
+    else if (S.picked.length) panelPicked();
     const headEl = panel.querySelector('header.insp-head');
     if (headEl && root.LRFPanels && root.LRFPanels.savedLine) {
       if (!S.draft && S.tool !== 'block') {
@@ -1424,23 +1423,6 @@
     panel.scrollTop = keep;
     const again = focused && $(focused);
     if (again && again !== document.activeElement) again.focus();
-  }
-  function panelFarm() {
-    const beds = M.spaces().map(bedOf).filter(Boolean), ground = beds.filter(b => kindOf(b) === 'bed').reduce((n, b) => n + (+b.w || 0) * (+b.l || 0), 0), gardens = new Set(beds.map(b => b.gardenId)).size;
-    panel.append(head('Editing the layout', 'The farm’s ground', close, 'Done editing'),
-      h('div.stats', stat('Gardens', num(gardens), 'leGardens'), stat('Growing spaces', num(beds.length), 'leSpaces'), stat('Beds (sq ft)', num(ground), 'leGround')),
-      h('section.insp-section', h('h3', 'How it works'),
-        h('dl.le-keys',
-          h('dt', 'Click'), h('dd', 'a bed to pick it; a garden’s name for all of it'),
-          h('dt', 'Shift'), h('dd', 'click to pick more; drag to pick a box'),
-          h('dt', 'Drag'), h('dd', 'what is picked to move it. It lines up with its neighbours and keeps their path'),
-          h('dt', 'Handles'), h('dd', 'an end or a side changes the real size; the round one turns'),
-          h('dt', 'Arrows'), h('dd', 'nudge half a foot (Shift 5 ft, Alt a tenth)'),
-          h('dt', 'Alt'), h('dd', 'drag to leave it and move a copy'),
-          h('dt', 'Ctrl'), h('dd', 'drag freely, with no lining up')),
-        h('p.help', 'Plantings stay with their beds. Every change is one Undo (Ctrl+Z).')),
-      h('section.insp-section', h('h3', `The ${ph()}`), h('p.note', { id: 'leScaleNow' }, `One pixel of the ${ph()} is ${num(M.feetPerPx(), 3)} ft.`),
-        h('button.btn.small', { type: 'button', id: 'leTapeLink', dataset: { hook: 'layout-tape' }, onclick: () => setTool('tape') }, 'Measure a distance, or set the scale…')));
   }
   function panelPicked() {
     const beds = S.picked.map(bedOf).filter(Boolean), first = beds[0], garden = wholeGarden(), soil = beds.filter(b => kindOf(b) === 'bed'), one = beds.length === 1 ? first : null;

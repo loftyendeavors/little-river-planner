@@ -978,7 +978,7 @@
       h('button.btn.small', { type: 'button', id: 'fEqual', dataset: { hook: 'panel-equal' }, title: 'Each takes an equal share of the bed, so it is no longer booked twice. Plant counts follow the feet; no date changes.', onclick: () => App.equalShares(p.id) }, 'Share the bed between them'));
     return h('div.field', { id: 'fMatesField' }, h('span', `Shares ${App.bedLabel(eng.bedOf(p.bedId))} with`),
       h('ul.mix-mates', { id: 'fMates' }, mates.map(x => h('li', { dataset: { mate: x.p.id } }, x.p.id === p.id ? h('b', `${App.cropLabel(x.p)} (this one)`) : h('button.link', { type: 'button', dataset: { hook: 'panel-mate' }, onclick: () => App.select({ type: 'planting', id: x.p.id }) }, App.cropLabel(x.p)), h('span', size(x))))),
-      h('small', 'On the map, push an end into its neighbour to move the line between them.'),
+      h('small', 'Change the feet of either one to move the line between them.'),
       h('button.btn.small', { type: 'button', id: 'fEqual', dataset: { hook: 'panel-equal' }, title: 'Each takes an equal share of the bed. Plant counts follow the feet; no date changes.', onclick: () => App.equalShares(p.id) }, 'Make them equal'));
   }
 
@@ -1049,7 +1049,7 @@
     const lengthKey = r.rack ? 'trays' : 'ft', whole = !(p[lengthKey] > 0) || (!r.layout && r.physicalLength >= r.cap);
     const setLength = raw => set(...edit.length(eng, p, raw));
     const split = f && f.rows && f.rows.count < f.rows.total, totalRows = f ? (f.rows ? f.rows.total : r.rows) : 0;
-    const whereText = !f ? null : r.partial || split ? `Feet ${num(f.a0, 1)}–${num(Math.min(f.a1, r.cap), 1)} of ${num(r.cap, 1)}. Drag its ends on the map to change them.` : 'Whole bed. Shorten it here, or drag its ends on the map, to share the bed.';
+    const whereText = !f ? null : r.partial || split ? `Feet ${num(f.a0, 1)}–${num(Math.min(f.a1, r.cap), 1)} of ${num(r.cap, 1)}.` : 'Whole bed. Shorten it here to share the bed.';
     // Whom it is grown for: a flag, which follows the bed (and the bed its garden) until it is set here.
     const F = root.LRFForecast, use = F.useOf(eng, p), bedUse = F.useOfBed(eng, bed);
     const useBtn = (value, text) => h('button', { type: 'button', 'aria-pressed': String(use.use === value), dataset: { use: value }, onclick: () => { if (use.use !== value) App.setUse('planting', [p.id], value); } }, text);

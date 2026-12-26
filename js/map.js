@@ -295,10 +295,10 @@
     go(to, eased === true);
   }
   /** Some spaces brought into view: what is being worked on. Never closer than is useful. */
-  function fitSpaces(ids, eased) {
+  function fitSpaces(ids, eased, pad = 0.3) {
     const shapes = ids.map(id => beds.get(id)).filter(Boolean).map(x => x.geo);
     if (!on || !shapes.length) return;
-    const b = boundsOf(shapes), to = framed({ x0: b.u0, x1: b.u1, y0: b.v0, y1: b.v1 }, { pad: 0.3, most: Math.max(view.z, 22) });
+    const b = boundsOf(shapes), to = framed({ x0: b.u0, x1: b.u1, y0: b.v0, y1: b.v1 }, { pad, most: Math.max(view.z, 22) });
     if (!to) return;
     view.moved = true;
     go(to, eased === true);

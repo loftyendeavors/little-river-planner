@@ -7,8 +7,12 @@
 
 
 def go(page, view):
-    """Press the page's name in the bar; where it is not beside an open word, press that word first."""
-    tab = f'[data-view-btn="{view}"]'
+    """Press the page's name in the bar; where it is not beside an open word, press that word first. A page of the new look (the Map) has
+    the names in its own head."""
+    tab, own = f'[data-view-btn="{view}"]', page.locator('#mapPage .np-head nav').get_by_role('button', name={'map': 'Map', 'timeline': 'Timeline', 'succession': 'Successions'}.get(view, 'none'), exact=True)
+    if own.is_visible():
+        own.click()
+        return
     if not page.locator(tab).is_visible():
         page.click(f'.np-word:has({tab}) > [data-word-btn]')
         if page.evaluate("LRFApp.state.view") == view:

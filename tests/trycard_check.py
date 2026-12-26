@@ -402,9 +402,9 @@ def run(pw):
     check("Done in Edit layout closes it, back on the Map with the bed picked, and no side panel", not lay2["on"] and not lay2["panel"] and lay2["view"] == "map" and lay2["sel"] == "bed", lay2)
     js("A.select(null); return null;"); wait(400)
     js("LRFMapEdit.open({}); return null;"); wait(500)
-    lf = js("const f = hook('layout-figures'), st = id => $(id) ? $(id).querySelector('b').textContent : null; return { card: !!card(), panel: panel(), text: drawn(f) ? f.textContent : '', g: st('leGardens'), s: st('leSpaces'), q: st('leGround'), help: drawn(hook('layout-help')) };")
+    lf = js("const f = hook('layout-figures'), beds = LRFMap.spaces().map(id => A.state.engine.bedOf(id)), n = x => LRFUI.num(x); return { card: !!card(), panel: panel(), text: drawn(f) ? f.textContent : '', g: n(new Set(beds.map(b => b.gardenId)).size), s: n(beds.length), q: n(beds.filter(b => A.state.engine.spaceKind(b) === 'bed').reduce((t, b) => t + (+b.w || 0) * (+b.l || 0), 0)), help: drawn(hook('layout-help')) };")
     words = lambda n, w: f"{n} {w}{'' if n == '1' else 's'}"
-    check("Edit layout with nothing picked: no card and no side panel; the farm's ground on one line in its own bar, the panel's own figures, with a “?” there",
+    check("Edit layout with nothing picked: no card and no side panel; the farm's ground on one line in its own bar, as the plan has it, with a “?” there",
           not lf["card"] and not lf["panel"] and lf["help"] and bool(lf["g"]) and lf["text"] == f"{words(lf['g'], 'garden')} · {words(lf['s'], 'growing space')} · {lf['q']} sq ft of beds", lf)
     press(page, "[data-hook='layout-help']", 300)
     hp = js("const c = hook('layout-help-card'); return { text: c ? c.textContent : '' };")

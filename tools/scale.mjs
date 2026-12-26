@@ -40,11 +40,11 @@ const MARKS = [
   '.tl-bar', '.tl-bar .ph-turn', '.tl-bar .ph-nursery', '.tl-bar .ph-grow', '.tl-cell', '.tl-ghost', '.tl-open', '.tl-cursor::before',
   '.season-cursor',
   // the swatch of a key is the mark it explains
-  '.tl-key i', '.map-key i', '.legend-chip i', '.bn-tip-row i', '.hv-crop i', '.drag-ghost i', '.fc-fig.now.keyed::before', '.lens-scale > .lens-step', '.year-key > .lens-step', '.lens-swatch',
+  '.tl-key i', '.bn-tip-row i', '.hv-crop i', '.drag-ghost i', '.fc-fig.now.keyed::before',
   '.lkm.found',                           // round 23: the still, square drop on the Water map
 ];
 // Type sized to the thing it is drawn on: a label on the map grows with the map, a letter that stands for a photograph with its tile.
-const SIZED = ['.garden-label', '.bed-label', '.bed-tag', '.lens-fig', '.thumb.none span', '.thumb.fill.none span'];
+const SIZED = ['.garden-label', '.bed-tag', '.thumb.none span', '.thumb.fill.none span'];
 // Animations that are not an arrival or a press: a wait, a flash that draws the eye, the flourish of a tick. Left as they were.
 const WAITS = ['insp-said 8s', 'wait-flash 0.9s', 'tk-pop 0.5s', 'tk-rise 0.5s'];
 // Loops: what moves without end in a picture, because the thing itself does (the owner's word, Dec 16, 2026). Each is listed by the name

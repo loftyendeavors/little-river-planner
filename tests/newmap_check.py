@@ -8,10 +8,15 @@ What guards a grower's job, on the made-up farm. The page's answers are held to 
   6. Towers and Crates off take their card with them; a farm with no bed says so and leads to Edit layout
 And of a garden opened and a bed's card (#1390):
   7. every garden opens and closes, turned round on the way, pressed twice and turned to the next in a hurry, and leaves nothing behind; no bed of it is cut off
-  8. every bed, tower and crop of crates pressed: a card where something stands, its details where nothing does
+  8. every bed, tower and crop of crates pressed: a card where something stands, the crops that can go in where it is open, its details where it rests
   9. the keyboard alone goes to a bed, into its card, and back; after a crop is found the arrows are the days again
  10. a card goes with the day and with its pick, the menu's Change the date opens the calendar, a crate's planting can be taken out
  11. a planting picked anywhere opens its garden on a day it stands there; closer and back to the whole farm; paper holds the Map, and nothing stays of it
+And of the work done on it by hand (#1391), each step with the pointer and each taken back by one Undo:
+ 12. a crop from the list: only beds that can take it are lit, and Plant it plants that bed on that day
+ 13. a planting carried to a free bed, traded with a taken one, copied with Alt, let go over nothing
+ 14. a garden moved and turned, the rest where it was; Edit layout and back; opened again from a backup; Start over
+ 15. what the beds earn adds up to the Forecast's own figure
 No picture is compared and no wording is checked.
 """
 import asyncio, functools, http.server, json, sys, threading
@@ -53,8 +58,8 @@ LEFT = """() => { const o = LRFMapPage.acts().garden, seen = e => +getComputedSt
     inside: !r || (r.left >= m.left && r.right <= m.right && r.top >= m.top && r.bottom <= m.bottom), card: (LRFMapPage.acts().face() || {}).kind || '', bed: (LRFMapPage.acts().face() || {}).bed || '' }; }"""
 PRESSED = """async day => { const P = LRFMapPage, A = P.acts(), bad = []; P.view().setDay(day);
   for (const g of P.lay().gardens) { A.whole(); A.garden.open(g, { plain: true }); await new Promise(r => setTimeout(r, 20));
-    for (const b of [...A.garden.now.beds.querySelectorAll('button')]) { const id = b.dataset.bed, stands = g.kind === 'crates' || P.say().cropsOn(id, day).length; b.click(); const f = A.face();
-      if (!f || f.bed !== id || (f.kind === 'details') === !!stands || !document.querySelector('.np-drawer').textContent.trim()) bad.push([g.name, id, f && f.kind]); LRFApp.select(null); } }
+    for (const b of [...A.garden.now.beds.querySelectorAll('button')]) { const id = b.dataset.bed, stands = g.kind === 'crates' || P.say().cropsOn(id, day).length; b.click(); const f = A.face(), asks = !stands && P.say().isOpen(id, day);
+      if ((asks ? A.mode() !== 'crops' : !f || f.bed !== id || (f.kind === 'details') === !!stands) || !document.querySelector('.np-drawer').textContent.trim()) bad.push([g.name, id, f && f.kind]); if (asks) A.esc(); else LRFApp.select(null); } }
   A.whole(); return bad.slice(0, 5); }"""
 async def opened(g):
     """A garden opened, and a bed's card: g is a page on the fullest day."""
@@ -82,7 +87,7 @@ async def opened(g):
     for gap in (20, 90, 300): await turn.nth(1).click(); await W(gap); await turn.nth(1).click(); await W(gap); await turn.nth(0).click(); await W(gap); await turn.nth(0).click(); bad += await rest(gardens[0]['id'], f'to and fro, {gap} ms')
     await g.keyboard.press('3'); await W(150); await g.keyboard.press('1'); await W(150); await g.keyboard.press('3'); bad += await rest(gardens[0]['id'], 'as rows'); await g.keyboard.press('1'); bad += await rest(gardens[0]['id'], 'and back')
     await g.keyboard.press('Escape'); bad += await rest('', 'closed'); check('the arrows go through every garden, one after the other, and it turns into rows and back', not bad, bad[:4])
-    day = await E('LRFMapPage.view().day'); bad = await E(PRESSED, day) + await E(PRESSED, 20); await E("d => LRFMapPage.view().setDay(d)", day); check('every bed, tower and crate pressed has its card, or its details where nothing stands', not bad, bad); await rest('', '')
+    day = await E('LRFMapPage.view().day'); bad = await E(PRESSED, day) + await E(PRESSED, 20); await E("d => LRFMapPage.view().setDay(d)", day); check('every bed, tower and crate pressed has its card, the crops to plant where it is open, or its details where it rests', not bad, bad); await rest('', '')
     found = await E("d => { const x = LRFMapPage.say().onFarm(d)[0]; return x.name; }", day); await g.keyboard.press('/'); await W(500); await g.keyboard.type(found); await g.keyboard.press('Enter'); await W(500)
     quiet = await E("() => LRFMapPage.acts().mode() + getComputedStyle(LRFMapPage.view().host).outlineStyle + !!document.querySelector('.np-said-of[data-on]')"); await g.keyboard.press('ArrowRight'); check('a crop found in Find: its beds stay, no bed is spoken of, and the arrows are the days', quiet == 'cropnonefalse' and await E(day_now) == day + 1, [found, quiet, await E(day_now)])
     await g.keyboard.press('Escape'); await W(400); await E("document.querySelector('#mapPage button').focus()")
@@ -116,6 +121,58 @@ async def opened(g):
     check('closer, and back to the whole farm', near and await E("[...LRFMapPage.view().gardens.values()].every(G => G.pair.el.style.visibility !== 'hidden')"))
     paper = await E("() => { dispatchEvent(new Event('beforeprint')); const c = document.querySelector('.np-paper'), n = c ? c.width : 0; dispatchEvent(new Event('afterprint')); return [n, !!document.querySelector('.np-paper')]; }"); check('paper holds the Map, and nothing stays of it', paper[0] > 1000 and not paper[1], paper)
     drawn = await E("() => { const d = document.createElement('div'); d.append(LRFCrewSheet.mapSheet(LRFApp.state.date)); return d.querySelectorAll('.crew-bed').length; }"); check('the sheet for the crew has the farm on it, asked for on this Map', drawn >= await E("LRFMapPage.say().beds.length"), drawn)
+HANDS = """window.H = { P: LRFMapPage, eng: () => LRFApp.state.engine, plan: () => LRFApp.state.plan, key: () => LRFApp.contentKey(), ask: () => LRFMapAnswer.of(H.eng(), H.P.lay(), H.P.say()), sheets: () => Object.fromEntries(H.P.lay().gardens.map(g => [g.id, g.sheet.map(v => Math.round(v * 10) / 10)])),
+  bed(id) { const v = H.P.view(), q = v.place(id), m = v.host.getBoundingClientRect(); return [m.x + q[0] + q[2] / 2, m.y + q[1] + q[3] / 2]; }, garden(id) { const v = H.P.view(), q = v.screen(H.P.lay().gardens.find(g => g.id === id).sheet), m = v.host.getBoundingClientRect(); return [m.x + q[0] + q[2] / 2, m.y + q[1] + q[3] / 2]; },
+  /** a planting alone in its bed on the day, that some free bed takes whole, and some taken one trades with */
+  carried(day) { const say = H.P.say(), ask = H.ask(), date = say.dateOf[day]; for (const b of say.beds) { const c = say.cropsOn(b.id, day); if (c.length !== 1) continue; const all = [...ask.all({ plantingId: c[0].id }, LRFEngine.s2d(H.eng().planting(c[0].id).date)).values()].filter(a => a.id !== b.id), free = all.find(a => a.how === 'whole' && !say.cropsOn(a.id, day).length), trade = all.find(a => a.how === 'trade' && say.cropsOn(a.id, day).length);
+      if (free && trade) return { id: c[0].id, bed: b.id, free: free.id, trade: trade.id, other: trade.res.traded.map(p => p.id) }; } return null; } };"""
+async def worked(g, again):
+    """Planted, moved and arranged by hand: g is the whole farm; again opens a plan as another device does."""
+    E, W = g.evaluate, g.wait_for_timeout; await E(HANDS); start = await E('H.key()'); day = 150; await E('d => H.P.view().setDay(d)', day)
+    async def still(): await W(300); await g.wait_for_function('LRFMapPage.studio().idle()'); await W(700)
+    async def undone(): await g.click('#toast button'); await still(); return await E('H.key()') == start
+    # a crop from the list
+    await g.get_by_role('button', name='Plant a crop').click(); await still(); await g.locator('.np-map-list .np-map-row[data-crop]').first.click(); await W(400)
+    if await g.locator('.np-map-row[data-kind]').count(): await g.locator('.np-map-row[data-kind]').first.click()
+    await still(); n = await E('H.plan().plantings.length')
+    lit = await E("day => { const say = H.P.say(), on = H.P.acts().tool().near(); return { on, day: H.P.view().day, taken: on.filter(id => { const L = H.eng().capOf(say.bed ? say.bed(id).bed : H.P.lay().bed(id).bed), held = say.cropsOn(id, H.P.view().day).reduce((n, x) => n + (H.eng().calc(H.eng().planting(x.id)).len || 0), 0); return held >= L - .01; }) }; }", day)
+    check('a crop picked in the list: beds are lit for it, and none that is full', lit['on'] and not lit['taken'], lit)
+    bed = await E("on => on.find(id => !H.P.say().cropsOn(id, H.P.view().day).length) || on[0]", lit['on']); go = g.locator('.np-doing .np-key[data-look=go]'); early = await go.is_disabled(); await g.mouse.click(*await E('id => H.bed(id)', bed)); await still(); await go.click(); await still()
+    got = await E("n => { const p = H.plan().plantings.at(-1), r = H.eng().calc(p); return { more: H.plan().plantings.length - n, bed: p.bedId, day: H.P.say().dayOf(LRFEngine.s2d(p.date)), fits: r.len <= H.eng().capOf(H.P.lay().bed(p.bedId).bed) + .01 }; }", n)
+    check('its bed pressed and Plant it: it stands in that bed from that day; one Undo takes it out', early and got == {'more': 1, 'bed': bed, 'day': lit['day'], 'fits': True} and await undone(), [early, got, bed, lit['day']])
+    # by hand
+    await g.keyboard.press('Escape'); await still(); x = None
+    for day in (150, 180, 205, 120, 230):
+        x = await E('d => { H.P.view().setDay(d); return H.carried(d); }', day)
+        if x: break
+    if not x: check('the made-up farm has a planting to carry', False)
+    else:
+        await still(); m = g.mouse; a = await E('id => H.bed(id)', x['bed']); beds = 'ids => ids.map(id => (H.eng().planting(id) || {}).bedId)'
+        async def carry(to, alt=False):
+            await m.move(*a); await m.down(); await m.move(a[0] + 18, a[1] - 12, steps=4); await W(300)
+            if alt: await g.keyboard.down('Alt')
+            await m.move(*to, steps=12); await W(500); await m.up()
+            if alt: await g.keyboard.up('Alt')
+            await still()
+        await carry(await E('id => H.bed(id)', x['free'])); at = await E(beds, [x['id']]); check('a planting carried to a free bed stands there; one Undo brings it back', at == [x['free']] and await undone(), [x, at])
+        await carry(await E('id => H.bed(id)', x['trade'])); at = await E(beds, [x['id'], *x['other']]); check('carried to a taken bed, the two trade places; one Undo puts both back', at == [x['trade']] + [x['bed']] * len(x['other']) and await undone(), [x, at])
+        n = await E('H.plan().plantings.length'); await carry(await E('id => H.bed(id)', x['free']), alt=True); at = await E(beds, [x['id']]) + await E('n => H.plan().plantings.slice(n).map(p => p.bedId)', n); check('with Alt a copy goes, and the planting stays', at == [x['bed'], x['free']] and await undone(), [x, at])
+        await carry(await E("() => { const v = H.P.view(), m = v.host.getBoundingClientRect(); for (let x = 30; x < m.width - 30; x += 12) for (let y = 90; y < m.height - 90; y += 12) if (!v.at(m.x + x, m.y + y) && document.elementFromPoint(m.x + x, m.y + y) === v.host.querySelector('canvas, svg, .np-farm-map') || false) return [m.x + x, m.y + y]; return [m.x + 12, m.y + m.height / 2]; }"))
+        check('let go over nothing, it goes home and nothing has changed', await E('H.key()') == start and await E("H.P.acts().mode()") == '', await E("[H.P.acts().mode(), document.querySelector('#toast').textContent]"))
+    # the farm arranged
+    was = await E('H.sheets()'); one = await E("H.P.lay().gardens.find(g => g.kind === 'beds').id"); await g.get_by_role('button', name='Arrange').click(); await still(); doing = g.locator('.np-doing'); q = await E('id => H.garden(id)', one)
+    await g.mouse.move(*q); await g.mouse.down(); await g.mouse.move(q[0] - 40, q[1] + 30, steps=6); await g.mouse.move(q[0] - 90, q[1] + 50, steps=8); await W(200); await g.mouse.up(); await still(); moved = await E('H.sheets()'); bad = await E(PLACES)
+    check('a garden dragged stands where it was set down, over no other, and the rest have not moved', moved[one] != was[one] and all(moved[k] == was[k] for k in was if k != one) and not bad, [was[one], moved[one], bad])
+    await doing.get_by_role('button', name='Turn it').click(); await still(); turned = await E('H.sheets()'); bad = await E(PLACES); check('turned, it is as wide as it was tall, and over no other', turned[one][2] < turned[one][3] if moved[one][2] > moved[one][3] else turned[one][2] > turned[one][3], [moved[one], turned[one]]); check('a turned garden lies over no other', not bad, bad)
+    await doing.get_by_role('button', name='Undo').click(); await still(); check('Undo takes the turn back, and leaves the move', await E('H.sheets()') == moved)
+    other = await again(json.loads(await E('JSON.stringify(H.plan())'))); await other.evaluate(HANDS); there = await other.evaluate('H.sheets()'); await other.context.close(); check('opened on another device, every garden stands where he set it', there == moved, [k for k in moved if there.get(k) != moved[k]])
+    await doing.get_by_role('button', name='Edit layout').click(); await W(900); inside = await E("'layout' in document.body.dataset && document.querySelector('#mapPage').hidden"); await g.click('#leDone'); await g.wait_for_function("!document.querySelector('#mapPage').hidden"); await still()
+    check('Edit layout opens from there, and Done comes back to the Map as it was', inside and await E('H.sheets()') == moved, inside)
+    if not await doing.get_by_role('button', name='Start over').count(): await g.get_by_role('button', name='Arrange').click(); await still()
+    await doing.get_by_role('button', name='Start over').click(); await still(); check('Start over sets every garden back', await E('H.sheets()') == was, await E('H.sheets()')); await doing.get_by_role('button', name='Done').click(); await still()
+    # the money
+    sums = await E("""() => { H.P.setAsk('money'); const say = H.P.say(), lay = H.P.lay(), on = new Set([...say.beds.map(b => b.id), ...lay.gardens.flatMap(g => (g.holds || g.beds).map(b => b.id))]), rows = LRFForecast.kept(H.eng(), { year: LRFApp.planYear() }).rows.flatMap(r => r.plantings);
+      return [say.total(), LRFUI.dollars(rows.filter(x => on.has(x.p.bedId)).reduce((n, x) => n + x.inYear * x.price, 0)), document.querySelector('.np-map .np-head').textContent.includes(say.total())]; }"""); check('what the beds earn adds up to the Forecast’s own figure', sums[0] == sums[1] and sums[2] and sums[0] != '$0', sums)
 day_now = 'LRFMapPage.view().day'
 async def main():
     server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Quiet, directory=APP)); threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -147,6 +204,7 @@ async def main():
         for w, h in ((1280, 720), (1707, 842), (3440, 1440)):
             await g.set_viewport_size({'width': w, 'height': h}); await g.wait_for_timeout(500); bad = await g.evaluate(NAMES); check(f'no name over another or under a card, {w} wide', not bad, bad[:4])
         await g.set_viewport_size({'width': 1707, 'height': 842}); await g.wait_for_timeout(500); await opened(g)
+        await worked(g, lambda data: page(f'{year}-06-20', data))
         check('no error', not g.errors, g.errors[:3]); await g.context.close()
         g = await page(f'{year}-06-20', plan); check('in season it opens on today', await g.evaluate("LRFEngine.d2s(LRFMapPage.say().dateOf[LRFMapPage.view().day])") == f'{year}-06-20'); await g.context.close()
         off = json.loads(json.dumps(plan)); off['settings']['features'] = {**(off['settings'].get('features') or {}), 'towers': False, 'crates': False}

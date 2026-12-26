@@ -118,10 +118,10 @@ with sync_playwright() as pw:
 
     def place_map(page, day_iso, garden_id, bed_id):
         page.evaluate(
-            """([iso, g, b]) => {
+            """async ([iso, g, b]) => {
               LRFApp.setView('map');
               LRFApp.setDate(LRFEngine.s2d(iso));
-              LRFMapPage.garden(g);
+              await LRFMapPage.garden(g);
               LRFApp.select({ type: 'bed', id: b });
             }""",
             [day_iso, garden_id, bed_id],

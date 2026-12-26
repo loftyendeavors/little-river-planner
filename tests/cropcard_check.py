@@ -305,6 +305,7 @@ def run(pw):
       } return null;""")
     check("the farm has an opening with a crop to choose a variety of", room)
     if room:
+        page.mouse.move(700, 4)   # off the card: a hand left on the edge of a row makes the table step up and down under it
         js("A.select({ type: 'opening', id: arg.id, bedId: arg.bed })", room)
         page.wait_for_timeout(400)
         page.locator(f"{CARD} [data-hook='gc-fit'][data-crop='{room['crop']}']").first.click()

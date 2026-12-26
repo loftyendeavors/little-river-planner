@@ -261,9 +261,6 @@ body.le-dragging #map, body.le-dragging #map * { cursor: grabbing !important; }
 .le-garden small { font: 500 var(--type-11) var(--mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .le-garden.on { background: var(--flag-soft); border-color: var(--flag); }
 .le-garden.part { border-color: color-mix(in srgb, var(--flag) 45%, var(--line)); border-style: dashed; }
-.le-keys { display: grid; grid-template-columns: auto 1fr; gap: var(--space-4) var(--space-8); margin: 0; font-size: var(--type-13); }
-.le-keys dt { font: 600 var(--type-11) var(--mono); color: var(--ink); background: var(--paper); border: 1px solid var(--line); border-radius: var(--corner-4); padding: 1px var(--space-4); align-self: start; justify-self: start; white-space: nowrap; }
-.le-keys dd { margin: 0; color: var(--ink-2); }
 .le-row { display: flex; gap: var(--space-4); flex-wrap: wrap; }
 .le-row .le-icon:nth-child(4) { margin-left: 8px; }
 .le-icon { width: 34px; height: 32px; border: 1px solid var(--line); background: var(--raised); border-radius: var(--corner-8); display: grid; place-items: center; padding: 0; }
@@ -3595,7 +3592,6 @@ select.cc-in { width: auto; max-width: 16ch; cursor: pointer; }
   .find .find-key,
   .insp-section h3,
   .le-garden small,
-  .le-keys dt,
   .le-made,
   .le-word,
   .lib-count,

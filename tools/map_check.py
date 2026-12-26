@@ -177,8 +177,8 @@ def run(page, width):
     check(tag + 'the Map’s Edit layout key opens the drawing of the ground: its own list on the left, its own panel on the right, the Map itself put away',
           mode['on'] and mode['body'] == 'on' and not mode['map'] and mode['side'] != 'none' and mode['panel'] != 'none' and mode['gardens'] >= 1 and mode['pill'], mode)
     js("LRFMap.fit()")
-    stats = js("({ fits: T.fits('#layoutPanel .stat span, #layoutPanel .stat b, #layoutSide .le-garden b, #layoutSide .le-tool b, #lePill b, #lePill span'), spaces: +document.querySelector('#leSpaces b').textContent.replace(/,/g, ''), drawn: LRFMap.spaces().length })")
-    check(tag + 'the panel counts the spaces on the map, and no label in it is clipped or wrapped', stats['fits'] and stats['spaces'] == stats['drawn'], stats)
+    stats = js("({ fits: T.fits('#layoutSide .le-garden b, #layoutSide .le-tool b, #lePill b, #lePill > span'), spaces: +(document.querySelector('[data-hook=layout-figures]').textContent.match(/([\\d,]+) growing/) || [])[1].replace(/,/g, ''), drawn: LRFMap.spaces().length })")
+    check(tag + 'its bar counts the spaces on the ground, and no label is clipped or wrapped', stats['fits'] and stats['spaces'] == stats['drawn'], stats)
     page.screenshot(path=os.path.join(shots, 'layout-%d.png' % width))
 
     hov = js("(() => { const id = LRFMap.spaces().find(id => { const r = LRFMap.element(id).getBoundingClientRect(), m = document.getElementById('map').getBoundingClientRect(); return r.width > 3 && r.height > 3 && r.left > m.left + 20 && r.right < m.right - 20 && r.top > m.top + 60 && r.bottom < m.bottom - 80; }); const r = LRFMap.element(id).querySelector('.bed-base').getBoundingClientRect(); return { id, x: r.left + r.width / 2, y: r.top + r.height / 2, name: LRFApp.state.engine.bedOf(id).bed }; })()")

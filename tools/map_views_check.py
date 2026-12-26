@@ -131,8 +131,9 @@ def run(page, width):
     check(tag + 'an empty bed is removed', made['removed'] is not None, {'bed': r, 'toast': js('V.toast()')})
     new_beds = [b for b in js('V.beds()') if b not in beds0]
     page.screenshot(path=os.path.join(shots, 'edit-layout-%d.png' % width))
+    js('LRFMapEdit.pick([V.beds()[0]])'); page.wait_for_timeout(250)
     panel = js("(() => { const p = document.getElementById('layoutPanel'), d = document.getElementById('leDone'); const r = d ? d.getBoundingClientRect() : null; return { panel: !!p && p.getClientRects().length > 0, done: !!r && r.width > 0 && r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth }; })()")
-    check(tag + 'the layout’s own panel is up and Done is in reach', panel['panel'] and panel['done'], panel)
+    check(tag + 'with a bed picked the layout’s own panel is up, and Done is in reach', panel['panel'] and panel['done'], panel)
     js('LRFMapEdit.close()'); page.wait_for_timeout(300)
 
     # ── the plan's own map ──

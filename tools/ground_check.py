@@ -239,7 +239,7 @@ def run(page, width):
     js("LRFMapEdit.pickGarden('%s')" % P); page.wait_for_timeout(120)
     page.click('[data-hook="ground-clear"]'); page.wait_for_timeout(200)
     plate = js("T.plate('%s')" % P)
-    check(tag + '“Draw round its spaces” clears the ground: the plate is drawn round its spaces again', js("T.ground('%s')" % P) is None and plate is not None and 'translate(' not in (plate['t'] or ''), plate)
+    check(tag + '“Draw round its spaces” clears the ground: the plate is drawn round its spaces again', js("T.ground('%s')" % P) is None and plate is not None and js("([w, id]) => Math.abs(w - LRFMap.shapeOf(id).W - 3.2 / LRFMap.feetPerPx()) < .05", [plate['w'], GROUP]), plate)
 
     # ── all of it taken back ──
     js("LRFMapEdit.close()"); page.wait_for_timeout(100)
@@ -591,7 +591,7 @@ def outline_part(page, js, tag, drag):
     js("LRFMapEdit.close()"); page.wait_for_timeout(100)
     page.wait_for_function("document.getElementById('saveState').dataset.state === 'saved'", timeout=20000)
     page.reload(); page.wait_for_function('window.LRFApp && LRFApp.state.ready', timeout=90000)
-    js("LRFApp.setView('map'); LRFMap.fit()"); page.wait_for_timeout(300); js(HELPERS)
+    js("LRFMapEdit.open({}); LRFMap.fit()"); page.wait_for_timeout(300); js(HELPERS)
     same = lambda a, b: a and b and len(a['outline']) == len(b['outline']) and all(abs(p[0] - q[0]) < 0.0051 and abs(p[1] - q[1]) < 0.0051 for p, q in zip(a['outline'], b['outline']))
     gr = js("T.ground('%s')" % P)
     platesR = js("[...document.querySelectorAll('#mapPlates [data-garden]')].filter(e => e.dataset.garden !== '%s').map(e => e.outerHTML).join('|')" % P)
