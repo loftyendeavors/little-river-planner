@@ -2528,11 +2528,20 @@ try:
         by_hand = {'at': move_at(), 'jobs': move_walk.locator('[data-hook="walk-week-item"]').all_inner_texts(), 'plan': move_plan()}
         move_press(move_key)
         hand_done = [move_card(), move_plan()]
-        # Not this week takes back the way, its job and its line on the card.
+        # Not this week takes back the way, its job and its line on the card, and Water and Climate have no move for the house.
         move_to('g-house-a', 'move')
         move_press(move_walk.locator('[data-hook="walk-no-move"]'))
         move_to('g-house-a', None)
         none_kept = [move_card(), move_plan()]
+        # The move's page then says so, and a way can still be chosen from it.
+        move_to('g-house-a', 'move')
+        turned_down = [move_walk.locator('h1').inner_text(), move_walk.locator('.np-walk-words').inner_text(), move_key.inner_text()]
+        move_press(move_walk.locator('[data-hook="walk-choose-move"]'))
+        turned_down.append(move_ways.locator('b').all_inner_texts())
+        move_press(move_ways.filter(has_text='More fruit'))
+        move_press(move_key)
+        turned_down += [move_walk.locator('[data-hook="walk-week-item"]').all_inner_texts(), move_plan()]
+        move_press(move_key)
         # Where no job is left for the week the move is the house's last page: its key still says Use it, and one Undo takes back both.
         last_page = [move_to('g-house-b', 'move'), move_key.inner_text(), move_plan('g-house-b')]
         move_press(move_key)
@@ -2545,11 +2554,14 @@ try:
               and ways_page['open'] == offered['open'] and offered['out'][0][0] == 'Drier beds' and all(w in ways_page['out'] for row in offered['out'] for w in row) and ways_page['pressed'] == 0
               and by_hand['at'] == 'also' and any('This week\u2019s move' in j for j in by_hand['jobs']) and by_hand['plan']['word'] == by_hand['plan']['screens'] == 'More fruit'
               and 'More fruit' in hand_done[0] and hand_done[1]['jobs'] == ['move:more:tomato'] and hand_done[1]['finished']
-              and 'move' not in none_kept[0] and none_kept[1]['picks']['way'] is None and none_kept[1]['jobs'] == [] and none_kept[1]['finished']
+              and 'move' not in none_kept[0] and none_kept[1]['picks']['way']['id'] == 'none' and none_kept[1]['jobs'] == [] and none_kept[1]['finished']
+              and none_kept[1]['word'] is None and none_kept[1]['screens'] == 'No move this week'
+              and turned_down[0] == 'No move' and offered['word'] in turned_down[1] and turned_down[2] == 'Next' and turned_down[3] == offered['open']
+              and any('This week\u2019s move' in j for j in turned_down[4]) and turned_down[5]['word'] == turned_down[5]['screens'] == 'More fruit'
               and last_page[0] == 'move' and last_page[1] == 'Use it' and last_page[3] == 'end' and last_page[2]['word'] in last_page[4] and last_page[5]['finished']
               and not last_page[6]['finished'] and last_page[6]['picks']['way'] is None
               and all(p['rest'] == before['rest'] for p in (offered, by_hand['plan'], hand_done[1], none_kept[1])) and asked_out == [] and not errors,
-              {'last_week': last_week, 'offered': offered, 'on_page': on_page, 'ways': ways_page, 'by_hand': by_hand, 'hand_done': hand_done, 'none_kept': none_kept,
+              {'last_week': last_week, 'offered': offered, 'on_page': on_page, 'ways': ways_page, 'by_hand': by_hand, 'hand_done': hand_done, 'none_kept': none_kept, 'turned_down': turned_down,
                'last_page': last_page, 'asked_out': asked_out, 'errors': errors})
         # More fruit would be the move, and the house was hot: the walk asks whether flowers set first, and dropping flowers take that move away.
         move_page.evaluate("""() => {

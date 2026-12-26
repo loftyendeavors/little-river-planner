@@ -222,8 +222,11 @@
       ask: 'This week’s move',
       other: 'Other ways',
       not: 'Not this week',
+      declined: way => `You said not this week. It would be: ${way}.`,
+      choose: 'Choose a move',
       hand: 'A job by hand.',
       sent: 'Nothing is sent until you approve the week.',
+      approved: 'This week’s water is approved already and stays as approved.',
       also: crops => `The ${crops} it too.`,
       chosen: way => `This week’s move: ${way}.`
     },

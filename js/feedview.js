@@ -1,7 +1,7 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — Water, Feed screen.
  * One card per Dosatron with D14MZ2 illustration over stock tanks, then the pressed card's fill:
- * ppm chart (js/watercharts.js, Option B with readings folded under it), what goes in the tanks,
+ * ppm chart (js/watercharts.js) with the readings folded under it, what goes in the tanks,
  * and the recipe record.
  *
  * Reads only what main already keeps (dosatrons.js, waterfeed.js, equipment.js, labtests.js, advicelog.js)
@@ -1208,7 +1208,7 @@
     return { big: '—', sub: 'not marked yet. Press Mixed and filled when you mix this Dosatron.' };
   }
 
-  /* ── Build elements list for ppmChart + Option B readings bar ── */
+  /* ── Build elements list for ppmChart and the readings bar ── */
   function resolveElements(model) {
     const shownSuggestion = model.pendingSuggestion || model.acceptedSuggestion;
     if (model.guide && Array.isArray(model.guide.elements) && model.guide.elements.length) {
@@ -1319,7 +1319,7 @@
     return 'Mixed into tanks this week: ' + formatLb(wp.mixedN) + ' nitrogen across ' + num(wp.mixCount) + (wp.mixCount === 1 ? ' tank mix.' : ' tank mixes.');
   }
 
-  /* ── Autopilot / ppm chart card (Option B) ── */
+  /* ── Autopilot / ppm chart card ── */
   function renderPpmCard(model, phone) {
     const resolved = resolveElements(model);
     const pending = model.pendingSuggestion;
@@ -1351,7 +1351,7 @@
         })
       : h('p.fd-empty-reading', 'No ppm reading yet.');
 
-    // Option B: press-for-why buttons right under the chart (compact symbols when chart shows all elements; full empty-reading chips before #856)
+    // press-for-why buttons right under the chart (compact symbols when chart shows all elements; full empty-reading chips before #856)
     const chips = h('div.fd-el-chips', { role: 'group', 'aria-label': 'Readings by element' },
       resolved.fromGuide ? h('span.fd-why-label', 'Readings · press for why') : null,
       resolved.items.map(item => {
@@ -1873,7 +1873,7 @@
         : renderStrengthUnset(model, false));
   }
 
-  /* ── Phone layout (390 px, matches PhoneFeed.dc.html + R21 Option B) ── */
+  /* ── Phone layout (390 px) ── */
   function renderPhoneList(models, selected) {
     const visible = ui.phoneMore ? models : models.slice(0, 3);
     const hiddenCount = Math.max(0, models.length - visible.length);

@@ -363,7 +363,7 @@
   // checked against the guard rails, and handed back as edits for the app to make in one step. No date is ever moved.
   const wholeWidth = f => !f || !f.rows || (f.x0 <= EPS && f.x1 >= 1 - EPS);
   const put = (record, change) => { const after = { ...record }; for (const [key, value] of Object.entries(change)) { if (value === undefined || value === null || value === '') delete after[key]; else after[key] = value; } return after; };
-  const recorded = p => !!p && ((!!p.done && typeof p.done === 'object' && Object.keys(p.done).length > 0) || (!!p.workflow && Array.isArray(p.workflow.seedUse) && p.workflow.seedUse.length > 0) || p.established === true);
+  const recorded = p => !!p && ((!!p.done && typeof p.done === 'object' && Object.keys(p.done).length > 0) || (!!p.workflow && Array.isArray(p.workflow.seedUse) && p.workflow.seedUse.some(u => !!u && Number(u.quantity) > 0)) || p.established === true);
   /** Why something that holds ground cannot be asked to give any up, or to leave: 'rest' | 'recorded' | 'standing' | 'tray' | ''. */
   function fixed(eng, o) {
     if (o.rest) return 'rest';
