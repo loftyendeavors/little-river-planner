@@ -1462,7 +1462,7 @@
       }
     }
     for (const [key, week] of mapOf(book, 'weeks')) {
-      for (const part of ['read', 'call', 'intent']) add(['weeks', key, part].join('.'), isObj(week) ? week[part] : undefined);
+      for (const part of ['read', 'call', 'intent', 'approval']) add(['weeks', key, part].join('.'), isObj(week) ? week[part] : undefined);
       for (const part of ['changes', 'houses']) {
         for (const [id, rec] of mapOf(week, part)) add(['weeks', key, part, id].join('.'), rec);
       }
@@ -2279,6 +2279,7 @@
     'lrfNext.waterFeed.weeks.*.read': joinLater,
     'lrfNext.waterFeed.weeks.*.call': joinEarlier,
     'lrfNext.waterFeed.weeks.*.intent': joinLater,
+    'lrfNext.waterFeed.weeks.*.approval': joinLater,   // one decision for every zone, so never half of each
     'lrfNext.waterFeed.weeks.*.changes': joinMissing,
     'lrfNext.waterFeed.weeks.*.changes.*': joinKept,
     'lrfNext.waterFeed.weeks.*.changes.*.proposal': joinLater,

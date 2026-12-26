@@ -1068,6 +1068,156 @@ t('farmWeek (#800 valveLine.thisWeek, leak hold & #799 integration on Example Fa
   assert.strictEqual(leakOff, null);
 });
 
+// ── the whole farm's week, for one approval (#702): the issue's week of June 28, 2027 ──
+const W26 = ['2027-06-28', '2027-06-29', '2027-06-30', '2027-07-01', '2027-07-02', '2027-07-03', '2027-07-04'], [JUN28, , , , JUL2, JUL3] = W26;
+const SOUTH = 'g-south-field', TUNNEL = 'g-tunnel';
+/* The zones as the issue gives them: Front Field South under its refill point, Glass East at the top, five more outside as they were, House A's
+ * full size, House B's pepper bags on a clock that is not in place, and a bed watered by a valve on no clock. ran: minutes a run and runs a day last week. */
+const FARM = [
+  { id: 'o1', gardenId: SOUTH, name: 'Front Field South', beds: ['south-field-1'], controller: 'Fields', station: 1, tawIn: 1.2, refill: 50, inPerHour: 0.45, maxMinutes: 60, kc: 1.35, startLevel: 43.1, ran: [28, 1] },
+  { id: 'o2', gardenId: SOUTH, name: 'Glass East', beds: ['south-field-2'], controller: 'Fields', station: 2, tawIn: 1.0, refill: 50, inPerHour: 0.40, maxMinutes: 45, kc: 0.75, startLevel: 100, ran: [30, 1] },
+  { id: 'o3', gardenId: SOUTH, name: 'Front Field North', beds: ['south-field-3'], controller: 'Fields', station: 3, tawIn: 1.2, refill: 50, inPerHour: 0.50, maxMinutes: 60, kc: 1.05, startLevel: 66, ran: [21, 1] },
+  { id: 'o4', gardenId: SOUTH, name: 'Glass Front', beds: ['south-field-8'], controller: 'Fields', station: 4, tawIn: 1.0, refill: 50, inPerHour: 0.60, maxMinutes: 45, kc: 1.00, startLevel: 72, ran: [15, 1] },
+  { id: 'o5', gardenId: SOUTH, name: 'Glass North', beds: ['south-field-5'], controller: 'Fields', station: 5, tawIn: 1.0, refill: 50, inPerHour: 0.60, maxMinutes: 45, kc: 0.85, startLevel: 84, ran: [11, 1] },
+  { id: 'o6', gardenId: SOUTH, name: 'Berry Patches', beds: ['south-field-6'], controller: 'Fields', station: 6, tawIn: 1.4, refill: 50, inPerHour: 0.52, maxMinutes: 45, kc: 0.90, startLevel: 75, ran: [15, 1] },
+  { id: 'o7', gardenId: SOUTH, name: 'Hill Garden', beds: ['south-field-7'], controller: 'Fields', station: 7, tawIn: 1.2, refill: 50, inPerHour: 0.47, maxMinutes: 45, kc: 0.90, startLevel: 80, ran: [16, 1] },
+  { id: 'a1', gardenId: HA, name: 'House A full size', beds: ['house-a-1', 'house-a-2', 'house-a-3'], controller: 'Houses', station: 1, tawIn: 1.5, refill: 60, inPerHour: 0.262, maxMinutes: 30, kc: 0.95, startLevel: 80.4, ran: [14, 3] },
+  { id: 'b2', gardenId: HB, name: 'House B peppers', beds: ['house-b-2'], controller: 'Pepper bags', station: 1, kind: 'bags', tawIn: 1.0, refill: 55, inPerHour: 0.42, minutesARun: 3, runsADay: 10, maxMinutes: 6, kc: 1, startLevel: 89, ran: [3, 10] },
+  { id: 'e1', gardenId: TUNNEL, name: 'Tunnel hand valve', beds: plan.beds.filter(b => b.gardenId === TUNNEL).map(b => b.id), tawIn: 1.2, refill: 50, inPerHour: 0.45, kc: 0.5, startLevel: 90, ran: [20, 1] }
+];
+const farmZones = (more = {}) => Object.fromEntries(FARM.map(({ ran: _, ...z }) => [z.id, { ...z, ...more[z.id] }]));
+/** The runs of some days: list is [zone, minutes, runs a day] or FARM's own last week. */
+const ranOn = (days, list = FARM.map(z => [z.id, ...z.ran])) => Object.fromEntries(days.flatMap(day => list.flatMap(([id, minutes, runs]) => Array.from({ length: runs }, (_, i) => {
+  const when = at(day, `${String(9 + i).padStart(2, '0')}:00`);
+  return [`${id}:${when}`, W.run(farmZones()[id], { id: `${id}:${when}`, at: when, entered: when, elapsed: minutes, planned: '', meter: '', status: 'Completed', source: 'Grower observation' })];
+}))));
+const JUN21_27 = Array.from({ length: 7 }, (_, i) => E.d2s(E.addDays(E.s2d(JUN28), i - 7)));
+const lookedAt = (book, day) => here(HA, day).filter(o => F.moveCropOf(bare, o)).reduce((b, o) => K.plant(b, HA, day, { plantingId: o.plantingId, varietyId: o.varietyId, at: at(day), headScale: F.moveCropOf(bare, o) === 'tomato' ? 1 : 0 }), book);
+/** Monday morning after the walk: full size Lush a second week, with last week's runs in the book. */
+const monday28 = (more = {}) => lookedAt(lookedAt({ zones: farmZones(more), reports: ranOn(JUN21_27) }, JUN21_27[0]), JUN28);
+const skyOf = (sky, rain) => ({ sun: 0.6, days: W26.map((date, i) => ({ date, et0In: 0.2 * sky[i], rainIn: rain[i], light: i === 3 ? 'bright' : 'mixed' })) });
+const MONDAYS = skyOf([1, 1, 1, 1.2, 0.7, 1, 1], [0, 0, 0, 0.35, 0, 0, 0]), FRIDAYS = skyOf([1, 1, 1, 1.2, 1, 1.2, 1.2], [0, 0, 0, 0.02, 0, 0, 0]);
+const onDay = (forecast, more = {}) => ({ forecast, clocks: { controllers: [{ name: 'Fields' }, { name: 'Houses' }] }, houseAir: { [HA]: { high: 86 } }, ...more });
+const farmWater = (book, day = JUN28, opts = onDay(MONDAYS)) => FW.weekWater(engOf(book), day, opts);
+const needs = (book, day = JUL2, opts = onDay(FRIDAYS)) => FW.needsYou(engOf(book), day, opts);
+const rowOf = (water, id) => water.rows.find(r => r.zoneId === id);
+const yes28 = (book, water = farmWater(book), time = '14:00') => A.approveWeek(book, JUN28, { ...water.approval, by: 'Farm', at: at(JUN28, time) });
+/** Friday: the week approved, and what ran as approved from Monday to Thursday. */
+const friday = () => {
+  const water = farmWater(monday28());
+  const list = water.rows.filter(r => r.thisWeek.minutesARun).map(r => [r.zoneId, r.thisWeek.minutesARun, r.thisWeek.runsADay]);
+  const ran = { ...ranOn(W26.slice(0, 3), list), ...ranOn([W26[3]], list.filter(([id]) => id !== 'a1')) };
+  const book = yes28(monday28(), water);
+  return { ...book, reports: { ...book.reports, ...ran } };
+};
+
+t('weekWater (#702 example, June 28): every zone in minutes a day in both columns, House A steered with Thursday off, bags in runs, a clock not in place a draft, no clock no valve', () => {
+  const water = farmWater(monday28());
+  assert.deepStrictEqual(water.rows.map(r => [r.zoneId, r.lastWeek.minutesADay, r.thisWeek.minutesADay, r.thisWeek.state, r.ends.state]), [
+    ['o1', 28, 37, 'change', 'Ideal'], ['o2', 30, 10, 'change', 'Ideal'], ['o3', 21, 21, 'same', 'Ideal'], ['o4', 15, 15, 'same', 'Ideal'], ['o5', 11, 11, 'same', 'Ideal'],
+    ['o6', 15, 15, 'same', 'Ideal'], ['o7', 16, 16, 'same', 'Ideal'], ['a1', 42, 42, 'steer', 'Getting dry'], ['b2', 30, 27, 'draft', 'Ideal'], ['e1', 20, 10, 'no valve', 'Ideal']]);
+  const steer = rowOf(water, 'a1'), bags = rowOf(water, 'b2');
+  assert.deepStrictEqual([steer.thisWeek.minutesARun, steer.thisWeek.runsADay, steer.thisWeek.skipDays, steer.thisWeek.starts], [14, 3, [W26[3]], ['05:00', '06:00', '07:00']]);
+  assert.deepStrictEqual(steer.why.map(w => w.kind), ['steer', 'soil', 'need'], 'the steer is said once, and a house counts no rain');
+  assert.deepStrictEqual([bags.lastWeek.minutesARun, bags.lastWeek.runsADay, bags.thisWeek.minutesARun, bags.thisWeek.runsADay], [3, 10, 3, 9]);
+  assert.deepStrictEqual(rowOf(water, 'o1').ends, { level: 78.9, state: 'Ideal' });
+  assert.deepStrictEqual([rowOf(water, 'o1').clock, rowOf(water, 'o1').station, rowOf(water, 'e1').clock], ['Fields', 1, null]);
+  assert.ok(water.byHand.some(g => g.gardenId === 'g-north-field') && !water.byHand.some(g => [SOUTH, HA].includes(g.gardenId)), 'a garden with no valve is watered by hand');
+  assert.strictEqual(water.approved, null);
+  assert.strictEqual(water.zoneIds.length, FARM.length);
+});
+t('weekWater (#702): a capped zone names what it wanted and is given its max; a steered zone keeps its skipped day once; a zone with a leak, with nothing growing or with no forecast keeps last week and is not in the approval', () => {
+  const capped = rowOf(farmWater(monday28({ o1: { maxMinutes: 30 } })), 'o1');
+  assert.deepStrictEqual([capped.thisWeek.minutesADay, capped.atMax], [30, { wanted: 37 }]);
+  const leaking = farmWater(K.leak(monday28(), SOUTH, JUN28, { id: 'lk-702', zoneId: 'o2', result: 'found', bedId: 'south-field-2', kind: 'tape', spot: 'door', at: at(JUN28) }));
+  const row = rowOf(leaking, 'o2');
+  assert.deepStrictEqual([row.thisWeek.state, row.thisWeek.minutesADay, row.why[0].kind], ['held', 30, 'held']);
+  assert.ok(!leaking.zoneIds.includes('o2') && !('o2' in leaking.approval.zones));
+  const bare4 = rowOf(farmWater(monday28({ o4: { beds: ['south-field-4'] } })), 'o4');
+  assert.deepStrictEqual([bare4.thisWeek.state, bare4.why[0].text], ['held', 'Nothing is growing on it.']);
+  const dry = farmWater(monday28(), JUN28, { ...onDay(MONDAYS), forecast: null });
+  assert.deepStrictEqual([rowOf(dry, 'o1').thisWeek.state, rowOf(dry, 'o1').thisWeek.minutesADay, dry.zoneIds], ['held', 28, []]);
+});
+t('weekWater (#702): the hourly forecast begins at the hour it is read, so on Monday morning the day itself has no high; the week is still worked out', () => {
+  const begun = { sun: 0.6, days: MONDAYS.days.map((d, i) => (i ? d : { date: d.date, light: d.light })) };
+  assert.deepStrictEqual(farmWater(monday28(), JUN28, onDay(begun)).rows.map(r => r.thisWeek.minutesADay), farmWater(monday28()).rows.map(r => r.thisWeek.minutesADay));
+  assert.strictEqual(rowOf(farmWater(monday28(), JUN28, onDay({ sun: 0.6, days: [] })), 'o1').thisWeek.state, 'held');
+});
+t('weekWater (#702): asked on Friday, a week nobody approved is worked out from Monday’s soil, and Friday’s squeeze says where it stands now', () => {
+  const zone = { id: 'two', gardenId: HA, name: 'House A, two beds', beds: ['house-a-1', 'house-a-2'], maxMinutes: 60 };
+  const squeezed = (book, day, feel) => K.soil(book, HA, day, { zoneId: 'two', feel, at: at(day) });
+  const book = squeezed({ zones: { two: zone }, setups: { [HA]: { tape: W.BUILT_IN.tapes[0].id } }, reports: ranOn(JUN21_27, []) }, JUN28, 'moist');
+  const plantings = plan.plantings.map(p => (zone.beds.includes(p.bedId) ? { ...p, tapeLines: 3, tapeLinesAt: at(JUN21_27[0]) } : p));
+  const on = (b, day) => rowOf(FW.weekWater(engOf(b, { plantings }), day, onDay(MONDAYS)), 'two');
+  const mon = on(book, JUN28), fri = on(squeezed(book, JUL2, 'dry'), JUL2);
+  assert.ok(mon.startLevel > 60 && mon.thisWeek.minutesADay > 0, JSON.stringify(mon));
+  assert.deepStrictEqual([fri.startLevel, fri.thisWeek.minutesADay, fri.ends.level < mon.ends.level], [mon.startLevel, mon.thisWeek.minutesADay, true]);
+  assert.ok(fri.now.level < mon.now.level);
+});
+t('weekWater (#702): each zone says which way its water goes, by how many inches, and how far it stands under its refill point', () => {
+  const rows = farmWater(monday28()).rows, changeOf = id => rowOf({ rows }, id).change;
+  assert.deepStrictEqual(changeOf('o1'), { way: 'more', inches: 0.47, lot: true }, '28 to 37 min a day at 0.45 in an hour');
+  assert.deepStrictEqual(changeOf('a1'), { way: 'less', inches: -0.18, lot: false }, 'the same 42 min a day with Thursday off');
+  assert.strictEqual(rowOf(farmWater({ ...monday28(), reports: {} }), 'o1').change, null, 'no run of last week is known');
+  assert.deepStrictEqual([rowOf({ rows }, 'o1').refill, rowOf({ rows }, 'o1').now.short, rowOf({ rows }, 'o2').now.short], [50, 0.08, 0]);
+});
+t('approving the week (#702): one record of every zone and when; the approved figures stand through the week whatever is read later; approving again replaces it, Undo restores the one before, and the book holds no send', () => {
+  const book = monday28(), water = farmWater(book), once = yes28(book, water);
+  const kept = A.approvalOf(once, JUL2);
+  assert.deepStrictEqual([kept.at, kept.by, Object.keys(kept.zones).sort()], [at(JUN28, '14:00'), 'Farm', FARM.map(z => z.id).sort()]);
+  assert.deepStrictEqual([kept.zones.o1.minutesADay, kept.zones.a1.skipDays], [37, [W26[3]]]);
+  const after = farmWater(once, JUL2, onDay(FRIDAYS));
+  assert.deepStrictEqual(after.rows.map(r => [r.zoneId, r.thisWeek]), water.rows.map(r => [r.zoneId, r.thisWeek]), 'an approval never grows by itself');
+  assert.deepStrictEqual([after.approved.at, after.approved.zoneIds.length], [at(JUN28, '14:00'), FARM.length]);
+  assert.deepStrictEqual(farmWater(once).rows.map(r => r.days), water.rows.map(r => r.days), 'approving moves no evening');
+  const twice = A.approveWeek(once, JUN28, { ...water.approval, zones: { ...water.approval.zones, o1: { ...water.approval.zones.o1, minutesADay: 40, minutesARun: 40 } }, by: 'Farm', at: at(JUN28, '15:00') });
+  assert.strictEqual(rowOf(farmWater(twice), 'o1').thisWeek.minutesADay, 40);
+  const back = A.undoApproval(twice, JUN28, { at: at(JUN28, '15:05') });
+  assert.deepStrictEqual([rowOf(farmWater(back), 'o1').thisWeek.minutesADay, A.approvalOf(back, JUN28).at > kept.at], [37, true]);
+  const none = A.undoApproval(once, JUN28, { at: at(JUN28, '15:05') });
+  assert.strictEqual(A.approvalOf(none, JUN28), null);
+  assert.strictEqual(farmWater(none).approved, null);
+  assert.deepStrictEqual([once.reports, once.zones], [book.reports, book.zones], 'nothing is sent and no run is written');
+  assert.throws(() => A.undoApproval(book, JUN28, {}), /not approved/);
+  // the next week, with no run of it known, goes on from the figures approved
+  const next = rowOf(FW.weekWater(engOf({ ...once, reports: {} }), '2027-07-05', onDay(null)), 'o1');
+  assert.deepStrictEqual(next.lastWeek, { minutesADay: 37, minutesARun: 37, runsADay: 1, from: 'approved' });
+});
+t('needsYou (#702, July 2): counted rain that did not come is one item with a row for each of the seven zones, Front Field South +60 on Saturday at its max; each its own yes; one left alone does not come back for that rain', () => {
+  const book = friday(), { items } = needs(book);
+  const rain = items.filter(i => i.kind === 'rainMissed');
+  assert.deepStrictEqual([rain.length, rain[0].on, rain[0].short, rain[0].push, rain[0].zones.map(z => z.zoneId)], [1, JUL3, 0.33, true, ['o1', 'o2', 'o3', 'o4', 'o5', 'o6', 'o7']]);
+  assert.deepStrictEqual(items.filter(i => i !== rain[0]).map(i => [i.kind, i.push, i.zones.map(z => z.zoneId)]), [['crossing', true, ['a1']]], 'House A counts no rain: a hot weekend is a reason of its own');
+  const [south] = rain[0].zones;
+  assert.deepStrictEqual([south.minutes, south.atMax, south.ends, south.left.state, south.answer], [60, { wanted: 66 }, { level: 73.1, state: 'Ideal' }, 'Too dry', null]);
+  assert.deepStrictEqual([south.days.length, south.days.at(-1).pctFull, south.days.at(-2).minutes - south.days.at(-1).minutes], [7, 73.1, 60], 'its week with the 60 min in it');
+  const answer = (fate, time, on = JUL3) => A.answerOneOff(book, SOUTH, JUL2, { zoneId: 'o1', reason: rain[0].reason, on, fate, minutes: 60, at: at(JUL2, time) });
+  const approved = needs(answer('approved', '12:00')).items.find(i => i.kind === 'rainMissed');
+  assert.deepStrictEqual(approved.zones.map(z => (z.answer ? z.answer.fate : null)), ['approved', ...rain[0].zones.slice(1).map(() => null)]);
+  assert.deepStrictEqual(rowOf(farmWater(answer('approved', '12:00'), JUL2, onDay(FRIDAYS)), 'o1').ends, south.ends, 'the week then ends where the one-off said');
+  for (const day of [JUL2, JUL3]) assert.ok(!needs(answer('declined', '12:00'), day).items.some(i => i.reason === rain[0].reason && i.zones.some(z => z.zoneId === 'o1')), `left alone, asked again on ${day}`);
+  const taken = A.answerOneOff(answer('approved', '12:00'), SOUTH, JUL2, { zoneId: 'o1', reason: rain[0].reason, on: JUL3, fate: 'open', minutes: 60, at: at(JUL2, '12:01') });
+  assert.deepStrictEqual(needs(taken).items, items, 'an answer taken back leaves the ask as it was');
+});
+t('needsYou (#702): a zone that keeps above its refill point asks nothing; a week nobody approved is judged on the schedule that ran; a zone nothing is known of is not asked for', () => {
+  assert.deepStrictEqual(needs(monday28(), W26[1], onDay(MONDAYS)).items.flatMap(i => i.zones.map(z => z.zoneId)).filter(id => id !== 'o1'), []);
+  // Tuesday noon, one of House A's three runs in: the other two are still to come
+  const noon = { ...yes28(monday28()), reports: { ...monday28().reports, ...ranOn([JUN28], [['a1', 14, 3]]), ...ranOn([W26[1]], [['a1', 14, 1]]) } };
+  assert.strictEqual(rowOf(farmWater(noon, W26[1]), 'a1').days.find(d => d.date === W26[1]).minutes, 42);
+  const strange = needs({ ...monday28(), reports: {} }).items.flatMap(i => i.zones.map(z => z.zoneId));
+  assert.deepStrictEqual(strange, []);
+});
+t('needsYou (#702): last week’s asks not done stay a week with their age, then move to To do and are said once; one ticked or answered is gone', () => {
+  const ask = (book, id, day, key) => K.task(book, { id, text: key, gardenId: HA, from: { walk: K.keyOf(HA, day), key }, at: at(day) });
+  let book = ask({ zones: {} }, 't1', JUN21_27[0], 'move:drier');
+  book = ask(book, 't2', JUN21_27[0], 'work:clips');
+  book = ask(book, 't3', '2027-06-14', 'sample:leaf');
+  book = ask(book, 't4', JUN28, 'move:days');
+  const list = b => { const n = needs(b, JUN28, {}); return [n.carried.map(a => [a.id, a.asked, a.age]), n.toTodo.map(a => a.id)]; };
+  assert.deepStrictEqual(list(book), [[['t1', JUN21_27[0], 7]], ['t3']]);
+  assert.deepStrictEqual(list(A.answerChange(book, HA, JUN28, { module: 'hand', what: 'ask', unitId: 't1', fate: 'declined', to: null, at: at(JUN28) })), [[], ['t3']]);
+});
+
 // ---------- next season's climate settings (#1021), on 2026 as it was recorded: the archive's daily table, Apr 2 to Nov 12 ----------
 const csv = f => {
   const [head, ...lines] = fs.readFileSync(path.join(__dirname, '../docs/data/houses-climate-2026', f), 'utf8').trim().split(/\r?\n/).map(l => l.split(','));
