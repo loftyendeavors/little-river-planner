@@ -629,10 +629,11 @@ div.np-fc-show:not(.np-pop) :is(input[type="search"], .np-key) { background: #ff
 .np-fc-crop .thumb { flex: none; border-radius: var(--np-corner-8); overflow: hidden; }
 .np-fc-by { flex: none; min-width: 112px; height: 24px; padding: 0 var(--np-space-8); border: 0; border-radius: var(--np-corner-8); background: var(--np-hot-soft); color: var(--np-hot-ink); font: 400 var(--np-type-15)/24px var(--np-face); }
 .np-fc-by[data-why] { background: none; color: var(--np-mut); }
-.np-fc-dots { position: absolute; right: 0; display: grid; place-items: center; width: 28px; height: 27px; padding: 0; border: 0; border-radius: var(--np-corner-8); background: #fff; color: var(--np-mut); opacity: 0; }
+/* the dots take no room of their own: they come over the end of the crop's name, and never over the key beside it */
+.np-fc-dots { position: relative; flex: none; display: grid; place-items: center; width: 28px; height: 24px; margin-left: -36px; padding: 0; border: 0; border-radius: var(--np-corner-8); background: #fff; color: var(--np-mut); opacity: 0; }
 .np-fc-dots:is(:focus-visible, [aria-expanded="true"]) { opacity: 1; }
 @media (hover: hover) { .np-fc-row:hover .np-fc-dots { opacity: 1; } .np-fc-dots:hover { background: var(--np-field); color: var(--np-ink); } }
-@media (hover: none) { .np-fc-dots { position: static; opacity: 1; } }
+@media (hover: none) { .np-fc-dots { margin-left: 0; opacity: 1; } }
 .np-fc-row[data-none] .np-fc-total { cursor: pointer; }
 /* its weeks: a run in one color, a step stronger the nearer it is to the crop's own best */
 .np-fc-c { --np-fc-c: transparent; }

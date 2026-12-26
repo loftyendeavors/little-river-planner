@@ -219,6 +219,9 @@ with sync_playwright() as pw:
       return { want: short.map(x => x.key).sort(), got: none.map(r => r.dataset.crop + '|' + (r.dataset.thing || '')).sort(), top: rows.slice(0, none.length).every(r => 'none' in r.dataset), first: none.length ? none[0].dataset.crop : null, from: Object.fromEntries(short.map(x => [x.key, E.d2s(x.gaps[0].from)])) };"""
     gp = js(GAPS)
     check("the crops with three weeks or more of none still to come stand on top, those and no other", len(gp["want"]) > 2 and gp["got"] == gp["want"] and gp["top"], gp)
+    clash = js("""const over = (a, b) => a && b && a.right > b.left + 0.5 && b.right > a.left + 0.5, box = x => x && x.getBoundingClientRect();
+      return hooks('fc-more').filter(b => over(box(b), box(b.closest('tr').querySelector('.np-fc-by')))).length;""")
+    check("a row's dots never lie over its sowing day", clash == 0, clash)
     steps0 = js("return S.undo.length;")
     for what, sel in (("its name", '[data-hook="fc-name"]'), ("an empty week", 'td[data-gap]')):
         page.locator(f'[data-hook="fc-table"] tr[data-none] {sel}').first.click(); wait(900)
