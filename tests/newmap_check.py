@@ -61,6 +61,10 @@ async def main():
         for n in '12345':
             await g.keyboard.press(n); await g.wait_for_timeout(120); keys[n] = await g.evaluate("(() => { const v = LRFMapPage.view(); return JSON.stringify([...v.gardens.values()].map(G => G.stands)) + v.day; })()")
         check('five questions, five answers, on the same day', len(set(keys.values())) == 5 and all(v.endswith('200') for v in keys.values()), {k: v[-3:] for k, v in keys.items()})
+        late = []
+        for gap in (30, 100, 200):
+            late.append(await g.evaluate("async gap => { const w = ms => new Promise(r => setTimeout(r, ms)), v = LRFMapPage.view(), old = () => [...v.gardens.values()].filter(G => G.shown !== G.stands).length; LRFMapPage.setAsk('date'); await w(gap); LRFMapPage.setAsk('money'); await w(1800); const a = old(); LRFMapPage.setAsk('name'); await w(gap); v.setDay(150); await w(1800); const b = old(); v.setDay(200); await w(400); return a + b; }", gap))
+        check('a second question or day pressed in a hurry: no garden keeps an answer to the first', not any(late), late)
         await g.keyboard.press('ArrowRight'); await g.wait_for_timeout(100); check('a day on is the planner’s day too', await g.evaluate("LRFEngine.d2s(LRFApp.state.date) === LRFEngine.d2s(LRFMapPage.say().dateOf[201])"))
         await g.keyboard.press('1')
         for w, h in ((1280, 720), (1707, 842), (3440, 1440)):

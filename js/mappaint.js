@@ -64,12 +64,12 @@
         draw.wear(colors);
         postMessage({ said: 'ready' });
       },
-      async photos({ list }) {
+      async photos({ list, n }) {
         await Promise.all(list.map(async ([key, blob]) => {
           pictures[key] = await createImageBitmap(blob).catch(() => null);   // a picture that can't be read is a bed without one
         }));
         draw.photos(key => pictures[key]);
-        postMessage({ said: 'photos' });
+        postMessage({ said: 'photos', n });
       },
       paint({ job }) {
         const { c, box, pieces } = paint.garden(job), picture = c.transferToImageBitmap(), small = pieces && pieces.map(p => ({ ...p, c: p.c.transferToImageBitmap() }));
@@ -80,7 +80,7 @@
       try {
         await TAKES[e.data.take](e.data);
       } catch (error) {
-        postMessage({ said: 'failed', take: e.data.take, why: String(error) });
+        postMessage({ said: 'failed', take: e.data.take, n: e.data.n, why: String(error) });
       }
     };
   }
@@ -107,6 +107,8 @@
       this.count = 0;
       this.has = new Map();
       this.here = {};
+      this.sent = new Map();
+      this.sends = 0;
       this.apart = false;
     }
     async open(colors) {
@@ -140,23 +142,23 @@
     }
     send(list) {
       return new Promise(done => {
-        this.gotPhotos = done;
-        this.worker.postMessage({ take: 'photos', list });
+        this.sent.set(++this.sends, done);
+        this.worker.postMessage({ take: 'photos', list, n: this.sends });
       });
     }
+    /** Ends when every picture asked for so far is there, also those an earlier call is still bringing. */
     async photos(map) {
       const list = [...map].filter(([key, blob]) => this.has.get(key) !== blob);
-      if (!list.length) return false;
       for (const [key, blob] of list) this.has.set(key, blob);
-      if (this.apart) {
-        await this.send(list);
-        return true;
-      }
+      if (list.length) this.coming = Promise.all([this.coming, this.apart ? this.send(list) : this.take(list)]);
+      await this.coming;
+      return list.length > 0;
+    }
+    async take(list) {
       await Promise.all(list.map(async ([key, blob]) => {
         this.here[key] = await createImageBitmap(blob).catch(() => null);
       }));
       root.LRFMapDraw.photos(key => this.here[key]);
-      return true;
     }
     /** urgency: the lowest goes first; among equals the one asked first. */
     ask(place, job, urgency, done) {
@@ -187,7 +189,8 @@
     }
     hears(m) {
       if (m.said === 'photos' || m.take === 'photos') {
-        this.gotPhotos();
+        this.sent.get(m.n)();
+        this.sent.delete(m.n);
         return;
       }
       const done = this.done;

@@ -42,6 +42,7 @@
       this.name = name;
       this.most = most;
       this.free = [];
+      this.going = new WeakSet();
     }
     take() {
       const c = this.free.pop() || document.createElement('canvas');
@@ -54,6 +55,16 @@
       c.remove();
       quiet(c);
       if (this.free.length < this.most) this.free.push(c);
+    }
+    /** Give it back when something has ended. Asked twice for the same one, it still comes back once: two places never hold one canvas. */
+    giveAfter(c, ended) {
+      if (this.going.has(c)) return;
+      this.going.add(c);
+      const end = () => {
+        this.going.delete(c);
+        this.give(c);
+      };
+      ended.then(end, end);
     }
     /** Make n of them and show each once where nobody looks, so that their first use costs nothing. */
     async ready(n) {
@@ -492,9 +503,8 @@
       const w = picture.width, tall = picture.height, c = hold(NEAR.take(), picture), old = [...host.children].filter(e => e.style.zIndex === '1');
       c.style.cssText = `width:${w}px;height:${tall}px;z-index:1;transform:translate3d(${box[0]}px,${box[1]}px,0) scale(${box[2] / w},${box[3] / tall})`;
       host.append(c);
-      const end = () => old.forEach(e => NEAR.give(e));
-      if (still() || !fade) end();
-      else c.animate([{ opacity: 0 }, { opacity: 1 }], { duration: fade * 1000, easing: 'ease-out' }).finished.then(end, end);
+      const ended = still() || !fade ? Promise.resolve() : c.animate([{ opacity: 0 }, { opacity: 1 }], { duration: fade * 1000, easing: 'ease-out' }).finished;
+      for (const e of old) NEAR.giveAfter(e, ended);
       return c;
     }
     /**
@@ -554,8 +564,14 @@
               if (pieces && !G.hidden) this.runs(G, pieces, box, home.s, change);
               G.pair.put(picture, box, { fade: G.hidden ? 0 : !G.drawn ? LEN.light : pieces ? LEN.small : LEN.bed });
               G.drawn = true;
+              G.shown = stands;
             };
-            if (swept) roll(box, wait => G.pair.put(picture, box, { run: wait, upright }), plain);
+            // a later question or day has been asked since: its own picture is on the way, and this one must not lie over it
+            if (swept) roll(box, wait => {
+              if (G.stands !== stands) return;
+              G.pair.put(picture, box, { run: wait, upright });
+              G.shown = stands;
+            }, plain);
             else plain();
           });
         }
@@ -584,8 +600,7 @@
       this.studio.drop(`near ${id}`);
       for (const c of [...G.el.children].filter(e => e.style.zIndex === '1')) {
         c.style.zIndex = 2;
-        const end = () => NEAR.give(c);
-        c.animate([{ opacity: 1 }, { opacity: 0 }], { duration: still() ? 0 : 380, easing: 'ease-in-out', fill: 'forwards' }).finished.then(end, end);
+        NEAR.giveAfter(c, c.animate([{ opacity: 1 }, { opacity: 0 }], { duration: still() ? 0 : 380, easing: 'ease-in-out', fill: 'forwards' }).finished);
       }
     }
     under(G, on) {
