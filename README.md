@@ -290,6 +290,7 @@ Sync works from the planner's web address, in any current browser. The single of
 |---|---|
 | `index.html`, `css/`, `js/` | The app. Plain scripts, no build step needed to run. |
 | `css/parts.css`, `js/parts.js` | The bar over every page, and the shared parts every page of the new look is made from (`DESIGN.md`). `css/app.css` holds the pages not built again yet. |
+| `js/landchart.js` | The land chart (`LRFParts.land`): a night, a week, a season or a field drawn as hills, with every figure straight under its place. |
 | `js/phonebar.js` | A phone's bar at the foot, the page More, and the line where trouble with saving stands. |
 | `js/awake.js` | The dot nobody sees that keeps the screen from dozing, so that the first touch within a minute of the last answers at once. |
 | `js/engine.js` | Planning calculations. |
