@@ -3,7 +3,7 @@
  * Every answer is held to the engine and to the planner's own openings, worked out here the long way round, bed by bed and day by day:
  *   1. what stands is what the Map draws (cropsAt): each planting with its ground, how far along it is, whether it is picked, its next date.
  *      Ground booked twice gives both; a planting longer than its bed keeps its length
- *   2. ground is open where a whole bed is an opening that three of the grower's crops fit, in a field until the first fall frost; a bed
+ *   2. ground is open where a whole bed is an opening that three of the grower's crops fit, in a field until outdoor planting ends; a bed
  *      in its turnover days, or with too little time left, is at rest; a bed with nothing all year is open from the first field date
  *   3. what comes after is the first day on which something new goes in, or the ground comes open; in a shared bed the other half counts
  *   4. the year is those same days in order, crops that share the bed at once as one step
@@ -81,21 +81,21 @@ const long = annual.find(x => eng.overflow(x.p, x.r));
 check('a planting longer than its bed keeps its length', long && Y.on(long.p.bedId, long.r.field).crops.find(x => x.p.id === long.p.id).place.a1 > eng.capOf(long.r.b), long && long.p.id);
 
 // 2. open ground, the long way: every crop on his list tried in every opening of a whole bed
-const frost = E.monthDayDate(YEAR, FD.read(eng).dates.frostFirst), field = b => eng.gardenOf(b).type === 'field';
+const frost = E.monthDayDate(YEAR, FD.read(eng).dates.frostFirst), closes = E.monthDayDate(YEAR, FD.read(eng).dates.lastOutdoorField), field = b => eng.gardenOf(b).type === 'field';
 const should = new Map(Y.beds.map(b => [b.id, []]));
 for (const o of S.openings(eng, { empty: true })) {
   if (!o.whole || new Set(S.fits(eng, o, {}).map(t => t.crop.id)).size < 3) continue;
-  should.get(o.bed.id).push({ from: o.from, to: field(o.bed) && frost < o.to ? frost : o.to });
+  should.get(o.bed.id).push({ from: o.from, to: field(o.bed) && closes < o.to ? closes : o.to });
 }
-holds('ground is open where a whole bed is, and three crops still go in and are picked; in a field until the first fall frost', hunt(Y.beds, (b, d) => {
+holds('ground is open where a whole bed is, and three crops still go in and are picked; in a field until outdoor planting ends', hunt(Y.beds, (b, d) => {
   const o = Y.on(b.id, d).open, z = should.get(b.id).find(x => x.from <= d && d <= x.to);
   return (o ? D(o.to) : 'no') !== (z ? D(z.to) : 'no') && [o ? D(o.to) : 'no', z ? D(z.to) : 'no'];
 }));
 const few = S.openings(eng, { empty: true }).find(o => { const n = o.whole ? S.fits(eng, o, {}).length : 0; return o.whole && n < 3 && !eng.cropsAt(o.bed.id, o.from).length; });
 check('ground too short for three crops is at rest', few && !Y.on(few.bed.id, few.from).open, few && few.id);
 const bare = Y.beds.find(b => eng.isSoilBed(b) && field(b) && !eng.plantingsIn(b.id).length), start = bare && eng.fieldPlantingWindow(bare, YEAR).from;
-check('a field bed with nothing all year is open from the first field date to the first fall frost, and at rest outside them', bare && start && !Y.on(bare.id, E.addDays(start, -1)).open && Y.on(bare.id, start).open
-  && Y.on(bare.id, frost).open && !Y.on(bare.id, E.addDays(frost, 1)).open, bare && [bare.id, D(start), D(frost)]);
+check('a field bed with nothing all year is open from the first field date to the day outdoor planting ends, and at rest outside them', bare && start && !Y.on(bare.id, E.addDays(start, -1)).open && Y.on(bare.id, start).open
+  && Y.on(bare.id, closes).open && !Y.on(bare.id, E.addDays(closes, 1)).open, bare && [bare.id, D(start), D(closes)]);
 const turning = annual.find(x => { const next = E.addDays(x.r.last, 1); return eng.isSoilBed(x.r.b) && !eng.cropsAt(x.p.bedId, next).length && eng.occupancyThrough(x.p, x.r) >= next; });
 check('a bed in its turnover days is at rest', turning && !Y.on(turning.p.bedId, E.addDays(turning.r.last, 1)).open && !Y.on(turning.p.bedId, E.addDays(turning.r.last, 1)).crops.length, turning && turning.p.id);
 

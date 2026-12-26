@@ -316,8 +316,9 @@
     // ── a garden opened ──
     const until = n => (!n ? 'Done' : n.what === 'last' ? `Until ${said(n.on)}` : `Pick ${said(n.on)}`);
     const lower = w => w.charAt(0).toLowerCase() + w.slice(1);
-    /** Ground that stays open to the end of what can still grow there needs no day. */
-    const openTo = o => (dayOf(o.to) >= season.to ? 'All season' : `Until ${said(o.to)}`);
+    /** Ground that stays open to the end of what can still go in there needs no day: in a field that is the day outdoor planting ends. */
+    const closing = id => (eng.envOf(eng.bedOf(id)) === 'field' ? Math.min(season.to, season.closes) : season.to);
+    const openTo = (o, id) => (dayOf(o.to) >= closing(id) ? 'All season' : `Until ${said(o.to)}`);
     /** When most of a garden comes free on one same day, that is said once, for the garden. */
     function restOf(g, day) {
       if (g.kind !== 'beds') return null;
@@ -346,7 +347,7 @@
         : after.open ? ['Then open', said(after.on)] : [`Then ${lower(both([...new Set(after.crops.map(c => planting(c.p, c.r).crop))]))}`, said(after.on)];
       return { ...says, q: null, crops: null, parts: parts.map(p => ({ ...send(p), full: p.x.full, when: until(p.next) })), more: figure ? figure.more : null,
         crop: parts.length ? cropsSaid(cropsOf(parts))[0] : open ? 'Open' : 'Resting', varieties: !parts.length ? [] : full.length ? full : b.called ? [b.called] : [],
-        when: figure ? figure.word[0] : parts.length ? (days.length === 1 ? days[0] : picking ? 'Picking now' : `Pick ${said(new Date(Math.min(...parts.filter(p => p.next).map(p => p.next.on))))}`) : open ? openTo(open) : '',
+        when: figure ? figure.word[0] : parts.length ? (days.length === 1 ? days[0] : picking ? 'Picking now' : `Pick ${said(new Date(Math.min(...parts.filter(p => p.next).map(p => p.next.on))))}`) : open ? openTo(open, b.id) : '',
         hot: picking && !figure && !front, then: parts.length ? then : null, ...forward(b.id, front) };
     }
     function openedTower(b, day, ask, front) {
@@ -383,7 +384,7 @@
       return Y.year(id).map(s => {
         const from = dayOf(s.from), to = s.to === Infinity ? DAYS : Math.min(DAYS, dayOf(s.to));
         if (s.open) {
-          const early = from <= Math.max(season.from, SCALE) + 1, late = to >= season.to;
+          const early = from <= Math.max(season.from, SCALE) + 1, late = to >= closing(id);
           const words = early && late ? 'Open all season' : early ? `Open to ${said(s.to)}` : late ? `Open from ${said(s.from)}` : `Open ${said(s.from)} to ${said(s.to)}`;
           return { open: true, from, to, said: [words, early ? 'Open' : said(s.from)] };
         }
@@ -492,7 +493,8 @@
       }
     }
     const frost = E.monthDayDate(YEAR, dates.dates.frostFirst), first = [dates.dates.firstCoolField, dates.dates.firstWarmField].map(md => E.monthDayDate(YEAR, md)).filter(E.validDate);
-    const season = { from: first.length ? dayOf(new Date(Math.min(...first))) : 90, to: E.validDate(frost) ? dayOf(frost) : 304 }, full = Y.fullest(ground);
+    const closes = E.monthDayDate(YEAR, dates.dates.lastOutdoorField);
+    const season = { from: first.length ? dayOf(new Date(Math.min(...first))) : 90, to: E.validDate(frost) ? dayOf(frost) : 304, closes: E.validDate(closes) ? dayOf(closes) : 273 }, full = Y.fullest(ground);
     const isOpen = (id, day) => !on(id, day).crops.length && !!on(id, day).open;
     /** The first day of the plan's year a planting stands in its bed: the day itself where it does. */
     function dayFor(p, day) {

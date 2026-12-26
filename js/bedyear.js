@@ -42,7 +42,7 @@
 
   function read(eng) {
     const { year: YEAR, dates } = FarmDates.read(eng), JAN1 = new Date(YEAR, 0, 1), DEC31 = new Date(YEAR, 11, 31);
-    const frost = E.monthDayDate(YEAR, dates.frostFirst);
+    const closes = E.monthDayDate(YEAR, dates.lastOutdoorField);
     const inUse = b => b.active !== false && (eng.gardenOf(b) || {}).active !== false && (eng.isSoilBed(b) || eng.isCt(b));
     const beds = (eng.plan.beds || []).filter(inUse);
 
@@ -107,14 +107,14 @@
       crops = tried();
       for (const o of S.openings(eng, { empty: true })) if (o.whole) whole.set(o.bed.id, [...(whole.get(o.bed.id) || []), o]);
     }
-    /** The days a bed's ground stands open, in order. In a field they end at the first fall frost. */
+    /** The days a bed's ground stands open, in order. In a field they end with "Outdoor planting ends": after it nothing more is offered a place there. */
     function openIn(bedId) {
       let list = openOf.get(bedId);
       if (list) return list;
       findOpenings();
       list = [];
       for (const o of whole.get(bedId) || []) {
-        const to = eng.envOf(o.bed) === 'field' && frost && frost < o.to ? frost : o.to;
+        const to = eng.envOf(o.bed) === 'field' && E.validDate(closes) && closes < o.to ? closes : o.to;
         if (to >= o.from && enough(o)) list.push({ from: o.from, to });
       }
       openOf.set(bedId, list);
