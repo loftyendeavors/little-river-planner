@@ -88,7 +88,7 @@ NODE = [
   ('test 5 is not made: two sowings\' seed on one planting', "        if (n(p) > Math.max(1, n(M.get(p.id)), n(T.get(p.id)))) return", "        if (false) return", '5. a planting that draws seed for two sowings'),
   ('test 5 is not made: a lot below zero', "        if (num(lot.quantity) < 0) return", "        if (false) return", '5. a lot below zero'),
   ('test 5 is not made: an overdraw nobody reported', "        if (to.q < -1e-6 && !items.some(", "        if (false && !items.some(", '5. a lot drawn below zero that the report does not name'),
-  ('test 5 works the lots the same way they were set, not from the seed lines', "(P.has(home.get(batch)) ? drew(batch + '\\u0000' + lotId, lotId, m, t) : byLog(s, m, t))", "byLog(s, m, t)", '5. seed lines left on a planting'),
+  ('test 5 works the lots the same way they were set, not from the seed lines', "(P.has(home.get(batch)) ? drew(batch, lotId, m, t) : byLog(s, m, t))", "byLog(s, m, t)", '5. seed lines left on a planting'),
   ('test 5 takes the logs\' word though no side holds those seed lines', "near(m, t) && (own === 2 || (own === 1 && !!lot && (lot.deleted === true || lot.unit !== unitOf.get(key)))) ? t : -n;", "near(m, t) ? t : -n;", '5. a sowing both devices hold'),
   ('a joined plan that fails a test is handed back all the same', "      return why ? { ok: false, why, report } : { ok: true, plan, report };", "      return { ok: true, plan, report };", 'fails one of the five tests is not handed back'),
   ('a list without ids goes unseen', "        if (objects.length && !idsOf(node)) {", "        if (false) {", 'a list added without ids'),
