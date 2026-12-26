@@ -1753,8 +1753,9 @@ body.phone .work { grid-template-columns: minmax(0, 1fr); grid-template-rows: mi
 body.phone .stage { grid-row: 1; grid-template-rows: minmax(0, 1fr); }
 body.phone .view { display: none; }
 body.phone .view-sow { display: block; }
-body.phone[data-view="trays"] .view-sow { display: none; }
+body.phone:is([data-view="trays"], [data-view="timeline"]) .view-sow { display: none; }
 body.phone[data-view="trays"] .view-trays { display: block; }
+body.phone[data-view="timeline"] .view-timeline { display: grid; }
 body.phone .sw-wrap { gap: var(--space-12); }
 body.phone .tk-tabs { display: flex; }
 body.phone .tk-lists { grid-template-columns: minmax(0, 1fr); }

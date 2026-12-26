@@ -36,6 +36,7 @@
   const { h, clear, day, span, num } = UI;
   const $ = UI.$;
   const SLIM = root.matchMedia('(max-width: 700px)'), slim = () => SLIM.matches;   // a phone's width: each name on a line over its bar, April to October across
+  const onPhone = () => document.body.classList.contains('phone');   // the phone's planner, with its bar at the foot: the map, the library and the season strip are not in it
   const CROWDED = 6, OPENS_AT = 3, LAST_MONTH = 11;   // the year opens on April 1 and at rest runs to its last day
   const PREF_KEY = 'lrf-next:timeline';
   const FILTERS = [['all', 'Whole farm'], ['field', 'Field'], ['cover', 'Houses'], ['tower', 'Towers'], ['crate', 'Crates']];
@@ -937,7 +938,7 @@
       h('div.np-tl-only', { dataset: { for: 'library' } }, line({ hook: 'tl-library' }, 'Crop library', 'Drag a crop onto a bed', () => setLibrary(!libraryOn()), libraryOn())),
       line({ hook: 'openings-open' }, 'List of open ground', 'Every opening on the farm, and what fits', () => { now.menu = false; drawHeadRow(); root.LRFOpenings.open({ cropId: '' }); }),
       line({ hook: 'tl-openings' }, 'Open ground on the chart', 'Where a whole bed has room', () => { prefs.openings = !prefs.openings; savePrefs(); render(); }, prefs.openings),
-      line({ hook: 'tl-strip' }, 'Season strip', 'How full the farm is, play the season, its dates', () => setStrip(!prefs.strip), prefs.strip),
+      onPhone() ? null : line({ hook: 'tl-strip' }, 'Season strip', 'How full the farm is, play the season, its dates', () => setStrip(!prefs.strip), prefs.strip),
       h('ul.np-tl-key', { 'aria-label': 'What the chart shows' }, swatch('k-grow', 'growing'), swatch('k-pick', 'picked'), swatch('k-sow', 'in trays'), swatch('k-open', 'open ground'), swatch('k-watch', 'a day to check'), swatch('k-twice', 'bed booked twice')),
       h('p.np-mut', slim() ? 'Slide the chart with a finger, up or sideways. January to March stand at its left.' : 'Drag a bar to move it. Hold empty chart to slide it; Ctrl and the wheel change the scale.'));
   }
@@ -967,7 +968,8 @@
     foot.replaceChildren(...(slim() && !room ? [ground, sowing()].filter(Boolean) : []));
     if (slim()) {
       const head = one && !room ? P.phoneHead(one.garden.name, { note: n ? `${num(n)} with room this season` : null, back: () => standAlone(''), keys: [...place.children].slice(2) })
-        : P.head('Plan', { tabs: P.pagesOf('timeline'), view: 'timeline', open: v => root.LRFSowView.openPage(v), keys: [room ? roomLine() : menu()] });
+        : onPhone() ? P.phoneHead('Timeline', { keys: [room ? roomLine() : menu()] })
+          : P.head('Plan', { tabs: P.pagesOf('timeline'), view: 'timeline', open: v => root.LRFSowView.openPage(v), keys: [room ? roomLine() : menu()] });
       head.dataset.gone = GONE.join(' ');   // what has no room in a phone's head stands in its menu
       host.replaceChildren(head);
       if (had) refocus(had);
@@ -1349,6 +1351,7 @@
       if (!w || App.state.view !== 'timeline') return;
       if (sized && w !== lastScrollW) settle(w);
     }).observe(scroll);
+    App.on('phone', () => { if (App.state.view === 'timeline' && App.state.ready) drawHeadRow(); });
     App.on('view', () => {
       if (App.state.view !== 'timeline') return;
       if (dirty) render(); else markSel();   // the card may have opened another of the bed's plantings while the Timeline was away

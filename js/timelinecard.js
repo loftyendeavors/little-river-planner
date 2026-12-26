@@ -35,8 +35,12 @@
     const bed = eng.bedOf(sel.bedId), o = seen(bed) && S.openings(eng, { bedId: bed.id, empty: true }).find(x => x.id === sel.id);
     return o && o.whole ? { kind: 'opening', bed, o } : null;
   }
-  const holds = () => { const sel = App.state.sel; if (full && full !== keyOf(sel)) full = ''; return !!what(); };
+  function holds() {
+    if (full && full !== keyOf(App.state.sel)) full = '';
+    return !!what();
+  }
   function more() {
+    if (root.document.body.classList.contains('phone')) root.LRFSowView.leavePhone();   // the full card is a part of the full planner
     full = keyOf(App.state.sel);
     root.LRFCard.redraw();
     draw();
@@ -44,7 +48,10 @@
 
   const head = (pic, title, note) => h('header', pic || null, h('p', h('b', { dataset: { hook: 'tl-card-name' } }, title), h('small', note)), P.key('', () => App.select(null), { icon: 'close', label: 'Close' }));
   /** A key's hook for the checks, and the name it is found again by when the card is drawn anew. */
-  const mark = (el, data) => { Object.assign(el.dataset, data, { key: data.hook }); return el; };
+  function mark(el, data) {
+    Object.assign(el.dataset, data, { key: data.hook });
+    return el;
+  }
 
   // ── a planting ──
   function vessel(r) {
@@ -110,12 +117,22 @@
       const until = performance.now() + 8;
       for (;;) {
         const x = steps.next();
-        if (x.done) { mine.list = x.value.list.filter(q => !q.frost && q.worth > 0 && q.sow >= E.s2d(App.today())); mine.done = true; if (!mine.list.length) mine.list = bare(eng, o); draw(); return; }
+        if (x.done) {
+          mine.list = x.value.list.filter(q => !q.frost && q.worth > 0 && q.sow >= E.s2d(App.today()));
+          mine.done = true;
+          if (!mine.list.length) mine.list = bare(eng, o);
+          draw();
+          return;
+        }
         if (performance.now() >= until) break;
       }
       setTimeout(step, 0);
     };
     setTimeout(step, 0);
+  }
+  function redrawn(change) {
+    Object.assign(fits, change);
+    draw();
   }
   function openCard({ bed, o }) {
     findFits(o);
@@ -125,7 +142,7 @@
     const note = [alone ? '' : o.garden.name, cold ? `${plural(weeks, 'week')} to first frost` : plural(weeks, 'week'), o.after ? `after ${low(o.after.r.c)}` : o.before ? `before ${low(o.before.r.c)}` : ''].filter(Boolean).join(', ');
     const list = fits.list, chosen = list[fits.chosen] || null, shown = fits.all ? list : list.slice(0, 7);
     root.LRFTimeline.tryIn(o.id, chosen);
-    const row = (q, i) => h('button', { type: 'button', 'aria-pressed': String(i === fits.chosen), dataset: { hook: 'tl-fit', key: 'fit', crop: q.crop.id }, onclick: () => { fits.chosen = i; draw(); } },
+    const row = (q, i) => h('button', { type: 'button', 'aria-pressed': String(i === fits.chosen), dataset: { hook: 'tl-fit', key: 'fit', crop: q.crop.id }, onclick: () => redrawn({ chosen: i }) },
       P.tile({ varietyId: q.varietyId, cropId: q.crop.id, color: eng.cropColor(q.crop), label: q.crop.name }), h('span', h('b', listName(q.crop)), h('small', q.gap ? h('em', `none ${days(q.gap.from, q.gap.to)}`) : `Pick ${days(q.firstPick, q.lastPick)}`)),
       q.kind === 'bare' ? null : h('span', h('b', UI.dollars(q.worth)), h('small', F.amount(q.units, q.unit, F.groupOf(q.crop, q.unit, (eng.plan.lrfNext || {}).groups)))));
     const parts = [];
@@ -135,7 +152,7 @@
     });
     return [head(null, `${/^\d/.test(String(bed.bed)) ? 'Bed ' : ''}${bed.bed}, ${when}`, note),
       list.length ? h('div.np-tl-fits-list', parts) : h('p.np-mut', { dataset: { hook: 'tl-fit-none' } }, fits.done ? 'Nothing on your crop list fits here before the season ends.' : 'Working out what fits…'),
-      list.length > shown.length ? h('div.np-tl-rest', h('span', `${num(list.length - shown.length)} more fit`), h('button', { type: 'button', dataset: { hook: 'tl-fit-all' }, onclick: () => { fits.all = true; draw(); } }, 'Show all')) : null,
+      list.length > shown.length ? h('div.np-tl-rest', h('span', `${num(list.length - shown.length)} more fit`), h('button', { type: 'button', dataset: { hook: 'tl-fit-all' }, onclick: () => redrawn({ all: true }) }, 'Show all')) : null,
       h('footer', chosen ? h('p', h('b', chosen.nursery ? `Sow ${day(chosen.sow)}` : `Sow ${day(chosen.plant)}`), h('small', chosen.nursery ? `in the bed ${day(chosen.plant)}` : 'straight in the bed')) : h('p'),
         chosen ? mark(P.key(`Plan ${low(chosen.crop)}`, () => plan(o, chosen), { look: 'go' }), { hook: 'tl-fit-plan' }) : fits.done ? mark(P.key('Everything about it', more), { hook: 'tl-card-more' }) : null)];
   }
@@ -150,10 +167,15 @@
     if (!side || App.state.view !== 'timeline' || !App.state.ready) return;
     const x = what(), key = keyOf(App.state.sel);
     if (!x || x.kind !== 'opening') T.tryIn('', null);
-    if (!x) { side.hidden = true; side.replaceChildren(); delete side.dataset.key; }
-    else {
+    if (!x) {
+      side.hidden = true;
+      side.replaceChildren();
+      delete side.dataset.key;
+    } else {
       const had = side.contains(root.document.activeElement) ? root.document.activeElement.dataset.key : '', top = side.dataset.key === key ? side.scrollTop : 0;
-      side.hidden = false; side.dataset.key = key; side.dataset.kind = x.kind;
+      side.hidden = false;
+      side.dataset.key = key;
+      side.dataset.kind = x.kind;
       UI.add(UI.clear(side), x.kind === 'planting' ? plantingCard(x) : openCard(x));
       side.scrollTop = top;
       const again = had && (side.querySelector(`[data-key="${had}"][aria-pressed="true"]`) || side.querySelector(`[data-key="${had}"]`));
