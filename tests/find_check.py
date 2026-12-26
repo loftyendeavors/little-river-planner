@@ -880,20 +880,21 @@ def run_actions(page):
           and bd_esc == {"closed": True, "focus": "fc-buyers"},
           {"bd_rows": bd_rows[:3], "bd_open": bd_open, "bd_esc": bd_esc})
 
-    # Crew sheet -> field and nursery print choices, never starts printing
+    # Crew sheet -> the field sheet prints at once, on the Map (#1390: it stands in Find, beside Print); the nursery's is a key to press
     page.evaluate("LRFApp.setView('seeds')")
     cs_rows = find(page, "crew sheet")
     cs_ids = [r["id"] for r in cs_rows if r["kind"] == "action"]
     cs_field_go = enter_on(page, "action", "action:print-crew", 250)
-    cs_field = page.evaluate("""(() => { const b = document.getElementById('crewPrintMap');
-      return { view: LRFApp.state.view, visible: !!b && !b.hidden, focus: document.activeElement === b, prints: window.__fdPrintCount }; })()""")
+    cs_field = page.evaluate("""(() => { const sheet = document.querySelector('#printSheet [data-hook=crew-map-sheet]'), prints = window.__fdPrintCount;
+      window.__fdPrintCount = 0;
+      return { view: LRFApp.state.view, sheet: !!sheet, prints }; })()""")
     find(page, "crew sheet")
     cs_nursery_go = enter_on(page, "action", "action:print-week-list", 300)
     cs_nursery = page.evaluate("""(() => { const b = document.querySelector('[data-hook="crew-print-bench"]');
       return { view: LRFApp.state.view, tab: LRFTraysView.tab(), visible: !!b && b.getClientRects().length > 0, focus: document.activeElement === b, prints: window.__fdPrintCount }; })()""")
-    check("crew sheet lists field and nursery print choices and focuses each print button without starting a print job (#756)",
+    check("crew sheet lists field and nursery print choices: the field sheet prints once, the nursery opens at its print button (#756, #1390)",
           bool(cs_rows) and cs_rows[0]["id"] == "action:print-crew" and "action:print-week-list" in cs_ids
-          and cs_field_go and cs_field == {"view": "map", "visible": True, "focus": True, "prints": 0}
+          and cs_field_go and cs_field == {"view": "map", "sheet": True, "prints": 1}
           and cs_nursery_go and cs_nursery == {"view": "trays", "tab": "week", "visible": True, "focus": True, "prints": 0},
           {"cs_ids": cs_ids, "cs_field": cs_field, "cs_nursery": cs_nursery})
 

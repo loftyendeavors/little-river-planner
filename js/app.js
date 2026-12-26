@@ -64,7 +64,14 @@
   /** The start of a backup file's name: the farm's own name as a file can carry it, where the plan says one of its own. */
   const fileStem = () => { const name = String((state.plan && state.plan.settings && state.plan.settings.farm) || '').trim(), farm = name.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40); return `${farm || (name ? 'farm' : 'little-river')}-plan`; };   // accents are dropped, not their letters; a name with no letter a file can carry is "farm"
   function select(sel) { state.sel = sel; if (sel) document.body.dataset.sel = sel.type; else delete document.body.dataset.sel; emit('sel'); }
-  function setView(view) { state.view = view; document.body.dataset.view = view; emit('view'); }
+  /** "map" opens the Map built again where the address asks for it (js/mappage.js, until #1391); `ground`: today's, which Edit layout draws on. */
+  function setView(view, ground) {
+    if (view === 'map' && !ground && root.LRFMapPage) view = root.LRFMapPage.viewName();
+    state.view = view; document.body.dataset.view = view;
+    emit('view');
+  }
+  /** Is a Map on screen, today's or the one built again? */
+  const onMap = () => state.view === 'map' || state.view === 'newmap';
   function arm(payload) { state.armed = payload; document.body.classList.toggle('armed', !!payload); emit('armed'); }
 
   const bedLabel = (b, eng = state.engine) => { const g = eng.gardenOf(b); return `${g ? g.name : 'Garden'} · ${eng.isTower(b) ? 'Tower ' : ''}${b.bed}`; };
@@ -800,7 +807,7 @@
   });   // first listener: views drawn after it see the right crop pictures
 
   root.LRFApp = {
-    state, on, emit, start, planYear, setDate, select, setView, arm, bedLabel, cropLabel,
+    state, on, emit, start, planYear, setDate, select, setView, onMap, arm, bedLabel, cropLabel,
     commit, undo, redo, lastChange, refuse, setLines, setUse, setGives, setPlantedIn, farmDates: assumeMod.farmDates, farmDatesPreview: assumeMod.farmDatesPreview, setFarmDates: assumeMod.setFarmDates, setFarmInfo: assumeMod.setFarmInfo, feature: assumeMod.feature, shows: assumeMod.shows, seenEngine: assumeMod.seenEngine, setFeature: assumeMod.setFeature, friendsFarm: assumeMod.friendsFarm, shareDrop: placeMod.shareDrop, applyShare: placeMod.applyShare, askShare: placeMod.askShare, asksToShare: placeMod.asksToShare, equalShares: placeMod.equalShares, planVarieties: placeMod.planVarieties, addVarieties: placeMod.addVarieties, sendToWait: placeMod.sendToWait, mixing: () => state.mixing, endMixing: () => placeMod.setMixing(null), updatePlanting, updateBeds, removePlantings: placeMod.removePlantings, preview: placeMod.preview, place: placeMod.place, addPlantings: placeMod.addPlantings, openAhead: placeMod.openAhead, setAssumption: assumeMod.setAssumption, setGardenType: assumeMod.setGardenType, setStart: assumeMod.setStart, setStarts: assumeMod.setStarts, setYield: assumeMod.setYield, setSell: assumeMod.setSell, setSellV: assumeMod.setSellV, setLooked: assumeMod.setLooked, setHouseFarm: assumeMod.setHouseFarm, weeklyOverplanting: assumeMod.weeklyOverplanting, setWeeklyOverplanting: assumeMod.setWeeklyOverplanting, lastPicking: assumeMod.lastPicking, setLastPicking: assumeMod.setLastPicking, addThing: assumeMod.addThing, setThing: assumeMod.setThing, removeThing: assumeMod.removeThing, thingWaits: assumeMod.thingWaits, thingWhy: assumeMod.thingWhy, THING_UNITS: assumeMod.THING_UNITS, sellOps: assumeMod.sellOps, thingsAfter: assumeMod.thingsAfter,
     auditSurvey: assumeMod.auditSurvey, auditStudy: assumeMod.auditStudy, auditPreview: assumeMod.auditPreview, auditApply: assumeMod.auditApply,
     waiting: placeMod.waiting, waitingOne: placeMod.waitingOne, placeWaiting: placeMod.placeWaiting, removeWaiting: placeMod.removeWaiting, updateWaiting: placeMod.updateWaiting, runs: placeMod.runs, pickRefusal: placeMod.pickRefusal, addRun: placeMod.addRun, removeRun: placeMod.removeRun, runEditRecords: placeMod.runEditRecords, editMembers: placeMod.editMembers, previewRunEdit: placeMod.previewRunEdit, applyRunEdit: placeMod.applyRunEdit, harvestEntries: placeMod.harvestEntries, harvestProducts: placeMod.harvestProducts, recordHarvest: placeMod.recordHarvest, takeBackHarvest: placeMod.takeBackHarvest, startPlan, startOver, startPlanCheck, canStartPlan: () => isSample() && !state.unreadable && !elsewhere() && !save.cloudMayHoldPlan(),

@@ -13,7 +13,11 @@
  *   draw.boxes(spec, o)          the same beds' places in pixels, [[id, [x, y, w, h]], …]
  *   draw.one(ctx, spec, o, id, q)   one bed of that garden by itself, with the words and the size it has there
  *   draw.letters(width)          the size of letter on a bed that wide; 0 where none can be read
+ *   draw.flat(on)                for paper: no shadows, thin lines, and the largest letters most beds of a garden have room for
  *   draw.width(text, size, weight), draw.fill(tone)     what a page needs to set words and samples beside the drawing
+ *
+ * Some beds can come forward (bed.lit: open ground, with a line round it and a stronger plus; bed.show: what is looked for, as it is); with
+ * spec.front set all others step back: pale, without a word or a photo. An opened garden is js/mapopen.js, drawn with the parts in `kit`.
  *
  * `make` holds everything it needs, so that the painter can start it again in a thread of its own (js/mappaint.js).
  * No plan is read in this file.
@@ -26,9 +30,9 @@
     /** What the page hands over by name. Four shades of each bed: its light, its foot, the line of its rows, the deepest a row may be. */
     const COLORS = ['young', 'young-foot', 'young-row', 'young-deep', 'ripe', 'ripe-foot', 'ripe-row', 'ripe-deep', 'pick', 'pick-foot', 'pick-row', 'pick-deep',
       'next', 'next-foot', 'next-row', 'next-deep', 'open', 'open-foot', 'open-row', 'open-deep', 'open-line', 'rest', 'rest-foot', 'rest-row', 'rest-deep',
-      'more-0', 'more-1', 'more-2', 'more-3', 'more-4', 'more-5', 'more-line', 'more-foot', 'card', 'house', 'go', 'ink', 'mut', 'on', 'on-pick', 'on-more', 'number', 'clash', 'shade'];
+      'more-0', 'more-1', 'more-2', 'more-3', 'more-4', 'more-5', 'more-line', 'more-foot', 'card', 'house', 'go', 'ink', 'mut', 'on', 'on-pick', 'on-more', 'number', 'faint', 'clash', 'shade'];
     const C = {};
-    let photo = () => null;
+    let photo = () => null, FLAT = false;
 
     // ── colors ──
     const parts = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
@@ -155,8 +159,10 @@
       const n = pieces.length - 1, Q = pieces[n][0], level = Q[2] > Q[3], t = Math.min(Q[2], Q[3]), D = pixels(g), r = t * corner, path = outline(g, Q, r), tone = pieces[n][1];
       const m = Math.max(0, Math.min(1, (t - 25) / 40)), v = (a, b) => a + (b - a) * m, z = Math.min(1, t / 25);
       g.save();
-      shadow(g, path, clear(C.shade, 0.07), v(6, 13) * z, v(2.4, 5) * z);
-      shadow(g, path, clear(C.shade, 0.16), v(1.6, 2.6) * z, v(0.8, 1.2) * z);
+      if (!FLAT) {
+        shadow(g, path, clear(C.shade, 0.07), v(6, 13) * z, v(2.4, 5) * z);
+        shadow(g, path, clear(C.shade, 0.16), v(1.6, 2.6) * z, v(0.8, 1.2) * z);
+      }
       g.save();
       path();
       g.fillStyle = n && parted ? C.card : skin(g, Q, tone);
@@ -173,7 +179,12 @@
         }
       }
       g.restore();
-      if (t >= 9) {
+      if (FLAT) {
+        path();
+        g.strokeStyle = C['more-line'];
+        g.lineWidth = 1;
+        g.stroke();
+      } else if (t >= 9) {
         shadowInside(g, path, `rgba(255,255,255,${tone.bare ? 0.01 : 0.72})`, v(0.7, 1.3), v(0.8, 1.15));
         shadowInside(g, path, pieces[0][1].bare ? clear(C.shade, 0.2) : pieces[0][1].white ? 'rgba(255,255,255,0.2)' : 'rgba(18,58,36,0.2)', v(2, 4), -v(1, 2));
       }
@@ -236,7 +247,7 @@
     const pictured = keys => [...new Set(keys)].filter(k => k && photo(k));
     /** The photos of a bed as one square, its middle at cx, cy. */
     function picture(g, keys, cx, cy, d, corner = PHOTO_CORNER) {
-      const D = pixels(g), px = Math.max(1, Math.round(d * D)), fine = d > 13, m = Math.max(0, Math.min(1, (d - 21) / 36)), key = [keys.join(), px, fine ? D.toFixed(2) : 0, corner].join('|');
+      const D = pixels(g), px = Math.max(1, Math.round(d * D)), fine = d > 13 && !FLAT, m = Math.max(0, Math.min(1, (d - 21) / 36)), key = [keys.join(), px, fine ? D.toFixed(2) : 0, corner].join('|');
       let c = prints.get(key);
       if (!c) {
         if (prints.size > 700) prints.clear();
@@ -251,15 +262,15 @@
       }
       g.drawImage(c, cx - px / D / 2, cy - px / D / 2, px / D, px / D);
     }
-    function plus(g, cx, cy, d) {
-      if (d >= 13) {
-        g.fillStyle = clear(C.go, 0.1);
+    function plus(g, cx, cy, d, strong) {
+      if (d >= 13 || strong) {
+        g.fillStyle = strong ? C.go : clear(C.go, 0.1);
         g.beginPath();
         g.roundRect(cx - d / 2, cy - d / 2, d, d, d * PHOTO_CORNER);
         g.fill();
       }
       const a = Math.max(3, Math.min(9, d * 0.18));
-      g.strokeStyle = C.go;
+      g.strokeStyle = strong ? '#ffffff' : C.go;
       g.lineWidth = Math.max(1.5, Math.min(2.4, d * 0.07));
       g.lineCap = 'round';
       g.beginPath();
@@ -321,6 +332,32 @@
       text(g, t, 0, size * 0.355, size, weight, color);
       g.restore();
     }
+    /** A bed that steps back: its own color, almost gone into the card. */
+    function faint(g, pieces, w) {
+      const Q = pieces[pieces.length - 1][0], r = w * CORNER;
+      g.save();
+      box(g, Q, r);
+      g.clip();
+      for (const [q, tone] of pieces.slice().reverse()) {
+        g.fillStyle = mix(tone.a, C.card, 0.74);
+        g.fillRect(...q);
+      }
+      g.restore();
+      const line = pieces.map(p => p[1].line).find(Boolean);
+      if (!line) return;
+      g.strokeStyle = mix(line, C.card, 0.62);
+      g.lineWidth = 1;
+      box(g, [Q[0] + 0.5, Q[1] + 0.5, Q[2] - 1, Q[3] - 1], r - 0.5);
+      g.stroke();
+    }
+    /** The line round open ground that comes forward. */
+    function ring(g, q, w) {
+      const m = 2.2 * Math.max(0.7, Math.min(1, w / 26));
+      g.strokeStyle = C.go;
+      g.lineWidth = m;
+      box(g, [q[0] - m / 2, q[1] - m / 2, q[2] + m, q[3] + m], w * CORNER + m / 2);
+      g.stroke();
+    }
     const numberSize = w => (w >= 100 ? 20 : w >= 34 ? 16 : 13);
     function bed(g, box0, b) {
       const q = snap(g, box0), w = b.level ? q[3] : q[2], h = b.level ? q[2] : q[3];
@@ -330,8 +367,15 @@
         return;
       }
       const segs = b.state === 'crop' ? lengths(b) : [], own = b.more == null ? null : more(b.more), upTo = l => (b.level ? [q[0], q[1], l, w] : [q[0], q[1] + h - l, w, l]);
-      body(g, segs.length ? segs.map((s, i) => [upTo(i === segs.length - 1 ? h : Math.round(h * s.f1)), own || partTone(s)])
-        : [[upTo(h), own || (b.state === 'open' ? openTone() : restTone())]], true);
+      const pieces = segs.length ? segs.map((s, i) => [upTo(i === segs.length - 1 ? h : Math.round(h * s.f1)), own || partTone(s)])
+        : [[upTo(h), own || (b.state === 'open' ? openTone() : restTone())]];
+      if (b.dim) {
+        faint(g, pieces, w);
+        numbered(g, b, q, w, h, C.faint);
+        return;
+      }
+      body(g, pieces, true);
+      if (b.lit) ring(g, q, w);
       g.save();
       along(g, b, q, w, h);
       const e = margin(g, w), d = w - 2 * e, tag = b.tag;
@@ -340,17 +384,21 @@
         if (size > 4 && photos.length) upright(g, b, w / 2, y0 + e + size / 2, () => picture(g, photos, 0, 0, size));
         if (!own && (tag ? w >= 40 : w >= 20)) rows(g, b, s, { w, h, y0, len, one: segs.length === 1, last: i === segs.length - 1, tag: tag && tag.at.get(i), photos });
       });
-      if (b.state === 'open' && w >= 11 && !own) upright(g, b, w / 2, w / 2, () => plus(g, 0, 0, d));
+      const coming = b.state === 'open' ? pictured(b.coming || []) : [];   // what is to be planted there this week
+      if (b.state === 'open' && w >= 11 && !own) upright(g, b, w / 2, w / 2, () => (coming.length ? picture(g, coming.slice(0, 2), 0, 0, d) : plus(g, 0, 0, d, b.lit)));
       if (tag) for (const [i, t] of tag.at) wordAlong(g, t.text, w, t.from, tag.size, 600, own ? own.ink : segs[i] && segs[i].p.some(p => p.pick) ? C['on-pick'] : C.on);
-      if (b.number && w >= 30) {
-        const size = numberSize(w);
-        upright(g, b, w / 2, h - w / 2, () => text(g, b.number, 0, size * 0.36, size, 640, own ? own.ink : b.parts.some(p => p.pick) ? C.ink : b.state === 'rest' ? C.mut : C.number, 'center'));
-      }
       if (b.clash) {
         const y = clash(g, w, h, b.number && w >= 30), size = Math.min(13, w * 0.5);
         upright(g, b, w / 2, y, () => text(g, '!', 0, size * 0.36, size, 600, '#ffffff', 'center'));
       }
       g.restore();
+      numbered(g, b, q, w, h, own ? own.ink : b.parts.some(p => p.pick) ? C.ink : b.state === 'rest' ? C.mut : C.number);
+    }
+    /** Its number, at its far end. */
+    function numbered(g, b, q, w, h, color) {
+      if (!b.number || w < 30) return;
+      const size = numberSize(w), [x, y] = b.level ? [q[0] + h - w / 2, q[1] + w / 2] : [q[0] + w / 2, q[1] + w / 2];
+      text(g, b.number, x, y + size * 0.36, size, 640, color, 'center');
     }
     /** The rows of a part as plain bands, where they lie across the bed; the rows of its bed top that stand empty, paler. */
     function rows(g, b, s, { w, h, y0, len, one, last, tag, photos }) {
@@ -432,13 +480,13 @@
     }
 
     // ── what the beds of a garden say: one size of letter for the whole farm, never under 11 ──
-    const letters = w => (w < 16 ? 0 : w < 44 ? Math.min(14.5, Math.max(11, Math.round(w * 0.54 * 4) / 4)) : 18);
+    const letters = w => (FLAT ? w * 0.62 : w < 16 ? 0 : w < 44 ? Math.min(14.5, Math.max(11, Math.round(w * 0.54 * 4) / 4)) : 18);
     /**
      * A bed says its variety, right after the photo and along the bed. A bed of several varieties, or one whose name has no room, says its crop.
      * A word with no room in the bed stands on the ground: past the end of a level bed, beside an upright one. Gives back those words.
      */
     function tags(G) {
-      const list = G.beds.filter(b => !b.follow && (b.state === 'crop' || b.word)), z = G.letters, out = [];
+      const list = G.beds.filter(b => !b.follow && !b.dim && (b.state === 'crop' || b.word)), z = G.letters, out = [];
       if (!z || !list.length) return out;
       const w = Math.min(...list.map(b => (b.level ? b.q[3] : b.q[2]))), e = w * 0.078, gap = z * 0.38, right = G.sheet[0] + G.sheet[2];
       const besides = b => {
@@ -448,7 +496,7 @@
       };
       for (const b of list) {
         const segs = b.state === 'crop' ? lengths(b) : [], h = b.level ? b.q[2] : b.q[3], n = segs.length, at = new Map();
-        const head = i => (segs[i] && partPhotos(segs[i], w).length ? w - e : w * 0.2) + gap, foot = i => (i < n - 1 ? 0.08 : b.number && w >= 30 ? 0.86 : 0.1) * w + (b.clash && i === n - 1 ? w * 0.7 : 0);
+        const head = i => ((segs[i] ? partPhotos(segs[i], w) : pictured(b.coming || [])).length ? w - e : w * 0.2) + gap, foot = i => (i < n - 1 ? 0.08 : b.number && w >= 30 ? 0.86 : 0.1) * w + (b.clash && i === n - 1 ? w * 0.7 : 0);
         const room = i => h * (segs[i] ? segs[i].f1 - segs[i].f0 : 1) - head(i) - foot(i), fits = (t, i) => t && width(t, z) <= room(i);
         const put = (i, t) => at.set(i, { text: t, w: width(t, z), from: (segs[i] ? h * segs[i].f0 : 0) + head(i) });
         b.tag = { size: z, at };
@@ -516,8 +564,11 @@
       g.rect(q[0] - 200, q[1] - 200, q[2] + 400, q[3] + 400);
       g.roundRect(q[0], q[1], q[2], q[3], r);
       g.clip('evenodd');
-      shadow(g, path, clear(C.shade, 0.09), 10 + 14 * k, 4 + 7 * k);
-      shadow(g, path, clear(C.shade, 0.2), 2 + 2 * k, 1);
+      if (!FLAT) {
+        const lift = G.lift ? 2 : 1;   // an opened garden stands higher over the page
+        shadow(g, path, clear(C.shade, 0.09), (10 + 14 * k) * lift, (4 + 7 * k) * lift);
+        shadow(g, path, clear(C.shade, 0.2), 2 + 2 * k, 1);
+      }
       g.restore();
       g.fillStyle = G.house ? C.house : C.card;
       box(g, q, r);
@@ -531,8 +582,20 @@
     /** A garden's spec set out on the canvas: every place in pixels, and how large what goes by the scale is. */
     function set(spec, { S, ox = 0, oy = 0 }) {
       const P = q => [(q[0] - ox) * S, (q[1] - oy) * S, q[2] * S, q[3] * S];
-      return { ...spec, S, sheet: P(spec.sheet), corner: Math.min(16, 5.4 * S), k: Math.min(1.25, Math.max(0.42, S * 0.36)), rib: 6 * S, letters: letters(spec.thick * S),
-        beds: spec.beds.map(b => ({ ...b, q: P(b.q) })) };
+      const beds = spec.beds.map(b => ({ ...b, q: P(b.q), dim: !!spec.front && !b.lit && !b.show }));
+      const G = { ...spec, S, sheet: P(spec.sheet), corner: Math.min(16, 5.4 * S), k: Math.min(1.25, Math.max(0.42, S * 0.36)), rib: 6 * S, letters: letters(spec.thick * S), beds };
+      if (FLAT && spec.kind === 'beds') G.letters = largest(G);
+      return G;
+    }
+    /** On paper a garden takes the largest letters at which most of its beds say their word. */
+    function largest(G) {
+      let best = [-1, G.letters];
+      for (let z = G.letters; z >= G.letters * 0.6; z -= 0.25) {
+        const beds = G.beds.map(b => ({ ...b })), out = tags({ ...G, letters: z, beds });
+        const n = beds.reduce((sum, b) => sum + (b.tag ? [...b.tag.at.values()].filter(t => !t.text.endsWith('…')).length : 0), out.length);
+        if (n > best[0]) best = [n, z];
+      }
+      return best[1];
     }
     function beds(g, G) {
       const out = tags(G), z = G.letters, right = G.sheet[0] + G.sheet[2];
@@ -562,11 +625,17 @@
       for (const t of G.beds) {
         const d = Math.round(t.q[2] * D) / D, x = Math.round((t.q[0] + t.q[2] / 2 - d / 2) * D) / D, y = Math.round((t.q[1] + t.q[3] / 2 - d / 2) * D) / D, e = margin(g, d);
         const p = t.parts[0], tone = t.more != null ? more(t.more) : p ? cropTone(p) : openTone(), photos = p ? pictured(p.photos).slice(0, 1) : [];
+        if (t.dim) {
+          g.fillStyle = mix(tone.a, C.card, 0.74);
+          box(g, [x, y, d, d], d / 2);
+          g.fill();
+          continue;
+        }
         body(g, [[[x, y, d, d], tone]], false, 0.5);
         if (d > 24 && photos.length) picture(g, photos, x + d / 2, y + d / 2, d - 2 * e, 0.5);
         else if (d > 24 && !p) plus(g, x + d / 2, y + d / 2, d - 2 * e);
       }
-      if (!z) return;
+      if (!z || G.front) return;
       const lines = Math.max(...G.beds.map(b => b.line)) + 1;
       for (let j = 0; j < lines; j++) {
         const L = G.beds.filter(b => b.line === j), right = j === lines - 1;
@@ -629,6 +698,12 @@
         const room = q[2] - X - (several ? H * 0.74 : z * 0.3), cut = c.crop.slice(0, Math.floor(c.crop.length * room / Math.max(1, width(c.crop, z || 1)) - 1.5));
         const t = z ? c.say.find(s => width(s, z) <= room) || (cut.length > 2 && c.say[0] === c.crop && width(`${cut.trim()}…`, z) <= room ? `${cut.trim()}…` : null) : null, W = t ? width(t, z) : 0, ends = crateEnds(q, c, photos.length ? H * 1.12 : H * 0.3, t ? [X - z * 0.36 + 1, X + W + H * 0.4] : null);
         const own = c.more == null ? null : more(c.more);
+        if (G.front) {
+          g.fillStyle = mix(C.ripe, C.card, 0.74);
+          box(g, q, H * CORNER);
+          g.fill();
+          continue;
+        }
         body(g, own ? [[q, own]] : ends.map(p => [[q[0], q[1], p.to >= q[2] ? q[2] : p.to, H], p.tone]), false);
         if (photos.length) picture(g, photos, q[0] + H / 2, q[1] + H / 2, H - 2 * e);
         const under = ends.find(p => p.to > X + W * 0.5);
@@ -656,7 +731,13 @@
       Object.assign(C, colors);
       prints.clear();
     };
-    return { COLORS, wear, photos: find => {
+    /** Where the beds of the crates' card lie, in the Map's units: a crop's crates are one bed. */
+    const crateBoxes = (spec, o) => crateLay({ getTransform: () => ({ a: o.dpr, b: 0 }) }, set(spec, o)).map(({ c, q }) => [c.id, q]);
+    const kit = { mix, clear, shades, growing, more, box, text, canvas, pixels, snap, margin, body, bed, sheet, picture, pictured, plus, cropTone, openTone, restTone, crateParts, crateEnds, CORNER };
+    return { COLORS, kit, crateBoxes, flat: on => {
+      FLAT = on;
+      prints.clear();
+    }, wear, photos: find => {
       photo = find;
       prints.clear();
     }, garden, ready, one, snap, letters, width, forget: () => widths.clear(), fill, tones: { crop: cropTone, more, open: openTone, rest: restTone }, C };

@@ -236,7 +236,7 @@ export function check(folder) {
   const file = path.join(folder, NEW.file), parts = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null, news = parts === null ? [] : survey(parts, NEW);
   line('css/parts.css is held the same way to its own steps (type 13 15 16 20 30 48 64, corners 8 12 18 and round, the same spaces and speeds)',
     parts === null ? ['there is no css/parts.css beside css/app.css'] : [...news.filter(s => s.off).map(where), ...named(parts, NEW), ...news.filter(s => s.left === 'loop').map(s => `${s.rule.sel} loops`)]);
-  const bare1 = (parts === null ? [] : rules(parts)).filter(r => r.sel !== ':root').flatMap(r => split(r.sel, ',')).filter(sel => !/\.np(?![\w])/.test(sel));
+  const bare1 = (parts === null ? [] : rules(parts)).filter(r => r.sel !== ':root').flatMap(r => split(r.sel, ',')).filter(sel => !/\.np(?![\w])|^@page np-/.test(sel));
   line('the two sheets are apart: every rule of css/parts.css is for a part or a page of the new look, and css/app.css names neither', [
     ...bare1.map(sel => `css/parts.css reaches past the new look: ${sel.slice(0, 80)}`), ...rules(css).filter(r => /\bnp-|\.np(?![\w-])/.test(r.sel + r.body)).map(r => `css/app.css names a part: ${r.sel.slice(0, 80)}`)]);
   const loops = seen.filter(s => s.left === 'loop'), nameOf = s => split(bare(s.d.value), ' ')[0];

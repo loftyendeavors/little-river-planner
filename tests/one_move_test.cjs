@@ -15,6 +15,9 @@
  *   the record      advicelog.intendWeek: intent.move { id, lever, crop, dir }, null for a week with no move
  *   Water's season  waterseason.collectHouseSeason, which reads that record
  *
+ * The last part (#1178) is the other way round: each answer he gives on the walk, kept as the walk keeps it, reaches that one
+ * move, and farmweek.walkAsks says what is still worth asking.
+ *
  * usage: node one_move_test.cjs <app-dir> <plan.json>
  */
 const path = require('path'), fs = require('fs'), assert = require('assert');
@@ -628,5 +631,175 @@ t('#1012 mid-week begun probe uses Monday soil meter reading so a dry meter on M
   const wThu = FW.farmWeek(eng, thursday, FW.weekOpts(eng, thursday, { climate: hotMon, weather, now: Date.parse(at(thursday, '13:00')) })).weeks[HA];
   assert.strictEqual(wThu.move.first.id, 'drier');
   assert.deepStrictEqual(wThu.move.first.lands.days, [fri]);
+});
+
+// ── #1178: the move listens to the whole walk ──
+const JUL1 = '2027-07-01', JUL12 = '2027-07-12', KA28 = `${HA}|${JUN28}`;
+const J = req('walkjobs.js');
+const SAME = { tomato: LUSH, cherry: EVEN }, BULLISH = { tomato: { look: 2 }, cherry: EVEN };
+/** The day asked with the house's own highs: { '2027-07-02': 82, … }. */
+const withHighs = (day, highs) => ({ forecast: forecast(day), houseAir: Object.fromEntries([HA, HB].map(g => [g, { days: Object.entries(highs).map(([date, maxF]) => ({ date, maxF })) }])) });
+const AT82 = { '2027-07-02': 82, '2027-07-05': 80 };
+const weekAt = (book, day, highs, g = HA) => FW.farmWeek(engOf(book), day, withHighs(day, highs)).weeks[g];
+const firstOf = w => w.move.first && w.move.first.id;
+const asksOn = (book, day, highs = AT82, g = HA) => FW.walkAsks(engOf(book), g, day, withHighs(day, highs));
+const keptWeek = (book, g, day, id, lever, crop, dir) => ({ ...book, weeks: { ...(book.weeks || {}), [A.keyOf(g, day)]: { gardenId: g, week: A.weekOf(day), intent: { at: at(day, '14:00'), move: { id, lever, crop, dir }, state: {} } } } });
+const worked = (book, day, week, id, crop, answer, g = HA) => K.pickWorked(book, g, day, { week: A.weekOf(week), id, crop, answer, at: at(day, '13:05') });
+const endRot = (book, day) => K.problem(book, HA, day, { id: 'rot', code: 'blossomEndRot', places: [{ bedId: 'house-a-2', spot: 'middle' }], severity: 'few', at: at(day) });
+
+t('#1178 the example, House A, July 5, from kept records: Warmer days; end rot answered Same rules out Drier beds; Didn’t makes it More fruit; Dropping makes it Fewer leaves', () => {
+  let book = endRot(walk(walk(bookOf(ZONES.shared), HA, JUN28, SAME), HA, JUL5, BULLISH), JUN28);
+  assert.deepStrictEqual([firstOf(weekAt(book, JUL5, AT82)), reason(weekAt(book, JUL5, AT82), 'drier')], ['days', '']);
+  book = K.answer(book, HA, JUL5, { walk: KA28, find: 'rot', answer: 'same', at: at(JUL5) });
+  assert.deepStrictEqual([firstOf(weekAt(book, JUL5, AT82)), reason(weekAt(book, JUL5, AT82), 'drier')], ['days', 'Not with blossom-end rot or split fruit.']);
+  book = worked(keptWeek(book, HA, JUN28, 'days', 'climate', 'tomato', 1), JUL5, JUN28, 'days', 'full', 'didnt');
+  assert.match(reason(weekAt(book, JUL5, AT82), 'days'), /June 28: you said/);
+  sayTheSame(book, HA, JUL5, weekAt(book, JUL5, AT82), null, { id: 'more', crop: 'tomato', dir: 1 });
+  book = K.setting(book, HA, JUL5, { crop: 'full', answer: 'dropping', at: at(JUL5) });
+  sayTheSame(book, HA, JUL5, weekAt(book, JUL5, AT82), null, { id: 'leaf', crop: 'tomato', dir: 1 });
+});
+t('#1178 rule 1: a find still open from an earlier walk counts as if seen today and once; answered Gone it does not, and Gone on Thursday takes Monday’s own find out', () => {
+  const mold = (b, day, severity) => K.problem(b, HA, day, { id: 'mold-' + day, code: 'leafMold', places: [{ bedId: 'house-a-2', spot: 'middle' }], severity, at: at(day) });
+  const scouts = w => w.tasks.filter(x => x.code === 'leafMold').map(x => x.severity);
+  const open = mold(walk(walk(bookOf(ZONES.shared), HA, JUN28, SAME), HA, JUL5, SAME), JUN28, 'patches');
+  const w = weekAt(open, JUL5, AT82);
+  assert.deepStrictEqual([scouts(w), w.jobs.some(j => j.id === 'removeAffected')], [['patches'], true]);
+  assert.deepStrictEqual(scouts(weekAt(mold(open, JUL5, 'few'), JUL5, AT82)), ['few'], 'found again today, it is today’s one');
+  assert.deepStrictEqual(scouts(weekAt(K.answer(open, HA, JUL5, { walk: KA28, find: 'mold-' + JUN28, answer: 'gone', at: at(JUL5) }), JUL5, AT82)), []);
+  // end rot is never asked again: not answered this week, last week's is over; found this Monday and gone by Thursday, Drier beds is open again
+  assert.strictEqual(reason(weekAt(endRot(open, JUN28), JUL5, AT82), 'drier'), '');
+  const thursday = '2027-07-08', twice = walk(endRot(walk(walk(bookOf(ZONES.shared), HA, JUN28, SAME), HA, JUL5, SAME), JUL5), HA, thursday, SAME);
+  const hot = { '2027-07-02': 86, '2027-07-06': 86, '2027-07-08': 80 };
+  assert.match(reason(weekAt(twice, thursday, hot), 'drier'), /blossom-end rot/);
+  const gone = weekAt(K.answer(twice, HA, thursday, { walk: `${HA}|${JUL5}`, find: 'rot', answer: 'gone', at: at(thursday) }), thursday, hot);
+  assert.deepStrictEqual([firstOf(gone), reason(gone, 'drier')], ['drier', '']);
+});
+t('#1178 rule 2: Dropping reaches the move from any walk of the week, the later answer for a crop stands, and the look back for when the move began hears it too', () => {
+  const wed = '2027-07-07', thursday = '2027-07-08', hot = { '2027-07-02': 86, '2027-07-05': 86, '2027-07-07': 86, '2027-07-08': 80 };
+  const base = [JUN28, JUL5, thursday].reduce((b, d) => walk(b, HA, d, SAME), bookOf(ZONES.shared));
+  const set = (b, day, crop, answer) => K.setting(b, HA, day, { crop, answer, at: at(day) });
+  const dropping = set(base, JUL5, 'full', 'dropping');
+  assert.match(reason(weekAt(dropping, thursday, hot), 'more'), /dropping/i);
+  assert.strictEqual(reason(weekAt(set(dropping, thursday, 'tomato', 'setting'), thursday, hot), 'more'), '', 'full and tomato are one crop');
+  // for the day Drier beds began houseMove joins Monday's and Wednesday's walks itself, and must read there what each said; a dry meter keeps Monday from ending the look back
+  const eng = engOf(set(walk(base, HA, wed, SAME), JUL5, 'full', 'dropping')), walks = K.walks(F.waterFeedOf(eng), HA).map(K.checkinOf);
+  const seen = [], more = F.MOVE_LEVERS.tomFruit.find(x => x.id === 'more'), was = more.off;
+  more.off = c => { seen.push(c.hasDrop); return was(c); };
+  try {
+    F.weekPlan({ engine: eng, gardenId: HA, date: thursday, checkin: { ...walks.find(x => x.date === thursday), blossomDrop: true }, checkins: walks.filter(x => x.date < JUL5), sameWeek: walks.filter(x => x.date >= JUL5),
+      houseAir: { highF: 86 }, forecast: forecast(JUL5), pastMoves: [], soilMetersByDay: { [JUL5]: { 'a-all': { feel: 'dry' } } } });
+  } finally { more.off = was; }
+  assert.deepStrictEqual(seen, [true, true, true], 'Thursday, Monday alone, and Monday with Wednesday');
+});
+t('#1178 rule 3: bags drained by eye: too little rules out Drier bags as the ounces do, no figure is made up, and an ounce row answers as before', () => {
+  const lushPeppers = { pepper: LUSH, cucumber: EVEN };
+  const base = walk(walk(bookOf(ZONES.houseB), HB, JUN28, lushPeppers), HB, JUL5, lushPeppers);
+  const drained = fields => K.drain(base, `${HB}|${JUL5}`, 'pepper', { ...fields, at: at(JUL5) });
+  const dry = fields => reason(weekAt(drained(fields), JUL5, AT82, HB), 'bagdry');
+  assert.match(dry({ band: 'little' }), /too little drains/i);
+  assert.strictEqual(dry({ band: 'little' }), dry({ inOz: 20, outOz: 1 }));
+  assert.deepStrictEqual([dry({ band: 'right' }), dry({ band: 'much' })], ['', '']);
+  for (const [band, side, minutes] of [['little', -1, 1], ['right', 0, 0], ['much', 1, -1]]) {
+    const r = F.leach('cuke', K.drainOf({ drain: { cuke: { band } } }).cuke);
+    assert.deepStrictEqual([r.at, r.waterDeltaMin, r.pct, r.ec, r.salt], [side, minutes, null, null, 0]);
+    assert.ok(!/null|NaN|undefined/.test([r.word, r.say, ...(r.job || [])].join(' ')), JSON.stringify(r));
+  }
+  const ounces = K.drainOf({ drain: { cuke: { inOz: 20, outOz: 1, ec: 3 } } }).cuke;
+  assert.deepStrictEqual(F.leach('cuke', { ...ounces, band: 'much' }), F.leach('cuke', { inOz: 20, outOz: 1, ec: 3 }), 'the ounces stand over a band');
+});
+t('#1178 rule 4: his word on last week’s move is the verdict: Didn’t rules it out where the readings say it helped, Worked and Partly keep it where they say it failed, and Water’s season says the same', () => {
+  const verdict = (book, day) => WS.collectHouseSeason(engOf(book), HA, { today: day, year: 2027 }).zones[0].steers.map(s => s.verdict);
+  const kept = look => walk(keptWeek(walk(bookOf(ZONES.shared), HA, JUN28, BULLISH), HA, JUN28, 'days', 'climate', 'tomato', 1), HA, JUL5, { tomato: { look }, cherry: EVEN });
+  assert.strictEqual(firstOf(weekAt(kept(1), JUL5, AT82)), 'days', 'nearer Balanced: it helped');
+  const didnt = worked(kept(1), JUL5, JUN28, 'days', 'full', 'didnt');
+  assert.deepStrictEqual([firstOf(weekAt(didnt, JUL5, AT82)), verdict(didnt, JUL5)], ['drier', ['No change']]);
+  assert.strictEqual(firstOf(weekAt(walk(didnt, HA, JUL12, SAME), JUL12, { '2027-07-12': 80 })), 'drier', 'and stays out the week after');
+  assert.strictEqual(firstOf(weekAt(kept(2), JUL5, AT82)), 'drier', 'no nearer: it failed');
+  for (const answer of ['worked', 'partly']) {
+    const said = worked(kept(2), JUL5, JUN28, 'days', 'full', answer);
+    assert.deepStrictEqual([firstOf(weekAt(said, JUL5, AT82)), verdict(said, JUL5)], ['days', ['Worked']]);
+  }
+  assert.strictEqual(firstOf(weekAt(worked(kept(1), JUL5, JUN28, 'days', 'cherry', 'didnt'), JUL5, AT82)), 'days', 'said of another crop');
+  // cucumbers by the drawing's word
+  const cukes = walk(keptWeek(walk(bookOf(ZONES.houseB), HB, JUN28, { cucumber: { look: -2 }, pepper: EVEN }), HB, JUN28, 'small', 'hand', 'cucumber', -1), HB, JUL5, { cucumber: LEAN, pepper: EVEN });
+  assert.deepStrictEqual([firstOf(weekAt(cukes, JUL5, AT82, HB)), firstOf(weekAt(worked(cukes, JUL5, JUN28, 'small', 'cuke', 'didnt', HB), JUL5, AT82, HB))], ['small', 'wide']);
+});
+t('#1178 rule 5: the way he chose is the week’s move, by his word for each crop; ruled out by a later answer, the first open way stands and says why his is out', () => {
+  const pick = (book, g, id, crop, day = JUL5) => K.pickWay(book, g, day, { id, crop, at: at(day, '13:10') });
+  const full = walk(walk(bookOf(ZONES.shared), HA, JUN28, SAME), HA, JUL5, SAME);
+  const drier = pick(full, HA, 'drier', 'full'), w = weekAt(drier, JUL5, AT82);
+  assert.strictEqual('dropped' in w.move, false);
+  sayTheSame(drier, HA, JUL5, w, null, { id: 'drier', crop: 'tomato', dir: 1, water: ['a-all'] });
+  const out = weekAt(K.soil(drier, HA, JUL5, { zoneId: 'a-all', feel: 'dry', at: at(JUL5, '13:20') }), JUL5, AT82).move;
+  assert.deepStrictEqual([out.first.id, out.dropped], ['days', { id: 'drier', crop: 'tomato', label: 'Drier beds', why: 'You found dry soil.' }]);
+  const even = weekAt(walk(drier, HA, JUL5, { tomato: EVEN, cherry: EVEN }), JUL5, AT82).move;
+  assert.deepStrictEqual([even.kind, even.dropped.id], ['none', 'drier']);
+  const cherryLush = { tomato: EVEN, cherry: LUSH }, cherries = walk(walk(bookOf(ZONES.apart), HA, JUN28, cherryLush), HA, JUL5, cherryLush);
+  assert.deepStrictEqual(['cherry', 'full'].map(crop => firstOf(weekAt(pick(cherries, HA, 'leaf', crop), JUL5, AT82))), ['leaf', 'days']);
+  // cucumbers by his word: chosen on Thursday, three warm days start on Thursday
+  const thin = { cucumber: LEAN, pepper: EVEN }, cukes = [JUN21, JUN28, JUL1].reduce((b, day) => walk(b, HB, day, thin), bookOf(ZONES.houseB)), cool = { [JUL1]: 78 };
+  assert.strictEqual(firstOf(weekAt(cukes, JUL1, cool, HB)), 'small');
+  const { first } = weekAt(pick(cukes, HB, 'wide', 'cuke', JUL1), JUL1, cool, HB).move;
+  assert.deepStrictEqual([first.id, first.lands.days], ['wide', [JUL1, '2027-07-02', '2027-07-03']]);
+});
+t('#1178 rule 6: a crop job ticked on To do counts as one answered Done on the walk, from the day it was ticked', () => {
+  const key = 'work:topPlants:tomato', words = 'Top the plants';
+  const base = J.keepJobs([JUN21, JUN28, JUL5].reduce((b, day) => walk(b, HA, day, SAME), bookOf(ZONES.shared)), HA, JUN28, [{ key, text: words }], at(JUN28));
+  const id = Object.keys(base.tasks)[0], ticked = day => K.tick(base, id, day, at(day));
+  const more = (book, day) => reason(weekAt(book, day, AT82), 'more');
+  assert.deepStrictEqual([more(base, JUL5), more(ticked(JUL12), JUL5)], ['', ''], 'open, and ticked only a week later');
+  assert.match(more(ticked(JUL1), JUL5), /topped/);
+  assert.strictEqual(more(ticked(JUL1), JUN28), '', 'the week before reads as it did');
+  // Not yet on Monday's walk, ticked on Wednesday, and the house walked again on Thursday: done, so it does not come back marked
+  const suckers = book => weekAt(book, JUL5, AT82).jobs.find(j => j.id === 'suckers').again === true;
+  const twice = J.keepJobs(walk(K.job(base, HA, JUN28, { id: 'suckers', crop: 'tomato', reply: 'not', at: at(JUN28) }), HA, JUL1, SAME), HA, JUN28, [{ key: 'work:suckers:tomato', text: 'Take the suckers' }], at(JUN28));
+  const wed = '2027-06-30', job = Object.keys(twice.tasks).find(k => k.includes('suckers'));
+  assert.deepStrictEqual([suckers(twice), suckers(K.tick(twice, job, wed, at(wed)))], [true, false]);
+});
+t('#1178 rule 7: last week’s move is asked about only where two readings can tell, a hand way only once its job is ticked, with the answer the readings propose', () => {
+  const kept = look => walk(keptWeek(walk(bookOf(ZONES.shared), HA, JUN28, BULLISH), HA, JUN28, 'days', 'climate', 'tomato', 1), HA, JUL5, { tomato: { look }, cherry: EVEN });
+  assert.deepStrictEqual([2, 1, 0, -1].map(look => asksOn(kept(look), JUL5).worked), [['didnt', 2], ['partly', 1], ['worked', 0], ['worked', -1]].map(([proposed, now]) => ({ id: 'days', crop: 'tomato', was: 2, now, proposed })));
+  assert.strictEqual(asksOn(walk(bookOf(ZONES.shared), HA, JUL5, SAME), JUL5).worked, null, 'nothing kept');
+  assert.strictEqual(asksOn(walk(kept(2), HA, JUL12, SAME), JUL12).worked, null, 'not last week’s');
+  assert.strictEqual(asksOn(keptWeek(kept(2), HA, JUN28, 'more', 'hand', 'tomato', 1), JUL5).worked, null, 'a slow way');
+  const key = 'move:leaf:full', words = 'Take 2 extra leaves a plant';
+  // the same words stood open since June 21, so the job keeps that day
+  const job = J.keepJobs(keptWeek(kept(1), HA, JUN28, 'leaf', 'hand', 'tomato', 1), HA, JUN21, [{ key, text: words }], at(JUN21)), id = Object.keys(job.tasks)[0];
+  assert.strictEqual(asksOn(job, JUL5).worked, null, 'not ticked');
+  assert.strictEqual(asksOn(K.tick(job, id, JUL12, at(JUL12)), JUL5).worked, null, 'ticked after the day asked');
+  assert.deepStrictEqual(asksOn(K.tick(job, id, JUL1, at(JUL1)), JUL5).worked, { id: 'leaf', crop: 'tomato', was: 2, now: 1, proposed: 'partly' });
+});
+t('#1178 rule 7: fruit set is asked about only where More fruit would be the move and the house reached 85° in the last 7 days, and still after he answers; not where dropping flowers were found', () => {
+  const HOT = { '2027-06-29': 85, '2027-07-05': 80 };
+  // Warmer days is out at 85° and Drier beds by the soil he felt, so More fruit is next
+  const base = K.soil(walk(walk(bookOf(ZONES.shared), HA, JUN28, SAME), HA, JUL5, SAME), HA, JUL5, { zoneId: 'a-all', feel: 'dry', at: at(JUL5) });
+  const set = (book, highs = HOT) => asksOn(book, JUL5, highs).set;
+  assert.deepStrictEqual([firstOf(weekAt(base, JUL5, HOT)), set(base)], ['more', true]);
+  assert.strictEqual(set(K.setting(base, HA, JUL5, { crop: 'full', answer: 'dropping', at: at(JUL5) })), true, 'his answer does not take the question away');
+  assert.strictEqual(set(K.problem(base, HA, JUL5, { id: 'drop', code: 'blossomDrop', at: at(JUL5) })), false);
+  const cool = worked(keptWeek(base, HA, JUN28, 'days', 'climate', 'tomato', 1), JUL5, JUN28, 'days', 'full', 'didnt');
+  assert.deepStrictEqual([firstOf(weekAt(cool, JUL5, AT82)), set(cool, AT82), set(cool, { '2027-06-28': 90, ...AT82 })], ['more', false, false], '82° in the last 7 days');
+  assert.strictEqual(set(walk(walk(bookOf(ZONES.shared), HA, JUN28, SAME), HA, JUL5, SAME)), false, 'the move is Drier beds');
+});
+t('#1178 rule 7: a squeeze is asked for only at a meter two bands from the others on its crop, with both figures; never for a silent or stepped-out one, nor on one other', () => {
+  const beds = ['house-a-1', 'house-a-2', 'house-a-3', 'house-a-4'];
+  const full = beds.filter(b => steered(engOf({}), HA, JUL5).some(o => o.bedId === b && F.moveCropOf(engOf({}), o) === 'tomato'));
+  assert.ok(full.length >= 2);
+  /** levels: usable water at each spot of the full-size beds, in order; a meter's own changes in `more`. */
+  const meters = (levels, more = {}) => levels.reduce((b, pctUsable, i) => {
+    const id = 'm' + i, channel = 'soil_ch' + (i + 1);
+    return { ...b,
+      probePlacements: { ...b.probePlacements, [id]: { id, gateway: 'Barn', gatewayId: 'barn', channel, gardenId: HA, bedId: full[i % 2], spot: K.SPOTS[i], startAt: '2027-05-01T00:00:00.000Z', ...(more[i] || {}).place } },
+      soil: { ...b.soil, [id]: { id, kind: 'soilmoisture', gateway: 'Barn', gatewayId: 'barn', channel, gardenId: HA, observedAt: at((more[i] || {}).day || JUL5, '11:00'), pctUsable } } };
+  }, bookOf(ZONES.shared));
+  const soil = (...of) => asksOn(meters(...of), JUL5).soil;
+  const { dryLine, ...asked } = soil([80, 31, 84]);
+  assert.deepStrictEqual(asked, { bedId: full[1], spot: 'middle', crop: 'tomato', pctFull: 31, others: 82 });
+  assert.ok(dryLine > 31 && dryLine < 80);
+  assert.strictEqual(soil([80, 78, 84]), null, 'all in line');
+  assert.strictEqual(soil([dryLine + 2, 31, dryLine + 3]), null, 'one band off');
+  assert.strictEqual(soil([80, 31]), null, 'one other');
+  assert.strictEqual(soil([80, 31, 84], { 1: { day: JUL1 } }), null, 'silent since July 1');
+  assert.strictEqual(soil([80, 31, 84], { 2: { place: { steppedOut: { since: JUL1, why: 'felt moist' } } } }), null, 'one stepped out leaves one other');
 });
 finished = true;

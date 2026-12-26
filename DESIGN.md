@@ -87,7 +87,12 @@ What is pressed is at least 48 by 48.
 
 **On the Map a bed is a drawing** (`js/mapdraw.js`), and Harvest, Which bed and paper draw their beds with it. Its corner is a fifth of its width at every size, its photo's too.
 Letters on a bed go by how thick the bed is, one size for the whole farm: 11 to 14.5 from the whole farm, 18 near. Never under 11: then the words go, and come back as he zooms in.
-Its greens are the four above in the shades a body of light needs, named once in `css/parts.css` (`--np-map-…`). An orange tag on a bed: two plantings are booked on the same ground.
+Its greens are the four above in the shades a body of light needs, named once in `css/parts.css` (`--np-map-…`). An orange tag on a bed: two plantings are booked on the same ground, or a bed
+with something to settle while Loose ends are walked.
+
+**The Map's drawer** (`js/mapcard.js`) is the one place something slides in from the right: a bed's card, All details, Find. It is as tall as what it holds, at most the page; the farm is never
+drawn again for it, the open garden stands aside. It keeps the keyboard while it is open, and gives it back to the bed or the farm it came from. Paper (`js/mapprint.js`) is the Map as it stands,
+on white, with little ink.
 
 A list, a tag, a switch, a box to type in, a ring and the charts are drawn but not made: the first page that needs one makes it here, as a part.
 

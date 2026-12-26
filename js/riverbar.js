@@ -404,7 +404,7 @@
   }
 
   function revealOnMap(s) {
-    if (!s?.b || A.state.view !== 'map' || isPhone()) return;
+    if (!s?.b || !A.onMap() || isPhone()) return;
     place();
     root.LRFMap?.revealBed(s.b.id, s.p?.id);
   }
@@ -430,8 +430,8 @@
   // ── placement & rendering ──
   function hasPlantingCard() {
     return !!(
-      (A.state.view === 'map' || A.state.view === 'timeline') &&
-      document.querySelector('.stage > .lrf-card:not(.leaving)')
+      ((A.state.view === 'map' || A.state.view === 'timeline') && document.querySelector('.stage > .lrf-card:not(.leaving)')) ||
+      (A.state.view === 'newmap' && root.LRFMapPage.acts()?.face())
     );
   }
 
@@ -884,7 +884,7 @@
     render(false);
     update();
     if (!isPhone() || viaKeyboard) box.focus();
-    if (subj?.b && A.state.view === 'map' && !isPhone()) revealOnMap(subj);
+    if (subj?.b && A.onMap() && !isPhone()) revealOnMap(subj);
   }
 
   function close(restoreFocus = true) {
@@ -2483,7 +2483,7 @@
         intent = null;
         clearSuggestions();
         render(false);
-        if (subj?.b && A.state.view === 'map' && !isPhone()) revealOnMap(subj);
+        if (subj?.b && A.onMap() && !isPhone()) revealOnMap(subj);
       } else {
         place();
       }

@@ -10,6 +10,12 @@
  *     bed     { id, bed, q: [x, y, w, h], level, number, called, line, flip }
  *             level: it lies west to east. called: a name in place of a number. flip: its first foot is not at the head the drawing starts from
  *
+ *   LRFMapLay.open(garden, W, H, { beside, rows })     how it lies once it is opened, in a room of W by H pixels: { w, h, level, boxes: [[bed's id,
+ *                                                       [x, y, w, h]], …], order, rim: how far its words reach past it, … }. A bed keeps the way
+ *                                                       it lies and its neighbors; only its measure changes, so that every bed has room for its
+ *                                                       words. beside: some of its beds hold several crops end to end. rows: the crates' crops
+ *   LRFMapLay.openRows(rows, W, H, months, towers)     the same for a garden as rows on one scale, April to December
+ *
  * All towers stand on one card and all crates on one; their record is on the first of those gardens in the plan's order. A garden nobody has
  * placed yet stands in rows, in the order of the true farm; the rule that places it well is #1387's.
  */
@@ -108,7 +114,7 @@
       if (!beds.length) continue;
       const on = recordOf(garden), list = trueBeds(eng, beds, ftPerPx), set = bedsOf(list, on);
       cards.push({ id: garden.id, ids: [garden.id], name: on.name || garden.name, kind: 'beds', house: /greenhouse|tunnel/.test(garden.type), size: set.size, at: placedBy(on) ? [on.x, on.y] : null,
-        true: middle(list), beds: list.map((b, i) => ({ id: b.bed.id, bed: b.bed, q: set.places[i], level: set.level, flip: b.flip, line: 0, ...named(b.bed) })) });
+        true: middle(list), beds: list.map((b, i) => ({ id: b.bed.id, bed: b.bed, q: set.places[i], long: b.long, level: set.level, flip: b.flip, line: 0, ...named(b.bed) })) });
     }
     if (towers.length) {
       const set = towersOf(towers.map(t => t.list)), on = recordOf(towers[0].garden);
@@ -136,5 +142,64 @@
     return /^\d/.test(name) ? { number: name, called: '' } : { number: '', called: name.replace(/\s*\((\d{4})\)$/, (all, year) => (+year === root.LRFApp.planYear() ? '' : all)) };
   }
 
-  root.LRFMapLay = { read, THICK };
+  // ── a garden opened ──
+  const ROOMY = 24;   // the ground round the beds
+  const RIM = { crates: [290, 60, 260, 70], towers: [60, 60, 60, 70], level: [290, 60, 260, 70], columns: [40, 60, 40, 70], upright: [70, 60, 70, 150], rows: [180, 60, 40, 40] };
+  /** Level rows of a pitch that fits the room: [pitch, how thick a bed is, the card's height]. */
+  function pitch(n, H) {
+    const p = Math.min(78, (H - 2 * ROOMY + 20) / n), thick = Math.round(p * 0.66);
+    return [p, thick, Math.round(n * p - (p - thick) + 2 * ROOMY)];
+  }
+  function open(g, W, H, { beside, rows } = {}) {
+    if (g.kind === 'towers') return openTowers(g, W, H);
+    if (g.kind === 'crates') {
+      const [p, thick, h] = pitch(rows.length, H), w = Math.min(W - 560, 860) + 2 * ROOMY, most = Math.max(...rows.map(c => c.n));
+      return { w, h, p, level: true, columns: 1, rim: RIM.crates, order: rows.map(c => c.id), boxes: rows.map((c, i) => [c.id, [ROOMY, ROOMY + i * p, (w - 2 * ROOMY) * (0.4 + 0.6 * c.n / most), thick]]) };
+    }
+    return g.beds[0].level ? openLevel(g, W, H) : openUpright(g, W, H, beside);
+  }
+  function openTowers(g, W, H) {
+    const lines = Math.max(...g.beds.map(b => b.line)) + 1, most = Math.max(...Array.from({ length: lines }, (_, i) => g.beds.filter(b => b.line === i).length)), c = Math.min(72, (W - 120) / most, (H - 36) / lines - 44);
+    const count = Array.from({ length: lines }, () => 0), boxes = g.beds.map(b => [b.id, [94 + count[b.line]++ * c + 3, 26 + b.line * (c + 44) + 3, c - 6, c - 6]]);
+    return { w: most * c + 118, h: lines * (c + 44) + 36, c, lines, level: false, columns: 1, rim: RIM.towers, order: boxes.map(b => b[0]), boxes };
+  }
+  /** Level beds under each other; where they lie in two or more blocks side by side they stay so, as long as there is room. */
+  function openLevel(g, W, H) {
+    const block = ranks(g.beds.map(b => b.q[0]), 8), columns = block.count > 1 && (W - 2 * ROOMY - (block.count - 1) * 26) / block.count > 420 ? block.count : 1, column = b => (columns > 1 ? block(b.q[0]) : 0);
+    const list = g.beds.slice().sort((a, b) => a.q[1] - b.q[1] || a.q[0] - b.q[0]), n = Math.max(...Array.from({ length: columns }, (_, c) => list.filter(b => column(b) === c).length)), longest = Math.max(...list.map(b => b.long));
+    const [p, thick, h] = pitch(n, H), BEFORE = 190, AFTER = 112, bed = columns > 1 ? Math.min(300, (W - 2 * ROOMY - (columns - 1) * 26) / columns - BEFORE - AFTER) : 0;
+    const wide = columns > 1 ? BEFORE + bed + AFTER : Math.max(200, Math.min(W - 560, Math.max(560, Math.min(860, 440 + longest * 9)))), count = Array.from({ length: columns }, () => 0);
+    const boxes = list.map(b => {
+      const c = column(b);
+      return [b.id, [ROOMY + c * (wide + 26) + (columns > 1 ? BEFORE : 0), ROOMY + count[c]++ * p, columns > 1 ? bed : wide * Math.max(0.34, b.long / longest), thick]];
+    });
+    return { w: columns * wide + (columns - 1) * 26 + 2 * ROOMY, h, p, level: true, columns, rim: columns > 1 ? RIM.columns : RIM.level, order: boxes.map(b => b[0]), boxes };
+  }
+  const BESIDE = 160;   // from one bed to the next: with less, no name has room between them
+  /**
+   * Upright beds stand in one line, so that each has its words above and below it; blocks that lie behind each other stand side by side, with a gap.
+   * parted: some hold several varieties one after the other, whose names stand beside them where there is room.
+   */
+  function openUpright(g, W, H, parted) {
+    const south = b => b.q[1] + b.q[3], pots = new Set(g.beds.map(south)).size === 1, block = pots ? () => 0 : ranks(g.beds.map(b => b.q[1]), 8), blocks = pots ? 1 : block.count, of = b => block(b.q[1]);
+    const list = g.beds.slice().sort((a, b) => of(a) - of(b) || a.q[0] - b.q[0]), n = list.length, gap = blocks > 1 ? 34 : 0, longest = Math.max(...list.map(b => b.long)), beside = parted && (W - 2 * ROOMY - gap * (blocks - 1)) / n >= BESIDE;
+    const p = Math.min(beside ? 290 : blocks > 1 ? 124 : n < 5 ? 190 : 118, (W - 2 * ROOMY - gap * (blocks - 1)) / n), thick = Math.round(Math.min(74, p * 0.6)), top = beside ? 22 : 0, full = H - 2 * ROOMY - top;
+    let x = ROOMY, last = 0;
+    const boxes = list.map(b => {
+      if (of(b) !== last) x += gap;
+      last = of(b);
+      const len = full * Math.max(0.7, b.long / longest), q = [x, ROOMY + top + full - len, thick, len];
+      x += p;
+      return [b.id, q];
+    });
+    return { w: x - p + thick + ROOMY + (beside ? p - thick - ROOMY : 0), h: H, p, level: false, columns: 1, beside: !!beside, rim: RIM.upright, order: boxes.map(b => b[0]), boxes, blocks: Object.fromEntries(list.map(b => [b.id, blocks > 1 ? `r${of(b)}` : ''])) };
+  }
+  /** months: [[the day it begins, which], …]; days are counted from January 1. */
+  function openRows(rows, W, H, months, towers) {
+    const n = rows.length, p = Math.min(62, (H - 28) / n), thick = Math.round(Math.min(46, p * 0.76)), pad = 18, w = Math.min(1560, W - (towers ? 290 : 150));
+    return { rows: true, w, h: Math.round(n * p - (p - thick) + 2 * pad), p, thick, pad, level: true, columns: 1, rim: RIM.rows, from: months[0][0], to: months[months.length - 1][0] + 30, months,
+      order: rows.map(r => r.id), boxes: rows.map((r, i) => [r.id, [pad, pad + i * p, w - 2 * pad, thick]]) };
+  }
+
+  root.LRFMapLay = { read, open, openRows, THICK };
 })(window);

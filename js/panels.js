@@ -1654,7 +1654,7 @@
     atRest();
   });
   function showSettle() {
-    if (!['map', 'timeline'].includes(App.state.view)) App.setView('map');
+    if (!App.onMap() && App.state.view !== 'timeline') App.setView('map');
     if (root.LRFCard && root.LRFCard.on()) { root.LRFCard.walk(0); return; }   // with the card tried, it is walked on the bed's own card
     cleanupOpen = true; holdSettle = true;
     if (App.state.sel) App.select(null); else render();

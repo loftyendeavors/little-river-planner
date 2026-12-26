@@ -104,11 +104,9 @@
   }
   const switched = new MutationObserver(drawWords);
   switched.observe(nav, { subtree: true, attributeFilter: ['hidden', 'data-pending'] });
-  /** Until the new Map is on main (#1391), "Map" opens it only where the address asks for it. */
-  const showPage = view => App.setView(view === 'map' ? root.LRFMapPage.viewName() : view);
   for (const word of words) {
-    keyOf(word).addEventListener('click', () => showPage(opens(word)));
-    for (const tab of tabsOf(word)) tab.addEventListener('click', () => (tab.dataset.viewBtn === 'map' ? showPage('map') : root.LRFSowView.openPage(tab.dataset.viewBtn)));
+    keyOf(word).addEventListener('click', () => App.setView(opens(word)));
+    for (const tab of tabsOf(word)) tab.addEventListener('click', () => (tab.dataset.viewBtn === 'map' ? App.setView('map') : root.LRFSowView.openPage(tab.dataset.viewBtn)));
   }
   App.on('view', drawWords);
   drawWords();
@@ -331,7 +329,7 @@
     // Tasks pop-up. Their keys are theirs, and a Delete pressed in one removes nothing (#152: a day focused in the date picker)
     if (removing && (document.querySelector(OVER) || !menu.hidden)) return;
     // and only where the pick is drawn: the Map and the Timeline. On Tasks, Seeds or any other view a Delete removes nothing (#152)
-    if (removing && App.state.view !== 'map' && App.state.view !== 'timeline') return;
+    if (removing && !App.onMap() && App.state.view !== 'timeline') return;
     if (removing && App.state.sel && App.state.sel.type === 'planting') { e.preventDefault(); App.removePlantings([App.state.sel.id]); return; }
     // a bed's season with a planting's row open: Delete is that row's Remove (one with recorded work asks first)
     if (removing && App.state.sel && App.state.sel.type === 'bed' && root.LRFCard && root.LRFCard.removeOpenRow()) { e.preventDefault(); return; }
@@ -358,6 +356,6 @@
   }, true);
 
   App.start().then(() => root.LRFPutAway.ready()).then(() => {
-    if (App.state.view === 'map' && root.LRFMapPage.viewName() !== 'map') showPage('map');
+    if (App.state.view === 'map' && root.LRFMapPage.viewName() !== 'map') App.setView('map');
   }).then(dropStartWatch, failStart);
 })(window);
