@@ -10,10 +10,11 @@
 (function (root, factory) {
   const api = factory(
     typeof module === 'object' && module.exports ? require('./engine.js') : root.LRFEngine,
-    () => (typeof module === 'object' && module.exports ? require('./labtests.js') : root.LRFLabTests)
+    () => (typeof module === 'object' && module.exports ? require('./labtests.js') : root.LRFLabTests),
+    () => (typeof module === 'object' && module.exports ? require('./planshape.js') : root.LRFPlanShape)
   );
   if (typeof module === 'object' && module.exports) module.exports = api; else root.LRFPlanIO = api;
-})(typeof self !== 'undefined' ? self : this, function (Engine, labTestsApi) {
+})(typeof self !== 'undefined' ? self : this, function (Engine, labTestsApi, shapeApi) {
   'use strict';
 
   /** Top-level collections the core planning screens own. */
@@ -432,6 +433,12 @@
     if (!(next.settings && next.settings.bedTopIn !== undefined) && typeof prevBedTop === 'number' && Number.isFinite(prevBedTop) && prevBedTop >= 6 && prevBedTop <= 360) {
       plan.settings = { ...(plan.settings || {}), bedTopIn: prevBedTop };
       notes.push(`your bed top width (${prevBedTop} in)`);
+    }
+    // the plan that ships with the page never says where the farm is (pack), nor does a backup made before the place was set
+    const place = shapeApi().place(prev.settings && prev.settings.place);
+    if (place && !(next.settings && next.settings.place !== undefined)) {
+      plan.settings = { ...(plan.settings || {}), place };
+      notes.push('where your farm is');
     }
     for (const key of ['crates', 'trayStart', 'trays', 'groups', 'supplies', 'houses']) if (mine[key]) keep[key] = mine[key];
     const nextOwn = {

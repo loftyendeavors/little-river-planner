@@ -287,6 +287,16 @@ async function thrown(fn) {
     && Object.keys(carriedSample.keep).length === 0,
     { plain: carriedPlain.keep, empty: carriedEmpty.keep, sample: carriedSample.keep });
 
+  // 11b. Where the farm is stays when the plan that comes in says nothing of it, and the incoming plan's own place stands whole
+  const place = { lat: 44.4, lon: -72.6, name: 'Up north' }, elsewhere = { lat: 40.1, lon: -80.2 };
+  const at = (mine, theirs) => PlanIO.carry({ ...nextPlan, settings: { year: 2026, place: mine } }, { ...nextPlan, settings: { year: 2027, ...theirs } });
+  const stays = at(place, {}), moves = at(place, { place: elsewhere }), none = at({ lat: 444, lon: 0 }, {});
+  check('PlanIO.carry keeps where the farm is, unless the plan that comes in has a place of its own or the one here is none',
+    JSON.stringify(stays.plan.settings) === JSON.stringify({ year: 2027, place }) && stays.notes.includes('where your farm is')
+    && JSON.stringify(moves.plan.settings.place) === JSON.stringify(elsewhere) && !moves.notes.length
+    && !('place' in none.plan.settings) && !none.notes.length && !('place' in nextPlan.settings),
+    { stays: stays.plan.settings, moves: moves.plan.settings, none: none.plan.settings });
+
   // 12. Empty local sales: [] do not erase backup sales on restore
   const backupSales = [
     { id: 'quickbooks:201:1', cropId: 'lettuce_head', amount: 15 },
