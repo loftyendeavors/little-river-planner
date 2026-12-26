@@ -2,6 +2,7 @@
  "ready": [
   1405,
   1409,
+  1411,
   1403,
   1402,
   1258,
@@ -89,7 +90,7 @@
   },
   "1411": {
    "t": "A skipped sowing asks for no seed, tray or bench room",
-   "say": "Built and green. Waits on your answer"
+   "say": "You answered. Ready"
   }
  }
 }

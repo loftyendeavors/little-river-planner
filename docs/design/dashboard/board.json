@@ -1,50 +1,19 @@
 {
- "at": "2026-12-26T07:42:03.577565+00:00",
+ "at": "2026-12-26T14:17:34.703607+00:00",
  "running": false,
  "round": 1,
- "line": "Round 1 is finished. The Map’s second step is in the new Map. Six finished builds wait for your yes in the chat.",
- "stop": "Nothing is running. Work goes on when you write in the chat: “Carry on the planner” is enough.",
+ "line": "Your eleven answers and three decisions are written down. The farm account takes the planner over from here.",
+ "stop": "This dashboard stops here. The farm account makes its own, with book 6 in it.",
  "goal": {
   "t": "first sowing",
   "date": "2027-01-18"
  },
- "asks": [
-  {
-   "id": "r1-skip",
-   "q": "You skip a sowing. Does that mean it was not sown?",
-   "why": "Then its seed, trays, bench room and later jobs go. Its bed and harvest stay in the plan until you remove them, so Forecast still counts them.",
-   "options": [
-    "Yes, not sown",
-    "No, sown but not recorded"
-   ],
-   "adv": 0
-  },
-  {
-   "id": "r1-order",
-   "q": "Is the order of work right?",
-   "why": "It stands on this page. Nothing jumps the line without your word.",
-   "options": [
-    "Yes, this order",
-    "No, I’ll write it below"
-   ],
-   "adv": 0
-  },
-  {
-   "id": "r1-vents",
-   "q": "You move a vent’s opening temperature. Should limits you set yourself move along?",
-   "why": "If they stay behind, Autopilot’s next suggestion could let the night run 2° colder. None of your houses has its own limits today.",
-   "options": [
-    "Yes, move them too",
-    "No, leave them"
-   ],
-   "adv": 0
-  }
- ],
+ "asks": [],
  "you": [
   {
    "id": "merge1",
-   "t": "Say yes in the chat to putting six finished builds in the planner",
-   "say": "The Nursery’s week, its printed sheet, and four that work behind the scenes. For this one I need your word in the chat."
+   "t": "Say yes, in the farm account’s chat, to seven finished builds",
+   "say": "The Nursery’s week, its printed sheet, the skipped sowing, and four that work behind the scenes."
   },
   {
    "id": "clock205",
@@ -102,17 +71,17 @@
   },
   {
    "t": "Drawings in your review book",
-   "step": 4,
-   "state": "ready",
-   "say": "Planting, drip lines, a garden’s settings, making a garden, a new grower’s Map, Water’s windows.",
+   "step": 5,
+   "state": "done",
+   "say": "Answered. Three go back to be drawn again.",
    "at": "2026-12-26T06:15:14.356618+00:00"
   },
   {
    "t": "Sowing fix four, a skipped sowing",
    "step": 4,
-   "say": "Built, all checks passed. It waits on your answer below.",
+   "say": "You answered: not sown. Ready to go in.",
    "at": "2026-12-26T07:08:39.897068+00:00",
-   "state": "stuck"
+   "state": "ready"
   },
   {
    "t": "Scout’s shorter answers",
@@ -128,7 +97,7 @@
    "done": 4,
    "of": 7,
    "by": "2027-01-11",
-   "say": "The seed count and three sowing fixes are in. Left: the Nursery week and its printed sheet, both ready, and one fix that waits on a decision."
+   "say": "The seed count and three sowing fixes are in. Left: the Nursery week, its printed sheet and the last fix, all ready."
   },
   {
    "t": "The Map",
@@ -217,12 +186,21 @@
   }
  ],
  "gh": {
-  "at": "2026-12-26T07:42:03.577565+00:00",
+  "at": "2026-12-26T14:17:34.703607+00:00",
   "main": {
    "s": "green",
    "when": "2026-12-26T05:54:27Z"
   },
   "prs": [
+   {
+    "n": 1400,
+    "t": "Tonight’s notes",
+    "s": "running",
+    "say": "",
+    "held": false,
+    "url": "https://github.com/loftyendeavors/little-river-planner/pull/1400",
+    "ready": false
+   },
    {
     "n": 1258,
     "t": "Disease risk for the houses",
@@ -230,15 +208,6 @@
     "say": "",
     "held": false,
     "url": "https://github.com/loftyendeavors/little-river-planner/pull/1258",
-    "ready": true
-   },
-   {
-    "n": 1400,
-    "t": "Tonight’s notes",
-    "s": "green",
-    "say": "",
-    "held": false,
-    "url": "https://github.com/loftyendeavors/little-river-planner/pull/1400",
     "ready": true
    },
    {
@@ -275,6 +244,15 @@
     "say": "",
     "held": false,
     "url": "https://github.com/loftyendeavors/little-river-planner/pull/1409",
+    "ready": true
+   },
+   {
+    "n": 1411,
+    "t": "A skipped sowing asks for no seed, tray or bench room",
+    "s": "green",
+    "say": "You answered. Ready",
+    "held": false,
+    "url": "https://github.com/loftyendeavors/little-river-planner/pull/1411",
     "ready": true
    },
    {
@@ -347,15 +325,6 @@
     "say": "Older look. Replaced by a page you kept",
     "held": true,
     "url": "https://github.com/loftyendeavors/little-river-planner/pull/1309",
-    "ready": false
-   },
-   {
-    "n": 1411,
-    "t": "A skipped sowing asks for no seed, tray or bench room",
-    "s": "green",
-    "say": "Built and green. Waits on your answer",
-    "held": false,
-    "url": "https://github.com/loftyendeavors/little-river-planner/pull/1411",
     "ready": false
    }
   ],
