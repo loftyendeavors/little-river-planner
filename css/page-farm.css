@@ -43,3 +43,48 @@ body:not(.phone) .np-farm-page > .np-top > button { display: none; }
 .phone .np-farm-card + .np-farm-card { margin-top: var(--np-space-8); }
 .phone .np-farm-row { min-height: 56px; }
 .phone .np-farm-row > .np-set { height: var(--np-key); }
+
+/* ── "Where your farm is" (js/farmplace.js): a town or an address, a photo moved under a pin, and the land found there ── */
+.np-farm-row > .np-set-door { display: flex; align-items: center; justify-content: space-between; flex: 0 1 216px; min-width: 0; }
+.np-set-door > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.np-set-door > svg { flex: none; width: 20px; height: 20px; margin-right: -4px; color: var(--np-g4); }
+.np-locate { width: 470px; max-width: calc(100vw - 24px); max-height: calc(100dvh - 24px); padding: var(--np-space-16); border: 0; border-radius: var(--np-corner-18); background: #fff; color: var(--np-ink); font: 400 var(--np-type-15)/20px var(--np-face); overflow: auto; }
+/* beside its row where there is room for it, over the page where there is none */
+body:not(.phone) .np-locate { margin-left: clamp(12px, var(--beside), calc(100vw - 482px)); }
+.np-locate[open] { display: flex; flex-direction: column; gap: var(--np-space-12); }
+.np-locate > header { display: flex; align-items: center; justify-content: space-between; }
+.np-locate h2 { margin: 0; font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.015em; }
+.np-locate-find { display: flex; gap: var(--np-space-8); }
+.np-locate-find label { flex: 1; display: flex; align-items: center; gap: var(--np-space-8); min-width: 0; height: var(--np-key); padding: 0 var(--np-space-12); border-radius: var(--np-corner-12); box-shadow: inset 0 0 0 1px var(--np-edge); }
+.np-locate-find label:focus-within { box-shadow: inset 0 0 0 2px var(--np-g4); }
+.np-locate-find label > svg { flex: none; width: 20px; height: 20px; color: var(--np-g4); }
+.np-locate .np-locate-find input[type="search"] { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; box-shadow: none; background: none; color: inherit; font: 400 var(--np-type-16)/24px var(--np-face); }
+.np-locate-find input::-webkit-search-cancel-button { display: none; }
+.np-locate-find input::placeholder { color: var(--np-mut); opacity: 1; }
+.np-locate-said { margin: 0; color: var(--np-mut); }
+.np-locate :is(.np-locate-said, .np-locate-found, .np-locate-land, canvas)[hidden] { display: none; }
+.np-locate-found { flex: none; }
+.np-locate-row { display: flex; align-items: center; justify-content: space-between; gap: var(--np-space-12); width: 100%; min-height: var(--np-key); padding: var(--np-space-4) var(--np-space-8); border: 0; border-top: 1px solid var(--np-line); background: none; color: inherit; font: inherit; text-align: left; }
+.np-locate-row b { font-weight: 600; }
+.np-locate-row small { color: var(--np-mut); font-size: var(--np-type-15); text-align: right; }
+.np-locate-photo { position: relative; flex: 1 0 290px; border-radius: var(--np-corner-12); background: var(--np-g1); overflow: hidden; touch-action: none; user-select: none; cursor: grab; }
+.np-locate-photo:active { cursor: grabbing; }
+.np-locate-photo img { position: absolute; max-width: none; }
+.np-photo-ground { position: absolute; inset: 0; isolation: isolate; }
+.np-photo-ground img[data-layer="state"] { z-index: 1; }
+.np-locate-pin { position: absolute; left: 50%; top: 50%; width: 38px; height: 48px; transform: translate(-50%, -100%); filter: drop-shadow(0 3px 4px rgb(0 0 0 / 0.45)); pointer-events: none; }
+.np-locate-pin path { fill: var(--np-g4); stroke: #fff; stroke-width: 2.5; }
+.np-locate-pin circle { fill: #fff; }
+.np-locate-tip { position: absolute; left: var(--np-space-12); bottom: var(--np-space-12); padding: var(--np-space-8) var(--np-space-12); border-radius: var(--np-corner-12); background: #fff; font-weight: 600; pointer-events: none; }
+.np-locate-zoom { position: absolute; right: var(--np-space-12); bottom: var(--np-space-12); display: grid; border-radius: var(--np-corner-12); background: #fff; overflow: hidden; }
+.np-locate-zoom .np-key { border-radius: 0; box-shadow: none; }
+.np-locate-zoom .np-key + .np-key { border-top: 1px solid var(--np-line); }
+.np-locate-by { margin-top: calc(-1 * var(--np-space-8)); color: var(--np-mut); font-size: var(--np-type-13); }
+.np-locate-land { display: flex; align-items: center; gap: var(--np-space-12); min-height: 66px; }
+.np-locate-land canvas { flex: none; width: 112px; height: 66px; border-radius: var(--np-corner-12); }
+.np-locate-land b, .np-locate-land small { display: block; }
+.np-locate-land b { font: 600 var(--np-type-16)/20px var(--np-face); }
+.np-locate-land small { color: var(--np-mut); font-size: var(--np-type-15); }
+.np-locate > .np-key { flex: none; width: 100%; }
+/* on a phone it is the whole screen, and the photo takes what is left */
+.phone .np-locate { width: calc(100vw - 24px); height: calc(100dvh - 24px); }
