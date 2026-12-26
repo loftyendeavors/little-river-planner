@@ -158,7 +158,7 @@
       if (foldOff()) return;
       if (App.state.armed) App.arm(null);   // a crop in hand is put down: its Done goes with the library
       setLibraryShut(true);
-      const key = [...document.querySelectorAll('[data-hook="tl-library"]')].find(e => e.getClientRects().length);
+      const key = document.querySelector('button[data-for="library"]');   // the key in the Timeline's head that opens it again
       if (key) key.focus();
     });
     for (const button of document.querySelectorAll('[data-lib-scope]')) {
