@@ -38,7 +38,8 @@ function formatValue(key, entry) {
       return `${v.p.toFixed(2)} at ${v.refEtcMm} mm/day, +${v.slope} per mm less`;
     }
     if ('ini' in v && 'mid' in v && 'end' in v && Array.isArray(v.stages)) {
-      return `ini ${v.ini}, mid ${v.mid}, end ${v.end} (stages ${v.stages.join(' / ')} days)`;
+      const trained = 'trellisedMid' in v ? ` (${v.trellisedMid} trained up)` : '';
+      return `ini ${v.ini}, mid ${v.mid}${trained}, end ${v.end} (stages ${v.stages.join(' / ')} days)`;
     }
     if ('soil' in v && 'bag' in v && typeof v.soil === 'number') {
       return `soil ${v.soil} h, bag ${v.bag} h before sunset`;

@@ -228,7 +228,7 @@
       chosen: way => `This week’s move: ${way}.`
     },
     ways: { ask: crop => `To bring the ${crop} back to balanced`, pace: crop => `To bring the ${crop} back to pace`, out: 'Not this week' },
-    also: { ask: house => 'This week in ' + house, line: 'Next Monday asks what got done.', none: 'No jobs', off: 'What no longer applies is off the list.', again: 'Asked again next Monday' },
+    also: { ask: house => 'This week in ' + house, line: n => (n === 1 ? 'It goes' : 'They go') + ' on Today when you finish.', none: 'No jobs', off: 'What no longer applies is off the list.', again: 'Asked again next Monday' },
     todo: {
       ask: house => 'A job of your own in ' + house,
       word: 'Type the job',
@@ -236,12 +236,12 @@
       say: 'Say the job',
       sayLine: 'Or press the white line and type.',
       add: 'Add this?',
-      addLine: 'It goes on this week’s list.',
+      addLine: 'It goes on Today with the others.',
       field: 'Your job'
     },
     end: {
       word: house => house + ' done',
-      jobs: n => (n ? `${n} ${n === 1 ? 'job' : 'jobs'} this week.` : 'No jobs this week.'),
+      jobs: n => (n ? `${n} ${n === 1 ? 'job is' : 'jobs are'} on Today.` : 'No jobs this week.'),
       again: 'Asked again next Monday',
       none: 'Nothing to ask again.',
       move: 'The move'

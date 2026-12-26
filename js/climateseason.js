@@ -50,11 +50,11 @@
 
   const path = (d, how) => `<path d="${d}" ${how}/>`, line = w => `fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"`, full = 'fill="currentColor"';
   const ICON = {
-    flame: path('M24 11c2 6 9 9 9 17a9 9 0 0 1-18 0c0-4 2-6 4-8c0 3 1 4 3 5c-1-6 0-10 2-14Z', full), drop: path('M24 10C29 17 33 22 33 28a9 9 0 0 1-18 0c0-6 4-11 9-18Z', full)
+    flame: path('M24 11c2 6 9 9 9 17a9 9 0 0 1-18 0c0-4 2-6 4-8c0 3 1 4 3 5c-1-6 0-10 2-14Z', full), drop: path('M24 10C29 17 33 22 33 28a9 9 0 0 1-18 0c0-6 4-11 9-18Z', full), house: path('M13 35V24a11 10 0 0 1 22 0v11ZM24 14v21M13 25h22', line(2.5))
   };
   const icon = name => `<svg class="cs-ic" viewBox="0 0 48 48" aria-hidden="true">${ICON[name]}</svg>`;
-  /** The picture of a saved To do, by its id (season-2027-day-a): for Tasks, which has only what the plan keeps. */
-  const iconOf = id => icon(id.split('-')[2] === 'dry' ? 'drop' : 'flame');
+  /** The picture of a saved To do for Tasks, which has only what the plan keeps: a season's by its id (season-2027-day-a), any other by its kind. */
+  const iconOf = (id, kind = 'season') => icon(kind === 'leak' || (kind === 'season' && id.split('-')[2] === 'dry') ? 'drop' : kind === 'season' ? 'flame' : 'house');
   /** A check at the houses, put on To do before the page stopped asking (#1272). It stays in the plan and is shown nowhere. */
   const retired = id => /^season-\d+-(lit|wide|stray)-/.test(id);
   const arrow = down => `<svg class="cs-way" viewBox="0 0 19 21" aria-hidden="true">${path(down ? 'M9.5 2V18M2.5 11.5L9.5 18.5L16.5 11.5' : 'M9.5 19V3M2.5 9.5L9.5 2.5L16.5 9.5', line(4))}</svg>`;

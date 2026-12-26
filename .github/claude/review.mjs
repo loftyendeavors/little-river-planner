@@ -20,20 +20,16 @@ export function isNotesOnly(path) {
 export const ANTHROPIC_VERSION = '2026-10-21';
 
 export function reviewRequest({ model, system, user }) {
-  const isOpus = /opus/.test(model);
-  // Thinking counts against max_tokens (#262, #798): Opus T3 readings run at effort "high" and stream up to 32,000 tokens;
-  // Sonnet T1/T2 readings run at effort "medium" with 20,000 tokens (Sonnet 5.6 always thinks).
-  const body = {
+  // Thinking counts against max_tokens (#262, #798): readings run at effort "high" and stream up to 32,000 tokens,
+  // so a long think does not cut the reading off.
+  return {
     model,
-    max_tokens: isOpus ? 32000 : 20000,
-    output_config: { effort: isOpus ? 'high' : 'medium' },
+    max_tokens: 32000,
+    output_config: { effort: 'high' },
     system,
     messages: [{ role: 'user', content: user }],
+    stream: true,
   };
-  if (isOpus) {
-    body.stream = true;
-  }
-  return body;
 }
 
 export async function readMessageStream(stream) {
@@ -292,19 +288,15 @@ async function run() {
     process.exit(1);
   }
   let out;
-  if (payload.stream) {
-    try {
-      out = await readMessageStream(r.body);
-    } catch (e) {
-      await comment(`Claude review (API, ${model}) of ${SHA} could not run: stream_error: ${String(e?.message ?? e).slice(0, 300)}`);
-      process.exit(1);
-    }
-    if (out.error) {
-      await comment(`Claude review (API, ${model}) of ${SHA} could not run: ${out.error.type ?? 'stream_error'}: ${out.error.message ?? ''}`);
-      process.exit(1);
-    }
-  } else {
-    out = await r.json();
+  try {
+    out = await readMessageStream(r.body);
+  } catch (e) {
+    await comment(`Claude review (API, ${model}) of ${SHA} could not run: stream_error: ${String(e?.message ?? e).slice(0, 300)}`);
+    process.exit(1);
+  }
+  if (out.error) {
+    await comment(`Claude review (API, ${model}) of ${SHA} could not run: ${out.error.type ?? 'stream_error'}: ${out.error.message ?? ''}`);
+    process.exit(1);
   }
   const { body: reply, cut } = formatReviewBody({ model, sha: SHA, out });
   const u = out.usage || {};
