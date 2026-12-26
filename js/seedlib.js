@@ -277,6 +277,7 @@
       const sown = SOWN_KINDS.some(k => typeof done[k] === 'string' && done[k]);
       const failed = !!(engine.failedOn && engine.failedOn(p)) || !!(p.workflow && p.workflow.outcome === 'failed');
       if (p.established !== true && !sown && failed) continue;   // a planting marked failed and never sown needs no seed
+      if (engine.skippedStart && engine.skippedStart(p, r)) continue;   // nor does one whose sowing was skipped (#1361)
       const season = seasonOf(engine, p, r), dated = yearOfDate(p);
       if (season !== year && dated !== year) continue;
       if (dated === year && season > year) { outside.later++; if (!outside.seasons.includes(season)) outside.seasons.push(season); }

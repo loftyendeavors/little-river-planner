@@ -197,6 +197,13 @@ NODE = [
  ("#1360: one due today counts as late", "js/engine.js", "d2s(due) < todayOpt && doneOf(p, 'sow')", "d2s(due) <= todayOpt && doneOf(p, 'sow')"),
  ("#1360: today's bench has it potted up already", "js/engine.js", "waits ? addDays(s2d(todayOpt), 1) : due", "waits ? s2d(todayOpt) : due"),
  ("#1360: later work does not close it", "js/engine.js", "!['potup', 'harden', 'field', 'move', 'harvest', 'flip'].some(k => doneOf(p, k));\n      return waits", "!['potup'].some(k => doneOf(p, k));\n      return waits"),
+ ("#1361: a skipped sowing keeps its rows in the tray", "js/engine.js", "if (skippedStart(p, r)) { plans.set(p, sowSingle(p, r));", "if (false) { plans.set(p, sowSingle(p, r));"),
+ ("#1361: a skipped sowing still orders seed", "js/seedlib.js", "if (engine.skippedStart && engine.skippedStart(p, r)) continue;", ""),
+ ("#1361: a skipped sowing stands on the bench", "js/engine.js", "r.g.active === false || skippedStart(p, r)) continue;", "r.g.active === false) continue;"),
+ ("#1361: a skipped sowing keeps its later jobs", "js/week.js", "if (notStarted && !st.skipped) continue;", ""),
+ ("#1361: a skipped bed is listed with the sown one, not the open one", "js/engine.js", "const mates = parts.filter(", "const mates = lines.filter("),
+ ("#1361: later work does not undo the skip", "js/engine.js", "'sow' : 'field']) && !DONE_KINDS.some(k => k !== 'amend' && doneOf(p, k));", "'sow' : 'field']) && !['sow', 'field'].some(k => doneOf(p, k));"),
+ ("#1361: a planting out skipped counts as never started", "js/engine.js", "isIsoDay(skip[r.rack || r.plannedSow ? 'sow' : 'field'])", "(isIsoDay(skip.sow) || isIsoDay(skip.field))"),
  ("#1346 reading: keptSets merges an unedited indoor set into an open outdoor set across benches", "js/engine.js", "return cropFlipped(from, to, b) && (!allNames.has(from) || s.more);", "return true;"),
 ]
 PAGE = [
