@@ -2,7 +2,7 @@
 /* Little River Farm Planner — Openings: where on the farm there is room, when, and what fits there, in one list.
  *
  * Every opening the beds' own panels show (LRFSuccession.openings, beds with nothing planned all year among them), a row each, and by
- * default only those where something on his crop list fits (the rest one press away, at the foot of the list):
+ * default only those where something on the farm's crop list fits (the rest one press away, at the foot of the list):
  * the bed and its garden, the days it stands open and its feet, where it lies in the season, and the first three crops that fit
  * it in the order its panel offers them (LRFAhead.fitsIn), each with what it would give, its revenue and its days to spare.
  * Filtered by the Timeline's own kinds of ground, by the least days, and by a crop ("only where this fits"); longest first or
@@ -55,7 +55,7 @@
     }
     return kept;
   }
-  /** Does anything fit this opening, as its panel would offer it: the panel's crops (LRFSuccession.candidates, his list or the library)
+  /** Does anything fit this opening, as its panel would offer it: the panel's crops (LRFSuccession.candidates, the farm's list or the library)
    *  tried in turn, stopping at the first that fits; what fits, where it is already worked out, answers at once. */
   function fitsAny(o) {
     const k = source();
@@ -142,8 +142,8 @@
   }
   /**
    * The rows the filters keep, in the order chosen; how many each kind of ground would keep; and, for the ground and days chosen, how
-   * many openings there are in all and how many of them have a crop that fits (the chosen crop, or anything on his list). Those with
-   * nothing that fits are left out unless he asked to see them (view.all).
+   * many openings there are in all and how many of them have a crop that fits (the chosen crop, or anything on the farm's list). Those with
+   * nothing that fits are left out unless the grower asked to see them (view.all).
    */
   function rows() {
     const eng = App.state.engine;
@@ -182,7 +182,7 @@
     // soonest first is the openings' own order (first day, garden, bed); longest first keeps it among equals
     if (view.order === 'longest') out.sort((a, b) => size(b.o) - size(a.o));
     if (!week) return { list: out, counts, total, fitting };
-    // most first until he chooses an order
+    // most first until an order is chosen
     if (week.ranked) out.sort((a, b) => b.adds - a.adds);
     const elsewhere = !out.length && k.all.some(o => { const fit = weekFit(o, view.cropId, week); return !!fit && addsIn(o, fit) > 0; });
     const past = !out.length && !elsewhere && !!k.today && (
@@ -263,7 +263,7 @@
       cropBox(eng, crop),
       h('label.ah-check.op-mine', h('input', { type: 'checkbox', checked: !A().state.O.mine, onchange: e => { A().state.O.mine = !e.target.checked; kept = null; set({}); } }), h('span', 'Offer crops I do not grow yet')),
       h('div.seg.op-order', { role: 'group', 'aria-label': 'Order' }, ORDERS.map(([id, name, says]) => h('button', { type: 'button', 'aria-pressed': String(view.order === id && !(week && week.ranked)), dataset: { hook: 'openings-order', order: id }, title: says, onclick: () => set({ order: id }) }, name)))));
-    // two counts, for the ground and days chosen: the openings where something fits (the crop chosen, or anything on his list), and all of them
+    // two counts, for the ground and days chosen: the openings where something fits (the crop chosen, or anything on the farm's list), and all of them
     const figs = h('p.frame-figs.op-figs', { id: 'opFigs', dataset: { hook: 'openings-figs' } },
       h('span', h('b', { dataset: { hook: 'openings-count' } }, num(fitting)), ` opening${fitting === 1 ? '' : 's'} `, crop ? ['where ', h('b', crop.name), ' fits'] : 'with a crop that fits'),
       h('span', h('b', { dataset: { hook: 'openings-total' } }, num(total)), ' in all'));
@@ -327,8 +327,8 @@
   /** "Only where this fits": a crop typed or picked from the planner's crops that can go in an opening. */
   function cropBox(eng, crop) {
     const crops = S.candidates(eng, false).slice().sort((a, b) => a.name.localeCompare(b.name));
-    // a crop's whole name, or the start of one crop's name alone; anything else is not taken, and the box says again what the list is on
-    // (Codex on #121: text that named no crop left the box saying one thing and the list filtered by another)
+    // a crop's whole name, or the start of one crop's name alone; anything else is not taken, and the box says again what the list is on:
+    // text that names no crop must not leave the box saying one thing and the list filtered by another
     const pick = value => {
       const v = String(value || '').trim().toLowerCase(), starts = v ? crops.filter(x => x.name.toLowerCase().startsWith(v)) : [];
       const c = v ? crops.find(x => x.name.toLowerCase() === v) || (starts.length === 1 ? starts[0] : null) : null;
@@ -462,7 +462,7 @@
   function show(o, cropId, date) {
     close();
     const O = A().state.O;
-    // with a crop, that crop picked; without, nothing picked, whatever was looked at in this opening before (Codex on #121)
+    // with a crop, that crop picked; without, nothing picked, whatever was looked at in this opening before
     Object.assign(O, { key: o.id, pick: cropId ? { cropId, varietyId: '', date: '', ft: '' } : null, all: false });
     if (O.pick && date) O.pick.date = date;
     if (App.state.view !== 'timeline') App.setView('timeline');

@@ -1,5 +1,5 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* Little River Farm Planner — Water, Feed screen (#860, Round 21 Option B).
+/* Little River Farm Planner — Water, Feed screen.
  * One card per Dosatron with D14MZ2 illustration over stock tanks, then the pressed card's fill:
  * ppm chart (js/watercharts.js, Option B with readings folded under it), what goes in the tanks,
  * and the recipe record.
