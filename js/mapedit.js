@@ -421,7 +421,6 @@
   // ── on and off ──
   function open(focus = {}) {
     const view = App.state.view;
-    if (view !== 'map') App.setView('map', true);
     if (!S.on) {
       if (App.endMixing) App.endMixing();   // a bed that was being mixed is done with when the layout opens
       S.on = true;
@@ -433,6 +432,7 @@
       S.returnPlanting = returnPlanting;
       S.returnView = view;
       document.body.dataset.layout = 'on';
+      App.setView('map');   // the ground comes, and the Map's own page goes while it is edited (js/mappage.js)
       if (season) M.repaint();
       M.lock(true);
       button.setAttribute('aria-pressed', 'true');
@@ -470,9 +470,8 @@
     if (!planting && !bedId && M.spaces().length && (!M.isFitted() || (addedGarden && !M.allInView()))) {
       M.fit();
     }
-    if (backView === 'newmap') App.setView(backView);
+    if (App.state.view === 'map') App.setView((planting && backView) || 'map');   // the page he came from, or the Map: the ground goes
     if (planting && eng().planting(planting)) {
-      if (backView && backView !== App.state.view) App.setView(backView);
       App.select({ type: 'planting', id: planting });
     } else if (bedId && bedOf(bedId)) {
       App.select({ type: 'bed', id: bedId });

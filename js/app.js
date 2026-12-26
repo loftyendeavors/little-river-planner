@@ -64,14 +64,11 @@
   /** The start of a backup file's name: the farm's own name as a file can carry it, where the plan says one of its own. */
   const fileStem = () => { const name = String((state.plan && state.plan.settings && state.plan.settings.farm) || '').trim(), farm = name.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40); return `${farm || (name ? 'farm' : 'little-river')}-plan`; };   // accents are dropped, not their letters; a name with no letter a file can carry is "farm"
   function select(sel) { state.sel = sel; if (sel) document.body.dataset.sel = sel.type; else delete document.body.dataset.sel; emit('sel'); }
-  /** "map" opens the Map built again where the address asks for it (js/mappage.js, until #1391); `ground`: today's, which Edit layout draws on. */
-  function setView(view, ground) {
-    if (view === 'map' && !ground && root.LRFMapPage) view = root.LRFMapPage.viewName();
+  function setView(view) {
     state.view = view; document.body.dataset.view = view;
     emit('view');
   }
-  /** Is a Map on screen, today's or the one built again? */
-  const onMap = () => state.view === 'map' || state.view === 'newmap';
+  const onMap = () => state.view === 'map';
   function arm(payload) { state.armed = payload; document.body.classList.toggle('armed', !!payload); emit('armed'); }
 
   const bedLabel = (b, eng = state.engine) => { const g = eng.gardenOf(b); return `${g ? g.name : 'Garden'} · ${eng.isTower(b) ? 'Tower ' : ''}${b.bed}`; };

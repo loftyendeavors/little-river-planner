@@ -430,8 +430,8 @@
   // ── placement & rendering ──
   function hasPlantingCard() {
     return !!(
-      ((A.state.view === 'map' || A.state.view === 'timeline') && document.querySelector('.stage > .lrf-card:not(.leaving)')) ||
-      (A.state.view === 'newmap' && root.LRFMapPage.acts()?.face())
+      (A.state.view === 'timeline' && document.querySelector('.stage > .lrf-card:not(.leaving)')) ||
+      (root.LRFMapPage.showing() && root.LRFMapPage.acts()?.face())
     );
   }
 

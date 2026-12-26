@@ -18,12 +18,13 @@
   const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, Parts = root.LRFParts, Say = root.LRFMapSay, Draw = root.LRFMapDraw;
   const { Spring, LEN, later, drop, clamp, round3, move } = root.LRFSpring;
   const { h, s, clear } = UI;
-  const VIEW = 'newmap', FOOT = 68, REACH = 1.2;
-  const page = UI.$('mapPage'), wanted = () => /(^|#|,)new-map\b/.test(root.location.hash);
+  const FOOT = 68, REACH = 1.2;
+  const page = UI.$('mapPage');
   const own = {};   // the page's parts, once it is made
   let view = null, acts = null, pointer = null, studio = null, lay = null, say = null, ask = 'name', engine = null, reading = 0, hovered = null, standsOn = null, menuOpen = false, opened = false, touched = false, photosFrom = null;
 
-  const showing = () => App.state.view === VIEW;
+  /** While the ground is edited it is js/mapedit.js's, on js/map.js. */
+  const showing = () => App.state.view === 'map' && !document.body.dataset.layout;
   const today = () => {
     const d = say.dayOf(new Date());
     return { day: clamp(d, 0, say.days - 1), true: d >= 0 && d < say.days };
@@ -619,9 +620,7 @@
     acts.find();
     return true;
   }
-  /** The Map a press on "Map" opens: the new one at its own address, on a computer. */
-  const viewName = () => (wanted() && !document.body.classList.contains('phone') ? VIEW : 'map');
-  root.LRFMapPage = { VIEW, init, viewName, showing, view: () => view, say: () => say, lay: () => lay, acts: () => acts, ask: () => ask, setAsk, point, under, find, whenReady,
+  root.LRFMapPage = { init, showing, view: () => view, say: () => say, lay: () => lay, acts: () => acts, ask: () => ask, setAsk, point, under, find, whenReady,
     /** Where js/card.js draws today's crop card: in All details while that is open. */
     details: () => (showing() && acts ? acts.details() : null), full: id => acts.full(id), studio: () => studio };
 })(window);

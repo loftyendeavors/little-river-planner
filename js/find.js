@@ -100,7 +100,7 @@
         rank: 0
       }));
     }
-    if (viewOpen('map') && root.LRFMapPage.viewName() !== 'map') {
+    if (viewOpen('map')) {
       out.push(thing('action', 'action:print-map', 'Print', ['map', 'farm', 'garden', 'paper'], {
         detail: 'On Map · what is on the screen, on its day',
         thumb: { glyph: true },

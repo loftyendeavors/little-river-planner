@@ -84,7 +84,7 @@
   }
   function drawWords() {
     // a page of the new look has its word's pages as tabs in its own head: they leave the bar, and the word itself is the page he is on (DESIGN.md)
-    const own = root.LRFMapPage.showing(), view = own ? 'map' : App.state.view;
+    const own = root.LRFMapPage.showing(), { view } = App.state;
     for (const word of words) {
       const pages = pagesOf(word), on = pages.includes(view), many = pages.length > 1 && !(on && own), key = keyOf(word), waits = word.querySelector('[data-view-btn][data-pending]:not([hidden])');
       word.hidden = !pages.length;   // its pages are switched off: the word goes with them and the bar closes up
@@ -356,7 +356,5 @@
     if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && numberBox(e.target)) e.preventDefault();
   }, true);
 
-  App.start().then(() => root.LRFPutAway.ready()).then(() => {
-    if (App.state.view === 'map' && root.LRFMapPage.viewName() !== 'map') App.setView('map');
-  }).then(dropStartWatch, failStart);
+  App.start().then(() => root.LRFPutAway.ready()).then(dropStartWatch, failStart);
 })(window);

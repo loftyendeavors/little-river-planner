@@ -743,6 +743,6 @@ body > .np-map { grid-row: 4; }
 @page np-map { size: letter landscape; margin: 0.4in; }
 @media print {
   .np-bar, .np-foot, .np-line, .np-more { display: none !important; }
-  body[data-view="newmap"]:not(.printing) > *:not(.np-paper) { display: none !important; }
+  body[data-view="map"]:not(.printing) > *:not(.np-paper) { display: none !important; }
   body:not(.printing) > .np-paper { display: block; page: np-map; width: 100%; height: auto; }
 }

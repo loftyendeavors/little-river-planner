@@ -19,7 +19,7 @@
   'use strict';
   const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine;
   const { h, clear, add, day, num, span } = UI;
-  const KEY = 'lrf.tryCard', SAID_FOR = 8000, VIEWS = ['map', 'newmap', 'timeline'];
+  const KEY = 'lrf.tryCard', SAID_FOR = 8000, VIEWS = ['map', 'timeline'];
   // an answer that asks for a decision (more than one button) stands on the card at least as long as the page's toast would hold it
   const sayFor = s => (s && s.actions.length > 1 ? Math.max(SAID_FOR, UI.toastFor(s.actions.length)) : SAID_FOR);
   const NARROW = root.matchMedia('(max-width: 700px)');
@@ -1124,7 +1124,7 @@
 
   // ── drawing the card ──
   /** On the Map built again (#1390) the card stands in the Map's own drawer, under "All details": the drawer places it. */
-  const own = () => App.state.view === 'newmap';
+  const own = () => root.LRFMapPage.showing();
   const stageNow = () => (own() ? root.LRFMapPage.details() : document.querySelector('.stage'));
   function place() {
     if (!card) return;
