@@ -2463,6 +2463,15 @@
       if (actual) return s2d(actual);
       return planned ? (potUpDelay(r.planting, planned) || planned) : null;
     }
+    /**
+     * The first day its seedlings count in pots on the benches. A potting up whose day is past and is not recorded has not been done:
+     * what was sown still stands in its plug tray, today too, until it is recorded, skipped, or later work is (#1360).
+     */
+    function pottedFrom(r) {
+      const due = potUpDate(r), p = r && r.planting, skip = p && p.tasks && p.tasks.skip && p.tasks.skip.potup;
+      const waits = due && todayOpt && d2s(due) < todayOpt && doneOf(p, 'sow') && !skip && !['potup', 'harden', 'field', 'move', 'harvest', 'flip'].some(k => doneOf(p, k));
+      return waits ? addDays(s2d(todayOpt), 1) : due;
+    }
     /** The day the plan works out for potting up, whatever was recorded for it. */
     function potUpPlanned(r) {
       if (!r || !r.sow || r.c.prop !== 'potup' || r.tw || r.established) return null;
@@ -2485,7 +2494,7 @@
      */
     function propOf(r, date) {
       if (!r || !r.sow || !r.cells) return null;
-      const c = r.c, pd = potUpDate(r), plan = r.sowing, pot = !r.tw && (c.prop === 'pot' || (c.prop === 'potup' && (!date || (pd && date >= pd))));
+      const c = r.c, pd = pottedFrom(r), plan = r.sowing, pot = !r.tw && (c.prop === 'pot' || (c.prop === 'potup' && (!date || (pd && date >= pd))));
       if (pot) {
         const per = potsPerCarrier(c), size = positive(c.potSize, 4.5), cells = plan && plan.potUpCells != null ? plan.potUpCells : r.cells;
         let batchCells = plan && plan.batch && plan.batch.potUpCells != null ? plan.batch.potUpCells : cells;
@@ -2497,7 +2506,7 @@
             const mr = mp && calc(mp);
             if (!mr || !mr.sow || !mr.cells || mr.b.active === false || mr.g.active === false) continue;
             const mEnd = propEndOf(mp, mr);
-            const mFrom = mr.c.prop === 'pot' ? mr.sow : potUpDate(mr);
+            const mFrom = mr.c.prop === 'pot' ? mr.sow : pottedFrom(mr);
             if (!mFrom || mFrom >= mEnd) continue;
             if (date && (date < mFrom || date >= mEnd)) continue;
             active += mr.sowing && mr.sowing.potUpCells != null ? mr.sowing.potUpCells : mr.cells;
@@ -2540,7 +2549,7 @@
       for (const it of benchItems()) {
         let meta;
         if (it.kind === 'prop') {
-          const pd = potUpDate(it.r);
+          const pd = pottedFrom(it.r);
           const prePot = propOf(it.r, it.from);
           const postPot = pd && pd < it.to ? propOf(it.r, pd) : prePot;
           const hs = hardenStart(it.r);
@@ -2557,7 +2566,7 @@
               const mr = mp && calc(mp);
               if (!mr || !mr.sow || !mr.cells || mr.b.active === false || mr.g.active === false) continue;
               const mEnd = propEndOf(mp, mr);
-              const mFrom = mr.c.prop === 'pot' ? mr.sow : potUpDate(mr);
+              const mFrom = mr.c.prop === 'pot' ? mr.sow : pottedFrom(mr);
               if (!mFrom || mFrom >= mEnd) continue;
               if ((mFrom > potStart && mFrom < it.to) || (mEnd > potStart && mEnd < it.to)) {
                 potDynamic = true;
@@ -3220,7 +3229,7 @@
       crops, crop, variety, cropColor, colorGroup, isCoverCrop, isPerennial,
       varietiesOf: cropId => (S.varieties || []).filter(v => v.cropId === cropId && v.active !== false && !v.deleted).sort((a, b) => String(a.name).localeCompare(String(b.name))),
       bedOf, gardenOf, isTower, isRack, isCt, isSoilBed, isPool, spaceKind, capOf, capUnit, ctOf, ctDims, sites,
-      heatedTraySpaces, benchRoom, coolRules, benchList, benchItems, benchDay, traysOn, liveSow, hardenDays: nsHarden, hardenOverride, raisedOutside, cratesOnBenches, carrierSize, potsPerCarrier, propOf, potUpDate, hardenStart, potUpPlanned, hardenPlanned, outPlanned: plannedOutDate,
+      heatedTraySpaces, benchRoom, coolRules, benchList, benchItems, benchDay, traysOn, liveSow, hardenDays: nsHarden, hardenOverride, raisedOutside, cratesOnBenches, carrierSize, potsPerCarrier, propOf, potUpDate, pottedFrom, hardenStart, potUpPlanned, hardenPlanned, outPlanned: plannedOutDate,
       yieldOf, statedFor, perSaid, unitOf, priceOf, pickedOn, sellRule, sellVRule, harvestFor, thingsOf, soldOf, grownFor, givenOf, WEIGHED, COUNTED, PATTERNS, nominalDays, fieldPlantingWindow, gWindow, fieldSeasonFor, isStandingCrop,
       aheadOf, standAge, standYear, youngFor, pickedFrom, pickingOn, pickWindows,
       sowingBatches, sowingOn, shareTrays, sowingAsOf, engineForSowingOn, traySlotFor, keepTraySlots, base: baseOf,
