@@ -2210,17 +2210,19 @@
     const startDr = resolveStartDr(sizing, z, monday, hydrology, meta);
     const known = ranByDay(sizing, z.id, areaOf, monday, date);
     const read = levelsRead(sizing, z, lead, date);
+    const plannedOn = day => (skipDays.includes(day) ? 0 : minutesADay) + (extra[day] || 0);
+    const owed = Math.min(extra[date] || 0, Math.max(0, plannedOn(date) - (known.get(date)?.minutes || 0)));   // today's extra run, until it is seen to have run
     const series = demand.map(d => {
       const got = known.get(d.date);
       const done = got && (d.date < date || got.runs >= runsADay) ? got : null;   // the rest of today's runs are still to come
-      const one = extra[d.date] || 0;
-      const planned = (skipDays.includes(d.date) ? 0 : minutesADay) + one;
-      const toCome = !done ? planned : d.date < date ? 0 : Math.min(one, Math.max(0, planned - done.minutes));   // today's extra run, until it is seen to have run
+      const toCome = !done ? plannedOn(d.date) : d.date < date ? 0 : owed;
       return { date: d.date, etcIn: d.etcIn, rainIn: d.rainIn, highF: d.highF, minutes: (done ? done.minutes : 0) + toCome,
         ...(done && done.inches !== null ? { appliedIn: done.inches + toCome / 60 * rate } : {}) };
     });
-    const sim = F.soilWaterForward({ tawIn, p, refill, covered: meta.covered, kind: meta.kind, inPerHour: rate, startDr }, series, { meters: read.filter(r => r.date > monday) });
-    return { sim, series, read, refill, kc, rate, tawIn, startLevel: sim.startLevel, bandSource: lead?.bandSource || 'table' };
+    // a reading sets where its day ends, and today's was taken before the extra run still to come
+    const meters = read.filter(r => r.date > monday).map(r => (r.date === date && owed ? { ...r, pctUsable: Math.min(100, r.pctUsable + owed / 60 * rate / tawIn * 100) } : r));
+    const sim = F.soilWaterForward({ tawIn, p, refill, covered: meta.covered, kind: meta.kind, inPerHour: rate, startDr }, series, { meters });
+    return { sim, series, read, meters, refill, kc, rate, tawIn, startLevel: sim.startLevel, bandSource: lead?.bandSource || 'table' };
   }
   /** A root zone as it stands on a day: as read that day, or as the evening before left it. short: the inches it is under its refill point. */
   function levelNow({ sim, read, refill, tawIn, startLevel }, date) {
@@ -2415,7 +2417,7 @@
       return null;
     }
     const planned = (approval?.days || []).map(d => ({ ...d, ...(finite(d.et0In) ? { etcIn: d.et0In * (account.kc || 1) } : {}) }));
-    const ask = sizeOneOff({ ...sizing, schedule, skipDays: schedule.skipDays, startLevel: account.startLevel, days: account.series, plannedDays: planned, meters: account.read.filter(r => r.date > mondayOf(date)) }, line.zoneId, date);
+    const ask = sizeOneOff({ ...sizing, schedule, skipDays: schedule.skipDays, startLevel: account.startLevel, days: account.series, plannedDays: planned, meters: account.meters }, line.zoneId, date);
     if (!ask || ask.minutes > A.MAX_MINUTES) {   // more than a day has: the zone's own row says its flow looks wrong
       return null;
     }

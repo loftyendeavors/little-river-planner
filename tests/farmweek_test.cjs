@@ -1215,6 +1215,16 @@ t('needsYou (#702): on the day of an approved extra run the zone counts it still
     assert.strictEqual(saturday(book).days.find(d => d.date === JUL3).minutes, 97);
   }
   assert.strictEqual(saturday(morning).ends.level, saturday(both).ends.level);
+  // its bed, one whose soil is worked out, is squeezed that morning: how it stands is what the hand found, and the run still to come is added to it
+  const plantings = plan.plantings.map(p => (p.bedId === 'south-field-5' ? { ...p, tapeLines: 3, tapeLinesAt: at(JUN21_27[0]) } : p));
+  const tape = { [SOUTH]: { tape: W.BUILT_IN.tapes[0].id } }, felt = book => engOf(K.soil({ ...book, zones: { ...book.zones, o1: { ...book.zones.o1, beds: ['south-field-5'], refill: 70 } }, setups: tape }, SOUTH, JUL3, { zoneId: 'o1', feel: 'dry', at: at(JUL3) }), { plantings });
+  const standing = book => rowOf(FW.weekWater(felt(book), JUL3, onDay(FRIDAYS)), 'o1');
+  const asks = book => FW.needsYou(felt(book), JUL3, onDay(FRIDAYS)).items.some(i => i.zones.some(z => z.zoneId === 'o1' && !z.answer));
+  const without = alsoRan(friday(), ranOn([JUL2, JUL3], [['o1', 37, 1]]));
+  assert.deepStrictEqual([asks(without), asks(morning)], [true, false]);
+  assert.deepStrictEqual([standing(morning).now.state, standing(morning).now.level], ['Too dry', standing(without).now.level]);
+  assert.notStrictEqual(standing(morning).now.level, saturday(morning).now.level, 'the squeeze is read');
+  assert.ok(standing(morning).ends.level > standing(without).ends.level + 30);
 });
 t('needsYou (#702): a zone whose first known run of the week is Thursday’s keeps the minutes approved for the days before it', () => {
   const book = alsoRan(yes28(monday28()), ranOn([W26[3]], [['o1', 37, 1]]));
