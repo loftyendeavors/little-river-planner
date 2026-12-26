@@ -15,8 +15,6 @@
       day,
       span,
       state,
-      on,
-      emit,
       uid,
       select,
       arm,
@@ -87,7 +85,6 @@
       const { target: at, shiftedFrom } = dropTarget(eng, payload, target);
       let res = Rails.propose(eng, payload, at);
       // A trade is only offered where the grower can see it coming: while dragging.
-      const mixingHere = !!state.mixing && state.mixing.bedId === at.bedId;
       if (res.state === 'blocked' && res.why === 'held' && payload.plantingId && !at.noSwap) res = Rails.swap(eng, payload, at) || res;
       // Ground that is held can be shared, or what holds it replaced: the drop asks which (shareDrop). Only a crop or a variety brought
       // from the library onto the map asks (asksToShare). A planting that is moved, on the map or on the timeline, trades places where
@@ -104,9 +101,7 @@
       const warn = !shiftedFrom && res.p && r ? eng.dateWarnings(res.p, r)[0] : null;
       const warnText = warn ? ` · ${UI.plainDays(warn.t)}` : '';
       if (res.state === 'split') {
-        const way = mixingHere && res.share[state.mixing.by];
-        res.text = way ? (state.mixing.by === 'rows' ? `Splits the rows again: ${UI.num(way.each)} of ${UI.num(way.total)} each` : `Splits again: ${UI.num(way.each, 1)} ft each`)
-          : `${heldText(res)}${shiftedFrom ? ` on ${day(at.date)}` : ''} · drop to ${res.share.length || res.share.rows || at.survey ? 'split or replace' : 'replace'}`;
+        res.text = `${heldText(res)}${shiftedFrom ? ` on ${day(at.date)}` : ''} · drop to ${res.share.length || res.share.rows || at.survey ? 'split or replace' : 'replace'}`;
       } else if (res.fixedBy) res.text = `${heldText(res)}, and ${{ recorded: 'it is already recorded as sown or planted', standing: 'it stands for years', tray: 'it follows weekly demand' }[res.fixedBy.why] || 'it cannot give up ground'}`;
       else if (res.state === 'swap') res.text = `Trade places with ${names(res.traded.map(q => cropLabel(q)))}`;
       else if (res.state === 'ok') res.text = payload.plantingId ? `${payload.copy ? 'Copy' : 'Move'} here · ${harvest}${warnText}`
@@ -357,11 +352,6 @@
       if (sharedMemo.eng !== eng || sharedMemo.key !== key) sharedMemo = { eng, key, value: Rails.share(eng, payload, target, target.survey ? { quick: true } : {}) };
       return sharedMemo.value;
     }
-    function setMixing(next) {
-      const was = state.mixing;
-      if ((was && was.bedId) === (next && next.bedId) && (was && was.by) === (next && next.by)) return;
-      state.mixing = next; emit('mixing');
-    }
     const plantsSaid = x => `${cropLabel(x.p)} goes from ${UI.num(x.was.plants)} plant${x.was.plants === 1 ? '' : 's'} to ${UI.num(x.now.plants)}`;
     /** What each way would do, in a line, said before it is chosen. */
     function shareLines(sh, payload) {
@@ -373,7 +363,7 @@
           : `${held(w).length ? cropLabel(held(w)[0].p) : 'The share it is dropped on'} keeps ${UI.num(held(w).length ? held(w)[0].now.len : w.each, 1)} ft and ${what} takes ${UI.num(w.each, 1)}.${counts(w)}`;
       }
       if (sh.rows) { const w = sh.rows, n = w.shares.length; out.rows = `${n === 2 ? `${cropLabel(w.shares.find(x => !x.isNew).p)} keeps ${UI.num(w.each)} of ${UI.num(w.total)} rows and ${what} takes ${UI.num(w.each)}` : `All ${n} take ${UI.num(w.each)} of ${UI.num(w.total)} rows each`}.${counts(w)}`; }
-      if (sh.replace) { const gone = sh.holders.map(o => cropLabel(o.p)), one = gone.length === 1; out.replace = `${what} takes ${sh.replace.r && sh.replace.r.partial ? 'the ground' : 'the bed'}. ${names(gone)} ${one ? 'leaves it and waits' : 'leave it and wait'} under To place, with ${one ? 'its date' : 'their dates'}.`; }
+      if (sh.replace) { const gone = sh.holders.map(o => cropLabel(o.p)), one = gone.length === 1; out.replace = `${what} takes ${sh.replace.r && sh.replace.r.partial ? 'the ground' : 'the bed'}. ${names(gone)} ${one ? 'leaves it and waits' : 'leave it and wait'} for a bed, with ${one ? 'its date' : 'their dates'}.`; }
       return out;
     }
     let asking = null;
@@ -392,11 +382,10 @@
           h('button.icon-btn.close', { type: 'button', id: 'shareAskClose', 'aria-label': 'Close', title: 'Close. Nothing is planted.', onclick: () => done(null) }, '×'),
           h('p.share-ask-head', h('b', `${bedLabel(bed)} is held by ${n === 1 ? cropLabel(first.p) : `${cropLabel(first.p)} and ${n - 1} more`}`), h('small', `${day(first.r.field)} ${until}. No date changes, whichever you choose.`)),
           h('div.fix-actions', way('length', 'Split the length', lines.length), way('rows', 'Split the rows', lines.rows), way('replace', 'Replace', lines.replace)),
-          not.length ? h('p.help', { id: 'shareAskNot' }, `${not.join('; ').replace(/^./, c => c.toUpperCase())}.`) : null,
-          sh.length || sh.rows ? h('p.help', 'After a split, the next variety dropped on this bed splits it again without asking, until you press Done.') : null);
+          not.length ? h('p.help', { id: 'shareAskNot' }, `${not.join('; ').replace(/^./, c => c.toUpperCase())}.`) : null);
         document.body.append(box);
         // beside the bed where it is drawn; in the middle of the page where it is not (a drop on the Timeline)
-        const el = state.view === 'map' ? document.querySelector(`#mapBeds [data-bed="${CSS.escape(bed.id)}"]`) : null, at = el ? el.getBoundingClientRect() : null, w = box.offsetWidth, hgt = box.offsetHeight, vw = root.innerWidth, vh = root.innerHeight;
+        const at = root.LRFMapPage.boxOf(bed.id), w = box.offsetWidth, hgt = box.offsetHeight, vw = root.innerWidth, vh = root.innerHeight;
         const left = at ? (at.right + 14 + w <= vw - 8 ? at.right + 14 : at.left - 14 - w >= 8 ? at.left - 14 - w : Math.max(8, vw - w - 8)) : (vw - w) / 2, top = at ? Math.min(Math.max(60, at.top), Math.max(60, vh - hgt - 8)) : Math.max(60, (vh - hgt) / 3);
         box.style.left = `${Math.round(left)}px`; box.style.top = `${Math.round(top)}px`;
         asking = done;
@@ -416,21 +405,16 @@
       const was = worthOf(eng);
       if (!commit(label, ops, { page: true })) return null;
       const now = worthOf(state.engine), n = way.shares.length;
-      setMixing(by === 'replace' ? null : { bedId: bed.id, by });
       select({ type: 'planting', id: way.p.id });
-      toast(by === 'replace' ? `${what} took ${where} · ${names(gone)} ${gone.length === 1 ? 'waits' : 'wait'} under To place · ${worthSaid(was, now)}`
+      toast(by === 'replace' ? `${what} took ${where} · ${names(gone)} ${gone.length === 1 ? 'waits' : 'wait'} for a bed · ${worthSaid(was, now)}`
         : `${what} → ${where} · ${by === 'rows' ? `${UI.num(way.each)} of ${UI.num(way.total)} rows` : `${UI.num(way.each, 1)} ft`}${way.equal && n > 2 ? `, as each of the ${n} has` : ''} · ${worthSaid(was, now)}`, { label: 'Undo', run: undo });
       return state.engine.planting(way.p.id);
     }
-    /** A drop onto ground that is held: asked once a bed, then split the same way again for as long as that bed is being mixed. */
+    /** A crop put on ground that is held: how the bed is to be shared is asked, each time. */
     async function shareDrop(payload, target, result) {
-      const eng = state.engine, sh = result.share.length || result.share.rows || result.share.replace ? result.share : Rails.share(eng, payload, target);
-      let by = state.mixing && state.mixing.bedId === target.bedId && sh[state.mixing.by] ? state.mixing.by : null;
-      if (!by) {
-        by = await askShare(sh, payload);
-        if (!by) return null;
-        if (state.engine !== eng) { toast('The plan changed meanwhile. Nothing was planted.'); return null; }
-      }
+      const eng = state.engine, sh = result.share.length || result.share.rows || result.share.replace ? result.share : Rails.share(eng, payload, target), by = await askShare(sh, payload);
+      if (!by) return null;
+      if (state.engine !== eng) { toast('The plan changed meanwhile. Nothing was planted.'); return null; }
       return applyShare(payload, sh, by);
     }
     /** Equal shares again for the plantings that stand together with this one. */
@@ -505,13 +489,9 @@
       ops.push(waitingOp([...waiting(), w]));
       const was = worthOf(eng);
       if (!commit(`Send ${cropLabel(p)} to wait`, ops)) return false;
-      toast(`${cropLabel(p)} left ${bedLabel(bed)} and waits under To place · ${worthSaid(was, worthOf(state.engine))}`, { label: 'Undo', run: undo });
+      toast(`${cropLabel(p)} left ${bedLabel(bed)} and waits for a bed · ${worthSaid(was, worthOf(state.engine))}`, { label: 'Undo', run: undo });
       return true;
     }
-    // a bed stops being mixed when something outside it is selected, when another view is shown, or on Escape
-    on('sel', () => { const m = state.mixing, sel = state.sel; if (!m || !sel) return; const inBed = sel.type === 'planting' ? (state.engine.planting(sel.id) || {}).bedId === m.bedId : sel.type === 'bed' && sel.id === m.bedId; if (!inBed) setMixing(null); });
-    on('view', () => { if (state.mixing && state.view !== 'map') setMixing(null); });
-    root.addEventListener('keydown', e => { if (e.key === 'Escape' && state.mixing && !asking && !(root.LRFDrag && root.LRFDrag.active()) && !/^(INPUT|SELECT|TEXTAREA)$/.test((e.target && e.target.tagName) || '')) setMixing(null); });
     /**
      * A drop turned down because the ground is held names the day it was judged on (L3): on the map a crop from the library goes in
      * on the map's date and a planting keeps its own; on the Timeline it is the day it was dropped on.
@@ -537,8 +517,7 @@
       if (payload.waitingId) { placeWaiting(payload.waitingId, bedId, aim); return null; }   // it may ask how to share the bed first
       const result = preview(payload, { bedId, date, ...aim }), bed = state.engine.bedOf(bedId);
       const effectiveDate = result.dropDate || date;
-      if (state.mixing && state.mixing.bedId !== bedId) setMixing(null);   // a drop somewhere else ends the mixing of a bed
-      if (result.state === 'split') { shareDrop(payload, { bedId, date: effectiveDate, ...aim }, result).then(p => { if (p) down(); }); return null; }   // it asks first, unless this bed is being mixed
+      if (result.state === 'split') { shareDrop(payload, { bedId, date: effectiveDate, ...aim }, result).then(p => { if (p) down(); }); return null; }   // it asks first
       if (result.state === 'blocked') { toast(bed && result.why === 'held' ? heldSaid(bed, result, payload, effectiveDate) : result.text); return null; }
       const p = result.p, before = payload.plantingId && !payload.copy ? state.engine.planting(payload.plantingId) : null;
       if (before && sameSpot(before, p)) return null;
@@ -601,7 +580,6 @@
       applyRunEdit,
       removeWaiting,
       updateWaiting,
-      setMixing,
       askShare,
       applyShare,
       shareDrop,

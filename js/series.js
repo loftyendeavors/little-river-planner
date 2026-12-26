@@ -14,8 +14,7 @@
 (function (root) {
   'use strict';
   const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, S = root.LRFSuccession, T = root.LRFThumbs;
-  const { h, clear, add, num, day, span, plainDays: plain } = UI;
-  const $ = UI.$;
+  const { h, add, num, day, span, plainDays: plain } = UI;
   const lower = c => String((c && c.name) || 'crop').toLowerCase();
   const plural = (n, one, many) => `${num(n)} ${n === 1 ? one : many || one + 's'}`;
   const field = (label, control, help) => h('label.field', h('span', label), control, help ? h('small', help) : null);
@@ -102,26 +101,15 @@
     }
     if (!shown) add(host, h('p.empty', `No planting waiting matches “${query}”.`));
   }
-  /** To place, opened in the library beside the Map or the Timeline. */
+  /** The Map's crops to plant: those that wait for a bed stand first. */
   function showWaiting() {
-    if (!['map', 'timeline'].includes(App.state.view)) App.setView('timeline');
-    if (root.LRFPanels) {
-      if (root.LRFPanels.openLibrary) root.LRFPanels.openLibrary();
-      root.LRFPanels.setScope('wait');
-    }
-    const el = $('libList');
-    el.classList.remove('flash');
-    void el.offsetWidth;
-    el.classList.add('flash');
-    if (App.state.view === 'timeline') {
-      const s = $('tlScroll');
-      if (s) s.scrollTop = 0;
-    }
+    App.setView('map');
+    root.LRFMapPage.crops();
   }
   /** Its row in Loose ends. */
   function loose() {
     const n = App.waiting().length;
-    return n ? [{ key: 'wait', kind: 'needs', name: 'Plantings with no bed yet', detail: 'On the Map or Timeline: not counted until placed', word: num(n), n, open: showWaiting }] : [];
+    return n ? [{ key: 'wait', kind: 'needs', name: 'Plantings with no bed yet', detail: 'On the Map: not counted until placed', word: num(n), n, open: showWaiting }] : [];
   }
 
   // ───────────────────────────── sharing a bed ─────────────────────────────

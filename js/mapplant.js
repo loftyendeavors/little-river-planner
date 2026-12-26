@@ -281,7 +281,6 @@
     // ── it is planted ──
     const target = id => ({ bedId: id, date: say().dateOf[hand.day] });
     function done(ok, id, keep) {
-      if (App.endMixing) App.endMixing();
       if (!ok || !hand) return;
       leaves = keep ? 'stays' : 'goes';   // what is laid in stays drawn until the new plan has been read (farm)
       UI.toast(`${hand.name.short} is in ${say().where(id)}`, { label: 'Undo', run: App.undo });
