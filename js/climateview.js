@@ -1471,12 +1471,6 @@
   }
 
   // ── coming and going ──
-  /** On a phone the planner is the Tasks page: the way here is a line on it, and the way back is at the head of this one. */
-  function phoneLine() {
-    if (!on() || !phone()) return null;
-    const { h } = UI;
-    return h('section.wf-block', { dataset: { hook: 'climate-phone' } }, h('h3', 'Greenhouses'), h('button.btn', { type: 'button', dataset: { hook: 'climate-phone-open' }, onclick: () => root.LRFSowView.openPage('climate') }, 'Climate in the greenhouses'));
-  }
   function stop() {
     clearTimeout(timer);
     clearInterval(tick);
@@ -1535,5 +1529,5 @@
     if (!on() || !signIn || signIn !== Service.signIn() || !live.now || !live.status?.configured) return null;
     return H.shape(records(), live, Date.now());
   }
-  root.LRFClimateView = { init, on, phoneLine, walkDays };
+  root.LRFClimateView = { init, on, walkDays };
 })(window);

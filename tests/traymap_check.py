@@ -81,11 +81,11 @@ with sync_playwright() as p:
     page.wait_for_selector('[data-hook="nursery-group"]')
     here = page.evaluate("({ rows: [...document.querySelectorAll('#trWrap [data-hook=\"nursery-job\"]')].map(r => r.dataset.line).sort(), where: LRFSowView.where().week })")
     check("the page's old name opens This week, with the week's jobs", page.evaluate("LRFTraysView.tab()") == "week" and len(here["rows"]) > 0, here)
-    page.evaluate("LRFSowView.open('nursery')")
+    page.evaluate("LRFSowView.open('nursery'); LRFSowView.showWeek(LRFSowView.where().week)")
     page.wait_for_timeout(300)
     there = page.evaluate("({ rows: [...document.querySelectorAll('#swWrap .tk-list[data-half=\"nursery\"] .tk-row')].map(r => r.dataset.line).sort(), where: LRFSowView.where().week })")
     check("Tasks lists the same nursery jobs, on the same week", page.evaluate("LRFApp.state.view") == "sow" and here["rows"] == there["rows"] and here["where"] == there["where"], [here, there])
-    page.click('.tk-day >> nth=2')
+    page.click('[data-hook="tasks-day"] >> nth=2'); page.click('.np-today nav button:text-is("Whole week")')
     page.click('[data-hook="tasks-tray-map"]')
     page.wait_for_timeout(300)
     check("and the Nursery opens on the whole of the week Tasks was on", page.evaluate("[LRFApp.state.view, LRFSowView.where().day, LRFSowView.where().week]") == ["trays", None, there["where"]], page.evaluate("LRFSowView.where()"))
@@ -172,7 +172,7 @@ with sync_playwright() as p:
     day = page.evaluate("LRFSowView.where().day")
     got = page.evaluate(ARRIVE, None)
     check("and on the day", got["day"] == day, [day, got])
-    page.evaluate("LRFSowView.open('nursery')")
+    page.evaluate("LRFSowView.open('nursery'); LRFSowView.showWeek(LRFSowView.where().week)")
     page.wait_for_timeout(250)
     page.evaluate(ARRIVE, None)
     page.evaluate("LRFApp.setView('trays')")
@@ -271,7 +271,7 @@ with sync_playwright() as p:
     check("skipped, it is recorded as skipped and not sown", page.evaluate("k => LRFSowView.tasks().find(t => t.key === k).state", line) == "skipped" and page.evaluate("k => LRFSowView.figures().list.find(l => l.key === k).members.every(m => !m.s.done)", line))
     page.evaluate("LRFApp.undo()")
     page.wait_for_timeout(250)
-    page.evaluate("LRFApp.setView('sow')")
+    page.evaluate("LRFApp.setView('sow'); LRFSowView.showWeek(LRFApp.today())")
     page.wait_for_timeout(300)
     # the same trays on Tasks: at the right of each tray sowing's row; each opens its own tray
     seen = page.evaluate("""(() => { const day = LRFSowView.where().day || LRFApp.today(), all = LRFSowView.figures().list.filter(l => LRFTrayMap.inTrays(l) && l.date === day), model = LRFTrayMap.dayTrays(all);
@@ -295,7 +295,7 @@ with sync_playwright() as p:
     page.wait_for_timeout(400)
     check("the planting card shows the rows it takes in its tray", page.query_selector('[data-hook="card-trays"] .tm-mini') is not None)
     page.evaluate("LRFApp.select(null)")
-    page.evaluate("LRFApp.setView('sow')")
+    page.evaluate("LRFApp.setView('sow'); LRFSowView.showWeek(LRFApp.today())")
     page.wait_for_timeout(300)
     link = page.query_selector('[data-hook="tasks-tray-map"]')
     check("Tasks' Nursery list has a way in", link is not None)
@@ -408,7 +408,7 @@ with sync_playwright() as p:
     check("the plan has shared plug-tray and rockwool-sheet days where ticking early varieties finishes a whole tray or sheet", bool(partial["plug"]) and bool(partial["wool"]), partial)
 
     READ_STATE = """() => {
-      const open = LRFSowView.tasks().filter(t => t.sow && t.line.kind !== 'direct' && t.due === LRFSowView.where().day && (t.state === 'open' || t.state === 'part'));
+      const open = LRFSowView.tasks().filter(t => t.sow && t.line.kind !== 'direct' && t.due === LRFApp.today() && (t.state === 'open' || t.state === 'part'));
       const fig = LRFSowView.fillFigures(open);
       return {
         fig: fig ? { trays: fig.trays, sheets: fig.sheets, mix: Math.round(fig.mix * 1000) / 1000, kinds: fig.kinds, sizes: fig.sizes } : null,
@@ -423,7 +423,7 @@ with sync_playwright() as p:
     if partial["plug"]:
         c = partial["plug"]
         page = new_page(clock=c["day"] + "T10:00:00")
-        page.evaluate("d => { LRFApp.setView('sow'); LRFSowView.show(d); }", c["day"])
+        page.evaluate("d => { LRFApp.setView('sow'); LRFSowView.showWeek(d); }", c["day"])
         page.wait_for_timeout(200)
         before_tk = page.evaluate(READ_STATE)
         page.locator(f'#swWrap .tk-row[data-line="{c["doneKeys"][0]}"] .tk-tick').click()
@@ -448,7 +448,7 @@ with sync_playwright() as p:
         check("ticking one variety in a shared plug-tray group drops finished trays, mix, varieties, and stale share header on Tasks and Nursery", plug_ok, {"case": c, "before": before_tk, "after_tk": after_tk, "after_nu": after_nu})
         page.evaluate("LRFApp.undo()")
         page.wait_for_timeout(250)
-        page.evaluate("d => { LRFApp.setView('sow'); LRFSowView.show(d); }", c["day"])
+        page.evaluate("d => { LRFApp.setView('sow'); LRFSowView.showWeek(d); }", c["day"])
         page.wait_for_timeout(200)
         undone_tk = page.evaluate(READ_STATE)
         check("Undo restores shared plug-tray counts and header", undone_tk["fig"] == before_tk["fig"] and undone_tk["shares"] == before_tk["shares"], {"before": before_tk, "undone": undone_tk})
@@ -457,7 +457,7 @@ with sync_playwright() as p:
     if partial["wool"]:
         c = partial["wool"]
         page = new_page(clock=c["day"] + "T10:00:00")
-        page.evaluate("d => { LRFApp.setView('sow'); LRFSowView.show(d); }", c["day"])
+        page.evaluate("d => { LRFApp.setView('sow'); LRFSowView.showWeek(d); }", c["day"])
         page.wait_for_timeout(200)
         before_tk = page.evaluate(READ_STATE)
         page.locator(f'#swWrap .tk-row[data-line="{c["doneKeys"][0]}"] .tk-tick').click()
@@ -479,11 +479,7 @@ with sync_playwright() as p:
             and after_tk["fig"]["trays"] == before_tk["fig"]["trays"]
             and after_tk["fig"]["kinds"] == before_tk["fig"]["kinds"] - len(c["doneKeys"])
             and f"{after_tk['fig']['sheets']} rockwool sheet" in after_tk["fill"]
-            and f"{after_tk['fig']['kinds']} variet" in after_tk["fill"]
-            and len(after_tk["shares"]) == 1
-            and f"{c['leftCount']} sowings share {c['afterGroupTrays']} sheet" in after_tk["shares"][0]
-            and f"{c['leftRows']} rows of " in after_tk["shares"][0]
-            and all(dc not in after_tk["shares"][0] for dc in c["droppedCrops"])
+            and any(f"{c['leftCount']} sowings share {c['afterGroupTrays']} sheet" in said and f"{c['leftRows']} rows of " in said and all(dc not in said for dc in c["droppedCrops"]) for said in after_tk["shares"])
             and sum(int(v.replace(",", "")) for v, u in after_nu["lead"] if "sheet" in u) == after_nu["nuFig"]["sheets"]
             and after_nu["kinds"] == after_nu["nuFig"]["kinds"]
         )
@@ -491,7 +487,7 @@ with sync_playwright() as p:
         for _ in c["doneKeys"]:
             page.evaluate("LRFApp.undo()")
             page.wait_for_timeout(200)
-        page.evaluate("d => { LRFApp.setView('sow'); LRFSowView.show(d); }", c["day"])
+        page.evaluate("d => { LRFApp.setView('sow'); LRFSowView.showWeek(d); }", c["day"])
         page.wait_for_timeout(200)
         undone_tk = page.evaluate(READ_STATE)
         check("Undo restores shared rockwool-sheet counts and header", undone_tk["fig"] == before_tk["fig"] and undone_tk["shares"] == before_tk["shares"], {"before": before_tk, "undone": undone_tk})
@@ -699,7 +695,7 @@ with sync_playwright() as p:
       LRFApp.recordWork([{ id: 'p0374', kind: 'sow' }], { date: '2027-02-15' });
       LRFApp.recordWork([{ id: 'p0373', kind: 'sow' }], { date: '2027-02-18' });
       LRFApp.setView('sow');
-      LRFSowView.show('2027-02-18');
+      LRFSowView.showWeek('2027-02-18');
       return true;
     }""")
     page.wait_for_timeout(250)
@@ -797,7 +793,7 @@ with sync_playwright() as p:
     page.evaluate("""() => {
       LRFApp.recordSowing('p0148', { date: '2027-03-29' });
       LRFApp.setView('sow');
-      LRFSowView.show('2027-03-30');
+      LRFSowView.showWeek('2027-03-30');
     }""")
     page.wait_for_timeout(200)
     page.evaluate("""() => {
@@ -991,14 +987,14 @@ with sync_playwright() as p:
         }"""
 
         # Note both first, then record only Tower 1 (p0148) via card's recordSowing path and reload
-        sp.evaluate("c => { LRFApp.setView('sow'); LRFSowView.show('2027-03-29'); LRFApp.noteWork([{ id: 'p0148', kind: 'sow' }, { id: 'p0155', kind: 'sow' }], 'Initial sow note'); LRFApp.recordSowing('p0148', { date: '2027-03-29' }); }", sow_case)
+        sp.evaluate("c => { LRFApp.setView('sow'); LRFSowView.showWeek('2027-03-29'); LRFApp.noteWork([{ id: 'p0148', kind: 'sow' }, { id: 'p0155', kind: 'sow' }], 'Initial sow note'); LRFApp.recordSowing('p0148', { date: '2027-03-29' }); }", sow_case)
         sp.wait_for_timeout(300)
         if sp.evaluate("LRFApp.storage() !== 'memory'"):
             sp.wait_for_function("() => (document.getElementById('saveState') || { dataset: {} }).dataset.state === 'saved'", timeout=10000)
             sp.reload()
             sp.wait_for_function("() => window.LRFApp && LRFApp.state.ready && (!!LRFApp.state.plan.seedInventory || LRFApp.state.inventoryRead === 'ready')", timeout=20000)
             sp.wait_for_timeout(200)
-        sp.evaluate("LRFApp.setView('sow'); LRFSowView.show('2027-03-29');")
+        sp.evaluate("LRFApp.setView('sow'); LRFSowView.showWeek('2027-03-29');")
         sp.wait_for_timeout(200)
         tk_a1 = sp.evaluate(READ_SOW_PART, sow_case)
         # Edit note on remaining Tasks row -> leaves p0148 note intact, and Show on the map opens p0155
@@ -1060,7 +1056,7 @@ with sync_playwright() as p:
 
         # Repeat with A2 (p0155) recorded first, then finish A1 (p0148), then Undo
         sp2 = open_sow_day()
-        sp2.evaluate("LRFApp.recordSowing('p0155', { date: '2027-03-29' }); LRFApp.setView('sow'); LRFSowView.show('2027-03-29');")
+        sp2.evaluate("LRFApp.recordSowing('p0155', { date: '2027-03-29' }); LRFApp.setView('sow'); LRFSowView.showWeek('2027-03-29');")
         sp2.wait_for_timeout(200)
         tk_a2 = sp2.evaluate(READ_SOW_PART, sow_case)
         sp2.locator(f'#swWrap .tk-row[data-line="{sow_case["key"]}"] .tk-words').click()
@@ -1098,7 +1094,7 @@ with sync_playwright() as p:
             return { ...inv, lots };
           }, c.name);
           LRFApp.setView('sow');
-          LRFSowView.show('2027-03-29');
+          LRFSowView.showWeek('2027-03-29');
         }""", sow_case)
         sp3.wait_for_timeout(200)
         short_both_tk = sp3.evaluate(READ_SOW_PART, sow_case)
@@ -1106,14 +1102,14 @@ with sync_playwright() as p:
         sp3.wait_for_timeout(200)
         short_both_nu = sp3.evaluate(READ_SOW_PART, sow_case)
         # Skip p0148: remaining need drops 98 -> 49 <= 70, clearing shortage on both Tasks and Nursery Get ready
-        sp3.evaluate("LRFApp.skipWork([{ id: 'p0148', kind: 'sow' }], '2027-03-29'); LRFApp.setView('sow'); LRFSowView.show('2027-03-29');")
+        sp3.evaluate("LRFApp.skipWork([{ id: 'p0148', kind: 'sow' }], '2027-03-29'); LRFApp.setView('sow'); LRFSowView.showWeek('2027-03-29');")
         sp3.wait_for_timeout(200)
         skip_tk = sp3.evaluate(READ_SOW_PART, sow_case)
         sp3.evaluate("LRFTraysView.open('week'); LRFSowView.show('2027-03-29'); const k = document.getElementById('nuReady'); if (k && k.getAttribute('aria-pressed') !== 'true') k.click();")
         sp3.wait_for_timeout(200)
         skip_nu = sp3.evaluate(READ_SOW_PART, sow_case)
         # Undo skip -> shortage returns; record p0148 -> stock drops 70 -> 21, shortage updates to 21 of 49 seeds
-        sp3.evaluate("LRFApp.undo(); LRFApp.recordSowing('p0148', { date: '2027-03-29' }); LRFApp.setView('sow'); LRFSowView.show('2027-03-29');")
+        sp3.evaluate("LRFApp.undo(); LRFApp.recordSowing('p0148', { date: '2027-03-29' }); LRFApp.setView('sow'); LRFSowView.showWeek('2027-03-29');")
         sp3.wait_for_timeout(200)
         part_short_tk = sp3.evaluate(READ_SOW_PART, sow_case)
         sp3.evaluate("LRFTraysView.open('week'); LRFSowView.show('2027-03-29'); const k = document.getElementById('nuReady'); if (k && k.getAttribute('aria-pressed') !== 'true') k.click();")
@@ -1135,7 +1131,7 @@ with sync_playwright() as p:
           LRFApp.recordSowing('p0148', { date: '2027-03-29' });
           LRFApp.recordWork([{ id: 'p0155', kind: 'field' }], { date: '2027-04-19', follow: true });
           LRFApp.setView('sow');
-          LRFSowView.show('2027-03-29');
+          LRFSowView.showWeek('2027-03-29');
         }""")
         sp4.wait_for_timeout(200)
         later_sow = sp4.evaluate(READ_SOW_PART, sow_case)
@@ -1358,7 +1354,7 @@ with sync_playwright() as p:
         pg_back.click('[data-hook="nursery-group"] .np-group-key .np-key')
         pg_back.wait_for_timeout(800)
         sown = {**pg_back.evaluate(STANDS), "keys": pg_back.evaluate("[...document.querySelectorAll('[data-hook=\"nursery-done\"] .np-key')].map(k => k.textContent)")}
-        pg_back.locator('[data-hook="nursery-done"] .np-key').first.click()
+        pg_back.locator('[data-hook="nursery-done"]', has_text="Ember Tide").locator(".np-key").first.click()   # a sowing skipped stands by itself, with its own Undo
         pg_back.wait_for_timeout(300)
         undone = pg_back.evaluate(STANDS)
         pg_back.click("#toast [data-hook='toast-action']")

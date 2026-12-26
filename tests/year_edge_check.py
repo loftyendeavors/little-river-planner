@@ -111,13 +111,14 @@ def run(pw):
     strip = js(page, "const c = hooks('tasks-day').find(b => b.dataset.day === A.today()); return c ? c.title : null;")
     check("the day strip does not count the earlier work as late on today", strip is not None and "late" not in strip, strip)
     # the day the fall planting was due, in the past: its work is not said to be on today's list, where it is not
+    js(page, "V.showWeek(A.today()); return null;"); page.wait_for_timeout(300)
     for _ in range(12):
         if js(page, "return hooks('tasks-day').some(b => b.dataset.day === arg);", t["due"]): break
-        page.locator("[data-act=week][data-by='-7']").first.click(); page.wait_for_timeout(250)
+        page.locator("[data-hook=tasks-step][data-by='-1']").first.click(); page.wait_for_timeout(250)
     if js(page, "return hooks('tasks-day').some(b => b.dataset.day === arg);", t["due"]): page.locator(f'[data-hook="tasks-day"][data-day="{t["due"]}"]').first.click(); page.wait_for_timeout(400)
     past = js(page, "const m = hook('tasks-missed'); return { day: hooks('tasks-day').find(b => b.getAttribute('aria-pressed') === 'true') ? hooks('tasks-day').find(b => b.getAttribute('aria-pressed') === 'true').dataset.day : null, missed: m ? m.textContent : null };")
     check("on the past day the fall planting was due, it is not said to be on today's list", past["day"] == t["due"] and past["missed"] is None, past)
-    page.locator("[data-act=today]").first.click(); page.wait_for_timeout(400)
+    js(page, "V.showWeek(A.today()); return null;"); page.wait_for_timeout(400)
     if page.locator('[data-hook="tasks-earlier"]').count(): page.locator('[data-hook="tasks-earlier"]').first.click(); page.wait_for_timeout(400)
     for _ in range(page.locator(LATE).count()): page.locator(LATE).first.click(); page.wait_for_timeout(300)   # what is late is one line under today's work, opened to see its rows
     o = js(page, "const r = row(arg); return r ? { state: r.dataset.state, due: r.dataset.due, text: r.textContent } : null;", t["task"])
@@ -126,8 +127,8 @@ def run(pw):
     # Tasks, the week of the December batch: listed in its own week, saying it is in the year before
     for _ in range(8):
         if js(page, "return !!row('live:' + arg);", case["batch"]): break
-        page.locator("[data-act=week][data-by='7']").first.click(); page.wait_for_timeout(300)
-    b = js(page, "const r = row('live:' + arg.batch), t = V.tasks().find(x => x.key === 'live:' + arg.batch); return { row: r ? r.textContent : null, due: t ? t.due : null, week: $('tkWeek') ? $('tkWeek').textContent : null };", case)
+        page.locator("[data-hook=tasks-step][data-by='1']").first.click(); page.wait_for_timeout(300)
+    b = js(page, "const r = row('live:' + arg.batch), t = V.tasks().find(x => x.key === 'live:' + arg.batch); return { row: r ? r.textContent : null, due: t ? t.due : null, week: $('tkDate') ? $('tkDate').textContent : null };", case)
     check("Tasks: the December sowing for the plan's first weeks is in its own week, its row saying it is in the year before", b["row"] and b["due"] == case["batchDate"] and f"in {YEAR - 1}, the year before" in b["row"], b)
     page.screenshot(path=str(shots / "tasks-december.png"))
 

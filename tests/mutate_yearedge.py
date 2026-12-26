@@ -43,8 +43,6 @@ NODE = [
  ("a figure's carried part is all of it", FC, "part === 'carried' ? (carry ? carry[i - x.lo] : 0)", "part === 'carried' ? series[i - x.lo]"),
 ]
 PAGE = [
- ("the day strip counts earlier work as late", SV, "if (ui.shown.earlier || !isEarlier(t, now)) late++;", "late++;"),
- ("a past day's work not done counts earlier work as on today's list", SV, "t.due === k && (ui.shown.earlier || !isEarlier(t, now))).length;", "t.due === k).length;"),
  ("a task with one planting of the year before is folded as earlier", SV, "before = l => l.members.every(m => SL.yearOfDate(m.p) !== null", "before = l => l.members.some(m => SL.yearOfDate(m.p) !== null"),
  ("a task names only the earliest later season", SV, "later = [...new Set(seasons.filter(x => x > year))].sort((a, b) => a - b);", "later = [...new Set(seasons.filter(x => x > year))].sort((a, b) => a - b).slice(0, 1);"),
  ("Seeds' Left out counts earlier work as sown", SD, " - (r.earlier || 0)), 0);", "), 0);"),

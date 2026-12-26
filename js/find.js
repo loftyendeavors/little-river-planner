@@ -404,7 +404,7 @@
   function goRecordHarvest() {
     if (App.state.view !== 'sow') App.setView('sow');
     else if (root.LRFSowView && root.LRFSowView.dirty) root.LRFSowView.render();
-    const btn = document.querySelector('#swWrap .tk-pick');
+    const btn = document.querySelector('#swWrap [data-act="harvest"]');
     if (!btn) return;
     btn.focus({ preventScroll: true });
     btn.click();

@@ -1641,7 +1641,7 @@
         modal = null;
         paint();
         source.app.setView('sow');
-        document.querySelector('#swWrap .tk-pick')?.click();
+        document.querySelector('#swWrap [data-act="harvest"]')?.click();
       }
     };
     if (source) {
