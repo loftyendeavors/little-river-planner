@@ -75,7 +75,7 @@ with sync_playwright() as pw:
     # ── the map and its panels ──
     look("the map, with the plan's overview")
     page.click("#mapHelp"); wait(300); look("the Map's “?”"); page.keyboard.press("Escape"); wait(200)
-    page.click("#buildChip"); wait(400); look("What changed"); page.keyboard.press("Escape"); wait(300)
+    page.click("#dataBtn"); page.click("#buildChip"); wait(400); look("What changed"); page.keyboard.press("Escape"); wait(300)
     check("the overview's row of figures reaches both edges of its box", (js("return boxes();") or []) and js("return holes();") == [], js("return holes();"))
     four = js("""const p = S.plan.plantings.find(p => { const r = eng.calc(p), b = S.plan.beds.find(b => b.id === p.bedId); return r && b && !eng.isRack(b) && !eng.isTower(b) && r.cells && !r.ct && !r.tw && !r.rack; });
       if (!p) return null; A.select({ type: 'planting', id: p.id }); return p.id;""")

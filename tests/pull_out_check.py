@@ -7,6 +7,8 @@ usage: python3 -I pull_out_check.py <app-dir-or-built-site> <shots-dir> [backup.
 import functools, http.server, json, os, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import go, more
 
 target, shots = Path(sys.argv[1]), Path(sys.argv[2])
 shots.mkdir(parents=True, exist_ok=True)
@@ -124,7 +126,7 @@ with sync_playwright() as pw:
     """)
     check("staged four Pull out rows covering every what-is-next case", staged["ok"], staged)
 
-    page.click('[data-view-btn="sow"]')
+    go(page, 'sow')
     page.wait_for_timeout(500)
     js(page, "V.show('2027-11-24');")
     page.wait_for_timeout(500)
@@ -518,7 +520,7 @@ with sync_playwright() as pw:
     # Test Loose ends Pull out row on a 390px phone sheet
     page2.set_viewport_size({"width": 390, "height": 844})
     page2.wait_for_timeout(500)
-    page2.click("#settleBadge")
+    more(page2, "more-loose")
     page2.wait_for_timeout(350)
     phone_loose = js(page2, """
       const box = $('looseList');

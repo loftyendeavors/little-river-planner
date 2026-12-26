@@ -9,15 +9,15 @@ import json, os, shutil, subprocess, sys
 from pathlib import Path
 repo, scratch = [Path(x).resolve() for x in sys.argv[1:3]]
 mode = sys.argv[3] if len(sys.argv) > 3 else "node"; words = [w.lower() for w in sys.argv[4:]]
-CSS, UI, DESIGN = "css/app.css", "js/ui.js", "DESIGN.md"
+CSS, PARTS, UI, DESIGN = "css/app.css", "css/parts.css", "js/ui.js", "DESIGN.md"
 BTN = ".btn { border: 1px solid var(--line); background: var(--raised); border-radius: var(--corner-8); padding: var(--space-4) var(--space-12); font-weight: 600; }"
-SAVE = ".save-state { border: 0; background: none; font: 500 var(--type-13) var(--mono);"
-PHONE = "body.phone .top .btn { font-size: var(--type-13); }"
+SAVE = ".sd-from select { border: 1px solid transparent; background: transparent; border-radius: var(--corner-8); padding: var(--space-4) 0; font: 500 var(--type-13) var(--body);"
+SIZE = ".wc-newer { display: flex; align-items: center; gap: var(--space-12); margin-top: var(--space-12); font-size: var(--type-13); font-weight: 600; }"
 TYPE, CORNER, SPACE, SPEED, NAMED, LEFT, SCRIPT, PAGE = "every type size", "every corner", "every padding and gap", "every transition and every animation", "the steps are named once", "everything listed as left alone", "no script sets a size", "DESIGN.md names the same steps"
 LOOP = "what moves without end"
 NODE = [
  ("a size off the scale", CSS, None, ".one-more { font-size: 12.5px; }", TYPE),
- ("a size on the scale, written as a number and not by its name", CSS, PHONE, PHONE.replace("var(--type-13)", "13px"), TYPE),
+ ("a size on the scale, written as a number and not by its name", CSS, SIZE, SIZE.replace("var(--type-13)", "13px"), TYPE),
  ("a face, weight and size written together, the size off the scale", CSS, SAVE, SAVE.replace("var(--type-13)", "12px"), TYPE),
  ("a size in ems, which no step answers for", CSS, None, ".one-more { font-size: 0.9em; }", TYPE),
  ("a label that is not on the map is sized by a figure of its own", CSS, None, ".one-more { font: 600 var(--label-size, 10px) var(--body); }", TYPE),
@@ -29,7 +29,7 @@ NODE = [
  ("a gap off the scale", CSS, None, ".one-more { column-gap: 14px; }", SPACE),
  ("a padding on the scale, written as a number and not by its name", CSS, None, ".one-more { padding-left: 12px; }", SPACE),
  ("a step of space is given another value", CSS, "--space-12: 12px;", "--space-12: 10px;", NAMED),
- ("the design page names other steps of space", DESIGN, "4, 8, 12, 16, 24, 32", "4, 6, 10, 14, 20, 28", PAGE),
+ ("the design page names other steps of space", DESIGN, "- **Space**: 4, 8, 12, 16, 24, 32.", "- **Space**: 4, 6, 10, 14, 20, 28.", PAGE),
  ("a transition at a third speed", CSS, None, ".one-more { transition: opacity 0.4s var(--ease); }", SPEED),
  ("a transition on an easing of its own", CSS, None, ".one-more { transition: opacity var(--speed-press) ease-in; }", SPEED),
  ("a transition on no easing", CSS, None, ".one-more { transition: opacity var(--speed-press); }", SPEED),
@@ -50,6 +50,8 @@ NODE = [
  ("a script sets a size", UI, None, "document.documentElement.style.fontSize = '12px';", SCRIPT),
  ("a script writes a corner into a style", UI, None, "const oneMore = '<i style=\"border-radius: 3px\"></i>';", SCRIPT),
  ("the design page names other steps of type", DESIGN, "11, 13, 15, 18, 24, 32", "11, 12, 14, 16, 20, 28", PAGE),
+ ("a size off the new look's own steps", PARTS, None, ".np .one-more { font-size: 14px; }", "css/parts.css is held the same way"),
+ ("the new look's sheet reaches an older page", PARTS, None, ".btn { color: red; }", "the two sheets are apart"),
  ("the design page names another speed", DESIGN, "240 ms for something that arrives or moves", "300 ms for something that arrives or moves", PAGE),
 ]
 if mode == "list": print(json.dumps({"node": len(NODE)})); sys.exit(0)
@@ -64,7 +66,7 @@ def run(folder):
 copy = scratch / "mutant-scale"; caught, missed, broken = [], [], []
 def fresh():
     if copy.exists(): shutil.rmtree(copy)
-    (copy / "css").mkdir(parents=True); shutil.copy(repo / CSS, copy / CSS); shutil.copytree(repo / "js", copy / "js"); shutil.copy(repo / DESIGN, copy / DESIGN)
+    (copy / "css").mkdir(parents=True); shutil.copy(repo / CSS, copy / CSS); shutil.copy(repo / PARTS, copy / PARTS); shutil.copytree(repo / "js", copy / "js"); shutil.copy(repo / DESIGN, copy / DESIGN)
 fresh(); clean = run(copy)
 if clean is None: print("with no fault in it the check gives no result: nothing can be shown to be caught", flush=True)
 elif clean: print("with no fault in it the check already fails, so these lines catch nothing: " + "; ".join(clean)[:700], flush=True)

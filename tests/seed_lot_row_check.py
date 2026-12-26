@@ -9,6 +9,8 @@ usage: python3 -I seed_lot_row_check.py <app-dir-or-built-site> <shots-dir> [bac
 import functools, http.server, json, os, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import full_planner
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 backup = sys.argv[3] if len(sys.argv) > 3 else None
 WIDTHS = [int(w) for w in os.environ.get("WIDTHS", "390,768,1024,1280,1366,1440,1707,3440").split(",")]
@@ -32,8 +34,7 @@ PROBE = """() => { const out = {}, page = document.documentElement.clientWidth;
     out[id] = { left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), clear: !!top && (top === el || el.contains(top) || top.contains(el)), inside: r.left >= 0 && r.right <= page }; }
   out.page = page; out.scrollW = document.documentElement.scrollWidth; return out; }"""
 def open_seeds(page):
-    if page.locator("button:has-text('Full planner')").count() and page.locator("button:has-text('Full planner')").first.is_visible():
-        page.locator("button:has-text('Full planner')").first.click(); page.wait_for_timeout(400)   # a phone opens on Today; the whole planner is one press away
+    full_planner(page); page.wait_for_timeout(400)   # a phone opens on Today; the whole planner is under More
     page.evaluate("LRFApp.setView('seeds')"); page.wait_for_selector("#qlVariety", state="attached", timeout=10000); page.wait_for_timeout(500)
 def type_new(page, name):
     page.fill("#qlVendor", "Test Seed Co"); page.fill("#qlVariety", name); page.wait_for_timeout(250)

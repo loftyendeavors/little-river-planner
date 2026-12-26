@@ -11,6 +11,8 @@ usage: python3 -I room_check.py <app-dir-or-built-site> <shots-dir> [backup.zip]
 import functools, http.server, json, os, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import to_place
 SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 backup = sys.argv[3] if len(sys.argv) > 3 else None
@@ -222,9 +224,9 @@ def run(pw):
     picked = js(page, "const r = document.querySelector('[data-hook=\"waiting-row\"].armed'), ink = colour('var(--ink)'), light = colour('var(--surface)'); return r ? { hover: r.matches(':hover'), bg: getComputedStyle(r).backgroundColor === ink, name: getComputedStyle(r.querySelector('.lib-name')).color === light, sel: S.sel && S.sel.type } : null;")
     check("a waiting planting clicked is picked, its row in ink with light words while the pointer is still on it", picked and picked["hover"] and picked["bg"] and picked["name"] and picked["sel"] == "waiting", picked)
     press(page, '[data-lib-scope="mine"]', 200)
-    press(page, '#waitBadge')
+    to_place(page); page.wait_for_timeout(350)
     badge = js(page, "return { chosen: hook('lib-to-place').getAttribute('aria-pressed'), rows: hooks('waiting-row').length, view: S.view };")
-    check("the count in the header opens To place", badge["chosen"] == "true" and badge["rows"] == 2 and badge["view"] in ("map", "timeline"), badge)
+    check("their row in Loose ends opens To place", badge["chosen"] == "true" and badge["rows"] == 2 and badge["view"] in ("map", "timeline"), badge)
     js(page, "A.undo(); A.undo(); return null;"); page.wait_for_timeout(300)
     empty = js(page, "const n = hook('lib-to-place-count'); return { count: !n.hidden, rows: hooks('waiting-row').length, lead: (hook('waiting-lead') || {}).textContent || '', chosen: hook('lib-to-place').getAttribute('aria-pressed') };")
     check("with nothing left waiting, To place keeps its place, with no count, and says nothing waits", not empty["count"] and empty["rows"] == 0 and "Nothing waits" in empty["lead"] and empty["chosen"] == "true", empty)

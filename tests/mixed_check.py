@@ -164,9 +164,9 @@ with sync_playwright() as pw:
 
     # ══ send one to To place ══
     click("[data-hook='panel-more']", 300); click("[data-hook='card-menu-item'][data-act='wait']", 600)   # L3: in "⋯" at the head of the panel
-    sent = js("return { list: inBed(arg[0].bedId), waiting: A.waiting().map(w => ({ id: w.id, date: w.date, bed: w.bedId || null, why: w.wait && w.wait.why, from: w.wait && w.wait.from })), undo: S.undo.length, toast: txt('toast'), badge: $('waitBadge').hidden ? '' : txt('waitBadge'), sel: S.sel }", [sub])
+    sent = js("return { list: inBed(arg[0].bedId), waiting: A.waiting().map(w => ({ id: w.id, date: w.date, bed: w.bedId || null, why: w.wait && w.wait.why, from: w.wait && w.wait.from })), undo: S.undo.length, toast: txt('toast'), row: (LRFPanels.looseEnds(false).find(r => r.key === 'wait') || {}).n || 0, sel: S.sel }", [sub])
     w = [x for x in sent["waiting"] if x["id"] == ids[1]]
-    check("“Send to To place” takes a planting out of the bed and keeps it, with its date, under To place", len(w) == 1 and w[0]["bed"] is None and w[0]["from"] == sub["bedId"] and len(sent["waiting"]) == start["waiting"] + 1 and "to place" in sent["badge"] and "waits under To place" in sent["toast"], sent)
+    check("“Send to To place” takes a planting out of the bed and keeps it, with its date, under To place", len(w) == 1 and w[0]["bed"] is None and w[0]["from"] == sub["bedId"] and len(sent["waiting"]) == start["waiting"] + 1 and sent["row"] == start["waiting"] + 1 and "waits under To place" in sent["toast"], sent)
     check("the four it shared the bed with take up its ground in equal shares, in the same step", len(sent["list"]) == 4 and all(abs(x["len"] - sub["cap"] / 4) < 1e-6 for x in sent["list"]) and abs(sent["list"][3]["a1"] - sub["cap"]) < 1e-6 and sent["undo"] == 7, sent)
     for _ in range(js("return S.undo.length")): page.evaluate("LRFApp.undo()")
     wait(300)
@@ -223,10 +223,10 @@ with sync_playwright() as pw:
     # ══ replace ══
     page.evaluate("LRFApp.endMixing()")
     drop(0); click("#shareAsk [data-way=replace]", 600)
-    rp = js("return { list: inBed(arg.bedId), waiting: A.waiting().map(w => ({ id: w.id, date: w.date, variety: w.varietyId, bed: w.bedId || null, from: w.wait && w.wait.from, why: w.wait && w.wait.why })), undo: S.undo.length, toast: txt('toast'), mixing: A.mixing(), badge: $('waitBadge').hidden ? '' : txt('waitBadge'), n: S.plan.plantings.length, label: S.undo[S.undo.length - 1].label }", sub)
+    rp = js("return { list: inBed(arg.bedId), waiting: A.waiting().map(w => ({ id: w.id, date: w.date, variety: w.varietyId, bed: w.bedId || null, from: w.wait && w.wait.from, why: w.wait && w.wait.why })), undo: S.undo.length, toast: txt('toast'), mixing: A.mixing(), row: (LRFPanels.looseEnds(false).find(r => r.key === 'wait') || {}).n || 0, n: S.plan.plantings.length, label: S.undo[S.undo.length - 1].label }", sub)
     mine = [x for x in rp["waiting"] if x["id"] == sub["id"]]
     check("“Replace”: the newcomer has the whole bed and the crop that was there has left it, in one step, with no mixing begun", len(rp["list"]) == 1 and rp["list"][0]["id"] != sub["id"] and abs(rp["list"][0]["len"] - sub["cap"]) < 1e-6 and rp["undo"] == 1 and rp["mixing"] is None and rp["n"] == start["n"] and rp["label"].startswith("Replace "), rp)
-    check("it is not removed: it waits under To place, itself, with its date and its variety, and the header counts it", len(mine) == 1 and mine[0]["date"] == sub["pdate"] and mine[0]["bed"] is None and mine[0]["from"] == sub["bedId"] and len(rp["waiting"]) == start["waiting"] + 1 and "to place" in rp["badge"] and "waits under To place" in rp["toast"] and "projected revenue" in rp["toast"], rp)
+    check("it is not removed: it waits under To place, itself, with its date and its variety, and Loose ends counts it", len(mine) == 1 and mine[0]["date"] == sub["pdate"] and mine[0]["bed"] is None and mine[0]["from"] == sub["bedId"] and len(rp["waiting"]) == start["waiting"] + 1 and rp["row"] == start["waiting"] + 1 and "waits under To place" in rp["toast"] and "projected revenue" in rp["toast"], rp)
     js("A.select({ type: 'waiting', id: arg.id })", sub); wait(400)
     why = js("return txt('wtWhy')")
     check("its own panel says why it waits and that it keeps its date", "took its bed" in why and sub["bed"] in why and "keeps its date" in why, why)

@@ -332,23 +332,23 @@
     if (document.body.classList.contains('phone')) root.LRFSowView.openPage('orders');
     else app.setView('orders');
   }
-  // One persistent panel per connected farm. Switching to Tasks keeps unfinished weights here.
+  // What the order service last said waits (workSummary in worker/orders/book.mjs), for the bar's word Harvest.
+  let work = null;
+  /** Is there something to pack for today, or a packed crate not sent yet? */
+  const today = () => !!work && (work.ready>0 || !!work.nextPack && work.nextPack<=localDay());
+  // One persistent panel per connected farm. Going to another page keeps unfinished weights here.
   function init(app,F) {
     const tab = document.querySelector('[data-view-btn="orders"]');
-    const nav = document.getElementById('orderSwitch');
     const panel = document.getElementById('ordersView');
-    const phone = nav.querySelector('[data-order-view="orders"]');
-    const tasks = nav.querySelector('[data-order-view="sow"]');
     let source;
     let checking = false;
     let lastRead = 0;
-    function counters(work) {
-      const count = work?.pending || 0;
-      for (const button of [tab,phone]) {
-        if (count) button.dataset.pending = String(count);
-        else delete button.dataset.pending;
-        button.setAttribute('aria-label',count ? 'Orders, '+count+' to review' : 'Orders');
-      }
+    function counters(told) {
+      work = told || null;
+      const count = told?.pending || 0;
+      if (count) tab.dataset.pending = String(count);
+      else delete tab.dataset.pending;
+      tab.setAttribute('aria-label',count ? 'Orders, '+count+' to review' : 'Orders');
     }
     async function readCounts() {
       if (checking || !enabled(app) || !app.sync().chefBase() || document.hidden ||
@@ -357,10 +357,10 @@
       const start = lastRead = Date.now();
       checking = true;
       try {
-        const work = await orderCall({app,F,base},{action:'summary'});
+        const told = await orderCall({app,F,base},{action:'summary'});
         if (start===lastRead && enabled(app)) {
-          counters(work);
-          if (source && app.state.view==='orders') source.notice?.(work);
+          counters(told);
+          if (source && app.state.view==='orders') source.notice?.(told);
         }
       } catch {
         if (start===lastRead) counters();
@@ -370,7 +370,7 @@
     }
     function sync() {
       const allowed = enabled(app);
-      tab.hidden = nav.hidden = !allowed;
+      tab.hidden = !allowed;
       if (!allowed || source && source.base!==app.linkService().base) {
         source = null;
         lastRead = 0;
@@ -381,11 +381,7 @@
         app.setView('sow');
         return;
       }
-      if (!allowed) return;
-      const showing = app.state.view==='orders';
-      tasks.setAttribute('aria-pressed',String(!showing));
-      phone.setAttribute('aria-pressed',String(showing));
-      if (!showing) return;
+      if (!allowed || app.state.view!=='orders') return;
       if (!source) {
         const current = source = {app,F,base:app.linkService().base};
         const host = document.createElement('div');
@@ -400,8 +396,6 @@
         },current);
       }
     }
-    tasks.onclick = () => app.setView('sow');
-    phone.onclick = () => open(app);
     app.on('view',()=>{
       const returning = source && app.state.view==='orders';
       sync();
@@ -1671,7 +1665,7 @@
     host.innerHTML = '<p role="status">Checking restaurant orders…</p>';
     return run({action:'list'});
   }
-  const api = {init,enabled,visible,open,mount,harvestOf,pickTotals,pickSources,savePick,shareAvailable,splitBalance,
+  const api = {init,enabled,visible,open,today,mount,harvestOf,pickTotals,pickSources,savePick,shareAvailable,splitBalance,
     basketWeights,basketDraft,commitBasket,refreshBasket,deliveryDays,uncovered,crateDraft,splitStamp,
     stockName,otherUseConstraints,otherUseAmount,onHand,harvestSheet};
   if (typeof module === 'object' && module.exports) module.exports = api;

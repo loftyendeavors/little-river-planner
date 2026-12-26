@@ -13,6 +13,8 @@ usage: python3 -I successions_check.py <app-dir-or-built-site> <shots-dir> [back
 import functools, http.server, json, os, re, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import go, full_planner
 SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 backup = sys.argv[3] if len(sys.argv) > 3 else None
@@ -72,8 +74,8 @@ with sync_playwright() as pw:
 
     # ── the tab ──
     tabs = js("return [...document.querySelectorAll('[data-hook=\"view-tab\"]')].map(b => b.dataset.viewBtn);") or []
-    check("a Successions tab stands between the Timeline and the Forecast", "succession" in tabs and tabs.index("succession") == tabs.index("timeline") + 1 and tabs.index("harvest") == tabs.index("succession") + 1, tabs)
-    page.click('[data-view-btn="succession"]'); wait(1800)
+    check("Successions stands after the Timeline, under Plan", "succession" in tabs and tabs.index("succession") == tabs.index("timeline") + 1 and tabs.index("timeline") == tabs.index("map") + 1, tabs)
+    go(page, 'succession'); wait(1800)
     # from its tab the page asks for the crop first (0.99); with one chosen, the three numbered cards
     asked = js("return { ask: !!q('succ-ask'), cards: qa('succ-card').length, head: txt('succ-title'), inside: !!document.querySelector('[data-hook=\"succ-ask\"] [data-hook=\"succ-title\"]') };") or {}
     check("opened from its tab, the page asks for the crop in one card headed “New succession” and drafts nothing", asked.get("ask") and asked.get("cards") == 0 and asked.get("inside") and asked.get("head") == "New succession", asked)
@@ -213,7 +215,7 @@ with sync_playwright() as pw:
     ghosts = js("return { view: St.view, ghosts: document.querySelectorAll('#tlBody [data-hook=\"tl-space\"][data-bed] [data-ghost]').length, n: St.plan.plantings.length };") or {}
     check("See them on the Timeline shows them there as ghosts, one a planting, and adds nothing", ghosts.get("view") == "timeline" and ghosts.get("ghosts") == before.get("rows") and ghosts.get("n") == before.get("n"), ghosts)
     page.screenshot(path=str(shots / "succ-ghosts.png"))
-    page.click('[data-view-btn="succession"]'); wait(1500)
+    go(page, 'succession'); wait(1500)
     check("back on the page, the ghosts are gone from the Timeline and the succession is still being planned", js("return !SU.ghosts() && qa('succ-bar').length;") == before.get("rows"))
 
     # ── Add: one step, one Undo ──
@@ -241,12 +243,12 @@ with sync_playwright() as pw:
     first = js("return (qa('succ-kept-link')[0] || { dataset: {} }).dataset.planting;")
     press("succ-kept-link", 1200)
     check("a planting of the succession is a link to it: the Timeline, with the planting picked", js("return { v: St.view, sel: St.sel && St.sel.type === 'planting' && St.sel.id };") == {"v": "timeline", "sel": first})
-    page.click('[data-view-btn="succession"]'); wait(1200)
+    go(page, 'succession'); wait(1200)
     js("const run = A.runs()[0]; document.querySelector('[data-hook=\"succ-run\"][data-run=\"' + run.id + '\"]').click(); return 1;"); wait(1000)
     bar = js("return (qa('succ-kept-bar')[1] || qa('succ-kept-bar')[0] || { dataset: {} }).dataset.planting;")
     page.locator(f'[data-hook="succ-kept-bar"][data-planting="{bar}"]').click(); wait(1200)
     check("and so is its bar", bar and js("return { v: St.view, sel: St.sel && St.sel.type === 'planting' && St.sel.id };") == {"v": "timeline", "sel": bar}, bar)
-    page.click('[data-view-btn="succession"]'); wait(1200)
+    go(page, 'succession'); wait(1200)
     js("const run = A.runs()[0]; document.querySelector('[data-hook=\"succ-run\"][data-run=\"' + run.id + '\"]').click(); return 1;"); wait(1000)
     u0 = js("return St.undo.length;")
     press("succ-remove", 1500)
@@ -489,7 +491,7 @@ with sync_playwright() as pw:
         press("succ-see", 2000)
         gh = js("return { view: St.view, ghosts: document.querySelectorAll('#tlBody [data-hook=\"tl-space\"][data-bed] [data-ghost]').length, n: St.plan.plantings.length };") or {}
         check("See them on the Timeline draws each planting of the table as a ghost in its bed's row, and adds nothing", gh.get("view") == "timeline" and gh.get("ghosts") == n_b2b and gh.get("n") == plan0.get("n"), [gh, n_b2b])
-        page.click('[data-view-btn="succession"]'); wait(1500)
+        go(page, 'succession'); wait(1500)
         u0 = js("return St.undo.length;")
         press("succ-add", 2000)
         ad = js("const run = A.runs()[A.runs().length - 1]; return { run: run || null, n: run ? S.runPlantings(St.plan, run.id).length : 0, steps: St.undo.length };") or {}
@@ -511,15 +513,12 @@ with sync_playwright() as pw:
         taken = resumed = returned = None
         if member:
             run_button = '[data-hook="succ-run"][data-run="%s"]' % rr["id"]
-            planting = '[data-planting="%s"]' % member["id"]
-            js("""LRFCard.turn(true); A.setView('map'); A.setDate(E.s2d(arg.date)); A.select({ type: 'bed', id: arg.bed }); return null;""", member); wait(650)
-            row = page.locator('[data-hook="card-planting"]' + planting)
-            if row.is_visible():
-                row.click(); wait(400)
-                remove = page.locator('[data-hook="bed-planting-remove"]' + planting)
-                if remove.is_visible():
-                    remove.click(); wait(1000)
-            page.locator('[data-view-btn="succession"]').click()
+            js("""LRFCard.turn(true); A.setView('map'); A.setDate(E.s2d(arg.date)); A.select({ type: 'planting', id: arg.id }); return null;""", member); wait(650)
+            more = page.locator('[data-hook="card-more"]')
+            if more.is_visible():
+                more.click(); wait(300)
+                page.locator('[data-hook="card-menu-item"][data-act="remove"]').click(); wait(1000)
+            go(page, 'succession')
             page.locator(run_button).click(); wait(500)
             observed = """const A = LRFApp, run = A.runs().find(r => r.id === arg.run);
               return { count: run?.placedSlots, rows: [...document.querySelectorAll('[data-hook="succ-kept-bar"]')].map(e => +e.dataset.n).sort((x, y) => x - y),
@@ -530,7 +529,7 @@ with sync_playwright() as pw:
                 wait(2500)
                 p2 = ctx.new_page(); p2.goto(url)
                 p2.wait_for_function("window.LRFApp && LRFApp.state.ready", timeout=60000)
-                p2.locator('[data-view-btn="succession"]').click()
+                go(p2, 'succession')
                 p2.locator(run_button).click()
                 resumed = p2.evaluate("(arg) => { " + observed + " }", args)
                 p2.close()
@@ -637,7 +636,7 @@ with sync_playwright() as pw:
     js("void A.openAhead({ mode: 'succession', cropId: arg.crop }); return 1;", sub); wait(1800)
     wide = js(CTRL + """const out = {}; for (const mode of ['beds', 'amount', 'refill']) { D.by = mode; SU.render(); await new Promise(r => setTimeout(r, 1200)); out[mode] = ctrl().filter(c => c.el.getClientRects().length).map(c => c.key); } return out;""") or {}
     page.set_viewport_size({"width": 390, "height": 844}); wait(1500)
-    if page.locator("#wkFull").is_visible(): page.click("#wkFull"); wait(1000)
+    full_planner(page); wait(1000)
     js("void A.openAhead({ mode: 'succession', cropId: arg.crop }); return 1;", sub); wait(1800)
     narrow = js(CTRL + """const out = [], seen = { n: 0 }, wide = arg; for (const mode of ['beds', 'amount', 'refill']) { D.by = mode; SU.render(); await new Promise(r => setTimeout(r, 1200));
         const drawn = new Set();

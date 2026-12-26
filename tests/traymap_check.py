@@ -253,10 +253,8 @@ with sync_playwright() as p:
     page.wait_for_timeout(300)
     page.evaluate("pid => LRFApp.select({ type: 'planting', id: pid })", ink["pid"])
     page.wait_for_timeout(500)
-    head = page.query_selector('[data-row="nursery"] .card-row-head')
-    if head and head.get_attribute("aria-expanded") != "true":
-        head.click()
-        page.wait_for_timeout(300)
+    page.click('[data-hook="gc-worth"]')   # every figure and step: its sowing stands there
+    page.wait_for_timeout(400)
     check("the planting card shows the rows it takes in its tray", page.query_selector('[data-hook="card-trays"] .tm-mini') is not None)
     page.evaluate("LRFApp.select(null)")
     page.evaluate("LRFApp.setView('sow')")

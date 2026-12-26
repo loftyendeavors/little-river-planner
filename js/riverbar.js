@@ -445,7 +445,7 @@
     }
     const beside = hasPlantingCard() && innerWidth >= 820;
     bar.classList.toggle('scout-beside', beside);
-    const header = document.querySelector('header.top');
+    const header = document.querySelector('header.np-bar');
     const top = header ? Math.max(56, Math.round(header.getBoundingClientRect().bottom + 12)) : 74;
     bar.style.top = top + 'px';
     bar.style.maxHeight = Math.max(200, innerHeight - top - 12) + 'px';
@@ -635,7 +635,7 @@
 
   // Her own voice is made by the farm's service. A customer or a price never goes there: the device's voice says those.
   function aloud(text, opts) {
-    const s = A.state.plan ? service() : null;
+    const s = A.state.plan ? voice() : null;
     root.LRFScoutDay.speak(text, { ...opts, service: s && !keptHere(text) ? s : null });
   }
 
@@ -1482,6 +1482,8 @@
     const s = A.linkService();
     return A.sync()?.riverEnabled?.() && /^https:\/\/lrf-plan-sync\.[a-z0-9-]+\.workers\.dev$/.test(s?.base) ? s : null;
   }
+  /** Where her voice is made and his words are written down. In a practice copy that is all the service may be used for (js/putaway.js). */
+  const voice = () => (root.LRFPutAway.on ? root.LRFPutAway.voice() : service());
 
   const NUMBER = '(?:\\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty)';
   const MONEY = new RegExp(
@@ -2076,7 +2078,7 @@
   let agreed = false;
   let writing = null;
 
-  const canSend = () => !!service() && (root.LRFScoutVoice.canHear() || root.LRFRiverWalk.canRecord());
+  const canSend = () => !!voice() && (root.LRFScoutVoice.canHear() || root.LRFRiverWalk.canRecord());
   const SENDS = 'This device can’t write down speech by itself. A recording of what you say goes to your farm’s own cloud account to be written down, and isn’t kept. Scout asks this once.';
   function hasAgreed() {
     try {
@@ -2140,7 +2142,7 @@
     const whole = (text, cut) => (cut || !String(text || '').trim() ? silent() : said(String(text).trim()));
     const written = async (clip, cut) => {
       if (over) return;
-      const s = service();
+      const s = voice();
       if (!s) return fail('');
       if (!clip.size) return silent();
       const timer = setTimeout(() => ctl.abort(), 20000);
@@ -2174,7 +2176,7 @@
       }
       if (!canSend() || !hasAgreed()) return fail('');
       if (root.LRFScoutVoice.canHear()) {
-        live = root.LRFScoutVoice.hear(service(), {
+        live = root.LRFScoutVoice.hear(voice(), {
           patience: 6000,
           began: isOn,
           words: text => over || soon(text),
@@ -2234,7 +2236,7 @@
     const over = () => {
       if (stopVoice === stop) stopVoice = null;
     };
-    const live = root.LRFScoutVoice.hear(service(), {
+    const live = root.LRFScoutVoice.hear(voice(), {
       patience: followUp ? 6000 : 0,
       began: () => {
         if (!followUp) meanwhile('Listening…', 'Stop talking when done, or press the square. Up to 20 seconds.');
@@ -2306,7 +2308,7 @@
     });
 
   async function writeDown(clip, followUp = false, cut = false) {
-    const s = service();
+    const s = voice();
     if (bar.hidden) return;
     if (!s) {
       return followUp ? failFollowUp() : meanwhile('Speech unavailable', 'Type your request here.');
@@ -2356,7 +2358,7 @@
     const Recognition = Speech();
     if (!followUp) {
       stopWork();
-      if (service()) root.LRFScoutVoice.warm(service());
+      if (voice()) root.LRFScoutVoice.warm(voice());
     }
     const ctl = (request = new AbortController());
     const ready = await root.LRFRiverWalk.state(Recognition);
@@ -2544,8 +2546,8 @@
   }
 
   root.LRFRiverBar = {
-    init, close, hearing, agree, ear,
+    init, open: () => open(false), close, hearing, agree, ear,
     say: (text, onDone) => aloud(text, { quiet: true, onDone }),
-    warm: () => service() && root.LRFScoutVoice.warm(service()),
+    warm: () => voice() && root.LRFScoutVoice.warm(voice()),
   };
 })(window);

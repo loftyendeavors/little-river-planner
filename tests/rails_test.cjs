@@ -204,5 +204,52 @@ check('3,000 random drops over every kind of space: none that is accepted collid
   }
 }
 
+// 8 ── #1347: Loose ends endHarvest shares the one harvest-days rule (no yield jump when a cut window crop is shortened)
+{
+  const near = (a, b) => Math.abs(a - b) < 1e-6 * Math.max(1, b);
+  const win = eng.plan.plantings.map(p => ({ p, r: eng.calc(p) }))
+    .find(x => x.r && x.r.harvestMode === 'window' && !x.r.frostCut && x.r.harvestDays >= 30 && eng.isSoilBed(x.r.b) && !x.p.harvestEnd && eng.yieldOf(x.p, x.r));
+  check('#1347: plan has a soil window crop of 30+ harvest days to shorten in Loose ends', !!win);
+  if (win) {
+    const cutP = { ...win.p, harvestEnd: E.d2s(E.addDays(win.r.first, 19)) };
+    const late = { id: 'p_1347_late_end', bedId: win.p.bedId, cropId: 'spinach', date: E.d2s(E.addDays(win.r.first, 14)) };
+    const eCut = E.create({ ...eng.plan, plantings: [...eng.plan.plantings.filter(q => q.bedId !== win.p.bedId), cutP, late] }, Lib);
+    const beforeR = eCut.calc(cutP), beforeY = eCut.yieldOf(cutP, beforeR);
+    const g = R.cleanup(eCut).groups.find(x => x.late.id === late.id);
+    const opt = g && g.options.find(o => o.id === 'sooner');
+    const op = opt && opt.ops.find(x => x.before.id === cutP.id);
+    const afterR = op && eCut.evaluate(op.after), afterY = op && eCut.yieldOf(op.after, afterR);
+    check('#1347: Loose ends shortening a window crop already cut by harvestEnd keeps harvestEnd and lowers yield',
+      !!op && !!op.after.harvestEnd && op.after.hw == null && afterR.harvestDays < beforeR.harvestDays && afterY.units < beforeY.units,
+      { before: { days: beforeR.harvestDays, units: beforeY.units }, after: op && { hw: op.after.hw, harvestEnd: op.after.harvestEnd, days: afterR.harvestDays, units: afterY.units } });
+  }
+  const openBed = eng.plan.beds.find(b => eng.isSoilBed(b) && eng.openGround(eng.gardenOf(b)));
+  check('#1347: plan has an open-ground soil bed for frost-cut Loose ends check', !!openBed);
+  if (openBed) {
+    const early = { id: 'p_1347_frost_early', bedId: openBed.id, cropId: 'basil', date: '2027-09-01' };
+    const late = { id: 'p_1347_frost_late', bedId: openBed.id, cropId: 'spinach', date: '2027-10-15' };
+    const frostPlan = { ...eng.plan, plantings: [...eng.plan.plantings.filter(q => q.bedId !== openBed.id), early, late] };
+    const eFrost = E.create(frostPlan, Lib), er = eFrost.calc(early), ey = eFrost.yieldOf(early, er);
+    const g = R.cleanup(eFrost).groups.find(x => x.late.id === late.id);
+    const opt = g && (g.options.find(o => o.id === 'sooner') || g.options.find(o => o.id === 'flip'));
+    const op = opt && opt.ops.find(x => x.before.id === early.id);
+    const afterR = op && eFrost.evaluate(op.after), afterY = op && eFrost.yieldOf(op.after, afterR);
+    check('#1347: Loose ends shortening a frost-cut window crop writes harvestEnd and lowers yield instead of restoring full harvest',
+      !!er.frostCut && !!op && !!op.after.harvestEnd && op.after.hw == null && afterR.harvestDays < er.harvestDays && afterY.units < ey.units,
+      { frost: !!er.frostCut, before: { days: er.harvestDays, units: ey.units }, after: op && { hw: op.after.hw, harvestEnd: op.after.harvestEnd, days: afterR.harvestDays, units: afterY.units } });
+    // A crop cleared in one day (pattern: 'once') cut by frost still takes the window count and keeps whole yield
+    const sell = (frostPlan.assumptions || {}).sell || {};
+    const eOnce = E.create({ ...frostPlan, assumptions: { v: 1, crops: {}, varieties: {}, ...(frostPlan.assumptions || {}), sell: { ...sell, basil: { ...(sell.basil || {}), pattern: 'once' } } } }, Lib);
+    const er1 = eOnce.calc(early), ey1 = eOnce.yieldOf(early, er1);
+    const g1 = R.cleanup(eOnce).groups.find(x => x.late.id === late.id);
+    const opt1 = g1 && (g1.options.find(o => o.id === 'sooner') || g1.options.find(o => o.id === 'flip'));
+    const op1 = opt1 && opt1.ops.find(x => x.before.id === early.id);
+    const afterR1 = op1 && eOnce.evaluate(op1.after), afterY1 = op1 && eOnce.yieldOf(op1.after, afterR1);
+    check('#1347: Loose ends shortening a once-cleared frost-cut crop still takes the count and keeps whole yield',
+      !!op1 && op1.after.hw === afterR1.harvestDays && !op1.after.harvestEnd && near(afterY1.units, ey1.units),
+      { before: { days: er1.harvestDays, units: ey1.units }, after: op1 && { hw: op1.after.hw, harvestEnd: op1.after.harvestEnd, days: afterR1.harvestDays, units: afterY1.units } });
+  }
+}
+
 console.log(JSON.stringify({ passed: results.length - fail.length, checks: results.length, failed: fail, results: results.map(r => `${r.ok ? 'ok  ' : 'FAIL'} ${r.name}${r.detail !== undefined && (!r.ok || process.env.VERBOSE) ? ' ' + JSON.stringify(r.detail).slice(0, 1200) : ''}`) }, null, 1));
 process.exitCode = fail.length ? 1 : 0;

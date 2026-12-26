@@ -141,6 +141,8 @@ PAGE = [
  ('tower crops are offered for the grown-on list', 'js/bench.js', "if (it.kind === 'prop' && !it.r.tw) raised.set(it.p.cropId, cropName(it.p.cropId));", "if (it.kind === 'prop') raised.set(it.p.cropId, cropName(it.p.cropId));"),
  ('a tray crop opens as an open tray on the page', 'js/appwork.js', '    live.how = state.engine.liveSow(state.engine.crop(cropId)).how;   // the way it is counted now, said or not', "    live.how = live.how || 'open';"),
  ("#780: dayFigure drops the details button when surviving bench load rounds below 0.5", "js/bench.js", "const said = hasItems ? h('button.link',", "const said = used ? h('button.link',"),
+ ("#1345: start-up never gives today to the engine", "js/app.js", "E.setToday(todayText());", ""),
+ ("#1345: turning the day with the page open leaves the engine on yesterday", "js/app.js", "if (!E.setToday(todayText())) return false;", "if (true) return false;"),
 ]
 if mode == "list": print(json.dumps({"node": len(NODE), "page": len(PAGE)})); sys.exit(0)
 faults = NODE if mode == "node" else PAGE

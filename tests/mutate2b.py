@@ -39,8 +39,8 @@ FAULTS = [
  (N, 'a newer backup loaded over the plan loses what was waiting', 'js/planio.js', "if (Array.isArray(mine.waiting) && mine.waiting.length) { keep.waiting = mine.waiting;", "if (Array.isArray(mine.waiting) && mine.waiting.length) {"),
  (N, '"where could it go" lists openings the crop does not fit', 'js/succession.js', "      const t = tryCrop(eng, o, crop, { varietyId: options.varietyId });\n      if (!t.ok) continue;", "      const t = tryCrop(eng, o, crop, { varietyId: options.varietyId });\n      if (!t.r) continue;"),
  # ── the page ──
- (P, 'the header never says how many are waiting', 'js/series.js', "    badge.hidden = !n;", "    badge.hidden = true;"),
- (P, 'the count does not say "not counted here" on the views with totals', 'css/app.css', "body[data-view=\"sow\"] .wait-badge .wb-more, body[data-view=\"harvest\"] .wait-badge .wb-more, body[data-view=\"seeds\"] .wait-badge .wb-more, body[data-view=\"trays\"] .wait-badge .wb-more { display: inline; }", ""),
+ (P, 'Loose ends never says how many are waiting', 'js/series.js', "    return n ? [{ key: 'wait', kind: 'needs',", "    return false ? [{ key: 'wait', kind: 'needs',"),
+ (P, 'the row does not say that they are not counted', 'js/series.js', "'On the Map or Timeline: not counted until placed'", "'Waiting for a bed'"),
  (P, 'the timeline has no row for what waits', 'js/timeline.js', "    drawHead();\n    waitRows(body, eng, ghosts);", "    drawHead();"),
  (P, 'a file saved with nothing waiting inherits the list open here', 'js/appsave.js', "    if (own && carried.keep.waiting) { delete carried.keep.waiting; carried.notes = carried.notes.filter(n => !/waiting to be placed$/.test(n)); }", ""),
  (P, 'loading such a file does not say that what waits here will be gone', 'js/appsave.js', "const leftBehind = own && carried.keep.waiting && !ownKeep.waiting ? carried.keep.waiting.length : 0;", "const leftBehind = 0;"),
