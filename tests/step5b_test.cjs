@@ -630,7 +630,8 @@ if (micro.length) {
   }
   const smallRuns = [];
   const bigRuns = [];
-  for (let round = 0; round < 3; round++) {
+  // the quickest of many rounds: another program at work on the same computer can only add to a round, never take from it
+  for (let round = 0; round < 25; round++) {
     const t0 = performance.now();
     for (let i = 0; i < 1000; i++) {
       smallEng.benchDay(quietDay);
@@ -644,14 +645,10 @@ if (micro.length) {
     }
     bigRuns.push(performance.now() - t1);
   }
-  smallRuns.sort((a, b) => a - b);
-  bigRuns.sort((a, b) => a - b);
-  const medSmall = smallRuns[1];
-  const medBig = bigRuns[1];
-  const ratio = medBig / Math.max(medSmall, 0.5);
+  const small = Math.min(...smallRuns), big = Math.min(...bigRuns), ratio = big / Math.max(small, 0.1);
   check('#647: benchDay and traysOn stay O(1) on empty days regardless of planting count',
     ratio < 5,
-    { smallMs: +medSmall.toFixed(2), bigMs: +medBig.toFixed(2), ratio: +ratio.toFixed(2) });
+    { smallMs: +small.toFixed(2), bigMs: +big.toFixed(2), ratio: +ratio.toFixed(2) });
 }
 
 // ── 9d. #780: occupied plug trays stay whole on the bench when one planting in a shared tray fails ──
