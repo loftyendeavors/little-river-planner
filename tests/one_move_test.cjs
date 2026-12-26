@@ -863,6 +863,19 @@ t('#702 Undo puts back the week before it on two devices, whichever joins first;
   const back = A.undoApproval(wholeFarm(kept, JUN28, '15:00'), JUN28, { at: at(JUN28, '15:05') });
   assert.deepStrictEqual([A.approvalOf(back, JUN28).zones, moves(back, JUN28)], [A.approvalOf(kept, JUN28).zones, moves(kept, JUN28)], 'Undo of a second press restores the first');
 });
+t('#702 two devices approve an extra run for the same zone and day, each for its own reason: one stands, and taking it back leaves none', () => {
+  const from = bothHouses(), on = '2027-07-03', day = '2027-07-02';
+  const say = (book, reason, fate, time) => A.answerOneOff(book, HA, day, { zoneId: 'a-all', reason, on, fate, minutes: 60, at: at(day, time) });
+  const mine = say(from, 'missed-rain:2027-06-30', 'approved', '08:00'), theirs = say(from, 'missed-rain:2027-07-01', 'approved', '08:05');
+  const yes = book => A.oneOffsOf(book, day).filter(a => a.fate === 'approved').map(a => a.reason);
+  const drawn = book => WS.collectHouseSeason(engOf(book), HA, { today: '2027-07-04', year: 2027 }).zones.find(z => z.zoneId === 'a-all')?.oneOffs.length ?? 0;
+  for (const both of [joined(from, mine, theirs), joined(from, theirs, mine)]) {
+    assert.deepStrictEqual([yes(both), drawn(both)], [['missed-rain:2027-07-01'], 1]);
+    const back = say(both, 'missed-rain:2027-07-01', 'open', '08:10');
+    assert.deepStrictEqual([yes(back), drawn(back)], [[], 0]);
+    assert.deepStrictEqual(yes(say(back, 'missed-rain:2027-06-30', 'approved', '08:09')), ['missed-rain:2027-06-30'], 'a yes given after it stands, on a clock a minute behind too');
+  }
+});
 t('#702 a one-off approved on one device and one left alone on the other both stand', () => {
   const from = bothHouses(), ask = { reason: 'missed-rain:2027-07-01', on: '2027-07-03', minutes: 30 };
   const mine = A.answerOneOff(from, HA, '2027-07-02', { ...ask, zoneId: 'a-all', fate: 'approved', at: at('2027-07-02') });

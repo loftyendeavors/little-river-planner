@@ -1182,6 +1182,7 @@ t('approving the week (#702): one record of every zone and when; the approved fi
   // the next week, with no run of it known, goes on from the figures approved
   const next = rowOf(FW.weekWater(engOf({ ...once, reports: {} }), '2027-07-05', onDay(null)), 'o1');
   assert.deepStrictEqual(next.lastWeek, { minutesADay: 37, minutesARun: 37, runsADay: 1, from: 'approved' });
+  assert.strictEqual(rowOf(FW.weekWater(engOf({ ...once, reports: {} }), '2027-07-05', onDay(null)), 'a1').lastWeek.daysOff, 1, 'the day off approved is no water');
 });
 t('needsYou (#702, July 2): counted rain that did not come is one item with a row for each of the seven zones, Front Field South +60 on Saturday at its max; each its own yes; one left alone does not come back for that rain', () => {
   const book = friday(), { items } = needs(book);
@@ -1198,6 +1199,34 @@ t('needsYou (#702, July 2): counted rain that did not come is one item with a ro
   for (const day of [JUL2, JUL3]) assert.ok(!needs(answer('declined', '12:00'), day).items.some(i => i.reason === rain[0].reason && i.zones.some(z => z.zoneId === 'o1')), `left alone, asked again on ${day}`);
   const taken = A.answerOneOff(answer('approved', '12:00'), SOUTH, JUL2, { zoneId: 'o1', reason: rain[0].reason, on: JUL3, fate: 'open', minutes: 60, at: at(JUL2, '12:01') });
   assert.deepStrictEqual(needs(taken).items, items, 'an answer taken back leaves the ask as it was');
+});
+/** Friday's book, with Front Field South's +60 for Saturday approved. */
+const fridayYes = () => {
+  const book = friday(), rain = needs(book).items.find(i => i.kind === 'rainMissed');
+  return A.answerOneOff(book, SOUTH, JUL2, { zoneId: 'o1', reason: rain.reason, on: JUL3, fate: 'approved', minutes: 60, at: at(JUL2, '12:00') });
+};
+const alsoRan = (book, more) => ({ ...book, reports: { ...book.reports, ...more } });
+const askedFor = (book, day, opts) => needs(book, day, opts).items.flatMap(i => i.zones.filter(z => !z.answer).map(z => z.zoneId));
+t('needsYou (#702): on the day of an approved extra run the zone counts it still to come once its usual run is in, asks no second one, and counts it once when it has run', () => {
+  const morning = alsoRan(fridayYes(), ranOn([JUL2, JUL3], [['o1', 37, 1]])), both = alsoRan(morning, { evening: W.run(farmZones().o1, { id: 'evening', at: at(JUL3, '19:00'), entered: at(JUL3, '19:00'), elapsed: 60, planned: '', meter: '', status: 'Completed', source: 'Grower observation' }) });
+  const saturday = book => rowOf(farmWater(book, JUL3, onDay(FRIDAYS)), 'o1');
+  for (const book of [morning, both]) {
+    assert.ok(!askedFor(book, JUL3).includes('o1'));
+    assert.strictEqual(saturday(book).days.find(d => d.date === JUL3).minutes, 97);
+  }
+  assert.strictEqual(saturday(morning).ends.level, saturday(both).ends.level);
+});
+t('needsYou (#702): a zone whose first known run of the week is Thursday’s keeps the minutes approved for the days before it', () => {
+  const book = alsoRan(yes28(monday28()), ranOn([W26[3]], [['o1', 37, 1]]));
+  assert.ok(!askedFor(book, JUL2, onDay(MONDAYS)).includes('o1'));
+  assert.deepStrictEqual(rowOf(farmWater(book, JUL2), 'o1').days.slice(7, 11).map(d => d.minutes), [37, 37, 37, 37]);
+});
+t('weekWater (#702): a zone that would need more minutes than a day has is held with its reason, and the rest of the farm can still be approved', () => {
+  const { maxMinutes: _, ...south } = farmZones().o1, book = { ...monday28(), zones: { ...farmZones(), o1: { ...south, inPerHour: 0.01 } } };
+  const water = farmWater(book), row = rowOf(water, 'o1');
+  assert.deepStrictEqual([row.thisWeek.state, row.thisWeek.minutesADay, water.zoneIds.includes('o1')], ['held', 28, false]);
+  assert.strictEqual(Object.keys(A.approvalOf(yes28(book, water), JUN28).zones).length, FARM.length - 1);
+  assert.ok(!askedFor(yes28(book, water), JUL2, onDay(FRIDAYS)).includes('o1'), 'nor is a run asked for that no day can hold');
 });
 t('needsYou (#702): a zone that keeps above its refill point asks nothing; a week nobody approved is judged on the schedule that ran; a zone nothing is known of is not asked for', () => {
   assert.deepStrictEqual(needs(monday28(), W26[1], onDay(MONDAYS)).items.flatMap(i => i.zones.map(z => z.zoneId)).filter(id => id !== 'o1'), []);

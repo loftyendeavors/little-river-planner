@@ -1111,13 +1111,16 @@
           }
         }
       }
+      if (A && typeof A.oneOffsIn === 'function') {
+        A.oneOffsIn(rec).filter(a => a.fate === 'approved' && (!zoneId || a.zoneId === zoneId)).forEach(a => put(a.on, a.minutes > 0 ? '+' + Math.round(a.minutes) + ' min' : ''));
+      }
       if (isObj(rec.changes) && A && typeof A.fateOf === 'function') {
         const chEntries = Object.entries(rec.changes);
         for (let j = 0; j < chEntries.length; j++) {
           const chKey = chEntries[j][0];
           const chVal = chEntries[j][1];
           const [, , chZone, , chDay] = chKey.split('|');
-          if (!/^water\|one-?off\|./i.test(chKey)) {
+          if (!/^water\|one-?off\|./i.test(chKey) || chDay) {
             continue;
           }
           if (zoneId && chZone !== zoneId) {
@@ -1126,9 +1129,9 @@
           if (A.fateOf(chVal) !== 'approved') {
             continue;
           }
-          let dayIso = chDay || '';   // the day it runs; an older record holds only the day of the yes
+          let dayIso = '';   // an older record holds only the day of the yes
           const atStamp = chVal.answer && chVal.answer.at;
-          if (!dayIso && atStamp && Q && typeof Q.farmDayOf === 'function') {
+          if (atStamp && Q && typeof Q.farmDayOf === 'function') {
             try {
               dayIso = Q.farmDayOf(atStamp, timeZone);
             } catch (err) {

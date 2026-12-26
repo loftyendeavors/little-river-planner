@@ -2137,8 +2137,8 @@
   // ── every zone's week, for one approval (#702) ──
   /**
    * What a valve is known to have run, by farm day: { minutes, inches, runs, starts }. A day with none between two known ones ran
-   * nothing. A day after the last known one is left out: its runs may not have reached the plan yet. Inches are null where the
-   * water of a run is not known; a day whose runs disagree, or have no length, is left out.
+   * nothing. A day before the first known one or after the last is left out: whether it ran is not known. Inches are null where
+   * the water of a run is not known; a day whose runs disagree, or have no length, is left out.
    */
   function ranByDay({ runs, timeZone, farmDay }, zoneId, areaOf, from, to) {
     const byDay = new Map();
@@ -2148,9 +2148,9 @@
         byDay.set(day, [...(byDay.get(day) || []), group]);
       }
     }
-    const last = [...byDay.keys()].sort().at(-1);
+    const seen = [...byDay.keys()].sort(), last = seen.at(-1);
     const out = new Map();
-    for (let day = from; last && day <= last; day = addDays(day, 1)) {
+    for (let day = seen[0]; last && day <= last; day = addDays(day, 1)) {
       const groups = byDay.get(day) || [];
       const sum = W.runSummary(groups);
       if (sum.disputed || sum.unknownMinutes) {
@@ -2213,8 +2213,11 @@
     const series = demand.map(d => {
       const got = known.get(d.date);
       const done = got && (d.date < date || got.runs >= runsADay) ? got : null;   // the rest of today's runs are still to come
-      const planned = (skipDays.includes(d.date) ? 0 : minutesADay) + (extra[d.date] || 0);
-      return { date: d.date, etcIn: d.etcIn, rainIn: d.rainIn, highF: d.highF, minutes: done ? done.minutes : planned, ...(done && done.inches !== null ? { appliedIn: done.inches } : {}) };
+      const one = extra[d.date] || 0;
+      const planned = (skipDays.includes(d.date) ? 0 : minutesADay) + one;
+      const toCome = !done ? planned : d.date < date ? 0 : Math.min(one, Math.max(0, planned - done.minutes));   // today's extra run, until it is seen to have run
+      return { date: d.date, etcIn: d.etcIn, rainIn: d.rainIn, highF: d.highF, minutes: (done ? done.minutes : 0) + toCome,
+        ...(done && done.inches !== null ? { appliedIn: done.inches + toCome / 60 * rate } : {}) };
     });
     const sim = F.soilWaterForward({ tawIn, p, refill, covered: meta.covered, kind: meta.kind, inPerHour: rate, startDr }, series, { meters: read.filter(r => r.date > monday) });
     return { sim, series, read, refill, kc, rate, tawIn, startLevel: sim.startLevel, bandSource: lead?.bandSource || 'table' };
@@ -2231,7 +2234,7 @@
     if (!account || !before || !finite(plan.minutesADay)) {
       return null;
     }
-    const lastMinutes = before.from === 'ran' ? ran.minutesARun * ran.runs : before.minutesADay * 7;
+    const lastMinutes = before.from === 'ran' ? ran.minutesARun * ran.runs : before.minutesADay * (7 - (before.daysOff || 0));
     const inches = round((plan.minutesADay * (7 - plan.skipDays.length) - lastMinutes) / 60 * account.rate, 2);
     const way = Math.abs(inches) < 0.05 ? 'same' : inches > 0 ? 'more' : 'less';
     return { way, inches, lot: way !== 'same' && Math.abs(inches) >= 0.2 * account.sim.etcIn };
@@ -2252,7 +2255,8 @@
       return { minutesADay: Math.round(ran.minutesARun * (ran.runs / ran.days)), minutesARun: Math.round(ran.minutesARun), runsADay, from: 'ran' };
     }
     const kept = ran ? null : A.approvedBefore(ctx.book, ctx.date, line.zoneId);
-    return kept ? { minutesADay: kept.minutesADay, minutesARun: kept.minutesARun, runsADay: kept.runsADay, from: 'approved' } : null;
+    const daysOff = kept?.skipDays?.length;
+    return kept ? { minutesADay: kept.minutesADay, minutesARun: kept.minutesARun, runsADay: kept.runsADay, from: 'approved', ...(daysOff ? { daysOff } : {}) } : null;
   }
   /** Why the autopilot leaves a zone on the schedule it has, or ''. */
   function holdsFor(ctx, line, week) {
@@ -2266,7 +2270,7 @@
       return 'Nothing is growing on it';
     }
     if (line.thisWeek.sizing && finite(line.thisWeek.sizing.minutesADay)) {
-      return '';
+      return line.thisWeek.sizing.minutesADay > A.MAX_MINUTES ? 'It would need more minutes than a day has, so its flow or its area looks wrong' : '';
     }
     return hasWaterForecast(ctx.opts.forecast) ? 'Its flow or its last minutes are not known, so none can be worked out' : 'There is no forecast for the week yet';
   }
@@ -2412,7 +2416,7 @@
     }
     const planned = (approval?.days || []).map(d => ({ ...d, ...(finite(d.et0In) ? { etcIn: d.et0In * (account.kc || 1) } : {}) }));
     const ask = sizeOneOff({ ...sizing, schedule, skipDays: schedule.skipDays, startLevel: account.startLevel, days: account.series, plannedDays: planned, meters: account.read.filter(r => r.date > mondayOf(date)) }, line.zoneId, date);
-    if (!ask) {
+    if (!ask || ask.minutes > A.MAX_MINUTES) {   // more than a day has: the zone's own row says its flow looks wrong
       return null;
     }
     const reason = ask.cause ? ask.cause.slice(0, -(ask.day.length + 1)) : 'dry-zone:' + line.zoneId;

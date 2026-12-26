@@ -255,21 +255,34 @@
   /** Last week's asks already answered on Needs you ("hand|ask|<task>": held is To do, declined is Not doing it), by the task's id. */
   const asksAnswered = book => new Set(Object.values(isObj(book?.weeks) ? book.weeks : {}).flatMap(rec => Object.entries(isObj(rec?.changes) ? rec.changes : {}))
     .filter(([key, change]) => key.startsWith('hand|ask|') && fateOf(change) !== 'proposed').map(([key]) => key.slice('hand|ask|'.length)));
+  /** Every answer to a one-off kept in one week's record, the latest first. */
+  function oneOffAnswers(rec) {
+    return Object.entries(isObj(rec?.changes) ? rec.changes : {}).flatMap(([key, change]) => {
+      const [module, what, zoneId, reason, on] = key.split('|');
+      const answer = change?.answer;
+      return module === 'water' && what === 'one-off' && dayOf(on) && isObj(answer)
+        ? [{ zoneId, reason, on, fate: answer.fate, minutes: figure(answer.to), at: answer.at }] : [];
+    }).sort((a, b) => String(b.at).localeCompare(String(a.at)) || b.reason.localeCompare(a.reason));
+  }
+  const sameRun = (a, b) => a.zoneId === b.zoneId && a.on === b.on;
+  /**
+   * The answers to one-offs that stand in one week's record: [{ zoneId, reason, on, fate, minutes, at }]. A zone has one extra run
+   * a day, so its latest answer for a day decides it, whatever reason each device gave; a zone left alone stays so for its reason.
+   */
+  function oneOffsIn(rec) {
+    const all = oneOffAnswers(rec);
+    return all.filter(a => a.fate !== 'open' && (a.fate !== 'approved' || all.find(b => sameRun(a, b)) === a));
+  }
+  /** The answers to one-offs that stand in the week of a day. */
+  function oneOffsOf(book, day) {
+    const week = weekOf(day);
+    return Object.values(isObj(book?.weeks) ? book.weeks : {}).filter(rec => isObj(rec) && rec.week === week).flatMap(oneOffsIn);
+  }
   /** The answer to one zone's one-off: approved, declined (Leave it) or open (taken back). reason is what brought the ask on, on the day the water runs. */
   function answerOneOff(book, gardenId, day, { zoneId, reason, on, fate, minutes: length, at }) {
     if (!note(zoneId) || !note(reason) || !dayOf(on)) throw Error('Choose the zone, the reason and the day.');
-    return answerChange(book, gardenId, day, { module: 'water', what: 'one-off', unitId: [zoneId, reason, on].join('|'), fate, to: minutes(length), at });
-  }
-  /** Every answer to a one-off in the week of a day that stands: [{ zoneId, reason, on, fate, minutes, at }]. */
-  function oneOffsOf(book, day) {
-    const week = weekOf(day);
-    return Object.values(isObj(book?.weeks) ? book.weeks : {}).filter(rec => isObj(rec) && rec.week === week)
-      .flatMap(rec => Object.entries(isObj(rec.changes) ? rec.changes : {})).flatMap(([key, change]) => {
-        const [module, what, zoneId, reason, on] = key.split('|');
-        const answer = change?.answer;
-        return module === 'water' && what === 'one-off' && dayOf(on) && isObj(answer) && answer.fate !== 'open'
-          ? [{ zoneId, reason, on, fate: answer.fate, minutes: figure(answer.to), at: answer.at }] : [];
-      });
+    const last = oneOffAnswers(book?.weeks?.[keyOf(gardenId, day)]).find(a => sameRun(a, { zoneId, on }));
+    return answerChange(book, gardenId, day, { module: 'water', what: 'one-off', unitId: [zoneId, reason, on].join('|'), fate, to: minutes(length), at: stampAfter(last, at) });
   }
 
   /** One figure the week changes: "climate|night", "water|last run|<zone>", "hand|move". */
@@ -395,7 +408,7 @@
 
   const api = { notALeak, leakAnswers, LIGHT, VERDICT, LINKS, STATUS, MAX_MINUTES, dayOf, weekOf, keyOf, advise, ran, after, link, weeks, tally, linkName,
     CALLS, ANSWERS, stampAfter, readWeek, callWeek, intendWeek, movesOf, weekBefore, propose, answerChange, fateOf, readBack,
-    FARM, approvalOf, approveWeek, undoApproval, approvedBefore, asksAnswered, answerOneOff, oneOffsOf };
+    FARM, approvalOf, approveWeek, undoApproval, approvedBefore, asksAnswered, answerOneOff, oneOffsIn, oneOffsOf };
   if (typeof module === 'object' && module.exports) module.exports = api;
   root.LRFAdviceLog = api;
 })(typeof self !== 'undefined' ? self : globalThis);
