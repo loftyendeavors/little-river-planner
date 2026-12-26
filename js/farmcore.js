@@ -2997,6 +2997,8 @@
   /* A way by its id. Its words are looked up here; the record keeps the id alone (js/advicelog.js). */
   const WAYS = new Map(Object.values(MOVE_LEVERS).flat().map(way => [way.id, way]));
   const moveWay = id => WAYS.get(id) || null;
+  /* Kept in place of a way's id where the grower said "Not this week". */
+  const NO_MOVE = 'none';
   const PACE_DIR = { slow: 1, on: 0, fast: -1 };
   const isPaceMove = id => id === 'faster' || id === 'slower';
   /* A climate way's step for a crop, °F by night and by day, and the days it lasts where it is not the week. */
@@ -3314,7 +3316,9 @@
      and which of the 14 engine inputs decided it (#701). Pure function; no screen, no saving.
      kind: 'move' acts; 'watch' (a crop is off and waits for a second sign, or the slider and the stems disagree), 'stuck' (every
      way is out) and 'none' change nothing. input.sameWeek: this week's earlier walks. input.pastMoves: the moves kept in earlier weeks (judgeMoves).
-     checkin.picks.way: the way chosen on the walk, the week's move while it is open; dropped: that choice where it no longer is, with why. */
+     checkin.picks.way: the way chosen on the walk, the week's move while it is open; dropped: that choice where it no longer is, with why.
+     Where it is NO_MOVE the house has no move for the rest of the week, whichever crop would have led: kind 'none', and declined is the move
+     as it would have been, so that the walk can still offer its ways. */
   function houseMove(input) {
     const nothing = () => ({ kind: 'none', lead: null, first: null, ways: [], off: [], disagree: [], looks: {}, rests: [] });
     const eng = input && input.engine;
@@ -4028,7 +4032,7 @@
         }
       }
     }
-    return {
+    const move = {
       kind: first ? 'move' : 'stuck',
       lead: { crop: a.crop, look: a.look, dir: a.dir, ...(a.pace ? { pace: a.pace } : {}), ...(a.eye ? { eye: a.eye } : {}) },
       first,
@@ -4039,6 +4043,8 @@
       rests: ENGINE_INPUTS.filter(k => restsSet.has(k)),
       ...(first && first === wanted ? {} : droppedFor(wanted ? wanted.ruledOut : CHANGED))
     };
+    const turnedDown = Boolean(first && picked && picked.id === NO_MOVE);
+    return turnedDown ? { ...nothing(), off, disagree, looks, rests: move.rests, declined: move } : move;
   }
 
   /* ---------- The week's plan for one house ----------
@@ -4342,11 +4348,12 @@
     } else if (week.mode === 'hand') {
       headline = 'Set by hand: nothing changes';
       say = { plant: 'You are in charge here', action: 'Nothing changes until your date' };
-    } else if (acting) {
-      const { crop, dir, pace, eye } = move.lead;
+    } else if (acting || move.declined) {
+      const { crop, dir, pace, eye } = (move.declined || move).lead;
       const doing = pace ? (pace === 'slow' ? 'growing slowly' : 'growing fast') : dir > 0 ? 'putting too much into leaves' : 'putting too much into fruit';
-      headline = acting.label;
-      say = { plant: `Your ${cropsOf([crop])} are ${doing}${eye ? `, by your eye as ${eye.pairs} stem checks correct it` : ''}`, action: `${acting.label}: ${acting.how.replace(/\.$/, '')}`, why: acting.why };
+      headline = acting ? acting.label : 'No move this week';
+      say = { plant: `Your ${cropsOf([crop])} are ${doing}${eye ? `, by your eye as ${eye.pairs} stem checks correct it` : ''}`,
+        ...(acting ? { action: `${acting.label}: ${acting.how.replace(/\.$/, '')}`, why: acting.why } : { action: 'Nothing changes: you said not this week' }) };
     } else if (move.kind === 'stuck') {
       headline = 'No move left: wait';
       say = { plant: `Your ${cropsOf([move.lead.crop])} are still ${move.lead.pace ? 'off their pace' : lookWord(move.lead.look)}`, action: 'Nothing changes this week: every way is ruled out', why: move.ways.map(x => `${x.label}: ${x.ruledOut}`).join(' ') };
@@ -5742,7 +5749,7 @@
 
   const api = { clothMarks, DOORS, doorAir, doorLost, insideWithDoors, doorTherms, doorDamp, heaterCheck, clothOn, clothCut, houseOfGarden, gardenCut, clothDays, clothCourse, clothLight, roofOver, doorContext, climateReadings, seasonTotals, seasonChanges, archiveClimate, leakReport, lostWater, PROFILES, SOURCES, START, BED_MEDIA, groundAge, profileOf, cropKeyOf, methodOf, occupants, houseIds, waterFeedOf, units, houseEnd, eyeBias, readPlant, readHouse, plantsRead, modeOf, deriveEvents,
     climateFor, climateEnvelope, waterFor, feedFor, targetsOf, TRUST, rootZoneEC, tissueTasks, feltIn,
-    LOOK_SCALE, SECOND_SIGNS, LEACH_SHARE, ENGINE_INPUTS, MOVE_LEVERS, moveCropOf, needsSigns, asks, leach, houseMove, judgeMoves, moveReadings, moveWay, stepOn, normalizeMoveCrop, profileKeyOfMoveCrop, dayCeilingOf,
+    LOOK_SCALE, SECOND_SIGNS, LEACH_SHARE, ENGINE_INPUTS, MOVE_LEVERS, moveCropOf, needsSigns, asks, leach, houseMove, judgeMoves, moveReadings, moveWay, NO_MOVE, stepOn, normalizeMoveCrop, profileKeyOfMoveCrop, dayCeilingOf,
     weekPlan, removalRecord, answered, digest,
     MOVE_CROP_LABELS, PLAUSIBLE, checkLabValues, DEPLETION_P, ROOT_DEPTH, USABLE_WATER_IN_PER_FT, TUNE_SPREAD, SOIL_DEFAULTS, FEEL, PROBE_STATES, depletionP, probeFeel, probeState, soilWater, IDEAL_TOP_PCT, IDEAL_ABOVE_REFILL, idealTarget, rootZoneState, soilWaterForward, waterCropKeyOf, bedCropStage, bedMeter, bedSoilWater, valveConsensus, irrigationCall, feedHold, PROBLEMS, SEVERITY, problemSignals,
     CROP_WORK, REPLIES, cropWork, answerWork, LEAK_KINDS, TURGOR, WATER_BANDS, turgorReading, walkRoute, farmerTask, tickTask, weekTasks, walkSummary, seasonSeries, houseCard, sectionSignals,
