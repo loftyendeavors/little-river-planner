@@ -799,11 +799,16 @@
       const far = s < 2, scale = far ? this.home().s : s;
       let any = false;
       for (const n of this.names.values()) {
-        const q = n.g.sheet, line = q[1] - 15 / scale, stops = this.lay.gardens.filter(g => g !== n.g && g.sheet[0] > q[0] && (Math.abs(g.sheet[1] - q[1]) < 9 || (g.sheet[1] < line + 5 / scale && g.sheet[1] + g.sheet[3] > line - 5 / scale))).map(g => g.sheet[0]);
-        const edge = stops.length ? (Math.min(...stops) - q[0]) * scale - 10 : Math.max(q[2] * scale, this.screenRoom(q, scale)), size = t => Draw.width(t, 16, 600);
+        const q = n.g.sheet, line = q[1] - 15 / scale, after = this.lay.gardens.filter(g => g !== n.g && g.sheet[0] > q[0]), named = after.filter(g => Math.abs(g.sheet[1] - q[1]) < 9), size = t => Draw.width(t, 16, 600);
+        const upTo = list => (list.length ? (Math.min(...list.map(g => g.sheet[0])) - q[0]) * scale - 10 : Math.max(q[2] * scale, this.screenRoom(q, scale)));
+        let edge = upTo([...named, ...after.filter(g => g.sheet[1] < line + 5 / scale && g.sheet[1] + g.sheet[3] > line - 5 / scale)]);
         // a name with no room says its first and last word, then its first, and only then is it cut
-        const words = n.g.name.split(' ');
-        let text = [n.g.name, `${words[0]} ${words[words.length - 1]}`, words[0]].find(t => t.length > 3 && size(t) <= edge) || n.g.name;
+        const words = n.g.name.split(' '), whole = () => [n.g.name, `${words[0]} ${words[words.length - 1]}`, words[0]].find(t => t.length > 3 && size(t) <= edge);
+        let text = whole();
+        if (!text) {   // sooner over the foot of the garden above than cut to a letter
+          edge = upTo(named);
+          text = whole() || n.g.name;
+        }
         while (text.length > 2 && size(text) > edge) text = `${text.replace(/…$/, '').slice(0, -1).trim()}…`;
         const count = this.arena ? '' : this.say.name(n.g, this.day, this.front ? 'name' : this.ask).find(t => size(text) + 7 + Draw.width(t, 15, 400) <= edge) || '', key = `${text}|${count}`;
         if (n.key === key) continue;
