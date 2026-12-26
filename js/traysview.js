@@ -276,9 +276,10 @@
   }
   /** The head over every page of the Nursery: its title, its pages, its keys. On a phone This week brings its own, and the other pages are for a computer. */
   function drawHead(lead) {
-    const host = clear($('nuHead')), week = tab === 'week' ? root.LRFNurseryWeek.head() : null, name = TABS.find(x => x[0] === tab)[1];
+    const host = clear($('nuHead'));
     host.hidden = document.body.classList.contains('phone');
     if (host.hidden) return;
+    const week = tab === 'week' ? root.LRFNurseryWeek.head() : null, name = TABS.find(x => x[0] === tab)[1];
     const go = (id, words) => root.LRFParts.key(words, () => setTab(id), { look: 'white' });
     const print = () => { const key = root.LRFParts.key('Print', () => root.LRFCrewSheet.printBench(), { look: 'white' }); key.dataset.hook = 'crew-print-bench'; key.title = 'The week as a list on one page: what stands on the benches, what is sown and what leaves, today marked'; return key; };
     const help = () => UI.help(lead, () => $('trWrap'), () => [...$('trWrap').querySelectorAll('.nu-stats .tr-stat')].map(t => [(t.querySelector('span') || {}).textContent || '', [(t.querySelector('strong') || {}).textContent, (t.querySelector('small') || {}).textContent].filter(Boolean).join(', ')]));
@@ -339,7 +340,10 @@
       if (App.state.view !== 'trays' || tab !== 'week') render();
     };
     App.on('plan', own);
-    App.on('view', own);
+    App.on('view', () => {
+      if (App.state.view !== 'trays') root.LRFNurseryWeek.forget();
+      own();
+    });
     App.on('nursery', own);
     const redrawn = root.LRFSowView.samePlanYear();
     App.on('date', detail => {

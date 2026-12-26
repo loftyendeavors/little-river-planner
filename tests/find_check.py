@@ -906,7 +906,7 @@ def run_actions(page):
       return { view: LRFApp.state.view, visible: !!b && b.getClientRects().length > 0, focus: document.activeElement === b, prints: window.__fdPrintCount }; })()""")
     find(page, "print")
     pr_sow_go = enter_on(page, "action", "action:print-sowing-report", 300)
-    pr_sow = page.evaluate("""(() => { const b = document.querySelector('[data-hook="tray-map-print"]'), any = document.querySelector('#trWrap .nu-print button:not(:disabled)');
+    pr_sow = page.evaluate("""(() => { const b = document.querySelector('[data-hook="tray-map-print"]'), any = document.querySelector('#nuHead .np-pop button:not(:disabled)');
       return { view: LRFApp.state.view, tab: LRFTraysView.tab(), visible: !!b && b.getClientRects().length > 0, focus: document.activeElement === (b && !b.disabled ? b : any), prints: window.__fdPrintCount }; })()""")
     find(page, "print")
     pr_share_go = enter_on(page, "action", "action:list-to-send", 250)

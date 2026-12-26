@@ -2593,9 +2593,12 @@
       arrive = null; ui.week = to.week; ui.day = to.day; ui.open = null; ui.said = null; swapped = false;
     }
     if (view === 'trays' && lastView !== 'trays' && App.state.ready) {
-      // it opens on the whole week: Tasks' week when it comes from there, else the week the planner's date is in
-      if (!placed) place(null, lastView === 'sow' && !dateMoved && ui.week ? ui.week : T.monday(E.d2s(App.state.date)));
-      root.LRFTraysView.dated(ui.day || dayIn(ui.week));
+      // it opens on the whole week: Tasks' own when it comes from there, the one it was sent to, or the week the planner's date is in
+      if (!placed && (lastView !== 'sow' || dateMoved)) place(null, T.monday(E.d2s(App.state.date)));
+      else {
+        if (!placed) place(null, ui.week);
+        root.LRFTraysView.dated(ui.day || dayIn(ui.week));
+      }
       placed = false;
     }
     if (view !== 'sow' && ui.pop) { ui.pop = null; $('tkPop').hidden = true; $('tkScrim').hidden = true; }

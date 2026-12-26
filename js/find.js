@@ -112,7 +112,7 @@
       out.push(thing('action', 'action:print-week-list', 'Print week list', ['crew sheet', 'nursery', 'bench', 'benches', 'sheet'], {
         detail: 'On Nursery · benches, sowings and trays for the week',
         thumb: { glyph: true },
-        go: () => goNurseryPrint('crew-print-bench'),
+        go: () => goNurseryPrint('nuPrintList'),
         rank: 1
       }));
     }
@@ -120,7 +120,7 @@
       out.push(thing('action', 'action:print-sowing-report', 'Print sowing report', ['nursery', 'trays', 'tray', 'sheet'], {
         detail: 'On Nursery · pull list and tray maps on paper',
         thumb: { glyph: true },
-        go: () => goNurseryPrint('tray-map-print'),
+        go: () => goNurseryPrint('nuPrintTrays'),
         rank: 2
       }));
     }
@@ -461,12 +461,12 @@
     const btn = document.getElementById('crewPrintMap');
     if (btn && !btn.hidden) btn.focus({ preventScroll: true });
   }
-  function goNurseryPrint(hook) {
+  function goNurseryPrint(id) {
     if (!root.LRFTraysView) return;
     root.LRFTraysView.open('week');
-    document.getElementById('nuPrint').click();
-    const keys = [...document.querySelectorAll('#nuHead .np-pop button:not(:disabled)')];
-    (keys.find(k => k.dataset.hook === hook) || keys[0]).focus({ preventScroll: true });
+    root.LRFNurseryWeek.showPrint();
+    const key = document.getElementById(id);
+    (key.disabled ? document.getElementById('nuPrintList') : key).focus({ preventScroll: true });
   }
   function goTasksPrint() {
     if (App.state.view !== 'sow') App.setView('sow');

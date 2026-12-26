@@ -159,7 +159,7 @@ with sync_playwright() as pw:
     assert page.evaluate("LRFApp.editMembers('check-saved-run',{}).find(x=>x.p.id==='check-member-2').locked")
     assert not page.evaluate("LRFApp.updatePlanting('check-member-2',{date:'2027-03-23'},'Move picked planting')")
     passed.append("Phone harvest, re-opened record, forecast comparison and protection")
-    page.evaluate("LRFApp.setView('trays'); LRFTraysView.setTab('week')")
+    page.evaluate("LRFApp.setView('trays'); LRFTraysView.setTab('benches')")
     peak = page.evaluate("""() => {
       const fig=LRFBench.figures(), eng=LRFApp.state.engine;
       const week = fig.weeks.reduce((a,w)=>w.pools?.heated.used > (a?.pools?.heated.used || 0) ? w : a,null);

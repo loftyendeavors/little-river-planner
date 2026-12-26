@@ -279,7 +279,7 @@ try:
 
         seen = []
         view('trays')
-        for tab in ['week', 'live', 'supplies', 'setup']:
+        for tab in ['week', 'benches', 'live', 'supplies', 'setup']:
             page.evaluate(f"LRFTraysView.setTab('{tab}')")
             seen += words('nursery ' + tab)
         check('Off, the Nursery has no tower seedlings, rockwool sheets or crates on its benches or among its supplies', not seen, seen[:6])
@@ -291,20 +291,20 @@ try:
             page.wait_for_timeout(80)
         check('Off, On the unheated benches help says nothing of towers or crates', not bench_help_seen, bench_help_seen[:6])
 
-        # a week after a day that holds rockwool: the benches drawn on Week, then the tray map at that day and the week's bench sheet
+        # a week after a day that holds rockwool: the benches drawn on Benches, then the trays of that day and the week's bench sheet
         was = page.evaluate("LRFEngine.d2s(LRFApp.state.date)")
         page.evaluate(f"LRFApp.setDate(LRFEngine.addDays(LRFEngine.s2d('{wool_day}'), 7))")
-        page.evaluate("LRFTraysView.setTab('week')")
+        page.evaluate("LRFTraysView.setTab('benches')")
         seen = words('nursery room, a week on')
         page.evaluate(f"LRFApp.setDate(LRFEngine.s2d('{was}'))")
-        check('Off, the benches drawn on Week hold no tower seedlings or crates in a week they stand there', not seen, seen[:6])
-        page.evaluate(f"LRFTrayMapView.open('{wool_day}')")
+        check('Off, the benches drawn hold no tower seedlings or crates in a week they stand there', not seen, seen[:6])
+        page.evaluate(f"LRFTraysView.open('week'); LRFSowView.show('{wool_day}')")
         seen = words('nursery sow ' + str(wool_day))
         sheet_text = page.evaluate(f"""(() => {{ const el = LRFCrewSheet.benchSheet(LRFEngine.s2d('{wool_day}')); document.body.append(el);
           const text = el.innerText; el.remove(); return text; }})()""")
         seen += ['bench sheet: ' + line.strip()[:140] for line in sheet_text.split('\n') if said.search(line)]
         sheet_off = page.evaluate(SHEET_ROWS)
-        check('Off, the Nursery’s tray map and the week’s bench sheet draw and count no rockwool sheet on a day that holds them',
+        check('Off, the Nursery’s trays and the week’s bench sheet draw and count no rockwool sheet on a day that holds them',
               wool_day is not None and sheet_hidden > 0 and sheet_off == sheet_on - sheet_hidden and not seen,
               {'day': wool_day, 'sheet rows': [sheet_on, sheet_off, sheet_hidden], 'words': seen[:6]})
 

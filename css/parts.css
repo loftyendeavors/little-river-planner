@@ -325,6 +325,7 @@ b.np-seeds { font-size: var(--np-type-16); }
 .np-name { position: absolute; left: 0; right: 0; display: flex; align-items: flex-start; gap: var(--np-space-8); min-height: 48px; padding: var(--np-space-4) 0; border: 0; border-radius: var(--np-corner-8); background: none; color: var(--np-ink); font: 400 var(--np-type-15)/20px var(--np-face); text-align: left; }
 .np-name .np-chip { min-height: 0; }
 .np-name :is(b, small) { display: block; }
+.np-name b { text-wrap: balance; }
 .np-names[data-size="s"] .np-name { min-height: 40px; padding: 0; }
 .np-nursery small[data-sown] { color: var(--np-g4); font-weight: 600; }
 .np-trays { display: flex; flex-wrap: wrap; gap: var(--np-space-12); }
@@ -340,6 +341,7 @@ b.np-seeds { font-size: var(--np-type-16); }
 .np-panel-keys .np-key:last-child { flex: 1; }
 .np-two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--np-space-8); }
 .np-box { width: 100%; min-width: 0; height: var(--np-key); padding: 0 var(--np-space-16); border: 1px solid var(--np-edge); border-radius: var(--np-corner-12); background: #fff; color: var(--np-ink); font: 400 var(--np-type-16)/20px var(--np-face); }
+.np .np-box:focus { outline: 3px solid color-mix(in srgb, var(--np-g4) 53%, transparent); outline-offset: 2px; border-color: var(--np-g4); box-shadow: none; }
 .np-used { display: grid; gap: var(--np-space-4); }
 .np-to-map { display: flex; gap: var(--np-space-8); }
 .np-to-map .np-box { flex: 1; }

@@ -852,6 +852,6 @@
       h('div.tr-scroll', h('table.as.bn-supplies', h('thead', h('tr', h('th', 'Supply'), h('th', 'Needed'), h('th', 'Counted as'), h('th', 'On hand'), h('th', 'To buy'), h('th', { title: `Cubic feet of potting mix one ${crate ? 'tray, pot or crate' : 'tray or pot'} takes` }, 'Mix each, cu ft'), h('th', 'Mix, cu ft'))), body)));
   }
 
-  // openEditor is kept for what was written against the old toggle: the benches are the Set-up tab now, and shutting them is going back to Week.
+  // openEditor is kept for what was written against the old toggle: the benches are changed on a page of their own now, opened from Benches, and shutting it goes back there.
   root.LRFBench = { figures, season, floor, dayWords, setup, line, strip, supplies, KINDS, weekName, openEditor(on = true) { if (root.LRFTraysView) root.LRFTraysView.open(on ? 'setup' : 'benches'); } };
 })(window);
