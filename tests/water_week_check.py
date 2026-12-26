@@ -108,6 +108,10 @@ try:
         kept = lambda: page.evaluate(KEPT, MONDAY[0])
         card = zone(page, 'south')
         check('a zone says how its soil stands, in its own figures, day by day to Sunday', 'Too dry' in words(page, card) and '43%' in words(page, card) and words(page, f'{card} .np-w-totals').count('28') == 1, words(page, card))
+        if PHONE:
+            page.keyboard.press('Escape')
+            zone(page, 'north')
+            check('a zone’s sheet closed with the phone’s Back opens again at the next press', page.locator('.np-w-sheet').count() == 1 and page.locator('.np-w-sheet').is_visible() and 'Front Field North' in words(page, card), words(page, card))
         close(page)
         check('before the week is approved there is no figure in the plan', kept()['zones'] is None)
         hook(page, 'ww-approve-week').click()

@@ -1022,6 +1022,24 @@ try:
               and marker.evaluate("b => getComputedStyle(b,'::before').animationDuration") == '2s'
               and shown('[data-hook="wf-leak-corner"]')
               and shown('[data-hook="wf-check-leak"]'))
+        # a second leak, made of the first: the drop pointed at decides whose card stands beside the list
+        page.evaluate("""() => {
+            const { leakReport } = LRFCore;
+            window.oneLeak = leakReport;
+            LRFCore.leakReport = (...args) => {
+                const report = leakReport(...args), [leak] = report.items;
+                return leak ? { ...report, items: [leak, { ...leak, bedId: 'house-a-2', name: 'Second line', zoneIds: ['east-2'] }] } : report;
+            };
+            LRFApp.setView('map');
+            LRFApp.setView('water');
+        }""")
+        page.locator('[data-hook=ww-see-leak]').first.click()
+        leak_card = page.locator('[data-hook="wf-leak-card"]')
+        first_leak = leak_card.inner_text().lower()
+        page.locator('[data-hook="wf-leak-marker"][data-bed="house-a-2"]').hover()
+        check('With two leaks, the drop pointed at on the map brings its own card', 'second line' not in first_leak and 'second line' in leak_card.inner_text().lower()
+              and leak_card.count() == 1 and shown('[data-hook="wf-leak-corner"]'), [first_leak, leak_card.inner_text()])
+        page.evaluate("() => { LRFCore.leakReport = window.oneLeak; LRFApp.setView('map'); LRFApp.setView('water'); }")
         page.emulate_media(reduced_motion='reduce')
         page.set_viewport_size({'width': 390, 'height': 844})
         water(page, 'This week')

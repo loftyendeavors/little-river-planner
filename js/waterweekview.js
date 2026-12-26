@@ -246,7 +246,13 @@
       v.ctx.redraw();
     }, { hook: 'ww-close', icon: 'close', label: 'Close' }) : null;
     if (leak) {
-      return h('section.np-card.np-w-zone', { 'aria-label': 'Leak' }, h('header', h('h3', 'Leak'), close), v.ctx.leakCard(leak, v.ctx.alerts.tasks), v.ctx.leakMap(v.ctx.alerts.items, item => {
+      let shown = leak, card = v.ctx.leakCard(leak, v.ctx.alerts.tasks);
+      // a drop on the map brings its leak's card; the map stays as it is, with the drop's own words open
+      return h('section.np-card.np-w-zone', { 'aria-label': 'Leak' }, h('header', h('h3', 'Leak'), close), card, v.ctx.leakMap(v.ctx.alerts.items, item => {
+        if (item === shown) return;
+        const next = v.ctx.leakCard(item, v.ctx.alerts.tasks);
+        card.replaceWith(next);
+        [shown, card] = [item, next];
         at.pressed = v.asks.find(ask => ask.leak === item)?.key || at.pressed;
       }));
     }
@@ -414,9 +420,11 @@
 
   let sheet = null;
   function shutSheet() {
-    sheet?.close();
-    sheet?.remove();
+    const was = sheet;
+    at.sheet = false;
     sheet = null;
+    was?.close();
+    was?.remove();
   }
   /** The zone or the leak pressed on a phone, up from the foot over the page. It stays while a press in it changes it, and goes with a leak that is answered. */
   function drawSheet(v) {
@@ -428,10 +436,11 @@
       held();
       return undefined;
     }
-    sheet = h('dialog.np.np-w-sheet', { 'aria-label': 'Zone', onclose: () => {
-      at.sheet = false;
+    // Escape and the phone's Back close it by themselves
+    const own = sheet = h('dialog.np.np-w-sheet', { 'aria-label': 'Zone', onclose: () => {
+      if (sheet === own) shutSheet();
     }, onclick: e => {
-      if (e.target === sheet) shutSheet();
+      if (e.target === own) shutSheet();
     } }, body);
     document.body.append(sheet);
     sheet.showModal();
