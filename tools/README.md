@@ -8,3 +8,4 @@ Scratch tools of the shared parts' build. Copy them to `/home/claude/tools`; the
 - `lane.sh <log> <checks…>`: browser checks one after another. `ci.sh <sha>`, `why.sh <job>`: what GitHub says, and why.
 - `phone.py <app> <out.png> [WxH] [states]`: the phone's frame in thirteen states, and what is under 48 by 48. `states.py`: first run, practice, Scout's round, a sheet.
 - `beside_phone.py <app> <out.png>`: the phone's bar, head and More beside their drawing, the laptop's bar under them. It reads the drawings unpacked in `/home/claude/scratch`.
+- `laptop-rest.js`: the two laptop measurements of #1393, started in his planner's tab. `phone-rest.html`: the phone's test, also a page of his at https://claude.ai/artifact/DiCo66My9TQP9YEo6PKmSG

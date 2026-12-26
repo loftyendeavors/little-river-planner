@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>First touch after a rest</title>
+<meta name="claude:search" content="A short test for a phone's screen. You rest eight seconds, draw a finger across a green field, and do that twelve times. The page measures whether the first touch after each rest was answered late, half of the times with an unseen moving dot and half without.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{color-scheme:light;--bg:#e4ebe7;--ink:#13241c;--mut:#52645a;--go:#1f6b41;--soft:#dbead9;--hot:#b8390a}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Instrument Sans",system-ui,-apple-system,sans-serif;display:flex;flex-direction:column;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+header{padding:16px 16px 12px}
+h1{margin:0 0 6px;font-size:26px;line-height:1.1;letter-spacing:-.02em}
+p{margin:0}
+</style>
+</head>
+<body>
+<header>
+<h1>First touch after a rest</h1>
+<p id="say">Take your finger off and count to eight. Then draw it across the green for a second. Twelve times, about two minutes.</p>
+</header>
+<style>
+#field{flex:1;margin:0 12px;border-radius:18px;background:var(--go);color:#fff;position:relative;overflow:hidden;touch-action:none;display:grid;place-items:center;text-align:center;padding:16px}
+#field b{display:block;font-size:64px;line-height:1;letter-spacing:-.04em}
+#field span{font-size:18px}
+#ball{position:absolute;left:0;top:0;width:72px;height:72px;margin:-36px;border-radius:99px;background:#fff;opacity:0;pointer-events:none}
+#dot{position:fixed;right:1px;bottom:2px;width:2px;height:2px;background:var(--bg);pointer-events:none;z-index:9}
+</style>
+<main id="field"><div><b id="n">1</b><span id="what">of 12</span></div><i id="ball"></i></main>
+<style>
+footer{padding:12px 12px 20px}
+#rows{display:grid;gap:8px}
+#rows div{background:#fff;border-radius:12px;padding:10px 14px;display:flex;justify-content:space-between;gap:12px}
+#rows b{white-space:nowrap}
+.bad{color:var(--hot)}
+button{width:100%;height:56px;margin-top:8px;border:0;border-radius:12px;background:var(--soft);color:var(--go);font:600 16px/1 system-ui,-apple-system,sans-serif}
+[hidden]{display:none!important}
+</style>
+<footer>
+<div id="rows">
+<div><span>As it is now</span><b id="r0">0 of 6 done</b></div>
+<div><span>With the dot</span><b id="r1">0 of 6 done</b></div>
+</div>
+<button id="copy" type="button" hidden>Copy the result</button>
+</footer>
+<i id="dot"></i>
+<script>
+{
+  const $ = id => document.getElementById(id), field = $('field'), ball = $('ball');
+  const REST = 7000, LOOK = 1000, LATE = 50;                      // ms: a rest long enough; how long each touch is watched; a picture later than this is seen
+  const order = [0, 1, 1, 0, 0, 1, 1, 0, 1, 0, 0, 1];             // 0 as it is, 1 with the dot
+  const got = [[], []];
+  const moves = $('dot').animate([{ transform: 'none' }, { transform: 'translateY(-2px)' }], { duration: 300, iterations: Infinity, direction: 'alternate' });
+  let turn = 0, last = performance.now(), watch = null;
+  const set = () => (order[turn] ? moves.play() : moves.pause());
+  set();
+
+  const worst = list => Math.round(Math.max(0, ...list.map(x => x.worst)));
+  function rows() {
+    for (const k of [0, 1]) {
+      const list = got[k], late = list.filter(x => x.worst > LATE).length;
+      $('r' + k).textContent = list.length < 6 ? `${list.length} of 6 done` : `${late} of 6 late, longest ${worst(list)} ms`;
+      $('r' + k).className = list.length === 6 && late ? 'bad' : '';
+    }
+  }
+  function done() {
+    got[order[turn]].push(watch);
+    watch = null;
+    turn += 1;
+    last = performance.now();
+    if (turn < order.length) {
+      $('n').textContent = turn + 1;
+      set();
+    } else {
+      moves.pause();
+      $('n').textContent = 'Done';
+      $('what').textContent = 'thank you';
+      $('say').textContent = 'Send a picture of this screen to the chat, or copy the result.';
+      $('copy').hidden = false;
+    }
+    rows();
+  }
+  function frame(now) {
+    if (!watch) return;
+    const at = performance.now();
+    watch.worst = Math.max(watch.worst, at - watch.prev);
+    watch.prev = at;
+    watch.n += 1;
+    if (at - watch.start < LOOK) requestAnimationFrame(frame);
+    else { ball.style.opacity = 0; done(); }
+  }
+  const move = e => { ball.style.transform = `translate(${e.clientX - field.getBoundingClientRect().left}px,${e.clientY - field.getBoundingClientRect().top}px)`; };
+  field.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    if (turn >= order.length || watch) return;
+    const now = performance.now(), rested = now - last;
+    last = now;
+    move(e);
+    if (rested < REST) { $('say').textContent = 'That was a little soon. Finger off, count to eight, then draw it across.'; return; }
+    $('say').textContent = 'Finger off after a second. Count to eight, then again.';
+    ball.style.opacity = 1;
+    // from the moment the finger landed, as the phone itself dates it
+    const landed = e.timeStamp > 0 && now - e.timeStamp >= 0 && now - e.timeStamp < 2000 ? e.timeStamp : now;
+    watch = { start: now, prev: landed, worst: 0, n: 0 };
+    requestAnimationFrame(frame);
+  });
+  addEventListener('pointermove', e => { last = performance.now(); if (watch) move(e); }, { passive: true });
+  for (const k of ['touchmove', 'touchstart']) field.addEventListener(k, e => e.preventDefault(), { passive: false });
+  document.addEventListener('visibilitychange', () => { last = performance.now(); });
+  $('copy').addEventListener('click', () => {
+    const f = l => l.map(x => Math.round(x.worst)).join(', ');
+    const text = `First touch after a rest. As it is: ${f(got[0])} ms. With the dot: ${f(got[1])} ms. Pictures a second: ${Math.round([...got[0], ...got[1]].reduce((n, x) => n + x.n, 0) / 12 / (LOOK / 1000))}. ${navigator.userAgent}`;
+    navigator.clipboard.writeText(text).then(() => { $('copy').textContent = 'Copied: paste it in the chat'; }, () => { $('copy').textContent = 'Send a picture of this screen instead'; });
+  });
+}
+</script>
+</body>
+</html>
