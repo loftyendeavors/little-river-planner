@@ -1096,8 +1096,9 @@
      * open are a sowing of their own, in whole rows on fresh trays (#1358). `passed(plan, members, day)` says whether the day is over.
      */
     function apartOnceSown([key, members, whole], passed) {
-      const done = members.filter(x => doneOf(x.p, 'sow')), open = members.filter(x => !doneOf(x.p, 'sow'));
-      if (!done.length || !open.length || whole.error || !whole.plan || !whole.plan.tray || !passed(whole.plan, members, doneOf(done[0].p, 'sow'))) return [[key, members, whole]];
+      const sown = p => DONE_KINDS.some(k => k !== 'amend' && doneOf(p, k));   // planted out with its sowing never ticked: it was sown all the same
+      const done = members.filter(x => sown(x.p)), open = members.filter(x => !sown(x.p)), day = done.map(x => doneOf(x.p, 'sow')).find(Boolean);
+      if (!day || !open.length || whole.error || !whole.plan || !whole.plan.tray || !passed(whole.plan, members, day)) return [[key, members, whole]];
       const sow = list => Sow.sowingBatch({ members: list.map(x => x.opts) }), parts = [sow(open), sow(done)];
       if (parts.some(x => x.error)) return [[key, members, whole]];
       return [[key, open, parts[0]], [JSON.stringify([...JSON.parse(key), [APART, DAY_PAST]]), done, parts[1]]];

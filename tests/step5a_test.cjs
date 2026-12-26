@@ -1365,6 +1365,8 @@ if (eng.planting('p0372') && eng.planting('p0373') && eng.planting('p0374')) {
   check('#1358: sown two days late it takes the 40 seeds its 5 rows hold', late.used === 40 && after.calc(after.planting('wt2')).seeds === 40 && need.planned === 72 && need.toSow === 0, [late.used, need.planned, need.toSow]);
   const told = sow(half, 'wt2', due, next), both = on(told.plan, next);
   check('#1358: ticked the next morning for the day it was sown, it takes its share of the line, and the line is whole again', told.used === 37 && both.calc(both.planting('wt1')).sowing.memberIds.length === 2, [told.used, both.calc(both.planting('wt1')).sowing.memberIds]);
+  const out = on({ ...half, plantings: half.plantings.map(p => (p.id === 'wt2' ? { ...p, done: { field: '2027-02-15' } } : p)) }, '2027-02-15');
+  check('#1358: a bed planted out whose sowing was never ticked was sown with its line, and takes no fresh tray', out.calc(out.planting('wt1')).sowing.memberIds.length === 2 && rowsOf(out, 'wt2')[2] !== 1, [out.calc(out.planting('wt1')).sowing.memberIds, rowsOf(out, 'wt2')]);
 }
 // ── 13h. #1048: a set of several trays sown late: what is sown stays where its row said, and what is open is laid out around it ──
 {
