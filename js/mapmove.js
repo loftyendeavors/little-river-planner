@@ -20,7 +20,7 @@
 
   function create(desk) {
     const say = () => desk.say(), eng = () => App.state.engine, said = d => say().said(d), ask = () => Answer.of(eng(), desk.lay(), say());
-    const picks = r => (!r || !E.validDate(r.first) ? '' : +r.first === +r.last ? `pick ${said(r.first)}` : `pick ${said(r.first)} to ${said(r.last)}`);
+    const picks = r => (!r || !E.validDate(r.first) || eng().isCoverCrop(r.c) ? '' : +r.first === +r.last ? `pick ${said(r.first)}` : `pick ${said(r.first)} to ${said(r.last)}`);
     /** m: { p, id: its bed, name, date, can: every bed's answer, far, to, hot, hand, lifts } */
     let m = null, leaves = false, front = null, foot = null;
     const nameOf = p => {
@@ -340,7 +340,7 @@
         const p = eng().planting(m.p.id);
         if (leaves || !p || !desk.lay().bed(p.bedId)) return false;
         for (const L of m.lifts) L.el.remove();
-        Object.assign(m, { p, id: p.bedId, can: look(p), to: null, lifts: [] });
+        Object.assign(m, { p, id: p.bedId, name: nameOf(p), date: E.s2d(p.date), can: look(p), to: null, lifts: [] });
         made();
         later(0, up);
         return true;

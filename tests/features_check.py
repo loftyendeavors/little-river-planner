@@ -68,7 +68,7 @@ try:
 
         def map_spaces():
             view('map')
-            page.wait_for_timeout(250)
+            page.evaluate("LRFMapPage.whenReady()")
             return page.evaluate("LRFMapPage.lay().gardens.reduce((n, g) => n + g.beds.length + (g.holds || []).length, 0)")
 
         def sheet(key, word):

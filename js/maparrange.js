@@ -176,7 +176,7 @@
     /** It turns where it stands. With no room there, it takes the nearest place that has; on a full farm that is past its edge, and the ground grows with it. */
     function turn() {
       const g = a.id && one(a.id);
-      if (!g || g.kind !== 'beds' || a.waits) return;
+      if (!g || g.kind !== 'beds' || a.waits || a.hand) return;
       const [x, y, w, tall] = g.sheet, wish = [g.id, x + w / 2 - tall / 2, y + tall / 2 - w / 2, tall, w], to = freeAt(...wish) || freeAt(...wish, wider(a.edge, [tall, w, tall, w]));
       a.chosen = true;
       put(g, to, !g.turned, `${g.name} turned on the Map`);
@@ -184,7 +184,8 @@
     function undo() {
       const last = steps().pop();
       if (!last || a.waits) return;
-      a.waits = App.undo({ quiet: true, forStep: last });
+      const was = App.state.plan;
+      a.waits = App.undo({ quiet: true, forStep: last }) && App.state.plan !== was;   // nothing left of the step to take back: no plan to wait for
       forget();
     }
     /** The farm as it stood when the grower pressed Arrange, as one step. */

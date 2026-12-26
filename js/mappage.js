@@ -18,7 +18,7 @@
   const FOOT = 68, REACH = 1.2;
   const page = UI.$('mapPage');
   const own = {};   // the page's parts, once it is made
-  let view = null, acts = null, pointer = null, studio = null, lay = null, say = null, ask = 'name', engine = null, reading = 0, hovered = null, standsOn = null, menuOpen = false, opened = false, touched = false, left = null, fresh = false, photosFrom = null;
+  let view = null, acts = null, pointer = null, studio = null, lay = null, say = null, ask = 'name', engine = null, reading = 0, hovered = null, standsOn = null, menuOpen = false, opened = false, touched = false, left = null, away = false, bare = null, fresh = false, photosFrom = null;
 
   /** While the ground is edited it is js/mapedit.js's, on js/map.js. */
   const showing = () => App.state.view === 'map' && !document.body.dataset.layout;
@@ -115,6 +115,7 @@
     }
     if (say && view.day !== opensOn()) touched = true;   // from now on another plan (a sync, an edit) leaves the day alone
     if (say && E.dayDiff(App.state.date, say.dateOf[view.day]) !== 0) App.setDate(say.dateOf[view.day]);
+    left = +App.state.date;
   }
   /** The grower picks something, or looks for it, on the day that is drawn: that day is the planner's from now on. */
   function standsHere() {
@@ -469,13 +470,17 @@
     say = reader;
     lay = next;
     unsay();
-    if (!lay.gardens.length) return;
+    bare = lay.gardens.length ? null : engine;
+    if (bare) return;
+    const stood = view.day, stayed = opened && !fresh && !away;
     view.day = -1;
     own.sample.hidden = !App.isSample();
     drawCurve();
     standsOn = engine;
-    // a door that brought the grower here (Find, Tasks, Forecast) has set the day
-    const day = touched || App.state.sel ? clamp(E.dayDiff(App.state.date, say.dateOf[0]), 0, say.days - 1) : opensOn();
+    // a door that brought the grower here (Find, Tasks, Forecast) or the Timeline has set the day; a change made on the page itself leaves the day that is drawn
+    const set = left != null && +App.state.date !== left, chosen = touched || !!App.state.sel;
+    const day = clamp(set || (chosen && !stayed) ? E.dayDiff(App.state.date, say.dateOf[0]) : chosen ? stood : opensOn(), 0, say.days - 1);
+    away = false;
     view.day = day;
     view.exact = day;
     view.farm(lay, say, ask);
@@ -516,7 +521,7 @@
 
   // ── keys: a day back and on, / Find, W this week, O open ground, 1 to 5 the question, Esc one step back; from bed to bed where the keyboard is on them ──
   function key(e) {
-    if (!showing() || !say || !lay.gardens.length || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open], .card-cal, .card-menu') || e.target.closest?.('#pocket') || (e.key === 'Escape' && document.querySelector('#pocket:not([hidden])'))) return;   // Scout has its own keys, and Esc closes Scout first
+    if (!showing() || !say || !lay.gardens.length || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open], .card-cal, .card-menu, #shareAsk') || e.target.closest?.('#pocket') || (e.key === 'Escape' && document.querySelector('#pocket:not([hidden])'))) return;   // Scout has its own keys, and Esc closes Scout first
     const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName || '') || e.target.isContentEditable;
     if (typing && !(e.key === 'Escape' && ['find', 'crops'].includes(acts.mode()))) return;
     const at = /^Arrow|^Enter$|^ $/.test(e.key) && !menuOpen ? walks(document.activeElement) : '', tool = acts.tool(), act = !tool && { '/': acts.find, w: acts.week, o: acts.open, p: () => acts.crops(), a: acts.arrange }[e.key.toLowerCase()];
@@ -576,6 +581,7 @@
     const shown = () => {
       page.hidden = !showing();
       if (!showing()) {
+        away = true;
         if (view) view.stop();
         drop(own.hands);   // the day belongs to the page the grower goes to from here on
         unsay();
@@ -590,6 +596,7 @@
       // the Timeline may have gone to another day, and a door may have picked something, while this page was away
       const day = clamp(E.dayDiff(App.state.date, say.dateOf[0]), 0, say.days - 1);
       if (day !== view.day && (touched || App.state.sel || +App.state.date !== left)) view.setDay(day);
+      away = false;
       // the door goes on after this: what it picks counts, and no longer what was picked before it
       root.queueMicrotask(() => {
         if (!showing() || standsOn !== App.state.engine) return;
@@ -648,13 +655,17 @@
   function redraw() {
     if (showing() && acts && say) acts.redraw();
   }
-  /** The plan has been read and every garden stands. */
+  /** The plan has been read and every garden stands. False: the farm has no bed to draw, or the page was left before it stood. */
   async function whenReady() {
-    while (!(page.hasAttribute('data-ready') && standsOn === App.state.engine)) await new Promise(done => root.setTimeout(done, 60));
+    while (!(page.hasAttribute('data-ready') && standsOn === App.state.engine)) {
+      if (!showing() || bare === App.state.engine) return false;
+      await new Promise(done => root.setTimeout(done, 60));
+    }
     await studio.keep();
+    return true;
   }
   /** Loose ends, for the plantings that wait: the crops, with those first. */
-  const crops = () => whenReady().then(() => acts.crops());
+  const crops = () => whenReady().then(ok => ok && acts.crops());
   const garden = id => started(() => acts.goGarden(id));
   /** The bar's Find, while this page is on screen: its own drawer, with what the planner finds elsewhere under it. */
   function find() {

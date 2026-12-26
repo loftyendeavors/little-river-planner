@@ -71,7 +71,7 @@
       return list;
     }
     function reckoned(p, r) {
-      const windows = eng.pickWindows(p, r);
+      const windows = eng.isCoverCrop(r.c) ? [] : eng.pickWindows(p, r);   // a cover crop is never picked
       return { p, r, place: eng.footprint(p, r), from: eng.occupancyFrom(p, r), through: eng.shownThrough(p, r), windows,
         first: windows.length ? windows[0][0] : null, last: windows.length ? windows[windows.length - 1][1] : null };
     }
@@ -83,7 +83,7 @@
     }
     function asOf(x, d) {
       const ripe = x.first || x.r.first, whole = E.validDate(ripe) ? E.dayDiff(ripe, x.from) : 0;
-      return { ...plain(x), grown: whole > 0 ? Math.min(1, Math.max(0, E.dayDiff(d, x.from) / whole)) : 1, picking: picked(x, d),
+      return { ...plain(x), none: !x.windows.length, grown: whole > 0 ? Math.min(1, Math.max(0, E.dayDiff(d, x.from) / whole)) : 1, picking: picked(x, d),
         next: x.first && d < x.first ? { what: 'first', on: x.first } : x.last && d <= x.last ? { what: 'last', on: x.last } : null };
     }
 

@@ -254,6 +254,6 @@ body > .np-map { grid-row: 4; }
 @media (prefers-reduced-motion: reduce) { .np-map * { transition: none !important; } }
 @page np-map { size: letter landscape; margin: 0.4in; }
 @media print {
-  body[data-view="map"]:not(.printing) > *:not(.np-paper) { display: none !important; }
+  body[data-view="map"]:not(.printing):has(> .np-paper) > *:not(.np-paper) { display: none !important; }
   body:not(.printing) > .np-paper { display: block; page: np-map; width: 100%; height: auto; }
 }

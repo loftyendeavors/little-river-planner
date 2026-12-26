@@ -66,8 +66,8 @@
   root.addEventListener('afterprint', away);
   /** From Find: once the page stands and its pictures are there. */
   async function print() {
-    await Page.whenReady();
-    root.print();
+    if (!Page.showing() || await Page.whenReady()) root.print();
+    else if (Page.showing()) root.LRFUI.toast('Nothing to print: no bed is drawn yet.');
   }
   root.LRFMapPrint = { print };
 })(window);

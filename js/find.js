@@ -383,6 +383,11 @@
   // ── where each thing goes ──
   const toMap = () => { if (!App.onMap()) App.setView('map'); };
   function goGarden(id) {
+    if (root.LRFMapEdit && root.LRFMapEdit.on()) {   // the ground is on screen: the garden is framed there
+      const beds = App.state.plan.beds.filter(b => b.gardenId === id && b.active !== false).map(b => b.id);
+      if (beds.length) root.LRFMap.fitSpaces(beds, true);
+      return;
+    }
     toMap();
     App.select(null);
     // after the Map has framed the farm on coming into view

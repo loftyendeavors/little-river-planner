@@ -31,7 +31,7 @@
 
     // ── one bed ──
     /** Picked in a later year on purpose: what stands for years, and what is planted in fall for the next season. */
-    const overWinter = c => eng.isPerennial(c) || eng.isCoverCrop(c) || c.material === 'bulb';
+    const overWinter = c => eng.isPerennial(c) || eng.isCoverCrop(c) || ['bulb', 'clove'].includes(c.plantingMaterial || c.material);
     function late(b, r) {
       if (overWinter(r.c)) return field(b) && say.dayOf(r.field) > say.season.closes;
       const pick = E.validDate(r.first) ? say.dayOf(r.first) : Infinity;
@@ -39,7 +39,7 @@
     }
     function bed(payload, id, day) {
       const b = lay.bed(id), res = App.preview(payload, { bedId: id, date: E.validDate(day) ? day : say.dateOf[day], survey: true }), { r } = res, out = { id, res, how: 'no' };
-      if (r) Object.assign(out, { first: r.first, last: r.last });
+      if (r && !eng.isCoverCrop(r.c)) Object.assign(out, { first: r.first, last: r.last });   // a cover crop is never picked
       if (res.state === 'split') out.how = 'taken';
       else if (res.state === 'swap') out.how = 'trade';
       else if (r && !res.shiftedFrom && (res.state === 'ok' || res.state === 'partial')) out.how = !payload.plantingId && !payload.waitingId && (late(b, r) || Ahead.seasonTrouble(eng, res.p, r)) ? 'late' : res.state === 'ok' ? 'whole' : 'part';
@@ -125,7 +125,7 @@
       const key = [payload.cropId, payload.varietyId || '', day, only || ''].join();
       if (!seen.has(key)) {
         const list = wholeFor(payload, day, only), first = list.length ? list.reduce((a, z) => (z.first < a.first ? z : a)) : null, r = first && first.res.r;
-        seen.set(key, { whole: list.length, first: r ? r.first : null, sown: r ? r.sow || r.field : null, field: r ? r.field : null });
+        seen.set(key, { whole: list.length, first: first ? first.first || null : null, sown: r ? r.sow || r.field : null, field: r ? r.field : null });
       }
       return seen.get(key);
     }

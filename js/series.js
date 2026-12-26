@@ -103,6 +103,7 @@
   }
   /** The Map's crops to plant: those that wait for a bed stand first. */
   function showWaiting() {
+    if (root.LRFMapEdit.on()) root.LRFMapEdit.close();   // the list is the Map's, not the ground's
     App.setView('map');
     root.LRFMapPage.crops();
   }

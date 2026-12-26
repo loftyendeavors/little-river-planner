@@ -252,7 +252,8 @@
     try { root.print(); } catch (_) { UI.toast('Printing is not available in this view.'); }
     setTimeout(done, 1500);
   }
-  const printMap = () => print(mapSheet(root.LRFMapPage.day()), true);
+  /** The crew's sheet for the day on the Map. A plan changed elsewhere is read first: until then the Map still has the day it had. */
+  const printMap = async () => print(mapSheet(await root.LRFMapPage.whenReady() ? root.LRFMapPage.day() : App.state.date), true);
   const printBench = () => print(benchSheet(App.state.date), false);
 
   root.LRFCrewSheet = { fieldWork, mapSheet, benchSheet, fromBench, printMap, printBench, FIRST_PAGE };

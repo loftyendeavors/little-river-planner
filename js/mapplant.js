@@ -129,7 +129,7 @@
     function lay(id, quiet) {
       const a = hand.of.get(id) || hand.offers.all.get(id), res = App.preview(hand.payload, { bedId: id, date: say().dateOf[hand.day] });
       if (!res.p) return;
-      if (hand.chosen && hand.chosen.id !== id) hand.amount = { by: 'whole' };
+      if ((hand.chosen && hand.chosen.id !== id) || (a && a.how === 'part')) hand.amount = { by: 'whole' };   // of a part bed, all that is free
       hand.chosen = { id, a, base: res.p };
       reckon();
       if (quiet) return;
@@ -161,20 +161,20 @@
     }
 
     // ── the line at the foot ──
-    const picks = r => (!E.validDate(r.first) ? '' : +r.first === +r.last ? `Pick ${said(r.first)}` : `Pick ${said(r.first)} to ${said(r.last)}`);
+    const picks = r => (!E.validDate(r.first) || eng().isCoverCrop(r.c) ? '' : +r.first === +r.last ? `Pick ${said(r.first)}` : `Pick ${said(r.first)} to ${said(r.last)}`);
     /** [what, and its picking dates]: of the bed chosen, else of all that are offered. */
     function line() {
       const c = hand.chosen, { whole, beds: offers } = hand.offers;
       if (c) return [say().where(c.id), c.a && c.a.how === 'late' ? `${picks(c.r)}, after the ground closes` : picks(c.r)];
       if (!offers.length) return ['No bed takes it on this day', 'Try another day, or press a bed to share it'];
-      const all = whole.length ? whole : offers, one = all.every(a => +a.first === +all[0].first && +a.last === +all[0].last), first = all.reduce((a, z) => (z.first < a.first ? z : a));
+      const all = whole.length ? whole : offers, one = !all[0].first || all.every(a => +a.first === +all[0].first && +a.last === +all[0].last), first = all.reduce((a, z) => (z.first < a.first ? z : a));
       return [whole.length ? `${beds(whole.length)} ${whole.length === 1 ? 'has' : 'have'} room` : `${beds(offers.length)} ${offers.length === 1 ? 'has' : 'have'} room in part`,
         `${all.length > 1 && whole.length ? `${say().where(all[0].id)} is best. ` : ''}${one ? picks(all[0].res.r) : `Pick from ${said(first.first)}`}`];
     }
     /** The day of the field: the day it goes into the bed, or for plants the grower starts, the day they are sown. */
     const sowDay = () => {
-      const r = hand.chosen ? hand.chosen.r : (hand.offers.beds[0] || { res: {} }).res.r;
-      return r && r.sow ? say().dayOf(r.sow) : hand.day;
+      const r = hand.chosen ? hand.chosen.r : (hand.offers.beds[0] || [...hand.offers.all.values()].find(a => a.res.r && a.res.r.sow) || { res: {} }).res.r;
+      return r && r.sow ? say().dayOf(r.sow) - say().dayOf(r.field) + hand.day : hand.day;
     };
     function dateField(cls) {
       const box = h('input', { type: 'text', spellcheck: false, autocomplete: 'off', 'aria-label': 'The day it goes in', dataset: { hook: 'plant-day' }, readonly: !!hand.payload.waitingId, onfocus: () => box.select(), onkeydown: e => {
@@ -192,7 +192,7 @@
       return { el: h(`label.np-map-field.np-day-field${cls || ''}`, cls && hand.sown != null ? null : what, box), fresh() {
         what.textContent = hand.sown || hand.sown == null ? 'Sown' : 'Set out';
         if (hand.payload.waitingId) what.textContent = 'Its day';
-        if (document.activeElement !== box) box.value = said(say().dateOf[hand.sown ? Math.max(0, sowDay()) : hand.day]);
+        if (document.activeElement !== box) box.value = said(E.addDays(say().dateOf[0], hand.sown ? sowDay() : hand.day));   // sown before New Year for a bed in January: its own day, of the year before
       } };
     }
     const step = by => desk.goDay(desk.day() + by), square = (icon, label, act) => Parts.key('', act, { icon, look: 'white', label });
@@ -308,9 +308,17 @@
     }
     function press(id) {
       if (!hand || leaves) return;
-      const a = hand.of.get(id) || hand.offers.all.get(id);
+      const said = () => hand.of.get(id) || hand.offers.all.get(id);
+      let a = said();
       if (hand.chosen && hand.chosen.id === id) return;
-      if (a && a.res.shiftedFrom && ['ok', 'partial'].includes(a.res.state)) desk.goDay(say().dayOf(a.res.r.field));   // its ground opens later in the year: the Map goes to that day
+      if (a && a.res.shiftedFrom && ['ok', 'partial'].includes(a.res.state)) {   // its ground opens later in the year: the Map goes to that day, and the beds answer for it
+        const day = say().dayOf(a.res.r.field);
+        desk.goDay(day);
+        if (hand.day !== day) answer(day);
+        a = said();
+        desk.again();
+        fresh();
+      }
       if (a && (hand.of.has(id) || a.how === 'late')) lay(id);
       else if (a) shareIt(id);
       else UI.toast(`${hand.name.crop} can't stand in ${say().where(id)}.`);
