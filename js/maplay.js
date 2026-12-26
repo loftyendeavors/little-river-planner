@@ -8,7 +8,7 @@
  *   LRFMapLay.read(engine, shows, several)      { gardens, box, bed(id) }, for what Features shows. several: the ids of the gardens whose beds
  *                                               hold several crops end to end, which stand wider apart (js/mapsay.js says which)
  *     garden  { id, ids, record, name, kind: 'beds' | 'towers' | 'crates', house, turned, thick, sheet: [x, y, w, h], beds }
- *             record: the garden whose onMap says where it stands (App.setOnMap)
+ *             record: the garden whose onMap says where it stands (App.setOnMap). fixed: it has none, for its gardens also hold beds
  *     bed     { id, bed, q: [x, y, w, h], level, number, called, line, flip }
  *             level: it lies west to east. called: a name in place of a number. flip: its first foot is not at the head the drawing starts from
  *
@@ -94,7 +94,7 @@
     }
     // crates and towers in a garden that also holds beds have no place of their own there: they stand under the farm
     const own = kind => places.find(c => c.kind === kind), under = () => [Math.min(0, ...cards.map(c => c.at[0])), Math.max(0, ...cards.map(c => c.at[1] + c.size[1])) + OVER];
-    const alone = (kind, name, list) => ({ id: kind, ids: list.map(t => t.garden.id), record: (own(kind) || { id: list[0].garden.id }).id, name: (own(kind) || { name }).name, kind, house: false, turned: false });
+    const alone = (kind, name, list) => ({ id: kind, ids: list.map(t => t.garden.id), record: (own(kind) || { id: list[0].garden.id }).id, name: (own(kind) || { name }).name, kind, house: false, turned: false, fixed: !own(kind) });
     if (towers.length) {
       const place = own('towers'), set = towersOf(towers.map(t => t.list), place ? place.apart : 5.52);
       cards.push({ ...alone('towers', 'Towers', towers), size: set.size, at: place ? [place.x, place.y] : under(),

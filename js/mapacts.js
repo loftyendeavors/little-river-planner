@@ -220,7 +220,7 @@
         }
       }
     };
-    const plant = root.LRFMapPlant.create(desk), mover = root.LRFMapMove.create(desk);
+    const plant = root.LRFMapPlant.create(desk), mover = root.LRFMapMove.create(desk), arranger = root.LRFMapArrange.create(desk);
     /** The hand pulls on the farm: what stands in a bed comes with it. */
     function take(from, now) {
       if (tool) return tool.take ? tool.take(from, now) : null;
@@ -447,6 +447,7 @@
 
     return {
       press, take, find, esc, follow, details: () => (face && face.kind === 'details' ? host : null),
+      arrange: () => (mode === 'arrange' ? back() : arranger.start()),
       week: () => toggle('week'),
       open: () => toggle('open'),
       mode: () => mode,
@@ -514,8 +515,8 @@
         App.select({ type: 'planting', id });
       },
       enter(bed) {
-        if (tool && tool.near) {
-          tool.press(bed);
+        if (tool) {
+          if (tool.near) tool.press(bed);
           return;
         }
         const b = lay().bed(bed), g = b ? b.garden : gardenOf(bed), box = view.place(bed);

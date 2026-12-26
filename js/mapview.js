@@ -19,13 +19,14 @@
  *   view.nearest(at, things, box, most)   the thing nearest to a place on the ground, no more than `most` pixels off
  *   view.away(on)                     the farm goes from sight while a garden stands open
  *   view.show(host, picture, box, fade), view.unrollIn(host, picture, box, upright)   a finished picture into any place, over the last one
+ *   view.setArena(box)                more ground round the farm, to arrange it on; view.lift(id), view.settle(id): a garden comes off the page, and stands again
  *   view.adopt(event, at => held)     what was pulled out of an opened garden goes on in the hand over the farm
  * tell: { day, mark, stop, rest, hand, point, far, press }, each called as its name says. tell.take(from, at, event): the hand pulls at a place
  * of the farm; what it holds from then on is { move(at, event), drop(at, ok, event) }, or null, and the farm itself moves.
  */
 (function (root) {
   'use strict';
-  const { Spring, LEN, still, later, drop, clock, clamp, round3 } = root.LRFSpring;
+  const { Spring, LEN, still, later, drop, clock, clamp, round3, round5 } = root.LRFSpring;
   const h = root.LRFUI.h, Draw = root.LRFMapDraw;
   const EASE = 'cubic-bezier(.45,.05,.15,1)';
 
@@ -202,7 +203,7 @@
     }
     /** Another plan, or another arrangement: gardens that stay keep their canvases, and their last picture until the new one is there. */
     farm(lay, say, ask) {
-      const first = !this.lay, moved = first || JSON.stringify(this.lay.gardens.map(g => [g.id, g.sheet])) !== JSON.stringify(lay.gardens.map(g => [g.id, g.sheet]));
+      const first = !this.lay, was = this.arena && !first ? new Map(this.lay.gardens.map(g => [g.id, g.sheet])) : new Map(), moved = first || JSON.stringify(this.lay.gardens.map(g => [g.id, g.sheet])) !== JSON.stringify(lay.gardens.map(g => [g.id, g.sheet]));
       Object.assign(this, { lay, say, ask });
       for (const [id, G] of this.gardens) {
         if (lay.gardens.some(g => g.id === id)) continue;
@@ -221,10 +222,70 @@
         }
         this.gardens.get(g.id).g = g;
         this.names.get(g.id).g = g;
+        if (was.has(g.id) && String(was.get(g.id)) !== String(g.sheet)) this.sends(g, was.get(g.id));
       }
       this.before = null;
-      if (moved) this.stand(this.home());
+      if (moved && !this.arena) this.stand(this.home());
       this.refresh();
+    }
+
+    // ── gardens that go to another place (js/maparrange.js) ──
+    /** More ground round the farm, to arrange it on. Null: the farm alone. */
+    setArena(box) {
+      this.arena = box;
+      if (this.lay && this.lay.box) this.fly(this.home());
+    }
+    /** A garden comes off the page, and its name with it. The spring's x, y: how far from where it stood; k: 1 lifted, 0 set down. */
+    lift(id) {
+      const G = this.gardens.get(id), n = this.names.get(id), q = G.g.sheet, mid = [q[0] + q[2] / 2, q[1] + q[3] / 2];
+      if (!G.shade) {
+        G.shade = h('i.np-garden-shade');
+        G.el.prepend(G.shade);
+      }
+      Object.assign(G.shade.style, { left: `${q[0]}px`, top: `${q[1]}px`, width: `${q[2]}px`, height: `${q[3]}px` });
+      G.el.style.zIndex = 6;
+      const named = v => {
+        n.off = [v.x - q[2] * 0.011 * v.k, v.y - q[3] * 0.011 * v.k - v.k];
+        const a = this.screen([q[0] + n.off[0], q[1] + n.off[1], q[2], q[3]]);
+        for (const [other, m] of this.names) {   // a name it lies on steps aside
+          const b = this.screen(m.g.sheet);
+          if (other !== id) m.el.toggleAttribute('data-aside', b[0] < a[0] + a[2] + 4 && b[0] + (m.w || 0) > a[0] - 4 && b[1] - 26 < a[1] + a[3] && b[1] - 4 > a[1] - 26);
+        }
+        this.put(!this.mode);
+      };
+      G.goes = new Spring({ x: 0, y: 0, k: 0 }, [[G.el, v => ({ transform: `translate3d(${round3(mid[0] + v.x)}px,${round3(mid[1] + v.y)}px,0) scale(${round5(1 + v.k * 0.022)}) translate(${-mid[0]}px,${-mid[1]}px)` })], [G.shade, v => ({ opacity: String(round3(clamp(v.k))) })], named]);
+      return G.goes;
+    }
+    /** It stands where its picture is drawn. */
+    settle(id) {
+      const G = this.gardens.get(id), n = this.names.get(id);
+      if (!G) return;
+      if (G.goes) G.goes.halt();
+      G.goes = null;
+      G.el.style.transform = G.el.style.zIndex = '';
+      n.off = null;
+      for (const m of this.names.values()) m.el.removeAttribute('data-aside');
+      this.put(!this.mode);
+    }
+    /** Another place: its last picture stays where he sees it until the one for the new place is there, which then goes over from there. */
+    sends(g, old) {
+      const G = this.gardens.get(g.id), n = this.names.get(g.id), q = g.sheet, off = n.off || [0, 0], turned = Math.abs(old[2] - q[2]) > 1 || Math.abs(old[3] - q[3]) > 1;
+      const from = { x: old[0] + old[2] / 2 + off[0] - q[0] - q[2] / 2, y: old[1] + old[3] / 2 + off[1] - q[1] - q[3] / 2, r: turned ? 90 : 0 };
+      if (G.close) this.farther(G, g.id);
+      G.sent = from;
+      n.off = turned ? null : [from.x, from.y];
+    }
+    comes(G, id) {
+      const from = G.sent, n = this.names.get(id), q = G.g.sheet, mid = [q[0] + q[2] / 2, q[1] + q[3] / 2];
+      G.sent = null;
+      this.settle(id);
+      if (still() || (!from.r && Math.hypot(from.x, from.y) < 0.1)) return;
+      G.el.style.zIndex = 5;
+      G.goes = new Spring({ x: 0, y: 0, r: 0 }, [[G.el, v => ({ transform: `translate3d(${round3(mid[0] + v.x)}px,${round3(mid[1] + v.y)}px,0) rotate(${round3(v.r)}deg) translate(${-mid[0]}px,${-mid[1]}px)` })], v => {
+        n.off = from.r ? null : [v.x, v.y];
+        this.put(!this.mode);
+      }]);
+      G.goes.go({ x: 0, y: 0, r: 0 }, { from, d: LEN.garden, done: () => this.settle(id) });
     }
     stand(to) {
       Object.assign(this.cam, { z: Math.log(to.s), x: to.x, y: to.y });
@@ -262,7 +323,7 @@
     }
     /** The whole farm, as large as the page allows above the strip at its foot, with even room on every side and a name's room on top. */
     home() {
-      const B = this.lay.box || [0, 0, 1, 1], [left, top, right, foot] = [28, 38, 28, 14], w = this.w - left - right, tall = this.h - this.foot - top - foot;
+      const B = this.arena || this.lay.box || [0, 0, 1, 1], [left, top, right, foot] = [28, 38, 28, 14], w = this.w - left - right, tall = this.h - this.foot - top - foot;
       const s = Math.max(0.05, Math.min(2.4, w / (B[2] - B[0]), tall / (B[3] - B[1])));
       return { s, x: (B[0] + B[2]) / 2, y: (B[1] + B[3]) / 2 - (top - foot - this.foot) / 2 / s };
     }
@@ -308,7 +369,7 @@
     }
     /** The nearest place the middle of the view may stand: the farm never leaves the page. */
     held(x, y, s) {
-      const w = this.w / 2 / s, tall = this.h / 2 / s, B = this.lay.box, H = this.home(), m = 70 / s, within = (v, a, b) => (a > b ? null : clamp(v, a, b));
+      const w = this.w / 2 / s, tall = this.h / 2 / s, B = this.arena || this.lay.box, H = this.home(), m = 70 / s, within = (v, a, b) => (a > b ? null : clamp(v, a, b));
       const X = within(x, B[0] - m + w, B[2] + m - w), Y = within(y, B[1] - m + tall, B[3] + m + this.foot / s - tall);
       return [X ?? (B[0] + B[2]) / 2, Y ?? (B[1] + B[3]) / 2 - ((B[1] + B[3]) / 2 - H.y) * H.s / s];
     }
@@ -466,7 +527,7 @@
       this.world.style.transform = `translate3d(${x.toFixed(3)}px,${y.toFixed(3)}px,0) scale(${s.toFixed(6)})`;
       for (const n of this.names.values()) {
         if (!n.text) continue;
-        const X = n.g.sheet[0] * s + x + 1, Y = n.g.sheet[1] * s + y - 23, seen = X < this.w && X + n.w > 0 && Y > -16 && Y < this.h - this.foot;
+        const [dx, dy] = n.off || [0, 0], X = (n.g.sheet[0] + dx) * s + x + 1, Y = (n.g.sheet[1] + dy) * s + y - 23, seen = X < this.w && X + n.w > 0 && Y > -16 && Y < this.h - this.foot;
         if (seen) n.el.style.transform = `translate3d(${standing ? whole(X) : X.toFixed(2)}px,${standing ? whole(Y) : Y.toFixed(2)}px,0)`;
         else if (n.seen !== false) n.el.style.transform = 'translate3d(-999px,0,0)';
         n.seen = seen;
@@ -486,6 +547,7 @@
       };
       el.addEventListener('wheel', p => {
         p.preventDefault();
+        if (held) return;
         const d = p.deltaMode === 1 ? p.deltaY * 16 : p.deltaY;
         this.tell.point(null);
         this.zoomBy(-clamp(d, -140, 140) * (p.ctrlKey ? 0.011 : 0.0032), ...at(p));
@@ -652,6 +714,13 @@
           if (swept) sweep.due++;
           Object.assign(G, { stands, spec, scale: home.s });
           this.studio.ask(`farm ${id}`, { spec, S: home.s, dpr: this.dpr, run }, near ? (seen ? 4 : 6) : 2, (picture, box, pieces) => {
+            if (G.sent) {
+              G.pair.put(picture, box);
+              Object.assign(G, { drawn: true, shown: stands });
+              this.comes(G, id);
+              if (near) this.refresh();
+              return;
+            }
             const plain = () => {
               if (pieces && !G.hidden) this.runs(G, pieces, box, home.s, change);
               G.pair.put(picture, box, { fade: G.hidden ? 0 : !G.drawn ? LEN.light : pieces ? LEN.small : LEN.bed });
@@ -667,7 +736,7 @@
             else plain();
           });
         }
-        if (near && seen) this.nearer(G, id, spec, `${stands}|${to.s.toFixed(4)}`);
+        if (near && seen && !G.sent) this.nearer(G, id, spec, `${stands}|${to.s.toFixed(4)}`);
         else if (G.close) this.farther(G, id);
       }
       this.name(to.s);
@@ -736,7 +805,7 @@
         const words = n.g.name.split(' ');
         let text = [n.g.name, `${words[0]} ${words[words.length - 1]}`, words[0]].find(t => t.length > 3 && size(t) <= edge) || n.g.name;
         while (text.length > 2 && size(text) > edge) text = `${text.replace(/…$/, '').slice(0, -1).trim()}…`;
-        const count = this.say.name(n.g, this.day, this.front ? 'name' : this.ask).find(t => size(text) + 7 + Draw.width(t, 15, 400) <= edge) || '', key = `${text}|${count}`;
+        const count = this.arena ? '' : this.say.name(n.g, this.day, this.front ? 'name' : this.ask).find(t => size(text) + 7 + Draw.width(t, 15, 400) <= edge) || '', key = `${text}|${count}`;
         if (n.key === key) continue;
         any = true;
         Object.assign(n, { key, text, w: size(text) + (count ? 7 + Draw.width(count, 15, 400) : 0) });

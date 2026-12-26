@@ -36,11 +36,6 @@
 
   // ── the page ──
   const pages = () => [['map', 'Map'], ['timeline', 'Timeline'], ['succession', 'Successions']];
-  /** A key that stands here and answers in a later step. */
-  const waits = el => {
-    el.setAttribute('aria-disabled', 'true');
-    return el;
-  };
   function make() {
     own.root = page;
     own.whole = Parts.key('Whole farm', () => acts.whole(), { icon: 'left', look: 'white' });
@@ -66,7 +61,7 @@
     own.curve = h('div.np-curve', { role: 'slider', tabindex: 0, 'aria-label': 'Day of the season', 'aria-valuemin': 0 });
     const small = (icon, label, act) => Parts.key('', act, { icon, look: 'white', label });
     own.foot = h('div.np-map-strip', small('left', 'A day back', () => step(-1)), own.day, small('right', 'A day on', () => step(1)), own.jump, own.play, own.curve,
-      h('div.np-keys', small('minus', 'Farther', () => zoom(-0.6)), small('plus', 'Closer', () => zoom(0.6)), waits(Parts.key('Arrange', null, { icon: 'arrange', look: 'white' }))));
+      h('div.np-keys', small('minus', 'Farther', () => zoom(-0.6)), small('plus', 'Closer', () => zoom(0.6)), Parts.key('Arrange', () => acts.arrange(), { icon: 'arrange', look: 'white' })));
 
     own.doing = h('div.np-map-strip.np-doing', { role: 'group', 'aria-label': 'What comes forward', dataset: { hook: 'map-doing' } });
     own.map = h('div.np-farm-map', { tabindex: 0, role: 'application', 'aria-label': 'The farm. The arrow keys go from bed to bed, up and down from garden to garden, Enter opens.', dataset: { hook: 'new-map' } });
@@ -228,6 +223,11 @@
 
   // ── a bed under the pointer: the line and the tray, and what stands in it on the line of the gardens' names. A name in the way steps aside ──
   function point(p) {
+    const tool = acts.tool();
+    if (tool && tool.hover) {
+      tool.hover(p);
+      return;
+    }
     if (!say || !p || view.mode || !lay.box || acts.garden.now) {
       unsay();
       return;
@@ -333,11 +333,11 @@
     to.focus();
   }
   /**
-   * The page takes the keyboard back from what has gone (a drawer, a garden). Out of a box he typed in, it does so quietly: the browser would
-   * show that as the keyboard having come to the farm, with its outline and a bed's words.
+   * The page takes the keyboard back from what has gone (a drawer, a garden). Out of a box he typed in, or after a letter that is a key of the
+   * page, it does so quietly: the browser would show that as the keyboard having come to the farm, with its outline and a bed's words.
    */
   function takeFocus() {
-    own.map.toggleAttribute('data-quiet', !!document.activeElement && document.activeElement.matches('input, textarea, select'));
+    own.map.toggleAttribute('data-quiet', !tabbed || (!!document.activeElement && document.activeElement.matches('input, textarea, select')));
     own.map.focus({ preventScroll: true });
   }
   /**
@@ -368,8 +368,12 @@
     view = new root.LRFMapView.View(own.map, { studio, foot: FOOT, tell: { day: dayIs, mark, far, point, press: p => acts.press(p), take: (...a) => acts.take(...a), rest: () => {
       far();
       if (marked) mark1(marked);
+      const tool = acts && acts.tool();
+      if (tool && tool.rest) tool.rest();
     }, hand: () => {
       menu(false);
+      const tool = acts.tool();
+      if (tool && tool.hand) tool.hand();
       if (marked && !hovered) pointer.off();
     }, stop: () => {
       own.play.replaceChildren(Parts.icon('play'));
@@ -503,7 +507,7 @@
     if (!showing() || !say || !lay.gardens.length || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open], .card-cal, .card-menu')) return;
     const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName || '') || e.target.isContentEditable;
     if (typing && !(e.key === 'Escape' && ['find', 'crops'].includes(acts.mode()))) return;
-    const at = /^Arrow|^Enter$|^ $/.test(e.key) && !menuOpen ? walks(document.activeElement) : '', tool = acts.tool(), act = !tool && { '/': acts.find, w: acts.week, o: acts.open, p: () => acts.crops() }[e.key.toLowerCase()];
+    const at = /^Arrow|^Enter$|^ $/.test(e.key) && !menuOpen ? walks(document.activeElement) : '', tool = acts.tool(), act = !tool && { '/': acts.find, w: acts.week, o: acts.open, p: () => acts.crops(), a: acts.arrange }[e.key.toLowerCase()];
     if (at === 'farm') {
       walk(e);
       e.preventDefault();
