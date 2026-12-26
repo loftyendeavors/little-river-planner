@@ -6,7 +6,7 @@ labels: []
 ---
 
 **Tier:** T1 Polish / T2 Contained / T3 Critical  <!-- AGENTS.md, section 1. Fits two? Take the stricter. -->
-**Model:** Sonnet 5.6 / Opus 5.6
+**Effort:** high / xhigh  <!-- AGENTS.md, section 1 -->
 **Area:** map / nursery / seeds / successions / tasks / forecast / water / saving / shell
 
 ## What the grower gets
@@ -26,9 +26,6 @@ labels: []
 - **Baseline:** 
 - **Scope:** 
 - **Expected example (farming units):** 
-
-## How to build
-Comment `@claude build` to build this on the API credit (AGENTS.md section 4), or build it from a chat.
 
 ## State
 <!-- Updated at each stopping point: done, next, head commit, open findings. -->
