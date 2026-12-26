@@ -1661,13 +1661,18 @@
         for (const x of linesOf(p, 'history')) if (sowingOf(x) != null) home.set(String(sowingOf(x)), p.id);
         for (const u of linesOf(p, 'seedUse')) if (isAgain(u) && batchOf(u) != null) home.set(String(batchOf(u)), p.id);
       }
-      const drawn = plan => { const out = new Map(); for (const p of listOf(plan, 'plantings')) for (const u of linesOf(p, 'seedUse')) if (isObj(u) && u.lotId != null && batchOf(u) != null) { const key = batchOf(u) + '\u0000' + u.lotId; out.set(key, round6((out.get(key) || 0) + num(u.quantity))); } return out; };
+      const unitOf = new Map(), lotP = new Map(listOf(inv, 'lots').map(l => [String(l.id), l]));
+      const drawn = plan => { const out = new Map(); for (const p of listOf(plan, 'plantings')) for (const u of linesOf(p, 'seedUse')) if (isObj(u) && u.lotId != null && batchOf(u) != null) { const key = batchOf(u) + '\u0000' + u.lotId; out.set(key, round6((out.get(key) || 0) + num(u.quantity))); unitOf.set(key, u.unit); } return out; };
       const lines = drawn(plan), linesM = drawn(mine), linesT = drawn(theirs);
-      // what a sowing drew from a lot: its seed lines, except where they are a side's own lines and both logs say otherwise alike, which
-      // is seed taken back after its lot was gone
-      const drew = (key, m, t) => { const n = lines.get(key) || 0, lost = near(m, t) && (near(linesM.get(key) || 0, n) || near(linesT.get(key) || 0, n)); return lost ? t : -n; };
+      // What a sowing drew from a lot: its seed lines. Only seed taken back after its lot was gone is in the logs and not in the lines:
+      // both logs then say so alike, and either both sides hold those lines, or one does and the lot is deleted or refiled in the
+      // joined plan too. A lot that stays on hand has to get its seed back.
+      const drew = (key, lotId, m, t) => {
+        const n = lines.get(key) || 0, own = [linesM, linesT].filter(x => near(x.get(key) || 0, n)).length, lot = lotP.get(String(lotId));
+        return near(m, t) && (own === 2 || (own === 1 && !!lot && (lot.deleted === true || lot.unit !== unitOf.get(key)))) ? t : -n;
+      };
       let want;
-      try { want = counts(start, mine, theirs, plan, (batch, lotId, s, m, t) => (P.has(home.get(batch)) ? drew(batch + '\u0000' + lotId, m, t) : byLog(s, m, t))); } catch (_) { return 'The seed on hand could not be added up.'; }
+      try { want = counts(start, mine, theirs, plan, (batch, lotId, s, m, t) => (P.has(home.get(batch)) ? drew(batch + '\u0000' + lotId, lotId, m, t) : byLog(s, m, t))); } catch (_) { return 'The seed on hand could not be added up.'; }
       for (const lot of listOf(inv, 'lots')) {
         const to = want.get(lot.id);
         if (!to) continue;

@@ -81,6 +81,12 @@ tryCase('taken back after its lot was deleted, on one device or on both: the see
   const got = [[gone, noted(gone, 'a'), noted(gone, 'b')], [sent, gone, noted(sent, 'b')], [sent, noted(sent, 'a'), gone], [sown, gone, noted(sown, 'b')], [sown, noted(sown, 'a'), gone], [sent, gone, undo(sent)], [sent, undo(sent), gone], [first, noted(first, 'a'), noted(first, 'b')]].map(x => M.merge(...x));
   return [got.every(r => r.ok && !SL.sownAgain(planting(r.plan, ID)).length && M.merge(r.plan, noted(r.plan, 'c'), noted(r.plan, 'd')).ok), got.map(r => r.why)];
 });
+tryCase('taken back after its lot was deleted, where the other device drew on that lot and so keeps it: the join is refused, not left short', () => {
+  const sent = again(sown, ID, LATER, 10), drop = plan => ({ ...plan, seedInventory: SL.deleteLot(plan.seedInventory, LOT, ctx(LATER)) }), gone = back(drop(sent), ID, SL.sownAgain(planting(sent, ID))[0].batchId, LATER), more = again(sent, ID, LATER, 5, 'mine');
+  const one = unsow(drop(sown)), recount = plan => ({ ...plan, seedInventory: SL.updateLot(plan.seedInventory, LOT, { quantity: 50 }, 'count', ctx(LATER, 'mine')) });
+  const got = [[sent, gone, more], [sent, more, gone], [sent, gone, recount(sent)], [sown, one, recount(sown)], [sown, recount(sown), one]].map(x => M.merge(...x));
+  return [got.every(r => !r.ok && /does not add up/.test(r.why)), got.map(r => [r.why, r.plan && lot(r.plan, LOT)])];
+});
 tryCase('undone on one device, taken back on the other: gone, its seed on the lot once', () => {
   const sent = again(sown, ID, LATER, 10), undone = noted(sown, 'undone'), taken = back(sent, ID, SL.sownAgain(planting(sent, ID))[0].batchId, LATER);
   const got = [[undone, taken], [taken, undone]].map(([m, t]) => M.merge(sent, m, t));
