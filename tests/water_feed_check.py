@@ -2066,7 +2066,7 @@ try:
         still.add_init_script(SIDE_PANEL)
         still.on('pageerror', lambda err: errors.append(str(err)))
         still.goto(f'http://127.0.0.1:{server.server_port}/')
-        still.wait_for_function('window.LRFApp?.state.ready')
+        still.wait_for_function('window.LRFApp?.state.ready && LRFThumbs.count() > 0')   # the farm's own photos load after the plan and replace every photo put in before them
         still.evaluate("""() => {
             LRFClimateView.walkDays = () => null;
             const K = LRFWalkLog, day = '2027-06-21', at = n => day + 'T12:0' + n + ':00.000Z', bed = (n, spot) => ({ bedId: 'house-a-' + n, spot });
