@@ -1596,7 +1596,7 @@ def guide(browser, width):
     # on a phone the offer is a key beside the title, whose own line has the counts
     offer = hook("guide-start").get_attribute("aria-label") if width < 500 else hook("guide-line").inner_text()
     check(name("Tasks offers the run in writing, and she says nothing before the press"),
-          hook("guide-start").count() == 1 and f"{len(all0)} jobs today" in offer and ev("_film.length") == 0, offer)
+          hook("guide-start").count() == 1 and sum(int(w) for w in offer.replace(",", "").split() if w.isdigit()) == len(all0) and ev("_film.length") == 0, offer)
     listed = ev("""() => LRFScoutGuide.day().list.map(q => { const v = q.look(), ts = LRFSowView.tasks().filter(t => (v.rows || []).includes(t.key));
       return { place: q.place, due: ts.map(t => t.due), act: [...new Set(ts.map(t => t.title.split(' ')[0]))], half: ts.map(t => t.half), order: ts[0]?.half === 'field' ? LRFSowView.areaOf(ts[0]).order || 0 : -1,
         out: ts.some(t => t.id === 'out'), beds: ts.flatMap(t => t.line.open.map(m => m.r.b.id)), rows: v.rows, ask: v.ask }; })""")

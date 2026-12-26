@@ -720,6 +720,11 @@ t('walk feeding signs and fruit troubles (#1088): all 16 can be recorded as diso
 });
 
 // ── 12. Leaf disease flag (#1112) ──
+t('roots on the stems dry the air and stop late watering, but never dry the soil: lack of water can cause them too', () => {
+  const sig = F.problemSignals([{ code: 'aerialRoots' }]);
+  assert.deepEqual([sig.airDrier, sig.soilDrier, sig.noLater, sig.steadier], [true, false, true, false]);
+});
+
 t('leaf disease flag (#1112): only leafMold, powderyMildew, downyMildew, septoria and earlyBlight carry leafDisease, and pests do not trigger removeAffected', () => {
   const expected = ['downyMildew', 'earlyBlight', 'leafMold', 'powderyMildew', 'septoria'];
   const guideFlagged = Object.keys(G.problems).filter(k => G.problems[k].leafDisease).sort();

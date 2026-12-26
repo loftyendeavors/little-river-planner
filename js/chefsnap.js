@@ -7,15 +7,15 @@
  *
  * Shape (v 1):
  *   { v: 1, sample?: true, updated: 'YYYY-MM-DD',
- *     farm: { name, grower, phone? }, restaurant: { id, name },   phone: the farm's number for "Text Joshua", digits only
+ *     farm: { name, grower, phone? }, restaurant: { id, name },   phone: the farm's number for the chef's text key, digits only
  *     mondays: ['YYYY-MM-DD', …],               every Monday of the season, in order, one week apart
  *     crops: [{ id, name, unit, price, kind: 'veg' | 'flower', photo, weekly: [amount per Monday],
- *               min?: the smallest weekly amount worth promising (owner's word Dec 18, 3:28 pm), countWord?: [one, many]
+ *               min?: the smallest weekly amount worth promising, countWord?: [one, many]
                (for crops sold 'each': ['bulb', 'bulbs']), varieties?: [{ id, name, photo, weeks?: number[], weekly?: number[], price?: number }] }],
  *     trays?: { photo, mixes: [{ id, name, photo, price, weekly: [trays per Monday] }] },   microgreens by the tray, each with its price
-               and this restaurant's trays a week (owner's word Dec 18, 5:27 pm)
+               and this restaurant's trays a week
  *     monthPhotos?: { 'YYYY-MM': photo },
- *     kinds?: ['veg' | 'flower' | 'micro'] }     what the farm offers this restaurant (owner's word Dec 18, 5:14 pm); absent means all
+ *     kinds?: ['veg' | 'flower' | 'micro'] }     what the farm offers this restaurant; absent means all
  * Amounts are this restaurant's share, never the farm's total. A price of 0 or less means "not set" and is dropped.
  */
 (function (root) {

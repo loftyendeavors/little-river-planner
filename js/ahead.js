@@ -362,7 +362,7 @@
       h('i'), t.crop.name, h('small', `harvest ${day(t.r.first)}`), t.frost ? h('small.ah-frost', { dataset: { hook: 'fit-frost-mark' } }, frostMark(t)) : null));
     const around = [o.after ? ['After', o.after, x => `ground clear ${day(E.addDays(eng.occupancyThrough(x.p, x.r), 1))}`] : null, o.before ? ['Before', o.before, x => `goes in ${day(eng.occupancyFrom(x.p, x.r))}`] : null].filter(Boolean);
     UI.add(host,
-      // the way back to the bed, at the head where a way back is looked for: from the bed's card it is that card again (his, Nov 19)
+      // the way back to the bed, at the head where a way back is looked for: from the bed's card it is that card again
       h('header.insp-head', h('button.link.insp-back', { type: 'button', id: 'ahToBed', title: 'Back to the bed', dataset: { hook: 'opening-back' },
           onclick: () => (sel.fromBedSeason && root.LRFCard ? root.LRFCard.backToBed(o.bed.id) : App.select({ type: 'bed', id: o.bed.id })) }, h('span', { 'aria-hidden': 'true' }, '‹'), App.bedLabel(o.bed)),
         h('p.eyebrow', 'Opening'), h('h2', { id: 'ahTitle' }, span(o.from, o.to)),
@@ -377,7 +377,7 @@
         h('label.ah-check', h('input', { type: 'checkbox', id: 'ahMine', checked: !O.mine, onchange: e => { O.mine = !e.target.checked; O.pick = null; redraw(); } }), h('span', 'Offer crops I do not grow yet')),
         null),
       O.pick && O.pick.cropId ? review(o, redraw) : null);
-    // shown from the Openings list (js/openings.js), the way back is to the list, where he left it, in the same place
+    // shown from the Openings list (js/openings.js), the way back is to the list, where the grower left it, in the same place
     const back = sel.fromOpenings && root.LRFOpenings ? host.querySelector('#ahToBed') : null;
     if (back) back.replaceWith(h('button.link.insp-back', { type: 'button', id: 'ahToBed', title: 'Back to the list of openings, where it was left', dataset: { hook: 'opening-back' },
       onclick: () => root.LRFOpenings.open() }, h('span', { 'aria-hidden': 'true' }, '‹'), 'Openings'));

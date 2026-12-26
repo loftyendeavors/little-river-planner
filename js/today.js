@@ -78,7 +78,7 @@
     const all = [...late, ...kinds], left = m.own.length + m.season.filter(t => !t.done).length;
     if (all.length > 3) {
       const rest = all.splice(2), rows = rest.flatMap(x => x.rows);
-      all.push({ id: 'rest', n: rows.length, words: 'more jobs', note: cap([...new Set(rest.map(x => x.verb))].join(', ')), rows });
+      all.push({ id: 'rest', n: rows.length, words: 'more jobs', note: phone() && rest.length > 1 ? '' : cap(rest.map(x => x.verb).join(', ')), rows });
     }
     if (m.done.length && all.length < 3) all.push({ id: 'done', n: m.done.length, words: m.done.length === 1 ? 'job done' : 'jobs done', note: left ? `${num(left)} left` : '', rows: m.done, look: 'done' });
     if (left || m.late.length || !(m.live || m.later)) return all;

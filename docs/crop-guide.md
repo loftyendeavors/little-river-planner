@@ -202,7 +202,7 @@ A `sourced` figure marked **not yet opened** (`opened: false`) was read through 
 | Code | Type | Seen | Crops | Signals | Kind | Checked | Source |
 |---|---|---|---|---|---|---|---|
 | edema | disorder | Blisters under the leaves (edema) | all | soil: drier; air: drier | sourced, not yet opened | 2026-12-15 | UConn EXT035 and UMD (edema) |
-| aerialRoots | disorder | Roots growing on the stems | all | soil: drier; air: drier; Check roots and drainage in the bed. | sourced, not yet opened | 2026-12-15 | USU and INRAE ephytia (roots on stems) |
+| aerialRoots | disorder | Roots growing on the stems | all | soil: no-later; air: drier; Check roots, drainage and watering; if the plant wilts too, cut its stem and look for brown inside. | sourced, not yet opened | 2026-12-26 | INRAE ephytia and USU (roots on stems) |
 | bullish | disorder | Thick, dark, curled tops, few flowers (bullish) | tomato | Hold back on nitrogen at the next mix. | sourced, not yet opened | 2026-12-15 | MSU P2364 (bullish) |
 | leafRoll | disorder | Leaves rolling up | all | Check heat and watering; often harmless. | sourced, not yet opened | 2026-12-15 | UMass and UGA (leaf roll) |
 | blossomEndRot | disorder | Dark, sunken fruit bottoms (blossom-end rot) | all | soil: steadier; Keep watering even; check the salt level at the next test. | sourced, not yet opened | 2026-12-15 | UMD (blossom-end rot) |
@@ -211,7 +211,7 @@ A `sourced` figure marked **not yet opened** (`opened: false`) was read through 
 | blotchy | disorder | Patchy ripening (blotchy ripening) | all | Ask the next leaf test for potassium.; lab: true | sourced, not yet opened | 2026-12-15 | UMass and NCSU (blotchy ripening) |
 | grayMold | disease | Grey fuzzy mould (botrytis) | all | air: drier; soil: no-later; Remove affected leaves; scout again in 3 days. | sourced, not yet opened | 2026-12-15 | Disease risk notes (issue #349) |
 | leafMold | disease | Yellow spots on top, olive fuzz below (leaf mould) | tomato | air: drier; soil: no-later; Scout the whole house; note varieties hit. | sourced, not yet opened | 2026-12-15 | Disease risk notes (issue #349) |
-| powderyMildew | disease | White powder on leaves (powdery mildew) | all | Scout weekly; treat if it spreads. | sourced, not yet opened | 2026-12-15 | Disease risk notes (issue #349) |
+| powderyMildew | disease | White powder on leaves (powdery mildew) | all | Act at the first spots: sprays prevent it but don’t cure it. Scout weekly. | sourced, not yet opened | 2026-12-26 | UMass Extension (powdery mildew of tomato family crops) |
 | downyMildew | disease | Angular yellow patches, grey underneath (downy mildew) | cucumber | air: drier; soil: no-later; Act today: it spreads in days. | sourced, not yet opened | 2026-12-15 | Disease risk notes (issue #349) |
 | pests | pest | Insects or mites | all | Note which, and where; check traps. | starting value | 2026-12-15 | Starting value, no source |
 | other | other | Something else | all | Add a photo; it goes to the season record. | owner's | 2026-12-15 | Owner unified farm model, Dec 14, 2026 |
@@ -222,7 +222,7 @@ A `sourced` figure marked **not yet opened** (`opened: false`) was read through 
 | russetMites | pest | Russet mites | tomato | Check the green leaves just above the bronzed ones with a 14x lens. | sourced, opened | 2026-12-22 | UC IPM (tomato russet mite); UMass Extension (tomato russet mite) |
 | broadMites | pest | Broad mites | pepper | Check the newest leaves with a 20x lens. | sourced, opened | 2026-12-22 | UConn Extension (broad mites and cyclamen mites on greenhouse crops) |
 | leafminers | pest | Leaf miners | tomato | Note how far up the plant the trails go. | sourced, not yet opened | 2026-12-22 | UC IPM (tomato preharvest pests) |
-| caterpillars | pest | Caterpillars | all | Look for droppings; pick off what you find. | sourced, not yet opened | 2026-12-22 | UMass Extension (tomato hornworm) |
+| caterpillars | pest | Caterpillars | all | Look for droppings; pick them off, but leave any carrying wasp cocoons. | sourced, not yet opened | 2026-12-26 | UMass Extension (tomato hornworm) |
 | fungusGnats | pest | Fungus gnats | cucumber, pepper | Check the root zone for larvae with a slice of potato. | sourced, opened | 2026-12-22 | UMass Extension (greenhouse IPM scouting and decision making) |
 | septoria | disease | Septoria leaf spot | tomato | Take off the spotted lower leaves and bag them. | sourced, opened | 2026-12-22 | NC State Extension (Septoria leaf spot of tomato); UMN Extension (tomato leaf spot diseases) |
 | earlyBlight | disease | Early blight | tomato | Take off the spotted lower leaves and bag them. | sourced, not yet opened | 2026-12-22 | UMass Extension (recognizing tomato blights) |
@@ -261,7 +261,7 @@ A `sourced` figure marked **not yet opened** (`opened: false`) was read through 
 
 | Job | Label | Crops | How | Kind | Checked | Source |
 |---|---|---|---|---|---|---|
-| thinClusters | Thin new flower clusters | tomato | Leave 4 to 5 flowers on each new cluster. | starting value | 2026-12-15 | Starting value, no source |
+| thinClusters | Thin new fruit clusters | tomato | When fruit are dime sized, keep 5 to 7 on slicers and 4 on very large kinds. Leave cherry, grape and plum clusters whole. | sourced, not yet opened | 2026-12-26 | Johnny’s Selected Seeds (greenhouse tomato trellising and pruning) |
 | lowerLeaves | Strip the lower leaves | tomato, cucumber, pepper | Take leaves off below the lowest ripening cluster. | starting value | 2026-12-15 | Starting value, no source |
 | suckers | Take off side shoots | tomato | Snap off shoots in the leaf joints while small. | starting value | 2026-12-15 | Starting value, no source |
 | removeAffected | Remove affected leaves | tomato, cucumber, pepper | Bag them and take them out of the house. | sourced, not yet opened | 2026-12-15 | Disease risk notes (issue #349) |
@@ -269,9 +269,9 @@ A `sourced` figure marked **not yet opened** (`opened: false`) was read through 
 
 ## Sources
 
-- **Ontario 836C (2026)** (`ontario836c`): <https://www.publications.gov.on.ca/store/20170501121/Free_Download_Files/302001.pdf>
+- **Ontario 836C (2026)** (`ontario836c`): <https://ongreenhousevegetables.ca/wp-content/uploads/2026/05/OMAFA_PUB-836C_EN_AODA.pdf>
 - **New England guide (tomato)** (`nevgTomato`): <https://nevegetable.org/crops/tomato-greenhouse-and-high-tunnel>
-- **Nederhoff, NZ Grower, May 2021** (`nederhoff2021`): <https://issuu.com/hortnz/docs/nzgrower_may_2021_pages/s/12497386>
+- **Nederhoff, NZ Grower, May 2021** (`nederhoff2021`): <https://www.tomatoesnz.co.nz/dmsdocument/198-light-balance-pubished-may-2021-nzgrower>
 - **Alberta commercial greenhouse tomato production** (`albertaTomato`): <https://www.alberta.ca/commercial-greenhouse-tomato-production>
 - **A greenhouse control vendor's published guidance on humidity** (`vendorHumidity`)
 - **Greenhouse Canada, tomato plant signals** (`greenhouseCanadaTomato`): <https://www.greenhousecanada.com/understanding-tomato-plant-signals-and-making-decisions-for-better-productivity/>
@@ -286,7 +286,7 @@ A `sourced` figure marked **not yet opened** (`opened: false`) was read through 
 - **FAO-56 (Irrigation and Drainage Paper 56, Tables 11, 12 and 22)** (`fao56Tables`)
 - **Produce Grower, "Tomatoes 101, part II"; CropKing** (`tomatoTop`)
 - **UConn EXT035 and UMD (edema)** (`uconnUmdEdema`)
-- **USU and INRAE ephytia (roots on stems)** (`usuInraeRoots`)
+- **INRAE ephytia and USU (roots on stems)** (`usuInraeRoots`): <https://ephytia.inrae.fr/en/Contents/view/5354>
 - **MSU P2364 (bullish)** (`msuBullish`)
 - **UMass and UGA (leaf roll)** (`umassUgaLeafRoll`)
 - **UMD (blossom-end rot)** (`umdBer`)
@@ -301,6 +301,8 @@ A `sourced` figure marked **not yet opened** (`opened: false`) was read through 
 - **UMass Extension (tomato russet mite)** (`umassRussetMite`): <https://www.umass.edu/agriculture-food-environment/vegetable/fact-sheets/tomato-russet-mite>
 - **UConn Extension (broad mites and cyclamen mites on greenhouse crops)** (`uconnBroadMites`): <https://ipm-cahnr.media.uconn.edu/wp-content/uploads/sites/3216/2023/10/2023broadmitescyclamenmitesfinal.pdf>
 - **UC IPM (tomato preharvest pests)** (`ucIpmLeafminers`): <https://ipm.ucanr.edu/PMG/C783/m783hpothrpests.html>
+- **UMass Extension (powdery mildew of tomato family crops)** (`umassPowderyMildew`): <https://www.umass.edu/agriculture-food-environment/vegetable/fact-sheets/solanaceous-powdery-mildew>
+- **Johnny’s Selected Seeds (greenhouse tomato trellising and pruning)** (`johnnysPruning`): <https://www.johnnyseeds.com/on/demandware.static/-/Library-Sites-JSSSharedLibrary/default/dw0e629322/assets/information/tomatoes-greenhouse-pruning-string-trellis-instructions.pdf>
 - **UMass Extension (tomato hornworm)** (`umassHornworm`): <https://www.umass.edu/agriculture-food-environment/vegetable/fact-sheets/tomato-hornworm>
 - **NC State Extension (Septoria leaf spot of tomato)** (`ncsuSeptoria`): <https://content.ces.ncsu.edu/septoria-leaf-spot-of-tomato>
 - **UMN Extension (tomato leaf spot diseases)** (`umnTomatoLeafSpot`): <https://extension.umn.edu/plant-diseases/tomato-leaf-spot-diseases>

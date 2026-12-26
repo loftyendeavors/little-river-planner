@@ -1344,6 +1344,7 @@ with sync_playwright() as p:
     pg_back = new_page(clock="2027-02-15T10:00:00")
     pg_back.wait_for_function("() => !!LRFApp.state.plan.seedInventory || LRFApp.state.inventoryRead === 'ready'")
     STANDS = """() => ({ steps: LRFApp.state.undo.length, is: Object.fromEntries(['p0372', 'p0373', 'p0374'].map(id => { const l = LRFSowView.figures().list.find(x => x.members.some(m => m.p.id === id)); return [id, l.skipped ? 'skipped' : l.state]; })) })"""
+    TRAY_DONE = '[data-hook="nursery-done"][data-keys*="p0373"] .np-key'   # a skipped sowing takes no room on the tray, so it has a card of its own
     back = {}
     for way in ("skipped", "two presses"):
         pg_back.clock.set_fixed_time("2027-02-15T10:00:00")
@@ -1353,8 +1354,8 @@ with sync_playwright() as p:
         pg_back.clock.set_fixed_time("2027-02-15T10:05:00")   # a press later
         pg_back.click('[data-hook="nursery-group"] .np-group-key .np-key')
         pg_back.wait_for_timeout(800)
-        sown = {**pg_back.evaluate(STANDS), "keys": pg_back.evaluate("[...document.querySelectorAll('[data-hook=\"nursery-done\"] .np-key')].map(k => k.textContent)")}
-        pg_back.locator('[data-hook="nursery-done"]', has_text="Ember Tide").locator(".np-key").first.click()   # a sowing skipped stands by itself, with its own Undo
+        sown = {**pg_back.evaluate(STANDS), "cards": pg_back.locator('[data-hook="nursery-done"]').count(), "keys": pg_back.locator(TRAY_DONE).count()}
+        pg_back.locator(TRAY_DONE).first.click()
         pg_back.wait_for_timeout(300)
         undone = pg_back.evaluate(STANDS)
         pg_back.click("#toast [data-hook='toast-action']")
@@ -1364,7 +1365,7 @@ with sync_playwright() as p:
         pg_back.wait_for_timeout(300)
     check("Undo on a finished tray takes back what its last key recorded and nothing else, in one step that the message undoes whole",
           all(x[0]["is"] == {"p0372": first, "p0373": "done", "p0374": "done"} and x[1]["is"] == {"p0372": first, "p0373": "open", "p0374": "open"} and x[1]["steps"] == x[0]["steps"] + 1 and x[2]["is"] == x[0]["is"]
-              for x, first in ((back["skipped"], "skipped"), (back["two presses"], "done"))) and len(back["skipped"][0]["keys"]) == 2 and len(back["two presses"][0]["keys"]) == 1, back)
+              for x, first in ((back["skipped"], "skipped"), (back["two presses"], "done"))) and [(back[w][0]["cards"], back[w][0]["keys"]) for w in ("skipped", "two presses")] == [(2, 1), (1, 1)], back)
     pg_back.context.close()
 
     check("no error on the page", not errors, errors[:3])
