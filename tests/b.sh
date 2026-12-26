@@ -160,6 +160,7 @@ for n in "$@"; do
     tick) python3 -I $T/tick_check.py $APP $S/tick 2>&1 | tally tick ;;
     rapid-tick) python3 -I $T/rapid_tick_check.py $APP $S/rapid-tick 2>&1 | tally rapid-tick ;;
     rapid-tick-site) python3 -I $T/rapid_tick_check.py $SITE $S/rapid-tick-site $ZIP 2>&1 | tally rapid-tick-site ;;
+    today) python3 -I $T/today_check.py $APP $S/today 2>&1 | tally today ;;   # Today: the day's jobs, its totals, a job's card (js/today.js)
     today-first) python3 -I $T/today_first_check.py $APP $S/today-first 2>&1 | tally today-first ;;   # Tasks with Today first: late work one line that opens, a refused delay said on its row, Upcoming weeks after the week on screen
     pull-out) python3 -I $T/pull_out_check.py $APP $S/pull-out 2>&1 | tally pull-out ;;   # #443: Pull out rows on Tasks (heated houses and tunnels only), Loose ends follow-up and Yield card confirm
     pull-out-site) python3 -I $T/pull_out_check.py $SITE $S/pull-out-site $ZIP 2>&1 | tally pull-out-built-site ;;

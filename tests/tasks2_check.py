@@ -77,7 +77,7 @@ def run(pw):
         if page.locator("dialog[open] .btn.primary").count():
             page.locator("dialog[open] .btn.primary").click()
         page.wait_for_function("LRFApp.state.plan.plantings.length > 600 && !LRFApp.isSample() && (LRFApp.storage() === 'memory' || (document.getElementById('saveState') || { dataset: {} }).dataset.state === 'saved')", timeout=60000)
-    js(page, "A.setView('sow'); return null;")
+    js(page, "A.setView('sow'); V.showWeek(A.today()); return null;")
     settle(page)
     start = snap(page)
     nothing = js(page, "return !S.plan.plantings.some(p => p.done && Object.keys(p.done).length) && V.tasks().some(t => open(t) && t.due < now);")
@@ -89,7 +89,7 @@ def run(pw):
     settle(page)
     check("a task of next week is recorded done through the page's own step, for the check", ticked)
     up = js(page, """const rows = hooks('tasks-upcoming-week'), cur = LRFTrays.monday(now), all = V.tasks().filter(open);
-      return { card: drawn(hook('tasks-upcoming')), below: !!hook('tasks-upcoming') && (hook('tasks-upcoming').getBoundingClientRect().top >= $('tkLists').getBoundingClientRect().bottom - 1 || hook('tasks-upcoming').getBoundingClientRect().left >= $('tkLists').getBoundingClientRect().right - 1),
+      return { card: drawn(hook('tasks-upcoming')), below: !!hook('tasks-upcoming') && ([...document.querySelectorAll('#swWrap .tk-list')].every(l => hook('tasks-upcoming').getBoundingClientRect().top >= l.getBoundingClientRect().bottom - 1 || hook('tasks-upcoming').getBoundingClientRect().left >= l.getBoundingClientRect().right - 1)),
         rows: rows.map((r, i) => { const a = plus(cur, 7 * (i + 1)), z = plus(a, 6), n = h => all.filter(t => t.half === h && t.due >= a && t.due <= z).length;
           const cells = [...r.querySelectorAll('.tk-up-cell')].map(c => { const m = c.textContent.match(/(\\d+) tasks?/); return m ? +m[1] : 0; });
           const trays = h => { const seen = new Set(); let k = 0; for (const t of all) { if (t.half !== h || t.due < a || t.due > z || !t.sow || t.id === 'direct' || t.id === 'rockwool') continue;
@@ -108,7 +108,7 @@ def run(pw):
     went = js(page, "return { where: V.where(), want: arg, after: hooks('tasks-upcoming-week').map(r => r.dataset.week), next: [1, 2, 3, 4].map(i => plus(arg, 7 * i)) };", target)
     check("a press on a line shows that whole week, and Upcoming weeks then lists the four weeks after it", went["where"]["day"] is None and went["where"]["week"] == went["want"] and went["after"] == went["next"], went)
     page.screenshot(path=str(shots / "upcoming.png"), full_page=True)
-    js(page, "A.undo(); V.show(now); return null;")
+    js(page, "A.undo(); V.showWeek(now); return null;")
     settle(page)
     check("Undo of that tick gives back the plan exactly", snap(page)["plan"] == pre_up["plan"])
 
@@ -121,7 +121,7 @@ def run(pw):
       const m = t.match(/(\\d+) trays?/); return { drawn: drawn(el), inNursery, first: el && el.closest('.tk-body') && el.closest('.tk-body').firstElementChild === el, trays: m ? +m[1] : null, text: t, tags: el ? el.querySelectorAll('.tk-fill-sizes span').length : 0, one: sow[0] ? { key: sow[0].key, trays: Math.ceil(sow[0].line.trays - 1e-9) } : null };""")
     check("Trays to fill stands at the head of Nursery, with trays, mix and varieties, and a tag for each tray size", fill["drawn"] and fill["inNursery"] and fill["first"] and fill["trays"] and "mix" in fill["text"] and "variet" in fill["text"] and fill["tags"] >= 1, fill)
     want = js(page, """const seen = new Set(); let n = 0;
-      for (const t of V.tasks()) { if (!open(t) || !t.sow || t.id === 'direct' || t.id === 'rockwool' || t.due > now) continue;
+      for (const t of V.tasks()) { if (!open(t) || !t.sow || t.id === 'direct' || t.id === 'rockwool' || t.due > plus(LRFTrays.monday(now), 6)) continue;
         if (t.id === 'live') { n += Math.ceil(t.line.trays - 1e-9); continue; }
         const b = t.line.batch; if (!b || b.medium === 'pots') continue; const g = t.line.group, key = g ? 'g' + g.id : 'b' + t.key; if (seen.has(key)) continue; seen.add(key); n += Math.ceil((g ? g.trays : b.trays) - 1e-9); }
       return { n, shared: V.tasks().some(t => open(t) && t.sow && t.due <= now && t.line.group && t.line.groupLines.length > 1) };""")
@@ -210,13 +210,13 @@ def run(pw):
       } return null;""")
     check("the plan has a planting out or a sowing in the ground whose bed another planting still holds that day, for the check", held)
     if held:
-        js(page, "V.show(arg); return null;", held["due"])
+        js(page, "V.showWeek(arg); return null;", held["due"])
         settle(page)
         fl = js(page, "const r = row(arg.key), f = r && r.querySelector('.tk-flag'), cs = f && getComputedStyle(f); return { text: f ? f.textContent : '', h: f ? f.getBoundingClientRect().height : 0, lh: cs ? parseFloat(cs.lineHeight) || 17 : 0, wrap: cs ? cs.whiteSpace : '', free: arg.free, day: LRFUI.day(E.s2d(arg.free)) };", held)
         check("its row is flagged with the day its bed is free", fl["text"].startswith("Bed not free until") and fl["day"] in fl["text"], fl)
         check("the flag is one line that does not wrap", fl["wrap"] == "nowrap" and fl["h"] <= fl["lh"] * 1.5 + 1, fl)
         page.screenshot(path=str(shots / "flag.png"))
-        js(page, "V.show(now); return null;")
+        js(page, "V.showWeek(now); return null;")
         settle(page)
 
     # ── a tick a week or more ahead asks first; within a week it does not ──
@@ -224,7 +224,7 @@ def run(pw):
     check("the plan has a task nine days or more ahead and one within the week, for the check", ahead)
     if ahead:
         before = snap(page)
-        js(page, "V.show(arg); return null;", ahead["farDue"])
+        js(page, "V.showWeek(arg); return null;", ahead["farDue"])
         settle(page)
         page.locator('#swWrap .tk-row[data-line="%s"] .tk-tick' % ahead["far"].replace('"', '\\"')).first.click()
         settle(page)
@@ -241,7 +241,7 @@ def run(pw):
         check("Record it today records it as done today", did and all(x == js(page, "return now;") for x in did), did)
         js(page, "A.undo(); return null;")
         settle(page)
-        js(page, "V.show(arg); return null;", ahead["nearDue"])
+        js(page, "V.showWeek(arg); return null;", ahead["nearDue"])
         settle(page)
         page.locator('#swWrap .tk-row[data-line="%s"] .tk-tick' % ahead["near"].replace('"', '\\"')).first.click()
         settle(page)
@@ -250,7 +250,7 @@ def run(pw):
         js(page, "A.undo(); return null;")
         settle(page)
         check("Undo gives back the plan exactly", snap(page)["plan"] == before["plan"])
-        js(page, "V.show(now); return null;")
+        js(page, "V.showWeek(now); return null;")
         settle(page)
 
     # ── "⋯": take back everything recorded ──
@@ -538,7 +538,7 @@ def run(pw):
 
     # ── the flag when another planting goes into the same bed the same day (a twin of one added for the check, then undone) ──
     before = snap(page)
-    js(page, "A.setView('sow'); return null;")
+    js(page, "A.setView('sow'); V.showWeek(A.today()); return null;")
     settle(page)
     twin = js(page, """for (const t of V.tasks()) {
         if (!open(t) || (t.id !== 'plant' && t.id !== 'direct') || t.due < now || t.line.open.length !== 1) continue;
@@ -550,11 +550,11 @@ def run(pw):
       } return null;""")
     check("a planting out with nothing else in its bed is there to be given a twin the same day, for the check", twin)
     if twin:
-        js(page, "V.show(arg); return null;", twin["due"])
+        js(page, "V.showWeek(arg); return null;", twin["due"])
         settle(page)
         tf = js(page, "const r = [...document.querySelectorAll('#swWrap .tk-row')].find(r => r.dataset.line === arg.key), f = r && r.querySelector('.tk-flag'); return { text: f ? f.textContent : '', day: LRFUI.day(E.s2d(arg.free)) };", twin)
         check("a bed another planting goes into the same day is flagged not free, with the day it is", tf["text"].startswith("Bed not free until") and tf["day"] in tf["text"], {**twin, **tf})
-        js(page, "A.undo(); V.show(now); return null;")
+        js(page, "A.undo(); V.showWeek(now); return null;")
         settle(page)
         check("the twin is gone again: the plan is exactly as it was", snap(page)["plan"] == before["plan"])
 
@@ -579,7 +579,7 @@ def run(pw):
     # the subject: a transplant late by three days or more whose first harvest moves when it is recorded three days after its day,
     # as the record itself works it out (recorded, read, and taken back at once), then each calendar is pointed at that day
     before = snap(page)
-    js(page, "A.setView('sow'); V.show(now); return null;")
+    js(page, "A.setView('sow'); V.showWeek(now); return null;")
     settle(page)
     lt = js(page, """for (const t of V.tasks()) {
         if (!open(t) || t.id !== 'plant' || t.items().length !== 1 || t.due > plus(now, -3)) continue;
@@ -641,7 +641,7 @@ def run(pw):
     # the subject is made for the check: a frost-tender transplant on a bed free for it, gone out three weeks ago, with days to
     # harvest of its own so that it is first picked five days before the frost; ten days late, the record leaves it nothing to pick
     before = snap(page)
-    js(page, "A.setView('sow'); V.show(now); return null;")
+    js(page, "A.setView('sow'); V.showWeek(now); return null;")
     settle(page)
     fr = js(page, """const d0 = plus(now, -21), k = plus(d0, 10), mk = (c, bed, dtm) => { const p = { id: A.uid(), bedId: bed.id, cropId: c.id, date: d0, ...(dtm ? { dtm } : {}) }, e2 = E.create({ ...S.plan, plantings: [...S.plan.plantings, p] }, LRFLibrary), q = e2.planting(p.id); return { p, e2, q, r: q && e2.calc(q) }; };
       for (const c of S.engine.crops().filter(c => c.frostTender && c.method === 'TP')) for (const bed of S.plan.beds) {
@@ -792,7 +792,7 @@ def run(pw):
         if pp679.locator("dialog[open] .btn.primary").count():
             pp679.locator("dialog[open] .btn.primary").click()
         pp679.wait_for_function("LRFApp.state.plan.plantings.length > 600 && !LRFApp.isSample() && (LRFApp.storage() === 'memory' || (document.getElementById('saveState') || { dataset: {} }).dataset.state === 'saved')", timeout=60000)
-    js(pp679, "A.setView('sow'); return null;")
+    js(pp679, "A.setView('sow'); V.showWeek(A.today()); return null;")
     settle(pp679)
 
     p679 = js(pp679, """const placeOf = m => `${m.r.g.name}${/\\d$/.test(m.r.g.name) ? ':' : ''} ${m.r.b.bed}`;
@@ -814,7 +814,7 @@ def run(pw):
     if p679["pl"]:
         pl = p679["pl"]
         before679 = snap(pp679)
-        js(pp679, "V.show(now); return null;")
+        js(pp679, "V.showWeek(now); return null;")
         settle(pp679)
         for _ in range(pp679.locator('#swWrap [data-hook="tasks-late"][aria-expanded="false"]').count()):
             pp679.locator('#swWrap [data-hook="tasks-late"][aria-expanded="false"]').first.click()
@@ -837,7 +837,7 @@ def run(pw):
               chosen_map)
 
         # Give grouped row a note, then record only the first location
-        js(pp679, "A.setView('sow'); V.show(now); return null;")
+        js(pp679, "A.setView('sow'); V.showWeek(now); return null;")
         settle(pp679)
         for _ in range(pp679.locator('#swWrap [data-hook="tasks-late"][aria-expanded="false"]').count()):
             pp679.locator('#swWrap [data-hook="tasks-late"][aria-expanded="false"]').first.click()
@@ -927,7 +927,7 @@ def run(pw):
                   reloaded["a"] == "Inspect both towers" and reloaded["b"] == "Check Tower 2 only" and reloaded["aDone"] == pl["date"], reloaded)
 
         # Clear remaining note and verify completed note stays, then Undo note clear without undoing completion
-        js(pp679, "A.setView('sow'); V.show(now); return null;")
+        js(pp679, "A.setView('sow'); V.showWeek(now); return null;")
         settle(pp679)
         for _ in range(pp679.locator('#swWrap [data-hook="tasks-late"][aria-expanded="false"]').count()):
             pp679.locator('#swWrap [data-hook="tasks-late"][aria-expanded="false"]').first.click()
@@ -961,7 +961,7 @@ def run(pw):
             if pp2.locator("dialog[open] .btn.primary").count():
                 pp2.locator("dialog[open] .btn.primary").click()
             pp2.wait_for_function("LRFApp.state.plan.plantings.length > 600 && !LRFApp.isSample() && (LRFApp.storage() === 'memory' || (document.getElementById('saveState') || { dataset: {} }).dataset.state === 'saved')", timeout=60000)
-        js(pp2, "A.setView('sow'); V.show(now); return null;")
+        js(pp2, "A.setView('sow'); V.showWeek(now); return null;")
         settle(pp2)
         base2 = snap(pp2)
         for _ in range(pp2.locator('#swWrap [data-hook="tasks-late"][aria-expanded="false"]').count()):
@@ -989,7 +989,7 @@ def run(pw):
               and opp_after["a"] == "Updated A only" and opp_after["b"] == "Prior B" and opp_map == pl["a"]["id"],
               {"opp": opp, "opp_after": opp_after, "opp_map": opp_map})
         # Undo note edit, then Undo completion -> restores both locations and total plants
-        js(pp2, "A.undo(); A.undo(); A.setView('sow'); V.show(now); return null;")
+        js(pp2, "A.undo(); A.undo(); A.setView('sow'); V.showWeek(now); return null;")
         settle(pp2)
         restored_pl = js(pp2, "const l = V.jobs().find(x => x.key === arg.key); return l ? { state: l.state, plants: l.plants, open: l.open.map(m => m.p.id) } : null;", pl)
         check("#679: Undo of completion restores both locations and full plant count",
@@ -1028,13 +1028,13 @@ def run(pw):
         # Issue baseline: grouped Pot up on BOTH Tasks and Nursery Week
         if p679["po"]:
             po = p679["po"]
-            js(pp2, "A.recordWork([{ id: arg.a.id, kind: 'potup' }], { date: arg.date, follow: true }); A.setView('sow'); V.show(now); return null;", po)
+            js(pp2, "A.recordWork([{ id: arg.a.id, kind: 'potup' }], { date: arg.date, follow: true }); A.setView('sow'); V.showWeek(now); return null;", po)
             settle(pp2)
             for _ in range(pp2.locator('#swWrap [data-hook="tasks-late"][aria-expanded="false"]').count()):
                 pp2.locator('#swWrap [data-hook="tasks-late"][aria-expanded="false"]').first.click()
                 settle(pp2)
             tk_pot = js(pp2, "const r = row(arg.key); return r ? (r.querySelector('.tk-sub') || {}).textContent || '' : '';", po)
-            js(pp2, "LRFTraysView.open('week'); V.show(now); return null;")
+            js(pp2, "LRFTraysView.open('week'); V.showWeek(now); return null;")
             settle(pp2)
             nu_pot = js(pp2, """const r = [...document.querySelectorAll('[data-hook="nursery-job"]')].find(x => x.dataset.line === arg.key), g = r && r.closest('[data-hook="nursery-group"]'), at = g ? [...g.querySelectorAll('[data-hook="nursery-job"]')].indexOf(r) : 0, to = g ? g.querySelectorAll('.np-group-to p') : []; return r ? r.textContent + ' | ' + (to[at] || to[0]).textContent : '';""", po)
             pp2.locator(f'[data-hook="nursery-job"][data-line={json.dumps(po["key"])}] p button').click()
@@ -1056,7 +1056,7 @@ def run(pw):
             js(pp2, """A.recordWork([{ id: arg.a.id, kind: 'potup' }], { date: arg.date, follow: true });
               A.recordWork([{ id: arg.b.id, kind: 'harden' }], { date: now, follow: true });
               A.setView('sow');
-              V.show(arg.date);
+              V.showWeek(arg.date);
               return null;""", po)
             settle(pp2)
             po_pass = js(pp2, """const l = V.jobs().find(x => x.key === arg.key);
@@ -1100,7 +1100,7 @@ def run(pw):
             js(pp2, """A.recordWork([{ id: arg.a.id, kind: 'harden' }], { date: now, follow: true });
               A.skipWork([{ id: arg.b.id, kind: 'potup' }], arg.date);
               A.setView('sow');
-              V.show(arg.date);
+              V.showWeek(arg.date);
               return null;""", po)
             settle(pp2)
             po_pass_skip = js(pp2, """const l = V.jobs().find(x => x.key === arg.key);
@@ -1142,7 +1142,7 @@ def run(pw):
             js(pp2, """A.recordSowing(arg.pl.a.id, { date: arg.meta.sowDate });
               A.recordWork([{ id: arg.pl.a.id, kind: 'field' }, { id: arg.pl.b.id, kind: 'field' }], { date: arg.pl.date, follow: true });
               A.setView('sow');
-              V.show(arg.pl.date);
+              V.showWeek(arg.pl.date);
               return null;""", {"pl": pl, "meta": done_meta})
             settle(pp2)
             done_both_job = js(pp2, """const l = V.jobs().find(x => x.key === arg.pl.key);
@@ -1186,7 +1186,7 @@ def run(pw):
               A.recordWork([{ id: arg.pl.a.id, kind: 'field' }], { date: arg.pl.date, follow: true });
               A.skipWork([{ id: arg.pl.b.id, kind: 'field' }], arg.pl.date);
               A.setView('sow');
-              V.show(arg.pl.date);
+              V.showWeek(arg.pl.date);
               return null;""", {"pl": pl, "meta": done_meta})
             settle(pp2)
             done_skip_job = js(pp2, """const l = V.jobs().find(x => x.key === arg.pl.key);
