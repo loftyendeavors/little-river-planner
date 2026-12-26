@@ -462,13 +462,13 @@ with sync_playwright() as pw:
       for (const [id, text, due] of [['day-a', 'Turn the day heat down', '2027-01-14'], ['warm-a', 'Warm the late nights', '2027-01-08'], ['dry', 'Turn on Dehumidify', '2027-03-17'],
           ['lit-a', 'Does Heat 1 fire up?', '2027-01-08'], ['wide-b', 'Fix the vents before May', '2027-01-14'], ['stray-b', 'Was another heater running?', '2027-03-17']]) b = LRFWalkLog.task(b, { id: 'season-2027-' + id, text, due, date: '2027-01-02', at: '2027-01-02T12:00:00Z' });
       LRFApp.saveWaterFeed(LRFWalkLog.tick(b, 'season-2027-wide-b', '2027-01-12', '2027-01-12T12:00:00Z'), 'Season To do'); }""")
-    ON_TASKS = "() => [...document.querySelectorAll('[data-hook=tasks-season]')].map(r => [r.dataset.line, r.querySelector('.tk-tick').getAttribute('aria-checked'), r.querySelector('.tk-when')?.textContent || ''])"
-    page2.evaluate("() => LRFApp.setView('sow')")
+    ON_TASKS = "() => [...document.querySelectorAll('[data-hook=tasks-season]')].map(r => [r.dataset.line, r.querySelector('[role=checkbox]').getAttribute('aria-checked'), r.querySelector('.tk-when')?.textContent || ''])"
+    page2.evaluate("() => { LRFApp.setView('sow'); LRFSowView.showWeek(LRFApp.today()); }")
     page2.clock.run_for(400)
     listed = page2.evaluate(ON_TASKS)
     check("a season To do is on Tasks in its week, a late one too, and not before", listed == [["season-2027-warm-a", "false", "4 days late"], ["season-2027-day-a", "false", ""]], listed)
     page2.screenshot(path=str(shots / "tasks-season-1280.png"))
-    page2.focus("[data-line=season-2027-day-a] .tk-tick")
+    page2.focus("[data-line=season-2027-day-a] [role=checkbox]")
     page2.keyboard.press("Enter")
     page2.clock.run_for(400)
     done = [page2.evaluate(ON_TASKS)[1], page2.evaluate("() => document.activeElement.closest('.tk-row')?.dataset.line")]
@@ -479,13 +479,13 @@ with sync_playwright() as pw:
     check("a check put on To do before shows on neither page, ticked or not, and stays in the plan", on_season == ["season-2027-warm-a", "season-2027-day-a", "season-2027-dry"] and len(page2.evaluate(TASKS)) == 6, [on_season, page2.evaluate(TASKS)])
     both = page2.evaluate("() => document.querySelector('[data-task=season-2027-day-a]').checked")
     page2.evaluate("() => document.querySelector('[data-task=season-2027-day-a]').click()")
-    page2.evaluate("() => { LRFApp.setView('sow'); window.signed = false; LRFApp.setFeature('climate', false); LRFApp.setFeature('water', false); }")
+    page2.evaluate("() => { LRFApp.setView('sow'); LRFSowView.showWeek(LRFApp.today()); window.signed = false; LRFApp.setFeature('climate', false); LRFApp.setFeature('water', false); }")
     page2.clock.run_for(400)
     check("a tick on either page is a tick on both, and with Climate off and signed out they still show", both and page2.evaluate(ON_TASKS) == listed, [both, page2.evaluate(ON_TASKS)])
-    page2.evaluate("() => { for (let i = 0; i < 9; i++) document.querySelector('#swWrap [data-act=week][data-by=\"7\"]').click(); }")
+    page2.evaluate("() => { for (let i = 0; i < 9; i++) document.querySelector('[data-hook=tasks-step][data-by=\"1\"]').click(); }")
     page2.clock.run_for(400)
-    ahead = [[r[0] for r in page2.evaluate(ON_TASKS)], page2.evaluate("() => document.querySelector('#tkRange').textContent")]
-    check("a later week shows what falls due in it, and counts it", ahead[0] == ["season-2027-dry"] and "nothing planned" not in ahead[1], ahead)
+    ahead = [[r[0] for r in page2.evaluate(ON_TASKS)], page2.locator('#tkDate').inner_text()]
+    check("a later week shows what falls due in it", ahead[0] == ["season-2027-dry"], ahead)
     context2.close()
     context2, page2 = opened(width=390, height=844)
     show(page2, "House A")
@@ -1501,12 +1501,12 @@ with sync_playwright() as pw:
     context.close()
     service.update({"changes": False, "hold": False})
 
-    # on a phone: from Tasks, a house, its Controls tab, and back
+    # on a phone: from the bar at the foot, a house, its Controls tab, and back
     service["changes"] = True
     context, page = opened(390, 844)
-    page.evaluate("() => document.querySelector('[data-hook=\"climate-phone-open\"]').click()")
+    page.evaluate("() => document.querySelector('#phoneBar [data-place=houses]').click()")
     came = wait(page, "51°")
-    check("on a phone Tasks has the way in, and the page fits its width", came and page.evaluate("() => document.documentElement.scrollWidth") <= 390, page.evaluate("() => document.documentElement.scrollWidth"))
+    check("on a phone the bar at the foot has the way in, and the page fits its width", came and page.evaluate("() => document.documentElement.scrollWidth") <= 390, page.evaluate("() => document.documentElement.scrollWidth"))
     page.evaluate(PRESS, "House A")
     wait(page, "Temperature, yesterday to tomorrow")
     page.clock.run_for(1000)

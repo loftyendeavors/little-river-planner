@@ -625,6 +625,11 @@
       return false;
     }
   }
+  function keepDay() {
+    try {
+      root.localStorage.setItem(DAY_KEY, A.today());
+    } catch { /* the offer stands again after a reload */ }
+  }
   const canRecord = () => A.state.ready && !A.state.unreadable && !A.isSample() && !A.windowState();
   const jobsWord = n => `${n} job${n === 1 ? '' : 's'}`;
   let starting = false;
@@ -658,31 +663,51 @@
       ended: got => {
         if (got.done || got.later) {
           result = { ...got, day: A.today() };
-          try {
-            root.localStorage.setItem(DAY_KEY, A.today());
-          } catch { /* she offers again after a reload */ }
+          keepDay();
         }
         S.render();
-        document.querySelector('.sg-line')?.scrollIntoView({ block: 'center' });
+        document.querySelector('.np-offer')?.scrollIntoView({ block: 'center' });
       }
     });
   }
-  /** The one line on today's list: her offer, or how the run went. On a phone the offer is a key for the title's row, where the counts already
-   * stand, so that today's first job stays on the first screen. She never speaks before the press. */
-  function line() {
-    if (!canRecord() || run) return null;
-    const crest = document.querySelector('#pmark svg').cloneNode(true);
-    if (result && result.day === A.today())
-      return h('div.sg-line', { dataset: { hook: 'guide-line' } }, h('span.sg-crest', { 'aria-hidden': 'true' }, crest),
-        h('div', h('b', `${jobsWord(result.done)} done`), result.later ? h('small', `${result.later} left for later`) : null));
-    if (ranToday()) return null;
+  /** The run's first key: "Start" while there is a run to offer, or null. `pale` where something else on the page holds the page's main key. */
+  function startKey(pale) {
+    if (!canRecord() || run || ranToday()) return null;
     const { list, jobs, late } = day();
     if (!list.length) return null;
-    const words = `${jobsWord(jobs)} ${late === jobs ? 'late' : 'today'}`, key = { type: 'button', dataset: { hook: 'guide-start' }, onclick: startDay };
-    if (onPhone()) return h('button.btn.primary.sg-go', { ...key, 'aria-label': `Go through ${words} with Scout`, title: 'Go through them with Scout' }, h('span.sg-crest', { 'aria-hidden': 'true' }, crest), 'Start');
-    return h('div.sg-line', { dataset: { hook: 'guide-line' } }, h('span.sg-crest', { 'aria-hidden': 'true' }, crest),
-      h('div', h('b', words), late && late < jobs ? h('small.sg-tag', `${late} late`) : null),
-      h('button.btn.primary', key, 'Start'));
+    const go = root.LRFParts.key('Start', startDay, { look: pale ? 'pale' : 'go', label: onPhone() ? `Go through ${jobsWord(jobs)} ${late === jobs ? 'late' : 'today'} with Scout` : null });
+    go.dataset.hook = 'guide-start';
+    return go;
+  }
+  /** A round key with Scout's own mark, for a page whose bar is not on screen. */
+  function markKey() {
+    const key = root.LRFParts.key('', () => root.LRFRiverBar.open(), { look: 'white', label: 'Ask Scout' });
+    key.append(crest());
+    key.classList.add('np-crest');
+    return key;
+  }
+  const crest = () => document.querySelector('#pmark svg').cloneNode(true);
+  /** For a phone's title line: Scout's mark on the key that starts the run, or alone where there is none to offer. */
+  function phoneKey(pale) {
+    const go = startKey(pale);
+    if (!go) return markKey();
+    go.prepend(crest());
+    go.classList.add('np-offer-key');
+    return go;
+  }
+  /** Today's line of Scout's: what the run got done, or, on a computer, its offer. */
+  function line(pale) {
+    const say = (words, keys) => h('section.np-card.np-offer', { dataset: { hook: 'guide-line' } }, crest(), h('p', words), keys);
+    if (canRecord() && !run && result && result.day === A.today()) return say([h('b', `${jobsWord(result.done)} done`), result.later ? h('small', ` ${result.later} left for later`) : null]);
+    const go = onPhone() ? null : startKey(pale);
+    if (!go) return null;
+    const { jobs, late } = day();
+    return say(h('b', late === jobs ? `${jobsWord(jobs)} late` : [`${jobsWord(jobs - late)} today`, late ? [', ', h('span.np-hot', `${late} late`)] : null], '. Shall we go through them?'), [root.LRFParts.key('Not now', notToday, { look: 'quiet' }), go]);
+  }
+  /** The offer, put away for the rest of the day. */
+  function notToday() {
+    keepDay();
+    S.render();
   }
 
   function init() {
@@ -692,5 +717,5 @@
     document.addEventListener('visibilitychange', () => document.hidden && pause());
     document.addEventListener('keydown', e => e.key === 'Escape' && !document.querySelector('dialog[open]') && pause());
   }
-  root.LRFScoutGuide = { init, start, cropOf, pause: () => pause(), line, day, read, aloud };
+  root.LRFScoutGuide = { init, start, cropOf, pause: () => pause(), line, phoneKey, markKey, day, read, aloud };
 })(window);

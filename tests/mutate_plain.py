@@ -26,15 +26,11 @@ def alone(cmd, timeout, env=None, cwd=None):
     return out, err
 SV, SE, SY = "js/sowview.js", "js/seeds.js", "js/sync.js"
 PAGE = [
- ("the arrow to the next week goes two weeks on", SV, "    else if (act === 'week') viewWeek(plus(ui.week, +el.dataset.by));", "    else if (act === 'week') viewWeek(plus(ui.week, 2 * el.dataset.by));"),
  ("the week's dates run a day too far", SV, "const span = (a, names) => { const x = d(a), y = d(plus(a, 6));", "const span = (a, names) => { const x = d(a), y = d(plus(a, 7));"),
  ("the sheet prints this week whatever week is listed", SV, "else if (act === 'print') printWeek(figures(), ui.week);", "else if (act === 'print') printWeek(figures(), T.monday(App.today()));"),
  ("the sheet's own week is always this one", SV, "sheet: () => sheet(figures(), ui.week || T.monday(App.today())),", "sheet: () => sheet(figures(), T.monday(App.today())),"),
- ("a phone is offered the sheet to print", SV, "framed || phone ? null : h('button.tk-quiet'", "framed ? null : h('button.tk-quiet'"),
- ("the page still calls its work jobs", SV, "a box for each task and a place for the day it was done", "a box for each job and a place for the day it was done"),
  ("the page opens on the week, not on today", SV, "arrive = null; ui.week = week; ui.day = week === T.monday(now) ? now : null;", "arrive = null; ui.week = week; ui.day = null;"),
  ("a press on a day shows the whole week still", SV, "    else if (act === 'go' || act === 'day') viewDay(el.dataset.day);", "    else if (act === 'go' || act === 'day') show(null, T.monday(el.dataset.day));"),
- ("a day's cell counts the whole week", SV, "else openOn.set(t.due, (openOn.get(t.due) || 0) + 1); }", "else openOn.set(T.monday(t.due), (openOn.get(T.monday(t.due)) || 0) + 1); }"),
  ("Gradually is the total held on demand", "js/things.js", "const PATTERN = { weekly: 'Gradually', once: 'Clear', spread: 'On demand' };", "const PATTERN = { spread: 'Gradually', once: 'Clear', weekly: 'On demand' };"),
  ("the one press moves what would change a date too", "js/cropcheck.js", "const made = App.auditStudy(), rows = made.rows, choices = Object.fromEntries(rows.map(r => [r.key, r.choice]));\n      let view", "const made = App.auditStudy(), rows = made.rows, choices = Object.fromEntries(rows.map(r => [r.key, r.take ? 'take' : 'follow']));\n      let view"),
  ("the one press does it without asking", "js/cropcheck.js", "      if (!ok) return false;\n      return !!(await App.auditApply(rows, choices));", "      return !!(await App.auditApply(rows, choices));"),

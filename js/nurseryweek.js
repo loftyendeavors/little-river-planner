@@ -590,7 +590,6 @@
       later ? h('p', h('b', `${g.open[0].sow ? 'Sown' : 'Done'} today, it goes out ${day(d(later.to))}.`), ` ${plural(later.days, 'day')} later than planned.`) : null, saidOf(m, keys),
       g.late ? h('div.np-late-keys', lateKeys(g, true)) : g.trays.length ? null : h('div.np-late-keys', groupKey(g, true)));
   }
-  const crest = () => { const key = P.key('', () => root.LRFRiverBar.open(), { look: 'white', label: 'Ask Scout' }); key.append(root.document.getElementById('pmark').querySelector('svg').cloneNode(true)); key.classList.add('np-crest'); return key; };
   function phone(m) {
     const panel = panelOf(m);
     if (panel) return [h('div.np-full', { dataset: { hook: 'nursery-panel' }, 'data-what': open.what }, panel[0], h('div.np-full-body', panel[1]), panel[2] ? h('div.np-full-foot', panel[2]) : null)];
@@ -601,7 +600,7 @@
       days.push(phoneGroup(g, m));
     }
     return [P.phoneHead('Nursery', { note: [m.day ? `${day(d(m.day))}${m.open.length || m.done.length ? ', ' : ''}` : '', noteOf(m)], keys: [at(P.key('Week', () => { open = null; if (m.day) Desk().show(null, m.week); else goDay(m.week === T.monday(m.now) ? m.now : m.week); }, { look: 'white', on: !m.day }), 'nuWeek'),
-      h('div.np-trio', at(P.key('', () => step(m, -1), { icon: 'left', look: 'white', label: `Back one ${m.day ? 'day' : 'week'}` }), 'nuBack'), at(P.key('', () => step(m, 1), { icon: 'right', look: 'white', label: `Forward one ${m.day ? 'day' : 'week'}` }), 'nuOn')), crest()] }),
+      h('div.np-trio', at(P.key('', () => step(m, -1), { icon: 'left', look: 'white', label: `Back one ${m.day ? 'day' : 'week'}` }), 'nuBack'), at(P.key('', () => step(m, 1), { icon: 'right', look: 'white', label: `Forward one ${m.day ? 'day' : 'week'}` }), 'nuOn')), root.LRFScoutGuide.markKey()] }),
     daysEl(m), linesOver(m), days, m.groups.length ? null : empty(m), m.groups.some(g => !g.late) ? null : nextEl(m),
     m.finished.length ? h('section.np-group.np-done-card', h('h3', m.day ? 'Done' : 'Done this week', h('small', amountsDone(m))), m.finished.map(g => doneEl(g, m))) : null,
     h('div.np-hands', at(P.key([m.day ? day(d(m.day)) : `${day(d(m.week))} to ${day(d(plus(m.week, 6)))}`, P.icon('down')], () => Desk().calendar('nuDate'), { look: 'white', big: true }), 'nuDate'), m.open.some(t => t.sow) ? at(P.key('Get ready', () => show({ what: 'ready' }), { look: 'white', big: true }), 'nuReady') : null)];

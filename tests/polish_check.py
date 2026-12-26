@@ -128,16 +128,16 @@ def run(browser, open_pages, close_page):
     for width, height in ((1280, 720), (1707, 960), (3440, 1440)):
         page.set_viewport_size({"width": width, "height": height}); page.wait_for_timeout(300)
         at = {}
-        for v in ("succession", "harvest", "assume", "sow", "water", "seeds"):
+        for v in ("succession", "harvest", "assume", "water", "seeds"):
             view(v); at[v] = js(TITLE, v)
         # the look of Dec 11 (DESIGN.md, "One frame"): a page that is read has one width in one place, so its name does not move from
-        # tab to tab; the sheets' names stand at one height, Tasks' and Water's (cards on the ground) at one of their own; Forecast and
+        # tab to tab; the sheets' names stand at one height; Forecast and
         # Seeds may run wider, never narrower
-        framed = {k: at[k] for k in ("succession", "sow", "water")}
+        framed = {k: at[k] for k in ("succession", "water")}
         edge = framed["succession"] and framed["succession"]["left"]
-        check(f"3. at {width} wide the pages in the frame (Successions, Tasks, Water) put their name at one edge", all(x and abs(x["left"] - edge) <= 1 for x in framed.values()), framed)
-        sheets, desk = [at[k] for k in ("succession", "assume")], [at[k] for k in ("sow", "water")]
-        check(f"3. at {width} wide the sheets' names stand at one height, and Tasks' and Water's at one of their own", all(x and abs(x["top"] - sheets[0]["top"]) <= 1 for x in sheets) and all(x and abs(x["top"] - desk[0]["top"]) <= 1 for x in desk), {"sheets": [x and x["top"] for x in sheets], "desk": [x and x["top"] for x in desk]})
+        check(f"3. at {width} wide the pages in the frame (Successions, Water) put their name at one edge", all(x and abs(x["left"] - edge) <= 1 for x in framed.values()), framed)
+        sheets = [at[k] for k in ("succession", "assume")]
+        check(f"3. at {width} wide the sheets' names stand at one height", all(x and abs(x["top"] - sheets[0]["top"]) <= 1 for x in sheets), {"sheets": [x and x["top"] for x in sheets]})
         wide = {k: at[k] for k in ("harvest", "seeds", "assume")}
         check(f"3. at {width} wide Forecast, Seeds and Crop data run at least as wide as the frame", all(x and x["left"] <= edge + 1 for x in wide.values()), [wide, edge])
     js("document.querySelector('[data-view-btn=\"water\"]').hidden = true; return 1;")

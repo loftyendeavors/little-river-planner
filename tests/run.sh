@@ -83,6 +83,7 @@ for part in ${@:-build node app1 app2 app3 app4 app5 app6 app7 app8 app9 site1 s
       benchfloor \
       ;;
     app6) sh $T/b.sh \
+      today \
       today-first \
       pull-out \
       maint \
@@ -111,7 +112,7 @@ for part in ${@:-build node app1 app2 app3 app4 app5 app6 app7 app8 app9 site1 s
       phone-bar \
       sowing \
       rapid-tick \
-      ; WIDTH=390 sh $T/b.sh field-jobs delay-fit controller \
+      ; WIDTH=390 sh $T/b.sh today field-jobs delay-fit controller \
       ; sh $T/b.sh \
       snapshot-first \
       awake \
