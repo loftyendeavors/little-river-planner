@@ -63,7 +63,7 @@
         (L.beside ? partWords : footWords)(g, list, L, Y[1]);
       }
     }
-    const headColor = b => (b.state === 'open' ? C.go : C.ink);
+    const headColor = b => (b.crop === 'Open' ? C.go : C.ink);
     /** The crop over its beds, with a line to the ends of its run. */
     function heads(g, list, L, y) {
       const all = [];

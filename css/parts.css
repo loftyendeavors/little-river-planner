@@ -668,6 +668,16 @@ button.np-kind { display: flex; align-items: center; gap: var(--np-space-12); wi
 /* a crop, a planting or a garden in hand (js/mapplant.js, js/mapmove.js, js/maparrange.js): the head's keys wait */
 .np-map .np-head > .np-keys { transition: opacity var(--speed-press) var(--ease); }
 .np-map[data-busy] .np-head > .np-keys { opacity: 0.45; }
+/* what the hand holds: the bed itself, drawn once more, a little lifted; the bed under it, and what it would be there */
+.np-hand { position: absolute; left: 0; top: 0; z-index: 6; pointer-events: none; will-change: transform, opacity; }
+.np-hand canvas { position: absolute; left: 0; top: 0; }
+.np-hand > i { position: absolute; }
+.np-hand[data-up] > i { box-shadow: 0 0 0 1px rgba(27, 58, 42, 0.06), 0 10px 26px rgba(27, 58, 42, 0.34); }
+.np-open > .np-hand { z-index: 3; }
+.np-hot { position: absolute; z-index: 5; box-shadow: 0 0 0 2px #fff, 0 0 0 5px var(--np-g4); pointer-events: none; }
+.np-tip { position: absolute; left: 0; top: 0; z-index: 7; height: 32px; padding: 0 var(--np-space-12); border-radius: var(--np-corner-round); background: var(--np-ink); color: #fff; font: 600 var(--np-type-15)/32px var(--np-face); white-space: nowrap; pointer-events: none; }
+.np-tip small { margin-left: var(--np-space-8); font: 400 var(--np-type-15)/32px var(--np-face); color: rgba(255, 255, 255, 0.8); }
+.np-map[data-hold], .np-map[data-hold] :is(.np-farm-map, .np-beds button) { cursor: grabbing; }
 /* a field wears an outline: what is in it can be changed */
 .np-field { flex: none; display: inline-flex; align-items: center; gap: var(--np-space-8); height: var(--np-key-bar); padding: 0 var(--np-space-12); border: 0; border-radius: var(--np-corner-12); background: #fff; box-shadow: inset 0 0 0 1.5px var(--np-edge); color: var(--np-ink); font: 600 var(--np-type-15)/20px var(--np-face); white-space: nowrap; }
 .np-field small { color: var(--np-mut); font: 400 var(--np-type-15)/20px var(--np-face); }

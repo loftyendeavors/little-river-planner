@@ -10,7 +10,7 @@
  *   open.redraw(unroll)              another day, or another question
  *   open.point(id), open.pick(id, room)   a bed under the hand; a picked one, moved clear of the card (room: how wide the card is). null: none
  *   open.now                         { garden, laid, el, rows, ok }: null while the farm is seen
- * tell: { name(id, garden), headline(words), opened(garden), stands(now), closed(now), press(id, event) }
+ * tell: { name(id, garden), headline(words), made(now), opened(garden), stands(now), closed(now), press(id, event) }
  */
 (function (root) {
   'use strict';
@@ -171,6 +171,7 @@
       const el = h('div.np-open', { role: 'group', 'aria-label': g.name, dataset: { garden: g.id, kind: rows ? 'rows' : g.kind }, style: { width: `${L.w}px`, height: `${L.h}px`, left: `${corner[0]}px`, top: `${corner[1]}px`, opacity: '0' } }, pics, line, beds);
       const S = this.now = { garden: g, laid: L, rows, at: corner, el, pics, beds, line, runner: { el, over: null }, ok: false, shown: false, key: '', cast: null, then: [] };
       this.hands(S);
+      this.tell.made(S);
       const casts = turn ? [] : [...this.over.querySelectorAll(':scope > .np-cast')];
       if (casts.length) casts[casts.length - 1].after(el);
       else this.over.prepend(el);

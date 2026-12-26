@@ -19,7 +19,9 @@
  *   view.nearest(at, things, box, most)   the thing nearest to a place on the ground, no more than `most` pixels off
  *   view.away(on)                     the farm goes from sight while a garden stands open
  *   view.show(host, picture, box, fade), view.unrollIn(host, picture, box, upright)   a finished picture into any place, over the last one
- * tell: { day, mark, stop, rest, hand, point, far, press }, each called as its name says.
+ *   view.adopt(event, at => held)     what was pulled out of an opened garden goes on in the hand over the farm
+ * tell: { day, mark, stop, rest, hand, point, far, press }, each called as its name says. tell.take(from, at, event): the hand pulls at a place
+ * of the farm; what it holds from then on is { move(at, event), drop(at, ok, event) }, or null, and the farm itself moves.
  */
 (function (root) {
   'use strict';
@@ -488,25 +490,47 @@
         this.tell.point(null);
         this.zoomBy(-clamp(d, -140, 140) * (p.ctrlKey ? 0.011 : 0.0032), ...at(p));
       }, { passive: false });
-      let moved = 0, t = 0, speed = [0, 0];
+      let moved = 0, t = 0, speed = [0, 0], began = null, held = null;   // held: what the hand took off the farm instead of moving it (js/mapmove.js, js/maparrange.js)
       const enough = p => moved >= (p.pointerType === 'touch' ? 12 : 5);
       el.addEventListener('pointerdown', p => {
         el.setPointerCapture(p.pointerId);
         fingers.set(p.pointerId, at(p));
         moved = fingers.size === 1 ? 0 : 99;
+        began = fingers.size === 1 ? at(p) : null;
         speed = [0, 0];
         t = p.timeStamp;
       });
+      /** What was pulled elsewhere (out of an opened garden) goes on in this hand: make(at) gives what holds it. */
+      this.adopt = (p, make) => {
+        const taken = make(at(p));
+        if (!taken) return;
+        el.setPointerCapture(p.pointerId);
+        fingers.set(p.pointerId, at(p));
+        moved = 99;
+        held = taken;
+      };
       el.addEventListener('pointermove', p => {
         if (!fingers.has(p.pointerId)) {
           if (!this.mode && p.pointerType === 'mouse') this.tell.point(at(p));
           return;
         }
-        const a = middle(), apart = fingers.size > 1 ? gap() : 0;
+        if (held) {
+          fingers.set(p.pointerId, at(p));
+          held.move(at(p), p);
+          return;
+        }
+        const a = middle(), apart = fingers.size > 1 ? gap() : 0, first = !enough(p);
         fingers.set(p.pointerId, at(p));
         const b = middle(), c = this.cam;
         moved += Math.hypot(b[0] - a[0], b[1] - a[1]);
         if (!enough(p)) return;
+        if (first && began && p.pointerType !== 'touch' && (p.buttons & 1) && !this.mode) {
+          held = this.tell.take(began, at(p), p);
+          if (held) {
+            this.tell.point(null);
+            return;
+          }
+        }
         this.tell.point(null);
         if (this.mode !== 'free' || !this.holding) {
           Object.assign(this, { mode: 'free', zoomTo: c.z, speed: { z: 0, x: 0, y: 0 }, holding: true, under: null, glide: [0, 0], hand: b });
@@ -533,6 +557,12 @@
       });
       const up = p => {
         if (!fingers.delete(p.pointerId) || fingers.size) return;
+        if (held) {
+          const taken = held;
+          held = null;
+          taken.drop(at(p), p.type === 'pointerup', p);
+          return;
+        }
         const was = this.holding, late = still() || p.timeStamp - t > 90;
         this.holding = false;
         delete el.dataset.held;

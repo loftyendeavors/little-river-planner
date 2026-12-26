@@ -4,7 +4,7 @@
  *   const drawer = new LRFMapCard.Drawer()     drawer.el stands in the page
  *   drawer.show(key, parts, { whole, name })   key: another key, another card: the old one goes as the new one comes. whole: as tall as the page
  *   drawer.hide(), drawer.key                  key: null while it is away
- *   LRFMapCard.bed(card, acts)                 a bed's card, from js/mapsay.js (card, crateCard). acts: { close, details(planting) }
+ *   LRFMapCard.bed(card, acts)                 a bed's card, from js/mapsay.js (card, crateCard). acts: { close, details(planting), move(planting) }
  *   LRFMapCard.find(acts)                      { parts, input, list, fill(rows) }: Find, and the crops to plant. acts: { title, note, close, type(words) }
  *   LRFMapCard.row({ thumb, name, detail, word, go }), LRFMapCard.WIDE: how much of the page it covers
  *
@@ -62,7 +62,8 @@
   function bed(card, acts) {
     const head = h('header.np-drawer-head', card.photo ? Parts.tile(card.photo, true) : null, h('p', h('b', card.name), h('small', card.sub)), close(acts.close));
     const several = card.several && h('div.np-several', card.several.map(p => h('button', { type: 'button', dataset: { planting: p.id }, 'aria-current': p.on ? 'true' : null, onclick: () => acts.details(p.id) }, Parts.tile(p.photo), h('b', p.name), h('small', p.when))));
-    return [head, card.led ? h('p.np-led', card.led) : null, card.year ? year(card.year) : null, several, figures(card.figures), Parts.key('All details', () => acts.details(card.planting || null), { look: 'pale' })];
+    return [head, card.led ? h('p.np-led', card.led) : null, card.year ? year(card.year) : null, several, figures(card.figures),
+      acts.move && card.planting ? Parts.key('Move to another bed', () => acts.move(card.planting), { look: 'go' }) : null, Parts.key('All details', () => acts.details(card.planting || null), { look: 'pale' })];
   }
 
   // ── Find ──

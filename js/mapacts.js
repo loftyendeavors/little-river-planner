@@ -38,11 +38,13 @@
       headline: words => {
         own.about.textContent = words;
       },
+      made: S => mover.hands(S),
       opened: g => {
         opened = Date.now();
         own.where.textContent = g.name;
         own.root.setAttribute('data-open', '');
         page.unsay();
+        if (tool && tool.into) tool.into(g);
       },
       stands: () => {
         if (face && garden.now.laid.boxes.some(([id]) => id === face.bed)) garden.pick(face.bed, Cards.WIDE);
@@ -51,6 +53,7 @@
         own.root.removeAttribute('data-open');
         own.where.textContent = '';
         own.about.textContent = '';
+        if (tool && tool.away) tool.away();
       },
       press: (id, e) => {
         if (e.detail > 1 || (e.detail && Date.now() - opened < HURRY)) return;   // the second press of two in a hurry belongs to the garden
@@ -182,7 +185,7 @@
 
     // ── planting, moving, arranging: one of them at a time has the farm in hand ──
     const desk = {
-      say, lay, drawer, back, garden, day: () => view.day, goDay: d => page.day(d), view, own, studio,
+      say, lay, drawer, back, garden, tool: () => tool, day: () => view.day, goDay: d => page.day(d), view, own, studio,
       list: bed => crops(bed),
       mark: bed => (garden.now ? garden.pick(bed, Cards.WIDE) : page.mark(bed)),
       /** stay: the garden that is open stays open. */
@@ -217,7 +220,14 @@
         }
       }
     };
-    const plant = root.LRFMapPlant.create(desk);
+    const plant = root.LRFMapPlant.create(desk), mover = root.LRFMapMove.create(desk);
+    /** The hand pulls on the farm: what stands in a bed comes with it. */
+    function take(from, now) {
+      if (tool) return tool.take ? tool.take(from, now) : null;
+      if (garden.now || mode === 'find' || mode === 'crops') return null;
+      const at = view.at(...from), all = lay().gardens.filter(g => g.kind === 'beds').flatMap(g => g.beds).filter(b => say().cropsOn(b.id, view.day).length), b = view.nearest(at, all, x => x.q, 2);
+      return b ? mover.take(b.id, now, say().plantingAt(b.id, view.day, [at[0] - b.q[0], at[1] - b.q[1]], [b.q[2], b.q[3]])) : null;
+    }
     /** The crops to plant, in the drawer; bed: for one open bed. */
     function crops(bed = null) {
       view.stop();
@@ -354,13 +364,15 @@
       if (mode === 'find') setMode('');
       if (face.kind === 'details') showDetails();
       else {
-        drawer.show(`${face.kind} ${face.bed}`, Cards.bed(card, { close: () => shut(), details }), { name: `${card.name}, ${card.sub}` });
+        drawer.show(`${face.kind} ${face.bed}`, Cards.bed(card, keysOf()), { name: `${card.name}, ${card.sub}` });
         if (root.LRFCard) root.LRFCard.redraw();
       }
       if (garden.now) garden.pick(face.bed, Cards.WIDE);
       else if (face.near) page.mark(face.bed);
       if (keyboard) drawer.el.focus({ preventScroll: true });
     }
+    /** What a bed's card can do. One planting can be moved from it; of several, the one he opens. */
+    const keysOf = () => ({ close: () => shut(), details, move: face.crate ? null : id => mover.start(App.state.engine.planting(id)) });
     function cardNow() {
       return face.crate ? say().crateCard(face.crate, view.day) : face.bed ? say().card(face.bed, face.day ?? view.day, face.planting) : null;
     }
@@ -434,7 +446,7 @@
     }
 
     return {
-      press, find, esc, follow, details: () => (face && face.kind === 'details' ? host : null),
+      press, take, find, esc, follow, details: () => (face && face.kind === 'details' ? host : null),
       week: () => toggle('week'),
       open: () => toggle('open'),
       mode: () => mode,
@@ -490,7 +502,7 @@
         if (!face || face.kind === 'details' || face.day != null) return;
         const card = cardNow();
         if (!card || (face.planting && card.planting !== face.planting && !(card.several || []).some(p => p.id === face.planting))) shut();
-        else drawer.show(drawer.key, Cards.bed(card, { close: () => shut(), details }), { name: `${card.name}, ${card.sub}` });
+        else drawer.show(drawer.key, Cards.bed(card, keysOf()), { name: `${card.name}, ${card.sub}` });
       },
       asked() {
         if (mode) back();
