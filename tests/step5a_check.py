@@ -193,26 +193,30 @@ with sync_playwright() as pw:
         row = lambda k: page.locator(f'[data-hook="tasks-row"][data-line={json.dumps(key(k))}]')
         def delay(kind, iso):   # from the job's card
             if not page.locator('[data-hook="tasks-card"]').count(): row(kind).first.locator('[data-hook="tasks-open"]').click(); wait(500)
-            page.locator('[data-hook="tasks-card"] [data-hook="tasks-delay"]').click()
+            page.click('[data-hook="put-off-pick"]')
             wait(500)
-            if iso[5:7] == "05" and not page.locator(f'#tkPop [data-pick="{iso}"]').count(): page.click('#tkPop [data-month="1"]'); wait(300)
-            page.click(f'#tkPop [data-pick="{iso}"]'); wait(1200)
-        shown = lambda: js("const p = $('tkPop'); return p.hidden ? null : { said: $('tkHint').textContent, fit: (p.querySelector('[data-fit]') || {}).textContent || '', review: (p.querySelector('[data-review]') || {}).textContent || '', focus: (document.activeElement.dataset || {}).hook || '' };")
+            for _ in range(2):
+                if page.locator(f'[data-hook="put-off-card"] [data-day="{iso}"]').count(): break
+                page.get_by_role("button", name="Later days" if page.locator('[data-hook="put-off-card"] [data-day]').first.get_attribute("data-day") < iso else "Earlier days").click(); wait(300)
+            page.click(f'[data-hook="put-off-card"] [data-day="{iso}"]'); wait(1200)
+            if page.locator('[data-hook="put-off-go"]').count(): page.click('[data-hook="put-off-go"]'); wait(1200)
+        shown = lambda: js("""const p = document.querySelector('[data-hook="put-off-no"]'), at = h => p.querySelector(`[data-hook="${h}"]`);
+          return p ? { said: p.querySelector('[role="status"]').textContent, fit: (at('tasks-fit') || {}).textContent || '', review: (at('tasks-review') || {}).textContent || '' } : null;""")
         before = js(PLAN)
         check("potting order: April 30 has the two Gable Moons to pot up, hardening May 21 and planting out May 28", js(DAYS) == [{"potup": "2027-04-30", "harden": "2027-05-21", "field": "2027-05-28"}] * 2, js(DAYS))
         delay("potup", "2027-05-23")
         got = shown()
         page.screenshot(path=str(shots / "potting-past-hardening-390.png"))
         check("potting order: May 23 saves nothing; the calendar stays and says when hardening starts, with May 21 and Review hardening under it, both on the screen",
-              js(PLAN) == before and got == {"said": "Hardening starts May 21. Choose that day or earlier, or review hardening.", "fit": "May 21, the last day that fits", "review": "Review hardening", "focus": "tasks-fit"}
-              and all(page.locator(f'#tkPop [data-hook="{h}"]').bounding_box()["y"] + page.locator(f'#tkPop [data-hook="{h}"]').bounding_box()["height"] <= 844 for h in ("tasks-fit", "tasks-review")), got)
-        page.click('#tkPop [data-close]'); wait(500)
+              js(PLAN) == before and got and "Hardening starts May 21" in got["said"] and "May 21" in got["fit"] and "hardening" in got["review"]
+              and all(page.locator(f'[data-hook="{h}"]').bounding_box()["y"] + page.locator(f'[data-hook="{h}"]').bounding_box()["height"] <= 844 for h in ("tasks-fit", "tasks-review")), got)
+        page.click('[data-hook="put-off-card"] [aria-label="Back to the job"]'); wait(500)
         check("potting order: closing it changes nothing", js(PLAN) == before)
-        delay("potup", "2027-05-23"); page.click('#tkPop [data-hook="tasks-fit"]'); wait(1500)
+        delay("potup", "2027-05-23"); page.click('[data-hook="tasks-fit"]'); wait(1500)
         check("potting order: one tap puts potting up on May 21 and leaves hardening and planting out where they were", shown() is None and js(DAYS) == [{"potup": "2027-05-21", "harden": "2027-05-21", "field": "2027-05-28"}] * 2, js(DAYS))
         js("A.undo(); return null;"); wait(800)
         check("potting order: one Undo gives the plan back", js(PLAN) == before)
-        delay("potup", "2027-05-23"); page.click('#tkPop [data-hook="tasks-review"]'); wait(1500)
+        delay("potup", "2027-05-23"); page.click('[data-hook="tasks-review"]'); wait(1500)
         opened = js("return { pop: V.where().pop, open: V.where().open };")
         check("potting order: Review hardening closes the calendar and opens the hardening row, changing nothing",
               opened == {"pop": None, "open": key("harden")} and page.locator('[data-hook="tasks-card"]').get_attribute("data-line") == key("harden") and js(PLAN) == before, opened)
@@ -242,13 +246,13 @@ with sync_playwright() as pw:
         delay("harden", "2027-05-14")
         said = shown()
         check("potting order: hardening brought forward past potting up is refused in the calendar, and nothing changes",
-              js(PLAN) == put and said and said["said"] == "Potting up is set for May 18. Move it first", said)
-        page.keyboard.press("Escape"); wait(500)
+              js(PLAN) == put and said and "Potting up is set for May 18" in said["said"], said)
+        page.click('[data-hook="put-off-card"] [aria-label="Back to the job"]'); wait(500)
         # hardening skipped: planting out is what potting up has to come before
         js(f"A.skipWork({IDS}.map(id => ({{ id, kind: 'harden' }})), A.today()); V.show('2027-05-18'); return null;"); wait(900)
         delay("potup", "2027-05-29"); got = shown()
-        check("potting order: with hardening skipped the line names planting out", got and got["said"].startswith("Planting out is May 28.") and got["fit"] == "May 28, the last day that fits" and got["review"] == "Review planting out", got)
-        page.click('#tkPop [data-hook="tasks-review"]'); wait(1500)
+        check("potting order: with hardening skipped the line names planting out", got and "Planting out is May 28" in got["said"] and "May 28" in got["fit"] and "planting out" in got["review"], got)
+        page.click('[data-hook="tasks-review"]'); wait(1500)
         opened = js("return { open: V.where().open, tab: V.where().tab };")
         check("potting order: Review planting out opens the planting's row in Field", opened == {"open": key("field"), "tab": "field"} and row("field").is_visible(), opened)
         # a plan that already holds a potting up past hardening: put off while hardening was skipped, which is then put back

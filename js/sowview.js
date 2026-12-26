@@ -1328,8 +1328,8 @@
     if (done) UI.toast(`${t.title} taken back${done.returned && unit ? ` · ${amountText(done.returned, unit)} returned to stock` : ''}${done.lost && unit ? ` · ${amountText(done.lost, unit)} could not go back: that lot is gone` : ''}${backText(done)}`, { label: 'Undo', run: App.undo });
   }
   /** Put a task off to a day, on purpose, and say what moved with it. */
-  function delayTo(t, date) {
-    const items = t.items(), before = where(items.map(i => i.id)), off = diff(date, t.due), ids = items.map(i => i.id), was = groundPairs(ids), done = App.delayWork(items, date, { quiet: true });
+  function delayTo(t, date, follow = false) {
+    const items = t.items(), before = where(items.map(i => i.id)), off = diff(date, t.due), ids = items.map(i => i.id), was = groundPairs(ids), done = App.delayWork(items, date, { quiet: true, follow });
     if (!done) return;
     // turned down by the plan's guard rails: said on the row it was asked on, once, and nothing changed (so nothing to undo)
     if (done.refused) { ui.said = { key: t.key, word: 'Not delayed', text: `to ${shortDay(date)}: ${done.refused.replace(/\.$/, '')}. Nothing changed.` }; return; }
@@ -1341,6 +1341,7 @@
     }
     const moved = movedText(before, t.id === 'plant' || t.id === 'direct');
     UI.toast([`${t.title} ${off > 0 ? 'put off to' : 'brought forward to'} ${date === App.today() ? 'today' : shortDay(date)}`, ...moved, moved.length ? '' : 'nothing else moves',
+      done.moves.length > 2 ? `${num(done.moves.length)} crops after it move too` : done.moves.map(x => `${Week.cropName(App.state.engine.crop(App.state.engine.planting(x.id).cropId).name)} goes in ${day(d(x.to))}`).join(', '),
       done.failed.length ? `${plural(done.failed.length, 'planting')} left where it was: ${done.failed[0].why}` : '',
       groundText(was, ids, done.overlaps)].filter(Boolean).join(' · '), { label: 'Undo', run: App.undo });
   }
@@ -1621,8 +1622,8 @@
     }
     return (p.offer = out);
   }
-  /** For a day that fits: what it does to the season, from the forecast's own figures. '' where no amount changes. */
-  function seasonText(t, f) {
+  /** For a day that fits: what it does to the season, from the forecast's own figures. '' where no amount changes. plain: the amounts alone, without the first pick. */
+  function seasonText(t, f, plain) {
     const F = root.LRFForecast, read = eng => {
       const own = (eng.plan.lrfNext && eng.plan.lrfNext.groups) || null, sums = new Map();
       let first = null, none = null;
@@ -1643,7 +1644,7 @@
       if (F.shown(Math.abs(diff)) > 0) said.push(`${F.amount(Math.abs(diff), was.unit, was.group)} ${diff < 0 ? 'less' : 'more'}`);
     }
     if (!said.length) return '';
-    const head = !b.first ? `No harvest (${b.none})` : a.first && +a.first !== +b.first ? `First pick ${day(b.first)}` : '';
+    const head = plain ? '' : !b.first ? `No harvest (${b.none})` : a.first && +a.first !== +b.first ? `First pick ${day(b.first)}` : '';
     const amounts = `about ${said.join(' and ')} this season`;
     return head ? `${head}, ${amounts}` : amounts[0].toUpperCase() + amounts.slice(1);
   }
@@ -1678,6 +1679,48 @@
     // after "in this bed:" the crop in the way is named mid-sentence and the bed is "it"
     const why = whyNot(t, o.blocked, o.none), ground = o.blocked.no && o.blocked.no.other;
     return o.none ? `No date works in this ${o.blocked.engine && o.blocked.no && o.blocked.engine.isTower(o.blocked.engine.bedOf(o.blocked.no.p.bedId)) ? 'tower' : 'bed'}: ${ground ? why[0].toLowerCase() + why.slice(1) : why}.` : `${why}.`;
+  }
+  // ── a job put off from its card (js/todayputoff.js): the crops after it move too, once that is said and pressed ──
+  let offSeen = null, offAnswers = new Map();
+  /** An answer worked out once for as long as the plan is the same. */
+  function offOnce(key, make) {
+    if (offSeen !== App.state.engine) { offSeen = App.state.engine; offAnswers = new Map(); }
+    if (!offAnswers.has(key)) offAnswers.set(key, make());
+    return offAnswers.get(key);
+  }
+  /** Several open jobs put off as one: a job of one is itself. */
+  function togetherOf(keys) {
+    const all = keys.map(byKey).filter(t => t && isOpen(t));
+    return all.length < 2 ? all[0] || null : { key: all[0].key, id: '', title: `${num(all.length)} jobs`, due: all.map(t => t.due).sort()[0], items: () => all.flatMap(t => t.items()) };
+  }
+  /** How long those jobs can wait with nothing else moving (Week.canWait). */
+  const offWait = keys => offOnce(`wait ${keys.join()}`, () => { const t = togetherOf(keys); return t && Week.canWait(App.state.engine, t.items(), plan => E.create(plan, root.LRFLibrary, { sowing: false })); });
+  /**
+   * What putting them off to a day does (App.delayCheck, the crops after them moved too): { ok, why } or { ok, own, after, amounts, twice } with own
+   * and after as Week.effects says them, amounts and twice in words, and `quiet` where nothing but their own days changes.
+   */
+  function offCheck(keys, date) {
+    return offOnce(`${date} ${keys.join()}`, () => {
+      const t = togetherOf(keys), f = t ? App.delayCheck(t.items(), date, { follow: true }) : { ok: false, why: '' };
+      if (!f.ok) return { ok: false, why: f.why, room: !!f.no };
+      const was = App.state.engine, own = Week.effects(was, f.engine, [...new Set(t.items().map(i => i.id))]), after = Week.effects(was, f.engine, f.moves.map(x => x.id));
+      const every = { items: () => [...own, ...after] }, amounts = seasonText(every, f, true), twice = twiceText(every, f);
+      return { ok: true, engine: f.engine, own, after, amounts, twice, failed: f.failed, quiet: !after.length && !amounts && !twice && !f.failed.length && !own.some(x => x.none || x.frost) };
+    });
+  }
+  /** For a day turned down: the last day before it that can be, and the job in the way when potting up would come after it: { fit, past }. */
+  function offInstead(keys, date) {
+    const t = togetherOf(keys), now = App.today();
+    let fit = null;
+    for (let i = 1; t && !fit && i <= 21 && plus(date, -i) > now; i++) if (plus(date, -i) !== t.due && offCheck(keys, plus(date, -i)).ok) fit = plus(date, -i);
+    return { fit, past: t && Week.pastPotUp(App.state.engine, t.items(), date) };
+  }
+  function offSave(keys, date) {
+    const t = togetherOf(keys);
+    ui.open = null;
+    ui.adjust = null;
+    if (t) delayTo(t, date, true);
+    render();
   }
   /** Close the calendar and show the planting in the way of its delay on the Timeline, at the day asked. */
   function reviewSchedule() {
@@ -2144,6 +2187,7 @@
     place: t => (t.id === 'out' ? outPlace(t.line) : t.id === 'live' ? goesTo(t)[0] : placesText(shownMembers(t.line))), after: t => outNext(t.line), picked: key => ui.mapPick[key],
     typed: key => (ui.adjust && ui.adjust.key === key ? ui.adjust.value : null), type: (key, value) => { ui.adjust = { key, ids: openIds(byKey(key)), value }; },
     markAll: keys => markAll(keys), showEarlier: () => { ui.shown.earlier = true; render(); },
+    offWait, offCheck, offInstead, offSave, review, shutJob: () => { ui.open = null; ui.adjust = null; },
     calendar: id => openPop('go', null, id), show: (dayIso, week) => show(dayIso, week), openStock, amountText, handling: t => (t.sow ? [howText(t.line), howNote(t.line)] : jobHow(t.line)), carried: t => carried(t.line),
     /** The plantings a job is for, by place, for the way to the Map. */
     places: key => { const t = byKey(key); return t ? mapTargetsOf(t).map(m => ({ id: m.p.id, name: memberPlace(m) })) : []; },
@@ -2294,7 +2338,7 @@
     else if (act === 'open') {
       if (t && isOpen(t)) { openJob(ui.open === t.key ? null : t.key); }
     }
-    else if (act === 'shut') openJob(null);
+    else if (act === 'shut') { root.LRFTodayPutOff.drop(); openJob(null); }
     else if (act === 'done') { if (t && isOpen(t)) tick(t, rowOf(key)); }
     else if (act === 'card-more') { ui.more = ui.more === key ? null : key; ui.adjust = null; render(); }
     else if (act === 'work') { ui.work = ui.work === el.dataset.work ? null : el.dataset.work; render(); const rows = $('tkRows'); if (rows) rows.scrollTop = 0; }
@@ -2425,6 +2469,7 @@
       else if (onNursery() && root.LRFNurseryWeek.escape()) return;
       else if (ui.adjust) { ui.adjust = null; render(); }
       else if (ui.open) openJob(null);
+      else if (root.LRFTodayPutOff.on()) { root.LRFTodayPutOff.drop(); render(); }
       return;
     }
     if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || ui.pop || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || document.querySelector('dialog[open]') || (document.activeElement && document.activeElement.closest('.bn-chart')) || /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '')) return;
