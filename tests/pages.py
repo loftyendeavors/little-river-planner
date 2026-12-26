@@ -7,13 +7,44 @@
 
 
 def go(page, view):
-    """Press the page's name in the bar; where it is not beside an open word, press that word first."""
-    tab = f'[data-view-btn="{view}"]'
+    """Press the page's name in the bar, or in the head of the page on screen; where it is in neither, press its word first."""
+    press_page(page, view)
+    if view == 'harvest':
+        settled(page)
+
+
+def settled(page):
+    """The Forecast at rest: it is drawn once more when the last day to sow for each crop with weeks of none is worked out."""
+    page.wait_for_function("LRFApp.state.view !== 'harvest' || [...document.querySelectorAll('#hvWrap tr.np-fc-row[data-none]')].every(tr => tr.querySelector('.np-fc-by'))", timeout=30000)
+
+
+def press_page(page, view):
+    tab, beside = f'[data-view-btn="{view}"]', f'.view:not([hidden]) .np-head [data-page="{view}"]'
+    if not page.locator(tab).is_visible() and page.locator(beside).is_visible():
+        page.click(beside)
+        return
     if not page.locator(tab).is_visible():
         page.click(f'.np-word:has({tab}) > [data-word-btn]')
         if page.evaluate("LRFApp.state.view") == view:
             return
+        if page.locator(beside).is_visible():
+            tab = beside
     page.click(tab)
+
+
+def shown(page, sel, wait=400):
+    """On the Forecast: press a choice of what the table shows, or a line of More. Both stand under a key of the head, which is
+    opened first and shut again after, so that nothing is left lying over the table. False where the page offers no such choice."""
+    if not page.locator(sel).count():
+        return False
+    menu = page.evaluate("sel => { const el = document.querySelector(sel), m = el && el.closest('.np-fc-menu'); return m && m.dataset.menu; }", sel)
+    if menu and not page.locator(sel).first.is_visible():
+        page.click(f'.np-fc-menu[data-menu="{menu}"] > .np-key')
+    page.locator(sel).first.click(timeout=8000)
+    page.wait_for_timeout(wait)
+    if menu and page.locator(f'.np-fc-menu[data-menu="{menu}"] > .np-key[aria-expanded="true"]').count():
+        page.keyboard.press('Escape')
+    return True
 
 
 # pages: how many are switched on. words, beside: what is read in the bar. whole: every word and page name in sight on one line, nothing

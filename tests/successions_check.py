@@ -594,7 +594,7 @@ with sync_playwright() as pw:
         const stock = market.rows.find(r => r.cropId === row.dataset.crop && !r.thing && r.unit === eng.unitOf(eng.crop(r.cropId)));
         return {from, to, have: stock ? LRFForecast.sendShown(LRFForecast.sum(stock.days, i0, i1), stock.unit) : 0, days: i1-i0+1};
       };
-      const row = rows.find(row => !row.dataset.thing && SU.plans(eng, eng.crop(row.dataset.crop)) &&
+      const row = rows.find(row => !row.dataset.thing && !('none' in row.dataset) && SU.plans(eng, eng.crop(row.dataset.crop)) &&
         [...row.querySelectorAll('[data-hook="fc-period"]')].some(c => period(row,c).have > 0) &&
         [...row.querySelectorAll('[data-hook="fc-period"]')].some(c => !c.textContent.trim() && !period(row,c).have));
       if (!row) return null;
@@ -608,7 +608,7 @@ with sync_playwright() as pw:
       const exact = St.view === 'succession' && D.cropId === crop && !D.thing && D.by === 'amount' && D.datesFor === 'picking' &&
         D.from === demand.from && D.to === demand.to && Math.abs(+D.want - 37 * 7 / demand.days) < 1e-6;
       A.setView('harvest'); await new Promise(r => setTimeout(r, 700));
-      const empty = qa('fc-row').find(r => r.dataset.crop === crop && !r.dataset.thing)?.querySelector('[data-hook="fc-period"].zero');
+      const empty = qa('fc-row').find(r => r.dataset.crop === crop && !r.dataset.thing)?.querySelector('[data-hook="fc-period"][data-zero]');
       if (!empty) return null;
       const nBefore = St.plan.plantings.length;
       const blankFrom = empty.dataset.from, blankTo = empty.dataset.to; empty.click();

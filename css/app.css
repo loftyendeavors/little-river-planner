@@ -1463,66 +1463,22 @@ body.phone .tk-pop .tk-plain { min-height: 44px; }
 #folderMenu { display: grid; }
 #folderMenu:empty { display: none; }
 
-/* ── harvest forecast, and planning ahead (0.15) ── */
-body[data-view="harvest"] .view-harvest { display: block; }
-body[data-view="harvest"] .library, body[data-view="harvest"] .inspector, body[data-view="harvest"] .season { display: none; }
-body[data-view="harvest"] .work { grid-template-columns: minmax(0, 1fr); }
-body[data-view="harvest"] .stage { grid-template-rows: minmax(0, 1fr); }
-.view-harvest { background: var(--surface); overflow: auto; }
 .bn-trays { color: var(--ink-2); font-size: var(--type-13); max-width: 110ch; margin-top: 10px; }
 .bn-trays b { color: var(--ink); font-weight: 650; }
 
-/* the forecast table: one hue, light to dark, for how much; the number is always there in ink */
 :root { --hv-seq: #2a78d6; }
-.hv-wrap { max-width: none; margin-left: 0; padding-inline: var(--space-24); }
-.hv-wrap .as-head, .hv-wrap .tr-stats, .hv-wrap .fc-figs, .hv-bar, .hv-wrap > .hv-note { max-width: 1240px; margin-inline: var(--frame-edge) auto; }
-.hv-wrap .tr-stats { margin-top: 20px; }
 .hv-bar { display: flex; align-items: center; gap: var(--space-8); flex-wrap: wrap; margin-top: 20px; margin-bottom: 10px; }
 .hv-bar .grow { flex: 1; }
 .hv-bar .seg { flex: none; }
 .hv-bar .seg button { padding-inline: 12px; }
-/* in Dollars the choice of To sell or Picked stays in its place, set aside, so that the bar's other controls do not move */
-.hv-series button[disabled] { color: var(--muted); cursor: default; }
-.hv-series button[disabled][aria-pressed="true"] { background: var(--line-soft); color: var(--ink-2); }
 .hv-bar .sd-filters { margin: 0; }
 .hv-bar input[type="search"] { height: 31px; width: 140px; border: 1px solid var(--line); border-radius: var(--corner-pill); background: var(--raised); padding: 0 12px; font-size: var(--type-13); }
-.hv-scroll { overflow: auto; max-height: calc(100vh - 150px); border: 1px solid var(--line); border-radius: var(--corner-12); background: var(--raised); width: fit-content; max-width: 100%; margin-inline: auto; }
-table.hv { border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; }
-.hv th, .hv td { height: 30px; padding: 0 6px; border-bottom: 1px solid var(--line-soft); white-space: nowrap; }
-.hv thead th { position: sticky; top: 0; z-index: 3; background: var(--raised); font: 500 var(--type-11) var(--body); font-variant-numeric: tabular-nums; color: var(--muted); text-align: center; vertical-align: bottom; padding-bottom: 5px; height: 40px; border-bottom: 1px solid var(--line); cursor: pointer; }
-.hv thead th b { display: block; height: 13px; font: 600 var(--type-11) var(--body); font-variant-numeric: tabular-nums; color: var(--ink-2); text-transform: uppercase; letter-spacing: 0.05em; text-align: left; }
-.hv thead th.now { color: color-mix(in srgb, var(--flag-deep) 85%, var(--ink)); font-weight: 700; box-shadow: inset 0 -2px 0 var(--flag); }
-.hv thead th.wkend { color: var(--muted); }
-.hv .hv-name, .hv .hv-total { position: sticky; z-index: 2; background: var(--raised); text-align: left; }
-.hv .hv-name { left: 0; min-width: 210px; max-width: 260px; }
-.hv .hv-total { left: 210px; min-width: 104px; text-align: right; border-right: 1px solid var(--line); font: 500 var(--type-13) var(--body); font-variant-numeric: tabular-nums; color: var(--ink-2); }
-.hv thead .hv-name, .hv thead .hv-total { z-index: 4; cursor: default; text-align: left; text-transform: uppercase; letter-spacing: 0.06em; }
-.hv thead .hv-total { text-align: right; }
 .hv-crop { display: flex; align-items: center; gap: 7px; width: 100%; border: 0; background: none; padding: 0; text-align: left; font-weight: 600; font-size: var(--type-13); color: var(--ink); overflow: hidden; }
 .hv-crop i { flex: none; width: 10px; height: 10px; border-radius: 3px; background: var(--crop, var(--muted)); }
 .hv-crop span { overflow: hidden; text-overflow: ellipsis; }
 .hv-crop small { flex: none; font: 500 var(--type-11) var(--body); font-variant-numeric: tabular-nums; color: var(--muted); }
 .hv-crop .caret { flex: none; width: 10px; color: var(--muted); font-size: var(--type-11); }
 .hv-crop[disabled] { cursor: default; }
-.hv tr.hv-var .hv-name { padding-left: 32px; font-size: var(--type-13); color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; }
-.hv tr.hv-var td { height: 26px; }
-.hv td.hv-c { min-width: 42px; text-align: right; font: 500 var(--type-13) var(--body); font-variant-numeric: tabular-nums; color: var(--ink); background: color-mix(in srgb, var(--hv-seq) var(--p, 0%), transparent); cursor: pointer; }
-.hv td.hv-c.zero { cursor: default; }
-.hv td.hv-c.zero[title] { cursor: pointer; }
-.hv td.hv-c:not(.zero):hover, .hv td.hv-c.zero[title]:hover { outline: 2px solid var(--ink); outline-offset: -2px; }
-.hv td.hv-c.now, .hv tfoot td.now { box-shadow: inset 1px 0 0 var(--flag), inset -1px 0 0 var(--flag); }
-.hv tr.hv-group th { position: sticky; left: 0; z-index: 2; text-align: left; height: 34px; padding-top: 8px; background: var(--surface); font: 800 var(--type-15)/1 var(--display); font-stretch: 80%; color: var(--ink); }
-.hv tr.hv-group th small { margin-left: 8px; font: 500 var(--type-11) var(--body); font-variant-numeric: tabular-nums; color: var(--muted); }
-.hv tr.hv-group td { background: var(--surface); }
-.hv tr.hv-sum td, .hv tfoot td { font: 600 var(--type-13) var(--body); font-variant-numeric: tabular-nums; color: var(--ink-2); text-align: right; background: var(--surface); }
-.hv tr.hv-sum .hv-name, .hv tfoot .hv-name { background: var(--surface); font: 600 var(--type-13) var(--body); color: var(--ink-2); }
-.hv tr.hv-sum .hv-total, .hv tfoot .hv-total { background: var(--surface); }
-.hv tfoot td { position: sticky; bottom: 0; z-index: 3; border-top: 1px solid var(--line); border-bottom: 0; height: 32px; }
-.hv tfoot .hv-name, .hv tfoot .hv-total { z-index: 4; }
-.hv-note { color: var(--muted); font-size: var(--type-13); margin-top: 12px; max-width: 110ch; }
-.hv-note.warn { color: var(--warn); }
-.hv-empty { padding: 30px; color: var(--ink-2); }
-.hv .btn.hv-move { margin: -6px 0 -6px 8px; }
 .dialog .hv-sheet { margin: 12px 0 0; padding: 12px 14px; max-height: 46vh; overflow: auto; border: 1px solid var(--line-soft); border-radius: var(--corner-8); background: var(--surface); font: 500 var(--type-13)/1.5 var(--mono); white-space: pre-wrap; color: var(--ink); user-select: text; }
 .dialog .hv-opts { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 10px; }
 .dialog .hv-opts label { display: inline-flex; align-items: center; gap: 6px; font-size: var(--type-13); color: var(--ink-2); }
@@ -1653,7 +1609,6 @@ body.print-landscape #printSheet { page: crewland; }
 .p-open small { color: var(--good); font-weight: 600; white-space: nowrap; }
 .p-open:hover span { color: var(--ink); }
 .tl-key .k-open { background: color-mix(in srgb, var(--good) 10%, transparent); border: 1.5px dashed color-mix(in srgb, var(--good) 70%, var(--line)); }
-.hv .hv-name { width: 210px; max-width: 210px; overflow: hidden; }
 @media (max-width: 1400px) {
   /* and the map's tools, which gained "?", keep clear of the scale at the map's other corner */
   .map-tools .tool-btn { padding-inline: var(--space-8); }
@@ -2144,8 +2099,6 @@ ul.moves b { font-weight: 600; color: var(--ink); }
 .as.ah td:first-child { padding-left: var(--space-8); }
 
 .au-new.au-crops { color: var(--warn); }
-.hv-series { flex: none; }
-.hv-series button { padding-inline: 12px; white-space: nowrap; }
 
 /* ── the seed order sheet (0.23) ── */
 .sd-row2 #sdOrder { flex: none; white-space: nowrap; padding: var(--space-4) var(--space-12); font-size: var(--type-13); }
@@ -2500,16 +2453,6 @@ body.phone .bn-line { display: none; }
 /* Tasks: which half, beside how far ahead; the kinds on a row of their own; each half under a rule of its own */
 .wkp tr.wkp-half th { font: 700 12.5pt/1.2 Georgia, serif; padding-top: 12pt; border-bottom: 1.5pt solid #000; text-transform: uppercase; letter-spacing: 0.05em; }
 
-/* Harvest: the weekly amount, asked from a crop's own row. It shows when the row is pointed at or holds the keyboard. */
-.hv-plan { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); border: 1px solid var(--line); border-radius: var(--corner-pill); background: var(--raised); padding: 1px 8px; font: 600 var(--type-11) var(--body); color: var(--ink-2); opacity: 0; pointer-events: none; }
-.hv tr.hv-row:hover .hv-plan, .hv tr.hv-row:focus-within .hv-plan, .hv-plan:focus-visible { opacity: 1; pointer-events: auto; }
-@media (hover: none) { .hv-plan { opacity: 1; pointer-events: auto; } }
-.hv-plan:hover { border-color: var(--ink-2); color: var(--ink); }
-/* what is done from the page stands at its head, as on Seeds: plan more of a crop, send what is there */
-.hv-wrap .hv-head { display: flex; align-items: flex-end; gap: 12px 28px; flex-wrap: wrap; }
-.hv-head-text { display: grid; gap: 5px; align-self: flex-start; flex: 1 1 520px; max-width: 78ch; min-width: 0; }
-.hv-head-acts { display: flex; gap: 8px; flex: none; margin-left: auto; }
-.hv-head-acts .btn { white-space: nowrap; }
 
 /* ── "Saved": the panel's own word that a change was taken (panels.js), under the heading of a planting's, a space's and the layout's panel ── */
 .insp-saved { position: sticky; top: 0; z-index: 3; margin: 0; padding: var(--space-4) var(--space-12); min-height: 28px; font-size: var(--type-13); line-height: 17px; color: var(--muted); background: var(--surface); border-bottom: 1px solid var(--line-soft); overflow-wrap: anywhere; }
@@ -2530,8 +2473,6 @@ body.phone .bn-line { display: none; }
 .bed-use { font-size: var(--type-13); color: var(--ink-2); padding-top: var(--space-4); }
 .bed-use b { font-weight: 600; }
 #fUse { width: 100%; }
-.hv-use { flex: none; }
-.hv-use button { white-space: nowrap; padding: 5px 12px; }
 
 /* ── mixed beds: the question a drop onto a held bed asks, at the bed (app.js askShare), and the bed being mixed (map.js) ── */
 .share-ask { position: fixed; z-index: 60; width: min(390px, calc(100vw - 16px)); background: var(--raised); border: 1px solid var(--line); border-radius: var(--corner-12); box-shadow: var(--shadow); padding: var(--space-12) var(--space-12) var(--space-8); display: grid; gap: var(--space-8); font-size: var(--type-13); }
@@ -3281,46 +3222,10 @@ body.phone .card-find-crop { min-height: var(--control-phone); }
   .fail-risk-more summary { min-height: var(--control-phone); padding: var(--space-8) 0; }
 }
 
-/* ───────────────────────────── The Forecast page in the frame (DESIGN.md, rule 1) ─────────────────────────────
-   The title at 24 with "?" beside it; one line of figures, the season's worth leading; the page's controls; the table.
-   What its paragraphs said is kept unseen in the page and shown by "?". */
-.hv-wrap .hv-head { align-items: center; }
-.hv-head-text { display: flex; align-items: center; gap: var(--space-8); }
-.hv-head-text h2 { font-size: var(--type-24); }
-.fc-figs { margin-top: var(--space-16); }
-/* projected revenue leads, at the largest size; the week in hand at the right of the same line; the season's figures under them */
-.fc-fig.lead b { font: 800 var(--type-32)/1 var(--display); font-stretch: 78%; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
-.fc-break { flex: 0 0 100%; height: 0; }
-/* the Season heading sorts the crops under each heading by revenue: highest, lowest, A to Z */
-.hv-sort { display: flex; align-items: flex-end; justify-content: flex-end; width: 100%; min-height: var(--control-in); border: 0; background: none; padding: 0; font: inherit; color: inherit; text-transform: inherit; letter-spacing: inherit; text-align: inherit; cursor: pointer; }   /* the target fills the cell's width, a table control's height (Codex on #99) */
-.hv-sort:hover, .hv-sort[data-order="high"], .hv-sort[data-order="low"] { color: var(--ink); }
-.hv-sort-arrow { color: var(--ink); }
-/* the season's revenue week by week: light ink bars on the line's baseline, the week in hand in orange, a week darker under the pointer */
-/* in a narrow window it shrinks with its line, keeping its shape, and never pushes the page sideways (Codex on #94) */
-.fc-spark { flex: 0 1 auto; min-width: 0; max-width: 100%; height: auto; margin-left: var(--space-16); overflow: visible; cursor: pointer; }
-.fc-spark path { fill: var(--ink-2); opacity: 0.32; transition: opacity var(--speed-press) var(--ease); }
-.fc-spark-hit { fill: transparent; }
-.fc-spark-week:hover path { opacity: 0.75; }
-.fc-spark-week.now path { fill: var(--flag); opacity: 1; }
-/* the week in hand at the right of the line; when it has a bar, an orange mark is the key to it */
-.fc-fig.now { margin-left: auto; }
-.fc-fig.now.keyed::before { content: ""; display: inline-block; width: 5px; height: 12px; margin-right: var(--space-8); border-radius: 2px 2px 0 0; background: var(--flag); }
-.fc-fig.short::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: var(--space-4); border-radius: var(--corner-pill); background: var(--warn); vertical-align: middle; }
+/* what the Forecast's "?" says */
 .hint .fc-lead p + p { margin-top: var(--space-8); }
 .hint .fc-lead + dl { margin-top: var(--space-12); padding-top: var(--space-12); border-top: 1px solid var(--line-soft); }
-/* the whole season at one press: every week on the screen, the columns sharing what the crop names and the season leave */
-.hv-scroll.fit { width: auto; }
-table.hv.fit { width: 100%; table-layout: fixed; }
-.hv.fit .hv-name { width: 150px; min-width: 150px; max-width: 150px; }
-.hv.fit .hv-total { left: 150px; width: 120px; min-width: 120px; overflow: hidden; text-overflow: ellipsis; }
 .hv-bar .seg button { white-space: nowrap; }
-.hv.fit td.hv-c, .hv.fit tfoot td, .hv.fit thead th { min-width: 0; padding-inline: 1px; font-family: var(--body); font-size: var(--type-11); overflow: hidden; }
-.hv.fit thead th b { overflow: hidden; }
-.hv.fit .hv-name, .hv.fit .hv-total { padding-inline: 6px; }
-.hv.fit tfoot .hv-name, .hv.fit tfoot .hv-total { font-size: var(--type-13); }
-.hv.fit tfoot .hv-name { overflow: hidden; text-overflow: ellipsis; }
-/* a column too narrow for even "1.2k" keeps its shade; the figure is under the pointer and a click away */
-.hv.fit.bare td.hv-c, .hv.fit.bare tfoot td:not(.hv-name):not(.hv-total) { color: transparent; }
 /* a figure's plantings: a row each, its photograph, variety, bed and amount, and how it is picked as tags */
 .dialog ul.hv-from li.row { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: var(--space-12); padding: var(--space-8) 0; }
 .dialog ul.hv-from li.row .row-name { display: block; font: 600 var(--type-13) var(--body); color: var(--ink); }
@@ -3336,10 +3241,10 @@ body[data-view="water"] .library, body[data-view="water"] .inspector, body[data-
 body[data-view="water"] .work { grid-template-columns: minmax(0, 1fr); }
 body[data-view="water"] .stage { grid-template-rows: minmax(0, 1fr); }
 /* Climate fills the stage */
-body[data-view="climate"] .view-climate { display: block; min-height: 0; }
-body[data-view="climate"] :is(.library, .inspector, .season, .view-sow) { display: none; }
-body[data-view="climate"] .work { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
-body[data-view="climate"] .stage { grid-template-rows: minmax(0, 1fr); }
+body[data-view="climate"] .view-climate, body[data-view="harvest"] .view-harvest { display: block; min-height: 0; }
+body:is([data-view="climate"], [data-view="harvest"]) :is(.library, .inspector, .season, .view-sow) { display: none; }
+body:is([data-view="climate"], [data-view="harvest"]) .work { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+body:is([data-view="climate"], [data-view="harvest"]) .stage { grid-template-rows: minmax(0, 1fr); }
 #wfWrap { max-width: 960px; }
 .wf-line, .wf-choice { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-16); }
 .wf-line { margin: var(--space-8) 0; }
@@ -3580,19 +3485,6 @@ body.phone .wf-board button, body.phone .wf-tools button, body.phone .wf-dashboa
   .tk-mode button, .tk-today, .tk-date, .wf-board .btn, .wf-dashboard-head .btn, .wf-dashboard-head .seg button, #leForm .seg button { min-height: var(--control-phone); }
 }
 
-/* The whole season, tidied (Dec 9 2026): the page's head lines up with the wider table under it; the crop column wide enough
-   for a name and its unit; each figure centred under its week; the table's height kept to the window (js/harvestview.js, fitHeight). */
-.hv-wrap:has(.hv-scroll.fit) :is(.as-head, .fc-figs, .hv-bar) { max-width: var(--frame); }
-.hv-wrap .hv-scroll.fit { max-width: min(100%, var(--frame)); margin-inline: var(--frame-edge) auto; }
-.hv.fit .hv-name { width: 184px; min-width: 184px; max-width: 184px; }
-.hv.fit .hv-total { left: 184px; width: 112px; min-width: 112px; }
-.hv.fit .hv-crop { gap: 6px; }
-.hv.fit .hv-crop small { font-weight: 400; }
-.hv.fit td.hv-c, .hv.fit tfoot td:not(.hv-name):not(.hv-total) { text-align: center; }
-.hv.fit thead th b { text-align: left; padding-left: 1px; letter-spacing: 0; text-overflow: clip; }
-.hv.fit tr.hv-sum .hv-name { text-align: left; }
-.hv.fit tr.hv-var .hv-name { padding-left: 26px; }
-.hv-wrap:has(.hv-scroll) { padding-bottom: var(--space-24); }
 
 /* One group of pots or crates in Edit layout (owner's drawing, Dec 9): picture, then one setting a line in two soft groups */
 .crate-card { padding: var(--space-12); display: grid; gap: var(--space-12); }
@@ -3714,9 +3606,6 @@ select.cc-in { width: auto; max-width: 16ch; cursor: pointer; }
   .fd-farm h3,
   .find-group-name,
   .garden-label,
-  .hv thead .hv-name,
-  .hv thead .hv-total,
-  .hv thead th b,
   .insp-section h3,
   .le-pill b,
   .lib-meta,
@@ -3756,11 +3645,9 @@ select.cc-in { width: auto; max-width: 16ch; cursor: pointer; }
   .date-big,
   .dialog h2,
   .dialog.op-sheet .op-head h2,
-  .fc-fig.lead b,
   .file-drop p,
   .fix-title,
   .garden-label,
-  .hv tr.hv-group th,
   .le-pill b,
   .library h2,
   .insp-head h2,
@@ -4024,8 +3911,8 @@ dialog::backdrop { background: rgb(var(--ink-a) / 0.28); }
 .card-title h2 { font: 700 var(--type-24)/1.1 var(--display); letter-spacing: -0.025em; }
 
 /* ── 6. the pages that are read: a sheet on the ground ── */
-.as th, .hv thead th, .sd thead th, .au th, .wkp thead th { font: 500 var(--type-11) var(--body); color: var(--muted); letter-spacing: 0; }
-.as td, .as th, .hv th, .hv td { border-bottom-color: var(--line-soft); }
+.as th, .sd thead th, .au th, .wkp thead th { font: 500 var(--type-11) var(--body); color: var(--muted); letter-spacing: 0; }
+.as td, .as th { border-bottom-color: var(--line-soft); }
 .eyebrow { font: 500 var(--type-13) var(--body); color: var(--muted); }
 .frame-figs { color: var(--muted); }
 .frame-figs b, .frame-figs strong { color: var(--ink); }
@@ -4052,17 +3939,14 @@ td select { padding-left: var(--space-4); background-position: right 6px center;
 /* the three kinds of page. The farm: plates over the map. The desk: cards on the ground (Tasks, Water). The sheet: one
    white page on the ground, for what is read (Forecast, Nursery, Seeds, Successions) */
 .view-sow, .view-water { background: transparent; }
-.view-seeds, .view-trays > .tr-wrap:not([data-tab="week"]), .view-harvest, .view-succession { background: var(--raised); margin: var(--gap-plate); border-radius: var(--corner-20); box-shadow: var(--shadow-card); }
+.view-seeds, .view-trays > .tr-wrap:not([data-tab="week"]), .view-succession { background: var(--raised); margin: var(--gap-plate); border-radius: var(--corner-20); box-shadow: var(--shadow-card); }
 .view-timeline { background: var(--raised); margin: var(--gap-plate); border-radius: var(--corner-20); box-shadow: var(--shadow-plate); overflow: hidden; }
 .tl-head, .tl-corner { background: var(--raised); }
 .tl-tools { padding: 10px 12px; border-bottom-color: var(--line-soft); }
 .tl-tools > button, .tl-zoom > button { border: 0; box-shadow: var(--shadow-rest); }
-.hv-scroll { border: 0; box-shadow: inset 0 0 0 1px var(--line-soft); border-radius: var(--corner-12); }
 .sd-panel { border-left-color: var(--line-soft); }
 .sd-panel.has-card { background: var(--look-ground); }
 
-/* the figure that leads a page is allowed to lead */
-.fc-fig.lead b { font: 700 var(--type-32)/1 var(--display); letter-spacing: -0.035em; font-variant-numeric: tabular-nums; }
 .as-head h2, .sd-title h2, .su-head h2, .wf-title h2, .tr-wrap > h2 { letter-spacing: -0.028em; }
 
 /* the season's curve is the farm's green */
@@ -4106,24 +3990,21 @@ body[data-view="map"]:has(#map:not(.on-photo)) { background: #c3d7c3; }
   --page-pad: clamp(16px, 1.7vw, 34px);
   --page-top: 30px;
 }
-.view-succession, .view-harvest, .view-seeds {
+.view-succession, .view-seeds {
   width: min(100% - 2 * var(--gap-plate), var(--frame) + 2 * var(--page-pad)); margin-inline: auto; container: page / inline-size;
 }
-.view-harvest, .view-seeds { width: min(100% - 2 * var(--gap-plate), var(--frame-wide) + 2 * var(--page-pad)); }
+.view-seeds { width: min(100% - 2 * var(--gap-plate), var(--frame-wide) + 2 * var(--page-pad)); }
 .view-sow, .view-water, .view-trays { container: page / inline-size; }
 .view > .as-wrap { max-width: none !important; margin: 0; padding: var(--page-top) var(--page-pad); }
 .view-trays { background: none; }   /* the Nursery stands on the ground: This week is all of the new look, its other pages are a plate each */
 .view-trays > .tr-wrap[data-tab="week"] { display: block !important; padding: 0; }
 .view-sow > .as-wrap, .view-water > .as-wrap { max-width: calc(var(--frame) + 2 * var(--page-pad)) !important; margin-inline: auto; }
-.hv-wrap .as-head, .hv-wrap .tr-stats, .hv-wrap .fc-figs, .hv-bar, .hv-wrap > .hv-note,
-.hv-wrap:has(.hv-scroll.fit) :is(.as-head, .fc-figs, .hv-bar) { max-width: none; margin-inline: 0; }
-.hv-scroll, .hv-wrap .hv-scroll.fit { width: auto; max-width: 100%; margin-inline: 0; }
 
 .bn-pools, .bn-facts { max-width: none; }
 
 
 /* ── 11.2 the masthead: a page says its name once, at one size, and its figures under it ── */
-.as-head h2, #wkTitle, .wf-title h2, .su-head h2, .sd-title h2, .hv-head h2 {
+.as-head h2, #wkTitle, .wf-title h2, .su-head h2, .sd-title h2 {
   font: 700 var(--type-24)/1.1 var(--display); letter-spacing: -0.034em; font-stretch: 100%;
 }
 .tr-wrap h3, .wf-board-head h3, .bn-head h3, .bn-edit h3, .su-main h3, .wf-block h3, .bn-sup h3 { font: 700 var(--type-18)/1.2 var(--display); letter-spacing: -0.022em; font-stretch: 100%; }
@@ -4142,7 +4023,7 @@ body[data-view="map"]:has(#map:not(.on-photo)) { background: #c3d7c3; }
 .wf-board, .tk-list, .tk-week, .tk-upcoming { border-radius: var(--corner-20); box-shadow: var(--shadow-card); }
 
 /* ── 11.4 one table: quiet heads, rows that answer the pointer, boxes that wait until wanted ── */
-.as thead th, .sd thead th, .hv thead th, .bn-edit thead th, .tr-plan thead th, .bn-sup thead th, .tr-weeks thead th, .wf-grid-table thead th {
+.as thead th, .sd thead th, .bn-edit thead th, .tr-plan thead th, .bn-sup thead th, .tr-weeks thead th, .wf-grid-table thead th {
   font: 550 var(--type-11)/1.25 var(--body); color: var(--muted); letter-spacing: 0; text-transform: none;
 }
 :where(.as, .sd, .bn-edit table, .tr-plan table, .bn-sup table, .tr-weeks table) > tbody > tr { transition: background-color var(--speed-press) var(--ease); }
@@ -4161,7 +4042,6 @@ body[data-view="map"]:has(#map:not(.on-photo)) { background: #c3d7c3; }
 }
 /* a crop's own row in the seed list: a band of the ground, not a grey bar */
 .sd tr.sd-crop > td, .sd-crop > td { background: color-mix(in srgb, var(--look-ground) 70%, #fff); }
-.hv-scroll { box-shadow: inset 0 0 0 1px var(--line); border-radius: var(--corner-12); }
 
 /* ── 11.5 the Timeline: the same sheet, quieter rules, softer bars ── */
 .tl-section { background: color-mix(in srgb, var(--ink) 7%, var(--raised)); border-top: 0; border-bottom: 0; box-shadow: inset 0 1px 0 var(--line), inset 0 -1px 0 var(--line-soft); }
@@ -4266,7 +4146,7 @@ dialog, .dialog { border-radius: var(--corner-20); }
 .map-tools .tool-btn, .map-tools .icon-btn, .map-tools .help-btn { box-shadow: none; background: none; height: 30px; border-radius: var(--corner-8); }
 .map-tools .tool-btn:hover, .map-tools .icon-btn:not(:disabled):hover, .map-tools .help-btn:hover, .map-tools .tool-btn[aria-pressed="true"] { background: var(--tint); }
 /* figures stand in columns wherever they are read down */
-td, th, .tr-stat b, .frame-figs b, .fc-fig b, .tk-up-fig b, .lib-count { font-variant-numeric: tabular-nums; }
+td, th, .tr-stat b, .frame-figs b, .tk-up-fig b, .lib-count { font-variant-numeric: tabular-nums; }
 /* what opens over the page arrives */
 @media (prefers-reduced-motion: no-preference) {
   dialog[open] { animation: lrf-pop-in var(--speed-move) var(--ease) both; }
@@ -4418,7 +4298,7 @@ body[data-lib-shut]:not([data-layout]):not(.phone):not(.armed) { --lib-w: calc(3
 /* Water's page stands in the same frame as Tasks: its own padding is the page's */
 @media (min-width: 701px) { #wfWrap { padding: var(--page-top) var(--page-pad) 80px; } }
 /* figures stand in columns in a table's head too: a head's own font does not undo them */
-:is(.as, .hv, .sd, .au, .wkp, .bn-edit, .tr-plan, .bn-sup, .tr-weeks, .wf-grid-table) :is(thead th, th) { font-variant-numeric: tabular-nums; }
+:is(.as, .sd, .au, .wkp, .bn-edit, .tr-plan, .bn-sup, .tr-weeks, .wf-grid-table) :is(thead th, th) { font-variant-numeric: tabular-nums; }
 /* on a phone the plates stand closer to the edge and the switches' tracks are thinner, so a small phone shows Today's first job
    on its first screen */
 body.phone { --gap-plate: var(--space-4); }
@@ -4432,7 +4312,7 @@ body.phone :is(.tk-mode, .tk-tabs) { padding: 1px; }
 /* on a short window (a laptop of 860 or less) the page and the card tighten cleanly so a crop's card shows its last row above its bar */
 @media (max-height: 860px) {
   :root { --page-top: var(--space-12); }
-  .view-seeds, .view-harvest, .view-succession { margin-top: var(--space-4); }
+  .view-seeds, .view-succession { margin-top: var(--space-4); }
 
 }
 /* ══ 13. The sweep after the look (Dec 12): what the look left awkward on the made-up farm ══ */

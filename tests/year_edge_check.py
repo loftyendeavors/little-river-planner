@@ -16,6 +16,8 @@ usage: python3 -I year_edge_check.py <app-dir-or-built-site> <shots-dir> [backup
 import functools, http.server, json, os, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import shown
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 backup = sys.argv[3] if len(sys.argv) > 3 else None
 WIDTH = int(os.environ.get("WIDTH", "1480")); STOP = os.environ.get("STOP_AT_FAIL") == "1"
@@ -154,23 +156,23 @@ def run(pw):
     page.evaluate("LRFApp.setView('harvest')"); page.wait_for_timeout(400)
     page.evaluate(f"LRFApp.setDate(new Date({YEAR}, 0, 12))"); page.wait_for_timeout(800)
     f = js(page, """const m = F.kept(S.engine, { year: Y }), rw = m.rows.find(r => r.cropId === arg.keeper && !r.thing), line = hook('fc-carried');
-      const crop = line && line.previousElementSibling, cells = line ? [...line.querySelectorAll('td.hv-c')] : [], total = line ? line.querySelector('.hv-total').textContent : null, mine = crop ? crop.querySelector('.hv-total').textContent : null;
-      return { name: line ? line.querySelector('.hv-name').textContent : null, total, mine, crop: crop ? crop.dataset.crop : null, carried: rw ? rw.carriedTotal : 0, own: rw ? rw.total - rw.carriedTotal : 0,
+      const crop = line && line.previousElementSibling, cells = line ? [...line.querySelectorAll('td.np-fc-c')] : [], total = line ? line.querySelector('.np-fc-total').textContent : null, mine = crop ? crop.querySelector('.np-fc-total').textContent : null;
+      return { name: line ? line.querySelector('.np-fc-name').textContent : null, total, mine, crop: crop ? crop.dataset.crop : null, carried: rw ? rw.carriedTotal : 0, own: rw ? rw.total - rw.carriedTotal : 0,
         want: rw ? F.amount(rw.carriedTotal, rw.unit, rw.group) : null, wantOwn: rw ? F.amount(rw.total - rw.carriedTotal, rw.unit, rw.group) : null, cells: cells.filter(c => c.textContent).length,
         season: hook('fc-season-total') ? hook('fc-season-total').textContent : null, worth: m.rows.reduce((n, r) => n + r.worth, 0) };""", case)
     check("Forecast: the stock carried in from the year before is a line of its own under its crop, with its own Season figure", f["name"] == f"Carried in from {YEAR - 1}" and f["crop"] == case["keeper"] and f["carried"] > 0 and f["total"] == f["want"] and f["cells"] >= 1, f)
     # in the week where the carried line has a figure, the crop's own cell holds only the year's own harvest
     c = js(page, """const m = F.kept(S.engine, { year: Y }), rw = m.rows.find(r => r.cropId === arg.keeper && !r.thing), line = hook('fc-carried'), crop = line && line.previousElementSibling;
-      const heads = [...document.querySelectorAll('[data-hook="fc-table"] thead th[data-col]')], cells = line ? [...line.querySelectorAll('td.hv-c')] : [], k = cells.findIndex(x => x.textContent);
+      const heads = [...document.querySelectorAll('[data-hook="fc-table"] thead th[data-col]')], cells = line ? [...line.querySelectorAll('td.np-fc-c')] : [], k = cells.findIndex(x => x.textContent);
       if (k < 0 || !crop) return null;
-      const col = F.periods(m, 'week').find(x => x.key === heads[k].dataset.col), own = col ? F.sum(rw.days.map((v, i) => v - rw.carried[i]), col.i0, col.i1) : null, mine = [...crop.querySelectorAll('td.hv-c')][k];
+      const col = F.periods(m, 'week').find(x => x.key === heads[k].dataset.col), own = col ? F.sum(rw.days.map((v, i) => v - rw.carried[i]), col.i0, col.i1) : null, mine = [...crop.querySelectorAll('td.np-fc-c')][k];
       return { col: heads[k].dataset.col, own, text: mine.textContent, title: mine.title || '', want: own > 1e-9 ? F.amount(own, rw.unit, rw.group) : '' };""", case)
     check("Forecast: the crop's own line is the year's harvest without it, in its Season figure and in the week the carried stock is sold", f["mine"] == f["wantOwn"] and c and ((c["own"] <= 1e-9 and c["text"] == "") or (c["want"] and c["title"].endswith(c["want"]))), [f, c])
     w = js(page, "const without = E.create({ ...S.plan, plantings: S.plan.plantings.filter(p => p.id !== arg.dec) }, LRFLibrary), rw = F.kept(S.engine, { year: Y }).rows.find(r => r.cropId === arg.keeper && !r.thing); return { up: worth(S.engine) - worth(without), carried: rw.carriedWorth, foot: hook('fc-season-total').textContent };", case)
     check("Forecast: the season's worth counts it once", abs(w["up"] - w["carried"]) < 1e-6 and w["carried"] > 0, w)
     page.screenshot(path=str(shots / "forecast-carried.png"))
     # its popup lists the December planting alone, and says it is carried in
-    js(page, "const line = hook('fc-carried'), cell = line && [...line.querySelectorAll('td.hv-c')].find(c => c.textContent); if (cell) cell.click(); return !!cell;")
+    js(page, "const line = hook('fc-carried'), cell = line && [...line.querySelectorAll('td.np-fc-c')].find(c => c.textContent); if (cell) cell.click(); return !!cell;")
     page.wait_for_timeout(400)
     p = js(page, "const d = hook('fc-from'); return d ? { title: d.querySelector('h2').textContent, rows: hooks('fc-from-row').map(r => r.dataset.planting) } : null;")
     check("Forecast: a figure on the carried line lists the December planting alone, and says it is carried in", p and p["rows"] == [case["dec"]] and f"carried in from {YEAR - 1}" in p["title"], p)
@@ -181,7 +183,7 @@ def run(pw):
     check("Forecast \"?\": it says what is carried in from the year before and what is to sell after Dec 31", f"Carried in from {YEAR - 1}" in hlp and "After Dec 31" in hlp and str(YEAR + 1) in hlp, hlp[-600:])
     page.keyboard.press("Escape"); page.wait_for_timeout(200)
     # on Picked there is no carried line: nothing of it is picked in the year
-    if page.locator("[data-hv-series=picked]").count(): page.locator("[data-hv-series=picked]").first.click(); page.wait_for_timeout(400)
+    if page.locator("[data-hv-series=picked]").count(): shown(page, "[data-hv-series=picked]")
     check("Forecast on Picked: no carried line, nothing of it being picked in the year", page.locator("[data-hv-series=picked][aria-pressed=true]").count() == 1 and page.locator('[data-hook="fc-carried"]').count() == 0)
     browser.close()
 

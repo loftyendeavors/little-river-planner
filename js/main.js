@@ -84,7 +84,8 @@
   function drawWords() {
     const view = App.state.view;
     for (const word of words) {
-      const pages = pagesOf(word), on = pages.includes(view), many = pages.length > 1, key = keyOf(word), waits = word.querySelector('[data-view-btn][data-pending]:not([hidden])');
+      // a page of the new look with a head of its own says its word's pages there (js/parts.js, pagesOf): the bar keeps the word alone
+      const pages = pagesOf(word), on = pages.includes(view), own = on && !!word.querySelector(`[data-view-btn="${view}"][data-own-head]`), many = pages.length > 1 && !own, key = keyOf(word), waits = word.querySelector('[data-view-btn][data-pending]:not([hidden])');
       word.hidden = !pages.length;   // its pages are switched off: the word goes with them and the bar closes up
       word.toggleAttribute('data-open', on && many);
       key.toggleAttribute('data-here', on && !many);

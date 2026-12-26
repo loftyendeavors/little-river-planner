@@ -13,7 +13,7 @@ from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import plan_store
-from pages import bar
+from pages import bar, settled
 
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 backup = sys.argv[3] if len(sys.argv) > 3 else None
@@ -73,7 +73,7 @@ def run(browser, open_pages, close_page):
 
     page = open_page(1280, 720)
     js = lambda body, arg=None: page.evaluate("(arg) => { " + PRE + " " + body + " }", arg)
-    view = lambda v: (js(f"A.setView('{v}'); return 1;"), page.wait_for_timeout(700))
+    view = lambda v: (js(f"A.setView('{v}'); return 1;"), page.wait_for_timeout(700), settled(page))
 
     faces = js("return [...document.fonts].map(f => f.family.replace(/\"/g, '') + ' ' + f.status).sort();")
     check("the page is measured in the planner's own typeface", "Instrument Sans loaded" in faces, faces)
@@ -87,10 +87,10 @@ def run(browser, open_pages, close_page):
       if (cs && Math.abs(probe('1111') - probe('0000')) > 0.01) out.push(['1111 and 0000 differ', probe('1111'), probe('0000')]);
       return out;"""
     view("harvest")
-    fc = js(EVERY, ['[data-hook="fc-period"]', '#hvWrap .hv-total', '#hvWrap thead th', '#hvWrap tr.hv-sum td:not(.hv-name)', '#hvWrap tfoot td:not(.hv-name)'])
+    fc = js(EVERY, ['[data-hook="fc-period"]', '#hvWrap .np-fc-total', '#hvWrap thead th', '#hvWrap tr.np-fc-sum td:not(.np-fc-name)', '#hvWrap tfoot td:not(.np-fc-name)'])
     check("1. the Forecast table is in the text typeface, with tabular figures in every column of figures (its weeks, totals, sums and foot)", fc == [], fc)
     rows = js("return [...document.querySelectorAll('[data-hook=\"fc-row\"]')].filter(vis).map(r => Math.round(r.getBoundingClientRect().height * 10) / 10);")
-    check("1. the Forecast table keeps its density, every crop's row 30 high, as before", len(rows) > 20 and set(rows) == {30}, sorted(set(rows)))
+    check("1. every crop's row of the Forecast is one height, and low enough for 20 on a laptop's screen", len(rows) > 20 and len(set(rows)) == 1 and rows[0] <= 32, sorted(set(rows)))
     view("timeline")
     tf = js(EVERY, ['#timelineView .tl-label small', '#timelineView .tl-month', '#timelineView .tl-group-name small'])
     check("1. the Timeline's lengths, months and counts are in the text typeface, with tabular figures", tf == [], tf)
@@ -121,9 +121,9 @@ def run(browser, open_pages, close_page):
     check("2. the name reads at 4.5:1 or more on its plate, on the farm's bars (some found) and in every crop colour", plate["bars"] > 0 and plate["worst"] >= 4.5 and plate["hues"] >= 20 and len(plate["every"]) == plate["hues"] and all(r >= 4.5 for _, r in plate["every"]), plate)
 
     # ══ 3. the pages that are read stand in one frame ══
-    TITLE = """const v = document.querySelector('.view-' + arg); const t = [...v.querySelectorAll('h2')].filter(vis).sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)[0];
+    TITLE = """const v = document.querySelector('.view-' + arg); const t = [...v.querySelectorAll('h2, .np-head h1')].filter(vis).sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)[0];
       const w = v.querySelector('.as-wrap, .sd-main, #cdWrap'), wr = w && w.getBoundingClientRect(), r = t && t.getBoundingClientRect();
-      return t ? { left: Math.round(r.left * 10) / 10, top: Math.round(r.top * 10) / 10, wrapLeft: Math.round(wr.left), wrapRight: Math.round(innerWidth - wr.right) } : null;"""
+      return t ? { left: Math.round(r.left * 10) / 10, top: Math.round(r.top * 10) / 10, wrapLeft: wr && Math.round(wr.left), wrapRight: wr && Math.round(innerWidth - wr.right) } : null;"""
     js("document.querySelector('[data-view-btn=\"water\"]').hidden = false; return 1;")
     for width, height in ((1280, 720), (1707, 960), (3440, 1440)):
         page.set_viewport_size({"width": width, "height": height}); page.wait_for_timeout(300)
@@ -252,7 +252,7 @@ def run(browser, open_pages, close_page):
     # ══ 7. a control's title, said by the planner's own hint ══
     page = open_page(1280, 720)
     js = lambda body, arg=None: page.evaluate("(arg) => { " + PRE + " " + body + " }", arg)
-    view = lambda v: (js(f"A.setView('{v}'); return 1;"), page.wait_for_timeout(700))
+    view = lambda v: (js(f"A.setView('{v}'); return 1;"), page.wait_for_timeout(700), settled(page))
     SAME = """const norm = s => (s || '').replace(/[…\\s.:]+/g, ' ').trim().toLowerCase();
       return [...document.querySelectorAll('#mapView [title], #timelineView [title], #harvestView [title], #assumeView [title]')].filter(vis).filter(e => { const t = norm(e.title), l = norm(e.getAttribute('aria-label') || e.innerText); return t && t === l; }).map(e => e.title).slice(0, 8);"""
     TIP = "const t = document.querySelector('[data-hook=\"tip\"]'); return t ? t.textContent : null;"

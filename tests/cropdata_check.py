@@ -527,7 +527,7 @@ def main():
         after_unit = page.evaluate("id => ({ unit: LRFApp.state.engine.harvestFor(id).unit.value, mine: LRFApp.state.engine.harvestFor(id).price.mine, confirmed: LRFCropData.priceConfirmed(LRFApp.state.engine.harvestFor(id), LRFApp.planYear()), open: LRFCropView.crops().open.length, inOpen: LRFCropView.crops().open.some(m => m.id === id), btn: Boolean(document.querySelector('[data-hook=\"cd-confirm\"]')) })", tomato)
         go(page, 'harvest')
         settle()
-        fc_note = page.evaluate("() => (document.querySelector('[data-hook=\"fc-unconfirmed\"]') || {}).textContent || ''")
+        fc_note = page.evaluate("() => (document.querySelector('[data-hook=\"fc-doubt\"][data-doubt=\"prices\"]') || {}).textContent || ''")
         go(page, 'assume')
         open_crop('Tomato')
         page.evaluate("() => LRFApp.undo({ quiet: true })")
@@ -555,7 +555,7 @@ def main():
               old_typed
               and after_typed == {'mine': 4.1, 'confirmed': True, 'open': open0 - 1}
               and after_unit == {'unit': 'pint', 'mine': 4.1, 'confirmed': False, 'open': open0, 'inOpen': True, 'btn': True}
-              and f'{open0} unconfirmed' in fc_note
+              and f'{open0} price' in fc_note
               and after_undo == {'unit': orig_unit, 'mine': 4.1, 'confirmed': True, 'open': open0 - 1, 'btn': False}
               and after_tick == {'confirmed': True, 'open': open0 - 1}
               and after_tick_undo == {'confirmed': False, 'open': open0}
