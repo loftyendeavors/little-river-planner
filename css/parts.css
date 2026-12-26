@@ -326,7 +326,7 @@
 .np-drawer-head small { display: block; font-size: var(--np-type-15); color: var(--np-mut); }
 .np-drawer-head .np-key { margin-right: calc(-1 * var(--np-space-8)); }
 .np-led { margin-top: var(--np-space-16) !important; font: 600 var(--np-type-30)/36px var(--np-face); letter-spacing: -0.03em; }
-.np-year { position: relative; margin: var(--np-space-12) 0; padding-top: 24px; }
+.np-year { position: relative; margin: var(--np-space-12) 0; padding-top: var(--np-space-24); }
 .np-year u { position: absolute; top: 0; font: 400 var(--np-type-13)/16px var(--np-face); color: var(--np-mut); text-decoration: none; }
 .np-year div { position: relative; height: 24px; border-radius: var(--np-corner-8); background: var(--np-field); }
 .np-year :is(i, s) { position: absolute; top: 0; bottom: 0; border-radius: var(--np-corner-8); }
@@ -389,9 +389,9 @@ body > .np-map { grid-row: 4; }
   .np-strip .np-keys .np-key:last-child { width: var(--np-key-bar); padding: 0; gap: 0; font-size: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .np-map * { transition: none !important; } }
-@page map { size: letter landscape; margin: 0.4in; }
+@page np-map { size: letter landscape; margin: 0.4in; }
 @media print {
   .np-bar, .np-foot, .np-line, .np-more { display: none !important; }
   body[data-view="newmap"]:not(.printing) > *:not(.np-paper) { display: none !important; }
-  body:not(.printing) > .np-paper { display: block; page: map; width: 100%; height: auto; }
+  body:not(.printing) > .np-paper { display: block; page: np-map; width: 100%; height: auto; }
 }
