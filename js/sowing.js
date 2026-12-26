@@ -91,10 +91,12 @@
    * One already sown stands in the tray saved with it (`sown`), whatever its crop's tray was changed to since (#1359).
    */
   function resolve(options = {}) {
-    const now = chosen(options), { sown, nursery = {} } = options, like = t => t.rows === sown.rows && t.columns === sown.cols && t.cells === sown.cells;
-    if (!sown || now.source === 'planting' || now.medium !== sown.medium || like(now.tray)) return now;
-    const known = everyTray(nursery).filter(t => !t.invalid).map(normalizeTray).filter(like), tray = known.find(t => String(sown.group).includes(JSON.stringify(t.id).slice(1, -1))) || known[0]
-      || { id: 'sown-' + sown.cells, name: sown.cells + '-cell tray', cells: sown.cells, rows: sown.rows, columns: sown.cols, widthIn: 10, lengthIn: 20, active: true };
+    const now = chosen(options), { sown, nursery = {} } = options;
+    if (!sown || now.source === 'planting' || now.medium !== sown.medium) return now;
+    const like = t => t.rows === sown.rows && t.columns === sown.cols && t.cells === sown.cells, known = everyTray(nursery).filter(t => !t.invalid).map(normalizeTray).filter(like);
+    const named = known.find(t => String(sown.group).includes(JSON.stringify(t.id)));   // two trays can have the same rows and not the same size
+    if (like(now.tray) && (!named || named.id === now.tray.id)) return now;
+    const tray = named || known[0] || { id: 'sown-' + sown.cells, name: sown.cells + '-cell tray', cells: sown.cells, rows: sown.rows, columns: sown.cols, widthIn: 10, lengthIn: 20, active: true };
     return { ...now, tray: clone(tray), source: 'sown', requestedId: tray.id, warnings: [], synthetic: false };
   }
   function chosen({ crop = {}, planting = {}, nursery = {}, tower = false, sheet = null }) {

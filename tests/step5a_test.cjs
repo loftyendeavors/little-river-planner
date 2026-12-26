@@ -1389,9 +1389,13 @@ if (eng.planting('p0372') && eng.planting('p0373') && eng.planting('p0374')) {
   }
   const chosen = { ...sown, plantings: sown.plantings.map(p => (p.id === 'p0135' ? { ...p, trayId: 'tray-72' } : p)) };
   check('#1359: a tray named on the sown planting itself is his correction, and stands', stands(chosen, day, ['p0135'])[0][3] === 72, stands(chosen, day, ['p0135']));
+  // two trays of 50 with the same rows, one 10 by 20 inches and one of his own, 12 by 22
   const own = { ...plan, nursery: { ...(plan.nursery || {}), trayTypes: [...((plan.nursery || {}).trayTypes || []), { id: 'deep-50', name: 'Deep 50', cells: 50, rows: 10, columns: 5, widthIn: 12, lengthIn: 22, active: true }] } };
-  const deep = cropData(sow(cropData(own, 'p0374', { trayId: 'deep-50' }), 'p0374', '2027-02-15'), 'p0374', { trayId: 'tray-128' });
-  check('#1359: one sown in a tray of his own keeps that tray, not another with as many cells', on(deep, '2027-02-15').calc(on(deep, '2027-02-15').planting('p0374')).sowing.batch.tray.id === 'deep-50', on(deep, '2027-02-15').calc(on(deep, '2027-02-15').planting('p0374')).sowing.batch.tray);
+  const inTray = pl => { const e = on(pl, day), w = e.calc(e.planting('p0135')).sowing, b = w.batch || w; return [(w.trayGroup || b).tray.id, Math.round(w.eq * 100)]; };
+  for (const [from, to] of [['deep-50', 'tray-72'], ['deep-50', 'tray-50'], ['tray-50', 'deep-50']]) {
+    const start = cropData(own, 'p0135', { trayId: from }), filled = sow(sow(start, 'p0135', day), 'p0134', day), was = inTray(filled), is = inTray(cropData(filled, 'p0135', { trayId: to }));
+    check(`#1359: sown in ${from}, with the crop moved to ${to} after: the same tray, taking the same room`, was[0] === from && alike(is, was), [was, is]);
+  }
 
   const snaps = ['p0374', 'p0373', 'p0372'], due = '2027-02-15', begun = sow(plan, 'p0374', due), rows = pl => stands(pl, due, snaps);
   for (const [how, change] of [['hardens off for 10 days, not 7', { hardenDays: 10 }], ['is potted up', { potUpWk: 3 }]]) {
