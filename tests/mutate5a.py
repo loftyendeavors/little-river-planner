@@ -193,6 +193,10 @@ NODE = [
  ("#1359: a tray with the same rows passes for the one sown", "js/sowing.js", "like(now.tray) && (!named || named.id === now.tray.id)", "like(now.tray)"),
  ("#1359: open partners forget the tray filled before the crop's days changed", "js/engine.js", "setOf = group => since.get(group) || group;", "setOf = group => group;"),
  ("#1359: a kept set forgets it too", "js/engine.js", "renamed.get(slot.group) || since.get(slot.group) || slot.group", "renamed.get(slot.group) || slot.group"),
+ ("#1360: a late potting up counts as done", "js/engine.js", "return waits ? addDays(s2d(todayOpt), 1) : due;", "return due;"),
+ ("#1360: one due today counts as late", "js/engine.js", "d2s(due) < todayOpt && doneOf(p, 'sow')", "d2s(due) <= todayOpt && doneOf(p, 'sow')"),
+ ("#1360: today's bench has it potted up already", "js/engine.js", "waits ? addDays(s2d(todayOpt), 1) : due", "waits ? s2d(todayOpt) : due"),
+ ("#1360: later work does not close it", "js/engine.js", "!['potup', 'harden', 'field', 'move', 'harvest', 'flip'].some(k => doneOf(p, k));\n      return waits", "!['potup'].some(k => doneOf(p, k));\n      return waits"),
  ("#1346 reading: keptSets merges an unedited indoor set into an open outdoor set across benches", "js/engine.js", "return cropFlipped(from, to, b) && (!allNames.has(from) || s.more);", "return true;"),
 ]
 PAGE = [

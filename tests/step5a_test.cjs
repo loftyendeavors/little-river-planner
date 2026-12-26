@@ -1404,6 +1404,24 @@ if (eng.planting('p0372') && eng.planting('p0373') && eng.planting('p0374')) {
       alike(rows(after), [[0, 3, 24, 128, 1], [3, 6, 24, 128, 1], [6, 12, 48, 128, 1]]) && alike(rows(next), rows(after)) && alike(rows(all), rows(after)), [rows(after), rows(next), rows(all)]);
   }
 }
+
+// ── 13i. #1360: a potting up that is late or half done: what still waits stands in its plug tray on the benches ──
+{
+  // two beds of Gable Moon sown Apr 16 in one tray of 50, due to be potted up on Apr 30: 11 pots and 10
+  const [a, b] = ['p0092', 'p0093'], due = '2027-04-30', wait = '2027-05-01', later = '2027-05-02';
+  const pair = { ...plan, plantings: plan.plantings.filter(p => p.id === a || p.id === b) }, did = (pl, id, done) => ({ ...pl, plantings: pl.plantings.map(p => (p.id === id ? { ...p, done: { ...(p.done || {}), ...done } } : p)) });
+  const read = (pl, today, on) => { const e = E.create(pl, Lib, { today }), r = e.benchDay(E.s2d(on)); return [e.traysOn(E.s2d(on)).plug.map(t => `${t.n} ${t.id}`).join(), +r.tray.toFixed(3), +r.pot.toFixed(3)]; };
+  const says = (x, y) => JSON.stringify(x) === JSON.stringify(y), WAITS = ['1 tray-50', 1, 2.025], POTS = ['', 0, 3.038];
+  const sown = did(did(pair, a, { sow: '2027-04-16' }), b, { sow: '2027-04-16' }), half = did(sown, a, { potup: due });
+  check('#1360: the day after, with one bed potted and one not, the benches hold the plug tray and 2 carriers: 3.025 spaces', says(read(half, wait, wait), WAITS) && says(read(half, wait, due), WAITS), [read(half, wait, wait), read(half, wait, due)]);
+  check('#1360: the same as they read once the other bed is potted up late', says(read(did(half, b, { potup: later }), later, wait), WAITS) && says(read(did(half, b, { potup: later }), later, later), POTS), read(did(half, b, { potup: later }), later, wait));
+  check('#1360: with neither bed potted the whole tray waits, and no pots', says(read(sown, wait, wait), ['1 tray-50', 1, 0]), read(sown, wait, wait));
+  check('#1360: days still to come are counted as planned, and so is a potting up due today or read with no date', [read(half, wait, later), read(half, due, due), read(half, null, wait)].every(x => says(x, POTS)), [read(half, wait, later), read(half, due, due), read(half, null, wait)]);
+  const put = did({ ...half, plantings: half.plantings.map(p => (p.id === b ? { ...p, tasks: { delay: { potup: { from: due, to: '2027-05-04', own: due } } } } : p)) }, a, {});
+  check('#1360: put off on purpose, it waits until that day and then past it', says(read(put, wait, '2027-05-04'), POTS) && says(read(put, '2027-05-05', '2027-05-05'), WAITS), [read(put, wait, '2027-05-04'), read(put, '2027-05-05', '2027-05-05')]);
+  const over = { 'skipped': { ...half, plantings: half.plantings.map(p => (p.id === b ? { ...p, tasks: { skip: { potup: due } } } : p)) }, 'hardened off': did(half, b, { harden: wait }), 'never recorded as sown': { ...pair, plantings: pair.plantings } };
+  check('#1360: skipped, hardened off since, or never recorded as sown, it reads as before', Object.values(over).every(pl => says(read(pl, wait, wait), POTS)), Object.entries(over).map(([k, pl]) => [k, read(pl, wait, wait)]));
+}
 // ── 13h. #1048: a set of several trays sown late: what is sown stays where its row said, and what is open is laid out around it ──
 {
   const late = require('./late_sets.cjs')(app, plan);
