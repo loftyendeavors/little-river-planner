@@ -6,7 +6,11 @@
  *
  *   const say = LRFMapSay.of(engine, lay)     one reader for an engine and where its beds stand (LRFMapLay.read)
  *   say.garden(garden, day, ask, front)       { spec, key }: what the painter draws, and a word that changes only when the picture does
- *   say.inFront(kind, day, spot)              the beds that come forward while the others step back: 'week', 'open', or 'crop' with a spot
+ *   say.inFront(kind, day, spot)              the beds that come forward while the others step back: 'week', 'open', or 'crop' with a spot:
+ *                                             { lit, show, words, coming, title, note }. While he plants or moves, js/mapplant.js and
+ *                                             js/mapmove.js give their own, with { tier: how well each bed suits, 1 to 4 (4: only a part of it
+ *                                             is free), on: the bed he has chosen, laid: [{ bed, p, r }] drawn as if they stood there, gone: the
+ *                                             plantings that are lifted off their beds }
  *   say.opened(garden, day, ask, front)       { spec, key } of the garden opened (js/mapopen.js); say.rows(garden): the same as rows on one scale
  *   say.headline(garden, day)                 what is said beside an opened garden's name
  *   say.card(id, day, planting)               what a bed's card says; say.crateCard(crop, day): the same for a crop's crates
@@ -67,14 +71,15 @@
     const known = new Map();
     function planting(p, r) {
       let x = known.get(p.id);
-      if (x) return x;
+      if (!x) known.set(p.id, x = reckon(p, r));
+      return x;
+    }
+    function reckon(p, r) {
       const crop = eng.crop(p.cropId) || {}, variety = eng.variety(p.varietyId), bed = eng.bedOf(p.bedId), soil = eng.isSoilBed(bed), full = variety ? varietyWord(variety.name, crop.name) : '';
       const across = soil ? root.LRFBedLines.rowsAcross(eng, bed, p, r) : null, mine = across ? across.at.slice(across.from, across.from + across.count) : [];
-      x = { id: p.id, crop: cropWord(crop.name), full, name: (variety && variety.short) || full || cropWord(crop.name), cropId: p.cropId, varietyId: p.varietyId || '',
+      return { id: p.id, crop: cropWord(crop.name), full, name: (variety && variety.short) || full || cropWord(crop.name), cropId: p.cropId, varietyId: p.varietyId || '',
         rows: mine.map(v => Math.round(v * 10) / 10), free: across && across.count < across.n ? across.at.filter((_, i) => i < across.from || i >= across.from + across.count) : [],
         across: across ? across.W : 0, spread: Math.max(4.5, Math.min(16, +r.inRow || 8)), clash: null, p, r };
-      known.set(p.id, x);
-      return x;
     }
     /** The variety whose picture stands for a planting: its own, or the one that pictures its crop. Asked each time: pictures can arrive later. */
     const photoOf = x => x.varietyId || root.LRFThumbs.varietyOf(x.cropId);
@@ -100,10 +105,10 @@
       return x;
     }
     /** The parts of a bed from its head on: from the south in an upright bed, from the west in a level one. */
-    function partsOf(b, day) {
-      const cap = eng.capOf(b.bed), fromHead = b.level ? !b.flip : b.flip;
-      return on(b.id, day).crops.map(c => {
-        const x = planting(c.p, c.r), a = c.place && cap ? c.place.a0 / cap : 0, z = c.place && cap ? Math.min(1, c.place.a1 / cap) : 1;
+    function partsOf(b, day, front) {
+      const cap = eng.capOf(b.bed), fromHead = b.level ? !b.flip : b.flip, here = on(b.id, day).crops, laid = !front || !front.laid ? [] : front.laid.filter(l => l.bed === b.id).map(l => ({ ...Y.laid(l.p, l.r, dateOf[day]), x: l.x = l.x || { ...reckon(l.p, l.r), clash: [] } }));
+      return [...(front && front.gone ? here.filter(c => !front.gone.has(c.p.id)) : here), ...laid].map(c => {
+        const x = c.x || planting(c.p, c.r), a = c.place && cap ? c.place.a0 / cap : 0, z = c.place && cap ? Math.min(1, c.place.a1 / cap) : 1;
         return { x, name: x.name, photos: [photoOf(x)], grown: grownStep(c.grown), pick: c.picking, next: c.next, f0: fromHead ? a : 1 - z, f1: fromHead ? z : 1 - a, spread: x.spread, rows: x.rows, free: x.free, across: x.across };
       }).sort((p, q) => p.f0 - q.f0);
     }
@@ -145,10 +150,12 @@
         then: !after ? null : after.open ? { open: true, text: 'Open', day: said(after.on) } : { photos: crops.map(photoOf), text: both([...new Set(crops.map(x => x.crop))]), day: said(after.on) } };
     }
     /** Beds that come forward, on a bed's own answer: open ground with a line round it, a bed with its job of the week, a crop as it is. */
-    const forward = (id, front) => (front ? { lit: front.lit.has(id), show: front.show.has(id), ...(front.words.has(id) ? { word: front.words.get(id) } : {}), ...(front.coming.has(id) ? { coming: front.coming.get(id) } : {}) } : {});
+    const forward = (id, front) => (front ? { lit: front.lit.has(id), show: front.show.has(id), ...(front.words.has(id) ? { word: front.words.get(id) } : {}), ...(front.coming.has(id) ? { coming: front.coming.get(id) } : {}),
+      ...(front.tier && front.tier.has(id) ? { tier: front.tier.get(id) } : {}), ...(front.on === id ? { on: true } : {}) } : {});
+    const left = (id, front) => !!front && !!front.gone && on(id, front.day).crops.some(c => front.gone.has(c.p.id));
     const flagged = (id, parts, day) => (root.LRFCard && root.LRFCard.ringed(id)) || parts.some(p => clashes(p.x, dateOf[day]));
-    function bedSays(b, day, ask) {
-      const parts = partsOf(b, day), state = parts.length ? 'crop' : on(b.id, day).open ? 'open' : 'rest';
+    function bedSays(b, day, ask, front) {
+      const parts = partsOf(b, day, front), state = parts.length ? 'crop' : on(b.id, day).open || left(b.id, front) || (front && front.lit.has(b.id)) ? 'open' : 'rest';
       const out = { id: b.id, q: b.q, level: b.level, number: b.number, called: b.called, state, crops: cropsSaid(cropsOf(parts)), parts: parts.map(send), clash: flagged(b.id, parts, day) };
       if (ask === 'next') out.follow = followOf(b, parts, day);
       else if (ask === 'money' || ask === 'use') Object.assign(out, figured(b, ask), { parts: whole(parts).map(send) });
@@ -159,8 +166,8 @@
       }
       return out;
     }
-    function towerSays(b, day, ask) {
-      const parts = partsOf({ ...b, level: true }, day), x = parts[0], out = { id: b.id, q: b.q, line: b.line, parts: parts.map(send), say: [''] };
+    function towerSays(b, day, ask, front) {
+      const parts = partsOf({ ...b, level: true }, day, front), x = parts[0], out = { id: b.id, q: b.q, line: b.line, parts: parts.map(send), say: [''] };
       if (ask === 'money') {
         const v = figures().of(b.id).revenue;
         return { ...out, more: Math.sqrt(Math.max(0, v) / figures().top.towers), say: [`${UI.dollars(v)} each`, UI.dollars(v)] };
@@ -224,14 +231,14 @@
     }
 
     // ── a garden ──
-    const same = b => [b.lit ? '+' : '', b.show ? 's' : '', (b.coming || []).join(), b.state, b.word || '', b.more ?? '', b.clash ? '!' : '', b.follow ? JSON.stringify(b.follow) : '', ...b.parts.map(p => p.photos.join('+') + p.name + p.grown + p.pick + p.f0.toFixed(2))].join('|');
+    const same = b => [b.lit ? '+' : '', b.show ? 's' : '', b.tier || '', b.on ? 'on' : '', (b.coming || []).join(), b.state, b.word || '', b.more ?? '', b.clash ? '!' : '', b.follow ? JSON.stringify(b.follow) : '', ...b.parts.map(p => p.photos.join('+') + p.name + p.grown + p.pick + p.f0.toFixed(2))].join('|');
     function garden(g, day, question, front) {
       const ask = front ? 'name' : question, spec = { kind: g.kind, house: g.house, thick: g.thick, sheet: g.sheet, beds: [], front: !!front };
       if (g.kind === 'crates') {
         spec.lines = crateLines().map(l => l.map(c => crateSays(c, day, ask)));
         return { spec, key: front ? 'front' : JSON.stringify(spec.lines) };
       }
-      spec.beds = g.beds.map(b => ({ ...(g.kind === 'towers' ? towerSays(b, day, ask) : bedSays(b, day, ask)), ...forward(b.id, front) }));
+      spec.beds = g.beds.map(b => ({ ...(g.kind === 'towers' ? towerSays(b, day, ask, front) : bedSays(b, day, ask, front)), ...forward(b.id, front) }));
       return { spec, key: (front ? 'front' : ask) + spec.beds.map(b => same(b) + (b.say || '')).join(';') };
     }
     const openIn = (list, day) => list.filter(b => !on(b.id, day).crops.length && on(b.id, day).open).length;
@@ -341,17 +348,17 @@
       return rest ? `${rest.all ? 'Open' : 'Most open'} from ${rest.day}` : '';
     }
     function openedBed(b, day, ask, rest, front) {
-      const parts = partsOf(b, day), open = on(b.id, day).open, says = bedSays(b, day, 'name'), after = Y.after(b.id, dateOf[day]), figure = ask === 'money' || ask === 'use' ? figured(b, ask) : null;
+      const parts = partsOf(b, day, front), open = on(b.id, day).open, says = bedSays(b, day, 'name', front), reason = front && front.words.has(b.id) && front.tier ? front.words.get(b.id) : null, after = Y.after(b.id, dateOf[day]), figure = ask === 'money' || ask === 'use' ? figured(b, ask) : null;
       const days = [...new Set(parts.map(p => until(p.next)))], full = [...new Set(parts.map(p => p.x.full).filter(Boolean))], picking = parts.some(p => p.pick);
       const then = !after || front || (after.open && rest && rest.day === said(after.on)) ? null
         : after.open ? ['Then open', said(after.on)] : [`Then ${lower(both([...new Set(after.crops.map(c => planting(c.p, c.r).crop))]))}`, said(after.on)];
       return { ...says, q: null, crops: null, parts: parts.map(p => ({ ...send(p), full: p.x.full, when: until(p.next) })), more: figure ? figure.more : null,
-        crop: parts.length ? cropsSaid(cropsOf(parts))[0] : open ? 'Open' : 'Resting', varieties: !parts.length ? [] : full.length ? full : b.called ? [b.called] : [],
-        when: figure ? figure.word[0] : parts.length ? (days.length === 1 ? days[0] : picking ? 'Picking now' : `Pick ${said(new Date(Math.min(...parts.filter(p => p.next).map(p => p.next.on))))}`) : open ? openTo(open, b.id) : '',
-        hot: picking && !figure && !front, then: parts.length ? then : null, ...forward(b.id, front) };
+        crop: parts.length ? cropsSaid(cropsOf(parts))[0] : says.state === 'open' ? 'Open' : 'Resting', varieties: !parts.length ? [] : full.length ? full : b.called ? [b.called] : [],
+        when: reason ? reason[reason.length - 1] : figure ? figure.word[0] : parts.length ? (days.length === 1 ? days[0] : picking ? 'Picking now' : `Pick ${said(new Date(Math.min(...parts.filter(p => p.next).map(p => p.next.on))))}`) : open ? openTo(open, b.id) : '',
+        hot: (picking && !figure && !front) || !!reason, then: parts.length ? then : null, ...forward(b.id, front) };
     }
     function openedTower(b, day, ask, front) {
-      const { say, ...t } = towerSays(b, day, ask), part = partsOf({ ...b, level: true }, day)[0], figure = ask === 'money' || ask === 'use';
+      const { say, ...t } = towerSays(b, day, ask, front), part = partsOf({ ...b, level: true }, day, front)[0], figure = ask === 'money' || ask === 'use';
       const d = part && part.next ? said(part.next.on) : '', words = figure ? say : !part ? ['Open'] : part.pick ? [`${part.x.name}, picking now`, 'now'] : d ? [`${part.x.name}, pick ${d}`, d] : [part.x.name];
       return { ...t, q: null, said: words, hot: !!part && part.pick && !figure, ...forward(b.id, front) };
     }
@@ -392,6 +399,16 @@
         return { open: false, from, to, first: first === Infinity ? null : first, photos: [...new Set(xs.map(photoOf))], said: [kinds.length === 1 ? `${crop}, ${kinds[0]}` : kinds.length ? `${crop}, ${kinds.length} varieties` : crop, xs[0].name, xs[0].crop] };
       }).filter(s => s.to >= SCALE);
     }
+    /** What stood in a bed before that day, in the plan's year: the plantings of its last crop there. */
+    function stood(id, day) {
+      const gone = Y.year(id).filter(s => !s.open && s.to !== Infinity && dayOf(s.to) < day && dayOf(s.to) >= 0).pop();
+      return gone ? gone.crops.map(c => planting(c.p, c.r)) : null;
+    }
+    /** A bed by its whole name: "Front Field North 10". */
+    const where = id => {
+      const b = lay.bed(id);
+      return b.garden.kind === 'towers' ? `${b.garden.name}, tower ${b.bed.bed}` : b.number ? `${b.garden.name} ${b.number}` : b.called && b.called !== b.garden.name ? `${b.garden.name}, ${b.called}` : b.garden.name;
+    };
     const byNumber = new Intl.Collator('en', { numeric: true }).compare;
     function rows(g) {
       const spec = { kind: 'rows', house: g.house, rows: [] };
@@ -502,7 +519,7 @@
       if (!s || (s.from <= day && s.through >= day)) return day;
       return s.through < 0 || s.from >= DAYS ? null : Math.max(0, s.from);
     }
-    return { garden, isOpen, dayFor, cropsOn: (id, day) => on(id, day).crops.map(c => c.p), stepsOf, inFront, onFarm, spot, opened, beside, rows, months, headline, card, crateCard, crateRows: () => crateCrops().map(c => ({ id: `c${c.cropId}`, n: c.n })), crateBedOf: id => (crateCrops().find(c => `c${c.cropId}` === id) || {}).bed, name, pointed, kin, marks, planted, season, fullest: full ? dayOf(full.on) : null, days: DAYS, beds, dateOf, dayOf, said, next,
+    return { garden, isOpen, stood, where, planting, dayFor, cropsOn: (id, day) => on(id, day).crops.map(c => c.p), stepsOf, inFront, onFarm, spot, opened, beside, rows, months, headline, card, crateCard, crateRows: () => crateCrops().map(c => ({ id: `c${c.cropId}`, n: c.n })), crateBedOf: id => (crateCrops().find(c => `c${c.cropId}` === id) || {}).bed, name, pointed, kin, marks, planted, season, fullest: full ? dayOf(full.on) : null, days: DAYS, beds, dateOf, dayOf, said, next,
       open: day => openIn(beds, day), week: day => ground.filter(b => Y.week(b.id, dateOf[day])).length, work: ms => Y.work(ms),
       total: () => UI.dollars(figures().total), use: () => percent(figures().use), figured, partsOf, followOf,
       photos: () => [...new Set([...beds, ...lay.gardens.flatMap(g => [...g.beds, ...(g.holds || [])])].flatMap(b => eng.plantingsIn(b.id)).map(p => p.varietyId || root.LRFThumbs.varietyOf(p.cropId)))].filter(Boolean) };
@@ -526,5 +543,5 @@
     if (!last || last.eng !== eng || last.lay !== lay) last = { eng, lay, reader: read(eng, lay) };
     return last.reader;
   }
-  root.LRFMapSay = { of, several, QUESTIONS, cropWord };
+  root.LRFMapSay = { of, several, QUESTIONS, cropWord, varietyWord };
 })(window);

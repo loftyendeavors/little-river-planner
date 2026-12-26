@@ -17,7 +17,7 @@
   'use strict';
   function make(draw) {
     'use strict';
-    const { C, width } = draw, { mix, clear, shades, growing, more, box, text, margin, body, bed, sheet, picture, pictured, plus, cropTone, openTone, crateParts, crateEnds, CORNER } = draw.kit;
+    const { C, width } = draw, { mix, clear, shades, growing, more, box, text, margin, body, bed, ring, sheet, picture, pictured, plus, cropTone, openTone, crateParts, crateEnds, CORNER } = draw.kit;
     const mid = b => b.q[0] + b.q[2] / 2, middle = (a, b) => (a.q[0] + b.q[0] + b.q[2]) / 2;
     const say = (g, t, x, y, size, weight, color, align = 'center') => text(g, t, x, y, size, weight, color, align);
     /** A name on as few lines as it needs. */
@@ -174,15 +174,16 @@
       if (!o.noBeds) for (const t of spec.beds) {
         const q = at.get(t.id), D = draw.kit.pixels(g), d = Math.round((L.c - 8) * D) / D, x = Math.round((o.x + q[0] + (q[2] - d) / 2) * D) / D, y = Math.round((o.y + q[1] + (q[3] - d) / 2) * D) / D;
         const p = t.parts[0], tone = t.more != null ? more(t.more) : p ? cropTone(p) : openTone(), photos = p ? pictured(p.photos).slice(0, 1) : [], inside = d - 2 * margin(g, d);
-        if (spec.front && !t.show) {
+        if (spec.front && !t.show && !t.lit) {
           g.fillStyle = mix(tone.a, C.card, 0.74);
           box(g, [x, y, d, d], d / 2);
           g.fill();
           continue;
         }
         body(g, [[[x, y, d, d], tone]], false, 0.5);
+        if (t.lit || t.on) ring(g, [x, y, d, d], d, t, 0.5);
         if (photos.length) picture(g, photos, x + d / 2, y + d / 2, inside, 0.5);
-        else if (!p) plus(g, x + d / 2, y + d / 2, inside);
+        else if (!p) plus(g, x + d / 2, y + d / 2, inside, t.tier === 1);
       }
       if (o.noWords) return;
       for (let line = 0; line < L.lines; line++) {

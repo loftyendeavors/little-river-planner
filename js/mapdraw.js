@@ -29,7 +29,7 @@
     const FACE = '"Instrument Sans", sans-serif';
     /** What the page hands over by name. Four shades of each bed: its light, its foot, the line of its rows, the deepest a row may be. */
     const COLORS = ['young', 'young-foot', 'young-row', 'young-deep', 'ripe', 'ripe-foot', 'ripe-row', 'ripe-deep', 'pick', 'pick-foot', 'pick-row', 'pick-deep',
-      'next', 'next-foot', 'next-row', 'next-deep', 'open', 'open-foot', 'open-row', 'open-deep', 'open-line', 'rest', 'rest-foot', 'rest-row', 'rest-deep',
+      'next', 'next-foot', 'next-row', 'next-deep', 'open', 'open-foot', 'open-row', 'open-deep', 'open-line', 'best', 'best-row', 'best-deep', 'good-line', 'rest', 'rest-foot', 'rest-row', 'rest-deep',
       'more-0', 'more-1', 'more-2', 'more-3', 'more-4', 'more-5', 'more-line', 'more-foot', 'card', 'house', 'go', 'ink', 'mut', 'on', 'on-pick', 'on-more', 'number', 'faint', 'clash', 'shade'];
     const C = {};
     let photo = () => null, FLAT = false;
@@ -206,6 +206,8 @@
       });
       g.restore();
     }
+    /** The bed that suits best what he is about to plant (tier 1); the others that suit it stay white. */
+    const bestTone = () => ({ a: C.best, b: C.best, m: C['best-row'], d: C['best-deep'], white: true });
     const openTone = () => ({ ...shades('open'), line: C['open-line'], white: true });
     const restTone = () => ({ ...shades('rest'), bare: true });
     const cropTone = p => (p.pick ? shades('pick') : growing(p.grown));
@@ -264,7 +266,7 @@
     }
     function plus(g, cx, cy, d, strong) {
       if (d >= 13 || strong) {
-        g.fillStyle = strong ? C.go : clear(C.go, 0.1);
+        g.fillStyle = strong ? C.go : C.best;
         g.beginPath();
         g.roundRect(cx - d / 2, cy - d / 2, d, d, d * PHOTO_CORNER);
         g.fill();
@@ -299,13 +301,25 @@
         if (had) had.p.push(p);
         else out.push({ f0: p.f0, f1: p.f1, p: [p] });
       }
+      if (b.tier === 4) return holes(out);
       if (out.length === 1) {
         out[0].f0 = 0;
         out[0].f1 = 1;
       }
       return out;
     }
-    const partTone = s => cropTone({ pick: s.p.some(p => p.pick), grown: Math.max(...s.p.map(p => p.grown || 0)) });
+    /** Where a crop could stand in what is left of a bed, the feet that are free are a part too. */
+    function holes(list) {
+      const out = [];
+      let to = 0;
+      for (const s of [...list, { f0: 1 }]) {
+        if (s.f0 - to > 0.04) out.push({ f0: to, f1: s.f0, p: [], hole: true });
+        if (s.p) out.push(s);
+        to = Math.max(to, s.f1 || 1);
+      }
+      return out;
+    }
+    const partTone = s => s.hole ? openTone() : cropTone({ pick: s.p.some(p => p.pick), grown: Math.max(...s.p.map(p => p.grown || 0)) });
     const partPhotos = (s, w) => pictured(s.p.flatMap(p => p.photos)).slice(0, w < 44 ? 2 : 3);
     /** From here on everything is drawn along the bed: its head at 0,0, w across, h along. */
     function along(g, b, q, w, h) {
@@ -350,12 +364,17 @@
       box(g, [Q[0] + 0.5, Q[1] + 0.5, Q[2] - 1, Q[3] - 1], r - 0.5);
       g.stroke();
     }
-    /** The line round open ground that comes forward. */
-    function ring(g, q, w) {
-      const m = 2.2 * Math.max(0.7, Math.min(1, w / 26));
-      g.strokeStyle = C.go;
+    /**
+     * The line round a bed that comes forward. Where a crop looks for its bed: strong round the best and round the one he has chosen, quieter
+     * round the others that suit it, thin where only a part is free, none where the same family has just stood (tiers 1 to 4).
+     */
+    const RINGS = { 1: 3, 2: 1.6, 4: 1.2 };
+    function ring(g, q, w, b, corner = CORNER) {
+      if (b.tier === 3 && !b.on) return;
+      const m = (b.on ? 3 : b.tier ? RINGS[b.tier] : 2.2) * Math.max(0.7, Math.min(1, w / 26));
+      g.strokeStyle = b.tier > 1 && !b.on ? C['good-line'] : C.go;
       g.lineWidth = m;
-      box(g, [q[0] - m / 2, q[1] - m / 2, q[2] + m, q[3] + m], w * CORNER + m / 2);
+      box(g, [q[0] - m / 2, q[1] - m / 2, q[2] + m, q[3] + m], w * corner + m / 2);
       g.stroke();
     }
     const numberSize = w => (w >= 100 ? 20 : w >= 34 ? 16 : 13);
@@ -368,14 +387,14 @@
       }
       const segs = b.state === 'crop' ? lengths(b) : [], own = b.more == null ? null : more(b.more), upTo = l => (b.level ? [q[0], q[1], l, w] : [q[0], q[1] + h - l, w, l]);
       const pieces = segs.length ? segs.map((s, i) => [upTo(i === segs.length - 1 ? h : Math.round(h * s.f1)), own || partTone(s)])
-        : [[upTo(h), own || (b.state === 'open' ? openTone() : restTone())]];
+        : [[upTo(h), own || (b.state === 'open' ? (b.tier === 1 ? bestTone() : openTone()) : restTone())]];
       if (b.dim) {
         faint(g, pieces, w);
         numbered(g, b, q, w, h, C.faint);
         return;
       }
       body(g, pieces, true);
-      if (b.lit) ring(g, q, w);
+      if (b.lit || b.on) ring(g, q, w, b);
       g.save();
       along(g, b, q, w, h);
       const e = margin(g, w), d = w - 2 * e, tag = b.tag;
@@ -385,8 +404,8 @@
         if (!own && (tag ? w >= 40 : w >= 20)) rows(g, b, s, { w, h, y0, len, one: segs.length === 1, last: i === segs.length - 1, tag: tag && tag.at.get(i), photos });
       });
       const coming = b.state === 'open' ? pictured(b.coming || []) : [];   // what is to be planted there this week
-      if (b.state === 'open' && w >= 11 && !own) upright(g, b, w / 2, w / 2, () => (coming.length ? picture(g, coming.slice(0, 2), 0, 0, d) : plus(g, 0, 0, d, b.lit)));
-      if (tag) for (const [i, t] of tag.at) wordAlong(g, t.text, w, t.from, tag.size, 600, own ? own.ink : segs[i] && segs[i].p.some(p => p.pick) ? C['on-pick'] : C.on);
+      if (b.state === 'open' && w >= 11 && !own) upright(g, b, w / 2, w / 2, () => (coming.length ? picture(g, coming.slice(0, 2), 0, 0, d) : plus(g, 0, 0, d, b.tier ? b.tier === 1 : b.lit)));
+      if (tag) for (const [i, t] of tag.at) wordAlong(g, t.text, w, t.from, tag.size, 600, own ? own.ink : segs[i] && segs[i].p.some(p => p.pick) ? C['on-pick'] : b.tier === 3 ? C.mut : C.on);
       if (b.clash) {
         const y = clash(g, w, h, b.number && w >= 30), size = Math.min(13, w * 0.5);
         upright(g, b, w / 2, y, () => text(g, '!', 0, size * 0.36, size, 600, '#ffffff', 'center'));
@@ -496,13 +515,13 @@
       };
       for (const b of list) {
         const segs = b.state === 'crop' ? lengths(b) : [], h = b.level ? b.q[2] : b.q[3], n = segs.length, at = new Map();
-        const head = i => ((segs[i] ? partPhotos(segs[i], w) : pictured(b.coming || [])).length ? w - e : w * 0.2) + gap, foot = i => (i < n - 1 ? 0.08 : b.number && w >= 30 ? 0.86 : 0.1) * w + (b.clash && i === n - 1 ? w * 0.7 : 0);
+        const head = i => ((segs[i] ? partPhotos(segs[i], w).length : b.state === 'open' && w >= 11) ? w - e : w * 0.2) + gap, foot = i => (i < n - 1 ? 0.08 : b.number && w >= 30 ? 0.86 : 0.1) * w + (b.clash && i === n - 1 ? w * 0.7 : 0);
         const room = i => h * (segs[i] ? segs[i].f1 - segs[i].f0 : 1) - head(i) - foot(i), fits = (t, i) => t && width(t, z) <= room(i);
         const put = (i, t) => at.set(i, { text: t, w: width(t, z), from: (segs[i] ? h * segs[i].f0 : 0) + head(i) });
         b.tag = { size: z, at };
         if (b.word) {
-          const t = b.word.find(s => fits(s, 0));
-          if (t) put(0, t);
+          const free = Math.max(0, segs.findIndex(s => s.hole)), t = b.word.find(s => fits(s, free));
+          if (t) put(free, t);
           else if (besides(b) >= width(b.word[0], z)) out.push([b, b.word[0]]);
           else if (b.word.some(s => width(s, z) <= besides(b))) out.push([b, b.word.find(s => width(s, z) <= besides(b))]);
           continue;
@@ -632,8 +651,9 @@
           continue;
         }
         body(g, [[[x, y, d, d], tone]], false, 0.5);
+        if (t.lit || t.on) ring(g, [x, y, d, d], d, t, 0.5);
         if (d > 24 && photos.length) picture(g, photos, x + d / 2, y + d / 2, d - 2 * e, 0.5);
-        else if (d > 24 && !p) plus(g, x + d / 2, y + d / 2, d - 2 * e);
+        else if (d > 24 && !p) plus(g, x + d / 2, y + d / 2, d - 2 * e, t.tier === 1);
       }
       if (!z || G.front) return;
       const lines = Math.max(...G.beds.map(b => b.line)) + 1;
@@ -733,7 +753,7 @@
     };
     /** Where the beds of the crates' card lie, in the Map's units: a crop's crates are one bed. */
     const crateBoxes = (spec, o) => crateLay({ getTransform: () => ({ a: o.dpr, b: 0 }) }, set(spec, o)).map(({ c, q }) => [c.id, q]);
-    const kit = { mix, clear, shades, growing, more, box, text, canvas, pixels, snap, margin, body, bed, sheet, picture, pictured, plus, cropTone, openTone, restTone, crateParts, crateEnds, CORNER };
+    const kit = { mix, clear, shades, growing, more, box, text, canvas, pixels, snap, margin, body, bed, ring, sheet, picture, pictured, plus, cropTone, openTone, restTone, crateParts, crateEnds, CORNER };
     return { COLORS, kit, crateBoxes, flat: on => {
       FLAT = on;
       prints.clear();

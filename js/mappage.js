@@ -54,8 +54,9 @@
     own.ask = h('button.np-key.np-map-ask', { type: 'button', 'data-look': 'white', 'aria-haspopup': 'menu', 'aria-expanded': 'false', dataset: { hook: 'map-ask' }, onclick: () => menu(!menuOpen) });
     own.week = Parts.key(['This week ', own.weekCount = h('small')], () => acts.week(), { look: 'white', on: false });
     own.open = Parts.key(['Open ground ', own.openCount = h('small')], () => acts.open(), { look: 'white', on: false });
-    const head = Parts.head('Plan', { tabs: pages(), view: 'map', open: id => (id === 'map' ? null : root.LRFSowView.openPage(id)), keys: [own.ask, own.week, own.open, waits(Parts.key('Plant a crop', null, { look: 'go' }))] });
-    head.querySelector('.np-keys').before(h('div.np-way', own.whole), h('div.np-turns', turn('up', 'The garden before', -1), turn('down', 'The next garden', 1)), h('p.np-map-where', { role: 'status' }, own.where, own.about));
+    const head = Parts.head('Plan', { tabs: pages(), view: 'map', open: id => (id === 'map' ? null : root.LRFSowView.openPage(id)), keys: [own.ask, own.week, own.open, own.plant = Parts.key('Plant a crop', () => acts.crops(), { look: 'go' })] });
+    own.keys = head.querySelector('.np-keys');
+    own.keys.before(h('div.np-way', own.whole), h('div.np-turns', turn('up', 'The garden before', -1), turn('down', 'The next garden', 1)), h('p.np-map-where', { role: 'status' }, own.where, own.about));
 
     own.date = h('b');
     own.note = h('small');
@@ -251,7 +252,7 @@
     });
   }
   function sayOf(b, first) {
-    const { number, name, rest } = say.pointed(b.id, view.day, ask), onBed = b.garden.kind === 'beds', kin = onBed ? say.kin(b.id, view.day) : [];
+    const tool = acts.tool(), { number, name, rest } = (tool && { number: b.number, ...tool.pointed(b.id) }) || say.pointed(b.id, view.day, ask), onBed = b.garden.kind === 'beds', kin = onBed && !tool ? say.kin(b.id, view.day) : [];
     if (view.front) pointer.to(null);   // what comes forward is what a press means now
     else pointer.to(b.id, kin);
     const mine = onBed ? pointer.group(b.id, kin).ids : [b.id], others = kin.filter(id => !mine.includes(id)), gardens = [...new Set(others.map(id => lay.bed(id).garden.name))];
@@ -501,8 +502,8 @@
   function key(e) {
     if (!showing() || !say || !lay.gardens.length || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open], .card-cal, .card-menu')) return;
     const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName || '') || e.target.isContentEditable;
-    if (typing && !(e.key === 'Escape' && acts.mode() === 'find')) return;
-    const at = /^Arrow|^Enter$|^ $/.test(e.key) && !menuOpen ? walks(document.activeElement) : '', act = { '/': acts.find, w: acts.week, o: acts.open }[e.key.toLowerCase()];
+    if (typing && !(e.key === 'Escape' && ['find', 'crops'].includes(acts.mode()))) return;
+    const at = /^Arrow|^Enter$|^ $/.test(e.key) && !menuOpen ? walks(document.activeElement) : '', tool = acts.tool(), act = !tool && { '/': acts.find, w: acts.week, o: acts.open, p: () => acts.crops() }[e.key.toLowerCase()];
     if (at === 'farm') {
       walk(e);
       e.preventDefault();
@@ -519,8 +520,9 @@
     if (inMenu) {
       const all = [...own.menu.querySelectorAll('button')], at = all.indexOf(document.activeElement);
       all[(at + (e.key === 'ArrowDown' ? 1 : all.length - 1)) % all.length].focus();
-    } else if (n) setAsk(n[0]);
-    else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') step((e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 7 : 1));
+    } else if (n) {
+      if (!tool) setAsk(n[0]);
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') step((e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 7 : 1));
     else if (e.key === 'Escape' && menuOpen) {
       menu(false);
       own.ask.focus();

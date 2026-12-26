@@ -10,6 +10,7 @@
  *                                list, and answer all the same when asked by their id. A page leaves out what Features hides
  *   year.on(bedId, day)          { crops, open }: every planting standing there that day; where none is, the ground if it is open,
  *                                { from, to }. No crops and open null: the bed is at rest
+ *   year.laid(p, r, day)         a planting that isn't in the plan (one being placed, or carried to another bed) as it would stand that day
  *   year.after(bedId, day)       what comes next: { open: false, on, crops } the crops that go in on the next day anything does, or
  *                                { open: true, on, to } where the ground stands open before that; null for neither
  *   year.year(bedId)             the plan's year in order: { open: false, from, to, crops }, where crops that share the bed at once are
@@ -60,16 +61,19 @@
       for (const p of eng.plantingsIn(bedId)) {
         const r = eng.calc(p);
         if (!r || eng.neverInGround(p, r)) continue;
-        const windows = eng.pickWindows(p, r), from = eng.occupancyFrom(p, r), through = eng.shownThrough(p, r);
-        if (through < from) continue;
-        const x = { p, r, place: eng.footprint(p, r), from, through, windows,
-          first: windows.length ? windows[0][0] : null, last: windows.length ? windows[windows.length - 1][1] : null };
+        const x = reckoned(p, r);
+        if (x.through < x.from) continue;
         list.push(x);
         byPlanting.set(p.id, x);
       }
       list.sort((a, b) => a.from - b.from || a.r.field - b.r.field);
       plantingsOf.set(bedId, list);
       return list;
+    }
+    function reckoned(p, r) {
+      const windows = eng.pickWindows(p, r);
+      return { p, r, place: eng.footprint(p, r), from: eng.occupancyFrom(p, r), through: eng.shownThrough(p, r), windows,
+        first: windows.length ? windows[0][0] : null, last: windows.length ? windows[windows.length - 1][1] : null };
     }
     const plain = x => ({ p: x.p, r: x.r, place: x.place });
     const picked = (x, d) => x.windows.some(([a, b]) => a <= d && d <= b);
@@ -122,6 +126,7 @@
     }
 
     // ── the questions ──
+    const laid = (p, r, day) => asOf(reckoned(p, r), dayOf(day));
     function on(bedId, day) {
       const d = dayOf(day), here = standing(bedId, d);
       return { crops: here.map(x => asOf(x, d)), open: here.length ? null : openIn(bedId).find(o => o.from <= d && d <= o.to) || null };
@@ -212,7 +217,7 @@
       }
       return ahead >= pieces.length;
     }
-    return { beds, on, after, year, week, fullest, work };
+    return { beds, on, laid, after, year, week, fullest, work };
   }
 
   /** The reader of an engine: made the first time it is asked for, and kept as long as the engine is. */

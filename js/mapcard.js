@@ -5,7 +5,7 @@
  *   drawer.show(key, parts, { whole, name })   key: another key, another card: the old one goes as the new one comes. whole: as tall as the page
  *   drawer.hide(), drawer.key                  key: null while it is away
  *   LRFMapCard.bed(card, acts)                 a bed's card, from js/mapsay.js (card, crateCard). acts: { close, details(planting) }
- *   LRFMapCard.find(acts)                      { parts, input, fill(rows) }. acts: { close, type(words), enter }
+ *   LRFMapCard.find(acts)                      { parts, input, list, fill(rows) }: Find, and the crops to plant. acts: { title, note, close, type(words) }
  *   LRFMapCard.row({ thumb, name, detail, word, go }), LRFMapCard.WIDE: how much of the page it covers
  *
  * No figure is worked out here. Today's crop card (js/cropcard.js) stands in "All details" as it is, drawn by js/card.js.
@@ -77,7 +77,7 @@
       if (first) first.click();
     } });
     const list = h('div.np-map-list');
-    return { input, parts: [h('header.np-drawer-head', h('p', h('b', 'Find')), close(acts.close)), h('label.np-map-input', Parts.icon('find'), input), list], fill: rows => {
+    return { input, list, parts: [h('header.np-drawer-head', h('p', h('b', acts.title || 'Find'), acts.note ? h('small', acts.note) : null), close(acts.close)), h('label.np-map-input', Parts.icon('find'), input), list], fill: rows => {
       clear(list).append(...rows);
       list.scrollTop = 0;
     } };

@@ -416,6 +416,12 @@
         if (S.pointer.on !== id || !S.pointer.pick) this.point(id);
         if (id != null && !again && S.ok) S.pointer.release();
       }
+      this.aside(id, room);
+    }
+    /** The whole garden goes a little to the left, as far as a bed needs to stand clear of what has slid in. */
+    aside(id, room = 0) {
+      const S = this.now;
+      if (!S) return;
       const box = id != null && !S.rows && S.laid.boxes.find(b => b[0] === id), D = this.view.dpr;
       const past = box ? Math.max(0, S.at[0] + box[1][0] + box[1][2] + 26 - (this.view.w - room)) : 0;
       S.aside = past;
