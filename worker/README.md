@@ -2,10 +2,25 @@
 
 | File | What it is |
 |---|---|
-| `lrf-plan-sync.js` | Cloud sync of the plan (R2 bucket `PLAN`, secret `SYNC_KEY`). Set-up is in the main `README.md`. |
+| `lrf-plan-sync.js` | Cloud sync of the plan (R2 bucket `PLAN`, secret `SYNC_KEY`). Set-up is below. |
 | `lrf-variety-fetch.js` | Fetches supplier pages for the seed library's reader (secret `LRF_KEY`). |
 | `lrf-order-import.js` | Reads order mail from the farm's Gmail and leaves each order under `incoming/` in the plan's bucket. |
 | `lrf-ecowitt-collector.js` | Polls configured Ecowitt soil gateways on a timer, fills history gaps, and serves read-only normalized soil data. |
+
+## Plan sync: setting it up
+
+Optional, once for a farm. A free Cloudflare account is enough for syncing the plan. How sync behaves for the grower is in [docs/guide.md](../docs/guide.md#cloud-sync).
+
+1. Create an R2 bucket. Create a Worker, paste `lrf-plan-sync.js` into it with **Edit code**, and **Deploy**.
+2. In the Worker's **Settings**, under **Bindings**, add the R2 bucket under the variable name `PLAN`. Under **Variables and secrets**, add a secret named `SYNC_KEY`: the passphrase.
+3. Open the Worker's address in a browser. It should say that the bucket is bound and the passphrase is set.
+4. In the planner, open the menu under the farm's name and choose **Cloud sync…**. Type the Worker's address, the passphrase and a name for the device. Do the same on the next device, or press **Get it from the cloud…** on the strip.
+
+Neither the Worker's address nor the passphrase belongs in this repository, and neither is written in a plan file. The service answers only the planner's own address.
+
+**This farm's own service** is put up from `main` through Cloudflare's connection to this repository, with the settings in `lrf-plan-sync.wrangler.jsonc`.
+
+**A space for another grower (optional).** Add a secret named `SYNC_FARMS`: a JSON object of short names (lowercase letters, digits and `-`, 2 to 32 characters) and their passphrases, such as `{"friend-farm":"a-separate-passphrase"}`. That grower uses the address `https://<your-worker>/f/friend-farm` and their own passphrase. Their plan, photos, snapshots and sign-ins are kept apart, under `farms/friend-farm/` in the bucket.
 
 ## Order import: secrets and deployment
 
