@@ -184,6 +184,15 @@ with sync_playwright() as p:
         lots = [x for x in page.evaluate(LIST)["rows"] if x["stock"] == n["stock"]]
         check(at + "nothing entered: the size of the packet, then how much is left; what can't be read is said and nothing is saved", wrong == 1 and [x["lot"]["q"] for x in lots] == [100], [wrong, lots])
         shot(page, "laptop-typed")
+        # a lot entered at 0 and set to 300 later: nothing says what its packet holds, so no picture may answer for it
+        z = next(x for x in rows if not x["lot"] and x["stock"] != n["stock"])
+        page.evaluate("""k => { const L = LRFSeedLib, had = new Set(LRFApp.inventoryNow().lots.map(l => l.id)); LRFApp.editStock('a lot', (i, c) => L.addLot(i, { key: k, unit: 'seeds', quantity: 0, year: 2025 }, c), 'x');
+          const id = LRFApp.inventoryNow().lots.find(l => !had.has(l.id)).id; LRFApp.editStock('a lot', (i, c) => L.updateLot(i, id, { quantity: 300 }, 'count', c, 'On hand'), 'x'); }""", z["stock"])
+        page.wait_for_timeout(300); now = lambda: next(x for x in page.evaluate(LIST)["rows"] if x["stock"] == z["stock"]); z = now()
+        for picture in ("0.5", "1"): page.locator(f'[data-row="{z["key"]}"] [data-value="{picture}"]').click()
+        pressed, said = now(), page.locator(f'[data-row="{z["key"]}"] [role="alert"]').count()
+        page.focus(cell(z["key"], "left")); keys(page, "150", "Enter")
+        check(at + "a lot whose packet size isn't known: a picture saves nothing and says to type it, and the typed figure is taken", z["lot"]["size"] == 0 and pressed["lot"]["q"] == 300 and not pressed["counted"] and said == 1 and now()["lot"]["q"] == 150 and now()["counted"], [z, pressed, said, now()])
         for _ in range(900):
             if page.locator("#countPage").get_attribute("data-page") == "end": break
             where = page.evaluate("(() => { const e = document.activeElement, r = e.closest && e.closest('[data-row]'); return r ? [e.dataset.cell || '', !!r.dataset.done, !!r.querySelector('[data-asks]')] : null; })()")

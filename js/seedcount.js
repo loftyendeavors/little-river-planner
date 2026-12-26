@@ -68,6 +68,7 @@
   /** How a lot's figure reads as packets: { full, level }, level only where it is exactly a picture's own number. */
   function standing(r) {
     const p = r.packet, q = Number(r.lot.quantity);
+    if (!(p.size > 0)) return { full: null, level: q === 0 ? 0 : null };   // nothing says what its packet holds, so no picture stands for its figure
     for (let full = 0; full <= p.packs; full++) for (const f of SL.COUNT_LEVELS) if ((p.packs === 1 ? !full : f < 1) && SL.packetsHold(p, full + f) === q && (f || q === 0 || full)) return { full, level: f };
     return { full: null, level: null };
   }
@@ -298,14 +299,14 @@
   }
   function line(r) {
     const e = enough(r), p = r.packet || { size: ui.size.get(r.key) || 0, packs: 1, unit: r.unit }, now = r.mark ? (r.lot ? standing(r) : { full: 0, level: 0 }) : { full: null, level: null }, bad = ui.wrong.get(r.key);
-    const full = ui.full.has(r.key) ? ui.full.get(r.key) : now.full, several = p.packs > 1;
+    const full = ui.full.has(r.key) ? ui.full.get(r.key) : now.full, known = p.size > 0, several = known && p.packs > 1;
     const pics = pictures(r, p, several && full !== now.full ? null : now.level, (n, at) => {
       if (several && full == null) {
         wrong(r, 'Say how many are unopened first, or type it: 1 1/2 is one unopened and one half.');
         return;
       }
-      if (!r.lot && n && !p.size) {
-        wrong(r, 'Type how much a full packet holds first.');
+      if (n && !known) {
+        wrong(r, r.lot ? 'The size of this packet isn’t known. Type what is left.' : 'Type how much a full packet holds first.');
         return;
       }
       ui.wrong.delete(r.key);

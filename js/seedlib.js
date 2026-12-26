@@ -1132,7 +1132,7 @@
     const t = String(text || '').trim().replace(/,/g, '').replace(/\s*([¼½¾])/g, (_, c) => ' ' + { '¼': '1/4', '½': '1/2', '¾': '3/4' }[c]).trim();
     const part = /^(?:(\d+)\s+)?(\d+)\s*\/\s*(\d+)$/.exec(t), weighed = /^(\d*\.?\d+)\s*(?:g|grams?)$/i.exec(t);
     if (part && +part[3]) {
-      if (!(packet.size > 0)) throw new Error('Say how much a full packet holds first.');
+      if (!(packet.size > 0)) throw new Error('How much a full packet holds isn’t known. Type the whole amount.');
       return { quantity: packetsHold(packet, +(part[1] || 0) + part[2] / part[3]), about: false };
     }
     if (weighed && packet.unit === 'seeds') {
