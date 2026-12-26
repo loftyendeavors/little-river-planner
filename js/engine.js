@@ -1007,7 +1007,7 @@
     // Tower seedlings are sown in the grower's rockwool sheets (98 cubes, 14 rows of 7).
     const sheet = Sow && Sow.ROCKWOOL_SHEET;
     // Plantings are batched by the plan's potting day: one delayed or potted late keeps the tray it was sown in with the others (#781).
-    const sowOptions = (p, r) => ({ id: p.id, plants: r.plants, crop: r.c, planting: p, settings, nursery: S.nursery, tower: r.tw, rack: r.rack, sheet: r.tw ? sheet : null, boughtIn: r.boughtIn === true,
+    const sowOptions = (p, r) => ({ id: p.id, plants: r.plants, crop: r.c, planting: p, settings, nursery: S.nursery, tower: r.tw, rack: r.rack, sheet: r.tw ? sheet : null, boughtIn: r.boughtIn === true, sown: recordedTraySlot(p),
       sowDate: dayText(r.sow), plannedSowDate: dayText(sowGroupPlannedDate(p, r)), fieldDate: dayText(r.field), potUpDate: dayText(potUpPlanned(r)), hardenDate: dayText(hardenStart(r)) });
     function defaultRowSpan(plan) {
       if (!plan || plan.error || plan.legacy || plan.medium === 'pots') return {};
@@ -1203,6 +1203,20 @@
     const sameTray = (slot, plan) => slot.rows === plan.tray.rows && slot.cols === plan.tray.columns && slot.cells === plan.tray.cells && slot.medium === plan.medium;
     const sownDay = b => b.members.reduce((day, m) => { const d = doneOf(m.p, 'sow'); return d && (!day || d > day) ? d : day; }, null);
     /**
+     * A tray filled before its crop's nursery days were changed is saved under the days it had then, and its open partners go by the new
+     * ones: still one set, so what is open goes in after the rows already filled (#1359). Gives, by the name saved, the set's name now.
+     */
+    function renamedSince(batches) {
+      const now = new Map(), out = new Map();
+      for (const b of batches) if (b.plan && b.plan.tray && b.plan.medium === 'plugs' && !b.plan.legacy) now.set(b, shareKey(b.off ? b.off.id : b.id, 'plugs'));
+      const live = new Set(now.values()), daysAside = k => { const [inner, ...rest] = JSON.parse(k); return JSON.stringify([inner.filter((_, i) => i !== 3 && i !== 4), ...rest]); };
+      for (const [b, to] of now) for (const { p } of to ? b.members : []) {
+        const slot = recordedTraySlot(p);
+        if (slot && slot.shared && !live.has(slot.group) && sameTray(slot, b.plan) && daysAside(slot.group) === daysAside(to)) out.set(slot.group, to);
+      }
+      return out;
+    }
+    /**
      * The sets of several trays laid out by what is known (#1048). Where a variety was sown is a fact saved with its sowing: the
      * day, the tray as numbered that day and the rows. A tray is of one day, so a day and a tray number name one real tray.
      * Gives, by set, { tray, medium, facts, open }: the sowings recorded and the batches still open. Only sets with a kept
@@ -1309,11 +1323,12 @@
         if (seen.has(cur)) renamed.delete(k);
         else if (cur !== v) renamed.set(k, cur);
       }
+      const since = renamedSince(inTrays);
       for (const b of inTrays) {
         const plan = b.plan;
         const day = sownDay(b), slots = day ? b.members.map(m => recordedTraySlot(m.p)).filter(s => s && s.shared && sameTray(s, plan)) : [];
         const slot = slots.sort((x, y) => (y.keep - x.keep) || (x.at < y.at ? -1 : x.at > y.at ? 1 : 0))[0] || null;
-        const key = slot ? renamed.get(slot.group) || slot.group : b.off ? null : keyOf(b);
+        const key = slot ? renamed.get(slot.group) || since.get(slot.group) || slot.group : b.off ? null : keyOf(b);
         if (!key) continue;
         all.push({ b, day, slot, key });
         if ((slot && slot.keep) || also.has(key)) sets.set(key, { key, tray: plan.tray, medium: plan.medium, facts: [], open: [] });
@@ -1492,6 +1507,8 @@
         return best;
       };
 
+      const since = renamedSince(batches), setOf = group => since.get(group) || group;
+
       // Each set as planned: its size, the same before the first tick and after the last, and whether any of it was sown on the day.
       const planned = new Map();
       for (const b of batches) {
@@ -1506,7 +1523,7 @@
       const firstOff = new Map();
       for (const b of batches) {
         const slot = !kept.has(b) && b.off && batchLockedSlot(b);
-        if (slot && slot.shared && !(firstOff.get(slot.group) <= slot.day)) firstOff.set(slot.group, slot.day);
+        if (slot && slot.shared && !(firstOff.get(setOf(slot.group)) <= slot.day)) firstOff.set(setOf(slot.group), slot.day);
       }
 
       const groups = new Map();
@@ -1515,11 +1532,12 @@
         if (!plan || plan.legacy || plan.medium === 'pots' || !plan.cells || kept.has(b)) continue;
         const slot = batchLockedSlot(b);
         // Ticked late on one phone while another had sown a partner on the day, or on an earlier late day: two days, so two trays (#678).
-        if (slot && slot.shared && b.off && ((planned.get(slot.group) || {}).onDay || slot.day > firstOff.get(slot.group))) slot.shared = false;
+        if (slot && slot.shared && b.off && ((planned.get(setOf(slot.group)) || {}).onDay || slot.day > firstOff.get(setOf(slot.group)))) slot.shared = false;
         if (slot && slot.shared) {
           b._lockedSlot = slot;
-          if (!groups.has(slot.group)) groups.set(slot.group, []);
-          groups.get(slot.group).push(b);
+          const at = setOf(slot.group);
+          if (!groups.has(at)) groups.set(at, []);
+          groups.get(at).push(b);
           continue;
         }
         if (slot && !slot.shared) {

@@ -1368,6 +1368,42 @@ if (eng.planting('p0372') && eng.planting('p0373') && eng.planting('p0374')) {
   const out = on({ ...half, plantings: half.plantings.map(p => (p.id === 'wt2' ? { ...p, done: { field: '2027-02-15' } } : p)) }, '2027-02-15');
   check('#1358: a bed planted out whose sowing was never ticked was sown with its line, and takes no fresh tray', out.calc(out.planting('wt1')).sowing.memberIds.length === 2 && rowsOf(out, 'wt2')[2] !== 1, [out.calc(out.planting('wt1')).sowing.memberIds, rowsOf(out, 'wt2')]);
 }
+
+// ── 13h. #1359: Crop data changed after a tray was filled: what is sown stays in the tray and rows it was sown in ──
+{
+  const inv = SL.emptyInventory(), on = (pl, day) => E.create(pl, Lib, { today: day });
+  const sow = (pl, id, date) => {
+    const e = on(pl, date), at = `${date}T12:00:00.000Z`, [kept] = e.keepTraySlots([W.record(e, inv, e.planting(id), 'sow', { date }, { now: at, uid: () => `${id}-${date}`, today: date, year: 2027 }).planting], at);
+    return { ...pl, plantings: pl.plantings.map(p => (p.id === id ? kept : p)) };
+  };
+  const cropData = (pl, id, change) => { const c = on(pl, '2027-01-01').crop(pl.plantings.find(p => p.id === id).cropId); return { ...pl, crops: [...(pl.crops || []).filter(x => x.id !== c.id), { ...c, ...change }] }; };
+  const stands = (pl, day, ids) => { const e = on(pl, day); return ids.map(id => { const w = e.calc(e.planting(id)).sowing, b = w.batch || w; return [w.rowsFrom, w.rowsTo, w.cells, (w.trayGroup || b).tray.cells, w.trayGroup && w.trayGroup.trays]; }); };
+  const alike = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+
+  const tomato = ['p0135', 'p0134'], sown = sow(sow(plan, 'p0135', '2027-02-20'), 'p0134', '2027-02-22'), day = '2027-02-22';
+  const bench = pl => { const e = on(pl, day), mine = new Set(tomato); return e.sowingBatches().filter(b => b.memberIds.some(id => mine.has(id))).reduce((n, b) => n + b.plan.trays, 0); };
+  for (const [how, change] of [['72 cells', { tray: 72 }], ['a tray named in Crop data', { trayId: 'tray-72' }]]) {
+    const after = cropData(sown, 'p0135', change), open = on(after, day).sowingBatches().filter(b => b.members[0].p.cropId === on(after, day).planting('p0135').cropId && !b.memberIds.some(id => tomato.includes(id)));
+    check(`#1359: tomatoes sown in 4 trays of 50 stay in them when the crop goes to ${how}, and those still to sow take the new tray`,
+      alike(stands(after, day, tomato), stands(sown, day, tomato)) && bench(after) === 4 && open.length > 0 && open.every(b => b.plan.tray.cells === 72), [stands(after, day, tomato), bench(after), open.map(b => b.plan.tray.cells)]);
+  }
+  const chosen = { ...sown, plantings: sown.plantings.map(p => (p.id === 'p0135' ? { ...p, trayId: 'tray-72' } : p)) };
+  check('#1359: a tray named on the sown planting itself is his correction, and stands', stands(chosen, day, ['p0135'])[0][3] === 72, stands(chosen, day, ['p0135']));
+  // two trays of 50 with the same rows, one 10 by 20 inches and one of his own, 12 by 22
+  const own = { ...plan, nursery: { ...(plan.nursery || {}), trayTypes: [...((plan.nursery || {}).trayTypes || []), { id: 'deep-50', name: 'Deep 50', cells: 50, rows: 10, columns: 5, widthIn: 12, lengthIn: 22, active: true }] } };
+  const inTray = pl => { const e = on(pl, day), w = e.calc(e.planting('p0135')).sowing, b = w.batch || w; return [(w.trayGroup || b).tray.id, Math.round(w.eq * 100)]; };
+  for (const [from, to] of [['deep-50', 'tray-72'], ['deep-50', 'tray-50'], ['tray-50', 'deep-50']]) {
+    const start = cropData(own, 'p0135', { trayId: from }), filled = sow(sow(start, 'p0135', day), 'p0134', day), was = inTray(filled), is = inTray(cropData(filled, 'p0135', { trayId: to }));
+    check(`#1359: sown in ${from}, with the crop moved to ${to} after: the same tray, taking the same room`, was[0] === from && alike(is, was), [was, is]);
+  }
+
+  const snaps = ['p0374', 'p0373', 'p0372'], due = '2027-02-15', begun = sow(plan, 'p0374', due), rows = pl => stands(pl, due, snaps);
+  for (const [how, change] of [['hardens off for 10 days, not 7', { hardenDays: 10 }], ['is potted up', { potUpWk: 3 }]]) {
+    const after = cropData(begun, 'p0374', change), next = sow(after, 'p0373', due), all = sow(next, 'p0372', due);
+    check(`#1359: snapdragons half sown when the crop ${how}: the open ones go in after the rows filled, in the one tray, to the last tick`,
+      alike(rows(after), [[0, 3, 24, 128, 1], [3, 6, 24, 128, 1], [6, 12, 48, 128, 1]]) && alike(rows(next), rows(after)) && alike(rows(all), rows(after)), [rows(after), rows(next), rows(all)]);
+  }
+}
 // ── 13h. #1048: a set of several trays sown late: what is sown stays where its row said, and what is open is laid out around it ──
 {
   const late = require('./late_sets.cjs')(app, plan);
