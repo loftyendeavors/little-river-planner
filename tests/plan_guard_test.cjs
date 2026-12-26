@@ -189,6 +189,45 @@ const NOTED_B = [
 ];
 for (const [name, edit, key] of NOTED_B) tryCase(`${name}: noted, nothing held`, () => { const p = clone(FARM); edit(p); const got = Shape.check(p, opt); return [got.length === 1 && got[0].level === 'note' && got[0].where.endsWith('.' + key), got]; });
 tryCase('a garden’s traced ground that is a whole outline, and an https page address, are not noted', () => { const p = clone(FARM); p.gardens[0].ground = { ...(p.gardens[0].ground || {}), outline: [[0, 0], [10, 0], [10, 10], [0, 10]] }; p.varieties[0].url = 'https://seeds.example/a-variety'; return [Shape.check(p, opt).length === 0, Shape.check(p, opt)]; });
+// how a garden stands on the Map, and a variety's short name (#1387)
+const HOW = { x: 52, y: 159.6, turned: true, long: 64.2, apart: 21.1, spare: 12, name: 'House A' };
+tryCase('a garden’s place on the Map and a variety’s short name within their bounds are not noted, and are read as they are', () => {
+  const p = edited(FARM, q => { q.gardens[0].onMap = HOW; q.gardens[1].onMap = { x: -5000, y: 5000, long: 400, apart: 4, spare: 0 }; q.gardens[2].onMap = null; q.varieties[0].short = 'Tropea'; });
+  return [Shape.check(p, opt).length === 0 && [HOW, p.gardens[1].onMap].every(on => M.same(Shape.onMap(on), { on, wrong: [] })) && Shape.shortName('Tropea') === 'Tropea', Shape.check(p, opt)];
+});
+const WRONG = { x: 'left', y: 5001, long: 39, apart: 61, spare: -1, turned: 'yes', name: 'A name of sixty letters is far too long to stand over a garden' };
+for (const [part, value] of Object.entries(WRONG)) tryCase(`a garden’s place on the Map whose ${part} is ${JSON.stringify(value)}: noted, left out, the other parts read, and the plan opens`, () => {
+  const p = edited(FARM, q => { q.gardens[0].onMap = { ...HOW, [part]: value }; }), before = JSON.stringify(p), got = Shape.gate(p, 'import', opt), read = Shape.onMap(p.gardens[0].onMap);
+  const { [part]: gone, ...rest } = HOW;
+  if (part === 'x' || part === 'y') { delete rest.x; delete rest.y; }
+  return [got.ok && got.problems.length === 1 && got.problems[0].where === `gardens.${p.gardens[0].id}.onMap.${part}` && M.same(read, { on: rest, wrong: [part] }) && JSON.stringify(p) === before, [got, read]];
+});
+tryCase('a place on the Map that is no record, one with no y, and a short name of 15 letters or that is none: each noted and left out, and the plan opens', () => {
+  const p = edited(FARM, q => { q.gardens[0].onMap = 'here'; q.gardens[1].onMap = { x: 4 }; q.varieties[0].short = 'Fifteen letters'; q.varieties[1].short = { innerHTML: 'x' }; }), got = Shape.gate(p, 'import', opt);
+  return [got.ok && got.problems.length === 4 && Shape.onMap('here').on === null && Shape.onMap({ x: 4 }).on === null && !Shape.shortName('Fifteen letters') && !Shape.shortName({}), got];
+});
+if (Before) tryCase('the build before keeps both records: in a backup it opens and writes, in the browser’s storage, and in a join of its own edits (#1387)', () => {
+  const old = f => require(path.join(OLD, f)), dressed = edited(FARM, q => { q.gardens.forEach((g, i) => { g.onMap = { ...HOW, x: i }; }); q.varieties[0].short = 'Tropea'; });
+  const whole = plan => plan.gardens.every((g, i) => M.same(g.onMap, { ...HOW, x: i })) && plan.varieties[0].short === 'Tropea';
+  const file = clone(old('planio.js').join(dressed, old('planio.js').split(backup).attic)), stored = old('store.js').toParts(dressed, {});
+  const worked = edited(dressed, q => { q.gardens[0].notes = 'by the older build'; q.varieties[0].notes = 'by the older build'; });
+  const joined = Before.joinTexts(text(dressed), text(worked), text(dressed)), first = Before.joinTexts(text(FARM), text(edited(FARM, q => { q.gardens[0].notes = 'by the older build'; })), text(dressed));
+  return [whole(old('planio.js').split(file).core) && whole(old('store.js').fromParts(stored.parts, stored.buckets)) && joined.ok && whole(joined.plan) && first.ok && whole(first.plan) && first.plan.gardens[0].notes === 'by the older build', [joined.why, first.why]];
+});
+// where the farm is
+tryCase('where the farm is, within its bounds: not noted, read to five places, and left out of a plan a page ships', () => {
+  const p = edited(FARM, q => { q.settings.place = { lat: 44.1234567, lon: -72.5, name: 'Up north' }; });
+  return [Shape.check(p, opt).length === 0 && M.same(Shape.place(p.settings.place), { lat: 44.12346, lon: -72.5, name: 'Up north' }) && !('place' in IO.unpack(IO.pack(p)).settings), Shape.check(p, opt)];
+});
+tryCase('a place for the farm that is none: noted, left out, and the plan opens', () => {
+  const bad = ['Vermont', { lat: 44 }, { lat: 91, lon: 0 }, { lat: '44', lon: -72 }, { lat: 44, lon: -181 }], got = bad.map(place => Shape.gate(edited(FARM, q => { q.settings.place = place; }), 'import', opt));
+  return [got.every(g => g.ok && g.problems.length === 1 && g.problems[0].where === 'settings.place') && bad.every(b => Shape.place(b) === null), got];
+});
+if (Before) tryCase('the build before keeps where the farm is: in a backup, in the browser’s storage, and in a join of its own edits', () => {
+  const old = f => require(path.join(OLD, f)), place = { lat: 44.12345, lon: -72.5, name: 'Up north' }, put = edited(FARM, q => { q.settings.place = place; }), worked = edited(put, q => { q.gardens[0].notes = 'by the older build'; });
+  const file = clone(old('planio.js').join(put, old('planio.js').split(backup).attic)), stored = old('store.js').toParts(put, {}), joined = Before.joinTexts(text(FARM), text(edited(FARM, q => { q.settings.farm = 'Renamed'; })), text(worked));
+  return [[old('planio.js').split(file).core, old('store.js').fromParts(stored.parts, stored.buckets), joined.plan].every(p => M.same(p.settings.place, place)) && joined.plan.settings.farm === 'Renamed', joined.why];
+});
 const SL = require(path.join(APP, 'js/seedlib.js'));
 tryCase('the seed tables link a variety’s page only where its address is a web page (js/seedlib.js hostOf)', () => {
   const got = ['https://www.seeds.example/x', 'http://seeds.example/x', 'javascript://example.com/%0aalert(1)', 'javascript:alert(1)', 'data:text/html,x', 'not an address'].map(SL.hostOf);

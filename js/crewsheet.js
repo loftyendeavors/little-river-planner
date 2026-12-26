@@ -10,7 +10,6 @@
  * today", without a disc, as is one line for the beds picked as on other days. Jobs with no bed stay on the Tasks sheet.
  * The bench sheet: the week, as the Tasks sheet is, with today's rows marked. What stands on the benches, heated, unheated
  * and hardening off; then what is sown and what leaves the benches this week, by day.
- * The owner's answers to the plan, Dec 9, 2026 (#269).
  */
 (function (root) {
   'use strict';
@@ -65,7 +64,7 @@
         }
       }
     }
-    // picking and removals (Dec 10, #269; Dec 16, #444): a disc where picking starts or a crop comes out (Pull out X plants,
+    // picking and removals: a disc where picking starts or a crop comes out (Pull out X plants,
     // or Clear X when cleared in one day at harvest); beds picked as on other days stay one line under the list
     const picking = new Map(), pulls = new Map(), ongoing = new Map();
     const Week = root.LRFWeek;
@@ -184,7 +183,7 @@
   function mapSheet(date = App.state.date, opts = {}) {
     const most = opts.firstPage || FIRST_PAGE;
     const work = fieldWork(date), e = App.state.engine, farm = (App.state.plan.settings && App.state.plan.settings.farm) || 'The farm';
-    // page 1 holds up to 18 jobs, fewer where long names would run the list off the page (measured on a farm's real names, Dec 10)
+    // page 1 holds up to 18 jobs, fewer where long names would run the list off the page (measured on a farm's real names)
     let lines = 0, cut = 0;
     for (const b of work.beds) {
       const need = Math.max(2, b.jobs.reduce((n, j) => n + Math.ceil((j.what.length + j.amount.length + 3) / 34), 0)) + 0.4;

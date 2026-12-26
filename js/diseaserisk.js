@@ -69,7 +69,7 @@
     ['ont-cdm', 'Ontario: cucumber downy mildew', 'https://www.ontario.ca/page/downy-mildew-greenhouse-cucumber'],
     ['yunis', 'Yunis et al. (1990) cucumber gray mold', 'https://searchworks.jioinstitute.edu.in/articles/edb__71578421'],
     ['dw', 'js/diseaseweather.js (#349, #1018)', 'https://github.com/loftyendeavors/little-river-planner/issues/349'],
-    ['owner', 'Owner farm record (#1018, #1206)', 'https://github.com/loftyendeavors/little-river-planner/issues/1206']
+    ['owner', 'Farm record (#1018, #1206)', 'https://github.com/loftyendeavors/little-river-planner/issues/1206']
   ].map(([k, name, url]) => [k, { name, url }]));
 
   const setting = (value, unit, kind, source, note) => ({ value, unit, final: false, kind, source: Array.isArray(source) ? source : [source], note });

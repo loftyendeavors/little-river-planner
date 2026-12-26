@@ -36,8 +36,8 @@
 
   /* ---------- Verified sources (#349) ---------- */
   const SOURCES = {
-    ownerDec11: { name: 'Owner decision on #349 (Dec 11, 2026)', url: 'https://github.com/loftyendeavors/little-river-planner/issues/349' },
-    ownerLeafMoldLine: { name: 'Owner decision on #1018 (Dec 22, 2026)', url: 'https://github.com/loftyendeavors/little-river-planner/issues/1018' },
+    ownerDec11: { name: 'Planner setting (#349)', url: 'https://github.com/loftyendeavors/little-river-planner/issues/349' },
+    ownerLeafMoldLine: { name: 'Planner setting (#1018)', url: 'https://github.com/loftyendeavors/little-river-planner/issues/1018' },
     umnGrayMold: { name: 'UMN Extension — Gray mold on tomatoes', url: 'https://extension.umn.edu/disease-management/gray-mold-tomatoes' },
     umnLeafMold: { name: 'UMN Extension — Tomato leaf mold', url: 'https://extension.umn.edu/disease-management/tomato-leaf-mold' },
     osuGrayMold: { name: 'OSU High Tunnel — Botrytis grey mold', url: 'https://u.osu.edu/hightunneldiseasefacts/tomato-diseases/botrytis-grey-mold/advanced/' },
@@ -206,8 +206,8 @@
       thresholds: {
         tempActiveF: setting([50, 90], '°F', 'sourced', ['umnLeafMold', 'ncsuTomatoFoliar', 'illinoisRpd941', 'inraeTomatoLeafMold'], 'Active 50–90 °F (peak 68–79 °F; limited below 52 °F).'),
         rhMinPct: setting(85, '% RH', 'sourced', ['umnLeafMold', 'cornellLeafMold', 'ncsuTomatoFoliar', 'illinoisRpd941', 'inraeTomatoLeafMold'], 'RH >= 85% drives germination and severe epidemics; free water is not required.'),
-        nightMinHours: setting(8, 'hours', 'starting', ['ownerLeafMoldLine', 'inraeTomatoLeafMold'], 'Owner per-night damp duration (8 h at >= 85% RH; #1018).'),
-        consecutiveNightsForAlert: setting(5, 'nights', 'starting', ['ownerLeafMoldLine', 'inraeTomatoLeafMold'], 'Owner five-night leaf mold alert (#1018): 85% RH for 8 h a night, 5 nights running; replaces the retired two-night rule.'),
+        nightMinHours: setting(8, 'hours', 'starting', ['ownerLeafMoldLine', 'inraeTomatoLeafMold'], 'Per-night damp duration (8 h at >= 85% RH; #1018).'),
+        consecutiveNightsForAlert: setting(5, 'nights', 'starting', ['ownerLeafMoldLine', 'inraeTomatoLeafMold'], 'Five-night leaf mold alert (#1018): 85% RH for 8 h a night, 5 nights running.'),
         reminderIntervalNights: setting(7, 'nights', 'starting', ['ownerLeafMoldLine'], 'After night 5 of a leaf mold spell, remind once a week while the spell lasts (#1018).'),
         scoutDays: setting([7, 15], 'days', 'sourced', ['cornellLeafMold', 'illinoisRpd941', 'inraeTomatoLeafMold'], 'Open scouting at day 7 (Cornell) and re-check at day 10–14 (Illinois/INRAE).'),
         spreadDays: setting([10, 12], 'days', 'sourced', ['umnLeafMold', 'cornellLeafMold', 'inraeTomatoLeafMold'], 'New lower-leaf spores form within 10–12 days (full window 8–15 d).')

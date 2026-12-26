@@ -6,7 +6,7 @@
  */
 (function (root) {
   'use strict';
-  const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, P = root.LRFParts, T = root.LRFTrays;
+  const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, P = root.LRFParts, Cards = root.LRFTodayCards, T = root.LRFTrays;
   const { h, num, day } = UI;
   const Desk = () => root.LRFSowView.desk;
   const d = iso => E.s2d(iso);
@@ -75,7 +75,7 @@
         return { id: w[0], n, words, note: cropWords(rows), rows, look: w[4] ? 'sow' : null, verb: w[3].replace('to ', '') };
       });
     const late = m.late.length ? [{ id: 'late', n: m.late.length, words: m.late.length === 1 ? 'job late' : 'jobs late', note: `since ${diff(m.now, m.late[0].due) < 7 ? weekday(m.late[0].due) : day(d(m.late[0].due))}`, rows: m.late, look: 'late' }] : [];
-    const all = [...late, ...kinds], left = m.own.length + m.season.filter(t => !t.done).length;
+    const all = [...late, ...kinds], left = m.own.length + m.house.filter(t => !t.done).length;
     if (all.length > 3) {
       const rest = all.splice(2), rows = rest.flatMap(x => x.rows);
       all.push({ id: 'rest', n: rows.length, words: 'more jobs', note: cap(rest.map(x => x.verb).join(', ')), rows });
@@ -99,7 +99,7 @@
   }
   /** What the day or week on screen holds, in a few words: "4 left, 2 late". */
   function noteOf(m) {
-    const left = m.own.length + m.season.filter(t => !t.done).length, late = m.late.length;
+    const left = m.own.length + m.house.filter(t => !t.done).length, late = m.late.length;
     const words = !m.live && !m.later ? (m.done.length ? `${jobs(m.done.length)} done` : 'Nothing recorded') : left ? (m.done.length && m.live ? `${num(left)} left` : jobs(left)) : m.done.length ? 'All done' : 'No jobs';
     return late ? [`${words}, `, h('b.np-hot', `${num(late)} late`)] : words;
   }
@@ -223,19 +223,20 @@
       h('span.np-do-open', P.tile(thumb(t.line)), h('span.np-do-name', h('b', nameOf(t)), h('small', `${skipped ? 'Skipped' : cap(Desk().past(t))} ${when}`))),
       act('Undo', { act: 'tick', hook: 'tasks-undo' }, { label: `Undo: ${nameOf(t)}` }));
   }
-  /** A job of the greenhouse's season: ticked here, planned under Climate. */
-  function seasonEl(t, m) {
-    const sign = h('span.np-tile.np-sign'), late = !t.done && t.due < m.now ? `${plural(diff(m.now, t.due), 'day')} late` : '';
-    sign.innerHTML = root.LRFClimateSeason.iconOf(t.id);
-    return h('div.np-do', { dataset: { line: t.id, kind: 'season', state: t.done ? 'done' : 'open', due: t.due, hook: 'tasks-season' } },
-      h('button.np-ring', { type: 'button', role: 'checkbox', 'aria-checked': String(!!t.done), 'aria-label': t.text, dataset: { act: 'season', hook: 'tasks-season-tick' } }, h('i', P.icon('tick'))),
-      h('span.np-do-open', sign, h('span.np-do-name', h('b', t.text), h('small', { 'data-look': late && phone() ? 'hot' : null }, late && phone() ? late : 'Greenhouse')), h('span.np-do-n'), phone() ? null : h('span.np-do-how', late ? lateTag(late) : null)));
+  /** A job of a house or a field: the greenhouse season's, one a farm walk left, a leak to mend. */
+  function houseEl(t) {
+    const sign = h('span.np-tile.np-sign'), late = t.late ? `${plural(t.late, 'day')} late` : '';
+    if (t.kind === 'house') sign.append(P.icon('houses'));
+    else sign.innerHTML = root.LRFClimateSeason.iconOf(t.id, t.kind);
+    return h('div.np-do', { dataset: { line: t.id, kind: 'house', state: t.done ? 'done' : 'open', due: t.due, hook: 'tasks-house' } },
+      h('button.np-ring', { type: 'button', role: 'checkbox', 'aria-checked': String(!!t.done), 'aria-label': t.text, dataset: { act: 'house', hook: 'tasks-house-tick' } }, h('i', P.icon('tick'))),
+      h('span.np-do-open', sign, h('span.np-do-name', h('b', t.text), h('small', { 'data-look': late && phone() ? 'hot' : null }, [late && phone() ? late : '', t.place].filter(Boolean).join(', '))), h('span.np-do-n'), phone() ? null : h('span.np-do-how', late ? lateTag(late) : null)));
   }
 
   // ── the list ──
   function noneWords(m) {
     if (!m.live && !m.later) return m.done.length ? '' : 'Nothing was recorded on this day.';
-    if (m.own.length || m.season.some(t => !t.done)) return '';
+    if (m.own.length || m.house.some(t => !t.done)) return '';
     const when = m.live ? 'today' : `on ${weekday(m.day)}`;
     if (m.late.length) return `Nothing is due ${when} but what is late.`;
     return m.done.length ? (m.skipped ? `Nothing is left for ${when}.` : `Everything for ${when} is done.`) : `Nothing is planned ${when}.`;
@@ -253,16 +254,16 @@
       rows.push(chosen.rows.filter(t => t.half !== 'field').map(t => rowEl(t, m)), field.length ? areasEl(field, m) : null);
     }
     else {
-      const none = noneWords(m), season = m.season.filter(t => !t.done), n = onTop.length + m.own.length + season.length;
+      const none = noneWords(m), house = m.house.filter(t => !t.done), n = onTop.length + m.own.length + house.length;
       if (none) rows.push(restLine(none));
-      rows.push(onTop.map(t => rowEl(t, m)), m.own.map(t => rowEl(t, m)), season.map(t => seasonEl(t, m)));
+      rows.push(onTop.map(t => rowEl(t, m)), m.own.map(t => rowEl(t, m)), house.map(houseEl));
       if (!m.live && !m.later) {
         rows.push(m.done.map(t => doneEl(t, m)));
         if (m.missed) rows.push(h('p.np-do-rest', { dataset: { hook: 'tasks-missed' } }, `${jobs(m.missed)} of that day ${m.missed === 1 ? 'was not done, and is' : 'were not done, and are'} on today’s list.`));
       } else {
         const next = m.next.slice(0, Math.max(0, FULL_LIST - n));
         if (next.length) rows.push(restLine('Next'), next.map(t => rowEl(t, m, true)));
-        const did = [...m.done.map(t => doneEl(t, m)), ...m.season.filter(t => t.done).map(t => seasonEl(t, m))];
+        const did = [...m.done.map(t => doneEl(t, m)), ...m.house.filter(t => t.done).map(houseEl)];
         if (did.length) rows.push(h('button.np-do-fold', { type: 'button', 'aria-expanded': String(!!m.shown.day), dataset: { act: 'fold', half: 'day', hook: 'tasks-done-fold' } }, `${num(did.length)} done${m.live ? ' today' : ''}`, P.icon('down')), m.shown.day ? did : null);
       }
       if (m.earlier.length) rows.push(h('button.np-do-fold', { type: 'button', dataset: { act: 'earlier', hook: 'tasks-earlier' }, title: 'Work of plantings dated before this plan’s year, not recorded here. Open it to record it, skip it or leave it.' },
@@ -360,9 +361,9 @@
     return `${day(x)} to ${x.getMonth() === z.getMonth() ? z.getDate() : day(z)}`;
   };
   /** The four weeks after the one on screen; each opens as a whole week. */
-  function soonCard(m) {
+  function soonCard(m, few) {
     const from = m.week > T.monday(m.now) ? m.week : T.monday(m.now), all = root.LRFSowView.tasks().filter(isOpen);
-    const rows = [1, 2, 3, 4].map(i => {
+    const rows = (few ? [1, 2] : [1, 2, 3, 4]).map(i => {
       const a = plus(from, 7 * i), z = plus(a, 6), mine = all.filter(t => t.due >= a && t.due <= z), away = diff(a, T.monday(m.now)) / 7, by = new Map();
       for (const t of mine) {
         const w = Desk().verb(t).toLowerCase();
@@ -375,12 +376,12 @@
     return h('section.np-card.np-soon', { 'aria-label': 'Coming up', dataset: { hook: 'tasks-upcoming', from } }, h('header', h('h3', 'Coming up')), h('div', rows));
   }
   /** What stands on the benches, this week and the ones after it, against the room there is. */
-  function benchCard(m) {
+  function benchCard(m, few) {
     const fig = root.LRFBench.figures(), poolOf = (kind, a) => {
       const wk = fig.weeks.find(w => w.week === a), x = wk && wk.pools ? wk.pools[kind] : null;
       return { used: x ? x.used : 0, cap: x ? x.cap : fig.pools[kind].cap, over: !!x && x.cap > 0 && x.over > 0.05 };
     };
-    const kinds = fig.shown, weeks = [0, 1, 2, 3, 4, 5].slice(0, Math.max(2, Math.floor(6 / Math.max(1, kinds.length)))).map(i => plus(m.week, 7 * i));
+    const kinds = fig.shown, weeks = [0, 1, 2, 3, 4, 5].slice(0, few ? Math.max(1, Math.floor(2 / Math.max(1, kinds.length))) : Math.max(2, Math.floor(6 / Math.max(1, kinds.length)))).map(i => plus(m.week, 7 * i));
     return h('section.np-card.np-bench-card', { 'aria-label': 'On the benches', id: 'bnLine' }, h('header', h('h3', 'On the benches')),
       kinds.length ? kinds.map(kind => h('div', h('p', root.LRFNursery.kindName(kind)), weeks.map(a => {
         const x = poolOf(kind, a), name = a === T.monday(m.now) ? 'This week' : datesOf(a), n = `${num(x.used, 0)}${x.cap ? ` of ${num(x.cap)}` : ''}`;
@@ -396,10 +397,31 @@
   // ── the page ──
   function dayEl(m) {
     const job = m.open ? m.jobs.find(t => t.key === m.open) : null;
-    if (phone()) return [headOf(m), stripOf(m), m.live ? root.LRFScoutGuide.line() : null, workCard(m), h('div.np-under', harvestKey(), act('This season’s records', { act: 'more', hook: 'tasks-more' }, { look: 'quiet' })), waterCard(m), soonCard(m),
+    if (phone()) return [headOf(m), stripOf(m), m.live ? root.LRFScoutGuide.line() : null, workCard(m), h('div.np-under', harvestKey(), act('This season’s records', { act: 'more', hook: 'tasks-more' }, { look: 'quiet' })), h('div.np-farm-col', besideOf(m)),
       job ? h('div.np-veil', { dataset: { act: 'shut' } }, cardEl(job, m)) : null];
     const scout = m.live ? root.LRFScoutGuide.line(!!job) : null;
-    return [headOf(m), stripOf(m), h('div.np-day', h('div.np-day-col', scout, workCard(m)), h('div.np-day-col', job ? cardEl(job, m) : soonCard(m)), h('div.np-day-col', waterCard(m), benchCard(m)))];
+    const [mid, right] = besideOf(m);
+    return [headOf(m), stripOf(m), h('div.np-day', h('div.np-day-col', scout, workCard(m)), h('div.np-day-col.np-farm-col', job ? cardEl(job, m) : mid), h('div.np-day-col.np-farm-col', right))];
+  }
+  /**
+   * The farm beside the work: [the middle column, the right one], or on a phone one list. What the farm needs today comes first; the coming weeks
+   * and the benches fill what is left, two cards to the right column at the most. Both have pages of their own, so neither is lost.
+   */
+  function besideOf(m) {
+    const farm = m.live ? [Cards.houses(), Cards.picking(m), waterCard(m)].filter(Boolean) : [], rest = [soonCard, benchCard];
+    if (phone()) return [...farm, soonCard(m)];
+    const mid = farm.length && farm[0].matches('.np-houses') ? farm.shift() : rest.shift()(m);
+    while (farm.length < 2 && rest.length && !(farm.length && farm[0].matches('.np-guest'))) farm.push(rest.shift()(m, innerHeight < 1000 && (farm.length > 0 || rest.length > 1)));
+    return [mid, farm.length ? farm : rest[0](m)];
+  }
+  /** What stands beside the work, drawn again by itself: a reading of the houses has come in. A job's open card and the list are left alone. */
+  function refresh() {
+    const m = Desk().page(), hosts = m.day ? [...document.querySelectorAll('#swWrap .np-farm-col')] : [];
+    if (!hosts.length) return;
+    const parts = besideOf(m);
+    if (phone()) hosts[0].replaceChildren(...parts);
+    else if (!hosts[0].querySelector('.np-job-card')) hosts[0].replaceChildren(parts[0]);
+    if (hosts[1]) hosts[1].replaceChildren(...[].concat(parts[1]));
   }
   /** Draw the day into `host`, or the head and the strip that stand over the whole week's lists. A list scrolled by hand stays where it was. */
   function draw(host) {
@@ -409,5 +431,5 @@
     const rows = host.querySelector('#tkRows');
     if (rows && !m.fresh) rows.scrollTop = at;
   }
-  root.LRFToday = { draw };
+  root.LRFToday = { draw, refresh };
 })(window);

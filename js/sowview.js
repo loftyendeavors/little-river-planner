@@ -2150,27 +2150,40 @@
     toMap: (key, id) => { const t = byKey(key), all = t ? mapTargetsOf(t) : [], m = all.find(x => x.p.id === id) || all[0]; if (m) showOnMap(m); },
     unsaid: () => { ui.said = null; } };
 
-  // ── Climate › Season's To dos (#1106). They are the plan's, so they stand here signed out or with Climate off ──
-  const seasonBook = () => App.state.plan.lrfNext?.waterFeed || {};
-  /** Those of the day or the week on screen; on today and on this week, the late ones and any ticked today too. */
-  function seasonJobs(now) {
-    const here = live(), from = ui.day || ui.week, end = ui.day || plus(ui.week, 6);
+  // ── the To dos of the houses and fields. They are the plan's, so they stand here signed out or with Climate off ──
+  const farmBook = () => App.state.plan.lrfNext?.waterFeed || {};
+  /**
+   * The jobs that belong to a house or a field and not to a planting: the greenhouse season's, what a farm walk left to do, leaks to
+   * mend, and To dos that name a house. Each with `due`, `late` in days, `kind` and `place` ("House A · 3"). A walk's job is its
+   * week's, so it is late from the next Monday; one with no day is never late. They stand on today's list until they are done.
+   */
+  function houseJobs(now) {
+    const here = live(), from = ui.day || ui.week, end = ui.day || plus(ui.week, 6), K = root.LRFWalkLog, book = farmBook(), eng = App.state.engine;
     if (!here && !later()) return [];
-    return root.LRFWalkLog.tasks(seasonBook())
-      .filter(t => t.id.startsWith('season-') && !root.LRFClimateSeason.retired(t.id) && t.due && (t.done ? here && t.done === now : t.due <= end && (here || t.due >= from)))
-      .sort((p, q) => p.due.localeCompare(q.due) || p.id.localeCompare(q.id));
+    const leaks = new Set(K.walks(book).flatMap(w => Object.keys(w.leaks || {})));
+    const one = t => {
+      const season = t.id.startsWith('season-'), walked = t.from ? t.from.walk.slice(t.from.walk.lastIndexOf('|') + 1) : null;
+      if (season ? root.LRFClimateSeason.retired(t.id) || !t.due : !walked && !leaks.has(t.id) && !t.gardenId) return null;
+      const due = t.due || (walked ? plus(T.monday(walked), 6) : null), bed = t.bedId && eng.bedOf(t.bedId), garden = bed ? eng.gardenOf(bed) : App.state.plan.gardens.find(g => g.id === t.gardenId);
+      return { ...t, due, late: !t.done && due && due < now ? diff(now, due) : 0, kind: season ? 'season' : leaks.has(t.id) ? 'leak' : 'house', place: bed ? App.bedLabel(bed) : garden ? garden.name : season ? 'Greenhouse' : '' };
+    };
+    const shown = t => (t.done ? here && t.done === now : here ? !t.due || (t.from ? true : t.due <= end) : t.due && !t.from && t.due <= end && t.due >= from);
+    return K.tasks(book).map(one).filter(t => t && shown(t)).sort((p, q) => (p.due || '9').localeCompare(q.due || '9') || p.id.localeCompare(q.id));
   }
-  function seasonList(jobs, now) {
+  function tickHouse(t, now) {
+    App.saveWaterFeed(root.LRFWalkLog.tick(farmBook(), t.id, t.done ? null : now, new Date().toISOString()), `${t.text}: ${t.done ? 'not done' : 'done'}`);
+  }
+  function houseList(jobs) {
     if (!jobs.length) return null;
     const row = t => {
-      const late = !t.done && t.due < now ? diff(now, t.due) : 0, pic = h('span.tk-pic');
-      pic.innerHTML = root.LRFClimateSeason.iconOf(t.id);
-      return h('div.tk-row' + (t.done ? '.done' : ''), { dataset: { line: t.id, kind: 'season', due: t.due, hook: 'tasks-season' } }, h('div.tk-main',
-        h('button.tk-tick', { type: 'button', role: 'checkbox', 'aria-checked': String(!!t.done), 'aria-label': t.text, dataset: { act: 'season', hook: 'tasks-season-tick' } }, h('i', TICK())),
-        pic, h('span.tk-words', h('span.tk-title', t.text), h('span.tk-sub', `Due ${shortDay(t.due)}`)),
-        t.done ? h('span.tk-when', 'Done') : late ? h('span.tk-when.late', `${days(late)} late`) : null));
+      const pic = h('span.tk-pic');
+      pic.innerHTML = root.LRFClimateSeason.iconOf(t.id, t.kind);
+      return h('div.tk-row' + (t.done ? '.done' : ''), { dataset: { line: t.id, kind: 'house', due: t.due, hook: 'tasks-house' } }, h('div.tk-main',
+        h('button.tk-tick', { type: 'button', role: 'checkbox', 'aria-checked': String(!!t.done), 'aria-label': t.text, dataset: { act: 'house', hook: 'tasks-house-tick' } }, h('i', TICK())),
+        pic, h('span.tk-words', h('span.tk-title', t.text), h('span.tk-sub', [t.place, t.due && !t.from ? `due ${shortDay(t.due)}` : ''].filter(Boolean).join(', '))),
+        t.done ? h('span.tk-when', 'Done') : t.late ? h('span.tk-when.late', `${days(t.late)} late`) : null));
     };
-    return h('section.tk-list.tk-season', { 'aria-label': 'Greenhouse jobs' }, h('header', h('h3', 'Greenhouse jobs')), h('div.tk-body', jobs.map(row)));
+    return h('section.tk-list.tk-house', { 'aria-label': 'Greenhouse jobs' }, h('header', h('h3', 'Greenhouse jobs')), h('div.tk-body', jobs.map(row)));
   }
 
   // ── the keyboard's place: every change draws the list afresh, so what had the focus is found again ──
@@ -2210,7 +2223,7 @@
     });
     const late = s.open.filter(t => t.due < now), own = s.open.filter(t => t.due >= now), next = live() || later() ? every.filter(t => isOpen(t) && t.due > end && t.due > now) : [];
     if (k && ui.open && ![...late, ...own, ...next].some(t => t.key === ui.open)) { ui.open = null; ui.adjust = null; }
-    return { now, day: k, week: ui.week, live: live(), later: later(), cells, late, own, next, done: s.done, earlier: s.earlier, season: seasonJobs(now), jobs: every, stock,
+    return { now, day: k, week: ui.week, live: live(), later: later(), cells, late, own, next, done: s.done, earlier: s.earlier, house: houseJobs(now), jobs: every, stock,
       missed: k && k < now ? listed.filter(t => isOpen(t) && t.due === k).length : 0, skipped: k === now && skippedToday(null, now),
       shorts: k ? [...new Map(GROUPS.flatMap(g => shortages(g[0], stock, now)).map(x => [x.item.stockKey + '|' + x.item.stockUnit, x])).values()] : [],
       open: ui.open, more: ui.more, work: ui.work, shown: ui.shown, said: ui.said, asked: ui.asked, framed, fresh: swapped };
@@ -2226,7 +2239,7 @@
           name, h('small', !isNow && !soon ? `${num(s.done.length)} done` : left ? `${num(left)}${isNow ? ' left' : ''}` : isNow ? (lead.done ? 'done' : 'none due') : '0'), lead && lead.late ? h('i.tk-late-dot', { dataset: { hook: 'tasks-tab-late' }, 'aria-hidden': 'true' }) : null);
       })),
       h('div.tk-lists', GROUPS.map((g, gi) => listEl(gi, leads[gi], stock, now))),
-      seasonList(seasonJobs(now), now),
+      houseList(houseJobs(now)),
       isNow ? root.LRFWaterView.tasks() : null,
       upcoming(now),
       phone ? null : Bench.line(ui.week));
@@ -2265,9 +2278,9 @@
     }
     const wasOpen = row && (row.dataset.state === 'open' || row.dataset.state === 'part' || row.dataset.state === 'folding');
     if (completion && act !== 'tick' && act !== 'fold') render();
-    if (act === 'season') {
-      const job = seasonJobs(now).find(x => x.id === key);
-      if (job) App.saveWaterFeed(root.LRFWalkLog.tick(seasonBook(), key, job.done ? null : now, new Date().toISOString()), job.done ? 'Season To do not done' : 'Season To do done');
+    if (act === 'house') {
+      const job = houseJobs(now).find(x => x.id === key);
+      if (job) tickHouse(job, now);
       return;
     }
     const t = key ? byKey(key) : null;

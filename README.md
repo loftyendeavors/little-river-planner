@@ -133,7 +133,8 @@ Work reaches `main` only through a pull request whose checks have passed. The si
 
 | To find out | Read |
 |---|---|
-| What the planner is for, and every decision in force | [docs/PRODUCT.md](docs/PRODUCT.md) |
+| What the planner is for, and the rules it keeps | [docs/PRODUCT.md](docs/PRODUCT.md) |
+| What was decided, and when | [docs/decisions.md](docs/decisions.md) |
 | What is next, and what is not yet scheduled | [docs/ROADMAP.md](docs/ROADMAP.md), [docs/IDEAS.md](docs/IDEAS.md) |
 | How a screen should look and read | [DESIGN.md](DESIGN.md), [docs/glossary.md](docs/glossary.md) |
 | What each greenhouse crop needs | [docs/crop-guide.md](docs/crop-guide.md) |

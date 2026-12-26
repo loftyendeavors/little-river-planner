@@ -12,13 +12,16 @@
  *   links    each of the four links of the house that said something that day: its status word               each taken whole
  * Beside its days a week keeps what the farm walk led to (#451), each part with its own time (js/merge.js, joinByTime):
  *   read     how the house read when the advice was worked out: the walk, how many plants, the score       the later stands
- *   call     the owner's own call for the week, made before the advice is shown                            the earlier stands
+ *   call     the grower's own call for the week, made before the advice is shown                           the earlier stands
  *   intent   the week's plan: its one move (id, lever, crop, dir; null for a week with none), and the state it
  *            leaves for the next week. A week kept before #1011 has a lean, a lever and a pace instead      the later stands
- *   changes  each figure: what was proposed, and apart from it what he answered and for which figure       the later of each
+ *   changes  each figure: what was proposed, and apart from it what was answered and for which figure      the later of each
  *   houses   each set point as Houses holds it, read back                                                  the later stands
- * Nothing here carries a yield or a price: no figure is attached to any advice until a season of readings backs it (owner,
- * Dec 10, 2026). The daily suggestion (#316) and the four links (#315) write here; this file only keeps and reads.
+ * The whole farm's water for a week is one decision, so it is one record of its own, under FARM ("farm|2027-W26"):
+ *   approval the zones with their figures, the forecast they were sized on, and what stood before, for Undo  taken whole, the later stands
+ * A yes to a one-off between Mondays is a change of the zone's own garden: "water|one-off|<zone>|<reason>|<the day it runs>".
+ * Nothing here carries a yield or a price: no figure is attached to any advice until a season of readings backs it.
+ * The daily suggestion (#316) and the four links (#315) write here; this file only keeps and reads.
  */
 (function (root) {
   'use strict';
@@ -128,7 +131,7 @@
   const LEVERS = ['climate', 'water', 'feed'];
   const MOVE_LEVERS = [...LEVERS, 'hand'];
   const CALLS = ['leaf', 'hold', 'fruit'];
-  const ANSWERS = ['approved', 'declined', 'held'];
+  const ANSWERS = ['approved', 'declined', 'held', 'open'];   // open: an answer taken back, so the change is only proposed again
   /** When a reading was taken, as an ISO time. One that replaces another is stamped after it, even where this device's clock runs behind the one that took the first. */
   function stampAfter(was, raw) {
     const ms = Date.parse(stamp(raw));
@@ -151,7 +154,7 @@
       }
     }));
   }
-  /** His own call, before the advice is shown. Its time is never moved: of two, the earlier stands. */
+  /** The grower's own call, before the advice is shown. Its time is never moved: of two, the earlier stands. */
   function callWeek(book, gardenId, day, fields) {
     const row = { lean: word(fields.lean, CALLS, 'your call'), note: note(fields.note), at: new Date(stamp(fields.at)).toISOString() };
     return keepWeek(book, gardenId, day, () => ({ call: row }));
@@ -188,9 +191,100 @@
   function weekBefore(book, gardenId, day) {
     const before = weekOf(day);
     const kept = Object.values(isObj(book && book.weeks) ? book.weeks : {})
-      .filter(rec => isObj(rec) && rec.gardenId === gardenId && isObj(rec.intent) && WEEK.test(rec.week) && rec.week < before);
+      .filter(rec => isObj(rec) && rec.gardenId === gardenId && isObj(rec.intent) && !rec.intent.none && WEEK.test(rec.week) && rec.week < before);
     return kept.sort((a, b) => b.week.localeCompare(a.week))[0] || null;
   }
+
+  // ── the farm's water for a week, approved as one (#702) ──
+  const FARM = 'farm';
+  const isApproval = x => isObj(x) && isObj(x.zones);
+  const approvalIn = (book, key) => (isObj(book?.weeks) && isObj(book.weeks[key]) ? book.weeks[key].approval : null);
+  /** The week's approval as it stands: { at, by, zones, days, was }, or null where none was given or it was taken back. */
+  function approvalOf(book, day) {
+    const kept = approvalIn(book, keyOf(FARM, day));
+    return isApproval(kept) ? kept : null;
+  }
+  const DAY_FIGURES = ['sun', 'highF', 'lowF', 'tmaxF', 'tminF', 'dewF', 'et0In', 'et0Mm', 'etcIn', 'rainIn'];
+  const dayKept = d => ({ date: String(d.date), ...Object.fromEntries(DAY_FIGURES.filter(k => figure(d[k]) !== null).map(k => [k, d[k]])), ...(LIGHT.includes(d.light) ? { light: d.light } : {}) });
+  function zoneKept(row) {
+    const kept = { minutesADay: minutes(row.minutesADay), minutesARun: row.minutesARun == null ? null : minutes(row.minutesARun),
+      runsADay: figure(row.runsADay), state: note(row.state), startLevel: figure(row.startLevel) };
+    if (row.starts?.length) kept.starts = row.starts.map(String);
+    if (row.skipDays?.length) kept.skipDays = row.skipDays.map(String);
+    if (figure(row.wanted) !== null) kept.wanted = row.wanted;
+    return kept;
+  }
+  /**
+   * The whole farm's week approved in one press (farmweek.weekWater's result). For every house beside it: how it read and the
+   * week's move, whatever its lever, so a later walk can judge it; a farm with no zone worked out keeps those alone. What stood
+   * before is kept for Undo. Nothing is sent.
+   */
+  function approveWeek(book, day, { zones, days = [], houses = {}, by = '', at } = {}) {
+    if (!isObj(zones) || !(Object.keys(zones).length || Object.keys(houses).length)) throw Error('There is nothing to approve for this week.');
+    const before = approvalIn(book, keyOf(FARM, day));
+    const intents = Object.fromEntries(Object.keys(houses).map(id => [id, book?.weeks?.[keyOf(id, day)]?.intent || null]));
+    let next = keepWeek(book, FARM, day, () => ({
+      approval: { zones: Object.fromEntries(Object.entries(zones).map(([id, row]) => [id, zoneKept(row)])), days: days.map(dayKept), by: note(by),
+        was: { approval: isApproval(before) ? before : null, intents }, at: stampAfter(before, at) }
+    }));
+    for (const [id, { read, plan }] of Object.entries(houses)) {
+      if (read) next = readWeek(next, id, day, { ...read, at });
+      next = intendWeek(next, id, day, { ...plan, at });
+    }
+    return next;
+  }
+  /** The approval taken back: the one before it, and each house's move before it, stand again. Written with a later time and never
+   *  deleted, or a device that still held them would bring them back. How a house read stays: it is what the walk found. */
+  function undoApproval(book, day, { at } = {}) {
+    const kept = approvalOf(book, day);
+    if (!kept) throw Error('This week is not approved.');
+    const { approval = null, intents = {} } = isObj(kept.was) ? kept.was : {};
+    let next = keepWeek(book, FARM, day, () => ({ approval: { ...(approval || { zones: null }), at: stampAfter(kept, at) } }));
+    for (const [id, intent] of Object.entries(intents)) {
+      next = keepWeek(next, id, day, was => ({ intent: { ...(intent || { none: true, move: null }), at: stampAfter(was.intent, at) } }));
+    }
+    return next;
+  }
+  /** The figures last approved for a zone in an earlier week: the schedule it still runs where no watering of it is known. */
+  function approvedBefore(book, day, zoneId) {
+    const week = weekOf(day);
+    const kept = Object.values(isObj(book?.weeks) ? book.weeks : {})
+      .filter(rec => isObj(rec) && rec.gardenId === FARM && WEEK.test(rec.week) && rec.week < week && isApproval(rec.approval) && isObj(rec.approval.zones[zoneId]));
+    return kept.sort((a, b) => b.week.localeCompare(a.week))[0]?.approval.zones[zoneId] || null;
+  }
+  /** Last week's asks already answered on Needs you ("hand|ask|<task>": held is To do, declined is Not doing it), by the task's id. */
+  const asksAnswered = book => new Set(Object.values(isObj(book?.weeks) ? book.weeks : {}).flatMap(rec => Object.entries(isObj(rec?.changes) ? rec.changes : {}))
+    .filter(([key, change]) => key.startsWith('hand|ask|') && fateOf(change) !== 'proposed').map(([key]) => key.slice('hand|ask|'.length)));
+  /** Every answer to a one-off kept in one week's record, the latest first. */
+  function oneOffAnswers(rec) {
+    return Object.entries(isObj(rec?.changes) ? rec.changes : {}).flatMap(([key, change]) => {
+      const [module, what, zoneId, reason, on] = key.split('|');
+      const answer = change?.answer;
+      return module === 'water' && what === 'one-off' && dayOf(on) && isObj(answer)
+        ? [{ zoneId, reason, on, fate: answer.fate, minutes: figure(answer.to), at: answer.at }] : [];
+    }).sort((a, b) => String(b.at).localeCompare(String(a.at)) || b.reason.localeCompare(a.reason));
+  }
+  const sameRun = (a, b) => a.zoneId === b.zoneId && a.on === b.on;
+  /**
+   * The answers to one-offs that stand in one week's record: [{ zoneId, reason, on, fate, minutes, at }]. A zone has one extra run
+   * a day, so its latest answer for a day decides it, whatever reason each device gave; a zone left alone stays so for its reason.
+   */
+  function oneOffsIn(rec) {
+    const all = oneOffAnswers(rec);
+    return all.filter(a => a.fate !== 'open' && (a.fate !== 'approved' || all.find(b => sameRun(a, b)) === a));
+  }
+  /** The answers to one-offs that stand in the week of a day. */
+  function oneOffsOf(book, day) {
+    const week = weekOf(day);
+    return Object.values(isObj(book?.weeks) ? book.weeks : {}).filter(rec => isObj(rec) && rec.week === week).flatMap(oneOffsIn);
+  }
+  /** The answer to one zone's one-off: approved, declined (Leave it) or open (taken back). reason is what brought the ask on, on the day the water runs. */
+  function answerOneOff(book, gardenId, day, { zoneId, reason, on, fate, minutes: length, at }) {
+    if (!note(zoneId) || !note(reason) || !dayOf(on)) throw Error('Choose the zone, the reason and the day.');
+    const last = oneOffAnswers(book?.weeks?.[keyOf(gardenId, day)]).find(a => sameRun(a, { zoneId, on }));
+    return answerChange(book, gardenId, day, { module: 'water', what: 'one-off', unitId: [zoneId, reason, on].join('|'), fate, to: minutes(length), at: stampAfter(last, at) });
+  }
+
   /** One figure the week changes: "climate|night", "water|last run|<zone>", "hand|move". */
   function changeKey(fields) {
     const what = note(fields.what);
@@ -212,7 +306,7 @@
   }
   /** What the planner proposes for one figure. An answer already given stays beside it. */
   const propose = (book, gardenId, day, fields) => setChange(book, gardenId, day, fields, 'proposal', { from: plainValue(fields.from), to: plainValue(fields.to) });
-  /** His answer, with the figure it was given for. */
+  /** The answer, with the figure it was given for. */
   const answerChange = (book, gardenId, day, fields) => setChange(book, gardenId, day, fields, 'answer', { fate: word(fields.fate, ANSWERS, 'an answer'), to: plainValue(fields.to) });
   // A dismissal is an answer to a specific reading. Use the existing per-change
   // merge and backup rules, keeping each source and reading separate.
@@ -248,9 +342,10 @@
     return answers;
   }
 
-  /** How a change stands: his answer, where it was given for the figure now proposed; else it is only proposed. */
+  /** How a change stands: the grower's answer, where it was given for the figure now proposed; else it is only proposed. */
   function fateOf(change) {
     if (!isObj(change) || !isObj(change.answer)) return 'proposed';
+    if (change.answer.fate === 'open') return 'proposed';
     if (isObj(change.proposal) && change.proposal.to !== change.answer.to) return 'proposed';
     return change.answer.fate;
   }
@@ -312,7 +407,8 @@
   const linkName = key => (LINKS.find(l => l.key === key) || { name: key }).name;
 
   const api = { notALeak, leakAnswers, LIGHT, VERDICT, LINKS, STATUS, MAX_MINUTES, dayOf, weekOf, keyOf, advise, ran, after, link, weeks, tally, linkName,
-    CALLS, ANSWERS, stampAfter, readWeek, callWeek, intendWeek, movesOf, weekBefore, propose, answerChange, fateOf, readBack };
+    CALLS, ANSWERS, stampAfter, readWeek, callWeek, intendWeek, movesOf, weekBefore, propose, answerChange, fateOf, readBack,
+    FARM, approvalOf, approveWeek, undoApproval, approvedBefore, asksAnswered, answerOneOff, oneOffsIn, oneOffsOf };
   if (typeof module === 'object' && module.exports) module.exports = api;
   root.LRFAdviceLog = api;
 })(typeof self !== 'undefined' ? self : globalThis);

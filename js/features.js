@@ -4,7 +4,7 @@
  * The switches are kept in the plan, at settings.features.<key>, so that every device on a farm agrees once it syncs. Off hides
  * a part; nothing it recorded is deleted, and it all comes back when the part is switched on again.
  *
- * A key the plan does not hold reads on: every plan made before this build, the owner's among them, looks as it did. A new plan
+ * A key the plan does not hold reads on: a plan made before the switches existed looks as it did. A new plan
  * writes every key off (blank()). On a friend's farm in the sync service (a browser signed in at /f/<name>, #279 and #329),
  * a part kept for the owner's own farm reads off whatever the plan says, and its row is not offered: that mark is the browser's
  * sign-in to the service, not something a plan file can say.
