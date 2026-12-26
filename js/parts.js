@@ -70,6 +70,14 @@
         h('button', { type: 'button', 'aria-current': id === view ? 'page' : null, onclick: () => open(id) }, words))) : null,
       keys ? h('div.np-keys', keys) : null);
   }
+  /**
+   * The pages of the word a page stands under, as tabs for its head: [[view, words], …], a page switched off left out. The page's own tab in
+   * index.html says data-own-head, and while it is on screen the bar leaves these to its head (js/main.js), so they are never said twice.
+   */
+  function pagesOf(view) {
+    const word = document.querySelector(`.np-words [data-view-btn="${view}"]`).closest('.np-word');
+    return [...word.querySelectorAll('[data-view-btn]')].filter(tab => !tab.hidden).map(tab => [tab.dataset.viewBtn, tab.textContent]);
+  }
   /** The head of a page on a phone: the way back if the page was opened from another, its title over one gray line, its keys at the right edge. */
   function phoneHead(title, { note, back, keys } = {}) {
     return h('header.np-top', back ? key('', back, { icon: 'left', look: 'white', label: 'Back' }) : null, h('h1', title, note ? h('small', note) : null), keys || null);
@@ -87,5 +95,5 @@
   /** The bar's own signs, put into the page as it opens: index.html names the sign, and it is drawn here once. */
   for (const el of document.querySelectorAll('[data-sign]')) el.prepend(icon(el.dataset.sign));
 
-  root.LRFParts = { icon, key, segment, stepper, card, tile, head, phoneHead, places };
+  root.LRFParts = { icon, key, segment, stepper, card, tile, head, pagesOf, phoneHead, places };
 })(window);

@@ -375,5 +375,22 @@
     if (tip && e.key !== 'Tab' && e.key !== 'Shift') tipOff();
   }, true);
 
-  root.LRFUI = { $, h, s, clear, add, day, dayLong, plainDays, span, num, feet, dollars, dateTyped, isoWeek, inkOn, toast, toastFor, syncToast, answerHere: fn => { answerers.push(fn); }, confirm, help, MONTHS, DAYS };
+  /**
+   * A crop's name as a grower says it in a list of crops: many of them, and the kind before the word ("Tomatoes, grape" is Grape tomatoes,
+   * "Cucumber (Snack)" Snack cucumbers). For a list only: the plan keeps the name he gave it. Only a word known here is made many; any
+   * other name stands as it is, so an unusual one is never spelled wrong. `Crop · Thing` keeps its thing.
+   */
+  const MANY = { tomato: 'tomatoes', potato: 'potatoes', radish: 'radishes', squash: 'squash', onion: 'onions', shallot: 'shallots', pepper: 'peppers', cucumber: 'cucumbers', eggplant: 'eggplants', carrot: 'carrots',
+    beet: 'beets', turnip: 'turnips', leek: 'leeks', scallion: 'scallions', bean: 'beans', pea: 'peas', melon: 'melons', pumpkin: 'pumpkins', strawberry: 'strawberries', raspberry: 'raspberries',
+    blackberry: 'blackberries', blueberry: 'blueberries', sunflower: 'sunflowers', zinnia: 'zinnias', dahlia: 'dahlias', snapdragon: 'snapdragons', tulip: 'tulips', peony: 'peonies', anemone: 'anemones', chard: 'chard' };
+  function cropName(name) {
+    const [crop, ...thing] = String(name || '').trim().split(' · '), said = /^([^,(]+?)\s*(?:,\s*([^,()]+)|\(([^,()]+)\))$/.exec(crop), kind = said && (said[2] || said[3]).trim(), base = said ? said[1] : crop;
+    const words = base.split(/\s+/), last = words[words.length - 1].toLowerCase(), known = MANY[last] || (Object.values(MANY).includes(last) ? last : '');
+    if (!known || /^micro\b/i.test(crop)) return String(name || '').trim();   // a tray crop is one thing: Micro - Pea
+    // "Sunflower, single" is every sunflower he grows for cutting: the word says how one stands, not which crop it is
+    const all = [kind && kind.toLowerCase() !== 'single' ? kind : '', ...words.slice(0, -1), known].filter(Boolean).join(' ').toLowerCase();
+    return [all.charAt(0).toUpperCase() + all.slice(1), ...thing].join(' · ');
+  }
+
+  root.LRFUI = { $, h, s, clear, add, day, dayLong, plainDays, span, num, feet, dollars, cropName, dateTyped, isoWeek, inkOn, toast, toastFor, syncToast, answerHere: fn => { answerers.push(fn); }, confirm, help, MONTHS, DAYS };
 })(window);
