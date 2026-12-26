@@ -87,7 +87,7 @@ One bed can't be laid over another. A bed with plantings can't be removed, or ma
 **Season…**, below the map, holds five days that the plan is worked out from: the last spring frost, the first fall frost, the first field day for cool crops and for warm crops, and the day outdoor planting ends.
 
 - A frost-tender crop isn't offered open ground before the last spring frost.
-- In open ground, the first fall frost ends a frost-tender crop's harvest. What it would have given after that day is taken off its yield: lose 40 of 90 picking days and it loses 40/90.
+- In open ground, the first fall frost ends a frost-tender crop's harvest. What it would have given after that day is taken off its yield: lose 40 of 90 picking days and it loses 40/90. A planting given a last day of its own is picked to that day.
 - Hardy crops, and anything under cover, are not affected.
 
 Before a new date is applied, the window says which harvests and yields would change and by how much. No planting is moved.
@@ -156,17 +156,18 @@ Press the white-crested chicken in the bar, or Alt+K, and type or speak. "Show m
 - **What is sent:** the planner answers what it can by itself. Other questions go to Claude Sonnet 5.6, made by Anthropic, through the farm's own Cloudflare account, with only the farm records the question needs. If that isn't available, an open model run by Cloudflare answers instead.
 - **What is never sent:** prices, customers, orders and invoices.
 - **Speech:** it is turned into text on the device where the device can do that. Otherwise Scout asks once, then sends the recording to the farm's Cloudflare account, which doesn't keep it.
+- **Scout's voice** is made by ElevenLabs, through the same Cloudflare account, so the words Scout says aloud are sent there. A reply that names a customer or a price is not.
 - There is a daily limit on questions to the AI.
 
 ## Saving, backup and sync
 
-**The plan lives in the browser you loaded it into, on that computer.** Another browser or computer starts empty. Clearing the browser's site data removes the plan, so keep a copy somewhere else in at least one of these ways. All of them are under the farm's name.
+**The plan lives in the browser you loaded it into, on that computer.** Another browser or computer starts empty. Clearing the browser's site data removes the plan, its photos and its snapshots, so keep a copy somewhere else in at least one of these ways. All of them are under the farm's name.
 
 | Way | What it does |
 |---|---|
-| **Keep the plan in a folder…** (Chrome and Edge) | Writes the plan and its photos to a folder after each change, with a copy from the end of each of the last 30 days. A folder in a synced drive keeps it off the computer too |
-| **Download a backup** | One file with the plan, and its photos where this browser has them |
-| **Cloud sync…** | One copy in the farm's own storage, for a second computer or a phone |
+| **Keep the plan in a folder…** (Chrome and Edge) | Writes the plan and its photos to a folder after each change, with the plan as it stood at the end of each of the last 30 days. A folder in a synced drive keeps it off the computer too |
+| **Download a backup** | One `.json` file with the plan. **It holds no photos and no snapshots** |
+| **Cloud sync…** | The plan and its photos in the farm's own storage, for a second computer or a phone |
 
 **Save now**, or Ctrl+S, writes at once.
 
@@ -177,16 +178,18 @@ The plan in the browser stays the one you work on, with or without a connection.
 **When two devices have both changed the plan**, each device follows its own setting under **Cloud sync…**:
 
 - **Ask me which plan to keep.** Every device starts this way. Nothing is replaced until you choose.
-- **Keep both, record by record.** The two plans are joined, so a sowing ticked on a phone and a bed moved on a computer are both kept. If both changed the same thing, the one that reached the cloud first stands. **See what differed** lists those, and **Use mine** puts yours back. If the plans can't be joined safely, the planner asks which to keep.
+- **Keep both, record by record.** The two plans are joined while the page is idle, with a snapshot kept first, so a sowing ticked on a phone and a bed moved on a computer are both kept. If both changed the same thing, the one that reached the cloud first stands. **See what differed** lists those, and **Use mine**, where it is offered, puts yours back. If the plans can't be joined safely, the planner asks which to keep. This needs version 3 or later of the sync service.
 
-A newer plan is opened by itself only when the planner starts, and only if nothing has changed on this device since it last synced.
+On a device set to ask, a newer plan is opened by itself only when the planner starts, and only if nothing has changed on this device since it last synced.
 
 The passphrase is typed once on each device and not kept. The browser holds a sign-in instead, which ends if the passphrase is changed. Five wrong tries lock the service for a quarter of an hour, and longer each time after.
 
 ### Snapshots
 
-**Snapshots…** lists the whole plan as it stood at earlier moments. The planner takes one at the first change of each day and before anything that replaces the plan, and keeps the newest 20. One you name yourself is kept until you delete it, and is copied to the cloud when sync is set up. **Go back to it** keeps today's plan as a snapshot first, so it can be undone.
+**Snapshots…** lists the whole plan as it stood at earlier moments. The planner takes one at the first change of each day and before anything that replaces the plan, and keeps the newest 20. One you name yourself is kept until you delete it. **Go back to it** keeps today's plan as a snapshot first, so it can be undone.
+
+Snapshots stay in this browser. They are not in a downloaded backup or the plan folder, and clearing the browser's site data removes them. A named snapshot taken while cloud sync is on is also copied to the cloud; one taken before that is not.
 
 ## Photos
 
-A `.json` file holds the plan only. A `.zip` backup also holds the farm photo and the variety photos. **Add photos…** adds pictures without replacing the plan, and never writes over a variety photo you already have.
+The plan folder and cloud sync keep the farm photo and the variety photos with the plan. A downloaded backup doesn't, so a farm that relies on backups should keep its own copies of its photos. The planner can load an older `.zip` backup, which has photos in it, but doesn't make one. **Add photos…** adds pictures without replacing the plan, and never writes over a variety photo you already have.

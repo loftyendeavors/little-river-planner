@@ -11,12 +11,14 @@
 
 Optional, once for a farm. A free Cloudflare account is enough for syncing the plan. How sync behaves for the grower is in [docs/guide.md](../docs/guide.md#cloud-sync).
 
-1. Create an R2 bucket. Create a Worker, paste `lrf-plan-sync.js` into it with **Edit code**, and **Deploy**.
+1. Create an R2 bucket. Create a Worker named `lrf-plan-sync` (Scout's AI and voice, and restaurant links, look for that name), paste `lrf-plan-sync.js` into it with **Edit code**, and **Deploy**.
 2. In the Worker's **Settings**, under **Bindings**, add the R2 bucket under the variable name `PLAN`. Under **Variables and secrets**, add a secret named `SYNC_KEY`: the passphrase.
 3. Open the Worker's address in a browser. It should say that the bucket is bound and the passphrase is set.
 4. In the planner, open the menu under the farm's name and choose **Cloud sync…**. Type the Worker's address, the passphrase and a name for the device. Do the same on the next device, or press **Get it from the cloud…** on the strip.
 
 Neither the Worker's address nor the passphrase belongs in this repository, and neither is written in a plan file. The service answers only the planner's own address.
+
+Scout's AI and voice also need a Workers AI binding named `RIVER_AI`. Plan sync works without it.
 
 **This farm's own service** is put up from `main` through Cloudflare's connection to this repository, with the settings in `lrf-plan-sync.wrangler.jsonc`.
 
