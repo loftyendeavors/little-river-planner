@@ -219,6 +219,9 @@ closes with "Done". Only This week is built again (`js/nurseryweek.js`); the oth
 - **The tray stands beside the list, drawn cell for cell,** the end the rows are counted from at the top. A row pressed on it says "sown to here", and snaps to the end of that
   variety. With nothing picked the panel says what to get ready: trays, mix, seed.
 - **A tray has twelve colors of its own** (`--np-fruit-1` to `-12`), given in the order varieties go in the week. They tell two rows apart and mean nothing else.
+- **On paper it is the nursery sheet** (`js/nurserysheet.js`), in two forms laid out from the same groups: every tray drawn, or the day on one page. Letter, black, 0.75 in clear at the
+  left, nothing under 9 pt: 38 the day, 15 a name, 11 the rest. Varieties are told apart by light grey, a slanted line, dots and level lines; white is always empty. A block that doesn't fit goes whole
+  to the next page, a heading with it. Three or more full trays of one variety are drawn once, with a small tray to tick for each.
 - **On a phone** each tray is a card, opened on a screen of its own with the tray and one key at the foot. Get ready is a screen as well.
 - A sowing's row on Tasks still has its trays drawn small at the right with their number and size under them. A tray has one number wherever it is said: its place among
   the trays its sowings share. Tasks and the Nursery keep one day or week between them.

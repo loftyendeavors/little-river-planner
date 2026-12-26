@@ -4,7 +4,7 @@
  * Each history takes one set of the farm and records it as js/appwork.js does (js/week.js, then engine.keepTraySlots, on an
  * engine built without `today`): one variety, half a line, Mark all done, one taken back, the next day, two devices apart for a
  * while and joined. After every step the set is read as the grower reads it (Tasks' figures() and the drawn trays, which the
- * printed sowing report draws too) and held to the rule. Read by step5a_test.cjs; by itself, for a longer search:
+ * printed nursery sheet draws too) and held to the rule. Read by step5a_test.cjs; by itself, for a longer search:
  *   node tests/late_sets.cjs <app-dir> <plan.json> [histories a set] [seed]
  */
 'use strict';
