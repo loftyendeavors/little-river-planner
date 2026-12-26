@@ -6,6 +6,7 @@ What the owner decided, and when. Newest first; an older line stands unless a ne
 
 | Date | Decision |
 |---|---|
+| Dec 26, 2026 | **Sonnet 5.6 takes the work around the building, to save usage** (4:47 pm: "make the sonnet changes let the rest finish"): ordinary reviews and second opinions, watching checks and merging, the dashboard, clearing old notes, the README, guide and decision pages, research. Design, building, and everything about the saved plan, crop figures, watering and greenhouse controls, with its reviews, stay on Opus 5.6. The number of jobs at once is not limited. |
 | Dec 26, 2026 | **The redesign is finished before the owner tests by hand** (10:42 am: "we must complete full re-design before its worth doing any of those tests"). The two-device test (#245) and the Cloudflare updates (#488) move behind it. |
 | Dec 26, 2026 | **The other kept pages start now,** a few at a time, without waiting for What comes on when (10:43 am, "Start them now", on the question that recommended it). It lifts the wait of December 25. |
 | Dec 26, 2026 | **House A's tomatoes are the first sowing, January 6** (10:57 am: "Jan 5 or 6 for actual sowing date"), and the rest starts February 6. It replaces January 18. He may still change it in the planner. |
