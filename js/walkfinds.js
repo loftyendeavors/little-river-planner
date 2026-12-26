@@ -9,10 +9,11 @@
   const F = root.LRFCore;
   const K = root.LRFWalkLog;
   const P = root.LRFParts;
+  const J = root.LRFWalkJobs;
   const Thumbs = root.LRFThumbs;
-  if (!Walk || !App || !UI || !P || !F || !K) return;
+  if (!Walk || !App || !UI || !P || !F || !K || !J) return;
   const { h, s } = UI;
-  const { ASK, SPOT_ORDER, pictureSrc, stamp, cap, low, bed, bedRow, spotOf, choice, overRoom, glider } = Walk.kit;
+  const { ASK, SPOT_ORDER, pictureSrc, stamp, cap, low, bed, bedRow, bedsLabel, shortDate, spotOf, choice, overRoom, glider } = Walk.kit;
 
   /**
    * What each group shows, by the crops it is seen on: A tomatoes, B cucumbers and peppers. pics: [code, words, picture, the word on the bar,
@@ -336,6 +337,12 @@
     ctx.onNext(() => ctx.go('much'));
   }
 
+  /** Stands a plate at the foot of the picture: over the words on a phone. */
+  function standOver(page, plate) {
+    const { foot, phone } = page.room();
+    plate.style.bottom = phone ? page.see.clientHeight - foot + 24 + 'px' : '24px';
+  }
+
   /** Thirty plants from above, and the order they turn in as there is more of it: out from one spot, a little unevenly. */
   const DOTS = Array.from({ length: 30 }, (_, i) => [i % 10, Math.floor(i / 10)]);
   const TURN = DOTS.map(([x, y], i) => [Math.hypot((x - 6.2) * 0.8, (y - 0.9) * 1.3) + ((i * 7) % 5) * 0.12, i]).sort((a, b) => a[0] - b[0]).map(([, i]) => i);
@@ -369,8 +376,7 @@
     }
     show();
     page.fit(() => {
-      const { foot, phone } = page.room();
-      plate.style.bottom = phone ? page.see.clientHeight - foot + 24 + 'px' : '24px';
+      standOver(page, plate);
       spread.set(placeOf(find.much));
     });
     ctx.onCleanup(() => spread.stop());
@@ -470,6 +476,56 @@
     return pic ? findPic(pic) : '';
   };
 
+  // ── is it better? A page for each problem still open from an earlier walk ──
+  const openKeyOf = item => item.walk + '|' + item.find;
+  const openOf = ctx => K.openFinds(ctx.book, ctx.house.id, ctx.day);
+
+  function openPage(ctx, key) {
+    const item = openOf(ctx).find(row => openKeyOf(row) === key);
+    if (!item) return ctx.next();
+    const { codes, words, say } = ASK.open;
+    const catalog = catalogOf(ctx);
+    const name = nameOf(item.code, catalog).replace('?', '');
+    const same = row => row?.walk === item.walk && row.find === item.find;
+    const beds = item.places.map(x => x.bedId).filter(Boolean);
+    const spot = item.places.length === 1 && item.places[0].spot;
+    const where = [bedsLabel(ctx.engine, ctx.house.id, beds), spot ? low(spotOf(spot)) : ''].filter(Boolean).join(', ');
+    const sample = K.openSamples(ctx.book, ctx.day, ctx.house.id).find(same);
+    const own = Thumbs.get(item.row.photo || item.row.photos?.[0]);
+    const photo = own || Walk.kit.findPicture(ctx, item.code);
+    const kept = Object.values(ctx.walk?.answers || {}).find(same)?.answer || null;
+    let picked = kept;
+
+    const answered = () => K.answer(ctx.book, ctx.house.id, ctx.day, { walk: item.walk, find: item.find, answer: picked, at: stamp() });
+    // Whether a problem that is no better gets a job is the week's list to say: a feeding sign and a wilt a lab must name have none here.
+    const hasJob = () => J.jobsOf(answered(), ctx.house.id, ctx.day, { beds: ctx.engine.plan.beds }).some(job => job.key === 'find:' + (item.row.id || item.find));
+    const follows = () => (picked === 'gone' ? say.gone : hasJob() ? say.job : say.again);
+
+    const plate = h('p.np-walk-tag', { 'data-foot': true }, [ASK.open.found(shortDate(item.date)), sample ? ASK.open.lab(sample.days) : ''].filter(Boolean).join('. '));
+    const bar = P.scale(ASK.open.word, codes.map((code, i) => [code, words[i]]), { chosen: picked, tint: 'heat', choose: code => {
+      picked = code;
+      show();
+    } });
+    const page = ctx.page({
+      see: [h('img.np-walk-cover' + (photo ? '.np-walk-find' : ''), { src: photo || pictureSrc('pictures/walk-room.webp'), alt: own ? 'Your photo, ' + shortDate(item.date) : photo ? name : '' }), plate],
+      bar,
+      ask: ASK.open.ask(name, where)
+    });
+    function show() {
+      bar.set(picked);
+      page.say(picked ? { word: words[codes.indexOf(picked)], line: follows() } : { word: ASK.open.word, line: sayOf(item.code, catalog) });
+      ctx.key(picked ? 'Next' : 'Press a word above', !picked);
+    }
+    show();
+    page.fit(() => standOver(page, plate));
+    ctx.onNext(() => {
+      if (!picked) return;
+      if (picked === kept) return ctx.next();
+      ctx.save(answered, name + ': ' + low(words[codes.indexOf(picked)]), ctx.next);
+    });
+  }
+
+  Walk.register('open', { stage: 2, show: ctx => openOf(ctx).map(openKeyOf), render: openPage });
   Walk.register('new', { stage: 2, render: newPage });
   Walk.register('group', { stage: 2, render: groupPage });
   Walk.register('more', { stage: 2, render: morePage });

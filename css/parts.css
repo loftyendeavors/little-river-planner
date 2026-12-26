@@ -652,6 +652,7 @@ button.np-kind { display: flex; align-items: center; gap: var(--np-space-12); wi
 .np-walk-gap path:first-child { stroke: #fff; stroke-width: 6; }
 .np-walk-tag { position: absolute; z-index: 2; height: 32px; padding: 0 var(--np-space-12); border-radius: var(--np-corner-8); background: #fff; font: 600 var(--np-type-16)/32px var(--np-face); white-space: nowrap; pointer-events: none; }
 .np-walk-plant + .np-walk-tag { left: 16px; }
+.np-walk-tag[data-foot] { left: 50%; transform: translateX(-50%); }
 .np-walk-reel { display: flex; height: 100%; transition: transform var(--speed-move) var(--ease); }
 .np-walk-reel img { flex: 0 0 100%; min-width: 0; height: 100%; object-fit: cover; object-position: 50% 34%; }
 .np-walk-evening { position: absolute; z-index: 2; right: 16px; width: 116px; }

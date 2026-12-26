@@ -6,7 +6,6 @@
   const Walk = root.LRFWalkView;
   const App = root.LRFApp;
   const UI = root.LRFUI;
-  const E = root.LRFEngine;
   const A = root.LRFAdviceLog;
   const F = root.LRFCore;
   const K = root.LRFWalkLog;
@@ -14,13 +13,11 @@
   const FW = root.LRFFarmWeek;
   const Thumbs = root.LRFThumbs;
   const P = root.LRFParts;
-  if (!Walk || !App || !UI || !P || !E || !A || !F || !K || !J || !FW) return;
+  if (!Walk || !App || !UI || !P || !A || !F || !K || !J || !FW) return;
 
   const { h } = UI;
-  const { ASK, pictureSrc, stamp, cap, low, place, overRoom, findPicture, findName } = Walk.kit;
+  const { ASK, pictureSrc, stamp, shortDate, cap, low, place, overRoom, findPicture, findName } = Walk.kit;
   const MAX_LETTERS = 90;
-
-  const shortDate = iso => (A.dayOf(iso) ? E.s2d(iso).toLocaleDateString('en-US', { month: 'long', day: 'numeric' }) : '');
 
   // ── what a job looks like ──
   /** The crops as the engine's jobs name them, for a job that would read the same in two crops. */
@@ -28,10 +25,11 @@
   const kindOf = task => (task.from ? task.from.key.split(':')[0] : '');
   const cropOf = task => (['work', 'roots', 'set', 'drain', 'move'].includes(kindOf(task)) ? task.from.key.split(':').at(-1) : '');
   const leakOf = (book, task) => K.walks(book, task.gardenId).map(w => w.leaks?.[task.id]).find(row => row?.result === 'found') || null;
+  /** The problem a job came from. One that is no better gives its job on a later walk than the one it was found on. */
   const findOf = (book, task) => {
     const [walk, id] = [task.from?.walk, task.from?.key.slice(kindOf(task).length + 1)];
-    const problems = Object.entries(book.walks?.[walk]?.problems || {});
-    return problems.find(([key, row]) => row?.id === id || key === id)?.[1] || null;
+    const on = w => Object.entries(w?.problems || {}).find(([key, row]) => row?.id === id || key === id)?.[1];
+    return on(book.walks?.[walk]) || K.walks(book, task.gardenId).map(on).findLast(Boolean) || null;
   };
 
   /** The picture beside a job: the grower's own photo first, then what the job is about, then the house's crop. A job in the grower's words has none. */

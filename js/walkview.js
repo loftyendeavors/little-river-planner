@@ -21,6 +21,7 @@
   const when = (at, parts) => new Date(at).toLocaleString('en-US', { timeZone: zoneTime(), ...parts });
   const clock = at => when(at, { hour: 'numeric', minute: '2-digit' }).replace(':00', '').toLowerCase();
   const daysBetween = (fromIso, toIso) => E.dayDiff(E.s2d(toIso), E.s2d(fromIso));
+  const shortDate = iso => (A.dayOf(iso) ? E.s2d(iso).toLocaleDateString('en-US', { month: 'long', day: 'numeric' }) : '');
   const weekdayOf = iso => E.s2d(iso).toLocaleDateString('en-US', { weekday: 'long' });
   const cap = str => (str ? str[0].toUpperCase() + str.slice(1) : '');
   const low = str => (str ? str[0].toLowerCase() + str.slice(1) : '');
@@ -126,6 +127,15 @@
       codes: ['dry', 'moist', 'wet'],
       words: ['Dry', 'Moist', 'Wet'],
       say: ['Falls apart.', 'Holds a ball.', 'Water runs out.']
+    },
+    open: {
+      ask: (name, where) => name + (where ? ' in ' + where : ''),
+      word: 'Is it better?',
+      codes: ['gone', 'better', 'same', 'worse'],
+      words: ['Gone', 'Better', 'Same', 'Worse'],
+      say: { gone: 'Asked no more after today.', again: 'Asked again next Monday.', job: 'It gets a job this week.' },
+      found: day => 'Found ' + day,
+      lab: days => (days > 1 ? days + ' days at the lab' : days ? '1 day at the lab' : 'Sent to the lab today')
     },
     new: { ask: 'Press where you see it', word: 'Anything new?', more: 'Anything else?', line: 'Pests, spots, a leak, a dry spot.', outside: 'A leak, a dry spot, a puddle.' },
     done: { ask: 'What got done last week?', word: 'Press what’s done', line: 'The rest come back this week.', all: 'All done', allLine: 'Nothing comes back.' },
@@ -1135,7 +1145,7 @@
   });
 
   const kit = {
-    WORDS, CROPS, ASK, SPOT_ORDER, pictureSrc, stamp, weekdayOf, cap, low, bed, bedRow, bedsLabel, spotOf, place, choice, overRoom,
+    WORDS, CROPS, ASK, SPOT_ORDER, pictureSrc, stamp, weekdayOf, shortDate, cap, low, bed, bedRow, bedsLabel, spotOf, place, choice, overRoom,
     paintStrip, glider, plantBox, stillMotion, lookFromWalk, stemFromWalk, lastWalkLook, isStemDue, pickStemTarget, stemHintOf, signsFor, leakReason, middayReason
   };
 

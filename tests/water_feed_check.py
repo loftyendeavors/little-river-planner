@@ -2060,6 +2060,79 @@ try:
                'edited_saved': edited_saved, 'after_status_clear': after_status_clear,
                'after_status_reedit': after_status_reedit, 'after_manual_edit': after_manual_edit, 'errors': errors})
         ny_ctx.close()
+        # Problems found on June 21 are asked about each Monday until they are gone. Thrips carry the grower's photo, and the feeding sign has a sample out.
+        still = browser.new_page(viewport={'width': 360, 'height': 640}, timezone_id='UTC', reduced_motion='reduce')
+        still.set_default_timeout(8000)
+        still.add_init_script(SIDE_PANEL)
+        still.on('pageerror', lambda err: errors.append(str(err)))
+        still.goto(f'http://127.0.0.1:{server.server_port}/')
+        still.wait_for_function('window.LRFApp?.state.ready')
+        still.evaluate("""() => {
+            LRFClimateView.walkDays = () => null;
+            const K = LRFWalkLog, day = '2027-06-21', at = n => day + 'T12:0' + n + ':00.000Z', bed = (n, spot) => ({ bedId: 'house-a-' + n, spot });
+            LRFThumbs.put('walk-thrips', 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
+            let b = K.problem({}, 'g-house-a', day, { id: 'mold', code: 'leafMold', severity: 'few', places: [bed(3, 'middle')], at: at(0) });
+            b = K.problem(b, 'g-house-a', day, { id: 'thrips', code: 'thrips', severity: 'few', places: [bed(2, 'back'), bed(3, 'door')], photo: 'walk-thrips', at: at(1) });
+            b = K.problem(b, 'g-house-a', day, { id: 'pale', code: 'kDef', severity: 'few', places: [bed(2, 'door')], at: at(2) });
+            b = K.sample(b, 'g-house-a', day, { find: 'pale', kind: 'tissue', takenOn: day, at: at(3) });
+            LRFApp.saveWaterFeed(b, 'Three problems found');
+            LRFApp.setView('water');
+        }""")
+        still_walk = still.locator('[data-hook="walk"]')
+        still_key = still_walk.locator('[data-hook="walk-next"]')
+        def still_page():
+            return still.evaluate("document.querySelector('.np-walk-page:not([data-gone])')?.dataset.page || ''")
+        def still_monday(day, answers):
+            """Walks House A on one Monday as far as "Anything new?", with an answer for each problem asked about. Gives back what each page said."""
+            still.clock.set_fixed_time(day + 'T13:00:00Z')
+            still.evaluate('LRFWalkView.open()')
+            still.wait_for_timeout(320)
+            still_walk.locator('[data-garden="g-house-a"] [data-hook="walk-house"]').click()
+            said = []
+            for _ in range(16):
+                still.wait_for_timeout(320)
+                at = still_page()
+                if at == 'new':
+                    break
+                if at.startswith('open:'):
+                    find = at.split('|')[-1]
+                    foot = still_walk.locator('.np-walk-keys').bounding_box()
+                    asked = [find, still_key.is_disabled(), still_walk.locator('.np-walk-tag').inner_text(), still_walk.locator('.np-walk-words > :first-child').inner_text()]
+                    if find in answers:
+                        still_walk.locator(f'[data-word="{answers[find]}"]').click()
+                    said.append([*asked, still_walk.locator('.np-walk-words > :last-child').inner_text(), foot == still_walk.locator('.np-walk-keys').bounding_box() and foot['y'] + foot['height'] <= 640])
+                still_key.click()
+            return said
+        def still_answers(day):
+            return still.evaluate("day => Object.fromEntries(Object.values(LRFApp.state.plan.lrfNext.waterFeed.walks?.['g-house-a|' + day]?.answers || {}).map(r => [r.find, r.answer]))", day)
+        june = still_monday('2027-06-28', {'mold': 'better', 'thrips': 'same', 'pale': 'same'})
+        june_kept = still_answers('2027-06-28')
+        still.wait_for_timeout(320)
+        for _ in range(2):   # back over the feeding sign to the thrips
+            still_walk.locator('[data-hook="walk-back"]').click()
+            still.wait_for_timeout(320)
+        own_photo = [still_page().split('|')[-1], still_walk.locator('.np-walk-see img').get_attribute('src')[:15], still_walk.locator('[data-word="same"]').get_attribute('aria-pressed'), still_key.inner_text()]
+        still_walk.locator('[data-hook="walk-close"]').click()
+        july = still_monday('2027-07-05', {'mold': 'gone', 'thrips': 'gone', 'pale': 'worse'})
+        july_kept = [still_answers('2027-07-05')]
+        still.evaluate('LRFApp.undo()')
+        july_kept.append(still_answers('2027-07-05'))
+        still.evaluate('LRFApp.redo()')
+        if still_walk.is_visible():
+            still_walk.locator('[data-hook="walk-close"]').click()
+        last = still_monday('2027-07-12', {'pale': 'gone'})
+        still.close()
+        check('A problem found on a walk is asked about each Monday until it is gone, with its place, the day, the grower\'s photo and the days at the lab',
+              [x[:2] for x in june] == [['mold', True], ['thrips', True], ['pale', True]] and all(x[5] for x in june)
+              and june[0][2:5] == ['Found June 21', 'Leaf mold in bed 3, middle', 'Asked again next Monday.']
+              and june[1][3:5] == ['Thrips in beds 2 and 3', 'It gets a job this week.']
+              and june[2][2] == 'Found June 21. 7 days at the lab' and june[2][4] == 'Asked again next Monday.'
+              and june_kept == {'mold': 'better', 'thrips': 'same', 'pale': 'same'} and own_photo == ['thrips', 'data:image/png;', 'true', 'Next']
+              and [x[0] for x in july] == ['mold', 'thrips', 'pale'] and july[0][4] == 'Asked no more after today.'
+              and july_kept == [{'mold': 'gone', 'thrips': 'gone', 'pale': 'worse'}, {'mold': 'gone', 'thrips': 'gone'}]
+              and [x[0] for x in last] == ['pale'] and not errors,
+              [june, june_kept, own_photo, july, july_kept, last, errors])
+
         # The walk's job pages over two Mondays on a small phone: the week's list, a job of the grower's own, and what got done.
         jobs = browser.new_page(viewport={'width': 360, 'height': 640}, timezone_id='UTC', reduced_motion='reduce')
         jobs.set_default_timeout(8000)
@@ -2083,6 +2156,8 @@ try:
             return jobs.evaluate("document.querySelector('.np-walk-page:not([data-gone])')?.dataset.page || null")
         def jobs_on():
             jobs.wait_for_timeout(320)   # a page takes no press in its first moment
+            if jobs_key.is_disabled():   # an open problem has no ordinary answer
+                jobs_walk.locator('[data-word="better"]').click()
             jobs_key.click()
             jobs.wait_for_timeout(60)
         def jobs_to(garden, *stop):
