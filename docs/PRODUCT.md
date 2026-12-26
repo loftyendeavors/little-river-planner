@@ -21,7 +21,7 @@ The owner approved chef ordering on Dec 20, 2026 at 8:53 am. Chefs place orders 
 All four, before the first sowing of 2027 (the date is in `docs/ROADMAP.md`):
 
 1. **Bed map and successions:** what goes where, and when.
-2. **Nursery, sowing and trays.**
+2. **Nursery, sowing and trays.** Where too little came up, the seed sown again is recorded on the same planting (Sow more): it comes off stock, and the planting keeps its date, its bed and its numbers.
 3. **Field tasks and harvest recording,** on a phone in the field.
 4. **Forecast and demand for the restaurant accounts,** over the whole season.
 
@@ -53,6 +53,7 @@ The weekly farm walk is the centre of the farm model (AGENTS.md §5). Water, fee
 - **One move, said the same everywhere.** Water, Climate, Scout, the house's page and the season record name the same move for a house in a week. The joined-up check on the made-up farm holds this: if two parts disagree, nothing merges (#1011).
 - **A wait is an answer.** A week told to wait changes nothing: age and light carry on as the baseline.
 - **How the one move behaves** (#1011). A move is for its own week: a missed walk holds none over. A move that did not answer stays out until the crop reads Balanced or leans the other way, and when every way is out nothing changes. The plants' speed (new clusters slow or fast) may be the week's move only when no crop is off. The words give the degrees the target really moves, limits included. Clusters are thinned only in a week whose move is Less fruit.
+- **"Not this week" on the walk leaves that house with no move until the next Monday,** on every page (#1434). A way chosen later in the week, or Undo, brings a move back. Water already approved for the week stays as approved until it is worked out again.
 - **Approving the week also keeps that week's move** in the season record, a hand job included, so the next walk can judge it (#702). A week not approved keeps no move.
 - **His own commands are not steering by autopilot.** They go straight to the clock or HeadGrower as decided on Dec 18 and 19.
 - **Autopilot sends nothing to the houses** until Climate shows the engine's move (#1014, #480). The other condition, the in-person controls test, was met on Dec 22, 2026.

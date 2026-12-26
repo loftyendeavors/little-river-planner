@@ -1319,7 +1319,7 @@
       done.planOfRecord ? 'the plan as it stood is kept under Earlier versions as the plan of record' : ''].filter(Boolean).join(' · '), withReviewStock(said.actions, done.seedSummary));
     return true;
   }
-  const backText = done => (done.restored ? ` · ${plural(done.restored, 'planting')} back on the day first planned` : '');
+  const backText = done => (done.restored ? ` · ${plural(done.restored, 'planting')} back on the day first planned` : '') + (done.failed.length ? ` · ${plural(done.failed.length, 'planting')} left as it was: ${done.failed[0].why}` : '');
   /** Untick a done task: its day is cleared, and what it took or pushed goes back. A skipped task comes back onto the list. */
   function takeBack(t) {
     const l = t.line, unit = stockUnitOf(t);
