@@ -575,6 +575,7 @@
     loadExtras: work.loadExtras,
     Thumbs,
     refreshRemote: work.refreshRemote,
+    keptPhotosRead: work.keptPhotosRead,
     rebuildThumbs: work.rebuildThumbs,
     photoGaps: work.photoGaps,
     importPhotos: work.importPhotos,
