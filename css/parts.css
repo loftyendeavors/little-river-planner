@@ -718,10 +718,10 @@ button.np-kind { display: flex; align-items: center; gap: var(--np-space-12); wi
 .np-led-2 { flex: none; min-height: 40px; padding-top: var(--np-space-16); font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.015em; }
 .np-drawer-keys { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: var(--np-space-8); margin-top: var(--np-space-16); }
 /* what slides in from the right (js/mapcard.js): a bed's card, All details, Find */
-.np-drawer { position: absolute; right: 0; top: 0; z-index: 5; width: 392px; max-height: 100%; overflow: hidden; border-radius: var(--np-corner-18); background: #fff; box-shadow: 0 1px 2px rgba(27, 58, 42, 0.14), 0 12px 36px rgba(27, 58, 42, 0.2); pointer-events: auto; will-change: transform; }
+.np-drawer { position: absolute; right: 0; top: 0; z-index: 5; display: flex; flex-direction: column; width: 392px; max-height: 100%; overflow: hidden; border-radius: var(--np-corner-18); background: #fff; box-shadow: 0 1px 2px rgba(27, 58, 42, 0.14), 0 12px 36px rgba(27, 58, 42, 0.2); pointer-events: auto; will-change: transform; }
 .np-drawer:focus { outline: none; }
 .np-drawer[data-whole] { bottom: 0; }
-.np-drawer-card { display: flex; flex-direction: column; max-height: 100%; padding: var(--np-space-16) var(--np-space-24) var(--np-space-24); background: #fff; }
+.np-drawer-card { display: flex; flex-direction: column; min-height: 0; max-height: 100%; padding: var(--np-space-16) var(--np-space-24) var(--np-space-24); background: #fff; }
 .np-drawer[data-whole] > .np-drawer-card { height: 100%; }
 .np-drawer-card[data-goes] { position: absolute; left: 0; right: 0; top: 0; z-index: 1; }
 .np-drawer-head { flex: none; display: flex; align-items: center; gap: var(--np-space-12); }
