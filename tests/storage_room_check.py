@@ -179,6 +179,7 @@ with sync_playwright() as pw:
         page.goto(url)
         page.wait_for_function("window.LRFApp && LRFApp.state.ready")
         page.evaluate(REFUSE)
+        page.evaluate("LRFApp.setView('timeline')")   # the panel stands beside the Timeline
         panel = change_note(page, "planting", "a note the browser has no room for")
         check("nor does the side panel", "insp-saved" in panel.get("where", "") and panel["state"] == "unsaved" and not panel["text"].startswith("Saved") and panel["undo"], panel)
         beside.close()

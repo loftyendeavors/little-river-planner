@@ -75,10 +75,10 @@ with sync_playwright() as pw:
     page.click("#dataBtn"); wait(300); look("the farm's page"); page.click("#copyBtn"); wait(300); look("Take a copy"); page.keyboard.press("Escape")
     js("A.setView('map'); return 1;"); wait(300)
 
-    # ── the map and its panels ──
-    look("the map, with the plan's overview")
-    page.click("#mapHelp"); wait(300); look("the Map's “?”"); page.keyboard.press("Escape"); wait(200)
-    page.click("#dataBtn"); page.click("#buildChip"); wait(400); look("What's new"); page.keyboard.press("Escape"); js("A.setView('map'); return 1;"); wait(300)
+    # ── the Map, and the panels beside the Timeline ──
+    look("the Map")
+    js("A.setView('timeline'); return 1;"); wait(500); look("the Timeline, with the plan's overview")
+    page.click("#dataBtn"); page.click("#buildChip"); wait(400); look("What's new"); page.keyboard.press("Escape"); js("A.setView('timeline'); return 1;"); wait(300)
     check("the overview's row of figures reaches both edges of its box", (js("return boxes();") or []) and js("return holes();") == [], js("return holes();"))
     four = js("""const p = S.plan.plantings.find(p => { const r = eng.calc(p), b = S.plan.beds.find(b => b.id === p.bedId); return r && b && !eng.isRack(b) && !eng.isTower(b) && r.cells && !r.ct && !r.tw && !r.rack; });
       if (!p) return null; A.select({ type: 'planting', id: p.id }); return p.id;""")
@@ -116,7 +116,7 @@ with sync_playwright() as pw:
       return { bad, gardens: groups.filter(t => /run out of room|runs out of room/.test(t)).length, rows: groups.length, kept, edited }; })()""") or {}
     check("no screen of the Successions page says “run” or “sowings” for a succession and its plantings, and its “?” says the gardens to go on to in one line", words.get("kept") is True and words.get("edited") is True and words.get("bad") == [] and words.get("gardens") == 1, words)
     page.keyboard.press("Escape"); wait(200)
-    js("A.setView('map'); A.select(null); return 1;"); wait(400)
+    js("A.setView('timeline'); A.select(null); A.setDate(E.s2d('2027-06-15')); return 1;"); wait(400)
 
     # ── the season bar ──
     frost = js("return [...document.querySelectorAll('#seasonMarks .season-frost')].map(el => { const b = el.querySelector('b'), bg = b ? getComputedStyle(b).backgroundColor : ''; return { word: b ? b.textContent : null, bg, plain: [...el.childNodes].filter(n => n.nodeType === 3 && n.textContent.trim()).length }; });") or []
@@ -209,7 +209,7 @@ with sync_playwright() as pw:
         check("the review window is read both ways: by kind of figure, then by crop", False, "the review window did not open: the plan has no planting that differs from the list, so nothing was read")
         check("the review window names no “old copy”: a copied figure is a “Copied value”", False, "the review window did not open")
 
-    # ── the words, from one glossary (his notes of Nov 16, section 3): the long notes behind "?", the long hovers cut, never DTM ──
+    # ── the words, from one glossary (the grower's notes of Nov 16, section 3): the long notes behind "?", the long hovers cut, never DTM ──
     def card(hook, n=0, wait_ms=300):
         """Opens the n-th "?" with this hook, reads its card (by the card's own hook), and closes it again by the same button."""
         got = js("const b = document.querySelectorAll('[data-hook=%s]')[%d]; if (!b || !b.offsetWidth) return null; b.scrollIntoView({ block: 'center' }); b.click();"
@@ -220,7 +220,7 @@ with sync_playwright() as pw:
     js("A.setView('seeds'); return 1;"); wait(800)
     long = (long or []) + (js("const b = $('sdReceiveAll'); return b && b.title.length >= 140 ? [b.title] : [];") or [])
     check("the long hovers are cut to their point: none of those the build rewrote is 140 characters or more", long == [], long)
-    js("A.setView('map'); A.select(null); return 1;"); wait(800)
+    js("A.setView('timeline'); A.select(null); return 1;"); wait(800)
     settle = js("const s = $('toSettle'); return s ? { paras: [...s.children].filter(x => x.tagName === 'P').length } : null;")
     said = card("settle-help") or {}
     check("To settle's note is behind its “?”: no paragraph stands under its head, and the “?” leads with “To settle” in bold, then says what is counted", settle is not None and settle["paras"] == 0 and (said.get("rows") or [""])[0] == "To settle" and "booked twice" in said.get("text", ""), {"settle": settle, "said": said})
@@ -249,10 +249,9 @@ with sync_playwright() as pw:
     RETIRED = ["Count them on the benches instead", "Let varieties of one crop share trays", "Count every variety in trays of its own", "They stand on the floor", "plan one now", "Plan a longer series: see it first"]
     old_words, shown = {}, "return " + json.dumps(RETIRED) + ".filter(w => document.body.innerText.includes(w));"
     js("A.select(null); A.setView('trays'); LRFTraysView.setTab('setup'); return 1;"); wait(700); old_words["Nursery's Set-up"] = js(shown)
-    js("A.setView('map'); A.select(null); return 1;"); wait(400); page.click("#mapHelp"); wait(300); old_words["the Map's “?”"] = js(shown); page.keyboard.press("Escape"); wait(200)
     js("const p = S.plan.plantings.find(q => { const r = eng.calc(q); return r && eng.isSoilBed(r.b); }); A.setView('timeline'); A.select({ type: 'planting', id: p.id }); return 1;"); wait(500); old_words["a planting's panel"] = js(shown)
     js("A.select(null); return 1;")
-    check("the words of the old sentences with a link are gone where they stood: the Nursery's Set-up, the Map's “?” and a planting's panel (L3)", len(old_words) == 3 and all(v == [] for v in old_words.values()), old_words)
+    check("the words of the old sentences with a link are gone where they stood: the Nursery's Set-up and a planting's panel (L3)", len(old_words) == 2 and all(v == [] for v in old_words.values()), old_words)
     dtm = {}
     for where, how in [("map", "A.setView('map'); A.select(null);"), ("timeline", "A.setView('timeline');"), ("forecast", "A.setView('harvest');"), ("tasks", "A.setView('sow');"), ("nursery", "A.setView('trays'); LRFTraysView.setTab('week');"),
                        ("seeds", "A.setView('seeds');"), ("crop data", "LRFCropView.open('farm');"), ("a crop's data", "LRFCropView.open(LRFCropView.crops().list[0].id);")]:

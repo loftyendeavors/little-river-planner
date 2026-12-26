@@ -1,8 +1,8 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* Little River Farm Planner — the season ribbon.
+/* Little River Farm Planner — the season ribbon, under the Timeline. (The Map's own strip is js/mappage.js.)
  *
- * The planning date drives everything: the map shows that day, a dropped crop
- * is planted on that day. The ribbon is the date control, drawn over a chart
+ * The planning date drives everything: a dropped crop is planted on that day.
+ * The ribbon is the date control, drawn over a chart
  * of how full the farm is week by week, with the frost dates marked.
  *
  * "Season…" on the ribbon opens the farm's dates (the two frost dates and the three days that bound
@@ -237,7 +237,7 @@
 
   /** The map's date opens the planner's own calendar (DESIGN.md, "A date: one calendar"), over the date, in place of the browser's
    *  date box: each day says what the map would show on it before it is picked. Days of the plan's year only. */
-  function openCalendar() {
+  function openCalendar(anchor = $('dateOpen')) {
     const Card = root.LRFCard, eng = App.state.engine, year = App.planYear();
     if (!Card || !Card.pickDay || !App.state.ready) return;
     const spaces = App.state.plan.beds.filter(b => b.active !== false && !eng.isPool(b) && App.shows(eng).bed(b));
@@ -249,7 +249,7 @@
     // digit, Enter, leaving it, or the pointer moving off it), never at every key
     const typed = UI.dateTyped(h('input.card-cal-typed', { type: 'date', id: 'datePick', value: E.d2s(App.state.date), min: `${year}-01-01`, max: `${year}-12-31`,
       'aria-label': 'Type the planning date', dataset: { hook: 'map-date-typed' } }), value => { const d = E.s2d(value); if (E.validDate(d)) App.setDate(d); });
-    Card.pickDay($('dateOpen'), { title: 'The planning date', value: E.d2s(App.state.date), min: `${year}-01-01`, max: `${year}-12-31`,
+    Card.pickDay(anchor, { title: 'The planning date', value: E.d2s(App.state.date), min: `${year}-01-01`, max: `${year}-12-31`,
       says, hook: 'map-date', above: true, field: typed, pick: value => { const d = E.s2d(value); if (E.validDate(d)) App.setDate(d); } });
   }
 
@@ -263,7 +263,7 @@
     let pending = 0;
     let dirtyChart = false;
     let dirtyDate = false;
-    const isShown = () => ['map', 'timeline'].includes(App.state.view);
+    const isShown = () => App.state.view === 'timeline';
     const flushChart = () => {
       cancelAnimationFrame(pending);
       pending = requestAnimationFrame(() => {

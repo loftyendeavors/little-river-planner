@@ -63,9 +63,9 @@
   root.LRFFind.init();
   root.LRFRiverBar.init();
   root.LRFScoutGuide.init();
-  root.LRFCrewSheet.init();
   root.LRFInvite.init();
   root.LRFClimateView.init();
+  root.LRFMapPage.init();
   // The build's label is written by tools/shared.cjs into js/built.js, with what each build did (the checks read it there too,
   // tests/env.sh). The farm's page says it.
   root.LRFChanges.init(`Preview ${(root.LRFBuilt && root.LRFBuilt.label) || '?'}`);
@@ -142,7 +142,7 @@
     fitHeader();
   });
   // A browser that holds no plan says so across the page, in every view, with the two ways to bring one in.
-  // The same strip speaks for a stored plan that would not open: it is kept as it is until he chooses what to do.
+  // The same strip speaks for a stored plan that would not open: it is kept as it is until the grower chooses what to do.
   const firstRun = () => {
     const bad = App.state.unreadable || null, show = App.state.ready && (App.isSample() || !!bad);
     $('firstRun').hidden = !show; $('firstRun').classList.toggle('bad', !!bad); $('firstRun').setAttribute('aria-label', bad ? 'The stored plan could not be opened' : 'No plan in this browser');
@@ -295,7 +295,7 @@
     // Tasks pop-up. Their keys are theirs, and a Delete pressed in one removes nothing (#152: a day focused in the date picker)
     if (removing && document.querySelector(OVER)) return;
     // and only where the pick is drawn: the Map and the Timeline. On Tasks, Seeds or any other view a Delete removes nothing (#152)
-    if (removing && App.state.view !== 'map' && App.state.view !== 'timeline') return;
+    if (removing && !App.onMap() && App.state.view !== 'timeline') return;
     if (removing && App.state.sel && App.state.sel.type === 'planting') { e.preventDefault(); App.removePlantings([App.state.sel.id]); return; }
     // a bed's season with a planting's row open: Delete is that row's Remove (one with recorded work asks first)
     if (removing && App.state.sel && App.state.sel.type === 'bed' && root.LRFCard && root.LRFCard.removeOpenRow()) { e.preventDefault(); return; }

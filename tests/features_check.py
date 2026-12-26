@@ -71,8 +71,8 @@ try:
 
         def map_spaces():
             view('map')
-            page.wait_for_timeout(250)
-            return page.locator('#map g.bed[data-bed]').count()
+            page.evaluate("LRFMapPage.whenReady()")
+            return page.evaluate("LRFMapPage.lay().gardens.reduce((n, g) => n + g.beds.length + (g.holds || []).length, 0)")
 
         def switch(key, on):
             feature(page, key, on)
@@ -108,7 +108,7 @@ try:
         spaces_off = map_spaces()
         seen = words('map')
         view('map')
-        page.locator('#mapEditToggle').click()
+        page.evaluate('LRFMapEdit.open({})')
         seen += words('edit layout')
         page.locator('#leNew').click()
         seen += words('new garden')

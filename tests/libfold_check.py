@@ -44,7 +44,7 @@ def opened(page):
     if BACKUP and page.evaluate('LRFApp.isSample()'):
         page.set_input_files('#importFile', BACKUP)
         page.wait_for_function("!LRFApp.isSample() && LRFThumbs.count() > 100", timeout=240000)
-    page.evaluate("LRFApp.setView('map')"); page.wait_for_timeout(300)
+    page.evaluate("LRFApp.setView('timeline')"); page.wait_for_timeout(300)
 
 
 with sync_playwright() as pw:
@@ -60,7 +60,7 @@ with sync_playwright() as pw:
         w0 = js(WIDE)
         page.click('[data-hook="lib-shut"]'); page.wait_for_timeout(300)
         check('1000 wide: ‹ folds the library to a strip of 36 px, and the search box is gone', js(WIDE) == 36 and js(SEEN + "('[data-hook=\"lib-open\"]')") and not js(SEEN + "('#libSearch')"), {'before': w0, 'after': js(WIDE)})
-        page.reload(); page.wait_for_function('window.LRFApp && LRFApp.state.ready', timeout=90000); js("LRFApp.setView('map')"); page.wait_for_timeout(300)
+        page.reload(); page.wait_for_function('window.LRFApp && LRFApp.state.ready', timeout=90000); js("LRFApp.setView('timeline')"); page.wait_for_timeout(300)
         check('1000 wide: folded, it stays folded across a reload', js(WIDE) == 36)
         crop = js("(() => { const c = LRFApp.state.engine.crops ? LRFApp.state.engine.crops()[0] : null; return c ? c.id : null; })()")
         check('the made-up farm has a crop to carry', bool(crop), crop)
@@ -75,24 +75,19 @@ with sync_playwright() as pw:
         js("LRFMapEdit.close()"); page.wait_for_timeout(200)
         page.click('[data-hook="lib-open"]'); page.wait_for_timeout(300)
         check('1000 wide: the strip opens it again, with the cursor in the search box', js(WIDE) == w0 and js("document.activeElement && document.activeElement.id") == 'libSearch', {'wide': js(WIDE), 'focus': js("document.activeElement && document.activeElement.id")})
-        # #613: with the library folded, the row of Loose ends for plantings with no bed opens it on those plantings, by pointer and by keyboard
+        # with the library folded, the row of Loose ends for plantings with no bed opens the Map's own list on those plantings
         wait_pid = js("(() => { const p = LRFApp.state.plan.plantings.find(x => x.bedId); return p ? p.id : null; })()")
         check('the made-up farm has a placed planting to send to To place', bool(wait_pid), wait_pid)
         if wait_pid:
             js("LRFApp.sendToWait('%s')" % wait_pid); page.wait_for_timeout(250)
             page.click('[data-hook="lib-shut"]'); page.wait_for_timeout(250)
             shut_ptr = js(WIDE) == 36 and not js(SEEN + "('#libList')")
-            to_place(page); page.wait_for_timeout(250)
-            ptr_ok = shut_ptr and js(WIDE) > 36 and not js("document.body.hasAttribute('data-lib-shut')") and js("LRFPanels.scope()") == 'wait' and js(SEEN + "('[data-hook=\"waiting-row\"]')")
-            check('1000 wide: with the library folded, clicking their row in Loose ends opens it on those plantings', ptr_ok,
-                  {'shut': shut_ptr, 'wide': js(WIDE), 'scope': js("LRFPanels.scope()"), 'row': js(SEEN + "('[data-hook=\"waiting-row\"]')")})
-            js("LRFPanels.setScope('mine')"); page.wait_for_timeout(150)
-            page.click('[data-hook="lib-shut"]'); page.wait_for_timeout(250)
-            shut_kbd = js(WIDE) == 36 and not js(SEEN + "('#libList')")
-            to_place(page, 'keyboard'); page.wait_for_timeout(250)
-            kbd_ok = shut_kbd and js(WIDE) > 36 and not js("document.body.hasAttribute('data-lib-shut')") and js("LRFPanels.scope()") == 'wait' and js(SEEN + "('[data-hook=\"waiting-row\"]')")
-            check('1000 wide: with the library folded, pressing their row by keyboard opens it on those plantings', kbd_ok,
-                  {'shut': shut_kbd, 'wide': js(WIDE), 'scope': js("LRFPanels.scope()"), 'row': js(SEEN + "('[data-hook=\"waiting-row\"]')")})
+            LIST = "({ view: LRFApp.state.view, waits: document.querySelectorAll('.np-map-list [data-waiting]').length })"
+            to_place(page); page.wait_for_timeout(700); by_hand = js(LIST)
+            page.keyboard.press('Escape'); js("LRFApp.setView('timeline')"); page.wait_for_timeout(300)
+            to_place(page, 'keyboard'); page.wait_for_timeout(700); by_key = js(LIST)
+            check('their row in Loose ends opens the Map on its list of crops, by hand and by keyboard, and the library stays folded', shut_ptr and by_hand == {'view': 'map', 'waits': 1} and by_key == by_hand and js("document.body.hasAttribute('data-lib-shut')"), [shut_ptr, by_hand, by_key])
+            page.keyboard.press('Escape'); js("LRFApp.setView('timeline')"); page.wait_for_timeout(300); page.click('[data-hook="lib-open"]')
             js("LRFApp.undo()"); page.wait_for_timeout(200)
         ctx.close()
         # a phone's width: the library kept folded in this browser changes nothing there (the phone has its own way of showing it)

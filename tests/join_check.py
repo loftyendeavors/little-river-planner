@@ -546,7 +546,7 @@ with sync_playwright() as pw:
         A.evaluate("document.activeElement && document.activeElement.blur && document.activeElement.blur()")
         A.keyboard.press('Delete')
         settle(A)
-        kept = {'there': A.evaluate("(id) => LRFApp.state.plan.plantings.some(p => p.id === id)", tied), 'toast': toast(A), 'steps': A.evaluate("LRFApp.state.undo.length")}
+        kept = {'there': A.evaluate("(id) => LRFApp.state.plan.plantings.some(p => p.id === id)", tied), 'toast': toast(A) + A.evaluate("(document.querySelector('[data-hook=\"card-said\"]') || {}).textContent || ''"), 'steps': A.evaluate("LRFApp.state.undo.length")}   # beside an open card the answer stands on the card
         check('the Delete key on a batch that follows a weekly demand plan removes nothing: the batch stays, no step is added, and the page says the demand is changed on Live trays',
               bool(tied) and kept['there'] and kept['steps'] == steps and 'weekly demand' in kept['toast'] and 'Live trays' in kept['toast'], kept)
 

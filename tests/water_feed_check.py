@@ -280,8 +280,8 @@ try:
         check('Preparing the order leaves the plan untouched',before_order==page.evaluate('LRFApp.contentKey()'))
         page.evaluate('''id => LRFApp.saveWaterFeed(LRFDosatrons.empty(LRFApp.state.plan.lrfNext.waterFeed, id, 'a', { id: 'ran-out-2', at: new Date().toISOString(), entered: new Date().toISOString(), plan: LRFApp.state.plan }), 'Empty')''', tank_id)
         def ways_in():
-            # a tower's panel (a soil bed's shows its season instead), and the water work that Today shows
-            page.evaluate("() => { const e = LRFApp.state.engine; LRFApp.setView('map'); LRFApp.select({ type: 'bed', id: LRFApp.state.plan.beds.find(b => e.isTower(b)).id }); }")
+            # a tower's panel (a soil bed's shows its season instead), and the work to do that Tasks counts
+            page.evaluate("() => { const e = LRFApp.state.engine; LRFApp.setView('timeline'); LRFApp.select({ type: 'bed', id: LRFApp.state.plan.beds.find(b => e.isTower(b)).id }); }")
             button = page.get_by_role('button', name='Water and feed history…', exact=True).count()
             page.evaluate("LRFApp.select(null); LRFApp.setView('sow')")
             todo = page.locator('#swWrap [data-hook="wf-tasks"]').count()
@@ -301,7 +301,7 @@ try:
         # drip lines are core (#342): a soil bed's tape lines stand on its panel and are changed there with Water and feed off
         lines = page.evaluate("""() => { LRFApp.setDate(new Date(LRFApp.planYear(), 5, 15)); const e = LRFApp.state.engine, W = LRFWaterFeed, d = LRFApp.state.date;
           const bed = LRFApp.state.plan.beds.find(b => e.isSoilBed(b) && !e.isPool(b) && W.bedLinesOn(e, b, d).plantings.length);
-          LRFApp.setView('map'); LRFApp.select({ type: 'bed', id: bed.id }); const p = W.bedLinesOn(e, bed, d).plantings[0];
+          LRFApp.setView('timeline'); LRFApp.select({ type: 'bed', id: bed.id }); const p = W.bedLinesOn(e, bed, d).plantings[0];
           return { id: p.id, was: W.linesOf(e, p, d).lines }; }""")
         box = page.locator('[data-hook=card-lines]')
         shown_off = box.count()
@@ -340,7 +340,7 @@ try:
         page.goto(f'http://127.0.0.1:{server.server_port}/')
         page.wait_for_function('window.LRFApp?.state.ready')
         page.clock.set_fixed_time(f'{year}-06-12T14:00:00Z')
-        page.evaluate("LRFApp.setView('map')")
+        page.evaluate("LRFApp.setView('timeline')")   # the word with the most pages beside it: the Map has them in its own head
         def bar_fits(width):
             page.set_viewport_size({'width': width, 'height': 840})
             # the words are measured in their own typeface: before it has loaded, a narrower one stands in and the bar fits whatever the style sheet says
