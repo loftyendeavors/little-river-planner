@@ -545,13 +545,13 @@ def run(browser, width):
     check("each look-up is read here and sent back alone", len(sent) == 3 and [r["kind"] for r in sent[2]["reads"]] == ["bed", "stock"] and
           sent[2]["reads"][0]["plantings"][0]["variety"] == "Ember Field" and sent[2]["reads"][1]["rows"][0]["onHand"] == 25, sent)
     check("no price, note or customer is in what was sent", not any(w in json.dumps(sent).lower() for w in ['"price', '"note', '"customer', '"grown', '"order', '$']), sent)
-    check("the answer says what was sent and to whom, and offers nothing to confirm", "Sent to Anthropic: " in body.inner_text() and "Cloudflare" not in body.inner_text() and "House A bed 2, Sable Sprite seed" in body.inner_text() and not confirm.count(), body.inner_text())
-    # With no credits the older AI answers, and the line says whose words these are and who was sent them.
-    for first, anthropic in (("credits", False), ("slow", True)):
+    check("the answer has no line on what was sent, and offers nothing to confirm", "Anthropic" not in body.inner_text() and "Cloudflare" not in body.inner_text() and "backup AI" not in body.inner_text() and not confirm.count(), body.inner_text())
+    # With no credits, or when Sonnet is slow, the older AI answers, and the line says whose words these are.
+    for first in ("credits", "slow"):
         ev("first => { calls.length = 0; window.script = [{topic:'map', answer:'Ember Field, ' + first, model:'gpt-oss-120b', first}] }", first)
         ask("Tell me about House A bed 2 and my Sable Sprite")
         body.get_by_text("Ember Field, " + first).wait_for()
-        check("the line names the AI that answered when Sonnet did not: " + first, "gpt-oss-120b" in body.inner_text() and ("Anthropic" in body.inner_text()) == anthropic, body.inner_text())
+        check("the line names the AI that answered when Sonnet did not: " + first, "backup AI" in body.inner_text() and "Anthropic" not in body.inner_text(), body.inner_text())
     ev("calls.length = 0; window.script = [{look:{kind:'bed',name:'House A bed 2',day:''}, model:'gpt-oss-120b', first:'slow'}, {topic:'map', answer:'After a slow one.', model:'gpt-oss-120b', first:'slow'}]")
     ask("Tell me about House A bed 2 and my Sable Sprite")
     body.get_by_text("After a slow one.").wait_for()
