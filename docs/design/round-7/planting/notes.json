@@ -1,0 +1,126 @@
+{
+ "names": {
+  "laptop": "Crop and date first, then the beds answer",
+  "laptop-2": "From a bed's plus, with the details open",
+  "phone": "Crop and date first",
+  "phone-2": "A bed chosen, details open",
+  "phone-3": "No bed is free that day"
+ },
+ "notes": {
+  "laptop": [
+   [
+    381,
+    746,
+    "Type the date here, or step a day with the arrows"
+   ],
+   [
+    454,
+    260,
+    "The best bed is filled in. Press it, then Plant it"
+   ],
+   [
+    1166,
+    214,
+    "Each bed says why, instead of the same pick date on all"
+   ],
+   [
+    831,
+    260,
+    "A bed that just had carrots is pale: last choice"
+   ],
+   [
+    672,
+    746,
+    "Rows, spacing, trays and seed are one press away"
+   ],
+   [
+    1292,
+    785,
+    "The pick dates stand here once"
+   ]
+  ],
+  "laptop-2": [
+   [
+    1022,
+    498,
+    "Press another bed's plus and the planting goes there"
+   ],
+   [
+    1688,
+    280,
+    "The bed you pressed is filled in"
+   ],
+   [
+    1688,
+    336,
+    "Say if the date is sown or set out"
+   ],
+   [
+    1688,
+    392,
+    "Whole bed, some feet, or some rows"
+   ],
+   [
+    1688,
+    473,
+    "Rows, spacing, trays and seed, filled in from Crops"
+   ]
+  ],
+  "phone": [
+   [
+    322,
+    106,
+    "Crop and date stay on top. Press either to change it"
+   ],
+   [
+    193,
+    114,
+    "The best bed is filled in on the Map too"
+   ],
+   [
+    376,
+    530,
+    "Best bed first, with why. The whole row is the key"
+   ]
+  ],
+  "phone-2": [
+   [
+    80,
+    205,
+    "The Map moves in to the garden of your bed"
+   ],
+   [
+    284,
+    396,
+    "Sown or set out"
+   ],
+   [
+    371,
+    460,
+    "Whole bed, some feet, or some rows"
+   ],
+   [
+    306,
+    657,
+    "Details fold away with one press"
+   ]
+  ],
+  "phone-3": [
+   [
+    376,
+    488,
+    "The nearest day with a bed that long"
+   ],
+   [
+    376,
+    556,
+    "A bed it could share, and what the peppers keep"
+   ],
+   [
+    376,
+    624,
+    "Or keep it without a bed for now"
+   ]
+  ]
+ }
+}

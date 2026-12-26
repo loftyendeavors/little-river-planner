@@ -1,0 +1,7 @@
+A bed's card with its drip lines, and a garden's settings. How to make the pictures again.
+1. Copy ../../map-look/round-8/app, src and make to /home/claude/shop/bed-card/m, and its "The Map - press it.html" to m/kept.html.
+2. Copy src/lines.js, lines.css, desk.js, pocket.js, ask.js, ui.js and build.py over m/app. New: lines.js and lines.css. In the other four only the garden's name became a key, and one line lets lines.js in.
+3. cd m; python3 app/build.py  (reads the planner's js/ and fonts from /home/claude/design)
+4. cd ..; bash all.sh  (src/all.sh and src/shoot.sh; through /tmp/chrome.lock). The before pictures are kept.html at the same moments.
+5. src/flow.py presses through the keys on 30 beds and 11 gardens.
+6. From this folder: flock /tmp/chrome.lock python3 ../../round-6/board.py . "A bed's card, and a garden's settings"

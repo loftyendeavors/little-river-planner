@@ -1,0 +1,6 @@
+// node facts.cjs <planner repository> <map-look/round-8 folder>: the figures of phone-3, asked of the planner's own engine (js/engine.js, js/rails.js) on his plan (core.json): Katrina cucumbers, 40 ft, set out June 28
+const J=process.argv[2]+'/js/',E=require(J+'engine.js'),L=require(J+'library.js'),R=require(J+'rails.js'),c=JSON.parse(require('fs').readFileSync(process.argv[3]+'/src/core.json')),e=E.create(c,L);
+const v=c.varieties.find(v=>/Katrina/.test(v.name)),x={cropId:'cucumber',varietyId:v.id,ft:40},free=d=>c.beds.filter(b=>e.isSoilBed(b)&&b.l>=40&&e.fit({id:'_n',...x,bedId:b.id,date:d}).ok).map(b=>b.id);
+for(const [m,a,z] of [['04',20,30],['05',1,31],['06',1,30],['07',1,16]])for(let i=a;i<=z;i++){const d=`2027-${m}-${String(i).padStart(2,'0')}`,F=free(d);if(F.length)console.log('free',d,F.join())}
+const s=R.share(e,x,{bedId:'hill-garden-3',date:E.s2d('2027-06-28')},{});console.log('Hill Garden 3, by length:',s.length.shares.map(q=>[q.p.cropId,q.now.len+' ft of 80'].join(' ')).join(', '));
+for(const [b,d] of [['production-house-b-1','2027-07-14'],['hill-garden-3','2027-06-28']]){const r=e.calc({id:'x',...x,bedId:b,date:d});console.log(b,'set out',d,'pick',E.d2s(r.first),'to',E.d2s(r.last))}

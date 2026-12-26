@@ -1,0 +1,379 @@
+{
+ "at": "2026-12-26T04:37:45.054963+00:00",
+ "running": true,
+ "round": 1,
+ "line": "Round 1. The Nursery’s week is built and kept by you. Your review book has 10 pages, three of them new drawings for the Map.",
+ "stop": "",
+ "goal": {
+  "t": "first sowing",
+  "date": "2027-01-18"
+ },
+ "asks": [
+  {
+   "id": "r1-order",
+   "q": "Is the order of work right?",
+   "why": "It stands on this page. Nothing jumps the line without your word.",
+   "options": [
+    "Yes, this order",
+    "No, I’ll write it below"
+   ],
+   "adv": 0
+  },
+  {
+   "id": "r1-vents",
+   "q": "You move a vent’s opening temperature. Should limits you set yourself move along?",
+   "why": "If they stay behind, Autopilot’s next suggestion could let the night run 2° colder. None of your houses has its own limits today.",
+   "options": [
+    "Yes, move them too",
+    "No, leave them"
+   ],
+   "adv": 0
+  }
+ ],
+ "you": [
+  {
+   "id": "merge1",
+   "t": "Say yes in the chat to putting five finished builds in the planner",
+   "say": "The Nursery’s week you kept tonight, and four that work behind the scenes. For this one I need your word in the chat."
+  },
+  {
+   "id": "clock205",
+   "t": "Test clock 205, zone 4",
+   "say": "Stand at the clock, with it switched on and its water shut off.",
+   "by": "2027-01-08"
+  },
+  {
+   "id": "seedcount",
+   "t": "Count your seed",
+   "say": "Once the new count page is in.",
+   "by": "2027-01-08"
+  },
+  {
+   "id": "twodevices",
+   "t": "30 minutes with laptop and phone",
+   "say": "To test that both keep the same plan.",
+   "by": "2027-01-10"
+  },
+  {
+   "id": "cloudflare",
+   "t": "The Cloudflare updates",
+   "say": "For reading varieties and orders.",
+   "by": "2027-01-10"
+  }
+ ],
+ "jobs": [
+  {
+   "t": "The Map, a garden opened",
+   "step": 3,
+   "say": "Testing every garden. The towers’ card crashed and is being mended.",
+   "at": "2026-12-26T04:33:57.155682+00:00"
+  },
+  {
+   "t": "Printed nursery sheet",
+   "step": 2,
+   "say": "Every tray drawn, for January 18.",
+   "at": "2026-12-26T04:33:57.155682+00:00"
+  },
+  {
+   "t": "Drawing: planting on the Map",
+   "step": 4,
+   "say": "In your review book.",
+   "state": "ready",
+   "at": "2026-12-26T04:37:45.025137+00:00"
+  },
+  {
+   "t": "Drawing: a bed’s drip lines, a garden’s settings",
+   "step": 4,
+   "say": "In your review book.",
+   "at": "2026-12-26T04:37:45.025137+00:00",
+   "state": "ready"
+  },
+  {
+   "t": "Drawing: making a garden",
+   "step": 4,
+   "say": "In your review book.",
+   "state": "ready",
+   "at": "2026-12-26T04:37:45.025137+00:00"
+  },
+  {
+   "t": "The Nursery’s week",
+   "step": 4,
+   "state": "ready",
+   "say": "You kept it tonight. January 18 matches your live plan: 7 varieties, 3 trays, 288 seeds.",
+   "at": "2026-12-26T04:33:57.155682+00:00"
+  },
+  {
+   "t": "Scout’s shorter answers",
+   "step": 3,
+   "state": "stuck",
+   "say": "One outdated word in a test. The fix was refused by the permission setting.",
+   "at": "2026-12-26T04:33:57.155682+00:00"
+  },
+  {
+   "t": "Seed count and the sowing fixes",
+   "step": 4,
+   "say": "Still with your other chat. I leave them alone until it is quiet.",
+   "at": "2026-12-26T04:30:59Z"
+  },
+  {
+   "t": "Water’s small windows",
+   "step": 4,
+   "state": "ready",
+   "say": "50 windows, down to 10 cards. In your review book.",
+   "at": "2026-12-26T04:37:45.025137+00:00"
+  }
+ ],
+ "stages": [
+  {
+   "t": "January 18",
+   "done": 0,
+   "of": 7,
+   "by": "2027-01-11",
+   "say": "Nursery week, its printed sheet, seed count, four sowing fixes."
+  },
+  {
+   "t": "The Map",
+   "done": 1,
+   "of": 4,
+   "say": "The farm is built. A garden opened is next, then planting by hand, then the phone."
+  },
+  {
+   "t": "What comes on when",
+   "done": 0,
+   "of": 2,
+   "say": "Antigravity’s trial page. You look at it before it gets more."
+  },
+  {
+   "t": "The other pages you kept",
+   "done": 0,
+   "of": 23,
+   "say": "In the order written down on December 25."
+  },
+  {
+   "t": "The farm walk and Water, This week",
+   "done": 0,
+   "of": 8,
+   "by": "2027-02-12",
+   "say": "Once you have approved them in the book."
+  },
+  {
+   "t": "Still to draw",
+   "say": "The walk’s 14 small pages, Water’s cards, what the crew sees, the Map for a new grower, Climate’s Season, Kitchens."
+  }
+ ],
+ "done": [
+  {
+   "t": "The Map’s first step: the whole farm",
+   "at": "Dec 25"
+  },
+  {
+   "t": "The new bars, laptop and phone",
+   "at": "Dec 25"
+  },
+  {
+   "t": "The first touch after a rest answers at once",
+   "at": "Dec 25"
+  }
+ ],
+ "books": [
+  {
+   "t": "Book 4",
+   "say": "December 25, the Map and 13 pages",
+   "url": "https://claude.ai/artifact/6hLwYFvB7WRiQTgGA5YLcg"
+  },
+  {
+   "t": "Book 3",
+   "say": "December 24, 20 pages",
+   "url": "https://claude.ai/artifact/Vy1f8Ue9n1t1u7BaEGSvTw"
+  },
+  {
+   "t": "Book 2",
+   "say": "December 24, 32 boards",
+   "url": "https://claude.ai/artifact/Vei8YGMkuV5uV7ARRR2zye"
+  },
+  {
+   "t": "Book 1",
+   "say": "December 24, 53 pages",
+   "url": "https://claude.ai/artifact/SdkhRDExjjvt2dG2Er4ABc"
+  }
+ ],
+ "gh": {
+  "at": "2026-12-26T04:37:45.054963+00:00",
+  "main": {
+   "s": "green",
+   "when": "2026-12-26T02:50:56Z"
+  },
+  "prs": [
+   {
+    "n": 1400,
+    "t": "Tonight’s notes",
+    "s": "running",
+    "say": "",
+    "held": false,
+    "url": "https://github.com/loftyendeavors/little-river-planner/pull/1400",
+    "ready": false
+   },
+   {
+    "n": 1258,
+    "t": "Disease risk for the houses",
+    "s": "green",
+    "say": "",
+    "held": false,
+    "url": "https://github.com/loftyendeavors/little-river-planner/pull/1258",
+    "ready": true
+   },
+   {
+    "n": 1402,
+    "t": "Your garden arrangement is kept with the plan",
+    "s": "green",
+    "say": "",
+    "held": false,
+    "url": "https://github.com/loftyendeavors/little-river-planner/pull/1402",
+    "ready": true
+   },
+   {
+    "n": 1403,
+    "t": "Which open bed fills a week with none",
+    "s": "green",
+    "say": "",
+    "held": false,
+    "url": "https://github.com/loftyendeavors/little-river-planner/pull/1403",
+    "ready": true
+   },
+   {
+    "n": 1405,
+    "t": "The Nursery’s week, tray by tray",
+    "s": "green",
+    "say": "",
+    "held": false,
+    "url": "https://github.com/loftyendeavors/little-river-planner/pull/1405",
+    "ready": true
+   },
+   {
+    "n": 1209,
+    "t": "Scout’s shorter answers",
+    "s": "red",
+    "say": "One outdated word in a test",
+    "held": false,
+    "url": "https://github.com/loftyendeavors/little-river-planner/pull/1209",
+    "ready": false
+   },
+   {
+    "n": 1297,
+    "t": "Forecast fills a gap",
+    "s": "red",
+    "say": "Older look. Replaced by a page you kept",
+    "held": true,
+    "url": "https://github.com/loftyendeavors/little-river-planner/pull/1297",
+    "ready": false
+   },
+   {
+    "n": 1406,
+    "t": "Lettuce sown for only some beds",
+    "s": "running",
+    "say": "With your other chat",
+    "held": false,
+    "url": "https://github.com/loftyendeavors/little-river-planner/pull/1406",
+    "ready": false
+   },
+   {
+    "n": 1226,
+    "t": "The walk: this week’s list",
+    "s": "draft",
+    "say": "Waits for your word on the walk",
+    "held": true,
+    "url": "https://github.com/loftyendeavors/little-river-planner/pull/1226",
+    "ready": false
+   },
+   {
+    "n": 1228,
+    "t": "The walk: problems still open",
+    "s": "draft",
+    "say": "Waits for your word on the walk",
+    "held": true,
+    "url": "https://github.com/loftyendeavors/little-river-planner/pull/1228",
+    "ready": false
+   },
+   {
+    "n": 1215,
+    "t": "The walk: Anything new?",
+    "s": "green",
+    "say": "Waits for your word on the walk",
+    "held": true,
+    "url": "https://github.com/loftyendeavors/little-river-planner/pull/1215",
+    "ready": false
+   },
+   {
+    "n": 1290,
+    "t": "Crop data as one list",
+    "s": "green",
+    "say": "Older look. Replaced by a page you kept",
+    "held": true,
+    "url": "https://github.com/loftyendeavors/little-river-planner/pull/1290",
+    "ready": false
+   },
+   {
+    "n": 1291,
+    "t": "Shaded months",
+    "s": "green",
+    "say": "Older look. Replaced by a page you kept",
+    "held": true,
+    "url": "https://github.com/loftyendeavors/little-river-planner/pull/1291",
+    "ready": false
+   },
+   {
+    "n": 1309,
+    "t": "The shared calendar bar",
+    "s": "green",
+    "say": "Older look. Replaced by a page you kept",
+    "held": true,
+    "url": "https://github.com/loftyendeavors/little-river-planner/pull/1309",
+    "ready": false
+   },
+   {
+    "n": 1404,
+    "t": "Count your seed by picture",
+    "s": "green",
+    "say": "With your other chat",
+    "held": false,
+    "url": "https://github.com/loftyendeavors/little-river-planner/pull/1404",
+    "ready": false
+   }
+  ],
+  "old": 7,
+  "open": 157,
+  "merged": 30,
+  "last": [
+   {
+    "n": 1362,
+    "t": "Soil meter marks survive when two devices join",
+    "when": "2026-12-26T02:50:57Z",
+    "url": "https://github.com/loftyendeavors/little-river-planner/pull/1362"
+   },
+   {
+    "n": 1288,
+    "t": "The week’s move hears everything you say on the walk",
+    "when": "2026-12-26T02:01:51Z",
+    "url": "https://github.com/loftyendeavors/little-river-planner/pull/1288"
+   },
+   {
+    "n": 1260,
+    "t": "Crop data, Map and Timeline open faster",
+    "when": "2026-12-26T01:43:32Z",
+    "url": "https://github.com/loftyendeavors/little-river-planner/pull/1260"
+   },
+   {
+    "n": 1289,
+    "t": "Season no longer asks \"Check at the houses\", and its To do button counts settings only",
+    "when": "2026-12-26T01:43:29Z",
+    "url": "https://github.com/loftyendeavors/little-river-planner/pull/1289"
+   }
+  ]
+ },
+ "all": {
+  "of": 40,
+  "done": 4,
+  "ready": 3,
+  "going": 2
+ }
+}

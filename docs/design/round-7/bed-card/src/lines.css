@@ -1,0 +1,18 @@
+/* Round 7: a bed's drip lines, a garden's settings. Letters 13 15 16 20, corners 8 12 18, keys 48 (56 on the phone) */
+.gt .gk{padding:0 12px 0 16px;gap:8px}.opn .gt{pointer-events:auto}.gt{align-items:center;margin-left:0}
+.wt9 .keys{opacity:.4;pointer-events:none}
+.dpb{margin:4px 0 8px}.dph{display:flex;align-items:center;gap:12px;height:48px;margin-bottom:8px}.dph b{display:block;font:600 16px/20px IS}.dph small{display:block;color:var(--mut)}
+.lie{position:relative}.lb{position:relative;height:100%;border-radius:8px;overflow:hidden;background:var(--field)}.lr{position:absolute;left:12px;right:12px;border-radius:4px}
+.ll{position:absolute;right:0;height:2px;margin-top:-1px;background:#1f5a99;border-radius:2px}.ll.on{height:4px;margin-top:-2px}.ll.on:before{content:"";position:absolute;left:-2px;top:-5px;width:14px;height:14px;border-radius:99px;background:#1f5a99}
+.lie em{position:absolute;left:0;margin-top:-10px;font:400 15px/20px IS;color:var(--mut);text-align:right;white-space:nowrap}.lie em.on{font-weight:600;color:#1f5a99}
+.stp{display:inline-flex;align-items:center;gap:0}.stp b,.fig .stp b{font:600 16px/20px IS;color:var(--ink);min-width:32px;text-align:center}.fig .stp .wd9{min-width:72px}.cdh .stp .k{margin:0}
+.cdh+.lie{margin-top:16px}.dpk{display:grid;gap:8px;margin-top:12px}.dpk .k{padding:0}.k.q.on{background:var(--g1);box-shadow:inset 0 0 0 1.5px var(--gr)}
+.dpm{display:grid;grid-template-columns:1fr 1.2fr 1fr;gap:8px;align-items:center;margin-top:8px;text-align:center}.dpm b{display:block;font:600 20px/24px IS}.dpm small{display:block;color:var(--mut)}
+.cks.tw{margin-top:8px}.cks.tw .k{padding:0 8px}.cks.ft9 .k:last-child{flex:1.5}
+.dm9{position:absolute;display:block;pointer-events:none;z-index:1}.dm9 i{position:absolute;top:0;bottom:0;width:1.5px;background:#1f5a99}.dm9 i.on{width:3px;margin-left:-.5px}.dm9.lv9 i{left:0;right:0;top:auto;bottom:auto;width:auto;height:1.5px;margin:0}
+.fig.gst{margin-top:8px}.gst>div,.sht .gst>div{height:56px}.gst .k.q{padding:0 12px 0 16px}.gst .k.sq{padding:0}.nmf{display:block;width:232px;height:48px;border-radius:12px;box-shadow:inset 0 0 0 1.5px var(--edge)}.nmf input{width:100%;height:100%;border:0;background:none;font:600 15px/20px IS;color:var(--ink);padding:0 16px;outline:none}
+.gst em{font-size:15px}.mor{display:flex;align-items:center;justify-content:space-between;width:100%;height:56px;border-top:1px solid var(--ln)}.fig .mor b{font:600 15px/20px IS;color:var(--ink)}
+.mvs{margin-top:8px;padding:12px 16px;border-radius:12px;background:var(--g1)}.mvs b{display:block;font:600 16px/20px IS}.mvs small{display:block;font:400 15px/20px IS}
+#pho .gk{justify-content:space-between;padding:0 10px 0 12px;gap:4px;min-width:0}#pho .gk span{min-width:0;text-align:left}#pho .sht .k:not(.sq){height:56px;font-size:16px}#pho .sht .dph .k,#pho .sht .gst .k{height:48px}.sht .dph{height:52px}#pho .sht .nmf input{font-size:16px}
+.nosw .sw{display:none}
+.drw.fit .din>.lyr{max-height:calc(100vh - 152px);overflow:auto;scrollbar-width:none}

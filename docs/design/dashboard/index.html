@@ -1,0 +1,9 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Little River Planner board</title>
+<meta name="claude:search" content="A live project board for a farm planner. It shows what waits on the owner, decisions to press, jobs in hand with five-step bars, the order of work, and a review book of drawings to approve, change or deny. Answers save as they are pressed.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="stylesheet" href="book.css"><link rel="stylesheet" href="dash.css"></head><body>
+<header id="top"><button id="all">Dashboard</button><div id="strip" aria-hidden="true"></div><span id="count"></span><span id="state" role="status"></span></header>
+<main id="book"></main>
+<div id="view" hidden role="dialog" aria-label="Picture, large"><div id="pan"></div><div id="vbar"><button data-v="prev" aria-label="Picture before">‹</button><p id="vcap"></p><button data-v="size" id="vsize">Closer</button><button data-v="next" aria-label="Next picture">›</button></div><button data-v="close" id="vclose">Close</button></div>
+<div id="press" hidden role="dialog" aria-label="Working page"><div id="pbar"><b id="pname"></b><button id="pclose">Back to the book</button></div><div id="pbox"></div></div>
+<noscript>This book needs scripts to show its pages.</noscript>
+<script src="pages.js"></script><script src="dash.js"></script><script src="book.js"></script></body></html>

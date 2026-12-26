@@ -1,0 +1,7 @@
+Edit layout: making a garden, and changing one. December 25, 2026.
+Source: page.js, page.css (placing only), ground.py (writes ground-example.svg and ground-his.svg). Parts from ../../parts, photos from ../../parts/ph.
+1  python3 ground.py
+2  sh shoot.sh          laptop.png, laptop-2.png, phone.png, phone-2.png, through /tmp/chrome.lock
+3  flock /tmp/chrome.lock python3 before.py     the before pictures, drawn from ../../farm-drawing/round-1/setup-2-garden.js
+4  flock /tmp/chrome.lock python3 ../../round-6/board.py . "Making a garden, and changing one"
+ground-example.svg is a stand-in: a real picture from above (MassGIS) has to take its place. In page.js, made(): the image is 560 x 440 ft and the garden's middle is at 226,112 ft.

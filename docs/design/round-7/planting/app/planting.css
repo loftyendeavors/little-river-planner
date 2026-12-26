@@ -1,0 +1,15 @@
+/* Add planting. A field wears an outline: what is in it can be changed */
+.fv{height:48px;border-radius:12px;background:#fff;box-shadow:inset 0 0 0 1.5px var(--edge);padding:0 12px;display:inline-flex;align-items:center;gap:8px;white-space:nowrap;flex:none;font:600 15px/20px IS;color:var(--ink)}.fv small,.act .fv small{font:400 15px/20px IS;color:var(--mut)}.fv b,.act .fv b{font:600 15px/20px IS;letter-spacing:0}.fv .ic{margin-left:auto;color:var(--mut)}.fv .ph{margin-left:-4px}
+.fv.on{box-shadow:inset 0 0 0 2px var(--gr)}.crt{width:2px;height:20px;background:var(--gr);margin-left:-6px}.fv.dt{min-width:112px}
+.act .an{margin-left:12px;display:flex;align-items:baseline;gap:12px}.act .k.d{height:48px}.act .k.d.sq{width:48px}.act .k.wh{height:48px}.act{gap:8px}
+.k.g[aria-disabled=true],.act .k.wh[aria-disabled=true]{background:var(--field);color:#8b9a91;opacity:1}
+.sg3{height:48px;background:var(--field);border-radius:12px;padding:4px;display:inline-flex;flex:none}.sg3 button{height:40px;padding:0 12px;border-radius:8px;white-space:nowrap;color:var(--mut)}.sg3 .on{background:#fff;color:var(--ink);font-weight:600;box-shadow:0 1px 2px #1b3a2a24}
+.drs{display:grid;gap:8px}.dr{display:grid;grid-template-columns:80px 1fr;align-items:center}.dr>span{color:var(--mut)}.dr>div{display:flex;gap:8px;align-items:center;min-width:0}.dr .fv.w,.dr .dt{flex:1}.dr .fv.n{min-width:72px}.dr em{color:var(--mut);margin-left:4px}.two2r{border-top:1px solid var(--ln);margin-top:16px;padding-top:16px}
+.led2{font:600 20px/24px IS;letter-spacing:-.015em;margin-top:auto;padding-top:16px}
+#pho .fb{height:52px;padding:0 16px 0 6px}.pk3{width:40px;height:40px;border-radius:8px;background:var(--g1);color:var(--gr);display:grid;place-items:center;flex:none}.fb.a1{background:var(--g1)}.fb.a1 .pk3{background:var(--gr);color:#fff}.fb.a3 b{font-weight:400}
+#pho .drs{padding:0 16px}#pho .two2r{padding-top:16px}#pho .dr{grid-template-columns:84px 1fr}
+.dh2{height:32px;margin-bottom:12px}.drw.fit .led2{margin-top:8px}.dr .fv.w small+b{margin-left:0}
+.phd .hg .cp{flex:1;min-width:0;padding-right:10px}.phd .fv{font-size:16px}
+#pho .two .k{padding:0 8px}#pho .k.w.on{background:var(--g1)}
+#pho .sg3{height:56px}#pho .sg3 button{height:48px;padding:0 16px}
+#pho .n3{height:60px}.n3 b small{display:block;font:400 15px/20px IS;color:var(--mut)}#pho .n3 b{line-height:20px;font-weight:600}

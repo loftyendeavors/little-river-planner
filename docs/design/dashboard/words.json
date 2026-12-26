@@ -1,0 +1,91 @@
+{
+ "ready": [
+  1405,
+  1403,
+  1402,
+  1258,
+  1400
+ ],
+ "building": [
+  1390,
+  1310
+ ],
+ "merged": {
+  "1362": "Soil meter marks survive when two devices join",
+  "1288": "The week’s move hears everything you say on the walk",
+  "1260": "Crop data, Map and Timeline open faster"
+ },
+ "prs": {
+  "1405": {
+   "t": "The Nursery’s week, tray by tray",
+   "ends": [
+    1301
+   ]
+  },
+  "1403": {
+   "t": "Which open bed fills a week with none",
+   "ends": [
+    1374
+   ]
+  },
+  "1402": {
+   "t": "Your garden arrangement is kept with the plan",
+   "ends": [
+    1387
+   ]
+  },
+  "1258": {
+   "t": "Disease risk for the houses"
+  },
+  "1400": {
+   "t": "Tonight’s notes"
+  },
+  "1404": {
+   "t": "Count your seed by picture",
+   "say": "With your other chat"
+  },
+  "1406": {
+   "t": "Lettuce sown for only some beds",
+   "say": "With your other chat"
+  },
+  "1209": {
+   "t": "Scout’s shorter answers",
+   "say": "One outdated word in a test"
+  },
+  "1309": {
+   "t": "The shared calendar bar",
+   "say": "Older look. Replaced by a page you kept",
+   "held": true
+  },
+  "1297": {
+   "t": "Forecast fills a gap",
+   "say": "Older look. Replaced by a page you kept",
+   "held": true
+  },
+  "1291": {
+   "t": "Shaded months",
+   "say": "Older look. Replaced by a page you kept",
+   "held": true
+  },
+  "1290": {
+   "t": "Crop data as one list",
+   "say": "Older look. Replaced by a page you kept",
+   "held": true
+  },
+  "1215": {
+   "t": "The walk: Anything new?",
+   "say": "Waits for your word on the walk",
+   "held": true
+  },
+  "1226": {
+   "t": "The walk: this week’s list",
+   "say": "Waits for your word on the walk",
+   "held": true
+  },
+  "1228": {
+   "t": "The walk: problems still open",
+   "say": "Waits for your word on the walk",
+   "held": true
+  }
+ }
+}

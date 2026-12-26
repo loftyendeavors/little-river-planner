@@ -1,0 +1,126 @@
+{
+ "names": {
+  "laptop": "A bed's card, with its drip lines",
+  "laptop-2": "A garden's settings, one change waiting for Save",
+  "phone": "A bed's card",
+  "phone-2": "A garden's settings",
+  "phone-3": "Move lines, pressed"
+ },
+ "notes": {
+  "laptop": [
+   [
+    489,
+    470,
+    "The picked bed shows its drip lines. No other bed does"
+   ],
+   [
+    1480,
+    352,
+    "How many lines, and how far from the rows"
+   ],
+   [
+    1676,
+    450,
+    "The bed on its side: rows green, lines blue"
+   ],
+   [
+    1676,
+    330,
+    "Moves the lines, an inch at a time"
+   ],
+   [
+    1420,
+    560,
+    "Rows also says how far apart they are"
+   ],
+   [
+    1337,
+    708,
+    "Move is pale, so one green key is left"
+   ]
+  ],
+  "laptop-2": [
+   [
+    718,
+    66,
+    "The garden's name is a key now. It opens this"
+   ],
+   [
+    1450,
+    409,
+    "What you can set: kind, days open, frost"
+   ],
+   [
+    1454,
+    521,
+    "Beds and clock are only to read"
+   ],
+   [
+    1560,
+    577,
+    "The rest is one press away"
+   ],
+   [
+    1610,
+    635,
+    "What the change moves, before you save"
+   ],
+   [
+    1636,
+    716,
+    "Nothing changes until you press Save"
+   ]
+  ],
+  "phone": [
+   [
+    225,
+    410,
+    "The drip lines, in the same card"
+   ],
+   [
+    195,
+    496,
+    "Rows green, lines blue"
+   ]
+  ],
+  "phone-2": [
+   [
+    266,
+    42,
+    "The garden's name opens its settings"
+   ],
+   [
+    350,
+    705,
+    "What the change moves, before you save"
+   ]
+  ],
+  "phone-3": [
+   [
+    226,
+    344,
+    "How many lines the bed has"
+   ],
+   [
+    372,
+    461,
+    "The line you move is thick. Here it came in 2 inches"
+   ],
+   [
+    195,
+    566,
+    "Press a line"
+   ],
+   [
+    141,
+    642,
+    "Then up or down, an inch a press"
+   ],
+   [
+    196,
+    692,
+    "Copy it to all, or go back to usual"
+   ]
+  ]
+ }
+}

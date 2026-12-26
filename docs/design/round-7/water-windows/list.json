@@ -1,0 +1,156 @@
+{
+ "counts": {
+  "now": 50,
+  "goes": 11,
+  "joins": 29,
+  "stays": 10,
+  "cards_after": 10
+ },
+ "cards": [
+  {
+   "name": "What a garden got",
+   "asks": "What water and fertilizer went on here this season?",
+   "takes_in": [
+    "The garden’s own window",
+    "Season plan",
+    "Season fertility",
+    "One run opened",
+    "Review reports",
+    "Check duplicate station runs"
+   ]
+  },
+  {
+   "name": "Write down a watering",
+   "asks": "Which garden did you water, and how much?",
+   "takes_in": [
+    "Record watering"
+   ]
+  },
+  {
+   "name": "Fertilizer on the shelf",
+   "asks": "How much is left, and did you buy, count or spread some?",
+   "takes_in": [
+    "Fertilizers",
+    "Fertilizer product",
+    "Count shelf and Receive delivery",
+    "Stock history",
+    "Plan fertilizer order",
+    "Record field application"
+   ]
+  },
+  {
+   "name": "Tests",
+   "asks": "What did the lab or your meter say?",
+   "takes_in": [
+    "Add lab test or Edit lab test",
+    "Record check or Edit check",
+    "Checks",
+    "Edit target or Add crop target"
+   ]
+  },
+  {
+   "name": "Set up a zone",
+   "asks": "Which beds, which clock, which tape?",
+   "takes_in": [
+    "Irrigation zone",
+    "Drip tape",
+    "Tape, regulators and injectors",
+    "Other drip tape or pressure regulators or injectors",
+    "Work past waterings again",
+    "Use the typed flow again",
+    "Station, on Irrigation",
+    "Link a station to a zone, on Clocks"
+   ]
+  },
+  {
+   "name": "Place a soil meter",
+   "asks": "Which bed is this meter in, and how deep?",
+   "takes_in": [
+    "Place soil probe",
+    "Move soil probe",
+    "End probe placement",
+    "Relink probe channel"
+   ]
+  },
+  {
+   "name": "Soil meter",
+   "asks": "How wet is this bed, and how has it been?",
+   "takes_in": [
+    "Meter card",
+    "Probe history",
+    "Ecowitt soil readings"
+   ]
+  },
+  {
+   "name": "Mark a soil meter",
+   "asks": "Is this bed full now, or ready for water?",
+   "takes_in": [
+    "Meter scale"
+   ]
+  },
+  {
+   "name": "A zone on the clock",
+   "asks": "Run it now, stop it or pause it?",
+   "takes_in": [
+    "One zone, on the clock’s page"
+   ]
+  },
+  {
+   "name": "Pause a clock",
+   "asks": "Skip watering for how long?",
+   "takes_in": [
+    "Suspend"
+   ]
+  }
+ ],
+ "goes": [
+  {
+   "name": "Watering recorded",
+   "why": "It repeats what you just typed. The short message with Undo stays."
+  },
+  {
+   "name": "Attach Hunter meter reading",
+   "why": "Write down a watering already takes gallons from a meter."
+  },
+  {
+   "name": "Take back a run, a fill or a spreading?",
+   "why": "The key does it at once. Undo puts it back."
+  },
+  {
+   "name": "Take back a double run?",
+   "why": "The key does it at once. Undo puts it back."
+  },
+  {
+   "name": "Run evidence to review",
+   "why": "It was only a list on the way to another window."
+  },
+  {
+   "name": "Take back a count or a delivery?",
+   "why": "The key does it at once. Undo puts it back."
+  },
+  {
+   "name": "Set up a garden",
+   "why": "It was only a menu with four keys."
+  },
+  {
+   "name": "Remove probe placement?",
+   "why": "The key does it at once. Undo puts it back."
+  },
+  {
+   "name": "Remove this reading?",
+   "why": "The key does it at once. Undo puts it back."
+  },
+  {
+   "name": "Remove daily summary?",
+   "why": "The key does it at once. Undo puts it back."
+  },
+  {
+   "name": "Controller runs, on Irrigation",
+   "why": "The same window is on Clocks."
+  }
+ ],
+ "questions": [
+  "Should runs from the clocks go into your records by themselves? I recommend yes. You would only be asked when a station has no zone.",
+  "Do you want to set a season goal for each garden in pounds an acre? I recommend no. The card would show what went on, and goals you already saved would stay in your plan."
+ ]
+}

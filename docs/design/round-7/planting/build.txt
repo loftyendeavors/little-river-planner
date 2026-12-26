@@ -1,0 +1,12 @@
+To make it again
+1. Copy ../../map-look/round-8 to a folder of its own (W). Lay app/ and src/ of this folder over it. REPO=<the design checkout, with a slash at its end> python3 W/app/build.py writes "W/The Map - press it.html".
+2. Pictures, through the lock: python3 W/app/shot.py <out> <w> <h> 2 "<js>||<js>". C is document.querySelector('.sw').style.display='none'
+   laptop     1707 842  C||LAP.V.setDay(215)||LAP.crop('Carrots')
+   laptop-2   1707 842  C||LAP.garden(1)||LAP.V.setDay(215)||LAP.want='b5';LAP.crop('Cabbage')||LAP.details()
+   phone      390 844   #phone||C||PHO.V.setDay(215)||PHO.crop('Carrots')
+   phone-2    390 844   #phone||C||PHO.V.setDay(215)||PHO.want='b5';PHO.crop('Cabbage')||PHO.details()
+   phone-3    390 844   #phone||C||PHO.noBed('Cucumber',178,{ft:40,day:194,at:'b46',h:249,sh:'b2',shs:'Peppers keep 40 of 80 ft',sh_h:233})
+   before-*: the same presses, without details(), on round-8's own page (PAGE=file://...). phone-3 has none.
+3. node facts.cjs <planner repository> <round-8>: the figures of phone-3.
+4. python3 ../../round-6/board.py . "Planting on the Map"
+What differs from round 8: app/planting.js and planting.css are new; small changes in desk.js, pocket.js, style.css, build.py, src/look.js (three strengths of answer), src/wear.js (the plus).
