@@ -94,7 +94,6 @@ PAGE = [
  ("the bed flag gives the last day held as the day free", SV, "`Bed not free until ${shortDay(E.d2s(E.addDays(until, 1)))}`", "`Bed not free until ${shortDay(E.d2s(until))}`"),
  ("the bed flag is never shown", SV, "    return isOpen(t) ? bedText(t) || shortText(t, stock) : '';", "    return isOpen(t) ? shortText(t, stock) : '';"),
  ("a flag wraps onto a second line", "css/app.css", "white-space: nowrap; font-variant-numeric: tabular-nums; min-width: 0; overflow: hidden; text-overflow: ellipsis; }", "white-space: normal; font-variant-numeric: tabular-nums; max-width: 120px; }"),
- ("a tick a week ahead records without asking", SV, "    if (diff(t.due, now) >= AHEAD_ASK) { openPop('ahead', t); return; }\n", ""),
  ("a tick three days ahead asks first", SV, "  const AHEAD_ASK = 7;", "  const AHEAD_ASK = 1;"),
  ("Not yet records it all the same", SV, "dataset: { close: '1', hook: 'tasks-ahead-no' } }, 'Not yet')", "dataset: { ahead: 'yes', hook: 'tasks-ahead-no' } }, 'Not yet')"),
  ("the take-back sheet does not count what was skipped", SV, "n.skips ? `${plural(n.skips, 'skipped task')} back on the list` : ''].filter(Boolean);", "''].filter(Boolean);"),

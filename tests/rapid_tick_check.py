@@ -122,7 +122,7 @@ def run(page, url, backup, shots, width, check):
             raise RuntimeError('The made-up farm backup could not be imported')
     page.evaluate('LRFApp.loadInventory()')
     page.wait_for_function('LRFApp.inventoryNow().lots.length > 0')
-    page.evaluate("() => { LRFApp.setView('sow'); LRFSowView.setScope('nursery'); }")
+    page.evaluate("() => { LRFApp.setView('sow'); LRFSowView.showWeek(LRFApp.today()); LRFSowView.setScope('nursery'); }")
     page.clock.pause_at(morning + timedelta(minutes=10))
     page.evaluate(WATCH_FOLDS)
     today = page.evaluate('LRFApp.today()')
@@ -263,6 +263,7 @@ def run(page, url, backup, shots, width, check):
     check('the two records made across navigation can both be undone', undo_depth() == undo_depth_before - 2 and after_navigation_undo == before,
           {'records': after_navigation_undo, 'undo before': undo_depth_before, 'undo after': undo_depth()})
 
+    page.evaluate("() => { LRFSowView.showWeek(LRFApp.today()); LRFSowView.setScope('nursery'); }")   # coming back opens on the day
     mark_all = next((button for button in page.locator('[data-hook="tasks-mark-all"]').all()
                      if all(t['key'] in json.loads(button.get_attribute('data-keys')) for t in pair)), None)
     check('a Today group includes the two sowings and has Mark all done', mark_all is not None)
@@ -491,7 +492,7 @@ def run(page, url, backup, shots, width, check):
     check('reload during the second fold keeps both actual dates and exactly one deduction for each', folding and read() == done, read())
 
     # Replace the plan in place while another fold is held. The replacement has no plantings.
-    page.evaluate("() => { LRFApp.setView('sow'); LRFSowView.setScope('nursery'); }")
+    page.evaluate("() => { LRFApp.setView('sow'); LRFSowView.showWeek(LRFApp.today()); LRFSowView.setScope('nursery'); }")
     next_tick = page.locator(f'[data-hook="tasks-row"][data-state="open"][data-due="{today}"] [data-hook="tasks-tick"]').first
     at = page.evaluate('Date.now()')
     page.clock.pause_at(datetime.fromtimestamp((at + 1000) / 1000, timezone.utc))

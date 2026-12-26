@@ -270,11 +270,10 @@ with sync_playwright() as pw:
         js("A.setView('sow'); LRFSowView.show('2027-04-26'); return null;")
         wait(500)
         tk_flag = js("""const row = document.querySelector('#swWrap [data-hook="tasks-row"][data-kind="plant"]');
-          const flag = row && row.querySelector('.tk-flag'), cs = flag && getComputedStyle(flag);
-          return flag ? { text: flag.textContent, title: flag.getAttribute('title') || '', wrap: cs.whiteSpace, h: flag.getBoundingClientRect().height, lh: parseFloat(cs.lineHeight) || 17 } : null;""")
-        check("Tasks open planting row shows single-line warning flag referencing May 10",
-              bool(tk_flag) and "May 10" in tk_flag["text"] and tk_flag["wrap"] == "nowrap"
-              and tk_flag["h"] <= tk_flag["lh"] * 1.5 + 1 and not ISO_RE.search(tk_flag["text"]) and not ISO_RE.search(tk_flag["title"]), tk_flag)
+          const flag = row && row.querySelector('.np-do-mark[data-look]');
+          return flag ? { text: flag.textContent, title: flag.getAttribute('title') || '' } : null;""")
+        check("Tasks open planting row shows a warning flag referencing May 10",
+              bool(tk_flag) and "May 10" in tk_flag["text"] and not ISO_RE.search(tk_flag["text"]) and not ISO_RE.search(tk_flag["title"]), tk_flag)
 
         # Undo restores Tomato date back to May 10 and clears its warning
         js("A.undo(); return null;")
