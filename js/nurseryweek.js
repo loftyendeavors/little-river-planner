@@ -134,7 +134,8 @@
     }
     const pot = g.kind === 'potup', pots = g.jobs.reduce((n, t) => n + (t.line.pots || 0), 0), n = g.open.length || g.jobs.length;
     g.title = pot ? 'Pot up' : 'Harden off';
-    g.sub = pot ? plural(pots, 'pot') : plural(g.jobs.length, 'crop');
+    const sizes = pot ? [...new Set(g.jobs.map(t => +t.line.crop.potSize || 4.5))] : [];
+    g.sub = pot ? `${plural(pots, 'pot')}${sizes.length === 1 ? `, ${num(sizes[0], 2)} in` : ''}` : plural(g.jobs.length, 'crop');
     g.sown = pot ? 'Potted up' : n === 2 ? 'Both out' : n > 2 ? `All ${num(n)} out` : 'Out';
   }
   const holds = (g, key) => g.jobs.some(t => t.key === key);
@@ -273,6 +274,11 @@
     return h('span.np-hand', { 'data-short': short }, h('i', { 'aria-hidden': 'true' }, h('i', { style: { width: `${Math.round(100 * Math.min(1, x.have / x.need))}%` } })),
       h('span', h('b', short ? `${bare(x.need - x.have)} short` : 'Enough'), ` ${short && !(x.have > 0) && x.ordered > 0 ? 'on order' : `${short ? '' : 'of '}${bare(x.have)} on hand`}`));
   }
+  /** The same shortage in words, where there is no room for the bar. */
+  function shortOf(t, m) {
+    const x = isOpen(t) ? Desk().seed(t, m.stock) : null;
+    return x && x.entered && x.have + 1e-9 < x.need ? h('small.np-hot', `${Desk().amountText(x.need - x.have, x.unit)} short`) : null;
+  }
   /** Where the group's plants go and when: said once where every job says the same. */
   function toOf(g, m) {
     const each = g.jobs.map(t => Desk().goesTo(t)), one = each.every(x => x[0] === each[0][0] && x[1] === each[0][1]);
@@ -383,7 +389,7 @@
       if (!t) continue;
       const over = !isOpen(t), meant = upTo >= 0 && g.jobs.indexOf(t) <= upTo, rows = x.t.plain ? '' : rowsWord(p), amount = partSeeds(p, t);
       box.append(at(h('button.np-name', { type: 'button', dataset: { job: '1', line: t.key }, onclick: quietly(() => show({ what: 'job', key: t.key, back: g.jobs[0].key })) }, chip(t.key), size === 's' ? null : tile(t.line, size === 'l'),
-        h('span', h('b', t.line.name), size === 's' ? h('small', [amount, rows.toLowerCase()].filter(Boolean).join(', ')) : [amount, rows].filter(Boolean).map(w => h('small', w)), over || meant || upTo >= 0 ? h('small', { 'data-sown': over || meant }, over ? doneWord(t, m.now) : meant ? 'sown' : 'not yet') : null)), keyId('name', t.key)));
+        h('span', h('b', t.line.name), size === 's' ? h('small', [amount, rows.toLowerCase()].filter(Boolean).join(', ')) : [amount, rows].filter(Boolean).map(w => h('small', w)), shortOf(t, m), over || meant || upTo >= 0 ? h('small', { 'data-sown': over || meant }, over ? doneWord(t, m.now) : meant ? 'sown' : 'not yet') : null)), keyId('name', t.key)));
     }
     // measured once it stands on the page
     root.requestAnimationFrame(() => {
@@ -420,7 +426,7 @@
       body.push(h('div.np-names-list', g.jobs.map(t => {
         const over = !isOpen(t), on = meant.includes(t);
         return h('div.np-variety', { dataset: { job: '1', line: t.key }, 'data-on': on }, chip(t.key), tile(t.line),
-          h('p', at(h('button', { type: 'button', onclick: quietly(() => show({ what: 'job', key: t.key, back: g.jobs[0].key })) }, t.line.name), keyId('name', t.key)), whereOf(g, t).map(x => h('small', x))),
+          h('p', at(h('button', { type: 'button', onclick: quietly(() => show({ what: 'job', key: t.key, back: g.jobs[0].key })) }, t.line.name), keyId('name', t.key)), [Desk().amountText(leftOf(t), t.line.unit), ...whereOf(g, t)].map(x => h('small', x)), shortOf(t, m)),
           over ? h('small', doneWord(t, m.now)) : press ? at(P.key(on ? 'Sown to here' : 'To here', pressed(t.key), { on: open.stop === t.key }), keyId('cells', t.key)) : null);
       })));
       if (rates.length === 1) body.push(h('p.np-mut', `${rates[0]}, ${seedWords(g.jobs)}`));
@@ -620,7 +626,7 @@
       const held = x.late.length ? `${amounts(x.late)} late` : x.open.length ? amounts(x.open) : x.done.length ? 'done' : '';
       return h('button', { type: 'button', id: `nuDay-${x.day}`, dataset: { day: x.day, hook: 'nursery-day' }, 'aria-pressed': String(x.day === m.day), 'aria-current': x.day === m.now ? 'date' : null, 'data-none': !held, 'data-late': !!x.late.length, 'aria-label': `${weekday(x.day)} ${day(d(x.day))}${held ? `: ${held}` : ', nothing'}`,
         onclick: () => { open = null; if (x.day === m.day) Desk().show(null, m.week); else Desk().show(x.day, m.week); } },
-      h('span', x.day === m.now ? 'Today' : phone ? UI.DAYS[d(x.day).getDay()] : weekday(x.day)), h('b', String(d(x.day).getDate())), h('small', phone && x.late.length ? 'late' : phone ? held.split(', ')[0] : held));
+      h('span', x.day === m.now ? 'Today' : phone ? UI.DAYS[d(x.day).getDay()] : weekday(x.day)), h('b', String(d(x.day).getDate())), h('small', phone && x.late.length ? 'late' : phone ? held.split(', ')[0].replace(/^([\d,]{3,}) \w+$/, '$1') : held));
     }));
   }
   /** The head's title and keys on a computer: the tabs are the Nursery's (js/traysview.js). */
@@ -685,7 +691,7 @@
   function phoneGroup(g, m) {
     const keys = g.open.map(t => t.key), tray = g.trays.length === 1 && g.kind === 'trays', data = { dataset: jobData(g, Desk().setKey(keys)), 'data-late': g.late };
     const press = () => show(g.trays.length ? { what: 'tray', key: g.open[0].key, stop: null } : { what: 'job', key: g.open[0].key });
-    const job = t => h('div.np-kind', { dataset: { job: '1', line: t.key }, 'data-over': !isOpen(t) }, g.trays.length ? chip(t.key) : null, tile(t.line), h('p', t.line.name, h('small', !isOpen(t) ? doneWord(t, m.now) : tray ? '' : [whereOf(g, t).join(', '), g.kind === 'live' ? Desk().goesTo(t)[0] : ''].filter(Boolean).join(', ')), isOpen(t) ? sayings(t) : null));
+    const job = t => h('div.np-kind', { dataset: { job: '1', line: t.key }, 'data-over': !isOpen(t) }, g.trays.length ? chip(t.key) : null, tile(t.line), h('p', t.line.name, h('small', !isOpen(t) ? doneWord(t, m.now) : tray ? '' : [whereOf(g, t).join(', '), g.kind === 'live' ? Desk().goesTo(t)[0] : ''].filter(Boolean).join(', ')), shortOf(t, m), isOpen(t) ? sayings(t) : null));
     const jobs = g.trays.length ? h('div', g.jobs.map(job)) : h('div', g.jobs.map(t => at(h('button.np-kind', { type: 'button', dataset: { job: '1', line: t.key }, onclick: quietly(() => show({ what: 'job', key: t.key })) }, tile(t.line), h('p', t.line.name, h('small', whereOf(g, t).join(', ')), sayings(t)), P.icon('right')), keyId('job', t.key))));
     const later = g.late && Desk().outIfToday(keys), title = h('h3', g.title, h('small', [g.sub, g.seeds].filter(Boolean).join(', ')));
     const face = [tray ? drawTray(g.trays[0].t, 64, 104, { lit: litOf(g) }).svg : null, h('div', title, g.late ? h('p.np-hot', `Not ${g.open[0].sow ? 'sown' : 'done'} ${onDue(g.day)}`) : null, g.trays.length && !tray ? h('span.np-minis', small(g, 36, 10)) : null, g.trays.length ? jobs : null)];
