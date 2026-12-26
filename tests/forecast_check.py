@@ -227,7 +227,7 @@ with sync_playwright() as pw:
         go(page, "harvest"); wait(600)
     page.locator('[data-hook="fc-table"] tr[data-none] [data-hook="fc-more"]').first.click(); wait(250)
     click('[data-hook="fc-gap-openings"]', 600)
-    check("under its dots, Openings that fit lists the open beds for that crop", js("return !!document.querySelector('[data-hook=\"openings-list\"], [data-hook=\"openings-row\"], [data-hook=\"openings-empty\"]');"))
+    check("under its dots, Openings that fit lists the open beds for that crop", js("return !!document.querySelector('[data-hook=\"openings-row\"], [data-hook=\"openings-empty\"]');"))
     click('[data-hook="openings-done"]', 300)
 
     # ══ a figure's popup: a row a planting, with how each is picked as a tag ══
@@ -958,7 +958,9 @@ with sync_playwright() as pw:
     if search_subj:
         word = search_subj["word"]
         typo = word[:2] + word[4:]
-        page.click(".np-fc-menu[data-menu=show] > .np-key"); page.focus("#hvSearch"); wait(100)
+        show_key = page.locator(".np-fc-menu[data-menu=show] > .np-key")
+        if show_key.count(): show_key.click()   # on a very wide screen the choices stand open in the head
+        page.focus("#hvSearch"); wait(100)
         page.keyboard.type(typo); wait(200)
         for _ in range(len(word) - 4):
             page.keyboard.press("ArrowLeft")

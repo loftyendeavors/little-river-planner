@@ -555,7 +555,7 @@ def main():
               old_typed
               and after_typed == {'mine': 4.1, 'confirmed': True, 'open': open0 - 1}
               and after_unit == {'unit': 'pint', 'mine': 4.1, 'confirmed': False, 'open': open0, 'inOpen': True, 'btn': True}
-              and f'{open0} unconfirmed' in fc_note
+              and f'{open0} price' in fc_note
               and after_undo == {'unit': orig_unit, 'mine': 4.1, 'confirmed': True, 'open': open0 - 1, 'btn': False}
               and after_tick == {'confirmed': True, 'open': open0 - 1}
               and after_tick_undo == {'confirmed': False, 'open': open0}

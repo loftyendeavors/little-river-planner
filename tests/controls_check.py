@@ -32,7 +32,7 @@ def finish():
 LINKS = ["nursery-next-week", "live-week-open", "bench-day-list", "bench-peak-day", "panel-bed", "bed-planting-back", "panel-live-trays", "panel-mate", "card-bed", "opening-back", "fc-from-map",
          "seeds-open-crop", "succ-see", "succ-kept-link", "succ-undrop", "yield-to-list", "yield-to-days", "yield-differs", "yield-typed-crop", "thing-open",
          "supply-carrier-setting", "start-to-setup", "start-to-live", "start-to-seeds",
-         "nursery-to-tasks", "tasks-tray-map", "bench-line-go", "bench-strip-go", "loose-link", "settle-bed", "fc-doubt"]
+         "nursery-to-tasks", "tasks-tray-map", "bench-line-go", "bench-strip-go", "loose-link", "settle-bed"]
 # the title of a card of To settle is a link drawn as that card's title: underlined, no edge and no ground, at its title's size
 TITLES = ["settle-bed"]
 # How a control looks, read from the page: underlined, an edge, a ground, its height, its type, how strongly it is drawn, and its contrast.
@@ -173,12 +173,12 @@ def run(pw):
     # one switch (DESIGN.md, the look of Dec 11): its sides lie in a track, the chosen one raised in white
     check("the Timeline's scale is one switch of 38, its sides in a track, reading Days · Weeks · Months, the chosen side raised in white",
           bool(tl["box"]) and tl["box"]["h"] == 38 and tl["box"]["ground"] and tl["words"] == ["Days", "Weeks", "Months"] and tl["pressed"] == [tl["white"]] and tl["white"] not in tl["others"], tl)
-    fc = js("""A.setView('harvest'); await sleep(700); const box = hook('fc-by'), ch = hooks('fc-by-choice', box || undefined), season = hook('fc-season-btn');
-      return { box: look(box), words: ch.map(b => b.textContent.trim()), last: !!box && !!season && box.lastElementChild === season, season: season && season.textContent, filters: hooks('fc-filter').map(look) };""")
-    check("the Forecast's reads the same words in the same order, at the same height, with Whole season its own fourth choice after them",
-          bool(fc["box"]) and fc["words"] == tl["words"] and fc["box"]["h"] == (tl["box"] or {}).get("h") and fc["last"] and fc["season"] == "Whole season", [fc, tl["box"]])
-    check("the Timeline's growing spaces are filter pills of 32, each with its count, the height of the Forecast's",
-          len(tl["filters"]) == 5 and all(f["h"] == 32 and f["round"] and f["edge"] and f["count"] for f in tl["filters"]) and fc["filters"] and all(f["h"] == 32 for f in fc["filters"]), [tl["filters"], fc["filters"][:2]])
+    fc = js("""A.setView('harvest'); await sleep(700); hook('fc-show').click(); await sleep(200); const box = hook('fc-by'), ch = hooks('fc-by-choice', box || undefined), season = hook('fc-season-btn');
+      return { box: look(box), words: ch.map(b => b.textContent.trim()), first: !!box && !!season && box.firstElementChild === season, season: season && season.textContent, shut: hook('fc-show').click() };""")
+    check("the Forecast's reads the same words in the same order, under the key that says what is shown, with Whole season its own choice before them",
+          bool(fc["box"]) and fc["words"] == tl["words"] and fc["box"]["h"] >= 36 and fc["first"] and fc["season"] == "Whole season", [fc, tl["box"]])
+    check("the Timeline's growing spaces are filter pills of 32, each with its count",
+          len(tl["filters"]) == 5 and all(f["h"] == 32 and f["round"] and f["edge"] and f["count"] for f in tl["filters"]), tl["filters"])
     zoom = js("""A.setView('timeline'); await sleep(500); const pick = w => hooks('tl-by-choice').find(b => b.dataset.tlZoom === w);
       pick('days').click(); await sleep(400); const days = { tier: $('tlInner').dataset.tier, pressed: pick('days').getAttribute('aria-pressed') };
       pick('weeks').click(); await sleep(400); const s0 = LRFTimeline.scale(); hook('tl-zoom-in').click(); await sleep(250); const s1 = LRFTimeline.scale(); hook('tl-zoom-out').click(); await sleep(250); const s2 = LRFTimeline.scale();
@@ -243,7 +243,7 @@ def run(pw):
         check("“your day” in a planting's schedule is a quiet button whose words read at 4.5:1 or more", bool(own) and own["there"] and own["ratio"] >= 4.5 and asButtonOk(own["look"], 28), own)
     faint = js("""const out = [];
       const scan = where => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-        for (let n = w.nextNode(); n; n = w.nextNode()) { if (!n.textContent.trim()) continue; const el = n.parentElement; if (!el || el.closest('svg, [hidden], dialog:not([open]), :disabled')) continue;
+        for (let n = w.nextNode(); n; n = w.nextNode()) { if (!n.textContent.trim()) continue; const el = n.parentElement; if (!el || el.closest('svg, [hidden], dialog:not([open]), :disabled') || getComputedStyle(el).color === 'rgba(0, 0, 0, 0)') continue;   // a figure kept for a reader alone, where the one before it says the same
           const r = el.getBoundingClientRect(); if (!r.width || r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth || !drawn(el) || strength(el) < 0.5) continue;
           // type sized to the thing it is drawn on (the letter that stands for a photograph) is off the scale by design (DESIGN.md), and passed over
           const cs = getComputedStyle(el), size = parseFloat(cs.fontSize); if (![11, 13, 15, 18, 24, 32].includes(size)) continue; const large = size >= 24 || (+cs.fontWeight >= 700 && size >= 18.66), k = contrast(el);

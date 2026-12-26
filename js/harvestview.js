@@ -1007,13 +1007,12 @@
       box.querySelector('.np-key').setAttribute('aria-expanded', String(on));
     }
   }
-  function menuOf(name, key, hook, inside, cls = '') {
+  function menuOf(name, key, inside, cls = '') {
     key.setAttribute('aria-expanded', String(menu === name));
     key.setAttribute('aria-haspopup', 'true');
-    key.dataset.hook = hook;
     return h('div.np-fc-menu', { dataset: { menu: name } }, key, h('div.np-pop' + cls, { role: 'group', 'aria-label': key.getAttribute('aria-label') || key.textContent, hidden: menu !== name }, inside));
   }
-  const line = (words, small, press, hook, more = {}) => h('button', { type: 'button', ...more, dataset: { hook }, onclick: () => { setMenu(''); shutRow(); press(); } }, h('b', words), small ? h('small', small) : null);
+  const line = (words, small, press, more) => h('button', { type: 'button', ...more, onclick: () => { setMenu(''); shutRow(); press(); } }, h('b', words), small ? h('small', small) : null);
   let rowMenu = null;
   function shutRow(back) {
     if (!rowMenu) return;
@@ -1031,12 +1030,12 @@
     const eng = App.state.engine, gap = gaps && gaps[0], name = UI.cropName(row.name), to = row.group === 'flower' ? 'produce' : 'flower';
     const box = h('div.np-pop.np-fc-row-menu', { role: 'group', 'aria-label': row.name },
       gap && gap.why ? h('p', { dataset: { hook: 'fc-gap-why' } }, `None from ${UI.span(gap.from, gap.to)}. ${gap.why}`) : null,
-      gap ? line('Plan these weeks', '', () => planGap(gap), 'fc-gap-plan') : null,
-      gap && root.LRFOpenings ? line('Openings that fit', '', () => root.LRFOpenings.open({ cropId: row.cropId, week: { key: row.key, unit: row.unit, from: gap.from, to: E.addDays(gap.from, 6), grain: 'week', label: `week of ${day(gap.from)}`, target: null, use: 'commercial' } }), 'fc-gap-openings') : null,
-      plannable(row) && !gap ? line('Plan more', '', () => App.openAhead({ mode: 'succession', by: 'amount', cropId: row.cropId, ...(row.thing ? { thing: row.thing } : {}) }), 'fc-plan') : null,
-      many ? line(opened.has(row.key) ? 'Hide the varieties' : 'Show the varieties', '', () => toggle(row), 'fc-varieties') : null,
-      eng.crop(row.cropId) ? line(`Open ${name}`, '', () => root.LRFCropView.open(row.cropId), 'fc-crop') : null,
-      row.group !== 'micro' ? line(`List with ${to === 'flower' ? 'flowers' : 'vegetables'}`, '', () => moveCrop(row, to), 'fc-move-group') : null);
+      gap ? line('Plan these weeks', '', () => planGap(gap), { dataset: { hook: 'fc-gap-plan' } }) : null,
+      gap && root.LRFOpenings ? line('Openings that fit', '', () => root.LRFOpenings.open({ cropId: row.cropId, week: { key: row.key, unit: row.unit, from: gap.from, to: E.addDays(gap.from, 6), grain: 'week', label: `week of ${day(gap.from)}`, target: null, use: 'commercial' } }), { dataset: { hook: 'fc-gap-openings' } }) : null,
+      plannable(row) && !gap ? line('Plan more', '', () => App.openAhead({ mode: 'succession', by: 'amount', cropId: row.cropId, ...(row.thing ? { thing: row.thing } : {}) }), { dataset: { hook: 'fc-plan' } }) : null,
+      many ? line(opened.has(row.key) ? 'Hide the varieties' : 'Show the varieties', '', () => toggle(row), { dataset: { hook: 'fc-varieties' } }) : null,
+      eng.crop(row.cropId) ? line(`Open ${name}`, '', () => root.LRFCropView.open(row.cropId), { dataset: { hook: 'fc-crop' } }) : null,
+      row.group !== 'micro' ? line(`List with ${to === 'flower' ? 'flowers' : 'vegetables'}`, '', () => moveCrop(row, to), { dataset: { hook: 'fc-move-group' } }) : null);
     $('hvWrap').append(box);
     const at = key.getBoundingClientRect(), high = box.offsetHeight, wide = box.offsetWidth;
     box.style.left = Math.max(8, Math.min(at.left, innerWidth - wide - 8)) + 'px';
@@ -1105,14 +1104,14 @@
       const tr = lineOf('.np-fc-row', label, season, ownOf(m, row), { row, best: carry ? best : null, unit: row, part: carry ? 'own' : undefined, group: g, gaps });
       Object.assign(tr.dataset, { hook: 'fc-row', crop: row.cropId, group: g, ...(row.thing ? { thing: row.thing } : {}), ...(gap ? { none: '' } : {}) });   // another thing the crop sells: a row of its own, in its own unit
       body.push(tr);
-      const under = (hook, words, title, sum, values, part) => { const el = lineOf('.np-fc-var', h('td.np-fc-name', { title }, words), sumCell(sum), values, { row: part ? row : VARIETY, best, unit: row, part, group: g }); Object.assign(el.dataset, { hook, crop: row.cropId }); body.push(el); };
-      if (carry) under('fc-carried', `Carried in from ${(row.carriedFrom.length ? row.carriedFrom : [m.year - 1]).join(' and ')}`, `${row.name}: picked before Jan 1 and still to sell`, cash$ ? h('b', money(row.carriedWorth)) : amount(row.carriedTotal, row.unit, row.group), carriedOf(row), 'carried');
-      if (many && isOpen) for (const v of row.varieties) { const vc = carries(m, v); under('fc-variety', v.name, v.name, cash$ ? h('b', money(v.worth - (vc ? v.carriedWorth : 0))) : amount(v.total - (vc ? v.carriedTotal : 0), row.unit, row.group), ownOf(m, v)); }
+      const under = (data, words, title, sum, values, part) => { const el = lineOf('.np-fc-var', h('td.np-fc-name', { title }, words), sumCell(sum), values, { row: part ? row : VARIETY, best, unit: row, part, group: g }); Object.assign(el.dataset, { ...data, crop: row.cropId }); body.push(el); };
+      if (carry) under({ hook: 'fc-carried' }, `Carried in from ${(row.carriedFrom.length ? row.carriedFrom : [m.year - 1]).join(' and ')}`, `${row.name}: picked before Jan 1 and still to sell`, cash$ ? h('b', money(row.carriedWorth)) : amount(row.carriedTotal, row.unit, row.group), carriedOf(row), 'carried');
+      if (many && isOpen) for (const v of row.varieties) { const vc = carries(m, v); under({ hook: 'fc-variety' }, v.name, v.name, cash$ ? h('b', money(v.worth - (vc ? v.carriedWorth : 0))) : amount(v.total - (vc ? v.carriedTotal : 0), row.unit, row.group), ownOf(m, v)); }
     }
-    const heading = (words, hook, data) => body.push(h('tr.np-fc-group', { 'data-none': hook === 'fc-none', dataset: { hook, ...data } }, h('th', { colSpan: 2, scope: 'rowgroup' }, words), h('td', { colSpan: cols.length })));
+    const heading = (words, data, none) => body.push(h('tr.np-fc-group', { 'data-none': none, dataset: data }, h('th', { colSpan: 2, scope: 'rowgroup' }, words), h('td', { colSpan: cols.length })));
     const short = rows.filter(r => shown.has(r.key)), sowOf = r => { const g = shown.get(r.key)[0]; return g.offer ? +g.offer.sow : 9e15 + +g.from; };
     if (short.length) {
-      heading('Weeks with none', 'fc-none', {});
+      heading('Weeks with none', { hook: 'fc-none' }, true);
       for (const row of short.sort((a, b) => sowOf(a) - sowOf(b))) cropLines(row, row.group, shown.get(row.key));
     }
     for (const [g, , long] of F.GROUPS) {
@@ -1120,7 +1119,7 @@
       // in dollars every kind adds up; in amounts trays add up, and so do stems, and pounds and heads and bunches do not
       const adds = cash$ ? part.length > 0 : g !== 'produce' && part.length > 1;
       if (!listed.length && !adds) continue;
-      heading(long, 'fc-group', { group: g });
+      heading(long, { hook: 'fc-group', group: g });
       for (const row of listed) cropLines(row, g);
       if (!adds) continue;
       const all = new Float64Array(m.days);
@@ -1186,7 +1185,7 @@
     const step = (days, sign, words, id) => { const key = P.key('', () => App.setDate(E.addDays(App.state.date, days)), { icon: sign, label: words }); key.id = id; return key; };
     return [
       set('Show by', { dataset: { hook: 'fc-by' } },
-        press(fit, 'Whole season', { hvGrain: 'season', hook: 'fc-season-btn' }, () => { fit = true; grain = 'week'; render(); }, { id: 'hvSeason', title: 'Every week of the season on one screen' }), by('week', 'Weeks'), by('day', 'Days'), by('month', 'Months')),
+        press(fit, 'Whole season', { hvGrain: 'season', hook: 'fc-season-btn' }, () => { fit = true; grain = 'week'; render(); }, { id: 'hvSeason', title: 'Every week of the season on one screen' }), by('day', 'Days'), by('week', 'Weeks'), by('month', 'Months')),
       set('Show as', { dataset: { hook: 'fc-measure' } },
         [['amounts', 'Amounts', 'Each crop in the unit it is sold in'], ['dollars', 'Dollars', 'Revenue by crop, at its price, with each kind’s total']].map(([value, words, title]) => press(measure === value, words, { measure: value }, () => { measure = value; render(); }, { title }))),
       m.keeps ? set('What to count', { title: dollars() ? 'Dollars are always what there is to sell. Choose Amounts to see what is picked.' : 'Some crops keep after picking. To sell: what there is each week, drawn down over the weeks it keeps. As picked: what comes out of the ground.' },
@@ -1206,14 +1205,16 @@
     helpBtn.dataset.hook = 'fc-help';
     const show = showing(m, marked, wk), showKey = P.key(showsNow(), () => setMenu(menu === 'show' ? '' : 'show'), { look: 'quiet' }), moreKey = P.key('', () => setMenu(menu === 'more' ? '' : 'more'), { look: 'quiet', icon: 'more', label: 'More' });
     showKey.append(P.icon('down'));
-    const more = [line('Recorded harvest', 'What was picked, beside its forecast', recordedHarvest, 'fc-recorded'),
-      line('Buyer demand', 'What each buyer takes, week by week', () => openBuyerDemand(), 'fc-buyers'),
-      root.LRFChefSetup && chefShown() ? line('Chef links', 'What each kitchen sees', () => root.LRFChefSetup.open(), 'fc-chef-links') : null,
-      root.LRFChefInbox && chefShown() ? line('Chef inbox', 'What kitchens have asked for', () => root.LRFChefInbox.open({ commercial: () => model('commercial'), supply: weeklySupply, plannable, review: openBuyerDemand }), 'fc-inbox') : null];
+    showKey.dataset.hook = 'fc-show';
+    moreKey.dataset.hook = 'fc-more-menu';
+    const more = [line('Recorded harvest', 'What was picked, beside its forecast', recordedHarvest, { id: 'hvRecorded', dataset: { hook: 'fc-recorded' } }),
+      line('Buyer demand', 'What each buyer takes, week by week', () => openBuyerDemand(), { id: 'hvBuyers', dataset: { hook: 'fc-buyers' } }),
+      root.LRFChefSetup && chefShown() ? line('Chef links', 'What each kitchen sees', () => root.LRFChefSetup.open(), { dataset: { hook: 'fc-chef-links' } }) : null,
+      root.LRFChefInbox && chefShown() ? line('Chef inbox', 'What kitchens have asked for', () => root.LRFChefInbox.open({ commercial: () => model('commercial'), supply: weeklySupply, plannable, review: openBuyerDemand }), { dataset: { hook: 'fc-inbox' } }) : null];
     const send = P.key('Send a list', share, { look: 'pale' }), tabs = P.pagesOf('harvest');
     send.id = 'hvShareBtn';
     const el = P.head([h('span', { id: 'hvTitle', dataset: { hook: 'fc-title' } }, titleOf(App.state.date)), tabs.length > 1 ? null : h('small', 'Forecast')], { name: 'Harvest', tabs, view: 'harvest', open: view => root.LRFSowView.openPage(view),
-      keys: [WIDE.matches ? h('div.np-fc-show', { id: 'hvShow' }, show) : menuOf('show', showKey, 'fc-show', show, '.np-fc-show'), helpBtn, menuOf('more', moreKey, 'fc-more-menu', more), send] });
+      keys: [WIDE.matches ? h('div.np-fc-show', { id: 'hvShow' }, show) : menuOf('show', showKey, show, '.np-fc-show'), helpBtn, menuOf('more', moreKey, more), send] });
     el.append(lead(m, marked));
     return el;
   }
@@ -1239,9 +1240,9 @@
         for (const td of over) td.dataset.over = '';
         foot.toggleAttribute('data-bare', narrow);
       } else if (keepLeft != null && render.lastGrain === at) scroller.scrollLeft = keepLeft;
-      else {   // the week in hand, three columns in, with a whole column against the crop names: never half of one
+      else {   // the week in hand, three columns in (or as near as the table scrolls), with a whole column against the crop names: never half of one
         const now = scroller.querySelector('thead th[data-now]');
-        if (now) { let first = now; for (let i = 0; i < 3 && first.previousElementSibling && first.previousElementSibling.dataset.col; i++) first = first.previousElementSibling; const edge = scroller.querySelector('thead .np-fc-total').getBoundingClientRect().right; scroller.scrollLeft = Math.max(0, scroller.scrollLeft + first.getBoundingClientRect().left - edge); }
+        if (now) { const room = scroller.scrollWidth - scroller.clientWidth; let first = now; for (let i = 0; i < 3 && first.previousElementSibling && first.previousElementSibling.dataset.col; i++) first = first.previousElementSibling; const edge = scroller.querySelector('thead .np-fc-total').getBoundingClientRect().right, past = th => scroller.scrollLeft + th.getBoundingClientRect().left - edge; while (past(first) > room && first.previousElementSibling.dataset.col) first = first.previousElementSibling; scroller.scrollLeft = Math.max(0, past(first)); }
       }
       if (render.lastGrain === at) scroller.scrollTop = keepTop;
       scroller.addEventListener('scroll', () => shutRow(), { passive: true });
