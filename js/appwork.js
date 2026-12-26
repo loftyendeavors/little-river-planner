@@ -60,13 +60,20 @@
     // Thumbnails are kept beside the plan (never in it): the ones that ship with the page for the plan it
     // was drawn from, then whatever was read from a backup's photos or added here.
     async function loadThumbs() {
-      let base = {}, kept = null;
+      const started = shared.planLoads;
+      // The kept photos are read in the same queue that writes them. A photo added meanwhile waits its turn: written first, it
+      // would be stored without the ones already here, and they would be gone.
+      await queueThumbWrite(async () => {
+        let kept = null;
+        try { const text = shared.store.backend === 'memory' ? null : await shared.store.loadBlob('thumbs'); kept = text ? JSON.parse(text) : null; } catch (_) { kept = null; }
+        if (shared.planLoads === started) state.keptThumbs = Thumbs.clean(kept);
+      });
+      let base = {};
       if (state.plan.lrfNext && state.plan.lrfNext.source === 'bundled') {
         const inlined = root.LRF_BUNDLED && root.LRF_BUNDLED.thumbs, path = state.bundled && state.bundled.thumbs;
         try { base = inlined || (path ? await fetch(path).then(r => (r.ok ? r.json() : {})) : {}); } catch (_) { base = {}; }
       }
-      try { const text = shared.store.backend === 'memory' ? null : await shared.store.loadBlob('thumbs'); kept = text ? JSON.parse(text) : null; } catch (_) { kept = null; }
-      state.keptThumbs = Thumbs.clean(kept);
+      if (shared.planLoads !== started) return;   // a plan opened meanwhile has brought its own photos
       Thumbs.set({ ...Thumbs.clean(base), ...state.keptThumbs });
       refreshRemote();
       Thumbs.index(state.plan); emit('plan');
