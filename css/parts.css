@@ -188,6 +188,7 @@ body:not(.phone) > .np-bar #undoBtn:disabled { display: none; }
 .phone > .np-bar .np-pages .np-tab { height: var(--np-key); padding: 0 var(--np-space-16); color: var(--np-ink); }
 .phone > .np-bar .np-pages .np-tab[aria-pressed="true"] { background: var(--np-g4); color: #fff; }
 .phone > .np-bar .np-pages .np-tab::before { display: none; }
+@media (max-width: 359px) { .phone > .np-bar .np-pages .np-tab { padding: 0 var(--np-space-8); } }
 .np-top { display: flex; align-items: center; gap: var(--np-space-8); min-height: 52px; }
 .np-top h1 { flex: 1; min-width: 0; padding-left: var(--np-space-4); font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.02em; }
 .np-top h1 small { display: block; font: 400 var(--np-type-15)/20px var(--np-face); letter-spacing: 0; color: var(--np-mut); }
