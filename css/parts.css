@@ -879,7 +879,7 @@ div.np-fc-show:not(.np-pop) :is(input[type="search"], .np-key) { background: #ff
 .np-fc-table tfoot tr[data-bare] .np-fc-c:not(:hover) { color: transparent; }   /* too narrow for a week's figure: the bars say it, and the pointer */
 .np-fc-empty { display: grid; justify-items: center; gap: var(--np-space-16); padding: var(--np-space-32); border-radius: var(--np-corner-18); background: #fff; }
 /* on a phone: the crops with weeks of none, then every crop with its season as one bar */
-.np-forecast[data-phone] { display: grid; align-content: start; gap: var(--np-space-12); height: auto; padding: var(--np-space-8) var(--np-space-12) var(--np-space-24); overflow: visible; }
+.np-forecast[data-phone] { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--np-space-12); height: auto; padding: var(--np-space-8) var(--np-space-12) var(--np-space-24); overflow: visible; }
 .np-fc-worth { color: var(--np-mut); font-size: var(--np-type-13); line-height: 16px; text-align: right; }
 .np-fc-sides .np-seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
 .np-fc-worth b { display: block; font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.02em; color: var(--np-ink); }
