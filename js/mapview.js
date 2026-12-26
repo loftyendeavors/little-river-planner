@@ -1,0 +1,705 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
+/* The Map's camera and its finished pictures (#1389). Carried over from the Map he kept on December 25, 2026.
+ *
+ * One layer is the world: every garden, as a finished picture. The camera only moves that layer; the browser's own compositor does the rest.
+ * A garden has a picture for the whole farm and, near, one made for exactly the scale the camera is going to. A new picture comes over the old
+ * one; nothing is drawn on the way.
+ *
+ * Why it is smooth, and must stay so: pictures are handed to canvases that stay, never to new ones (a new canvas costs his laptop up to half a
+ * second); each is used once, unseen, ahead of the hand; only place, size and opacity move; the Map begins on a whole pixel of the screen.
+ *
+ *   const view = new LRFMapView.View(host, { studio, foot: 68, tell });
+ *   view.farm(lay, say, ask)          another plan or another arrangement
+ *   view.setDay(day), view.setAsk(ask), view.play(from, to), view.stop()
+ *   view.fly(to), view.zoomBy(step, x, y), view.home()        to: { s: pixels to one of the Map's units, x, y: what stands in the middle }
+ *   view.place(id)                    a bed's box on the screen, on the whole pixels it is drawn on
+ *   view.near()                       is the camera closer than the whole farm?
+ * tell: { day, mark, stop, rest, hand, point, far }, each called as its name says.
+ */
+(function (root) {
+  'use strict';
+  const { Spring, LEN, still, later, drop, clock, clamp } = root.LRFSpring;
+  const h = root.LRFUI.h, Draw = root.LRFMapDraw;
+  const EASE = 'cubic-bezier(.45,.05,.15,1)';
+
+  // ── canvases that stay ──
+  const quiet = el => {
+    for (const a of el.getAnimations()) a.cancel();
+  };
+  /** Hand a finished picture to a canvas. */
+  function hold(canvas, picture) {
+    if (picture instanceof root.ImageBitmap) canvas.getContext('bitmaprenderer').transferFromImageBitmap(picture);
+    else {
+      canvas.width = picture.width;
+      canvas.height = picture.height;
+      canvas.getContext('2d').drawImage(picture, 0, 0);
+    }
+    return canvas;
+  }
+  /** Canvases for one use, made and shown ahead, and used again. */
+  class Pool {
+    constructor(name, most) {
+      this.name = name;
+      this.most = most;
+      this.free = [];
+      this.going = new WeakSet();
+    }
+    take() {
+      const c = this.free.pop() || document.createElement('canvas');
+      quiet(c);
+      c.className = this.name;
+      c.style.cssText = '';
+      return c;
+    }
+    give(c) {
+      c.remove();
+      quiet(c);
+      if (this.free.length < this.most) this.free.push(c);
+    }
+    /** Give it back when something has ended. Asked twice for the same one, it still comes back once: two places never hold one canvas. */
+    giveAfter(c, ended) {
+      if (this.going.has(c)) return;
+      this.going.add(c);
+      const end = () => {
+        this.going.delete(c);
+        this.give(c);
+      };
+      ended.then(end, end);
+    }
+    /** Make n of them and show each once where nobody looks, so that their first use costs nothing. */
+    async ready(n) {
+      const corner = h('div.np-ahead', { 'aria-hidden': 'true' });
+      document.body.append(corner);
+      for (let i = 0; i < n; i += 10) {
+        const few = Array.from({ length: 10 }, () => document.createElement('canvas'));
+        for (const c of few) {
+          if (root.OffscreenCanvas) {
+            const o = new OffscreenCanvas(8, 8), g = o.getContext('2d');
+            g.fillStyle = Draw.C.pick;
+            g.fillRect(0, 0, 8, 8);
+            hold(c, o.transferToImageBitmap());
+          }
+          corner.append(c);
+        }
+        await new Promise(done => root.setTimeout(done, 60));
+        for (const c of few) this.give(c);
+      }
+      corner.remove();
+    }
+  }
+  const NEAR = new Pool('np-pic', 24), SMALL = new Pool('np-pic', 170);
+
+  /** A place that always shows one picture, with a second canvas under it for the next. The next fades in over it, or runs along the beds. */
+  class Pair {
+    constructor(host) {
+      this.el = h('div.np-pair');
+      host.append(this.el);
+      this.at = 0;
+      this.two = [0, 1].map(() => {
+        const canvas = h('canvas.np-pic'), inner = h('div', canvas), outer = h('div.np-window', { style: { opacity: 0 } }, inner);
+        this.el.append(outer);
+        return { outer, inner, canvas };
+      });
+    }
+    fill(one, picture, box, z) {
+      const w = picture.width, tall = picture.height;
+      quiet(one.outer);
+      quiet(one.inner);
+      hold(one.canvas, picture);
+      one.canvas.style.cssText = `width:${w}px;height:${tall}px;transform:scale(${box[2] / w},${box[3] / tall})`;
+      one.outer.style.cssText = `width:${box[2]}px;height:${box[3]}px;z-index:${z};opacity:1;transform:translate3d(${box[0]}px,${box[1]}px,0)`;
+    }
+    /** how: { fade: seconds } or { run: when, upright } */
+    put(picture, box, how = {}) {
+      this.at ^= 1;
+      const next = this.two[this.at], last = this.two[this.at ^ 1], turn = this.turn = {};
+      if (how.run == null) {
+        quiet(last.outer);
+        last.outer.style.opacity = 1;
+      }
+      this.fill(next, picture, box, 1);
+      last.outer.style.zIndex = 0;
+      const end = () => {
+        if (this.turn === turn) last.outer.style.opacity = 0;
+      };
+      if (still() || (!how.fade && how.run == null)) end();
+      else if (how.run != null) slide(next.outer, next.inner, box, how.upright, how.run).finished.then(end, () => {});
+      else next.outer.animate([{ opacity: 0 }, { opacity: 1 }], { duration: how.fade * 1000, easing: 'ease-out' }).finished.then(end, () => {});
+    }
+    /** The second canvas is used once while nobody looks. */
+    warm(picture, box) {
+      const last = this.two[this.at ^ 1], turn = this.turn;
+      this.fill(last, picture, box, 0);
+      later(300, () => {
+        if (this.turn === turn) last.outer.style.opacity = 0;
+      });
+    }
+  }
+  /** A picture comes along the beds, from their photos to their feet, over the one that lies there. */
+  function slide(outer, inner, box, upright, wait) {
+    const at = (x, y) => `translate3d(${x}px,${y}px,0)`, k = upright ? [0, box[3]] : [box[2], 0], o = { duration: 480, delay: wait, easing: EASE, fill: 'backwards' };
+    inner.animate([{ transform: at(...k) }, { transform: at(0, 0) }], o);
+    return outer.animate([{ transform: at(box[0] - k[0], box[1] - k[1]) }, { transform: at(box[0], box[1]) }], o);
+  }
+  /**
+   * One bed changes by itself: what is new runs along it from its photo's end. back: what was there draws in again to the photo, and goes.
+   * flat: it only fades (open ground that comes to rest).
+   */
+  function runBed(host, over, under, q, { back, flat }) {
+    const [x, y, w, tall] = q, level = w > tall, size = { width: `${w}px`, height: `${tall}px` }, inner = h('i.np-run', { style: size }), outer = h('i.np-run', { style: { ...size, left: `${x}px`, top: `${y}px` } }, under, inner);
+    const far = flat ? 0 : Math.max(0, Math.max(w, tall) - Math.min(w, tall)), at = d => (level ? `translate3d(${-d}px,0,0)` : `translate3d(0,${d}px,0)`);
+    const o = { duration: LEN.grow * 1000, easing: back ? 'cubic-bezier(.5,.02,.3,1)' : 'cubic-bezier(.3,.05,.12,1)', fill: 'both' }, way = (a, b) => (back ? [{ transform: b }, { transform: a }] : [{ transform: a }, { transform: b }]);
+    inner.append(over);
+    host.append(outer);
+    const run = inner.animate(way(at(far), at(0)), o);
+    over.animate(way(at(-far), at(0)), o);
+    if (flat) inner.animate([{ opacity: 0 }, { opacity: 1, offset: 0.6 }, { opacity: 1 }], { ...o, easing: 'linear' });
+    if (back) outer.animate([{ opacity: 1 }, { opacity: 1, offset: 0.72 }, { opacity: 0 }], { ...o, easing: 'linear' });
+    const end = () => {
+      SMALL.give(over);
+      SMALL.give(under);
+      outer.remove();
+    };
+    run.finished.then(end, end);
+  }
+
+  class View {
+    constructor(host, { studio, foot, tell }) {
+      Object.assign(this, { host, studio, foot, tell, day: 0, ask: 'name', gardens: new Map(), names: new Map(), speed: { z: 0, x: 0, y: 0 }, mode: '', cam: { x: 0, y: 0, z: 0 } });
+      this.gds = h('div.np-gardens');
+      this.world = h('div.np-world', this.gds);
+      this.labels = h('div.np-names', { 'aria-hidden': 'true' });
+      host.append(this.world, this.labels);
+      this.size();
+      this.hands();
+    }
+    /** Another plan, or another arrangement: gardens that stay keep their canvases, and their last picture until the new one is there. */
+    farm(lay, say, ask) {
+      const first = !this.lay, moved = first || JSON.stringify(this.lay.gardens.map(g => [g.id, g.sheet])) !== JSON.stringify(lay.gardens.map(g => [g.id, g.sheet]));
+      Object.assign(this, { lay, say, ask });
+      for (const [id, G] of this.gardens) {
+        if (lay.gardens.some(g => g.id === id)) continue;
+        G.el.remove();
+        this.names.get(id).el.remove();
+        this.gardens.delete(id);
+        this.names.delete(id);
+      }
+      for (const g of lay.gardens) {
+        if (!this.gardens.has(g.id)) {
+          const el = h('div.np-garden', { dataset: { garden: g.id } }), label = h('div.np-name');
+          this.gds.append(el);
+          this.labels.append(label);
+          this.gardens.set(g.id, { el, pair: new Pair(el) });
+          this.names.set(g.id, { el: label });
+        }
+        this.gardens.get(g.id).g = g;
+        this.names.get(g.id).g = g;
+      }
+      this.before = null;
+      if (moved) this.stand(this.home());
+      this.refresh();
+    }
+    stand(to) {
+      Object.assign(this.cam, { z: Math.log(to.s), x: to.x, y: to.y });
+      this.goal = to;
+      this.mode = '';
+      this.put(true);
+    }
+    /** The gardens come: they settle on the ground from the middle outward, in half a second. Once, when the page opens. */
+    arrive() {
+      if (!this.gds.hasAttribute('data-waits')) return;
+      const B = this.lay.box, mid = [(B[0] + B[2]) / 2, (B[1] + B[3]) / 2];
+      for (const el of [this.gds, this.labels]) el.removeAttribute('data-waits');
+      if (still()) return;
+      for (const { el, g } of this.gardens.values()) {
+        const x = g.sheet[0] + g.sheet[2] / 2, y = g.sheet[1] + g.sheet[3] / 2, d = Math.min(1, Math.hypot((x - mid[0]) / 480, (y - mid[1]) / 250));
+        el.style.transformOrigin = `${x}px ${y}px`;
+        el.animate([{ opacity: 0, transform: 'translate3d(0,9px,0) scale(.965)' }, { opacity: 1, transform: 'none' }], { duration: 520, delay: 60 + 190 * d, easing: 'cubic-bezier(.16,.84,.3,1)', fill: 'backwards' })
+          .finished.then(() => {
+            el.style.transformOrigin = '';
+          }, () => {});
+      }
+      this.labels.animate([{ opacity: 0 }, { opacity: 0, offset: 0.35 }, { opacity: 1 }], { duration: 620, easing: 'ease-out', fill: 'backwards' });
+    }
+
+    // ── where things are ──
+    /** The Map begins on a whole pixel of the screen, at any zoom of the browser: else every letter and photo on it is smeared over two. */
+    size() {
+      const el = this.host.parentElement, d = root.devicePixelRatio || 1;
+      this.w = this.host.clientWidth;
+      this.h = this.host.clientHeight;
+      this.dpr = Math.min(3, d);
+      el.style.translate = '';
+      const r = el.getBoundingClientRect(), off = v => (Math.round(v * d) - v * d) / d;
+      el.style.translate = `${off(r.x)}px ${off(r.y)}px`;
+    }
+    /** The whole farm, as large as the page allows above the strip at its foot, with even room on every side and a name's room on top. */
+    home() {
+      const B = this.lay.box || [0, 0, 1, 1], [left, top, right, foot] = [28, 38, 28, 14], w = this.w - left - right, tall = this.h - this.foot - top - foot;
+      const s = Math.max(0.05, Math.min(2.4, w / (B[2] - B[0]), tall / (B[3] - B[1])));
+      return { s, x: (B[0] + B[2]) / 2, y: (B[1] + B[3]) / 2 - (top - foot - this.foot) / 2 / s };
+    }
+    get s() {
+      return Math.exp(this.cam.z);
+    }
+    at(x, y) {
+      return [(x - this.w / 2) / this.s + this.cam.x, (y - this.h / 2) / this.s + this.cam.y];
+    }
+    screen(q) {
+      const s = this.s;
+      return [(q[0] - this.cam.x) * s + this.w / 2, (q[1] - this.cam.y) * s + this.h / 2, q[2] * s, q[3] * s];
+    }
+    place(id) {
+      const q = this.lay.bed(id).q, s = this.s, D = this.dpr, K = s * D, f = Math.round, X = f((this.w / 2 - this.cam.x * s) * D), Y = f((this.h / 2 - this.cam.y * s) * D), x = f(q[0] * K), y = f(q[1] * K), level = q[2] > q[3];
+      return [(X + x) / D, (Y + y) / D, (level ? f((q[0] + q[2]) * K) - x : f(q[2] * K)) / D, (level ? f(q[3] * K) : f((q[1] + q[3]) * K) - y) / D];
+    }
+    near() {
+      return !!this.goal && this.goal.s > this.home().s * 1.06;
+    }
+    least() {
+      return this.home().s * 0.98;
+    }
+    get most() {
+      return 8;
+    }
+    /** The nearest place the middle of the view may stand: the farm never leaves the page. */
+    held(x, y, s) {
+      const w = this.w / 2 / s, tall = this.h / 2 / s, B = this.lay.box, H = this.home(), m = 70 / s, within = (v, a, b) => (a > b ? null : clamp(v, a, b));
+      const X = within(x, B[0] - m + w, B[2] + m - w), Y = within(y, B[1] - m + tall, B[3] + m + this.foot / s - tall);
+      return [X ?? (B[0] + B[2]) / 2, Y ?? (B[1] + B[3]) / 2 - ((B[1] + B[3]) / 2 - H.y) * H.s / s];
+    }
+
+    // ── the way between two views: out a little, over and down again, as far as the distance asks (van Wijk and Nuij). A press in the middle
+    // starts from here, and the speed there was dies away on top of it ──
+    fly(to) {
+      const cam = this.cam, [x, y] = this.held(to.x, to.y, to.s);
+      this.goal = { s: to.s, x, y };
+      this.refresh();
+      this.tell.far();
+      if (still()) {
+        this.stand(this.goal);
+        return;
+      }
+      const s = this.s, w0 = this.w / s, w1 = this.w / to.s, dx = x - cam.x, dy = y - cam.y, u = Math.hypot(dx, dy), R = 1.12, R2 = R * R;
+      let length, way;
+      if (u < 0.5) {
+        const q = Math.log(w1 / w0);
+        length = Math.abs(q) / R;
+        way = k => ({ w: w0 * Math.exp(q * k), u: u * k });
+      } else {
+        const r = i => -Math.asinh((w1 * w1 - w0 * w0 + (i ? -1 : 1) * R2 * R2 * u * u) / (2 * (i ? w1 : w0) * R2 * u)), r0 = r(0);
+        length = (r(1) - r0) / R;
+        way = k => ({ w: w0 * Math.cosh(r0) / Math.cosh(R * k * length + r0), u: w0 / R2 * (Math.cosh(r0) * Math.tanh(R * k * length + r0) - Math.sinh(r0)) });
+      }
+      if (!(length > 0.002) && !this.speed.z && !this.speed.x) {
+        this.mode = '';
+        this.put(true);
+        return;
+      }
+      const v = this.speed;
+      this.spin = new Spring({ z: 0, x: 0, y: 0 });
+      if (this.mode) this.spin.go({ z: 0, x: 0, y: 0 }, { d: 0.6, speed: { z: v.z, x: v.x * s, y: v.y * s } });
+      this.way = { way, x: cam.x, y: cam.y, ux: u ? dx / u : 0, uy: u ? dy / u : 0, to: { z: Math.log(to.s), x, y } };
+      this.along = new Spring({ k: 0 });
+      this.along.go({ k: 1 }, { d: clamp(0.62 + 0.13 * length, 0.7, 1.15) });
+      this.mode = 'fly';
+      this.go();
+    }
+    zoomBy(step, px, py) {
+      this.tell.hand();
+      if (this.mode !== 'free') {
+        this.zoomTo = this.cam.z;
+        this.mode = 'free';
+        this.glide = [0, 0];
+        this.under = null;
+      }
+      if (!this.under || Math.hypot(px - this.hand[0], py - this.hand[1]) > 3) {
+        this.under = this.at(px, py);
+        this.off = [0, 0];
+      }
+      this.zoomTo = clamp(this.zoomTo + step, Math.log(this.least()), Math.log(this.most));
+      this.hand = [px, py];
+      const s = Math.exp(this.zoomTo), [x, y] = this.held(this.under[0] - (px - this.w / 2) / s, this.under[1] - (py - this.h / 2) / s, s);
+      this.goal = { s, x, y };
+      this.tell.far();
+      if (still()) {
+        this.stand(this.goal);
+        this.refresh();
+        return;
+      }
+      drop(this.waits);
+      this.waits = later(110, () => this.refresh());
+      this.go();
+    }
+    step(dt) {
+      const c = this.cam, was = { ...c };
+      if (this.mode === 'fly') this.stepFly();
+      else if (this.mode === 'free') {
+        this.stepFree(dt);
+        if (dt) Object.assign(this.speed, { x: (c.x - was.x) / dt, y: (c.y - was.y) / dt });
+        if (!this.mode) this.landed();
+        return;
+      }
+      if (dt) this.speed = { z: (c.z - was.z) / dt, x: (c.x - was.x) / dt, y: (c.y - was.y) / dt };
+      if (!this.mode) this.landed();
+    }
+    stepFly() {
+      const c = this.cam, t = this.along.time(), end = !this.along.run || t >= this.along.N / 60, w = this.way, q = w.way(end ? 1 : this.along.at(t).k), r = this.spin, late = r.run && r.time() < r.N / 60, over = late ? r.at(r.time()) : { z: 0, x: 0, y: 0 };
+      const z = end ? w.to.z : Math.log(this.w / q.w), x = end ? w.to.x : w.x + w.ux * q.u, y = end ? w.to.y : w.y + w.uy * q.u, s = Math.exp(z + over.z);
+      Object.assign(c, { z: z + over.z, x: x + over.x / s, y: y + over.y / s });
+      if (end && !late) {
+        this.mode = '';
+        Object.assign(c, w.to);
+      }
+    }
+    /** Led by the wheel, or let go by the hand: the ground stays under the pointer, and glides out. */
+    stepFree(dt) {
+      const c = this.cam, v = this.speed, W = 13, y = c.z - this.zoomTo, e = Math.exp(-W * dt), q = v.z + W * y, g = (!this.holding && this.under) || this.at(...this.hand);
+      c.z = this.zoomTo + (y + q * dt) * e;
+      const speed = (v.z - W * q * dt) * e, s = this.s;
+      c.x = g[0] - (this.hand[0] - this.w / 2) / s;
+      c.y = g[1] - (this.hand[1] - this.h / 2) / s;
+      if (!this.holding) {
+        this.glide = this.glide.map(n => n * Math.exp(-dt / 0.32));
+        const move = this.glide.map(n => n * dt / s);
+        c.x += move[0];
+        c.y += move[1];
+        if (this.under) {
+          this.under = [this.under[0] + move[0], this.under[1] + move[1]];
+          const [x, yy] = this.held(c.x, c.y, s), b = 1 - Math.exp(-dt * 14);
+          this.off = [this.off[0] + (x - c.x - this.off[0]) * b, this.off[1] + (yy - c.y - this.off[1]) * b];
+          c.x += this.off[0];
+          c.y += this.off[1];
+        }
+        const [x, yy] = this.held(c.x, c.y, s), b = this.under ? 0 : 1 - Math.exp(-dt * 10);
+        if (Math.abs(x - c.x) > 1e-3) {
+          c.x += (x - c.x) * b;
+          this.glide[0] *= 0.8;
+        }
+        if (Math.abs(yy - c.y) > 1e-3) {
+          c.y += (yy - c.y) * b;
+          this.glide[1] *= 0.8;
+        }
+        if (Math.abs(c.z - this.zoomTo) < 0.0006 && Math.abs(speed) < 0.006 && Math.hypot(...this.glide) < 4 && Math.hypot((x - c.x) * s, (yy - c.y) * s) < 0.15) {
+          this.mode = '';
+          c.z = this.zoomTo;
+          this.glide = [0, 0];
+        }
+      }
+      v.z = speed;
+    }
+    landed() {
+      this.speed = { z: 0, x: 0, y: 0 };
+      this.goal = { s: this.s, x: this.cam.x, y: this.cam.y };
+      this.put(true);
+      this.refresh();
+      this.tell.rest();
+    }
+    go() {
+      if (this.raf) return;
+      this.last = null;
+      const frame = () => {
+        this.raf = 0;
+        const t = clock(), dt = this.last == null ? 1 / 60 : Math.min(0.05, (t - this.last) / 1000);
+        this.last = t;
+        if (this.mode) this.step(dt);
+        if (this.mode) this.put(false);
+        if (this.mode || this.holding) this.raf = root.requestAnimationFrame(frame);
+      };
+      this.raf = root.requestAnimationFrame(frame);
+    }
+    /** The only work of a frame: where the world is, and where the names are. */
+    put(standing) {
+      const s = this.s, d = this.dpr, whole = v => Math.round(v * d) / d;
+      let x = this.w / 2 - this.cam.x * s, y = this.h / 2 - this.cam.y * s;
+      if (standing) [x, y] = [whole(x), whole(y)];
+      this.world.style.transform = `translate3d(${x.toFixed(3)}px,${y.toFixed(3)}px,0) scale(${s.toFixed(6)})`;
+      for (const n of this.names.values()) {
+        if (!n.text) continue;
+        const X = n.g.sheet[0] * s + x + 1, Y = n.g.sheet[1] * s + y - 23, seen = X < this.w && X + n.w > 0 && Y > -16 && Y < this.h - this.foot;
+        if (seen) n.el.style.transform = `translate3d(${standing ? whole(X) : X.toFixed(2)}px,${standing ? whole(Y) : Y.toFixed(2)}px,0)`;
+        else if (n.seen !== false) n.el.style.transform = 'translate3d(-999px,0,0)';
+        n.seen = seen;
+      }
+    }
+
+    // ── hands: wheel, mouse, one finger, two. The ground stays under the hand; let go, it glides out ──
+    hands() {
+      const el = this.host, fingers = new Map(), at = p => {
+        const r = el.getBoundingClientRect();
+        return [p.clientX - r.left, p.clientY - r.top];
+      };
+      const middle = () => [...fingers.values()].reduce((n, p) => [n[0] + p[0] / fingers.size, n[1] + p[1] / fingers.size], [0, 0]);
+      const gap = () => {
+        const [a, b] = [...fingers.values()];
+        return Math.hypot(a[0] - b[0], a[1] - b[1]);
+      };
+      el.addEventListener('wheel', p => {
+        p.preventDefault();
+        const d = p.deltaMode === 1 ? p.deltaY * 16 : p.deltaY;
+        this.tell.point(null);
+        this.zoomBy(-clamp(d, -140, 140) * (p.ctrlKey ? 0.011 : 0.0032), ...at(p));
+      }, { passive: false });
+      let moved = 0, t = 0, speed = [0, 0];
+      const enough = p => moved >= (p.pointerType === 'touch' ? 12 : 5);
+      el.addEventListener('pointerdown', p => {
+        el.setPointerCapture(p.pointerId);
+        fingers.set(p.pointerId, at(p));
+        moved = fingers.size === 1 ? 0 : 99;
+        speed = [0, 0];
+        t = p.timeStamp;
+      });
+      el.addEventListener('pointermove', p => {
+        if (!fingers.has(p.pointerId)) {
+          if (!this.mode && p.pointerType === 'mouse') this.tell.point(at(p));
+          return;
+        }
+        const a = middle(), apart = fingers.size > 1 ? gap() : 0;
+        fingers.set(p.pointerId, at(p));
+        const b = middle(), c = this.cam;
+        moved += Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (!enough(p)) return;
+        this.tell.point(null);
+        if (this.mode !== 'free' || !this.holding) {
+          Object.assign(this, { mode: 'free', zoomTo: c.z, speed: { z: 0, x: 0, y: 0 }, holding: true, under: null, glide: [0, 0], hand: b });
+          this.tell.hand();
+          el.dataset.held = '';
+        }
+        const s = this.s, dt = Math.max(1, p.timeStamp - t) / 1000, [x, y] = this.held(c.x, c.y, s), soft = over => 1 / (1 + Math.abs(over) * s / 70);
+        t = p.timeStamp;
+        let dx = a[0] - b[0], dy = a[1] - b[1];
+        if ((c.x - x) * dx > 0) dx *= soft(c.x - x);
+        if ((c.y - y) * dy > 0) dy *= soft(c.y - y);
+        c.x += dx / s;
+        c.y += dy / s;
+        speed = [speed[0] * 0.6 + dx / dt * 0.4, speed[1] * 0.6 + dy / dt * 0.4];
+        if (fingers.size > 1) {
+          const g = this.at(...b), z = clamp(c.z + Math.log(gap() / apart), Math.log(this.least()) - 0.15, Math.log(this.most) + 0.15);
+          c.z = z;
+          c.x = g[0] - (b[0] - this.w / 2) / this.s;
+          c.y = g[1] - (b[1] - this.h / 2) / this.s;
+          this.zoomTo = z;
+        }
+        this.hand = b;
+        this.go();
+      });
+      const up = p => {
+        if (!fingers.delete(p.pointerId) || fingers.size) return;
+        const was = this.holding, late = still() || p.timeStamp - t > 90;
+        this.holding = false;
+        delete el.dataset.held;
+        if (!enough(p) || !was) return;
+        this.glide = late ? [0, 0] : speed.map(v => clamp(v, -3200, 3200));
+        this.zoomTo = clamp(this.cam.z, Math.log(this.least()), Math.log(this.most));
+        this.go();
+      };
+      el.addEventListener('pointerup', up);
+      el.addEventListener('pointercancel', up);
+      el.addEventListener('pointerleave', () => this.tell.point(null));
+    }
+
+    // ── pictures ──
+    show(host, picture, box, fade) {
+      const w = picture.width, tall = picture.height, c = hold(NEAR.take(), picture), old = [...host.children].filter(e => e.style.zIndex === '1');
+      c.style.cssText = `width:${w}px;height:${tall}px;z-index:1;transform:translate3d(${box[0]}px,${box[1]}px,0) scale(${box[2] / w},${box[3] / tall})`;
+      host.append(c);
+      const ended = still() || !fade ? Promise.resolve() : c.animate([{ opacity: 0 }, { opacity: 1 }], { duration: fade * 1000, easing: 'ease-out' }).finished;
+      for (const e of old) NEAR.giveAfter(e, ended);
+      return c;
+    }
+    /**
+     * Another question: every garden's answer is made first, then all of them come together. The new word and its green run along each bed from the
+     * photo to the foot, one garden after the other across the farm.
+     */
+    setAsk(ask) {
+      if (this.ask === ask) return;
+      this.ask = ask;
+      if (still()) {
+        this.refresh();
+        return;
+      }
+      const sweep = this.sweep = { due: 0, list: [] };
+      this.refresh();
+      this.sweep = null;
+      if (sweep.due) later(900, () => this.unroll(sweep));
+    }
+    unroll(sweep) {
+      if (sweep.done) return;
+      sweep.done = true;
+      const x = sweep.list.map(l => l.x), a = Math.min(...x), b = Math.max(...x);
+      for (const l of sweep.list) later(300 * (l.x - a) / Math.max(1, b - a), () => l.come(0));
+    }
+    /** Which beds change between two days, and how. A leap over so many days that most of the farm changes is one soft change instead. */
+    changed(from, to) {
+      if (!this.studio.apart || still() || !from || from.day === to.day || from.ask !== this.ask) return new Map();
+      const out = new Map();
+      for (const [id, [now, what]] of to.marks) {
+        const [was, before] = from.marks.get(id) || [0, ''];
+        if (now !== was || what !== before) out.set(id, now ? {} : was ? { back: true } : { flat: true });
+      }
+      return out.size > 40 ? new Map() : out;
+    }
+    refresh() {
+      if (!this.lay || !this.lay.gardens.length) return;
+      const home = this.home(), to = this.goal, near = to.s > home.s * 1.2, w = this.w / 2 / to.s, tall = this.h / 2 / to.s, sweep = this.sweep;
+      const today = { day: this.day, ask: this.ask, marks: this.before && this.before.day === this.day ? this.before.marks : this.say.marks(this.day) }, change = this.changed(this.before, today);
+      this.before = today;
+      for (const [id, G] of this.gardens) {
+        const g = G.g, q = g.sheet, seen = q[0] < to.x + w && q[0] + q[2] > to.x - w && q[1] < to.y + tall && q[1] + q[3] > to.y - tall, { spec, key } = this.say.garden(g, this.day, this.ask);
+        const upright = g.kind !== 'crates' && !(g.beds[0] || {}).level, roll = (box, come, plain) => {
+          if (!sweep || sweep.done) {
+            plain();
+            return;
+          }
+          sweep.list.push({ x: box[0], come });
+          if (sweep.list.length >= sweep.due) this.unroll(sweep);
+        };
+        const stands = `${key}|${home.s.toFixed(4)}|${this.dpr}|${this.photos || 0}|${q}`;
+        if (G.stands !== stands) {
+          const swept = sweep && !G.hidden && G.drawn, ids = G.spec && G.drawn && !G.hidden && !swept && G.scale === home.s ? g.beds.filter(b => change.has(b.id)).map(b => b.id) : [], run = ids.length ? { was: G.spec, ids } : null;
+          if (swept) sweep.due++;
+          Object.assign(G, { stands, spec, scale: home.s });
+          this.studio.ask(`farm ${id}`, { spec, S: home.s, dpr: this.dpr, run }, near ? (seen ? 4 : 6) : 2, (picture, box, pieces) => {
+            const plain = () => {
+              if (pieces && !G.hidden) this.runs(G, pieces, box, home.s, change);
+              G.pair.put(picture, box, { fade: G.hidden ? 0 : !G.drawn ? LEN.light : pieces ? LEN.small : LEN.bed });
+              G.drawn = true;
+              G.shown = stands;
+            };
+            // a later question or day has been asked since: its own picture is on the way, and this one must not lie over it
+            if (swept) roll(box, wait => {
+              if (G.stands !== stands) return;
+              G.pair.put(picture, box, { run: wait, upright });
+              G.shown = stands;
+            }, plain);
+            else plain();
+          });
+        }
+        if (near && seen) this.nearer(G, id, spec, `${stands}|${to.s.toFixed(4)}`);
+        else if (G.close) this.farther(G, id);
+      }
+      this.name(to.s);
+    }
+    /** Near, a garden has a second picture, made for exactly the scale the camera is going to. The far one rests while it lies over it. */
+    nearer(G, id, spec, close) {
+      if (G.close === close) return;
+      const had = !!G.top;
+      G.close = close;
+      this.studio.ask(`near ${id}`, { spec, S: this.goal.s, dpr: this.dpr }, 3, (picture, box) => {
+        if (G.close !== close) return;
+        const top = G.top = this.show(G.el, picture, box, had && !this.mode ? 0.2 : 0.32);
+        later(still() ? 0 : had ? 210 : 330, () => {
+          if (G.top === top) this.under(G, false);
+        });
+      });
+    }
+    farther(G, id) {
+      G.close = null;
+      G.top = null;
+      this.under(G, true);
+      this.studio.drop(`near ${id}`);
+      for (const c of [...G.el.children].filter(e => e.style.zIndex === '1')) {
+        c.style.zIndex = 2;
+        NEAR.giveAfter(c, c.animate([{ opacity: 1 }, { opacity: 0 }], { duration: still() ? 0 : 380, easing: 'ease-in-out', fill: 'forwards' }).finished);
+      }
+    }
+    under(G, on) {
+      G.hidden = !on;
+      G.pair.el.style.visibility = on ? '' : 'hidden';
+    }
+    /** Each bed that changes does it by itself, over its garden's new picture. */
+    runs(G, pieces, box, s, change) {
+      if (!G.over) {
+        G.over = h('div.np-over');
+        G.el.append(G.over);
+      }
+      if (G.over.childElementCount + pieces.length / 2 > 26) return;
+      G.over.style.transform = `translate(${box[0]}px,${box[1]}px) scale(${1 / s})`;
+      const beds = new Map(), d = this.dpr;
+      for (const p of pieces) beds.set(p.id, { ...beds.get(p.id), [p.kind]: p });
+      const small = p => {
+        const c = hold(SMALL.take(), p.c);
+        c.style.cssText = `left:0;top:0;width:${p.box[2]}px;height:${p.box[3]}px`;
+        return c;
+      };
+      for (const [id, { old, new: now }] of beds) {
+        const how = change.get(id) || {}, a = small(now), b = small(old), q = now.box.map((v, i) => (i < 2 ? Math.round((v - 0) * d) / d : v));
+        runBed(G.over, how.back ? b : a, how.back ? a : b, q, how);
+      }
+    }
+    /** Once, when the first pictures stand: every garden's second canvas, and a few for near pictures. */
+    ready() {
+      const s = this.home().s;
+      for (const [id, G] of this.gardens) this.studio.ask(`ready ${id}`, { spec: G.spec, S: s, dpr: this.dpr }, 8, (picture, box) => G.pair.warm(picture, box));
+      return SMALL.ready(120);
+    }
+    /** A garden's name, always over it, and its count where there is room before the next name on its line. */
+    name(s) {
+      const far = s < 2, scale = far ? this.home().s : s;
+      let any = false;
+      for (const n of this.names.values()) {
+        const q = n.g.sheet, line = q[1] - 15 / scale, stops = this.lay.gardens.filter(g => g !== n.g && g.sheet[0] > q[0] && (Math.abs(g.sheet[1] - q[1]) < 9 || (g.sheet[1] < line + 5 / scale && g.sheet[1] + g.sheet[3] > line - 5 / scale))).map(g => g.sheet[0]);
+        const edge = stops.length ? (Math.min(...stops) - q[0]) * scale - 10 : Math.max(q[2] * scale, this.screenRoom(q, scale)), size = t => Draw.width(t, 16, 600);
+        // a name with no room says its first and last word, then its first, and only then is it cut
+        const words = n.g.name.split(' ');
+        let text = [n.g.name, `${words[0]} ${words[words.length - 1]}`, words[0]].find(t => t.length > 3 && size(t) <= edge) || n.g.name;
+        while (text.length > 2 && size(text) > edge) text = `${text.replace(/…$/, '').slice(0, -1).trim()}…`;
+        const count = this.say.name(n.g, this.day, this.ask).find(t => size(text) + 7 + Draw.width(t, 15, 400) <= edge) || '', key = `${text}|${count}`;
+        if (n.key === key) continue;
+        any = true;
+        Object.assign(n, { key, text, w: size(text) + (count ? 7 + Draw.width(count, 15, 400) : 0) });
+        n.el.replaceChildren(h('b', text), ...(count ? [h('span', count)] : []));
+      }
+      if (any) this.put(!this.mode);
+    }
+    /** With no garden after it on its line, a name may run to the edge of the page. */
+    screenRoom(q, scale) {
+      const H = this.home();
+      return (H.x - q[0]) * scale + this.w / 2 - 12;
+    }
+
+    // ── the day ──
+    setDay(day) {
+      this.exact = clamp(day, 0, this.say.days - 1);
+      const whole = Math.round(this.exact);
+      if (whole !== this.day) {
+        this.day = whole;
+        this.refresh();
+        this.tell.day(whole);
+      }
+      this.tell.mark(this.exact);
+    }
+    /** The season runs by itself, ten days a second; each garden's new picture comes in softly as its beds change. */
+    play(from, to) {
+      const t0 = clock(), GATHER = 0.8, PACE = 10;
+      this.playing = true;
+      const frame = () => {
+        if (!this.playing) return;
+        const t = (clock() - t0) / 1000, day = from + (t < GATHER ? PACE * t * t / 2 / GATHER : PACE * (t - GATHER / 2));
+        this.setDay(Math.min(day, to));
+        if (day >= to) this.stop();
+        else this.beat = root.requestAnimationFrame(frame);
+      };
+      frame();
+    }
+    stop() {
+      if (!this.playing) return;
+      this.playing = false;
+      root.cancelAnimationFrame(this.beat);
+      this.setDay(Math.round(this.exact));
+      this.tell.stop();
+    }
+    resize() {
+      const was = [this.w, this.h, this.dpr], home = this.lay && this.lay.box ? this.home() : null, far = home && this.goal.s <= home.s * 1.05;
+      this.size();
+      if (!this.w || !home || was.join() === [this.w, this.h, this.dpr].join()) return;
+      if (far) this.stand(this.home());
+      else {
+        const [x, y] = this.held(this.cam.x, this.cam.y, this.s);
+        this.stand({ s: this.s, x, y });
+      }
+      this.refresh();
+    }
+  }
+  root.LRFMapView = { View };
+})(window);

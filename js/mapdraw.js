@@ -1,0 +1,665 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
+/* How the farm is drawn (#1389): a bed, a garden, towers and crates, into any canvas. Carried over from the Map he kept on December 25, 2026.
+ *
+ * The same bed stands on the Map, and later on Harvest, Which bed, Successions and paper, so it is drawn here once. White is open. Green
+ * is a crop: pale while it grows, a clear step deeper while it is picked. One green for every crop: the photo says which. The corner of a
+ * bed is a fifth of its width at every size, and its photo has the same corner. An upright bed has its photo at the south end and its number
+ * at the north; a level bed is read from the left.
+ *
+ *   draw.wear(colors)            the colors by name; the page reads them from css/parts.css (--np-map-…), see COLORS
+ *   draw.photos(key => image)    where a variety's picture is found
+ *   draw.garden(ctx, spec, o)    a garden from the whole farm. o: { S: pixels to one of the Map's units, dpr, ox, oy: the units at the
+ *                                canvas's corner }. The spec is what js/mapsay.js gives: plain values, so that it can be sent to a worker
+ *   draw.boxes(spec, o)          the same beds' places in pixels, [[id, [x, y, w, h]], …]
+ *   draw.one(ctx, spec, o, id, q)   one bed of that garden by itself, with the words and the size it has there
+ *   draw.letters(width)          the size of letter on a bed that wide; 0 where none can be read
+ *   draw.width(text, size, weight), draw.fill(tone)     what a page needs to set words and samples beside the drawing
+ *
+ * `make` holds everything it needs, so that the painter can start it again in a thread of its own (js/mappaint.js).
+ * No plan is read in this file.
+ */
+(function (root) {
+  'use strict';
+  function make() {
+    'use strict';
+    const FACE = '"Instrument Sans", sans-serif';
+    /** What the page hands over by name. Four shades of each bed: its light, its foot, the line of its rows, the deepest a row may be. */
+    const COLORS = ['young', 'young-foot', 'young-row', 'young-deep', 'ripe', 'ripe-foot', 'ripe-row', 'ripe-deep', 'pick', 'pick-foot', 'pick-row', 'pick-deep',
+      'next', 'next-foot', 'next-row', 'next-deep', 'open', 'open-foot', 'open-row', 'open-deep', 'open-line', 'rest', 'rest-foot', 'rest-row', 'rest-deep',
+      'more-0', 'more-1', 'more-2', 'more-3', 'more-4', 'more-5', 'more-line', 'more-foot', 'card', 'house', 'go', 'ink', 'mut', 'on', 'on-pick', 'on-more', 'number', 'clash', 'shade'];
+    const C = {};
+    let photo = () => null;
+
+    // ── colors ──
+    const parts = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+    const mix = (a, b, t) => {
+      const to = parts(b);
+      return '#' + parts(a).map((v, i) => Math.round(v + (to[i] - v) * t).toString(16).padStart(2, '0')).join('');
+    };
+    const clear = (c, share) => `rgba(${parts(c).join()},${share})`;
+    const shades = name => ({ a: C[name], b: C[`${name}-foot`], m: C[`${name}-row`], d: C[`${name}-deep`] });
+    /** A growing crop's green: from its planting (0) to its first picking (1). */
+    function growing(grown) {
+      const a = shades('young'), b = shades('ripe'), t = Math.max(0, Math.min(1, grown || 0));
+      return { a: mix(a.a, b.a, t), b: mix(a.b, b.b, t), m: mix(a.m, b.m, t), d: mix(a.d, b.d, t) };
+    }
+    const STEPS = [0, 0.2, 0.45, 0.7, 0.88, 1];
+    /** One green for money and use, without steps: the more, the deeper, so that two beds are only alike when their figures are. */
+    function more(share) {
+      const t = Math.max(0, Math.min(1, share));
+      let i = 1;
+      while (STEPS[i] < t) i++;
+      const a = mix(C[`more-${i - 1}`], C[`more-${i}`], (t - STEPS[i - 1]) / (STEPS[i] - STEPS[i - 1])), b = mix(a, C['more-foot'], 0.1);
+      return { a, b, m: b, d: b, line: t < 0.36 ? C['more-line'] : null, ink: t > 0.6 ? C['on-more'] : C.on };
+    }
+    const light = c => parts(c).map(v => v / 255).map(v => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((n, v, i) => n + v * [0.2126, 0.7152, 0.0722][i], 0);
+    const contrast = (a, b) => (Math.max(light(a), light(b)) + 0.05) / (Math.min(light(a), light(b)) + 0.05);
+    /** The color of a row on its bed: as quiet as it can be and still be seen. */
+    function rowInk(tone, on, share) {
+      let t = share, c = mix(on, tone.m, t);
+      for (; contrast(c, on) < 1.3 && t < 1; t += 0.02) c = mix(on, tone.m, t);
+      for (let k = 0; contrast(c, on) < 1.3 && k < 1; k += 0.02) c = mix(tone.m, tone.d, k);
+      return c;
+    }
+
+    // ── small tools ──
+    const pixels = g => {
+      const t = g.getTransform();
+      return Math.hypot(t.a, t.b);
+    };
+    const box = (g, q, r) => {
+      g.beginPath();
+      g.roundRect(q[0], q[1], Math.max(0, q[2]), Math.max(0, q[3]), Math.max(0, Math.min(r, q[2] / 2, q[3] / 2)));
+    };
+    const font = (size, weight = 600) => `${weight >= 560 ? 600 : 400} ${size}px ${FACE}`;
+    const text = (g, t, x, y, size, weight, color, align = 'left') => {
+      g.font = font(size, weight);
+      g.fillStyle = color;
+      g.textAlign = align;
+      g.textBaseline = 'alphabetic';
+      g.fillText(t, x, y);
+    };
+    const canvas = (w, h) => {
+      if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(w, h);
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      return c;
+    };
+    const ruler = canvas(9, 9).getContext('2d'), widths = new Map();
+    function width(t, size, weight = 600) {
+      const key = `${size}|${weight}${t}`;
+      let w = widths.get(key);
+      if (w == null) {
+        ruler.font = font(size, weight);
+        w = ruler.measureText(t).width;
+        widths.set(key, w);
+      }
+      return w;
+    }
+    /** On whole pixels of the screen, so that an edge is an edge. */
+    function snap(g, q) {
+      const D = pixels(g), f = v => Math.round(v * D) / D, x = f(q[0]), y = f(q[1]);
+      return q[2] > q[3] ? [x, y, f(q[0] + q[2]) - x, f(q[3])] : [x, y, f(q[2]), f(q[1] + q[3]) - y];
+    }
+
+    // ── what a bed is made of: one body, a little light on its upper edge, two shadows under it ──
+    const AWAY = 9999;
+    const outline = (g, q, r) => (dx = 0, hole = false) => {
+      g.beginPath();
+      if (hole) g.rect(q[0] + dx - 60, q[1] - 60, q[2] + 120, q[3] + 120);
+      g.roundRect(q[0] + dx, q[1], q[2], q[3], r);
+    };
+    /** A shadow of a shape, without the shape: it is drawn far to the side and only its shadow falls here. */
+    function shadow(g, path, color, blur, down) {
+      const D = pixels(g);
+      g.save();
+      g.shadowColor = color;
+      g.shadowBlur = blur * D;
+      g.shadowOffsetX = -AWAY * D;
+      g.shadowOffsetY = down * D;
+      g.fillStyle = '#000';
+      path(AWAY);
+      g.fill();
+      g.restore();
+    }
+    function shadowInside(g, path, color, blur, down) {
+      const D = pixels(g);
+      g.save();
+      path(0);
+      g.clip();
+      g.shadowColor = color;
+      g.shadowBlur = blur * D;
+      g.shadowOffsetX = -AWAY * D;
+      g.shadowOffsetY = down * D;
+      g.fillStyle = '#000';
+      path(AWAY, true);
+      g.fill('evenodd');
+      g.restore();
+    }
+    function skin(g, q, tone) {
+      const l = g.createLinearGradient(0, q[1], 0, q[1] + q[3]);
+      l.addColorStop(0, mix(tone.a, '#ffffff', 0.06));
+      l.addColorStop(0.42, tone.a);
+      l.addColorStop(1, mix(tone.a, tone.b, 0.75));
+      return l;
+    }
+    /** The same for a page's own sample of a bed. */
+    const fill = tone => `linear-gradient(${mix(tone.a, '#ffffff', 0.06)},${tone.a} 42%,${mix(tone.a, tone.b, 0.75)})`;
+    const CORNER = 0.2, PHOTO_CORNER = (CORNER - 0.078) / 0.844;
+    /**
+     * One body with one edge. pieces: [[the box from the head to where the piece ends, its tone], …]; the last is the whole. `parted`: they are
+     * different crops, so the ground shows between them.
+     */
+    function body(g, pieces, parted, corner = CORNER) {
+      const n = pieces.length - 1, Q = pieces[n][0], level = Q[2] > Q[3], t = Math.min(Q[2], Q[3]), D = pixels(g), r = t * corner, path = outline(g, Q, r), tone = pieces[n][1];
+      const m = Math.max(0, Math.min(1, (t - 25) / 40)), v = (a, b) => a + (b - a) * m, z = Math.min(1, t / 25);
+      g.save();
+      shadow(g, path, clear(C.shade, 0.07), v(6, 13) * z, v(2.4, 5) * z);
+      shadow(g, path, clear(C.shade, 0.16), v(1.6, 2.6) * z, v(0.8, 1.2) * z);
+      g.save();
+      path();
+      g.fillStyle = n && parted ? C.card : skin(g, Q, tone);
+      g.fill();
+      if (n) {
+        g.clip();
+        const gap = parted ? Math.max(1, Math.round(Math.max(t < 12 ? 0.6 : 1.4, t * 0.045) * D)) / D : 0, fromFoot = !level && pieces[0][0][1] > Q[1] + 0.01;
+        for (let i = n; i >= 0; i--) {
+          const end = level ? pieces[i][0][2] : pieces[i][0][3], from = i ? (level ? pieces[i - 1][0][2] : pieces[i - 1][0][3]) + gap : 0;
+          g.fillStyle = skin(g, Q, pieces[i][1]);
+          if (level) g.fillRect(Q[0] + from, Q[1], end - from, Q[3]);
+          else if (fromFoot) g.fillRect(Q[0], Q[1] + Q[3] - end, Q[2], end - from);
+          else g.fillRect(Q[0], Q[1] + from, Q[2], end - from);
+        }
+      }
+      g.restore();
+      if (t >= 9) {
+        shadowInside(g, path, `rgba(255,255,255,${tone.bare ? 0.01 : 0.72})`, v(0.7, 1.3), v(0.8, 1.15));
+        shadowInside(g, path, pieces[0][1].bare ? clear(C.shade, 0.2) : pieces[0][1].white ? 'rgba(255,255,255,0.2)' : 'rgba(18,58,36,0.2)', v(2, 4), -v(1, 2));
+      }
+      const thick = v(1.25, 1.75);
+      pieces.forEach(([q, own], i) => {
+        if (!own.line) return;
+        g.save();
+        if (n && level) {
+          const from = i ? pieces[i - 1][0][2] : 0;
+          g.beginPath();
+          g.rect(Q[0] + from, Q[1], q[2] - from, Q[3]);
+          g.clip();
+        }
+        g.strokeStyle = own.line;
+        g.lineWidth = thick;
+        box(g, [Q[0] + thick / 2, Q[1] + thick / 2, Q[2] - thick, Q[3] - thick], r - thick / 2);
+        g.stroke();
+        g.restore();
+      });
+      g.restore();
+    }
+    const openTone = () => ({ ...shades('open'), line: C['open-line'], white: true });
+    const restTone = () => ({ ...shades('rest'), bare: true });
+    const cropTone = p => (p.pick ? shades('pick') : growing(p.grown));
+
+    /** The even margin round a photo in its bed. */
+    const margin = (g, w) => Math.max(1, Math.round(w * 0.078 * pixels(g))) / pixels(g);
+    // Made once for a size and kept: photo and shade first, then one clean edge for both, or the edge would be drawn three times over and look cut
+    const prints = new Map();
+    function print(keys, px, fine, corner, D, m) {
+      const c = canvas(px, px), x = c.getContext('2d', { willReadFrequently: true });
+      x.imageSmoothingQuality = 'high';
+      keys.forEach((key, i) => {
+        const p = photo(key), w = px / keys.length, s = Math.max(px / p.width, px / p.height) * 1.02, x0 = Math.round(i * w), x1 = Math.round((i + 1) * w);
+        x.save();
+        x.beginPath();
+        x.rect(x0 + (i ? 1 : 0), 0, x1 - x0 - (i ? 1 : 0), px);
+        x.clip();
+        x.drawImage(p, (x0 + x1) / 2 - p.width * s / 2, px / 2 - p.height * s / 2, p.width * s, p.height * s);
+        x.restore();
+      });
+      if (fine) {
+        const path = (dx = 0, hole = false) => {
+          x.beginPath();
+          if (!hole) {
+            x.rect(-1, -1, px + 2, px + 2);
+            return;
+          }
+          x.rect(dx - px, -px, 3 * px, 3 * px);
+          x.roundRect(dx, 0, px, px, px * corner);
+        };
+        shadowInside(x, path, 'rgba(6,24,14,0.52)', (1.6 + 2 * m) * D, (0.7 + 0.8 * m) * D);
+      }
+      x.globalCompositeOperation = 'destination-in';
+      x.beginPath();
+      x.roundRect(0, 0, px, px, px * corner);
+      x.fill();
+      return c;
+    }
+    const pictured = keys => [...new Set(keys)].filter(k => k && photo(k));
+    /** The photos of a bed as one square, its middle at cx, cy. */
+    function picture(g, keys, cx, cy, d, corner = PHOTO_CORNER) {
+      const D = pixels(g), px = Math.max(1, Math.round(d * D)), fine = d > 13, m = Math.max(0, Math.min(1, (d - 21) / 36)), key = [keys.join(), px, fine ? D.toFixed(2) : 0, corner].join('|');
+      let c = prints.get(key);
+      if (!c) {
+        if (prints.size > 700) prints.clear();
+        c = print(keys, px, fine, corner, D, m);
+        prints.set(key, c);
+      }
+      if (fine) {
+        g.fillStyle = 'rgba(255,255,255,0.52)';
+        g.beginPath();
+        g.roundRect(cx - d / 2 + 0.1, cy - d / 2 + 0.85 + 0.45 * m, d - 0.2, d - 0.2, d * corner);
+        g.fill();
+      }
+      g.drawImage(c, cx - px / D / 2, cy - px / D / 2, px / D, px / D);
+    }
+    function plus(g, cx, cy, d) {
+      if (d >= 13) {
+        g.fillStyle = clear(C.go, 0.1);
+        g.beginPath();
+        g.roundRect(cx - d / 2, cy - d / 2, d, d, d * PHOTO_CORNER);
+        g.fill();
+      }
+      const a = Math.max(3, Math.min(9, d * 0.18));
+      g.strokeStyle = C.go;
+      g.lineWidth = Math.max(1.5, Math.min(2.4, d * 0.07));
+      g.lineCap = 'round';
+      g.beginPath();
+      g.moveTo(cx - a, cy);
+      g.lineTo(cx + a, cy);
+      g.moveTo(cx, cy - a);
+      g.lineTo(cx, cy + a);
+      g.stroke();
+    }
+    /** Two plantings are booked on the same ground here: an orange tag at the bed's far end, before its number. */
+    function clash(g, w, h, numbered) {
+      const d = Math.min(18, w * 0.7), y = h - w * 0.5 - (numbered ? w * 0.8 : 0);
+      g.fillStyle = C.clash;
+      g.beginPath();
+      g.arc(w / 2, y, d / 2, 0, 7);
+      g.fill();
+      return y;
+    }
+
+    // ── one bed ──
+    /** Its parts from the head on: crops that lie side by side over the same feet are one part. */
+    function lengths(b) {
+      const out = [];
+      for (const p of b.parts) {
+        const had = out.find(s => Math.abs(s.f0 - p.f0) < 0.01);
+        if (had) had.p.push(p);
+        else out.push({ f0: p.f0, f1: p.f1, p: [p] });
+      }
+      if (out.length === 1) {
+        out[0].f0 = 0;
+        out[0].f1 = 1;
+      }
+      return out;
+    }
+    const partTone = s => cropTone({ pick: s.p.some(p => p.pick), grown: Math.max(...s.p.map(p => p.grown || 0)) });
+    const partPhotos = (s, w) => pictured(s.p.flatMap(p => p.photos)).slice(0, w < 44 ? 2 : 3);
+    /** From here on everything is drawn along the bed: its head at 0,0, w across, h along. */
+    function along(g, b, q, w, h) {
+      if (b.level) {
+        g.translate(q[0], q[1] + w);
+        g.rotate(-Math.PI / 2);
+        return;
+      }
+      g.translate(q[0] + w, q[1] + h);
+      g.rotate(Math.PI);
+    }
+    /** What must not turn with the bed: a photo, a plus, a number. */
+    function upright(g, b, cx, cy, act) {
+      g.save();
+      g.translate(cx, cy);
+      g.rotate(b.level ? Math.PI / 2 : Math.PI);
+      act();
+      g.restore();
+    }
+    function wordAlong(g, t, w, y, size, weight, color) {
+      g.save();
+      g.translate(w / 2, y);
+      g.rotate(Math.PI / 2);
+      text(g, t, 0, size * 0.355, size, weight, color);
+      g.restore();
+    }
+    const numberSize = w => (w >= 100 ? 20 : w >= 34 ? 16 : 13);
+    function bed(g, box0, b) {
+      const q = snap(g, box0), w = b.level ? q[3] : q[2], h = b.level ? q[2] : q[3];
+      if (w < 1 || h < 1) return;
+      if (b.follow) {
+        follow(g, q, b, w, h);
+        return;
+      }
+      const segs = b.state === 'crop' ? lengths(b) : [], own = b.more == null ? null : more(b.more), upTo = l => (b.level ? [q[0], q[1], l, w] : [q[0], q[1] + h - l, w, l]);
+      body(g, segs.length ? segs.map((s, i) => [upTo(i === segs.length - 1 ? h : Math.round(h * s.f1)), own || partTone(s)])
+        : [[upTo(h), own || (b.state === 'open' ? openTone() : restTone())]], true);
+      g.save();
+      along(g, b, q, w, h);
+      const e = margin(g, w), d = w - 2 * e, tag = b.tag;
+      segs.forEach((s, i) => {
+        const y0 = h * s.f0, len = h * (s.f1 - s.f0), size = Math.min(d, len - 4), photos = partPhotos(s, w);
+        if (size > 4 && photos.length) upright(g, b, w / 2, y0 + e + size / 2, () => picture(g, photos, 0, 0, size));
+        if (!own && (tag ? w >= 40 : w >= 20)) rows(g, b, s, { w, h, y0, len, one: segs.length === 1, last: i === segs.length - 1, tag: tag && tag.at.get(i), photos });
+      });
+      if (b.state === 'open' && w >= 11 && !own) upright(g, b, w / 2, w / 2, () => plus(g, 0, 0, d));
+      if (tag) for (const [i, t] of tag.at) wordAlong(g, t.text, w, t.from, tag.size, 600, own ? own.ink : segs[i] && segs[i].p.some(p => p.pick) ? C['on-pick'] : C.on);
+      if (b.number && w >= 30) {
+        const size = numberSize(w);
+        upright(g, b, w / 2, h - w / 2, () => text(g, b.number, 0, size * 0.36, size, 640, own ? own.ink : b.parts.some(p => p.pick) ? C.ink : b.state === 'rest' ? C.mut : C.number, 'center'));
+      }
+      if (b.clash) {
+        const y = clash(g, w, h, b.number && w >= 30), size = Math.min(13, w * 0.5);
+        upright(g, b, w / 2, y, () => text(g, '!', 0, size * 0.36, size, 600, '#ffffff', 'center'));
+      }
+      g.restore();
+    }
+    /** The rows of a part as plain bands, where they lie across the bed; the rows of its bed top that stand empty, paler. */
+    function rows(g, b, s, { w, h, y0, len, one, last, tag, photos }) {
+      const all = s.p.flatMap(p => (p.rows || []).map(a => [a, p]));
+      const from = y0 + (photos.length ? w : w * 0.28) + (w >= 100 ? w * 0.09 : Math.max(4, w * 0.11)) + (tag ? tag.w + w * 0.12 : 0);
+      const to = last ? h - (b.number && w >= 30 ? Math.max(w * 0.8, w * 0.5 + 15) : Math.max(4, w * 0.11)) : y0 + len - Math.max(5, w * 0.12);
+      if (to - from <= 10 || !all.length) return;
+      const inches = (s.p.find(p => p.across) || {}).across || 42, pad = w * 0.13, u = (w - 2 * pad) / inches, X = a => w - pad - u * Math.max(0, Math.min(inches, a));
+      const used = all.map(a => a[0]), free = one ? [...new Set(s.p.flatMap(p => p.free || []))].filter(a => !used.some(v => Math.abs(v - a) < 4)) : [];
+      const places = [...used, ...free].sort((a, z) => a - z), gap = places.length > 1 ? u * Math.min(...places.slice(1).map((v, i) => v - places[i])) : w * 0.5;
+      const edge = all.map(([a]) => 2 * (Math.min(X(a), w - X(a)) - w * 0.085)).filter(v => v > 1.3);
+      const wide = p => Math.max(1.3, Math.min(p.spread * u * (0.46 + 0.54 * (p.pick ? 1 : p.grown || 0)), Math.max(gap * 0.62, 1.3), ...edge));
+      const band = (x, z) => g.roundRect(x - z / 2, from, z, to - from, Math.min(z / 2, w * 0.055));
+      const tone = partTone(s), picking = s.p.some(p => p.pick);
+      if (free.length) {
+        const z = wide(s.p[0]);
+        g.fillStyle = mix(tone.a, '#ffffff', picking ? 0.26 : 0.42);
+        g.beginPath();
+        for (const a of free) band(X(a), z);
+        g.fill();
+      }
+      const l = g.createLinearGradient(0, y0, 0, y0 + len), c = rowInk(tone, tone.a, picking ? 0.56 : 0.66);
+      l.addColorStop(0, c);
+      l.addColorStop(0.4, c);
+      l.addColorStop(1, rowInk(tone, tone.b, picking ? 0.56 : 0.66));
+      g.fillStyle = l;
+      g.beginPath();
+      for (const [a, p] of all) band(X(a), wide(p));
+      g.fill();
+    }
+    /**
+     * What follows: the bed's end with the photo is today's crop, as always; after it stands what comes next, its photo, its name and the day.
+     * White: open ground from that day on. Where nothing follows the bed stays in one piece and says what it holds.
+     */
+    function follow(g, q, b, w, h) {
+      const { now, then, words } = b.follow, e = margin(g, w), z = letters(w), d = w - 2 * e, upTo = l => (b.level ? [q[0], q[1], l, w] : [q[0], q[1] + h - l, w, l]);
+      const tone = !now ? null : now.open ? openTone() : cropTone(now), nowPhotos = now && !now.open ? pictured(now.photos).slice(0, w < 44 ? 2 : 3) : [];
+      const cut = then && tone ? Math.round(Math.min(h * 0.62, w * (now.open ? 1.12 : 1.42))) : 0, rest = !then ? tone || restTone() : then.open ? openTone() : shades('next');
+      b.missed = null;
+      body(g, cut ? [[upTo(cut), tone], [upTo(h), rest]] : [[upTo(h), rest]], false);
+      g.save();
+      along(g, b, q, w, h);
+      if (now && now.open) upright(g, b, w / 2, w / 2, () => plus(g, 0, 0, d));
+      if (nowPhotos.length) upright(g, b, w / 2, w / 2, () => picture(g, nowPhotos, 0, 0, d));
+      if (then) followed(g, b, then, { w, h, z, e, d, cut });
+      else if (now && !now.open && z && words) {
+        const y = (nowPhotos.length ? w - e : w * 0.28) + z * 0.42, room = h - w * 0.24 - y, color = now.pick ? C['on-pick'] : C.on, t = words.find(s => width(s, z) <= room);
+        const tight = t ? null : words.find(s => z * room / width(s, z) >= 11);
+        if (t) wordAlong(g, t, w, y, z, 600, color);
+        else if (tight) wordAlong(g, tight, w, y, z * room / width(tight, z), 600, color);
+        else b.missed = words;
+      }
+      if (b.number && w >= 30) {
+        const size = w >= 34 ? 15 : 13;
+        upright(g, b, w / 2, h - w / 2, () => text(g, b.number, 0, size * 0.36, size, 640, C.number, 'center'));
+      }
+      g.restore();
+    }
+    function followed(g, b, then, { w, h, z, e, d, cut }) {
+      const photos = then.open ? [] : pictured(then.photos).slice(0, 2);
+      let y = cut + (cut ? z * 0.45 : w * 0.42);
+      if (photos.length) {
+        const y0 = cut ? cut + e * 0.6 : e;
+        upright(g, b, w / 2, y0 + d / 2, () => picture(g, photos, 0, 0, d));
+        y = y0 + d + z * 0.42;
+      }
+      if (!z) return;
+      const room = h - w * 0.24, says = [`${then.text} ${then.day}`, then.day], t = says.find(s => y + width(s, z) <= room), quiet = then.open ? C.go : C.mut;
+      if (t) {
+        const lead = t.slice(0, t.length - then.day.length);
+        if (lead) wordAlong(g, lead, w, y, z, 600, then.open ? C.go : C.on);
+        wordAlong(g, then.day, w, y + width(lead, z), z, lead ? 500 : 600, quiet);
+        return;
+      }
+      const size = (room - y) * z / width(then.day, z);
+      // a day is only figures: it may be one step smaller than a word before it has to leave the bed
+      if (size >= 11) wordAlong(g, then.day, w, y, size, 600, quiet);
+      else b.missed = says;
+    }
+
+    // ── what the beds of a garden say: one size of letter for the whole farm, never under 11 ──
+    const letters = w => (w < 16 ? 0 : w < 44 ? Math.min(14.5, Math.max(11, Math.round(w * 0.54 * 4) / 4)) : 18);
+    /**
+     * A bed says its variety, right after the photo and along the bed. A bed of several varieties, or one whose name has no room, says its crop.
+     * A word with no room in the bed stands on the ground: past the end of a level bed, beside an upright one. Gives back those words.
+     */
+    function tags(G) {
+      const list = G.beds.filter(b => !b.follow && (b.state === 'crop' || b.word)), z = G.letters, out = [];
+      if (!z || !list.length) return out;
+      const w = Math.min(...list.map(b => (b.level ? b.q[3] : b.q[2]))), e = w * 0.078, gap = z * 0.38, right = G.sheet[0] + G.sheet[2];
+      const besides = b => {
+        const q = b.q, stops = G.beds.filter(c => c !== b && c.q[0] > q[0] + q[2] && c.q[1] < q[1] + q[3] && c.q[1] + c.q[3] > q[1]).map(c => c.q[0]);
+        const room = Math.min(right, ...stops) - q[0] - q[2];
+        return b.level ? room - z * 0.5 - 4 : room > z * 1.25 ? q[3] : 0;
+      };
+      for (const b of list) {
+        const segs = b.state === 'crop' ? lengths(b) : [], h = b.level ? b.q[2] : b.q[3], n = segs.length, at = new Map();
+        const head = i => (segs[i] && partPhotos(segs[i], w).length ? w - e : w * 0.2) + gap, foot = i => (i < n - 1 ? 0.08 : b.number && w >= 30 ? 0.86 : 0.1) * w + (b.clash && i === n - 1 ? w * 0.7 : 0);
+        const room = i => h * (segs[i] ? segs[i].f1 - segs[i].f0 : 1) - head(i) - foot(i), fits = (t, i) => t && width(t, z) <= room(i);
+        const put = (i, t) => at.set(i, { text: t, w: width(t, z), from: (segs[i] ? h * segs[i].f0 : 0) + head(i) });
+        b.tag = { size: z, at };
+        if (b.word) {
+          const t = b.word.find(s => fits(s, 0));
+          if (t) put(0, t);
+          else if (besides(b) >= width(b.word[0], z)) out.push([b, b.word[0]]);
+          else if (b.word.some(s => width(s, z) <= besides(b))) out.push([b, b.word.find(s => width(s, z) <= besides(b))]);
+          continue;
+        }
+        const names = segs.map(s => (b.called && n === 1 ? b.called : [...new Set(s.p.map(p => p.name))].filter(Boolean).join(', ')));
+        if (names.every(fits)) {
+          names.forEach((t, i) => put(i, t));
+          continue;
+        }
+        const beside = besides(b), own = n === 1 && names[0] && !names[0].includes(', ') ? names[0] : '', outside = [b.level ? own : '', ...b.crops].find(t => t && width(t, z) <= (b.level ? beside : Math.min(beside, h * 0.94)));
+        const inBed = n === 1 && b.crops.find(t => fits(t, 0));
+        if (outside && (outside === own || !inBed)) out.push([b, outside]);
+        else if (inBed) put(0, inBed);
+        else if (n > 1) segs.forEach((s, i) => {
+          const t = [names[i], ...new Set(s.p.map(p => p.crop))].find(w => fits(w, i));
+          if (t) put(i, t);
+        });
+        else {
+          // the word comes before the number: it takes the number's room before it is cut short
+          const all = [...names, ...b.crops], bare = b.number && w >= 30 ? all.find(t => width(t, z) <= room(0) + 0.76 * w) : null;
+          let t = bare || all.reduce((least, c) => (width(c, z) < width(least, z) ? c : least));
+          if (bare) b.number = '';
+          else while (t.length > 2 && !fits(`${t.trim()}…`, 0)) t = t.slice(0, -1);
+          put(0, bare || `${t.trim()}…`);
+        }
+      }
+      return out;
+    }
+
+    // ── a garden ──
+    function ribs(g, q, r, k, every) {
+      const n = Math.max(2, Math.min(6, 3.4 * k + 1)), tall = q[3] > q[2];
+      g.save();
+      box(g, q, r);
+      g.clip();
+      g.strokeStyle = clear(C.mut, 0.42);
+      g.lineWidth = Math.max(0.7, k);
+      g.beginPath();
+      if (tall) for (let y = q[1] + every * 0.7; y < q[1] + q[3]; y += every) {
+        g.moveTo(q[0], y);
+        g.lineTo(q[0] + n, y);
+        g.moveTo(q[0] + q[2] - n, y);
+        g.lineTo(q[0] + q[2], y);
+      }
+      else for (let x = q[0] + every * 0.7; x < q[0] + q[2]; x += every) {
+        g.moveTo(x, q[1]);
+        g.lineTo(x, q[1] + n);
+        g.moveTo(x, q[1] + q[3] - n);
+        g.lineTo(x, q[1] + q[3]);
+      }
+      g.stroke();
+      g.restore();
+    }
+    /** A garden's card: white, as every card of the planner. A house has a cooler floor and a rib mark along its two long walls. */
+    function sheet(g, G) {
+      const q = G.sheet, r = G.corner, k = G.k, path = outline(g, q, r);
+      g.save();
+      g.beginPath();
+      g.rect(q[0] - 200, q[1] - 200, q[2] + 400, q[3] + 400);
+      g.roundRect(q[0], q[1], q[2], q[3], r);
+      g.clip('evenodd');
+      shadow(g, path, clear(C.shade, 0.09), 10 + 14 * k, 4 + 7 * k);
+      shadow(g, path, clear(C.shade, 0.2), 2 + 2 * k, 1);
+      g.restore();
+      g.fillStyle = G.house ? C.house : C.card;
+      box(g, q, r);
+      g.fill();
+      if (G.house) ribs(g, q, r, k, G.rib);
+      g.strokeStyle = clear(C.ink, 0.07);
+      g.lineWidth = 1.5 / pixels(g);
+      box(g, [q[0] + 0.5, q[1] + 0.5, q[2] - 1, q[3] - 1], r - 0.5);
+      g.stroke();
+    }
+    /** A garden's spec set out on the canvas: every place in pixels, and how large what goes by the scale is. */
+    function set(spec, { S, ox = 0, oy = 0 }) {
+      const P = q => [(q[0] - ox) * S, (q[1] - oy) * S, q[2] * S, q[3] * S];
+      return { ...spec, S, sheet: P(spec.sheet), corner: Math.min(16, 5.4 * S), k: Math.min(1.25, Math.max(0.42, S * 0.36)), rib: 6 * S, letters: letters(spec.thick * S),
+        beds: spec.beds.map(b => ({ ...b, q: P(b.q) })) };
+    }
+    function beds(g, G) {
+      const out = tags(G), z = G.letters, right = G.sheet[0] + G.sheet[2];
+      for (const b of G.beds) bed(g, b.q, b);
+      for (const b of G.beds) {
+        if (!b.missed || !b.level) continue;
+        const x = b.q[0] + b.q[2] + z * 0.5, t = b.missed.find(s => width(s, z) <= right - x - 4);
+        if (t) text(g, t, x, b.q[1] + b.q[3] / 2 + z * 0.355, z, 600, C.ink);
+      }
+      for (const [b, t] of out) {
+        const q = b.q;
+        if (b.level) {
+          text(g, t, q[0] + q[2] + z * 0.5, q[1] + q[3] / 2 + z * 0.355, z, 600, C.ink);
+          continue;
+        }
+        const gap = Math.min(right, ...G.beds.filter(c => c.q[0] > q[0] + q[2]).map(c => c.q[0])) - q[0] - q[2], size = Math.min(z, gap * 0.78);
+        g.save();
+        g.translate(q[0] + q[2] + Math.min(gap / 2, z * 0.72), q[1] + q[3] - q[2] * 0.18);
+        g.rotate(-Math.PI / 2);
+        text(g, t, 0, size * 0.355, size, 600, C.ink);
+        g.restore();
+      }
+    }
+    /** Towers: each a small round bed. From the whole farm neighbors that say the same say it once, on the ground beside them. */
+    function towers(g, G) {
+      const D = pixels(g), z = letters(13 * G.S);
+      for (const t of G.beds) {
+        const d = Math.round(t.q[2] * D) / D, x = Math.round((t.q[0] + t.q[2] / 2 - d / 2) * D) / D, y = Math.round((t.q[1] + t.q[3] / 2 - d / 2) * D) / D, e = margin(g, d);
+        const p = t.parts[0], tone = t.more != null ? more(t.more) : p ? cropTone(p) : openTone(), photos = p ? pictured(p.photos).slice(0, 1) : [];
+        body(g, [[[x, y, d, d], tone]], false, 0.5);
+        if (d > 24 && photos.length) picture(g, photos, x + d / 2, y + d / 2, d - 2 * e, 0.5);
+        else if (d > 24 && !p) plus(g, x + d / 2, y + d / 2, d - 2 * e);
+      }
+      if (!z) return;
+      const lines = Math.max(...G.beds.map(b => b.line)) + 1;
+      for (let j = 0; j < lines; j++) {
+        const L = G.beds.filter(b => b.line === j), right = j === lines - 1;
+        for (let i = 0, k; i < L.length; i = k + 1) {
+          k = i;
+          while (k + 1 < L.length && L[k + 1].say[0] === L[i].say[0]) k++;
+          const a = L[i].q[1], h = L[k].q[1] + L[k].q[3] - a, t = L[i].say.find(s => s && width(s, z) <= (k < L.length - 1 ? h - z * 0.3 : h + 2));
+          if (!t) continue;
+          g.save();
+          g.translate(L[i].q[0] + L[i].q[2] / 2 + (right ? 1 : -1) * (L[i].q[2] / 2 + z * 0.72), a + h - 1);
+          g.rotate(-Math.PI / 2);
+          text(g, t, 0, z * 0.355, z, 600, C.ink);
+          g.restore();
+        }
+      }
+    }
+
+    // ── crates: a crop's crates are one level bed, told from its picture: being picked, growing, still to be planted, done ──
+    function crateParts(c) {
+      const out = [];
+      for (const [what, n, tone] of [['pick', c.picking, shades('pick')], ['in', c.standing - c.picking, growing(0.55)], ['later', c.later, openTone()], ['done', c.done, restTone()]]) if (n) out.push({ what, n, tone });
+      return out;
+    }
+    /** Each part ends where its share of the crates ends, but never under the word (hold: from, to): then it ends right after the picture or the word. */
+    function crateEnds(q, c, head, hold) {
+      const [, , W, H] = q, u = (W - head) / c.n, all = crateParts(c);
+      let n = 0;
+      for (const p of all) {
+        n += p.n;
+        p.to = n >= c.n ? W : head + u * n;
+      }
+      const ends = all.slice(0, -1);
+      if (hold) {
+        const [a, b] = hold, under = ends.filter(p => p.to > a && p.to < b), first = ends[0] === under[0], cost = k => under.reduce((s, p, i) => s + Math.abs(p.to - (i < k ? a : b)), 0);
+        const k = first && under.length && cost(1) < cost(0) ? 1 : 0;
+        under.forEach((p, i) => {
+          p.to = i < k ? a : b + (i - k) * H * 0.42;
+        });
+        for (let i = 1; i < ends.length; i++) ends[i].to = Math.max(ends[i].to, ends[i - 1].to + H * 0.42);
+        for (const p of ends) p.to = Math.min(p.to, W - H * 0.34);
+      }
+      return all;
+    }
+    function crateLay(g, G) {
+      const pad = 4.5 * G.S, [a, b, w, h] = [G.sheet[0] + pad, G.sheet[1] + pad, G.sheet[2] - 2 * pad, G.sheet[3] - 2 * pad], gap = Math.max(1.6, h * 0.04), H = Math.min(G.thick * G.S * 1.15, (h - gap * (G.lines.length - 1)) / G.lines.length), z = G.letters;
+      return G.lines.flatMap((line, j) => {
+        const wish = line.map(c => H * 1.5 + z * 0.9 + (z ? width(c.crop, z) : 0)), full = wish.reduce((n, v) => n + v + gap, -gap), tight = Math.min(1, w / full), need = wish.map(v => v * tight), all = full * tight, crates = line.reduce((n, c) => n + c.n, 0);
+        let x = a;
+        return line.map((c, i) => {
+          const W = need[i] + Math.max(0, w - all) * c.n / crates, out = { c, q: snap(g, [x, b + j * (H + gap), W, H]) };
+          x += W + gap;
+          return out;
+        });
+      });
+    }
+    function crates(g, G) {
+      const z = G.letters;
+      for (const { c, q } of crateLay(g, G)) {
+        const H = q[3], e = margin(g, H), photos = pictured([c.photo]), X = (photos.length ? H : H * 0.3) + z * 0.36, several = c.more == null && crateParts(c).length > 1;
+        const room = q[2] - X - (several ? H * 0.74 : z * 0.3), cut = c.crop.slice(0, Math.floor(c.crop.length * room / Math.max(1, width(c.crop, z || 1)) - 1.5));
+        const t = z ? c.say.find(s => width(s, z) <= room) || (cut.length > 2 && c.say[0] === c.crop && width(`${cut.trim()}…`, z) <= room ? `${cut.trim()}…` : null) : null, W = t ? width(t, z) : 0, ends = crateEnds(q, c, photos.length ? H * 1.12 : H * 0.3, t ? [X - z * 0.36 + 1, X + W + H * 0.4] : null);
+        const own = c.more == null ? null : more(c.more);
+        body(g, own ? [[q, own]] : ends.map(p => [[q[0], q[1], p.to >= q[2] ? q[2] : p.to, H], p.tone]), false);
+        if (photos.length) picture(g, photos, q[0] + H / 2, q[1] + H / 2, H - 2 * e);
+        const under = ends.find(p => p.to > X + W * 0.5);
+        if (t) text(g, t, q[0] + X, q[1] + H / 2 + z * 0.355, z, 600, own ? own.ink : under && under.what === 'done' ? C.mut : C.on);
+      }
+    }
+
+    const KINDS = { beds, towers, crates };
+    function garden(g, spec, o) {
+      const G = set(spec, o);
+      sheet(g, G);
+      KINDS[spec.kind](g, G);
+    }
+    function one(g, G, id, q) {
+      const b = G.beds.find(x => x.id === id);
+      if (b) bed(g, q, b);
+    }
+    /** A garden set out and its words chosen, for drawing its beds one at a time with one(). */
+    function ready(spec, o) {
+      const G = set(spec, o);
+      tags(G);
+      return G;
+    }
+    const wear = colors => {
+      Object.assign(C, colors);
+      prints.clear();
+    };
+    return { COLORS, wear, photos: find => {
+      photo = find;
+      prints.clear();
+    }, garden, ready, one, snap, letters, width, forget: () => widths.clear(), fill, tones: { crop: cropTone, more, open: openTone, rest: restTone }, C };
+  }
+  root.LRFMapDraw = Object.assign(make(), { make });
+})(typeof window !== 'undefined' ? window : globalThis);

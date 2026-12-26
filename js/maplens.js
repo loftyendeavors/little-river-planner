@@ -478,6 +478,6 @@
     App.on('view', () => { if (App.state.view !== 'map') { closeYear(); closeMenu(false); } for (const el of document.querySelectorAll('.lens-line')) fillLine(el); });
   }
 
-  root.LRFMapLens = { init, lens: () => lens, choice: () => choice, set: setChoice, toDate: () => { if (choice === 'season') setChoice('crop'); }, title: () => TITLE[choice], look: b => look(App.state.engine, b), said: b => said(App.state.engine, b), bedLine, tip, legend,
+  root.LRFMapLens = { init, lens: () => lens, choice: () => choice, set: setChoice, toDate: () => { if (choice === 'season') setChoice('crop'); }, title: () => TITLE[choice], look: b => look(App.state.engine, b), said: (b, which) => said(App.state.engine, b, which), bedLine, tip, legend,
     figures: () => figures(App.state.engine), months: () => months(figures(App.state.engine)), openYear, closeYear, yearOpen: () => !!year };
 })(window);

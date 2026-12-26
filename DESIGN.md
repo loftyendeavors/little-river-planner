@@ -85,6 +85,10 @@ What is pressed is at least 48 by 48.
 | `key`, `segment`, `stepper` | A key in its four looks; a choice of view; minus and plus round a figure |
 | `icon` | One line weight |
 
+**On the Map a bed is a drawing** (`js/mapdraw.js`), and Harvest, Which bed and paper draw their beds with it. Its corner is a fifth of its width at every size, its photo's too.
+Letters on a bed go by how thick the bed is, one size for the whole farm: 11 to 14.5 from the whole farm, 18 near. Never under 11: then the words go, and come back as he zooms in.
+Its greens are the four above in the shades a body of light needs, named once in `css/parts.css` (`--np-map-…`). An orange tag on a bed: two plantings are booked on the same ground.
+
 A list, a tag, a switch, a box to type in, a ring and the charts are drawn but not made: the first page that needs one makes it here, as a part.
 
 ## The five rules
