@@ -289,8 +289,16 @@
       own.wide = own.curve.offsetWidth;
       if (say) mark(view.exact);
     }).observe(own.curve);
-    await Promise.all([400, 600].map(weight => document.fonts.load(`${weight} 14px "Instrument Sans"`)));
-    Draw.forget();
+    // the letters: waited for a little. When they come later than that (a slow line, the first time), the farm is drawn again with them
+    let drawn = false;
+    const letters = Promise.all([400, 600].map(weight => document.fonts.load(`${weight} 14px "Instrument Sans"`))).then(() => {
+      Draw.forget();
+      if (!drawn || !say) return;
+      view.photos = (view.photos || 0) + 1;
+      view.refresh();
+    }, () => {});
+    await Promise.race([letters, new Promise(done => root.setTimeout(done, 1500))]);
+    drawn = true;
     await ready;
   }
   /** The pictures the Map can need, as the planner keeps them. A variety with none is a bed without a picture. */
