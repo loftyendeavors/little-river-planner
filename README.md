@@ -43,7 +43,7 @@ It is built for and used at Little River Farm, a small farm with field beds, tun
 ### Run the houses and the water
 
 - **Climate.** Live readings, tonight's outlook and the controls of each greenhouse, through its HeadGrower controller.
-- **Water.** Irrigation clocks (Hunter Hydrawise), fertilizer tanks and injectors, soil meters, lab results and leaks.
+- **Water.** Every irrigation zone's week, sized on Monday for one approval, with the extra runs that a dry week asks for. Irrigation clocks (Hunter Hydrawise), fertilizer tanks and injectors, soil meters, lab results and leaks.
 - **The farm walk.** One question a page, on a phone, in the greenhouse: how the plants look, how thick the stems are, leaks, and whether the plants wilt at midday.
 - **One weekly move for each house.** The walk and the readings feed one set of rules, which suggests a single change for the week and says why.
 
@@ -60,8 +60,9 @@ In use for planning the 2027 season on one farm. It is not offered to the public
 |---|---|---|
 | Map, Timeline, Successions, crop figures | A new Map, garden by garden | Accounts with a sign-in, and a guided first setup |
 | Nursery, jobs, seed stock and orders | The rest of the farm walk: following a problem from week to week, and this week's move | A new grower's own land drawn behind the Map |
-| Forecast, restaurant links, orders | One weekly approval for every irrigation zone | Pest and disease risk for each house |
-| Climate readings and controls, water records | A new look, page by page, on laptop and phone | A phone layout of the Map |
+| Forecast, restaurant links, orders | A new look, page by page, on laptop and phone | Pest and disease risk for each house |
+| Climate readings and controls, water records | | A phone layout of the Map |
+| One weekly approval for every irrigation zone | | |
 
 The order of work is in the [roadmap](docs/ROADMAP.md). Inside the app, **What changed** lists every build.
 
