@@ -752,7 +752,7 @@
       if (up) R.push(line('Potted up at', box({ key: `upat|${m.id}`, value: after, mine: recordMine(m, 'potUpWk') != null ? after : null, whole: true, min: 1, max: 365, label: 'Days from seeding to potting up', save: n => (n == null ? setRecord(m, { potUpWk: null }, 'potted up at the default days') : upAt(n)) }), daysWord(after)));
       if (potted) {
         const size = +c.potSize > 0 ? +c.potSize : 4.5, carrier = c.carrierSize || 0;
-        R.push(line('Pot', pick({ key: `pot|${m.id}`, value: size, mine: recordMine(m, 'potSize') != null, label: 'Pot size', options: [...new Set([4, 4.5, size])].map(n => [n, `${n} in`]), save: v => setRecord(m, { potSize: +v }, `into ${v} in pots`) })),
+        R.push(line('Pot', pick({ key: `pot|${m.id}`, value: size, mine: recordMine(m, 'potSize') != null, label: 'Pot size', options: [...new Set([4, 4.5, 5.5, size])].sort((a, b) => a - b).map(n => [n, `${n} in`]), save: v => setRecord(m, { potSize: +v }, `into ${v} in pots`) })),
           line('Pots per carrier', pick({ key: `carrier|${m.id}`, value: carrier, mine: !!carrier, label: 'Pots per carrier', options: [[0, `The farm’s${eng.carrierSize(null) ? ` ${eng.carrierSize(null)}` : ''}`], [10, 10], [15, 15]], save: v => { const ops = D.cropOps(eng, c, { carrierSize: +v || null }); return recordStep(m, words(m, null, +v ? `${v} pots a carrier` : 'pots a carrier as the farm’s'), ops && ops.concat(+v ? D.carrierOps(plan, null) || [] : [])); } })));
       }
       if (soil.nursery) {
