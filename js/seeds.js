@@ -555,7 +555,7 @@
   const soldAsSeed = v => !!v && (App.packsFor(v).list.length > 0 || v.seedsPerPacket > 0 || v.seedsPerOz > 0 || v.seedsPerLb > 0);
   /**
    * A lot in one unit under a variety the plan counts in another. Either the lot is misfiled (canes ordered and
-   * recorded as seeds) or the crop is (seed on the shelf for a crop marked as bought-in plants). Only he knows which.
+   * recorded as seeds) or the crop is (seed on the shelf for a crop marked as bought-in plants). Only the grower knows which.
    */
   function unitChoice(u, name) {
     const lot = u.lot, crop = App.state.engine.crop(u.variety.cropId), n = qtyFormat(lot.quantity, lot.unit);
