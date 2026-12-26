@@ -21,6 +21,7 @@
   let dirty = true, grain = 'week', group = 'all', query = '', series = 'days';   // series: what there is to sell ('days'), or what is picked ('picked')
   // measure: amounts, or dollars (what there is to sell, at each crop's own price). fit: the whole season's weeks fitted to the screen.
   let measure = 'amounts', fit = true;
+  let page = 'sell', before = null;   // 'sell': what there is to sell; 'asked': that, less what restaurants have asked for. before: how To sell was shown when Asked was opened
   // the order of the crops under each heading: by revenue for the season, highest first or lowest first, or by name (the forecast's own
   // order). Revenue in Amounts too: pounds, bunches and heads cannot be ranked against each other, revenue can
   let order = 'high';
@@ -56,6 +57,29 @@
   };
   /** The week the planning date is in, as a column. */
   const thisWeek = m => { const i = todayIndex(m); return F.periods(m, 'week', i, i).find(c => c.i0 <= i && c.i1 >= i) || F.periods(m, 'week', i, i)[0]; };
+  // ── what restaurants have asked for (js/asked.js) ──
+  // Kitchens' own plans are read from the chef links when Asked is opened, and again after five minutes; saved orders are in the plan.
+  const ledgers = new WeakMap();
+  let kitchens = { batches: [], at: 0, busy: false, trouble: '' };
+  function asked() {
+    const eng = App.seenEngine(), today = App.today();
+    let kept = ledgers.get(eng);
+    if (!kept || kept.from !== kitchens.batches || kept.today !== today) ledgers.set(eng, kept = { ...root.LRFAsked.read(model('commercial'), eng, { batches: kitchens.batches, today }), from: kitchens.batches, today });
+    return kept;
+  }
+  const canAsk = () => ((App.state.plan.lrfNext || {}).buyerDemand || []).length > 0 || !!(root.LRFChefInbox && chefShown());
+  const onAsked = () => page === 'asked' && canAsk();
+  async function readKitchens() {
+    if (kitchens.busy || !chefReady() || !root.LRFChefLinks || Date.now() - kitchens.at < 300000) return;
+    kitchens.busy = true;
+    let batches = kitchens.batches, trouble = '';
+    try { ({ batches } = await root.LRFChefLinks.inbox()); } catch (err) { trouble = err && err.code === 'setup' ? err.message : 'The kitchens’ own plans could not be read. Only saved orders are counted here.'; }
+    if (JSON.stringify(batches) === JSON.stringify(kitchens.batches)) batches = kitchens.batches;
+    const same = batches === kitchens.batches && trouble === kitchens.trouble;
+    kitchens = { batches, at: Date.now(), busy: false, trouble };
+    if (!same) { dirty = true; if (App.state.view === 'harvest' && onAsked()) render(); }
+  }
+
   /** What of the planning date the table shows: the week it is in (the week named, the column marked, and outside the season the
    *  columns' end, which is that whole week), its month (the column marked by the month), and by the day the day itself. Two dates
    *  with one key draw the same table. */
@@ -948,6 +972,11 @@
   }
   function columns(m) {
     const s = F.season(m), i = todayIndex(m);
+    if (onAsked()) {   // the season's weeks, and any week of the year something is asked for outside it
+      const at = [...asked().rows.values()].flatMap(r => [...r.weeks.values()].flatMap(w => [m.index(w.from), m.index(w.to)])).map(n => Math.max(0, Math.min(m.days - 1, n)));
+      if (s) at.push(s.i0, s.i1);
+      return at.length ? F.periods(m, 'week', Math.min(...at), Math.max(...at)) : [];
+    }
     if (grain === 'day') { const a = thisWeek(m).i0; return F.periods(m, 'day', a, Math.min(m.days - 1, a + 27)); }   // four weeks, from the Monday of the planning week
     if (!s) return [];
     if (fit) return F.periods(m, 'week', s.i0, s.i1);   // the whole season, week by week, and nothing either side of it
@@ -1065,17 +1094,20 @@
   // ── on a phone: the crops with weeks of none, then every crop with its season as one bar ──
   const onPhone = () => document.body.classList.contains('phone');
   function phonePage(m) {
-    const s = F.season(m), months = F.periods(m, 'month', s.i0, s.i1), i0 = months[0].i0, days = months[months.length - 1].i1 - i0 + 1, cols = F.periods(m, 'week', s.i0, s.i1), share = n => `${(n / days * 100).toFixed(2)}%`;
-    const shown = gapsNow().rows, short = m.rows.filter(r => shown.has(r.key)).sort(bySowing(shown)), live = m.rows.filter(r => r.total > 0), rows = F.GROUPS.flatMap(([g]) => (group === 'all' || group === g ? ordered(live.filter(r => r.group === g)) : []));
+    const ask = onAsked(), s = F.season(m), cols = ask ? columns(m) : F.periods(m, 'week', s.i0, s.i1), months = F.periods(m, 'month', cols[0].i0, cols[cols.length - 1].i1), i0 = months[0].i0, days = months[months.length - 1].i1 - i0 + 1, share = n => `${(n / days * 100).toFixed(2)}%`;
+    const shown = gapsNow().rows, short = m.rows.filter(r => shown.has(r.key)).sort(bySowing(shown)), live = m.rows.filter(r => r.total > 0), left = ask ? askedRows(m, cols) : null, leftBy = new Map(left ? left.rest.map(x => [x.row.key, x]) : []);
+    const rows = F.GROUPS.flatMap(([g]) => (group === 'all' || group === g ? ask ? left.rest.map(x => x.row).filter(r => r.group === g) : ordered(live.filter(r => r.group === g)) : []));
     const said = (row, size, small) => [root.LRFThumbs.el({ cropId: row.cropId, color: row.color, label: row.name, size }), h('span', h('b', UI.cropName(row.name)), h('small', small))];
     const gapLine = row => {
       const gaps = shown.get(row.key), { offer, why } = gaps[0];
       return h('button', { type: 'button', 'aria-haspopup': why ? 'true' : null, 'aria-expanded': why ? 'false' : null, dataset: { hook: 'fc-short', crop: row.cropId }, onclick: e => (why ? openRow(e.currentTarget, row, { gaps }) : planGap(gaps[0])) },
         said(row, 40, gaps.map((g, k) => [k ? ', ' : null, h('span', UI.span(g.from, g.to))])), offer ? h('span.np-fc-sow', 'Sow by', h('b', day(offer.sow))) : why ? h('span.np-fc-why', 'See why') : null);
     };
+    const shortLine = x => h('button', { type: 'button', dataset: { hook: 'fc-asked-short', crop: x.row.cropId }, onclick: () => planShort(x) },
+      said(x.row, 40, [h('span', missingSays(x)), ' · ', h('span', `${F.amount(x.ask.week, x.row.unit, x.row.group)} a week`)]), x.offer ? h('span.np-fc-sow', 'Sow by', h('b', day(x.offer.sow))) : h('span.np-fc-why', plannable(x.row) ? 'Plan it' : 'Who asked'));
     /** The weeks of a crop, those that touch and are as strong as each other in one piece. */
     const bar = row => {
-      const each = cols.map(c => F.sum(row.days, c.i0, c.i1)), peak = Math.max(...each), runs = [];
+      const each = ask ? leftBy.get(row.key).weeks.map(w => w.left) : cols.map(c => F.sum(row.days, c.i0, c.i1)), peak = Math.max(...each), runs = [];
       cols.forEach((c, k) => {
         if (!(each[k] > 1e-9)) return;
         const tone = toneOf(each[k], peak), last = runs[runs.length - 1], next = !!last && last.i1 === c.i0 - 1;
@@ -1085,58 +1117,86 @@
       const from = runs.filter(r => r.in), to = runs.filter(r => r.out);
       return h('span.np-fc-year', { role: 'img', 'aria-label': from.map((r, k) => UI.span(m.date(r.i0), m.date(to[k].i1))).join(', ') }, runs.map(r => h('i.np-fc-c', { 'data-tone': r.tone, 'data-kind': row.group, 'data-in': r.in, 'data-out': r.out, style: { left: share(r.i0 - i0), width: r.out ? share(r.i1 - r.i0 + 1) : `calc(${share(r.i1 - r.i0 + 1)} + 0.5px)` } })));
     };
-    const kinds = [['all', 'Every crop', live.length], ...F.GROUPS.map(([g, words]) => [g, words, live.filter(r => r.group === g).length])].filter(x => x[2]), now = kinds.find(x => x[0] === group) || kinds[0];
+    const kinds = [['all', 'Every crop'], ...F.GROUPS].map(([g, words]) => [g, words, (ask ? left.rest.map(x => x.row) : live).filter(r => g === 'all' || r.group === g).length]).filter(x => x[2]), now = kinds.find(x => x[0] === group) || kinds[0];
     const kindKey = P.key(now[1], () => setMenu(menu === 'kinds' ? '' : 'kinds'), { look: 'quiet' });
     kindKey.append(P.icon('down'));
     kindKey.dataset.hook = 'fc-kinds';
+    const sold = ask ? [...left.short, ...left.rest].reduce((n, x) => n + x.sold, 0) : 0, whole = money(m.rows.reduce((n, r) => n + r.worth, 0));
     return [
-      P.phoneHead('Forecast', { keys: h('p.np-fc-worth', { title: GROSS, dataset: { hook: 'fc-worth' } }, h('b', money(m.rows.reduce((n, r) => n + r.worth, 0))), 'projected revenue') }),
-      short.length ? h('section.np-fc-shorts', { dataset: { hook: 'fc-shorts' } }, h('h2', 'Weeks with none'), short.map(gapLine)) : null,
+      P.phoneHead('Forecast', { keys: h('p.np-fc-worth', { title: GROSS, dataset: { hook: 'fc-worth' } }, ask ? [h('b', money(sold)), `asked of ${whole}`] : [h('b', whole), 'projected revenue']) }),
+      canAsk() ? h('div.np-fc-sides', sides()) : null,
+      ask && kitchens.trouble ? h('p', { role: 'status' }, kitchens.trouble) : null,
+      ask && left.short.length ? h('section.np-fc-shorts', { dataset: { hook: 'fc-shorts' } }, h('h2', 'Weeks short'), left.short.map(shortLine)) : null,
+      !ask && short.length ? h('section.np-fc-shorts', { dataset: { hook: 'fc-shorts' } }, h('h2', 'Weeks with none'), short.map(gapLine)) : null,
       h('section.np-fc-every', { dataset: { hook: 'fc-every' } },
         h('div.np-fc-months', { 'aria-hidden': 'true' }, months.map((c, k) => h('span', { 'data-odd': k % 2 === 0, style: { width: share(c.i1 - c.i0 + 1) } }, UI.MONTHS[c.start.getMonth()][0]))),
         h('h2', kinds.length > 2 ? menuOf('kinds', kindKey, kinds.map(([g, words, n]) => line(words, `${num(n)}`, () => { group = g; render(); }, { 'aria-pressed': String(g === now[0]), dataset: { hook: 'fc-kind' } }))) : now[1]),
-        h('ul', rows.map(row => h('li', { dataset: { hook: 'fc-crop-line', crop: row.cropId } }, said(row, 32, F.amount(row.total, row.unit, row.group)), bar(row)))))];
+        h('ul', rows.map(row => h('li', { dataset: { hook: 'fc-crop-line', crop: row.cropId } }, said(row, 32, ask ? `${money(leftBy.get(row.key).open)} open` : F.amount(row.total, row.unit, row.group)), bar(row)))))];
   }
+
+  // ── what To sell and Asked are both drawn with ──
+  const amount = (n, unit, g) => { const [figure, ...word] = F.amount(n, unit, g).split(' '); return [h('b', figure), ' ', h('small', word.join(' ') || 'each')]; };
+  function monthsOf(cols) {
+    const months = cols.map(c => c.start.getMonth());
+    return { months, first: months.map((n, k) => !k || n !== months[k - 1]), odd: months.map(n => n % 2 === 1) };
+  }
+  /** Over the weeks: a bar a week, its parts on each other from the first up, then the month and the day. The best week of each month says its figure and the best of all says it in bold. */
+  function weekHeads(m, cols, parts, says) {
+    const i = todayIndex(m), { months, first, odd } = monthsOf(cols), total = cols.map((c, k) => parts.reduce((n, x) => n + x.cols[k], 0)), top = Math.max(1, ...total);
+    const bestOf = k => total[k] >= 1 && months.every((n, j) => n !== months[k] || total[j] < total[k] || (total[j] === total[k] && j >= k));
+    const bar = k => h('span.np-fc-bar', { 'aria-hidden': 'true', dataset: { hook: 'fc-bar', worth: String(total[k]) } },
+      bestOf(k) ? h('small', { 'data-peak': total[k] === top }, tight(money(total[k]), total[k])) : null,
+      [...parts].reverse().map(x => (x.cols[k] / top * 72 >= 0.5 ? h('i', { dataset: { kind: x.g }, style: { height: `${(x.cols[k] / top * 72).toFixed(1)}px` } }) : null)));
+    const wide = fit ? (innerWidth - 400) / cols.length : 44, whole = k => months.filter(n => n === months[k]).length * wide >= 84;   // a month's name in full where its own columns hold the longest of them
+    return cols.map((c, k) => {
+      const now = c.i0 <= i && c.i1 >= i;
+      return h('th', { scope: 'col', 'data-first': first[k], 'data-odd': odd[k], 'data-now': now, 'data-weekend': !!c.weekend, dataset: { col: c.key }, title: `Go to ${colTitle(c)}: ${says(c, total[k], k)}`, onclick: () => App.setDate(c.start) },
+        bar(k), grain === 'month' ? null : h('b', first[k] ? (whole(k) ? LONG : UI.MONTHS)[months[k]] : ''), h('button', { type: 'button', 'aria-label': `Go to ${colTitle(c)}`, 'aria-current': now ? 'date' : null }, h('span', c.label)));
+    });
+  }
+  /**
+   * The weeks of one line. each: [{ text }], a week a column; of(column, k) gives { tone, kind, press, title, dataset }. Weeks that follow
+   * each other are one run, and a figure like the one before it is kept for a reader and for the pointer, and not written again till the next month.
+   */
+  function weekCells(cols, each, of) {
+    const { first } = monthsOf(cols);
+    return cols.map((c, k) => {
+      const { text } = each[k], before = k > 0 && each[k - 1].text, after = k < cols.length - 1 && each[k + 1].text, { tone, kind, press, title, dataset } = of(c, k);
+      return h('td.np-fc-c', { 'data-tone': tone, 'data-kind': kind, 'data-zero': !text, 'data-same': !!text && !first[k] && before === text, 'data-long': !!text && after === text && !first[k + 1],
+        'data-in': !!text && !before, 'data-out': !!text && !after, 'data-first': first[k], dataset, title, onclick: press }, text);
+    });
+  }
+  const sheet = (name, more, cols, head, body, foot, lead = 2) => h('div.np-fc-scroll', { id: 'hvScroll', tabindex: 0, role: 'region', 'aria-label': name, dataset: { hook: 'fc-scroll' } },
+    h('table.np-fc-table', { id: 'hvTable', style: { '--np-fc-weeks': cols.length }, ...more },
+      h('colgroup', Array.from({ length: lead }, () => h('col')), monthsOf(cols).odd.map(x => h('col', { 'data-odd': x }))), h('thead', head), h('tbody', body), h('tfoot', foot)));
 
   // ── the table: one row a crop, one height; a run of weeks in one color a step stronger the nearer it is to the crop's best ──
   function table(m, cols, rows, fig) {
-    const i = todayIndex(m), isNow = c => c.i0 <= i && c.i1 >= i, cash$ = dollars(), say = (text, n) => (fit ? tight(text, n) : text);
-    const months = cols.map(c => c.start.getMonth()), first = cols.map((c, k) => !k || months[k] !== months[k - 1]), odd = months.map(n => n % 2 === 1);
+    const cash$ = dollars(), say = (text, n) => (fit ? tight(text, n) : text), { odd } = monthsOf(cols);
     const next = ORDERS[(ORDERS.indexOf(order) + 1) % ORDERS.length];
     // the table is drawn afresh at a click: a keyboard keeps its place on the button
     const sortBtn = h('button.np-fc-sort', { type: 'button', id: 'hvSort', dataset: { hook: 'fc-sort', order }, title: `${ORDER_SAYS[order]}. Click for ${ORDER_SAYS[next].toLowerCase()}`, 'aria-label': `Season: ${ORDER_SAYS[order]}. Click for ${ORDER_SAYS[next].toLowerCase()}`,
       onclick: () => { order = next; render(); } }, order === 'name' ? 'A to Z' : 'Season', order === 'low' ? P.icon('up') : null);
-    // revenue over each column, a kind on a kind; the best week of each month says its figure and the season's best says it in bold
-    const total = cols.map((c, k) => fig.byKind.reduce((n, x) => n + x.cols[k], 0)), top = Math.max(1, ...total);
-    const bestOf = k => { for (let j = 0; j < cols.length; j++) if (months[j] === months[k] && (total[j] > total[k] || (total[j] === total[k] && j < k))) return false; return total[k] >= 1; };
-    const bar = k => h('span.np-fc-bar', { 'aria-hidden': 'true', dataset: { hook: 'fc-bar', worth: String(total[k]) } },
-      bestOf(k) ? h('small', { 'data-peak': total[k] === top }, tight(money(total[k]), total[k])) : null,
-      [...fig.byKind].reverse().map(x => (x.cols[k] / top * 72 >= 0.5 ? h('i', { dataset: { kind: x.g }, style: { height: `${(x.cols[k] / top * 72).toFixed(1)}px` } }) : null)));
     const crops = c => F.cropCount(rows.filter(r => F.sum(r.days, c.i0, c.i1) > 1e-9));
-    const span = k => { let n = 1; while (k + n < cols.length && !first[k + n]) n++; return n; };
-    const wide = fit ? (innerWidth - 400) / cols.length : 44, whole = k => span(k) * wide >= 84;   // a month's name in full where its own columns hold the longest of them
     const head = h('tr',
       h('th.np-fc-name', { scope: 'col', 'aria-label': 'Crop' }, h('div.np-fc-lead', { id: 'hvFigs', dataset: { hook: 'fc-figs', use: fig.marked ? m.use : '' } },
         h('p', { title: GROSS, dataset: { hook: 'fc-fig', fig: 'season' } }, h('b', money(fig.season)), ` projected revenue${fig.worthSays ? ' · ' + fig.worthSays : ''}`),
         fig.byKind.map(k => h('p', { dataset: { hook: 'fc-fig', fig: 'kind', kind: k.g } }, h('i', { dataset: { kind: k.g } }), h('span', k.name + ' '), h('b', money(k.worth)))),
         h('div.np-fc-doubts', doubts(m)))),
       h('th.np-fc-total', { scope: 'col', 'aria-sort': order === 'high' ? 'descending' : order === 'low' ? 'ascending' : 'none' }, sortBtn),
-      cols.map((c, k) => h('th', { scope: 'col', 'data-first': first[k], 'data-odd': odd[k], 'data-now': isNow(c), 'data-weekend': !!c.weekend, dataset: { col: c.key }, title: `Go to ${colTitle(c)}: ${money(total[k])}, ${num(crops(c))} crop${crops(c) === 1 ? '' : 's'}`, onclick: () => App.setDate(c.start) },
-        bar(k), grain === 'month' ? null : h('b', first[k] ? (whole(k) ? LONG : UI.MONTHS)[months[k]] : ''), h('button', { type: 'button', 'aria-label': `Go to ${colTitle(c)}`, 'aria-current': isNow(c) ? 'date' : null }, h('span', c.label)))));
+      weekHeads(m, cols, fig.byKind, (c, n) => `${money(n)}, ${num(crops(c))} crop${crops(c) === 1 ? '' : 's'}`));
     const body = [], none = gapsNow().rows, shown = m.use === 'personal' ? new Map() : none;
     /** A line: a figure a column, in its own unit or in dollars. The figure in full is in its title. A figure like the one before it is kept for a reader and for the pointer, and not written again till the next month. */
     const lineOf = (cls, label, sum, values, { row = null, best, unit = null, part, group: g, gaps } = {}) => {
       const each = cols.map(c => { const v = F.sum(values, c.i0, c.i1), text = cash$ ? cash(v) : qty(v, unit && unit.unit); return { v, text: say(text, cash$ ? v : F.shown(v)), full: cash$ ? money(v) : unit ? F.amount(v, unit.unit, unit.group) : text }; });
       const peak = best != null ? best : Math.max(0, ...each.map(x => x.v));
-      return h('tr' + cls, label, sum, cols.map((c, k) => {
-        const { v, text, full } = each[k], before = k > 0 && each[k - 1].text, after = k < cols.length - 1 && each[k + 1].text, same = !!text && !first[k] && before === text, gap = gaps && !text && gaps.find(x => x.from <= c.end && x.to >= c.start);
+      return h('tr' + cls, label, sum, weekCells(cols, each, (c, k) => {
+        const { v, text, full } = each[k], gap = gaps && !text && gaps.find(x => x.from <= c.end && x.to >= c.start);
         const press = gap ? () => planGap(gap) : gaps && !text ? () => planGap(gaps[0]) : row && row.key ? () => sources(row, c, part) : null;
-        return h('td.np-fc-c', { 'data-tone': text && row !== null ? toneOf(v, peak) : null, 'data-kind': text && row !== null ? g : null, 'data-zero': !text, 'data-same': same, 'data-long': !!text && after === text && !first[k + 1],
-          'data-in': !!text && !before, 'data-out': !!text && !after, 'data-first': first[k], dataset: row && row.key ? { hook: 'fc-period', from: E.d2s(c.start), to: E.d2s(c.end), ...(gap ? { gap: E.d2s(gap.from) } : {}) } : null,
-          title: gap ? `No ${row.name.toLowerCase()}, ${UI.span(gap.from, gap.to)}: press to plan it` : row && row.key ? `${row.name}, ${colTitle(c)}: ${full}` : text ? `${colTitle(c)}: ${full}` : null, onclick: press }, text);
+        return { tone: text && row !== null ? toneOf(v, peak) : null, kind: text && row !== null ? g : null, press, dataset: row && row.key ? { hook: 'fc-period', from: E.d2s(c.start), to: E.d2s(c.end), ...(gap ? { gap: E.d2s(gap.from) } : {}) } : null,
+          title: gap ? `No ${row.name.toLowerCase()}, ${UI.span(gap.from, gap.to)}: press to plan it` : row && row.key ? `${row.name}, ${colTitle(c)}: ${full}` : text ? `${colTitle(c)}: ${full}` : null };
       }));
     };
-    const amount = (n, unit, g) => { const [figure, ...word] = F.amount(n, unit, g).split(' '); return [h('b', figure), ' ', h('small', word.join(' ') || 'each')]; };
     const sumCell = (inside, more = {}) => h('td.np-fc-total', more, inside);
     const VARIETY = {};   // a line in color that opens nothing of its own
     function cropLines(row, g, gaps) {
@@ -1184,8 +1244,74 @@
     const worth = c => rows.reduce((n, r) => n + F.sum(r.value, c.i0, c.i1), 0);
     const foot = h('tr', { dataset: { hook: 'fc-week-totals' } }, h('td.np-fc-name', { title: GROSS, dataset: { hook: 'fc-revenue-label' } }, model().personal > 0 ? 'Revenue, commercial only' : 'Revenue'),
       sumCell(h('b', money(rows.reduce((n, r) => n + r.worth, 0))), { dataset: { hook: 'fc-season-total' } }), cols.map((c, k) => { const n = worth(c), v = cash(n); return h('td.np-fc-c', { 'data-odd': odd[k], title: v ? `${colTitle(c)}: ${v}` : null }, say(v, n)); }));
-    return h('div.np-fc-scroll', { id: 'hvScroll', tabindex: 0, role: 'region', 'aria-label': 'What each crop gives', dataset: { hook: 'fc-scroll' } }, h('table.np-fc-table', { id: 'hvTable', 'data-fit': fit, style: { '--np-fc-weeks': cols.length }, dataset: { hook: 'fc-table', measure, fit: fit ? 'season' : '', grain } },
-      h('colgroup', h('col'), h('col'), odd.map(x => h('col', { 'data-odd': x }))), h('thead', head), h('tbody', body), h('tfoot', foot)));
+    return sheet('What each crop gives', { 'data-fit': fit, dataset: { hook: 'fc-table', measure, fit: fit ? 'season' : '', grain } }, cols, head, body, foot);
+  }
+  // ── Asked: what is left to sell once restaurants have what they asked for ──
+  /** A crop as Asked shows it: what is left in each week, what is asked and still open in dollars, and its short weeks. */
+  function leftOf(cols, row, ask) {
+    const weeks = cols.map(c => {
+      const w = ask && ask.weeks.get(c.key), have = w ? w.have : F.sum(row.days, c.i0, c.i1), worth = F.sum(row.value, c.i0, c.i1), n = w ? w.asked : 0;
+      return { have, asked: n, missing: w ? w.missing : 0, left: Math.max(0, have - n), sold: have > 1e-9 ? worth * Math.min(1, n / have) : 0, worth };
+    });
+    const short = ask ? root.LRFAsked.shorts(ask) : [], sold = weeks.reduce((n, w) => n + w.sold, 0);
+    return { row, ask, weeks, short, missing: weeks.reduce((n, w) => n + w.missing, 0), sold, open: Math.max(0, row.worth - sold) };
+  }
+  /** The crops of Asked: those with short weeks, the first to sow leading, and every other one there is something to sell of, most still open first. */
+  function askedRows(m, cols) {
+    const led = asked(), gaps = gapsNow().rows, rows = m.rows.filter(r => r.total > 0).map(r => leftOf(cols, r, led.rows.get(r.key)));
+    for (const [key, ask] of led.rows) if (!rows.some(x => x.row.key === key)) rows.push(leftOf(cols, ask.row, ask));
+    for (const x of rows) {
+      const run = x.short[0], one = x.ask && x.ask.varieties.size === 1 ? [...x.ask.varieties][0] : '';
+      // the day to sow is worked out for the weeks with none; it holds here where those are the short weeks, and the variety is the one asked for
+      const gap = run && (gaps.get(x.row.key) || []).find(g => g.offer && g.from <= run.to && g.to >= run.from && (!one || g.offer.varietyId === one));
+      x.offer = gap ? gap.offer : null;
+      x.variety = one || (gap ? gap.offer.varietyId : '');
+    }
+    const at = x => (x.offer ? +x.offer.sow : 9e15 + +x.short[0].from);
+    return { led, short: rows.filter(x => x.short.length).sort((a, b) => at(a) - at(b)), rest: rows.filter(x => !x.short.length).sort((a, b) => b.open - a.open) };
+  }
+  /** Successions with the crop, its first short weeks, what is missing in the worst of them, and the variety asked for. */
+  function planShort(x) {
+    const run = x.short[0];
+    if (!plannable(x.row)) { whoAsked(x, E.d2s(F.monday(run.from))); return; }
+    if (onPhone()) root.LRFSowView.leavePhone();
+    App.openAhead({ mode: 'succession', by: 'amount', cropId: x.row.cropId, thing: x.row.thing || '', varietyId: x.variety || undefined, bedId: x.offer ? x.offer.bed.id : undefined,
+      from: E.d2s(run.from), to: E.d2s(run.to), want: Number(run.most.toFixed(2)) });
+  }
+  const openInbox = () => root.LRFChefInbox.open({ commercial: () => model('commercial'), supply: weeklySupply, plannable, review: openBuyerDemand });
+  const whoAsked = (x, week) => openBuyerDemand(x.row, week);
+  const whoSays = x => (x.ask ? `Asked for by ${[...x.ask.who].join(', ')}` : 'No restaurant has asked for it');
+  const missingSays = x => `${F.amount(x.missing, x.row.unit, x.row.group).split(' ')[0]} short`;
+  function askedTable(m, cols) {
+    const { led, short, rest } = askedRows(m, cols), all = [...short, ...rest], sold = all.reduce((n, x) => n + x.sold, 0), whole = all.reduce((n, x) => n + x.row.worth, 0);
+    const of = pick => cols.map((c, k) => all.reduce((n, x) => n + pick(x.weeks[k]), 0)), soldBy = of(w => w.sold), openBy = of(w => w.worth - w.sold);
+    const head = h('tr',
+      h('th.np-fc-name', { scope: 'col', 'aria-label': 'Crop' }, h('div.np-fc-lead', { id: 'hvFigs', dataset: { hook: 'fc-figs' } },
+        h('p', { title: GROSS, dataset: { hook: 'fc-fig', fig: 'season' } }, h('b', money(sold)), ` asked of ${money(whole)}`), kitchens.trouble ? h('p', { role: 'status' }, kitchens.trouble) : null)),
+      h('th.np-fc-ask', { scope: 'col' }, 'A week'), h('th.np-fc-total', { scope: 'col' }, 'Still open'),
+      weekHeads(m, cols, [{ g: 'asked', cols: soldBy }, { g: 'open', cols: openBy }], (c, n, k) => `${money(soldBy[k])} asked of ${money(n)}`));
+    const body = [], heading = (words, none) => body.push(h('tr.np-fc-group', { 'data-none': none }, h('th', { colSpan: 3, scope: 'rowgroup' }, words), h('td', { colSpan: cols.length })));
+    const line = x => {
+      const { row } = x, isShort = x.short.length > 0, peak = Math.max(...x.weeks.map(w => w.left)), go = isShort ? () => planShort(x) : null, first = x.ask ? [...x.ask.weeks.keys()].sort()[0] : thisWeek(m).key, whole = n => F.sendShown(n, row.unit), cells = x.weeks.map(w => ({ text: w.missing ? '' : tight(whole(w.left) ? num(whole(w.left), whole(w.left) < 10 ? 1 : 0) : w.asked ? '0' : '', w.left) }));
+      body.push(h('tr.np-fc-row', { 'data-none': isShort, dataset: { hook: 'fc-asked-row', crop: row.cropId, ...(row.thing ? { thing: row.thing } : {}) } },
+        h('td.np-fc-name', h('div', h('button.np-fc-crop', { type: 'button', dataset: { hook: 'fc-name' }, title: whoSays(x), onclick: go || (() => whoAsked(x, first)) }, root.LRFThumbs.el({ cropId: row.cropId, color: row.color, label: row.name, size: 24 }), h('span', UI.cropName(row.name))),
+          isShort ? h('button.np-fc-by', { type: 'button', dataset: { hook: 'fc-short-go' }, title: x.short.map(s => `${UI.span(s.from, s.to)}: up to ${F.amount(s.most, row.unit, row.group)} short in a week`).join('. '), onclick: go }, x.offer ? [h('span', 'Sow by '), h('b', day(x.offer.sow))] : plannable(row) ? 'Plan it' : 'Who asked') : null)),
+        h('td.np-fc-ask', { title: whoSays(x), onclick: go }, x.ask ? amount(x.ask.week, row.unit, row.group) : null),
+        h('td.np-fc-total', { onclick: go, title: isShort ? `${money(x.open)} still open` : null }, h('b', isShort ? missingSays(x) : money(x.open))),
+        weekCells(cols, cells, (c, k) => {
+          const w = x.weeks[k], { text } = cells[k], tone = text ? toneOf(w.left, peak || 1) : null;
+          return { tone, kind: text ? row.group : null, dataset: { hook: 'fc-asked-week', week: c.key }, press: w.missing ? go : () => whoAsked(x, c.key),
+            title: `${row.name}, ${colTitle(c)}: ${w.asked ? `${F.amount(w.asked, row.unit, row.group)} asked of ${F.amount(w.have, row.unit, row.group)}` : w.have > 1e-9 ? `${F.amount(w.have, row.unit, row.group)}, none asked for` : 'none'}` };
+        })));
+    };
+    if (short.length) { heading('Weeks short', true); short.forEach(line); }
+    for (const [g, , long] of F.GROUPS) {
+      const part = rest.filter(x => x.row.group === g);
+      if (part.length) { heading(long); part.forEach(line); }
+    }
+    const { odd } = monthsOf(cols), foot = h('tr', h('td.np-fc-name', { title: GROSS }, 'Still open'), h('td.np-fc-ask'), h('td.np-fc-total', h('b', money(whole - sold))),
+      openBy.map((n, k) => h('td.np-fc-c', { 'data-odd': odd[k], title: n >= 1 ? `${colTitle(cols[k])}: ${money(n)}` : null }, tight(cash(n), n))));
+    return sheet('What restaurants have asked for', { 'data-fit': true, 'data-asked': true, dataset: { hook: 'fc-asked', kitchens: String(led.unread.length) } }, cols, head, body, foot, 3);
   }
   /** A crop the planner sorted wrongly is moved by hand, and stays moved. */
   function moveCrop(row, to) {
@@ -1246,6 +1372,21 @@
       set('Which kinds', {}, kind('all', 'All', F.cropCount(live)), F.GROUPS.map(([g, name]) => [g, name, F.cropCount(live.filter(r => r.group === g))]).filter(x => x[2] || group === x[0]).map(x => kind(...x))),
       h('div.np-fc-find', search, h('span', step(-7, 'left', 'Back one week', 'hvPrev'), h('b', { id: 'hvWeek' }, `Week of ${day(wk.start)}`), step(7, 'right', 'Forward one week', 'hvNext')))];
   }
+  /** Asked is always the whole season by the week; To sell comes back as it was left. */
+  function turnTo(value) {
+    if (value === page) return;
+    page = value;
+    if (value === 'asked') { before = { fit, grain }; fit = true; grain = 'week'; } else if (before) ({ fit, grain } = before);
+    render();
+  }
+  const sides = () => P.segment('What to show', [['sell', 'To sell'], ['asked', 'Asked']], onAsked() ? 'asked' : 'sell', turnTo);
+  /** Where what was asked is read and agreed to: the Chef inbox, with how many kitchens' plans are still to be agreed to; the saved orders where there are no chef links. */
+  function kitchensKey() {
+    const linked = root.LRFChefInbox && chefShown(), n = asked().unread.length, key = P.key(linked ? 'Kitchens' : 'Buyer demand', linked ? openInbox : () => openBuyerDemand(), { look: 'white' });
+    if (linked && n) key.append(h('b.np-fc-count', { title: `${num(n)} kitchen${n === 1 ? '' : 's'} asked for something that is not in your orders yet` }, num(n)));
+    key.dataset.hook = 'fc-kitchens';
+    return key;
+  }
   /** What the table shows, in the key's own words. */
   const showsNow = () => [`${dollars() ? 'Dollars' : 'Amounts'} by ${fit ? 'week' : grain}`, group === 'all' ? '' : F.GROUPS.find(x => x[0] === group)[1], query.trim() ? `“${query.trim()}”` : ''].filter(Boolean).join(' · ');
   const WIDE = root.matchMedia('(min-width: 2400px)');
@@ -1261,11 +1402,11 @@
     const more = [line('Recorded harvest', 'What was picked, beside its forecast', recordedHarvest, { id: 'hvRecorded', dataset: { hook: 'fc-recorded' } }),
       line('Buyer demand', 'What each buyer takes, week by week', () => openBuyerDemand(), { id: 'hvBuyers', dataset: { hook: 'fc-buyers' } }),
       root.LRFChefSetup && chefShown() ? line('Chef links', 'What each kitchen sees', () => root.LRFChefSetup.open(), { dataset: { hook: 'fc-chef-links' } }) : null,
-      root.LRFChefInbox && chefShown() ? line('Chef inbox', 'What kitchens have asked for', () => root.LRFChefInbox.open({ commercial: () => model('commercial'), supply: weeklySupply, plannable, review: openBuyerDemand }), { dataset: { hook: 'fc-inbox' } }) : null];
+      root.LRFChefInbox && chefShown() ? line('Chef inbox', 'What kitchens have asked for', openInbox, { dataset: { hook: 'fc-inbox' } }) : null];
     const send = P.key('Send a list', share, { look: 'pale' }), tabs = P.pagesOf('harvest');
     send.id = 'hvShareBtn';
     const el = P.head([h('span', { id: 'hvTitle', dataset: { hook: 'fc-title' } }, titleOf(App.state.date)), tabs.length > 1 ? null : h('small', 'Forecast')], { name: 'Harvest', tabs, view: 'harvest', open: view => root.LRFSowView.openPage(view),
-      keys: [WIDE.matches ? h('div.np-fc-show', { id: 'hvShow' }, show) : menuOf('show', showKey, show, '.np-fc-show'), helpBtn, menuOf('more', moreKey, more), send] });
+      keys: [onAsked() ? kitchensKey() : WIDE.matches ? h('div.np-fc-show', { id: 'hvShow' }, show) : menuOf('show', showKey, show, '.np-fc-show'), helpBtn, menuOf('more', moreKey, more), canAsk() ? sides() : null, send] });
     el.append(lead(m, marked));
     return el;
   }
@@ -1274,9 +1415,10 @@
     if (!App.state.ready || App.state.view !== 'harvest') { dirty = true; return; }
     dirty = false; drawnFor = dayKey(); drawnSync = syncKey();
     shutRow();
-    const marked = model().personal, m = shownModel(), host = $('hvWrap'), was = $('hvScroll'), keepTop = was ? was.scrollTop : 0, keepLeft = was ? was.scrollLeft : null, wk = thisWeek(m);
+    const marked = model().personal, ask = onAsked(), m = ask ? model('commercial') : shownModel(), host = $('hvWrap'), was = $('hvScroll'), keepTop = was ? was.scrollTop : 0, keepLeft = was ? was.scrollLeft : null, wk = thisWeek(m);
     const needle = query.trim().toLowerCase();
     const rows = m.rows.filter(r => r.total > 0 && (group === 'all' || r.group === group) && (!needle || r.name.toLowerCase().includes(needle) || UI.cropName(r.name).toLowerCase().includes(needle) || r.varieties.some(v => v.name.toLowerCase().includes(needle))));
+    if (ask) readKitchens();
     const cols = columns(m), any = m.rows.some(r => r.total > 0), fig = figures(m, cols);
     const phone = onPhone(), nothing = (words, go, press) => h('section.np-fc-empty', { dataset: { hook: 'fc-empty' } }, h('p', words), P.key(go, press, { look: 'go' }));
     const none = () => nothing('Nothing in this plan has a harvest to forecast yet.', phone ? 'Open the full planner' : 'Open the Map', () => { if (phone) root.LRFSowView.leavePhone(); App.setView('map'); });
@@ -1284,10 +1426,10 @@
     const held = host.contains(document.activeElement) ? document.activeElement.id : '';
     host.toggleAttribute('data-phone', phone);
     UI.add(clear(host), phone ? (any ? phonePage(model('commercial')) : [P.phoneHead('Forecast'), none()]) : [drawHead(m, marked, wk),
-      !any ? none()
+      ask ? askedTable(m, cols) : !any ? none()
         : !rows.length ? nothing('No crop matches.', 'Show every crop', () => { query = ''; group = 'all'; render(); }) : table(m, cols, rows, fig)]);
     if (held && $(held)) $(held).focus({ preventScroll: true });
-    const scroller = $('hvScroll'), at = fit ? 'season' : grain;
+    const scroller = $('hvScroll'), at = ask ? 'asked' : fit ? 'season' : grain;
     if (scroller) {
       if (fit) {
         // where even "1.2k" will not go in its column, the column keeps its color and the figure is under the pointer
