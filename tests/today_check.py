@@ -202,6 +202,28 @@ def rest(page):
         page.wait_for_timeout(300)
         check("and the whole week is one press from there", js("return V.where().day;") is None and page.locator('[data-hook="farm-page"]').count() == 0)
 
+def screens(page):
+    """One page on four screens: a card that leaves a smaller screen is on Rest of the farm, and a large one has every card and the week to come."""
+    js = lambda body, arg=None: page.evaluate("arg => { " + PRE + body + " }", arg)
+    titles = lambda where: page.locator(where).all_inner_texts()
+    js("A.setView('sow'); V.show(now);")
+    page.set_viewport_size({"width": 1194, "height": 834})
+    page.wait_for_timeout(500)
+    day = titles('.np-farm-col h3')
+    page.locator('.np-today nav button', has_text="Rest of the farm").click()
+    page.wait_for_timeout(300)
+    rest = titles('[data-hook="farm-page"] h3')
+    check("a tablet has one card beside the jobs, and nothing runs off its side", len(day) == 1 and js("return document.documentElement.scrollWidth;") <= 1194, day)
+    page.set_viewport_size({"width": 2560, "height": 1300})
+    page.wait_for_timeout(500)
+    wide = titles('.np-farm-col h3')
+    check("a large screen has every card of both pages, but for the weeks ahead", set(day) | set(rest) - {'Coming up'} == set(wide), [day, rest, wide])
+    due = js("""const E = LRFEngine, a = E.d2s(E.addDays(E.s2d(LRFTrays.monday(now)), 7)), z = E.d2s(E.addDays(E.s2d(a), 6));
+      return [V.tasks().filter(t => (t.state === 'open' || t.state === 'part') && t.due >= a && t.due <= z).length, document.querySelectorAll('[data-hook="tasks-next-week"] [data-line]').length];""")
+    check("and every job of the week to come under the day's", due[0] == due[1] and due[0] > 0, due)
+    page.set_viewport_size({"width": WIDTH, "height": 844})
+    page.wait_for_timeout(500)
+
 def arrange(page):
     """Which cards stand on the day: a card put away is on Rest of the farm, three stand at the most, and the choice is there when the page is opened again."""
     js = lambda body, arg=None: page.evaluate("arg => { " + PRE + body + " }", arg)
@@ -248,7 +270,9 @@ with sync_playwright() as pw:
         run(page)
         rest(page)
         cards(page)
-        if not PHONE: arrange(page)
+        if not PHONE:
+            screens(page)
+            arrange(page)
     except Exception as e: check("the check ran to its end", False, repr(e)[:500])
     check("no error on the page", not errors, errors[:4])
     browser.close()

@@ -140,6 +140,7 @@
 .np-dial p { position: absolute; color: var(--np-mut); text-align: center; }
 .np-dial-now b { display: block; color: var(--np-ink); font: 600 var(--np-type-64)/64px var(--np-face); letter-spacing: -0.04em; }
 .np-dial-held { bottom: var(--np-space-8); }
+@media (max-height: 800px) and (min-width: 700px) { .np-houses .np-dial svg { min-height: 0; } .np-houses .np-dial-now { margin-top: var(--np-space-8); } .np-houses .np-dial-now b { font-size: var(--np-type-48); line-height: 40px; } .np-houses .np-dial-held { bottom: calc(-1 * var(--np-space-4)); } }
 .np-house-rows { flex: none; margin-top: var(--np-space-12); }
 .np-house-row { display: grid; grid-template-columns: 104px 48px minmax(0, 1fr); align-items: center; gap: var(--np-space-12); width: 100%; min-height: 56px; padding: 0; border: 0; border-top: 1px solid var(--np-line); background: none; color: var(--np-ink); font: 400 var(--np-type-15)/20px var(--np-face); text-align: left; }
 .np-house-row b + b { font-size: var(--np-type-20); }
@@ -187,8 +188,8 @@
 .np-rest-bench rect { fill: #fff; stroke: var(--np-g2); }
 .np-rest-bench rect[data-look="on"] { fill: var(--np-g3); stroke: none; }
 .np-rest-bench rect[data-look="over"] { fill: var(--np-hot); stroke: none; }
-.np-day .np-rest-seed > div button { grid-template-columns: 40px minmax(0, 1fr) auto; }
-.np-day .np-rest-seed > div button > i { display: none; }
+.np-day:not(.np-day-large) .np-rest-seed > div button { grid-template-columns: 40px minmax(0, 1fr) auto; }
+.np-day:not(.np-day-large) .np-rest-seed > div button > i { display: none; }
 /* arranging: the cards as they will stand, and a list of the others */
 .np-arr-card { cursor: grab; }
 .np-arr-card > footer { margin-top: auto; padding-top: var(--np-space-12); }
@@ -203,12 +204,23 @@
 .np-rest-lines header + button { border-top: 0; }
 .np-rest-lines :is(b, small) { display: block; }
 @media (min-width: 1400px) and (max-width: 1599px) { .np-soon .np-stack { display: none; } .np-soon > div button { grid-template-columns: 112px minmax(0, 1fr) 20px; } }   /* the column is too narrow for the photos and the words */
-/* below 1400 the third column goes under the other two, whole */
+/* a large screen: the days of two weeks, the week to come under the jobs, and every card of the farm */
+@media (min-width: 2400px) {
+  .np-today:not([data-week], [data-phone]) > .np-week { grid-template-columns: repeat(14, minmax(0, 1fr)); }
+  .np-day-large { grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); }
+  .np-day-large .np-work { flex: 3 1 0; min-height: 0; }
+  .np-day-large .np-weekon { flex: 2 1 0; }
+  .np-weekon .np-do[data-next] { padding-left: 0; }
+  .np-weekon .np-do-open { grid-template-columns: 40px minmax(0, 1fr) 128px 96px 20px; }
+  .np-farm-large .np-dial { max-width: 480px; max-height: 420px; }
+  .np-farm-large { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); gap: var(--np-space-12); min-height: 0; }
+  .np-farm-large[data-lead] { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+}
+@media (min-width: 2400px) and (max-width: 3199px) { .np-day-large .np-sums .np-stack { display: none; } }   /* the jobs' column is too narrow for the photos and the words */
+/* below 1400 the third column has left, whole: its cards are on Rest of the farm */
 @media (max-width: 1399px) {
-  .np-today:not([data-phone], [data-week]) { height: auto; min-height: 100%; }
-  .np-day { grid-template: minmax(560px, calc(100dvh - 232px)) auto / minmax(0, 3fr) minmax(0, 2fr); }
-  .np-day[data-cols="3"] > :last-child { grid-column: 1 / -1; flex-direction: row; }
-  .np-day[data-cols="3"] > :last-child > * { flex: 1; }
+  .np-today:not([data-phone]) > .np-head { flex-wrap: wrap; }
+  .np-day:not([data-cols="1"]) { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
   .np-do-open { grid-template-columns: 40px minmax(0, 1fr) 84px 128px 20px; }
   .np-sums .np-stack { display: none; }
 }

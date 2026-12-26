@@ -30,13 +30,13 @@
   function start(ids) {
     draft = ids.slice(0, MOST);
     redraw();
-    document.querySelector('[data-hook="arrange-save"]')?.focus();
+    document.getElementById('tkArrangeSave')?.focus();
   }
   function close() {
     draft = null;
     held = null;
     redraw();
-    document.querySelector('[data-hook="arrange-open"]')?.focus();
+    document.getElementById('tkArrange')?.focus();
   }
   function asBefore() {
     keep(null);
@@ -104,6 +104,7 @@
     const slot = () => takes(h('div.np-arr-slot', { dataset: { hook: 'arrange-slot' } }, 'Drag a card here'), mayStand, id => bring(id));
     const saveKey = P.key('Save', () => save(new Set(by.keys())), { look: 'go' });
     saveKey.dataset.hook = 'arrange-save';
+    saveKey.id = 'tkArrangeSave';
     const list = h('section.np-card.np-arr-list', { 'aria-label': 'Rest of the farm' }, h('header', h('h3', 'Rest of the farm')), h('div', off.map(c => drags(h('div', { dataset: { hook: 'arrange-row', card: c.id } }, h('span.np-tile.np-sign', P.icon(c.icon)), h('p', h('b', c.title), h('small', c.name)),
       P.key('Bring here', () => bring(c.id), { shut: full, label: `Bring to the day: ${c.name}` })), c.id))),
       h('footer', h('p', full ? h('b', 'Three stand on the day') : null, h('small', full ? 'Put one away to bring another.' : '')), chosen() ? P.key('Let the page choose', asBefore) : null));

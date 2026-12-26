@@ -71,7 +71,7 @@
   }
   const said = (n, r) => num(n, r.unit === 'lb' && n < 10 ? 1 : 0);   // what is counted is said whole
   function picking(m) {
-    const rows = week(m), done = rows.filter(r => r.got >= r.want - 0.5).length, any = App.harvestEntries().length > 0, most = phone() ? 5 : 6;
+    const rows = week(m), done = rows.filter(r => r.got >= r.want - 0.5).length, any = App.harvestEntries().length > 0, most = phone() ? 5 : innerWidth >= 2400 && innerHeight >= 1300 ? 9 : 6;
     if (!rows.length) return null;
     const crops = n => `${num(n)} crop${n === 1 ? '' : 's'}`;
     return h('section.np-card.np-picking', { 'aria-label': 'Picking', 'data-bars': any, dataset: { hook: 'today-picking' } }, h('header', h('h3', done === rows.length ? 'This week’s picking is in' : done ? `${num(done)} of ${crops(rows.length)} picked` : `${crops(rows.length)} to pick this week`), h('span', 'Picking')),

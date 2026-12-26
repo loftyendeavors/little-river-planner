@@ -2216,7 +2216,7 @@
   function todayPage() {
     const now = App.today(), k = ui.day, every = tasks(), s = onScreen(), listed = every.filter(t => ui.shown.earlier || !isEarlier(t, now)), stock = App.stockNow(), end = k || plus(ui.week, 6);
     if (ui.adjust && ui.adjust.ids !== openIds(byKey(ui.adjust.key) || { line: {} })) ui.adjust = null;
-    const cells = [0, 1, 2, 3, 4, 5, 6].map(i => {
+    const cells = Array.from({ length: 14 }, (_, i) => {   // the week shown and the one after it
       // today counts today's own work, done on any day; a day gone by, what was done on it and what of it is late
       const x = plus(ui.week, i), due = listed.filter(t => t.due === x), open = due.filter(isOpen).length;
       return { day: x, today: x === now, open: x < now ? 0 : open, late: x < now ? open : 0, done: x === now ? due.length - open : every.filter(t => !isOpen(t) && t.on === x).length };

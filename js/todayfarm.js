@@ -22,6 +22,10 @@
     return value;
   }
 
+  const TALL = 500;   // from this height a card has room for the longer drawing
+  /** How many lines of a list stand in a card of a height, over its foot and under its title. */
+  const rowsIn = high => Math.max(3, Math.min(8, Math.floor((high - 150) / 57)));
+
   // ── seed ──
   /** Varieties with less seed on hand and on order than is still to sow, by the order sheet's own sum, the soonest sowing first. */
   function shortSeed(now) {
@@ -41,9 +45,9 @@
     App.setView('seeds');
     root.LRFSeeds.openOrder();
   }
-  function seed(now, tall) {
+  function seed(now, high) {
     const rows = once('seed', [App.state.engine, App.inventoryNow(), App.state.inventoryRead, now], () => shortSeed(now)), [first] = rows;
-    const most = tall ? 8 : 3;
+    const most = rowsIn(high);
     if (!first) return null;
     const title = `${first.variety.name}: ${seedWords(first.short, first.unit)} short`, when = r => (r.first < E.s2d(now) ? 'due before today' : `to sow ${day(r.first)}`);
     const pic = r => P.tile({ varietyId: r.variety.id, cropId: r.crop && r.crop.id, label: r.variety.name, color: App.state.engine.cropColor(r.crop) }), bar = r => h('i', { 'aria-hidden': 'true' }, h('i', { style: { width: `${Math.round((100 * Math.min(r.need, r.hand + r.coming)) / r.need)}%` } }));
@@ -64,7 +68,7 @@
     }
     return [...by.values()].sort((a, b) => b.open.length - a.open.length || b.soon.length - a.soon.length);
   }
-  function beds(now, tall) {
+  function beds(now, high) {
     const all = once('beds', [App.state.engine, now], () => openBeds(now)), open = all.reduce((n, g) => n + g.open.length, 0), soon = all.flatMap(g => g.soon).sort((a, b) => a.from - b.from);
     if (!open && !soon.length) return null;
     const title = open ? `${plural(open, 'bed is', 'beds are')} open` : `${plural(soon.length, 'bed opens', 'beds open')} by ${day(E.addDays(E.s2d(now), AHEAD))}`, next = soon[0], nextWords = next ? `${App.bedLabel(next.bed)} opens ${day(next.from)}` : '';
@@ -73,18 +77,18 @@
       const at = b => (free.some(o => o.bed.id === b.id) ? 'open' : later.some(o => o.bed.id === b.id) ? 'soon' : null);
       return h('div', h('p', garden.name), h('div', { role: 'img', 'aria-label': `${garden.name}: ${free.length ? `open: ${free.map(o => o.bed.bed).join(', ')}` : 'none open'}${later.length ? `; opening: ${later.map(o => o.bed.bed).join(', ')}` : ''}` }, list.map(b => h('i', { 'data-look': at(b) }, String(b.bed)))));
     };
-    return { id: 'beds', name: 'Beds', needs: false, title, note: nextWords, icon: 'map', open: () => root.LRFOpenings.open(), el: cardOf('np-rest-beds', 'Beds', title, null, all.slice(0, tall ? 4 : 2).map(drawn),
+    return { id: 'beds', name: 'Beds', needs: false, title, note: nextWords, icon: 'map', open: () => root.LRFOpenings.open(), el: cardOf('np-rest-beds', 'Beds', title, null, all.slice(0, high >= TALL ? 4 : 2).map(drawn),
       foot(nextWords, next && soon[1] ? `${App.bedLabel(soon[1].bed)} on ${day(soon[1].from)}` : '', P.key('Plan a crop', () => root.LRFOpenings.open()))) };
   }
 
   // ── the farm walk ──
-  function finds(now, tall) {
+  function finds(now, high) {
     const K = root.LRFWalkLog, book = App.state.plan.lrfNext?.waterFeed, eng = App.state.engine, names = root.LRFCore.PROBLEMS;
     const gardens = [...new Set(K.walks(book).map(w => w.gardenId))];
     const tomorrow = E.d2s(E.addDays(E.s2d(now), 1));
     const rows = gardens.flatMap(id => K.openFinds(book, id, tomorrow).map(f => ({ ...f, gardenId: id }))).filter(f => names[f.code]).sort((a, b) => b.date.localeCompare(a.date));
     if (!rows.length) return null;
-    const most = tall ? 8 : 3;
+    const most = rowsIn(high);
     const title = `${plural(rows.length, 'find is', 'finds are')} still open`;
     const placeOf = f => {
       const bed = f.places[0] && eng.bedOf(f.places[0].bedId), g = App.state.plan.gardens.find(x => x.id === f.gardenId);
@@ -98,23 +102,26 @@
 
   // ── the benches ──
   const SQUARES = 264;   // the most little trays drawn; over that each square stands for more than one
-  function benches(now, tall) {
+  function benches(now, high) {
     const fig = root.LRFBench.figures(), week = fig.weeks.find(w => w.week === root.LRFTrays.monday(now)), kind = fig.shown[0];
     if (!kind) return null;
     const pool = (week && week.pools && week.pools[kind]) || { used: 0, cap: fig.pools[kind].cap }, { used, cap } = pool;
     if (!(cap > 0)) return null;
-    const free = Math.floor(cap - used + 1e-9), each = Math.max(1, Math.ceil(cap / SQUARES)), across = Math.max(12, Math.ceil(Math.sqrt((cap / each) * (tall ? 0.8 : 2.6)))), cells = Math.ceil(cap / each), full = Math.round(used / each), rows = Math.ceil(cells / across);
+    const free = Math.floor(cap - used + 1e-9), each = Math.max(1, Math.ceil(cap / SQUARES)), across = Math.max(12, Math.ceil(Math.sqrt((cap / each) * (high >= TALL ? 0.8 : 2.6)))), cells = Math.ceil(cap / each), full = Math.round(used / each), rows = Math.ceil(cells / across);
     const title = free >= 0 ? `Room for ${plural(free, 'more tray', 'more trays')}` : `${plural(-free, 'tray', 'trays')} over the room there is`, open = () => root.LRFTraysView.open('benches');
     return { id: 'benches', name: 'Benches', needs: free < 0, title, note: root.LRFNursery.kindName(kind), icon: 'tray', open, el: cardOf('np-rest-bench', 'Benches', title, null,
       s('svg', { viewBox: `0 0 ${across * 10} ${rows * 10}`, role: 'img', 'aria-label': `${num(used, 0)} of ${num(cap)} tray spaces taken` }, Array.from({ length: cells }, (_, i) => s('rect', { x: (i % across) * 10 + 1, y: Math.floor(i / across) * 10 + 1, width: 8, height: 8, rx: 2, 'data-look': i < full ? (free < 0 ? 'over' : 'on') : null }))),
       foot(`${num(used, 0)} of ${num(cap)} taken this week`, root.LRFNursery.kindName(kind), P.key('Open the benches', open))) };
   }
 
-  /** Every card that has something to say, in the order of the page. tall: they stand in one row, so each has the height of two. */
-  const list = (now, tall) => [seed, beds, finds, benches].map(make => make(now, tall)).filter(Boolean);
-  /** The page on a computer: rows of up to four that share the width, so that no number of cards leaves a hole. of(tall): its cards. */
+  /** Every card that has something to say, in the order of the page. high: the height one has, in points; the least it draws without. */
+  const list = (now, high = 0) => [seed, beds, finds, benches].map(make => make(now, high)).filter(Boolean);
+  const OVER = 236;   // the bars, the head, the strip and the gaps round two rows
+  /** The height of a card where the cards stand in so many rows. */
+  const heightIn = rows => (root.innerHeight - OVER) / rows;
+  /** The page on a computer: rows of up to four that share the width, so that no number of cards leaves a hole. of(high): its cards. */
   function page(of) {
-    const few = of(false), row = innerWidth >= 2400 ? 4 : 3, cards = few.length > row && innerHeight < 1100 ? few : of(true), top = cards.length > row ? Math.floor(cards.length / 2) : cards.length;
+    const two = of(0).length > (root.innerWidth >= 2400 ? 4 : 3), cards = of(heightIn(two ? 2 : 1)), top = two ? Math.floor(cards.length / 2) : cards.length;
     if (!cards.length) return h('section.np-card.np-rest-none', h('h3', 'Every card with something to show is on the day'));
     return h('div.np-rest', { dataset: { hook: 'farm-page' } }, [cards.slice(0, top), cards.slice(top)].filter(r => r.length).map(r => h('div', r.map(c => c.el))));
   }
@@ -124,5 +131,5 @@
     return cards.length ? h('section.np-card.np-rest-lines', { 'aria-label': 'Rest of the farm', dataset: { hook: 'farm-lines' } }, h('header', h('h3', 'Rest of the farm')), cards.map(c => h('button', { type: 'button', onclick: c.open, dataset: { hook: 'farm-line', card: c.id } },
       c.pic || h('span.np-tile.np-sign', P.icon(c.icon)), h('span', h('b', c.title), c.note ? h('small', c.note) : null), P.icon('right')))) : null;
   }
-  root.LRFTodayFarm = { page, lines, list };
+  root.LRFTodayFarm = { page, lines, list, heightIn };
 })(window);
