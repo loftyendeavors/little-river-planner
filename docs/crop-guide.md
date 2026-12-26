@@ -67,12 +67,12 @@ A `sourced` figure marked **not yet opened** (`opened: false`) was read through 
 | Figure | Value | Kind | Checked | Source |
 |---|---|---|---|---|
 | Share of available water before it slows | 0.40 at 5 mm/day, +0.04 per mm less | sourced, not yet opened | 2026-12-15 | FAO-56 (Irrigation and Drainage Paper 56, Tables 11, 12 and 22) (Table 22: 0.40 at 5 mm a day, 0.04 more for each mm less) |
-| Crop coefficient (Kc) and stage days | ini 0.6, mid 1.15, end 0.8 (stages 30 / 40 / 40 / 25 days) | sourced, not yet opened | 2026-12-15 | FAO-56 (Irrigation and Drainage Paper 56, Tables 11, 12 and 22) (Table 12 (end 0.70 to 0.90: middle) and Table 11) |
+| Crop coefficient (Kc) and stage days | ini 0.6, mid 1.15 (1.2 trained up), end 0.8 (stages 30 / 40 / 40 / 25 days) | sourced, not yet opened | 2026-12-15 | FAO-56 (Irrigation and Drainage Paper 56, Tables 11, 12 and 22) (Table 12 (end 0.70 to 0.90: middle; footnote 2 for vines trained 1.5 to 2 m up) and Table 11) |
 | Last watering before sunset | soil 4 h, bag 2 h before sunset | sourced, not yet opened | 2026-12-15 | Grodan; a greenhouse control vendor's published guidance (issue #316) |
 | Watering time shift per lean direction | 1 hours | starting value | 2026-12-15 | Starting value, no source |
 | Extra water on hot days | +20% at 85 °F, +30% at 95 °F | starting value | 2026-12-15 | A greenhouse control vendor (trial figure, issue #316) |
 | Days to full canopy water use | 56 days | starting value | 2026-12-15 | Starting value, no source |
-| Full root depth under drip | 1.5 ft | sourced, not yet opened | 2026-12-20 | FAO-56 (Irrigation and Drainage Paper 56, Tables 11, 12 and 22) (Table 22 (trimmed for drip); grows from 0.5 ft at planting to full depth by end of development) |
+| Full root depth under drip | 1.5 ft | starting value | 2026-12-26 | Starting value for drip beds, no source (Shallower than FAO-56 Table 22 (2.3 to 4.9 ft): check by digging beside a drip line; grows from 0.5 ft at planting to full depth by end of development) |
 | Feed recipe schedule | planting → grow; firstFruitSet → fruit | starting value | 2026-12-15 | Starting value, no source |
 | Steering levers by growing medium | soil: climate, water-timing; bag: climate, water, feed | owner's | 2026-12-15 | Owner unified farm model, Dec 14, 2026 |
 | Top plants before crop ends | 42 days | sourced, not yet opened | 2026-12-15 | Produce Grower, "Tomatoes 101, part II"; CropKing (4 to 6 weeks before the crop ends) |
@@ -120,12 +120,12 @@ A `sourced` figure marked **not yet opened** (`opened: false`) was read through 
 | Figure | Value | Kind | Checked | Source |
 |---|---|---|---|---|
 | Share of available water before it slows | 0.30 at 5 mm/day, +0.04 per mm less | sourced, not yet opened | 2026-12-15 | FAO-56 (Irrigation and Drainage Paper 56, Tables 11, 12 and 22) (Table 22 at ETc about 5 mm a day) |
-| Crop coefficient (Kc) and stage days | ini 0.6, mid 1.05, end 0.9 (stages 25 / 35 / 40 / 20 days) | sourced, not yet opened | 2026-12-15 | FAO-56 (Irrigation and Drainage Paper 56, Tables 11, 12 and 22) (Table 12 and Table 11) |
+| Crop coefficient (Kc) and stage days | ini 0.6, mid 1.05 (1.15 trained up), end 0.9 (stages 25 / 35 / 40 / 20 days) | sourced, not yet opened | 2026-12-15 | FAO-56 (Irrigation and Drainage Paper 56, Tables 11, 12 and 22) (Table 12 (footnote 2 for plants trained 1.5 to 2 m up) and Table 11) |
 | Last watering before sunset | soil 4 h, bag 2 h before sunset | sourced, not yet opened | 2026-12-15 | Grodan; a greenhouse control vendor's published guidance (issue #316) |
 | Watering time shift per lean direction | 1 hours | starting value | 2026-12-15 | Starting value, no source |
 | Extra water on hot days | +20% at 85 °F, +30% at 95 °F | starting value | 2026-12-15 | A greenhouse control vendor (trial figure, issue #316) |
 | Days to full canopy water use | 60 days | starting value | 2026-12-15 | Starting value, no source |
-| Full root depth under drip | 1.25 ft | sourced, not yet opened | 2026-12-20 | FAO-56 (Irrigation and Drainage Paper 56, Tables 11, 12 and 22) (Table 22 (trimmed for drip); grows from 0.5 ft at planting to full depth by end of development) |
+| Full root depth under drip | 1.25 ft | starting value | 2026-12-26 | Starting value for drip beds, no source (Shallower than FAO-56 Table 22 (1.6 to 3.3 ft): check by digging beside a drip line; grows from 0.5 ft at planting to full depth by end of development) |
 | Feed recipe schedule | planting → grow; firstFruitSet → fruit | starting value | 2026-12-15 | Starting value, no source |
 | Steering levers by growing medium | soil: climate, water-timing; bag: climate, water, feed | owner's | 2026-12-15 | Owner unified farm model, Dec 14, 2026 |
 
@@ -174,12 +174,12 @@ A `sourced` figure marked **not yet opened** (`opened: false`) was read through 
 | Figure | Value | Kind | Checked | Source |
 |---|---|---|---|---|
 | Share of available water before it slows | 0.50 at 5 mm/day, +0.04 per mm less | sourced, not yet opened | 2026-12-15 | FAO-56 (Irrigation and Drainage Paper 56, Tables 11, 12 and 22) (Table 22 at ETc about 5 mm a day) |
-| Crop coefficient (Kc) and stage days | ini 0.6, mid 1, end 0.75 (stages 20 / 30 / 40 / 15 days) | sourced, not yet opened | 2026-12-15 | FAO-56 (Irrigation and Drainage Paper 56, Tables 11, 12 and 22) (Table 12 and Table 11) |
+| Crop coefficient (Kc) and stage days | ini 0.6, mid 1 (1.15 trained up), end 0.75 (stages 20 / 30 / 40 / 15 days) | sourced, not yet opened | 2026-12-15 | FAO-56 (Irrigation and Drainage Paper 56, Tables 11, 12 and 22) (Table 12 (footnote 2 for plants trained 1.5 to 2 m up) and Table 11) |
 | Last watering before sunset | soil 4 h, bag 2 h before sunset | sourced, not yet opened | 2026-12-15 | Grodan; a greenhouse control vendor's published guidance (issue #316) |
 | Watering time shift per lean direction | 1 hours | starting value | 2026-12-15 | Starting value, no source |
 | Extra water on hot days | +20% at 85 °F, +30% at 95 °F | starting value | 2026-12-15 | A greenhouse control vendor (trial figure, issue #316) |
 | Days to full canopy water use | 35 days | starting value | 2026-12-15 | Starting value, no source |
-| Full root depth under drip | 1.5 ft | sourced, not yet opened | 2026-12-20 | FAO-56 (Irrigation and Drainage Paper 56, Tables 11, 12 and 22) (Table 22 (trimmed for drip); grows from 0.5 ft at planting to full depth by end of development) |
+| Full root depth under drip | 1.5 ft | starting value | 2026-12-26 | Starting value for drip beds, no source (Shallower than FAO-56 Table 22 (2.3 to 3.9 ft): check by digging beside a drip line; grows from 0.5 ft at planting to full depth by end of development) |
 | Feed recipe schedule | planting → grow | starting value | 2026-12-15 | Starting value, no source |
 | Steering levers by growing medium | soil: climate, water-timing; bag: climate, water, feed | owner's | 2026-12-15 | Owner unified farm model, Dec 14, 2026 |
 
@@ -189,13 +189,13 @@ A `sourced` figure marked **not yet opened** (`opened: false`) was read through 
 |---|---|---|---|---|---|
 | Lettuce | Share of available water before it slows | 0.30 at 5 mm/day, +0.04 per mm less | sourced, not yet opened | 2026-12-20 | FAO-56 (Irrigation and Drainage Paper 56, Tables 11, 12 and 22) (Table 22 at ETc about 5 mm a day) |
 | Lettuce | Crop coefficient (Kc) and stage days | ini 0.7, mid 1, end 0.95 (stages 20 / 30 / 15 / 10 days) | sourced, not yet opened | 2026-12-15 | FAO-56 (Irrigation and Drainage Paper 56, Tables 11, 12 and 22) (Table 12 and Table 11) |
-| Lettuce | Full root depth under drip | 0.75 ft | sourced, not yet opened | 2026-12-20 | FAO-56 (Irrigation and Drainage Paper 56, Tables 11, 12 and 22) (Table 22 (trimmed for drip); grows from 0.5 ft at planting to full depth by end of development) |
+| Lettuce | Full root depth under drip | 0.75 ft | starting value | 2026-12-26 | Starting value for drip beds, no source (Shallower than FAO-56 Table 22 (1.0 to 1.6 ft): check by digging beside a drip line; grows from 0.5 ft at planting to full depth by end of development) |
 | Snap pea | Share of available water before it slows | 0.35 at 5 mm/day, +0.04 per mm less | sourced, not yet opened | 2026-12-20 | FAO-56 (Irrigation and Drainage Paper 56, Tables 11, 12 and 22) (Table 22 at ETc about 5 mm a day) |
 | Snap pea | Crop coefficient (Kc) and stage days | ini 0.5, mid 1.15, end 1.1 (stages 15 / 25 / 35 / 15 days) | sourced, not yet opened | 2026-12-20 | FAO-56 (Irrigation and Drainage Paper 56, Tables 11, 12 and 22) (Table 12 and Table 11) |
-| Snap pea | Full root depth under drip | 1.5 ft | sourced, not yet opened | 2026-12-20 | FAO-56 (Irrigation and Drainage Paper 56, Tables 11, 12 and 22) (Table 22 (trimmed for drip); grows from 0.5 ft at planting to full depth by end of development) |
+| Snap pea | Full root depth under drip | 1.5 ft | starting value | 2026-12-26 | Starting value for drip beds, no source (Shallower than FAO-56 Table 22 (2.0 to 3.3 ft): check by digging beside a drip line; grows from 0.5 ft at planting to full depth by end of development) |
 | Bush bean | Share of available water before it slows | 0.45 at 5 mm/day, +0.04 per mm less | sourced, not yet opened | 2026-12-20 | FAO-56 (Irrigation and Drainage Paper 56, Tables 11, 12 and 22) (Table 22 at ETc about 5 mm a day) |
 | Bush bean | Crop coefficient (Kc) and stage days | ini 0.5, mid 1.05, end 0.9 (stages 20 / 30 / 30 / 10 days) | sourced, not yet opened | 2026-12-20 | FAO-56 (Irrigation and Drainage Paper 56, Tables 11, 12 and 22) (Table 12 and Table 11) |
-| Bush bean | Full root depth under drip | 1.25 ft | sourced, not yet opened | 2026-12-20 | FAO-56 (Irrigation and Drainage Paper 56, Tables 11, 12 and 22) (Table 22 (trimmed for drip); grows from 0.5 ft at planting to full depth by end of development) |
+| Bush bean | Full root depth under drip | 1.25 ft | starting value | 2026-12-26 | Starting value for drip beds, no source (Shallower than FAO-56 Table 22 (1.6 to 2.3 ft): check by digging beside a drip line; grows from 0.5 ft at planting to full depth by end of development) |
 
 ## Plant problems seen on the walk
 

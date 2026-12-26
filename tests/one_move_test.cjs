@@ -394,6 +394,27 @@ t('grape Lush with two signs and full size Lush with none: the move is the cherr
   assert.strictEqual(eng.crop(GRAPE).name, 'Grape tomato', 'the plan’s own crop keeps its name');
 });
 
+// ── thinning clusters spares the small-fruited kinds ──
+t('Less fruit says to leave cherry and plum clusters whole where the house has them, and is ruled out where every full size plant is a plum', () => {
+  const inA = steered(engOf({}), HA, JUN28), full = inA.filter(o => F.moveCropOf(engOf({}), o) === 'tomato');
+  const wayOf = (id, base, looks) => {
+    const book = [JUN21, JUN28].reduce((kept, day) => walk(kept, HA, day, { tomato: looks }, base), bookOf(ZONES.apart));
+    return farmWeek(book, JUN28, base).weeks[HA].move.ways.find(w => w.id === id);
+  };
+  const lessFruit = base => wayOf('fewer', base, LEAN);
+  const small = (ids, name) => ({ ...plan, varieties: plan.varieties.concat({ ...plan.varieties.find(v => v.cropId === 'tomato'), id: 'v-small', name }),
+    plantings: plan.plantings.map(p => (ids.includes(p.id) ? { ...p, varietyId: 'v-small' } : p)) });
+  const plums = ids => small(ids, 'Plum Regal');
+  const noCherry = p => ({ ...p, plantings: p.plantings.filter(x => !inA.some(o => o.plantingId === x.id && F.moveCropOf(engOf({}), o) === 'cherry')) });
+  const fullIds = [...new Set(full.map(o => o.plantingId))];
+  assert.ok(fullIds.length > 1, 'House A has more than one full size planting');
+  assert.strictEqual(lessFruit(noCherry(plan)).how, 'Leave 4 per new cluster, not 5.');
+  assert.strictEqual(lessFruit(plums(fullIds.slice(0, 1))).how, 'Leave 4 per new cluster, not 5. Leave cherry and plum clusters whole.');
+  assert.strictEqual(lessFruit(plums(fullIds)).ruledOut, 'Plum clusters are not pruned.');
+  assert.strictEqual(lessFruit(small(fullIds, 'Red Grape')).ruledOut, 'Grape clusters are not pruned.');
+  assert.strictEqual(wayOf('more', plums(fullIds), LUSH).ruledOut, 'Plum clusters are not pruned.');
+});
+
 // ── the pace step ──
 /** New clusters at two a walk, then none: the plants have slowed. */
 const slowed = (book, g, crops) => [['2027-06-14', 2], ['2027-06-21', 2], [JUN28, 0]].reduce((b, [day, n]) =>
