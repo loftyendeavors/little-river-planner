@@ -167,26 +167,43 @@
     const lines = [seeds, [b.rows, b.crop].filter(Boolean).join(', '), stateSays(b), ...b.runs.map(cap)].filter(Boolean);
     return [tick(b), nameOf(b), tight ? h('span', lines.join(', ')) : lines.map(w => h('span', w)), x.more ? [smallTrays(x.more), h('span', alikes)] : null];
   }
-  const allSeeds = x => { const { part } = x.bands[0]; return Desk().amountText((part.unit === 'g' ? part.amount : Math.round(part.amount)) * x.more, part.unit); };
+  /** The seed of trays all alike together: of a sowing recorded in part, what is left. */
+  const allSeeds = x => {
+    const { part, state } = x.bands[0], left = part.partial && state === 'open', each = left ? part.openAmount : part.amount;
+    return `${Desk().amountText((part.unit === 'g' ? each : Math.round(each)) * x.more, part.unit)}${left ? ' left' : ''}`;
+  };
+  /** The seed of a sowing that is listed, not drawn: what it takes, or what is left, done and skipped of one recorded in part. */
+  function lineSeeds(l) {
+    if (l.state === 'part') return [`${Desk().amountText(l.openAmount, l.unit)} left`, l.doneAmount > 0 ? `${num(l.doneAmount)} done` : '', l.skippedAmount > 0 ? `${num(l.skippedAmount)} skipped` : ''].filter(Boolean).join(', ');
+    return l.amount > 0 ? Desk().amountText(l.state === 'done' && l.doneAmount > 0 ? l.doneAmount : l.amount, l.unit) : '';
+  }
   /** On the one page: rows, seeds a cell and seeds in columns, the rest in small under the name. */
   function wordsSmall(b, x) {
     const state = [b.crop, stateSays(b), b.part.partial && b.state === 'open' ? b.seeds : '', b.skipped, b.hand, ...b.runs].filter(Boolean).join(', ');
     return [tick(b), nameOf(b), h('span', b.from === b.to ? num(b.from) : `${num(b.from)}–${num(b.to)}`), h('span', b.each), h('b', b.figure), state ? h('small', cap(state)) : null, x.more ? h('small', smallTrays(x.more), `${num(x.more)} alike, ${allSeeds(x)} in all`) : null];
   }
   function trayBlock(x, big) {
-    const drawn = drawTray(x, big), tight = x.bands.filter(b => b.part).length > 6;
-    const bars = x.bands.map(b => (b.part ? h('i.np-sheet-bar') : null));
-    const els = x.bands.map(b => h('div.np-sheet-label', { 'data-empty': !b.part, dataset: b.part ? { line: b.part.key } : {} }, b.part ? (big ? wordsLarge(b, x, tight) : wordsSmall(b, x)) : h('span', b.rows)));
+    const drawn = drawTray(x, big), named = x.named || x.bands, tight = named.filter(b => b.part).length > 6;
+    const bars = named.map(b => (b.part ? h('i.np-sheet-bar') : null));
+    const els = named.map(b => h('div.np-sheet-label', { 'data-empty': !b.part, dataset: b.part ? { line: b.part.key } : {} }, b.part ? (big ? wordsLarge(b, x, tight) : wordsSmall(b, x)) : h('span', b.rows)));
     const holder = h('div.np-sheet-labels', { style: { marginTop: `${drawn.top}pt` } }, bars, els);
-    const el = h('div.np-sheet-tray', { dataset: { hook: 'nursery-sheet-tray', trays: String(x.more || 1), name: x.name } },
-      h('p', h('b', x.name), x.beside ? h('span', x.beside) : null, big ? h('span.np-sheet-end', x.size) : [h('span.np-sheet-small', x.size), h('span.np-sheet-cols', h('span', 'Rows'), h('span', 'A cell'), h('span', 'Seeds'))]),
+    const el = h('div.np-sheet-tray', { dataset: { hook: 'nursery-sheet-tray', trays: String(named[0] === x.bands[0] ? x.more || 1 : 0), name: x.name } },
+      h('p', h('b', x.name), x.beside ? h('span', x.beside) : null, x.named ? h('span', `rows ${num(named[0].from)} to ${num(named[named.length - 1].to)}`) : null, big ? h('span.np-sheet-end', x.size) : [h('span.np-sheet-small', x.size), h('span.np-sheet-cols', h('span', 'Rows'), h('span', 'A cell'), h('span', 'Seeds'))]),
       h('div', drawn.svg, holder));
-    return { el, settle: () => settle({ box: holder, els, bars }, drawn) };
+    return { el, settle: () => settle({ box: holder, els, bars }, { ...drawn, places: named.map(b => drawn.places[x.bands.indexOf(b)]) }) };
+  }
+  /** A tray with more names than a page is long stands twice, each time with half of them, and again if need be. */
+  function halve(x) {
+    const named = x.named || x.bands, half = Math.ceil(named.length / 2);
+    return named.length < 2 ? [x] : [{ ...x, named: named.slice(0, half) }, { ...x, named: named.slice(half) }];
   }
   function addTrays(paper, list, big) {
     for (let i = 0; i < list.length; i += 2) {
       const pair = list.slice(i, i + 2).map(x => trayBlock(x, big));
-      paper.add(h('div.np-sheet-pair', pair.map(b => b.el)), { settle: () => pair.forEach(b => b.settle()) });
+      const el = h('div.np-sheet-pair', pair.map(b => b.el));
+      paper.add(el, { settle: () => pair.forEach(b => b.settle()) });
+      const halves = paper.fits() ? [] : list.slice(i, i + 2).flatMap(halve);
+      if (halves.length > pair.length) { el.remove(); addTrays(paper, halves, big); }
     }
   }
 
@@ -213,7 +230,7 @@
       paper.add(heading(g.title, g.sub, to.length === 1 ? `for ${to[0]}` : ''));
       for (let i = 0; i < g.jobs.length; i += 4) {
         paper.add(h('div.np-sheet-live', { 'data-big': big }, g.jobs.slice(i, i + 4).map(t => {
-          const n = Math.ceil(t.line.trays - 1e-9), each = Week().says.seedsACell(t.line), amount = t.line.amount > 0 ? Desk().amountText(t.line.amount, t.line.unit) : '';
+          const n = Math.ceil(t.line.trays - 1e-9), each = Week().says.seedsACell(t.line), amount = lineSeeds(t.line);
           return h('div', { dataset: { hook: 'nursery-sheet-live', trays: String(n), line: t.key } }, word(t) === 'sown' ? box(true) : null, smallTrays(n), h('p', h('b', t.line.name), h('span', plural(n, 'tray')), amount ? h('span', `${amount}${each ? `, ${num(each, 1)} a cell` : ''}`) : null, to.length > 1 ? h('span', `for ${Desk().goesTo(t)[0]}`) : null, word(t) ? h('span', word(t)) : null));
         })));
       }
@@ -224,7 +241,7 @@
   function addPots(paper, d) {
     for (const g of d.pots) {
       paper.add(heading(g.title));
-      for (const t of g.jobs) paper.add(row(t, t.line.name, t.line.variety ? T.short(t.line.crop.name) : '', Week().says.whereOf(g, t).join(', '), [Desk().amountText(t.line.amount, t.line.unit), t.state === 'skipped' ? 'skipped' : ''].filter(Boolean).join(', '), d.isOpen(t)), { under: g.title });
+      for (const t of g.jobs) paper.add(row(t, t.line.name, t.line.variety ? T.short(t.line.crop.name) : '', Week().says.whereOf(g, t).join(', '), [lineSeeds(t.line), t.state === 'skipped' ? 'skipped' : ''].filter(Boolean).join(', '), d.isOpen(t)), { under: g.title });
     }
   }
   /** What leaves the benches: potted up, hardened off, planted out. Several varieties for the towers are one line, as one walk with one stack of sheets. */

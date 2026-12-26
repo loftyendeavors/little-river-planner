@@ -168,6 +168,16 @@ with sync_playwright() as p:
     page.evaluate("LRFSowView.figures().list.forEach((l, i) => { l.was = l.name; l.name = ['Madame Butterfly Improved Bronze with White', 'Chantilly Extra Early Long Stemmed Salmon'][i % 2]; })")
     check("long variety names wrap or go over to the next page whole", all(fits(page.evaluate(PAPER, [form, [day]])) for form in ("drawn", "page") for day in (pick["big"], live_day)))
     page.evaluate("LRFSowView.figures().list.forEach(l => { l.name = l.was; delete l.was; })")
+    # what no day of the farm has: a tray of twenty varieties with long names, and pots sown in part
+    odd = page.evaluate('''([PAPER, day]) => { const real = LRFNurseryWeek.dayOf, paper = eval(PAPER), out = [];
+      LRFNurseryWeek.dayOf = iso => { const d = real(iso), g = d.groups.find(x => x.kind === 'trays'), x = g.trays[0], job = g.jobs[0], p = x.t.parts[0], kin = [...Array(20).keys()].map(i => ({ ...job, key: 'v' + i, line: { ...job.line, key: 'v' + i } }));
+        const t = { ...x.t, cells: 200, rows: 20, cols: 10, emptyFrom: null, parts: kin.map((k, i) => ({ ...p, key: k.key, line: k.line, name: 'Madame Butterfly Improved Bronze with White ' + i, from: i + 1, to: i + 1, cells: 10, amount: 10, openAmount: 10, partial: false, state: 'open' })) };
+        const half = { ...job, key: 'pots', state: 'part', line: { ...job.line, key: 'pots', state: 'part', amount: 98, openAmount: 49, doneAmount: 49, skippedAmount: 0 } };
+        return { ...d, groups: [{ ...g, trays: [{ t, at: 1, of: 1 }], jobs: kin, open: kin }, { kind: 'pots', title: 'Pots', trays: [], jobs: [half], open: [half], day: iso }] }; };
+      try { for (const form of ['drawn', 'page']) out.push({ ...paper([form, [day]]), pots: document.querySelector('#printSheet [data-line="pots"]').textContent }); } finally { LRFNurseryWeek.dayOf = real; }
+      return out; }''', [PAPER, pick["tray"]])
+    check("a tray with more names than a page holds stands again with the rest of them: every name once, none cut", all(fits(r) and [x["key"] for t in r["trays"] for x in t["rows"]] == [f"v{i}" for i in range(20)] and sum(t["n"] for t in r["trays"]) == 1 for r in odd), odd)
+    check("pots sown in part say what is left and what is done", all("49 seeds left, 49 done" in r["pots"] for r in odd), [r["pots"] for r in odd])
     # Print at the head of the page prints what is on screen: each day of the week that has work, or the day picked
     page.evaluate("window.print = () => {}")
     busy = page.evaluate("(() => { const n = new Map(); for (const d of LRFTrayMap.days(LRFSowView.figures().list)) { const m = LRFTrays.monday(d); n.set(m, (n.get(m) || []).concat(d)); } return [...n.values()].find(x => x.length >= 2 && x.length <= 4); })()")
