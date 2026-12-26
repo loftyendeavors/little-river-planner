@@ -3,7 +3,7 @@
  * change until it is sent, js/climateboard.js draws this.
  *
  * The controller keeps heat, cooling and vents as offsets from the set point in force; a grower thinks in temperatures. This file turns
- * one into the other. How the controller behaves, as seen on the owner's three (project notes, Dec 14 and 15, 2026):
+ * one into the other. How the controller behaves, as seen on three in use:
  *   - an output is in AUTO, or OFF. ON, and a vent moved by hand, are a run: they end by themselves after `on2auto` minutes, in AUTO,
  *     whatever the output was in before. OFF never ends by itself, and holds a vent shut.
  *   - a vent opens in five steps, the first one step size over the set point. Rain or a wind alarm pulls it back to the first step.
@@ -73,7 +73,7 @@
   const whole = set => !!set && [...HEAT, ...COOL, ...VENT].every(k => set[k] && set[k].mode) && Number.isFinite(set.alarm1l) && Number.isFinite(set.alarm1h);
 
   /** The things of a house a grower works, in the order they come on from cold to hot: each with the outputs behind it.
-   * names: what each output moves, { [output]: { as, name } }, from the house's record and from what he has named since. */
+   * names: what each output moves, { [output]: { as, name } }, from the house's record and from what the grower has named since. */
   function things(set, names) {
     const out = [], lost = [];
     const named = key => names[key] || null;
@@ -533,7 +533,7 @@
         if (BY.has(g.by)) fields.by = g.by;
         if (g.next === '' || BY.has(g.next)) fields.next = g.next;
         for (const k of ['n', 'atF', 'btu', 'size', 'cfm', 'long', 'gap']) if (Number.isFinite(g[k])) fields[k] = g[k];
-        if (kind === 'heater' && (r.id === 'a' || r.id === 'b') && fields.btu === 200000) delete fields.btu;   // the planner's own old figure, not his (#1046)
+        if (kind === 'heater' && (r.id === 'a' || r.id === 'b') && fields.btu === 200000) delete fields.btu;   // the planner's own old figure, not the grower's
         house = putThing(r, house, kind, fields, at) || house;
       }
       for (const key of Object.keys((freed && freed[r.id]) || {})) {

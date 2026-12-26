@@ -310,7 +310,7 @@
           dataset: { hook: 'wf-phone-clocks' }
         }, 'Clocks')):null);
   }
-  // Water, round 23. The farm model owns the verdict and supplies the points
+  // The farm model owns the verdict and supplies the points
   // behind it. The map and the list open the same card for that report.
   const farmToday = () => E.farmDayOf(Date.now(), E.farmTimeZone(App.state.plan));
   const leakVerdict = item => item.open ? 'Leak found' : item.verdict + ' leak';
@@ -1606,7 +1606,7 @@
     // The tank is the meter: a mix counts as fed when it is recorded. Logged waterings estimate the same fertilizer and stand
     // in the mixes' place only where they account for more, Dosatron by Dosatron (W.gardenFeed). A pH tank feeds nothing.
     // A mix whose reports disagree is not counted until the grower has said which stands: which report came first is no
-    // reason to show its pounds as the nitrogen applied (Codex on #115). It is counted among the mixes, and said.
+    // reason to show its pounds as the nitrogen applied. It is counted among the mixes, and said.
     const mixes=W.groups(book(),'refill').filter(g=>D.feedOf(g.chosen.tankId) && g.chosen.gardenId===id && new Date(g.chosen.at).getFullYear()===year)
       .map(g=>({...(g.unsettled.length?{n:null,p:null,k:null}:W.nutrientTotals(Object.values(g.chosen.items))),at:g.chosen.at,tank:D.feedOf(g.chosen.tankId),review:g.unsettled.length>0}));
     const feed=W.gardenFeed(mixes,deliveries.map(d=>({n:d.totals?.n ?? null,p:d.totals?.p ?? null,k:d.totals?.k ?? null,at:d.at,tank:d.feed.tankId})));
