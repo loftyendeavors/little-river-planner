@@ -158,7 +158,7 @@
     el.toggleAttribute('data-pick', !!first && first.parts.some(p => p.pick));
     el.toggleAttribute('data-small', !!small);
     el.toggleAttribute('data-clash', !!b.clash);
-    el.toggleAttribute('data-bare', !!first && !photosOf(first.parts).length);
+    el.toggleAttribute('data-bare', first ? !photo(photosOf(first.parts), 1) : b.state !== 'open');
     if (level) {
       const lying = L.kind === 'lying', size = q[3] - 8, room = q[2] - 8 - (lying ? 28 : 0) - (first || b.state === 'open' ? size + 10 : 0) - (lying && word ? Draw.width(word, 15, 400) + 12 : 0) - 10;
       const all = first ? names(first.parts) + (many ? ` and ${list.length - 1} more` : '') : bare, crop = first ? first.parts[0].crop : '', fits = t => Draw.width(t, lying ? 15 : 16, 600), beside = L.w - PAD - q[0] - q[2] - 10;
@@ -190,7 +190,7 @@
       const a = boxes.get(list[0].id), z = boxes.get(list[list.length - 1].id), part = list[0].parts[0], tone = list[0].more != null ? Draw.tones.more(list[0].more) : part ? Draw.tones.crop(part) : Draw.tones.open(), word = due(list[0].id), high = z[1] + z[3] - a[1], title = part ? part.name : 'Open';
       const one = list.length < 2 && Draw.width(title, 16, 600) + 8 + Draw.width(word, 15, 400) <= L.column - a[2] - 18;   // side by side where the line has room, else under each other
       const words = [h('b', title, one && word ? h('em', word) : null), !one && word ? h('em', word) : null, list.length > 2 ? h('em', `Towers ${list[0].number} to ${list[list.length - 1].number}`) : null];
-      return h('button', { type: 'button', 'aria-label': name(list[0].id), dataset: { bed: list[0].id, lies: 'towers' }, style: at([a[0], a[1], L.column - 8, high]), onclick: () => press(list[0].id) },
+      return h('button', { type: 'button', 'aria-label': name(list[0].id), dataset: { bed: list[0].id, lies: 'towers' }, style: at([a[0], a[1], L.column - 8, high]), onclick: e => press(list[0].id, e) },
         list.map(b => {
           const q = boxes.get(b.id);
           return h('span.np-tower', { dataset: { piece: b.id }, style: at([0, q[1] - a[1], q[2], q[3]]) }, h('i.np-ground', { style: { background: Draw.fill(tone) } }), part ? photo(part.photos, q[2] - 6) : null);
@@ -207,7 +207,7 @@
         x += w;
         return h('i', { dataset: { what }, style: { left: `${round3(left)}px`, width: `${round3(w - (j < list.length - 1 ? 2 : 0))}px`, background: Draw.fill(tone), paddingLeft: `${j ? 8 : q[3] + 4}px` } }, [`${n} ${what}`, String(n)].find(t => Draw.width(t, 13, 600) <= room) || '');
       });
-      return h('button', { type: 'button', 'aria-label': name(c.id), dataset: { bed: c.id, lies: 'crates' }, style: at([q[0], q[1] - 24, L.w - 2 * PAD, L.pitch - 8]), onclick: () => press(c.id) },
+      return h('button', { type: 'button', 'aria-label': name(c.id), dataset: { bed: c.id, lies: 'crates' }, style: at([q[0], q[1] - 24, L.w - 2 * PAD, L.pitch - 8]), onclick: e => press(c.id, e) },
         h('span.np-words-of', h('b', c.crop), h('em', c.lines[0])), h('span.np-tower', { dataset: { piece: c.id }, style: at([0, 24, q[2], q[3]]) }, h('i.np-ground', { style: { background: 'var(--np-field)' } }, bar), photo([c.photo], q[3] - 8)));
     });
   }
@@ -500,6 +500,7 @@
       const tall = grip.closest('.np-doing').toggleAttribute('data-tall');
       grip.setAttribute('aria-expanded', String(tall));
     } });
+    let chosen = '';
     const set = (words, all) => {
       if (words) [head.textContent, about.textContent] = words;
       if (!all) return;
@@ -514,6 +515,9 @@
         return el;
       }));
       list.scrollTop = top;
+      const mine = list.querySelector('[aria-pressed="true"]'), low = mine ? mine.offsetTop - list.offsetTop : 0;
+      if (mine && mine.dataset.bed !== chosen && (low < top || low + mine.offsetHeight > top + list.clientHeight)) list.scrollTop = low;   // a bed pressed on the farm is brought into sight here, once
+      chosen = mine ? mine.dataset.bed : '';
       if (held >= 0 && list.children[held]) list.children[held].focus({ preventScroll: true });
     };
     set(null, rows);

@@ -251,6 +251,14 @@ body > .np-map { grid-row: 4; }
   .np-map-where small { display: none; }
   .np-map-strip:not(.np-doing) .np-keys .np-key:last-child { width: var(--np-key-bar); padding: 0; gap: 0; font-size: 0; }
 }
+/* a phone on its side has the computer's page: no keys that are out of sight in its head, and no names on a farm too small for them */
+@media (max-width: 960px) {
+  .np-map:not([data-open]) :is(.np-turns, .np-map-where), .np-map[data-open] > .np-head > h1 { display: none; }
+}
+@media (max-height: 500px) {
+  body:not(.phone) .np-map:not([data-near]) .np-map-names { display: none; }
+  body:not(.phone) .np-map[data-open] .np-map-strip:not(.np-doing) { display: none; }
+}
 /* ── on a phone (js/mappocket.js) ── the farm fills the screen; its head lies over it, three keys stand under it, and what is being done comes up
    from the foot */
 .np-map :is(.np-phone-only, .np-map-three:empty, .np-scrim), body:not(.phone) .np-map :is([data-hook="map-day-key"], .np-key[aria-label="Find"], .np-map-strip > .np-map-sample ~ .np-key) { display: none; }
@@ -310,7 +318,7 @@ body > .np-map { grid-row: 4; }
 .phone > .np-map .np-doing > header { flex: none; display: flex; align-items: center; gap: var(--np-space-8); min-height: 68px; padding: var(--np-space-16) var(--np-space-16) var(--np-space-8); }
 .phone > .np-map .np-doing > header > p { flex: 1; min-width: 0; display: block; white-space: normal; }
 .phone > .np-map .np-doing > header :is(b, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.phone > .np-map .np-doing > header small { font-size: var(--np-type-15); line-height: 20px; }
+.phone > .np-map .np-doing > header small { font-size: var(--np-type-15); line-height: 20px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
 .phone > .np-map .np-doing > header > .np-key { z-index: 2; height: var(--np-key); }
 .phone > .np-map .np-doing > .np-map-list { margin: 0; padding: 0 var(--np-space-8); scrollbar-width: none; }
 .phone > .np-map .np-doing > .np-keys { width: 100%; margin: 0; box-sizing: border-box; flex: none; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: var(--np-space-8); padding: var(--np-space-8) var(--np-space-12); }
@@ -331,7 +339,7 @@ body > .np-map { grid-row: 4; }
 .phone > .np-map .np-form-row { grid-template-columns: 72px 1fr; }
 .phone > .np-map .np-scrim { position: absolute; inset: 0; z-index: 4; display: block; background: rgba(19, 36, 28, 0.38); opacity: 0; pointer-events: none; transition: opacity var(--speed-move) var(--ease); }
 .phone > .np-map .np-over-map:has(> :is(.np-drawer:not([inert]), .np-menu[data-on])) > .np-scrim { opacity: 1; pointer-events: auto; }
-body.phone:has(> .np-map:not([hidden])) .toast { inset: auto 12px calc(var(--np-foot) + env(safe-area-inset-bottom, 0px) + 8px); max-width: none; transform: none; justify-content: space-between; }
+body.phone:has(> .np-map:not([hidden])) .toast { inset: auto 12px calc(var(--np-foot) + env(safe-area-inset-bottom, 0px) + 8px); width: auto; max-width: none; height: auto; min-height: var(--np-key-big); padding-left: var(--np-space-16); transform: none; justify-content: space-between; white-space: normal; }
 /* a garden opened there: its card, its ground, and every bed a button of its own */
 .np-pocket { position: absolute; left: 0; right: 0; top: 52px; bottom: 0; z-index: 2; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; touch-action: pan-y; pointer-events: auto; }
 .np-pocket::-webkit-scrollbar { display: none; }

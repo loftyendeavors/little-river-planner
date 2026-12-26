@@ -211,7 +211,7 @@
     }
     function freshPocket() {
       const { name, chosen: c, offers } = hand, [lead, note] = line();
-      foot.sheet.set([[name.crop, name.variety].filter(Boolean).join(', '), c ? [lead, note].filter(Boolean).join(', ') : offers.beds.length ? lead : `${lead}. ${note}`],
+      foot.sheet.set([[name.crop, name.variety].filter(Boolean).join(', '), c ? [lead, note].filter(Boolean).map((t, i) => (i ? t[0].toLowerCase() + t.slice(1) : t)).join(', ') : offers.beds.length ? lead : `${lead}. ${note}`],
         offers.beds.map(a => ({ bed: a.id, name: say().where(a.id), quiet: a.how === 'part' ? a.words[0] : a.first ? `pick ${said(a.first)}` : '', on: !!c && c.id === a.id, go: () => (c && c.id === a.id ? unlay() : press(a.id)) })));
     }
     function strip() {

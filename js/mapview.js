@@ -817,7 +817,7 @@
         let text = whole();
         if (!text) {   // sooner over the foot of the garden above than cut to a letter
           edge = upTo(named);
-          text = whole() || n.g.name;
+          text = (this.phone ? size(words[0]) <= edge && words[0] : whole()) || n.g.name;   // on a phone its first word is enough: the rest would lie over the beds
         }
         while (text.length > 2 && size(text) > edge) text = `${text.replace(/…$/, '').slice(0, -1).trim()}…`;
         const count = this.arena ? '' : this.say.name(n.g, this.day, this.front ? 'name' : this.ask).find(t => size(text) + 7 + Draw.width(t, thin, 400) <= edge) || '', key = `${text}|${count}|${bold}`;
