@@ -6170,7 +6170,7 @@ button.gc-cell { cursor: pointer; } button.gc-cell:hover { background: var(--pap
 .gc-add { flex: 1; height: 36px; } .gc-scout[hidden] { display: none; }
 .gc-form { display: grid; justify-items: start; gap: var(--space-8); padding: var(--space-8) var(--space-4) var(--space-12); } .gc-form > .ah-review { width: 100%; box-sizing: border-box; padding: 0; border: 0; }
 .gc-many { white-space: normal !important; text-align: left; }   /* the amounts of a crop sold as several things, on lines of their own */
-.gc-none-fit { margin-top: 0; margin-bottom: 0; color: var(--muted); }
+.gc > .gc-none-fit { margin: 0 var(--space-16); color: var(--muted); }
 .gc-warns:empty { display: none; } .gc-warns p { margin: 0; color: var(--flag-deep); font-size: var(--type-13); line-height: 1.4; }
 
 /* a press answers at once */
