@@ -420,9 +420,10 @@ body:not(.phone) .np-curve::before { content: ""; position: absolute; inset: -12
 .phone > .np-map :is(.np-farm-map, .np-over-map) { border-radius: 0; }
 .phone > .np-map > .np-head { position: absolute; left: 0; right: 0; top: 0; z-index: 1; display: flex; align-items: center; gap: var(--np-space-8); height: 76px; padding: var(--np-space-16) var(--np-space-16) var(--np-space-12); pointer-events: none; }
 .phone > .np-map > .np-head::before { content: ""; position: absolute; inset: 0 0 -8px; z-index: -1; background: linear-gradient(var(--np-sage) 86%, transparent); opacity: 0; transition: opacity var(--speed-move) var(--ease); }
-.phone > .np-map:is([data-near], [data-open]) > .np-head::before { opacity: 1; }
+.phone > .np-map:is([data-near], [data-under], [data-open]) > .np-head::before { opacity: 1; }
 .phone > .np-map > .np-head > h1 { display: none; }
 .phone > .np-map > .np-head .np-key { pointer-events: auto; }
+.phone > .np-map :is(.np-head, .np-map-three) .np-key { touch-action: none; } /* two fingers that start on a key would enlarge the page, and the farm under it takes every pinch that could undo that */
 .phone > .np-map > .np-head > .np-keys { flex: 1; gap: var(--np-space-8); margin: 0; }
 .phone > .np-map > .np-head > .np-keys .np-key { padding: 0 var(--np-space-12); }
 .phone > .np-map > .np-head > .np-keys .np-key .np-icon { width: 16px; height: 16px; stroke-width: 2.4; }

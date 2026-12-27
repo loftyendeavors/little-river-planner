@@ -412,8 +412,8 @@
     }
     /** The nearest place the middle of the view may stand: the farm never leaves the page. */
     held(x, y, s) {
-      const w = this.w / 2 / s, tall = this.h / 2 / s, B = this.arena || this.lay.box, H = this.home(), m = 70 / s, within = (v, a, b) => (a > b ? null : clamp(v, a, b));
-      const X = within(x, B[0] - m + w, B[2] + m - w), Y = within(y, B[1] - m - (this.phone ? this.phone.top : 0) / s + tall, B[3] + m + this.foot / s - tall);
+      const w = this.w / 2 / s, tall = this.h / 2 / s, B = this.arena || this.lay.box, H = this.home(), m = 70 / s, side = this.phone ? 12 / s : m, within = (v, a, b) => (a > b ? null : clamp(v, a, b));
+      const X = within(x, B[0] - side + w, B[2] + side - w), Y = within(y, B[1] - m - (this.phone ? this.phone.top : 0) / s + tall, B[3] + m + this.foot / s - tall);
       return [X ?? (B[0] + B[2]) / 2, Y ?? (B[1] + B[3]) / 2 - ((B[1] + B[3]) / 2 - H.y) * H.s / s];
     }
 
@@ -567,6 +567,7 @@
       const s = this.s, d = this.dpr, whole = v => Math.round(v * d) / d;
       let x = this.w / 2 - this.cam.x * s, y = this.h / 2 - this.cam.y * s;
       if (standing) [x, y] = [whole(x), whole(y)];
+      if (this.phone && this.lay) this.tell.under(this.lay.box ? this.lay.box[1] * s + y - 24 < this.phone.top : false);
       this.world.style.transform = `translate3d(${x.toFixed(3)}px,${y.toFixed(3)}px,0) scale(${s.toFixed(6)})`;
       for (const n of this.names.values()) {
         if (!n.text) continue;
@@ -854,12 +855,12 @@
         const upTo = list => (list.length ? (Math.min(...list.map(g => g.sheet[0])) - q[0]) * scale - 10 : Math.max(q[2] * scale, this.screenRoom(q, scale)));
         const across = after.filter(g => g.sheet[1] < line + 5 / scale && g.sheet[1] + g.sheet[3] > line - 5 / scale);
         let edge = upTo([...named, ...across]);
-        // a name with no room says its first and last word, then its first, and only then is it cut
-        const words = n.g.name.split(' '), whole = () => [n.g.name, `${words[0]} ${words[words.length - 1]}`, words[0]].find(t => t.length > 3 && size(t) <= edge);
+        // a name with no room says less of itself (js/maplay.js), and only then is it cut
+        const says = this.lay.says(n.g), whole = () => says.find(t => size(t) <= edge);
         let text = whole();
         if (!text) {   // sooner over the foot of the garden above than cut to a letter; not over one that goes on beside it
           edge = upTo([...named, ...across.filter(g => g.sheet[1] + g.sheet[3] > q[1])]);
-          text = (this.phone ? size(words[0]) <= edge && words[0] : whole()) || n.g.name;   // on a phone its first word is enough: the rest would lie over the beds
+          text = (this.phone ? says[says.length - 1] : whole()) || n.g.name;   // on a phone the shortest: that much room js/mappocket.js leaves it
         }
         while (text.length > 2 && size(text) > edge) text = `${text.replace(/…$/, '').slice(0, -1).trim()}…`;
         const count = this.arena ? '' : this.say.name(n.g, this.day, this.front ? 'name' : this.ask).find(t => size(text) + 7 + Draw.width(t, thin, 400) <= edge) || '', key = `${text}|${count}|${bold}`;
@@ -871,19 +872,21 @@
       if (any && this.phone) this.setBack(scale);
       if (any) this.put(!this.mode);
     }
-    /** On a phone, the last name on a line that was cut at the screen's edge begins sooner instead, where the line is free before it. */
+    /** On a phone a name that was cut short begins sooner instead, where the line is free before it: at the screen's edge, and beside another garden. */
     setBack(scale) {
       const all = [...this.names.values()], wide = t => Draw.width(t, 13, 600);
       for (const n of all) {
-        const q = n.g.sheet, line = q[1] - 15 / scale, need = wide(n.g.name) - this.screenRoom(q, scale), near = m => m !== n && Math.abs(m.g.sheet[1] - q[1]) < 17 / scale;
-        if (n.text === n.g.name || need <= 0 || all.some(m => near(m) && m.g.sheet[0] > q[0])) continue;
+        if (n.text === n.g.name) continue;
+        const q = n.g.sheet, line = q[1] - 15 / scale, near = m => m !== n && Math.abs(m.g.sheet[1] - q[1]) < 17 / scale, crosses = b => b[1] < line + 8 / scale && b[1] + b[3] > line - 8 / scale;
+        const after = all.filter(m => m.g.sheet[0] > q[0] && (near(m) || crosses(m.g.sheet))), room = after.length ? (Math.min(...after.map(m => m.g.sheet[0] - (m.back || 0) / scale)) - q[0]) * scale - 10 : this.screenRoom(q, scale);
         const before = Math.max(...all.filter(m => m !== n && m.g.sheet[0] <= q[0]).map(m => {
           const b = m.g.sheet;
-          return Math.max(near(m) ? b[0] + m.w / scale : -Infinity, b[1] < line + 5 / scale && b[1] + b[3] > line - 5 / scale ? b[0] + b[2] : -Infinity);
+          return Math.max(near(m) ? b[0] + m.w / scale : -Infinity, crosses(b) ? b[0] + b[2] : -Infinity);
         }), this.home().x - (this.w / 2 - 12) / scale);
-        if ((q[0] - before) * scale - 10 < need) continue;
-        Object.assign(n, { text: n.g.name, back: need, w: wide(n.g.name) });
-        n.el.replaceChildren(h('b', n.g.name));
+        const text = this.lay.says(n.g).find(t => wide(t) - room <= (q[0] - before) * scale - 10), back = text ? Math.max(0, wide(text) - room) : 0;
+        if (!text || !back || wide(text) <= wide(n.text)) continue;
+        Object.assign(n, { text, back, w: wide(text) });
+        n.el.replaceChildren(h('b', text));
       }
     }
     /** With no garden after it on its line, a name may run to the edge of the page. */

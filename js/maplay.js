@@ -18,6 +18,8 @@
  *             opens: the garden that opens at a press on it, which in a big field is its ten
  *     rooms, room(id)     all that opens at a press, the tens in place of their field; one of them by its id, or by the id of the field
  *
+ *     says(garden)        its name, then less and less of it for a place with less room: each still tells it from the others
+ *
  *   LRFMapLay.whole(gardens)          the same of gardens that have been moved
  *
  *   LRFMapLay.open(garden, W, H, { beside, rows })     how it lies once it is opened, in a room of W by H pixels: { w, h, level, boxes: [[bed's id,
@@ -136,6 +138,16 @@
     }
     return whole(cards.map(({ size, at, ...card }) => ({ ...card, thick: THICK, sheet: [...at, ...size], beds: card.beds.map(b => ({ ...b, q: [at[0] + b.q[0], at[1] + b.q[1], b.q[2], b.q[3]] })) })));
   }
+  /**
+   * What a garden may be called where its whole name has no room, the longest first. Among three glasshouse gardens "Glass" says nothing, so what
+   * stays longest is the word that none of the gardens that begin alike has: "Glass GH Front" is "Glass Front", then "Front". A single letter takes the word before it: "House A".
+   */
+  function says(name, others) {
+    const words = name.split(' ').map(w => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')).filter(Boolean), last = words.length - 1, alike = others.map(n => n.split(' ')).filter(o => o[0] === words[0]), taken = new Set(alike.flat());
+    const i = alike.length ? words.findIndex((w, n) => n && !taken.has(w)) : -1, own = i < 0 ? '' : words[i].length > 2 || i < 2 ? words[i] : `${words[i - 1]} ${words[i]}`;
+    const all = [own && `${words[0]} ${own}`, last > 0 && `${words[0]} ${words[last]}`, own, !alike.length && words[0]];
+    return [name, ...new Set(all.filter(t => t && t.length > 3 && t.length < name.length))];
+  }
   /** Gardens where they stand, as the page asks for them: { gardens, box, bed(id), rooms, room(id) }. */
   function whole(gardens) {
     const where = new Map(), ends = i => gardens.map(g => g.sheet[i] + (i > 1 ? g.sheet[i - 2] : 0));
@@ -143,9 +155,9 @@
       if (g.fold) g.tens = tensOf(g);
       for (const opens of g.tens || [g]) for (const b of opens.beds) where.set(b.id, { ...b, garden: g, opens });
     }
-    const rooms = gardens.flatMap(g => g.tens || [g]);
+    const rooms = gardens.flatMap(g => g.tens || [g]), called = new Map(gardens.map(g => [g.id, says(g.name, gardens.filter(o => o !== g).map(o => o.name))]));
     return {
-      gardens, rooms, box: gardens.length ? [Math.min(...ends(0)), Math.min(...ends(1)), Math.max(...ends(2)), Math.max(...ends(3))] : null, bed: id => where.get(id),
+      gardens, rooms, says: g => called.get(g.id) || [g.name], box: gardens.length ? [Math.min(...ends(0)), Math.min(...ends(1)), Math.max(...ends(2)), Math.max(...ends(3))] : null, bed: id => where.get(id),
       room: id => rooms.find(g => g.id === id || g.field === id) || gardens.find(g => !g.tens && String(id).startsWith(`${g.id}~`))   // on another page the field may stand in one row
     };
   }
