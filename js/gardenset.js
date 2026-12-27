@@ -79,6 +79,11 @@
 
   /** Is it in the ground or its seed sown, by the grower's own record? */
   const begun = p => ['sow', 'field'].some(k => typeof (p.done || {})[k] === 'string');
+  /** Why a crop is picked on no day, in the engine's own words: the frost, or a harvest that starts after the last day its ground allows. */
+  function unpicked(eng, p, r) {
+    const said = eng.warnings(p, r), of = kind => said.find(w => w.k === kind);
+    return ((r.frostCut ? of('frost') : of('timing')) || of('outcome') || { t: '' }).t;
+  }
   /**
    * { picks, stops, starts, first, last, longer, shifted, sown, held, sowings, fresh, settled, unfit, fits, worth }
    *   picks      the plantings that pick on other days, by id. longer: { least, most } days their last pick moves where no first pick does (later is
@@ -104,7 +109,7 @@
       const p = now.planting(pid), a = before.calc(before.planting(pid)), b = now.calc(p), was = [dayOf(a.first), dayOf(a.last)], is = [dayOf(b.first), dayOf(b.last)];
       if (now.isCoverCrop(b.c) || !(a.harvestDays > 0 || b.harvestDays > 0) || (was[0] === is[0] && was[1] === is[1])) continue;
       (a.harvestDays > 0 ? b.harvestDays > 0 ? picks : stops : starts).push(pid);
-      ends.push({ p, was: a.harvestDays > 0 && was, is: b.harvestDays > 0 && is, first: E.dayDiff(b.first, a.first), last: E.dayDiff(b.last, a.last), why: b.harvestDays > 0 ? '' : (tools.frost && tools.frost(now, p, b)) || (tools.trouble && tools.trouble(now, p, b)) });
+      ends.push({ p, was: a.harvestDays > 0 && was, is: b.harvestDays > 0 && is, first: E.dayDiff(b.first, a.first), last: E.dayDiff(b.last, a.last), why: b.harvestDays > 0 ? '' : unpicked(now, p, b) });
     }
     const both = ends.filter(e => e.was && e.is), edge = (i, pick) => {
       if (!both.length) return null;

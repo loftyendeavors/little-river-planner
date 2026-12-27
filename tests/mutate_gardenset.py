@@ -39,6 +39,7 @@ NODE = [
  ("a planting that is no longer picked is said to pick on another day", GS, "(a.harvestDays > 0 ? b.harvestDays > 0 ? picks : stops : starts)", "picks"),
  ("the frost's day is said to be the last pick of a planting never picked", GS, "is: b.harvestDays > 0 && is,", "is,"),
  ("a planting that is no longer picked is not named", GS, "...ends.filter(e => e.why)", "...ends.filter(e => !e)"),
+ ("a crop the closing day stops is laid to a spring frost", GS, "r.frostCut ? of('frost') : of('timing')", "of('frost')"),
  ("a sown planting is not told apart", GS, "typeof (p.done || {})[k] === 'string'", "typeof (p.done || {})[k] === 'number'"),
  ("a planting that doesn't fit is listed twice", GS, ".filter((m, i, all) => all.findIndex(o => o.id === m.id) === i)", ".concat(x.outside)"),
  ("a new double booking is counted as one settled", GS, "fresh: x.ground.fresh.length, settled: x.ground.settled.length", "fresh: x.ground.settled.length, settled: x.ground.fresh.length"),

@@ -103,6 +103,12 @@ const shut = tried(seven, id, { close: '09-15' }), late = GS.moves(shut.a, shut.
 const before = closedIn(shut.a), now = [...closedIn(shut.b)].filter(x => !before.has(x));
 check('what no longer fits the days open is named, each with its reason, and once', now.length > 0 && now.every(x => late.unfit.some(u => u.id === x && u.why)) && new Set(late.unfit.map(u => u.id)).size === late.unfit.length, [now.length, late.unfit.length]);
 check('and fits again when it is open all year', GS.moves(shut.b, shut.a, id, tools).fits === late.unfit.length - GS.moves(shut.b, shut.a, id, tools).unfit.length, [late.unfit.length]);
+{
+  // out before the last spring frost, and the garden shut the day before its first pick
+  const early = { ...seven, plantings: [{ ...one, date: `${YEAR}-04-05`, done: undefined }] }, pick = E.create(early, Lib).calc(early.plantings[0]).first, x = tried(early, id, { close: md(E.addDays(pick, -1)) });
+  const p = x.b.planting(one.id), r = x.b.calc(p), m = GS.moves(x.a, x.b, id, tools), late = x.b.warnings(p, r).find(w => w.k === 'timing');
+  check('a crop the closing day stops is named with that, and not with the spring frost it also meets', json(m.stops) === json([one.id]) && !!S.frostNote(x.b, p, r) && !!late && json(m.unfit) === json([{ id: one.id, why: late.t }]), [m.stops, late, m.unfit]);
+}
 const next = { ...one, id: 'gardenset-next', date: `${YEAR}-11-10`, done: undefined }, both = { ...seven, plantings: [...seven.plantings, next] };
 const wide = moves(both, id, { days: 14 }), narrow = GS.moves(...Object.values(tried(tried(both, id, { days: 14 }).plan, id, { days: 7 })).slice(0, 2), id, tools), pairs = p => { const e = E.create(p, Lib); return e.conflicts(e.planting(next.id), e.calc(e.planting(next.id))).filter(o => !o.rest).length; };
 const grown = pairs(tried(both, id, { days: 14 }).plan) - pairs(both);
