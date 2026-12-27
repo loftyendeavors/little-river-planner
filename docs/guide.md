@@ -29,7 +29,7 @@ If a stored plan can't be opened, the strip says so. Nothing is saved over it, a
 
 ## Where things are
 
-The **Map** stands first in the bar over every page, one press away on a computer. The words after it lead to the rest.
+The **Map** stands first in the bar over every page, one press away on a computer. The words after it lead to the rest. **Houses** opens Climate, with Water beside it, and **Field** opens Water. Water is the same page under both: it lists the zones of the word you pressed first, and one approval covers the whole farm.
 
 | Page | What it is for |
 |---|---|
@@ -51,7 +51,7 @@ The **Map** stands first in the bar over every page, one press away on a compute
   - **Your plan:** **Devices and sync**, **Earlier versions**, **Take a copy** (backups and the plan folder), **Photos**, **What’s new** and a **Practice day**.
 - **Find** (Ctrl+K, or `/`) goes to any page, garden, bed, crop, variety or planting.
 - **Loose ends** lists what needs you, such as plantings with no bed or ground booked twice. Its number counts only those.
-- **On a phone** the bar is at the foot of the screen: Today, Map, Houses, Harvest and More. On the Map, press a garden and it fills the screen; swipe for the next. Gardens are arranged on a computer. **More** holds the Nursery, Count seed, the farm's page, Scout and the full planner.
+- **On a phone** the bar is at the foot of the screen: Today, Map, Houses, Field, Harvest and More. On the Map, press a garden and it fills the screen; swipe for the next. Gardens are arranged on a computer. **More** holds the Nursery, Count seed, the farm's page, Scout and the full planner.
 
 ## Planting on the map
 
@@ -101,7 +101,7 @@ Before a new date is applied, the window says which harvests and yields would ch
 
 ## Timeline and successions
 
-- **Timeline** has a row for each bed and a bar for each planting: pale while it grows, deeper while it is picked. Drag a bar to change its dates. Press one to read its days, its yield, and the weeks that crop has none.
+- **Timeline** has a row for each bed and a bar for each planting: pale while it grows, deeper while it is picked. A field bed's row is green while nothing freezes and blue in the frost months; a house stays green. The green line is the day the page is on, and what has gone by is paler. Drag a bar to change its dates. Press one to read its days, its yield, and the weeks that crop has none.
   - **Open ground:** a white pill marks a stretch when a whole bed is empty. Press it to see what fits, with what fills weeks you run short first. The crop you choose is drawn in the bed, and nothing is planted until you say so. The key at the top keeps only the beds with room.
   - **One garden at a time:** press a garden's name. On a phone the Timeline is under **More**.
   - The **Months** key changes the scale and goes to a day. It also shows the season strip, which plays the season week by week.
