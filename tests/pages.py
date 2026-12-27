@@ -100,6 +100,11 @@ def on_phone(page):
     return page.evaluate("document.body.classList.contains('phone')")
 
 
+def width_taken(page):
+    """The page turns into the phone's, or back, a moment after the window's width changes."""
+    page.wait_for_function("document.body.matches('.phone, .full-here') === matchMedia('(max-width: 700px)').matches")
+
+
 def more(page, hook):
     """On a phone: More, in the bar at the foot, then one of its lines by its hook."""
     page.click('#phoneBar [data-place="more"]')
@@ -114,10 +119,24 @@ def full_planner(page):
 
 def farm_page(page):
     """Open the farm's page: the farm's name, or on a phone its line under More."""
+    width_taken(page)
     if on_phone(page):
         more(page, 'more-farm')
     else:
         page.click('#dataBtn')
+
+
+def water(page, name):
+    """Water, open on one of its pages. Irrigation and Fertility, which hold the records, open from the foot of This week."""
+    width_taken(page)
+    if page.evaluate("LRFApp.state.view") != 'water':
+        if on_phone(page):
+            page.click('#phoneBar [data-place="houses"]')
+        go(page, 'water')
+    tab = lambda word: page.locator('#waterView').get_by_role('button', name=word, exact=True).first
+    if not tab(name).is_visible():
+        tab('This week').click()
+    tab(name).click()
 
 
 def feature(page, key, on):

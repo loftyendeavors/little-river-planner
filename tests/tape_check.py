@@ -13,7 +13,10 @@ import http.server
 import json
 import sys
 import threading
+from pathlib import Path
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import water
 
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -358,7 +361,7 @@ try:
         page.keyboard.press('Escape')
         # the Fertility lens's Season board carries the ledger beside the garden's figures
         js("LRFApp.setView('water')")
-        page.locator('#wfWrap').get_by_role('button', name='Fertility', exact=True).click()
+        water(page, 'Fertility')
         page.locator('#wfWrap').get_by_role('button', name='Season', exact=True).click()
         page.locator('#wfWrap').get_by_label('Garden', exact=True).select_option('g-h0-tunnel')
         check('The Fertility lens\'s Season board shows the garden\'s water and feed by bed and week', page.locator('#wfWrap [data-hook=wf-ledger]').count() == 1)

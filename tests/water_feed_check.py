@@ -9,7 +9,7 @@ import sys
 import threading
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pages import go, bar, farm_page, feature
+from pages import go, bar, farm_page, feature, water
 SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -37,7 +37,7 @@ try:
             if not result and detail is not None:
                 print('   ', label, '::', str(detail)[:600], file=sys.stderr)
         def check_current_words(tab):
-            wording = page.locator('#wfWrap').evaluate('''pane => [
+            wording = page.locator('#waterView').evaluate('''pane => [
                 pane.innerText, ...Array.from(pane.querySelectorAll('[aria-label], [title], [placeholder]'),
                     el => ['aria-label', 'title', 'placeholder'].map(key => el.getAttribute(key) || '').join(' '))
             ].join(' ').toLowerCase()''')
@@ -66,8 +66,8 @@ try:
         feature(page, 'water', True)
         check('Switched on again, it brings the page back', bar(page)['pages'] == 10 and page.evaluate("LRFApp.state.plan.settings.features.water") is True)
         go(page, 'water')
-        check_current_words('Dosatrons')
-        press('Fertility')
+        check_current_words('This week')
+        water(page, 'Fertility')
         check_current_words('Fertility')
         gardens = page.get_by_label('Garden', exact=True)
         check('First use asks for a garden without repeating an empty equipment row per garden',
@@ -103,7 +103,7 @@ try:
         check('Once that is done Tasks says there is no tank to refill', 'No tank to refill' in page.locator('[data-hook=wf-tasks]').inner_text(), page.locator('[data-hook=wf-tasks]').inner_text())
         page.set_viewport_size({'width': 1480, 'height': 900})
         go(page, 'water')
-        press('Fertility')
+        water(page, 'Fertility')
         gardens.select_option(garden_id)
         check('Applied nutrients and mixed nutrients occupy separate rows',
               '0.4 lb' in page.get_by_role('row', name='Mixed into tanks', exact=False).inner_text()
@@ -182,7 +182,7 @@ try:
               and '12 ppm' in page.locator('[data-hook=wf-lab-history]').inner_text()
               and 'Potassium' not in page.locator('[data-hook=wf-lab-history]').inner_text())
         press('Now')
-        press('Irrigation')
+        water(page, 'Irrigation')
         check_current_words('Irrigation')
         press('Add zone')
         fill('Zone name', 'Test zone')
@@ -232,14 +232,14 @@ try:
         check('A phone run preserves unknown volume when the configured rate did not apply',
               page.evaluate("""() => { const r = LRFWaterFeed.groups(LRFApp.state.plan.lrfNext.waterFeed,'run')
                 .find(g => g.chosen.label === 'Second line'); return r.chosen.elapsed === 3 && LRFWaterFeed.water(r).gallons === null; }"""))
-        press('Irrigation and soil readings')
+        water(page, 'Irrigation')
         check('Phone irrigation preserves its viewport and returns to field Tasks',
               page.get_by_role('button',name='Back to Tasks').is_visible()
               and page.evaluate('document.documentElement.scrollWidth===document.documentElement.clientWidth'))
         press('Back to Tasks')
         page.set_viewport_size({'width': 1480, 'height': 900})
         go(page, 'water')
-        press('Fertility')
+        water(page, 'Fertility')
         press('Fertilizer supplies')
         press('Stock history')
         check('Prior work has a linked movement without inventing opening stock',
@@ -363,7 +363,7 @@ try:
         selected = page.evaluate('''() => { const W = LRFWaterFeed; LRFApp.saveWaterFeed(W.put({}, 'products', W.product('sample', { name: 'Sample soluble fertilizer', bag: 25, n: 10 })), 'Product saved');
             return LRFApp.state.plan.gardens.filter(g => g.active !== false && LRFApp.state.plan.beds.some(b => b.gardenId === g.id))[0].id; }''')
         first_id = dosatron('Dosatron', selected, 1, 5, 100)
-        press('Fertility')
+        water(page, 'Fertility')
         page.get_by_label('Garden',exact=True).select_option(selected)
         press('Record watering')
         fill('Metered gallons','200')
@@ -384,7 +384,7 @@ try:
         check('A gallons-only watering preserves its unknown duration and needs no zone setup',
               '200 gal metered' in page.locator('#wfWrap').inner_text() and 'Duration unknown' in page.locator('#wfWrap').inner_text()
               and page.evaluate("Object.keys(LRFApp.state.plan.lrfNext.waterFeed.zones || {}).length===0"))
-        press('Fertility')
+        water(page, 'Fertility')
         check('Season records the watering estimate separately from dry product and tank mixing',
               '0.02 lb' in page.get_by_role('row',name='Logged waterings (estimate)').inner_text()
               and page.get_by_role('row',name='Field applied').count()==0 and page.get_by_role('row',name='Mixed into tanks').count()==0)
@@ -393,7 +393,7 @@ try:
         check('With no tank mix recorded, the logged watering stands as the feed and is marked an estimate',
               'Nitrogen applied · 1 logged watering (estimate)' in fed and ('%.1f lb/acre' % (0.02 * 43560 / floor)) in fed, fed)
         page.set_viewport_size({'width':390,'height':844})
-        page.get_by_role('button',name='Irrigation and soil readings').wait_for()
+        page.locator('[data-hook=wf-phone-week]').wait_for()
         page.locator('[data-hook=wf-phone-run]').click()
         page.get_by_label('Garden watered').select_option(selected)
         fill('Metered gallons','40')
@@ -425,7 +425,7 @@ try:
         press('Cancel')
         page.set_viewport_size({'width':1280,'height':840})
         go(page, 'water')
-        press('Fertility')
+        water(page, 'Fertility')
         page.get_by_label('Garden',exact=True).select_option(selected)
         page.get_by_text('Logged waterings by week and season',exact=True).click()
         check('Weekly and seasonal injector totals name their area basis and distinguish missing label nutrients',
@@ -449,7 +449,7 @@ try:
         page.reload()
         page.wait_for_function('window.LRFApp?.state.ready')
         go(page, 'water')
-        press('Fertility')
+        water(page, 'Fertility')
         press('Record watering')
         page.get_by_label('Garden watered').select_option(second)
         check('Reload keeps the second garden’s 100 ppm mix at 1:200 and its own Dosatron',
@@ -468,7 +468,7 @@ try:
         check('Changing gardens restores the selected garden’s own dial',
               '1:100' in page.get_by_role('dialog').inner_text() and '1:200' not in page.get_by_role('dialog').inner_text() and not errors)
         press('Cancel')
-        press('Fertility')
+        water(page, 'Fertility')
         target_info = page.evaluate("""() => {
             const p = LRFApp.state.plan, bedGarden = new Map(p.beds.map(b => [b.id, b.gardenId]));
             const byG = new Map();
@@ -727,7 +727,7 @@ try:
               {'evening': lab_evening, 'nextDay': lab_next_day, 'errors': errors})
         # #535: a watering with no time never stops Irrigation sums (alone or beside timed runs) and Water names it
         page.clock.set_fixed_time(f'{year}-06-12T14:00:00Z')
-        press('Irrigation')
+        water(page, 'Irrigation')
         press('Season')
         untimed_target = page.evaluate("""() => {
             const b = LRFApp.state.plan.lrfNext?.waterFeed || {};
@@ -775,7 +775,7 @@ try:
               {'aloneErr': untimed_alone_err, 'besideErr': untimed_beside_err, 'aloneNote': alone_note, 'besideNote': beside_note, 'errors': errors})
         # #636 Done-when #1: Soil test typed once appears in history, baselines board, farm week, and beside paired probe
         page.clock.set_fixed_time(f'{year}-05-13T14:00:00Z')
-        press('Fertility')
+        water(page, 'Fertility')
         press('Lab tests')
         page.get_by_label('Garden', exact=True).select_option(houses['b'])
         page.evaluate("""([gid, y]) => {
@@ -920,7 +920,7 @@ try:
         page.reload()
         page.wait_for_function('window.LRFApp?.state.ready')
         go(page, 'water')
-        press('Fertility')
+        water(page, 'Fertility')
         press('Lab tests')
         page.get_by_label('Garden', exact=True).select_option(houses['b'])
         reloaded_count = page.locator('[data-hook=wf-lab-test-row][data-test-id=rep-628]').count()
@@ -935,8 +935,7 @@ try:
               {'sync': sync_check, 'reloadedCount': reloaded_count, 'reloadedText': reloaded_text, 'errors': errors})
         # #636 Done-when #5: Form works cleanly at 390 px wide, including whole-farm Water test with no garden
         page.set_viewport_size({'width': 390, 'height': 844})
-        page.locator('[data-hook=wf-phone-soil]').click()
-        press('Fertility')
+        water(page, 'Fertility')
         press('Lab tests')
         page.get_by_label('Garden', exact=True).select_option('')
         page.locator('[data-hook=wf-lab]').click()
@@ -1010,6 +1009,7 @@ try:
                 } }, 'Record a fill and bed meter readings');
         }""")
         go(page, 'water')
+        page.locator('[data-hook=ww-see-leak]').click()
         marker = page.locator('[data-hook="wf-leak-marker"]')
         marker.hover()
         check('A likely leak pulses at the identified bed and points to the walk',
@@ -1017,9 +1017,28 @@ try:
               and marker.evaluate("b => getComputedStyle(b,'::before').animationDuration") == '2s'
               and shown('[data-hook="wf-leak-corner"]')
               and shown('[data-hook="wf-check-leak"]'))
+        # a second leak, made of the first: the drop pointed at decides whose card stands beside the list
+        page.evaluate("""() => {
+            const { leakReport } = LRFCore;
+            window.oneLeak = leakReport;
+            LRFCore.leakReport = (...args) => {
+                const report = leakReport(...args), [leak] = report.items;
+                return leak ? { ...report, items: [leak, { ...leak, bedId: 'house-a-2', name: 'Second line', zoneIds: ['east-2'] }] } : report;
+            };
+            LRFApp.setView('map');
+            LRFApp.setView('water');
+        }""")
+        page.locator('[data-hook=ww-see-leak]').first.click()
+        leak_card = page.locator('[data-hook="wf-leak-card"]')
+        first_leak = leak_card.inner_text().lower()
+        page.locator('[data-hook="wf-leak-marker"][data-bed="house-a-2"]').hover()
+        check('With two leaks, the drop pointed at on the map brings its own card', 'second line' not in first_leak and 'second line' in leak_card.inner_text().lower()
+              and leak_card.count() == 1 and shown('[data-hook="wf-leak-corner"]'), [first_leak, leak_card.inner_text()])
+        page.evaluate("() => { LRFCore.leakReport = window.oneLeak; LRFApp.setView('map'); LRFApp.setView('water'); }")
         page.emulate_media(reduced_motion='reduce')
         page.set_viewport_size({'width': 390, 'height': 844})
-        page.locator('[data-hook=wf-phone-soil]').click()
+        water(page, 'This week')
+        page.locator('[data-hook=ww-see-leak]').click()
         marker.click()
         corner_shown = shown('[data-hook="wf-leak-corner"]')
         page.locator('[data-hook="wf-leak-why"]').click()
@@ -1029,6 +1048,15 @@ try:
               and signs.is_visible() and signs.get_by_role('listitem').count() == 4
               and signs.get_by_role('img').is_visible()
               and page.locator('[data-hook="wf-needs"]').evaluate('el => el.scrollWidth <= el.clientWidth + 1'))
+        def to_leak():
+            if not page.locator('[data-hook="wf-leak-card"]').is_visible():
+                water(page, 'This week')
+                page.locator('[data-hook=ww-see-leak]').click()
+        def to_walk():
+            if page.locator('[data-hook=ww-close]').is_visible():
+                page.locator('[data-hook=ww-close]').click()
+            water(page, 'Irrigation')
+            page.locator('[data-hook="wf-walk"]').click()
         # A clear check on the walk leaves the inference for the next fill.
         walk = page.locator('[data-hook="walk"]')
         next_key = walk.locator('[data-hook="walk-next"]')
@@ -1071,6 +1099,7 @@ try:
             }""")
         def bed_part(bed, part):
             tap(walk.locator(f'[data-bed="east|{bed}"][data-spot="{part}"]'))
+        to_leak()
         page.locator('[data-hook="wf-leak-walk"]').click()
         leak_first = walk_at().startswith('leaks:') and key_words() == '- Press a word above'
         # Finding a leak from Water's card (lrf:leak-walk) marks the meter that rose and gives one To do.
@@ -1099,10 +1128,12 @@ try:
         check('Finding a leak from Water marks the meter that rose, keeps one place, and creates one To do',
               leak_first and leak_still and where_first and where_one and kind_first and leak_kept and not errors,
               [leak_first, leak_still, where_first, where_one, kind_first, leak_kept, errors])
+        to_leak()
         page.locator('[data-hook="wf-leak-walk"]').click()
         walk_word('none')
         walk_next()
         walk_press('Close')
+        to_leak()
         check('A clear walk reading keeps the suspected leak on the map',
               marker.count() == 1 and page.evaluate("""() => {
                   const b = LRFApp.state.plan.lrfNext.waterFeed;
@@ -1110,7 +1141,7 @@ try:
               }"""))
         page.locator('[data-hook="wf-leak-dismiss"]').click()
         check('A dismissal takes the suspected leak off the map and stays in the record',
-              marker.count() == 0 and page.evaluate('LRFAdviceLog.leakAnswers(LRFApp.state.plan.lrfNext.waterFeed).length') == 1)
+              marker.count() == 0 and page.locator('[data-hook=ww-see-leak]').count() == 0 and page.evaluate('LRFAdviceLog.leakAnswers(LRFApp.state.plan.lrfNext.waterFeed).length') == 1)
         # #876 / #1180 With no suspicion, find a leak on "Anything new?" and attach
         # the grower's own picture. The task and the leak share its reference.
         def water_state(day_str):
@@ -1124,7 +1155,7 @@ try:
                 return { status: row?.status, call: row?.call || null, reading };
             }""", day_str)
         page.set_viewport_size({'width': 360, 'height': 640})
-        page.locator('[data-hook="wf-walk"]').click()
+        to_walk()
         tap(house.locator('[data-hook="walk-house"]'))
         walk_on('new')
         tap(walk.locator('[data-group="water"]'))
@@ -1149,6 +1180,7 @@ try:
                   return !more.length && leak?.bedId === 'house-a-2' && leak.spot === 'middle' && leak.kind === 'tape'
                       && leak.photo === task.photo && !!LRFThumbs.get(task.photo);
               }"""), fits)
+        to_leak()
         page.emulate_media(reduced_motion='no-preference')
         check('A confirmed leak stays still and cannot be dismissed as a false alarm',
               marker.evaluate("""b => getComputedStyle(b,'::before').animationName === 'none'
@@ -1157,7 +1189,7 @@ try:
         page.emulate_media(reduced_motion='reduce')
         # The open leak on the crop's own valve is a reason to ask how it held up.
         page.set_viewport_size({'width': 360, 'height': 640})
-        page.locator('[data-hook="wf-walk"]').click()
+        to_walk()
         tap(house.locator('[data-hook="walk-house"]'))
         walk_on('mid:tomato')
         mid_first = key_words() == '- Press a word above'
@@ -1187,13 +1219,14 @@ try:
                       && tasks.find(t => !t.photo)?.bedId === 'house-a-3';
               }"""))
         def open_repair():
-            return marker.is_visible() and page.evaluate("""() => {
+            return page.evaluate("""() => {
                 const b = LRFApp.state.plan.lrfNext.waterFeed;
                 const job = LRFWalkLog.tasks(b).find(t => t.photo);
                 const leak = LRFWalkLog.walks(b)[0].leaks[job.id];
                 return !job.done && !leak.fixedAt;
             }""")
-        check('The split still needs repair when the grower leaves the walk', open_repair())
+        to_leak()
+        check('The split still needs repair when the grower leaves the walk', marker.is_visible() and open_repair())
         marker.click()
         page.locator('[data-hook="wf-leak-corner"]').get_by_role('button', name=re.compile('To do')).click()
         repair = walk.get_by_role('button', name='Mark fixed', exact=True)
@@ -1205,21 +1238,22 @@ try:
               repair.is_visible() and open_repair(), walk.inner_text())
         tap(repair)
         check('Mark fixed closes only the repair and leaves the root inspection open',
-              not marker.count() and page.evaluate("""() => {
+              not marker.count() and not page.locator('[data-hook=ww-see-leak]').count() and page.evaluate("""() => {
                   const b = LRFApp.state.plan.lrfNext.waterFeed;
                   const jobs = LRFWalkLog.tasks(b);
                   const job = jobs.find(t => t.photo);
                   return job.done && !jobs.find(t => !t.photo).done && !!LRFWalkLog.walks(b)[0].leaks[job.id].fixedAt;
               }"""))
         walk_press('Undo')
-        check('Undo of the repair restores the leak card', open_repair() and not errors, errors)
+        to_leak()
+        check('Undo of the repair restores the leak card', marker.is_visible() and open_repair() and not errors, errors)
         # The inspection is still owed tomorrow even if no midday check is due.
         page.locator('[data-hook="wf-leak-walk"]').click()
         tap(repair)
         walk_press('Close')
         tomorrow = '2027-05-14'
         page.clock.set_fixed_time(tomorrow + 'T14:00:00Z')
-        page.locator('[data-hook="wf-walk"]').click()
+        to_walk()
         tap(house.locator('[data-hook="walk-house"]'))
         walk_on('new')
         tap(walk.locator('[data-group="water"]'))
@@ -1249,7 +1283,7 @@ try:
             }""", day)
         def midday(answer):
             # Carries on from the last page passed, and once the house is walked it opens at the first page again.
-            page.locator('[data-hook="wf-walk"]').click()
+            to_walk()
             tap(house.locator('[data-hook="walk-house"]'))
             walk_on('mid:tomato')
             walk_word(answer)
@@ -1343,7 +1377,7 @@ try:
                 const one = rows => JSON.stringify([...new Set(rows.map(r => r ? [r.plant, r.headScale, [...(r.signs || [])].sort()].join() : 'none'))]);
                 return [one(of('tomato')), one(of('cherry'))];
             }""")
-        page.locator('[data-hook="wf-walk"]').click()
+        to_walk()
         start_ok = house.locator('[data-hook="walk-house"]').inner_text() == 'Walk House A'
         tap(house.locator('[data-hook="walk-house"]'))
         # 0.3 s guard: an immediate press right after a page comes is ignored.
@@ -1368,7 +1402,7 @@ try:
         stem_words = [key_words()]
         # Closed with one plant measured: that size is dropped, and the app opens the walk again at the stems with the answers kept.
         walk_press('Close')
-        page.locator('[data-hook="wf-walk"]').click()
+        to_walk()
         carry_ok = (house.locator('[data-hook="walk-house"]').inner_text() == 'Carry on' and 'You stopped at stems.' in house.inner_text()
                     and stem_kept() is None and plants_kept()[0] == '["1,1,curl,pale"]')
         tap(house.locator('[data-hook="walk-house"]'))
@@ -1547,6 +1581,7 @@ try:
             LRFApp.saveWaterFeed({ zones: { east }, probePlacements: { p },
                 soil: { r1: { ...p, id: 'r1', at: at(8, 12), kind: 'soilmoisture', value: 21 } } }, 'Unmarked soil meter');
         }""")
+        water(page, 'This week')
         unmarked_note = page.locator('[data-hook="wf-meter-rise-off"]')
         shown_unmarked = unmarked_note.is_visible() and 'marked full and refill point' in unmarked_note.inner_text()
         page.evaluate("""() => {
@@ -1570,9 +1605,8 @@ try:
             p904.wait_for_function(f"document.body.classList.contains('phone') === {want_phone}")
             if width < 700:
                 p904.evaluate("LRFApp.setView('sow')")
-                p904.locator('[data-hook=wf-phone-soil]').click()
-            else:
-                p904.evaluate("LRFApp.setView('water')")
+            water(p904, 'This week')
+            p904.locator('[data-hook=ww-see-leak]').click()
             mk = p904.locator('[data-hook="wf-leak-marker"]').first
             mk.wait_for()
             mk.click()

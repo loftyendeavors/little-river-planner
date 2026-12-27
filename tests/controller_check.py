@@ -10,6 +10,8 @@ usage: python3 -I controller_check.py <app-dir> <shots-dir>     env: WIDTH=1280,
 import functools, http.server, json, os, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import water
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 WIDTH = int(os.environ.get("WIDTH", "1280")); PHONE = WIDTH < 700
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -86,10 +88,7 @@ with sync_playwright() as pw:
         def tick(ms=5000):
             page.wait_for_timeout(250); page.clock.run_for(ms); page.wait_for_timeout(350)
         def open_water():
-            page.evaluate("LRFApp.setView('water')"); page.wait_for_timeout(300)
-            for name in ("Irrigation and soil readings", "Irrigation"):
-                b = page.get_by_role("button", name=name, exact=True)
-                if b.count() and b.first.is_visible(): b.first.click(); break
+            water(page, 'Irrigation')
             page.wait_for_timeout(400)
         # with no Cloud sync on the device nothing is shown and nothing is asked
         asked = []; page.on("request", lambda r: asked.append(r.url) if "sync.test" in r.url else None)
