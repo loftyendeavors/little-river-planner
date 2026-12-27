@@ -2097,11 +2097,13 @@
     if (!crop || !mine || mine.failed || !(mine.harvestDays > 0) || !eng.isSoilBed(mine.b)) return none;
     const total = weekly(row).map((n, i) => n - (row.carried ? F.sum(row.carried, weeks[i].i0, weeks[i].i1) : 0)), hot = weeks.map(c => eng.blackoutOverlapDays(crop, c.start, c.end, eng.variety(mostGrown(eng, row))) >= HOT_DAYS);
     const near = r => r.first <= E.addDays(mine.last, NEARBY) && r.last >= E.addDays(mine.first, -NEARBY), swap = (all, was, now) => all.map((n, i) => { const x = n - was[i] + now[i]; return x > EPS ? x : 0; });
-    const can = [];
+    const can = [], stretch = [];   // the sowings that can move, and every planting picked near this one, those that can't among them
     for (const p of eng.plan.plantings) {
-      if (p.cropId !== crop.id || eng.standKey(p) || !free(p)) continue;   // a stand is in the ground for years: its day is no sowing to move
+      if (p.cropId !== crop.id) continue;
       const r = eng.calc(p);
-      if (!r || r.failed || !(r.harvestDays > 0) || !eng.isSoilBed(r.b) || !near(r) || (r.sow || r.field) < today) continue;
+      if (!r || r.failed || !(r.harvestDays > 0) || !near(r)) continue;
+      stretch.push(r);
+      if (eng.standKey(p) || !free(p) || !eng.isSoilBed(r.b) || (r.sow || r.field) < today) continue;   // a stand is in the ground for years: its day is no sowing to move
       yield 0;
       const now = gives(p, r), warned = eng.dateWarnings(p, r).map(w => w.k + w.side);
       // a warning the sowing already has may stay only where the move goes away from it: a late one sooner, an early one later
@@ -2152,8 +2154,8 @@
       after = best.to;
       yield 0;
     }
-    const touched = weeks.map((c, i) => can.some(x => x.now.weeks[i] > EPS) || moves.some(x => x.then.weeks[i] > EPS));
-    // the fullest week and the weeks of picking are read from every week drawn, those of a planting that can't move among them
+    const touched = weeks.map((c, i) => (total[i] > EPS && stretch.some(r => r.first <= c.end && r.last >= c.start)) || moves.some(x => x.then.weeks[i] > EPS));
+    // the fullest week and the weeks of picking are read from every week drawn
     const first = touched.indexOf(true), last = touched.lastIndexOf(true), drawn = list => list.slice(first, last + 1), top = list => Math.max(0, ...drawn(list)), picked = list => drawn(list).filter(n => n > EPS).length;
     const spread = moves.length && top(after) <= top(total) * LOWER ? {
       moves: moves.map(({ p, was, q, r, days }) => ({ p, was, q, r, days })).sort((a, b) => a.r.first - b.r.first),

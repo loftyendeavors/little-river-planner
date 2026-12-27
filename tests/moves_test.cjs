@@ -68,6 +68,8 @@ const tell = v => v && { fill: v.fill && [v.fill.p.id, v.fill.days, v.fill.left,
   // bed 3's whole crop falls in the week of August 23, and it can't move: 37.8 lb, before and after
   const fixed = [bean(1, '2027-06-01'), bean(2, '2027-06-01'), bean(3, '2027-06-29', { hw: 7, harvestMode: 'window' }), { ...next(3, '2027-05-06'), id: 'n3a' }, { ...next(3, '2027-09-06'), id: 'n3b' }, bean(4, '2027-07-06')];
   check('a full week of a sowing that can’t move counts: the others’ moves don’t bring the fullest week down, so nothing is offered', !better(make(fixed), 'p1').spread, tell(better(make(fixed), 'p1')));
+  const edge = better(make(fixed.slice(0, -1)), 'p1');
+  check('nor where that week is the last of the stretch, one week past every sowing that could move', !edge.spread, tell(edge));
 
   // a gap: picked July 12 to August 1 and August 23 to September 12, none for the three weeks between
   const apart = [bean(1, '2027-05-18'), bean(2, '2027-06-29')], fill = better(make(apart), 'p2').fill;
