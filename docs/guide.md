@@ -51,7 +51,7 @@ The **Map** stands first in the bar over every page, one press away on a compute
   - **Your plan:** **Devices and sync**, **Earlier versions**, **Take a copy** (backups and the plan folder), **Photos**, **What’s new** and a **Practice day**.
 - **Find** (Ctrl+K, or `/`) goes to any page, garden, bed, crop, variety or planting.
 - **Loose ends** lists what needs you, such as plantings with no bed or ground booked twice. Its number counts only those.
-- **On a phone** the bar is at the foot of the screen: Today, Map, Houses, Field, Harvest and More. On the Map, press a garden and it fills the screen; swipe for the next. Gardens are arranged on a computer. **More** holds the Nursery, Count seed, the farm's page, Scout and the full planner.
+- **On a phone** the bar is at the foot of the screen: Today, Map, Houses, Field, Harvest and More. On the Map, press a garden and it fills the screen; swipe for the next. Gardens are arranged on a computer. Every page has its name at the top, with Scout at the right. **More** holds Undo and Redo, the Nursery, the Timeline, Count seed, the farm's page, Scout and the full planner.
 
 ## Planting on the map
 
@@ -69,8 +69,9 @@ No date is moved by any of this, and each planting is one Undo. A planting with 
 - **To move a crop**, press its bed and then **Move to another bed**, or carry it there with the mouse. Two crops can trade beds. Alt while you carry leaves a copy behind.
 - **Variety**, at the top, changes the question every bed answers: the variety, the next date, what follows, projected revenue, or how much of the season the bed is in use.
 - **Arrange**, at the foot, lets you drag the gardens to where you like to see them, or turn them. A garden snaps into line with the others, against them, or to the **Gap** you choose: **Touching**, **Close**, **Even** or **Wide**. Hold Ctrl, or Command on a Mac, to place it freely. Drag past the edge and the ground grows. It changes the picture only, never the ground.
-- **Behind the Map**, under **Arrange** and on the farm's page, chooses what lies behind the gardens: your own land in **Rich green** or **Deep green** once the farm's page knows where it is, a photo of yours, **Fields**, or nothing. On your land, turn the height lines and the water on or off, show more of it with **Wider**, and make it fainter or bolder with **Strength**. It is a background: the gardens are larger than the land behind them and not in their true places on it. The choice and the photo stay on the device you make it on.
+- **Behind the Map**, under **Arrange** and on the farm's page, chooses what lies behind the gardens: your own land in **Rich green**, in **Deep green** or as **Terraced fields**, once the farm's page knows where it is, a photo of yours, **Fields**, or nothing. On the two greens, turn the height lines and the water on or off. On your land, show more of it with **Wider**, and make it fainter or bolder with **Strength**. It is a background: the gardens are larger than the land behind them and not in their true places on it. The river and the fields of Terraced fields are made up; only the shape of the ground is yours. **Gardens** sets what the beds stand on: **Green glass** or **Soil brown**. The choices and the photo stay on the device you make them on.
 - **Grown for:** a planting, a bed or a garden can be marked for personal use. It is still sown and picked like the rest, but left out of revenue and out of the lists you send.
+- **Drip lines** are drawn on a bed's card and over its rows on the Map. Choose **On the rows** or **Between rows**, or press **Adjust** to say how many there are (1 to 4) and how far each lies from its row. Save it for this bed, or for every bed of that crop in the garden. Changing how many there are changes how long the bed is watered.
 - Changes on a bed's card are saved as you make them, each with its own Undo.
 
 ## Changing the layout

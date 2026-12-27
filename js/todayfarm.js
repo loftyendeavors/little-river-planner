@@ -1,7 +1,7 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Rest of the farm on Today (#1299): what is worth a look but is not the day's work. Seed that runs short, beds standing open, what the farm
- * walk found and is still open, and the room on the benches. Each card's figures are its own page's: the order sheet's, Openings', the
- * walk's and the Nursery's. A card with nothing to say is left out, and the page closes up. `needs` marks one that asks for something soon.
+ * walk found and is still open, and the room on the benches; and what the season asks for (js/todayseason.js). Each card's figures are its own
+ * page's: the order sheet's, Openings', the walk's and the Nursery's. A card with nothing to say is left out, and the page closes up. `needs` marks one that asks for something soon.
  */
 (function (root) {
   'use strict';
@@ -85,21 +85,23 @@
   }
 
   // ── the farm walk ──
+  /** What the walk found in a garden and has not seen gone: { code, name, place, said, worse, date }, the ones getting worse first, then the newest. */
+  function findsOf(gardenId, now) {
+    const K = root.LRFWalkLog, book = App.state.plan.lrfNext?.waterFeed, eng = App.state.engine, names = root.LRFCore.PROBLEMS, tomorrow = E.d2s(E.addDays(E.s2d(now), 1));
+    const said = { better: 'better last time', same: 'the same last time', worse: 'worse last time' };
+    return K.openFinds(book, gardenId, tomorrow).filter(f => names[f.code]).map(f => {
+      const bed = f.places[0] && eng.bedOf(f.places[0].bedId);
+      return { code: f.code, name: names[f.code].label, place: bed ? App.bedLabel(bed) : '', said: said[f.lastAnswer] || `found ${day(E.s2d(f.date))}`, worse: f.lastAnswer === 'worse', date: f.date };
+    }).sort((a, b) => b.worse - a.worse || b.date.localeCompare(a.date));
+  }
   function finds(now, high) {
-    const K = root.LRFWalkLog, book = App.state.plan.lrfNext?.waterFeed, eng = App.state.engine, names = root.LRFCore.PROBLEMS;
-    const gardens = [...new Set(K.walks(book).map(w => w.gardenId))];
-    const tomorrow = E.d2s(E.addDays(E.s2d(now), 1));
-    const rows = gardens.flatMap(id => K.openFinds(book, id, tomorrow).map(f => ({ ...f, gardenId: id }))).filter(f => names[f.code]).sort((a, b) => b.date.localeCompare(a.date));
+    const gardens = App.state.plan.gardens.filter(g => root.LRFWalkLog.walks(App.state.plan.lrfNext?.waterFeed, g.id).length);
+    const rows = gardens.flatMap(g => findsOf(g.id, now).map(f => ({ ...f, gardenId: g.id, place: f.place || g.name }))).sort((a, b) => b.date.localeCompare(a.date));
     if (!rows.length) return null;
     const most = rowsIn(high);
     const title = `${plural(rows.length, 'find is', 'finds are')} still open`;
-    const placeOf = f => {
-      const bed = f.places[0] && eng.bedOf(f.places[0].bedId), g = App.state.plan.gardens.find(x => x.id === f.gardenId);
-      return bed ? App.bedLabel(bed) : g ? g.name : '';
-    };
-    const said = { better: 'better last time', same: 'the same last time', worse: 'worse last time' }, last = f => said[f.lastAnswer] || `found ${day(E.s2d(f.date))}`, worse = rows.some(f => f.lastAnswer === 'worse');
-    return { id: 'finds', name: 'Farm walk', needs: worse, title, note: `${names[rows[0].code].label}, ${placeOf(rows[0])}`, icon: 'ends', open: () => root.LRFWalkView.open(rows[0].gardenId),
-      el: cardOf('np-rest-finds', 'The farm walk', title, 'Farm walk', rows.slice(0, most).map(f => h('p', h('b', names[f.code].label), h('small', { 'data-look': f.lastAnswer === 'worse' ? 'hot' : null }, [placeOf(f), last(f)].filter(Boolean).join(', ')))),
+    return { id: 'finds', name: 'Farm walk', needs: rows.some(f => f.worse), title, note: `${rows[0].name}, ${rows[0].place}`, icon: 'ends', open: () => root.LRFWalkView.open(rows[0].gardenId),
+      el: cardOf('np-rest-finds', 'The farm walk', title, 'Farm walk', rows.slice(0, most).map(f => h('p', h('b', f.name), h('small', { 'data-look': f.worse ? 'hot' : null }, [f.place, f.said].filter(Boolean).join(', ')))),
         foot(rows.length > most ? `${num(rows.length - most)} more` : '', '', P.key('Open the walk', () => root.LRFWalkView.open(rows[0].gardenId)))) };
   }
 
@@ -118,21 +120,43 @@
   }
 
   /** Every card that has something to say, in the order of the page. high: the height one has, in points; the least it draws without. */
-  const list = (now, high = 0) => [seed, beds, finds, benches].map(make => make(now, high)).filter(Boolean);
+  function list(now, high = 0) {
+    const season = new Map(root.LRFTodaySeason.list(now, high).map(c => [c.id, c]));
+    return [season.get('runout'), seed(now, high), season.get('zones'), beds(now, high), finds(now, high), benches(now, high), season.get('revenue')].filter(Boolean);
+  }
   const OVER = 236;   // the bars, the head, the strip and the gaps round two rows
   /** The height of a card where the cards stand in so many rows. */
   const heightIn = rows => (root.innerHeight - OVER) / rows;
-  /** The page on a computer: rows of up to four that share the width, so that no number of cards leaves a hole. of(high): its cards. */
-  function page(of) {
-    const two = of(0).length > (root.innerWidth >= 2400 ? 4 : 3), cards = of(heightIn(two ? 2 : 1)), top = two ? Math.floor(cards.length / 2) : cards.length;
-    if (!cards.length) return h('section.np-card.np-rest-none', h('h3', 'Every card with something to show is on the day'));
-    return h('div.np-rest', { dataset: { hook: 'farm-page' } }, [cards.slice(0, top), cards.slice(top)].filter(r => r.length).map(r => h('div', r.map(c => c.el))));
+  const widthOf = c => (c.wide ? 2 : 1), sum = cards => cards.reduce((n, c) => n + widthOf(c), 0);
+  /** Cards in rows as alike in width as they go, so that no number of them leaves a hole; a wide one counts as two, and leads. most: how many stand in a row. */
+  function rowsOf(cards, most) {
+    const out = [];
+    let left = [...cards].sort((a, b) => widthOf(b) - widthOf(a));
+    while (left.length) {
+      const want = Math.min(most, sum(left) / Math.ceil(sum(left) / most) + 0.5);
+      let n = 1;
+      while (n < left.length && sum(left.slice(0, n + 1)) <= want) n++;
+      out.push(left.slice(0, n));
+      left = left.slice(n);
+    }
+    return out;
   }
-  /** On a phone each is one line that opens its own page. */
-  function lines(now) {
-    const cards = list(now);
+  const rowEl = cards => h('div', cards.map(c => {
+    const el = c.el;
+    el.toggleAttribute('data-wide', !!c.wide);
+    return el;
+  }));
+  /** The page on a computer: rows of up to four, five on a large screen and three on a tablet. of(high): its cards. A third row is a scroll away. */
+  function page(of) {
+    const most = root.innerWidth >= 2400 ? 5 : root.innerWidth < 1400 ? 3 : 4, rows = rowsOf(of(0), most).length, cards = of(heightIn(Math.min(2, rows)));
+    if (!cards.length) return h('section.np-card.np-rest-none', h('h3', 'Every card with something to show is on the day'));
+    return h('div.np-rest', { dataset: { hook: 'farm-page' } }, rowsOf(cards, most).map(rowEl));
+  }
+  /** On a phone each is one line that opens its own page. onDay: the ids of the cards that stand over them. */
+  function lines(now, onDay) {
+    const cards = list(now).filter(c => !onDay.includes(c.id));
     return cards.length ? h('section.np-card.np-rest-lines', { 'aria-label': 'Rest of the farm', dataset: { hook: 'farm-lines' } }, h('header', h('h3', 'Rest of the farm')), cards.map(c => h('button', { type: 'button', onclick: c.open, dataset: { hook: 'farm-line', card: c.id } },
       c.pic || h('span.np-tile.np-sign', P.icon(c.icon)), h('span', h('b', c.title), c.note ? h('small', c.note) : null), P.icon('right')))) : null;
   }
-  root.LRFTodayFarm = { page, lines, list, heightIn };
+  root.LRFTodayFarm = { page, lines, list, rowsOf, rowEl, heightIn, findsOf };
 })(window);

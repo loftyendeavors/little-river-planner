@@ -326,17 +326,21 @@ try:
             wait_for_text(page, "#climateView", "House A")
             page.evaluate("() => [...document.querySelectorAll('#clCards .cl-name')].find(b => b.textContent.includes('House A')).click()")
             wait_for_text(page, "#climateView", "Readings")
-            page.wait_for_timeout(120)
+            if width < 600:
+                page.click("[data-at='past']")   # on a phone the last days are a page of their own
+            page.wait_for_selector("[data-at='chart.temp']")
 
             tag = f"@{width}px"
             check(f"{tag}: Water off hides season chart on House A without changing plan",
-                  page.evaluate("() => document.querySelectorAll('[data-hook=\"ws-section\"]').length === 0")
+                  page.evaluate("() => !document.querySelector('[data-hook=\"ws-section\"], [data-at=\"chart.root\"]') && !!document.querySelector('[data-at=\"chart.temp\"]')")
                   and page.evaluate("() => LRFApp.contentKey()") == key_before)
 
             # Turn Water ON with empty waterFeed: honest empty state + estimated, zero fake figures
             page.evaluate("() => { LRFApp.setFeature('water', true); }")
             page.clock.run_for(9000)
             page.wait_for_timeout(150)
+            page.click("[data-at='chart.root']")   # the root zone is one of the pictures of the house's last days
+            page.wait_for_selector('[data-hook="ws-section"]')
             empty_info = page.evaluate("""() => {
               const sec = document.querySelector('[data-hook="ws-section"]');
               return {

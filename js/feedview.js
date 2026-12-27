@@ -2040,11 +2040,6 @@
       renderDesktopDetail(selected));
   }
 
-  function todayFull() {
-    const d = new Date();
-    return FULL_DAYS[d.getDay()] + ', ' + FULL_MONTHS[d.getMonth()] + ' ' + d.getDate();
-  }
-
   function select(id) {
     if (id) {
       ui.selectedId = id;
@@ -2069,5 +2064,5 @@
     return drawD14Rig(model, width, true);
   }
 
-  root.LRFFeedView = { page: page, select: select, todayFull: todayFull, rig: rig };
+  root.LRFFeedView = { page: page, select: select, rig: rig };
 })(window);

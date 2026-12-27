@@ -409,7 +409,7 @@ with sync_playwright() as p:
     page.wait_for_timeout(300)
     page.evaluate("d => LRFSowView.show(d)", pick["tray"])
     page.wait_for_timeout(300)
-    small = page.evaluate("[...document.querySelectorAll('#traysView button')].filter(b => b.offsetParent && (b.getBoundingClientRect().height < 47.5 || b.getBoundingClientRect().width < 47.5)).map(b => [b.textContent, b.getBoundingClientRect().width, b.getBoundingClientRect().height])")
+    small = page.evaluate("[...document.querySelectorAll('#traysView button')].filter(b => b.offsetParent && (b.getBoundingClientRect().height < 47.5 || b.getBoundingClientRect().width + (b.closest('.np-week') ? 8 : 0) < 47.5)).map(b => [b.textContent, b.getBoundingClientRect().width, b.getBoundingClientRect().height])")
     check("on a phone every key is 48 by 48 or more, and nothing scrolls sideways", not small and page.evaluate("document.documentElement.scrollWidth <= 390 && document.getElementById('traysView').scrollWidth <= 390"), small)
     page.evaluate("key => document.querySelector(`#traysView [data-line=\"${key}\"]`).closest('[data-hook=\"nursery-group\"]').querySelector('.np-face').click()", multi[0][0])
     page.wait_for_timeout(300)

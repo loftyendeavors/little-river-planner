@@ -1,6 +1,6 @@
 """Water, This week (#858), pressed as a grower does, on the made-up farm in the week of June 28, 2027: on Monday every zone's week is approved
 in one press and taken back; on Friday, when rain that was counted did not come, a zone is left out, the rest approved, and one left alone
-stays quiet; a job from last week is ticked; with no forecast nothing asks and every zone keeps its minutes; in a window that only looks,
+stays quiet; a job from last week is ticked; the extra runs are answered from Today; with no forecast nothing asks and every zone keeps its minutes; in a window that only looks,
 no key works. Nothing is ever sent to a clock.
 usage: python3 water_week_check.py <app-dir>      WIDTH=390 for the phone
 """
@@ -147,6 +147,23 @@ try:
         hook(page, 'ww-done').click()
         check('a job left from last week is ticked where it stands', kept()['left'] == 0 and hook(page, 'ww-done').count() == 0, kept())
         check('nothing runs over the side of the page on Friday', fits(page))
+        page.close()
+
+        # ── the same Friday from Today ──
+        page = farm(FRIDAY)
+        kept = lambda: page.evaluate(KEPT, FRIDAY[0])
+        page.evaluate("LRFApp.setView('sow')")
+        if PHONE:
+            page.locator('[data-hook="farm-line"][data-card="zones"]').click()
+            check('on a phone Today’s line of the dry zones opens Water', hook(page, 'wf-needs').is_visible())
+        else:
+            asks = page.evaluate("LRFFarmWeek.needsYou(LRFApp.state.engine, '2027-07-02', LRFFarmWeek.weekOpts()).items[0].zones.filter(z => !z.blockedBy).map(z => z.zoneId).sort()")
+            page.locator('.np-today nav button', has_text='Rest of the farm').click()
+            hook(page, 'today-water-approve').click()
+            check('Approve on Today keeps the extra run of every zone that asks, as Water does', asks and kept()['one'] == {z: 'approved' for z in asks}, [asks, kept()])
+            page.evaluate("LRFApp.undo()")
+            hook(page, 'today-water-leave').click()
+            check('and Leave lets every one of them be', kept()['one'] == {z: 'declined' for z in asks} and hook(page, 'today-water-approve').count() == 0, kept())
         page.close()
 
         # ── no forecast, and a window that only looks ──

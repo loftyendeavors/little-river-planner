@@ -122,6 +122,20 @@
     }
   }
 
+  /**
+   * One picture gives way to the next. A garden's ground lets the land through, so the two are never seen on top of each other: what one loses the
+   * other gains, point by point.
+   */
+  function cross(next, lasts, seconds) {
+    const o = { duration: seconds * 1000, easing: 'ease-out', fill: 'both' }, all = [next, ...lasts];
+    for (const el of all) el.style.mixBlendMode = 'plus-lighter';
+    for (const el of lasts) el.animate([{ opacity: 1 }, { opacity: 0 }], o);
+    const come = next.animate([{ opacity: 0 }, { opacity: 1 }], o), end = () => {
+      for (const el of all) el.style.mixBlendMode = '';
+      come.cancel();
+    };
+    return come.finished.then(end, end);
+  }
   /** A place that always shows one picture, with a second canvas under it for the next. The next fades in over it, or runs along the beds. */
   class Pair {
     constructor(host) {
@@ -148,29 +162,39 @@
       const next = this.two[this.at], last = this.two[this.at ^ 1], turn = this.turn = {};
       if (how.run == null) {
         quiet(last.outer);
+        quiet(last.inner);
         last.outer.style.opacity = 1;
       }
       this.fill(next, picture, box, 1);
       last.outer.style.zIndex = 0;
       const end = () => {
-        if (this.turn === turn) last.outer.style.opacity = 0;
+        if (this.turn !== turn) return;
+        last.outer.style.opacity = 0;
+        quiet(last.outer);
+        quiet(last.inner);
       };
       if (still() || (!how.fade && how.run == null)) end();
-      else if (how.run != null) slide(next.outer, next.inner, box, how.upright, how.run).finished.then(end, () => {});
-      else next.outer.animate([{ opacity: 0 }, { opacity: 1 }], { duration: how.fade * 1000, easing: 'ease-out' }).finished.then(end, () => {});
+      else if (how.run != null) slide(next, box, how.upright, how.run, last).finished.then(end, () => {});
+      else cross(next.outer, [last.outer], how.fade).then(end);
     }
     /** The second canvas is used once while nobody looks. */
     warm(picture, box) {
       const last = this.two[this.at ^ 1], turn = this.turn;
       this.fill(last, picture, box, 0);
+      last.outer.style.opacity = 0.01;
       later(300, () => {
         if (this.turn === turn) last.outer.style.opacity = 0;
       });
     }
   }
-  /** A picture comes along the beds, from their photos to their feet, over the one that lies there. */
-  function slide(outer, inner, box, upright, wait) {
+  /** A picture comes along the beds, from their photos to their feet. last: the one that lies there, which goes as far as this one has come. */
+  function slide({ outer, inner }, box, upright, wait, last) {
     const at = (x, y) => `translate3d(${x}px,${y}px,0)`, k = upright ? [0, box[3]] : [box[2], 0], o = { duration: 480, delay: wait, easing: EASE, fill: 'backwards' };
+    if (last) {
+      const goes = { ...o, fill: 'both' };
+      last.outer.animate([{ transform: at(box[0], box[1]) }, { transform: at(box[0] + k[0], box[1] + k[1]) }], goes);
+      last.inner.animate([{ transform: at(0, 0) }, { transform: at(-k[0], -k[1]) }], goes);
+    }
     inner.animate([{ transform: at(...k) }, { transform: at(0, 0) }], o);
     return outer.animate([{ transform: at(box[0] - k[0], box[1] - k[1]) }, { transform: at(box[0], box[1]) }], o);
   }
@@ -656,13 +680,14 @@
     }
 
     // ── pictures ──
-    show(host, picture, box, fade) {
+    /** and: what else gives way to it, an element of the same place. */
+    show(host, picture, box, fade, and = []) {
       const w = picture.width, tall = picture.height, c = hold(NEAR.take(), picture), old = [...host.children].filter(e => e.style.zIndex === '1');
       c.style.cssText = `width:${w}px;height:${tall}px;z-index:1;transform:translate3d(${box[0]}px,${box[1]}px,0) scale(${box[2] / w},${box[3] / tall})`;
       host.append(c);
-      const ended = still() || !fade ? Promise.resolve() : c.animate([{ opacity: 0 }, { opacity: 1 }], { duration: fade * 1000, easing: 'ease-out' }).finished;
+      const ended = still() || !fade ? Promise.resolve() : cross(c, [...old, ...and], fade);
       clearAfter(old, ended);
-      return c;
+      return { c, ended };
     }
     /** The same, and the new one runs along the beds from their photos to their feet. */
     unrollIn(host, picture, box, upright) {
@@ -670,7 +695,7 @@
       c.style.cssText = `width:${picture.width}px;height:${picture.height}px;transform:scale(${box[2] / picture.width},${box[3] / picture.height})`;
       outer.style.cssText = `width:${box[2]}px;height:${box[3]}px;z-index:1;transform:translate3d(${box[0]}px,${box[1]}px,0)`;
       host.append(outer);
-      clearAfter(old, slide(outer, inner, box, upright, 0).finished);
+      clearAfter(old, slide({ outer, inner }, box, upright, 0).finished);
     }
     /**
      * Another question: every garden's answer is made first, then all of them come together. The new word and its green run along each bed from the
@@ -724,12 +749,12 @@
           sweep.list.push({ x: box[0], come });
           if (sweep.list.length >= sweep.due) this.unroll(sweep);
         };
-        const stands = `${key}|${home.s.toFixed(4)}|${this.dpr}|${this.photos || 0}|${q}`;
+        const close = this.beside(g, home.s), stands = `${key}|${home.s.toFixed(4)}|${this.dpr}|${this.photos || 0}|${q}|${this.studio.ground}|${close.join(';')}`;
         if (G.stands !== stands) {
           const swept = sweep && !G.hidden && G.drawn, ids = G.spec && G.drawn && !G.hidden && !swept && G.scale === home.s ? g.beds.filter(b => change.has(b.id)).map(b => b.id) : [], run = ids.length ? { was: G.spec, ids } : null;
           if (swept) sweep.due++;
           Object.assign(G, { stands, spec, scale: home.s });
-          this.studio.ask(`farm ${id}`, { spec, S: home.s, dpr: this.dpr, run }, near ? (seen ? 4 : 6) : 2, (picture, box, pieces) => {
+          this.studio.ask(`farm ${id}`, { spec, S: home.s, dpr: this.dpr, near: close, run }, near ? (seen ? 4 : 6) : 2, (picture, box, pieces) => {
             if (G.sent) {
               G.pair.put(picture, box);
               Object.assign(G, { drawn: true, shown: stands });
@@ -757,15 +782,21 @@
       }
       this.name(to.s);
     }
+    /** The gardens that stand so close to this one that its light would fall on them. */
+    beside(g, s) {
+      const [x, y, w, tall] = g.sheet, far = 36 / s;
+      return this.lay.gardens.filter(o => o !== g && o.sheet[0] < x + w + far && o.sheet[0] + o.sheet[2] > x - far && o.sheet[1] < y + tall + far && o.sheet[1] + o.sheet[3] > y - far).map(o => o.sheet);
+    }
     /** At any scale but the whole farm's own, a garden has a second picture, made for exactly the scale the camera is going to: a stretched one has soft letters. The far one rests while it lies over it. */
     nearer(G, id, spec, close) {
       if (G.close === close) return;
       const had = !!G.top;
       G.close = close;
-      this.studio.ask(`near ${id}`, { spec, S: this.goal.s, dpr: this.dpr }, 3, (picture, box) => {
+      this.studio.ask(`near ${id}`, { spec, S: this.goal.s, dpr: this.dpr, near: this.beside(G.g, this.goal.s) }, 3, (picture, box) => {
         if (G.close !== close) return;
-        const top = G.top = this.show(G.el, picture, box, had && !this.mode ? 0.2 : 0.32);
-        later(still() ? 0 : had ? 210 : 330, () => {
+        const { c: top, ended } = this.show(G.el, picture, box, had && !this.mode ? 0.2 : 0.32, G.hidden ? [] : [G.pair.el]);
+        G.top = top;
+        ended.then(() => {
           if (G.top === top) this.showFar(G, false);
         });
       });
@@ -775,13 +806,13 @@
       G.top = null;
       this.showFar(G, true);
       this.studio.drop(`near ${id}`);
-      for (const c of [...G.el.children].filter(e => e.style.zIndex === '1')) {
-        c.style.zIndex = 2;
-        NEAR.giveAfter(c, c.animate([{ opacity: 1 }, { opacity: 0 }], { duration: still() ? 0 : 380, easing: 'ease-in-out', fill: 'forwards' }).finished);
-      }
+      const gone = [...G.el.children].filter(e => e.style.zIndex === '1');
+      for (const c of gone) c.style.zIndex = 2;
+      clearAfter(gone, gone.length && !still() ? cross(G.pair.el, gone, 0.38) : Promise.resolve());
     }
     showFar(G, on) {
       G.hidden = !on;
+      quiet(G.pair.el);
       G.pair.el.style.visibility = on ? '' : 'hidden';
     }
     /** Each bed that changes does it by itself, over its garden's new picture. */
@@ -807,7 +838,7 @@
     /** Once, when the first pictures stand: every garden's second canvas, and a few for near pictures. */
     ready() {
       const s = this.home().s;
-      for (const [id, G] of this.gardens) this.studio.ask(`ready ${id}`, { spec: G.spec, S: s, dpr: this.dpr }, 8, (picture, box) => G.pair.warm(picture, box));
+      for (const [id, G] of this.gardens) this.studio.ask(`ready ${id}`, { spec: G.spec, S: s, dpr: this.dpr, near: this.beside(G.g, s) }, 8, (picture, box) => G.pair.warm(picture, box));
       return SMALL.ready(120).then(() => NEAR.ready(10));
     }
     /** A garden's name, always over it, and its count where there is room before the next name on its line. */

@@ -46,6 +46,7 @@ def run_js(page, body, arg=None):
 def run(pw):
     browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
     page = browser.new_context(viewport={"width": WIDTH, "height": 960}).new_page()
+    page.clock.set_fixed_time("2027-01-04T16:00:00Z")   # the example farm's year, with its field season still ahead
     page.on("console", lambda m: errors.append(m.text) if m.type == "error" and "fonts.g" not in m.text and "ERR_" not in m.text and "Failed to load resource" not in m.text else None)
     page.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
     js = lambda body, arg=None: run_js(page, body, arg)
@@ -321,6 +322,80 @@ def run(pw):
           bool(fresh_tl) and fresh_tl.get("boxFound") and fresh_tl.get("n1") == fresh_tl.get("n0") - 5
           and fresh_tl.get("n2") == fresh_tl.get("n0"),
           fresh_tl or fresh_cand)
+
+    # ── open ground: the crop chosen is planted as it is drawn, one planting and one step; Undo leaves the plan as it was, to the letter ──
+    ground = js("""A.select(null); A.setView('timeline'); await sleep(200);
+      const o = LRFSuccession.openings(S.engine).find(o => o.whole && o.garden.type === 'field' && LRFSuccession.fits(S.engine, o).length > 3), was = JSON.stringify(S.plan), n = S.plan.plantings.length, steps = S.undo.length;
+      A.select({ type: 'opening', id: o.id, bedId: o.bed.id });
+      for (let i = 0; i < 60 && !hook('tl-fit-plan'); i++) await sleep(100);
+      const others = document.querySelectorAll('[data-hook="tl-fit"]'); if (others.length > 1) others[1].click(); await sleep(150);
+      const crop = document.querySelector('[data-hook="tl-fit"][aria-pressed="true"]').dataset.crop, dated = document.querySelector('#tlSide footer b').textContent;
+      hook('tl-fit-plan').click(); await sleep(300);
+      const added = S.plan.plantings.filter(p => !JSON.parse(was).plantings.some(q => q.id === p.id)), p = added[0], r = p && S.engine.calc(p), first = r && (r.sow || r.field);
+      const out = { crop, one: added.length === 1 && S.plan.plantings.length === n + 1, planted: p && p.cropId, bed: p && p.bedId === o.bed.id, inside: !!r && r.field >= o.from && LRFEngine.addDays(r.end || r.last, 0) <= LRFEngine.addDays(o.to, 1),
+        dated, sow: first && first.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }), steps: S.undo.length - steps, others: JSON.stringify(S.plan.plantings.filter(q => q !== p)) === JSON.stringify(JSON.parse(was).plantings), picked: S.sel && S.sel.id === (p || {}).id };
+      A.undo({ quiet: true }); await sleep(200);
+      return { ...out, back: JSON.stringify(S.plan.plantings) === JSON.stringify(JSON.parse(was).plantings) };""")
+    check("open ground: the crop chosen is planted in that bed on the day the card says, one planting and one step, nothing else moves, and Undo takes it back",
+          ground["one"] and ground["planted"] == ground["crop"] and ground["bed"] and ground["inside"] and ground["dated"] == f"Sow {ground['sow']}" and ground["steps"] == 1 and ground["others"] and ground["picked"] and ground["back"], ground)
+
+    # ── a crop whose usual week needs less than the bed: the farm is given yields of its own, so that a gap's offer is cut to that week ──
+    part = js("""const own = S.engine, Lib = LRFLibrary, plan = JSON.parse(JSON.stringify(S.plan)), crops = (plan.assumptions = plan.assumptions || {}).crops = (plan.assumptions || {}).crops || {};
+      for (const c of own.crops()) for (const env of ['field', 'tunnel', 'heated']) { const cell = own.harvestFor(c.id).cells[env]; if (cell.mine == null && cell.value > 0) (crops[c.id] = crops[c.id] || {})[env] = { ...(crops[c.id][env] || {}), yield: cell.value }; }
+      const listed = LRFEngine.create(plan, Lib), done = g => { let x; do x = g.next(); while (!x.done); return x.value.list; };
+      const all = done(LRFSuccession.fillGaps(listed, { today: A.today() })).filter(q => q.ft < q.opening.length - 1), q = all[0];
+      if (!q) return null;
+      S.engine = listed; A.select(null); await sleep(100); A.select({ type: 'opening', id: q.opening.id, bedId: q.bed.id });
+      const mine = () => document.querySelector(`[data-hook="tl-fit"][data-crop="${q.crop.id}"]`);
+      for (let i = 0; i < 100 && !mine(); i++) { if (hook('tl-fit-all')) hook('tl-fit-all').click(); await sleep(100); }
+      if (mine()) mine().click(); await sleep(150);
+      const said = document.querySelector('#tlSide footer small').textContent;
+      const was = new Set(S.plan.plantings.map(p => p.id)); hook('tl-fit-plan').click(); await sleep(300);
+      const added = S.plan.plantings.filter(p => !was.has(p.id)), ft = added.length === 1 ? added[0].ft : null;
+      if (added.length) A.undo({ quiet: true }); else S.engine = own;
+      A.select(null); await sleep(200);
+      return { ft, offer: q.ft, back: S.plan.plantings.length === was.size, crop: q.crop.id, bed: q.bed.id, want: `${LRFUI.num(q.ft, 1)} of ${LRFUI.num(q.opening.length, 1)} ft`, said };""")
+    check("a crop that needs only part of the bed says how many feet of it go in, and that many are planted", bool(part) and part["said"].startswith(part["want"]) and part["ft"] is not None and abs(part["ft"] - part["offer"]) < 0.01 and part["back"], part)
+
+    # ── a crop that comes too much at once: the moves are drawn before any is made, "Keep as it is" leaves the plan, and one press moves them all as one step ──
+    moved = js("""A.select(null); await sleep(150);
+      const was = JSON.stringify(S.plan.plantings), steps = S.undo.length, days = () => [...document.querySelectorAll('#tlBody [data-hook="tl-move"]')].length;
+      let p = null;
+      for (const q of S.plan.plantings) {
+        const r = eng.calc(q), rows = r && r.harvestDays > 0 && eng.isSoilBed(r.b) ? LRFHarvestView.model().rows.filter(x => x.cropId === q.cropId && x.total > 1e-6) : [];
+        if (!rows.length) continue;
+        const it = LRFSuccession.betterDays(eng, rows.find(x => !x.thing) || rows[0], { plantingId: q.id, today: A.today() });
+        let x; do x = it.next(); while (!x.done);
+        if (x.value.spread && x.value.spread.moves.length > 1) { p = q; break; }
+      }
+      if (!p) return { found: false };
+      A.select({ type: 'planting', id: p.id });
+      for (let i = 0; i < 60 && !hook('tl-card-spread'); i++) await sleep(100);
+      hook('tl-card-spread').click(); await sleep(200);
+      const lines = document.querySelectorAll('[data-hook="tl-moves-bed"]').length, onChart = days(), asked = JSON.stringify(S.plan.plantings) === was;
+      hook('tl-moves-keep').click(); await sleep(200);
+      const kept = JSON.stringify(S.plan.plantings) === was && !days() && !!hook('tl-card-spread') && S.undo.length === steps;
+      hook('tl-card-spread').click(); await sleep(200);
+      hook('tl-moves-go').click(); await sleep(400);
+      const then = JSON.parse(was), changed = S.plan.plantings.filter((q, i) => JSON.stringify(q) !== JSON.stringify(then[i])), shifts = changed.map(q => Math.abs(LRFEngine.dayDiff(LRFEngine.s2d(q.date), LRFEngine.s2d(then.find(o => o.id === q.id).date))));
+      const out = { found: true, lines, onChart, asked, kept, changed: changed.length, shifts, step: S.undo.length - steps, gone: !days(), card: S.sel && S.sel.id === p.id };
+      A.undo({ quiet: true }); await sleep(200);
+      return { ...out, back: JSON.stringify(S.plan.plantings) === was };""")
+    check("a crop that comes too much at once: the moves are drawn first and kept or made, all in one step, and Undo takes them back",
+          moved["found"] and moved["lines"] == moved["onChart"] == moved["changed"] > 1 and moved["asked"] and moved["kept"] and all(n in (7, 14) for n in moved["shifts"]) and moved["step"] == 1 and moved["gone"] and moved["card"] and moved["back"], moved)
+
+    # ── a planting between two gaps: the card's heading names the gap that its key ends, not the nearer one. Four beds of beans, as a plan of their own ──
+    two = js("""const own = S.engine, g = own.plan.gardens.find(g => g.type === 'field' && own.plan.beds.filter(b => b.gardenId === g.id && own.isSoilBed(b)).length > 3), beds = own.plan.beds.filter(b => b.gardenId === g.id && own.isSoilBed(b)), y = A.planYear();
+      const plantings = [['05-18', 0], ['07-13', 1], ['07-13', 2], ['08-24', 3]].map(([d, i]) => ({ id: 'gap' + i, bedId: beds[i].id, cropId: 'bean_bush', date: `${y}-${d}`, dtm: 55, hw: 21 }));
+      S.engine = LRFEngine.create({ ...JSON.parse(JSON.stringify(S.plan)), plantings }, LRFLibrary); A.select(null); await sleep(100); A.select({ type: 'planting', id: 'gap1' });
+      for (let i = 0; i < 60 && !hook('tl-card-fill'); i++) await sleep(100);
+      const model = LRFHarvestView.model(), row = model.rows.find(r => r.cropId === 'bean_bush' && r.total > 0), it = row && LRFSuccession.betterDays(S.engine, row, { plantingId: 'gap1', today: A.today(), model });
+      let x; if (it) do x = it.next(); while (!x.done);
+      const fill = x && x.value.fill, head = document.querySelector('#tlSide section h3'), date = d => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+      const out = { gaps: row ? LRFSuccession.emptyWeeks(S.engine, model, row).length : 0, fill: fill && [date(fill.gap.from), date(fill.gap.to)], days: fill && fill.days, head: head && head.textContent, key: !!hook('tl-card-fill-go') };
+      S.engine = own; A.select(null); await sleep(100);
+      return out;""")
+    check("a planting between two gaps: its card names the gap that its key ends", two["gaps"] > 1 and bool(two["fill"]) and two["key"] and all(d in two["head"] for d in two["fill"]), two)
 
     # ── #1260: a plan of another year opened while the Timeline is out of sight and zoomed in is ruled with its own Mondays ──
     mondays = js("""const shown = () => { const y = A.planYear(), d = new Date(y, 0, 1); while (d.getDay() !== 1) d.setDate(d.getDate() + 1);

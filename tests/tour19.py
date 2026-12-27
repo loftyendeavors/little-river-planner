@@ -42,7 +42,7 @@ with sync_playwright() as pw:
             page.evaluate("LRFTimeline.setScale(%s, document.getElementById('tlCursor').getBoundingClientRect().left)" % value); page.wait_for_timeout(300); shot('tl-z' + zoom); fits['z' + zoom] = page.evaluate(FITS)
         on_timeline(page, '[data-tl-zoom="months"]'); page.wait_for_timeout(200)
         page.evaluate("""() => { const S = LRFSuccession, eng = LRFApp.state.engine, o = S.openings(eng).find(o => o.whole && S.fits(eng, o).length > 3); LRFApp.select({ type: 'opening', id: o.id, bedId: o.bed.id }); }""")
-        page.click('[data-hook="tl-fit-plan"]'); page.wait_for_selector('.lrf-card'); page.evaluate("document.querySelector('.np-tl-row.sel').scrollIntoView({ block: 'center' })")
+        page.click('[data-hook="tl-fit-change"]'); page.wait_for_selector('.lrf-card'); page.evaluate("document.querySelector('.np-tl-row.sel').scrollIntoView({ block: 'center' })")
         page.wait_for_timeout(300); shot('opening')
         panel = page.evaluate("(() => { const p = document.querySelector('.lrf-card'); return { wide: p.scrollWidth > p.clientWidth + 1, clipped: [...p.querySelectorAll('button')].filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent.slice(0, 40)) }; })()")
         # the Successions page (0.84, where the series tool was), its ghost bars on the Timeline; then what waits to be placed, and the question a held bed asks

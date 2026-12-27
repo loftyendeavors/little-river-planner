@@ -296,7 +296,7 @@
       keep({ basis: draft.basis, ...Object.fromEntries(FED.map(([k]) => [k, draft[k] === '' ? null : draft[k]])) }, `${titled(goalWords(v))} saved`);
     };
     const over = [fed.areas.beds > 0 ? ['beds', 'Bed tops'] : null, fed.areas.floor > 0 ? ['floor', 'The whole garden'] : null].filter(Boolean);
-    return h('section.np-card.np-w-goals', { 'aria-label': titled(goalWords(v)) }, v.phone ? null : h('header', key('', back, { hook: 'gw-goals-back', icon: 'left', label: 'Back' }), h('p', h('b', titled(goalWords(v))), h('small', 'Pounds an acre'))),
+    return h('section.np-card.np-w-goals', { 'aria-label': titled(goalWords(v)) }, v.phone ? h('p.np-w-said', 'Pounds an acre') : h('header', key('', back, { hook: 'gw-goals-back', icon: 'left', label: 'Back' }), h('p', h('b', titled(goalWords(v))), h('small', 'Pounds an acre'))),
       FED.map(([k, name]) => h('div.np-w-goal-row', h('p', h('b', name), h('small', fed.soFar[k] === null ? 'So far not known' : `${pounds(fed.soFar[k])} so far`)), dial(name, draft[k], 5, value => { draft[k] = value; }, { hook: 'gw-goal-' + k, none: 'none' }))),
       over.length ? [h('b', 'Measured over'), choice('Measured over', over, draft.basis, value => {
         draft.basis = value;
@@ -564,7 +564,7 @@
       Object.assign(at, { show: 'got', card: null, goals: null });
       ctx.redraw();
     } : leave;
-    const page = { got: gotPage, goals: gotPage, write: writePage, pick: pickPage }[at.show](v), words = at.show === 'goals' && v.phone ? `${titled(goalWords(v))}, pounds an acre` : WORDS[at.show];
+    const page = { got: gotPage, goals: gotPage, write: writePage, pick: pickPage }[at.show](v), words = at.show === 'goals' && v.phone ? titled(goalWords(v)) : WORDS[at.show];
     host.toggleAttribute('data-phone', v.phone);
     host.replaceChildren(h('div.np-w-garden', { dataset: { show: at.show, garden: at.id } }, [head(v, words, back), page].flat(Infinity).filter(Boolean)));
     held();

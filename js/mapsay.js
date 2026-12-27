@@ -475,7 +475,7 @@
 
     // ── a bed's card ──
     const placeOf = b => (b.garden.kind === 'towers' ? `tower ${b.bed.bed}` : b.number ? `bed ${b.number}` : b.garden.name), longPlace = b => (b.number ? `${b.garden.name} bed ${b.number}` : b.garden.name);
-    const SEASON = 'This season';
+    const SEASON = 'This season', BRIEF = { 'For your own use': 'Own use', 'No price set': 'No price' };   // on the card of one crop three figures stand side by side
     /** Its projected revenue as the forecast has it; where it earns nothing, why. */
     function earns(b) {
       const x = figures().of(b.id);
@@ -486,17 +486,19 @@
     function card(id, day, wanted) {
       const b = lay.bed(id), here = on(id, day).crops;
       if (!here.length) return null;
-      const parts = partsOf(b, day), one = parts.length === 1, x = parts[0].x, all = standsIn(id), mine = all.find(s => s.x.id === x.id);
-      const after = Y.after(id, dateOf[day]), gone = mine && all.filter(s => s.through < mine.from).sort((p, q) => q.through - p.through)[0], date = d => said(E.addDays(JAN1, d)), place = placeOf(b);
-      const together = new Set(parts.map(p => +eng.occupancyFrom(p.x.p, p.x.r))).size === 1, across = parts.filter(p => Math.abs(p.f0 - parts[0].f0) < 0.01).reduce((n, p) => n + p.rows.length, 0), rowsSaid = across ? `${across}, plants ${UI.num(x.r.inRow, 1)} in. apart` : '';
-      const figuresSaid = [one && gone ? ['Before', `${gone.x.crop}, to ${date(gone.last < DAYS ? gone.last : gone.through)}`] : null, together ? ['Planted', x.p.established === true ? 'In an earlier year' : said(eng.occupancyFrom(x.p, x.r))] : null, rowsSaid ? ['Rows', rowsSaid] : null,
-        after ? ['Then', after.open ? `Open, ${said(after.on)}` : `${both([...new Set(after.crops.map(c => planting(c.p, c.r).crop))])}, ${said(after.on)}`] : null, b.garden.kind === 'towers' ? null : earns(b)].filter(Boolean);
-      const varieties = new Set(parts.map(p => p.x.full || p.x.id)).size, photo = p => ({ varietyId: p.x.varietyId, cropId: p.x.cropId, color: eng.cropColor(p.x.r.c), label: p.x.full || p.x.crop });
-      if (parts.length > 1) return { id, name: cropsSaid(cropsOf(parts))[0], sub: `${varieties === parts.length ? `${varieties} varieties` : count(parts.length, 'planting')}, ${longPlace(b)}`, figures: figuresSaid,
-        several: parts.map(p => ({ id: p.x.id, name: p.x.full || p.x.crop, photo: photo(p), when: lower(until(p)), on: p.x.id === wanted })) };
-      const picked = mine && mine.first < Infinity, led = !picked ? (mine && mine.through < DAYS ? `In the bed to ${date(mine.through)}` : 'Stays in the bed') : mine.first === mine.last ? `Pick ${date(mine.first)}` : `Pick ${date(mine.first)} to ${date(mine.last)}`;
-      return { id, planting: x.id, name: x.full || x.crop, sub: `${x.full ? `${x.crop}, ` : ''}${place}`, photo: photo(parts[0]), led, figures: figuresSaid,
-        year: { day, from: mine.from, first: picked ? mine.first : null, to: Math.min(DAYS, picked ? Math.max(mine.last, mine.first) : mine.through), others: all.filter(s => s.x.id !== x.id && (s.through < mine.from || s.from > mine.through)).map(s => [s.from, Math.min(DAYS, s.last < DAYS ? s.last : s.through)]) } };
+      const parts = partsOf(b, day), x = parts[0].x, after = Y.after(id, dateOf[day]), date = d => said(E.addDays(JAN1, d)), place = placeOf(b), earned = b.garden.kind === 'towers' ? null : earns(b);
+      const then = after && !after.open ? both([...new Set(after.crops.map(c => planting(c.p, c.r).crop))]) : '', photo = p => ({ varietyId: p.x.varietyId, cropId: p.x.cropId, color: eng.cropColor(p.x.r.c), label: p.x.full || p.x.crop });
+      const old = x.p.established === true, planted = said(eng.occupancyFrom(x.p, x.r));
+      if (parts.length > 1) {
+        const together = new Set(parts.map(p => +eng.occupancyFrom(p.x.p, p.x.r))).size === 1, across = parts.filter(p => Math.abs(p.f0 - parts[0].f0) < 0.01).reduce((n, p) => n + p.rows.length, 0), varieties = new Set(parts.map(p => p.x.full || p.x.id)).size;
+        return { id, name: cropsSaid(cropsOf(parts))[0], sub: `${varieties === parts.length ? `${varieties} varieties` : count(parts.length, 'planting')}, ${longPlace(b)}`,
+          figures: [together ? ['Planted', old ? 'In an earlier year' : planted] : null, across ? ['Rows', `${across}, plants ${UI.num(x.r.inRow, 1)} in. apart`] : null, after ? ['Then', `${then || 'Open'}, ${said(after.on)}`] : null, earned].filter(Boolean),
+          several: parts.map(p => ({ id: p.x.id, name: p.x.full || p.x.crop, photo: photo(p), when: lower(until(p)), on: p.x.id === wanted })) };
+      }
+      const mine = standsIn(id).find(s => s.x.id === x.id), picked = mine && mine.first < Infinity;
+      return { id, planting: x.id, date: dateOf[day], name: x.full || x.crop, place, sub: x.full ? `${x.crop}, ${place}` : place.charAt(0).toUpperCase() + place.slice(1), photo: photo(parts[0]),
+        led: !picked ? (mine && mine.through < DAYS ? `In the bed to ${date(mine.through)}` : 'Stays in the bed') : mine.first === mine.last ? `Pick ${date(mine.first)}` : `Pick ${date(mine.first)} to ${date(mine.last)}`,
+        facts: [[old ? 'Earlier' : planted, 'Planted'], earned && [BRIEF[earned[1]] || earned[1], earned[0]], after && [said(after.on), `Then ${then ? lower(then) : 'open'}`]].filter(Boolean) };
     }
     /** A crop's crates: every planting that stands there now, or the next to go in. */
     function crateCard(id, day) {

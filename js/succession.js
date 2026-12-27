@@ -2073,6 +2073,99 @@
     return offered(eng, 'gap', crop, { o, t }, picks(t), { row, gap: null });
   }
 
-  return { planRun, earliestFeasible, pastSowings, sizeBedOptions, weeklyTarget, freeOn, spaceOut, runs, runPlantings, isRun, runGardens, runSource, NEAR, spaces, gardensFor, suits, openings, unheatedStart, candidates, tryCrop, fits, fitForPeriod, fillGaps, sowMore, emptyWeeks, usualWeek, weeksOf, gapKey, gapHidden, benchRoom, seasonTrouble, frostNote, summerNote, seedStockFor, kindWord, unitOfKind, LIMIT,
+  const MOVES = [-7, 7, -14, 14];   // days: a sowing is moved a week or two, the smaller move first
+  const MOVED = 3;                  // sowings one offer moves
+  const EVENER = 0.95;              // each of them takes a twentieth at least off the unevenness of the weeks
+  const LOWER = 0.85;               // and together they bring the fullest week down by 15% at least
+  const NEARBY = 21;                // days between two pickings of one crop that still belong to one stretch of it
+  /**
+   * What one planting's weeks would gain from another day (js/timelinecard.js). ask: { plantingId, today?, model? (the Forecast's), free? }.
+   * `free` tells whether a planting's days are still a plan, with no work recorded; without it, nothing recorded and not yet sown is enough.
+   * Gives { fill, spread }, each null where there is none:
+   *   - fill: this planting a week or two sooner or later, where that ends a gap of the crop's (GAP_WEEKS), opens no other and makes none longer:
+   *     { p, q, r, days, gap: { from, to }, left, none }, `left` the weeks of that gap that still have none, `none` all the crop's;
+   *   - spread: up to three sowings of the crop, this one's stretch of picking, moved a week or two each, so that the same crop comes evenly:
+   *     { moves: [{ p, was, q, r, days }], weeks: [{ from, was, now }], fullest: { was, now }, picked: { was, now } }, the weeks in order.
+   * A move stays in its own bed, in ground that is free, brings no warning of season or frost that was not there and
+   * goes no deeper into one that was, nor into the crop's summer gap, and gives no less.
+   * Changes nothing. It yields between steps, as fillGaps does.
+   */
+  function* betterDays(eng, row, options) {
+    const model = options.model || F.build(eng, { year: planYear(eng) }), today = parseToday(options.today), use = model.use || 'all', weeks = F.periods(model, 'week'), crop = eng.crop(row.cropId), none = { fill: null, spread: null };
+    const weekly = x => weeks.map(c => F.sum(x.days, c.i0, c.i1)), gives = (q, r) => { const g = givesOf(eng, q, r, row.key, use); return g && { r, units: g.units, weeks: weekly(g.row) }; };
+    const free = options.free || (p => !p.done && !p.workflow), me = eng.planting(options.plantingId), mine = me && eng.calc(me);
+    if (!crop || !mine || mine.failed || !(mine.harvestDays > 0) || !eng.isSoilBed(mine.b)) return none;
+    const total = weekly(row).map((n, i) => n - (row.carried ? F.sum(row.carried, weeks[i].i0, weeks[i].i1) : 0)), hot = weeks.map(c => eng.blackoutOverlapDays(crop, c.start, c.end, eng.variety(mostGrown(eng, row))) >= HOT_DAYS);
+    const near = r => r.first <= E.addDays(mine.last, NEARBY) && r.last >= E.addDays(mine.first, -NEARBY), swap = (all, was, now) => all.map((n, i) => { const x = n - was[i] + now[i]; return x > EPS ? x : 0; });
+    const can = [], stretch = [];   // the sowings that can move, and the weeks of every planting picked near this one, those that can't among them
+    for (const p of eng.plan.plantings) {
+      if (p.cropId !== crop.id) continue;
+      const r = eng.calc(p);
+      if (!r || r.failed || !(r.harvestDays > 0) || !near(r)) continue;
+      const now = gives(p, r);
+      if (!now) continue;
+      stretch.push(now.weeks);   // with the weeks it keeps, where a crop is fullest after its last picking
+      if (eng.standKey(p) || !free(p) || !eng.isSoilBed(r.b) || (r.sow || r.field) < today) continue;   // a stand is in the ground for years: its day is no sowing to move
+      yield 0;
+      const warned = eng.dateWarnings(p, r).map(w => w.k + w.side);
+      // a warning the sowing already has may stay only where the move goes away from it: a late one sooner, an early one later
+      const worse = (w, days) => !warned.includes(w.k + w.side) || !(['late', 'fall'].includes(w.side) ? days < 0 : ['early', 'spring'].includes(w.side) && days > 0);
+      for (const days of MOVES) {
+        const q = { ...p, date: E.d2s(E.addDays(E.s2d(p.date), days)) };
+        delete q.sowOn;   // a sowing day set by hand belongs to the day in the bed it was set against
+        const at = eng.fit(q);
+        if (!at.ok || (at.r.sow || at.r.field) < today || eng.dateWarnings(q, at.r).some(w => worse(w, days)) || (at.r.blackoutDays || 0) > (r.blackoutDays || 0)) continue;
+        const then = gives(q, at.r);
+        if (then && then.units > now.units * 0.98) can.push({ p, was: r, q, r: at.r, days, now, then });
+      }
+    }
+    // the weeks with none between the crop's first picking and its last, too hot ones apart, as runs of weeks: [[index, …], …]
+    const runsOf = list => {
+      const a = list.findIndex(n => n > EPS), z = list.findLastIndex(n => n > EPS), out = [];
+      let run = null;
+      for (let i = a + 1; i < z; i++) {
+        if (list[i] > EPS || hot[i]) { run = null; continue; }
+        if (!run) out.push(run = []);
+        run.push(i);
+      }
+      return out;
+    };
+    const uneven = list => list.reduce((n, x) => n + x * x, 0), empty = list => runsOf(list).reduce((n, run) => n + run.length, 0), holes = empty(total);
+    const gaps = list => runsOf(list).filter(run => run.length >= GAP_WEEKS), before = gaps(total);
+    const widens = list => gaps(list).some(g => !before.some(run => g.every(i => run.includes(i))));   // a gap that was not there, or one grown longer
+    let fill = null;
+    for (const x of can) {
+      if (x.p !== me) continue;
+      const to = swap(total, x.now.weeks, x.then.weeks), still = gaps(to);
+      if (still.length >= before.length || widens(to) || empty(to) >= (fill ? fill.none : holes)) continue;
+      const gone = before.find(run => !still.some(g => g.some(i => run.includes(i)))), left = gone ? runsOf(to).flat().filter(i => gone.includes(i)).length : 0;
+      if (gone) fill = { p: me, q: x.q, r: x.r, days: x.days, left, none: empty(to), gap: { from: weeks[gone[0]].start, to: weeks[gone[gone.length - 1]].end } };
+    }
+    const moves = [];
+    let after = total;
+    while (moves.length < MOVED) {
+      let best = null;
+      for (const x of can) {
+        if (moves.some(m => m.p.bedId === x.p.bedId)) continue;
+        const to = swap(after, x.now.weeks, x.then.weeks), n = uneven(to);
+        if (n < uneven(after) * EVENER && empty(to) <= holes && !widens(to) && (!best || n < best.n - EPS)) best = { x, to, n };
+      }
+      if (!best) break;
+      moves.push(best.x);
+      after = best.to;
+      yield 0;
+    }
+    const touched = weeks.map((c, i) => stretch.some(own => own[i] > EPS) || moves.some(x => x.then.weeks[i] > EPS));
+    // the fullest week and the weeks with any of it, picked or kept, are read from every week drawn
+    const first = touched.indexOf(true), last = touched.lastIndexOf(true), drawn = list => list.slice(first, last + 1), top = list => Math.max(0, ...drawn(list)), picked = list => drawn(list).filter(n => n > EPS).length;
+    const spread = moves.length && top(after) <= top(total) * LOWER ? {
+      moves: moves.map(({ p, was, q, r, days }) => ({ p, was, q, r, days })).sort((a, b) => a.r.first - b.r.first),
+      weeks: weeks.slice(first, last + 1).map((c, i) => ({ from: c.start, was: total[first + i], now: after[first + i] })),
+      fullest: { was: top(total), now: top(after) }, picked: { was: picked(total), now: picked(after) },
+    } : null;
+    return { fill, spread };
+  }
+
+  return { planRun, earliestFeasible, pastSowings, sizeBedOptions, weeklyTarget, freeOn, spaceOut, runs, runPlantings, isRun, runGardens, runSource, NEAR, spaces, gardensFor, suits, openings, unheatedStart, candidates, tryCrop, fits, fitForPeriod, fillGaps, sowMore, betterDays, emptyWeeks, usualWeek, weeksOf, gapKey, gapHidden, benchRoom, seasonTrouble, frostNote, summerNote, seedStockFor, kindWord, unitOfKind, LIMIT,
     waiting, isWaiting, bare, landing, splits, homes, about, room, refSpace };
 });

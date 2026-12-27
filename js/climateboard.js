@@ -1,8 +1,9 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* A house's controls on the Climate page (#505, #696):
  *   the Climate main page: Autopilot and the crop's steering levers for one house at a time;
- *   the Controls page of an open house: the set point dial, switches for each thing the controller works, close-up-for-wind, the
- *   temperature each starts at in order as the house warms, and under them what is set once a season.
+ *   the Controls page of an open house: the set point dial, switches for each thing the controller works, close-up-for-wind, and under them
+ *   what is set once a season. The temperature each starts at has a page of its own (js/housestarts.js);
+ *   and for the house's own page (js/housepage.js), the same switches, moves and close-up as rows(), moves() and closing().
  * Both change the same draft (js/climateset.js). The rules are in js/housecontrols.js.
  *
  * A switch has two sides, Auto and Off, because the controller keeps only those. Timed runs and Autopilot mode switching stay hidden
@@ -14,7 +15,7 @@
 (function (root) {
   'use strict';
   const K = root.LRFClimateKit, HC = root.LRFHouseControls, C = root.LRFClimateCharts, S = root.LRFClimateSet;
-  const { clamp, clr, el, hourText, otherHeat, setText, sv, viewName } = K, { ico } = C, { button, stepper, holding, STAGE, FIELD } = S;
+  const { clamp, clr, el, hourText, setText, sv, viewName } = K, { ico } = C, { button, stepper, holding, STAGE, FIELD } = S;
 
   // ── the pictures of what a switch works: 80 by 60, flat, in the colours of the houses above ──
   const WALL = '#eef2ea', EDGE = '#5d7064', SHADE = '#cfd8ce', WARM = '#e3a23c', AIR = '#8fb9cf', DEEP = '#3f5248';
@@ -75,9 +76,9 @@
   }
 
   function start(view) {
-    const SET = view.set, AT = {};            // by house: { stage, name: the output to look at, man: how far a run opens the vents, rest: rows unfolded, was: where each key stood and since when, took: suggestions taken }
-    const of = id => (AT[id] = AT[id] || { stage: '', man: 25, rest: new Set(), was: {}, took: new Set() });
-    const D = { id: null }, B = { box: null, order: null };
+    const SET = view.set, AT = {};            // by house: { name: the output to look at, man: how far a run opens the vents, rest: rows unfolded, was: where each key stood and since when, took: suggestions taken }
+    const of = id => (AT[id] = AT[id] || { man: 25, rest: new Set(), was: {}, took: new Set() });
+    const D = { id: null }, B = { box: null };
     const namesOf = h => h.drives;
     const now = h => SET.settings(h).set, parts = h => HC.things(now(h), namesOf(h));
     const runOf = (h, t) => t.keys.map(k => (SET.settings(h).runs || {})[k]).find(r => r && r.until > Date.now()) || null;
@@ -95,10 +96,6 @@
     const till = at => (at - Date.now() > 30 * 864e5 ? 'for winter' : 'reminder ' + (new Date(at).getDate() === new Date().getDate() ? 'tonight' : new Date(at).toLocaleDateString([], { weekday: 'long' })));
     const each = (h, t, fields) => t.keys.forEach(k => SET.edit(h, k, fields));
     const spNow = h => (h.now && h.now.setF !== null ? h.now.setF : SET.value(h, 'prog1').daysp);
-    const otherOf = h => {
-      const o = otherHeat(h);
-      return o && { atF: o.atF, name: o.name, setF: h.ownThermostatF !== null && h.gear.boiler ? h.gear.boiler.atF : o.atF };
-    };
 
     /** How a thing stands, in the fewest plain words. `look`: run, on, auto, off (left off), kept (off on purpose), stray (a run that did not switch off again) */
     function standing(h, t) {
@@ -329,37 +326,40 @@
     /** What closing a house up would send: only what the service takes. What it does not is said (closer and caution), never left out without a word. */
     const shutting = h => Object.fromEntries(Object.entries(HC.closeUp(now(h))).filter(([key]) => SET.sendable(h, key)));
     const drying = h => 'dry' in HC.closeUp(now(h)) && !SET.sendable(h, 'dry');
-    /** One key: close the house up; once it is, open it again. Says so when there is nothing to close. */
+    /** The one act that closes a house up for wind, or opens it again once it is: { state: 'open', 'shut' or 'done', word, note, windy, still, press }. A door
+     * marked open is named, because nothing sent from here shuts it (#824). */
+    function closing(h) {
+      const set = now(h), fields = shutting(h), dry = drying(h), { shut } = SET.settings(h), wind = view.wind(), door = view.hand && view.hand.open(h.id), windy = !!wind && wind.gust >= 35;
+      const runs = Object.keys(SET.settings(h).runs || {}).filter(k => k[0] !== 'h'), none = !Object.keys(fields).length, also = note => (door ? `${note}. Shut ${door} by hand` : note);
+      if (shut && none) return { state: 'shut', word: 'Open up again', note: also('Closed up ' + hourText(new Date(shut.at)) + (dry ? '; drying cycle still on in HeadGrower' : '')), still: SET.still(h), press: () => SET.whole(h, HC.openUp(set, shut.was), 'open') };
+      if (none && !runs.length) return { state: 'done', word: 'Closed up', note: door ? `${door[0].toUpperCase() + door.slice(1)} still open. Shut by hand` : dry ? 'Drying cycle still on; switch off in HeadGrower' : 'Nothing is open', still: true };
+      return { state: 'open', windy, word: 'Close up the house', note: also((windy ? `Gusts to ${wind.gust} mph ahead` : 'Vents, louvers and fans') + (dry ? '; drying cycle stays on in HeadGrower' : '')), still: SET.still(h), press: () => SET.whole(h, shutting(view.houseOf(h.id)), 'shut') };
+    }
     function closer(h) {
-      const set = now(h), fields = shutting(h), dry = drying(h), shut = SET.settings(h).shut, wind = view.wind(), b = el('button', 'cl-shut');
+      const x = closing(h), b = el('button', 'cl-shut' + (x.state === 'open' ? '' : ' ' + x.state) + (x.windy ? ' windy' : ''));
       b.type = 'button';
       b.dataset.hook = 'climate-shut';
-      const say = (a, c) => b.append(ico(shut ? 'vent' : 'closeup', 24), el('b', null, a), el('small', null, c));
-      const runs = Object.keys(SET.settings(h).runs || {}).filter(k => k[0] !== 'h');
-      if (shut && !Object.keys(fields).length) {
-        say('Open up again', 'Closed up ' + hourText(new Date(shut.at)) + (dry ? '; drying cycle still on in HeadGrower' : ''));
-        b.classList.add('shut');
-        b.addEventListener('click', () => SET.whole(h, HC.openUp(set, shut.was), 'open'));
-      } else if (!Object.keys(fields).length && !runs.length) {
-        say('Closed up', dry ? 'Drying cycle still on; switch off in HeadGrower' : 'Nothing is open');
-        b.classList.add('done');
-        b.disabled = true;
-        doorsLeft(b, h);
-        return b;
-      } else {
-        say('Close up the house', (wind && wind.gust >= 35 ? `Gusts to ${wind.gust} mph ahead` : 'Vents, louvers and fans') + (dry ? '; drying cycle stays on in HeadGrower' : ''));
-        b.classList.toggle('windy', !!wind && wind.gust >= 35);
-        b.addEventListener('click', () => SET.whole(h, shutting(view.houseOf(h.id)), 'shut'));
-      }
-      b.disabled = SET.still(h);
-      doorsLeft(b, h);
+      b.append(ico(x.state === 'shut' ? 'vent' : 'closeup', 24), el('b', null, x.word), el('small', null, x.note));
+      b.disabled = x.still;
+      if (x.press) b.addEventListener('click', x.press);
       return b;
     }
-    /** A door marked open is named: closing up sends nothing to it (#824). */
-    function doorsLeft(b, h) {
-      const door = view.hand && view.hand.open(h.id), note = b.querySelector('small');
-      if (door && note) note.textContent = b.classList.contains('done') ? `${door[0].toUpperCase() + door.slice(1)} still open. Shut by hand` : `${note.textContent}. Shut ${door} by hand`;
-    }
+    /** What a house's page says of each thing the controller works: { id, name, word, more, look, off, locked: why it stays in Auto, can: may it be switched here, turn(off) }. */
+    const rows = h => shownOf(h).map(t => {
+      const { look, word, more } = standing(h, t), set = SET.all(h), off = restsOff(h, t, set);
+      return { id: t.id, name: t.name, kind: t.kind, word, more, look, off, offWord: t.kind === 'vent' || t.as === 'louvers' ? 'Closed' : 'Off', locked: off ? '' : HC.mayOff(t, set, namesOf(h)),
+        can: !SET.look(h) && !SET.still(h) && t.keys.every(k => SET.sendable(h, k)), turn: shut => each(h, t, { mode: shut ? 'OFF' : HC.autoOf(t) }) };
+    });
+
+    /** Where each thing that cools a house starts, by the part of the day in force: { id, name, vent, at, was, moved, can: may it be moved here, by(way) }, one degree at a press. */
+    const starts = h => parts(h).things.filter(t => t.kind !== 'heat' && !HC.isOff(t, SET.all(h))).map(t => {
+      const stage = SET.running(h) || 'day', sp = spOf(h, stage), at = HC.startsAt(t, SET.all(h), sp), was = HC.startsAt(t, now(h), sp);
+      return { id: t.id, name: t.name, vent: t.kind === 'vent' || t.as === 'louvers', at, was, moved: at !== was, can: !SET.look(h) && t.keys.every(k => SET.sendable(h, k)), by: way => {
+        const hh = view.houseOf(h.id), all = SET.all(hh), to = spOf(hh, stage);
+        each(hh, t, HC.startFields(t, all, to, HC.startsAt(t, all, to) + way, { ...SET.settings(hh), house: hh.id, least: lowest(hh) }));
+      } };
+    });
+
     /** What to know before it is sent: a closed house has no cooling, and a wind may still be on its way. */
     function caution(h) {
       const as = SET.state(h.id).as, wind = view.wind(), set = now(h);
@@ -438,6 +438,19 @@
       if (s.kind === 'steer') return steerTo(h, s.fields, { autopilot: true });
       for (const key of s.twin ? [s.key, s.twin] : [s.key]) SET.edit(h, key, s.fields, { autopilot: true });
     }
+    /** What the rules would change in a house now and is not in the draft: { list, press }. The press puts them all in and asks the service to write them out. */
+    function moves(h) {
+      const list = SET.look(h) ? [] : ideas(h).filter(s => !taken(h, s));
+      return { list, still: SET.still(h), press() {
+        list.forEach(s => take(view.houseOf(h.id), s));
+        SET.check(view.houseOf(h.id));
+      } };
+    }
+    /** What Autopilot keeps to in a house while it works by itself; '' while it only suggests. */
+    function pilotSays(h) {
+      const over = SET.settings(h) && pilotOf(h).mode === 'auto' && recipeOf(h) && overOf(h), lim = over && boundsOf(h, over);
+      return lim ? `Autopilot keeps nights ${lim.night[0]} to ${lim.night[1]}°, days ${lim.day[0]} to ${lim.day[1]}°` : '';
+    }
     /** The lever: by hand, suggest, Autopilot. Hidden while the service cannot send `pilot`. */
     function lever(h) {
       const p = pilotOf(h), seg = el('div', 'cl-lever ' + p.mode), r = recipeOf(h), over = r && overOf(h), lim = r && over ? boundsOf(h, over) : null;
@@ -497,10 +510,7 @@
       opens('Why', 'why');
       if (fold && steers) opens('Steer', 'steer');
       if (rest.length) {
-        const all = go.appendChild(button(rest.length > 1 ? `Use all ${rest.length}` : 'Use it', 'main', () => {
-          rest.forEach(s => take(view.houseOf(h.id), s));
-          SET.check(view.houseOf(h.id));
-        }));
+        const all = go.appendChild(button(rest.length > 1 ? `Use all ${rest.length}` : 'Use it', 'main', moves(h).press));
         all.dataset.hook = 'climate-use-all';
         all.disabled = SET.still(h);
       }
@@ -640,10 +650,15 @@
       p.append(ico('lock', 15), el('span', null, `As the controller was set at ${hourText(new Date(SET.settings(h).at))}. Changes can be sent from here once this house has passed its test. Until then, make them in HeadGrower.`), a);
       return p;
     }
+    /** What is changed in a house and not sent, its Send, or the service's answer; with when to be reminded of what is switched off. */
+    function send(h, box) {
+      const says = SET.act(h, box);
+      if (says && (SET.state(h.id).wait || SET.changed(h).length)) remind(h, box);
+      return says;
+    }
     /** What is changed on the Climate main page (Autopilot suggestions or steering) and not sent, where the bar of hours stands. */
     function ask(h, live) {
-      const foot = view.ask, says = live && SET.act(h, foot);
-      if (says && (SET.state(h.id).wait || SET.changed(h).length)) remind(h, foot);
+      const foot = view.ask, says = live && send(h, foot);
       if (says) foot.prepend(el('b', 'cl-ask-h', viewName(h)));
       foot.classList.toggle('arrive', !!says && foot.hidden);
       foot.hidden = !says;
@@ -770,73 +785,7 @@
     /** The set point the page is drawn for: the stage's regular set point (no temporary set points). */
     const spOf = (h, stage) => SET.value(h, 'prog1')[FIELD[stage]];
     const lowest = h => Math.min(...Object.values(FIELD).map(k => SET.value(h, 'prog1')[k]));
-    const stageOf = h => of(h.id).stage || SET.running(h) || 'day';
-    /** What comes on at each temperature, one under the other with the warmest at the top, and where the house stands among them. While the
-     * pointer is on it the order is kept, so that a key pressed again is the same key. */
-    function ladder(h, hints) {
-      const stage = stageOf(h), set = SET.all(h), sp = spOf(h, stage), { things } = parts(h), is = stage === SET.running(h), air = is && h.now ? Math.round(h.now.tempF) : null, clash = HC.clashes(things, set, sp, otherOf(h));
-      const floor = HC.heatFloor(h.id, SET.settings(h));
-      let rungs = HC.ladder({ list: things, set, sp, other: otherOf(h), now: air });
-      const d = el('section', 'cl-blk cl-ladder'), head = d.appendChild(el('header', 'cl-panel-h'));
-      head.append(el('h4', null, 'What comes on when'), el('small', null, 'warmest at the top'));
-      const seg = d.appendChild(el('div', 'seg cl-ladder-s'));
-      seg.setAttribute('role', 'group');
-      seg.setAttribute('aria-label', 'Which part of the day');
-      for (const [key, word] of Object.entries(STAGE)) {
-        const b = seg.appendChild(el('button', null, word));
-        b.type = 'button';
-        b.dataset.at = 'stage' + key;
-        b.setAttribute('aria-pressed', String(key === stage));
-        b.addEventListener('click', () => {
-          of(h.id).stage = key;
-          B.order = null;
-          SET.draw(h);
-        });
-      }
-      if (B.order && B.over) rungs = [...rungs].sort((a, b) => (B.order.indexOf(a.id) + 1 || 99) - (B.order.indexOf(b.id) + 1 || 99));
-      else B.order = rungs.map(r => r.id);
-      const list = d.appendChild(el('ol', 'cl-rungs'));
-      list.addEventListener('pointerenter', () => { B.over = true; });
-      list.addEventListener('pointerleave', () => {
-        B.over = false;
-        const was = B.order;
-        if (was && HC.ladder({ list: things, set: SET.all(h), sp, other: otherOf(h), now: air }).some((r, i) => r.id !== was[i])) SET.draw(view.houseOf(h.id));
-      });
-      const bound = { alarm1l: [20, set.alarm1h - 5], alarm1h: [set.alarm1l + 5, 131] };
-      for (const r of rungs) {
-        const li = list.appendChild(el('li', `cl-rung ${r.kind}`)), on = air !== null && (r.kind === 'heat' || r.kind === 'other' || r.kind === 'alarm cold' ? air <= r.at : r.kind !== 'set' && r.kind !== 'now' && air >= r.at);
-        li.dataset.rung = r.id;
-        li.classList.toggle('lit', on);
-        li.append(el('i'), el('b', null, r.at + '°'));
-        const x = li.appendChild(el('span'));
-        x.append(el('em', null, r.name), el('small', null, r.says || ''));
-        const key = r.thing ? r.thing.keys[0] : r.id;
-        if (r.thing || bound[r.id]) {
-          const moved = r.thing ? (r.thing.kind === 'vent' ? now(h)[key].st !== set[key].st : now(h)[key].offset !== set[key].offset) : now(h)[r.id] !== set[r.id];
-          li.classList.toggle('moved', moved);
-          const atFloor = !!r.thing && r.thing.kind === 'heat' && Number.isFinite(floor) && r.at <= floor;
-          if (!SET.look(h) && SET.sendable(h, key)) {
-            li.appendChild(stepper({ key: 'r-' + r.id, text: '', still: SET.still(h), low: (!!bound[r.id] && r.at <= bound[r.id][0]) || atFloor, high: !!bound[r.id] && r.at >= bound[r.id][1], down: `${r.name}, one degree lower`, up: `${r.name}, one degree higher`, by: w => {
-              const hh = view.houseOf(h.id), s = SET.all(hh), sp2 = spOf(hh, stageOf(hh));
-              if (!r.thing) SET.edit(hh, r.id, clamp(s[r.id] + w, ...bound[r.id]));
-              else each(hh, r.thing, HC.startFields(r.thing, s, sp2, HC.startsAt(r.thing, s, sp2) + w, { ...SET.settings(hh), house: hh.id, least: lowest(hh) }));
-            } }));
-          }
-        } else if (r.id === 'other') li.appendChild(button('Setup', 'small', () => view.equipment(h.id, '', view.gear(h).boiler ? 'boiler' : 'backup')));
-        const s = hints.find(q => q.id === r.id && q.to !== undefined && !taken(h, q) && (!q.stage || q.stage === stage));
-        if (s) {
-          const g = li.appendChild(button(`${s.to}° suggested`, 'small cl-hint', () => take(view.houseOf(h.id), s)));
-          g.prepend(ico('spark', 15));
-          g.disabled = SET.still(h);
-          g.title = s.why + '.';
-        }
-        const bad = r.id === 'ventfull' ? clash.vent : r.id === 'alarm1l' ? clash.alarm : r.thing && r.thing.kind !== 'vent' ? clash[r.id] : '';
-        if (bad) li.appendChild(el('p', 'cl-clash', bad));
-      }
-      const off = things.filter(t => HC.isOff(t, set)).map(t => t.name.toLowerCase());
-      if (off.length) d.appendChild(el('p', 'cl-cap', `Off, so not in the list: ${off.join(', ')}.`));
-      return d;
-    }
+    const stageOf = h => SET.running(h) || 'day';
     const figure = (h, key, o) => (SET.look(h) || !SET.sendable(h, o.of) ? el('b', 'cl-set-v', o.text) : stepper({ key, text: o.text, still: SET.still(h), low: o.v <= o.min, high: o.v >= o.max, moved: o.moved && 'not sent yet', down: o.name + ', less', up: o.name + ', more', by: way => o.put(clamp(o.v + way * (o.step || 1), o.min, o.max)) }));
     const flip = (name, at, is, still, press) => {
       const b = el('button', 'cl-flip');
@@ -1035,19 +984,16 @@
       const list = clr(box.querySelector('.cl-lines')), foot = box.querySelector('.cl-foot'), tail = clr(box.querySelector('.cl-under'));
       if (!SET.settings(h)) {
         list.appendChild(el('p', 'cl-none', h.now ? 'The greenhouse service does not give this house’s settings yet. They are in HeadGrower.' : 'No reading from this house.'));
-        byHand(list, h);
         clr(foot);
         const no = SET.offered() ? SET.gate(h) : '';
         if (no) foot.appendChild(el('p', 'cl-cap', no));
         foot.classList.toggle('on', !!no);
         return;
       }
-      const hints = ideas(h), { lost } = parts(h);
+      const { lost } = parts(h);
       const look = SET.look(h);
       list.appendChild(look ? looking(h) : pilot(h, true));
-      byHand(list, h);
-      const two = list.appendChild(el('div', 'cl-two-up'));
-      const left = two.appendChild(el('div', 'cl-ctl-main'));
+      const left = list.appendChild(el('div', 'cl-ctl-main'));
       left.appendChild(dial(h, !look && SET.stages(h).length === 3));
       const units = left.appendChild(el('div', 'cl-units' + (look ? ' look' : '')));
       fill(units, h, { full: true, where: 'c' });
@@ -1055,14 +1001,12 @@
         units.appendChild(chooser(h)).classList.add('cl-choose-b');
         units.appendChild(closer(h)).classList.add('wide');
       }
-      two.appendChild(ladder(h, hints));
       if (lost.length) {
         const p = list.appendChild(el('div', 'cl-lost'));
         p.append(ico('ask', 24), el('span', null, `Nobody has said what ${lost.map(k => HC.CODE[k]).join(', ').replace(/, ([^,]*)$/, ' and $1')} work${lost.length > 1 ? '' : 's'}. Switched off.`), button('Say what it is', 'small', () => view.equipment(h.id, lost[0])));
       }
       rest(look && !document.body.classList.contains('phone') ? units : tail, h);   // with no keys on them the switches are short: what is set once stands under them
-      const says = SET.act(h, foot);
-      if (says && (SET.state(h.id).wait || SET.changed(h).length)) remind(h, foot);
+      const says = send(h, foot);
       const no = says || look ? '' : SET.gate(h);
       if (no) {
         foot.appendChild(el('p', 'cl-cap', no));
@@ -1072,11 +1016,6 @@
       }
       foot.classList.toggle('on', says || !!no);
       scroller.scrollTop = stood;
-    }
-    /** What the grower works by hand, under Autopilot (js/climatehand.js, #824). */
-    function byHand(list, h) {
-      const card = view.hand && view.hand.card(h.id);
-      if (card) list.appendChild(card);
     }
     /** The page in an open house: its frame once, its parts at every change. */
     function mount(host) {
@@ -1098,7 +1037,7 @@
       if (D.ran && !on.length) view.reload();   // it has ended: what the controller did next is read, not supposed
       D.ran = on.length > 0;
     }, 1000);
-    return { autopilot, board, mount, words, runner, alsoShut, caution, piloted: h => pilotOf(h).mode === 'auto', things: h => (SET.settings(h) ? parts(h).things : []), standing, sealed: h => !parts(h).things.some(t => t.kind !== 'heat' && !HC.isOff(t, now(h))) };
+    return { autopilot, board, mount, words, alsoShut, caution, closing, moves, pilotSays, rows, send, starts, piloted: h => pilotOf(h).mode === 'auto', things: h => (SET.settings(h) ? parts(h).things : []), standing, sealed: h => !parts(h).things.some(t => t.kind !== 'heat' && !HC.isOff(t, now(h))) };
   }
   root.LRFClimateBoard = { start };
 })(window);

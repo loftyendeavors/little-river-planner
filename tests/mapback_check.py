@@ -1,8 +1,9 @@
-"""What lies behind the Map (js/mapback.js, js/mapland.js), on the made-up farm in a real browser.
+"""What lies behind the Map (js/mapback.js, js/mapland.js, js/mapterrace.js), on the made-up farm in a real browser.
 
 A farm without heights stands on fields and is offered no greens; with a place it stands on its own land; every choice changes the
 Map at once and is there after a reload, the grower's photo too; the strength moves the lines alone and paints nothing again; the
-smallest words on both greens keep a contrast of 4 to 1, those round an opened garden too; and the land is seen behind the Map only.
+smallest words on both greens and on the terraces keep a contrast of 4 to 1, those round an opened garden and on a garden's own ground too; and the land is seen
+behind the Map only.
 usage: python3 -I mapback_check.py <app-dir> <shots-dir>
 """
 import functools
@@ -101,6 +102,8 @@ try:
                 page.wait_for_function("document.querySelector('.np-behind > div') !== wasLand && document.querySelectorAll('.np-behind > div').length === 1", timeout=8000)
                 return before
 
+            page.locator('[data-ground="soil"]').click()
+            page.wait_for_function("LRFMapPage.studio().ground === 'soil-light' && LRFMapPage.studio().idle()")
             for name in ('Height lines', 'Water'):
                 drawn(lambda: page.get_by_role('switch', name=name).click())
             drawn(lambda: page.get_by_role('button', name='Wider').click())
@@ -109,10 +112,10 @@ try:
             same = page.evaluate("""() => { const now = document.querySelector('.np-behind > div'), s = document.querySelector('[data-hook="behind-strength"]'); s.value = 30; s.dispatchEvent(new Event('input')); return [document.querySelector('.np-behind > div') === now, now.firstElementChild.style.opacity, now.lastElementChild.style.opacity]; }""")
             check(f'the strength moves the lines alone, and paints nothing again, {size}', same == [True, '', '0.3'], same)
             opened()
-            check(f'the choices are there after a reload, {size}', page.evaluate(KEPT) == {**kept, 'strength': 0.3} and page.evaluate("document.querySelector('.np-behind canvas:last-child').style.opacity") == '0.3', page.evaluate(KEPT))
+            check(f'the choices are there after a reload, {size}', page.evaluate(KEPT) == {**kept, 'strength': 0.3} and kept['gardens'] == 'soil' and page.evaluate("LRFMapPage.studio().ground") == 'soil-light' and page.evaluate("document.querySelector('.np-behind canvas:last-child').style.opacity") == '0.3', page.evaluate(KEPT))
 
-            # both greens as they start, under the smallest words on them
-            for green in ('rich', 'deep'):
+            # both greens and the terraces as they start, under the smallest words on them
+            for green in ('rich', 'deep', 'terraces'):
                 page.evaluate("look => localStorage.setItem('lrf-next:behind-map', JSON.stringify({ look }))", green)
                 opened()
                 page.wait_for_timeout(100)
@@ -135,13 +138,30 @@ try:
                     page.evaluate("LRFMapPage.acts().garden.close(true)")
                     spots = sorted((against(a, b) for a, b in zip(*(zip(*[iter(x.tobytes())] * 3) for x in (said, bare))) if a != b), reverse=True)
                     ink = spots[len(spots) // 20] if len(spots) > 200 else 0
-                    check(f'words under an opened garden stand 4 to 1 on the {green} green, {size}', ink >= 4, [round(ink, 2), len(spots)])
+                    check(f'words under an opened garden stand 4 to 1 on {green}, {size}', ink >= 4, [round(ink, 2), len(spots)])
+                # white words beside short beds stand on the garden's own ground, green glass or soil: read off between two beds
+                if not phone:
+                    page.evaluate('LRFMapPage.behind()')
+                    for ground in ('soil', 'glass'):
+                        page.locator(f'[data-ground="{ground}"]').click()
+                        page.wait_for_function(f"LRFMapPage.studio().ground.startsWith('{ground}') && LRFMapPage.studio().idle()")
+                        page.evaluate("document.querySelector('.np-behind-choices').style.visibility = 'hidden'")
+                        page.wait_for_timeout(100)
+                        ink, spots = page.evaluate('''() => { const view = LRFMapPage.view(), at = view.host.getBoundingClientRect();
+                          const between = g => g.beds.slice(1).map((b, i) => { const [p, q] = [g.beds[i].q, b.q], across = q[0] >= p[0] + p[2];   // the strip of ground between two beds, near its start
+                            return across ? [(p[0] + p[2] + q[0]) / 2, Math.max(p[1], q[1]) + p[3] * 0.06, 0, 0] : [Math.max(p[0], q[0]) + p[2] * 0.06, (p[1] + p[3] + q[1]) / 2, 0, 0]; });
+                          return [getComputedStyle(document.querySelector('.np-map')).getPropertyValue('--np-ground-ink'), LRFMapPage.lay().gardens.filter(g => g.kind === 'beds').flatMap(g => between(g).filter(([x, y]) => !g.beds.some(b => x > b.q[0] - 0.5 && x < b.q[0] + b.q[2] + 0.5 && y > b.q[1] - 0.5 && y < b.q[1] + b.q[3] + 0.5))).map(q => view.screen(q)).map(([x, y]) => [at.left + x, at.top + y])]; }''')
+                        shot, white = Image.open(io.BytesIO(page.screenshot())).convert('RGB'), [int(ink.strip()[i:i + 2], 16) for i in (1, 3, 5)]
+                        stand = sorted(against(white, shot.getpixel((round(x), round(y)))) for x, y in spots)
+                        check(f'words on {ground} keep 4 to 1 on {green}, {size}', len(stand) > 5 and stand[0] >= 4, [round(v, 2) for v in stand[:4]])
+                        print(f'    worst contrast on {ground}, {green} {size}: {stand[0]:.2f}', file=sys.stderr)
+                        page.evaluate("document.querySelector('.np-behind-choices').style.visibility = ''")
                 page.add_style_tag(content='body > :not(.np-behind) { visibility: hidden !important; } body > :not(.np-behind) * { visibility: hidden !important; }')
                 land = Image.open(io.BytesIO(page.screenshot())).convert('RGB')
                 land.save(shots / f'land-{green}-{width}.png')
                 worst = min(((reads(w['ink'], land.crop([round(v) for v in w['at']])), w['said']) for w in words), default=(0, 'no words'))
-                check(f'words on the {green} green keep 4 to 1, {size}', len(words) > 5 and worst[0] >= 4, worst)
-                print(f'    worst contrast on the {green} green {size}: {worst[0]:.2f} ({worst[1]})', file=sys.stderr)
+                check(f'words on {green} keep 4 to 1, {size}', len(words) > 5 and worst[0] >= 4, worst)
+                print(f'    worst contrast on {green} {size}: {worst[0]:.2f} ({worst[1]})', file=sys.stderr)
 
             # an older browser, with no painter's thread and no canvas off the page: the page paints the land itself
             alone = context.new_page()
@@ -163,7 +183,8 @@ try:
             opened()
             check(f'the grower’s photo is there after a reload, {size}', look() == 'photo', look())
             page.evaluate("LRFSowView.openPage('farm')")
-            check(f'the other pages keep their own ground, {size}', not page.locator('.np-behind').is_visible() and page.locator('#farmBehind').inner_text().strip() == 'Your photo', page.locator('#farmBehind').inner_text())
+            page.wait_for_selector('.np-quiet')
+            check(f'the other pages have the land in their own faint picture, not the Map’s, {size}', not page.locator('.np-behind').is_visible() and page.locator('#farmBehind').inner_text().strip() == 'Your photo', page.locator('#farmBehind').inner_text())
             page.locator('#farmBehind').click()
             page.wait_for_selector('[data-hook="behind-map"][open]')
             page.locator('[data-look="plain"]').click()

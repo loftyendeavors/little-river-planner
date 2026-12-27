@@ -315,7 +315,7 @@ check('a count set at no valid time loses to one set at a time; two with none go
     && W.bedLinesOn(early, early.bedOf('h0-bed-2'), D('05-20')).lines === 2
     && W.bedLinesOn(okLate, okLate.bedOf('h0-bed-2'), D('05-20')).lines === 2;
 });
-check('lines are refused outside 1 to 6 and whole numbers', () => { let n = 0; for (const x of [0, 7, 2.5]) try { W.linesOps(eng, eng.planting('h0-a'), x, T2); } catch { n++; } return n === 3; });
+check('lines are refused outside 1 to 4 and whole numbers', () => { let n = 0; for (const x of [0, 5, 7, 2.5]) try { W.linesOps(eng, eng.planting('h0-a'), x, T2); } catch { n++; } return n === 4; });
 check('a bed\'s lines on a day where something is in the ground but no count is known are unknown, and its zone\'s flow with them', () => {
   const bare = E.create({ ...plan, crops: core.crops, plantings: [...core.plantings, P('h0-bare', 'h0-bed-4', 'radish', '04-01')] }, Lib);
   const z = W.zoneFlowOn(bare, { ...zone, beds: ['h0-bed-4'] }, tape.gpm, D('04-20'));
@@ -609,7 +609,7 @@ check('#1122 expected example: 48 in bed, 42 in farm top, 2 tomato rows 24 in ap
   const eng34 = E.create(plan34, Lib);
   const T34 = BL.tapeOf(eng34, eng34.planting(pEx.id));
 
-  // Set count to 3: places are let go and the three lie evenly over 40 in
+  // Set count to 3: places are let go; one lies outside each row and one midway
   const opsCountRaw = W.linesOps(eng40, eng40.planting(pEx.id), 3, T2);
   const plan3Raw = { ...plan40, plantings: plan40.plantings.map(q => q.id === pEx.id ? opsCountRaw[0].after : q) };
   const eng3Raw = E.create(plan3Raw, Lib);
@@ -644,7 +644,7 @@ check('#1122 expected example: 48 in bed, 42 in farm top, 2 tomato rows 24 in ap
     && T40.moved === true && sameNums(T40.at, [2, 12, 28, 36]) && near(R40.at[0] - T40.at[0], 6, 1e-6) && near(T40.at[0], 2, 1e-6)
     && T34.moved === false && sameNums(T34.at, T34.usual) && sameNums(eng34.planting(pEx.id).tapeAt, [-18, -8, 8, 16])
     && opsCount[0].after.tapeLines === 3 && opsCount[0].after.tapeAt === undefined
-    && T3.n === 3 && T3.moved === false && sameNums(T3.at, [6.7, 20, 33.3])
+    && T3.n === 3 && T3.moved === false && sameNums(T3.at, [4, 20, 36])
     && opsReset.length === 1 && opsReset[0].after.tapeAt === undefined && opsReset[0].after.tapeLines === 4
     && opsSameAsUsual.length === 1 && opsSameAsUsual[0].after.tapeAt === undefined
     && shapeOut.unknown.length === 0 && shapeOut.wrong.length === 0
@@ -835,5 +835,56 @@ check('a count or a row change that comes from elsewhere in the step lets the pl
     && topped.length === 1
     && relined.length === 2 && relined[1].after.tapeAt === undefined
     && kept.length === 1;
+});
+
+// ── a bed's card: its lines set by hand (#1490) ──
+const rowsOf = (at, W = 42) => ({ W, n: at.length, gap: at.length > 1 ? at[1] - at[0] : 0, at });
+const TWO = rowsOf([9, 33]), FIVE = rowsOf([5, 13, 21, 29, 37]);
+check('a bed taken from 4 lines to 2 has half the gallons a minute, and the same inches take twice as long; no other bed changes', () => {
+  const field = { id: 'g-1490', name: 'Line Field', type: 'field', active: true, order: 107, dtmFactor: 1, frost: true, frostOffset: 0 };
+  const two = ['1', '2'].map(n => ({ id: `b-1490-${n}`, bed: n, gardenId: field.id, type: 'IG', orient: 'NS', w: 4, l: 50, active: true }));
+  const held = two.map((b, i) => P(`p-1490-${i}`, b.id, 'tomato', '05-15', { rowsPerBed: 2, rowSp: 24, tapeLines: 4, tapeLinesAt: T1 }));
+  const world = plantings => E.create({ ...core, gardens: [...core.gardens, field], beds: [...core.beds, ...two], plantings: [...core.plantings, ...plantings] }, Lib);
+  const before = world(held), day = D('07-15'), R = BL.rowsAcross(before, two[0], before.planting('p-1490-0'));
+  const raw = BL.layOps(before, before.planting('p-1490-0'), BL.laid(BL.usual(2, R), R), R, day, T2);
+  const put = list => world(held.map(q => { const op = list.find(o => o.after.id === q.id); return op ? op.after : q; }));
+  const after = put(BL.settlePlaces(before, put(raw), raw)), gpm = (e, b) => W.zoneFlowOn(e, { beds: [b.id] }, tape.gpm, day).gpm;
+  const minutes = e => 1 / W.inchesOver(gpm(e, two[0]), 200);   // for one inch over 200 sq ft
+  const same = e => { const r = e.calc(e.planting('p-1490-0')); return JSON.stringify([r.first, r.last, r.plants, r.len, r.rows, r.rowSp]); };
+  return raw.length === 1 && near(gpm(after, two[0]), gpm(before, two[0]) / 2, 1e-9) && near(minutes(after), minutes(before) * 2, 1e-9) && gpm(after, two[1]) === gpm(before, two[1])
+    && same(after) === same(before);
+});
+check('a bed saved with 6 lines is watered at 6 and still says 6, in a plan opened, packed and drawn', () => {
+  const six = withP(plan, [{ ...alone, tapeLines: 6, tapeLinesAt: T2 }]), p = six.planting(alone.id), on = +six.occupancyFrom(p, six.calc(p));
+  const again = IO.unpack(JSON.parse(JSON.stringify(IO.pack(six.plan)))).plantings.find(q => q.bedId === alone.bedId && q.cropId === alone.cropId && q.tapeLines);
+  return W.bedLinesOn(six, six.bedOf(p.bedId), on).lines === 6 && BL.tapeOf(six, p, { date: on }).n === 6 && again.tapeLines === 6;
+});
+check('where 1, 2, 3 and 4 lines usually lie over two rows: midway or beside a row, inside, outside with one midway, both sides', () => {
+  const at = n => BL.laid(BL.usual(n, TWO), TWO);
+  return sameNums(at(1), [21]) && sameNums(at(2), [13, 29]) && sameNums(at(3), [5, 21, 37]) && sameNums(at(4), [5, 13, 29, 37]);
+});
+check('on the rows or between them: each side lays lines that are told as that side, 4 at most, inside the bed and apart', () => {
+  for (const R of [TWO, rowsOf([9, 21, 33]), rowsOf([6, 16, 26, 36]), FIVE, rowsOf([3, 9, 15, 21, 27, 33, 39])]) for (const side of ['rows', 'between']) for (const usualCount of [null, 2, 4, 6]) {
+    const { n, at } = BL.onSide(side, R, usualCount, W.MOST_LINES);
+    if (n !== at.length || n < 1 || n > 4 || BL.sideOf(at, R) !== side || at.some((v, i) => v < 1 || v > R.W - 1 || (i && v - at[i - 1] < 1))) return false;
+  }
+  return BL.onSide('between', TWO, 4, 4).n === 1 && BL.onSide('rows', TWO, null, 4).n === 4 && BL.onSide('rows', TWO, 2, 4).n === 2;
+});
+check('a line goes a whole inch at a time on its own side of the row, from the row itself to midway, and stops at the next line and the edge of the bed', () => {
+  const walk = (at, i, by, side) => { const out = []; for (let k = 0, now = at; k < 40; k++) { now = BL.nudge(now, TWO, i, by, side); if (!now) break; out.push(now[i]); } return out; };
+  return sameNums(walk([13, 29], 0, -1), [12, 11, 10, 9]) && sameNums(walk([9, 29], 0, 1, -1), [8, 7, 6, 5, 4, 3, 2, 1, 0.5]) && sameNums(walk([13, 37], 0, 1), [14, 15, 16, 17, 18, 19, 20, 21])
+    && sameNums(walk([12.5, 37], 0, 1), [13, 14, 15, 16, 17, 18, 19, 20, 21]) && walk([5, 13, 16, 37], 1, 1).every(v => v <= 15) && walk([5, 13], 0, -1).pop() === 9
+    && sameNums(walk([5, 21], 1, -1, -1), [22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33]) && sameNums(walk([5, 21], 1, -1, 1), [20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9]);
+});
+check('the same lines over a crop\'s other bed keep their inches from the row, or midway; where they would fall off it they lie where they usually do', () => {
+  const wide = rowsOf([12, 36], 48), tight = rowsOf([6, 24], 30);
+  return sameNums(BL.carried([6, 21, 36], TWO, wide), [9, 24, 39]) && sameNums(BL.carried([6, 21, 36], TWO, tight), [3, 15, 27]) && sameNums(BL.carried([1, 21], TWO, tight), BL.laid(BL.usual(2, tight), tight))
+    && sameNums(BL.carried([6, 36], TWO, FIVE), BL.laid(BL.usual(2, FIVE), FIVE));
+});
+check('lines moved in a bed that borrows its count write places alone; one crop\'s beds are one planting for each soil bed of that garden', () => {
+  const e = withP(plan, []), day = D('05-20'), T = BL.tapeOf(e, e.planting('h0-a'), { date: day }), places = T.at.map(v => v + 0.5), ops = BL.layOps(e, e.planting('h0-a'), places, T.R, day, T2);
+  const of = BL.cropBeds(e, e.planting('h0-a'), day), home = e.bedOf('h0-bed-2').gardenId;
+  return ops.length === 1 && ops[0].after.tapeLines === ops[0].before.tapeLines && ops[0].after.tapeLinesAt === ops[0].before.tapeLinesAt && Array.isArray(ops[0].after.tapeAt)
+    && of.some(p => p.id === 'h0-a') && new Set(of.map(p => p.bedId)).size === of.length && of.every(p => p.cropId === e.planting('h0-a').cropId && e.bedOf(p.bedId).gardenId === home);
 });
 finished = true;

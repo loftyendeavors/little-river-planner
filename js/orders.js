@@ -341,6 +341,11 @@
     const tab = document.querySelector('[data-view-btn="orders"]');
     const panel = document.getElementById('ordersView');
     let source;
+    // On a phone the planner's own head stands over the orders, which are drawn again without it.
+    const top = document.createElement('div');
+    top.className = 'np np-orders-top';
+    const head = () => top.replaceChildren(...(root.LRFParts.onPhone() ? [root.LRFParts.phoneHead('Orders'),root.LRFParts.phoneSides('orders')].filter(Boolean) : []));
+    app.on('phone',head);
     let checking = false;
     let lastRead = 0;
     function counters(told) {
@@ -382,10 +387,11 @@
         return;
       }
       if (!allowed || app.state.view!=='orders') return;
+      head();
       if (!source) {
         const current = source = {app,F,base:app.linkService().base};
         const host = document.createElement('div');
-        panel.append(host);
+        panel.append(top,host);
         mount(host,async input=>{
           const response = await orderCall(current,input);
           if (source===current) {

@@ -50,13 +50,11 @@
     own.open = Parts.key([h('span', 'Open', h('span.np-wide-only', ' ground')), ' ', own.openCount = h('small')], () => acts.open(), { look: 'white', on: false });
     const head = Parts.head('Map', { keys: [own.ask, own.week, own.open, own.plant = Parts.key([h('span', 'Plant', h('span.np-wide-only', ' a crop'))], () => acts.crops(), { look: 'go' })] });
     own.keys = head.querySelector('.np-keys');
-    own.dayKey = Parts.key(own.dayWord = h('span'), () => season(!page.hasAttribute('data-season')), { look: 'white' });
-    own.dayKey.append(Parts.icon('down'));
-    own.dayKey.classList.add('np-map-daykey');
+    own.dayKey = h('button.np-map-daykey', { type: 'button', onclick: () => season(!page.hasAttribute('data-season')) }, h('b', 'Map'), h('small', own.dayWord = h('span'), Parts.icon('down')));
     own.dayKey.setAttribute('aria-expanded', 'false');
     own.find = Parts.key('', () => find(), { icon: 'find', look: 'white', label: 'Find' });
     own.keys.prepend(own.dayKey);
-    own.keys.append(own.find);
+    own.keys.append(own.find, root.LRFScoutGuide.markKey());
     own.three = h('div.np-map-three');
     own.keys.before(h('div.np-way', own.whole), h('div.np-turns', turn('up', 'The garden before', -1), turn('down', 'The next garden', 1)), h('p.np-map-where', { role: 'status' }, own.where, own.about));
 
@@ -409,6 +407,7 @@
     const next = shaped();
     if (next === lay || JSON.stringify(next.box) === JSON.stringify(lay.box)) return;
     lay = next;
+    back.dress();
     view.farm(lay, say, ask);
     view.stand(view.home());
     acts.garden.farm(lay, say);
@@ -555,6 +554,7 @@
     away = false;
     view.day = day;
     view.exact = day;
+    back.dress();
     view.farm(lay, say, ask);
     if (fresh) view.stand(view.home());
     fresh = false;

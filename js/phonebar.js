@@ -6,7 +6,7 @@
 (function (root) {
   'use strict';
   const App = root.LRFApp, Parts = root.LRFParts, { $, h } = root.LRFUI;
-  const PLACES = { today: ['sow'], map: ['map'], houses: ['climate', 'water'], field: ['water'], harvest: ['orders', 'harvest'] }, UNDER_MORE = ['trays', 'timeline', 'farm'];
+  const PLACES = { today: ['sow'], map: ['map'], houses: ['climate', 'water'], field: ['water'], harvest: ['orders', 'harvest'] }, UNDER_MORE = ['trays', 'timeline', 'assume', 'farm'];
   const onPhone = () => document.body.classList.contains('phone');
   const tab = view => document.querySelector(`[data-view-btn="${view}"]`);
   /** The pages of a place that are switched on: a page whose part of the farm is off is hidden in the bar over the page too. */
@@ -45,10 +45,17 @@
     const note = h('small');
     return { note, el: h('button.np-door', { type: 'button', dataset, onclick: run }, sign, h('span', h('b', name), note), Parts.icon('right')) };
   }
+  function step(way) {
+    App[way]();
+    fill();
+  }
   function make() {
     doors = {
-      nursery: door('Nursery', Parts.icon('tray'), () => root.LRFSowView.openPage('trays'), { hook: 'more-nursery' }),
+      undo: door('Undo', Parts.icon('undo'), () => step('undo'), { hook: 'more-undo' }),
+      redo: door('Redo', Parts.icon('redo'), () => step('redo'), { hook: 'more-redo' }),
+      nursery: door('Nursery', Parts.trayPic([{ color: 'var(--np-fruit-9)', share: 0.34 }, { color: 'var(--np-fruit-1)', share: 0.33 }, { color: 'var(--np-fruit-10)', share: 0.33 }]), () => root.LRFSowView.openPage('trays'), { hook: 'more-nursery' }),
       timeline: door('Timeline', Parts.icon('season'), () => root.LRFSowView.openPage('timeline'), { hook: 'more-timeline' }),
+      crops: door('Crops', Parts.icon('packet'), () => root.LRFSowView.openPage('assume'), { hook: 'more-crops' }),
       ends: door('Loose ends', Parts.icon('ends'), () => root.LRFPanels.openLoose(doors.ends.el), { hook: 'more-loose' }),
       count: door('Count seed', Parts.icon('packet'), () => root.LRFSeedCount.open(), { hook: 'more-count' }),
       farm: door('Your farm', Parts.icon('save'), () => root.LRFFarmPage.open(), { hook: 'more-farm' }),
@@ -56,12 +63,13 @@
       full: door('Full planner', Parts.icon('full'), () => root.LRFSowView.leavePhone(), { hook: 'full-planner' }),
     };
     doors.farm.el.hidden = document.body.classList.contains('practice');   // nothing in a practice copy is saved
+    doors.crops.note.textContent = 'Prices, days and yields of every crop';
     doors.count.note.textContent = 'Press how full each packet is';
     doors.scout.note.textContent = 'Ask about your farm';
     doors.full.el.id = 'wkFull';
     doors.full.el.title = 'The whole planner. It is made for a computer screen: on a phone its tables do not fit.';
     doors.timeline.note.textContent = 'Each bed through the season';
-    doors.full.note.textContent = 'Successions, Crops and Seeds';
+    doors.full.note.textContent = 'Successions and Seeds';
     $('morePage').append(Parts.phoneHead('More'),
       h('button.np-door.np-look', { type: 'button', dataset: { hook: 'more-find' }, onclick: () => root.LRFFind.open() }, Parts.icon('find'), h('span', 'Find a crop, bed or page')),
       ...Object.values(doors).map(d => d.el));
@@ -71,6 +79,11 @@
     // what can wait is worked out only while nothing needs the grower, as for the button in the bar over the page (js/panels.js, drawSettle)
     const ends = $('settleBadge'), n = ends.hidden ? '' : ends.querySelector('b').textContent, k = n || !App.state.ready ? 0 : root.LRFPanels.looseEnds().length;
     const jobs = App.state.ready ? root.LRFSowView.tasks().filter(t => t.half === 'nursery' && (t.state === 'open' || t.state === 'part') && t.due === App.today()).length : 0;
+    for (const way of ['undo', 'redo']) {
+      const last = App.state[way].at(-1);
+      doors[way].el.hidden = !last;
+      if (last) doors[way].note.textContent = last.label;
+    }
     doors.nursery.note.textContent = jobs ? `${jobs} ${jobs === 1 ? 'job' : 'jobs'} today` : 'Sowing, potting up and hardening off';
     doors.ends.note.textContent = n ? `${n} need${n === '1' ? 's' : ''} you` : k ? `${k} when you have a minute` : 'Nothing waits for you';
     doors.ends.note.toggleAttribute('data-bad', !!n);

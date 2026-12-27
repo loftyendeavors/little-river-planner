@@ -378,7 +378,8 @@
   /**
    * A crop's name as a grower says it in a list of crops: many of them, and the kind before the word ("Tomatoes, grape" is Grape tomatoes,
    * "Cucumber (Snack)" Snack cucumbers). For a list only: the plan keeps the name it was given. Only a word known here is made many; any
-   * other name stands as it is, so an unusual one is never spelled wrong. `Crop · Thing` keeps its thing.
+   * other name stands as it is, so an unusual one is never spelled wrong. `Crop · Thing` keeps its thing. How a crop stands is no part of
+   * its name: "Sunflower, single" is every sunflower grown for cutting, and "Raspberry (perennial stand)" is Raspberries.
    */
   const MANY = { tomato: 'tomatoes', potato: 'potatoes', radish: 'radishes', squash: 'squash', onion: 'onions', shallot: 'shallots', pepper: 'peppers', cucumber: 'cucumbers', eggplant: 'eggplants', carrot: 'carrots',
     beet: 'beets', turnip: 'turnips', leek: 'leeks', scallion: 'scallions', bean: 'beans', pea: 'peas', melon: 'melons', pumpkin: 'pumpkins', strawberry: 'strawberries', raspberry: 'raspberries',
@@ -387,10 +388,14 @@
     const [crop, ...thing] = String(name || '').trim().split(' · '), said = /^([^,(]+?)\s*(?:,\s*([^,()]+)|\(([^,()]+)\))$/.exec(crop), kind = said && (said[2] || said[3]).trim(), base = said ? said[1] : crop;
     const words = base.split(/\s+/), last = words[words.length - 1].toLowerCase(), known = MANY[last] || (Object.values(MANY).includes(last) ? last : '');
     if (!known || /^micro\b/i.test(crop)) return String(name || '').trim();   // a tray crop is one thing: Micro - Pea
-    // "Sunflower, single" is every sunflower grown for cutting: the word says how one stands, not which crop it is
-    const all = [kind && kind.toLowerCase() !== 'single' ? kind : '', ...words.slice(0, -1), known].filter(Boolean).join(' ').toLowerCase();
+    const all = [kind && !/^(single|perennial stand)$/i.test(kind) ? kind : '', ...words.slice(0, -1), known].filter(Boolean).join(' ').toLowerCase();
     return [all.charAt(0).toUpperCase() + all.slice(1), ...thing].join(' · ');
   }
+  /** One of them, for a word before "beds": "Tomatoes" and "Tomato (trellised)" are tomato, "Tomato, cherry" cherry tomato. */
+  function cropOne(name) {
+    const words = cropName(String(name || '').replace(/\s*\(trellised\)/i, '')).split(' · ')[0].split(' '), last = words.pop(), one = Object.keys(MANY).find(w => MANY[w] === last.toLowerCase());
+    return [...words, one || last].join(' ');
+  }
 
-  root.LRFUI = { $, h, s, clear, add, day, dayLong, plainDays, span, num, feet, dollars, cropName, dateTyped, isoWeek, inkOn, toast, toastFor, syncToast, answerHere: fn => { answerers.push(fn); }, confirm, help, MONTHS, DAYS };
+  root.LRFUI = { $, h, s, clear, add, day, dayLong, plainDays, span, num, feet, dollars, cropName, cropOne, dateTyped, isoWeek, inkOn, toast, toastFor, syncToast, answerHere: fn => { answerers.push(fn); }, confirm, help, MONTHS, DAYS };
 })(window);

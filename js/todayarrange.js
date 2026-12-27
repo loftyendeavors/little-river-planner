@@ -8,7 +8,7 @@
   const UI = root.LRFUI, P = root.LRFParts;
   const { h } = UI;
   const KEY = 'lrf-next:today-cards', MOST = 3;
-  const IDS = ['houses', 'night', 'picking', 'water', 'soon', 'benches', 'seed', 'beds', 'finds'];
+  const IDS = ['houses', 'night', 'picking', 'water', 'soon', 'benches', 'seed', 'beds', 'finds', 'runout', 'revenue', 'zones'];   // 'water' is the tanks to fill and the meters to mark
   let draft = null, held = null;   // the ids on the day while they are being arranged, and the one under the pointer
 
   /** The ids chosen for the day, in order, or null where nobody has chosen. */
@@ -90,7 +90,7 @@
   const mayStand = id => draft.includes(id) || draft.length < MOST;
   /** A card of the day as it will stand, with only its key to put it away. */
   function placed(card) {
-    const el = card.el.matches('.np-card') ? card.el : h('section.np-card', { 'aria-label': card.name }, h('header', h('h3', card.title)), h('div', card.el));
+    const own = card.small ? card.small() : card.el, el = own.matches('.np-card') ? own : h('section.np-card', { 'aria-label': card.name }, h('header', h('h3', card.title)), h('div', own));
     for (const part of el.children) part.inert = true;
     el.querySelector('footer')?.remove();
     el.classList.add('np-arr-card');

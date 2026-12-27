@@ -63,7 +63,14 @@
     const day = d => d && d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
     const lines = status.crops.map(r => [eng.variety(r.planting.varietyId)?.name, r.c.name, r.plants ? r.plants + ' plants' : '',
       r.first && r.last ? 'pick ' + day(r.first) + ' to ' + day(r.last) : ''].filter(Boolean).join(' · '));
-    return { id: bed.id, name: garden(bed) + ' · Bed ' + bed.bed, detail: when + ' · ' + what, lines };
+    /** The same as a sentence, on the day it is asked. */
+    const say = today => {
+      const E = root.LRFEngine, on = d => (E.validDate(d) ? E.d2s(d) : '');
+      const crops = status.crops.map(r => (
+      { name: root.LRFScoutWords.kind(eng.variety(r.planting.varietyId)?.name, r.c.name), plants: r.plants, first: on(r.first), last: on(r.last) }));
+      return root.LRFScoutWords.holds({ garden: garden(bed), name: String(bed.bed), resting: status.resting, crops }, on(date), today);
+    };
+    return { id: bed.id, name: garden(bed) + ' · Bed ' + bed.bed, detail: when + ' · ' + what, lines, say };
   }
 
   // Half duplex. The microphone is off while Scout speaks. This path never leaves the computer. Chrome's English speech pack is fetched

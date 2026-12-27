@@ -453,13 +453,15 @@
   }
 
   /**
-   * Lines of drip tape (H0): one press, 1 to 6, on a planting in a soil bed, in its panel and on its card. A press sets this planting's
+   * Lines of drip tape (H0): one press, 1 to 4, on a planting in a soil bed, in its panel and on its card. A press sets this planting's
    * own count; the bed's count on a day is resolved from the plantings in it then (LRFWaterFeed.linesOf), and that is what is shown
    * pressed, on the map's day where the planting is in the ground then, else its first day in. Null for a tray, a tower, containers
    * or a bench. wrap: how the caller lays out a labelled box ((label, control, note) → element).
    */
   /** Where a count of lines comes from, `now` being LRFWaterFeed.linesOf's answer: in its box, and on the crop card's figure. */
   function linesFrom(eng, p, now) {
+    const most = root.LRFWaterFeed.MOST_LINES;
+    if (now.lines > most) return `Saved with ${now.lines}, and a bed takes ${most} at most. Say how many it has.`;
     const mates = root.LRFWaterFeed.lineMates(eng, p).length - 1, by = now.by && now.by.id !== p.id ? App.cropLabel(now.by) : '';
     return now.from === 'planting' ? (mates ? 'Set on this planting. One header: the plantings in the bed at the same time show this count.' : 'Set on this planting.')
       : now.from === 'bed' ? `As set on ${by}, in the bed at the same time.` : now.from === 'crop' ? `The usual count of ${by && by !== App.cropLabel(p) ? by : 'its crop'}.` : App.feature('water') ? 'Not set: the bed’s water is not worked out until it is.' : 'Not set.';
@@ -469,7 +471,7 @@
     if (!W || !r || !eng.isSoilBed(r.b) || eng.isPool(r.b)) return null;   // core: shown whether or not Water and feed is on (#342)
     const now = W.linesOf(eng, p, App.state.date);
     const seg = h('div.seg.lines-seg', { role: 'group', 'aria-label': 'Lines of drip tape', dataset: { lines: String(now.lines ?? '') } });
-    for (let n = 1; n <= 6; n++) seg.append(h('button', { type: 'button', 'aria-pressed': String(now.lines === n), dataset: { lines: String(n) }, onclick: () => {
+    for (let n = 1; n <= W.MOST_LINES; n++) seg.append(h('button', { type: 'button', 'aria-pressed': String(now.lines === n), dataset: { lines: String(n) }, onclick: () => {
       const done = App.setLines(p.id, n);
       if (done) UI.toast(done.label, { label: 'Undo', run: App.undo });
     } }, String(n)));
