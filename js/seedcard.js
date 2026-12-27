@@ -18,6 +18,7 @@
 
   const plural = (n, one, many = one + 's') => `${num(n)} ${n === 1 ? one : many}`;
   const longDay = d => d.toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
+  const dayAndYear = iso => { const d = E.s2d(iso); return d ? `${longDay(d)}, ${d.getFullYear()}` : iso; };
   const commas = text => String(text).replace(/ · /g, ', ');
   const today = () => E.s2d(App.today());
   function key(words, press, look, { id, ...data } = {}) {
@@ -148,7 +149,7 @@
   /** One packet, changed where it stands: each field at once, with Undo. */
   function lotEditor(lot) {
     const unit = shownAs(lot.unit), text = (name, value, patch, more = {}) => h('input', { type: 'text', value: value || '', ...more, dataset: { key: `edit|${name}` }, onkeydown: e => { if (e.key === 'Enter') e.target.blur(); }, onchange: e => kit.change(lot, { [patch]: e.target.value }, 'details', more.said) });
-    const from = [lot.packLabel, lot.orderNumber ? `order ${lot.orderNumber}` : '', lot.orderDate || (lot.receivedDate ? `arrived ${lot.receivedDate}` : '')].filter(Boolean).map(commas).join(', ');
+    const from = [lot.packLabel, lot.orderNumber ? `order ${lot.orderNumber}` : '', lot.orderDate ? `ordered ${dayAndYear(SL.orderedOn(lot))}` : lot.receivedDate ? `arrived ${dayAndYear(lot.receivedDate)}` : ''].filter(Boolean).map(commas).join(', ');
     const where = P.segment('Where it is', [['usable', 'On hand'], ['ordered', 'On order'], ['excluded', 'Set aside']], lot.life === 'review' ? 'excluded' : lot.life, to => kit.moveLot(lot, to));
     [...where.children].forEach((b, i) => Object.assign(b.dataset, { where: ['usable', 'ordered', 'excluded'][i], key: `where|${i}` }));
     const enter = e => { if (e.key === 'Enter') e.target.blur(); };

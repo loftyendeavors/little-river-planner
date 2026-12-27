@@ -480,7 +480,18 @@
     const reason = String(e.reason || ''), found = e.kind === 'use' ? /^Reviewed sowing (\S+): /.exec(reason) : e.kind === 'count' ? /^Sowing (\S+) taken back: /.exec(reason) || /^Joined: sowing (\S+) drew /.exec(reason) : null;
     return found ? found[1] : null;
   }
-  const changeOf = e => (isObj(e.before) && isObj(e.after) ? round6(num(e.after.quantity) - num(e.before.quantity)) : 0);
+  const changeOf = e => (e.kind !== 'split' && isObj(e.before) && isObj(e.after) ? round6(num(e.after.quantity) - num(e.before.quantity)) : 0);   // packets set apart are counted by setApart
+  /**
+   * What each lot has gained or lost by packets set apart: lot id -> amount. Of an order that comes in part, the packets still on
+   * the way become a lot of their own, which says which lot it came off and with how much (js/seedlib.js, receiveLot). A side that
+   * took in the whole order, or took the step back, holds the same seed in one lot. So a count is carried from one side to the
+   * joined plan with the difference between the two in this, and never as a change made to the lot.
+   */
+  function setApart(inv) {
+    const out = new Map(), add = (id, n) => out.set(id, round6((out.get(id) || 0) + n));
+    for (const lot of listOf(inv, 'lots')) if (usable(lot.splitFrom)) { add(lot.id, num(lot.splitQuantity)); add(lot.splitFrom, -num(lot.splitQuantity)); }
+    return id => out.get(id) || 0;
+  }
   /** What each sowing has taken from each lot, less what a take-back put back, as one side's change log has it: 'sowing lot' -> amount (zero or less). */
   function sowingsOf(inv) {
     const out = new Map();
@@ -512,13 +523,13 @@
       const [batch, lotId] = key.split('\u0000'), s = nS.get(key) || 0, m = nM.get(key) || 0, t = nT.get(key) || 0, said = sowingStands(batch, lotId, s, m, t), stands = said === 'm' ? m : said === 't' ? t : said;
       fromTheirs.set(lotId, round6((fromTheirs.get(lotId) || 0) + stands - t)); fromMine.set(lotId, round6((fromMine.get(lotId) || 0) + stands - m));
     }
-    const mineOnly = ownChanges(iM, iT, iS, false), theirsOnly = ownChanges(iT, iM, iS, false);
+    const mineOnly = ownChanges(iM, iT, iS, false), theirsOnly = ownChanges(iT, iM, iS, false), apart = setApart(stockOf(plan)), apartM = setApart(iM), apartT = setApart(iT);
     for (const lot of listOf(stockOf(plan), 'lots')) {
       const lt = lotsT.get(lot.id), lm = lotsM.get(lot.id), base = lt || lm;
       if (!base || !usable(lot.id)) continue;
       let own = lt && lm ? mineOnly.get(lot.id) || 0 : 0, clash = false;   // a lot only this device holds already carries this device's changes in its count
       if (own && theirsOnly.get(lot.id)) { own = 0; clash = true; }   // counted by hand on both sides: the cloud's count stands
-      out.set(lot.id, { q: round6(num(base.quantity) + own + ((lt ? fromTheirs : fromMine).get(String(lot.id)) || 0)), clash, mine: lm, theirs: lt });
+      out.set(lot.id, { q: round6(num(base.quantity) + own + ((lt ? fromTheirs : fromMine).get(String(lot.id)) || 0) + apart(lot.id) - (lt ? apartT : apartM)(lot.id)), clash, mine: lm, theirs: lt });
     }
     return out;
   }
@@ -531,11 +542,18 @@
     // this device's own log must account for its counts: if it does not, the arithmetic below would lose a change without a word
     const iS = stockOf(start), iM = stockOf(mine);
     if (iM) {
-      const was = new Map(listOf(iS, 'lots').map(l => [l.id, l])), did = ownChanges(iM, iS, iS, true);
-      for (const lot of listOf(iM, 'lots')) { const before = was.get(lot.id); if (before && !near(num(lot.quantity), num(before.quantity) + (did.get(lot.id) || 0))) throw new Error('The seed on hand here does not follow its own record of changes.'); }
+      const was = new Map(listOf(iS, 'lots').map(l => [l.id, l])), did = ownChanges(iM, iS, iS, true), apart = setApart(iM), apartS = setApart(iS);
+      for (const lot of listOf(iM, 'lots')) { const before = was.get(lot.id); if (before && !near(num(lot.quantity), num(before.quantity) + (did.get(lot.id) || 0) + apart(lot.id) - apartS(lot.id))) throw new Error('The seed on hand here does not follow its own record of changes.'); }
     }
     let plantings = plan.plantings;
     const theirsById = new Map(listOf(theirs, 'plantings').map(p => [p.id, p])), iT = stockOf(theirs);
+    // Seeds set apart can't be taken off grams. A lot turned to another unit on one side while the other set packets apart from it,
+    // or took that back, is for the grower to settle: the two plans are not joined.
+    const lotsBy = inv => new Map(listOf(inv, 'lots').map(l => [l.id, l])), was = lotsBy(iS), apartIn = [iS, iM, iT].map(setApart);
+    for (const [turned, other] of [[iM, 2], [iT, 1]]) for (const [id, lot] of lotsBy(turned)) {
+      const before = was.get(id);
+      if (before && lot.unit !== before.unit && !near(apartIn[other](id), apartIn[0](id))) throw new Error('A seed packet was turned to another unit on one device while part of its order came on the other.');
+    }
     // Whose record of each sowing stands, so that what it took, and the lines of the change log that say so, come from one side.
     //   its planting was joined in this merge    the side whose story of that job stood (joinPlanting)
     //   its planting is in the joined plan       the side whose log agrees with the seed lines the planting ended up with
@@ -569,7 +587,14 @@
     // a sowing recorded on a planting that its side then took out, where the other side kept the planting: the seed stays used, and it is said
     const kept = ctx.report.items.filter(x => x.kind === 'kept' && Array.isArray(x.path) && x.path[0] === 'plantings');
     for (const u of unlinked) if (kept.some(k => k.removedBy === u.whose)) said(ctx, { kind: 'sowing-of-removed-planting', path: ['seedInventory'], batch: u.batch, whose: u.whose, planting: kept.filter(k => k.removedBy === u.whose).map(k => k.id) });
-    const want = counts(start, mine, theirs, plan, batch => sideOf.get(batch) || 't'), lots = inv.lots.slice();
+    // The lot some packets were set apart from can itself have gone back where it came from (an undo): they are then off that one.
+    const cameOff = new Map([iS, iM, iT].flatMap(x => listOf(x, 'lots').map(l => [l.id, l.splitFrom]))), here = new Set(listOf(inv, 'lots').map(l => l.id));
+    const lots = inv.lots.map(lot => {
+      let from = isObj(lot) ? lot.splitFrom : undefined;
+      for (let n = cameOff.size; n > 0 && usable(from) && !here.has(from); n--) from = cameOff.get(from);
+      return !usable(from) || from === lot.splitFrom ? lot : { ...lot, splitFrom: from };
+    });
+    const want = counts(start, mine, theirs, { ...plan, seedInventory: { ...inv, lots } }, batch => sideOf.get(batch) || 't');
     // The change log is joined record by record, so it holds both sides' lines for a sowing recorded on both. Only the lines of the
     // side whose record stands are kept, and a lot counted by hand on both keeps the cloud's count and the cloud's lines: so that the
     // joined plan's counts follow its own log, as a plan made on one device does, and it can be joined again.
@@ -581,6 +606,25 @@
       if (!keep) ctx.report.dropped.push(e.id);   // the five tests are told, so that a line left out on purpose is not taken for one lost
       return keep;
     }) : inv.adjustments;
+    // The two sides can draw on one order as different lots: all of it taken in on one, a packet of it on the other. A lot that is
+    // drawn below zero then has its seed in the lots it is split from or into, and gets it back from them, by a change to how much
+    // was split, before any of it is called short.
+    const evenOut = (i, short, from) => {
+      let got = 0;
+      for (let j = 0; j < lots.length && short - got > 1e-6; j++) {
+        if (j === from || !isObj(lots[j]) || lots[j].deleted === true || lots[j].unit !== lots[i].unit) continue;
+        const part = usable(lots[j].splitFrom) && lots[j].splitFrom === lots[i].id, whole = usable(lots[i].splitFrom) && lots[i].splitFrom === lots[j].id, to = want.get(lots[j].id);
+        if (!(part || whole) || !to) continue;
+        if (to.q < short - got) to.q = round6(to.q + evenOut(j, short - got - to.q, i));
+        const n = Math.min(Math.max(0, to.q), short - got), k = part ? j : i;
+        if (!(n > 1e-6)) continue;
+        to.q = round6(to.q - n); got = round6(got + n);
+        lots[k] = { ...lots[k], splitQuantity: round6(num(lots[k].splitQuantity) + (part ? -n : n)) };
+        if (to.q < 1e-6 && lots[j].status === 'ordered') lots[j] = { ...lots[j], status: 'usable', usable: true };   // it came with the other, so nothing more is on the way
+      }
+      return got;
+    };
+    for (let i = 0; i < lots.length; i++) { const to = isObj(lots[i]) ? want.get(lots[i].id) : null; if (to && to.q < -1e-6) to.q = round6(to.q + evenOut(i, -to.q, -1)); }
     for (let i = 0; i < lots.length; i++) {
       const lot = lots[i], to = isObj(lot) ? want.get(lot.id) : null;
       if (!to) continue;
@@ -1684,11 +1728,11 @@
         if (to.q < -1e-6 && !items.some(x => x.kind === 'seed-short' && x.id === lot.id)) return `A seed lot was drawn below zero and the report does not say so (${lot.id}).`;
       }
       // and a third way: each lot's count follows the joined change log, as the cloud's follows the cloud's, so that the joined plan can be joined again
-      const iT = stockOf(theirs), logT = new Map(listOf(iT, 'adjustments').map(e => [e.id, e])), logP = new Map(listOf(inv, 'adjustments').map(e => [e.id, e])), lotsT = new Map(listOf(iT, 'lots').map(l => [l.id, l]));
+      const iT = stockOf(theirs), logT = new Map(listOf(iT, 'adjustments').map(e => [e.id, e])), logP = new Map(listOf(inv, 'adjustments').map(e => [e.id, e])), lotsT = new Map(listOf(iT, 'lots').map(l => [l.id, l])), apart = setApart(inv), apartT = setApart(iT);
       const moved = new Map(), add = (e, sign) => { if (e.lotId != null) moved.set(e.lotId, round6((moved.get(e.lotId) || 0) + sign * changeOf(e))); };
       for (const [id, e] of logP) if (!logT.has(id)) add(e, 1);
       for (const [id, e] of logT) if (!logP.has(id)) add(e, -1);
-      for (const lot of listOf(inv, 'lots')) { const was = lotsT.get(lot.id); if (was && lot.deleted !== true && was.deleted !== true && !near(num(lot.quantity), num(was.quantity) + (moved.get(lot.id) || 0))) return `A seed lot's count does not follow the joined record of changes (${lot.id}).`; }
+      for (const lot of listOf(inv, 'lots')) { const was = lotsT.get(lot.id); if (was && lot.deleted !== true && was.deleted !== true && !near(num(lot.quantity), num(was.quantity) + (moved.get(lot.id) || 0) + apart(lot.id) - apartT(lot.id))) return `A seed lot's count does not follow the joined record of changes (${lot.id}).`; }
     }
     return '';
   }
@@ -2291,6 +2335,7 @@
   const RULES = {
     'plantings[]': joinPlanting,
     'seedInventory.lots[].quantity': (ctx, pat, path, s, m, t) => t,   // a lot's count is worked out afterwards, from all three plans
+    'seedInventory.lots[].splitQuantity': (ctx, pat, path, s, m, t) => t,   // the count of the lot it came off is worked out with it
     'lrfNext.sales[]': joinSale,
     'lrfNext.houses': joinMissing,
     'lrfNext.houses.*': joinMissing,

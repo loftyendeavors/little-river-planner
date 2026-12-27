@@ -155,7 +155,8 @@ Before a new date is applied, the window says which harvests and yields would ch
 - Press a variety to open it: what to buy, its packets, and each day it is sown. **Enter another packet** there takes what came.
 - **Add** at the top takes a packet of any variety, or a new variety from its product page, by hand, or a new crop.
 - **Count seed** shows every packet with pictures of how full it is. Press the one that matches.
-- **Orders** lists what is short today, by supplier, in the pack sizes that cost least. **Mark as ordered** puts those lines on order, so they stop counting as short.
+- **Orders** lists what is short today, by supplier, in the pack sizes that cost least. Choose another size or amount on any line. **Mark as ordered** puts a supplier's lines on the way, so they stop counting as short.
+- **On the way** is beside it. Press a line when it comes, or **All of it came** for the whole order. When only some of the packets came, choose how many on the line's size; the others stay on the way. On a phone, press **It came** on the variety's card.
 - **A variety, from its page** reads a supplier's product page. If the page can't be read, paste its text instead.
 - A planned sowing never touches stock. Only a recorded one does.
 

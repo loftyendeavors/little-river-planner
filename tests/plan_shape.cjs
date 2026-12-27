@@ -1373,6 +1373,8 @@
     'seedInventory.lots[].reviewedForYear': 'number',
     'seedInventory.lots[].seedCountSource': 'text',
     'seedInventory.lots[].sourceText': 'text',
+    'seedInventory.lots[].splitFrom': 'text',
+    'seedInventory.lots[].splitQuantity': 'number rule',
     'seedInventory.lots[].status': 'text together',
     'seedInventory.lots[].storageNote': 'text',
     'seedInventory.lots[].supplier': 'text',

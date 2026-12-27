@@ -397,14 +397,15 @@
     if (found.length !== 1) throw new Error('That lot is no longer there.');
     return found[0];
   }
-  /** A new lot. input: { key, unit, quantity, status: 'usable' | 'ordered' | 'excluded', year?, supplier?, note?, packSize? } */
+  /** A new lot. input: { key, unit, quantity, status: 'usable' | 'ordered' | 'excluded', year?, supplier?, note?, packSize?, packs?, packLabel?, orderDate? } */
   function addLot(inventory, input, ctx) {
     const lib = readable(inventory), unit = STOCK_UNITS.includes(input.unit) ? input.unit : 'seeds', status = ['usable', 'ordered', 'excluded'].includes(input.status) ? input.status : 'usable';
     if (!/^[vc]:.+/.test(String(input.key || ''))) throw new Error('Choose the variety this seed belongs to.');
     const lot = { quantity: amountOf(input.quantity, unit, 'Quantity'), year: yearOf(input.year === undefined ? ctx.year : input.year), supplier: String(input.supplier || '').trim(), lotNumber: String(input.lotNumber || '').trim(), usable: status === 'usable',
       storageNote: String(input.storageNote || '').trim(), note: String(input.note || '').trim(), key: input.key, unit, status, id: 'seed_lot_' + ctx.uid(), createdAt: ctx.now, updatedAt: ctx.now, name: ctx.name || '' };
     if (status !== 'ordered') lot.reviewedForYear = ctx.year;
-    if (input.packSize > 0) { lot.packSize = amountOf(input.packSize, unit, 'A full packet'); lot.packs = 1; }
+    if (input.packSize > 0) { lot.packSize = amountOf(input.packSize, unit, 'A full packet'); lot.packs = Number.isInteger(input.packs) && input.packs > 1 ? input.packs : 1; }
+    for (const key of ['packLabel', 'orderDate']) if (input[key]) lot[key] = String(input[key]);
     lib.lots.push(lot); logged(lib, 'add', null, lot, '', ctx);
     return lib;
   }
@@ -419,16 +420,55 @@
       after.status = patch.status; after.usable = patch.status === 'usable';
       if (patch.status !== 'ordered') after.reviewedForYear = ctx.year;
     }
-    for (const key of ['receivedDate', 'reviewedForYear']) if (key in patch) after[key] = patch[key];
+    for (const key of ['receivedDate', 'reviewedForYear', 'packs', 'purchasedQuantity', 'purchaseWeightG', 'cost']) if (key in patch) after[key] = patch[key];
     if (JSON.stringify(after) === JSON.stringify(before)) return null;
     after.updatedAt = ctx.now; lib.lots[lib.lots.indexOf(before)] = after; logged(lib, kind || 'details', before, after, reason || '', ctx);
     return lib;
   }
-  /** An ordered lot arrives: it becomes seed on hand. */
+  /** The day a change is made, where the grower is: ctx.today, or the day of ctx.now for a caller that gives none. */
+  const dayOfChange = ctx => ctx.today || String(ctx.now).slice(0, 10);
+  /** How many packets of a lot on the way can come one by one: its packets where it holds them whole, else 1. */
+  const packetsApart = lot => (Number.isInteger(lot.packs) && lot.packs > 1 && lot.packSize > 0 && (lot.unit === 'g' || Number.isInteger(lot.packSize)) && Math.abs(lot.packSize * lot.packs - lot.quantity) < 0.01 ? lot.packs : 1);
+  /**
+   * An ordered lot arrives: it becomes seed on hand. details.packs: how many of its packets came, where not all did. Those stay the
+   * lot, and the rest go on waiting as a lot of their own. The rest is named after the lot, so two devices that both say one of two
+   * came write the same two lots, and joined they are still two. It also says which lot it came off and with how much (splitFrom,
+   * splitQuantity), so that a join with a device that has not heard of it takes that much off the lot (js/merge.js, setApart).
+   */
   function receiveLot(inventory, id, ctx, details = {}) {
-    const lot = findLot(readable(inventory), id);
+    let lib = readable(inventory);
+    const lot = findLot(lib, id), packs = packetsApart(lot), came = details.packs === undefined ? packs : details.packs;
     if (lifeOf(lot) !== 'ordered') throw new Error('That lot is not on order.');
-    return updateLot(inventory, id, { status: 'usable', year: details.year === undefined ? lot.year || ctx.year : details.year, lotNumber: details.lotNumber === undefined ? lot.lotNumber : details.lotNumber, receivedDate: String(ctx.now).slice(0, 10), reviewedForYear: ctx.year }, 'received', ctx);
+    if (!Number.isInteger(came) || came < 1 || came > packs) throw new Error('Choose how many of the packets came.');
+    const patch = { status: 'usable', year: details.year === undefined ? lot.year || ctx.year : details.year, lotNumber: details.lotNumber === undefined ? lot.lotNumber : details.lotNumber, receivedDate: dayOfChange(ctx), reviewedForYear: ctx.year };
+    if (came < packs) {
+      const share = n => { const part = { ...lot, packs: n, quantity: trim6(lot.packSize * n) }; for (const key of ['purchasedQuantity', 'purchaseWeightG', 'cost']) if (lot[key] > 0) part[key] = trim6(lot[key] * n / packs); return part; };
+      let restId = `${lot.id}_rest`;
+      for (let n = 2; lib.lots.some(l => l && l.id === restId); n++) restId = `${lot.id}_rest${n}`;
+      const rest = share(packs - came), kept = { ...lot, quantity: trim6(lot.packSize * came), updatedAt: ctx.now }, at = lib.lots.indexOf(lot);
+      rest.quantity = trim6(lot.quantity - kept.quantity);   // what is left and not packets times size, which can be a hair off the lot
+      Object.assign(rest, { id: restId, updatedAt: ctx.now, splitFrom: lot.id, splitQuantity: rest.quantity });
+      lib.lots.splice(at, 1, kept, rest);
+      logged(lib, 'add', null, rest, 'Still on the way.', ctx);
+      logged(lib, 'split', lot, kept, '', ctx);
+      const bought = share(came);
+      for (const key of ['packs', 'purchasedQuantity', 'purchaseWeightG', 'cost']) if (key in bought) patch[key] = bought[key];
+    }
+    return updateLot(lib, id, patch, 'received', ctx);
+  }
+  /** Whether a lot that came can still go back on the way: nothing has been done with it since, by the order of its log and by its times, as two devices' clocks can differ. */
+  const canGoBack = (inventory, lot) => {
+    const log = (inventory && Array.isArray(inventory.adjustments) ? inventory.adjustments : []).filter(e => e && e.lotId === lot.id && e.kind !== 'add' && e.kind !== 'split');   // being ordered, and other packets set apart, came before it, whatever the other device's clock said
+    const latest = log.reduce((a, e) => (!a || String(e.at || '') >= String(a.at || '') ? e : a), null);
+    return lifeOf(lot) === 'usable' && !!latest && latest.kind === 'received' && log[log.length - 1].kind === 'received';
+  };
+  /** A lot marked as come that did not: it goes back on the way. */
+  function putBack(inventory, id, ctx) {
+    const lib = readable(inventory), before = findLot(lib, id), after = { ...before, status: 'ordered', usable: false, updatedAt: ctx.now };
+    if (!canGoBack(lib, before)) throw new Error('This packet has been sown from or counted since it came, so it stays on hand.');
+    delete after.receivedDate; delete after.reviewedForYear;
+    lib.lots[lib.lots.indexOf(before)] = after; logged(lib, 'put-back', before, after, '', ctx);
+    return lib;
   }
   function deleteLot(inventory, id, ctx) {
     const lib = readable(inventory), before = findLot(lib, id), after = { ...before, deleted: true, deletedAt: ctx.now, usable: false, updatedAt: ctx.now };
@@ -728,6 +768,14 @@
     return weight ? { how: 'weight', sizes, items: [], total: amount, cost: null, text: weight } : null;
   }
 
+  /** So many packets of one size that cover an amount, as toCover gives them. pack: one of packs().list, or { seeds } for a size typed or chosen where none is on file. */
+  function coverBy(amount, unit, pack) {
+    const size = unit === 'g' ? pack.grams : pack.seeds;
+    if (!(amount > 0) || !(size > 0)) return null;
+    const n = Math.max(1, Math.ceil(amount / size - 1e-9)), of = pack.text ? pack : { ...pack, text: unit === 'g' ? `${grouped(size)} g` : `${grouped(size)} seeds` };
+    return { how: 'sizes', items: [{ n, pack: of }], total: trim6(n * size), cost: of.price > 0 ? n * of.price : null, text: `${grouped(n)} × ${of.text}` };
+  }
+
   /**
    * Bought in by the lot: so many lots of the variety's buyLot that cover an amount. { how: 'lots', items, total, cost, lot, text }
    * such as "2 × 50 plants", or null when no lot is on file.
@@ -769,7 +817,7 @@
       if (!(amount > 0)) continue;
       if (!r.variety) { loose.push({ key: r.key, row: r, crop: r.crop, unit: r.unit, amount }); continue; }
       const v = r.variety, name = boughtFrom(r), key = name ? supplierKey(name) || norm(name) : '';
-      const cover = coverFor(amount, r.unit, v), sized = !!cover && (cover.how === 'sizes' || cover.how === 'lots');
+      const cover = coverFor(amount, r.unit, v), sized = !!cover && ['sizes', 'lots', 'packet'].includes(cover.how);
       // a product code is the supplier's own: plugs bought from a grower are not ordered by the seed house's code
       const house = r.unit === 'seeds' || r.unit === 'g' || name === supplierOf(v);
       const line = { key: r.key, row: r, variety: v, crop: r.crop, sku: house ? v.sku || '' : '', unit: r.unit, amount, short: r.short || 0, set: set && +asked !== r.short, cover,
@@ -783,6 +831,45 @@
     const list = [...groups.values()].sort((a, b) => (a.key ? 0 : 1) - (b.key ? 0 : 1) || names(a.name, b.name));
     for (const g of list) g.lines.sort((a, b) => names(a.crop && a.crop.name, b.crop && b.crop.name) || names(a.variety.name, b.variety.name));
     return { groups: list, lines: list.reduce((n, g) => n + g.lines.length, 0), cost: list.reduce((n, g) => n + g.cost, 0), unpriced: list.reduce((n, g) => n + g.unpriced, 0), loose };
+  }
+  /** What one line of the sheet brings, as new lots: one for each size of packet, or the amount alone where no size is known. */
+  function lotsOfLine(line) {
+    const c = line.cover, grams = line.unit === 'g', round = n => (grams ? Math.round(n * 100) / 100 : Math.ceil(n - 1e-9));
+    const of = (n, size, packLabel) => ({ quantity: round(n * round(size)), packSize: round(size), packs: n, ...(packLabel ? { packLabel } : {}) });
+    if (line.sized && c.how === 'sizes') return c.items.map(i => of(i.n, grams ? i.pack.grams : i.pack.seeds, i.pack.text));
+    if (line.sized && c.how === 'lots') return [of(Math.round(c.total / c.lot), c.lot)];
+    if (line.sized) return [of(Math.round(c.total / line.variety.seedsPerPacket), line.variety.seedsPerPacket)];
+    return [{ quantity: grams ? Math.round(line.buy * 10) / 10 : Math.ceil(line.buy) }];
+  }
+  /** Lines of the sheet marked as ordered: they are on the way, each packet size a lot, and stop counting as short. supplier: '' where none is named. */
+  function orderLines(inventory, lines, supplier, ctx) {
+    return lines.reduce((lib, line) => lotsOfLine(line).reduce((l, lot) => addLot(l, { ...lot, key: line.row.stockKey, unit: line.row.stockUnit, status: 'ordered', supplier, year: +dayOfChange(ctx).slice(0, 4), orderDate: dayOfChange(ctx) }, { ...ctx, name: line.variety.name }), lib), inventory);
+  }
+  /** The day a lot was ordered, 'YYYY-MM-DD': the date its order gives (an imported one is written 11/5/26), else the day it was entered. */
+  function orderedOn(lot) {
+    const said = String(lot.orderDate || ''), us = /^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/.exec(said);
+    if (/^\d{4}-\d{2}-\d{2}/.test(said)) return said.slice(0, 10);
+    if (us) return `${us[3].length === 2 ? '20' + us[3] : us[3]}-${us[1].padStart(2, '0')}-${us[2].padStart(2, '0')}`;
+    const at = new Date(lot.createdAt || NaN), two = n => String(n).padStart(2, '0');
+    return Number.isNaN(+at) ? '' : `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
+  }
+  /**
+   * What is on the way, by order: [{ key, supplier, number, date, lots: [{ lot, came, back }], waiting }], the oldest order first. An order is
+   * one supplier's of one day, or of one order number. It stands until all of it came and that day is over; what came of it stays
+   * in its place, ticked. back: a second press can put it on the way again.
+   */
+  function onTheWay(inventory, today) {
+    const groups = new Map();
+    for (const lot of inventory && Array.isArray(inventory.lots) ? inventory.lots : []) {
+      if (!lot || typeof lot !== 'object' || lot.deleted === true) continue;
+      const waits = lifeOf(lot) === 'ordered', came = !waits && lifeOf(lot) === 'usable' && !!lot.receivedDate;
+      if (!waits && !came) continue;
+      const date = orderedOn(lot), number = String(lot.orderNumber || ''), supplier = String(lot.supplier || '').trim(), key = [supplierKey(supplier) || norm(supplier), number || date].join('|');
+      if (!groups.has(key)) groups.set(key, { key, supplier, number, date, lots: [], waiting: 0 });
+      const g = groups.get(key);
+      g.lots.push({ lot, came, back: came && canGoBack(inventory, lot) }); if (waits) g.waiting++;
+    }
+    return [...groups.values()].filter(g => g.waiting || g.lots.some(x => x.lot.receivedDate === today)).sort((a, b) => a.date.localeCompare(b.date) || a.supplier.localeCompare(b.supplier));
   }
   const qty = (n, unit) => `${Number(n).toLocaleString('en-US', { maximumFractionDigits: unit === 'g' ? 1 : 0 })} ${UNIT_WORD[unit] === 'seeds' ? 'seeds' : unit === 'g' ? 'g' : UNIT_WORD[unit] || unit}`;
   /** The sheet as plain text, to paste into an order form or an email, or to print. info: { farm, year, date, notes: [] }. */
@@ -1346,5 +1433,5 @@
 
   return { norm, startOf, BASES, supplierKey, varietyKey, urlKey, hostOf, inferCrop, matches, elsewhere, fields, apply, record, derived, newCrop, required, seasonOf, yearOfDate, onTasks, staysIn, seedUsed, stock, measures, emptyInventory, slimLog, stockUnit, lifeOf, lotsFor, addLot, quickLot, updateLot, receiveLot, deleteLot, moveLot, unlisted, setOnHand,
     COUNT_LEVELS, countId, packetOf, packetsHold, readLeft, countList, countShort, countLot, countNone, countAdd, countAgain,
-    sizeOf, packs, cover, toCover, money, perGram, orderSheet, orderText, orderCsv, supplierOf, boughtFrom, lotsOf, materialOf, sowing, shortFor, lotsToUse, typedAmount, shareAmount, recordSowing, dayShortages, seedUseSummary, takeBackSowing, sownAgain, againRefused, sownRows, sowAgain, takeBackAgain, doneDate, realDay, yearAway, YEAR_DAYS, SOWN_KINDS, DONE_ORDER, unheld, DONE_WORD, STOCK_UNITS, UNIT_WORD, STAGES };
+    sizeOf, packs, cover, toCover, money, perGram, coverBy, orderSheet, lotsOfLine, orderLines, orderedOn, onTheWay, packetsApart, canGoBack, putBack, orderText, orderCsv, supplierOf, boughtFrom, lotsOf, materialOf, sowing, shortFor, lotsToUse, typedAmount, shareAmount, recordSowing, dayShortages, seedUseSummary, takeBackSowing, sownAgain, againRefused, sownRows, sowAgain, takeBackAgain, doneDate, realDay, yearAway, YEAR_DAYS, SOWN_KINDS, DONE_ORDER, unheld, DONE_WORD, STOCK_UNITS, UNIT_WORD, STAGES };
 });

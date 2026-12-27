@@ -138,6 +138,8 @@ for n in "$@"; do
     bought-site) python3 -I $T/bought_check.py $SITE $S/bought-site $ZIP 2>&1 | tally bought-in-built-site ;;
     seedcard) python3 -I $T/seedcard_check.py $APP $S/seedcard 2>&1 | tally seed-card ;;   # a variety's card on Seed: its figures held to the list, the answer, a day's Seed | Plugs, packets, Details
     seedcard-site) python3 -I $T/seedcard_check.py $SITE $S/seedcard-site $ZIP 2>&1 | tally seed-card-built-site ;;
+    seedorders) python3 -I $T/seedorders_check.py $APP $S/seedorders 2>&1 | tally seed-orders ;;   # Orders on Seed: what is short by supplier, another size, a supplier marked as ordered, what came
+    seedorders-site) python3 -I $T/seedorders_check.py $SITE $S/seedorders-site $ZIP 2>&1 | tally seed-orders-built-site ;;
     thumbs) python3 -I $T/thumbs_check.py $APP $S/thumbs 2>&1 | tally variety-thumbs ;;   # #753: shared photo store thumbnails, white side-band trimming, grower upload protection and offline reload
     thumbs-site) python3 -I $T/thumbs_check.py $SITE $S/thumbs-site $ZIP 2>&1 | tally variety-thumbs-built-site ;;
     seedcount) python3 -I $T/seed_count_check.py $APP $S/seedcount 2>&1 | tally seed-count ;;   # #1261: a whole count by thumb alone, stopped halfway and gone on with, and by the keyboard alone

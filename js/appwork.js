@@ -732,7 +732,7 @@
     function editStock(label, change, name) {
       const block = stockBlock();
       if (block) { toast(block); return false; }
-      const ctx = { now: new Date().toISOString(), uid, year: planYear(), name: name || '' };
+      const ctx = { now: new Date().toISOString(), today: todayText(), uid, year: planYear(), name: name || '' };   // today: the day here, which in the evening is not the day of `now`
       let after = null;
       try { after = change(inventoryNow(), ctx); } catch (error) { toast(error.message || 'That stock change could not be made.'); return false; }
       if (!after) return false;

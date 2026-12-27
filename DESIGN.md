@@ -397,7 +397,7 @@ The one home of a crop's figures (`js/cropview.js`, `js/things.js`), in the new 
   always stands open beside the whole list, and from 3,000 the prices to confirm stand open too. On a phone the groups of a crop open in place, under a line that says what is in them.
 - A planting's card leads here ("Crops", in its ⋯ and on its price) and the crop leads back to the planting.
 
-**Seed** (`js/seedpage.js`, `js/seedcard.js`, `css/page-seed.css`) answers one question: is there enough seed, and what has to be bought. `js/seeds.js` works out the figures and takes every step.
+**Seed** (`js/seedpage.js`, `js/seedcard.js`, `js/seedorders.js`, `css/page-seed.css`) answers one question: is there enough seed, and what has to be bought. `js/seeds.js` works out the figures and takes every step.
 
 - **A line is one thing bought**: a variety's seed, the plugs of a variety that is bought in as well as sown, or a crop planted with no variety chosen. The list stands by first sowing, so what is needed first is at the top; the Crop heading gathers
   it by crop, each with its own line to fold.
@@ -408,7 +408,11 @@ The one home of a crop's figures (`js/cropview.js`, `js/things.js`), in the new 
 - **A packet is counted where it is entered**, on the card: how many, how full, its year. One entry is one step and one Undo.
 - **Seed or plugs is one switch**, on a day for all its plantings and on a planting for itself. A day whose plantings differ says so and nothing is pressed.
 - **One green key**: Count seed while no card is open, and the card's own once the grower opens one.
-- **Below 1,400 px** the kinds of crop and Photos go under More. From 2,400 a variety always stands open beside the whole list, until it is closed.
+- **Orders stands in the list's place**, with one key back: what to order, by supplier, beside what is on the way. A line says how much is short and what covers it at the least cost; the size is a choice on the line, with the supplier's other sizes and what each
+  comes to. Where no size is on file it asks for one. **Mark as ordered** moves a supplier's lines across in the packets shown, as one step.
+- **What is on the way is ticked as it comes**, a line at a time or all of an order. A line of several packets can come in part: the rest waits on a line of its own. What came stays ticked in its place that day, and a second press puts it back until it is sown from or counted.
+- **On Orders the one green key** is the first supplier with something needed soon; with nothing left to order it is All of it came.
+- **Below 1,400 px** the kinds of crop and Photos go under More. From 2,400 a variety always stands open beside the whole list, until it is closed. Below 1,000 the two halves of Orders stand one over the other. On a phone the order is still a window over the page.
 
 ## Words
 

@@ -33,7 +33,7 @@ NODE = [
  ("the lot is not rounded up", SL, "const n = Math.ceil(amount / lot - 1e-9);", "const n = Math.round(amount / lot);"),
  ("a lot that is not a whole number is taken", SL, "if (!(Number.isSafeInteger(lot) && lot > 0) || !(amount > 0)) return null;", "if (!(lot > 0) || !(amount > 0)) return null;"),
  ("plants are never rounded to lots", SL, "if (unit !== 'seeds' && unit !== 'g') return lotsOf(amount, unit, v);", ""),
- ("the order sheet buys the shortfall, not whole lots", SL, "sized = !!cover && (cover.how === 'sizes' || cover.how === 'lots');", "sized = !!cover && cover.how === 'sizes';"),
+ ("the order sheet buys the shortfall, not whole lots", SL, "sized = !!cover && ['sizes', 'lots', 'packet'].includes(cover.how);", "sized = !!cover && ['sizes', 'packet'].includes(cover.how);"),
  ("plugs are listed under the seed house", SL, "return crop === 'seed' ? '' : supplierOf(v);", "return supplierOf(v);"),
  ("the grower the variety names is not read", SL, "if (own) return own;", ""),
  ("seed is listed under the plug grower", SL, "if (r.unit === 'seeds' || r.unit === 'g') return supplierOf(v);", "if ((r.unit === 'seeds' || r.unit === 'g') && !own) return supplierOf(v);"),

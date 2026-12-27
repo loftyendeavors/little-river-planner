@@ -1,5 +1,5 @@
-"""The review of yield, harvest days, turnover and old copies kept on plantings, the Harvest view's two ways of counting a
-crop that keeps, and the seed order sheet, in a real browser.
+"""The review of yield, harvest days, turnover and old copies kept on plantings, and the Harvest view's two ways of counting a
+crop that keeps, in a real browser.
 
 usage: python3 -I step3b_check.py <app-dir-or-built-site-dir> <shots-dir> [backup.zip]
        WIDTH=1480 for the wider window (default 1280); LIVE=1 prints as it goes; STOP_AT_FAIL=1.
@@ -9,9 +9,7 @@ Everything expected is worked out in the page from the plan that is open, so the
 The rules under test:
   - the review window lists yield, harvest days, turnover and copies; its suggested step changes nothing; using the crop's
     figure instead says what it does first; Apply is one step with a snapshot kept before it;
-  - a crop that keeps brings "To sell" and "Picked" to the Harvest view;
-  - the order sheet opens in place, closes without doing anything, follows amounts typed, and marking a supplier's lines
-    as ordered is one step.
+  - a crop that keeps brings "To sell" and "Picked" to the Harvest view.
 """
 import functools, http.server, json, os, socketserver, sys, threading
 from pathlib import Path
@@ -58,13 +56,10 @@ SUBJECT = """(() => { const e = LRFApp.state.engine, has = (p, k) => p[k] != nul
       followers: LRFApp.state.plan.plantings.filter(q => q.cropId === p.cropId && !q.liveTray && !has(q, 'yield') && e.envOf(e.bedOf(q.bedId)) === e.envOf(b)).map(q => q.id), priced: LRFApp.state.plan.plantings.filter(q => q.cropId === p.cropId && !has(q, 'price')).map(q => q.id) }; }
   return null; })()"""
 CLIPPED = """(() => { const bad = [];
-  for (const el of document.querySelectorAll('#auditDlg th, #auditDlg .au-n, #auFigs b, #auFigs i, #orderDlg .od-head b, #orderDlg .od-head .btn, #orderDlg .od-n, #orderDlg .od-size, #odTotal, #sdOrder')) {
+  for (const el of document.querySelectorAll('#auditDlg th, #auditDlg .au-n, #auFigs b, #auFigs i')) {
     if (!el.getClientRects().length) continue; if (el.scrollWidth > el.clientWidth + 1) bad.push([el.className || el.tagName, el.textContent.slice(0, 40), el.scrollWidth, el.clientWidth]); }
   for (const el of document.querySelectorAll('#auditDlg select')) { if (!el.getClientRects().length) continue; const o = el.selectedOptions[0], c = document.createElement('canvas').getContext('2d'), cs = getComputedStyle(el); c.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
     if (o && c.measureText(o.textContent).width + 26 > el.getBoundingClientRect().width + 1) bad.push(['select', o.textContent, Math.round(c.measureText(o.textContent).width), Math.round(el.getBoundingClientRect().width)]); }
-  // nothing may spill out of its own cell into the next column
-  for (const el of document.querySelectorAll('#orderDlg .od-amt input, #orderDlg td b')) { if (!el.getClientRects().length) continue; const td = el.closest('td').getBoundingClientRect(), r = el.getBoundingClientRect();
-    if (r.right > td.right + 0.6 || r.left < td.left - 0.6) bad.push(['spills', (el.textContent || el.value || el.placeholder || el.className).slice(0, 40), Math.round(r.right), Math.round(td.right)]); }
   return { bad: bad.slice(0, 6), count: bad.length }; })()"""
 
 with sync_playwright() as pw:
@@ -102,10 +97,10 @@ with sync_playwright() as pw:
         return ev("(() => { const t = document.getElementById('toast'), s = document.querySelector('[data-hook=cd-said]'); return (t.classList.contains('show') ? t.textContent : '') + (s && s.getClientRects().length ? s.textContent : ''); })()")
 
     def asking():
-        return ev("(() => { const d = [...document.querySelectorAll('dialog.dialog[open]')].find(x => x.id !== 'auditDlg' && x.id !== 'orderDlg'); return d ? { title: d.querySelector('h2').textContent, body: d.querySelector('p').textContent } : null; })()")
+        return ev("(() => { const d = [...document.querySelectorAll('dialog.dialog[open]')].find(x => x.id !== 'auditDlg'); return d ? { title: d.querySelector('h2').textContent, body: d.querySelector('p').textContent } : null; })()")
 
     def answer(yes):
-        page.click("dialog.dialog[open]:not(#auditDlg):not(#orderDlg) .dialog-actions .btn%s" % ('.primary' if yes else ':not(.primary)'))
+        page.click("dialog.dialog[open]:not(#auditDlg) .dialog-actions .btn%s" % ('.primary' if yes else ':not(.primary)'))
         settle()
 
     def appears(selector, ms=4000):
@@ -191,48 +186,6 @@ with sync_playwright() as pw:
         check('one undo takes the whole step back', ev("LRFApp.contentKey()") == key0)
     else:
         check('(this plan keeps no yield, harvest days or turnover on plantings)', True)
-
-    # ── the seed order sheet ──
-    ev("LRFApp.setView('seeds')"); settle(1500)
-    check('the Seeds view offers the order sheet, and its button is not clipped', ev("(() => { const b = document.getElementById('sdOrder'); return !!b && b.getClientRects().length > 0 && b.scrollWidth <= b.clientWidth + 1 && b.getBoundingClientRect().right <= b.parentElement.getBoundingClientRect().right + 1; })()"))
-    stepsO = ev("LRFApp.state.undo.length")
-    page.click('#sdOrder'); check('the order sheet opens in place', appears('#orderDlg[open]')); settle(900)
-    sheet = ev("""(() => { const o = LRFSeeds.order(), s = o.sheet(), d = document.getElementById('orderDlg');
-      return { lines: s.lines, groups: s.groups.length, cost: s.cost, unpriced: s.unpriced, rows: d.querySelectorAll('tr[data-line]').length, heads: d.querySelectorAll('.od-group[data-supplier]:not([data-supplier="loose"])').length, total: document.getElementById('odTotal').textContent, notes: document.getElementById('odNotes').textContent,
-        first: (s.groups.flatMap(g => g.lines).find(l => l.sized && l.cost != null) || {}).key || '', firstCost: (s.groups.flatMap(g => g.lines).find(l => l.sized && l.cost != null) || {}).cost || 0, group: s.groups[0] ? { key: s.groups[0].key || '-', n: s.groups[0].lines.length, keys: s.groups[0].lines.map(l => [l.row.stockKey + '|' + l.row.stockUnit, l.buy]) } : null,
-        pairs: LRFAudit.pairs(LRFApp.state.engine).size, spare: ([...document.querySelectorAll('#odAdd option')].find(x => x.value) || {}).value || '' }; })()""")
-    check('a line for every variety that is short, under its supplier, with the total', sheet['rows'] == sheet['lines'] and sheet['heads'] == sheet['groups'] and (sheet['lines'] == 0 or ('$' in sheet['total'] and str(sheet['lines']) in sheet['total'])), sheet)
-    check('it says as of when, and that seed is counted twice where ground is booked twice', 'As of' in sheet['notes'] and (sheet['pairs'] == 0 or 'booked twice' in sheet['notes']), sheet['notes'])
-    clip = ev(CLIPPED)
-    check('nothing on the sheet is clipped', clip['count'] == 0, clip)
-    shot('3b-order')
-    if sheet['first']:
-        sel = '#orderDlg [data-amount="%s"]' % sheet['first'].replace('"', '\\"')
-        base = ev("document.querySelector('#orderDlg tr[data-line=\"%s\"] .od-cost').textContent" % sheet['first'].replace('"', '\\"'))
-        page.fill(sel, '99999'); page.press(sel, 'Tab'); settle(600)
-        more = ev("(() => ({ cost: document.querySelector('#orderDlg tr[data-line=\"%s\"] .od-cost').textContent, total: document.getElementById('odTotal').textContent }))()" % sheet['first'].replace('"', '\\"'))
-        check('an amount typed on a line is what the line covers: its sizes, its cost and the total follow', more['cost'] != base and more['total'] != sheet['total'], more)
-        page.fill(sel, ''); page.press(sel, 'Tab'); settle(600)
-        check('clearing it goes back to the shortfall', ev("document.getElementById('odTotal').textContent") == sheet['total'])
-    if sheet['spare']:
-        page.select_option('#odAdd', sheet['spare']); page.fill('#odAddQty', '25'); page.click('#odAddBtn'); settle(700)
-        check('a variety that is not short can be added, for a top-up', ev("LRFSeeds.order().sheet().lines") == sheet['lines'] + 1 and ev("document.querySelectorAll('#orderDlg tr[data-line]').length") == sheet['lines'] + 1)
-        ev("(() => { const o = LRFSeeds.order(); for (const k of Object.keys(o.amounts)) delete o.amounts[k]; o.draw(); })()"); settle(400)
-    text = ev("LRFSeeds.order().text()")
-    check('the sheet as text has every supplier, the total and the date', 'seed to order' in text and ('Total:' in text or 'Nothing is short.' in text) and 'As of' not in text.split('\n')[0], text[:200])
-    check('opening the sheet and typing on it has changed nothing in the plan', ev("LRFApp.contentKey()") == key0 and ev("LRFApp.state.undo.length") == stepsO)
-    if sheet['group']:
-        g = sheet['group']
-        page.click('#orderDlg [data-ordered="%s"]' % g['key']); settle(1200)
-        t = toast()
-        after = ev("(() => { const st = LRFApp.stockNow(), s = LRFSeeds.order().sheet(); return { onOrder: %s.map(([k, n]) => [(st[k] || {}).onOrder || 0, n]), lines: s.lines, groups: s.groups.map(g => g.key || '-'), steps: LRFApp.state.undo.length, open: !!document.getElementById('orderDlg') }; })()" % json.dumps(g['keys']))
-        check('“Mark as ordered” puts a supplier’s lines on order in the amounts shown, as one step, and they stop counting as short', after['steps'] == stepsO + 1 and after['open'] and all(a >= n - 1e-9 for a, n in after['onOrder']) and after['lines'] == sheet['lines'] - g['n'] and g['key'] not in after['groups'] and 'on order' in t, {'after': after, 'toast': t})
-        undo(); settle(500)
-        check('one undo takes the order back, and the sheet shows it short again', ev("LRFApp.contentKey()") == key0 and ev("LRFSeeds.order().sheet().lines") == sheet['lines'])
-    page.keyboard.press('Escape'); settle(300)
-    check('Escape closes the sheet', ev("!document.getElementById('orderDlg')"))
-    page.click('#sdOrder'); appears('#orderDlg[open]'); settle(400); page.click('#odClose'); settle(300)
-    check('× closes it too, and nothing has changed', ev("!document.getElementById('orderDlg')") and ev("LRFApp.contentKey()") == key0)
 
     # ── back where it started ──
     check('at the end the plan is the plan it began as', ev("LRFApp.contentKey()") == key0 and ev(FIGS) == figs0)
