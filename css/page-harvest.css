@@ -56,7 +56,7 @@
 .np-hv-garden > header { flex: none; display: flex; align-items: center; gap: var(--np-space-12); height: var(--np-key); }
 .np-hv-garden > header h3 { flex: 1; min-width: 0; overflow: hidden; font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.015em; text-overflow: ellipsis; white-space: nowrap; }
 .np-hv-band { flex: none; display: flex; flex-wrap: wrap; align-items: center; box-sizing: border-box; min-height: 96px; margin: var(--np-space-16) 0; padding: var(--np-space-12) var(--np-space-16) var(--np-space-12) var(--np-space-12); border-radius: var(--np-corner-12); background: var(--np-g1); }
-.np-hv-photo .thumb { display: block; border-radius: var(--np-corner-8); overflow: hidden; }
+.np-hv-photo .thumb { display: grid; border-radius: var(--np-corner-8); overflow: hidden; }
 .np-hv-amount { flex: none; display: flex; align-items: baseline; gap: var(--np-space-8); box-sizing: border-box; height: 72px; margin-left: var(--np-space-12); padding: 0 var(--np-space-16); border-radius: var(--np-corner-12); background: #fff; box-shadow: inset 0 0 0 1.5px var(--np-edge); cursor: text; white-space: nowrap; }
 .np-hv-amount:focus-within { box-shadow: inset 0 0 0 2px var(--np-g4); }
 .np-hv-amount[data-shut="true"] { background: none; box-shadow: none; cursor: default; }
