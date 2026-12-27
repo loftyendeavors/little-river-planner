@@ -55,6 +55,7 @@ test('more packets than were ordered, or none, can’t come; an order with no pa
   for (const packs of [0, 3, 1.5]) assert.throws(() => SL.receiveLot(inv, id, laptop(), { packs }), /how many/);
   const old = SL.addLot(SL.emptyInventory(), { key: KEY, unit: 'seeds', quantity: 56, status: 'ordered' }, ordering());
   same([SL.packetsApart(old.lots[0]), held(SL.receiveLot(old, old.lots[0].id, laptop())).seeds], [1, [56, 0]]);
+  same(SL.packetsApart({ ...inv.lots[0], quantity: 25, packSize: 12.5 }), 1);   // half a seed is not a count of seed
 });
 test('pressed again, a packet goes back on the way as it was; once it is sown from or counted it stays', () => {
   const inv = TWO(), id = inv.lots[0].id, came = SL.receiveLot(inv, id, laptop()), back = SL.putBack(came, id, phone());
@@ -114,6 +115,11 @@ test('one device takes in one of two; the other takes in both and has 390 left, 
   for (const n of [390, 150, 0]) joined(inv, one, left(both, id, n, phone), after => same([total(after), after.lots.every(l => l.quantity >= 0), lots(after).filter(l => l[3] === 'ordered').length], [n, true, n ? 1 : 0]));
   const rest = one.lots[1].id, further = SL.receiveLot(one, rest, laptop());
   joined(inv, further, left(both, id, 150, phone), after => same(held(after).seeds, [150, 0]));
+  // the first device ticks the second packet before it has seen that the other used it all
+  for (const [m, t] of [[one, left(both, id, 0, phone)], [left(both, id, 0, phone), one]]) {
+    const met = M.merge(plan(inv), plan(m), plan(t)).plan.seedInventory;
+    joined(one, further, met, (after, report) => same([total(after), report.items.filter(x => x.kind === 'seed-short')], [0, []]));
+  }
 });
 test('one of two came, and both devices know; Undo of that here while the other takes in the second packet makes no seed', () => {
   const inv = TWO(), id = inv.lots[0].id, one = SL.receiveLot(inv, id, laptop(), { packs: 1 }), rest = one.lots[1].id, second = SL.receiveLot(one, rest, phone());
@@ -124,6 +130,7 @@ test('one of two came, and both devices know; Undo of that here while the other 
 test('three packets: one device says one came, the other two; or one goes on to say that the last came too', () => {
   const inv = ordered(need(sold([200, 7.15]), 560)), id = inv.lots[0].id, some = (n, who) => SL.receiveLot(inv, id, who(), { packs: n }), one = some(1, laptop);
   joined(inv, one, some(2, phone), after => same([total(after), after.lots.length], [600, 2]));
+  joined(inv, one, left(some(2, phone), id, 75, phone), (after, report) => same([total(after), report.items.filter(x => x.kind === 'seed-short')], [275, []]));
   joined(inv, SL.receiveLot(one, one.lots[1].id, laptop(), { packs: 1 }), some(2, phone), after => same(total(after), 600));
   joined(inv, SL.receiveLot(one, one.lots[1].id, laptop(), { packs: 1 }), left(SL.receiveLot(inv, id, phone()), id, 90, phone), after => same(total(after), 90));
   const two = SL.receiveLot(one, one.lots[1].id, laptop(), { packs: 1 }), last = two.lots.find(l => l.status === 'ordered').id;
@@ -141,7 +148,7 @@ test('a packet turned from seeds to grams on one device while part of its order 
   }
   joined(one, grams(one, 5), SL.receiveLot(one, one.lots[1].id, phone()), after => same(held(after), { g: [5, 0], seeds: [200, 0] }));
 });
-test('sown on both devices, more than the first packet holds: from the second where one device had it in too, and called short where both know it is on the way', () => {
+test('sown on both devices, more than the first packet holds: the rest is off the second, and only what the order never held is called short', () => {
   const e = E.create(FARM, Lib), byKey = new Map();
   for (const p of FARM.plantings) { const w = SL.sowing(e, p); if (w && w.kind === 'sow' && !w.done && !p.liveTray && w.stockUnit === 'seeds' && w.estimate > 1) byKey.set(w.key, [...(byKey.get(w.key) || []), { id: p.id, need: w.estimate }]); }
   const [key, [a, b]] = [...byKey].find(([, list]) => list.length > 1), size = Math.max(a.need, b.need) + 1;
@@ -152,9 +159,9 @@ test('sown on both devices, more than the first packet holds: from the second wh
   };
   const one = SL.receiveLot(inv, id, laptop(), { packs: 1 }), both = SL.receiveLot(inv, id, phone());
   const join = (start, m, t) => { const res = M.merge(plan(start), m, t, { order: SL.DONE_ORDER }); assert.ok(res.ok, res.why); return [total(res.plan.seedInventory), res.report.items.filter(x => x.kind === 'seed-short').map(x => x.short)]; };
-  const known = [sow(one, a, laptop), sow(one, b, phone)], unknown = [known[0], sow(both, b, phone)], over = a.need + b.need - size;
-  for (const [m, t] of [unknown, unknown.slice().reverse()]) same(join(inv, m, t), [2 * size - a.need - b.need, []]);
-  for (const [m, t] of [known, known.slice().reverse()]) same(join(one, m, t), [size, [over]]);
+  const first = sow(one, a, laptop), all = sow(both, b, phone), used = SL.countLot(both, id, { quantity: b.need }, phone());
+  for (const [start, m, t] of [[inv, first, all], [inv, all, first], [one, first, sow(one, b, phone)]]) same(join(start, m, t), [2 * size - a.need - b.need, []]);
+  same(join(inv, first, sow(used, b, phone)), [0, [a.need]]);
 });
 test('weeks of deliveries, sowings, presses put back and Undos on two devices that meet now and then: what is left is what was bought less what was used', () => {
   let state = 7;
@@ -179,7 +186,8 @@ test('weeks of deliveries, sowings, presses put back and Undos on two devices th
       assert.ok(res.ok, `run ${run}: ${JSON.stringify(res).slice(0, 300)}`);
       joins++;
       // two counts of one lot, or more used than there was, are the grower's to settle, and the report says so
-      if (res.report.items.some(x => x.kind === 'seed-short' || (x.kind === 'same-box' && x.path[x.path.length - 1] === 'quantity'))) break weeks;
+      if (res.report.items.some(x => x.kind === 'same-box' && x.path[x.path.length - 1] === 'quantity')) break weeks;
+      if (res.report.items.some(x => x.kind === 'seed-short')) { assert.ok(used > bought, `run ${run}: called short with ${bought - used} left`); break weeks; }
       const after = res.plan.seedInventory;
       if (!M.same(after, d.now)) d.past = [];
       while (d.past.some(x => x.drew)) d.past.shift();   // the Undo of a count the other device has seen is not a delivery's matter

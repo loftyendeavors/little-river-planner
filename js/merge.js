@@ -606,23 +606,25 @@
       if (!keep) ctx.report.dropped.push(e.id);   // the five tests are told, so that a line left out on purpose is not taken for one lost
       return keep;
     }) : inv.adjustments;
-    // Seed drawn on one side from an order it took in whole can be seed in the packets the other side set apart: the lot takes that
-    // much back from them before any of it is called short. Packets both sides know to be a lot of their own are left alone.
-    const takeBack = (id, short) => {
-      const unit = (lots.find(l => isObj(l) && l.id === id) || {}).unit;
+    // The two sides can draw on one order as different lots: all of it taken in on one, a packet of it on the other. A lot that is
+    // drawn below zero then has its seed in the lots it is split from or into, and gets it back from them, by a change to how much
+    // was split, before any of it is called short.
+    const evenOut = (i, short, from) => {
       let got = 0;
-      for (let i = 0; i < lots.length && short - got > 1e-6; i++) {
-        const to = isObj(lots[i]) && lots[i].splitFrom === id && lots[i].deleted !== true ? want.get(lots[i].id) : null;
-        if (!to || (to.mine && to.theirs) || lots[i].unit !== unit) continue;
-        if (to.q < short - got) to.q = round6(to.q + takeBack(lots[i].id, short - got - to.q));
-        const n = Math.min(Math.max(0, to.q), short - got);
+      for (let j = 0; j < lots.length && short - got > 1e-6; j++) {
+        if (j === from || !isObj(lots[j]) || lots[j].deleted === true || lots[j].unit !== lots[i].unit) continue;
+        const part = usable(lots[j].splitFrom) && lots[j].splitFrom === lots[i].id, whole = usable(lots[i].splitFrom) && lots[i].splitFrom === lots[j].id, to = want.get(lots[j].id);
+        if (!(part || whole) || !to) continue;
+        if (to.q < short - got) to.q = round6(to.q + evenOut(j, short - got - to.q, i));
+        const n = Math.min(Math.max(0, to.q), short - got), k = part ? j : i;
+        if (!(n > 1e-6)) continue;
         to.q = round6(to.q - n); got = round6(got + n);
-        lots[i] = { ...lots[i], splitQuantity: round6(num(lots[i].splitQuantity) - n) };
-        if (to.q < 1e-6 && lots[i].status === 'ordered') lots[i] = { ...lots[i], deleted: true, usable: false };   // it came with the lot, so there is nothing more on the way
+        lots[k] = { ...lots[k], splitQuantity: round6(num(lots[k].splitQuantity) + (part ? -n : n)) };
+        if (to.q < 1e-6 && lots[j].status === 'ordered') lots[j] = { ...lots[j], status: 'usable', usable: true };   // it came with the other, so nothing more is on the way
       }
       return got;
     };
-    for (const [id, to] of want) if (to.q < -1e-6) to.q = round6(to.q + takeBack(id, -to.q));
+    for (let i = 0; i < lots.length; i++) { const to = isObj(lots[i]) ? want.get(lots[i].id) : null; if (to && to.q < -1e-6) to.q = round6(to.q + evenOut(i, -to.q, -1)); }
     for (let i = 0; i < lots.length; i++) {
       const lot = lots[i], to = isObj(lot) ? want.get(lot.id) : null;
       if (!to) continue;

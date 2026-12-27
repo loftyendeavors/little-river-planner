@@ -428,7 +428,7 @@
   /** The day a change is made, where the grower is: ctx.today, or the day of ctx.now for a caller that gives none. */
   const dayOfChange = ctx => ctx.today || String(ctx.now).slice(0, 10);
   /** How many packets of a lot on the way can come one by one: its packets where it holds them whole, else 1. */
-  const packetsApart = lot => (Number.isInteger(lot.packs) && lot.packs > 1 && lot.packSize > 0 && Math.abs(lot.packSize * lot.packs - lot.quantity) < 0.01 ? lot.packs : 1);
+  const packetsApart = lot => (Number.isInteger(lot.packs) && lot.packs > 1 && lot.packSize > 0 && (lot.unit === 'g' || Number.isInteger(lot.packSize)) && Math.abs(lot.packSize * lot.packs - lot.quantity) < 0.01 ? lot.packs : 1);
   /**
    * An ordered lot arrives: it becomes seed on hand. details.packs: how many of its packets came, where not all did. Those stay the
    * lot, and the rest go on waiting as a lot of their own. The rest is named after the lot, so two devices that both say one of two
