@@ -50,15 +50,15 @@ with sync_playwright() as p:
         page.evaluate(ORDERS)
         full = frame()
         check(at + "a phone opens on Today, and the bar has a place for what the farm has, with what waits counted",
-              first["on"] == ["Today"] and first["places"][:3] == ["Today", "Houses", "Harvest"] and len(first["places"]) == 4 and waits.isdigit() and full["places"] == ["Today", "Houses", "Harvest 3", f"More {waits}"], [first, full])
-        seen = {"today": full, "houses": press("houses")}
+              first["on"] == ["Today"] and first["places"][:4] == ["Today", "Map", "Houses", "Harvest"] and len(first["places"]) == 5 and waits.isdigit() and full["places"] == ["Today", "Map", "Houses", "Harvest 3", f"More {waits}"], [first, full])
+        seen = {"today": full, "map": press("map"), "houses": press("houses")}
         page.click('.np-bar [data-view-btn="water"]'); seen["water"] = frame()
         seen["harvest"] = press("harvest"); page.click('.np-bar [data-view-btn="orders"]'); seen["orders"] = frame(); seen["more"] = press("more")
         check(at + "each place opens its page in one press, Houses has Climate and Water beside each other, and Harvest opens on the Forecast with Orders beside it while nothing is to be packed today",
-              [seen[k]["view"] for k in ("houses", "water", "harvest", "orders")] == ["climate", "water", "harvest", "orders"] and [seen[k]["on"] for k in ("houses", "water", "harvest", "orders", "more")] == [["Houses"], ["Houses"], ["Harvest"], ["Harvest"], ["More"]]
+              [seen[k]["view"] for k in ("map", "houses", "water", "harvest", "orders")] == ["map", "climate", "water", "harvest", "orders"] and [seen[k]["on"] for k in ("map", "houses", "water", "harvest", "orders", "more")] == [["Map"], ["Houses"], ["Houses"], ["Harvest"], ["Harvest"], ["More"]]
               and seen["houses"]["pages"] == seen["water"]["pages"] == ["Climate", "Water"] and seen["harvest"]["pages"] == seen["orders"]["pages"] == ["Orders", "Forecast"] and seen["today"]["pages"] == [] and seen["more"]["more"], seen)
         back = press("harvest")   # from More: the page that was left
-        check(at + "from More the page he left is one press away, as he left it", back["view"] == "orders" and not back["more"] and back["on"] == ["Harvest"], back)
+        check(at + "from More the page before it is one press away, as it was", back["view"] == "orders" and not back["more"] and back["on"] == ["Harvest"], back)
         check(at + "what is pressed is at least 48 by 48, and nothing runs off the side", all(not s["small"] and not s["off"] and not s["side"] for s in seen.values()), {k: [s["small"], s["off"], s["side"]] for k, s in seen.items()})
 
         # the Forecast: the crops with weeks of none lead, then every crop with its season; it scrolls, and a crop with no bed for its weeks says why
@@ -77,12 +77,12 @@ with sync_playwright() as p:
         page.evaluate("() => { window.tried = 0; LRFApp.retrySave = () => { window.tried++; }; }")
         for words, state in (("Browser full · not saved · click to retry", "error"), ("Saved here · cloud waiting", "saved"), ("Not saving · stored plan unreadable", "error")):
             page.evaluate(SAY, [words, state])
-            told = {place: press(place)["said"] for place in ("today", "houses", "harvest", "more")}
+            told = {place: press(place)["said"] for place in ("today", "map", "houses", "harvest", "more")}
             check(at + f"“{words}” can be read whole on every page", all(t == words for t in told.values()), told)
         page.click("#saveState")
         check(at + "and is pressed there", page.evaluate("window.tried") == 1)
         page.evaluate(SAY, ["Saved · cloud 5:12 PM", "saved"])
-        quiet = {place: press(place)["said"] for place in ("today", "houses", "harvest", "more")}
+        quiet = {place: press(place)["said"] for place in ("today", "map", "houses", "harvest", "more")}
         check(at + "saved, it says nothing there, and More has the line and the way to the farm's page", not any(quiet.values()) and page.locator("[data-hook=more-farm] small").inner_text() == "Saved · cloud 5:12 PM", quiet)
         page.click("[data-hook=more-farm]")
         farm = frame(); keys = page.locator("#syncBtn").is_visible()
@@ -98,7 +98,7 @@ with sync_playwright() as p:
         check(at + "the full planner has the save's words in its own bar, and Phone comes back", whole == {"bar": 0, "words": True} and home["on"] == ["Today"] and home["said"] == "Save failed · click to retry", [whole, home])
         page.evaluate("() => { LRFApp.sync = () => null; LRFApp.emit('sync'); LRFApp.setFeature('climate', false); LRFApp.setFeature('water', false); }")
         bare = frame()
-        check(at + "with houses, water and orders off the bar closes up, and Harvest is the Forecast alone", bare["places"] == ["Today", "Harvest", f"More {waits}"], bare["places"])
+        check(at + "with houses, water and orders off the bar closes up, and Harvest is the Forecast alone", bare["places"] == ["Today", "Map", "Harvest", f"More {waits}"], bare["places"])
         page.context.close()
     browser.close()
 check("no error was written", not errors, errors[:5])

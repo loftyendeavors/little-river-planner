@@ -58,9 +58,10 @@ In use for planning the 2027 season on one farm. It is not offered to the public
 
 | Works today | Being built | Planned |
 |---|---|---|
-| Map, Timeline, Successions, crop figures | A phone layout of the Map | Accounts with a sign-in, and a guided first setup |
-| Nursery, jobs, seed stock and orders | A new look, page by page, on laptop and phone | A new grower's own land drawn behind the Map |
-| Forecast, restaurant links, orders | | Pest and disease risk for each house |
+| Map, on a laptop and on a phone | A new look, page by page, on laptop and phone | Accounts with a sign-in, and a guided first setup |
+| Timeline, Successions, crop figures | | A new grower's own land drawn behind the Map |
+| Nursery, jobs, seed stock and orders | | Pest and disease risk for each house |
+| Forecast, restaurant links, orders | | |
 | Climate readings and controls, water records, the farm walk, one weekly approval for every irrigation zone | | |
 
 The order of work is in the [roadmap](docs/ROADMAP.md). Inside the app, **What’s new**, on the farm's page, lists every build.

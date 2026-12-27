@@ -796,7 +796,7 @@ def run_header(context):
     check("Escape closes Find or Changes without dismissing the page ? hint behind it, and a second Escape closes the hint (#431)",
           help_ok and both_open["find"] and both_open["hint"] and not after_first["find"] and after_first["hint"] and not after_second and chg_open["chg"] and chg_open["hint"] and not chg_first["chg"] and chg_first["hint"] and not chg_second,
           [help_ok, both_open, after_first, after_second, chg_open, chg_first, chg_second])
-    # a phone: Find is under More (#1302). A bed opens in the full planner, where the Map is, and "Phone" there comes back
+    # a phone: Find is under More (#1302), and a bed opens on the phone's own Map (#1392)
     page.set_viewport_size({"width": 390, "height": 800})
     page.wait_for_timeout(400)
     more(page, "more-find")
@@ -808,11 +808,11 @@ def run_header(context):
     page.click(f'[data-hook="find-row"][data-kind="bed"][data-id="{bed["id"]}"]')
     page.wait_for_timeout(400)
     there = page.evaluate("({ phone: document.body.classList.contains('phone'), view: LRFApp.state.view, sel: (LRFApp.state.sel || {}).id })")
-    page.click("#phoneBack")
+    page.click('#phoneBar [data-place="today"]')
     page.wait_for_timeout(300)
     back = page.evaluate("({ phone: document.body.classList.contains('phone'), view: LRFApp.state.view, more: !document.getElementById('morePage').hidden })")
-    check("on a phone Find opens from More inside the screen, a bed opens on the Map in the full planner, and Phone comes back to Today",
-          min(fits.values()) >= 0 and there == {"phone": False, "view": "map", "sel": bed["id"]} and back == {"phone": True, "view": "sow", "more": False}, [fits, bed, there, back])
+    check("on a phone Find opens from More inside the screen, a bed opens on the phone’s Map, and Today is one press away",
+          min(fits.values()) >= 0 and there == {"phone": True, "view": "map", "sel": bed["id"]} and back == {"phone": True, "view": "sow", "more": False}, [fits, bed, there, back])
     # the Nursery's sheets: This week has no Print on a phone, so a press on one prints it, and the next press is not lost
     page.evaluate("(() => { window.__fdPrintCount = 0; window.print = () => { window.__fdPrintCount++; }; })()")
     printed = {}

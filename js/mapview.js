@@ -20,6 +20,8 @@
  *   view.away(on)                     the farm goes from sight while a garden stands open
  *   view.show(host, picture, box, fade), view.unrollIn(host, picture, box, upright)   a finished picture into any place, over the last one
  *   view.setArena(box)                more ground round the farm, to arrange it on; view.lift(id), view.settle(id): a garden comes off the page, and stands again
+ *   view.phone = { top, whole }       on a phone (js/mappocket.js): how far the head lies over the farm, and whether all of it must be seen over a list
+ *   view.fit(garden)                  the view that shows one garden as large as it can be, for a phone
  *   view.adopt(event, at => held)     what was pulled out of an opened garden goes on in the hand over the farm
  * tell: { day, mark, stop, rest, hand, point, far, press }, each called as its name says. tell.take(from, at, event): the hand pulls at a place
  * of the farm; what it holds from then on is { move(at, event), drop(at, ok, event) }, or null, and the farm itself moves.
@@ -196,6 +198,7 @@
       this.gds = h('div.np-gardens');
       this.world = h('div.np-world', this.gds);
       this.labels = h('div.np-map-names', { 'aria-hidden': 'true' });
+      this.phone = null;
       host.append(this.world, this.labels);
       this.sight = new Spring({ o: 1 }, [[this.gds, v => ({ opacity: String(round3(clamp(1 - (1 - v.o) * 1.15))) })], [this.labels, v => ({ opacity: String(round3(clamp(v.o))) })]]);
       this.size();
@@ -319,13 +322,19 @@
       this.dpr = Math.min(3, d);
       el.style.translate = '';
       const r = el.getBoundingClientRect(), off = v => (Math.round(v * d) - v * d) / d;
-      el.style.translate = `${off(r.x)}px ${off(r.y)}px`;
+      if (off(r.x) || off(r.y)) el.style.translate = `${off(r.x)}px ${off(r.y)}px`;   // none at all where none is needed: it would hold a phone's cards under the head
     }
     /** The whole farm, as large as the page allows above the strip at its foot, with even room on every side and a name's room on top. */
     home() {
-      const B = this.arena || this.lay.box || [0, 0, 1, 1], [left, top, right, foot] = [28, 38, 28, 14], w = this.w - left - right, tall = this.h - this.foot - top - foot;
-      const s = Math.max(0.05, Math.min(2.4, w / (B[2] - B[0]), tall / (B[3] - B[1])));
+      const B = this.arena || this.lay.box || [0, 0, 1, 1], P = this.phone, [left, top, right, foot] = P ? [12, P.top + 24, 12, 10] : [28, 38, 28, 14], w = this.w - left - right, tall = this.h - this.foot - top - foot;
+      // on a short phone the farm keeps its width and goes on under the keys: a finger draws it up
+      const high = tall / (B[3] - B[1]), s = Math.max(0.05, Math.min(P ? 1.4 : 2.4, w / (B[2] - B[0]), P && !P.whole ? high * 1.5 : high));
+      if (P && s > high * 1.001) return { s, x: (B[0] + B[2]) / 2, y: B[1] + (this.h / 2 - top) / s };
       return { s, x: (B[0] + B[2]) / 2, y: (B[1] + B[3]) / 2 - (top - foot - this.foot) / 2 / s };
+    }
+    fit(g) {
+      const q = g.sheet, top = this.phone.top + 24, tall = this.h - this.foot - top - 12, s = clamp(Math.min((this.w - 16) / q[2], tall / q[3]), this.home().s, 3.2);
+      return { s, x: q[0] + q[2] / 2, y: q[1] + q[3] / 2 - (top - 12 - this.foot) / 2 / s };
     }
     get s() {
       return Math.exp(this.cam.z);
@@ -370,7 +379,7 @@
     /** The nearest place the middle of the view may stand: the farm never leaves the page. */
     held(x, y, s) {
       const w = this.w / 2 / s, tall = this.h / 2 / s, B = this.arena || this.lay.box, H = this.home(), m = 70 / s, within = (v, a, b) => (a > b ? null : clamp(v, a, b));
-      const X = within(x, B[0] - m + w, B[2] + m - w), Y = within(y, B[1] - m + tall, B[3] + m + this.foot / s - tall);
+      const X = within(x, B[0] - m + w, B[2] + m - w), Y = within(y, B[1] - m - (this.phone ? this.phone.top : 0) / s + tall, B[3] + m + this.foot / s - tall);
       return [X ?? (B[0] + B[2]) / 2, Y ?? (B[1] + B[3]) / 2 - ((B[1] + B[3]) / 2 - H.y) * H.s / s];
     }
 
@@ -527,7 +536,7 @@
       this.world.style.transform = `translate3d(${x.toFixed(3)}px,${y.toFixed(3)}px,0) scale(${s.toFixed(6)})`;
       for (const n of this.names.values()) {
         if (!n.text) continue;
-        const [dx, dy] = n.off || [0, 0], X = (n.g.sheet[0] + dx) * s + x + 1, Y = (n.g.sheet[1] + dy) * s + y - 23, seen = X < this.w && X + n.w > 0 && Y > -16 && Y < this.h - this.foot;
+        const [dx, dy] = n.off || [0, 0], X = (n.g.sheet[0] + dx) * s + x + 1 - (n.back || 0), Y = (n.g.sheet[1] + dy) * s + y - 23, seen = X < this.w && X + n.w > 0 && Y > -16 && Y < this.h - this.foot;
         if (seen) n.el.style.transform = `translate3d(${standing ? whole(X) : X.toFixed(2)}px,${standing ? whole(Y) : Y.toFixed(2)}px,0)`;
         else if (n.seen !== false) n.el.style.transform = 'translate3d(-999px,0,0)';
         n.seen = seen;
@@ -796,10 +805,11 @@
     }
     /** A garden's name, always over it, and its count where there is room before the next name on its line. */
     name(s) {
-      const far = s < 2, scale = far ? this.home().s : s;
+      if (this.phone && this.phone.whole) return;   // the farm is small over a list, and says no names
+      const far = s < 2 && !(this.phone && this.near()), scale = far ? this.home().s : s;
       let any = false;
       for (const n of this.names.values()) {
-        const q = n.g.sheet, line = q[1] - 15 / scale, after = this.lay.gardens.filter(g => g !== n.g && g.sheet[0] > q[0]), named = after.filter(g => Math.abs(g.sheet[1] - q[1]) < 9), size = t => Draw.width(t, 16, 600);
+        const q = n.g.sheet, line = q[1] - 15 / scale, after = this.lay.gardens.filter(g => g !== n.g && g.sheet[0] > q[0]), named = after.filter(g => Math.abs(g.sheet[1] - q[1]) < (this.phone ? 17 / scale : 9)), [bold, thin] = this.phone ? [13, 13] : [16, 15], size = t => Draw.width(t, bold, 600);
         const upTo = list => (list.length ? (Math.min(...list.map(g => g.sheet[0])) - q[0]) * scale - 10 : Math.max(q[2] * scale, this.screenRoom(q, scale)));
         let edge = upTo([...named, ...after.filter(g => g.sheet[1] < line + 5 / scale && g.sheet[1] + g.sheet[3] > line - 5 / scale)]);
         // a name with no room says its first and last word, then its first, and only then is it cut
@@ -807,16 +817,32 @@
         let text = whole();
         if (!text) {   // sooner over the foot of the garden above than cut to a letter
           edge = upTo(named);
-          text = whole() || n.g.name;
+          text = (this.phone ? size(words[0]) <= edge && words[0] : whole()) || n.g.name;   // on a phone its first word is enough: the rest would lie over the beds
         }
         while (text.length > 2 && size(text) > edge) text = `${text.replace(/…$/, '').slice(0, -1).trim()}…`;
-        const count = this.arena ? '' : this.say.name(n.g, this.day, this.front ? 'name' : this.ask).find(t => size(text) + 7 + Draw.width(t, 15, 400) <= edge) || '', key = `${text}|${count}`;
+        const count = this.arena ? '' : this.say.name(n.g, this.day, this.front ? 'name' : this.ask).find(t => size(text) + 7 + Draw.width(t, thin, 400) <= edge) || '', key = `${text}|${count}|${bold}`;
         if (n.key === key) continue;
         any = true;
-        Object.assign(n, { key, text, w: size(text) + (count ? 7 + Draw.width(count, 15, 400) : 0) });
+        Object.assign(n, { key, text, back: 0, w: size(text) + (count ? 7 + Draw.width(count, thin, 400) : 0) });
         n.el.replaceChildren(h('b', text), ...(count ? [h('span', count)] : []));
       }
+      if (any && this.phone) this.setBack(scale);
       if (any) this.put(!this.mode);
+    }
+    /** On a phone, the last name on a line that was cut at the screen's edge begins sooner instead, where the line is free before it. */
+    setBack(scale) {
+      const all = [...this.names.values()], wide = t => Draw.width(t, 13, 600);
+      for (const n of all) {
+        const q = n.g.sheet, line = q[1] - 15 / scale, need = wide(n.g.name) - this.screenRoom(q, scale), near = m => m !== n && Math.abs(m.g.sheet[1] - q[1]) < 17 / scale;
+        if (n.text === n.g.name || need <= 0 || all.some(m => near(m) && m.g.sheet[0] > q[0])) continue;
+        const before = Math.max(...all.filter(m => m !== n && m.g.sheet[0] <= q[0]).map(m => {
+          const b = m.g.sheet;
+          return Math.max(near(m) ? b[0] + m.w / scale : -Infinity, b[1] < line + 5 / scale && b[1] + b[3] > line - 5 / scale ? b[0] + b[2] : -Infinity);
+        }), this.home().x - (this.w / 2 - 12) / scale);
+        if ((q[0] - before) * scale - 10 < need) continue;
+        Object.assign(n, { text: n.g.name, back: need, w: wide(n.g.name) });
+        n.el.replaceChildren(h('b', n.g.name));
+      }
     }
     /** With no garden after it on its line, a name may run to the edge of the page. */
     screenRoom(q, scale) {

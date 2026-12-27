@@ -7,18 +7,21 @@
  * press does, a garden opened, a bed's card, This week, Open ground and Find are js/mapacts.js (#1390); planting, moving and arranging by hand are
  * js/mapplant.js, js/mapmove.js and js/maparrange.js (#1391). While the layout is edited the ground itself stands here instead (js/map.js).
  *
+ * On a phone (js/mappocket.js) it is the same page, set out another way: the day, the question and Find over the farm, three keys under it, and
+ * the season as a sheet that the day's key brings up.
+ *
  * It opens on today from the first field date to the first fall frost, else on the fullest day. The day is App.state.date, the Timeline's too;
  * while the season is drawn along or plays, the page goes ahead of it and hands it over when it stands.
  */
 (function (root) {
   'use strict';
-  const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, Parts = root.LRFParts, Say = root.LRFMapSay, Draw = root.LRFMapDraw;
+  const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, Parts = root.LRFParts, Say = root.LRFMapSay, Draw = root.LRFMapDraw, Pocket = root.LRFMapPocket;
   const { Spring, LEN, later, drop, clamp, round3, move } = root.LRFSpring;
   const { h, s, clear } = UI;
   const FOOT = 68, REACH = 1.2;
   const page = UI.$('mapPage');
   const own = {};   // the page's parts, once it is made
-  let view = null, acts = null, pointer = null, studio = null, lay = null, say = null, ask = 'name', engine = null, reading = 0, hovered = null, standsOn = null, menuOpen = false, opened = false, touched = false, left = null, away = false, bare = null, fresh = false, photosFrom = null;
+  let view = null, acts = null, pointer = null, studio = null, flat = null, lay = null, say = null, ask = 'name', engine = null, reading = 0, hovered = null, standsOn = null, menuOpen = false, opened = false, touched = false, left = null, away = false, bare = null, fresh = false, photosFrom = null;
 
   /** While the ground is edited it is js/mapedit.js's, on js/map.js. */
   const showing = () => App.state.view === 'map' && !document.body.dataset.layout;
@@ -44,20 +47,30 @@
     own.about = h('small');
     own.ask = h('button.np-key.np-map-ask', { type: 'button', 'data-look': 'white', 'aria-haspopup': 'menu', 'aria-expanded': 'false', dataset: { hook: 'map-ask' }, onclick: () => menu(!menuOpen) });
     own.week = Parts.key(['This week ', own.weekCount = h('small')], () => acts.week(), { look: 'white', on: false });
-    own.open = Parts.key(['Open ground ', own.openCount = h('small')], () => acts.open(), { look: 'white', on: false });
-    const head = Parts.head('Map', { keys: [own.ask, own.week, own.open, own.plant = Parts.key('Plant a crop', () => acts.crops(), { look: 'go' })] });
+    own.open = Parts.key([h('span', 'Open', h('span.np-wide-only', ' ground')), ' ', own.openCount = h('small')], () => acts.open(), { look: 'white', on: false });
+    const head = Parts.head('Map', { keys: [own.ask, own.week, own.open, own.plant = Parts.key([h('span', 'Plant', h('span.np-wide-only', ' a crop'))], () => acts.crops(), { look: 'go' })] });
     own.keys = head.querySelector('.np-keys');
+    own.dayKey = Parts.key(own.dayWord = h('span'), () => season(!page.hasAttribute('data-season')), { look: 'white' });
+    own.dayKey.append(Parts.icon('down'));
+    own.dayKey.classList.add('np-map-daykey');
+    own.dayKey.setAttribute('aria-expanded', 'false');
+    own.find = Parts.key('', () => find(), { icon: 'find', look: 'white', label: 'Find' });
+    own.keys.prepend(own.dayKey);
+    own.keys.append(own.find);
+    own.three = h('div.np-map-three');
     own.keys.before(h('div.np-way', own.whole), h('div.np-turns', turn('up', 'The garden before', -1), turn('down', 'The next garden', 1)), h('p.np-map-where', { role: 'status' }, own.where, own.about));
 
     own.date = h('b');
     own.note = h('small');
     own.day = h('button.np-map-day', { type: 'button', id: 'mapDay', 'aria-haspopup': 'dialog', title: 'Pick a day from the calendar', dataset: { hook: 'map-day' }, onclick: calendar }, own.date, own.note);
     own.jump = Parts.key('Today', jump, { look: 'white' });
-    own.play = Parts.key('', play, { icon: 'play', look: 'white', label: 'Play the season' });
+    own.play = Parts.key('', play, { look: 'white', label: 'Play the season' });
+    own.play.classList.add('np-map-play');
+    plays('play');
     own.curve = h('div.np-curve', { role: 'slider', tabindex: 0, 'aria-label': 'Day of the season', 'aria-valuemin': 0 });
     const small = (icon, label, act) => Parts.key('', act, { icon, look: 'white', label });
     own.sample = h('p.np-map-sample', { hidden: true }, 'Sample layout');
-    own.foot = h('div.np-map-strip', small('left', 'A day back', () => step(-1)), own.day, small('right', 'A day on', () => step(1)), own.jump, own.play, own.curve, own.sample,
+    own.foot = h('div.np-map-strip', small('left', 'A day back', () => step(-1)), own.day, small('right', 'A day on', () => step(1)), own.jump, own.play, own.curve, own.sample, Parts.key('Close', () => season(false), { look: 'white' }),
       h('div.np-keys', small('minus', 'Farther', () => zoom(-0.6)), small('plus', 'Closer', () => zoom(0.6)), Parts.key('Arrange', () => acts.arrange(), { icon: 'arrange', look: 'white' })));
 
     own.doing = h('div.np-map-strip.np-doing', { role: 'group', 'aria-label': 'What comes forward', dataset: { hook: 'map-doing' } });
@@ -66,11 +79,37 @@
     own.said = h('p.np-said-of', { 'aria-hidden': 'true', dataset: { hook: 'map-said' } });
     own.menu = h('div.np-menu', { role: 'menu', 'aria-label': 'Each bed says' });
     own.none = h('div.np-none', { hidden: true });
-    own.over = h('div.np-over-map', own.said, own.foot, own.doing, own.menu, own.heard);
+    own.scrim = h('div.np-scrim', { onclick: () => (menuOpen ? menu(false) : acts.esc()) });
+    own.over = h('div.np-over-map', own.said, own.three, own.foot, own.doing, own.scrim, own.menu, own.heard);
     page.append(head, h('div.np-stage', own.map, own.over, own.none));
     own.menuMoves = new Spring({ k: 0 }, [[own.menu, v => ({ transform: move(0, (v.k - 1) * 10), opacity: round3(clamp(v.k)) || '0' })]]);
     slide(own.curve);
+    frame();
   }
+  /** The keys stand where the hand is: on a phone the three that begin something are under the farm. */
+  function frame() {
+    if (Parts.onPhone()) own.three.append(own.week, own.open, own.plant);
+    else own.find.before(own.week, own.open, own.plant);
+    season(false);
+  }
+  /** On a phone: the season, up from the foot. */
+  function season(on) {
+    if (on) {
+      menu(false);
+      acts.clears();
+    } else if (view && view.playing) view.stop();
+    if (!on && Parts.onPhone() && own.foot.contains(document.activeElement)) own.dayKey.focus({ preventScroll: true });
+    page.toggleAttribute('data-season', on);
+    own.dayKey.setAttribute('aria-expanded', String(on));
+    if (on) {
+      own.wide = own.curve.offsetWidth;
+      mark(view.exact);
+    }
+  }
+  const plays = icon => {
+    own.play.setAttribute('aria-label', icon === 'play' ? 'Play the season' : 'Pause the season');
+    own.play.replaceChildren(Parts.icon(icon), h('span.np-phone-only', icon === 'play' ? 'Play' : 'Pause'));
+  };
   function drag(el, act, end) {
     let on = false;
     const stop = () => {
@@ -132,7 +171,7 @@
     menu(false);
     acts.plays();
     const from = say.season.from - 2, to = Math.min(say.days - 1, say.season.to + 18);
-    own.play.replaceChildren(Parts.icon('pause'));
+    plays('pause');
     view.play(view.day < from - 3 || view.day > say.season.to - 8 ? from : view.day, to);
   }
   function calendar() {
@@ -141,7 +180,7 @@
   }
   function dayIs(day) {
     const t = today();
-    own.date.textContent = say.said(say.dateOf[day]);
+    own.date.textContent = own.dayWord.textContent = say.said(say.dateOf[day]);
     own.note.textContent = day === say.fullest ? 'Fullest day' : day !== t.day ? '' : t.true ? 'Today' : 'First day';
     own.jump.textContent = day === t.day && say.fullest != null ? 'Fullest day' : t.true ? 'Today' : say.said(say.dateOf[t.day]);
     own.openCount.textContent = say.open(day);
@@ -206,8 +245,9 @@
   function menu(on) {
     if (on === menuOpen || !say) return;
     menuOpen = on;
-    if (on) {
-      drawMenu();
+    if (on) drawMenu();
+    if (Parts.onPhone()) own.menu.style.left = '';
+    else if (on) {
       const k = own.ask.getBoundingClientRect(), o = own.over.getBoundingClientRect();
       own.menu.style.left = `${Math.round(Math.min(k.left - o.left, o.width - own.menu.offsetWidth - 12))}px`;
     }
@@ -236,7 +276,7 @@
       tool.hover(p);
       return;
     }
-    if (!say || !p || view.mode || !lay.box || acts.garden.now) {
+    if (!say || !p || view.mode || !lay.box || acts.garden.now || Parts.onPhone()) {
       unsay();
       return;
     }
@@ -360,7 +400,35 @@
   function fit() {
     const was = [view.w, view.h, view.dpr].join();
     view.resize();
+    if (say && was !== [view.w, view.h, view.dpr].join()) shape();
     if (say && acts && was !== [view.w, view.h, view.dpr].join()) acts.resize();
+  }
+  /** The farm as this screen shows it: on a phone it is folded. */
+  const shaped = () => (Parts.onPhone() && view.w ? Pocket.fold(flat, view.w - 24, view.h - Pocket.TOP - 24 - Pocket.FOOT - 10) : flat);
+  function shape() {
+    const next = shaped();
+    if (next === lay || JSON.stringify(next.box) === JSON.stringify(lay.box)) return;
+    lay = next;
+    view.farm(lay, say, ask);
+    view.stand(view.home());
+    acts.garden.farm(lay, say);
+  }
+  /** The planner has come to a phone, or has left it: a window made narrow, a phone turned. */
+  function turned() {
+    if (!view) return;
+    const phone = Parts.onPhone();
+    menu(false);
+    view.phone = phone ? { top: Pocket.TOP, whole: false } : null;
+    view.foot = phone ? Pocket.FOOT : FOOT;
+    frame();
+    if (!acts || !say) return;
+    acts.turned();
+    view.size();
+    shape();
+    if (!lay.gardens.length) return;
+    view.stand(view.home());
+    view.refresh();
+    far();
   }
   const far = () => page.toggleAttribute('data-near', view.near());
 
@@ -384,11 +452,12 @@
       if (tool && tool.hand) tool.hand();
       if (marked && !hovered) pointer.off();
     }, stop: () => {
-      own.play.replaceChildren(Parts.icon('play'));
+      plays('play');
       hand();
     } } });
+    if (Parts.onPhone()) Object.assign(view, { phone: { top: Pocket.TOP, whole: false }, foot: Pocket.FOOT });
     for (const el of [view.gds, view.labels]) el.setAttribute('data-waits', '');
-    acts = root.LRFMapActs.create({ own, view, studio, say: () => say, lay: () => lay, stands: () => showing() && !!say && !!lay && !!lay.gardens.length && standsOn === App.state.engine, day: goDay, pick: standsHere, unsay, words, takeFocus, mark: mark1, stand: id => {
+    acts = root.LRFMapActs.create({ own, view, studio, say: () => say, lay: () => lay, stands: () => showing() && !!say && !!lay && !!lay.gardens.length && standsOn === App.state.engine, day: goDay, pick: standsHere, unsay, words, takeFocus, season, mark: mark1, stand: id => {
       const b = id && lay.bed(id);
       if (b) stop = { id, garden: b.garden };
     } });
@@ -468,7 +537,8 @@
     if (next.gardens.length && await photos(reader)) view.photos = (view.photos || 0) + 1;
     if (turn !== reading) return;
     say = reader;
-    lay = next;
+    flat = next;
+    lay = shaped();
     unsay();
     bare = lay.gardens.length ? null : engine;
     if (bare) return;
@@ -605,6 +675,7 @@
       });
     };
     App.on('view', shown);
+    App.on('phone', turned);
     App.on('plan', plan);
     App.on('ghost', () => {
       if (showing() && acts && say && standsOn === App.state.engine) acts.run();
@@ -674,7 +745,7 @@
     acts.find();
     return true;
   }
-  root.LRFMapPage = { init, showing, day: () => (say && view ? say.dateOf[view.day] : App.state.date), view: () => view, say: () => say, lay: () => lay, acts: () => acts, ask: () => ask, setAsk, point, under, boxOf, find, crops, garden, reveal, redraw, anew, whenReady,
+  root.LRFMapPage = { init, showing, day: () => (say && view ? say.dateOf[view.day] : App.state.date), view: () => view, say: () => say, lay: () => lay, flat: () => flat, acts: () => acts, ask: () => ask, setAsk, point, under, boxOf, find, crops, garden, reveal, redraw, anew, whenReady,
     /** Where js/card.js draws today's crop card: in All details while that is open. */
     details: () => (showing() && acts ? acts.details() : null), full: id => acts.full(id), studio: () => studio };
 })(window);

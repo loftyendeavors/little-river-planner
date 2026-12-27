@@ -765,7 +765,7 @@
         h('div.tk-acts', h('button.tk-soft', { type: 'button', dataset: { act: 'delay', hook: 'tasks-delay' } }, isOut ? 'Keep picking longer…' : 'Delay…'),
           showAdjust ? h('button.tk-soft', { type: 'button', dataset: { act: 'adjust-seed', hook: 'tasks-adjust-seed' }, 'aria-expanded': String(adjustOpen) }, 'Adjust seed used') : null,
           isOut ? null : h('button.tk-link', { type: 'button', dataset: { act: 'skip' } }, 'Skip this task'),
-          mapWrap(t, isPhone() ? null : h('button.tk-link.map', { type: 'button', dataset: { act: 'map' } }, 'Show on the map'))),
+          mapWrap(t, h('button.tk-link.map', { type: 'button', dataset: { act: 'map' } }, 'Show on the map'))),
         adjustOpen ? adjustSeedEl(t, now) : null) : null)));
   }
   /**
@@ -1931,8 +1931,8 @@
     arrive = null;
     show(to.day, to.week);
   }
-  /** A line's place on the map. On a phone the page is the tasks and nothing else, so there is no way there. */
-  function showOnMap(m) { if (isPhone()) return; App.setView('map'); App.setDate(m.r.field); App.select({ type: 'planting', id: m.p.id }); }
+  /** A line's place on the map. */
+  function showOnMap(m) { App.setView('map'); App.setDate(m.r.field); App.select({ type: 'planting', id: m.p.id }); }
   const span = (a, names) => { const x = d(a), y = d(plus(a, 6)); return `${names[x.getMonth()]} ${x.getDate()} – ${y.getMonth() === x.getMonth() ? '' : names[y.getMonth()] + ' '}${y.getDate()}`; };
 
   function harvestSheet() {
@@ -2533,16 +2533,18 @@
   }
 
   // ── a phone: one page at a time, over the bar at its foot (js/phonebar.js) ──
-  // Narrower than a small tablet, the planner opens on this view and has Climate, Water and Orders beside it: no map, no library, no
+  // Narrower than a small tablet, the planner opens on this view and has the Map, Climate, Water and Orders beside it: no library, no
   // other view to stray into. "Full planner" leaves that for the visit; there "Phone", in the bar over the page, comes back.
   const narrow = root.matchMedia ? root.matchMedia('(max-width: 700px)') : null;
-  let fullHere = false, phonePage = '';   // phonePage: the one other page a phone has been sent to (climate, water, orders)
+  let fullHere = false, phonePage = '', begun = false;   // phonePage: the one other page a phone has been sent to (climate, water, orders). begun: the planner has shown its first page, Today on a phone; from then on any door may open the Map
   function fitPhone() {
     const small = !!(narrow && narrow.matches), phone = small && !fullHere, was = isPhone(), list = document.body.classList;
     list.toggle('phone', phone);
     list.toggle('full-here', small && fullHere);
     if (phone !== was) App.emit('phone');
+    if (phone && begun && App.state.view === 'map') phonePage = 'map';
     if (!phone || App.state.view !== phonePage) phonePage = '';
+    if (App.state.ready) begun = true;
     if (phone && App.state.ready && !phonePage && App.state.view !== 'sow') { App.setView('sow'); return; }
     if (phone !== was && App.state.ready) render();
   }

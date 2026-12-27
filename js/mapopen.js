@@ -130,7 +130,9 @@
           b.parts.forEach((part, n) => {
             const said = lines(part.full || part.crop, 16, 600, L.p - w - 22).slice(0, 2), last = b.q[1] + h * (1 - part.f0) - w / 2 - (side ? (b.parts.length - 1 - n) * 46 : 0) + (said.length * 18 - 10) / 2, y = last - (said.length - 1) * 18;
             said.forEach((t, m) => say(g, t, x, y + m * 18, 16, 600, C.ink, 'left'));
-            say(g, part.when, x, y + said.length * 18 + 1, 15, 400, C.mut, 'left');
+            // on a short screen a part of a bed has room for its name and not for its day too: the bed's card says the day
+            const room = side ? 46 : h * (part.f1 - part.f0);
+            if (b.parts.length === 1 || said.length * 18 + 18 <= room + 10) say(g, part.when, x, y + said.length * 18 + 1, 15, 400, C.mut, 'left');
           });
         } else if (b.when) say(g, b.when, mid(b), foot + 30, 16, 600, C.ink);
         if (b.then) say(g, b.then.join(', '), mid(b), foot + 30, 15, 400, C.mut);
