@@ -121,10 +121,16 @@
   }
 
   // ───────────────────────── figures that wait for Save ─────────────────────────
-  // items: what waits, by the figure it is, in the order each was typed last: { id, key, value, place, run, reads, was }. An edit can turn the
-  // figures before it (a yield a season into one a week), so one typed again counts from its last typing. draft: the plan with all of it put
-  // in (js/appassume.js), from which the card and One figure are drawn. busy: changes still being worked out, one after the other
-  const wait = { items: new Map(), draft: null, line: Promise.resolve(), busy: 0, rev: 0, asking: false, saving: null };   // saving: settles when the Save at work has ended
+  // log: every typing that counts, in order: { id, key, value, place, run, reads, was }. An edit can turn the figures before it (a yield a
+  // season into one a week), so they are put in as they were typed, and Save writes what the same typings saved one by one would. items: the
+  // last typing of each figure. draft: the plan with all of it put in (js/appassume.js), from which the card and One figure are drawn. busy:
+  // changes still being worked out, one after the other
+  const wait = { log: [], items: new Map(), draft: null, line: Promise.resolve(), busy: 0, rev: 0, asking: false, saving: null };   // saving: settles when the Save at work has ended
+  function keepLog(log) {
+    wait.log = log;
+    wait.items = new Map();
+    for (const item of log) { wait.items.delete(item.id); wait.items.set(item.id, item); }
+  }
   /** Run with the page's plan being another: a draft, or the plan itself. Only while it runs, so nothing in it may wait. */
   function within(app, run) {
     const was = App;
@@ -159,20 +165,24 @@
     const steps = draft.steps.length;
     draft.refused = '';
     await within(draft.app, () => { const box = boxOf(item); return box && box.put(item.value); });
-    item.steps = draft.steps.slice(steps);
-    return item.steps.length > 0;
+    return draft.steps.length > steps;
   }
   const readsNow = item => within(Plan, () => (boxOf(item) || { reads: null }).reads);
-  /** Put everything that waits into a new draft of the plan as it stands, in order. What changes nothing there waits no more. */
-  async function redraft() {
-    const draft = Plan.draft(), refused = [];
-    for (const item of [...wait.items.values()]) {
-      if (await putIn(draft, item)) continue;
-      wait.items.delete(item.id);
-      if (draft.refused) refused.push(draft.refused);
+  /** A list of typings put into a new draft of the plan as it stands, in order. `log`: those that change something there. */
+  async function draftOf(typed) {
+    const draft = Plan.draft(), log = [], refused = [];
+    for (const item of typed) {
+      if (await putIn(draft, item)) log.push(item);
+      else if (draft.refused) refused.push(draft.refused);
     }
-    wait.draft = wait.items.size ? draft : null;
-    return refused;
+    return { draft, log, refused };
+  }
+  const use = ({ draft, log }) => { keepLog(log); wait.draft = log.length ? draft : null; };
+  /** Everything that waits, drafted again. What changes nothing waits no more. */
+  async function redraft() {
+    const next = await draftOf(wait.log);
+    use(next);
+    return next.refused;
   }
   /** One after the other: a figure typed while the one before is being worked out is worked out on top of it. */
   function inLine(run) {
@@ -191,27 +201,14 @@
     const place = scope[0] === 'ask' ? { at: 'ask', crop: scope[1] } : ui.table ? { at: 'table', figure: ui.figure, crop: scope[1] } : { at: 'card', crop: ui.cur };
     return inLine(async () => {
       await wait.saving;
-      const had = wait.items.get(id);
-      let refused = [];
-      if (had) {
-        const before = new Map(wait.items);
-        wait.items.delete(id);
-        wait.items.set(id, { ...had, value });
-        refused = await redraft();
-        if (refused.length) {
-          wait.items = before;
-          await redraft();
-        }
-      } else {
-        if (!wait.draft || wait.draft.base !== Plan.state.plan) await redraft();
-        const item = { id, key, value, place, run, reads }, draft = wait.draft || Plan.draft();
-        item.was = readsNow(item);
-        if (await putIn(draft, item)) {
-          wait.items.set(id, item);
-          wait.draft = draft;
-        } else if (draft.refused) refused = [draft.refused];
-      }
-      if (refused.length) { say(refused.join(' ')); return false; }
+      if (!wait.draft || wait.draft.base !== Plan.state.plan) await redraft();
+      const had = wait.items.get(id), item = had ? { ...had, value } : { id, key, value, place, run, reads }, draft = wait.draft || Plan.draft();
+      if (!had) item.was = readsNow(item);
+      // typed again, its last typing alone will do where the plan comes out the same: one put back to what the plan has waits no more
+      const alone = had ? await draftOf([...wait.log.filter(x => x.id !== id), item]) : null;
+      if (id === 'confirm' && had) use(alone);   // a list of crops, given whole each time
+      else if (await putIn(draft, item)) use(alone && !alone.refused.length && Plan.contentKey(alone.draft.app.state.plan) === Plan.contentKey(draft.app.state.plan) ? alone : { draft, log: [...wait.log, item] });
+      else if (draft.refused) { say(draft.refused); return false; }
       ui.said = null;
       return true;
     });
@@ -219,18 +216,17 @@
   /** Nothing waits any more, and every box reads as the plan does. A Save already at work is not called back: its Undo is. */
   function letGo() {
     if (wait.saving) return;
-    wait.items.clear();
-    wait.draft = null;
+    use({ log: [] });
     wait.rev++;
     ui.said = null;
     schedule();
   }
-  /** The undo key, while figures wait: the last one typed or chosen waits no more. The plan's own last step is not what the grower means then. */
+  /** The undo key, while figures wait: the last typing or choice is taken off. The plan's own last step is not what the grower means then. */
   function takeBack() {
     if (App.state.view !== 'assume' || !wait.items.size && !wait.busy) return false;
     inLine(async () => {
       if (wait.saving) return;
-      wait.items.delete([...wait.items.keys()].pop());
+      wait.log.pop();
       await redraft();
     });
     return true;
@@ -254,6 +250,7 @@
       if (now !== item.was && now != null) news.push(`${nounOf(item)} is now ${now || 'empty'} in the plan`);
       item.was = now;
     }
+    for (const item of wait.log) item.was = wait.items.get(item.id).was;
     const refused = await redraft(), gone = before.filter(item => !wait.items.has(item.id)), told = [];
     if (news.length) told.push(`${news.join(', ')}${wait.items.size ? '. What you typed still waits' : ''}`);
     const lost = gone.length === 1 ? ['waits', 'it'] : ['wait', 'them'];
@@ -316,8 +313,7 @@
         const done = await act(() => Plan.saveDraft(wait.draft, stepLabel(), stepMore()));
         if (done === 'moved') continue;
         if (!done) return false;
-        wait.items.clear();
-        wait.draft = null;
+        use({ log: [] });
         wait.rev++;
         schedule();
       }
@@ -615,6 +611,7 @@
     // a price or a unit that waits is confirmed with it, not the one the plan still has
     if (on && (wait.items.has(`${m.id}|price`) || wait.items.has(`${m.id}|unit`) || wait.items.has(`unit|${m.id}`))) return hold(`confirm|${m.id}`, true, () => App.setLookedAll([m.id]));
     // a tick that only waits is taken off again before it is saved
+    if (!on && wait.items.has(`confirm|${m.id}`)) return inLine(async () => { await wait.saving; wait.log = wait.log.filter(x => x.id !== `confirm|${m.id}`); await redraft(); return true; });
     const rest = wait.items.get('confirm');
     if (!on && rest && rest.value.includes(m.id)) {
       const asks = new Set(drafted(crops).open.map(x => x.id));   // one that a later change asks about again is not confirmed by this

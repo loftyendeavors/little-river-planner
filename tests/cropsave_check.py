@@ -154,6 +154,24 @@ def main():
         check('a yield typed over again after its crop was turned to a yield a week is saved as typed', c.js(KEY) == apart, c.js(YIELD, kale))
         c.js(BACK)
         c.settle()
+        # the picking turned, a yield typed under it, and the picking turned back: the yield is turned with it, as when each is saved
+        turns = [(f'picked|{kale}', to) for to in ('weekly', c.js("id => LRFApp.state.engine.harvestFor(id).pattern.value", kale))]
+        for each in (True, False):
+            c.choose(*turns[0])
+            if each:
+                save_crops(page)
+            c.type(gives, '0.7')
+            if each:
+                save_crops(page)
+            c.choose(*turns[1])
+            save_crops(page)
+            if each:
+                turned = c.js(KEY), c.js(YIELD, kale)
+                c.js(BACK)
+                c.settle()
+        check('a yield a week typed before the picking is turned back is turned with it', c.js(KEY) == turned[0] and turned[1] > 5, [c.js(YIELD, kale), turned[1]])
+        c.js(BACK)
+        c.settle()
         for key, value in ((price, '4.40'), (gives, '1.3'), (price, '4.60')):
             c.type(key, value)
         page.keyboard.press('Control+z')
@@ -187,7 +205,37 @@ def main():
         check('a crop whose only figure is cleared keeps no note of it, whatever else is saved with it', noted and not c.js(note, one) and c.js(note, two), [noted, c.js(note, one), c.js(note, two)])
         c.js(BACK)
         c.settle()
+        page.click('[data-hook="cd-figure"][data-figure="trays"]')
+        c.settle()
+        c.type(f'rec|{one}|spc', '3')
+        save_crops(page)
+        page.click('[data-hook="cd-figure"][data-figure="seed"]')
+        c.settle()
+        c.open(one)
+        whole = "id => { const n = (((LRFApp.state.plan.lrfNext || {}).facts || {}).crops || {})[id]; return !!(n && n.create) && Object.keys(n.create).sort().join(); }"
+        first = c.js(whole, one)
+        c.type(f'rec|{one}|spc', '')
+        c.type(f'rec|{one}|germ', '71')
+        save_crops(page)
+        check('a crop whose only figure is cleared and another typed keeps its note whole, so a backup cannot lose the new one', first == 'id,spc' and c.js(whole, one) == 'germ,id', [first, c.js(whole, one)])
+        c.js(BACK)
+        c.settle()
         c.open(kale)
+
+        # ── a price confirmed with a unit that waits, and the tick taken off again ──
+        c.js("async id => { await LRFApp.setLooked(id, true); LRFApp.state.undo.length = 0; }", kale)
+        ticked = c.js(KEY)
+        units = c.js("k => [...document.querySelector(`#cdWrap [data-key=\"${k}\"]`).options].map(o => o.value)", f'unit|{kale}')
+        c.choose(f'unit|{kale}', next(u for u in units if u and u[0] != '+' and u != c.js("id => LRFApp.state.engine.harvestFor(id).unit.value", kale)))
+        shows = "() => !!document.querySelector('#cdSheet [data-hook=\"cd-tick\"][aria-pressed=\"true\"]')"
+        pressed = []
+        for sel in ('[data-hook="cd-confirm"]', '#cdSheet [data-hook="cd-tick"]'):
+            page.click(sel)
+            c.settle()
+            pressed.append(c.js(shows))
+        c.press('cd-cancel')
+        check('a price confirmed while its unit waits can be unticked again, and Cancel leaves the plan as it was', pressed == [True, False] and c.js(KEY) == ticked, [pressed, c.js(KEY) == ticked])
+        c.js("async id => { await LRFApp.setLooked(id, false); LRFApp.state.undo.length = 0; }", kale)
 
         # ── what is typed while a Save is still at work ──
         c.js("""() => { const A = LRFApp, real = A.saveDraft; A.saveDraft = async (d, ...rest) => { A.saveDraft = real; const then = { ...d, steps: d.steps.slice() }; await new Promise(done => setTimeout(done, 500)); return real(then, ...rest); }; }""")
