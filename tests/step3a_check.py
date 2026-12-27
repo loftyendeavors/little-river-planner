@@ -168,7 +168,7 @@ with sync_playwright() as pw:
         if some:
             insp = ev("(async () => { LRFApp.setView('timeline'); LRFApp.select({ type: 'planting', id: '%s' }); await new Promise(r => setTimeout(r, 500)); const help = [...document.querySelectorAll('.insp-section.form .help')].map(x => x.textContent).join(' '), dtm = document.getElementById('fDtm').value; LRFApp.select(null); LRFApp.setView('assume'); return { help, dtm }; })()" % some['id'])
             settle(500)
-            check('a planting let go has an empty days field and says it follows the list', insp['dtm'] == '' and 'From Crop data' in insp['help'], insp)
+            check('a planting let go has an empty days field and says it follows the list', insp['dtm'] == '' and 'From Crops' in insp['help'], insp)
         undo()
         check('one undo takes it all back, exactly', ev("LRFApp.contentKey()") == key0 and ev(DATES) == dates0 and ev("LRFApp.auditSurvey().days.own") == sv['days']['own'])
         ev("LRFApp.redo()"); settle()

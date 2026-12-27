@@ -68,7 +68,7 @@
     let why = '';
     if (!variety.catalogDtm && !(variety.dtm > 0)) why = ' That is the crop’s number: this variety has none of its own.';
     else if (variety.catalogDtm && !supplier) why = ` The supplier’s ${variety.catalogDtm} days cannot be used as given (${crop.method === 'DS' && variety.catalogMaturityBasis === 'transplant' ? 'it counts from transplanting and this crop is direct sown' : 'less the nursery time it leaves nothing'}), so the crop’s number stands.`;
-    else if (supplier && field.printed && field.days !== field.printed) why = ` The supplier prints ${field.printed} from ${BASIS_TEXT[field.basis] || 'seeding'}; ${field.basis === 'direct' ? `as a transplant it is in the bed ${field.off} days less` : 'the nursery time is taken off'}.${field.by === 'crop' ? ' That is the crop’s “Days counted from”, set on Crop data.' : field.by === 'guess' ? ' That is a guess from the wording of the page: set it here or on the crop.' : ''}`;
+    else if (supplier && field.printed && field.days !== field.printed) why = ` The supplier prints ${field.printed} from ${BASIS_TEXT[field.basis] || 'seeding'}; ${field.basis === 'direct' ? `as a transplant it is in the bed ${field.off} days less` : 'the nursery time is taken off'}.${field.by === 'crop' ? ' That is the crop’s “Days counted from”, set on Crops.' : field.by === 'guess' ? ' That is a guess from the wording of the page: set it here or on the crop.' : ''}`;
     else if (supplier && (variety.catalogMaturityBasis || 'unspecified') === 'unspecified' && crop.method === 'TP') why = field.by === 'crop' ? ' The crop’s own is used: counted from transplanting.' : field.basis && field.basis !== 'unspecified' ? ` Nothing says where the days are counted from, so the planner goes by the page text and reads it as from ${BASIS_TEXT[field.basis]}.` : ' Nothing here or on the crop says where the days are counted from, so the printed days are counted from the day it goes in the bed.';
     return `The planner will count ${text} from the day it goes in the bed.${why}`;
   }
@@ -238,7 +238,7 @@
       $('sdSave').disabled = !!other;
       let line = '';
       if (crop && !fresh) { try { line = planningLine(candidate(input(), crop).after, crop); } catch (error) { line = error.message; } }
-      else if (fresh) line = 'A new crop starts at 60 days until you set them on Crop data.';
+      else if (fresh) line = 'A new crop starts at 60 days until you set them on Crops.';
       planLine.textContent = line;
     }
     form.addEventListener('input', refresh); form.addEventListener('change', refresh);
@@ -298,7 +298,7 @@
       h('div.sd-grid',
         fld('In-row spacing (in)', numIn('inRow', v.inRow), 'Empty uses the crop’s'), fld('Row spacing (in)', numIn('rowSp', v.rowSp), 'Empty uses the crop’s'), fld('Rows per bed', numIn('rowsPerBed', v.rowsPerBed, { min: 1, max: 1000, step: 1 }), 'Empty uses the crop’s'),
         // its days from sowing to planting, its germination and its seeds a cell have one home: Crop data
-        variety && v.cropId ? h('p.dlg-hint.span2', { dataset: { hook: 'seeds-variety-start' } }, 'Germination, days from sowing to planting and seeds a cell: ', h('button.link', { type: 'button', onclick: () => { d.close(); toStart(v.cropId); } }, 'Crop data'), '.') : null,
+        variety && v.cropId ? h('p.dlg-hint.span2', { dataset: { hook: 'seeds-variety-start' } }, 'Germination, days from sowing to planting and seeds a cell: ', h('button.link', { type: 'button', onclick: () => { d.close(); toStart(v.cropId); } }, 'on Crops'), '.') : null,
         fld('Seeds per packet', numIn('seedsPerPacket', v.seedsPerPacket, { min: 1 })), fld('Seeds per ounce', numIn('seedsPerOz', v.seedsPerOz, { min: 1 })), fld('Seeds per pound', numIn('seedsPerLb', v.seedsPerLb, { min: 1 })),
         h('label.fld.span2', h('span', 'Notes'), h('textarea', { name: 'notes', rows: 2, value: v.notes || '' }))),
       // on a variety's card the form is its Details opened for editing: Cancel and Save only, the rest is under the card's "⋯"
@@ -1115,7 +1115,7 @@
           T.el({ cropId: g.id, color, label: cropName(g.crop), size: 26, cls: 'key' }), h('b', g.crop ? g.crop.name : 'A crop that is no longer in the library'),
           h('small', `${countWord}${g.crop ? ' · ' + howPlanted(g.crop) : ''}${seeds ? ` · ${num(seeds)} seeds to sow` : ''}`),
           h('span.grow'),
-          g.crop ? h('button.btn.small.sd-crop-act', { type: 'button', dataset: { hook: 'seeds-edit-crop' }, title: 'Its price, days, yield, nursery and bed', onclick: () => toStart(g.id) }, 'Crop data') : null,
+          g.crop ? h('button.btn.small.sd-crop-act', { type: 'button', dataset: { hook: 'seeds-edit-crop' }, title: 'Its price, days, yield, nursery and bed', onclick: () => toStart(g.id) }, 'Open on Crops') : null,
           g.crop ? h('button.btn.small.sd-crop-act', { type: 'button', dataset: { hook: 'seeds-add-variety' }, onclick: () => openVariety(null, g.id) }, 'Add a variety') : null)))]));
         if (closed) continue;
         for (const v of g.list) { wanted.push(...row(v, false)); shown++; }

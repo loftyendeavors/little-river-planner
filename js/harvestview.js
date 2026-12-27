@@ -861,7 +861,7 @@
     const tag = (kind, text, title) => h('span.fc-tag', { dataset: { hook: 'fc-tag', tag: kind }, title: title || null }, text);
     const tags = x => {
       const bed = eng.bedOf(x.p.bedId), own = bed && !eng.isRack(bed) && !followsLine(eng, x.p);
-      return [tag('pattern', PATTERN[x.pattern] || PATTERN.spread, 'How it is picked: set for its crop on Crop data'),
+      return [tag('pattern', PATTERN[x.pattern] || PATTERN.spread, 'How it is picked: set for its crop on Crops'),
         own ? tag('own', 'Own window', 'This planting, or its variety, has a harvest window or a last day of its own: the crop’s choice of window does not move it') : null,
         x.keep ? tag('keeps', `Keeps ${num(x.keep, 1)} wk`) : null, x.personal ? tag('personal', 'Personal use') : null,
         // E2c part 2: picked before its crop's days to harvest, and a young stand's share
@@ -989,8 +989,8 @@
     const noPrice = m.rows.filter(r => { const sold = r.plantings.filter(x => !x.personal); return r.total > 1e-9 && sold.length > 0 && sold.every(x => !(x.price > 0)); });
     const note = (name, words, title, press) => h('button', { type: 'button', dataset: { hook: 'fc-doubt', doubt: name }, title, onclick: press }, words);
     return [
-      noYield.length ? note('no-yield', `${many(noYield.length, 'planting')} with no yield`, `Nothing is forecast for ${noYield.length === 1 ? 'it' : 'them'} until the crop has a yield, on Crop data: ${names(noYield.map(u => u.r.c.name))}`, () => root.LRFCropView.check()) : null,
-      noPrice.length ? note('no-price', `${many(noPrice.length, 'crop')} with no price`, `${noPrice.length === 1 ? 'It adds' : 'They add'} nothing to revenue until ${noPrice.length === 1 ? 'it has' : 'they have'} a price, on Crop data: ${names(noPrice.map(r => r.name))}`, () => root.LRFCropView.ask()) : null,
+      noYield.length ? note('no-yield', `${many(noYield.length, 'planting')} with no yield`, `Nothing is forecast for ${noYield.length === 1 ? 'it' : 'them'} until the crop has a yield, on Crops: ${names(noYield.map(u => u.r.c.name))}`, () => root.LRFCropView.check()) : null,
+      noPrice.length ? note('no-price', `${many(noPrice.length, 'crop')} with no price`, `${noPrice.length === 1 ? 'It adds' : 'They add'} nothing to revenue until ${noPrice.length === 1 ? 'it has' : 'they have'} a price, on Crops: ${names(noPrice.map(r => r.name))}`, () => root.LRFCropView.ask()) : null,
       ids.size ? note('prices', `${many(ids.size, 'price')} to confirm`, `${money(worth)} of the revenue is at ${ids.size === 1 ? 'a price' : 'prices'} from the library that nobody has looked at for ${m.year}: ${names(unsure.map(r => r.name))}`, () => root.LRFCropView.ask()) : null].filter(Boolean);
   }
   function columns(m) {
@@ -1442,7 +1442,7 @@
       h('p', 'Each crop is in the unit it is sold in. A live tray counts whole on the Monday it is due.'),
       canPick() ? h('p', b('Picked'), ' compares only weeks that are over and have a harvest of the crop recorded. Record what is for sale, on the bed it came from: what the house eats is in neither figure.') : null,
       h('p', b('Know this.'), ' Days to harvest are the same in every month, so an early or late planting is forecast as if it were midsummer. Read the ends of the season as optimistic.'),
-      h('p', 'Change a figure on Crop data. Click a figure to see its plantings.'),
+      h('p', 'Change a figure on Crops. Click a figure to see its plantings.'),
       marked ? h('p', { id: 'hvOwnNote' }, `${num(marked)} planting${marked === 1 ? ' is' : 's are'} marked for personal use. ${marked === 1 ? 'It is' : 'They are'} picked and counted like any other, ${m.use === 'commercial' ? 'and left out of this page while it shows Commercial' : m.use === 'personal' ? 'and this page shows only those' : 'so the quantities here include them'}; revenue, and “Send a list”, count only what is grown to sell.`) : null);
   }
   /** Draw the page afresh while Find a crop is being typed in: the new box takes the cursor, the selection and the phone's keyboard. */

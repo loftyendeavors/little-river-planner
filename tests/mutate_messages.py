@@ -48,7 +48,7 @@ PAGE = [
  ("a planting turned down is said to be judged on the map's date", PL, "own = !!payload.waitingId || (!!source && E.d2s(date) === source.date);", "own = !!payload.waitingId;"),
  ("no Done while a crop is carried", PN, "    $('libDone').hidden = !App.state.armed;\n  }", "    $('libDone').hidden = true;\n  }"),
  ("Done does not put the crop down", PN, "    $('libDone').addEventListener('click', () => App.arm(null));\n", ""),
- ("Pinned is back", PN, "'Its own days. Empty the box to follow Crop data.'", "'Pinned: this planting keeps its own days. Clear the field and it follows the assumptions list.'"),
+ ("Pinned is back", PN, "'Its own days. Empty the box to follow the crop.'", "'Pinned: this planting keeps its own days. Clear the field and it follows the assumptions list.'"),
  ("the panel's boxes come before its schedule again", PN, ORDER_WAS, ORDER_NEW),
  ("what it is expected to give goes back among the boxes", PN, "          h('li', h('span', 'Ground free again'), h('b', through === Infinity ? 'Stays planted' : day(E.addDays(through, 1))))),\n        yieldLine(eng, p, r),", "          h('li', h('span', 'Ground free again'), h('b', through === Infinity ? 'Stays planted' : day(E.addDays(through, 1))))),"),
  ("a click on a bare Timeline row moves the date without a word", TL, "        if (+App.state.date !== +was) UI.toast(", "        if (false) UI.toast("),

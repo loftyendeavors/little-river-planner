@@ -235,9 +235,9 @@
     return [
       soil ? K.cell('Length', `${num(r.physicalLength, 1)} ft`, { type: { value: Math.round(r.physicalLength * 10) / 10, set: v => typedLength(x, v) }, key: 'ft', title: `Of ${num(r.cap, 1)} ft. Press to change` }) : null,
       K.cell('Bed free', x.free ? day(x.free) : 'Stays', { off: true }), ...raised(x),
-      K.cell('Days to harvest', num(r.c.dtm), { type: { value: r.c.dtm, set: v => typedDays(x, 'dtm', v) }, why: shut.pick, key: 'dtm', title: 'Press to change. Emptied, it follows Crop data' }),
-      K.cell('Harvest days', num(picked), { type: { value: picked, set: v => typedDays(x, 'hw', v) }, why: shut.out, key: 'hw', title: 'Press to change. Emptied, it follows Crop data' }),
-      w && (w.price || w.parts) ? K.cell(w.parts ? 'Sold as' : `Price a ${unit}`, w.parts ? K.plural(w.parts.length, 'thing') : K.cash(w.price), { press: () => C.H.toCropData(x.p, r), title: 'On Crop data', key: 'price' }) : null,
+      K.cell('Days to harvest', num(r.c.dtm), { type: { value: r.c.dtm, set: v => typedDays(x, 'dtm', v) }, why: shut.pick, key: 'dtm', title: 'Press to change. Emptied, it follows its crop' }),
+      K.cell('Harvest days', num(picked), { type: { value: picked, set: v => typedDays(x, 'hw', v) }, why: shut.out, key: 'hw', title: 'Press to change. Emptied, it follows its crop' }),
+      w && (w.price || w.parts) ? K.cell(w.parts ? 'Sold as' : `Price a ${unit}`, w.parts ? K.plural(w.parts.length, 'thing') : K.cash(w.price), { press: () => C.H.toCropData(x.p, r), title: 'On Crops', key: 'price' }) : null,
       w && w.total > 0 && !w.personal && soil ? K.cell('A bed ft', K.cash(w.total / r.physicalLength), { off: true }) : null];
   }
   /** Each thing it is sold as, with its own amount and price, and its picking days where they are not the planting's own. */
@@ -253,11 +253,11 @@
     const p = x.p, r = x.r, e = K.eng(), P = root.LRFPanels, shut = K.closed(p, r);
     const change = { ...(shut.pick ? {} : P.edit.dtm(p, '')[0]), ...(shut.out ? {} : P.edit.hw('')[0]) }, own = (p.dtm > 0 && !shut.pick) || (((p.hw != null && p.hw !== '') || !!p.harvestEnd) && !shut.out);
     const back = () => {
-      if (!held(x, change)) keep(p, change, 'Use Crop data days');
+      if (!held(x, change)) keep(p, change, 'Use the crop’s days');
     };
     return h('div.gc-days',
       h('p.card-note', { dataset: { hook: 'card-days-said' } }, P.daysSaid(e, p, r)),
-      own && !K.readOnly() ? h('button.btn.quiet.small', { type: 'button', dataset: { hook: 'gc-own-days' }, onclick: back }, 'Use Crop data’s days') : null,
+      own && !K.readOnly() ? h('button.btn.quiet.small', { type: 'button', dataset: { hook: 'gc-own-days' }, onclick: back }, 'Use the crop’s days') : null,
       P.yieldLine(e, p, r), soldAs(x));
   }
   /** The work steps and the sowing with the seed it used, the seed standing on its own step. */
@@ -383,7 +383,7 @@
       from(mine, 'succession'), from(mine, 'fail'), from(mine, 'wait'), null,
       H.canAdd(bed) ? ['add', 'Add planting…', () => H.startAdd(bed)] : null,
       here ? ['here', here[1], here[2]] : null,
-      ['data', 'Crop data…', () => H.toCropData(p, x.r)],
+      ['data', 'Open its crop', () => H.toCropData(p, x.r)],
       whole && !K.readOnly() ? ['share', 'Share its rows…', () => toggle('rows')] : null,
       soil && !K.readOnly() && e.varietiesOf(p.cropId).length > 1 ? ['several', 'Several varieties in this bed…', () => toggle('several')] : null,
       soil ? ['top', `Bed top, ${K.inch(BL.topOf(bed, e))}…`, () => root.LRFMapEdit.open({ bedId: bed.id, returnToBed: true, returnToPlanting: p.id, field: 'leTop' })] : null,
