@@ -27,6 +27,9 @@
     season: 'M4 7h9M8 12h11M12 17h8',
     today: 'M7 5h10a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3ZM8 3v4M16 3v4M8.5 13.5l2.5 2.5 4.5-5',
     map: 'M9 4 3.5 6.2v13.6L9 17.6l6 2.4 5.5-2.2V4.2L15 6.4 9 4ZM9 4v13.6M15 6.4V20',
+    house: 'M4.5 20v-8.5c0-4 3-6 7.5-7.5 4.5 1.5 7.5 3.5 7.5 7.5V20ZM9.5 20v-6.5h5V20',
+    glasshouse: 'M4 20V10l8-6 8 6v10ZM4 10h16M9.5 20v-6h5v6M9.5 10V6M14.5 10V6',
+    allhouses: 'M2.5 19v-7c0-3 2-4.5 5-5.5 1.2.4 2.3 1 3.2 1.7M2.5 19h19v-8l-5.5-5-5.5 5v8M6 19v-4h2.5v4M14.5 19v-4h3v4',
     houses: 'M3.5 20v-9a8.5 7 0 0 1 17 0v9ZM12 4v16M3.5 12h17',
     field: 'M3.5 20h17M12 20v-8.5M12 11.5C12 7.8 9.5 5.5 5 5.5c0 4 2.6 6 7 6ZM12 14c0-3 2.2-5 6.8-5 0 3.4-2.6 5-6.8 5Z',
     harvest: 'M4 10h16l-1.6 9a1.5 1.5 0 0 1-1.5 1.2H7.1A1.5 1.5 0 0 1 5.6 19L4 10ZM7.5 10a4.5 5.5 0 0 1 9 0',
@@ -65,6 +68,12 @@
     return h('div.np-seg', { role: 'group', 'aria-label': name }, sides.map(([value, words]) =>
       h('button', { type: 'button', 'aria-pressed': String(value === chosen), onclick: () => choose(value) }, words)));
   }
+  /** The days of a week, one line each: its name and date, and what it holds. days: [{ day, name, date, words, more, late, none, now, on, said, press, id, data }].
+   *  more is what a day holds besides its first amount, and is left out where the line has no room for it. The day on screen is green; with
+   *  the whole week on screen that is today. */
+  const week = (id, days) => h('div.np-week', { id, role: 'group', 'aria-label': 'Days of the week' }, days.map(x =>
+    h('button', { type: 'button', id: x.id, 'aria-pressed': String(!!x.on), 'data-lit': !!x.on || (!!x.now && !days.some(y => y.on)), 'aria-current': x.now ? 'date' : null, 'aria-label': x.said, title: x.said, 'data-none': !!x.none, 'data-late': !!x.late, dataset: { day: x.day, ...x.data }, onclick: x.press },
+      h('span', x.name), h('b', String(x.date)), h('small', x.words, x.more ? h('i', `, ${x.more}`) : null, x.late ? ' late' : null))));
   /** Minus and plus round a figure. by(-1) or by(1) is what a press does. least, most: a side that can go no further is shut. */
   function stepper(name, value, unit, by, { least, most } = {}) {
     const side = (way, sign, words, shut) => key('', () => by(way), { icon: sign, label: `${words}: ${name}`, shut });
@@ -98,9 +107,24 @@
     const word = document.querySelector(`.np-words [data-view-btn="${view}"]`).closest('.np-word');
     return [...word.querySelectorAll('[data-view-btn]')].filter(tab => !tab.hidden).map(tab => [tab.dataset.viewBtn, tab.textContent]);
   }
-  /** The head of a page on a phone: the way back if the page was opened from another, its title over one gray line, its keys at the right edge. */
-  function phoneHead(title, { note, back, keys } = {}) {
-    return h('header.np-top', back ? key('', back, { icon: 'left', look: 'white', label: 'Back' }) : null, h('h1', title, note ? h('small', note) : null), keys || null);
+  /**
+   * The head of a page on a phone: the way back if the page was opened from another, its title over one gray line, its keys, and Scout last at
+   * the right edge. scout: a key that stands in place of Scout's mark, or null in a window that is closed there.
+   */
+  function phoneHead(title, { note, back, keys, scout = root.LRFScoutGuide?.markKey() } = {}) {
+    return h('header.np-top', back ? key('', back, { icon: 'left', look: 'white', label: 'Back' }) : null, h('h1', title, note ? h('small', note) : null), keys || null, scout || null);
+  }
+  /** The page's own tabs on a phone: words with a line under the one on screen, as on a computer. */
+  const phoneTabs = (name, tabs, view, open) => h('nav.np-tabs', { 'aria-label': name }, tabs.map(([v, words]) => h('button', { type: 'button', 'aria-current': v === view ? 'page' : null, onclick: () => open(v) }, words)));
+  /** Under the head on a phone: the pages of the place, where it has more than one, in one switch as wide as the page. */
+  function phoneSides(view) {
+    if (view === 'water' && root.LRFWaterView.wordNow() === 'field') return null;
+    const sides = pagesOf(view);
+    if (sides.length < 2) return null;
+    const el = segment('Pages', sides, view, to => root.LRFSowView.openPage(to));
+    el.classList.add('np-sides');
+    for (const [i, side] of sides.entries()) el.children[i].dataset.side = side[0];
+    return el;
   }
   /**
    * The row of houses, over every page of Houses. rows: { id, name, figure, note, bad }. The figure is a reading; the note says
@@ -333,6 +357,42 @@
   /** The bar's own signs, put into the page as it opens: index.html names the sign, and it is drawn here once. */
   for (const el of document.querySelectorAll('[data-sign]')) el.prepend(icon(el.dataset.sign));
 
+  /**
+   * A house's picture, for a phone's lines and cards: its shape end on, with a crop standing in it. Two houses of one shape are told apart by
+   * the color of the fruit. shape: 'arch' or 'glass'.
+   */
+  function housePic(shape, fruit) {
+    const p = (d, name) => s('path', { d, class: `np-house-${name}` }), glass = shape === 'glass';
+    const roof = glass ? 'M4 37V17L26 3L48 17V37Z' : 'M4 37V22C4 11 14 5 26 3C38 5 48 11 48 22V37Z';
+    const leaves = side => s('g', { transform: side < 0 ? null : 'translate(52 0) scale(-1 1)' }, p('M6 35V24q2-3 4 0q2-3 4 0V35Z', 'leaf'), ...[[8, 26.5], [12, 29], [8, 31.5]].map(([x, y]) => s('circle', { cx: x, cy: y, r: 1.5, class: 'np-house-fruit' })));
+    return s('svg', { class: 'np-house-pic', viewBox: '0 0 52 42', 'aria-hidden': 'true', dataset: { fruit: fruit || (glass ? 'mixed' : 'red') } },
+      p(roof, 'skin'), leaves(-1), leaves(1), p(glass ? 'M4 17H48M15 37V10M37 37V10M26 3V17M4 27H48' : 'M7 15C15 11 37 11 45 15M15 37V7M37 37V7M4 24H48', 'rib'),
+      p('M4 33.5H18V37H4ZM34 33.5H48V37H34Z', 'base'), p('M19 37V22H33V37ZM26 22V37', 'door'), p(roof, 'edge'));
+  }
+  /** The picture for a house by its name: glass where the name says so, and House A, B and C (or 1, 2 and 3) each with its own fruit. */
+  function houseOf(name) {
+    if (/glass/i.test(name)) return housePic('glass');
+    const at = parseInt((/\bhouse ([a-z]|\d)\b/i.exec(name) || [])[1], 36);
+    return housePic('arch', ['red', 'gold', 'plum'][(at - (at > 9 ? 10 : 1)) % 3]);
+  }
+  /**
+   * A tray's picture, for a line on a phone: its rim, and cells in the color of what is sown. parts, from its first row down: { color, share } of
+   * the tray, and the rest is bare. It has fewer cells than the tray, so that each is still seen at this size.
+   */
+  const TRAY = { cols: 6, rows: 9 };
+  function trayPic(parts) {
+    const svg = s('svg', { class: 'np-tray-pic', viewBox: '0 0 36 48', width: 36, height: 48, 'aria-hidden': 'true' }, s('rect', { class: 'np-tray-rim', width: 36, height: 48, rx: 5 }));
+    let upTo = 0, at = 0;
+    const ends = parts.map(x => (upTo += x.share) * TRAY.rows);
+    for (let r = 0; r < TRAY.rows; r++) {
+      while (at < parts.length && r + 0.5 > ends[at]) at++;
+      const row = s('g', { class: at < parts.length ? null : 'np-tray-none' });
+      if (at < parts.length) row.style.fill = parts[at].color;
+      for (let c = 0; c < TRAY.cols; c++) row.append(s('rect', { x: 3.5 + c * 5, y: 3.5 + r * 4.6, width: 4, height: 3.7, rx: 1 }));
+      svg.append(row);
+    }
+    return svg;
+  }
   const onPhone = () => document.body.classList.contains('phone');
-  root.LRFParts = { onPhone, icon, key, segment, stepper, toggle, card, tile, head, pagesOf, phoneHead, places, scale, photo, tickRow, beds };
+  root.LRFParts = { onPhone, houseOf, trayPic, icon, key, segment, week, stepper, toggle, card, tile, head, pagesOf, phoneHead, phoneSides, phoneTabs, places, scale, photo, tickRow, beds };
 })(window);

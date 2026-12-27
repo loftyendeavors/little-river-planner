@@ -1548,8 +1548,6 @@ with sync_playwright() as pw:
         page.mouse.click(shut["x"], shut["y"])
     page.clock.run_for(1500)
     check("an open house can be closed there by its button, which nothing covers", shut["seen"] and "What comes on when" not in page.evaluate(TEXT), shut)
-    page.evaluate(PRESS, "Back to Tasks")
-    check("and there is a way back to Tasks", page.evaluate("() => LRFApp.state.view") == "sow", page.evaluate("() => LRFApp.state.view"))
     context.close()
     service["changes"] = False
     service["sent"].clear()

@@ -164,8 +164,9 @@
   const ARROW = { back: 'M10 3L5 8l5 5', on: 'M6 3l5 5-5 5' };
   const arrow = (id, way, label) => `<button type="button" class="icon-btn" id="${id}" aria-label="${label}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="${ARROW[way]}"/></svg></button>`;
   const FRAME = `
+    <div class="np np-cl-top" id="clTop" hidden></div>
     <header class="cl-head" id="clHead">
-      <div class="cl-title"><button type="button" class="btn" id="clBack" data-hook="climate-back" hidden>Back to Tasks</button><h2>Climate</h2><span id="clHelp"></span><div class="seg" id="clViews" role="group" aria-label="Open a greenhouse"></div><div class="seg" id="clPages" role="group" aria-label="What to show"><button type="button" data-page="now" data-hook="climate-page-now">Now</button><button type="button" data-page="season" data-hook="climate-page-season">Season</button><button type="button" data-page="setup" data-hook="climate-page-setup">Setup</button></div></div>
+      <div class="cl-title"><h2>Climate</h2><span id="clHelp"></span><div class="seg" id="clViews" role="group" aria-label="Open a greenhouse"></div><div class="seg" id="clPages" role="group" aria-label="What to show"><button type="button" data-page="now" data-hook="climate-page-now">Now</button><button type="button" data-page="season" data-hook="climate-page-season">Season</button><button type="button" data-page="setup" data-hook="climate-page-setup">Setup</button></div></div>
       <button type="button" class="btn quiet cl-read" id="clRead" data-hook="climate-read" title="When the greenhouses were last read. Press to look again."><i class="cl-dot" id="clReadDot"></i><span id="clReadT" role="status"></span></button>
     </header>
     <div class="cl-desk" id="clDesk">
@@ -222,13 +223,12 @@
     ['The hours', 'Press one to move the whole page to that hour, up to a day back and two days ahead. The play button runs through the next 24.']
   ];
   function build() {
-    R = el('div', 'cl');
+    R = el('div', 'cl np-climate');
     R.innerHTML = FRAME;
     document.getElementById('climateView').append(R);
     $('#clHelp').replaceWith(UI.help('The greenhouses as their controllers were last read, every 15 minutes. Times ahead of now are estimated from the forecast.', null, HELP, { label: 'What this page shows' }));
     $('#clPrev').addEventListener('click', () => stepFocus(-1));
     $('#clNext').addEventListener('click', () => stepFocus(1));
-    $('#clBack').addEventListener('click', () => App.setView('sow'));
     $('#clRead').addEventListener('click', () => load(true));
     $('#clNoteB').addEventListener('click', () => (note() && note().act === 'signin' ? root.LRFBackupUI.openSync() : load(true)));
     WEATHER = root.LRFClimateWeather.start({ $, FOCUS, T, setOff, sceneMs, observe });
@@ -424,12 +424,21 @@
   let SCN = null;           // the scene, once there is a house to draw
   const MN = {}, LB = {};   // each house's card, and its label in the scene
   const houseOf = id => K.S.houses[id];
+  /** A phone's head: the key that looks again is the line under the title, and stands in the page's own head everywhere else. */
+  function drawTop() {
+    const top = $('#clTop'), sides = phone() && root.LRFParts.phoneSides('climate'), now = phone() ? `phone ${!!sides}` : 'wide';
+    if (top.dataset.for === now) return;
+    top.dataset.for = now; top.hidden = !phone();
+    const again = $('#clRead');
+    if (!phone()) $('#clHead').append(again);
+    top.replaceChildren(...(phone() ? [root.LRFParts.phoneHead('Climate', { note: again }), sides].filter(Boolean) : []));
+  }
   function render() {
     if (beside()) root.LRFToday.refresh();
     if (!shown()) return;
     if (!R) build();
     const said = note(), any = !!live.now && live.status && live.status.configured === true;
-    $('#clBack').hidden = !phone();
+    drawTop();
     $('#clViews').hidden = $('#clPages').hidden = !any;
     if (!any) {
       SEASON.show(false);
@@ -581,11 +590,12 @@
         b.dataset.id = id;
         b.dataset.hook = 'climate-house';
         b.append(el('span'), el('i', 'cl-dot'));
+        if (phone()) b.prepend(root.LRFParts.icon(id === 'all' ? 'allhouses' : /glass/i.test(setup ? SETUP.name(id) : viewName(houseOf(id))) ? 'glasshouse' : 'house'));
         b.addEventListener('click', () => (SETUP.isOn() ? setupOf(id) : SEASON.isOn() ? seasonOf(id) : id === 'all' ? closeHouse() : openHouse(id)));
       }
     }
     for (const b of nav.children) {
-      const id = b.dataset.id, all = id === 'all', h = houseOf(id), [word, dot] = b.children, n = all || setup ? [] : openOf(h), name = all ? 'All houses' : setup ? SETUP.name(id) : viewName(h);
+      const id = b.dataset.id, all = id === 'all', h = houseOf(id), word = b.querySelector('span'), dot = b.querySelector('i'), n = all || setup ? [] : openOf(h), name = all ? (phone() ? 'All' : 'All houses') : setup ? SETUP.name(id) : viewName(h);
       setText(word, name);
       dot.hidden = !n.length;
       dot.className = 'cl-dot ' + (n.some(i => i.level === 'alert') ? 'alert' : 'watch');
@@ -867,6 +877,7 @@
     a.dataset.id = h.id;
     a.dataset.hook = 'climate-card';
     const top = a.appendChild(el('header', 'cl-card-h'));
+    if (phone()) top.append(root.LRFParts.houseOf(viewName(h)));
     c.name = top.appendChild(el('button', 'cl-name'));
     c.name.type = 'button';
     const state = top.appendChild(el('span', 'cl-state'));
@@ -901,7 +912,7 @@
   }
   function fillCard(c, h) {
     const st = stateOf(h);
-    setText(c.name, h.name);
+    setText(c.name, phone() ? viewName(h) : h.name);
     c.name.setAttribute('aria-label', 'Open ' + h.name + ', ' + st.word);
     c.dot.className = 'cl-dot ' + st.level;
     setText(c.word, st.word);

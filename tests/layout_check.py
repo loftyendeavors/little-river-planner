@@ -130,7 +130,7 @@ with sync_playwright() as pw:
     # ── 390 wide (phone) ──
     ctx_p, page_p = open_page(390, 844)
     phone_overflow = page_p.evaluate("(() => {" + HOOKS + """
-      const top = hook('top-bar'), tr = top.getBoundingClientRect();
+      const top = [...document.querySelectorAll('.np-top')].find(drawn), tr = top.getBoundingClientRect();
       return {
         phone: document.body.classList.contains('phone'),
         scrollW: document.documentElement.scrollWidth,

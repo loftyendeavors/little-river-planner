@@ -971,7 +971,7 @@
     const foot = $('tlFoot'), menu = () => h('div.np-print', scale, now.menu ? menuEl() : null);
     foot.replaceChildren(...(slim() && !room ? [ground, sowing()].filter(Boolean) : []));
     if (slim()) {
-      const head = one && !room ? P.phoneHead(one.garden.name, { note: n ? `${num(n)} with room this season` : null, back: () => standAlone(''), keys: [...place.children].slice(2) })
+      const head = one && !room ? P.phoneHead(one.garden.name, { note: n ? `${num(n)} with room` : null, back: () => standAlone(''), keys: [...place.children].slice(2) })
         : onPhone() ? P.phoneHead('Timeline', { keys: [room ? roomLine() : menu()] })
           : P.head('Plan', { tabs: P.pagesOf('timeline'), view: 'timeline', open: v => root.LRFSowView.openPage(v), keys: [room ? roomLine() : menu()] });
       head.dataset.gone = GONE.join(' ');   // what has no room in a phone's head stands in its menu

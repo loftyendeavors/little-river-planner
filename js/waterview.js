@@ -3,7 +3,7 @@
 (function (root) {
   'use strict';
   const App = root.LRFApp, UI = root.LRFUI, W = root.LRFWaterFeed, D = root.LRFDosatrons, V = root.LRFDosatronView, LT = root.LRFLabTests;
-  const { h, s, num } = UI;
+  const { h, s, num } = UI, Parts = root.LRFParts;
   let lastWateredGarden='', lens = 'This week', period = 'Today', fertilityView = 'Now', fertilityAll = false, gardenId = '', activeDialog, refreshSheet;
   const book = () => App.state.plan?.lrfNext?.waterFeed || {};
   // Water and feed is a part of the planner switched for the farm, in the plan (js/features.js, #342): off, its ways in are not
@@ -3217,14 +3217,11 @@
       h('div.wf-line', button('Add crop target', () => cropTargetSheet('', ''), 'wf-add-crop-target')));
   }
 
-  function waterSwitcher() {
-    const records = ['Irrigation', 'Fertility'];
-    return switcher('Water page', ['This week', 'Feed', 'Clocks', ...(records.includes(lens) ? records : [])], lens, x => {
-      lens = x;
-    });
-  }
+  /** The page's parts. The records open from the foot of This week, and stand here while one of them is on screen. */
+  const pages = () => ['This week', 'Feed', 'Clocks', ...(['Irrigation', 'Fertility'].includes(lens) ? ['Irrigation', 'Fertility'] : [])];
   /** The page's name, what its parts are, and the switch between them. */
   function pageTitle() {
+    if (Parts.onPhone()) return h('div.np.np-water-top', Parts.phoneHead('Water', { note: new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }) }), Parts.phoneSides('water'), Parts.phoneTabs('Water page', pages().map(x => [x, x]), lens, x => { lens = x; render(); }));
     const help = UI.help('Water and feed. Records stay in this plan and its backups.', null, [
       ['This week', 'What needs a yes, and every zone’s minutes from now to Sunday. Irrigation and Fertility, the records, open from its foot.'],
       ['Feed', 'Dosatron cards, fills, ppm chart, what goes in the tanks and the recipe record.'],
@@ -3233,18 +3230,11 @@
       ['Clocks', 'Hunter irrigation clocks, stations, hard maximums and manual controls.'],
       ['Turning off', 'Turn off Water and feed on the farm’s page (press the farm’s name). Nothing recorded is deleted.']
     ], { label: 'What the Water page holds' });
-    return h('div.wf-title', h('h2', 'Water'), help, waterSwitcher());
-  }
-  function backToTasks() {
-    return document.body.classList.contains('phone')?h('button.btn.small',{type:'button',onclick:()=>App.setView('sow'),dataset:{hook:'wf-return-tasks'}},'Back to Tasks'):null;
+    return h('div.wf-title', h('h2', 'Water'), help, switcher('Water page', pages(), lens, x => { lens = x; }));
   }
   function dosatronsPage() {
-    const phone = document.body.classList.contains('phone');
-    const today = root.LRFFeedView?.todayFull ? root.LRFFeedView.todayFull() : UI.dayLong(new Date());
-    const head = phone
-      ? h('div', h('div.wf-title', h('h2', 'Water'), h('span.fd-phone-date', today)), waterSwitcher())
-      : h('div', pageTitle());
-    return [h('header.wf-dashboard-head', head, phone ? backToTasks() : V.pages()),
+    const phone = Parts.onPhone();
+    return [h('header.wf-dashboard-head', h('div', pageTitle()), phone ? null : V.pages()),
       V.page(),
       phone ? null : line(button('Fertilizers', library, 'wf-products'), button('Fertilizer supplies', openSupplies, 'wf-open-supplies'))].filter(Boolean);
   }
@@ -3281,7 +3271,7 @@
     root.LRFWaterWeekView.leave();
     week.replaceChildren();
     if (lens === 'Clocks' && root.LRFClocksView) {
-      root.LRFClocksView.render(host, { head: pageTitle(), back: backToTasks() });
+      root.LRFClocksView.render(host, { head: pageTitle() });
       return;
     }
     if (root.LRFClocksView) {
@@ -3326,7 +3316,7 @@
       switcher('Fertility view',['Now','Season','Lab tests'],fertilityView,x=>{fertilityView=x;});
     const title=h('header.wf-dashboard-head',h('div',pageTitle(),
       h('p.frame-figs',UI.dayLong(new Date())+' · '+lens+(isWater?' · Recorded irrigation':''))),timeLens);
-    const tools = line(backToTasks(), filter.el, all.length ? button('Record watering', () => runForm(null, gardenId), 'wf-log-watering', true) : null, isWater
+    const tools = line(filter.el, all.length ? button('Record watering', () => runForm(null, gardenId), 'wf-log-watering', true) : null, isWater
       ? [h('button.btn.small', { type: 'button', onclick: () => root.LRFWalkView.open(gardenId), dataset: { hook: 'wf-walk' } }, 'Walk'), nativeLink(), button('Tape, regulators and injectors', equipmentLists, 'wf-kit')]
       : [button('Fertilizers', library, 'wf-products'), button('Tape, regulators and injectors', equipmentLists, 'wf-kit'), button('Fertilizer supplies', openSupplies, 'wf-open-supplies')]);
     tools.classList.add('wf-tools');

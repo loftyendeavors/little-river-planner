@@ -45,9 +45,15 @@
     const note = h('small');
     return { note, el: h('button.np-door', { type: 'button', dataset, onclick: run }, sign, h('span', h('b', name), note), Parts.icon('right')) };
   }
+  function step(way) {
+    App[way]();
+    fill();
+  }
   function make() {
     doors = {
-      nursery: door('Nursery', Parts.icon('tray'), () => root.LRFSowView.openPage('trays'), { hook: 'more-nursery' }),
+      undo: door('Undo', Parts.icon('undo'), () => step('undo'), { hook: 'more-undo' }),
+      redo: door('Redo', Parts.icon('redo'), () => step('redo'), { hook: 'more-redo' }),
+      nursery: door('Nursery', Parts.trayPic([{ color: 'var(--np-fruit-9)', share: 0.34 }, { color: 'var(--np-fruit-1)', share: 0.33 }, { color: 'var(--np-fruit-10)', share: 0.33 }]), () => root.LRFSowView.openPage('trays'), { hook: 'more-nursery' }),
       timeline: door('Timeline', Parts.icon('season'), () => root.LRFSowView.openPage('timeline'), { hook: 'more-timeline' }),
       ends: door('Loose ends', Parts.icon('ends'), () => root.LRFPanels.openLoose(doors.ends.el), { hook: 'more-loose' }),
       count: door('Count seed', Parts.icon('packet'), () => root.LRFSeedCount.open(), { hook: 'more-count' }),
@@ -71,6 +77,11 @@
     // what can wait is worked out only while nothing needs the grower, as for the button in the bar over the page (js/panels.js, drawSettle)
     const ends = $('settleBadge'), n = ends.hidden ? '' : ends.querySelector('b').textContent, k = n || !App.state.ready ? 0 : root.LRFPanels.looseEnds().length;
     const jobs = App.state.ready ? root.LRFSowView.tasks().filter(t => t.half === 'nursery' && (t.state === 'open' || t.state === 'part') && t.due === App.today()).length : 0;
+    for (const way of ['undo', 'redo']) {
+      const last = App.state[way].at(-1);
+      doors[way].el.hidden = !last;
+      if (last) doors[way].note.textContent = last.label;
+    }
     doors.nursery.note.textContent = jobs ? `${jobs} ${jobs === 1 ? 'job' : 'jobs'} today` : 'Sowing, potting up and hardening off';
     doors.ends.note.textContent = n ? `${n} need${n === '1' ? 's' : ''} you` : k ? `${k} when you have a minute` : 'Nothing waits for you';
     doors.ends.note.toggleAttribute('data-bad', !!n);

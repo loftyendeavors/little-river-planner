@@ -99,7 +99,7 @@ try:
               page.locator('[data-hook=wf-tasks] [data-hook=dv-undo]').count() == 1
               and page.evaluate("LRFWaterFeed.groups(LRFApp.state.plan.lrfNext.waterFeed,'refill').map(g => Object.values(g.chosen.items)[0].lb.toFixed(3)).join()") == '4.000')
         page.locator('[data-hook=wf-phone-tanks]').click()
-        page.locator('[data-hook=wf-return-tasks]').click()
+        page.click('#phoneBar [data-place="today"]')
         check('Once that is done Tasks says there is no tank to refill', 'No tank to refill' in page.locator('[data-hook=wf-tasks]').inner_text(), page.locator('[data-hook=wf-tasks]').inner_text())
         page.set_viewport_size({'width': 1480, 'height': 900})
         go(page, 'water')
@@ -233,10 +233,9 @@ try:
               page.evaluate("""() => { const r = LRFWaterFeed.groups(LRFApp.state.plan.lrfNext.waterFeed,'run')
                 .find(g => g.chosen.label === 'Second line'); return r.chosen.elapsed === 3 && LRFWaterFeed.water(r).gallons === null; }"""))
         water(page, 'Irrigation')
-        check('Phone irrigation preserves its viewport and returns to field Tasks',
-              page.get_by_role('button',name='Back to Tasks').is_visible()
-              and page.evaluate('document.documentElement.scrollWidth===document.documentElement.clientWidth'))
-        press('Back to Tasks')
+        check('Phone irrigation preserves its viewport',
+              page.evaluate('document.documentElement.scrollWidth===document.documentElement.clientWidth'))
+        page.click('#phoneBar [data-place="today"]')
         page.set_viewport_size({'width': 1480, 'height': 900})
         go(page, 'water')
         water(page, 'Fertility')
