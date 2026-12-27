@@ -167,7 +167,7 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as d:
     browser.close()
 
     # a voice being kept while the grower goes on with something else
-    for ok, how in ((True, "kept"), (False, "refused")):
+    for ok, how in ((True, "kept"), (False, "refused"), (None, "missed")):
         browser = p.chromium.launch(executable_path=CHROME, args=["--no-sandbox"])
         page = browser.new_page(timezone_id="America/New_York")
         page.clock.set_fixed_time(datetime.datetime(2027, 6, 27, 16, tzinfo=datetime.timezone.utc))   # tomatoes are being picked
@@ -177,6 +177,8 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as d:
           LRFApp.linkService = () => ({ base: 'https://lrf-plan-sync.example.workers.dev', key: 'k' });
           LRFApp.sync = () => ({ riverEnabled: () => true });
           LRFScoutVoice.warm = () => {};
+          const speak = LRFScoutDay.speak;
+          LRFScoutDay.speak = (t, o) => (o.onMiss ? void (window.miss = o.onMiss) : speak(t, o));
           LRFScoutVoice.say = (s, t, done) => (done(true), () => {});
           LRFScoutVoice.keep = () => new Promise(done => { window.settle = done; });
         }""")
@@ -184,12 +186,13 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as d:
         page.keyboard.press("Alt+k")
         ask("change your voice")
         page.get_by_role("button", name="Sulafat").last.click()
-        page.get_by_role("button", name="Keep Sulafat").click()
-        page.wait_for_function("!!window.settle")
+        if ok is not None:
+            page.get_by_role("button", name="Keep Sulafat").click()
+            page.wait_for_function("!!window.settle")
         ask("I picked 8 lb tomatoes in House A bed 2")
         confirm = page.get_by_role("button", name="Confirm")
         confirm.wait_for()
-        page.evaluate("ok => settle(ok)", ok)
+        page.evaluate("ok => ok === null ? miss() : settle(ok)", ok)
         page.wait_for_timeout(100)
         before = page.evaluate("LRFApp.harvestEntries().length")
         there = confirm.count()
