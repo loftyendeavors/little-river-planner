@@ -194,7 +194,8 @@ with sync_playwright() as pw:
           and all(len(h["rows"]) == h["want"] > 0 for h in tk["lists"]) and len(set(hv["nursery"]["rows"] + hv["field"]["rows"])) == hv["nursery"]["want"] + hv["field"]["want"], tk)
     page.screenshot(path=str(shots / f"r1-tasks-all-{WIDTH}.png"))
     js("V.show(A.today())"); wait(300)
-    page.locator('.np-today nav button', has_text="Rest of the farm").click(); wait(300)   # three cards stand on the day, and the benches are not among them while meters wait to be marked
+    rest = page.locator('.np-today nav button', has_text="Rest of the farm")
+    if rest.count(): rest.click(); wait(300)   # a very large screen has the whole farm beside the day; a smaller one has the benches behind the tab while other cards fill the day
     lineOk = js("const p = B.figures().weeks.find(w => w.week === now).pools.heated; return { said: (document.querySelector('.np-rest-bench') || {}).textContent || '', used: Math.round(p.used), cap: p.cap };")
     check("Rest of the farm says what stands on the benches this week, the engine's own figure", f"{lineOk['used']} of {lineOk['cap']} taken this week" in lineOk["said"], lineOk)
     js("V.show(A.today())"); wait(300)
