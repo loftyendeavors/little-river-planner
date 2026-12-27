@@ -1014,6 +1014,7 @@
     'lrfNext.harvestEntries[].use': 'text',
     'lrfNext.harvestEntries[].marketable': 'number',
     'lrfNext.harvestEntries[].culls': 'number',
+    'lrfNext.harvestEntries[].left': 'bool',         // picked short of what was asked, and left at that
     'lrfNext.harvestEntries[].part': 'lines one',    // the rows picked and how far along them, where the record says
     'lrfNext.harvestEntries[].part[]': 'object',
     'lrfNext.harvestEntries[].part[].row': 'number',   // from 1, among the planting's own rows

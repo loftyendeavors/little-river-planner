@@ -229,8 +229,11 @@
       const eng = state.engine, p = eng.planting(plantingId), r = p && eng.calc(p);
       return r && eng.isSoilBed(r.b) && Number.isInteger(r.rows) && r.rows > 0 && r.physicalLength > 0 ? { rows: r.rows, feet: r.physicalLength } : null;
     }
-    /** `input.part`, where given: the rows picked and how far, [{ row, from, to }] (js/planshape.js pickPart). It says where; the amounts alone are counted. */
-    function recordHarvest(input) {
+    /**
+     * The record a harvest makes, or false with the reason told. `input.part`, where given: the rows picked and how far, [{ row, from, to }]
+     * (js/planshape.js pickPart). It says where; the amounts alone are counted.
+     */
+    function harvestRecord(input) {
       const p = state.engine.planting(input.plantingId), product = harvestProducts(p).find(x => x.thing === input.thing && x.unit === input.unit);
       const when = E.s2d(input.date);
       if (!product || !E.validDate(when) || E.d2s(when) !== input.date || input.date > todayText()) return refuse('Choose a planting, its selling unit and a harvest date on or before today.');
@@ -240,11 +243,31 @@
       if (why) return refuse(why);
       const said = input.part != null, part = said ? root.LRFPlanShape.pickPart(input.part) : null, ground = said ? harvestRows(p.id) : null;
       if (said && (!part || !ground || part.length !== input.part.length || part.some(x => x.row > ground.rows || x.to > ground.feet + 1e-6))) return refuse('Choose rows of this planting, and feet along them.');
-      const before = harvestEntries();
-      if (before.some(x => x.id === input.id)) return false;
-      const entry = {id:input.id, plantingId:p.id, cropId:p.cropId, date:input.date, name:product.name, unit:product.unit, thing:product.thing,
+      return {id:input.id, plantingId:p.id, cropId:p.cropId, date:input.date, name:product.name, unit:product.unit, thing:product.thing,
         space:bedLabel(state.engine.bedOf(p.bedId)), marketable:input.marketable, culls:input.culls, use:root.LRFForecast.useOf(state.engine, p).use, ...(part ? {part} : {})};
-      return commit('Record harvest', [{kind:'own',key:'harvestEntries',before:state.plan.lrfNext?.harvestEntries || null,after:[...before,entry]}], {page:true});
+    }
+    const keepHarvests = (label, after) => commit(label, [{kind:'own',key:'harvestEntries',before:state.plan.lrfNext?.harvestEntries || null,after}], {page:true});
+    /** One picking that filled an amount from several beds: a record for each planting, all of them or none, and one Undo. */
+    function recordHarvests(inputs) {
+      const before = harvestEntries(), known = new Set(before.map(x => x.id)), records = [];
+      for (const input of inputs) {
+        const record = harvestRecord(input);
+        if (!record || known.has(record.id)) return false;
+        known.add(record.id);
+        records.push(record);
+      }
+      return records.length > 0 && keepHarvests('Record harvest', [...before, ...records]);
+    }
+    const recordHarvest = input => recordHarvests([input]);
+    /**
+     * A picking that came to less than was asked for and is left at that (`left` on its record), so that every device shows it as
+     * done and short, and no longer as one to go on with. It moves no amount.
+     */
+    function leaveHarvest(id, on = true) {
+      const before = harvestEntries(), was = before.find(x => x.id === id);
+      if (!was || (was.left === true) === !!on) return false;
+      const { left, ...rest } = was;
+      return keepHarvests(on ? 'Leave a harvest as it is' : 'Go on with a harvest', before.map(x => (x === was ? (on ? { ...rest, left: true } : rest) : x)));
     }
     function takeBackHarvest(id) {
       const before = harvestEntries(), after = before.filter(x => x.id !== id);
@@ -577,6 +600,8 @@
       removeRun,
       harvestEntries,
       harvestRows,
+      recordHarvests,
+      leaveHarvest,
       harvestProducts,
       movesHarvestedPlanting,
       pickRefusal,

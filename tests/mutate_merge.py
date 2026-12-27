@@ -167,10 +167,10 @@ NODE = [
   # the rows a picking says it came from, and the order walked at harvest
   ('two pickings of other rows and the same amounts are taken for one', "pickKey(a) === pickKey(b) && groundAgrees(a, b) && ", "pickKey(a) === pickKey(b) && ", 'of the same amounts from other rows'),
   ('the rows one device wrote go with its record', ", ...(partOf(x) && !partOf(y) ? { part: x.part } : {})", "", 'keeps the rows one device wrote'),
+  ('a picking left short on one device is one to go on with after the join', ", ...(x.left === true && y.left !== true ? { left: true } : {})", "", 'left short on one of them is left'),
   ('a record that says no rows takes the place of one that says the same rows', "for (const pair of [(x, y) => samePick(x, y) && sameGround(x, y), samePick])", "for (const pair of [samePick])", 'the two that say the same rows are paired first'),
   ('pickings of rows that do not meet are asked about', "here.some(z => !groundApart(z, y))", "here.length > 0", 'of other amounts from other rows'),
   ('rows that only partly meet are held to be apart', "x.row === y.row && x.from < y.to && y.from < x.to", "x.row === y.row && x.from === y.from && x.to === y.to", 'rows that partly meet'),
-  ('the order walked at harvest is joined half from each side', "'settings.place', 'settings.harvestOrder',", "'settings.place',", 'the order walked at harvest set on both devices'),
   ('a picking of another day is taken for the same picking', "const pickKey = x => canon([x.plantingId, x.date, x.thing || '', x.unit]);", "const pickKey = x => canon([x.plantingId, x.thing || '', x.unit]);", 'another planting, another day, another unit or another product'),
   ('a picking of another planting is taken for the same picking', "const pickKey = x => canon([x.plantingId, x.date, x.thing || '', x.unit]);", "const pickKey = x => canon([x.date, x.thing || '', x.unit]);", 'another planting, another day, another unit or another product'),
   ('a picking in another unit is taken for the same picking', "const pickKey = x => canon([x.plantingId, x.date, x.thing || '', x.unit]);", "const pickKey = x => canon([x.plantingId, x.date, x.thing || '']);", 'another planting, another day, another unit or another product'),

@@ -684,7 +684,7 @@
    * A record can say which rows it was picked from (`part`). Two that say the same ground are one picking as above; two whose
    * ground doesn't meet are two pickings, whatever their amounts, and nothing is asked; two whose ground meets without being the
    * same are for the grower to say. Where only one of them says, the ground can't tell them apart, and the record that stands
-   * takes what was said.
+   * takes what was said. So it is with a picking left short of what was asked (`left`): left on one device, it is left.
    */
   const pickKey = x => canon([x.plantingId, x.date, x.thing || '', x.unit]);
   const pickAmounts = x => [num(x.marketable), num(x.culls)];
@@ -712,7 +712,7 @@
         if (i < 0) return true;
         const [y] = left.splice(i, 1);
         gone.add(x.id);
-        const adds = { ...(x.use !== undefined && y.use === undefined ? { use: x.use } : {}), ...(partOf(x) && !partOf(y) ? { part: x.part } : {}) };
+        const adds = { ...(x.use !== undefined && y.use === undefined ? { use: x.use } : {}), ...(partOf(x) && !partOf(y) ? { part: x.part } : {}), ...(x.left === true && y.left !== true ? { left: true } : {}) };
         if (Object.keys(adds).length) taken.set(y.id, adds);
         said(ctx, { kind: 'picked-twice', path: path.concat('#' + y.id), id: y.id, plantingId: y.plantingId, date: y.date, unit: y.unit, kept: [y.id], dropped: [x.id], conflict: false });
         return false;

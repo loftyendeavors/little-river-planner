@@ -519,8 +519,8 @@
   function harvestOrder(plan) {
     const gardens = (isObj(plan) && Array.isArray(plan.gardens) ? plan.gardens : []).filter(isObj), there = idSet(gardens);
     const said = isObj(plan) && isObj(plan.settings) && Array.isArray(plan.settings.harvestOrder) ? plan.settings.harvestOrder : [];
-    const own = [...new Set(said)].filter(id => there.has(id)), named = new Set(own), at = g => (Number.isFinite(g.order) ? g.order : Infinity);
-    const rest = gardens.filter(g => !named.has(g.id)).sort((a, b) => (at(a) === at(b) ? String(a.name || '').localeCompare(String(b.name || ''), 'en', { numeric: true }) : at(a) - at(b)));
+    const own = [...new Set(said)].filter(id => there.has(id)), named = new Set(own), at = g => (Number.isFinite(g.order) ? g.order : 0);
+    const rest = gardens.filter(g => !named.has(g.id)).sort((a, b) => at(a) - at(b));   // as the Map orders them
     return [...own, ...rest.map(g => g.id)];
   }
 

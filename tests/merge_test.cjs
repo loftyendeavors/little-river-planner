@@ -1260,9 +1260,14 @@ tryCase('a run joined the same way in what a file keeps beside the plan (lrfNext
     const a = M.merge(s, make(FARM, [rows('here-1', R13)]), make(FARM, [pick('there-1')])), b = M.merge(s, make(FARM, [pick('here-1')]), make(FARM, [rows('there-1', R13)]));
     return [[a, b].every(r => ok(r) && got(r).length === 1 && got(r)[0].id === 'there-1' && same(got(r)[0].part, R13) && total(r) === 10 && twice(r).length === 1 && !twice(r)[0].conflict), [a.why, got(a), b.why, got(b)]];
   })));
-  tryCase('pickings from rows that partly meet are for the grower to say: both stay, and are said once', () => every(both((make, s) => {
-    const r = M.merge(s, make(FARM, [rows('here-1', R13)]), make(FARM, [rows('there-1', R12)]));
-    return [ok(r) && got(r).length === 2 && total(r) === 20 && twice(r).length === 1 && twice(r)[0].conflict && same(twice(r)[0].kept.slice().sort(), ['here-1', 'there-1']), [r.why, got(r), r.report]];
+  const feet = to => [1, 2].map(row => ({ row, from: 0, to }));
+  tryCase('pickings from rows that partly meet (three rows or two of them, the same rows to 8 feet or to 9) are for the grower to say: both stay, and are said once', () => every(both((make, s) => {
+    const all = [[R13, R12], [feet(8), feet(9)]].map(([a, b]) => M.merge(s, make(FARM, [rows('here-1', a)]), make(FARM, [rows('there-1', b)])));
+    return [all.every(r => ok(r) && got(r).length === 2 && total(r) === 20 && twice(r).length === 1 && twice(r)[0].conflict && same(twice(r)[0].kept.slice().sort(), ['here-1', 'there-1'])), all.map(r => [r.why, got(r), r.report])];
+  })));
+  tryCase('one picking recorded on both and left short on one of them is left, whichever record stands', () => every(both((make, s) => {
+    const all = [[{ left: true }, {}], [{}, { left: true }], [{}, {}]].map(([a, b]) => M.merge(s, make(FARM, [pick('here-1', a)]), make(FARM, [pick('there-1', b)])));
+    return [all.every(r => ok(r) && got(r).length === 1 && total(r) === 10) && same(all.map(r => got(r)[0].left === true), [true, true, false]), all.map(r => [r.why, got(r)])];
   })));
   tryCase('of two recorded here and two there, the two that say the same rows are paired first', () => {
     const r = M.merge(S0, with_(S0, [pick('here-1'), rows('here-2', R13)]), with_(S0, [rows('there-1', R13), rows('there-2', R4)]));
