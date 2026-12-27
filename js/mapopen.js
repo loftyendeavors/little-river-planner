@@ -126,15 +126,16 @@
           if (rows.length === 1) rule(g, list[i], list[j], c, width(rows[0], size) / 2 + 10, last - 5);
         });
       }
-      const weight = b => (b.hot ? 600 : 400), whens = list.filter(b => b.when), brief = t => t.replace(/^Until /, 'To '), ask = say => fits([15, 14, 13], whens.map(b => [say(b.when), weight(b), p - 8]));
-      const short = !ask(t => t), day = ask(t => t) || ask(brief) || 13;
-      for (const b of whens) pale(g, b, () => say(g, shortened(short ? brief(b.when) : b.when, day, weight(b), p - 4), mid(b), days, day, weight(b), b.hot ? on.go : on.mut));
+      const weight = b => (b.hot ? 600 : 400), whens = list.filter(b => b.when), ask = say => fits([15, 14, 13], whens.map(b => [say(b.when), weight(b), p - 8]));
+      // a day is said shorter for the whole row and never cut: "Jul 3…" would be another day than "Jul 31". Last, an open bed with no day to keep says nothing here
+      const date = t => t.replace(/^(Until|Pick) /, ''), ways = [t => t, t => t.replace(/^Until /, 'To '), date, t => date(t).replace(/^All season$/, '')], way = ways.find(ask) || ways[3], day = ask(way) || 13;
+      for (const b of whens) pale(g, b, () => say(g, way(b.when), mid(b), days, day, weight(b), b.hot ? on.go : on.mut));
       // what comes then: on one line, on two, or without its "Then"; and not at all where the page is too short for it
       const next = list.filter(b => b.then), bare = ([what, when]) => [what.replace(/^Then (.)/, (_, a) => a.toUpperCase()), when], sizes = [14, 13].filter(z => z <= day);
       const forms = [b => [b.then.join(', ')], b => b.then, b => bare(b.then)], form = forms.find(say => fits(sizes, next.flatMap(b => say(b).map(t => [t, 400, p - 10])))) || forms[2], z = fits(sizes, next.flatMap(b => form(b).map(t => [t, 400, p - 10]))) || 13;
       const thens = days + 23;
       if (next.length && thens + (form(next[0]).length - 1) * 17 + 5 > foot + (L.under ?? Infinity)) return;
-      for (const b of next) pale(g, b, () => form(b).forEach((t, n) => say(g, shortened(t, z, 400, p - 6), mid(b), thens + n * 17, z, 400, on.mut)));
+      for (const b of next) pale(g, b, () => form(b).forEach((t, n) => say(g, n ? t : shortened(t, z, 400, p - 6), mid(b), thens + n * 17, z, 400, on.mut)));
     }
     /** Beds with several varieties, one after the other: each says its name and its day beside its own photo. */
     function partWords(g, list, L, foot) {
