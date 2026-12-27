@@ -328,6 +328,7 @@
 [data-phone] .np-sums button > span:not(.np-stack) > small { display: none; }
 [data-phone] .np-do-list { margin: 0; padding: var(--np-space-4) var(--np-space-16); border-radius: var(--np-corner-18); background: var(--np-sheet); overflow: visible; }
 [data-phone] .np-do { flex: none; min-height: 72px; max-height: none; padding: 0; }
+[data-phone] .np-do[data-state="folding"] { min-height: 0; }
 [data-phone] .np-do + .np-do::before { left: 0; right: 0; }
 [data-phone] .np-ring { order: 1; width: var(--np-key); margin: 0 calc(-1 * var(--np-space-8)) 0 0; }
 [data-phone] .np-ring i { width: 28px; height: 28px; }

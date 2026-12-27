@@ -123,6 +123,8 @@ def run(page, url, backup, shots, width, check):
     page.evaluate('LRFApp.loadInventory()')
     page.wait_for_function('LRFApp.inventoryNow().lots.length > 0')
     page.evaluate("() => { LRFApp.setView('sow'); LRFSowView.showWeek(LRFApp.today()); LRFSowView.setScope('nursery'); }")
+    # a phone folds a day's jobs of one kind into a line
+    page.evaluate("""() => { for (let b; (b = document.querySelector('[data-hook="tasks-week-kind"][aria-expanded="false"]'));) b.click(); }""")
     page.clock.pause_at(morning + timedelta(minutes=10))
     page.evaluate(WATCH_FOLDS)
     today = page.evaluate('LRFApp.today()')
@@ -264,9 +266,12 @@ def run(page, url, backup, shots, width, check):
           {'records': after_navigation_undo, 'undo before': undo_depth_before, 'undo after': undo_depth()})
 
     page.evaluate("() => { LRFSowView.showWeek(LRFApp.today()); LRFSowView.setScope('nursery'); }")   # coming back opens on the day
-    mark_all = next((button for button in page.locator('[data-hook="tasks-mark-all"]').all()
+    # a phone's week has neither Mark all done nor the group of late jobs: those are in Today
+    phone = width < 700
+    mark_all = None if phone else next((button for button in page.locator('[data-hook="tasks-mark-all"]').all()
                      if all(t['key'] in json.loads(button.get_attribute('data-keys')) for t in pair)), None)
-    check('a Today group includes the two sowings and has Mark all done', mark_all is not None)
+    if not phone:
+        check('a Today group includes the two sowings and has Mark all done', mark_all is not None)
     if mark_all:
         press(tick(a))
         press(mark_all)
@@ -285,7 +290,7 @@ def run(page, url, backup, shots, width, check):
       return t ? {key:t.key, due:t.due, items:t.items()} : null;
     }""")
     check('the fixture has a late Nursery task with an actual date to choose', late is not None)
-    if late:
+    if late and not phone:
         press(page.locator('[data-hook="tasks-late"][data-half="nursery"]'))
         press(tick(a))
         press(tick(late))
@@ -343,7 +348,7 @@ def run(page, url, backup, shots, width, check):
             after_toast_undo = read()
             check(f'a short phone keeps the next checkbox and the confirmation’s Undo reachable ({motion})',
                   bool(confirmation) and confirmation['top'] <= second_point[1] <= confirmation['bottom']
-                  and next_box and confirmation['left'] >= next_box['x'] + next_box['width'] and second_target == b['key']
+                  and next_box and (confirmation['left'] >= next_box['x'] + next_box['width'] or confirmation['right'] <= next_box['x']) and second_target == b['key']
                   and recorded == done and recorded_depth == depth + 2
                   and after_toast_undo == one_done and undo_depth() == depth + 1,
                   {'next tap': second_point, 'target': second_target, 'confirmation': confirmation,
@@ -424,7 +429,8 @@ def run(page, url, backup, shots, width, check):
             kept_still = timer_count(300) == starts
             hit = page.evaluate('window.readBurstHits()')
             page.clock.run_for(900)
-            settled = all(row(t, 'done').count() == 1 for t in burst[:3])
+            # a phone keeps the week's done jobs in one closed line
+            settled = all(row(t, 'open').count() == row(t, 'folding').count() == 0 if phone else row(t, 'done').count() == 1 for t in burst[:3])
         after_burst = page.evaluate(READ_BURST, burst)
         check(f'three presses at the original positions record the intended rows and leave the neighbor’s stock alone ({motion})',
               len(burst) == 4 and hit == [t['key'] for t in [burst[0], *burst[:3]]] and undo_depth() == depth + 3 and settled and kept_still

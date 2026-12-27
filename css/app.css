@@ -1631,6 +1631,8 @@ body.phone:is([data-view="sow"], [data-view="trays"]) .toast {
   border-radius: var(--corner-20);
   transform: translateY(-14px);
 }
+/* Today's ticks stand at the right of their rows, the benches' at the left. */
+body.phone[data-view="sow"] .toast { left: var(--space-8); right: auto; }
 body.phone:is([data-view="sow"], [data-view="trays"]) .toast.show { transform: translateY(0); }
 body.phone:is([data-view="sow"], [data-view="trays"]) .toast > span {
   min-width: 0;
