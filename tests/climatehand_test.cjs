@@ -1,6 +1,6 @@
 /* Doors and shade cloth worked by hand (#824, #1117, js/climatehand.js; the cloth's days and light are js/farmcore.js's): the record of each press, two devices, Undo, a press against the usual day, wind and a
  * night under 40 °F, a netted house, and Glass GH with no door size;
- * Scout's days from the 2026 record, a late cloth, his own day, no season record. The rules that must always hold are asserted at every step of random
+ * Scout's days from the 2026 record, a late cloth, a day the grower set, no season record. The rules that must always hold are asserted at every step of random
  * histories, through the card's own buttons.   node climatehand_test.cjs <app-dir> <plan.json> [histories, 20] [first seed, 1] */
 const assert = require('assert'), fs = require('fs'), path = require('path');
 const [app, planFile, HISTORIES = 20, SEED = 1] = process.argv.slice(2), js = f => require(path.resolve(app, 'js', f));
@@ -429,7 +429,7 @@ function pickedWell(d, end, shows, on, took, was) {
   if (!said || said[0] !== name || said[1] !== shows[1]) out.push(`${end} to ${took}: the line shows ${said}`);
   return out;
 }
-/** One random history of the cloth, on two devices, over two years: his days set, both To dos, marks, corrections and Undo. */
+/** One random history of the cloth, on two devices, over two years: the grower's days set, both To dos, marks, corrections and Undo. */
 function clothHistory(seed, wrong) {
   const rnd = random(seed * 104729), pick = list => list[Math.floor(rnd() * list.length)], sky = { high: 60, low: 55, gust: 10 };
   clock = at(9) - 30 * 864e5;

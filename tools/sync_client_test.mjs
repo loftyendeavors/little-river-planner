@@ -160,7 +160,7 @@ check('if it is changed before answering, that is a conflict, decided here witho
 check('"open the cloud\'s plan" replaces the plan here', (await a.sync.openCloud()) === true && JSON.stringify(a.plan) === mineB && a.sync.info().status === 'in-step');
 a.openOk = false; await b.change('b-new-3'); await a.sync.run('poll');
 check('a plan that was not opened after all (he said no) leaves the offer standing', (await a.sync.openCloud()) === false && a.sync.info().status === 'newer' && JSON.stringify(a.plan) === mineB);
-// a cloud plan the page refuses to open (host.open returns false: he said no, or the plan guard held it, #275) is never answered
+// a cloud plan the page refuses to open (host.open returns false: the grower said no, or the plan guard held it, #275) is never answered
 // by a send: not at once, not on the next look, not when the page starts again; the offer stays, and so does the plan here. The
 // guard itself is not here: that the page's open refuses a held cloud plan is maint_check.py section 5, the cloud lines
 { const cloudNow = await w.text('plan'), sends = () => w.calls.filter(c => /^(PUT|POST|DELETE) /.test(c)).length, sent = sends();

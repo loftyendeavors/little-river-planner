@@ -1,6 +1,6 @@
 /* The order service's own code (worker/orders) on a book in memory, for tests/orders_check.py. One JSON line in, one out.
    No request leaves the process. QuickBooks is a stand-in: first one that is set but matches nobody, and after {books:true} one
-   the grower signs in to himself, answered by a made-up Intuit. */
+   the grower signs in to, answered by a made-up Intuit. */
 import readline from 'node:readline';
 import { fakeBucket } from '../tools/fake_r2.mjs';
 import { handle, drain } from '../worker/orders/service.mjs';

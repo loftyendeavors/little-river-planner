@@ -180,7 +180,7 @@ check('clearing a garden\'s tape takes the stored flow off its runs: back to the
   const re = W.reflowRuns(book0, garden.id, () => null);
   return !re.book.reports.r1.flow && gal(re.book, 'r1') === 0.64 * 60 && re.zones[0].after === 0.64 * 60;
 });
-// ── #142: two reports of one watering that store different flows (Codex on #138) ──
+// ── #142: two reports of one watering that store different flows ──
 const flowAt = (lines, beds = ['h0-bed-2']) => ({ gpm: 0.136 * lines * beds.length, beds: Object.fromEntries(beds.map(b => [b, 0.136 * lines])), tape: 'fc-12-034', rated: 0.34, factor: 1, basis: 'Estimated' });
 const report = (id, entered, extra = {}) => ({ ...book0.reports.r1, id, job: 'jx', entered, ...extra });
 const pair = (a, b) => ({ reports: { [a.id]: a, [b.id]: b } });
@@ -240,7 +240,7 @@ check('working past waterings again gives every report of the watering the same 
   const g = theRun(re.book);
   return g.unsettled.length === 0 && near(W.water(g).gallons, 0.272 * 60, 1e-9) && re.zones[0].unknownBefore === 1 && re.zones[0].unknownAfter === 0;
 });
-// ── #142: a rework never puts Unknown in place of what a run was recorded with (Codex on #138) ──
+// ── #142: a rework never puts Unknown in place of what a run was recorded with ──
 const prev = year - 1, b34 = W.flowBasis(W.gardenKit({ setups: { g: { tape: 'fc-12-034' } } }, 'g'));
 const flowOf = (e = eng) => r => (r.beds?.length ? W.storedFlow(W.zoneFlowOn(e, { beds: r.beds }, 0.34, E.s2d(r.at.slice(0, 10))), b34) : undefined);
 const codex = { reports: Object.fromEntries([

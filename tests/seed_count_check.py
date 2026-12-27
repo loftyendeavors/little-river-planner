@@ -50,7 +50,7 @@ with sync_playwright() as p:
     # ── a phone, by thumb alone ──
     phone = browser.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
     page = start(phone)
-    # lots of the kinds his own have: two packets in one, and one that knows its seeds and its weight
+    # lots of the kinds the grower's own lots have: two packets in one, and one that knows its seeds and its weight
     page.evaluate("""() => LRFApp.editStock('lots for the check', (lib, ctx) => { const eng = LRFApp.state.engine, l = LRFSeedLib.countList(eng, lib, { today: LRFApp.today(), year: LRFApp.planYear() }), free = l.rows.filter(r => !r.lot);
       const add = (row, more) => { lib = LRFSeedLib.addLot(lib, { key: row.stockKey, unit: 'seeds', quantity: more.quantity, status: 'usable', year: 2026 }, ctx); Object.assign(lib.lots[lib.lots.length - 1], more); };
       add(free[0], { quantity: 100, packSize: 50, packs: 2 }); add(free[2], { quantity: 15000, packSize: 15000, packs: 1, purchaseWeightG: 56.7, packLabel: '2 Ounces' }); return lib; })""")
@@ -118,7 +118,7 @@ with sync_playwright() as p:
     one = next(r for r in page.evaluate(LIST)["rows"] if r["stock"] == c["stock"]); page.click(f'[data-row="{one["key"]}"] .np-box'); page.click('#countPage [aria-label="Undo"]')
     check("phone: Undo on the pad of a packet just added goes back to the list", page.locator("#countPage").get_attribute("data-page") == "list" and page.locator("#countPage [data-row]").count() > 1)
 
-    # another packet of one he has, and one the planner has never heard of
+    # another packet of one the grower has, and one the planner has never heard of
     page.click('#countPage [data-hook="count-find"]'); page.fill('#countPage input[type="search"]', b["name"].lower())
     check("phone: Find brings up the packet by its name", b["name"] in page.locator("#countPage .np-count-list").inner_text())
     shot(page, "phone-7-find"); right(page, "phone, Find: ")

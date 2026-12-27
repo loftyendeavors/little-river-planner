@@ -266,7 +266,7 @@ with sync_playwright() as pw:
     seeds = js("""const v = S.plan.varieties.find(x => x.active !== false && !x.deleted && document.querySelector('#sdBody .sd-var[data-variety="' + x.id + '"]')), rows = [...document.querySelectorAll('#sdBody tr')];
       window.__rows = new Map(rows.map(r => [r.dataset.variety || r.dataset.crop || r.dataset.key, r])); window.__v = v.id; window.__built = LRFSeeds.drawn().builtEver;
       return { rows: rows.length, id: v.id, name: v.name, imgs: document.querySelectorAll('#sdBody img').length, foot: document.querySelector('#sdFoot').textContent, para: document.querySelector('#sdFoot').tagName };""")
-    # how the seed is counted is behind the page's "?" (his notes of Nov 16, section 3): read there by its hook, and closed again
+    # how the seed is counted is behind the page's "?": read there by its hook, and closed again
     page.click('[data-hook="seeds-help"]'); wait(300)
     seeds["help"] = js("const card = document.querySelector('[data-hook=\"seeds-help-card\"]'); return card ? [...card.querySelectorAll('dt')].map(e => e.textContent) : null;")
     page.click('[data-hook="seeds-help"]'); wait(200)

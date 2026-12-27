@@ -42,7 +42,7 @@ const MARKS = [
   // the swatch of a key is the mark it explains
   '.bn-tip-row i', '.hv-crop i', '.drag-ghost i',
   '.np-fc-bar i:first-of-type', '.np-fc-lead p i',   // the Forecast's revenue over each week, and the square of each kind beside it
-  '.lkm.found',                           // round 23: the still, square drop on the Water map
+  '.lkm.found',                           // the still, square drop on the Water map
 ];
 // Type sized to the thing it is drawn on: a label on the map grows with the map, a letter that stands for a photograph with its tile.
 const SIZED = ['.garden-label', '.bed-tag', '.thumb.none span', '.thumb.fill.none span'];
@@ -60,7 +60,7 @@ const LOOPS = [
   'fs-whirl',                             // a ceiling fan's blades, seen end on, in Setup's drawing of the house
   'fs-breathe', 'fs-puff',                // a heater that is on: its glow, its warm air
   'lkp',                                  // only the ring behind a likely leak on the Water map
-  'sg-voice',                             // only the glow around Scout while she speaks (kept as drawn, Dec 23, 2026; #1259)
+  'sg-voice',                             // only the glow around Scout while she speaks
 ];
 // The green of the top bar travels a long way across the words, so it takes longer than what arrives, and settles without a bounce.
 const GLIDES = ['.np-glide', '.np-glide[data-way="back"]'];

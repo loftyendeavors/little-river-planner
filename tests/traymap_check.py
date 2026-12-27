@@ -983,7 +983,7 @@ with sync_playwright() as p:
               read)
         pg.context.close()
 
-    # #679 Dec 18 addendum: partial sowing of one variety shared by two destinations (Willow Tide p0148 + p0155 on Mar 29, 2027)
+    # #679 addendum: partial sowing of one variety shared by two destinations (Willow Tide p0148 + p0155 on Mar 29, 2027)
     def open_sow_day():
         pg = new_page(clock="2027-03-29T10:00:00")
         pg.wait_for_function("() => !!LRFApp.state.plan.seedInventory || LRFApp.state.inventoryRead === 'ready'")

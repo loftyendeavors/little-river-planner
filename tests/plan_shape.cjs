@@ -438,7 +438,7 @@
     'lrfNext.waterFeed.weeks.*.days.*.links.*.status': 'text',
     'lrfNext.waterFeed.weeks.*.days.*.links.*.note': 'text',
     'lrfNext.waterFeed.weeks.*.days.*.links.*.at': 'text',
-    // #451: what the farm walk led to that week (js/advicelog.js), each part taken whole by its own time, his call from the earlier
+    // #451: what the farm walk led to that week (js/advicelog.js), each part taken whole by its own time, the grower's call from the earlier
     'lrfNext.waterFeed.weeks.*.read': 'object rule',
     'lrfNext.waterFeed.weeks.*.read.walk': 'text',
     'lrfNext.waterFeed.weeks.*.read.plants': 'number',
@@ -503,7 +503,7 @@
     'lrfNext.waterFeed.weeks.*.houses.*': 'object rule',
     'lrfNext.waterFeed.weeks.*.houses.*.value': 'number',
     'lrfNext.waterFeed.weeks.*.houses.*.at': 'text',
-    // #451: the farm walk's readings and his own tasks (js/walklog.js), each taken whole by the time it was taken
+    // #451: the farm walk's readings and the grower's own tasks (js/walklog.js), each taken whole by the time it was taken
     'lrfNext.waterFeed.walks': 'map rule',
     'lrfNext.waterFeed.walks.*': 'object rule',
     'lrfNext.waterFeed.walks.*.gardenId': 'text',

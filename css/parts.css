@@ -14,7 +14,7 @@
   --np-corner-8: 8px; --np-corner-12: 12px; --np-corner-18: 18px; --np-corner-round: 99px;
   --np-space-4: 4px; --np-space-8: 8px; --np-space-12: 12px; --np-space-16: 16px; --np-space-24: 24px; --np-space-32: 32px;
   --np-key: 48px; --np-key-big: 56px; --np-key-bar: 40px;   /* a key; the main key on a phone; a key in the bar or on the Map */
-  /* a tray's soft colors, for trays only (his word, December 24): a kind of plant keeps one through the page */
+  /* a tray's soft colors, for trays only: a kind of plant keeps one through the page */
   --np-fruit-1: #d2a673; --np-fruit-2: #dfbdb2; --np-fruit-3: #bf7d6b; --np-fruit-4: #dccd9b; --np-fruit-5: #a7656f; --np-fruit-6: #e0b5ae; --np-fruit-7: #c9b49c; --np-fruit-8: #977367;
   --np-fruit-9: #a9c47c; --np-fruit-10: #c98aa0; --np-fruit-11: #6f9ec9; --np-fruit-12: #b9716a; --np-rim: #2b4037; --np-bare: #3a5147;
   /* the hills of a chart (js/landchart.js), each lighter at its edge than at its foot: greens from the back to the front, then the kinds of crop, then water and dry ground */

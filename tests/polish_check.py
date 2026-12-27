@@ -327,7 +327,7 @@ def run(browser, open_pages, close_page):
     at_rest = row.locator(".sd-from select").evaluate(LOOK)
     row.hover(position={"x": 60, "y": 10}); page.wait_for_timeout(150)
     under = row.locator(".sd-from select").evaluate(LOOK)
-    # the look of Dec 11 draws every box's arrow, at rest too; what is quiet at rest in a row is the box's ring (DESIGN.md, "Quiet until wanted")
+    # the look draws every box's arrow, at rest too; what is quiet at rest in a row is the box's ring (DESIGN.md, "Quiet until wanted")
     check("8. Seeds draws a box's arrow in a room kept for it, so the box is as wide at rest as under the pointer",
           not at_rest["native"] and under["arrow"] and under["w"] == at_rest["w"] and all(x["room"] for x in (at_rest, under)), [at_rest, under])
 

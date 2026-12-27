@@ -1,9 +1,9 @@
-// E2c: the first fall frost in open ground, and a last picking of his own for each place. The arithmetic, without a browser.
+// E2c: the first fall frost in open ground, and a last picking of the grower's own for each place. The arithmetic, without a browser.
 // node frost_test.cjs <app-dir> <plan.json>
 //
 // In open ground the first fall frost ends a frost-tender crop's harvest where its days would run past it, and what is not
-// picked is lost: 40 of 90 harvest days lost is 40/90 of the yield (his, Nov 15). Hardy crops and anything under cover are
-// untouched; a last day of the planting's own stands over the frost (his, Nov 18); a crop cleared in one day loses nothing to a
+// picked is lost: 40 of 90 harvest days lost is 40/90 of the yield. Hardy crops and anything under cover are
+// untouched; a last day of the planting's own stands over the frost; a crop cleared in one day loses nothing to a
 // frost after the day it is ready. A crop picked to the season's end may be given a last picking of its own for each place
 // (assumptions.sell[crop].until), which stands for the season's end there. Every subject is found on the plan given.
 const path = require('path'), fs = require('fs');
@@ -120,7 +120,7 @@ const subject = cut.find(x => x.r.harvestDays > 0);
   check('a frost two days sooner cuts it two days sooner, and the yield with it', r2.frostCut && +r2.last === +sooner && r2.harvestDays === subject.r.harvestDays - 2 && near(units(e2, subject.p), units(held, subject.p) * r2.harvestDays / r2.frostCut.plannedDays));
 }
 
-// ── 5. a last picking of his own for each place ──
+// ── 5. a last picking of the grower's own for each place ──
 const seasonal = all.find(x => x.r.harvestMode === 'season' && x.r.c.frostTender && eng.openGround(x.r.g) && x.r.harvestDays > 20 && !x.p.harvestEnd && !x.p.harvestMode && !(x.p.hw > 0));
 check('the plan has a frost-tender crop picked to the season’s end in open ground, ending on the frost', !!seasonal && +seasonal.r.last === +frostIn(eng, seasonal.r) && !seasonal.r.frostCut, seasonal && seasonal.p.id);
 {
@@ -160,7 +160,7 @@ check('the plan has a frost-tender crop picked to the season’s end in open gro
   check('under cover a date of his own stands as the season’s end, before or after the frost, and nothing is cut', +r1.last === +date && !r1.frostCut);
 }
 
-// ── 6. where the season ends in a place with no date of his own ──
+// ── 6. where the season ends in a place with no date of the grower's own ──
 {
   const id = seasonal.p.cropId, f = eng.seasonEndOf(id, 'field', year), t = eng.seasonEndOf(id, 'tunnel', year), h = eng.seasonEndOf(id, 'heated', year);
   check('in the field the season ends on the first frost, which cuts short a date past it', !!f && f.by === 'frost' && +f.date === +eng.frostDates(year).first && +f.frost === +f.date);
@@ -170,7 +170,7 @@ check('the plan has a frost-tender crop picked to the season’s end in open gro
   check('for a hardy crop the field’s season ends with the year, and nothing is cut by the frost', eng.seasonEndOf(hardyCrop.id, 'field', year).by !== 'frost' && eng.seasonEndOf(hardyCrop.id, 'field', year).frost === null);
 }
 
-// a garden's close still ends a date of his set past it: nothing is picked in a closed garden, and the card is told the day
+// a garden's close still ends a date the grower set past it: nothing is picked in a closed garden, and the card is told the day
 {
   const q = all.find(x => x.r.harvestMode === 'season' && !x.r.frostCut && eng.envOf(x.r.b) === 'heated' && !x.p.harvestEnd) || null;
   check('the plan has a crop picked to the season’s end in a heated house', !!q);
