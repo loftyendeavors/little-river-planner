@@ -35,16 +35,6 @@
     for (const c of (status && status.controllers) || []) if (same(c.name, zone.controller)) { const s = (c.zones || []).find(x => x.relay === zone.station); if (s) return { controller: c, station: s }; }
     return null;
   }
-  /** The zones with a station linked to one of them, or to none: it is taken off every zone that names it, so no station is two zones. */
-  function link(zones, controllerName, station, zoneId) {
-    const table = {};
-    for (const z of Object.values(zones || {})) {
-      if (z.controller && same(z.controller, controllerName) && z.station === station && z.id !== zoneId) { const { controller: _c, station: _s, ...rest } = z; table[z.id] = rest; }
-      else table[z.id] = z;
-    }
-    if (zoneId && table[zoneId]) table[zoneId] = { ...table[zoneId], ...E.station(controllerName, station) };
-    return table;
-  }
   /** Minutes from seconds, to the tenth: what a run's length is recorded as. */
   const minutes = seconds => Math.round(seconds / 6) / 10;
   const WHO = { planner: 'started from the planner', schedule: 'scheduled run', controller: 'started at the controller' };
@@ -120,5 +110,5 @@
     }
     return body;
   }
-  return { isOffline, waitingFor, offline, zoneOf, zonesOf, link, stations, stationOf, report, pending, add, state, command, minutes };
+  return { isOffline, waitingFor, offline, zoneOf, zonesOf, stations, stationOf, report, pending, add, state, command, minutes };
 });

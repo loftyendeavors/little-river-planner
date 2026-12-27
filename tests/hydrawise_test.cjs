@@ -96,11 +96,6 @@ const both = [...zones.slice(0, 2), { ...zones[2], controller: 'barn clock', sta
 check('a station two zones name is neither: its row says which two, and its runs wait', H.zoneOf(both, 'Barn clock', 1) === null && H.stations(status, both)[0].clash.map(z => z.id).join() === 'z1,z3' && H.stations(status, both)[1].clash === null
   && (p => p.ready.length === 0 && p.unlinked.length === 1)(H.pending({ reports: {} }, both, [a])), H.stations(status, both)[0]);
 check('and neither zone can be started from its garden', H.stationOf(status, both[0], both) === null && H.stationOf(status, both[2], both) === null && H.stationOf(status, both[1], both).station.id === 102);
-const table = Object.fromEntries(both.map(z => [z.id, z]));
-let linked = H.link(table, 'Barn clock', 1, 'z3');
-check('choosing one takes the station off every other zone that named it', !('controller' in linked.z1) && !('station' in linked.z1) && linked.z3.station === 1 && linked.z2.station === 2 && H.zoneOf(Object.values(linked), 'Barn clock', 1).id === 'z3', linked);
-linked = H.link(table, 'Barn clock', 1, '');
-check('unlinking takes it off all of them', !Object.values(linked).some(z => z.station === 1) && linked.z2.station === 2);
 const M = require(path.join(REPO, 'js/merge.js'));
 check('a report is taken whole when two devices meet, its flow with it: gallons and bed shares are never joined from two', M.WHOLE.has('lrfNext.waterFeed.reports.*') && M.WHOLE.has('lrfNext.waterFeed.reports.*.flow') && M.WHOLE.has('lrfNext.waterFeed.zones.*'));
 const now = Date.UTC(2026, 6, 15);

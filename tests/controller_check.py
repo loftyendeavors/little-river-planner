@@ -11,7 +11,7 @@ import functools, http.server, json, os, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pages import water
+from pages import water, ZonePage
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 WIDTH = int(os.environ.get("WIDTH", "1280")); PHONE = WIDTH < 700
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -54,12 +54,12 @@ def service(route):
 SEED = """() => {
   const W = LRFWaterFeed, A = LRFApp, plan = A.state.plan;
   const g = plan.gardens.find(x => plan.beds.some(b => b.gardenId === x.id && b.active !== false));
-  const beds = plan.beds.filter(b => b.gardenId === g.id && b.active !== false).map(b => b.id), half = Math.ceil(beds.length / 2);
+  const beds = plan.beds.filter(b => b.gardenId === g.id && b.active !== false).map(b => b.id), n = Math.floor(beds.length / 4), part = i => (i < 3 ? beds.slice(i * n, (i + 1) * n) : beds.slice(3 * n));
   let book = { ...(plan.lrfNext && plan.lrfNext.waterFeed || {}) };
-  book = W.put(book, 'zones', { id: 'cz1', name: 'North zone', gardenId: g.id, beds: beds.slice(0, half), rate: 3.2, tapeRate: null, lines: null, controller: 'Barn clock', station: 1 });
-  book = W.put(book, 'zones', { id: 'cz2', name: 'South zone', gardenId: g.id, beds: beds.slice(half), rate: 4, tapeRate: null, lines: null, controller: 'Barn clock', station: 2 });
-  book = W.put(book, 'zones', { id: 'cz3', name: 'East zone', gardenId: g.id, beds: [], rate: null, tapeRate: null, lines: null });
-  book = W.put(book, 'zones', { id: 'cz4', name: 'West zone', gardenId: g.id, beds: [], rate: null, tapeRate: null, lines: null });
+  book = W.put(book, 'zones', { id: 'cz1', name: 'North zone', gardenId: g.id, beds: part(0), rate: 3.2, tapeRate: null, lines: null, controller: 'Barn clock', station: 1 });
+  book = W.put(book, 'zones', { id: 'cz2', name: 'South zone', gardenId: g.id, beds: part(1), rate: 4, tapeRate: null, lines: null, controller: 'Barn clock', station: 2 });
+  book = W.put(book, 'zones', { id: 'cz3', name: 'East zone', gardenId: g.id, beds: part(2), rate: null, tapeRate: null, lines: null });
+  book = W.put(book, 'zones', { id: 'cz4', name: 'West zone', gardenId: g.id, beds: part(3), rate: null, tapeRate: null, lines: null });
   A.saveWaterFeed(book, 'Zones for the check');
   return g.id;
 }"""
@@ -82,7 +82,7 @@ with sync_playwright() as pw:
         page.goto(f"http://127.0.0.1:{server.server_address[1]}/index.html"); page.wait_for_function("window.LRFApp && LRFApp.state.ready", timeout=40000)
         SVC["year"] = page.evaluate("LRFApp.planYear()")
         page.clock.install(time="%d-07-15T18:30:00Z" % SVC["year"]); SVC["now"] = int(page.evaluate("Date.now()") / 1000)
-        page.evaluate(SEED)
+        garden = page.evaluate(SEED)
         book = lambda: page.evaluate("JSON.stringify(LRFApp.state.plan.lrfNext.waterFeed)")
         groups = lambda: page.evaluate("LRFWaterFeed.groups(LRFApp.state.plan.lrfNext.waterFeed, 'run').map(g => g.reports.map(r => r.id))")
         def tick(ms=5000):
@@ -140,30 +140,42 @@ with sync_playwright() as pw:
         check("adding it records one watering of its zone, from the controller", len(g1) == len(g0) + 1 and any(len(g) == 1 and g[0].startswith("hw:11:101:a:") for g in g1) and page.locator('[data-hook="wf-hw-waiting"]').count() == 0, g1)
         page.evaluate("LRFApp.undo()"); page.wait_for_timeout(300)
         check("Undo takes it back and leaves every other watering as it was", groups() == g0, groups())
-        # ── a station linked to a planner zone, moved to another, and unlinked ──
+        # ── a station set up as a zone, refused where another has it, and taken off again ──
         links = lambda: page.evaluate("Object.fromEntries(Object.values(LRFApp.state.plan.lrfNext.waterFeed.zones).map(z => [z.id, 'controller' in z || 'station' in z ? [z.controller, z.station] : null]))")
-        def link(value):
-            page.locator('[data-hook="wf-hw-station"]').nth(2).locator('[data-hook="wf-hw-station-open"]').click(); page.wait_for_timeout(300)
-            page.get_by_label("Planner zone", exact=True).select_option(value); page.get_by_role("button", name="Save", exact=True).click(); page.wait_for_timeout(400)
-        start, whole = links(), book()
+        def open_station(n):
+            page.locator('[data-hook="wf-hw-station"]').nth(n - 1).locator('[data-hook="wf-hw-station-open"]').click()
+            pick = page.locator('[data-hook="gw-garden"][data-garden="%s"]' % garden)
+            if pick.count(): pick.click()   # a station of no zone yet, on a farm of several gardens: which garden it waters
+            return ZonePage(page)
+        def back():
+            page.locator('[data-hook="gw-close"]').click() if page.locator('[data-hook="gw-close"]').count() else None; page.wait_for_timeout(300)
+        row = lambda n: page.locator('[data-hook="wf-hw-station"]').nth(n - 1)
+        start, whole = links(), book(); SVC["commands"].clear()
         check("a subject: two zones are stations of the controller and two are not", start == {"cz1": ["Barn clock", 1], "cz2": ["Barn clock", 2], "cz3": None, "cz4": None}, start)
-        link("cz3"); one = links()
-        check("a station linked to a zone is written on that zone alone, as its controller and its number", one == {**start, "cz3": ["Barn clock", 3]}, one)
-        check("and its row then names the zone", "East zone" in page.locator('[data-hook="wf-hw-station"]').nth(2).inner_text(), page.locator('[data-hook="wf-hw-station"]').nth(2).inner_text())
-        link("cz4"); two = links()
-        check("moved to another zone, it is taken off the first: no station is two zones", two == {**start, "cz4": ["Barn clock", 3]}, two)
-        link(""); three = links()
-        check("unlinked, it is on no zone, and the zones linked before are as they were", three == start, three)
-        for _ in range(3): page.evaluate("LRFApp.undo()"); page.wait_for_timeout(200)
-        check("Undo, three times, leaves the book as it was before the first link", book() == whole and links() == start, links())
-        # ── two devices each linked the same station to a different zone before they met ──
+        zone = open_station(3); zone.save(); back(); one = links()
+        check("a free station set up from its row goes to a zone that has none, as its controller and its number, and to no other", one == {**start, "cz3": ["Barn clock", 3]}, one)
+        check("and its row then names the zone", "East zone" in row(3).inner_text(), row(3).inner_text())
+        zone = open_station(3); zone.station(1); zone.save(); wrong = zone.text()
+        check("a station another zone has is refused, with that zone's name, and nothing is written", "already waters North zone" in wrong and links() == one, wrong[-400:])
+        zone.about(clock=""); zone.save(); back(); two = links()
+        check("a zone taken off its clock is on no station, and the other zones are as they were", two == start and "Not a planner zone" in row(3).inner_text(), two)
+        for _ in range(2): page.evaluate("LRFApp.undo()"); page.wait_for_timeout(200)
+        check("Undo, twice, leaves the book as it was before", book() == whole and links() == start, links())
+        # ── two devices each gave the same station to a different zone before they met ──
         page.evaluate("(() => { const W = LRFWaterFeed, b = LRFApp.state.plan.lrfNext.waterFeed; LRFApp.saveWaterFeed(W.put(b, 'zones', { ...b.zones.cz4, controller: 'Barn clock', station: 1 }), 'A second link'); })()"); page.wait_for_timeout(400)
-        first = page.locator('[data-hook="wf-hw-station"]').first
-        check("a station two zones name says so on its row, as neither zone", first.locator('[data-hook="wf-hw-clash"]').count() == 1 and "North zone" not in first.inner_text() and "West zone" not in first.inner_text(), first.inner_text())
-        first.locator('[data-hook="wf-hw-station-open"]').click(); page.wait_for_timeout(300)
-        said = page.locator('[data-hook="wf-hw-clash-note"]').count()
-        page.get_by_label("Planner zone", exact=True).select_option("cz1"); page.get_by_role("button", name="Save", exact=True).click(); page.wait_for_timeout(400)
-        check("its sheet names the two zones; choosing one takes the station off the other, and the row is a zone again", said == 1 and links() == start and page.locator('[data-hook="wf-hw-clash"]').count() == 0, links())
+        check("a station two zones name says so on its row, as neither zone", row(1).locator('[data-hook="wf-hw-clash"]').count() == 1 and "North zone" not in row(1).inner_text() and "West zone" not in row(1).inner_text(), row(1).inner_text())
+        zone = open_station(1); said = zone.text(); zone.save(); other = zone.hook("zn-open-other")
+        if other.count(): other.click()
+        zone.about(clock=""); zone.save(); back()
+        check("its page names the other zone and opens it; taken off the clock there, the station is one zone's again", "Waters West zone already" in said and links() == start and page.locator('[data-hook="wf-hw-clash"]').count() == 0, [said[-300:], links()])
+        # ── a zone with no bed of its own on the drawing, and a station held by a zone of a garden that is gone ──
+        page.evaluate("(g => { const W = LRFWaterFeed; let b = LRFApp.state.plan.lrfNext.waterFeed; b = W.put(b, 'zones', { id: 'cz5', name: 'Hand valve', gardenId: g, beds: [], rate: 2, tapeRate: null, lines: null }); b = W.put(b, 'zones', { id: 'gone', name: 'Old valve', gardenId: 'gone', beds: ['x'], rate: 1, controller: 'Barn clock', station: 3 }); LRFApp.saveWaterFeed(b, 'A zone with no beds and one of a garden that is gone'); })('%s')" % garden); page.wait_for_timeout(400)
+        zone = open_station(1); hand = page.locator('#waterWeek').get_by_label('Which zone'); listed = hand.count() == 1 and hand.is_visible()
+        if listed: hand.select_option(label="Hand valve")
+        check("a zone that has no bed on the drawing is opened from the list of the garden's zones", listed and "No bed yet" in zone.text(), zone.text()[:300]); back()
+        zone = open_station(3); said = zone.text(); zone.save(); back(); now = links()
+        check("a station held by a zone of a garden that is gone can be set up again: its page says whose it was, and the old zone lets go of it", "Was Old valve" in said and now["gone"] is None and sorted(k for k, v in now.items() if v == ["Barn clock", 3]) == ["cz3"], [said[:400], now])
+        check("setting zones up told no clock anything", not SVC["commands"], SVC["commands"])
         check("no error was raised on the page", not errors, errors[:3])
     except Exception as ex:
         check("the check ran to its end", False, str(ex)[:600])

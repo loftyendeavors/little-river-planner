@@ -8,8 +8,8 @@
   const { h, s, num } = UI, eng = () => App.state.engine, dated = iso => root.LRFEngine.s2d(iso);
 
   // ── what is open ──
-  // show: 'got', 'goals', 'write' or 'pick' (which garden). entry: the row that is open. leave: back to where the page was opened from.
-  const at = { id: '', show: '', entry: '', all: false, more: false, goals: null, card: null, leave: null };
+  // show: 'got', 'goals', 'write', 'zone' (js/zoneview.js) or 'pick' (which garden). entry: the row that is open. leave: back to where the page was opened from.
+  const at = { id: '', show: '', entry: '', all: false, more: false, goals: null, card: null, zone: null, leave: null };
   /** Parts drawn again while a figure is typed: all but the field in hand, which would lose its place. */
   let live = [];
   const slot = (el, make) => {
@@ -19,13 +19,13 @@
   };
   const typed = () => live.forEach(([el, make]) => el.replaceChildren(...[make()].flat(Infinity).filter(Boolean)));
 
-  function open(id, { show = 'got', entry = '', zoneId, leave }) {
-    Object.assign(at, { id, show, entry, all: false, more: false, goals: null, card: show === 'write' ? fresh(id, zoneId) : null, leave, from: show });
+  function open(id, { show = 'got', entry = '', zoneId, station, leave }) {
+    Object.assign(at, { id, show, entry, all: false, more: false, goals: null, card: show === 'write' ? fresh(id, zoneId) : null, zone: show === 'zone' || station ? root.LRFZoneView.fresh(id, { zoneId, station }) : null, leave, from: show, to: station ? 'zone' : 'write' });
   }
   const isOpen = () => !!at.show;
   function shut() {
     at.show = '';
-    at.card = at.goals = null;
+    at.card = at.goals = at.zone = null;
     live = [];
   }
   function leave() {
@@ -85,6 +85,13 @@
       return top;
     }
     return h('header.np-head', step, h('h1', v.name), h('p', words), h('div.np-keys', out));
+  }
+
+  /** To the page its zones are set up on: the one beside it, and its Back leads here again. */
+  function setUp(v) {
+    Object.assign(at, { show: 'zone', zone: root.LRFZoneView.fresh(v.id, {}) });
+    v.ctx.redraw();
+    document.getElementById('waterView').scrollTop = 0;
   }
 
   // ── what it got ──
@@ -191,7 +198,7 @@
       at.all = !at.all;
       v.ctx.redraw();
     } }, at.all ? 'Only the newest' : `All ${entries.length} entries`, P.icon(at.all ? 'up' : 'right')) : null,
-    v.phone ? null : key('Garden set-up', () => v.ctx.setup(v.id), { hook: 'gw-setup', look: 'quiet' })));
+    v.phone ? null : key('Set up a zone', () => setUp(v), { hook: 'gw-setup', look: 'quiet' })));
   }
 
   // ── this week ──
@@ -215,7 +222,7 @@
     if (week.leak) return block(`${inches(week.short)} still to run`, 'A leak is open here. Mend it first: its water isn’t counted.', key('Open This week', v.ctx.week, { hook: 'gw-week', look: 'white' }));
     if (week.unknown) return block('Can’t say what is left to run', 'A watering this week isn’t counted yet.');
     if (week.clock) return block(`${inches(week.short)} still to run`, 'Its clock’s minutes are on This week.', key('Open This week', v.ctx.week, { hook: 'gw-week', look: 'white' }));
-    if (!week.runs) return block(`${inches(week.short)} still to run`, 'Its minutes need the flow of its drip lines.', key('Set it up', () => v.ctx.setup(v.id), { hook: 'gw-flow', look: 'white' }));
+    if (!week.runs) return block(`${inches(week.short)} still to run`, 'Its minutes need the flow of its drip lines.', key('Set it up', () => setUp(v), { hook: 'gw-flow', look: 'white' }));
     const { runs } = week, each = runs.length === 1 ? `${runs[0].minutes} min more` : runs.every(r => r.minutes === runs[0].minutes) ? `${runs[0].minutes} min more on each valve` : `${runs.map(r => `${r.name} ${r.minutes} min`).join(', ')} more`;
     const tasks = K.tasks(v.book), id = G.jobId(tasks, v.id, week.monday), text = `Water ${v.name} ${each} ${by}`, there = tasks.find(t => t.id === id);
     return block(`${v.phone && runs.length === 1 ? '' : 'Run '}${each} ${by}`, v.phone ? '' : 'Brings the week to 100%.', there?.text === text ? h('strong', P.icon('tick'), 'On Today')
@@ -248,15 +255,15 @@
     if (!v.phone) return [h('div.np-w-two', gotCard(v, entryRows(v)), at.show === 'goals' ? goalsCard(v) : h('section.np-card.np-w-side', { 'aria-label': 'This week' }, needPart(v), goalPart(v), h('footer', write, spread, test)))];
     if (at.show === 'goals') return [goalsCard(v)];
     return [gotCard(v), h('section.np-card.np-w-side', { 'aria-label': 'This week' }, needPart(v)), h('section.np-card.np-w-side', { 'aria-label': 'Feed' }, goalPart(v)), v.entries.length ? h('section.np-card', { 'aria-label': 'Entries' }, entryRows(v)) : null,
-      h('footer.np-w-foot', at.more ? [spread, test, key('Garden set-up', () => v.ctx.setup(v.id), { hook: 'gw-setup', look: 'white', big: true })] : null, write, key('', () => {
+      h('footer.np-w-foot', at.more ? [spread, test, key('Set up a zone', () => setUp(v), { hook: 'gw-setup', look: 'white', big: true })] : null, write, key('', () => {
         at.more = !at.more;
         v.ctx.redraw();
       }, { hook: 'gw-more', icon: at.more ? 'close' : 'plus', label: at.more ? 'Fewer choices' : 'More to write down', look: 'white', big: true }))];
   }
 
   // ── the year's goal ──
-  /** Minus and plus round a figure that can be typed too. Empty is an answer of its own. */
-  function dial(name, value, by, set, { unit, big, hook, none = '' } = {}) {
+  /** Minus and plus round a figure that can be typed too. Empty is an answer of its own. first: what a press gives where nothing is said yet. */
+  function dial(name, value, by, set, { unit, big, hook, none = '', first } = {}) {
     const box = h('input', { type: 'number', inputmode: 'decimal', min: 0, step: 'any', 'aria-label': name, placeholder: none, value: value === '' || value === null ? '' : String(value), dataset: { hook }, oninput: () => {
       size();
       set(box.value === '' ? '' : Number(box.value));
@@ -266,7 +273,7 @@
       box.style.width = `${Math.max(1, (box.value || none || '0').length) + (big ? 0.2 : 0.6)}ch`;
     }
     const go = way => () => {
-      const was = box.value === '' ? 0 : Number(box.value), next = Math.max(0, way > 0 ? (Math.floor(was / by) + 1) * by : (Math.ceil(was / by) - 1) * by);
+      const was = box.value === '' ? 0 : Number(box.value), next = box.value === '' && first ? first : Math.max(0, way > 0 ? (Math.floor(was / by) + 1) * by : (Math.ceil(was / by) - 1) * by);
       box.value = String(next);
       size();
       set(next);
@@ -296,6 +303,7 @@
       }
       keep({ basis: draft.basis, ...Object.fromEntries(FED.map(([k]) => [k, draft[k] === '' ? null : draft[k]])) }, `${titled(goalWords(v))} saved`);
     };
+    const floor = gardenOf(v.id)?.measuredSize;
     const over = [fed.areas.beds > 0 ? ['beds', 'Bed tops'] : null, fed.areas.floor > 0 ? ['floor', 'The whole garden'] : null].filter(Boolean);
     return h('section.np-card.np-w-goals', { 'aria-label': titled(goalWords(v)) }, v.phone ? h('p.np-w-said', 'Pounds an acre') : h('header', key('', back, { hook: 'gw-goals-back', icon: 'left', label: 'Back' }), h('p', h('b', titled(goalWords(v))), h('small', 'Pounds an acre'))),
       FED.map(([k, name]) => h('div.np-w-goal-row', h('p', h('b', name), h('small', fed.soFar[k] === null ? 'So far not known' : `${pounds(fed.soFar[k])} so far`)), dial(name, draft[k], 5, value => { draft[k] = value; }, { hook: 'gw-goal-' + k, none: 'none' }))),
@@ -303,7 +311,7 @@
         draft.basis = value;
         v.ctx.redraw();
       }, 'gw-basis')] : null,
-      fed.areas.floor > 0 ? null : h('p.np-w-said', 'To measure over the whole garden, give its size in ', h('button.np-w-link', { type: 'button', dataset: { hook: 'gw-size' }, onclick: () => v.ctx.setup(v.id) }, 'Garden set-up'), '.'),
+      h('p.np-w-said', fed.areas.floor > 0 ? `Its floor is ${num(floor.widthFt)} by ${num(floor.lengthFt)} ft. ` : 'To measure over the whole garden, give its size. ', h('button.np-w-link', { type: 'button', dataset: { hook: 'gw-size' }, onclick: () => v.ctx.floor(v.id) }, fed.areas.floor > 0 ? 'Change its size' : 'Set its size')),
       slot(h('p.np-w-wrong', { role: 'alert' }), () => draft.wrong), h('footer', key('Save the goals', save, { hook: 'gw-save-goals', look: 'go', big: true, shut: v.shut }),
         fed.goal ? key('No goal for this garden', () => keep({ basis: fed.basis, n: null, p: null, k: null }, `${titled(goalWords(v))} taken off`), { hook: 'gw-no-goal', big: true, shut: v.shut }) : null));
   }
@@ -435,16 +443,22 @@
     const line = bend < 3 ? `M0 2H${from}` : `M0 ${out}H${from - 33 - bend}q${bend} 0 ${bend} ${-up * bend}V${2 + up * bend}q0 ${-up * bend} ${bend} ${-up * bend}H${from + 2}`;
     return s('svg.np-w-pipe', { width: from + 2, height: 1, 'aria-hidden': 'true', style: { left: `${-from}px` } }, s('path', { d: line }));
   }
-  function bedStrips(parts) {
-    const { all, day, planted, dosatron, skipped } = parts.now(), beds = all.map(bed => ({ bed, holds: inBed(bed, day), lines: W.bedLinesOn(eng(), bed, dated(day)).lines || 0 })), names = [];
-    for (const { holds } of beds) {
-      const name = holds ? holds.name : 'Open', last = names.at(-1);
-      if (last?.name === name) last.wide++;
-      else names.push({ name, wide: 1, open: !holds });
+  /** A garden's beds side by side, each with its drip lines and what stands in it, and the crops' names under them. dayOf(bed): the day it is drawn on. keyOf(bed, body, open) is the bed's own key; over: what lies over them. */
+  function bedRow(all, dayOf, linesOf, keyOf, { over, picked } = {}) {
+    const beds = all.map(bed => ({ bed, holds: inBed(bed, dayOf(bed)), lines: linesOf(bed) || 0 })), names = [];
+    for (const { bed, holds } of beds) {
+      const name = holds ? holds.name : 'Open', quiet = picked ? !picked(bed) : !holds, last = names.at(-1);
+      if (last?.name === name && last.quiet === quiet) last.wide++;
+      else names.push({ name, wide: 1, quiet });
     }
-    return [h('p', planted.length ? 'Press a bed you didn’t water.' : all.length ? 'Nothing is planted here on that day.' : 'This garden has no soil beds.'), all.length ? h('div.np-w-strips', { style: { '--np-beds': all.length } }, dosatron && !skipped ? pipe(dosatron, valves(parts)) : null, beds.map(({ bed, holds, lines }) => bedKey(parts, bed, [h('b', String(bed.bed)),
-      h('span', (LIES[lines] || Array.from({ length: lines }, (_, i) => 100 * (i + 1) / (lines + 1))).map(x => h('i', { style: { left: `${x}%` } }))), holds ? holds.tile() : null]))) : null,
-    all.length ? h('div.np-w-names', { style: { '--np-beds': all.length } }, names.map(x => h('span', { 'data-open': String(x.open), style: { gridColumn: `span ${x.wide}` } }, x.name))) : null];
+    return [h('div.np-w-strips', { style: { '--np-beds': all.length } }, over, beds.map(({ bed, holds, lines }) =>
+      keyOf(bed, [h('b', String(bed.bed)), h('span', (LIES[lines] || Array.from({ length: lines }, (_, i) => 100 * (i + 1) / (lines + 1))).map(x => h('i', { style: { left: `${x}%` } }))), holds ? holds.tile() : null], !holds))),
+    h('div.np-w-names', { style: { '--np-beds': all.length } }, names.map(x => h('span', { 'data-quiet': String(x.quiet), style: { gridColumn: `span ${x.wide}` } }, x.name)))];
+  }
+  function bedStrips(parts) {
+    const { all, day, planted, dosatron, skipped } = parts.now();
+    return [h('p', planted.length ? 'Press a bed you didn’t water.' : all.length ? 'Nothing is planted here on that day.' : 'This garden has no soil beds.'),
+      all.length ? bedRow(all, () => day, bed => W.bedLinesOn(eng(), bed, dated(day)).lines, (bed, body) => bedKey(parts, bed, body), { over: dosatron && !skipped ? pipe(dosatron, valves(parts)) : null }) : null];
   }
   function bedTiles(parts) {
     const { all, day, planted } = parts.now();
@@ -536,7 +550,7 @@
     const last = new Map(W.groups(v.book, 'run').map(g => [g.chosen.gardenId, g.chosen.at])), when = id => (W.hasTime(last.get(id) || '') ? `Watered ${monthDay(E.farmDayOf(last.get(id), E.farmTimeZone(App.state.plan)))}` : '');
     const list = v.ctx.gardens().sort((a, b) => String(last.get(b.id) || '').localeCompare(String(last.get(a.id) || '')));
     return [h('section.np-card.np-w-pick', { 'aria-label': 'Which garden' }, h('h3', 'Which garden?'), list.map(g => h('button', { type: 'button', dataset: { hook: 'gw-garden', garden: g.id }, onclick: () => {
-      Object.assign(at, { id: g.id, show: 'write', card: fresh(g.id) });
+      Object.assign(at, { id: g.id, show: at.to }, at.to === 'zone' ? { zone: root.LRFZoneView.fresh(g.id, { station: at.zone.from }) } : { card: fresh(g.id) });
       v.ctx.redraw();
     } }, h('b', nameOf(g.id)), h('small', when(g.id)), P.icon('right'))))];
   }
@@ -546,13 +560,16 @@
     const book = App.state.plan.lrfNext?.waterFeed || {}, day = E.farmDayOf(Date.now(), E.farmTimeZone(App.state.plan)), phone = P.onPhone(), base = { ctx, book, day, phone, id: at.id, shut: !!App.windowState(), name: at.id ? nameOf(at.id) : 'Water',
       ahead: App.planYear() > Number(day.slice(0, 4)) ? App.planYear() : 0 };
     if (at.show === 'pick') return base;
+    if (at.show === 'zone') return { ...base, zone: at.zone };
     base.fed = ctx.fed(at.id);
     if (at.show === 'write') return base;
     // a season planned ahead has no water yet, so until it begins the page shows the year it is
     const year = Math.min(App.planYear(), Number(day.slice(0, 4))), season = G.season(eng(), book, at.id, day, year), week = G.thisWeek(eng(), book, at.id, day, ctx.weather());
     return { ...base, season, week, before: G.weeksBefore(eng(), book, at.id, season.weeks.slice(0, -1), ctx.kept), entries: G.entries(eng(), book, at.id, ctx.tests(at.id)) };
   }
-  const WORDS = { got: 'What it got', goals: 'What it got', write: 'Write down a watering', pick: 'Write down a watering' };
+  const WORDS = { got: 'What it got', goals: 'What it got', write: 'Write down a watering', zone: 'Set up a zone' };
+  /** What js/zoneview.js draws with. to(id, zone): the page moves on to another zone, in this garden or another. */
+  const tools = { key, choice, dial, slot, typed, inBed, bedRow, count, inches, gallons, to: (id, zone) => Object.assign(at, { id, zone }) };
   /** Draws the page into its place. Gives false, and draws nothing, once its garden is gone from the farm or switched off. */
   function render(host, ctx) {
     if (at.show !== 'pick' && !ctx.gardens().some(g => g.id === at.id)) {
@@ -560,12 +577,13 @@
       return false;
     }
     live = [];
-    const v = look(ctx), held = root.LRFDosatronView.focused(host), inside = at.from === 'got' && at.show === 'write';
+    const v = look(ctx), held = root.LRFDosatronView.focused(host), inside = at.from === 'got' && (at.show === 'write' || at.show === 'zone');
     const back = inside || (at.show === 'goals' && v.phone) ? () => {
-      Object.assign(at, { show: 'got', card: null, goals: null });
+      Object.assign(at, { show: 'got', card: null, goals: null, zone: null });
       ctx.redraw();
     } : leave;
-    const page = { got: gotPage, goals: gotPage, write: writePage, pick: pickPage }[at.show](v), words = at.show === 'goals' && v.phone ? titled(goalWords(v)) : WORDS[at.show];
+    v.done = back;
+    const page = { got: gotPage, goals: gotPage, write: writePage, zone: x => root.LRFZoneView.page(x, tools), pick: pickPage }[at.show](v), words = at.show === 'goals' && v.phone ? titled(goalWords(v)) : WORDS[at.show === 'pick' ? at.to : at.show];
     host.toggleAttribute('data-phone', v.phone);
     host.replaceChildren(h('div.np-w-garden', { dataset: { show: at.show, garden: at.id } }, [head(v, words, back), page].flat(Infinity).filter(Boolean)));
     held();

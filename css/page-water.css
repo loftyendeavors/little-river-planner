@@ -294,7 +294,7 @@
 .np-w-strips > [aria-pressed="false"], .np-w-bed-tiles > [aria-pressed="false"] { --np-pipe: var(--np-edge); background: var(--np-field); box-shadow: none; color: var(--np-mut); }
 .np-w-strips > [aria-pressed="false"] .np-tile, .np-w-bed-tiles > [aria-pressed="false"] .np-tile { opacity: 0.45; }
 .np-w-names { display: grid; grid-template-columns: repeat(var(--np-beds), minmax(0, 60px)); justify-content: space-between; gap: var(--np-space-8); margin-top: var(--np-space-12); font-weight: 600; text-align: center; }
-.np-w-names > [data-open="true"] { color: var(--np-mut); font-weight: 400; }
+.np-w-names > [data-quiet="true"] { color: var(--np-mut); font-weight: 400; }
 .np-w-names > span { justify-self: center; width: max-content; max-width: max(100%, min(96px, 912px / var(--np-beds))); }
 .np-w-pipe { position: absolute; top: 0; overflow: visible; fill: none; stroke: var(--np-pipe); stroke-width: 4; stroke-linejoin: round; }
 .np-w-bed-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: var(--np-space-8); margin-top: var(--np-space-8); }
@@ -318,6 +318,40 @@
 .np-w-ppm > p > b { font-size: var(--np-type-16); }
 .np-w-ppm > p > span { color: var(--np-g4); font-weight: 600; }
 .np-w-ppm > small { grid-column: 1 / -1; }
+/* ── setting up a zone (js/zoneview.js): the beds its valve waters are green, and no pipe is drawn, for nothing is running ── */
+.np-w-zone { --np-pipe: #0b120f; display: flex; flex-direction: column; padding: var(--np-space-16) var(--np-space-24); }
+.np-w-valves { display: grid; grid-template-columns: repeat(var(--np-beds), minmax(0, 1fr)); gap: var(--np-space-8); }
+.np-w-valves > button { display: flex; align-items: center; gap: var(--np-space-8); min-width: 0; min-height: 32px; padding: 0; border: 0; background: none; color: var(--np-mut); font: 400 var(--np-type-16)/20px var(--np-face); }
+.np-w-valves > button::before, .np-w-valves > button::after { content: ""; flex: 1 1 0; border-top: 1px solid var(--np-edge); }
+.np-w-valves > button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.np-w-valves > button[aria-current] { color: var(--np-g4); font-weight: 600; }
+.np-w-valves > button[aria-current]::before, .np-w-valves > button[aria-current]::after { border-top: 2px solid var(--np-g4); }
+.np-w-zone .np-w-strips { margin-top: var(--np-space-8); padding-top: 0; }
+.np-w-zone .np-w-strips::before, .np-w-zone .np-w-strips > button::before { display: none; }
+.np-w-zone .np-w-strips > button { height: 520px; }
+.np-w-zone .np-w-strips > button > span > i { width: 4px; margin-left: -2px; }
+.np-w-zone .np-w-strips > [aria-pressed="true"] { background: linear-gradient(90deg, #9fd0ae, #8cc49e); }
+.np-w-zone .np-w-strips > [aria-pressed="true"] > b { font-weight: 600; }
+.np-w-setup .np-w-bed-tiles > [aria-pressed="true"] { background: linear-gradient(#a6d4b4, #8cc49e); }
+.np-w-setup :is(.np-w-strips, .np-w-bed-tiles) > [aria-pressed="true"][data-open="true"] { background: var(--np-sheet, #fff); box-shadow: inset 0 0 0 2px #94c5a0; }
+.np-w-lead-beds { font: 600 var(--np-type-48)/48px var(--np-face); letter-spacing: -0.045em; }
+.np-w-row { display: flex; align-items: center; justify-content: space-between; gap: var(--np-space-12); min-height: 64px; border-bottom: 1px solid var(--np-line); }
+.np-w-row > p > * { display: block; }
+.np-w-row > p [data-bad] { color: var(--np-hot-ink); }
+.np-w-row > .np-w-dial > label { min-width: 88px; }
+.np-w-row > [data-look="line"] { border: 1px solid var(--np-edge); background: none; }
+.np-w-setup > .np-w-back { display: flex; align-items: center; gap: var(--np-space-12); }
+.np-w-back > p > * { display: block; }
+.np-w-back > p > b { font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.015em; }
+.np-w-setup select.np-input { padding-right: var(--np-space-32); text-overflow: ellipsis; }
+.np-w-tapes { margin: 0 calc(-1 * var(--np-space-16)); }
+.np-w-tapes > button { display: flex; align-items: center; justify-content: space-between; gap: var(--np-space-8); width: 100%; min-height: 64px; padding: 0 var(--np-space-16); border: 0; border-radius: var(--np-corner-12); background: none; color: var(--np-ink); font: 400 var(--np-type-15)/20px var(--np-face); text-align: left; }
+.np-w-tapes > button > span > * { display: block; }
+.np-w-tapes > [aria-pressed="true"] { background: var(--np-g1); }
+.np-w-tapes > button > b, .np-w-tapes > [aria-pressed="true"] small { color: var(--np-g4); }
+.np-w-side > .np-w-which > .np-key { flex: 1; }
+.np-w-side > .np-w-keys { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--np-space-8); }
+.np-w-past { display: grid; justify-items: start; gap: var(--np-space-8); padding: var(--np-space-12); border-radius: var(--np-corner-12); background: var(--np-field); }
 /* which garden, where none was named */
 .np-w-pick > button { display: flex; align-items: center; gap: var(--np-space-12); width: 100%; min-height: var(--np-key-big); padding: 0; border: 0; border-top: 1px solid var(--np-line); background: none; color: var(--np-ink); font: 400 var(--np-type-16)/20px var(--np-face); text-align: left; }
 .np-w-pick > button > small { margin-left: auto; }
@@ -335,6 +369,13 @@
 .np-water[data-phone] .np-w-bed-tiles { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .np-water[data-phone] .np-w-bed-tiles > button { gap: 0; }
 .np-water[data-phone] .np-w-bed-tiles :is(.np-tile, .np-tile > *) { width: 24px; height: 24px; }
+.np-water[data-phone] .np-w-lead-beds { font: 600 var(--np-type-30)/36px var(--np-face); letter-spacing: -0.03em; }
+.np-water[data-phone] .np-w-setup .np-w-bed-tiles { grid-template-columns: repeat(8, minmax(0, 1fr)); gap: var(--np-space-4); margin: 0; }
+.np-water[data-phone] .np-w-setup .np-w-bed-tiles > button { flex-direction: column; justify-content: space-between; height: 64px; padding: var(--np-space-4); font-weight: 400; }
+.np-water[data-phone] .np-w-setup .np-w-bed-tiles > button > b { flex: none; font-weight: inherit; }
+.np-water[data-phone] .np-w-setup .np-w-bed-tiles > [aria-pressed="true"] { font-weight: 600; }
+.np-water[data-phone] .np-w-setup .np-w-bed-tiles :is(.np-tile, .np-tile > *) { width: 32px; height: 32px; }
+.np-water[data-phone] .np-w-row > .np-w-dial > label { min-width: 72px; }
 .np-water[data-phone] .np-w-side > .np-w-said:last-child { text-align: center; }
 .np-water[data-phone] .np-w-side { gap: var(--np-space-8); }
 .np-w-dosa .np-w-ring { width: 56px; height: 56px; }
