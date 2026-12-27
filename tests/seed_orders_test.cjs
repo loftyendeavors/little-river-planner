@@ -111,7 +111,7 @@ test('one device says one of two came and the other that both did: there are sti
 const total = inv => held(inv).seeds.reduce((n, x) => n + x), left = (inv, id, n, who) => SL.countLot(inv, id, { quantity: n }, who());
 test('one device takes in one of two; the other takes in both and has 390 left, or 150: that is what is left after they join', () => {
   const inv = TWO(), id = inv.lots[0].id, one = SL.receiveLot(inv, id, laptop(), { packs: 1 }), both = SL.receiveLot(inv, id, phone());
-  for (const n of [390, 150, 0]) joined(inv, one, left(both, id, n, phone), after => same([total(after), after.lots.every(l => l.quantity >= 0)], [n, true]));
+  for (const n of [390, 150, 0]) joined(inv, one, left(both, id, n, phone), after => same([total(after), after.lots.every(l => l.quantity >= 0), lots(after).filter(l => l[3] === 'ordered').length], [n, true, n ? 1 : 0]));
   const rest = one.lots[1].id, further = SL.receiveLot(one, rest, laptop());
   joined(inv, further, left(both, id, 150, phone), after => same(held(after).seeds, [150, 0]));
 });
@@ -128,6 +128,18 @@ test('three packets: one device says one came, the other two; or one goes on to 
   joined(inv, SL.receiveLot(one, one.lots[1].id, laptop(), { packs: 1 }), left(SL.receiveLot(inv, id, phone()), id, 90, phone), after => same(total(after), 90));
   const two = SL.receiveLot(one, one.lots[1].id, laptop(), { packs: 1 }), last = two.lots.find(l => l.status === 'ordered').id;
   for (const undone of [one, inv]) joined(two, undone, SL.receiveLot(two, last, phone()), after => same(total(after), 600));
+});
+test('an order a hair off its packets times their size comes in part and still joins', () => {
+  const inv = SL.addLot(SL.emptyInventory(), { key: KEY, unit: 'g', quantity: 56.7, packSize: 28.349523, packs: 2, status: 'ordered' }, ordering());
+  joined(inv, SL.receiveLot(inv, inv.lots[0].id, laptop(), { packs: 1 }), inv, after => same(Math.round(held(after).g.reduce((n, x) => n + x) * 1e6) / 1e6, 56.7));
+});
+test('a packet turned from seeds to grams on one device while part of its order comes on the other, or that is undone: the plans are not joined, and the reason is said', () => {
+  const inv = TWO(), id = inv.lots[0].id, one = SL.receiveLot(inv, id, laptop(), { packs: 1 }), grams = (stock, quantity) => SL.moveLot(stock, id, { unit: 'g', quantity }, phone());
+  for (const [start, a, b] of [[inv, one, grams(inv, 10)], [one, inv, grams(one, 5)]]) for (const [mine, theirs] of [[a, b], [b, a]]) {
+    const res = M.merge(plan(start), plan(mine), plan(theirs));
+    same([res.ok, /another unit/.test(res.why)], [false, true]);
+  }
+  joined(one, grams(one, 5), SL.receiveLot(one, one.lots[1].id, phone()), after => same(held(after), { g: [5, 0], seeds: [200, 0] }));
 });
 test('sown on both devices, more than the first packet holds: from the second where one device had it in too, and called short where both know it is on the way', () => {
   const e = E.create(FARM, Lib), byKey = new Map();

@@ -547,6 +547,13 @@
     }
     let plantings = plan.plantings;
     const theirsById = new Map(listOf(theirs, 'plantings').map(p => [p.id, p])), iT = stockOf(theirs);
+    // Seeds set apart can't be taken off grams. A lot turned to another unit on one side while the other set packets apart from it,
+    // or took that back, is for the grower to settle: the two plans are not joined.
+    const lotsBy = inv => new Map(listOf(inv, 'lots').map(l => [l.id, l])), was = lotsBy(iS), apartIn = [iS, iM, iT].map(setApart);
+    for (const [turned, other] of [[iM, 2], [iT, 1]]) for (const [id, lot] of lotsBy(turned)) {
+      const before = was.get(id);
+      if (before && lot.unit !== before.unit && !near(apartIn[other](id), apartIn[0](id))) throw new Error('A seed packet was turned to another unit on one device while part of its order came on the other.');
+    }
     // Whose record of each sowing stands, so that what it took, and the lines of the change log that say so, come from one side.
     //   its planting was joined in this merge    the side whose story of that job stood (joinPlanting)
     //   its planting is in the joined plan       the side whose log agrees with the seed lines the planting ended up with
@@ -602,14 +609,16 @@
     // Seed drawn on one side from an order it took in whole can be seed in the packets the other side set apart: the lot takes that
     // much back from them before any of it is called short. Packets both sides know to be a lot of their own are left alone.
     const takeBack = (id, short) => {
+      const unit = (lots.find(l => isObj(l) && l.id === id) || {}).unit;
       let got = 0;
       for (let i = 0; i < lots.length && short - got > 1e-6; i++) {
         const to = isObj(lots[i]) && lots[i].splitFrom === id && lots[i].deleted !== true ? want.get(lots[i].id) : null;
-        if (!to || (to.mine && to.theirs)) continue;
+        if (!to || (to.mine && to.theirs) || lots[i].unit !== unit) continue;
         if (to.q < short - got) to.q = round6(to.q + takeBack(lots[i].id, short - got - to.q));
         const n = Math.min(Math.max(0, to.q), short - got);
         to.q = round6(to.q - n); got = round6(got + n);
         lots[i] = { ...lots[i], splitQuantity: round6(num(lots[i].splitQuantity) - n) };
+        if (to.q < 1e-6 && lots[i].status === 'ordered') lots[i] = { ...lots[i], deleted: true, usable: false };   // it came with the lot, so there is nothing more on the way
       }
       return got;
     };

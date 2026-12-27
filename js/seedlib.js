@@ -446,6 +446,7 @@
       let restId = `${lot.id}_rest`;
       for (let n = 2; lib.lots.some(l => l && l.id === restId); n++) restId = `${lot.id}_rest${n}`;
       const rest = share(packs - came), kept = { ...lot, quantity: trim6(lot.packSize * came), updatedAt: ctx.now }, at = lib.lots.indexOf(lot);
+      rest.quantity = trim6(lot.quantity - kept.quantity);   // what is left and not packets times size, which can be a hair off the lot
       Object.assign(rest, { id: restId, updatedAt: ctx.now, splitFrom: lot.id, splitQuantity: rest.quantity });
       lib.lots.splice(at, 1, kept, rest);
       logged(lib, 'add', null, rest, 'Still on the way.', ctx);
@@ -861,7 +862,7 @@
     const groups = new Map();
     for (const lot of inventory && Array.isArray(inventory.lots) ? inventory.lots : []) {
       if (!lot || typeof lot !== 'object' || lot.deleted === true) continue;
-      const waits = lifeOf(lot) === 'ordered' && !(lot.splitFrom && !(lot.quantity > 0)), came = !waits && lifeOf(lot) === 'usable' && !!lot.receivedDate;
+      const waits = lifeOf(lot) === 'ordered', came = !waits && lifeOf(lot) === 'usable' && !!lot.receivedDate;
       if (!waits && !came) continue;
       const date = orderedOn(lot), number = String(lot.orderNumber || ''), supplier = String(lot.supplier || '').trim(), key = [supplierKey(supplier) || norm(supplier), number || date].join('|');
       if (!groups.has(key)) groups.set(key, { key, supplier, number, date, lots: [], waiting: 0 });

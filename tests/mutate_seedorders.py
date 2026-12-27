@@ -24,7 +24,10 @@ NODE = [
  ("packets set apart are a change to the lot they came off", JN, "e.kind !== 'split' && isObj(e.before)", "isObj(e.before)"),
  ("a join does not take packets set apart off the lot", JN, " + apart(lot.id) - (lt ? apartT : apartM)(lot.id)), clash", "), clash"),
  ("a lot drawn below zero takes nothing back from packets set apart", JN, "    for (const [id, to] of want) if (to.q < -1e-6) to.q = round6(to.q + takeBack(id, -to.q));\n", ""),
- ("a lot takes back packets both devices know to be on the way", JN, "if (!to || (to.mine && to.theirs)) continue;", "if (!to) continue;"),
+ ("a lot takes back packets both devices know to be on the way", JN, "if (!to || (to.mine && to.theirs) || ", "if (!to || "),
+ ("a split loses the hair an order is off its packets", LB, "rest.quantity = trim6(lot.quantity - kept.quantity);", ""),
+ ("seeds set apart are taken off grams", JN, "if (before && lot.unit !== before.unit && !near(", "if (false && !near("),
+ ("a packet that came with the lot still waits", JN, "if (to.q < 1e-6 && lots[i].status === 'ordered') lots[i]", "if (false) lots[i]"),
  ("packets lose the lot they came off when that one is taken back", JN, "return !usable(from) || from === lot.splitFrom ? lot : { ...lot, splitFrom: from };", "return lot;"),
 ]
 PAGE = [
