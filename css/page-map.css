@@ -501,7 +501,7 @@ body:not(.phone) .np-curve::before { content: ""; position: absolute; inset: -12
 .phone > .np-map .np-over-map:has(> :is(.np-drawer:not([inert]), .np-menu[data-on])) > .np-scrim { opacity: 1; pointer-events: auto; }
 body.phone:has(> .np-map:not([hidden])) .toast { inset: auto 12px calc(var(--np-foot) + env(safe-area-inset-bottom, 0px) + 8px); width: auto; max-width: none; height: auto; min-height: var(--np-key-big); padding-left: var(--np-space-16); transform: none; justify-content: space-between; white-space: normal; }
 /* a garden opened there: its card, its ground, and every bed a button of its own */
-.np-pocket { position: absolute; left: 0; right: 0; top: 52px; bottom: 0; z-index: 2; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; touch-action: pan-y; pointer-events: auto; }
+.np-pocket { position: absolute; left: 0; right: 0; top: 68px; bottom: 0; z-index: 2; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; touch-action: pan-y; pointer-events: auto; }
 .np-pocket::-webkit-scrollbar { display: none; }
 .np-pocket > .np-open { padding-bottom: var(--np-space-12); box-sizing: content-box; touch-action: pan-y; }
 :is(.np-pocket-card, .np-pocket-shade) { position: absolute; left: 0; right: 0; top: 0; bottom: 12px; border-radius: var(--np-corner-18); }

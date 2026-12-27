@@ -43,20 +43,22 @@
     const drawer = new Cards.Drawer(), host = h('div.np-details-card');
     own.menu.before(drawer.el);
 
+    /** A phone's head has no room for a field's name and a ten's numbers in one line: the numbers come first, the field's name under them. */
+    const titled = g => (phone() && g.field ? `Beds ${g.says}` : g.name);
     const garden = new Pocket.Opened(own.over, { view, studio, tell: {
       name: (id, g) => page.words(id, g),
       headline: words => {
         const g = garden.now && garden.now.garden;
-        if (g) own.name.textContent = g.name;   // here and not as it opens alone: its name can change while it stands open
+        if (g) own.name.textContent = titled(g);   // here and not as it opens alone: its name can change while it stands open
         const [open] = g && phone() && g.kind === 'beds' ? say().name(g, view.day, 'name') : [];
-        own.about.textContent = g && phone() && g.kind === 'beds' ? [beds(g.beds.length), open && open.toLowerCase()].filter(Boolean).join(', ') : words;
+        own.about.textContent = g && phone() && g.kind === 'beds' ? [g.field ? lay().bed(g.beds[0].id).garden.name : beds(g.beds.length), open && open.toLowerCase()].filter(Boolean).join(', ') : words;
       },
       made: S => mover.hands(S),
       turns: () => putAway(),
       opened: g => {
         opened = Date.now();
         if (own.root.hasAttribute('data-season')) page.season(false);
-        own.name.textContent = g.name;
+        own.name.textContent = titled(g);
         own.root.setAttribute('data-open', '');
         page.unsay();
         if (tool && tool.into) tool.into(g);

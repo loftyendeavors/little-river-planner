@@ -16,7 +16,7 @@
   'use strict';
   const UI = root.LRFUI, Parts = root.LRFParts, Cards = root.LRFMapCard, Draw = root.LRFMapDraw, Lay = root.LRFMapLay, { h } = UI;
   const { Spring, LEN, still, later, clamp, smooth, lerp, round3, round5, move } = root.LRFSpring;
-  const TOP = 60, FOOT = 72, SHEET = 308, SIDE = 12, PAD = 12, GAP = 6;
+  const TOP = 76, FOOT = 72, SHEET = 308, SIDE = 12, PAD = 12, GAP = 6;
   const on = Parts.onPhone;
 
   // ── the farm, folded ──

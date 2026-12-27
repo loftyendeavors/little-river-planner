@@ -29,6 +29,7 @@ SCATTERED = """() => { const flat = LRFMapPage.flat(), v = LRFMapPage.view(), ov
 # every garden opened, and every bed, tower and crop of crates in it pressed: its card, the crops that can go in, or its details
 PRESSED = """async day => { const P = LRFMapPage, A = P.acts(), bad = [], w = ms => new Promise(r => setTimeout(r, ms)); P.view().setDay(day);
   for (const g of P.lay().gardens) { A.goGarden(g.ids[0]); await w(420); const beds = A.garden.now.beds;
+    const keys = Math.max(...[...document.querySelectorAll('.np-map .np-head .np-key')].map(k => k.getBoundingClientRect().bottom)); if (!(beds.closest('.np-open').getBoundingClientRect().top >= keys)) bad.push([g.name, 'over the keys at the top']);
     if (beds.scrollWidth > innerWidth || [...beds.querySelectorAll('button')].some(b => { const r = b.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth || r.height < (b.dataset.lies === 'lying' ? 36 : 44); })) bad.push([g.name, 'past the side, or too small to press']);
     for (const b of [...beds.querySelectorAll('button')]) { const id = b.dataset.bed, open = g.kind !== 'crates' && !P.say().cropsOn(id, day).length && P.say().isOpen(id, day); b.click();
       const f = A.face(); if (open ? A.mode() !== 'crops' : !f || f.bed !== id) bad.push([g.name, id, f && f.kind, A.mode()]); if (open) A.esc(); else LRFApp.select(null); }
@@ -51,7 +52,7 @@ with sync_playwright() as p:
         at, sheet = f"{width} wide: ", page.locator(".np-doing")
         bad = page.evaluate(FARM); check(at + "the whole farm stands between the sides of the screen, no garden over another", not bad and page.evaluate("document.documentElement.scrollWidth <= innerWidth"), bad)
         bad = page.evaluate(SCATTERED); check(at + "however the gardens were set down by hand, none lies on another", not bad, bad[:5])
-        bad = page.evaluate(PRESSED, 200); check(at + "every garden fills the screen, and every bed, tower and crate in it answers a press", not bad, bad)
+        bad = page.evaluate(PRESSED, 200); check(at + "every garden fills the screen under the keys at the top, and every bed, tower and crate in it answers a press", not bad, bad)
 
         # towers that say the same share their words, and each is still pressed as itself
         tower = page.evaluate("() => { const P = LRFMapPage; for (const g of P.lay().gardens.filter(g => g.kind === 'towers')) P.acts().goGarden(g.ids[0]); return [...document.querySelectorAll('.np-pocket [data-lies=towers]')].map(b => [...b.querySelectorAll('[data-piece]')].map(x => x.dataset.piece)).find(x => x.length > 1)?.at(-1) || ''; }")
