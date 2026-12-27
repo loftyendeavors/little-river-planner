@@ -13,16 +13,16 @@
 .np-scale button { position: relative; flex: 1 1 auto; min-width: 0; padding: 0 var(--np-space-4); border: 0; border-radius: var(--np-corner-8); background: none; color: var(--np-ink); font: 400 var(--np-type-16)/20px var(--np-face); white-space: nowrap; }
 .np-scale button[aria-pressed="true"] { font-weight: 600; }
 .np-scale[data-many] { gap: var(--np-space-4); background: var(--np-g1); }
-.np-scale[data-many] button[aria-pressed="true"] { background: #fff; }
+.np-scale[data-many] button[aria-pressed="true"] { background: var(--np-white); }
 /* a photo to press */
 .np-photo { position: relative; min-width: 0; min-height: 0; padding: 0; overflow: hidden; border: 0; border-radius: var(--np-corner-12); background: var(--np-tray); }
 .np-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.np-photo b { position: absolute; left: 8px; bottom: 8px; max-width: calc(100% - 16px); padding: var(--np-space-8) var(--np-space-12); border-radius: var(--np-corner-8); background: #fff; color: var(--np-ink); font: 600 var(--np-type-16)/16px var(--np-face); text-align: left; }
+.np-photo b { position: absolute; left: 8px; bottom: 8px; max-width: calc(100% - 16px); padding: var(--np-space-8) var(--np-space-12); border-radius: var(--np-corner-8); background: var(--np-white); color: var(--np-ink); font: 600 var(--np-type-16)/16px var(--np-face); text-align: left; }
 .np-photo i { position: absolute; right: 8px; top: 8px; min-width: 32px; height: 32px; padding: 0 var(--np-space-8); border-radius: var(--np-corner-round); background: var(--np-g4); color: #fff; font: 600 var(--np-type-16)/32px var(--np-face); }
 .np-photo[aria-pressed="true"]::after { content: ""; position: absolute; inset: 0; border-radius: var(--np-corner-12); box-shadow: inset 0 0 0 4px var(--np-g4); }
 .np-photo[aria-pressed="true"] b { background: var(--np-g4); color: #fff; }
 /* a job to tick: it shares the height there is, and once ticked it folds to its name */
-.np-tick { flex: 1 0 0; display: flex; align-items: center; gap: var(--np-space-12); width: 100%; min-height: min-content; max-height: 232px; padding: 0 0 0 var(--np-space-12); overflow: hidden; border: 0; border-radius: var(--np-corner-18); background: #fff; color: var(--np-ink); font: 400 var(--np-type-16)/20px var(--np-face); text-align: left; }
+.np-tick { flex: 1 0 0; display: flex; align-items: center; gap: var(--np-space-12); width: 100%; min-height: min-content; max-height: 232px; padding: 0 0 0 var(--np-space-12); overflow: hidden; border: 0; border-radius: var(--np-corner-18); background: var(--np-sheet); color: var(--np-ink); font: 400 var(--np-type-16)/20px var(--np-face); text-align: left; }
 .np-tick > i { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--np-corner-round); box-shadow: inset 0 0 0 2px var(--np-mut); color: transparent; }
 .np-tick > i .np-icon { width: 24px; height: 24px; stroke-width: 3; }
 .np-tick p { flex: 1; min-width: 0; min-height: 88px; align-content: center; padding: var(--np-space-12) 0; }
@@ -37,7 +37,7 @@
 .np-tick[aria-pressed="true"] p { min-height: 0; }
 .np-tick[aria-pressed="true"] :is(small, span) { display: none; }
 /* the beds of a place, to touch where something stands: every word of a bed starts on the bed's own left edge, and North and South on the first bed's */
-.np-beds { display: grid; grid-template: auto minmax(0, 1fr) auto / repeat(var(--np-beds), minmax(64px, 152px)); justify-content: space-evenly; gap: 0 var(--np-space-12); height: 100%; padding: var(--np-space-12) var(--np-space-16); overflow: auto hidden; border-radius: var(--np-corner-18); background: #fff; }
+.np-beds { display: grid; grid-template: auto minmax(0, 1fr) auto / repeat(var(--np-beds), minmax(64px, 152px)); justify-content: space-evenly; gap: 0 var(--np-space-12); height: 100%; padding: var(--np-space-12) var(--np-space-16); overflow: auto hidden; border-radius: var(--np-corner-18); background: var(--np-sheet); }
 .np-beds > small { grid-column: 1; color: var(--np-mut); font: 400 var(--np-type-15)/20px var(--np-face); }
 .np-bed { grid-row: 2; container-type: inline-size; display: flex; flex-direction: column; min-width: 0; padding: var(--np-space-8) 0; }
 .np-bed > header { flex: none; padding-bottom: var(--np-space-8); font: 400 var(--np-type-15)/20px var(--np-face); }
@@ -56,7 +56,7 @@
 .np-bed-plants > u { position: absolute; left: 6%; right: 6%; border-radius: var(--np-corner-18); background: #f8a27a; filter: blur(13px); opacity: 0.8; transition: top var(--speed-press) var(--ease), height var(--speed-press) var(--ease); }
 .np-bed-plants > u[data-look="note"] { background: #f6dca6; }
 .np-bed-plants > u[data-look="blue"] { background: #b9d3ea; }
-.np-bed-plants > em { position: absolute; left: var(--np-space-4); max-width: calc(100% - 8px); padding: var(--np-space-4); border-radius: var(--np-corner-8); background: #fff; color: var(--np-amb-ink); font: 600 var(--np-type-13)/16px var(--np-face); }
+.np-bed-plants > em { position: absolute; left: var(--np-space-4); max-width: calc(100% - 8px); padding: var(--np-space-4); border-radius: var(--np-corner-8); background: var(--np-sheet); color: var(--np-amb-ink); font: 600 var(--np-type-13)/16px var(--np-face); }
 .np-bed-plants > em[data-look="hot"] { color: var(--np-hot-ink); }
 .np-bed-plants > em[data-look="blue"] { color: var(--np-blu-ink); }
 @container (min-width: 121px) {
@@ -87,10 +87,10 @@
 .np-walk-marks i[data-on] { background: var(--np-g4); }
 .np-walk-crest { display: none; }
 .np-walk-crest svg { width: 28px; height: 28px; }
-.np-walk-see { position: relative; isolation: isolate; min-width: 0; min-height: 0; overflow: hidden; border-radius: var(--np-corner-18); background: #fff; }
+.np-walk-see { position: relative; isolation: isolate; min-width: 0; min-height: 0; overflow: hidden; border-radius: var(--np-corner-18); background: var(--np-sheet); }
 .np-walk-page[data-kind="list"] > .np-walk-see { overflow: auto; background: none; }
 .np-walk-cover { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.np-walk-say { display: flex; flex-direction: column; gap: var(--np-space-16); min-width: 0; padding: var(--np-space-24); border-radius: var(--np-corner-18); background: #fff; }
+.np-walk-say { display: flex; flex-direction: column; gap: var(--np-space-16); min-width: 0; padding: var(--np-space-24); border-radius: var(--np-corner-18); background: var(--np-sheet); }
 .np-walk-words { font: 400 var(--np-type-16)/20px var(--np-face); text-wrap: balance; }
 .np-walk-words h1 { min-height: 48px; margin: var(--np-space-4) 0 var(--np-space-8); align-content: center; font: 600 var(--np-type-48)/48px var(--np-face); letter-spacing: -0.045em; word-spacing: 0.08em; }
 .np-walk-words h1[data-long] { font: 600 var(--np-type-30)/36px var(--np-face); letter-spacing: -0.03em; }
@@ -106,7 +106,7 @@
 .np-walk-page[data-crop] > .np-walk-see:has(> .np-walk-gap, > .np-walk-plant) { touch-action: pan-y; }
 .np-walk-gap { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: var(--np-ink); stroke-width: 2; stroke-linecap: round; pointer-events: none; }
 .np-walk-gap path:first-child { stroke: #fff; stroke-width: 6; }
-.np-walk-tag { position: absolute; z-index: 2; height: 32px; padding: 0 var(--np-space-12); border-radius: var(--np-corner-8); background: #fff; font: 600 var(--np-type-16)/32px var(--np-face); white-space: nowrap; pointer-events: none; }
+.np-walk-tag { position: absolute; z-index: 2; height: 32px; padding: 0 var(--np-space-12); border-radius: var(--np-corner-8); background: var(--np-white); font: 600 var(--np-type-16)/32px var(--np-face); white-space: nowrap; pointer-events: none; }
 .np-walk-plant + .np-walk-tag { left: 16px; }
 .np-walk-tag[data-foot] { left: 50%; transform: translateX(-50%); }
 /* a report's three figures, side by side over the foot of the picture */
@@ -115,7 +115,7 @@
 .np-walk-figures small { display: block; font-size: var(--np-type-16); line-height: 20px; }
 .np-walk .np-walk-figures input { width: 100%; height: 40px; padding: 0; border: 0; outline: 0; box-shadow: none; background: none; color: var(--np-ink); font: 600 var(--np-type-30)/36px var(--np-face); letter-spacing: -0.03em; text-align: center; }
 .np-walk-figures input::placeholder { color: var(--np-mut); opacity: 1; }
-.np-walk-figures label:focus-within, .np-walk-figures:not(:focus-within) label:first-child:has(:placeholder-shown) { background: #fff; }
+.np-walk-figures label:focus-within, .np-walk-figures:not(:focus-within) label:first-child:has(:placeholder-shown) { background: var(--np-sheet); }
 .np-walk .np-walk-figures label:focus-within { box-shadow: inset 0 0 0 2px var(--np-g4); }
 .np-walk .np-walk-figures input:is(:hover, :focus-visible) { outline: 0; box-shadow: none; }
 .np-walk-reel { display: flex; height: 100%; transition: transform var(--speed-move) var(--ease); }
@@ -123,10 +123,10 @@
 .np-walk-evening { position: absolute; z-index: 2; right: 16px; width: max-content; min-width: 116px; }
 .np-walk-evening > div { position: relative; width: 116px; height: 116px; margin: 0 auto; overflow: hidden; border-radius: var(--np-corner-round); box-shadow: 0 0 0 4px #fff; }
 .np-walk-evening canvas { position: absolute; left: -14px; top: 4px; width: 144px; height: 144px; }
-.np-walk-evening > span { position: relative; display: block; width: max-content; margin: -16px auto 0; padding: var(--np-space-4) var(--np-space-12); border-radius: var(--np-corner-8); background: #fff; font: 600 var(--np-type-16)/20px var(--np-face); }
+.np-walk-evening > span { position: relative; display: block; width: max-content; margin: -16px auto 0; padding: var(--np-space-4) var(--np-space-12); border-radius: var(--np-corner-8); background: var(--np-sheet); font: 600 var(--np-type-16)/20px var(--np-face); }
 
 /* a find: its photo whole on a computer, and how many plants have it */
-.np-walk-dots { position: absolute; z-index: 2; left: 50%; width: 236px; padding: var(--np-space-16) var(--np-space-16) var(--np-space-12); transform: translateX(-50%); border-radius: var(--np-corner-18); background: #fff; font: 400 var(--np-type-15)/20px var(--np-face); text-align: center; }
+.np-walk-dots { position: absolute; z-index: 2; left: 50%; width: 236px; padding: var(--np-space-16) var(--np-space-16) var(--np-space-12); transform: translateX(-50%); border-radius: var(--np-corner-18); background: var(--np-sheet); font: 400 var(--np-type-15)/20px var(--np-face); text-align: center; }
 .np-walk-dots svg { display: block; width: 100%; margin-bottom: var(--np-space-8); }
 .np-walk-dots circle { fill: var(--np-g2); transition: fill var(--speed-press) var(--ease); }
 .np-walk-dots circle[data-on] { fill: var(--np-hot-ink); }
@@ -142,7 +142,7 @@
 :is(.np-stem, .np-stem-mm, .np-stem-word) { position: absolute; left: 0; top: 0; pointer-events: none; will-change: transform; }
 .np-stem { transform-origin: 0 0; }
 .np-stem img { position: absolute; top: 0; max-width: none; }
-.np-stem-fade { position: absolute; inset: auto 0 0; z-index: 3; background: linear-gradient(transparent, var(--np-under, #fff) var(--np-solid)); pointer-events: none; }
+.np-stem-fade { position: absolute; inset: auto 0 0; z-index: 3; background: linear-gradient(transparent, var(--np-under, var(--np-sheet)) var(--np-solid)); pointer-events: none; }
 :is(.np-stem-mm, .np-stem-word) { z-index: 4; width: 160px; margin-left: -80px; font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.015em; text-align: center; }
 .np-stem-mm b { display: inline-block; font: 600 var(--np-type-64)/64px var(--np-face); letter-spacing: -0.045em; }
 .np-stem-mm small { position: absolute; bottom: 4px; font: 600 var(--np-type-30)/36px var(--np-face); letter-spacing: -0.02em; }
@@ -163,7 +163,7 @@
 .np-walk-two > * { flex: 1; min-width: 0; padding-inline: var(--np-space-8); }
 .np-walk-facts p { display: flex; align-items: center; justify-content: space-between; min-height: 48px; border-top: 1px solid var(--np-line); color: var(--np-mut); font-size: var(--np-type-16); }
 .np-walk-facts b { color: var(--np-ink); }
-.np-walk-field { display: flex; align-items: center; gap: var(--np-space-8); height: var(--np-key-big); padding: 0 var(--np-space-16); border-radius: var(--np-corner-12); background: #fff; box-shadow: inset 0 0 0 2px var(--np-g4); }
+.np-walk-field { display: flex; align-items: center; gap: var(--np-space-8); height: var(--np-key-big); padding: 0 var(--np-space-16); border-radius: var(--np-corner-12); background: var(--np-white); box-shadow: inset 0 0 0 2px var(--np-g4); }
 .np-walk-field input { flex: 1; width: 100%; min-width: 0; padding: 0; border: 0; outline: 0; background: none; color: var(--np-ink); font: 600 var(--np-type-20)/24px var(--np-face); }
 .np-walk .np-walk-field input:enabled { outline: 0; box-shadow: none; }
 .np-walk-field small { color: var(--np-mut); font-size: var(--np-type-15); }
@@ -174,10 +174,10 @@
 .np-walk-stack { display: flex; flex-direction: column; gap: var(--np-space-12); min-height: 100%; }
 .np-walk-stack > .np-walk-photos { flex: 1; height: auto; min-height: 240px; }
 .np-walk-rows { display: grid; gap: var(--np-space-8); }
-.np-walk-choice, .np-walk-line { display: flex; align-items: center; gap: var(--np-space-12); width: 100%; min-height: 64px; padding: var(--np-space-12) var(--np-space-16); border: 0; border-radius: var(--np-corner-12); background: #fff; color: var(--np-ink); font: 400 var(--np-type-16)/20px var(--np-face); text-align: left; }
+.np-walk-choice, .np-walk-line { display: flex; align-items: center; gap: var(--np-space-12); width: 100%; min-height: 64px; padding: var(--np-space-12) var(--np-space-16); border: 0; border-radius: var(--np-corner-12); background: var(--np-sheet); color: var(--np-ink); font: 400 var(--np-type-16)/20px var(--np-face); text-align: left; }
 .np-walk-choice { flex-direction: column; align-items: flex-start; justify-content: center; gap: var(--np-space-4); }
 .np-walk-choice[aria-pressed="true"] { background: var(--np-g1); box-shadow: inset 0 0 0 2px var(--np-g4); }
-.np-walk-out { width: 100%; padding: var(--np-space-12) var(--np-space-16); border-radius: var(--np-corner-12); background: #fff; font: 400 var(--np-type-16)/20px var(--np-face); }
+.np-walk-out { width: 100%; padding: var(--np-space-12) var(--np-space-16); border-radius: var(--np-corner-12); background: var(--np-sheet); font: 400 var(--np-type-16)/20px var(--np-face); }
 .np-walk-out p { margin-top: var(--np-space-8); padding-top: var(--np-space-8); border-top: 1px solid var(--np-line); }
 .np-walk-out :is(span, small) { display: block; }
 .np-walk-line p { flex: 1; min-width: 0; }
@@ -203,7 +203,7 @@
 .np-walk-house h2 { margin-bottom: var(--np-space-4); font: 600 var(--np-type-48)/48px var(--np-face); letter-spacing: -0.045em; }
 .np-walk-house h2[data-long] { font: 600 var(--np-type-30)/36px var(--np-face); letter-spacing: -0.03em; }
 .np-walk-house .np-key { display: flex; width: 100%; max-width: 440px; margin: var(--np-space-12) auto 0; }
-.np-walk-outside { display: flex; align-items: center; justify-content: space-between; gap: var(--np-space-12); padding: var(--np-space-12) var(--np-space-12) var(--np-space-12) var(--np-space-24); border-radius: var(--np-corner-18); background: #fff; }
+.np-walk-outside { display: flex; align-items: center; justify-content: space-between; gap: var(--np-space-12); padding: var(--np-space-12) var(--np-space-12) var(--np-space-12) var(--np-space-24); border-radius: var(--np-corner-18); background: var(--np-sheet); }
 .np-walk-outside :is(b, small) { display: block; }
 .np-walk-outside b { font: 600 var(--np-type-20)/24px var(--np-face); }
 .np-walk-outside .np-key { min-width: 96px; background: var(--np-field); }
@@ -231,7 +231,7 @@
 .np-walk-own:focus-within { box-shadow: inset 0 0 0 2px var(--np-g4); }
 
 /* the end of a house: a word a crop, the beds with a number where a find is asked about again, and the finds by number */
-.np-walk-sum { width: 100%; padding: var(--np-space-16); border-radius: var(--np-corner-18); background: #fff; font: 400 var(--np-type-16)/20px var(--np-face); }
+.np-walk-sum { width: 100%; padding: var(--np-space-16); border-radius: var(--np-corner-18); background: var(--np-sheet); font: 400 var(--np-type-16)/20px var(--np-face); }
 .np-walk-jobs > .np-walk-sum { max-width: 560px; }
 .np-walk-sum dl { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--np-space-8) var(--np-space-16); margin: 0 0 var(--np-space-12); }
 .np-walk-sum dt { color: var(--np-mut); }
@@ -276,7 +276,7 @@
 .phone .np-walk-top { flex: none; margin: 0 var(--np-space-12); }
 .phone .np-walk-top > * { box-shadow: 0 1px 2px color-mix(in srgb, var(--np-ink) 14%, transparent), 0 4px 12px color-mix(in srgb, var(--np-ink) 8%, transparent); }
 .phone .np-walk-crest { display: inline-flex; }
-.phone .np-walk-plate { display: block; height: var(--np-key); padding: var(--np-space-8) var(--np-space-12) 0; border-radius: var(--np-corner-12); background: #fff; }
+.phone .np-walk-plate { display: block; height: var(--np-key); padding: var(--np-space-8) var(--np-space-12) 0; border-radius: var(--np-corner-12); background: var(--np-white); }
 .phone .np-walk-plate p { gap: var(--np-space-4); color: var(--np-ink); font: 400 var(--np-type-16)/20px var(--np-face); }
 .phone .np-walk-plate b { font: inherit; font-weight: 600; letter-spacing: 0; }
 .phone .np-walk-plate p:last-child { padding-top: var(--np-space-8); }
@@ -296,7 +296,7 @@
 .phone .np-walk-keys:has(> .np-walk-wide) { flex-wrap: wrap; }
 .phone .np-walk-keys > .np-walk-wide { flex: 0 0 100%; }
 .phone .np-walk-wide + .np-key { flex: 1; min-width: 0; }
-.phone .np-walk-keys .np-key[data-look="white"] { background: #fff; }
+.phone .np-walk-keys .np-key[data-look="white"] { background: var(--np-white); }
 .phone .np-walk-photos { gap: var(--np-space-8); }
 .phone .np-walk-photos > * { grid-column: span 6; }
 .phone .np-walk-photos > :last-child:nth-child(odd) { grid-column: span 12; }
@@ -308,7 +308,7 @@
 .phone .np-walk-house { border-radius: 0; }
 .phone .np-walk-house .np-key { max-width: none; }
 .phone .np-walk-outside { height: 80px; margin-bottom: env(safe-area-inset-bottom, 0px); padding: 0 var(--np-space-12) 0 var(--np-space-16); border-radius: 0; background: none; }
-.phone .np-walk-outside .np-key { background: #fff; }
+.phone .np-walk-outside .np-key { background: var(--np-white); }
 /* the jobs stand between the top row and the words */
 .phone .np-walk-jobs { inset: var(--np-walk-from, 72px) 0 var(--np-walk-upto, 220px); padding: 0 var(--np-space-12); }
 .phone .np-walk-jobs > :last-child { margin-bottom: 0; }

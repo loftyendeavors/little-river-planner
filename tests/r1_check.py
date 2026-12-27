@@ -352,7 +352,7 @@ with sync_playwright() as pw:
     go(page, 'map'); wait(400)
     end = js("return { key: A.contentKey(), undo: S.undo.length, n: S.plan.plantings.length, bg: getComputedStyle(document.body).backgroundColor };")
     check("after all of it the plan is as it was found", end["key"] == key0 and end["undo"] == 0 and end["n"] == start["n"], end)
-    check("the page is light, whatever the computer says", end["bg"] == "rgb(228, 235, 231)", end["bg"])   # the sage ground, under every page
+    check("the page is light, whatever the computer says", end["bg"] == "rgb(228, 235, 231)", end["bg"])   # the Map's own ground
     page.evaluate("localStorage.removeItem('lrf-next:tasks')")
     ctx.close()
 

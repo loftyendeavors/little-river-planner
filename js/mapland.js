@@ -329,7 +329,7 @@
       return c;
     }
     // ── fields, for a farm without a survey, and the grower's own photo: each is laid over the page's own ground as strongly as the grower wants it ──
-    const PAGE = [228, 235, 231], full = color => color.map((v, n) => (v - PAGE[n] * (1 - KEPT)) / KEPT);   // --np-sage: at KEPT the picture has the color given
+    const PAGE = [228, 235, 231], full = color => color.map((v, n) => (v - PAGE[n] * (1 - KEPT)) / KEPT);   // --np-map-ground: at KEPT the picture has the color given
     // each field: its tone, the way of its rows in degrees, the room between them, and its corners on a page of 1707 by 960
     const TONES = ['#dde7e0', '#d8e3dc', '#e0e9e3', '#d4e0d8', '#dbe6df'], FIELDS = [
       [2, 82.5, 26, 1321, -389, 1083, -351, 1151, 162, 1451, 122], [3, 82.5, 26, 1153, 179, 1199, 529, 1536, 461, 1455, 139], [1, 168, 26, -124, -160, -538, -94, -452, 448, 3, 351],

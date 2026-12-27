@@ -10,6 +10,7 @@
   --np-map-rest: #e9eeeb; --np-map-rest-foot: #e6ece8; --np-map-rest-row: #d3ddd7; --np-map-rest-deep: #87988f;   /* at rest */
   --np-map-more-0: #ffffff; --np-map-more-1: #e5f3e6; --np-map-more-2: #c1e2c6; --np-map-more-3: #91cb9e; --np-map-more-4: #68b67e; --np-map-more-5: #45a266; --np-map-more-line: #c3d9ca; --np-map-more-foot: #1d5a3a;   /* money and use: the more, the deeper */
   --np-map-house: #f7faf8; --np-map-on: #1c3a2a; --np-map-on-pick: #10321f; --np-map-on-more: #06180f; --np-map-number: #46504a; --np-map-faint: #9aaaa1; --np-map-shade: #1b3a2a;   /* a house's floor; words on a bed; a bed's number; every shadow */
+  --np-map-ground: #e4ebe7; --np-sage: var(--np-map-ground); --np-field: #f0f4f1; --np-tray: #d5e0da; --np-line: #e4eae6; --np-sheet: #ffffff; --np-white: #ffffff;   /* here the land, and not the page, takes the glare: its own sheets stay white */
   --np-map-card: #ffffff; --np-map-go: var(--np-g4); --np-map-ink: var(--np-ink); --np-map-mut: var(--np-mut); --np-map-clash: var(--np-hot);
   display: grid; grid-template-rows: var(--np-key) minmax(0, 1fr); gap: var(--np-space-12); min-width: 0; min-height: 0; padding: var(--np-space-12) var(--np-space-24) var(--np-space-24); overflow: hidden; user-select: none;
 }
@@ -248,6 +249,7 @@ body:has(> .np-map[data-busy]:not([hidden])) .toast { inset: 76px 20px auto auto
 body > .np-map { grid-row: 4; }
 .practice > .np-map { grid-row: 5; }
 .np-map:not([hidden]) + .work { display: none; }
+body:has(> .np-map:not([hidden])) { background: #e4ebe7; }   /* --np-map-ground: the land's picture is laid over it, and is mixed for it */
 /* a farm with no bed yet */
 .np-map[data-none] .np-keys, .np-map[data-none] .np-way { visibility: hidden; }
 .np-none { display: grid; place-content: center; justify-items: center; gap: var(--np-space-24); height: 100%; padding: 0 var(--np-space-24); text-align: center; }

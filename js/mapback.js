@@ -10,6 +10,7 @@
  *   back.farm()      the gardens stand, or the page has another size: what lies behind is brought up to them
  *   back.open()      the choices, over the foot of the Map; back.close()
  *   LRFMapBack.word()                 what is chosen, in a word, for the farm's page
+ *   LRFMapBack.quiet()                the farm's own land behind every other page, very faint (css/parts.css, .np-quiet)
  */
 (function (root) {
   'use strict';
@@ -68,6 +69,37 @@
     if (text && !photo) photo = await root.createImageBitmap(await (await fetch(text)).blob()).catch(() => null);
   }
 
+  /** How much land a page shows: about 2,100 feet across on a laptop, 3,800 when wider; a small screen shows less of it, at a smaller scale. */
+  const across = (W, wide) => (wide ? 1150 : 640) * Math.sqrt(W / 1707);
+
+  // ── behind every other page ──
+  let far = null, farStands = '';
+  /** The farm's own land behind every page but the Map: always the light green with its lines, whatever lies behind the Map. Painted once for a place and a size of the window (its height in steps, because a phone's changes with its address bar), by a painter that goes home after. */
+  async function quiet() {
+    const place = App.state.plan?.settings?.place, W = root.innerWidth, H = Math.ceil(root.innerHeight / 200) * 200, now = place ? JSON.stringify([place, W, H]) : '';
+    if (now === farStands) return;
+    farStands = now;
+    if (place) await heights();
+    if (now !== farStands) return;
+    if (!place || !grid) {
+      if (far) far.remove();
+      far = null;
+      return;
+    }
+    const studio = new root.LRFMapPaint.Studio();
+    await studio.open({});
+    studio.ask('behind a page', { what: 'land', look: 'rich', W, H, dpr: Math.min(1.5, root.devicePixelRatio || 1, Math.sqrt(MOST / W / H)), grid, lines: true, water: true, span: across(W, false), want: W < 600 ? 12 : 14, calm: [] }, 1, (picture, facts, pieces) => {
+      if (studio.worker) studio.worker.terminate();
+      if (now !== farStands) return;
+      const pictures = [picture, ...(pieces || []).map(p => p.c)], was = far;
+      far = h('div.np-quiet', { 'aria-hidden': 'true' }, pictures.map(c => h('canvas', { width: c.width, height: c.height })));
+      pictures.forEach((c, i) => far.children[i].getContext('2d').drawImage(c, 0, 0));
+      document.body.prepend(far);
+      if (was) was.remove();
+      else if (!root.LRFSpring.still()) far.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 600, easing: 'ease-out' });
+    });
+  }
+
   function create({ page, view, studio, changed }) {
     const el = h('div.np-behind', { 'aria-hidden': 'true' });
     document.body.prepend(el);
@@ -83,8 +115,6 @@
       }
       return out.map(q => q.map(Math.round));
     }
-    /** How much land the page shows: about 2,100 feet across on a laptop, 3,800 when wider; a small screen shows less of it, at a smaller scale. */
-    const across = (W, wide) => (wide ? 1150 : 640) * Math.sqrt(W / 1707);
     function job(look, W, H, dpr) {
       const { lines, water, wide } = want;
       if (look === 'terraces') return { what: 'terraces', W, H, dpr: Math.min(dpr, Math.sqrt(MOST_FIELDS / W / H)), grid, span: across(W, wide) * 1.625 };   // terraces are wider than the layers between height lines: they need more land to be seen on
@@ -159,7 +189,7 @@
       }
       studio.ask(`a small ${look}`, { ...job(look, W, H, 1), ...(green(look) ? { span: across(1707, want.wide) / 2.4, want: 8 } : look === 'terraces' ? { W: 3 * W, H: 3 * H, dpr: 1 / 3 } : {}) }, 10, (picture, facts, pieces) => {
         const c = h('canvas', { width: W, height: H }), g = c.getContext('2d');
-        g.fillStyle = root.getComputedStyle(document.documentElement).getPropertyValue('--np-sage');
+        g.fillStyle = root.getComputedStyle(page).getPropertyValue('--np-map-ground');
         g.fillRect(0, 0, W, H);
         if (!pieces) g.globalAlpha = FIRST.strength;
         g.drawImage(picture, 0, 0);
@@ -278,5 +308,16 @@
     }
     return { dress, farm, open, close };
   }
-  root.LRFMapBack = { create, word };
+  let soon = 0;
+  /** Once the page has done its own work, and never while the Map is open: it paints for itself. */
+  const later = () => {
+    root.clearTimeout(soon);
+    soon = root.setTimeout(() => {
+      if (App.state.ready && !App.onMap()) quiet();
+    }, 400);
+  };
+  App.on('plan', later);
+  App.on('view', later);
+  root.addEventListener('resize', later);
+  root.LRFMapBack = { create, word, quiet };
 })(window);

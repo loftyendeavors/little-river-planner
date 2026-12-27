@@ -946,7 +946,6 @@ td.sd-days { line-height: 1.15; }
 /* ── the Sowing view: a week's sowings as the acts they are, ticked and recorded together ── */
 /* ── Tasks: a day, or a whole week, in two lists. A week of days across the top; a row a task; a popup calendar wherever a day is chosen ── */
 .view-sow, .view-trays, .tk-pop, .tk-scrim { --tk-soft: color-mix(in srgb, var(--ink) 6%, var(--raised)); --tk-softer: color-mix(in srgb, var(--ink) 3%, var(--raised)); --tk-hair: var(--line-soft); --tk-late: var(--flag-deep); --tk-done: var(--good); --tk-ease: var(--ease); --tk-card: var(--shadow-card); }
-body[data-view="sow"] .view-sow { background: var(--paper); }
 .sw-wrap { max-width: 1040px; margin-inline: auto; display: flex; flex-direction: column; gap: var(--space-24); font-size: var(--type-15); line-height: 1.35; }
 .sw-wrap button { font: inherit; color: inherit; cursor: pointer; }
 .sw-wrap .bn { margin-top: 12px; }
@@ -3077,17 +3076,17 @@ select.cc-in { width: auto; max-width: 16ch; cursor: pointer; }
 @media screen {
 /* ── 1. the tokens: three things to turn (ground, ink, flag), the rest follows ── */
 :root {
-  --look-ground: #e4ebe7;                       /* the page: sage, as css/parts.css has it (#1302), never cream */
+  --look-ground: #d9e6dd;                       /* the page: a soft sage, as css/parts.css has it (#1302), never cream */
   --look-ink: #13241c;                          /* pine black: kept */
   --look-key: #1f6b41;                          /* the main key of a screen: green, no longer ink (#1302) */
   --ink-a: 19 36 28;                            /* the ink, for alphas */
 
   --paper: var(--look-ground);
-  --surface: #ffffff;
-  --raised: #ffffff;
+  --surface: #f8f9f4;                           /* what is read lies on a warm off-white: pure white over a whole page is hard on the eyes */
+  --raised: #f8f9f4;
   --ink: var(--look-ink);
   --ink-2: #36453d;
-  --muted: #52645a;
+  --muted: #4d5f55;
   --line: rgb(var(--ink-a) / 0.13);
   --line-soft: rgb(var(--ink-a) / 0.07);
   --track: rgb(var(--ink-a) / 0.065);            /* what a switch's sides lie in */
