@@ -453,7 +453,7 @@ check('missing or low battery and zero readings distinguish Unknown from Suspect
   assert.equal(EQ.formatBattery({ value: 10, unit: '%' }).label, 'Battery 10% (low)');
 });
 
-check('unpack extracts WH52 and WH51 battery read-only while candidates preserves clean soil row shape', () => {
+check('unpack extracts WH52 and WH51 battery, and candidates keep it with the moisture it came with', () => {
   const sec = Math.floor((NOW - 300000) / 1000);
   const payload = {
     code: 0,
@@ -479,7 +479,8 @@ check('unpack extracts WH52 and WH51 battery read-only while candidates preserve
 
   const rows = EQ.candidates([], 'Main barn', probes[0], baseGarden.id);
   assert.equal(rows.length, 3);
-  assert.equal(rows.every(r => !('battery' in r) && !('health' in r)), true);
+  assert.deepEqual(rows.map(r => [r.kind, r.battery ?? null]).sort(), [['ec', null], ['soilmoisture', { value: 1.5, unit: 'V' }], ['temperature', null]]);
+  assert.equal(rows.some(r => 'health' in r), false);
 
   const corePlan = IO.split(rawPlan).core;
   const planWithRows = {

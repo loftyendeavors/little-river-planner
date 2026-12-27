@@ -72,7 +72,7 @@
    *         Leave half a step free at both ends of the line, so the first and last figure have room
    * tall    how high the hills are drawn, in px
    * sheets  the hills, back to front: { points: [[x, reading or null], …], tone, outline }. No tone: greens. Tones: flower, micro, veg,
-   *         water, more (water a longer run would add), dry, was. outline: only its edge, for what is not decided yet
+   *         water, more (water a longer run would add), dry, was, warm. outline: only its edge, for what is not decided yet
    * scale   [[reading, words with their unit], …]
    * pins    [{ x, sheet or y, figure, name, thumb, look: 'strong' or 'needs', above }]. A mark stands on its hill (the first, if none is named); one whose hill has no reading there is left out.
    *         above: straight over its reading, as far up as it must be, for a chart with room there

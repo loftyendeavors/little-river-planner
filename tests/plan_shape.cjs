@@ -791,6 +791,9 @@
     'lrfNext.waterFeed.soil.*.value': 'number',
     'lrfNext.waterFeed.soil.*.unit': 'text',
     'lrfNext.waterFeed.soil.*.at': 'text',
+    'lrfNext.waterFeed.soil.*.battery': 'object',                      // kept with a moisture reading that came with one
+    'lrfNext.waterFeed.soil.*.battery.value': 'number',
+    'lrfNext.waterFeed.soil.*.battery.unit': 'text',
     'lrfNext.waterFeed.probePlacements': 'map rule',
     'lrfNext.waterFeed.probePlacements.*': 'object rule',
     'lrfNext.waterFeed.probePlacements.*.id': 'text',
@@ -826,6 +829,8 @@
     'lrfNext.waterFeed.probePlacements.*.marks.history[].at': 'text',
     'lrfNext.waterFeed.probePlacements.*.depthIn': 'null|number',
     'lrfNext.waterFeed.probePlacements.*.distanceTapeIn': 'null|number',
+    'lrfNext.waterFeed.probePlacements.*.fromTopFt': 'null|number',    // feet from the top of its bed; null until the grower says
+    'lrfNext.waterFeed.probePlacements.*.fromTopAt': 'null|text',      // when that was said
     'lrfNext.waterFeed.probePlacements.*.startAt': 'text',
     'lrfNext.waterFeed.probePlacements.*.endAt': 'null|text',
     'lrfNext.waterFeed.probePlacements.*.reason': 'text',

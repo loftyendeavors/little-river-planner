@@ -4,6 +4,7 @@
     from pages import go, bar, waits, to_place
     go(page, 'timeline')
 """
+import json
 
 
 def go(page, view):
@@ -278,3 +279,42 @@ class ZonePage:
 
     def save(self):
         self.hook('zn-save').click()
+
+
+class MeterPage:
+    """The soil meters of a garden, opened from its page on Water: a meter or a spot along a bed pressed, and what is said beside them."""
+
+    def __init__(self, page):
+        self.page = page
+        page.locator('[data-hook=wf-meters]').click()
+        self.hook('sm-tile' if page.viewport_size['width'] < 720 else 'sm-bed').first.wait_for(state='attached')
+
+    def hook(self, name):
+        return self.page.locator(f'#waterWeek [data-hook={name}]')
+
+    def tap(self, name):
+        self.hook(name).first.click(timeout=5000)
+
+    def spot(self, bed, ft, long):
+        """Presses a bed as many feet from its top: down it on a laptop, along it on a phone, where the bed is chosen first."""
+        on = self.page.locator(f'#waterWeek [data-hook=sm-bed][data-bed="{bed}"]')
+        if not on.count():
+            others = self.page.locator('#waterWeek .np-w-others > summary')
+            if others.count() and not self.hook('sm-tile').first.is_visible():
+                others.click()
+            self.page.locator(f'#waterWeek [data-hook=sm-tile][data-bed="{bed}"]').click()
+        lines, whole = on.locator('[data-lines]').bounding_box(), on.bounding_box()
+        side = lines['width'] > lines['height']
+        x, y = (lines['x'] + lines['width'] * ft / long, whole['y'] + 6) if side else (whole['x'] + 6, lines['y'] + lines['height'] * ft / long)
+        on.click(position={'x': x - whole['x'], 'y': y - whole['y']})
+
+    def text(self):
+        return self.page.locator('#waterWeek').inner_text()
+
+    def load(self, name, payload, meter):
+        """A file of readings, up to its Save."""
+        if not self.hook('sm-file').count():
+            self.tap('sm-more')
+            self.tap('sm-load')
+        self.hook('sm-file').set_input_files({'name': name, 'mimeType': 'application/json', 'buffer': json.dumps(payload).encode()})
+        self.hook('sm-file-meter').select_option(meter)

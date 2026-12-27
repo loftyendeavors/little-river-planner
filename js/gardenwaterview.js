@@ -8,8 +8,8 @@
   const { h, s, num } = UI, eng = () => App.state.engine, dated = iso => root.LRFEngine.s2d(iso);
 
   // ── what is open ──
-  // show: 'got', 'goals', 'write', 'zone' (js/zoneview.js) or 'pick' (which garden). entry: the row that is open. leave: back to where the page was opened from.
-  const at = { id: '', show: '', entry: '', all: false, more: false, goals: null, card: null, zone: null, leave: null };
+  // show: 'got', 'goals', 'write', 'zone' (js/zoneview.js), 'meters' (js/soilmeterview.js) or 'pick' (which garden). entry: the row that is open. leave: back to where the page was opened from.
+  const at = { id: '', show: '', entry: '', all: false, more: false, goals: null, card: null, zone: null, meter: null, leave: null };
   /** Parts drawn again while a figure is typed: all but the field in hand, which would lose its place. */
   let live = [];
   const slot = (el, make) => {
@@ -19,13 +19,13 @@
   };
   const typed = () => live.forEach(([el, make]) => el.replaceChildren(...[make()].flat(Infinity).filter(Boolean)));
 
-  function open(id, { show = 'got', entry = '', zoneId, station, leave }) {
-    Object.assign(at, { id, show, entry, all: false, more: false, goals: null, card: show === 'write' ? fresh(id, zoneId) : null, zone: show === 'zone' || station ? root.LRFZoneView.fresh(id, { zoneId, station }) : null, leave, from: show, to: station ? 'zone' : 'write' });
+  function open(id, { show = 'got', entry = '', zoneId, station, meter, leave }) {
+    Object.assign(at, { id, show, entry, all: false, more: false, goals: null, card: show === 'write' ? fresh(id, zoneId) : null, zone: show === 'zone' || station ? root.LRFZoneView.fresh(id, { zoneId, station }) : null, meter: show === 'meters' ? root.LRFSoilMeterView.fresh(id, { meter }) : null, leave, from: show, to: station ? 'zone' : 'write' });
   }
   const isOpen = () => !!at.show;
   function shut() {
     at.show = '';
-    at.card = at.goals = at.zone = null;
+    at.card = at.goals = at.zone = at.meter = null;
     live = [];
   }
   function leave() {
@@ -87,12 +87,13 @@
     return h('header.np-head', step, h('h1', v.name), h('p', words), h('div.np-keys', out));
   }
 
-  /** To the page its zones are set up on: the one beside it, and its Back leads here again. */
-  function setUp(v) {
-    Object.assign(at, { show: 'zone', zone: root.LRFZoneView.fresh(v.id, {}) });
+  /** To a page beside this one, whose Back leads here again: the one its zones are set up on, and the one of its soil meters. */
+  function beside(v, change) {
+    Object.assign(at, change);
     v.ctx.redraw();
     document.getElementById('waterView').scrollTop = 0;
   }
+  const setUp = v => beside(v, { show: 'zone', zone: root.LRFZoneView.fresh(v.id, {}) }), toMeters = v => beside(v, { show: 'meters', meter: root.LRFSoilMeterView.fresh(v.id) });
 
   // ── what it got ──
   /** A round step for the chart's scale: no more than `most` lines up to `top`. */
@@ -198,7 +199,7 @@
       at.all = !at.all;
       v.ctx.redraw();
     } }, at.all ? 'Only the newest' : `All ${entries.length} entries`, P.icon(at.all ? 'up' : 'right')) : null,
-    v.phone ? null : key('Set up a zone', () => setUp(v), { hook: 'gw-setup', look: 'quiet' })));
+    v.phone ? null : [key('Set up a zone', () => setUp(v), { hook: 'gw-setup', look: 'quiet' }), key('Soil meters', () => toMeters(v), { hook: 'gw-meters', look: 'quiet' })]));
   }
 
   // ── this week ──
@@ -255,7 +256,7 @@
     if (!v.phone) return [h('div.np-w-two', gotCard(v, entryRows(v)), at.show === 'goals' ? goalsCard(v) : h('section.np-card.np-w-side', { 'aria-label': 'This week' }, needPart(v), goalPart(v), h('footer', write, spread, test)))];
     if (at.show === 'goals') return [goalsCard(v)];
     return [gotCard(v), h('section.np-card.np-w-side', { 'aria-label': 'This week' }, needPart(v)), h('section.np-card.np-w-side', { 'aria-label': 'Feed' }, goalPart(v)), v.entries.length ? h('section.np-card', { 'aria-label': 'Entries' }, entryRows(v)) : null,
-      h('footer.np-w-foot', at.more ? [spread, test, key('Set up a zone', () => setUp(v), { hook: 'gw-setup', look: 'white', big: true })] : null, write, key('', () => {
+      h('footer.np-w-foot', at.more ? [spread, test, key('Set up a zone', () => setUp(v), { hook: 'gw-setup', look: 'white', big: true }), key('Soil meters', () => toMeters(v), { hook: 'gw-meters', look: 'white', big: true })] : null, write, key('', () => {
         at.more = !at.more;
         v.ctx.redraw();
       }, { hook: 'gw-more', icon: at.more ? 'close' : 'plus', label: at.more ? 'Fewer choices' : 'More to write down', look: 'white', big: true }))];
@@ -561,6 +562,7 @@
       ahead: App.planYear() > Number(day.slice(0, 4)) ? App.planYear() : 0 };
     if (at.show === 'pick') return base;
     if (at.show === 'zone') return { ...base, zone: at.zone };
+    if (at.show === 'meters') return { ...base, meter: at.meter };
     base.fed = ctx.fed(at.id);
     if (at.show === 'write') return base;
     // a season planned ahead has no water yet, so until it begins the page shows the year it is
@@ -568,7 +570,7 @@
     return { ...base, season, week, before: G.weeksBefore(eng(), book, at.id, season.weeks.slice(0, -1), ctx.kept), entries: G.entries(eng(), book, at.id, ctx.tests(at.id)) };
   }
   const WORDS = { got: 'What it got', goals: 'What it got', write: 'Write down a watering', zone: 'Set up a zone' };
-  /** What js/zoneview.js draws with. to(id, zone): the page moves on to another zone, in this garden or another. */
+  /** What js/zoneview.js and js/soilmeterview.js draw with. to(id, zone): the page moves on to another zone, in this garden or another. */
   const tools = { key, choice, dial, slot, typed, inBed, bedRow, count, inches, gallons, to: (id, zone) => Object.assign(at, { id, zone }) };
   /** Draws the page into its place. Gives false, and draws nothing, once its garden is gone from the farm or switched off. */
   function render(host, ctx) {
@@ -577,13 +579,16 @@
       return false;
     }
     live = [];
-    const v = look(ctx), held = root.LRFDosatronView.focused(host), inside = at.from === 'got' && (at.show === 'write' || at.show === 'zone');
-    const back = inside || (at.show === 'goals' && v.phone) ? () => {
-      Object.assign(at, { show: 'got', card: null, goals: null, zone: null });
+    const v = look(ctx), held = root.LRFDosatronView.focused(host), inside = at.from === 'got' && ['write', 'zone', 'meters'].includes(at.show);
+    const back = at.show === 'meters' && (at.meter.mode !== 'look' || at.meter.face) ? () => {
+      root.LRFSoilMeterView.back(at.meter);
+      ctx.redraw();
+    } : inside || (at.show === 'goals' && v.phone) ? () => {
+      Object.assign(at, { show: 'got', card: null, goals: null, zone: null, meter: null });
       ctx.redraw();
     } : leave;
     v.done = back;
-    const page = { got: gotPage, goals: gotPage, write: writePage, zone: x => root.LRFZoneView.page(x, tools), pick: pickPage }[at.show](v), words = at.show === 'goals' && v.phone ? titled(goalWords(v)) : WORDS[at.show === 'pick' ? at.to : at.show];
+    const page = { got: gotPage, goals: gotPage, write: writePage, zone: x => root.LRFZoneView.page(x, tools), meters: x => root.LRFSoilMeterView.page(x, tools), pick: pickPage }[at.show](v), words = at.show === 'goals' && v.phone ? titled(goalWords(v)) : at.show === 'meters' ? root.LRFSoilMeterView.heading(at.meter) : WORDS[at.show === 'pick' ? at.to : at.show];
     host.toggleAttribute('data-phone', v.phone);
     host.replaceChildren(h('div.np-w-garden', { dataset: { show: at.show, garden: at.id } }, [head(v, words, back), page].flat(Infinity).filter(Boolean)));
     held();

@@ -1,4 +1,4 @@
-"""Verify the soil meter screens (meter card, March To do, scale sheet) at 1440 and 390 px."""
+"""Marking a soil meter: the March To do and the meter's own scale sheet, at 1440 and 390 px. The page of the meters is in equipment_check.py."""
 import functools
 import http.server
 import json
@@ -61,8 +61,6 @@ AUDIT_JS = r"""(width) => {
   };
 
   const hookNames = [
-    'meter-card', 'meter-tile-moisture', 'meter-tile-ec', 'meter-tile-temp',
-    'meter-scale-open', 'meter-range', 'meter-history-svg',
     'meter-scale-sheet', 'meter-tank', 'meter-mark-again',
     'meter-todo', 'meter-todo-chip', 'meter-todo-full', 'meter-todo-refill',
     'meter-todo-remaining', 'meter-todo-item', 'meter-todo-card-open'
@@ -142,7 +140,7 @@ AUDIT_JS = r"""(width) => {
   }
 
   if (width <= 420) {
-    const sel = '[data-hook="wc-key"], [data-hook="meter-scale-open"], [data-hook="meter-range"], [data-hook="meter-todo-item"], [data-hook="meter-todo-card-open"], [data-hook="meter-close"], [data-hook="meter-scale-close"]';
+    const sel = '[data-hook="wc-key"], [data-hook="meter-todo-item"], [data-hook="meter-todo-card-open"], [data-hook="meter-scale-close"]';
     for (const el of document.querySelectorAll(sel)) {
       const rect = el.getBoundingClientRect();
       if (rect.width > 0 && rect.height > 0 && rect.height < 43.5) {
@@ -216,51 +214,15 @@ try:
             check(f'{tag}: all meter hooks present', all(v > 0 for v in res['hooks'].values()), res['hooks'])
 
             required = [
-                '62%', 'of usable water', 'Getting dry',
-                'Sensor reads 18% (refill 17%, full 27%)',
-                'Meter scale', 'Soil EC', '1.56', 'mS/cm',
-                'at dawn 1.54', 'steady this week', 'Soil temperature', '65°',
                 'Mark full and refill point', 'Soak the bed', 'Next morning: Mark full',
                 'First hot day: Mark refill point', 'Mark full', 'Mark refill point',
-                'Full 27%', 'Refill 17%', 'Ideal between them', 'Mark them again',
-                'from the soil table', 'estimated'
+                'Full 27%', 'Refill 17%', 'Ideal between them', 'Mark them again'
             ]
-            if width >= 1000:
-                required.append('in the soil, not the drip or the drain')
             missing = [w for w in required if w not in res['text']]
-            check(f'{tag}: House A example, unmarked estimated state, To do steps and scale sheet words present', len(missing) == 0, missing)
+            check(f'{tag}: To do steps and scale sheet words present', len(missing) == 0, missing)
 
-            # Test range switching (24 h, Season, 7 days) on the marked card
-            card = page.locator('#secCardMarked [data-hook="meter-card"]')
-            card.locator('[data-hook="meter-range"][data-range="24h"]').click()
-            page.wait_for_timeout(80)
-            r24 = page.evaluate(AUDIT_JS, width)
-            card.locator('[data-hook="meter-range"][data-range="season"]').click()
-            page.wait_for_timeout(80)
-            rSeason = page.evaluate(AUDIT_JS, width)
-            card.locator('[data-hook="meter-range"][data-range="7d"]').click()
-            check(f'{tag}: switching 24 h and Season ranges keeps zero overlaps and zero clips',
-                  len(r24['overlaps']) == 0 and len(r24['clips']) == 0 and len(rSeason['overlaps']) == 0 and len(rSeason['clips']) == 0,
-                  {'24h': r24['overlaps'] + r24['clips'], 'season': rSeason['overlaps'] + rSeason['clips']})
-
-            # Test opening Scale sheet modal from card's Meter scale button + Esc dismiss
-            card.locator('[data-hook="meter-scale-open"]').click()
-            page.wait_for_timeout(120)
-            dlg_open = page.locator('dialog[open] [data-hook="meter-scale-sheet"]').is_visible()
-            if SHOT_DIR and width == 390:
-                page.screenshot(path=str(SHOT_DIR / 'meter-scale-dialog-390.png'))
-            page.locator('dialog[open] [data-hook="meter-mark-again"]').click()
-            page.wait_for_timeout(80)
-            redo_keys = (
-                page.locator('dialog[open] [data-hook="meter-mark-full"]').is_visible()
-                and page.locator('dialog[open] [data-hook="meter-mark-refill"]').is_visible()
-            )
-            page.keyboard.press('Escape')
-            page.wait_for_timeout(80)
-            dlg_closed = page.locator('dialog[open]').count() == 0
-            check(f'{tag}: Meter scale button opens native dialog, Mark them again reveals both keys, and Esc closes',
-                  dlg_open and redo_keys and dlg_closed,
-                  {'open': dlg_open, 'redo': redo_keys, 'closed': dlg_closed})
+            page.locator('[data-hook="meter-mark-again"]').click()
+            check(f'{tag}: Mark them again offers both marks', all(page.locator(f'#secScaleSheet [data-hook="{name}"]').is_visible() for name in ('meter-mark-full', 'meter-mark-refill')))
 
             # Test March To do: House A meters first, marking both removes each meter, and To do closes when all marked
             todo = page.locator('#secTodo [data-hook="meter-todo"]')
@@ -353,43 +315,20 @@ try:
               };
             }""")
 
-            # Open Water -> Irrigation, pick the covered garden, open Meter card for the moved probe (pl-house-1)
+            # Water, Irrigation, the covered garden, the page of its moved meter (pl-house-1)
             water(app_page, 'Irrigation')
             app_page.wait_for_timeout(200)
             app_page.get_by_label('Garden', exact=True).select_option(seeded['coveredId'])
             app_page.wait_for_timeout(200)
 
-            open_btn = app_page.locator('[data-hook="wf-meter-open"]').first
-            open_btn.click()
-            app_page.wait_for_timeout(200)
-            live_card = app_page.locator('dialog[open] [data-hook="meter-card"]')
-            card_text = live_card.inner_text()
-            if SHOT_DIR:
-                app_page.screenshot(path=str(SHOT_DIR / f'meter-app-card-{width}.png'))
-            app_audit = app_page.evaluate(AUDIT_JS, width)
-            check(f'app @{width}px: live Meter card opens from Probe placements with estimated bands, Soil EC, Soil temp, and clean layout',
-                  live_card.is_visible()
-                  and 'Estimated' in card_text
-                  and 'Soil EC' in card_text
-                  and 'Soil temperature' in card_text
-                  and 'Meter scale' in card_text
-                  and len(app_audit['overlaps']) == 0
-                  and len(app_audit['clips']) == 0
-                  and len(app_audit['dashes']) == 0
-                  and len(app_audit['smallSvgText']) == 0
-                  and app_audit['scrollWidth'] <= width + 1,
-                  {'text': card_text[:200], 'overlaps': app_audit['overlaps'], 'clips': app_audit['clips'], 'small': app_audit['smallSvgText']})
-
-            # Switch to Season on the moved probe and confirm the old bed's soilDays summary (EC 2.95 / 41%) is excluded
-            live_card.locator('[data-hook="meter-range"][data-range="season"]').click()
-            app_page.wait_for_timeout(100)
-            season_svg_text = live_card.locator('[data-hook="meter-history-svg"]').text_content() or ''
-            check(f'app @{width}px: Season history excludes soilDays summaries from an earlier bed placement on the same channel',
-                  '40%' not in season_svg_text and '3.0' not in season_svg_text and '2.5' not in season_svg_text,
-                  {'seasonSvgText': season_svg_text[:240]})
+            app_page.locator('[data-hook=wf-meters]').click()
+            app_page.locator('#waterWeek [data-hook="sm-more"]').first.click()
+            app_page.locator('#waterWeek [data-hook="sm-season"]').click()
+            season = app_page.evaluate("LRFSoilMeter.look(LRFApp.state.engine, LRFApp.state.plan.lrfNext.waterFeed, LRFApp.state.plan.lrfNext.waterFeed.probePlacements['pl-house-1'], Date.now()).points.map(p => p.sensor)")
+            check(f'app @{width}px: a meter\'s history leaves out the days it stood in another bed', 23 in season and 41 not in season, season)
 
             # The scale sheet of a meter not marked yet: estimated, with both marks to make
-            live_card.locator('[data-hook="meter-scale-open"]').click()
+            app_page.locator('#waterWeek [data-hook="sm-mark"]').click()
             app_page.wait_for_timeout(150)
             scale_dlg = app_page.locator('dialog[open] [data-hook="meter-scale-sheet"]')
             scale_text = scale_dlg.inner_text()
@@ -398,27 +337,7 @@ try:
                   and app_page.locator('dialog[open] [data-hook="meter-mark-full"]').count() == 1
                   and app_page.locator('dialog[open] [data-hook="meter-mark-refill"]').count() == 1,
                   {'scaleText': scale_text[:240]})
-
-            # A meter read before it has a place on a bed has nowhere to keep a mark
-            app_page.evaluate("""gardenId => {
-              LRFMeterView.close();
-              const b = LRFApp.state.plan.lrfNext.waterFeed;
-              const row = { id: 'm-loose', gardenId, gateway: 'Barn GW', channel: 'soil_moisture_ec_ch9', kind: 'soilmoisture', value: 22, unit: '%', at: new Date(Date.now() - 600000).toISOString() };
-              LRFApp.saveWaterFeed({ ...b, soil: { ...b.soil, [row.id]: row } }, 'A reading of a meter not placed yet');
-              LRFMeterView.openForSource(gardenId, row);
-            }""", seeded['coveredId'])
-            app_page.wait_for_timeout(100)
-            app_page.locator('dialog[open] [data-hook="meter-scale-open"]').click()
-            app_page.wait_for_timeout(100)
-            loose_text = app_page.locator('dialog[open] [data-hook="meter-scale-sheet"]').inner_text()
-            check(f'app @{width}px: a meter not placed on a bed offers no marks and says to place it first',
-                  app_page.locator('dialog[open] [data-hook^="meter-mark-"]:visible').count() == 0 and 'on a bed first' in loose_text,
-                  {'looseText': loose_text[:240]})
-            app_page.evaluate("""() => {
-              LRFMeterView.close();
-              const b = LRFApp.state.plan.lrfNext.waterFeed, { 'm-loose': loose, ...soil } = b.soil;
-              LRFApp.saveWaterFeed({ ...b, soil }, 'Take the reading out');
-            }""")
+            app_page.evaluate("LRFMeterView.close()")
 
             app_page.evaluate("LRFApp.setView('sow')")
             app_page.wait_for_timeout(200)
@@ -529,15 +448,7 @@ try:
             check(f'app @{width}px: the meter chosen in Today stays chosen when Today draws itself again, its key marks that meter, and the message names it',
                   chosen == {'got': ['pl-field-1'], 'named': True, 'undone': True}, chosen)
 
-            # A meter with both marks reads % of usable water on its card; one silent since yesterday can't be marked
-            if ha_ready:
-                app_page.evaluate("LRFMeterView.openCard('pl-house-a-1')")
-                app_page.wait_for_timeout(120)
-                marked_text = app_page.locator('dialog[open] [data-hook="meter-card"]').inner_text()
-                drawn = 'No moisture readings' not in (app_page.locator('dialog[open] [data-hook="meter-history-svg"]').text_content() or '')
-                app_page.evaluate("LRFMeterView.close()")
-                check(f'app @{width}px: a meter with both marks leads its card with % of usable water, no longer estimated, and draws its days so',
-                      '% of usable water' in marked_text and 'Estimated' not in marked_text and drawn, {'text': marked_text[:200], 'drawn': drawn})
+            # one silent since yesterday can't be marked
             silent = app_page.evaluate("""() => {
               const b = LRFApp.state.plan.lrfNext.waterFeed, soil = Object.fromEntries(Object.entries(b.soil).filter(([, r]) => r.gateway !== 'House GW' || Date.now() - Date.parse(r.at) > 86400000));
               LRFApp.saveWaterFeed({ ...b, soil }, 'The meter went silent');

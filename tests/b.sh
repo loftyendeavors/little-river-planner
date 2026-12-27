@@ -41,13 +41,13 @@ for n in "$@"; do
     gardenset) python3 -I $T/gardenset_check.py $APP $PLAN 2>&1 | tally gardenset ;;   # #1415: a garden's settings from its name on the Map: nothing written before Save, one step and one Undo, a change elsewhere, Esc, a phone
     gardenmaker) python3 -I $T/gardenmaker_check.py $APP $PLAN $REPO 2>&1 | tally gardenmaker ;;   # #1413: a garden made by words and by numbers on a phone, changes that wait for one Save, beds taken out, leaving, two devices
     dosatrons) python3 -I $T/dosatron_check.py $APP 2>&1 | tally dosatrons ;;   # #416: the Dosatrons' two screens
-    equipment) python3 -I $T/equipment_check.py $APP 2>&1 | tally equipment ;;
+    equipment) python3 -I $T/equipment_check.py $APP 2>&1 | tally equipment ;;   # the soil meters of a garden at 1707 and 390, a file of readings, and a run's metered gallons
     water-feed) python3 -I $T/water_feed_check.py $APP 2>&1 | tally water-feed ;;
     watercharts) python3 -I $T/watercharts_check.py $REPO $S/watercharts 2>&1 | tally watercharts ;;   # #857: shared water and steering drawing pieces at 1440 and 390
     waterseason) python3 -I $T/waterseason_check.py $APP $S/waterseason 2>&1 | tally waterseason ;;   # #862: house water season chart at 1440 and 390
     clock-pages) python3 -I $T/clock_pages_check.py $APP $S/clock-pages 2>&1 | tally clock-pages ;;   # #859, #874: Water Clocks tab and each clock's control page at 1440 and 390
     water-week) python3 -I $T/water_week_check.py $APP 2>&1 | tally water-week ;;   # #858: Water, This week: the farm's week approved in one press, an extra run, a zone left out, Undo; WIDTH=390 for the phone
-    meter-card) python3 -I $T/meter_card_check.py $APP $REPO $S/meter-card 2>&1 | tally meter-card ;;   # #861: meter card in % of usable water, March To do, and meter scale sheet at 1440 and 390
+    meter-card) python3 -I $T/meter_card_check.py $APP $REPO $S/meter-card 2>&1 | tally meter-card ;;   # marking a soil meter: March To do and the scale sheet at 1440 and 390
     features-hide) python3 -I $T/features_check.py $APP 2>&1 | tally features-hide ;;   # #355: Towers and Crates and containers switched off say nothing anywhere, and keep every record
     farmplace) python3 -I $T/farmplace_check.py $APP $S/farmplace 2>&1 | tally farmplace ;;   # the farm's page: a town or an address, the photo under the pin, the place kept in one step, at 1480 and 390
     mapback) python3 -I $T/mapback_check.py $APP $S/mapback 2>&1 | tally mapback ;;   # what lies behind the Map: the choices kept, no greens without heights, words 4 to 1 on every ground, at 1480 and 390
