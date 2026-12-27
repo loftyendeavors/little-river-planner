@@ -6,7 +6,7 @@
 (function (root) {
   'use strict';
   const App = root.LRFApp, Parts = root.LRFParts, { $, h } = root.LRFUI;
-  const PLACES = { today: ['sow'], map: ['map'], houses: ['climate', 'water'], field: ['water'], harvest: ['orders', 'harvest'] }, UNDER_MORE = ['trays', 'timeline', 'assume', 'farm'];
+  const PLACES = { today: ['sow'], map: ['map'], houses: ['climate', 'water'], field: ['water'], harvest: ['orders', 'harvest'] }, UNDER_MORE = ['trays', 'timeline', 'assume', 'seeds', 'farm'];
   const onPhone = () => document.body.classList.contains('phone');
   const tab = view => document.querySelector(`[data-view-btn="${view}"]`);
   /** The pages of a place that are switched on: a page whose part of the farm is off is hidden in the bar over the page too. */
@@ -57,14 +57,14 @@
       timeline: door('Timeline', Parts.icon('season'), () => root.LRFSowView.openPage('timeline'), { hook: 'more-timeline' }),
       crops: door('Crops', Parts.icon('packet'), () => root.LRFSowView.openPage('assume'), { hook: 'more-crops' }),
       ends: door('Loose ends', Parts.icon('ends'), () => root.LRFPanels.openLoose(doors.ends.el), { hook: 'more-loose' }),
-      count: door('Count seed', Parts.icon('packet'), () => root.LRFSeedCount.open(), { hook: 'more-count' }),
+      seed: door('Seed', Parts.icon('packet'), () => root.LRFSowView.openPage('seeds'), { hook: 'more-seed' }),
       farm: door('Your farm', Parts.icon('save'), () => root.LRFFarmPage.open(), { hook: 'more-farm' }),
       scout: door('Scout', $('pmark').querySelector('svg').cloneNode(true), () => root.LRFRiverBar.open(), { hook: 'more-scout' }),
       full: door('Full planner', Parts.icon('full'), () => root.LRFSowView.leavePhone(), { hook: 'full-planner' }),
     };
     doors.farm.el.hidden = document.body.classList.contains('practice');   // nothing in a practice copy is saved
     doors.crops.note.textContent = 'Prices, days and yields of every crop';
-    doors.count.note.textContent = 'Press how full each packet is';
+    doors.seed.note.textContent = 'What to order, and what came';
     doors.scout.note.textContent = 'Ask about your farm';
     doors.full.el.id = 'wkFull';
     doors.full.el.title = 'The whole planner. It is made for a computer screen: on a phone its tables do not fit.';

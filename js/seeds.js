@@ -771,6 +771,7 @@
   let order = null;
   const framed = (() => { try { return root.self !== root.top; } catch (_) { return true; } })();
   function openOrder() {
+    if (P.onPhone()) { root.LRFSowView.openPage('seeds'); Object.assign(ui, { orders: true, way: false, sel: null }); schedule(); return; }
     if (!P.onPhone()) { App.setView('seeds'); ui.orders = true; schedule(); return; }
     if (order) return;
     const amounts = {}, added = new Set(), host = h('div.od-scroll', { id: 'odScroll' }), sum = h('div.od-sum', { id: 'odSum' });

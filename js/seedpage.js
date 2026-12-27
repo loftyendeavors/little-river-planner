@@ -407,6 +407,10 @@
   function draw(model) {
     m = model;
     lines = linesOf();
+    if (P.onPhone()) {
+      root.LRFSeedPhone.draw({ m, host: $('sdPhone'), lines, shown: sorted(lines.filter(found)), key, tileOf, figure, thingOf, longDay, isSoon, enough, level, shortFrom, card: (el, more) => root.LRFSeedCard.draw(el, { ...S.cardKit(m, ui.sel), buySaid, near, less: true, ...more }) });
+      return;
+    }
     if (ui.kind && !kinds().some(([g]) => g === ui.kind)) ui.kind = '';
     const wrap = $('sdWrap'), list = shown(), scroll = $('sdScroll');
     settleChoice(list);

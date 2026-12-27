@@ -7,7 +7,7 @@
 (function (root) {
   'use strict';
   const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, SL = root.LRFSeedLib, P = root.LRFParts, S = root.LRFSeeds.page;
-  const { h, clear, add, num, toast } = UI, { cropName, schedule } = S;
+  const { h, clear, add, num, toast } = UI, { cropName, schedule, ui } = S;
   const plural = (n, one, many = one + 's') => `${num(n)} ${n === 1 ? one : many}`;
   // what the grower has chosen for the sheet and not ordered yet: another size or amount for a line, and lines that are not short
   const fresh = () => ({ sizes: new Map(), amounts: {}, typing: '', added: new Set(), adding: false });
@@ -138,6 +138,49 @@
         })));
   }
 
+  // ── the same on a phone (js/seedphone.js): a card a supplier, a card an order, and the total at the foot ──
+  const phoneOrderLine = l => { const cost = l.cost != null ? SL.money(l.cost) : ''; return h('div.np-sp-line', { dataset: { line: l.key } }, page.tileOf({ v: l.variety, crop: l.crop }),
+    h('div.np-sp-who', h('b', l.variety.name), h('small', cropName(l.crop)), h('small', h(page.isSoon(l.row) ? 'b.np-sd-hot' : 'span', l.short > 0 ? `${page.figure(l, l.short)} short` : 'Not short'), l.row.first ? `, ${UI.day(l.row.first)}` : '')),
+    h('div.np-sp-buy', sizePick(l), cost ? h('small', cost) : null)); };
+  const FEW = 4, opened = new Set();   // lines of a supplier in sight before the rest is asked for, so its key stays in reach
+  function phoneSupplier(g, main) {
+    const L = g.lines.slice().sort(soonest), all = opened.has(g.key) || L.length <= FEW + 1, n = L.length;
+    return h('section.np-sp-card', { dataset: { supplier: g.key || '-' }, 'aria-label': g.key ? g.name : 'No supplier on file' }, h('header', h('h2', g.key ? g.name : 'No supplier on file'), h('small', g.cost > 0 ? SL.money(g.cost) : plural(n, 'line'))),
+      (all ? L : L.slice(0, FEW)).map(phoneOrderLine), all ? null : h('button.np-sp-more', { type: 'button', dataset: { hook: 'order-more', key: `more|${g.key}` }, onclick: () => { opened.add(g.key); schedule(); } }, `${num(n - FEW)} more`, P.icon('down')),
+      page.key(n > 1 ? `Mark all ${num(n)} as ordered` : 'Mark as ordered', () => order(g), main ? { look: 'go' } : {}, { hook: 'order-mark', key: `mark|${g.key}` }));
+  }
+  function phoneWayLine({ lot, came, back }) {
+    const { v, crop, name } = nameOf(lot), apart = came ? 1 : SL.packetsApart(lot);
+    const press = () => (came ? step(`${name}: back on the way`, (lib, ctx) => SL.putBack(lib, lot.id, ctx), name) : step(`${name}: it came`, (lib, ctx) => SL.receiveLot(lib, lot.id, ctx), name));
+    return h('div.np-sp-line', { dataset: { lot: lot.id } }, h('button.np-so-tick', { type: 'button', 'aria-pressed': String(came), 'aria-label': `${name}: it came`, disabled: came && !back, dataset: { hook: 'order-came', key: `came|${lot.id}` }, onclick: press }, h('i', P.icon('tick')), page.tileOf({ v, crop }), h('span.np-sp-who', h('b', name), h('small', came ? 'On hand' : crop ? cropName(crop) : ''))),
+      apart > 1 ? h('span.np-so-pick', h('span', { 'aria-hidden': 'true' }, sizeSaid(lot)), P.icon('down'), h('select', { 'aria-label': `${name}: how many of ${apart} packets came`, dataset: { hook: 'order-part', key: `part|${lot.id}` }, onchange: e => {
+        const packs = +e.target.value;
+        step(`${name}: ${num(packs)} of ${num(apart)} came`, (lib, ctx) => SL.receiveLot(lib, lot.id, ctx, { packs }), name);
+      } }, h('option', { value: '', selected: true }, sizeSaid(lot)), Array.from({ length: apart }, (_, i) => h('option', { value: String(i + 1) }, i + 1 === apart ? `All ${num(apart)} came` : `${num(i + 1)} of the ${num(apart)} came`)))) : h('span.np-so-size', sizeSaid(lot)));
+  }
+  function phoneOrderOf(g, main) {
+    const who = g.supplier || 'No supplier named', left = g.lots.filter(x => !x.came);
+    return h('section.np-sp-card', { dataset: { order: g.key }, 'aria-label': who }, h('header', h('h2', who), h('small', g.date ? `ordered ${UI.day(E.s2d(g.date))}` : '')), g.lots.map(phoneWayLine),
+      left.length ? page.key('All of it came', () => step(`${who}: all of it came`, (lib, ctx) => left.reduce((l, x) => SL.receiveLot(l, x.lot.id, ctx), lib)), main ? { look: 'go' } : {}, { hook: 'order-all-came', key: `all|${g.key}` }) : null);
+  }
+  /** How the order leaves the phone: its own Share, which offers mail, messages and notes; copied where a browser has none. */
+  async function share() {
+    const text = S.orderSaid(m, build());
+    if (!navigator.share) { S.copyText(text); return; }
+    try { await navigator.share({ title: 'Seed to order', text }); } catch (error) { if (error.name !== 'AbortError') S.copyText(text); }
+  }
+  function phone(use) {
+    page = use; m = use.m;
+    const built = build(), { sheet, notes } = built, ways = SL.onTheWay(App.inventoryNow(), App.today()), groups = sheet.groups.slice().sort((a, b) => a.lines.slice().sort(soonest)[0] === b.lines[0] ? 0 : soonest(a.lines.slice().sort(soonest)[0], b.lines.slice().sort(soonest)[0]));
+    if (ui.orderAt) { const g = groups.find(x => x.lines.some(l => l.key === ui.orderAt)); if (g) opened.add(g.key); }
+    return { lines: sheet.lines + sheet.loose.length, waiting: ways.reduce((n, g) => n + g.waiting, 0),
+      order: () => [sheet.lines + sheet.loose.length ? null : h('section.np-sp-card', h('p.np-sp-none', 'Nothing is short. Seed on hand and on the way covers everything still to sow.')), groups.map((g, i) => phoneSupplier(g, !i)),
+        sheet.loose.length ? h('section.np-sp-card', h('header', h('h2', 'No variety chosen')), sheet.loose.map(l => h('div.np-sp-line', page.tileOf({ v: null, crop: l.crop }), h('div.np-sp-who', h('b', cropName(l.crop)), h('small', `${page.figure(l, l.amount)} short${l.row.first ? `, ${UI.day(l.row.first)}` : ''}`))))) : null,
+        h('section.np-sp-card', addOne(sheet)), h('div.np-sp-notes', notes.map(n => h('p', n)))],
+      way: () => (ways.length ? ways.map((g, i) => phoneOrderOf(g, i === ways.findIndex(x => x.waiting))) : h('section.np-sp-card', h('p.np-sp-none', 'Nothing is on the way. What you mark as ordered waits here until it comes.'))),
+      foot: () => (sheet.lines ? h('footer.np-sp-foot', h('p', h('b', SL.money(sheet.cost)), h('small', sheet.unpriced ? `for ${num(sheet.lines - sheet.unpriced)} of ${num(sheet.lines)} lines` : plural(sheet.lines, 'line'))), page.key('Share the list', share, { look: 'white', big: true }, { hook: 'orders-share', key: 'orders-share' })) : null) };
+  }
+
   /** Draw it. use: { m, host, key, tileOf, figure, thingOf, longDay, isSoon }: the plan's figures, and Seed's own words and keys. */
   function draw(use) {
     page = use; m = use.m;
@@ -149,5 +192,5 @@
   const keys = key => [S.framed ? null : key('Print', () => S.printText(S.orderSaid(m, build())), { look: 'white' }, { hook: 'orders-print', key: 'orders-print' }),
     key('Copy', () => S.copyText(S.orderSaid(m, build())), { look: 'white' }, { hook: 'orders-copy', key: 'orders-copy' }),
     S.framed ? null : key('Download', () => S.saveOrder(build().sheet), { look: 'white' }, { hook: 'orders-download', key: 'orders-download' })];
-  root.LRFSeedOrders = { draw, keys, leave: () => { ask = fresh(); }, sheet: () => build().sheet };
+  root.LRFSeedOrders = { draw, phone, keys, leave: () => { ask = fresh(); }, sheet: () => build().sheet };
 })(window);

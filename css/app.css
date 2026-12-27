@@ -1203,7 +1203,7 @@ body.phone .stage { grid-row: 1; grid-template-rows: minmax(0, 1fr); }
 body.phone .view { display: none; }
 body.phone .view-sow { display: block; }
 body.phone:is([data-view="trays"], [data-view="timeline"], [data-view="assume"]) .view-sow { display: none; }
-body.phone[data-view="trays"] .view-trays, body.phone[data-view="assume"] .view-assume { display: block; }
+body.phone[data-view="trays"] .view-trays, body.phone[data-view="assume"] .view-assume, body.phone[data-view="seeds"] .view-seeds { display: block; }
 body.phone[data-view="timeline"] .view-timeline { display: grid; }
 body.phone .tk-scrim { background: rgba(19, 36, 28, 0.38); animation: tk-fade var(--speed-move) var(--ease); }
 body.phone .tk-pop { left: 0 !important; right: 0; top: auto !important; bottom: 0; width: auto; border-radius: var(--corner-20) var(--corner-20) 0 0; padding: var(--space-8) var(--space-16) var(--space-24); animation: tk-sheet var(--speed-move) var(--ease); max-height: 92%; overflow-y: auto; }
