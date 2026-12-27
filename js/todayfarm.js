@@ -1,0 +1,135 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
+/* Rest of the farm on Today (#1299): what is worth a look but is not the day's work. Seed that runs short, beds standing open, what the farm
+ * walk found and is still open, and the room on the benches. Each card's figures are its own page's: the order sheet's, Openings', the
+ * walk's and the Nursery's. A card with nothing to say is left out, and the page closes up. `needs` marks one that asks for something soon.
+ */
+(function (root) {
+  'use strict';
+  const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, SL = root.LRFSeedLib, P = root.LRFParts;
+  const { h, s, num, day } = UI;
+  const SOON = 14, AHEAD = 30, LEAST = 21;   // days: a sowing that is near, an opening worth naming ahead, the shortest opening worth a crop
+  const plural = (n, one, many = one + 's') => `${num(n)} ${n === 1 ? one : many}`;
+  const foot = (lead, note, key) => h('footer', h('p', lead ? h('b', lead) : null, note ? h('small', note) : null), key);
+  const cardOf = (hook, name, title, note, body, end) => h(`section.np-card.np-rest-card.${hook}`, { 'aria-label': name }, h('header', h('h3', title), h('span', note || name)), h('div', body), end);
+
+  /** A figure worked out from the whole plan, kept until what it stands on changes: the page is drawn again at every press. */
+  const kept = new Map();
+  function once(name, stands, make) {
+    const was = kept.get(name);
+    if (was && was.stands.every((x, i) => x === stands[i])) return was.value;
+    const value = make();
+    kept.set(name, { stands, value });
+    return value;
+  }
+
+  const TALL = 500;   // from this height a card has room for the longer drawing
+  /** How many lines of a list stand in a card of a height, over its foot and under its title. */
+  const rowsIn = high => Math.max(3, Math.min(8, Math.floor((high - 150) / 57)));
+
+  // ── seed ──
+  /** Varieties with less seed on hand and on order than is still to sow, by the order sheet's own sum, the soonest sowing first. */
+  function shortSeed(now) {
+    const eng = App.state.engine, stock = App.stockNow(), today = E.s2d(now);
+    if (!(App.state.plan.seedInventory || App.state.inventoryRead === 'ready') || !stock) return [];
+    return SL.required(eng, { today: now, inventory: App.inventoryNow() }).rows.filter(r => r.variety && r.first && (r.unit === 'seeds' || r.unit === 'g')).map(r => {
+      const has = stock[r.key] || {}, hand = has.onHand || 0, coming = has.onOrder || 0, lacks = r.toSow - hand - coming;
+      return { variety: r.variety, crop: r.crop, unit: r.unit, need: r.toSow, hand, coming, short: Math.max(0, r.unit === 'g' ? Math.round(lacks * 10) / 10 : Math.ceil(lacks)), first: r.first, near: r.first <= E.addDays(today, SOON) };
+    }).filter(r => r.short > 0).sort((a, b) => a.first - b.first || b.short / b.need - a.short / a.need);
+  }
+  const seedWords = (n, unit) => `${num(n, unit === 'g' && n < 10 ? 1 : 0)} ${unit === 'g' ? 'g' : n === 1 ? 'seed' : 'seeds'}`;
+  function toSeed(r) {
+    root.LRFSeeds.showFound({ varietyId: r.variety.id });
+    App.setView('seeds');
+  }
+  function toOrder() {
+    App.setView('seeds');
+    root.LRFSeeds.openOrder();
+  }
+  function seed(now, high) {
+    const rows = once('seed', [App.state.engine, App.inventoryNow(), App.state.inventoryRead, now], () => shortSeed(now)), [first] = rows;
+    const most = rowsIn(high);
+    if (!first) return null;
+    const title = `${first.variety.name}: ${seedWords(first.short, first.unit)} short`, when = r => (r.first < E.s2d(now) ? 'due before today' : `to sow ${day(r.first)}`);
+    const pic = r => P.tile({ varietyId: r.variety.id, cropId: r.crop && r.crop.id, label: r.variety.name, color: App.state.engine.cropColor(r.crop) }), bar = r => h('i', { 'aria-hidden': 'true' }, h('i', { style: { width: `${Math.round((100 * Math.min(r.need, r.hand + r.coming)) / r.need)}%` } }));
+    return { id: 'seed', name: 'Seed', needs: first.near, title, note: `${UI.cropName(first.crop.name)}, ${when(first)}`, pic: pic(first), icon: 'packet', open: () => toSeed(first),
+      el: cardOf('np-rest-seed', 'Seed', title, null, rows.slice(0, most).map(r => h('button', { type: 'button', onclick: () => toSeed(r), dataset: { hook: 'farm-seed', variety: r.variety.id } }, pic(r), h('span', h('b', r.variety.name), h('small', when(r))), bar(r), h('small', `${num(r.hand + r.coming, r.unit === 'g' ? 1 : 0)} of ${seedWords(r.need, r.unit)}`))),
+        foot(rows.length > most ? `${plural(rows.length, 'variety', 'varieties')} short` : '', first.coming ? 'Seed on order is counted in' : '', P.key('Order seed', toOrder))) };
+  }
+
+  // ── beds ──
+  /** Whole beds open today for three weeks or more, and those that open within the month, by garden, the garden with the most first. */
+  function openBeds(now) {
+    const eng = App.state.engine, today = E.s2d(now), by = new Map();
+    for (const o of root.LRFSuccession.openings(eng, { empty: true, minDays: LEAST, from: today })) {
+      if (!o.whole || o.from > E.addDays(today, AHEAD)) continue;
+      const g = by.get(o.garden.id) || { garden: o.garden, open: [], soon: [] }, list = o.from <= today ? g.open : g.soon;
+      if (![...g.open, ...g.soon].some(x => x.bed.id === o.bed.id)) list.push(o);
+      by.set(o.garden.id, g);
+    }
+    return [...by.values()].sort((a, b) => b.open.length - a.open.length || b.soon.length - a.soon.length);
+  }
+  function beds(now, high) {
+    const all = once('beds', [App.state.engine, now], () => openBeds(now)), open = all.reduce((n, g) => n + g.open.length, 0), soon = all.flatMap(g => g.soon).sort((a, b) => a.from - b.from);
+    if (!open && !soon.length) return null;
+    const title = open ? `${plural(open, 'bed is', 'beds are')} open` : `${plural(soon.length, 'bed opens', 'beds open')} by ${day(E.addDays(E.s2d(now), AHEAD))}`, next = soon[0], nextWords = next ? `${App.bedLabel(next.bed)} opens ${day(next.from)}` : '';
+    const drawn = ({ garden, open: free, soon: later }) => {
+      const list = App.state.plan.beds.filter(b => b.gardenId === garden.id && b.active !== false && App.state.engine.isSoilBed(b));
+      const at = b => (free.some(o => o.bed.id === b.id) ? 'open' : later.some(o => o.bed.id === b.id) ? 'soon' : null);
+      return h('div', h('p', garden.name), h('div', { role: 'img', 'aria-label': `${garden.name}: ${free.length ? `open: ${free.map(o => o.bed.bed).join(', ')}` : 'none open'}${later.length ? `; opening: ${later.map(o => o.bed.bed).join(', ')}` : ''}` }, list.map(b => h('i', { 'data-look': at(b) }, String(b.bed)))));
+    };
+    return { id: 'beds', name: 'Beds', needs: false, title, note: nextWords, icon: 'map', open: () => root.LRFOpenings.open(), el: cardOf('np-rest-beds', 'Beds', title, null, all.slice(0, high >= TALL ? 4 : 2).map(drawn),
+      foot(nextWords, next && soon[1] ? `${App.bedLabel(soon[1].bed)} on ${day(soon[1].from)}` : '', P.key('Plan a crop', () => root.LRFOpenings.open()))) };
+  }
+
+  // ── the farm walk ──
+  function finds(now, high) {
+    const K = root.LRFWalkLog, book = App.state.plan.lrfNext?.waterFeed, eng = App.state.engine, names = root.LRFCore.PROBLEMS;
+    const gardens = [...new Set(K.walks(book).map(w => w.gardenId))];
+    const tomorrow = E.d2s(E.addDays(E.s2d(now), 1));
+    const rows = gardens.flatMap(id => K.openFinds(book, id, tomorrow).map(f => ({ ...f, gardenId: id }))).filter(f => names[f.code]).sort((a, b) => b.date.localeCompare(a.date));
+    if (!rows.length) return null;
+    const most = rowsIn(high);
+    const title = `${plural(rows.length, 'find is', 'finds are')} still open`;
+    const placeOf = f => {
+      const bed = f.places[0] && eng.bedOf(f.places[0].bedId), g = App.state.plan.gardens.find(x => x.id === f.gardenId);
+      return bed ? App.bedLabel(bed) : g ? g.name : '';
+    };
+    const said = { better: 'better last time', same: 'the same last time', worse: 'worse last time' }, last = f => said[f.lastAnswer] || `found ${day(E.s2d(f.date))}`, worse = rows.some(f => f.lastAnswer === 'worse');
+    return { id: 'finds', name: 'Farm walk', needs: worse, title, note: `${names[rows[0].code].label}, ${placeOf(rows[0])}`, icon: 'ends', open: () => root.LRFWalkView.open(rows[0].gardenId),
+      el: cardOf('np-rest-finds', 'The farm walk', title, 'Farm walk', rows.slice(0, most).map(f => h('p', h('b', names[f.code].label), h('small', { 'data-look': f.lastAnswer === 'worse' ? 'hot' : null }, [placeOf(f), last(f)].filter(Boolean).join(', ')))),
+        foot(rows.length > most ? `${num(rows.length - most)} more` : '', '', P.key('Open the walk', () => root.LRFWalkView.open(rows[0].gardenId)))) };
+  }
+
+  // ── the benches ──
+  const SQUARES = 264;   // the most little trays drawn; over that each square stands for more than one
+  function benches(now, high) {
+    const fig = root.LRFBench.figures(), week = fig.weeks.find(w => w.week === root.LRFTrays.monday(now)), kind = fig.shown[0];
+    if (!kind) return null;
+    const pool = (week && week.pools && week.pools[kind]) || { used: 0, cap: fig.pools[kind].cap }, { used, cap } = pool;
+    if (!(cap > 0)) return null;
+    const free = Math.floor(cap - used + 1e-9), each = Math.max(1, Math.ceil(cap / SQUARES)), across = Math.max(12, Math.ceil(Math.sqrt((cap / each) * (high >= TALL ? 0.8 : 2.6)))), cells = Math.ceil(cap / each), full = Math.round(used / each), rows = Math.ceil(cells / across);
+    const title = free >= 0 ? `Room for ${plural(free, 'more tray', 'more trays')}` : `${plural(-free, 'tray', 'trays')} over the room there is`, open = () => root.LRFTraysView.open('benches');
+    return { id: 'benches', name: 'Benches', needs: free < 0, title, note: root.LRFNursery.kindName(kind), icon: 'tray', open, el: cardOf('np-rest-bench', 'Benches', title, null,
+      s('svg', { viewBox: `0 0 ${across * 10} ${rows * 10}`, role: 'img', 'aria-label': `${num(used, 0)} of ${num(cap)} tray spaces taken` }, Array.from({ length: cells }, (_, i) => s('rect', { x: (i % across) * 10 + 1, y: Math.floor(i / across) * 10 + 1, width: 8, height: 8, rx: 2, 'data-look': i < full ? (free < 0 ? 'over' : 'on') : null }))),
+      foot(`${num(used, 0)} of ${num(cap)} taken this week`, root.LRFNursery.kindName(kind), P.key('Open the benches', open))) };
+  }
+
+  /** Every card that has something to say, in the order of the page. high: the height one has, in points; the least it draws without. */
+  const list = (now, high = 0) => [seed, beds, finds, benches].map(make => make(now, high)).filter(Boolean);
+  const OVER = 236;   // the bars, the head, the strip and the gaps round two rows
+  /** The height of a card where the cards stand in so many rows. */
+  const heightIn = rows => (root.innerHeight - OVER) / rows;
+  /** The page on a computer: rows of up to four that share the width, so that no number of cards leaves a hole. of(high): its cards. */
+  function page(of) {
+    const two = of(0).length > (root.innerWidth >= 2400 ? 4 : 3), cards = of(heightIn(two ? 2 : 1)), top = two ? Math.floor(cards.length / 2) : cards.length;
+    if (!cards.length) return h('section.np-card.np-rest-none', h('h3', 'Every card with something to show is on the day'));
+    return h('div.np-rest', { dataset: { hook: 'farm-page' } }, [cards.slice(0, top), cards.slice(top)].filter(r => r.length).map(r => h('div', r.map(c => c.el))));
+  }
+  /** On a phone each is one line that opens its own page. */
+  function lines(now) {
+    const cards = list(now);
+    return cards.length ? h('section.np-card.np-rest-lines', { 'aria-label': 'Rest of the farm', dataset: { hook: 'farm-lines' } }, h('header', h('h3', 'Rest of the farm')), cards.map(c => h('button', { type: 'button', onclick: c.open, dataset: { hook: 'farm-line', card: c.id } },
+      c.pic || h('span.np-tile.np-sign', P.icon(c.icon)), h('span', h('b', c.title), c.note ? h('small', c.note) : null), P.icon('right')))) : null;
+  }
+  root.LRFTodayFarm = { page, lines, list, heightIn };
+})(window);

@@ -264,6 +264,13 @@ Seeds stands in it: no eyebrow, no standing paragraph, no standing notice, the t
   recorded. A card with no figures is not drawn; Coming up and the benches fill the room. How hot a shut house would get is never said, because the estimate counts no vent.
 - **The jobs of a house** (the greenhouse season's, what the farm walk left, leaks, To dos that name a house) stand last in the list, with their place. A walk's job is its week's and
   late from the next Monday; one with no day is never late.
+- **Rest of the farm** (`js/todayfarm.js`) is one press from the day: short seed, open beds, the walk's finds and the room on the benches. The number on its tab counts the cards that ask
+  for something soon. Every figure is its own page's (the order sheet, Openings, the walk, the Nursery), and a card with nothing to say is left out, with the rows closing up. On a phone
+  each is one line at the foot of the page.
+- **Arrange** (`js/todayarrange.js`), on a computer, says which cards stand beside the day's jobs: three at the most, dragged or moved with a key, with no sizes. Every other card with
+  something to show is on Rest of the farm, so none is lost, and the tab counts one that asks for something. The choice is kept in the browser. With none made the page chooses.
+- **Four screens.** Below 1400 wide one card stands beside the jobs and the others are on Rest of the farm; Arrange and the photos on the totals leave with them. From 2400 the day
+  has every card of the farm, the days of two weeks, and the week to come under the jobs, so Rest of the farm is no longer a tab and Coming up is not needed. The arranged cards stand first.
 - **On a phone** the day is changed by the strip, the title's calendar or Coming up, and the farm bar stands under the list.
 - **Whole week** keeps the older lists under the new head.
 

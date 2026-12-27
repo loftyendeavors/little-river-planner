@@ -58,11 +58,12 @@ with sync_playwright() as pw:
     COUNT = """const week = '2027-05-03', span = (w, n) => { const until = E.d2s(E.addDays(E.s2d(w), 7 * n - 1)); return V.figures().list.filter(l => l.week >= w && l.week <= until && l.state !== 'done').length + V.jobs().filter(l => l.week >= w && l.week <= until && !l.passed && l.state !== 'done').length; };
       const rows = () => document.querySelectorAll('#swWrap .tk-list .tk-row:not(.done)').length;"""
     TABS = "[...document.querySelectorAll('.np-today nav button')].map(b => [b.textContent, b.getAttribute('aria-current') === 'page'])"
+    OPEN = lambda t: [name for name, on in t['tabs'] if on]
     t0 = js("return { title: txt('tkDate'), today: A.today(), where: V.where(), print: txt('wkPrint'), tabs: " + TABS + " };")
-    check('it opens on today, by its date, and the whole week is one press away', t0['where']['day'] == t0['today'] and t0['print'] == 'Print' and t0['tabs'] == [['The day', True], ['Whole week', False]], t0)
+    check('it opens on today, by its date, and the whole week is one press away', t0['where']['day'] == t0['today'] and t0['print'] == 'Print' and OPEN(t0) == ['The day'] and t0['tabs'][-1][0] == 'Whole week', t0)
     js("V.showWeek('2027-05-03')"); wait(500)
     t1 = js(COUNT + " return { title: txt('tkDate'), rows: rows(), want: [span(week, 1), span('2027-05-10', 1)], tabs: " + TABS + ", words: ((document.getElementById('swWrap').textContent + ' ' + [...document.querySelectorAll('.view-sow .tk-list [title], .view-sow .tk-list [aria-label]')].map(x => (x.title || '') + ' ' + (x.getAttribute('aria-label') || '')).join(' ')).match(/undefined|NaN|null/g) || []).length };")
-    check('a week lists the week’s sowings and other work', t1['rows'] == t1['want'][0] and t1['want'][0] > 0 and t1['want'][1] > 0 and t1['title'] == 'May 3 to 9, 2027' and t1['tabs'] == [['The day', False], ['Whole week', True]] and t1['words'] == 0, t1)
+    check('a week lists the week’s sowings and other work', t1['rows'] == t1['want'][0] and t1['want'][0] > 0 and t1['want'][1] > 0 and t1['title'] == 'May 3 to 9, 2027' and OPEN(t1) == ['Whole week'] and t1['words'] == 0, t1)
     click('[data-hook="tasks-step"][data-by="1"]')
     t2 = js(COUNT + " return { title: txt('tkDate'), rows: rows(), where: V.where(), sheet: (() => { const s = V.sheet(); return { h1: s.querySelector('h1').textContent, rows: s.querySelectorAll('tbody tr').length }; })() };")
     check('the next week is one press away, whole: it lists that week’s work, says the days it covers, and its sheet is that week’s', t2['rows'] == t1['want'][1] and t2['title'] == 'May 10 to 16, 2027' and t2['where']['week'] == '2027-05-10' and t2['where']['day'] is None and t2['sheet']['h1'].startswith('Week of May 10'), t2)

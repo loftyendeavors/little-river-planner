@@ -1579,7 +1579,23 @@
         opens: first ? first.ms : null, says: !fresh ? '' : openF !== null && h.now.tempF >= openF ? openWords(h) : K.headline(h).text };
     });
     const out = K.outAt(now), high = highToday(now), low = lowTonight(now);
-    return { houses, needs, outside: { now: Number.isFinite(out) ? Math.round(out) : null, high: high === null ? null : Math.round(high), low } };
+    return { houses, needs, night: nightAhead(now), outside: { now: Number.isFinite(out) ? Math.round(out) : null, high: high === null ? null : Math.round(high), low } };
+  }
+  const FREEZE = 32;
+  /**
+   * What is left of the night ahead, hour by hour from sunset to sunrise, by the forecast and the estimate of the air inside: { set, rise, low, hours, houses }.
+   * hours: { ms, out }; a house: { id, name, low, holds, temps, heat }: its lowest, whether that is where its heat keeps it, and the hour its heater is first expected. Null unless it freezes outside and a house needs heat.
+   */
+  function nightAhead(now) {
+    const low = lowTonight(now, true), rise = [0, 24].map(x => wxSunTimes(now + x * HOUR).rise).find(t => t && t + HOUR > now);
+    if (!low || low.v > FREEZE) return null;
+    const { set } = wxSunTimes(rise - 24 * HOUR), first = Math.max(Math.ceil(set / HOUR), Math.ceil(now / HOUR)) * HOUR, hours = [];
+    for (let ms = first; ms <= rise + HOUR / 2; ms += HOUR) hours.push({ ms, out: K.outAt(ms) });
+    const houses = sortedHouses().filter(h => h.now && !H.isOld(h, now)).map(h => {
+      const heat = heatTonight(h);
+      return heat && { id: h.id, name: viewName(h), low: heat.lowF, holds: heat.lowF >= (K.heatPointAt(h, heat.lowMs) ?? -Infinity) - 2, heat: heat.by ? heat.ms : null, temps: hours.map(({ ms }) => K.valuesAt(h, ms)?.temp ?? null) };
+    }).filter(h => h && h.temps.some(t => t !== null));
+    return houses.some(h => h.heat) && hours.length > 2 ? { set, rise, low, hours, houses } : null;
   }
   /** What is open in a house warm enough to open, as the controller last said it. */
   const openWords = h => [h.now.ventPct === null ? '' : h.now.ventPct > 0 ? `Its vents are ${Math.round(h.now.ventPct)}% open.` : 'Its vents are shut.', h.now.coolOn ? 'Its louvers or fans are on.' : ''].filter(Boolean).join(' ');

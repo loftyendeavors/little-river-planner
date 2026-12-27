@@ -49,7 +49,7 @@
     ['out', 'Pull out', 'Crops coming out of heated houses and tunnels at the end of picking.']
   ];
   // What is on screen: a day (or, with no day, the whole week), the row that is opened, the list a phone shows, the popup.
-  const ui = { day: null, week: null, open: null, adjust: null, shown: {}, tab: 'nursery', scope: 'all', pop: null, said: null, work: null, more: null, mapPick: {}, asked: new Set() };
+  const ui = { day: null, week: null, open: null, adjust: null, shown: {}, tab: 'nursery', scope: 'all', pop: null, said: null, work: null, farm: false, more: null, mapPick: {}, asked: new Set() };
   // The two halves of the list. Nursery is the raising of the plant. Field is planting, wherever the plant goes, and seed sown in place.
   const GROUPS = [
     ['nursery', 'Nursery', 'Raising the plant: sowing in trays and rockwool, live trays, potting up, hardening off.', ['plugs', 'rockwool', 'live'], ['potup', 'harden']],
@@ -1897,7 +1897,7 @@
   /** One day on screen, or a whole week (day null). What the lists hold comes in with a small rise when it changes. */
   function show(dayIso, week) {
     swapped = ui.day !== dayIso || ui.week !== week;
-    ui.day = dayIso; ui.week = week; ui.open = null; ui.said = null; ui.work = null;
+    ui.day = dayIso; ui.week = week; ui.open = null; ui.said = null; ui.work = null; ui.farm = false;
     ui.adjust = null;
     if (onNursery()) root.LRFTraysView.dated(ui.day || dayIn(ui.week));
     render();
@@ -2216,14 +2216,14 @@
   function todayPage() {
     const now = App.today(), k = ui.day, every = tasks(), s = onScreen(), listed = every.filter(t => ui.shown.earlier || !isEarlier(t, now)), stock = App.stockNow(), end = k || plus(ui.week, 6);
     if (ui.adjust && ui.adjust.ids !== openIds(byKey(ui.adjust.key) || { line: {} })) ui.adjust = null;
-    const cells = [0, 1, 2, 3, 4, 5, 6].map(i => {
+    const cells = Array.from({ length: 14 }, (_, i) => {   // the week shown and the one after it
       // today counts today's own work, done on any day; a day gone by, what was done on it and what of it is late
       const x = plus(ui.week, i), due = listed.filter(t => t.due === x), open = due.filter(isOpen).length;
       return { day: x, today: x === now, open: x < now ? 0 : open, late: x < now ? open : 0, done: x === now ? due.length - open : every.filter(t => !isOpen(t) && t.on === x).length };
     });
     const late = s.open.filter(t => t.due < now), own = s.open.filter(t => t.due >= now), next = live() || later() ? every.filter(t => isOpen(t) && t.due > end && t.due > now) : [];
     if (k && ui.open && ![...late, ...own, ...next].some(t => t.key === ui.open)) { ui.open = null; ui.adjust = null; }
-    return { now, day: k, week: ui.week, live: live(), later: later(), cells, late, own, next, done: s.done, earlier: s.earlier, house: houseJobs(now), jobs: every, stock,
+    return { now, day: k, week: ui.week, farm: ui.farm && k === now, live: live(), later: later(), cells, late, own, next, done: s.done, earlier: s.earlier, house: houseJobs(now), jobs: every, stock,
       missed: k && k < now ? listed.filter(t => isOpen(t) && t.due === k).length : 0, skipped: k === now && skippedToday(null, now),
       shorts: k ? [...new Map(GROUPS.flatMap(g => shortages(g[0], stock, now)).map(x => [x.item.stockKey + '|' + x.item.stockUnit, x])).values()] : [],
       open: ui.open, more: ui.more, work: ui.work, shown: ui.shown, said: ui.said, asked: ui.asked, framed, fresh: swapped };
@@ -2352,8 +2352,11 @@
   /** One day, or the whole week it is in; and back to a day of that week that has work. */
   function setMode(mode) {
     if (mode === 'week') { if (ui.day) show(null, ui.week); return; }
+    const now = App.today();
+    if (mode === 'farm') { show(now, T.monday(now)); ui.farm = true; render(); return; }   // what the farm asks for is true today only
+    if (ui.farm) { show(now, T.monday(now)); return; }
     if (ui.day) return;
-    const now = App.today(), on = x => (isOpen(x) ? x.due : x.on);
+    const on = x => (isOpen(x) ? x.due : x.on);
     if (ui.week === T.monday(now)) { viewDay(now); return; }
     const busy = tasks().find(x => on(x) >= ui.week && on(x) <= plus(ui.week, 6));
     viewDay(busy ? on(busy) : ui.week);
@@ -2577,7 +2580,7 @@
     if (view === 'sow' && lastView !== 'sow' && App.state.ready) {
       // today first; but from the Nursery's Week on another week, that week
       const now = App.today(), kept = lastView === 'trays' && root.LRFTraysView.tab() === 'week' && ui.week !== T.monday(now), to = arrive || (kept ? { day: ui.day, week: ui.week } : { day: now, week: T.monday(now) });
-      arrive = null; ui.week = to.week; ui.day = to.day; ui.open = null; ui.said = null; ui.work = null; swapped = false;
+      arrive = null; ui.week = to.week; ui.day = to.day; ui.open = null; ui.said = null; ui.work = null; ui.farm = false; swapped = false;
     }
     if (view === 'trays' && lastView !== 'trays' && App.state.ready) {
       // it opens on the whole week: Tasks' own when it comes from there, the one it was sent to, or the week the planner's date is in

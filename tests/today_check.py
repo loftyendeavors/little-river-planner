@@ -142,8 +142,8 @@ def run(page):
     check("Record harvest is there on the whole week too", page.locator('#swWrap [data-act="harvest"]').is_visible())
     check("nothing runs off the side", js("return document.documentElement.scrollWidth <= innerWidth + 1;"))
 
-def service(asked):
-    """A stand-in greenhouse service: three houses, House B the furthest over the point where it opens. Keeps what was asked of it."""
+def service(asked, low=48):
+    """A stand-in greenhouse service: three houses, House B the furthest over the point where it opens, and a night as low as `low` to come. Keeps what was asked of it."""
     at = "2027-05-05T13:55:00Z"
     vent = {"mode": "5-STEP", "man": 0, "st": 12, "p1": 7, "p2": 15, "p3": 25, "p4": 50, "p5": 99}
     kept = {"h1": {"mode": "AUTO", "offset": 2}, "h2": {"mode": "AUTO", "offset": 4}, "vent3": vent, "vent4": vent, "alarm1l": 33, "alarm1h": 95, **{f"c{i}": {"mode": "OFF", "offset": 25} for i in range(1, 5)}}
@@ -152,7 +152,9 @@ def service(asked):
     def answer(route):
         path = route.request.url.split("/sync", 1)[1].split("?")[0]
         asked.append([route.request.method, path])
-        body = {"configured": True, "notices": [], "changes": False} if path.endswith("status") else now if path.endswith("now") else [] if path.endswith("hours") else {}
+        hours = [[f"2027-05-0{5 + i // 24}T{i % 24:02d}:00:00-04:00", low + (15 if 8 <= i % 24 < 20 else 0), 10, 10, 5, 6, 10, 60] for i in range(72)]
+        weather = {"source": "NWS", "madeAt": at, "readAt": at, "cols": ["t", "tempF", "dewF", "skyPct", "popPct", "windMph", "gustMph", "rh"], "hours": hours, "alerts": []}
+        body = {"configured": True, "notices": [], "changes": False} if path.endswith("status") else weather if path.endswith("weather") else now if path.endswith("now") else [] if path.endswith("hours") else {}
         route.fulfill(status=200, content_type="application/json", body=json.dumps(body))
     return answer
 
@@ -182,6 +184,94 @@ def cards(page):
         opened = js("return [...document.querySelectorAll('.cl-house h3')].map(x => x.innerText);")
         check("a press on a house opens its own page under Climate", len(opened) > 0 and name in opened[0], [name, opened])
 
+def rest(page):
+    """Rest of the farm: what is short by the order sheet's own sum, the finds still open, and a tab that says how many cards ask for something."""
+    js = lambda body, arg=None: page.evaluate("arg => { " + PRE + body + " }", arg)
+    js("""const K = LRFWalkLog, bed = S.plan.beds[0], at = '2027-05-03T12:00:00Z', code = Object.keys(LRFCore.PROBLEMS).find(c => !K.NOT_ASKED_AGAIN.includes(c));
+      A.setView('sow'); V.show(now); A.saveWaterFeed(K.problem(S.plan.lrfNext?.waterFeed || {}, bed.gardenId, '2027-05-03', { id: 'find-1', code, bedId: bed.id, severity: 'few', spot: K.SPOTS[0], at }), 'Farm walk');""")
+    page.wait_for_timeout(400)
+    if not PHONE:
+        page.locator('.np-today nav button', has_text="Rest of the farm").click()
+        page.wait_for_timeout(400)
+    page.screenshot(path=str(shots / f"farm-{WIDTH}.png"), full_page=True)
+    words = page.locator('[data-hook="farm-page"], [data-hook="farm-lines"]').inner_text()
+    check("a find of the walk that is still open is named", js("return LRFCore.PROBLEMS[Object.keys(LRFCore.PROBLEMS).find(c => !LRFWalkLog.NOT_ASKED_AGAIN.includes(c))].label;") in words, words)
+    short = js("""const stock = A.stockNow(), by = new Map(LRFSeedLib.required(S.engine, { today: now, inventory: A.inventoryNow() }).rows.map(r => [r.variety?.id, r]));
+      return [...document.querySelectorAll('[data-hook="farm-seed"]')].map(b => { const r = by.get(b.dataset.variety), has = stock[r.key] || {}; return r.toSow > (has.onHand || 0) + (has.onOrder || 0); });""")
+    check("every variety on the seed card is one the order sheet is short of", all(short) and (PHONE or len(short) > 0), short)
+    if not PHONE:
+        page.locator('.np-today nav button', has_text="Whole week").click()
+        page.wait_for_timeout(300)
+        check("and the whole week is one press from there", js("return V.where().day;") is None and page.locator('[data-hook="farm-page"]').count() == 0)
+
+def screens(page):
+    """One page on four screens: a card that leaves a smaller screen is on Rest of the farm, and a large one has every card and the week to come."""
+    js = lambda body, arg=None: page.evaluate("arg => { " + PRE + body + " }", arg)
+    titles = lambda where: page.locator(where).all_inner_texts()
+    js("A.setView('sow'); V.show(now);")
+    page.set_viewport_size({"width": 1194, "height": 834})
+    page.wait_for_timeout(500)
+    day = titles('.np-farm-col h3')
+    page.locator('.np-today nav button', has_text="Rest of the farm").click()
+    page.wait_for_timeout(300)
+    rest = titles('[data-hook="farm-page"] h3')
+    check("a tablet has one card beside the jobs, and nothing runs off its side", len(day) == 1 and js("return document.documentElement.scrollWidth;") <= 1194, day)
+    page.set_viewport_size({"width": 2560, "height": 1300})
+    page.wait_for_timeout(500)
+    wide = titles('.np-farm-col h3')
+    check("a large screen has every card of both pages, but for the weeks ahead", set(day) | set(rest) - {'Coming up'} == set(wide), [day, rest, wide])
+    due = js("""const E = LRFEngine, a = E.d2s(E.addDays(E.s2d(LRFTrays.monday(now)), 7)), z = E.d2s(E.addDays(E.s2d(a), 6));
+      return [V.tasks().filter(t => (t.state === 'open' || t.state === 'part') && t.due >= a && t.due <= z).length, document.querySelectorAll('[data-hook="tasks-next-week"] [data-line]').length];""")
+    check("and every job of the week to come under the day's", due[0] == due[1] and due[0] > 0, due)
+    page.set_viewport_size({"width": WIDTH, "height": 844})
+    page.wait_for_timeout(500)
+
+def arrange(page):
+    """Which cards stand on the day: a card put away is on Rest of the farm, three stand at the most, and the choice is there when the page is opened again."""
+    js = lambda body, arg=None: page.evaluate("arg => { " + PRE + body + " }", arg)
+    day = lambda: js("return [...document.querySelectorAll('.np-farm-col h3')].map(x => x.textContent);")
+    js("A.setView('sow'); V.show(now);")
+    page.wait_for_timeout(300)
+    before = day()
+    page.locator('[data-hook="arrange-open"]').click()
+    first = page.locator('.np-arr-card').first.get_attribute('data-card')
+    page.locator('.np-arr-card').first.get_by_role('button', name="Put away").click()
+    page.get_by_role('button', name="Cancel").click()
+    check("Cancel leaves the day as it was", day() == before, [before, day()])
+    page.locator('[data-hook="arrange-open"]').click()
+    page.locator(f'.np-arr-card[data-card="{first}"]').get_by_role('button', name="Put away").click()
+    page.locator('[data-hook="arrange-row"][data-card="seed"]').drag_to(page.locator('[data-hook="arrange-slot"]').first)
+    page.wait_for_timeout(200)
+    check("a card dragged to the day stands there", page.locator('.np-arr-card[data-card="seed"]').count() == 1)
+    for _ in range(3):
+        key = page.locator('[data-hook="arrange-row"] button:not([disabled])')
+        if key.count(): key.first.click()
+    check("no more than three stand on the day", page.locator('.np-arr-card').count() == 3 and page.locator('[data-hook="arrange-row"] button:not([disabled])').count() == 0)
+    page.locator('[data-hook="arrange-save"]').click()
+    there = day()
+    page.locator('.np-today nav button', has_text="Rest of the farm").click()
+    page.wait_for_timeout(300)
+    away = page.locator('[data-hook="farm-page"] h3').all_inner_texts()
+    check("no card is on both pages or on neither", len(there) == 3 and not set(there) & set(away) and set(before) <= set(there) | set(away), [before, there, away])
+    page.reload()
+    page.wait_for_function("window.LRFApp && LRFApp.state.ready && (LRFApp.state.inventoryRead === 'ready' || !!LRFApp.state.plan.seedInventory)")
+    js("A.setView('sow'); V.show(now);")
+    page.wait_for_timeout(300)
+    check("the choice is there when the page is opened again", day() == there, [there, day()])
+    js("localStorage.removeItem('lrf-next:today-cards');")
+
+def night(page):
+    """A night that freezes has a card of its own, with every house over the lowest outside; a milder one has none."""
+    card, seen = page.locator('[data-hook="today-night"]'), []
+    for low in (48, 20):
+        page.reload()
+        page.wait_for_function("window.LRFApp && LRFApp.state.ready")
+        page.route("**/sync/houses/**", service([], low))
+        page.evaluate("LRFApp.linkService = () => ({ base: location.origin + '/sync', key: 'made-up', v: 1 }); LRFApp.setFeature('climate', true); LRFApp.setView('map'); LRFApp.setView('sow');")
+        page.wait_for_timeout(1200)
+        seen.append(card.all_inner_texts())
+    check("a freezing night shows every house over the lowest outside, and a mild one is not shown", seen[0] == [] and len(seen[1]) == 1 and all(w in seen[1][0] for w in ("House A", "House B", "Glass GH", "20°")), seen)
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
     ctx = browser.new_context(viewport={"width": WIDTH, "height": 844}, is_mobile=PHONE, has_touch=PHONE, reduced_motion="reduce", timezone_id="America/New_York")
@@ -192,7 +282,12 @@ with sync_playwright() as pw:
     page.wait_for_function("window.LRFApp && LRFApp.state.ready && (LRFApp.state.inventoryRead === 'ready' || !!LRFApp.state.plan.seedInventory)")
     try:
         run(page)
+        rest(page)
         cards(page)
+        if not PHONE:
+            screens(page)
+            arrange(page)
+        night(page)
     except Exception as e: check("the check ran to its end", False, repr(e)[:500])
     check("no error on the page", not errors, errors[:4])
     browser.close()
