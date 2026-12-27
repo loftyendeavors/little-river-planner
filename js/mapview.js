@@ -19,6 +19,7 @@
  *   view.nearest(at, things, box, most)   the thing nearest to a place on the ground, no more than `most` pixels off
  *   view.away(on)                     the farm goes from sight while a garden stands open
  *   view.show(host, picture, box, fade), view.unrollIn(host, picture, box, upright)   a finished picture into any place, over the last one
+ *   view.roll(x, y)                   the ground moves on under a garden in hand, by so many pixels
  *   view.setArena(box)                more ground round the farm, to arrange it on; view.lift(id), view.settle(id): a garden comes off the page, and stands again
  *   view.phone = { top, whole }       on a phone (js/mappocket.js): how far the head lies over the farm, and whether all of it must be seen over a list
  *   view.fit(garden)                  the view that shows one garden as large as it can be, for a phone
@@ -331,6 +332,12 @@
       const high = tall / (B[3] - B[1]), s = Math.max(0.05, Math.min(P ? 1.4 : 2.4, w / (B[2] - B[0]), P && !P.whole ? high * 1.5 : high));
       if (P && s > high * 1.001) return { s, x: (B[0] + B[2]) / 2, y: B[1] + (this.h / 2 - top) / s };
       return { s, x: (B[0] + B[2]) / 2, y: (B[1] + B[3]) / 2 - (top - foot - this.foot) / 2 / s };
+    }
+    /** The ground moves on under the hand, by so many pixels: past the farm too, until the next fly. */
+    roll(x, y) {
+      this.cam.x += x / this.s;
+      this.cam.y += y / this.s;
+      this.put(false);
     }
     fit(g) {
       const q = g.sheet, top = this.phone.top + 24, tall = this.h - this.foot - top - 12, s = clamp(Math.min((this.w - 16) / q[2], tall / q[3]), this.home().s, 3.2);
