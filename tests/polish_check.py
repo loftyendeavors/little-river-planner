@@ -208,7 +208,7 @@ def run(browser, open_pages, close_page):
                 js(TAKE, extra); page.wait_for_timeout(250); whole[(k, extra, width)] = bar(page)
             js(TAKE, 0)
     js(TAKE, 0); js("S.plan.settings.farm = arg; A.emit('plan'); return 1;", names["short"])
-    bad5 = {f"{k} +{e} @{w}": f for (k, e, w), f in whole.items() if not (f["pages"] == 10 and f["whole"] and f["sizes"] == ["15px"] and f["high"] == 56)}
+    bad5 = {f"{k} +{e} @{w}": f for (k, e, w), f in whole.items() if not (f["pages"] == 11 and f["whole"] and f["sizes"] == ["15px"] and f["high"] == 56)}
     check("5. for a farm's name of 12, 30 and 60 letters, the six words and the pages beside the open one are whole on one line at every laptop's width, and still with 90 px more taken", not bad5, bad5)
     gone = {w: whole[("short", 0, w)]["gone"] for w in (1280, 1707)}
     check("5. a thing leaves the bar only as far as the room asks: nothing on a wide window, the year first on a small laptop, the farm's name cut last", gone[1707] == [] and gone[1280][:2] == ["year", "acts"] and "name" not in gone[1280] and "name" in whole[("60", 90, 1280)]["gone"], [gone, whole[("60", 90, 1280)]])
@@ -238,7 +238,7 @@ def run(browser, open_pages, close_page):
         b = bar(page); says[word] = [js("return S.view;"), b["beside"], js("return [...document.querySelectorAll('.np-words [data-here]')].filter(vis).length;")]
     check("6. the Map and each of the seven words opens its page and shows its pages after the last word, one word marked; a word with one page shows none",
           bar(page)["words"] == ["Map", "Today", "Plan", "Nursery", "Houses", "Field", "Harvest", "Crops"]
-          and says == {"map": ["map", [], 1], "today": ["sow", [], 1], "plan": ["timeline", [], 1], "nursery": ["trays", [], 1], "houses": ["climate", ["Climate", "Water"], 1], "field": ["water", [], 1], "harvest": ["harvest", [], 1], "crops": ["assume", [], 1]}, says)
+          and says == {"map": ["map", [], 1], "today": ["sow", [], 1], "plan": ["timeline", [], 1], "nursery": ["trays", [], 1], "houses": ["climate", ["Climate", "Water"], 1], "field": ["water", [], 1], "harvest": ["pick", [], 1], "crops": ["assume", [], 1]}, says)
     js("for (const v of ['water', 'climate']) document.querySelector(`[data-view-btn=\"${v}\"]`).hidden = true; return 1;"); page.wait_for_timeout(100)
     shut = bar(page)
     gap = js("const k = [...document.querySelectorAll('[data-word-btn]')].filter(vis).map(w => w.getBoundingClientRect()); return k.slice(1).map((r, i) => Math.round(r.left - k[i].right));")

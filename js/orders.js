@@ -1401,8 +1401,9 @@
       }
 
       if (k==='harvest') {
-        const {app,F} = source, row = b.dataset.row && {row:b.dataset.row,unit:b.dataset.unit};
-        return root.LRFHarvestForm.open({product:row && productOf(app,F,row) || undefined,amount:Number(b.dataset.need)/1000 || 0,saved:()=>{
+        const {app,F} = source, product = b.dataset.row && productOf(app,F,{row:b.dataset.row,unit:b.dataset.unit}) || undefined;
+        // the amount still asked is written in only where the window is held to the crop it is asked of
+        return root.LRFHarvestForm.open({product,amount:product && Number(b.dataset.need)/1000 || 0,saved:()=>{
           stale = true;
           app.sync()?.run?.('change');
         }});

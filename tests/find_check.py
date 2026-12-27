@@ -767,7 +767,7 @@ def run_header(context):
                  brand: /^"?Instrument Sans/.test(getComputedStyle(name).fontFamily) }; }""")
     check("the header is measured in the planner's own typeface", own["tab"] and own["brand"] and "Instrument Sans loaded" in own["faces"], own)
     check("with Water on and the find button in, the six words and the open one's pages fit at 1281, 1340, 1341, 1401, 1681, 1761 and 1920, the button whole beside them",
-          all(w["fits"] and w["pages"] == 10 for w in widths.values()), widths)
+          all(w["fits"] and w["pages"] == 11 for w in widths.values()), widths)
     # Water turned off (on by default on a plan that holds no switch, #342): nine pages
     page.evaluate("LRFApp.setFeature('water', false)")   # the farm's switch (#342)
     page.wait_for_function("/^Saved/.test(document.getElementById('saveState').textContent.trim())", timeout=20000)
