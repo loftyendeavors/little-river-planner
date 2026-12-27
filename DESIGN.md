@@ -48,7 +48,7 @@ Drawings and the owner's words: `docs/design/parts` and `docs/design/round-4/FAM
 | Green, ochre, pink | A kind of crop: vegetables, microgreens, flowers |
 | Orange red | Needs you now. One solid orange shape to a card, or to a line in a list, the rest words. Never a past bar, never today's mark, never a crop |
 | Amber | Watch it: between good and late |
-| Blue | Water; vents and fans cooling a house |
+| Blue | Water; vents and fans cooling a house; the frost months of a bed on the Timeline |
 | Soft peach, pale salmon | More than wanted; none |
 | Each crop's own color | On the Timeline only |
 
