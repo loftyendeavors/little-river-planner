@@ -95,7 +95,7 @@
 
     // ── its pieces, made ahead ──
     castKey(g) {
-      return [this.spec(g, false).key, this.words() && this.land, this.view.w, this.view.h, this.view.dpr, (this.view.s * Lay.THICK).toFixed(1), g.sheet].join('|');
+      return [this.spec(g, false).key, this.words() && this.land, this.studio.ground, this.view.w, this.view.h, this.view.dpr, (this.view.s * Lay.THICK).toFixed(1), g.sheet].join('|');
     }
     /** Ask the painter for a garden in pieces; then(cast) when they are there. Without `then` they are only laid ready. */
     want(g, urgency, then) {
@@ -303,7 +303,7 @@
         return;
       }
       if (then) S.then.push(then);
-      const on = this.words(), { spec, key: said } = this.spec(g, S.rows), key = `${said}|${this.land}`;
+      const on = this.words(), { spec, key: said } = this.spec(g, S.rows), key = `${said}|${this.land}|${this.studio.ground}`;
       if (S.rows) this.dayLine(S);
       if (S.key === key) {
         this.arrived(S);

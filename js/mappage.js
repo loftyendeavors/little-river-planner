@@ -409,6 +409,7 @@
     const next = shaped();
     if (next === lay || JSON.stringify(next.box) === JSON.stringify(lay.box)) return;
     lay = next;
+    back.dress();
     view.farm(lay, say, ask);
     view.stand(view.home());
     acts.garden.farm(lay, say);
@@ -555,6 +556,7 @@
     away = false;
     view.day = day;
     view.exact = day;
+    back.dress();
     view.farm(lay, say, ask);
     if (fresh) view.stand(view.home());
     fresh = false;

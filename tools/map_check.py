@@ -151,7 +151,7 @@ def run(page, width):
     check(tag + 'and back at its first size it is fitted as it was', abs(js('LRFMap.zoom()') - home) < 1e-6, [js('LRFMap.zoom()'), home])
     box = page.locator('#map').bounding_box()
     blank = js("""(() => { const r = document.getElementById('map').getBoundingClientRect(); for (let x = r.left + 30; x < r.right - 30; x += 41) for (let y = r.top + 80; y < r.bottom - 120; y += 37) { if (!LRFMap.nearest(x, y, 40) && !document.elementFromPoint(x, y).closest('.plate, .garden-label, [data-bed]')) return { x, y }; } return null; })()""")
-    page.mouse.move(blank['x'], blank['y']); page.mouse.wheel(0, -100); page.wait_for_timeout(700)
+    page.mouse.move(blank['x'], blank['y']); page.mouse.wheel(0, -100); rested()
     moved = js('LRFMap.zoom()')
     page.set_viewport_size({'width': width - 180, 'height': 760}); page.wait_for_timeout(350)
     check(tag + 'a view the grower has zoomed is left alone when the window changes size', abs(js('LRFMap.zoom()') - moved) < 1e-6 and moved > home, [moved, js('LRFMap.zoom()')])

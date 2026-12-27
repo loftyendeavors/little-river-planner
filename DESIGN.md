@@ -137,9 +137,12 @@ and answers. What will happen is said at the foot, where the season stood, besid
 says why, and everything it does is one Undo. **The farm arranged** (`js/maparrange.js`) stands at the foot the same way: a garden follows the hand and is set down clear of the others.
 It falls in line with a neighbor's edge, touches it, or stops at the gap chosen for the whole farm: a line or a filled gap shows which, and Ctrl leaves it free. All the page shows is ground, and past its edge the ground moves on.
 
-**What lies behind the Map** (`js/mapland.js`, `js/mapback.js`) is a backdrop: it fills the page, stays still while the farm is moved, and is painted once. It is on the Map only; every other page stands on sage.
-The light comes from the top. On the light greens words are ink, on Deep green they are white and the green key turns pale. Where words stand on the land the height lines step back and the ground is held light or
-dark enough for 4 to 1 at the least. What has a sheet of its own (the bar, the season at the foot, a garden) is white and does not change with the ground.
+**What lies behind the Map** (`js/mapland.js`, `js/mapterrace.js`, `js/mapback.js`) is a backdrop: it fills the page, stays still while the farm is moved, and is painted once. Every other page has the same land in the light green, very faint under its sage (`.np-quiet`), always at one strength and whatever the Map shows; a farm without a place has the sage alone.
+Nothing that is read lies on it but a page's title and its keys, in darker small words (`--np-mut-land`).
+The light comes from the top. On the light greens words are ink, on Deep green and Terraced fields they are white and the green key turns pale. Where words stand on the land the lines step back and the ground is held light or
+dark enough for 4 to 1 at the least. What has a sheet of its own (the bar, the season at the foot) is white and does not change with the ground.
+**A garden's beds lie on a ground of their own** (`js/mapdraw.js`, `GROUNDS`): green glass, or soil where the grower chooses it, lit from the upper left, with a lit edge and a soft bloom that falls on the land and never on a garden beside it. The whole farm lets a
+little of the land through; an opened garden does not. Words that stand on it are white and keep 4 to 1. On paper a garden is a white card.
 
 A list, a tag, a switch, a box to type in, a ring and the other charts are drawn but not made: the first page that needs one makes it here, as a part.
 
@@ -192,7 +195,7 @@ A list, a tag, a switch, a box to type in, a ring and the other charts are drawn
   track, the chosen side raised in white. One filter pill: the chosen one a tint. A round tick finishes a job; a square tick sets
   a yes or a no. A box in a table row has no ring until the pointer or the keyboard is on it; every drop-down keeps room for its
   arrow. Scroll bars are thin.
-- **Colour**: the page is sage (`--look-ground`), never cream; what is drawn on it is white. Soil is `#e4ddd1`, darker
+- **Colour**: the page is a soft sage (`--look-ground`), never cream; what is drawn on it is a warm off-white (`--raised`, `--np-sheet`), and a key or the bar a little lighter (`--np-white`). Pure white over a whole page glares: it is for paper and for the Map's own sheets. Soil is `#e4ddd1`, darker
   at a bed's two shoulders, `#cdc3b2`, and a drip line is one plain black line, `#0d1410`: in the picture of a bed only, never a panel, a control or a
   chart. A pale crop is deepened in its own hue until it stands clear of what it is drawn on. Green is for the one main
   button of a screen, ink for today, and neither for "chosen". The ten family hues are for crops and nowhere else. An amount is ink, lighter to darker. Orange means "look
@@ -200,7 +203,7 @@ A list, a tag, a switch, a box to type in, a ring and the other charts are drawn
   a dot and a word: green (done, room to spare), amber (short of something), red (cannot be). One amber. Never a coloured
   panel, with one stated exception: **the answer block** of a variety's card on Seeds, the card's one tinted block (amber when
   short, green when covered, corner 12), which says what to buy or that it is covered, with its one button (the grower's, Nov 29).
-- **Depth**: what the planner draws on the ground is a white plate with a soft fall and a hairline ring, never a border. The
+- **Depth**: what the planner draws on the ground is an off-white plate with a soft fall and a hairline ring, never a border. The
   ground of Edit layout runs to the window's edges, with the header, the library, the tools and the season as plates over it,
   12 in from the window (`--gap-plate`); the farm's photo runs under them, never over them, and the page never
   scrolls sideways. Water is cards on the ground; Forecast, Nursery, Seeds and Successions are one white

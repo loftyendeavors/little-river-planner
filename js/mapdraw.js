@@ -13,6 +13,7 @@
  *   draw.boxes(spec, o)          the same beds' places in pixels, [[id, [x, y, w, h]], …]
  *   draw.one(ctx, spec, o, id, q)   one bed of that garden by itself, with the words and the size it has there
  *   draw.letters(width)          the size of letter on a bed that wide; 0 where none can be read
+ *   draw.dress(name)            what the gardens lie on: 'glass' or 'soil', and -light, -dark or -plain for the land under them; draw.groundCss(name) for the page
  *   draw.flat(on)                for paper: no shadows, thin lines, and the largest letters most beds of a garden have room for
  *   draw.tape(q, bed, dpr)       where a bed's drip lines lie over its rows, for the page to lay over the drawing
  *   draw.width(text, size, weight), draw.fill(tone)     what a page needs to set words and samples beside the drawing
@@ -33,7 +34,7 @@
       'next', 'next-foot', 'next-row', 'next-deep', 'open', 'open-foot', 'open-row', 'open-deep', 'open-line', 'best', 'best-row', 'best-deep', 'good-line', 'rest', 'rest-foot', 'rest-row', 'rest-deep',
       'more-0', 'more-1', 'more-2', 'more-3', 'more-4', 'more-5', 'more-line', 'more-foot', 'card', 'house', 'go', 'ink', 'mut', 'on', 'on-pick', 'on-more', 'number', 'faint', 'clash', 'shade'];
     const C = {};
-    let photo = () => null, FLAT = false;
+    let photo = () => null, FLAT = false, dressed = null, K = C;   // K: the colors of the ground the beds lie on, for what stands on it
 
     // ── colors ──
     const parts = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
@@ -166,7 +167,7 @@
       }
       g.save();
       path();
-      g.fillStyle = n && parted ? C.card : skin(g, Q, tone);
+      g.fillStyle = n && parted ? K.card : skin(g, Q, tone);
       g.fill();
       if (n) {
         g.clip();
@@ -354,13 +355,13 @@
       box(g, Q, r);
       g.clip();
       for (const [q, tone] of pieces.slice().reverse()) {
-        g.fillStyle = mix(tone.a, C.card, 0.74);
+        g.fillStyle = mix(tone.a, K.card, 0.74);
         g.fillRect(...q);
       }
       g.restore();
       const line = pieces.map(p => p[1].line).find(Boolean);
       if (!line) return;
-      g.strokeStyle = mix(line, C.card, 0.62);
+      g.strokeStyle = mix(line, K.card, 0.62);
       g.lineWidth = 1;
       box(g, [Q[0] + 0.5, Q[1] + 0.5, Q[2] - 1, Q[3] - 1], r - 0.5);
       g.stroke();
@@ -373,7 +374,7 @@
     function ring(g, q, w, b, corner = CORNER) {
       if (b.tier === 3 && !b.on) return;
       const m = (b.on ? 3 : b.tier ? RINGS[b.tier] : 2.2) * Math.max(0.7, Math.min(1, w / 26));
-      g.strokeStyle = b.tier > 1 && !b.on ? C['good-line'] : C.go;
+      g.strokeStyle = FLAT ? (b.tier > 1 && !b.on ? C['good-line'] : C.go) : b.tier > 1 && !b.on ? K.mut : K.ring;
       g.lineWidth = m;
       box(g, [q[0] - m / 2, q[1] - m / 2, q[2] + m, q[3] + m], w * corner + m / 2);
       g.stroke();
@@ -575,33 +576,82 @@
     }
 
     // ── a garden ──
-    /** A garden's card: white, as every card of the planner. A house has a cooler floor. */
+    /**
+     * What a garden's beds lie on: green glass or soil, each for a light land, a dark one and the plain page. Stops are [place, color, how much of it].
+     * ground: lit from the upper left, as the land is; inner: the same light within its edge; rim: the edge; bloom, under: the light and the shadow
+     * round it; ink, mut, go: words that stand on it; card: what a bed steps back into; land: the land's own color there; ring: the line round one that comes forward.
+     */
+    const GLASS = { ink: '#ffffff', mut: '#e2f3e9', go: '#d2f7de', ring: '#d9ffe6' }, SOIL = { ink: '#fffdf6', mut: '#f7ecd9', go: '#fff1cf', ring: '#ffefc4' };
+    const EARTH = share => [[0, '144,103,64', share], [0.12, '132,93,57', share], [0.5, '125,87,52', share], [1, '109,74,42', share]], SOIL_RIM = [[0, '255,240,214', 1], [0.5, '250,222,184', 0.75], [1, '232,196,150', 0.55]];
+    const GROUNDS = {
+      'glass-light': { ...GLASS, card: '#4a8266', land: '#93c1a8', under: ['12,50,32', 0.2], bloom: [['242,255,248', 0.85, 6], ['222,252,234', 0.75, 30]],
+        ground: [[0, '30,94,65', 0.76], [0.5, '25,87,59', 0.76], [1, '20,78,52', 0.76]], inner: ['205,250,224', 0.34], rim: [[0, '244,255,249', 1], [0.5, '228,251,238', 0.75], [1, '210,243,224', 0.55]] },
+      'glass-dark': { ...GLASS, card: '#2c6549', land: '#24573f', under: ['2,20,12', 0.34], bloom: [['186,246,211', 0.55, 7], ['130,224,170', 0.5, 30]],
+        ground: [[0, '62,120,90', 0.55], [0.5, '46,104,75', 0.5], [1, '36,90,63', 0.45]], inner: ['190,245,214', 0.3], rim: [[0, '224,255,237', 0.85], [0.5, '190,240,210', 0.5], [1, '170,225,195', 0.28]] },
+      'glass-plain': { ...GLASS, card: '#5d9377', land: '#e4ebe7', under: ['27,58,42', 0.16], bloom: [['255,255,255', 0.95, 6], ['150,214,176', 0.5, 28]],
+        ground: [[0, '42,110,78', 0.86], [0.5, '34,98,68', 0.86], [1, '28,88,60', 0.86]], inner: ['210,250,226', 0.34], rim: [[0, '236,252,243', 0.95], [0.5, '196,234,212', 0.75], [1, '160,212,182', 0.6]] },
+      'soil-light': { ...SOIL, card: '#8d6b47', land: '#93c1a8', under: ['40,30,14', 0.24], bloom: [['255,238,206', 0.85, 6], ['255,236,212', 0.7, 30]], ground: EARTH(0.86), inner: ['255,222,176', 0.3], rim: SOIL_RIM },
+      'soil-dark': { ...SOIL, card: '#7d5d3b', land: '#24573f', under: ['10,14,6', 0.36], bloom: [['255,220,168', 0.6, 7], ['246,195,137', 0.48, 30]], ground: EARTH(0.8), inner: ['255,222,176', 0.3], rim: SOIL_RIM },
+      'soil-plain': { ...SOIL, card: '#8d6b47', land: '#e4ebe7', under: ['50,42,26', 0.18], bloom: [['255,246,230', 0.95, 6], ['222,188,142', 0.5, 28]], ground: EARTH(0.95), inner: ['255,222,176', 0.3], rim: SOIL_RIM }
+    };
+    /** Which of them the next garden lies on. */
+    const dress = name => {
+      dressed = GROUNDS[name] || GROUNDS['glass-plain'];
+      K = FLAT ? C : dressed;
+    };
+    /** A garden's ground. On paper it is a white card, and a house has a cooler floor. */
     function sheet(g, G) {
-      const q = G.sheet, r = G.corner, k = G.k, path = outline(g, q, r);
-      g.save();
-      g.beginPath();
-      g.rect(q[0] - 200, q[1] - 200, q[2] + 400, q[3] + 400);
-      g.roundRect(q[0], q[1], q[2], q[3], r);
-      g.clip('evenodd');
-      if (!FLAT) {
-        const lift = G.lift ? 2 : 1;   // an opened garden stands higher over the page
-        shadow(g, path, clear(C.shade, 0.09), (10 + 14 * k) * lift, (4 + 7 * k) * lift);
-        shadow(g, path, clear(C.shade, 0.2), 2 + 2 * k, 1);
+      const q = G.sheet, r = G.corner, k = G.k, path = outline(g, q, r), D = pixels(g), rgba = (c, share) => `rgba(${c},${share})`;
+      if (FLAT) {
+        g.fillStyle = G.house ? C.house : C.card;
+        box(g, q, r);
+        g.fill();
+        g.strokeStyle = clear(C.ink, 0.07);
+        g.lineWidth = 1.5 / D;
+        box(g, [q[0] + 0.5, q[1] + 0.5, q[2] - 1, q[3] - 1], r - 0.5);
+        g.stroke();
+        return;
       }
+      const s = dressed, lift = G.lift ? 1.6 : 1, soft = 0.45 + 0.55 * k;   // an opened garden stands higher over the page
+      const slope = stops => {
+        const l = g.createLinearGradient(q[0], q[1], q[0] + Math.min(q[2], q[3] * 0.7), q[1] + q[3]);
+        for (const [at, c, share] of stops) l.addColorStop(at, rgba(c, share));
+        return l;
+      };
+      g.save();
+      // the light falls outside alone: what lies under the garden stays as it is, and so does a garden that stands against it
+      for (const [x, y, w, h] of [q, ...(G.near || [])]) {
+        g.beginPath();
+        g.rect(q[0] - 200, q[1] - 200, q[2] + 400, q[3] + 400);
+        g.roundRect(x, y, w, h, r);
+        g.clip('evenodd');
+      }
+      shadow(g, path, rgba(...s.under), (9 + 9 * k) * lift, (4 + 6 * k) * lift);
+      for (const [c, share, blur] of s.bloom) shadow(g, path, rgba(c, share), blur * soft * lift, 0);
       g.restore();
-      g.fillStyle = G.house ? C.house : C.card;
       box(g, q, r);
+      if (G.lift) {   // an opened garden covers its own pieces while they come and go: under its ground is the land's color, not the land
+        g.fillStyle = s.land;
+        g.fill();
+      }
+      g.fillStyle = slope(s.ground);
       g.fill();
-      g.strokeStyle = clear(C.ink, 0.07);
-      g.lineWidth = 1.5 / pixels(g);
-      box(g, [q[0] + 0.5, q[1] + 0.5, q[2] - 1, q[3] - 1], r - 0.5);
+      shadowInside(g, path, rgba(...s.inner), 9 * soft, 0);
+      g.strokeStyle = slope(s.rim);
+      g.lineWidth = 1.25;
+      box(g, [q[0] + 0.625, q[1] + 0.625, q[2] - 1.25, q[3] - 1.25], r - 0.625);
       g.stroke();
     }
+    /** The same ground for the page's own elements: { card, ink, mut, go, ground, glow } as CSS says them. */
+    function groundCss(name) {
+      const s = GROUNDS[name], stops = list => list.map(([at, c, share]) => `rgba(${c},${share}) ${at * 100}%`).join();
+      return { card: s.card, ink: s.ink, mut: s.mut, go: s.go, ground: `linear-gradient(150deg,${stops(s.ground)}) ${s.land}`, glow: `inset 0 0 0 1px rgba(${s.rim[1][1]},.75),0 0 8px rgba(${s.bloom[1][0]},${s.bloom[1][1]})` };
+    }
     /** A garden's spec set out on the canvas: every place in pixels, and how large what goes by the scale is. */
-    function set(spec, { S, ox = 0, oy = 0 }) {
+    function set(spec, { S, ox = 0, oy = 0, near }) {
       const P = q => [(q[0] - ox) * S, (q[1] - oy) * S, q[2] * S, q[3] * S];
       const beds = spec.beds.map(b => ({ ...b, q: P(b.q), dim: !!spec.front && !b.lit && !b.show }));
-      const G = { ...spec, S, sheet: P(spec.sheet), corner: Math.min(16, 5.4 * S), k: Math.min(1.25, Math.max(0.42, S * 0.36)), letters: letters(spec.thick * S), beds };
+      const G = { ...spec, S, sheet: P(spec.sheet), near: (near || []).map(P), corner: Math.min(16, 5.4 * S), k: Math.min(1.25, Math.max(0.42, S * 0.36)), letters: letters(spec.thick * S), beds };
       if (FLAT && spec.kind === 'beds') G.letters = largest(G);
       return G;
     }
@@ -621,19 +671,19 @@
       for (const b of G.beds) {
         if (!b.missed || !b.level) continue;
         const x = b.q[0] + b.q[2] + z * 0.5, t = b.missed.find(s => width(s, z) <= right - x - 4);
-        if (t) text(g, t, x, b.q[1] + b.q[3] / 2 + z * 0.355, z, 600, C.ink);
+        if (t) text(g, t, x, b.q[1] + b.q[3] / 2 + z * 0.355, z, 600, K.ink);
       }
       for (const [b, t] of out) {
         const q = b.q;
         if (b.level) {
-          text(g, t, q[0] + q[2] + z * 0.5, q[1] + q[3] / 2 + z * 0.355, z, 600, C.ink);
+          text(g, t, q[0] + q[2] + z * 0.5, q[1] + q[3] / 2 + z * 0.355, z, 600, K.ink);
           continue;
         }
         const gap = Math.min(right, ...G.beds.filter(c => c.q[0] > q[0] + q[2]).map(c => c.q[0])) - q[0] - q[2], size = Math.min(z, gap * 0.78);
         g.save();
         g.translate(q[0] + q[2] + Math.min(gap / 2, z * 0.72), q[1] + q[3] - q[2] * 0.18);
         g.rotate(-Math.PI / 2);
-        text(g, t, 0, size * 0.355, size, 600, C.ink);
+        text(g, t, 0, size * 0.355, size, 600, K.ink);
         g.restore();
       }
     }
@@ -644,7 +694,7 @@
         const d = Math.round(t.q[2] * D) / D, x = Math.round((t.q[0] + t.q[2] / 2 - d / 2) * D) / D, y = Math.round((t.q[1] + t.q[3] / 2 - d / 2) * D) / D, e = margin(g, d);
         const p = t.parts[0], tone = t.more != null ? more(t.more) : p ? cropTone(p) : openTone(), photos = p ? pictured(p.photos).slice(0, 1) : [];
         if (t.dim) {
-          g.fillStyle = mix(tone.a, C.card, 0.74);
+          g.fillStyle = mix(tone.a, K.card, 0.74);
           box(g, [x, y, d, d], d / 2);
           g.fill();
           continue;
@@ -666,7 +716,7 @@
           g.save();
           g.translate(L[i].q[0] + L[i].q[2] / 2 + (right ? 1 : -1) * (L[i].q[2] / 2 + z * 0.72), a + h - 1);
           g.rotate(-Math.PI / 2);
-          text(g, t, 0, z * 0.355, z, 600, C.ink);
+          text(g, t, 0, z * 0.355, z, 600, K.ink);
           g.restore();
         }
       }
@@ -718,7 +768,7 @@
         const t = z ? c.say.find(s => width(s, z) <= room) || (cut.length > 2 && c.say[0] === c.crop && width(`${cut.trim()}…`, z) <= room ? `${cut.trim()}…` : null) : null, W = t ? width(t, z) : 0, ends = crateEnds(q, c, photos.length ? H * 1.12 : H * 0.3, t ? [X - z * 0.36 + 1, X + W + H * 0.4] : null);
         const own = c.more == null ? null : more(c.more);
         if (G.front) {
-          g.fillStyle = mix(C.ripe, C.card, 0.74);
+          g.fillStyle = mix(C.ripe, K.card, 0.74);
           box(g, q, H * CORNER);
           g.fill();
           continue;
@@ -752,14 +802,15 @@
     };
     /** Where the beds of the crates' card lie, in the Map's units: a crop's crates are one bed. */
     const crateBoxes = (spec, o) => crateLay({ getTransform: () => ({ a: o.dpr, b: 0 }) }, set(spec, o)).map(({ c, q }) => [c.id, q]);
-    const kit = { mix, clear, shades, growing, more, box, text, canvas, pixels, snap, margin, body, bed, ring, sheet, picture, pictured, plus, cropTone, openTone, restTone, crateParts, crateEnds, CORNER };
+    const kit = { mix, clear, shades, growing, more, box, text, canvas, pixels, snap, margin, body, bed, ring, sheet, picture, pictured, plus, cropTone, openTone, restTone, crateParts, crateEnds, CORNER, on: () => K };
     return { COLORS, kit, crateBoxes, flat: on => {
       FLAT = on;
+      K = on || !dressed ? C : dressed;
       prints.clear();
     }, wear, photos: find => {
       photo = find;
       prints.clear();
-    }, garden, ready, one, snap, tape, letters, width, forget: () => widths.clear(), fill, tones: { crop: cropTone, more, open: openTone, rest: restTone }, C };
+    }, garden, ready, one, snap, tape, dress, groundCss, letters, width, forget: () => widths.clear(), fill, tones: { crop: cropTone, more, open: openTone, rest: restTone }, C };
   }
   root.LRFMapDraw = Object.assign(make(), { make });
 })(typeof window !== 'undefined' ? window : globalThis);

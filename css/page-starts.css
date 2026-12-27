@@ -56,7 +56,7 @@
 .np-st-faces svg .np-st-pane { stroke: var(--st-blade); stroke-width: 5.4; }
 
 /* a number: at rest a key, in hand between its minus and its plus. One that is only to read has no edge */
-.np-st-num { display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 92px; height: 52px; border-radius: var(--np-corner-12); background: var(--np-white, #fff); box-shadow: inset 0 0 0 1.5px var(--np-edge); }
+.np-st-num { display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 92px; height: 52px; border-radius: var(--np-corner-12); background: var(--np-white); box-shadow: inset 0 0 0 1.5px var(--np-edge); }
 .np-st-num b, .np-st-num s { display: block; text-align: center; }
 .np-st-num b { font: 600 var(--np-type-30)/32px var(--np-face); letter-spacing: -0.04em; }
 .np-st-num s { color: var(--np-mut); font: 400 var(--np-type-16)/18px var(--np-face); }
@@ -119,16 +119,16 @@
 .np-st-night small { white-space: nowrap; color: var(--np-mut); font: 400 var(--np-type-15)/20px var(--np-face); }
 .np-st :is(.np-st-night, .np-st-dawn) { position: absolute; top: 0; }
 .np-st-dawn { right: 0; }
-.np-st-dawn > span { position: absolute; right: 8px; padding: 0 var(--np-space-8); transform: translateY(-50%); border-radius: var(--np-corner-8); background: var(--np-white, #fff); font: 600 var(--np-type-20)/24px var(--np-face); }
+.np-st-dawn > span { position: absolute; right: 8px; padding: 0 var(--np-space-8); transform: translateY(-50%); border-radius: var(--np-corner-8); background: var(--np-white); font: 600 var(--np-type-20)/24px var(--np-face); }
 .np-st-dawn > small { display: block; margin-top: var(--np-space-4); color: var(--np-mut); font: 400 var(--np-type-15)/27px var(--np-face); text-align: center; white-space: nowrap; }
 
 /* what stands in a change's way, beside the number it is about */
-.np-st-note { position: absolute; z-index: 1; box-sizing: border-box; padding: var(--np-space-8) var(--np-space-12); border-radius: var(--np-corner-12); background: var(--np-sheet, #fff); box-shadow: 0 4px 16px rgb(19 36 28 / 0.16); color: var(--np-hot-ink); font: 400 var(--np-type-15)/20px var(--np-face); text-wrap: pretty; }
+.np-st-note { position: absolute; z-index: 1; box-sizing: border-box; padding: var(--np-space-8) var(--np-space-12); border-radius: var(--np-corner-12); background: var(--np-sheet); box-shadow: 0 4px 16px rgb(19 36 28 / 0.16); color: var(--np-hot-ink); font: 400 var(--np-type-15)/20px var(--np-face); text-wrap: pretty; }
 .np-st-off { margin-top: var(--np-space-8); color: var(--np-mut); font-size: var(--np-type-15); line-height: 20px; }
 
 /* on a phone: the picture over a list of the numbers */
 .np-st[data-phone] { display: flex; flex-direction: column; gap: var(--np-space-12); }
-.np-st-slim { overflow: hidden; padding-bottom: var(--np-space-4); border-radius: var(--np-corner-18); background: var(--np-sheet, #fff); }
+.np-st-slim { overflow: hidden; padding-bottom: var(--np-space-4); border-radius: var(--np-corner-18); background: var(--np-sheet); }
 .np-st-slim .np-st-said { box-sizing: border-box; min-height: 66px; padding: var(--np-space-12); font-size: var(--np-type-15); line-height: 20px; }
 .np-st-slim .np-st-said > b { font: 600 var(--np-type-20)/22px var(--np-face); letter-spacing: -0.02em; }
 .np-st-slim .np-st-chart { margin: 0 var(--np-space-8) var(--np-space-4); }

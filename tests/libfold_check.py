@@ -92,9 +92,13 @@ with sync_playwright() as pw:
             js("LRFApp.sendToWait('%s')" % wait_pid); page.wait_for_timeout(250)
             shut_ptr = js(WIDE) == 0 and not js(SEEN + "('#libList')")
             LIST = "({ view: LRFApp.state.view, waits: document.querySelectorAll('.np-map-list [data-waiting]').length })"
-            to_place(page); page.wait_for_timeout(700); by_hand = js(LIST)
+            def listed():   # the Map's first drawing can take a second or two, and its list comes after it
+                try: page.wait_for_function("document.querySelectorAll('.np-map-list [data-waiting]').length > 0", timeout=8000)
+                except Exception: pass
+                return js(LIST)
+            to_place(page); by_hand = listed()
             page.keyboard.press('Escape'); js("LRFApp.setView('timeline')"); page.wait_for_timeout(300)
-            to_place(page, 'keyboard'); page.wait_for_timeout(700); by_key = js(LIST)
+            page.wait_for_function("!document.querySelector('.np-map-list [data-waiting]')"); to_place(page, 'keyboard'); by_key = listed()
             check('their row in Loose ends opens the Map on its list of crops, by hand and by keyboard, and the library stays shut', shut_ptr and by_hand == {'view': 'map', 'waits': 1} and by_key == by_hand and js("document.body.hasAttribute('data-lib-shut')"), [shut_ptr, by_hand, by_key])
             page.keyboard.press('Escape'); js("LRFApp.setView('timeline')"); page.wait_for_timeout(300)
             js("LRFApp.undo()"); page.wait_for_timeout(200)
