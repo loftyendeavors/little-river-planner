@@ -1144,37 +1144,6 @@ ul.moves b { font-weight: 600; color: var(--ink); }
 
 .au-new.au-crops { color: var(--warn); }
 
-/* ── the seed order sheet (0.23) ── */
-.dialog.bk.order { width: min(960px, calc(100vw - 32px)); }
-.od-scroll { max-height: min(50vh, 470px); overflow: auto; border: 1px solid var(--line-soft); border-radius: var(--corner-8); background: var(--surface); }
-.od-none { padding: var(--space-24) var(--space-12); color: var(--ink-2); }
-.od-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: var(--space-8); padding: var(--space-8) var(--space-8); background: var(--paper); border-bottom: 1px solid var(--line-soft); }
-.od-head b { font-weight: 700; font-size: var(--type-13); white-space: nowrap; }
-.od-head span, .od-head small { font-size: var(--type-13); color: var(--muted); white-space: nowrap; }
-.od-head .grow { flex: 1; }
-.od-head .od-cost { font: 600 var(--type-13) var(--mono); }
-.od-head .btn.small { margin: 0; padding: var(--space-4) var(--space-8); font-size: var(--type-13); white-space: nowrap; }
-table.od { width: 100%; border-collapse: collapse; table-layout: fixed; }
-.od td { padding: var(--space-4) var(--space-8); border-bottom: 1px solid var(--line-soft); font-size: var(--type-13); vertical-align: middle; }
-.od-name b { font-weight: 600; margin-right: 6px; }
-.od-name small { color: var(--ink-2); font-size: var(--type-13); }
-.od-sku { width: 108px; font: 500 var(--type-11) var(--mono); color: var(--muted); overflow-wrap: anywhere; }
-.od .od-n { width: 104px; text-align: right; font: 500 var(--type-13) var(--mono); color: var(--ink-2); white-space: nowrap; }
-.od .od-cost { width: 82px; font-weight: 600; color: var(--ink); }
-.od-amt { width: 136px; white-space: nowrap; }
-.od-amt input { width: 76px; height: 26px; border: 1px solid var(--line); border-radius: var(--corner-8); background: var(--raised); text-align: right; padding: 0 var(--space-4); font: 600 var(--type-13) var(--mono); color: var(--ink); }
-.od-amt input::placeholder { color: var(--muted); font-weight: 400; opacity: 1; }
-.od-amt small { margin-left: 5px; font: 500 var(--type-11) var(--mono); color: var(--muted); }
-.od-size { width: 210px; font: 600 var(--type-13) var(--mono); }
-.od-size.soft { color: var(--muted); font-weight: 500; }
-.od-sum { margin-top: 12px; display: grid; gap: var(--space-4); }
-.od-add { display: flex; align-items: center; gap: var(--space-8); margin-bottom: 4px; }
-.od-add select { height: 28px; max-width: 420px; min-width: 0; flex: 1 1 auto; border: 1px solid var(--line); border-radius: var(--corner-8); background: var(--raised); padding: 0 var(--space-4); font: 500 var(--type-13) var(--body); color: var(--ink); }
-.od-add input { width: 90px; height: 28px; border: 1px solid var(--line); border-radius: var(--corner-8); background: var(--raised); padding: 0 var(--space-8); font: 600 var(--type-13) var(--mono); color: var(--ink); }
-.od-add .btn.small { margin: 0; padding: var(--space-4) var(--space-12); font-size: var(--type-13); }
-.od-sum .au-line { font-size: var(--type-13); color: var(--ink-2); }
-.od-sum .au-fine { font-size: var(--type-13); color: var(--muted); }
-
 /* ── the week: every job of a planting, ticked on the day it was done (preview 0.26) ── */
 #wkPrint { white-space: nowrap; }
 /* what a late job pushes, said before it is recorded */
@@ -2416,13 +2385,6 @@ body.phone .wf-board button, body.phone .wf-tools button, body.phone .wf-dashboa
   .lib-series,
   .menu-pop p,
   .mix-mates li span,
-  .od .od-n,
-  .od-add input,
-  .od-amt input,
-  .od-amt small,
-  .od-head .od-cost,
-  .od-size,
-  .od-sku,
   .op-cols,
   .p-open b,
   .rows button,
@@ -2884,7 +2846,7 @@ dialog.chef-setup[open] { animation-name: lrf-fade; }
 .work { overflow-x: clip; }
 /* a switch whose sides are sentences may take two lines in a narrow window rather than run out of it (Cloud sync) */
 /* every select carries the drawn arrow, so every select keeps room for it: the boxes that set their own narrow padding too */
-:is(.field, .fld, .sd-filters, .sr-beds, .au-do, .od-add, .card-box) select { padding-inline-end: var(--space-24); }
+:is(.field, .fld, .sd-filters, .sr-beds, .au-do, .card-box) select { padding-inline-end: var(--space-24); }
 /* on a narrow window the card, not the library, is on top */
 @media (max-width: 700px) { .library { z-index: auto; } }
 /* Water's page stands in the same frame as Tasks: its own padding is the page's */

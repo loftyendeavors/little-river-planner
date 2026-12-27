@@ -533,9 +533,8 @@
     const bare = unit === 'g' ? amountText(have, unit) : num(have);
     return `${isSeed ? 'Seed short' : 'Short'}: ${bare} of ${amountText(l.estimate, unit)}`;
   }
-  /** Open the Seeds stock view on a variety or search query, leaving phone-only Tasks mode when needed. */
+  /** Open Seed on a variety or a search. */
   function openStock(target) {
-    if (isPhone()) leavePhone();
     App.setView('seeds');
     if (root.LRFSeeds && root.LRFSeeds.showFound && target) root.LRFSeeds.showFound(target);
   }
@@ -1688,7 +1687,7 @@
     const id = (f && f.no && f.no.p.id) || t.items()[0].id;
     closePop();
     App.setDate(d(k));
-    if (isPhone()) leavePhone();   // the Timeline is a page of the full planner, as Seeds is (openStock)
+    if (isPhone()) leavePhone();   // what is reviewed is chosen on the full planner's Timeline
     App.setView('timeline');
     App.select({ type: 'planting', id });
     root.LRFTimeline.reveal(id);
@@ -2544,13 +2543,13 @@
   // Narrower than a small tablet, the planner opens on this view and has the Map, Climate, Water and Orders beside it: no library, no
   // other view to stray into. "Full planner" leaves that for the visit; there "Phone", in the bar over the page, comes back.
   const narrow = root.matchMedia ? root.matchMedia('(max-width: 700px)') : null;
-  let fullHere = false, phonePage = '', begun = false;   // phonePage: the one other page a phone has been sent to (climate, water, orders). begun: the planner has shown its first page, Today on a phone; from then on any door may open the Map
+  let fullHere = false, phonePage = '', begun = false;   // phonePage: the one other page a phone has been sent to (climate, water, orders). begun: the planner has shown its first page, Today on a phone; from then on any door may open the Map or Seed
   function fitPhone() {
     const small = !!(narrow && narrow.matches), phone = small && !fullHere, was = isPhone(), list = document.body.classList;
     list.toggle('phone', phone);
     list.toggle('full-here', small && fullHere);
     if (phone !== was) App.emit('phone');
-    if (phone && begun && App.state.view === 'map') phonePage = 'map';
+    if (phone && begun && ['map', 'seeds'].includes(App.state.view)) phonePage = App.state.view;
     if (!phone || App.state.view !== phonePage) phonePage = '';
     if (App.state.ready) begun = true;
     if (phone && App.state.ready && !phonePage && App.state.view !== 'sow') { App.setView('sow'); return; }

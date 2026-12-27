@@ -49,7 +49,6 @@ PAGE = [
  ("what was typed and not ordered comes back", OR, "leave: () => { ask = fresh(); }", "leave: () => {}"),
  ("Seed opens on Orders after another page", SD, "      else shutOrders();\n", ""),
  ("a variety opened from elsewhere stays behind Orders", SD, "    shutOrders();   // what", "    // what"),
- ("on a phone Escape leaves the window open", SD, "{ id: 'orderDlg', oncancel: e => { e.preventDefault(); close(); } },", "{ id: 'orderDlg', oncancel: e => { e.preventDefault(); } },"),
 ]
 if mode == "list": print(json.dumps({"node": len(NODE), "page": len(PAGE)})); sys.exit(0)
 faults = [f for f in (NODE if mode == "node" else PAGE) if not words or any(w in f[0].lower() for w in words)]

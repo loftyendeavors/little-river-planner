@@ -122,15 +122,21 @@
     const unit = lot.unit === 'g' ? 'g' : '';
     return lot.packSize > 0 && Math.abs(lot.packSize * (lot.packs || 1) - lot.quantity) < 0.01 ? `${num(lot.packs || 1)} of ${num(lot.packSize, 1)}${unit && ` ${unit}`}` : `${num(lot.quantity, 1)} ${lot.unit}`;
   }
-  function wayLine({ lot, came, back }) {
-    const { v, crop, name } = nameOf(lot), apart = came ? 1 : SL.packetsApart(lot);
-    const press = () => (came ? step(`${name}: back on the way`, (lib, ctx) => SL.putBack(lib, lot.id, ctx), name) : step(`${name}: it came`, (lib, ctx) => SL.receiveLot(lib, lot.id, ctx), name));
-    return h('div.np-so-r', { dataset: { lot: lot.id } }, h('button.np-so-tick', { type: 'button', 'aria-pressed': String(came), disabled: came && !back, dataset: { hook: 'order-came', key: `came|${lot.id}` }, title: came && !back ? 'Sown from or counted since it came, so it stays on hand' : null, onclick: press },
-      h('i', P.icon('tick')), page.tileOf({ v, crop }), h('span.np-sd-w', h('b', name), h('small', came ? `Came ${dayWords(lot.receivedDate)}` : 'Press it when it comes'))),
-    apart > 1 ? h('span.np-so-pick', h('span', { 'aria-hidden': 'true' }, sizeSaid(lot)), P.icon('down'), h('select', { 'aria-label': `${name}: how many of ${apart} packets came`, dataset: { hook: 'order-part', key: `part|${lot.id}` }, onchange: e => {
-      const packs = +e.target.value;
-      step(`${name}: ${num(packs)} of ${num(apart)} came`, (lib, ctx) => SL.receiveLot(lib, lot.id, ctx, { packs }), name);
-    } }, h('option', { value: '', selected: true }, sizeSaid(lot)), Array.from({ length: apart }, (_, i) => h('option', { value: String(i + 1) }, i + 1 === apart ? `All ${num(apart)} came` : `${num(i + 1)} of the ${num(apart)} came`)))) : h('span.np-so-size', sizeSaid(lot)));
+  /** Ticked, it came, and stands in what is on hand; ticked again, it is back on the way. */
+  const cameStep = ({ lot, came }, name) => (came ? step(`${name}: back on the way`, (lib, ctx) => SL.putBack(lib, lot.id, ctx), name) : step(`${name}: it came`, (lib, ctx) => SL.receiveLot(lib, lot.id, ctx), name));
+  /** Its packets: where several can come apart, how many came is chosen on them. */
+  function packetsOf({ lot, came }, name) {
+    const apart = came ? 1 : SL.packetsApart(lot), said = sizeSaid(lot);
+    if (!(apart > 1)) return h('span.np-so-size', said);
+    const chosen = e => { const packs = +e.target.value; step(`${name}: ${num(packs)} of ${num(apart)} came`, (lib, ctx) => SL.receiveLot(lib, lot.id, ctx, { packs }), name); };
+    return h('span.np-so-pick', h('span', { 'aria-hidden': 'true' }, said), P.icon('down'), h('select', { 'aria-label': `${name}: how many of ${apart} packets came`, dataset: { hook: 'order-part', key: `part|${lot.id}` }, onchange: chosen },
+      h('option', { value: '', selected: true }, said), Array.from({ length: apart }, (_, i) => h('option', { value: String(i + 1) }, i + 1 === apart ? `All ${num(apart)} came` : `${num(i + 1)} of the ${num(apart)} came`))));
+  }
+  const allCame = (who, left) => step(`${who}: all of it came`, (lib, ctx) => left.reduce((l, x) => SL.receiveLot(l, x.lot.id, ctx), lib));
+  function wayLine(x) {
+    const { lot, came, back } = x, { v, crop, name } = nameOf(lot);
+    return h('div.np-so-r', { dataset: { lot: lot.id } }, h('button.np-so-tick', { type: 'button', 'aria-pressed': String(came), disabled: came && !back, dataset: { hook: 'order-came', key: `came|${lot.id}` }, title: came && !back ? 'Sown from or counted since it came, so it stays on hand' : null, onclick: () => cameStep(x, name) },
+      h('i', P.icon('tick')), page.tileOf({ v, crop }), h('span.np-sd-w', h('b', name), h('small', came ? `Came ${dayWords(lot.receivedDate)}` : 'Press it when it comes'))), packetsOf(x, name));
   }
   function onTheWay(ways, main) {
     const waiting = ways.reduce((n, g) => n + g.waiting, 0);
@@ -139,7 +145,7 @@
         ways.map((g, i) => {
           const who = g.supplier || 'No supplier named', left = g.lots.filter(x => !x.came);
           return h('section.np-so-group', { dataset: { order: g.key }, 'aria-label': `${who}, ordered ${g.date ? dayWords(g.date) : 'on a day not kept'}` }, h('header', h('b', who), h('small', [g.date ? `ordered ${dayWords(g.date)}` : '', g.number ? `order ${g.number}` : ''].filter(Boolean).join(', ')), h('span'),
-            left.length ? page.key('All of it came', () => step(`${who}: all of it came`, (lib, ctx) => left.reduce((l, x) => SL.receiveLot(l, x.lot.id, ctx), lib)), main && i === ways.findIndex(x => x.waiting) ? { look: 'go' } : {}, { hook: 'order-all-came', key: `all|${g.key}` }) : h('small', 'All of it came')), g.lots.map(wayLine));
+            left.length ? page.key('All of it came', () => allCame(who, left), main && i === ways.findIndex(x => x.waiting) ? { look: 'go' } : {}, { hook: 'order-all-came', key: `all|${g.key}` }) : h('small', 'All of it came')), g.lots.map(wayLine));
         })));
   }
 
@@ -208,19 +214,15 @@
       all ? null : h('button.np-sp-more', { type: 'button', dataset: { hook: 'order-more', key: `more|${g.key}` }, onclick: () => { opened.add(g.key); schedule(); } }, `${num(wait.length - room)} more`, P.icon('down')),
       page.key(n > 1 ? `Mark all ${num(n)} as ordered` : 'Mark as ordered', () => order(g), main ? { look: 'go' } : {}, { hook: 'order-mark', key: `mark|${g.key}` }));
   }
-  function phoneWayLine({ lot, came, back }) {
-    const { v, crop, name } = nameOf(lot), apart = came ? 1 : SL.packetsApart(lot);
-    const press = () => (came ? step(`${name}: back on the way`, (lib, ctx) => SL.putBack(lib, lot.id, ctx), name) : step(`${name}: it came`, (lib, ctx) => SL.receiveLot(lib, lot.id, ctx), name));
-    return h('div.np-sp-line', { dataset: { lot: lot.id } }, h('button.np-so-tick', { type: 'button', 'aria-pressed': String(came), 'aria-label': `${name}: it came`, disabled: came && !back, dataset: { hook: 'order-came', key: `came|${lot.id}` }, onclick: press }, h('i', P.icon('tick')), page.tileOf({ v, crop }), h('span.np-sp-who', h('b', name), h('small', { dataset: came ? { kind: 'ok' } : {} }, came ? 'On hand' : crop ? cropName(crop) : ''))),
-      apart > 1 ? h('span.np-so-pick', h('span', { 'aria-hidden': 'true' }, sizeSaid(lot)), P.icon('down'), h('select', { 'aria-label': `${name}: how many of ${apart} packets came`, dataset: { hook: 'order-part', key: `part|${lot.id}` }, onchange: e => {
-        const packs = +e.target.value;
-        step(`${name}: ${num(packs)} of ${num(apart)} came`, (lib, ctx) => SL.receiveLot(lib, lot.id, ctx, { packs }), name);
-      } }, h('option', { value: '', selected: true }, sizeSaid(lot)), Array.from({ length: apart }, (_, i) => h('option', { value: String(i + 1) }, i + 1 === apart ? `All ${num(apart)} came` : `${num(i + 1)} of the ${num(apart)} came`)))) : h('span.np-so-size', sizeSaid(lot)));
+  function phoneWayLine(x) {
+    const { lot, came, back } = x, { v, crop, name } = nameOf(lot);
+    return h('div.np-sp-line', { dataset: { lot: lot.id } }, h('button.np-so-tick', { type: 'button', 'aria-pressed': String(came), disabled: came && !back, dataset: { hook: 'order-came', key: `came|${lot.id}` }, onclick: () => cameStep(x, name) },
+      h('i', P.icon('tick')), page.tileOf({ v, crop }), h('span.np-sp-who', h('b', name), h('small', { dataset: came ? { kind: 'ok' } : {} }, came ? 'On hand' : crop ? cropName(crop) : ''))), packetsOf(x, name));
   }
   function phoneOrderOf(g, main) {
     const who = g.supplier || 'No supplier named', left = g.lots.filter(x => !x.came);
     return h('section.np-sp-card', { dataset: { order: g.key }, 'aria-label': who }, h('header', h('h2', who), h('small', g.date ? `ordered ${UI.day(E.s2d(g.date))}` : '')), g.lots.map(phoneWayLine),
-      left.length ? page.key('All of it came', () => step(`${who}: all of it came`, (lib, ctx) => left.reduce((l, x) => SL.receiveLot(l, x.lot.id, ctx), lib)), main ? { look: 'go' } : {}, { hook: 'order-all-came', key: `all|${g.key}` }) : null);
+      left.length ? page.key('All of it came', () => allCame(who, left), main ? { look: 'go' } : {}, { hook: 'order-all-came', key: `all|${g.key}` }) : null);
   }
   /** How the order leaves the phone: its own Share, which offers mail, messages and notes; copied where a browser has none. */
   async function share() {
@@ -251,5 +253,5 @@
   const keys = key => [S.framed ? null : key('Print', () => S.printText(S.orderSaid(m, build())), { look: 'white' }, { hook: 'orders-print', key: 'orders-print' }),
     key('Copy', () => S.copyText(S.orderSaid(m, build())), { look: 'white' }, { hook: 'orders-copy', key: 'orders-copy' }),
     S.framed ? null : key('Download', () => S.saveOrder(build().sheet), { look: 'white' }, { hook: 'orders-download', key: 'orders-download' })];
-  root.LRFSeedOrders = { draw, phone, keys, leave: () => { ask = fresh(); }, sheet: () => build().sheet };
+  root.LRFSeedOrders = { draw, phone, keys, leave: () => { ask = fresh(); opened.clear(); }, sheet: () => build().sheet };
 })(window);

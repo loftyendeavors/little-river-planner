@@ -46,6 +46,8 @@ with sync_playwright() as p:
     def right(page, at):
         f = page.evaluate(FRAME)
         check(at + "keys are 44 high or more, letters 13 px or more, and nothing runs off the side", not any(f.values()), f)
+    def open_count(page):
+        more(page, "more-seed"); page.click('#sdPhone .np-key:text-is("Count seed")'); page.wait_for_selector("#countPage .np-row")
     cell = lambda key, name: f'[data-row="{key}"] [data-cell="{name}"]'
 
     # ── a phone, by thumb alone ──
@@ -56,10 +58,10 @@ with sync_playwright() as p:
       const add = (row, more) => { lib = LRFSeedLib.addLot(lib, { key: row.stockKey, unit: 'seeds', quantity: more.quantity, status: 'usable', year: 2026 }, ctx); Object.assign(lib.lots[lib.lots.length - 1], more); };
       add(free[0], { quantity: 100, packSize: 50, packs: 2 }); add(free[2], { quantity: 15000, packSize: 15000, packs: 1, purchaseWeightG: 56.7, packLabel: '2 Ounces' }); return lib; })""")
     rows = page.evaluate(LIST)["rows"]; total = len(rows)
-    more(page, "more-count"); page.wait_for_selector("#countPage .np-row")
+    open_count(page)
     right(page, "phone, the list: ")
     shot(page, "phone-1-list")
-    check("phone: it opens from More on every row, crops A to Z, none counted", page.locator("#countPage [data-row]").count() == total and f"0 of {total} counted" in page.locator("#countPage h1").inner_text())
+    check("phone: it opens from Seed on every row, crops A to Z, none counted", page.locator("#countPage [data-row]").count() == total and f"0 of {total} counted" in page.locator("#countPage h1").inner_text())
 
     undated = next(r for r in rows if r["lot"] and not r["lot"]["year"] and r["lot"]["packs"] == 1)
     page.locator(f'[data-row="{undated["key"]}"]').scroll_into_view_if_needed()
@@ -138,7 +140,7 @@ with sync_playwright() as p:
     halfway = page.evaluate(LIST)["counted"]
     page.click('#countPage [aria-label="Close"]'); page.wait_for_timeout(1200)
     page.reload(); page.wait_for_function("window.LRFApp && LRFApp.state.ready"); page.wait_for_timeout(400)
-    more(page, "more-count"); page.wait_for_selector("#countPage .np-row")
+    open_count(page)
     check("phone: after a reload every counted row is still counted", halfway >= 5 and page.evaluate(LIST)["counted"] == halfway and str(halfway) in page.locator("#countPage h1").inner_text(), halfway)
     for _ in range(400):
         if page.locator("#countPage").get_attribute("data-page") == "end": break
@@ -150,9 +152,9 @@ with sync_playwright() as p:
     check("phone: the whole list is done by thumb alone, and then it says what is short now and before", left["counted"] == len(left["rows"]) and "short" in end and "Before the count it was" in end, end[:200])
     right(page, "phone, the end: ")
     page.click('#countPage .np-key:text-is("Open the order sheet")')
-    lines = page.locator("dialog[open] tr[data-line]").count(); page.keyboard.press("Escape")
-    check("phone: the order sheet opens over it", lines > 0, lines)
-    page.click('#countPage .np-key:text-is("Start a new count")')
+    page.wait_for_selector('#sdPhone [data-hook="order-pack"]')
+    check("phone: it opens what to order, and the count is out of the way", not page.locator("#countPage").is_visible())
+    page.click('#sdPhone .np-tabs button >> nth=0'); page.click('#sdPhone .np-key:text-is("Count seed")'); page.click('#countPage .np-key:text-is("Start a new count")')
     check("phone: a new count begins at zero", page.evaluate(LIST)["counted"] == 0 and "0 of" in page.locator("#countPage h1").inner_text())
     phone.close()
 

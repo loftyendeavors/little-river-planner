@@ -772,11 +772,11 @@
 
   const phone = () => document.body.classList.contains('phone');
   const here = id => /^(tasks|crop):/.test(String(id)) ||
-    ['view:sow', 'view:map', 'view:trays', 'view:timeline', 'view:harvest', 'view:assume', 'view:climate', 'view:water', 'view:orders', 'action:record-harvest', 'action:print-week-list', 'action:print-sowing-report', 'action:print-nursery-page'].includes(id);
+    ['view:sow', 'view:map', 'view:trays', 'view:timeline', 'view:harvest', 'view:assume', 'view:seeds', 'view:climate', 'view:water', 'view:orders', 'action:seed-stock', 'action:order-sheet', 'action:record-harvest', 'action:print-week-list', 'action:print-sowing-report', 'action:print-nursery-page'].includes(id);
   /** Go to a thing, from a phone too: what stands only on a page made for a computer opens in the full planner. */
   function jump(t) {
     root.LRFPhoneBar.close();
-    if (phone() && !here(t.id) && !['garden', 'bed', 'planting'].includes(t.kind)) root.LRFSowView.leavePhone();
+    if (phone() && !here(t.id) && !['garden', 'bed', 'planting', 'variety', 'supplier'].includes(t.kind)) root.LRFSowView.leavePhone();
     if (phone() && t.kind === 'view') root.LRFSowView.openPage(t.id.slice(5));
     else { t.go(); settle(t); }
   }

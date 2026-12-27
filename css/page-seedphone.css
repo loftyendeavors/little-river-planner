@@ -1,9 +1,10 @@
 /* ── Seed on a phone (js/seedphone.js; #1300) ── */
 .np-seedphone { display: none; }
-.phone .np-seedphone { display: flex; gap: var(--np-space-8); padding: var(--np-space-16) 0 0; }
-.phone #sdWrap { display: none; }
+.phone .np-seedphone { --np-key-bar: var(--np-key); display: flex; gap: var(--np-space-8); padding: var(--np-space-16) 0 0; }
+.phone .np-seed:not(.np-seedphone) { display: none; }
 .np-seedphone > :is(.np-top, .np-tabs, .np-sp-foot) { flex: none; margin-inline: var(--np-space-16); }
 .np-seedphone .np-top small { font-size: var(--np-type-15); line-height: 20px; }
+.np-seedphone > .np-tabs button { white-space: nowrap; }
 .np-seedphone .np-tabs small { margin-left: var(--np-space-4); font-size: var(--np-type-15); }
 /* what scrolls fades at both ends, and stands clear of them while it is at rest */
 .np-sp-body { flex: 1; display: flex; flex-direction: column; gap: var(--np-space-12); min-height: 0; margin-top: calc(-1 * var(--np-space-8)); padding: var(--np-space-8) var(--np-space-16) var(--np-space-16); mask-image: linear-gradient(transparent, #000 8px, #000 calc(100% - 16px), transparent); overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; }
@@ -58,6 +59,7 @@
 /* what is on the way: the packets stand in one column, whether or not some of them can be said to have come */
 .np-sp-line[data-lot] { grid-template-columns: minmax(0, 1fr) 116px; }
 .np-sp-line[data-lot] + .np-sp-line::before { left: 96px; }
+.np-seedphone .np-sp-line[data-lot] .np-sp-who > b { -webkit-line-clamp: 3; }
 .np-sp-line > .np-so-tick .np-sp-who { flex: 1; }
 .np-sp-line > :is(.np-so-size, .np-so-pick) { width: auto; height: var(--np-key-bar); line-height: var(--np-key-bar); padding-left: var(--np-space-12); text-align: left; }
 .np-seedphone .np-sp-who > small[data-kind="ok"] { color: var(--np-g4); }
@@ -98,7 +100,8 @@
 .np-seedphone .np-sd-entry { gap: var(--np-space-12); }
 .np-seedphone .np-sd-entry > div > :is(p, .np-sd-f):not(:first-child) { margin-top: var(--np-space-8); }
 .np-seedphone .np-sd-sec > header + .np-sd-day > .np-sd-press { border-top: 0; }
-.np-seedphone .np-sd-sec > .np-sd-press:first-child { border-top: 0; min-height: 24px; }
+.np-seedphone .np-sd-sec > .np-sd-press:first-child { border-top: 0; min-height: var(--np-key); margin-block: calc(-1 * var(--np-space-12)); }
+.np-seed.np-seedphone .np-sd-in .np-sd-kv select { height: var(--np-key); }
 .np-seedphone .np-sd-lot > .np-sd-line { padding: var(--np-space-8) 0; }
 .np-seedphone .np-sd-sec > header { margin-bottom: var(--np-space-4); }
 .np-seedphone :is(.np-sd-sec, .np-sd-farm) { margin: 0; padding: var(--np-space-16); border: 0; border-radius: var(--np-corner-18); background: var(--np-sheet); }
@@ -130,9 +133,8 @@
   .np-sp-line:not([data-lot]) + :is(.np-sp-line, .np-sp-more)::before { left: 0; }
   .np-sp-line[data-lot] + .np-sp-line::before { left: 44px; }
   .np-sp-more { padding-left: 0; }
-  .np-sp-line[data-lot] { grid-template-columns: minmax(0, 1fr) 96px; }
-  .np-seedphone .np-sp-line[data-lot] .np-sp-who > b { -webkit-line-clamp: 3; }
+  .np-sp-line[data-lot] { grid-template-columns: minmax(0, 1fr); }   /* the packets under the name, which needs the width */
+  .np-sp-line[data-lot] > :is(.np-so-size, .np-so-pick) { justify-self: start; margin-left: 44px; }
+  .np-sp-line[data-lot] > .np-so-size { height: 20px; padding-left: 0; line-height: 20px; }
   .np-sp-foot .np-find > .np-icon { display: none; }
 }
-}
-.np-seedphone > .np-tabs button { white-space: nowrap; }

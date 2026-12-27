@@ -12,7 +12,7 @@
   const { h, clear, add, num, toast, day } = UI;
   const $ = UI.$;
   // what the page is showing. sort 'crop' groups the list; down turns the sort round; kind is one kind of crop; shut: the grower closed the card
-  const ui = { tab: 'list', query: '', filter: 'all', sort: 'first', down: false, kind: '', closed: new Set(), sel: null, shut: false, restore: null, menu: '', orders: false, rev: 0, panelKey: '', dirty: true };
+  const ui = { tab: 'list', query: '', filter: 'all', sort: 'first', down: false, kind: '', closed: new Set(), sel: null, shut: false, restore: null, menu: '', orders: false, way: false, orderAt: '', rev: 0, panelKey: '', dirty: true };
   const ENV_LABEL = { field: 'Field', tunnel: 'Unheated tunnel', heated: 'Heated greenhouse', tower: 'Towers' };
   const BASIS_TEXT = { seed: 'seeding', direct: 'direct seeding', transplant: 'transplanting', unspecified: 'not stated' };
   const BASIS_OPTIONS = [['unspecified', 'As the crop'], ['seed', 'Seeding, in the nursery'], ['direct', 'Direct seeding, in place'], ['transplant', 'Transplanting into the bed']];
@@ -737,8 +737,7 @@
   }
 
   // ───────────────────────── the order sheet ─────────────────────────
-  // What is short today, by supplier, in each supplier's own sizes. On a computer it is drawn beside what is on the way (js/seedorders.js);
-  // the phone has it as a window over the page.
+  // What is short today, by supplier, in each supplier's own sizes: drawn on Orders, on a computer and on a phone (js/seedorders.js).
   /** The sheet and what it leaves out. added: varieties put on it that are not short. amounts, coverFor: js/seedlib.js, orderSheet. */
   function sheetOf(m, { added, amounts, coverFor }) {
     const rows = [...m.need.rows];
@@ -764,75 +763,18 @@
   }
   /** Orders goes, and what was chosen on it and not ordered goes with it. */
   function shutOrders() {
+    ui.way = false;
     if (!ui.orders) return;
     ui.orders = false;
     root.LRFSeedOrders.leave();
   }
-  let order = null;
   const framed = (() => { try { return root.self !== root.top; } catch (_) { return true; } })();
+  /** Orders, from any page. A phone shows one thing at a time, so there the variety that was open goes. */
   function openOrder() {
-    if (P.onPhone()) { root.LRFSowView.openPage('seeds'); Object.assign(ui, { orders: true, way: false, sel: null }); schedule(); return; }
-    if (!P.onPhone()) { App.setView('seeds'); ui.orders = true; schedule(); return; }
-    if (order) return;
-    const amounts = {}, added = new Set(), host = h('div.od-scroll', { id: 'odScroll' }), sum = h('div.od-sum', { id: 'odSum' });
-    const close = () => { if (!order) return; order = null; el.close(); el.remove(); };
-    const build = () => { const m = model(); return { m, ...sheetOf(m, { added, amounts, coverFor: (amount, unit, v) => App.coverFor(amount, unit, v) }) }; };
-    const text = () => { const { m, ...built } = build(); return orderSaid(m, built); };
-    const orderGroup = g => { if (markOrdered(g)) for (const line of g.lines) { delete amounts[line.key]; added.delete(line.variety.id); } };
-    const draw = () => {
-      const { m, sheet, notes } = build(), top = host.scrollTop;
-      clear(host);
-      if (!sheet.groups.length && !sheet.loose.length) host.append(h('p.od-none', { id: 'odNone' }, 'Nothing is short: seed on hand and on order covers everything still to sow.'));
-      for (const g of sheet.groups) {
-        host.append(h('div.od-group', { dataset: { supplier: g.key || '-' } },
-          h('div.od-head', h('b', g.name), h('span', `${g.lines.length} line${g.lines.length === 1 ? '' : 's'}`), h('span.grow'), g.unpriced ? h('small', `${g.unpriced} with no price on file`) : null, h('b.od-cost', g.cost > 0 ? SL.money(g.cost) : '—'),
-            h('button.btn.small', { type: 'button', dataset: { ordered: g.key || '-' }, title: 'Adds each line to your seed stock as “on order”, in the amounts shown, so it is no longer short. One undo takes it back.', onclick: () => orderGroup(g) }, 'Mark as ordered')),
-          h('table.od', h('tbody', g.lines.map(l => h('tr', { dataset: { line: l.key } },
-            h('td.od-name', h('b', l.variety.name), h('small', cropName(l.crop))),
-            h('td.od-sku', l.sku),
-            h('td.od-n', { title: `Still to sow ${num(l.row.toSow, l.unit === 'g' ? 1 : 0)}, on hand ${num(l.row.onHand || 0)}, on order ${num(l.row.onOrder || 0)}` }, l.short > 0 ? `${num(l.short, l.unit === 'g' ? 1 : 0)} short` : 'not short'),
-            h('td.od-amt', h('input', { type: 'number', min: 0, step: l.unit === 'g' ? 'any' : 1, value: amounts[l.key] != null ? amounts[l.key] : '', placeholder: String(l.short || 0), 'aria-label': `${l.variety.name}: amount to buy`, title: 'The amount to cover. Leave it empty for the shortfall.', dataset: { amount: l.key },
-              onchange: e => { const raw = e.target.value.trim(); if (raw === '' || !(+raw >= 0)) delete amounts[l.key]; else amounts[l.key] = +raw; draw(); } }), h('small', l.unit === 'g' ? 'g' : SL.UNIT_WORD[l.unit] || l.unit)),
-            h('td.od-size' + (l.sized ? '' : '.soft'), { title: l.sized ? `Covers ${num(l.amount, l.unit === 'g' ? 1 : 0)}: ${num(l.buy, l.unit === 'g' ? 1 : 0)} in all, the least cost among the sizes ${g.name} lists.` : 'This supplier’s sizes are not on file for this variety.' }, l.text || 'size not on file'),
-            h('td.od-n.od-cost', l.cost != null ? SL.money(l.cost) : '—'))))))); 
-      }
-      if (sheet.loose.length) {
-        host.append(h('div.od-group', { dataset: { supplier: 'loose' } },
-          h('div.od-head', h('b', 'No variety chosen'), h('span', `${sheet.loose.length} line${sheet.loose.length === 1 ? '' : 's'}`), h('span.grow'), h('small', 'nothing to order by name until a variety is picked')),
-          h('table.od', h('tbody', sheet.loose.map(l => h('tr', h('td.od-name', h('b', cropName(l.crop))), h('td.od-sku'), h('td.od-n', `${num(l.amount, l.unit === 'g' ? 1 : 0)} ${l.unit === 'g' ? 'g' : SL.UNIT_WORD[l.unit] || l.unit}`), h('td'), h('td'), h('td')))))));
-      }
-      host.scrollTop = top;
-      // a variety that is not short can be added: a top-up
-      const on = new Set(sheet.groups.flatMap(g => g.lines.map(l => l.variety.id))), rest = m.live.filter(v => !on.has(v.id) && m.byV.get(v.id) && ['seeds', 'g'].includes(m.byV.get(v.id).unit)).sort((a, b) => cropName(m.eng.crop(a.cropId)).localeCompare(cropName(m.eng.crop(b.cropId))) || String(a.name).localeCompare(String(b.name)));
-      const pick = h('select', { id: 'odAdd', 'aria-label': 'Add a variety to the sheet' }, h('option', { value: '' }, 'Add a variety that is not short…'), rest.map(v => h('option', { value: v.id }, `${cropName(m.eng.crop(v.cropId))} · ${v.name}`)));
-      const qtyBox = h('input', { type: 'number', min: 1, step: 1, id: 'odAddQty', placeholder: 'amount', 'aria-label': 'Amount to buy' });
-      const addLine = () => { const r = m.byV.get(pick.value), n = +qtyBox.value; if (!r || !(n > 0)) { UI.toast('Choose a variety and an amount.'); return; } added.add(pick.value); amounts[r.key] = n; draw(); };
-      const totalItems = sheet.lines + sheet.loose.length;
-      const looseSuffix = sheet.loose.length ? ` (+ ${sheet.loose.length} without a variety, ${totalItems} in all)` : '';
-      const totalSummary = sheet.lines
-        ? `${SL.money(sheet.cost)} for ${sheet.lines - sheet.unpriced} of ${sheet.lines} line${sheet.lines === 1 ? '' : 's'}, from ${sheet.groups.length} supplier${sheet.groups.length === 1 ? '' : 's'}${looseSuffix}`
-        : sheet.loose.length
-          ? `${totalItems} without a variety (nothing to order by name)`
-          : 'Nothing to order';
-      UI.add(clear(sum),
-        h('div.od-add', pick, qtyBox, h('button.btn.small', { type: 'button', id: 'odAddBtn', onclick: addLine }, 'Add')),
-        h('b.au-sumhead', { id: 'odTotal' }, totalSummary),
-        sheet.unpriced ? h('p.au-line', { id: 'odUnpriced' }, `${sheet.unpriced} line${sheet.unpriced === 1 ? ' has' : 's have'} no price on file, so ${sheet.unpriced === 1 ? 'it is' : 'they are'} not in that total.`) : null,
-        h('p.au-fine', { id: 'odNotes' }, `As of ${todayWords()}: what the plan still has to sow, less seed on hand and on order. ${notes.join(' ')}`));
-    };
-    const el = h('dialog.dialog.bk.wide.order', { id: 'orderDlg', oncancel: e => { e.preventDefault(); close(); } },
-      h('button.icon-btn.close', { type: 'button', id: 'odClose', 'aria-label': 'Close', title: 'Close. Nothing is changed.', onclick: () => close() }, '×'),
-      h('h2', 'Seed to order'),
-      h('p.dlg-lead', 'What is short today, by supplier, in its own sizes at the least cost. Mark a supplier ordered once the order is placed, and its lines stop counting as short.'),
-      host, sum,
-      h('div.dialog-actions',
-        framed ? null : h('button.btn', { type: 'button', id: 'odCsv', onclick: () => saveOrder(build().sheet) }, 'Download (.csv)'),
-        framed ? null : h('button.btn', { type: 'button', id: 'odPrint', onclick: () => printText(text()) }, 'Print'),
-        h('span.grow'),
-        h('button.btn', { type: 'button', id: 'odDone', onclick: () => close() }, 'Close'),
-        h('button.btn.primary', { type: 'button', id: 'odCopy', onclick: () => copyText(text()) }, 'Copy')));
-    order = { el, draw, close, text, sheet: () => build().sheet, amounts };
-    document.body.append(el); el.showModal(); draw();
+    App.setView('seeds');
+    if (P.onPhone()) ui.sel = null;
+    ui.orders = true;
+    schedule();
   }
   function saveText(filename, text, type) {
     const blob = new Blob([text], { type }), fallback = () => { const url = URL.createObjectURL(blob), a = h('a', { href: url, download: filename }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000); };
@@ -991,7 +933,6 @@
       looseCache = null;
       if (App.state.view === 'seeds') schedule();
       else ui.dirty = true;
-      if (order) order.draw();
     });
     App.on('view', () => {
       if (App.state.view === 'seeds') schedule();
@@ -1000,5 +941,5 @@
   }
   /** For js/seedpage.js, which draws the page. */
   const page = { ui, schedule, sheetOf, orderSaid, saveOrder, copyText, printText, markOrdered, framed, redraw, select, supplierShort, noStart, daysText, stockDisplay, cropName, toStart, openVariety, openImporter, openOrder, shutOrders, showQuick, receiveAll, refile, unitChoice, cardKit, setStart, download: () => download(model()), BASIS_TEXT, serviceReady };
-  root.LRFSeeds = { init, render, loose, openImporter, openVariety, openSettings, openOrder, order: () => order, service, serviceReady, linkHow, linkFailure, planningLine, select, showFound: to => root.LRFSeedPage.showFound(model(), to), drawn: () => root.LRFSeedPage.drawn(), page };
+  root.LRFSeeds = { init, render, loose, openImporter, openVariety, openSettings, openOrder, service, serviceReady, linkHow, linkFailure, planningLine, select, showFound: to => root.LRFSeedPage.showFound(model(), to), drawn: () => root.LRFSeedPage.drawn(), page };
 })(window);
