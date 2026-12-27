@@ -184,12 +184,12 @@ try:
         crop = page.locator('[data-key="rec|radish|tapeLines"]')
         saved = None
         if crop.count():
-            crop.fill('5')
+            crop.fill('4')
             crop.press('Enter')
             page.wait_for_timeout(500)
             saved = js("((LRFApp.state.plan.crops || []).find(c => c.id === 'radish') || {}).tapeLines ?? null")
-        check('The crop\'s usual count is set on Crop data', saved == 5, saved)
-        if saved == 5:
+        check('The crop\'s usual count is set on Crop data', saved == 4, saved)
+        if saved == 4:
             js('LRFApp.undo()')
 
         # ── the Water page ──

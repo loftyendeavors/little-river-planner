@@ -1235,7 +1235,7 @@
     'plantings[].startFt': 'number place',
     'plantings[].startedFrom': 'text',   // N2: 'seed' or 'plant' (bought in) for this planting, over its crop's Planted from; a fact of its own, by shape
     'plantings[].raisedOutside': 'bool',        // Joined by field. False starts under cover, absence follows the crop.
-    'plantings[].tapeLines': 'number together',  // H0: lines of drip tape, 1 to 6, this planting's own; a bed's count on a day is resolved from its plantings then
+    'plantings[].tapeLines': 'number together',  // H0: lines of drip tape, 1 to 4 (5 or 6 in an older plan, kept until the grower says), this planting's own; a bed's count on a day is resolved from its plantings then
     'plantings[].tapeLinesAt': 'text together',  // H0: when tapeLines was set: the latest set stands in a bed; one value with tapeLines
     'plantings[].tapeAt': 'list together',       // #1122: inches from the middle of the bed's top for each drip line, in order; one value with tapeLines and tapeLinesAt
     'plantings[].tapeAt[]': 'number',

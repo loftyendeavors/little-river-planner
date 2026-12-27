@@ -191,14 +191,16 @@
     const f = e.footprint(y.p, R), shared = f && f.rows, lines = bed.lines(y), wet = lines && lines.n, was = bed.lines(x);
     const rows = shared ? K.cell('Rows', `${f.rows.count} of ${f.rows.total}`, { press: () => toggle('rows'), key: 'rows' })
       : mark(K.cell('Rows', num(R.rows), { type: { value: R.rows, set: v => typedLie(x, 'rowsPerBed', v, R.rows, 'Change rows') }, key: 'rows' }), live && R.rows !== x.r.rows);
+    const most = root.LRFWaterFeed.MOST_LINES, over = wet > most;
     const drip = n => {
       const count = Math.round(+n);
-      if (!(count >= 1 && count <= 6) || count === wet || !App.setLines(p.id, count)) C.H.draw();
+      if (count > most) UI.toast(`${most} drip lines is the most a bed takes.`);
+      if (!(count >= 1 && count <= most) || count === wet || !App.setLines(p.id, count)) C.H.draw();
     };
     return [rows,
       mark(K.cell('Between rows', K.inch(R.rowSp), { warn: !bed.fits(), type: { value: R.rowSp, set: v => typedLie(x, 'rowSp', v, R.rowSp, 'Change row spacing') }, key: 'rowSp' }), live && R.rowSp !== x.r.rowSp),
       mark(K.cell('In-row', K.inch(R.inRow), { type: { value: R.inRow, set: v => typedLie(x, 'inRow', v, R.inRow, 'Change spacing in the row') }, key: 'inRow' }), live && R.inRow !== x.r.inRow),
-      mark(K.cell('Drip lines', wet || 'Add', { off: !wet, type: { value: wet || '', set: drip }, key: 'drip', title: `${dripFrom(x)}How many, 1 to 6. Pull one on the drawing to move it` }), live && was && wet !== was.n)];
+      mark(K.cell('Drip lines', wet || 'Add', { off: !wet, warn: over, type: { value: wet || '', set: drip }, key: 'drip', title: `${dripFrom(x)}${over ? '' : `How many, 1 to ${most}. `}Pull one on the drawing to move it` }), live && was && wet !== was.n)];
   }
   /** Where its count of drip lines comes from, in the side panel's words, on the day the figure is of. */
   function dripFrom(x) {

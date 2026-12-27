@@ -4,7 +4,9 @@
  *   const drawer = new LRFMapCard.Drawer()     drawer.el stands in the page
  *   drawer.show(key, parts, { whole, name })   key: another key, another card: the old one goes as the new one comes. whole: as tall as the page
  *   drawer.hide(), drawer.key                  key: null while it is away
- *   LRFMapCard.bed(card, acts)                 a bed's card, from js/mapsay.js (card, crateCard). acts: { close, details(planting), move(planting) }
+ *   LRFMapCard.bed(card, acts)                 a bed's card, from js/mapsay.js (card, crateCard). acts: { close, details(planting), move(planting), drip }
+ *                                              drip: the bed from above with its drip lines, as elements (js/mapdrip.js), or null
+ *   LRFMapCard.close(act)                      the key that puts a card away
  *   LRFMapCard.find(acts)                      { parts, input, list, fill(rows) }: Find, and the crops to plant. acts: { title, note, close, type(words) }
  *   LRFMapCard.row({ thumb, name, detail, word, go }), LRFMapCard.WIDE: how much of the page it covers
  *
@@ -13,7 +15,7 @@
 (function (root) {
   'use strict';
   const { Spring, LEN, still, move } = root.LRFSpring, { h, clear } = root.LRFUI, Parts = root.LRFParts;
-  const WIDE = 412;
+  const WIDE = 432;
 
   class Drawer {
     constructor() {
@@ -54,18 +56,14 @@
 
   const close = act => Parts.key('', act, { icon: 'close', label: 'Close' });
   // ── a bed's card ──
-  /** The bed's year as one bar, March to November: pale grows, deep is picked, gray is what stands there before and after; a line on the day. */
-  function year(y) {
-    const FROM = 59, TO = 334, at = d => `${(Math.max(0, Math.min(1, (d - FROM) / (TO - FROM))) * 100).toFixed(2)}%`, part = (cls, a, z) => h(`i${cls}`, { style: { left: at(a), right: `calc(100% - ${at(z)})` } });
-    return h('div.np-year', { 'aria-hidden': 'true' }, [[59, 'Mar'], [120, 'May'], [181, 'Jul'], [243, 'Sep'], [304, 'Nov']].map(([d, m]) => h('u', { style: { left: at(d) } }, m)),
-      h('div', y.others.map(([a, z]) => part('.np-other', a, z + 1)), part('.np-grows', y.from, y.to + 1), y.first == null ? null : part('.np-picked', y.first, y.to + 1), h('s', { style: { left: at(y.day) } })));
-  }
   const figures = list => h('dl.np-map-figures', list.map(([name, value]) => h('div', h('dt', name), h('dd', value))));
+  const facts = list => h('dl.np-facts', list.map(([value, name]) => h('div', h('dt', name), h('dd', value))));
   function bed(card, acts) {
-    const head = h('header.np-drawer-head', card.photo ? Parts.tile(card.photo, true) : null, h('p', h('b', card.name), h('small', card.sub)), close(acts.close));
-    const several = card.several && h('div.np-several', card.several.map(p => h('button', { type: 'button', dataset: { planting: p.id }, 'aria-current': p.on ? 'true' : null, onclick: () => acts.details(p.id) }, Parts.tile(p.photo), h('b', p.name), h('small', p.when))));
-    return [head, card.led ? h('p.np-led', card.led) : null, card.year ? year(card.year) : null, several, figures(card.figures),
-      acts.move && card.planting ? Parts.key('Move to another bed', () => acts.move(card.planting), { look: 'go' }) : null, Parts.key('All details', () => acts.details(card.planting || null), { look: 'pale' })];
+    const head = h('header.np-drawer-head', card.photo ? Parts.tile(card.photo, true) : null, h('p', h('b', card.name), h('small', card.sub)), close(acts.close)), all = () => Parts.key('All details', () => acts.details(card.planting || null), { look: 'pale' });
+    if (card.several) {
+      return [head, h('div.np-several', card.several.map(p => h('button', { type: 'button', dataset: { planting: p.id }, 'aria-current': p.on ? 'true' : null, onclick: () => acts.details(p.id) }, Parts.tile(p.photo), h('b', p.name), h('small', p.when)))), figures(card.figures), all()];
+    }
+    return [head, h('p.np-led', card.led), acts.drip || null, facts(card.facts), h('div.np-card-keys', all(), Parts.key('Move to another bed', () => acts.move(card.planting), { look: 'go' }))];
   }
 
   // ── Find ──
@@ -86,5 +84,5 @@
     } };
   }
 
-  root.LRFMapCard = { Drawer, bed, find, row, WIDE };
+  root.LRFMapCard = { Drawer, bed, close, find, row, WIDE };
 })(window);

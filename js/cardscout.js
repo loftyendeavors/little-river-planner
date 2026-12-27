@@ -114,6 +114,8 @@
   }
   function lineCount(x, count) {
     if (!K.eng().isSoilBed(x.r.b)) return null;
+    const most = root.LRFWaterFeed.MOST_LINES;
+    if (count > most) return { say: `${most} drip lines is the most a bed takes.` };
     if ((linesOf(x) || {}).n === count) return { say: `It has ${K.plural(count, 'drip line')} already.` };
     return { change: { tapeLines: count, tapeLinesAt: new Date().toISOString(), tapeAt: null }, lines: count, label: 'Change drip lines', told: K.plural(count, 'drip line') };
   }

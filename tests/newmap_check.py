@@ -19,6 +19,10 @@ And of the work done on it by hand (#1391), each step with the pointer and each 
  15. what the beds earn adds up to the Forecast's own figure
  16. out of season the day stays through a planting and through a change made on the Timeline; a planting in hand follows its plan
  17. a link with an arrangement asks first; then its gardens stand there, a snapshot is kept, nothing else changed, and one Undo takes it back
+And of a bed's drip lines on its card (#1490), on a screen of one and a half pixels to one of the page's:
+ 18. the card and the Map's own bed have the same lines in the same places, each on whole pixels and all equally thick
+ 19. in Adjust the Map follows and the plan waits; Save writes this bed, or every bed of the crop in the garden, and one Undo takes it back
+ 20. a bed saved with 6 lines is asked about: nothing is cut down by opening it, and no more than 4 can be set
 No picture is compared and no wording is checked.
 """
 import asyncio, functools, http.server, json, sys, threading
@@ -115,10 +119,10 @@ async def opened(g):
     late = await rest(p['garden'], 'the door'); a = await E(LEFT); there = await E("p => LRFApp.state.engine.cropsAt(p.bedId, LRFApp.state.date).some(x => x.planting.id === p.id)", p); check('a planting picked elsewhere: its garden, a day it stands there, its bed’s card', not late and a['card'] == 'bed' and a['bed'] == p['bedId'] and there, [a, there, p['id']])
     # the card and the day, the menu, a pick that goes, a crate's planting taken out
     way = """async day => { const P = LRFMapPage, A = P.acts(), w = ms => new Promise(r => setTimeout(r, ms)), say = P.say(), b = say.beds.find(b => { const c = say.cropsOn(b.id, day); return c.length === 1 && say.cropsOn(b.id, day + 1).some(x => x.id === c[0].id) && [...Array(200).keys()].some(n => day + n < say.days && !say.cropsOn(b.id, day + n).some(x => x.id === c[0].id)); });
-      const crop = say.cropsOn(b.id, day)[0].id, line = () => document.querySelector('.np-year s').style.left; let gone = day; while (say.cropsOn(b.id, gone).some(x => x.id === crop)) gone++;
-      P.view().setDay(day); A.goGarden(P.lay().bed(b.id).garden.ids[0]); await w(1500); document.querySelector(`.np-map-beds [data-bed="${b.id}"]`).click(); await w(300); const a = line(); P.view().setDay(day + 1); await w(100); const z = line(); P.view().setDay(gone); await w(300);
-      return { moved: a !== z, face: A.face(), away: document.querySelector('.np-drawer').inert, crop, bed: b.id }; }"""
-    got = await E(way, day); check('a card goes with the day, and is gone when its crop is', got['moved'] and not got['face'] and got['away'], got)
+      const crop = say.cropsOn(b.id, day)[0].id; let gone = day; while (say.cropsOn(b.id, gone).some(x => x.id === crop)) gone++;
+      P.view().setDay(day); A.goGarden(P.lay().bed(b.id).garden.ids[0]); await w(1500); document.querySelector(`.np-map-beds [data-bed="${b.id}"]`).click(); await w(300); P.view().setDay(day + 1); await w(100); const next = A.face(); P.view().setDay(gone); await w(300);
+      return { stays: !!next && next.bed === b.id, face: A.face(), away: document.querySelector('.np-drawer').inert, crop, bed: b.id }; }"""
+    got = await E(way, day); check('a card goes with the day, and is gone when its crop is', got['stays'] and not got['face'] and got['away'], got)
     newer = await E("""async ([old, day]) => { const A = LRFApp, P = LRFMapPage, w = ms => new Promise(r => setTimeout(r, ms)), say = P.say(); P.view().setDay(day); A.select(null); P.acts().goGarden(P.lay().bed(old.bed).garden.ids[0]); await w(1500); document.querySelector(`.np-map-beds [data-bed="${old.bed}"]`).click(); await w(400);
       let gone = day; while (say.cropsOn(old.bed, gone).some(x => x.id === old.crop)) gone++; const other = say.beds.find(b => b.id !== old.bed && say.cropsOn(b.id, gone).length && P.lay().bed(b.id).garden !== P.lay().bed(old.bed).garden).id, had = (P.acts().face() || {}).bed === old.bed;
       A.setView('timeline'); await w(300); A.setDate(say.dateOf[gone]); A.select({ type: 'bed', id: other }); await w(200); A.setView('map'); await w(1800); const f = P.acts().face(); const out = [had, !!A.state.sel && A.state.sel.id === other, !!f && f.bed === other]; A.select(null); return out; }""", [got, day]); check('a bed picked on the Timeline after an old card was left open here: its card comes, and the pick stays', newer == [True, True, True], newer)
@@ -217,14 +221,47 @@ async def worked(g, again):
     # the money
     sums = await E("""() => { H.P.setAsk('money'); const say = H.P.say(), lay = H.P.lay(), on = new Set([...say.beds.map(b => b.id), ...lay.gardens.flatMap(g => (g.holds || g.beds).map(b => b.id))]), rows = LRFForecast.kept(H.eng(), { year: LRFApp.planYear() }).rows.flatMap(r => r.plantings);
       return [say.total(), LRFUI.dollars(rows.filter(x => on.has(x.p.bedId)).reduce((n, x) => n + x.inYear * x.price, 0)), document.querySelector('.np-map .np-head').textContent.includes(say.total())]; }"""); check('what the beds earn adds up to the Forecast’s own figure', sums[0] == sums[1] and sums[2] and sums[0] != '$0', sums)
+# the lines of the picture on the card and of the Map's bed, in the screen's own pixels: [where, thickness], across the bed
+DRAWN = """() => { const D = devicePixelRatio, of = (q, along) => { const svg = document.querySelector(q); if (!svg) return []; const o = svg.getBoundingClientRect(), r = [...svg.querySelectorAll(q === '.np-drip' ? 'rect' : '.np-drip-line')];
+    const wide = r.length && +r[0].getAttribute('width') > +r[0].getAttribute('height') || q !== '.np-drip'; return r.map(e => [((wide ? o.top + +e.getAttribute('y') : o.left + +e.getAttribute('x')) * D), +e.getAttribute(wide ? 'height' : 'width') * D]); };
+  return { card: of('.np-bed-above'), map: of('.np-drip') }; }"""
+async def dripped(page, plan):
+    """A bed's drip lines: on its card, in Adjust, on the Map and in the plan."""
+    g = await page(f"{plan['settings']['year']}-07-20", plan, d=1.5); E, W = g.evaluate, g.wait_for_timeout
+    pick = await E("""() => { const eng = LRFApp.state.engine, day = LRFApp.state.date, W = LRFWaterFeed, BL = LRFBedLines, ok = p => p && eng.bedOf(p.bedId) && eng.isSoilBed(eng.bedOf(p.bedId)) && eng.calc(p) && eng.cropsAt(p.bedId, day).length === 1 && eng.cropsAt(p.bedId, day)[0].planting.id === p.id;
+      const many = LRFApp.state.plan.plantings.find(p => ok(p) && BL.rowsAcross(eng, eng.bedOf(p.bedId), p).n === 2 && BL.cropBeds(eng, p, day).length > 2 && BL.cropBeds(eng, p, day).every(ok)); return many && { ids: BL.cropBeds(eng, many, day).map(p => p.id) }; }""")
+    if not pick: return check('a crop in several beds of a garden, two rows to a bed, for its drip lines', False)
+    await g.context.close(); one, two = pick['ids'][:2]; plan = json.loads(json.dumps(plan)); when = f"{plan['settings']['year']}-01-02T10:00:00.000Z"
+    for p in plan['plantings']:
+        if p['id'] in (one, two): p.pop('tapeAt', None); p.update(tapeLines=4 if p['id'] == one else 6, tapeLinesAt=when)
+    g = await page(f"{plan['settings']['year']}-07-20", plan, d=1.5); E, W = g.evaluate, g.wait_for_timeout; key = lambda name, exact=False: g.locator('.np-drawer').get_by_role('button', name=name, exact=exact)
+    async def card(id): await E("id => LRFApp.select({ type: 'planting', id })", id); await g.wait_for_function("id => (LRFMapPage.acts().face() || {}).planting === id && LRFMapPage.acts().garden.now && LRFMapPage.acts().garden.now.ok", arg=id); await g.wait_for_selector('.np-drip'); await W(900)
+    async def drawn(): await g.wait_for_function("document.querySelectorAll('.np-bed-above').length === 1"); return await E(DRAWN)   # the face before it has gone
+    state = "() => JSON.stringify(LRFApp.state.plan.plantings)"; changed = """was => { const old = new Map(JSON.parse(was).map(p => [p.id, JSON.stringify(p)])); return LRFApp.state.plan.plantings.filter(p => old.get(p.id) !== JSON.stringify(p)).map(p => [p.id, p.tapeLines]); }"""
+    crisp = lambda lines: bool(lines) and len({round(t, 2) for _, t in lines}) == 1 and all(abs(v - round(v)) < 0.02 and abs(t - round(t)) < 0.02 for v, t in lines)
+    def alike(d):
+        """The gaps between the lines, as shares of all of them: the card runs level, the Map's bed either way."""
+        share = [[(b[0] - a[0]) / (v[-1][0] - v[0][0]) for a, b in zip(v, v[1:])] for v in (sorted(d['card']), sorted(d['map']))]
+        return len(share[0]) == len(share[1]) and any(all(abs(x - y) < 0.09 for x, y in zip(share[0], other)) for other in (share[1], share[1][::-1]))
+    await card(one); was = await E(state); d = await drawn(); check('a bed of 4 drip lines: 4 on its card, the same 4 over its rows on the Map, all on whole pixels and equally thick', len(d['card']) == len(d['map']) == 4 and crisp(d['card']) and crisp(d['map']) and alike(d), d)
+    await key('Adjust').click(); await key('2', True).click(); d = await drawn(); mid = await E(state); await g.keyboard.press('Escape'); back = await drawn()
+    check('in Adjust the Map follows and the plan waits; Escape goes back to the card with its 4', len(d['card']) == len(d['map']) == 2 and crisp(d['map']) and mid == was and len(back['card']) == len(back['map']) == 4 and await key('Adjust').count() == 1, [d, back])
+    await key('Adjust').click(); await key('2', True).click(); at = await drawn(); await key('More').click(); d = await drawn(); await key('Save this bed').click(); await W(300); got = await E(changed, was); now = await drawn(); far = await E("id => LRFApp.state.engine.planting(id).tapeAt", one); await E('LRFApp.undo()'); await W(200)
+    check('2 lines, one an inch farther out: this bed alone is written, its places too, and one Undo takes both back', got == [[one, 2]] and bool(far) and at['map'][0] != d['map'][0] and at['map'][1] == d['map'][1] and now['map'] == d['map'] and await E(state) == was, [got, far, at, d, now])
+    await key('Adjust').click(); await key('3', True).click(); await g.locator('.np-card-keys button').first.click(); await W(300); got = await E(changed, was); await E('LRFApp.undo()'); await W(200)
+    check('saved for all: every bed of that crop in the garden has 3 lines, no other planting is written, and one Undo takes it back', sorted(got) == sorted([id, 3] for id in pick['ids']) and await E(state) == was, got)
+    await key('Between rows').click(); await W(300); got = await E(changed, was); d = await drawn(); await E('LRFApp.undo()'); await W(200); check('Between rows: one line, midway, on the card and the Map, and one Undo', got == [[one, 1]] and len(d['card']) == len(d['map']) == 1 and await E(state) == was, [got, d])
+    await card(two); six = await E("id => LRFWaterFeed.linesOf(LRFApp.state.engine, LRFApp.state.engine.planting(id), LRFApp.state.date).lines", two); d = await drawn(); ask = g.locator('[data-hook=map-drip] button'); await ask.click(); shut = await key('Save this bed').is_disabled(); most = await g.locator('.np-adjust .np-drip-row .np-seg button').count(); same = await E(state) == was
+    await key('4', True).click(); await key('Save this bed').click(); await W(300); got = await E(changed, was); check('a bed saved with 6 is asked about: 6 are drawn and watered until the grower says, 4 is the most, and then it is 4', six == 6 and len(d['card']) == 6 and shut and most == 4 and same and got == [[two, 4]], [six, len(d['card']), shut, most, same, got])
+    check('no error on the drip lines', not g.errors, g.errors[:3]); await g.context.close()
 day_now = 'LRFMapPage.view().day'
 async def main():
     server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Quiet, directory=APP)); threading.Thread(target=server.serve_forever, daemon=True).start()
     base, plan = f'http://127.0.0.1:{server.server_port}/', json.load(open(PLAN))
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
-        async def page(day, data, w=1707, h=842):
-            c = await b.new_context(viewport={'width': w, 'height': h}, service_workers='block'); g = await c.new_page(); g.errors = []
+        async def page(day, data, w=1707, h=842, d=1):
+            c = await b.new_context(viewport={'width': w, 'height': h}, device_scale_factor=d, service_workers='block'); g = await c.new_page(); g.errors = []
             await g.add_init_script(clock(day)); g.on('pageerror', lambda e: g.errors.append(str(e))); await g.goto(base); await g.wait_for_function('window.LRFApp && LRFApp.state.ready')
             await g.evaluate("t => LRFApp.importBackup(new File([t], 'plan.json'), { exact: true, asked: true })", json.dumps(data))
             await g.wait_for_function("n => { const l = LRFMapPage.lay(), q = document.querySelector('#mapPage'); return LRFApp.state.plan.beds.length === n && l && LRFMapPage.say() && (l.gardens.length ? q.hasAttribute('data-ready') && LRFMapPage.studio().idle() : q.hasAttribute('data-none')); }", arg=len(data['beds'])); await g.wait_for_timeout(400)
@@ -256,6 +293,7 @@ async def main():
         check('planted with Shift out of season, the day stays and another is in hand', bool(stay.get('plant')) and len(set(stay['plant'][:3])) == 1 and stay['plant'][3], stay)
         check('a planting in hand goes with the day the plan has now', bool(stay.get('move')) and stay['move'][0] == stay['move'][1] and stay['move'][2] == stay['move'][3], stay)
         check('the Map comes back on the day set on the Timeline', back == ['08-10', '08-10'], back)
+        await dripped(page, plan)
         off = json.loads(json.dumps(plan)); off['settings']['features'] = {**(off['settings'].get('features') or {}), 'towers': False, 'crates': False}
         g = await page(f'{year}-06-20', off); kinds = await g.evaluate('[...new Set(LRFMapPage.lay().gardens.map(g => g.kind))]'); bad = await g.evaluate(PLACES); check('Towers and Crates off: their cards are gone and the rest stands', kinds == ['beds'] and not bad and not g.errors, [kinds, bad, g.errors[:2]]); await g.context.close()
         bare = json.loads(json.dumps(plan)); bare['beds'] = [x for x in bare['beds'] if x.get('liveTrayPool')]; bare['plantings'] = []
