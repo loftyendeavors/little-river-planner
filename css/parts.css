@@ -830,8 +830,8 @@ div.np-fc-show:not(.np-pop) :is(input[type="search"], .np-key) { background: #ff
 .np-fc-table .np-fc-worth .np-fc-total { padding-right: var(--np-space-32); text-align: right; }
 .np-fc-worth [data-peak] { font-weight: 600; }
 .np-fc-table thead th[data-first] { z-index: 4; }   /* a month's name runs over the weeks after its first */
-.np-fc-table[data-fit] thead th:has(.np-fc-bar small) { z-index: 5; }   /* a bar's figure is wider than its week, and a month's name is written over both */
-.np-fc-table[data-fit] thead th[data-first] { z-index: 6; }
+.np-fc-table[data-fit]:not([data-hill]) thead th:has(.np-fc-bar small) { z-index: 5; }   /* a bar's figure is wider than its week, and a month's name is written over both */
+.np-fc-table[data-fit]:not([data-hill]) thead th[data-first] { z-index: 6; }
 .np-fc-table thead .np-fc-total { z-index: 5; cursor: default; }
 .np-fc-table thead .np-fc-name { z-index: 6; cursor: default; }
 .np-fc-lead { position: absolute; inset: var(--np-space-8) auto 0 var(--np-space-16); display: grid; grid-template-rows: 36px repeat(3, 20px) 1fr; width: calc(var(--np-fc-one) + var(--np-fc-two) - var(--np-space-32)); pointer-events: none; }

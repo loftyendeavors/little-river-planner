@@ -1164,7 +1164,7 @@
     const months = cols.map(c => c.start.getMonth());
     return { months, first: months.map((n, k) => !k || n !== months[k - 1]), odd: months.map(n => n % 2 === 1) };
   }
-  const inThousands = n => (Math.floor(n / 100 + 1e-9) / 10).toFixed(1);
+  const inThousands = n => (n < 100 ? '<0.1' : (Math.floor(n / 100 + 1e-9) / 10).toFixed(1));
   const wideOf = cols => (fit ? (innerWidth - 400) / cols.length : 44);   // px a column, near enough to choose what is written in it
   const stacked = (cols, parts) => cols.map((c, k) => parts.reduce((n, x) => n + x.cols[k], 0));
   /**
@@ -1215,15 +1215,18 @@
     // the table is drawn afresh at a click: a keyboard keeps its place on the button
     const sortBtn = h('button.np-fc-sort', { type: 'button', id: 'hvSort', dataset: { hook: 'fc-sort', order }, title: `${ORDER_SAYS[order]}. Click for ${ORDER_SAYS[next].toLowerCase()}`, 'aria-label': `Season: ${ORDER_SAYS[order]}. Click for ${ORDER_SAYS[next].toLowerCase()}`,
       onclick: () => { order = next; render(); } }, order === 'name' ? 'A to Z' : 'Season', order === 'low' ? P.icon('up') : null);
-    const crops = c => F.cropCount(rows.filter(r => F.sum(r.days, c.i0, c.i1) > 1e-9)), worth = (from, to) => rows.reduce((n, r) => n + F.sum(r.value, from, to), 0), hilly = fig.byKind.length > 0 && cols.length > 1;   // one column has no way from one height to the next
+    const crops = c => F.cropCount(rows.filter(r => F.sum(r.days, c.i0, c.i1) > 1e-9)), worth = (from, to) => rows.reduce((n, r) => n + F.sum(r.value, from, to), 0), some = group !== 'all' || !!query.trim();
+    // with only some crops shown, the hill, the months and the weeks are all of those crops
+    const kinds = some ? fig.byKind.map(k => { const own = rows.filter(r => r.group === k.g); return { ...k, worth: own.reduce((n, r) => n + r.worth, 0), cols: cols.map(c => own.reduce((n, r) => n + F.sum(r.value, c.i0, c.i1), 0)) }; }).filter(k => k.worth >= 1) : fig.byKind;
+    const seen = some ? kinds.reduce((n, k) => n + k.worth, 0) : fig.season, hilly = kinds.length > 0 && cols.length > 1;   // one column has no way from one height to the next
     const monthWorth = c => { const a = new Date(c.start.getFullYear(), c.start.getMonth(), 1), n = worth(Math.max(0, m.index(a)), Math.min(m.days - 1, m.index(new Date(a.getFullYear(), a.getMonth() + 1, 0)))); return n >= 1000 ? `$${inThousands(n)}k` : cash(n); };
     const head = h('tr',
       h('th.np-fc-name', { scope: 'col', 'aria-label': 'Crop' }, h('div.np-fc-lead', { id: 'hvFigs', dataset: { hook: 'fc-figs', use: fig.marked ? m.use : '' } },
-        h('p', { title: GROSS, dataset: { hook: 'fc-fig', fig: 'season' } }, h('b', { dataset: { hook: 'fc-season-total' } }, money(fig.season)), ` projected revenue${fig.worthSays ? ' · ' + fig.worthSays : ''}`),
-        fig.byKind.map(k => h('p', { dataset: { hook: 'fc-fig', fig: 'kind', kind: k.g } }, h('i', { dataset: { kind: k.g } }), h('span', k.name + ' '), h('b', money(k.worth)))),
+        h('p', { title: GROSS, dataset: { hook: 'fc-fig', fig: 'season' } }, h('b', { dataset: { hook: 'fc-season-total' } }, money(seen)), `${some ? ` of ${money(fig.season)}` : ''} projected revenue${fig.worthSays ? ' · ' + fig.worthSays : ''}`),
+        kinds.map(k => h('p', { dataset: { hook: 'fc-fig', fig: 'kind', kind: k.g } }, h('i', { dataset: { kind: k.g } }), h('span', k.name + ' '), h('b', money(k.worth)))),
         h('div.np-fc-doubts', doubts(m)))),
       h('th.np-fc-total', { scope: 'col', 'aria-sort': order === 'high' ? 'descending' : order === 'low' ? 'ascending' : 'none' }, sortBtn),
-      weekHeads(m, cols, fig.byKind, (c, n) => `${money(n)}, ${num(crops(c))} crop${crops(c) === 1 ? '' : 's'}`, hilly ? { hill: revenueHill(cols, fig.byKind, fig.season), month: monthWorth } : {}));
+      weekHeads(m, cols, kinds, (c, n) => `${money(n)}, ${num(crops(c))} crop${crops(c) === 1 ? '' : 's'}`, hilly ? { hill: revenueHill(cols, kinds, seen), month: monthWorth } : {}));
     // each column's revenue, under the hill: in amounts and in dollars alike it is in dollars. A narrow column holds it in thousands, and the narrowest only says it at a touch
     const each = cols.map(c => worth(c.i0, c.i1)), most = Math.max(1, ...each), wide = wideOf(cols), thousands = wide < 28;
     const weeks = h('tr.np-fc-worth', { dataset: { hook: 'fc-week-totals' } }, h('td.np-fc-name'), h('td.np-fc-total', { title: GROSS }, wide < 22 ? '' : `A ${grain}, $${thousands ? '1,000s' : ''}`),
