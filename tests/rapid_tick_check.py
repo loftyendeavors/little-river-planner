@@ -244,10 +244,10 @@ def run(page, url, backup, shots, width, check):
     press(page.locator(f'[data-hook="tasks-day"][data-day="{today}"]'))
     press(tick(b))
     if width <= 700:
-        # The phone stays in phone mode. Use its route through Water in the sample browser.
+        # The phone stays in phone mode: away to Water, and back by the bar at the foot.
         page.evaluate("() => { LRFSowView.openWater(); }")
         went_away = page.evaluate("LRFApp.state.view === 'water' && document.body.classList.contains('phone')")
-        press(page.locator('[data-hook="wf-return-tasks"]'))
+        press(page.locator('#phoneBar [data-place="today"]'))
     else:
         press(page.locator('[data-word-btn="map"]'))
         went_away = page.evaluate("LRFApp.state.view === 'map'")

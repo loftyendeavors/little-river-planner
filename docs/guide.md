@@ -39,7 +39,7 @@ The **Map** stands first in the bar over every page, one press away on a compute
 | **Successions** | Repeat plantings of one crop |
 | **Nursery** | This week's trays, the benches, live trays and supplies |
 | **Climate** | The greenhouses, their readings and controls |
-| **Water** | Tanks and feed, irrigation, clocks and soil readings |
+| **Water** | Every zone's week for one approval, tanks and feed, clocks and soil readings |
 | **Forecast** | What the plan gives and earns, week by week |
 | **Orders** | Restaurant requests: review, pick, pack and send |
 | **Figures** | Every number a crop rests on |
@@ -155,6 +155,7 @@ These need services of the farm's own, and Climate and Water can be switched off
 
 - **Climate** reads the greenhouse controllers through the farm's sync service, and is empty until the device is on cloud sync.
 - **Water** works by hand from the start: record tanks, waterings, soil and lab results. Irrigation clocks join it through the sync service. Soil meters are read from a file, or by a small [reader on the farm's computer](../tools/equipment/START-HERE.txt).
+  **This week** sizes every zone from its soil, its crops and the forecast. **Approve** says yes to all of them at once, a zone can be left out, and a zone that would go too dry before Monday asks for one more run. An approval is kept in the plan. It isn't sent to the clocks, so set the minutes there.
 - **Orders** shows restaurant requests once the orders service is set up ([worker/orders](../worker/orders/README.md)).
 
 ## Scout

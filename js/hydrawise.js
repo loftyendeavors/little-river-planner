@@ -14,6 +14,16 @@
   const zonesOf = (zones, controllerName, station) => zones.filter(z => z.controller && same(z.controller, controllerName) && z.station === station);
   /** The one zone a station is. Where two zones name it (two devices each linked it before they met) it is neither, until the grower chooses. */
   const zoneOf = (zones, controllerName, station) => { const all = zonesOf(zones, controllerName, station); return all.length === 1 ? all[0] : null; };
+  const STALE_SECONDS = 600;   // a clock is heard every few minutes: ten with no word is offline
+  /** A clock the service calls offline, one not heard from for ten minutes, or one that never answered. */
+  const isOffline = (status, c) => Boolean(c.offline === true || c.online === false || c.offlineSince
+    || (status.now && Number(c.at) > 0 && status.now - Number(c.at) > STALE_SECONDS) || (!Number(c.at) && !(c.zones || []).length));
+  /** The changes a clock has not taken yet. */
+  const waitingFor = (status, c) => (Array.isArray(c.waiting) ? c.waiting
+    : (Array.isArray(status.waiting) ? status.waiting : []).filter(w => String(w.controller) === String(c.id) || same(w.controllerName, c.name)));
+  /** The clocks that are offline: [{ name, since, waiting }], since in ms (null where it was never heard), waiting how many changes it has not taken. */
+  const offline = status => ((status && status.controllers) || []).filter(c => isOffline(status, c))
+    .map(c => ({ name: c.name, since: Number(c.offlineSince || c.at) * 1000 || null, waiting: waitingFor(status, c).length }));
   /** Every station of every controller with the planner zone it is, if any: [{ controller, station, zone }]. */
   function stations(status, zones) {
     return ((status && status.controllers) || []).flatMap(c => (c.zones || []).map(s => ({ controller: c, station: s, zone: zoneOf(zones, c.name, s.relay), clash: (all => (all.length > 1 ? all : null))(zonesOf(zones, c.name, s.relay)) })));
@@ -110,5 +120,5 @@
     }
     return body;
   }
-  return { zoneOf, zonesOf, link, stations, stationOf, report, pending, add, state, command, minutes };
+  return { isOffline, waitingFor, offline, zoneOf, zonesOf, link, stations, stationOf, report, pending, add, state, command, minutes };
 });
