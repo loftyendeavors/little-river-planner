@@ -46,7 +46,7 @@ The **Map** stands first in the bar over every page, one press away on a compute
 | **Seed** | Varieties, seed stock and orders |
 
 - **The farm's name**, at the left, opens the farm's page:
-  - **Your farm:** its name, where it is, its year and [the season's dates](#the-seasons-dates). **Where it is** finds a town, or a street address when **Devices and sync** is on, or asks this device. Move the photo until your farm is under the pin, then press **This is my farm**. The place is kept with your plan, and the heights of your land are read for the Map.
+  - **Your farm:** its name, where it is, its year and [the season's dates](#the-seasons-dates). **Where it is** finds a town, or a street address when **Devices and sync** is on, or asks this device. Move the photo until your farm is under the pin, then press **This is my farm**. The place is kept with your plan, and the heights of your land are read for the Map. **Behind the Map** chooses what you see there.
   - **What your farm does:** houses, water, towers and crates, each on or off. Off hides that part, and its records are kept.
   - **Your plan:** **Devices and sync**, **Earlier versions**, **Take a copy** (backups and the plan folder), **Photos**, **What’s new** and a **Practice day**.
 - **Find** (Ctrl+K, or `/`) goes to any page, garden, bed, crop, variety or planting.
@@ -69,6 +69,7 @@ No date is moved by any of this, and each planting is one Undo. A planting with 
 - **To move a crop**, press its bed and then **Move to another bed**, or carry it there with the mouse. Two crops can trade beds. Alt while you carry leaves a copy behind.
 - **Variety**, at the top, changes the question every bed answers: the variety, the next date, what follows, projected revenue, or how much of the season the bed is in use.
 - **Arrange**, at the foot, lets you drag the gardens to where you like to see them, or turn them. It changes the picture only, never the ground.
+- **Behind the Map**, under **Arrange** and on the farm's page, chooses what lies behind the gardens: your own land in **Rich green** or **Deep green** once the farm's page knows where it is, a photo of yours, **Fields**, or nothing. On your land, turn the height lines and the water on or off, show more of it with **Wider**, and make it fainter or bolder with **Strength**. It is a background: the gardens are larger than the land behind them and not in their true places on it. The choice and the photo stay on the device you make it on.
 - **Grown for:** a planting, a bed or a garden can be marked for personal use. It is still sown and picked like the rest, but left out of revenue and out of the lists you send.
 - Changes on a bed's card are saved as you make them, each with its own Undo.
 

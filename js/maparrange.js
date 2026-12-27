@@ -202,7 +202,7 @@
     function strip() {
       const said = h('small'), back = Parts.key('Undo', undo, { icon: 'undo', look: 'white' }), turns = Parts.key('Turn it', turn, { look: 'white' }), over = Parts.key('Start over', again, { look: 'white' });
       foot = { said, back, turns, over };
-      return [Parts.key('Edit layout', () => root.LRFMapEdit.open(), { look: 'pale' }), h('p.np-answers', { role: 'status', dataset: { hook: 'arrange-says' } }, h('b', 'Arrange the farm'), said), h('div.np-keys', back, turns, over, Parts.key('Done', desk.back, { look: 'go' }))];
+      return [Parts.key('Edit layout', () => root.LRFMapEdit.open(), { look: 'pale' }), Parts.key('Behind the Map', () => root.LRFMapPage.behind(), { look: 'white' }), h('p.np-answers', { role: 'status', dataset: { hook: 'arrange-says' } }, h('b', 'Arrange the farm'), said), h('div.np-keys', back, turns, over, Parts.key('Done', desk.back, { look: 'go' }))];
     }
     function fresh() {
       if (!a || !foot) return;

@@ -135,7 +135,7 @@ Every kept page has one issue a builder can work from. The drawings are on the b
 
 **Work in them that has no screen** gets its own issue when its page is next. #1372, #1374 and #1388 are built, #1387 is in its last reading (#1455), #1375 comes in its turn.
 
-**From review book 5, after the Map's step 3:** making a garden (#1413, T3), a new grower's Map (#1414), a garden's own settings (#1415, T3). After it too: the land behind the Map (#1440, on #1441).
+**From review book 5, after the Map's step 3:** making a garden (#1413, T3), a new grower's Map (#1414), a garden's own settings (#1415, T3).
 
 **When Today, Forecast, the walk and the Map are on `main`,** the new pages are laid side by side at three widths and what doesn't match is corrected.
 

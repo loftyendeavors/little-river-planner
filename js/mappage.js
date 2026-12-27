@@ -21,7 +21,7 @@
   const FOOT = 68, REACH = 1.2;
   const page = UI.$('mapPage');
   const own = {};   // the page's parts, once it is made
-  let view = null, acts = null, pointer = null, studio = null, flat = null, lay = null, say = null, ask = 'name', engine = null, reading = 0, hovered = null, standsOn = null, menuOpen = false, opened = false, touched = false, left = null, away = false, bare = null, fresh = false, photosFrom = null;
+  let view = null, acts = null, back = null, pointer = null, studio = null, flat = null, lay = null, say = null, ask = 'name', engine = null, reading = 0, hovered = null, standsOn = null, menuOpen = false, opened = false, touched = false, left = null, away = false, bare = null, fresh = false, photosFrom = null;
 
   /** While the ground is edited it is js/mapedit.js's, on js/map.js. */
   const showing = () => App.state.view === 'map' && !document.body.dataset.layout;
@@ -412,6 +412,7 @@
     view.farm(lay, say, ask);
     view.stand(view.home());
     acts.garden.farm(lay, say);
+    back.farm();
   }
   /** The planner has come to a phone, or has left it: a window made narrow, a phone turned. */
   function turned() {
@@ -473,6 +474,7 @@
       own.map.removeAttribute('data-quiet');
       unsay();
     });
+    back = root.LRFMapBack.create({ page, view, studio });
     pointer = new root.LRFMapPoint.Pointer(own.over, { place: id => view.place(id), garden: id => lay.bed(id).garden.id, bedsOf: id => lay.gardens.find(g => g.id === id).beds.map(b => b.id) });
     new ResizeObserver(() => {
       if (!showing()) return;
@@ -563,6 +565,7 @@
     asked();
     far();
     acts.farm();
+    back.farm();
     if (!opened) settle();
     opened = true;
   }
@@ -652,6 +655,7 @@
       page.hidden = !showing();
       if (!showing()) {
         away = true;
+        if (back) back.close();
         if (view) view.stop();
         drop(own.hands);   // the day belongs to the page the grower goes to from here on
         unsay();
@@ -659,6 +663,7 @@
       }
       if (view) {
         fit();
+        if (say) back.farm();
         if (own.curve) own.wide = own.curve.offsetWidth;
       }
       plan();
@@ -745,7 +750,7 @@
     acts.find();
     return true;
   }
-  root.LRFMapPage = { init, showing, day: () => (say && view ? say.dateOf[view.day] : App.state.date), view: () => view, say: () => say, lay: () => lay, flat: () => flat, acts: () => acts, ask: () => ask, setAsk, point, under, boxOf, find, crops, garden, reveal, redraw, anew, whenReady,
+  root.LRFMapPage = { init, showing, day: () => (say && view ? say.dateOf[view.day] : App.state.date), view: () => view, say: () => say, lay: () => lay, flat: () => flat, acts: () => acts, ask: () => ask, setAsk, point, under, boxOf, find, crops, garden, behind: () => whenReady().then(ok => ok && back.open()), reveal, redraw, anew, whenReady,
     /** Where js/card.js draws today's crop card: in All details while that is open. */
     details: () => (showing() && acts ? acts.details() : null), full: id => acts.full(id), studio: () => studio };
 })(window);

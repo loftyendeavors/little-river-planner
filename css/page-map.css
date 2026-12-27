@@ -260,6 +260,65 @@ body > .np-map { grid-row: 4; }
   body:not(.phone) .np-map:not([data-near]) .np-map-names { display: none; }
   body:not(.phone) .np-map[data-open] .np-map-strip:not(.np-doing) { display: none; }
 }
+/* ── what lies behind the Map (js/mapback.js) ── two finished pictures under the whole page, the bar too; words that stand on it wear --np-on */
+.np-land, .np-land > div, .np-land canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.np-land { position: fixed; z-index: -1; overflow: hidden; pointer-events: none; }
+body:not(:has(> .np-map:not([hidden]))) > .np-land { display: none; }
+.np-map[data-land] { --np-on: var(--np-ink); --np-on-mut: #13281d; --np-on-count: #08361d; background: none; }
+.np-map[data-land="rich"] { --np-sage: #8bbda2; }
+.np-map[data-land="deep"] { --np-sage: #174832; --np-on: #f3faf5; --np-on-mut: #e2f1e8; --np-on-count: #d2f5de; }
+.np-map[data-land] > .np-head > h1, .np-map[data-land] :is(.np-map-name, .np-map-where, .np-said-of, .np-said-of b, .np-none) { color: var(--np-on); }
+.np-map[data-land] :is(.np-map-name span, .np-said-of em) { color: var(--np-on-count); }
+.np-map[data-land] :is(.np-map-where small, .np-said-of, .np-none span) { color: var(--np-on-mut); }
+body:not(.phone) .np-map[data-land] :is(.np-map-day, .np-doing > p) { color: var(--np-on); }
+body:not(.phone) .np-map[data-land] :is(.np-map-day small, .np-doing > p small, .np-map-sample) { color: var(--np-on-mut); }
+.np-map[data-land="deep"] > .np-head .np-key[data-look="go"], .np-map[data-land="deep"] .np-over-map > :is(.np-map-three, .np-map-strip) .np-key[data-look="go"] { background: #d8f3e2; color: #0f3d29; }
+/* the season stands on a bar of its own, as the pages do above */
+body:not(.phone) .np-curve { margin: 0 var(--np-space-32); }
+body:not(.phone) .np-curve::before { content: ""; position: absolute; inset: -12px -20px -8px; border-radius: var(--np-corner-12); background: #fff; box-shadow: 0 1px 2px rgba(27, 58, 42, 0.14), 0 4px 14px rgba(27, 58, 42, 0.1); }
+.np-area { fill-opacity: 0.14; }
+.np-edge { stroke-opacity: 0.5; stroke-width: 2; }
+.np-past .np-area { fill-opacity: 0.26; }
+.np-past .np-edge { stroke-width: 2.5; }
+/* the choices */
+.np-behind-choices { position: absolute; inset: auto auto calc(var(--np-space-24) + 80px) 50%; z-index: 8; width: min(1160px, 130vh, calc(100% - 48px)); margin: 0; padding: var(--np-space-24); border: 0; border-radius: var(--np-corner-18); background: #fff; color: var(--np-ink); box-shadow: 0 1px 2px rgba(27, 58, 42, 0.14), 0 12px 36px rgba(27, 58, 42, 0.24); translate: -50% 0; }
+.np-behind-choices > header { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--np-space-16); }
+.np-behind-choices h2 { margin: 0; font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.02em; }
+.np-behind-choices h3 { margin: var(--np-space-24) 0 var(--np-space-12); font: 600 var(--np-type-16)/20px var(--np-face); }
+.np-behind-choices > p { margin: var(--np-space-16) 0 0; color: var(--np-mut); }
+.np-behind-choices > p:empty { display: none; }
+.np-behind-choices > .np-behind-where { display: flex; flex-wrap: wrap; align-items: center; gap: var(--np-space-8) var(--np-space-16); }
+.np-behind-looks { display: grid; grid-template-columns: repeat(5, 1fr); gap: var(--np-space-16); }
+.np-behind-looks button { padding: 0; border: 0; background: none; color: var(--np-ink); font: 600 var(--np-type-16)/20px var(--np-face); text-align: left; }
+.np-behind-looks b { font-weight: 600; }
+.np-behind-looks button:focus-visible { outline: none; }
+.np-behind-looks button:focus-visible b { text-decoration: underline; text-underline-offset: 4px; }
+.np-behind-looks [aria-pressed="true"] { color: var(--np-g4); }
+.np-behind-thumb { position: relative; display: block; aspect-ratio: 2.05; margin-bottom: var(--np-space-8); border-radius: var(--np-corner-12); overflow: hidden; background: #e4ebe7; box-shadow: inset 0 0 0 1px rgba(27, 58, 42, 0.08); }
+.np-behind-looks [aria-pressed="true"] .np-behind-thumb { outline: 3px solid var(--np-g4); outline-offset: 3px; }
+.np-behind-picture, .np-behind-picture canvas, .np-behind-gardens { position: absolute; inset: 0; width: 100%; height: 100%; }
+.np-behind-picture canvas { object-fit: cover; }
+.np-behind-gardens { display: grid; grid-template-columns: 22% 1fr 36%; grid-template-rows: 1fr 1fr; gap: 14% 6%; padding: 9% 11%; }
+.np-behind-gardens i { display: flex; gap: 7%; padding: 4%; border-radius: var(--np-corner-8); background: #fff; box-shadow: 0 2px 6px rgba(27, 58, 42, 0.16); }
+.np-behind-gardens i:nth-child(1) { grid-column: 1 / 3; margin-right: 2%; }
+.np-behind-gardens i:nth-child(4) { grid-column: 2 / 4; }
+.np-behind-gardens u { flex: 1; background: var(--np-g2); }
+.np-behind-gardens u:nth-child(3n + 1) { opacity: 0.55; }
+.np-behind-looks [data-none] .np-behind-thumb::after { content: "Add a photo"; position: absolute; inset: 0; display: grid; place-items: center; background: var(--np-field); color: var(--np-g4); }
+.np-behind-shows > div { display: grid; grid-template-columns: 1fr 1fr; gap: var(--np-space-12); }
+.np-behind-row { display: flex; align-items: center; justify-content: space-between; min-height: 64px; padding: 0 var(--np-space-16); border-radius: var(--np-corner-12); background: var(--np-field); }
+.np-behind-row :is(b, small) { display: block; font: 600 var(--np-type-16)/20px var(--np-face); }
+.np-behind-row small { font: 400 var(--np-type-15)/20px var(--np-face); color: var(--np-mut); }
+.np-behind-choices > footer { display: flex; align-items: center; gap: var(--np-space-12); margin-top: var(--np-space-16); }
+.np-behind-scale .np-seg { height: var(--np-key-big); background: var(--np-field); }
+.np-behind-scale .np-seg button { height: 48px; }
+.np-behind-choices .np-seg [aria-pressed="true"] { color: var(--np-g4); box-shadow: 0 1px 4px rgba(27, 58, 42, 0.16); }
+.np-behind-strength { flex: 1; display: flex; align-items: center; gap: var(--np-space-16); height: var(--np-key-big); padding: 0 var(--np-space-16); border-radius: var(--np-corner-12); background: var(--np-field); font-size: var(--np-type-16); }
+.np-behind-strength output { width: 44px; text-align: right; }
+.np-behind-strength input { flex: 1; min-width: 0; height: var(--np-key); margin: 0; padding: 0; border: 0; appearance: none; background: linear-gradient(90deg, var(--np-g4) var(--np-at), var(--np-tray) var(--np-at)) center / 100% 6px no-repeat; }
+.np-behind-strength input::-webkit-slider-thumb { appearance: none; width: 28px; height: 28px; border: 0; border-radius: var(--np-corner-round); background: #fff; box-shadow: 0 0 0 1px rgba(27, 58, 42, 0.12), 0 2px 6px rgba(27, 58, 42, 0.28); }
+.np-behind-strength input::-moz-range-thumb { width: 28px; height: 28px; border: 0; border-radius: var(--np-corner-round); background: #fff; box-shadow: 0 0 0 1px rgba(27, 58, 42, 0.12), 0 2px 6px rgba(27, 58, 42, 0.28); }
+.np-behind-choices [hidden] { display: none; }
 /* ── on a phone (js/mappocket.js) ── the farm fills the screen; its head lies over it, three keys stand under it, and what is being done comes up
    from the foot */
 .np-map :is(.np-phone-only, .np-map-three:empty, .np-scrim), body:not(.phone) .np-map :is(.np-map-daykey, .np-key[aria-label="Find"], .np-map-strip > .np-map-sample ~ .np-key) { display: none; }
@@ -395,6 +454,15 @@ body.phone:has(> .np-map:not([hidden])) .toast { inset: auto 12px calc(var(--np-
 [data-lies="crates"] > .np-words-of { position: absolute; left: 0; right: 0; top: 0; display: flex; justify-content: space-between; color: var(--np-ink); }
 [data-lies="crates"] > .np-words-of em { font-size: var(--np-type-15); line-height: 20px; color: var(--np-mut); }
 [data-lies="crates"] .np-tower { place-items: center start; padding-left: var(--np-space-4); }
+.phone > .np-map > .np-behind-choices { inset: auto 0 0; width: auto; max-height: 78%; padding: var(--np-space-16); border-radius: var(--np-corner-18) var(--np-corner-18) 0 0; overflow-y: auto; overscroll-behavior: contain; translate: none; }
+.phone .np-behind-looks { grid-template-columns: repeat(3, 1fr); gap: var(--np-space-12); }
+.phone .np-behind-looks button { font-size: var(--np-type-15); }
+.phone .np-behind-shows > div { grid-template-columns: 1fr; gap: 0; }
+.phone .np-behind-row { min-height: 56px; padding: 0; background: none; }
+.phone .np-behind-choices > footer { flex-direction: column; align-items: stretch; margin-top: var(--np-space-8); }
+.phone .np-behind-scale .np-seg { display: flex; }
+.phone .np-behind-scale .np-seg button { flex: 1; }
+.phone .np-behind-strength { flex: none; padding: 0; background: none; }
 @media (prefers-reduced-motion: reduce) { .np-map * { transition: none !important; } }
 @page np-map { size: letter landscape; margin: 0.4in; }
 @media print {
