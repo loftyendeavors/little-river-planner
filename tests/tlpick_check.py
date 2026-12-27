@@ -338,6 +338,21 @@ def run(pw):
     check("open ground: the crop chosen is planted in that bed on the day the card says, one planting and one step, nothing else moves, and Undo takes it back",
           ground["one"] and ground["planted"] == ground["crop"] and ground["bed"] and ground["inside"] and ground["dated"] == f"Sow {ground['sow']}" and ground["steps"] == 1 and ground["others"] and ground["picked"] and ground["back"], ground)
 
+    # ── a crop whose usual week needs less than the bed: the farm is given yields of its own, so that a gap's offer is cut to that week ──
+    part = js("""const own = S.engine, Lib = LRFLibrary, plan = JSON.parse(JSON.stringify(S.plan)), crops = (plan.assumptions = plan.assumptions || {}).crops = (plan.assumptions || {}).crops || {};
+      for (const c of own.crops()) for (const env of ['field', 'tunnel', 'heated']) { const cell = own.harvestFor(c.id).cells[env]; if (cell.mine == null && cell.value > 0) (crops[c.id] = crops[c.id] || {})[env] = { ...(crops[c.id][env] || {}), yield: cell.value }; }
+      const listed = LRFEngine.create(plan, Lib), done = g => { let x; do x = g.next(); while (!x.done); return x.value.list; };
+      const all = done(LRFSuccession.fillGaps(listed, { today: A.today() })).filter(q => q.ft < q.opening.length - 1), q = all[0];
+      if (!q) return null;
+      S.engine = listed; A.select(null); await sleep(100); A.select({ type: 'opening', id: q.opening.id, bedId: q.bed.id });
+      const mine = () => document.querySelector(`[data-hook="tl-fit"][data-crop="${q.crop.id}"]`);
+      for (let i = 0; i < 100 && !mine(); i++) { if (hook('tl-fit-all')) hook('tl-fit-all').click(); await sleep(100); }
+      if (mine()) mine().click(); await sleep(150);
+      const said = document.querySelector('#tlSide footer small').textContent;
+      S.engine = own; A.select(null); await sleep(100);
+      return { crop: q.crop.id, bed: q.bed.id, want: `${LRFUI.num(q.ft, 1)} of ${LRFUI.num(q.opening.length, 1)} ft`, said };""")
+    check("a crop that needs only part of the bed says how many feet of it go in", bool(part) and part["said"].startswith(part["want"]), part)
+
     # ── #1260: a plan of another year opened while the Timeline is out of sight and zoomed in is ruled with its own Mondays ──
     mondays = js("""const shown = () => { const y = A.planYear(), d = new Date(y, 0, 1); while (d.getDay() !== 1) d.setDate(d.getDate() + 1);
         return { year: y, first: [...document.querySelectorAll('#tlTicks .np-tl-tick.mon')].slice(0, 3).map(e => +e.textContent), want: [0, 7, 14].map(n => d.getDate() + n) }; };
