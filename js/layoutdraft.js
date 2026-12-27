@@ -161,8 +161,7 @@
       any = true;
       if (through !== Infinity && through < day) continue;
       live.push(p);
-      // a stand that was there before the plan began is in the ground too
-      if (p.established === true || eng.begun(p)) until = until === Infinity || through === Infinity ? Infinity : until && until > through ? until : through;
+      if (eng.begun(p)) until = until === Infinity || through === Infinity ? Infinity : until && until > through ? until : through;
     }
     return { how: until ? 'held' : live.length ? 'ask' : any ? 'over' : 'gone', live, until };
   }

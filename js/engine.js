@@ -1114,10 +1114,10 @@
       return !!r && isIsoDay(skip[r.rack || r.plannedSow ? 'sow' : 'field']) && !DONE_KINDS.some(k => k !== 'amend' && doneOf(p, k));
     }
     let picked = null;   // the plantings with a pick recorded
-    /** Is it sown or planted, by the grower's own record? Whatever can only follow a sowing says so where the sowing itself was never ticked. */
+    /** Is it sown or planted, by the grower's own record? Whatever can only follow a sowing says so where the sowing itself was never ticked. A stand from before the plan is too. */
     function begun(p) {
       if (!picked) picked = new Set(((S.lrfNext || {}).harvestEntries || []).map(x => x && x.plantingId));
-      return DONE_KINDS.some(k => k !== 'amend' && doneOf(p, k)) || picked.has(p.id);
+      return p.established === true || DONE_KINDS.some(k => k !== 'amend' && doneOf(p, k)) || picked.has(p.id);
     }
     /** Is nothing planned here any more? What was sown in a bed before it was taken off the ground was sown, so it still counts. */
     const offGround = (p, r) => r.g.active === false || (r.b.active === false && !begun(p));

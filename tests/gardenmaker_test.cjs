@@ -171,6 +171,8 @@ const loose = byRecord.filter(([, plan]) => { const x = outOf(plan, FIRST, day('
 check('any later work recorded, or a pick, holds the bed of a crop whose sowing was never ticked', !loose.length, loose);
 const same2 = [...byRecord, ['clearing', alone(LAST[0], { done: { flip: `${YEAR}-07-10` } })]].filter(([, plan]) => { const x = outOf(plan, FIRST, day('12-30')); return x.s.over.length !== 1 || worth(plan) <= worth(bare) || worth(x.s.plan) !== worth(plan) || seeds(x.s.plan) !== seeds(plan); }).map(([k]) => k);
 check('and once it is over its bed can go, and its revenue and its seed stay in the season', !same2.length, same2);
+const PERENNIAL = (Lib.crops.find(c => eng0.isPerennial(c)) || ROOT).id, lived = alone(LAST[0], { established: true, cropId: PERENNIAL, standEnd: `${YEAR}-10-01` }), pulled = outOf(lived, FIRST, day('12-30'));
+check('so does what a stand from before the plan gave until it was pulled out, with nothing ticked', pulled.s.over.length === 1 && worth(lived) > worth(bare) && worth(pulled.s.plan) === worth(lived), [pulled.s.over.length, worth(bare), worth(lived), worth(pulled.s.plan)]);
 const never = outOf(alone(LAST[0]), FIRST, day('12-30'));
 check('a crop that was only ever planned leaves the season’s figures with its bed', never.s.over.length === 1 && worth(never.s.plan) === worth(bare));
 const open = { ...tight, plantings: tight.plantings.filter(p => !p.bedId.startsWith('t-back')) }, own = { ...open, gardens: open.gardens.map(g => (g.id === 't-back' ? { ...g, use: 'personal' } : g)) }, offered = [open, own].map(plan => !!outOf(plan).s.ask[0].places);
