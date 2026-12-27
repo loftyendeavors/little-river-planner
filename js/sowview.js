@@ -2212,7 +2212,20 @@
       return { ...t, due, late: !t.done && due && due < now ? diff(now, due) : 0, kind: season ? 'season' : leaks.has(t.id) ? 'leak' : 'house', place: bed ? App.bedLabel(bed) : garden ? garden.name : season ? 'Greenhouse' : '' };
     };
     const shown = t => (t.done ? here && t.done === now : here ? !t.due || (t.from ? true : t.due <= end) : t.due && !t.from && t.due <= end && t.due >= from);
-    return K.tasks(book).map(one).filter(t => t && shown(t)).sort((p, q) => (p.due || '9').localeCompare(q.due || '9') || p.id.localeCompare(q.id));
+    return K.tasks(book).map(one).filter(t => t && shown(t)).sort((p, q) => (p.due || '9').localeCompare(q.due || '9') || p.id.localeCompare(q.id)).concat(here && App.feature('water') ? lowerJobs(now) : []);
+  }
+  /**
+   * The rows of tomatoes the last walk left to lean and lower, one line a house. It has no day and is never late: the grower sees how high the
+   * vines stand. Its ring opens the question, where the rows that were done are said. Done, it is on the day's list until the day ends.
+   */
+  function lowerJobs(now) {
+    const eng = App.state.engine, { job, words, cover } = root.LRFWalkView.kit.ASK.lowered;
+    return App.state.plan.gardens.filter(g => g.active !== false && App.shows().garden(g)).flatMap(g => {
+      const { rows, waiting } = root.LRFWalkJobs.lowering(eng, farmBook(), g.id, now), left = waiting.length;
+      if (!left && !rows.some(r => r.last === now)) return [];
+      return [{ id: `lower|${g.id}`, text: job, gardenId: g.id, due: null, late: 0, kind: 'house', done: left ? null : now, opens: 'lowered', picture: cover(rows.every(r => r.cherry)),
+        place: `${g.name}, ${left && left < rows.length ? words.left(left, rows.length).slice(0, -1) : words.all(rows.length).toLowerCase()}` }];
+    });
   }
   function tickHouse(t, now) {
     App.saveWaterFeed(root.LRFWalkLog.tick(farmBook(), t.id, t.done ? null : now, new Date().toISOString()), `${t.text}: ${t.done ? 'not done' : 'done'}`);
@@ -2324,7 +2337,8 @@
     if (completion && act !== 'tick' && act !== 'fold') render();
     if (act === 'house') {
       const job = houseJobs(now).find(x => x.id === key);
-      if (job) tickHouse(job, now);
+      if (job && job.opens) root.LRFWalkView.open(job.gardenId, { page: job.opens });
+      else if (job) tickHouse(job, now);
       return;
     }
     const t = key ? byKey(key) : null;
