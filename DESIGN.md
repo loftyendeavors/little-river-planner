@@ -98,24 +98,29 @@ field. Where many things are compared at once, rows, bars and cells stay: the Ti
 - **No dashed or dotted line, and no line between months:** every other month is lightly shaded.
 - **What one page alone needs in the picture** it draws there itself (`own`), behind the hills or over them, and the marks keep clear of it. The hills, marks and rows stay the part's.
 
-**On a phone** (700 wide or less): 12 at the sides, a head with the title at 20 and one gray line, a back key of 48, keys side by side at 56 for the last step.
-What is pressed is at least 48 by 48.
+**On a phone** (700 wide or less) every page has the same top and the same distances: 16 at every edge, 12 from one row or card to the next, 16 inside a card.
+What is pressed is at least 48 by 48; keys side by side at 56 for the last step.
 
-- **The bar stands at the foot**, 64 high, the same under every page: Today, Houses, Harvest, More; a sign over a word, the place you are in on pale green. The Map joins it
-  when it is built for a phone. A place leads only to pages that fit a phone, and one whose part of the farm is off leaves no gap. What waits is counted on its place: orders to
+- **The top**, in this order: the page's name at 20 at the left over one gray line, the page's own keys, Scout last (`phoneHead`; a back key of 48 before the name on a page
+  opened from another). The day can be the name, and is then pressed to pick another. Under it, where the place holds more than one page, the choice between them
+  (`phoneSides`: Climate and Water, Forecast and Orders), then the page's own tabs, words with a line (`phoneTabs`). Nothing else stands over a page. Undo and Redo are under More.
+- **Trays and houses are known by a picture**: a job to sow and a crop in the Nursery carry the tray in the shares of its varieties (`trayPic`); a house its own shape and the color of its
+  crop (`houseOf`).
+- **The bar stands at the foot**, 64 high, the same under every page: Today, Map, Houses, Field, Harvest, More; a sign over a word, the place you are in on pale green. A place leads only to pages that fit a phone, and one whose part of the farm is off leaves no gap. What waits is counted on its place: orders to
   review on Harvest, Loose ends on More.
-- **More** holds the Nursery's week, Crops, Find, Loose ends, Count seed, saving and backup, Scout and the full planner, one line each with what it says now. In the full planner "Phone", at the left of the bar over the
-  page, comes back.
-- **A page not yet built again** keeps the farm's name over it, or the pages of Houses while one of them is open, with Undo and Scout at the right. A page built again brings
-  `phoneHead`, as More does.
+- **More** holds Undo and Redo with what they would change, the Nursery, the Timeline, Crops, Find, Loose ends, Count seed, the farm's page, Scout and the full planner, one line each with what it
+  says now. In the full planner "Phone", at the left of the bar over the page, comes back.
 - **Trouble with saving** stands on a line of its own over the bar, on every page, in whole words, and is pressed there. While all is well there is no line.
 
 | Part (`LRFParts`) | For |
 |---|---|
-| `head`, `phoneHead`, `places` | The page's title with its tabs and keys, on a computer and on a phone; the row of houses |
+| `head`, `places` | On a computer, the page's title with its tabs and keys; the row of houses |
+| `phoneHead`, `phoneSides`, `phoneTabs` | A phone page's top: its name and keys; the pages of the place; the page's own tabs |
+| `trayPic`, `houseOf` | A tray in the shares of its varieties; a house in its own shape |
 | `tickRow` | A job to tick, with its picture |
 | `card`, `tile` | A card with its foot; a crop's photo |
 | `key`, `segment`, `stepper` | A key in its four looks; a choice of view; minus and plus round a figure |
+| `week` | The days of a week, one line each: name and date, what it holds, the day on screen in green, late work in orange |
 | `scale`, `photo`, `beds` | One question's answers in one bar; a photo to press; the beds of a place, to say where something stands |
 | `land` | A chart drawn as hills, with its marks and its rows of figures ("Charts") |
 | `icon` | One line weight |

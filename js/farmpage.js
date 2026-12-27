@@ -209,7 +209,7 @@
     };
     partsHost = h('div');
     partsCard = card('What your farm does', h('small', 'Off hides it, nothing is lost'), partsHost, 'farm-parts');
-    $('farmView').append(h('header.np-top', Parts.key('', () => root.LRFPhoneBar.open(), { icon: 'left', look: 'white', label: 'Back' }), name),
+    $('farmView').append(h('header.np-top', Parts.key('', () => root.LRFPhoneBar.open(), { icon: 'left', look: 'white', label: 'Back' }), name, root.LRFScoutGuide.markKey()),
       card('Your farm', frostFree, h('div', farmRows()), 'farm-dates'), partsCard,
       card('Your plan', h('div.np-farm-said', { id: 'saveSaid', dataset: { hook: 'save-said' } }), h('div', Object.values(doors).map(d => d.el), h('div.np-farm-keys', root.LRFInvite.keys())), 'farm-plan'));
     $('saveSaid').addEventListener('click', e => {

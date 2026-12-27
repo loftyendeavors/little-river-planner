@@ -1781,7 +1781,7 @@ body.phone .tk-put.late { min-height: var(--control-phone); }   /* how a late jo
 body.phone .tk-late-jump { min-height: var(--control-phone); }
 body.phone .tk-late-head { padding-right: var(--space-16); }
 body.phone .tk-none { padding: var(--space-12) var(--space-16) var(--space-4); }
-body.phone .as-wrap { padding: var(--space-12) var(--space-12) 120px; }
+body.phone .as-wrap { padding: var(--space-12) var(--space-16) 120px; }
 body.phone .as-head h2 { font-size: var(--type-24); }
 body.phone .tr-stat { padding: var(--space-8) var(--space-8) var(--space-8); }
 body.phone .tr-stat strong { font-size: var(--type-18); }
@@ -3489,7 +3489,7 @@ body[data-layout]:has(#map:not(.on-photo)) { background: #c3d7c3; }
 .view-trays { background: none; }   /* the Nursery stands on the ground: This week is all of the new look, its other pages are a plate each */
 .view-trays > .tr-wrap[data-tab="week"] { display: block !important; padding: 0; }
 #swWeek { max-width: none; margin: 0; padding: var(--space-12) var(--space-24) 60px; }   /* the whole week's lists, as wide as the head over them */
-.phone #swWeek { padding-inline: var(--space-12); }
+.phone #swWeek { padding-inline: var(--space-16); }
 .view-water > .as-wrap { max-width: calc(var(--frame) + 2 * var(--page-pad)) !important; margin-inline: auto; }
 
 .bn-pools, .bn-facts { max-width: none; }
@@ -4824,12 +4824,19 @@ body.phone .cl-tuned-r > .row-detail { display: none; }
 body.phone .cl-tuned-r > .row-name { grid-column: 1 / -1; }
 body.phone .cl-fold-b { padding-left: var(--space-16); }
 body.phone .flow-nav { top: 24%; }
-body.phone .cl-head { position: relative; grid-template-columns: minmax(0, 1fr); padding-top: var(--space-4); }
-body.phone .cl-head .help-btn { display: none; }
-body.phone .cl-read { position: absolute; right: 0; top: 4px; margin: 0; padding-inline: var(--space-8); }
-body.phone .cl-title .seg button { padding-inline: var(--space-8); }
+body.phone .cl { --gap-plate: var(--space-16); grid-template-rows: auto auto minmax(0, 1fr) auto; }
+body.phone .cl-head { display: block; padding-top: var(--space-12); }
+body.phone .cl-head :is(h2, .help-btn) { display: none; }
+body.phone .cl-title { gap: var(--space-12); }
+body.phone :is(.cl-all, .cl-aside, .cl-cards) { gap: var(--space-12); }
+body.phone .cl > :is(.cl-time, .cl-ask) { grid-area: 4 / 1; }
+body.phone .cl-time:has(> .cl-hours[hidden]) { display: none; }   /* with no hours read there is nothing in it at this width */
+body.phone .cl-card-h { justify-content: flex-start; }
+body.phone .cl-card-h > .cl-state { margin-left: auto; }
+body.phone .wf-dashboard-head > div:first-child { width: 100%; justify-items: stretch; }
+body.phone #wfWrap { padding: var(--space-16) var(--space-16) var(--space-24); }
 /* the sentence, the figures and the steering stand in the page and go with it: only the title and the houses stay */
-body.phone .cl-brief { padding: var(--space-12) var(--space-4) var(--space-12) var(--space-12); }
+body.phone .cl-brief { padding: var(--space-16); }
 body.phone .cl-brief { position: relative; }
 body.phone .cl-brief > .icon-btn { position: absolute; right: 2px; top: 2px; }
 body.phone .cl-lede::before { content: ""; float: right; width: 32px; height: 24px; }
@@ -4837,7 +4844,7 @@ body.phone .cl-brief .tick::before { content: ""; position: absolute; inset: -10
 body.phone .cl-brief .tick { position: relative; }
 body.phone .cl-lede { font-size: var(--type-24); text-wrap: wrap; }
 body.phone .cl-lede-m { font-size: var(--type-13); }
-body.phone .cl-figs { padding-inline: var(--space-12) var(--space-4); }
+body.phone .cl-figs { padding: var(--space-16); }
 body.phone .cl-figs.alone { flex-wrap: wrap; gap: var(--space-12) 0; }
 body.phone .cl-figs.alone .cl-fig { display: grid; flex: 1 1 21%; gap: 2px; }
 body.phone .cl-fig-s { flex: 1 0 100%; }
@@ -5181,11 +5188,11 @@ body.phone .dv .btn, body.phone .dv-tank .btn, body.phone .dv-sheet .btn:not(.dv
  .fo .fo-back{display:inline-flex;width:36px;min-height:var(--control-phone);padding:0;background:none;box-shadow:none}
 }
 @media (max-width:720px){
- .fo-top{gap:var(--space-4)}
- .fo .fo-tabs{grid-template-columns:repeat(3,auto)}
+ .fo-top{flex-wrap:wrap;gap:var(--space-4)}   /* on a narrow phone the key takes a line of its own, and nothing runs off the page's side */
+ .fo .fo-tabs{flex:1 1 auto;grid-template-columns:repeat(3,auto)}
  .fo .fo-tabs button{font-size:var(--type-13);gap:var(--space-4);padding:0 var(--space-4)}
  .fo-tabs svg,.fo-wide,.fo-bar [data-go=print] span,.fo-table :is(thead,.k){display:none}
- .fo .fo-top>button{padding:0 var(--space-8);font-size:var(--type-13);gap:var(--space-4)}
+ .fo .fo-top>button{padding:0 var(--space-8);font-size:var(--type-13);gap:var(--space-4);margin-left:auto}
  .fo-grid{column-gap:var(--space-8)}
  .view-orders .fo .fo-q input{width:52px}
  .fo-q{flex-direction:column;gap:0}
@@ -5221,7 +5228,7 @@ body[data-view="orders"] .stage { grid-template-rows: minmax(0,1fr); }
 body[data-view="orders"] .view-orders { display: block; overflow: auto; overscroll-behavior: contain; }
 .view-orders > .fo { width: min(100%,1248px); margin: auto; padding: var(--space-12) var(--space-24) var(--space-32); }
 @media (max-width: 720px) {
-  .view-orders > .fo { padding: 0 var(--space-12) calc(var(--space-24) + env(safe-area-inset-bottom)); }
+  .view-orders > .fo { padding: 0 var(--space-16) calc(var(--space-24) + env(safe-area-inset-bottom)); }
 }
 
 /* ── water, feed and crop steering: shared pieces (js/watercharts.js, docs/design/water-and-steering/STYLE.md, #857) ── */
@@ -5475,7 +5482,6 @@ body.phone .ws-summary { min-height: var(--control-phone); }
 /* ── Water, Feed: Dosatron cards, fill panel, tanks and recipe record (js/feedview.js, #860) ── */
 .fd { display: grid; gap: var(--space-16); color: var(--w-ink); min-width: 0; }
 .fd-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
-.fd-phone-date { font-size: var(--type-13); color: var(--w-soft); font-weight: 500; }
 
 .fd-banner { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-8) var(--space-16); padding: var(--space-12) var(--space-16); background: var(--w-card); border-radius: var(--corner-20); box-shadow: inset 0 0 0 1px var(--w-line), var(--w-card-shadow); }
 .fd-banner--due { box-shadow: inset 0 0 0 1.5px #e6a870, var(--w-card-shadow); }

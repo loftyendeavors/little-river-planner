@@ -69,6 +69,8 @@ def main():
 
         def show(what):
             """The key that shows only what wants a look, or only the prices to confirm: in the head, or under the three dots on a small screen."""
+            if what == 'ask' and page.locator('#cdAsk .np-cr-r').count() and page.locator('#cdAsk').is_visible():
+                return
             if not page.query_selector(f'#cdHead [data-show="{what}"]'):
                 page.click('[data-hook="cd-more"]')
                 settle()

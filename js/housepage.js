@@ -345,8 +345,8 @@
     function phonePage(id, x) {
       const ids = order(), n = ids.indexOf(id), next = way => P.key('', () => open(ids[(n + way + ids.length) % ids.length]), { icon: way < 0 ? 'left' : 'right', look: 'white', label: way < 0 ? 'The house before' : 'The next house' });
       const st = x && H.state(x, Date.now()), part = x ? at.part : at.part === 'air' ? 'water' : at.part, parts = [x ? ['air', 'Air'] : null, ...(garden(id) ? [['water', 'Water'], ['crops', 'Crops']] : [])].filter(Boolean), title = nameOf(id);
-      const note = at.sub === 'heat' ? 'Heat and vents' : at.sub === 'past' ? 'The last days' : x ? [st.level === 'ok' ? 'Well' : st.word, x.now ? `read at ${readAt(x)}` : ''].filter(Boolean).join(', ') : crops(id);
-      const head = P.phoneHead(title, { note, back: at.sub ? () => sub('') : close, keys: at.sub ? null : [next(-1), next(1)] });
+      const note = at.sub === 'heat' ? 'Heat and vents' : at.sub === 'past' ? 'The last days' : x ? `${st.level === 'ok' ? 'Well' : st.word}${x.now ? ` at ${readAt(x)}` : ''}` : crops(id);
+      const head = P.phoneHead(title, { note, back: at.sub ? () => sub('') : close, keys: at.sub ? null : h('div.np-trio', next(-1), next(1)) });
       const body = at.sub === 'heat' ? [h('section.np-card', setPoints(x)), heatCard(x)] : at.sub === 'past' ? [pastCard(x), tonightCard(x), more(id)]
         : part === 'water' ? [waterCard(id), x ? null : more(id)] : part === 'crops' ? [cropsCard(id)]
           : [needsCard(x), airCard(x), doorsCard(id), phoneRow('Heat and vents', x.hold ? 'Settings are locked' : 'Set points, vents, heat, close up for wind', () => sub('heat'), 'heat'), x.now ? phoneRow('The last days', lead(x).text, () => sub('past'), 'past') : more(id)];

@@ -363,7 +363,7 @@
       const years = [...new Set(m.earlier.map(t => t.due.slice(0, 4)))].sort();
       out.push(line(null, `${plural(m.earlier.length, 'earlier job')} from ${list(years)}, not recorded`, P.key('Show', () => Desk().showEarlier()), { hook: 'nursery-earlier' }));
     }
-    if (late.length > 2) out.push(line(null, [h('b.np-hot', `${plural(late.length, 'job')} late`), h('small', ` since ${day(d(late[0].day))}`)], P.key('Mark them all done', () => { const keys = late.flatMap(g => g.open.map(t => t.key)); if (!typedWaits(keys)) Desk().markAll(keys); }), { hook: 'nursery-late-all' }));
+    if (late.length > 2) out.push(line(null, [h('b.np-hot', `${plural(late.length, 'job')} late`), h('small', ` since ${day(d(late[0].day))}`)], P.key(phone ? 'Mark all done' : 'Mark them all done', () => { const keys = late.flatMap(g => g.open.map(t => t.key)); if (!typedWaits(keys)) Desk().markAll(keys); }), { hook: 'nursery-late-all' }));
     if (none.length) out.push(line(packet(), h('b', phone ? 'No seed entered' : none.length === 1 ? `No seed is entered for ${none[0].line.name}` : `No seed is entered for ${all ? 'these ' : ''}${num(none.length)} varieties`, phone ? h('small', none.length === 1 ? none[0].line.name : `for ${num(none.length)} varieties`) : null), P.key('Count seed', () => countSeed(none[0]), { look: 'pale' }), { hook: 'nursery-count-seed' }));
     for (const { item, when, canSwap } of m.shorts.filter(x => x.item.onHand > 0 || x.item.onOrder > 0)) {
       const say = n => Desk().amountText(n, item.unit);
@@ -375,7 +375,7 @@
 
   // ── beside the list; on a phone, the whole screen ──
   const closing = () => at(P.key('Close', () => show(null), { look: onPhone() ? 'white' : null }), 'nuClose');
-  const headOf = (title, note, pic, back) => (onPhone() ? P.phoneHead(title, { note, back, keys: closing() }) : h('header', back ? P.key('', back, { icon: 'left', label: 'Back' }) : null, pic || null, h('p', h('h3', title), note ? h('small', note) : null), closing()));
+  const headOf = (title, note, pic, back) => (onPhone() ? P.phoneHead(title, { note, back, keys: closing(), scout: null }) : h('header', back ? P.key('', back, { icon: 'left', label: 'Back' }) : null, pic || null, h('p', h('h3', title), note ? h('small', note) : null), closing()));
   /** The seed of one variety's rows on one tray: what they take, or of a sowing recorded in part what is left and what is done. */
   function partSeeds(p, t) {
     const got = p.amount == null ? t.line.amount : p.amount, unit = p.unit || t.line.unit, seeds = n => (n > 0 ? Desk().amountText(unit === 'g' ? n : Math.round(n), unit) : '');
@@ -620,15 +620,12 @@
     const said = [due.length ? amounts(due) : '', due.length && !onPhone() ? seedWords(due) : '', late.length ? '' : !due.length && m.done.length ? 'all done' : ''].filter(Boolean).join(', ');
     return [said, said && late.length ? ', ' : '', late.length ? h('b.np-hot', `${amounts(late)} late`) : ''];
   }
-  function daysEl(m) {
-    const phone = onPhone();
-    return h('div.np-days', { id: 'nuDays', role: 'group', 'aria-label': 'Days of the week' }, Desk().days().map(x => {
-      const held = x.late.length ? `${amounts(x.late)} late` : x.open.length ? amounts(x.open) : x.done.length ? 'done' : '';
-      return h('button', { type: 'button', id: `nuDay-${x.day}`, dataset: { day: x.day, hook: 'nursery-day' }, 'aria-pressed': String(x.day === m.day), 'aria-current': x.day === m.now ? 'date' : null, 'data-none': !held, 'data-late': !!x.late.length, 'aria-label': `${weekday(x.day)} ${day(d(x.day))}${held ? `: ${held}` : ', nothing'}`,
-        onclick: () => { open = null; if (x.day === m.day) Desk().show(null, m.week); else Desk().show(x.day, m.week); } },
-      h('span', x.day === m.now ? 'Today' : phone ? UI.DAYS[d(x.day).getDay()] : weekday(x.day)), h('b', String(d(x.day).getDate())), h('small', phone && x.late.length ? 'late' : phone ? held.split(', ')[0].replace(/^([\d,]{3,}) \w+$/, '$1') : held));
-    }));
-  }
+  const daysEl = m => P.week('nuDays', Desk().days().map(x => {
+    const late = !!x.late.length, held = late ? amounts(x.late) : x.open.length ? amounts(x.open) : x.done.length ? 'done' : '', [first, ...rest] = held.split(', ');
+    const words = late ? num([first, ...rest].reduce((n, part) => n + parseInt(part.replace(/,/g, ''), 10), 0)) : first;   // late trays, sheets and pots in one figure
+    return { day: x.day, id: `nuDay-${x.day}`, name: UI.DAYS[d(x.day).getDay()], date: d(x.day).getDate(), words, more: late ? '' : rest.join(', '), late, none: !held, now: x.day === m.now, on: x.day === m.day,
+      said: `${weekday(x.day)} ${day(d(x.day))}${held ? `: ${held}${late ? ' late' : ''}` : ', nothing'}`, data: { hook: 'nursery-day' }, press: () => { open = null; if (x.day === m.day) Desk().show(null, m.week); else Desk().show(x.day, m.week); } };
+  }));
   /** The head's title and keys on a computer: the tabs are the Nursery's (js/traysview.js). */
   function head() {
     const m = Desk().nursery(), Paper = root.LRFNurserySheet, drawn = Paper.days('drawn'), paged = Paper.days('page');
@@ -638,8 +635,8 @@
     print.dataset.hook = 'nursery-print';
     const choice = (id, words, press, data, small, shut) => h('button', { type: 'button', id, disabled: !!shut, dataset: data, onclick: () => { printing = false; render(); press(); } }, h('b', words), h('small', small));
     return {
-      title: [h('button.np-title-key', { type: 'button', id: 'nuDate', 'aria-haspopup': 'dialog', title: 'Go to another day', onclick: () => Desk().calendar('nuDate') }, titleOf(m), P.icon('down')), h('small', noteOf(m))],
-      keys: [h('div.np-print', print, printing ? h('div.np-pop', { role: 'group', 'aria-label': 'Print' },
+      title: [h('button.np-title-key', { type: 'button', id: 'nuDate', 'aria-haspopup': 'dialog', title: 'Go to another day', onclick: () => Desk().calendar('nuDate') }, titleOf(m), P.icon('down'))],
+      keys: [h('span.np-note', noteOf(m)), h('div.np-print', print, printing ? h('div.np-pop', { role: 'group', 'aria-label': 'Print' },
         choice('nuPrintTrays', 'Trays drawn', () => Paper.print('drawn', drawn), { hook: 'tray-map-print' }, drawn.length ? `Every tray, ${m.day ? 'this day' : 'each sowing day of the week'}` : 'No trays to sow then', !drawn.length),
         choice('nuPrintPage', 'On one page', () => Paper.print('page', paged), { hook: 'nursery-page-print' }, paged.length ? `The same trays, small, and what leaves the benches${m.day ? '' : ', a page a day'}` : 'Nothing to do in the nursery then', !paged.length), choice('nuPrintList', 'The list alone', () => root.LRFCrewSheet.printBench(), { hook: 'crew-print-bench' }, 'The week and the benches on one page')) : null),
       m.open.some(t => t.sow) ? at(P.key('Get ready', () => show(open && open.what === 'ready' ? null : { what: 'ready' }), { look: 'white', on: open && open.what === 'ready' ? true : null }), 'nuReady') : null, moreKey(false, true),
@@ -691,11 +688,11 @@
   function phoneGroup(g, m) {
     const keys = g.open.map(t => t.key), tray = g.trays.length === 1 && g.kind === 'trays', data = { dataset: jobData(g, Desk().setKey(keys)), 'data-late': g.late };
     const press = () => show(g.trays.length ? { what: 'tray', key: g.open[0].key, stop: null } : { what: 'job', key: g.open[0].key });
-    const job = t => h('div.np-kind', { dataset: { job: '1', line: t.key }, 'data-over': !isOpen(t) }, g.trays.length ? chip(t.key) : null, tile(t.line), h('p', t.line.name, h('small', !isOpen(t) ? doneWord(t, m.now) : tray ? '' : [whereOf(g, t).join(', '), g.kind === 'live' ? Desk().goesTo(t)[0] : ''].filter(Boolean).join(', ')), shortOf(t, m), isOpen(t) ? sayings(t) : null));
+    const job = t => h('div.np-kind', { dataset: { job: '1', line: t.key }, 'data-over': !isOpen(t) }, tile(t.line), h('p', h('b', t.line.name), shortOf(t, m) || h('small', !isOpen(t) ? doneWord(t, m.now) : tray ? plural(t.line.batch.cells, 'cell') : [whereOf(g, t).join(', '), g.kind === 'live' ? Desk().goesTo(t)[0] : ''].filter(Boolean).join(', ')), isOpen(t) ? sayings(t) : null), g.trays.length ? chip(t.key) : null);
     const jobs = g.trays.length ? h('div', g.jobs.map(job)) : h('div', g.jobs.map(t => at(h('button.np-kind', { type: 'button', dataset: { job: '1', line: t.key }, onclick: quietly(() => show({ what: 'job', key: t.key })) }, tile(t.line), h('p', t.line.name, h('small', whereOf(g, t).join(', ')), sayings(t)), P.icon('right')), keyId('job', t.key))));
-    const later = g.late && Desk().outIfToday(keys), title = h('h3', g.title, h('small', [g.sub, g.seeds].filter(Boolean).join(', ')));
-    const face = [tray ? drawTray(g.trays[0].t, 64, 104, { lit: litOf(g) }).svg : null, h('div', title, g.late ? h('p.np-hot', `Not ${g.open[0].sow ? 'sown' : 'done'} ${onDue(g.day)}`) : null, g.trays.length && !tray ? h('span.np-minis', small(g, 36, 10)) : null, g.trays.length ? jobs : null)];
-    return h('section.np-group', data, g.trays.length ? at(h('button.np-face', { type: 'button', 'aria-label': `${g.title}: ${list(g.jobs.map(t => t.line.name))}`, onclick: quietly(press) }, face, P.icon('right')), keyId('tray', g.jobs[0].key)) : [h('div.np-face', face), jobs],
+    const later = g.late && Desk().outIfToday(keys), late = g.late ? h('small.np-hot', `Not ${g.open[0].sow ? 'sown' : 'done'} ${onDue(g.day)}`) : null;
+    const face = [tray ? drawTray(g.trays[0].t, 40, 56, { lit: litOf(g) }).svg : null, h('div', h('h3', g.title, h('small', [g.sub, g.seeds].filter(Boolean).join(', ')), late), g.trays.length && !tray ? h('span.np-minis', small(g, 36, 10)) : null)];
+    return h('section.np-group', data, g.trays.length ? at(h('button.np-face', { type: 'button', 'aria-label': `${g.title}: ${list(g.jobs.map(t => t.line.name))}`, onclick: quietly(press) }, h('span', face, P.icon('right')), jobs), keyId('tray', g.jobs[0].key)) : [h('div.np-face', face), jobs],
       later ? h('p', h('b', `${g.open[0].sow ? 'Sown' : 'Done'} today, it goes out ${day(d(later.to))}.`), ` ${plural(later.days, 'day')} later than planned.`) : null, saidOf(m, keys),
       g.late ? h('div.np-late-keys', lateKeys(g, true)) : g.trays.length ? null : h('div.np-late-keys', groupKey(g, true)));
   }
@@ -708,8 +705,8 @@
       seen.add(g.day);
       days.push(phoneGroup(g, m));
     }
-    return [P.phoneHead('Nursery', { note: [m.day ? `${day(d(m.day))}${m.open.length || m.done.length ? ', ' : ''}` : '', noteOf(m)], keys: [at(P.key('Week', () => { open = null; if (m.day) Desk().show(null, m.week); else goDay(m.week === T.monday(m.now) ? m.now : m.week); }, { look: 'white', on: !m.day }), 'nuWeek'),
-      h('div.np-trio', at(P.key('', () => step(m, -1), { icon: 'left', look: 'white', label: `Back one ${m.day ? 'day' : 'week'}` }), 'nuBack'), at(P.key('', () => step(m, 1), { icon: 'right', look: 'white', label: `Forward one ${m.day ? 'day' : 'week'}` }), 'nuOn')), root.LRFScoutGuide.markKey()] }),
+    return [P.phoneHead('Nursery', { note: noteOf(m), keys: [at(P.key('Week', () => { open = null; if (m.day) Desk().show(null, m.week); else goDay(m.week === T.monday(m.now) ? m.now : m.week); }, { look: 'white', on: !m.day }), 'nuWeek'),
+      h('div.np-trio', at(P.key('', () => step(m, -1), { icon: 'left', look: 'white', label: `Back one ${m.day ? 'day' : 'week'}` }), 'nuBack'), at(P.key('', () => step(m, 1), { icon: 'right', look: 'white', label: `Forward one ${m.day ? 'day' : 'week'}` }), 'nuOn'))] }),
     daysEl(m), linesOver(m), days, m.groups.length ? null : empty(m), m.groups.some(g => !g.late) ? null : nextEl(m),
     m.finished.length ? h('section.np-group.np-done-card', h('h3', m.day ? 'Done' : 'Done this week', h('small', amountsDone(m))), m.finished.map(g => doneEl(g, m))) : null,
     h('div.np-hands', at(P.key([m.day ? day(d(m.day)) : `${day(d(m.week))} to ${day(d(plus(m.week, 6)))}`, P.icon('down')], () => Desk().calendar('nuDate'), { look: 'white', big: true }), 'nuDate'), m.open.some(t => t.sow) ? at(P.key('Get ready', () => show({ what: 'ready' }), { look: 'white', big: true }), 'nuReady') : null, moreKey(true, true))];
