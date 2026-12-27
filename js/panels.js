@@ -1178,7 +1178,7 @@
   let looseRows = [], looseBox = null, looseWhole = false, looseNote = null;
   const isPhone = () => document.body.classList.contains('phone');
   // Rows whose fix lives on a desktop-only page: on a phone, pressing one says so in one line rather than bouncing back to Tasks.
-  const LOOSE_DESKTOP = { lots: 'Seeds', starts: 'Seeds', differ: 'Crops', look: 'Crops', yields: 'Crops', guide: 'Crops' };
+  const LOOSE_DESKTOP = { lots: 'Seeds', starts: 'Seeds' };
   function looseDesktop(r) {
     if (r.desktop === true) return 'a computer';
     if (typeof r.desktop === 'string' && r.desktop) return r.desktop;

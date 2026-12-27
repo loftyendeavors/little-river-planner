@@ -387,7 +387,7 @@ The one home of a crop's figures (`js/cropview.js`, `js/things.js`), in the new 
 - **One figure is one figure of every crop, down a column**: price, yield, days, spacing, trays, seed or water. Enter goes to the crop under it. A figure a crop does not have is a dash.
 - **Below 1,400 px** the kinds of crop, Check and the revenue bars leave the head and the list; below 1,100 a crop takes the page and × goes back to the list. From 2,400 a crop
   always stands open beside the whole list, and from 3,000 the prices to confirm stand open too. On a phone the groups of a crop open in place, under a line that says what is in them.
-- A planting's card leads here ("Crop data", in its ⋯ and on its price) and the crop leads back to the planting.
+- A planting's card leads here ("Crops", in its ⋯ and on its price) and the crop leads back to the planting.
 
 ## Words
 

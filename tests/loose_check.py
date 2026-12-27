@@ -270,12 +270,13 @@ with sync_playwright() as pw:
         wide: r.width >= innerWidth - 24, count: rows.length, minRow: Math.min(...rows.map(x => Math.round(x.getBoundingClientRect().height))) };""")
     check("pressing it opens the list as a sheet inside the screen with 44 px rows",
           bool(psheet) and psheet["sheet"] and psheet["inView"] and psheet["wide"] and psheet["count"] >= 5 and psheet["minRow"] >= 44, psheet)
-    page_of = js("""return ['lots', 'starts', 'differ', 'look', 'yields', 'guide'].find(k => document.querySelector(`#looseList [data-loose="${k}"]`))""")
-    press(f'#looseList [data-loose="{page_of}"]', 250)
-    pdesk = js(f"""const n = document.querySelector('#looseList [data-loose-note="{page_of}"]'), b = document.querySelector('#looseList [data-loose="{page_of}"]');
-      return {{ open: !!$('looseList'), view: S.view, note: n ? n.textContent : '', expanded: b ? b.getAttribute('aria-expanded') : '', ...saved() }};""")
-    check("pressing a desktop-page row on a phone keeps the sheet open and says so in one line rather than failing",
-          pdesk["open"] and "Full planner" in pdesk["note"] and pdesk["expanded"] == "true" and pdesk["key"] == key0 and pdesk["undo"] == undo0, [page_of, pdesk])
+    page_of = js("""return ['lots', 'starts'].find(k => document.querySelector(`#looseList [data-loose="${k}"]`)) || ''""")
+    if page_of:
+        press(f'#looseList [data-loose="{page_of}"]', 250)
+        pdesk = js(f"""const n = document.querySelector('#looseList [data-loose-note="{page_of}"]'), b = document.querySelector('#looseList [data-loose="{page_of}"]');
+          return {{ open: !!$('looseList'), view: S.view, note: n ? n.textContent : '', expanded: b ? b.getAttribute('aria-expanded') : '', ...saved() }};""")
+        check("pressing a desktop-page row on a phone keeps the sheet open and says so in one line rather than failing",
+              pdesk["open"] and "Full planner" in pdesk["note"] and pdesk["expanded"] == "true" and pdesk["key"] == key0 and pdesk["undo"] == undo0, [page_of, pdesk])
     shot("loose-phone-sheet")
     page.keyboard.press("Escape"); wait(250)
     pclose = js("return { open: !!$('looseList'), back: document.activeElement.dataset.hook }")
@@ -283,6 +284,11 @@ with sync_playwright() as pw:
     press('[data-hook="more-loose"]', 300); press('#looseList [data-loose="ground"]', 900)
     settles = js("return { phone: document.body.classList.contains('phone'), view: S.view, more: !$('morePage').hidden, card: !!document.querySelector('#mapPage .np-drawer:not([inert]) .lrf-card, #mapPage .np-details-card'), sel: !!S.sel }")
     check("ground booked twice opens on the phone's own Map, on the bed's card (#1392)", settles["phone"] and settles["view"] == "map" and not settles["more"] and settles["card"] and settles["sel"], settles)
+    press('#phoneBar [data-place="more"]', 300); press('[data-hook="more-loose"]', 300)
+    of_crops = js("""return ['differ', 'look', 'yields', 'guide'].find(k => document.querySelector(`#looseList [data-loose="${k}"]`))""")
+    press(f'#looseList [data-loose="{of_crops}"]', 900)
+    crops = js("return { phone: document.body.classList.contains('phone'), view: S.view, more: !$('morePage').hidden, list: !!$('looseList') }")
+    check("a line about crops opens Crops, which a phone has", crops["phone"] and crops["view"] == "assume" and not crops["more"] and not crops["list"], [of_crops, crops])
     page.set_viewport_size({"width": WIDTH, "height": 900}); wait(700)
 
     if undo0: js("A.undo()"); wait(700)

@@ -46,7 +46,7 @@
   // how the window sets its groups out; it is kept while the page is open
   const auView = { by: 'crop', all: false };
   const KINDS = ['days', 'weeks', 'wait', 'yield', 'window', 'turn', 'copy'], KIND = { days: 'Days to harvest', weeks: 'Nursery weeks', wait: 'To place', yield: 'Yield', window: 'Harvest days', turn: 'Turnover days', copy: 'Copied value' };
-  const DO = { take: 'The crop takes', follow: 'Use the crop’s', keep: 'Keep their own' };
+  const DO = { take: 'Give the crop', follow: 'Use the crop’s', keep: 'Keep their own' };
   const LATER = ['yield', 'window', 'turn', 'copy'];
   const COPY = { yield: 'yield', price: 'price', mk: 'marketable share', hw: 'harvest days', harvestMode: 'how long it is picked', yieldDays: 'length of season', harvestUntil: 'picked until', baseUnit: 'unit', yBasis: 'counted by' };
   const copyValue = (field, v) => v == null ? 'none' : field === 'mk' ? `${Math.round(v * 100)}%` : field === 'price' ? `$${fig(v)}` : field === 'hw' || field === 'yieldDays' ? `${v} d` : field === 'harvestMode' ? (v === 'season' ? 'to season end' : 'a set number of days') : field === 'yBasis' ? (v === 'ft' ? 'bed-foot' : String(v)) : String(v);
