@@ -5,6 +5,8 @@ usage: python3 -I sup_check.py <app-dir-or-built-site> <shots-dir> [backup.zip] 
 import functools, http.server, json, os, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import save_crops
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 backup = sys.argv[3] if len(sys.argv) > 3 else None
 WIDTH = int(os.environ.get("WIDTH", "1280"))
@@ -240,7 +242,7 @@ with sync_playwright() as pw:
     check("the legacy stock row shows its 15-pot capacity and opens the farm carrier setting", bool(car) and car["pockets"] == 15 and car["link"] and car["need"] > 0, car)
     if car and car.get("link"):
         page.locator('[data-hook=supply-carrier-setting]').first.click(); wait()
-        page.locator('[data-key="farm|carrier"]').select_option("10"); wait()
+        page.locator('[data-key="farm|carrier"]').select_option("10"); save_crops(page); wait()
     e = js("const r = sup().rows.find(r => r.pockets === 10); return r ? { need: r.need, own: S.plan.lrfNext.supplies, bench: S.engine.potsPerCarrier({}) } : null")
     check("choosing 10 on Crop data, where the link leads, changes both bench and stock capacity and takes no fewer trays", bool(e) and car and e["need"] >= car["need"] and e["own"].get("carrierSize") == 10 and e["bench"] == 10, e)
     if e: undo()
