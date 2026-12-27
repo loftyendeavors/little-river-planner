@@ -256,14 +256,17 @@
     return out;
   }
   /**
-   * A pick is given the word for what it was grown for when that setting changes (#771), and an Undo takes it off again. That word
-   * alone is no change of the pick: taken back on one device while the other gave or took off the word, it is taken back.
+   * Some of what a pick keeps is said about it and is no change of it: the word for what it was grown for, given when that setting
+   * changes (#771) and taken off by an Undo; that it was left short; and the rows it was picked from, which a join adds where the other
+   * device recorded them. A pick taken back on one device while the other did no more than that is taken back: it would else count
+   * beside the one recorded in its place.
    */
-  const PICKS = /(^|\.)harvestEntries(\[\])?$/;
+  const PICKS = /(^|\.)harvestEntries(\[\])?$/, SAID = ['use', 'part', 'left'];
   function untouched(pat, was, now) {
     if (same(was, now)) return true;
-    if (!PICKS.test(pat) || !isObj(was) || !isObj(now) || (was.use !== undefined && now.use !== undefined)) return false;
-    const { use: a, ...before } = was, { use: b, ...after } = now;
+    if (!PICKS.test(pat) || !isObj(was) || !isObj(now)) return false;
+    const before = { ...was }, after = { ...now };
+    for (const k of SAID) if (was[k] === undefined || now[k] === undefined) { delete before[k]; delete after[k]; }
     return same(before, after);
   }
   function joinRecords(ctx, pat, path, s, m, t) {

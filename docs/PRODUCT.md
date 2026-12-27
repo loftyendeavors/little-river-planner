@@ -47,6 +47,8 @@ The weekly farm walk is the centre of the farm model (AGENTS.md §5). Water, fee
 
 **A picking that comes to less than was asked for can be left at that.** "Leave at 17 lb" is kept on the harvest, so every device shows the crop as done and 3 lb short, and no longer as one to go on with. The amounts stay what was picked.
 
+**A harvest taken back on one device is taken back,** also where the other device had only left it at that. It stays where the other device had changed what was picked.
+
 **One press can fill an amount from several beds.** Each planting gets a harvest of its own, all of them or none, and one Undo takes them back together.
 
 **Two devices that recorded the same picking count it once.** It is the same picking when the planting, the day, the product and the amounts are the same and the rows don't say otherwise. The same pounds from other rows are two pickings. Where the rows only partly match, both are kept and the planner says so, for the grower to settle.

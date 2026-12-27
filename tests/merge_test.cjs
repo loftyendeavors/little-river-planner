@@ -1348,6 +1348,14 @@ tryCase('a run joined the same way in what a file keeps beside the plan (lrfNext
     const before = with_(Q, [pick('keep'), pick('gone', { date: '2027-07-07' })]), marked = bedUse(with_(Q, [pick('keep', { use: 'commercial' }), pick('gone', { date: '2027-07-07', use: 'commercial' })]), 'personal');
     return all(either(before, with_(Q, [pick('keep')]), marked, 'keep:commercial'));
   });
+  tryCase('a pick taken back on one device and recorded anew is not counted twice where the other left it short, or a join gave it its rows', () => all([with_, file].flatMap(make => [{ left: true }, { part: [{ row: 1, from: 0, to: 8 }] }, { left: true, part: [{ row: 1, from: 0, to: 8 }] }].flatMap(says => {
+    const start = make(Q, [pick('h', { marketable: 17 })]);
+    return either(start, make(Q, [pick('g', { marketable: 18 })]), make(Q, [pick('h', { marketable: 17, ...says })]), 'g:');
+  }))));
+  tryCase('a pick taken back on one device stays where the other changed its amount or its rows', () => all([{ marketable: 12 }, { part: [{ row: 2, from: 0, to: 8 }] }].flatMap(change => {
+    const start = with_(Q, [pick('h', { marketable: 17, part: [{ row: 1, from: 0, to: 8 }] })]);
+    return either(start, with_(Q, []), with_(Q, [pick('h', { marketable: 17, part: [{ row: 1, from: 0, to: 8 }], ...change })]), 'h:');
+  })));
   const undone = (make, rows) => bedUse(make(Q, rows), ''), switched = (make, rows) => bedUse(make(Q, rows), 'personal');
   tryCase('an Undo of a switch on one device leaves the pick commercial after a join, in both join orders, in a plan and in a file', () => all([with_, file].flatMap(make => {
     const start = switched(make, [pick('p', { use: 'commercial' })]);
