@@ -11,6 +11,8 @@ usage: python3 -I typed_dates_check.py <app-dir-or-built-site> <shots-dir> [back
 import functools, http.server, json, os, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import on_timeline
 SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 backup = sys.argv[3] if len(sys.argv) > 3 else None
@@ -54,6 +56,7 @@ with sync_playwright() as pw:
         # ── the map's date ──
         page.evaluate("LRFApp.setView('timeline')"); page.wait_for_timeout(300)
         # the map's date opens the planner's calendar (#139), with the date typed in a box at its head
+        on_timeline(page, '[data-hook="tl-strip"]')   # the date stands in the season strip
         page.click('[data-hook="map-date"]'); page.wait_for_timeout(250)
         check("a subject: the map's date typed, in a box at the head of its calendar", page.evaluate(AT, "#datePick") is not None, page.evaluate("!!document.querySelector('[data-hook=card-cal]')"))
         got = type_into("#datePick", keys(8, 17)); app = page.evaluate("LRFEngine.d2s(LRFApp.state.date)")

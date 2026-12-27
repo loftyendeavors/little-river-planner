@@ -131,7 +131,7 @@ with sync_playwright() as pw:
 
     # ── an opening, from the timeline ──
     go(page, 'timeline')
-    page.wait_for_selector('[data-hook="tl-room"] .np-tl-n')   # which beds have room is worked out between frames
+    page.wait_for_selector('[data-hook="tl-room"] .np-tl-n', state='attached')   # which beds have room is worked out between frames; their number stands there unseen where the letters are wide
     marks = page.eval_on_selector_all('.np-tl-open', 'els => els.length')
     HAS_ROOM = "const S = LRFSuccession, e = LRFApp.state.engine, roomy = S.openings(e, { empty: true }).filter(o => o.whole && S.fits(e, o).some(t => !t.frost && t.r.harvestDays > 0));"
     whole = page.evaluate("(() => { " + HAS_ROOM + " return roomy.length; })()")

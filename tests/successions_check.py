@@ -568,7 +568,7 @@ with sync_playwright() as pw:
       const pBtn = q('panel-succession'); if (pBtn) { pBtn.click(); await new Promise(r => setTimeout(r, 1500)); }
       out.planting = { btn: !!pBtn, open: open(), crop: D.cropId === p.cropId, variety: D.varietyId === p.varietyId, garden: D.gardenId === eng.bedOf(p.bedId).gardenId, every: +D.every > 0, after: D.from > p.date };
       // a crop in the library
-      A.setView('map'); A.select(null); await new Promise(r => setTimeout(r, 400));
+      A.setView('timeline'); A.select(null); LRFPanels.openLibrary(); await new Promise(r => setTimeout(r, 400));
       const lib = document.querySelector('[data-hook="lib-succession"][data-succession="' + p.cropId + '"]'); if (lib) { lib.click(); await new Promise(r => setTimeout(r, 1500)); }
       out.library = { btn: !!lib, open: open(), crop: D.cropId === p.cropId, armed: St.armed == null };
       // the old ways are gone

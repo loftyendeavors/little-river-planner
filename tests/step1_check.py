@@ -137,7 +137,7 @@ with sync_playwright() as pw:
 
     # the opening label is never clipped, at any zoom
     view(page, 'timeline')
-    page.wait_for_selector('[data-hook="tl-room"] .np-tl-n')   # which beds have room is worked out between frames
+    page.wait_for_selector('[data-hook="tl-room"] .np-tl-n', state='attached')   # which beds have room is worked out between frames; their number stands there unseen where the letters are wide
     kinds = {'words': 0, 'bare': 0}
     clipped = []
     for zoom in ('days', 'weeks', 'months'):
