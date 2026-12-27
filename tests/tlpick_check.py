@@ -384,6 +384,19 @@ def run(pw):
     check("a crop that comes too much at once: the moves are drawn first and kept or made, all in one step, and Undo takes them back",
           moved["found"] and moved["lines"] == moved["onChart"] == moved["changed"] > 1 and moved["asked"] and moved["kept"] and all(n in (7, 14) for n in moved["shifts"]) and moved["step"] == 1 and moved["gone"] and moved["card"] and moved["back"], moved)
 
+    # ── a planting between two gaps: the card's heading names the gap that its key ends, not the nearer one. Four beds of beans, as a plan of their own ──
+    two = js("""const own = S.engine, g = own.plan.gardens.find(g => g.type === 'field' && own.plan.beds.filter(b => b.gardenId === g.id && own.isSoilBed(b)).length > 3), beds = own.plan.beds.filter(b => b.gardenId === g.id && own.isSoilBed(b)), y = A.planYear();
+      const plantings = [['05-18', 0], ['07-13', 1], ['07-13', 2], ['08-24', 3]].map(([d, i]) => ({ id: 'gap' + i, bedId: beds[i].id, cropId: 'bean_bush', date: `${y}-${d}`, dtm: 55, hw: 21 }));
+      S.engine = LRFEngine.create({ ...JSON.parse(JSON.stringify(S.plan)), plantings }, LRFLibrary); A.select(null); await sleep(100); A.select({ type: 'planting', id: 'gap1' });
+      for (let i = 0; i < 60 && !hook('tl-card-fill'); i++) await sleep(100);
+      const model = LRFHarvestView.model(), row = model.rows.find(r => r.cropId === 'bean_bush' && r.total > 0), it = row && LRFSuccession.betterDays(S.engine, row, { plantingId: 'gap1', today: A.today(), model });
+      let x; if (it) do x = it.next(); while (!x.done);
+      const fill = x && x.value.fill, head = document.querySelector('#tlSide section h3'), date = d => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+      const out = { gaps: row ? LRFSuccession.emptyWeeks(S.engine, model, row).length : 0, fill: fill && [date(fill.gap.from), date(fill.gap.to)], days: fill && fill.days, head: head && head.textContent, key: !!hook('tl-card-fill-go') };
+      S.engine = own; A.select(null); await sleep(100);
+      return out;""")
+    check("a planting between two gaps: its card names the gap that its key ends", two["gaps"] > 1 and bool(two["fill"]) and two["key"] and all(d in two["head"] for d in two["fill"]), two)
+
     # ── #1260: a plan of another year opened while the Timeline is out of sight and zoomed in is ruled with its own Mondays ──
     mondays = js("""const shown = () => { const y = A.planYear(), d = new Date(y, 0, 1); while (d.getDay() !== 1) d.setDate(d.getDate() + 1);
         return { year: y, first: [...document.querySelectorAll('#tlTicks .np-tl-tick.mon')].slice(0, 3).map(e => +e.textContent), want: [0, 7, 14].map(n => d.getDate() + n) }; };

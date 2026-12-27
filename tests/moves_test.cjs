@@ -65,6 +65,10 @@ const tell = v => v && { fill: v.fill && [v.fill.p.id, v.fill.days, v.fill.left,
   const canes = better(make([1, 2, 3, 4].map(n => bean(n, '2027-06-01', { established: true })), SHORT), 'p1');
   check('a stand already in the ground is not a sowing to move', !canes.spread && !canes.fill, tell(canes));
 
+  // bed 3's whole crop falls in the week of August 23, and it can't move: 37.8 lb, before and after
+  const fixed = [bean(1, '2027-06-01'), bean(2, '2027-06-01'), bean(3, '2027-06-29', { hw: 7, harvestMode: 'window' }), { ...next(3, '2027-05-06'), id: 'n3a' }, { ...next(3, '2027-09-06'), id: 'n3b' }, bean(4, '2027-07-06')];
+  check('a full week of a sowing that can’t move counts: the others’ moves don’t bring the fullest week down, so nothing is offered', !better(make(fixed), 'p1').spread, tell(better(make(fixed), 'p1')));
+
   // a gap: picked July 12 to August 1 and August 23 to September 12, none for the three weeks between
   const apart = [bean(1, '2027-05-18'), bean(2, '2027-06-29')], fill = better(make(apart), 'p2').fill;
   check('three weeks with none: the second sowing two weeks sooner is picked from August 9 and leaves one', !!fill && fill.days === -14 && fill.left === 1 && d(fill.r.first) === '2027-08-09' && d(fill.gap.from) === '2027-08-02' && d(fill.gap.to) === '2027-08-22', tell({ fill }));
@@ -73,6 +77,9 @@ const tell = v => v && { fill: v.fill && [v.fill.p.id, v.fill.days, v.fill.left,
   check('five weeks with none are too many for a move of two', !better(make([bean(1, '2027-05-18'), bean(2, '2027-07-13')]), 'p2').fill);
   const chain = better(make([...apart, bean(4, '2027-07-06', { hw: 7, harvestMode: 'window' }), bean(3, '2027-08-03')]), 'p2').fill;   // two weeks with none behind it would be three
   check('a move that would open another gap behind it is not offered', !chain, tell({ fill: chain }));
+  // picked the week of July 12, from August 9 (this one, whose bed is taken before) and August 16, and the week of September 20: two weeks later ends the second gap and makes the first longer
+  const both = [bean(1, '2027-05-18', { hw: 7 }), next(2, '2027-04-22'), bean(2, '2027-06-15'), bean(3, '2027-06-22', { hw: 14 }), bean(4, '2027-07-27', { hw: 7 })], wide = better(make(both), 'p2').fill;
+  check('a move that ends one gap and makes another longer is not offered', !wide, tell({ fill: wide }));
 }
 
 // ── the made-up farm: every offer, held to the same rules ──
@@ -88,6 +95,7 @@ const tell = v => v && { fill: v.fill && [v.fill.p.id, v.fill.days, v.fill.left,
     if (got.spread) spreads++;
     for (const moves of [got.spread && got.spread.moves, got.fill && [got.fill]].filter(Boolean)) {
       const next = made(eng, moves), warned = (e, id) => e.dateWarnings(e.planting(id), e.calc(e.planting(id))).length;
+      if (got.spread && (!near(got.spread.fullest.was, Math.max(...got.spread.weeks.map(w => w.was))) || !near(got.spread.fullest.now, Math.max(...got.spread.weeks.map(w => w.now))))) wrong.push([p.id, 'fullest', tell(got)]);
       if (moves.length > 3 || moves.some(m => !next.fit(next.planting(m.p.id)).ok || (m.r.sow || m.r.field) < E.s2d(today) || warned(next, m.p.id) > warned(eng, m.p.id))) wrong.push([p.id, tell(got)]);
     }
   }

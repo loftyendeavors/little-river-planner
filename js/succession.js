@@ -2082,7 +2082,7 @@
    * What one planting's weeks would gain from another day (js/timelinecard.js). ask: { plantingId, today?, model? (the Forecast's), free? }.
    * `free` tells whether a planting's days are still a plan, with no work recorded; without it, nothing recorded and not yet sown is enough.
    * Gives { fill, spread }, each null where there is none:
-   *   - fill: this planting a week or two sooner or later, where that ends a gap of the crop's (GAP_WEEKS) and opens no other:
+   *   - fill: this planting a week or two sooner or later, where that ends a gap of the crop's (GAP_WEEKS), opens no other and makes none longer:
    *     { p, q, r, days, gap: { from, to }, left, none }, `left` the weeks of that gap that still have none, `none` all the crop's;
    *   - spread: up to three sowings of the crop, this one's stretch of picking, moved a week or two each, so that the same crop comes evenly:
    *     { moves: [{ p, was, q, r, days }], weeks: [{ from, was, now }], fullest: { was, now }, picked: { was, now } }, the weeks in order.
@@ -2129,11 +2129,12 @@
     };
     const uneven = list => list.reduce((n, x) => n + x * x, 0), empty = list => runsOf(list).reduce((n, run) => n + run.length, 0), holes = empty(total);
     const gaps = list => runsOf(list).filter(run => run.length >= GAP_WEEKS), before = gaps(total);
+    const widens = list => gaps(list).some(g => !before.some(run => g.every(i => run.includes(i))));   // a gap that was not there, or one grown longer
     let fill = null;
     for (const x of can) {
       if (x.p !== me) continue;
       const to = swap(total, x.now.weeks, x.then.weeks), still = gaps(to);
-      if (still.length >= before.length || empty(to) >= (fill ? fill.none : holes)) continue;
+      if (still.length >= before.length || widens(to) || empty(to) >= (fill ? fill.none : holes)) continue;
       const gone = before.find(run => !still.some(g => g.some(i => run.includes(i)))), left = gone ? runsOf(to).flat().filter(i => gone.includes(i)).length : 0;
       if (gone) fill = { p: me, q: x.q, r: x.r, days: x.days, left, none: empty(to), gap: { from: weeks[gone[0]].start, to: weeks[gone[gone.length - 1]].end } };
     }
@@ -2144,15 +2145,16 @@
       for (const x of can) {
         if (moves.some(m => m.p.bedId === x.p.bedId)) continue;
         const to = swap(after, x.now.weeks, x.then.weeks), n = uneven(to);
-        if (n < uneven(after) * EVENER && empty(to) <= holes && (!best || n < best.n - EPS)) best = { x, to, n };
+        if (n < uneven(after) * EVENER && empty(to) <= holes && !widens(to) && (!best || n < best.n - EPS)) best = { x, to, n };
       }
       if (!best) break;
       moves.push(best.x);
       after = best.to;
       yield 0;
     }
-    const touched = weeks.map((c, i) => can.some(x => x.now.weeks[i] > EPS) || moves.some(x => x.then.weeks[i] > EPS)), of = list => list.filter((n, i) => touched[i]), top = list => Math.max(0, ...of(list)), picked = list => of(list).filter(n => n > EPS).length;
-    const first = touched.indexOf(true), last = touched.lastIndexOf(true);
+    const touched = weeks.map((c, i) => can.some(x => x.now.weeks[i] > EPS) || moves.some(x => x.then.weeks[i] > EPS));
+    // the fullest week and the weeks of picking are read from every week drawn, those of a planting that can't move among them
+    const first = touched.indexOf(true), last = touched.lastIndexOf(true), drawn = list => list.slice(first, last + 1), top = list => Math.max(0, ...drawn(list)), picked = list => drawn(list).filter(n => n > EPS).length;
     const spread = moves.length && top(after) <= top(total) * LOWER ? {
       moves: moves.map(({ p, was, q, r, days }) => ({ p, was, q, r, days })).sort((a, b) => a.r.first - b.r.first),
       weeks: weeks.slice(first, last + 1).map((c, i) => ({ from: c.start, was: total[first + i], now: after[first + i] })),
