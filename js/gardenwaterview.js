@@ -236,7 +236,7 @@
     };
     return [h('button.np-w-goal', { type: 'button', dataset: { hook: 'gw-goals' }, onclick: show }, h('b', fed.goal ? (v.phone ? 'The year’s goal, met so far' : 'The year’s feed goal') : 'Fed this year'), P.icon('right')),
       rings(fed, (k, goal) => h('small', h('b', pounds(fed.soFar[k])), goal > 0 ? ` of ${num(goal)}${v.phone ? '' : ' lb'}` : ' lb/acre')), v.phone && fed.goal ? h('p.np-w-said', 'pounds an acre') : null,
-      fed.doubt ? h('p.np-w-said', fed.doubt) : null, fed.goal ? null : key('Set the year’s goal', show, { hook: 'gw-set-goal', look: 'pale' })];
+      fed.doubt ? h('p.np-w-said', fed.doubt) : null, fed.goal && !v.ahead ? null : key(`Set ${goalWords(v)}`, show, { hook: 'gw-set-goal', look: 'pale' })];
   }
   function gotPage(v) {
     const write = key('Write down a watering', () => {
@@ -274,8 +274,10 @@
     size();
     return h('div.np-w-dial', { role: 'group', 'aria-label': name, 'data-size': big ? 'big' : null }, P.key('', go(-1), { icon: 'minus', label: `Less: ${name}` }), h('label', box, unit ? h('span', unit) : null), P.key('', go(1), { icon: 'plus', label: `More: ${name}` }));
   }
+  /** While the plan is open on a season that has not begun, the figures are this year's and the goal that is set is that season's, by name. */
+  const goalWords = v => (v.ahead ? `the ${v.ahead} goal` : 'the year’s goal'), titled = words => words[0].toUpperCase() + words.slice(1);
   function goalsCard(v) {
-    const { fed } = v, draft = at.goals ||= { n: '', p: '', k: '', ...Object.fromEntries(FED.map(([k]) => [k, fed.goal?.[k] ?? ''])), basis: fed.basis, wrong: '' };
+    const fed = v.ahead ? v.ctx.fed(v.id, v.book, v.ahead) : v.fed, draft = at.goals ||= { n: '', p: '', k: '', ...Object.fromEntries(FED.map(([k]) => [k, fed.goal?.[k] ?? ''])), basis: fed.basis, wrong: '' };
     const back = () => {
       at.show = 'got';
       at.goals = null;
@@ -291,10 +293,10 @@
         typed();
         return;
       }
-      keep({ basis: draft.basis, ...Object.fromEntries(FED.map(([k]) => [k, draft[k] === '' ? null : draft[k]])) }, 'The year’s goals saved');
+      keep({ basis: draft.basis, ...Object.fromEntries(FED.map(([k]) => [k, draft[k] === '' ? null : draft[k]])) }, `${titled(goalWords(v))} saved`);
     };
     const over = [fed.areas.beds > 0 ? ['beds', 'Bed tops'] : null, fed.areas.floor > 0 ? ['floor', 'The whole garden'] : null].filter(Boolean);
-    return h('section.np-card.np-w-goals', { 'aria-label': 'The year’s goal' }, v.phone ? null : h('header', key('', back, { hook: 'gw-goals-back', icon: 'left', label: 'Back' }), h('p', h('b', 'The year’s goal'), h('small', 'Pounds an acre'))),
+    return h('section.np-card.np-w-goals', { 'aria-label': titled(goalWords(v)) }, v.phone ? null : h('header', key('', back, { hook: 'gw-goals-back', icon: 'left', label: 'Back' }), h('p', h('b', titled(goalWords(v))), h('small', 'Pounds an acre'))),
       FED.map(([k, name]) => h('div.np-w-goal-row', h('p', h('b', name), h('small', fed.soFar[k] === null ? 'So far not known' : `${pounds(fed.soFar[k])} so far`)), dial(name, draft[k], 5, value => { draft[k] = value; }, { hook: 'gw-goal-' + k, none: 'none' }))),
       over.length ? [h('b', 'Measured over'), choice('Measured over', over, draft.basis, value => {
         draft.basis = value;
@@ -302,7 +304,7 @@
       }, 'gw-basis')] : null,
       fed.areas.floor > 0 ? null : h('p.np-w-said', 'To measure over the whole garden, give its size in ', h('button.np-w-link', { type: 'button', dataset: { hook: 'gw-size' }, onclick: () => v.ctx.setup(v.id) }, 'Garden set-up'), '.'),
       slot(h('p.np-w-wrong', { role: 'alert' }), () => draft.wrong), h('footer', key('Save the goals', save, { hook: 'gw-save-goals', look: 'go', big: true, shut: v.shut }),
-        fed.goal ? key('No goal for this garden', () => keep({ basis: fed.basis, n: null, p: null, k: null }, 'The year’s goal taken off'), { hook: 'gw-no-goal', big: true, shut: v.shut }) : null));
+        fed.goal ? key('No goal for this garden', () => keep({ basis: fed.basis, n: null, p: null, k: null }, `${titled(goalWords(v))} taken off`), { hook: 'gw-no-goal', big: true, shut: v.shut }) : null));
   }
 
   // ── writing down a watering ──
@@ -540,7 +542,8 @@
 
   // ── the page ──
   function look(ctx) {
-    const book = App.state.plan.lrfNext?.waterFeed || {}, day = E.farmDayOf(Date.now(), E.farmTimeZone(App.state.plan)), phone = P.onPhone(), base = { ctx, book, day, phone, id: at.id, shut: !!App.windowState(), name: at.id ? nameOf(at.id) : 'Water' };
+    const book = App.state.plan.lrfNext?.waterFeed || {}, day = E.farmDayOf(Date.now(), E.farmTimeZone(App.state.plan)), phone = P.onPhone(), base = { ctx, book, day, phone, id: at.id, shut: !!App.windowState(), name: at.id ? nameOf(at.id) : 'Water',
+      ahead: App.planYear() > Number(day.slice(0, 4)) ? App.planYear() : 0 };
     if (at.show === 'pick') return base;
     base.fed = ctx.fed(at.id);
     if (at.show === 'write') return base;
@@ -561,7 +564,7 @@
       Object.assign(at, { show: 'got', card: null, goals: null });
       ctx.redraw();
     } : leave;
-    const page = { got: gotPage, goals: gotPage, write: writePage, pick: pickPage }[at.show](v), words = at.show === 'goals' && v.phone ? 'The year’s goal, pounds an acre' : WORDS[at.show];
+    const page = { got: gotPage, goals: gotPage, write: writePage, pick: pickPage }[at.show](v), words = at.show === 'goals' && v.phone ? `${titled(goalWords(v))}, pounds an acre` : WORDS[at.show];
     host.toggleAttribute('data-phone', v.phone);
     host.replaceChildren(h('div.np-w-garden', { dataset: { show: at.show, garden: at.id } }, [head(v, words, back), page].flat(Infinity).filter(Boolean)));
     held();

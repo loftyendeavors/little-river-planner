@@ -142,6 +142,23 @@ try:
               len(goal) == 1 and [goal[0][k] for k in ('n', 'p', 'k', 'basis')] == [40, None, 0, 'floor']
               and got.locator('.np-w-ring').first.get_attribute('aria-label') == 'Nitrogen, %.0f%% of the year’s goal' % (100 * 0.9 * 43560 / floor / 40), [goal, got.inner_text()])
         page.evaluate('LRFApp.undo()')
+        # in December, with the plan open on the season to come
+        page.evaluate('''([id, at]) => { const b = LRFApp.state.plan.lrfNext.waterFeed, spread = Object.values(b.reports).find(r => r.kind === 'spread');
+            LRFApp.saveWaterFeed({ ...b, reports: { ...b.reports, last: { ...spread, id: 'last', job: 'last', at, entered: at } } }, 'A spread of the year before'); }''', [garden_id, f'{year - 1}-12-20T14:00:00.000Z'])
+        page.clock.set_fixed_time(f'{year - 1}-12-27T14:00:00Z')
+        page.evaluate('id => LRFWaterView.openGarden(id)', garden_id)
+        fed_now = got.locator('.np-w-goal').first.locator('xpath=..').inner_text()
+        tap(page.locator('[data-hook=gw-set-goal]'))
+        ahead = got.locator('.np-w-goals').all_inner_texts()
+        page.locator('[data-hook=gw-goal-n]').fill('40')
+        page.locator('[data-hook=gw-save-goals]').click()
+        goal = page.evaluate("Object.values(LRFApp.state.plan.lrfNext.waterFeed.targets || {}).map(t => t.year)")
+        check('While the plan is open on next season the page shows what this year was fed, and the goal set is that season’s, by name, with that season’s feed',
+              '%.0f' % (0.5 * 43560 / floor) in fed_now and str(year) in fed_now and len(ahead) == 1 and str(year) in ahead[0] and '%.0f so far' % (0.9 * 43560 / floor) in ahead[0] and goal == [year], [fed_now, ahead, goal])
+        page.evaluate('LRFApp.undo()')
+        page.evaluate('LRFApp.undo()')
+        page.clock.set_fixed_time(f'{year}-06-12T14:00:00Z')
+        page.evaluate('id => LRFWaterView.openGarden(id)', garden_id)
         page.locator('[data-hook=gw-entry]').filter(has_text='Spread').click()
         page.locator('[data-hook=gw-take-back]').click()
         taken = page.evaluate("LRFWaterFeed.groups(LRFApp.state.plan.lrfNext.waterFeed, 'spread').length")

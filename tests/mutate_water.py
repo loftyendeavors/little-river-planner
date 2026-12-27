@@ -216,6 +216,12 @@ faults = {
          "assert.deepEqual([sNoon.started, sNoon.minutes], [2, 40]);"),
     ],
     "page": [
+        ("in December the page shows the next season's feed as this year's", "waterview.js",
+         "of=year || Math.min(App.planYear(),now)", "of=year || App.planYear()",
+         "While the plan is open on next season"),
+        ("in December the goal page counts this year's feed toward the next season", "gardenwaterview.js",
+         "v.ahead ? v.ctx.fed(v.id, v.book, v.ahead) : v.fed", "v.fed",
+         "While the plan is open on next season"),
         ("switch, Features: the switch does not hide the tab", "waterview.js",
          "if (tab) tab.hidden = !yes;", "if (tab) tab.hidden = false;",
          "Switched off in Features, for the farm"),

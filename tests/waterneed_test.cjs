@@ -1495,6 +1495,22 @@ t('on a drip tape a metered watering counts the same on its line and in the week
   near(GW.entries(eng, open, 'g-field')[0].inches, 1, 1e-6);
   assert.equal(week(open), 0);
 });
+t('water that went on a bed since removed is not counted for the beds that are left: the week and the season stay as they were', () => {
+  const plan = examplePlan(), whole = E.create(plan, Lib), less = E.create({ ...plan, beds: plan.beds.filter(b => b.id !== 'b-2') }, Lib), gal = inch => inch / W.inchesOver(1, 250), at = '2027-07-13T15:00:00.000Z';
+  const report = (id, beds, gallons, flow) => makeRun(id, JSON.stringify([id, at]), 'g-field', beds, at, { meter: gallons, elapsed: null, ...(flow ? { flow } : {}) });
+  const shared = { gpm: 1, beds: { 'b-tom': 0.5, 'b-2': 0.5 } };
+  const cases = [
+    [[report('a', ['b-tom'], gal(0.8)), report('b', ['b-2'], gal(0.4))], 0.8],   // a valve of its own
+    [[report('a', ['b-tom', 'b-2'], gal(1.6), shared)], 0.8],   // one valve on drip tape
+    [[report('a', ['b-tom', 'b-2'], gal(1.6))], 0.8],   // one valve with no flow kept by bed
+  ];
+  for (const [reports, inches] of cases) for (const eng of [whole, less]) {
+    near(GW.thisWeek(eng, bookOf(reports), 'g-field', '2027-07-15').got, inches, 1e-6);
+    near(GW.season(eng, bookOf(reports), 'g-field', '2027-07-15').inches, inches, 1e-6);
+  }
+  assert.equal(GW.entries(less, bookOf([report('b', ['b-2'], gal(0.4))]), 'g-field')[0].inches, null);
+  near(GW.entries(less, bookOf([report('a', ['b-tom', 'b-2'], gal(1.6))]), 'g-field')[0].inches, 0.8, 1e-6);
+});
 t('a valve on open ground is asked for nothing, and does not stop the minutes of the one with a crop', () => {
   const eng = E.create(examplePlan(), Lib), idle = { ...VALVE, id: 'y', name: 'Open', beds: ['b-2'] }, days = skyFor(eng, 1.1);
   for (const rate of [VALVE.rate, null]) {

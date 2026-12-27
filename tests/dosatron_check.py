@@ -10,7 +10,9 @@ import json
 import re
 import sys
 import threading
+from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from pages import water, Watering
@@ -234,6 +236,9 @@ CLEAR_FEED_GUIDE = """() => {
   LRFWaterView.render();
 }"""
 
+# noon at the farm: in the first hour of a day a watering just ended began the day before, and is offered no feed of today's tank
+NOON = datetime.now(ZoneInfo('America/New_York')).replace(hour=12, minute=0, second=0, microsecond=0)
+
 try:
     if SHOT_DIR:
         SHOT_DIR.mkdir(parents=True, exist_ok=True)
@@ -244,6 +249,7 @@ try:
             page = browser.new_page(viewport={'width': width, 'height': height}, timezone_id='America/New_York', **more)
             page.on('pageerror', lambda err: errors.append(str(err)))
             page.set_default_timeout(8000)
+            page.clock.install(time=NOON)
             page.goto(f'http://127.0.0.1:{server.server_port}/')
             page.wait_for_function('window.LRFApp?.state.ready')
             if seed:

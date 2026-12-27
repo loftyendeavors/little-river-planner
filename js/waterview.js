@@ -1288,12 +1288,12 @@
     return storeRow('targets',{id:JSON.stringify([id,year]),gardenId:id,year,...goals},words);
   }
   /**
-   * What a garden was fed this year against its goal, in pounds an acre: { goal, soFar, week, basis, areas, doubt }. b: the book to read, for a
-   * watering not saved yet. A nutrient is null where a part of it isn't known, and 0 where nothing was fed.
+   * What a garden was fed in a year against its goal, in pounds an acre: { goal, soFar, week, basis, areas, doubt }. b: the book to read, for a
+   * watering not saved yet. year: the plan's, or this one while the plan is open on a season that has not begun. A nutrient is null where a part of it isn't known, and 0 where nothing was fed.
    */
-  function fedFigures(id, b=book()) {
-    const f=seasonFigures(id,b), {area}=acreBasis(f), today=E.farmDayOf(Date.now(),E.farmTimeZone(App.state.plan)), monday=G.mondayOf(today), year=Number(today.slice(0,4));
-    const thisYear=year===App.planYear()?f:seasonFigures(id,b,year);   // the week is this week's, also while the plan is open on next year
+  function fedFigures(id, b=book(), year=0) {
+    const today=E.farmDayOf(Date.now(),E.farmTimeZone(App.state.plan)), monday=G.mondayOf(today), now=Number(today.slice(0,4)), of=year || Math.min(App.planYear(),now);
+    const f=seasonFigures(id,b,of), {area}=acreBasis(f), thisYear=now===of?f:seasonFigures(id,b,now);   // the week is always this week's
     const perAcre=lb=>lb==null?null:area>0?W.perAcre(lb,area):lb===0?0:null;
     const spreads=W.groups(b,'spread').filter(g=>g.chosen.gardenId===id && W.hasTime(g.chosen.at) && dayKey(g.chosen.at)>=monday).map(g=>g.unsettled.length?{}:W.nutrientTotals(Object.values(g.chosen.items)));
     // a tank lasts longer than a week, so what its waterings sent down the lines says more of the week than the day it was mixed

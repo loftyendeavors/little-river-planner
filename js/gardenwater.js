@@ -36,7 +36,7 @@
     };
     /** The ground of some beds, or of every bed where none of them is named. */
     const area = ids => (ids.length ? sum(ids, basis.areaOf) : basis.area);
-    return { basis, spans, planted, area, stands: id => !!eng.bedOf(id) };
+    return { basis, spans, planted, area, has: id => eng.bedOf(id)?.gardenId === garden.id && eng.bedOf(id).active !== false };
   }
   const gardenOf = (eng, id) => eng.plan.gardens.find(g => g && g.id === id) || null;
   /** A run's day on the farm's clock, or '' where no report of it has a time that reads. */
@@ -53,12 +53,15 @@
   }
   /**
    * Where a run's water went, as [bed, its part]: by the flow stored for each bed, else by the ground of the beds it names. A bed the flow
-   * says took none is left out, unless none took any. null for a run that names no bed the garden still has: it is taken to have watered the garden.
+   * says took none is left out, unless none took any. A bed the garden has no more keeps its part, or its water would be counted for the beds that
+   * are left: by its stored flow, else as a bed of the usual size among those it was watered with. null for a run that names no bed: it watered the garden.
    */
   function placesOf(ground, group) {
-    const named = (group.chosen.beds || []).filter(ground.stands), flow = new Map((W.runBeds(group) || []).map(b => [b.id, b.gpm])), wet = named.filter(id => flow.get(id) !== 0);
+    const named = group.chosen.beds || [], flow = new Map((W.runBeds(group) || []).map(b => [b.id, b.gpm])), wet = named.filter(id => flow.get(id) !== 0);
     if (!named.length) return null;
-    return wet.length && wet.every(id => finite(flow.get(id))) ? wet.map(id => [id, flow.get(id)]) : (wet.length ? wet : named).map(id => [id, ground.basis.areaOf(id)]);
+    if (wet.length && wet.every(id => finite(flow.get(id)))) return wet.map(id => [id, flow.get(id)]);
+    const beds = wet.length ? wet : named, sizes = beds.map(ground.basis.areaOf).filter(size => size > 0), usual = sizes.length ? sum(sizes) / sizes.length : 0;
+    return beds.map(id => [id, ground.has(id) ? ground.basis.areaOf(id) : usual]);
   }
   /** The gallons of some runs that went to the beds given: what lay on open ground, or in crates, fed none of their crops. */
   function laidOn(ground, runs, beds) {
