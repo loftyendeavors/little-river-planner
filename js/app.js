@@ -408,7 +408,7 @@
     return commit(short ? `${before.name}: ${short} for short` : `${before.name}: short name removed`, [{ kind: 'variety', before, after: changed(before, { short }) }], { unchecked: true });
   }
   /** The heights of the land round the farm's place (js/land.js): a promise of the grid, or of null where there is no place or no survey. */
-  const land = () => root.LRFLand.of(root.LRFPlanShape.place(state.plan.settings?.place), shared.store);
+  const land = async () => root.LRFLand.of(root.LRFPlanShape.place(state.plan.settings?.place), shared.store);
   /** Keep heights already read for a place about to be set, as js/land.js packed them. Not kept is no fault: they are read again. */
   const keepLand = text => shared.store.saveBlob('land', text).catch(() => {});
   /** The grower's own picture behind the Map (js/mapback.js), as a data address: kept with a text, read without one. On this device alone. */

@@ -81,7 +81,7 @@ try:
                 return page.evaluate("document.querySelector('.np-map').dataset.land || ''")
 
             def pictures(n):
-                page.wait_for_function(f"document.querySelectorAll('.np-land canvas').length === {n}")
+                page.wait_for_function(f"document.querySelectorAll('.np-behind canvas').length === {n}")
 
             opened()
             page.evaluate('LRFMapPage.behind()')
@@ -90,15 +90,15 @@ try:
             check(f'without heights: fields, and no greens to choose, {size}', look() == 'fields' and offered == ['photo', 'fields', 'plain'], [look(), offered])
             page.evaluate("LRFApp.setPlace({ lat: 40, lon: -100, name: 'Example' })")
             opened()
-            check(f'with a place: the land in Rich green, two pictures, {size}', look() == 'rich' and page.locator('.np-land canvas').count() == 2, look())
+            check(f'with a place: the land in Rich green, two pictures, {size}', look() == 'rich' and page.locator('.np-behind canvas').count() == 2, look())
             page.evaluate('LRFMapPage.behind()')
             page.wait_for_selector('[data-look="deep"]')
             page.wait_for_function("/every \\d/.test(document.querySelector('.np-behind-shows small').textContent)")
 
             def drawn(change):
-                before = page.evaluate("() => { window.wasLand = document.querySelector('.np-land > div'); }")
+                before = page.evaluate("() => { window.wasLand = document.querySelector('.np-behind > div'); }")
                 change()
-                page.wait_for_function("document.querySelector('.np-land > div') !== wasLand && document.querySelectorAll('.np-land > div').length === 1", timeout=8000)
+                page.wait_for_function("document.querySelector('.np-behind > div') !== wasLand && document.querySelectorAll('.np-behind > div').length === 1", timeout=8000)
                 return before
 
             for name in ('Height lines', 'Water'):
@@ -106,10 +106,10 @@ try:
             drawn(lambda: page.get_by_role('button', name='Wider').click())
             kept = page.evaluate(KEPT)
             check(f'each switch and Wider draw the land again and are kept, {size}', [kept[k] for k in ('lines', 'water', 'wide')] == [False, False, True], kept)
-            same = page.evaluate("""() => { const now = document.querySelector('.np-land > div'), s = document.querySelector('[data-hook="behind-strength"]'); s.value = 30; s.dispatchEvent(new Event('input')); return [document.querySelector('.np-land > div') === now, now.firstElementChild.style.opacity, now.lastElementChild.style.opacity]; }""")
+            same = page.evaluate("""() => { const now = document.querySelector('.np-behind > div'), s = document.querySelector('[data-hook="behind-strength"]'); s.value = 30; s.dispatchEvent(new Event('input')); return [document.querySelector('.np-behind > div') === now, now.firstElementChild.style.opacity, now.lastElementChild.style.opacity]; }""")
             check(f'the strength moves the lines alone, and paints nothing again, {size}', same == [True, '', '0.3'], same)
             opened()
-            check(f'the choices are there after a reload, {size}', page.evaluate(KEPT) == {**kept, 'strength': 0.3} and page.evaluate("document.querySelector('.np-land canvas:last-child').style.opacity") == '0.3', page.evaluate(KEPT))
+            check(f'the choices are there after a reload, {size}', page.evaluate(KEPT) == {**kept, 'strength': 0.3} and page.evaluate("document.querySelector('.np-behind canvas:last-child').style.opacity") == '0.3', page.evaluate(KEPT))
 
             # both greens as they start, under the smallest words on them
             for green in ('rich', 'deep'):
@@ -117,7 +117,7 @@ try:
                 opened()
                 page.wait_for_timeout(100)
                 words = page.evaluate(WORDS)
-                page.add_style_tag(content='body > :not(.np-land) { visibility: hidden !important; } body > :not(.np-land) * { visibility: hidden !important; }')
+                page.add_style_tag(content='body > :not(.np-behind) { visibility: hidden !important; } body > :not(.np-behind) * { visibility: hidden !important; }')
                 land = Image.open(io.BytesIO(page.screenshot())).convert('RGB')
                 land.save(shots / f'land-{green}-{width}.png')
                 worst = min(((reads(w['ink'], land.crop([round(v) for v in w['at']])), w['said']) for w in words), default=(0, 'no words'))
@@ -129,7 +129,7 @@ try:
             alone.on('pageerror', lambda e: errors.append(str(e)))
             alone.add_init_script(f'({START})(); window.Worker = class {{ constructor() {{ throw new Error("no thread"); }} }}; delete window.OffscreenCanvas;')
             opened(alone)
-            check(f'painted by the page itself where there is no thread, {size}', alone.evaluate("!LRFMapPage.studio().apart && document.querySelectorAll('.np-land canvas').length") == 2)
+            check(f'painted by the page itself where there is no thread, {size}', alone.evaluate("!LRFMapPage.studio().apart && document.querySelectorAll('.np-behind canvas').length") == 2)
             alone.close()
 
             page.evaluate("localStorage.removeItem('lrf-next:behind-map')")
@@ -144,11 +144,11 @@ try:
             opened()
             check(f'the grower’s photo is there after a reload, {size}', look() == 'photo', look())
             page.evaluate("LRFSowView.openPage('farm')")
-            check(f'the other pages keep their own ground, {size}', not page.locator('.np-land').is_visible() and page.locator('#farmBehind').inner_text().strip() == 'Your photo', page.locator('#farmBehind').inner_text())
+            check(f'the other pages keep their own ground, {size}', not page.locator('.np-behind').is_visible() and page.locator('#farmBehind').inner_text().strip() == 'Your photo', page.locator('#farmBehind').inner_text())
             page.locator('#farmBehind').click()
             page.wait_for_selector('[data-hook="behind-map"][open]')
             page.locator('[data-look="plain"]').click()
-            page.wait_for_function("!document.querySelector('.np-land canvas')")
+            page.wait_for_function("!document.querySelector('.np-behind canvas')")
             check(f'Plain takes it all away, {size}', look() == '', look())
             page.screenshot(path=str(shots / f'mapback-{width}.png'))
             check(f'no error on the page, {size}', not errors, errors)

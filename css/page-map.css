@@ -261,9 +261,9 @@ body > .np-map { grid-row: 4; }
   body:not(.phone) .np-map[data-open] .np-map-strip:not(.np-doing) { display: none; }
 }
 /* ── what lies behind the Map (js/mapback.js) ── two finished pictures under the whole page, the bar too; words that stand on it wear --np-on */
-.np-land, .np-land > div, .np-land canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-.np-land { position: fixed; z-index: -1; overflow: hidden; pointer-events: none; }
-body:not(:has(> .np-map:not([hidden]))) > .np-land { display: none; }
+.np-behind, .np-behind > div, .np-behind canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.np-behind { position: fixed; z-index: -1; overflow: hidden; pointer-events: none; }
+body:not(:has(> .np-map:not([hidden]))) > .np-behind { display: none; }
 .np-map[data-land] { --np-on: var(--np-ink); --np-on-mut: #13281d; --np-on-count: #08361d; background: none; }
 .np-map[data-land="rich"] { --np-sage: #8bbda2; }
 .np-map[data-land="deep"] { --np-sage: #174832; --np-on: #f3faf5; --np-on-mut: #e2f1e8; --np-on-count: #d2f5de; }

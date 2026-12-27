@@ -59,7 +59,7 @@
   }
 
   function create({ page, view, studio }) {
-    const el = h('div.np-land', { 'aria-hidden': 'true' });
+    const el = h('div.np-behind', { 'aria-hidden': 'true' });
     document.body.prepend(el);
     let stands = '', turn = 0, box = null, own = null, step = 0;              // step: feet from one height line to the next
 
