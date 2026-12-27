@@ -13,7 +13,7 @@ import threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pages import water
+from pages import water, Watering
 
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -573,12 +573,11 @@ try:
         # Standing stock in Record watering (waterview.js + dosatrons.js)
         page.evaluate(f"LRFApp.saveWaterFeed(LRFDosatrons.save({BOOK}, 'd2', {{ ...LRFDosatrons.one({BOOK}, 'd2'), ppm: 100 }}), 'Stronger')")
         water(page, 'Fertility')
-        page.locator('[data-hook=wf-log-watering]').click()
-        sheet = page.get_by_role('dialog')
-        page.get_by_label('Garden watered').select_option(FIELD)
+        card = Watering(page, FIELD)
+        ppm = lambda: page.locator('#waterWeek .np-w-ppm b').first.inner_text()
         check('A watering is written down at the 50 ppm that stands in the tank, not the 100 the set-up now mixes',
-              'Front fields · 1:200 · 50 ppm N' in sheet.inner_text(), sheet.inner_text())
-        page.keyboard.press('Escape')
+              ppm() == '50' and all(t in card.text() for t in ('Front fields', '1 to 200')), card.text())
+        card.close()
         water(page, 'Feed')
         card_of('d1').click()
         page.locator('#wfWrap [data-hook=feed-empty]').click()
@@ -598,27 +597,24 @@ try:
         if page.locator('#wfWrap [data-hook=feed-old-cancel]').count():
             page.locator('#wfWrap [data-hook=feed-old-cancel]').click()
         water(page, 'Fertility')
-        page.locator('[data-hook=wf-log-watering]').click()
-        page.get_by_label('Garden watered').select_option(HOUSE)
-        offered = sheet.inner_text()
-        page.get_by_text('Change feed for this watering', exact=True).click()
-        page.get_by_label('Dosatron used').select_option('plain')
-        page.get_by_label('Dosatron used').select_option('d1')
-        chosen = sheet.inner_text()
-        page.get_by_text('Time, status and controller details', exact=True).click()
+        card = Watering(page, HOUSE)
+        card.gallons(50)   # its minutes not said, it is taken at this minute
+        offered = ppm()
+        card.press('gw-feed', 'Plain water')
+        card.press('gw-feed', 'With feed')
+        chosen = ppm()
         ago = lambda days: page.evaluate("days => new Date(Date.now() - days * 864e5 - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16)", days)
-        page.get_by_label('Run started at').fill(ago(1))
-        yesterday = sheet.inner_text()
+        card.started(ago(1))
+        yesterday = ppm()
         check('With the calcium out a watering now is 24 ppm, offered or chosen by hand; one that started yesterday is 117',
-              '1:200 · 24 ppm N' in offered and '1:200 · 24 ppm N' in chosen and '1:200 · 116.8 ppm N' in yesterday,
-              [offered[-400:], chosen[:500], yesterday[:500]])
-        page.get_by_label('Ratio used').fill('1:400')
-        page.get_by_label('Run started at').fill(ago(2))
-        page.get_by_label('Run started at').fill(ago(3))
+              [offered, chosen, yesterday] == ['24', '24', '117'], [offered, chosen, yesterday])
+        card.more()
+        card.fill('gw-ratio', 400)
+        for days in (2, 3):
+            card.started(ago(days))
         check('A scale typed in stands while the time is put right, change after change',
-              page.get_by_label('Ratio used').input_value() == '1:400' and '1:400 · 58.4 ppm N' in sheet.inner_text(),
-              sheet.inner_text()[:500])
-        page.keyboard.press('Escape')
+              card.hook('gw-ratio').input_value() == '400' and '1 to 400' in card.text() and ppm() == '58', card.text())
+        card.close()
         page.close()
 
         # ── 3. A pair in the season's figures, in the plan's own year ──

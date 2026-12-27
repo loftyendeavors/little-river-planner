@@ -116,11 +116,16 @@
     return !fed ? '' : fed.held ? 'Feed in doubt' : fed.plain ? 'Plain water' : Object.values(fed.feed.stock).map(x => x.name).join(' + ');
   }
   /** One report of a watering in its own figures. all: the others beside it, to say what else sets it apart. */
-  function reportWords(r, all) {
+  function reportFacts(r, all) {
     const alone = { chosen: r, reports: [r] }, { gallons: gal } = W.water(alone), apart = of => new Set(all.map(of)).size > 1, fed = x => feedName({ chosen: x, reports: [x] });
     return [r.status === 'Skipped' ? 'Skipped' : [r.elapsed == null ? '' : minutes(r.elapsed), gal === null ? 'gallons not known' : gallons(gal)].filter(Boolean).join(', '),
       r.status !== 'Skipped' && apart(x => x.status) && r.status === 'Interrupted' ? 'cut short' : '', apart(fed) ? fed(r) || 'feed not said' : '',
-      apart(x => x.planned ?? null) && r.planned != null ? `${minutes(r.planned)} planned` : '', apart(x => JSON.stringify(x.beds || [])) ? bedWords(r.beds) : ''].filter(Boolean).join(', ');
+      apart(x => x.planned ?? null) && r.planned != null ? `${minutes(r.planned)} planned` : '', apart(x => JSON.stringify(x.beds || [])) ? bedWords(r.beds) : '', apart(x => x.flow?.gpm ?? null) && r.flow?.gpm > 0 ? `${num(r.flow.gpm, 3)} gal/min from its drip lines` : ''].filter(Boolean).join(', ');
+  }
+  /** Two reports whose figures read alike are told apart by when each was written down. */
+  function reportWords(r, all) {
+    const says = reportFacts(r, all);
+    return all.some(x => x !== r && reportFacts(x, all) === says) && W.hasTime(r.entered) ? `${says}, written ${monthDay(E.farmDayOf(r.entered, E.farmTimeZone(App.state.plan)))}, ${clock(r.entered)}` : says;
   }
   function bedWords(ids) {
     const names = (ids || []).map(id => eng().bedOf(id)?.bed).filter(x => x != null);
@@ -363,7 +368,7 @@
         Object.assign(card, { [card.when]: e.target.value, wrong: '', same: false });
         typed();
       } }))];
-    const feedSides = v.book && D.all(v.book).length && card.status !== 'Skipped' ? choice('Feed', [['plain', 'Plain water'], ['feed', 'With feed']], now.fed, fed => set({ fed }), 'gw-feed') : null;
+    const feedSides = v.book && D.all(v.book).length && card.status !== 'Skipped' ? slot(h('div.np-w-fed'), () => choice('Feed', [['plain', 'Plain water'], ['feed', 'With feed']], now.fed, fed => set({ fed }), 'gw-feed')) : null;
     const goal = slot(h('div.np-w-week-feed'), () => weekFeed(parts));
     const save = [slot(h('div.np-w-wrong', { role: 'alert' }), () => trouble(parts)), key('Save', () => keep(parts), { hook: 'gw-save', look: 'go', big: true, shut: v.shut })];
     const bedsPart = slot(h('div.np-w-run'), () => (v.phone || now.all.length > 16 ? bedTiles(parts) : bedStrips(parts)));
@@ -469,17 +474,17 @@
       Object.assign(card, change, { wrong: '', same: false });
       typed();
     };
-    const figure = (name, value, change, hook, words) => h('label.np-w-field', h('span', name, words ? h('small', words) : null), h('input.np-input', { type: 'number', inputmode: 'decimal', min: 0, step: 'any', value: String(value), dataset: { hook }, oninput: e => put(change(e.target.value === '' ? '' : Number(e.target.value))) }));
+    const figure = (name, value, change, { hook, words }) => h('label.np-w-field', h('span', name, words ? h('small', words) : null), h('input.np-input', { type: 'number', inputmode: 'decimal', min: 0, step: 'any', value: String(value), dataset: { hook }, oninput: e => put(change(e.target.value === '' ? '' : Number(e.target.value))) }));
     return h('div.np-w-about', choice('How it ended', [['Completed', 'Ran through'], ['Interrupted', 'Cut short'], ['Skipped', 'Skipped']], card.status, status => set({ status }), 'gw-status'),
-      skipped ? null : card.by === 'minutes' ? figure('Gallons on a meter', card.gallons, gallons => ({ gallons }), 'gw-gallons') : figure('Minutes it ran', card.ran, ran => ({ ran }), 'gw-ran', 'Empty if not known'), figure('Minutes planned', card.planned, planned => ({ planned }), 'gw-planned'),
+      skipped ? null : card.by === 'minutes' ? figure('Gallons on a meter', card.gallons, gallons => ({ gallons }), { hook: 'gw-gallons' }) : figure('Minutes it ran', card.ran, ran => ({ ran }), { hook: 'gw-ran', words: 'Empty if not known' }), figure('Minutes planned', card.planned, planned => ({ planned }), { hook: 'gw-planned' }),
       choice('Who says so', [['Grower observation', 'You saw it'], ['Controller record', 'Its clock’s record']], card.source, source => set({ source }), 'gw-source'),
       skipped || card.by !== 'minutes' || card.gallons !== '' ? null : h('label.np-w-field', h('span', 'Work out the gallons', h('small', 'Off, they are left unknown')), (toggle => {
         toggle.dataset.hook = 'gw-estimate';
         return toggle;
       })(P.toggle('Work out the gallons', () => set({ estimate: !card.estimate }), card.estimate))),
       fed === 'feed' && !skipped ? [list.length > 1 ? choice('Which Dosatron', list.map(x => [x.id, x.name]), d?.id || '', dosatron => set({ dosatron }), 'gw-dosatron') : null,
-        d ? figure('Its dial, 1 to', card.ratio, ratio => ({ ratio }), 'gw-ratio', `As set, 1 to ${num(d.ratio)}`) : null,
-        choice('How much was fed', [['all', 'All of it'], ['part', 'Part of it']], card.part ? 'part' : 'all', part => set({ part: part === 'part' }), 'gw-part'), card.part ? figure('Gallons with feed', card.treated, treated => ({ treated }), 'gw-treated', 'Empty if not known') : null] : null);
+        d ? figure('Its dial, 1 to', card.ratio, ratio => ({ ratio }), { hook: 'gw-ratio', words: `As set, 1 to ${num(d.ratio)}` }) : null,
+        choice('How much was fed', [['all', 'All of it'], ['part', 'Part of it']], card.part ? 'part' : 'all', part => set({ part: part === 'part' }), 'gw-part'), card.part ? figure('Gallons with feed', card.treated, treated => ({ treated }), { hook: 'gw-treated', words: 'Empty if not known' }) : null] : null);
   }
   /** What stands in the way of saving, once Save was pressed, and the way on where the garden was already watered at that minute. */
   function trouble(parts) {

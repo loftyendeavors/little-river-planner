@@ -16,7 +16,7 @@ import threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pages import water
+from pages import water, Watering
 
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -202,12 +202,25 @@ try:
           return LRFApp.saveWaterFeed({{ ...b, zones: {{ ...b.zones, [zone.id]: zone }}, reports: {{ ...b.reports, [r1.id]: r1, [r2.id]: r2, [r3.id]: r3 }} }}, 'A zone and three runs');
         }})()""")
         opened = "document.querySelectorAll('dialog[open] details').forEach(d => { d.open = true; })"
-        js("LRFApp.setView('water'); LRFWaterView.gardenCard('g-h0-tunnel')")
+        def set_up(garden):
+            js(f"document.querySelectorAll('dialog[open]').forEach(d => d.close()); LRFApp.setView('water'); LRFWaterView.openGarden('{garden}')")
+            page.locator('[data-hook=gw-setup]').click()
+        def ledger():
+            # the garden's water and feed by bed and week, on the Fertility lens's Season board
+            js("document.querySelectorAll('dialog[open]').forEach(d => d.close()); LRFApp.setView('map'); LRFApp.setView('water')")
+            water(page, 'Fertility')
+            page.locator('#wfWrap').get_by_role('button', name='Season', exact=True).click()
+            page.locator('#wfWrap').get_by_label('Garden', exact=True).select_option('g-h0-tunnel')
+            js("document.querySelectorAll('#wfWrap details').forEach(d => { d.open = true; })")
+            return page.locator('#wfWrap [data-hook=wf-ledger]')
+        ledger_rows = lambda: [r.inner_text() for r in ledger().locator('[data-hook=wf-ledger-row]').all()]
+        gallons_of = lambda rid: js(f"LRFWaterFeed.water(LRFWaterFeed.groups(LRFApp.state.plan.lrfNext.waterFeed, 'run').find(g => g.reports.some(r => r.id === '{rid}'))).gallons")
+        set_up('g-h0-tunnel')
         js(opened)
         sheet = page.locator('dialog[open]')
         text = sheet.inner_text()
         check('Before a tape is chosen the garden says so, its zone keeps its typed flow and its run its gallons',
-              'Not chosen' in text and '0.64 gal/min rated' in text and '38.4 gal' in text, text[:900])
+              'Not chosen' in text and '0.64 gal/min rated' in text and abs(gallons_of('h0-run') - 38.4) < 1e-9, text[:900])
         sheet.locator('[data-hook=wf-setup-tape]').click()
         preview = page.locator('[data-hook=wf-setup-preview]')
         past = [x.inner_text() for x in page.locator('dialog[open] [data-hook=wf-setup-preview] [data-hook=wf-reflow]').all()]
@@ -230,7 +243,7 @@ try:
         stored = js("LRFApp.state.plan.lrfNext.waterFeed.reports['h0-run'].flow || null")
         text = page.locator('dialog[open]').inner_text()
         check('Taken in one step, the garden holds its tape, its zone flows from the planted beds (0.35 gpm) and its past run stores its flow (21.12 gal)',
-              bool(setup) and setup['tape'] == 'fc-12-022' and '0.35 gal/min today, from the planted beds' in text and '21.12 gal' in text
+              bool(setup) and setup['tape'] == 'fc-12-022' and '0.35 gal/min today, from the planted beds' in text and abs(gallons_of('h0-run') - 21.12) < 1e-9
               and bool(stored) and abs(stored['gpm'] - 0.352) < 1e-9 and stored.get('tape') == 'fc-12-022' and stored.get('rated') == 0.22 and stored.get('factor') == 1
               and js('LRFApp.state.undo.length') == steps + 1, [setup, stored, text[:600]])
         prev = js("""(() => { const W = LRFWaterFeed, b = LRFApp.state.plan.lrfNext.waterFeed, g = W.groups(b, 'run').find(x => x.chosen.id === 'h0-run-prev');
@@ -240,8 +253,8 @@ try:
         check('The garden\'s setup says the zone is under the regulator\'s floor', page.locator('dialog[open] [data-hook=wf-setup-warning]').count() == 1)
         metered = js("LRFApp.state.plan.lrfNext.waterFeed.reports['h0-run-metered'].flow || null")
         check('A metered run gets its shares by bed when the tape is taken, and keeps its meter\'s gallons',
-              bool(metered) and abs(metered['beds']['h0-bed-1'] - 0.352) < 1e-9 and '50 gal' in text, metered)
-        rows = [r.inner_text() for r in page.locator('dialog[open] [data-hook=wf-ledger] [data-hook=wf-ledger-row]').all()]
+              bool(metered) and abs(metered['beds']['h0-bed-1'] - 0.352) < 1e-9 and gallons_of('h0-run-metered') == 50, metered)
+        rows = ledger_rows()
         check('The ledger by bed: bed T1 had 0.55 in over its share of the floor (21.12 gal estimated and 50 gal metered over a sixth of 1,248 sq ft); the garden\'s row 0.09 in over the floor',
               any(r.startswith('Bed T1') and '0.55' in r for r in rows) and any(r.startswith('Garden') and '0.09' in r for r in rows), rows)
         # a change to the plan leaves the stored run; the garden's own action works it again, shown first
@@ -249,18 +262,18 @@ try:
         js(f"""(() => {{ const b = LRFApp.state.plan.lrfNext.waterFeed, r = b.reports['h0-run'];
           const odd = {{ ...r, id: 'h0-run-old', job: JSON.stringify(['h0-zone', '{year}-07-13T12:00:00.000Z']), at: '{year}-07-13T12:00:00.000Z', flow: {{ ...r.flow, tape: 'fc-12-045', rated: 0.45 }} }};
           return LRFApp.saveWaterFeed({{ ...b, reports: {{ ...b.reports, [odd.id]: odd }} }}, 'A run recorded on another device on the old tape'); }})()""")
-        js("LRFWaterView.gardenCard('g-h0-tunnel')")
+        set_up('g-h0-tunnel')
         js(opened)
         said = page.locator('dialog[open] [data-hook=wf-setup-flow-status]')
         check('The garden\'s Setup says how many past runs were worked with a tape or pressure that is not its own now, and changes nothing',
               said.count() >= 1 and '1 past run worked with a tape or pressure that is not this garden’s now' in said.first.inner_text()
               and js("LRFApp.state.plan.lrfNext.waterFeed.reports['h0-run-old'].flow.tape") == 'fc-12-045', said.count() and said.first.inner_text())
-        ledger_said = page.locator('dialog[open] [data-hook=wf-ledger] [data-hook=wf-flow-status]')
+        ledger_said = ledger().locator('[data-hook=wf-flow-status]')
         check('The ledger\'s note says it too, and that it counts runs of all years', ledger_said.count() == 1 and '1 past run worked with a tape or pressure that is not this garden’s now' in ledger_said.inner_text()
               and 'In all years' in ledger_said.inner_text(), ledger_said.count() and ledger_said.inner_text())
         check('Changing a planting\'s lines later leaves the stored run as it was',
               abs(js("LRFApp.state.plan.lrfNext.waterFeed.reports['h0-run'].flow.gpm") - 0.352) < 1e-9)
-        js("LRFWaterView.gardenCard('g-h0-tunnel')")
+        set_up('g-h0-tunnel')
         js(opened)
         page.locator('dialog[open] [data-hook=wf-reflow-open]').click()
         again = [x.inner_text() for x in page.locator('dialog[open] [data-hook=wf-reflow]').all()]
@@ -271,7 +284,7 @@ try:
         page.wait_for_timeout(100)
         check('Confirmed, the runs are worked again from the plantings as they now stand, with the garden\'s tape: nothing is left to say',
               abs(js("LRFApp.state.plan.lrfNext.waterFeed.reports['h0-run'].flow.gpm") - 0.176) < 1e-9 and js("LRFApp.state.plan.lrfNext.waterFeed.reports['h0-run-old'].flow.tape") == 'fc-12-022'
-              and page.locator('dialog[open] [data-hook=wf-setup-flow-status]').count() == 0 and page.locator('dialog[open] [data-hook=wf-flow-status]').count() == 0)
+              and page.locator('dialog[open] [data-hook=wf-setup-flow-status]').count() == 0)
         js(opened)
         page.locator('dialog[open] [data-hook=wf-reflow-open]').click()
         nothing = [x.inner_text() for x in page.locator('dialog[open] [data-hook=wf-reflow]').all()]
@@ -286,87 +299,78 @@ try:
           const other = {{ ...r, id: 'h0-run-metered-b', entered: '{year}-07-15T13:30:00.000Z', flow: {{ ...r.flow, gpm: 0.5, beds: {{ 'h0-bed-1': 0.5, 'h0-bed-4': 0 }} }} }};
           return LRFApp.saveWaterFeed({{ ...b, reports: {{ ...b.reports, [other.id]: other }} }}, 'The metered run, reported on another device with another flow'); }})()""")
         group = "LRFWaterFeed.groups(LRFApp.state.plan.lrfNext.waterFeed, 'run').find(g => g.reports.some(r => r.id === '{}'))"
-        js("LRFWaterView.gardenCard('g-h0-tunnel')")
+        set_up('g-h0-tunnel')
         js(opened)
-        rows = [r.inner_text() for r in page.locator('dialog[open] [data-hook=wf-ledger] [data-hook=wf-ledger-row]').all()]
+        rows = ledger_rows()
         held = js(f"(g => ({{ gallons: LRFWaterFeed.water(g).gallons, review: g.unsettled.length }}))({group.format('h0-run-metered-b')})")
         check('A metered watering whose two reports carry different flows keeps its 50 gal and is listed for review; bed T1\'s share reads Unknown until picked, the garden\'s row stands',
               held == {'gallons': 50, 'review': 1} and any(r.startswith('Bed T1') and r.split('\t')[1] == 'Unknown' for r in rows)
               and any(r.startswith('Garden') and r.split('\t')[1] != 'Unknown' for r in rows), [held, rows])
-        press(page.locator('dialog[open] [data-hook=wf-review]'))
-        review = page.locator('dialog[open]').inner_text()
-        check('Its review shows each report\'s tape flow, for the grower to pick',
-              '0.176 gal/min from the beds planted that day' in review and '0.5 gal/min from the beds planted that day' in review, review[:900])
-        press(page.locator('dialog[open] [data-hook=wf-use-report]').first)
-        page.wait_for_timeout(100)
+        def pick(words):
+            js("LRFApp.setView('water'); LRFWaterView.openGarden('g-h0-tunnel')")
+            row = page.locator('[data-hook=gw-entry]').filter(has_text='disagree')
+            if page.locator('.np-w-entry[data-open=true]').count() == 0:
+                row.first.click()
+            offered = page.locator('[data-hook=gw-accept]').all_inner_texts()
+            page.locator('[data-hook=gw-accept]').nth(next((i for i, x in enumerate(offered) if words in x), 0)).click()   # what each says is checked by the caller
+            return offered
+        offered = pick('0.176')
+        check('Its entry shows each report\'s tape flow, for the grower to pick', len(offered) == 2 and '0.176 gal/min' in offered[0] and '0.5 gal/min' in offered[1], offered)
         picked = js(f"(g => ({{ review: g.unsettled.length, bed: LRFWaterFeed.runBeds ? LRFWaterFeed.runBeds(g)[0].gpm : null }}))({group.format('h0-run-metered-b')})")
         check('Picked, it is settled and its beds are shared by the report picked', picked['review'] == 0 and picked['bed'] is not None and abs(picked['bed'] - 0.176) < 1e-9, picked)
         js(f"""(() => {{ const b = LRFApp.state.plan.lrfNext.waterFeed, r = b.reports['h0-run'];
           const other = {{ ...r, id: 'h0-run-b', entered: '{year}-07-15T13:30:00.000Z', flow: {{ ...r.flow, gpm: 0.352, beds: {{ 'h0-bed-1': 0.352, 'h0-bed-4': 0 }} }} }};
           return LRFApp.saveWaterFeed({{ ...b, reports: {{ ...b.reports, [other.id]: other }} }}, 'The run, reported on another device with another flow'); }})()""")
-        js("LRFWaterView.gardenCard('g-h0-tunnel')")
+        set_up('g-h0-tunnel')
         js(opened)
         held = js(f"(g => ({{ ...LRFWaterFeed.water(g), listed: LRFWaterFeed.runSummary([g]).reviews.length }}))({group.format('h0-run-b')})")
-        check('Two reports of one unmetered watering with different tape flows are held: its gallons are not counted, it says why and is listed for review',
-              held == {'gallons': None, 'basis': 'Conflicting tape flow', 'listed': 1} and 'Conflicting tape flow' in page.locator('dialog[open]').inner_text(), held)
-        if press(page.locator('dialog[open] details', has_text='Conflicting tape flow').last.locator('[data-hook=wf-review]')):
-            press(page.locator('dialog[open] [data-hook=wf-use-report]'), 2)
+        check('Two reports of one unmetered watering with different tape flows are held: its gallons are not counted, and it is listed for review',
+              held == {'gallons': None, 'basis': 'Conflicting tape flow', 'listed': 1}, held)
+        pick('21')
         page.wait_for_timeout(100)
         picked = js(f"LRFWaterFeed.water({group.format('h0-run-b')})")
         check('Picked in review, it counts on the report picked (0.352 gal/min: 21.12 gal)', picked['basis'] == 'Estimated' and picked['gallons'] is not None and abs(picked['gallons'] - 21.12) < 1e-9, picked)
         page.keyboard.press('Escape')
         # recording a watering: the flow on the run's own day, stored on it
-        js("LRFApp.setView('water'); LRFWaterView.gardenCard('g-h0-tunnel')")
-        js(opened)
-        page.locator('dialog[open] [data-hook=wf-run]').first.click()
-        page.get_by_text('Use actual minutes', exact=True).click()
-        page.get_by_text('Time, status and controller details', exact=True).click()
-        page.get_by_label('Run started at').fill(f'{year}-04-20T08:00')
-        rate = page.locator('[data-hook=wf-run-rate]')
-        check('The record form offers the flow on the run\'s own day (April: three-line radishes, 0.264 gpm on the 0.22 tape), not today\'s (0.176)',
-              rate.is_visible() and '0.264 gal/min' in rate.inner_text(), rate.inner_text())
-        page.get_by_label('Run started at').fill(f'{year}-01-10T08:00')
-        flow_note = page.locator('[data-hook=wf-run-flow]')
-        check('On a day with nothing in the ground it offers no rate, never 0 gal/min, and says why',
-              not rate.is_visible() and flow_note.is_visible() and 'Nothing was planted' in flow_note.inner_text())
-        page.get_by_label('Actual minutes').fill('30')
-        page.locator('dialog[open] [data-hook=wf-submit]').click()
-        page.wait_for_timeout(100)
+        page.locator('[data-hook=gw-close]').click()
+        water(page, 'Irrigation')
+        page.locator('#wfWrap').get_by_label('Garden', exact=True).select_option('g-h0-tunnel')
+        card = Watering(page, opener='[data-hook=wf-run]')
+        card.minutes(60)
+        card.started(f'{year}-04-20T08:00')
+        gal = card.text().split(' gal\n')[0].split('\n')[-1]
+        check('The card works the gallons out from the flow on the run\'s own day (April: three-line radishes, 0.264 gpm on the 0.22 tape), not today\'s (0.176)', gal == '16', card.text())
+        card.started(f'{year}-01-10T08:00')
+        check('On a day with nothing in the ground it works out no gallons, never 0, and says so', 'not known' in card.text() and 'Nothing was planted' in card.text(), card.text())
+        card.minutes(30)
+        card.save()
+        card.close()
         kept = js("Object.values(LRFApp.state.plan.lrfNext.waterFeed.reports).find(r => r.at && r.at.startsWith(LRFApp.planYear() + '-01-10')) || null")
         check('Saved, that run keeps its typed rate and stores its flow as unknown, with the reason: its gallons are unknown',
               bool(kept) and kept.get('rate') == 0.64 and bool(kept.get('flow')) and kept['flow']['gpm'] is None and 'Nothing was planted' in kept['flow'].get('why', ''), kept)
-        page.keyboard.press('Escape')
-        # a metered watering recorded on the form stores its flow too, for its shares by bed
-        js("LRFApp.setView('water'); LRFWaterView.gardenCard('g-h0-tunnel')")
-        js(opened)
-        page.locator('dialog[open] [data-hook=wf-run]').first.click()
-        page.get_by_text('Time, status and controller details', exact=True).click()
-        page.get_by_label('Run started at').fill(f'{year}-07-15T06:00')
-        page.get_by_label('Metered gallons').fill('40')
-        page.get_by_text('Use actual minutes', exact=True).click()
-        page.locator('[data-hook=wf-run-rate] input').uncheck()   # metered, with no estimate asked for: its flow is still kept, for its shares
-        page.locator('dialog[open] [data-hook=wf-submit]').click()
-        page.wait_for_timeout(100)
+        # a metered watering stores its flow too, for its shares by bed
+        card = Watering(page, opener='[data-hook=wf-run]')
+        card.gallons(40)
+        card.started(f'{year}-07-15T06:00')
+        card.more()
+        card.fill('gw-ran', 45)
+        card.save()
+        card.close()
         met = js("Object.values(LRFApp.state.plan.lrfNext.waterFeed.reports).find(r => r.meter === 40) || null")
         check('A metered watering recorded on the form stores its flow for its shares by bed, and its gallons stay the meter\'s',
               bool(met) and bool(met.get('flow')) and abs(met['flow']['beds']['h0-bed-1'] - 0.176) < 1e-9 and not met.get('estimated'), met)
         page.keyboard.press('Escape')
         # a garden with no zones: the tape sheet says so, and prints nothing else in its place
-        js("LRFApp.setView('water'); LRFWaterView.gardenCard('g-h0-bench')")
+        set_up('g-h0-bench')
         js(opened)
         page.locator('dialog[open] [data-hook=wf-setup-tape]').click()
         bare = page.locator('[data-hook=wf-setup-preview]').inner_text()
         check('The tape sheet of a garden with no zones says so, with no stray word, and says a metered run keeps its gallons',
               'No zones yet' in bare and 'null' not in bare and 'undefined' not in bare and 'A metered run keeps its metered gallons' in bare, bare)
         page.keyboard.press('Escape')
-        # the Fertility lens's Season board carries the ledger beside the garden's figures
-        js("LRFApp.setView('water')")
-        water(page, 'Fertility')
-        page.locator('#wfWrap').get_by_role('button', name='Season', exact=True).click()
-        page.locator('#wfWrap').get_by_label('Garden', exact=True).select_option('g-h0-tunnel')
-        check('The Fertility lens\'s Season board shows the garden\'s water and feed by bed and week', page.locator('#wfWrap [data-hook=wf-ledger]').count() == 1)
+        check('The Fertility lens\'s Season board shows the garden\'s water and feed by bed and week', ledger().count() == 1)
         # a tape typed in with "Other…" is the one chosen when the sheet opens again
-        js("LRFWaterView.gardenCard('g-h0-tunnel')")
+        set_up('g-h0-tunnel')
         js(opened)
         page.locator('dialog[open] [data-hook=wf-setup-tape]').click()
         page.locator('[data-hook=wf-kit-tape]').select_option('other')
@@ -395,9 +399,7 @@ try:
             status: 'Completed', elapsed: 60, planned: null, meter: 50, rate: 0.64, source: 'Grower observation', flow: W.storedFlow(onEmpty, W.flowBasis(kit)) }};
           return LRFApp.saveWaterFeed({{ ...b, reports: {{ ...b.reports, [rWet.id]: rWet }} }}, 'Metered pre-planting wetting');
         }})()""")
-        js("LRFWaterView.gardenCard('g-h0-tunnel')")
-        js(opened)
-        unplanted = page.locator('dialog[open] [data-hook=wf-ledger-unplanted]')
+        unplanted = ledger().locator('[data-hook=wf-ledger-unplanted]')
         check('A metered run on a day with nothing planted says how many gallons went on with nothing planted (#142 item 2)',
               unplanted.count() == 1 and '50 gal went on with nothing planted' in unplanted.inner_text(), unplanted.count() and unplanted.inner_text())
 
@@ -414,18 +416,18 @@ try:
           const p3 = LRFApp.state.plan.plantings.find(p => p.id === 'h0-c'), b3 = LRFApp.state.plan.beds.find(x => x.id === 'h0-bed-3');
           return LRFApp.commit('Remove bed T3', [{{ before: p3, after: null }}, {{ kind: 'bed', before: b3, after: null }}], {{ unchecked: true }});
         }})()""")
-        js("LRFWaterView.gardenCard('g-h0-tunnel')")
+        set_up('g-h0-tunnel')
         js(opened)
-        rows = [r.inner_text() for r in page.locator('dialog[open] [data-hook=wf-ledger] [data-hook=wf-ledger-row]').all()]
+        rows = ledger_rows()
         check('After a recorded bed is deleted, its share stands as "A bed since removed" and the remaining bed is not Unknown (#142 item 3)',
               any(r.startswith('Bed T1') and r.split('\t')[1] != 'Unknown' for r in rows)
               and any(r.startswith('A bed since removed') and 'gal' in r for r in rows)
               and not any('h0-bed-3' in r for r in rows), rows)
+        set_up('g-h0-tunnel')
         page.locator('dialog[open] [data-hook=wf-reflow-open]').click()
         page.locator('dialog[open] [data-hook=wf-submit]').click()
         page.wait_for_timeout(100)
-        js(opened)
-        rows_after = [r.inner_text() for r in page.locator('dialog[open] [data-hook=wf-ledger] [data-hook=wf-ledger-row]').all()]
+        rows_after = ledger_rows()
         check('Working past waterings again after a bed is deleted keeps the removed bed\'s share and the remaining bed standing (#142 item 3)',
               any(r.startswith('Bed T1') and r.split('\t')[1] != 'Unknown' for r in rows_after)
               and any(r.startswith('A bed since removed') and 'gal' in r for r in rows_after), rows_after)
@@ -436,14 +438,14 @@ try:
           const b = LRFApp.state.plan.lrfNext.waterFeed;
           return LRFApp.saveWaterFeed({ ...b, setups: { ...b.setups, 'g-h0-tunnel': { gardenId: 'g-h0-tunnel', tape: 'missing-tape-id' } } }, 'Setup with missing tape');
         })()""")
-        js("LRFWaterView.gardenCard('g-h0-tunnel')")
+        ledger_miss = ledger().locator('[data-hook=wf-flow-status]').all_inner_texts()
+        set_up('g-h0-tunnel')
         js(opened)
         setup_miss = page.locator('dialog[open] [data-hook=wf-setup-flow-status]')
-        ledger_miss = page.locator('dialog[open] [data-hook=wf-ledger] [data-hook=wf-flow-status]')
         check('A setup naming a missing tape says so in Setup and the ledger instead of "worked with another tape" (#142 item 4)',
               setup_miss.count() == 1 and 'missing from the list' in setup_miss.inner_text()
-              and ledger_miss.count() == 1 and 'missing from the list' in ledger_miss.inner_text()
-              and 'not this garden’s now' not in ledger_miss.inner_text(), [setup_miss.count() and setup_miss.inner_text(), ledger_miss.count() and ledger_miss.inner_text()])
+              and len(ledger_miss) == 1 and 'missing from the list' in ledger_miss[0]
+              and 'not this garden’s now' not in ledger_miss[0], [setup_miss.count() and setup_miss.inner_text(), ledger_miss])
         page.locator('dialog[open] [data-hook=wf-setup-tape]').click()
         check('Opening Choose tape with a missing saved tape warns and selects the farm standard instead of failing (#142 item 4)',
               page.locator('dialog[open] [data-hook=wf-missing-tape]').count() == 1
@@ -458,14 +460,14 @@ try:
           delete setups['g-h0-tunnel'];
           return LRFApp.saveWaterFeed({ ...b, setups }, 'Tape cleared on another device');
         })()""")
-        js("LRFWaterView.gardenCard('g-h0-tunnel')")
+        ledger_none = ledger().locator('[data-hook=wf-flow-status]').all_inner_texts()
+        set_up('g-h0-tunnel')
         js(opened)
         setup_none = page.locator('dialog[open] [data-hook=wf-setup-flow-status]')
-        ledger_none = page.locator('dialog[open] [data-hook=wf-ledger] [data-hook=wf-flow-status]')
         clear_btn = page.locator('dialog[open] [data-hook=wf-clear-flows]')
         check('With no tape chosen, Setup and the ledger still report runs left on an earlier tape and offer "Use the typed flow again" (#142 item 1)',
               setup_none.count() == 1 and 'earlier tape' in setup_none.inner_text()
-              and ledger_none.count() == 1 and 'earlier tape' in ledger_none.inner_text()
+              and len(ledger_none) == 1 and 'earlier tape' in ledger_none[0]
               and clear_btn.count() == 1, [setup_none.count() and setup_none.inner_text(), clear_btn.count()])
         steps = js('LRFApp.state.undo.length')
         clear_btn.click()

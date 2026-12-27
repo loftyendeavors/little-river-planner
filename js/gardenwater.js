@@ -199,13 +199,15 @@
    * estimate false leaves an unmetered run's gallons unknown. feed: null (not said), { plain: true }, or { id, ratio, part, treated }.
    */
   function run(eng, book, said) {
+    // a skipped watering put nothing on, whatever was typed before it was said to be skipped
+    if (said.status === 'Skipped') said = { ...said, minutes: '', gallons: '', feed: null };
     const { zone } = said, beds = said.beds || [], day = Q.farmDayOf(said.at, Q.farmTimeZone(eng.plan)), flow = flowOf(eng, book, zone, beds, day);
     const metered = said.gallons != null && said.gallons !== '', worked = flow.on && beds.length && (flow.on.gpm == null || said.estimate !== false || metered);
     // a metered run keeps its flow too, only to share its gallons among its beds; a run never keeps both a tape's flow and none beside a typed one
     const rate = flow.on ? (worked ? flow.typed : null) : said.estimate !== false ? flow.typed : null;
     const r = W.run({ ...zone, beds, rate }, { id: '', at: said.at, elapsed: said.minutes ?? '', meter: said.gallons ?? '', planned: said.planned ?? '', status: said.status || 'Completed', source: said.source || 'Grower observation' });
     if (worked) r.flow = W.storedFlow(flow.on, W.flowBasis(flow.kit));
-    if (r.status === 'Skipped' || !said.feed) return r;
+    if (!said.feed) return r;
     if (said.feed.plain) r.feed = W.injectedFeed(null, null, 'plain');
     else {
       const dosatron = D.one(book, said.feed.id);

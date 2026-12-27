@@ -43,7 +43,7 @@ It is built for and used at Little River Farm, a small farm with field beds, tun
 ### Run the houses and the water
 
 - **Climate.** Live readings, tonight's outlook and the controls of each greenhouse, through its HeadGrower controller.
-- **Water.** Every irrigation zone's week, sized on Monday for one approval, with the extra runs that a dry week asks for. Irrigation clocks (Hunter Hydrawise), fertilizer tanks and injectors, soil meters, lab results and leaks.
+- **Water.** Every irrigation zone's week, sized on Monday for one approval, with the extra runs that a dry week asks for. A garden's own page shows the water it got since planting and how much of the week's need was met. Irrigation clocks (Hunter Hydrawise), fertilizer tanks and injectors, soil meters, lab results and leaks.
 - **The farm walk.** One question a page, on a phone, in the greenhouse: how the plants look, how thick the stems are, leaks, and what is wrong and where, touched on a drawing of the beds. It asks again about each problem until it is gone, and ends on the week's jobs.
 - **One weekly move for each house.** The walk and the readings feed one set of rules, which suggests a single change for the week and says why.
 

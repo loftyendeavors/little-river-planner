@@ -256,7 +256,7 @@
 .np-w-goals > header { align-items: center; }
 .np-w-goal-row { display: flex; align-items: center; justify-content: space-between; min-height: 64px; border-bottom: 1px solid var(--np-line); }
 .np-w-goal-row > p > * { display: block; }
-.np-w-goals > .np-seg, .np-w-side > .np-seg, .np-w-about > .np-seg, .np-w-water .np-seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
+.np-w-goals > .np-seg, .np-w-side > .np-seg, .np-w-fed > .np-seg, .np-w-about > .np-seg, .np-w-water .np-seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
 .np-w-goals > footer { display: grid; margin-top: auto; }
 .np-w-link { padding: 0; border: 0; background: none; color: var(--np-g4); font: 600 var(--np-type-15)/20px var(--np-face); }
 /* minus and plus round a figure that can be typed */
@@ -336,6 +336,8 @@
 .np-water[data-phone] .np-w-percent > p:first-child small { font: 600 var(--np-type-20)/24px var(--np-face); }
 .np-water[data-phone] .np-w-share > small { display: none; }
 .np-water[data-phone] .np-w-bed-tiles { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.np-water[data-phone] .np-w-bed-tiles > button { gap: 0; }
+.np-water[data-phone] .np-w-bed-tiles :is(.np-tile, .np-tile > *) { width: 24px; height: 24px; }
 .np-water[data-phone] .np-w-side > .np-w-said:last-child { text-align: center; }
 .np-water[data-phone] .np-w-side { gap: var(--np-space-8); }
 .np-w-dosa .np-w-ring { width: 56px; height: 56px; }

@@ -1495,7 +1495,8 @@ t('a watering written down keeps its zone, its beds and its gallons; a bed left 
   assert.deepEqual([gallons(all), gallons(one), one.beds, all.zoneId], [90, 45, ['b-tom'], 'z']);
   assert.equal(gallons(GW.run(eng, book, { zone, beds: zone.beds, at, minutes: 45, estimate: false })), null);
   assert.equal(gallons(GW.run(eng, book, { zone, beds: zone.beds, at, gallons: 70 })), 70);
-  assert.equal(GW.run(eng, book, { zone, beds: zone.beds, at, status: 'Skipped' }).status, 'Skipped');
+  const skipped = GW.run(eng, book, { zone, beds: zone.beds, at, minutes: 45, gallons: 70, status: 'Skipped' });
+  assert.deepEqual([skipped.status, skipped.elapsed, skipped.meter, gallons(skipped)], ['Skipped', 0, null, 0]);
   assert.throws(() => GW.run(eng, book, { zone, beds: zone.beds, at }));
 });
 t('in a garden with a tape the flow is the beds planted that day, with no zone needed, and it is kept on the watering', () => {

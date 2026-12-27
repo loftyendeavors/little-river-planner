@@ -2921,8 +2921,6 @@ body[data-view="water"] .work { grid-template-rows: minmax(0,1fr); }
   body[data-view="water"] .wf-more .btn { display: block; min-height: var(--control-phone); }
 }
 
-.wf-work-actions { display: flex; flex-wrap: wrap; gap: var(--space-8); }
-.wf-work-actions .btn { min-height: var(--control); }
 .dialog.wf-work-sheet { width: min(520px,94vw); max-width: 94vw; }
 .wf-stack, .wf-group { display: grid; gap: var(--space-8); min-width: 0; }
 .wf-group { margin: 0; border: 1px solid var(--line); border-radius: var(--corner-12); padding: var(--space-12) var(--space-16); }
@@ -2932,7 +2930,7 @@ body[data-view="water"] .work { grid-template-rows: minmax(0,1fr); }
 .wf-result { margin: 0; padding: var(--space-12); background: var(--surface); border-radius: var(--corner-8); font-variant-numeric: tabular-nums; }
 .wf-work-sheet .wf-section > summary { margin-bottom: var(--space-8); }
 @media (max-width: 700px) {
-  .wf-work-actions .btn, .wf-work-sheet :is(button,select,input:not([type="checkbox"])) { min-height: var(--control-phone); }
+  .wf-work-sheet :is(button,select,input:not([type="checkbox"])) { min-height: var(--control-phone); }
   .wf-work-sheet { padding: var(--space-16); }
 }
 
