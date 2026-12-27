@@ -18,6 +18,7 @@ And of the work done on it by hand (#1391), each step with the pointer and each 
  14. a garden moved and turned, the rest where it was; Edit layout and back; opened again from a backup; Start over
  15. what the beds earn adds up to the Forecast's own figure
  16. out of season the day stays through a planting and through a change made on the Timeline; a planting in hand follows its plan
+ 17. a link with an arrangement asks first; then its gardens stand there, a snapshot is kept, nothing else changed, and one Undo takes it back
 No picture is compared and no wording is checked.
 """
 import asyncio, functools, http.server, json, sys, threading
@@ -27,6 +28,16 @@ results = []
 def check(name, ok, detail=None): results.append({'name': name, 'ok': bool(ok), 'detail': None if ok else detail})
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
+# the plan before, while the link asks, once it is agreed to, and after one Undo; and what is left of the plan when the Map's own words are taken out of it
+LINK = """async () => { const A = LRFApp, S = A.state, w = ms => new Promise(r => setTimeout(r, ms)), until = async f => { for (let i = 0; i < 60 && !f(); i++) await w(100); return !!f(); };
+  const rest = () => JSON.stringify([S.plan.beds, S.plan.plantings, S.plan.gardens.map(({ onMap, ...g }) => g), S.plan.varieties.map(({ short, ...v }) => v)]), marks = () => JSON.stringify([S.plan.gardens.map(g => g.onMap || null), S.plan.varieties.map(v => v.short || '')]);
+  const g = S.plan.gardens[0], v = S.plan.varieties[0], before = [rest(), marks()], kept = (await A.snapshots()).rows.length, undo = S.undo.length;
+  const link = { v: 1, gardens: { [g.id]: { x: 40, y: 900, name: 'Moved' }, gone: { x: 1, y: 1 } }, short: { [v.id]: 'Shorty' } };
+  location.hash = '#map=' + btoa(JSON.stringify(link)).replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, '');
+  const asked = await until(() => document.querySelector('dialog[open] .btn.primary')), waited = marks() === before[1], clean = !location.hash;
+  if (!asked) return { asked }; document.querySelector('dialog[open] .btn.primary').click(); await until(() => S.undo.length > undo);
+  const at = S.plan.gardens.find(x => x.id === g.id).onMap || {}, out = { asked, waited, clean, moved: at.x === 40 && at.y === 900 && at.name === 'Moved', named: S.plan.varieties.find(x => x.id === v.id).short === 'Shorty', else: rest() === before[0], kept: (await A.snapshots()).rows.length > kept };
+  A.undo(); return { ...out, undone: marks() === before[1] && rest() === before[0] }; }"""
 def clock(day): return "{const D=Date,at=+new D('%sT12:00:00'),t0=performance.now();globalThis.Date=class extends D{constructor(...a){a.length?super(...a):super(at+performance.now()-t0)}static now(){return at+performance.now()-t0}}}" % day
 NAMES = """() => { const v = LRFMapPage.view(), out = [], boxes = [...v.names.values()].filter(n => n.text).map(n => { const q = v.screen(n.g.sheet); return { t: n.text, x: q[0] + 1, y: q[1] - 23, w: n.w, h: 16, q }; });
   boxes.forEach((a, i) => boxes.forEach((b, j) => { if (i === j) return; if (i < j && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h) out.push(a.t + ' over ' + b.t);
@@ -230,6 +241,7 @@ async def main():
         await worked(g, lambda data: page(f'{year}-06-20', data))
         check('no error', not g.errors, g.errors[:3]); await g.context.close()
         g = await page(f'{year}-06-20', plan); check('in season it opens on today', await g.evaluate("LRFEngine.d2s(LRFMapPage.say().dateOf[LRFMapPage.view().day])") == f'{year}-06-20'); await g.context.close()
+        g = await page(f'{year}-06-20', plan); link = await g.evaluate(LINK); check('an arrangement in a link: asked first, a snapshot kept, the gardens stand there and nothing else changed, one Undo', len(link) == 8 and all(link.values()), link); await g.context.close()
         g = await page(f'{year - 1}-12-25', plan); stay = await g.evaluate(STAYS); await g.context.close(); g = await page(f'{year - 1}-12-25', plan); back = await g.evaluate(BACK); await g.context.close()
         check('planted with Shift out of season, the day stays and another is in hand', bool(stay.get('plant')) and len(set(stay['plant'][:3])) == 1 and stay['plant'][3], stay)
         check('a planting in hand goes with the day the plan has now', bool(stay.get('move')) and stay['move'][0] == stay['move'][1] and stay['move'][2] == stay['move'][3], stay)
