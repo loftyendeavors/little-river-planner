@@ -1734,6 +1734,36 @@
     return null;
   }
 
+  const NEW_VOICE = /^(?:(?:change|pick|choose|try) (?:your|her|scouts|a|another|a different|a new) voices?|(?:your|scouts|other) voices?|(?:hear|try) (?:other|the) voices)$/;
+  // The same work in every voice, so that the voice is all that differs: a greeting, crops, a bed, an amount and a question.
+  const SAMPLE = 'Morning! You have 7 jobs today. There’s lettuce and basil to sow, and peppers to plant out in House A, beds 2 and 3. That’s 8 and a half pounds of tomatoes from bed 4. Want me to save it?';
+  /** Hear Scout in each voice she can have, and keep one. */
+  function pickVoice(q, heard = null, note = '') {
+    const s = service();
+    if (!s) return sayInfo(q, 'I can’t reach my other voices', 'This page isn’t connected to the farm’s cloud.', [], {});
+    let shown = 0;
+    const nodes = infoNodes('Which voice?', note || 'Press one to hear it. They all say the same thing.');
+    const btns = root.LRFScoutVoice.VOICES.map(v =>
+      makeBtn((v === heard ? '✓ ' : '') + v.name, () => {
+        root.LRFScoutVoice.wake();
+        pickVoice(null, v);
+        root.LRFScoutDay.speak(SAMPLE, { service: { ...s, voice: v.id }, onMiss: () => !bar.hidden && pickVoice(null, null, `${v.name} didn’t come through. Press it once more.`) });
+      }, { detail: v.kind })
+    );
+    if (heard) {
+      btns.push(makeBtn('Keep ' + heard.name, async () => {
+        const kept = await root.LRFScoutVoice.keep(s, heard.id);
+        // the grower may have gone on meanwhile, and a change waiting for their yes is never taken off the screen by this
+        if (turns.at(-1)?.id !== shown || transient || stopVoice) return;
+        if (kept) sayInfo(null, heard.name + ' is Scout’s voice now', 'On every device.', [], { speech: 'Okay, this is me from now on.', spoken: true });
+        else pickVoice(null, heard, 'That didn’t save. Try it again.');
+      }, { primary: true }));
+    }
+    nodes.push(h('div.sc-stack', btns));
+    const opts = { kind: 'info', speech: '' };
+    shown = (q == null ? updateTurn(nodes, opts) : pushTurn(q, nodes, opts)).id;
+  }
+
   async function runQuery(raw, opts = {}) {
     const text = String(raw || '').trim();
     if (!text) return;
@@ -1850,6 +1880,8 @@
         speech: 'I can’t do that one for you. You’ll need to do it yourself in the planner.',
       });
     }
+
+    if (NEW_VOICE.test(qClean)) return pickVoice(text);
 
     if (actions.verb(text) === 'menu') {
       pending = null;
