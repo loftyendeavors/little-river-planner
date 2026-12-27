@@ -8,8 +8,8 @@
   const { h, s, num } = UI, eng = () => App.state.engine, dated = iso => root.LRFEngine.s2d(iso);
 
   // ── what is open ──
-  // show: 'got', 'goals', 'write', 'zone' (js/zoneview.js), 'meters' (js/soilmeterview.js) or 'pick' (which garden). entry: the row that is open. leave: back to where the page was opened from.
-  const at = { id: '', show: '', entry: '', all: false, more: false, goals: null, card: null, zone: null, meter: null, leave: null };
+  // show: 'got', 'goals', 'write', 'zone' (js/zoneview.js), 'meters' (js/soilmeterview.js), 'shelf' (js/fertshelfview.js) or 'pick' (which garden). entry: the row that is open. leave: back to where the page was opened from.
+  const at = { id: '', show: '', entry: '', all: false, more: false, goals: null, card: null, zone: null, meter: null, shelf: null, leave: null };
   /** Parts drawn again while a figure is typed: all but the field in hand, which would lose its place. */
   let live = [];
   const slot = (el, make) => {
@@ -19,13 +19,13 @@
   };
   const typed = () => live.forEach(([el, make]) => el.replaceChildren(...[make()].flat(Infinity).filter(Boolean)));
 
-  function open(id, { show = 'got', entry = '', zoneId, station, meter, leave }) {
-    Object.assign(at, { id, show, entry, all: false, more: false, goals: null, card: show === 'write' ? fresh(id, zoneId) : null, zone: show === 'zone' || station ? root.LRFZoneView.fresh(id, { zoneId, station }) : null, meter: show === 'meters' ? root.LRFSoilMeterView.fresh(id, { meter }) : null, leave, from: show, to: station ? 'zone' : 'write' });
+  function open(id, { show = 'got', entry = '', zoneId, station, meter, shelf, leave }) {
+    Object.assign(at, { id, show, entry, all: false, more: false, goals: null, card: show === 'write' ? fresh(id, zoneId) : null, zone: show === 'zone' || station ? root.LRFZoneView.fresh(id, { zoneId, station }) : null, meter: show === 'meters' ? root.LRFSoilMeterView.fresh(id, { meter }) : null, shelf: show === 'shelf' ? root.LRFFertShelfView.fresh(shelf) : null, leave, from: show, to: station ? 'zone' : 'write' });
   }
   const isOpen = () => !!at.show;
   function shut() {
     at.show = '';
-    at.card = at.goals = at.zone = at.meter = null;
+    at.card = at.goals = at.zone = at.meter = at.shelf = null;
     live = [];
   }
   function leave() {
@@ -93,7 +93,8 @@
     v.ctx.redraw();
     document.getElementById('waterView').scrollTop = 0;
   }
-  const setUp = v => beside(v, { show: 'zone', zone: root.LRFZoneView.fresh(v.id, {}) }), toMeters = v => beside(v, { show: 'meters', meter: root.LRFSoilMeterView.fresh(v.id) });
+  const setUp = v => beside(v, { show: 'zone', zone: root.LRFZoneView.fresh(v.id, {}) }), toMeters = v => beside(v, { show: 'meters', meter: root.LRFSoilMeterView.fresh(v.id) }),
+    toShelf = v => beside(v, { show: 'shelf', shelf: root.LRFFertShelfView.fresh({ mode: 'spread', garden: v.id }) });
 
   // ── what it got ──
   /** A round step for the chart's scale: no more than `most` lines up to `top`. */
@@ -252,7 +253,7 @@
       Object.assign(at, { show: 'write', card: fresh(v.id) });
       v.ctx.redraw();
     }, { hook: 'gw-write', look: 'go', big: true, shut: v.shut });
-    const spread = key('Spread fertilizer', () => v.ctx.spread(v.id), { hook: 'gw-spread', look: 'pale', big: true, shut: v.shut }), test = key('Add a test', () => v.ctx.test(null, v.id), { hook: 'gw-add-test', look: 'pale', big: true, shut: v.shut });
+    const spread = key('Spread fertilizer', () => toShelf(v), { hook: 'gw-spread', look: 'pale', big: true, shut: v.shut }), test = key('Add a test', () => v.ctx.test(null, v.id), { hook: 'gw-add-test', look: 'pale', big: true, shut: v.shut });
     if (!v.phone) return [h('div.np-w-two', gotCard(v, entryRows(v)), at.show === 'goals' ? goalsCard(v) : h('section.np-card.np-w-side', { 'aria-label': 'This week' }, needPart(v), goalPart(v), h('footer', write, spread, test)))];
     if (at.show === 'goals') return [goalsCard(v)];
     return [gotCard(v), h('section.np-card.np-w-side', { 'aria-label': 'This week' }, needPart(v)), h('section.np-card.np-w-side', { 'aria-label': 'Feed' }, goalPart(v)), v.entries.length ? h('section.np-card', { 'aria-label': 'Entries' }, entryRows(v)) : null,
@@ -274,6 +275,7 @@
       box.style.width = `${Math.max(1, (box.value || none || '0').length) + (big ? 0.2 : 0.6)}ch`;
     }
     const go = way => () => {
+      if (box.value === '' && first && way < 0) return;   // nothing is said yet, so there is nothing to take from
       const was = box.value === '' ? 0 : Number(box.value), next = box.value === '' && first ? first : Math.max(0, way > 0 ? (Math.floor(was / by) + 1) * by : (Math.ceil(was / by) - 1) * by);
       box.value = String(next);
       size();
@@ -561,6 +563,7 @@
     const book = App.state.plan.lrfNext?.waterFeed || {}, day = E.farmDayOf(Date.now(), E.farmTimeZone(App.state.plan)), phone = P.onPhone(), base = { ctx, book, day, phone, id: at.id, shut: !!App.windowState(), name: at.id ? nameOf(at.id) : 'Water',
       ahead: App.planYear() > Number(day.slice(0, 4)) ? App.planYear() : 0 };
     if (at.show === 'pick') return base;
+    if (at.show === 'shelf') return { ...base, shelf: at.shelf, name: 'Fertilizer' };
     if (at.show === 'zone') return { ...base, zone: at.zone };
     if (at.show === 'meters') return { ...base, meter: at.meter };
     base.fed = ctx.fed(at.id);
@@ -569,26 +572,29 @@
     const year = Math.min(App.planYear(), Number(day.slice(0, 4))), season = G.season(eng(), book, at.id, day, year), week = G.thisWeek(eng(), book, at.id, day, ctx.weather());
     return { ...base, season, week, before: G.weeksBefore(eng(), book, at.id, season.weeks.slice(0, -1), ctx.kept), entries: G.entries(eng(), book, at.id, ctx.tests(at.id)) };
   }
-  const WORDS = { got: 'What it got', goals: 'What it got', write: 'Write down a watering', zone: 'Set up a zone' };
-  /** What js/zoneview.js and js/soilmeterview.js draw with. to(id, zone): the page moves on to another zone, in this garden or another. */
-  const tools = { key, choice, dial, slot, typed, inBed, bedRow, count, inches, gallons, to: (id, zone) => Object.assign(at, { id, zone }) };
+  const WORDS = { got: 'What it got', goals: 'What it got', write: 'Write down a watering', zone: 'Set up a zone', shelf: 'On the shelf' };
+  /** What js/zoneview.js, js/soilmeterview.js and js/fertshelfview.js draw with. to(id, zone): the page moves on to another zone, in this garden or another. */
+  const tools = { key, choice, dial, rings, slot, typed, inBed, bedRow, count, inches, gallons, to: (id, zone) => Object.assign(at, { id, zone }) };
   /** Draws the page into its place. Gives false, and draws nothing, once its garden is gone from the farm or switched off. */
   function render(host, ctx) {
-    if (at.show !== 'pick' && !ctx.gardens().some(g => g.id === at.id)) {
+    if (!(at.show === 'pick' || (at.show === 'shelf' && !at.id)) && !ctx.gardens().some(g => g.id === at.id)) {
       shut();
       return false;
     }
     live = [];
-    const v = look(ctx), held = root.LRFDosatronView.focused(host), inside = at.from === 'got' && ['write', 'zone', 'meters'].includes(at.show);
+    const v = look(ctx), held = root.LRFDosatronView.focused(host), inside = at.from === 'got' && ['write', 'zone', 'meters', 'shelf'].includes(at.show);
     const back = at.show === 'meters' && (at.meter.mode !== 'look' || at.meter.face) ? () => {
       root.LRFSoilMeterView.back(at.meter);
       ctx.redraw();
+    } : at.show === 'shelf' && at.shelf.face ? () => {
+      root.LRFFertShelfView.back(at.shelf);
+      ctx.redraw();
     } : inside || (at.show === 'goals' && v.phone) ? () => {
-      Object.assign(at, { show: 'got', card: null, goals: null, zone: null, meter: null });
+      Object.assign(at, { show: 'got', card: null, goals: null, zone: null, meter: null, shelf: null });
       ctx.redraw();
     } : leave;
     v.done = back;
-    const page = { got: gotPage, goals: gotPage, write: writePage, zone: x => root.LRFZoneView.page(x, tools), meters: x => root.LRFSoilMeterView.page(x, tools), pick: pickPage }[at.show](v), words = at.show === 'goals' && v.phone ? titled(goalWords(v)) : at.show === 'meters' ? root.LRFSoilMeterView.heading(at.meter) : WORDS[at.show === 'pick' ? at.to : at.show];
+    const page = { got: gotPage, goals: gotPage, write: writePage, zone: x => root.LRFZoneView.page(x, tools), meters: x => root.LRFSoilMeterView.page(x, tools), shelf: x => root.LRFFertShelfView.page(x, tools), pick: pickPage }[at.show](v), words = at.show === 'goals' && v.phone ? titled(goalWords(v)) : at.show === 'meters' ? root.LRFSoilMeterView.heading(at.meter) : WORDS[at.show === 'pick' ? at.to : at.show];
     host.toggleAttribute('data-phone', v.phone);
     host.replaceChildren(h('div.np-w-garden', { dataset: { show: at.show, garden: at.id } }, [head(v, words, back), page].flat(Infinity).filter(Boolean)));
     held();

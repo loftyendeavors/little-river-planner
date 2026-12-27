@@ -322,7 +322,7 @@
     if ((week || tab === 'benches') && !root.LRFSowView.where().week) root.LRFSowView.place(null, T.monday(E.d2s(App.state.date)));
     drawHead(lead);
     if (week) root.LRFNurseryWeek.draw(host, had);
-    else add(host, tab === 'benches' ? benchesTab() : tab === 'live' ? liveTab() : tab === 'supplies' ? [suppliesTab(), root.LRFWaterView.supplies()] : Bench.setup());
+    else add(host, tab === 'benches' ? benchesTab() : tab === 'live' ? liveTab() : tab === 'supplies' ? [suppliesTab(), root.LRFFertShelfView.door()] : Bench.setup());
     if (had && !week && $(had)) $(had).focus({ preventScroll: true });
     drawn = tab;
     scroller.scrollTop = keep;
