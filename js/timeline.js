@@ -425,6 +425,8 @@
   /** A row off the page is not drawn until it is scrolled to. It is given its height here so the page is as tall either way. */
   const rowEl = (spec, attrs, label, lane, two) => h(spec, { ...attrs, style: { containIntrinsicBlockSize: `auto ${Math.max(two ? 36 : 0, parseFloat(lane.style.height))}px` } }, label, lane);
 
+  /** A bed in the open stands on ground that is cold before the last frost and after the first; under cover it is the same all year. */
+  const inOpen = garden => (garden && garden.type === 'field' ? '.in-open' : '');
   /** Which part of the farm a space belongs to, for the filters. A garden with towers and beds shows under both. */
   function sectionOf(eng, bed, garden) {
     if (eng.isPool(bed)) return 'trays';
@@ -458,9 +460,9 @@
     const days = yearDays(), ticks = clear($('tlTicks')), grid = clear($('tlGrid')), marks = clear($('tlMarks'));
     // every other month has a ground of its own, so a month is read down the whole chart without a rule
     for (let m = 0; m < 12; m += 2) grid.append(h('i.g-month', { style: at(idx(new Date(year, m, 1)), idx(new Date(year, m + 1, 0)) - idx(new Date(year, m, 1)) + 1) }));
-    for (const [d, words] of [[frost.last, 'last frost'], [frost.first, 'first frost']]) {
+    for (const [name, d, words] of [['--thaw', frost.last, 'last frost'], ['--frost', frost.first, 'first frost']]) {
+      $('tlInner').style.setProperty(name, E.validDate(d) ? idx(d) : name === '--thaw' ? -99 : 999);   // a farm with no frost dates is warm all year
       if (!E.validDate(d) || d.getFullYear() !== year) continue;
-      grid.append(h('i.g-frost', { style: at(idx(d)) }));
       marks.append(h('span.np-tl-frost', { style: at(idx(d)), title: `${words.charAt(0).toUpperCase() + words.slice(1)}, ${day(d)}`, dataset: { hook: 'tl-frost' } }, words));
     }
     if (tier === 'months') return;
@@ -531,7 +533,7 @@
     }
     for (const item of items) { const el = plantingBar(item, item.lane); if (el) lane.append(el); }
     const selBed = pick.row === bed.id, twice = lanes > 1 && eng.isSoilBed(bed) ? twiceIn(eng, items) : '';
-    body.append(rowEl('div.np-tl-row' + (selBed ? '.sel' : '') + (extra && extra.cls || ''), { dataset: { hook: 'tl-space', bed: bed.id, ...(extra && extra.dataset || {}) } }, labelEl(label, small, twice ? { title: twice, dataset: { twice: '', hook: 'tl-twice' } } : {}), lane, !!extra));
+    body.append(rowEl('div.np-tl-row' + (selBed ? '.sel' : '') + inOpen(eng.gardenOf(bed)) + (extra && extra.cls || ''), { dataset: { hook: 'tl-space', bed: bed.id, ...(extra && extra.dataset || {}) } }, labelEl(label, small, twice ? { title: twice, dataset: { twice: '', hook: 'tl-twice' } } : {}), lane, !!extra));
   }
   /** Where the words over a bar have to end: at what comes next in the same line, a planting or open ground. Asked at each fitting, as open ground is found after the first drawing. */
   function nameRoom(items, open) {
@@ -659,12 +661,12 @@
         title: `${App.cropLabel(g.list[0].p)} · ${plural(n, 'tower')} (${towers.join(', ')}) · in ${day(g.list[0].r.field)} · harvest ${span(g.list[0].r.first, g.list[0].r.last)}. Click to open the bank.` });
       if (el) lane.append(el);
     }
-    body.append(rowEl('div.np-tl-row.np-tl-bank', { dataset: { fold: key } }, labelEl('All towers', plural(spaces.reduce((s, b) => s + eng.capOf(b), 0), 'site'), { title: 'Show every tower on a row of its own' }), lane, true));
+    body.append(rowEl('div.np-tl-row.np-tl-bank' + inOpen(garden), { dataset: { fold: key } }, labelEl('All towers', plural(spaces.reduce((s, b) => s + eng.capOf(b), 0), 'site'), { title: 'Show every tower on a row of its own' }), lane, true));
   }
 
   /** A space of crates with many plantings: one row per crop, a month's planting drawn as one bar, until the crop is opened. */
   function crateRows(body, eng, bed, items) {
-    body.append(rowEl('div.np-tl-row.np-tl-space.np-tl-ct', { dataset: { bed: bed.id } }, labelEl(String(bed.bed), `${num(eng.capOf(bed))} ${eng.capUnit(bed)}`), laneEl(0), true));
+    body.append(rowEl('div.np-tl-row.np-tl-space.np-tl-ct' + inOpen(eng.gardenOf(bed)), { dataset: { bed: bed.id } }, labelEl(String(bed.bed), `${num(eng.capOf(bed))} ${eng.capUnit(bed)}`), laneEl(0), true));
     const byCrop = new Map();
     for (const item of items) { if (!byCrop.has(item.p.cropId)) byCrop.set(item.p.cropId, []); byCrop.get(item.p.cropId).push(item); }
     const crops = [...byCrop.keys()].sort((a, b) => natural((eng.crop(a) || {}).name, (eng.crop(b) || {}).name));
@@ -681,7 +683,7 @@
           title: `${name} · ${plural(n, 'planting')} in ${plural(holds, unit)}${varieties.size ? ` · ${[...varieties].slice(0, 6).join(', ')}${varieties.size > 6 ? ` and ${num(varieties.size - 6)} more` : ''}` : ''} · in ${day(new Date(g.from))}. Click to open ${name.toLowerCase()} to its plantings.` });
         if (el) lane.append(el);
       }
-      body.append(rowEl('div.np-tl-row.np-tl-crop', { dataset: { bed: bed.id, crop: cropId, fold: key } }, labelEl(label, plural(list.length, 'planting')), lane, true));
+      body.append(rowEl('div.np-tl-row.np-tl-crop' + inOpen(eng.gardenOf(bed)), { dataset: { bed: bed.id, crop: cropId, fold: key } }, labelEl(label, plural(list.length, 'planting')), lane, true));
     }
   }
 
@@ -1079,13 +1081,18 @@
     const el = $('tlCursor');
     const hasRows = dirty || !!$('tlBody').querySelector('.np-tl-group, .np-tl-row'), said = $('tlToday');
     el.hidden = said.hidden = !hasRows;
-    if (!hasRows) return;
+    if (!hasRows) return underNames();
     for (const x of [el, said]) x.style.setProperty('--a', idx(App.state.date));
     said.textContent = UI.day(App.state.date);
     underNames();
   }
-  /** The line of the day stops at the names: slid under them, it would run over the bed numbers. */
-  function underNames() { $('tlCursor').style.visibility = $('tlToday').style.visibility = idx(App.state.date) + 0.5 < leftDay ? 'hidden' : ''; }
+  /** The line of the day stops at the names: slid under them, it would run over the bed numbers. What shows then is all ahead of the day. */
+  function underNames() {
+    const day = idx(App.state.date), under = day + 0.5 < leftDay, line = $('tlCursor').hidden || under ? -999 : day;
+    $('tlCursor').style.visibility = $('tlToday').style.visibility = under ? 'hidden' : '';
+    if (line !== lined) $('tlInner').style.setProperty('--now', lined = line);   // every row and bar reads it: written only when it moves
+  }
+  let lined = null;
 
   // ── scale and filter ──
   function showScale() {
