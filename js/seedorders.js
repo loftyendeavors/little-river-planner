@@ -27,12 +27,16 @@
   const build = () => S.sheetOf(m, { amounts: ask.amounts, added: ask.added, coverFor });
   /** "1 of 50, 1 of 15": how a cover reads, a size as its count or its weight. */
   const packWords = (pack, unit) => (unit === 'seeds' && !(pack.stated === 'weight') ? num(pack.seeds) : pack.text || `${num(holds(pack, unit), 1)} g`);
+  /** What a cover is made of: [how many, of what size, 'packet' or 'lot'], or none where no size is known. */
+  function pairsOf(cover, unit, v) {
+    if (!cover) return [];
+    if (cover.how === 'sizes') return cover.items.map(i => [i.n, packWords(i.pack, unit), 'packet']);
+    if (cover.how === 'packet') return [[Math.round(cover.total / v.seedsPerPacket), num(v.seedsPerPacket), 'packet']];
+    return cover.how === 'lots' ? [[Math.round(cover.total / cover.lot), num(cover.lot), 'lot']] : [];
+  }
   function coverWords(cover, unit, v) {
-    if (!cover) return '';
-    if (cover.how === 'sizes') return cover.items.map(i => `${num(i.n)} of ${packWords(i.pack, unit)}`).join(', ');
-    if (cover.how === 'packet') return `${num(Math.round(cover.total / v.seedsPerPacket))} of ${num(v.seedsPerPacket)}`;
-    if (cover.how === 'lots') return `${num(Math.round(cover.total / cover.lot))} of ${num(cover.lot)}`;
-    return cover.text;
+    const L = pairsOf(cover, unit, v);
+    return L.length ? L.map(([n, size]) => `${num(n)} of ${size}`).join(', ') : cover ? cover.text : '';
   }
 
   // ── what to order ──
@@ -67,9 +71,11 @@
         schedule();
       } }, h('option', { value: 'least', selected: at < 0 }, first), others.map(([p, i]) => h('option', { value: String(i), selected: i === at }, one(p))), h('option', { value: 'amount' }, 'Another amount…')));
   }
+  const dayOf = l => (l.short > 0 && page.shortFrom(l.row)) || l.row.first;   // seed on hand can cover the first sowings: the day that counts is the first it doesn't
+  const byDay = (a, b) => (+dayOf(a) || Infinity) - (+dayOf(b) || Infinity) || a.variety.name.localeCompare(b.variety.name);
   /** What a line is and when it is wanted by. */
   function underLine(l) {
-    const when = l.row.first ? `${sold(l.unit) ? 'sown' : 'out'} ${page.longDay(l.row.first)}` : '';
+    const d = dayOf(l), when = d ? `${sold(l.unit) ? 'sown' : 'out'} ${page.longDay(d)}` : '';
     return l.crop && when ? [h('span', `${cropName(l.crop)}, `), h('span', when)] : l.crop ? cropName(l.crop) : when.charAt(0).toUpperCase() + when.slice(1);
   }
   const orderLine = l => h('div.np-so-r', { dataset: { line: l.key } }, page.tileOf({ v: l.variety, crop: l.crop }), h('div.np-sd-w', h('b', l.variety.name), h('small', underLine(l))),
@@ -78,12 +84,11 @@
     if (!S.markOrdered(g)) return;
     for (const l of g.lines) { drop(l.key); ask.added.delete(l.variety.id); }
   }
-  const soonest = (a, b) => (a.row.first ? +a.row.first : Infinity) - (b.row.first ? +b.row.first : Infinity) || a.variety.name.localeCompare(b.variety.name);
   function supplierPart(g, main) {
     return h('section.np-so-group', { dataset: { supplier: g.key || '-' }, 'aria-label': g.key ? g.name : 'No supplier on file' },
       h('header', h('b', g.key ? g.name : 'No supplier on file'), h('small', [plural(g.lines.length, 'line'), g.unpriced && g.unpriced < g.lines.length ? `${num(g.unpriced)} with no price` : ''].filter(Boolean).join(', ')), h('b.np-so-cost', g.cost > 0 ? SL.money(g.cost) : ''),
         page.key('Mark as ordered', () => order(g), main ? { look: 'go' } : {}, { hook: 'order-mark', key: `mark|${g.key}` })),
-      g.lines.slice().sort(soonest).map(orderLine));
+      g.lines.slice().sort(byDay).map(orderLine));
   }
   function addOne(sheet) {
     if (!ask.adding) return h('button.np-so-add', { type: 'button', dataset: { hook: 'order-add', key: 'add-line' }, onclick: () => { ask.adding = true; schedule(); requestAnimationFrame(() => requestAnimationFrame(() => { const el = page.host.querySelector('[data-key="add-variety"]'); if (el) el.focus(); })); } }, P.icon('plus'), h('b', 'Add one that is not short'));
@@ -138,21 +143,75 @@
         })));
   }
 
-  // ── the same on a phone (js/seedphone.js): a card a supplier, a card an order, and the total at the foot ──
-  const phoneOrderLine = l => { const cost = l.cost != null ? SL.money(l.cost) : ''; return h('div.np-sp-line', { dataset: { line: l.key } }, page.tileOf({ v: l.variety, crop: l.crop }),
-    h('div.np-sp-who', h('b', l.variety.name), h('small', cropName(l.crop)), h('small', h(page.isSoon(l.row) ? 'b.np-sd-hot' : 'span', l.short > 0 ? `${page.figure(l, l.short)} short` : 'Not short'), l.row.first ? `, ${UI.day(l.row.first)}` : '')),
-    h('div.np-sp-buy', sizePick(l), cost ? h('small', cost) : null)); };
-  const FEW = 4, opened = new Set();   // lines of a supplier in sight before the rest is asked for, so its key stays in reach
+  // ── the same on a phone (js/seedphone.js): a card a supplier, what can't wait before what can. A line opens the packets it can be bought in ──
+  const known = cover => !!cover && ['sizes', 'packet', 'lots'].includes(cover.how);
+  /** "3 packets of 100", "1 packet of 50 and 1 of 15". */
+  const packsSaid = (cover, unit, v) => pairsOf(cover, unit, v).map(([n, size, what], i) => (i ? `${num(n)} of ${size}` : `${plural(n, what)} of ${size}`)).join(' and ');
+  const shortSaid = l => (l.short > 0 && !l.set ? h(page.isSoon(l.row) ? 'b.np-sp-hot' : 'b.np-sp-amb', `${page.figure(l, l.short)} short`) : h('b', `${page.figure(l, l.amount)}${weighed(l.unit) ? '' : ` ${page.thingOf(l)}`}`));
+  const daySaid = l => { const d = dayOf(l); return d ? `${sold(l.unit) ? (d < E.s2d(App.today()) ? 'due' : 'sown') : 'out'} ${UI.day(d)}` : ''; };
+  /** Two pieces that part between them, and nowhere else, where the line is too narrow for both. */
+  const saidOf = l => { const when = daySaid(l); return [h('span', shortSaid(l), when ? ', ' : ''), when ? h('span', when) : null]; };
+  const unsaid = l => !known(l.cover) && sizesOf(l.variety, l.unit).length > 0;   // sold in sizes, and nothing says which covers it
+  function phoneOrderLine(l) {
+    const v = l.variety, L = pairsOf(l.cover, l.unit, v);
+    return h('button.np-sp-line', { type: 'button', 'aria-haspopup': 'dialog', dataset: { hook: 'order-pack', line: l.key, key: `pack|${l.key}` }, onclick: () => openPacks(l) }, page.tileOf({ v, crop: l.crop }),
+      h('span.np-sp-who', h('b', v.name), h('small', saidOf(l))),
+      h('span.np-sp-buy', L.length ? h('b', L.map(([n, size], i) => h('span', `${num(n)} × ${size}${i < L.length - 1 ? ', ' : ''}`))) : h('b', unsaid(l) ? 'Choose a size' : l.text || `${num(l.amount, 1)} ${page.thingOf(l)}`), h('small', l.cost != null ? SL.money(l.cost) : 'No price')), P.icon('right'));
+  }
+  /** The packets a line can be bought in, each with what it comes to and how much is left over: one is chosen, or another amount typed. */
+  let packs = null;
+  function shutPacks() { if (packs) { packs.close(); packs.remove(); packs = null; } }
+  function openPacks(l) {
+    const v = l.variety, unit = l.unit, thing = weighed(unit) ? 'g' : page.thingOf(l), least = App.coverFor(l.amount, unit, v), chosen = ask.sizes.get(l.key), said = [];
+    if (known(least)) said.push({ id: 'least', cover: least });
+    for (const pack of sizesOf(v, unit)) if (!(known(least) && least.how === 'sizes' && least.items.length === 1 && holds(least.items[0].pack, unit) === holds(pack, unit))) said.push({ id: String(holds(pack, unit)), pack, cover: SL.coverBy(l.amount, unit, pack) });
+    let at = chosen ? String(holds(chosen, unit)) : said.length && known(least) ? 'least' : said.length ? '' : 'amount';
+    if (chosen && !said.some(x => x.id === at)) at = 'least';
+    const priced = said.filter(x => x.cover.cost != null).length > 1, amount = h('input', { type: 'text', inputmode: 'decimal', autocomplete: 'off', value: l.set ? num(l.amount, 1) : '', placeholder: num(l.short || 0, 1), 'aria-label': `${v.name}: amount to buy, ${thing}`, oninput: () => paint(), onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); keep.click(); } } });
+    const typed = () => { const raw = amount.value.trim().replace(/,/g, ''); return raw === '' ? l.short || 0 : Number(raw); };
+    const keep = page.key('', () => {
+      if (at === 'amount') {
+        const n = typed();
+        ask.sizes.delete(l.key);
+        if (n === l.short) delete ask.amounts[l.key]; else ask.amounts[l.key] = n;
+      } else if (at === 'least') ask.sizes.delete(l.key);
+      else ask.sizes.set(l.key, said.find(x => x.id === at).pack);
+      shutPacks(); schedule();
+    }, { look: 'go', big: true }, { hook: 'order-pack-keep' });
+    const choice = (id, title, under, price) => h('label.np-sp-opt', h('input', { type: 'radio', name: 'npSpPack', value: id, checked: id === at, autofocus: id === at, onchange: () => { at = id; paint(); if (id === 'amount') amount.focus(); } }), h('span', h('b', title), under ? h('small', under) : null), price);
+    const typing = h('span.np-sp-typed', amount, h('small', thing));
+    function paint() {
+      const n = typed(), one = said.find(x => x.id === at);
+      typing.hidden = at !== 'amount';
+      keep.disabled = at === '' || at === 'amount' && !(n > 0);
+      keep.textContent = one ? `Keep ${packsSaid(one.cover, unit, v)}` : at === 'amount' && n > 0 ? `Keep ${num(n, 1)} ${thing}` : at === 'amount' ? 'Type an amount' : 'Choose a size';
+    }
+    const over = c => { const n = c.total - l.amount; return n > 0.05 ? `${num(n, 1)} ${thing} over` : 'Nothing over'; };
+    shutPacks();
+    packs = P.sheet(v.name, { note: h('small', saidOf(l)), close: shutPacks, hook: 'order-packs' },
+      h('div.np-sp-opts', { role: 'radiogroup', 'aria-label': `${v.name}: packets to buy` }, said.map(x => choice(x.id, packsSaid(x.cover, unit, v), `${over(x.cover)}${x.id === 'least' && priced && x.cover.cost != null ? '. Lowest price' : ''}`, h('b', x.cover.cost != null ? SL.money(x.cover.cost) : ''))),
+        h('div.np-sp-other', choice('amount', 'Another amount', '', null), typing)), keep,
+      l.short > 0 ? null : page.key('Take it off the order', () => { drop(l.key); ask.added.delete(v.id); shutPacks(); schedule(); }, { look: 'quiet' }, { hook: 'order-pack-off' }));
+    packs.classList.add('np-bar-card', 'np-sp-packs');
+    packs.querySelector('header').prepend(page.tileOf({ v, crop: l.crop }));
+    packs.addEventListener('click', e => { if (e.target === packs && e.clientY < packs.getBoundingClientRect().top) shutPacks(); });
+    paint();
+    document.body.append(packs);
+    packs.showModal();
+  }
+  const FEW = 4, opened = new Set();   // lines of a supplier in sight before the rest is asked for, so its key stays in reach. What can't wait is always in sight
   function phoneSupplier(g, main) {
-    const L = g.lines.slice().sort(soonest), all = opened.has(g.key) || L.length <= FEW + 1, n = L.length;
-    return h('section.np-sp-card', { dataset: { supplier: g.key || '-' }, 'aria-label': g.key ? g.name : 'No supplier on file' }, h('header', h('h2', g.key ? g.name : 'No supplier on file'), h('small', g.cost > 0 ? SL.money(g.cost) : plural(n, 'line'))),
-      (all ? L : L.slice(0, FEW)).map(phoneOrderLine), all ? null : h('button.np-sp-more', { type: 'button', dataset: { hook: 'order-more', key: `more|${g.key}` }, onclick: () => { opened.add(g.key); schedule(); } }, `${num(n - FEW)} more`, P.icon('down')),
+    const n = g.lines.length, L = g.lines.slice().sort(byDay), now = L.filter(l => l.short > 0 && page.isSoon(l.row)), wait = L.filter(l => !now.includes(l)), room = Math.max(0, FEW - now.length), all = opened.has(g.key) || wait.length <= room + 1;
+    const seed = L.every(l => sold(l.unit)), from = wait.map(dayOf).find(Boolean), word = seed ? 'sown' : 'wanted', part = (name, note, lines) => [h('div.np-sp-part', h('b', name), h('small', note)), lines.map(phoneOrderLine)];
+    return h('section.np-sp-card', { dataset: { supplier: g.key || '-' }, 'aria-label': g.key ? g.name : 'No supplier on file' }, h('header', h('h2', g.key ? g.name : 'No supplier on file'), g.cost > 0 ? h('b', SL.money(g.cost)) : h('small', plural(n, 'line'))),
+      now.length ? part('Order now', now.some(l => dayOf(l) < E.s2d(App.today())) ? `late, or ${word} within two weeks` : `${word} within two weeks`, now) : null, wait.length ? part('Can wait', from ? `${word} ${UI.day(from)} or later` : '', all ? wait : wait.slice(0, room)) : null,
+      all ? null : h('button.np-sp-more', { type: 'button', dataset: { hook: 'order-more', key: `more|${g.key}` }, onclick: () => { opened.add(g.key); schedule(); } }, `${num(wait.length - room)} more`, P.icon('down')),
       page.key(n > 1 ? `Mark all ${num(n)} as ordered` : 'Mark as ordered', () => order(g), main ? { look: 'go' } : {}, { hook: 'order-mark', key: `mark|${g.key}` }));
   }
   function phoneWayLine({ lot, came, back }) {
     const { v, crop, name } = nameOf(lot), apart = came ? 1 : SL.packetsApart(lot);
     const press = () => (came ? step(`${name}: back on the way`, (lib, ctx) => SL.putBack(lib, lot.id, ctx), name) : step(`${name}: it came`, (lib, ctx) => SL.receiveLot(lib, lot.id, ctx), name));
-    return h('div.np-sp-line', { dataset: { lot: lot.id } }, h('button.np-so-tick', { type: 'button', 'aria-pressed': String(came), 'aria-label': `${name}: it came`, disabled: came && !back, dataset: { hook: 'order-came', key: `came|${lot.id}` }, onclick: press }, h('i', P.icon('tick')), page.tileOf({ v, crop }), h('span.np-sp-who', h('b', name), h('small', came ? 'On hand' : crop ? cropName(crop) : ''))),
+    return h('div.np-sp-line', { dataset: { lot: lot.id } }, h('button.np-so-tick', { type: 'button', 'aria-pressed': String(came), 'aria-label': `${name}: it came`, disabled: came && !back, dataset: { hook: 'order-came', key: `came|${lot.id}` }, onclick: press }, h('i', P.icon('tick')), page.tileOf({ v, crop }), h('span.np-sp-who', h('b', name), h('small', { dataset: came ? { kind: 'ok' } : {} }, came ? 'On hand' : crop ? cropName(crop) : ''))),
       apart > 1 ? h('span.np-so-pick', h('span', { 'aria-hidden': 'true' }, sizeSaid(lot)), P.icon('down'), h('select', { 'aria-label': `${name}: how many of ${apart} packets came`, dataset: { hook: 'order-part', key: `part|${lot.id}` }, onchange: e => {
         const packs = +e.target.value;
         step(`${name}: ${num(packs)} of ${num(apart)} came`, (lib, ctx) => SL.receiveLot(lib, lot.id, ctx, { packs }), name);
@@ -171,14 +230,14 @@
   }
   function phone(use) {
     page = use; m = use.m;
-    const built = build(), { sheet, notes } = built, ways = SL.onTheWay(App.inventoryNow(), App.today()), groups = sheet.groups.slice().sort((a, b) => a.lines.slice().sort(soonest)[0] === b.lines[0] ? 0 : soonest(a.lines.slice().sort(soonest)[0], b.lines.slice().sort(soonest)[0]));
+    const built = build(), { sheet, notes } = built, ways = SL.onTheWay(App.inventoryNow(), App.today()), first = new Map(sheet.groups.map(g => [g, g.lines.slice().sort(byDay)[0]])), groups = sheet.groups.slice().sort((a, b) => byDay(first.get(a), first.get(b)));
     if (ui.orderAt) { const g = groups.find(x => x.lines.some(l => l.key === ui.orderAt)); if (g) opened.add(g.key); }
     return { lines: sheet.lines + sheet.loose.length, waiting: ways.reduce((n, g) => n + g.waiting, 0),
       order: () => [sheet.lines + sheet.loose.length ? null : h('section.np-sp-card', h('p.np-sp-none', 'Nothing is short. Seed on hand and on the way covers everything still to sow.')), groups.map((g, i) => phoneSupplier(g, !i)),
-        sheet.loose.length ? h('section.np-sp-card', h('header', h('h2', 'No variety chosen')), sheet.loose.map(l => h('div.np-sp-line', page.tileOf({ v: null, crop: l.crop }), h('div.np-sp-who', h('b', cropName(l.crop)), h('small', `${page.figure(l, l.amount)} short${l.row.first ? `, ${UI.day(l.row.first)}` : ''}`))))) : null,
+        sheet.loose.length ? h('section.np-sp-card', h('header', h('h2', 'No variety chosen')), sheet.loose.map(l => h('div.np-sp-line', page.tileOf({ v: null, crop: l.crop }), h('span.np-sp-who', h('b', cropName(l.crop)), h('small', saidOf({ ...l, short: l.amount })))))) : null,
         h('section.np-sp-card', addOne(sheet)), h('div.np-sp-notes', notes.map(n => h('p', n)))],
       way: () => (ways.length ? ways.map((g, i) => phoneOrderOf(g, i === ways.findIndex(x => x.waiting))) : h('section.np-sp-card', h('p.np-sp-none', 'Nothing is on the way. What you mark as ordered waits here until it comes.'))),
-      foot: () => (sheet.lines ? h('footer.np-sp-foot', h('p', h('b', SL.money(sheet.cost)), h('small', sheet.unpriced ? `for ${num(sheet.lines - sheet.unpriced)} of ${num(sheet.lines)} lines` : plural(sheet.lines, 'line'))), page.key('Share the list', share, { look: 'white', big: true }, { hook: 'orders-share', key: 'orders-share' })) : null) };
+      foot: () => (sheet.lines ? h('footer.np-sp-foot', h('p', h('b', SL.money(sheet.cost)), h('small', sheet.unpriced ? `${num(sheet.lines - sheet.unpriced)} of ${num(sheet.lines)} have a price` : plural(sheet.lines, 'line'))), page.key('Share the list', share, { look: 'white', big: true }, { hook: 'orders-share', key: 'orders-share' })) : null) };
   }
 
   /** Draw it. use: { m, host, key, tileOf, figure, thingOf, longDay, isSoon }: the plan's figures, and Seed's own words and keys. */

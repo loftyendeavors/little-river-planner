@@ -79,7 +79,7 @@
   }
   function level(at) {
     const width = x => ({ style: { width: `${Math.round(x * 1000) / 10}%` } });
-    return h('div.np-level.np-sd-level', { 'aria-hidden': 'true', dataset: { kind: at.kind, ...(at.soon ? { soon: '1' } : {}) } }, h('i', width(at.hand)), at.order > 0 ? h('i.order', width(at.order)) : null);
+    return h('div.np-level.np-sd-level', { 'aria-hidden': 'true', dataset: { kind: at.kind, ...(at.soon ? { soon: '1' } : {}) } }, at.hand > 0 ? h('i', width(at.hand)) : null, at.order > 0 ? h('i.order', width(at.order)) : null);
   }
   const bareSize = text => String(text).replace(/^packet of /, '').replace(/ seeds$/, '');
   /** What covers a shortage as { n, size } pairs: "1 of 50, 1 of 15" is a packet of 50 and one of 15. */
@@ -419,7 +419,7 @@
     const orders = $('sdOrders');
     if (orders.hidden === ui.orders) { orders.hidden = !ui.orders; $('sdWork').hidden = ui.orders; wrap.toggleAttribute('data-orders', ui.orders); if (ui.orders) { $('sdQuick').hidden = true; $('sdHead').querySelector('[data-key="orders-back"]').focus({ preventScroll: true }); } else clear(orders); }
     if (ui.orders) {
-      keepingFocus(orders, () => root.LRFSeedOrders.draw({ m, host: orders, key, tileOf, figure, thingOf, longDay, isSoon }));
+      keepingFocus(orders, () => root.LRFSeedOrders.draw({ m, host: orders, key, tileOf, figure, thingOf, longDay, isSoon, shortFrom }));
       return;
     }
     wrap.toggleAttribute('data-open', !!ui.sel);

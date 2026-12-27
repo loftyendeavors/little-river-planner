@@ -119,7 +119,7 @@
     const block = (kind, lead, lines, press) => h('section.np-sd-answer', { dataset: { hook: 'seed-card-answer', state: kind } }, h('div', h('b', { dataset: { hook: 'seed-card-lead' } }, lead), kit.bar ? kit.bar(live.find(r => r.short > 0) || live[0]) : null, lines.filter(Boolean).map(l => h('p', { dataset: { hook: 'seed-card-why' } }, l))), press);
     if (short.length) {
       const [r, ...more] = short, u = measure(r, v), plug = text => text.replace(/ plants$/, ' ' + u.word), buy = plug(kit.buySaid(r));
-      return block('short', `${u.txt(r.short)}${seedUnit(r.unit) ? '' : ' ' + u.word} short${buy ? `. ${buy}` : ''}`, [[firstSaid(days, true), whySaid(r)].filter(Boolean).join('. '),
+      return block('short', `${u.txt(r.short)}${seedUnit(r.unit) ? '' : ' ' + u.word} short${buy ? `. ${buy}` : ''}`, [...(kit.bar ? [firstSaid(days, true), whySaid(r)] : [[firstSaid(days, true), whySaid(r)].filter(Boolean).join('. ')]),
         ...more.map(x => { const w = measure(x, v); return `Also ${w.txt(x.short)} ${w.word} short, ${seedUnit(x.unit) ? whySaid(x) : boughtSaid(x)}`; }), ...live.filter(x => !(x.short > 0)).map(x => `Enough ${measure(x, v).word}`)],
       key('See the order', kit.openOrder, { look }, { hook: 'seed-card-order', key: 'card-order' }));
     }
