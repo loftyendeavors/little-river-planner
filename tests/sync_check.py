@@ -349,7 +349,8 @@ with sync_playwright() as pw:
         e3 = state()['plan']['etag']
         B.evaluate("window.addSnap = LRFSnaps.add; LRFSnaps.add = async () => { throw new Error('no room'); }; 0")
         B.wait_for_timeout(1700)   # past the 1500 ms touch pause after the press above
-        B.evaluate("LRFApp.sync().run('focus')"); bn = settled(B, 'newer')
+        B.evaluate("void LRFApp.sync().run('focus')")
+        appears(B, "LRFApp.syncInfo().status === 'newer' || !!document.querySelector('dialog[open]')", 40000); bn = B.evaluate("LRFApp.syncInfo()")
         offer = B.evaluate("({ n: LRFApp.state.plan.plantings.length, strip: !document.getElementById('syncStrip').hidden, text: (document.getElementById('syncStripText') || { innerText: '' }).innerText.replace(/\\s+/g, ' '), buttons: [...document.querySelectorAll('#syncStrip button')].map(b => b.textContent), save: document.getElementById('saveState').textContent, ask: document.getElementById('saveState').dataset.ask, view: LRFApp.state.view, asked: document.querySelectorAll('dialog[open]').length })")
         check('a newer plan that cannot be opened by itself, since the plan here cannot be kept first, is offered across the page; the plan here stays and no question is put up', bn['status'] == 'newer' and offer['asked'] == 0 and offer['n'] == n0 - 1 and offer['strip'] and 'newer plan is in the cloud' in offer['text'] and 'Work laptop' in offer['text'] and str(n0 - 2) in offer['text'] and offer['buttons'] == ['Open it', 'Not now'] and offer['view'] == 'timeline', offer)
         check('the indicator says so and a click on it opens Cloud sync', offer['save'] == 'Newer plan in the cloud · click' and offer['ask'] == 'cloud', offer['save'])
