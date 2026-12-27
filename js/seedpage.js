@@ -412,6 +412,7 @@
     lines = linesOf();
     dropGone();
     if (P.onPhone()) {
+      ui.panelKey = '';   // the card is drawn in one place at a time: beside the list it is made afresh when the full planner comes back
       root.LRFSeedPhone.draw({ m, host: $('sdPhone'), lines, shown: sorted(lines.filter(found), 'first', false), key, tileOf, figure, thingOf, longDay, isSoon, enough, level, shortFrom, card: (el, more) => root.LRFSeedCard.draw(el, { ...S.cardKit(m, ui.sel), buySaid, near, less: true, ...more }) });
       return;
     }
