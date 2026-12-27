@@ -901,7 +901,7 @@
       shut.classList.add('np-walk-close');
       return h('header.np-walk-top',
         back ? tagged(P.key('', back, { icon: 'left', look: 'white', label: 'Back' }), { hook: 'walk-back' }) : null,
-        h('div.np-walk-plate', h('p', h('b', name), part ? h('span', part) : null),
+        h('div.np-walk-plate', h('p', h('b', onPhone() ? root.LRFHouses.short({ name }) : name), part ? h('span', part) : null),
           stage == null ? null : h('div.np-walk-marks', { role: 'img', 'aria-label': `Part ${stage + 1} of ${STAGES.length}` }, STAGES.map((_, i) => h('i', { 'data-on': i <= stage })))),
         crest,
         shut);

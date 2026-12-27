@@ -440,8 +440,15 @@
       h('div.np-panel-keys', meant.length ? P.key('Undo', () => { open = { ...open, stop: null }; render(); }, { look: phone ? 'white' : null, big: phone }) : phone || live || g.wool ? null : P.key('Print the day', () => root.LRFNurserySheet.print('drawn', [g.day])), at(go, 'nuPanelGo'))];
     return [headOf(g.title, note), body, foot];
   }
-  /** On a phone, the day's other trays under the one drawn. */
-  const stripOf = (g, m) => h('div.np-strip', m.groups.filter(x => x.trays.length && x.day === g.day).slice(0, 5).map(x => h('button', { type: 'button', 'aria-label': `${x.title}, ${x.jobs[0].line.crop.name}`, 'aria-pressed': String(x === g), onclick: () => { open = { what: 'tray', key: x.open[0].key, stop: null }; render(); } }, smallTray(x.trays[0].t, 44, litOf(x)), h('b', x.numbered ? list(x.trays.map(y => num(y.at))) : T.short(x.jobs[0].line.crop.name)))));
+  /** On a phone, the day's other trays under the one drawn. More of them than the page is wide are pushed sideways, and the one drawn is kept in sight. */
+  function stripOf(g, m) {
+    const strip = h('div.np-strip', m.groups.filter(x => x.trays.length && x.day === g.day).slice(0, 5).map(x => h('button', { type: 'button', 'aria-label': `${x.title}, ${x.jobs[0].line.crop.name}`, 'aria-pressed': String(x === g), onclick: () => { open = { what: 'tray', key: x.open[0].key, stop: null }; render(); } }, smallTray(x.trays[0].t, 44, litOf(x)), h('b', x.numbered ? list(x.trays.map(y => num(y.at))) : T.short(x.jobs[0].line.crop.name)))));
+    root.requestAnimationFrame(() => {
+      const at = strip.querySelector('[aria-pressed="true"]');
+      if (at) strip.scrollLeft = at.offsetLeft - strip.offsetLeft - (strip.clientWidth - at.offsetWidth) / 2;
+    });
+    return strip;
+  }
   function jobPanel(t, g, m) {
     const phone = onPhone(), over = !isOpen(t), amount = !over && t.sow ? Desk().amount(t.key) : null, places = Desk().places(t.key), seed = Desk().seed(t, m.stock), says = Desk().says(t), putId = keyId('putone', t.key), k = { big: phone };
     const where = whereOf(g, t), carried = !t.sow && Desk().carried(t), told = typed && typed.key === t.key ? typed : null, sum = t.sow && leftOf(t) > 0 ? Desk().amountText(leftOf(t), t.line.unit) : '';
