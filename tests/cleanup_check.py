@@ -176,7 +176,7 @@ with sync_playwright() as pw:
       return { word: o.textContent, shown: s.selectedOptions[0] === o, text: Math.ceil(c.measureText(o.textContent).width), room: Math.floor(s.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)) };""") or {}
     check("a variety's “Days counted from” opens on “As the crop”, and the words fit their box", str(panel.get("word")).lower() == "as the crop" and panel.get("shown") and panel.get("text", 999) <= panel.get("room", 0), panel)
     look("Seeds, a variety's panel")
-    js("LRFSeeds.openOrder(); return 1;"); wait(700); look("the order sheet"); page.keyboard.press("Escape"); wait(200)
+    js("LRFSeeds.openOrder(); return 1;"); wait(700); look("the order sheet"); page.click('[data-hook="orders-back"]'); wait(200)
     page.click('[data-hook="seeds-add"]'); page.click("#sdAddLink"); wait(600)
     title = js("const d = document.querySelector('dialog[open] h2'); return d ? d.textContent : null;")
     check("“Add from a link” opens a window with that name", title == "Add a variety from a link", title)

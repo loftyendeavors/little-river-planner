@@ -226,6 +226,46 @@
 .np-seed .np-sd-in .sow-row input { background: var(--np-white); }
 .np-seed .sow .btn { height: var(--np-key); padding: 0 var(--np-space-16); border: 0; border-radius: var(--np-corner-12); box-shadow: none; background: var(--np-white); color: var(--np-ink); font: 600 var(--np-type-15)/20px var(--np-face); }
 
+/* ── Orders (js/seedorders.js): what to order beside what is on the way, in the list's place ── */
+.np-so { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / repeat(2, minmax(0, 1fr)); gap: var(--np-space-12); }
+.np-so-card { container: np-so-card / inline-size; min-width: 0; min-height: 0; display: flex; flex-direction: column; border-radius: var(--np-corner-18); background: var(--np-sheet); }
+.np-so-top { flex: none; display: flex; align-items: center; gap: var(--np-space-12); min-height: 56px; padding: 0 var(--np-space-16) 0 var(--np-space-24); }
+.np-so-top h2 { font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.015em; }
+.np-so-total { margin-left: auto; }
+.np-so-scroll { flex: 1; min-height: 0; padding: 0 var(--np-space-16) var(--np-space-16) var(--np-space-24); overflow: auto; scrollbar-width: thin; }
+.np-so-group > header { position: sticky; z-index: 2; top: 0; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; column-gap: var(--np-space-12); min-height: 64px; border-top: 1px solid var(--np-line); background: var(--np-sheet); }
+.np-so-group + .np-so-group { margin-top: var(--np-space-16); }
+.np-so-group > header > small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.np-so-r { display: grid; grid-template-columns: 40px minmax(0, 1fr) 112px 184px 72px; align-items: center; column-gap: var(--np-space-12); min-height: 56px; border-top: 1px solid var(--np-line); }
+.np-so-r .np-sd-w > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.np-so-short > :is(b, span, small) { display: block; }
+.np-so-short > span { color: var(--np-mut); }
+.np-so-cost { text-align: right; }
+.np-so-way .np-so-r { grid-template-columns: minmax(0, 1fr) 168px; }
+/* a size: its words, with the choice lying over them, so a long list of sizes never sets the width */
+.np-so-pick, .np-so-size, .np-so-amount { position: relative; display: flex; align-items: center; justify-content: space-between; gap: var(--np-space-8); min-width: 0; height: var(--np-key-bar); padding: 0 var(--np-space-8) 0 var(--np-space-12); border-radius: var(--np-corner-12); background: var(--np-field); }
+.np-so-pick > span, .np-so-size { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.np-so-size { display: block; line-height: var(--np-key-bar); padding: 0; background: none; text-align: right; }
+.np-so-pick .np-icon { flex: none; width: 16px; height: 16px; stroke-width: 2.4; color: var(--np-mut); }
+.np-so-pick > select { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; border: 0; border-radius: inherit; opacity: 0; font: 400 var(--np-type-16)/20px var(--np-face); }
+.np-so-pick:focus-within, .np-so-amount:focus-within { box-shadow: inset 0 0 0 1.5px var(--np-g4); }
+.np-so-pick[data-unsaid] { color: var(--np-mut); }
+.np-seed .np-so :is(.np-so-amount, .np-so-adding) input, .np-seed .np-so-adding select { min-width: 0; margin: 0; border: 0; outline: 0; box-shadow: none; color: var(--np-ink); font: 400 var(--np-type-16)/20px var(--np-face); }
+.np-seed .np-so .np-so-amount input { width: 100%; height: 100%; padding: 0; background: none; }
+.np-so-adding { display: grid; grid-template-columns: minmax(0, 1fr) 128px auto auto; gap: var(--np-space-8); padding: var(--np-space-12) 0; border-top: 1px solid var(--np-line); }
+.np-seed .np-so-adding :is(input, select) { width: 100%; height: var(--np-key); padding: 0 var(--np-space-16); border-radius: var(--np-corner-12); background: var(--np-field); }
+.np-seed .np-so-adding :is(input, select):focus { box-shadow: inset 0 0 0 1.5px var(--np-g4); background: var(--np-white); }
+.np-so-add { display: flex; align-items: center; gap: var(--np-space-12); width: 100%; min-height: 56px; margin-top: var(--np-space-16); padding: 0; border: 0; border-top: 1px solid var(--np-line); background: none; color: var(--np-ink); font: 400 var(--np-type-15)/20px var(--np-face); }
+.np-so-none { padding: var(--np-space-24) 0; border-top: 1px solid var(--np-line); color: var(--np-mut); }
+.np-so-tick { display: flex; align-items: center; gap: var(--np-space-12); min-width: 0; min-height: 56px; padding: 0; border: 0; background: none; color: var(--np-ink); font: 400 var(--np-type-15)/20px var(--np-face); text-align: left; }
+.np-so-tick > i { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--np-corner-round); box-shadow: inset 0 0 0 2px var(--np-mut); color: transparent; }
+.np-so-tick > i .np-icon { width: 16px; height: 16px; stroke-width: 3; }
+.np-so-tick[aria-pressed="true"] > i { background: var(--np-g4); box-shadow: none; color: #fff; }
+@media (hover: hover) { .np-so-tick:not(:disabled, [aria-pressed="true"]):hover > i { color: var(--np-mut); } }
+@container np-so-card (max-width: 719px) { .np-so-r { grid-template-columns: 40px minmax(0, 1fr) 88px 128px 64px; } }
+@container np-so-card (max-width: 519px) { .np-so-r small > span + span { display: inline-block; } .np-so-r small > span + span::first-letter { text-transform: uppercase; } .np-so-r small > span:has(+ span) { display: none; } .np-so-r { grid-template-columns: 40px minmax(0, 1fr) 96px 136px; } .np-so-r > .np-so-cost { display: none; } }
+@media (max-width: 999px) { .np-so { grid-template: repeat(2, minmax(288px, 1fr)) / minmax(0, 1fr); overflow: auto; } .np-seed[data-orders] .np-sd-figs { display: none; } }
+
 /* ── wider and narrower ── */
 @media (min-width: 2400px) { .np-seed[data-open] .np-sd-work { grid-template-columns: minmax(0, 1fr) 1040px; } }
 @media (max-width: 1399px) { .np-seed[data-open] .np-sd-work { grid-template-columns: 336px minmax(0, 1fr); } .np-seed[data-open] .np-sd-scroll[data-form="tight"] .np-sd-r { --np-sd-cols: 40px minmax(0, 1fr) 72px; } }

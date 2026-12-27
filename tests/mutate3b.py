@@ -104,11 +104,6 @@ PAGE = [
  ('the review does not say what using the list’s yield does', 'js/cropcheck.js', "if (Math.abs(a - b) > 1e-6) out.push(`yield ${num(a)} → ${num(b)}", "if (false) out.push(`yield ${num(a)} → ${num(b)}"),
  ('the season’s worth is not shown changing', 'js/cropcheck.js', "h('b', worthMoved ? `${money(view.worth[0])} → ${money(view.worth[1])}` : money(view.worth[0]))", "h('b', money(view.worth[0]))"),
  ('Apply takes no snapshot', 'js/appassume.js', "const kept = await save.snapshot('Before plantings followed Crop data', { plan, quiet: true });", "const kept = { id: 'none' };"),
- ('Escape leaves the order sheet open', 'js/seeds.js', "{ id: 'orderDlg', oncancel: e => { e.preventDefault(); close(); } },", "{ id: 'orderDlg', oncancel: e => { e.preventDefault(); } },"),
- ('an amount typed on the sheet is ignored', 'js/seeds.js', "else amounts[l.key] = +raw; draw(); }", "else amounts[l.key + 'x'] = +raw; draw(); }"),
- ('a variety cannot be added to the sheet', 'js/seeds.js', "added.add(pick.value); amounts[r.key] = n; draw(); };", "draw(); };"),
- ('marking as ordered puts nothing on order', 'js/seeds.js', "status: 'ordered', supplier: g.key ? g.name : '', year }, ctx), lib));", "status: 'excluded', supplier: g.key ? g.name : '', year }, ctx), lib));"),
- ('the sheet does not say that doubly booked ground is counted twice', 'js/seeds.js', "const notes = [pairs ? `Seed for both plantings is counted", "const notes = [false ? `Seed for both plantings is counted"),
  # projected revenue everywhere: the old words put back on a screen, caught by the line that reads the new ones
  ("words: the review window's figure says season’s worth again", "js/cropcheck.js", "h('i', 'projected revenue')", "h('i', 'season’s worth')"),
  ("words: a review row says worth again", "js/cropcheck.js", "out.push(`revenue ${money(wa)} → ${money(wb)}`)", "out.push(`worth ${money(wa)} → ${money(wb)}`)"),

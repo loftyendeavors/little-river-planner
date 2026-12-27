@@ -145,13 +145,27 @@
       choice(null, 'Download what is needed', 'Every variety with its amounts and sizes (.csv)', S.download, 'seeds-download'),
       h('div.np-sd-about', 'How this page works', help())];
   }
+  /** The head while Orders stands in the list's place: how the sheet leaves the planner, and the way back. */
+  function drawOrdersHead(host, short) {
+    const back = key('Seed', () => leaveOrders(), { icon: 'left', look: 'white' }, { hook: 'orders-back', key: 'orders-back' });
+    const head = P.head('Orders', { tabs: TABS(), view: 'seeds', open: id => (id === 'seeds' ? leaveOrders() : goTo(id)), keys: [...root.LRFSeedOrders.keys(key), back] });
+    head.querySelector('h1').id = 'sdTitle';
+    head.querySelector('nav').after(h('p.np-sd-figs', { id: 'sdFigs' }, h('span', short.length ? [h('b', num(short.length)), ' short of seed or plants'] : 'Enough seed for everything still to sow')));
+    add(clear(host), head);
+  }
+  function leaveOrders() {
+    S.shutOrders();
+    schedule();
+    requestAnimationFrame(() => requestAnimationFrame(() => { const el = $('sdOrder'); if (el) el.focus({ preventScroll: true }); }));
+  }
+  const TABS = () => P.pagesOf('assume').flatMap(t => (t[0] === 'assume' ? [t, ['one', 'One figure']] : [t]));
   function drawHead(host) {
     const any = lines.length > 0, short = lines.filter(x => x.r.short > 0), from = new Map(short.map(x => [x, shortFrom(x.r)])), next = [...from.values()].filter(Boolean).sort((a, b) => a - b)[0], first = next ? short.filter(x => +from.get(x) === +next) : [], n = first.length;
-    const tabs = P.pagesOf('assume').flatMap(t => (t[0] === 'assume' ? [t, ['one', 'One figure']] : [t]));
+    if (ui.orders) { drawOrdersHead(host, short); return; }
     const adding = menu('add', key('Add', () => { ui.menu = ui.menu === 'add' ? '' : 'add'; schedule(); }, { icon: 'plus', look: 'white' }, { hook: 'seeds-add', key: 'add' }), 'What to add', () => [
       choice('sdAddLot', 'A packet', 'Of a variety you have, or a new one', () => requestAnimationFrame(() => S.showQuick(true))), choice('sdAddLink', 'A variety, from its page', 'Paste the supplier’s link', () => S.openImporter()),
       choice('sdAddHand', 'A variety, by hand', 'Name, crop and days', () => S.openVariety(null)), choice('sdAddCrop', 'A crop', 'With figures of its own', () => root.LRFCropView.add(''))]);
-    const head = P.head('Crops', { tabs, view: 'seeds', open: goTo, keys: [adding, any ? key('Orders', S.openOrder, { look: 'white' }, { id: 'sdOrder', key: 'orders' }) : null,
+    const head = P.head('Crops', { tabs: TABS(), view: 'seeds', open: goTo, keys: [adding, any ? key('Orders', S.openOrder, { look: 'white' }, { id: 'sdOrder', key: 'orders' }) : null,
       any ? key('Count seed', () => root.LRFSeedCount.open(), { look: ui.sel && !ui.sel.auto ? 'white' : 'go' }, { id: 'sdCount', hook: 'count-seed', key: 'count' }) : null,
       menu('more', key('', () => { ui.menu = ui.menu === 'more' ? '' : 'more'; schedule(); }, { icon: 'more', look: 'white', label: 'More of Seed' }, { hook: 'seeds-more', key: 'more' }), 'More of Seed', moreRows)] });
     head.querySelector('h1').id = 'sdTitle';
@@ -162,7 +176,7 @@
     add(clear(host), head);
   }
   function drawChoices() {
-    const any = lines.length > 0;
+    const any = lines.length > 0 && !ui.orders;
     $('sdBar').hidden = !any;
     if (!any) return;
     const seg = P.segment('Which varieties', FILTERS.map(([id, words]) => [id, [words, h('small', num(countOf(id)))]]), ui.filter, id => { ui.filter = id; schedule(); });
@@ -398,6 +412,12 @@
     settleChoice(list);
     keepingFocus($('sdHead'), () => drawHead($('sdHead')));
     keepingFocus($('sdBar'), drawChoices);
+    const orders = $('sdOrders');
+    if (orders.hidden === ui.orders) { orders.hidden = !ui.orders; $('sdWork').hidden = ui.orders; wrap.toggleAttribute('data-orders', ui.orders); if (ui.orders) { $('sdQuick').hidden = true; $('sdHead').querySelector('[data-key="orders-back"]').focus({ preventScroll: true }); } else clear(orders); }
+    if (ui.orders) {
+      keepingFocus(orders, () => root.LRFSeedOrders.draw({ m, host: orders, key, tileOf, figure, thingOf, longDay, isSoon }));
+      return;
+    }
     wrap.toggleAttribute('data-open', !!ui.sel);
     // the list gives up its room when a card opens, and the line pressed stays under the hand
     const pressed = ui.sel && ui.sel.line && scroll.querySelector(`[data-line="${CSS.escape(ui.sel.line)}"]`), before = pressed ? pressed.getBoundingClientRect().top : null, form = scroll.dataset.form;

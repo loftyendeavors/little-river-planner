@@ -126,8 +126,8 @@ def run(pw):
     check("its figures are the plan's, and its supplier links to its page", head["figs"] == head["want"] and (not head["url"] or head["link"] == head["url"]), head)
     check("short: the answer gives the shortfall, the packets that cover it, the day it is needed and what it costs", head["state"] == "short" and head["lead"].startswith(head["short"] + " short") and head["sizes"] and all(x in head["lead"] for x in head["sizes"]) and f"{month_day:%B} {month_day.day}" in head["why"] and head["cost"] in head["why"], head)
     press(page, '[data-hook="seed-card-order"]')
-    check("its key opens the order", js(page, "const d = $('orderDlg'); return !!d && d.open;"))
-    page.keyboard.press("Escape")
+    check("its key opens the order", js(page, "return drawn($('sdOrders')) && !!$('sdOrders').querySelector('[data-line=\"v:' + arg + '|seeds\"]');", pick["short"]))
+    press(page, '[data-hook="orders-back"]')
     settle(page)
     page.screenshot(path=str(shots / "short.png"))
 
@@ -381,7 +381,7 @@ def run(pw):
       out.head = Number(($('sdFigs').querySelector('b') || {}).textContent.replace(/,/g, ''));
       const find = async q => { const el = $('sdSearch'); el.value = q; el.dispatchEvent(new Event('input', { bubbles: true })); await frame(); await frame(); return lines(); };
       if (plain.length) out.found = (await find(plain[0].crop.name)).some(l => l.dataset.need); await find('');
-      LRFSeeds.openOrder(); await frame(); await frame(); const od = LRFSeeds.order(), sheet = od.sheet(); out.order = sheet.lines + sheet.loose.length; od.close(); await frame();
+      LRFSeeds.openOrder(); await frame(); await frame(); const sheet = LRFSeedOrders.sheet(); out.order = sheet.lines + sheet.loose.length; await click(hook('orders-back')); await frame();
       // the seed half of a variety that is sown and bought in is covered: only its plants are still short, on a line of their own
       const seed = rowsOf()[arg.plugs].find(x => x.unit === 'seeds'), mine = () => lines().filter(l => l.dataset.variety === arg.plugs || l.dataset.altFor === arg.plugs);
       out.two = mine().length; A.editStock('Cover the seed', (lib, ctx) => SL.setOnHand(lib, 'v:' + arg.plugs, 'seeds', seed.toSow, ctx)); await frame(); await frame();

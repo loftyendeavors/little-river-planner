@@ -961,8 +961,8 @@ def run_actions(page):
     page.keyboard.press("Escape"); page.wait_for_timeout(150)
     find(page, "print order")   # the seventh of them stands under "more"
     pr_order_go = enter_on(page, "action", "action:order-sheet", 250)
-    pr_order = page.evaluate("""(() => { const d = document.querySelector('#orderDlg[open]');
-      return { view: LRFApp.state.view, open: !!d, focus: !!d && d.contains(document.activeElement), prints: window.__fdPrintCount }; })()""")
+    pr_order = page.evaluate("""(() => { const d = document.getElementById('sdOrders'), at = document.activeElement;
+      return { view: LRFApp.state.view, open: !d.hidden && !!d.querySelector('[data-line]'), focus: at.dataset.key === 'orders-back', prints: window.__fdPrintCount }; })()""")
     page.keyboard.press("Escape"); page.wait_for_timeout(150)
     check("print lists available print choices and opens each destination without calling window.print (#756)",
           {"action:print-crew", "action:print-week-list", "action:print-sowing-report", "action:print-week", "action:list-to-send"} <= set(pr_ids)
