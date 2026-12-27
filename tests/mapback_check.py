@@ -70,12 +70,12 @@ try:
             page.on('pageerror', lambda e: errors.append(str(e)))
             page.add_init_script(f'({START})()')
 
-            def opened():
+            def opened(page=page):
                 page.goto(f'http://127.0.0.1:{server.server_port}/')
                 page.wait_for_function('window.LRFApp && LRFApp.state.ready')
                 page.evaluate("LRFApp.setView('map')")
                 page.wait_for_function(SETTLED)
-                page.wait_for_function("document.querySelector('.np-map').dataset.land ? document.querySelector('.np-land canvas') : true")
+                page.wait_for_function("(JSON.parse(localStorage.getItem('lrf-next:behind-map')) || {}).look === 'plain' || document.querySelector('.np-map').dataset.land")
 
             def look():
                 return page.evaluate("document.querySelector('.np-map').dataset.land || ''")
@@ -123,6 +123,14 @@ try:
                 worst = min(((reads(w['ink'], land.crop([round(v) for v in w['at']])), w['said']) for w in words), default=(0, 'no words'))
                 check(f'words on the {green} green keep 4 to 1, {size}', len(words) > 5 and worst[0] >= 4, worst)
                 print(f'    worst contrast on the {green} green {size}: {worst[0]:.2f} ({worst[1]})', file=sys.stderr)
+
+            # an older browser, with no painter's thread and no canvas off the page: the page paints the land itself
+            alone = context.new_page()
+            alone.on('pageerror', lambda e: errors.append(str(e)))
+            alone.add_init_script(f'({START})(); window.Worker = class {{ constructor() {{ throw new Error("no thread"); }} }}; delete window.OffscreenCanvas;')
+            opened(alone)
+            check(f'painted by the page itself where there is no thread, {size}', alone.evaluate("!LRFMapPage.studio().apart && document.querySelectorAll('.np-land canvas').length") == 2)
+            alone.close()
 
             page.evaluate("localStorage.removeItem('lrf-next:behind-map')")
             opened()

@@ -86,7 +86,7 @@
     /** A finished picture comes over the last one, which goes when it is covered. */
     function comes(pictures) {
       const next = h('div', pictures.map(c => h('canvas', { width: c.width, height: c.height })));
-      pictures.forEach((c, i) => next.children[i].getContext('bitmaprenderer').transferFromImageBitmap(c));
+      pictures.forEach((c, i) => next.children[i].getContext('2d').drawImage(c, 0, 0));   // a canvas or a bitmap: whichever the painter gives
       el.append(next);
       fade();
       const was = [...el.children].slice(0, -1), gone = () => was.forEach(x => x.remove());
@@ -98,10 +98,9 @@
       await (want.look === 'photo' ? kept() : want.look === '' || onLand(want.look) ? heights() : 0);
       if (mine !== turn || page.hidden || !view.w) return;
       const look = shown(), W = root.innerWidth, H = root.innerHeight, dpr = Math.min(2, root.devicePixelRatio || 1, Math.sqrt(MOST / W / H));
-      if (look === 'plain') page.removeAttribute('data-land');
-      else page.dataset.land = look;
       if (box && box.open) draw();
       if (look === 'plain') {
+        page.removeAttribute('data-land');
         el.replaceChildren();
         stands = '';
         return;
@@ -112,6 +111,7 @@
       stands = now;
       studio.ask('behind the Map', { ...job(look, W, H, dpr), calm: own || [] }, 9, (picture, facts, pieces) => {
         if (stands !== now) return;
+        page.dataset.land = look;                                             // the words change their color with the ground, never before it
         comes([picture, ...(pieces || []).map(p => p.c)]);
         every(facts.every);
       });
