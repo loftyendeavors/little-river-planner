@@ -167,7 +167,7 @@
     const f = App.folder(), cloud = App.syncInfo().configured;
     const filed = f.connected && !f.conflict, rows = [];
     $('saveNowBtn').hidden = !filed && !cloud;   // with neither a folder nor a cloud it would download a file, as the first line does
-    $('saveNowNote').textContent = filed ? `Writes the plan file in “${f.name}”${cloud ? ' and sends it to the cloud' : ''} (Ctrl+S)` : 'Sends the plan to the cloud (Ctrl+S)';
+    $('saveNowNote').textContent = (filed ? `Writes the plan file in “${f.name}”${cloud ? ' and sends it to the cloud' : ''}` : 'Sends the plan to the cloud') + (Parts.onPhone() ? '' : ' (Ctrl+S)');
     if (!f.supported) rows.push(h('p', App.storage() === 'cloud' ? 'On this page the plan is saved to the page’s own database as you work. Saving to a file by itself needs the site opened in Chrome or Edge on a computer.' : 'This browser cannot write to a folder by itself; Chrome and Edge on a computer can.'));
     else if (f.needsPermission) rows.push(line('folderReconnect', `Reconnect the folder “${f.name}”`, 'The browser asks before it lets the planner write there again', act(App.reconnectFolder)));
     else if (f.conflict) {
@@ -202,7 +202,7 @@
     doors = {
       sync: door('Devices and sync', 'devices', () => root.LRFBackupUI.openSync(), 'syncBtn', { hook: 'sync-open' }),
       snaps: door('Earlier versions', 'clock', () => root.LRFBackupUI.openSnaps(), 'snapBtn', { hook: 'snaps-open' }),
-      copy: door('Take a copy', 'file', () => sheet.showModal(), 'copyBtn', { hook: 'copy-open' }),
+      copy: door('Take a copy', 'file', () => { drawFolder(); sheet.showModal(); }, 'copyBtn', { hook: 'copy-open' }),
       photos: door('Photos', 'photo', () => $('photosFile').click(), 'photosBtn', { hook: 'photos-open' }),
       news: door('What’s new', 'spark', () => root.LRFChanges.open(), 'buildChip', { hook: 'changes-open' }),
       practice: door('Practice day', 'day', () => root.LRFPutAway.open({ day: root.LRFPutAway.practiceDay() }), 'practiceBtn', { hook: 'practice-open' }),
