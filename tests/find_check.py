@@ -358,8 +358,8 @@ def run_page(page):
     page.keyboard.press("Control+k")
     page.wait_for_timeout(200)
     again = page.evaluate("({ box: document.querySelector('[data-hook=\"find-box\"]').value, groups: __fd.groups(), rows: __fd.rows() })")
-    check("opened again, the box is empty and the planting just opened stands first under Recent, above the views",
-          again["box"] == "" and [g["kind"] for g in again["groups"]][:2] == ["recent", "view"] and again["groups"][0]["label"] == "Recent" and again["rows"][0]["id"] == second and again["rows"][0]["on"], again["groups"])
+    check("opened again, the box is empty and the planting just opened stands first under Recent with its bed, above the views",
+          again["box"] == "" and [g["kind"] for g in again["groups"]][:2] == ["recent", "view"] and again["groups"][0]["label"] == "Recent" and again["rows"][0]["id"] == second and again["rows"][0]["on"] and in_bed(again["rows"][0], subject["plantings"][1]), [again["groups"], again["rows"][:1]])
     page.keyboard.press("Escape")
     page.wait_for_timeout(150)
     back = page.evaluate("({ open: __fd.open(), focus: document.activeElement && document.activeElement.dataset.wordBtn, sel: LRFApp.state.sel })")
@@ -557,8 +557,9 @@ def run_page(page):
                 seen_rows[r["id"]] = r
     page.keyboard.press("Escape")
     unlisted = [pid for pid in shown if pid not in seen_rows]
-    wrong = [(pid, seen_rows[pid], o["text"]) for pid, o in shown.items() if pid in seen_rows and (seen_rows[pid]["hold"] != o["text"] or not in_bed(seen_rows[pid], o))]
-    check("every planting the Map shows is listed when its crop is named, with its bed and the first and last day the Map shows it there (“stays planted” for a stand still there a year on)",
+    label = page.evaluate("Object.fromEntries(LRFApp.state.plan.plantings.map(p => [p.id, LRFApp.cropLabel(p)]))")   # a row that stands for several beds is one variety's
+    wrong = [(pid, seen_rows[pid], o["text"]) for pid, o in shown.items() if pid in seen_rows and (seen_rows[pid]["name"] != label[pid] or seen_rows[pid]["hold"] != o["text"] or not in_bed(seen_rows[pid], o))]
+    check("every planting the Map shows is listed when its crop is named, with its own name, its bed and the first and last day the Map shows it there (“stays planted” for a stand still there a year on)",
           not wrong and not unlisted, {"wrong": wrong[:5], "n wrong": len(wrong), "unlisted": unlisted[:5], "listed": len(seen_rows), "shown": len(shown)})
     # a stand: its row says it stays planted, and its crop with December finds it, as the Map has it in its bed then
     stand = next((pid for pid, o in shown.items() if o["stays"] and 11 in o["months"]), None)

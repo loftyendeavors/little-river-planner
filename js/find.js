@@ -299,7 +299,7 @@
       for (let d = new Date(a.getFullYear(), a.getMonth(), 1); d <= z; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) months.add(MONTHS[d.getMonth()]);
       const dated = d => (d.getFullYear() === year ? day(d) : `${day(d)}, ${d.getFullYear()}`);   // a day in another year says its year
       const when = stays ? (span.from <= lo ? 'stays planted' : `from ${dated(span.from)}, stays planted`) : `${dated(span.from)} to ${dated(span.through)}`, picks = r.harvestDays > 0 && !stays;
-      out.push(thing('planting', p.id, App.cropLabel(p), [App.bedLabel(b), c ? c.name : '', v ? v.name : ''], { kinds: ['bed'], place: { garden: eng.gardenOf(b), bed: b }, hold: when,
+      out.push(thing('planting', p.id, App.cropLabel(p), [App.bedLabel(b), c ? c.name : '', v ? v.name : ''], { kinds: ['bed'], detail: placed(eng.gardenOf(b), [b], eng), place: { garden: eng.gardenOf(b), bed: b }, hold: when,
         said: () => (stays ? 'stays planted' : span.through < App.state.date ? `out ${dated(span.through)}` : !picks ? `in from ${dated(span.from)}` : App.state.date <= r.first ? `${phone() ? '' : 'picked '}from ${dated(r.first)}` : `${phone() ? '' : 'picked '}until ${dated(r.last)}`),
         months: [...months], thumb: { varietyId: p.varietyId || '', cropId: p.cropId, color: c ? eng.cropColor(c) : '' }, go: () => (bench ? goNursery(p) : goPlanting(p.id)), date: +span.from || 0, span,
         owner: [p.varietyId ? 'variety ' + p.varietyId : '', 'crop ' + p.cropId].join('|') }));
@@ -614,17 +614,17 @@
   }
   function search(q) {
     if (!q.trim()) return [];
-    return found(q).map(g => ({ label: g.label, items: g.items.map(t => ({ name: t.name, detail: t.detail, thumb: thumbOf(t), go: () => { recall(t); jump(t); } })) }));
+    return found(q).map(g => ({ label: g.label, items: g.items.map(t => ({ name: t.name, detail: [t.detail, t.kind === 'variety' ? t.said() : t.hold].filter(Boolean).join(', '), thumb: thumbOf(t), go: () => { recall(t); jump(t); } })) }));
   }
-  /** Plantings of one crop in one garden with the same days are one row that names their beds; it opens the first of them. */
+  /** Plantings of one variety in one garden with the same days are one row that names their beds; it opens the first of them. */
   function together(items) {
     const by = new Map(), eng = App.seenEngine();
     for (const t of items) {
-      const key = [t.detail, t.place.garden && t.place.garden.id, t.hold, t.said()].join('|');
+      const key = [t.owner, t.place.garden && t.place.garden.id, t.hold, t.said()].join('|');
       if (by.has(key)) by.get(key).push(t);
       else by.set(key, [t]);
     }
-    return [...by.values()].map(ts => ({ t: ts[0], ids: ts.map(t => t.id), name: ts[0].detail, detail: placed(ts[0].place.garden, ts.map(t => t.place.bed), eng) }));
+    return [...by.values()].map(ts => ({ t: ts[0], ids: ts.map(t => t.id), detail: placed(ts[0].place.garden, ts.map(t => t.place.bed), eng) }));
   }
   function draw() {
     const t0 = performance.now(), q = box.value;
@@ -638,10 +638,10 @@
     groups.forEach((g, gi) => {
       const lines = g.kind === 'planting' ? together(g.items) : g.items.map(t => ({ t })), all = g.items.length + g.more;
       const head = h('h3', { id: 'findG' + gi, dataset: { hook: 'find-group-name' } }, h('span', g.label), g.kind === 'planting' && all > 1 ? h('span', `${num(all)} plantings`) : null);
-      const items = lines.map(({ t, ids, name, detail }) => {
+      const items = lines.map(({ t, ids, detail = t.detail }) => {
         const i = rows.push(t) - 1, said = t.said ? t.said() : '';
         return h('div.np-seek-row', { id: 'findO' + i, role: 'option', 'aria-selected': 'false', title: t.hold ? `${detail}, ${t.hold}` : null, dataset: { hook: 'find-row', at: i, kind: t.kind, id: t.id, ...(ids ? { ids: ids.join(' ') } : {}) } },
-          thumbOf(t), h('span.np-seek-name', h('b', { dataset: { hook: 'find-name' } }, name || t.name), h('small', { dataset: { hook: 'find-detail' } }, detail || t.detail)), h('span.np-seek-value', { dataset: { hook: 'find-word' } }, said), P.icon('right'));
+          thumbOf(t), h('span.np-seek-name', h('b', { dataset: { hook: 'find-name' } }, t.name), h('small', { dataset: { hook: 'find-detail' } }, detail)), h('span.np-seek-value', { dataset: { hook: 'find-word' } }, said), P.icon('right'));
       });
       let more = null;
       if (g.more) {   // the rest of a group: a row of its own, opened in place, so that nothing says to type more where nothing more can be typed
