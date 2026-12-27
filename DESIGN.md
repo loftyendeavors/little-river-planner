@@ -123,6 +123,9 @@ Letters on a bed go by how thick the bed is, one size for the whole farm: 11 to 
 Its greens are the four above in the shades a body of light needs, named once in `css/page-map.css` (`--np-map-…`). An orange tag on a bed: two plantings are booked on the same ground, or a bed
 with something to settle while Loose ends are walked.
 
+**A bed's drip lines** (`js/mapdrip.js`): the card draws the bed from above to scale, its rows left to right, and the Map lays the same lines over that bed's rows (`draw.tape`).
+Every line lies on whole pixels of the screen and all are equally thick. They are drawn in SVG, for a browser rounds a box's edges by itself and two lines then differ by a pixel.
+
 **The Map's drawer** (`js/mapcard.js`) is the one place something slides in from the right: a bed's card, All details, Find. It is as tall as what it holds, at most the page; the farm is never
 drawn again for it, the open garden stands aside. It keeps the keyboard while it is open, and gives it back to the bed or the farm it came from. Paper (`js/mapprint.js`) is the Map as it stands,
 on white, with little ink.
@@ -188,7 +191,7 @@ A list, a tag, a switch, a box to type in, a ring and the other charts are drawn
   a yes or a no. A box in a table row has no ring until the pointer or the keyboard is on it; every drop-down keeps room for its
   arrow. Scroll bars are thin.
 - **Colour**: the page is sage (`--look-ground`), never cream; what is drawn on it is white. Soil is `#e4ddd1`, darker
-  at a bed's two shoulders, `#cdc3b2`, and drip lines are `#1f5a99`: in the picture of a bed only, never a panel, a control or a
+  at a bed's two shoulders, `#cdc3b2`, and a drip line is one plain black line, `#0d1410`: in the picture of a bed only, never a panel, a control or a
   chart. A pale crop is deepened in its own hue until it stands clear of what it is drawn on. Green is for the one main
   button of a screen, ink for today, and neither for "chosen". The ten family hues are for crops and nowhere else. An amount is ink, lighter to darker. Orange means "look
   here now": the thing picked, today's line, where a drop will land, what is late or needs the grower. How a thing stands is
