@@ -676,6 +676,7 @@
     if (!isOpen()) return;
     page().hidden = true;
     clear(page());
+    delete page().dataset.page;   // the next opening draws the whole page: there is no list left to keep
     for (const el of [...behind(), document.querySelector('header.np-bar')]) el.inert = false;
     // the page behind is drawn again as packets are counted: the key that opened this is found by its id
     const to = back && (back.isConnected ? back : back.id && $(back.id));

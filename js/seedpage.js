@@ -451,7 +451,8 @@
         $('sdHead').querySelector(`[data-key="${back}"]`).focus({ preventScroll: true });
       }
     });
-    document.addEventListener('pointerdown', e => { if (ui.menu && !(e.target.closest && e.target.closest('.np-sd-pop, .hint'))) shut(); }, true);
+    // on the click and not as the pointer goes down: drawing between the two would take away the key that is being pressed
+    document.addEventListener('click', e => { if (ui.menu && !(e.target.closest && e.target.closest('.np-sd-pop, .hint'))) shut(); }, true);
   }
   root.LRFSeedPage = { init, draw, showFound, showAll, drawn: () => ({ ...tally }) };
 })(window);

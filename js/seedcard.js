@@ -122,9 +122,9 @@
         ...more.map(x => { const w = measure(x, v); return `Also ${w.txt(x.short)} ${w.word} short, ${seedUnit(x.unit) ? whySaid(x) : boughtSaid(x)}`; }), ...live.filter(x => !(x.short > 0)).map(x => `Enough ${measure(x, v).word}`)],
       key('See the order', kit.openOrder, { look }, { hook: 'seed-card-order', key: 'card-order' }));
     }
-    const coming = live.find(r => r.onHand < r.toSow), r = coming || live[0], u = measure(r, v), spare = r.onHand + r.onOrder - r.toSow, ordered = rows.filter(x => x.onOrder > 0);
+    const waits = r => r.onOrder > 0 && r.onHand < r.toSow, coming = live.find(waits), r = coming || live[0], u = measure(r, v), spare = r.onHand + r.onOrder - r.toSow, ordered = rows.filter(x => x.onOrder > 0);
     const lines = [[coming ? `${u.txt(r.onOrder)} ordered${r.onHand > 0 ? ` and ${u.txt(r.onHand)} on hand` : ''} for ${u.txt(r.toSow)}` : `${u.txt(r.onHand)} on hand for ${u.txt(r.toSow)}`, spare > 0 ? `${u.txt(spare)} to spare` : ''].filter(Boolean).join(', '), firstSaid(days),
-      ...live.filter(x => x !== r).map(x => `Enough ${measure(x, v).word}${x.onHand < x.toSow ? ' once they come' : ''}`)];
+      ...live.filter(x => x !== r).map(x => `Enough ${measure(x, v).word}${waits(x) ? ' once they come' : ''}`)];
     return block(coming ? 'coming' : 'covered', coming ? 'Enough once it comes' : 'There is enough', lines, ordered.length ? key('It came', () => kit.receive(ordered), { look: coming ? look : undefined }, { hook: 'seed-card-arrived', key: 'card-came' }) : null);
   }
 
@@ -176,9 +176,10 @@
     const u = kit.units.find(x => kit.rows.some(r => r.stockUnit === x.unit && r.short > 0)) || kit.units[0], L = seedUnit(u.shown) ? sizesFor(u) : [];
     return { unit: u.unit, size: L.length === 1 ? L[0].size : null, other: '', level: null, amount: '', year: null, older: '', ready: false, said: '' };
   };
+  const sizeIn = e => (e.size === 'other' ? Number(String(e.other).replace(/,/g, '')) || 0 : e.size || 0);
   /** What the entry says so far: { quantity, packSize, year }, or null while there is nothing to save. Throws in words. */
   function readEntry(e, u) {
-    const size = e.size === 'other' ? Number(String(e.other).replace(/,/g, '')) || 0 : e.size || 0, year = e.year === 'older' ? String(e.older).trim() : e.year || '';
+    const size = sizeIn(e), year = e.year === 'older' ? String(e.older).trim() : e.year || '';
     if (year !== '' && !(Number.isInteger(+year) && +year >= 1900 && +year <= 2200)) throw new Error('Type the year as it stands on the packet, such as 2023.');
     if (e.amount.trim() !== '') {
       if (seedUnit(u.shown)) return { quantity: SL.readLeft(e.amount, { size, unit: u.unit, rate: SL.perGram(kit.v) }).quantity, packSize: size, year };
@@ -190,13 +191,14 @@
     return { quantity: size ? SL.packetsHold({ size, unit: u.unit }, e.level) : 0, packSize: size, year };
   }
   function entry() {
-    const e = state.entry, u = kit.units.find(x => x.unit === e.unit) || kit.units[0], seed = seedUnit(u.shown), C = root.LRFSeedCount, year = App.planYear(), sizes = seed ? sizesFor(u) : [];
+    const e = state.entry, u = kit.units.find(x => x.unit === e.unit), seed = seedUnit(u.shown), C = root.LRFSeedCount, year = App.planYear(), sizes = seed ? sizesFor(u) : [];
     const say = h('p.np-sd-say', { role: 'status', 'aria-live': 'polite', dataset: { hook: 'seed-lot-say' } }, e.said);
     const isReady = () => { try { return !!readEntry(e, u); } catch (_) { return true; } };
     e.ready = isReady();
     const pressed = (change, at) => { Object.assign(e, change, { said: '' }); turn({}, at); };
-    // typing keeps its place: the card is drawn again only when there comes to be, or stops being, something to save
-    const typed = name => ev => { e[name] = ev.target.value; if (name === 'amount' && e.amount.trim() !== '') e.level = null; e.said = say.textContent = ''; if (isReady() !== e.ready) paint(); else if (name === 'amount') for (const b of pics ? pics.children : []) b.setAttribute('aria-pressed', 'false'); };
+    // typing keeps its place: the card is drawn again only when there comes to be, or stops being, something to save, and with a packet's
+    // size, which every picture of what is left goes by
+    const typed = name => ev => { e[name] = ev.target.value; if (name === 'amount' && e.amount.trim() !== '') e.level = null; e.said = say.textContent = ''; if (name === 'other' || isReady() !== e.ready) paint(); else if (name === 'amount') for (const b of pics ? pics.children : []) b.setAttribute('aria-pressed', 'false'); };
     const save = () => {
       if (state.entry !== e) return;   // the second half of a double press, on a form that is saved and not yet drawn away
       let a = null;
@@ -213,7 +215,7 @@
       if (box && !a) box.focus({ preventScroll: true });
     };
     const box = (id, name, more) => h('input', { id, type: 'text', inputmode: 'decimal', autocomplete: 'off', value: e[name], oninput: typed(name), ...more });
-    const size = e.size === 'other' ? Number(e.other) || 0 : e.size || 0;
+    const size = sizeIn(e);
     const pics = !seed ? null : C.choices('What is left in it', SL.COUNT_LEVELS.map(f => { const holds = size ? SL.packetsHold({ size, unit: u.unit }, f) : null; return [f, [C.packet(f, 40), f ? (holds == null ? '' : num(holds, u.unit === 'g' && holds < 10 ? 1 : 0)) : 'None'], `${LEVEL_SAID[f]}${f && holds != null ? `, ${num(holds, 1)} ${u.unit === 'g' ? 'grams' : 'seeds'}` : ''}`]; }),
       e.level, f => pressed({ level: e.level === f ? null : f, amount: '' }, `left|${f}`), { pics: true });
     if (pics) for (const b of pics.children) { b.dataset.key = `left|${b.dataset.value}`; b.disabled = !size && +b.dataset.value > 0; }
@@ -230,6 +232,8 @@
   }
   function packets() {
     const lots = SL.lotsFor(App.inventoryNow(), kit.stockKey), odd = new Map(kit.rows.flatMap(r => r.odd || []).map(u => [u.lot.id, u])), counted = lots.filter(l => !odd.has(l.id));
+    // what was being entered in a unit the variety is no longer counted in (seed, and it is bought in as plugs now) is not carried over
+    if (state.entry && !kit.units.some(u => u.unit === state.entry.unit)) state.entry = null;
     if (!lots.length && !state.entry) state.entry = newEntry();
     // totals are kept by unit: seeds, grams and plants are never added together
     const sum = (life, unit) => counted.filter(l => lifeSaid(l) === life && l.unit === unit).reduce((n, l) => n + (Number(l.quantity) || 0), 0);
@@ -509,7 +513,8 @@
     paint();
   }
   const close = () => { state.menu = false; };
-  document.addEventListener('pointerdown', e => { if (state.menu && !(e.target.closest && e.target.closest('.np-sd-pop'))) turn({ menu: false }); }, true);
+  // on the click and not as the pointer goes down: drawing between the two would take away the key that is being pressed
+  document.addEventListener('click', e => { if (state.menu && !(e.target.closest && e.target.closest('.np-sd-pop'))) turn({ menu: false }); }, true);
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && state.menu && host && host.contains(e.target)) { e.stopPropagation(); turn({ menu: false }, 'card-more'); } }, true);
   root.LRFSeedCard = { draw, dayList, close };
 })(window);

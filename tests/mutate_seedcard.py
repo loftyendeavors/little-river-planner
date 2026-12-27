@@ -8,7 +8,7 @@ import json, os, shutil, subprocess, sys
 from pathlib import Path
 app, scratch, tests = [Path(x).resolve() for x in sys.argv[1:4]]
 mode = sys.argv[4] if len(sys.argv) > 4 else "page"; words = [w.lower() for w in sys.argv[5:]]
-SC, SD, SP = "js/seedcard.js", "js/seeds.js", "js/seedpage.js"
+SC, SD, SP, CT = "js/seedcard.js", "js/seeds.js", "js/seedpage.js", "js/seedcount.js"
 PAGE = [
  ("plantings sown on one day are counted once", SC, "d.need.set(r, (d.need.get(r) || 0) + it.amount);", "d.need.set(r, it.amount);"),
  ("seed on order is not counted against the days", SC, "const order = Math.min(l.order, q(need - hand));", "const order = 0;"),
@@ -29,6 +29,10 @@ PAGE = [
  ("a variety short with some on hand reads as enough in the list", SP, "return { kind: 'short', soon, hand, order,", "return { kind: 'enough', soon, hand, order,"),
  ("a crop with no variety chosen is left out of the list", SP, "    for (const rows of m.byCrop.values()) for (const r of rows) if (r.toSow > 0 || r.onOrder > 0) out.push(", "    for (const rows of m.byCrop.values()) for (const r of rows) if (r.onOrder > 0) out.push("),
  ("the head names the first sowing though there is seed for it", SP, "    if (!(r.short > 0) || !(r.onHand > 0 || r.onOrder > 0)) return r.first;", "    if (r) return r.first;"),
+ ("a packet half entered is carried over to a unit it was not entered in", SC, "if (state.entry && !kit.units.some(u => u.unit === state.entry.unit)) state.entry = null;", "if (state.entry && !kit.units.some(u => u.unit === state.entry.unit)) state.entry.unit = kit.units[0].unit;"),
+ ("a size typed under Other does not wake the pictures", SC, "if (name === 'other' || isReady() !== e.ready) paint();", "if (isReady() !== e.ready) paint();"),
+ ("an open menu takes the press on another key", SP, "document.addEventListener('click', e => { if (ui.menu", "document.addEventListener('pointerdown', e => { if (ui.menu"),
+ ("Count seed opens empty the second time", CT, "    delete page().dataset.page;", "    void page().dataset.page;"),
  ("a drawing of the page shuts the card's menu", SP, "if (!is || ui.sel.type === 'unlisted') root.LRFSeedCard.close();", "root.LRFSeedCard.close();"),
  ("the arrow keys do not open the next line", SP, "    if (to) open(to, true);", ""),
  ("closing the card leaves the keyboard nowhere", SP, "    if (!ui.sel && ui.restore) {", "    if (false) {"),

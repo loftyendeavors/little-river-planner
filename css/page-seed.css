@@ -230,4 +230,6 @@
 @media (min-width: 2400px) { .np-seed[data-open] .np-sd-work { grid-template-columns: minmax(0, 1fr) 1040px; } }
 @media (max-width: 1399px) { .np-seed[data-open] .np-sd-work { grid-template-columns: 336px minmax(0, 1fr); } .np-seed[data-open] .np-sd-scroll[data-form="tight"] .np-sd-r { --np-sd-cols: 40px minmax(0, 1fr) 72px; } }
 @media (max-width: 1099px) { .np-seed[data-open] .np-sd-work { grid-template-columns: minmax(0, 1fr); } .np-seed[data-open] .np-sd-list { display: none; } .np-sd-figs > span + span { display: none; } }
+/* on a narrow screen a menu hangs from the whole head: from its own key, the first of the row, it would run off the left edge */
+@media (max-width: 700px) { .np-seed .np-head { position: relative; } .np-seed .np-head .np-sd-pop { position: static; } }
 @media (max-width: 700px) { .np-seed { padding: var(--np-space-12); } .np-seed .np-head, .np-seed #sdFilters .np-seg { flex-wrap: wrap; height: auto; } }
