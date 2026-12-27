@@ -275,7 +275,7 @@
         rows.push(m.done.map(t => doneEl(t, m)));
         if (m.missed) rows.push(h('p.np-do-rest', { dataset: { hook: 'tasks-missed' } }, `${jobs(m.missed)} of that day ${m.missed === 1 ? 'was not done, and is' : 'were not done, and are'} on today’s list.`));
       } else {
-        const next = large() ? [] : m.next.slice(0, Math.max(0, FULL_LIST - n));
+        const [far] = large() ? weekOn(m) : [], next = m.next.filter(t => !far || t.due < far.due).slice(0, Math.max(0, FULL_LIST - n));   // next week's jobs have a card of their own under the list there
         if (next.length) rows.push(restLine('Next'), next.map(t => rowEl(t, m, true)));
         const did = [...m.done.map(t => doneEl(t, m)), ...m.house.filter(t => t.done).map(houseEl)];
         if (did.length) rows.push(h('button.np-do-fold', { type: 'button', 'aria-expanded': String(!!m.shown.day), dataset: { act: 'fold', half: 'day', hook: 'tasks-done-fold' } }, `${num(did.length)} done${m.live ? ' today' : ''}`, P.icon('down')), m.shown.day ? did : null);
@@ -418,11 +418,13 @@
     const cards = dayCards(m), cols = colsOf(cards, job);
     return [headOf(m), stripOf(m), h('div.np-day', { 'data-cols': cols }, h('div.np-day-col', scout, workCard(m)), cols > 1 ? h('div.np-day-col.np-farm-col', job ? cardEl(job, m) : cards[0].el) : null, cols > 2 ? h('div.np-day-col.np-farm-col', cards.slice(1).map(c => c.el)) : null)];
   }
+  /** The jobs of the week after this one still to do, the first due first. */
+  const weekOn = m => m.jobs.filter(t => isOpen(t) && t.due >= plus(m.week, 7) && t.due <= plus(m.week, 13)).sort((p, q) => p.due.localeCompare(q.due));
   /** The jobs of the week after the one shown, which are a press away on a smaller screen. */
   function nextCard(m) {
     if (!m.live && !m.later) return null;   // a week gone by has only what was done in it
-    const a = plus(m.week, 7), rows = m.jobs.filter(t => isOpen(t) && t.due >= a && t.due <= plus(a, 6)).sort((p, q) => p.due.localeCompare(q.due));
-    return rows.length ? h('section.np-card.np-weekon', { 'aria-label': 'Next', dataset: { hook: 'tasks-next-week' } }, h('header', h('h3', 'Next'), h('small', datesOf(a))), h('div', rows.map(t => rowEl(t, m, true)))) : null;
+    const rows = weekOn(m);
+    return rows.length ? h('section.np-card.np-weekon', { 'aria-label': 'Next', dataset: { hook: 'tasks-next-week' } }, h('header', h('h3', 'Next'), h('small', datesOf(plus(m.week, 7)))), h('div', rows.map(t => rowEl(t, m, true)))) : null;
   }
   /** The whole farm beside the work on a large screen: a job's card or the houses in a column, then every other card in two rows, the arranged ones first. */
   function farmEl(m, job) {

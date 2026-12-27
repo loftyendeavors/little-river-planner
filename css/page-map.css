@@ -264,6 +264,11 @@ body > .np-map { grid-row: 4; }
 .np-behind, .np-behind > div, .np-behind canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .np-behind { position: fixed; z-index: -1; overflow: hidden; pointer-events: none; }
 body:not(:has(> .np-map:not([hidden]))) > .np-behind { display: none; }
+/* an opened garden has small words all round it: the land steps back under them */
+.np-behind::after { content: ""; position: absolute; inset: 0; background: rgba(240, 249, 244, 0.42); opacity: 0; transition: opacity var(--speed-move) var(--ease); }
+body:has(> .np-map[data-open]) > .np-behind::after { opacity: 1; }
+body:has(> .np-map[data-land="deep"]) > .np-behind::after { background: rgba(9, 34, 23, 0.42); }
+body:has(> .np-map[data-land="photo"]) > .np-behind::after { background: rgba(240, 249, 244, 0.62); }
 .np-map[data-land] { --np-on: var(--np-ink); --np-on-mut: #13281d; --np-on-count: #08361d; background: none; }
 .np-map[data-land="rich"] { --np-sage: #8bbda2; }
 .np-map[data-land="deep"] { --np-sage: #174832; --np-on: #f3faf5; --np-on-mut: #e2f1e8; --np-on-count: #d2f5de; }

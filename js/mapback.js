@@ -58,7 +58,7 @@
     if (text && !photo) photo = await root.createImageBitmap(await (await fetch(text)).blob()).catch(() => null);
   }
 
-  function create({ page, view, studio }) {
+  function create({ page, view, studio, changed }) {
     const el = h('div.np-behind', { 'aria-hidden': 'true' });
     document.body.prepend(el);
     let stands = '', turn = 0, box = null, own = null, step = 0;              // step: feet from one height line to the next
@@ -103,6 +103,7 @@
         page.removeAttribute('data-land');
         el.replaceChildren();
         stands = '';
+        changed();
         return;
       }
       if (onLand(look) && !view.arena) own = calm();
@@ -113,6 +114,7 @@
         if (stands !== now) return;
         page.dataset.land = look;                                             // the words change their color with the ground, never before it
         comes([picture, ...(pieces || []).map(p => p.c)]);
+        changed();
         every(facts.every);
       });
     }
