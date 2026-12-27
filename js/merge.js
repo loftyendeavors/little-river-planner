@@ -121,6 +121,8 @@
    */
   const TOGETHER = { 'nursery.spaces[]': [['from', 'to']], 'crops[]': [['yield', 'yBasis'], ['method', 'prop', 'plantingMaterial'], ['gh', 'startDays']], 'plantings[]': [['yield', 'yieldBasis'], ['hw', 'harvestMode', 'harvestEnd'], ['tapeLines', 'tapeLinesAt', 'tapeAt']],   // #1349 harvest end; H0 + #1122 drip lines
     'seedInventory.lots[]': [['status', 'usable']],
+    // the days a garden is open, from and to; and its kind with what a kind brings: half of each would close it before it opens, or keep frost out of a tunnel
+    'gardens[]': [['open', 'close'], ['type', 'dtmFactor', 'frost', 'frostOffset', 'growingEnvironment']],
     'varieties[]': [['catalogDtm', 'catalogDtmMax', 'catalogDtmText', 'catalogMaturityBasis', 'catalogHarvestStage']],
     // a crop's figure on the list and the rows, or the spacing, it was typed for (E2d): one value, in a cell under keys the data chose
     'assumptions.crops.*.*': [['yield', 'rows', 'inRow']] };

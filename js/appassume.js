@@ -921,12 +921,40 @@
       if (JSON.stringify(place) === JSON.stringify(was) && (place || had === undefined)) return false;
       return commit(place ? 'Set where the farm is' : 'Take away where the farm is', [{ kind: 'settings', before: state.plan.settings, after: place ? { ...rest, place } : rest }], { unchecked: true });
     }
-    /** Say what kind of place a garden is. Its house factor and frost setting follow. */
+    // ── a garden's own settings (js/gardenset.js) ──
+    const GS = root.LRFGardenSet;
+    /** Say what kind of place a garden is, from Crop data. Its frost setting follows. */
     function setGardenType(gardenId, type) {
-      const before = state.plan.gardens.find(g => g.id === gardenId), preset = Lib.gardenTypes[type];
-      if (!before || !preset || before.type === type) return Promise.resolve(false);
-      const after = { ...before, type, dtmFactor: preset.dtmFactor, frost: preset.frost, frostOffset: preset.frostOffset };
-      return assume(`${before.name} is ${{ field: 'open field', tunnel: 'an unheated tunnel', greenhouse: 'a heated greenhouse' }[type] || type}`, [{ kind: 'garden', before, after }]);
+      const before = state.plan.gardens.find(g => g.id === gardenId), after = before && GS.after(before, { type }, Lib);
+      if (!before || after === before) return Promise.resolve(false);
+      return assume(GS.label(before, after), [{ kind: 'garden', before, after }]);
+    }
+    let lastMoves = null;   // the last answer: a name typed letter by letter asks for the same one
+    /**
+     * What a change of a garden's settings would do, with nothing changed: { before, after, wrong, moves }. after is before itself where nothing
+     * differs; wrong says why it can't stand; moves is what it does to the plan as it stands. change, one: as LRFGardenSet.after takes them.
+     */
+    function gardenPreview(gardenId, change, one) {
+      const before = state.plan.gardens.find(g => g.id === gardenId);
+      if (!before) return null;
+      const after = GS.after(before, change, Lib, one), wrong = after === before ? '' : GS.wrong(state.plan, after), seen = seenEngine();
+      if (after === before || !GS.sound(after)) return { before, after, wrong, moves: null };
+      const key = JSON.stringify(GS.read({ ...after, name: '' }));
+      if (!lastMoves || lastMoves.seen !== seen || lastMoves.id !== gardenId || lastMoves.key !== key) {
+        const engine = E.create({ ...seen.plan, gardens: seen.plan.gardens.map(g => (g.id === gardenId ? after : g)) }, Lib);
+        lastMoves = { seen, id: gardenId, key, moves: GS.moves(seen, engine, gardenId, farmTools) };
+      }
+      return { before, after, wrong, moves: lastMoves.moves };
+    }
+    /** Save a change of a garden's settings: one step, one undo, whatever was changed. The page has said what it moves. */
+    function setGarden(gardenId, change, one) {
+      const view = gardenPreview(gardenId, change, one);
+      if (!view || view.after === view.before) return false;
+      if (view.wrong) return refuse(view.wrong);
+      const label = GS.label(view.before, view.after);
+      if (!commit(label, [{ kind: 'garden', before: view.before, after: view.after }], { unchecked: true, page: true })) return false;
+      toast(label, { label: 'Undo', run: undo });
+      return true;
     }
 
     /**
@@ -985,6 +1013,8 @@
       setFarmInfo,
       setPlace,
       setGardenType,
+      gardenPreview,
+      setGarden,
       setGardenFloor
     };
   }

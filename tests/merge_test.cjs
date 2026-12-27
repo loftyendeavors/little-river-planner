@@ -596,6 +596,15 @@ tryCase('keys of one record that are read together are one value: a nursery spac
   return [ok(r) && x.from === '01-01' && x.to === '04-01' && x.name === 'Mine' && items(r, 'same-box').length === 1 && same(items(r, 'same-box')[0].mine, { from: '02-01', to: '03-01' })
     && ok(one) && y.from === '02-01' && y.to === '03-01' && y.holds === 7 && !one.report.items.length, [x, r.report, y]];
 });
+tryCase('a garden\'s days open are one value, and so is its kind with the frost it holds off: half from each device never shuts it before it opens, or keeps frost out of a tunnel', () => {
+  const G = FARM.gardens[0], garden = (plan, change) => ({ ...plan, gardens: plan.gardens.map(g => (g.id === G.id ? { ...g, ...change } : g)) }), of = r => r.ok && r.plan.gardens.find(g => g.id === G.id);
+  const s = garden(FARM, { open: '', close: '', type: 'field', dtmFactor: 1, frost: true, frostOffset: 0, growingEnvironment: { v: 1, kind: 'outdoor' } });
+  const house = { type: 'greenhouse', dtmFactor: 0.9, frost: false, frostOffset: 0, growingEnvironment: { v: 1, kind: 'heated' } }, tunnel = { type: 'tunnel', dtmFactor: 0.9, frost: true, frostOffset: 21, growingEnvironment: { v: 1, kind: 'tunnel' } };
+  const days = M.merge(s, garden(s, { open: '06-01', notes: 'mine' }), garden(s, { close: '05-01' })), kind = M.merge(s, garden(s, house), garden(s, tunnel)), apart = M.merge(s, garden(s, { ...house, open: '04-01' }), garden(s, { name: 'Theirs', notes: 'theirs' }));
+  const d = of(days), k = of(kind), a = of(apart), has = (g, x) => Object.keys(x).every(key => same(g[key], x[key]));
+  return [ok(days) && has(d, { open: '', close: '05-01', notes: 'mine' }) && items(days, 'same-box').length === 1 && ok(kind) && has(k, tunnel) && items(kind, 'same-box').length === 1
+    && ok(apart) && has(a, { ...house, open: '04-01', name: 'Theirs', notes: 'theirs' }) && !apart.report.items.length, [d, k, a, days.report, kind.report]];
+});
 tryCase('a yield is one value with its basis: on a crop and on a planting, the basis from one device never meets the yield from the other', () => {
   const CROP = FARM.crops[0];
   const crop = (plan, change) => ({ ...plan, crops: plan.crops.map(c => (c.id === CROP.id ? { ...c, ...change } : c)) });

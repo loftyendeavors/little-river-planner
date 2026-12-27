@@ -1046,12 +1046,6 @@
     }
     if (!change(`Draw ${garden.name} at ${num(percent, 1)}%`, new Map([...moves].map(([id, p]) => [id, p])), [{ kind: 'garden', before: garden, after: next }])) refresh();
   }
-  function renameGarden(garden, name) {
-    const text = String(name || '').trim();
-    if (!text || text === garden.name) { refresh(); return; }
-    if (plan().gardens.some(g => g.id !== garden.id && g.name === text)) { toast(`Another garden is already called ${text}.`); refresh(); return; }
-    App.commit(`Rename ${garden.name} to ${text}`, [{ kind: 'garden', before: garden, after: { ...garden, name: text } }]);
-  }
   function renameBed(bed, name) {
     const text = String(name || '').trim();
     if (!text || text === String(bed.bed)) { refresh(); return; }
@@ -1439,11 +1433,6 @@
     if (garden) panel.append(groundPanel(garden, beds));
     if (one && kindOf(one) === 'containers') { panel.append(crateCard(one, garden, plantings)); return; }
     const form = h('section.insp-section.form', { id: 'leForm' });
-    if (garden && beds.length > 1) {
-      form.append(field('Garden', h('input', { type: 'text', id: 'leGarden', value: garden.name, maxLength: 60, onchange: e => renameGarden(garden, e.target.value) })));
-      if (['field', 'tunnel', 'greenhouse'].includes(garden.type)) form.append(field('Kind of place', h('select', { id: 'leType', onchange: async e => { const type = e.target.value; await App.setGardenType(garden.id, type); refresh(); } },
-        ['field', 'tunnel', 'greenhouse'].map(t => h('option', { value: t, selected: garden.type === t }, { field: 'Field', tunnel: 'Unheated tunnel', greenhouse: 'Heated greenhouse' }[t]))), 'Growing conditions follow the kind of place: changing it can move harvest dates, and says so first.'));
-    }
     if (one) form.append(field('Name or number', h('input', { type: 'text', id: 'leBed', value: one.bed, maxLength: 40, onchange: e => renameBed(one, e.target.value) })));
     const same2 = (a, b) => a.length === b.length && a.every(id => b.includes(id));
     const offer = S.propose && soil.length === beds.length && same2(S.propose.ids, S.picked) && +l !== S.propose.l ? S.propose : null;
