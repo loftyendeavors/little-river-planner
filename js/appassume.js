@@ -17,6 +17,7 @@
       elsewhere,
       setDate,
       isSample,
+      noted,
       planYear,
       bedLabel,
       cropLabel,
@@ -848,6 +849,7 @@
       const take = (label, ops, options = {}) => {
         if (elsewhere()) return no(elsewhere());
         if (!ops || !ops.length) return false;
+        if (!isSample()) ops = noted(ops, now.plan);   // with its note of what was typed, as each step has when it is saved: the next figure reads it
         now.plan = withOps(now.plan, ops, 'do');
         engine = null;
         d.steps.push({ label, ops, more: [options.more].flat().filter(Boolean), sown: !!options.sown });

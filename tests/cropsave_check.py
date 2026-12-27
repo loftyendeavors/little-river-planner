@@ -178,6 +178,14 @@ def main():
         c.settle()
         check('and is the one the undo key takes back', c.js(WAITS) == [gives], c.js(WAITS))
         c.press('cd-cancel')
+        # days and yield are kept in one record: the order they were first typed in is no difference
+        growing = f'none|{kale}|field|growing'
+        for key, value in ((growing, '70'), (gives, '1.3'), (growing, '72')):
+            c.type(key, value)
+        page.keyboard.press('Control+z')
+        c.settle()
+        check('days typed twice, with a yield between, wait once', c.js(WAITS) == [gives], c.js(WAITS))
+        c.press('cd-cancel')
         # a last picking on no day of the year is turned down
         c.open('farm')
         c.js("() => LRFCropView.hold('farm|end', '11-20')")
@@ -214,6 +222,19 @@ def main():
         c.open(one)
         whole = "id => { const n = (((LRFApp.state.plan.lrfNext || {}).facts || {}).crops || {})[id]; return !!(n && n.create) && Object.keys(n.create).sort().join(); }"
         first = c.js(whole, one)
+        held = c.js(KEY)
+        for value in ('', '3'):
+            c.type(f'rec|{one}|spc', value)
+        check('its only figure cleared and typed back waits no more, and the plan and its note are as they were', not c.js(WAITS) and not c.there('[data-hook="cd-save"]') and c.js(KEY) == held, c.js(WAITS))
+        if c.there('[data-hook="cd-cancel"]'):
+            c.press('cd-cancel')
+        c.open(two)
+        for value in ('71', ''):
+            c.type(f'rec|{two}|germ', value)
+        check('a figure typed on a crop with none of its own, and emptied again, waits no more', not c.js(WAITS) and not c.there('[data-hook="cd-save"]'), c.js(WAITS))
+        if c.there('[data-hook="cd-cancel"]'):
+            c.press('cd-cancel')
+        c.open(one)
         c.type(f'rec|{one}|spc', '')
         c.type(f'rec|{one}|germ', '71')
         save_crops(page)

@@ -162,9 +162,10 @@
   }
   /** Write one waiting figure to a draft. Answers whether it changed anything there. */
   async function putIn(draft, item) {
-    const steps = draft.steps.length;
+    const steps = draft.steps.length, owns = draft.owns.length, offers = draft.offers.length;
     draft.refused = '';
     await within(draft.app, () => { const box = boxOf(item); return box && box.put(item.value); });
+    Object.assign(item, { owns: draft.owns.slice(owns), offers: draft.offers.slice(offers) });
     return draft.steps.length > steps;
   }
   const readsNow = item => within(Plan, () => (boxOf(item) || { reads: null }).reads);
@@ -177,11 +178,26 @@
     }
     return { draft, log, refused };
   }
-  const use = ({ draft, log }) => { keepLog(log); wait.draft = log.length ? draft : null; };
+  /** Do two plans say the same? The order figures were first typed in is no difference, nor is a list left empty. */
+  function same(a, b) {
+    const none = x => x == null || (typeof x === 'object' && !Object.keys(x).length);
+    if (a === b || none(a) || none(b)) return a === b || (none(a) && none(b));
+    if (typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;
+    if (Array.isArray(a) && a.length !== b.length) return false;
+    if (Array.isArray(a) && a.every(x => x && x.id)) { const there = new Map(b.map(x => [x && x.id, x])); return a.every(x => same(x, there.get(x.id))); }
+    return [...new Set([...Object.keys(a), ...Object.keys(b)])].every(k => same(a[k], b[k]));
+  }
+  const planOf = draft => draft.app.state.plan;
+  /** What waits from now on, and its draft. Where the plan would come out as it is, nothing does. */
+  function use(log, draft) {
+    const some = log.length > 0 && !same(planOf(draft), draft.base);
+    keepLog(some ? log : []);
+    wait.draft = some ? draft : null;
+  }
   /** Everything that waits, drafted again. What changes nothing waits no more. */
   async function redraft() {
     const next = await draftOf(wait.log);
-    use(next);
+    use(next.log, next.draft);
     return next.refused;
   }
   /** One after the other: a figure typed while the one before is being worked out is worked out on top of it. */
@@ -206,8 +222,8 @@
       if (!had) item.was = readsNow(item);
       // typed again, its last typing alone will do where the plan comes out the same: one put back to what the plan has waits no more
       const alone = had ? await draftOf([...wait.log.filter(x => x.id !== id), item]) : null;
-      if (id === 'confirm' && had) use(alone);   // a list of crops, given whole each time
-      else if (await putIn(draft, item)) use(alone && !alone.refused.length && Plan.contentKey(alone.draft.app.state.plan) === Plan.contentKey(draft.app.state.plan) ? alone : { draft, log: [...wait.log, item] });
+      if (id === 'confirm' && had) use(alone.log, alone.draft);   // a list of crops, given whole each time
+      else if (await putIn(draft, item)) use(...(alone && !alone.refused.length && same(planOf(alone.draft), planOf(draft)) ? [alone.log, alone.draft] : [[...wait.log, item], draft]));
       else if (draft.refused) { say(draft.refused); return false; }
       ui.said = null;
       return true;
@@ -216,7 +232,7 @@
   /** Nothing waits any more, and every box reads as the plan does. A Save already at work is not called back: its Undo is. */
   function letGo() {
     if (wait.saving) return;
-    use({ log: [] });
+    use([]);
     wait.rev++;
     ui.said = null;
     schedule();
@@ -310,10 +326,12 @@
           if (await onNewPlan()) return false;   // a figure that waits was changed there too: it is seen before it is saved
           continue;
         }
-        const done = await act(() => Plan.saveDraft(wait.draft, stepLabel(), stepMore()));
+        // what an answer offers beside a figure is offered for its last typing
+        const last = [...wait.items.values()], draft = { ...wait.draft, owns: last.flatMap(x => x.owns), offers: last.flatMap(x => x.offers) };
+        const done = await act(() => Plan.saveDraft(draft, stepLabel(), stepMore()));
         if (done === 'moved') continue;
         if (!done) return false;
-        use({ log: [] });
+        use([]);
         wait.rev++;
         schedule();
       }

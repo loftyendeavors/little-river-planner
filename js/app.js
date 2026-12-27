@@ -173,13 +173,11 @@
    * A change made here to a crop, variety, garden or bed is a statement about the farm. It is noted beside the plan,
    * in the same step, so that loading a newer full backup does not quietly take it back (see IO.carry).
    */
-  function noted(ops) {
+  function noted(ops, plan = state.plan) {
     const lists = { crop: 'crops', variety: 'varieties', garden: 'gardens', bed: 'beds' }, own = ops.find(op => op.kind === 'own' && op.key === 'facts');
-    const was = own ? own.after : (state.plan.lrfNext || {}).facts || null;   // a step may write the notes itself: these go on top of its own
-    // a record that lost its last figure and took another in one step was made anew: its note went with the first, and is written whole again
-    const made = (notes, op) => !!(notes && notes[lists[op.kind]] && notes[lists[op.kind]][op.after.id] && notes[lists[op.kind]][op.after.id].create);
+    const was = own ? own.after : (plan.lrfNext || {}).facts || null;   // a step may write the notes itself: these go on top of its own
     let facts = was;
-    for (const op of ops) if (lists[op.kind] && op.after) facts = IO.note(facts, lists[op.kind], own && made(own.before, op) && !made(was, op) ? null : op.before, op.after, op.kind === 'crop' && Lib.crops.some(c => c.id === op.after.id));
+    for (const op of ops) if (lists[op.kind] && op.after) facts = IO.note(facts, lists[op.kind], op.before, op.after, op.kind === 'crop' && Lib.crops.some(c => c.id === op.after.id));
     return JSON.stringify(facts) === JSON.stringify(was) ? ops : own ? ops.map(op => (op === own ? { ...op, after: facts } : op)) : [...ops, { kind: 'own', key: 'facts', before: was, after: facts }];
   }
   /**
@@ -630,6 +628,7 @@
   });
 
   const assumeMod = root.LRFAppAssume.create({
+    noted,
     E,
     Lib,
     IO,
