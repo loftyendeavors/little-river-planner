@@ -664,6 +664,7 @@
         if (garden.now) garden.again();
         else garden.clear();
         if (face && garden.now) garden.pick(face.bed, Cards.WIDE);
+        if (tool && tool.rest) tool.rest();
       },
       redraw() {
         garden.specs.clear();
