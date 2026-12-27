@@ -60,7 +60,7 @@ def press(page, selector):
     hit = page.locator(selector)
     if not hit.count() or not hit.first.is_visible():
         return False
-    hit.first.click(timeout=3000)
+    hit.first.click()   # a busy machine draws the card late: a press waits for it to stand still
     settle(page)
     return True
 def open_variety(page, vid):

@@ -6,7 +6,7 @@
 (function (root) {
   'use strict';
   const App = root.LRFApp, Parts = root.LRFParts, { $, h } = root.LRFUI;
-  const PLACES = { today: ['sow'], map: ['map'], houses: ['climate', 'water'], field: ['water'], harvest: ['orders', 'harvest'] }, UNDER_MORE = ['trays', 'timeline', 'farm'];
+  const PLACES = { today: ['sow'], map: ['map'], houses: ['climate', 'water'], field: ['water'], harvest: ['orders', 'harvest'] }, UNDER_MORE = ['trays', 'timeline', 'assume', 'farm'];
   const onPhone = () => document.body.classList.contains('phone');
   const tab = view => document.querySelector(`[data-view-btn="${view}"]`);
   /** The pages of a place that are switched on: a page whose part of the farm is off is hidden in the bar over the page too. */
@@ -55,6 +55,7 @@
       redo: door('Redo', Parts.icon('redo'), () => step('redo'), { hook: 'more-redo' }),
       nursery: door('Nursery', Parts.trayPic([{ color: 'var(--np-fruit-9)', share: 0.34 }, { color: 'var(--np-fruit-1)', share: 0.33 }, { color: 'var(--np-fruit-10)', share: 0.33 }]), () => root.LRFSowView.openPage('trays'), { hook: 'more-nursery' }),
       timeline: door('Timeline', Parts.icon('season'), () => root.LRFSowView.openPage('timeline'), { hook: 'more-timeline' }),
+      crops: door('Crops', Parts.icon('packet'), () => root.LRFSowView.openPage('assume'), { hook: 'more-crops' }),
       ends: door('Loose ends', Parts.icon('ends'), () => root.LRFPanels.openLoose(doors.ends.el), { hook: 'more-loose' }),
       count: door('Count seed', Parts.icon('packet'), () => root.LRFSeedCount.open(), { hook: 'more-count' }),
       farm: door('Your farm', Parts.icon('save'), () => root.LRFFarmPage.open(), { hook: 'more-farm' }),
@@ -62,12 +63,13 @@
       full: door('Full planner', Parts.icon('full'), () => root.LRFSowView.leavePhone(), { hook: 'full-planner' }),
     };
     doors.farm.el.hidden = document.body.classList.contains('practice');   // nothing in a practice copy is saved
+    doors.crops.note.textContent = 'Prices, days and yields of every crop';
     doors.count.note.textContent = 'Press how full each packet is';
     doors.scout.note.textContent = 'Ask about your farm';
     doors.full.el.id = 'wkFull';
     doors.full.el.title = 'The whole planner. It is made for a computer screen: on a phone its tables do not fit.';
     doors.timeline.note.textContent = 'Each bed through the season';
-    doors.full.note.textContent = 'Successions, Crops and Seeds';
+    doors.full.note.textContent = 'Successions and Seeds';
     $('morePage').append(Parts.phoneHead('More'),
       h('button.np-door.np-look', { type: 'button', dataset: { hook: 'more-find' }, onclick: () => root.LRFFind.open() }, Parts.icon('find'), h('span', 'Find a crop, bed or page')),
       ...Object.values(doors).map(d => d.el));

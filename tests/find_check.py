@@ -516,7 +516,7 @@ def run_page(page):
         if not (ok["v"] == "assume" and ok["cur"] == c["id"] and ok["sheet"] and ok["row"]):
             missed.append((c["name"], c["n"], ok))
     page.screenshot(path=str(shots / "find-crop-not-in-plan.png"))
-    check("a crop opens on Crop data with its row lit in the list, whatever the list was narrowed to: three not in the plan and three in it",
+    check("a crop opens on Crops with its row lit in the list, whatever the list was narrowed to: three not in the plan and three in it",
           not missed and len([c for c in crops if not c["n"]]) == 3 and len([c for c in crops if c["n"]]) == 3, {"missed": missed[:6], "crops": [c["name"] for c in crops]})
 
     # ── it only looks ──

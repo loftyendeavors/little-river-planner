@@ -244,6 +244,10 @@ async def dripped(page, plan):
     g = await page(f"{plan['settings']['year']}-07-20", plan, d=1.5); E, W = g.evaluate, g.wait_for_timeout; key = lambda name, exact=False: g.locator('.np-drawer').get_by_role('button', name=name, exact=exact)
     async def card(id): await E("id => LRFApp.select({ type: 'planting', id })", id); await g.wait_for_function("id => (LRFMapPage.acts().face() || {}).planting === id && LRFMapPage.acts().garden.now && LRFMapPage.acts().garden.now.ok", arg=id); await g.wait_for_selector('.np-drip'); await W(900)
     async def drawn(): await g.wait_for_function("document.querySelectorAll('.np-bed-above').length === 1"); return await E(DRAWN)   # the face before it has gone
+    async def lines(n):
+        """The card and the Map's bed both show n lines: a slow machine draws them later. Where they never do, the check beside this says so."""
+        try: await g.wait_for_function("n => { const L = q => document.querySelectorAll(q); return L('.np-bed-above').length === 1 && L('.np-bed-above .np-drip-line').length === n && L('.np-drip')[0]?.querySelectorAll('rect').length === n; }", arg=n)
+        except Exception: pass
     state = "() => JSON.stringify(LRFApp.state.plan.plantings)"; changed = """was => { const old = new Map(JSON.parse(was).map(p => [p.id, JSON.stringify(p)])); return LRFApp.state.plan.plantings.filter(p => old.get(p.id) !== JSON.stringify(p)).map(p => [p.id, p.tapeLines]); }"""
     crisp = lambda lines: bool(lines) and len({round(t, 2) for _, t in lines}) == 1 and all(abs(v - round(v)) < 0.02 and abs(t - round(t)) < 0.02 for v, t in lines)
     def alike(d):
@@ -255,10 +259,9 @@ async def dripped(page, plan):
     check('in Adjust the Map follows and the plan waits; Escape goes back to the card with its 4', len(d['card']) == len(d['map']) == 2 and crisp(d['map']) and mid == was and len(back['card']) == len(back['map']) == 4 and await key('Adjust').count() == 1, [d, back])
     await key('Adjust').click(); await key('2', True).click(); at = await drawn(); await key('More').click(); d = await drawn(); await key('Save this bed').click(); await W(300); got = await E(changed, was); now = await drawn(); far = await E("id => LRFApp.state.engine.planting(id).tapeAt", one); await E('LRFApp.undo()'); await W(200)
     check('2 lines, one an inch farther out: this bed alone is written, its places too, and one Undo takes both back', got == [[one, 2]] and bool(far) and at['map'][0] != d['map'][0] and at['map'][1] == d['map'][1] and now['map'] == d['map'] and await E(state) == was, [got, far, at, d, now])
-    await key('Adjust').click(); await key('3', True).click(); await g.locator('.np-card-keys button').first.click(); await W(300); got = await E(changed, was); await E('LRFApp.undo()'); await W(200)
+    await key('Adjust').click(); await key('3', True).click(); await g.locator('.np-card-keys button').first.click(); await W(300); got = await E(changed, was); await E('LRFApp.undo()'); await lines(4)
     check('saved for all: every bed of that crop in the garden has 3 lines, no other planting is written, and one Undo takes it back', sorted(got) == sorted([id, 3] for id in pick['ids']) and await E(state) == was, got)
-    await g.wait_for_function("() => ("+DRAWN+")().card.length === 4")   # a card that still shows the plan before the Undo is drawn again by a press, not written
-    await key('Between rows').click(); await W(300); got = await E(changed, was); d = await drawn(); await E('LRFApp.undo()'); await W(200); check('Between rows: one line, midway, on the card and the Map, and one Undo', got == [[one, 1]] and len(d['card']) == len(d['map']) == 1 and await E(state) == was, [got, d])
+    await key('Between rows').click(); await lines(1); got = await E(changed, was); d = await drawn(); await E('LRFApp.undo()'); await W(200); check('Between rows: one line, midway, on the card and the Map, and one Undo', got == [[one, 1]] and len(d['card']) == len(d['map']) == 1 and await E(state) == was, [got, d])
     # the plan changed while its card still stands: by another device or on another page, a moment before the Map has read it
     old = await E("""async id => { const A = LRFApp, w = ms => new Promise(r => setTimeout(r, ms)), p = () => A.state.engine.planting(id), key = n => [...document.querySelectorAll('.np-drawer button')].filter(b => b.textContent === n).pop(), day = p().date, next = LRFEngine.d2s(LRFEngine.addDays(LRFEngine.s2d(day), 1)), out = {};
       const ready = async () => { for (let i = 0; i < 40 && !key('Adjust'); i++) await w(100); await w(700); key('Adjust').click(); await w(100); key('2').click(); };

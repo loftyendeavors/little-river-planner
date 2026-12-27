@@ -23,6 +23,7 @@
 <link rel="stylesheet" href="css/page-timeline.css">
 <link rel="stylesheet" href="css/page-water.css">
 <link rel="stylesheet" href="css/page-house.css">
+<link rel="stylesheet" href="css/page-crops.css">
 <link rel="stylesheet" href="css/page-starts.css">
 </head>
 <body data-view="map">
@@ -83,7 +84,7 @@
     <div class="np-word" data-word="crops">
       <button type="button" class="np-tab" data-word-btn="crops" data-hook="word">Crops</button>
       <div class="np-pages" role="group" aria-label="Crops">
-        <button type="button" class="np-tab" data-view-btn="assume" data-hook="view-tab" aria-pressed="false" title="Every figure a crop rests on: price, days, yield, nursery and bed">Figures</button>
+        <button type="button" class="np-tab" data-view-btn="assume" data-own-head data-hook="view-tab" aria-pressed="false" title="Every figure a crop rests on: price, days, yield, nursery and bed">Every crop</button>
         <button type="button" class="np-tab" data-view-btn="seeds" data-hook="view-tab" aria-pressed="false" title="Varieties, seed stock and orders">Seed</button>
       </div>
     </div>
@@ -219,7 +220,7 @@
     <div class="view view-climate" id="climateView"></div>
     <div class="view view-farm np np-farm-page" id="farmView"></div>
     <div class="view view-assume" id="assumeView">
-      <div class="cd" id="cdWrap"><section class="cd-plate cd-list" id="cdList" aria-label="Crops"></section><section class="cd-plate cd-sheet" id="cdSheet" aria-label="The crop picked" hidden></section></div>
+      <div class="np np-crops" id="cdWrap"><div id="cdHead"></div><section class="np-cr-list" id="cdList" aria-label="Crops"></section><section class="np-cr-sheet" id="cdSheet" aria-label="The crop opened" hidden></section><section class="np-cr-ask" id="cdAsk" aria-label="Prices to confirm" hidden></section></div>
       <div id="cdKeep" hidden><button type="button" class="link" id="asLoose" data-hook="loose-link" aria-haspopup="true" aria-expanded="false" title="What can wait, on every page" hidden></button></div>
     </div>
 
@@ -378,6 +379,8 @@
 <script src="js/bench.js"></script>
 <script src="js/traysview.js"></script>
 <script src="js/todaycards.js"></script>
+<script src="js/weekstofill.js"></script>
+<script src="js/todayseason.js"></script>
 <script src="js/todayfarm.js"></script>
 <script src="js/todayarrange.js"></script>
 <script src="js/todayputoff.js"></script>
