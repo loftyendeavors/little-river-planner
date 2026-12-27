@@ -261,8 +261,8 @@ body:not(.phone) > .np-bar #undoBtn:disabled { display: none; }
 /* ── a phone (js/phonebar.js) ── every page has a head of its own (LRFParts.phoneHead), so the bar over the page goes. One measure for all of
    them: 16 at every edge, 12 from one row to the next, 16 inside a card */
 .np-foot, .np-line, .np-back, .phone > .np-bar { display: none; }
-.np-top { display: flex; align-items: center; gap: var(--np-space-8); min-height: var(--np-key); }
-.np-top h1 { flex: 1; min-width: 0; font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.02em; }
+.np-top { display: flex; align-items: flex-start; gap: var(--np-space-8); min-height: var(--np-key); }
+.np-top h1 { flex: 1; display: grid; align-content: center; min-width: 0; min-height: var(--np-key); font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.02em; }
 .np-top > [aria-label="Back"] + h1 { padding-left: var(--np-space-4); }
 .np-top h1 small { display: block; font: 400 var(--np-type-15)/20px var(--np-face); letter-spacing: 0; color: var(--np-mut); }
 .np-crest { border-radius: var(--np-corner-round); }
