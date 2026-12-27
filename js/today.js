@@ -435,7 +435,7 @@
    * what the farm needs today first, then the coming weeks and the benches. What finds no room here stands on Rest of the farm.
    */
   function dayCards(m) {
-    const make = { houses: () => Cards.houses(), night: few => Cards.night(few), picking: () => Cards.picking(m), water: () => waterCard(m), soon: few => soonCard(m, few), benches: few => benchCard(m, few) }, chosen = m.live && !phone() ? Arrange.chosen() : null;
+    const make = { houses: () => Cards.houses(), night: few => Cards.night(few && !phone()), picking: () => Cards.picking(m), water: () => waterCard(m), soon: few => soonCard(m, few), benches: few => benchCard(m, few) }, chosen = m.live && !phone() ? Arrange.chosen() : null;
     const has = m.live ? { houses: make.houses(), night: make.night(), picking: make.picking(), water: make.water() } : {}, farm = chosen ? new Map(Farm.list(m.now).map(c => [c.id, c.el])) : new Map();
     const stands = id => id === 'soon' || id === 'benches' || !!has[id] || farm.has(id);
     let ids = (chosen || (has.houses ? ['houses', 'night', 'picking', 'water', 'soon', 'benches'] : ['soon', 'picking', 'water', 'benches'])).filter(stands);
