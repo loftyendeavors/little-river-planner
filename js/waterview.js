@@ -2126,7 +2126,7 @@
   /** The page's name, what its parts are, and the switch between them. */
   function pageTitle() {
     if (Parts.onPhone()) return h('div.np.np-water-top', Parts.phoneHead('Water', { note: new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }) }), Parts.phoneSides('water'), Parts.phoneTabs('Water page', pages().map(x => [x, x]), lens, x => { lens = x; render(); }));
-    const help = UI.help('Water and feed. Records stay in this plan and its backups.', null, [
+    const help = UI.help('Water and feed. Records stay in this plan and its copies.', null, [
       ['This week', 'What needs a yes, and every zone’s minutes from now to Sunday. Irrigation and Fertility, the records, open from its foot.'],
       ['Feed', 'Dosatron cards, fills, ppm chart, what goes in the tanks and the recipe record.'],
       ['Fertility', 'What each garden was fed, field applications, targets and lab tests.'],

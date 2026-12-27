@@ -776,7 +776,7 @@
    * sample showing, and no stored plan held unread. It is opened as a loaded plan is, by the same steps, and saved.
    */
   async function startPlan(input) {
-    if (!isSample() || state.unreadable) return refuse('A plan is already in this browser. Download a backup of it before starting another.');
+    if (!isSample() || state.unreadable) return refuse('A plan is already in this browser. Download a copy of it before starting another.');
     if (elsewhere()) return refuse(elsewhere());
     // a device set up for Cloud sync has a plan to fetch: an empty plan is not started over that. Where the cloud holds none, there is nothing to fetch and the new plan is the first sent
     if (save.cloudMayHoldPlan()) return refuse('This device is connected to Cloud sync. Get the plan from the cloud, or disconnect under Devices and sync before starting a new one.');
@@ -789,7 +789,7 @@
     if (kept) try { await shared.store.saveNow(state.plan); } catch (_) { kept = false; }
     const phone = document.body.classList.contains('phone');
     toast(kept ? `${start.farm}, ${start.year}: the plan is started and kept in this browser.${phone ? ' Make your first garden from the farm’s page, and plan your crops at a computer.' : ' Press Make a garden to lay out your first beds.'}`
-      : `${start.farm}, ${start.year}: the plan is started but could not be saved in this browser. Download a backup before closing the page.`);
+      : `${start.farm}, ${start.year}: the plan is started but could not be saved in this browser. Download a copy before closing the page.`);
     return true;
   }
 
@@ -806,7 +806,7 @@
     const start = startPlanCheck(input);
     if (!start.ok) return refuse(start.why);
     const kept = await save.snapshot(`Before starting over (${start.farm}, ${start.year})`, { plan: state.plan, quiet: true });
-    if (!kept) return refuse('The plan here could not be kept as a snapshot first, so nothing was replaced. Download a backup, then try again.');
+    if (!kept) return refuse('The plan here could not be kept under Earlier versions first, so nothing was replaced. Download a copy, then try again.');
     const file = new File([JSON.stringify(IO.blank(Lib, start))], 'a new plan', { type: 'application/json' });
     if (!(await save.importBackup(file, { quiet: true, fresh: true, asked: true, entry: 'new plan', why: `Before starting over (${start.farm}, ${start.year})` }))) return false;
     try { await shared.store.saveNow(state.plan); } catch (_) { /* the save line says so */ }

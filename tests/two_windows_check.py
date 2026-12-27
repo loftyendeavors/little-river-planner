@@ -191,8 +191,8 @@ with sync_playwright() as pw:
     A.evaluate("void LRFBackupUI.openSync()"); A.wait_for_selector('#syncUrl')
     A.fill('#syncUrl', SYNC); A.fill('#syncKey', KEY); A.fill('#syncLabel', 'Desk'); A.click('#syncConnect')
     A.wait_for_function("LRFApp.syncInfo().status === 'in-step' && !LRFApp.syncInfo().busy", timeout=60000)
-    if A.query_selector('#syncDone'):
-        A.click('#syncDone')
+    if A.query_selector('#syncClose'):
+        A.click('#syncClose')
     B = window(ctx)
     first = [settled(A), settled(B)]
     # the second window only shows the plan, so it sends and opens nothing by itself ("held"): it is in step when the plan it shows is the one this browser noted

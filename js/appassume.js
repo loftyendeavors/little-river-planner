@@ -226,8 +226,8 @@
       if (pct === weeklyOverplanting(plan)) return false;
       if (!setting && !isSample()) {
         const kept = await save.snapshot(OVER_SNAP, { plan, quiet: true });
-        if (!kept) return refuse('Weekly overplanting could not be saved because the plan snapshot could not be kept.');
-        if (state.plan !== plan) return refuse('The plan changed while its snapshot was being kept. Enter the weekly overplanting again.');
+        if (!kept) return refuse('Weekly overplanting could not be saved because the plan as it was could not be kept first.');
+        if (state.plan !== plan) return refuse('The plan changed while it was being kept. Enter the weekly overplanting again.');
       }
       const label = pct == null ? 'Weekly overplanting cleared' : `Weekly overplanting set to ${pct}%`;
       const after = { ...before, weeklyOverplanting: { v: 1, pct } };
@@ -285,10 +285,10 @@
       if (!setting && !isSample()) {
         const kept = await save.snapshot('Before setting last picking', { plan, quiet: true });
         if (!kept && save.snapsKept()) {
-          return refuse('Last picking could not be saved because the plan snapshot could not be kept.');
+          return refuse('Last picking could not be saved because the plan as it was could not be kept first.');
         }
         if (state.plan !== plan) {
-          return refuse('The plan changed while its snapshot was being kept. Enter the last picking day again.');
+          return refuse('The plan changed while it was being kept. Enter the last picking day again.');
         }
       }
       const label = value == null ? `${LAST_PICKING_PLACES[env]}: last picking cleared` : `${LAST_PICKING_PLACES[env]}: last picking set to ${UI.day(E.s2d('2000-' + value))}`;
@@ -886,7 +886,7 @@
       if (!ops.length) return false;
       for (const name of d.snaps) {
         const kept = await save.snapshot(name, { plan: d.base, quiet: true });
-        if (!kept && (name === OVER_SNAP || save.snapsKept())) return refuse('The plan as it stands could not be kept as a snapshot first, so nothing was saved.');
+        if (!kept && (name === OVER_SNAP || save.snapsKept())) return refuse('The plan as it stands could not be kept under Earlier versions first, so nothing was saved.');
         if (state.plan !== d.base) return 'moved';
       }
       const crops = [...new Set(d.asks.map(a => a.cropId).filter(Boolean))].map(id => { const hit = thingsAfter(id, ops); return hit ? hit.said : ''; });
@@ -915,8 +915,8 @@
       const plan = state.plan;
       // the plan as it stood is kept first; when it cannot be, nothing is changed (as for taking back a season and a join)
       const kept = await save.snapshot('Before plantings followed Crop data', { plan, quiet: true });
-      if (!kept && save.snapsKept() && !isSample()) return refuse('The plan as it stands could not be kept as a snapshot first, so no planting was changed.');
-      if (state.plan !== plan) return refuse('The plan changed while its snapshot was being kept. Look at it again.');
+      if (!kept && save.snapsKept() && !isSample()) return refuse('The plan as it stands could not be kept under Earlier versions first, so no planting was changed.');
+      if (state.plan !== plan) return refuse('The plan changed while it was being kept. Look at it again.');
       const label = `${n} planting${n === 1 ? '' : 's'} follow${n === 1 ? 's its' : ' their'} crop`;
       if (!commit(label, step.ops, { unchecked: true })) return false;
       const moved = view.harvest || view.sowing ? `${view.harvest} harvest date${view.harvest === 1 ? '' : 's'} and ${view.sowing} sowing date${view.sowing === 1 ? '' : 's'} moved` : 'no date moved';

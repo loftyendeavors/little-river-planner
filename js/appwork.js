@@ -85,8 +85,8 @@
       rebuildThumbs();
     }
     const isFull = error => !!error && (error.name === 'QuotaExceededError' || error.name === 'NS_ERROR_DOM_QUOTA_REACHED' || error.code === 22 || error.code === 1014);
-    const FULL_PHOTO_WAY = 'Download a backup, then keep the plan in a folder or in the cloud';
-    const backupAction = () => ({ label: 'Backup', run: () => mods.save.exportBackup() });
+    const FULL_PHOTO_WAY = 'Download a copy, then keep the plan in a folder or in the cloud';
+    const backupAction = () => ({ label: 'Download a copy', run: () => mods.save.exportBackup() });
     let thumbSaveQueue = Promise.resolve();
     function queueThumbWrite(run) {
       const job = thumbSaveQueue.then(run, run);
@@ -583,8 +583,8 @@
           if (mime) { await mapFrom(bytes, mime, true); continue; }
           if (root.LRFZip.isZip(bytes)) { const found = await zipPictures(bytes); if (found.map) await mapFrom(found.map, pictureType(found.map) || 'image/jpeg', false); tally(await addThumbs(found.thumbs)); continue; }
           let data;
-          try { data = JSON.parse(new TextDecoder().decode(bytes)); } catch (_) { throw new Error('is not a picture, a photo file or a backup'); }
-          if (data && Array.isArray(data.plantings)) throw new Error('is a plan, not photos. To open it, use Take a copy, Load a backup, on the farm’s page');
+          try { data = JSON.parse(new TextDecoder().decode(bytes)); } catch (_) { throw new Error('is not a picture, a photo file or a copy of a plan'); }
+          if (data && Array.isArray(data.plantings)) throw new Error('is a plan, not photos. To open it, use Take a copy, Load a copy, on the farm’s page');
           if (data && data.format === 'lrf-photos-1') { if (data.map && data.map.data) { const b = mods.save.fromBase64(data.map.data); await mapFrom(b, pictureType(b) || data.map.mime || 'image/jpeg', false); } tally(await addThumbs(data.thumbs)); continue; }
           if (!data || typeof data !== 'object' || !Object.values(data).some(isThumb)) throw new Error('holds no photos');
           tally(await addThumbs(data));
@@ -1365,7 +1365,7 @@
       const none = x => { toast(x.failed.length ? `Nothing was taken back: ${x.failed[0].label}: ${x.failed[0].why}` : 'Nothing is recorded in this season.'); return null; };
       if (!w.ops.length) return none(w);
       const kept = await mods.save.snapshot(`Before everything recorded in ${w.year} was taken back`, { plan });
-      if (!kept && mods.save.snapsKept() && !isSample()) { toast('The snapshot could not be kept, so nothing was taken back.'); return null; }
+      if (!kept && mods.save.snapsKept() && !isSample()) { toast('The plan as it is could not be kept first, so nothing was taken back.'); return null; }
       // the plan may have changed while the snapshot was kept (an edit, or changes taken in from another device): what goes back is
       // worked out again on the plan as it is now, and the change made at once, with nothing awaited between the two
       if (state.plan !== plan) { if (elsewhere()) return refuse(elsewhere()); plan = state.plan; w = seasonTakeBack(); if (!w.ops.length) return none(w); }

@@ -2468,7 +2468,7 @@
       const done = value => { dialog.close(); dialog.remove(); resolve(value); };
       const dialog = h('dialog.dialog.tk-sheet', { dataset: { hook: 'tasks-takeback-sheet' }, oncancel: e => { e.preventDefault(); done(false); } },
         h('h2', `Take back everything recorded in ${year}?`),
-        h('p', `The plan goes back to what it was before the season was recorded, in ${plural(n.plantings, 'planting')}. A snapshot of the plan as it stands is kept first, and Undo puts it all back.`),
+        h('p', `The plan goes back to what it was before the season was recorded, in ${plural(n.plantings, 'planting')}. The plan as it stands is kept first, under Earlier versions, and Undo puts it all back.`),
         h('ul.tk-sheet-list', { dataset: { hook: 'tasks-takeback-counts' } }, lines.map(x => h('li', x)), keep.map(x => h('li.keep', x))),
         h('div.dialog-actions', h('button.btn', { type: 'button', onclick: () => done(false) }, 'Cancel'),
           h('button.btn.primary', { type: 'button', dataset: { hook: 'tasks-takeback-yes' }, onclick: () => done(true) }, 'Take back everything')));

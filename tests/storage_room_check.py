@@ -97,7 +97,7 @@ with sync_playwright() as pw:
         saved(page)
         warned = [s for s in page.evaluate("window.said") if "close to full" in s]
         check("a plan past the mark is warned of once in a session", len(warned) == 1, page.evaluate("window.said"))
-        check("the warning says what to do", bool(warned) and "Download a backup" in warned[0] and "folder" in warned[0])
+        check("the warning says what to do", bool(warned) and "Download a copy" in warned[0] and "folder" in warned[0])
         page.evaluate("() => { delete LRFApp.state.plan.settings.padding; }")
 
         # the browser refuses the plan for room, twice
@@ -170,7 +170,7 @@ with sync_playwright() as pw:
           const host = document.getElementById('toast');
           return { text: host.textContent, buttons: [...host.querySelectorAll('button')].map(b => b.textContent) };
         }""")
-        check("a backup opened while the browser is full ends on the cause, with Backup beside it", "no room left" in offer["text"] and "Backup" in offer["buttons"], offer)
+        check("a backup opened while the browser is full ends on the cause, with a copy to download beside it", "no room left" in offer["text"] and "Download a copy" in offer["buttons"], offer)
         # the side panel, for who has the card switched off
         beside = browser.new_context(viewport={"width": int(os.environ.get("WIDTH", 1280)), "height": 1000})
         beside.add_init_script("try { localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}")
@@ -247,7 +247,7 @@ with sync_playwright() as pw:
               and full_photo_res.get("at1100", {}).get("state") == "error"
               and "Browser full" in (full_photo_res.get("at1100", {}).get("text") or "")
               and "no room left" in (full_photo_res.get("toast", {}).get("text") or "")
-              and "Backup" in (full_photo_res.get("toast", {}).get("buttons") or []),
+              and "Download a copy" in (full_photo_res.get("toast", {}).get("buttons") or []),
               full_photo_res)
         photos_ctx.close()
 
@@ -314,7 +314,7 @@ with sync_playwright() as pw:
               and "The farm photo is set" not in (blobs_res.get("mapToast", {}).get("text") or "")
               and "could not be saved" in (blobs_res.get("mapToast", {}).get("text") or "")
               and "no room left" in (blobs_res.get("mapToast", {}).get("text") or "")
-              and "Backup" in (blobs_res.get("mapToast", {}).get("buttons") or []),
+              and "Download a copy" in (blobs_res.get("mapToast", {}).get("buttons") or []),
               {"during": blobs_res.get("mapToast"), "mapOut": blobs_res.get("mapOut"), "mapNote": blobs_res.get("mapNote"), "reloaded": reloaded})
         check("a variety photo refused for room via addPhotos is not called added and is not kept in memory",
               not blobs_res.get("none")
@@ -325,7 +325,7 @@ with sync_playwright() as pw:
               and "added" not in (blobs_res.get("thumbToast", {}).get("text") or "")
               and "could not be saved" in (blobs_res.get("thumbToast", {}).get("text") or "")
               and "no room left" in (blobs_res.get("thumbToast", {}).get("text") or "")
-              and "Backup" in (blobs_res.get("thumbToast", {}).get("buttons") or []),
+              and "Download a copy" in (blobs_res.get("thumbToast", {}).get("buttons") or []),
               {"during": blobs_res.get("thumbToast"), "thumbOut": blobs_res.get("thumbOut"), "hasV1": blobs_res.get("hasV1"), "reloaded": reloaded})
         check("keepThumb refused for room warns plainly with Backup and does not keep the photo in memory",
               not blobs_res.get("none")
@@ -334,7 +334,7 @@ with sync_playwright() as pw:
               and not reloaded.get("hasV2")
               and "could not be saved" in (blobs_res.get("keepToast", {}).get("text") or "")
               and "no room left" in (blobs_res.get("keepToast", {}).get("text") or "")
-              and "Backup" in (blobs_res.get("keepToast", {}).get("buttons") or []),
+              and "Download a copy" in (blobs_res.get("keepToast", {}).get("buttons") or []),
               {"during": blobs_res.get("keepToast"), "keepRes": blobs_res.get("keepRes"), "hasV2": blobs_res.get("hasV2"), "reloaded": reloaded})
 
         # overlapping keepThumb calls serialize writes so neither photo is lost
@@ -502,7 +502,7 @@ with sync_playwright() as pw:
                   and "Saved to the cloud" in (online_full.get("toast", {}).get("text") or "")
                   and "no room left" in (online_full.get("toast", {}).get("text") or "")
                   and "not saved here" in (online_full.get("toast", {}).get("text") or "")
-                  and "Backup" in (online_full.get("toast", {}).get("buttons") or []),
+                  and "Download a copy" in (online_full.get("toast", {}).get("buttons") or []),
                   online_full)
 
             # Take sync service offline while browser storage is still full
@@ -540,7 +540,7 @@ with sync_playwright() as pw:
                   and "Not saved" in (offline_full.get("toast", {}).get("text") or "")
                   and "no room left" in (offline_full.get("toast", {}).get("text") or "")
                   and "cloud could not be reached" in (offline_full.get("toast", {}).get("text") or "").lower()
-                  and "Backup" in (offline_full.get("toast", {}).get("buttons") or []),
+                  and "Download a copy" in (offline_full.get("toast", {}).get("buttons") or []),
                   {"offline": offline_full, "countBefore": count_before_sn, "countAfter": count_after_sn})
 
             # Once storage room is freed while still offline, Save now truthfully reports saved in this browser
@@ -600,7 +600,7 @@ with sync_playwright() as pw:
               and "Saved to the folder" in (folder_saved.get("toast", {}).get("text") or "")
               and "no room left" in (folder_saved.get("toast", {}).get("text") or "")
               and "not saved here" in (folder_saved.get("toast", {}).get("text") or "")
-              and "Backup" in (folder_saved.get("toast", {}).get("buttons") or []),
+              and "Download a copy" in (folder_saved.get("toast", {}).get("buttons") or []),
               folder_saved)
 
         folder_both_fail = folder_page.evaluate("""async () => {
@@ -622,7 +622,7 @@ with sync_playwright() as pw:
               and "Not saved" in (folder_both_fail.get("toast", {}).get("text") or "")
               and "Disk full" in (folder_both_fail.get("toast", {}).get("text") or "")
               and "no room left" in (folder_both_fail.get("toast", {}).get("text") or "")
-              and "Backup" in (folder_both_fail.get("toast", {}).get("buttons") or []),
+              and "Download a copy" in (folder_both_fail.get("toast", {}).get("buttons") or []),
               folder_both_fail)
         folder_ctx.close()
 

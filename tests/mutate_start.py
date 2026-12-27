@@ -55,7 +55,7 @@ PAGE = [
  ("the page does not say what to do first", AP, "    toast(kept ? `${start.farm}, ${start.year}: the plan is started and kept in this browser. Press New garden… and drag a block on the map.`", "    toast(kept ? `${start.farm}, ${start.year}: the plan is started and kept in this browser.`"),
  ("a plan that could not be written is said to be kept", AP, "    if (kept) try { await store.saveNow(state.plan); } catch (_) { kept = false; }\n", ""),
  ("a backup's file is named as before for every farm", AP, "return `${farm || (name ? 'farm' : 'little-river')}-plan`; };", "return 'little-river-plan'; };"),
- ("a plan is started over one already in the browser", AP, "    if (!isSample() || state.unreadable) return refuse('A plan is already in this browser. Download a backup of it before starting another.');\n", ""),
+ ("a plan is started over one already in the browser", AP, "    if (!isSample() || state.unreadable) return refuse('A plan is already in this browser. Download a copy of it before starting another.');\n", ""),
 ]
 NODE = [
  ("the field dates are the built-in ones whatever the frosts", FD, "at = E.addDays(day(out[base[f.key]]), apart(builtIn, defaults[base[f.key]]));", "at = day(builtIn);"),

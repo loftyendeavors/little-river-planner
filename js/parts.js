@@ -19,6 +19,9 @@
     up: 'm5 15 7-7 7 7',
     down: 'm5 9 7 7 7-7',
     close: 'm6 6 12 12M18 6 6 18',
+    check: 'm5 12.5 4.5 4.5L19 7.5',
+    cloud: 'M7 18.5a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 10.6a4 4 0 0 1-.5 7.9Z',
+    apart: 'M12 6.5v7M12 17.4v.1',
     tick: 'm5 12.5 4.5 4.5L19 7.5',
     plus: 'M12 5v14M5 12h14',
     tray: 'M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM5 9h14M5 15h14M12 3v18',
@@ -69,6 +72,15 @@
   function key(words, press, { look, icon: sign, label, big, on, shut } = {}) {
     return h('button.np-key', { type: 'button', 'aria-label': label, 'aria-pressed': on == null ? null : String(!!on), 'data-look': look, 'data-big': !!big,
       'data-bare': !words, disabled: !!shut, onclick: press }, sign ? icon(sign) : null, words);
+  }
+  /** A window over the page: its name over one gray line, and one way out, the cross at the right. */
+  function sheet(title, { id, note, shut, close, hook }, ...body) {
+    const cross = key('', close, { icon: 'close', look: 'white', label: 'Close' });
+    if (shut) cross.id = shut;
+    return h('dialog.np.np-dialog', { id, 'aria-label': title, dataset: hook ? { hook } : {}, oncancel: e => {
+      e.preventDefault();
+      close();
+    } }, h('header', h('div', h('h2', title), note), cross), body);
   }
   /** A choice of view: its sides lie in one tray, the chosen one in white. sides: [[value, words], …] */
   function segment(name, sides, chosen, choose) {
@@ -440,5 +452,5 @@
     return svg;
   }
   const onPhone = () => document.body.classList.contains('phone');
-  root.LRFParts = { onPhone, houseOf, trayPic, icon, key, segment, week, stepper, figure, toggle, card, tile, head, pagesOf, phoneHead, phoneSides, phoneTabs, places, scale, photo, tickRow, beds, dial };
+  root.LRFParts = { onPhone, houseOf, trayPic, icon, key, segment, sheet, week, stepper, figure, toggle, card, tile, head, pagesOf, phoneHead, phoneSides, phoneTabs, places, scale, photo, tickRow, beds, dial };
 })(window);

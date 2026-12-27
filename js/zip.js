@@ -95,7 +95,7 @@
       return data;
     }
     if (entry.method !== 8) throw new Error('This zip uses a compression the planner cannot read.');
-    if (typeof root.DecompressionStream !== 'function') throw new Error('This browser cannot open zip backups. Use the plan-only .json backup instead.');
+    if (typeof root.DecompressionStream !== 'function') throw new Error('This browser cannot open a zip. Use the plan-only .json copy instead.');
     const out = await inflateCapped(data, entry.size);
     if (out.length !== entry.size) throw new Error('A zip entry did not unpack to its recorded size.');
     if (entry.crc !== undefined && crc32(out) !== (entry.crc >>> 0)) throw new Error('A zip entry is damaged (CRC mismatch).');
