@@ -139,7 +139,7 @@
   function keys() {
     if (!trial()) return [];
     return [h('button.np-key', { type: 'button', id: 'inviteBtn', title: 'A link that connects another browser to a farm’s plan (trial)', dataset: { hook: 'invite-open' }, onclick: inviteDialog }, 'Invite someone'),
-      h('button.np-key', { type: 'button', id: 'startOverBtn', title: 'An empty plan in place of this one, the plan kept as a snapshot first (trial)', dataset: { hook: 'start-over' }, onclick: () => root.LRFStart.open(true) }, 'Start over')];
+      h('button.np-key', { type: 'button', id: 'startOverBtn', title: 'An empty plan in place of this one, this one kept under Earlier versions first (trial)', dataset: { hook: 'start-over' }, onclick: () => root.LRFStart.open(true) }, 'Start over')];
   }
 
   root.LRFInvite = { init, keys, make, take, use };

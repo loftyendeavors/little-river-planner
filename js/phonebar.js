@@ -89,7 +89,7 @@
     doors.ends.note.toggleAttribute('data-bad', !!n);
     doors.ends.el.disabled = !n && !k;
     // while the line over the bar speaks, it isn't said here a second time
-    doors.farm.note.textContent = $('dataBtn').dataset.newer ? 'A newer build is ready' : $('saveState').hidden ? $('saveState').textContent : 'Season, parts, saving and backup';
+    doors.farm.note.textContent = $('dataBtn').dataset.newer ? 'A newer build is ready' : $('saveState').hidden ? $('saveState').textContent : 'Season, parts, saving and copies';
     doors.scout.el.classList.toggle('scout-hot', $('pmark').classList.contains('scout-hot'));
   }
   function open() {

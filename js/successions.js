@@ -950,7 +950,7 @@
   }
   async function editRun(run) {
     let records;
-    try { records = await App.runEditRecords(); } catch (_) { UI.toast('The work recorded for this succession could not be read. Reopen its backup to edit it.'); return; }
+    try { records = await App.runEditRecords(); } catch (_) { UI.toast('The work recorded for this succession could not be read. Load its copy again to edit it.'); return; }
     const plan = App.state.plan, drop = new Set();
     const number = (label, value, min, max) => h('input', { type: 'number', value, min, max, step: 1, 'aria-label': label });
     const shift = number('Shift planting dates by days', '0', -366, 366), every = number('Days between planting slots', '', 1, 366);

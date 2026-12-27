@@ -199,7 +199,7 @@
       h('p.dlg-hint', { dataset: { hook: 'start-frost-hint' } }, 'Your last spring and first fall frost; your extension office lists them.'), says,
       h('div.dialog-actions', h('button.btn', { type: 'button', onclick: () => dialog.close() }, 'Cancel'), go));
     const dialog = h('dialog.dialog', { 'aria-label': over === true ? 'Start over' : 'Start a new plan', dataset: { hook: 'start-dialog' } }, h('h2', over === true ? 'Start over' : 'Start a new plan'),
-      h('p', over === true ? 'An empty plan in place of this one, kept in this browser. The plan here is kept as a snapshot first, so you can go back to it.' : 'An empty plan for your farm, kept in this browser. The sample goes, with any change made to it.'), form);
+      h('p', over === true ? 'An empty plan in place of this one, kept in this browser. The plan here is kept first, under Earlier versions, so you can go back to it.' : 'An empty plan for your farm, kept in this browser. The sample goes, with any change made to it.'), form);
     function draw() {
       const c = App.startPlanCheck(read()), touched = name.value.trim() !== '';
       go.disabled = running || !c.ok;

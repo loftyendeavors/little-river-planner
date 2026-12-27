@@ -266,7 +266,7 @@
         const previous = saved ? await App.varietyRecord(saved.id) : null;
         const kept = await App.keepVarietyRecord(after.id, SL.record(data, o, previous));
         d.close();
-        if (!kept) toast(`${after.name} is saved. This view has nowhere to keep the page text itself, so a backup made here will carry the variety without it.`);
+        if (!kept) toast(`${after.name} is saved. This view has nowhere to keep the page text itself, so a copy made here will carry the variety without it.`);
         ui.query = ''; $('sdSearch').value = ''; ui.filter = 'all'; ui.closed.delete(after.cropId); ui.sel = { type: 'variety', id: after.id }; schedule();
         if (!T.get(after.id)) App.rebuildThumbs([after.id]);   // fetched and kept when it can be; shown from the supplier's site until then
       } catch (error) { d.say(error.message || 'That could not be saved.', 'bad'); }
@@ -376,7 +376,7 @@
 
   // ───────────────────────── link reader settings ─────────────────────────
   function openSettings() {
-    const now = ownService(), d = openDialog('A fetch service of your own', 'A web page may not read another website’s pages, so links are read through your own fetch service. Its address and key are kept in this browser only. They are never put in the plan or in a backup.');
+    const now = ownService(), d = openDialog('A fetch service of your own', 'A web page may not read another website’s pages, so links are read through your own fetch service. Its address and key are kept in this browser only. They are never put in the plan or in a copy.');
     const base = inp('base', now.base, { type: 'text', inputMode: 'url', placeholder: 'https://… .workers.dev', spellcheck: false }), key = inp('key', now.key, { type: 'password', spellcheck: false, autocomplete: 'off' });
     const show = h('label.sd-check', h('input', { type: 'checkbox', onchange: e => { key.type = e.target.checked ? 'text' : 'password'; } }), ' Show the key');
     const typed = () => ({ base: base.value.trim(), key: key.value.trim() });
@@ -1125,7 +1125,7 @@
         }
       }
     }
-    if (!shown && !wanted.length) wanted.push(h('tr', h('td.empty', { colSpan: cols }, q ? `No variety matches “${ui.query}”.` : ui.filter === 'open' ? 'Every variety with supplier days says where they are counted from.' : ui.filter !== 'all' ? 'No variety fits this filter.' : App.isSample() ? 'The sample plan has no varieties. Load your backup, or add one.' : 'No varieties yet. Add one from a supplier page.')));
+    if (!shown && !wanted.length) wanted.push(h('tr', h('td.empty', { colSpan: cols }, q ? `No variety matches “${ui.query}”.` : ui.filter === 'open' ? 'Every variety with supplier days says where they are counted from.' : ui.filter !== 'all' ? 'No variety fits this filter.' : App.isSample() ? 'The sample plan has no varieties. Load your plan, or add one.' : 'No varieties yet. Add one from a supplier page.')));
     settle(body, wanted);
     for (const key of [...rowCache.keys()]) if (!seen.has(key)) rowCache.delete(key);
     foot(m);
@@ -1159,7 +1159,7 @@
     // the season's edges (js/seedlib.js required): what is dated in this year and counted with the next, and work of the year before
     // whose day passed with nothing recorded, which is counted for the plan and not as still to sow
     const out = m.need.outside || { later: 0, earlier: 0 }, year = out.year || App.planYear(), later = out.seasons && out.seasons.length ? out.seasons : [year + 1];
-    const so = [bundled && m.live.length && bare === m.live.length ? item('Figures only', 'These varieties carry planning figures only. Supplier, product code and page come in when you load your backup here.') : null,
+    const so = [bundled && m.live.length && bare === m.live.length ? item('Figures only', 'These varieties carry planning figures only. Supplier, product code and page come in when you load your plan here.') : null,
       sown ? h('li', { dataset: { hook: 'seeds-left-out' } }, h('b', 'Left out'), h('span', `${sown} planting${sown === 1 ? ' is' : 's are'} already sown or planted.`)) : null,
       out.later ? h('li', { dataset: { hook: 'seeds-later' } }, h('b', `For ${later.join(' and ')}`), h('span', `${out.later} planting${out.later === 1 ? '' : 's'} dated in ${year} ${out.later === 1 ? 'gives its' : 'give their'} first harvest in ${later.join(' or ')}. ${out.later === 1 ? 'Its' : 'Their'} seed is counted here, where ${out.later === 1 ? 'it is' : 'they are'} sown.`)) : null,
       out.earlier ? h('li', { dataset: { hook: 'seeds-earlier' } }, h('b', 'Earlier'), h('span', `${out.earlier} planting${out.earlier === 1 ? '' : 's'} dated in ${(out.years && out.years.length ? out.years : [year - 1]).join(' or ')} ${out.earlier === 1 ? 'was' : 'were'} due before today, with nothing recorded: not counted as still to sow. Record ${out.earlier === 1 ? 'it' : 'them'} on Tasks.`)) : null].filter(Boolean);

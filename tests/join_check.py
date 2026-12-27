@@ -175,21 +175,21 @@ with sync_playwright() as pw:
         A.evaluate("LRFBackupUI.openSync()")
         wait_until(A, "!!document.querySelector('#syncDlg[open]')")
         settle(A)
-        row = A.evaluate("({ there: !!document.getElementById('syncJoin'), on: document.getElementById('syncJoinOn').getAttribute('aria-pressed'), off: document.getElementById('syncJoinOff').getAttribute('aria-pressed'), words: document.getElementById('syncJoin').closest('.bk-row').innerText, info: LRFApp.syncInfo().join })")
-        check('Cloud sync has one line, "When two devices have both changed the plan", and it starts on "Ask me which plan to keep"', row['there'] and row['on'] == 'false' and row['off'] == 'true' and row['info'] is False and 'When two devices have both changed the plan' in row['words'] and 'Keep both, record by record' in row['words'], row)
+        row = A.evaluate("({ there: !!document.getElementById('syncJoin'), on: document.getElementById('syncJoinOn').getAttribute('aria-pressed'), off: document.getElementById('syncJoinOff').getAttribute('aria-pressed'), words: document.getElementById('syncJoin').parentElement.innerText, info: LRFApp.syncInfo().join })")
+        check('Devices and sync has one line for when two devices change the plan, and it starts on "Ask me"', row['there'] and row['on'] == 'false' and row['off'] == 'true' and row['info'] is False and 'When two devices change the plan' in row['words'] and 'Join both' in row['words'], row)
         # a choice of one of two is one switch: its sides lie in a track, the chosen one raised in white (DESIGN.md, "One switch")
         seg = A.evaluate("""(() => { const s = document.querySelector('[data-hook="sync-join"]'), ways = s ? [...s.querySelectorAll('[data-hook="sync-join-way"]')] : [], cs = s && getComputedStyle(s);
-          const i = document.createElement('i'); i.style.color = 'var(--raised)'; document.body.append(i); const white = getComputedStyle(i).color; i.remove();
+          const i = document.createElement('i'); i.style.color = 'var(--np-white)'; document.body.append(i); const white = getComputedStyle(i).color; i.remove();
           const clear = (c) => c === 'transparent' || /rgba\\(.*, 0\\)$/.test(c);
           return { ways: ways.map(b => b.id), track: !!cs && !clear(cs.backgroundColor), one: ways.length ? Math.abs(ways[0].getBoundingClientRect().top - ways[ways.length - 1].getBoundingClientRect().top) < 1 : false,
             raised: ways.filter(b => getComputedStyle(b).backgroundColor === white).map(b => b.getAttribute('aria-pressed')) }; })()""")
         check('the choice is one switch: its two sides in one track, side by side, the chosen one raised in white', seg['ways'] == ['syncJoinOn', 'syncJoinOff'] and seg['track'] and seg['one'] and seg['raised'] == ['true'], seg)
-        check('the Cloud sync window fits at 1480 with the line in it', A.evaluate(FIT) == [], A.evaluate(FIT))
+        check('the window fits at 1480 with the line in it', A.evaluate(FIT) == [], A.evaluate(FIT))
         A.screenshot(path=os.path.join(shots, 'switch-off.png'))
         A.click('#syncJoinOn')
         said = answer(A, yes=False)
         settle(A)
-        check('turning it on asks first, in words that say what it does, and Cancel leaves it off', bool(said) and 'record by record' in said and 'snapshot' in said and A.evaluate("LRFApp.syncInfo().join") is False, said)
+        check('turning it on asks first, in words that say what it does, and Cancel leaves it off', bool(said) and 'record by record' in said and 'Earlier versions' in said and A.evaluate("LRFApp.syncInfo().join") is False, said)
         A.evaluate("(() => { window.__export = LRFApp.exportBackup; LRFApp.exportBackup = async () => false; })()")
         A.click('#syncJoinOn')
         answer(A, yes=True)
@@ -209,7 +209,7 @@ with sync_playwright() as pw:
         A.wait_for_function("LRFApp.syncInfo().join === true", timeout=60000)
         wait_until(
             A,
-            "document.getElementById('syncJoinOn') && document.getElementById('syncJoinOn').getAttribute('aria-pressed') === 'true' && document.getElementById('syncHow') && document.getElementById('syncHow').textContent.includes('joined record by record')",
+            "document.getElementById('syncJoinOn') && document.getElementById('syncJoinOn').getAttribute('aria-pressed') === 'true'",
             timeout=10000,
         )
         # download event fires asynchronously from exportBackup(); wait briefly so a missing download still fails the check below
@@ -218,10 +218,10 @@ with sync_playwright() as pw:
             A.wait_for_timeout(50)
         settle(A)
         named = [s for s in snaps(A) if s['name'].startswith('Before joining plans from two devices') and not s['auto']]
-        on = A.evaluate("({ on: document.getElementById('syncJoinOn').getAttribute('aria-pressed'), kept: JSON.parse(localStorage.getItem('lrf-next:sync')).join, how: document.getElementById('syncHow').textContent })")
-        check('turned on: a named snapshot is taken and a backup file downloaded first, and the switch is kept in this browser', len(named) >= 1 and len(files) == 1 and bool(files[0]) and on['on'] == 'true' and on['kept'] is True and 'joined record by record' in on['how'], [named, files, on])
+        on = A.evaluate("({ on: document.getElementById('syncJoinOn').getAttribute('aria-pressed'), kept: JSON.parse(localStorage.getItem('lrf-next:sync')).join })")
+        check('turned on: a named snapshot is taken and a backup file downloaded first, and the switch is kept in this browser', len(named) >= 1 and len(files) == 1 and bool(files[0]) and on['on'] == 'true' and on['kept'] is True, [named, files, on])
         A.screenshot(path=os.path.join(shots, 'switch-on.png'))
-        A.click('#syncDone')
+        A.click('#syncClose')
         wait_until(A, "!document.querySelector('#syncDlg')")
         settle(A)
         B.evaluate("() => LRFApp.sync().setJoin(true)")
@@ -265,7 +265,7 @@ with sync_playwright() as pw:
         B.wait_for_timeout(2000)   # proves nothing is taken in while a window stays open, past the 1500 ms touch pause and idle retries
         held = B.evaluate("({ status: LRFApp.syncInfo().status, save: document.getElementById('saveState').textContent })")
         check('with a window open on the page nothing is taken in: the indicator says changes are waiting', held['status'] == 'joining' and B.evaluate(P, X1)['note'] == 'moved on the laptop' and 'Taking in' in held['save'], held)
-        B.click('#snapDone'); settled(B, 'in-step', 20000)
+        B.click('#snapClose'); settled(B, 'in-step', 20000)
         check('and it is taken in once the window is closed', B.evaluate(P, X1)['note'] == 'second laptop note')
 
         # ── 4. the same thing changed on both: the other device's stands, and "Use mine" ──
@@ -288,10 +288,12 @@ with sync_playwright() as pw:
         settle(B)
         used = B.evaluate("({ note: LRFApp.state.plan.plantings.find(p => p.id === '%s').note, use: document.querySelectorAll('[data-hook=\"join-use\"]').length, row: document.querySelector('[data-hook=\"join-row\"]').innerText, undo: LRFApp.state.undo[LRFApp.state.undo.length - 1].label })" % X3)
         check('"Use mine" puts this device\'s value back as a change of its own, and the row says so', used['note'] == 'the phone says that' and used['use'] == 0 and 'Yours is back' in used['row'] and 'Used this device' in used['undo'], used)
-        B.click('#joinDone')
+        B.click('#joinClose')
         wait_until(B, "!document.querySelector('#joinDlg')")
         settle(B)
-        check('Done closes it and the strip goes', B.evaluate("!document.querySelector('#joinDlg') && document.getElementById('syncStrip').hidden && LRFApp.joined() === null"))
+        check('the cross closes it, and the strip stays until it is told it is done', B.evaluate("!document.getElementById('syncStrip').hidden && LRFApp.joined() !== null"))
+        B.click('#stripJoinDone'); settle(B)
+        check('Done on the strip takes it away', B.evaluate("document.getElementById('syncStrip').hidden && LRFApp.joined() === null"))
         settled(B, 'in-step'); look(A)
         check('and that value reaches the other device as an ordinary change', A.evaluate(P, X3)['note'] == 'the phone says that' and A.evaluate("document.getElementById('syncStrip').hidden"))
 
@@ -348,7 +350,7 @@ with sync_playwright() as pw:
         dlg = B.evaluate("({ open: !!document.querySelector('#joinDlg[open]'), rows: document.querySelectorAll('[data-hook=\"join-row\"]').length, use: document.querySelectorAll('[data-hook=\"join-use\"]').length })")
         check('the window lists the two rows and fits', dlg == {'open': True, 'rows': 2, 'use': 0} and B.evaluate(FIT) == [], [dlg, B.evaluate(FIT)])
         B.screenshot(path=os.path.join(shots, 'picked-twice.png'))
-        B.click('#joinDone')
+        B.click('#joinClose')
         wait_until(B, "!document.querySelector('#joinDlg')")
         settle(B)
         settled(B, 'in-step'); look(A)
@@ -590,11 +592,11 @@ with sync_playwright() as pw:
         wait_until(B, "!!document.querySelector('#syncDlg[open]')")
         settle(B)
         hint = B.evaluate("({ note: document.getElementById('syncNote2').innerText, fit: %s })" % FIT)
-        check('the Cloud sync window says so without claiming plans are never joined, and fits', 'Both have changed' in hint['note'] and 'never merged' not in hint['note'] and hint['fit'] == [], hint)
+        check('the sync window says so without claiming plans are never joined, and fits', 'Both have changed' in hint['note'] and 'never merged' not in hint['note'] and hint['fit'] == [], hint)
         B.screenshot(path=os.path.join(shots, 'off-conflict.png'))
         B.evaluate("document.getElementById('syncJoinOn').click()"); answer(B, yes=True)
         B.wait_for_function("LRFApp.syncInfo().join === true", timeout=60000)
-        B.evaluate("document.getElementById('syncDone') && document.getElementById('syncDone').click()")
+        B.evaluate("document.getElementById('syncClose') && document.getElementById('syncClose').click()")
         settled(B, 'in-step', 60000)
         check('turned on from there, the two plans are joined at once', B.evaluate(P, X1)['note'] == 'laptop, with the phone off' and B.evaluate(P, X2)['note'] == 'phone, off')
         joined_runs = [B.evaluate(RUNS, ra['run']['id']), B.evaluate(RUNS, rb['run']['id'])] if ra and rb else None

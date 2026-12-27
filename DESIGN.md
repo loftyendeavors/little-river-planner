@@ -57,6 +57,8 @@ A tick means done and nothing else. Past is quiet, today is strong, what is to c
 **Light and land** are drawn where they say something, never as decoration. Light says hot, cold or night. Height lines say where the ground rises. A figure says it too, so nobody
 has to read a color.
 
+**A window over the page** (`LRFParts.sheet`) is 560 wide, or the phone's width less 16 at each side. Its name stands over one gray line, and the cross at the right is its one way out, with Escape: no Done beside it. Both stay in sight while a long list scrolls. A key in it does something to the plan or the device. The window that asks a question before a change keeps Cancel and its main key.
+
 **The bar.** One line, 56 high, the same over every page. First the Map, with its sign and in green letters: the place to come back to from every job. Then seven words:
 Today, Plan, Nursery, Houses, Field, Harvest, Crops. The word you are on is solid green. Houses opens on Climate with Water beside it; Field opens on Water. Water is one page
 and one approval for the whole farm, so it stands under both, and the zones of the word pressed come first. A farm with no house has no Houses. The pages of a word that has more than one stand after the last word, always in

@@ -287,7 +287,7 @@ def run(pw):
     n = made["n"]
     want = ["%d sowing" % n["sowings"], "%d other task" % n["jobs"], "%d task" % n["delays"], "%d skipped task" % n["skips"]]
     check("the sheet counts what goes back: sowings, other tasks, what was put off and what was skipped", sheet["open"] and all(any(w in l for l in sheet["lines"]) for w in want), {"want": want, "lines": sheet["lines"]})
-    check("the sheet says notes stay, and that a snapshot is kept first", "note" in " ".join(sheet["lines"]) and "snapshot" in sheet["text"].lower(), sheet["text"][:400])
+    check("the sheet says notes stay, and that the plan is kept first", "note" in " ".join(sheet["lines"]) and "kept first" in sheet["text"], sheet["text"][:400])
     page.screenshot(path=str(shots / "takeback-sheet.png"))
     page.locator('[data-hook="tasks-takeback-sheet"] .btn:not(.primary)').click()
     wait_until(page, "!document.querySelector('[data-hook=\"tasks-takeback-sheet\"][open]')", timeout=2000)
