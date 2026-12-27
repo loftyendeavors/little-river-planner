@@ -6,15 +6,16 @@
  *   LRFHarvestDay.stops(lines, nameOf)      -> [{ n, garden, name, lines }]: the lines of one garden stand together
  *   LRFHarvestDay.from(line)                -> its plantings with something to give, the one that ends first at the head
  *   LRFHarvestDay.fill(line, amount)        -> [{ plantingId, marketable }]   which plantings an amount comes from: the one that ends first, first
- *   LRFHarvestDay.together(line, entries)   -> the line's last picking of today: every record that one press of the key wrote
+ *   LRFHarvestDay.idsOf(id, n), together(line)  -> ids for the harvests one press writes, and the line's last of today, all that its press wrote
+ *   LRFHarvestDay.before(days, day, wants)  -> what read() takes as before
  *   LRFHarvestDay.ground(stands, x, day)    -> { rows, feet, done }        a planting's rows, and how far each is picked already
  *   LRFHarvestDay.numbers(beds)             -> beds by their numbers: "12 to 15", "2 and 3", "1, 4 and 6 to 8"
  *   LRFHarvestDay.tidy(n, unit)             -> an estimate as it is said: whole pieces, whole pounds from ten up, half pounds under it
  *
  * day: the day the crops are wanted for; today: the day a picking is recorded on. asked: Map of a product's key (keyOf) to
  * { name, unit, total, need, kitchens: [{ name, amount }] }, in the unit it is sold by, from the approved orders (LRFOrders.wanted); null where no
- * restaurant orders. before: Map of a product's key to the last day before this one, in its week, that a kitchen had it asked for: what was picked
- * up to then was for that delivery, and left short for it. order: garden ids as they are walked (LRFPlanShape.harvestOrder).
+ * restaurant orders. before: Map of a product's key to the last day it was picked for an earlier delivery of the week: what was left short up to
+ * then was left short for that one. order: garden ids as they are walked (LRFPlanShape.harvestOrder).
  *
  * A line is one product of one garden. What is asked is shared over the gardens that have it, as they are walked, by what each has to give this
  * week (js/forecast.js); a garden where the picking was left short passes the rest on to the next that has any. A line with an order is done
@@ -30,6 +31,7 @@
   const NONE = 1e-6;
   const keyOf = x => [x.cropId, x.unit, ...(x.thing ? [x.thing] : [])].join('|');
   const sum = (list, of) => list.reduce((n, x) => n + of(x), 0);
+  const monday = day => E.addDays(day, -((day.getDay() + 6) % 7));
   const round = n => Math.round(n * 1000) / 1000;
   function tidy(n, unit) {
     if (F.counted(unit) || n >= 10) return Math.round(n);
@@ -37,7 +39,7 @@
   }
 
   function read({ eng, day, today, entries, order, shown = () => true, asked = null, before = new Map() }) {
-    const on = E.s2d(day), from = E.addDays(on, -((on.getDay() + 6) % 7)), week = [E.d2s(from), E.d2s(E.addDays(from, 6))];
+    const on = E.s2d(day), from = monday(on), week = [E.d2s(from), E.d2s(E.addDays(from, 6))];
     const model = F.kept(eng, { year: on.getFullYear() }), a = model.index(from), z = a + 6, d = model.index(on);
     const place = new Map(order.map((id, i) => [id, i])), gardenOf = p => (eng.bedOf(p.bedId) || {}).gardenId;
     const picks = new Map();
@@ -55,9 +57,9 @@
       });
     }
     function line(row, garden, all, ask, mark = '') {
-      // latest: the last picking for this delivery. A late one is still picked for, so today's own count for a day that is past
+      // latest: the last picking for this delivery, by its day; a late one is still picked for after its own
       const theirs = new Set(all.flatMap(x => x.picks)), mine = entries.filter(h => theirs.has(h)), now = mine.filter(h => h.date === today), since = (ask && before.get(row.key)) || '';
-      const latest = mine.filter(h => inWeek(h) && h.date > since && (h.date <= day || h.date === today)).pop();
+      const latest = mine.filter(h => inWeek(h) && h.date > since).sort((x, y) => (x.date === y.date ? 0 : x.date < y.date ? -1 : 1)).pop();
       return { key: `${row.key}@${garden}${mark}`, product: row.key, cropId: row.cropId, thing: row.thing || '', unit: row.unit, group: row.group, name: row.name, garden, plantings: all, ripe: sum(all, x => x.ripe), personal: all.every(x => F.useOf(eng, x.p).personal),
         photo: all.length && all.every(x => x.p.varietyId === all[0].p.varietyId) ? all[0].p.varietyId || '' : '', ask, now, week: picked(mine, inWeek), latest };
     }
@@ -156,14 +158,20 @@
     }
     return [...given].map(([x, n]) => ({ plantingId: x.p.id, marketable: round(n) }));
   }
-  /** What one press wrote stands together in the log, a record for each planting and none with rows marked; a press with rows marked wrote one. */
-  function together(line, entries) {
-    const out = [];
-    for (let i = entries.indexOf(line.now[line.now.length - 1]); i >= 0; i--) {
-      const h = entries[i];
-      if (!line.now.includes(h) || (out.length && (h.part || out.some(o => o.plantingId === h.plantingId)))) break;
-      out.push(h);
-      if (h.part) break;
+  /** Ids for the harvests that one press writes, one for each planting: they share a stem, so that Take back knows them. */
+  const idsOf = (id, n) => (n === 1 ? [id] : Array.from({ length: n }, (_, i) => `${id}~${i + 1}`));
+  const stem = h => h.id.replace(/~\d+$/, '');
+  /** The line's last picking of today: every harvest its press wrote. */
+  const together = line => line.now.filter(h => stem(h) === stem(line.now[line.now.length - 1]));
+  /**
+   * Until which day a product was picked for an earlier delivery of the same week, as read() takes it: the delivery's own day, or the day a late one
+   * left the farm. days: LRFOrders.deliveryDays; wants(day): what is asked for that day, by product.
+   */
+  function before(days, day, wants) {
+    const out = new Map(), first = E.d2s(monday(E.s2d(day)));
+    for (const d of days.filter(d => d.day >= first && d.day < day)) {
+      const until = d.orders.reduce((last, o) => (o.dispatchedAt ? [last, E.d2s(new Date(o.dispatchedAt))].sort().pop() : last), d.day);
+      for (const key of wants(d.day).keys()) out.set(key, [out.get(key) || '', until].sort().pop());
     }
     return out;
   }
@@ -193,5 +201,5 @@
     return words.length > 2 ? `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}` : words.join(' and ');
   }
 
-  return { read, stops, from, fill, together, ground, numbers, tidy, keyOf };
+  return { read, before, stops, from, fill, idsOf, together, ground, numbers, tidy, keyOf };
 });

@@ -28,9 +28,8 @@
   function read() {
     const eng = App.seenEngine(), today = App.today(), sh = App.shows(eng), view = Orders.lastBook(App), days = view ? Orders.deliveryDays(view) : [], open = d => d.sent !== d.orders.length;
     const next = days.find(d => d.day >= today && open(d) && d.orders.some(o => o.state === 'reserved' || o.state === 'final')), day = ui.day || (next ? next.day : today), of = days.find(d => d.day === day);
-    const wants = d => Orders.wanted(view, d, { app: App, F }), wanted = of ? wants(day) : null, asked = wanted && wanted.size ? wanted : null, monday = E.d2s(E.addDays(E.s2d(day), -((E.s2d(day).getDay() + 6) % 7)));
-    const before = new Map(asked ? days.filter(d => d.day >= monday && d.day < day).flatMap(d => [...wants(d.day).keys()].map(key => [key, d.day])) : []);
-    const got = H.read({ eng, day, today, entries: App.harvestEntries(), order: root.LRFPlanShape.harvestOrder(App.state.plan), shown: sh.planting, asked, before });
+    const wants = d => Orders.wanted(view, d, { app: App, F }), wanted = of ? wants(day) : null, asked = wanted && wanted.size ? wanted : null;
+    const got = H.read({ eng, day, today, entries: App.harvestEntries(), order: root.LRFPlanShape.harvestOrder(App.state.plan), shown: sh.planting, asked, before: asked ? H.before(days, day, wants) : undefined });
     const mode = asked && ui.mode !== 'ready' ? 'ordered' : 'ready', lines = got[mode], stops = H.stops(lines, nameOfGarden);
     for (const s of stops) for (const x of s.lines) x.stop = s;
     m = { ...got, days, of, asked: !!asked, mode, lines, stops, left: lines.filter(x => !x.done), picked: lines.filter(x => x.done), can: today >= got.week[0] && today <= got.week[1],
@@ -137,7 +136,8 @@
       return;
     }
     const each = ui.part ? [{ plantingId: ui.part.x.p.id, marketable: n, part: Bed.told(ui.part).list }] : H.fill(x, n);
-    if (!App.recordHarvests(each.map(e => ({ id: App.uid(), date: m.today, thing: x.thing, unit: x.unit, culls: 0, ...e })))) return;
+    const ids = H.idsOf(App.uid(), each.length);
+    if (!App.recordHarvests(each.map((e, i) => ({ id: ids[i], date: m.today, thing: x.thing, unit: x.unit, culls: 0, ...e })))) return;
     const beds = each.map(e => x.plantings.find(p => p.p.id === e.plantingId).bed);
     pressed = Date.now();
     toast(`Harvest recorded: ${amount(x, n)} of ${lower(x.name)}, ${x.stop.name} ${H.numbers(beds)}`, { label: 'Undo', run: App.undo });
@@ -151,7 +151,7 @@
     after(x);
   }
   function takeBack() {
-    const x = m.at, last = H.together(x, App.harvestEntries());
+    const x = m.at, last = H.together(x);
     if (!last.length || !App.takeBackHarvest(...last.map(e => e.id))) return;
     pressed = Date.now();
     toast(`Taken back: ${amount(x, last.reduce((n, e) => n + e.marketable, 0))} of ${lower(x.name)}`, { label: 'Undo', run: App.undo });

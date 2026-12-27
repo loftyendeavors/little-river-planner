@@ -90,6 +90,8 @@ def run(page):
     # an amount written over more than one bed
     fresh(); pick_line(key); count = len(entries()); beds = line()["beds"]; hook("pick-amount").fill("40"); hook("pick-save").click(); added = entries()[count:]
     check("an amount written once is shared over the beds it comes from", sum(h["marketable"] for h in added) == 40 and 1 <= len(added) <= beds, [added, beds])
+    if PHONE: hook("pick-tally").click()
+    pick_line(key); hook("pick-back").click(); check("Take back removes all that one press wrote", len(entries()) == count, entries()[count:]); js("LRFApp.undo()")
     js("LRFApp.undo()"); check("one Undo takes all of it back", len(entries()) == count)
 
     # the order the gardens are walked in

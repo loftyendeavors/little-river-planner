@@ -61,19 +61,27 @@ for (const p of own.plantings) if (p.cropId === 'lettuce_head') p.use = 'persona
 const table = H.read({ eng: E.create(own, Lib), day, today: day, entries: [], order: Shape.harvestOrder(own), asked: ask(LETTUCE, want) }).lines.filter(x => x.product === LETTUCE);
 check('ordered and grown only for personal use: the order is asked of no bed and says why, and the beds are still listed', table.filter(x => x.ask).length === 1 && table.find(x => x.ask).garden === null && table.find(x => x.ask).own && table.some(x => !x.ask && x.personal && x.need > 0), table.map(x => [x.key, x.need]));
 
+const free = lots[0];
 // two deliveries in one week: what was left short for the first says nothing of the second, and a late one can still be left short
 const tuesday = pick(bed, 5, { left: true }), friday = more => read({ day: '2027-07-30', today: '2027-07-28', asked: ask(LETTUCE, 6, 5), before: new Map([[LETTUCE, day]]), entries: [tuesday], ...more }).lines.find(x => x.ask && x.garden === first.garden);
 check('a crop left short for one delivery is still to be picked for the next', !friday().done && friday().need > 0 && !friday().latest, [friday().done, friday().need]);
 check('and it can be left short for that one too', friday({ entries: [tuesday, pick(bed, 1, { date: '2027-07-28', left: true })] }).done);
 check('a picking made after the day of a late delivery counts for it', read({ today: '2027-07-28', asked: ask(LETTUCE, 6, 5), entries: [pick(bed, 1, { date: '2027-07-28', left: true })] }).lines.find(x => x.ask && x.garden === first.garden).done);
 
-// what one press wrote is taken back together
-const rowed = x => ({ ...x, part: [] }), [a, b, c] = [pick(bed, 2), pick(bed, 3), { ...pick(bed, 4), plantingId: 'another' }], back = (...log) => H.together({ now: log }, log).map(h => h.marketable).join();
-check('a picking over two plantings is taken back whole, and an earlier one of the same planting stays', back(a, b, c) === '4,3' && back(a, b) === '3', back(a, b, c));
-check('a picking of marked rows is one of its own', back(a, rowed(c)) === '4' && back(rowed(a), c) === '4', [back(a, rowed(c)), back(rowed(a), c)]);
+const late = { today: '2027-07-29', asked: ask(LETTUCE, 6, 5), entries: [pick(bed, 1, { date: '2027-07-28', left: true })] };
+check('and a late delivery left short stays so the day after', read(late).lines.find(x => x.ask && x.garden === first.garden).done);
+const days = [{ day, orders: [{ dispatchedAt: '2027-07-28T12:00:00' }] }, { day: '2027-07-30', orders: [{}] }], until = H.before(days, '2027-07-30', () => ask(LETTUCE, 6));
+check('what was picked for a late delivery until it left the farm says nothing of the next', until.get(LETTUCE) === '2027-07-28' && !friday({ before: until, entries: late.entries }).done && H.before(days, day, () => ask(LETTUCE, 6)).size === 0, [...until]);
+const part = [{ row: 1, from: 0, to: 2 }], mixedDays = read({ entries: [pick(bed, 1, { id: 'today', part }), pick(bed, 1, { id: 'monday', date: '2027-07-26' })] }).lines.find(x => x.key === free.key);
+check('the last picking is the last by its day, whenever it was written down', mixedDays.latest.id === 'today', mixedDays.latest);
+
+// what one press wrote is taken back together, and nothing else
+const [one1, two1] = H.idsOf('a', 2), back = (...ids) => H.together({ now: ids.map(id => ({ id })) }).map(h => h.id).join();
+check('a picking over two plantings is taken back whole', back('z', one1, two1) === 'a~1,a~2' && one1 !== two1);
+check('two pickings on two plantings are taken back one at a time', back(...H.idsOf('a', 1), ...H.idsOf('b', 1)) === 'b' && back(...H.idsOf('a', 2), 'c') === 'c');
 
 // no order: the forecast, and any whole picking ends it
-const free = lots[0], one = H.from(free)[0], after = more => read({ entries: [pick(one, 3, more)] }).lines.find(x => x.key === free.key);
+const one = H.from(free)[0], after = more => read({ entries: [pick(one, 3, more)] }).lines.find(x => x.key === free.key);
 check('without an order a whole picking ends the line', after({}).done && after({}).total === 3);
 const some = after({ part: [{ row: 1, from: 0, to: 2 }] });
 check('part of a bed leaves the rest to pick', !some.done && some.have === 3 && some.need > 0, [some.have, some.need]);
