@@ -211,7 +211,7 @@
       return {
         move(at, e) {
           if (!a) return;
-          hand = at;
+          hand = [clamp(at[0], -40, view.w + 40), clamp(at[1], -40, view.h - view.foot + 40)];   // a hand outside the page still has its garden in sight
           loose = !!e && (e.ctrlKey || e.metaKey);
           follow();
           if (raf || !rolls(hand, [...where(), w, tall], most).some(Boolean)) return;
