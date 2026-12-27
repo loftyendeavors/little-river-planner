@@ -381,10 +381,10 @@
 
   /**
    * Line i one whole inch farther from its row (by 1) or nearer to it (by -1), on the side `side` of it; midway to the next
-   * row is the farthest. Null where it can go no further that way.
+   * row is the farthest, and there `side` says which of the two rows is its own. Null where it can go no further that way.
    */
   function nudge(at, R, i, by, side) {
-    const row = beside(at[i], R), now = Math.abs(at[i] - row), way = Math.sign(tidy(at[i] - row)) || side || 1;
+    const mid = midwayAfter(at[i], R), row = mid >= 0 && side < 0 ? R.at[mid + 1] : beside(at[i], R), now = Math.abs(at[i] - row), way = Math.sign(tidy(at[i] - row)) || side || 1;
     const next = R.at.some(y => (y - row) * way > NEAR), most = next ? R.gap / 2 : Infinity;
     const wish = Math.min(most, by > 0 ? Math.floor(now + NEAR) + 1 : Math.max(0, Math.ceil(now - NEAR) - 1));
     const [lo, hi] = boundsOf(at, i, R.W), v = tidy(clamp(row + way * wish, lo, hi)), moved = Math.abs(v - row) - now;

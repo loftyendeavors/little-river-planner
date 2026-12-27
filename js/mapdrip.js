@@ -52,7 +52,7 @@
    * chosen, choose: in Adjust one line is in hand, and each says its inches at the left.
    */
   function picture({ R, at }, inRow, { chosen, choose } = {}) {
-    const BL = root.LRFBedLines, phone = Parts.onPhone(), D = root.devicePixelRatio || 1, f = v => Math.round(v * D) / D, tall = choose ? (phone ? 190 : 230) : phone ? 126 : 170, k = tall / R.W, wide = phone ? root.innerWidth : 364;
+    const BL = root.LRFBedLines, phone = Parts.onPhone(), D = root.devicePixelRatio || 1, f = v => Math.round(v * D) / D, low = root.innerHeight < 780, tall = choose ? (phone || low ? 190 : 230) : phone ? 126 : low ? 136 : 170, k = tall / R.W, wide = phone ? root.innerWidth : 364;
     const band = Math.min(10.7, (R.gap || R.W) * 0.86) * k, thick = Math.max(1, Math.round(Math.max(1.5, Math.min(4, k * 0.72)) * D)) / D;
     const line = (v, i) => {
       const size = thick + (i === chosen ? Math.max(1, Math.round(D)) / D : 0);
@@ -92,13 +92,25 @@
     function said(label) {
       UI.toast(label, { label: 'Undo', run: App.undo });
     }
-    /** One step, one Undo. of: the plantings whose beds get these lines. */
-    function save(x, at, of) {
+    /** One planting for each bed of this crop in its garden, by the plan as it is now. */
+    const bedsOf = x => root.LRFBedLines.cropBeds(App.state.engine, x.p, x.date);
+    /**
+     * One step, one Undo. x: the bed as the card shows it; all: the plantings of the crop's beds as the key counted them, or null for this bed.
+     * A card can stand a moment after the plan has changed under it (another device's, or this one's on another page), and a planting is written
+     * whole: so the plantings are taken from the plan as it is now, and where the bed is another than the one shown, the card is drawn again instead.
+     */
+    function save(card, x, at, all) {
+      const y = read(card), of = y && (all ? bedsOf(y) : [y.p]), ids = list => list.map(p => p.id).join();
+      if (!y || key(y) !== key(x) || (all && ids(of) !== ids(all))) {
+        draft = null;
+        again();
+        return;
+      }
       const eng = App.state.engine, now = new Date().toISOString(), ops = of.flatMap(p => root.LRFBedLines.layOps(eng, p, at, x.R, x.date, now)), label = `${of.length > 1 ? `${of.length} ${cropOf(x.p)} beds` : App.cropLabel(x.p)}: ${many(at.length)}, ${where({ R: x.R, at }).replace(/^\w/, c => c.toLowerCase())}`;
       draft = null;
       // nothing of the plan's dates, ground or rows is touched, so there is nothing to check it against
       if (ops.length && App.commit(label, ops, { unchecked: true })) said(label);
-      else again();
+      again();   // at once: the Map draws itself again only a moment after a change
     }
     const sides = (side, choose) => Parts.segment('Where the drip lines lie', [['rows', 'On the rows'], ['between', 'Between rows']], side, choose);
     /** What the grower is asked where the count is not known, or is more than a bed takes. */
@@ -109,34 +121,37 @@
       if (!x) return null;
       const may = !App.windowState(), sure = known(x);
       const open = () => {
-        draft = { of: x.p.id, was: key(x), at: sure ? x.at : null, ways: [], chosen: 0 };
+        draft = { of: x.p.id, was: null, at: null, ways: [], chosen: 0 };
         again();
       };
       return [picture(x, x.inRow), h('div.np-drip-say', { dataset: { hook: 'map-drip' } }, h('p', h('b', x.n ? many(x.n) : 'Drip lines not set'), h('small', sure ? where(x) : asks(x))), may ? Parts.key(sure ? 'Adjust' : 'Say how many', open) : null),
         sure && may && x.R.n > 1 ? sides(BL.sideOf(x.at, x.R), side => {
-          if (side !== BL.sideOf(x.at, x.R)) save(x, BL.onSide(side, x.R, usualOf(x), most()).at, [x.p]);
+          if (side !== BL.sideOf(x.at, x.R)) save(card, x, BL.onSide(side, x.R, usualOf(x), most()).at, null);
         }) : null];
     }
 
-    const key = x => JSON.stringify([x.n, x.at, x.R.at]);
+    const key = x => JSON.stringify([x.p.bedId, x.n, x.at, x.R.at]);
     /** The draft is this planting's, and the plan under it is as it was when Adjust opened. */
     function open(card) {
       const x = draft && read(card);
+      if (x && draft.was == null) Object.assign(draft, { was: key(x), at: known(x) ? x.at : null });   // from the plan as it is now: a card can stand a moment after an Undo
       if (!x || draft.of !== x.p.id || draft.was !== key(x) || App.windowState()) draft = null;
       return draft && x;
     }
     function adjust(card) {
       const x = open(card), BL = root.LRFBedLines;
       if (!x) return null;
-      const el = h('div.np-adjust'), eng = App.state.engine, { R } = x, others = BL.cropBeds(eng, x.p, x.date), all = `Save all ${others.length} ${cropOf(x.p)} beds`;
+      const el = h('div.np-adjust'), { R } = x, others = bedsOf(x), all = `Save all ${others.length} ${cropOf(x.p)} beds`;
       const lay = at => Object.assign(draft, { at, ways: [], chosen: Math.min(draft.chosen, at.length - 1) });
       function fill() {
         const { at, chosen } = draft, held = el.contains(document.activeElement) && nameOf(document.activeElement);
-        const change = act => () => {
+        /** A press on a draft that has gone (saved a moment ago, the bed changed, the plan taken by another window) brings the card back. */
+        const still = act => () => (open(card) ? act() : again());
+        const change = act => still(() => {
           act();
           fill();
           moved();
-        };
+        });
         const by = way => BL.nudge(at, R, chosen, way, draft.ways[chosen]);
         el.replaceChildren(...[
           h('header.np-drawer-head', Parts.key('', () => {
@@ -148,7 +163,7 @@
           at && R.n > 1 ? sides(BL.sideOf(at, R), side => change(() => side === BL.sideOf(at, R) || lay(BL.onSide(side, R, usualOf(x), most()).at))()) : null,
           h('div.np-drip-row', h('b', 'Lines in this bed'), Parts.segment('Lines in this bed', Array.from({ length: most() }, (_, i) => [i + 1, String(i + 1)]), at ? at.length : 0, n => change(() => (at && at.length === n) || lay(BL.laid(BL.usual(n, R), R)))())),
           at ? h('div.np-drip-row', h('b', `Line ${chosen + 1}, from its row`), distance(at[chosen], by, change)) : null,
-          h('div.np-card-keys', others.length > 1 ? Parts.key(root.LRFMapDraw.width(all, 15, 600) < 192 ? all : `Save all ${others.length} beds`, () => save(x, draft.at, others), { look: 'pale', shut: !at }) : null, Parts.key('Save this bed', () => save(x, draft.at, [x.p]), { look: 'go', shut: !at }))
+          h('div.np-card-keys', others.length > 1 ? Parts.key(root.LRFMapDraw.width(all, 15, 600) < 192 ? all : `Save all ${others.length} beds`, still(() => save(card, x, draft.at, others)), { look: 'pale', shut: !at }) : null, Parts.key('Save this bed', still(() => save(card, x, draft.at, null)), { look: 'go', shut: !at }))
         ].filter(Boolean));
         const next = held && [...el.querySelectorAll('button')].find(b => nameOf(b) === held);
         if (next) next.focus({ preventScroll: true });
@@ -157,7 +172,7 @@
       function distance(v, by, change) {
         const step = way => change(() => {
           const off = v - BL.beside(v, R), next = by(way);
-          if (off) draft.ways[draft.chosen] = Math.sign(off);
+          if (off && BL.midwayAfter(v, R) < 0) draft.ways[draft.chosen] = Math.sign(off);   // midway it is as near to either row, and keeps the one it came from
           if (next) draft.at = next;
         })();
         const box = Parts.stepper(`Line ${draft.chosen + 1}, inches from its row`, inches(Math.abs(v - BL.beside(v, R))), '', step), [less, more] = box.querySelectorAll('button');

@@ -873,7 +873,8 @@ check('on the rows or between them: each side lays lines that are told as that s
 check('a line goes a whole inch at a time on its own side of the row, from the row itself to midway, and stops at the next line and the edge of the bed', () => {
   const walk = (at, i, by, side) => { const out = []; for (let k = 0, now = at; k < 40; k++) { now = BL.nudge(now, TWO, i, by, side); if (!now) break; out.push(now[i]); } return out; };
   return sameNums(walk([13, 29], 0, -1), [12, 11, 10, 9]) && sameNums(walk([9, 29], 0, 1, -1), [8, 7, 6, 5, 4, 3, 2, 1, 0.5]) && sameNums(walk([13, 37], 0, 1), [14, 15, 16, 17, 18, 19, 20, 21])
-    && sameNums(walk([12.5, 37], 0, 1), [13, 14, 15, 16, 17, 18, 19, 20, 21]) && walk([5, 13, 16, 37], 1, 1).every(v => v <= 15) && walk([5, 13], 0, -1).pop() === 9;
+    && sameNums(walk([12.5, 37], 0, 1), [13, 14, 15, 16, 17, 18, 19, 20, 21]) && walk([5, 13, 16, 37], 1, 1).every(v => v <= 15) && walk([5, 13], 0, -1).pop() === 9
+    && sameNums(walk([5, 21], 1, -1, -1), [22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33]) && sameNums(walk([5, 21], 1, -1, 1), [20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9]);
 });
 check('the same lines over a crop\'s other bed keep their inches from the row, or midway; where they would fall off it they lie where they usually do', () => {
   const wide = rowsOf([12, 36], 48), tight = rowsOf([6, 24], 30);
