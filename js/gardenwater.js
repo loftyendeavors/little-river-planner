@@ -13,6 +13,7 @@
   const Q = node ? require('./equipment.js') : root.LRFEquipment;
   const D = node ? require('./dosatrons.js') : root.LRFDosatrons;
   const N = node ? require('./waterneed.js') : root.LRFWaterNeed;
+  const F = node ? require('./farmcore.js') : root.LRFCore;
 
   const finite = v => typeof v === 'number' && Number.isFinite(v);
   const sum = (list, of = x => x) => list.reduce((total, x) => total + of(x), 0);
@@ -44,12 +45,15 @@
     const zone = Q.farmTimeZone(eng.plan), at = [group.chosen, ...group.reports].map(r => r.at).find(W.hasTime);
     return at ? Q.farmDayOf(at, zone) : '';
   }
-  const runsOf = (eng, book, gardenId) => W.groups(book, 'run').filter(g => g.chosen.gardenId === gardenId).map(group => ({ group, day: dayOfRun(eng, group) }));
+  /** Water run through an open leak went by the crops, so it counts for none of them, as in the farm's own sums. A skipped watering lost none. */
+  const lostTo = (eng, book, group) => group.chosen.status !== 'Skipped' && F.lostWater(book, group.chosen.zoneId, group.chosen.at, Q.farmTimeZone(eng.plan));
+  const LAST = '9999-12-31T00:00:00.000Z';   // a leak nobody has mended has no end
+  const runsOf = (eng, book, gardenId) => W.groups(book, 'run').filter(g => g.chosen.gardenId === gardenId).map(group => ({ group, day: dayOfRun(eng, group), lost: lostTo(eng, book, group) }));
 
-  /** The water of some runs: what is known of it added up, and how many are not known. */
+  /** The water of some runs: what is known of it added up, how many are not known, and how many a leak took. */
   function waterOf(runs) {
-    const gallons = runs.map(x => W.water(x.group).gallons);
-    return { gallons: sum(gallons.filter(g => g !== null)), unknown: gallons.filter(g => g === null).length };
+    const kept = runs.filter(x => !x.lost), gallons = kept.map(x => W.water(x.group).gallons);
+    return { gallons: sum(gallons.filter(g => g !== null)), unknown: gallons.filter(g => g === null).length, leaked: runs.length - kept.length };
   }
   /**
    * Where a run's water went, as [bed, its part]: by the flow stored for each bed, else by the ground of the beds it names. A bed the flow
@@ -69,11 +73,11 @@
       const places = placesOf(ground, group), whole = places ? sum(places, x => x[1]) : 0;
       return !places ? 1 : whole > 0 ? sum(places.filter(x => beds.includes(x[0])), x => x[1]) / whole : 0;
     };
-    return sum(runs, x => (W.water(x.group).gallons ?? 0) * share(x.group));
+    return sum(runs.filter(x => !x.lost), x => (W.water(x.group).gallons ?? 0) * share(x.group));
   }
   /**
    * A garden's water by the week, Monday to Sunday, from the week of its first planting of the year to the week of `today`.
-   * weeks: { monday, gallons, inches, unknown }. inches is null for a garden with no soil bed: its water has no ground to lie on.
+   * weeks: { monday, gallons, inches, unknown, leaked }. inches is null for a garden with no soil bed: its water has no ground to lie on.
    */
   function season(eng, book, gardenId, today, year = Number(today.slice(0, 4))) {
     const ground = groundOf(eng, gardenOf(eng, gardenId)), first = `${year}-01-01`, last = today < `${year}-12-31` ? today : `${year}-12-31`;
@@ -85,7 +89,7 @@
       const sunday = plus(monday, 6), own = runs.filter(x => x.day >= monday && x.day <= sunday), planted = ground.planted(monday, sunday), area = ground.area(planted);
       weeks.push({ monday, ...waterOf(own), inches: area > 0 ? W.inchesOver(laidOn(ground, own, planted), area) : null });
     }
-    return { since, weeks, gallons: sum(weeks, w => w.gallons), inches: ground.basis.area > 0 ? sum(weeks, w => w.inches) : null, unknown: sum(weeks, w => w.unknown) };
+    return { since, weeks, gallons: sum(weeks, w => w.gallons), inches: ground.basis.area > 0 ? sum(weeks, w => w.inches) : null, unknown: sum(weeks, w => w.unknown), leaked: sum(weeks, w => w.leaked) };
   }
 
   /** The seven days of a week as js/waterneed.js reads them. A day with no figure takes the nearest day's that has one, as This week does. */
@@ -126,20 +130,22 @@
     });
   }
   /**
-   * This week's water against what the crops need: { need, got, unknown, percent, short, over, clock, runs, why }.
+   * This week's water against what the crops need: { need, got, unknown, leaked, leak, percent, short, over, clock, runs, why }.
    * short and over are inches, 0 when even. runs: the minutes each valve would take to make up what is short, or null where a flow is not known, or a watering's
    * gallons aren't: minutes asked on top of water nobody counted would drown the crop.
+   * leak: one of its valves has a leak nobody has mended, so no minutes are asked for: they would run out of it too.
    * clock: a clock waters it, so its minutes are This week's to say and none are asked for here.
    */
   function thisWeek(eng, book, gardenId, today, opts = {}) {
     const monday = mondayOf(today), asked = need(eng, book, gardenId, monday, opts), ground = groundOf(eng, gardenOf(eng, gardenId));
     const runs = runsOf(eng, book, gardenId).filter(x => x.day >= monday && x.day <= today), water = waterOf(runs), planted = ground.planted(monday, plus(monday, 6)), area = ground.area(planted);
     const got = area > 0 ? W.inchesOver(laidOn(ground, runs, planted), area) : null, valves = valvesOf(eng, book, gardenId, today), clock = valves.some(v => v.clock);
-    const base = { monday, sunday: plus(monday, 6), need: asked.inches, got, unknown: water.unknown, left: asked.left, why: asked.why, clock, percent: null, short: 0, over: 0, runs: null };
+    const leak = W.values(book.zones).some(z => z.gardenId === gardenId && F.lostWater(book, z.id, LAST));
+    const base = { monday, sunday: plus(monday, 6), need: asked.inches, got, unknown: water.unknown, leaked: water.leaked, leak, left: asked.left, why: asked.why, clock, percent: null, short: 0, over: 0, runs: null };
     if (got === null || !(asked.inches > 0)) return base;
     const gap = asked.inches - got, short = gap >= EVEN_IN ? gap : 0;
     return { ...base, percent: got / asked.inches * 100, short, over: -gap >= EVEN_IN ? -gap : 0,
-      runs: short && !clock && !water.unknown && valves.every(v => v.perMinute) ? valves.map(v => ({ name: v.name, minutes: Math.round(short / v.perMinute) })) : null };
+      runs: short && !clock && !leak && !water.unknown && valves.every(v => v.perMinute) ? valves.map(v => ({ name: v.name, minutes: Math.round(short / v.perMinute) })) : null };
   }
   /** The weeks before this one whose weather the plan still holds, each with the inches it was over (plus) or under (minus) its need. */
   function weeksBefore(eng, book, gardenId, weeks, daysOf) {
@@ -162,12 +168,12 @@
     return { gallons, basis, inches: gallons !== null && area > 0 ? W.inchesOver(laidOn(ground, [{ group }], soil || []), area) : null };
   }
   /**
-   * Everything written down for a garden, newest first: { id, kind, day, at, group or test, gallons, inches }.
+   * Everything written down for a garden, newest first: { id, kind, day, at, group or test, gallons, inches, lost }. lost: a leak took it, so it is in no sum.
    * kind: 'run', 'spread', 'refill' or 'test'. An entry with no time that reads has no day and stands last.
    */
   function entries(eng, book, gardenId, tests = []) {
     const ground = groundOf(eng, gardenOf(eng, gardenId)), zone = Q.farmTimeZone(eng.plan);
-    const runs = runsOf(eng, book, gardenId).map(({ group, day }) => ({ id: group.id, kind: 'run', day, at: group.chosen.at, group, ...amountOf(eng, group, ground, day) }));
+    const runs = runsOf(eng, book, gardenId).map(({ group, day, lost }) => ({ id: group.id, kind: 'run', day, at: group.chosen.at, group, lost, ...amountOf(eng, group, ground, day) }));
     const others = ['spread', 'refill'].flatMap(kind => W.groups(book, kind).filter(g => g.chosen.gardenId === gardenId)
       .map(group => ({ id: group.id, kind, day: W.hasTime(group.chosen.at) ? Q.farmDayOf(group.chosen.at, zone) : '', at: group.chosen.at, group })));
     const labs = tests.map(test => ({ id: test.id, kind: 'test', day: String(test.date || '').slice(0, 10), at: test.date || '', test }));
@@ -182,11 +188,22 @@
     for (const r of group.reports) if (review[r.id] !== 'separate') review[r.id] = 'same';
     return { ...book, review, accepted: { ...book.accepted, [group.id]: reportId } };
   }
-  /** The book with every report of a job counted as a job of its own, or null where that can't be: two waterings can't start one station in the same minute. */
+  /**
+   * The book with the reports of a job still in question counted as jobs of their own, or null where that can't be: two waterings can't start one
+   * station in the same minute, and one run of a clock is one watering. The typed report keeps the job and the clock's run leaves it: left in, the run
+   * would join the nearest typed watering again. A run that two devices added stays one, so the copies are taken back.
+   */
   function apart(book, group) {
-    const next = { ...book, review: { ...book.review, ...Object.fromEntries(group.reports.filter(r => r !== group.chosen).map(r => [r.id, 'separate'])) } };
-    const ids = [group.id, ...group.reports.map(r => r.id)];
-    return W.groups(next, group.chosen.kind).some(g => ids.includes(g.id) && (g.overlap || g.unsettled.length)) ? null : next;
+    const clocked = r => r.kind === 'run' && String(r.id).startsWith('hw:'), main = clocked(group.chosen) ? group.pending.find(r => !clocked(r)) || group.chosen : group.chosen;
+    const review = { ...book.review }, voids = { ...book.voids }, runs = new Set();
+    for (const r of group.pending) {
+      if (r === main) continue;
+      if (clocked(r) && (runs.has(r.job) || r.job === main.job)) voids[r.id] = true;
+      else review[r.id] = 'separate';
+      if (clocked(r)) runs.add(r.job);
+    }
+    const next = { ...book, review, voids, accepted: { ...book.accepted, [group.id]: main.id } }, ids = [group.id, ...group.reports.map(r => r.id)], now = W.groups(next, group.chosen.kind).filter(g => ids.includes(g.id));
+    return now.length < 2 || now.some(g => g.overlap || g.unsettled.length) ? null : next;
   }
   /** The book with an entry taken back: its reports stay in the plan and count for nothing. */
   const without = (book, group) => ({ ...book, voids: { ...book.voids, ...Object.fromEntries(group.reports.map(r => [r.id, true])) }, cancelled: { ...book.cancelled, [group.id]: true } });
@@ -194,17 +211,19 @@
   // ── a watering written down ──
   /** The garden watered as one, where no zone is named. */
   const wholeGarden = gardenId => ({ id: JSON.stringify(['garden watering', gardenId]), name: 'Garden watering', gardenId, beds: [] });
+  /** A valve whose beds nobody has said. Its clock's runs are kept by its own flow and name no bed, so one written by hand is too, or the two would disagree. */
+  const unsaid = (book, zone) => !!book.zones?.[zone.id] && !zone.beds?.length;
   /**
    * What the beds chosen take a minute on a day: { on, typed, gpm, why }. on: from the garden's tape and the plantings in the ground that
    * day, the figure a run keeps; typed: the zone's own flow, less the share of the beds left out.
    */
   function flowOf(eng, book, zone, beds, day) {
-    const tape = W.gardenFlow(book, zone.gardenId);
+    const garden = gardenOf(eng, zone.gardenId), loose = unsaid(book, zone), tape = loose ? null : W.gardenFlow(book, zone.gardenId);
     if (tape) {
       const on = W.zoneFlowOn(eng, { beds }, tape.gpm, E.s2d(day));
       return { on, kit: tape.kit, typed: W.zoneRate(zone, eng.plan.beds), gpm: on.gpm, why: on.gpm == null ? on.why : '' };
     }
-    const all = zone.beds || [], areaOf = W.bedBasis(eng, gardenOf(eng, zone.gardenId)).areaOf, fewer = all.length && beds.length < all.length;
+    const all = loose ? groundOf(eng, garden).planted(day) : zone.beds || [], areaOf = W.bedBasis(eng, garden).areaOf, fewer = beds.length > 0 && beds.length < all.length;
     const whole = W.zoneRate(zone, eng.plan.beds), ground = sum(all, areaOf);
     const typed = !fewer || whole === null ? whole : zone.tapeRate != null ? W.zoneRate({ ...zone, beds }, eng.plan.beds) : ground > 0 ? whole * sum(beds, areaOf) / ground : null;
     return { on: null, kit: null, typed, gpm: typed, why: typed === null ? 'No flow is set for this garden' : '' };
@@ -259,7 +278,7 @@
     return kept;
   }
 
-  const api = { mondayOf, groundOf, season, need, valvesOf, thisWeek, weeksBefore, jobId, amountOf, entries, tankLeft, accept, apart, without, wholeGarden, flowOf, run, startsWith, entered };
+  const api = { mondayOf, groundOf, season, need, valvesOf, thisWeek, weeksBefore, jobId, amountOf, entries, tankLeft, accept, apart, without, wholeGarden, unsaid, flowOf, run, startsWith, entered };
   if (node) module.exports = api;
   else root.LRFGardenWater = api;
 })(typeof self !== 'undefined' ? self : globalThis);

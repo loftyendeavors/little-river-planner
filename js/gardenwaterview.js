@@ -105,8 +105,8 @@
       rows: v.phone ? [] : [{ sheet: 0, name: soil ? 'Drip, in.' : 'Drip, gal', cells: each.map((x, i) => [i, weeks[i].unknown ? '?' : num(x, soil ? 1 : 0), i === last ? 'strong' : null]), rule: true }] });
   }
   function gotCard(v, ...under) {
-    const { season } = v, soil = season.inches !== null, any = season.weeks.some(w => w.gallons || w.unknown);
-    const notes = [any ? 'Drip only. Rain isn’t measured yet.' : '', season.unknown ? `${count(season.unknown, 'watering')} ${season.unknown === 1 ? 'isn’t' : 'aren’t'} in it: the gallons aren’t known yet.` : ''].filter(Boolean).join(' ');
+    const { season } = v, soil = season.inches !== null, any = season.weeks.some(w => w.gallons || w.unknown || w.leaked);
+    const notes = [any ? 'Drip only. Rain isn’t measured yet.' : '', season.unknown ? `${count(season.unknown, 'watering')} ${season.unknown === 1 ? 'isn’t' : 'aren’t'} in it: the gallons aren’t known yet.` : '', season.leaked ? `${count(season.leaked, 'watering')} ${season.leaked === 1 ? 'isn’t' : 'aren’t'} in it: a leak was open.` : ''].filter(Boolean).join(' ');
     return h('section.np-card.np-w-got', { 'aria-label': 'What it got' }, h('p.np-w-lead', any ? [h('b', soil ? inches(season.inches) : gallons(season.gallons)), `of water since ${monthDay(season.since)}`] : 'No water is written down for this season yet.'),
       any ? chart(v) : null, notes ? h('p.np-w-said', { dataset: { hook: 'gw-drip-only' } }, notes) : null, under);
   }
@@ -142,7 +142,7 @@
     if (x.kind === 'refill') return ['Tank mixed', r.gallons == null ? '' : gallons(r.gallons), '', r.recipe || ''];
     const by = x.group.reports.some(q => q.source !== 'Grower observation') ? 'On its clock' : 'Watered by hand', ran = x.group.elapsed ?? r.elapsed;
     if (r.status === 'Skipped') return ['Skipped', '', '', ''];
-    return [[by, ran == null ? '' : minutes(ran), r.status === 'Interrupted' ? 'cut short' : ''].filter(Boolean).join(', '), x.gallons === null ? 'gallons not known' : gallons(x.gallons), x.inches === null ? '' : inches(x.inches), feedName(x.group)];
+    return [[by, ran == null ? '' : minutes(ran), r.status === 'Interrupted' ? 'cut short' : '', x.lost ? 'leak open' : ''].filter(Boolean).join(', '), x.gallons === null ? 'gallons not known' : gallons(x.gallons), x.inches === null || x.lost ? '' : inches(x.inches), feedName(x.group)];
   }
   /** Which of the reports of one job stands. A press answers it, with Undo. */
   function whichIsRight(v, x) {
@@ -159,7 +159,7 @@
   function runMore(v, x) {
     const { group } = x, r = group.chosen, water = W.water(group), zone = v.book.zones?.[r.zoneId], fed = W.feedDelivery(group), clocks = W.values(v.book.zones).some(z => z.controller);
     const facts = [W.hasTime(r.at) ? `Started ${clock(r.at)}` : 'No time', zone?.name || '', bedWords(r.beds), r.planned == null ? '' : `${minutes(r.planned)} planned`,
-      water.gallons === null ? '' : water.basis === 'Estimated' ? 'gallons worked out, not metered' : 'gallons metered', x.group.reports.length > 1 ? count(x.group.reports.length, 'report') : ''];
+      water.gallons === null ? '' : water.basis === 'Estimated' ? 'gallons worked out, not metered' : 'gallons metered', x.group.reports.length > 1 ? count(x.group.reports.length, 'report') : '', x.lost ? 'not counted, as a leak was open' : ''];
     const feed = fed && !fed.plain && !fed.held ? [fed.feed.tankName, `1 to ${num(fed.feed.ratio)}`, fed.feed.mode === 'part' ? 'for part of it' : '', fed.totals && fed.totals.n !== null ? `${num(fed.totals.n, 2)} lb of nitrogen` : 'pounds not known'] : [];
     return [h('p', facts.filter(Boolean).join(', ')), feed.length ? h('p', feed.filter(Boolean).join(', ')) : null,
       h('div.np-w-which', r.status !== 'Skipped' && r.meter == null && clocks ? key('Add the meter’s gallons', () => v.ctx.meter(group), { hook: 'gw-meter', look: 'white', shut: v.shut }) : null, otherReports(v, x), takeBack(v, x))];
@@ -212,6 +212,7 @@
     const { week } = v, by = v.day === week.sunday ? 'today' : 'by Sunday';
     const block = (title, note, ...keys) => h('div.np-w-auto', { dataset: { hook: 'gw-autopilot' } }, h('p', h('small', 'Autopilot'), h('b', title), note ? h('small', note) : null), keys);
     if (!week.short) return block('Nothing more to run this week');
+    if (week.leak) return block(`${inches(week.short)} still to run`, 'A leak is open here. Mend it first: its water isn’t counted.', key('Open This week', v.ctx.week, { hook: 'gw-week', look: 'white' }));
     if (week.unknown) return block('Can’t say what is left to run', 'A watering this week isn’t counted yet.');
     if (week.clock) return block(`${inches(week.short)} still to run`, 'Its clock’s minutes are on This week.', key('Open This week', v.ctx.week, { hook: 'gw-week', look: 'white' }));
     if (!week.runs) return block(`${inches(week.short)} still to run`, 'Its minutes need the flow of its drip lines.', key('Set it up', () => v.ctx.setup(v.id), { hook: 'gw-flow', look: 'white' }));
@@ -222,8 +223,8 @@
   }
   function needPart(v) {
     const { week } = v, says = week.short ? ['hot', `${inches(week.short)} short`] : week.over ? ['blu', `${inches(week.over)} over`] : ['good', 'On track'];
-    const split = v.entries.filter(x => x.kind === 'run' && x.group.unsettled.length && x.day >= week.monday).length, blank = week.unknown - split;
-    const partly = [split ? 'Two entries this week disagree, so neither is counted yet.' : '', blank > 0 ? `${count(blank, 'watering')} this week ${blank === 1 ? 'has' : 'have'} no gallons known, so it got more than this.` : '', week.left ? `${count(week.left, 'bed')} with no figure of ${week.left === 1 ? 'its' : 'their'} own count${week.left === 1 ? 's' : ''} as the rest.` : ''].filter(Boolean).join(' ');
+    const split = v.entries.filter(x => x.kind === 'run' && x.group.unsettled.length && !x.lost && x.day >= week.monday).length, blank = week.unknown - split;
+    const partly = [split ? 'Two entries this week disagree, so neither is counted yet.' : '', blank > 0 ? `${count(blank, 'watering')} this week ${blank === 1 ? 'has' : 'have'} no gallons known, so it got more than this.` : '', week.leaked ? `${count(week.leaked, 'watering')} this week ran with a leak open, so ${week.leaked === 1 ? 'it isn’t' : 'they aren’t'} counted.` : '', week.left ? `${count(week.left, 'bed')} with no figure of ${week.left === 1 ? 'its' : 'their'} own count${week.left === 1 ? 's' : ''} as the rest.` : ''].filter(Boolean).join(' ');
     return [h('h3', 'Water it needed, this week'), week.percent === null ? h('p.np-w-said', NO_NEED[week.why] || 'Its need isn’t worked out yet.') : [
       h('div.np-w-percent', h('p', num(week.percent, 0), h('small', '%')), h('p', h('b', { 'data-tone': says[0] }, says[1]), h('small', `Got ${num(week.got, 1)} in. of ${inches(week.need)}`))),
       bar(week), partly ? h('p.np-w-said', partly) : null, weekBars(v), autopilot(v)]];
@@ -324,8 +325,8 @@
     const start = card.when !== 'now' ? Date.parse(typedAt) : W.canEndNow(card.status, ran) ? Date.parse(W.runStartFromEnd(now, ran)) : now, day = E.farmDayOf(Number.isFinite(start) ? start : now, E.farmTimeZone(App.state.plan));
     const garden = gardenOf(v.id), ground = G.groundOf(eng(), garden), all = App.state.plan.beds.filter(bed => bed.gardenId === v.id && bed.active !== false && eng().isSoilBed(bed)), planted = ground.planted(day);
     const served = zone.beds?.length ? zone.beds : planted, left = served.filter(id => !card.off.has(id)), wet = left.filter(id => planted.includes(id));
-    // a valve keeps its own list of beds, open ones too, unless one was left out
-    const beds = left.length < served.length || !zone.beds?.length ? left : zone.beds.filter(id => eng().bedOf(id));
+    // a valve keeps its own list of beds, open ones too, unless one was left out; one with no list stays so, as its clock's runs do
+    const beds = left.length === served.length && G.unsaid(book, zone) ? [] : left.length < served.length || !zone.beds?.length ? left : zone.beds.filter(id => eng().bedOf(id));
     const source = usual(v.id, wet, book), today = day === E.farmDayOf(now, E.farmTimeZone(App.state.plan)), list = D.all(book), offered = today && source && Number.isFinite(start) ? offer(book, source, new Date(start).toISOString()) : '';
     const fed = card.fed ?? offered, dosatron = list.find(d => d.id === card.dosatron) || source?.dosatron || (list.length === 1 ? list[0] : null);
     const out = { zone, garden, ground, all, planted, served, wet, day, fed, dosatron, list, skipped, start, row: null, group: null, why: '', wrong: '' };

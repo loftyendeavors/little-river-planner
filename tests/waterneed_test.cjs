@@ -1530,6 +1530,40 @@ t('two reports of one watering: one of them stands, or both do as two waterings;
   assert.equal(GW.apart(clocked, W.groups(clocked, 'run')[0]), null);
   assert.equal(W.groups(GW.without(book, group), 'run').length, 0);
 });
+t('a typed watering and the clock’s own run of it, whichever was entered first, both count as two waterings, the run once however many devices added it', () => {
+  const eng = E.create(examplePlan(), Lib), gallons = book => W.groups(book, 'run').reduce((n, g) => n + (W.water(g).gallons ?? NaN), 0);
+  const typed = written('2027-07-13', { elapsed: 30, entered: '2027-07-13T17:00:00.000Z' }), run = { ...written('2027-07-13'), id: 'hw:9:a', at: '2027-07-13T15:02:00.000Z', job: 'clock run', source: 'Controller' };
+  for (const entered of ['2027-07-13T15:47:00.000Z', '2027-07-13T18:00:00.000Z']) for (const copies of [[{ ...run, entered }], [{ ...run, entered }, { ...run, entered, id: 'hw:9:b' }]]) {
+    const book = bookOf([typed, ...copies]), [group, ...others] = W.groups(book, 'run'), both = GW.apart(book, group);
+    assert.ok(group.unsettled.length && !others.length);
+    assert.equal(W.groups(both, 'run').length, 2);
+    near(gallons(both), VALVE.rate * 75, 1e-6);
+    assert.equal(GW.entries(eng, both, 'g-field').length, 2);
+  }
+});
+t('water run through an open leak is not counted, and no minutes are asked for until it is mended', () => {
+  const eng = E.create(examplePlan(), Lib), days = skyFor(eng, 1.1), runs = [written('2027-07-12', { elapsed: 112.5 }), written('2027-07-14', { elapsed: 67.5 })];
+  const leak = more => ({ walks: { w: { gardenId: 'g-field', date: '2027-07-13', leaks: { z: { id: 'l', zoneId: 'z', result: 'found', foundAt: '2027-07-13T14:00:00.000Z', ...more } } } } });
+  const open = bookOf(runs, leak({})), mended = bookOf(runs, leak({ fixedAt: '2027-07-15T10:00:00.000Z' }));
+  for (const book of [open, mended]) {
+    const week = GW.thisWeek(eng, book, 'g-field', '2027-07-15', { days });
+    near(week.got, 0.5, 1e-6);
+    near(week.percent, 45, 0.5);
+    assert.deepEqual([week.leaked, week.leak], [1, book === open]);
+    if (book === open) assert.equal(week.runs, null); else near(week.runs[0].minutes, 135, 3);
+    near(GW.season(eng, book, 'g-field', '2027-07-15').inches, 0.5, 1e-6);
+    assert.equal(GW.season(eng, book, 'g-field', '2027-07-15').leaked, 1);
+    assert.deepEqual(GW.entries(eng, book, 'g-field').map(x => x.lost), [true, false]);
+  }
+});
+t('a valve whose beds were never said is written down by its own flow, as its clock’s run is, tape or no tape', () => {
+  const plan = examplePlan(), eng = E.create({ ...plan, plantings: [...plan.plantings, { ...plan.plantings[0], id: 'p-2', bedId: 'b-2' }] }, Lib), zone = { ...VALVE, beds: [], rate: 3 }, at = '2027-07-15T14:00:00.000Z', planted = GW.groundOf(eng, eng.plan.gardens.find(g => g.id === 'g-field')).planted('2027-07-15');
+  for (const setups of [{}, { 'g-field': { gardenId: 'g-field', tape: W.STANDARD.tapes } }]) {
+    const r = GW.run(eng, bookOf([], { zones: { z: zone }, setups }), { zone, beds: [], at, minutes: 45 });
+    assert.deepEqual([W.water({ chosen: r, reports: [r] }).gallons, r.beds, r.flow], [135, [], undefined]);
+    assert.ok(GW.flowOf(eng, bookOf([], { zones: { z: zone }, setups }), zone, planted.slice(1), '2027-07-15').gpm === 1.5);
+  }
+});
 t('a watering written down keeps its zone, its beds and its gallons; a bed left out takes its share of the flow with it', () => {
   const eng = E.create(examplePlan(), Lib), zone = { ...VALVE, beds: ['b-tom', 'b-2'], rate: 2 }, book = bookOf([], { zones: { z: zone } }), at = '2027-07-15T14:00:00.000Z';
   const all = GW.run(eng, book, { zone, beds: zone.beds, at, minutes: 45 }), one = GW.run(eng, book, { zone, beds: ['b-tom'], at, minutes: 45 });

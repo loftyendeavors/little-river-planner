@@ -498,6 +498,17 @@ try:
               and page.evaluate("LRFWaterFeed.groups(LRFApp.state.plan.lrfNext.waterFeed,'run').every(g=>g.chosen.feed)"))
         card.close()
         page.evaluate('LRFApp.undo()')
+        page.evaluate('''id => { const b = LRFApp.state.plan.lrfNext.waterFeed;
+          LRFApp.saveWaterFeed({ ...b, zones: { loose: { id: 'loose', gardenId: id, name: 'Loose', beds: [], rate: 3 } }, setups: { [id]: { gardenId: id, tape: LRFWaterFeed.STANDARD.tapes } },
+            walks: { w: { gardenId: id, date: LRFEngine.d2s(new Date()), leaks: { l: { id: 'l', zoneId: 'loose', result: 'found', foundAt: new Date(Date.now() - 36e5 * 2).toISOString() } } } } }, 'A leak'); }''', selected)
+        card = Watering(page, selected)
+        card.minutes(45)
+        card.save()
+        loose = page.evaluate('''() => { const r = LRFWaterFeed.values(LRFApp.state.plan.lrfNext.waterFeed.reports).find(r => r.zoneId === 'loose'); return [r.beds, r.flow ?? null, LRFWaterFeed.water({ chosen: r, reports: [r] }).gallons]; }''')
+        check('A valve with no beds said keeps its own flow and no bed list, and water run through its open leak is told and not counted',
+              loose == [[], None, 135] and card.text().lower().count('leak') >= 2, [loose, card.text()])
+        page.evaluate('LRFApp.undo(); LRFApp.undo()')
+        card.close()
         card = Watering(page, selected)
         card.started(f'{year}-06-11T15:00')
         check('Backdating asks what ran and keeps a previous day out of the automatic feed',
