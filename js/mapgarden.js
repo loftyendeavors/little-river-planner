@@ -30,12 +30,17 @@
       this.specs.clear();
       const S = this.now;
       if (!S) return;
-      const g = lay.gardens.find(x => x.id === S.garden.id);
+      // where a big field has other rows, the ten that holds the picked bed is open, or its first
+      const was = S.garden, field = x => x.field || x.id, held = this.picked && lay.bed(this.picked), g = held && field(held.opens) === field(was) ? held.opens : lay.room(was.id);
       if (!g) {
         this.close(true);
         return;
       }
       S.garden = g;
+      if (g.id !== was.id) {
+        this.again();
+        return;
+      }
       S.el.setAttribute('aria-label', g.name);
       const laid = this.laid(g);
       if (JSON.stringify(laid) === JSON.stringify(S.laid)) this.redraw();
@@ -239,7 +244,7 @@
       this.want(this.next(1), 9);
       this.want(this.next(-1), 10);
     }
-    /** The garden before or after it: from north to south, each row from west to east. */
+    /** The garden before or after it: from north to south, each row from west to east. A big field is gone through ten by ten. */
     next(by) {
       const all = this.order(), i = all.findIndex(g => g.id === this.now.garden.id);
       return all[(i + by + all.length) % all.length];
@@ -251,7 +256,7 @@
         out.push(...row.sort((a, b) => a.sheet[0] - b.sheet[0]));
         for (const g of row) waiting.splice(waiting.indexOf(g), 1);
       }
-      return out;
+      return out.flatMap(g => g.tens || [g]);
     }
     step(by) {
       if (this.now) this.open(this.next(by));

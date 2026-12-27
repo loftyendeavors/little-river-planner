@@ -43,20 +43,22 @@
     const drawer = new Cards.Drawer(), host = h('div.np-details-card');
     own.menu.before(drawer.el);
 
+    /** A phone's head has no room for a field's name and a ten's numbers in one line: the numbers come first, the field's name under them. */
+    const titled = g => (phone() && g.field ? `Beds ${g.says}` : g.name);
     const garden = new Pocket.Opened(own.over, { view, studio, tell: {
       name: (id, g) => page.words(id, g),
       headline: words => {
         const g = garden.now && garden.now.garden;
-        if (g) own.name.textContent = g.name;   // here and not as it opens alone: its name can change while it stands open
+        if (g) own.name.textContent = titled(g);   // here and not as it opens alone: its name can change while it stands open
         const [open] = g && phone() && g.kind === 'beds' ? say().name(g, view.day, 'name') : [];
-        own.about.textContent = g && phone() && g.kind === 'beds' ? [beds(g.beds.length), open && open.toLowerCase()].filter(Boolean).join(', ') : words;
+        own.about.textContent = g && phone() && g.kind === 'beds' ? [g.field ? lay().bed(g.beds[0].id).garden.name : beds(g.beds.length), open && open.toLowerCase()].filter(Boolean).join(', ') : words;
       },
       made: S => mover.hands(S),
       turns: () => putAway(),
       opened: g => {
         opened = Date.now();
         if (own.root.hasAttribute('data-season')) page.season(false);
-        own.name.textContent = g.name;
+        own.name.textContent = titled(g);
         own.root.setAttribute('data-open', '');
         page.unsay();
         if (tool && tool.into) tool.into(g);
@@ -134,7 +136,7 @@
       back();
       keyboard = keys;
       if (x.garden) {
-        garden.open(lay().gardens.find(g => g.id === x.garden), {});
+        garden.open(lay().room(x.garden), {});
         if (keys && garden.now) garden.now.beds.querySelector('button').focus({ preventScroll: true });
       } else if (x.planting) App.select({ type: 'planting', id: x.planting });
       else if (say().cropsOn(x.bed, view.day).length) pressBed(x.bed, null);
@@ -202,7 +204,7 @@
     }
     /** On a phone the farm stands in for the garden while a crop has the hand; then the garden is there again. */
     function comeBack() {
-      const id = cameFrom, g = id && lay().gardens.find(x => x.id === id);
+      const id = cameFrom, g = id && lay().room(id);
       cameFrom = null;
       if (!g || !phone() || garden.now) return;
       view.fly(view.home());
@@ -403,7 +405,7 @@
       }
       if (f) {
         const b = view.nearest(at, all.filter(x => f.show.has(x.id) || f.lit.has(x.id)), boxOf, mode === 'open' ? 30 : 14);
-        if (b) openGarden(lay().bed(b.id).garden, p);
+        if (b) openGarden(gardenOf(b.id), p);
         else if (mode !== 'open') back();
         return;
       }
@@ -413,7 +415,7 @@
       }
       const b = view.s > NEAR && view.near() ? view.nearest(at, all, boxOf, 3) : null, g = b ? null : view.nearest(at, lay().gardens, x => x.sheet, 36);
       if (b) pressBed(b.id, null, true);
-      else if (g) openGarden(g, p);
+      else if (g) openGarden(g.tens ? gardenOf(view.nearest(at, g.beds, boxOf, Infinity).id) : g, p);
     }
     /** near: pressed on the farm itself, where its card comes without its garden being opened. */
     function pressBed(id, at, near) {
@@ -449,9 +451,10 @@
       const p = sel.type === 'planting' ? App.state.engine.planting(sel.id) : null;
       return { planting: p, bed: p ? p.bedId : sel.type === 'bed' ? sel.id : sel.type === 'opening' ? sel.bedId : '' };
     }
+    /** What opens at a press on a bed: its garden, or its ten in a big field. */
     const gardenOf = bed => {
       const b = lay().bed(bed);
-      return b ? b.garden : lay().gardens.find(g => g.holds && g.holds.some(x => x.id === bed)) || null;
+      return b ? b.opens : lay().gardens.find(g => g.holds && g.holds.some(x => x.id === bed)) || null;
     };
     /** stay: the plan was drawn again under the same pick, so the day and the garden stay as they are. */
     function follow(stay) {
@@ -626,6 +629,13 @@
           comeBack();
         }
       },
+      /** The same plan on a page of another shape, where a big field has other rows: the garden that is open and the list at the foot follow. */
+      laid() {
+        view.setFront(front());
+        garden.farm(lay(), say());
+        if (face && garden.now) pickFace();
+        strip();
+      },
       farm() {
         strip();
         if (mode === 'find' && finder) fill(finder.input.value);
@@ -649,7 +659,7 @@
           asked = { garden: id };
           return;
         }
-        const g = lay().gardens.find(x => x.ids.includes(id));
+        const g = lay().rooms.find(x => x.ids.includes(id));
         if (!g) return;
         shut();
         if (mode) back();
@@ -719,7 +729,7 @@
           if (tool.near) tool.press(bed);
           return;
         }
-        const b = lay().bed(bed), g = b ? b.garden : gardenOf(bed), box = view.place(bed);
+        const g = gardenOf(bed), box = view.place(bed);
         openGarden(g, [box[0] + box[2] / 2, box[1] + box[3] / 2]);
         keyboard = true;
         pressBed(bed, null);

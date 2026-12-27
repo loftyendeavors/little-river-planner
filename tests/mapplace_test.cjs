@@ -94,7 +94,7 @@ tryCase('what is saved wins, part by part: a length alone, a name alone, a whole
   return [long.long === 200 && long.apart === G.apart && long.name === G.name && name.name === 'House A' && name.long === G.long && Object.entries(SET).every(([k, v]) => all[k] === v), [long, name, all]];
 });
 tryCase('a garden turned lies the other way, and its card with it', () => {
-  const t = of(saving(FARM, { [G.id]: { turned: true } })).find(c => c.id === G.id);
+  const t = of(saving(FARM, { [G.id]: { turned: true, long: G.long } })).find(c => c.id === G.id);   // its length kept: else the page chooses one again
   return [t.turned && t.up === !G.up && t.wide === G.high && t.high === G.wide, [G, t]];
 });
 tryCase('a wrong part is left out and the rule answers for it', () => {
@@ -146,7 +146,7 @@ tryCase('a farm whose beds have no place on the ground yet: every garden has a c
   return [cards.flatMap(c => c.ids).length === plan.gardens.length && !pairs(cards).some(([a, b]) => touching(a, b, 17)), cards];
 });
 tryCase('beds the plan says lie east to west, with no turn of their own, lie level; the same beds turned upright by hand stand upright', () => {
-  const garden = { id: 'g', name: 'One', type: 'field', order: 0 }, bed = (i, x, y) => ({ id: `b${i}`, gardenId: 'g', bed: String(i), type: 'RB', orient: 'EW', w: 3, l: 30, px: { x, y, rot: 0 } });
+  const garden = { id: 'g', name: 'One', type: 'field', order: 0, onMap: { long: 90 } }, bed = (i, x, y) => ({ id: `b${i}`, gardenId: 'g', bed: String(i), type: 'RB', orient: 'EW', w: 3, l: 30, px: { x, y, rot: 0 } });
   const plan = at => ({ ...FARM, map: { ftPerPx: 1 }, plantings: [], gardens: [garden], beds: [0, 1, 2].map(at) });
   const [level] = of(plan(i => bed(i, 100, 100 + 5 * i))), [upright] = of(plan(i => bed(i, 100 + 5 * i, 100)));
   return [!level.up && upright.up && level.wide === upright.high, [level, upright]];

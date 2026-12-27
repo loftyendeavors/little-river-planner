@@ -28,7 +28,9 @@
       return x.name || x.crop;
     };
     const cropOf = p => say().planting(p, eng().calc(p)).crop;
-    const payload = copy => ({ plantingId: m.p.id, ...(copy ? { copy: true } : {}) }), gardenOf = id => desk.lay().bed(id).garden, garden = () => desk.garden.now;
+    const payload = copy => ({ plantingId: m.p.id, ...(copy ? { copy: true } : {}) }), gardenOf = id => desk.lay().bed(id).opens, garden = () => desk.garden.now;
+    /** Do two beds stand in one garden? A big field is one, whichever ten of it is open. */
+    const together = (a, b) => desk.lay().bed(a).garden.id === desk.lay().bed(b).garden.id;
     const TAKES = ['whole', 'part', 'trade'];
 
     /** To trade a variety for itself moves nothing. */
@@ -39,7 +41,7 @@
       return can;
     }
     /** The beds that show their edge: free ones everywhere, one that would trade in its own garden. */
-    const lit = () => [...m.can.values()].filter(a => a.how !== 'trade' || gardenOf(a.id).id === gardenOf(m.id).id).filter(a => m.far || gardenOf(a.id).id === gardenOf(m.id).id);
+    const lit = () => [...m.can.values()].filter(a => a.how !== 'trade' || together(a.id, m.id)).filter(a => m.far || gardenOf(a.id).id === gardenOf(m.id).id);
     const traded = a => (a.res.traded || []).map(nameOf).join(' and ');
     function begin(p, far) {
       const can = look(p);
@@ -66,7 +68,7 @@
     // ── what is lifted: the bed itself, drawn once more ──
     /** One planting as a bed of its own. big: as it stands in its opened garden, w and h its size there. */
     function picture(p, w, tall, big) {
-      const id = p.bedId, b = desk.lay().bed(id), dpr = desk.view.dpr, spec = big ? say().opened(b.garden, desk.day(), 'name', null).spec : say().garden(b.garden, desk.day(), 'name', null).spec;
+      const id = p.bedId, b = desk.lay().bed(id), dpr = desk.view.dpr, spec = big ? say().opened(b.opens, desk.day(), 'name', null).spec : say().garden(b.garden, desk.day(), 'name', null).spec;
       const own = spec.beds.find(x => x.id === id), part = say().partOf(b, desk.day(), p.id), one = { ...own, parts: part ? [{ ...own.parts[part.at], f0: 0, f1: 1 }] : own.parts, crops: part ? part.crops : own.crops, clash: false, q: [P, P, w, tall], number: '', called: null };
       const c = document.createElement('canvas'), g = c.getContext('2d');
       c.width = Math.ceil((w + 2 * P) * dpr);
@@ -311,7 +313,7 @@
     }
     const near = id => {
       const b = desk.lay().bed(id);
-      return gardenOf(id).id === gardenOf(m.id).id && b.number ? `bed ${b.number}` : say().where(id);
+      return together(id, m.id) && b.number ? `bed ${b.number}` : say().where(id);
     };
     function fresh() {
       if (!m || !foot) return;

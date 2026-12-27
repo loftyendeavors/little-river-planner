@@ -379,9 +379,10 @@
       box(g, [q[0] - m / 2, q[1] - m / 2, q[2] + m, q[3] + m], w * corner + m / 2);
       g.stroke();
     }
+    const NUMBERED = 29.5;   // how wide a bed is to show its number, in pixels before it is set on whole ones: so every bed of a garden shows it, or none
     const numberSize = w => (w >= 100 ? 20 : w >= 34 ? 16 : 13);
     function bed(g, box0, b) {
-      const q = snap(g, box0), w = b.level ? q[3] : q[2], h = b.level ? q[2] : q[3];
+      const q = snap(g, box0), w = b.level ? q[3] : q[2], h = b.level ? q[2] : q[3], number = (b.level ? box0[3] : box0[2]) >= NUMBERED ? b.number : '';
       if (w < 1 || h < 1) return;
       if (b.follow) {
         follow(g, q, b, w, h);
@@ -392,7 +393,7 @@
         : [[upTo(h), own || (b.state === 'open' ? (b.tier === 1 ? bestTone() : openTone()) : restTone())]];
       if (b.dim) {
         faint(g, pieces, w);
-        numbered(g, b, q, w, h, C.faint);
+        numbered(g, b, number, q, w, h, C.faint);
         return;
       }
       body(g, pieces, true);
@@ -403,28 +404,28 @@
       segs.forEach((s, i) => {
         const y0 = h * s.f0, len = h * (s.f1 - s.f0), size = Math.min(d, len - 4), photos = partPhotos(s, w);
         if (size > 4 && photos.length) upright(g, b, w / 2, y0 + e + size / 2, () => picture(g, photos, 0, 0, size));
-        if (!own && (tag ? w >= 40 : w >= 20)) rows(g, b, s, { w, h, y0, len, one: segs.length === 1, last: i === segs.length - 1, tag: tag && tag.at.get(i), photos });
+        if (!own && (tag ? w >= 40 : w >= 20)) rows(g, b, s, { w, h, y0, number, len, one: segs.length === 1, last: i === segs.length - 1, tag: tag && tag.at.get(i), photos });
       });
       const coming = b.state === 'open' ? pictured(b.coming || []) : [];   // what is to be planted there this week
       if (b.state === 'open' && w >= 11 && !own) upright(g, b, w / 2, w / 2, () => (coming.length ? picture(g, coming.slice(0, 2), 0, 0, d) : plus(g, 0, 0, d, b.tier ? b.tier === 1 : b.lit)));
       if (tag) for (const [i, t] of tag.at) wordAlong(g, t.text, w, t.from, tag.size, 600, own ? own.ink : segs[i] && segs[i].p.some(p => p.pick) ? C['on-pick'] : b.tier === 3 ? C.mut : C.on);
       if (b.clash) {
-        const y = clash(g, w, h, b.number && w >= 30), size = Math.min(13, w * 0.5);
+        const y = clash(g, w, h, number), size = Math.min(13, w * 0.5);
         upright(g, b, w / 2, y, () => text(g, '!', 0, size * 0.36, size, 600, '#ffffff', 'center'));
       }
       g.restore();
-      numbered(g, b, q, w, h, own ? own.ink : b.parts.some(p => p.pick) ? C.ink : b.state === 'rest' ? C.mut : C.number);
+      numbered(g, b, number, q, w, h, own ? own.ink : b.parts.some(p => p.pick) ? C.ink : b.state === 'rest' ? C.mut : C.number);
     }
     /** Its number, at its far end. */
-    function numbered(g, b, q, w, h, color) {
-      if (!b.number || w < 30) return;
+    function numbered(g, b, number, q, w, h, color) {
+      if (!number) return;
       const size = numberSize(w), [x, y] = b.level ? [q[0] + h - w / 2, q[1] + w / 2] : [q[0] + w / 2, q[1] + w / 2];
-      text(g, b.number, x, y + size * 0.36, size, 640, color, 'center');
+      text(g, number, x, y + size * 0.36, size, 640, color, 'center');
     }
     /** Along a bed: from where to where the rows of a part run, clear of its photo, its words and the bed's number. */
     function runOf(w, h, { y0, len, last, photo, number, tag }) {
       const from = y0 + (photo ? w : w * 0.28) + (w >= 100 ? w * 0.09 : Math.max(4, w * 0.11)) + (tag ? tag.w + w * 0.12 : 0);
-      return [from, last ? h - (number && w >= 30 ? Math.max(w * 0.8, w * 0.5 + 15) : Math.max(4, w * 0.11)) : y0 + len - Math.max(5, w * 0.12)];
+      return [from, last ? h - (number ? Math.max(w * 0.8, w * 0.5 + 15) : Math.max(4, w * 0.11)) : y0 + len - Math.max(5, w * 0.12)];
     }
     /** Across a bed: u, the size of an inch of its top; X, where an inch from the top's edge lies. */
     function acrossOf(w, inches) {
@@ -437,7 +438,7 @@
      */
     function tape(q, b, D) {
       const f = v => Math.round(v * D) / D, w = b.level ? q[3] : q[2], h = b.level ? q[2] : q[3], { X } = acrossOf(w, b.across), short = w * 0.1;
-      const [from, to] = runOf(w, h, { y0: 0, len: h, last: true, photo: b.photo, number: b.number }), long = f(to - from - 2 * short), thick = Math.max(1, Math.round(Math.max(1.5, Math.min(3, w * 0.032)) * D)) / D;
+      const [from, to] = runOf(w, h, { y0: 0, len: h, last: true, photo: b.photo, number: w >= NUMBERED && b.number }), long = f(to - from - 2 * short), thick = Math.max(1, Math.round(Math.max(1.5, Math.min(3, w * 0.032)) * D)) / D;
       if (long <= 10) return [];
       return b.at.map(a => {
         const side = w - X(a) - thick / 2;
@@ -445,9 +446,9 @@
       });
     }
     /** The rows of a part as plain bands, where they lie across the bed; the rows of its bed top that stand empty, paler. */
-    function rows(g, b, s, { w, h, y0, len, one, last, tag, photos }) {
+    function rows(g, b, s, { w, h, y0, number, len, one, last, tag, photos }) {
       const all = s.p.flatMap(p => (p.rows || []).map(a => [a, p]));
-      const [from, to] = runOf(w, h, { y0, len, last, photo: photos.length, number: b.number, tag });
+      const [from, to] = runOf(w, h, { y0, len, last, photo: photos.length, number, tag });
       if (to - from <= 10 || !all.length) return;
       const inches = (s.p.find(p => p.across) || {}).across || 42, { u, X } = acrossOf(w, inches);
       const used = all.map(a => a[0]), free = one ? [...new Set(s.p.flatMap(p => p.free || []))].filter(a => !used.some(v => Math.abs(v - a) < 4)) : [];
@@ -526,20 +527,22 @@
     const letters = w => (FLAT ? w * 0.62 : w < 16 ? 0 : w < 44 ? Math.min(14.5, Math.max(11, Math.round(w * 0.54 * 4) / 4)) : 18);
     /**
      * A bed says its variety, right after the photo and along the bed. A bed of several varieties, or one whose name has no room, says its crop.
-     * A word with no room in the bed stands on the ground: past the end of a level bed, beside an upright one. Gives back those words.
+     * A word with no room in the bed stands on the ground: past the end of a level bed, beside an upright one. Gives back those words. In a field laid
+     * in rows (js/mapfold.js) it does not: only the last bed of a ten has ground beside it, and it would say its crop in another place than its neighbors.
      */
     function tags(G) {
       const list = G.beds.filter(b => !b.follow && !b.dim && (b.state === 'crop' || b.word)), z = G.letters, out = [];
       if (!z || !list.length) return out;
       const w = Math.min(...list.map(b => (b.level ? b.q[3] : b.q[2]))), e = w * 0.078, gap = z * 0.38, right = G.sheet[0] + G.sheet[2];
       const besides = b => {
+        if (G.rows) return 0;
         const q = b.q, stops = G.beds.filter(c => c !== b && c.q[0] > q[0] + q[2] && c.q[1] < q[1] + q[3] && c.q[1] + c.q[3] > q[1]).map(c => c.q[0]);
         const room = Math.min(right, ...stops) - q[0] - q[2];
         return b.level ? room - z * 0.5 - 4 : room > z * 1.25 ? q[3] : 0;
       };
       for (const b of list) {
         const segs = b.state === 'crop' ? lengths(b) : [], h = b.level ? b.q[2] : b.q[3], n = segs.length, at = new Map();
-        const head = i => ((segs[i] ? partPhotos(segs[i], w).length : b.state === 'open' && w >= 11) ? w - e : w * 0.2) + gap, foot = i => (i < n - 1 ? 0.08 : b.number && w >= 30 ? 0.86 : 0.1) * w + (b.clash && i === n - 1 ? w * 0.7 : 0);
+        const head = i => ((segs[i] ? partPhotos(segs[i], w).length : b.state === 'open' && w >= 11) ? w - e : w * 0.2) + gap, foot = i => (i < n - 1 ? 0.08 : b.number && w >= NUMBERED ? 0.86 : 0.1) * w + (b.clash && i === n - 1 ? w * 0.7 : 0);
         const room = i => h * (segs[i] ? segs[i].f1 - segs[i].f0 : 1) - head(i) - foot(i), fits = (t, i) => t && width(t, z) <= room(i);
         const put = (i, t) => at.set(i, { text: t, w: width(t, z), from: (segs[i] ? h * segs[i].f0 : 0) + head(i) });
         b.tag = { size: z, at };
@@ -564,11 +567,12 @@
           if (t) put(i, t);
         });
         else {
-          // the word comes before the number: it takes the number's room before it is cut short
-          const all = [...names, ...b.crops], bare = b.number && w >= 30 ? all.find(t => width(t, z) <= room(0) + 0.76 * w) : null;
+          // The word comes before the number: it takes the number's room before it is cut short. In a field laid in rows it takes it even then: its beds
+          // are short, two letters say nothing, and the open beds of each ten still have their numbers to count from.
+          const all = [...names, ...b.crops], bare = b.number && w >= NUMBERED ? all.find(t => width(t, z) <= room(0) + 0.76 * w) : null;
           let t = bare || all.reduce((least, c) => (width(c, z) < width(least, z) ? c : least));
-          if (bare) b.number = '';
-          else while (t.length > 2 && !fits(`${t.trim()}…`, 0)) t = t.slice(0, -1);
+          if (bare || G.rows) b.number = '';
+          if (!bare) while (t.length > 2 && !fits(`${t.trim()}…`, 0)) t = t.slice(0, -1);
           put(0, bare || `${t.trim()}…`);
         }
       }
@@ -652,6 +656,7 @@
       const P = q => [(q[0] - ox) * S, (q[1] - oy) * S, q[2] * S, q[3] * S];
       const beds = spec.beds.map(b => ({ ...b, q: P(b.q), dim: !!spec.front && !b.lit && !b.show }));
       const G = { ...spec, S, sheet: P(spec.sheet), near: (near || []).map(P), corner: Math.min(16, 5.4 * S), k: Math.min(1.25, Math.max(0.42, S * 0.36)), letters: letters(spec.thick * S), beds };
+      if (spec.tens) G.tens = { ...spec.tens, list: spec.tens.list.map(([says, q]) => [says, P(q)]) };
       if (FLAT && spec.kind === 'beds') G.letters = largest(G);
       return G;
     }
@@ -780,11 +785,18 @@
       }
     }
 
+    /** The numbers of each ten of a big field, over its first bed. */
+    function tens(g, G) {
+      const room = G.tens.head * G.S, size = Math.min(16, Math.round(room * 0.87));
+      if (size < 11) return;
+      for (const [says, q] of G.tens.list) text(g, says, q[0], q[1] - room * 0.24, size, 600, K.mut);
+    }
     const KINDS = { beds, towers, crates };
     function garden(g, spec, o) {
       const G = set(spec, o);
       sheet(g, G);
       KINDS[spec.kind](g, G);
+      if (G.tens) tens(g, G);
     }
     function one(g, G, id, q) {
       const b = G.beds.find(x => x.id === id);

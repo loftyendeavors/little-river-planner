@@ -6,9 +6,10 @@
  * lie on the ground, and the space between them closes. The rule is the one of the kept drawing (docs/design/map-look/round-8,
  * src/place.js, on the branch design/all-together). Nothing here writes to a plan, and nothing here moves a bed on the ground.
  *
- *   LRFMapPlace.of(engine, { shows, several })    the cards of a farm, in the plan's order of gardens. `shows` is App.shows(engine), so
- *                                that what Features hides takes no room; `several` lists the ids of the gardens whose beds hold several
- *                                crops, which stand wider apart (the page says it, because the rule reads no crop)
+ *   LRFMapPlace.of(engine, { shows, several, page })    the cards of a farm, in the plan's order of gardens. `shows` is App.shows(engine),
+ *                                so that what Features hides takes no room; `several` lists the ids of the gardens whose beds hold several
+ *                                crops, which stand wider apart (the page says it, because the rule reads no crop); `page` is the room for
+ *                                the farm in pixels, { wide, high, phone }, which only a big field asks for
  *   LRFMapPlace.short(variety)   the variety's short name as it may be read, or ''
  *
  * A card is { id, ids, kind, x, y, turned, long, apart, spare, name, up, wide, high }:
@@ -17,32 +18,41 @@
  *                record is on the first of them in the plan's order. A garden that also holds beds is a garden, and pots are beds
  *   x, y         its upper left corner, in the Map's own units
  *   turned       its beds lie the other way than on the ground
- *   long, apart  how long its longest bed is drawn, and from one bed to the next. Towers have no `long`, crates neither: 0
+ *   long, apart  how long its longest bed is drawn, and from one bed to the next. Towers have no `long`, crates neither: 0. js/maparrange.js saves it
+ *                with a place that is new: the page chose it, and a big field stands in rows by it
  *   spare        free ground past the beds
  *   up           its beds stand upright on the Map, `turned` already counted
+ *   fold         a big field: how its beds are laid in rows (js/mapfold.js), else null
+ *   turns(long)  the ground it takes once it is turned, with its beds as long as they are drawn now: [wide, high]. A big field gets other rows then.
+ *                Only a garden of beds has it
  *   wide, high   the card's size, `turned` already counted
  *
  * What is saved wins, part by part, and a part outside its bounds (LRFPlanShape.onMap) counts as not saved, as
  * all of it does where that file did not load. Where no garden is
- * placed, the rule places all of them. Where some are, those never move, and each of the others goes to the nearest free place beside
- * its true neighbor. The answer is kept until a garden, a bed or what is shown changes; a change of crops does not work it out again.
+ * placed, the rule places all of them and makes the upright beds as long as the page has room for. Where some are, those never move, and each
+ * of the others goes to the nearest free place beside its true neighbor. The answer is kept until a garden, a bed or what is shown changes; a
+ * change of crops does not work it out again.
+ * A field that is the whole farm is laid in rows for the page at hand. Beside other gardens it always has the rows of a laptop's page: with
+ * more or fewer of them it would lie over a neighbor. A phone shows such a farm set out anew for its own page, in the order it has on the Map.
  * The same farm gives the same answer in every browser: only + - * / and square roots are used, which are the same everywhere.
  *
  * No DOM and no storage in this file. It runs in the browser and in Node.
  */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./mapgeo.js'), require('./planshape.js'));
-  else root.LRFMapPlace = factory(root.LRFMapGeo, root.LRFPlanShape);
-})(typeof self !== 'undefined' ? self : this, function (Geo, Shape) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./mapgeo.js'), require('./planshape.js'), require('./mapfold.js'));
+  else root.LRFMapPlace = factory(root.LRFMapGeo, root.LRFPlanShape, root.LRFMapFold);
+})(typeof self !== 'undefined' ? self : this, function (Geo, Shape, Fold) {
   'use strict';
   // the sizes of the kept Map, in its own units
   const THICK = 14.6, EDGE = 5, JOIN = 5;                          // a bed; the ground round the beds; between two beds end to end
   const APART = { up: 18.6, level: 18.1, several: 26, towers: 5.52 };
   const SPARE = { several: 12, short: 30 };                        // for a name with no room in the bed: several crops; a bed much shorter than its longest neighbor
   const CRATES = { wide: 130, high: 97 }, TOWERS_A_LINE = 20;
-  const GAP_X = 20, GAP_Y = 26, SHAPE = 2.43, HEAD = 18;           // between two cards; the page's width to its height; a name over the top row
+  const GAP_X = 20, GAP_Y = 26, HEAD = 18;                         // between two cards; a name over the top row
   const BESIDE = 18.6;                                             // between a card and one set down beside it later
   const FIRST = { x: 10, y: 20 };                                  // where the first card stands
+  const PAGE = { wide: 1601, high: 560 }, MOST = { page: 2.4, phone: 1.4 };   // the farm's room on a laptop, and how far a farm is enlarged
+  const SHARE = [60, 133], LEAST = 40;                             // how much shorter or longer the beds may be drawn, in hundredths, and never under this
   const TRIES = 24000, PAIRS = 200;                                // tries for a farm of up to so many pairs of cards; fewer for a larger one, so the time stays the same
 
   const half = n => Math.round(n * 2) / 2;
@@ -137,7 +147,7 @@
     return JSON.stringify([map.ftPerPx, plan.containers, gardens.map(g => [g.id, g.name, g.type, g.mapScale, g.onMap, several.has(g.id), beds.get(g.id)])]);
   }
   /** The cards with their beds on the ground: one a garden, one for all towers, one for all crates. */
-  function cardsOf(eng, text) {
+  function cardsOf(eng, text, page) {
     const [scale, containers, list] = JSON.parse(text), ft = +scale > 0 ? +scale : eng.lib.blankFeetPerPx;
     const gardens = list.filter(g => g[6].length).map(([id, name, , mapScale, onMap, several, beds]) => {
       const k = typeof mapScale === 'number' && mapScale >= 0.05 && mapScale <= 20 ? mapScale : 1;
@@ -165,7 +175,7 @@
       if (g.kind !== 'garden') one.set(g.kind, card);
       cards.push(card);
     }
-    return cards.map(sized);
+    return cards.map(card => sized(card, cards.length < 2 ? { ...page, own: true } : PAGE));
   }
   /** How many rows these places make: two are one row when they are no more than `near` apart. */
   function rows(places, near) {
@@ -177,14 +187,15 @@
     }
     return n;
   }
-  /** A card's measures, saved ones first, and the box of its beds on the ground. */
-  function sized(card) {
+  /** A card's measures, saved ones first, and the box of its beds on the ground. page: the room its beds are laid in rows for, and own where that is all of the page's; null: they stay in one row. */
+  function sized(card, page) {
     const saved = Shape?.onMap(card.onMap).on || {}, spaces = card.gardens.flatMap(g => g.spaces), boxes = spaces.map(box);
     const ground = [
       Math.min(...spaces.map((s, i) => s.x - boxes[i].hu)), Math.min(...spaces.map((s, i) => s.y - boxes[i].hv)),
       Math.max(...spaces.map((s, i) => s.x + boxes[i].hu)), Math.max(...spaces.map((s, i) => s.y + boxes[i].hv)),
     ];
-    let up = true, rule, wide, high;
+    const turned = saved.turned === true, { own } = page || {};
+    let up = true, rule, wide, high, fold = null, long = 0, lines = 1, turns = null;
     if (card.kind === 'towers') {
       // as drawn: a line of small rounds for each garden, side by side, and a new line where one would grow too long
       rule = { long: 0, apart: APART.towers, spare: 0 };
@@ -207,15 +218,29 @@
       // counted in the beds' own lines, so that a garden lying a little askew has its rows all the same
       const turn = Geo.frameOf(spaces), at = spaces.map(s => Geo.into(turn, s.x, s.y));
       const along = pots ? 1 : rows(at.map(([u, v]) => (up ? v : u)), longest * 0.6), across = pots ? spaces.length : rows(at.map(([u, v]) => (up ? u : v)), 1.2);
-      const { long, apart, spare } = { ...rule, ...saved };
-      const ends = 2 * EDGE + along * long + (along - 1) * JOIN, sides = 2 * EDGE + (across - 1) * apart + THICK;
-      wide = (up ? sides : ends) + spare;
-      high = up ? ends : sides;
+      const n = spaces.length, { apart, spare } = { ...rule, ...saved }, row = page && !pots && along === 1 && across === n;
+      /** Its rows, the length of its beds and the ground they take, lying as they do or the other way. kept: the length saved with its place. */
+      const lying = (way, kept, rows) => {
+        const down = up === way, laid = rows && row ? Fold.rows(n, { wide: down ? page.high : page.wide, high: down ? page.wide : page.high, apart, phone: page.phone, down }) : null;
+        const len = laid && (own || !kept) ? laid.long : kept || rule.long;   // a field that is the whole farm is as high as the page at hand, whatever page it was set down on
+        const [sides, ends] = laid ? Fold.size(laid, n, { long: len, apart }) : [2 * EDGE + (across - 1) * apart + THICK, 2 * EDGE + along * len + (along - 1) * JOIN];
+        return { fold: laid, long: len, size: up ? [sides + spare, ends] : [ends + spare, sides] };
+      };
+      // js/maparrange.js saves with a garden's place how long its beds are drawn. A place without that is older than the rows: the garden was set down in one
+      const inRows = !('x' in saved) || !!saved.long;
+      ({ fold, long, size: [wide, high] } = lying(turned, saved.long, inRows));
+      lines = fold ? fold.lines : along;
+      turns = drawn => {
+        const { size: [w, tall] } = lying(!turned, 'x' in saved ? saved.long : drawn, inRows);
+        return turned ? [w, tall] : [tall, w];
+      };
     }
-    const turned = saved.turned === true, name = saved.name || (card.gardens.length < 2 ? card.name : card.kind === 'towers' ? 'Towers' : 'Crates');
+    const name = saved.name || (card.gardens.length < 2 ? card.name : card.kind === 'towers' ? 'Towers' : 'Crates');
     return {
-      ground, saved, ids: card.gardens.map(g => g.id),
-      out: { id: card.id, kind: card.kind, turned, long: saved.long || rule.long, apart: saved.apart || rule.apart, spare: saved.spare ?? rule.spare, name, up: up !== turned, wide: turned ? high : wide, high: turned ? wide : high },
+      card, ground, saved, ids: card.gardens.map(g => g.id),
+      /** How many beds stand end to end from top to bottom, where the page has a say in their length; 0 where it has none, or has had it. */
+      lines: up !== turned && card.kind === 'garden' && !saved.long && !(fold && own) ? lines : 0,
+      out: { id: card.id, kind: card.kind, turned, long: long || saved.long || rule.long, apart: saved.apart || rule.apart, spare: saved.spare ?? rule.spare, name, up: up !== turned, fold, turns, wide: turned ? high : wide, high: turned ? wide : high },
     };
   }
 
@@ -223,8 +248,9 @@
   /**
    * Two cards are parted from left to right or from top to bottom, and always in their true order there. Which of the two counts,
    * where both could, is tried many times over: the largest beds win, and among those the arrangement closest to the true one.
+   * What the page has left over then goes to the beds and not to the ground between them.
    */
-  function placeAll(cards) {
+  function placeAll(cards, { shape, page }) {
     const n = cards.length, ground = cards.map(c => c.ground), midX = ground.map(g => (g[0] + g[2]) / 2), midY = ground.map(g => (g[1] + g[3]) / 2);
     const x0 = Math.min(...ground.map(g => g[0])), y0 = Math.min(...ground.map(g => g[1]));
     const overX = Math.max(...ground.map(g => g[2])) - x0 || 1, overY = Math.max(...ground.map(g => g[3])) - y0 || 1;
@@ -277,7 +303,7 @@
     };
     /** How good the arrangement in hand is: the smaller the page the larger the beds, less how far the cards are from their true places. */
     const value = () => {
-      const w = pack(X), wide = Math.max(w, (pack(Y) + HEAD) * SHAPE), high = wide / SHAPE - HEAD;
+      const w = pack(X), wide = Math.max(w, (pack(Y) + HEAD) * shape), high = wide / shape - HEAD;
       settle(X, wide);
       settle(Y, high);
       let off = 0;
@@ -287,10 +313,9 @@
       }
       return -wide / 900 - off / n * 1.4;
     };
-    const spots = () => cards.map((c, i) => [X.at[X.rank[i]], Y.at[Y.rank[i]]]);
     let best = null;
     const keep = (v, ways) => {
-      if (!best || v > best.v) best = { v, ways: ways.slice(), at: spots() };
+      if (!best || v > best.v) best = { v, ways: ways.slice() };
     };
     for (const b of [0.25, 0.35, 0.5, 0.7, 1, 1.4, 2, 2.8, 4]) {
       const ways = pairs.map(p => p.sx > p.sy * b || (p.sy <= 0 && p.sx > 0));
@@ -323,9 +348,27 @@
         keep(v, ways);
       } else flip();
     }
+    // The gardens close up until only a name's room lies between them, and all upright beds are made longer or shorter by one same share until the farm
+    // is as high as the page: so the page's width alone says how wide a bed is, and with it how large its letters are.
+    pairs.forEach((p, i) => set(p, best.ways[i]));
+    const wide = pack(X), plain = Y.size.slice(), was = cards.map(c => c.out.long);
+    const longer = share => {
+      cards.forEach((c, i) => {
+        if (!c.lines) return;
+        c.out.long = Math.max(LEAST, Math.round(was[i] * share / 100));
+        c.out.high = Y.size[Y.rank[i]] = plain[Y.rank[i]] + c.lines * (c.out.long - was[i]);
+      });
+      return pack(Y);
+    };
+    // where level beds alone make the farm higher than the page, shorter upright beds would gain nothing
+    const room = Math.max(Math.max(wide, page) / shape - HEAD, longer(SHARE[0]));
+    let share = SHARE[1];
+    while (longer(share) > room) share--;
+    settle(X, wide);
+    settle(Y, longer(share));
     cards.forEach((c, i) => {
-      c.out.x = half(best.at[i][0] + FIRST.x);
-      c.out.y = half(best.at[i][1] + FIRST.y);
+      c.out.x = half(X.at[X.rank[i]] + FIRST.x);
+      c.out.y = half(Y.at[Y.rank[i]] + FIRST.y);
     });
   }
 
@@ -357,6 +400,9 @@
   function placeRest(cards) {
     const placed = cards.filter(c => 'x' in c.saved), rest = cards.filter(c => !('x' in c.saved));
     for (const c of placed) Object.assign(c.out, { x: c.saved.x, y: c.saved.y });
+    // a field the grower set down before it was big, or on another plan: what stands beside it never moves, so where its rows would lie over that it stays in one
+    const over = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+    for (const c of placed) if (c.out.fold && placed.some(o => o !== c && over(boxOn(c.out), boxOn(o.out)))) Object.assign(c.out, sized(c.card, null).out, { x: c.saved.x, y: c.saved.y });
     while (rest.length) {
       let next = null;
       for (const card of rest) for (const near of placed) {
@@ -369,14 +415,24 @@
     }
   }
 
-  let last = null;   // the answer in hand, and the text of the farm it was worked out for
+  /** The same farm for a phone: a big field has other rows there, and every garden finds its place anew, in the order it has on the Map. */
+  function forPhone(cards, page) {
+    const all = cards.map(c => ({ ...sized(c.card, c.out.fold ? { ...page, own: true } : null), ground: boxOn(c.out) }));
+    placeAll(all, { shape: page.wide / page.high, page: page.wide / MOST.phone });
+    return all;
+  }
+
+  let last = null;   // the answer in hand, the text of the farm it was worked out for, and the page where that counts
   function of(eng, options = {}) {
-    const text = read(eng, options.shows || null, new Set(options.several || []));
-    if (last && last.text === text) return last.cards;
-    const cards = cardsOf(eng, text);
+    const text = read(eng, options.shows || null, new Set(options.several || [])), page = options.page || PAGE;
+    const forPage = ({ alone, big }) => (alone || (big && page.phone) ? JSON.stringify(page) : '');
+    if (last && last.text === text && last.page === forPage(last)) return last.cards;
+    let cards = cardsOf(eng, text, page);
     if (cards.some(c => 'x' in c.saved)) placeRest(cards);
-    else if (cards.length) placeAll(cards);
-    last = { text, cards: cards.map(c => ({ ...c.out, ids: c.ids })) };
+    else if (cards.length) placeAll(cards, { shape: PAGE.wide / PAGE.high, page: PAGE.wide / MOST.page });
+    const what = { alone: cards.length === 1, big: cards.length > 1 && cards.some(c => c.out.fold) };
+    if (what.big && page.phone) cards = forPhone(cards, page);
+    last = { ...what, text, page: forPage(what), cards: cards.map(c => ({ ...c.out, ids: c.ids })) };
     return last.cards;
   }
   const short = variety => (Shape ? Shape.shortName(variety && variety.short) : '');
