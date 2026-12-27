@@ -8,7 +8,7 @@
  *      there, never before the planting is in its bed nor after its last picking; On demand and Clear keep their total, Gradually
  *      picks the more weeks; no date of any planting moves; one given to the crop alone is not touched; the forecast row starts
  *      that many days earlier; it is said among the planting's notes
- *   3. a stand's year typed: a young stand gives the published share, or his, of the list's yield, by the year it is picked in;
+ *   3. a stand's year typed: a young stand gives the published share, or the grower's, of the list's yield, by the year it is picked in;
  *      an empty year, a year from two before, a planting with a yield of its own, a crop that is not perennial: as before; a stand
  *      that gives nothing yet is not "no yield set"; no date moves; the season's worth falls by what is lost; said among its notes
  *   4. what the plan holds is read as it must be: a share out of 0 to 100 is no share, a thing packed from the harvest has no days before
@@ -99,7 +99,7 @@ const mine = x => x.parts.find(q => q.thing === T);
     check('with the boxes empty, “picking” is the planting’s own harvest days, as before, for every planting and day', given.plantings.every(p => { const r = e0.calc(p); return !r || sample.every(d => e0.pickingOn(p, r, d) === e0.pickedOn(r, d)); }));
   }
   // the windows: grown for the thing alone, or for both with the thing at 100% of the bed (the base part gets nothing): the same; and
-  // a gap between the thing picked early and the crop's own line stays a gap (Codex on #83)
+  // a gap between the thing picked early and the crop's own line stays a gap
   {
     const w = e => e.pickWindows(e.planting(P0)).map(([x, y]) => iso(x) + '..' + iso(y)).join(' '), alone = typed;
     const all = E.create(withPlanting(withSell(given, C, { things: { [T]: thing({ days: 5, before: N, share: 100 }) } }), P0, {}), Lib);
@@ -121,11 +121,11 @@ const mine = x => x.parts.find(q => q.thing === T);
   const big = E.create(plan({ before: 3650 }), Lib), xb = partOf(big, P0), qbig = mine(xb);
   check('never before the planting is in its bed: the day after at the earliest', !!qbig && days(qbig.first, xb.r.field) === 1, qbig && [iso(qbig.first), iso(xb.r.field)]);
   // a planting changed after the days before were typed, so it goes into its bed fewer days before its days to harvest: it starts the
-  // day after it goes in, and its notes say how many of the days it gets and why (Codex on #83: the number keeps one meaning, said)
+  // day after it goes in, and its notes say how many of the days it gets and why (the number keeps one meaning, said)
   const late = E.create(plan({ before: N }, { dtm: 4, timingMode: 'manual' }), Lib), xl = partOf(late, P0), ql = mine(xl), nl = late.warnings(late.planting(P0)).filter(w => w.k === 'pick');
   check('a planting changed afterwards to go into its bed fewer days before: picked from the day after it goes in, and its notes say how many of the days asked apply and name the day it goes in', !!ql && days(xl.r.first, xl.r.field) === 4 && ql.ahead === 3 && ql.asked === N && nl.length === 1 && nl[0].t.includes(`3 of the ${N} days early asked`) && nl[0].t.includes(`goes into its bed ${iso(xl.r.field)}`) && +late.pickedFrom(late.planting(P0)) === +ql.first, [ql && ql.ahead, nl]);
   // none can apply: a planting that goes into its bed the day before its days to harvest. The days asked are kept and said, with the
-  // days named; the planting is first picked with its crop (Codex on #83: the zero case is not silent)
+  // days named; the planting is first picked with its crop (the zero case is not silent)
   const zero = E.create(plan({ before: N }, { dtm: 1, timingMode: 'manual' }), Lib), xz = partOf(zero, P0), qz = mine(xz), nz = zero.warnings(zero.planting(P0)).filter(w => w.k === 'pick');
   check('none can apply (in its bed one day before its days to harvest): it is first picked with its crop, the days asked are kept on the part, and its notes say none can apply, with the day it goes in and the day it is first picked', !!qz && !qz.ahead && qz.asked === N && +qz.first === +xz.r.first && nz.length === 1 && nz[0].t.includes('none can apply') && nz[0].t.includes(iso(xz.r.field)) && nz[0].t.includes(iso(xz.r.first)) && +zero.pickedFrom(zero.planting(P0)) === +xz.r.first, [qz, nz]);
   const none = E.create(plan({ before: N }, { harvestEnd: iso(E.addDays(e1.calc(beds[0]).first, -1)) }), Lib), xn = partOf(none, P0);
@@ -173,7 +173,7 @@ check('the plan has a cane stand that follows the list, and one with a yield of 
   check('a young stand gives its share of what else its crop sells out of the bed too', !!tp(ct0) && !!tp(ct2) && near(tp(ct2).units, tp(ct0).units * 0.8), [tp(ct0) && tp(ct0).units, tp(ct2) && tp(ct2).units]);
   const n1 = y1.warnings(y1.planting(S1.id)).filter(w => w.k === 'stand'), n2 = y2.warnings(y2.planting(S1.id)).filter(w => w.k === 'stand');
   check('its notes say its season and what it gives', n1.length === 1 && n1[0].t.includes(`Planted in ${at}`) && n1[0].t.includes('nothing is picked') && n2.length === 1 && n2[0].t.includes('second season') && n2[0].t.includes('80%') && !y3.warnings(y3.planting(S1.id)).some(w => w.k === 'stand'), [n1, n2]);
-  // something else the stand's crop sells, picked early across the New Year: the stand is aged to the year picking begins (Codex on #83)
+  // something else the stand's crop sells, picked early across the New Year: the stand is aged to the year picking begins
   {
     const dated = `${at - 1}-11-01`, pl = withSell(withPlanting(given, S1.id, { date: dated, plantedIn: at - 1 }), S1.cropId, { things: { 't-cane': { id: 't-cane', n: 1, name: 'Seconds', from: 'bed', unit: 'lb', price: 2, pattern: 'spread', share: 50, yield: 0.4 } } });
     const plain = E.create(pl, Lib), earlyPl = withSell(pl, S1.cropId, { things: { 't-cane': { ...pl.assumptions.sell[S1.cropId].things['t-cane'], before: 90 } } }), xe = E.create(earlyPl, Lib);
@@ -194,7 +194,7 @@ check('the plan has a cane stand that follows the list, and one with a yield of 
   }
   // a split cane stand first picked Jan 10, something else it sells 20 days early (Dec 21 the year before): each part takes the share of
   // the year it is picked in; a part picked before the stand is planted counts nothing and is said; the bed is "picking" only from a day
-  // that counts (the chat that holds the build, on Codex's Zoom Out of #83)
+  // that counts
   {
     const field = iso(E.addDays(E.s2d(`${at}-01-10`), -(e3.calc(S1).first - e3.calc(S1).field) / 864e5));
     const split = (y, young) => { let pl = withSell(withPlanting(given, S1.id, { date: field, ...(y ? { plantedIn: y } : {}) }), S1.cropId, { things: { 't-cane': { id: 't-cane', n: 1, name: 'Seconds', from: 'bed', unit: 'lb', price: 2, pattern: 'spread', share: 50, yield: 0.4, before: 20 } } }); if (young) pl = withSell(pl, S1.cropId, { young }); return E.create(pl, Lib); };
@@ -205,7 +205,7 @@ check('the plan has a cane stand that follows the list, and one with a yield of 
     check('planted the year before: the December part is its first season (10%), its own line in January its second (80%)', b.part.age.season === 1 && b.part.age.share === 10 && b.own.age.season === 2 && b.own.age.share === 80 && near(b.part.units, m.part.units * 0.1) && near(b.own.units, m.own.units * 0.8), [b.part.age, b.own.age]);
     check('the bed is picking from the December part when it counts, and from its own first picking when it does not', +split(at - 1, [10, 80]).pickedFrom(b.q) === +b.part.first && +split(at, [10, 80]).pickedFrom(a.q) === +a.r.first);
   }
-  // a perennial crop with no published figures: an empty box is all of it; his figure counts
+  // a perennial crop with no published figures: an empty box is all of it; the grower's figure counts
   const other = given.plantings.find(p => !e3.isPerennial(e3.crop(p.cropId)) && follows(e3, p) && p.cropId !== C), oc = other && other.cropId;
   const asPerennial = pl => ({ ...pl, crops: [...(pl.crops || []).filter(c => c.id !== oc), { ...((pl.crops || []).find(c => c.id === oc) || { id: oc }), perennial: true }] });
   const p0 = E.create(asPerennial(withPlanting(given, other.id, { plantedIn: at })), Lib), p1 = E.create(withSell(asPerennial(withPlanting(given, other.id, { plantedIn: at })), oc, { young: [30, null] }), Lib);

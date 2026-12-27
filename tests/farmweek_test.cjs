@@ -980,7 +980,7 @@ t('sizeOneOff (#800 bag zone at maxRuns limit): maxMinutes set with maxRuns unse
   const dates = ['2027-06-28', '2027-06-29', '2027-06-30', '2027-07-01', '2027-07-02', '2027-07-03', '2027-07-04'];
   const hotFriDays = dates.map((date, i) => ({ date, etcIn: i >= 5 ? 0.36 : 0.22, rainIn: 0 }));
   const plannedDays = dates.map(date => ({ date, etcIn: 0.22, rainIn: 0 }));
-  // Opus reading example: bag zone with maxMinutes set and maxRuns unset dips under refill (55%) before Monday
+  // Bag zone with maxMinutes set and maxRuns unset dips under refill (55%) before Monday
   const bagNoMaxRuns = { id: 'b2', kind: 'bags', tawIn: 1.0, refill: 55, inPerHour: 0.42, minutesARun: 3, runsADay: 9, maxMinutes: 6 };
   const blocked = FW.sizeOneOff({
     startLevel: 65,

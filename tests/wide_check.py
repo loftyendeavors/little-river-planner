@@ -78,7 +78,7 @@ with sync_playwright() as pw:
         page.screenshot(path=os.path.join(shots, 'map-%d.png' % width))
         page.evaluate("LRFApp.setView('harvest')"); page.wait_for_timeout(1300)
         hv = page.evaluate(HARVEST)
-        # the look of Dec 11: the Forecast's box fills the page's wide frame, and scrolls where the table is wider
+        # the Forecast's box fills the page's wide frame, and scrolls where the table is wider
         check('%s: the Harvest table\'s box fills the page, and scrolls where the table is wider' % tag, hv['inside'] and hv['left'] <= 2 and hv['right'] <= 2, hv)
         page.evaluate("document.querySelector('[data-hv-grain=\"day\"]').click()"); page.wait_for_timeout(900)
         hv2 = page.evaluate(HARVEST)

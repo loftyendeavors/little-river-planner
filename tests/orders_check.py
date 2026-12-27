@@ -119,7 +119,7 @@ with sync_playwright() as p:
         check("orders to review are counted beside Orders, and on Harvest from any other page; with nothing to pack yet, Harvest opens Forecast", [there, away, first] == [["Orders 3"], ["Harvest 3"], "harvest"], [there, away, first])
         press_page(page, "orders"); page.wait_for_selector(".fo-tabs"); settle()
 
-    # He reviews an order line by line
+    # The grower reviews an order line by line
     check("one column shows the list first, a wide page the list and the order", page.locator(".fo-list").is_visible() and page.locator(".fo-det").is_visible() == (WIDTH > 1100))
     show()
     check("the three tabs are Orders, Harvest sheet and Inventory", [t.strip(" \n0123456789") for t in page.locator(".fo-tabs button").all_inner_texts()] == ["Orders", "Harvest sheet", "Inventory"], page.locator(".fo-tabs button").all_inner_texts())
@@ -173,7 +173,7 @@ with sync_playwright() as p:
     for crop in ("cucumber", "tomato_cherry", "basil"): pick(f'[data-row="{crop}"]')
     check("the whole sheet is picked", page.locator(".fo-table [data-go=harvest]").count() == 0)
 
-    # He packs one line short
+    # The grower packs one line short
     go("packday").click()
     page.locator('[data-pack="1"]').fill("5.75")
     check("the total follows the packed weight", text("#fo-total") == "$158.94", text("#fo-total"))
@@ -258,7 +258,7 @@ with sync_playwright() as p:
     go("find").click(); page.locator("[data-find]").press_sequentially("dune")
     check("search finds a kitchen", page.locator(".fo-order").count() == 1 and "Dune House" in text(".fo-order"), [page.locator("[data-find]").input_value(), page.locator(".fo-order").all_inner_texts()])
 
-    # Do invoices go here? He reads each kitchen's emails and address, changes a line where it stands, and one press says both are right (#1242)
+    # Do invoices go here? The grower reads each kitchen's emails and address, changes a line where it stands, and one press says both are right (#1242)
     go("find").click(); card = lambda k: page.locator(f'[data-check="{k}"]'); row = lambda k: page.locator(f'.bc-r[data-id="{k}"]')
     bill = lambda k, n: card(k).locator(f'[data-bill="{n}"]')
     def refresh():
@@ -310,7 +310,7 @@ with sync_playwright() as p:
     card("dune").locator('[data-go="bc-fold"]').click()
     check("folded", card("dune").count() == 0 and kept_in()["dune"]["checked"] == DAY)
 
-    # QuickBooks, behind one quiet key at the foot: he signs in, says it is his company, and the next packed order is billed, looked at and mailed
+    # QuickBooks, behind one quiet key at the foot: the grower signs in, confirms the company, and the next packed order is billed, looked at and mailed
     qbs = page.locator(".fo-end [data-go=qb]"); ask(books=True); refresh(); qbs.click(); settle()
     check("without keys it gives the return address Intuit asks for", page.locator(".fo-wideline input").input_value().split("://")[1].split("/", 1)[1] == "quickbooks/callback")
     page.locator('.fo-dialog [data-go="close"]').last.click(); ask(books="keys")

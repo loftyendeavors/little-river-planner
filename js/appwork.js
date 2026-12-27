@@ -945,10 +945,10 @@
     function delayStep(items, date) {
       const ops = [], moved = [], failed = [];
       let order = null;
-      for (const item of items || []) {
-        const p = state.engine.planting(item.id);
+      for (const id of new Set((items || []).map(i => i.id))) {
+        const p = state.engine.planting(id);
         if (!p) continue;
-        try { const r = Week.delay(state.engine, p, item.kind, date); if (r) { ops.push({ before: p, after: r.planting }); moved.push({ id: p.id, days: r.days, from: r.from, to: r.to, moves: r.moves }); } }
+        try { const r = Week.delayAll(state.engine, p, items.filter(i => i.id === id).map(i => i.kind), date); if (r.done.length) { ops.push({ before: p, after: r.planting }); moved.push(...r.done.map(x => ({ id, days: x.days, from: x.from, to: x.to, moves: x.moves }))); } }
         catch (error) { failed.push({ id: p.id, label: cropLabel(p), why: error.message || 'It could not be moved.' }); order = order || (error.order ? error.message : null); }
       }
       // potting up out of order with what follows it: none of the row moves, and the earliest day it has to fit is the one said
@@ -958,29 +958,40 @@
       const why = ops.length ? '' : order || (failed.length ? `${failed[0].label}: ${failed[0].why}` : 'that is the day it is planned for already');
       return { ops, moved, failed, why };
     }
+    /** The same step with the crops after it moved out of its way, or with no ops and the crop that cannot move: `no` is { kind, id, why }. */
+    function follow(step, options) {
+      if (!options.follow || !step.ops.length) return step;
+      const room = Week.makeRoom(state.engine, step.ops, plan => E.create(plan, Lib, { sowing: false }));
+      if (!room.no) return { ...step, ops: room.edits, moves: room.moves };
+      const { id, kind, why } = room.no, name = id ? cropLabel(state.engine.planting(id)) : '';
+      const said = { rest: 'The bed rests then.', planted: `${name} is in that ground and cannot move.`, before: `${name} still has that ground.`, year: `${name} would have to move too. ${why}` };
+      return { ...step, ops: [], no: room.no, why: said[kind] };
+    }
     /**
      * What delaying those jobs to that day would meet, asked and not done: the save's own step and its own checks (app.js judge).
      * { ok: true, engine, failed } with the plan as it would stand, or { ok: false, why, no?, engine? } as the save would refuse.
+     * With options.follow the crops after them move as far as they must (Week.makeRoom), and `moves` says which: [{ id, days, from, to }].
      */
-    function delayCheck(items, date) {
-      const step = delayStep(items, date);
-      if (!step.ops.length) return { ok: false, why: step.why };
+    function delayCheck(items, date, options = {}) {
+      const step = follow(delayStep(items, date), options);
+      if (!step.ops.length) return { ok: false, why: step.why, no: step.no };
       const got = judge(step.ops, { ask: true });
-      return got.refused ? { ok: false, why: got.refused, no: got.no, engine: got.engine } : { ok: true, engine: got.engine, failed: step.failed };
+      return got.refused ? { ok: false, why: got.refused, no: got.no, engine: got.engine } : { ok: true, engine: got.engine, failed: step.failed, moves: step.moves || [] };
     }
     /**
      * Put jobs off to a day on purpose, as one step: items [{ id, kind }]. A change to the plan, so the guard rails have
      * their say. Returns { moved: [{ id, days, from, to, moves }], failed, overlaps }. With options.quiet a delay that is turned
      * down is not said in a message: it returns { refused: why, failed, moved: [] }, for the page to say where it was asked.
+     * With options.follow the crops after them move out of the way in the same step, so one Undo takes it all back; `moves` says which.
      */
     function delayWork(items, date, options = {}) {
-      const { ops, moved, failed, why } = delayStep(items, date);
+      const { ops, moved, failed, why, moves = [] } = follow(delayStep(items, date), options);
       if (!ops.length) { if (options.quiet) return { refused: why, failed, moved: [] }; toast(failed.length ? `Nothing moved: ${why}` : 'That is the day it is planned for already.'); return null; }
       const was = state.engine;
       shared.quietRefusal = null;
-      if (!commit(`${ops.length} task${ops.length === 1 ? '' : 's'} put off to ${day(E.s2d(date))}`, ops, { quiet: !!options.quiet })) return options.quiet && shared.quietRefusal ? { refused: shared.quietRefusal, failed, moved: [] } : null;
+      if (!commit(`${moved.length} task${moved.length === 1 ? '' : 's'} put off to ${day(E.s2d(date))}`, ops, { quiet: !!options.quiet })) return options.quiet && shared.quietRefusal ? { refused: shared.quietRefusal, failed, moved: [] } : null;
       const overlaps = mods.assume.overlapsBetween ? mods.assume.overlapsBetween(was, state.engine) : mods.assume.impact(was, state.engine).overlaps;
-      return { moved, failed, overlaps };
+      return { moved, failed, overlaps, moves };
     }
     /** Skip jobs, or with no day put them back on the list, as one step: items [{ id, kind }]. The plan itself does not change. */
     function skipWork(items, on) {

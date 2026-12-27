@@ -89,7 +89,7 @@ with sync_playwright() as pw:
     wk2 = page.inner_text('#hvWeek')
     check('the week steps forward', 'Jul 19' in wk2, wk2)
     # where a figure comes from
-    page.evaluate("document.querySelector('#hvTable td.np-fc-c:not([data-zero])').click()")
+    page.evaluate("document.querySelector('#hvTable tbody td.np-fc-c:not([data-zero])').click()")
     page.wait_for_selector('#hvFrom')
     src = page.eval_on_selector_all('#hvFrom ul li', 'els => els.length')
     check('a figure says which plantings it comes from', src >= 1, src)
@@ -124,7 +124,7 @@ with sync_playwright() as pw:
     page.screenshot(path=os.path.join(shots, 'harvest-share.png'))
     page.click('#hvShare .dialog-actions .btn:not(.primary):not(#hvCsv):not(#hvPrint)')
 
-    # ── successions have a page of their own (0.84, the owner's word of #102); an opening still opens in place ──
+    # ── successions have a page of their own; an opening still opens in place ──
     views = page.eval_on_selector_all('[data-view-btn]', 'els => els.filter(e => !e.hidden).map(e => e.dataset.viewBtn)')
     # Water and Climate are on where a plan holds no switch for them: a ninth and a tenth page unless the farm turns them off
     check('eight pages, Water and Climate: the Map first, Successions after the Timeline, and no page of its own for planning ahead', [v for v in views if v not in ('water', 'climate')] == ['map', 'sow', 'timeline', 'succession', 'trays', 'harvest', 'assume', 'seeds'] and page.query_selector('#aheadView') is None, views)

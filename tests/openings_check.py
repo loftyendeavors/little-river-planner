@@ -195,7 +195,7 @@ def run_page(page):
     check("a crop typed in keeps only the openings it fits, every row then showing that crop with what it would give there",
           bool(crop) and sorted(r["id"] for r in only) == want_ids and all(len(r["fits"]) == 1 and r["fits"][0]["crop"] == crop["id"] for r in only) and amounts, [crop, len(only), len(want_ids)])
     page.screenshot(path=str(shots / "openings-one-crop.png"))
-    # Codex on #121: text that names no crop is not taken, and the box says again the crop the list is on
+    # text that names no crop is not taken, and the box says again the crop the list is on
     page.fill(hook("openings-crop"), "zzzz"); page.press(hook("openings-crop"), "Enter"); page.wait_for_timeout(300)
     kept = page.evaluate("({ box: document.querySelector('[data-hook=\"openings-crop\"]').value, crop: LRFOpenings.view().cropId, rows: __op.rows().length })")
     check("text that names no crop is not taken: the box says again the crop the list is on, and the list stays on it",
@@ -231,7 +231,7 @@ def run_page(page):
     back = page.evaluate("({ sheet: __op.shown(), scroll: __op.list() && __op.list().scrollTop, field: (document.querySelector('[data-hook=\"openings-kind\"][data-kind=\"field\"]') || {}).ariaPressed })")
     check("the way back opens the list where it was left: its filter and its place", back["sheet"] and at and at["scroll"] > 0 and abs(back["scroll"] - at["scroll"]) <= 2 and back["field"] == "true", [back, at])
     press(page, hook("openings-kind") + '[data-kind="all"]', 300)
-    # Codex on #121: a crop looked at from a row, then the same row pressed again, opens the panel with nothing picked
+    # a crop looked at from a row, then the same row pressed again, opens the panel with nothing picked
     page.evaluate("__op.list().scrollTop = 0"); fill_all(page)
     again = page.evaluate("""() => { const f = document.querySelector('[data-hook="openings-row"] [data-hook="openings-fit"]'); if (!f) return null; const r = f.closest('[data-hook="openings-row"]');
       f.querySelector('button').click(); return { id: r.dataset.opening, crop: f.dataset.crop }; }""")

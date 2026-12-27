@@ -96,7 +96,7 @@ def run(pw):
             if (t.id === 'live') { k += Math.ceil(t.line.trays - 1e-9); continue; } const b = t.line.batch; if (!b || b.medium === 'pots') continue; const g = t.line.group, key = g ? 'g' + g.id : 'b' + t.key; if (seen.has(key)) continue; seen.add(key); k += Math.ceil((g ? g.trays : b.trays) - 1e-9); } return k; };
           const saidTrays = [...r.querySelectorAll('.tk-up-cell')].map(c => { const m = c.textContent.match(/(\\d+) trays?/); return m ? +m[1] : 0; });
           return { week: r.dataset.week, a, said: cells, want: [n('nursery'), n('field')], trays: saidTrays, wantTrays: [trays('nursery'), trays('field')], shared: all.some(t => t.due >= a && t.due <= z && t.sow && t.line.group && t.line.groupLines.length > 1), pics: r.querySelectorAll('.tk-up-thumb').length }; }) };""")
-    # the look of Dec 11: under both lists, or beside them where the page is wide
+    # under both lists, or beside them where the page is wide
     check("Upcoming weeks is one card under both lists, or beside them on a wide page", up["card"] and up["below"], up)
     check("it has a line for each of the next four weeks, in order", [r["week"] for r in up["rows"]] == [r["a"] for r in up["rows"]] and len(up["rows"]) == 4, up["rows"])
     check("each line's tasks for Nursery and for Field are the page's own open tasks of that week", all(r["said"] == r["want"] for r in up["rows"]), up["rows"])

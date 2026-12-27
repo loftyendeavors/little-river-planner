@@ -108,7 +108,7 @@ check('a joined plan that lacks a reading one phone added is refused, on the pla
   return [said.every(x => /farm walk/.test(x)) && M.verify(withBook(BARE), withBook(first), withBook(second), withBook(second), { items: [] }) === '', said];
 });
 
-// ── 4. his tasks ──
+// ── 4. the grower's tasks ──
 const made = K.task(BARE, { id: 't1', text: 'Mend the south door', gardenId: A1, due: '2027-05-22', date: DAY, at: at(9) });
 check('a task ticked on one phone and reworded on the other: both stand', () => bothWays(made, K.tick(made, 't1', DAY, at(11)), K.task(made, { id: 't1', text: 'Mend both doors', at: at(10) }), (b, said) => {
   const [t] = K.tasks(b);
@@ -1083,7 +1083,7 @@ check('#1090 two devices: offline edit never erases grower name or keep-unknown 
   const retryFailed = K.suggest(answeredA, A1, JUNE28, { find: 'unk-sync', state: 'failed', at: atB(9, 9) });
   const retryWaiting = K.suggest(answeredA, A1, JUNE28, { find: 'unk-sync', state: 'waiting', at: atB(9, 10) });
 
-  // Opus round 2 finding 1: name() / keepUnknown against problem() code change in both time orders + no-base conflict.
+  // name() / keepUnknown against problem() code change in both time orders + no-base conflict.
   const phoneLaterCode = K.problem(start, A1, JUNE28, {
     id: 'unk-sync', code: 'leafMold', places: [{ bedId: bedA2, spot: 'door' }], severity: 'patches', at: '2027-06-29T11:00:00.000Z'
   });
@@ -1118,7 +1118,7 @@ check('#1090 two devices: offline edit never erases grower name or keep-unknown 
   const noBaseJoin = M.merge(withBook(BARE), withBook(laptopName), withBook(legacyLaterCode));
   const noBaseConflict = noBaseJoin.report.items.some(i => i.kind === 'same-box' && i.path.includes('unk-sync'));
 
-  // Claude Opus reading case 1: phone problem() leafMold at 10:00 then patches at 12:00 vs laptop name() septoria / keepUnknown at 11:00.
+  // Case 1: phone problem() leafMold at 10:00 then patches at 12:00 vs laptop name() septoria / keepUnknown at 11:00.
   const phoneDiagThenPatches = K.problem(
     K.problem(start, A1, JUNE28, {
       id: 'unk-sync', code: 'leafMold', places: [{ bedId: bedA2, spot: 'door' }], severity: 'few', photos: ['p1'], at: '2027-06-29T10:00:00.000Z'
@@ -1140,7 +1140,7 @@ check('#1090 two devices: offline edit never erases grower name or keep-unknown 
   const case1Name = [bothWays(start, phoneDiagThenPatches, laptopName11, keepSep11AndPatches), bothWays(start, phoneDiagThenPatches, laptopName11, keepSep11AndPatches, asFile)];
   const case1Keep = [bothWays(start, phoneDiagThenPatches, laptopKeep11, keepUnk11AndPatches), bothWays(start, phoneDiagThenPatches, laptopKeep11, keepUnk11AndPatches, asFile)];
 
-  // Claude Opus reading case 2: laptop name() septoria at 10:00 then problem() leafMold at 11:00 vs phone patches at 12:00 still unknown.
+  // Case 2: laptop name() septoria at 10:00 then problem() leafMold at 11:00 vs phone patches at 12:00 still unknown.
   const laptopNameThenDiag = K.problem(laptopName, A1, JUNE28, {
     id: 'unk-sync', code: 'leafMold', places: [{ bedId: bedA2, spot: 'door' }], severity: 'few', photos: ['p1'], at: '2027-06-29T11:00:00.000Z'
   });

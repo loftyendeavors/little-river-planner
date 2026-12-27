@@ -373,7 +373,7 @@
       if (!side.has(first) || !side.has(second) || side.get(first) === side.get(second)) continue;
       const day = kind => { const j = jobs.get(kind), job = side.get(kind) === 'm' ? j.jm : j.jt; return job ? String(job.date) : null; };
       if (day(first) == null || day(second) == null || day(first) <= day(second)) continue;
-      if (seeds().unheld(first, second, m, t)) continue;   // a potting up he put off may be recorded after what follows it (#782)
+      if (seeds().unheld(first, second, m, t)) continue;   // a potting up that was put off may be recorded after what follows it (#782)
       const kind = side.get(first) === 'm' ? first : second, j = jobs.get(kind);
       said(ctx, { kind: 'recorded-twice', path, id, job: kind, mine: j.jm ? j.jm.date : null, theirs: j.jt ? j.jt.date : null, against: kind === first ? second : first });
       side.set(kind, 't'); moved = true;
@@ -1464,7 +1464,7 @@
     })('', plan);
     return [...out.values()];
   }
-  /** The walk's readings, the week's parts and his tasks in one water and feed book, each under its place: { 'walks.<key>.plants.<key>': record }. */
+  /** The walk's readings, the week's parts and the grower's tasks in one water and feed book, each under its place: { 'walks.<key>.plants.<key>': record }. */
   function walkRecords(book) {
     const out = new Map();
     const mapOf = (rec, key) => (isObj(rec) && isObj(rec[key]) ? Object.entries(rec[key]) : []);
@@ -2141,7 +2141,7 @@
           stands = mine.ms > theirs.ms ? mine : theirs;
         } else {
           const box = side => ({ reading: side.entry.reading, at: side.entry.at });
-          said(ctx, { kind: 'same-box', path: path.concat('marks', mine.entry.kind, key.split('|')[0]), mine: box(mine), theirs: box(theirs) });   // by its day: two clashed days are two rows to him
+          said(ctx, { kind: 'same-box', path: path.concat('marks', mine.entry.kind, key.split('|')[0]), mine: box(mine), theirs: box(theirs) });   // by its day: two clashed days are two rows to the grower
         }
       }
       if (stands) {
