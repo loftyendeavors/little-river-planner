@@ -53,21 +53,21 @@ def run(page, width):
     check(tag + 'the made-up farm has a group of containers with plantings', bool(gid), gid)
     if not gid:
         return
-    bed = lambda: js("(() => { const b = LRFApp.state.engine.bedOf('%s'); return { count: b.count, rot: Math.round(((b.px && b.px.rot) || 0) * 100) / 100 }; })()" % gid)
+    bed = lambda: js("(() => { const b = LRFMapEdit.now().engine.bedOf('%s'); return { count: b.count, rot: Math.round(((b.px && b.px.rot) || 0) * 100) / 100 }; })()" % gid)
     toast = lambda: js("document.getElementById('toast').classList.contains('show') ? document.getElementById('toast').textContent : ''")
-    pressed = lambda: js("(() => { const e = document.querySelector('[data-hook=\"rows-run\"] [aria-pressed=\"true\"]'); return e ? e.dataset.rows : null; })()")
+    pressed = lambda: js("(() => { const e = document.querySelector('[data-hook=\"rows-run\"] [aria-pressed=\"true\"]'); return e ? e.dataset.value : null; })()")
     pick = lambda: (js("LRFMapEdit.pick(['%s'])" % gid), page.wait_for_timeout(250))
     turned = lambda a, b: round((b - a) % 360, 2)
 
-    js("LRFMapEdit.open({})"); page.wait_for_timeout(250); pick()
+    js("LRFMapEdit.open({})"); page.wait_for_timeout(250); pick(); page.click('#leTurnKey'); page.wait_for_selector('[data-hook="turn-left"]')
     check(tag + 'picked in Edit layout, the group has a panel of its own: Rows run, ⟲ ⟳ beside Turned, How many',
-          js("['rows-run', 'turn-left', 'turn-right', 'group-count'].every(h => !!document.querySelector('[data-hook=\"' + h + '\"]'))"))
+          js("['rows-run', 'turn-left', 'turn-right'].every(h => !!document.querySelector('[data-hook=\"' + h + '\"]')) && !!document.getElementById('leCount')"))
 
-    b0, undo0 = bed(), js('LRFApp.state.undo.length')
-    page.fill('[data-hook="group-count"]', '1'); page.press('[data-hook="group-count"]', 'Tab'); page.wait_for_timeout(250)
+    b0, undo0 = bed(), js('LRFMapEdit.steps().undo.length')
+    page.fill('#leCount', '1'); page.press('#leCount', 'Tab'); page.wait_for_timeout(250)
     said = toast()
     check(tag + 'How many below what its plantings stand in at their busiest is refused, says that number, and changes nothing',
-          bed() == b0 and js('LRFApp.state.undo.length') == undo0 and 'at their busiest' in said and any(c.isdigit() for c in said), {'now': bed(), 'said': said})
+          bed() == b0 and js('LRFMapEdit.steps().undo.length') == undo0 and 'at their busiest' in said and any(c.isdigit() for c in said), {'now': bed(), 'said': said})
 
     pick(); dir0 = pressed()
     page.click('[data-hook="turn-right"]'); page.wait_for_timeout(300)
@@ -76,16 +76,16 @@ def run(page, width):
     pick()
     check(tag + 'after a turn by ⟳, Rows run shows the rows the other way (read from the map, never kept)',
           dir0 in ('ew', 'ns') and pressed() in ('ew', 'ns') and pressed() != dir0, {'before': dir0, 'after': pressed()})
-    js('LRFApp.undo()'); page.wait_for_timeout(250)
+    js('LRFMapEdit.undo()'); page.wait_for_timeout(250)
     check(tag + 'one Undo puts the turn back', bed() == b0, bed())
 
     pick(); now = pressed(); other = 'ns' if now == 'ew' else 'ew'
-    page.click('[data-hook="rows-run"] [data-rows="%s"]' % other); page.wait_for_timeout(300)
+    page.click('[data-hook="rows-run"] [data-value="%s"]' % other); page.wait_for_timeout(300)
     b2, said = bed(), toast()
     pick()
     check(tag + 'the other way turns the rows, keeps the number of containers, and shows it',
           b2['rot'] != b0['rot'] and b2['count'] == b0['count'] and pressed() == other, {'b0': b0, 'b2': b2, 'shown': pressed(), 'said': said})
-    js('LRFApp.undo()'); page.wait_for_timeout(250)
+    js('LRFMapEdit.undo()'); page.wait_for_timeout(250)
     check(tag + 'one Undo puts the rows and the count back', bed() == b0, bed())
 
     # over a ground of its own, in netted rows: a flip lays the group out again on the ground and keeps its number (review of #282)
@@ -93,17 +93,18 @@ def run(page, width):
       const sc = typeof g.mapScale === 'number' ? g.mapScale : 1, ft = LRFMap.feetPerPx() / sc, side = Math.ceil(Math.max(s.W, s.L) * ft * 1.6 + 8);
       A.commit('Check: a square of ground', [{ kind: 'garden', before: g, after: { ...g, ground: { x: s.x, y: s.y, rot: 0, w: side, l: side } } }]); return side; })()""" % (gid, gid))
     pick(); page.fill('#leAcross', '2'); page.press('#leAcross', 'Tab'); page.wait_for_timeout(250)
-    pick(); b3, layout3 = bed(), js("({ ...(LRFApp.state.engine.bedOf('%s').potLayout || {}) })" % gid)
+    pick(); b3, layout3 = bed(), js("({ ...(LRFMapEdit.now().engine.bedOf('%s').potLayout || {}) })" % gid)
     now = pressed(); other = 'ns' if now == 'ew' else 'ew'
-    page.click('[data-hook="rows-run"] [data-rows="%s"]' % other); page.wait_for_timeout(300)
-    b4, layout4, said = bed(), js("({ ...(LRFApp.state.engine.bedOf('%s').potLayout || {}) })" % gid), toast()
+    page.click('[data-hook="rows-run"] [data-value="%s"]' % other); page.wait_for_timeout(300)
+    b4, layout4, said = bed(), js("({ ...(LRFMapEdit.now().engine.bedOf('%s').potLayout || {}) })" % gid), toast()
     pick()
     check(tag + 'over a square of ground in netted rows, the other way lays it out again on the ground and keeps the number of containers',
-          layout3.get('across') == 2 and b4['count'] == b3['count'] and b4['rot'] != b3['rot'] and pressed() == other and 'Lay' in js('T_undo()' if False else "LRFApp.state.undo[LRFApp.state.undo.length - 1].label"),
+          layout3.get('across') == 2 and b4['count'] == b3['count'] and b4['rot'] != b3['rot'] and pressed() == other and 'Lay' in js("LRFMapEdit.steps().undo.at(-1).label"),
           {'side': gnd, 'b3': b3, 'b4': b4, 'layout': layout4, 'said': said, 'shown': pressed()})
-    for _ in range(3):
-        js('LRFApp.undo()'); page.wait_for_timeout(150)
-    check(tag + 'Undo takes back the flip, the crates across and the ground, one step each', bed() == b0 and js("!LRFApp.state.plan.gardens.find(x => x.id === LRFApp.state.engine.bedOf('%s').gardenId).ground" % gid), bed())
+    for _ in range(2):
+        js('LRFMapEdit.undo()'); page.wait_for_timeout(150)
+    check(tag + 'Undo takes back the flip and the crates across, one step each, and nothing waits', bed() == b0 and not js('LRFMapEdit.waiting()'), bed())
+    js('LRFApp.undo()'); page.wait_for_timeout(150)
     js("LRFMapEdit.close()"); page.wait_for_timeout(150)
     check(tag + 'no error on the page', not errors, errors[:3])
 

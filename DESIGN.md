@@ -119,7 +119,7 @@ What is pressed is at least 48 by 48; keys side by side at 56 for the last step.
 | `trayPic`, `houseOf` | A tray in the shares of its varieties; a house in its own shape |
 | `tickRow` | A job to tick, with its picture |
 | `card`, `tile` | A card with its foot; a crop's photo |
-| `key`, `segment`, `stepper` | A key in its four looks; a choice of view; minus and plus round a figure |
+| `key`, `segment`, `stepper`, `figure` | A key in its four looks; a choice of view; minus and plus round a figure; the same with a figure that is typed |
 | `week` | The days of a week, one line each: name and date, what it holds, the day on screen in green, late work in orange |
 | `scale`, `photo`, `beds` | One question's answers in one bar; a photo to press; the beds of a place, to say where something stands |
 | `land` | A chart drawn as hills, with its marks and its rows of figures ("Charts") |
@@ -139,6 +139,10 @@ on white, with little ink.
 
 **A garden's settings** (`js/gardencard.js`) stand in the same drawer, opened from the garden's name in the head. One row a setting, its name muted on the left and its value on the right: a key with its list under it, a stepper, or plain words
 where nothing can be chosen. A change waits: what it moves is said in a pale green block, and Cancel and Save stand under it, in sight however short the window is. While it waits the rest of the Map rests, and a press beside the card does nothing.
+
+**Edit layout and the garden maker** (`js/layoutpanel.js`, `js/gardenmaker.js`, `css/page-layout.css`) are the ground on the left, to the window's edges, and one panel beside it that holds whatever is picked: a garden, a bed, a group of containers, a garden being made. A figure is a row of its own, its name muted on the left, minus and plus round a figure that is also typed
+(`LRFParts.figure`). A grip on the ground says its own figure, and the same figure in the panel follows it. What changed waits in a list at the panel's foot over Cancel and one solid green Save that counts the changes; with nothing waiting there is only Done. What is asked before saving stands with the change it belongs to.
+A new bed has an empty bed's look: pale green means a crop is growing. A bed that has to stay has an orange edge until the question is settled. From 2,400 wide the rows under More stand open. On a phone the maker is two pages: the four numbers, then the picture to lay it on.
 
 **A crop in hand on the Map** (`js/mapplant.js`, `js/mapmove.js`), to plant or to move: the beds that suit it are lit, the best one brightest, each with its one reason in it; the rest of the farm steps back and is still pressed
 and answers. What will happen is said at the foot, where the season stood, beside its one green key; nothing is written before that key or the hand let go. A press by a lit bed means that bed. Every refusal

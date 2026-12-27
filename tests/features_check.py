@@ -32,6 +32,8 @@ RECORDS = "JSON.stringify(['gardens', 'beds', 'plantings', 'containers', 'seedIn
 HIDDEN = """(() => { const e = LRFApp.state.engine, p = LRFApp.state.plan, hid = b => !!b && (e.isTower(b) || e.isCt(b));
   const beds = p.beds.filter(hid), ids = new Set(beds.map(b => b.id));
   return JSON.stringify({ beds, plantings: p.plantings.filter(x => ids.has(x.bedId)), containers: p.containers || [] }); })()"""
+# the same of what Edit layout holds before it is saved
+WAITING = lambda js: js.replace('LRFApp.state', 'LRFMapEdit.now()')
 
 
 def check(label, result, detail=None):
@@ -113,76 +115,78 @@ try:
         page.locator('#leNew').click()
         seen += words('new garden')
         check('Off, the map draws none of their spaces and Edit layout offers no pots or crates for a new garden',
-              spaces_off == spaces_on - farm['hiddenBeds'] and not seen and page.locator('#leWhatPots').count() == 0, {'spaces': [spaces_on, spaces_off], 'words': seen})
-        page.keyboard.press('Escape')
+              spaces_off == spaces_on - farm['hiddenBeds'] and not seen and page.evaluate("!![...document.querySelectorAll('#gmKind button')].length && !document.getElementById('gmPots')"), {'spaces': [spaces_on, spaces_off], 'words': seen})
+        page.locator('#gmCancel').click()
 
         # an edit made while they are hidden: every space Edit layout can pick, nudged and undone; the hidden ones are never picked
         page.evaluate("LRFMapEdit.open && !LRFMapEdit.on() && LRFMapEdit.open()")
-        page.evaluate("LRFMapEdit.setTool && LRFMapEdit.setTool('select')")
         page.locator('#map').click(position={'x': 5, 'y': 5})
         page.keyboard.press('Control+a')
         picked = page.evaluate("LRFMapEdit.picked().length")
         page.keyboard.press('ArrowRight')
         page.wait_for_timeout(900)
-        moved = page.evaluate(RECORDS) != records
+        moved = page.evaluate(WAITING(RECORDS)) != records and page.evaluate(RECORDS) == records
         check('Off, picking every space in Edit layout and moving them leaves every tower and crate where it was',
-              picked == spaces_off and moved and page.evaluate(HIDDEN) == hidden, {'picked': picked, 'spaces': spaces_off, 'moved': moved})
+              picked == spaces_off and moved and page.evaluate(WAITING(HIDDEN)) == hidden, {'picked': picked, 'spaces': spaces_off, 'moved': moved})
+        page.evaluate("LRFMapEdit.save()")
+        page.wait_for_timeout(300)
+        saved = page.evaluate(RECORDS) != records and page.evaluate(HIDDEN) == hidden
         page.evaluate("LRFApp.undo()")
         page.wait_for_timeout(300)
         page.evaluate("LRFMapEdit.on() && LRFMapEdit.close(true)")
-        check('Undone, the farm is as it was', page.evaluate(RECORDS) == records)
+        check('Saved, the hidden ones are still where they were; undone, the farm is as it was', saved and page.evaluate(RECORDS) == records)
 
         # soil bed Grown in options follow Water and feed (Grow bags) and Crates and containers (Containers) (#912)
         soil_bed = page.evaluate("LRFApp.state.plan.beds.find(b => b.active !== false && LRFApp.state.engine.isSoilBed(b))?.id")
         media_undo0 = page.evaluate("LRFApp.state.undo.length")
         page.evaluate("id => { LRFMapEdit.open(); LRFMapEdit.pick([id]); }", soil_bed)
         page.wait_for_timeout(150)
+        page.locator('#leMore').click()   # what a bed is grown in is one press away
         crates_off_seen = words('edit layout soil bed (crates off)', 100)
-        crates_off_btns = page.evaluate("[...document.querySelectorAll('#leMedia button')].map(b => b.dataset.media)")
+        crates_off_btns = page.evaluate("[...document.querySelectorAll('#leMedia button')].map(b => b.dataset.value)")
         if page.locator('#leMediaBag').count():
             page.locator('#leMediaBag').click()
             page.wait_for_timeout(150)
-        bag_before_off = page.evaluate("id => LRFApp.state.engine.bedOf(id)?.media ?? null", soil_bed)
+        bag_before_off = page.evaluate("id => LRFMapEdit.now().engine.bedOf(id)?.media ?? null", soil_bed)
         page.evaluate("LRFApp.setFeature('water', false)")   # as another device would: the farm's page is not over the map
         page.wait_for_timeout(150)
         both_off_seen = words('edit layout soil bed (water and crates off)', 100)
-        both_off_panel = page.evaluate("(document.getElementById('layoutPanel') || {}).innerText || ''")
-        both_off_field = page.locator('#leMediaField').count()
-        both_off_bag = page.evaluate("id => LRFApp.state.engine.bedOf(id)?.media ?? null", soil_bed)
+        both_off_panel = page.evaluate("[...document.querySelectorAll('#layoutPanel .np-lay-more')].map(el => el.innerText).join(' ')")   # what can be set; the line of what waits still says what was
+        both_off_field = page.locator('#leMedia').count()
+        both_off_bag = page.evaluate("id => LRFMapEdit.now().engine.bedOf(id)?.media ?? null", soil_bed)
         set_con_off = page.evaluate("LRFMapEdit.setMedia('container')")
         page.evaluate("LRFApp.setFeature('crates', true)")
         page.wait_for_timeout(150)
-        water_off_btns = page.evaluate("[...document.querySelectorAll('#leMedia button')].map(b => b.dataset.media)")
-        water_off_pressed = page.evaluate("[...document.querySelectorAll('#leMedia button[aria-pressed=\"true\"]')].map(b => b.dataset.media)")
-        water_off_bag = page.evaluate("id => LRFApp.state.engine.bedOf(id)?.media ?? null", soil_bed)
-        water_off_note = page.evaluate("(document.getElementById('leMediaField') || {}).innerText || ''")
+        water_off_btns = page.evaluate("[...document.querySelectorAll('#leMedia button')].map(b => b.dataset.value)")
+        water_off_pressed = page.evaluate("[...document.querySelectorAll('#leMedia button[aria-pressed=\"true\"]')].map(b => b.dataset.value)")
+        water_off_bag = page.evaluate("id => LRFMapEdit.now().engine.bedOf(id)?.media ?? null", soil_bed)
         if page.locator('#leMediaContainer').count():
             page.locator('#leMediaContainer').click()
             page.wait_for_timeout(150)
         page.evaluate("LRFApp.setFeature('crates', false)")
         page.wait_for_timeout(150)
         set_bag_off = page.evaluate("LRFMapEdit.setMedia('bag')")
-        con_kept_hidden = page.locator('#leMediaField').count() == 0 and page.evaluate("id => LRFApp.state.engine.bedOf(id)?.media ?? null", soil_bed) == 'container'
+        con_kept_hidden = page.locator('#leMedia').count() == 0 and page.evaluate("id => LRFMapEdit.now().engine.bedOf(id)?.media ?? null", soil_bed) == 'container'
         page.evaluate("LRFApp.setFeature('crates', true)")
         page.wait_for_timeout(150)
-        con_restored = page.evaluate("id => ({ media: LRFApp.state.engine.bedOf(id)?.media ?? null, pressed: (document.querySelector('#leMedia [aria-pressed=\"true\"]') || {}).dataset?.media ?? null })", soil_bed)
-        page.evaluate(f"LRFMapEdit.on() && LRFMapEdit.close(true); while (LRFApp.state.undo.length > {media_undo0}) LRFApp.undo()")
+        con_restored = page.evaluate("id => ({ media: LRFMapEdit.now().engine.bedOf(id)?.media ?? null, pressed: (document.querySelector('#leMedia [aria-pressed=\"true\"]') || {}).dataset?.value ?? null })", soil_bed)
+        page.evaluate(f"LRFMapEdit.drop(); LRFMapEdit.close(true); while (LRFApp.state.undo.length > {media_undo0}) LRFApp.undo()")
         page.wait_for_timeout(200)
         check('In Edit layout, Grown in gates Grow bags on Water and feed and Containers on Crates and containers, hides when only Soil remains, and keeps saved bed media untouched',
               bool(soil_bed)
               and not crates_off_seen and crates_off_btns == ['soil', 'bag']
               and bag_before_off == 'bag'
-              and not both_off_seen and both_off_field == 0
+              and both_off_panel and not both_off_seen and both_off_field == 0
               and not re.search(r'\b(grow bags?|containers?|grown in)\b', both_off_panel, re.I)
               and both_off_bag == 'bag' and set_bag_off is False and set_con_off is False
               and water_off_btns == ['soil', 'container'] and water_off_pressed == []
-              and water_off_bag == 'bag' and 'Mixed across picked beds' not in water_off_note
+              and water_off_bag == 'bag'
               and con_kept_hidden
               and con_restored == {'media': 'container', 'pressed': 'container'}
               and page.evaluate("LRFApp.feature('water') && !LRFApp.feature('crates') && !LRFApp.feature('towers')")
               and page.evaluate(RECORDS) == records,
               {'bed': soil_bed, 'cratesOff': [crates_off_btns, crates_off_seen], 'bothOff': [both_off_field, both_off_bag, both_off_seen, set_bag_off, set_con_off],
-               'waterOff': [water_off_btns, water_off_pressed, water_off_bag, water_off_note], 'conKept': con_kept_hidden, 'conRestored': con_restored})
+               'waterOff': [water_off_btns, water_off_pressed, water_off_bag], 'conKept': con_kept_hidden, 'conRestored': con_restored})
 
         # temporary mixed garden (soil beds + hidden crate + ground) to verify carriage, shrink refusal, and hidden overlap wording
         mix = page.evaluate("""(() => {
@@ -201,17 +205,18 @@ try:
         })()""")
         page.wait_for_timeout(120)
         crate_hid = page.evaluate("!LRFMap.shapeOf('tmp-mixed-crate')")
-        mix_snap = """(() => { const p = LRFApp.state.plan, g = p.gardens.find(x => x.id === 'g-new-ground'), b = p.beds.find(x => x.id === 'new-ground-1'), c = p.beds.find(x => x.id === 'tmp-mixed-crate');
+        mix_snap = """(() => { const p = LRFMapEdit.now().plan, g = p.gardens.find(x => x.id === 'g-new-ground'), b = p.beds.find(x => x.id === 'new-ground-1'), c = p.beds.find(x => x.id === 'tmp-mixed-crate');
           return { gx: g?.ground?.x ?? null, gw: g?.ground?.w ?? null, bx: b?.px?.x ?? null, cx: c?.px?.x ?? null }; })()"""
+        page.evaluate("LRFMapEdit.open()")
         mix0 = page.evaluate(mix_snap)
         moved_together, shrink_gw, shrink_toast, beds_after_add, add_toast = False, None, '', None, ''
         if mix['ok'] and mix0['cx'] is not None and mix0['gx'] is not None:
-            page.evaluate("LRFMapEdit.open(); LRFMapEdit.pickGarden('g-new-ground')")
+            page.evaluate("LRFMapEdit.pickGarden('g-new-ground')")
             page.wait_for_timeout(100)
             page.keyboard.press('Shift+ArrowRight')
             page.wait_for_timeout(750)
             mix1 = page.evaluate(mix_snap)
-            page.evaluate("LRFApp.undo()")
+            page.evaluate("LRFMapEdit.undo()")
             page.wait_for_timeout(100)
             mix2 = page.evaluate(mix_snap)
             moved_together = (
@@ -223,21 +228,21 @@ try:
                 and abs(mix2['bx'] - mix0['bx']) < 0.2
                 and abs(mix2['cx'] - mix0['cx']) < 0.2
             )
-            page.evaluate("LRFMapEdit.pickGarden('g-new-ground')")
+            page.evaluate("LRFMapEdit.pickGarden('g-new-ground'); LRFMapEdit.setOdd(true)")
             page.wait_for_timeout(100)
             if page.locator('#leGroundWIn').count():
                 page.locator('#leGroundWIn').fill(str(mix['shrinkW']))
                 page.locator('#leGroundWIn').dispatch_event('change')
                 page.wait_for_timeout(100)
-            shrink_gw = page.evaluate("LRFApp.state.plan.gardens.find(x => x.id === 'g-new-ground')?.ground?.w ?? null")
+            shrink_gw = page.evaluate("LRFMapEdit.now().plan.gardens.find(x => x.id === 'g-new-ground')?.ground?.w ?? null")
             shrink_toast = page.evaluate("(document.getElementById('toast') || {}).innerText || ''")
             page.evaluate(f"LRFMapEdit.pick(['{mix['lastId']}'])")
             page.wait_for_timeout(100)
             page.evaluate(f"LRFMapEdit.addNext(['{mix['lastId']}'])")
             page.wait_for_timeout(100)
-            beds_after_add = page.evaluate("LRFApp.state.plan.beds.length")
+            beds_after_add = page.evaluate("LRFMapEdit.now().plan.beds.length")
             add_toast = page.evaluate("(document.getElementById('toast') || {}).innerText || ''")
-        page.evaluate(f"LRFMapEdit.on() && LRFMapEdit.close(true); while (LRFApp.state.undo.length > {mix['undo0']}) LRFApp.undo()")
+        page.evaluate(f"LRFMapEdit.drop(); LRFMapEdit.close(true); while (LRFApp.state.undo.length > {mix['undo0']}) LRFApp.undo()")
         page.wait_for_timeout(120)
         check('In a mixed garden with Crates off, moving carries hidden crates and ground, shrinking past a hidden crate refuses, and add-next overlap avoids crate words',
               mix['ok'] and crate_hid and moved_together and shrink_gw == mix0['gw'] and bool(shrink_toast) and not said.search(shrink_toast)

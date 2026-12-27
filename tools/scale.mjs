@@ -45,7 +45,7 @@ const MARKS = [
   '.lkm.found',                           // the still, square drop on the Water map
 ];
 // Type sized to the thing it is drawn on: a label on the map grows with the map, a letter that stands for a photograph with its tile.
-const SIZED = ['.garden-label', '.bed-tag', '.thumb.none span', '.thumb.fill.none span'];
+const SIZED = ['.np-lay-ground .garden-label', '.np-lay-ground .bed-tag', '.np-lay-ground .bed-crop', '.thumb.none span', '.thumb.fill.none span'];
 // Animations that are not an arrival or a press: a wait, a flash that draws the eye, the flourish of a tick. Left as they were.
 const WAITS = ['insp-said 8s', 'wait-flash 0.9s', 'tk-pop 0.5s', 'tk-rise 0.5s'];
 // Loops: what moves without end in a picture, because the thing itself does. Each is listed by the name

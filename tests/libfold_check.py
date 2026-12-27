@@ -6,7 +6,7 @@ The rules under test:
   - the Timeline opens with the library shut and nothing of it at the left; Crop library, in the page's head, opens it;
   - ‹ puts it away again, the head's key says so and has the keyboard; the choice is kept across a reload;
   - while a crop is carried the library shows, shut or not, so its Done is there to press;
-  - shut, and the layout edited: the library is whole, the layout's panel shows, and ‹ is not offered;
+  - shut, and the layout edited: that page has the whole width, the library aside, and it is shut as before afterwards;
   - in a narrow window its key opens it too.
 """
 import functools, http.server, json, os, socketserver, sys, threading
@@ -81,9 +81,9 @@ with sync_playwright() as pw:
               js("document.body.classList.contains('armed')") and js(WIDE) > 150 and js(SEEN + "('#libDone')"), {'wide': js(WIDE), 'armed': js("document.body.classList.contains('armed')")})
         js("LRFApp.arm(null)"); page.wait_for_timeout(250)
         check('1000 wide: put down, the library is away again as it was', js(WIDE) == 0, js(WIDE))
-        # folded, then the layout edited: the library is whole and the layout's own panel is there to work in
+        # folded, then the layout edited: that page is the ground and its own panel, and the library stands aside for it
         js("LRFMapEdit.open({})"); page.wait_for_timeout(300)
-        check('1000 wide: shut, and the layout edited: the library is whole and the layout panel shows', js(WIDE) > 150 and js(SEEN + "('#layoutSide')") and not js(SEEN + "('[data-hook=\"lib-shut\"]')"), {'wide': js(WIDE)})
+        check('1000 wide: shut, and the layout edited: the ground and its own panel have the page, the library aside', js(WIDE) == 0 and js(SEEN + "('#layoutPanel')") and js(SEEN + "('#map')"), {'wide': js(WIDE)})
         js("LRFMapEdit.close()"); page.wait_for_timeout(200)
         # with the library shut, the row of Loose ends for plantings with no bed opens the Map's own list on those plantings
         wait_pid = js("(() => { const p = LRFApp.state.plan.plantings.find(x => x.bedId); return p ? p.id : null; })()")

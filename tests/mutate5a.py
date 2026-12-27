@@ -199,7 +199,7 @@ NODE = [
  ("#1360: later work does not close it", "js/engine.js", "!['potup', 'harden', 'field', 'move', 'harvest', 'flip'].some(k => doneOf(p, k));\n      return waits", "!['potup'].some(k => doneOf(p, k));\n      return waits"),
  ("#1361: a skipped sowing keeps its rows in the tray", "js/engine.js", "if (skippedStart(p, r)) { plans.set(p, sowSingle(p, r));", "if (false) { plans.set(p, sowSingle(p, r));"),
  ("#1361: a skipped sowing still orders seed", "js/seedlib.js", "if (engine.skippedStart && engine.skippedStart(p, r)) continue;", ""),
- ("#1361: a skipped sowing stands on the bench", "js/engine.js", "r.g.active === false || skippedStart(p, r)) continue;", "r.g.active === false) continue;"),
+ ("#1361: a skipped sowing stands on the bench", "js/engine.js", "if (!r || offGround(p, r) || skippedStart(p, r)) continue;", "if (!r || offGround(p, r)) continue;"),
  ("#1361: a skipped sowing keeps its later jobs", "js/week.js", "if (notStarted && !st.skipped) continue;", ""),
  ("#1361: a skipped bed is listed with the sown one, not the open one", "js/engine.js", "const mates = parts.filter(", "const mates = lines.filter("),
  ("#1361: later work does not undo the skip", "js/engine.js", "'sow' : 'field']) && !DONE_KINDS.some(k => k !== 'amend' && doneOf(p, k));", "'sow' : 'field']) && !['sow', 'field'].some(k => doneOf(p, k));"),

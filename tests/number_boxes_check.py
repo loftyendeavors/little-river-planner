@@ -102,7 +102,7 @@ with sync_playwright() as pw:
         x, y = js("const a = document.querySelector('.np-words').getBoundingClientRect(), b = document.querySelector('.np-acts').getBoundingClientRect(); return [(a.right + b.left) / 2, (a.top + a.bottom) / 2];")
         page.mouse.click(x, y); wait(600)
     def undo_all():
-        js("let n = 0; while (S.undo.length && n++ < 400) A.undo(); $('toast').classList.remove('show');"); wait(500)
+        js("let n = 0; while (LRFMapEdit.on() && LRFMapEdit.steps().undo.length && n++ < 400) LRFMapEdit.undo(); while (S.undo.length && n++ < 400) A.undo(); $('toast').classList.remove('show');"); wait(500)
     same = lambda a, b: a["key"] == b["key"] and a["undo"] == b["undo"]
 
     start = js("return { n: S.plan.plantings.length, ...saved(), view: S.view, today: E.d2s(new Date()), year: A.planYear(), recorder: !!N }")
@@ -212,7 +212,7 @@ with sync_playwright() as pw:
         for keys in (["ArrowUp"], ["ArrowDown", "ArrowDown"]):   # the ground settles a moment after the last key, and is then one step to undo
             for key in keys: page.keyboard.press(key)
             wait(1000); moves.append(place())
-        steps = js("return S.undo.map(u => u.label)")
+        steps = js("return LRFMapEdit.steps().undo.map(u => u.label)")
         if all(moves) and moves[1] != moves[0] and moves[2] != moves[1]: break
     ok_moves = bool(bed) and len(moves) == 3 and all(moves) and moves[1][1] < moves[0][1] and moves[2][1] > moves[0][1] and all(m[0] == moves[0][0] for m in moves) and abs((moves[0][1] - moves[1][1]) - (moves[2][1] - moves[0][1])) < 0.01 and len(steps) == 2 and all(x.startswith("Nudge ") for x in steps)
     check("in the layout, ArrowUp moves the bed that is picked one step up and ArrowDown one step down, each a step to undo, as before", ok_moves, {"beds": beds, "bed": bed, "places": moves, "undo": steps})
@@ -220,7 +220,7 @@ with sync_playwright() as pw:
     w = watch("#fLayL") if bed else None
     if w:
         before = place(); click_box(w); notch(100); page.keyboard.press("ArrowUp"); page.keyboard.press("ArrowDown"); page.keyboard.press("ArrowDown"); wait(900); a = seen()
-        js("if (document.activeElement && document.activeElement.blur) document.activeElement.blur();"); wait(900); b = js("return saved()")
+        js("if (document.activeElement && document.activeElement.blur) document.activeElement.blur();"); wait(900); b = js("return { ...saved(), undo: LRFMapEdit.steps().undo.map(u => u.label) }")
     check("in a number box of the layout, the wheel and the arrows move no ground and step no figure: the bed, its length and the plan are what they were", bool(w) and a["log"] == ["wheel", "ArrowUp", "ArrowDown", "ArrowDown"] and a["value"] == w["value"] and place() == before and b["key"] == key0 and b["undo"] == [], {"box": w, "at the keys": a if w else None, "after": b if w else None, "bed": [before, place()] if w else None})
     shot("layout"); js("LRFMapEdit.close();"); wait(400); undo_all()
 

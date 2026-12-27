@@ -142,9 +142,22 @@
   }
   new MutationObserver(drawSaved).observe(saved, { childList: true, characterData: true, subtree: true, attributeFilter: ['data-state'] });
 
+  // While Edit layout has steps of its own, Undo and Redo are its own: they take back what was done there, not the plan's last step.
+  const Edit = root.LRFMapEdit;
+  function steps() {
+    const own = Edit ? Edit.steps() : { undo: [], redo: [] }, waits = !!Edit && Edit.waiting(), { undo: was, redo: next } = App.state;
+    return { undo: own.undo.length || waits ? own.undo : was, redo: own.undo.length || own.redo.length || waits ? own.redo : next };
+  }
+  const undo = () => (steps().undo === App.state.undo ? App.undo() : Edit.undo()), redo = () => (steps().redo === App.state.redo ? App.redo() : Edit.redo());
+  function drawUndo() {
+    const now = steps(), last = now.undo[now.undo.length - 1];
+    $('undoBtn').disabled = !last;
+    $('redoBtn').hidden = !now.redo.length;
+    $('undoBtn').title = last ? `Undo: ${last.label} (Ctrl+Z)` : 'Nothing to undo';
+  }
+  App.on('plan', drawUndo);
+  App.on('layout', drawUndo);
   App.on('plan', () => {
-    $('undoBtn').disabled = !App.state.undo.length; $('redoBtn').hidden = !App.state.redo.length;
-    $('undoBtn').title = App.state.undo.length ? `Undo: ${App.state.undo[App.state.undo.length - 1].label} (Ctrl+Z)` : 'Nothing to undo';
     $('seasonYear').textContent = App.planYear();
     const plan = App.state.plan, info = plan.lrfNext || {};
     // the header names the farm whose plan is open (0.94 lets a plan be started for any farm); a plan with no name keeps the planner's own
@@ -219,8 +232,8 @@
   $('firstFolder').addEventListener('click', () => App.openMyFolder());
   $('firstStored').addEventListener('click', () => App.downloadStored());
   $('firstUse').addEventListener('click', () => App.useShown());
-  $('undoBtn').addEventListener('click', App.undo);
-  $('redoBtn').addEventListener('click', App.redo);
+  $('undoBtn').addEventListener('click', () => undo());
+  $('redoBtn').addEventListener('click', () => redo());
   // A press on the save's words, while the bar shows them: with a plan folder it writes the file now; with trouble it retries, or opens
   // Cloud sync when the cloud wants a choice or the passphrase; otherwise it opens the farm's page, which says where the plan is kept.
   $('saveState').addEventListener('click', () => {
@@ -293,8 +306,8 @@
     // are the planner's, as they are anywhere outside a box: a figure just typed and taken is still undone from its own box.
     const writing = typing && unsent.has(e.target);
     if (mod && !writing && (e.key.toLowerCase() === 'z' || e.key.toLowerCase() === 'y') && document.querySelector('dialog[open]')) return;
-    if (mod && !writing && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) App.redo(); else if (!root.LRFCropView.takeBack()) App.undo(); return; }
-    if (mod && !writing && e.key.toLowerCase() === 'y') { e.preventDefault(); App.redo(); return; }
+    if (mod && !writing && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else if (!root.LRFCropView.takeBack()) undo(); return; }
+    if (mod && !writing && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }
     // Escape with a sheet or dialog open closes that, and nothing behind it
     if (e.key === 'Escape' && document.querySelector('dialog[open]')) return;
     // (the series tool is a form: Escape leaves it from inside its fields too, and nothing is added)

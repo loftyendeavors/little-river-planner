@@ -74,7 +74,7 @@ NODE = [
  ('an amount typed on a line is ignored', 'js/seedlib.js', "amount = set ? +asked : r.short;", "amount = r.short;"),
  ('the total leaves suppliers out', 'js/seedlib.js', "cost: list.reduce((n, g) => n + g.cost, 0),", "cost: list.length ? list[0].cost : 0,"),
  ('plantings with no variety chosen vanish from the sheet', 'js/seedlib.js', "if (!r.variety) { loose.push({ key: r.key, row: r, crop: r.crop, unit: r.unit, amount }); continue; }", "if (!r.variety) continue;"),
- ('an inactive garden still asks for seed', 'js/seedlib.js', "if (!r || r.b.active === false || (r.g && r.g.active === false)) continue;", "if (!r || r.b.active === false) continue;"),
+ ('an inactive garden still asks for seed', 'js/seedlib.js', "if (!r || engine.offGround(p, r)) continue;", "if (!r || r.b.active === false) continue;"),
  ('#744 distinct weights collapse to one size', 'js/seedlib.js', "grams + 'g'}|${price}", "Math.round(grams * 100) + 'cg'}|${price}"),
  ('#744 the supplier weight rounds before the pack count', 'js/seedlib.js', "const sizeOfPack = pack => unitsOf(pack[dim]);", "const sizeOfPack = pack => unitsOf(Math.round(pack[dim] * 100) / 100);"),
  ('#744 only priced packs may mix', 'js/seedlib.js', "if (sizes.length > 1) {", "if (priced.length > 1) {"),

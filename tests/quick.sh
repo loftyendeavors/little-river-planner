@@ -55,6 +55,8 @@ node $T/mapplace_test.cjs $APP $SHIP | named "gardens on the Map, compact"
 node $T/mapfold_test.cjs $APP $PLAN | named "a big field and a new farm on the Map"   # #1414: how many rows, every bed in its place, gardens close together, their beds one share longer, all of it kept as seen once a garden is moved
 node $T/gardenset_test.cjs $APP $PLAN | named "a garden's settings, backup"   # #1415: each value written and read, what a change moves counted the long way round, what is sown stays, what no longer fits is named
 node $T/gardenset_test.cjs $APP $SHIP | named "a garden's settings, compact"
+node $T/gardenmaker_test.cjs $APP $PLAN | named "making a garden, backup"   # #1413: one line of words, the block's figures, changes kept as one step, beds taken out with crops in them, a plan changed underneath
+node $T/gardenmaker_test.cjs $APP $SHIP | named "making a garden, compact"
 node $T/land_test.cjs $APP | named "heights of the land"   # read once from a made-up survey, from the right tiles, kept on the device, dropped when the farm moves
 node $T/gap_test.cjs $APP $PLAN | named "weeks with none"   # #1374: which open bed fills them, the last day to sow, what it gives; one bed each, sized to the usual week, no place without a yield of its own
 node $T/picked_test.cjs $APP $PLAN | named "picked against forecast"   # #1281: which weeks are compared, when it is the yield that is wrong, and what the rest of the season is then worth

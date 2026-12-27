@@ -32,8 +32,8 @@ KEYS = "if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && numberBox(e.target
 FREE = "    letGo();   // a key pressed in the same moment as the wheel is typed like any other\n"
 WHICH = "const numberBox = el => !!el && el.tagName === 'INPUT' && el.type === 'number';"
 GUARD = "if (!numberBox(box) || box.readOnly || box !== document.activeElement) return;"
-UNDO = "if (mod && !writing && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? App.redo() : App.undo(); return; }"
-REDO = "if (mod && !writing && e.key.toLowerCase() === 'y') { e.preventDefault(); App.redo(); return; }"
+UNDO = "if (mod && !writing && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }"
+REDO = "if (mod && !writing && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }"
 WRITING = "const writing = typing && unsent.has(e.target);"
 PAGE = [
  ("the wheel steps a box that has been clicked", MN, HOLD, HOLD.replace("box.readOnly = true; ", "")),

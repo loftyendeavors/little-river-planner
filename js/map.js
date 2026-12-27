@@ -1,7 +1,7 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — the ground as it lies: every growing space at its saved place, turn and real size, over the farm photo.
  *
- * Edit layout (js/mapedit.js) draws on it: it opens the ground with lock(true) and answers what is pressed there. Here are the photo, a plate
+ * Edit layout (js/mapedit.js) draws on it: it opens the ground with lock(true, its draft) and answers what is pressed there. Here are the photo, a plate
  * under each garden with its name, the beds with their numbers, and the view: a drag on open ground pans, the wheel and a pinch zoom, a double
  * click comes nearer. It is drawn only while the layout is edited; the farm's own Map is js/mappage.js.
  *
@@ -25,6 +25,9 @@
   const tell = (what, detail) => {
     for (const fn of watchers) fn(what, detail);
   };
+  /** What is measured and drawn: the plan, or the layout as the grower is changing it, which is no plan until it is saved (lock). */
+  let source = null, over = () => [];
+  const from = () => (source ? source() : App.state);
   let measured = null;           // the engine the beds were measured from
   let drawn = null;              // the engine they were drawn from
   let on = false, plates = [], feetPerPx = 0.1, photoSeen = '';
@@ -46,7 +49,7 @@
     return Geo.outlineOn(box, o.map(p => [+p[0], +p[1]]), scaleOf(garden) / feetPerPx);
   }
   function geometry(bed, slot) {
-    const eng = App.state.engine, g = eng.gardenOf(bed) || {}, map = App.state.plan.map || {};
+    const { engine: eng, plan } = from(), g = eng.gardenOf(bed) || {}, map = plan.map || {};
     const pxPerFt = scaleOf(g) / feetPerPx;
     let w, l, shape = 'rect', cells = null;
     if (eng.isCt(bed)) {
@@ -90,7 +93,7 @@
   }
   /** The beds as the plan has them now. Worked out once for a plan; nothing is drawn. */
   function measure() {
-    const { plan, engine } = App.state;
+    const { plan, engine } = from();
     if (!engine || measured === engine) return;
     measured = engine;
     beds.clear();
@@ -119,7 +122,7 @@
     const item = listed().get(id), cells = item && item.geo.cells;
     if (!cells) return new Map();
     if (seated.has(id)) return seated.get(id);
-    const engine = App.state.engine, stands = new Map();
+    const { engine } = from(), stands = new Map();
     for (const p of engine.plantingsIn(id)) {
       const r = engine.calc(p);
       if (!r) continue;
@@ -135,6 +138,8 @@
   }
 
   // ── the drawing ──
+  /** How round a garden's corners are, in map pixels: the same on its plate and on the line round it. */
+  const roundOf = at => Math.min(1.4 / feetPerPx, at.W / 8, at.L / 8);
   /** A garden's plate: the ground traced for it, its own ground, or its spaces with a margin round them. */
   function plateOf(garden, items) {
     const pad = 1.6 / feetPerPx, ground = groundOf(garden), traced = ground && outlineOf(garden), data = { 'data-garden': garden.id };
@@ -146,13 +151,27 @@
       const angle = Geo.frameOf(items.map(x => x.geo)), box = boundsOf(items.map(x => x.geo), angle), [x, y] = Geo.outOf(angle, box.u, box.v);
       const at = ground || { x, y, rot: angle, W: box.u1 - box.u0 + 2 * pad, L: box.v1 - box.v0 + 2 * pad };
       corners = Geo.corners(at);
-      el = s('rect.plate', { transform: bedTransform(at), x: -at.W / 2, y: -at.L / 2, width: at.W, height: at.L, rx: Math.min(pad * 0.9, at.W / 4, at.L / 4), ...data });
+      el = s('rect.plate', { transform: bedTransform(at), x: -at.W / 2, y: -at.L / 2, width: at.W, height: at.L, rx: roundOf(at), ...data });
     }
     const xs = corners.map(p => p[0]), ys = corners.map(p => p[1]);
     return { el, x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
   }
+  /**
+   * What stands in a bed on the day shown: { word, picked } the crop there longest, and whether it is being picked. null for open ground.
+   * The words are the Map's (js/mapsay.js).
+   */
+  function standing(engine, bed) {
+    if (!engine.isSoilBed(bed)) return null;
+    const day = App.state.date, on = [];
+    for (const p of engine.plantingsIn(bed.id)) {
+      const r = engine.calc(p);
+      if (!r || engine.occupancyFrom(p, r) > day || engine.occupancyThrough(p, r) < day) continue;
+      on.push({ from: +engine.occupancyFrom(p, r), word: root.LRFMapSay.cropWord((engine.crop(p.cropId) || {}).name), picked: r.first <= day });
+    }
+    return on.sort((a, b) => a.from - b.from)[0] || null;
+  }
   function draw() {
-    const { plan, engine, mapImageUrl: url } = App.state, map = plan.map || {}, photo = $('mapPhoto'), width = map.imgW || 2000, height = map.imgH || 1200;
+    const { plan, engine } = from(), url = App.state.mapImageUrl, map = plan.map || {}, photo = $('mapPhoto'), width = map.imgW || 2000, height = map.imgH || 1200;
     const came = drawn !== null && photoSeen !== (url ? `${width}x${height}` : ''), strange = drawn !== null && beds.size > 0 && !plan.beds.some(b => beds.has(b.id));
     measure();
     drawn = engine;
@@ -163,8 +182,10 @@
     for (const item of beds.values()) {
       const { bed, geo } = item, round = geo.shape === 'circle';
       const shape = cls => (round ? s('circle.' + cls, { r: geo.W / 2 }) : s('rect.' + cls, { x: -geo.W / 2, y: -geo.L / 2, width: geo.W, height: geo.L, rx: Math.min(geo.W, geo.L) * (geo.shape === 'cells' ? 0.04 : 0.1) }));
-      item.tag = s('text.bed-tag', { 'text-anchor': 'middle', 'dominant-baseline': 'central', transform: `rotate(${-geo.rot})` }, String(bed.bed));
-      item.g = s('g.bed', { transform: bedTransform(geo), 'data-bed': bed.id }, shape('bed-base'), shape('bed-edge'), item.tag);
+      const crop = standing(engine, bed);
+      item.tag = s('text.bed-tag', { 'text-anchor': 'middle', 'dominant-baseline': 'central' }, String(bed.bed));
+      item.crop = crop && s('text.bed-crop', { 'dominant-baseline': 'central' }, crop.word);
+      item.g = s('g.bed', { transform: bedTransform(geo), 'data-bed': bed.id, 'data-on': marked === bed.gardenId, 'data-grows': crop ? (crop.picked ? 'picked' : 'growing') : null }, shape('bed-base'), shape('bed-edge'), item.tag, item.crop);
       $('mapBeds').append(item.g);
     }
     plates = [];
@@ -172,7 +193,8 @@
       const items = [...beds.values()].filter(x => x.bed.gardenId === garden.id);
       if (!items.length) continue;
       const plate = plateOf(garden, items), box = boundsOf(items.map(x => x.geo)), pill = s('rect.garden-pill'), text = s('text', { 'text-anchor': 'middle' }, garden.name);
-      const name = s('g.garden-label', { 'data-garden': garden.id }, pill, text);
+      const name = s('g.garden-label', { 'data-garden': garden.id, 'data-on': marked === garden.id }, pill, text);
+      plate.el.toggleAttribute('data-on', marked === garden.id);
       $('mapPlates').append(plate.el);
       $('mapGardens').append(name);
       plates.push({ ...plate, id: garden.id, items, name, pill, text, x: box.u });
@@ -203,31 +225,66 @@
   }
   const overlaps = (a, b, px, py) => a.l < b.r + px && b.l < a.r + px && a.t < b.b + py && b.t < a.b + py;
   const onScreen = (x, y) => [x * view.z + view.x, y * view.z + view.y];
-  /** A garden's name stands over it; where that would cross another garden or name, under it; where both would, it is left out. */
+  /** The garden that is picked, or made: the rest of the farm steps back. */
+  let marked = null;
+  function mark(id) {
+    $('map').toggleAttribute('data-pale', id != null);
+    if (marked !== id) {
+      marked = id;
+      for (const { g, bed } of beds.values()) if (g) g.toggleAttribute('data-on', bed.gardenId === id);
+      for (const p of plates) for (const el of [p.el, p.name]) el.toggleAttribute('data-on', p.id === id);
+    }
+    labels();
+  }
+  /**
+   * A garden's name stands over it; where that would cross another garden, a name or a figure drawn over the ground, under it; where both
+   * would, it is left out. The garden picked has its figures and grips there: its name goes to a corner, clear of them.
+   */
   function names() {
-    const z = view.z, kept = [], places = plates.map(p => ({ p, l: p.x0 * z + view.x, r: p.x1 * z + view.x, t: p.y0 * z + view.y, b: p.y1 * z + view.y }));
+    const z = view.z, kept = over(), places = plates.map(p => ({ p, l: p.x0 * z + view.x, r: p.x1 * z + view.x, t: p.y0 * z + view.y, b: p.y1 * z + view.y }));
     for (const p of plates) {
       const { x, y, width, height } = p.text.getBBox(), px = 6 / z, py = 2.5 / z;
       for (const [name, value] of [['x', x - px], ['y', y - py], ['width', width + 2 * px], ['height', height + 2 * py], ['rx', 4 / z]]) p.pill.setAttribute(name, value.toFixed(2));
       const w = (width + 2 * px) * z / 2, tall = (height + 2 * py) * z / 2;
-      const at = edge => {
-        const [cx, cy] = onScreen(p.x, edge);
-        return { edge, l: cx - w, r: cx + w, t: cy - tall, b: cy + tall };
+      const at = (edge, x = p.x) => {
+        const [cx, cy] = onScreen(x, edge);
+        return { edge, x, l: cx - w, r: cx + w, t: cy - tall, b: cy + tall };
       };
-      const free = box => !kept.some(k => overlaps(box, k, 6, 4)) && !places.some(o => o.p !== p && overlaps(box, o, 0, 0));
-      const box = [at(p.y0 - 12 / z), at(p.y1 + 12 / z)].find(free);
+      const free = box => !kept.some(k => overlaps(box, k, 6, 4)) && !places.some(o => o.p !== p && overlaps(box, o, 0, 0)), top = p.y0 - 14 / z, foot = p.y1 + 14 / z;
+      const box = [at(top), at(foot), ...(p.id === marked ? [at(top, p.x0 + w / z), at(foot, p.x0 + w / z), at(foot, p.x1 - w / z)] : [])].find(free);
       p.name.style.visibility = box ? '' : 'hidden';
       if (!box) continue;
-      p.name.setAttribute('transform', `translate(${p.x} ${box.edge})`);
+      p.name.setAttribute('transform', `translate(${box.x} ${box.edge})`);
       kept.push(box);
     }
   }
-  /** A garden's beds have their numbers in them as soon as every one of them has room for its own. */
+  /** How thick a bed's line is drawn: thin where the bed itself is only a few pixels wide, or a whole garden would be nothing but lines. */
+  const lineOf = wide => clamp(wide / 6, 0.4, 1.6);
+  /** Which end of a bed lying so is the upper one: -1 its head, 1 its foot. Its number stands there. */
+  const upperEnd = rot => (Math.cos(rot * Math.PI / 180) >= -0.01 ? -1 : 1);
+  /**
+   * A garden's beds have their numbers in them as soon as every one of them has room for its own, as large as the beds allow. A long bed has
+   * it at the end that is the upper one, and what grows there along the bed, where that has room too.
+   */
   function numbers() {
-    const wide = penOf(9);
+    const z = view.z, wide = penOf(10);
     for (const { items } of plates) {
-      const shows = items.every(({ geo, tag }) => Math.min(geo.W, geo.L) * view.z >= wide(tag.textContent) + 2);
-      for (const { tag } of items) tag.style.display = shows ? '' : 'none';
+      const room = Math.min(...items.map(({ geo, tag }) => Math.min(geo.W, geo.L) * z / (wide(tag.textContent) + 2))), size = clamp(Math.floor(10 * room), 9, 14);
+      for (const { g, geo, tag, crop } of items) {
+        g.style.setProperty('--edge', `${lineOf(Math.min(geo.W, geo.L) * z)}px`);
+        tag.style.display = room >= 0.9 ? '' : 'none';
+        if (crop) crop.style.display = 'none';
+        if (room < 0.9) continue;
+        const long = geo.L * z >= 3.2 * size && geo.L > geo.W, up = upperEnd(geo.rot), y = long ? up * (geo.L / 2 - 0.95 * size / z) : 0;
+        tag.style.setProperty('--tag-size', size);
+        tag.setAttribute('transform', `translate(0 ${y}) rotate(${-geo.rot})`);
+        const from = 2.1 * size, words = crop && long && geo.W * z >= size + 4 && geo.L * z - from - 8 >= wide(crop.textContent) * size / 10;
+        if (!words) continue;
+        // it reads up the bed, from its foot
+        crop.style.display = '';
+        crop.style.setProperty('--tag-size', size);
+        crop.setAttribute('transform', `translate(0 ${-up * (geo.L / 2 - 8 / z)}) rotate(${up < 0 ? -90 : 90})`);
+      }
     }
   }
   // while the view is in motion the names keep their size, and are set against each other once in a while and when it stops
@@ -255,7 +312,7 @@
     sheet.style.width = `${+photo.getAttribute('width') * view.z}px`;
     sheet.style.height = `${+photo.getAttribute('height') * view.z}px`;
     sheet.style.transform = `translate(${view.x}px, ${view.y}px)`;
-    for (const [name, px] of [['--tag-size', 9], ['--garden-size', 11], ['--sheet-corner', 8]]) map.style.setProperty(name, `${px / view.z}px`);
+    map.style.setProperty('--screen-px', `${1 / view.z}px`);   // a pixel of the screen on the ground: words and corners are sized by it, so they keep their size while the view moves
     // close in, the photo is only a blur: it falls back so the beds read
     photo.style.opacity = clamp(1 - (view.z / view.home - 1.6) * 0.16, 0.34, 1);
     const length = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000].find(n => n * feet >= 64) || 1000;
@@ -264,30 +321,31 @@
     labels();
     tell('view');
   }
-  /** What a card standing on the map leaves of its width. */
-  function room() {
-    const r = $('map').getBoundingClientRect(), card = document.querySelector('.stage > .lrf-card:not(.leaving)');
-    if (!card || card.hidden || !card.offsetWidth || card.offsetWidth >= root.innerWidth - 40) return r.width;
-    return Math.max(120, card.parentElement.getBoundingClientRect().left + card.offsetLeft - r.left - 28);
-  }
-  /** The view that frames a box of the map, below the tools and above the bar at its foot. */
-  function framed(box, { top = 54, pad = 0, edge = 0, most = 60 } = {}) {
-    const rect = $('map').getBoundingClientRect(), wide = room();
+  /** The view that frames a box of the map, below the keys and above the scale: top and foot, the pixels they take. */
+  function framed(box, { top = 54, foot = 46, pad = 0, edge = 0, most = 60 } = {}) {
+    const rect = $('map').getBoundingClientRect(), wide = rect.width;
     if (!rect.width) return null;
-    const w = box.x1 - box.x0 || 100, tall = box.y1 - box.y0 || 100, z = Math.min(most, Math.max(120, wide - 2 * edge) / (w * (1 + 2 * pad)), (rect.height - top - 46) / (tall * (1 + 2 * pad)));
-    return { z, x: wide / 2 - (box.x0 + w / 2) * z, y: (rect.height - 46 + top) / 2 - (box.y0 + tall / 2) * z };
+    const w = box.x1 - box.x0 || 100, tall = box.y1 - box.y0 || 100, z = Math.min(most, Math.max(120, wide - 2 * edge) / (w * (1 + 2 * pad)), (rect.height - top - foot) / (tall * (1 + 2 * pad)));
+    return { z, x: wide / 2 - (box.x0 + w / 2) * z, y: (rect.height - foot + top) / 2 - (box.y0 + tall / 2) * z };
   }
   const around = list => ({ x0: Math.min(...list.map(b => b.x0)), x1: Math.max(...list.map(b => b.x1)), y0: Math.min(...list.map(b => b.y0)), y1: Math.max(...list.map(b => b.y1)) });
+  /** A farm with nothing on it yet and no photo: 200 feet about the middle, which is a small garden and the ground beside it. */
+  const aroundMiddle = b => {
+    const x = (b.x0 + b.x1) / 2, y = (b.y0 + b.y1) / 2, far = 100 / feetPerPx;
+    return { x0: x - far, x1: x + far, y0: y - far * 0.6, y1: y + far * 0.6 };
+  };
   /** Every garden in view, and the photo settled under them: in the middle where it is the narrower, else slid so that no bare strip stands beside it. */
   function farmView() {
+    const photo = $('mapPhoto'), whole = { x0: 0, y0: 0, x1: +photo.getAttribute('width') || 2000, y1: +photo.getAttribute('height') || 1200 };
+    if (!plates.length) return framed(App.state.mapImageUrl ? whole : aroundMiddle(whole));
     const box = around(plates), to = framed(box, { top: 30, pad: 0.05, edge: 16 });
     if (!to || !App.state.mapImageUrl || !layers.photo) return to;
-    const wide = room(), w = +$('mapPhoto').getAttribute('width') * to.z, lo = 12 - box.x0 * to.z, hi = wide - 12 - box.x1 * to.z;
+    const wide = $('map').getBoundingClientRect().width, w = +$('mapPhoto').getAttribute('width') * to.z, lo = 12 - box.x0 * to.z, hi = wide - 12 - box.x1 * to.z;
     return lo > hi ? to : { ...to, x: clamp(w <= wide ? (wide - w) / 2 : clamp(to.x, wide - w, 0), lo, hi) };
   }
   /** The whole farm in view. */
   function fit(eased) {
-    if (!on || !plates.length) return;
+    if (!on) return;
     const to = farmView();
     if (!to) return;
     view.home = to.z;
@@ -295,13 +353,23 @@
     go(to, eased === true);
   }
   /** Some spaces brought into view: what is being worked on. Never closer than is useful. */
-  function fitSpaces(ids, eased, pad = 0.3) {
-    const shapes = ids.map(id => beds.get(id)).filter(Boolean).map(x => x.geo);
+  const fitSpaces = (ids, eased, pad) => fitShapes(ids.map(id => beds.get(id)).filter(Boolean).map(x => x.geo), eased, pad);
+  function fitShapes(shapes, eased, pad = 0.3, room = {}) {
     if (!on || !shapes.length) return;
-    const b = boundsOf(shapes), to = framed({ x0: b.u0, x1: b.u1, y0: b.v0, y1: b.v1 }, { pad, most: Math.max(view.z, 22) });
+    const b = boundsOf(shapes), to = framed({ x0: b.u0, x1: b.u1, y0: b.v0, y1: b.v1 }, { pad, most: Math.max(view.z, 22), ...room });
     if (!to) return;
     view.moved = true;
     go(to, eased === true);
+  }
+  /** The photo over the whole of its frame, with no bare strip, and a place as near its middle as that allows. False without a photo. */
+  function cover([x, y]) {
+    const photo = $('mapPhoto'), { width, height } = $('map').getBoundingClientRect(), w = +photo.getAttribute('width'), tall = +photo.getAttribute('height');
+    if (!on || !App.state.mapImageUrl || !layers.photo || !w || !tall || !width) return false;
+    const z = Math.max(width / w, height / tall);
+    view.home = z;   // the photo is clear here, and falls back only closer in
+    view.moved = true;
+    go({ z, x: clamp(width / 2 - x * z, width - w * z, 0), y: clamp(height / 2 - y * z, height - tall * z, 0) });
+    return true;
   }
 
   // ── moving it: one motion at a time ──
@@ -471,7 +539,7 @@
       if (on && !view.moved) fit();
     }).observe(svg);
     App.on('plan', () => {
-      if (on) draw();
+      if (on && !source) draw();   // the layout being edited takes the new plan in first, and has it drawn (redraw)
     });
   }
   const DIM = 'lrf.layout.dimPhoto';
@@ -489,14 +557,22 @@
   };
 
   // ── what Edit layout asks ──
-  /** The ground comes on the page (Edit layout opens) and goes. It comes as it was left, or whole where it was never moved. */
-  function lock(open) {
+  /**
+   * The ground comes on the page (Edit layout opens) and goes. It comes as it was left, or whole where it was never moved.
+   * of: a function that gives the { plan, engine } to measure and draw in place of the farm's own, for as long as it is open.
+   * figures: a function that gives the boxes of what is drawn over the ground, { l, r, t, b } on the screen, for the names to keep clear of.
+   */
+  function lock(open, of = null, figures = null) {
     on = !!open;
+    source = on ? of : null;
+    over = (on && figures) || (() => []);
+    marked = null;
+    $('map').removeAttribute('data-pale');
     halt();
     if (!on) return;
     draw();
     const r = $('map').getBoundingClientRect(), inView = p => p.x1 * view.z + view.x > 0 && p.x0 * view.z + view.x < r.width && p.y1 * view.z + view.y > 0 && p.y0 * view.z + view.y < r.height;
-    if (!view.moved || !plates.some(inView)) fit();
+    if (!view.moved || (plates.length && !plates.some(inView))) fit();
   }
   const toWorld = (cx, cy) => {
     const rect = $('map').getBoundingClientRect();
@@ -530,6 +606,11 @@
     return act(...args);
   };
 
-  root.LRFMap = { init, lock, watch: fn => watchers.push(fn), shapeOf, places, spaces: () => [...listed().keys()], groundOf: now(groundOf), outlineOf: now(outlineOf), feetPerPx: now(() => feetPerPx), seatsOf,
-    cellsOf: id => (listed().get(id) || { geo: { cells: null } }).geo.cells, element: id => (beds.get(id) || { g: null }).g, toWorld, toScreen: onScreen, nearest, fit, fitSpaces, zoom: () => view.z };
+  /** Drawn again from its source, which has changed. */
+  const redraw = () => {
+    if (on) draw();
+  };
+
+  root.LRFMap = { init, lock, redraw, mark, watch: fn => watchers.push(fn), shapeOf, places, spaces: () => [...listed().keys()], groundOf: now(groundOf), outlineOf: now(outlineOf), feetPerPx: now(() => feetPerPx), seatsOf,
+    cellsOf: id => (listed().get(id) || { geo: { cells: null } }).geo.cells, element: id => (beds.get(id) || { g: null }).g, toWorld, toScreen: onScreen, lineOf, roundOf, upperEnd, nearest, fit, fitSpaces, fitShapes, cover, zoom: () => view.z };
 })(window);

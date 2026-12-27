@@ -866,7 +866,7 @@
   }
   /** Why there is nothing to see, in one sentence, with the one key that puts it right. */
   function nothing(filter) {
-    const [say, words, press] = !drawn.length && filter === 'all' ? ['No garden or bed is drawn yet, so there is nothing to plan the season on.', 'Draw the farm', () => { App.setView('map'); root.LRFMapEdit.open(); }]
+    const [say, words, press] = !drawn.length && filter === 'all' ? ['No garden or bed is drawn yet, so there is nothing to plan the season on.', 'Make a garden', () => root.LRFGardenMaker.open()]
       : now.room ? ['No bed has room this season for a crop on your list.', 'Show every bed', () => { now.room = false; render(); }]
         : [`This plan has no ${SECTION_NAME[filter].toLowerCase()}.`, 'Whole farm', () => setFilter('all')];
     return h('div.np-tl-none', { dataset: { hook: 'tl-none' } }, h('p', say), P.key(words, press, { look: 'go' }));

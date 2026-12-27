@@ -236,11 +236,10 @@ with sync_playwright() as pw:
           grown is not None and grown["label"] == "Grown for" and grown["said"] == 0 and "left out of revenue" not in grown["text"] and said.get("rows") == ["Commercial", "Personal use"] and "left out of revenue" in said.get("text", ""), {"grown": grown, "said": said})
     bed = js("const p = S.sel && S.sel.type === 'planting' ? eng.planting(S.sel.id) : null; return p ? p.bedId : null;")
     js("LRFMapEdit.open({ bedId: %s, field: 'leUse' }); return 1;" % json.dumps(bed)); wait(700)
-    lay = js("const f = $('leUseField'); return f ? { text: f.innerText, label: (f.querySelector('[data-hook=use-label]') || {}).textContent || '' } : null;")
-    said = card("use-help") or {}
-    js("LRFMapEdit.close(); A.select(null); return 1;"); wait(500)
-    check("Grown for in Edit layout: the same two terms behind its “?”, and under the box only what is so of the space",
-          lay is not None and lay["label"].startswith("Grown for") and "left out of revenue" not in lay["text"] and said.get("rows") == ["Commercial", "Personal use"], {"layout": lay, "said": said})
+    lay = js("const f = $('leUse'), at = f && f.contains(document.activeElement); if (f) f.querySelector('[data-value=personal]').click(); return f ? { at, now: $('leUse').dataset.use, said: [...document.querySelectorAll('#layoutPanel [data-hook=use-said]')].map(x => x.innerText).join(' ') } : null;")
+    js("LRFMapEdit.drop(); LRFMapEdit.close(); A.select(null); return 1;"); wait(500)
+    check("Edit layout opened at Grown for has it open and in hand, and Personal use says that it leaves the revenue, in one line under it",
+          lay is not None and lay["at"] and lay["now"] == "personal" and "revenue" in lay["said"] and len(lay["said"]) < 60, lay)
     js("A.select(null); A.setView('trays'); LRFTraysView.setTab('setup'); return 1;"); wait(900)
     bench = js("const r = $('bnRules'); return r ? { helps: r.querySelectorAll('[data-hook=bench-help]').length, paras: [...r.querySelectorAll('p')].filter(p => p.textContent.length >= 100).length } : null;")
     said, cool = card("bench-help") or {}, card("bench-help", 1) or {}   # each "?" opened and read: the rules', then the unheated benches'

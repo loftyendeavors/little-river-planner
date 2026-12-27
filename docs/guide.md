@@ -76,21 +76,34 @@ No date is moved by any of this, and each planting is one Undo. A planting with 
 - **Drip lines** are drawn on a bed's card and over its rows on the Map. Choose **On the rows** or **Between rows**, or press **Adjust** to say how many there are (1 to 4) and how far each lies from its row. Save it for this bed, or for every bed of that crop in the garden. Changing how many there are changes how long the bed is watered.
 - Changes on a bed's card are saved as you make them, each with its own Undo.
 
+## Making a garden
+
+On a computer, press **Make a garden** in **Edit layout**. Say it in one line, such as "Twelve beds, 30 inches by 50 feet, 18 inch paths", or set how many beds, their width, their length and the path. The beds lie on the ground beside it: drag the block to its place, drag its edges to make it larger or smaller, and turn it. The page says how large it comes out and how many square feet of beds it holds. Give it a name and choose **Field**, **Tunnel** or **Greenhouse**, then press **Keep**.
+
+On a phone, open the farm's page and press **Make a garden**. Set the four numbers, then press the place on the picture where it lies. The arrows and the turn keys move it a little at a time.
+
 ## Changing the layout
 
-**Edit layout**, under **Arrange** on the Map, turns the plan into a drawing of the ground, true to scale. Plantings stay with their beds.
+**Edit layout**, under **Arrange** on the Map, turns the plan into a drawing of the ground, true to scale. It is for a computer. Plantings stay with their beds.
+
+Nothing changes in the plan until you press **Save**. Until then the panel lists what you changed, garden by garden, each with its own **Undo**. **Save** puts all of it into the plan as one step, with one Undo. **Cancel** lets it go. If you leave the page with changes waiting, it asks what to do with them.
 
 | To | Do this |
 |---|---|
-| Pick | Click a bed. Shift-click picks more, Shift-drag picks a box, a double click picks the garden |
+| Pick | Click a bed. Shift-click picks more, Shift-drag picks a box. Click a garden's name, or double-click a bed, for the whole garden |
+| Change a whole garden | Pick it by its name, then set how many beds, their length and width, and the path |
 | Move | Drag. It lines up with its neighbors; hold Ctrl to move freely. Arrow keys nudge half a foot |
-| Copy | Alt-drag |
+| Copy | Alt-drag, or **Copy** |
 | Resize | Drag an end or a side, or type the size |
-| Turn | Drag the round handle |
-| Add a garden | **New garden**, then drag a block. Beds fill it as you draw |
+| Turn | Drag the round handle, or **Turn** and type the degrees |
+| Number the beds again | Pick the garden, then **Number** |
+| Draw a garden of another shape | Pick the garden, then **Odd shape** |
 | Set the photo's scale | **Measure**, drag between two points, and type the real distance |
+| Bed tops, lining up, even paths, what a bed is grown in, who it is grown for | Pick the beds, then **More** |
 
-One bed can't be laid over another. A bed with plantings can't be removed, or made shorter than what is planted in it.
+One bed can't be laid over another, and a bed can't be made shorter than what is planted in it.
+
+**Taking beds out.** A bed with nothing in it goes. If crops are planned there and not sown yet, the page asks: **Move them there** puts them in the beds it names, on the same dates, or **Keep the beds**. A bed with a crop that is sown or set out stays until its last pick, and the page says which day that is. The rest of your change can still be saved. No sown crop is ever moved.
 
 ## The season's dates
 

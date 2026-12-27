@@ -157,14 +157,12 @@ with sync_playwright() as pw:
         check("its words say where it goes and that nothing changes until it is set there; no fix says “The beds are N ft” any more", "in Edit layout…" in lay["b"] and "Nothing changes until you set it" in lay["small"] and "The beds are" not in settle["words"] and len(fix["buttons"]) == 2 and fix["buttons"][0]["b"].startswith("Make "), fix)
         mates = js(f"const g = S.plan.gardens.find(g => g.name === {json.dumps(fix['title'])}); return S.plan.beds.filter(b => b.gardenId === g.id && b.active !== false && eng.isSoilBed(b)).map(b => ({{ id: b.id, l: b.l }}));")
         click("#toSettle [data-fix=layout]", 800)
-        opened = js("""const f = $('fLayL'); return { on: document.body.dataset.layout === 'on', picked: LRFMapEdit.picked().slice().sort(), value: f && f.value, proposed: f && f.dataset.proposed, focus: document.activeElement && document.activeElement.id, now: txt('leLength'), offer: txt('leOffer'), key: A.contentKey(), undo: S.undo.length,
-          lengths: LRFMapEdit.picked().map(id => eng.bedOf(id).l), line: line('#layoutPanel') };""") if js("return typeof LRFMapEdit.picked === 'function'") else js("""const f = $('fLayL'); return { on: document.body.dataset.layout === 'on', picked: LRFMapEdit.picked.slice().sort(), value: f && f.value, proposed: f && f.dataset.proposed, focus: document.activeElement && document.activeElement.id, now: txt('leLength'), offer: txt('leOffer'), key: A.contentKey(), undo: S.undo.length,
-          lengths: LRFMapEdit.picked.map(id => eng.bedOf(id).l), line: line('#layoutPanel') };""")
+        opened = js("""const f = $('fLayL'); return { on: document.body.dataset.layout === 'on', picked: LRFMapEdit.picked().slice().sort(), value: f && f.value, proposed: f && f.dataset.proposed, focus: document.activeElement && document.activeElement.id, offer: txt('leOffer'), key: A.contentKey(), undo: S.undo.length,
+          lengths: LRFMapEdit.picked().map(id => eng.bedOf(id).l), waiting: LRFMapEdit.waiting() };""")
         check("a press opens Edit layout with that garden's beds picked, all of them and no other", opened["on"] and opened["picked"] == sorted(m["id"] for m in mates), {"picked": len(opened["picked"]), "mates": len(mates)})
         check("the wanted length is in the length field, marked as offered, with the field ready to type in", float(opened["value"] or 0) == want and float(opened["proposed"] or 0) == want and opened["focus"] == "fLayL", opened)
-        check("and nothing has changed: the beds are the length they were, the plan is the same, there is nothing to undo", opened["key"] == key0 and opened["undo"] == 0 and opened["lengths"] == [m["l"] for m in mates] and str(mates[0]["l"]).rstrip("0").rstrip(".") in opened["now"], opened)
-        check("a box under the field says it is not set yet, where the figure comes from, and what the beds are now", "Not set yet" in opened["offer"] and "is what is planted in" in opened["offer"] and "now" in opened["offer"] and has("#leOfferSet") and has("#leOfferDrop"), opened["offer"])
-        check("the layout's panel has the same quiet line under its heading", bool(opened["line"]) and opened["line"]["state"] == "idle" and opened["line"]["after"] == "HEADER", opened["line"])
+        check("and nothing has changed: the beds are the length they were, the plan is the same, there is nothing to undo", opened["key"] == key0 and opened["undo"] == 0 and opened["lengths"] == [m["l"] for m in mates] and not opened["waiting"], opened)
+        check("a box by the field says it is not set yet, where the figure comes from, and what the beds are now", "Not set yet" in opened["offer"] and "is what is planted in" in opened["offer"] and "now" in opened["offer"] and has("#leOfferSet") and has("#leOfferDrop"), opened["offer"])
         shot("offer")
         click("#leOfferDrop")
         dropped = js("const f = $('fLayL'); return { offer: !!$('leOffer'), value: f && f.value, proposed: f && f.dataset.proposed || null, key: A.contentKey() }")
@@ -172,20 +170,23 @@ with sync_playwright() as pw:
         # a length that would lay beds on other ground is refused there, by name
         page.evaluate("ids => LRFMapEdit.open({ bedIds: ids, propose: { l: 900, why: 'a made-up length' } })", [m["id"] for m in mates]); wait(400)
         click("#leOfferSet", 500)
-        clash = js("return { key: A.contentKey(), line: line('#layoutPanel'), offer: !!$('leOffer'), toast: txt('toast'), undo: S.undo.length }")
-        check("a length that would lay a bed on other ground is refused under the layout's guard rail: nothing changes, and the panel says so in red, by name", clash["key"] == key0 and clash["undo"] == 0 and bool(clash["line"]) and clash["line"]["state"] == "refused" and "would lie on" in clash["line"]["text"] and clash["offer"], clash)
+        clash = js("return { key: A.contentKey(), waiting: LRFMapEdit.waiting(), offer: !!$('leOffer'), toast: txt('toast'), undo: S.undo.length }")
+        check("a length that would lay a bed on other ground is refused under the layout's guard rail: nothing waits to be saved, it is said by name, and the offer stays", clash["key"] == key0 and clash["undo"] == 0 and not clash["waiting"] and "would lie on" in clash["toast"] and clash["offer"], clash)
         shot("offer-refused")
         # set it, by the button
         page.evaluate("LRFMapEdit.close()"); wait(200); page.evaluate("LRFPanels.showSettle()"); wait(400); click("#toSettle [data-fix=layout]", 800)
         click("#leOfferSet", 600)
-        done = js(f"const ids = {json.dumps([m['id'] for m in mates])}; return {{ lengths: ids.map(id => eng.bedOf(id).l), others: S.plan.beds.filter(b => !ids.includes(b.id)).length, undo: S.undo.length, offer: !!$('leOffer'), line: line('#layoutPanel'), field: ($('fLayL') || {{}}).value, proposed: ($('fLayL') || {{}}).dataset.proposed || null, count: LRFPanels.settleCount(), now: txt('leLength') }}")
-        check("“Set all N to L ft” sets them there, in one step, and the panel says Saved with its Undo", all(l == want for l in done["lengths"]) and done["undo"] == 1 and not done["offer"] and done["proposed"] is None and bool(done["line"]) and done["line"]["state"] == "saved" and done["line"]["undo"], done)
+        waits = js("return { key: A.contentKey(), waiting: LRFMapEdit.waiting(), offer: !!$('leOffer'), listed: document.querySelectorAll('#leChanges [data-hook=layout-change]').length }")
+        check("“Set all N to L ft” sets them on the ground, as one change that waits: the plan is as it was", waits["key"] == key0 and waits["waiting"] and not waits["offer"], waits)
+        click("#leSave", 700)
+        done = js(f"const ids = {json.dumps([m['id'] for m in mates])}; return {{ lengths: ids.map(id => eng.bedOf(id).l), others: S.plan.beds.filter(b => !ids.includes(b.id)).length, undo: S.undo.length, waiting: LRFMapEdit.waiting(), toast: txt('toast'), count: LRFPanels.settleCount() }}")
+        check("saved, they are that long in the plan, in one step, said with its Undo", all(l == want for l in done["lengths"]) and done["undo"] == 1 and not done["waiting"] and "Undo" in done["toast"], done)
         check("that garden then leaves the To settle count", done["count"] == settle["count"] - 1, [settle["count"], done["count"]])
         page.evaluate("LRFApp.undo()"); wait(300)
         check("one Undo puts every bed back, and the plan is as it was", js("return A.contentKey()") == key0)
         # by the keyboard: Enter in the field
         page.evaluate("LRFMapEdit.close()"); wait(200); page.evaluate("LRFPanels.showSettle()"); wait(400); click("#toSettle [data-fix=layout]", 800)
-        page.keyboard.press("Enter"); wait(500)
+        page.keyboard.press("Enter"); wait(500); click("#leSave", 700)
         entered = js(f"const ids = {json.dumps([m['id'] for m in mates])}; return {{ lengths: ids.map(id => eng.bedOf(id).l), undo: S.undo.length }}")
         check("Enter in the field sets the offered length too", all(l == want for l in entered["lengths"]) and entered["undo"] == 1, entered)
         page.evaluate("LRFApp.undo()"); wait(300)
@@ -215,15 +216,17 @@ with sync_playwright() as pw:
     pick_bed(sub["bedId"])
     bed_says = js("const el = $('bedUse'), sale = document.querySelector('[data-hook=\"card-sale\"]'); return { use: el && el.dataset.use, text: el && el.textContent, checked: sale && sale.checked };")
     check("a bed's panel shows its use with the “Grown for sale” checkbox", bed_says["use"] == "commercial" and "Grown for sale" in bed_says["text"] and bed_says["checked"], bed_says)
-    click("[data-hook='card-layout']", 700)
-    in_layout = js("const el = $('leUse'); return { on: document.body.dataset.layout === 'on', picked: LRFMapEdit.picked(), value: el && el.value, scope: el && el.dataset.scope, key: A.contentKey() }")
+    click("[data-hook='card-layout']", 700); click("#leMore")
+    in_layout = js("const el = $('leUse'); return { on: document.body.dataset.layout === 'on', picked: LRFMapEdit.picked(), value: el && el.dataset.use, scope: el && el.dataset.scope, key: A.contentKey() }")
     check("Edit layout opens with that bed picked, Grown for Commercial and the plan as it was", in_layout["on"] and in_layout["picked"] == [sub["bedId"]] and in_layout["value"] == "commercial" and in_layout["scope"] == "bed" and in_layout["key"] == key0, in_layout)
-    if has("#leUse"): page.select_option("#leUse", "personal"); wait(500)
+    click("#leUse [data-value=personal]", 500)
+    said = js("return { worth: (document.querySelector('[data-hook=layout-worth]') || {}).textContent || '', value: ($('leUse') || { dataset: {} }).dataset.use, key: A.contentKey() }")
+    click("#leSave", 700)
     bed_marked = js(f"""const ids = {json.dumps(sub['bedIds'])}; return {{ bed: eng.bedOf({json.dumps(sub['bedId'])}).use, uses: ids.map(id => F.useOf(eng, eng.planting(id))).map(u => u.use + ':' + u.by), own: ids.filter(id => 'use' in eng.planting(id)).length, elsewhere: S.plan.plantings.filter(p => !ids.includes(p.id) && F.useOf(eng, p).personal).length,
-      worth: worth(), want: dollarsOf(ids), toast: txt('toast'), undo: S.undo.length, value: ($('leUse') || {{}}).value, line: line('#layoutPanel') }};""")
+      worth: worth(), want: dollarsOf(ids), undo: S.undo.length }};""")
     n_bed = len(sub["bedIds"])
-    check("Personal use chosen there marks the bed: every planting in it follows, by the bed's word, with nothing written on any planting, and no planting elsewhere", bed_marked["bed"] == "personal" and bed_marked["uses"] == ["personal:bed"] * n_bed and bed_marked["own"] == 0 and bed_marked["elsewhere"] == 0 and bed_marked["value"] == "personal", bed_marked)
-    check("the worth falls by those plantings' dollars, and the toast says how many and from what to what", abs((worth0 - bed_marked["worth"]) - bed_marked["want"]) < 0.005 and f"{n_bed} planting" in bed_marked["toast"] and "left out of revenue" in bed_marked["toast"] and f"to {money(bed_marked['worth'])}" in bed_marked["toast"] and bool(bed_marked["line"]) and bed_marked["line"]["state"] == "saved", bed_marked)
+    check("Personal use chosen there marks the bed: every planting in it follows, by the bed's word, with nothing written on any planting, and no planting elsewhere", bed_marked["bed"] == "personal" and bed_marked["uses"] == ["personal:bed"] * n_bed and bed_marked["own"] == 0 and bed_marked["elsewhere"] == 0 and said["value"] == "personal", [said["value"], bed_marked])
+    check("the worth falls by those plantings' dollars, and the page says from what to what before it is saved, when the plan is still as it was", abs((worth0 - bed_marked["worth"]) - bed_marked["want"]) < 0.005 and said["key"] == key0 and f"from {money(worth0)} to {money(bed_marked['worth'])}" in said["worth"], [said, bed_marked["worth"], bed_marked["want"]])
     shot("personal-bed-layout")
     page.evaluate("LRFMapEdit.close()"); wait(200)
     pick(sub["two"])
@@ -235,13 +238,13 @@ with sync_playwright() as pw:
     pick_bed(sub["bedId"])
     check("the bed's panel shows an unchecked sale box when the bed sets personal use", js("const el = $('bedUse'), sale = document.querySelector('[data-hook=\"card-sale\"]'); return el && el.dataset.use === 'personal' && el.dataset.by === 'bed' && sale && !sale.checked"))
     # the whole garden
-    page.evaluate("id => { LRFMapEdit.open({}); LRFMapEdit.pickGarden(id); }", sub["gardenId"]); wait(500)
-    whole = js("const el = $('leUse'); return { there: !!el, scope: el && el.dataset.scope, value: el && el.value, label: el && (el.closest('.field').querySelector('[data-hook=use-label]') || {}).textContent }")
-    check("with a whole garden picked, “Grown for” is the garden's", whole["there"] and whole["scope"] == "garden" and whole["value"] == "commercial" and "whole garden" in whole["label"], whole)
-    if has("#leUse"): page.select_option("#leUse", "personal"); wait(500)
+    page.evaluate("id => { LRFMapEdit.open({}); LRFMapEdit.pickGarden(id); LRFLayoutPanel.show('leUse'); }", sub["gardenId"]); wait(500)
+    whole = js("const el = $('leUse'); return { there: !!el, scope: el && el.dataset.scope, value: el && el.dataset.use }")
+    check("with a whole garden picked, “Grown for” is the garden's", whole["there"] and whole["scope"] == "garden" and whole["value"] == "commercial", whole)
+    click("#leUse [data-value=personal]", 500); click("#leSave", 700)
     garden = js(f"""const ids = {json.dumps(sub['gardenIds'])}, g = S.plan.gardens.find(g => g.id === {json.dumps(sub['gardenId'])}); return {{ garden: g.use, personal: ids.filter(id => F.useOf(eng, eng.planting(id)).personal).length, kept: F.useOf(eng, eng.planting({json.dumps(sub['two'])})).use, other: F.useOf(eng, eng.planting({json.dumps(sub['otherPlanting'])})).by,
-      elsewhere: S.plan.plantings.filter(p => !ids.includes(p.id) && F.useOf(eng, p).personal).length, worth: worth(), want: dollarsOf(ids.filter(id => id !== {json.dumps(sub['two'])})), toast: txt('toast') }};""")
-    check("Personal use chosen there marks the garden: its other beds follow by the garden's word, the planting that said commercial still says so, and nothing outside the garden is touched", garden["garden"] == "personal" and garden["personal"] == len(sub["gardenIds"]) - 1 and garden["kept"] == "commercial" and garden["other"] == "garden" and garden["elsewhere"] == 0 and abs((worth0 - garden["worth"]) - garden["want"]) < 0.005 and "left out of revenue" in garden["toast"], garden)
+      elsewhere: S.plan.plantings.filter(p => !ids.includes(p.id) && F.useOf(eng, p).personal).length, worth: worth(), want: dollarsOf(ids.filter(id => id !== {json.dumps(sub['two'])})) }};""")
+    check("Personal use chosen there marks the garden: its other beds follow by the garden's word, the planting that said commercial still says so, and nothing outside the garden is touched", garden["garden"] == "personal" and garden["personal"] == len(sub["gardenIds"]) - 1 and garden["kept"] == "commercial" and garden["other"] == "garden" and garden["elsewhere"] == 0 and abs((worth0 - garden["worth"]) - garden["want"]) < 0.005, garden)
     page.evaluate("LRFMapEdit.close()"); wait(200)
     pick_bed(sub["otherBed"])
     check("another bed of that garden follows the garden's personal use", js("const el = $('bedUse'); return el && el.dataset.use === 'personal' && el.dataset.by === 'garden' && /as all of/i.test(el.textContent)"))
@@ -292,66 +295,67 @@ with sync_playwright() as pw:
     page.evaluate("LRFApp.state.undo.length = 0; LRFApp.state.redo.length = 0")
     pick_bed(sub["bedId"])
     check("a normal bed panel outside Edit layout has no growing medium switch", not has("[data-hook='bed-media']"))
-    click("[data-hook='card-layout']", 700)
+    click("[data-hook='card-layout']", 700); page.evaluate("LRFLayoutPanel.show('leMedia')"); wait(200)
     media0 = js("""const seg = document.querySelector('[data-hook="bed-media"]');
       return {
         there: !!seg,
         media: seg && seg.dataset.media,
-        btns: seg ? [...seg.querySelectorAll('button')].map(b => [b.dataset.media, b.textContent, b.getAttribute('aria-pressed'), b.getBoundingClientRect().height, b.scrollWidth <= b.clientWidth + 1]) : [],
+        btns: seg ? [...seg.querySelectorAll('button')].map(b => [b.dataset.value, b.textContent, b.getAttribute('aria-pressed'), b.getBoundingClientRect().height, b.scrollWidth <= b.clientWidth + 1]) : [],
         key: A.contentKey(),
       };""")
     check("Edit layout shows Grown in (Soil, Grow bags, Containers) on a soil bed, defaulting to Soil without clipping",
           media0["there"] and media0["media"] == "soil"
           and [b[:3] for b in media0["btns"]] == [["soil", "Soil", "true"], ["bag", "Grow bags", "false"], ["container", "Containers", "false"]]
-          and all(b[3] < 40 and b[4] for b in media0["btns"]) and media0["key"] == key0, media0)
-    click("[data-hook='bed-media'] [data-media='bag']", 450)
-    media_bag = js(f"""const b = eng.bedOf({json.dumps(sub['bedId'])}), seg = document.querySelector('[data-hook="bed-media"]');
-      return {{ media: b.media, method: LRFCore.methodOf(b), pressed: seg && seg.querySelector('[aria-pressed=true]').dataset.media, undo: S.undo.length, key: A.contentKey(), line: line('#layoutPanel') }};""")
-    check("Grow bags sets bed.media to bag, updates LRFCore.methodOf, marks Saved with Undo",
+          and all(b[3] >= 40 and b[4] for b in media0["btns"]) and media0["key"] == key0, media0)
+    click("[data-hook='bed-media'] [data-value='bag']", 450)
+    media_bag = js(f"""const b = LRFMapEdit.now().engine.bedOf({json.dumps(sub['bedId'])}), seg = document.querySelector('[data-hook="bed-media"]');
+      return {{ media: b.media, method: LRFCore.methodOf(b), pressed: seg && seg.querySelector('[aria-pressed=true]').dataset.value, undo: LRFMapEdit.steps().undo.length, key: A.contentKey() }};""")
+    check("Grow bags sets bed.media to bag and LRFCore.methodOf follows, as a change that waits: the plan is as it was",
           media_bag["media"] == "bag" and media_bag["method"] == "bag" and media_bag["pressed"] == "bag"
-          and media_bag["undo"] == 1 and media_bag["key"] != key0
-          and bool(media_bag["line"]) and media_bag["line"]["state"] == "saved" and media_bag["line"]["undo"], media_bag)
-    click("[data-hook='bed-media'] [data-media='container']", 450)
-    media_con = js(f"""const b = eng.bedOf({json.dumps(sub['bedId'])}), seg = document.querySelector('[data-hook="bed-media"]');
-      return {{ media: b.media, method: LRFCore.methodOf(b), pressed: seg && seg.querySelector('[aria-pressed=true]').dataset.media, undo: S.undo.length }};""")
+          and media_bag["undo"] == 1 and media_bag["key"] == key0, media_bag)
+    click("[data-hook='bed-media'] [data-value='container']", 450)
+    media_con = js(f"""const b = LRFMapEdit.now().engine.bedOf({json.dumps(sub['bedId'])}), seg = document.querySelector('[data-hook="bed-media"]');
+      return {{ media: b.media, method: LRFCore.methodOf(b), pressed: seg && seg.querySelector('[aria-pressed=true]').dataset.value, undo: LRFMapEdit.steps().undo.length }};""")
     check("Containers sets bed.media to container in one more step",
           media_con["media"] == "container" and media_con["method"] == "container" and media_con["pressed"] == "container" and media_con["undo"] == 2, media_con)
-    click("[data-hook='bed-media'] [data-media='soil']", 450)
-    media_soil = js(f"""const b = eng.bedOf({json.dumps(sub['bedId'])}), seg = document.querySelector('[data-hook="bed-media"]');
-      return {{ has: 'media' in b, method: LRFCore.methodOf(b), pressed: seg && seg.querySelector('[aria-pressed=true]').dataset.media, key: A.contentKey(), undo: S.undo.length }};""")
-    check("Soil clears bed.media (absent = soil) so the plan matches what it started from",
-          not media_soil["has"] and media_soil["method"] == "soil" and media_soil["pressed"] == "soil" and media_soil["key"] == key0 and media_soil["undo"] == 3, media_soil)
-    page.evaluate("LRFApp.undo()"); wait(250)
-    check("Undo steps back from Soil to Containers", js(f"return eng.bedOf({json.dumps(sub['bedId'])}).media") == "container")
-    page.evaluate("LRFApp.undo()"); wait(250)
-    check("a second Undo steps back to Grow bags", js(f"return eng.bedOf({json.dumps(sub['bedId'])}).media") == "bag")
+    click("[data-hook='bed-media'] [data-value='soil']", 450)
+    media_soil = js(f"""const b = LRFMapEdit.now().engine.bedOf({json.dumps(sub['bedId'])}), seg = document.querySelector('[data-hook="bed-media"]');
+      return {{ has: 'media' in b, method: LRFCore.methodOf(b), pressed: seg && seg.querySelector('[aria-pressed=true]').dataset.value, waiting: LRFMapEdit.waiting(), undo: LRFMapEdit.steps().undo.length }};""")
+    check("Soil clears bed.media (absent = soil) so the ground is what it started from and nothing waits any more",
+          not media_soil["has"] and media_soil["method"] == "soil" and media_soil["pressed"] == "soil" and not media_soil["waiting"] and media_soil["undo"] == 3, media_soil)
+    page.evaluate("LRFMapEdit.undo()"); wait(250)
+    check("Undo steps back from Soil to Containers", js(f"return LRFMapEdit.now().engine.bedOf({json.dumps(sub['bedId'])}).media") == "container")
+    page.evaluate("LRFMapEdit.undo()"); wait(250)
+    check("a second Undo steps back to Grow bags", js(f"return LRFMapEdit.now().engine.bedOf({json.dumps(sub['bedId'])}).media") == "bag")
     # pick the whole garden while one bed is in grow bags and the rest are in soil -> mixed state, then mark all as grow bags in one step
     page.evaluate("id => LRFMapEdit.pickGarden(id)", sub["gardenId"]); wait(450)
-    mixed = js("const seg = document.querySelector('[data-hook=\"bed-media\"]'); return { media: seg && seg.dataset.media, pressed: seg ? [...seg.querySelectorAll('[aria-pressed=true]')].length : -1, note: txt('leMediaField') };")
-    check("picking a garden with mixed media shows neither pressed and notes Mixed across picked beds",
-          mixed["media"] == "" and mixed["pressed"] == 0 and "Mixed across picked beds" in mixed["note"], mixed)
-    click("[data-hook='bed-media'] [data-media='bag']", 450)
-    all_bag = js(f"""const beds = S.plan.beds.filter(b => b.gardenId === {json.dumps(sub['gardenId'])} && b.active !== false && eng.isSoilBed(b));
-      return {{ count: beds.length, allBag: beds.every(b => b.media === 'bag' && LRFCore.methodOf(b) === 'bag'), pressed: (document.querySelector('[data-hook="bed-media"] [aria-pressed=true]') || {{}}).dataset?.media }};""")
+    mixed = js("const seg = document.querySelector('[data-hook=\"bed-media\"]'); return { media: seg && seg.dataset.media, pressed: seg ? [...seg.querySelectorAll('[aria-pressed=true]')].length : -1 };")
+    check("picking a garden with mixed media shows none of the three pressed",
+          mixed["media"] == "" and mixed["pressed"] == 0, mixed)
+    click("[data-hook='bed-media'] [data-value='bag']", 450)
+    all_bag = js(f"""const beds = LRFMapEdit.now().plan.beds.filter(b => b.gardenId === {json.dumps(sub['gardenId'])} && b.active !== false && eng.isSoilBed(b));
+      return {{ count: beds.length, allBag: beds.every(b => b.media === 'bag' && LRFCore.methodOf(b) === 'bag'), pressed: (document.querySelector('[data-hook="bed-media"] [aria-pressed=true]') || {{}}).dataset?.value }};""")
     check("Grow bags on a whole garden marks every soil bed as bag in one step", all_bag["count"] >= 2 and all_bag["allBag"] and all_bag["pressed"] == "bag", all_bag)
-    page.evaluate("LRFApp.undo(); LRFApp.undo()"); wait(300)
-    check("Undo restores the whole garden and the single bed back to the start", js("return A.contentKey()") == key0)
+    click("#leSave", 700)
+    kept = js(f"return {{ undo: S.undo.length, allBag: S.plan.beds.filter(b => b.gardenId === {json.dumps(sub['gardenId'])} && b.active !== false && eng.isSoilBed(b)).every(b => b.media === 'bag') }}")
+    page.evaluate("LRFApp.undo()"); wait(300)
+    check("saved, the whole garden is in grow bags in one step, and one Undo puts every bed back", kept["undo"] == 1 and kept["allBag"] and js("return A.contentKey()") == key0, kept)
     # a bed whose legacy use or house link gives bag shows Grow bags pressed and stores explicit media: 'soil' when switched to Soil
     page.evaluate("id => { LRFApp.updateBeds([id], { use: 'grow bags' }, 'Legacy bags'); LRFMapEdit.pick([id]); }", sub["bedId"]); wait(450)
-    legacy = js("const seg = document.querySelector('[data-hook=\"bed-media\"]'); return { media: seg && seg.dataset.media, pressed: (seg && seg.querySelector('[aria-pressed=true]') || {}).dataset?.media };")
+    legacy = js("const seg = document.querySelector('[data-hook=\"bed-media\"]'); return { media: seg && seg.dataset.media, pressed: (seg && seg.querySelector('[aria-pressed=true]') || {}).dataset?.value };")
     check("a bed whose legacy use reads as grow bags shows Grow bags pressed in Edit layout",
           legacy["media"] == "bag" and legacy["pressed"] == "bag", legacy)
-    click("[data-hook='bed-media'] [data-media='soil']", 450)
-    override = js(f"""const b = eng.bedOf({json.dumps(sub['bedId'])}), seg = document.querySelector('[data-hook="bed-media"]');
-      return {{ media: b.media, method: LRFCore.methodOf(b), pressed: (seg && seg.querySelector('[aria-pressed=true]') || {{}}).dataset?.media }};""")
+    click("[data-hook='bed-media'] [data-value='soil']", 450)
+    override = js(f"""const b = LRFMapEdit.now().engine.bedOf({json.dumps(sub['bedId'])}), seg = document.querySelector('[data-hook="bed-media"]');
+      return {{ media: b.media, method: LRFCore.methodOf(b), pressed: (seg && seg.querySelector('[aria-pressed=true]') || {{}}).dataset?.value }};""")
     check("clicking Soil on a legacy grow-bag bed stores media: soil explicitly and updates methodOf to soil",
           override["media"] == "soil" and override["method"] == "soil" and override["pressed"] == "soil", override)
-    page.evaluate("LRFApp.undo(); LRFApp.undo()"); wait(300)
+    page.evaluate("LRFMapEdit.undo(); LRFApp.undo()"); wait(300)
     linked = js(f"""LRFMapEdit.pick([{json.dumps(sub['bedId'])}]);
       const ok = LRFMapEdit.setMedia('soil', {{ link: {{ method: 'bag' }} }});
-      const b = S.engine.bedOf({json.dumps(sub['bedId'])});
+      const b = LRFMapEdit.now().engine.bedOf({json.dumps(sub['bedId'])});
       const out = {{ ok, media: b.media, method: LRFCore.methodOf(b, {{ method: 'bag' }}) }};
-      A.undo();
+      LRFMapEdit.undo();
       return out;""")
     check("choosing Soil in a bag-linked house stores media: soil explicitly so methodOf returns soil",
           linked["ok"] and linked["media"] == "soil" and linked["method"] == "soil" and js("return A.contentKey()") == key0, linked)
@@ -362,69 +366,20 @@ with sync_playwright() as pw:
     page.evaluate("LRFMapEdit.close()"); wait(250)
     check("after bed media checks, the plan is unchanged", js("return A.contentKey()") == key0 and js("return S.undo.length") == 0)
 
-    # ══ #913: in card mode at 1440x900, scrolling Edit layout after Add the next one never covers the × close button ══
-    ctx_card = browser.new_context(viewport={"width": 1440, "height": 900}, color_scheme="light")
-    page_card = ctx_card.new_page()
-    page_card.on("pageerror", lambda e: errors.append(str(e)))
-    page_card.on("console", lambda m: errors.append(m.text) if m.type == "error" and "fonts.g" not in m.text and "ERR_" not in m.text and "Failed to load resource" not in m.text else None)
-    page_card.goto(url); page_card.wait_for_function("window.LRFApp && LRFApp.state.ready", timeout=60000); page_card.evaluate("LRFApp.setView('timeline')"); page_card.wait_for_timeout(600)
-    if backup and page_card.evaluate("LRFApp.isSample()"):
-        page_card.set_input_files("#importFile", backup); page_card.wait_for_timeout(400)
-        if page_card.locator("dialog[open] .btn.primary").count(): page_card.locator("dialog[open] .btn.primary").click()
-        page_card.wait_for_function("LRFApp.state.plan.plantings.length > 600 && !LRFApp.isSample()", timeout=60000); page_card.wait_for_timeout(800)
-    page_card.evaluate("""() => {
-      const b = LRFApp.state.plan.beds.find(x => x.active !== false && LRFApp.state.engine.isSoilBed(x));
-      if (b) LRFMapEdit.open({ bedIds: [b.id] });
-    }""")
-    page_card.wait_for_timeout(350)
-    has_add = page_card.locator("#leAdd").count() > 0
-    if has_add:
-        page_card.locator("#leAdd").click(); page_card.wait_for_timeout(350)
-    def layout_scroll_probe(scroll_y):
-        # the panel is drawn again when a change is saved, which can be after the scroll: it stays where it was scrolled to
-        page_card.evaluate("y => { const c = document.querySelector('.lrf-card'); if (c) c.scrollTop = y; LRFApp.emit('plan'); }", scroll_y)
-        page_card.wait_for_timeout(120)
-        return page_card.evaluate("""() => {
-          const card = document.querySelector('.lrf-card');
-          const panel = document.getElementById('layoutPanel');
-          const head = panel && panel.querySelector('.insp-head');
-          const saved = panel && panel.querySelector('.insp-saved');
-          const close = document.getElementById('leClose');
-          if (!card || !head || !saved || !close) return { ready: false };
-          const hr = head.getBoundingClientRect(), sr = saved.getBoundingClientRect(), cr = close.getBoundingClientRect();
-          const cx = Math.round(cr.left + cr.width / 2), cy = Math.round(cr.top + cr.height / 2);
-          const hit = document.elementFromPoint(cx, cy);
-          const ovX = Math.max(0, Math.min(cr.right, sr.right) - Math.max(cr.left, sr.left));
-          const ovY = Math.max(0, Math.min(cr.bottom, sr.bottom) - Math.max(cr.top, sr.top));
-          return {
-            ready: true,
-            cardMode: document.body.dataset.card === 'on' && card.dataset.kind === 'layout',
-            scrollTop: Math.round(card.scrollTop),
-            savedState: saved.dataset.state,
-            savedPos: getComputedStyle(saved).position,
-            belowHead: sr.top >= hr.bottom - 1,
-            overlapArea: Math.round(ovX * ovY),
-            hitId: hit && hit.id,
-            hitClass: hit && hit.className,
-            hitIsClose: hit === close || close.contains(hit)
-          };
-        }""")
-    at0 = layout_scroll_probe(0)
-    at40 = layout_scroll_probe(40)
-    at200 = layout_scroll_probe(200)
-    closed_while_scrolled = False
-    if at200.get("ready") and at200.get("hitIsClose"):
-        page_card.locator("#leClose").click(); page_card.wait_for_timeout(200)
-        closed_while_scrolled = page_card.evaluate("LRFMapEdit.picked().length === 0")
-    page_card.evaluate("LRFApp.undo(); LRFMapEdit.close();")
-    ctx_card.close()
-    check("in card mode at 1440x900, scrolling Edit layout after Add the next one leaves the × close button unobstructed by the Saved strip",
-          has_add and at0.get("ready") and at0.get("cardMode") and at0.get("savedState") == "saved"
-          and at0.get("belowHead") and at0.get("overlapArea") == 0 and at0.get("hitIsClose")
-          and at40.get("hitIsClose")
-          and at200.get("scrollTop", 0) >= 100 and at200.get("overlapArea") == 0 and at200.get("hitIsClose")
-          and closed_while_scrolled,
-          {"hasAdd": has_add, "at0": at0, "at40": at40, "at200": at200, "closed": closed_while_scrolled})
+    # ══ a long panel is scrolled inside: the garden's name with its × above it, and Cancel and Save under it, stay where they are ══
+    page.set_viewport_size({"width": 1440, "height": 700})
+    page.evaluate("id => { LRFMapEdit.open({}); LRFMapEdit.pick([id]); }", sub["bedId"]); wait(400)
+    click("#leAdd", 400)
+    page.evaluate("LRFLayoutPanel.show('leTop')"); wait(300)
+    ends = js("""const body = document.querySelector('#layoutPanel .np-lay-body'), foot = document.querySelector('#layoutPanel .np-lay-foot').getBoundingClientRect(), box = $('layoutPanel').getBoundingClientRect(), hits = id => { const r = $(id).getBoundingClientRect(), el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!el && $(id).contains(el); };
+      body.scrollTop = 9999;
+      const at = body.scrollTop;
+      A.emit('plan');   // drawn again, as it is when a change comes in from another device
+      return { scrolls: at > 60, stays: document.querySelector('#layoutPanel .np-lay-body').scrollTop === at, keys: ['leClose', 'leCancel', 'leSave'].map(hits), foot: foot.bottom <= Math.min(innerHeight, box.bottom) + 1 };""")
+    check("in a low window the panel scrolls between its head and its foot: ×, Cancel and Save are never covered", ends["scrolls"] and all(ends["keys"]) and ends["foot"], ends)
+    check("and it stays where it was scrolled to when it is drawn again", ends["stays"], ends)
+    page.evaluate("LRFMapEdit.drop(); LRFMapEdit.close()"); wait(250)
+    check("and with the added bed cancelled the plan is unchanged", js("return A.contentKey()") == key0 and js("return S.undo.length") == 0)
 
     check("the page raised no error", not errors, errors[:4])
     browser.close()

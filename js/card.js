@@ -7,8 +7,8 @@
  * the boxes changed most, a tick, then rows that open in place and show their figures while closed. With nothing picked there is
  * no panel. There is then no side panel in any state of the Timeline: an
  * opening, a planting waiting for a bed and a live tray batch open in the card too, drawn by their own panel's code; a
- * planting's every box and record ("Planting details") is a row of its card; Edit layout's boxes stand in the card, and with
- * nothing picked its figures stand in its own bar; what to settle is walked on the bed's own card.
+ * planting's every box and record ("Planting details") is a row of its card; Edit layout has a panel of its own, and no card stands
+ * over it; what to settle is walked on the bed's own card.
  *
  * Every change made here goes through the very function the side panel uses for it: LRFPanels.edit for a planting's own boxes,
  * App.setUse for whom it is grown for, App.sendToWait, App.removePlantings. The answer to an action taken
@@ -83,7 +83,7 @@
     return e.isPool(r.b) ? { kind: 'tray', p, r } : { kind: 'planting', p, r };
   }
   /** Whether the card stands in place of the side panel now: on the Map always, on the Timeline with the tick on. With nothing
-   *  picked there is no panel; Edit layout's boxes are the card's too. */
+   *  picked there is no panel. */
   function standing() {
     return !!(on() && App.state.ready && inView());
   }
@@ -111,13 +111,8 @@
     clear(saidEl);
     if (fullHeight()) place();   // the card takes its height back
   }
-  /** What the card floats over where it is not in the Map's drawer: the Timeline, or the ground while the layout is edited. */
-  const underCard = () => document.getElementById(App.onMap() ? 'mapView' : 'timelineView');
-  /** The top of the bar with Done, while the layout is edited; 0 without one. */
-  function editBar() {
-    const bar = App.onMap() && document.getElementById('lePill');
-    return bar && !bar.hidden ? bar.getBoundingClientRect().top : 0;
-  }
+  /** What the card floats over where it is not in the Map's drawer: the Timeline. */
+  const underCard = () => document.getElementById('timelineView');
   function placeSaid() {
     if (!saidEl || saidEl.hidden || !card || !card.isConnected || card.classList.contains('leaving') || own()) return;
     const stage = card.parentElement;
@@ -126,7 +121,7 @@
     const s = stage.getBoundingClientRect();
     const c = card.getBoundingClientRect();
     const v = view.getBoundingClientRect();
-    const foot = (fullHeight() ? root.innerHeight - 8 : (editBar() || v.bottom - 4) - 8) - s.top;
+    const foot = (fullHeight() ? root.innerHeight : v.bottom - 4) - 8 - s.top;
     const hgt = saidEl.offsetHeight;
     // a card at full height reaches the window's foot: it ends above the answer for as long as that stands, so no figure is under it
     if (fullHeight() && !docked()) card.style.maxHeight = Math.max(160, Math.round(foot - (c.top - s.top) - hgt - 8)) + 'px';
@@ -163,7 +158,7 @@
   }
   function fillSaid() {
     const stage = card && card.parentElement;
-    if (!stage || !card.isConnected || card.dataset.kind === 'layout') {
+    if (!stage || !card.isConnected) {
       hideSaid();
       return;
     }
@@ -1038,7 +1033,7 @@
     if (back && back.give && E.d2s(App.state.date) !== back.give) App.setDate(E.s2d(back.give));
     root.LRFMapPage.redraw();
   }
-  /** Edit layout opened or closed (js/mapedit.js asks): closed while what to settle is walked, the walk goes on at what is next. */
+  /** Edit layout opened or closed: closed while what to settle is walked, the walk goes on at what is next. */
   function layoutChanged() {
     const was = layoutOn;
     layoutOn = !!(root.LRFMapEdit && root.LRFMapEdit.on());
@@ -1103,13 +1098,6 @@
       h('p.card-note', 'This planting cannot be calculated. Its saved data is kept.'),
       h('div.card-foot', h('button.btn.small', { type: 'button', onclick: () => App.removePlantings([p.id]) }, 'Remove planting'))];
   }
-  /** Edit layout's own panel, in the card while a space is picked, a new garden is drawn or a distance measured; back in its place
-   *  in the side panel (unseen while the tick is on) otherwise, where Edit layout keeps it with the tick off. */
-  const layoutPanel = () => document.getElementById('layoutPanel');
-  function homeLayout(kind) {
-    const panel = layoutPanel(), side = document.querySelector('.inspector');
-    if (panel && side && kind !== 'layout' && panel.parentElement !== side) side.append(panel);
-  }
 
   // ── drawing the card ──
   /** On the Map built again (#1390) the card stands in the Map's own drawer, under "All details": the drawer places it. */
@@ -1122,7 +1110,7 @@
       if (saidEl) saidEl.style.top = '';
       return;
     }
-    const stage = card.parentElement, view = underCard(), tools = view && view.querySelector('.map-tools, #tlHead');
+    const stage = card.parentElement, view = underCard(), tools = view && view.querySelector('#tlHead');
     if (!stage || !view) return;
     if (docked()) {
       card.style.top = '';
@@ -1130,10 +1118,10 @@
       placeSaid();
       return;
     }   // docked beside the Timeline: the style sheet places it
-    // floating: under the view's tools, and above the bar with Done while the layout is edited, so nothing of either is under it
+    // floating: under the view's tools, so nothing of them is under it
     const s = stage.getBoundingClientRect(), v = view.getBoundingClientRect(), t = tools ? tools.getBoundingClientRect() : v;
     const top = Math.round(Math.max(v.top, t.bottom) - s.top + 8);
-    const foot = fullHeight() ? root.innerHeight - 8 : (editBar() || v.bottom - 4) - 8;
+    const foot = (fullHeight() ? root.innerHeight : v.bottom - 4) - 8;
     card.style.top = top + 'px';
     card.style.maxHeight = Math.max(160, Math.round(foot - s.top - top)) + 'px';
     placeSaid();
@@ -1169,21 +1157,9 @@
     return null;
   }
   function draw() {
-    const standingNow = sync(), Edit = root.LRFMapEdit, layout = standingNow && Edit && Edit.on();
-    const what = !standingNow || !stageNow() || (!layout && root.LRFTimelineCard && root.LRFTimelineCard.holds()) ? null : layout ? (Edit.boxes() ? { kind: 'layout' } : null) : held();
+    const standingNow = sync(), layout = !!root.LRFMapEdit && root.LRFMapEdit.on();   // the ground has its own panel: no card stands over it
+    const what = layout || !standingNow || !stageNow() || (root.LRFTimelineCard && root.LRFTimelineCard.holds()) ? null : held();
     if (bedAdd && (what?.kind !== 'bed' || what.bed.id !== bedAdd.bedId || !canAddToBed(what.bed))) bedAdd = null;
-    homeLayout(what && what.kind);
-    if (layout) { if (!what) { if (card) { leave(card); card = null; } hideSaid(); shown = ''; closeCardPops(); return; } }
-    if (what && what.kind === 'layout') {
-      // Edit layout's own panel, moved into the card once and left there while it changes, so the box being typed in keeps the keyboard
-      const stage = document.querySelector('.stage'), panel = layoutPanel();
-      if (!card) card = freshCard(stage);
-      card.dataset.kind = 'layout';
-      if (card.firstChild !== panel || card.childNodes.length !== 1) { clear(card); card.append(panel); }
-      hideSaid();
-      place(); shown = 'layout';
-      return;
-    }
     const parts = what ? partsOf(what) : null;
     if (!parts) { if (card) { leave(card); card = null; } hideSaid(); shown = ''; closeCardPops(); return; }
     const stage = stageNow();
@@ -1509,11 +1485,13 @@
     // room or takes it back, and on the Map a space the card would hide is moved clear
     DOCKED.addEventListener('change', () => { place(); revealPicked(); });
     root.addEventListener('resize', () => { if (card) place(); closePops(); });
-    // Edit layout opened, changed and closed: it asks the card to draw again itself (LRFCard.layout, from js/mapedit.js)
+    App.on('layout', () => {
+      if (layoutOn !== root.LRFMapEdit.on()) layoutChanged();
+    });
     draw();
   }
 
   root.LRFCard = { init, on, docked: () => !!card && docked(), turn, standing, bedSeasonOn, renderBedSeason: bedSeason, backToBed, openBedFromMap, keepBedFocus, openRow, removeOpenRow, menu: (spec, anchor) => openMenu(spec, anchor),
-    walk, walking: () => walking, redraw: draw, ringed, layout: layoutChanged, pickDay, openCalendar };
+    walk, walking: () => walking, redraw: draw, ringed, pickDay, openCalendar };
   init();
 })(window);

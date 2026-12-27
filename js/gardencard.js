@@ -67,7 +67,7 @@
   function create({ again, close, changed }) {
     let at = null;   // { ids, id, was, change, list, unfit }: the garden in hand; was: its settings as the draft began from them; list: which of its lists is open
     let drawn = null;   // the engine the card's words are from
-    let body = null;    // { el, fill }: the card in the drawer
+    let body = null;    // { el, fill, keys }: the card in the drawer
     function plan() {
       const g = record();
       if (g && body && body.el.isConnected && stands(g) === at.was) body.fill();
@@ -170,10 +170,13 @@
           root.LRFCard.pickDay(anchor, { title: opens ? 'Opens on' : 'Closes on', value: iso(x[end] || (opens ? '01-01' : '12-31')), min: opens || !x.open ? iso('01-01') : next(x.open, 1), max: opens && x.close ? next(x.close, -1) : iso('12-31'), hook: 'garden-day',
             says: value => (opens ? `Planting starts here on ${said(value)}.` : `The last day here is ${said(value)}.`),
             pick: value => {
+              // while the calendar was open another device's plan may have set the card out anew, or taken the garden away
+              if (!record()) return;
               const md = value.slice(5);
               at.change[end] = md === (opens ? '01-01' : '12-31') ? '' : md;
-              fill();
-              listKeys.days.focus({ preventScroll: true });
+              if (el.isConnected) fill();
+              else again();
+              body.keys.days.focus({ preventScroll: true });
             } });
         });
       }
@@ -223,7 +226,7 @@
         at.list = '';
         fill();
       });
-      body = { el, fill: () => fill() };
+      body = { el, fill: () => fill(), keys: listKeys };
       fill();
       el.append(h('header.np-drawer-head', h('p', h('b', 'Garden settings')), Parts.onPhone() ? null : root.LRFMapCard.close(close)), rows, foot, keys);
       return [el];

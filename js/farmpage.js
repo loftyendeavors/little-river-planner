@@ -30,6 +30,7 @@
     App.setView('map');
     root.LRFMapPage.behind();
   } }, h('span'), Parts.icon('right'));
+  const gardens = h('button.np-set.np-set-door', { type: 'button', id: 'farmGardens', dataset: { hook: 'farm-gardens' }, onclick: () => root.LRFGardenMaker.open() }, h('span', 'Make a garden'), Parts.icon('right'));
   const days = new Map(), frostFree = h('small');
   /** Only what was typed is sent, beside what the plan has now. A name or a year that is refused goes back to the plan's own. */
   function named(typed) {
@@ -59,7 +60,7 @@
   const setting = (name, control) => h('div.np-farm-row', h('label', { for: control.id }, name), control);
   function farmRows() {
     for (const f of FD.FIELDS) days.set(f.key, h('button.np-set', { type: 'button', id: `farm-${f.key}`, 'aria-haspopup': 'dialog', title: f.does, dataset: { hook: 'farm-date', key: f.key }, onclick: e => pick(f, e.currentTarget) }));
-    return [setting('Name', inputs.farm), setting('Where it is', place), setting('Behind the Map', behind), setting('Year', inputs.year), ...FD.FIELDS.map(f => setting(f.label, days.get(f.key)))];
+    return [setting('Name', inputs.farm), setting('Where it is', place), setting('Behind the Map', behind), setting('Gardens', gardens), setting('Year', inputs.year), ...FD.FIELDS.map(f => setting(f.label, days.get(f.key)))];
   }
   /** A box being typed in is left alone, unless what it holds was refused; it is drawn again as it is left. */
   function drawFarm(refused) {
