@@ -78,6 +78,6 @@ with sync_playwright() as pw:
         ctx.close()
     b.close()
 srv.shutdown()
-bad = {k: v for k, v in out.items() if v['errors'] or v['panel']['wide'] or v['panel']['clipped'] or any(f[2] for f in v['fits'].values()) or 'Instrument Sans' not in v['fonts']}   # one typeface on screen (the look of Dec 11); the other two load for print
+bad = {k: v for k, v in out.items() if v['errors'] or v['panel']['wide'] or v['panel']['clipped'] or any(f[2] for f in v['fits'].values()) or 'Instrument Sans' not in v['fonts']}   # one typeface on screen (DESIGN.md, "The look"); the other two load for print
 print(json.dumps(out, indent=1)[:6000])
 print(json.dumps({'passed': len(out) - len(bad), 'of': len(out), 'failed': sorted(bad)}))

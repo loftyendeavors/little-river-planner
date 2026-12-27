@@ -60,7 +60,7 @@ PAGE = [
  # grower's space is kept clear either way, so neither had anything of its own left to catch.
  ("Codex on #85: a bench clicked is not asked to be kept clear of the card as it comes", CD, "    if (key !== shown) revealPicked();\n", ""),
  ("Codex on #85: a planting's bed is left under the card when the window widens to dock it", CD, "id = sel && sel.type === 'bed' ? sel.id : p && p.bedId;", "id = sel && sel.type === 'bed' ? sel.id : null;"),
- # Dec 3: the map moves only when the card would hide the space, eased, and back; held to the farm; the card goes as it came
+ # the map moves only when the card would hide the space, eased, and back; held to the farm; the card goes as it came
  ("Codex on #146 (abe414d): a pick asked to be kept clear mid-glide is never looked at again where the glide lands", MP, "      if (!gliding && revealDue) { revealDue = false; revealPick(); }", "      if (!gliding && revealDue) { revealDue = false; }"),
  # The move is checked where it lands and, if not clear there, each axis keeps the move it needed on its own (86b4ab5). That check
  # also rescues a move worked out where the space stands, so the older fault of that alone no longer has anything to catch.

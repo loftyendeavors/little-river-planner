@@ -853,7 +853,7 @@
         }
       }
     }
-    // #451: the farm walk's readings and his tasks (js/walklog.js), and the week they feed
+    // #451: the farm walk's readings and the grower's tasks (js/walklog.js), and the week they feed
     for (const [where, of] of WATER_FEED) {
       const book = of(plan);
       for (const [key, walk] of entriesOf(book, 'walks')) {

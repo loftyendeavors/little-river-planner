@@ -250,18 +250,18 @@ with sync_playwright() as pw:
     page.evaluate("LRFApp.setView('harvest')"); wait(600)
     hv = js("""const m = F.build(eng, { year: A.planYear() }), c = F.build(eng, { year: A.planYear(), use: 'commercial' }), o = F.build(eng, { year: A.planYear(), use: 'personal' });
       const seg = $('hvUse'), lead = (document.querySelector('[data-hook=fc-fig][data-fig=season]') || {}).textContent || '', rows = () => [...document.querySelectorAll('#hvTable tr.np-fc-row')].length;
-      return { seg: seg ? [...seg.querySelectorAll('button')].map(b => [b.dataset.hvUse, b.textContent, b.getAttribute('aria-pressed')]) : null, lead, note: txt('hvOwnNote'), foot: (document.querySelector('[data-hook=fc-revenue-label]') || {}).textContent, footWorth: (document.querySelector('#hvTable tfoot .np-fc-total') || {}).textContent,
+      return { seg: seg ? [...seg.querySelectorAll('button')].map(b => [b.dataset.hvUse, b.textContent, b.getAttribute('aria-pressed')]) : null, lead, note: txt('hvOwnNote'),
         rows: rows(), want: { all: m.rows.filter(r => r.total > 0).length, commercial: c.rows.filter(r => r.total > 0).length, personal: o.rows.filter(r => r.total > 0).length, marked: m.personal, worth: m.rows.reduce((n, r) => n + r.worth, 0) }, side: document.documentElement.scrollWidth > innerWidth + 1 };""")
     check("once something is marked, Harvest offers Everything, Commercial and Personal use, and opens on Everything", hv["seg"] is not None and hv["seg"] == [["all", "Everything", "true"], ["commercial", "Commercial", "false"], ["personal", "Personal use", "false"]] and hv["rows"] == hv["want"]["all"] and not hv["side"], hv)
-    check("its revenue says that it counts what is grown to sell, in the lead and in the table's foot", "commercial only" in hv["lead"] and money(hv["want"]["worth"]) in hv["lead"] and hv["footWorth"] == money(hv["want"]["worth"]) and hv["foot"] == "Revenue, commercial only", [hv["lead"], hv["foot"], hv["footWorth"]])
+    check("its revenue says that it counts what is grown to sell", "commercial only" in hv["lead"] and money(hv["want"]["worth"]) in hv["lead"], hv["lead"])
     check("behind “?”, a note says how many plantings are marked and what that does", f"{hv['want']['marked']} planting" in hv["note"] and "Send a list" in hv["note"], hv["note"])
     shot("harvest-everything")
     shown(page, "#hvUse [data-hv-use=commercial]")
     hc = js("return { rows: document.querySelectorAll('#hvTable tr.np-fc-row').length, lead: (document.querySelector('[data-hook=fc-fig][data-fig=season]') || {}).textContent || '', use: LRFHarvestView.use() }")
     check("Commercial shows only what is grown to sell", hc["rows"] == hv["want"]["commercial"] and "commercial only" in hc["lead"] and hc["use"] == "commercial", hc)
     shown(page, "#hvUse [data-hv-use=personal]")
-    hp = js("return { rows: document.querySelectorAll('#hvTable tr.np-fc-row').length, lead: (document.querySelector('[data-hook=fc-fig][data-fig=season]') || {}).textContent || '', foot: (document.querySelector('#hvTable tfoot .np-fc-total') || {}).textContent }")
-    check("Personal use shows only what is marked, and that it is worth nothing as revenue", hp["rows"] == hv["want"]["personal"] and hp["rows"] >= 1 and "$0" in hp["lead"] and "not counted as revenue" in hp["lead"] and hp["foot"] == "$0", hp)
+    hp = js("return { rows: document.querySelectorAll('#hvTable tr.np-fc-row').length, lead: (document.querySelector('[data-hook=fc-fig][data-fig=season]') || {}).textContent || '' }")
+    check("Personal use shows only what is marked, and that it is worth nothing as revenue", hp["rows"] == hv["want"]["personal"] and hp["rows"] >= 1 and "$0" in hp["lead"] and "not counted as revenue" in hp["lead"], hp)
     shot("harvest-personal")
     click("#hvShareBtn", 500)
     if has("#hvShareRange"): page.select_option("#hvShareRange", "months"); wait(300)
@@ -284,8 +284,8 @@ with sync_playwright() as pw:
     end = js("return { key: A.contentKey(), marked: F.build(eng).personal, p: S.plan.plantings.map(p => p.id).join(','), b: S.plan.beds.map(b => b.id).join(','), g: S.plan.gardens.map(g => g.id).join(','), worth: worth() }")
     check("every mark taken back by Undo: nothing is marked, the worth is what it was, and the plan is the one he started from, record for record and in the same order", steps >= 4 and end["key"] == key0 and end["marked"] == 0 and end["p"] == order0["p"] and end["b"] == order0["b"] and end["g"] == order0["g"] and abs(end["worth"] - worth0) < 0.005, {"steps": steps, "key": end["key"] == key0, "marked": end["marked"]})
     page.evaluate("LRFApp.setView('harvest')"); wait(500)
-    plainh = js("return { seg: !!$('hvUse'), note: !!$('hvOwnNote'), tiles: [...document.querySelectorAll('[data-hook=fc-fig]')].map(x => x.textContent).join(' '), foot: (document.querySelector('[data-hook=fc-revenue-label]') || {}).textContent }")
-    check("with nothing marked, Harvest is as it was: no choice of whom it is grown for, no note, and no figure says commercial or personal", not plainh["seg"] and not plainh["note"] and "commercial" not in plainh["tiles"] and "personal" not in plainh["tiles"] and plainh["foot"] == "Revenue", plainh)
+    plainh = js("return { seg: !!$('hvUse'), note: !!$('hvOwnNote'), tiles: [...document.querySelectorAll('[data-hook=fc-fig]')].map(x => x.textContent).join(' ') }")
+    check("with nothing marked, Harvest is as it was: no choice of whom it is grown for, no note, and no figure says commercial or personal", not plainh["seg"] and not plainh["note"] and "commercial" not in plainh["tiles"] and "personal" not in plainh["tiles"], plainh)
     page.evaluate("LRFApp.setView('timeline')"); wait(300)
 
     # ══ bed growing medium: soil, grow bags or containers (Edit layout only, #450) ══

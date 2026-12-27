@@ -14,7 +14,7 @@
   --np-corner-8: 8px; --np-corner-12: 12px; --np-corner-18: 18px; --np-corner-round: 99px;
   --np-space-4: 4px; --np-space-8: 8px; --np-space-12: 12px; --np-space-16: 16px; --np-space-24: 24px; --np-space-32: 32px;
   --np-key: 48px; --np-key-big: 56px; --np-key-bar: 40px;   /* a key; the main key on a phone; a key in the bar or on the Map */
-  /* a tray's soft colors, for trays only (his word, December 24): a kind of plant keeps one through the page */
+  /* a tray's soft colors, for trays only: a kind of plant keeps one through the page */
   --np-fruit-1: #d2a673; --np-fruit-2: #dfbdb2; --np-fruit-3: #bf7d6b; --np-fruit-4: #dccd9b; --np-fruit-5: #a7656f; --np-fruit-6: #e0b5ae; --np-fruit-7: #c9b49c; --np-fruit-8: #977367;
   --np-fruit-9: #a9c47c; --np-fruit-10: #c98aa0; --np-fruit-11: #6f9ec9; --np-fruit-12: #b9716a; --np-rim: #2b4037; --np-bare: #3a5147;
   /* the hills of a chart (js/landchart.js), each lighter at its edge than at its foot: greens from the back to the front, then the kinds of crop, then water and dry ground */
@@ -730,7 +730,7 @@ div.np-fc-show:not(.np-pop) :is(input[type="search"], .np-key) { background: #ff
 .np-fc-row-menu > button b { font-weight: 400; }
 .np-fc-row-menu p { padding: var(--np-space-4) var(--np-space-8) var(--np-space-8); }
 /* the card goes down to the window's foot and scrolls in itself; the months and the weeks stay on top */
-.np-fc-scroll { flex: 0 1 auto; min-height: 240px; overflow: auto; border-radius: var(--np-corner-18); background: #fff; }
+.np-fc-scroll { flex: 0 1 auto; min-height: 240px; overflow: auto; isolation: isolate; border-radius: var(--np-corner-18); background: #fff; }
 .np-fc-table { --np-fc-one: 276px; --np-fc-two: 120px; border-collapse: separate; border-spacing: 0; font-size: var(--np-type-15); line-height: 24px; }
 .np-fc-table[data-fit] { width: 100%; min-width: calc(var(--np-fc-one) + var(--np-fc-two) + var(--np-fc-weeks) * 16px); table-layout: fixed; }
 .np-fc-table:not([data-fit]) .np-fc-c { min-width: 44px; }
@@ -745,20 +745,47 @@ div.np-fc-show:not(.np-pop) :is(input[type="search"], .np-key) { background: #ff
 .np-fc-table tbody :is(.np-fc-name, .np-fc-total) { box-shadow: inset 0 -1px 0 var(--np-line); }
 .np-fc-total b { display: inline-block; width: 60px; text-align: right; font-weight: 400; }
 /* Asked: what is asked for a week, and what is still open, or short, in the room of the one figure */
-.np-fc-table[data-asked] { --np-fc-one: 248px; --np-fc-ask: 96px; --np-fc-two: 88px; }
-.np-fc-table[data-asked] .np-fc-total { left: calc(var(--np-fc-one) + var(--np-fc-ask)); padding-right: var(--np-space-12); text-align: right; }
-.np-fc-table[data-asked] .np-fc-total b { width: auto; }
-.np-fc-table[data-asked] thead :is(.np-fc-ask, .np-fc-total) { padding-bottom: var(--np-space-4); color: var(--np-mut); font-size: var(--np-type-13); }
-.np-fc-table[data-asked] .np-fc-lead { width: calc(var(--np-fc-one) + var(--np-fc-ask) + var(--np-fc-two) - var(--np-space-32)); }
+.np-fc-table[data-lead] { --np-fc-one: 248px; --np-fc-ask: 96px; --np-fc-two: 88px; }
+.np-fc-table[data-lead="picked"] { --np-fc-one: 208px; --np-fc-ask: 56px; --np-fc-two: 128px; }
+.np-fc-table[data-lead] .np-fc-total { left: calc(var(--np-fc-one) + var(--np-fc-ask)); padding-right: var(--np-space-12); text-align: right; }
+.np-fc-table[data-lead] .np-fc-total b { width: auto; }
+.np-fc-table[data-lead] thead :is(.np-fc-ask, .np-fc-total) { padding-bottom: var(--np-space-4); color: var(--np-mut); font-size: var(--np-type-13); }
+.np-fc-table[data-lead] .np-fc-lead { width: calc(var(--np-fc-one) + var(--np-fc-ask) + var(--np-fc-two) - var(--np-space-32)); }
 .np-fc-table .np-fc-ask { position: sticky; left: var(--np-fc-one); z-index: 2; width: var(--np-fc-ask); background: #fff; text-align: left; }
 .np-fc-table tbody .np-fc-ask { box-shadow: inset 0 -1px 0 var(--np-line); }
 .np-fc-table thead .np-fc-ask { z-index: 5; cursor: default; }
 .np-fc-table tfoot .np-fc-ask { z-index: 4; }
 .np-fc-ask b { display: inline-block; width: 32px; font-weight: 400; text-align: right; }
 .np-fc-ask small { font-size: var(--np-type-15); color: var(--np-mut); }
-.np-fc-table[data-asked] .np-fc-by { min-width: 0; }
-.np-fc-table[data-asked] .np-fc-row[data-none] .np-fc-total b { color: var(--np-hot-ink); font-weight: 600; }
+.np-fc-table[data-lead] .np-fc-by { min-width: 0; }
+.np-fc-table[data-lead] .np-fc-row[data-none] .np-fc-total b { color: var(--np-hot-ink); font-weight: 600; }
 .np-fc-row[data-none] .np-fc-ask { cursor: pointer; }
+.np-fc-table[data-lead="picked"] thead .np-fc-ask { text-align: right; }
+.np-fc-table[data-lead="picked"] tbody .np-fc-ask { text-align: right; }
+.np-fc-table[data-lead="picked"] tbody .np-fc-total { text-align: left; padding: 0; }
+.np-fc-table[data-lead="picked"] .np-fc-total b { width: 64px; }
+.np-fc-table .np-fc-off { width: auto; }
+.np-fc-table[data-lead="picked"] tbody .np-fc-c { font-size: var(--np-type-13); }
+.np-fc-table[data-lead="picked"] thead th[data-col]:has(small) { z-index: 4; }   /* a figure wider than its week stands over the next, a month's name over that */
+.np-fc-table[data-lead="picked"] thead th[data-first] { z-index: 5; }
+.np-fc-table[data-lead="picked"] thead :is(.np-fc-ask, .np-fc-total) { z-index: 6; }
+.np-fc-table[data-lead="picked"] thead .np-fc-name { z-index: 7; }
+.np-fc-off { font-weight: 400; color: var(--np-mut); }
+.np-fc-off[data-way] { font-weight: 600; color: var(--np-g4); }
+.np-fc-off[data-way="under"] { color: var(--np-hot-ink); }
+/* what a crop that is off asks for: beside the weeks, three of the page's twelve columns; over them where there is no room */
+.np-fc-beside { flex: 0 1 auto; display: grid; grid-template-columns: minmax(0, 3fr) minmax(300px, 1fr); align-items: start; gap: var(--np-space-12); min-height: 0; }
+.np-fc-beside > .np-fc-scroll { max-height: 100%; }
+.np-fc-do { display: grid; gap: var(--np-space-12); max-height: 100%; overflow: auto; border-radius: var(--np-corner-18); }
+.np-fc-of { display: flex; align-items: center; gap: var(--np-space-12); }
+.np-fc-of p { flex: 1; min-width: 0; }
+.np-fc-of :is(b, small) { display: block; font-size: var(--np-type-16); line-height: 20px; }
+.np-fc-of small { color: var(--np-hot-ink); font-size: var(--np-type-13); font-weight: 600; }
+.np-fc-of small[data-over] { color: var(--np-g4); }
+.np-fc-of .np-key { margin-right: calc(-1 * var(--np-space-12)); }
+.np-card:has(.np-fc-of) { grid-column: auto; padding: var(--np-space-16); }
+.np-card:has(.np-fc-of) > footer { margin-top: var(--np-space-16); }
+.np-card:has(.np-fc-of) > footer b { font-size: var(--np-type-20); line-height: 24px; letter-spacing: -0.015em; }
 .np-fc-count { min-width: 20px; padding: 0 var(--np-space-4); border-radius: var(--np-corner-round); background: var(--np-hot); color: #fff; font: 600 var(--np-type-13)/20px var(--np-face); text-align: center; }
 .np-fc-total small { font-size: var(--np-type-15); color: var(--np-mut); }
 /* over the weeks: their revenue, a kind on a kind; then the month and the day each week begins */
@@ -772,13 +799,39 @@ div.np-fc-show:not(.np-pop) :is(input[type="search"], .np-key) { background: #ff
 .np-fc-bar i { display: block; }
 .np-fc-bar i:first-of-type { border-radius: 4px 4px 0 0; }
 .np-fc-bar small { align-self: center; font-size: var(--np-type-13); line-height: 20px; color: var(--np-mut); }
+.np-fc-bar small[data-edge="start"] { align-self: flex-start; }   /* a month's first week lies over the weeks beside it */
+.np-fc-bar small[data-edge="end"] { align-self: flex-end; }
 .np-fc-bar small[data-peak] { color: var(--np-ink); font-weight: 600; }
 .np-fc-table i[data-kind] { background: var(--np-g3); }
 .np-fc-table i[data-kind="micro"] { background: var(--np-fc-micro); }
 .np-fc-table i[data-kind="flower"] { background: var(--np-fc-flower); }
 .np-fc-table i[data-kind="open"] { background: #cfe5d3; }
+.np-fc-table i[data-kind="still"] { background: var(--np-g1); }
+.np-fc-table i[data-kind="under"] { background: var(--np-hot-soft); }
 @media (hover: hover) { .np-fc-table thead th[data-col]:hover .np-fc-bar i { filter: brightness(0.9); } }
+/* the hill lies over the month's stripes, from the first week to the last, and a press goes through it to the week under it */
+.np-fc-hill { position: absolute; top: 0; left: 0; z-index: 1; width: calc(var(--np-fc-weeks) * 100%); pointer-events: none; }
+.np-fc-table[data-hill] .np-fc-lead i { background: linear-gradient(135deg, var(--np-hill-3), var(--np-foot-3)); }
+.np-fc-table[data-hill] .np-fc-lead i[data-kind="micro"] { background: linear-gradient(135deg, var(--np-hill-micro), var(--np-foot-micro)); }
+.np-fc-table[data-hill] .np-fc-lead i[data-kind="flower"] { background: linear-gradient(135deg, var(--np-hill-flower), var(--np-foot-flower)); }
+.np-fc-hill .np-land { display: block; text-align: left; }
+.np-fc-hill .np-land-view { border-radius: 0; --np-air: transparent; --np-far: transparent; }
+.np-fc-hill .np-land stop:is([data-stop="air"], [data-stop="far"]) { stop-opacity: 0; }
+.np-fc-hill .np-land-scale { position: absolute; z-index: 1; left: var(--np-space-8); height: 100%; }
+.np-fc-table[data-hill] thead th { top: -116px; height: 164px; }
+.np-fc-table[data-hill] thead th:has(.np-fc-hill) { z-index: 5; }
+.np-fc-table[data-hill] thead .np-fc-total { z-index: 6; }
+.np-fc-table[data-hill] thead .np-fc-name { z-index: 7; }
+.np-fc-table thead th > b small { margin-left: var(--np-space-8); font-size: var(--np-type-13); font-weight: 400; color: var(--np-mut); }
+.np-fc-table .np-fc-worth td { position: sticky; top: 48px; z-index: 3; height: 24px; background-color: #fff; line-height: 24px; }
+.np-fc-table .np-fc-worth td[data-odd] { background-color: var(--np-fc-odd); }
+.np-fc-table .np-fc-worth .np-fc-c { color: var(--np-ink); }
+.np-fc-table .np-fc-worth :is(.np-fc-name, .np-fc-total) { color: var(--np-mut); font-size: var(--np-type-13); }
+.np-fc-table .np-fc-worth .np-fc-total { padding-right: var(--np-space-32); text-align: right; }
+.np-fc-worth [data-peak] { font-weight: 600; }
 .np-fc-table thead th[data-first] { z-index: 4; }   /* a month's name runs over the weeks after its first */
+.np-fc-table[data-fit]:not([data-hill]) thead th:has(.np-fc-bar small) { z-index: 5; }   /* a bar's figure is wider than its week, and a month's name is written over both */
+.np-fc-table[data-fit]:not([data-hill]) thead th[data-first] { z-index: 6; }
 .np-fc-table thead .np-fc-total { z-index: 5; cursor: default; }
 .np-fc-table thead .np-fc-name { z-index: 6; cursor: default; }
 .np-fc-lead { position: absolute; inset: var(--np-space-8) auto 0 var(--np-space-16); display: grid; grid-template-rows: 36px repeat(3, 20px) 1fr; width: calc(var(--np-fc-one) + var(--np-fc-two) - var(--np-space-32)); pointer-events: none; }
@@ -817,6 +870,9 @@ div.np-fc-show:not(.np-pop) :is(input[type="search"], .np-key) { background: #ff
 .np-fc-table tbody .np-fc-c[data-first] { border-left-width: 1px; }
 .np-fc-c[data-tone="1"] { --np-fc-c: #e6f2e7; } .np-fc-c[data-tone="2"] { --np-fc-c: #cfe5d3; } .np-fc-c[data-tone="3"] { --np-fc-c: #b5d8bd; } .np-fc-c[data-tone="4"] { --np-fc-c: #9bcaa7; }
 .np-fc-c[data-kind="micro"][data-tone="1"] { --np-fc-c: #f5ebd3; } .np-fc-c[data-kind="micro"][data-tone="2"] { --np-fc-c: #ecdbb1; } .np-fc-c[data-kind="micro"][data-tone="3"] { --np-fc-c: #e2c98d; } .np-fc-c[data-kind="micro"][data-tone="4"] { --np-fc-c: #d8b86c; }
+.np-fc-table tbody .np-fc-c[data-low] { --np-fc-c: var(--np-hot-soft); font-weight: 600; }
+.np-fc-c[data-low]:not([data-over]) { color: var(--np-hot-ink); }
+.np-fc-table[data-lead="picked"] .np-fc-c[data-tone="1"]:not([data-same], [data-over]) { color: var(--np-mut); }
 .np-fc-c[data-long] { padding-left: var(--np-space-4); text-align: left; }
 .np-fc-c[data-same], .np-fc-c[data-over] { color: transparent; }
 .np-fc-row > .np-fc-c { cursor: pointer; }
@@ -875,7 +931,13 @@ div.np-fc-show:not(.np-pop) :is(input[type="search"], .np-key) { background: #ff
   .np-fc-by { min-width: 0; }
   .np-fc-by span { display: none; }
   .np-fc-total b { width: 54px; }
-  .np-fc-table[data-asked] { --np-fc-one: 192px; }
+  .np-fc-table[data-lead] { --np-fc-one: 192px; }
+  .np-fc-table[data-lead="picked"] { --np-fc-one: 168px; }
+  .np-fc-beside { gap: var(--np-space-8); }
+}
+@media (max-width: 1200px) {
+  .np-fc-beside { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
+  .np-fc-do { grid-row: 1; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
 }
 @media (max-width: 900px) {
   .np-forecast .np-head { flex-wrap: wrap; }

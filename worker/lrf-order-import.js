@@ -10,7 +10,7 @@
  * be scrubbed, so a card printed in a PDF invoice reaches the API (the owner's own key). Nothing of it is kept: a record holds
  * only the fields of SCHEMA, and payment details, addresses and totals the reading returns are dropped before it is stored.
  *
- * It needs (the owner sets these in Cloudflare; nobody types them for him):
+ * It needs (the owner sets these in Cloudflare; nobody types them for the owner):
  *
  *   an R2 bucket bound as                    PLAN       (the sync service's bucket; this Worker writes under incoming/ only)
  *   a KV namespace bound as                  ORDERS     (refresh tokens, where each mailbox was read to, what was seen)
@@ -34,7 +34,7 @@
  *      A status with no order number cannot be joined to an order: it makes no record, and the run counts it unmatched.
  *   4. No billing data is kept: card digits, addresses, phone numbers and totals are not in the record's shape, and card
  *      numbers are taken out of the text before it is sent to be read.
- *   5. Mail the mailbox owner sent (or forwarded) himself is skipped.
+ *   5. Mail that a mailbox's own address sent (or forwarded) is skipped.
  *   6. Tokens, keys and mail bodies are never logged.
  */
 const VERSION = 1;

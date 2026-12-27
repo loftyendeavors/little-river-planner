@@ -364,7 +364,7 @@ f = await start(); f.app.programs[22][0].conditionalWateringAdjustments = [{ id:
 check('rules that only hold a run back for rain stay, and are told', a.ok && a.zones[0].rules.length === 2, a);
 
 // a send that did not go
-f = await start(); f.app.refuse = 'Busy'; await week(f, 22, { station: 1, seconds: 840 }); f.app.refuse = ''; f.app.programs[22][0].minutes[1] = 12;   // the owner sets 12 himself
+f = await start(); f.app.refuse = 'Busy'; await week(f, 22, { station: 1, seconds: 840 }); f.app.refuse = ''; f.app.programs[22][0].minutes[1] = 12;   // the grower sets 12 by hand
 await week(f, 22, { station: 1, seconds: 900 }); a = await post(f, 'hw/schedule/putback', { controller: 22, zones: [1] });
 check('a send that did not go leaves no "before": Put back gives what was there at the first that did', a.ok && f.app.programs[22][0].minutes[1] === 12, { a, p: f.app.programs[22] });
 f = await start(); f.app.program(11, 'Late', WEEK, ['20:00'], { 4: 5 }); f.app.calls.length = 0; f.app.limit = 1;

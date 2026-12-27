@@ -129,7 +129,7 @@ def run(page, width):
     seen = js('window.__wheelSeen'); w2 = js('LRFMap.zoom()'); at2 = js('LRFMap.toWorld(%d, %d)' % (wx, wy)); js("window.removeEventListener('wheel', window.__wheelSpy)")
     page.wait_for_timeout(200); w3 = js('LRFMap.zoom()')
     first = seen[0] if seen else {'z': 0, 'at': [1e9, 1e9]}
-    # the wheel glides (the Map study, Dec 4): the view has begun to move before the event is over, comes to rest a quarter larger, and stays
+    # the wheel glides: the view has begun to move before the event is over, comes to rest a quarter larger, and stays
     check(tag + 'one notch of the mouse wheel starts the zoom at once and glides to a quarter larger: the view has moved before the event is over, lands a notch on, and rests there', len(seen) == 1 and home * 1.005 < first['z'] < home * 1.2 and abs(w2 / home - 1.25) < 0.004 and abs(w3 - w2) < 1e-9, [home, seen, w2, w3])
     # on an axis where the photo is smaller than the map it is kept in the middle of it, and where it has only just grown past the map its
     # edge is still held at the map's: on such an axis the ground cannot follow the pointer
@@ -157,12 +157,12 @@ def run(page, width):
     spot1 = js('LRFMap.toScreen(0, 0)')
     page.set_viewport_size({'width': width - 180, 'height': 760}); page.wait_for_timeout(350)
     spot2 = js('LRFMap.toScreen(0, 0)')
-    # where the photo is shown the view is held to it (Dec 3, Codex on #146): a resize may move a moved view only as far as that needs,
+    # where the photo is shown the view is held to it: a resize may move a moved view only as far as that needs,
     # so the photo still covers the map on an axis where it is the larger, and lies wholly on it where it is the smaller
     held = js("""(() => { const p = document.getElementById('mapPhoto'), m = document.getElementById('map').getBoundingClientRect(); if (p.style.display === 'none' || !p.getAttribute('href')) return null;
       const r = p.getBoundingClientRect(), ax = (lo, hi, a, b) => (hi - lo >= b - a - 1.5 ? lo <= a + 1.5 && hi >= b - 1.5 : lo >= a - 1.5 && hi <= b + 1.5);
       return ax(r.left, r.right, m.left, m.right) && ax(r.top, r.bottom, m.top, m.bottom); })()""")
-    # a photo smaller than the map is kept in the middle of it (the Map study, Dec 4): there a drag gives and comes back, and moves the view only on an axis the photo fills
+    # a photo smaller than the map is kept in the middle of it: there a drag gives and comes back, and moves the view only on an axis the photo fills
     went = abs(spot1[0] - spot0[0] - 60) < 1 and abs(spot1[1] - spot0[1] - 25) < 1
     check(tag + 'a drag on open ground moves the view as far as the photo\'s bounds let it, and a view moved that way is not fitted again when the window changes size: its zoom is kept and it moves only as far as the bounds need', (went or held is True) and (spot2 == spot1 or held is True) and abs(js('LRFMap.zoom()') - home) < 1e-6, [spot0, spot1, spot2, held])
     page.set_viewport_size({'width': width, 'height': 900}); page.wait_for_timeout(250)
