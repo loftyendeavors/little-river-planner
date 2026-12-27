@@ -102,7 +102,8 @@
     const tidy = v => Math.round(v * 10) / 10;
     function put(g, [x, y], turned, label) {
       return keep(gardens().filter(o => !o.fixed).flatMap(o => {
-        const was = record(o).onMap || {}, long = o.long ? { long: o.long } : null;
+        // how long its beds are drawn goes with a place that is new: the page chose it, and without it they would jump back to their own length
+        const was = record(o).onMap || {}, long = o.long && !placed(was) ? { long: o.long } : null;
         if (o.id === g.id) return [{ id: o.record, onMap: { ...was, ...long, x: tidy(x), y: tidy(y), turned } }];
         return placed(was) ? [] : [{ id: o.record, onMap: { ...was, ...long, x: o.sheet[0], y: o.sheet[1], turned: o.turned } }];
       }), label);

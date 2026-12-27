@@ -18,13 +18,13 @@
  *                record is on the first of them in the plan's order. A garden that also holds beds is a garden, and pots are beds
  *   x, y         its upper left corner, in the Map's own units
  *   turned       its beds lie the other way than on the ground
- *   long, apart  how long its longest bed is drawn, and from one bed to the next. Towers have no `long`, crates neither: 0
+ *   long, apart  how long its longest bed is drawn, and from one bed to the next. Towers have no `long`, crates neither: 0. js/maparrange.js saves it
+ *                with a place that is new: the page chose it, and a big field stands in rows by it
  *   spare        free ground past the beds
- *   fitted       `long` is the page's doing: it has to be saved with the place, or the beds would jump back to their own length. So has that of a
- *                big field, which stays in rows by it
  *   up           its beds stand upright on the Map, `turned` already counted
  *   fold         a big field: how its beds are laid in rows (js/mapfold.js), else null
- *   turns(long)  the ground it takes once it is turned with its beds so long: [wide, high]. A big field gets other rows then. Only a garden of beds has it
+ *   turns(long)  the ground it takes once it is turned, with its beds as long as they are drawn now: [wide, high]. A big field gets other rows then.
+ *                Only a garden of beds has it
  *   wide, high   the card's size, `turned` already counted
  *
  * What is saved wins, part by part, and a part outside its bounds (LRFPlanShape.onMap) counts as not saved, as
@@ -226,11 +226,12 @@
         const [sides, ends] = laid ? Fold.size(laid, n, { long: len, apart }) : [2 * EDGE + (across - 1) * apart + THICK, 2 * EDGE + along * len + (along - 1) * JOIN];
         return { fold: laid, long: len, size: up ? [sides + spare, ends] : [ends + spare, sides] };
       };
-      // beside others a field that was set down in one row stays in one: the length of its beds is saved with its place only where the page chose it
-      ({ fold, long, size: [wide, high] } = lying(turned, saved.long, own || !('x' in saved) || !!saved.long));
+      // js/maparrange.js saves with a garden's place how long its beds are drawn. A place without that is older than the rows: the garden was set down in one
+      const inRows = !('x' in saved) || !!saved.long;
+      ({ fold, long, size: [wide, high] } = lying(turned, saved.long, inRows));
       lines = fold ? fold.lines : along;
-      turns = kept => {
-        const { size: [w, tall] } = lying(!turned, kept || saved.long, own || !!(kept || saved.long));
+      turns = drawn => {
+        const { size: [w, tall] } = lying(!turned, 'x' in saved ? saved.long : drawn, inRows);
         return turned ? [w, tall] : [tall, w];
       };
     }
@@ -355,7 +356,6 @@
       cards.forEach((c, i) => {
         if (!c.lines) return;
         c.out.long = Math.max(LEAST, Math.round(was[i] * share / 100));
-        c.out.fitted = true;
         c.out.high = Y.size[Y.rank[i]] = plain[Y.rank[i]] + c.lines * (c.out.long - was[i]);
       });
       return pack(Y);
