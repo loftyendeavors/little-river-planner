@@ -1476,6 +1476,14 @@ t('the inches are over the beds with something in them, not the whole garden’s
   near(GW.season(eng, bookOf([metered]), 'g-field', '2027-07-15').weeks.at(-1).inches, 1);
   near(GW.entries(eng, bookOf([metered]), 'g-field')[0].inches, 1);
 });
+t('a valve with a typed flow waters its open beds too: the crops are counted what landed on them, the same on the watering and in the week', () => {
+  const eng = E.create(examplePlan(), Lib), zone = { ...VALVE, beds: ['b-tom', 'b-2'], rate: 2 }, minutes = 0.5 / W.inchesOver(2, 500), book = bookOf([], { zones: { z: zone } });
+  const run = GW.run(eng, book, { zone, beds: zone.beds, at: '2027-07-13T15:00:00.000Z', minutes }), kept = { ...book, reports: { [run.id]: run } };
+  near(GW.entries(eng, kept, 'g-field')[0].inches, 0.5, 1e-6);
+  near(GW.thisWeek(eng, kept, 'g-field', '2027-07-15').got, 0.5, 1e-6);
+  near(GW.season(eng, kept, 'g-field', '2027-07-15').weeks.at(-1).inches, 0.5, 1e-6);
+  near(GW.season(eng, kept, 'g-field', '2027-07-15').gallons, 2 * minutes, 1e-6);
+});
 t('two reports of one watering: one of them stands, or both do as two waterings; the same start on one station can’t be two', () => {
   const eng = E.create(examplePlan(), Lib), a = written('2027-07-13'), b = { ...a, id: 'other', elapsed: 30, entered: '2027-07-14T10:00:00.000Z' };
   const gallons = book => W.groups(book, 'run').reduce((n, g) => n + (W.water(g).gallons ?? NaN), 0), book = bookOf([a, b]), group = W.groups(book, 'run')[0];

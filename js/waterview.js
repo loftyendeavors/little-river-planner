@@ -70,7 +70,6 @@
   const note = text => h('p.wf-note', text);
   const bedNames = ids => ids.map(id => App.state.plan.beds.find(b => b.id === id)?.bed ?? id).join(', ');
   const duration = value => value==null?'Duration unknown':num(value,2)+' min';
-  const quantity = (value, unit) => value == null ? 'Unknown' : num(value, 2) + ' ' + unit;
   const gardenName = id => allGardens().find(g => g.id === id)?.name || 'Former garden';
   const opts = list => list.map(r => [r.id, r.name]);
   const now = () => new Date().toISOString();
@@ -163,9 +162,6 @@
       }
       return storeRow('zones',{...common,...mapping,...limits,rate:flow,tapeRate:fromTape?Number(flowPerHundred.get()):null,lines:fromTape?Number(lines.get()):null},'Zone saved');
     });
-  }
-  function readRatio(value) {
-    return W.number(String(value).trim().replace(/^1\s*:\s*/,''),'the ratio on the Dosatron’s scale (for example 1:200)',1);
   }
   function library() {
     const products = rows('products');
@@ -983,11 +979,13 @@
           const b=book();return save({...b,voids:{...b.voids,[r.id]:true}},'Probe reading removed');
         }),'wf-soil-remove'))),'Done'),'wf-soil-history'));
   }
-  /** Which of a refill's or a shelf's reports stands. A watering's are settled on its garden's own page. */
+  /** Which of a refill's or a shelf's reports stands. A watering's are settled on its garden's own page, and here where that garden has none any more. */
   function reconcile(group, kind) {
-    if (kind==='run') { openGarden(group.chosen.gardenId,{entry:group.id}); return; }
+    const run=kind==='run';
+    if (run && gardens().some(g=>g.id===group.chosen.gardenId)) { openGarden(group.chosen.gardenId,{entry:group.id}); return; }
     const supply=kind==='count'||kind==='delivery';
-    const describe=r=>supply ? amounts(r.items)+(r.bagLb?' · '+num(r.bags)+' bags × '+num(r.bagLb,3)+' lb + '+num(r.loose,3)+' lb loose':'')+(r.reference?' · '+r.reference:'') :
+    const waterOf=r=>W.water({chosen:r,reports:[r]}).gallons;
+    const describe=r=>run ? r.status+' · '+duration(r.elapsed)+' · '+(waterOf(r)==null?'gallons unknown':num(waterOf(r),2)+' gal') : supply ? amounts(r.items)+(r.bagLb?' · '+num(r.bags)+' bags × '+num(r.bagLb,3)+' lb + '+num(r.loose,3)+' lb loose':'')+(r.reference?' · '+r.reference:'') :
       kind==='spread' ? amounts(r.items)+' · '+(r.beds.length?r.beds.length+' treated beds':'whole garden') : amounts(r.items)+' · '+num(r.gallons,2)+' gal final · '+(r.remainder==null?'remainder unknown':num(r.remainder,2)+' gal carried');
     function decide(r,choice) {
       const live=W.groups(book(),kind).find(g=>g.id===group.id);
@@ -996,8 +994,8 @@
       const b=book();
       if(save(choice==='separate'?{...b,review:{...b.review,[r.id]:'separate'}}:G.accept(b,group,r.id),'History decision saved')) close();
     }
-    sheet('Review '+(supply?'stock reports':'application reports'),group.reports.map(r=>h('section.wf-task', h('strong',when(r.at)),note('Entered '+when(r.entered)),note(describe(r)),
-      line(button('Use these figures for the same job',()=>decide(r,'same'),'wf-use-report'),(kind==='refill'||kind==='delivery') && r.id!==group.chosen.id ? button(kind==='refill'?'Count as a separate refill':'Count as a separate delivery',()=>decide(r,'separate'),'wf-separate') : null))),'Done');
+    sheet('Review '+(run?'watering reports · '+gardenName(group.chosen.gardenId):supply?'stock reports':'application reports'),[group.overlap?note('Another garden’s watering starts on the same station then. Neither counts until one is taken back.'):null,...group.reports.map(r=>h('section.wf-task', h('strong',when(r.at)),note('Entered '+when(r.entered)),note(describe(r)),
+      line(run && group.reports.length<2 ? null : button('Use these figures for the same job',()=>decide(r,'same'),'wf-use-report'),(kind==='refill'||kind==='delivery') && r.id!==group.chosen.id ? button(kind==='refill'?'Count as a separate refill':'Count as a separate delivery',()=>decide(r,'separate'),'wf-separate') : null))),run?button('Take back this watering',()=>takeBack(group),'wf-take-back'):null],'Done');
   }
   function takeBack(group) {
     const ok = save(G.without(book(), group), 'Entry taken back');
@@ -1654,7 +1652,7 @@
     const printed=(e)=>e.r.label+' · '+(e.at<start?UI.day(e.at)+' ':'')+timeLabel(e.at)+' · '+(e.group.workConflict?'Under review':e.r.status+' · '+duration(e.group.elapsed ?? e.r.elapsed));
     const axis=h('div.wf-time-axis',Array.from({length:5},(_,i)=>h('span',timeLabel(new Date(lo+(hi-lo)*i/4)))));
     const list=all.filter(g=>zones.some(z=>z.gardenId===g.id)||events.some(e=>e.r.gardenId===g.id));
-    const openRun=e=>openGarden(e.r.gardenId,{entry:e.group.id});
+    const openRun=e=>reconcile(e.group,'run');
     function lane(g) {
       const own=events.filter(e=>e.r.gardenId===g.id).sort((a,b)=>a.at-b.at);
       const tracks=[];
@@ -3018,7 +3016,7 @@
       if(reviews.length || !garden) content.push(board('Needs attention',reviews.length+' to review',reviews.length ?
         [...new Set(reviews.map(r=>r.chosen.gardenId))].map(id=>{
           const own=reviews.filter(r=>r.chosen.gardenId===id), g=all.find(item=>item.id===id);
-          return h('div.wf-quiet-row',g?gardenLink(g):gardenName(id),note(own.length+' run records need review'),button('Review run evidence ('+own.length+')',()=>openGarden(id,{entry:own.at(-1).id}),'wf-review'));
+          return h('div.wf-quiet-row',g?gardenLink(g):gardenName(id),note(own.length+' run records need review'),button('Review run evidence ('+own.length+')',()=>reconcile(own.at(-1),'run'),'wf-review'));
         }):note('No run evidence awaiting review.')));
       const span=period==='Season'?'Season · '+App.planYear():'Last 7 days';
       const summary=h('div.wf-stats',h('div',h('small','Water applied'),h('strong',volumeLine(total))),h('div',h('small','Recorded runs'),h('strong',runLine(total))));

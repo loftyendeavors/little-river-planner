@@ -51,6 +51,14 @@
     const gallons = runs.map(x => W.water(x.group).gallons);
     return { gallons: sum(gallons.filter(g => g !== null)), unknown: gallons.filter(g => g === null).length };
   }
+  /** The gallons of some runs that went to the beds given. A valve with a typed flow waters its open beds too, and what lay there fed no crop. */
+  function laidOn(ground, runs, beds) {
+    const share = group => {
+      const flows = W.runBeds(group), parts = flows && flows.every(b => finite(b.gpm)) ? flows.map(b => [b.id, b.gpm]) : (group.chosen.beds || []).map(id => [id, ground.basis.areaOf(id) || 0]), whole = sum(parts, x => x[1]);
+      return beds.length && whole > 0 ? sum(parts.filter(x => beds.includes(x[0])), x => x[1]) / whole : 1;
+    };
+    return sum(runs, x => (W.water(x.group).gallons ?? 0) * share(x.group));
+  }
   /**
    * A garden's water by the week, Monday to Sunday, from the week of its first planting of the year to the week of `today`.
    * weeks: { monday, gallons, inches, unknown }. inches is null for a garden with no soil bed: its water has no ground to lie on.
@@ -62,8 +70,8 @@
     const since = [...starts, ...runs.map(x => x.day)].sort()[0] || '';
     const weeks = [];
     for (let monday = since && mondayOf(since); monday && monday <= last; monday = plus(monday, 7)) {
-      const sunday = plus(monday, 6), water = waterOf(runs.filter(x => x.day >= monday && x.day <= sunday)), area = ground.area(ground.planted(monday, sunday));
-      weeks.push({ monday, ...water, inches: area > 0 ? W.inchesOver(water.gallons, area) : null });
+      const sunday = plus(monday, 6), own = runs.filter(x => x.day >= monday && x.day <= sunday), planted = ground.planted(monday, sunday), area = ground.area(planted);
+      weeks.push({ monday, ...waterOf(own), inches: area > 0 ? W.inchesOver(laidOn(ground, own, planted), area) : null });
     }
     return { since, weeks, gallons: sum(weeks, w => w.gallons), inches: ground.basis.area > 0 ? sum(weeks, w => w.inches) : null, unknown: sum(weeks, w => w.unknown) };
   }
@@ -113,8 +121,8 @@
    */
   function thisWeek(eng, book, gardenId, today, opts = {}) {
     const monday = mondayOf(today), asked = need(eng, book, gardenId, monday, opts), ground = groundOf(eng, gardenOf(eng, gardenId));
-    const water = waterOf(runsOf(eng, book, gardenId).filter(x => x.day >= monday && x.day <= today)), area = ground.area(ground.planted(monday, plus(monday, 6)));
-    const got = area > 0 ? W.inchesOver(water.gallons, area) : null, valves = valvesOf(eng, book, gardenId, today), clock = valves.some(v => v.clock);
+    const runs = runsOf(eng, book, gardenId).filter(x => x.day >= monday && x.day <= today), water = waterOf(runs), planted = ground.planted(monday, plus(monday, 6)), area = ground.area(planted);
+    const got = area > 0 ? W.inchesOver(laidOn(ground, runs, planted), area) : null, valves = valvesOf(eng, book, gardenId, today), clock = valves.some(v => v.clock);
     const base = { monday, sunday: plus(monday, 6), need: asked.inches, got, unknown: water.unknown, left: asked.left, why: asked.why, clock, percent: null, short: 0, over: 0, runs: null };
     if (got === null || !(asked.inches > 0)) return base;
     const gap = asked.inches - got, short = gap >= EVEN_IN ? gap : 0;

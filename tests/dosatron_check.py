@@ -615,6 +615,23 @@ try:
         check('A scale typed in stands while the time is put right, change after change',
               card.hook('gw-ratio').input_value() == '400' and '1 to 400' in card.text() and ppm() == '58', card.text())
         card.close()
+        last = lambda gid: page.evaluate(f"id => {{ const g = LRFWaterFeed.groups({BOOK}, 'run').filter(g => g.chosen.gardenId === id).at(-1); return g && [g.chosen.elapsed, LRFWaterFeed.water(g).basis === 'Metered', g.chosen.feed?.mode ?? null]; }}", gid)
+        card = Watering(page, EXTRA)
+        card.gallons(30)
+        unsaid = card.pressed('gw-feed')
+        card.save()
+        card.close()
+        check('A Dosatron with no mix set yet offers no feed, and its watering is kept all the same', unsaid == [] and last(EXTRA) == [None, True, None], [unsaid, last(EXTRA)])
+        page.evaluate(f"LRFApp.saveWaterFeed(LRFDosatrons.empty({BOOK}, 'd2', 'a', {{ id: () => 'dry', at: new Date().toISOString(), entered: new Date().toISOString(), plan: LRFApp.state.plan }}), 'Ran out')")
+        card = Watering(page, FIELD)
+        card.gallons(50)
+        after = card.pressed('gw-feed')
+        card.minutes(3)
+        before = card.pressed('gw-feed')
+        card.save()
+        card.close()
+        check('A tank marked empty just now: a watering that began before that was fed, one that begins now is plain', [after, before] == [['Plain water'], ['With feed']], [after, before])
+        check('Gallons typed and then left for minutes are not saved as read off a meter', last(FIELD)[:2] == [3, False], last(FIELD))
         page.close()
 
         # ── 3. A pair in the season's figures, in the plan's own year ──

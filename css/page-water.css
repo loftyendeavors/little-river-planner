@@ -176,7 +176,7 @@
 .np-w-garden :is(.np-head, .np-top) .np-key { color: var(--np-ink); }
 .np-w-garden .np-head > h1 { margin-left: var(--np-space-8); }
 .np-w-garden .np-head > p { color: var(--np-mut); font: 400 var(--np-type-20)/24px var(--np-face); }
-.np-w-garden .np-top > h1 { min-height: var(--np-key); padding: var(--np-space-4) var(--np-space-16); border-radius: var(--np-corner-12); background: #fff; font-size: var(--np-type-16); line-height: 20px; }
+.np-w-garden .np-top > h1 { min-height: var(--np-key); padding: var(--np-space-4) var(--np-space-16); border-radius: var(--np-corner-12); background: var(--np-sheet, #fff); font-size: var(--np-type-16); line-height: 20px; }
 .np-w-two { display: grid; grid-template-columns: minmax(0, 1fr) 440px; gap: var(--np-space-12); }
 .np-w-garden hr { width: 100%; margin: 0; border: 0; border-top: 1px solid var(--np-line); }
 .np-w-lead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--np-space-12); margin-bottom: var(--np-space-12); color: var(--np-mut); font: 400 var(--np-type-20)/24px var(--np-face); }
@@ -316,7 +316,7 @@
 .np-w-water .np-icon { width: 16px; height: 16px; }
 .np-w-side > footer > .np-w-wrong ~ [data-look="go"]:not(:last-child) { grid-column: 1; }
 .np-w-side > footer:has(> [data-look="quiet"]) { grid-template-columns: 1fr auto; }
-.np-w-ppm { display: grid; grid-template-columns: repeat(3, 1fr); margin: var(--np-space-4) 0; padding: var(--np-space-8) var(--np-space-4); border-radius: var(--np-corner-12); background: #fff; text-align: center; }
+.np-w-ppm { display: grid; grid-template-columns: repeat(3, 1fr); margin: var(--np-space-4) 0; padding: var(--np-space-8) var(--np-space-4); border-radius: var(--np-corner-12); background: var(--np-sheet, #fff); text-align: center; }
 .np-w-ppm > p > * { display: block; }
 .np-w-ppm > p > b { font-size: var(--np-type-16); }
 .np-w-ppm > p > span { color: var(--np-g4); font-weight: 600; }

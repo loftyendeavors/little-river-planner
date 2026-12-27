@@ -150,6 +150,11 @@
     return h('div.np-w-which', group.reports.map(r => key(words(r), () => v.ctx.save(G.accept(v.book, group, r.id), `Kept: ${words(r)}`), { hook: 'gw-accept', look: 'white', shut: v.shut })),
       both ? key(x.kind === 'run' ? 'Both, two waterings' : 'Both, one after the other', () => v.ctx.save(both, 'Both kept'), { hook: 'gw-both', look: 'white', shut: v.shut }) : null);
   }
+  /** Where one of several reports was taken as right, the ones set aside stay a press away: a wrong choice is put right without typing the work again. */
+  function otherReports(v, x) {
+    const { group } = x, words = r => (x.kind === 'run' ? reportWords(r, group.reports) : itemWords(r.items)), others = group.reports.filter(r => r.id !== group.chosen.id && v.book.review?.[r.id] === 'same');
+    return others.map(r => key(`Use the other: ${words(r)}`, () => v.ctx.save(G.accept(v.book, group, r.id), `Kept: ${words(r)}`), { hook: 'gw-accept', look: 'white', shut: v.shut }));
+  }
   const takeBack = (v, x) => key('Take it back', () => v.ctx.save(G.without(v.book, x.group), 'Taken back'), { hook: 'gw-take-back', look: 'white', shut: v.shut });
   function runMore(v, x) {
     const { group } = x, r = group.chosen, water = W.water(group), zone = v.book.zones?.[r.zoneId], fed = W.feedDelivery(group), clocks = W.values(v.book.zones).some(z => z.controller);
@@ -157,7 +162,7 @@
       water.gallons === null ? '' : water.basis === 'Estimated' ? 'gallons worked out, not metered' : 'gallons metered', x.group.reports.length > 1 ? count(x.group.reports.length, 'report') : ''];
     const feed = fed && !fed.plain && !fed.held ? [fed.feed.tankName, `1 to ${num(fed.feed.ratio)}`, fed.feed.mode === 'part' ? 'for part of it' : '', fed.totals && fed.totals.n !== null ? `${num(fed.totals.n, 2)} lb of nitrogen` : 'pounds not known'] : [];
     return [h('p', facts.filter(Boolean).join(', ')), feed.length ? h('p', feed.filter(Boolean).join(', ')) : null,
-      h('div.np-w-which', r.status !== 'Skipped' && r.meter == null && clocks ? key('Add the meter’s gallons', () => v.ctx.meter(group), { hook: 'gw-meter', look: 'white', shut: v.shut }) : null, takeBack(v, x))];
+      h('div.np-w-which', r.status !== 'Skipped' && r.meter == null && clocks ? key('Add the meter’s gallons', () => v.ctx.meter(group), { hook: 'gw-meter', look: 'white', shut: v.shut }) : null, otherReports(v, x), takeBack(v, x))];
   }
   function moreOf(v, x) {
     if (x.kind === 'test') return h('div.np-w-which', key('Open this test', () => v.ctx.test(x.test, v.id), { hook: 'gw-test', look: 'white' }));
@@ -168,7 +173,7 @@
     if (x.group.unsettled.length) return whichIsRight(v, x);
     if (x.kind === 'run') return runMore(v, x);
     const r = x.group.chosen;
-    return [h('p', x.kind === 'spread' ? `Over ${r.beds.length ? bedWords(r.beds) : 'the whole garden'}` : itemWords(r.items)), h('div.np-w-which', takeBack(v, x))];
+    return [h('p', x.kind === 'spread' ? `Over ${r.beds.length ? bedWords(r.beds) : 'the whole garden'}` : itemWords(r.items)), h('div.np-w-which', otherReports(v, x), takeBack(v, x))];
   }
   function entryRow(v, x) {
     const on = at.entry === x.id, [words, gal = '', depth = '', beside = ''] = lineOf(v, x), day = x.day ? dated(x.day) : null;
@@ -319,7 +324,7 @@
     const served = zone.beds?.length ? zone.beds : planted, left = served.filter(id => !card.off.has(id)), wet = left.filter(id => planted.includes(id));
     // a valve keeps its own list of beds, open ones too, unless one was left out
     const beds = left.length < served.length || !zone.beds?.length ? left : zone.beds.filter(id => eng().bedOf(id));
-    const source = usual(all, wet, book), today = day === E.farmDayOf(now, E.farmTimeZone(App.state.plan)), list = D.all(book), offered = today && source ? (source.plain || D.ranDry(book, source.dosatron, new Date(now).toISOString()) ? 'plain' : 'feed') : '';
+    const source = usual(v.id, wet, book), today = day === E.farmDayOf(now, E.farmTimeZone(App.state.plan)), list = D.all(book), offered = today && source && Number.isFinite(start) ? offer(book, source, new Date(start).toISOString()) : '';
     const fed = card.fed ?? offered, dosatron = list.find(d => d.id === card.dosatron) || source?.dosatron || (list.length === 1 ? list[0] : null);
     const out = { zone, garden, ground, all, planted, served, wet, day, fed, dosatron, list, skipped, start, row: null, group: null, why: '', wrong: '' };
     try {
@@ -342,8 +347,18 @@
     }
     return out;
   }
-  /** What feeds the beds watered, by today's set-up. */
-  const usual = (all, wet, book) => D.sourceOfAll(book, wet.length ? all.filter(bed => wet.includes(bed.id)) : all);
+  /** What feeds the beds watered, by today's set-up. Crates and towers are fed as the garden they stand in. */
+  const usual = (id, wet, book) => D.sourceOfAll(book, App.state.plan.beds.filter(bed => bed.gardenId === id && bed.active !== false && (!wet.length || wet.includes(bed.id))));
+  /** The feed a card opens with: what the tanks held as the water started. Not said where a Dosatron has no mix yet, so the watering can be kept without one. */
+  function offer(book, source, start) {
+    if (source.plain || D.ranDry(book, source.dosatron, start)) return 'plain';
+    try {
+      D.fed(book, source.dosatron, 'whole', D.scaleThen(book, source.dosatron, start), null, start);
+      return 'feed';
+    } catch {
+      return '';
+    }
+  }
 
   /** Once a figure is typed, all of the card but its fields is worked out again. now: how the card stands, worked out once for its parts. */
   function writePage(v) {
@@ -361,7 +376,7 @@
     const parts = { v, card, set, now: () => now };
     const long = [v.phone ? null : h('p', card.by === 'minutes' ? 'How long did the water run?' : 'How many gallons went on?'),
       card.status === 'Skipped' ? h('p.np-w-skipped', 'Skipped') : dial(card.by === 'minutes' ? 'Minutes' : 'Gallons', card[card.by], 5, figure => Object.assign(card, { [card.by]: figure, wrong: '', same: false }), { unit: card.by === 'minutes' ? 'min' : 'gal', big: true, hook: 'gw-figure', none: '0' }),
-      card.status === 'Skipped' ? null : choice('Minutes or gallons', [['minutes', 'Minutes'], ['gallons', 'Gallons']], card.by, by => set({ by }), 'gw-by'),
+      card.status === 'Skipped' ? null : choice('Minutes or gallons', [['minutes', 'Minutes'], ['gallons', 'Gallons']], card.by, by => set(by === card.by ? {} : { by, gallons: by === 'gallons' ? card.gallons : '' }), 'gw-by'),
       slot(h('div.np-w-three-figs'), () => figures(now))];
     const when = [choice('When', [['now', 'Just now'], ['morning', 'This morning'], ['earlier', 'Earlier']], card.when, to => set({ when: to, earlier: card.earlier || local(Date.now() - 86400000).slice(0, 11) + '07:00' }), 'gw-when'),
       card.when === 'now' ? null : h('label.np-w-field', h('span', 'Started at'), h('input.np-input', { type: card.when === 'morning' ? 'time' : 'datetime-local', value: card.when === 'morning' ? card.morning : card.earlier, dataset: { hook: 'gw-start' }, oninput: e => {
@@ -534,9 +549,9 @@
     return { ...base, season, week, before: G.weeksBefore(eng(), book, at.id, season.weeks.slice(0, -1), ctx.kept), entries: G.entries(eng(), book, at.id, ctx.tests(at.id)) };
   }
   const WORDS = { got: 'What it got', goals: 'What it got', write: 'Write down a watering', pick: 'Write down a watering' };
-  /** Draws the page into its place. Gives false, and draws nothing, once its garden is gone from the farm. */
+  /** Draws the page into its place. Gives false, and draws nothing, once its garden is gone from the farm or switched off. */
   function render(host, ctx) {
-    if (at.show !== 'pick' && !gardenOf(at.id)) {
+    if (at.show !== 'pick' && !ctx.gardens().some(g => g.id === at.id)) {
       shut();
       return false;
     }
