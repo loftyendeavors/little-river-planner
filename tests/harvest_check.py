@@ -1,7 +1,8 @@
 """The harvest sheet (js/harvestpage.js) in a real browser on the made-up farm, which has no restaurants, on a pretended July 27, at WIDTH wide:
 the crops to pick stand in the order the gardens are walked; part of a bed is picked by its rows, with a row left out and the handle pulled, on a
 computer and a phone; the rest is left, taken back and undone; the walking order is set; another day's harvest and its culls are recorded in the
-one window; a sheet for a later day records nothing; the sheet prints.
+one window; a sheet for a later day records nothing; the sheet prints; an order the beds can't fill, and a sheet left open over midnight, record
+nothing by themselves.
 usage: python3 -I harvest_check.py <app-dir> <shots-dir>     env: WIDTH=1440
 """
 import functools, http.server, json, os, sys, threading
@@ -119,6 +120,20 @@ def run(page):
     if PHONE: hook("pick-more-menu").click()
     hook("pick-print").click(); paper = js("window.printed")
     check("the printed sheet has every crop, its beds and the amount to pick", paper["rows"] == len(first) and "To pick" in paper["text"] and "Lettuce" in paper["text"], paper)
+
+    # orders the beds can't fill: a crop that stands in no bed, and one whose beds have nothing left by the forecast
+    js("""day => { const { read } = LRFHarvestDay, ask = (name, unit) => ({ name, unit, total: 10, need: 10, kitchens: [{ name: 'Kitchen', amount: 10 }] });
+        Object.assign(LRFOrders, { lastBook: () => ({}), bookIsOld: () => false, deliveryDays: () => [{ day, sent: 0, pending: 0, orders: [{ state: 'reserved', name: 'Kitchen' }] }],
+          wanted: () => new Map([['artichoke|head', ask('Artichokes', 'head')], ['lettuce_head|head', ask('Lettuce', 'head')]]) });
+        LRFHarvestDay.read = o => { const got = read(o); for (const x of got.lines) if (x.garden !== null) { x.ripe = 0; for (const p of x.plantings) p.ripe = 0; } return got; }; }""", DAY)
+    fresh(); asked = keys(); pick_line(next(k for k in asked if k.startswith("artichoke")))
+    check("a crop ordered that stands in no bed opens, and its harvest can be recorded", hook("pick-form").count() == 1 and "no bed" in page.locator("#pickWrap").inner_text(), [asked, page.locator("#pickWrap").inner_text()[:300]])
+    fresh(); pick_line(next(k for k in asked if k.startswith("lettuce_head"))); hook("pick-part").click(); count = len(entries()); hook("pick-save").click()
+    check("part of a bed the forecast has nothing for is not recorded without an amount", page.locator("#pickWrap [data-row]").count() > 0 and len(entries()) == count, entries()[count:])
+
+    # a sheet left open over midnight
+    fresh(); pick_line(next(k for k in asked if k.startswith("lettuce_head"))); hook("pick-amount").fill("3"); page.clock.set_system_time("2027-07-28T14:00:00Z"); hook("pick-save").click()
+    check("a sheet left open over midnight records nothing for the day before", not [h for h in entries()[count:] if h["date"] == DAY], entries()[count:])
 
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path=os.environ.get("CHROME") or None, args=["--no-sandbox"])

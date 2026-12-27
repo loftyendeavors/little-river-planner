@@ -2926,7 +2926,7 @@ body.phone { --gap-plate: var(--space-4); }
   .wf-work-sheet .dialog-actions { bottom: calc(-1 * var(--space-16)); margin-inline: calc(-1 * var(--space-16)); margin-bottom: calc(-1 * var(--space-16)); padding: var(--space-12) var(--space-16) var(--space-16); }
 }
 /* on a phone every control is 44 px high */
-body.phone .first-run .btn,
+body.phone .first-run .btn { min-height: var(--control-phone); }
 body.phone .view-sow .wf-block { background: var(--raised); border-top: 0; border-radius: var(--corner-20); padding: var(--space-16); box-shadow: var(--shadow-card); }
 /* Nursery Live trays: empty editable cells/seeds inputs show a quiet hairline so they read as boxes to fill in */
 .tr-plan td input:placeholder-shown:not(:disabled) { box-shadow: inset 0 0 0 1px var(--line-soft); }

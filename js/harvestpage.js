@@ -105,8 +105,8 @@
   /** What the box holds before anything is written in it: { n, sure }. sure: it may be recorded as it stands. */
   function given(x) {
     if (!ui.part) return { n: x.done ? x.have : x.need, sure: !!x.ask && !x.done };
-    const n = H.tidy(ui.part.x.ripe * Bed.told(ui.part).share, x.unit);
-    return { n: Bed.told(ui.part).list.length ? Math.max(n, F.counted(x.unit) ? 1 : 0.25) : 0, sure: !!x.ask };
+    const ripe = ui.part.x.ripe, n = H.tidy(ripe * Bed.told(ui.part).share, x.unit);
+    return { n: ripe > 0 && Bed.told(ui.part).list.length ? Math.max(n, F.counted(x.unit) ? 1 : 0.25) : 0, sure: !!x.ask && ripe > 0 };   // of a bed the forecast has nothing for, only what is written counts
   }
   /** The amount to record, or null while there is none that can be. */
   function chosen(x) {
@@ -115,7 +115,17 @@
     return n;
   }
   const refusal = x => (ui.part ? [ui.part.x] : H.fill(x, chosen(x) || x.need || 1).map(e => x.plantings.find(p => p.p.id === e.plantingId))).map(p => App.pickRefusal(p.p.id, m.today)).find(Boolean) || '';
+  /** A sheet left open over midnight is read again: it shows the day before, and would record on it. */
+  function dayTurned() {
+    if (!here() || !m || App.today() === m.today) return false;
+    draw();
+    return true;
+  }
   function record() {
+    if (dayTurned()) {
+      toast(`It is ${longDay(m.today)} now. Look over the sheet, then record.`);
+      return;
+    }
     const x = m.at, n = chosen(x);
     if (n === null) {
       focusAmount();
@@ -195,7 +205,7 @@
     const why = m.can && !x.done && x.plantings.length ? refusal(x) : m.can ? '' : `A picking is recorded on the day it is made. This sheet is for ${root.LRFUI.day(E.s2d(m.day))}.`;
     return h('div.np-hv-band', h('span.np-hv-photo', root.LRFThumbs.el({ cropId: x.cropId, label: x.name, size: small ? 56 : 72 })), box,
       h('p', small && !x.ask && !x.done && !whole ? [h('b', part ? plural(told.list.length, 'row') : `${kind} ${H.numbers(beds)}`.trim()), h('small', `Forecast ${num(n, 3)}`)]
-        : small && !part && !x.done && !whole ? [h('b', beds.length ? `${kind} ${H.numbers(beds)}`.trim() : ''), h('small', many ? `Start at ${Bed.numberOf(start.bed)}` : Bed.untilOf(start))]
+        : small && !part && !x.done && !whole ? [h('b', beds.length ? `${kind} ${H.numbers(beds)}`.trim() : ''), h('small', many ? `Start at ${Bed.numberOf(start.bed)}` : start ? Bed.untilOf(start) : under)]
         : small && whole && !part ? [h('b', `${num(x.have, 3)}${long ? '' : ` ${word}`} picked`), h('small', `of ${amount(x, x.total)}`)] : small && part ? [h('b', rest ? `${num(rest, 3)}${long ? '' : ` ${word}`} to go` : 'All of it'), h('small', told.words)] : [h('b', title), h('small', under)]),
       why ? h('p.np-hv-why', { role: 'status' }, why) : null, small ? null : keys());
   }
@@ -404,6 +414,7 @@
       if (Orders.bookIsOld(App)) readOrders();
       else if (m && !!Orders.lastBook(App) !== !!m.view) draw();
     });
+    for (const [on, name] of [[document, 'visibilitychange'], [root, 'focus']]) on.addEventListener(name, dayTurned);
     let soon = 0;
     root.addEventListener('resize', () => {
       clearTimeout(soon);
