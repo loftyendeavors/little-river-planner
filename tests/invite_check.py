@@ -146,7 +146,7 @@ with sync_playwright() as pw:
         page.evaluate("() => { LRFSnaps.add = async () => { throw new Error('the browser refused'); }; }")
         key = page.evaluate('LRFApp.contentKey()')
         held = page.evaluate("(async () => { const r = await LRFApp.startOver({ farm: 'Third Try', year: LRFApp.planYear(), frostLast: '05-01', frostFirst: '10-01' }); return { r, said: (LRFApp.state.last || {}).text || '' }; })()")
-        check('with no snapshot kept, Start over replaces nothing', held['r'] is False and page.evaluate('LRFApp.contentKey()') == key and 'snapshot' in held['said'], held)
+        check('with no snapshot kept, Start over replaces nothing', held['r'] is False and page.evaluate('LRFApp.contentKey()') == key and 'nothing was replaced' in held['said'], held)
         ctx.close()
     except Exception as error:
         failed.append(f'stopped: {error}')
