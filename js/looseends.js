@@ -51,7 +51,11 @@
     if (needs.length) {
       const main = first.find(({ r }) => !away(r));
       for (const f of first) out.push(rowEl(f.r, f.x, away(f.r) ? null : keyOf(f.r.go, f.r, () => go(f.x.open), f === main)));
-      out.push(needs.filter(r => r.n > first.filter(f => f.r === r).length && r.items).map(lineEl));
+      const left = r => {
+        const told = first.filter(f => f.r === r).length;
+        return r.items ? r.n > told : !told;   // a kind with no things of its own is told by its one row
+      };
+      out.push(needs.filter(left).map(lineEl));
     } else out.push(h('div.np-end', h('span.np-end-pic', h('span.np-end-none', P.icon('tick'))), h('span.np-end-words', h('b', 'Nothing needs you'))));
     if (wait.length) out.push(h('h3', { dataset: { kind: 'minute' } }, 'When you have a minute'));
     if (asks.length) {

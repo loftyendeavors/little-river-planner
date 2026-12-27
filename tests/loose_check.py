@@ -124,6 +124,11 @@ with sync_playwright() as pw:
     needs = [r for r in lst.get("named", []) if r["key"] in lst.get("needs", [])]
     check("at most three things that need the grower are named, each with one key 48 high; the first alone is green",
           0 < len(needs) <= 3 and all(len(r["keys"]) == 1 and r["keys"][0][2] == 48 for r in needs) and [r["keys"][0][1] for r in needs].count("go") == 1 and needs[0]["keys"][0][1] == "go", needs)
+    # four kinds at once, more than are named: the card is given its rows by hand, because no plan here has them all
+    kinds = js("""const kind = (key, items) => ({ key, kind: 'needs', name: key, detail: '', go: 'Show it', n: items || 1, open() {}, ...(items ? { items: m => Array.from({ length: Math.min(m, items) }, (_, i) => ({ name: key + i, detail: '', open() {} })) } : {}) });
+      LRFLooseEnds.open([kind('newer'), kind('ground', 1), kind('unplaced', 4), kind('lots')], $('settleBadge')); const box = $('looseList');
+      const out = { named: [...box.querySelectorAll('.np-end [data-loose]')].map(b => b.dataset.loose), left: [...box.querySelectorAll('.np-end-line')].map(b => b.dataset.loose) }; LRFLooseEnds.close(); return out;""")
+    check("a kind that needs the grower and is not among the three named still has its line", kinds == {"named": ["newer", "ground", "unplaced"], "left": ["unplaced", "lots"]}, kinds)
     check("each line says how many it stands for", bool(rows) and all(rows[w["key"]]["n"] == w["n"] for w in want if w["key"] in rows), [lst.get("rows"), want])
     shot("loose-list")
     page.keyboard.press("Escape"); wait(200)
