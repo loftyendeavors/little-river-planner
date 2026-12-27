@@ -153,6 +153,8 @@ with sync_playwright() as p:
     press(page, "#sdOrder")
     v = js(page, "const id = S.plan.varieties.find(v => S.plan.plantings.some(p => p.varietyId === v.id)).id; LRFSeeds.select({ type: 'variety', id }); await frame(); await frame(); return { list: drawn($('sdWork')), card: drawn(hooks('seed-card')[0]) };")
     check("a variety opened from elsewhere opens on the list", v["list"] and v["card"], v)
+    said = js(page, "LRFSeeds.select({ type: 'variety', id: lot(arg).key.slice(2) }); await frame(); await frame(); const el = [...document.querySelectorAll('[data-lot]')].find(x => x.dataset.lot === arg && x.querySelector('[data-hook=\"seed-lot\"]')); await click(el && el.querySelector('[data-hook=\"seed-lot\"]')); const at = hooks('seed-lot-edit')[0]; return at && at.textContent;", w["id"])
+    check("the packet's own card says the day it was ordered in words", "ordered November 19, 2026" in (said or ""), said)
     js(page, "LRFSeeds.openOrder(); await frame(); LRFSeeds.showFound({ query: '' }); await frame(); return 1;")
     check("so does the whole seed stock, from Find", js(page, "return drawn($('sdWork')) && !drawn(host);"))
     js(page, "LRFSeedCount.open(); await frame(); return 1;")
