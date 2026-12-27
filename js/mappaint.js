@@ -5,7 +5,7 @@
  *   const studio = new LRFMapPaint.Studio();
  *   await studio.open(colors)                     starts the painter's thread. Where there can be none it paints here, between frames
  *   studio.photos(Map of key => Blob)             the pictures it may need; those it has are not sent again
- *   studio.ask(place, job, urgency, done)         job.what: 'garden' (from the whole farm, if not said), 'opened', 'cast' or 'yearRows' (js/mapopen.js), or 'land' (js/mapland.js). One job for a place at a time: a newer wish takes the older one's place in the line.
+ *   studio.ask(place, job, urgency, done)         job.what: 'garden' (from the whole farm, if not said), 'opened', 'cast' or 'yearRows' (js/mapopen.js), 'land' (js/mapland.js) or 'terraces' (js/mapterrace.js). One job for a place at a time: a newer wish takes the older one's place in the line.
  *                                                 done(picture, box, pieces): a canvas or bitmap, where it lies in the Map's units, and, with
  *                                                 job.run, every changed bed as it was and as it is
  *   studio.hurry(place, job, urgency), studio.drop(place), studio.idle(), studio.apart    apart: is there a thread of its own?
@@ -115,7 +115,7 @@
       const Draw = root.LRFMapDraw;
       Draw.wear(colors);
       Draw.photos(key => this.here[key]);
-      this.paint = make(Draw, { ...root.LRFMapOpen.make(Draw), ...root.LRFMapLand.make() });
+      this.paint = make(Draw, { ...root.LRFMapOpen.make(Draw), ...root.LRFMapLand.make(), ...root.LRFMapTerrace.make() });
       const started = this.start(colors).catch(error => {
         this.why = String(error.message || error);
       });
@@ -123,7 +123,7 @@
     }
     /** The thread. One that comes late (a slow line, the first time) is taken up when it is there; till then the page paints. */
     async start(colors) {
-      const source = `const draw = (${root.LRFMapDraw.make})(), paint = (${make})(draw, { ...(${root.LRFMapOpen.make})(draw), ...(${root.LRFMapLand.make})() });\n(${thread})(draw, paint);`;
+      const source = `const draw = (${root.LRFMapDraw.make})(), paint = (${make})(draw, { ...(${root.LRFMapOpen.make})(draw), ...(${root.LRFMapLand.make})(), ...(${root.LRFMapTerrace.make})() });\n(${thread})(draw, paint);`;
       const worker = new Worker(URL.createObjectURL(new Blob([source], { type: 'text/javascript' })));
       await new Promise((ready, no) => {
         worker.onerror = e => no(new Error(e.message || 'no painter'));

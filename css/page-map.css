@@ -293,7 +293,7 @@ body:not(.phone) .np-curve::before { content: ""; position: absolute; inset: -12
 .np-behind-choices > p { margin: var(--np-space-16) 0 0; color: var(--np-mut); }
 .np-behind-choices > p:empty { display: none; }
 .np-behind-choices > .np-behind-where { display: flex; flex-wrap: wrap; align-items: center; gap: var(--np-space-8) var(--np-space-16); }
-.np-behind-looks { display: grid; grid-template-columns: repeat(5, 1fr); gap: var(--np-space-16); }
+.np-behind-looks { display: grid; grid-template-columns: repeat(6, 1fr); gap: var(--np-space-16); }
 .np-behind-looks button { padding: 0; border: 0; background: none; color: var(--np-ink); font: 600 var(--np-type-16)/20px var(--np-face); text-align: left; }
 .np-behind-looks b { font-weight: 600; }
 .np-behind-looks button:focus-visible { outline: none; }

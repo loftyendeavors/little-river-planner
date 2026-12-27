@@ -131,8 +131,8 @@ on white, with little ink.
 and answers. What will happen is said at the foot, where the season stood, beside its one green key; nothing is written before that key or the hand let go. A press by a lit bed means that bed. Every refusal
 says why, and everything it does is one Undo. **The farm arranged** (`js/maparrange.js`) stands at the foot the same way: a garden follows the hand, lines show what it stands level with, and it is set down clear of the others.
 
-**What lies behind the Map** (`js/mapland.js`, `js/mapback.js`) is a backdrop: it fills the page, stays still while the farm is moved, and is painted once. It is on the Map only; every other page stands on sage.
-The light comes from the top. On the light greens words are ink, on Deep green they are white and the green key turns pale. Where words stand on the land the height lines step back and the ground is held light or
+**What lies behind the Map** (`js/mapland.js`, `js/mapterrace.js`, `js/mapback.js`) is a backdrop: it fills the page, stays still while the farm is moved, and is painted once. It is on the Map only; every other page stands on sage.
+The light comes from the top. On the light greens words are ink, on Deep green and Terraced fields they are white and the green key turns pale. Where words stand on the land the lines step back and the ground is held light or
 dark enough for 4 to 1 at the least. What has a sheet of its own (the bar, the season at the foot, a garden) is white and does not change with the ground.
 
 A list, a tag, a switch, a box to type in, a ring and the other charts are drawn but not made: the first page that needs one makes it here, as a part.

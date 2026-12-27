@@ -1,8 +1,9 @@
-"""What lies behind the Map (js/mapback.js, js/mapland.js), on the made-up farm in a real browser.
+"""What lies behind the Map (js/mapback.js, js/mapland.js, js/mapterrace.js), on the made-up farm in a real browser.
 
 A farm without heights stands on fields and is offered no greens; with a place it stands on its own land; every choice changes the
 Map at once and is there after a reload, the grower's photo too; the strength moves the lines alone and paints nothing again; the
-smallest words on both greens keep a contrast of 4 to 1, those round an opened garden too; and the land is seen behind the Map only.
+smallest words on both greens and on the terraces keep a contrast of 4 to 1, those round an opened garden too; and the land is seen
+behind the Map only.
 usage: python3 -I mapback_check.py <app-dir> <shots-dir>
 """
 import functools
@@ -111,8 +112,8 @@ try:
             opened()
             check(f'the choices are there after a reload, {size}', page.evaluate(KEPT) == {**kept, 'strength': 0.3} and page.evaluate("document.querySelector('.np-behind canvas:last-child').style.opacity") == '0.3', page.evaluate(KEPT))
 
-            # both greens as they start, under the smallest words on them
-            for green in ('rich', 'deep'):
+            # both greens and the terraces as they start, under the smallest words on them
+            for green in ('rich', 'deep', 'terraces'):
                 page.evaluate("look => localStorage.setItem('lrf-next:behind-map', JSON.stringify({ look }))", green)
                 opened()
                 page.wait_for_timeout(100)
@@ -135,13 +136,13 @@ try:
                     page.evaluate("LRFMapPage.acts().garden.close(true)")
                     spots = sorted((against(a, b) for a, b in zip(*(zip(*[iter(x.tobytes())] * 3) for x in (said, bare))) if a != b), reverse=True)
                     ink = spots[len(spots) // 20] if len(spots) > 200 else 0
-                    check(f'words under an opened garden stand 4 to 1 on the {green} green, {size}', ink >= 4, [round(ink, 2), len(spots)])
+                    check(f'words under an opened garden stand 4 to 1 on {green}, {size}', ink >= 4, [round(ink, 2), len(spots)])
                 page.add_style_tag(content='body > :not(.np-behind) { visibility: hidden !important; } body > :not(.np-behind) * { visibility: hidden !important; }')
                 land = Image.open(io.BytesIO(page.screenshot())).convert('RGB')
                 land.save(shots / f'land-{green}-{width}.png')
                 worst = min(((reads(w['ink'], land.crop([round(v) for v in w['at']])), w['said']) for w in words), default=(0, 'no words'))
-                check(f'words on the {green} green keep 4 to 1, {size}', len(words) > 5 and worst[0] >= 4, worst)
-                print(f'    worst contrast on the {green} green {size}: {worst[0]:.2f} ({worst[1]})', file=sys.stderr)
+                check(f'words on {green} keep 4 to 1, {size}', len(words) > 5 and worst[0] >= 4, worst)
+                print(f'    worst contrast on {green} {size}: {worst[0]:.2f} ({worst[1]})', file=sys.stderr)
 
             # an older browser, with no painter's thread and no canvas off the page: the page paints the land itself
             alone = context.new_page()

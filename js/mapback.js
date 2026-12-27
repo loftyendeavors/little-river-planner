@@ -1,8 +1,8 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* What lies behind the Map, and "Behind the Map", where the grower chooses it: the farm's own land in two greens, their photo, fields, or nothing.
+/* What lies behind the Map, and "Behind the Map", where the grower chooses it: the farm's own land in two greens or as terraced fields, their photo, fields, or nothing.
  *
  * It is a backdrop and never a measure: it stays where it is while the Map moves, and the gardens are neither at its scale nor in their true
- * places on it. js/mapland.js paints it once, away from the page's own work, and again only when the choice, the page's size or the gardens'
+ * places on it. js/mapland.js and js/mapterrace.js paint it once, away from the page's own work, and again only when the choice, the page's size or the gardens'
  * names change. The choice is this device's own, not the plan's; a photo is kept beside the plan (js/store.js, blob "backphoto").
  *
  *   const back = LRFMapBack.create({ page, view, studio });
@@ -14,9 +14,9 @@
   'use strict';
   const App = root.LRFApp, UI = root.LRFUI, Parts = root.LRFParts, { h } = UI;
   const KEY = 'lrf-next:behind-map', FIRST = { look: '', lines: true, water: true, wide: false, strength: 0.6 };
-  const LOOKS = [['rich', 'Rich green'], ['deep', 'Deep green'], ['photo', 'Your photo'], ['fields', 'Fields'], ['plain', 'Plain']];
-  const LARGEST = 2400, MOST = 6.6e6;                                         // a photo's longest side; the most points a picture of the land has
-  const onLand = look => look === 'rich' || look === 'deep';
+  const LOOKS = [['rich', 'Rich green'], ['deep', 'Deep green'], ['terraces', 'Terraced fields'], ['photo', 'Your photo'], ['fields', 'Fields'], ['plain', 'Plain']];
+  const LARGEST = 2400, MOST = 6.6e6, MOST_FIELDS = 4e6;                      // a photo's longest side; the most points a picture of the land has, and of the terraces, which take twice as long a point
+  const green = look => look === 'rich' || look === 'deep', onLand = look => green(look) || look === 'terraces';
 
   function read() {
     try {
@@ -31,7 +31,7 @@
       root.localStorage.setItem(KEY, JSON.stringify(want));
     } catch (_) { /* a browser that keeps nothing: chosen for this page only */ }
   }
-  /** What is shown: the greens need the land's heights, and a photo has to be there. */
+  /** What is shown: the greens and the terraces need the land's heights, and a photo has to be there. */
   function shown() {
     const look = LOOKS.some(([key]) => key === want.look) ? want.look : 'rich';
     return (onLand(look) && !grid) || (look === 'photo' && !photo) ? 'fields' : look;
@@ -63,7 +63,7 @@
     document.body.prepend(el);
     let stands = '', turn = 0, box = null, own = null, step = 0;              // step: feet from one height line to the next
 
-    /** Where words stand on the land with the whole farm in sight: the height lines step back there. */
+    /** Where words stand on the land with the whole farm in sight: what is drawn on the land steps back there. */
     function calm() {
       const at = view.host.getBoundingClientRect(), { s, x, y } = view.home(), out = [];
       for (const { g, text, w } of view.names.values()) if (text) out.push([at.left + (g.sheet[0] - x) * s + view.w / 2, at.top + (g.sheet[1] - y) * s + view.h / 2 - 24, w, 18]);
@@ -77,7 +77,8 @@
     const across = (W, wide) => (wide ? 1150 : 640) * Math.sqrt(W / 1707);
     function job(look, W, H, dpr) {
       const { lines, water, wide } = want;
-      return { what: 'land', look, W, H, dpr, ...(onLand(look) ? { grid, lines, water, span: across(W, wide), want: wide ? 9 : W < 600 ? 12 : 14 } : look === 'photo' ? { photo } : {}) };
+      if (look === 'terraces') return { what: 'terraces', W, H, dpr: Math.min(dpr, Math.sqrt(MOST_FIELDS / W / H)), grid, span: across(W, wide) * 1.625 };   // terraces are wider than the layers between height lines: they need more land to be seen on
+      return { what: 'land', look, W, H, dpr, ...(green(look) ? { grid, lines, water, span: across(W, wide), want: wide ? 9 : W < 600 ? 12 : 14 } : look === 'photo' ? { photo } : {}) };
     }
     const fade = () => {
       const now = el.lastElementChild;
@@ -112,7 +113,7 @@
       stands = now;
       studio.ask('behind the Map', { ...job(look, W, H, dpr), calm: own || [] }, 9, (picture, facts, pieces) => {
         if (stands !== now) return;
-        page.dataset.land = look;                                             // the words change their color with the ground, never before it
+        page.dataset.land = look === 'terraces' ? 'deep' : look;              // the terraces are as dark as Deep green; the words change their color with the ground, never before it
         comes([picture, ...(pieces || []).map(p => p.c)]);
         changed();
         every(facts.every);
@@ -132,7 +133,7 @@
         lay(had.c);
         return;
       }
-      studio.ask(`a small ${look}`, { ...job(look, W, H, 1), ...(onLand(look) ? { span: across(1707, want.wide) / 2.4, want: 8 } : {}) }, 10, (picture, facts, pieces) => {
+      studio.ask(`a small ${look}`, { ...job(look, W, H, 1), ...(green(look) ? { span: across(1707, want.wide) / 2.4, want: 8 } : look === 'terraces' ? { W: 3 * W, H: 3 * H, dpr: 1 / 3 } : {}) }, 10, (picture, facts, pieces) => {
         const c = h('canvas', { width: W, height: H }), g = c.getContext('2d');
         g.fillStyle = root.getComputedStyle(document.documentElement).getPropertyValue('--np-sage');
         g.fillRect(0, 0, W, H);
@@ -196,7 +197,7 @@
       parts.strength = h('label.np-behind-strength', h('b', 'Strength'), parts.slide, parts.much);
       parts.swap = Parts.key('Change photo', () => parts.file.click());
       parts.note = h('p');
-      parts.where = h('p.np-behind-where', 'Your own land can lie here, in two greens.', Parts.key('Say where your farm is', () => {
+      parts.where = h('p.np-behind-where', 'Your own land can lie here, in two greens or as terraced fields.', Parts.key('Say where your farm is', () => {
         close();
         root.LRFSowView.openPage('farm');
         root.LRFFarmPlace.open(UI.$('farmPlace'));
@@ -224,7 +225,8 @@
       }
       for (const key of ['lines', 'water']) parts[key].side.setAttribute('aria-checked', String(want[key]));
       parts.where.hidden = !!grid || !!App.state.plan.settings?.place;
-      parts.shows.hidden = parts.scale.hidden = !onLand(look);
+      parts.shows.hidden = !green(look);
+      parts.scale.hidden = !onLand(look);
       parts.strength.hidden = look === 'plain';
       parts.swap.hidden = look !== 'photo';
       parts.scale.replaceChildren(Parts.segment('How much land', [[false, 'Closer'], [true, 'Wider']], want.wide, wide => choose({ wide })));
