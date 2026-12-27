@@ -82,9 +82,20 @@
       return made;
     }
 
+    /** The colors of the words beside an opened garden: they stand on what lies behind the Map. Undefined where nothing does. */
+    words() {
+      const page = this.view.host.closest('.np-map'), land = page.dataset.land;
+      if (this.land !== land) {
+        const css = root.getComputedStyle(page), color = name => css.getPropertyValue(name).trim();
+        this.land = land;
+        this.on = land ? { ink: color('--np-on'), mut: color('--np-on-mut'), go: color('--np-on-count') } : undefined;
+      }
+      return this.on;
+    }
+
     // ── its pieces, made ahead ──
     castKey(g) {
-      return [this.spec(g, false).key, this.view.w, this.view.h, this.view.dpr, (this.view.s * Lay.THICK).toFixed(1), g.sheet].join('|');
+      return [this.spec(g, false).key, this.words() && this.land, this.view.w, this.view.h, this.view.dpr, (this.view.s * Lay.THICK).toFixed(1), g.sheet].join('|');
     }
     /** Ask the painter for a garden in pieces; then(cast) when they are there. Without `then` they are only laid ready. */
     want(g, urgency, then) {
@@ -105,7 +116,7 @@
       });
       this.asked.set(g.id, wish);
       const over = this.now;
-      wish.job = { what: 'cast', spec: this.spec(g, false).spec, laid, dpr: this.view.dpr, three };
+      wish.job = { what: 'cast', spec: this.spec(g, false).spec, laid, dpr: this.view.dpr, on: this.words(), three };
       this.studio.ask(wish.place, wish.job, urgency, (_, __, pieces) => {
         if (this.asked.get(g.id) !== wish) return;   // wished for on another day, another plan or another page since
         this.asked.delete(g.id);
@@ -292,7 +303,7 @@
         return;
       }
       if (then) S.then.push(then);
-      const { spec, key } = this.spec(g, S.rows);
+      const on = this.words(), { spec, key: said } = this.spec(g, S.rows), key = `${said}|${this.land}`;
       if (S.rows) this.dayLine(S);
       if (S.key === key) {
         this.arrived(S);
@@ -300,7 +311,7 @@
       }
       const plain = view.ask + !!view.front, change = !S.rows && S.shown && !unroll && S.plain === plain && S.day !== view.day ? view.changed({ day: S.day, ask: view.ask, front: !!view.front, marks: this.say.marks(S.day) }, { day: view.day, ask: view.ask, front: !!view.front, marks: this.say.marks(view.day) }) : new Map();
       const ids = g.beds.map(b => b.id).filter(id => change.has(id)), first = !S.shown;
-      const job = S.rows ? { what: 'yearRows', spec, laid: S.laid, dpr: view.dpr } : { what: 'opened', spec, laid: S.laid, dpr: view.dpr, run: ids.length ? { was: S.spec, ids } : null };
+      const job = S.rows ? { what: 'yearRows', spec, laid: S.laid, dpr: view.dpr, on } : { what: 'opened', spec, laid: S.laid, dpr: view.dpr, on, run: ids.length ? { was: S.spec, ids } : null };
       Object.assign(S, { key, spec, plain, day: view.day, shown: true });
       drop(S.waits);
       S.waits = later(300, () => {
