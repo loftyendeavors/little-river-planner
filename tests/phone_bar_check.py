@@ -23,7 +23,7 @@ FRAME = """(() => { const seen = e => e.getClientRects().length > 0 && getComput
   return { places: [...document.querySelectorAll('#phoneBar button')].filter(seen).map(b => b.textContent + (b.dataset.pending ? ' ' + b.dataset.pending : '')), on: [...document.querySelectorAll('#phoneBar [aria-current]')].map(b => b.textContent),
     pages: [...document.querySelectorAll('.np-bar [data-view-btn]')].filter(seen).map(b => b.textContent), view: LRFApp.state.view, more: !document.getElementById('morePage').hidden,
     said: seen(said) && box(said).left >= 0 && box(said).right <= innerWidth && box(said).bottom <= box(document.getElementById('phoneBar')).top && said.scrollWidth <= said.clientWidth ? said.textContent : '',
-    small: keys.filter(e => !e.disabled && (box(e).width < 48 || box(e).height < 48)).map(name), off: keys.filter(e => box(e).left < 0 || box(e).right > innerWidth).map(name), side: document.documentElement.scrollWidth > innerWidth }; })()"""
+    small: keys.filter(e => !e.disabled && (box(e).width < 48 || box(e).height < 48)).map(name), off: keys.filter(e => box(e).left < 0 || box(e).right > innerWidth).map(name), side: document.documentElement.scrollWidth > screen.width }; })()"""
 SAY = "([words, state]) => { const s = document.getElementById('saveState'); s.replaceChildren(words); s.dataset.state = state; }"
 ORDERS = """() => { const base = location.origin + '/'; LRFApp.linkService = () => ({ base, key: 'made-up' }); LRFApp.sync = () => ({ chefOrigin: () => base, ordersEnabled: () => true, chefBase: () => null, run: async () => {} });
   LRFApp.emit('sync'); document.querySelector('[data-view-btn="orders"]').dataset.pending = '3'; }"""

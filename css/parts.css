@@ -284,12 +284,12 @@ body:not(.phone) > .np-bar #undoBtn:disabled { display: none; }
 .phone.practice:has(> .np-foot) { grid-template-rows: auto auto auto auto minmax(0, 1fr) auto auto; }
 .phone > .np-foot { grid-row: -2; position: relative; z-index: 30; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); height: calc(var(--np-foot) + env(safe-area-inset-bottom, 0px)); padding-bottom: env(safe-area-inset-bottom, 0px); background: #fff; box-shadow: 0 -1px 0 var(--np-line); }
 .np-foot button { position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--np-space-4); padding: var(--np-space-8) 0 0; border: 0; background: none; color: var(--np-mut); font: 400 var(--np-type-13)/16px var(--np-face); }
-.np-foot .np-icon { box-sizing: content-box; width: 24px; height: 24px; padding: var(--np-space-4) var(--np-space-16); border-radius: var(--np-corner-round); }
+.np-foot .np-icon { box-sizing: content-box; width: 24px; height: 24px; padding: var(--np-space-4) min(var(--np-space-16), 50% - 12px); border-radius: var(--np-corner-round); }
 .np-foot [data-place="more"] .np-icon { stroke-width: 3; }
 .np-foot button[aria-current] { color: var(--np-ink); font-weight: 600; }
 .np-foot button[aria-current] .np-icon { background: var(--np-g1); }
 .np-foot :is([data-pending], [data-newer])::after { content: ""; position: absolute; top: var(--np-space-8); left: calc(50% + 8px); width: 8px; height: 8px; border-radius: var(--np-corner-round); background: var(--np-hot); }
-.np-foot [data-pending]::after { content: attr(data-pending); top: var(--np-space-4); width: auto; min-width: 20px; height: 20px; padding: 0 var(--np-space-4); color: #fff; font: 600 var(--np-type-13)/20px var(--np-face); text-align: center; }
+.np-foot [data-pending]::after { content: attr(data-pending); top: var(--np-space-4); left: auto; right: 0; width: auto; min-width: 20px; height: 20px; padding: 0 var(--np-space-4); color: #fff; font: 600 var(--np-type-13)/20px var(--np-face); text-align: center; }
 .phone > .np-line { grid-row: -3; display: block; }
 .np-line .np-said { justify-content: center; width: calc(100% - 24px); height: auto; min-height: var(--np-key); margin: var(--np-space-8) var(--np-space-12); padding: var(--np-space-4) var(--np-space-12); white-space: normal; }
 .np-line .np-said:not([data-state="error"], [data-state="unsaved"]) { background: #fff; }
