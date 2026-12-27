@@ -166,7 +166,7 @@ with sync_playwright() as pw:
     check("when snapshots cannot be kept the water-replacement warning counts what goes and omits the snapshot claim",
           ok_cancel is False and "This copy has its own water and feed records" in said_nosnap
           and "42 waterings since Apr 3" in said_nosnap
-          and "snapshot of this plan is kept first" not in said_nosnap
+          and "This plan is kept first" not in said_nosnap
           and "Kept from this copy: your water and feed" not in said_nosnap
           and len(after_cancel["ids"]) == 42 and all(i.startswith("loc-") for i in after_cancel["ids"]),
           {"ok": ok_cancel, "said": said_nosnap, "count": len(after_cancel["ids"])})
