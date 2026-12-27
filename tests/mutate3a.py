@@ -81,7 +81,7 @@ PAGE = [
  ('a column of the list is too narrow for its heading', 'css/app.css', ".view-assume .as th:nth-child(5) { width: 148px; }", ".view-assume .as th:nth-child(5) { width: 104px; }"),
  ('the days-less box runs into the next column', 'css/app.css', ".view-assume .as th:nth-child(2) { width: 196px; }", ".view-assume .as th:nth-child(2) { width: 150px; }"),
  ('a planting that follows the list does not say what came off', 'js/panels.js', "${c.assumed.off ? `. ${c.assumed.typed} days from", "${false ? `. ${c.assumed.typed} days from"),
- ('Seeds does not offer direct seeding', 'js/seeds.js', "const BASIS_SHORT = [['unspecified', 'As the crop'], ['seed', 'Seeding'], ['direct', 'Direct seeding'], ['transplant', 'Transplanting']];", "const BASIS_SHORT = [['unspecified', 'As the crop'], ['seed', 'Seeding'], ['transplant', 'Transplanting']];"),
+ ("Seed does not offer direct seeding", "js/seedpage.js", "['seed', 'direct', 'transplant'].map(id => h('option'", "['seed', 'transplant'].map(id => h('option'"),
 ]
 if mode == 'list': print(json.dumps({'node': len(NODE), 'page': len(PAGE)})); sys.exit(0)
 faults = [f for f in (NODE if mode == 'node' else PAGE) if not only or any(word in f[0] for word in only)]

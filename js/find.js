@@ -161,7 +161,7 @@
     }
     if (viewOpen('seeds') && root.LRFSeeds) {
       out.push(thing('action', 'action:seed-stock', 'Seed stock', ['seeds', 'inventory', 'lots', 'on hand'], {
-        detail: 'On Seeds · seed inventory, on hand and on order',
+        detail: 'On Seed · seed inventory, on hand and on order',
         thumb: { glyph: true },
         go: () => goSeedStock(),
         rank: 0
@@ -170,7 +170,7 @@
         const orderAlso = ['seed', 'seeds', 'buy', 'shortfall'];
         if (!framed) orderAlso.push('print');
         out.push(thing('action', 'action:order-sheet', 'Order sheet', orderAlso, {
-          detail: 'On Seeds · seed short today by supplier',
+          detail: 'On Seed · seed short today by supplier',
           thumb: { glyph: true },
           go: () => goOrderSheet(),
           rank: 5
@@ -260,7 +260,7 @@
       out.push(thing('variety', v.id, v.name, [c ? c.name : '', supplier], { detail: [c ? c.name : '', supplier, where].filter(Boolean).join(' · '), thumb: { varietyId: v.id, cropId: v.cropId, color: c ? eng.cropColor(c) : '' }, go: () => goVariety(v.id), rank: -(byVariety.get(v.id) || 0) }));
       if (supplier) { const k = fold(supplier); if (!suppliers.has(k)) suppliers.set(k, { name: supplier, n: 0 }); suppliers.get(k).n++; }
     }
-    for (const [k, s] of suppliers) out.push(thing('supplier', 'supplier:' + k, s.name, [], { detail: `${num(s.n)} variet${s.n === 1 ? 'y' : 'ies'} on Seeds`, thumb: { letter: s.name }, go: () => goSupplier(s.name), rank: -s.n }));
+    for (const [k, s] of suppliers) out.push(thing('supplier', 'supplier:' + k, s.name, [], { detail: `${num(s.n)} variet${s.n === 1 ? 'y' : 'ies'} on Seed`, thumb: { letter: s.name }, go: () => goSupplier(s.name), rank: -s.n }));
     // plantings: where and when lead the row (that is what tells one from another), what it is under them
     for (const p of plan.plantings) {
       const r = eng.calc(p), b = eng.bedOf(p.bedId);
@@ -504,8 +504,6 @@
     if (btn) btn.focus({ preventScroll: true });
   }
   function goSeedStock() {
-    const listBtn = document.querySelector('[data-sd-tab="list"]');
-    if (listBtn && listBtn.getAttribute('aria-pressed') !== 'true') listBtn.click();
     if (root.LRFSeeds && root.LRFSeeds.showFound) root.LRFSeeds.showFound({ query: '' });
     if (App.state.view !== 'seeds') App.setView('seeds');
     const search = document.getElementById('sdSearch');

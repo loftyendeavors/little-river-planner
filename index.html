@@ -26,6 +26,7 @@
 <link rel="stylesheet" href="css/page-water.css">
 <link rel="stylesheet" href="css/page-house.css">
 <link rel="stylesheet" href="css/page-crops.css">
+<link rel="stylesheet" href="css/page-seed.css">
 <link rel="stylesheet" href="css/page-starts.css">
 </head>
 <body data-view="map">
@@ -87,7 +88,7 @@
       <button type="button" class="np-tab" data-word-btn="crops" data-hook="word">Crops</button>
       <div class="np-pages" role="group" aria-label="Crops">
         <button type="button" class="np-tab" data-view-btn="assume" data-own-head data-hook="view-tab" aria-pressed="false" title="Every figure a crop rests on: price, days, yield, nursery and bed">Every crop</button>
-        <button type="button" class="np-tab" data-view-btn="seeds" data-hook="view-tab" aria-pressed="false" title="Varieties, seed stock and orders">Seed</button>
+        <button type="button" class="np-tab" data-view-btn="seeds" data-own-head data-hook="view-tab" aria-pressed="false" title="Varieties, seed stock and orders">Seed</button>
       </div>
     </div>
   </nav>
@@ -234,37 +235,20 @@
     </div>
 
     <div class="view view-seeds" id="seedsView">
-      <div class="sd-shell">
-        <section class="sd-main" aria-label="Seed library">
-          <header class="sd-bar">
-            <div class="sd-title"><p class="eyebrow">Seed library</p><h2 id="sdTitle">Varieties</h2></div>
-            <input type="search" id="sdSearch" placeholder="Search  ( / )" aria-label="Search varieties, crops, suppliers and product codes" title="Search varieties, crops, suppliers and product codes" autocomplete="off">
-            <div class="sd-actions">
-              <button type="button" class="btn primary" id="sdAddLink" title="Paste the address of a supplier’s product page: the variety, its days, sizes and prices are read from it">Add from a link</button>
-              <button type="button" class="btn" id="sdAddHand" title="Add a variety that has no supplier page">+ By hand</button>
-              <button type="button" class="btn" id="sdAddCrop" title="Add a crop">+ Crop</button>
+      <div class="np np-seed" id="sdWrap">
+        <div id="sdHead"></div>
+        <div class="np-sd-bar" id="sdBar"><label class="np-sd-find" id="sdFind"></label><div id="sdFilters"></div><div class="np-sd-keys" id="sdKinds"></div></div>
+        <section class="np-sd-quick" id="sdQuick" aria-label="Add a packet" hidden></section>
+        <div class="np-sd-work">
+          <section class="np-sd-list" id="sdList" aria-label="Varieties and their seed">
+            <div class="np-sd-top" id="sdTop" hidden></div>
+            <div class="np-sd-scroll" id="sdScroll" data-hook="seeds-scroll">
+              <div id="sdTable" role="table" aria-label="Varieties and their seed" data-hook="seeds-table"><div id="sdHeadings" role="presentation"></div><div id="sdBody" role="presentation"></div></div>
+              <div class="np-sd-foot" id="sdFoot"></div>
             </div>
-          </header>
-          <div class="sd-quick" id="sdQuick"></div>
-          <div class="sd-row2">
-            <div class="seg" role="group" aria-label="What to show">
-              <button type="button" data-sd-tab="list" aria-pressed="true">List</button>
-              <button type="button" data-sd-tab="gallery" aria-pressed="false">Gallery</button>
-            </div>
-            <div class="sd-filters" id="sdFilters" role="group" aria-label="Which varieties to list"></div>
-            <button type="button" class="btn" id="sdCount" data-hook="count-seed" title="Go down every packet once and say how full it is">Count seed</button>
-            <button type="button" class="btn" id="sdOrder" title="What is short today, by supplier, in each supplier’s own sizes">Order sheet…</button>
-          </div>
-          <div class="sd-scroll" id="sdScroll" data-hook="seeds-scroll">
-            <table class="as sd" id="sdTable" data-hook="seeds-table">
-              <thead id="sdHead"></thead>
-              <tbody id="sdBody"></tbody>
-            </table>
-            <div class="sd-gallery" id="sdGallery" hidden></div>
-            <div class="sd-foot" id="sdFoot"></div>
-          </div>
-        </section>
-        <aside class="sd-panel" id="sdPanel" aria-label="Variety details"></aside>
+          </section>
+          <section class="np-sd-sheet" id="sdPanel" hidden></section>
+        </div>
       </div>
     </div>
 
@@ -390,6 +374,7 @@
 <script src="js/cropview.js"></script>
 <script src="js/seeds.js"></script>
 <script src="js/seedcard.js"></script>
+<script src="js/seedpage.js"></script>
 <script src="js/seedcount.js"></script>
 <script src="js/swap.js"></script>
 <script src="js/bench.js"></script>
@@ -443,6 +428,7 @@
 <script src="js/zonesetup.js"></script>
 <script src="js/soilmeter.js"></script>
 <script src="js/fertshelf.js"></script>
+<script src="js/gardentests.js"></script>
 <script src="js/walklog.js"></script>
 <script src="js/walkjobs.js"></script>
 <script src="js/farmweek.js"></script>
@@ -459,6 +445,7 @@
 <script src="js/zoneview.js"></script>
 <script src="js/soilmeterview.js"></script>
 <script src="js/fertshelfview.js"></script>
+<script src="js/testsview.js"></script>
 <script src="js/waterview.js"></script>
 <script src="js/housesdata.js"></script>
 <script src="js/houses.js"></script>

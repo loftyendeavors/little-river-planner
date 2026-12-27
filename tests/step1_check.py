@@ -59,7 +59,7 @@ import io
 from PIL import Image
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pages import go, on_timeline
+from pages import go, on_timeline, seed_photos
 SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 _buf = io.BytesIO(); Image.new('RGB', (320, 240), (86, 140, 92)).save(_buf, 'JPEG', quality=80); JPEG = _buf.getvalue()
 
@@ -130,7 +130,6 @@ with sync_playwright() as pw:
     old = [n for n, text in seen.items() if 'Shared heated space' in text or 'shared heated' in text.lower() or 'Counted from' in text]
     check('no view says “Shared heated space” or “Counted from”', not old, old)
     check('the timeline has the heated greenhouse benches as a group', 'heated greenhouse benches' in seen['timeline'].lower())
-    check('the seed list’s column is “Days counted from”', 'Days counted from' in seen['seeds'])
     note = page.evaluate("""(() => { const p = LRFApp.state.plan, g = p.gardens.filter(x => x.liveTrayPool === true), f = ((p.lrfNext || {}).facts || {}).gardens || {};
       return { names: g.map(x => x.name), noted: g.some(x => f[x.id]) }; })()""")
     check('the garden record is renamed in the plan as it opens, with nothing for a later backup to be told', note['names'] == ['Heated greenhouse benches'] and not note['noted'], note)
@@ -192,8 +191,10 @@ with sync_playwright() as pw:
     on_timeline(page, '[data-tl-zoom="months"]')
     page.screenshot(path=os.path.join(shots, 'timeline-openings-1480.png'))
 
-    # a seed lot in one line
+    # a packet in one line, opened from Add
     view(page, 'seeds')
+    page.click('[data-hook="seeds-add"]')
+    page.click('#sdAddLot')
     lots0 = page.evaluate("(LRFApp.inventoryNow().lots || []).filter(l => !l.deleted).length")
     pick = page.evaluate("""(() => { const eng = LRFApp.state.engine, vs = LRFApp.state.plan.varieties.filter(v => v.active !== false && !v.deleted && v.supplier && !eng.crop(v.cropId).micro && eng.crop(v.cropId).plantingMaterial !== 'plant');
       const names = new Map(); for (const v of LRFApp.state.plan.varieties) names.set(v.name.toLowerCase(), (names.get(v.name.toLowerCase()) || 0) + 1);
@@ -206,7 +207,7 @@ with sync_playwright() as pw:
     page.wait_for_timeout(150)
     page.press('#qlVariety', 'Enter')
     page.wait_for_timeout(150)
-    state = page.evaluate("({ vendor: document.getElementById('qlVendor').value, tag: document.querySelector('.ql-tag').textContent, focus: document.activeElement.id, year: document.getElementById('qlYear').value, unit: document.querySelector('.ql-unit').textContent })")
+    state = page.evaluate("({ vendor: document.getElementById('qlVendor').value, tag: document.querySelector('#sdQuick .np-sd-q-crop').textContent, focus: document.activeElement.id, year: document.getElementById('qlYear').value, unit: document.querySelector('#sdQuick .np-sd-q-amount span').textContent })")
     check('Enter picks it: its crop is shown, its vendor filled in, the year is this year, the cursor is on the amount', state['vendor'] == pick['supplier'] and state['tag'] == pick['crop'] and state['focus'] == 'qlAmount' and len(state['year']) == 4 and state['unit'] == 'seeds', state)
     page.screenshot(path=os.path.join(shots, 'seeds-quick-lot-1480.png'))
     before = page.evaluate("(LRFApp.stockNow()['v:%s|seeds'] || { onHand: 0 }).onHand" % pick['id'])
@@ -237,7 +238,7 @@ with sync_playwright() as pw:
     check('without a crop it is not saved, and says why', 'Choose its crop' in page.inner_text('#qlSay') and page.evaluate("(LRFApp.inventoryNow().lots || []).filter(l => !l.deleted).length") == lots0, page.inner_text('#qlSay'))
     crop_id = page.evaluate("LRFApp.state.engine.crops().find(c => /^Kale/.test(c.name)).id")
     page.select_option('#qlCrop', crop_id)
-    page.click('.ql-where [data-where="ordered"]')
+    page.click('#sdQuick [data-where="ordered"]')
     page.fill('#qlAmount', '40')
     page.press('#qlAmount', 'Enter')
     page.wait_for_timeout(400)
@@ -250,46 +251,31 @@ with sync_playwright() as pw:
     for width in (1280, 1480):
         page.set_viewport_size({'width': width, 'height': 900})
         page.wait_for_timeout(250)
-        fit = page.evaluate("(() => { const f = document.querySelector('.sd-quick-form'), kids = [...f.children].filter(e => e.offsetParent && e.tagName !== 'DATALIST'), tops = new Set(kids.map(e => Math.round(e.getBoundingClientRect().top + e.getBoundingClientRect().height / 2))), r = f.getBoundingClientRect(), last = kids[kids.length - 1].getBoundingClientRect(); return { lines: tops.size, inside: last.right <= r.right + 0.5, variety: document.getElementById('qlVariety').getBoundingClientRect().width }; })()")
+        fit = page.evaluate("(() => { const f = document.querySelector('#sdQuick form'), kids = [...f.children].filter(e => e.offsetParent && e.tagName !== 'DATALIST'), tops = new Set(kids.map(e => Math.round(e.getBoundingClientRect().top + e.getBoundingClientRect().height / 2))), r = f.getBoundingClientRect(), last = kids[kids.length - 1].getBoundingClientRect(); return { lines: tops.size, inside: last.right <= r.right + 0.5, variety: document.getElementById('qlVariety').getBoundingClientRect().width }; })()")
         check('at %d wide the line is one line, inside its box, with room to type a name' % width, fit['lines'] == 1 and fit['inside'] and fit['variety'] >= 150, fit)
         page.screenshot(path=os.path.join(shots, 'seeds-%d.png' % width))
     page.set_viewport_size({'width': 1480, 'height': 900})
 
-    # the seed list: a variety sits under its crop; a lot can be started from its row; the panel's plantings keep their bed number
-    view(page, 'seeds')
+    # by crop, every variety stands under its own crop's line; by name there are no such lines
+    page.click('#qlClose')
     page.evaluate("LRFSeeds.select(null)")
     page.wait_for_timeout(300)
-    tiers = page.evaluate("""(() => { let crop = null, bad = 0, n = 0; for (const tr of document.querySelectorAll('#sdBody tr')) { const t = tr.querySelector('.thumb'); if (!t) continue; const x = t.getBoundingClientRect().left; if (tr.classList.contains('sd-crop')) crop = x; else if (tr.classList.contains('sd-var')) { n++; if (crop == null || !(x >= crop + 16)) bad++; } } return { rows: n, bad }; })()""")
-    check('in the seed list every variety is plainly indented under its crop, never level with it or to its left', tiers['rows'] > 50 and tiers['bad'] == 0, tiers)
-    row = page.evaluate("""(() => { const eng = LRFApp.state.engine, v = LRFApp.state.plan.varieties.find(x => x.active !== false && !x.deleted && x.supplier && !eng.crop(x.cropId).micro && eng.crop(x.cropId).plantingMaterial !== 'plant' && document.querySelector('.sd-var[data-variety="' + x.id + '"]')); document.querySelector('.sd-var[data-variety="' + v.id + '"]').scrollIntoView({ block: 'center' }); return { id: v.id, name: v.name, supplier: v.supplier, lots: LRFApp.inventoryNow().lots.filter(l => !l.deleted).length }; })()""")
-    page.hover('.sd-var[data-variety="%s"]' % row['id'])
-    page.wait_for_timeout(150)
-    page.click('.sd-var[data-variety="%s"] .sd-addlot' % row['id'])
-    page.wait_for_timeout(200)
-    filled = page.evaluate("({ under: (document.querySelector('.sd-lotrow') || { previousElementSibling: { dataset: {} } }).previousElementSibling.dataset.variety, vendor: (document.getElementById('lrVendor') || {}).value, focus: document.activeElement.id, top: document.getElementById('qlVariety').value })")
-    page.keyboard.type('250')
-    page.keyboard.press('Enter')
-    page.wait_for_timeout(400)
-    got = page.evaluate("(() => { const lots = LRFApp.inventoryNow().lots.filter(l => !l.deleted), lot = lots[lots.length - 1]; return { n: lots.length, key: lot.key, q: lot.quantity }; })()")
-    check('“+ lot” on a variety’s row opens a line under that row with its vendor, waiting for the amount; Enter adds the lot', filled['under'] == row['id'] and filled['vendor'] == row['supplier'] and filled['focus'] == 'lrAmount' and filled['top'] == '' and got['n'] == row['lots'] + 1 and got['key'] == 'v:' + row['id'] and got['q'] == 250, {'filled': filled, 'got': got})
-    page.evaluate('LRFApp.undo()')
+    page.click('#sdHeadings [data-sort="crop"]')
     page.wait_for_timeout(300)
-    by_name = page.evaluate("(() => { const s = document.getElementById('sdSort'); s.value = 'name'; s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()")
-    page.wait_for_timeout(400)
-    flat = page.evaluate("({ grouped: document.querySelectorAll('#sdBody .sd-var.in-group').length, rows: document.querySelectorAll('#sdBody .sd-var').length })")
-    page.evaluate("(() => { const s = document.getElementById('sdSort'); s.value = 'crop'; s.dispatchEvent(new Event('change', { bubbles: true })); })()")
-    page.wait_for_timeout(400)
-    check('sorted by name there are no groups, so nothing is indented', flat['rows'] > 50 and flat['grouped'] == 0, flat)
+    by_crop = page.evaluate("""(() => { let crop = null, bad = 0, n = 0; for (const el of document.getElementById('sdBody').children) { if (el.dataset.crop != null) crop = el.dataset.crop; else if (el.dataset.variety) { n++; if (LRFApp.state.engine.variety(el.dataset.variety).cropId !== crop) bad++; } } return { rows: n, bad }; })()""")
+    page.click('#sdHeadings [data-sort="name"]')
+    page.wait_for_timeout(300)
+    by_name = page.evaluate("({ crops: document.querySelectorAll('#sdBody [data-crop]').length, rows: document.querySelectorAll('#sdBody [data-variety]').length })")
+    check('by crop, every variety stands under its own crop; by name there are no crop lines', by_crop['rows'] > 50 and by_crop['bad'] == 0 and by_name['rows'] == by_crop['rows'] and by_name['crops'] == 0, [by_crop, by_name])
     shared = page.evaluate("""(() => { const eng = LRFApp.state.engine; for (const p of LRFApp.state.plan.plantings) { const r = eng.calc(p); if (r && r.sowing && r.sowing.shared && p.varietyId && !r.tw) { LRFSeeds.select({ type: 'variety', id: p.varietyId }); const b = r.sowing.batch; return { p: p.id, v: p.varietyId, seeds: b.seeds, rows: b.rowsSown, cols: b.tray.columns, tray: b.tray.name, trays: b.trayGroup ? b.trayGroup.trays : b.trays, members: r.sowing.memberIds.length, cells: r.sowing.cells, mine: r.sowing.seeds }; } } })()""")
     page.wait_for_timeout(400)
-    # on the variety's card its plantings are under Sowings and plugs, a day at a time (js/seedcard.js): each day is opened in turn
-    page.evaluate("(() => { const h = document.querySelector('[data-hook=\"seed-card-row\"][data-row=\"days\"] [data-hook=\"seed-card-row-head\"]'); if (h) h.click(); })()"); page.wait_for_timeout(300)
+    # on the variety's card its plantings stand a day at a time (js/seedcard.js): each day is opened in turn
     page.evaluate("(() => { const a = document.querySelector('[data-hook=\"seed-days-all\"]'); if (a) a.click(); })()"); page.wait_for_timeout(300)
     where = []
     for key in page.evaluate("[...document.querySelectorAll('[data-hook=\"seed-day\"]')].map(d => d.dataset.day)"):
         page.evaluate("k => { const d = [...document.querySelectorAll('[data-hook=\"seed-day\"]')].find(x => x.dataset.day === k); const b = d && d.querySelector('[data-hook=\"seed-day-open\"]'); if (b && b.getAttribute('aria-expanded') !== 'true') b.click(); }", key); page.wait_for_timeout(250)
-        where += page.evaluate("[...document.querySelectorAll('#sdPanel [data-hook=\"seed-planting\"]')].map(b => { const em = b.querySelector('span em'), s = b.querySelector('span'); return { em: em && em.textContent, title: s.title, emShown: em && em.getBoundingClientRect().right <= b.getBoundingClientRect().right }; })")
-    check('each planting in the variety’s panel shows its bed’s own number, ahead of the garden’s name', len(where) > 1 and all(w['em'] and w['emShown'] and w['title'].endswith(w['em'].split(' ')[-1]) for w in where), where[:3])
+        where += page.evaluate("[...document.querySelectorAll('#sdPanel [data-hook=\"seed-planting\"]')].map(b => { const at = b.querySelector('[data-hook=\"seed-planting-place\"]'), bed = LRFApp.state.engine.bedOf(LRFApp.state.engine.planting(b.dataset.planting).bedId); return { said: at.textContent, bed: String(bed.bed), whole: at.scrollWidth <= at.clientWidth + 1 }; })")
+    check('each planting on the variety’s card shows its bed’s own number, whole', len(where) > 1 and all(w['bed'] in w['said'] and w['whole'] for w in where), where[:3])
     # the sowing note, set out as figures, in the side panel: it stands beside the Timeline
     view(page, 'timeline')
     page.evaluate("LRFApp.select({ type: 'planting', id: '%s' })" % shared['p'])
@@ -413,11 +399,11 @@ with sync_playwright() as pw:
     # "the rest": every picture with an address that was not handed over. (A photo record with no address has nowhere to be shown from.)
     check('the rest are shown from the supplier’s own address meanwhile', far == len(refused) >= 1 and gaps['shown'] == far, {'far': far, 'refused': len(refused)})
     view(page, 'seeds')
-    page.click('[data-sd-tab="gallery"]')
+    seed_photos(page)
     page.wait_for_timeout(1200)
-    tiles = page.evaluate("(() => { const imgs = [...document.querySelectorAll('#sdGallery .thumb img')]; return { kept: imgs.filter(i => i.src.startsWith('data:')).length, far: imgs.filter(i => i.src.startsWith('https:')).length, noReferrer: imgs.filter(i => i.src.startsWith('https:')).every(i => i.referrerPolicy === 'no-referrer') }; })()")
+    tiles = page.evaluate("(() => { const imgs = [...document.querySelectorAll('#sdBody .thumb img')]; return { kept: imgs.filter(i => i.src.startsWith('data:')).length, far: imgs.filter(i => i.src.startsWith('https:')).length, noReferrer: imgs.filter(i => i.src.startsWith('https:')).every(i => i.referrerPolicy === 'no-referrer') }; })()")
     check('the gallery shows both kinds, and tells a supplier nothing about where the request came from', tiles['kept'] >= 1 and tiles['far'] >= 1 and tiles['noReferrer'], tiles)
-    page.click('[data-sd-tab="list"]')
+    seed_photos(page)
     view(page, 'timeline')
     page.evaluate('LRFApp.select(null)')
     page.wait_for_timeout(300)
@@ -446,10 +432,10 @@ with sync_playwright() as pw:
     page.screenshot(path=os.path.join(shots, 'map-with-photo-1480.png'))
     page.evaluate('LRFMapEdit.close()')
     view(page, 'seeds')
-    page.click('[data-sd-tab="gallery"]')
+    seed_photos(page)
     page.wait_for_timeout(600)
     page.screenshot(path=os.path.join(shots, 'gallery-1480.png'))
-    page.click('[data-sd-tab="list"]')
+    seed_photos(page)
     page.wait_for_function("document.getElementById('saveState').dataset.state === 'saved'", timeout=30000)
     page.reload()
     page.wait_for_function(READY, timeout=30000)
@@ -482,6 +468,7 @@ with sync_playwright() as pw:
 
     # the importer keeps the page's first picture with the variety
     view(page, 'seeds')
+    page.click('[data-hook="seeds-add"]')
     page.click('#sdAddLink')
     page.wait_for_selector('dialog.dialog[open] input[name="url"]')
     page.fill('dialog.dialog[open] input[name="url"]', 'https://www.johnnyseeds.com/vegetables/kale/zz-test-kale-9999.html')
@@ -555,6 +542,8 @@ with sync_playwright() as pw:
     # ═══ D. the new screens at 1280 ═══
     ctx, page, errors = new_page(browser, url_a, width=1280, height=800)
     view(page, 'seeds')
+    page.click('[data-hook="seeds-add"]')
+    page.click('#sdAddLot')
     page.fill('#qlVariety', 'gre')
     page.wait_for_timeout(250)
     page.screenshot(path=os.path.join(shots, 'seeds-quick-lot-1280.png'))

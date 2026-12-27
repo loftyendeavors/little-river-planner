@@ -295,15 +295,15 @@ check('saving an edit to a legacy test under its id suppresses its legacy rows w
   { editedReconciledBook, editedLabsOnlyBook, unmergedCount: L.all(unmergedReconciled).length, removedLegacy });
 
 const parsedRows = L.parsePastedReadings('pH\t7.2\nSoluble salts\t1.4\tmmhos/cm\tSME\nPotassium\t210\tppm\n\nBoron\t< 0.1\tppm\tHot water');
-check('parsePastedReadings reads 2 to 4 tab-separated columns verbatim and refuses malformed lines',
+check('parsePastedReadings reads tab-separated columns verbatim and refuses malformed lines',
   parsedRows.length === 4
   && parsedRows[0].analyte === 'pH' && parsedRows[0].value === '7.2' && parsedRows[0].unit === '' && parsedRows[0].method === ''
   && parsedRows[1].analyte === 'Soluble salts' && parsedRows[1].value === '1.4' && parsedRows[1].unit === 'mmhos/cm' && parsedRows[1].method === 'SME'
   && parsedRows[2].unit === 'ppm' && parsedRows[2].method === ''
   && parsedRows[3].value === '< 0.1' && parsedRows[3].method === 'Hot water'
   && L.parsePastedReadings('   \n  ').length === 0
-  && refused(() => L.parsePastedReadings('OnlyOneCol'), /two to four/)
-  && refused(() => L.parsePastedReadings('a\t1\tppm\tm\textra'), /two to four/),
+  && refused(() => L.parsePastedReadings('OnlyOneCol'), /Each row/)
+  && refused(() => L.parsePastedReadings('a\t1\tppm\tm\textra'), /Each row/),
   parsedRows);
 
 const figsSoil = L.soilFigures({

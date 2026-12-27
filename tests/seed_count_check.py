@@ -39,6 +39,7 @@ with sync_playwright() as p:
         page.goto(URL)
         page.wait_for_function("window.LRFApp && LRFApp.state.ready")
         page.evaluate("Promise.race([LRFPanels.settled(), new Promise(r => setTimeout(r, 5000))])")
+        page.wait_for_function("!LRFApp.stockBlock()")   # the seed stock is read after the plan, and no lot can be written before
         return page
     def shot(page, name):
         if SHOTS: page.screenshot(path=str(SHOTS / f"{name}.png"))

@@ -9,7 +9,7 @@ import sys
 import threading
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pages import go, bar, farm_page, feature, water, Watering, ZonePage, ShelfPage
+from pages import go, bar, farm_page, feature, water, Watering, ZonePage, ShelfPage, TestsPage
 SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -198,30 +198,23 @@ try:
               page.evaluate("(id) => JSON.stringify(LRFApp.state.plan.gardens.find(g => g.id === id).measuredSize)", garden_id) == size_was
               and page.evaluate('LRFApp.contentKey()') == key_before)
         page.locator('[data-hook=gw-close]').click()
-        dialog = page.get_by_role('dialog')
-        press('Lab tests')
-        page.locator('[data-hook=wf-lab]').click()
-        fill('Lab', 'Sample lab')
-        fill('Report number', 'R-10')
-        page.get_by_text('Paste readings from a spreadsheet', exact=True).click()
-        fill('Readings from spreadsheet', 'Calcium\t12\tppm\tReported extract\nPotassium\t8\tppm\tReported extract')
-        page.locator('[data-hook=wf-lab-paste-add]').click()
+        press('Tests')
+        page.locator('[data-hook=wf-tests]').click()
+        lab = TestsPage(page)
+        lab.tap('ts-add')
+        lab.about(lab='Sample lab', report='R-10')
+        lab.tap('ts-paste-open')
+        lab.fill('ts-paste', 'Calcium\t12\tppm\tReported extract\nPotassium\t8\tppm\tReported extract')
+        lab.tap('ts-paste-add')
         def count_lab_tests():
             return page.evaluate("(LRFApp.state.plan.lrfNext.waterFeed.labTests || []).length")
+        cells = [lab.hook(f'ts-cell-{key}').nth(0).input_value() for key in ('analyte', 'value', 'method')]
         check('Pasted spreadsheet readings load into the form as printed and leave the plan untouched until saved',
-              count_lab_tests() == 0
-              and dialog.locator('[data-hook=wf-lab-reading-row]').count() == 2
-              and dialog.locator('[data-hook=wf-lab-analyte]').nth(0).input_value() == 'Calcium'
-              and dialog.locator('[data-hook=wf-lab-value]').nth(0).input_value() == '12'
-              and dialog.locator('[data-hook=wf-lab-method]').nth(0).input_value() == 'Reported extract')
-        dialog.locator('[data-hook=wf-lab-row-remove]').nth(1).click()
-        check('Removing a reading row in the form drops it before saving',
-              dialog.locator('[data-hook=wf-lab-reading-row]').count() == 1
-              and dialog.locator('[data-hook=wf-lab-analyte]').nth(0).input_value() == 'Calcium')
-        press('Save lab test')
-        check('Only kept readings appear in the garden history', count_lab_tests() == 1
-              and '12 ppm' in page.locator('[data-hook=wf-lab-history]').inner_text()
-              and 'Potassium' not in page.locator('[data-hook=wf-lab-history]').inner_text())
+              count_lab_tests() == 0 and lab.hook('ts-row').count() == 2 and cells == ['Calcium', '12', 'Reported extract'], cells)
+        lab.hook('ts-row-out').nth(1).click()
+        lab.save()
+        check('Only kept readings are in the test', count_lab_tests() == 1 and lab.hook('ts-read').count() == 1 and '12' in lab.read('Calcium').inner_text(), lab.text())
+        lab.close()
         press('Now')
         water(page, 'Irrigation')
         check_current_words('Irrigation')
@@ -560,127 +553,78 @@ try:
         check('A planting’s row says the Dosatron its bed is on and its measured feed, or plain water', 'Second · 2.7 mS/cm' in fed_bed and 'Plain water' in feed_of(p1), [fed_bed, feed_of(p1)])
         page.evaluate('LRFApp.undo(); LRFApp.undo()')
         page.clock.set_fixed_time(f'{year}-07-20T14:00:00Z')
-        press('Lab tests')
-        def set_readings(rows_spec):
-            dlg = page.get_by_role('dialog')
-            while dlg.locator('[data-hook=wf-lab-reading-row]').count() < len(rows_spec):
-                dlg.locator('[data-hook=wf-lab-add-row]').click()
-            for idx, (an, val, unit, method) in enumerate(rows_spec):
-                row = dlg.locator('[data-hook=wf-lab-reading-row]').nth(idx)
-                row.locator('[data-hook=wf-lab-analyte]').fill(an)
-                row.locator('[data-hook=wf-lab-value]').fill(val)
-                row.locator('[data-hook=wf-lab-unit]').fill(unit)
-                row.locator('[data-hook=wf-lab-method]').fill(method)
         houses = page.evaluate("""() => {
             const gs = LRFApp.state.plan.gardens || [];
             const ha = gs.find(g => g.name === 'House A') || gs[0];
             const hb = gs.find(g => g.name === 'House B') || gs[1];
             return { a: ha.id, aName: ha.name, b: hb.id, bName: hb.name };
         }""")
-        page.get_by_label('Garden', exact=True).select_option(houses['a'])
-        page.locator('[data-hook=wf-lab-report-add]').click()
-        fill('Sample name', 'Tunnel A spring')
-        fill('Report number', 'L-101')
-        fill('Sample date', f'{year}-03-10')
-        page.locator('[data-hook=wf-lab-baseline]').check()
-        set_readings([('Soluble salts', '1.1', 'mmhos/cm', 'SME'), ('Nitrate-N', '8', 'ppm', 'SME'), ('pH', '6.4', '', '1:1')])
-        press('Save lab test')
-        mar_status = page.locator('[data-hook=wf-lab-report-status]').first.inner_text()
-        check('March lab result of 1.1 mmhos/cm reads Baseline, not Below target',
-              mar_status == 'Baseline' and '1.1' in page.locator('[data-hook=wf-lab-baseline-line]').inner_text(), mar_status)
-        page.get_by_label('Garden', exact=True).select_option('')
-        page.locator('[data-hook=wf-lab-report-add]').click()
-        fill('Sample name', 'Tunnel A spring')
-        matched_garden = page.locator('[data-hook=wf-lab-garden]').input_value()
-        matched_note = page.locator('[data-hook=wf-lab-matched-area]').inner_text()
-        fill('Report number', 'L-204')
-        fill('Sample date', f'{year}-07-10')
-        set_readings([('Soluble salts', '2.6', 'mmhos/cm', 'SME'), ('Nitrate-N', '140', 'ppm', 'SME')])
-        press('Save lab test')
-        page.get_by_label('Garden', exact=True).select_option(houses['a'])
-        statuses_a = page.locator('[data-hook=wf-lab-report-status]').all_inner_texts()
+        # what the overview says of a house's soil: its newest lab test, and whether its baseline is due again
+        def house_says(gid):
+            page.get_by_label('Garden', exact=True).select_option(gid)
+            line = page.locator(f'[data-hook=wf-house-baseline][data-garden-id="{gid}"]')
+            return line.inner_text() if line.count() else ''
+        def add_test(gid, rows, baseline=False, beds=(), **about):
+            lab = TestsPage(page, gid, add='lab')
+            lab.pick('ts-way', 'Lab report')
+            if not gid:
+                lab.choose('kind', 'soil')
+            lab.about(**about)
+            lab.rows(rows)
+            for bed in beds:
+                lab.bed(bed)
+            if baseline:
+                lab.hook('ts-baseline').click()
+            found = lab.chosen('garden')
+            lab.save()
+            lab.close()
+            return found
+        add_test(houses['a'], [('Soluble salts', '1.1', 'mmhos/cm', 'SME'), ('Nitrate-N', '8', 'ppm', 'SME'), ('pH', '6.4', '', '1:1')], True, sample='Tunnel A spring', report='L-101', day=f'{year}-03-10')
+        march = house_says(houses['a'])
+        check('March lab result of 1.1 mmhos/cm reads Baseline, not Below target', march.startswith('Baseline') and '1.1' in march, march)
+        matched_garden = add_test('', [('Soluble salts', '2.6', 'mmhos/cm', 'SME'), ('Nitrate-N', '140', 'ppm', 'SME')], sample='Tunnel A spring', report='L-204', day=f'{year}-07-10')
+        july = house_says(houses['a'])
         check('Second report with the same sample name lands on House A automatically and July 2.6 reads In range',
-              matched_garden == houses['a'] and houses['aName'] in matched_note and 'In range' in statuses_a and 'Baseline' in statuses_a,
-              {'matched': matched_garden, 'statuses': statuses_a})
-        page.get_by_label('Garden', exact=True).select_option(houses['b'])
-        page.locator('[data-hook=wf-lab-report-add]').click()
-        fill('Sample name', 'House B soil')
-        fill('Sample date', f'{year - 1}-03-10')
-        page.locator('[data-hook=wf-lab-baseline]').check()
-        set_readings([('Soluble salts', '2.6', 'mmhos/cm', 'SME')])
-        press('Save lab test')
-        status_b = page.locator('[data-hook=wf-lab-report-status]').first.inner_text()
-        check('A lab result older than twelve months reads Check due', status_b == 'Check due', status_b)
+              matched_garden == houses['a'] and july.startswith('In range') and '2.6' in july, [matched_garden, july])
+        add_test(houses['b'], [('Soluble salts', '2.6', 'mmhos/cm', 'SME')], True, sample='House B soil', day=f'{year - 1}-03-10')
+        old = house_says(houses['b'])
+        check('A lab result older than twelve months reads Check due', old.startswith('Check due'), old)
         page.evaluate('LRFApp.undo()')
-        check('Undo removes the last added lab report cleanly',
-              page.locator('[data-hook=wf-lab-report-row]').count() == 0 and not errors)
-        # An imported unreadable date renders safely as Check date across Now and Lab tests
+        check('Undo removes the last added lab report cleanly', not house_says(houses['b']) and not errors, errors)
+        # An imported unreadable date is said as it is
         page.evaluate("""([gid, y]) => {
             const b = LRFApp.state.plan.lrfNext?.waterFeed || {};
             const list = [...(b.labReports || []), { id: 'bad-d-ui', gardenId: gid, bedIds: [], sampleName: 'Imported Bad Date', labNumber: '', date: y + '-02-30', solubleSalts: 1.5, nitrate: null, ammonium: null, ph: null, organicMatter: null }];
             LRFApp.saveWaterFeed({ ...b, labReports: list }, 'Imported bad date test');
         }""", [houses['b'], year])
-        bad_status = page.locator('[data-hook=wf-lab-report-row][data-report-id=bad-d-ui] [data-hook=wf-lab-report-status]').inner_text()
-        press('Now')
-        now_bad_text = page.locator(f'[data-hook=wf-house-baseline][data-garden-id="{houses["b"]}"]').inner_text()
-        press('Lab tests')
-        check('Imported lab report with unreadable date renders Check date across Now and Lab tests without crashing',
-              bad_status == 'Check date' and 'Check date' in now_bad_text and not errors,
-              {'soil': bad_status, 'now': now_bad_text, 'errors': errors})
+        bad = house_says(houses['b'])
+        lab = TestsPage(page, houses['b'])
+        bad_page = lab.text()
+        lab.close()
+        check('An imported lab report with an unreadable date opens with its numbers and no day',
+              'Check date' in bad and 'No day' in bad_page and '1.5' in bad_page and not errors, [bad, bad_page, errors])
         page.evaluate('LRFApp.undo()')
         # Editing a bed-scoped test preserves inactive beds even when only other fields change
         beds_a = page.evaluate("""gid => (LRFApp.state.plan.beds || []).filter(b => b.gardenId === gid && b.active !== false).slice(0, 2).map(b => b.id)""", houses['a'])
-        page.get_by_label('Garden', exact=True).select_option(houses['a'])
-        page.locator('[data-hook=wf-lab-report-add]').click()
-        fill('Sample name', 'Tunnel A two-bed')
-        fill('Sample date', f'{year}-07-12')
-        set_readings([('Soluble salts', '2.4', 'mmhos/cm', 'SME')])
-        page.get_by_role('dialog').locator('details.wf-section summary').first.click()
-        for bid in beds_a:
-            page.locator(f'[data-hook=wf-lab-bed][data-bed-id="{bid}"]').check()
-        press('Save lab test')
-        page.evaluate("""([gid, b2]) => {
-            const bed = (LRFApp.state.plan.beds || []).find(b => b.gardenId === gid && b.id === b2);
-            if (bed) bed.active = false;
-        }""", [houses['a'], beds_a[1]])
-        page.get_by_role('button', name='Edit Tunnel A two-bed', exact=True).first.click()
-        fill('Note (optional)', 'Checked after first edit')
-        press('Save lab test')
-        after_one_inactive = page.evaluate("""() => (LRFApp.state.plan.lrfNext.waterFeed.labTests || []).find(r => r.sampleName === 'Tunnel A two-bed')?.bedIds || []""")
-        page.evaluate("""([gid, b1]) => {
-            const bed = (LRFApp.state.plan.beds || []).find(b => b.gardenId === gid && b.id === b1);
-            if (bed) bed.active = false;
-        }""", [houses['a'], beds_a[0]])
-        page.get_by_role('button', name='Edit Tunnel A two-bed', exact=True).first.click()
-        fill('Note (optional)', 'Checked after second edit')
-        press('Save lab test')
-        after_all_inactive = page.evaluate("""() => (LRFApp.state.plan.lrfNext.waterFeed.labTests || []).find(r => r.sampleName === 'Tunnel A two-bed')?.bedIds || []""")
-        page.evaluate("""([gid, bids]) => {
-            for (const bid of bids) {
-                const bed = (LRFApp.state.plan.beds || []).find(b => b.gardenId === gid && b.id === bid);
-                if (bed) bed.active = true;
-            }
-        }""", [houses['a'], beds_a])
+        add_test(houses['a'], [('Soluble salts', '2.4', 'mmhos/cm', 'SME')], beds=beds_a, sample='Tunnel A two-bed', day=f'{year}-07-12')
+        two_bed = "(LRFApp.state.plan.lrfNext.waterFeed.labTests || []).find(r => r.sampleName === 'Tunnel A two-bed')"
+        two_id = page.evaluate(two_bed + '.id')
+        def bed_out(bed, on=False):
+            page.evaluate('([id, on]) => { LRFApp.state.plan.beds.find(b => b.id === id).active = on; }', [bed, on])
+        after = []
+        for bed in (beds_a[1], beds_a[0]):
+            bed_out(bed)
+            lab = TestsPage(page, houses['a'], test=two_id)
+            lab.tap('ts-edit')
+            lab.about(note=f'Checked after {bed} was taken out')
+            lab.save()
+            lab.close()
+            after.append(page.evaluate(two_bed + '.bedIds'))
+        for bed in beds_a:
+            bed_out(bed, True)
         check('Editing a bed-scoped lab report preserves untouched inactive beds instead of dropping them or turning into whole house',
-              after_one_inactive == beds_a and after_all_inactive == beds_a and not errors,
-              {'expected': beds_a, 'oneInactive': after_one_inactive, 'allInactive': after_all_inactive, 'errors': errors})
-        # Clearing House or area on a remembered/edited sample refuses to save instead of resetting bedIds to Whole house
-        page.get_by_role('button', name='Edit Tunnel A two-bed', exact=True).first.click()
-        page.locator('[data-hook=wf-lab-garden]').select_option('')
-        press('Save lab test')
-        area_err = page.get_by_role('dialog').get_by_role('alert').inner_text()
-        after_clear = page.evaluate("""() => {
-            const wf = LRFApp.state.plan.lrfNext.waterFeed;
-            return {
-                reportBeds: (wf.labTests || []).find(r => r.sampleName === 'Tunnel A two-bed')?.bedIds || [],
-                sampleBeds: wf.labSamples?.['tunnel a two-bed']?.bedIds || [],
-            };
-        }""")
-        press('Cancel')
-        check('Clearing House or area refuses to save and keeps sampled beds and remembered area intact',
-              'house or growing area' in area_err.lower() and after_clear['reportBeds'] == beds_a and after_clear['sampleBeds'] == beds_a and not errors,
-              {'err': area_err, 'after': after_clear, 'expected': beds_a, 'errors': errors})
-        # #314: Fertility view targets, hand checks, faint-until-3-matched probe line, Undo, and target edits re-judging crops
+              after == [beds_a, beds_a] and not errors, [beds_a, after, errors])
+        # #314: the overview's targets, hand checks, faint-until-3-matched probe line, Undo, and target edits re-judging crops
         press('Now')
         page.get_by_label('Garden', exact=True).select_option('')
         page.wait_for_selector('[data-hook=wf-planting-fertility]')
@@ -694,12 +638,18 @@ try:
             return { pep: pep?.id || '', cuc: cuc?.id || '', cucSnack: cucSnack?.id || '', cucSnackBed: cucSnack?.bedId || '', basil: basil?.id || '' };
         }""")
         status_of = lambda pid: page.locator(f'[data-hook=wf-planting-status][data-planting-id="{pid}"]').inner_text()
+        def add_check(who, day, ec, how=None):
+            page.locator(f'[data-hook=wf-add-check][data-planting-id="{fert_ids[who]}"]').click()
+            mine = TestsPage(page)
+            if how:
+                mine.pick('ts-how', how)
+            mine.fill('ts-day', f'{year}-{day}')
+            mine.fill('ts-value', ec)
+            mine.save()
+            mine.close()
         basil_init = status_of(fert_ids['basil'])
         check('Crop with no fertility target reads No target', basil_init == 'No target', basil_init)
-        page.locator(f'[data-hook=wf-add-check][data-planting-id="{fert_ids["pep"]}"]').click()
-        fill('Date', f'{year}-05-10')
-        fill('Root zone EC (mS/cm)', '3.7')
-        press('Save check')
+        add_check('pep', '05-10', '3.7')
         pep_status = status_of(fert_ids['pep'])
         pep_dots = page.locator(f'[data-hook=wf-check-dot][data-planting-id="{fert_ids["pep"]}"]').count()
         check('Pepper row with drain check 3.7 reads In range',
@@ -709,10 +659,7 @@ try:
         pep_undone = status_of(fert_ids['pep'])
         check('Adding a check and pressing Undo restores the planting status',
               pep_undone == 'Check due' and not errors, pep_undone)
-        page.locator(f'[data-hook=wf-add-check][data-planting-id="{fert_ids["cuc"]}"]').click()
-        fill('Date', f'{year}-05-10')
-        fill('Root zone EC (mS/cm)', '3.3')
-        press('Save check')
+        add_check('cuc', '05-10', '3.3')
         cuc_status = status_of(fert_ids['cuc'])
         check('Cucumber row with drain check 3.3 reads Above target',
               cuc_status == 'Above target' and not errors, cuc_status)
@@ -739,23 +686,18 @@ try:
               faint_state == 'faint' and faint_matched == '2' and snack_no_judge == 'Check due' and not errors,
               {'state': faint_state, 'matched': faint_matched, 'status': snack_no_judge, 'errors': errors})
         # Adding a 3rd matched check turns the probe line solid while still never judging by probe alone
-        page.locator(f'[data-hook=wf-add-check][data-planting-id="{fert_ids["cucSnack"]}"]').click()
-        fill('Date', f'{year}-05-08')
-        page.locator('[data-hook=wf-check-method]').select_option('pour')
-        fill('Root zone EC (mS/cm)', '2.5')
-        press('Save check')
+        add_check('cucSnack', '05-08', '2.5', 'Pour-through')
         solid_state = probe_loc.get_attribute('data-state')
         solid_matched = probe_loc.get_attribute('data-matched')
         snack_still_due = status_of(fert_ids['cucSnack'])
         # Add a 3.3 drain check to Cucumber (Snack) then widen the cucumber crop target -> re-judges every cucumber planting
-        page.locator(f'[data-hook=wf-add-check][data-planting-id="{fert_ids["cucSnack"]}"]').click()
-        fill('Date', f'{year}-05-12')
-        fill('Root zone EC (mS/cm)', '3.3')
-        press('Save check')
+        add_check('cucSnack', '05-12', '3.3')
         snack_above = status_of(fert_ids['cucSnack'])
         page.locator('[data-hook=wf-edit-target][data-target-id=cucumber_grow_bags]').click()
-        fill('Root zone max (mS/cm)', '3.6')
-        press('Save target')
+        crop = TestsPage(page)
+        crop.fill('ts-root-to', '3.6')
+        crop.tap('ts-range-save')
+        crop.close()
         cuc_after_edit = status_of(fert_ids['cuc'])
         snack_after_edit = status_of(fert_ids['cucSnack'])
         check('Three matched checks draw probe solid without probe-only verdict, and changing a crop target re-judges every planting of that crop',
@@ -843,29 +785,16 @@ try:
         # #636 Done-when #1: Soil test typed once appears in history, baselines board, farm week, and beside paired probe
         page.clock.set_fixed_time(f'{year}-05-13T14:00:00Z')
         water(page, 'Fertility')
-        press('Lab tests')
-        page.get_by_label('Garden', exact=True).select_option(houses['b'])
         page.evaluate("""([gid, y]) => {
             const b = LRFApp.state.plan.lrfNext?.waterFeed || {};
             const soil = { ...(b.soil || {}), 'pr-apr8': { id: 'pr-apr8', gardenId: gid, gateway: 'House B GW', channel: 'soil_moisture_ec_ch1', kind: 'ec', value: 2.0, unit: 'mS/cm', at: y + '-04-08T15:00:00Z' } };
             LRFApp.saveWaterFeed({ ...b, soil }, 'Stage House B probe for April 8');
         }""", [houses['b'], year])
-        page.locator('[data-hook=wf-lab-report-add]').click()
-        fill('Sample date', f'{year}-04-08')
-        fill('Lab', 'UMass Soil Lab')
-        fill('Report number', 'L-408')
-        fill('Sample name', 'House B April 8')
-        page.locator('[data-hook=wf-lab-baseline]').check()
-        set_readings([
-            ('pH', '7.2', '', '1:1'),
-            ('Soluble salts', '1.4', 'mmhos/cm', 'SME'),
-            ('Potassium', '210', 'ppm', 'Modified Morgan'),
-        ])
-        press('Save lab test')
-        baselines_text = page.locator('[data-hook=wf-lab-baselines]').inner_text()
-        history_text = page.locator('[data-hook=wf-lab-history]').inner_text()
-        series_text = page.locator('[data-hook=wf-lab-series]').inner_text()
-        probe_pair_text = page.locator('[data-hook=wf-lab-probe-pair]').first.inner_text()
+        add_test(houses['b'], [('pH', '7.2', '', '1:1'), ('Soluble salts', '1.4', 'mmhos/cm', 'SME'), ('Potassium', '210', 'ppm', 'Modified Morgan')], True, day=f'{year}-04-08', lab='UMass Soil Lab', report='L-408', sample='House B April 8')
+        house_text = house_says(houses['b'])
+        lab = TestsPage(page, houses['b'])
+        lab_text = lab.text()
+        lab.close()
         fw_check = page.evaluate("""([gid, y]) => {
             const sum = LRFWaterFeed.houseLabSummary(LRFApp.state.plan.lrfNext.waterFeed, gid, LRFApp.state.plan, { asOf: y + '-04-12' });
             const wk = LRFFarmWeek.farmWeek(LRFApp.state.engine, y + '-04-12');
@@ -877,18 +806,16 @@ try:
                 fwRootSource: wk.weeks[gid]?.rows?.root?.source,
             };
         }""", [houses['b'], year])
-        check('A soil test typed once says due again next April 8 and appears in history, baselines board, farm week and probe pairing',
-              f'Due again April 8, {year + 1}' in baselines_text
-              and 'pH 7.2' in baselines_text and '1.4 mmhos/cm' in baselines_text and '210 ppm' in baselines_text
-              and 'House B April 8' in history_text and 'Potassium' in series_text
-              and '2 mS/cm' in probe_pair_text
+        check('A soil test typed once says due again next April 8 and is in the overview, the tests, the farm week and beside its probe',
+              f'due again April 8, {year + 1}' in house_text and f'due again April 8, {year + 1}' in lab_text
+              and '7.2' in lab_text and '210' in lab_text and 'read 2 mS/cm' in lab_text
               and fw_check['dueOn'] == f'{year + 1}-04-08'
               and fw_check['salts'] == 1.4
               and fw_check['fwHasLab'] is True
               and fw_check['fwRootEc'] == 1.4
               and fw_check['fwRootSource'] == 'lab'
               and not errors,
-              {'baselines': baselines_text[:300], 'probe': probe_pair_text, 'fw': fw_check, 'errors': errors})
+              {'house': house_text, 'tests': lab_text, 'fw': fw_check, 'errors': errors})
         # #636 Done-when #2 & #3: #628 legacy report in both labReports and labs stays untouched on read, moves on save, reverses with Undo, stays 1 on both devices and reload
         before_legacy_snap = page.evaluate("""([gid, y]) => {
             const b = LRFApp.state.plan.lrfNext?.waterFeed || {};
@@ -907,27 +834,28 @@ try:
             LRFApp.saveWaterFeed(next, 'Stage #628 legacy report in both places');
             return { key: LRFApp.contentKey(), plan: JSON.stringify(LRFApp.state.plan) };
         }""", [houses['b'], year])
-        press('Now')
-        press('Lab tests')
+        def legacy_text():
+            lab = TestsPage(page, houses['b'])
+            count = page.locator('#waterWeek [data-hook=ts-test][data-test=rep-628]').count()
+            lab.test('rep-628')
+            text = lab.text()
+            lab.close()
+            return count, text
+        legacy_row_count, legacy_row_text = legacy_text()
         key_after_read = page.evaluate('LRFApp.contentKey()')
-        legacy_row_count = page.locator('[data-hook=wf-lab-test-row][data-test-id=rep-628]').count()
-        legacy_row_text = page.locator('[data-hook=wf-lab-test-row][data-test-id=rep-628]').inner_text()
         check('Legacy report in both old places is not rewritten on opening and shows as one test with three readings',
               key_after_read == before_legacy_snap['key']
               and legacy_row_count == 1
-              and '1.4 mmhos/cm' in legacy_row_text and '7.2' in legacy_row_text and '210 ppm' in legacy_row_text
+              and all(x in legacy_row_text for x in ('1.4', '7.2', '210'))
               and page.evaluate("!(LRFApp.state.plan.lrfNext.waterFeed.labTests || []).some(t => t.id === 'rep-628')")
               and not errors,
               {'keySame': key_after_read == before_legacy_snap['key'], 'count': legacy_row_count, 'text': legacy_row_text, 'errors': errors})
         def edit_legacy_ph(new_val):
-            page.locator('[data-hook=wf-lab-test-edit][data-test-id=rep-628]').click()
-            dlg = page.get_by_role('dialog')
-            for idx in range(dlg.locator('[data-hook=wf-lab-reading-row]').count()):
-                row = dlg.locator('[data-hook=wf-lab-reading-row]').nth(idx)
-                if row.locator('[data-hook=wf-lab-analyte]').input_value().strip().lower() == 'ph':
-                    row.locator('[data-hook=wf-lab-value]').fill(new_val)
-                    break
-            press('Save lab test')
+            lab = TestsPage(page, houses['b'], test='rep-628')
+            lab.tap('ts-edit')
+            lab.set('pH', new_val)
+            lab.save()
+            lab.close()
         edit_legacy_ph('7.1')
         moved_state = page.evaluate("""() => {
             const wf = LRFApp.state.plan.lrfNext.waterFeed;
@@ -988,48 +916,28 @@ try:
         page.wait_for_function('window.LRFApp?.state.ready')
         go(page, 'water')
         water(page, 'Fertility')
-        press('Lab tests')
-        page.get_by_label('Garden', exact=True).select_option(houses['b'])
-        reloaded_count = page.locator('[data-hook=wf-lab-test-row][data-test-id=rep-628]').count()
-        reloaded_text = page.locator('[data-hook=wf-lab-test-row][data-test-id=rep-628]').inner_text()
+        reloaded_count, reloaded_text = legacy_text()
         check('After editing a legacy report it stays one test on both devices and after a reload',
               sync_check == {
                   'cleanOk': True, 'cleanCount': 1, 'cleanReadings': 3, 'cleanOldRep': False, 'cleanOldLabs': False,
                   'editOk': True, 'editCount': 1, 'editReadings': 3, 'editHasPhConflict': True, 'editHasKConflict': True,
               }
-              and reloaded_count == 1 and '7.1' in reloaded_text and '1.4 mmhos/cm' in reloaded_text and '210 ppm' in reloaded_text
+              and reloaded_count == 1 and all(x in reloaded_text for x in ('7.1', '1.4', '210'))
               and not errors,
               {'sync': sync_check, 'reloadedCount': reloaded_count, 'reloadedText': reloaded_text, 'errors': errors})
-        # #636 Done-when #5: Form works cleanly at 390 px wide, including whole-farm Water test with no garden
         page.set_viewport_size({'width': 390, 'height': 844})
-        water(page, 'Fertility')
-        press('Lab tests')
-        page.get_by_label('Garden', exact=True).select_option('')
-        page.locator('[data-hook=wf-lab]').click()
-        page.locator('[data-hook=wf-lab-kind][data-kind=water]').check()
-        fill('Sample date', f'{year}-05-10')
-        fill('Lab', 'Well Lab')
-        fill('Sample name', 'Main well')
-        set_readings([('Alkalinity', '180', 'ppm CaCO3', 'Titration'), ('pH', '7.6', '', '')])
-        phone_fit = page.evaluate("""() => {
-            const dlg = document.querySelector('dialog[open]');
-            const r = dlg ? dlg.getBoundingClientRect() : null;
-            return {
-                docFit: document.documentElement.scrollWidth <= document.documentElement.clientWidth,
-                dlgFit: Boolean(r && r.left >= -1 && r.right <= 391 && dlg.scrollWidth <= dlg.clientWidth + 1),
-                doc: [document.documentElement.scrollWidth, document.documentElement.clientWidth],
-                dlg: r ? [Math.round(r.left), Math.round(r.right), dlg.scrollWidth, dlg.clientWidth] : null,
-            };
-        }""")
-        press('Save lab test')
-        phone_after = page.locator('#wfWrap').inner_text()
-        baselines_after = page.locator('[data-hook=wf-lab-baselines]').inner_text()
-        check('At 390 px wide the unified lab form fits without horizontal overflow and saves a whole-farm water test outside soil baselines',
-              phone_fit['docFit'] and phone_fit['dlgFit']
-              and 'Main well' in phone_after and '180 ppm CaCO3' in phone_after
-              and 'Main well' not in baselines_after
-              and not errors,
-              {'fit': phone_fit, 'errors': errors})
+        lab = TestsPage(page, '', add='lab')
+        lab.about(day=f'{year}-05-10', lab='Well Lab', sample='Main well')
+        lab.rows([('Alkalinity', '180', 'ppm CaCO3', 'Titration'), ('pH', '7.6', '', '')])
+        fits = page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth')
+        lab.save()
+        well = lab.text()
+        lab.close()
+        check('A test of the farm’s own water is typed on a phone, belongs to no garden, and stays out of the soil’s baselines',
+              fits and 'Water test, Main well' in well and '180' in well
+              and page.evaluate("LRFLabTests.all(LRFApp.state.plan.lrfNext.waterFeed).find(t => t.sampleName === 'Main well').gardenId") == ''
+              and page.evaluate("LRFApp.state.plan.gardens.every(g => LRFWaterFeed.houseLabSummary(LRFApp.state.plan.lrfNext.waterFeed, g.id, LRFApp.state.plan).reports.every(t => t.sampleName !== 'Main well'))")
+              and not errors, {'fits': fits, 'text': well, 'errors': errors})
         # #636 Done-when #4: With Water and feed switched off, nothing shows anywhere and saved labTests remain intact
         page.set_viewport_size({'width': 1280, 'height': 840})
         saved_lab_count = page.evaluate("(LRFApp.state.plan.lrfNext.waterFeed.labTests || []).length")

@@ -307,7 +307,7 @@ with sync_playwright() as pw:
         # a variety's Details half filled in, the cursor already in another box: the same
         B.evaluate("() => { LRFApp.setView('seeds'); LRFSeeds.select({ type: 'variety', id: LRFApp.state.plan.varieties.find(v => v.active !== false && !v.deleted).id }); }"); settle(B)
         if not B.evaluate("!!document.querySelector('[data-hook=\"seed-card-edit\"]')"):
-            B.click('[data-hook="seed-card-row"][data-row="details"] [data-hook="seed-card-row-head"]')
+            B.click('[data-hook="seed-card-details-open"]')
         B.click('[data-hook="seed-card-edit"]')
         B.fill('[data-hook="seed-card-form"] [name="dtmMin"]', '58')
         B.select_option('[data-hook="seed-card-form"] [name="basis"]', 'transplant'); B.focus('[data-hook="seed-card-form"] [name="notes"]')

@@ -108,22 +108,22 @@ with sync_playwright() as pw:
     check("at 1024 px closing What's new returns focus to its key, and a newer build shows its dot on the farm's name",
           back["hook"] == "changes-open" and dot["content"] not in ("none", "normal", "") and dot["w"] == "8px", {"focus": back, "dot": dot})
 
-    # Seeds horizontal scroll at 1024 px
+    # Seed at 1024 px: columns leave the list, and nothing runs off the side
     go(page, 'seeds'); page.wait_for_timeout(500)
     page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
     seeds1024 = page.evaluate("(() => {" + HOOKS + """
       const sc = hook('seeds-scroll'), tbl = hook('seeds-table');
       const sr = sc ? sc.getBoundingClientRect() : null, tr = tbl ? tbl.getBoundingClientRect() : null;
       return {
-        overflowX: sc ? getComputedStyle(sc).overflowX : '',
+        inside: !!sc && sc.scrollWidth <= sc.clientWidth + 1,
         scrollInView: !!sr && sr.width > 0 && sr.left >= 0 && sr.right <= innerWidth + 1,
         tableDrawn: !!tr && tr.width > 0,
         pageScroll: document.documentElement.scrollWidth,
         vw: innerWidth
       };
     })()""")
-    check("at 1024 px Seeds scroll container has overflow-x auto and the page does not overflow horizontally",
-          seeds1024["overflowX"] == "auto" and seeds1024["scrollInView"] and seeds1024["tableDrawn"] and seeds1024["pageScroll"] <= 1024, seeds1024)
+    check("at 1024 px the Seed list fits its room, and the page does not scroll sideways",
+          seeds1024["inside"] and seeds1024["scrollInView"] and seeds1024["tableDrawn"] and seeds1024["pageScroll"] <= 1024, seeds1024)
     page.screenshot(path=str(shots / "layout-1024-seeds.png"))
     ctx.close()
 

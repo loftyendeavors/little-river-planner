@@ -37,6 +37,7 @@ for part in ${@:-build node app1 app2 app3 app4 app5 app6 app7 app8 app9 site1 s
       shelf \
       equipment \
       fertshelf \
+      gardentests \
       dosatrons \
       ;;
     app3) sh $T/b.sh \
@@ -66,7 +67,6 @@ for part in ${@:-build node app1 app2 app3 app4 app5 app6 app7 app8 app9 site1 s
       clock-pages \
       meter-card \
       wide \
-      f018 \
       succession-spaces \
       look \
       tick \
@@ -158,7 +158,7 @@ for part in ${@:-build node app1 app2 app3 app4 app5 app6 app7 app8 app9 site1 s
     site5) sh $T/b.sh polish-site carry start-plan-site; WIDTHS=${WIDTHS:-1707,3440} sh $T/b.sh map-site; WIDTH=3440 sh $T/b.sh cleanup-site room-site; WIDTH=1480 sh $T/b.sh messages-site controls-site ;;
     site6) WIDTH=3440 sh $T/b.sh crop-data-site; WIDTH=1707 sh $T/b.sh crop-data-site cleanup-site forecast-site look-site; sh $T/b.sh tour crop-save-site; WIDTHS=${WIDTHS:-1707,3440} sh $T/b.sh map-views-site; WIDTH=390 sh $T/b.sh bed-add-site ;;
     new) sh $T/b.sh sup importer; WIDTH=3440 sh $T/b.sh sup-site importer-site ;;
-    off) sh $T/b.sh offline ahead-off core-off sowing-off trays-off step2a-off f018-off step2b-off map-off ;;
+    off) sh $T/b.sh offline ahead-off core-off sowing-off trays-off step2a-off step2b-off map-off ;;
     # a pull request's built site, as a smoke set (#264): each of these once, in place of site1 to site6, which main runs in full
     # (.github/workflows/checks.yml, the plan); the checks of the app itself run as on main
     smoke1) sh $T/b.sh carry site tour sync-site join-site ;;

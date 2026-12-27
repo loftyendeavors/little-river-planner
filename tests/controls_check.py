@@ -209,26 +209,19 @@ def run(pw):
     check("unticking “Sheltered crates stand on the floor” counts them on the benches, and Undo puts them back on the floor",
           bool(crates) and crates["was"] is True and crates["bench"] and crates["own"] == "bench" and crates["now"] is False and crates["back"], crates)
 
-    # ══ 6. Seeds: a crop's heading ══
-    sd = js("""A.setView('seeds'); await sleep(900); const head = hooks('seeds-crop-head').find(r => hook('seeds-edit-crop', r) && hook('seeds-add-variety', r));
+    # ══ 6. Seed, by crop: a crop's heading ══
+    sd = js("""A.setView('seeds'); await sleep(900); document.querySelector('#sdHeadings [data-sort="crop"]').click(); await sleep(300); const head = hooks('seeds-crop-head').find(r => hook('seeds-edit-crop', r) && hook('seeds-add-variety', r));
       if (!head) return null; head.scrollIntoView({ block: 'center' }); await sleep(200); window.__head = head;
       return { crop: head.dataset.crop, edit: look(hook('seeds-edit-crop', head)), add: look(hook('seeds-add-variety', head)), open: hook('seeds-crop-fold', head).getAttribute('aria-expanded') };""")
-    check("a crop's heading in Seeds holds Edit crop and Add a variety as two small bounded buttons, unseen at rest",
-          bool(sd) and all(asButtonOk(sd[k], 28) and sd[k]["edge"] and sd[k]["strength"] == 0 for k in ("edit", "add")), sd)
+    check("a crop's heading on Seed holds its figures and Add a variety as two keys", bool(sd) and sd["edit"] and sd["add"], sd)
     if sd:
-        page.locator(f'[data-hook="seeds-crop-head"][data-crop="{sd["crop"]}"]').hover(); wait(400)
-        pointed = js("const h = window.__head; return [look(hook('seeds-edit-crop', h)).strength, look(hook('seeds-add-variety', h)).strength];")
         page.screenshot(path=str(shots / f"seeds-heading-{WIDTH}.png"))
-        check("pointed at, the heading shows them", pointed == [1, 1], pointed)
-        page.mouse.move(2, WIDTH // 4 if WIDTH < 900 else 300); wait(300)
-        keyed = js("const h = window.__head, away = look(hook('seeds-edit-crop', h)).strength; hook('seeds-crop-fold', h).focus(); await sleep(300); return [away, look(hook('seeds-edit-crop', h)).strength, look(hook('seeds-add-variety', h)).strength];")
-        check("with the keyboard on the heading, it shows them too", keyed == [0, 1, 1], keyed)
-        # Edit crop opens the crop on Crop data, the one home of its figures
+        # Every crop is the one home of a crop's figures
         edit = js("""const h = window.__head, id = h.dataset.crop, n = eng().crop(id).name; hook('seeds-edit-crop', h).click(); await sleep(500);
           const shows = A.state.view === 'assume' && LRFCropView.state.cur === id; A.setView('seeds'); await sleep(600);
           const head = hooks('seeds-crop-head').find(r => r.dataset.crop === id);
           return { name: n, shows, open: head && hook('seeds-crop-fold', head).getAttribute('aria-expanded'), key: A.contentKey() };""")
-        check("Edit crop opens that crop on Crop data, and leaves its heading as it was", edit["shows"] and edit["open"] == sd["open"], edit)
+        check("Its figures opens that crop on Every crop, and leaves its heading as it was", edit["shows"] and edit["open"] == sd["open"], edit)
         add = js("""const head = hooks('seeds-crop-head').find(r => r.dataset.crop === arg); hook('seeds-add-variety', head).click(); await sleep(500);
           const d = document.querySelector('dialog[open]'), out = { open: !!d, words: d ? d.textContent.slice(0, 200) : '', name: eng().crop(arg).name };
           if (d) { d.dispatchEvent(new Event('cancel', { cancelable: true })); const c = d.querySelector('button'); await sleep(200); if (d.open) d.close(); } return out;""", sd["crop"])

@@ -151,10 +151,12 @@ Before a new date is applied, the window says which harvests and yields would ch
 
 ## Seed
 
-- Add a packet with the line at the top, or press **+ lot** beside a variety.
+- The list stands by first sowing. The bar under **Is there enough?** is what is on hand, then what is ordered, against what is still to sow. Orange means order now.
+- Press a variety to open it: what to buy, its packets, and each day it is sown. **Enter another packet** there takes what came.
+- **Add** at the top takes a packet of any variety, or a new variety from its product page, by hand, or a new crop.
 - **Count seed** shows every packet with pictures of how full it is. Press the one that matches.
-- **Order sheet…** lists what is short today, by supplier, in the pack sizes that cost least. **Mark as ordered** puts those lines on order, so they stop counting as short.
-- **Add from a link** reads a variety from a supplier's product page. If the page can't be read, paste its text instead.
+- **Orders** lists what is short today, by supplier, in the pack sizes that cost least. **Mark as ordered** puts those lines on order, so they stop counting as short.
+- **A variety, from its page** reads a supplier's product page. If the page can't be read, paste its text instead.
 - A planned sowing never touches stock. Only a recorded one does.
 
 ## The Forecast
@@ -181,6 +183,8 @@ These need services of the farm's own, and Climate and Water can be switched off
   **Soil meters** shows a garden's beds to their length. Press a bed at the spot where a meter goes, and it keeps how many feet that is from the top. Press a meter for its last seven days: water for the roots, soil temperature and soil EC, and when that bed is watered next. Moved to another bed or replaced, a meter starts a new history, and the old one stays with the old bed. A file of readings and a wrong reading are under **More about it**.
   A meter is read by its own scale once it is marked. On its page, or in Today, press **Mark full** the morning after a soak and **Mark refill point** the first hot midday the leaves droop and recover by evening. Until then its figures say "estimated".
   **Fertilizer on the shelf** draws the bags of each kind, with the pounds left, and says which runs out first and how many bags to buy by which day. Pick a kind, then write down what you **Bought**, **Counted** or **Spread**; Undo takes it back. Give each kind its bag weight and count the shelf once: from then on every fill of a tank and every spreading comes off it. The day to buy by comes from the fills still to come, so a tank has to be filled twice before there is one. **See the order** adds up the season, takes pounds you mean to spread by hand, and downloads the list.
+
+  **Tests** opens from a garden's page. Press **Add a test** and type a lab report's numbers with the low and high printed beside each: they alone say what is low, good or high, and a number without them is only shown. Rows can be pasted from a spreadsheet. Where nitrogen, phosphorus or potassium is low, the page says how many pounds of which fertilizer on your shelf cover what is still to go of the year's goal, and **Plan it** puts that on Today. It needs the year's goal, and the label of what you feed. A pH or EC from your own meter is added there too; EC of drained water is judged by its crop's range, which you can change.
   **This week** sizes every zone from its soil, its crops and the forecast. **Approve** says yes to all of them at once, a zone can be left out, and a zone that would go too dry before Monday asks for one more run. An approval is kept in the plan. It isn't sent to the clocks, so set the minutes there.
 - **Orders** shows restaurant requests once the orders service is set up ([worker/orders](../worker/orders/README.md)).
 

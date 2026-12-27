@@ -1988,5 +1988,5 @@
     document.addEventListener('pointerdown', e => { if (ui.menu && !(e.target.closest && e.target.closest('.np-cr-dots, .hint'))) { ui.menu = false; schedule(); } }, true);
   }
 
-  root.LRFCropView = { init, act, hold, takeBack, leave: (id, go) => (!ui.table && ui.cur === id ? (go(), true) : leave(go)), open, check, ask, add: adder, loose, crops, focusNext: key => { ui.focus = key; schedule(); }, state: ui };
+  root.LRFCropView = { init, act, hold, takeBack, leave: (id, go) => (!ui.table && ui.cur === id ? (go(), true) : leave(go)), open, goTo, check, ask, add: adder, loose, crops, focusNext: key => { ui.focus = key; schedule(); }, state: ui };
 })(window);

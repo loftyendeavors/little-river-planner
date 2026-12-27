@@ -25,7 +25,7 @@ def press_page(page, view):
         if page.evaluate("LRFApp.state.view") != view:
             page.click(f'.np-sides:visible [data-side="{view}"]')
         return
-    tab, beside = f'[data-view-btn="{view}"]', f'.view:not([hidden]) .np-head [data-page="{view}"]'
+    tab, beside = f'[data-view-btn="{view}"]', f'.np-head [data-page="{view}"]:visible'
     here = page.locator(f'.np-word[data-open] {tab}')   # the pages of the word just left are still fading out
     if not here.is_visible() and page.locator(beside).is_visible():
         page.click(beside)
@@ -139,6 +139,14 @@ def full_planner(page):
     """On a phone, to the whole planner. Anywhere else it is there already."""
     if on_phone(page):
         more(page, 'full-planner')
+
+
+def seed_photos(page):
+    """Seed: press Photos, which turns the list to photos and back. In a narrower window it is a line of the page's own More."""
+    key = page.locator('[data-sd-tab="gallery"]')
+    if not key.is_visible():
+        page.click('[data-hook="seeds-more"]')
+    key.click()
 
 
 def farm_page(page):
@@ -366,6 +374,79 @@ class ShelfPage:
 
     def save(self):
         self.tap('fs-save')
+
+    def close(self):
+        self.tap('gw-close')
+
+
+class TestsPage:
+    """The tests of a garden, or with no garden those of the whole farm: a test pressed, and one typed in or mended."""
+
+    def __init__(self, page, garden=None, **opts):
+        self.page = page
+        if garden is not None:
+            page.evaluate('([id, opts]) => LRFWaterView.openTests(id, opts)', [garden, opts])
+        self.page.locator('#waterWeek [data-show=tests]').wait_for()
+
+    def hook(self, name):
+        return self.page.locator(f'#waterWeek [data-hook={name}]')
+
+    def tap(self, name):
+        self.hook(name).first.click(timeout=5000)
+
+    def fill(self, name, value):
+        self.hook(name).first.fill(str(value))
+
+    def pick(self, name, words):
+        """One of a row of choices."""
+        self.hook(name).get_by_role('button', name=words, exact=True).click()
+
+    def test(self, id):
+        """A test in the list beside; a phone keeps the list behind a press."""
+        if self.hook('ts-list').count():
+            self.tap('ts-list')
+        self.page.locator(f'#waterWeek [data-hook=ts-test][data-test="{id}"]').click()
+
+    def read(self, name):
+        """One number on its tube."""
+        return self.page.locator(f'#waterWeek [data-hook=ts-read][data-name="{name}"]')
+
+    def choose(self, field, value):
+        """One of a list: kind, garden, planting or crop."""
+        self.hook(f'ts-{field}').select_option(value)
+
+    def chosen(self, field):
+        return self.hook(f'ts-{field}').input_value()
+
+    def about(self, **fields):
+        """What the report says of itself: day, lab, report, sample, note."""
+        for key, value in fields.items():
+            self.fill(f'ts-{key}', value)
+            self.hook(f'ts-{key}').first.dispatch_event('change')
+
+    def rows(self, rows):
+        """The report's numbers, in place of what stood there: what was tested, number, unit, method, low, high."""
+        while self.hook('ts-row').count():
+            self.tap('ts-row-out')
+        for i, row in enumerate(rows):
+            self.tap('ts-row-add')
+            for key, value in zip(('analyte', 'value', 'unit', 'method', 'low', 'high'), row):
+                self.hook('ts-row').nth(i).locator(f'[data-hook=ts-cell-{key}]').fill(str(value))
+
+    def set(self, name, value):
+        """One number of the report put right."""
+        cells, values = (self.hook(f'ts-cell-{key}') for key in ('analyte', 'value'))
+        at = next(i for i in range(cells.count()) if cells.nth(i).input_value().strip().lower() == name.lower())
+        values.nth(at).fill(str(value))
+
+    def bed(self, id):
+        self.page.locator(f'#waterWeek [data-hook=ts-bed][data-bed="{id}"]').click()
+
+    def save(self):
+        self.tap('ts-save')
+
+    def text(self):
+        return self.page.locator('#waterWeek').inner_text()
 
     def close(self):
         self.tap('gw-close')

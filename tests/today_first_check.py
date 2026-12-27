@@ -726,7 +726,7 @@ def run(pw):
     # Review stock opens Seeds on Pewter Heart
     p749.locator('[data-hook="tasks-seed-short-line"][data-stock-key="v:v_named_gcid34"] [data-hook="tasks-seed-short-stock"]').click()
     settle(p749)
-    opened_seeds = js(p749, "return { view: S.view, phone: document.body.classList.contains('phone'), panel: ($('sdPanel') || {}).textContent || '' };")
+    opened_seeds = js(p749, "return { view: S.view, phone: document.body.classList.contains('phone'), panel: (document.querySelector('[data-hook=seed-card]') || {}).textContent || '' };")
     check("#749: Review stock link opens Seeds on Pewter Heart",
           opened_seeds["view"] == "seeds" and not opened_seeds["phone"] and "Pewter Heart" in opened_seeds["panel"], opened_seeds)
     b749.close()
@@ -829,7 +829,7 @@ def run(pw):
     settle(p25)
     p25.locator('#toast [data-hook="toast-action"]', has_text="Review stock").click()
     settle(p25)
-    rev25 = js(p25, "return { view: S.view, phone: document.body.classList.contains('phone'), panel: ($('sdPanel') || {}).textContent || '' };")
+    rev25 = js(p25, "return { view: S.view, phone: document.body.classList.contains('phone'), panel: (document.querySelector('[data-hook=seed-card]') || {}).textContent || '' };")
     check("#749 P2: Review stock from bulk toast opens Seeds on an affected variety",
           rev25["view"] == "seeds" and not rev25["phone"] and any(v in rev25["panel"] for v in ("Sable Gold", "Sable Sprite", "Meadow Tide", "Kestrel Dawn", "Copper Drift")), rev25)
     b25.close()
