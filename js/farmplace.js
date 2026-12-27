@@ -118,13 +118,12 @@
     ui.lines.textContent = line || (every ? `A height line every ${every} ft` : 'Flat, with no height lines');
   }
   async function keep() {
-    const at = photo.at(), wait = new Promise(done => setTimeout(done, 3000));
+    const at = photo.at(), town = called, wait = new Promise(done => setTimeout(done, 3000));
     ui.keep.disabled = true;
     await Promise.race([naming, wait]);
-    ui.keep.disabled = false;
     if (!ui.sheet.open) return;
     if (held.text) await App.keepLand(held.text);
-    App.setPlace({ ...at, name: called ? called.name : '' });
+    App.setPlace({ ...at, name: town ? town.name : '' });
     ui.sheet.close();
   }
 
@@ -151,7 +150,9 @@
       } }, h('label', Parts.icon('find'), ui.box), Parts.key('', here, { icon: 'here', look: 'pale', label: 'Use where I am' })),
       ui.said, ui.found, ui.photo, ui.by, ui.land, ui.keep);
     document.body.append(ui.sheet);
-    photo = Photo.create(ui.photo, rested);
+    photo = Photo.create(ui.photo, () => {
+      ui.keep.disabled = true;                                                // until it rests: its town and its land are not known yet
+    }, rested);
     ui.photo.append(pin, h('span.np-locate-tip', 'Move the photo under the pin'),
       h('div.np-locate-zoom', Parts.key('', () => photo.nearer(1), { icon: 'plus', look: 'white', label: 'Closer' }), Parts.key('', () => photo.nearer(-1), { icon: 'minus', look: 'white', label: 'Wider' })));
     new ResizeObserver(() => ui.sheet.open && photo.draw()).observe(ui.photo);

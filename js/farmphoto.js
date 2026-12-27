@@ -21,12 +21,13 @@
 
   /**
    * @param host   the element the photo fills
-   * @param moved  called when the photo has come to rest: ({ lat, lon }, zoom, byHand)
+   * @param moving  called at every change
+   * @param rested  called when the photo has come to rest: ({ lat, lon }, zoom)
    */
-  function create(host, moved) {
+  function create(host, moving, rested) {
     const { h } = root.LRFUI, ground = h('div.np-photo-ground'), sharp = h('img.np-photo-sharp', { alt: '', hidden: true });
     host.append(ground, sharp);
-    let at = spot({ lat: 39.5, lon: -96 }), zoom = LEAST, hand = false, rest = 0, slow = 0, sharpAt = null;
+    let at = spot({ lat: 39.5, lon: -96 }), zoom = LEAST, rest = 0, slow = 0, sharpAt = null;
     const tiles = new Map(), fingers = new Map();
     const size = () => TILE * 2 ** zoom;
 
@@ -88,14 +89,14 @@
       clearTimeout(rest);
       rest = setTimeout(() => {
         sharpen();
-        moved(place(at), zoom, hand);
+        rested(place(at), zoom);
       }, 700);
     }
-    function change(byHand) {
+    function change() {
       at = { x: within(at.x, 0, 1), y: within(at.y, 0, 1) };
-      hand = byHand;
       slow = 0;                                                               // a picture on its way is of ground no longer in view
       draw();
+      moving();
       still();
     }
     /** Nearer or farther by `by` zooms, the ground at (px, py) from the middle held where it is. */
@@ -103,7 +104,7 @@
       const next = within(zoom + by, LEAST, MOST), was = size();
       zoom = next;
       at = { x: at.x + px / was - px / size(), y: at.y + py / was - py / size() };
-      change(px !== 0 || py !== 0 || hand);
+      change();
     }
 
     const fromMiddle = e => {
@@ -127,7 +128,7 @@
       const now = two ? pinch() : fingers.get(e.pointerId);
       at = { x: at.x - (now.x - was.x) / size(), y: at.y - (now.y - was.y) / size() };
       if (two) nearer(Math.log2(now.far / was.far), now.x, now.y);
-      change(true);
+      change();
     });
     for (const end of ['pointerup', 'pointercancel']) host.addEventListener(end, e => fingers.delete(e.pointerId));
     host.addEventListener('wheel', e => {
@@ -140,17 +141,17 @@
       if (e.target !== host || !by) return;
       e.preventDefault();
       at = { x: at.x + by[0] * 24 / size(), y: at.y + by[1] * 24 / size() };
-      change(true);
+      change();
     });
 
     return {
-      /** Put a place under the pin. Not a move by hand: the place keeps the name it came with. */
+      /** Put a place under the pin. */
       go(to, near) {
         at = spot(to);
         zoom = near;
         sharp.hidden = true;
         sharpAt = null;
-        change(false);
+        change();
       },
       nearer: by => nearer(by),
       draw,

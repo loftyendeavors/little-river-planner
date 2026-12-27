@@ -98,7 +98,8 @@ try:
             page.mouse.down()
             page.mouse.move(x + 100, y + 60, steps=4)
             page.mouse.up()
-            page.wait_for_timeout(900)
+            check(f'{on}: nothing is kept while the photo has only just moved: the town is not looked up yet', keep.is_disabled())
+            page.wait_for_function("!document.querySelector('[data-hook=\"place-keep\"]').disabled")
             keep.click()
             page.wait_for_function(f"{PLACE} !== null")
             place = page.evaluate(PLACE)
@@ -118,6 +119,8 @@ try:
             place = page.evaluate(PLACE)
             check(f'{on}: where this device is, named by the town it is in; closer keeps the pin where it was', place == {'lat': 43.2, 'lon': -70.88, 'name': 'Dover, NH'}, place)
             if not phone:
+                read = page.evaluate("['Charleston West Virginia', 'Dover, de', 'Washington', 'St. Paul MN'].map(t => Object.values(LRFFarmFind.townOf(t)).join('|'))")
+                check('a town is read with its state, with or without a comma', read == ['CHARLESTON|WV', 'DOVER|DE', 'WASHINGTON|', 'ST. PAUL|MN'], read)
                 sent = []
                 page.evaluate("LRFApp.linkService = () => ({ base: 'https://sync.example', key: 'a-made-up-token' })")
 
