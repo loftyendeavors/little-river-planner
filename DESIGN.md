@@ -310,7 +310,9 @@ Seeds stands in it: no eyebrow, no standing paragraph, no standing notice, the t
   gives before it is pressed. A day that changes only the job's own dates is saved at once; one that moves the crops after it, or the season's amounts, shows what changes and waits for one
   key. One Undo takes it all back. Late jobs can go to tomorrow together from under their list. Whole week keeps the older calendar.
 - **On a phone** the day is changed by the strip, the title's calendar or Coming up, and the farm bar stands under the list.
-- **Whole week** keeps the older lists under the new head.
+- **Whole week** keeps the older lists under the new head on a computer. **On a phone it is a card a day**, in the order of the week, with Today's own rows: the day's name opens it as a page, one or two
+  jobs of a kind stand each on a line, and three or more are one line that says what they add up to and opens. The field's jobs in it are headed by their areas. Late work stands on the day it was due,
+  and what is late from before this week behind its total. A day with nothing has no card but today, what is done is one line at the end, and a job opens the same card as on the day. A week that is over is what was done, day by day.
 
 **A house's own page** (`js/housepage.js`, `css/page-house.css`) opens from All houses and from Today, under the row of houses.
 

@@ -152,7 +152,7 @@
   function sumsEl(sums, work) {
     if (!sums.length) return null;
     return h('div.np-sums', { 'data-n': sums.length }, sums.map(x => h('button', { type: 'button', 'aria-pressed': x.go ? null : String(work === x.id), 'data-look': x.look,
-      dataset: x.go ? { act: 'day', day: x.go, hook: 'tasks-next' } : { act: 'work', work: x.id, hook: x.id === 'late' ? 'tasks-late' : 'tasks-sum' } },
+      dataset: x.go ? { act: 'day', day: x.go, hook: 'tasks-next' } : x.id === 'late' ? { act: 'work', work: x.id, hook: 'tasks-late' } : { act: 'work', work: x.id, hook: 'tasks-sum' } },
       h('b', num(x.n)), h('span', h('span', x.words), x.note ? h('small', x.note) : null), phone() || x.id === 'rest' ? null : stack(x.rows, sums.length > 2 ? 2 : 3))));
   }
 
@@ -246,10 +246,10 @@
       m.said && m.said.key === t.key ? h('p.np-hot', { role: 'status', dataset: { hook: 'tasks-said' } }, h('b', m.said.word), ` ${m.said.text}`) : null);
   }
   /** A done job: when, and the way back. */
-  function doneEl(t, m) {
+  function doneEl(t, m, inDay) {
     const skipped = t.state === 'skipped', when = t.on === m.now ? 'today' : dayWord(t.on, m.now);
     return h('div.np-do', { dataset: lineData(t) }, h('span.np-did', { 'data-skipped': skipped }, skipped ? null : P.icon('tick')),
-      h('span.np-do-open', P.tile(thumb(t.line)), h('span.np-do-name', h('b', nameOf(t)), h('small', `${skipped ? 'Skipped' : cap(Desk().past(t))} ${when}`))),
+      h('span.np-do-open', P.tile(thumb(t.line)), h('span.np-do-name', h('b', nameOf(t)), h('small', inDay ? `${skipped ? 'Skipped, ' : ''}${underOf(t)}` : `${skipped ? 'Skipped' : cap(Desk().past(t))} ${when}`))),
       act('Undo', { act: 'tick', hook: 'tasks-undo' }, { label: `Undo: ${nameOf(t)}` }));
   }
   /** A job of a house or a field: the greenhouse season's, one a farm walk left, a leak to mend. One with `opens` is answered on a page of its own. */
@@ -435,6 +435,53 @@
     return el ? h('div.np-guest', el) : null;
   };
 
+  // ── the whole week, on a phone ──
+  /** What was recorded, with what was left out said apart: "4 done, 1 skipped". word: of one kind of work, "4 jobs sown". */
+  const recorded = (rows, word) => {
+    const out = rows.filter(t => t.state === 'skipped').length, n = rows.length - out;
+    return [n ? (word ? `${jobs(n)} ${word}` : `${num(n)} done`) : '', out ? `${num(out)} skipped` : ''].filter(Boolean).join(', ');
+  };
+  const FEW = 2;   // this many jobs of one kind stand each on their own line; more are one line that opens
+  /** A day's jobs by the kind of work, in the order the totals have them. A kind with several jobs is one line, with what they add up to. */
+  function kindsEl(m, k, rows, did) {
+    const line = t => (did ? doneEl(t, m, did === 'day') : rowEl(t, m));
+    return WORK.map(w => [w, rows.filter(t => workOf(t) === w[0])]).filter(x => x[1].length).map(([w, mine]) => {
+      if (mine.length <= FEW) return mine.map(line);
+      const id = `week|${k}|${w[0]}`, on = !!m.shown[id], [n, words] = w[0] === 'sun' ? [mine.length, w[3]] : figureOf(w, mine), field = did ? [] : mine.filter(t => t.half === 'field'), names = cropsOf(mine);
+      return h('div.np-wk-kind', { 'data-open': on }, h('button', { type: 'button', 'aria-expanded': String(on), dataset: { act: 'fold', half: id, hook: 'tasks-week-kind' } },
+        stack(mine, 2), h('span', h('b', did ? recorded(mine, Desk().past(mine[0]).toLowerCase()) : `${num(n)} ${words}`), h('small', names.length > 3 ? `${names.slice(0, 2).join(', ')} and ${num(names.length - 2)} more` : list(names))), P.icon('down')),
+        on ? h('div', mine.filter(t => !field.includes(t)).map(line), field.length ? areasEl(field, m) : null) : null);
+    });
+  }
+  /** One day of the week: its name opens it as a page. */
+  function dayCard(m, k, rows, more) {
+    const now = k === m.now, n = rows.length + more.length, gone = k < m.now;
+    return h('section.np-wk-day', { 'aria-label': `${weekday(k)} ${day(d(k))}`, dataset: { day: k, hook: 'tasks-week-day' } },
+      h('button.np-wk-name', { type: 'button', dataset: { act: 'day', day: k, hook: 'tasks-week-open' } }, h('b', now ? 'Today' : weekday(k)), h('span', now ? `${UI.DAYS[d(k).getDay()]} ${d(k).getDate()}` : String(d(k).getDate())), h('small', { 'data-look': gone ? 'hot' : null }, gone ? `${num(n)} late` : n ? jobs(n) : m.done.some(t => t.due === k || t.on === k) ? 'All done' : 'No jobs'), P.icon('right')),
+      n ? h('div', kindsEl(m, k, rows), more.map(houseEl)) : null);
+  }
+  function weekEl(m) {
+    const sums = sumsOf(m), work = sums.some(x => x.id === m.work && !x.go) ? m.work : null, job = m.open ? m.jobs.find(t => t.key === m.open) : null, over = PutOff.card(m, nameOf) || (job ? cardEl(job, m) : null), ahead = m.live || m.later;
+    const days = Array.from({ length: 7 }, (_, i) => plus(m.week, i)), body = [];
+    if (work) body.push(workCard(m));
+    else {
+      body.push(sums.length ? h('section.np-card.np-work', { 'aria-label': 'The week’s work' }, sumsEl(sums, null)) : null);
+      for (const k of days) {
+        if (!ahead) {
+          const did = m.done.filter(t => t.on === k);
+          if (did.length) body.push(h('section.np-wk-day', h('button.np-wk-name', { type: 'button', dataset: { act: 'day', day: k } }, h('b', weekday(k)), h('span', String(d(k).getDate())), h('small', recorded(did)), P.icon('right')), h('div', kindsEl(m, k, did, 'day'))));
+          continue;
+        }
+        const rows = [...m.late, ...m.own].filter(t => t.due === k), more = k === m.now ? m.house.filter(t => !t.done) : [];
+        if (rows.length || more.length || k === m.now) body.push(dayCard(m, k, rows, more));
+      }
+      const house = m.live ? m.house.filter(t => t.done) : [];
+      if (ahead && m.done.length + house.length) body.push(h('section.np-wk-day', h('button.np-do-fold', { type: 'button', 'aria-expanded': String(!!m.shown.week), dataset: { act: 'fold', half: 'week', hook: 'tasks-done-fold' } }, `${recorded([...m.done, ...house])}${m.live ? ' this week' : ''}`, P.icon('down')), m.shown.week ? h('div', days.map(k => kindsEl(m, `did-${k}`, m.done.filter(t => t.on === k), true)), house.map(houseEl)) : null));
+      if (body.length < 2) body.push(h('section.np-wk-day', h('p.np-do-rest', ahead ? 'Nothing is planned this week.' : 'Nothing was recorded this week.')));
+    }
+    return [headOf(m), stripOf(m), body, h('div.np-farm-col', soonCard(m)), h('div.np-under', harvestKey(), act('This season’s records', { act: 'more', hook: 'tasks-more' }, { look: 'quiet' })), over ? h('div.np-veil', { dataset: { act: 'shut' } }, over) : null];
+  }
+
   // ── the page ──
   function dayEl(m) {
     const job = m.open ? m.jobs.find(t => t.key === m.open) : null, put = PutOff.card(m, nameOf), over = put || (job ? cardEl(job, m) : null);
@@ -539,8 +586,8 @@
     UI.clear(host);
     if (large()) m.farm = false;
     if (!m.live || !m.day || phone()) Arrange.stop();
-    if (!m.day || Arrange.on() || (m.farm && !phone())) PutOff.drop();
-    UI.add(host, h('div.np.np-today', { 'data-phone': phone(), 'data-week': !m.day }, Arrange.on() ? Arrange.page(toArrange(m)) : m.farm && !phone() ? [headOf(m), Farm.page(high => restOf(m, high))] : m.day ? dayEl(m) : [headOf(m), stripOf(m), phone() ? h('div.np-under', harvestKey()) : null]));
+    if ((!m.day && !phone()) || Arrange.on() || (m.farm && !phone())) PutOff.drop();
+    UI.add(host, h('div.np.np-today', { 'data-phone': phone(), 'data-week': !m.day }, Arrange.on() ? Arrange.page(toArrange(m)) : m.farm && !phone() ? [headOf(m), Farm.page(high => restOf(m, high))] : m.day ? dayEl(m) : phone() ? weekEl(m) : [headOf(m), stripOf(m)]));
     const rows = host.querySelector('#tkRows');
     if (rows && !m.fresh) rows.scrollTop = at;
   }

@@ -138,8 +138,8 @@ with sync_playwright() as pw:
         ctx.close()
     def every_tray():
         """#783: a hardening row names every tray its variety stands in, shared trays included, opened it says which rows, and the
-        week's sheet says both and the trays in all. April 7, at a phone's width: two lettuces sown Mar 17 in the same trays."""
-        ctx, page = open_page(390, 844)
+        week's sheet says both and the trays in all. April 7: two lettuces sown Mar 17 in the same trays."""
+        ctx, page = open_page(1280, 844)
         ctx.pages[0].close()
         page = ctx.new_page(); page.add_init_script(fake(2027, 4, 7))
         page.on("pageerror", lambda e: errors.append(str(e)))
@@ -155,9 +155,9 @@ with sync_playwright() as pw:
         check("every tray: one line above the two counts the trays once", any(t.endswith("2 varieties share 2 trays") for t in said["carry"]), said)
         key = js(ROW + " return of('p0001').key;")
         page.locator(f'[data-hook="tasks-row"][data-line={json.dumps(key)}] [data-hook="tasks-open"]').click(); wait(600)
-        page.screenshot(path=str(shots / "every-tray-390.png"))
+        page.screenshot(path=str(shots / "every-tray.png"))
         opened = js(ROW + " const r = el('p0001'); return { where: [...r.querySelectorAll('.tk-stand')].map(e => e.textContent), wide: [...r.querySelectorAll('.tk-stand, .tk-sub')].some(e => e.getBoundingClientRect().right > innerWidth + 1) };")
-        check("every tray: opened, the row says which rows of which tray, inside a phone's width", opened["where"] == ["Mar 17 sowing: tray 1 from row 11, into tray 2 to row 4"] and not opened["wide"], opened)
+        check("every tray: opened, the row says which rows of which tray, inside the page's width", opened["where"] == ["Mar 17 sowing: tray 1 from row 11, into tray 2 to row 4"] and not opened["wide"], opened)
         sheet = js("return V.sheet().textContent;")
         check("every tray: the week's sheet says the trays, their rows, and the week's trays in all, each once", all(x in sheet for x in ("trays 1–2 · shared with Flint Dawn", "Mar 17 sowing: tray 1 from row 11, into tray 2 to row 4", "Mar 17 sowing: tray 1, rows 1–10", "14 trays to carry in all")), sheet[:600])
         bench = js("return LRFCrewSheet.benchSheet(E.s2d(A.today())).textContent;")
@@ -649,11 +649,10 @@ with sync_playwright() as pw:
     pd = js(f"const ps = {json.dumps(pk['ids'])}.map(id => S.engine.planting(id)); return {{ done: ps.every(p => p.done && p.done.harden === A.today()), dates: ps.map(p => p.date), toast: document.querySelector('.toast').getBoundingClientRect().right <= innerWidth + 1 }};")
     check("recorded from the phone like anywhere else", pd["done"] and pd["dates"] == [js(f"return E.d2s(E.addDays(E.s2d('{d}'), {pk['late']}));") for d in pk["dates"]] and pd["toast"], pd)
     page.locator('[data-hook="tasks-mode"]').click(); wait(500)
-    page.locator('#tkTabs [data-half="field"]').click(); wait(500)
-    tb = js("const vis = e => getComputedStyle(e).display !== 'none'; return { halves: [...new Set([...document.querySelectorAll('.tk-row')].filter(r => vis(r.closest('.tk-list'))).map(r => r.closest('.tk-list').dataset.half))], sel: document.querySelector('#tkTabs [aria-selected=true]').dataset.half };")
+    tb = js("return { week: V.where().week, day: V.where().day, cards: document.querySelectorAll('[data-hook=tasks-week-day]').length };")
     page.locator('[data-hook="tasks-upcoming-week"]').first.click(); wait(500)
     nx = js("return { week: V.where().week, day: V.where().day };")
-    check("the whole week is one tap away, one list at a time, and the next week one more", tb["halves"] == ["field"] and tb["sel"] == "field" and nx["week"].endswith("-05-10") and nx["day"] is None, [tb, nx])
+    check("the whole week is one tap away, a card a day, and the next week one more", tb["day"] is None and tb["cards"] > 0 and nx["week"].endswith("-05-10") and nx["day"] is None, [tb, nx])
     farm_page(page); wait(300)
     mn = js("$('syncBtn').scrollIntoView(); const m = $('farmView'), s = $('syncBtn').getBoundingClientRect(); return { view: S.view, side: m.scrollWidth > m.clientWidth, sync: s.width > 0 && s.top >= 0 && s.bottom <= innerHeight };")
     check("the farm's page opens within the screen, with Devices and sync in reach", mn["view"] == "farm" and not mn["side"] and mn["sync"], mn)

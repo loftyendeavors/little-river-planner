@@ -829,8 +829,6 @@ td.sd-days { line-height: 1.15; }
 .tk-ring circle { fill: none; stroke-width: 3.5; }
 .tk-ring .track { stroke: var(--tk-hair); }
 .tk-ring .fill { stroke: var(--tk-done); stroke-linecap: round; transition: stroke-dashoffset var(--speed-move) var(--ease), opacity var(--speed-move) var(--ease); }
-.tk-tabs small { font-size: var(--type-13); font-weight: 600; margin-left: 5px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.tk-tabs { display: none; }
 .tk-lists { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-24); align-items: start; }
 .tk-list { background: var(--raised); border-radius: var(--corner-20); box-shadow: var(--tk-card); overflow: hidden; min-width: 0; }
 @supports (overflow: clip) { .tk-list { overflow: clip; } }   /* clip, not hidden, where the browser knows it: a hidden card holds the Late line's sticky head to itself (an older browser clips as before and does not pin it) */
@@ -1570,54 +1568,11 @@ body.phone .view-sow { display: block; }
 body.phone:is([data-view="trays"], [data-view="timeline"], [data-view="assume"]) .view-sow { display: none; }
 body.phone[data-view="trays"] .view-trays, body.phone[data-view="assume"] .view-assume { display: block; }
 body.phone[data-view="timeline"] .view-timeline { display: grid; }
-body.phone .sw-wrap { gap: var(--space-12); }
-body.phone .tk-tabs { display: flex; }
-body.phone .tk-lists { grid-template-columns: minmax(0, 1fr); }
-body.phone .tk-list.off { display: none; }
-body.phone .tk-list > header { padding: var(--space-12) var(--space-16) var(--space-4); }
-body.phone .tk-sec { padding: var(--space-12) var(--space-16) var(--space-4); }
-body.phone .tk-share { padding: 0 var(--space-16); }   /* a low tag: today's first row stays on the first screen of a small phone */
-body.phone .tk-share b { padding-block: 2px; line-height: 1.2; }
-body.phone .tk-more { margin-left: 16px; }
-body.phone .tk-main { grid-template-columns: 44px 42px minmax(0, 1fr) auto; padding: var(--space-12) var(--space-16) var(--space-12) var(--space-8); }
-body.phone .tk-tick { width: 44px; height: 44px; margin-top: 0; }
-body.phone .tk-row + .tk-row::before { left: 110px; }
-body.phone .tk-inner { padding: 0 var(--space-16) var(--space-12) var(--space-16); }
-body.phone .tk-put:not(.late) { display: none; }
-body.phone .tk-fold { padding: var(--space-16) var(--space-16); }
 body.phone .tk-scrim { background: rgba(19, 36, 28, 0.38); animation: tk-fade var(--speed-move) var(--ease); }
 body.phone .tk-pop { left: 0 !important; right: 0; top: auto !important; bottom: 0; width: auto; border-radius: var(--corner-20) var(--corner-20) 0 0; padding: var(--space-8) var(--space-16) var(--space-24); animation: tk-sheet var(--speed-move) var(--ease); max-height: 92%; overflow-y: auto; }
 body.phone .tk-grab { display: block; width: 38px; height: 5px; border-radius: var(--corner-4); background: var(--line); align-self: center; margin-bottom: 2px; }
 body.phone .tk-cell { height: var(--control-phone); width: var(--control-phone); font-size: var(--type-15) !important; }
 body.phone .tk-quick button { padding: var(--space-12) var(--space-16); font-size: var(--type-15) !important; }
-body.phone .tk-upcoming > header { display: block; padding: var(--space-16) var(--space-16) var(--space-8); }
-body.phone .tk-upcoming > header span { display: none; }
-body.phone .tk-up-row { grid-template-columns: minmax(0, 1fr) 14px; row-gap: var(--space-8); padding: var(--space-12) var(--space-16); min-height: var(--control-phone); }
-body.phone .tk-up-wk { grid-column: 1; grid-row: 1; flex-direction: row; align-items: baseline; gap: var(--space-8); }
-body.phone .tk-up-row > .tk-chev { grid-column: 2; grid-row: 1; }
-body.phone .tk-up-cell { grid-column: 1 / -1; }
-body.phone .tk-up-cell > em { display: block; grid-column: 1 / -1; grid-row: 1; font-style: normal; font-size: var(--type-11); font-weight: 700; color: var(--muted); }
-body.phone .tk-up-fig { grid-row: 2; }
-body.phone .tk-up-mix { grid-row: 3; }
-body.phone .tk-up-stack { grid-row: 2 / span 2; }
-body.phone .tk-fill-sizes { display: block; padding: 0 var(--space-16); line-height: 1.4; }   /* on a phone the sizes are words, not tags: today's first rows stay on the first screen */
-body.phone .tk-fill-sizes span { display: inline-block; padding: 0; margin-right: var(--space-12); background: none; }
-/* on a phone Trays to fill is one flowing block of words, its sizes after its figures, and the first group stands close under it:
-   today's heading and its first row stay on the first screen of a 375 × 667 phone */
-body.phone .tk-fill { padding: 0 var(--space-16) var(--space-8); }
-body.phone .tk-fill-head { display: block; padding: 0; }
-body.phone .tk-fill-sizes { display: block; padding: var(--space-4) 0 0; }
-body.phone .tk-late-trays, body.phone .tk-late-btn .tk-wd { display: none; }
-body.phone .tk-late-btn .tk-sec-n { white-space: nowrap; }
-body.phone .tk-fill-head .tk-sec-name { margin-right: var(--space-8); }
-body.phone .tk-fill + .tk-sec { padding-top: var(--space-8); }
-body.phone .tk-share-more { display: none; }
-body.phone .tk-all { min-height: var(--control-phone); }
-body.phone .tk-late-btn { min-height: var(--control-phone); align-items: center; }
-body.phone .tk-put.late { min-height: var(--control-phone); }   /* how a late job is put off on a phone: 44 high to press */
-body.phone .tk-late-jump { min-height: var(--control-phone); }
-body.phone .tk-late-head { padding-right: var(--space-16); }
-body.phone .tk-none { padding: var(--space-12) var(--space-16) var(--space-4); }
 body.phone .as-wrap { padding: var(--space-12) var(--space-16) 120px; }
 body.phone .as-head h2 { font-size: var(--type-24); }
 body.phone .tr-stat { padding: var(--space-8) var(--space-8) var(--space-8); }
@@ -1644,6 +1599,8 @@ body.phone:is([data-view="sow"], [data-view="trays"]) .toast {
   border-radius: var(--corner-20);
   transform: translateY(-14px);
 }
+/* Today's ticks stand at the right of their rows, the benches' at the left. */
+body.phone[data-view="sow"] .toast { left: var(--space-8); right: auto; }
 body.phone:is([data-view="sow"], [data-view="trays"]) .toast.show { transform: translateY(0); }
 body.phone:is([data-view="sow"], [data-view="trays"]) .toast > span {
   min-width: 0;
@@ -2207,12 +2164,11 @@ button.link, .link { padding: 0; border: 0; border-radius: 0; background: none; 
 button.link:hover, .link:hover { color: var(--ink); }
 
 /* One switch: bordered, the chosen side in ink. */
-.seg, .tk-tabs { gap: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--corner-8); background: var(--raised); overflow: hidden; }
+.seg { gap: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--corner-8); background: var(--raised); overflow: hidden; }
 .seg { display: flex; }
-.seg button, .tk-tabs button { flex: 1 1 0; height: auto; min-height: calc(var(--control) - 2px); padding: 0 var(--space-8); border: 0; border-radius: 0; background: none; box-shadow: none; font-size: var(--type-13); font-weight: 600; color: var(--ink-2); }
-.seg button + button, .tk-tabs button + button { border-left: 1px solid var(--line); }
-.seg button[aria-pressed="true"], .tk-tabs button[aria-selected="true"] { background: var(--ink); color: var(--surface); }
-.tk-tabs button[aria-selected="true"] small { color: inherit; opacity: 0.75; }
+.seg button { flex: 1 1 0; height: auto; min-height: calc(var(--control) - 2px); padding: 0 var(--space-8); border: 0; border-radius: 0; background: none; box-shadow: none; font-size: var(--type-13); font-weight: 600; color: var(--ink-2); }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
 .inspector .seg button, table .seg button, .tk-list .seg button { min-height: calc(var(--control-in) - 2px); }
 
 /* One filter pill. */
@@ -2253,8 +2209,6 @@ button.link:hover, .link:hover { color: var(--ink); }
 /* What changed: every build, latest first, opened from the header's chip. A sheet 520 wide; its list scrolls between the title and the foot. */
 
 /* On a phone, what is pressed is 44 high. */
-body.phone .tk-soft { min-height: var(--control-phone); }
-body.phone .tk-tabs button { min-height: calc(var(--control-phone) - 2px); }
 
 /* ───────────────────────────── The frame (DESIGN.md, rule 1) ─────────────────────────────
    A title that says what is on screen, with "?" beside it. One line of figures. The page's own controls. Then the work.
@@ -2809,7 +2763,6 @@ body[data-view="water"] .work { grid-template-rows: minmax(0,1fr); }
   .sd-name { flex: 1; }
   .sd-addlot { position: static; flex: none; margin-left: auto; }
 }
-body.phone .tk-tabs button { min-height: var(--control-phone); }
 body.phone .tk-x, body.phone .tk-calhead button, body.phone .help-btn { min-width: var(--control-phone); min-height: var(--control-phone); }
 body.phone .tk-x, body.phone .tk-calhead button { width: var(--control-phone); height: var(--control-phone); }
 body.phone .as-wrap { padding-top: var(--space-8); }
@@ -3161,10 +3114,8 @@ dialog::backdrop { background: rgb(var(--ink-a) / 0.28); }
 @media (prefers-reduced-motion: reduce) { .btn, .tool-btn, .icon-btn, .chip, .seg button { transition: none; scale: none !important; } }
 
 /* ── 7. second pass ── */
-/* every switch is the same switch: Tasks' Day / Week and its tabs, a picking pattern */
-.tk-tabs { border: 0; background: var(--track); padding: var(--space-4); gap: 2px; border-radius: var(--corner-8); }
-.tk-tabs button { background: none; border: 0; border-radius: var(--corner-4); color: var(--ink-2); }
-.seg button[aria-pressed="true"], .tk-tabs button[aria-selected="true"], .ah-fit[aria-pressed="true"] {
+/* every switch is the same switch */
+.seg button[aria-pressed="true"], .ah-fit[aria-pressed="true"] {
   background: var(--raised); color: var(--ink); border-color: transparent; box-shadow: 0 0 0 1px rgb(var(--ink-a) / 0.05), 0 1px 2px rgb(var(--ink-a) / 0.14), 0 3px 6px -2px rgb(var(--ink-a) / 0.12); }
 .seg button { white-space: nowrap; }
 .seg button small { display: inline; margin-left: 5px; }
@@ -3228,7 +3179,6 @@ select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.o
 .view-trays { background: none; }   /* the Nursery stands on the ground: This week is all of the new look, its other pages are a plate each */
 .view-trays > .tr-wrap[data-tab="week"] { display: block !important; padding: 0; }
 #swWeek { max-width: none; margin: 0; padding: var(--space-12) var(--space-24) 60px; }   /* the whole week's lists, as wide as the head over them */
-.phone #swWeek { padding-inline: var(--space-16); }
 .view-water > .as-wrap { max-width: calc(var(--frame) + 2 * var(--page-pad)) !important; margin-inline: auto; }
 
 .bn-pools, .bn-facts { max-width: none; }
@@ -3503,10 +3453,8 @@ dialog.chef-setup[open] { animation-name: lrf-fade; }
 @media (min-width: 701px) { #wfWrap { padding: var(--page-top) var(--page-pad) 80px; } }
 /* figures stand in columns in a table's head too: a head's own font does not undo them */
 :is(.as, .sd, .au, .wkp, .bn-edit, .tr-plan, .bn-sup, .tr-weeks, .wf-grid-table) :is(thead th, th) { font-variant-numeric: tabular-nums; }
-/* on a phone the plates stand closer to the edge and the switches' tracks are thinner, so a small phone shows Today's first job
-   on its first screen */
+/* on a phone the plates stand closer to the edge */
 body.phone { --gap-plate: var(--space-4); }
-body.phone .tk-tabs { padding: 1px; }
 /* a planting waiting for a bed keeps its picture of 40 in the library's To place list */
 .lib-row.wait-row > .thumb { width: 40px !important; height: 40px !important; }
 
@@ -3550,9 +3498,8 @@ body.phone .tk-tabs { padding: 1px; }
 @media (max-width: 700px) {
   .wf-work-sheet .dialog-actions, .wf-lab-sheet .dialog-actions { bottom: calc(-1 * var(--space-16)); margin-inline: calc(-1 * var(--space-16)); margin-bottom: calc(-1 * var(--space-16)); padding: var(--space-12) var(--space-16) var(--space-16); }
 }
-/* Tasks and phone: drop the stray divider in Nursery/Field switch and keep all phone controls at 44 px */
-.tk-tabs button + button { border-left: 0; }
-body.phone .first-run .btn, body.phone .tk-next,
+/* on a phone every control is 44 px high */
+body.phone .first-run .btn,
 body.phone .pick-sheet :is(button, select, input:not([type="checkbox"])) { min-height: var(--control-phone); }
 body.phone .view-sow .wf-block { background: var(--raised); border-top: 0; border-radius: var(--corner-20); padding: var(--space-16); box-shadow: var(--shadow-card); }
 /* Seeds: quick-lot dropdown stays inside a phone screen; "+ lot" never overlaps a hovered or selected variety's name */

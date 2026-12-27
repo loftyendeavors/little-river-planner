@@ -169,7 +169,7 @@ def run(page):
         check("its cross closes it", hook("tasks-card").count() == 0)
         press("tasks-mode")
     else: page.locator('.np-today nav button', has_text="Whole week").click(); settle()
-    check("the whole week is one press away", js("return V.where().day;") is None and page.locator("#swWrap .tk-list").count() == 2)
+    check("the whole week is one press away", js("return V.where().day;") is None and page.locator("#swWrap " + ('[data-hook="tasks-week-day"]' if PHONE else ".tk-list")).count() >= (1 if PHONE else 2))
     check("Record harvest is there on the whole week too", page.locator('#swWrap [data-act="harvest"]').is_visible())
     check("nothing runs off the side", js("return document.documentElement.scrollWidth <= innerWidth + 1;"))
 
