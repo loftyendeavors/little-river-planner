@@ -4,10 +4,11 @@
  * what follows, a garden is rows on one scale, April to December: pale grows, deep is picked, white is open ground.
  *
  *   const open = LRFMapOpen.make(draw)      draw: what LRFMapDraw.make() gives
- *   open.opened({ spec, laid, dpr, run })   the garden as one finished picture: { c, box }, box counted from the corner of its card.
+ *   open.opened({ spec, laid, dpr, on, run })   the garden as one finished picture: { c, box }, box counted from the corner of its card.
+ *                                           on: { ink, mut, go }, for the words beside the card, which stand on what lies behind the Map
  *                                           run: { was: the spec before, ids }: also every one of those beds as it was and as it is
- *   open.cast({ spec, laid, dpr, three })   the garden in pieces, for the way it opens and closes: its card, every bed by itself, its words
- *   open.yearRows({ spec, laid, dpr })      the garden as rows
+ *   open.cast({ spec, laid, dpr, on, three })   the garden in pieces, for the way it opens and closes: its card, every bed by itself, its words
+ *   open.yearRows({ spec, laid, dpr, on })  the garden as rows
  *   open.paint(ctx, what, spec, laid, x, y) drawn into any canvas, for paper
  *
  * spec is js/mapsay.js's (opened, rows), laid js/maplay.js's (open, openRows): plain values, so that both can be sent to the painter's
@@ -18,6 +19,7 @@
   function make(draw) {
     'use strict';
     const { C, width } = draw, { mix, clear, shades, growing, more, box, text, margin, body, bed, ring, sheet, picture, pictured, plus, cropTone, openTone, crateEnds, CORNER } = draw.kit;
+    let on = C;   // the colors of the words beside the card
     const mid = b => b.q[0] + b.q[2] / 2, middle = (a, b) => (a.q[0] + b.q[0] + b.q[2]) / 2;
     const say = (g, t, x, y, size, weight, color, align = 'center') => text(g, t, x, y, size, weight, color, align);
     /** A name on as few lines as it needs. */
@@ -63,7 +65,7 @@
         (L.beside ? partWords : footWords)(g, list, L, Y[1]);
       }
     }
-    const headColor = b => (b.crop === 'Open' ? C.go : C.ink);
+    const headColor = b => (b.crop === 'Open' ? on.go : on.ink);
     /** The crop over its beds, with a line to the ends of its run. */
     function heads(g, list, L, y) {
       const all = [];
@@ -81,7 +83,7 @@
     }
     function rule(g, a, b, c, half, y) {
       if (a === b) return;
-      g.strokeStyle = clear(C.ink, 0.18);
+      g.strokeStyle = clear(on.ink, 0.18);
       g.lineWidth = 1;
       g.lineCap = 'round';
       g.beginPath();
@@ -103,22 +105,22 @@
       for (const { i, j, said, size } of names) {
         const c = middle(list[i], list[j]);
         pale(g, { dim: list.slice(i, j + 1).every(b => b.dim) }, () => {
-          said.forEach((t, n) => say(g, t, c, top + n * 18, size, 600, C.ink));
+          said.forEach((t, n) => say(g, t, c, top + n * 18, size, 600, on.ink));
           if (said.length === 1) rule(g, list[i], list[j], c, width(said[0], size) / 2 + 10, top - 5);
         });
       }
       const days = top + tall * 18 + 4, thens = days + 25;
       for (const b of list) pale(g, b, () => {
         const weight = b.hot ? 600 : 400, size = [15, 14, 13].find(z => width(b.when, z, weight) <= p - 6) || 13;
-        say(g, b.when, mid(b), key(b) ? days : top, size, weight, b.hot ? C.go : C.mut);
+        say(g, b.when, mid(b), key(b) ? days : top, size, weight, b.hot ? on.go : on.mut);
         if (!b.then) return;
         const one = b.then.join(', ');
         if (width(one, 15, 400) <= p - 10) {
-          say(g, one, mid(b), thens, 15, 400, C.mut);
+          say(g, one, mid(b), thens, 15, 400, on.mut);
           return;
         }
         const z = [15, 14, 13].find(s => width(b.then[0], s, 400) <= p - 9) || 13;
-        b.then.forEach((t, n) => say(g, t, mid(b), thens + n * 17, z, 400, C.mut));
+        b.then.forEach((t, n) => say(g, t, mid(b), thens + n * 17, z, 400, on.mut));
       });
     }
     /** Beds with several varieties, one after the other: each says its name and its day beside its own photo. */
@@ -134,18 +136,18 @@
             const room = side ? 46 : h * (part.f1 - part.f0);
             if (b.parts.length === 1 || said.length * 18 + 18 <= room + 10) say(g, part.when, x, y + said.length * 18 + 1, 15, 400, C.mut, 'left');
           });
-        } else if (b.when) say(g, b.when, mid(b), foot + 30, 16, 600, C.ink);
-        if (b.then) say(g, b.then.join(', '), mid(b), foot + 30, 15, 400, C.mut);
+        } else if (b.when) say(g, b.when, mid(b), foot + 30, 16, 600, on.ink);
+        if (b.then) say(g, b.then.join(', '), mid(b), foot + 30, 15, 400, on.mut);
       });
     }
     const PAIR = 38;   // from one level bed to the next: with less, two lines have no room beside a bed
     /** What stands beside a level bed: its name with a second line under it, or after it where the beds lie too close, if that has room. */
-    function pair(g, L, [first, second], x, y, most, size, weight, color) {
+    function pair(g, L, [first, second], x, y, most, size, weight, color, quiet = on.mut) {
       const close = L.p < PAIR, after = x + width(first, size, weight) + 8;
       say(g, first, x, y + (second && !close ? -3 : 6), size, weight, color, 'left');
       if (!second) return;
-      if (!close) say(g, second, x, y + 17, 15, 400, C.mut, 'left');
-      else if (after + width(second, 15, 400) <= x + most) say(g, second, after, y + 6, 15, 400, C.mut, 'left');
+      if (!close) say(g, second, x, y + 17, 15, 400, quiet, 'left');
+      else if (after + width(second, 15, 400) <= x + most) say(g, second, after, y + 6, 15, 400, quiet, 'left');
     }
     /** Beds that lie level are read from the left: the number, the variety and its crop, the bed, the day and what comes then. */
     function levelWords(g, list, L, x0) {
@@ -155,18 +157,18 @@
       };
       const wide = Math.min(228, Math.max(...list.map(b => width(name(b)[0], 16) + (L.p < PAIR ? 8 + width(name(b)[1], 15, 400) : 0))));
       for (const b of list) pale(g, b, () => {
-        const q = b.q, y = q[1] + q[3] / 2, [first, second] = name(b), color = headColor(b);
+        const q = b.q, y = q[1] + q[3] / 2, [first, second] = name(b);
         if (L.columns > 1) {
           const x = q[0] - 190;
           if (b.number) say(g, b.number, x + 18, y + 5.5, 16, 600, C.mut, 'right');
-          pair(g, L, [first, second], x + 32, y, 150, 16, 600, color);
+          pair(g, L, [first, second], x + 32, y, 150, 16, 600, b.crop === 'Open' ? C.go : C.ink, C.mut);
           say(g, b.when, q[0] + q[2] + 14, y + 5.5, 15, b.hot ? 600 : 400, b.hot ? C.go : C.ink, 'left');
           return;
         }
         const left = x0 - 22 - wide, right = x0 + L.w + 20;
-        if (b.number) say(g, b.number, left - 16, y + (second && L.p >= PAIR ? -3 : 6), 16, 400, C.mut, 'right');
-        pair(g, L, [first, second], left, y, wide, 16, 600, color);
-        pair(g, L, [b.when, b.then && b.then.join(', ')], right, y, 236, 16, b.hot ? 600 : 400, b.hot ? C.go : C.ink);
+        if (b.number) say(g, b.number, left - 16, y + (second && L.p >= PAIR ? -3 : 6), 16, 400, on.mut, 'right');
+        pair(g, L, [first, second], left, y, wide, 16, 600, headColor(b));
+        pair(g, L, [b.when, b.then && b.then.join(', ')], right, y, 236, 16, b.hot ? 600 : 400, b.hot ? on.go : on.ink);
       });
     }
 
@@ -215,8 +217,8 @@
           if (t) say(g, t, from, y + 5.4, 15, 600, { pick: C['on-pick'], in: C.on, later: C.go, done: C.mut }[p.what], 'left');
         });
         const left = o.x - 22 - wide, right = o.x + L.w + 20, [first, second] = c.lines;
-        pair(g, L, [c.crop, c.sub], left, y, wide, 16, 600, C.ink);
-        pair(g, L, [first, second], right, y, 236, 16, c.hot ? 600 : 400, c.hot ? C.go : C.ink);
+        pair(g, L, [c.crop, c.sub], left, y, wide, 16, 600, on.ink);
+        pair(g, L, [first, second], right, y, 236, 16, c.hot ? 600 : 400, c.hot ? on.go : on.ink);
       }
     }
     const KINDS = { beds, towers, crates };
@@ -274,7 +276,7 @@
       sheet(g, { sheet: [o.x, o.y, L.w, L.h], corner: 16, k: 1, house: spec.house, rib: 15, lift: true });
       L.months.forEach(([d, m], i) => {
         const x = o.x + across(L, d);
-        say(g, MONTHS[m], x + 2, o.y - 16, 15, 600, C.ink, 'left');
+        say(g, MONTHS[m], x + 2, o.y - 16, 15, 600, on.ink, 'left');
         if (!i) return;
         g.fillStyle = clear(C.ink, 0.18);
         g.fillRect(x - 0.5, o.y + 6, 1, L.h - 12);
@@ -282,7 +284,7 @@
       spec.rows.forEach((row, i) => {
         const y = o.y + L.pad + i * L.p;
         bars(g, row, L, o, y, size);
-        say(g, row.label, o.x - 18, y + L.thick / 2 + 6, 16, 600, C.ink, 'right');
+        say(g, row.label, o.x - 18, y + L.thick / 2 + 6, 16, 600, on.ink, 'right');
       });
       if (day == null || day < L.from) return;
       g.fillStyle = C.ink;
@@ -292,10 +294,12 @@
     // ── into canvases of their own ──
     const canvas = (w, h) => draw.kit.canvas(Math.max(1, Math.round(w)), Math.max(1, Math.round(h))), pen = c => c.getContext('2d', { willReadFrequently: true });
     /** A sheet of the garden's size with room for its words, and a painter on it that counts from the card's corner. */
-    function page(L, dpr, act) {
+    function page(L, dpr, words, act) {
+      on = words || C;
       const [left, top, right, foot] = L.rim, w = L.w + left + right, h = L.h + top + foot, c = canvas(w * dpr, h * dpr), g = pen(c);
       g.scale(dpr, dpr);
       act(g, { x: left, y: top });
+      on = C;
       return { c, box: [-left, -top, w, h] };
     }
     const onPixels = (q, dpr) => {
@@ -308,12 +312,12 @@
       n.getContext('2d').drawImage(c, -Math.round(x * dpr), -Math.round(y * dpr));
       return n;
     }
-    function openedPicture({ spec, laid: L, dpr, run }) {
-      const whole = page(L, dpr, (g, o) => opened(g, spec, L, o));
+    function openedPicture({ spec, laid: L, dpr, on: words, run }) {
+      const whole = page(L, dpr, words, (g, o) => opened(g, spec, L, o));
       if (!run) return whole;
       const pieces = [], at = new Map(L.boxes), [left, top] = L.rim;
       for (const [kind, s] of [['old', run.was], ['new', spec]]) {
-        const { c } = page(L, dpr, (g, o) => opened(g, s, L, { ...o, noCard: true, noWords: true }));
+        const { c } = page(L, dpr, words, (g, o) => opened(g, s, L, { ...o, noCard: true, noWords: true }));
         for (const id of run.ids) {
           const q = onPixels(at.get(id), dpr);
           pieces.push({ kind, id, c: cut(c, dpr, left + q[0], top + q[1], q[2], q[3]), box: q });
@@ -321,15 +325,15 @@
       }
       return { ...whole, pieces };
     }
-    const yearRows = ({ spec, laid: L, dpr }) => page(L, dpr, (g, o) => rowsOf(g, spec, L, o));
+    const yearRows = ({ spec, laid: L, dpr, on: words }) => page(L, dpr, words, (g, o) => rowsOf(g, spec, L, o));
 
     /**
      * The garden in pieces. A bed whose shape changes on the way is in three: its two ends and its middle, so the ends keep their round and the
      * photo stays a photo while only the middle grows longer. Every box counts from the card's corner.
      */
-    function cast({ spec, laid: L, dpr, three }) {
+    function cast({ spec, laid: L, dpr, on: said, three }) {
       const pieces = [], [left, top] = L.rim, f = v => Math.round(v * dpr) / dpr, PAST = 14, over = 3 / dpr;
-      const layer = o => page(L, dpr, (g, at) => opened(g, spec, L, { ...at, ...o }));
+      const layer = o => page(L, dpr, said, (g, at) => opened(g, spec, L, { ...at, ...o }));
       const card = layer({ noBeds: true, noWords: true });
       pieces.push({ kind: 'card', c: card.c, box: card.box });
       const all = layer({ noCard: true, noWords: true }).c;

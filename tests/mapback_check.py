@@ -2,7 +2,7 @@
 
 A farm without heights stands on fields and is offered no greens; with a place it stands on its own land; every choice changes the
 Map at once and is there after a reload, the grower's photo too; the strength moves the lines alone and paints nothing again; the
-smallest words on both greens keep a contrast of 4 to 1; and the land is seen behind the Map only.
+smallest words on both greens keep a contrast of 4 to 1, those round an opened garden too; and the land is seen behind the Map only.
 usage: python3 -I mapback_check.py <app-dir> <shots-dir>
 """
 import functools
@@ -117,6 +117,25 @@ try:
                 opened()
                 page.wait_for_timeout(100)
                 words = page.evaluate(WORDS)
+                if not phone:
+                    # an opened garden: the words under its card are part of its picture, so they are told from the land by what they change on it
+                    foot = page.evaluate('''async () => {
+                      const { acts, lay, studio } = LRFMapPage, garden = acts().garden;
+                      garden.open(lay().gardens.find(g => g.kind === 'beds' && !garden.laid(g).level && !garden.laid(g).beside), { plain: true });
+                      return true;
+                    }''') and page.wait_for_function('''() => {
+                      const el = document.querySelector('.np-open'), behind = document.querySelector('.np-behind');
+                      if (!el || el.style.opacity !== '1' || !LRFMapPage.studio().idle() || getComputedStyle(behind, '::after').opacity !== '1') return null;
+                      const r = el.getBoundingClientRect();
+                      return [r.left, r.bottom + 12, r.right, r.bottom + 60];
+                    }''').json_value()
+                    said = Image.open(io.BytesIO(page.screenshot())).convert('RGB').crop([round(v) for v in foot])
+                    page.evaluate("document.querySelector('.np-open').style.visibility = 'hidden'")
+                    bare = Image.open(io.BytesIO(page.screenshot())).convert('RGB').crop([round(v) for v in foot])
+                    page.evaluate("LRFMapPage.acts().garden.close(true)")
+                    spots = sorted((against(a, b) for a, b in zip(*(zip(*[iter(x.tobytes())] * 3) for x in (said, bare))) if a != b), reverse=True)
+                    ink = spots[len(spots) // 20] if len(spots) > 200 else 0
+                    check(f'words under an opened garden stand 4 to 1 on the {green} green, {size}', ink >= 4, [round(ink, 2), len(spots)])
                 page.add_style_tag(content='body > :not(.np-behind) { visibility: hidden !important; } body > :not(.np-behind) * { visibility: hidden !important; }')
                 land = Image.open(io.BytesIO(page.screenshot())).convert('RGB')
                 land.save(shots / f'land-{green}-{width}.png')
