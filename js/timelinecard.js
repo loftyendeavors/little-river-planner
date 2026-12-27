@@ -147,7 +147,7 @@
   const sooner = n => `${Math.abs(n) === 7 ? 'A week' : `${['', '', 'Two', 'Three', 'Four'][Math.abs(n) / 7]} weeks`} ${n < 0 ? 'sooner' : 'later'}`;
   const amountOf = (n, p, r) => {
     const unit = rowOf(root.LRFHarvestView.model(), r).unit;
-    return F.amount(n, unit, F.groupOf(r.c, unit, (App.state.engine.plan.lrfNext || {}).groups));
+    return F.amount(F.sendShown(n, unit), unit, F.groupOf(r.c, unit, (App.state.engine.plan.lrfNext || {}).groups));
   };
   const shown = (n, p, r) => num(F.sendShown(n, rowOf(root.LRFHarvestView.model(), r).unit), n < 10 ? 1 : 0);
   function showMoves(id) {
@@ -169,7 +169,7 @@
     const line = (m, i) => h('button', { type: 'button', dataset: { hook: 'tl-moves-bed', key: 'move' + i }, onclick: () => root.LRFTimeline.seeMove(i) }, h('i', num(i + 1)),
       P.tile({ varietyId: m.p.varietyId, cropId: m.p.cropId, color: eng.cropColor(m.r.c), label: m.r.c.vname || m.r.c.name }), h('span', h('b', alone && /^\d/.test(String(m.r.b.bed)) ? `Bed ${m.r.b.bed}` : App.bedLabel(m.r.b)), h('small', sooner(m.days))),
       h('span', h('b', `Sow ${day(firstDayOf(m.r))}`), h('small', `was ${day(firstDayOf(m.was))}`)));
-    return [head(P.tile({ cropId: p.cropId, color: eng.cropColor(r.c), label: r.c.name }, true), `${listName(r.c)}, spread out`, picked.now === picked.was ? `${plural(picked.now, 'week')} of picking, as now` : `${plural(picked.now, 'week')} of picking, not ${num(picked.was)}`),
+    return [head(P.tile({ cropId: p.cropId, color: eng.cropColor(r.c), label: r.c.name }, true), `${listName(r.c)}, spread out`, picked.now === picked.was ? `${plural(picked.now, 'week')} of it, as now` : `${plural(picked.now, 'week')} of it, not ${num(picked.was)}`),
       h('div.np-tl-fullest', h('p', h('b', { dataset: { hook: 'tl-moves-now' } }, amountOf(fullest.now, p, r)), h('small', 'in the fullest week')), h('p', h('b', amountOf(fullest.was, p, r)), h('small', 'as planned'))),
       h('section', twoWeeks(weeks, root.LRFTimeline.hueOf(eng.cropColor(r.c)), n => amountOf(n, p, r), n => shown(n, p, r))),
       h('div.np-tl-fits-list.np-tl-moves', moves.map(line)),

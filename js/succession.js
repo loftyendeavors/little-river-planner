@@ -2156,7 +2156,7 @@
       yield 0;
     }
     const touched = weeks.map((c, i) => stretch.some(own => own[i] > EPS) || moves.some(x => x.then.weeks[i] > EPS));
-    // the fullest week and the weeks of picking are read from every week drawn
+    // the fullest week and the weeks with any of it, picked or kept, are read from every week drawn
     const first = touched.indexOf(true), last = touched.lastIndexOf(true), drawn = list => list.slice(first, last + 1), top = list => Math.max(0, ...drawn(list)), picked = list => drawn(list).filter(n => n > EPS).length;
     const spread = moves.length && top(after) <= top(total) * LOWER ? {
       moves: moves.map(({ p, was, q, r, days }) => ({ p, was, q, r, days })).sort((a, b) => a.r.first - b.r.first),
