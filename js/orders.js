@@ -439,8 +439,15 @@
       throw Error(result?.error || 'Refresh to confirm this order.');
     }
     source.reviewed = stamp;
+    if (!summary) kept = {base,stamp,view:result};
     return result;
   }
+  // The book as it was last read, for the page a harvest is recorded on (js/harvestpage.js): it opens on it at once and reads it again.
+  let kept = null;
+  const lastBook = app => enabled(app) && kept?.base===app.linkService().base ? kept.view : null;
+  /** Is there a plan in the cloud the book has not been read for yet? */
+  const bookIsOld = app => enabled(app) && !!app.sync().chefBase?.() && (kept?.base!==app.linkService().base || kept.stamp!==app.sync().chefBase());
+  const readBook = (app,F) => orderCall({app,F,base:app.linkService().base},{action:'list'});
   const SVG = {
     cal:'<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',
     basket:'<path d="M4 10h16l-1.6 9H5.6zM8 10l3-6M16 10l-3-6"/>',
@@ -503,6 +510,22 @@
     }
     return {orders,waiting:view.orders.filter(o=>o.day===day && o.state==='pending'),
       rows:[...rows.values()].sort((a,b)=>a.name.localeCompare(b.name))};
+  }
+
+  /**
+   * A day's approved crops as the farm's own products, for the page a harvest is recorded on: a Map of the forecast's key to { name, unit, total,
+   * need, kitchens: [{ name, amount, note }] }, in the unit each is sold by. A picking made since the book was read counts at once.
+   */
+  function wanted(view,day,{app,F}) {
+    const {orders,rows} = harvestSheet(view,day), eng = app.state.engine, key = new Map(), mine = harvestOf(app,F), out = new Map();
+    for (const r of F.kept(eng,{year:+day.slice(0,4)}).rows) key.set(stockRow(eng,r)+'|'+r.unit,r.key);
+    for (const r of rows) {
+      const same = x => x.week===r.week && x.row===r.row && x.unit===r.unit, told = view.stock.find(same)?.picked ?? 0;
+      const since = (mine.find(same)?.picked ?? 0)-told, need = Math.min(r.total,Math.max(0,r.need-since));
+      out.set(key.get(r.row+'|'+r.unit) || r.row+'|'+r.unit,{name:r.name,unit:r.unit,total:r.total/1000,need:need/1000,
+        kitchens:r.cells.map((c,i)=>({name:orders[i].name,amount:c.amount/1000,note:[...new Set(c.names)].join(', ')})).filter(c=>c.amount)});
+    }
+    return out;
   }
 
   function mount(host,call,source) {
@@ -1671,9 +1694,7 @@
     host.innerHTML = '<p role="status">Checking restaurant orders…</p>';
     return run({action:'list'});
   }
-  /** Which of Harvest's pages its word opens: Orders while something is to be packed or sent today, else the Forecast. */
-  const opensOn = pages => (pages[0] === 'orders' && pages[1] && !today() ? pages[1] : pages[0]);
-  const api = {init,enabled,visible,open,today,opensOn,mount,harvestOf,pickTotals,pickSources,savePick,shareAvailable,splitBalance,
+  const api = {init,enabled,visible,open,today,lastBook,bookIsOld,readBook,wanted,mount,harvestOf,pickTotals,pickSources,savePick,shareAvailable,splitBalance,
     basketWeights,basketDraft,commitBasket,refreshBasket,deliveryDays,uncovered,crateDraft,splitStamp,
     stockName,otherUseConstraints,otherUseAmount,onHand,harvestSheet};
   if (typeof module === 'object' && module.exports) module.exports = api;

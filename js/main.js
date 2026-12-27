@@ -57,6 +57,7 @@
   root.LRFSowView.init();
   root.LRFHarvestView.init();
   root.LRFOrders.init(App,root.LRFForecast);
+  root.LRFHarvestPage.init();
   root.LRFAhead.init();
   root.LRFSeries.init();
   root.LRFSuccessions.init();
@@ -124,7 +125,7 @@
       open();
       if (App.state.view !== from) Glide.play(document.querySelector('.work'), 'data-turns');
     };
-    keyOf(word).addEventListener('click', turn(() => App.setView(root.LRFOrders.opensOn(pagesOf(word)))));
+    keyOf(word).addEventListener('click', turn(() => App.setView(root.LRFHarvestPage.opensOn(pagesOf(word)))));
     for (const tab of tabsOf(word)) tab.addEventListener('click', turn(() => root.LRFSowView.openPage(tab.dataset.viewBtn)));
   }
   App.on('view', drawWords);
