@@ -15,6 +15,10 @@
  *   Week.record(engine, inventory, p, kind, input, ctx)   -> the planting with that job dated (and pushed, when late)
  *   Week.takeBack(engine, inventory, p, kind, ctx)        -> the planting with that job cleared (and put back)
  *   Week.delay(engine, p, kind, date)            -> the planting with that job put off to a day, on purpose
+ *   Week.delayAll(engine, p, kinds, date)       -> the planting with several of its jobs put off to one day
+ *   Week.makeRoom(engine, edits, build)         -> the crops after those edits that have to move for them, and by how much
+ *   Week.canWait(engine, items, build)          -> how many days those jobs can wait with nothing else moving
+ *   Week.effects(before, after, ids)            -> what a change does to first pickings, amounts and frost
  *   Week.pastPotUp(engine, items, date)          -> the job a potting up moved to that day would come after, or null
  *   Week.skip(p, kind, day | null)               -> the planting with that job skipped, or no longer skipped
  *   Week.fail(p, day | null, at)                 -> the planting marked failed on a day, or no longer marked
@@ -310,8 +314,9 @@
   /** For a row of jobs (items [{ id, kind }]): the earliest job a potting up among them would come after on that day, or null. */
   function pastPotUp(engine, items, date) {
     let first = null;
+    const along = new Set((items || []).filter(i => MOVES.includes(i.kind)).map(i => i.id));   // its next job goes to that day with it, so the order is judged as they are put off (delayAll)
     for (const item of items || []) {
-      const p = item.kind === 'potup' ? engine.planting(item.id) : null, limit = p && tooLate(engine, p, date);
+      const p = item.kind === 'potup' && !along.has(item.id) ? engine.planting(item.id) : null, limit = p && tooLate(engine, p, date);
       if (limit && (!first || limit.date < first.date)) first = limit;
     }
     return first;
@@ -569,6 +574,163 @@
     }
     return { planting, days, from: was, to: date, moves: true };
   }
+  /** Jobs of one planting in the order they are put off together: those that move it first, from its sowing on, because the others go along. */
+  const leading = kinds => [...new Set(kinds)].sort((a, b) => MOVES.includes(b) - MOVES.includes(a) || ORDER.indexOf(a) - ORDER.indexOf(b));
+  /**
+   * Several jobs of one planting put off to one day: { planting, done: [{ kind, days, from, to, moves }] }. The first job that moves the planting goes
+   * first and takes the later ones along, so a job that then stands on that day or after it stays there and is not brought forward. One that is no
+   * longer there needs nothing: crates planted after their shelter ends are not moved out.
+   */
+  function delayAll(engine, p, kinds, date) {
+    const done = [];
+    let planting = p;
+    for (const [i, kind] of leading(kinds).entries()) {
+      const was = step(engine, p, kind), now = planting === p ? was : step(engine, planting, kind);
+      if (i && (!now || d2s(now.planned) >= date)) {
+        if (now && +now.planned !== +was.planned) done.push({ kind, days: dayDiff(now.planned, was.planned), from: d2s(was.planned), to: d2s(now.planned), moves: true });
+        continue;
+      }
+      const r = delay(engine, planting, kind, date);
+      if (!r) continue;
+      planting = r.planting;
+      done.push({ kind, days: r.days, from: d2s(was.planned), to: r.to, moves: r.moves });
+    }
+    return { planting, done };
+  }
+  // ── what a job put off does to the ground after it (#1304) ──
+  /** How many days a planting shares its ground with each other one: Map(id | 'rest' -> days). */
+  function sharing(engine, p) {
+    const r = p && engine.calc(p), out = new Map();
+    if (!r) return out;
+    const from = +engine.occupancyFrom(p, r), through = +engine.occupancyThrough(p, r);
+    for (const o of engine.conflicts(p, r)) out.set(nameOf(o), daysTo(Math.min(through, +o.through), Math.max(from, +o.from)));
+    return out;
+  }
+  /** The days from one day to another, both counted. A stand that is left for years has no last day. */
+  const daysTo = (last, first) => (last === Infinity ? Infinity : dayDiff(new Date(last), new Date(first)) + 1);
+  const nameOf = o => (o.rest ? 'rest' : o.p.id);
+  /** What stands in a space on a day, and whether `len` more of it fits. */
+  function roomOn(engine, b, day, id, len) {
+    const here = engine.holders(b, day, day, id);
+    return { here, fits: !here.length || here.reduce((sum, o) => sum + o.len, 0) + len <= engine.capOf(b) + 0.01 };
+  }
+  /**
+   * What stands in the way of planting `id` in the plan `after` that did not in `before`, or for fewer days: null, or { crops, need(o) }, the crop to
+   * move first at the head and the days it has to go in later. A double booking already in the plan is let stand for as many days as it lasts now,
+   * as the guard rails do (js/rails.js refusal). In a bed or a tower the crops come in the order they go in. Crates and benches are shared by count:
+   * there the last to come on the first day short of room gives way, because what came before it had fitted.
+   */
+  function inWay(before, after, id) {
+    const p = after.planting(id), r = after.calc(p), had = sharing(before, before.planting(id)), has = sharing(after, p), was = o => had.get(nameOf(o)) || 0;
+    const more = r ? after.conflicts(p, r).filter(o => has.get(nameOf(o)) > was(o)) : [];
+    if (!more.length) return null;
+    const from = after.occupancyFrom(p, r), through = after.occupancyThrough(p, r), past = o => daysTo(+through, +o.from) - was(o);
+    const on = day => more.filter(o => o.from <= day && o.through >= day), days = [from, ...after.holders(r.b, from, through, id).map(o => o.from).filter(day => day > from)].sort((a, b) => a - b);
+    const short = r.tw || after.footprint(p, r) ? null : days.find(day => on(day).length && !roomOn(after, r.b, day, id, r.len).fits);
+    if (!short) return { crops: more.sort((a, b) => a.from - b.from), need: past };
+    // in shared ground a crop need not wait for this one to leave: any crop that does makes room, from the day after
+    const need = o => {
+      const free = after.holders(r.b, short, Infinity, o.p.id).filter(x => x.through !== Infinity).map(x => addDays(x.through, 1)).sort((a, b) => a - b);
+      const day = free.find(x => roomOn(after, r.b, x, o.p.id, o.len).fits);
+      return Math.min(past(o), day ? dayDiff(day, o.from) : Infinity);
+    };
+    return { crops: on(short).sort((a, b) => b.from - a.from), need };
+  }
+  /** The next job of a planting that takes its day in the ground along with it; null where it stands in its bed already. */
+  function nextMove(engine, p) {
+    if (p.established === true || engine.isStandingCrop(p, engine.calc(p))) return null;
+    return steps(engine, p).find(st => MOVES.includes(st.kind) && !st.done && !st.passed && !st.skipped) || null;
+  }
+  const STEPS_MOST = 200;   // enough for a year of towers, each round pushed by the one before it
+  /**
+   * The crops that have to go in later for `edits` ([{ before, after }], one planting each) to have their ground, each moved by the days it
+   * lacks and no more, and so on down the bed. build(plan): an engine for a plan. A double booking that is already in the plan grows no longer.
+   * Returns { edits, moves: [{ id, days, from, to }] } with the days each goes into its ground, or { no: { kind, id?, why? } }:
+   *   'rest'     the bed rests then            'planted'  the crop in the way is in the ground, or stands for years
+   *   'before'   the ground is still held by a crop that was there first      'year'  the crop in the way would leave its season
+   */
+  function makeRoom(engine, edits, build) {
+    const now = new Map(edits.map(e => [e.before.id, e.after])), queue = [...now.keys()], pushed = new Set();
+    const worked = () => build({ ...engine.plan, plantings: engine.plan.plantings.map(p => now.get(p.id) || p) });
+    const inGround = (eng, id) => { const p = eng.planting(id); return eng.occupancyFrom(p, eng.calc(p)); };
+    let eng = worked(), left = STEPS_MOST;
+    while (queue.length) {
+      const id = queue[0], way = inWay(engine, eng, id);
+      if (!way) { queue.shift(); continue; }
+      if (way.crops.some(o => o.rest)) return { no: { kind: 'rest' } };
+      const later = way.crops.filter(x => inGround(engine, x.p.id) > inGround(engine, id) && (!now.has(x.p.id) || pushed.has(x.p.id)));
+      if (!later.length) return { no: { kind: 'before', id: way.crops[0].p.id } };
+      const o = later.find(x => nextMove(eng, x.p) && Number.isFinite(way.need(x)));
+      if (!o) return { no: { kind: 'planted', id: later[0].p.id } };
+      const job = nextMove(eng, o.p);
+      try {
+        if (!left--) throw new Error('Too many crops would move.');
+        now.set(o.p.id, delay(eng, o.p, job.kind, d2s(addDays(job.planned, way.need(o)))).planting);
+      } catch (error) { return { no: { kind: 'year', id: o.p.id, why: error.message } }; }
+      pushed.add(o.p.id);
+      if (!queue.includes(o.p.id)) queue.push(o.p.id);
+      eng = worked();
+    }
+    const moves = [...pushed].map(id => { const from = inGround(engine, id), to = inGround(eng, id); return { id, days: dayDiff(to, from), from: d2s(from), to: d2s(to) }; });
+    return { edits: [...edits, ...[...pushed].map(id => ({ before: engine.planting(id), after: now.get(id) }))], moves: moves.sort((a, b) => a.from.localeCompare(b.from)) };
+  }
+  /** The last day a job that moves nothing can be put off to: the day its planting leaves the ground, or the end of the plan's year where it stands on. */
+  function lastDay(engine, p, r) {
+    const through = engine.occupancyThrough(p, r), end = new Date(+(engine.plan.settings && engine.plan.settings.year) || r.planned.getFullYear(), 11, 31);
+    return validDate(through) && through < end ? through : end;
+  }
+  /**
+   * How long jobs (items [{ id, kind }]) can wait with nothing else moving, all put off together: { days, stop }. build(plan): an engine for a plan.
+   * `stop` is what ends it: { kind: 'crop', id, from } the next crop in that ground and the day it goes in, 'rest', 'harvest' (nothing would be left to
+   * pick), or 'order' (the job after it, the end of the crop, or the year).
+   */
+  function canWait(engine, items, build) {
+    // of several jobs of one planting the first that moves it decides, and the others go along (delayAll)
+    const own = items.filter(i => i.kind === leading(items.filter(x => x.id === i.id).map(x => x.kind))[0]).map(i => { const p = engine.planting(i.id); return { ...i, p, st: step(engine, p, i.kind), r: engine.calc(p) }; });
+    if (!own.length || own.some(o => !o.st || o.st.done)) return null;
+    // only what stands in the same ground can stop them, so a plan of that alone is worked out, and only for a day on which something else stands there
+    const grounds = new Set(own.map(o => o.p.bedId)), near = engine.plan.plantings.filter(p => grounds.has(p.bedId));
+    for (let n = 1; ; n++) {
+      const now = new Map();
+      for (const o of own) {
+        const day = addDays(o.st.planned, n);
+        let put;
+        try { put = delay(engine, o.p, o.kind, d2s(day)); } catch (error) { return { days: n - 1, stop: { kind: 'order', why: error.message } }; }
+        if (!put.moves && o.kind !== 'out' && day > lastDay(engine, o.p, o.r)) return { days: n - 1, stop: { kind: 'order', why: '' } };
+        if (put.moves || o.kind === 'out') now.set(o.id, put.planting);
+      }
+      if (!now.size) continue;
+      const alone = grounds.size === own.length && [...now.values()].every(p => { const r = engine.evaluate(p); return r && !engine.holders(r.b, engine.occupancyFrom(p, r), engine.occupancyThrough(p, r), p.id).length; });
+      const eng = alone ? null : build({ ...engine.plan, plantings: near.map(p => now.get(p.id) || p) });
+      for (const o of own) {
+        if (!now.has(o.id)) continue;
+        const way = eng && inWay(engine, eng, o.id), first = way && (way.crops.find(x => x.rest) || way.crops.find(x => !now.has(x.p.id)) || way.crops[0]);
+        if (first) return { days: n - 1, stop: first.rest ? { kind: 'rest', from: d2s(first.from) } : { kind: 'crop', id: first.p.id, from: d2s(first.from) } };
+        if (o.kind !== 'out' && o.r.harvestDays > 0 && !((eng ? eng.calc(eng.planting(o.id)) : engine.evaluate(now.get(o.id))).harvestDays > 0)) return { days: n - 1, stop: { kind: 'harvest' } };
+      }
+    }
+  }
+  /** The first fall frost of the year a planting goes into its ground, or null under cover. What is picked in the winter after it is late too. */
+  function fallFrost(engine, p, r) {
+    const g = r.b && engine.gardenOf(r.b);
+    return g && !r.rack && engine.openGround(g) ? addDays(engine.frostDates(engine.occupancyFrom(p, r).getFullYear()).first, Number(g.frostOffset) || 0) : null;
+  }
+  /**
+   * What a change does to plantings, from two engines: for each id { id, into, first, units, unit, none, frost }. into and first are { was, now }: the
+   * day in the ground and the first picking (null where nothing is picked). none: 'frost' or 'season', where the change leaves nothing to pick.
+   * frost: the first fall frost, where picking would now start after it and did not before.
+   */
+  function effects(before, after, ids) {
+    return ids.map(id => {
+      const p = before.planting(id), q = after.planting(id), a = p && before.calc(p), b = q && after.calc(q);
+      if (!a || !b) return null;
+      const pick = r => (r.harvestDays > 0 && validDate(r.first) ? d2s(r.first) : null), late = (eng, x, r) => { const f = fallFrost(eng, x, r); return f && r.first > f ? d2s(f) : null; };
+      const ya = before.yieldOf(p, a), yb = after.yieldOf(q, b), first = { was: pick(a), now: pick(b) };
+      return { id, into: { was: d2s(before.occupancyFrom(p, a)), now: d2s(after.occupancyFrom(q, b)) }, first,
+        units: { was: ya && ya.set ? ya.units : 0, now: yb && yb.set ? yb.units : 0 }, unit: (ya && ya.unit) || (yb && yb.unit) || null,
+        none: first.was && !first.now ? (b.frostCut ? 'frost' : 'season') : null, frost: first.now && !late(before, p, a) ? late(after, q, b) : null };
+    }).filter(Boolean);
+  }
   /** Skip a job on a day, or with no day put it back on the list. Nothing else about the planting changes. */
   function skip(p, kind, day) {
     if (kind === 'out' && day != null) throw new Error('Pull out cannot be skipped.');
@@ -728,5 +890,5 @@
     return out;
   }
 
-  return { ORDER, NAME, DID, PUSHES, MOVES, SECTIONS, KIND_OF, monday, cropName, pullOutTitle, placeText, leftInPrompt, nextHere, pullOutPlanned, steps, step, lastRecord, pushed, pushFor, record, takeBack, delay, pastPotUp, pastText, skip, fail, skipOf, delayOf, noteOf, withTask, startedOn, pickDays, lastPick, lines, leftIn };
+  return { ORDER, NAME, DID, PUSHES, MOVES, SECTIONS, KIND_OF, monday, cropName, pullOutTitle, placeText, leftInPrompt, nextHere, pullOutPlanned, steps, step, lastRecord, pushed, pushFor, record, takeBack, delay, delayAll, makeRoom, canWait, effects, pastPotUp, pastText, skip, fail, skipOf, delayOf, noteOf, withTask, startedOn, pickDays, lastPick, lines, leftIn };
 });

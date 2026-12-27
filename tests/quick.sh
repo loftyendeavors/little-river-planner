@@ -84,6 +84,7 @@ node $T/failed_test.cjs $APP $PLAN $OLD | named "failed, backup"   # Tasks part 
 node $T/failed_test.cjs $APP $SHIP $OLD | named "failed, compact"
 node $T/removal_test.cjs $APP $PLAN | named "day out, backup"   # #442: each planting's day out and what follows it, or that nothing does (js/engine.js removalOf); read only
 node $T/removal_test.cjs $APP $SHIP | named "day out, compact"
+node $T/put_off_test.cjs $APP $PLAN | named "put off"   # #1304: how long a job can wait, the crops that move for it, and what that does to the pickings (js/week.js)
 node $T/pull_out_test.cjs $APP $PLAN $OLD | named "pull out, backup"   # #443: Pull out rows on Tasks and Loose ends (js/week.js), heated houses and tunnels only; nothing moves until ticked or put off
 node $T/pull_out_test.cjs $APP $SHIP $OLD | named "pull out, compact"
 node $T/farmcore_test.cjs $APP $PLAN | named "farm model, backup"   # #441: the farm's working core read through the engine: the walk, readings, levers, soil water, feed, problems, jobs, a house's end, the digest
