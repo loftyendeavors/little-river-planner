@@ -9,7 +9,7 @@
  *   LRFMapPlace.of(engine, { shows, several, page })    the cards of a farm, in the plan's order of gardens. `shows` is App.shows(engine),
  *                                so that what Features hides takes no room; `several` lists the ids of the gardens whose beds hold several
  *                                crops, which stand wider apart (the page says it, because the rule reads no crop); `page` is the room for
- *                                the farm in pixels, { wide, high, phone }, which only a big field asks for
+ *                                the farm in pixels, { wide, high }, which only a big field asks for
  *   LRFMapPlace.short(variety)   the variety's short name as it may be read, or ''
  *
  * A card is { id, ids, kind, x, y, turned, long, apart, spare, name, up, wide, high }:
@@ -33,7 +33,7 @@
  * of the others goes to the nearest free place beside its true neighbor. The answer is kept until a garden, a bed or what is shown changes; a
  * change of crops does not work it out again.
  * A field that is the whole farm is laid in rows for the page at hand. Beside other gardens it always has the rows of a laptop's page: with
- * more or fewer of them it would lie over a neighbor. A phone shows such a farm set out anew for its own page, in the order it has on the Map.
+ * more or fewer of them it would lie over a neighbor.
  * The same farm gives the same answer in every browser: only + - * / and square roots are used, which are the same everywhere.
  *
  * No DOM and no storage in this file. It runs in the browser and in Node.
@@ -51,7 +51,7 @@
   const GAP_X = 20, GAP_Y = 26, HEAD = 18;                         // between two cards; a name over the top row
   const BESIDE = 18.6;                                             // between a card and one set down beside it later
   const FIRST = { x: 10, y: 20 };                                  // where the first card stands
-  const PAGE = { wide: 1601, high: 560 }, MOST = { page: 2.4, phone: 1.4 };   // the farm's room on a laptop, and how far a farm is enlarged
+  const PAGE = { wide: 1601, high: 560 }, MOST = 2.4;   // the farm's room on a laptop, and how far a farm is enlarged
   const SHARE = [60, 133], LEAST = 40;                             // how much shorter or longer the beds may be drawn, in hundredths, and never under this
   const TRIES = 24000, PAIRS = 200;                                // tries for a farm of up to so many pairs of cards; fewer for a larger one, so the time stays the same
 
@@ -221,7 +221,7 @@
       const n = spaces.length, { apart, spare } = { ...rule, ...saved }, row = page && !pots && along === 1 && across === n;
       /** Its rows, the length of its beds and the ground they take, lying as they do or the other way. kept: the length saved with its place. */
       const lying = (way, kept, rows) => {
-        const down = up === way, laid = rows && row ? Fold.rows(n, { wide: down ? page.high : page.wide, high: down ? page.wide : page.high, apart, phone: page.phone, down }) : null;
+        const down = up === way, laid = rows && row ? Fold.rows(n, { wide: down ? page.high : page.wide, high: down ? page.wide : page.high, apart, down }) : null;
         const len = laid && (own || !kept) ? laid.long : kept || rule.long;   // a field that is the whole farm is as high as the page at hand, whatever page it was set down on
         const [sides, ends] = laid ? Fold.size(laid, n, { long: len, apart }) : [2 * EDGE + (across - 1) * apart + THICK, 2 * EDGE + along * len + (along - 1) * JOIN];
         return { fold: laid, long: len, size: up ? [sides + spare, ends] : [ends + spare, sides] };
@@ -415,24 +415,15 @@
     }
   }
 
-  /** The same farm for a phone: a big field has other rows there, and every garden finds its place anew, in the order it has on the Map. */
-  function forPhone(cards, page) {
-    const all = cards.map(c => ({ ...sized(c.card, c.out.fold ? { ...page, own: true } : null), ground: boxOn(c.out) }));
-    placeAll(all, { shape: page.wide / page.high, page: page.wide / MOST.phone });
-    return all;
-  }
-
   let last = null;   // the answer in hand, the text of the farm it was worked out for, and the page where that counts
   function of(eng, options = {}) {
     const text = read(eng, options.shows || null, new Set(options.several || [])), page = options.page || PAGE;
-    const forPage = ({ alone, big }) => (alone || (big && page.phone) ? JSON.stringify(page) : '');
-    if (last && last.text === text && last.page === forPage(last)) return last.cards;
-    let cards = cardsOf(eng, text, page);
+    const forPage = alone => (alone ? JSON.stringify(page) : '');
+    if (last && last.text === text && last.page === forPage(last.alone)) return last.cards;
+    const cards = cardsOf(eng, text, page), alone = cards.length === 1;
     if (cards.some(c => 'x' in c.saved)) placeRest(cards);
-    else if (cards.length) placeAll(cards, { shape: PAGE.wide / PAGE.high, page: PAGE.wide / MOST.page });
-    const what = { alone: cards.length === 1, big: cards.length > 1 && cards.some(c => c.out.fold) };
-    if (what.big && page.phone) cards = forPhone(cards, page);
-    last = { ...what, text, page: forPage(what), cards: cards.map(c => ({ ...c.out, ids: c.ids })) };
+    else if (cards.length) placeAll(cards, { shape: PAGE.wide / PAGE.high, page: PAGE.wide / MOST });
+    last = { alone, text, page: forPage(alone), cards: cards.map(c => ({ ...c.out, ids: c.ids })) };
     return last.cards;
   }
   const short = variety => (Shape ? Shape.shortName(variety && variety.short) : '');

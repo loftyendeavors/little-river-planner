@@ -656,7 +656,6 @@
       const P = q => [(q[0] - ox) * S, (q[1] - oy) * S, q[2] * S, q[3] * S];
       const beds = spec.beds.map(b => ({ ...b, q: P(b.q), dim: !!spec.front && !b.lit && !b.show }));
       const G = { ...spec, S, sheet: P(spec.sheet), near: (near || []).map(P), corner: Math.min(16, 5.4 * S), k: Math.min(1.25, Math.max(0.42, S * 0.36)), letters: letters(spec.thick * S), beds };
-      if (spec.tens) G.tens = { ...spec.tens, list: spec.tens.list.map(([says, q]) => [says, P(q)]) };
       if (FLAT && spec.kind === 'beds') G.letters = largest(G);
       return G;
     }
@@ -785,18 +784,11 @@
       }
     }
 
-    /** The numbers of each ten of a big field, over its first bed. */
-    function tens(g, G) {
-      const room = G.tens.head * G.S, size = Math.min(16, Math.round(room * 0.87));
-      if (size < 11) return;
-      for (const [says, q] of G.tens.list) text(g, says, q[0], q[1] - room * 0.24, size, 600, K.mut);
-    }
     const KINDS = { beds, towers, crates };
     function garden(g, spec, o) {
       const G = set(spec, o);
       sheet(g, G);
       KINDS[spec.kind](g, G);
-      if (G.tens) tens(g, G);
     }
     function one(g, G, id, q) {
       const b = G.beds.find(x => x.id === id);

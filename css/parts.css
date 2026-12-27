@@ -33,7 +33,7 @@
 .np-quiet { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; background: #e4ebe7; }
 .np-quiet canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top; }
 .np-quiet::after { content: ""; position: absolute; inset: 0; background: linear-gradient(color-mix(in srgb, var(--np-sage) 60%, transparent), color-mix(in srgb, var(--np-sage) 68%, transparent) 240px, color-mix(in srgb, var(--np-sage) 80%, transparent)); }
-body:has(> .np-map:not([hidden])) > .np-quiet { display: none; }
+body:not(.phone):has(> .np-map:not([hidden])) > .np-quiet { display: none; }
 
 /* ── a page of the new look: its letters ── */
 .np { background: var(--np-sage); color: var(--np-ink); font: 400 var(--np-type-15)/20px var(--np-face); font-variant-numeric: tabular-nums; letter-spacing: 0; }

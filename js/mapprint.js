@@ -9,7 +9,7 @@
   const text = (g, words, x, y, size, weight, color) => Draw.kit.text(g, words, x, y, size, weight, color);
 
   function sheet() {
-    const view = Page.view(), say = Page.say(), lay = Page.flat(), { garden } = Page.acts(), S = garden.now, { day, ask } = view, { C } = Draw;
+    const view = Page.view(), say = Page.say(), lay = Page.lay(), { garden } = Page.acts(), S = garden.now && !(garden.now.garden.fold && garden.now.garden.beds.length > root.LRFMapFold.TEN) ? garden.now : null, { day, ask } = view, { C } = Draw;
     const question = root.LRFMapSay.QUESTIONS.find(q => q[0] === ask)[1], under = `${UI.dayLong(say.dateOf[day])}. ${view.front ? view.front.title : question}`;
     const c = UI.h('canvas.np-paper', { 'aria-hidden': 'true' });
     let g, name = root.document.querySelector('.np-farm-name').textContent;
@@ -66,7 +66,7 @@
   root.addEventListener('afterprint', away);
   /** From Find: once the page stands and its pictures are there. */
   async function print() {
-    if (!Page.showing() || await Page.whenReady()) root.print();
+    if (!Page.showing() || await Page.forPaper()) root.print();
     else if (Page.showing()) root.LRFUI.toast('Nothing to print: no bed is drawn yet.');
   }
   root.LRFMapPrint = { print };

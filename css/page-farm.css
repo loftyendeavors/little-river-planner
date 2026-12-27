@@ -112,6 +112,7 @@ body:not(.phone) .np-farm-page > .np-top > button { display: none; }
 .phone .np-farm-card { padding: var(--np-space-16) var(--np-space-16) var(--np-space-8); }
 .phone .np-farm-card + .np-farm-card { margin-top: var(--np-space-12); }
 .phone .np-farm-row { min-height: 56px; }
+.phone .np-farm-row:has(#farmBehind) { display: none; }   /* a phone's Map has the faint land of its other pages behind it */
 .phone .np-farm-row > .np-set { height: var(--np-key); }
 
 /* ── "Where your farm is" (js/farmplace.js): a town or an address, a photo moved under a pin, and the land found there ── */

@@ -262,14 +262,13 @@
       }
       spec.beds = g.beds.map(b => ({ ...(g.kind === 'towers' ? towerSays(b, day, ask, front) : bedSays(b, day, ask, front)), ...forward(b.id, front) }));
       if (g.fold) spec.rows = true;
-      if (g.fold && g.fold.head && g.tens) spec.tens = { head: g.fold.head, list: g.tens.map(t => [t.says, t.beds[0].q]) };
       return { spec, key: (front ? 'front' : ask) + spec.beds.map(b => same(b) + (b.say || '')).join(';') };
     }
     const openIn = (list, day) => list.filter(b => !on(b.id, day).crops.length && on(b.id, day).open).length;
     function name(g, day, ask) {
       if (ask === 'money') {
         const v = g.kind === 'crates' ? crateCrops().reduce((n, c) => n + (figures() && c.revenue), 0) : g.beds.reduce((n, b) => n + figures().of(b.id).revenue, 0);
-        return [UI.dollars(v), `$${(v / 1000).toFixed(1)}k`];
+        return [UI.dollars(v), v ? `$${(v / 1000).toFixed(1)}k` : '$0'];
       }
       if (g.kind !== 'beds' || ask === 'next') return [];
       if (ask === 'use') {

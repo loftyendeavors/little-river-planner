@@ -10,7 +10,7 @@
  *   back.farm()      the gardens stand, or the page has another size: what lies behind is brought up to them
  *   back.open()      the choices, over the foot of the Map; back.close()
  *   LRFMapBack.word()                 what is chosen, in a word, for the farm's page
- *   LRFMapBack.quiet()                the farm's own land behind every other page, very faint (css/parts.css, .np-quiet)
+ *   LRFMapBack.quiet()                the farm's own land behind every other page, and on a phone behind the Map as well, very faint (css/parts.css, .np-quiet)
  */
 (function (root) {
   'use strict';
@@ -36,6 +36,7 @@
   }
   /** What is shown: the greens and the terraces need the land's heights, and a photo has to be there. */
   function shown() {
+    if (Parts.onPhone()) return 'plain';
     const look = LOOKS.some(([key]) => key === want.look) ? want.look : 'rich';
     return (onLand(look) && !grid) || (look === 'photo' && !photo) ? 'fields' : look;
   }
@@ -43,6 +44,7 @@
   const ground = look => `${GARDENS.some(([key]) => key === want.gardens) ? want.gardens : 'glass'}-${look === 'deep' || look === 'terraces' ? 'dark' : look === 'rich' ? 'light' : 'plain'}`;
   /** The look that is on its way: the gardens are painted for it before the land's heights are here, and not twice. */
   function coming() {
+    if (Parts.onPhone()) return 'plain';
     const place = App.state.plan.settings?.place, look = want.look || (place ? 'rich' : 'fields');
     return onLand(look) && !grid && (!place || without === JSON.stringify(place)) ? 'fields' : look;
   }
@@ -74,7 +76,7 @@
 
   // ── behind every other page ──
   let far = null, farStands = '';
-  /** The farm's own land behind every page but the Map: always the light green with its lines, whatever lies behind the Map. Painted once for a place and a size of the window (its height in steps, because a phone's changes with its address bar), by a thread that ends with it. */
+  /** The farm's own land behind every page but the Map, and behind the Map too on a phone, where its lists cover most of what could lie there: always the light green with its lines, whatever lies behind the Map. Painted once for a place and a size of the window (its height in steps, because a phone's changes with its address bar), by a thread that ends with it. */
   async function quiet() {
     const place = App.state.plan?.settings?.place, W = root.innerWidth, H = Math.ceil(root.innerHeight / 200) * 200, now = place ? JSON.stringify([place, W, H]) : '';
     if (now === farStands) return;
@@ -306,15 +308,16 @@
     return { dress, farm, open, close };
   }
   let soon = 0;
-  /** Once the page has done its own work, and never while the Map is open: it paints for itself. */
+  /** Once the page has done its own work, and never while a computer's Map is open: it paints for itself. */
   const later = () => {
     root.clearTimeout(soon);
     soon = root.setTimeout(() => {
-      if (App.state.ready && !App.onMap()) quiet();
+      if (App.state.ready && (Parts.onPhone() || !App.onMap())) quiet();
     }, 400);
   };
   App.on('plan', later);
   App.on('view', later);
+  App.on('phone', later);
   root.addEventListener('resize', later);
   root.LRFMapBack = { create, word, quiet };
 })(window);
