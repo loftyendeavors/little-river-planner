@@ -50,7 +50,9 @@ with sync_playwright() as pw:
         if backup and page.evaluate("LRFApp.isSample()"):
             page.set_input_files("#importFile", backup); page.wait_for_timeout(400)
             if page.locator("dialog[open] .btn.primary").count(): page.locator("dialog[open] .btn.primary").click()
-            page.wait_for_function("LRFApp.state.plan.plantings.length > 600 && !LRFApp.isSample()", timeout=60000); page.wait_for_timeout(1200)
+            page.wait_for_function("LRFApp.state.plan.plantings.length > 600 && !LRFApp.isSample()", timeout=60000)
+            page.wait_for_function("document.getElementById('saveState').dataset.state === 'saved'", timeout=60000)   # its photos are read and it is saved: the bar's words change until then
+            page.wait_for_timeout(1200)
         return ctx, page
     ctx, page = open_page(WIDTH, 900)
     js = lambda body: page.evaluate("(() => { " + PRE + " " + body + " })()")
