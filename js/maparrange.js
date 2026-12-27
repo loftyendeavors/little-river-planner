@@ -1,7 +1,9 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Arranging the farm on the Map (#1391): any garden is picked up and set down where
- * the grower likes, or turned. Near an edge of a neighbor, or an even gap from it, it falls in line; the pale place under it is where it will stand,
- * and it never lands on another. The ground, the beds and their feet are not touched: that is Edit layout, which opens from here.
+ * the grower likes, or turned. Near an edge of a neighbor it falls in line with it, and beside one it stops where they touch or at the gap the
+ * grower chose for the whole farm; Ctrl leaves it free. The pale place under it is where it will stand, and it never lands on another. All the page
+ * shows is ground to set it down on, and pulled past the page's edge the ground moves on with it. The land, the beds and their feet are not touched:
+ * that is Edit layout, which opens from here.
  *
  *   const arrange = LRFMapArrange.create(desk)     desk: what js/mapacts.js lends its tools
  *   arrange.start()
@@ -14,12 +16,23 @@
   'use strict';
   const App = root.LRFApp, Parts = root.LRFParts;
   const { Spring, later, clamp, move: shift, round3 } = root.LRFSpring, { h } = root.LRFUI;
-  const GAP = [14, 20];   // an even gap to a neighbor, across and down
-  const LINE = 5;   // how near an edge must be to fall in line with it
+  // the gaps a garden stops at beside another, across and down; down there is always room for its name
+  const KEY = 'lrf-next:map-gap', TOUCH = [0.1, 18.6], GAPS = { touch: TOUCH, close: [7, 18.6], even: [14, 20], wide: [28, 34] };
+  const WORDS = [['touch', 'Touching'], ['close', 'Close'], ['even', 'Even'], ['wide', 'Wide']];
+  const LINE = 9;   // how many pixels an edge can be off and still fall in line
+  const REACH = [900, 600];   // how far past the farm a garden can be carried: farther, and the farm would be too small to read
   const PAST = [60, 32, 70, 58], ROOM = [76, 62, 86, 72];   // how far past the farm a garden can go, and the ground round it that is seen
   const within = (q, o, across, down) => q[0] < o[0] + o[2] + across && q[0] + q[2] + across > o[0] && q[1] < o[1] + o[3] + down && q[1] + q[3] + down > o[1];
-  const hits = (q, o) => within(q, o, 9, 18.5), tight = (q, o) => within(q, o, 13.5, 19.5);
+  const hits = (q, o) => within(q, o, 0, 18.5);
   const wider = (box, [l, t, r, b]) => [box[0] - l, box[1] - t, box[2] + r, box[3] + b];
+  const both = (p, q) => [Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.max(p[2], q[2]), Math.max(p[3], q[3])];
+  /** The gap the grower chose, on this device: it is how the farm is set out by hand, and no part of the plan. */
+  function chosen() {
+    try {
+      const kept = root.localStorage.getItem(KEY);
+      return kept in GAPS ? kept : 'even';
+    } catch (_) { return 'even'; }
+  }
 
   function create(desk) {
     const { view, own } = desk, gardens = () => desk.lay().gardens, one = id => gardens().find(g => g.id === id), record = g => App.state.plan.gardens.find(x => x.id === g.record);
@@ -28,54 +41,48 @@
 
     // ── where it may stand ──
     const others = id => gardens().filter(g => g.id !== id).map(g => g.sheet);
-    /** The place nearest to x, y where a garden of w by h stands free, on the ground the grower arranges on. Null: there is none. */
-    function freeAt(id, x, y, w, tall, edge = a.edge) {
+    /** All the ground there is to set a garden down on: the farm with some room round it, and whatever else the page shows. */
+    function ground() {
+      const [l, t] = view.at(8, 30), [r, b] = view.at(view.w - 8, view.h - view.foot - 8), [across, down] = REACH, most = wider(desk.lay().box, [across, down, across, down]), all = both(a.edge, [l, t, r, b]);
+      return [Math.max(all[0], most[0], -4900), Math.max(all[1], most[1], -4900), Math.min(all[2], most[2], 4900), Math.min(all[3], most[3], 4900)];
+    }
+    /** The place nearest to x, y where a garden of w by h stands free. Null: there is none on this ground. */
+    function freeAt(id, x, y, w, tall, edge = ground()) {
       const O = others(id), X = v => clamp(v, edge[0], Math.max(edge[0], edge[2] - w)), Y = v => clamp(v, edge[1], Math.max(edge[1], edge[3] - tall)), free = (l, t) => !O.some(o => hits([l, t, w, tall], o));
       x = X(x);
       y = Y(y);
       if (free(x, y)) return [x, y];
-      const xs = new Set([x, X(-1e4), X(1e4)]), ys = new Set([y, Y(-1e4), Y(1e4)]);
+      const gap = GAPS[a.gap], xs = new Set([x, X(-1e4), X(1e4)]), ys = new Set([y, Y(-1e4), Y(1e4)]);
       for (const o of O) {
-        for (const v of [o[0] - w - GAP[0], o[0] + o[2] + GAP[0], o[0] - w - 9.1, o[0] + o[2] + 9.1, o[0], o[0] + o[2] - w]) xs.add(X(v));
-        for (const v of [o[1] - tall - GAP[1], o[1] + o[3] + GAP[1], o[1] - tall - 18.6, o[1] + o[3] + 18.6, o[1], o[1] + o[3] - tall]) ys.add(Y(v));
+        for (const v of [o[0], o[0] + o[2] - w, ...[gap, TOUCH].flatMap(g => [o[0] - w - g[0], o[0] + o[2] + g[0]])]) xs.add(X(v));
+        for (const v of [o[1], o[1] + o[3] - tall, ...[gap, TOUCH].flatMap(g => [o[1] - tall - g[1], o[1] + o[3] + g[1]])]) ys.add(Y(v));
       }
       let best = null;
       for (const l of xs) for (const t of ys) {
-        const far = Math.hypot(l - x, t - y) + (O.some(o => tight([l, t, w, tall], o)) ? 7 : 0);
+        const far = Math.hypot(l - x, t - y) + (O.some(o => within([l, t, w, tall], o, gap[0] - 0.5, gap[1] - 0.5)) ? 7 : 0);
         if ((!best || far < best[2]) && free(l, t)) best = [l, t, far];
       }
       return best && best.slice(0, 2);
     }
-    /** In line with a neighbor's edge, or an even gap from it. x, y: where it falls; across, down: the line both edges stand on. */
+    /**
+     * In line with a neighbor's edge, touching it, or the chosen gap from it. x, y: where the garden falls; across, down: everything it falls
+     * in with that way, each { v, o: the neighbor, at: the line both edges stand on, or from: the neighbor's edge the gap is counted from }.
+     */
     function inLine(id, x, y, w, tall) {
-      let across = null, down = null;
-      const tryX = (v, at, o) => {
-        const far = Math.abs(v - x);
-        if (far < LINE && (!across || far < across.far)) across = { v, at, far, o };
-      };
-      const tryY = (v, at, o) => {
-        const far = Math.abs(v - y);
-        if (far < LINE && (!down || far < down.far)) down = { v, at, far, o };
-      };
+      const across = [], down = [], near = LINE / view.s, gaps = a.gap === 'touch' ? [TOUCH] : [TOUCH, GAPS[a.gap]];
       for (const o of others(id)) {
-        if (o[1] < y + tall + 150 && o[1] + o[3] > y - 150) {
-          tryX(o[0], o[0], o);
-          tryX(o[0] + o[2] - w, o[0] + o[2], o);
-          if (o[1] < y + tall && o[1] + o[3] > y) {
-            tryX(o[0] + o[2] + GAP[0], null, o);
-            tryX(o[0] - GAP[0] - w, null, o);
-          }
-        }
-        if (o[0] < x + w + 260 && o[0] + o[2] > x - 260) {
-          tryY(o[1], o[1], o);
-          tryY(o[1] + o[3] - tall, o[1] + o[3], o);
-          if (o[0] < x + w && o[0] + o[2] > x) {
-            tryY(o[1] + o[3] + GAP[1], null, o);
-            tryY(o[1] - GAP[1] - tall, null, o);
-          }
-        }
+        const [l, t, r, b] = [o[0], o[1], o[0] + o[2], o[1] + o[3]];
+        if (t < y + tall + 150 && b > y - 150) across.push({ v: l, at: l, o }, { v: r - w, at: r, o });
+        if (t < y + tall && b > y) for (const g of gaps) across.push({ v: r + g[0], from: r, o }, { v: l - g[0] - w, from: l, o });
+        if (l < x + w + 260 && r > x - 260) down.push({ v: t, at: t, o }, { v: b - tall, at: b, o });
+        if (l < x + w && r > x) for (const g of gaps) down.push({ v: b + g[1], from: b, o }, { v: t - g[1] - tall, from: t, o });
       }
-      return { x: across ? across.v : x, y: down ? down.v : y, across, down };
+      const fall = (list, at) => {
+        const best = list.reduce((p, q) => (Math.abs(q.v - at) < Math.abs((p ? p.v : at + near) - at) ? q : p), null);
+        return best ? list.filter(q => Math.abs(q.v - best.v) < 0.06) : [];
+      };
+      const one = fall(across, x), two = fall(down, y);
+      return { x: one.length ? one[0].v : x, y: two.length ? two[0].v : y, across: one, down: two };
     }
 
     // ── kept with the plan ──
@@ -102,7 +109,7 @@
     }
 
     // ── the frame round the garden the grower means, the place it will stand on, and the lines it falls in with ──
-    const frame = h('i.np-frame', { 'aria-hidden': 'true' }), ground = h('i.np-place', { 'aria-hidden': 'true' });
+    const frame = h('i.np-frame', { 'aria-hidden': 'true' }), under = h('i.np-place', { 'aria-hidden': 'true' });
     const frames = new Spring({ x: 0, y: 0, w: 0, t: 0 }, [v => Object.assign(frame.style, { transform: shift(v.x, v.y), width: `${round3(v.w)}px`, height: `${round3(v.t)}px` })]), glows = new Spring({ o: 0 }, [[frame, v => ({ opacity: String(round3(clamp(v.o))) })]]);
     function mark(id) {
       a.id = id;
@@ -116,60 +123,114 @@
       fresh();
     }
     let lines = [];
+    /** Lines and gaps, each [look, way, x, y, w, h] on the ground. */
     function drawLines(want) {
-      const key = want.join('|');
+      const key = want.length ? `${want.join('|')} ${view.cam.x} ${view.cam.y}` : '';
       if (lines.key === key) return;
       for (const el of lines) el.remove();
-      lines = want.map(([way, at, from, to]) => {
-        const r = way === 'v' ? view.screen([at, from, 0, to - from]) : view.screen([from, at, to - from, 0]);
-        return h('i.np-guide', { style: way === 'v' ? { left: `${r[0] - 0.75}px`, top: `${r[1]}px`, width: '1.5px', height: `${r[3]}px` } : { left: `${r[0]}px`, top: `${r[1] - 0.75}px`, width: `${r[2]}px`, height: '1.5px' } });
+      lines = want.map(([look, way, ...q]) => {
+        const [x, y, w, tall] = view.screen(q);
+        return h(`i.np-${look}`, { 'aria-hidden': 'true', dataset: { way }, style: { left: `${x}px`, top: `${y}px`, width: w ? `${w}px` : null, height: tall ? `${tall}px` : null } });
       });
       lines.key = key;
       own.over.append(...lines);
     }
+    /** What the garden falls in with where it stands: a line along both edges, or the gap between the two filled. */
+    function said(to, [x, y], w, tall) {
+      const want = [];
+      for (const { at, from, o } of to.across) {
+        if (at != null) want.push(['guide', 'v', at, Math.min(o[1], y) - 8, 0, Math.max(o[1] + o[3], y + tall) - Math.min(o[1], y) + 16]);
+        else {
+          const top = Math.max(o[1], y), high = Math.min(o[1] + o[3], y + tall) - top, l = Math.min(from, x < from ? x + w : x), wide = Math.abs(from - (x < from ? x + w : x));
+          want.push(wide < 1 ? ['guide', 'v', from, top, 0, high] : ['gap', 'v', l, top, wide, high]);
+        }
+      }
+      for (const { at, from, o } of to.down) {
+        if (at != null) want.push(['guide', 'h', Math.min(o[0], x) - 8, at, Math.max(o[0] + o[2], x + w) - Math.min(o[0], x) + 16, 0]);
+        else {
+          const l = Math.max(o[0], x), edge = y < from ? y + tall : y;
+          want.push(['gap', 'h', l, Math.min(from, edge), Math.min(o[0] + o[2], x + w) - l, Math.abs(from - edge)]);
+        }
+      }
+      return want;
+    }
 
     // ── by hand ──
     const mine = () => gardens().filter(g => !g.fixed), nearest = (at, most, head = 0) => view.nearest(view.at(...at), mine(), g => [g.sheet[0], g.sheet[1] - head, g.sheet[2], g.sheet[3] + head], most);
+    /** How fast the ground moves on under a garden pulled past the page's edge, in pixels a second: faster the farther out, and only on the side the hand is near. */
+    function rolls([x, y], [l, t, w, tall], most) {
+      const r = view.screen([l, t, w, tall]), foot = view.h - view.foot, by = over => clamp(over / 70) * 520;
+      let across = 0, down = 0;
+      if (x < 170 && view.at(0, 0)[0] > most[0]) across = -by(8 - r[0]);
+      else if (x > view.w - 170 && view.at(view.w, 0)[0] < most[2]) across = by(r[0] + r[2] - view.w + 8);
+      if (y < 130 && view.at(0, 0)[1] > most[1]) down = -by(30 - r[1]);
+      else if (y > foot - 130 && view.at(0, foot)[1] < most[3]) down = by(r[1] + r[3] - foot + 8);
+      return [across, down];
+    }
     function take(from) {
       const g = !a.waits && nearest(from, 6, 16);
       if (!g) return null;
-      const [x0, y0, w, tall] = g.sheet, lifted = view.lift(g.id), stands = new Spring({ x: x0, y: y0, o: 0 }, [[ground, v => {
+      const [x0, y0, w, tall] = g.sheet, lifted = view.lift(g.id), stands = new Spring({ x: x0, y: y0, o: 0 }, [[under, v => {
         const r = view.screen([v.x, v.y, w, tall]);
         return { transform: shift(r[0], r[1]), opacity: String(round3(clamp(v.o))) };
-      }]]), r = view.screen(g.sheet);
-      let land = [x0, y0];
+      }]]), r = view.screen(g.sheet), grab = view.at(...from), [across, down] = REACH, most = wider(desk.lay().box, [across, down, across, down]);
+      let land = [x0, y0], hand = from, loose = false, raf = 0, last = 0, rolled = false, held = true;
       a.chosen = true;
       a.hand = g.id;
       mark(g.id);
-      Object.assign(ground.style, { width: `${r[2]}px`, height: `${r[3]}px` });
-      own.over.prepend(ground);
+      Object.assign(under.style, { width: `${r[2]}px`, height: `${r[3]}px` });
+      own.over.prepend(under);
       own.root.setAttribute('data-hold', '');
       lifted.go({ k: 1 }, { d: 0.22 });
       stands.go({ o: 1 }, { d: 0.3 });
+      const where = () => {
+        const at = view.at(...hand);
+        return [x0 + at[0] - grab[0], y0 + at[1] - grab[1]];
+      };
+      function follow() {
+        const [x, y] = where(), to = loose ? { x, y, across: [], down: [] } : inLine(g.id, x, y, w, tall), free = freeAt(g.id, to.x, to.y, w, tall) || [x0, y0];
+        lifted.go({ x: to.x - x0, y: to.y - y0, k: 1 }, { d: 0.13, springs: 2 });
+        if (Math.hypot(free[0] - land[0], free[1] - land[1]) > 0.05) {
+          land = free;
+          stands.go({ x: land[0], y: land[1], o: 1 }, { d: 0.22 });
+        }
+        drawLines(Math.abs(land[0] - to.x) < 0.1 && Math.abs(land[1] - to.y) < 0.1 ? said(to, land, w, tall) : []);
+      }
+      function roll(now) {
+        raf = 0;
+        if (!a || !held) return;
+        const [across, down] = rolls(hand, [...where(), w, tall], most), dt = Math.min(0.05, (now - last) / 1000);
+        last = now;
+        if (!across && !down) return;
+        rolled = true;
+        view.roll(across * dt, down * dt);
+        stands.set({ x: land[0], y: land[1], o: 1 });
+        follow();
+        raf = root.requestAnimationFrame(roll);
+      }
       return {
-        move(at) {
+        move(at, e) {
           if (!a) return;
-          const x = clamp(x0 + (at[0] - from[0]) / view.s, a.edge[0] - 14, a.edge[2] - w + 14), y = clamp(y0 + (at[1] - from[1]) / view.s, a.edge[1] - 14, a.edge[3] - tall + 14), to = inLine(g.id, x, y, w, tall), free = freeAt(g.id, to.x, to.y, w, tall) || [x0, y0];
-          lifted.go({ x: to.x - x0, y: to.y - y0, k: 1 }, { d: 0.13, springs: 2 });
-          if (Math.hypot(free[0] - land[0], free[1] - land[1]) > 0.05) {
-            land = free;
-            stands.go({ x: land[0], y: land[1], o: 1 }, { d: 0.22 });
-          }
-          const there = Math.abs(land[0] - to.x) < 0.1 && Math.abs(land[1] - to.y) < 0.1, want = [];
-          if (there && to.across && to.across.at != null) want.push(['v', to.across.at, Math.min(to.across.o[1], land[1]) - 8, Math.max(to.across.o[1] + to.across.o[3], land[1] + tall) + 8]);
-          if (there && to.down && to.down.at != null) want.push(['h', to.down.at, Math.min(to.down.o[0], land[0]) - 8, Math.max(to.down.o[0] + to.down.o[2], land[0] + w) + 8]);
-          drawLines(want);
+          hand = at;
+          loose = !!e && (e.ctrlKey || e.metaKey);
+          follow();
+          if (raf || !rolls(hand, [...where(), w, tall], most).some(Boolean)) return;
+          last = performance.now();
+          raf = root.requestAnimationFrame(roll);
         },
         drop(at, ok) {
+          held = false;
+          root.cancelAnimationFrame(raf);
           drawLines([]);
           own.root.removeAttribute('data-hold');
           const to = ok ? land : [x0, y0];
-          stands.go({ o: 0 }, { d: 0.3, done: () => ground.remove() });
+          stands.go({ o: 0 }, { d: 0.3, done: () => under.remove() });
           lifted.go({ x: to[0] - x0, y: to[1] - y0, k: 0 }, { d: 0.34, done: () => {
             if (a) a.hand = null;
             if (!a || Math.hypot(to[0] - x0, to[1] - y0) < 0.3 || !put(g, to, g.turned, `${g.name} on the Map`)) view.settle(g.id);
             if (a && !a.waits) mark(g.id);
           } });
+          if (a && !room([to[0], to[1], to[0] + w, to[1] + tall]) && rolled) view.fly(view.near() ? { s: view.s, x: view.cam.x, y: view.cam.y } : view.home());
         }
       };
     }
@@ -177,7 +238,7 @@
     function turn() {
       const g = a.id && one(a.id);
       if (!g || g.kind !== 'beds' || a.waits || a.hand) return;
-      const [x, y, w, tall] = g.sheet, wish = [g.id, x + w / 2 - tall / 2, y + tall / 2 - w / 2, tall, w], to = freeAt(...wish) || freeAt(...wish, wider(a.edge, [tall, w, tall, w]));
+      const [x, y, w, tall] = g.sheet, wish = [g.id, x + w / 2 - tall / 2, y + tall / 2 - w / 2, tall, w], to = freeAt(...wish) || freeAt(...wish, wider(ground(), [tall, w, tall, w]));
       a.chosen = true;
       put(g, to, !g.turned, `${g.name} turned on the Map`);
     }
@@ -201,8 +262,19 @@
     // ── the line at the foot ──
     function strip() {
       const said = h('small'), back = Parts.key('Undo', undo, { icon: 'undo', look: 'white' }), turns = Parts.key('Turn it', turn, { look: 'white' }), over = Parts.key('Start over', again, { look: 'white' });
-      foot = { said, back, turns, over };
-      return [Parts.key('Edit layout', () => root.LRFMapEdit.open(), { look: 'pale' }), Parts.key('Behind the Map', () => root.LRFMapPage.behind(), { look: 'white' }), h('p.np-answers', { role: 'status', dataset: { hook: 'arrange-says' } }, h('b', 'Arrange the farm'), said), h('div.np-keys', back, turns, over, Parts.key('Done', desk.back, { look: 'go' }))];
+      foot = { said, back, turns, over, gaps: h('div.np-map-gaps') };
+      gaps();
+      return [Parts.key('Edit layout', () => root.LRFMapEdit.open(), { look: 'pale' }), Parts.key('Behind the Map', () => root.LRFMapPage.behind(), { look: 'white' }), h('p.np-answers', { role: 'status', dataset: { hook: 'arrange-says' } }, h('b', 'Arrange the farm'), said), foot.gaps, h('div.np-keys', back, turns, over, Parts.key('Done', desk.back, { look: 'go' }))];
+    }
+    function gaps() {
+      foot.gaps.replaceChildren(h('span', 'Gap'), Parts.segment('Gap between gardens', WORDS, a.gap, gap => {
+        a.gap = gap;
+        try {
+          root.localStorage.setItem(KEY, gap);
+        } catch (_) { /* a browser that keeps nothing: chosen for this visit only */ }
+        gaps();
+        foot.gaps.querySelector('[aria-pressed="true"]').focus();
+      }));
     }
     function fresh() {
       if (!a || !foot) return;
@@ -213,11 +285,13 @@
       foot.over.disabled = !changed().length;
     }
 
-    /** The ground the grower arranges on: the farm, and some room round it. It grows with the farm, and never shrinks meanwhile. */
-    function reach() {
-      const { box } = desk.lay(), out = wider(box, PAST), e = a.edge;
-      a.edge = e ? [Math.min(e[0], box[0]), Math.min(e[1], box[1]), Math.max(e[2], box[2]), Math.max(e[3], box[3])] : out;
-      if (!e || String(e) !== String(a.edge)) view.setArena(wider(a.edge, ROOM.map((v, i) => v - PAST[i])));
+    /** The part of the ground that is always seen: the farm, and some room round it. It grows with the farm, and never shrinks meanwhile. True: it grew. */
+    function room(box) {
+      const e = a.edge, edge = e ? both(e, box) : wider(box, PAST);
+      if (e && edge.every((v, i) => Math.abs(v - e[i]) < 0.1)) return false;
+      a.edge = edge;
+      view.setArena(wider(edge, ROOM.map((v, i) => v - PAST[i])));
+      return true;
     }
     const tool = {
       kind: 'arrange',
@@ -239,24 +313,24 @@
       farm() {
         a.waits = false;
         if (a.id && !one(a.id)) a.id = null;
-        reach();
+        room(desk.lay().box);
         later(0, () => a && mark(a.id));
         return true;
       },
       end() {
         a = foot = null;
         drawLines([]);
-        ground.remove();
+        under.remove();
         glows.go({ o: 0 }, { d: 0.2, done: () => a || frame.remove() });
         for (const name of ['data-hold', 'data-grab']) own.root.removeAttribute(name);
         view.setArena(null);
       }
     };
     function start() {
-      a = { edge: null, before: new Map(App.state.plan.gardens.map(g => [g.id, g.onMap || null])), steps: [], id: null, chosen: false, waits: false, hand: null };
+      a = { edge: null, before: new Map(App.state.plan.gardens.map(g => [g.id, g.onMap || null])), steps: [], gap: chosen(), id: null, chosen: false, waits: false, hand: null };
       own.over.append(frame);
       desk.begin(tool);
-      reach();
+      room(desk.lay().box);
     }
     return { start, tool };
   }

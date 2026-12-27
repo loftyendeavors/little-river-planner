@@ -129,7 +129,8 @@ on white, with little ink.
 
 **A crop in hand on the Map** (`js/mapplant.js`, `js/mapmove.js`), to plant or to move: the beds that suit it are lit, the best one brightest, each with its one reason in it; the rest of the farm steps back and is still pressed
 and answers. What will happen is said at the foot, where the season stood, beside its one green key; nothing is written before that key or the hand let go. A press by a lit bed means that bed. Every refusal
-says why, and everything it does is one Undo. **The farm arranged** (`js/maparrange.js`) stands at the foot the same way: a garden follows the hand, lines show what it stands level with, and it is set down clear of the others.
+says why, and everything it does is one Undo. **The farm arranged** (`js/maparrange.js`) stands at the foot the same way: a garden follows the hand and is set down clear of the others.
+It falls in line with a neighbor's edge, touches it, or stops at the gap chosen for the whole farm: a line or a filled gap shows which, and Ctrl leaves it free. All the page shows is ground, and past its edge the ground moves on.
 
 **What lies behind the Map** (`js/mapland.js`, `js/mapback.js`) is a backdrop: it fills the page, stays still while the farm is moved, and is painted once. It is on the Map only; every other page stands on sage.
 The light comes from the top. On the light greens words are ink, on Deep green they are white and the green key turns pale. Where words stand on the land the height lines step back and the ground is held light or

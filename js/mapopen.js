@@ -222,7 +222,7 @@
     const KINDS = { beds, towers, crates };
     /** o: { x, y: where the card's corner lies, noCard, noBeds, noWords } */
     function opened(g, spec, L, o) {
-      if (!o.noCard) sheet(g, { sheet: [o.x, o.y, L.w, L.h], corner: 16, k: 1, house: spec.house, rib: 15, lift: true });
+      if (!o.noCard) sheet(g, { sheet: [o.x, o.y, L.w, L.h], corner: 16, k: 1, house: spec.house, lift: true });
       KINDS[spec.kind](g, spec, L, o);
     }
 
@@ -271,7 +271,7 @@
     /** day: drawn as a line through all rows, on paper; on the page the line is the page's own, so that it moves without a new picture. */
     function rowsOf(g, spec, L, o, day) {
       const size = Math.max(13, Math.min(17, L.thick * 0.54));
-      sheet(g, { sheet: [o.x, o.y, L.w, L.h], corner: 16, k: 1, house: spec.house, rib: 15, lift: true });
+      sheet(g, { sheet: [o.x, o.y, L.w, L.h], corner: 16, k: 1, house: spec.house, lift: true });
       L.months.forEach(([d, m], i) => {
         const x = o.x + across(L, d);
         say(g, MONTHS[m], x + 2, o.y - 16, 15, 600, C.ink, 'left');
