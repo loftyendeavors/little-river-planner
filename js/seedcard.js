@@ -514,7 +514,7 @@
   }
   const close = () => { state.menu = false; };
   // on the click and not as the pointer goes down, and drawn a moment after it: drawing at once would take away the key that is being pressed
-  const menuGone = () => { if (host && host.querySelector('[data-hook="seed-card-menu"]')) paint(); };
+  const menuGone = () => { if (host && host.querySelector('.np-sd-pop > .np-pop')) paint(); };
   document.addEventListener('click', e => { if (state.menu && !(e.target.closest && e.target.closest('.np-sd-pop'))) { state.menu = false; requestAnimationFrame(menuGone); } }, true);
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && state.menu && host && host.contains(e.target)) { e.stopPropagation(); turn({ menu: false }, 'card-more'); } }, true);
   root.LRFSeedCard = { draw, dayList, close };
