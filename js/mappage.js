@@ -302,10 +302,10 @@
     const first = !hovered;
     hovered = b.id;
     sayOf(lay.bed(b.id), first);
-    const { garden } = lay.bed(b.id);
+    const { opens } = lay.bed(b.id);
     drop(own.makes);
     own.makes = later(60, () => {
-      if (hovered && lay.bed(hovered).garden === garden && !acts.garden.now) acts.over(garden);
+      if (hovered && lay.bed(hovered).opens === opens && !acts.garden.now) acts.over(opens);
     });
   }
   function sayOf(b, first) {
@@ -354,7 +354,7 @@
       return c ? `${c.name}, ${c.sub}` : `${g.name}, ${say.headline(g, view.day)}`;
     }
     const b = lay.bed(id), { name, rest } = say.pointed(id, view.day, 'name');
-    return `${g.name}, ${g.kind === 'towers' ? `tower ${b.bed.bed}` : b.number ? `bed ${b.number}` : b.called}: ${name}${rest ? `, ${rest}` : ''}`;
+    return `${b.garden.name}, ${g.kind === 'towers' ? `tower ${b.bed.bed}` : b.number ? `bed ${b.number}` : b.called}: ${name}${rest ? `, ${rest}` : ''}`;
   }
   function standAt(at) {
     stop = at;
@@ -412,11 +412,16 @@
     if (say && was !== [view.w, view.h, view.dpr].join()) shape();
     if (say && acts && was !== [view.w, view.h, view.dpr].join()) acts.resize();
   }
+  /** The room for the farm on this screen, in pixels, as js/mapview.js counts it (home). */
+  const room = () => (!view.w ? undefined : Parts.onPhone() ? { wide: view.w - 24, high: view.h - Pocket.TOP - 24 - Pocket.FOOT - 10, phone: true } : { wide: view.w - 56, high: view.h - FOOT - 52 });
+  const read = eng => root.LRFMapLay.read(eng, App.shows(eng), Say.several(eng, App.shows(eng)), room());
   /** The farm as this screen shows it: on a phone it is folded. */
-  const shaped = () => (Parts.onPhone() && view.w ? Pocket.fold(flat, view.w - 24, view.h - Pocket.TOP - 24 - Pocket.FOOT - 10) : flat);
+  const shaped = () => (Parts.onPhone() && view.w ? Pocket.fold(flat, room().wide, room().high) : flat);
+  const looks = l => JSON.stringify([l.box, l.gardens.map(g => g.fold)]);
   function shape() {
+    if (flat.gardens.length) flat = read(standsOn);   // a big field has other rows on another page
     const next = shaped();
-    if (next === lay || JSON.stringify(next.box) === JSON.stringify(lay.box)) return;
+    if (next === lay || looks(next) === looks(lay)) return;
     lay = next;
     back.dress();
     view.farm(lay, say, ask);
@@ -470,12 +475,12 @@
     for (const el of [view.gds, view.labels]) el.setAttribute('data-waits', '');
     acts = root.LRFMapActs.create({ own, view, studio, say: () => say, lay: () => lay, stands: () => showing() && !!say && !!lay && !!lay.gardens.length && standsOn === App.state.engine, day: goDay, pick: standsHere, unsay, words, takeFocus, season, mark: mark1, stand: id => {
       const b = id && lay.bed(id);
-      if (b) stop = { id, garden: b.garden };
+      if (b) stop = { id, garden: b.opens };
     } });
     own.map.addEventListener('pointerdown', e => {
       own.map.setAttribute('data-quiet', '');   // from here on the grower has the mouse in hand
       if (e.button || !hovered || acts.garden.now) return;
-      acts.down(lay.bed(hovered).garden);
+      acts.down(lay.bed(hovered).opens);
     });
     own.map.addEventListener('focus', () => {
       if (walks(own.map) && say && !acts.garden.now) standAt(stop || stops()[0]);
@@ -534,14 +539,14 @@
     if (!page.childElementCount) own.started = start();
     own.started.then(() => {
       if (turn !== reading) return;
-      const next = root.LRFMapLay.read(eng, App.shows(eng), Say.several(eng, App.shows(eng))), reader = Say.of(eng, next);
+      const next = read(eng), reader = Say.of(eng, next);
       empty(next);
-      const read = () => {
+      const more = () => {
         if (turn !== reading) return;
         if (reader.work(4)) stand(next, reader, turn);
-        else root.setTimeout(read, 0);
+        else root.setTimeout(more, 0);
       };
-      read();
+      more();
     });
   }
   async function stand(next, reader, turn) {
@@ -549,7 +554,7 @@
     if (next.gardens.length && await photos(reader)) view.photos = (view.photos || 0) + 1;
     if (turn !== reading) return;
     say = reader;
-    flat = next;
+    flat = read(engine);   // the page may have another size since
     lay = shaped();
     unsay();
     bare = lay.gardens.length ? null : engine;

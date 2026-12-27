@@ -145,6 +145,9 @@ and answers. What will happen is said at the foot, where the season stood, besid
 says why, and everything it does is one Undo. **The farm arranged** (`js/maparrange.js`) stands at the foot the same way: a garden follows the hand and is set down clear of the others.
 It falls in line with a neighbor's edge, touches it, or stops at the gap chosen for the whole farm: a line or a filled gap shows which, and Ctrl leaves it free. All the page shows is ground, and past its edge the ground moves on.
 
+**A big field on the Map** (`js/mapfold.js`) is laid in rows when its beds would come out under 20 pixels wide in one (13 on a phone): the fewest rows at which a bed is 30 wide and shows its number, on a phone 13, where each ten has its numbers over it instead. A row ends at a full ten and a
+wider path follows it. A bed's word comes before its number: where the beds are too short for both, the open ones and those with a short word still say theirs. A word never stands on the path. Every ten opens as a garden does.
+
 **What lies behind the Map** (`js/mapland.js`, `js/mapterrace.js`, `js/mapback.js`) is a backdrop: it fills the page, stays still while the farm is moved, and is painted once. Every other page has the same land in the light green, very faint under its sage (`.np-quiet`), always at one strength and whatever the Map shows; a farm without a place has the sage alone.
 Nothing that is read lies on it but a page's title and its keys, in darker small words (`--np-mut-land`).
 The light comes from the top. On the light greens words are ink, on Deep green and Terraced fields they are white and the green key turns pale. Where words stand on the land the lines step back and the ground is held light or

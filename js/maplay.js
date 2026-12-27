@@ -5,12 +5,20 @@
  * #1387). Inside it the beds keep their order and their side, as they lie on the ground; only the measure is the Map's: every bed is as thick
  * as any other, wide enough for a photo and a name, and its length is a hint of its true one.
  *
- *   LRFMapLay.read(engine, shows, several)      { gardens, box, bed(id) }, for what Features shows. several: the ids of the gardens whose beds
- *                                               hold several crops end to end, which stand wider apart (js/mapsay.js says which)
+ *   LRFMapLay.read(engine, shows, several, page)      { gardens, box, bed(id), rooms, room(id) }, for what Features shows. several: the ids of the
+ *                                               gardens whose beds hold several crops end to end, which stand wider apart (js/mapsay.js says which).
+ *                                               page: the room for the farm in pixels, { wide, high, phone }, for a field too big to stand in one row
  *     garden  { id, ids, record, name, kind: 'beds' | 'towers' | 'crates', house, turned, thick, sheet: [x, y, w, h], beds }
  *             record: the garden whose onMap says where it stands (App.setOnMap). fixed: it has none, for its gardens also hold beds
- *     bed     { id, bed, q: [x, y, w, h], level, number, called, line, flip }
+ *             long: how long its beds are drawn, where that has to be saved with its place
+ *             fold, tens: a big field (js/mapfold.js): how its beds are laid in rows, and each ten of them as a garden of its own, its sheet the ground
+ *             it has on the Map
+ *     bed     { id, bed, q: [x, y, w, h], level, number, called, line, flip, garden, opens }
  *             level: it lies west to east. called: a name in place of a number. flip: its first foot is not at the head the drawing starts from
+ *             opens: the garden that opens at a press on it, which in a big field is its ten
+ *     rooms, room(id)     all that opens at a press, the tens in place of their field; one of them by its id, or by the id of the field
+ *
+ *   LRFMapLay.whole(gardens)          the same of gardens that have been moved
  *
  *   LRFMapLay.open(garden, W, H, { beside, rows })     how it lies once it is opened, in a room of W by H pixels: { w, h, level, boxes: [[bed's id,
  *                                                       [x, y, w, h]], …], order, rim: how far its words reach past it, … }. A bed keeps the way
@@ -24,6 +32,7 @@
 (function (root) {
   'use strict';
   /** The Map's units: how thick a bed is, the ground round the beds, how far blocks of beds stand apart, and the room for a name over a garden. As in js/mapplace.js. */
+  const Fold = root.LRFMapFold;
   const THICK = 14.6, PAD = 5, BLOCK = 5, OVER = 26, TOWER = { size: 5, line: 8, side: 12.6, top: 4.6, most: 20 };
   const byName = new Intl.Collator('en', { numeric: true }).compare;
 
@@ -52,14 +61,20 @@
   }
 
   /** The beds of one garden set out from 0,0: [its size, where each bed lies]. card: its measures, as js/mapplace.js gives them. */
-  function bedsOf(list, { long, apart, spare, turned }, level) {
+  function bedsOf(list, { long, apart, spare, turned, fold }, level) {
     const longest = Math.max(...list.map(b => b.long)), pots = list.every(b => b.pots);
     const across = b => (level ? b.y : b.x), block = pots ? () => 0 : ranks(list.map(b => (level ? b.x : b.y)), longest * 0.6), blocks = pots ? 1 : block.count, places = [];
     const spread = key => Math.max(...list.map(b => b[key])) - Math.min(...list.map(b => b[key]));
     // groups of pots stand anyhow on the ground: here they stand side by side, in the order they come along the longer way
     const potsOrder = pots ? list.slice().sort((a, b) => (spread('x') >= spread('y') ? a.x - b.x : a.y - b.y)) : null, step = ranks(list.map(across), level ? 1.8 : 0.5);
+    const order = fold ? list.slice().sort((a, b) => across(a) - across(b)) : null;
     let w = 0, h = 0;
     for (const b of list) {
+      if (fold) {
+        const [side, from] = Fold.place(fold, order.indexOf(b), { long, apart }), len = long * Math.max(0.2, b.long / longest);
+        places.push(level ? [from, side, len, THICK] : [side, from, THICK, len]);
+        continue;
+      }
       const len = blocks > 1 ? long : long * Math.max(0.2, b.long / longest), from = PAD + block(level ? b.x : b.y) * (long + BLOCK), side = PAD + (pots ? potsOrder.indexOf(b) : step(across(b))) * apart;
       // pots stand on one line at their south end, where their photos are
       const q = level ? [from, side, len, THICK] : [side, from + (pots ? long - len : 0), THICK, len];
@@ -67,9 +82,13 @@
       w = Math.max(w, q[0] + q[2]);
       h = Math.max(h, q[1] + q[3]);
     }
+    if (fold) {
+      const [sides, ends] = Fold.size(fold, list.length, { long, apart });
+      [w, h] = [(level ? ends : sides) - PAD, (level ? sides : ends) - PAD];
+    }
     const size = [w + PAD + spare, h + PAD];
-    if (!turned) return { size, places };
-    return { size: [size[1], size[0]], places: places.map(q => [q[1], q[0], q[3], q[2]]) };
+    if (!turned) return { size, places, order };
+    return { order, size: [size[1], size[0]], places: places.map(q => [q[1], q[0], q[3], q[2]]) };
   }
   function towersOf(lists, apart) {
     const lines = lists.flatMap(list => Array.from({ length: Math.ceil(list.length / TOWER.most) }, (_, i) => list.slice(i * TOWER.most, (i + 1) * TOWER.most)));
@@ -77,11 +96,21 @@
     return { size: [2 * TOWER.side + (lines.length - 1) * TOWER.line + TOWER.size, TOWER.top + (longest - 1) * apart + TOWER.size + 5.8], beds };
   }
 
-  function read(eng, shows, several) {
+  /** A big field's tens, each as a garden of its own that opens by itself. */
+  function tensOf(g) {
+    const order = g.beds.slice().sort((a, b) => a.at - b.at), of = b => b.number || b.called;
+    return Array.from({ length: Math.ceil(order.length / Fold.TEN) }, (_, i) => {
+      const beds = order.slice(i * Fold.TEN, (i + 1) * Fold.TEN), first = beds[0], last = beds[beds.length - 1], ends = k => Math.max(...beds.map(b => b.q[k] + b.q[k + 2]));
+      const says = beds.length > 1 ? `${of(first)} to ${of(last)}` : of(first), x = Math.min(...beds.map(b => b.q[0])) - PAD, y = Math.min(...beds.map(b => b.q[1])) - PAD;
+      return { ...g, id: `${g.id}~${i}`, field: g.id, says, name: `${g.name} ${says}`, beds, sheet: [x, y, ends(0) + PAD - x, ends(1) + PAD - y] };
+    });
+  }
+
+  function read(eng, shows, several, page) {
     const plan = eng.plan, ftPerPx = +(plan.map || {}).ftPerPx || eng.lib?.blankFeetPerPx || 0.25, cards = [], towers = [], crates = [];
     const isCrates = b => eng.isCt(b) && eng.ctOf(b).shape !== 'round', drawn = b => eng.isTower(b) || eng.isSoilBed(b) || eng.isCt(b);
     const inUse = b => b.active !== false && drawn(b) && !eng.isPool(b) && shows.bed(b), order = (a, b) => byName(String(a.bed), String(b.bed));
-    const places = root.LRFMapPlace.of(eng, { shows: { garden: shows.garden, bed: inUse }, several }), placeOf = id => places.find(c => c.ids.includes(id));
+    const places = root.LRFMapPlace.of(eng, { shows: { garden: shows.garden, bed: inUse }, several, page }), placeOf = id => places.find(c => c.ids.includes(id));
     for (const garden of plan.gardens) {
       if (garden.active === false || !shows.garden(garden)) continue;
       const mine = plan.beds.filter(b => b.gardenId === garden.id && inUse(b)).sort(order);
@@ -90,8 +119,8 @@
       if (boxes.length) crates.push({ garden, list: boxes });
       if (!beds.length) continue;
       const place = placeOf(garden.id), up = place.up !== place.turned, list = trueBeds(eng, beds, ftPerPx, up), set = bedsOf(list, place, !up);
-      cards.push({ id: garden.id, ids: [garden.id], record: garden.id, name: place.name, kind: 'beds', house: /greenhouse|tunnel/.test(garden.type), turned: place.turned, size: set.size, at: [place.x, place.y],
-        beds: list.map((b, i) => ({ id: b.bed.id, bed: b.bed, q: set.places[i], long: b.long, level: !place.up, flip: b.flip, line: 0, ...named(b.bed) })) });
+      cards.push({ id: garden.id, ids: [garden.id], record: garden.id, name: place.name, kind: 'beds', house: /greenhouse|tunnel/.test(garden.type), turned: place.turned, fold: place.fold, long: place.fitted ? place.long : null, size: set.size, at: [place.x, place.y],
+        beds: list.map((b, i) => ({ id: b.bed.id, bed: b.bed, q: set.places[i], at: set.order ? set.order.indexOf(b) : i, long: b.long, level: !place.up, flip: b.flip, line: 0, ...named(b.bed) })) });
     }
     // crates and towers in a garden that also holds beds have no place of their own there: they stand under the farm
     const own = kind => places.find(c => c.kind === kind), under = () => [Math.min(0, ...cards.map(c => c.at[0])), Math.max(0, ...cards.map(c => c.at[1] + c.size[1])) + OVER];
@@ -105,13 +134,20 @@
       const place = own('crates');
       cards.push({ ...alone('crates', 'Crates', crates), size: place ? [place.wide, place.high] : [130, 97], at: place ? [place.x, place.y] : under(), beds: [], holds: crates.flatMap(c => c.list) });
     }
-    const where = new Map(), gardens = cards.map(({ size, at, ...card }) => {
-      const beds = card.beds.map(b => ({ ...b, q: [at[0] + b.q[0], at[1] + b.q[1], b.q[2], b.q[3]] })), out = { ...card, thick: THICK, sheet: [...at, ...size], beds };
-      for (const b of beds) where.set(b.id, { ...b, garden: out });
-      return out;
-    });
-    const ends = i => gardens.map(g => g.sheet[i] + (i > 1 ? g.sheet[i - 2] : 0));
-    return { gardens, box: gardens.length ? [Math.min(...ends(0)), Math.min(...ends(1)), Math.max(...ends(2)), Math.max(...ends(3))] : null, bed: id => where.get(id) };
+    return whole(cards.map(({ size, at, ...card }) => ({ ...card, thick: THICK, sheet: [...at, ...size], beds: card.beds.map(b => ({ ...b, q: [at[0] + b.q[0], at[1] + b.q[1], b.q[2], b.q[3]] })) })));
+  }
+  /** Gardens where they stand, as the page asks for them: { gardens, box, bed(id), rooms, room(id) }. */
+  function whole(gardens) {
+    const where = new Map(), ends = i => gardens.map(g => g.sheet[i] + (i > 1 ? g.sheet[i - 2] : 0));
+    for (const g of gardens) {
+      if (g.fold) g.tens = tensOf(g);
+      for (const opens of g.tens || [g]) for (const b of opens.beds) where.set(b.id, { ...b, garden: g, opens });
+    }
+    const rooms = gardens.flatMap(g => g.tens || [g]);
+    return {
+      gardens, rooms, box: gardens.length ? [Math.min(...ends(0)), Math.min(...ends(1)), Math.max(...ends(2)), Math.max(...ends(3))] : null, bed: id => where.get(id),
+      room: id => rooms.find(g => g.id === id || g.field === id) || gardens.find(g => String(id).startsWith(`${g.id}~`))   // on another page the field may stand in one row
+    };
   }
   /** A bed's number, or its name where it has one: "Anne (2027)" is Anne in 2027's plan. */
   function named(bed) {
@@ -178,5 +214,5 @@
       order: rows.map(r => r.id), boxes: rows.map((r, i) => [r.id, [pad, pad + i * p, w - 2 * pad, thick]]) };
   }
 
-  root.LRFMapLay = { read, open, openRows, ranks, THICK };
+  root.LRFMapLay = { read, whole, open, openRows, ranks, THICK };
 })(window);

@@ -9,8 +9,8 @@
  *   arrange.start()
  *   arrange.tool                                   what js/mapacts.js asks while the grower arranges
  *
- * Each garden set down or turned is one step of the planner (App.setOnMap), and Undo takes it back. With the first, every garden's place is
- * kept as it is seen: else those not touched yet would be set out anew around the one that was moved (js/mapplace.js).
+ * Each garden set down or turned is one step of the planner (App.setOnMap), and Undo takes it back. With the first, every garden's place, and the
+ * length of its beds where the page chose it, is kept as it is seen: else those not touched yet would be set out anew around the one that was moved (js/mapplace.js).
  */
 (function (root) {
   'use strict';
@@ -102,9 +102,9 @@
     const tidy = v => Math.round(v * 10) / 10;
     function put(g, [x, y], turned, label) {
       return keep(gardens().filter(o => !o.fixed).flatMap(o => {
-        const was = record(o).onMap || {};
-        if (o.id === g.id) return [{ id: o.record, onMap: { ...was, x: tidy(x), y: tidy(y), turned } }];
-        return placed(was) ? [] : [{ id: o.record, onMap: { ...was, x: o.sheet[0], y: o.sheet[1], turned: o.turned } }];
+        const was = record(o).onMap || {}, long = o.long ? { long: o.long } : null;
+        if (o.id === g.id) return [{ id: o.record, onMap: { ...was, ...long, x: tidy(x), y: tidy(y), turned } }];
+        return placed(was) ? [] : [{ id: o.record, onMap: { ...was, ...long, x: o.sheet[0], y: o.sheet[1], turned: o.turned } }];
       }), label);
     }
 

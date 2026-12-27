@@ -134,7 +134,7 @@
       back();
       keyboard = keys;
       if (x.garden) {
-        garden.open(lay().gardens.find(g => g.id === x.garden), {});
+        garden.open(lay().room(x.garden), {});
         if (keys && garden.now) garden.now.beds.querySelector('button').focus({ preventScroll: true });
       } else if (x.planting) App.select({ type: 'planting', id: x.planting });
       else if (say().cropsOn(x.bed, view.day).length) pressBed(x.bed, null);
@@ -202,7 +202,7 @@
     }
     /** On a phone the farm stands in for the garden while a crop has the hand; then the garden is there again. */
     function comeBack() {
-      const id = cameFrom, g = id && lay().gardens.find(x => x.id === id);
+      const id = cameFrom, g = id && lay().room(id);
       cameFrom = null;
       if (!g || !phone() || garden.now) return;
       view.fly(view.home());
@@ -403,7 +403,7 @@
       }
       if (f) {
         const b = view.nearest(at, all.filter(x => f.show.has(x.id) || f.lit.has(x.id)), boxOf, mode === 'open' ? 30 : 14);
-        if (b) openGarden(lay().bed(b.id).garden, p);
+        if (b) openGarden(gardenOf(b.id), p);
         else if (mode !== 'open') back();
         return;
       }
@@ -413,7 +413,7 @@
       }
       const b = view.s > NEAR && view.near() ? view.nearest(at, all, boxOf, 3) : null, g = b ? null : view.nearest(at, lay().gardens, x => x.sheet, 36);
       if (b) pressBed(b.id, null, true);
-      else if (g) openGarden(g, p);
+      else if (g) openGarden(g.tens ? gardenOf(view.nearest(at, g.beds, boxOf, Infinity).id) : g, p);
     }
     /** near: pressed on the farm itself, where its card comes without its garden being opened. */
     function pressBed(id, at, near) {
@@ -449,9 +449,10 @@
       const p = sel.type === 'planting' ? App.state.engine.planting(sel.id) : null;
       return { planting: p, bed: p ? p.bedId : sel.type === 'bed' ? sel.id : sel.type === 'opening' ? sel.bedId : '' };
     }
+    /** What opens at a press on a bed: its garden, or its ten in a big field. */
     const gardenOf = bed => {
       const b = lay().bed(bed);
-      return b ? b.garden : lay().gardens.find(g => g.holds && g.holds.some(x => x.id === bed)) || null;
+      return b ? b.opens : lay().gardens.find(g => g.holds && g.holds.some(x => x.id === bed)) || null;
     };
     /** stay: the plan was drawn again under the same pick, so the day and the garden stay as they are. */
     function follow(stay) {
@@ -649,7 +650,7 @@
           asked = { garden: id };
           return;
         }
-        const g = lay().gardens.find(x => x.ids.includes(id));
+        const g = lay().rooms.find(x => x.ids.includes(id));
         if (!g) return;
         shut();
         if (mode) back();
@@ -719,7 +720,7 @@
           if (tool.near) tool.press(bed);
           return;
         }
-        const b = lay().bed(bed), g = b ? b.garden : gardenOf(bed), box = view.place(bed);
+        const g = gardenOf(bed), box = view.place(bed);
         openGarden(g, [box[0] + box[2] / 2, box[1] + box[3] / 2]);
         keyboard = true;
         pressBed(bed, null);

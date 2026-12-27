@@ -5,7 +5,7 @@
  * every bed where it lies in the field, its words upright. What is being done comes up from the foot, and the farm stays in sight over it.
  *
  *   LRFMapPocket.on()                         is the planner on a phone?
- *   LRFMapPocket.fold(lay, w, h)              the same farm for a screen of w by h: another { gardens, box, bed(id) } of js/maplay.js. A farm that is
+ *   LRFMapPocket.fold(lay, w, h)              the same farm for a screen of w by h: another answer of js/maplay.js. A farm that is
  *                                             tall already keeps its shape
  *   new LRFMapPocket.Opened(over, { … })      js/mapgarden.js, which it is on a computer; on a phone the opened garden is this file's
  *   LRFMapPocket.sheet({ title, note, rows, keys })     what comes up from the foot, as elements. rows: as js/mapsay.js (inFront) lists them,
@@ -69,7 +69,7 @@
         row.forEach((p, i) => {
           p.aside = !spread ? (wide - w) / 2 : over ? over.aside : row.length > 1 ? slack * i / (row.length - 1) : 0;
           // gardens that stood on one line at the foot still do: upright beds grow longer with the ground, others move down
-          const rest = (deep - p.over) * more, foot = rest > 0 && Math.abs(p.q[1] + p.q[3] - y - tall) < 3, grows = foot && p.g.kind === 'beds' && p.g.beds.every(b => !b.level);
+          const rest = (deep - p.over) * more, foot = rest > 0 && Math.abs(p.q[1] + p.q[3] - y - tall) < 3, grows = foot && p.g.kind === 'beds' && !p.g.fold && p.g.beds.every(b => !b.level);
           p.to = [p.q[0] - x + p.aside, p.q[1] - y + from + p.over * more + (foot && !grows ? rest : 0), p.q[2], p.q[3] + (grows ? rest : 0)];
           done.push(p);
         });
@@ -81,12 +81,10 @@
       if (half.some((p, i) => half.slice(i + 1).some(q => lands(p, q)))) stand(half, deep, false);
       from += tall + deep * more + Math.max(NAME / scale, 18);
     }
-    const where = new Map(), gardens = all.map(({ g, q, to }) => {
-      const k = to[3] / q[3], beds = g.beds.map(b => ({ ...b, q: [b.q[0] - q[0] + to[0], (b.q[1] - q[1]) * k + to[1], b.q[2], b.q[3] * k] })), out = { ...g, sheet: to, beds };
-      for (const b of beds) where.set(b.id, { ...b, garden: out });
-      return out;
-    }), [x, y, w, tall] = bounds(gardens.map(g => ({ q: g.sheet })));
-    return { gardens, box: [x, y, x + w, y + tall], bed: id => where.get(id) };
+    return Lay.whole(all.map(({ g, q, to }) => {
+      const k = to[3] / q[3];
+      return { ...g, sheet: to, beds: g.beds.map(b => ({ ...b, q: [b.q[0] - q[0] + to[0], (b.q[1] - q[1]) * k + to[1], b.q[2], b.q[3] * k] })) };
+    }));
   }
 
   // ── how the beds lie in an opened garden ──
@@ -411,7 +409,7 @@
     // ── from garden to garden, by the arrows or a finger drawn across: side by side, like pages ──
     step(by) {
       if (!on()) super.step(by);
-      else if (this.now && this.lay.gardens.length > 1) this.turnTo(this.make(this.next(by)), by);
+      else if (this.now && this.lay.rooms.length > 1) this.turnTo(this.make(this.next(by)), by);
     }
     slides(S, x) {
       if (!S.slide) S.slide = new Spring({ x }, [[S.el, v => ({ transform: move(v.x, 0) })]]);
@@ -439,7 +437,7 @@
       let c = null;
       const { pane } = this;
       pane.addEventListener('pointerdown', e => {
-        if (!on() || !e.isPrimary || !this.now || !this.now.ok || e.button || this.lay.gardens.length < 2) return;
+        if (!on() || !e.isPrimary || !this.now || !this.now.ok || e.button || this.lay.rooms.length < 2) return;
         c = { id: e.pointerId, x: e.clientX, y: e.clientY, last: e.clientX, t: e.timeStamp, speed: 0, way: 0, S: null };
       });
       pane.addEventListener('pointermove', e => {

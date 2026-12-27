@@ -261,6 +261,8 @@
         return { spec, key: front ? 'front' : JSON.stringify(spec.lines) };
       }
       spec.beds = g.beds.map(b => ({ ...(g.kind === 'towers' ? towerSays(b, day, ask, front) : bedSays(b, day, ask, front)), ...forward(b.id, front) }));
+      if (g.fold) spec.rows = true;
+      if (g.fold && g.fold.head && g.tens) spec.tens = { head: g.fold.head, list: g.tens.map(t => [t.says, t.beds[0].q]) };
       return { spec, key: (front ? 'front' : ask) + spec.beds.map(b => same(b) + (b.say || '')).join(';') };
     }
     const openIn = (list, day) => list.filter(b => !on(b.id, day).crops.length && on(b.id, day).open).length;
@@ -294,7 +296,7 @@
       if (kind === 'open') {
         for (const b of beds) if (!on(b.id, day).crops.length && on(b.id, day).open) out.lit.add(b.id);
         const feet = beds.filter(b => out.lit.has(b.id) && eng.isSoilBed(b.bed)).reduce((n, b) => n + eng.capOf(b.bed), 0);
-        out.rows = lay.gardens.filter(g => g.kind === 'beds').flatMap(g => {
+        out.rows = lay.rooms.filter(g => g.kind === 'beds').flatMap(g => {
           const open = g.beds.filter(b => out.lit.has(b.id));
           if (!open.length) return [];
           const first = open.reduce((a, b) => (dayOf(on(b.id, day).open.to) < dayOf(on(a.id, day).open.to) ? b : a));
