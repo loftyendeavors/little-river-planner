@@ -7,7 +7,7 @@
   'use strict';
   const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, SL = root.LRFSeedLib, P = root.LRFParts;
   const { h, s, num, day } = UI;
-  const SOON = 14, AHEAD = 30, LEAST = 21;   // days: a sowing that is near, an opening worth naming ahead, the shortest opening worth a crop
+  const SOON = 14, AHEAD = 30;   // days: a sowing that is near, an opening worth naming ahead
   const plural = (n, one, many = one + 's') => `${num(n)} ${n === 1 ? one : many}`;
   const foot = (lead, note, key) => h('footer', h('p', lead ? h('b', lead) : null, note ? h('small', note) : null), key);
   const cardOf = (hook, name, title, note, body, end) => h(`section.np-card.np-rest-card.${hook}`, { 'aria-label': name }, h('header', h('h3', title), h('span', note || name)), h('div', body), end);
@@ -57,14 +57,17 @@
   }
 
   // ── beds ──
-  /** Whole beds open today for three weeks or more, and those that open within the month, by garden, the garden with the most first. */
+  /** Beds whose ground is open today, and those that open within the month, by garden, the garden with the most first. Open is the Map's answer (js/bedyear.js), so both pages count the same beds. */
   function openBeds(now) {
-    const eng = App.state.engine, today = E.s2d(now), by = new Map();
-    for (const o of root.LRFSuccession.openings(eng, { empty: true, minDays: LEAST, from: today })) {
-      if (!o.whole || o.from > E.addDays(today, AHEAD)) continue;
-      const g = by.get(o.garden.id) || { garden: o.garden, open: [], soon: [] }, list = o.from <= today ? g.open : g.soon;
-      if (![...g.open, ...g.soon].some(x => x.bed.id === o.bed.id)) list.push(o);
-      by.set(o.garden.id, g);
+    const eng = App.state.engine, today = E.s2d(now), year = root.LRFBedYear.of(eng), seen = App.shows(eng), by = new Map();
+    for (const bed of year.beds) {
+      const garden = eng.gardenOf(bed);
+      if (!eng.isSoilBed(bed) || !seen.bed(bed) || !seen.garden(garden)) continue;
+      const free = year.on(bed.id, today).open, then = free ? null : year.after(bed.id, today);
+      if (!free && !(then?.open && then.on <= E.addDays(today, AHEAD))) continue;
+      const g = by.get(garden.id) || { garden, open: [], soon: [] };
+      (free ? g.open : g.soon).push({ bed, from: free ? free.from : then.on });
+      by.set(garden.id, g);
     }
     return [...by.values()].sort((a, b) => b.open.length - a.open.length || b.soon.length - a.soon.length);
   }
