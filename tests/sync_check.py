@@ -299,7 +299,7 @@ with sync_playwright() as pw:
         B.fill('[data-hook="seed-card-form"] [name="dtmMin"]', '58')
         B.select_option('[data-hook="seed-card-form"] [name="basis"]', 'transplant'); B.focus('[data-hook="seed-card-form"] [name="notes"]')
         B.wait_for_timeout(1700)   # proves the form itself holds the page: past the 1500 ms touch pause
-        B.evaluate("LRFApp.sync().run('focus')"); settled(B, 'joining')
+        B.evaluate("LRFApp.sync().run('focus')"); appears(B, "['joining', 'in-step'].includes(LRFApp.syncInfo().status) && !LRFApp.syncInfo().busy", 20000)
         B.wait_for_timeout(900)   # past three idle retries
         held = B.evaluate("({ status: LRFApp.syncInfo().status, n: LRFApp.state.plan.plantings.length, days: (document.querySelector('[data-hook=\"seed-card-form\"] [name=\"dtmMin\"]') || {}).value, basis: (document.querySelector('[data-hook=\"seed-card-form\"] [name=\"basis\"]') || {}).value, strip: document.getElementById('syncStrip').hidden })")
         check('with a form half filled in, the newer plan waits, and the page asks nothing', held['status'] == 'joining' and held['n'] == n0 and held['days'] == '58' and held['basis'] == 'transplant' and held['strip'], held)
