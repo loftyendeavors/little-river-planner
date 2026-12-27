@@ -51,7 +51,7 @@ His own jug wins over all of these. Before a build each figure is read off the l
 ## Not checked
 - Whether each product is registered in Massachusetts.
 - Cucumber, basil and flower diseases on the labels of OSO, MilStop, Cease and Kocide.
-- His reading that greenhouse-use wording does not bind him. It is left off the screen at his word; label directions apply whoever the grower is, so the crop and the days to harvest stay.
+- His reading that greenhouse-use wording does not bind him. It was left off this drawing at his word, and is shown from the build on (`docs/PRODUCT.md`, "Houses", December 27, 2026); label directions apply whoever the grower is, so the crop and the days to harvest stay.
 - On a real phone.
 
 ## To run
