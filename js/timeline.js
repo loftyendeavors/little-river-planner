@@ -156,7 +156,8 @@
     const turn = ++openWork.turn, steps = workOpen(eng), late = [];
     const finish = () => {
       openWork.turn = 0; openWork.done = true;
-      if (App.state.view !== 'timeline' || dirty || eng !== App.state.engine) return;
+      if (App.state.view !== 'timeline') { dirty = true; return; }   // worked out with another page up: drawn when the grower is back
+      if (dirty || eng !== App.state.engine) return;
       if (now.room || late.some(o => openWork.known.has(o.id) && openWork.known.get(o.id) !== openWork.fits.get(o.id))) { render(); return; }
       for (const o of late) if (hasRoom(o) && spots.has(o.id)) spots.get(o.id)();
       if (slim()) refit();   // the words over the bars end where open ground begins

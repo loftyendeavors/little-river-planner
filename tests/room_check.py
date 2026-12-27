@@ -57,6 +57,11 @@ def run(pw):
         if page.locator("dialog[open] .btn.primary").count(): page.locator("dialog[open] .btn.primary").click()
         page.wait_for_function("LRFApp.state.plan.plantings.length > 600 && !LRFApp.isSample()", timeout=60000); page.wait_for_timeout(1500)
     page.evaluate("try { localStorage.removeItem('lrf-next:timeline'); } catch (_) {}")
+    # left at once and come back to: the open ground worked out meanwhile is on the page
+    js(page, "A.setView('timeline'); A.setView('seeds'); return null;"); page.wait_for_timeout(5000)
+    js(page, "A.setView('timeline'); return null;"); page.wait_for_timeout(700)
+    back = js(page, "return [...document.querySelectorAll('.np-tl-open')].filter(e => !e.hidden).length;")
+    check("the Timeline left as it opens shows its open ground when the grower comes back", back > 0, back)
     js(page, "A.setView('timeline'); A.select(null); A.arm(null); return null;"); page.wait_for_timeout(700)
     js(page, "for (let k = 0; k < 60; k++) { const b = document.querySelector('#tlBody .np-tl-shut[aria-expanded=\"false\"]'); if (!b) break; b.click(); } return null;")
     page.wait_for_timeout(300)
