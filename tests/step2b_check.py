@@ -120,9 +120,9 @@ with sync_playwright() as pw:
         counts = ev("[...document.querySelectorAll('[data-tl-filter]')].map(b => +b.title.match(/([0-9,]+) plantings?/)[1].replace(/,/g, ''))")
         check('the timeline’s own counts are the plan’s plantings, with the four that wait in none of them', len(counts) == 5 and counts[0] == figures['inBeds'] and counts[0] == s0['n'], [counts, figures['inBeds']])
         page.click('#settleBadge')
-        row = ev("(() => { const r = document.querySelector('#looseList [data-loose=\"wait\"]'), kinds = [...document.querySelectorAll('#looseList [data-loose]')]; return r ? { says: r.textContent, before: kinds.indexOf(r) < kinds.findIndex(x => !LRFPanels.looseEnds().some(l => l.key === x.dataset.loose && l.kind === 'needs')) } : null; })()")
+        row = ev("(() => { const r = document.querySelector('#looseList [data-loose=\"wait\"]'), kinds = [...document.querySelectorAll('#looseList [data-loose]')]; return r ? { says: r.closest('.np-end').textContent, before: kinds.indexOf(r) < kinds.findIndex(x => !LRFPanels.looseEnds().some(l => l.key === x.dataset.loose && l.kind === 'needs')) } : null; })()")
         page.keyboard.press('Escape')
-        check('Loose ends in the header says how many are waiting, among what needs him, and that they are not counted until placed', waits(page) == 4 and bool(row) and 'no bed' in row['says'] and 'not counted until placed' in row['says'] and row['before'] and bar(page)['whole'], row)
+        check('Loose ends in the header says how many are waiting, among what needs him, and names the first with the key that places it', waits(page) == 4 and bool(row) and 'Radish has no bed' in row['says'] and 'Place it' in row['says'] and row['before'] and bar(page)['whole'], row)
         on_timeline(page, '[data-hook="tl-library"]')   # the library stands beside the chart once its key is pressed
         page.click('[data-hook="lib-to-place"]')
         settle()

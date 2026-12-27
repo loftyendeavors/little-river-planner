@@ -263,7 +263,8 @@ had a name of its own for the same part is listed beside it there, so the two ca
 | A page's line of figures | `.frame-figs` | 13 px, the words in grey and each value in ink and bold. In a narrow panel the figures stand one to a line |
 | A plate | `.gc-plate` | The ground a picture inside a card is drawn on: the page's grey, corner 12, 12 of margin. The bed on it is white in the year, and soil from above. It keeps its height whatever it shows |
 | A measured distance | `.dim` | A hairline with an arrow at both ends and the inches on it, in ink; orange where it does not fit. Too short for that, the arrows point in from outside. Pressed, its figure is typed. In a picture only |
-| Loose ends | `.loose`, `.loose-row`; in a script, `LRFPanels.looseEnds()` | The list its key in the bar opens: floating, corner 12, a row of the parts without its photograph for each loose end, under one of two kinds |
+| Loose ends | `LRFLooseEnds`, with `.np-end` and `.np-end-line`; its rows come from `LRFPanels.looseEnds()` | The card its key in the bar opens, over the page at the right and from below on a phone. A thing to a row, with its picture, what is wrong and one key |
+| A card a key of the bar opens | `.np-bar-card`, on `LRFParts.sheet` | 600 wide under the bar at the right, with the page still in use beside it; a sheet from below on a phone |
 
 A control's height is one of three, named at the head of the style sheet: `--control` (32, on a page), `--control-in` (28,
 inside a card or a table) and `--control-phone` (44, anything pressed on a phone).
@@ -429,6 +430,12 @@ stays $A"). Names in the code (`worth`, `worthOf`, `auWorth`, hooks such as `swa
 The one list for what needs the grower is opened from the bar. Its key says "Loose ends"; its count is orange and counts only the
 first kind.
 
+- **What needs the grower stands first, by name.** Three at most, the first of every kind before the second of any, so a long kind never hides a short one. Each
+  says what is wrong in one line, and its key goes to that very thing. The first key is the solid green one. What is left of a kind is one line with its count.
+- **What can wait is asked one thing at a time,** the longest overdue first, with its two answers as keys. The rest are lines with their count.
+- **On a phone** the same rows stand on a sheet, their keys under the words and as wide as the card. A row mended on Seed says so and has no key, because
+  that page is made for a wide screen.
+
 | Kind | What is listed | Where it opens |
 |---|---|---|
 | Needs you (counted) | Ground booked twice, or plantings longer than their bed | The Map, bed by bed, each with its fixes on its card and said by Scout at the foot. Outside this walk a card says it in one line, with how many when there is more than one, and one press opens the mends in place |
@@ -439,7 +446,7 @@ first kind.
 | | Supplier days that do not say where they are counted from | Seed, at Check |
 
 A page hands its rows over with a function named `loose` (`LRFSeries.loose`, `LRFSeeds.loose`, `LRFCropView.loose`); the list asks each page and
-sorts what comes back. A state of things is not a loose end: seed on order is a choice of the Seed list, and late work is on
+sorts what comes back. A row that needs the grower also names its things (`items`) and what its key says (`go`). A state of things is not a loose end: seed on order is a choice of the Seed list, and late work is on
 Tasks. A new notice is never the way to say that something needs the grower: it is a row here, or a flag on the row it blocks.
 
 ## Leave alone

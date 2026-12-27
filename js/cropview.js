@@ -1889,12 +1889,12 @@
   function loose() {
     const n = Check.count(), L = crops().list, with_ = kinds => L.filter(m => m.issues.some(i => kinds.includes(i.kind))).length;
     const guide = with_(['from', 'raise']), open0 = with_(['price', 'yield', 'product']), look = with_(['end', 'nursery', 'early', 'held']);
-    const row0 = (key, name, detail, word, count) => ({ key, kind: 'minute', name, detail, word, n: count, open: check });
+    const row0 = (key, name, count) => ({ key, kind: 'minute', name, n: count, open: check });
     return [
-      n.figures || n.guessed ? row0('differ', 'Plantings with figures of their own', 'On Crops: what moves is shown first', n.figures ? plural(n.figures, 'figure') : plural(n.guessed, 'planting'), n.figures) : null,
-      look ? row0('look', 'Crop figures that want a look', 'On Crops, under Check', plural(look, 'crop'), look) : null,
-      open0 ? row0('yields', 'Yields not checked, and crops with no price', 'On Crops, under Check', plural(open0, 'crop'), open0) : null,
-      guide ? row0('guide', 'Published guidance not yet used', 'On Crops: where days are counted from', plural(guide, 'crop'), guide) : null
+      n.figures || n.guessed ? row0('differ', 'Plantings with figures of their own', n.figures || n.guessed) : null,
+      look ? row0('look', 'Crop figures that want a look', look) : null,
+      open0 ? row0('yields', 'Yields not checked, and crops with no price', open0) : null,
+      guide ? row0('guide', 'Published guidance not yet used', guide) : null
     ].filter(Boolean);
   }
 

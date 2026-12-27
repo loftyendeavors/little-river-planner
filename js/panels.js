@@ -2,7 +2,7 @@
 /* Little River Farm Planner — the crop library (left) and the inspector (right). */
 (function (root) {
   'use strict';
-  const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, SL = root.LRFSeedLib;
+  const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, SL = root.LRFSeedLib, Ends = root.LRFLooseEnds;
   /** "Grown for", its two words, for the "?" beside it in a planting's panel and in Edit layout: each term in bold, then its meaning. */
   const USE_WORDS = [['Commercial', 'Counted in revenue and in the list you send.'], ['Personal use', 'Grown and picked like any other planting, but left out of revenue and out of the list you send.']];
   const { h, clear, add, day, span, num, toast } = UI;
@@ -329,18 +329,21 @@
     const todo = cleanupOf(eng);
     if (!todo.count) return [];
     const run = (label, ops) => { if (App.commit(label, ops)) toast(label, { label: 'Undo', run: App.undo }); };
-    const items = [];
+    const items = [], cropOf = p => root.LRFWeek.cropName((eng.crop(p.cropId) || {}).name), placed = bed => (eng.isTower(bed) ? `${(eng.gardenOf(bed) || {}).name}, tower ${bed.bed}` : root.LRFWeek.placeText((eng.gardenOf(bed) || {}).name, [bed.bed]));
     for (const list of longSets(todo).values()) {
       const { r, want, cap } = list[0], garden = eng.gardenOf(r.b) || {}, unit = eng.capUnit(r.b), n = list.length;
       const mates = App.state.plan.beds.filter(b => b.gardenId === r.b.gardenId && b.active !== false && eng.isSoilBed(b)), uniform = eng.isSoilBed(r.b) && mates.every(b => eng.capOf(b) === cap);
-      items.push({ beds: [...new Set(list.map(x => x.r.b.id))], bed: r.b, date: r.field, planting: list[0].p.id, says: tooLong(eng, list), mends: [
+      items.push({ beds: [...new Set(list.map(x => x.r.b.id))], bed: r.b, date: r.field, planting: list[0].p.id, says: tooLong(eng, list),
+        name: n === 1 ? `${cropOf(list[0].p)} is too long for ${placed(r.b)}` : `${num(n)} plantings are too long for ${garden.name}`, detail: `${num(want, 1)} ${unit} planted, room for ${num(cap, 1)}`, mends: [
         { label: `Make ${n === 1 ? 'it' : 'them'} ${num(cap, 1)} ${unit}`, detail: unit === 'ft' ? 'Plant counts follow the shorter length' : '', run: () => run(`Fit ${n} planting${n === 1 ? '' : 's'} to ${n === 1 ? 'its bed' : 'their beds'}`, Rails.trimOps(eng, list)) },
         uniform && root.LRFMapEdit ? { label: `Set ${mates.length === 1 ? 'this bed' : 'these beds'} to ${num(want, 1)} ft in Edit layout…`, detail: `${mates.length === 1 ? 'The bed' : `All ${mates.length} beds`} in ${garden.name}, picked there with the length ready. Nothing changes until you set it.`, opens: true,
           run: () => root.LRFMapEdit.open({ bedIds: mates.map(b => b.id), propose: { l: want, why: `${num(want, 1)} ft is what is planted in ${mates.length === 1 ? 'it' : 'them'}` } }) } : null].filter(Boolean) });
     }
     for (const g of todo.groups) {
-      const late = App.cropLabel(g.late), early = names(g.early.map(o => App.cropLabel(o.p))), until = Math.max(...g.early.map(o => +o.through));
+      const late = App.cropLabel(g.late), early = names(g.early.map(o => App.cropLabel(o.p))), until = Math.max(...g.early.map(o => +o.through)), first = [...new Set(g.early.map(o => cropOf(o.p)))], same = first.length === 1 && first[0] === cropOf(g.late);
       items.push({ beds: [g.bed.id], bed: g.bed, date: g.from, planting: g.late.id,
+        name: `${g.early.length === 1 ? 'Two' : num(g.early.length + 1)} plantings share ${placed(g.bed)}`,
+        detail: `${cropOf(g.late)} goes in ${day(g.r.field)}, ${same ? 'the one before' : names(first)} ${Number.isFinite(until) ? `out ${day(new Date(until))}` : 'stays all season'}`,
         says: Number.isFinite(until) ? `${late} goes in ${day(g.r.field)}, ${g.days} day${g.days === 1 ? '' : 's'} before the ground is clear of ${early} (${day(E.addDays(new Date(until), 1))}).` : `${late} goes in ${day(g.r.field)} on ground that ${early} never leaves.`,
         mends: g.options.map(o => o.id === 'later' ? { label: `Plant ${late} ${day(o.date)}`, detail: `${o.days} day${o.days === 1 ? '' : 's'} later${o.also.length ? ` · also moves ${names(o.also.map(x => App.cropLabel(x.p)))} to ${day(o.also[0].date)}` : ''}`, run: () => run(`Plant ${late} ${day(o.date)}`, o.ops) }
           : o.id === 'sooner' ? { label: `Last ${early} harvest ${day(o.date)}`, detail: `${o.days} fewer harvest day${o.days === 1 ? '' : 's'} · turnover days kept`, run: () => run(`End ${early} harvest ${day(o.date)}`, o.ops) }
@@ -364,7 +367,7 @@
     renderNewer(newer); renderPhotos(photos);
     if (App.state.newer && newer.firstChild) {
       const use = newer.querySelector('.btn.primary'), says = newer.querySelector('.help').textContent;
-      rows.push({ key: 'newer', kind: 'needs', name: 'A newer plan came with this copy', detail: says, word: '1', n: 1, open: async () => {
+      rows.push({ key: 'newer', kind: 'needs', name: 'A newer plan came with this copy', detail: 'Keep this one, or use the newer one', n: 1, go: 'See it', sign: 'cloud', open: async () => {
         const keep = h('button.btn.small', { type: 'button', dataset: { hook: 'newer-keep' }, onclick: ev => { App.keepMine(); laterSettle(); ev.target.closest('dialog').dispatchEvent(new Event('cancel')); } }, 'Keep this one');
         const ok = await UI.confirm({ title: 'A newer plan came with this copy', body: says, confirmLabel: use.textContent, danger: true,
           detail: h('p.help', 'Using it replaces the plan open here: anything changed here since the older plan was loaded (stock counts, recorded sowings, plantings moved) is lost. Press Take a copy on the farm’s page first if you want to keep it. Or ', keep) });
@@ -373,7 +376,7 @@
     }
     if (photos.firstChild) {
       const list = photos.querySelector('ul.how'), lines = list.children.length, says = photos.querySelector('p.help').textContent;
-      rows.push({ key: 'photos', kind: 'minute', name: 'Pictures missing', detail: [...list.querySelectorAll('b')].map(b => b.textContent).join(', '), word: num(lines), n: lines, open: async () => {
+      rows.push({ key: 'photos', kind: 'minute', name: 'Pictures missing', n: lines, open: async () => {
         if (await UI.confirm({ title: 'Pictures missing', body: says, confirmLabel: 'Add photos…', detail: list })) $('photosFile').click();
       } });
     }
@@ -1175,15 +1178,7 @@
   // Two kinds. "Needs you" is counted, and its count alone is in orange on the button; "when you have a minute" is listed and
   // not counted, so the count stays worth looking at. Each row opens where the thing is mended. Ground booked twice is this
   // file's own row; the others are handed over by the pages that own them (LRFSeries.loose, LRFSeeds.loose, LRFCropView.loose).
-  let looseRows = [], looseBox = null, looseWhole = false, looseNote = null;
-  const isPhone = () => document.body.classList.contains('phone');
-  // Rows whose fix lives on a desktop-only page: on a phone, pressing one says so in one line rather than bouncing back to Tasks.
-  const LOOSE_DESKTOP = { lots: 'Seeds', starts: 'Seeds' };
-  function looseDesktop(r) {
-    if (r.desktop === true) return 'a computer';
-    if (typeof r.desktop === 'string' && r.desktop) return r.desktop;
-    return LOOSE_DESKTOP[r.key] || '';
-  }
+  let looseRows = [], looseWhole = false;
   // After the click, the list is held at the top of the panel until the panel is touched: a box above it can come or go
   // (pictures still being read after a backup is loaded), and the list must not slide out of sight with it.
   let holdSettle = false;
@@ -1192,7 +1187,7 @@
     if (!el) { holdSettle = false; return; }
     host.scrollTop += el.getBoundingClientRect().top - host.getBoundingClientRect().top;
   }
-  const LOOSE = { newer: -1, ground: 0, wait: 0.5, lots: 1, differ: 2, look: 3, yields: 4, guide: 5, starts: 6, photos: 7 }, KINDS = [['needs', 'Needs you'], ['minute', 'When you have a minute']];
+  const LOOSE = { newer: -1, ground: 0, wait: 0.5, lots: 1, differ: 2, look: 3, yields: 4, guide: 5, starts: 6, photos: 7 };
   /** Ask until when a past-due heated-house or tunnel crop is staying in, through the overlap check. */
   function askStillPicking(item) {
     const Week = root.LRFWeek;
@@ -1367,22 +1362,28 @@
         kind: 'minute',
         order: 1.5,
         ask: true,
-        name: item.prompt,
-        detail: item.place,
-        word: day(E.s2d(item.due)),
+        name: item.prompt.slice(0, item.prompt.indexOf('?') + 1),
+        detail: item.prompt.slice(item.prompt.indexOf('?') + 1).trim().replace(/\.$/, ''),
+        crop: item.crop.id,
+        variety: item.members[0].p.varietyId,
         n: item.members.length,
         still: () => askStillPicking(item),
         alreadyOut: () => askAlreadyOut(item),
         open: () => askAlreadyOut(item)
       }));
   }
+  const cropIn = id => {
+    const p = App.state.engine.planting(id);
+    return p ? { crop: p.cropId, variety: p.varietyId } : {};
+  };
   /**
-   * Every loose end of the plan as it stands: { key, kind: 'needs' | 'minute', name, detail, word, n, open }. With `all` false the
+   * Every loose end of the plan as it stands: { key, kind: 'needs' | 'minute', name, n, open }. A kind that needs the grower also
+   * has `detail` and `go`, the words on its key, and may have `items(most)`: its first things by name, each { name, detail, crop, variety, open }. With `all` false the
    * Crop data page's rows are left out: all of them can wait, so the count does not need them, and they cost the most.
    */
   function looseEnds(all = true) {
     if (App.isSample()) return root.LRFSeries ? root.LRFSeries.loose() : [];   // the sample's own faults are nobody's; a planting the grower sent to wait is
-    const n = settleCount(), rows = n ? [{ key: 'ground', kind: 'needs', name: 'Ground booked twice, or longer than its bed', detail: 'On the Map: each has a fix in one click', word: num(n), n, open: showSettle }] : [];
+    const n = settleCount(), rows = n ? [{ key: 'ground', kind: 'needs', name: 'Ground booked twice, or longer than its bed', n, go: 'Fix it', open: showSettle, items: most => settleItems().slice(0, most).map((x, i) => ({ ...x, ...cropIn(x.planting), open: () => showSettle(i) })) }] : [];
     const pages = all ? [root.LRFSeries, root.LRFSeeds, root.LRFCropView] : [root.LRFSeries, root.LRFSeeds];
     for (const page of pages) if (page && page.loose) rows.push(...page.loose());
     if (all) rows.push(...pullOutLooseRows());
@@ -1390,82 +1391,10 @@
     return rows.sort((a, b) => (a.order ?? LOOSE[a.key] ?? 99) - (b.order ?? LOOSE[b.key] ?? 99));
   }
   const needsYou = rows => rows.reduce((n, r) => n + (r.kind === 'needs' ? r.n : 0), 0);
-  function pressLooseRow(r) {
-    const page = isPhone() ? looseDesktop(r) : '';
-    if (page) {
-      looseNote = looseNote === r.key ? null : r.key;
-      fillLoose();
-      const again = looseBox && looseBox.querySelector(`[data-loose="${r.key}"]`);
-      if (again) again.focus();
-      return;
-    }
-    closeLoose();
-    root.LRFPhoneBar.close();   // the Map may already be the page under More
-    r.open();
-  }
-  function fillLoose() {
-    clear(looseBox);
-    const phone = isPhone();
-    for (const [kind, title] of KINDS) {
-      const rows = looseRows.filter(r => r.kind === kind);
-      if (!rows.length) continue;
-      add(looseBox, h('p.loose-kind', { dataset: { kind } }, h('i', { 'aria-hidden': 'true' }), title));
-      for (const r of rows) {
-        if (r.ask) {
-          add(looseBox, h('div.loose-ask', { dataset: { loose: r.key, hook: 'loose-pullout' } },
-            h('p.loose-ask-text', r.name),
-            h('div.loose-ask-acts',
-              h('button.btn.small', { type: 'button', dataset: { hook: 'loose-still' }, onclick: () => { closeLoose(); r.still(); } }, 'Still picking…'),
-              h('button.btn.small', { type: 'button', dataset: { hook: 'loose-out' }, onclick: () => { closeLoose(); r.alreadyOut(); } }, 'Already out…'))));
-          continue;
-        }
-        const page = phone ? looseDesktop(r) : '';
-        const said = phone && looseNote === r.key && page;
-        add(looseBox, h('button.row.loose-row', { type: 'button', dataset: { loose: r.key }, 'aria-expanded': page ? String(!!said) : null, onclick: () => pressLooseRow(r) },
-          h('span', h('span.row-name', r.name), h('span.row-detail', r.detail)), h('span.row-word', r.word, h('i', { 'aria-hidden': 'true' }, '›'))));
-        if (said) {
-          const msg = page === 'a computer'
-            ? 'Open Full planner or a computer to fix this.'
-            : `Needs ${page} — open Full planner or a computer.`;
-          add(looseBox, h('p.loose-note', { role: 'status', dataset: { looseNote: r.key } }, msg));
-        }
-      }
-    }
-  }
-  // the list opens under what was pressed: the header's button, or Crop data's quiet link while nothing is counted (L3)
-  let looseFrom = null;
-  function placeLoose() {
-    if (!looseBox || !looseFrom) return;
-    const phone = isPhone();
-    looseBox.classList.toggle('loose-sheet', phone);
-    if (phone) {
-      looseBox.style.removeProperty('left');
-      looseBox.style.removeProperty('top');
-      looseBox.style.removeProperty('max-height');
-      return;
-    }
-    if (looseNote) {
-      looseNote = null;
-      fillLoose();
-    }
-    const r = looseFrom.getBoundingClientRect();
-    looseBox.style.left = Math.round(Math.max(12, Math.min(r.right - looseBox.offsetWidth, root.innerWidth - looseBox.offsetWidth - 12))) + 'px';
-    looseBox.style.top = Math.round(r.bottom + 8) + 'px';
-    looseBox.style.maxHeight = Math.round(Math.max(160, root.innerHeight - r.bottom - 24)) + 'px';
-  }
-  const looseAway = e => { if (looseBox && !looseBox.contains(e.target) && !(looseFrom && looseFrom.contains(e.target))) closeLoose(); };
-  const looseKey = e => { if (e.key === 'Escape' && looseBox) { const from = looseFrom; closeLoose(); if (from) from.focus(); } };
-  function closeLoose() {
-    if (!looseBox) return;
-    looseBox.remove(); looseBox = null;
-    looseNote = null;
-    if (looseFrom) looseFrom.setAttribute('aria-expanded', 'false');
-    looseFrom = null;
-    root.removeEventListener('resize', placeLoose);
-    document.removeEventListener('pointerdown', looseAway, true); document.removeEventListener('keydown', looseKey, true);
-  }
   function openLoose(from = $('settleBadge')) {
-    if (looseBox) { const again = looseFrom === from; closeLoose(); if (again) return; }
+    const again = Ends.from() === from;
+    Ends.close();
+    if (again) return;
     // the list is worked out before it opens: the count may be a moment behind an edit, the list never is
     if (settleSoon) drawSettle();
     if (!looseWhole) {
@@ -1473,15 +1402,7 @@
       looseWhole = true;
     }
     if (from === $('settleBadge') ? !needsYou(looseRows) : !looseRows.length) return;
-    looseNote = null;
-    looseBox = h('div.loose', { id: 'looseList', role: 'group', 'aria-label': 'Loose ends' });
-    looseFrom = from;
-    fillLoose();
-    document.body.append(looseBox);
-    placeLoose();
-    from.setAttribute('aria-expanded', 'true');
-    root.addEventListener('resize', placeLoose);
-    document.addEventListener('pointerdown', looseAway, true); document.addEventListener('keydown', looseKey, true);
+    Ends.open(looseRows, from);
   }
   function drawSettle() {
     if (settleSoon) settleSoon.cancel();
@@ -1491,7 +1412,7 @@
     if (!badge || !App.state.ready) return atRest();
     // What can wait is worked out only where it is shown: in the open list, or on the quiet link while nothing is counted.
     const counted = looseEnds(false), n = needsYou(counted);
-    looseWhole = !n || !!looseBox;
+    looseWhole = !n || Ends.isOpen();
     looseRows = looseWhole ? looseEnds() : counted;
     // The button is shown only while something needs the grower: with nothing counted it is not in the header. What
     // can wait is then reached from one quiet link on Crop data, where most of it is listed.
@@ -1499,14 +1420,14 @@
     const k = n ? 0 : looseRows.length;
     if (link) { link.hidden = !k; link.textContent = k ? `${num(k)} loose end${k === 1 ? '' : 's'}` : ''; }
     if (!n) {
-      if (looseFrom && looseFrom !== badge && k) fillLoose();
-      else closeLoose();
+      if (Ends.from() !== badge && k) Ends.draw(looseRows);
+      else Ends.close();
       return atRest();
     }
-    if (link && looseFrom === link) closeLoose();
+    if (link && Ends.from() === link) Ends.close();
     clear(badge); add(badge, 'Loose ends', h('b', num(n)));
     badge.title = `${num(n)} ${n === 1 ? 'thing needs' : 'things need'} you: ground booked twice, plantings longer than their bed or with none, seed no row can count. What can wait is under it.`;
-    if (looseBox) fillLoose();
+    Ends.draw(looseRows);
     atRest();
   }
   // ── when the count is worked out (#256) ──
@@ -1537,16 +1458,16 @@
     settleWaiting.push(done);
     atRest();
   });
-  function showSettle() {
+  function showSettle(at = 0) {
     if (!App.onMap() && App.state.view !== 'timeline') App.setView('map');
-    if (root.LRFCard && root.LRFCard.on()) { root.LRFCard.walk(0); return; }   // with the card tried, it is walked on the bed's own card
+    if (root.LRFCard && root.LRFCard.on()) { root.LRFCard.walk(at); return; }   // with the card tried, it is walked on the bed's own card
     cleanupOpen = true; holdSettle = true;
     if (App.state.sel) App.select(null); else render();
     requestAnimationFrame(() => { const el = $('toSettle'); if (!el) return; el.scrollIntoView({ block: 'start' }); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); });
   }
   function initInspector() {
     const badge = $('settleBadge');
-    if (badge) { badge.setAttribute('aria-haspopup', 'true'); badge.setAttribute('aria-expanded', 'false'); badge.addEventListener('click', () => openLoose(badge)); App.on('plan', laterSettle); App.on('view', closeLoose); }
+    if (badge) { badge.setAttribute('aria-haspopup', 'true'); badge.setAttribute('aria-expanded', 'false'); badge.addEventListener('click', () => openLoose(badge)); App.on('plan', laterSettle); App.on('view', Ends.close); }
     const link = $('asLoose');
     if (link) link.addEventListener('click', () => openLoose(link));
     const host = $('inspectorBody');

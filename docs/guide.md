@@ -50,7 +50,7 @@ The **Map** stands first in the bar over every page, one press away on a compute
   - **What your farm does:** houses, water, towers and crates, each on or off. Off hides that part, and its records are kept.
   - **Your plan:** **Devices and sync**, **Earlier versions**, **Take a copy** (a file, or the plan folder), **Photos**, **What’s new** and a **Practice day**.
 - **Find** (Ctrl+K, or `/`) goes to any page, garden, bed, crop, variety or planting.
-- **Loose ends** lists what needs you, such as plantings with no bed or ground booked twice. Its number counts only those.
+- **Loose ends** names what needs you, such as a planting with no bed or ground booked twice, each with a key that goes there. Its number counts only those. Under them stands what can wait, such as whether a crop is out yet.
 - **On a phone** the bar is at the foot of the screen: Today, Map, Houses, Field, Harvest and More. On the Map every garden is a tile, and the list under them is **This week** or **Open**. Press a garden for its beds, each with its next date; the keys at the foot lead to the gardens beside it. Gardens are arranged on a computer. Every page has its name at the top, with Scout at the right. **More** holds Undo and Redo, the Nursery, the Timeline, Count seed, the farm's page, Scout and the full planner.
 
 ## Planting on the map

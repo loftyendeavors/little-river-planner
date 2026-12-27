@@ -585,8 +585,8 @@
     const open = live.filter(noStart).length;
     const unlisted = hasLiveVarietyLots(inv) ? unlistedFor(eng, plan, live, SL.required(eng, { today }), App.stockNow(), inv) : [];
     const rows = [
-      unlisted.length ? { key: 'lots', kind: 'needs', name: 'Seed no line can count', detail: 'On Seed: the list asks for it again until put right', word: `${num(unlisted.length)} lot${unlisted.length === 1 ? '' : 's'}`, n: unlisted.length, open: () => { App.setView('seeds'); ui.tab = 'list'; select({ type: 'unlisted' }); } } : null,
-      open ? { key: 'starts', kind: 'minute', name: 'Supplier days counted from: not said', detail: 'On Seed: can move a harvest by the nursery time', word: `${num(open)} variet${open === 1 ? 'y' : 'ies'}`, n: open, open: () => { App.setView('seeds'); ui.filter = 'open'; ui.tab = 'list'; select(null); } } : null
+      unlisted.length ? { key: 'lots', kind: 'needs', name: 'Seed no line can count', detail: `${num(unlisted.length)} lot${unlisted.length === 1 ? '' : 's'}, asked for again until put right`, go: 'Show it', sign: 'packet', n: unlisted.length, open: () => { App.setView('seeds'); ui.tab = 'list'; select({ type: 'unlisted' }); } } : null,
+      open ? { key: 'starts', kind: 'minute', name: 'Supplier days, counted from when?', n: open, open: () => { App.setView('seeds'); ui.filter = 'open'; ui.tab = 'list'; select(null); } } : null
     ].filter(Boolean);
     looseCache = { eng, inv, today, rev: ui.rev, rows };
     return rows;

@@ -1082,7 +1082,6 @@ body.practice:not(.phone) #pguide { top: 128px; }
 body.practice.phone .copy-band { justify-content: space-between; }
 body.practice.phone .copy-band .btn { min-height: 48px; }
 body.practice.phone .copy-band span { display: none; }
-body.practice.phone .loose { top: 108px; max-height: calc(100vh - 120px); }
 body.practice.phone #pname::after { content: " · Practice"; }   /* on a phone her card is the whole screen */
 body.practice dialog[open]::before { content: "Practice"; display: block; width: max-content; margin-bottom: var(--space-8); padding: 2px var(--space-8); border-radius: var(--corner-8); background: #cfe3d7; color: var(--ink); font-size: var(--type-13); font-weight: 600; }
 @media print {
@@ -1381,26 +1380,10 @@ tr.au-none td { padding: var(--space-16) var(--space-12); color: var(--ink-2); f
 
 /* ── 0.31: where things live. The Nursery in four tabs; nursery and field apart in Tasks ── */
 /* Loose ends (DESIGN.md, rule 4), its key being in the bar (css/parts.css). The list it opens: a floating card of rows, in two kinds, each row a name over one line of where it is mended */
-.loose { position: fixed; z-index: 45; width: min(480px, calc(100vw - 24px)); overflow: auto; background: var(--raised); border-radius: var(--corner-12); box-shadow: var(--shadow-float); padding: var(--space-4) 0 var(--space-8); }
-.loose-kind { display: flex; align-items: center; gap: var(--space-8); padding: var(--space-12) var(--space-16) var(--space-4); font: 500 var(--type-11) var(--mono); text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); }
-.loose-kind + .loose-row ~ .loose-kind { border-top: 1px solid var(--line-soft); margin-top: var(--space-8); }
-.loose-kind i { width: 8px; height: 8px; border-radius: var(--corner-pill); background: var(--muted); }
-.loose-kind[data-kind="needs"] i { background: var(--flag-deep); }
 /* the row of the parts, without its photograph (the part is given later in this sheet, so its own name is said first here) */
-.row.loose-row { grid-template-columns: minmax(0, 1fr) auto; width: 100%; border: 0; background: none; text-align: left; padding-block: var(--space-8); color: var(--ink); }
-.row.loose-row:hover, .row.loose-row:focus-visible { background: var(--paper); }
-.loose-row .row-word { color: var(--ink-2); font-family: var(--mono); display: inline-flex; align-items: center; gap: var(--space-8); }
-.loose-row .row-word i { font-style: normal; color: var(--muted); }
-.loose-note { margin: 0; padding: var(--space-4) var(--space-16) var(--space-8); font-size: var(--type-13); color: var(--muted); }
-.loose-ask { padding: var(--space-8) var(--space-16) var(--space-12); border-bottom: 1px solid var(--line-soft); }
-.loose-ask-text { margin: 0 0 var(--space-8); font-size: var(--type-13); line-height: 1.4; color: var(--ink); }
-.loose-ask-acts { display: flex; flex-wrap: wrap; gap: var(--space-8); }
 .loose-pull-dlg .field { margin-top: var(--space-12); }
 .loose-pull-dlg .help { margin: var(--space-8) 0 0; }
 .tk-row[data-kind="out"] .tk-put:not(.late) { max-width: 102px; white-space: normal; text-align: right; line-height: 1.2; }
-body.phone .loose { left: 8px; right: 8px; top: 60px; width: auto; max-height: calc(100dvh - 72px); border-radius: var(--corner-20); overscroll-behavior: contain; }
-body.phone .row.loose-row { min-height: var(--control-phone); }
-body.phone .loose-ask-acts .btn { min-height: var(--control-phone); }
 .cleanup.flash { animation: wait-flash 0.9s ease-out; }
 
 /* the Nursery: a title one line high, the tabs under it, so the tabs stay where they are from one to the next */
@@ -2406,7 +2389,6 @@ body.phone .wf-board button, body.phone .wf-tools button, body.phone .wf-dashboa
   .find-group-name,
   .insp-section h3,
   .lib-meta,
-  .loose-kind,
   .op-cols,
   .sd-review h3,
   .season-month,
@@ -2476,8 +2458,6 @@ body.phone .wf-board button, body.phone .wf-tools button, body.phone .wf-dashboa
   .lib-count,
   .lib-meta,
   .lib-series,
-  .loose-kind,
-  .loose-row .row-word,
   .menu-pop p,
   .mix-mates li span,
   .od .od-n,
@@ -2685,7 +2665,7 @@ td select { padding-left: var(--space-4); background-position: right 6px center;
 select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%2336453d' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") !important; background-repeat: no-repeat !important; background-position: right 9px center !important; }
 /* the strip that says no plan is here: a plate, in the flag's tint */
 .first-run { margin: var(--gap-plate) var(--gap-plate) 0; border: 0; border-radius: var(--corner-20); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--flag) 55%, transparent), var(--shadow-card); position: relative; z-index: 25; }
-.loose, .find, .find-sheet { border: 0; box-shadow: var(--shadow-float); }
+.find, .find-sheet { border: 0; box-shadow: var(--shadow-float); }
 /* photographs get room: in the library a variety's picture is read, not guessed at */
 .lib-row > .thumb { width: 28px !important; height: 28px !important; border-radius: var(--corner-8); }
 .lib-var > .thumb { width: 24px !important; height: 24px !important; }

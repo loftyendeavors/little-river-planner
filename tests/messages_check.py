@@ -252,15 +252,14 @@ def run(pw):
       const rows = LRFPanels.looseEnds(), needs = LRFPanels.needsYou(rows);
       const now = { needs, rows: rows.length, badge: drawn(document.getElementById('settleBadge')), link: drawn(hook('loose-link')), text: hook('loose-link') && hook('loose-link').textContent };
       if (now.link) { hook('loose-link').click(); await sleep(300); }
-      const list = document.getElementById('looseList'); now.open = !!list && drawn(list); now.listed = list ? list.querySelectorAll('[data-loose]').length : 0;
-      now.under = list && hook('loose-link') ? Math.round(list.getBoundingClientRect().top - hook('loose-link').getBoundingClientRect().bottom) : null;
+      const list = document.getElementById('looseList'); now.open = !!list && drawn(list); now.listed = list ? new Set([...list.querySelectorAll('[data-loose]')].map(x => x.dataset.loose)).size : 0; now.kinds = rows.filter(r => !r.ask).length + (rows.some(r => r.ask) ? 1 : 0);
       hook('loose-link') && hook('loose-link').click(); await sleep(200); now.shut = !document.getElementById('looseList');
       A.undo(); await sleep(500); await Promise.race([LRFPanels.settled().then(() => true), new Promise(r => setTimeout(() => r(false), 5000))]); const back = { badge: drawn(document.getElementById('settleBadge')), link: drawn(hook('loose-link')) };
       return { before, now, back };""")
     n = loose.get("now") or {}
     check("while something needs him, Loose ends is in the header and Crop data has no link", loose["before"]["badge"] is True and loose["before"]["link"] is False, loose)
     check("with nothing counted, Loose ends leaves the header, and one quiet link on Crop data says how many loose ends can wait", n.get("needs") == 0 and n.get("badge") is False and n.get("link") is True and n.get("text") == "%d loose end%s" % (n.get("rows", 0), "" if n.get("rows") == 1 else "s"), loose)
-    check("the link opens the same list under it, every row of it, and closes it again", n.get("open") is True and n.get("listed") == n.get("rows") and n.get("under") is not None and 0 <= n["under"] <= 16 and n.get("shut") is True, loose)
+    check("the link opens the same card, with every line of it, and closes it again", n.get("open") is True and n.get("listed") == n.get("kinds") and n.get("shut") is True, loose)
     check("once something needs him again, the button is back in the header and the link goes", loose["back"]["badge"] is True and loose["back"]["link"] is False, loose)
 
     page.set_viewport_size({"width": 1707, "height": 960}); wait(400)
