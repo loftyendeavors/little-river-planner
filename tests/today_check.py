@@ -282,7 +282,7 @@ def lowered(page):
     """Leaning and lowering: the walk asks, two of six rows are pressed, four stay on Today until they are done there."""
     walk, house = page.locator('[data-hook="walk"]'), "g-house-a"
     hook = lambda name: walk.locator(f'[data-hook="{name}"]')
-    row = page.locator(f'#tkRows [data-line="lower|{house}"]')
+    row = page.locator(f'#tkRows [data-line="lower|{house}"][data-state="open"]')
     js = lambda body, arg=None: page.evaluate("arg => { " + PRE + body + " }", arg)
     kept = lambda: js("return LRFWalkLog.walks(S.plan.lrfNext.waterFeed, arg).filter(w => w.lowered).map(w => [w.date, Object.keys(w.lowered).sort()]);", house)
     head = lambda: walk.locator(".np-walk-words h1").last.inner_text()
@@ -346,8 +346,8 @@ with sync_playwright() as pw:
         if not PHONE:
             screens(page)
             arrange(page)
-        lowered(page)
         night(page)
+        lowered(page)
     except Exception as e: check("the check ran to its end", False, repr(e)[:500])
     check("no error on the page", not errors, errors[:4])
     browser.close()

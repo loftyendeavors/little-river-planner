@@ -68,7 +68,7 @@
     const before = new Set(rows.filter(row => row.last === ctx.day).map(row => row.key)), on = new Set(before);
     const beds = [...new Set(rows.map(row => row.bedId))].map(id => [id, rows.filter(row => row.bedId === id)]);
     const strips = [];
-    const card = h('div.np-walk-lower', beds.map(([bedId, list], b) => h('section',
+    const card = h('div.np-walk-lower', beds.map(([bedId, list], b) => h('section', { style: `--np-rows:${list.length}` },
       h('h2', String(ctx.engine.bedOf(bedId)?.bed || bedId), h('small', [...new Set(list.map(row => CROPS[row.cherry ? 'cherry' : 'tomato'].short))].join(', '))),
       h('div', list.map((row, i) => {
         const pic = h('i'), foot = h('b'), name = rowName(row);
@@ -108,7 +108,7 @@
         Object.assign(pic.style, {
           backgroundImage: `url("${pictureOf(row.cherry)}")`,
           backgroundSize: `${WIDE * k}px ${TALL * k}px`,
-          backgroundPosition: `${pic.clientWidth / 2 - (hooks[at % hooks.length] - LEAN) * k}px ${phone ? -BAR_TOP * k : 0}px`
+          backgroundPosition: `${Math.min(0, pic.clientWidth / 2 - (hooks[at % hooks.length] - LEAN) * k)}px ${phone ? -BAR_TOP * k : 0}px`
         });
       }
     });

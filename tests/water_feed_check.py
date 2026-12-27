@@ -1468,7 +1468,7 @@ try:
         again += [stem_kept() == 11.4]
         walk_press('Close')
         undone = []
-        for _ in range(7):   # the problem still open and the week's move are each a step of their own
+        for _ in range(8):   # the problem still open, the rows lowered and the week's move are each a step of their own
             page.evaluate('LRFApp.undo()')
             undone.append([stem_kept(), *plants_kept()])
         page.set_viewport_size({'width': 390, 'height': 844})
