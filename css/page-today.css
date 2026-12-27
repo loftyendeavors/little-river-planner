@@ -25,6 +25,13 @@
 .np-day-col > :last-child { flex: 1 1 auto; min-height: 0; overflow: auto; }
 .np-day-col > .np-guest { flex: 0 1 auto; min-height: 0; overflow: auto; }
 .np-guest .mc-todo-body { grid-template-columns: minmax(0, 1fr); }
+/* a meter to mark, in the narrow column: a card like the others, with the step it is at and its keys in sight without scrolling, and the picture under them */
+.np-day-col > .np-guest .wf-block:has(> h3 + .mc-todo) { padding: 0; border-top: 0; }
+.np-day-col > .np-guest .wf-block:has(> h3 + .mc-todo) > h3, .np-day-col > .np-guest .mc-step:not(.is-current) .mc-step-sub { display: none; }
+.np-day-col > .np-guest .mc-todo-head { justify-content: flex-start; gap: var(--np-space-4) var(--np-space-8); }
+.np-day-col > .np-guest .mc-todo-head-left { display: contents; }
+.np-day-col > .np-guest .mc-todo-when { margin-left: auto; }
+.np-day-col > .np-guest .mc-todo-side { order: -1; }
 /* Scout's offer */
 .np-offer { display: flex; align-items: center; gap: var(--np-space-8); min-height: 64px; padding: var(--np-space-8) var(--np-space-8) var(--np-space-8) var(--np-space-16); }
 .np-offer > svg { flex: none; width: 36px; height: 36px; margin-right: var(--np-space-4); }

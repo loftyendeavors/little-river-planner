@@ -1437,6 +1437,34 @@
       driest: { meterId: driest.id, spot: driest.spot || null, level: round(driest.pct, 1), under: round(sets.pct - driest.pct, 1) }
     };
   }
+  /* The share of usable water a meter's bed may give up before its crop goes short, as its zone's week has it. A bed in no zone,
+     or in one with no flow set, has no week, so its crop's own share stands in. */
+  function shareAt(Q, eng, book, placement, date) {
+    const zone = Q.zoneOfPlacement(placement, book);
+    if (finite(zone?.refill)) {
+      return (100 - clamp(zone.refill, 0, 100)) / 100;
+    }
+    const bed = zone && valveConsensus(eng, book, zone, date).beds.find(b => b.bedId === placement.bedId);
+    return bed?.p ?? DEPLETION_P[occupants(eng, [placement.bedId], date).map(o => waterCropKeyOf(eng, o)).find(Boolean)] ?? 0.5;
+  }
+  /* One meter for its card: { bands, reading, pctOn }. Marked, its sensor's % becomes % of usable water by its own marks of that day,
+     and pctOn(day, sensor) does the same for the days before. Unmarked, or a deep one, which never sets a bed: no figure, and the
+     bands of the soil table. */
+  function meterReading(placement, { eng, book, date, sensor } = {}) {
+    if (!placement?.bedId || !eng || !date) {
+      return null;
+    }
+    const Q = node ? require('./equipment.js') : root.LRFEquipment;
+    const share = shareAt(Q, eng, book || {}, placement, date);
+    const deep = Q.isDeepMeter(placement);
+    const scaleOn = day => Q.bandsFor(deep ? null : placement, day, share, { timeZone: Q.farmTimeZone(eng.plan) });
+    const scale = scaleOn(date);
+    return {
+      bands: { ...bandsOf(100 * (1 - share), scale.source, scale.markedOn), fullSensor: scale.full ?? null, refillSensor: scale.refill ?? null },
+      reading: { sensor, pctUsable: scale.pct(sensor) },
+      pctOn: (day, value) => scaleOn(day).pct(value)
+    };
+  }
   /* Each day's meters, the latest reading of each: set, by day, is the bed's level, and of several beds' meters the driest bed's,
      which would dry out first; deep is each deep meter's latest reading. */
   function metersByDay(meters, p, taw, raw) {
@@ -5751,7 +5779,7 @@
     climateFor, climateEnvelope, waterFor, feedFor, targetsOf, TRUST, rootZoneEC, tissueTasks, feltIn,
     LOOK_SCALE, SECOND_SIGNS, LEACH_SHARE, ENGINE_INPUTS, MOVE_LEVERS, moveCropOf, needsSigns, asks, leach, houseMove, judgeMoves, moveReadings, moveWay, NO_MOVE, stepOn, normalizeMoveCrop, profileKeyOfMoveCrop, dayCeilingOf,
     weekPlan, removalRecord, answered, digest,
-    MOVE_CROP_LABELS, PLAUSIBLE, checkLabValues, DEPLETION_P, ROOT_DEPTH, USABLE_WATER_IN_PER_FT, TUNE_SPREAD, SOIL_DEFAULTS, FEEL, PROBE_STATES, depletionP, probeFeel, probeState, soilWater, IDEAL_TOP_PCT, IDEAL_ABOVE_REFILL, idealTarget, rootZoneState, soilWaterForward, waterCropKeyOf, bedCropStage, bedMeter, bedSoilWater, valveConsensus, irrigationCall, feedHold, PROBLEMS, SEVERITY, problemSignals,
+    MOVE_CROP_LABELS, PLAUSIBLE, checkLabValues, DEPLETION_P, ROOT_DEPTH, USABLE_WATER_IN_PER_FT, TUNE_SPREAD, SOIL_DEFAULTS, FEEL, PROBE_STATES, depletionP, probeFeel, probeState, soilWater, IDEAL_TOP_PCT, IDEAL_ABOVE_REFILL, idealTarget, rootZoneState, soilWaterForward, waterCropKeyOf, bedCropStage, bedMeter, meterReading, bedSoilWater, valveConsensus, irrigationCall, feedHold, PROBLEMS, SEVERITY, problemSignals,
     CROP_WORK, REPLIES, cropWork, answerWork, LEAK_KINDS, TURGOR, WATER_BANDS, turgorReading, walkRoute, farmerTask, tickTask, weekTasks, walkSummary, seasonSeries, houseCard, sectionSignals,
     KC, COVER, kcOn, solarGeometry, extraterrestrial, etoPenmanMonteith, etoHargreaves, etoOutdoor, etcDay, STEP_MIN, walkBudget, HOUSES, toHouses, freezeGuard,
     BACKUP, backupSetting, backupRate, backupDay, backupTonight, backupLighting };
