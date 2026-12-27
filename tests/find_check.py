@@ -963,7 +963,7 @@ def run_actions(page):
     pr_order_go = enter_on(page, "action", "action:order-sheet", 250)
     pr_order = page.evaluate("""(() => { const d = document.getElementById('sdOrders'), at = document.activeElement;
       return { view: LRFApp.state.view, open: !d.hidden && !!d.querySelector('[data-line]'), focus: at.dataset.key === 'orders-back', prints: window.__fdPrintCount }; })()""")
-    page.keyboard.press("Escape"); page.wait_for_timeout(150)
+    page.evaluate("document.querySelector('[data-hook=\"orders-back\"]').click()"); page.wait_for_timeout(150)
     check("print lists available print choices and opens each destination without calling window.print (#756)",
           {"action:print-crew", "action:print-week-list", "action:print-sowing-report", "action:print-week", "action:list-to-send"} <= set(pr_ids)
           and pr_week_go and pr_week == {"view": "sow", "visible": True, "focus": True, "prints": 0}
