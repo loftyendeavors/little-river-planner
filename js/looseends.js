@@ -35,12 +35,12 @@
     return el;
   }
   /** An answer that asks for its day in a window of its own, over the page the card was opened on. */
-  function answerKey(words, ask, hook) {
+  function answerKey(words, ask, name) {
     const el = P.key(words, () => {
       close();
       ask();
     });
-    el.dataset.hook = hook;
+    Object.assign(el.dataset, name);
     return el;
   }
   const lineEl = r => (away(r)
@@ -60,7 +60,7 @@
     if (wait.length) out.push(h('h3', { dataset: { kind: 'minute' } }, 'When you have a minute'));
     if (asks.length) {
       const [r] = asks, more = asks.length - 1;
-      const el = rowEl(r, { ...r, detail: more ? `${r.detail}, and ${num(more)} more to ask` : r.detail }, h('span.np-end-two', answerKey('Still picking', r.still, 'loose-still'), answerKey('Already out', r.alreadyOut, 'loose-out')));
+      const el = rowEl(r, { ...r, detail: more ? `${r.detail}, and ${num(more)} more to ask` : r.detail }, h('span.np-end-two', answerKey('Still picking', r.still, { hook: 'loose-still' }), answerKey('Already out', r.alreadyOut, { hook: 'loose-out' })));
       Object.assign(el.dataset, { hook: 'loose-pullout', loose: r.key });
       out.push(el);
     }
