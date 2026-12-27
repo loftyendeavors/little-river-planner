@@ -141,7 +141,7 @@ const TEXT_HELD = [
 ];
 for (const [name, plan, where, what] of TEXT_HELD) tryCase(`${name} is held, and the plan’s words say which`, () => { const got = holdsOf(plan); return [got.length === 1 && got[0].where === where && got[0].what === what && Shape.why(plan) === what, got]; });
 // the rule holds an object exactly where the plan's written shape types the key as text, and nowhere else: a key named for one
-// list and not another, or named as something other than text, is never held by it (Claude's reading of #275)
+// list and not another, or named as something other than text, is never held by it
 tryCase('an object is held in a name or a note only where tests/plan_shape.cjs types that key as text on that list', () => {
   const { SHAPE } = require(path.join(__dirname, 'plan_shape.cjs')), wrong = [];
   for (const list of ['gardens', 'beds', 'plantings', 'crops', 'varieties', 'seedInventory.lots']) for (const key of ['name', 'bed', 'note', 'notes', 'supplier', 'sku', 'unit', 'lotNumber', 'storageNote']) {
@@ -159,7 +159,7 @@ tryCase('an object is held in a name or a note only where tests/plan_shape.cjs t
   return [wrong.length === 0, wrong];
 });
 // a planting waiting to be placed is a planting (tests/plan_shape.cjs ALIAS 'lrfNext.waiting[]' → 'plantings[]'): the rule holds its
-// words as it holds a planting's, on the plan and in the note a saved file keeps (lrfNextKeep.keep.waiting), and nowhere else (Opus's reading of #275)
+// words as it holds a planting's, on the plan and in the note a saved file keeps (lrfNextKeep.keep.waiting), and nowhere else
 tryCase('a planting waiting to be placed is held to a planting’s words, by the alias tests/plan_shape.cjs gives it, on the plan and in a saved file’s note', () => {
   const { SHAPE, ALIAS } = require(path.join(__dirname, 'plan_shape.cjs')), wrong = [];
   if (ALIAS['lrfNext.waiting[]'] !== 'plantings[]') wrong.push(`ALIAS lrfNext.waiting[]: ${ALIAS['lrfNext.waiting[]']}`);

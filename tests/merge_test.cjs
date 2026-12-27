@@ -203,7 +203,7 @@ tryCase('keys read together are one value on a planting that waits to be placed 
   const s = wait(FARM, {}), r = M.merge(s, wait(s, { yield: 20 }), wait(s, { yieldBasis: 'container' })), a = r.ok && r.plan.lrfNext.waiting[0], b = r.ok && r.plan.lrfNextKeep.keep.waiting[0];
   return [ok(r) && a.yield === 10 && a.yieldBasis === 'container' && b.yield === 10 && b.yieldBasis === 'container' && items(r, 'same-box').length === 2, [a, b, r.report]];
 });
-// One demand row and one delivery week is one batch (found by Codex on #64): made with the planner's own functions, the demand
+// One demand row and one delivery week is one batch: made with the planner's own functions, the demand
 // plan by Trays.apply as the Trays page does, the sowing by the week's record as Tasks does. A new batch is made under an id worked
 // from its demand plan and its week (js/trays.js), so two devices that widen one demand plan alike make one record for the week. A
 // page from before that made the same record under an id of its own (`older`): the merge settles such twins (settleTwins).

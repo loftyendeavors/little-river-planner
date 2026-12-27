@@ -84,6 +84,7 @@ node $T/failed_test.cjs $APP $PLAN $OLD | named "failed, backup"   # Tasks part 
 node $T/failed_test.cjs $APP $SHIP $OLD | named "failed, compact"
 node $T/removal_test.cjs $APP $PLAN | named "day out, backup"   # #442: each planting's day out and what follows it, or that nothing does (js/engine.js removalOf); read only
 node $T/removal_test.cjs $APP $SHIP | named "day out, compact"
+node $T/put_off_test.cjs $APP $PLAN | named "put off"   # #1304: how long a job can wait, the crops that move for it, and what that does to the pickings (js/week.js)
 node $T/pull_out_test.cjs $APP $PLAN $OLD | named "pull out, backup"   # #443: Pull out rows on Tasks and Loose ends (js/week.js), heated houses and tunnels only; nothing moves until ticked or put off
 node $T/pull_out_test.cjs $APP $SHIP $OLD | named "pull out, compact"
 node $T/farmcore_test.cjs $APP $PLAN | named "farm model, backup"   # #441: the farm's working core read through the engine: the walk, readings, levers, soil water, feed, problems, jobs, a house's end, the digest
@@ -137,7 +138,7 @@ node $T/features_test.cjs $APP $PLAN | named "features"   # #342: which parts of
 node $T/dosatrons_test.cjs $APP $PLAN | named "dosatron record"   # #416: one record for each Dosatron set-up: its tanks, what it feeds, refills and empty marks, shaped, noted and joined
 node $T/labtests_test.cjs $APP $PLAN $OLD | named "lab test record"   # #628 (#416 build 2): one record for a soil, tissue, plant sap or water test: legacy reconciliation, printed readings, no cross-method comparison, baseline renewal, shaped, noted, joined and backward compatible
 node $T/advice_record_test.cjs $APP $PLAN | named "advice record"   # #317: the season's record of advice, one per house per week: kept, shaped, noted and joined from two devices
-node $T/walk_record_test.cjs $APP $PLAN | named "walk record"   # #451: the farm walk's readings, the week they feed, his tasks and the run-off check: kept, shaped, noted and joined from two phones
+node $T/walk_record_test.cjs $APP $PLAN | named "walk record"   # #451: the farm walk's readings, the week they feed, the grower's tasks and the run-off check: kept, shaped, noted and joined from two phones
 node $T/walk_jobs_test.cjs $APP $PLAN | named "walk jobs"   # #1174: every walk job is one row in tasks, no second store, kept on Finish and listed on What got done?
 node $T/sales_test.cjs $APP $PLAN | named "sales"   # #347: invoice lines read as sale records: one set read twice, a voided invoice gone, an edited line corrected, an unplaced line held once; joined from two devices; no figure of the plan moved
 node $T/hydrawise_test.cjs | named "controller rules"   # a station as a planner zone, a controller's run as a report of a watering, which runs are offered

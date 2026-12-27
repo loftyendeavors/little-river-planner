@@ -26,7 +26,7 @@ with sync_playwright() as pw:
     ctx = browser.new_context(viewport={"width": WIDTH, "height": 900}, color_scheme="light")
     page = ctx.new_page(); page.on("pageerror", lambda e: errors.append(str(e)))
     page.goto(url); page.wait_for_function("window.LRFApp && LRFApp.state.ready"); page.wait_for_timeout(900)
-    if backup:   # the built site carries no plan: load his, as the other site checks do
+    if backup:   # the built site carries no plan: load the one given, as the other site checks do
         page.set_input_files("#importFile", backup); page.wait_for_timeout(400)
         if page.locator("dialog[open] .btn.primary").count(): page.locator("dialog[open] .btn.primary").click()
         page.wait_for_function("LRFApp.state.plan.plantings.length > 600 && !LRFApp.isSample()", timeout=60000); page.wait_for_timeout(4500)
@@ -67,7 +67,7 @@ with sync_playwright() as pw:
     check("the table fits its place: nothing scrolls sideways and no label is clipped", bool(fit) and fit["scroll"] <= fit["client"] + 1 and not fit["clipped"], fit)
     check("looking has changed nothing", js("return A.contentKey()") == key0)
 
-    # his own figure over the round one
+    # the grower's own figure over the round one
     ok = typed(f'#bnSupplies tr[data-supply="{first}"] [data-f=mix]', "0.25")
     a = js(f"const r = sup().rows.find(r => r.id === '{first}'); return {{ each: r.mixEach, own: r.mixOwn, cuft: r.mixCuFt, fills: r.fills, need: sup().mix.need, shown: row('{first}').querySelector('[data-f=mix]').value, toast: (document.querySelector('.toast') || {{}}).textContent || '' }}")
     check("his own figure is taken over the round one, and said", ok and a["own"] is True and a["each"] == 0.25 and abs(a["cuft"] - a["fills"] * 0.25) < 1e-9 and a["shown"] == "0.25" and abs(a["need"] - (m0["need"] + a["fills"] * (0.25 - each["round"]))) < 1e-6 and "0.25 cu ft of mix each" in a["toast"], a)

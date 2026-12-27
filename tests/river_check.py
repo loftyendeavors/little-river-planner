@@ -1254,7 +1254,7 @@ def run(browser, width):
     check("recording ends by itself after about a second of quiet, stops tracks, closes AudioContext, and sends clip",
           ev("lights === 0 && _audioClosed >= 1") and "What needs me?" in body.locator(".sc-said").inner_text(),
           [ev("lights"), ev("_audioClosed"), ev("_ticks"), body.inner_text()])
-    # Opus review findings (PR #1243):
+    # Spoken numbers:
     # (1) Compound spoken numbers ("twenty five and a half" -> 25.5 lb, "no, twenty-five and three quarters" -> 25.75 lb),
     #     pack unit "12 half pints" NOT rewritten to 0.5, stray adjacent number word rejected.
     ev("() => { window._voices = [{ lang: 'en-US', localService: true, default: true }]; window._said.length = 0; window.reply = [200, { text: 'I picked twenty five and a half pounds of tomatoes in House A bed 2' }]; }")
@@ -1353,7 +1353,7 @@ def run(browser, width):
     check("MediaRecorder clears Writing it down and reports refused yes, unclear replies, 502, and lost service beside live Confirm",
           mr_typed_yes and mr_unclear and mr_502 and mr_nosvc,
           [mr_typed_yes, mr_unclear, mr_502, mr_nosvc, body.inner_text(), ev("_said")])
-    # Opus reading of 0e17c20: a yes saves only what is on the screen and was read back, whole
+    # a yes saves only what is on the screen and was read back, whole
     def told(words):   # on the recording path; ends with her reply said to its end, and the microphone open again if she asked something
         ev("t => { window._said.length = 0; window.reply = [200, { text: t }]; }", words)
         page.click("#pmic")

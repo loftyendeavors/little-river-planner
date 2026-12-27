@@ -146,7 +146,7 @@ export async function findStandin(env,send) {
 const freeFor = (buyer,saved,people) => people.filter(p=>!Object.entries(saved).some(([other,c])=>other !== buyer && c?.id === p.id));
 
 // On the real books, once the company is confirmed: match each kitchen, and give QuickBooks a checked email or address where it
-// has none. Where it holds something else, both are kept side by side and QuickBooks is changed only on his press (replace).
+// has none. Where it holds something else, both are kept side by side and QuickBooks is changed only on the grower's press (replace).
 export async function matchBooks(env,kitchens,send,{customer='',replace=false}={}) {
   const k = keys(env);
   if (env.QBO_MAP || k?.mode !== 'production') return;
@@ -202,7 +202,7 @@ export async function matchBooks(env,kitchens,send,{customer='',replace=false}={
       note(b,{state:Object.keys(other).length ? 'differs' : 'kept',name,...other});
     }
   } catch (err) {
-    // His details are saved either way. What QuickBooks did not answer is said beside them, and tried again on his next press.
+    // The grower's details are saved either way. What QuickBooks did not answer is said beside them, and tried again on the next press.
     const reason = err instanceof OrderError ? err.message : 'QuickBooks did not answer. Try again in a minute.';
     for (const b of kitchens) if (!found[b.id]) note(b,{state:'later',reason});
   }

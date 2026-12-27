@@ -31,7 +31,7 @@ widths() {
 for n in "$@"; do
   s=$(date +%s)
   # LEAN=1 (a pull request's run): the in-between widths wait for the full run on main.
-  # 1280 and 3440 (the owner's ultrawide) still run. tests/verdict.py lets the skipped ones be absent under LEAN=1.
+  # 1280 and 3440 (an ultrawide) still run. tests/verdict.py lets the skipped ones be absent under LEAN=1.
   if [ "${LEAN:-}" = 1 ] && { [ "${WIDTH:-}" = 1480 ] || [ "${WIDTH:-}" = 1707 ]; }; then
     echo "   ($n: left for main; WIDTH=${WIDTH:-1280})"; continue
   fi

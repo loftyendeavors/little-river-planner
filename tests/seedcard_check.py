@@ -264,7 +264,7 @@ def run(pw):
     p = js(page, "const f = hooks('seed-card-fig').map(x => x.querySelector('span').textContent), a = hook('seed-card-answer'); return { labels: f, meters: hooks('seed-card-meter').length, answer: a ? a.textContent : '' };")
     check("seed and plugs: a line for each, seeds needed and on hand over plugs (or plants) needed and on hand, a meter under each", p["labels"][:3] == ["plantings", "seeds needed", "seeds on hand"] and len(p["labels"]) == 5 and re.match(r"(plugs|plants) needed", p["labels"][3]) and p["meters"] == 2, p)
 
-    # ── seed and plugs both on order (Codex on #122): the lots' totals kept by unit, and Arrived receives both, in one step ──
+    # ── seed and plugs both on order: the lots' totals kept by unit, and Arrived receives both, in one step ──
     k2 = js(page, "return { key: A.contentKey(), undo: S.undo.length };")
     both = js(page, """const rs = rowsOf()[arg], s = rs.find(r => r.unit === 'seeds'), p = rs.find(r => r.unit === 'plants');
       A.editStock('Both on order', (lib, ctx) => SL.addLot(SL.addLot(lib, { key: 'v:' + arg, unit: 'seeds', quantity: Math.ceil(s.toSow) + 500, status: 'ordered', year: 2027 }, ctx), { key: 'v:' + arg, unit: 'plants', quantity: Math.ceil(p.toSow) + 7, status: 'ordered', year: 2027 }, ctx));
