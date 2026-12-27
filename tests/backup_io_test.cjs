@@ -296,6 +296,12 @@ async function thrown(fn) {
     && JSON.stringify(moves.plan.settings.place) === JSON.stringify(elsewhere) && !moves.notes.length
     && !('place' in none.plan.settings) && !none.notes.length && !('place' in nextPlan.settings),
     { stays: stays.plan.settings, moves: moves.plan.settings, none: none.plan.settings });
+  // 11c. So does the order the gardens are walked in at harvest, without the gardens the plan that comes in doesn't have
+  const walked = (mine, theirs) => PlanIO.carry({ ...nextPlan, settings: { year: 2026, harvestOrder: mine } }, { ...nextPlan, gardens: [{ id: 'a' }, { id: 'b' }], settings: { year: 2027, ...theirs } });
+  const kept = walked(['b', 'gone', 'a'], {}), own = walked(['b', 'a'], { harvestOrder: ['a', 'b'] }), noList = walked('b', {}), noneLeft = walked(['gone'], {});
+  check('PlanIO.carry keeps the order walked at harvest for the gardens the plan that comes in has, unless that plan has an order of its own',
+    JSON.stringify(kept.plan.settings.harvestOrder) === '["b","a"]' && kept.notes.includes('the order you walk at harvest') && JSON.stringify(own.plan.settings.harvestOrder) === '["a","b"]' && !own.notes.length
+    && [noList, noneLeft].every(x => !('harvestOrder' in x.plan.settings) && !x.notes.length), { kept: kept.plan.settings, own: own.plan.settings });
 
   // 12. Empty local sales: [] do not erase backup sales on restore
   const backupSales = [

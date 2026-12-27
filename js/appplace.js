@@ -224,6 +224,12 @@
       return early ? `${said} was not started until ${on}. Choose that day or later. If it went in earlier, record that day on its card or change its planting date first.`
         : `${said} was marked failed on ${on}. Choose that day or earlier. If that day is wrong, take the mark off on its card and mark it again.`;
     }
+    /** The rows of a planting a harvest can be recorded from, and how many feet each runs: { rows, feet }, or null where it stands in no rows (a tower, a bench, containers). */
+    function harvestRows(plantingId) {
+      const eng = state.engine, p = eng.planting(plantingId), r = p && eng.calc(p);
+      return r && eng.isSoilBed(r.b) && Number.isInteger(r.rows) && r.rows > 0 && r.physicalLength > 0 ? { rows: r.rows, feet: r.physicalLength } : null;
+    }
+    /** `input.part`, where given: the rows picked and how far, [{ row, from, to }] (js/planshape.js pickPart). It says where; the amounts alone are counted. */
     function recordHarvest(input) {
       const p = state.engine.planting(input.plantingId), product = harvestProducts(p).find(x => x.thing === input.thing && x.unit === input.unit);
       const when = E.s2d(input.date);
@@ -232,10 +238,12 @@
       if (!input.id || values.some(v => !Number.isFinite(v) || v < 0 || (root.LRFForecast.counted(product.unit) && !Number.isSafeInteger(v))) || !values.some(v => v > 0)) return refuse('Enter a positive harvest quantity. Use whole numbers for items sold by count.');
       const why = pickRefusal(p.id, input.date);
       if (why) return refuse(why);
+      const said = input.part != null, part = said ? root.LRFPlanShape.pickPart(input.part) : null, ground = said ? harvestRows(p.id) : null;
+      if (said && (!part || !ground || part.length !== input.part.length || part.some(x => x.row > ground.rows || x.to > ground.feet + 1e-6))) return refuse('Choose rows of this planting, and feet along them.');
       const before = harvestEntries();
       if (before.some(x => x.id === input.id)) return false;
       const entry = {id:input.id, plantingId:p.id, cropId:p.cropId, date:input.date, name:product.name, unit:product.unit, thing:product.thing,
-        space:bedLabel(state.engine.bedOf(p.bedId)), marketable:input.marketable, culls:input.culls, use:root.LRFForecast.useOf(state.engine, p).use};
+        space:bedLabel(state.engine.bedOf(p.bedId)), marketable:input.marketable, culls:input.culls, use:root.LRFForecast.useOf(state.engine, p).use, ...(part ? {part} : {})};
       return commit('Record harvest', [{kind:'own',key:'harvestEntries',before:state.plan.lrfNext?.harvestEntries || null,after:[...before,entry]}], {page:true});
     }
     function takeBackHarvest(id) {
@@ -568,6 +576,7 @@
       addRun,
       removeRun,
       harvestEntries,
+      harvestRows,
       harvestProducts,
       movesHarvestedPlanting,
       pickRefusal,

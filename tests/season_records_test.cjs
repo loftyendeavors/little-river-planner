@@ -130,4 +130,48 @@ one('the latest pick of a planting is its own, culls only included', () => {
   assert.equal(global.LRFWeek.lastPick(plan, id).date, '2027-06-04');
   assert.equal(global.LRFWeek.lastPick({}, id), null);
 });
-console.log(JSON.stringify({passed,of:27,failed:[]}));
+// ── the rows a pick came from: kept on the record, and never counted ──
+{
+  const p = farm.plantings.find(x => { const c = base.engine.calc(x); return base.engine.isSoilBed(c.b) && c.rows >= 4 && c.physicalLength >= 20; });
+  const day = E.d2s(E.addDays(base.engine.calc(p).first, 2)), ground = base.A.harvestRows(p.id), three = [1, 2, 3].map(row => ({ row, from: 0, to: 8 }));
+  const { thing, unit } = base.A.harvestProducts(p)[0], pick = (w, n, part, more) => w.A.recordHarvest({ id: 'g' + n, plantingId: p.id, date: day, thing, unit, marketable: n, culls: 0, ...(part === undefined ? {} : { part }), ...more });
+  const with_ = list => ({ ...farm, lrfNext: { ...farm.lrfNext, harvestEntries: list } });
+  one('17 picked from three rows to 8 feet, then 3 with no rows said: 20 are picked, as they are with no rows said at all', () => {
+    const w = writer(farm);
+    assert.equal(pick(w, 17, three), true);
+    const first = w.saved[0].at(-1), second = writer(with_([first]));
+    assert.deepEqual(first.part, three);
+    assert.equal(pick(second, 3), true);
+    const both = second.saved[0], bare = both.map(({ part, ...x }) => x);
+    assert.equal('part' in both[1], false);
+    const Orders = require('../js/orders.js'), read = list => { const plan = with_(list), engine = E.create(plan, Lib); return [Orders.harvestOf({ state: { engine }, harvestEntries: () => list }, global.LRFForecast), global.LRFForecast.build(engine).rows]; };
+    assert.deepEqual(read(both)[0].map(x => x.picked), [20000]);
+    assert.deepEqual(read(both), read(bare));
+  });
+  one('a pick from rows the planting does not have, from feet past its end, or from no row at all is refused and nothing is written', () => {
+    const w = writer(farm);
+    for (const part of [[{ row: ground.rows + 1, from: 0, to: 8 }], [{ row: 1, from: 0, to: ground.feet + 1 }], [{ row: 1, from: 8, to: 8 }], [three[0], three[0]], [], 'all'])
+      assert.equal(pick(w, 17, part), false, JSON.stringify(part));
+    assert.equal(w.saved.length, 0);
+    assert.match(w.refused[0], /rows of this planting/);
+  });
+  one('a planting that stands in no rows (a tower) has none to choose', () => {
+    const none = farm.plantings.find(x => { const c = base.engine.calc(x); return x.cropId === 'lettuce_head' && c.b && !base.engine.isSoilBed(c.b); });
+    assert.equal(base.A.harvestRows(none.id), null);
+  });
+}
+// ── the order the gardens are walked in at harvest ──
+{
+  require('../js/planshape.js');
+  const ids = farm.gardens.map(g => g.id), order = global.LRFPlanShape.harvestOrder, walk = list => order({ ...farm, settings: { ...farm.settings, harvestOrder: list } });
+  one('the order walked is the grower\u2019s own, and gardens it does not name come after it in the farm\u2019s order', () => {
+    const farms = order(farm);
+    assert.deepEqual([...farms].sort(), [...ids].sort());
+    assert.deepEqual(walk([ids[5], ids[2]]), [ids[5], ids[2], ...farms.filter(id => id !== ids[5] && id !== ids[2])]);
+  });
+  one('a garden gone from the farm, or named twice, is passed over, and an order that is no list is none', () => {
+    assert.deepEqual(walk([ids[5], 'gone', ids[5], ids[2]]), walk([ids[5], ids[2]]));
+    assert.deepEqual(walk('north'), order(farm));
+  });
+}
+console.log(JSON.stringify({passed,of:32,failed:[]}));
