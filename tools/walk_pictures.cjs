@@ -1,5 +1,6 @@
-// Illustrations in the farm walk. A grower's walk photos stay with their plan.
+// Illustrations in the farm walk and on Water. A grower's own photos stay with their plan.
 module.exports = [
+  'pictures/meter-wh52.webp',
   ...['tape', 'fitting', 'emitter', 'header'].map(name => 'pictures/r23-leak-' + name + '.webp'),
   ...[
     'full', 'cherry', 'cucumber', 'pepper', 'midday',

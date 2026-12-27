@@ -2029,7 +2029,7 @@
     }
     return Object.keys(out).length ? out : t;
   }
-  const PLACEMENT_PARTS = new Set(['endAt', 'steppedOut', 'steppedOutAt', 'at', 'atUpdatedAt', 'marks']);
+  const PLACEMENT_PARTS = new Set(['endAt', 'steppedOut', 'steppedOutAt', 'at', 'atUpdatedAt', 'fromTopFt', 'fromTopAt', 'marks']);
   const MARK_KINDS = ['full', 'refill'];
   const MARK_DAY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
   const MARK_TZ_RE = /(?:Z|[+-]\d{2}:?\d{2})$/i;
@@ -2232,7 +2232,7 @@
     said(ctx, { kind: 'same-box', path: path.concat('endAt'), mine: mEnd, theirs: tEnd });
     return tEnd;
   }
-  /** One soil-probe placement (#703, #801): core location stays whole, a set endAt from either side stands, steppedOut/at follow their stamp, and marks join by day. */
+  /** One soil-probe placement (#703, #801): core location stays whole, a set endAt from either side stands, steppedOut, at and fromTopFt follow their stamp, and marks join by day. */
   function joinPlacement(ctx, pat, path, s, m, t) {
     if (m == null || t == null) {
       return keepChanged(ctx, path, m, t);
@@ -2264,6 +2264,13 @@
     }
     if (atStamp !== undefined) {
       out.atUpdatedAt = atStamp;
+    }
+    const [ftVal, ftStamp] = joinStampedField(ctx, path, 'fromTopFt', 'fromTopAt', base, m, t);
+    if (ftVal !== undefined) {
+      out.fromTopFt = ftVal;
+    }
+    if (ftStamp !== undefined) {
+      out.fromTopAt = ftStamp;
     }
     const [stepVal, stepStamp] = joinStampedField(ctx, path, 'steppedOut', 'steppedOutAt', base, m, t);
     if (stepVal !== undefined) {

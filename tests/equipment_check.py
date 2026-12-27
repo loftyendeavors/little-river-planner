@@ -1,4 +1,7 @@
-"""Exercise soil snapshots, archived days and Hunter run volumes on the synthetic farm."""
+"""Soil meters and a clock's own meter in a real browser, on the made-up farm: a file of readings saved, a day's file kept as one summary in the farm's
+time zone, a meter placed, read, moved, replaced and taken out from the page of its garden on a laptop and a phone, and a run's metered gallons.
+usage: python3 -I equipment_check.py <app-dir>
+"""
 import functools
 import http.server
 import json
@@ -7,312 +10,270 @@ import sys
 import threading
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pages import water, Watering, ZonePage
+from pages import water, Watering, ZonePage, MeterPage
+
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
+
 server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Quiet, directory=sys.argv[1]))
 threading.Thread(target=server.serve_forever, daemon=True).start()
 sample = json.loads((Path(__file__).resolve().parents[1] / 'tools/equipment/Sample-WH52.json').read_text())
+passed, failed, errors, details = [], [], [], []
+BOOK = "LRFApp.state.plan.lrfNext.waterFeed"
+CH1 = 'soil_moisture_ec_ch1'
+
+
+def check(name, ok, detail=None):
+    (passed if ok else failed).append(name)
+    if not ok:
+        details.append([name, str(detail)[:900]])
+
+
+def part(name, fn):
+    """One job of the grower. What stops it half way fails it by its own name."""
+    try:
+        fn()
+    except Exception as error:
+        check(name, False, error)
+
+
+def start(browser, width, zone='America/New_York', now=None):
+    page = browser.new_page(viewport={'width': width, 'height': 842}, timezone_id=zone)
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.set_default_timeout(8000)
+    if now:
+        page.clock.install(time=now)
+    page.goto(f'http://127.0.0.1:{server.server_port}/')
+    page.wait_for_function('window.LRFApp?.state.ready')
+    water(page, 'Irrigation')
+    page.get_by_label('Garden', exact=True).select_option('g-north-field')
+    return page
+
+
+def files(browser):
+    page = start(browser, 390)
+    counted = lambda: page.evaluate(f"['soil', 'soilDays'].map(t => Object.keys({BOOK}[t] || {{}}).filter(id => !({BOOK}.voids || {{}})[id]).length)")
+    meters = MeterPage(page)
+    meters.load('example.json', sample, CH1)
+    said = meters.hook('sm-file-reads').inner_text()
+    meters.tap('sm-file-save')
+    once = counted()
+    meters.load('example.json', sample, CH1)
+    meters.tap('sm-file-save')
+    again = page.locator('#waterWeek [role=alert]').inner_text()
+    check('A file of readings is saved once, and loaded again it says so', '1.45 mS/cm' in said and once == [3, 0] and counted() == [3, 0] and 'already' in again, [said, once, counted(), again])
+    meters.load('day.json', {'format': 'ecowitt-soil-day-v1', 'date': '2026-05-15', 'timeZone': 'America/New_York', 'gateway': 'Demo gateway', 'snapshots': [sample, sample]}, CH1)
+    meters.tap('sm-file-save')
+    check('A day’s file is kept as that day’s one summary', counted() == [3, 1], counted())
+    meters.tap('sm-more')
+    meters.tap('sm-readings')
+    meters.tap('sm-reading-strike')
+    left = counted()
+    page.evaluate('LRFApp.undo()')
+    check('A reading that was wrong is removed, and Undo brings it back', left == [2, 1] and counted() == [3, 1], [left, counted()])
+    page.close()
+
+
+def far_away(browser):
+    page = start(browser, 390, zone='America/Los_Angeles')
+    meters = MeterPage(page)
+    evening = {'format': 'ecowitt-soil-day-v1', 'gateway': 'Demo gateway', 'date': '2026-01-01', 'timeZone': 'America/New_York',
+               'snapshots': [{'code': 0, 'data': {'soil_ch2': {'soilmoisture': {'value': 44, 'unit': '%', 'time': 1767313800}}}}]}
+    meters.load('evening.json', evening, 'soil_ch2')
+    farm = meters.hook('sm-file-reads').inner_text()
+    meters.tap('sm-file-save')
+    old = {**{k: v for k, v in evening.items() if k != 'timeZone'}, 'date': '2025-12-31', 'snapshots': [{'code': 0, 'data': {'soil_ch3': {'soilmoisture': {'value': 39, 'unit': '%', 'time': 1767211200}}}}]}
+    meters.load('old.json', old, 'soil_ch3')
+    utc = meters.hook('sm-file-reads').inner_text()
+    days = page.evaluate(f"Object.values({BOOK}.soilDays).map(d => [d.date, d.timeZone])")
+    check('A day is the farm’s own day wherever the computer is, and an older file’s day stays a UTC one', '7:30 PM EST' in farm and 'UTC' in utc and days == [['2026-01-01', 'America/New_York']], [farm, utc, days])
+    page.close()
+
+
+# Bed `bed` read every two hours for a week: 10 points lost a day, up to 90 at each watering, and 62 now. Marked at 20 and 70 the sensor's points over a line of 50% are % of usable water.
+WEEK = """({ bed, channel }) => {
+  const now = Date.now(), b = LRFApp.state.plan.lrfNext?.waterFeed || {}, soil = { ...b.soil };
+  for (let h = 0; h <= 160; h += 2) {
+    const at = new Date(now - h * 36e5 - 60000).toISOString(), pct = 62 + (h / 2.4) % 33;
+    for (const [kind, value, unit] of [['soilmoisture', 20 + pct - 50, '%'], ['temperature', 65 + (h % 24) / 4, '°F'], ['ec', 0.9 + pct / 1000, 'mS/cm']]) {
+      const id = channel + kind + h;
+      soil[id] = { id, gardenId: 'g-north-field', gateway: 'Barn', channel, kind, value, unit, at };
+    }
+  }
+  LRFApp.saveWaterFeed({ ...b, soil }, 'Read a week');
+}"""
+PLACES = f"Object.values({BOOK}.probePlacements || {{}}).filter(p => !({BOOK}.voids || {{}})[p.id])"
+
+
+def placed(browser, width):
+    tag, page = f' at {width} px', start(browser, width, now='2027-07-02T18:00:00Z')
+    beds = page.evaluate("""() => {
+      const eng = LRFApp.state.engine, line = b => LRFCore.meterReading({ bedId: b.id, gardenId: b.gardenId, startAt: '2027-05-01T12:00:00.000Z', endAt: null }, { eng, book: {}, date: '2027-07-02', sensor: 30 }).bands.refill;
+      return LRFApp.state.plan.beds.filter(b => b.gardenId === 'g-north-field' && b.active !== false && line(b) === 50).map(b => ({ id: b.id, no: String(b.bed), long: b.l }));
+    }""")
+    one, two = beds[0], beds[1]
+    near = lambda p, bed, ft: p['bedId'] == bed['id'] and abs(p['fromTopFt'] - ft) <= 1
+    standing = lambda: [p for p in page.evaluate(PLACES) if p['endAt'] is None]
+    page.evaluate(WEEK, {'bed': one['id'], 'channel': 'soil_moisture_ec_ch4'})
+    meters = MeterPage(page)
+    quiet = lambda: page.clock.fast_forward(20000)   # on a phone the message lies over the keys until it goes
+
+    def place():
+        meters.spot(one['id'], 18, one['long'])
+        now = meters.text()
+        meters.tap('sm-save')
+        here = standing()
+        check('A bed pressed 18 ft down places the meter that sends readings there, with what it reads now beside it' + tag, len(here) == 1 and near(here[0], one, 18) and here[0]['channel'].endswith('ch4') and '32' in now and 'Meter 4' in now, [here, now])
+    part('A bed pressed 18 ft down places the meter' + tag, place)
+
+    def estimated():
+        said = meters.text()
+        check('A meter with no marks says its line is estimated and gives no share of usable water' + tag, 'estimated' in said and 'Water next' not in said and 'Water for the roots' not in said, said)
+    part('A meter with no marks' + tag, estimated)
+
+    def example():
+        page.evaluate(f"""() => {{
+          const b = {BOOK}, id = {PLACES}[0].id, start = new Date(Date.now() - 40 * 864e5).toISOString();
+          let next = {{ ...b, probePlacements: {{ [id]: {{ ...b.probePlacements[id], startAt: start }} }} }};
+          for (const [kind, reading] of [['full', 70], ['refill', 20]]) next = LRFEquipment.markMeter(next, id, kind, {{ reading, at: '2027-06-01T12:00:00.000Z' }}, {{ plan: LRFApp.state.plan, book: next, now: Date.now() }}).book;
+          LRFApp.saveWaterFeed(next, 'Mark it');
+        }}""")
+        next = meters.hook('sm-next').inner_text()
+        said, wet = meters.text(), meters.hook('sm-wet').inner_text()
+        check('At 62%, losing about 10% a day and watered at 50%, it says Water next: tomorrow' + tag, 'tomorrow' in next and 'about 10% a day' in said and '62' in wet, [next, wet, said])
+        wide = page.evaluate('[document.documentElement.scrollWidth, innerWidth]')
+        check('The page of a meter is no wider than the screen' + tag, wide[0] <= wide[1], wide)
+    part('At 62%, losing about 10% a day' + tag, example)
+
+    def lost():
+        before = standing()[0]
+        page.evaluate(f"id => {{ const b = {BOOK}; LRFApp.saveWaterFeed({{ ...b, probePlacements: {{ [id]: {{ ...b.probePlacements[id], fromTopFt: null, fromTopAt: null }} }} }}, 'As placed before'); }}", before['id'])
+        meters.tap('sm-say-where')
+        meters.spot(one['id'], 30, one['long'])
+        meters.tap('sm-save')
+        here = standing()
+        check('A meter placed before asks where it stands, and keeps its history and its marks' + tag, len(here) == 1 and near(here[0], one, 30) and [here[0][k] for k in ('id', 'startAt', 'marks')] == [before[k] for k in ('id', 'startAt', 'marks')], here)
+    part('A meter placed before asks where it stands' + tag, lost)
+
+    def moved():
+        first = standing()[0]['id']
+        meters.tap('sm-move')
+        meters.spot(two['id'], 10, two['long'])
+        meters.tap('sm-save')
+        here = standing()
+        old = page.evaluate(f"id => LRFSoilMeter.ofPlacement({BOOK}, {BOOK}.probePlacements[id]).length", first)
+        check('Moved, it stands in the new bed and its readings so far stay with the old one' + tag, len(here) == 1 and near(here[0], two, 10) and here[0]['id'] != first and old > 40, [here, old])
+    part('Moved, it stands in the new bed' + tag, moved)
+    quiet()
+
+    def replaced():
+        was = standing()[0]
+        meters.tap('sm-replace')
+        meters.tap('sm-save')
+        here = standing()
+        check('A new meter in the same place starts its own history' + tag, len(here) == 1 and here[0]['id'] != was['id'] and near(here[0], two, was['fromTopFt']), here)
+    part('A new meter in the same place' + tag, replaced)
+    quiet()
+
+    def out():
+        meters.tap('sm-out')
+        gone = standing()
+        page.evaluate('LRFApp.undo()')
+        check('Taken out, the garden has no meter, and Undo puts it back' + tag, gone == [] and len(standing()) == 1, [gone, standing()])
+    part('Taken out, the garden has no meter' + tag, out)
+
+    def whose():
+        """A file about another meter, saved on this garden's page by a slip."""
+        page.evaluate(f"() => {{ const b = {BOOK}; LRFApp.saveWaterFeed({{ ...b, soil: {{ ...b.soil, slip: {{ id: 'slip', gardenId: 'g-north-field', gateway: 'Barn', channel: 'soil_moisture_ec_ch9', kind: 'soilmoisture', value: 44, unit: '%', at: new Date().toISOString() }} }} }}, 'A slip'); }}")
+        meters.tap('sm-more')
+        meters.tap('sm-readings')
+        first = meters.hook('sm-reading-strike').count()
+        page.locator('#waterWeek').get_by_label('Whose readings').get_by_role('button', name='Meter 9', exact=True).click()
+        meters.tap('sm-reading-strike')
+        gone = page.evaluate(f"!!{BOOK}.voids?.slip")
+        for _ in range(2): page.evaluate('LRFApp.undo()')
+        meters.tap('sm-back')
+        check('A reading of another meter saved in this garden can be found and removed' + tag, gone and first > 1, [first, meters.text()])
+    part('A reading of another meter' + tag, whose)
+
+    def elsewhere():
+        """Taken out on another device while its spot is being said here."""
+        was = standing()[0]
+        page.evaluate(f"id => {{ const b = {BOOK}; LRFApp.saveWaterFeed({{ ...b, probePlacements: {{ ...b.probePlacements, [id]: {{ ...b.probePlacements[id], fromTopFt: null, fromTopAt: null }} }} }}, 'No spot'); }}", was['id'])
+        meters.tap('sm-say-where')
+        page.evaluate(f"id => {{ const b = {BOOK}; LRFApp.saveWaterFeed({{ ...b, probePlacements: {{ ...b.probePlacements, [id]: {{ ...b.probePlacements[id], endAt: new Date().toISOString() }} }} }}, 'Taken out'); LRFWaterView.render(); }}", was['id'])
+        said = meters.text()
+        for _ in range(2): page.evaluate('LRFApp.undo()')
+        check('A meter taken out elsewhere while its spot is being said is told, and the page goes on' + tag, 'taken out or moved on another device' in said and standing()[0]['id'] == was['id'], said)
+    part('A meter taken out elsewhere' + tag, elsewhere)
+
+    def bedless():
+        """Two meters, one of them in a bed that is gone from the Map."""
+        page.evaluate(f"([bed, id]) => {{ const b = {BOOK}, src = {{ gateway: 'Barn', channel: 'soil_moisture_ec_ch9' }}; LRFApp.saveWaterFeed({{ ...b, probePlacements: {{ ...b.probePlacements, astray: {{ ...b.probePlacements[id], ...src, id: 'astray', bedId: 'no-such-bed', bedLabel: '99' }} }} }}, 'A meter in a bed that is gone'); }}", [one['id'], standing()[0]['id']])
+        meters.hook('sm-astray').click()
+        named = 'Meter 9, in bed 99' in meters.text()
+        meters.tap('sm-out')
+        left = [p['id'] for p in standing()]
+        for _ in range(2): page.evaluate('LRFApp.undo()')
+        check('A meter whose bed is gone from the Map can still be taken out' + tag, named and len(left) == 1 and 'astray' not in left, [left, meters.text()[:400]])
+    part('A meter whose bed is gone' + tag, bedless)
+
+    def odd():
+        """Under a roof, where rain can't be what wet it."""
+        page.evaluate(f"""() => {{
+          const plan = LRFApp.state.plan, bed = plan.beds.find(b => b.gardenId === 'g-house-b' && b.active !== false), at = min => new Date(Date.now() - min * 60000).toISOString(), src = {{ gateway: 'House', channel: 'soil_moisture_ec_ch7' }};
+          const b = LRFEquipment.placeProbe({BOOK}, {{ ...src, gardenId: bed.gardenId, bedId: bed.id, startAt: at(1440) }}, {{ plan, book: {BOOK}, uid: () => 'in-house' }}).book;
+          const row = (min, value) => ({{ id: 'jump' + min, gardenId: bed.gardenId, ...src, kind: 'soilmoisture', value, unit: '%', at: at(min) }});
+          LRFApp.saveWaterFeed({{ ...b, soil: {{ ...b.soil, a: row(45, 28), b: row(30, 29), c: row(5, 60) }} }}, 'A jump');
+          LRFWaterView.openGarden(bed.gardenId, {{ show: 'meters' }});
+        }}""")
+        jump = meters.hook('sm-odd').count()
+        page.evaluate(f"""() => {{
+          const b = {BOOK}, p = b.probePlacements['in-house'], at = min => new Date(Date.now() - min * 60000).toISOString();
+          LRFApp.saveWaterFeed({{ ...b, reports: {{ ...b.reports, w: {{ id: 'w', job: 'w', kind: 'run', gardenId: p.gardenId, zoneId: '', beds: [p.bedId], at: at(25), entered: at(24), elapsed: 15, status: 'Completed' }} }} }}, 'It was watered');
+        }}""")
+        check('In a house a jump with no watering is said to be odd, and one after a watering is not' + tag, jump == 1 and meters.hook('sm-odd').count() == 0, [jump, meters.text()])
+    part('In a house a jump with no watering' + tag, odd)
+    page.close()
+
+
+def metered(browser):
+    page = start(browser, 390)
+    page.locator('[data-hook=wf-zone]').click()
+    zone = ZonePage(page)
+    zone.beds(zone.hook('zn-bed').evaluate_all('els => els.map(el => el.dataset.bed)'))
+    zone.about(name='Test station', clock='Trial clock')
+    zone.station(2)
+    zone.save()
+    if page.locator('[data-hook=gw-close]').count():
+        page.locator('[data-hook=gw-close]').click()
+    card = Watering(page, opener='[data-hook=wf-run]')
+    card.minutes(8)
+    card.save()
+    page.locator('[data-hook=gw-entry]').first.click()
+    page.locator('[data-hook=gw-meter]').click()
+    page.get_by_label('Measured run volume').fill('37.85411784')
+    page.get_by_label('Volume unit').select_option('L')
+    page.get_by_label('I matched this zone', exact=False).check()
+    page.get_by_role('button', name='Attach reading', exact=True).click()
+    check('A run’s metered liters are kept with it as gallons', '10 gal' in card.text() and 'gallons metered' in card.text(), card.text())
+    page.close()
+
+
 try:
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
-        page = browser.new_page(viewport={'width':390,'height':844}, timezone_id='America/New_York')
-        errors = []
-        page.on('pageerror', lambda e: errors.append(str(e)))
-        page.goto(f'http://127.0.0.1:{server.server_port}/')
-        page.wait_for_function('window.LRFApp?.state.ready')
-        btn = lambda text: page.get_by_role('button', name=text, exact=True)
-        water(page, 'Irrigation')
-        page.get_by_label('Garden',exact=True).select_option(index=1)
-        assert page.get_by_role('link',name='Open Hydrawise').get_attribute('href') == 'https://app.hydrawise.com/'
-        def upload(payload):
-            btn('Read soil probes').click()
-            page.get_by_label('Ecowitt snapshot JSON').set_input_files({
-                'name':'example.json','mimeType':'application/json','buffer':json.dumps(payload).encode()})
-            page.get_by_label('Probe channel').select_option('soil_moisture_ec_ch1')
-        upload(sample)
-        dialog = page.get_by_role('dialog')
-        assert '1.45 mS/cm' in dialog.inner_text() and 'Over 15 minutes old' in dialog.inner_text()
-        btn('Save channel to garden').click()
-        upload(sample)
-        btn('Save channel to garden').click()
-        assert 'already saved' in dialog.get_by_role('alert').inner_text()
-        btn('Cancel').click()
-        archive = {'format':'ecowitt-soil-day-v1','date':'2026-05-15','timeZone':'America/New_York','gateway':'Demo gateway','snapshots':[sample,sample]}
-        upload(archive)
-        btn('Save daily summary').click()
-        assert page.get_by_text('Daily soil summaries · 1',exact=True).is_visible()
-        page.get_by_text('Daily soil summaries · 1',exact=True).click()
-        assert page.get_by_text('2026-05-15 · America/New_York · Demo gateway · WH52 · channel 1',exact=True).is_visible()
-        assert page.evaluate('Object.keys(LRFApp.state.plan.lrfNext.waterFeed.soil).length') == 3
-        def zone_up(name, beds=None, clock=None, station=None):
-            page.locator('[data-hook=wf-zone]').click()
-            zone = ZonePage(page)
-            zone.beds(beds or zone.hook('zn-bed').evaluate_all('els => els.map(el => el.dataset.bed)'))
-            zone.about(name=name, **({'clock': clock} if clock else {}))
-            if station:
-                zone.station(station)
-            zone.save()
-            close = page.locator('[data-hook=gw-close]')
-            if close.count():
-                close.click()
-        zone_up('Test station', clock='Trial clock', station=2)
-        card = Watering(page, opener='[data-hook=wf-run]')
-        card.minutes(8)
-        card.save()
-        page.locator('[data-hook=gw-entry]').first.click()
-        page.locator('[data-hook=gw-meter]').click()
-        page.get_by_label('Measured run volume').fill('37.85411784')
-        page.get_by_label('Volume unit').select_option('L')
-        page.get_by_label('I matched this zone', exact=False).check()
-        btn('Attach reading').click()
-        assert '10 gal' in card.text() and 'gallons metered' in card.text(), card.text()
-        card.close()
-        assert page.evaluate("LRFWaterFeed.groups(LRFApp.state.plan.lrfNext.waterFeed,'run').length") == 1
-        # #306: legacy garden-only readings, dated placement, move at noon (08:00 EDT = 12:00 UTC), and Undo
-        page.get_by_text('Soil readings · 3', exact=True).click()
-        btn('Reading history').click()
-        assert 'Garden-level reading' in dialog.inner_text()
-        btn('Done').click()
-        garden_id = page.get_by_label('Garden', exact=True).input_value()
-        beds = page.evaluate("""gid => {
-            const seen = new Set();
-            return LRFApp.state.plan.beds
-                .filter(b => b.gardenId === gid && b.active !== false)
-                .filter(b => { const k = String(b.bed || b.id); if (seen.has(k)) return false; seen.add(k); return true; })
-                .slice(0, 2)
-                .map(b => ({ id: b.id, label: String(b.bed || b.id) }));
-        }""", garden_id)
-        assert len(beds) == 2, beds
-        bed_a, bed_b = beds[0], beds[1]
-        zone_up('Bed 1 drip', beds=[bed_a['id']])
-        btn('Place probe').click()
-        dialog.get_by_label('Gateway name').fill('Demo gateway')
-        dialog.get_by_label('Probe channel').select_option('soil_moisture_ec_ch1')
-        dialog.get_by_label('Bed', exact=True).select_option(bed_a['id'])
-        zone_value = dialog.get_by_label('Irrigation zone').input_value()
-        assert zone_value, 'Expected serving zone auto-selection'
-        dialog.get_by_label('Depth (in, optional)').fill('4')
-        dialog.get_by_label('Distance from drip tape (in, optional)').fill('6')
-        dialog.get_by_label('Placed at').fill('2026-05-15T07:00')
-        btn('Save placement').click()
-        assert page.get_by_text('Probe placements · 1', exact=True).is_visible()
-        wrap_text = page.locator('#wfWrap').inner_text()
-        assert bed_a['label'] in wrap_text and '4 in deep · 6 in from drip tape' in wrap_text
-        btn('Move probe').click()
-        dialog.get_by_label('Destination bed').select_option(bed_b['id'])
-        dialog.get_by_label('Depth (in, optional)').fill('8')
-        dialog.get_by_label('Distance from drip tape (in, optional)').fill('3')
-        dialog.get_by_label('Moved at').fill('2026-05-15T08:00')
-        btn('Save move').click()
-        assert page.get_by_text('Probe placements · 2', exact=True).is_visible()
-        page.get_by_text('Soil readings · 3', exact=True).click()
-        health_line = page.locator('[data-hook="wf-probe-health"]').first.inner_text()
-        assert 'Stale' in health_line and 'Battery Unknown' in health_line and 'Not used for suggestions' in health_line, health_line
-        btn('Reading history').click()
-        hist_rows = [row.inner_text() for row in dialog.locator('section.wf-task').all()]
-        ec_rows = [t for t in hist_rows if '1.45 mS/cm' in t]
-        moist_rows = [t for t in hist_rows if 'Soil moisture 27 %' in t]
-        assert ec_rows and bed_a['label'] in ec_rows[0] and '4 in deep · 6 in from drip tape' in ec_rows[0], ec_rows
-        assert moist_rows and bed_b['label'] in moist_rows[0] and '8 in deep · 3 in from drip tape' in moist_rows[0], moist_rows
-        btn('Done').click()
-        page.evaluate('LRFApp.undo()')
-        assert page.get_by_text('Probe placements · 1', exact=True).is_visible()
-        after_undo = page.evaluate("""() => {
-            const wf = LRFApp.state.plan.lrfNext.waterFeed;
-            const active = LRFEquipment.activePlacements(wf);
-            return { activeLen: active.length, bedId: active[0]?.bedId, endAt: active[0]?.endAt, voids: Object.keys(wf.voids || {}).length };
-        }""")
-        assert after_undo['activeLen'] == 1 and after_undo['bedId'] == bed_a['id'] and after_undo['endAt'] is None and after_undo['voids'] >= 1, after_undo
-        # #307: browser running in Pacific time keeps farm-day (America/New_York) boundaries and legacy UTC entries separate
-        west_page = browser.new_page(viewport={'width': 390, 'height': 844}, timezone_id='America/Los_Angeles')
-        west_page.on('pageerror', lambda e: errors.append(str(e)))
-        west_page.goto(f'http://127.0.0.1:{server.server_port}/')
-        west_page.wait_for_function('window.LRFApp?.state.ready')
-        west_btn = lambda text: west_page.get_by_role('button', name=text, exact=True)
-        water(west_page, 'Irrigation')
-        west_page.get_by_label('Garden', exact=True).select_option(index=1)
-        west_gid = west_page.get_by_label('Garden', exact=True).input_value()
-        west_page.evaluate("""gid => {
-            const b = LRFApp.state.plan.lrfNext?.waterFeed || {};
-            const farmArch = {
-                format: 'ecowitt-soil-day-v1',
-                gateway: 'Demo gateway',
-                date: '2026-01-01',
-                timeZone: 'America/New_York',
-                snapshots: [{ code: 0, data: { soil_ch1: { soilmoisture: { value: 42, unit: '%', time: Date.parse('2026-01-02T00:30:00Z') / 1000 } } } }]
-            };
-            const parsed = LRFEquipment.readFile(farmArch, Date.parse('2026-01-05T12:00:00Z'));
-            const farmRow = LRFEquipment.dayRecord([], 'Demo gateway', parsed[0], gid);
-            const legacyRow = {
-                id: 'legacy-utc-2026-01-01',
-                gardenId: gid,
-                gateway: 'Demo gateway',
-                channel: 'soil_ch1',
-                date: '2026-01-01',
-                summary: { soilmoisture: [38, 49, 45, Date.parse('2026-01-01T18:00:00Z') / 1000, 5] }
-            };
-            LRFApp.saveWaterFeed({
-                ...b,
-                soilDays: { ...(b.soilDays || {}), [farmRow.id]: farmRow, [legacyRow.id]: legacyRow }
-            }, 'Seed farm-day and legacy summaries');
-        }""", west_gid)
-        assert west_page.get_by_text('Daily soil summaries · 2', exact=True).is_visible()
-        west_page.get_by_text('Daily soil summaries · 2', exact=True).click()
-        farm_hist = west_page.locator('details.wf-history').filter(has_text='2026-01-01 · America/New_York · Demo gateway · Moisture probe · channel 1')
-        legacy_hist = west_page.locator('details.wf-history').filter(has_text='2026-01-01 UTC (legacy) · Demo gateway · Moisture probe · channel 1')
-        farm_hist.locator('summary').click()
-        legacy_hist.locator('summary').click()
-        farm_text = farm_hist.inner_text()
-        legacy_text = legacy_hist.inner_text()
-        assert '1 readings' in farm_text and '7:30 PM EST' in farm_text and 'Conflicting day summaries' not in farm_text, farm_text
-        assert '5 readings' in legacy_text and 'UTC' in legacy_text and 'Legacy UTC summary' in legacy_text and 'Conflicting day summaries' not in legacy_text, legacy_text
-        # Import farm-day archive under America/Los_Angeles browser TZ and verify America/New_York bucketing holds
-        west_btn('Read soil probes').click()
-        west_page.get_by_label('Ecowitt snapshot JSON').set_input_files({
-            'name': 'jan-crossing.json',
-            'mimeType': 'application/json',
-            'buffer': json.dumps({
-                'format': 'ecowitt-soil-day-v1',
-                'gateway': 'Demo gateway',
-                'date': '2026-01-01',
-                'timeZone': 'America/New_York',
-                'snapshots': [{'code': 0, 'data': {'soil_ch2': {'soilmoisture': {'value': 44, 'unit': '%', 'time': 1767313800}}}}]
-            }).encode()
-        })
-        west_page.get_by_label('Probe channel').select_option('soil_ch2')
-        west_dialog_text = west_page.get_by_role('dialog').inner_text()
-        assert 'Daily range · 2026-01-01 · America/New_York' in west_dialog_text and '7:30 PM EST' in west_dialog_text and '1 readings' in west_dialog_text, west_dialog_text
-        west_btn('Save daily summary').click()
-        assert west_page.get_by_text('Daily soil summaries · 3', exact=True).is_visible()
-        # Import a legacy no-timeZone archive and verify it stays labeled UTC (legacy)
-        west_btn('Read soil probes').click()
-        west_page.get_by_label('Ecowitt snapshot JSON').set_input_files({
-            'name': 'legacy-utc.json',
-            'mimeType': 'application/json',
-            'buffer': json.dumps({
-                'format': 'ecowitt-soil-day-v1',
-                'gateway': 'Demo gateway',
-                'date': '2025-12-31',
-                'snapshots': [{'code': 0, 'data': {'soil_ch3': {'soilmoisture': {'value': 39, 'unit': '%', 'time': 1767211200}}}}]
-            }).encode()
-        })
-        west_page.get_by_label('Probe channel').select_option('soil_ch3')
-        legacy_dialog_text = west_page.get_by_role('dialog').inner_text()
-        assert 'Daily range · 2025-12-31 UTC (legacy)' in legacy_dialog_text, legacy_dialog_text
-        west_btn('Cancel').click()
-        west_page.close()
-        # #308: live battery, freshness, Unknown vs Suspect, post-watering jump, and flatline checks in covered house
-        health_page = browser.new_page(viewport={'width': 390, 'height': 844}, timezone_id='America/New_York')
-        health_page.on('pageerror', lambda e: errors.append(str(e)))
-        health_page.goto(f'http://127.0.0.1:{server.server_port}/')
-        health_page.wait_for_function('window.LRFApp?.state.ready')
-        water(health_page, 'Irrigation')
-        covered = health_page.evaluate("""() => {
-            const g = LRFApp.state.plan.gardens.find(x => /tunnel|greenhouse|house|hoop/i.test(String(x.type || '')));
-            const target = g || LRFApp.state.plan.gardens[0];
-            const beds = LRFApp.state.plan.beds.filter(b => b.gardenId === target.id && b.active !== false);
-            return { gid: target.id, beds: beds.slice(0, 2).map(b => b.id) };
-        }""")
-        assert covered['gid'] and len(covered['beds']) >= 2, covered
-        health_page.get_by_label('Garden', exact=True).select_option(covered['gid'])
-        health_page.evaluate("""({ gid, beds }) => {
-            const b = LRFApp.state.plan.lrfNext?.waterFeed || {};
-            const now = Date.now();
-            const iso = min => new Date(now - min * 60000).toISOString();
-            const z1 = { id: 'h-z1', gardenId: gid, name: 'Health zone 1', beds: [beds[0]] };
-            const z2 = { id: 'h-z2', gardenId: gid, name: 'Health zone 2', beds: [beds[1]] };
-            const pl = (id, ch, bid, zid) => ({
-                id,
-                gateway: 'Health hub',
-                gatewayId: 'health-hub',
-                channel: ch,
-                probeId: null,
-                gardenId: gid,
-                bedId: bid,
-                bedLabel: bid,
-                zoneId: zid,
-                zoneName: zid,
-                depthIn: 4,
-                distanceTapeIn: 6,
-                startAt: iso(1440),
-                endAt: null,
-                reason: 'placed',
-                priorPlacementId: null,
-                note: null
-            });
-            const obs = (id, ch, min, val) => ({
-                id,
-                gardenId: gid,
-                gateway: 'Health hub',
-                channel: ch,
-                kind: 'soilmoisture',
-                value: val,
-                unit: '%',
-                at: iso(min)
-            });
-            const soil = {
-                ...(b.soil || {}),
-                s1a: obs('s1a', 'soil_ch1', 45, 28),
-                s1b: obs('s1b', 'soil_ch1', 30, 29),
-                s1c: obs('s1c', 'soil_ch1', 5, 52),
-                s2a: obs('s2a', 'soil_ch2', 45, 26),
-                s2b: obs('s2b', 'soil_ch2', 30, 27),
-                s2c: obs('s2c', 'soil_ch2', 5, 50)
-            };
-            for (let i = 0; i < 10; i++) {
-                const oid = 's3_' + i;
-                soil[oid] = obs(oid, 'soil_ch3', 900 - i * 95, 34);
-            }
-            const reports = {
-                ...(b.reports || {}),
-                'h-run-rep': {
-                    id: 'h-run-rep',
-                    job: 'h-run-job',
-                    kind: 'run',
-                    gardenId: gid,
-                    zoneId: z2.id,
-                    beds: [beds[1]],
-                    at: iso(25),
-                    entered: iso(24),
-                    elapsed: 15,
-                    status: 'Completed'
-                }
-            };
-            LRFApp.saveWaterFeed({
-                ...b,
-                zones: { ...(b.zones || {}), [z1.id]: z1, [z2.id]: z2 },
-                probePlacements: {
-                    ...(b.probePlacements || {}),
-                    'h-pl1': pl('h-pl1', 'soil_ch1', beds[0], z1.id),
-                    'h-pl2': pl('h-pl2', 'soil_ch2', beds[1], z2.id),
-                    'h-pl3': pl('h-pl3', 'soil_ch3', beds[0], z1.id),
-                    'h-pl4': pl('h-pl4', 'soil_ch4', beds[0], z1.id)
-                },
-                soil,
-                reports
-            }, 'Seed probe health browser scenarios');
-        }""", covered)
-        before_wf = health_page.evaluate('JSON.stringify(LRFApp.state.plan.lrfNext.waterFeed)')
-        soil_summary = health_page.locator('details.wf-section > summary').filter(has_text='Soil readings · 16')
-        soil_summary.click()
-        health_texts = [el.inner_text() for el in health_page.locator('[data-hook="wf-probe-health"]').all()]
-        ch1 = [t for t in health_texts if 'channel 1' in t]
-        ch2 = [t for t in health_texts if 'channel 2' in t]
-        ch3 = [t for t in health_texts if 'channel 3' in t]
-        ch4_unknown = [t for t in health_texts if 'Health: Unknown' in t]
-        assert ch1 and 'Suspect' in ch1[0] and 'Unexplained jump' in ch1[0] and 'Not used for suggestions' in ch1[0], ch1
-        assert ch2 and 'Healthy' in ch2[0] and 'Jump after recorded watering' in ch2[0] and 'Suspect' not in ch2[0] and 'Not used for suggestions' not in ch2[0], ch2
-        assert ch3 and 'Suspect' in ch3[0] and 'Possible flatline' in ch3[0] and 'Not used for suggestions' in ch3[0], ch3
-        assert ch4_unknown and 'Last observed Unknown' in ch4_unknown[0] and 'Battery Unknown' in ch4_unknown[0], ch4_unknown
-        after_wf = health_page.evaluate('JSON.stringify(LRFApp.state.plan.lrfNext.waterFeed)')
-        assert after_wf == before_wf, 'Rendering health rows must not mutate waterFeed records'
-        health_page.close()
-        assert not errors, errors
+        part('A file of readings is saved once', lambda: files(browser))
+        part('A day is the farm’s own day', lambda: far_away(browser))
+        for width in (1707, 390):
+            part(f'The soil meters of a garden at {width} px', lambda: placed(browser, width))
+        part('A run’s metered liters', lambda: metered(browser))
+        check('No page threw an error', not errors, errors)
         browser.close()
-    print(json.dumps({'passed':1,'of':1,'failed':[]}))
 finally:
     server.shutdown()
+print(json.dumps({'passed': len(passed), 'of': len(passed) + len(failed), 'failed': failed, 'details': details}, ensure_ascii=False))
+sys.exit(1 if failed else 0)

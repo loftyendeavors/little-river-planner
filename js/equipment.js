@@ -242,7 +242,9 @@
       if (known.length) continue;
       // Diverging offline assignments survive a merge as separate evidence.
       const id = JSON.stringify(['soil',identity(name,probe.key,r),gardenId,r.value]);
-      const row = {...r,gardenId,gateway:name,channel:probe.key,id};
+      // the battery is kept with the moisture it came with, so the meter's page can say when it runs low
+      const power = r.kind === 'soilmoisture' && formatBattery(probe.battery).status !== 'unknown' ? {battery:{value:probe.battery.value,unit:probe.battery.unit}} : {};
+      const row = {...r,...power,gardenId,gateway:name,channel:probe.key,id};
       saved.set(identity(name,probe.key,r),[row]);
       result.push(row);
     }
@@ -441,6 +443,13 @@
       throw Error('Enter ' + label + ' between 0 and ' + max + ' inches.');
     }
     return Number(value.toFixed(3));
+  }
+  /** How far along its bed a meter stands, in feet from the end the page draws at the top. */
+  function optionalFeet(raw, bed) {
+    if (raw == null || String(raw).trim() === '') return null;
+    const value = decimal(raw), most = bed?.l > 0 ? bed.l : 5280;
+    if (!Number.isFinite(value) || value < 0 || value > most) throw Error(`Bed ${bed?.bed ?? ''} is ${most} feet long. Choose a spot on it.`);
+    return Number(value.toFixed(1));
   }
   function optionalNote(raw) {
     if (raw == null) return null;
@@ -959,6 +968,8 @@
     const spot = optionalSpot(data.spot);
     const at = optionalMapPoint(data.at);
     const atUpdatedAt = optionalMarkStamp(data.atUpdatedAt, 'map point time');
+    const fromTopFt = optionalFeet(data.fromTopFt, bed);
+    const fromTopAt = optionalMarkStamp(data.fromTopAt, 'time its spot was given');
     const steppedOut = optionalSteppedOut(data.steppedOut, ctx);
     const steppedOutAt = optionalMarkStamp(data.steppedOutAt, 'step-out time');
     const marks = optionalMarks(data.marks, ctx);
@@ -992,6 +1003,8 @@
       spot,
       at,
       atUpdatedAt,
+      fromTopFt,
+      fromTopAt,
       steppedOut,
       steppedOutAt,
       marks,
@@ -1062,6 +1075,8 @@
       spot: nextInput?.spot ?? null,
       at: nextInput?.at ?? null,
       atUpdatedAt: null,
+      fromTopFt: nextInput?.fromTopFt ?? null,
+      fromTopAt: nextInput?.fromTopAt ?? null,
       steppedOut: null,
       steppedOutAt: null,
       marks: null,
@@ -1228,6 +1243,16 @@
       probePlacements: { ...current.probePlacements, [prior.id]: updated }
     };
     return { book: nextBook, placement: updated, undoBook: current };
+  }
+  /** Say where along its bed a standing meter is. Its history goes on: the meter is not moved by it. */
+  function placeAlong(book, placementId, ft, ctx = {}) {
+    const current = book || {};
+    const prior = !current.voids?.[placementId] ? current.probePlacements?.[placementId] : null;
+    if (!prior || prior.endAt != null) throw Error('That meter doesn’t stand there any more.');
+    const beds = ctx.beds || ctx.plan?.beds || [];
+    const fromTopFt = optionalFeet(ft, beds.find(b => b.id === prior.bedId));
+    const updated = { ...prior, fromTopFt, fromTopAt: markStamp(prior.fromTopAt, ctx.now) };
+    return { book: { ...current, probePlacements: { ...current.probePlacements, [prior.id]: updated } }, placement: updated, undoBook: current };
   }
   function isSteppedOut(placement) {
     return Boolean(placement && placement.steppedOut && typeof placement.steppedOut.since === 'string' && placement.steppedOut.since.trim() !== '');
@@ -2487,6 +2512,7 @@
     endPlacement,
     relinkChannel,
     placeOnMap,
+    placeAlong,
     isSteppedOut,
     soilDisagreesWithMeter,
     stepOutProbe,

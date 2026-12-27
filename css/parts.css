@@ -24,6 +24,7 @@
   --np-hill-micro: #e9c274; --np-foot-micro: #cf983a; --np-hill-flower: #f1c4dc; --np-foot-flower: #d98bb4;
   --np-hill-water: #3f76a8; --np-foot-water: #1d4669; --np-hill-more: #cfe1f1; --np-foot-more: #a5c6e2;
   --np-hill-dry: #f9d3bf; --np-foot-dry: #f1ae90; --np-hill-was: #f1e2d3; --np-foot-was: #e6cdb5;
+  --np-hill-warm: #eeb594; --np-foot-warm: #c2602f;            /* warmth in the soil */
   --np-foot: 64px;                                           /* the bar at the foot of a phone */
   --np-face: "Instrument Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
 }
@@ -111,6 +112,7 @@ body:has(> .np-map:not([hidden])) > .np-quiet { display: none; }
 .np-land [data-tone="more"] { --np-top: var(--np-hill-more); --np-low: var(--np-foot-more); }
 .np-land [data-tone="dry"] { --np-top: var(--np-hill-dry); --np-low: var(--np-foot-dry); }
 .np-land [data-tone="was"] { --np-top: var(--np-hill-was); --np-low: var(--np-foot-was); }
+.np-land [data-tone="warm"] { --np-top: var(--np-hill-warm); --np-low: var(--np-foot-warm); }
 .np-land-view { --np-air: #f3f8f5; --np-far: #dcebe2; grid-column: 2; position: relative; overflow: hidden; border-radius: var(--np-corner-12); }
 .np-land-view[data-air="soil"] { --np-air: #f1e6d4; --np-far: #dfc7a1; }
 .np-land-view > svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }

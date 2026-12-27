@@ -211,6 +211,10 @@
   /** The keys under it. Each opens in place; by hand means nothing here starts a clock. Leave out is there while its extra run is one of several. */
   function zoneMore(v, z) {
     const { ask, item, row } = z, beds = book().zones?.[z.id]?.beds || [], meters = E.activePlacements(book()).filter(p => beds.includes(p.bedId));
+    const toMeter = p => () => {
+      at.sheet = false;
+      v.ctx.garden(z.gardenId, { show: 'meters', meter: p.id });
+    };
     const tab = (what, words, hook) => key(words, () => {
       const was = at.open.has(what);
       for (const other of ['why', 'hand', 'meters']) at.open.delete(other);
@@ -228,7 +232,7 @@
       at.open.has('why') ? h('ul.np-w-why', why.map(x => h('li', x))) : null,
       at.open.has('hand') ? h('div.np-w-hand', h('p', 'Run it on its clock or at the valve, then record it. The planner starts nothing.'),
         key('Write down a watering', () => v.ctx.record(z.id), { hook: 'ww-record', shut: v.shut }), key('Open Clocks', () => v.ctx.open('Clocks'), { hook: 'ww-to-clocks' })) : null,
-      at.open.has('meters') ? h('div.np-w-hand', meters.map(p => key(`Bed ${bedName(p)}`, () => root.LRFMeterView.openCard(p.id), { hook: 'ww-meter' }))) : null];
+      at.open.has('meters') ? h('div.np-w-hand', meters.map(p => key(`Bed ${bedName(p)}`, toMeter(p), { hook: 'ww-meter' }))) : null];
   }
   const clockOf = row => (row.clock ? `${row.clock}, station ${row.station}` : 'No clock: run by hand') + (row.thisWeek.state === 'draft' ? '. A draft: its clock isn’t on this account yet' : '');
   function zoneBody(v, z) {

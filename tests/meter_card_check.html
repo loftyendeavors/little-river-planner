@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Water meters: card, March To do and scale sheet check (#861)</title>
+<title>Soil meters: March To do and scale sheet check</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="../css/fonts.css">
 <link rel="stylesheet" href="../css/app.css">
@@ -89,74 +89,7 @@
     return sec;
   }
 
-  /* Precomputed #801 House A bed 2 middle example series (full 27%, refill 17%, p 0.42 -> refill 58% usable, reading 18% -> 62% Getting dry).
-   * Values here are fixture outputs representing what #801's rule supplies; js/meterview.js never computes the formula itself. */
-  function buildHouseASeries() {
-    const baseMs = Date.parse('2027-06-26T00:00:00-04:00');
-    const dailyTarget = [81, 80, 79, 78, 77, 63, 62];
-    const dawnEcDay = [1.56, 1.56, 1.55, 1.55, 1.57, 1.55, 1.54];
-    const pts = [];
-    const runTimes = [];
-    for (let d = 0; d < 7; d++) {
-      const maxH = d === 6 ? 10 : 23;
-      const skip = d === 5;
-      for (let h = 0; h <= maxH; h += 2) {
-        const ms = baseMs + (d * 24 + h) * 3600000;
-        const frac = h / 24;
-        const prev = d === 0 ? 82 : dailyTarget[d - 1];
-        const cur = dailyTarget[d];
-        const ripple = !skip && (h === 8 || h === 12 || h === 14) ? 2.5 : 0;
-        const pct = d === 6 && h === 10
-          ? 62
-          : Math.round((prev + (cur - prev) * frac + ripple) * 10) / 10;
-        const sensor = d === 6 && h === 10
-          ? 18
-          : Math.round((17 + (pct - 58) * (10 / 42)) * 10) / 10;
-        const ecBase = dawnEcDay[d] + (h === 10 && d === 6 ? 0.02 : (h >= 10 && h <= 16 ? 0.03 : 0));
-        const temp = d === 6 && h === 10
-          ? 65
-          : Math.round((65 + 4 * Math.sin(((h - 10) / 24) * Math.PI * 2)) * 10) / 10;
-        const isRun = !skip && (h === 8 || h === 12 || h === 14);
-        if (isRun) {
-          runTimes.push(ms);
-        }
-        pts.push({
-          ms: ms,
-          pctUsable: pct,
-          sensor: sensor,
-          ec: Math.round(ecBase * 100) / 100,
-          temp: temp,
-          dawn: h === 6,
-          run: isRun
-        });
-      }
-    }
-    const seasonStart = Date.parse('2027-03-20T12:00:00-04:00');
-    const seasonPts = [];
-    for (let w = 0; w < 14; w++) {
-      const ms = seasonStart + w * 7 * 24 * 3600000;
-      const pct = w === 13 ? 62 : [78, 84, 76, 80, 74, 79, 82, 75, 73, 78, 76, 72, 68][w];
-      const sensor = w === 13 ? 18 : Math.round((17 + (pct - 58) * (10 / 42)) * 10) / 10;
-      seasonPts.push({
-        ms: ms,
-        pctUsable: pct,
-        sensor: sensor,
-        ec: Math.round((1.48 + (w % 4) * 0.04) * 100) / 100,
-        temp: Math.round(58 + w * 0.6),
-        dawn: true,
-        run: false
-      });
-    }
-    return {
-      pts: pts,
-      seasonPts: seasonPts,
-      runTimes: runTimes,
-      steerMs: baseMs + (5 * 24 + 13) * 3600000
-    };
-  }
-
-  const series = buildHouseASeries();
-
+  /* A marked meter: full 27%, refill 17%, and a reading of 18% that is 62% of usable water. The figures are the fixture's; the rules work them out in the app. */
   const houseAMarked = {
     id: 'ha-bed2-mid',
     title: 'House A full size · bed 2 · middle',
@@ -175,56 +108,7 @@
         full: { reading: 27, at: '2027-03-16T07:00:00-04:00' },
         refill: { reading: 17, at: '2027-05-30T13:00:00-04:00' }
       }
-    },
-    nowEc: 1.56,
-    dawnEc: 1.54,
-    ecTrend: 'steady',
-    nowTemp: 65,
-    tempMin: 61,
-    tempMax: 69,
-    history: series.pts,
-    ranges: {
-      '24h': series.pts.slice(-13),
-      '7d': series.pts,
-      season: series.seasonPts
-    },
-    runTimes: series.runTimes,
-    steerNote: { ms: series.steerMs, wide: 'Thursday off: the steer', short: 'Thu off' }
-  };
-
-  /* Unmarked meter before both marks exist */
-  const unmarkedCardModel = {
-    id: 'ha-bed3-door',
-    title: 'House A full size · bed 3 · door',
-    shortName: 'House A bed 3 meter',
-    subtitle: 'Ecowitt meter, 6 in deep · read 9:15 am',
-    statusLine: 'battery good',
-    healthTone: 'ok',
-    scale: {
-      source: 'table',
-      pctUsable: null,
-      sensor: 23,
-      fullSensor: 30,
-      refillSensor: 15,
-      marks: {}
-    },
-    nowEc: 1.48,
-    dawnEc: 1.46,
-    ecTrend: 'steady',
-    nowTemp: 63,
-    tempMin: 60,
-    tempMax: 67,
-    history: series.pts.map(function (p) {
-      return {
-        ms: p.ms,
-        sensor: Math.round((p.sensor + 5) * 10) / 10,
-        ec: Math.round((p.ec - 0.08) * 100) / 100,
-        temp: Math.round((p.temp - 2) * 10) / 10,
-        dawn: p.dawn,
-        run: p.run
-      };
-    }),
-    runTimes: series.runTimes
+    }
   };
 
   /* Interactive March To do fixture list: House A meters first, then Front Field South */
@@ -269,9 +153,9 @@
     const head = document.createElement('header');
     head.className = 'mc-demo-head';
     const h1 = document.createElement('h1');
-    h1.textContent = 'Soil meters: card, March To do and scale sheet';
+    h1.textContent = 'Soil meters: March To do and scale sheet';
     const p = document.createElement('p');
-    p.textContent = 'House A example (#801), unmarked estimated state, March To do and scale sheet.';
+    p.textContent = 'March To do and the scale sheet of a marked meter.';
     head.append(h1, p);
     root.appendChild(head);
 
@@ -318,18 +202,8 @@
       return { ok: true, message: (ev.which === 'full' ? 'Marked full' : 'Marked refill point') + ' at ' + Math.round(ev.reading) + '%.' };
     };
 
-    /* 2. Meter card — marked (#801 House A example) */
-    const secCard = makeSection('2 · Meter card (marked)', 'House A bed 2 middle: full 27%, refill 17%, reading 18% -> 62% of usable water, Getting dry', 'secCardMarked');
-    secCard.appendChild(M.renderCard(houseAMarked, { width: Math.min(960, vw - 24), onMark: demoMark }));
-    root.appendChild(secCard);
-
-    /* 3. Meter card — unmarked (estimated) */
-    const secEst = makeSection('3 · Meter card (unmarked, estimated)', 'Before marks exist, bands stay labelled estimated', 'secCardEstimated');
-    secEst.appendChild(M.renderCard(unmarkedCardModel, { width: Math.min(960, vw - 24) }));
-    root.appendChild(secEst);
-
-    /* 4. Meter scale sheet */
-    const secScale = makeSection('4 · Meter scale sheet', 'Tank on the meter’s own reading %, with Mark them again', 'secScaleSheet');
+    /* 2. Meter scale sheet */
+    const secScale = makeSection('2 · Meter scale sheet', 'Tank on the meter’s own reading %, with Mark them again', 'secScaleSheet');
     secScale.appendChild(M.renderScaleSheet(houseAMarked, {
       width: Math.min(720, vw - 24),
       onMark: demoMark
