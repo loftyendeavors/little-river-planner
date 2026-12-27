@@ -409,7 +409,7 @@
     const pressed = key => () => { open = { ...open, stop: open.stop === key ? null : key }; focusOn = keyId('cells', key); render(); };
     const body = [];
     if (g.trays.length === 1 && !(live && g.jobs.length > 1)) {
-      const height = phone ? Math.max(280, Math.min(493, root.innerHeight - 350)) : Math.max(300, Math.min(413, root.innerHeight - 478)), width = phone ? 200 : 229, pic = drawTray(g.trays[0].t, width, height, { lit, dots: true, rows: true });
+      const height = phone ? Math.max(280, Math.min(493, root.innerHeight - 350)) : Math.max(300, Math.min(413, root.innerHeight - 478)), width = phone ? Math.min(200, root.innerWidth - 175) : 229, pic = drawTray(g.trays[0].t, width, height, { lit, dots: true, rows: true });
       if (press) for (const p of g.trays[0].t.parts) {
         const t = g.jobs.find(x => x.key === p.key);
         if (!t || !isOpen(t)) continue;
