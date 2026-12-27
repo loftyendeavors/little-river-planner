@@ -69,12 +69,17 @@
   }
   const canAsk = () => ((App.state.plan.lrfNext || {}).buyerDemand || []).length > 0 || !!(root.LRFChefInbox && chefShown());
   const onAsked = () => page === 'asked' && canAsk();
+  /** The harvest records of what this farm shows: a pick from a part switched off in Features counts no more than its forecast does. */
+  function seenEntries() {
+    const eng = App.state.engine, sh = App.shows(eng);
+    return App.harvestEntries().filter(x => !x.plantingId || !eng.planting(x.plantingId) || sh.planting(eng.planting(x.plantingId)));
+  }
   // ── what was picked against its forecast (js/picked.js) ──
   const picks = new WeakMap();
   function picked() {
     const eng = App.seenEngine(), today = App.today();
     let kept = picks.get(eng);
-    if (!kept || kept.today !== today) picks.set(eng, kept = { ...root.LRFPicked.read(model('commercial'), eng, App.harvestEntries(), today), today, sow: new Map() });
+    if (!kept || kept.today !== today) picks.set(eng, kept = { ...root.LRFPicked.read(model('commercial'), eng, seenEntries(), today), today, sow: new Map() });
     return kept;
   }
   const canPick = () => picked().rows.some(x => x.weeks.some(w => w.recorded));
@@ -417,8 +422,7 @@
     const m = model();
     const weeks = F.periods(m, 'week');
     const eng = App.state.engine;
-    const sh = App.shows(eng);
-    const entries = App.harvestEntries().filter(x => !x.plantingId || !eng.planting(x.plantingId) || sh.planting(eng.planting(x.plantingId)));
+    const entries = seenEntries();
     const firstDay = E.d2s(m.start);
     const lastDay = E.d2s(m.date(m.days - 1));
     const last = entries.filter(x => typeof x.date === 'string' && x.date >= firstDay && x.date <= lastDay && E.validDate(E.s2d(x.date))).map(x => x.date).sort().at(-1);
@@ -895,7 +899,7 @@
     };
     drawOpenings();
     if (planning && planning.target) planning.target.addEventListener('input', drawOpenings);
-    const lead = `${F.amount(total, row.unit, row.group)} ${picked ? 'picked' : 'to sell'} · ${num(list.length)} planting${list.length === 1 ? '' : 's'}`;
+    const lead = `${F.amount(total, row.unit, row.group)} ${opts.picked ? 'forecast' : picked ? 'picked' : 'to sell'} · ${num(list.length)} planting${list.length === 1 ? '' : 's'}`;
     const addedNote = opts && opts.added ? h('p.hv-openings', { role: 'status', dataset: { hook: 'fc-from-added' } },
       `Added ${opts.added.says}. `,
       h('button.btn.small', {
@@ -1170,10 +1174,11 @@
   function weekHeads(m, cols, parts, says, { hill = null, month = null } = {}) {
     const i = todayIndex(m), { months, first, odd } = monthsOf(cols), total = stacked(cols, parts), top = Math.max(1, ...total);
     const bestOf = k => total[k] >= 1 && months.every((n, j) => n !== months[k] || total[j] < total[k] || (total[j] === total[k] && j >= k));
-    const bar = k => h('span.np-fc-bar', { 'aria-hidden': 'true', dataset: { hook: 'fc-bar', worth: String(total[k]) } },
-      bestOf(k) ? h('small', { 'data-peak': total[k] === top }, tight(money(total[k]), total[k])) : null,
-      [...parts].reverse().map(x => (x.cols[k] / top * 72 >= 0.5 ? h('i', { dataset: { kind: x.g }, style: { height: `${(x.cols[k] / top * 72).toFixed(1)}px` } }) : null)));
     const wide = wideOf(cols), roomOf = k => months.filter(n => n === months[k]).length * wide, whole = k => roomOf(k) >= 84;   // a month's name in full where its own columns hold the longest of them
+    // a month that ends or starts beside a fuller week leaves its figure out where the two would run into each other
+    const bar = k => h('span.np-fc-bar', { 'aria-hidden': 'true', dataset: { hook: 'fc-bar', worth: String(total[k]) } },
+      bestOf(k) && !(wide < 40 && [k - 1, k + 1].some(j => total[j] > total[k] && bestOf(j))) ? h('small', { 'data-edge': first[k + 1] ? 'end' : k && first[k - 1] ? 'start' : null, 'data-peak': total[k] === top }, tight(money(total[k]), total[k])) : null,
+      [...parts].reverse().map(x => (x.cols[k] / top * 72 >= 0.5 ? h('i', { dataset: { kind: x.g }, style: { height: `${(x.cols[k] / top * 72).toFixed(1)}px` } }) : null)));
     return cols.map((c, k) => {
       const now = c.i0 <= i && c.i1 >= i;
       return h('th', { scope: 'col', 'data-first': first[k], 'data-odd': odd[k], 'data-now': now, 'data-weekend': !!c.weekend, dataset: { col: c.key }, title: `Go to ${colTitle(c)}: ${says(c, total[k], k)}`, onclick: () => App.setDate(c.start) },
@@ -1388,7 +1393,7 @@
       const more = `${F.sendAmount(advice.more, row.unit, row.group)} more a week`, until = `to ${day(advice.until)}`;
       return { said: every, lead: `Offer ${more}`, note: `${money(advice.worth)} a week, ${until}`, words: 'Offer it', press: () => share(`More than forecast: ${UI.cropName(row.name)}, ${more} ${until}`) };
     }
-    if (!advice.yield) return { said: every, lead: 'Check its yields', note: 'It is grown on more than one', words: 'Open it', press: () => { if (onPhone()) root.LRFSowView.leavePhone(); root.LRFCropView.open(row.cropId); } };
+    if (!advice.yield) return { said: every, lead: 'Check its yield', note: 'Its page shows what the forecast rests on', words: 'Open it', press: () => { if (onPhone()) root.LRFSowView.leavePhone(); root.LRFCropView.open(row.cropId); } };
     return { said: every, lead: lowerTo(x), note: advice.rest.now >= 1 ? `What is left comes down to ${money(advice.rest.then)}` : 'Nothing is left to pick this year', words: 'Lower it', press: () => lower(x) };
   }
   const CARDS = () => (onPhone() ? 1 : 3);
@@ -1406,6 +1411,8 @@
     while (deal(open));
     return out.map(({ x, act }) => {
       const { row } = x, name = UI.cropName(row.name), shutKey = P.key('', () => leaveAlone(x), { icon: 'close', look: 'quiet', label: `Leave ${name} as it is` }), key = P.key(act.words, act.press, { look: x.advice.what === 'plan' || onPhone() ? 'go' : 'pale' });
+      shutKey.id = `hvCardShut-${row.key}`;
+      key.id = `hvCardDo-${row.key}`;
       shutKey.dataset.hook = 'fc-card-shut';
       key.dataset.hook = 'fc-card-do';
       const card = P.card({ body: h('div.np-fc-of', P.tile({ cropId: row.cropId, color: row.color, label: row.name }, true), h('p', h('b', name), h('small', { 'data-over': x.advice.off > 0 }, act.said)), shutKey), foot: { lead: act.lead, note: act.note, keys: key } });
@@ -1426,9 +1433,9 @@
       h('th.np-fc-name', { scope: 'col', 'aria-label': 'Crop' }, h('div.np-fc-lead', { id: 'hvFigs', dataset: { hook: 'fc-figs' } }, h('p', { title: `The weeks that are over and have a harvest recorded. ${GROSS}`, dataset: { hook: 'fc-fig', fig: 'season' } }, h('b', money(led.picked)), ` of ${money(led.forecast)} forecast`))),
       h('th.np-fc-ask', { scope: 'col' }, 'Off by'), h('th.np-fc-total', { scope: 'col' }, 'Still to come'),
       weekHeads(m, cols, [{ g: 'picked', cols: got }, { g: 'under', cols: under }, { g: 'still', cols: still }], (c, n, k) => (got[k] >= 1 ? `${money(got[k])} picked of ${money(n)}` : `${money(n)} to come`)));
-    const tenths = cols.length <= 28;   // in a longer season a week is too narrow for them beside the next week's figure
+    const tenths = cols.length <= 28;   // in a longer season a week is too narrow for them beside the next week's figure, and is rounded down like the rest
     const body = pickedRows().map(x => {
-      const { row } = x, seen = cols.map(c => x.weeks.find(w => w.key === c.key)), last = x.weeks.filter(w => w.recorded).at(-1), say = n => (n > 1e-9 ? tight(F.shown(n) ? num(F.shown(n), F.shown(n) < (tenths ? 10 : 1) ? 1 : 0) : '<0.1', n) : '');
+      const { row } = x, seen = cols.map(c => x.weeks.find(w => w.key === c.key)), last = x.weeks.filter(w => w.recorded).at(-1), say = n => (n > 1e-9 ? tight(F.shown(n) >= 1 && !tenths ? num(Math.floor(F.shown(n))) : F.shown(n) ? num(F.shown(n), 1) : '<0.1', n) : '');
       const cells = seen.map(w => (w.recorded ? { text: say(w.picked) || '0', own: true } : { text: w.over ? '' : say(w.forecast) }));
       const press = last ? () => recordedHarvest(last.key) : () => root.LRFCropView.open(row.cropId);
       return h('tr.np-fc-row', { dataset: { hook: 'fc-picked-row', crop: row.cropId, ...(row.thing ? { thing: row.thing } : {}) } },
@@ -1571,7 +1578,8 @@
     UI.add(clear(host), phone ? (pick ? pickedPhone() : any ? phonePage(model('commercial')) : [P.phoneHead('Forecast'), none()]) : [drawHead(m, marked, wk),
       ask ? askedTable(m, cols) : pick ? pickedTable(m, cols) : !any ? none()
         : !rows.length ? nothing('No crop matches.', 'Show every crop', () => { query = ''; group = 'all'; render(); }) : table(m, cols, rows, fig)]);
-    if (held && $(held)) $(held).focus({ preventScroll: true });
+    const back = held && ($(held) || (held.startsWith('hvCard') && $('hvScroll')));   // a card that is gone leaves the keyboard on the table beside it
+    if (back) back.focus({ preventScroll: true });
     const scroller = $('hvScroll'), at = ask ? 'asked' : pick ? 'picked' : fit ? 'season' : grain;
     if (scroller) {
       if (fit) {

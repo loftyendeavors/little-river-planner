@@ -730,7 +730,7 @@ div.np-fc-show:not(.np-pop) :is(input[type="search"], .np-key) { background: #ff
 .np-fc-row-menu > button b { font-weight: 400; }
 .np-fc-row-menu p { padding: var(--np-space-4) var(--np-space-8) var(--np-space-8); }
 /* the card goes down to the window's foot and scrolls in itself; the months and the weeks stay on top */
-.np-fc-scroll { flex: 0 1 auto; min-height: 240px; overflow: auto; border-radius: var(--np-corner-18); background: #fff; }
+.np-fc-scroll { flex: 0 1 auto; min-height: 240px; overflow: auto; isolation: isolate; border-radius: var(--np-corner-18); background: #fff; }
 .np-fc-table { --np-fc-one: 276px; --np-fc-two: 120px; border-collapse: separate; border-spacing: 0; font-size: var(--np-type-15); line-height: 24px; }
 .np-fc-table[data-fit] { width: 100%; min-width: calc(var(--np-fc-one) + var(--np-fc-two) + var(--np-fc-weeks) * 16px); table-layout: fixed; }
 .np-fc-table:not([data-fit]) .np-fc-c { min-width: 44px; }
@@ -799,6 +799,8 @@ div.np-fc-show:not(.np-pop) :is(input[type="search"], .np-key) { background: #ff
 .np-fc-bar i { display: block; }
 .np-fc-bar i:first-of-type { border-radius: 4px 4px 0 0; }
 .np-fc-bar small { align-self: center; font-size: var(--np-type-13); line-height: 20px; color: var(--np-mut); }
+.np-fc-bar small[data-edge="start"] { align-self: flex-start; }   /* a month's first week lies over the weeks beside it */
+.np-fc-bar small[data-edge="end"] { align-self: flex-end; }
 .np-fc-bar small[data-peak] { color: var(--np-ink); font-weight: 600; }
 .np-fc-table i[data-kind] { background: var(--np-g3); }
 .np-fc-table i[data-kind="micro"] { background: var(--np-fc-micro); }
@@ -828,6 +830,8 @@ div.np-fc-show:not(.np-pop) :is(input[type="search"], .np-key) { background: #ff
 .np-fc-table .np-fc-worth .np-fc-total { padding-right: var(--np-space-32); text-align: right; }
 .np-fc-worth [data-peak] { font-weight: 600; }
 .np-fc-table thead th[data-first] { z-index: 4; }   /* a month's name runs over the weeks after its first */
+.np-fc-table[data-fit] thead th:has(.np-fc-bar small) { z-index: 5; }   /* a bar's figure is wider than its week, and a month's name is written over both */
+.np-fc-table[data-fit] thead th[data-first] { z-index: 6; }
 .np-fc-table thead .np-fc-total { z-index: 5; cursor: default; }
 .np-fc-table thead .np-fc-name { z-index: 6; cursor: default; }
 .np-fc-lead { position: absolute; inset: var(--np-space-8) auto 0 var(--np-space-16); display: grid; grid-template-rows: 36px repeat(3, 20px) 1fr; width: calc(var(--np-fc-one) + var(--np-fc-two) - var(--np-space-32)); pointer-events: none; }
