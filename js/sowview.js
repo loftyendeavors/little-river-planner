@@ -13,7 +13,7 @@
  * days later (js/week.js). A task can be put off to another day on purpose, skipped, or given a note. Every change
  * says what it did, with Undo.
  *
- * On a phone this view is the whole page, one list at a time. The week prints as a sheet.
+ * On a phone the whole week is a card a day (js/today.js). The week prints as a sheet.
  *
  * The Nursery's This week (js/nurseryweek.js) shows the Nursery half of it by the tray that is filled. What stands there, and what a
  * press there records, comes from here (nursery(), record() and the calls beside them), so the two pages say and do the same. They
@@ -63,6 +63,8 @@
   const keepPrefs = () => { try { root.localStorage.setItem(PREF_KEY, JSON.stringify({ scope: ui.scope })); } catch (_) { /* a browser that keeps nothing still works */ } };
   let dirty = true;
   const isPhone = () => document.body.classList.contains('phone');
+  /** A job opens as a card on a day, and on a phone on the whole week too; on a wide screen the week's lists open its row. */
+  const carded = () => !!ui.day || isPhone();
   /** Is the Nursery's This week the page on screen? */
   const onNursery = () => App.state.view === 'trays' && root.LRFTraysView.tab() === 'week';
   const listHost = () => $(onNursery() ? 'trWrap' : 'swWrap');
@@ -583,21 +585,20 @@
       whenWord = item => (item.days.length === 1 && item.days[0] === now ? 'today' : a === cur ? 'this week' : `week of ${day(d(a))}`);
     }
     const items = SL.dayShortages(shortageEntries(working), stock);
-    const mine = items.filter(item => item.halves.includes(half) && (isPhone() || item.halves.length === 1 || half === 'nursery'));
+    const mine = items.filter(item => item.halves.includes(half) && (item.halves.length === 1 || half === 'nursery'));
     return mine.map(item => ({ item, when: whenWord(item), canSwap: !!(item.varietyId && root.LRFSwap && root.LRFSwap.choices(App.state.engine, item.varietyId).length > 0) }));
   }
   function shortBanner(half, stock, now) {
     const mine = shortages(half, stock, now);
     if (!mine.length) return null;
-    const linkStyle = isPhone() ? { minHeight: 'var(--control-phone)', display: 'inline-flex', alignItems: 'center' } : null;
     const rowStyle = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 'var(--space-4) var(--space-12)', padding: 'var(--space-8) var(--space-16)', fontSize: 'var(--type-13)', lineHeight: '1.35' };
     return h('div.tk-fill', { role: 'status', dataset: { hook: 'tasks-seed-short' } }, mine.map(({ item, when, canSwap }) => {
       const text = [item.name, `${seedQtyText(item.short, item.unit)} short`, `${bareQtyText(item.need, item.unit)} needed ${when}`,
         `${bareQtyText(item.onHand, item.unit)} on hand`, item.onOrder > 0 ? `${bareQtyText(item.onOrder, item.unit)} on order` : ''].filter(Boolean).join(' · ');
       return h('div', { style: rowStyle, dataset: { hook: 'tasks-seed-short-line', stockKey: item.stockKey, stockUnit: item.stockUnit } },
         h('span.card-cal-warn', text),
-        h('button.link', { type: 'button', style: linkStyle, dataset: { act: 'short-stock', variety: item.varietyId || '', query: item.name, hook: 'tasks-seed-short-stock' } }, 'Review stock'),
-        canSwap ? h('button.link', { type: 'button', style: linkStyle, dataset: { act: 'short-swap', variety: item.varietyId, hook: 'tasks-seed-short-swap' } }, 'Substitutes') : null);
+        h('button.link', { type: 'button', dataset: { act: 'short-stock', variety: item.varietyId || '', query: item.name, hook: 'tasks-seed-short-stock' } }, 'Review stock'),
+        canSwap ? h('button.link', { type: 'button', dataset: { act: 'short-swap', variety: item.varietyId, hook: 'tasks-seed-short-swap' } }, 'Substitutes') : null);
     }));
   }
   /** Seed usage text for a completion confirmation: short when fully tracked, itemized per unit when untracked use is present (#749). */
@@ -679,8 +680,6 @@
     sel.value = chosen;
     return h('span.tk-map-group', sel, btn);
   }
-  /** Phone expanded sowing row: can adjust actual seed used before recording (#777). */
-  const canAdjustSeed = t => isPhone() && isOpen(t) && t.sow && !!(t.line.stockKey && t.line.stockUnit && t.line.open && t.line.open.length);
   const rowPlanned = t => {
     const sum = (t.line.open || []).reduce((n, m) => n + (m.s ? m.s.estimate : 0), 0);
     return t.line.stockUnit === 'g' ? round6(sum) : Math.round(sum);
@@ -688,14 +687,14 @@
   const rowStock = t => ({ key: t.line.stockKey, stockUnit: t.line.stockUnit, unit: t.line.unit, variety: t.line.variety, crop: t.line.crop, estimate: rowPlanned(t) });
   // the plantings a typed total is for: when they change (one recorded on another device), the box or calendar holding it closes
   const openIds = t => (t.line.open || []).map(m => m.p.id).join(' ');
-  /** An amount left in an open box is not passed over: the tick and Mark all done wait for Record or Cancel (#777). */
+  /** An amount left in an open box is not passed over: the tick and Mark all done wait for that job's own answer (#777). */
   function seedWaiting(rows) {
     const t = ui.adjust && rows.find(x => x.key === ui.adjust.key), inp = t && listHost().querySelector('[data-seed-adjust-input]');
     if (!inp) return false;
     const rs = rowStock(t), r = SL.typedAmount(rs, ui.adjust.value);
     if (r.ok && r.value === rs.estimate) return false;
     inp.focus();
-    UI.toast(ui.day ? (r.ok ? `${seedQtyText(r.value, rs.unit)} typed and not recorded. Press Sown on that job’s card first.` : `${r.why} Then press Sown on that job’s card.`) : r.ok ? `${seedQtyText(r.value, rs.unit)} typed and not recorded. Press Record or Cancel first.` : `${r.why} Then press Record, or press Cancel.`);
+    UI.toast(r.ok ? `${seedQtyText(r.value, rs.unit)} typed and not recorded. Press Sown on that job’s card first.` : `${r.why} Then press Sown on that job’s card.`);
     return true;
   }
   function seedItems(t, seedQty) {
@@ -704,50 +703,13 @@
     const shares = SL.shareAmount(seedQty, open.map(m => (m.s ? m.s.estimate : 0)), t.line.stockUnit);
     return open.map((m, i) => ({ id: m.p.id, kind: t.sow ? m.s.kind : t.line.kind, quantity: shares[i] }));
   }
-  function submitAdjust(t, inp, now) {
-    const rs = rowStock(t), r = SL.typedAmount(rs, inp.validity && inp.validity.badInput ? 'NaN' : inp.value);
-    if (!r.ok) return;
-    const row = rowOf(t.key);
-    if (t.due < now) { openPop('done', t, null, null, r.value); return; }
-    if (diff(t.due, now) >= AHEAD_ASK) { openPop('ahead', t, null, null, r.value); return; }
-    strike(t, row, now, r.value);
-  }
-  function adjustSeedEl(t, now) {
-    const rs = rowStock(t), unitLabel = rs.unit === 'g' ? 'g' : rs.unit, planLabel = rs.stockUnit === 'g' ? `${rs.estimate} g` : String(rs.estimate);
-    const val = ui.adjust && ui.adjust.key === t.key && ui.adjust.value != null ? ui.adjust.value : String(rs.estimate);
-    const inp = h('input.tk-note', { type: 'number', min: 0, step: rs.stockUnit === 'g' ? 'any' : 1, value: val, 'aria-label': `Seed used (${unitLabel})`,
-      dataset: { seedAdjustInput: '1', hook: 'tasks-seed-input' }, style: { width: '120px', maxWidth: '100%', textAlign: 'right', minHeight: 'var(--control-phone)' } });
-    const note = h('p', { role: 'status', dataset: { hook: 'tasks-seed-note' }, style: { margin: '0', fontSize: 'var(--type-13)', color: 'var(--muted)' } });
-    const recBtn = h('button.tk-soft', { type: 'button', dataset: { hook: 'tasks-seed-record' }, onclick: () => submitAdjust(t, inp, now) }, 'Record');
-    const cancelBtn = h('button.tk-link', { type: 'button', dataset: { hook: 'tasks-seed-cancel' }, style: { minHeight: 'var(--control-phone)' }, onclick: () => { ui.adjust = null; render(); } }, 'Cancel');
-    const planBtn = h('button.tk-link', { type: 'button', hidden: true, dataset: { hook: 'tasks-seed-planned' }, style: { minHeight: 'var(--control-phone)', alignSelf: 'flex-start' },
-      onclick: () => { inp.value = String(rs.estimate); if (ui.adjust && ui.adjust.key === t.key) ui.adjust.value = inp.value; update(); inp.focus(); } }, `Use planned ${planLabel}`);
-    const read = () => SL.typedAmount(rs, inp.validity && inp.validity.badInput ? 'NaN' : inp.value);
-    function update() {
-      const r = read();
-      if (ui.adjust && ui.adjust.key === t.key) ui.adjust.value = inp.value;
-      recBtn.disabled = !r.ok;
-      planBtn.hidden = !r.blank;
-      inp.setAttribute('aria-invalid', String(!r.ok));
-      note.textContent = r.ok ? root.LRFPanels.onHandSays(rs, r.value) : r.why;
-    }
-    inp.oninput = update;
-    inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); submitAdjust(t, inp, now); } };
-    update();
-    return h('div', { dataset: { hook: 'tasks-seed-adjust' }, style: { display: 'flex', flexDirection: 'column', gap: 'var(--space-8)', paddingTop: 'var(--space-4)' } },
-      h('div', { style: { display: 'flex', alignItems: 'center', gap: 'var(--space-8)', flexWrap: 'wrap' } },
-        inp, h('span', { dataset: { hook: 'tasks-seed-unit' }, style: { fontSize: 'var(--type-13)', color: 'var(--muted)' } }, unitLabel), recBtn, cancelBtn),
-      note, planBtn);
-  }
   function rowEl(t, stock, now) {
-    if (ui.adjust && ui.adjust.key === t.key && ui.adjust.ids !== openIds(t)) ui.adjust = null;
     const l = t.line, open = isOpen(t), late = open && t.due < now ? diff(now, t.due) : 0, shown = open && ui.open === t.key;
     const isOut = t.id === 'out';
     const labelWho = isOut ? outPlace(l) : l.name;
     const baseFlag = flagText(t, stock);
     const sf = !baseFlag && open ? seasonFlag(t) : null;
     const flag = baseFlag || (sf ? sf.text : '');
-    const showAdjust = shown && canAdjustSeed(t), adjustOpen = showAdjust && !!(ui.adjust && ui.adjust.key === t.key);
     const right = t.state === 'skipped' ? h('span.tk-when.skip', 'Skipped') : !open ? h('span.tk-when', t.on === now ? 'Done' : `Done ${shortDay(t.on)}`)
       : h('button.tk-put' + (late ? '.late' : ''), { type: 'button', dataset: { act: 'delay', hook: 'tasks-delay' }, title: isOut ? 'Keep picking longer' : 'Put it off to another day', 'aria-label': `${late ? `${days(late)} late. ` : ''}${isOut ? 'Keep picking longer: ' : 'Delay '}${t.title}, ${labelWho}` }, late ? `${days(late)} late` : isOut ? 'Keep picking longer…' : 'Delay');
     return h('div.tk-row' + (open ? '' : '.done') + (shown ? '.open' : '') + (ui.pop && ui.pop.key === t.key ? '.pending' : '') + (ui.asked.has(t.key) ? '.asked' : ''), { dataset: { line: t.key, kind: t.id, state: t.state, due: t.due, hook: 'tasks-row' } },
@@ -763,16 +725,14 @@
         ((!t.sow && carried(l)) || { where: [] }).where.map(text => h('p.tk-stand', text)),
         h('input.tk-note', { type: 'text', placeholder: 'Add a note', maxLength: 400, value: noteOf(t), 'aria-label': `Note for ${t.title}, ${labelWho}`, dataset: { note: t.key } }),
         h('div.tk-acts', h('button.tk-soft', { type: 'button', dataset: { act: 'delay', hook: 'tasks-delay' } }, isOut ? 'Keep picking longer…' : 'Delay…'),
-          showAdjust ? h('button.tk-soft', { type: 'button', dataset: { act: 'adjust-seed', hook: 'tasks-adjust-seed' }, 'aria-expanded': String(adjustOpen) }, 'Adjust seed used') : null,
           isOut ? null : h('button.tk-link', { type: 'button', dataset: { act: 'skip' } }, 'Skip this task'),
-          mapWrap(t, h('button.tk-link.map', { type: 'button', dataset: { act: 'map' } }, 'Show on the map'))),
-        adjustOpen ? adjustSeedEl(t, now) : null) : null)));
+          mapWrap(t, h('button.tk-link.map', { type: 'button', dataset: { act: 'map' } }, 'Show on the map')))) : null)));
   }
   /**
    * The trays a sowing fills, drawn small at the right of its row with their number and size under them; a button to its tray in the
    * Nursery. Not on a phone, where the Nursery is not shown and the row says it in words.
    */
-  const pictured = t => (t.sow && !isPhone() ? root.LRFTrayMapView.lineTrays(t.key, { live: true }) : null);
+  const pictured = t => (t.sow ? root.LRFTrayMapView.lineTrays(t.key, { live: true }) : null);
   const trayPics = t => {
     const pics = pictured(t);
     return pics ? h('span.tk-trays', pics, h('small', traysText(t.line))) : null;
@@ -1357,7 +1317,7 @@
   /** A tick: at once when the task is not late, with the row struck through and folded away first; a late task is asked its day. */
   function tick(t, row) {
     if (!isOpen(t)) { if (completion) render(); takeBack(t); return; }
-    const typed = ui.day && ui.adjust && ui.adjust.key === t.key ? SL.typedAmount(rowStock(t), ui.adjust.value) : null;
+    const typed = ui.adjust && ui.adjust.key === t.key ? SL.typedAmount(rowStock(t), ui.adjust.value) : null;
     if (typed ? !typed.ok : seedWaiting([t])) return;
     const now = App.today(), used = typed ? typed.value : null;
     if (t.due < now) { openPop('done', t, null, null, used); return; }
@@ -1454,8 +1414,8 @@
   }
   /** Record each press now. Keep the other targets in place until the grower pauses. */
   function strike(t, row, date, seedQty) {
-    const fromCard = !!ui.day && ui.open === t.key;
-    if (ui.day ? fromCard : !ui.adjust || ui.adjust.key === t.key) { ui.open = null; ui.adjust = null; }   // #777: another row's open box keeps what is typed in it
+    const fromCard = carded() && ui.open === t.key;
+    if (fromCard || !carded()) { ui.open = null; ui.adjust = null; }   // #777: another job's open card keeps what is typed in it
     if (!row || !row.isConnected || fromCard || onNursery()) { finishTick(t, date, seedQty); render(); return; }
     const fold = holdCompletion();
     fold.engine = null;
@@ -2079,8 +2039,8 @@
     const jump = lead && lead.late ? h('button.tk-late-jump', { type: 'button', dataset: { act: 'jump', half: id, hook: 'tasks-late-jump' }, title: 'Open what is late' }, `${num(lead.late)} late`) : null;
     const fill = id === 'nursery' ? fillHead(isNow && !ui.shown[id + ':late'] ? s.open.filter(t => t.due >= now) : s.open) : null;
     const shorts = shortBanner(id, stock, now);
-    return h('section.tk-list' + (ui.tab === id ? '' : '.off'), { dataset: { half: id }, 'aria-label': name },
-      h('header', h('h3', name), id === 'nursery' && !isPhone() ? nurseryLink() : null, jump, h('span.tk-count', { dataset: { hook: 'tasks-count' } }, isNow ? (left + n ? `${num(n)} of ${num(left + n)}` : '') : later() ? (left ? `${num(left)} planned` : '') : (n ? `${num(n)} done` : '')), ring),
+    return h('section.tk-list', { dataset: { half: id }, 'aria-label': name },
+      h('header', h('h3', name), id === 'nursery' ? nurseryLink() : null, jump, h('span.tk-count', { dataset: { hook: 'tasks-count' } }, isNow ? (left + n ? `${num(n)} of ${num(left + n)}` : '') : later() ? (left ? `${num(left)} planned` : '') : (n ? `${num(n)} done` : '')), ring),
       h('div.tk-body' + (swapped ? '.swap' : ''), fill, shorts, weekBody(id, name, stock, now)));
   }
   /** From Tasks to the Nursery: the same week, by the tray, each drawn as it is filled. */
@@ -2285,21 +2245,16 @@
       shorts: k ? [...new Map(GROUPS.flatMap(g => shortages(g[0], stock, now)).map(x => [x.item.stockKey + '|' + x.item.stockUnit, x])).values()] : [],
       open: ui.open, more: ui.more, work: ui.work, shown: ui.shown, said: ui.said, asked: ui.asked, framed, fresh: swapped };
   }
-  /** The whole week's lists, Nursery and Field, under Today's head. */
+  /** The whole week's lists, Nursery and Field, under Today's head on a wide screen. A phone has a card a day (js/today.js). */
   function weekLists(now) {
-    const phone = isPhone(), stock = App.stockNow(), isNow = live(), soon = later(), all = onScreen(), leads = GROUPS.map(g => leadOf(g[0], now));
+    const stock = App.stockNow(), isNow = live(), all = onScreen(), leads = GROUPS.map(g => leadOf(g[0], now));
     if (ui.open && !all.open.some(t => t.key === ui.open)) ui.open = null;
     return h('div.as-wrap.tr-wrap.sw-wrap', { id: 'swWeek' },
-      h('div.tk-tabs', { role: 'tablist', 'aria-label': 'Lists', id: 'tkTabs' }, GROUPS.map(([id, name], gi) => {
-        const s = onScreen(id), lead = leads[gi], left = lead ? lead.open : s.open.length;
-        return h('button', { type: 'button', role: 'tab', 'aria-selected': String(ui.tab === id), 'aria-label': `${name}${lead ? `, ${left ? `${num(left)} left` : 'done'}${lead.late ? `, ${num(lead.late)} late` : ''}` : ''}`, dataset: { act: 'tab', half: id, hook: 'tasks-tab' } },
-          name, h('small', !isNow && !soon ? `${num(s.done.length)} done` : left ? `${num(left)}${isNow ? ' left' : ''}` : isNow ? (lead.done ? 'done' : 'none due') : '0'), lead && lead.late ? h('i.tk-late-dot', { dataset: { hook: 'tasks-tab-late' }, 'aria-hidden': 'true' }) : null);
-      })),
       h('div.tk-lists', GROUPS.map((g, gi) => listEl(gi, leads[gi], stock, now))),
       houseList(houseJobs(now)),
       isNow ? root.LRFWaterView.tasks() : null,
       upcoming(now),
-      phone ? null : Bench.line(ui.week));
+      Bench.line(ui.week));
   }
   function draw() {
     cancelCompletion();
@@ -2317,7 +2272,7 @@
     const host = $('swWrap'), keep = host.parentElement.scrollTop, now = App.today();
     if (!ui.week) { ui.day = now; ui.week = T.monday(now); }
     root.LRFToday.draw(host);
-    if (!ui.day) add(host, weekLists(now));
+    if (!ui.day && !isPhone()) add(host, weekLists(now));
     swapped = false;
     host.parentElement.scrollTop = keep;
     syncPop();
@@ -2358,14 +2313,6 @@
     else if (act === 'work') { ui.work = ui.work === el.dataset.work ? null : el.dataset.work; render(); const rows = $('tkRows'); if (rows) rows.scrollTop = 0; }
     else if (act === 'harvest') harvestSheet();
     else if (act === 'step') { if (ui.day) viewDay(plus(ui.day, +el.dataset.by)); else viewWeek(plus(ui.week, 7 * el.dataset.by)); }
-    else if (act === 'adjust-seed') {
-      if (t && canAdjustSeed(t)) {
-        ui.adjust = ui.adjust && ui.adjust.key === t.key ? null : { key: t.key, ids: openIds(t), value: String(rowPlanned(t)) };
-        render();
-        const inp = ui.adjust && listHost().querySelector('[data-seed-adjust-input]');
-        if (inp) { inp.focus({ preventScroll: true }); inp.select(); }
-      }
-    }
     else if (act === 'delay') { if (t && isOpen(t)) openPop('delay', t); }
     else if (act === 'skip') { if (t && isOpen(t) && t.id !== 'out') skipTask(t); }
     else if (act === 'map') {
@@ -2379,7 +2326,7 @@
     }
     else if (act === 'fold') {
       const on = !ui.shown[el.dataset.half]; ui.shown[el.dataset.half] = on;
-      if (completion || el.dataset.half === 'day') render();
+      if (completion || el.dataset.half === 'day' || el.dataset.half.startsWith('week')) render();
       else { el.setAttribute('aria-expanded', String(on)); el.nextElementSibling.classList.toggle('shut', !on); }
     }
     else if (act === 'late') toggleLate(el.dataset.half);
@@ -2388,7 +2335,6 @@
     else if (act === 'go' || act === 'day') viewDay(el.dataset.day);
     else if (act === 'today') viewDay(now);
     else if (act === 'cal') openPop('go', null, el.id);
-    else if (act === 'tab') { ui.tab = el.dataset.half; ui.scope = ui.tab; keepPrefs(); render(); }
     else if (act === 'print') printWeek(figures(), ui.week);
     else if (act === 'area') { try { finishArea(JSON.parse(el.dataset.jobs)); } catch (_) { /* a list that cannot be read is left alone */ } }
     else if (act === 'all') { try { markAll(JSON.parse(el.dataset.keys), el); } catch (_) { /* a list of keys that cannot be read is left alone */ } }
@@ -2398,12 +2344,12 @@
     else if (act === 'short-swap') { if (el.dataset.variety && root.LRFSwap) root.LRFSwap.open(el.dataset.variety, render); }
     else if (act === 'mode') setMode(el.dataset.mode);
   }
-  /** A job's card opened on the day, or its row on the week; null closes it. On a phone the card lies over the page and takes the focus. */
+  /** A job's card opened, or its row on a wide screen's week; null closes it. On a phone the card lies over the page and takes the focus. */
   function openJob(key) {
     const back = ui.open;
     ui.open = key; ui.adjust = null; ui.more = null;
     render();
-    if (!ui.day || !isPhone()) return;
+    if (!isPhone()) return;
     const to = key ? cardOf().querySelector('[data-act="open"]') : back && rowOf(back) && rowOf(back).querySelector('[data-act="open"]');
     if (to) to.focus({ preventScroll: true });
   }
@@ -2448,7 +2394,7 @@
     const t = key ? byKey(key) : null;
     if (!t || !isOpen(t)) return;
     // The press that leaves the note is on another control of the card: a card drawn afresh under it would lose that press.
-    noting = !!ui.day && !onNursery();
+    noting = carded() && !onNursery();
     App.noteWork(t.items(), e.target.value);
     noting = false;
   }
@@ -2458,7 +2404,7 @@
       const back = { key: e.target.dataset.note, at: 0, marks: 'open|||||' };
       e.preventDefault();   // this press is the note's: it must not also press the row it goes back to
       e.target.blur();
-      if (ui.day) {
+      if (carded()) {
         render();
         return;
       }
@@ -2473,7 +2419,7 @@
       const { note } = e.target.dataset;
       e.preventDefault();
       e.target.blur();
-      const next = ui.day ? cardOf() && cardOf().querySelector('[data-seed-adjust-input], [data-act="skip"]') : rowOf(note) && rowOf(note).querySelector('.tk-soft');
+      const next = carded() ? cardOf() && cardOf().querySelector('[data-seed-adjust-input], [data-act="skip"]') : rowOf(note) && rowOf(note).querySelector('.tk-soft');
       if (next) next.focus();
       return;
     }

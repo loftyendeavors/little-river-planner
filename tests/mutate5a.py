@@ -244,7 +244,6 @@ PAGE = [
  ("the message leaves out what moved", "js/sowview.js", "      said.text, ...moved, off && !moved.length && !sown ? 'nothing else moves' : '',\n      done.held", "      said.text, off && !moved.length && !sown ? 'nothing else moves' : '',\n      done.held"),
  ("Escape leaves the calendar open", "js/sowview.js", "      if (ui.pop) closePop();\n      else if (onNursery()", "      if (onNursery()"),
  ("on a phone the calendar is a small box, not a sheet", "css/app.css", "body.phone .tk-pop { left: 0 !important; right: 0; top: auto !important; bottom: 0; width: auto;", "body.phone .tk-pop { right: 0; bottom: 0;"),
- ("on a phone both lists are shown at once", "css/app.css", "body.phone .tk-list.off { display: none; }", "body.phone .tk-list.off { display: block; }"),
  # a later step recorded from the planting's own panel closes a sowing never recorded (panel_closes_sowing in the check)
  ("the panel: the answer leaves out the sowing it closed", "js/panels.js", "${said.text ? ` · ${said.text}` : ''}${done.moved.length", "${''}${done.moved.length"),
  ("the panel: the answer offers no Take seed off stock", "js/panels.js", "the plan of record' : ''}`, said.actions);", "the plan of record' : ''}`, { label: 'Undo', run: App.undo });"),
