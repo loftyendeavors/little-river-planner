@@ -7,24 +7,26 @@
  * press does, a garden opened, a bed's card, This week, Open ground and Find are js/mapacts.js (#1390); planting, moving and arranging by hand are
  * js/mapplant.js, js/mapmove.js and js/maparrange.js (#1391). While the layout is edited the ground itself stands here instead (js/map.js).
  *
- * On a phone (js/mappocket.js) it is the same page, set out another way: the day, the question and Find over the farm, three keys under it, and
- * the season as a sheet that the day's key brings up.
+ * On a phone (js/mapfarm.js) it is the same page, set out another way: the day, the question and Find over the farm as a tile a garden, a list under
+ * it, and the season as a sheet that the day's key brings up. The camera sleeps there, and no picture is painted.
  *
  * It opens on today from the first field date to the first fall frost, else on the fullest day. The day is App.state.date, the Timeline's too;
  * while the season is drawn along or plays, the page goes ahead of it and hands it over when it stands.
  */
 (function (root) {
   'use strict';
-  const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, Parts = root.LRFParts, Say = root.LRFMapSay, Draw = root.LRFMapDraw, Pocket = root.LRFMapPocket;
+  const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, Parts = root.LRFParts, Say = root.LRFMapSay, Draw = root.LRFMapDraw;
   const { Spring, LEN, later, drop, clamp, round3, move } = root.LRFSpring;
   const { h, s, clear } = UI;
   const FOOT = 68, REACH = 1.2;
   const page = UI.$('mapPage');
   const own = {};   // the page's parts, once it is made
-  let view = null, acts = null, back = null, pointer = null, studio = null, flat = null, lay = null, say = null, ask = 'name', engine = null, reading = 0, hovered = null, standsOn = null, menuOpen = false, opened = false, touched = false, left = null, away = false, bare = null, fresh = false, photosFrom = null;
+  let view = null, acts = null, back = null, pointer = null, studio = null, lay = null, say = null, ask = 'name', engine = null, reading = 0, hovered = null, standsOn = null, menuOpen = false, opened = false, touched = false, left = null, away = false, bare = null, fresh = false, photosFrom = null;
 
   /** While the ground is edited it is js/mapedit.js's, on js/map.js. */
   const showing = () => App.state.view === 'map' && !document.body.dataset.layout;
+  /** What is drawn is the plan as it is now. */
+  const stands = () => !!say && !!lay && !!lay.gardens.length && standsOn === App.state.engine;
   const today = () => {
     const d = say.dayOf(new Date());
     return { day: clamp(d, 0, say.days - 1), true: d >= 0 && d < say.days };
@@ -84,13 +86,14 @@
     own.menu = h('div.np-menu', { role: 'menu', 'aria-label': 'Each bed says' });
     own.none = h('div.np-none', { hidden: true });
     own.scrim = h('div.np-scrim', { onclick: () => (menuOpen ? menu(false) : acts.beside()) });
-    own.over = h('div.np-over-map', own.said, own.three, own.foot, own.doing, own.scrim, own.menu, own.heard);
-    page.append(head, h('div.np-stage', own.map, own.over, own.none));
+    own.over = h('div.np-over-map', own.said, own.foot, own.doing, own.scrim, own.menu, own.heard);
+    own.stage = h('div.np-stage', own.map, own.over, own.none);
+    page.append(head, own.stage);
     own.menuMoves = new Spring({ k: 0 }, [[own.menu, v => ({ transform: move(0, (v.k - 1) * 10), opacity: round3(clamp(v.k)) || '0' })]]);
     slide(own.curve);
     frame();
   }
-  /** The keys stand where the hand is: on a phone the three that begin something are under the farm. */
+  /** The keys stand where the hand is: on a phone the three that begin something are over the list under the farm. */
   function frame() {
     if (Parts.onPhone()) {
       own.three.append(own.week, own.open, own.plant);
@@ -249,7 +252,9 @@
   }
   function drawMenu() {
     const x = sampleBed(view.day) || (say.fullest == null ? null : sampleBed(say.fullest));
-    clear(own.menu).append(h('p', 'Each bed says'), ...Say.QUESTIONS.map(([key, name, what]) => h('button', { type: 'button', role: 'menuitemradio', 'aria-checked': String(key === ask), dataset: { ask: key }, onclick: () => setAsk(key) }, sample(key, x), h('span', h('b', name), h('small', what)))));
+    // a phone's lines give every bed its next date, whatever is asked
+    const list = Say.QUESTIONS.filter(q => q[0] !== 'date' || !Parts.onPhone());
+    clear(own.menu).append(h('p', 'Each bed says'), ...list.map(([key, name, what]) => h('button', { type: 'button', role: 'menuitemradio', 'aria-checked': String(key === ask), dataset: { ask: key }, onclick: () => setAsk(key) }, sample(key, x), h('span', h('b', name), h('small', what)))));
   }
   function menu(on) {
     if (on === menuOpen || !say) return;
@@ -285,7 +290,7 @@
       tool.hover(p);
       return;
     }
-    if (!say || !p || view.mode || !lay.box || acts.garden.now || Parts.onPhone()) {
+    if (!say || !p || view.mode || !lay.box || acts.garden.now) {
       unsay();
       return;
     }
@@ -341,7 +346,7 @@
   let marked = null;
   function mark1(id) {
     marked = id;
-    if (pointer && !hovered) pointer.to(id, [], !!id);
+    if (pointer && !hovered && !Parts.onPhone()) pointer.to(id, [], !!id);
   }
 
   // ── without a mouse: the farm is one stop of the Tab key; the arrows go from bed to bed in it ──
@@ -395,7 +400,7 @@
    */
   function takeFocus() {
     own.map.toggleAttribute('data-quiet', !tabbed || (!!document.activeElement && document.activeElement.matches('input, textarea, select')));
-    own.map.focus({ preventScroll: true });
+    ((Parts.onPhone() && acts.garden.el) || own.map).focus({ preventScroll: true });   // while the page turns to a phone's, the garden is still the computer's
   }
   /**
    * The keys mean the beds only where the keyboard brought the grower: after a press with the mouse the arrows stay the days. The browser alone can't
@@ -409,47 +414,46 @@
   function fit() {
     const was = [view.w, view.h, view.dpr].join();
     view.resize();
-    if (say && was !== [view.w, view.h, view.dpr].join()) shape();
-    if (say && acts && was !== [view.w, view.h, view.dpr].join()) acts.resize();
+    if (!stands() || was === [view.w, view.h, view.dpr].join()) return;
+    shape();
+    acts.resize();
   }
   /** The room for the farm on this screen, in pixels, as js/mapview.js counts it (home). */
-  const room = () => (!view.w ? undefined : Parts.onPhone() ? { wide: view.w - 24, high: view.h - Pocket.TOP - 24 - Pocket.FOOT - 10, phone: true } : { wide: view.w - 56, high: view.h - FOOT - 52 });
-  const read = eng => root.LRFMapLay.read(eng, App.shows(eng), Say.several(eng, App.shows(eng)), room());
-  /** The farm as this screen shows it: on a phone it is folded. */
-  const shaped = () => (Parts.onPhone() && view.w ? Pocket.fold(flat, room().wide, room().high) : flat);
+  const room = () => (view.w ? { wide: view.w - 56, high: view.h - FOOT - 52 } : undefined);
+  const read = eng => {
+    const all = root.LRFMapLay.read(eng, App.shows(eng), Say.several(eng, App.shows(eng)), Parts.onPhone() ? undefined : room());
+    return Parts.onPhone() ? root.LRFMapFarm.whole(all) : all;
+  };
   const looks = l => JSON.stringify([l.box, l.gardens.map(g => g.fold)]);
+  /** The farm for the page as it is now. The reader speaks of the tens a big field has here, so with other rows it is another. */
+  function laid(eng, was) {
+    lay = read(eng);
+    if (looks(lay) === looks(was)) return false;
+    say = Say.of(eng, lay);
+    return true;
+  }
+  /** A big field has other rows on another page. */
   function shape() {
-    if (flat.gardens.length) laid(standsOn, flat);   // a big field has other rows on another page
-    const next = shaped();
-    if (next === lay || looks(next) === looks(lay)) return;
-    lay = next;
+    if (!lay.gardens.length || !laid(standsOn, lay)) return;
     back.dress();
     view.farm(lay, say, ask);
     view.stand(view.home());
     acts.laid();
     back.farm();
   }
-  /** The farm for the page as it is now. The reader speaks of the tens a big field has here, so with other rows it is another. */
-  function laid(eng, was) {
-    flat = read(eng);
-    if (looks(flat) !== looks(was)) say = Say.of(eng, flat);
-  }
-  /** The planner has come to a phone, or has left it: a window made narrow, a phone turned. */
+  /** The planner has come to a phone, or has left it: a window made narrow, a phone turned. The plan is read again for the other page. */
   function turned() {
     if (!view) return;
-    const phone = Parts.onPhone();
     menu(false);
-    view.phone = phone ? { top: Pocket.TOP, whole: false } : null;
-    view.foot = phone ? Pocket.FOOT : FOOT;
-    frame();
-    if (!acts || !say) return;
-    acts.turned();
+    view.stop();
+    view.sleep(Parts.onPhone());
     view.size();
-    shape();
-    if (!lay.gardens.length) return;
-    view.stand(view.home());
-    view.refresh();
-    far();
+    frame();
+    acts.turned();
+    engine = standsOn = null;
+    reading++;   // a reading still under way was made for the other page
+    page.removeAttribute('data-ready');
+    plan();
   }
   const far = () => page.toggleAttribute('data-near', view.near());
 
@@ -461,8 +465,9 @@
   async function start() {
     make();
     studio = new root.LRFMapPaint.Studio();
-    const ready = studio.open(colors());
-    view = new root.LRFMapView.View(own.map, { studio, foot: FOOT, tell: { under: on => page.toggleAttribute('data-under', on), day: dayIs, mark, far, point, press: p => acts.press(p), take: (...a) => acts.take(...a), rest: () => {
+    if (Parts.onPhone()) Draw.wear(colors());
+    else own.painter = studio.open(colors());
+    view = new root.LRFMapView.View(own.map, { studio, foot: FOOT, tell: { day: dayIs, mark, far, point, press: p => acts.press(p), take: (...a) => acts.take(...a), rest: () => {
       far();
       if (marked) mark1(marked);
       const tool = acts && acts.tool();
@@ -475,10 +480,10 @@
     }, stop: () => {
       plays('play');
       hand();
+      if (Parts.onPhone()) acts.garden.redraw();   // its list waits while the season plays
     } } });
-    if (Parts.onPhone()) Object.assign(view, { phone: { top: Pocket.TOP, whole: false }, foot: Pocket.FOOT });
-    for (const el of [view.gds, view.labels]) el.setAttribute('data-waits', '');
-    acts = root.LRFMapActs.create({ own, view, studio, say: () => say, lay: () => lay, stands: () => showing() && !!say && !!lay && !!lay.gardens.length && standsOn === App.state.engine, day: goDay, pick: standsHere, unsay, words, takeFocus, season, mark: mark1, stand: id => {
+    view.sleep(Parts.onPhone());
+    acts = root.LRFMapActs.create({ own, view, studio, say: () => say, lay: () => lay, stands: () => showing() && stands(), day: goDay, pick: standsHere, unsay, words, takeFocus, season, mark: mark1, stand: id => {
       const b = id && lay.bed(id);
       if (b) stop = { id, garden: b.opens };
     } });
@@ -518,7 +523,12 @@
     }, () => {});
     await Promise.race([letters, new Promise(done => root.setTimeout(done, 1500))]);
     drawn = true;
-    await ready;
+  }
+  /** The painter, and the varieties' pictures for it: a computer's farm and paper need them, a phone's page doesn't. */
+  async function paints(say) {
+    own.painter = own.painter || studio.open(colors());
+    await own.painter;
+    if (await photos(say)) view.photos = (view.photos || 0) + 1;
   }
   /** The pictures the Map can need, as the planner keeps them. A variety with none is a bed without a picture. */
   async function photos(say) {
@@ -556,11 +566,10 @@
   }
   async function stand(next, reader, turn) {
     // until its pictures are here the last plan is what the page shows and answers for
-    if (next.gardens.length && await photos(reader)) view.photos = (view.photos || 0) + 1;
+    if (next.gardens.length && !Parts.onPhone()) await paints(reader);
     if (turn !== reading) return;
-    say = reader;
+    [say, lay] = [reader, next];
     laid(engine, next);   // the page may have another size since
-    lay = shaped();
     unsay();
     bare = lay.gardens.length ? null : engine;
     if (bare) return;
@@ -587,11 +596,15 @@
     far();
     acts.farm();
     back.farm();
-    if (!opened) settle();
+    if (!page.hasAttribute('data-ready')) settle();
     opened = true;
   }
   /** Once the first pictures stand: the gardens come, and what the hand will need is used once, unseen. */
   function settle() {
+    if (Parts.onPhone()) {
+      page.setAttribute('data-ready', '');
+      return;
+    }
     const wait = act => (studio.idle() ? act() : root.setTimeout(() => wait(act), 40));
     wait(() => {
       view.arrive();
@@ -641,7 +654,8 @@
     else if (e.key === 'Escape' && menuOpen) {
       menu(false);
       own.ask.focus();
-    } else if (act) act();
+    } else if (e.key === 'Escape' && page.hasAttribute('data-season')) season(false);
+    else if (act) act();
     else if (!(e.key === 'Escape' && acts.esc())) return;
     e.preventDefault();
     e.stopPropagation();   // the planner's own Esc and "/" have been answered here
@@ -650,8 +664,9 @@
   /** Where a bed is drawn now, in the window's pixels: for what is asked beside it. Null: this page does not show it. */
   function boxOf(id) {
     if (!showing() || !say || !lay.bed(id)) return null;
-    const button = own.over.querySelector(`.np-open > .np-map-beds [data-bed="${CSS.escape(id)}"]`);
+    const button = own.stage.querySelector(`${Parts.onPhone() ? '.np-fm:not([hidden])' : '.np-open > .np-map-beds'} [data-bed="${CSS.escape(id)}"]`);
     if (button) return button.getBoundingClientRect();
+    if (Parts.onPhone()) return null;
     const r = own.map.getBoundingClientRect(), [x, y, w, tall] = view.place(id);
     return new DOMRect(r.left + x, r.top + y, w, tall);
   }
@@ -660,7 +675,7 @@
   /** The bed, and the one planting in it, at a point of the window: for the menu of a right click. */
   function under(x, y) {
     if (!showing() || !say || !lay.box) return null;
-    const el = document.elementFromPoint(x, y), button = el && el.closest('.np-map-beds button');
+    const el = document.elementFromPoint(x, y), button = el && el.closest('.np-map-beds button, .np-fm [data-bed]');
     let id = button && button.dataset.bed;
     if (!id && el && own.map.contains(el) && !acts.garden.now) {
       const r = own.map.getBoundingClientRect(), b = view.nearest(view.at(x - r.left, y - r.top), lay.gardens.flatMap(g => g.beds), q => q.q, 3);
@@ -723,7 +738,9 @@
       view.setDay(day);
     });
     root.LRFThumbs.on(async () => {
-      if (showing() && opened && await photos(say)) {
+      if (!showing() || !opened) return;
+      if (Parts.onPhone()) acts.garden.redraw();
+      else if (await photos(say)) {
         view.photos = (view.photos || 0) + 1;
         view.refresh();
       }
@@ -761,6 +778,13 @@
     await studio.keep();
     return true;
   }
+  /** The same, and the painter has every picture: for paper. */
+  async function forPaper() {
+    if (!await whenReady()) return false;
+    await paints(say);
+    await studio.keep();
+    return true;
+  }
   /** Loose ends, for the plantings that wait: the crops, with those first. */
   const crops = () => whenReady().then(ok => ok && acts.crops());
   const garden = id => started(() => acts.goGarden(id));
@@ -776,7 +800,7 @@
     acts.find();
     return true;
   }
-  root.LRFMapPage = { init, showing, day: () => (say && view ? say.dateOf[view.day] : App.state.date), view: () => view, say: () => say, lay: () => lay, flat: () => flat, acts: () => acts, ask: () => ask, setAsk, point, under, boxOf, find, crops, garden, settings, behind: () => whenReady().then(ok => ok && back.open()), reveal, redraw, anew, whenReady,
+  root.LRFMapPage = { init, showing, day: () => (say && view ? say.dateOf[view.day] : App.state.date), view: () => view, say: () => say, lay: () => lay, acts: () => acts, ask: () => ask, setAsk, point, under, boxOf, find, crops, garden, settings, behind: () => whenReady().then(ok => ok && back.open()), reveal, redraw, anew, whenReady, forPaper,
     /** Where js/card.js draws today's crop card: in All details while that is open. */
     details: () => (showing() && acts ? acts.details() : null), full: id => acts.full(id), studio: () => studio };
 })(window);

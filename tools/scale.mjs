@@ -42,6 +42,7 @@ const MARKS = [
   // the swatch of a key is the mark it explains
   '.bn-tip-row i', '.hv-crop i', '.drag-ghost i',
   '.np-fc-bar i:first-of-type', '.np-fc-lead p i',   // the Forecast's revenue over each week, and the square of each kind beside it
+  '.np-fm-beds > i',                      // a bed of a garden's tile on a phone's Map, a few pixels wide
   '.lkm.found',                           // the still, square drop on the Water map
 ];
 // Type sized to the thing it is drawn on: a label on the map grows with the map, a letter that stands for a photograph with its tile.

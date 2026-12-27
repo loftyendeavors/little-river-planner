@@ -16,27 +16,24 @@ function tryCase(name, run) {
   else failed.push(name);
   console.log(ok ? `ok   ${name}` : `FAIL ${name} ${typeof detail === 'string' ? detail : JSON.stringify(detail)}`);
 }
-const LAPTOP = { wide: 1601, high: 560 }, PHONE = { wide: 362, high: 600, phone: true }, APART = 18.6, THICK = 14.6;
+const LAPTOP = { wide: 1601, high: 560 }, SMALL = { wide: 1000, high: 480 }, APART = 18.6, THICK = 14.6;
 const said = fold => (fold ? `${fold.lines} of ${fold.per}` : 'one row'), text = JSON.stringify;
 const boxes = cards => cards.map(c => [c.x, c.y, c.x + c.wide, c.y + c.high]);
 /** Two boxes nearer than this from side to side and from top to bottom. */
 const near = (list, across, down) => list.some((a, i) => list.slice(i + 1).some(b => a[0] < b[2] + across && b[0] < a[2] + across && a[1] < b[3] + down && b[1] < a[3] + down));
 
-tryCase('how many rows a field of so many beds has, on a laptop and on a phone', () => {
-  const want = { 21: ['one row', 'one row'], 62: ['one row', '4 of 20'], 80: ['2 of 40', '4 of 20'], 90: ['3 of 30', '5 of 20'], 120: ['3 of 40', '6 of 20'], 200: ['5 of 40', '10 of 20'] };
-  const got = Object.fromEntries(Object.keys(want).map(n => [n, [LAPTOP, PHONE].map(page => said(Fold.rows(+n, page)))]));
+tryCase('how many rows a field of so many beds has', () => {
+  const want = { 21: 'one row', 62: 'one row', 80: '2 of 40', 90: '3 of 30', 120: '3 of 40', 200: '5 of 40' };
+  const got = Object.fromEntries(Object.keys(want).map(n => [n, said(Fold.rows(+n, LAPTOP))]));
   return [text(got) === text(want), got];
 });
-tryCase('120 beds: a bed is about 30 pixels wide on a laptop and 14 on a phone, and the rows are as high as the page', () => {
-  const [desk, hand] = [LAPTOP, PHONE].map(page => {
-    const fold = Fold.rows(120, page), [wide, high] = Fold.size(fold, 120, { long: fold.long, apart: APART }), scale = page.wide / wide;
-    return [scale * THICK, scale * high];
-  });
-  return [Math.abs(desk[0] - 30) < 1 && Math.abs(hand[0] - 14) < 0.5 && Math.abs(desk[1] - 560) < 6 && hand[1] > 590 && hand[1] <= 900, [desk, hand]];
+tryCase('120 beds: a bed is about 30 pixels wide on a laptop, and the rows are as high as the page', () => {
+  const fold = Fold.rows(120, LAPTOP), [wide, high] = Fold.size(fold, 120, { long: fold.long, apart: APART }), scale = LAPTOP.wide / wide, desk = [scale * THICK, scale * high];
+  return [Math.abs(desk[0] - 30) < 1 && Math.abs(desk[1] - 560) < 6, desk];
 });
 tryCase('bed 83 of 120 is the third of the third row, no two beds lie on each other, and all lie inside the field; the same for beds that run west to east', () => {
   const bad = [];
-  for (const down of [false, true]) for (const page of [LAPTOP, PHONE]) {
+  for (const down of [false, true]) for (const page of [LAPTOP, SMALL]) {
     const fold = Fold.rows(120, { ...page, down, ...(down ? { wide: page.high, high: page.wide } : {}) }), set = { long: fold.long, apart: APART }, [w, h] = Fold.size(fold, 120, set);
     const beds = Array.from({ length: 120 }, (_, i) => Fold.place(fold, i, set)).map(([x, y]) => [x, y, x + THICK, y + fold.long]);
     if (near(beds, -1e-6, -1e-6) || beds.some(b => b[0] < 4.9 || b[1] < 4.9 || b[2] > w - 4.9 || b[3] > h - 4.9)) bad.push([down, page, w, h]);
@@ -45,8 +42,8 @@ tryCase('bed 83 of 120 is the third of the third row, no two beds lie on each ot
   return [!bad.length, bad];
 });
 tryCase('a field that is the whole farm has the rows of the page at hand, and is one garden with one count of beds', () => {
-  const plan = farm('field'), [desk, hand] = [LAPTOP, PHONE].map(page => of(plan, page));
-  return [desk.length === 1 && said(desk[0].fold) === '3 of 40' && hand.length === 1 && said(hand[0].fold) === '6 of 20' && desk[0].name === 'Big Field' && text(desk[0].ids) === '["g-big-field"]', [desk, hand]];
+  const plan = farm('field'), [desk, small] = [LAPTOP, SMALL].map(page => of(plan, page));
+  return [desk.length === 1 && said(desk[0].fold) === '3 of 40' && small.length === 1 && said(small[0].fold) === '4 of 30' && desk[0].name === 'Big Field' && text(desk[0].ids) === '["g-big-field"]', [desk, small]];
 });
 const NEW = ['blocks', 'small', 'beside'];
 tryCase('the gardens of a new farm stand clear of each other, close together, in their true order', () => {
@@ -76,9 +73,9 @@ tryCase('once one garden is moved by hand, all others stand exactly where they w
 });
 /** The farm with gardens set down by hand: at is { name: what is saved with its place }. */
 const setDown = (plan, at) => ({ ...plan, gardens: plan.gardens.map(g => (at[g.name] ? { ...g, onMap: { turned: false, ...at[g.name] } } : g)) });
-tryCase('a field that was set down in one row stays exactly as it was, on a phone too; one set down in rows stays in rows', () => {
+tryCase('a field that was set down in one row stays exactly as it was, in a small window too; one set down in rows stays in rows', () => {
   const plan = farm('beside'), at = { 'Big Field': { x: 10, y: 20 }, 'Home Garden': { x: 10, y: 900 }, 'Tunnel 1': { x: 400, y: 900 } }, field = cards => cards.find(c => c.name === 'Big Field');
-  const row = setDown(plan, at), lines = setDown(plan, { ...at, 'Big Field': { x: 10, y: 20, long: 80 } }), [a, b, c] = [of(row, LAPTOP), of(row, PHONE), of(lines, LAPTOP)];
+  const row = setDown(plan, at), lines = setDown(plan, { ...at, 'Big Field': { x: 10, y: 20, long: 80 } }), [a, b, c] = [of(row, LAPTOP), of(row, SMALL), of(lines, LAPTOP)];
   return [a.every(x => !x.fold && x.x === at[x.name].x && x.y === at[x.name].y) && text(a) === text(b) && field(a).wide > 1400 && said(field(c).fold) === '2 of 40' && field(c).long === 80, [a, b, c]];
 });
 tryCase('a field set down in rows stands in one row where they would lie over another garden', () => {
@@ -88,8 +85,8 @@ tryCase('a field set down in rows stands in one row where they would lie over an
 tryCase('a lone garden that was set down in one row stays in it on every page; one set down since has the rows of the page at hand', () => {
   const bad = [];
   for (const name of ['field', 'level']) {
-    const plan = farm(name), at = long => setDown(plan, { 'Big Field': { x: 30, y: 40, ...long } }), [before, desk, hand] = [of(at(), PHONE), of(at({ long: 120 }), LAPTOP), of(at({ long: 120 }), PHONE)].map(cards => cards[0].fold);
-    if (before || text(desk) !== text(of(plan, LAPTOP)[0].fold) || text(hand) !== text(of(plan, PHONE)[0].fold)) bad.push([name, before, desk, hand]);
+    const plan = farm(name), at = long => setDown(plan, { 'Big Field': { x: 30, y: 40, ...long } }), [before, desk, small] = [of(at(), SMALL), of(at({ long: 120 }), LAPTOP), of(at({ long: 120 }), SMALL)].map(cards => cards[0].fold);
+    if (before || text(desk) !== text(of(plan, LAPTOP)[0].fold) || text(small) !== text(of(plan, SMALL)[0].fold)) bad.push([name, before, desk, small]);
   }
   return [!bad.length, bad];
 });

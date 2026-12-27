@@ -7,7 +7,7 @@
  *
  *   LRFMapLay.read(engine, shows, several, page)      { gardens, box, bed(id), rooms, room(id) }, for what Features shows. several: the ids of the
  *                                               gardens whose beds hold several crops end to end, which stand wider apart (js/mapsay.js says which).
- *                                               page: the room for the farm in pixels, { wide, high, phone }, for a field too big to stand in one row
+ *                                               page: the room for the farm in pixels, { wide, high }, for a field too big to stand in one row
  *     garden  { id, ids, record, name, kind: 'beds' | 'towers' | 'crates', house, turned, thick, sheet: [x, y, w, h], beds }
  *             record: the garden whose onMap says where it stands (App.setOnMap). fixed: it has none, for its gardens also hold beds
  *             long: how long its longest bed is drawn. turns(long): the ground it takes once it is turned
@@ -20,7 +20,7 @@
  *
  *     says(garden)        its name, then less and less of it for a place with less room: each still tells it from the others
  *
- *   LRFMapLay.whole(gardens)          the same of gardens that have been moved
+ *   LRFMapLay.whole(gardens, fields)  the same of gardens that have been moved. fields: a big field opens whole too, and not by its tens (js/mapfarm.js)
  *
  *   LRFMapLay.open(garden, W, H, { beside, rows })     how it lies once it is opened, in a room of W by H pixels: { w, h, level, boxes: [[bed's id,
  *                                                       [x, y, w, h]], …], order, rim: how far its words reach past it, … }. A bed keeps the way
@@ -154,10 +154,10 @@
     return names.map((name, k) => [name, ...lists[k].filter(t => !names.includes(t) && !lists.some((l, n) => n !== k && l.includes(t)))]);
   }
   /** Gardens where they stand, as the page asks for them: { gardens, box, bed(id), rooms, room(id) }. */
-  function whole(gardens) {
+  function whole(gardens, fields) {
     const where = new Map(), ends = i => gardens.map(g => g.sheet[i] + (i > 1 ? g.sheet[i - 2] : 0));
     for (const g of gardens) {
-      if (g.fold) g.tens = tensOf(g);
+      if (g.fold && !fields) g.tens = tensOf(g);
       for (const opens of g.tens || [g]) for (const b of opens.beds) where.set(b.id, { ...b, garden: g, opens });
     }
     const rooms = gardens.flatMap(g => g.tens || [g]), forms = shorter(gardens.map(g => g.name)), called = new Map(gardens.map((g, i) => [g.id, forms[i]]));

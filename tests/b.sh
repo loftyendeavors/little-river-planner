@@ -148,7 +148,7 @@ for n in "$@"; do
     openings) python3 -I $T/openings_check.py $APP $S/openings 2>&1 | tally openings ;;   # every opening on the farm in one list: the beds' own openings and what fits, Plant, Undo, the way back, the Forecast's link
     find) python3 -I $T/find_check.py $APP $S/find 2>&1 | tally find ;;   # Find: one card that finds anything in the plan and takes you there; the header's button fits with Water on
     river) python3 -I $T/river_check.py $APP 2>&1 | tally river ;;
-    phone-map) python3 -I $T/phone_map_check.py $APP $PLAN 2>&1 | tally phone-map ;;   # #1392: the farm folded to a phone, every garden opened and every bed pressed, a crop planted and a planting moved, both undone
+    phone-map) python3 -I $T/phone_map_check.py $APP $PLAN 2>&1 | tally phone-map ;;   # #1540: a tile a garden, every garden opened and every bed pressed, a crop planted and a planting moved, both undone
     phone-bar) python3 -I $T/phone_bar_check.py $APP 2>&1 | tally phone-bar ;;   # #1302: a phone's bar at the foot, More, and trouble with saving in sight on every page
     land) python3 -I $T/land_check.py $APP 2>&1 | tally land ;;   # the land chart: its hills go through every reading, its figures stand under their hour, its marks are clear of each other
     awake) python3 -I $T/awake_check.py $APP 2>&1 | tally awake ;;   # #1393: the unseen dot that keeps the screen from dozing moves only while a touch may be near

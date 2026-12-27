@@ -11,7 +11,7 @@
  */
 (function (root) {
   'use strict';
-  const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, Parts = root.LRFParts, Cards = root.LRFMapCard, Rails = root.LRFRails, Pocket = root.LRFMapPocket, Answer = root.LRFMapAnswer;
+  const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, Parts = root.LRFParts, Cards = root.LRFMapCard, Rails = root.LRFRails, Answer = root.LRFMapAnswer;
   const { h, clear, num } = UI;
 
   /** A day as the grower types it: "Aug 4", "aug 4", "4 Aug", "8/4". Null: no day of the year. */
@@ -203,19 +203,18 @@
       return by === 'feet' ? `${num(ft, 1)} ft` : by === 'rows' ? `${num(Math.min(rows, c.rows))} of ${num(c.rows)} rows` : c && c.a && c.a.tier === Answer.PART ? c.a.words[0] : 'Whole bed';
     };
     let foot = null;
-    /** On a phone: the beds on offer as a list, the best first, over the two keys. Its day is the Map's, in the head. */
-    function pocket() {
-      const off = Parts.key('Cancel', () => (hand.chosen ? unlay() : desk.back()), { look: 'white' }), go = Parts.key('Plant it', () => plant(false), { look: 'go' }), more = Parts.key('Details', () => tool.details(), { look: 'pale' });
-      foot = { off, go, sheet: Pocket.sheet({ title: '', note: '', rows: [], keys: [off, go], more }) };
-      return foot.sheet.parts;
+    /** On a phone the beds on offer are listed in their garden or under the farm (js/mapfarm.js), and what is in hand stands under them with its keys. */
+    function small() {
+      const off = Parts.key('Cancel', () => (hand.chosen ? unlay() : desk.back()), { look: 'white' }), go = Parts.key('Plant it', () => plant(false), { look: 'go' }), bar = root.LRFMapFarm.bar([off, go], Parts.key('Details', () => tool.details(), { look: 'pale' }));
+      foot = { off, go, bar };
+      return bar.parts;
     }
-    function freshPocket() {
+    function freshSmall() {
       const { name, chosen: c, offers } = hand, [lead, note] = line();
-      foot.sheet.set([[name.crop, name.variety].filter(Boolean).join(', '), c ? [lead, note].filter(Boolean).map((t, i) => (i ? t[0].toLowerCase() + t.slice(1) : t)).join(', ') : offers.beds.length ? lead : `${lead}. ${note}`],
-        offers.beds.map(a => ({ bed: a.id, name: say().where(a.id), quiet: a.how === 'part' ? a.words[0] : a.first ? `pick ${said(a.first)}` : '', on: !!c && c.id === a.id, go: () => (c && c.id === a.id ? unlay() : press(a.id)) })));
+      foot.bar.set([name.crop, name.variety].filter(Boolean).join(', '), c ? [lead, note].filter(Boolean).map((t, i) => (i ? t[0].toLowerCase() + t.slice(1) : t)).join(', ') : offers.beds.length ? lead : `${lead}. ${note}`);
     }
     function strip() {
-      if (Parts.onPhone()) return pocket();
+      if (Parts.onPhone()) return small();
       const lead = h('b'), note = h('small'), crop = h('button.np-map-field', { type: 'button', 'aria-label': 'Another crop', dataset: { hook: 'plant-crop' }, onclick: () => desk.list(hand.chosen ? hand.chosen.id : null) }), date = dateField(), size = h('button.np-map-field.np-size', { type: 'button', dataset: { hook: 'plant-size' }, onclick: () => tool.details() });
       const off = Parts.key('Cancel', () => (hand.chosen ? unlay() : desk.back()), { look: 'white' }), go = Parts.key('Plant it', e => plant(e.shiftKey), { look: 'go' }), more = Parts.key('Details', () => tool.details(), { look: 'white' }), days = [square('left', 'A day back', () => step(-1)), square('right', 'A day on', () => step(1))];
       go.title = 'With Shift the crop stays in your hand for the next bed';
@@ -229,8 +228,8 @@
       const [lead, note] = line(), { name } = hand, c = hand.chosen;
       foot.off.textContent = c ? 'Not here' : 'Cancel';
       foot.go.disabled = !c;
-      if (foot.sheet) {
-        freshPocket();
+      if (foot.bar) {
+        freshSmall();
         if (details) drawDetails();
         return;
       }
@@ -348,6 +347,8 @@
       kind: 'plant',
       /** The beds a press near them means. */
       near: () => (leaves ? [] : [...hand.of.keys()]),
+      /** The beds that can take it, the best first. */
+      offers: () => hand.offers.beds.map(a => ({ bed: a.id, detail: a.how === 'part' ? a.words[0] : '', word: a.first ? 'Pick' : '', day: a.first ? said(a.first) : '', on: !!hand.chosen && hand.chosen.id === a.id })),
       front(day) {
         if (day !== hand.day) answer(day);
         return front;

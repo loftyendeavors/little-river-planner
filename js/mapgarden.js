@@ -46,6 +46,10 @@
       if (JSON.stringify(laid) === JSON.stringify(S.laid)) this.redraw();
       else this.again();
     }
+    /** What it has read of the beds no longer holds. */
+    forget() {
+      this.specs.clear();
+    }
     /** What stands open is set out anew, at once: the page has another size, or the garden other beds. */
     again() {
       const { garden } = this.now;

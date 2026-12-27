@@ -7,6 +7,9 @@
  * "All details" is the crop card (js/cropcard.js), drawn by js/card.js into the same drawer; it opens too for what has no card of its own: a bed at
  * rest, an opening, a planting that waits for a bed. An open bed asks what goes in.
  *
+ * On a phone the farm and an opened garden are js/mapfarm.js's, in the place js/mapgarden.js has on a computer: This week and Open ground are lists
+ * under the farm there, and beds are pressed in their garden.
+ *
  * Planting, moving and arranging (#1391) are tools: one at a time has the farm in hand, brings its own beds forward and stands at the foot with
  * its keys. A tool is { kind, front(day), strip(), fresh(), press(id), esc(), end(), … } (js/mapplant.js, js/mapmove.js, js/maparrange.js).
  *
@@ -29,7 +32,7 @@
  */
 (function (root) {
   'use strict';
-  const App = root.LRFApp, UI = root.LRFUI, Parts = root.LRFParts, Cards = root.LRFMapCard, Drip = root.LRFMapDrip, Pocket = root.LRFMapPocket, phone = Parts.onPhone;
+  const App = root.LRFApp, UI = root.LRFUI, Parts = root.LRFParts, Cards = root.LRFMapCard, Drip = root.LRFMapDrip, phone = Parts.onPhone;
   const { Spring, LEN, clamp, later, move, round3, still } = root.LRFSpring;
   const { h, clear } = UI;
   const NEAR = 2.2;   // gone this close, a bed can be pressed on the farm itself. On a very wide screen the whole farm is as large, and a press still opens its garden
@@ -43,22 +46,19 @@
     const drawer = new Cards.Drawer(), host = h('div.np-details-card');
     own.menu.before(drawer.el);
 
-    /** A phone's head has no room for a field's name and a ten's numbers in one line: the numbers come first, the field's name under them. */
-    const titled = g => (phone() && g.field ? `Beds ${g.says}` : g.name);
-    const garden = new Pocket.Opened(own.over, { view, studio, tell: {
+    const told = {
       name: (id, g) => page.words(id, g),
       headline: words => {
         const g = garden.now && garden.now.garden;
-        if (g) own.name.textContent = titled(g);   // here and not as it opens alone: its name can change while it stands open
-        const [open] = g && phone() && g.kind === 'beds' ? say().name(g, view.day, 'name') : [];
-        own.about.textContent = g && phone() && g.kind === 'beds' ? [g.field ? lay().bed(g.beds[0].id).garden.name : beds(g.beds.length), open && open.toLowerCase()].filter(Boolean).join(', ') : words;
+        if (g) own.name.textContent = g.name;   // here and not as it opens alone: its name can change while it stands open
+        own.about.textContent = words;
       },
       made: S => mover.hands(S),
       turns: () => putAway(),
       opened: g => {
         opened = Date.now();
         if (own.root.hasAttribute('data-season')) page.season(false);
-        own.name.textContent = titled(g);
+        own.name.textContent = g.name;
         own.root.setAttribute('data-open', '');
         page.unsay();
         if (tool && tool.into) tool.into(g);
@@ -78,8 +78,28 @@
         keyboard = !e.detail;
         if (tool) tool.press(id);
         else pressBed(id, garden.now.rows && e.detail ? garden.dayAt(e) : null);
+      },
+      // what a phone's page is pressed for besides
+      tool: () => tool,
+      find: () => find(),
+      back: () => back(),
+      next: by => next(by),
+      tile: g => garden.open(g),
+      row: (beds, planting, e) => {
+        const g = gardenOf(beds[0]);
+        keyboard = !e.detail;
+        if (beds.length > 1 || (!planting && !say().cropsOn(beds[0], view.day).length)) garden.open(g);
+        else if (planting) App.select({ type: 'planting', id: planting });   // one still to go in is shown on the day it does
+        else pressBed(beds[0], null);
+      },
+      plant: g => {
+        garden.open(g);
+        crops(g.beds.find(b => say().isOpen(b.id, view.day)).id);
       }
-    } });
+    };
+    /** The farm's gardens as they open on this screen; the page can come from one to the other. */
+    const kinds = {}, opens = () => (phone() ? kinds.small ||= new root.LRFMapFarm.Farm(own.stage, { view, keys: own, tell: told }) : kinds.large ||= new root.LRFMapGarden.Opened(own.over, { view, studio, tell: told }));
+    let garden = opens();
 
     // ── which beds come forward ──
     /** The succession being planned in Successions, once it has been asked to be seen: what it would plant, and where. */
@@ -96,6 +116,10 @@
         return kept.front;
       };
     };
+    /** This week and Open ground stand pressed while they are on. On a phone js/mapfarm.js says which of them its list shows. */
+    const keysSay = () => {
+      if (!phone()) for (const which of ['week', 'open']) own[which].setAttribute('aria-pressed', String(mode === which));
+    };
     function setMode(next, by = null) {
       const was = tool;
       if (mode === 'garden') settings.end();
@@ -108,11 +132,9 @@
       garden.redraw();
       waits();
       own.where.setAttribute('aria-expanded', String(mode === 'garden'));
-      own.week.setAttribute('aria-pressed', String(mode === 'week'));
-      own.open.setAttribute('aria-pressed', String(mode === 'open'));
+      keysSay();
       if (next && own.root.hasAttribute('data-season')) page.season(false);
       strip();
-      room();
     }
     /** While a tool has the farm, or a garden's settings wait for Save, the head's keys are at rest. */
     function waits() {
@@ -120,70 +142,31 @@
       own.root.toggleAttribute('data-busy', busy);
       own.keys.inert = busy;
     }
-    /** On a phone the farm is drawn into what a list from the foot leaves of the screen. */
-    function room() {
-      if (!phone()) return;
-      const far = !view.near(), whole = strip.on, foot = whole ? Pocket.SHEET : Pocket.FOOT;
-      own.root.toggleAttribute('data-list', whole);
-      if (view.foot === foot && view.phone.whole === whole) return;
-      Object.assign(view.phone, { whole });
-      view.foot = foot;
-      if (far && lay().box) view.fly(view.home());
-    }
-    /** A line of a list: its bed's garden with the bed's card, or its garden. A planting still to go in is shown on the day it does. */
-    const listed = rows => (rows || []).map(x => ({ ...x, go: e => {
-      const keys = !(e && e.detail);
-      back();
-      keyboard = keys;
-      if (x.garden) {
-        garden.open(lay().room(x.garden), {});
-        if (keys && garden.now) garden.now.beds.querySelector('button').focus({ preventScroll: true });
-      } else if (x.planting) App.select({ type: 'planting', id: x.planting });
-      else if (say().cropsOn(x.bed, view.day).length) pressBed(x.bed, null);
-      else select({ type: 'bed', id: x.bed });
-    } }));
-    /** What is being done stands at the foot, in the season's place: a title, one line, and its keys. */
+    /** What is being done stands at the foot, in the season's place: a title, one line, and its keys. On a phone only what is in hand does: the beds that come forward are listed under the farm. */
     function strip() {
       const f = view.front, key = (words, act) => Parts.key(words, act, { look: 'white' });
-      if (tool || !f) strip.sheet = null;
       if (tool && strip.of === tool) {   // what the grower types into it stays
         tool.fresh();
         return;
       }
       strip.of = tool;
-      const made = tool && tool.strip(), on = tool ? !!made : !!f;
-      if (made) {
-        own.doing.removeAttribute('data-tall');
-        clear(own.doing).append(...made);
-      }
+      const made = tool && tool.strip(), on = tool ? !!made : !!f && !phone();
+      if (made) clear(own.doing).append(...made);
       if (tool) tool.fresh();
-      else if (on && phone()) {
-        const keys = mode === 'week' ? [key('Before', () => page.day(view.day - 7)), key('Next week', () => page.day(view.day + 7)), key('Close', back)]
-          : mode === 'open' ? [key('Close', back), Parts.key('Plant a crop', () => crops(), { look: 'go' })] : mode === 'crop' ? [key('Find another', find), key('Close', back)] : [key('Close', back)];
-        const words = [f.title, f.note], rows = listed(f.rows);
-        if (strip.sheet && strip.sheet.kind === mode && strip.on) strip.sheet.set(words, rows);
-        else {
-          strip.sheet = { kind: mode, ...Pocket.sheet({ title: f.title, note: f.note, rows, keys }) };
-          own.doing.removeAttribute('data-tall');
-          clear(own.doing).append(...strip.sheet.parts);
-        }
-      } else if (on) {
+      else if (on) {
         clear(own.doing).append(h('p', h('b', f.title), h('small', f.note)), h('div.np-keys', mode === 'week' ? [key('Week before', () => page.day(view.day - 7)), key('Next week', () => page.day(view.day + 7))] : null,
           mode === 'crop' ? key('Find another', find) : null, key('Close', back)));
       }
-      own.three.inert = on || !!tool;
       if (on === strip.on) return;
       strip.on = on;
-      if (!on) own.doing.removeAttribute('data-tall');
       own.doing.inert = !on;
       own.foot.inert = on && !phone();
       strip.comes.go({ k: on ? 1 : 0 }, { d: LEN.small });
       strip.goes.go({ k: on ? 1 : 0 }, { d: LEN.small });
     }
     strip.on = false;
-    strip.comes = new Spring({ k: 0 }, [[own.doing, v => ({ transform: move(0, (1 - v.k) * (phone() ? Pocket.SHEET + 30 : 90)), opacity: phone() ? '1' : String(round3(clamp(v.k * 1.4))) })]]);
-    strip.goes = new Spring({ k: 0 }, [[own.foot, v => (phone() ? { transform: 'none', opacity: '1' } : { transform: move(0, v.k * 90), opacity: String(round3(clamp(1 - v.k * 1.4))) })],
-      [own.three, v => ({ transform: move(0, v.k * 90), opacity: String(round3(clamp(1 - v.k * 1.4))) })]]);
+    strip.comes = new Spring({ k: 0 }, [[own.doing, v => ({ transform: move(0, (1 - v.k) * (phone() ? 200 : 90)), opacity: phone() ? '1' : String(round3(clamp(v.k * 1.4))) })]]);
+    strip.goes = new Spring({ k: 0 }, [[own.foot, v => (phone() ? { transform: 'none', opacity: '1' } : { transform: move(0, v.k * 90), opacity: String(round3(clamp(1 - v.k * 1.4))) })]]);
     own.doing.inert = true;
 
     const home = () => {
@@ -202,20 +185,25 @@
       if (garden.now) own.where.focus({ preventScroll: true });
       else page.takeFocus();
     }
-    /** On a phone the farm stands in for the garden while a crop has the hand; then the garden is there again. */
+    /** On a phone the farm stands in for the garden while beds elsewhere are on offer; then the garden is there again. */
     function comeBack() {
       const id = cameFrom, g = id && lay().room(id);
       cameFrom = null;
-      if (!g || !phone() || garden.now) return;
-      view.fly(view.home());
-      garden.open(g, {});
+      if (g && phone() && !garden.now) garden.open(g);
     }
     const unmark = () => {
       garden.pick(null);
       page.mark(null);
     };
-    /** This week and Open ground: pressed again, they go. */
+    /** This week and Open ground: pressed again, they go. On a phone one of the two always stands under the farm. */
     function toggle(which) {
+      if (phone()) {
+        if (mode) back();
+        shut();
+        garden.close();
+        garden.asks(which);
+        return;
+      }
       const on = mode === which;
       view.stop();
       shut();
@@ -297,8 +285,11 @@
 
     // ── planting, moving, arranging: one of them at a time has the farm in hand ──
     const desk = {
-      say, lay, drawer, back, garden, tool: () => tool, day: () => view.day, goDay: d => page.day(d), view, own, studio,
+      say, lay, drawer, back, tool: () => tool, day: () => view.day, goDay: d => page.day(d), view, own, studio,
       list: bed => crops(bed),
+      get garden() {
+        return garden;
+      },
       /** On a phone the grower is in this bed's garden when the tool is put away. */
       goesTo: bed => {
         cameFrom = (gardenOf(bed) || {}).id || cameFrom;
@@ -310,10 +301,10 @@
         if (face) shut();
         if (listing()) drawer.hide();
         unmark();
-        if (phone()) {
-          cameFrom = garden.now ? garden.now.garden.id : cameFrom;
-          stay = false;
-          garden.close(true);
+        const g = phone() && garden.now && garden.now.garden;
+        if (g && !stay) {   // a phone shows one garden or the farm: the garden stays while it has a bed on offer
+          stay = next.near().some(id => gardenOf(id) === g);
+          if (!stay) cameFrom = g.id;
         }
         if (!stay) garden.close();
         setMode(next.kind, next);
@@ -344,7 +335,6 @@
     const plant = root.LRFMapPlant.create(desk), mover = root.LRFMapMove.create(desk), arranger = root.LRFMapArrange.create(desk);
     /** The hand pulls on the farm: what stands in a bed comes with it. */
     function take(from, now) {
-      if (phone()) return null;   // there a finger draws the farm along
       if (tool) return tool.take ? tool.take(from, now) : null;
       if (garden.now || mode === 'find' || mode === 'crops') return null;
       const at = view.at(...from), all = lay().gardens.filter(g => g.kind === 'beds').flatMap(g => g.beds).filter(b => say().cropsOn(b.id, view.day).length), b = view.nearest(at, all, x => x.q, 2);
@@ -364,20 +354,11 @@
     }
     /** On the farm the bed that is pressed is meant itself; beside it, the nearest that takes what is in hand. */
     function pressWith(at, all) {
-      if (phone()) {   // a finger on the whole farm means the nearest bed on offer; from close by, the bed under it, so that one that is taken can be shared
-        const offered = new Set(tool.near()), exact = view.near() && view.nearest(at, all, x => x.q, 0), b = exact || view.nearest(at, all.filter(x => offered.has(x.id)), x => x.q, 28);
-        if (b) tool.press(b.id);
-        return;
-      }
       const near = new Set(tool.near()), b = view.nearest(at, all, x => x.q, 0) || view.nearest(at, all.filter(x => near.has(x.id)), x => x.q, 24);
       if (b) tool.press(b.id);
     }
 
     // ── a press ──
-    function openGarden(g, at) {
-      if (phone() && mode && !tool) back();
-      garden.open(g, { at });
-    }
     function press(p) {
       const at = view.at(...p), { front: f } = view, all = lay().gardens.flatMap(x => x.beds), boxOf = b => b.q;
       keyboard = false;
@@ -394,7 +375,7 @@
         else tool.press(at);
         return;
       }
-      const open = (!phone() || (view.s > NEAR && view.near())) && plusAt(at);   // on a phone's whole farm a plus is too small to be meant
+      const open = plusAt(at);
       if (open && (!f || mode === 'open')) {
         crops(open.id);
         return;
@@ -405,7 +386,7 @@
       }
       if (f) {
         const b = view.nearest(at, all.filter(x => f.show.has(x.id) || f.lit.has(x.id)), boxOf, mode === 'open' ? 30 : 14);
-        if (b) openGarden(gardenOf(b.id), p);
+        if (b) garden.open(gardenOf(b.id), { at: p });
         else if (mode !== 'open') back();
         return;
       }
@@ -415,7 +396,7 @@
       }
       const b = view.s > NEAR && view.near() ? view.nearest(at, all, boxOf, 3) : null, g = b ? null : view.nearest(at, lay().gardens, x => x.sheet, 36);
       if (b) pressBed(b.id, null, true);
-      else if (g) openGarden(g.tens ? gardenOf(view.nearest(at, g.beds, boxOf, Infinity).id) : g, p);
+      else if (g) garden.open(g.tens ? gardenOf(view.nearest(at, g.beds, boxOf, Infinity).id) : g, { at: p });
     }
     /** near: pressed on the farm itself, where its card comes without its garden being opened. */
     function pressBed(id, at, near) {
@@ -592,6 +573,11 @@
       else return false;
       return true;
     }
+    function next(by) {
+      if (!garden.now) return;
+      putAway();
+      garden.step(by);
+    }
     function closeGarden() {
       const inside = garden.now.el.contains(document.activeElement), button = inside && document.activeElement.dataset.bed;
       garden.close();
@@ -602,7 +588,7 @@
 
     return {
       press, take, find, esc, follow, details: () => (face && face.kind === 'details' ? host : null),
-      arrange: () => (phone() ? null : mode === 'arrange' ? back() : arranger.start()),   // a folded farm is not where the gardens are kept
+      arrange: () => (phone() ? null : mode === 'arrange' ? back() : arranger.start()),   // a phone's farm is not where the gardens are kept
       week: () => toggle('week'),
       /** Nothing is brought forward or in the drawer: the season comes up in its place. */
       clears() {
@@ -613,7 +599,10 @@
       settings: setUp, waits: () => settings.waits(),
       beside: () => !settings.waits() && esc(),
       mode: () => mode,
-      garden, face: () => face, crops, tool: () => tool,
+      get garden() {
+        return garden;
+      },
+      face: () => face, crops, tool: () => tool,
       /** Another plan: what is in hand and the garden that is open take it in before anything is asked of them, for a bed of theirs may be gone. */
       takes() {
         const kept = !tool || tool.farm();   // no: it is planted, or moved, and the new plan shows it; or what was in hand is gone
@@ -672,22 +661,19 @@
       },
       over: g => garden.ready(g, 6),
       down: g => garden.ready(g),
-      next: by => {
-        if (!garden.now) return;
-        putAway();
-        garden.step(by);
-      },
+      next,
       ahead: by => garden.now && garden.ready(garden.next(by)),
       /** The planner has come to a phone, or left it: the same page, set out the other way. */
       turned() {
+        cameFrom = null;   // no garden opens again while the page is set out anew
         if (mode) back();
-        cameFrom = null;
+        shut();
         garden.clear();
+        garden = opens();
+        keysSay();
         view.away(false);
         own.root.removeAttribute('data-open');
         for (const s of [strip.comes, strip.goes]) s.set(s.v);
-        own.root.removeAttribute('data-list');
-        own.foot.inert = false;
       },
       whole() {
         shut();
@@ -730,7 +716,7 @@
           return;
         }
         const g = gardenOf(bed), box = view.place(bed);
-        openGarden(g, [box[0] + box[2] / 2, box[1] + box[3] / 2]);
+        garden.open(g, { at: [box[0] + box[2] / 2, box[1] + box[3] / 2] });
         keyboard = true;
         pressBed(bed, null);
       },
@@ -750,7 +736,7 @@
         if (tool && tool.rest) tool.rest();
       },
       redraw() {
-        garden.specs.clear();
+        garden.forget();
         view.refresh();
         garden.redraw();
       }
