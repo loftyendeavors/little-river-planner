@@ -109,8 +109,8 @@
   }
 
   function start(view) {
-    const KEPT = {};         // by house: { d: { [key]: what it would be }, suggested: Set, wait, busy, arm, said, undo, blocked, as, hours, puttingBack }
-    const of = id => (KEPT[id] = KEPT[id] || { d: {}, suggested: new Set(), wait: null, busy: '', arm: '', said: null, undo: null, blocked: null, as: '', hours: '', puttingBack: null });
+    const KEPT = {};         // by house: { d: { [key]: what it would be }, suggested: Set, wait, busy, arm, said, undo, blocked, as, hours, puttingBack, together: settings that moved as one }
+    const of = id => (KEPT[id] = KEPT[id] || { d: {}, suggested: new Set(), wait: null, busy: '', arm: '', said: null, undo: null, blocked: null, as: '', hours: '', puttingBack: null, together: new Set() });
     const AFTER = [];
     let WAS = loadStore(WAS_KEY, {});
     let LOCAL_HOUR = loadStore(HOUR_KEY, { hour: '', used: 0 });
@@ -242,9 +242,14 @@
       const mine = of(h.id);
       const old = was(h, key);
       if (mine.busy || mine.wait || gate(h) || old === undefined || !sendable(h, key)) return false;
+      change(mine, old, key, fields !== null && typeof fields === 'object' ? { ...value(h, key), ...fields } : fields, opts);
+      draw(h);
+      return true;
+    }
+    function change(mine, old, key, now, opts) {
+      if (!Object.keys(mine.d).length) mine.together.clear();
       mine.as = '';
       mine.puttingBack = null;
-      const now = fields !== null && typeof fields === 'object' ? { ...value(h, key), ...fields } : fields;
       if (HC.same(now, old)) {
         delete mine.d[key];
         mine.suggested.delete(key);
@@ -256,6 +261,17 @@
       }
       mine.said = null;
       mine.undo = null;
+    }
+    /** Several settings that have to move together (HC.moveStart), as one change: all of them or none, and drop() lets them go together too. */
+    function move(h, fields) {
+      const mine = of(h.id);
+      const keys = Object.keys(fields);
+      if (mine.busy || mine.wait || gate(h) || !keys.length || !keys.every(key => was(h, key) !== undefined && sendable(h, key))) return false;
+      for (const key of keys) {
+        const f = fields[key];
+        change(mine, was(h, key), key, typeof f === 'object' ? { ...value(h, key), ...f } : f);
+        if (keys.length > 1) mine.together.add(key);
+      }
       draw(h);
       return true;
     }
@@ -283,15 +299,14 @@
       const mine = of(h.id);
       const d = mine.d;
       const twin = { vent3: 'vent4', vent4: 'vent3' }[key];
-      if (twin in d && HC.same(HC.moved(key, was(h, key), d[key]), HC.moved(twin, was(h, twin), d[twin]))) {
-        delete d[twin];
-        mine.suggested.delete(twin);
-      }
-      delete d[key];
-      mine.suggested.delete(key);
-      if (key === 'steer') {
-        delete d.prog1;
-        mine.suggested.delete('prog1');
+      const gone = new Set([key]);
+      if (twin in d && HC.same(HC.moved(key, was(h, key), d[key]), HC.moved(twin, was(h, twin), d[twin]))) gone.add(twin);
+      if (key === 'steer') gone.add('prog1');
+      /* set points that go back without the heat's distance that moved with them would let the heat start colder */
+      if ([...gone].some(k => mine.together.has(k))) for (const k of mine.together) gone.add(k);
+      for (const k of gone) {
+        delete d[k];
+        mine.suggested.delete(k);
       }
       mine.wait = null;
       draw(h);
@@ -763,7 +778,7 @@
         }
       }
     }
-    return { act, all, apply, canPutBack, canUndo, changed, check, clearButton, clockAt, clockOfText, draft, draw, drop, edit, failSafeF, follows, gate, guard, historyOf, hourly, isBlocked, look, minSetF, needsReview, nudge, offered, onDraw: run => AFTER.push(run), pilot, put, putBack, quiet, read, ready, running, sendable, setTo, settings, startTo, stages: h => stagesOf(h, draft(h.id)), state: of, still, value, was, whole };
+    return { act, all, apply, canPutBack, canUndo, changed, check, clearButton, clockAt, clockOfText, draft, draw, drop, edit, failSafeF, follows, gate, guard, historyOf, hourly, isBlocked, look, minSetF, move, needsReview, nudge, offered, onDraw: run => AFTER.push(run), pilot, put, putBack, quiet, read, ready, running, sendable, setTo, settings, startTo, stages: h => stagesOf(h, draft(h.id)), state: of, still, value, was, whole };
   }
   root.LRFClimateSet = { start, stepper, button, holding, STAGE, FIELD, START, MOST, HOURLY_LIMIT };
 })(typeof window !== 'undefined' ? window : globalThis);

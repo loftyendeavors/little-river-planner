@@ -1001,7 +1001,7 @@
   }
 
   // ── one house, opened: its own page (js/housepage.js) ──
-  /** page: 'controls' for What comes on when; else the house as it stands. */
+  /** page: 'controls' for the switches and what is set once a season; else the house as it stands. */
   function openHouse(id, page) {
     HOUSE.open(id, page);
   }

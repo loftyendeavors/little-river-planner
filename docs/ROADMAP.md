@@ -103,7 +103,7 @@ Every kept page has one issue a builder can work from. The drawings are on the b
 | 1a | #1393 | The first touch after a rest answers at once, on every page. The shared parts' chat | #1302's first pull request | **Done** December 25 (#1399) |
 | 2 | **#1389 to #1392** | The Map, in four steps: the farm, a garden opened, planting (it takes today's Map's place), the phone. Claude | #1302, #1388; step 3 also #1387 | Steps 1 to 3 are in the planner (#1456); the phone is built (#1469) |
 | 3 | **#1372** | Changing the temperature a vent opens at moves the roof with it. No screen. Claude, since December 25 | nothing: answered December 26, limits he set himself move too | **Done** December 26 (#1452) |
-| 4 | **#1373** | What comes on when. Claude | nothing | The houses need it from March 15 |
+| 4 | **#1373** | What comes on when. Claude | nothing | **Done** December 27 |
 
 **Then, in this order.** They no longer wait for #1373 as a trial, and several are built at once where they share no files (his word, December 26). A builder starts its next page when its last one is on `main`.
 

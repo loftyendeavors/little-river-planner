@@ -149,14 +149,16 @@
 .np-hs[data-phone] .np-hs-send .cl-set-go { width: 100%; }
 .np-hs[data-phone] .np-hs-send .btn.main { flex: 1; height: var(--np-key-big); }
 
-/* What comes on when, until it is a page of its own */
+/* the head of the pages behind it, What comes on when and Controls, and the place of the controls */
 .np-hs-top { display: flex; align-items: center; gap: var(--np-space-12); }
-.np-hs-top h2 { font: 600 var(--np-type-20)/24px var(--np-face); }
+.np-hs-top h2 { margin-right: auto; font: 600 var(--np-type-30)/36px var(--np-face); letter-spacing: -0.03em; }
+.np-hs-board .cl-shut:not(.shut, .done) small { color: rgb(255 255 255 / 0.76); }
 .np-hs-board { height: calc(100% - 60px); padding: var(--np-space-4); border-radius: var(--np-corner-18); background: var(--np-sheet, #fff); }
 
 /* ── a phone ── */
 .np-hs[data-phone]:not([hidden]) { display: flex; flex-direction: column; }
 .np-hs[data-phone] > * { flex: none; }
+.np-hs[data-phone] > .np-hs-board { height: calc(100% - 76px); }
 .np-hs[data-phone] > .np-hs-stack { flex: 1 0 auto; align-content: start; }
 .np-hs[data-phone] .np-hs-past .np-seg button { flex: 1 1 auto; padding: 0 var(--np-space-8); }
 .np-hs[data-phone] { padding: 0 var(--np-space-8) var(--np-space-8); }
