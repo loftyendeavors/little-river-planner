@@ -3268,6 +3268,14 @@
       record: id => runForm(rows('zones').find(z => z.id === id)), leakCard, leakMap: waterMap, checkLeak,
       leakWords: item => ({ verdict: leakVerdict(item), place: leakPlace(item), act: leakAction(item) }) };
   }
+  /** The farm's water for its card on Today, whose keys open This week from there. Null with Water off. */
+  function forToday() {
+    return !on() ? null : root.LRFWaterWeekView.forToday({ ...weekContext(), open: page => {
+      lens = page;
+      if (document.body.classList.contains('phone')) root.LRFSowView.openWater(); else App.setView('water');
+      render();
+    } });
+  }
   function render() {
     show();
     if (!App.state.ready || App.state.view!=='water') {
@@ -3448,5 +3456,5 @@
       }
     });
   }
-  root.LRFWaterView={init,render,tasks,supplies,library,gardenCard,gardenSoil,openDosatrons,on,wordsNow,wordNow};
+  root.LRFWaterView={init,render,tasks,forToday,supplies,library,gardenCard,gardenSoil,openDosatrons,on,wordsNow,wordNow};
 })(window);

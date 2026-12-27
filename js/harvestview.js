@@ -976,11 +976,15 @@
     const byKind = F.GROUPS.map(([g, name]) => { const rows = m.rows.filter(r => r.group === g); return { g, name, worth: rows.reduce((n, r) => n + r.worth, 0), cols: cols.map(c => rows.reduce((n, r) => n + F.sum(r.value, c.i0, c.i1), 0)) }; }).filter(k => k.worth >= 1);
     return { season, byKind, worthSays, marked };
   }
+  /** The rows whose revenue stands on a crop's own price: `all`, and `unsure`, those at a price from the library that nobody has looked at for the year. */
+  function pricesOf(m) {
+    const eng = App.state.engine, all = m.rows.filter(r => r.worth >= 0.5 && !r.thing && eng.harvestFor(r.cropId));
+    return { all, unsure: all.filter(r => !root.LRFCropData.priceConfirmed(eng.harvestFor(r.cropId), m.year)) };
+  }
   /** What stands against the figures, in amber under them, each with the way to mend it: prices nobody has looked at, no price, no yield. */
   function doubts(m) {
     const eng = App.state.engine, names = list => [...new Set(list)].slice(0, 6).join(', '), many = (n, word) => `${num(n)} ${word}${n === 1 ? '' : 's'}`;
-    const unsure = m.rows.filter(r => { const hc = r.worth >= 0.5 && !r.thing && eng.harvestFor(r.cropId); return !!hc && !root.LRFCropData.priceConfirmed(hc, m.year); });
-    const ids = new Set(unsure.map(r => r.cropId)), worth = unsure.reduce((n, r) => n + r.worth, 0), noYield = m.unset.filter(u => u.why.startsWith('no yield'));
+    const { unsure } = pricesOf(m), ids = new Set(unsure.map(r => r.cropId)), worth = unsure.reduce((n, r) => n + r.worth, 0), noYield = m.unset.filter(u => u.why.startsWith('no yield'));
     // a crop grown to sell that is forecast and has no price adds nothing to revenue: told by the price itself, never by a worth that rounds to nothing
     const noPrice = m.rows.filter(r => { const sold = r.plantings.filter(x => !x.personal); return r.total > 1e-9 && sold.length > 0 && sold.every(x => !(x.price > 0)); });
     const note = (name, words, title, press) => h('button', { type: 'button', dataset: { hook: 'fc-doubt', doubt: name }, title, onclick: press }, words);
@@ -1007,48 +1011,11 @@
     return F.periods(m, grain, lo, hi);
   }
 
-  // ── weeks to fill: the crops that have a gap still to come, on top, each with the last day to sow (js/succession.js, fillGaps) ──
-  // Which crops these are is known at once; which open bed fills a gap and by what day takes longer, so it is worked out a little at a
-  // time while the page stands, and kept with the plan's engine and the day.
-  const sown = new WeakMap();
-  function gapsNow() {
-    const eng = App.seenEngine(), today = App.today();
-    let kept = sown.get(eng);
-    if (!kept || kept.today !== today) {
-      const S = root.LRFSuccession, m = model('commercial'), again = new Set(S.candidates(eng, false)), rows = new Map();
-      for (const row of m.rows) {
-        if (row.group === 'micro' || !(row.total > 1e-9) || !again.has(eng.crop(row.cropId))) continue;
-        const gaps = S.emptyWeeks(eng, m, row).filter(g => E.d2s(g.to) >= today && !S.gapHidden(eng.plan, row, g)).map(g => ({ ...g, row, offer: null, why: null }));
-        if (gaps.length) rows.set(row.key, gaps);
-      }
-      sown.set(eng, kept = { eng, today, rows, work: rows.size ? S.fillGaps(eng, { use: 'commercial', today, model: m }) : null, busy: false });
-    }
-    if (kept.work && !kept.busy) { kept.busy = true; setTimeout(workOn, 0, kept); }
-    return kept;
-  }
-  function workOn(kept) {
-    kept.busy = false;
-    if (App.state.view !== 'harvest' || App.seenEngine() !== kept.eng) return;   // taken up again when the page is next drawn
-    const until = performance.now() + 10;
-    let step;
-    do step = kept.work.next(); while (!step.done && performance.now() < until);
-    if (!step.done) { kept.busy = true; setTimeout(workOn, 0, kept); return; }
-    kept.work = null;
-    const rows = new Map();
-    for (const g of step.value.gaps) if (kept.rows.has(g.row.key) && !g.hidden && E.d2s(g.to) >= kept.today) rows.set(g.row.key, [...(rows.get(g.row.key) || []), g]);
-    // the first day to sow leads, whichever gap it is for; a gap nothing fills waits behind
-    for (const gaps of rows.values()) gaps.sort((a, b) => (a.offer && b.offer ? a.offer.sow - b.offer.sow : !!b.offer - !!a.offer) || a.from - b.from);
-    kept.rows = rows;
+  // ── weeks to fill: the crops that have a gap still to come, on top, each with the last day to sow (js/weekstofill.js) ──
+  const gapsNow = () => root.LRFWeeksToFill.now(() => {
     const box = $('hvSearch');
     if (box && box === document.activeElement) redrawTyping(box); else render();
-  }
-  /** Successions with this crop and its empty weeks filled in: the variety, the bed's garden and the amount of the offer, or the crop's usual week. */
-  function planGap(gap) {
-    if (onPhone()) root.LRFSowView.leavePhone();   // Successions is a page of the full planner
-    const S = root.LRFSuccession, { row, offer } = gap, want = offer ? offer.week : S.usualWeek(S.weeksOf(model('commercial'), row));
-    App.openAhead({ mode: 'succession', by: 'amount', cropId: row.cropId, thing: row.thing || '', varietyId: offer ? offer.varietyId : undefined, bedId: offer ? offer.bed.id : undefined,
-      from: E.d2s(gap.from), to: E.d2s(gap.to), want: want > 0 ? Number(want.toFixed(2)) : undefined });
-  }
+  }), planGap = gap => root.LRFWeeksToFill.plan(gap);
 
   /** The gaps left empty on purpose, as the plan keeps them. The record is emptied and never taken away: two devices joined would bring it back (js/merge.js). */
   const leftEmpty = () => (App.state.plan.lrfNext || {}).gapsHidden || {};
@@ -1111,14 +1078,12 @@
 
   /** The four steps of a run of weeks: the nearer a week is to the crop's own best, the stronger. */
   const toneOf = (v, peak) => (v > peak * 0.8 ? 4 : v > peak * 0.5 ? 3 : v > peak * 0.25 ? 2 : 1);
-  /** The crops with weeks of none, the first day to sow leading; a gap nothing fills waits behind. */
-  const bySowing = shown => { const at = r => { const g = shown.get(r.key)[0]; return g.offer ? +g.offer.sow : 9e15 + +g.from; }; return (a, b) => at(a) - at(b); };
 
   // ── on a phone: the crops with weeks of none, then every crop with its season as one bar ──
   const onPhone = () => document.body.classList.contains('phone');
   function phonePage(m) {
     const ask = onAsked(), s = F.season(m), cols = ask ? columns(m) : F.periods(m, 'week', s.i0, s.i1), months = F.periods(m, 'month', cols[0].i0, cols[cols.length - 1].i1), i0 = months[0].i0, days = months[months.length - 1].i1 - i0 + 1, share = n => `${(n / days * 100).toFixed(2)}%`;
-    const shown = gapsNow().rows, short = m.rows.filter(r => shown.has(r.key)).sort(bySowing(shown)), live = m.rows.filter(r => r.total > 0), left = ask ? askedRows(m, cols) : null, leftBy = new Map(left ? left.rest.map(x => [x.row.key, x]) : []);
+    const shown = gapsNow().rows, short = m.rows.filter(r => shown.has(r.key)).sort(root.LRFWeeksToFill.bySowing(shown)), live = m.rows.filter(r => r.total > 0), left = ask ? askedRows(m, cols) : null, leftBy = new Map(left ? left.rest.map(x => [x.row.key, x]) : []);
     const said = (row, size, small) => [root.LRFThumbs.el({ cropId: row.cropId, color: row.color, label: row.name, size }), h('span', h('b', UI.cropName(row.name)), h('small', small))];
     const gapLine = row => {
       const gaps = shown.get(row.key), { offer, why } = gaps[0];
@@ -1269,7 +1234,7 @@
     const short = rows.filter(r => shown.has(r.key));
     if (short.length) {
       heading('Weeks to fill', { hook: 'fc-none' }, true);
-      for (const row of short.sort(bySowing(shown))) cropLines(row, row.group, shown.get(row.key));
+      for (const row of short.sort(root.LRFWeeksToFill.bySowing(shown))) cropLines(row, row.group, shown.get(row.key));
     }
     for (const [g, , long] of F.GROUPS) {
       const part = rows.filter(r => r.group === g), listed = ordered(part.filter(r => !shown.has(r.key)));
@@ -1396,7 +1361,7 @@
       const more = `${F.sendAmount(advice.more, row.unit, row.group)} more a week`, until = `to ${day(advice.until)}`;
       return { said: every, lead: `Offer ${more}`, note: `${money(advice.worth)} a week, ${until}`, words: 'Offer it', press: () => share(`More than forecast: ${UI.cropName(row.name)}, ${more} ${until}`) };
     }
-    if (!advice.yield) return { said: every, lead: 'Check its yield', note: 'Its page shows what the forecast rests on', words: 'Open it', press: () => { if (onPhone()) root.LRFSowView.leavePhone(); root.LRFCropView.open(row.cropId); } };
+    if (!advice.yield) return { said: every, lead: 'Check its yield', note: 'Its page shows what the forecast rests on', words: 'Open it', press: () => root.LRFCropView.open(row.cropId) };
     return { said: every, lead: lowerTo(x), note: advice.rest.now >= 1 ? `What is left comes down to ${money(advice.rest.then)}` : 'Nothing is left to pick this year', words: 'Lower it', press: () => lower(x) };
   }
   const CARDS = () => (onPhone() ? 1 : 3);
@@ -1637,6 +1602,6 @@
     let soon = 0;
     root.addEventListener('resize', () => { shutRow(); if (App.state.view !== 'harvest') { dirty = true; return; } clearTimeout(soon); soon = setTimeout(render, 150); });
   }
-  root.LRFHarvestView = { init, render, model, openBuyerDemand, showPeriod, get dirty() { return dirty; }, series: () => series, use: () => (model().personal ? use : 'all'), setUse(value) { if (USES.some(u => u[0] === value)) { use = value; render(); } },
+  root.LRFHarvestView = { init, render, model, pricesOf, openBuyerDemand, showPeriod, get dirty() { return dirty; }, series: () => series, use: () => (model().personal ? use : 'all'), setUse(value) { if (USES.some(u => u[0] === value)) { use = value; render(); } },
     tight, measure: () => measure, setMeasure(value) { if (value === 'amounts' || value === 'dollars') { measure = value; render(); } }, fitted: () => fit, setFit(on) { fit = !!on; if (fit) grain = 'week'; render(); } };
 })(window);
