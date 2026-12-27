@@ -65,8 +65,8 @@ try:
             text = page.evaluate("""(() => { const parts = [document.body.innerText];
               for (const el of document.querySelectorAll('[title], [aria-label]')) { if (el.closest('[hidden]') || !el.getClientRects().length) continue; parts.push(el.getAttribute('title') || '', el.getAttribute('aria-label') || ''); }
               return parts.join('\\n'); })()""")
-            # the switch's own answer (its toast, Undo's label, the save state) names the part, as it must
-            return [where + ': ' + line.strip()[:140] for line in text.split('\n') if said.search(line) and not re.search(r'switched o(n|ff)|Nothing in the plan matches', line)]
+            # the switch's own answer (its toast, Undo's label, the save state) names the part, as it must; Find gives back the word that was typed
+            return [where + ': ' + line.strip()[:140] for line in text.split('\n') if said.search(line) and not re.search(r'switched o(n|ff)|Nothing in the plan matches|Ask Scout about “', line)]
 
         def view(name):
             page.evaluate(f"LRFApp.setView('{name}')")

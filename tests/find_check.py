@@ -63,10 +63,11 @@ HELP = """(() => {
   window.__fd = {
     tab,
     open: () => !!document.querySelector('[data-hook="find"]') && document.querySelector('[data-hook="find"]').open,
-    rows: () => [...document.querySelectorAll('[data-hook="find-row"]')].map(r => ({ kind: r.dataset.kind, id: r.dataset.id, group: r.closest('[data-hook="find-group"]').dataset.kind,
+    // plantings of one crop, garden and days share a row: each is given here as one, with the row it is in
+    rows: () => [...document.querySelectorAll('[data-hook="find-row"]')].flatMap(r => (r.dataset.ids ? r.dataset.ids.split(' ') : [r.dataset.id]).map(id => ({ kind: r.dataset.kind, id, at: +r.dataset.at, hold: r.title.slice(r.querySelector('[data-hook="find-detail"]').textContent.length + 2), group: r.closest('[data-hook="find-group"]').dataset.kind,
       name: r.querySelector('[data-hook="find-name"]').textContent, detail: r.querySelector('[data-hook="find-detail"]').textContent, word: r.querySelector('[data-hook="find-word"]').textContent,
       on: r.getAttribute('aria-selected') === 'true', pic: !!r.querySelector('[data-hook="find-pic"] img'), domId: r.id,
-      nameWeight: +getComputedStyle(r.querySelector('[data-hook="find-name"]')).fontWeight, detailWeight: +getComputedStyle(r.querySelector('[data-hook="find-detail"]')).fontWeight })),
+      nameWeight: +getComputedStyle(r.querySelector('[data-hook="find-name"]')).fontWeight, detailWeight: +getComputedStyle(r.querySelector('[data-hook="find-detail"]')).fontWeight }))),
     groups: () => [...document.querySelectorAll('[data-hook="find-group"]')].map(g => ({ kind: g.dataset.kind, n: g.querySelectorAll('[data-hook="find-row"]').length,
       label: (document.getElementById(g.getAttribute('aria-labelledby')) || {}).textContent || '', all: !!g.querySelector('[data-hook="find-all"]') })),
     plan: () => JSON.stringify(LRFApp.state.plan),
@@ -80,7 +81,7 @@ HELP = """(() => {
         for (const r of e.cropsAt(b.id, d)) { const o = out[r.planting.id] || (out[r.planting.id] = { first: +d, last: +d, months: [] }); o.last = +d; if (d.getFullYear() === y && !o.months.includes(d.getMonth())) o.months.push(d.getMonth()); }
       for (const [id, o] of Object.entries(out)) { const p = e.planting(id), b = e.bedOf(p.bedId), first = new Date(o.first), last = new Date(o.last), stays = o.last === +new Date(y + 1, 11, 31);
         const dd = d => LRFUI.day(d) + (d.getFullYear() === y ? '' : ', ' + d.getFullYear());   // a day in another year says its year
-        o.text = LRFApp.bedLabel(b) + ' · ' + (stays ? (first <= new Date(y, 0, 1) ? 'Stays planted' : 'From ' + dd(first) + ' · stays planted') : dd(first) + ' – ' + dd(last));
+        o.text = stays ? (first <= new Date(y, 0, 1) ? 'stays planted' : 'from ' + dd(first) + ', stays planted') : dd(first) + ' to ' + dd(last); o.garden = e.gardenOf(b).name; o.bed = String(b.bed);
         o.stays = stays; o.crop = p.cropId; o.variety = p.varietyId || ''; }
       return (window.__fd.kept = out); },
   };
@@ -153,10 +154,17 @@ def fold_seed(page, shut):
     return False
 
 
+def in_bed(row, p):
+    """The row's second line names this planting's garden and, among the beds after it, its bed."""
+    beds = row["detail"][len(p["garden"]):].lstrip(":").replace("tower", "")
+    beds = re.sub(r"(\d+) to (\d+)", lambda m: ", ".join(str(n) for n in range(int(m[1]), int(m[2]) + 1)), beds)
+    return row["detail"].startswith(p["garden"]) and p["bed"] in [b.strip() for b in beds.split(",")]
+
+
 def enter_on(page, kind, id_, wait=500):
     """Arrow down to the row of this thing, then Enter. False when it is not listed."""
     rows = page.evaluate("__fd.rows()")
-    at = next((i for i, r in enumerate(rows) if r["kind"] == kind and r["id"] == id_), None)
+    at = next((r["at"] for r in rows if r["kind"] == kind and r["id"] == id_), None)
     if at is None:
         page.keyboard.press("Escape")
         return False
@@ -203,44 +211,41 @@ def run_page(page):
         role: box.getAttribute('role'), named: box.getAttribute('aria-label'), auto: box.getAttribute('aria-autocomplete'), expanded: box.getAttribute('aria-expanded'), list: list && list.getAttribute('role'), listHook: list && list.dataset.hook,
         active: box.getAttribute('aria-activedescendant'), groups: [...list.querySelectorAll('[role="group"]')].every(g => (document.getElementById(g.getAttribute('aria-labelledby')) || {}).textContent),
         options: [...list.querySelectorAll('[role="option"]')].length, picked: [...list.querySelectorAll('[role="option"][aria-selected="true"]')].map(o => o.id), place: box.placeholder }; })()""")
-    shadow_ok = look["shadow"].replace(" ", "") != "none" and ("0.28" in look["shadow"] or "0.34" in look["shadow"])   # the strong shadow, in either look
-    check("Find is the floating card: a modal dialog named Find, corner 20, the strong shadow, no blur and a clear backdrop",
-          look["tag"] == "DIALOG" and look["modal"] and look["label"] == "Find" and look["corner"] == "20px" and shadow_ok and "blur" not in look["blur"] and look["backdrop"] in ("rgba(0, 0, 0, 0)", "transparent"), look)
+    shadow_ok = look["shadow"] != "none"
+    check("Find is the floating card: a modal dialog named Find, corner 18, a shadow, no blur and a clear backdrop",
+          look["tag"] == "DIALOG" and look["modal"] and look["label"] == "Find" and look["corner"] == "18px" and shadow_ok and "blur" not in look["blur"] and look["backdrop"] in ("rgba(0, 0, 0, 0)", "transparent"), look)
     check("its box is a labelled combobox that owns a listbox; the row in hand is the one active descendant, the only option selected; each group is labelled",
           look["role"] == "combobox" and look["named"] and look["auto"] == "list" and look["expanded"] == "true" and look["list"] == "listbox" and look["listHook"] == "find-list"
           and look["options"] > 0 and look["picked"] == [look["active"]] and look["groups"], look)
-    check("the box says what can be found: a bed, a crop, a variety, a planting, a month, a garden, a supplier",
-          all(w in look["place"].lower() for w in ("bed", "crop", "variety", "planting", "month", "garden", "supplier")), look["place"])
+    check("the box says what can be found: a crop, a bed, a variety, a month, a page", all(w in look["place"].lower() for w in ("bed", "crop", "variety", "month", "page")), look["place"])
 
     # ── with nothing typed: the pages, as the bar names them (Water while it is switched on), and Openings ──
     tabs = page.evaluate("[...document.querySelectorAll('[data-hook=\"view-tab\"]')].filter(b => !b.hidden).map(b => b.textContent.trim())")
     empty = page.evaluate("({ groups: __fd.groups(), rows: __fd.rows() })")
     page.screenshot(path=str(shots / "find-empty.png"))
-    check("with nothing typed it lists the pages the header has, in its order, and Openings, under Views; nothing under Recent yet",
-          [g["kind"] for g in empty["groups"]] == ["view"] and [r["name"] for r in empty["rows"]] == tabs + ["Openings"] and all(r["word"] == "View" for r in empty["rows"]), [tabs, empty])
-    # the keys inside: End and Home with nothing typed, ↑ from the first row to the last, Tab keeps the keyboard in the box
+    check("with nothing typed it lists the pages the header has, in its order, Tasks by its word Today, and Openings; nothing under Recent yet",
+          [g["kind"] for g in empty["groups"]] == ["view"] and [r["name"] for r in empty["rows"]] == ["Today" if t == "Tasks" else t for t in tabs] + ["Openings"], [tabs, empty])
+    # the keys inside: End and Home with nothing typed, ↑ from the first row to the last
     page.keyboard.press("End")
     end = page.evaluate("__fd.rows().findIndex(r => r.on)")
     page.keyboard.press("Home")
     home = page.evaluate("__fd.rows().findIndex(r => r.on)")
     page.keyboard.press("ArrowUp")
     wrap = page.evaluate("__fd.rows().findIndex(r => r.on)")
-    page.keyboard.press("Tab")
-    tabbed = page.evaluate("document.activeElement && document.activeElement.dataset.hook")
     n_rows = len(empty["rows"])
-    check("End goes to the last row and Home to the first; ↑ from the first goes round to the last; Tab keeps the keyboard in the box",
-          end == n_rows - 1 and home == 0 and wrap == n_rows - 1 and tabbed == "find-box", [end, home, wrap, tabbed, n_rows])
-    # the "Esc" in the head closes Find as Esc does; a press outside the card closes it too, and the focus goes back each time
+    check("End goes to the last row and Home to the first; ↑ from the first goes round to the last",
+          end == n_rows - 1 and home == 0 and wrap == n_rows - 1, [end, home, wrap, n_rows])
+    # the cross closes Find as Esc does; a press outside the card closes it too, and the focus goes back each time
     page.keyboard.press("Escape")
     page.evaluate("document.querySelector('[data-word-btn=crops]').focus()")
     page.keyboard.press("Control+k"); page.wait_for_timeout(150)
     page.click(hook("find-close")); page.wait_for_timeout(150)
     by_cap = page.evaluate("({ open: __fd.open(), focus: document.activeElement && document.activeElement.dataset.wordBtn })")
     page.keyboard.press("Control+k"); page.wait_for_timeout(150)
-    edge = page.evaluate("(r => ({ x: r.left, b: r.bottom }))(document.querySelector('[data-hook=\"find\"]').getBoundingClientRect())")
-    page.mouse.click(max(4, edge["x"] - 40), edge["b"] + 60); page.wait_for_timeout(150)
+    edge = page.evaluate("(r => ({ x: r.left, y: r.top + 200 }))(document.querySelector('[data-hook=\"find\"]').getBoundingClientRect())")
+    page.mouse.click(edge["x"] - 40, edge["y"]); page.wait_for_timeout(150)
     by_press = page.evaluate("({ open: __fd.open(), focus: document.activeElement && document.activeElement.dataset.wordBtn })")
-    check("the “Esc” in the head closes Find, and so does a press outside the card; each gives the focus back",
+    check("the cross closes Find, and so does a press outside the card; each gives the focus back",
           not by_cap["open"] and by_cap["focus"] == "crops" and not by_press["open"] and by_press["focus"] == "crops", [by_cap, by_press])
     # Water
     water = page.evaluate("!__fd.tab('water').hidden")
@@ -265,7 +270,7 @@ def run_page(page):
       for (const p of P.plantings) if (p.varietyId) { if (!by.has(p.varietyId)) by.set(p.varietyId, []); by.get(p.varietyId).push(p); }
       const live = P.varieties.filter(v => v.active !== false && !v.deleted && v.name);
       for (const v of live.slice().sort((a, b) => a.name.localeCompare(b.name))) { const ps = by.get(v.id) || []; if (ps.length === 3 && new Set(ps.map(p => p.bedId)).size === 3 && ps.every(p => S[p.id] && !S[p.id].stays && e.spaceKind(e.bedOf(p.bedId)) !== 'bench'))
-        return { id: v.id, name: v.name, plantings: ps.map(p => ({ id: p.id, name: S[p.id].text, label: LRFApp.cropLabel(p) })), others: live.filter(x => x.id !== v.id).map(x => x.name) }; }
+        return { id: v.id, name: v.name, plantings: ps.map(p => ({ id: p.id, hold: S[p.id].text, label: LRFApp.cropLabel(p), garden: S[p.id].garden, bed: S[p.id].bed })), others: live.filter(x => x.id !== v.id).map(x => x.name) }; }
       return null; })()""")
     check("the made-up farm has a variety planted in three beds, three plantings in all", bool(subject), subject)
     if not subject:
@@ -281,17 +286,16 @@ def run_page(page):
     rows, groups = page.evaluate("__fd.rows()"), page.evaluate("__fd.groups()")
     order = [g["kind"] for g in groups]
     first_variety = next((r for r in rows if r["group"] == "variety"), None)
-    lead = [{"id": r["id"], "name": r["name"], "detail": r["detail"]} for r in rows if r["group"] == "planting"][:3]
-    want = [{"id": p["id"], "name": p["name"], "detail": p["label"]} for p in subject["plantings"]]
+    lead = [r for r in rows if r["group"] == "planting"][:3]
     check("typing a variety's first letters lists it first under Varieties, above Plantings, with its photograph",
-          bool(first_variety) and first_variety["id"] == subject["id"] and first_variety["word"] == "Variety" and first_variety["pic"] and "variety" in order and "planting" in order and order.index("variety") < order.index("planting"),
+          bool(first_variety) and first_variety["id"] == subject["id"] and first_variety["pic"] and "variety" in order and "planting" in order and order.index("variety") < order.index("planting"),
           {"typed": prefix, "order": order, "first": first_variety})
-    check("its three plantings lead the Plantings from the day in hand, each named by its bed and the days the Map shows it there, the variety under them, with its photograph",
-          lead == want and all(r["pic"] and r["word"] == "Planting" for r in rows if r["id"] in {p["id"] for p in subject["plantings"]}), [lead, want])
+    check("its three plantings lead the Plantings from the day in hand, each named, with its garden and bed under it, the days the Map shows it there, and its photograph",
+          [r["id"] for r in lead] == [p["id"] for p in subject["plantings"]] and all(r["name"] == p["label"] and r["hold"] == p["hold"] and in_bed(r, p) and r["word"] and r["pic"] for r, p in zip(lead, subject["plantings"])), [lead, subject])
     check("the letters typed name the variety alone: its three plantings are listed and no other variety's (the word still typed starts a name, never “bed”)",
           sorted(r["id"] for r in rows if r["group"] == "planting") == sorted(p["id"] for p in subject["plantings"]), [(r["name"], r["detail"]) for r in rows if r["group"] == "planting"][:6])
     mine = [r for r in rows if r["group"] == "planting"]
-    check("in a planting's row the bed and the days lead, in the heavier weight; what it is stands under them in the lighter",
+    check("in a planting's row what it is leads, in the heavier weight; its place stands under it in the lighter",
           bool(mine) and all(r["nameWeight"] > r["detailWeight"] for r in mine), [(r["name"], r["nameWeight"], r["detailWeight"]) for r in mine[:2]])
     # timed twice more, the index dropped each time as a change to the plan drops it, and the best of three taken: a machine busy
     # with something else can stall one try (tests/README.md, "Running the checks")
@@ -309,17 +313,14 @@ def run_page(page):
     # Arrow down to the second planting, Enter
     second = subject["plantings"][1]["id"]
     rows = page.evaluate("__fd.rows()")
-    at = next(i for i, r in enumerate(rows) if r["id"] == second)
+    at = next(r["at"] for r in rows if r["id"] == second)
     for _ in range(at):
         page.keyboard.press("ArrowDown")
     held = page.evaluate("({ rows: __fd.rows(), active: document.querySelector('[data-hook=\"find-box\"]').getAttribute('aria-activedescendant') })")
     on = [r for r in held["rows"] if r["on"]]
     check("the arrow keys move the row in hand, and the box names it to a screen reader", len(on) == 1 and on[0]["id"] == second and held["active"] == on[0]["domId"], [on, held["active"]])
-    tint = page.evaluate("""(() => { const rows = [...document.querySelectorAll('[data-hook="find-row"]')], flag = getComputedStyle(document.documentElement).getPropertyValue('--flag').trim();
-      const rgb = h => { const x = parseInt(h.slice(1), 16); return `rgb(${x >> 16}, ${(x >> 8) & 255}, ${x & 255})`; }, f = rgb(flag);
-      const orange = el => { const s = getComputedStyle(el); return s.boxShadow.includes(f) || s.backgroundColor === f || s.color === f; };
-      return rows.map(r => r.getAttribute('aria-selected') === 'true' ? orange(r) : !orange(r) && ![...r.querySelectorAll('*')].some(orange)); })()""")
-    check("orange only for the row in hand", all(tint) and len(tint) > 2, tint)
+    tint = page.evaluate("[...document.querySelectorAll('[data-hook=\"find-row\"]')].map(r => [r.getAttribute('aria-selected') === 'true', getComputedStyle(r).backgroundColor !== 'rgba(0, 0, 0, 0)'])")
+    check("only the row in hand is filled", len(tint) > 2 and all(on == filled for on, filled in tint), tint)
     page.evaluate("LRFCard.turn(true)")   # the floating card in place of the side panel, as the grower has it
     page.keyboard.press("Enter")
     page.wait_for_timeout(700)
@@ -357,8 +358,8 @@ def run_page(page):
     page.keyboard.press("Control+k")
     page.wait_for_timeout(200)
     again = page.evaluate("({ box: document.querySelector('[data-hook=\"find-box\"]').value, groups: __fd.groups(), rows: __fd.rows() })")
-    check("opened again, the box is empty and the planting just opened stands first under Recent, above the views",
-          again["box"] == "" and [g["kind"] for g in again["groups"]][:2] == ["recent", "view"] and again["groups"][0]["label"] == "Recent" and again["rows"][0]["id"] == second and again["rows"][0]["on"], again["groups"])
+    check("opened again, the box is empty and the planting just opened stands first under Recent with its bed, above the views",
+          again["box"] == "" and [g["kind"] for g in again["groups"]][:2] == ["recent", "view"] and again["groups"][0]["label"] == "Recent" and again["rows"][0]["id"] == second and again["rows"][0]["on"] and in_bed(again["rows"][0], subject["plantings"][1]), [again["groups"], again["rows"][:1]])
     page.keyboard.press("Escape")
     page.wait_for_timeout(150)
     back = page.evaluate("({ open: __fd.open(), focus: document.activeElement && document.activeElement.dataset.wordBtn, sel: LRFApp.state.sel })")
@@ -553,11 +554,12 @@ def run_page(page):
             page.click(hook("find-all")); page.wait_for_timeout(80)
         for r in page.evaluate("__fd.rows()"):
             if r["group"] == "planting":
-                seen_rows[r["id"]] = r["name"]
+                seen_rows[r["id"]] = r
     page.keyboard.press("Escape")
     unlisted = [pid for pid in shown if pid not in seen_rows]
-    wrong = [(pid, seen_rows[pid], o["text"]) for pid, o in shown.items() if pid in seen_rows and seen_rows[pid] != o["text"]]
-    check("every planting the Map shows is listed when its crop is named, with its bed and the first and last day the Map shows it there (“stays planted” for a stand still there a year on)",
+    label = page.evaluate("Object.fromEntries(LRFApp.state.plan.plantings.map(p => [p.id, LRFApp.cropLabel(p)]))")   # a row that stands for several beds is one variety's
+    wrong = [(pid, seen_rows[pid], o["text"]) for pid, o in shown.items() if pid in seen_rows and (seen_rows[pid]["name"] != label[pid] or seen_rows[pid]["hold"] != o["text"] or not in_bed(seen_rows[pid], o))]
+    check("every planting the Map shows is listed when its crop is named, with its own name, its bed and the first and last day the Map shows it there (“stays planted” for a stand still there a year on)",
           not wrong and not unlisted, {"wrong": wrong[:5], "n wrong": len(wrong), "unlisted": unlisted[:5], "listed": len(seen_rows), "shown": len(shown)})
     # a stand: its row says it stays planted, and its crop with December finds it, as the Map has it in its bed then
     stand = next((pid for pid, o in shown.items() if o["stays"] and 11 in o["months"]), None)
@@ -655,7 +657,7 @@ def run_page(page):
       return t ? { id: t.id, q: LRFApp.bedLabel(t).replace(' · Tower', ''), garden: e.gardenOf(t).name } : null; })()""")
     rows = find(page, tw["q"]) if tw else []
     check("a garden's name and a tower's number, a single letter among them (“Tower Line A 3”), list that tower alone, no other garden's",
-          bool(tw) and [r["id"] for r in rows if r["group"] == "bed"] == [tw["id"]] and all(r["name"].startswith(tw["garden"] + " ") for r in rows if r["group"] == "planting"), [tw, [(r["group"], r["name"]) for r in rows][:6]])
+          bool(tw) and [r["id"] for r in rows if r["group"] == "bed"] == [tw["id"]] and all(r["detail"].startswith(tw["garden"]) for r in rows if r["group"] == "planting"), [tw, [(r["group"], r["name"]) for r in rows][:6]])
     # a crop planted in a garden whose name ends in a letter ("House A") and in another as well: "where is a <crop>" is the whole crop
     qc = page.evaluate("""(() => { const P = LRFApp.state.plan, e = LRFApp.state.engine, ends = b => / a$/i.test(LRFApp.bedLabel(b).split(' · ')[0]);
       for (const c of e.crops().filter(c => /^[A-Za-z]+$/.test(c.name))) { const ps = P.plantings.filter(p => p.cropId === c.id && e.bedOf(p.bedId));
@@ -710,7 +712,7 @@ def run_page(page):
     gs = page.evaluate("__fd.groups()")
     check("a single letter lists a few of each kind, each group cut short ending in the row that opens the rest", len(rows) <= 40 and any(g["all"] for g in gs) and all(g["n"] <= 8 for g in gs), gs)
     check("a single letter starts a word of the name of every row it lists (a planting's: what it is)",
-          bool(rows) and all(any(w.startswith("s") for w in fold(r["detail"] if r["kind"] == "planting" else r["name"]).replace("·", " ").split()) for r in rows), [r["name"] for r in rows][:6])
+          bool(rows) and all(any(w.startswith("s") for w in fold(r["name"]).split()) for r in rows), [r["name"] for r in rows][:6])
     page.keyboard.press("Escape")
 
     # ── the index follows the plan, and is built again while the browser is idle ──

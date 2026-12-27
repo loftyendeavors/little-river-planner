@@ -2523,7 +2523,15 @@
   }
 
   root.LRFRiverBar = {
-    init, open: () => open(false), close, hearing, agree, ear,
+    init, close,
+    /** Opened with words, they stand in the box for the grower to finish the question. */
+    open(words) {
+      open(!!words);
+      if (!words) return;
+      box.value = `${words} `;
+      suggest();
+    },
+    hearing, agree, ear,
     say: (text, onDone) => aloud(text, { quiet: true, onDone }),
     warm: () => voice() && root.LRFScoutVoice.warm(voice()),
   };
