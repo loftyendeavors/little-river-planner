@@ -917,7 +917,7 @@
       const kept = await save.snapshot('Before plantings followed Crop data', { plan, quiet: true });
       if (!kept && save.snapsKept() && !isSample()) return refuse('The plan as it stands could not be kept as a snapshot first, so no planting was changed.');
       if (state.plan !== plan) return refuse('The plan changed while its snapshot was being kept. Look at it again.');
-      const label = `${n} planting${n === 1 ? '' : 's'} follow${n === 1 ? 's' : ''} Crop data`;
+      const label = `${n} planting${n === 1 ? '' : 's'} follow${n === 1 ? 's its' : ' their'} crop`;
       if (!commit(label, step.ops, { unchecked: true })) return false;
       const moved = view.harvest || view.sowing ? `${view.harvest} harvest date${view.harvest === 1 ? '' : 's'} and ${view.sowing} sowing date${view.sowing === 1 ? '' : 's'} moved` : 'no date moved';
       const worth = Math.abs(view.worth[1] - view.worth[0]) >= 0.5 ? ` · projected revenue goes from ${dollars(view.worth[0])} to ${dollars(view.worth[1])}` : view.yields.length ? ' · projected revenue is unchanged' : '';

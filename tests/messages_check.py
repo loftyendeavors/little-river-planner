@@ -140,7 +140,7 @@ def run(pw):
     own = js("""for (const p of S.plan.plantings) { if (!eng().pinned(p)) continue; const r = eng().calc(p); if (!r || eng().isPool(r.b) || (r.c.catalogTiming || {}).activeMode === 'catalog') continue;
         A.select({ type: 'planting', id: p.id }); await sleep(350); const el = document.querySelector('.inspector [data-hook="dtm-said"]'); const out = { text: el ? el.textContent : null, pinned: document.querySelector('.inspector').textContent.includes('Pinned') }; A.select(null); await sleep(100); return out; }
       return null;""")
-    check("a planting that carries its own days says “Its own days. Empty the box to follow Crop data.”, and “Pinned” is gone", bool(own) and own["text"] == "Its own days. Empty the box to follow Crop data." and own["pinned"] is False, own)
+    check("a planting that carries its own days says “Its own days. Empty the box to follow the crop.”, and “Pinned” is gone", bool(own) and own["text"] == "Its own days. Empty the box to follow the crop." and own["pinned"] is False, own)
 
     # ══ 7. a planting's panel: the schedule and what it gives first, the boxes after ══
     order = js("""const p = S.plan.plantings.find(x => { const r = eng().calc(x); return r && eng().isSoilBed(r.b) && eng().yieldOf(x, r); }); A.select({ type: 'planting', id: p.id }); await sleep(350);

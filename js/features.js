@@ -15,7 +15,7 @@
   const LIST = [
     { key: 'climate', name: 'Greenhouse climate', line: 'Greenhouse climate from the house controller: readings, set points and what to set next.', owner: true },
     { key: 'water', name: 'Water and feed', line: 'Irrigation and fertilizer records by garden: a Water page, refills on Tasks, fertilizer on Supplies.', owner: true },
-    { key: 'towers', name: 'Towers', line: 'Aeroponic towers by site: tower gardens, rockwool sheets in the nursery, tower days on Crop data.' },
+    { key: 'towers', name: 'Towers', line: 'Aeroponic towers by site: tower gardens, rockwool sheets in the nursery, tower days on Crops.' },
     { key: 'crates', name: 'Crates and pots', line: 'Crops in crates and pots: container groups, their types, and crates sheltered on the benches.' }
   ];
   /** Every key a plan keeps. */

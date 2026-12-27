@@ -349,7 +349,7 @@
       fold('share', shareFigs, () => [
         box('Trays', h('input', { type: 'number', min: 1, max: r.cap, step: 1, dataset: { hook: 'card-length' }, value: whole ? '' : +(+p.trays).toFixed(2), placeholder: `Whole · ${num(r.cap, 1)}`, onchange: ev => set(Ed.length(e, p, ev.target.value)) })),
         box('Growing space', spaceSelect(p, r))]),
-      fold('days', `${p.dtm > 0 ? 'Its own' : 'Crop data'}: ${num(c.dtm)} days · pick ${r.harvestMode === 'season' && !(p.hw > 0) ? 'to the season’s end' : plural(r.harvestDays, 'day')}`, () => [
+      fold('days', `${p.dtm > 0 ? 'Its own' : 'The crop’s'}: ${num(c.dtm)} days · pick ${r.harvestMode === 'season' && !(p.hw > 0) ? 'to the season’s end' : plural(r.harvestDays, 'day')}`, () => [
         h('div.card-boxes',
           box('Days to harvest', h('input', { type: 'number', min: 1, max: 730, dataset: { hook: 'card-dtm' }, value: p.dtm > 0 ? p.dtm : '', placeholder: String(c.dtm), onchange: ev => set(Ed.dtm(p, ev.target.value)) })),
           box('Harvest days', h('input', { type: 'number', min: 0, max: 400, dataset: { hook: 'card-hw' }, value: p.hw != null && p.hw !== '' ? p.hw : '', placeholder: r.harvestMode === 'season' ? 'To season end' : String(c.hw), onchange: ev => set(Ed.hw(ev.target.value)) }))),
@@ -362,7 +362,7 @@
         P.sowingNote(r, p) || h('p.card-note', 'Nothing to sow in trays.')]),
       canSeries ? fold('succession', 'A succession, on its own page', () => [h('p.card-note', 'Plan the next plantings of this crop and variety from this planting.'),
         h('button.btn.quiet.small', { type: 'button', dataset: { hook: 'card-succession' }, onclick: () => App.openAhead({ mode: 'succession', sourceId: p.id }) }, 'Plan a succession of this…')]) : null,
-      h('div.card-foot', h('button.link', { type: 'button', dataset: { hook: 'card-crop-data' }, title: `${r.c.name}: its price, days, yield and the rest, for every planting`, onclick: () => toCropData(p, r) }, 'Crop data'))];
+      h('div.card-foot', h('button.link', { type: 'button', dataset: { hook: 'card-crop-data' }, title: `${r.c.name}: its price, days, yield and the rest, for every planting`, onclick: () => toCropData(p, r) }, 'Open its crop'))];
   }
 
   /** The growing space it stands in: the panel's own list, a space of its kind in any garden. */

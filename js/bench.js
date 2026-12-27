@@ -178,7 +178,7 @@
   /** Hardening off: how long, how much at the most, and where it stands. */
   function hardenLine(fig) {
     const hd = fig.hardening, days = fig.hardenDays;
-    if (!days && !hd.most) return h('li', { dataset: { pool: 'harden' } }, h('b', 'Hardening off'), h('span.bn-pool-room', 'not planned'), h('span.bn-pool-reading', 'Set the farm default under Benches or choose days in Crop data.'));
+    if (!days && !hd.most) return h('li', { dataset: { pool: 'harden' } }, h('b', 'Hardening off'), h('span.bn-pool-room', 'not planned'), h('span.bn-pool-reading', 'Set the farm default under Benches or choose days on Crops.'));
     if (!(hd.most > 1e-9)) return null;
     const out = fig.room.outside, cool = fig.room.unheated;
     const takers = cool && out ? 'The unheated benches, then those outside,' : cool ? 'The unheated benches' : 'The benches outside';

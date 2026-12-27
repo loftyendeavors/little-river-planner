@@ -94,7 +94,7 @@ window.LRFScoutGrow = (() => {
   // A line is one text for the screen and for the ear, or [on the screen, said] where a label would not make a sentence.
   function fit(unit) {
     if (unit.occupants.some((o) => !o.crop))
-      return [['A crop has no climate profile. Check Crop data before comparing the house.', 'One of the crops has no climate figures yet, so I can’t compare them. Add it in Crop data and ask me again.']];
+      return [['A crop has no climate profile. Check Crops before comparing the house.', 'One of the crops has no climate figures yet, so I can’t compare them. Add it on Crops and ask me again.']];
     const climate = C.climateFor(unit, { sun: 0.5, lean: 0, pace: 0 });
     if (climate.status === 'clash') return [['The crop temperature limits conflict. Review the planting dates or location.', 'These crops don’t suit one house. Their temperature limits clash, so look at the dates, or move one of them.']];
     if (climate.status !== 'ok') return [['No climate comparison for this mix.', 'I can’t compare the climate for this mix.']];

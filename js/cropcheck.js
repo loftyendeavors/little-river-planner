@@ -33,9 +33,9 @@
         view = App.auditPreview(rows, choices);
       }
       const step = view.step, differ = rows.filter(r => choices[r.key] === 'keep').length;
-      if (!step.ops.length || !quiet(view)) { UI.toast(differ ? 'Nothing more can follow Crop data without something changing. “See what differs…” shows each case.' : 'Every planting already follows Crop data.'); return false; }
-      const ok = await UI.confirm({ title: `Move ${plural(step.plantings, 'planting')} onto Crop data?`, confirmLabel: 'Move them',
-        body: `Worked out on your plan as it stands: ${plural(step.plantings, 'planting')} stop carrying figures of their own, and ${plural(step.taken, 'line')} of Crop data take the figures they carried. No harvest date, no sowing date, no yield and no dollar changes (projected revenue stays at ${money(view.worth[0])}), and no ground is booked twice that was not before. ${step.kept ? `${plural(step.kept, 'planting')} that would change stay exactly as they are.` : ''} The plan as it stands is kept as a snapshot first, and one undo takes this back.` });
+      if (!step.ops.length || !quiet(view)) { UI.toast(differ ? 'No more plantings can follow their crop without something changing. “See what differs…” shows each case.' : 'Every planting already follows its crop.'); return false; }
+      const ok = await UI.confirm({ title: `Let ${plural(step.plantings, 'planting')} follow ${step.plantings === 1 ? 'its' : 'their'} crop?`, confirmLabel: 'Let them follow',
+        body: `Worked out on your plan as it stands: ${plural(step.plantings, 'planting')} stop carrying figures of their own, and ${plural(step.taken, 'line')} on Crops take the figures they carried. No harvest date, no sowing date, no yield and no dollar changes (projected revenue stays at ${money(view.worth[0])}), and no ground is booked twice that was not before. ${step.kept ? `${plural(step.kept, 'planting')} that would change stay exactly as they are.` : ''} The plan as it stands is kept as a snapshot first, and one undo takes this back.` });
       if (!ok) return false;
       return !!(await App.auditApply(rows, choices));
     } finally { if (button && button.isConnected) button.disabled = false; }
@@ -46,7 +46,7 @@
   // how the window sets its groups out; it is kept while the page is open
   const auView = { by: 'crop', all: false };
   const KINDS = ['days', 'weeks', 'wait', 'yield', 'window', 'turn', 'copy'], KIND = { days: 'Days to harvest', weeks: 'Nursery weeks', wait: 'To place', yield: 'Yield', window: 'Harvest days', turn: 'Turnover days', copy: 'Copied value' };
-  const DO = { take: 'Crop data takes', follow: 'Use Crop data’s', keep: 'Keep their own' };
+  const DO = { take: 'Give the crop', follow: 'Use the crop’s', keep: 'Keep their own' };
   const LATER = ['yield', 'window', 'turn', 'copy'];
   const COPY = { yield: 'yield', price: 'price', mk: 'marketable share', hw: 'harvest days', harvestMode: 'how long it is picked', yieldDays: 'length of season', harvestUntil: 'picked until', baseUnit: 'unit', yBasis: 'counted by' };
   const copyValue = (field, v) => v == null ? 'none' : field === 'mk' ? `${Math.round(v * 100)}%` : field === 'price' ? `$${fig(v)}` : field === 'hw' || field === 'yieldDays' ? `${v} d` : field === 'harvestMode' ? (v === 'season' ? 'to season end' : 'a set number of days') : field === 'yBasis' ? (v === 'ft' ? 'bed-foot' : String(v)) : String(v);
@@ -89,9 +89,9 @@
     const theirs = r => r.kind === 'weeks' ? `${num(r.weeks, 1)} wk` : r.kind === 'yield' ? `${fig(+r.value)}${unitWord(r)}` : r.kind === 'window' ? windowWord(r.value) : r.kind === 'turn' ? `${r.value} d` : r.kind === 'copy' ? (r.same ? '' : copyValue(r.field, r.value)) : String(r.days);
     const lists = r => r.kind === 'weeks' ? `${num(r.listWeeks, 1)} wk` : r.kind === 'days' ? (r.listDays.length > 1 ? `${r.listDays[0]}–${r.listDays[r.listDays.length - 1]}` : String(r.listDays[0])) : r.kind === 'yield' ? range(r.list.slice().sort((a, b) => a - b), fig) : r.kind === 'window' ? r.list.map(windowWord).join(', ') : r.kind === 'turn' ? range(r.list.slice().sort((a, b) => a - b), x => `${x} d`) : r.kind === 'copy' && !r.same ? copyValue(r.field, r.now) : '';
     const later = r => r.kind === 'copy' ? (r.same ? [['follow', 'Let them go'], ['keep', 'Keep the copies']] : [['follow', `Use the crop’s ${copyValue(r.field, r.now)}`], ['keep', 'Keep the copy']])
-      : [r.take ? ['take', `${DO.take} ${fig(r.take.typed)}${r.kind === 'yield' ? (weeklyOf(r) ? ' a week' : '') : ' d'}`] : null, ['follow', r.agrees ? 'Follow Crop data' : `${DO.follow} ${lists(r)}`], ['keep', DO.keep]];
-    const options = r => LATER.includes(r.kind) ? later(r) : r.kind === 'days' ? [r.take ? ['take', `${DO.take} ${r.take.typed}${r.take.typed !== r.days ? ` (${r.days} in the bed)` : ''}`] : null, ['follow', r.agrees ? 'Follow Crop data' : `${DO.follow} ${r.listDays.length > 1 ? r.listDays[0] + '–' + r.listDays[r.listDays.length - 1] : r.listDays[0]}`], ['keep', DO.keep]]
-      : r.kind === 'weeks' ? [['follow', `Use the crop’s ${num(r.listWeeks, 1)} wk`], ['keep', DO.keep]] : [['follow', 'Follow Crop data'], ['keep', DO.keep]];
+      : [r.take ? ['take', `${DO.take} ${fig(r.take.typed)}${r.kind === 'yield' ? (weeklyOf(r) ? ' a week' : '') : ' d'}`] : null, ['follow', r.agrees ? 'Follow the crop' : `${DO.follow} ${lists(r)}`], ['keep', DO.keep]];
+    const options = r => LATER.includes(r.kind) ? later(r) : r.kind === 'days' ? [r.take ? ['take', `${DO.take} ${r.take.typed}${r.take.typed !== r.days ? ` (${r.days} in the bed)` : ''}`] : null, ['follow', r.agrees ? 'Follow the crop' : `${DO.follow} ${r.listDays.length > 1 ? r.listDays[0] + '–' + r.listDays[r.listDays.length - 1] : r.listDays[0]}`], ['keep', DO.keep]]
+      : r.kind === 'weeks' ? [['follow', `Use the crop’s ${num(r.listWeeks, 1)} wk`], ['keep', DO.keep]] : [['follow', 'Follow the crop'], ['keep', DO.keep]];
     const effects = new Map();
     const draw = () => {
       const view = App.auditPreview(rows, choices), step = view.step;
@@ -105,8 +105,8 @@
         return (!pa || sh.planting(pa)) && (!pb || sh.planting(pb));
       });
       UI.add(clear(sum),
-        h('b.au-sumhead', { id: 'auHead' }, n ? `${plural(n, 'planting')} will follow Crop data` : 'Nothing will change'),
-        h('p.au-figs', { id: 'auFigs' }, fig('Crop data takes', step.taken), fig('harvest dates moved', view.harvest, view.harvest > 0), fig('sowing dates moved', view.sowing, view.sowing > 0), fig('new double bookings', fresh.length, fresh.length > 0),
+        h('b.au-sumhead', { id: 'auHead' }, n ? `${plural(n, 'planting')} will follow ${n === 1 ? 'its' : 'their'} crop` : 'Nothing will change'),
+        h('p.au-figs', { id: 'auFigs' }, fig('lines on Crops changed', step.taken), fig('harvest dates moved', view.harvest, view.harvest > 0), fig('sowing dates moved', view.sowing, view.sowing > 0), fig('new double bookings', fresh.length, fresh.length > 0),
           view.settled.length ? fig('double bookings settled', view.settled.length) : null,
           h('span' + (worthMoved ? '.bad' : ''), { id: 'auWorth', title: 'Projected revenue: the season’s harvest at each crop’s price, before and after this step' }, h('i', 'projected revenue'), h('b', worthMoved ? `${money(view.worth[0])} → ${money(view.worth[1])}` : money(view.worth[0])))),
         h('p.au-line', `${plural(step.kept, 'planting')} keep${step.kept === 1 ? 's' : ''} ${step.kept === 1 ? 'its' : 'their'} own figures.${view.harvest ? ` The largest move is ${Math.abs(view.most)} day${Math.abs(view.most) === 1 ? '' : 's'} ${view.most > 0 ? 'later' : 'sooner'}.` : ''}`),
@@ -135,12 +135,12 @@
     const fill = () => {
       clear(body); effects.clear();
       const list = shown();
-      if (!list.length) body.append(h('tr.au-none', h('td', { colSpan: 7, id: 'auNone' }, quiet ? `Nothing differs: all ${plural(quiet, 'group')} can follow Crop data with nothing changing. Apply does that, or tick the box below to see them.` : 'Every planting follows Crop data.')));
+      if (!list.length) body.append(h('tr.au-none', h('td', { colSpan: 7, id: 'auNone' }, quiet ? `Nothing differs: all ${plural(quiet, 'group')} can follow their crop with nothing changing. Apply does that, or tick the box below to see them.` : 'Every planting follows its crop.')));
       else if (view.by === 'kind') {
-        section('Days to harvest', 'days', 'their own number, against what Crop data gives');
+        section('Days to harvest', 'days', 'their own number, against the crop’s');
         section('Nursery weeks', 'weeks', 'kept on the planting, where the crop now says otherwise');
         section('To place', 'wait', 'waiting plantings that carry their own days');
-        section('Yield', 'yield', 'their own figure, a total over the harvest, against what Crop data gives');
+        section('Yield', 'yield', 'their own figure, a total over the harvest, against the crop’s');
         section('Harvest days', 'window', 'how long they are picked, against the crop’s');
         section('Turnover days', 'turn', 'how long the ground is held after the last harvest');
         section('Copied crop values', 'copy', 'crop values copied onto a planting when it was made');
@@ -157,16 +157,16 @@
     };
     const el = h('dialog.dialog.bk.audit', { id: 'auditDlg', oncancel: e => { e.preventDefault(); close(); } },
       h('button.icon-btn.close', { type: 'button', id: 'auClose', 'aria-label': 'Close', title: 'Close. Nothing is changed.', onclick: () => close() }, '×'),
-      h('h2', 'Plantings that differ from Crop data'),
-      h('p.dlg-lead', 'These carry a figure of their own, and following Crop data would change a date or a yield. For each group, choose: keep their own, or use Crop data’s and see what moves. Nothing changes until you press Apply.'),
+      h('h2', 'Plantings that differ from their crop'),
+      h('p.dlg-lead', 'These carry a figure of their own, and following their crop would change a date or a yield. For each group, choose: keep their own, or use the crop’s and see what moves. Nothing changes until you press Apply.'),
       h('div.au-view', { id: 'auView' },
         h('div.seg', { role: 'group', 'aria-label': 'How the groups are set out', id: 'auBy' }, [['crop', 'By crop'], ['kind', 'By kind of figure']].map(([id, text]) => h('button', { type: 'button', dataset: { by: id }, 'aria-pressed': String(view.by === id), onclick: e => { view.by = id; for (const b of e.currentTarget.parentElement.children) b.setAttribute('aria-pressed', String(b.dataset.by === id)); fill(); } }, text))),
-        quiet ? h('label.ah-check', h('input', { type: 'checkbox', id: 'auAll', checked: view.all, onchange: e => { view.all = e.target.checked; fill(); } }), h('span', `Also show the ${plural(quiet, 'group')} that can follow Crop data with nothing changing`)) : null),
-      h('div.au-scroll', h('table.au', h('thead', h('tr', h('th', 'Crop and variety'), h('th', 'Where'), h('th.au-n', 'Plantings'), h('th.au-n', 'Theirs'), h('th.au-n', { title: 'What Crop data gives these plantings today' }, 'Crop data'), h('th', 'What to do'), h('th', 'What that does'))), body)),
+        quiet ? h('label.ah-check', h('input', { type: 'checkbox', id: 'auAll', checked: view.all, onchange: e => { view.all = e.target.checked; fill(); } }), h('span', `Also show the ${plural(quiet, 'group')} that can follow their crop with nothing changing`)) : null),
+      h('div.au-scroll', h('table.au', h('thead', h('tr', h('th', 'Crop and variety'), h('th', 'Where'), h('th.au-n', 'Plantings'), h('th.au-n', 'Theirs'), h('th.au-n', { title: 'What the crop gives these plantings today' }, 'The crop’s'), h('th', 'What to do'), h('th', 'What that does'))), body)),
       sum,
       h('div.dialog-actions',
         h('button.btn.quiet', { type: 'button', id: 'auKeepAll', title: 'Set every group to stay as it is', onclick: () => { for (const r of rows) choices[r.key] = 'keep'; for (const s of el.querySelectorAll('select[data-row]')) s.value = 'keep'; draw(); } }, 'Keep all'),
-        h('button.btn.quiet', { type: 'button', id: 'auSuggested', title: 'Back to what the planner suggests: follow Crop data wherever no date moves', onclick: () => { for (const r of rows) choices[r.key] = r.choice; for (const s of el.querySelectorAll('select[data-row]')) s.value = choices[s.dataset.row]; draw(); } }, 'Suggested'),
+        h('button.btn.quiet', { type: 'button', id: 'auSuggested', title: 'Back to what the planner suggests: follow the crop wherever no date moves', onclick: () => { for (const r of rows) choices[r.key] = r.choice; for (const s of el.querySelectorAll('select[data-row]')) s.value = choices[s.dataset.row]; draw(); } }, 'Suggested'),
         h('span.grow'),
         h('button.btn', { type: 'button', id: 'auCancel', onclick: () => close() }, 'Cancel'), apply));
     apply.addEventListener('click', async () => {

@@ -418,7 +418,7 @@
     const nextHasAssumptions = !!(figures(next.assumptions) || marks(next.assumptions));
     if ((figures(prev.assumptions) || marks(prev.assumptions)) && !nextHasAssumptions) {
       plan.assumptions = prev.assumptions; const n = figures(prev.assumptions);
-      notes.push(n ? `your crop data (${n} figure${n === 1 ? '' : 's'})` : 'your ticks and marks on Crop data');
+      notes.push(n ? `your crops’ figures (${n} figure${n === 1 ? '' : 's'})` : 'your ticks and marks on Crops');
       // the farm's own switch for what is kept for personal use was thrown here, beside the list: it goes where the list goes
       if (prev.settings && prev.settings.houseKeeps === false && !(next.settings && 'houseKeeps' in next.settings)) { plan.settings = { ...(next.settings || {}), houseKeeps: false }; notes.push('the farm’s switch: everything it packs is sold'); }
     }

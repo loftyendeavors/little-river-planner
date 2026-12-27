@@ -281,7 +281,7 @@
     const sets = longSets(todo);
     const total = sets.size + todo.groups.length;
     // what To settle is, behind "?" beside its head (DESIGN.md, rule 1)
-    const why = UI.help(null, null, [['To settle', 'Ground booked twice, and plantings longer than their bed. They came with the plan or follow a change on Crop data. Each has a fix in one click; the map will not add to them.']], { label: 'What To settle is', hook: 'settle-help', card: { hook: 'settle-help-card' } });
+    const why = UI.help(null, null, [['To settle', 'Ground booked twice, and plantings longer than their bed. They came with the plan or follow a change on Crops. Each has a fix in one click; the map will not add to them.']], { label: 'What To settle is', hook: 'settle-help', card: { hook: 'settle-help-card' } });
     const section = h('section.insp-section.cleanup', { id: 'toSettle' }, h('div.sec-head', h('h3', `To settle · ${total}`), why));
     const run = (label, ops) => { if (App.commit(label, ops)) UI.toast(label, { label: 'Undo', run: App.undo }); };
     const action = (label, detail, onclick) => h('button.fix-btn', { type: 'button', onclick }, h('b', label), detail ? h('small', detail) : null);
@@ -862,11 +862,11 @@
     const F = root.LRFForecast, personal = F.useOf(eng, p).personal, unit = y.unit === 'each' ? '' : ' ' + y.unit, parts = eng.soldOf(p, r, y), basis = y.rowsFor ? `a foot of a bed of ${num(y.rowsFor)} row${y.rowsFor === 1 ? '' : 's'}` : eng.perSaid(y.basis);
     // a figure that says its rows, or its spacing (E2d): what holds is the row-foot, and the line says so
     const held = y.rowsFor ? `: ${num(y.perRowFt, 3)}${unit} a row-foot × ${num(r.rows)} row${r.rows === 1 ? '' : 's'} × ${num(r.physicalLength, 1)} ft` : y.inRowFor && y.scale !== 1 ? `: typed for a plant ${num(y.inRowFor, 1)} in apart, and held a row-foot at this planting’s ${num(r.inRow, 1)} in` : '';
-    const whose = y.own ? `its own yield, ${num(y.per, 2)}${unit} from ${basis}: “See what differs…” on Crop data, under Check, lets it follow its crop` : y.by === 'default' ? (y.set ? 'the crop’s own yield, not yet set on Crop data' : 'no yield is set for this crop') : `Crop data’s yield for ${y.by === 'variety' ? 'the variety' : 'the crop'}${held}`;
+    const whose = y.own ? `its own yield, ${num(y.per, 2)}${unit} from ${basis}: “See what differs…” on Crops, under Check, lets it follow its crop` : y.by === 'default' ? (y.set ? 'the crop’s own yield, not yet set on Crops' : 'no yield is set for this crop') : `the yield Crops has for ${y.by === 'variety' ? 'the variety' : 'the crop'}${held}`;
     const how = y.pattern === 'weekly' ? `${num(y.perWeek, 2)}${unit} a week from ${basis}` : y.pattern === 'once' ? 'all at once' : '';
     // a planting that feeds more than one thing its crop sells: each thing in its own unit, at its own price
-    if (parts) return h('p.help', { id: 'fYieldLine', dataset: { things: String(parts.length) } }, `Expected: ${parts.map(x => `${x.thing ? x.name + ', ' : parts.length > 1 ? r.c.name + ', ' : ''}${F.amount(x.units, x.unit, 'produce')}${x.age && x.age.season < 3 ? (x.age.season === 0 ? ' (none: before the stand is planted)' : ` (${num(x.age.share, 1)}%, its ${ORD[x.age.season]} season)`) : ''}${!personal && x.price > 0 ? ` at $${num(x.price, 2)}, ${'$' + Math.round(x.units * x.price).toLocaleString('en-US')}` : ''}`).join('; ')}${personal ? ', for personal use: not counted as revenue' : ''}. ${r.c.name} sells more than one thing: each is worked out from its own figures on Crop data.`);
-    return h('p.help', { id: 'fYieldLine' }, `Expected: ${F.amount(y.units, y.unit, 'produce')}${personal ? ', for personal use: not counted as revenue' : y.price > 0 ? ` at $${num(y.price, 2)}, ${'$' + Math.round(y.units * y.price).toLocaleString('en-US')}` : ''}. From ${whose}${how ? ` (${how})` : ''}${standSaid(y.age)}.${r.c.harvestBy === 'list' ? ' Harvest days are set on Crop data.' : ''}`);
+    if (parts) return h('p.help', { id: 'fYieldLine', dataset: { things: String(parts.length) } }, `Expected: ${parts.map(x => `${x.thing ? x.name + ', ' : parts.length > 1 ? r.c.name + ', ' : ''}${F.amount(x.units, x.unit, 'produce')}${x.age && x.age.season < 3 ? (x.age.season === 0 ? ' (none: before the stand is planted)' : ` (${num(x.age.share, 1)}%, its ${ORD[x.age.season]} season)`) : ''}${!personal && x.price > 0 ? ` at $${num(x.price, 2)}, ${'$' + Math.round(x.units * x.price).toLocaleString('en-US')}` : ''}`).join('; ')}${personal ? ', for personal use: not counted as revenue' : ''}. ${r.c.name} sells more than one thing: each is worked out from its own figures on Crops.`);
+    return h('p.help', { id: 'fYieldLine' }, `Expected: ${F.amount(y.units, y.unit, 'produce')}${personal ? ', for personal use: not counted as revenue' : y.price > 0 ? ` at $${num(y.price, 2)}, ${'$' + Math.round(y.units * y.price).toLocaleString('en-US')}` : ''}. From ${whose}${how ? ` (${how})` : ''}${standSaid(y.age)}.${r.c.harvestBy === 'list' ? ' Harvest days are set on Crops.' : ''}`);
   }
   /** What a young stand's share does to the Expected line (E2c part 2): nothing for a mature stand or one with no year typed. */
   const standSaid = age => !age || age.season >= 3 ? '' : age.season === 0 ? ': none of it, before the stand is planted' : `: ${num(age.share, 1)}% of it, in the stand’s ${age.season === 1 ? 'first' : 'second'} season`;
@@ -874,7 +874,7 @@
   // ── the year a cane stand was planted (E2c part 2): its own block, in a planting's panel and in the bed's season (card.js) ──
   // A box only the grower can fill, for a planting of a perennial crop. Empty is a mature stand, as before. Typed, a young stand gives the
   // share of a mature stand's yield its crop's card gives for its season; a planting with a yield of its own keeps it as typed.
-  const STAND_WORDS = [['Stand planted in', 'The year this stand went into its bed. A stand gives less while it is young: how much, the year it is planted and the year after, is on its crop’s sheet of Crop data. From the third year it gives all of it. Empty: a mature stand, as before.']];
+  const STAND_WORDS = [['Stand planted in', 'The year this stand went into its bed. A stand gives less while it is young: how much, the year it is planted and the year after, is on its crop’s sheet on Crops. From the third year it gives all of it. Empty: a mature stand, as before.']];
   /** What is so of this stand, in a line under its box: nothing to hide, and nothing said where there is nothing to say. */
   function standSays(eng, p, r) {
     const y = eng.yieldOf(p, r), age = eng.standAge(p, r);
@@ -1011,9 +1011,9 @@
    *  Said in its panel and in its card's row. */
   function daysSaid(eng, p, r) {
     const c = r.c, timing = c.catalogTiming || {}, v = eng.variety(p.varietyId);
-    const dtmSource = timing.activeMode === 'catalog' ? `From the supplier's ${timing.printed}-day figure${timing.conversion === 'seed-minus-nursery' ? `, less ${timing.nurseryDays} nursery days` : timing.conversion === 'direct-less' ? `, which is for seed sown in place: ${timing.off} days less as a transplant` : ''}.${timing.basisBy === 'guess' ? ' What those days are counted from is a guess from the wording of the supplier’s page: set it on Crop data.' : ''}`
-      : p.dtm > 0 ? 'Its own days. Empty the box to follow Crop data.' : v && v.dtm > 0 ? 'Your figure for this variety.' : 'Crop default. Set your own on Crop data.';
-    const fromList = c.assumed ? `From Crop data: ${c.assumed.level === 'variety' ? (c.vname || 'this variety') : c.name}, ${root.LRFCropCheck.LABEL[c.assumed.env].toLowerCase()}${c.assumed.off ? `. ${c.assumed.typed} days from ${c.assumed.basis === 'direct' ? 'direct sowing' : 'sowing'}, less ${c.assumed.off}` : ''}.` : null;
+    const dtmSource = timing.activeMode === 'catalog' ? `From the supplier's ${timing.printed}-day figure${timing.conversion === 'seed-minus-nursery' ? `, less ${timing.nurseryDays} nursery days` : timing.conversion === 'direct-less' ? `, which is for seed sown in place: ${timing.off} days less as a transplant` : ''}.${timing.basisBy === 'guess' ? ' What those days are counted from is a guess from the wording of the supplier’s page: set it on Crops.' : ''}`
+      : p.dtm > 0 ? 'Its own days. Empty the box to follow the crop.' : v && v.dtm > 0 ? 'Your figure for this variety.' : 'Crop default. Set your own on Crops.';
+    const fromList = c.assumed ? `From Crops: ${c.assumed.level === 'variety' ? (c.vname || 'this variety') : c.name}, ${root.LRFCropCheck.LABEL[c.assumed.env].toLowerCase()}${c.assumed.off ? `. ${c.assumed.typed} days from ${c.assumed.basis === 'direct' ? 'direct sowing' : 'sowing'}, less ${c.assumed.off}` : ''}.` : null;
     return fromList || dtmSource;
   }
   /** Which of the crop's things it is grown for: asked only where two things come out of one bed of this crop, and this planting is
@@ -1024,7 +1024,7 @@
     const givesBtn = (value, text) => h('button', { type: 'button', 'aria-pressed': String(givesNow === value), dataset: { gives: value }, onclick: () => { if (givesNow !== value) App.setGives(p.id, value === 'both' ? null : value); } }, text);
     return shared.length && (p.gives || eng.soldOf(p, r)) ? h('div.field', { id: 'fGivesField' }, h('span', 'This planting is for'),
       h('div.seg', { id: 'fGives', role: 'group', 'aria-label': 'This planting is for', dataset: { gives: givesNow } }, givesBtn('both', shared.length > 1 ? 'All, by shares' : 'Both, by shares'), givesBtn('first', c.name), ...shared.map(t => givesBtn(t.id, t.name))),
-      h('small', givesNow === 'both' ? `${c.name} sells more than one thing out of a bed. This planting gives each its share, as set on Crop data.` : `The whole of this planting is counted as ${givesNow === 'first' ? c.name : shared.find(t => t.id === givesNow).name}, with that product’s yield, price and picking. Dates do not move.`)) : null;
+      h('small', givesNow === 'both' ? `${c.name} sells more than one thing out of a bed. This planting gives each its share, as set on Crops.` : `The whole of this planting is counted as ${givesNow === 'first' ? c.name : shared.find(t => t.id === givesNow).name}, with that product’s yield, price and picking. Dates do not move.`)) : null;
   }
 
   function renderPlanting(host, p) {
@@ -1178,7 +1178,7 @@
   let looseRows = [], looseBox = null, looseWhole = false, looseNote = null;
   const isPhone = () => document.body.classList.contains('phone');
   // Rows whose fix lives on a desktop-only page: on a phone, pressing one says so in one line rather than bouncing back to Tasks.
-  const LOOSE_DESKTOP = { lots: 'Seeds', starts: 'Seeds', differ: 'Crop data', look: 'Crop data', yields: 'Crop data', guide: 'Crop data' };
+  const LOOSE_DESKTOP = { lots: 'Seeds', starts: 'Seeds' };
   function looseDesktop(r) {
     if (r.desktop === true) return 'a computer';
     if (typeof r.desktop === 'string' && r.desktop) return r.desktop;

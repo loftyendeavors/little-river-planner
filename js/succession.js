@@ -171,7 +171,7 @@
     return { y, soil, size, per: size > 0 ? y.units / size : 0, env, meant, there, part: clamp(there / Math.max(1, Math.min(meant, o.every || meant)), 0, 1),
       open: !y.own && y.by === 'default' && !!(hf && hf.open && hf.open.yield), first: r.first, last: r.last, field: r.field, cap: r.cap, bed: r.b };
   }
-  const openWhy = crop => `${crop.name} stands on a yield nobody has checked. Set it on Crop data, and plantings can be sized from it.`;
+  const openWhy = crop => `${crop.name} stands on a yield nobody has checked. Set it on Crops, and plantings can be sized from it.`;
   function heldWhy(eng, res) {
     const first = (res.blockers || []).slice().sort((a, b) => a.from - b.from)[0];
     if (!first) return 'No room for these dates';
@@ -563,7 +563,7 @@
     if (o.by === 'amount') {
       if (!rests) return { error: (!o.thing && ref.r && soldElse(eng, ref.p, ref.r)) || (o.thing ? 'That is not sold from the beds of this succession.' : 'This crop cannot be worked out where it is headed.') };
       if (rests.open) return { unchecked: true, error: openWhy(o.crop) };
-      if (!rests.y.set || !(rests.y.units > 0)) return { error: `${o.crop.name} has no yield to plan an amount from. Set it on Crop data.`, unchecked: true };
+      if (!rests.y.set || !(rests.y.units > 0)) return { error: `${o.crop.name} has no yield to plan an amount from. Set it on Crops.`, unchecked: true };
       unit = rests.y.unit;
     }
     if (o.reach === 'refill') return planRefill(eng, o, base, a, z, ref, rests, unit);   // the days a bed is held: the planting proposed (dated back where the dates are for picking)
@@ -1472,7 +1472,7 @@
     }
     const hf = eng.harvestFor(t.p.cropId, t.p.varietyId);
     if (hf && hf.open && hf.open.yield) {
-      push('yield', 'info', 'Estimated from the default crop guide yield (not yet confirmed on Crop data).');
+      push('yield', 'info', 'Estimated from the default crop guide yield (not yet confirmed on Crops).');
     }
     return out;
   }
@@ -1578,7 +1578,7 @@
     const thing = options.thing ? String(options.thing) : '';
     const y0 = given(eng, { crop, thing }, fullTry.p, fullTry.r);
     if (!y0 || !y0.set || !(y0.units > 0)) {
-      return { ok: false, unchecked: true, error: `${crop.name} has no yield to size a planting from. Set it on Crop data.` };
+      return { ok: false, unchecked: true, error: `${crop.name} has no yield to size a planting from. Set it on Crops.` };
     }
     const unit = y0.unit;
     const prodKey = crop.id + '|' + unit + (thing ? '|' + thing : '');
@@ -1954,7 +1954,7 @@
     const of = by => misses.filter(m => m.by === by), late = of('late'), day0 = m => day(m.day.plant);
     const held = of('held').sort((a, b) => b.spare - a.spare)[0];
     if (held) return `${held.o.garden.name} ${held.o.bed.bed}: ${held.why}.`;
-    if (of('yield').length) return `No yield of its own is set for ${crop.name} where a bed is open then. Set it on Crop data.`;
+    if (of('yield').length) return `No yield of its own is set for ${crop.name} where a bed is open then. Set it on Crops.`;
     if (late.length) return `No bed is open on ${day0(late[0])}, its last day to go in. The next opens ${day(late.reduce((a, m) => (m.o.from < a ? m.o.from : a), late[0].o.from))}.`;
     const shut = of('shut').find(m => m.day);
     if (shut) return `No bed is open on ${day0(shut)}, its last day to go in.`;

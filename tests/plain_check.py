@@ -94,7 +94,7 @@ with sync_playwright() as pw:
     check('there is something to move that changes nothing, and something that differs', note['step']['plantings'] > 0 and note['quiet'] and note['differ'] > 0, note)
     sheet(); click('#cdTidy'); wait(900)
     ask = js("const d = document.querySelector('dialog[open]'); return d ? { title: d.querySelector('h2').textContent, body: d.querySelector('p').textContent, ok: d.querySelector('.btn.primary').textContent } : null;")
-    check('the press works it out first and says it: how many plantings, how many lines, and that no date, yield or dollar changes', ask is not None and f"{note['step']['plantings']:,} planting" in ask['title'] and f"{note['step']['taken']:,} line" in ask['body'] and 'No harvest date, no sowing date, no yield and no dollar changes' in ask['body'] and f"(projected revenue stays at ${note['worth']:,})" in ask['body'] and 'snapshot' in ask['body'] and ask['ok'] == 'Move them', ask)
+    check('the press works it out first and says it: how many plantings, how many lines, and that no date, yield or dollar changes', ask is not None and f"{note['step']['plantings']:,} planting" in ask['title'] and f"{note['step']['taken']:,} line" in ask['body'] and 'No harvest date, no sowing date, no yield and no dollar changes' in ask['body'] and f"(projected revenue stays at ${note['worth']:,})" in ask['body'] and 'snapshot' in ask['body'] and ask['ok'] == 'Let them follow', ask)
     check('nothing has changed yet', js("return A.contentKey();") == start['key'])
     click('dialog[open] .btn:not(.primary)'); wait(400)
     check('Cancel leaves the plan as it was', js("return A.contentKey();") == start['key'] and not has('dialog[open]'))
@@ -106,7 +106,7 @@ with sync_playwright() as pw:
     snaps = page.evaluate("LRFApp.snapshots().then(s => s.rows.map(r => r.name))")
     check('the plan as it stood was kept as a snapshot first', any('Before plantings followed Crop data' in n for n in snaps), snaps[:4])
     sheet(); click('#cdTidy'); wait(900)
-    check('pressed again, it says there is nothing more to move and changes nothing', 'Nothing more can follow Crop data' in said() and not has('dialog[open]') and js("return A.contentKey();") == after['key'], said())
+    check('pressed again, it says there is nothing more to move and changes nothing', 'No more plantings can follow' in said() and not has('dialog[open]') and js("return A.contentKey();") == after['key'], said())
 
     # ── the window shows what differs, crop by crop ──
     sheet(); click('#cdDiffer'); wait(900)
@@ -114,7 +114,7 @@ with sync_playwright() as pw:
       return { title: d.querySelector('h2').textContent, by: [...d.querySelectorAll('#auBy button')].map(b => [b.dataset.by, b.getAttribute('aria-pressed')]), rows: rows.length, crops: secs.map(s => s.querySelector('b').textContent), allCrop: secs.every(s => s.classList.contains('au-crop')),
         sorted: secs.map(s => s.querySelector('b').textContent).every((x, i, a) => i === 0 || a[i - 1].localeCompare(x) <= 0), first: rows[0] ? rows[0].querySelector('.au-name b').textContent : '', kept: rows.every(r => r.querySelector('select').value === 'keep'), all: !!$('auAll'),
         names: new Set(eng.crops().map(c => c.name)), kinds: ['Days to harvest', 'Nursery weeks', 'To place', 'Yield', 'Harvest days', 'Turnover days', 'Copied value'], sum: txt('auHead'), sideways: d.querySelector('.au-scroll').scrollWidth > d.querySelector('.au-scroll').clientWidth + 1 };""")
-    check('the window is “Plantings that differ from Crop data”, set out by crop', w is not None and w['title'] == 'Plantings that differ from Crop data' and w['by'] == [['crop', 'true'], ['kind', 'false']] and w['allCrop'] and w['sorted'] and len(w['crops']) > 0, w)
+    check('the window is “Plantings that differ from their crop”, set out by crop', w is not None and w['title'] == 'Plantings that differ from their crop' and w['by'] == [['crop', 'true'], ['kind', 'false']] and w['allCrop'] and w['sorted'] and len(w['crops']) > 0, w)
     check('it lists only the groups that would change, each kept as it is until he says otherwise', w is not None and w['rows'] == note['differ'] and w['kept'] and w['first'] in w['kinds'] and w['sum'] == 'Nothing will change', w)
     page.screenshot(path=str(shots / f"plain-differs-{WIDTH}.png"))
     click('#auBy [data-by="kind"]')

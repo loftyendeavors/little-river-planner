@@ -40,7 +40,7 @@ HELP = [
     "When it lands follows each crop’s harvest pattern:\nGradually: a week’s picking, every week of its harvest window.\nClear: all of it on the day it is ready.\nOn demand: spread evenly over its harvest window.",
     "Each crop is in the unit it is sold in. A live tray counts whole on the Monday it is due.",
     "Know this. Days to harvest are the same in every month, so an early or late planting is forecast as if it were midsummer. Read the ends of the season as optimistic.",
-    "Change a figure on Crop data. Click a figure to see its plantings.",
+    "Change a figure on Crops. Click a figure to see its plantings.",
 ]
 PRE = ("const A = LRFApp, S = A.state, E = LRFEngine, F = LRFForecast, HV = LRFHarvestView, $ = id => document.getElementById(id);"
        "const hook = (name, el) => (el || document).querySelector(`[data-hook=\"${name}\"]`), hooks = (name, el) => [...(el || document).querySelectorAll(`[data-hook=\"${name}\"]`)];"
