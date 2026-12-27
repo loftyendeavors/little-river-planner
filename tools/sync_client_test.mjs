@@ -397,7 +397,8 @@ check('and then both sides are quiet', w.calls.filter(c => c.includes('/file')).
     d1.map.bytes[3] === 9 && d2.map.bytes[3] === 9 && same(sortedObj(JSON.parse(d1.thumbs || '{}')), expectedMapEnd) && same(sortedObj(JSON.parse(d2.thumbs || '{}')), expectedMapEnd),
     { d1Map: Array.from(d1.map.bytes), d2Map: Array.from(d2.map.bytes), d1T: Object.keys(JSON.parse(d1.thumbs || '{}')), d2T: Object.keys(JSON.parse(d2.thumbs || '{}')) });
 }
-{ // #530: an unsent variety photo (or deletion) is not lost when a device opens the cloud's plan or finishes a photo sync
+{ // #530: an unsent variety photo (or deletion) is not lost when a device opens the cloud's plan or finishes a photo sync.
+  // The plan is opened by hand here (openCloud): one that opens by itself has sent the photos first, which is checked further up.
   const sortedObj = o => Object.fromEntries(Object.keys(o || {}).sort().map(k => [k, o[k]]));
   const thumbsOf = dev => sortedObj(JSON.parse(dev.thumbs || '{}'));
 
@@ -410,7 +411,6 @@ check('and then both sides are quiet', w.calls.filter(c => c.includes('/file')).
   await phone.sync.connect(URL_, KEY, 'Phone');
   phone.thumbs = JSON.stringify({ v1: 'data:image/jpeg;base64,ONE', tomato: 'data:image/jpeg;base64,TOMATO' });
   await laptop.change('laptop-edit');
-  await phone.sync.run('poll');
   await phone.sync.openCloud();
   await phone.sync.run('poll');
   await laptop.sync.run('poll');
@@ -426,7 +426,7 @@ check('and then both sides are quiet', w.calls.filter(c => c.includes('/file')).
     laptopGotTomato && same(thumbsOf(phone), expectedBoth) && same(thumbsOf(laptop), expectedBoth) && u1.calls.filter(c => c.includes('/file')).length === quietCalls,
     { laptopGotTomato, phone: thumbsOf(phone), laptop: thumbsOf(laptop), extraCalls: u1.calls.filter(c => c.includes('/file')).length - quietCalls });
 
-  // starting from zero prior photos (no thumbsKey in sync note yet) and auto-pulling at start-up
+  // starting from zero prior photos (no thumbsKey in sync note yet) and opening the cloud's plan by hand
   const u2 = world();
   const l2 = browser(u2, 'l2', planOf(2, 'p'));
   const p2 = browser(u2, 'p2');
@@ -434,7 +434,7 @@ check('and then both sides are quiet', w.calls.filter(c => c.includes('/file')).
   await p2.sync.connect(URL_, KEY, 'P2');
   p2.thumbs = JSON.stringify({ tomato: 'data:image/jpeg;base64,TOMATO' });
   await l2.change('l2-edit');
-  await p2.sync.run('start');
+  await p2.sync.openCloud();
   await p2.sync.run('poll');
   await l2.sync.run('poll');
   const l2GotTomato = thumbsOf(l2).tomato === 'data:image/jpeg;base64,TOMATO';
@@ -442,7 +442,7 @@ check('and then both sides are quiet', w.calls.filter(c => c.includes('/file')).
   await l2.sync.run('poll');
   await p2.sync.run('poll');
   const expectedFromEmpty = { basil: 'data:image/jpeg;base64,BASIL', tomato: 'data:image/jpeg;base64,TOMATO' };
-  check('an unsent variety photo on a farm with no prior cloud photos still syncs after auto-pulling the cloud\'s plan',
+  check('an unsent variety photo on a farm with no prior cloud photos still syncs after opening the cloud\'s plan',
     l2GotTomato && same(thumbsOf(p2), expectedFromEmpty) && same(thumbsOf(l2), expectedFromEmpty),
     { l2GotTomato, p2: thumbsOf(p2), l2: thumbsOf(l2) });
 
@@ -456,7 +456,6 @@ check('and then both sides are quiet', w.calls.filter(c => c.includes('/file')).
   p3.thumbs = JSON.stringify({ v1: 'data:image/jpeg;base64,ONE', v2: 'data:image/jpeg;base64,TWO', tomato: 'data:image/jpeg;base64,TOMATO' });
   l3.thumbs = JSON.stringify({ v2: 'data:image/jpeg;base64,TWO', basil: 'data:image/jpeg;base64,BASIL' });
   await l3.change('l3-edit-and-photos');
-  await p3.sync.run('poll');
   await p3.sync.openCloud();
   await p3.sync.run('poll');
   await l3.sync.run('poll');
@@ -474,7 +473,6 @@ check('and then both sides are quiet', w.calls.filter(c => c.includes('/file')).
   await p4.sync.connect(URL_, KEY, 'P4');
   p4.thumbs = JSON.stringify({ v1: 'data:image/jpeg;base64,ONE' });
   await l4.change('l4-edit-1');
-  await p4.sync.run('poll');
   await p4.sync.openCloud();
   await p4.sync.run('poll');
   await l4.sync.run('poll');
@@ -486,7 +484,6 @@ check('and then both sides are quiet', w.calls.filter(c => c.includes('/file')).
   p4.thumbs = JSON.stringify({ v3: 'data:image/jpeg;base64,THREE' });
   l4.thumbs = JSON.stringify({ v1: 'data:image/jpeg;base64,ONE', v3: 'data:image/jpeg;base64,THREE', v4: 'data:image/jpeg;base64,FOUR' });
   await l4.change('l4-edit-2');
-  await p4.sync.run('poll');
   await p4.sync.openCloud();
   await p4.sync.run('poll');
   await l4.sync.run('poll');
@@ -494,7 +491,6 @@ check('and then both sides are quiet', w.calls.filter(c => c.includes('/file')).
   const concurrentDelAndAdd = same(thumbsOf(p4), expectedDelAndAdd) && same(thumbsOf(l4), expectedDelAndAdd);
   l4.thumbs = JSON.stringify({ v4: 'data:image/jpeg;base64,FOUR' });
   await l4.change('l4-edit-3');
-  await p4.sync.run('poll');
   await p4.sync.openCloud();
   const remoteDelApplied = same(thumbsOf(p4), { v4: 'data:image/jpeg;base64,FOUR' });
   check('a photo deleted on one device still goes on the other even when the cloud\'s plan is opened in between',
