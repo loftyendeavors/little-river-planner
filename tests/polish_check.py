@@ -128,14 +128,12 @@ def run(browser, open_pages, close_page):
     for width, height in ((1280, 720), (1707, 960), (3440, 1440)):
         page.set_viewport_size({"width": width, "height": height}); page.wait_for_timeout(300)
         at = {}
-        for v in ("succession", "harvest", "assume", "water", "seeds"):
+        for v in ("sow", "succession", "harvest", "assume", "water", "seeds"):
             view(v); at[v] = js(TITLE, v)
-        # the look of Dec 11 (DESIGN.md, "One frame"): a page that is read has one width in one place, so its name does not move from
-        # tab to tab; the sheets' names stand at one height; Forecast and
-        # Seeds may run wider, never narrower
-        framed = {k: at[k] for k in ("succession", "water")}
-        edge = framed["succession"] and framed["succession"]["left"]
-        check(f"3. at {width} wide the pages in the frame (Successions, Water) put their name at one edge", all(x and abs(x["left"] - edge) <= 1 for x in framed.values()), framed)
+        # a page's name does not move from tab to tab: Today and Water stand at one edge; the sheets' names stand at one height;
+        # Forecast, Seeds and Crop data may run wider than Successions, never narrower
+        check(f"3. at {width} wide Today and Water put their name at one edge", at["sow"] and at["water"] and abs(at["sow"]["left"] - at["water"]["left"]) <= 1, {k: at[k] for k in ("sow", "water")})
+        edge = at["succession"] and at["succession"]["left"]
         sheets = [at[k] for k in ("succession", "assume")]
         check(f"3. at {width} wide the sheets' names stand at one height", all(x and abs(x["top"] - sheets[0]["top"]) <= 1 for x in sheets), {"sheets": [x and x["top"] for x in sheets]})
         wide = {k: at[k] for k in ("harvest", "seeds", "assume")}

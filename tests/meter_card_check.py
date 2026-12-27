@@ -7,6 +7,8 @@ import sys
 import threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import water
 
 APP_DIR = Path(sys.argv[1]).resolve()
 REPO_DIR = Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else Path(__file__).resolve().parent.parent
@@ -406,12 +408,7 @@ try:
                   {'preTodoCount': pre_todo_count})
 
             # Open Water -> Irrigation, pick the covered garden, open Meter card for the moved probe (pl-house-1)
-            if width <= 420:
-                app_page.get_by_role('button', name='Irrigation and soil readings', exact=True).click()
-            else:
-                app_page.evaluate("LRFApp.setView('water')")
-                app_page.wait_for_timeout(150)
-                app_page.get_by_role('button', name='Irrigation', exact=True).click()
+            water(app_page, 'Irrigation')
             app_page.wait_for_timeout(200)
             app_page.get_by_label('Garden', exact=True).select_option(seeded['coveredId'])
             app_page.wait_for_timeout(200)
