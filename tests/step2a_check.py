@@ -304,6 +304,9 @@ with sync_playwright() as pw:
     worst, off, seen = [], [], []
     for value in sample:
         js("LRFTimeline.setScale(%s)" % (value or 'LRFTimeline.fit()'))
+        # The date line is put away while its day is scrolled under the names, so the day is brought to the middle first.
+        js("(() => { const T = LRFTimeline, A = LRFApp, s = document.getElementById('tlScroll'), day = LRFEngine.dayDiff(A.state.date, new Date(A.planYear(), 0, 1)); s.scrollLeft = (day + 0.5) * T.scale() - (s.clientWidth - T.labelWidth()) / 2; })()")
+        page.wait_for_function("document.getElementById('tlCursor').style.visibility !== 'hidden'")
         page.wait_for_timeout(60)
         f = js(FITS)
         p = js(PLACES)
