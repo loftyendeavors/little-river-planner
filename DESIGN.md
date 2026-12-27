@@ -96,6 +96,7 @@ field. Where many things are compared at once, rows, bars and cells stay: the Ti
   give way by themselves, the ones that matter last.
 - **One pale band** runs through the hills and the figures, for the one hour, week or month that matters.
 - **No dashed or dotted line, and no line between months:** every other month is lightly shaded.
+- **What one page alone needs in the picture** it draws there itself (`own`), behind the hills or over them, and the marks keep clear of it. The hills, marks and rows stay the part's.
 
 **On a phone** (700 wide or less): 12 at the sides, a head with the title at 20 and one gray line, a back key of 48, keys side by side at 56 for the last step.
 What is pressed is at least 48 by 48.
@@ -294,6 +295,23 @@ Seeds stands in it: no eyebrow, no standing paragraph, no standing notice, the t
 - **The last days** is one card with a tab for each chart, and from 2400 wide every chart stands open beside the others.
 - **Nothing is sent by a step.** What is changed waits in the bar at the foot of the page, which names every change before its key is pressed (`js/climateset.js`).
 - **On a phone** the page is Air, Water and Crops on three keys at the thumb; vents and heat, and the charts, open as pages of their own with a way back.
+
+**What comes on when** (`js/housestarts.js`, `css/page-starts.css`) opens from a house's own page, and Controls opens from it. Back goes one step at a time.
+
+- **The temperature is the scale.** Each thing stands at the temperature it starts at, warmest at the top, on one line with its own place in the picture: day numbers at the left, night
+  numbers at the right.
+- **Three zones say what runs:** blue where vents open, pale where nothing runs, orange where the heater is on, each named once. A thin line in the blue is where the vents open further.
+  The night is a darker sky over the same three.
+- **The edge of today's hill says what did run:** blue while a vent was open or a fan on, orange while the heater was, white while nothing was. It is read from the controller, never worked
+  out from the numbers.
+- **A number is a key.** Pressed, it stands between its minus and its plus, with the old number struck through; the arrow keys move it too. Every number that moves with it shows its own old
+  one. What moves is the rule's (`moveStart` in `js/housecontrols.js`), never this page's.
+- **Only what can be changed looks like a key.** A heater on a thermostat of its own, the hours before dawn, and a house that takes no changes show plain numbers.
+- **The place of the sentence is kept,** so the rows and the chart stay still when it comes. Why a number goes no further, and a clash with an alarm, stand at that number's own line.
+- **The air is only what was read.** Today's hill stops at now. The hours ahead show yesterday's temperatures, pale and low, under yesterday's name. They are no forecast: the estimate for a
+  house is no better than "the same as yesterday". A day's high is given only when the whole of that day was read.
+- **The first line says what runs now,** and with a number in hand what the change does this minute, where that is sure.
+- **On a phone** the picture stands over a list of the numbers, for one part of the day at a time.
 
 **The Nursery** has the new head over its four pages: This week, Benches, Live trays, Supplies. The benches are changed from Benches ("Change benches"), and that page
 closes with "Done". Only This week is built again (`js/nurseryweek.js`); the other three keep the old look under the new head, and are for a computer.

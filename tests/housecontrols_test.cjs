@@ -115,6 +115,7 @@ check('on Glass GH at 40 F, a non-heat change (vents or cooling) goes through wh
   same('heat from 68 to 69 by day: its distance alone, so the night’s goes from 65 to 66', [warm.fields, row(warm)], [{ h1: { offset: 7 } }, [[69, 80, 96], [66, 77], '']]);
   const glass = { daysp: 62, nitsp: 58, difsp: 58 }, held = ['day', 'nite'].map(stage => move(house(4), glass, 'h1', stage, 45, 'glass'));
   same('the glass house stops at heat from 50, asked by day or by night, and says so', held.map(a => [a.fields, a.at, at(a, 'nite', 'h1')[0], /50 °F freeze floor/.test(a.why)]), [[{ h1: { offset: 8 } }, 54, 50, true], [{ prog1: { nitsp: 56, difsp: 56 } }, 50, 50, true]]);
+  same('a Heat 2 on by hand counts at the start it goes back to: the glass house’s night stops at 50 for both', [58, 59].map(nitsp => move(house(4, { h1: { mode: 'AUTO', offset: 6 }, h2: { mode: 'ON', offset: 8 } }), { ...glass, nitsp }, 'vent', 'nite', nitsp + 3, 'glass')).map(a => [a.fields, /50 °F/.test(a.why)]), [[{}, true], [{ prog1: { nitsp: 58 } }, false]]);
   const apart = house(6, { h2: { mode: 'AUTO', offset: 9 }, c2: { mode: 'AUTO', offset: 11 } }), two = move(apart, day, 'c1', 'day', 80);
   same('louvers and roof vent that start apart stay as far apart, and both heats stay', [two.fields, at(two, 'day', 'h1', 'h2', 'c1', 'vent')], [{ prog1: { daysp: 76, nitsp: 73, difsp: 73 }, h1: { offset: 8 }, h2: { offset: 11 } }, [68, 65, 80, 82]]);
   same('an alarm moves alone', move(house(4), day, 'alarm1h', 'day', 100).fields, { alarm1h: 100 });
