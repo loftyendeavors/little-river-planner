@@ -594,6 +594,13 @@ check('#1491 only tomatoes under cover six weeks or more from planting out are a
     && right.length === 3 && right.every(row => row.row === 2 && row.of === 2), { garden, other, stands, young, right }];
 });
 
+check('#1491 a bed that comes of age after the walk asked waits for the next walk, and an earlier crop’s walk asks nothing of this one', () => {
+  const asks = '2027-06-22', next = '2027-06-23';   // bed 1 is six weeks from planting out on June 23
+  const done = lowerRows(asked(BARE, asks), asks, rowsOn(BARE, asks, true).rows);
+  const between = rowsOn(done, next), none = rowsOn(asked(BARE, asks), next), again = rowsOn(done, next, true), old = rowsOn(asked(BARE, '2026-08-03'), jul5);
+  return [between.rows.length === 6 && between.waiting.length === 0 && none.rows.length === 6 && none.waiting.length === 6 && again.waiting.length === 8 && old.waiting.length === 0, { between, none, again, old }];
+});
+
 check('#1491 the rows of an earlier crop in the same bed say nothing about this one', () => {
   const old = K.lower(BARE, A1, '2026-08-03', { rows: [{ bedId: bedA1, row: 1 }], at: '2026-08-03T09:00:00.000Z' });
   const [row] = rowsOn(old, jul5, true).rows;

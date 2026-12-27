@@ -54,7 +54,7 @@
       see: h('img.np-walk-cover', { src: pictureOf(cherry), alt: WORDS.alt[cherry ? 'cherry' : 'full'] }),
       ask: ctx.onPhone() ? '' : WORDS.today(E.s2d(ctx.day).toLocaleDateString('en-US', { month: 'long', day: 'numeric' })),
       word: left ? WORDS.ask : WORDS.done,
-      line: left ? [left < rows.length ? WORDS.left(left, rows.length) : '', WORDS.last(waiting.map(row => row.days))].filter(Boolean).join(' ') : WORDS.all(rows.length) + ', today.',
+      line: left ? [left < rows.length ? WORDS.left(left, rows.length) : '', WORDS.last(waiting.map(row => row.days))].filter(Boolean).join(' ') : WORDS.when(rows.map(row => row.days)),
       left: [left ? not : null, rows.length > 1 || !left ? some : null],
       key: !left ? (ctx.standalone ? 'Close' : 'Next') : left < rows.length ? WORDS.rest(left) : WORDS.yes(rows.length),
       own: left > 0

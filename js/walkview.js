@@ -226,6 +226,11 @@
             : `Last done ${daysAgo(groups[0][0])}.` + (groups[1] ? ` ${count(groups[1][1])}, ${groups[1][0]}.` : '');
           return said + (never ? ` ${count(never)}, no day yet.` : '');
         },
+        /** With nothing left to do: the rows by the day each was lowered, the newest first. */
+        when: days => {
+          const groups = [...new Set(days)].sort((a, b) => a - b).map(d => [d, days.filter(x => x === d).length]);
+          return groups.length === 1 ? `${ASK.lowered.words.all(days.length)}, ${daysAgo(groups[0][0])}.` : groups.map(([d, n]) => `${n === 1 ? '1 row' : n + ' rows'} ${daysAgo(d)}`).join(', ') + '.';
+        },
         sides: ['Left', 'Right'],
         row: n => 'Row ' + n,
         which: 'Which rows did you lean and lower?',
