@@ -993,7 +993,7 @@
         editable ? ['layout', 'Edit layout…', () => root.LRFMapEdit.open({ bedId: bed.id, returnToBed: bedSeasonOn(bed) })] : null,
         !root.LRFSuccessions?.canStartHere(e, bed) ? null : ['succession', 'Plan a succession here…', () => App.openAhead({ mode: 'succession', bedId: bed.id, from: E.d2s(App.state.date) })],
         // what the bed's panel offered beside the card's own parts
-        e.gardenOf(bed) && App.state.plan.lrfNext?.waterFeed && root.LRFWaterView && root.LRFWaterView.on() ? ['water', 'Water and feed history…', () => root.LRFWaterView.gardenCard(bed.gardenId)] : null]
+        e.gardenOf(bed) && App.state.plan.lrfNext?.waterFeed && root.LRFWaterView && root.LRFWaterView.on() ? ['water', 'Water and feed history…', () => root.LRFWaterView.openGarden(bed.gardenId)] : null]
     };
   }
 

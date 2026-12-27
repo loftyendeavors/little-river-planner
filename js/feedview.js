@@ -2062,5 +2062,14 @@
     ui.lastAction = null;
   });
 
-  root.LRFFeedView = { page: page, select: select, todayFull: todayFull };
+  /** A Dosatron as this page draws it, for a page that names one. full: how much of its tank is left, where that page works it out; else as Feed has it. */
+  function rig(id, width, full) {
+    const b = book(), model = buildModel(D.one(b, id), b);
+    if (full != null) {
+      model.tankStates.forEach(tank => { tank.pct = Math.round(full * 100); });
+    }
+    return drawD14Rig(model, width, true);
+  }
+
+  root.LRFFeedView = { page: page, select: select, todayFull: todayFull, rig: rig };
 })(window);

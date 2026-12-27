@@ -49,7 +49,7 @@
     if (status?.configured && Array.isArray(status.controllers)) opts.clocks = { controllers: status.controllers.map(c => ({ name: c.name })) };
     const mark = JSON.stringify([day, opts.houseAir, opts.forecast, opts.clocks]);
     if (kept?.eng !== eng || kept.mark !== mark) {
-      kept = { eng, mark, day, forecast: !!opts.forecast, rain: !!opts.forecast?.days?.some(d => Number.isFinite(d.rainIn)), week: FW.weekWater(eng, day, opts), needs: FW.needsYou(eng, day, opts) };
+      kept = { eng, mark, day, forecast: !!opts.forecast, days: opts.forecast?.days || [], rain: !!opts.forecast?.days?.some(d => Number.isFinite(d.rainIn)), week: FW.weekWater(eng, day, opts), needs: FW.needsYou(eng, day, opts) };
     }
     return kept;
   }
@@ -227,15 +227,19 @@
     }, { hook: 'ww-zone-out', shut: v.shut }) : null),
       at.open.has('why') ? h('ul.np-w-why', why.map(x => h('li', x))) : null,
       at.open.has('hand') ? h('div.np-w-hand', h('p', 'Run it on its clock or at the valve, then record it. The planner starts nothing.'),
-        key('Record a watering', () => v.ctx.record(z.id), { hook: 'ww-record', shut: v.shut }), key('Open Clocks', () => v.ctx.open('Clocks'), { hook: 'ww-to-clocks' })) : null,
+        key('Write down a watering', () => v.ctx.record(z.id), { hook: 'ww-record', shut: v.shut }), key('Open Clocks', () => v.ctx.open('Clocks'), { hook: 'ww-to-clocks' })) : null,
       at.open.has('meters') ? h('div.np-w-hand', meters.map(p => key(`Bed ${bedName(p)}`, () => root.LRFMeterView.openCard(p.id), { hook: 'ww-meter' }))) : null];
   }
   const clockOf = row => (row.clock ? `${row.clock}, station ${row.station}` : 'No clock: run by hand') + (row.thisWeek.state === 'draft' ? '. A draft: its clock isn’t on this account yet' : '');
   function zoneBody(v, z) {
     const { row } = z, skips = row.thisWeek.skipDays, says = row.now && answerOf(v, z);
+    const got = key(`What ${placeOf(z.gardenId)} got`, () => {
+      at.sheet = false;
+      v.ctx.garden(z.gardenId);
+    }, { hook: 'ww-garden', look: 'quiet' });
     return [says ? [h('div.np-w-answer', { 'data-tone': says.tone }, h('b', says.words), h('small', `${says.more}. ${row.measured ? 'As its meter reads' : 'An estimate, not a reading'}`)), weekChart(v, z)]
       : h('p.np-w-none', row.why[0]?.text || 'Its soil isn’t worked out yet.'),
-    totals(v, z), skips.length ? h('p.np-w-said', `No run ${skips.map(d => weekday(d)).join(' or ')}${row.thisWeek.state === 'steer' ? ', for this week’s move' : ''}`) : null, zoneYes(v, z), h('div.np-w-more', zoneMore(v, z))];
+    totals(v, z), skips.length ? h('p.np-w-said', `No run ${skips.map(d => weekday(d)).join(' or ')}${row.thisWeek.state === 'steer' ? ', for this week’s move' : ''}`) : null, zoneYes(v, z), h('div.np-w-more', zoneMore(v, z)), got];
   }
   /** The card beside the list: the zone pressed, or the leak pressed, with the leak's own card and its place on the farm. */
   function pressedCard(v) {
@@ -374,7 +378,7 @@
       h('div.np-w-farm-row', { 'data-head': '' }, h('i'), h('i'), read ? h('span.np-w-bands', h('i', 'Too dry'), h('i', 'Ideal'), h('i', 'Too wet')) : h('i'), h('span.np-w-each', 'Each day'), asked ? h('span', 'Extra run') : null),
       sides(v).map(([name, zones], i, all) => [all.length > 1 ? h('h4', name) : null, zones.map(row)]),
       read ? h('p.np-w-legend', h('span', h('i', { dataset: { kind: 'now' } }), 'Now'), h('span', h('i', { dataset: { kind: 'left', tone: asked ? 'hot' : 'good' } }), asked ? 'Sunday, if left' : 'Sunday, on these minutes'), asked ? h('span', h('i', { dataset: { kind: 'more' } }), 'Sunday, with the extra run') : null) : null,
-      hand.length ? h('p.np-w-said', 'By hand, no valve: ' + hand.map(g => placeOf(g.gardenId)).join(', ')) : null);
+      hand.length ? h('div.np-w-by-hand', h('p', 'By hand, no valve'), hand.map(g => key(placeOf(g.gardenId), () => v.ctx.garden(g.gardenId), { hook: 'ww-garden' }))) : null);
   }
   /** The pages that keep the waterings, soil readings, feed totals and lab tests, until each has its place in the new look. */
   const recordsCard = v => h('section.np-card.np-w-records', { 'aria-label': 'Records' }, h('p', h('b', 'Records'), h('small', 'Waterings, soil readings, what each garden was fed, lab tests')),
@@ -465,5 +469,10 @@
     drawSheet(v);
   }
   root.addEventListener('lrf:leak-walk', shutSheet);   // the walk opens on the page, so an open sheet would cover it
-  root.LRFWaterWeekView = { render, leave: shutSheet };
+  /** What this page reads of the week, for a garden's own page: its weather day by day, and each zone's row. */
+  const week = status => {
+    const read = reading(status);
+    return { days: read.days, rows: read.week.rows };
+  };
+  root.LRFWaterWeekView = { render, week, leave: shutSheet };
 })(window);
