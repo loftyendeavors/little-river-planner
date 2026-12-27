@@ -10,6 +10,8 @@
  *                                                 job.run, every changed bed as it was and as it is
  *   studio.hurry(place, job, urgency), studio.drop(place), studio.idle(), studio.apart    apart: is there a thread of its own?
  *
+ *   await LRFMapPaint.once(job)                   one picture without words, by a thread of its own that ends with it; null where there can be none
+ *
  * The thread starts from the text of the functions that draw (LRFMapDraw.make, `make` here and the two it is given), never from a file of its own, so it
  * is the same on the site and in the one-file copy, which has no second file to load.
  */
@@ -58,9 +60,11 @@
     draw.photos(key => pictures[key]);
     const TAKES = {
       async start({ colors, font }) {
-        const face = new FontFace('Instrument Sans', font, { weight: '400 700' });
-        await face.load();
-        self.fonts.add(face);
+        if (font) {
+          const face = new FontFace('Instrument Sans', font, { weight: '400 700' });
+          await face.load();
+          self.fonts.add(face);
+        }
         draw.wear(colors);
         postMessage({ said: 'ready' });
       },
@@ -99,6 +103,39 @@
     return 'local("Instrument Sans")';
   }
 
+  /** A painter's thread, ready for work. One that can't start is ended, and its source is never kept. */
+  async function hire(colors, font) {
+    const source = `const draw = (${root.LRFMapDraw.make})(), paint = (${make})(draw, { ...(${root.LRFMapOpen.make})(draw), ...(${root.LRFMapLand.make})(), ...(${root.LRFMapTerrace.make})() });\n(${thread})(draw, paint);`;
+    const address = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
+    let worker = null;
+    try {
+      worker = new Worker(address);
+      await new Promise((ready, no) => {
+        worker.onerror = e => no(new Error(e.message || 'no painter'));
+        worker.onmessage = e => (e.data.said === 'ready' ? ready() : no(new Error(e.data.why)));
+        worker.postMessage({ take: 'start', colors, font });
+      });
+    } catch (error) {
+      if (worker) worker.terminate();
+      throw error;
+    } finally {
+      URL.revokeObjectURL(address);
+    }
+    worker.onerror = null;
+    return worker;
+  }
+  /** One picture without words, by a thread that ends with it: { picture, pieces }, or null where there is no thread. It is never painted on the page, which someone is using, and leaves the Map's own drawing as it is. */
+  async function once(job) {
+    const worker = await hire({}).catch(() => null);
+    if (!worker) return null;
+    const m = await new Promise(done => {
+      worker.onmessage = e => done(e.data);
+      worker.postMessage({ take: 'paint', job: { ...job, ground: 'glass-plain' } });
+    });
+    worker.terminate();
+    return m.said === 'picture' ? m : null;
+  }
+
   const SOON = 1500;   // how long the first picture waits for the thread
 
   class Studio {
@@ -125,14 +162,7 @@
     }
     /** The thread. One that comes late (a slow line, the first time) is taken up when it is there; till then the page paints. */
     async start(colors) {
-      const source = `const draw = (${root.LRFMapDraw.make})(), paint = (${make})(draw, { ...(${root.LRFMapOpen.make})(draw), ...(${root.LRFMapLand.make})(), ...(${root.LRFMapTerrace.make})() });\n(${thread})(draw, paint);`;
-      const worker = new Worker(URL.createObjectURL(new Blob([source], { type: 'text/javascript' })));
-      await new Promise((ready, no) => {
-        worker.onerror = e => no(new Error(e.message || 'no painter'));
-        worker.onmessage = e => (e.data.said === 'ready' ? ready() : no(new Error(e.data.why)));
-        worker.postMessage({ take: 'start', colors, font: fontSource() });
-      });
-      worker.onerror = null;
+      const worker = await hire(colors, fontSource());
       worker.onmessage = e => this.hears(e.data);
       this.worker = worker;
       const sent = new Map(), missing = () => [...this.has].filter(([key, blob]) => sent.get(key) !== blob);
@@ -218,5 +248,5 @@
       else done(m.picture, m.box, m.pieces);
     }
   }
-  root.LRFMapPaint = { Studio, make };
+  root.LRFMapPaint = { Studio, make, once };
 })(window);

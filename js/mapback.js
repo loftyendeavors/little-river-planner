@@ -74,7 +74,7 @@
 
   // ── behind every other page ──
   let far = null, farStands = '';
-  /** The farm's own land behind every page but the Map: always the light green with its lines, whatever lies behind the Map. Painted once for a place and a size of the window (its height in steps, because a phone's changes with its address bar), by a painter that goes home after. */
+  /** The farm's own land behind every page but the Map: always the light green with its lines, whatever lies behind the Map. Painted once for a place and a size of the window (its height in steps, because a phone's changes with its address bar), by a thread that ends with it. */
   async function quiet() {
     const place = App.state.plan?.settings?.place, W = root.innerWidth, H = Math.ceil(root.innerHeight / 200) * 200, now = place ? JSON.stringify([place, W, H]) : '';
     if (now === farStands) return;
@@ -84,20 +84,17 @@
     if (!place || !grid) {
       if (far) far.remove();
       far = null;
+      if (place && asked === null) farStands = '';                            // out of reach: asked again at the next page
       return;
     }
-    const studio = new root.LRFMapPaint.Studio();
-    await studio.open({});
-    studio.ask('behind a page', { what: 'land', look: 'rich', W, H, dpr: Math.min(1.5, root.devicePixelRatio || 1, Math.sqrt(MOST / W / H)), grid, lines: true, water: true, span: across(W, false), want: W < 600 ? 12 : 14, calm: [] }, 1, (picture, facts, pieces) => {
-      if (studio.worker) studio.worker.terminate();
-      if (now !== farStands) return;
-      const pictures = [picture, ...(pieces || []).map(p => p.c)], was = far;
-      far = h('div.np-quiet', { 'aria-hidden': 'true' }, pictures.map(c => h('canvas', { width: c.width, height: c.height })));
-      pictures.forEach((c, i) => far.children[i].getContext('2d').drawImage(c, 0, 0));
-      document.body.prepend(far);
-      if (was) was.remove();
-      else if (!root.LRFSpring.still()) far.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 600, easing: 'ease-out' });
-    });
+    const made = await root.LRFMapPaint.once({ what: 'land', look: 'rich', W, H, dpr: Math.min(1.5, root.devicePixelRatio || 1, Math.sqrt(MOST / W / H)), grid, lines: true, water: true, span: across(W, false), want: W < 600 ? 12 : 14, calm: [] });
+    if (!made || now !== farStands) return;
+    const pictures = [made.picture, ...(made.pieces || []).map(p => p.c)], was = far;
+    far = h('div.np-quiet', { 'aria-hidden': 'true' }, pictures.map(c => h('canvas', { width: c.width, height: c.height })));
+    pictures.forEach((c, i) => far.children[i].getContext('2d').drawImage(c, 0, 0));
+    document.body.prepend(far);
+    if (was) was.remove();
+    else if (!root.LRFSpring.still()) far.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 600, easing: 'ease-out' });
   }
 
   function create({ page, view, studio, changed }) {
