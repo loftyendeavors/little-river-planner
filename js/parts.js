@@ -37,6 +37,7 @@
     field: 'M3.5 20h17M12 20v-8.5M12 11.5C12 7.8 9.5 5.5 5 5.5c0 4 2.6 6 7 6ZM12 14c0-3 2.2-5 6.8-5 0 3.4-2.6 5-6.8 5Z',
     harvest: 'M4 10h16l-1.6 9a1.5 1.5 0 0 1-1.5 1.2H7.1A1.5 1.5 0 0 1 5.6 19L4 10ZM7.5 10a4.5 5.5 0 0 1 9 0',
     more: 'M5 12h.01M12 12h.01M19 12h.01',
+    print: 'M7.5 8.5V4h9v4.5M7.5 17H4.5a1 1 0 0 1-1-1v-6.5a1 1 0 0 1 1-1h15a1 1 0 0 1 1 1V16a1 1 0 0 1-1 1h-3M7.5 14h9v6h-9Z',
     ends: 'M10 6h10M10 12h10M10 18h10M4 6l1 1 2-2M4.5 12h1.5M4.5 18h1.5',
     play: 'M8 5.5v13L18.5 12Z',
     pause: 'M8.5 5.5v13M15.5 5.5v13',
@@ -69,9 +70,9 @@
    * A key. look: 'go' the one solid green key of a screen, 'pale' the same act said again elsewhere, 'white' on the page's ground,
    * 'quiet' words alone; none: tinted, on a card. big: 56 high, the main key on a phone. A key with an icon and no words needs `label`.
    */
-  function key(words, press, { look, icon: sign, label, big, on, shut } = {}) {
+  function key(words, press, { look, icon: sign, label, big, on, shut, hook } = {}) {
     return h('button.np-key', { type: 'button', 'aria-label': label, 'aria-pressed': on == null ? null : String(!!on), 'data-look': look, 'data-big': !!big,
-      'data-bare': !words, disabled: !!shut, onclick: press }, sign ? icon(sign) : null, words);
+      'data-bare': !words, disabled: !!shut, dataset: hook ? { hook } : {}, onclick: press }, sign ? icon(sign) : null, words);
   }
   /** A window over the page: its name over one gray line, and one way out, the cross at the right. */
   function sheet(title, { id, note, shut, close, hook }, ...body) {
@@ -150,7 +151,7 @@
   /** Under the head on a phone: the pages of the place, where it has more than one, in one switch as wide as the page. */
   function phoneSides(view) {
     if (view === 'water' && root.LRFWaterView.wordNow() === 'field') return null;
-    const sides = pagesOf(view);
+    const sides = pagesOf(view).map(([id, words]) => [id, document.querySelector(`.np-words [data-view-btn="${id}"]`).dataset.phone || words]);
     if (sides.length < 2) return null;
     const el = segment('Pages', sides, view, to => root.LRFSowView.openPage(to));
     el.classList.add('np-sides');

@@ -172,6 +172,16 @@ A planting's harvest is what it is counted by (plants, feet of bed or trays), ti
 - **Send a list** makes an availability list to copy, print or download. Quantities are rounded down, never up, and prices appear only if you ask for them.
 - No summer slowdown is taken off a crop's yield. What is planted to be picked in July counts in July.
 
+## Picking
+
+**Harvest** opens on the day's harvest sheet: what to pick, garden after garden in the order you walk them. **The order I walk** under the list changes that order: press the gardens as you pass them.
+
+- Press a crop to see its garden with the beds to pick from, and until when each can be picked. Where a restaurant has ordered, the amount is what is still asked, and **Picked** records it in one press. Without an order the gray figure is only the forecast: type what you weighed or counted.
+- **Only part** opens a bed to its rows. Press a row to leave it out, and pull the white handle to where you stopped. The next picking starts there.
+- **Leave at** ends a crop that came to less than was asked. The sheet says how much it is short. **Take back** removes what was last recorded for it that day.
+- The day over the list changes to a later delivery, to see or print its sheet. **Print** makes a picking list for the wall.
+- Culls, or a harvest of another day: **Record a harvest** in Today, or from the three dots on a phone.
+
 ## Climate, water and orders
 
 These need services of the farm's own, and Climate and Water can be switched off on the farm's page.
@@ -187,7 +197,7 @@ These need services of the farm's own, and Climate and Water can be switched off
 
   **Tests** opens from a garden's page. Press **Add a test** and type a lab report's numbers with the low and high printed beside each: they alone say what is low, good or high, and a number without them is only shown. Rows can be pasted from a spreadsheet. Where nitrogen, phosphorus or potassium is low, the page says how many pounds of which fertilizer on your shelf cover what is still to go of the year's goal, and **Plan it** puts that on Today. It needs the year's goal, and the label of what you feed. A pH or EC from your own meter is added there too; EC of drained water is judged by its crop's range, which you can change.
   **This week** sizes every zone from its soil, its crops and the forecast. **Approve** says yes to all of them at once, a zone can be left out, and a zone that would go too dry before Monday asks for one more run. An approval is kept in the plan. It isn't sent to the clocks, so set the minutes there.
-- **Orders** shows restaurant requests once the orders service is set up ([worker/orders](../worker/orders/README.md)).
+- **Orders** shows restaurant requests once the orders service is set up ([worker/orders](../worker/orders/README.md)). What is approved stands on the harvest sheet. When there is less than was asked, **Share the short harvest** in an order's review divides it.
 
 ## Scout
 

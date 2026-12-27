@@ -6,7 +6,7 @@
 (function (root) {
   'use strict';
   const App = root.LRFApp, Parts = root.LRFParts, { $, h } = root.LRFUI;
-  const PLACES = { today: ['sow'], map: ['map'], houses: ['climate', 'water'], field: ['water'], harvest: ['orders', 'harvest'] }, UNDER_MORE = ['trays', 'timeline', 'assume', 'farm'];
+  const PLACES = { today: ['sow'], map: ['map'], houses: ['climate', 'water'], field: ['water'], harvest: ['pick', 'orders', 'harvest'] }, UNDER_MORE = ['trays', 'timeline', 'assume', 'farm'];
   const onPhone = () => document.body.classList.contains('phone');
   const tab = view => document.querySelector(`[data-view-btn="${view}"]`);
   /** The pages of a place that are switched on: a page whose part of the farm is off is hidden in the bar over the page too. */
@@ -37,7 +37,7 @@
     if (pages.includes('water')) App.state.waterWord = place;
     close();
     if (from && here) return;   // back from More to the page that was left
-    root.LRFSowView.openPage(root.LRFOrders.opensOn(pages));
+    root.LRFSowView.openPage(root.LRFHarvestPage.opensOn(pages));
   }
 
   // ── More ──

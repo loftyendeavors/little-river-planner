@@ -269,8 +269,8 @@
       const { left, ...rest } = was;
       return keepHarvests(on ? 'Leave a harvest as it is' : 'Go on with a harvest', before.map(x => (x === was ? (on ? { ...rest, left: true } : rest) : x)));
     }
-    function takeBackHarvest(id) {
-      const before = harvestEntries(), after = before.filter(x => x.id !== id);
+    function takeBackHarvest(...ids) {
+      const before = harvestEntries(), after = before.filter(x => !ids.includes(x.id));
       return before.length !== after.length && commit('Take back harvest entry', [{kind:'own',key:'harvestEntries',before,after:after.length ? after : null}], {page:true});
     }
     async function runEditRecords() {

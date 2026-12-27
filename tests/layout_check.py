@@ -83,11 +83,11 @@ with sync_playwright() as pw:
     # ── 1280 and 1024 wide (desktop/tablet) ──
     ctx, page = open_page(1280, 900)
     fit1280 = bar_fit(page, 1280)
-    check("at 1280 px the Map, the seven words and the open one's pages stand whole on one row, all ten pages switched on", fit1280["whole"] and fit1280["pages"] == 10 and len(fit1280["words"]) == 8, fit1280)
+    check("at 1280 px the Map, the seven words and the open one's pages stand whole on one row, all eleven pages switched on", fit1280["whole"] and fit1280["pages"] == 11 and len(fit1280["words"]) == 8, fit1280)
     page.screenshot(path=str(shots / "layout-1280.png"))
 
     fit1024 = bar_fit(page, 1024)
-    check("at 1024 px too, without wrapping or clipping", fit1024["whole"] and fit1024["pages"] == 10 and len(fit1024["words"]) == 8, fit1024)
+    check("at 1024 px too, without wrapping or clipping", fit1024["whole"] and fit1024["pages"] == 11 and len(fit1024["words"]) == 8, fit1024)
 
     # What's new is on the farm's page
     page.locator('[data-hook="farm-open"]').click(); page.wait_for_timeout(200)
@@ -336,7 +336,7 @@ with sync_playwright() as pw:
         const h = document.elementFromPoint(Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2));
         return !!h && (el.contains(h) || h.closest('dialog.pick-sheet') === dlg);
       };
-      const closeBtn = [...dlg.querySelectorAll('.dialog-actions button')].find(b => b.textContent.trim() === 'Close');
+      const closeBtn = dlg.querySelector('button[aria-label="Close"]');
       const saveBtn = hook('pick-save', dlg);
       const culls = dlg.querySelector('input[aria-label="Cull quantity"]');
       const histHead = dlg.querySelector('h3');
@@ -368,7 +368,7 @@ with sync_playwright() as pw:
         pg_h.evaluate("LRFUI.toast('Background notice', [{ label: 'Undo', run: () => {} }, { label: 'More', run: () => {} }])")
         pg_h.wait_for_timeout(150)
         during_open = pg_h.evaluate(PICK_CLEAR)
-        pg_h.locator('dialog.pick-sheet .dialog-actions button', has_text="Close").click()
+        pg_h.locator('dialog.pick-sheet button[aria-label="Close"]').click()
         pg_h.wait_for_timeout(200)
         pg_h.evaluate("LRFApp.undo()")
         pg_h.wait_for_timeout(200)

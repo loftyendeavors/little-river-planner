@@ -53,6 +53,14 @@ The weekly farm walk is the centre of the farm model (AGENTS.md §5). Water, fee
 
 **Two devices that recorded the same picking count it once.** It is the same picking when the planting, the day, the product and the amounts are the same and the rows don't say otherwise. The same pounds from other rows are two pickings. Where the rows only partly match, both are kept and the planner says so, for the grower to settle.
 
+**The harvest sheet is one page for every farm** (`js/harvestday.js`, #1379), first under Harvest: what to pick today, garden after garden, with the garden's beds beside it. Harvest opens it while something is left to pick.
+
+- **Where restaurants order,** it lists what the approved orders of the next delivery ask for, and "All ready" beside it lists everything that can be picked. What is asked is shared over the gardens that have the crop, as they are walked, in whole heads or quarter pounds, and nobody is sent to another garden for the last tenth of an order. A garden left short passes the rest on to the next. An order is never filled from what is grown for personal use; that is a line of its own. A crop left short for one delivery is still to be picked for the next one of the week.
+- **A harvest counts for the orders of the week it is picked in.** The + beside a crop in Orders and Inventory opens the full window on that week and on what is grown for sale, and asks which planting it came from where several could give it.
+- **Without an order there is only the forecast,** shown in gray. It is never recorded as it stands: the grower writes what was weighed or counted. The same holds on a farm without restaurants, which sees no word of kitchens or orders.
+- **"Only part" opens the bed that ends first.** The amount in the box follows the rows and the feet marked there, and can be typed over.
+- **A picking is recorded on the day it is made.** The sheet for a later delivery can be read and printed, and it can be picked for on any day of that week. Another day, or culls, goes through the one window "Record a harvest".
+
 **The gardens are listed in the order the grower walks them,** an order of the farm's own that is set by the grower. A garden it doesn't name comes after it, in the farm's own order. When two devices have changed it, one order stands whole; the two are never mixed.
 
 ## Steering: who decides, who sends, who explains

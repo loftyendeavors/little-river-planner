@@ -29,7 +29,7 @@
 
   const topics = {
     tasks: 'sow',
-    harvest: 'sow',
+    harvest: 'pick',
     stock: 'seeds',
     forecast: 'harvest',
     orders: 'orders',

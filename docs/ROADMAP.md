@@ -119,7 +119,7 @@ Every kept page has one issue a builder can work from. The drawings are on the b
 | #1308 | Orders, Inventory, Invoices | December 26 over | First orders about April 19 |
 | #1318 | Delivery days | #1308 step 1, and the chef's page sending its time (#1386 step 2); over today's Orders if #1308 isn't in by March 1 | |
 | **#1299**, **#1304** | Today; putting off a job | nothing | **Done** December 27 (#1437 to #1492, and Water, Running out and Revenue after them) |
-| #1379 | Harvest sheet | the Map (#1391) | |
+| #1379 | Harvest sheet | the Map (#1391) | **Done** December 27 (#1547, #1548) |
 | #1303 | Timeline | nothing | **Done** December 27 (#1470, #1496, #1507, #1512). Left: the season strip as a ruler, off until asked for |
 | #1305 | Successions on the Map | the Map (#1391) | |
 | #1378 | Which bed | the Map (#1391, #1392), #1102 | |
