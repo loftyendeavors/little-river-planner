@@ -63,8 +63,12 @@
   /** The start of a backup file's name: the farm's own name as a file can carry it, where the plan says one of its own. */
   const fileStem = () => { const name = String((state.plan && state.plan.settings && state.plan.settings.farm) || '').trim(), farm = name.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40); return `${farm || (name ? 'farm' : 'little-river')}-plan`; };   // accents are dropped, not their letters; a name with no letter a file can carry is "farm"
   function select(sel) { state.sel = sel; if (sel) document.body.dataset.sel = sel.type; else delete document.body.dataset.sel; emit('sel'); }
-  function setView(view) {
-    state.view = view; document.body.dataset.view = view;
+  /** A page with something typed and not saved asks before it is left: it is handed the way on, and keeps the page up by answering true. */
+  let leaving = null;
+  function setView(view, again = () => setView(view)) {
+    if (leaving && view !== state.view && leaving(again)) return;
+    state.view = view;
+    document.body.dataset.view = view;
     emit('view');
   }
   const onMap = () => state.view === 'map';
@@ -169,11 +173,12 @@
    * A change made here to a crop, variety, garden or bed is a statement about the farm. It is noted beside the plan,
    * in the same step, so that loading a newer full backup does not quietly take it back (see IO.carry).
    */
-  function noted(ops) {
-    const lists = { crop: 'crops', variety: 'varieties', garden: 'gardens', bed: 'beds' }, was = (state.plan.lrfNext || {}).facts || null;
+  function noted(ops, plan = state.plan) {
+    const lists = { crop: 'crops', variety: 'varieties', garden: 'gardens', bed: 'beds' }, own = ops.find(op => op.kind === 'own' && op.key === 'facts');
+    const was = own ? own.after : (plan.lrfNext || {}).facts || null;   // a step may write the notes itself: these go on top of its own
     let facts = was;
     for (const op of ops) if (lists[op.kind] && op.after) facts = IO.note(facts, lists[op.kind], op.before, op.after, op.kind === 'crop' && Lib.crops.some(c => c.id === op.after.id));
-    return JSON.stringify(facts) === JSON.stringify(was) ? ops : [...ops, { kind: 'own', key: 'facts', before: was, after: facts }];
+    return JSON.stringify(facts) === JSON.stringify(was) ? ops : own ? ops.map(op => (op === own ? { ...op, after: facts } : op)) : [...ops, { kind: 'own', key: 'facts', before: was, after: facts }];
   }
   /**
    * Everything that turns an edit down, and the plan as the edit would leave it. Nothing is written and nothing is said:
@@ -200,7 +205,7 @@
     }
     ops = settleLines(ops);
     ops = settlePlaces(ops);
-    if (!isSample()) ops = noted(ops);
+    if (!isSample() && !options.noted) ops = noted(ops);   // `noted`: the steps bring their notes, and one put back would be noted again as new
     const prebuilt = options.prebuilt;
     const reuse = Boolean(prebuilt && ops === rawOps && prebuilt.basePlan === state.plan && prebuilt.plan && prebuilt.engine);
     let plan = reuse ? prebuilt.plan : withOps(state.plan, ops, 'do');
@@ -623,6 +628,7 @@
   });
 
   const assumeMod = root.LRFAppAssume.create({
+    noted,
     E,
     Lib,
     IO,
@@ -835,7 +841,7 @@
 
   root.LRFApp = {
     state, on, emit, start, planYear, setDate, select, setView, onMap, arm, bedLabel, cropLabel,
-    commit, undo, redo, lastChange, refuse, setLines, setOnMap, setShort, setUse, setGives, setPlantedIn, farmDates: assumeMod.farmDates, farmDatesPreview: assumeMod.farmDatesPreview, setFarmDates: assumeMod.setFarmDates, setFarmInfo: assumeMod.setFarmInfo, setPlace: assumeMod.setPlace, land, keepLand, backPhoto, feature: assumeMod.feature, shows: assumeMod.shows, seenEngine: assumeMod.seenEngine, setFeature: assumeMod.setFeature, friendsFarm: assumeMod.friendsFarm, shareDrop: placeMod.shareDrop, applyShare: placeMod.applyShare, askShare: placeMod.askShare, asksToShare: placeMod.asksToShare, equalShares: placeMod.equalShares, planVarieties: placeMod.planVarieties, addVarieties: placeMod.addVarieties, sendToWait: placeMod.sendToWait, updatePlanting, updateBeds, removePlantings: placeMod.removePlantings, preview: placeMod.preview, place: placeMod.place, addPlantings: placeMod.addPlantings, openAhead: placeMod.openAhead, setAssumption: assumeMod.setAssumption, setGardenType: assumeMod.setGardenType, setStart: assumeMod.setStart, setStarts: assumeMod.setStarts, setYield: assumeMod.setYield, setSell: assumeMod.setSell, setSellV: assumeMod.setSellV, setLooked: assumeMod.setLooked, setHouseFarm: assumeMod.setHouseFarm, weeklyOverplanting: assumeMod.weeklyOverplanting, setWeeklyOverplanting: assumeMod.setWeeklyOverplanting, lastPicking: assumeMod.lastPicking, setLastPicking: assumeMod.setLastPicking, addThing: assumeMod.addThing, setThing: assumeMod.setThing, removeThing: assumeMod.removeThing, thingWaits: assumeMod.thingWaits, thingWhy: assumeMod.thingWhy, THING_UNITS: assumeMod.THING_UNITS, sellOps: assumeMod.sellOps, thingsAfter: assumeMod.thingsAfter,
+    commit, undo, redo, lastChange, refuse, setLines, setOnMap, setShort, setUse, setGives, setPlantedIn, farmDates: assumeMod.farmDates, farmDatesPreview: assumeMod.farmDatesPreview, setFarmDates: assumeMod.setFarmDates, setFarmInfo: assumeMod.setFarmInfo, setPlace: assumeMod.setPlace, land, keepLand, backPhoto, setLookedAll: assumeMod.setLookedAll, draft: assumeMod.draft, saveDraft: assumeMod.saveDraft, onLeave: ask => { leaving = ask; }, feature: assumeMod.feature, shows: assumeMod.shows, seenEngine: assumeMod.seenEngine, setFeature: assumeMod.setFeature, friendsFarm: assumeMod.friendsFarm, shareDrop: placeMod.shareDrop, applyShare: placeMod.applyShare, askShare: placeMod.askShare, asksToShare: placeMod.asksToShare, equalShares: placeMod.equalShares, planVarieties: placeMod.planVarieties, addVarieties: placeMod.addVarieties, sendToWait: placeMod.sendToWait, updatePlanting, updateBeds, removePlantings: placeMod.removePlantings, preview: placeMod.preview, place: placeMod.place, addPlantings: placeMod.addPlantings, openAhead: placeMod.openAhead, setAssumption: assumeMod.setAssumption, setGardenType: assumeMod.setGardenType, setStart: assumeMod.setStart, setStarts: assumeMod.setStarts, setYield: assumeMod.setYield, setSell: assumeMod.setSell, setSellV: assumeMod.setSellV, setLooked: assumeMod.setLooked, setHouseFarm: assumeMod.setHouseFarm, weeklyOverplanting: assumeMod.weeklyOverplanting, setWeeklyOverplanting: assumeMod.setWeeklyOverplanting, lastPicking: assumeMod.lastPicking, setLastPicking: assumeMod.setLastPicking, addThing: assumeMod.addThing, setThing: assumeMod.setThing, removeThing: assumeMod.removeThing, thingWaits: assumeMod.thingWaits, thingWhy: assumeMod.thingWhy, THING_UNITS: assumeMod.THING_UNITS, sellOps: assumeMod.sellOps, thingsAfter: assumeMod.thingsAfter,
     auditSurvey: assumeMod.auditSurvey, auditStudy: assumeMod.auditStudy, auditPreview: assumeMod.auditPreview, auditApply: assumeMod.auditApply,
     waiting: placeMod.waiting, waitingOne: placeMod.waitingOne, placeWaiting: placeMod.placeWaiting, removeWaiting: placeMod.removeWaiting, updateWaiting: placeMod.updateWaiting, runs: placeMod.runs, pickRefusal: placeMod.pickRefusal, addRun: placeMod.addRun, removeRun: placeMod.removeRun, runEditRecords: placeMod.runEditRecords, editMembers: placeMod.editMembers, previewRunEdit: placeMod.previewRunEdit, applyRunEdit: placeMod.applyRunEdit, harvestEntries: placeMod.harvestEntries, harvestProducts: placeMod.harvestProducts, recordHarvest: placeMod.recordHarvest, takeBackHarvest: placeMod.takeBackHarvest, startPlan, startOver, startPlanCheck, canStartPlan: () => isSample() && !state.unreadable && !elsewhere() && !save.cloudMayHoldPlan(),
     revise: assumeMod.assume, impact: assumeMod.impact, varietyRecord: work.varietyRecord, keepVarietyRecord: work.keepVarietyRecord, keepThumb: work.keepThumb, addPhotos: work.addPhotos, openFiles: save.openFiles, rebuildThumbs: work.rebuildThumbs, photoGaps: work.photoGaps, photoSource: work.photoSource, loadInventory: work.loadInventory, stockBlock: work.stockBlock, inventoryNow: work.inventoryNow, stockNow: work.stockNow, editStock: work.editStock, packsFor: work.packsFor, coverFor: work.coverFor, sowingOf: work.sowingOf, recordSowing: work.recordSowing, takeBackSowing: work.takeBackSowing, sowAgain: work.sowAgain, takeBackAgain: work.takeBackAgain, recordSowings: work.recordSowings, takeBackSowings: work.takeBackSowings, planSowings: work.planSowings, recordWork: work.recordWork, previewWork: work.previewWork, takeBackWork: work.takeBackWork, delayWork: work.delayWork, delayCheck: work.delayCheck, skipWork: work.skipWork, noteWork: work.noteWork, failedRange: work.failedRange, previewFailed: work.previewFailed, failedBuyerRisks: work.failedBuyerRisks, markFailed: work.markFailed, seasonRecords: work.seasonRecords, takeBackSeason: work.takeBackSeason, today: todayText, uid, storage: () => (shared.store ? shared.store.backend : 'memory'), pending: () => !!(shared.store && shared.store.pending),

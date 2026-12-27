@@ -135,6 +135,7 @@ for part in ${@:-build node app1 app2 app3 app4 app5 app6 app7 app8 app9 site1 s
       ;;
     app9) sh $T/b.sh \
       crop-data \
+      crop-save \
       photo \
       seedcard \
       thumbs \
@@ -152,7 +153,7 @@ for part in ${@:-build node app1 app2 app3 app4 app5 app6 app7 app8 app9 site1 s
     site3) WIDTH=3440 sh $T/b.sh successions-site r1-site bedpanel-site season-site; sh $T/b.sh site; WIDTH=390 sh $T/b.sh rapid-tick-site ;;
     site4) WIDTH=1707 sh $T/b.sh today-first-site; WIDTH=3440 sh $T/b.sh tasks2-site forecast-site mixed-site ask-site swap-site; sh $T/b.sh photo-site hand-site ;;
     site5) sh $T/b.sh polish-site carry start-plan-site; WIDTHS=${WIDTHS:-1707,3440} sh $T/b.sh map-site; WIDTH=3440 sh $T/b.sh cleanup-site room-site; WIDTH=1480 sh $T/b.sh messages-site controls-site ;;
-    site6) WIDTH=3440 sh $T/b.sh crop-data-site; WIDTH=1707 sh $T/b.sh crop-data-site cleanup-site forecast-site look-site; sh $T/b.sh tour; WIDTHS=${WIDTHS:-1707,3440} sh $T/b.sh map-views-site; WIDTH=390 sh $T/b.sh bed-add-site ;;
+    site6) WIDTH=3440 sh $T/b.sh crop-data-site; WIDTH=1707 sh $T/b.sh crop-data-site cleanup-site forecast-site look-site; sh $T/b.sh tour crop-save-site; WIDTHS=${WIDTHS:-1707,3440} sh $T/b.sh map-views-site; WIDTH=390 sh $T/b.sh bed-add-site ;;
     new) sh $T/b.sh sup importer; WIDTH=3440 sh $T/b.sh sup-site importer-site ;;
     off) sh $T/b.sh offline ahead-off core-off sowing-off trays-off step2a-off f018-off step2b-off map-off ;;
     # a pull request's built site, as a smoke set (#264): each of these once, in place of site1 to site6, which main runs in full

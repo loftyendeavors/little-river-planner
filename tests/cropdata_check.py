@@ -6,7 +6,7 @@ import functools, http.server, json, os, shutil, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pages import go
+from pages import go, save_crops
 
 app, shots = Path(sys.argv[1]), Path(sys.argv[2])
 backup = sys.argv[3] if len(sys.argv) > 3 else None
@@ -67,8 +67,12 @@ def main():
         def toast():
             return page.evaluate("() => { const t = document.getElementById('toast'); return t.classList.contains('show') ? t.textContent : ''; }")
 
+        def agree():
+            return save_crops(page)
+
         def show(what):
-            """The key that shows only what wants a look, or only the prices to confirm: in the head, or under the three dots on a small screen."""
+            """The key that shows only what wants a look, or only the prices to confirm: in the head, or under the three dots on a small screen.
+            On the widest screens those prices stand beside the list, and there is no key."""
             if what == 'ask' and page.locator('#cdAsk .np-cr-r').count() and page.locator('#cdAsk').is_visible():
                 return
             if not page.query_selector(f'#cdHead [data-show="{what}"]'):
@@ -136,10 +140,7 @@ def main():
             row.click()
             row.fill('44')
             row.press('Enter')
-            settle()
-            if page.query_selector('dialog[open] .btn.primary'):
-                page.click('dialog[open] .btn.primary')
-                settle()
+            agree()
             got = page.evaluate('([id, env]) => LRFApp.state.engine.timingFor(id, null, env).bed', [cid, place])
             if got != 44 or page.evaluate('id => JSON.stringify(LRFApp.state.engine.startRule(id))', cid) != rule:
                 moved.append((start, got))
@@ -151,12 +152,6 @@ def main():
         def back_to(steps):
             page.evaluate("n => { while (LRFApp.state.undo.length > n) LRFApp.undo(); }", steps)
             settle()
-
-        def agree():
-            settle()
-            if page.query_selector('dialog[open] .btn.primary'):
-                page.click('dialog[open] .btn.primary')
-                settle()
 
         steps, kale = page.evaluate(STATE)['undo'], page.evaluate(CROP, 'Kale')
         rule = "id => { const r = LRFApp.state.engine.startRule(id); return [r.from, r.set]; }"
@@ -312,8 +307,9 @@ def main():
         sheet.click()
         sheet.fill('4.10')
         page.click(f'#cdList [data-crop="{page.evaluate(CROP, "Kale")}"] .np-cr-name')   # the press that leaves the box also lands
-        page.wait_for_timeout(120)
-        check('a price typed and then a press on another crop: the price is saved and confirmed, and the crop opens',
+        page.click('[data-hook="cd-leave-save"]')
+        page.wait_for_function("id => LRFCropView.state.cur === id", arg=page.evaluate(CROP, 'Kale'))
+        check('a price typed and then a press on another crop, answered with Save: the price is saved and confirmed, and the crop opens',
               page.evaluate('id => LRFApp.state.engine.harvestFor(id).price.mine', tomato) == 4.1 and page.evaluate(looked, tomato) and page.evaluate('LRFCropView.state.cur') == page.evaluate(CROP, 'Kale'))
         page.evaluate("() => { while (LRFApp.state.undo.length) LRFApp.undo({ quiet: true }); }")
 
@@ -324,6 +320,7 @@ def main():
         page.keyboard.press('ArrowDown')
         page.keyboard.press('ArrowDown')
         page.keyboard.press('Enter')
+        agree()
         page.wait_for_function("id => Boolean((LRFApp.state.engine.harvestFor(id).until || {}).heated)", arg=tomato)
         settle()
         page.wait_for_timeout(60)   # wait proves the menu does not reopen on a following frame
@@ -343,6 +340,7 @@ def main():
         page.click(end)
         settle()
         page.click('#cdEnds [role="option"]:nth-of-type(2)')
+        agree()
         page.wait_for_function("id => Boolean((LRFApp.state.engine.harvestFor(id).until || {}).heated)", arg=tomato)
         settle()
         page.wait_for_timeout(60)
@@ -352,6 +350,7 @@ def main():
         ptr_crop_reopened = bool(page.query_selector('#cdEnds'))
         page.fill(end, 'Oct 15')
         page.press(end, 'Enter')
+        agree()
         page.wait_for_function("id => (LRFApp.state.engine.harvestFor(id).until || {}).heated === '10-15'", arg=tomato)
         settle()
         page.wait_for_timeout(60)
@@ -369,9 +368,7 @@ def main():
         page.click(farm_end)
         settle()
         page.click('#cdEnds [role="option"]')
-        settle()
-        if page.query_selector('dialog[open] .btn.primary'):
-            page.click('dialog[open] .btn.primary')
+        agree()
         page.wait_for_function("() => Boolean(LRFApp.lastPicking('heated'))")
         settle()
         page.wait_for_timeout(60)
@@ -434,10 +431,7 @@ def main():
         for what, value in (('share', '30'), ('yield', '2'), ('price', '9')):
             page.fill(f'[data-key="thing|{tid}|{what}"]', value)
             page.press(f'[data-key="thing|{tid}|{what}"]', 'Enter')
-            page.wait_for_timeout(120)
-            if page.query_selector('dialog[open] .btn.primary'):
-                page.click('dialog[open] .btn.primary')
-                page.wait_for_timeout(120)
+            agree()
         counted = page.evaluate("([id, t]) => { const r = LRFForecast.build(LRFApp.seenEngine()).rows.filter(r => r.cropId === id && r.thing === t); return { rows: r.length, worth: r.reduce((n, x) => n + x.worth, 0), counts: LRFApp.state.engine.thingsOf(id)[0].counts }; }", [tomato, tid])
         check('with its share, yield and price in, it has a row and revenue of its own in the Forecast', counted['counts'] and counted['rows'] > 0 and counted['worth'] > 0, counted)
         # changing a second product's unit also asks for a typed crop price again
@@ -446,13 +440,11 @@ def main():
         crop_price.click()
         crop_price.fill(crop_price_val)
         crop_price.press('Enter')
-        settle()
+        agree()
         was_confirmed_th = page.evaluate("id => LRFCropData.priceConfirmed(LRFApp.state.engine.harvestFor(id), LRFApp.planYear())", tomato)
         other_unit = page.evaluate("id => LRFApp.state.engine.thingsOf(id)[0].unit === 'bunch' ? 'lb' : 'bunch'", tomato)
         page.select_option(f'[data-key="thing|{tid}|unit"]', other_unit)
-        page.wait_for_selector('dialog[open] .btn.primary')
-        page.click('dialog[open] .btn.primary')
-        settle()
+        agree()
         th_unconfirmed = page.evaluate("id => !LRFCropData.priceConfirmed(LRFApp.state.engine.harvestFor(id), LRFApp.planYear())", tomato) and bool(page.query_selector('[data-hook="cd-confirm"]'))
         undo()
         th_undone = page.evaluate("id => LRFCropData.priceConfirmed(LRFApp.state.engine.harvestFor(id), LRFApp.planYear())", tomato)
@@ -477,18 +469,18 @@ def main():
         check('a second unit is added from the unit’s menu with no price of its own yet, and the keyboard is on it', page.evaluate("id => LRFApp.state.engine.thingsOf(id)[0].price", crop) is None and page.evaluate("document.activeElement.dataset.key").endswith(f'{crop}|{lb}|price'))
         page.keyboard.type('5')
         page.keyboard.press('Enter')
-        page.wait_for_timeout(150)
+        agree()
         held = page.evaluate("([id, t]) => { const x = LRFApp.state.engine.thingsOf(id)[0]; return [x.price, x.counts, LRFCropView.crops().get(id).worth]; }", [crop, lb])
         check('its price alone is kept and not counted, and the page asks what it waits on', held[:2] == [5, False] and abs(held[2] - one['worth']) < 0.005 and page.locator('[data-hook="cd-sold"] [data-issue="product"]').count() == 2, held)
         page.locator('#cdSheet [data-issue="product"] button', has_text='25%').click()
-        page.wait_for_timeout(150)
+        agree()
         quarter = page.evaluate("id => LRFApp.state.engine.thingsOf(id)[0].share", crop)
         page.fill(f'[data-key="sold|{crop}|{lb}|helper"]', '0.5')
         page.press(f'[data-key="sold|{crop}|{lb}|helper"]', 'Enter')
-        page.wait_for_timeout(150)
+        agree()
         page.fill(f'[data-key="sold|{crop}|first|share"]', '60')
         page.press(f'[data-key="sold|{crop}|first|share"]', 'Enter')
-        page.wait_for_timeout(150)
+        agree()
         after = page.evaluate("([id, t]) => { const x = LRFApp.state.engine.thingsOf(id)[0], m = LRFCropView.crops().get(id); return { share: x.share, worth: m.worth, said: document.querySelector('[data-hook=\"cd-sold\"]').innerText }; }", [crop, lb])
         want = one['worth'] * 0.6 + one['worth'] / one['price'] * 0.4 * 0.5 * 5
         check('a share pressed is saved; 60% typed for the first unit leaves 40 for the second; and the crop brings both at their own prices, in every planting',
@@ -511,10 +503,12 @@ def main():
         row.click()
         row.fill('4.25')
         row.press('Enter')
-        page.wait_for_timeout(120)
+        page.wait_for_function("!document.querySelector('#cdWrap[aria-busy]')")
+        settle()
+        under = page.evaluate("id => { const k = document.activeElement.dataset.key || ''; return /^row[|].+[|]price$/.test(k) && k !== `row|${id}|price`; }", tomato)
+        agree()
         check('a price typed in One figure is that crop’s, confirmed and answered by name, and Enter goes to the price under it',
-              page.evaluate('id => LRFApp.state.engine.harvestFor(id).price.mine', tomato) == 4.25 and page.evaluate(looked, tomato) and said().startswith('Tomato')
-              and page.evaluate("id => { const k = document.activeElement.dataset.key || ''; return /^row[|].+[|]price$/.test(k) && k !== `row|${id}|price`; }", tomato), said())
+              under and page.evaluate('id => LRFApp.state.engine.harvestFor(id).price.mine', tomato) == 4.25 and page.evaluate(looked, tomato) and said().startswith('Tomato'), [under, said()])
         page.evaluate("() => { while (LRFApp.state.undo.length) LRFApp.undo({ quiet: true }); }")
         page.click('[data-hook="cd-table-close"]')
         settle()
@@ -527,10 +521,7 @@ def main():
         page.click('[data-hook="cd-confirm"]')
         settle()
         page.select_option(f'[data-key="unit|{tomato}"]', 'pint')
-        page.wait_for_timeout(120)
-        if page.query_selector('dialog[open] .btn.primary'):
-            page.click('dialog[open] .btn.primary')
-            page.wait_for_timeout(120)
+        agree()
         check('another unit turns no figure into another, and asks for the price to be confirmed again', page.evaluate("id => LRFApp.state.engine.harvestFor(id).unit.value", tomato) == 'pint' and not page.evaluate(looked, tomato) and bool(page.query_selector('[data-hook="cd-confirm"]')))
         page.evaluate("() => { while (LRFApp.state.undo.length) LRFApp.undo({ quiet: true }); }")
         settle()
@@ -541,13 +532,10 @@ def main():
         price_el.click()
         price_el.fill('4.10')
         price_el.press('Enter')
-        settle()
+        agree()
         after_typed = page.evaluate("id => ({ mine: LRFApp.state.engine.harvestFor(id).price.mine, confirmed: LRFCropData.priceConfirmed(LRFApp.state.engine.harvestFor(id), LRFApp.planYear()), open: LRFCropView.crops().open.length })", tomato)
         page.select_option(f'[data-key="unit|{tomato}"]', 'pint')
-        settle()
-        if page.query_selector('dialog[open] .btn.primary'):
-            page.click('dialog[open] .btn.primary')
-            settle()
+        agree()
         after_unit = page.evaluate("id => ({ unit: LRFApp.state.engine.harvestFor(id).unit.value, mine: LRFApp.state.engine.harvestFor(id).price.mine, confirmed: LRFCropData.priceConfirmed(LRFApp.state.engine.harvestFor(id), LRFApp.planYear()), open: LRFCropView.crops().open.length, inOpen: LRFCropView.crops().open.some(m => m.id === id), btn: Boolean(document.querySelector('[data-hook=\"cd-confirm\"]')) })", tomato)
         go(page, 'harvest')
         settle()
@@ -558,10 +546,7 @@ def main():
         settle()
         after_undo = page.evaluate("id => ({ unit: LRFApp.state.engine.harvestFor(id).unit.value, mine: LRFApp.state.engine.harvestFor(id).price.mine, confirmed: LRFCropData.priceConfirmed(LRFApp.state.engine.harvestFor(id), LRFApp.planYear()), open: LRFCropView.crops().open.length, btn: Boolean(document.querySelector('[data-hook=\"cd-confirm\"]')) })", tomato)
         page.select_option(f'[data-key="unit|{tomato}"]', 'pint')
-        settle()
-        if page.query_selector('dialog[open] .btn.primary'):
-            page.click('dialog[open] .btn.primary')
-            settle()
+        agree()
         page.click('[data-hook="cd-confirm"]')
         settle()
         after_tick = page.evaluate("id => ({ confirmed: LRFCropData.priceConfirmed(LRFApp.state.engine.harvestFor(id), LRFApp.planYear()), open: LRFCropView.crops().open.length })", tomato)
@@ -571,7 +556,7 @@ def main():
         price_el.click()
         price_el.fill('5.25')
         price_el.press('Enter')
-        settle()
+        agree()
         after_retype = page.evaluate("id => ({ mine: LRFApp.state.engine.harvestFor(id).price.mine, confirmed: LRFCropData.priceConfirmed(LRFApp.state.engine.harvestFor(id), LRFApp.planYear()), open: LRFCropView.crops().open.length })", tomato)
         page.evaluate("() => { while (LRFApp.state.undo.length) LRFApp.undo({ quiet: true }); }")
         settle()
@@ -591,7 +576,7 @@ def main():
         units = "id => LRFForecast.build(LRFApp.seenEngine()).rows.filter(r => r.cropId === id).reduce((n, r) => n + r.total, 0)"
         total = page.evaluate(units, basil)
         page.select_option(f'[data-key="picked|{basil}"]', 'weekly')
-        page.wait_for_timeout(120)
+        agree()
         check('turned to a yield a week, a crop picked for a set number of days is forecast to give what it gave, and the answer says so',
               total > 0 and abs(page.evaluate(units, basil) / total - 1) < 1e-6 and ' a week' in said() and 'in the season' in said(), [total, page.evaluate(units, basil), said()])
         page.evaluate("() => { while (LRFApp.state.undo.length) LRFApp.undo({ quiet: true }); }")
@@ -601,13 +586,13 @@ def main():
         total = page.evaluate(units, cherry)
         about = page.evaluate("() => [...document.querySelectorAll('#cdSheet .np-cr-g p')].map(p => p.textContent).find(t => t.startsWith('About ')) || ''")
         page.select_option(f'[data-key="picked|{cherry}"]', 'weekly')
-        page.wait_for_timeout(120)
+        agree()
         shown = page.evaluate("id => ['field', 'heated'].map(env => +[...document.querySelectorAll('#cdSheet input')].find(x => x.dataset.key && x.dataset.key.endsWith(`|${id}|${env}|yield`)).value)", cherry)
         check('a crop picked to the season’s end, turned to a yield a week, gives what it gave; each place’s box and the sheet’s line before the press say its own week',
               total > 0 and abs(page.evaluate(units, cherry) / total - 1) < 1e-6 and 0 < shown[1] < shown[0] < stood[0] and all(str(x) in about for x in shown), [total, page.evaluate(units, cherry), shown, about, said()])
         page.evaluate("() => { LRFApp.state.undo.length = 0; }")   # as on another day
         page.select_option(f'[data-key="picked|{cherry}"]', 'spread')
-        page.wait_for_timeout(120)
+        agree()
         check('and turned back on another day it reads as it did before', page.evaluate("id => [LRFApp.state.engine.harvestFor(id).cells.field.value, JSON.stringify(LRFApp.state.plan.assumptions || null)]", cherry) == stood, said())
         page.evaluate("() => { LRFApp.state.undo.length = 0; }")
         page.evaluate("() => { while (LRFApp.state.undo.length) LRFApp.undo({ quiet: true }); }")
@@ -648,12 +633,10 @@ def main():
                     el.click()
                     el.fill(str(int(number) - 1 if number >= 20 else int(number) + 1))
                     el.press('Enter')
-                settle()
-                dialog = page.query_selector('dialog[open] .btn.primary')
-                if dialog:
-                    dialog.click()
-                    settle()
-                page.wait_for_timeout(20)
+                page.wait_for_function("!document.querySelector('#cdWrap[aria-busy]')")
+                if not key.startswith('unit+|') and page.evaluate('() => LRFApp.contentKey()') != start:   # one more unit is a line added, at once
+                    bad.append((name, key, 'written before Save'))
+                agree()
                 tried += 1
                 now = page.evaluate('() => LRFApp.contentKey()')
                 if now == start:
@@ -670,7 +653,7 @@ def main():
                 if page.evaluate('() => LRFApp.contentKey()') != start:
                     bad.append((name, key, 'not taken back'))
                 page.evaluate("n => { if (n) LRFCropView.open(n); }", 'farm' if name == 'farm' else page.evaluate(CROP, name))
-        check('every figure and menu on the sheets saves, is answered on the page alone, and one Undo takes it back whole', not bad and tried > 100, (tried, bad[:8]))
+        check('every figure and menu on the sheets waits for Save, is answered on the page alone, and one Undo takes it back whole', not bad and tried > 100, (tried, bad[:8]))
 
         check('nothing on any page says Assumptions', not page.evaluate("() => /assumption/i.test(document.body.innerHTML)"))
         # #647: Crops open and price edit reuse LRFForecast.kept and prebuilt engine (no uncached F.build storms)
@@ -739,7 +722,7 @@ def main():
                 price_box.click()
                 price_box.fill(f'{keep_pick["price"] + 0.41:.2f}')
                 price_box.press('Enter')
-                settle()
+                agree()
             keep_res = page.evaluate("""async (id) => {
               const hadBanner = !!document.querySelector('[data-hook="cd-said"]');
               const ls = document.querySelector('#cdList .np-cr-scroll'), si = document.querySelector('#cdSheet .np-cr-in');

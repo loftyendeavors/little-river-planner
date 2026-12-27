@@ -138,7 +138,7 @@ script() {
     bedpanel) SCRIPT=$T/mutate_bp.py; ARGS="$APP $F $T" ;;
     mixed) SCRIPT=$T/mutate_mx.py; ARGS="$APP $F $T" ;;
     season) SCRIPT=$T/mutate_season.py; ARGS="$APP $F $T $REPO" ;;
-    crop-data) SCRIPT=$T/mutate_cropdata.py; ARGS="$APP $F $T" ;;   # the Crop data page (page)
+    crop-data) SCRIPT=$T/mutate_cropdata.py; ARGS="$APP $F $T" ;;   # the Crop data page (page), and what waits there for Save (save)
     things) SCRIPT=$T/mutate_things.py; ARGS="$APP $F $T $PLAN $W/old $ZIP" ;;
     ask) SCRIPT=$T/mutate_ask.py; ARGS="$APP $F $T" ;;
     cleanup) SCRIPT=$T/mutate_cleanup.py; ARGS="$APP $F $T" ;;

@@ -298,21 +298,20 @@ def run(browser, open_pages, close_page):
         page.keyboard.press("ArrowRight"); page.wait_for_timeout(100); typed["typing"] = js(TIP)
         page.keyboard.press("Escape"); js("document.activeElement && document.activeElement.blur(); return 1;")
         # down a column: Tab into a box, a figure typed and Enter; the box drawn again and given focus back brings no hint
-        undo0 = js("return S.undo.length;")
         page.mouse.move(2, 715); box.focus(); page.keyboard.press("Shift+Tab"); page.keyboard.press("Tab"); page.wait_for_timeout(150)
         page.keyboard.press("Control+a"); page.keyboard.type("30"); page.keyboard.press("Enter"); page.wait_for_timeout(500)
-        typed["entered"] = js(TIP); typed["changed"] = js("return S.undo.length;") > undo0; typed["focus"] = js("return !!(document.activeElement && document.activeElement.matches('input'));")
-        if typed["changed"]: js("A.undo(); return 1;"); page.wait_for_timeout(300)
+        typed["entered"] = js(TIP); typed["changed"] = js("return document.querySelectorAll('#cdSheet :is(input, select).on').length > 0;");   # it waits for Save
+        typed["focus"] = js("return !!(document.activeElement && document.activeElement.matches('input'));")
+        if typed["changed"]: js("document.querySelector('[data-hook=cd-cancel]').click(); return 1;"); page.wait_for_timeout(300)
         js("document.activeElement && document.activeElement.blur(); return 1;")
     # an arrow in a drop-down changes its value; the table drawn again gives the new drop-down the focus: no hint
     pick = page.locator("#cdSheet select.np-cr-f[title][data-key^='frost|']").filter(visible=True).first
     arrow = {"subject": pick.count() > 0}
     if pick.count():
-        u0 = js("return S.undo.length;")
         page.mouse.move(2, 715); pick.focus(); page.keyboard.press("Shift+Tab"); page.keyboard.press("Tab"); page.wait_for_timeout(150)
         arrow["keyed"] = js(TIP); page.keyboard.press("ArrowDown"); page.wait_for_timeout(500)
-        arrow.update({"changed": js("return S.undo.length;") > u0, "after": js(TIP), "focus": js("return document.activeElement.tagName;")})
-        if arrow["changed"]: js("A.undo(); return 1;"); page.wait_for_timeout(300)
+        arrow.update({"changed": js("return document.querySelectorAll('#cdSheet :is(input, select).on').length > 0;"), "after": js(TIP), "focus": js("return document.activeElement.tagName;")})
+        if arrow["changed"]: js("document.querySelector('[data-hook=cd-cancel]').click(); return 1;"); page.wait_for_timeout(300)
         js("document.activeElement && document.activeElement.blur(); return 1;")
     check("7. an arrow that changes a drop-down's value, the drop-down given focus back brings no hint", arrow.get("subject") and bool(arrow.get("keyed")) and arrow.get("changed") and arrow.get("after") is None, arrow)
     check("7. a figure typed and Enter down a column, the box given focus back brings no hint", typed.get("subject") and typed.get("changed") and typed.get("entered") is None, typed)

@@ -2611,8 +2611,10 @@
     if (phone !== was && App.state.ready) render();
   }
   function openPage(view) {
+    const was = phonePage;
     phonePage = view;
-    App.setView(view);
+    App.setView(view, () => openPage(view));
+    if (App.state.view !== view) phonePage = was;   // the page being left asks first, and is still the one that is up
   }
   function leavePhone() { fullHere = true; fitPhone(); }
   function toPhone() {

@@ -8,7 +8,7 @@ import functools, http.server, json, os, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pages import go, more
+from pages import go, more, save_crops
 
 target, shots = Path(sys.argv[1]), Path(sys.argv[2])
 shots.mkdir(parents=True, exist_ok=True)
@@ -303,10 +303,7 @@ with sync_playwright() as pw:
         """, cid)
         page.fill(f'#cdSheet [data-key="strip|{cid}|heated|end"]', 'Oct 15')
         page.keyboard.press('Enter')
-        page.wait_for_timeout(500)
-        if page.locator('dialog[open] .btn.primary').count():
-            page.locator('dialog[open] .btn.primary').click()
-            page.wait_for_timeout(400)
+        save_crops(page)
         said = js(page, "return (document.querySelector('[data-hook=cd-said]') || {}).textContent || '';")
         check("the answer says how many Pull out rows on Tasks move", want > 0 and f"{want} Pull out row{'' if want == 1 else 's'} on Tasks" in said, {"want": want, "said": said})
         js(page, "A.undo();")

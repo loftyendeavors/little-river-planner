@@ -17,7 +17,8 @@
  */
 (function (root) {
   'use strict';
-  const App = root.LRFApp, UI = root.LRFUI, F = root.LRFForecast, D = root.LRFCropData;
+  let App = root.LRFApp;   // or the plan with what waits for Save in it, while js/cropview.js draws and writes there (`on`)
+  const UI = root.LRFUI, F = root.LRFForecast, D = root.LRFCropData;
   const { h, num } = UI;
   const { PLACE, SHORT } = D;
   const PATTERN = { weekly: 'Gradually', once: 'Clear', spread: 'On demand' };
@@ -59,9 +60,12 @@
   }
   /** Sell the crop by one more unit. It opens the crop, where what it waits on is asked, and goes to the new line's price. `at`: 'row' or 'sold'. */
   function sellAlso(m, unit, at) {
-    root.LRFCropView.open(m.id);
-    const id = App.addThing(m.id, { name: D.soldName(unit), from: 'harvest', unit });
-    if (id) root.LRFCropView.focusNext(`${at}|${m.id}|${id}|price`);
+    let id = false;
+    root.LRFCropView.leave(m.id, () => {
+      root.LRFCropView.open(m.id);
+      id = App.addThing(m.id, { name: D.soldName(unit), from: 'harvest', unit });
+      if (id) root.LRFCropView.focusNext(`${at}|${m.id}|${id}|price`);
+    });
     return !!id;
   }
   function addUnit(m) {
@@ -86,7 +90,7 @@
   /** Its unit: changed here, or taken away. */
   function unitBox(m, line, at, pick) {
     const t = line.t, units = D.isUnit(t) ? unitsLeft(m, t.unit) : [...new Set([...App.THING_UNITS, t.unit])];
-    return pick({ key: `${at}|${m.id}|${t.id}|unit`, value: t.unit, mine: true, label: `${m.c.name} ${t.name}, sold by`, options: [...units.map(u => [u, u]), null, ['remove', 'Remove']], save: to => setUnit(m, t, to) });
+    return pick({ key: `${at}|${m.id}|${t.id}|unit`, value: t.unit, mine: true, label: `${m.c.name} ${t.name}, sold by`, options: [...units.map(u => [u, u]), null, ['remove', 'Remove']], now: to => to === 'remove', save: to => setUnit(m, t, to) });
   }
   const amount = n => num(n, n < 10 ? 1 : 0);
   const worded = (n, unit) => `${amount(n)} ${unit === 'each' ? '' : F.unitWord(n, unit) || unit}`.trim();
@@ -129,7 +133,7 @@
     if (i.ask === 'price') return [`What is the price ${D.isUnit(t) ? t.name : `of ${t.name}`}?`, [['', 'Type it', go('price')]]];
     if (i.ask !== 'share') return [helper(t).ask, [['', 'Type it', go('helper')]]];
     const room = 100 - m.lines.filter(line => line.t && line.id !== t.id).reduce((n, line) => n + (line.share || 0), 0);
-    const answers = [['A quarter', 25], ['Half', 50], ['Most', 75]].filter(([, n]) => n <= room).map(([word, n]) => [word, `${n}%`, () => root.LRFCropView.act(() => setShare(m, t, n))]);
+    const answers = [['A quarter', 25], ['Half', 50], ['Most', 75]].filter(([, n]) => n <= room).map(([word, n]) => [word, `${n}%`, () => root.LRFCropView.hold(`sold|${m.id}|${t.id}|share`, n)]);
     return [`How much of the harvest is sold ${D.isUnit(t) ? t.name : `as ${t.name}`}?`, [...answers, ['', answers.length ? 'Another share' : 'Type it', go('share')]]];
   }
   function part(eng, m, t, { line, box, pick }) {
@@ -196,5 +200,5 @@
   /** What the crop's products come to, in words, for its sheet: only where it sells more than its own line, and no table says it. */
   const sold = m => (m.units.length < 2 || m.lines.length ? '' : m.units.filter(u => u.total > 0).map(u => `${num(u.total)} ${u.unit === 'each' ? '' : many(u.unit)}`.trim()).join(', '));
 
-  root.LRFThings = { parts, table, question, addUnit, sellAlso, unitsLeft, priceBox, unitBox, list, sold, SHORT, plural };
+  root.LRFThings = { on: app => { App = app; }, parts, table, question, addUnit, sellAlso, unitsLeft, priceBox, unitBox, list, sold, SHORT, plural };
 })(window);
