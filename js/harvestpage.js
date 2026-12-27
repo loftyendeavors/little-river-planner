@@ -12,6 +12,7 @@
   'use strict';
   const App = root.LRFApp, E = root.LRFEngine, F = root.LRFForecast, P = root.LRFParts, H = root.LRFHarvestDay, Bed = root.LRFHarvestBed, Orders = root.LRFOrders;
   const { $, h, add, clear, num, day: said, toast } = root.LRFUI;
+  const AGAIN = 700;   // milliseconds in which a second press of a key is taken for the first: by then another amount stands under the finger
   const LATE = 30000;   // how old the orders may be, in milliseconds, before coming to the page reads them again
   const ui = { day: '', mode: '', at: '', typed: '', part: null, screen: 'list' };   // at: the line in hand. typed: the amount as the grower wrote it. screen: what a phone shows, 'list', 'crop' or 'picked'
   const book = { reading: false, read: 0, error: '' };
@@ -21,14 +22,15 @@
   const plural = (n, one, many = `${one}s`) => `${num(n)} ${n === 1 ? one : many}`;
   const unitOf = (x, n) => F.unitWord(n, x.unit, x.group), amount = (x, n) => `${num(n, 3)} ${unitOf(x, n)}`;
   const nameOfGarden = id => App.state.engine.plan.gardens.find(g => g.id === id)?.name || '';
-  let m = null;
+  let m = null, pressed = 0;   // pressed: when a key last changed the harvest log
 
   // ── what there is to pick ──
   function read() {
     const eng = App.seenEngine(), today = App.today(), sh = App.shows(eng), view = Orders.lastBook(App), days = view ? Orders.deliveryDays(view) : [], open = d => d.sent !== d.orders.length;
     const next = days.find(d => d.day >= today && open(d) && d.orders.some(o => o.state === 'reserved' || o.state === 'final')), day = ui.day || (next ? next.day : today), of = days.find(d => d.day === day);
-    const wanted = of ? Orders.wanted(view, day, { app: App, F }) : null, asked = wanted && wanted.size ? wanted : null;
-    const got = H.read({ eng, day, today, entries: App.harvestEntries(), order: root.LRFPlanShape.harvestOrder(App.state.plan), shown: sh.planting, asked });
+    const wants = d => Orders.wanted(view, d, { app: App, F }), wanted = of ? wants(day) : null, asked = wanted && wanted.size ? wanted : null, monday = E.d2s(E.addDays(E.s2d(day), -((E.s2d(day).getDay() + 6) % 7)));
+    const before = new Map(asked ? days.filter(d => d.day >= monday && d.day < day).flatMap(d => [...wants(d.day).keys()].map(key => [key, d.day])) : []);
+    const got = H.read({ eng, day, today, entries: App.harvestEntries(), order: root.LRFPlanShape.harvestOrder(App.state.plan), shown: sh.planting, asked, before });
     const mode = asked && ui.mode !== 'ready' ? 'ordered' : 'ready', lines = got[mode], stops = H.stops(lines, nameOfGarden);
     for (const s of stops) for (const x of s.lines) x.stop = s;
     m = { ...got, days, of, asked: !!asked, mode, lines, stops, left: lines.filter(x => !x.done), picked: lines.filter(x => x.done), can: today >= got.week[0] && today <= got.week[1],
@@ -51,7 +53,7 @@
   const standsOf = x => H.ground(App.harvestRows(x.p.id), x, m.today);
   /** Where the picking begins: in the bed that ends first. */
   const startOf = x => (x.plantings.length ? H.from(x)[0] : null);
-  const where = x => (x.garden === null ? 'In no bed on this day' : [x.stop.name, H.numbers(x.plantings.map(p => p.bed))].filter(Boolean).join(' '));
+  const where = x => (x.garden === null ? (x.own ? 'Only in beds for personal use' : 'In no bed on this day') : [x.stop.name, H.numbers(x.plantings.map(p => p.bed))].filter(Boolean).join(' '));
   /** The same on a row: where a long name has no room it is the garden's that is cut, never the beds. */
   const whereRow = x => (x.garden === null ? h('small', where(x)) : h('small.np-hv-where', h('span', x.stop.name), h('span', H.numbers(x.plantings.map(p => p.bed)))));
   const kitchens = x => x.kitchens.map(k => `${k.name} ${num(k.amount, 3)}`).join(', ');
@@ -74,7 +76,9 @@
   }
 
   // ── what the grower does ──
+  const twice = () => Date.now() - pressed < AGAIN;
   function choose(key, { stay } = {}) {
+    pressed = 0;
     if (ui.at !== key || ui.part) letGo();
     ui.at = key;
     if (phone() && !stay) ui.screen = 'crop';
@@ -122,6 +126,7 @@
     return true;
   }
   function record() {
+    if (twice()) return;
     if (dayTurned()) {
       toast(`It is ${longDay(m.today)} now. Look over the sheet, then record.`);
       return;
@@ -134,18 +139,22 @@
     const each = ui.part ? [{ plantingId: ui.part.x.p.id, marketable: n, part: Bed.told(ui.part).list }] : H.fill(x, n);
     if (!App.recordHarvests(each.map(e => ({ id: App.uid(), date: m.today, thing: x.thing, unit: x.unit, culls: 0, ...e })))) return;
     const beds = each.map(e => x.plantings.find(p => p.p.id === e.plantingId).bed);
+    pressed = Date.now();
     toast(`Harvest recorded: ${amount(x, n)} of ${lower(x.name)}, ${x.stop.name} ${H.numbers(beds)}`, { label: 'Undo', run: App.undo });
     after(x);
   }
   function leave() {
     const x = m.at;
     if (!x.latest || !App.leaveHarvest(x.latest.id, true)) return;
+    pressed = Date.now();
     toast(`${x.name} left at ${amount(x, x.have)}`, { label: 'Undo', run: App.undo });
     after(x);
   }
   function takeBack() {
-    const x = m.at, last = x.now[x.now.length - 1];
-    if (last && App.takeBackHarvest(last.id)) toast(`Taken back: ${amount(x, last.marketable)} of ${lower(x.name)}`, { label: 'Undo', run: App.undo });
+    const x = m.at, last = H.together(x, App.harvestEntries());
+    if (!last.length || !App.takeBackHarvest(...last.map(e => e.id))) return;
+    pressed = Date.now();
+    toast(`Taken back: ${amount(x, last.reduce((n, e) => n + e.marketable, 0))} of ${lower(x.name)}`, { label: 'Undo', run: App.undo });
   }
   /** Once a crop is done the next in the walk is in hand; on a phone the list comes back, which has it at its head. */
   function after(was) {
@@ -186,21 +195,24 @@
   function band() {
     const x = m.at, part = ui.part, told = part && Bed.told(part), { n, sure } = given(x), start = startOf(x), whole = !x.done && x.have > 0, now = chosen(x), rest = part && x.ask ? Math.max(0, Math.round((x.need - (now || 0)) * 1000) / 1000) : 0;
     const eng = App.state.engine, beds = [...new Set(x.plantings.map(p => p.bed))], many = beds.length > 1 && start, one = !beds.length ? '' : eng.isTower(beds[0]) ? 'Tower' : eng.isSoilBed(beds[0]) ? 'Bed' : '', kind = one && many ? `${one}s` : one;
-    const input = h('input', { id: 'pickAmount', type: 'number', min: '0', step: F.counted(x.unit) ? '1' : 'any', inputmode: 'decimal', autocomplete: 'off', placeholder: sure ? '' : num(n, 3).replace(/,/g, ''), value: ui.typed || (sure || x.done ? String(n) : ''), disabled: x.done || !m.can || x.garden === null,
-      'aria-label': `${x.name} picked, ${unitOf(x, 2)}`, dataset: { hook: 'pick-amount' }, onfocus: () => input.select(), oninput: () => {
+    const input = h('input', { id: 'pickAmount', type: 'text', inputmode: F.counted(x.unit) ? 'numeric' : 'decimal', autocomplete: 'off', placeholder: sure ? '' : num(n, 3).replace(/,/g, ''), value: ui.typed || (sure || x.done ? String(n) : ''), disabled: x.done || !m.can || x.garden === null,
+      'aria-label': `${x.name} picked, ${unitOf(x, 2)}`, dataset: { hook: 'pick-amount' }, onfocus: () => {
+        if (!drawing) input.select();
+      }, oninput: () => {
+        pressed = 0;
         ui.typed = input.value;
         fit(input);
         unit.textContent = unitNow();
         keysAgain();
       }, onkeydown: e => {
-        if (e.key === 'Enter') record();
+        if (e.key === 'Enter' && !e.repeat) record();
       } });
     const small = phone(), word = unitOf(x, x.need), long = small && word.length > 3;   // on a phone a long unit is said once, on the key
     const unitNow = () => (x.done ? unitOf(x, n) : part && x.ask ? `of ${num(x.need, 3)}${long ? '' : ` ${word}`}` : whole && x.ask ? `${long ? '' : `${word} `}to go` : ui.typed || x.ask || small ? unitOf(x, Number(ui.typed) || n) : `${unitOf(x, n)} forecast`), unit = h('small', unitNow());
     const box = h('label.np-hv-amount', { dataset: { shut: String(input.disabled) } }, input, unit);
     fit(input);
     const title = x.done ? (shortOf(x) ? `${x.name}, ${shortOf(x)}` : x.name) : part ? `${told.words}${rest ? `, ${amount(x, rest)} to go` : ''}` : x.name;
-    const under = x.garden === null ? 'It stands in no bed on this day' : part ? `${x.name}, ${lower(one || 'Bed')} ${Bed.numberOf(part.x.bed)}` : x.done ? (x.now.length ? 'Picked today' : 'Picked this week') : whole ? `${num(x.have, 3)} of ${amount(x, x.total)} picked`
+    const under = x.garden === null ? where(x) : part ? `${x.name}, ${lower(one || 'Bed')} ${Bed.numberOf(part.x.bed)}` : x.done ? (x.now.length ? 'Picked today' : 'Picked this week') : whole ? `${num(x.have, 3)} of ${amount(x, x.total)} picked`
       : [`${kind} ${H.numbers(beds)}`.trim(), many ? `start at ${Bed.numberOf(start.bed)}` : ''].filter(Boolean).join(', ');
     const why = m.can && !x.done && x.plantings.length ? refusal(x) : m.can ? '' : `A picking is recorded on the day it is made. This sheet is for ${root.LRFUI.day(E.s2d(m.day))}.`;
     return h('div.np-hv-band', h('span.np-hv-photo', root.LRFThumbs.el({ cropId: x.cropId, label: x.name, size: small ? 56 : 72 })), box,
@@ -215,19 +227,28 @@
     el.style.setProperty('--np-chars', String(n));
     if (el.parentNode) el.parentNode.dataset.long = String(n > 2);
   };
+  /** The keys change places as a crop is picked: the second half of a double press does nothing on the one that came. */
+  const once = run => () => {
+    if (!twice()) run();
+  };
+  const goOn = once(() => {
+    if (!App.leaveHarvest(m.at.latest.id, false)) return;
+    pressed = Date.now();
+    draw();
+  });
   /** The two keys of the crop in hand: one that records, and one other way to go on. */
   function keys() {
     const x = m.at, big = phone(), n = chosen(x), out = [];
-    if (!m.can || x.garden === null) out.push(x.garden === null && m.can ? P.key('Record a harvest', () => root.LRFHarvestForm.open({ product: x, amount: x.need }), { look: 'white', big, hook: 'pick-form' }) : null);
+    if (!m.can || x.garden === null) out.push(x.garden === null && m.can ? P.key('Record a harvest', () => root.LRFHarvestForm.open({ product: x, amount: x.need, week: m.week[0] }), { look: 'white', big, hook: 'pick-form' }) : null);
     else if (x.done) {
-      if (x.left) out.push(P.key('Pick more', () => App.leaveHarvest(x.latest.id, false) && draw(), { look: 'white', big, hook: 'pick-more' }));
-      if (x.now.length) out.push(P.key('Take back', takeBack, { look: 'white', big, hook: 'pick-back' }));
+      if (x.left) out.push(P.key('Pick more', goOn, { look: 'white', big, hook: 'pick-more' }));
+      if (x.now.length) out.push(P.key('Take back', once(takeBack), { look: 'white', big, hook: 'pick-back' }));
     } else {
-      out.push(ui.part ? P.key(x.plantings.length > 1 ? 'All beds' : 'The whole bed', () => {
+      out.push(ui.part ? P.key(x.plantings.length > 1 ? 'All beds' : 'The whole bed', once(() => {
         letGo();
         draw();
-      }, { look: 'white', big, hook: 'pick-all' }) : x.have > 0 && x.latest ? P.key(`Leave at ${amount(x, x.have)}`, leave, { look: 'white', big, hook: 'pick-leave' })
-        : P.key('Only part', () => openBed(startOf(x)), { look: 'white', big, hook: 'pick-part' }));
+      }), { look: 'white', big, hook: 'pick-all' }) : x.have > 0 && x.latest ? P.key(`Leave at ${amount(x, x.have)}`, once(leave), { look: 'white', big, hook: 'pick-leave' })
+        : P.key('Only part', once(() => openBed(startOf(x))), { look: 'white', big, hook: 'pick-part' }));
       out.push(P.key(n === null ? 'Picked' : `Picked ${amount(x, n)}`, record, { look: 'go', big, shut: !!refusal(x), hook: 'pick-save' }));
     }
     return h('div.np-hv-keys', out);
@@ -242,7 +263,7 @@
 
   // ── the garden ──
   function bedsOf(x, room) {
-    if (!x.plantings.length) return h('p.np-hv-none', 'The plan has no bed of it to pick on this day.');
+    if (!x.plantings.length) return h('p.np-hv-none', x.own ? 'An order is filled from what is grown for sale.' : 'The plan has no bed of it to pick on this day.');
     const o = { line: x, others: x.stop.lines.filter(l => l !== x), start: x.done ? null : startOf(x), date: m.today, part: ui.part, press: openBed, other: l => choose(l.key, { stay: true }), moved, room };
     return !phone() && Bed.sides(x) ? Bed.garden(o) : Bed.strips(o);
   }
@@ -366,10 +387,10 @@
   function print() {
     let host = $('printSheet');
     if (!host) document.body.append(host = h('div', { id: 'printSheet' }));
-    const orders = m.asked && m.mode === 'ordered' ? [...new Set(m.lines.flatMap(x => x.kitchens.map(k => k.name)))].sort((a, b) => a.localeCompare(b)) : [], cell = (x, name) => x.kitchens.find(k => k.name === name);
+    const orders = m.asked && m.mode === 'ordered' ? [...new Set(m.lines.flatMap(x => x.kitchens.map(k => k.name)))].sort((a, b) => a.localeCompare(b)) : [], cell = (x, name) => x.kitchens.filter(k => k.name === name);   // a kitchen may have two orders on one day
     const remarks = m.of ? m.of.orders.filter(o => o.note && ['reserved', 'final'].includes(o.state)) : [];
     const beds = x => [...new Set(x.plantings.map(p => [Bed.nameOf(p), Bed.untilOf(p).replace('\u00a0', ' ')].filter(Boolean).join(', ')))].join('; ');
-    const each = (x, name) => (cell(x, name) ? [num(cell(x, name).amount, 3), cell(x, name).note ? h('small', cell(x, name).note) : null] : '–');
+    const each = (x, name) => (cell(x, name).length ? [num(cell(x, name).reduce((n, k) => n + k.amount, 0), 3), h('small', [...new Set(cell(x, name).map(k => k.note).filter(Boolean))].join(', '))] : '–');
     const rowOf = x => h('tr', h('td', String(x.stop.n)), h('td', h('b', x.name)), h('td', where(x), x.plantings.length ? h('small', beds(x)) : null),
       h('td', h('b', x.done ? 'Picked' : amount(x, x.need)), x.have > 0 ? h('small', `of ${amount(x, x.total)}`) : null), orders.map(name => h('td', each(x, name))), h('td'));
     add(clear(host), h('div.np-hv-paper', h('h1', `Harvest sheet · ${longDay(m.day)}`),
@@ -389,6 +410,7 @@
   }
 
   // ── drawing ──
+  let drawing = false;   // the box takes the focus back, and the grower did not press it
   function draw() {
     if (!here()) return;
     const host = $('pickWrap'), held = document.activeElement, hold = host.contains(held) ? held.id ? `#${held.id}` : held.dataset.line ? `[data-line="${root.CSS.escape(held.dataset.line)}"]` : held.dataset.bed ? `[data-bed="${root.CSS.escape(held.dataset.bed)}"]` : '' : '', scroll = host.querySelector('.np-hv-scroll, .np-hv-list'), top = scroll ? scroll.scrollTop : 0, was = host.dataset.screen;
@@ -399,7 +421,11 @@
     if (fill) fill();
     const now = host.querySelector('.np-hv-scroll, .np-hv-list');
     if (now && was === host.dataset.screen) now.scrollTop = top;
-    if (hold) (host.querySelector(hold) || { focus() {} }).focus({ preventScroll: true });
+    const to = hold && host.querySelector(hold);
+    if (!to) return;
+    drawing = !!ui.typed;   // an amount half written is gone on with, never marked to be written over
+    to.focus({ preventScroll: true });
+    drawing = false;
   }
   function init() {
     App.on('view', () => {

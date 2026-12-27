@@ -178,7 +178,7 @@ A planting's harvest is what it is counted by (plants, feet of bed or trays), ti
 
 - Press a crop to see its garden with the beds to pick from, and until when each can be picked. Where a restaurant has ordered, the amount is what is still asked, and **Picked** records it in one press. Without an order the gray figure is only the forecast: type what you weighed or counted.
 - **Only part** opens a bed to its rows. Press a row to leave it out, and pull the white handle to where you stopped. The next picking starts there.
-- **Leave at** ends a crop that came to less than was asked. The sheet says how much it is short. **Take back** removes a harvest of the day.
+- **Leave at** ends a crop that came to less than was asked. The sheet says how much it is short. **Take back** removes what was last recorded for it that day.
 - The day over the list changes to a later delivery, to see or print its sheet. **Print** makes a picking list for the wall.
 - Culls, or a harvest of another day: **Record a harvest** in Today, or from the three dots on a phone.
 

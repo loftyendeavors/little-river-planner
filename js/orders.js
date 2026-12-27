@@ -1401,9 +1401,11 @@
       }
 
       if (k==='harvest') {
-        const {app,F} = source, product = b.dataset.row && productOf(app,F,{row:b.dataset.row,unit:b.dataset.unit}) || undefined;
+        const {app,F} = source, week = b.dataset.week, product = b.dataset.row && productOf(app,F,{row:b.dataset.row,unit:b.dataset.unit}) || undefined;
+        // a harvest counts for the orders of the week it is picked in
+        if (week && localDay()<week) return void root.LRFUI.toast(`This is for the week of ${part(week,{month:'short',day:'numeric'})}. Its harvest is recorded in that week.`);
         // the amount still asked is written in only where the window is held to the crop it is asked of
-        return root.LRFHarvestForm.open({product,amount:product && Number(b.dataset.need)/1000 || 0,saved:()=>{
+        return root.LRFHarvestForm.open({product,week,amount:product && Number(b.dataset.need)/1000 || 0,saved:()=>{
           stale = true;
           app.sync()?.run?.('change');
         }});

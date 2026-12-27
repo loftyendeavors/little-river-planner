@@ -29,6 +29,7 @@ def run(page):
     line = lambda: js("(() => { const x = LRFHarvestPage.line(); return { key: x.key, name: x.name, unit: x.unit, have: x.have, need: x.need, done: x.done, left: x.left, beds: x.plantings.length, latest: x.latest && x.latest.id }; })()")
     keys = lambda: page.locator('#pickWrap [data-line]').evaluate_all("all => all.map(x => x.dataset.line)")
     pick_line = lambda key: page.locator(f'#pickWrap [data-line="{key}"]').click()
+    later = lambda: page.clock.run_for(1000)   # a second press at once is taken for the first
     off_side = lambda: js("(() => { const v = document.getElementById('pickView'); return v.scrollWidth - v.clientWidth; })()") > 1
     def fresh():
         """The page as it opens: on a phone from the bar below, else from Harvest above."""
@@ -67,7 +68,7 @@ def run(page):
     new = entries()[-1]
     check("the harvest keeps the amount, and which rows were picked and how far", new["marketable"] == 17 and new["date"] == DAY and [(r["row"], r["from"], r["to"]) for r in new["part"]] == [(i + 1, 0, to) for i in range(n - 1)], new)
     if PHONE: pick_line(key) if hook("pick-line").count() else None
-    now = line()
+    now = line(); later()
     check("the crop is begun, with the rest still to pick", now["key"] == key and now["have"] == 17 and now["need"] > 0 and not now["done"], now)
     hook("pick-part").click() if hook("pick-part").count() else page.locator('#pickWrap [data-bed]').first.click()
     if page.locator("#pickWrap [data-row]").count():
@@ -125,14 +126,25 @@ def run(page):
     js("""day => { const { read } = LRFHarvestDay, ask = (name, unit) => ({ name, unit, total: 10, need: 10, kitchens: [{ name: 'Kitchen', amount: 10 }] });
         Object.assign(LRFOrders, { lastBook: () => ({}), bookIsOld: () => false, deliveryDays: () => [{ day, sent: 0, pending: 0, orders: [{ state: 'reserved', name: 'Kitchen' }] }],
           wanted: () => new Map([['artichoke|head', ask('Artichokes', 'head')], ['lettuce_head|head', ask('Lettuce', 'head')]]) });
-        LRFHarvestDay.read = o => { const got = read(o); for (const x of got.lines) if (x.garden !== null) { x.ripe = 0; for (const p of x.plantings) p.ripe = 0; } return got; }; }""", DAY)
+        window.dry = false; LRFHarvestDay.read = o => { const got = read(o); if (window.dry) for (const x of got.lines) if (x.garden !== null) { x.ripe = 0; for (const p of x.plantings) p.ripe = 0; } return got; }; }""", DAY)
     fresh(); asked = keys(); pick_line(next(k for k in asked if k.startswith("artichoke")))
     check("a crop ordered that stands in no bed opens, and its harvest can be recorded", hook("pick-form").count() == 1 and "no bed" in page.locator("#pickWrap").inner_text(), [asked, page.locator("#pickWrap").inner_text()[:300]])
-    fresh(); pick_line(next(k for k in asked if k.startswith("lettuce_head"))); hook("pick-part").click(); count = len(entries()); hook("pick-save").click()
+    lettuce = next(k for k in asked if k.startswith("lettuce_head")); box = hook("pick-amount"); fresh(); pick_line(lettuce); count = len(entries()); hook("pick-save").dblclick()
+    check("a double press records once", sum(h["marketable"] for h in entries()[count:]) == 10, entries()[count:])
+    fresh(); pick_line(lettuce); count = len(entries()); box.click(); page.keyboard.type("1"); js("LRFHarvestPage.draw()"); page.keyboard.type("2."); js("LRFHarvestPage.draw()"); page.keyboard.type("5")
+    check("a page drawn again while an amount is typed keeps what is typed", box.input_value() == "12.5", box.input_value())
+    box.fill("4"); box.press("Enter"); page.keyboard.press("Enter")
+    check("and so does Enter pressed twice", sum(h["marketable"] for h in entries()[count:]) == 4, entries()[count:])
+    js("LRFApp.state.plan.plantings.filter(p => p.cropId === 'lettuce_head').slice(0, 2).forEach(p => { p.use = 'personal'; })")
+    js("LRFHarvestForm.open({ product: { cropId: 'lettuce_head', unit: 'head', thing: '' }, amount: 10, week: '2027-07-26' })"); form = page.locator('dialog[open]')
+    offered, own = form.get_by_label("Harvest planting").locator("option").evaluate_all("all => all.map(o => o.value)"), js("LRFApp.state.plan.plantings.filter(p => p.use === 'personal').map(p => p.id)")
+    check("for an order the window offers what is grown for sale in its week, and asks which", offered[0] == "" and len(offered) > 2 and not set(own) & set(offered) and form.get_by_label("Harvest date").get_attribute("min") == "2027-07-26" and form.locator('[data-hook="pick-save"]').is_disabled(), [offered, own])
+    page.keyboard.press("Escape"); js("() => { for (const p of LRFApp.state.plan.plantings) if (p.use === 'personal') delete p.use; window.dry = true; }")
+    fresh(); pick_line(lettuce); hook("pick-part").click(); count = len(entries()); hook("pick-save").click()
     check("part of a bed the forecast has nothing for is not recorded without an amount", page.locator("#pickWrap [data-row]").count() > 0 and len(entries()) == count, entries()[count:])
 
     # a sheet left open over midnight
-    fresh(); pick_line(next(k for k in asked if k.startswith("lettuce_head"))); hook("pick-amount").fill("3"); page.clock.set_system_time("2027-07-28T14:00:00Z"); hook("pick-save").click()
+    fresh(); pick_line(lettuce); hook("pick-amount").fill("3"); page.clock.set_system_time("2027-07-28T14:00:00Z"); hook("pick-save").click()
     check("a sheet left open over midnight records nothing for the day before", not [h for h in entries()[count:] if h["date"] == DAY], entries()[count:])
 
 with sync_playwright() as p:

@@ -1,18 +1,20 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* What there is to pick for a day, in the order the gardens are walked (#1379): no screen attached.
  *
- *   LRFHarvestDay.read({ eng, day, today, entries, order, shown, asked })
+ *   LRFHarvestDay.read({ eng, day, today, entries, order, shown, asked, before })
  *       -> { day, today, week: [first, last], lines, ordered, ready }    every line in walking order; ordered: those a kitchen has asked for
  *   LRFHarvestDay.stops(lines, nameOf)      -> [{ n, garden, name, lines }]: the lines of one garden stand together
  *   LRFHarvestDay.from(line)                -> its plantings with something to give, the one that ends first at the head
  *   LRFHarvestDay.fill(line, amount)        -> [{ plantingId, marketable }]   which plantings an amount comes from: the one that ends first, first
+ *   LRFHarvestDay.together(line, entries)   -> the line's last picking of today: every record that one press of the key wrote
  *   LRFHarvestDay.ground(stands, x, day)    -> { rows, feet, done }        a planting's rows, and how far each is picked already
  *   LRFHarvestDay.numbers(beds)             -> beds by their numbers: "12 to 15", "2 and 3", "1, 4 and 6 to 8"
  *   LRFHarvestDay.tidy(n, unit)             -> an estimate as it is said: whole pieces, whole pounds from ten up, half pounds under it
  *
  * day: the day the crops are wanted for; today: the day a picking is recorded on. asked: Map of a product's key (keyOf) to
  * { name, unit, total, need, kitchens: [{ name, amount }] }, in the unit it is sold by, from the approved orders (LRFOrders.wanted); null where no
- * restaurant orders. order: garden ids as they are walked (LRFPlanShape.harvestOrder).
+ * restaurant orders. before: Map of a product's key to the last day before this one, in its week, that a kitchen had it asked for: what was picked
+ * up to then was for that delivery, and left short for it. order: garden ids as they are walked (LRFPlanShape.harvestOrder).
  *
  * A line is one product of one garden. What is asked is shared over the gardens that have it, as they are walked, by what each has to give this
  * week (js/forecast.js); a garden where the picking was left short passes the rest on to the next that has any. A line with an order is done
@@ -34,7 +36,7 @@
     return n > 0 ? Math.max(0.25, Math.round(n * 2) / 2) : 0;
   }
 
-  function read({ eng, day, today, entries, order, shown = () => true, asked = null }) {
+  function read({ eng, day, today, entries, order, shown = () => true, asked = null, before = new Map() }) {
     const on = E.s2d(day), from = E.addDays(on, -((on.getDay() + 6) % 7)), week = [E.d2s(from), E.d2s(E.addDays(from, 6))];
     const model = F.kept(eng, { year: on.getFullYear() }), a = model.index(from), z = a + 6, d = model.index(on);
     const place = new Map(order.map((id, i) => [id, i])), gardenOf = p => (eng.bedOf(p.bedId) || {}).gardenId;
@@ -53,13 +55,15 @@
       });
     }
     function line(row, garden, all, ask, mark = '') {
-      const mine = all.flatMap(x => x.picks), now = mine.filter(h => h.date === today), before = entries.filter(h => mine.includes(h) && h.date <= day && inWeek(h)), latest = before[before.length - 1];
+      // latest: the last picking for this delivery. A late one is still picked for, so today's own count for a day that is past
+      const theirs = new Set(all.flatMap(x => x.picks)), mine = entries.filter(h => theirs.has(h)), now = mine.filter(h => h.date === today), since = (ask && before.get(row.key)) || '';
+      const latest = mine.filter(h => inWeek(h) && h.date > since && (h.date <= day || h.date === today)).pop();
       return { key: `${row.key}@${garden}${mark}`, product: row.key, cropId: row.cropId, thing: row.thing || '', unit: row.unit, group: row.group, name: row.name, garden, plantings: all, ripe: sum(all, x => x.ripe), personal: all.every(x => F.useOf(eng, x.p).personal),
         photo: all.length && all.every(x => x.p.varietyId === all[0].p.varietyId) ? all[0].p.varietyId || '' : '', ask, now, week: picked(mine, inWeek), latest };
     }
     const byGarden = all => [...new Set(all.map(x => x.garden))].sort((g, h) => place.get(g) - place.get(h)).map(g => [g, all.filter(x => x.garden === g)]);
 
-    const lines = [], seen = new Set();
+    const lines = [], seen = new Set(), own = new Set();   // own: ordered, and standing in beds for personal use
     /** What is asked of a product, shared over its gardens as they are walked. */
     function shared(row, mine, ask) {
       // what is already picked for it lies with the gardens it came from; the rest is asked where it stands
@@ -105,13 +109,14 @@
         seen.add(row.key);
         lines.push(...shared(row, byGarden(sold).map(([garden, list]) => line(row, garden, list, ask)), ask));
       }
-      if (!ask || sold.length) lines.push(...forecast(byGarden(rest).map(([garden, list]) => line(row, garden, list, null, sold.length ? '+' : ''))));
+      lines.push(...forecast(byGarden(rest).map(([garden, list]) => line(row, garden, list, null, ask ? '+' : ''))));
+      if (ask && rest.length) own.add(row.key);
     }
     // what was ordered and stands in no bed on that day still has to be seen
     for (const [key, ask] of asked || []) {
       if (seen.has(key)) continue;
       const [cropId, unit, thing = ''] = key.split('|');
-      lines.push({ key: `${key}@`, product: key, cropId, unit, thing, group: 'produce', name: ask.name, garden: null, plantings: [], ripe: 0, photo: '', ask, now: [], week: 0, latest: null, left: false, short: 0,
+      lines.push({ key: `${key}@`, product: key, cropId, unit, thing, group: 'produce', name: ask.name, garden: null, own: own.has(key), plantings: [], ripe: 0, photo: '', ask, now: [], week: 0, latest: null, left: false, short: 0,
         have: round(ask.total - ask.need), need: round(ask.need), total: round(ask.total), done: ask.need <= NONE, kitchens: ask.kitchens, whole: null });
     }
     const number = new Intl.Collator('en', { numeric: true }).compare, first = x => (x.plantings.length ? x.plantings.map(p => String(p.bed.bed)).sort(number)[0] : '');
@@ -151,6 +156,17 @@
     }
     return [...given].map(([x, n]) => ({ plantingId: x.p.id, marketable: round(n) }));
   }
+  /** What one press wrote stands together in the log, a record for each planting and none with rows marked; a press with rows marked wrote one. */
+  function together(line, entries) {
+    const out = [];
+    for (let i = entries.indexOf(line.now[line.now.length - 1]); i >= 0; i--) {
+      const h = entries[i];
+      if (!line.now.includes(h) || (out.length && (h.part || out.some(o => o.plantingId === h.plantingId)))) break;
+      out.push(h);
+      if (h.part) break;
+    }
+    return out;
+  }
   /**
    * A planting's rows and how far along each it is picked already: { rows, feet, done: [feet, a row] }. A crop picked once leaves bare ground, so every
    * picking counts; of one that is picked again and again only the day's own do. Null where it stands in no rows (stands: LRFApp.harvestRows).
@@ -177,5 +193,5 @@
     return words.length > 2 ? `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}` : words.join(' and ');
   }
 
-  return { read, stops, from, fill, ground, numbers, tidy, keyOf };
+  return { read, stops, from, fill, together, ground, numbers, tidy, keyOf };
 });

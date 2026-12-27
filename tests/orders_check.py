@@ -201,8 +201,12 @@ with sync_playwright() as p:
     check("other use is taken from what is free", [g.split()[0] for g in figures("Cucumbers")] == ["5.75", "0.25"] and free.locator("[data-go=use]").count() == 0, figures("Cucumbers"))
 
     # A short harvest is shared among the requests still to review
-    go("harvest", '[data-row="lettuce_head"]').click(); form = page.locator("dialog.pick-sheet")
-    check("the + of a crop opens the one harvest window on that crop", "Lettuce" in form.locator('[aria-label="Harvest planting"] option:checked').inner_text() and "head" in form.locator('[aria-label="Harvest product"] option:checked').inner_text())
+    page.evaluate("() => { const b = document.querySelector('[data-go=harvest][data-row=lettuce_head]'); b.dataset.was = b.dataset.week; b.dataset.week = '2027-08-02'; }"); go("harvest", '[data-row="lettuce_head"]').click()
+    check("a harvest for a later week's orders is not recorded in this one", page.locator("dialog.pick-sheet").count() == 0)
+    page.evaluate("() => { const b = document.querySelector('[data-go=harvest][data-row=lettuce_head]'); b.dataset.week = b.dataset.was; }"); go("harvest", '[data-row="lettuce_head"]').click(); form = page.locator("dialog.pick-sheet")
+    check("the + of a crop opens the one harvest window on that crop", all("Lettuce" in t for t in form.locator('[aria-label="Harvest planting"] option:not([value=""])').all_inner_texts()))
+    planting = form.locator('[aria-label="Harvest planting"]')
+    if not planting.input_value(): planting.select_option(index=1)
     form.locator('[aria-label="Marketable quantity"]').fill("16"); form.locator('[data-hook="pick-save"]').click(); synced(); page.wait_for_timeout(50); settle()
     go("orders").click(); openo(keys("Harbor Café")); go("sharing").click()
     parts = [i.input_value() for i in page.locator('[data-split="0"]').all()]

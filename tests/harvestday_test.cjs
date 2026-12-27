@@ -6,7 +6,8 @@
  *   3. An order is filled from what is grown to sell; the same crop kept for the farm's own table is a line of its own.
  *   4. A picking recorded brings the line down by what was picked; picked whole, or left short, it is done.
  *   5. An amount is taken from the bed that ends first, never past what it has while another has some, and adds up.
- *   6. The words for a set of beds.
+ *   6. Two deliveries in one week, a late one, and what one press wrote, taken back together.
+ *   7. The words for a set of beds.
  * usage: node harvestday_test.cjs <app-dir> <plan.json>
  */
 const path = require('path'), fs = require('fs');
@@ -55,6 +56,21 @@ const own = load(), kept = own.plantings.find(p => p.id === bed.p.id); kept.use 
 const mixed = H.read({ eng: E.create(own, Lib), day, today: day, entries: [], order: Shape.harvestOrder(own), asked: ask(LETTUCE, want) }).lines.filter(x => x.product === LETTUCE);
 check('an order asks nothing of a planting kept for personal use', mixed.filter(x => x.ask).every(x => x.plantings.every(y => y.p.id !== kept.id)));
 check('what is kept for personal use has a line of its own', mixed.some(x => !x.ask && x.personal && x.plantings.some(y => y.p.id === kept.id)) && new Set(mixed.map(x => x.key)).size === mixed.length, mixed.map(x => [x.key, x.personal]));
+
+for (const p of own.plantings) if (p.cropId === 'lettuce_head') p.use = 'personal';
+const table = H.read({ eng: E.create(own, Lib), day, today: day, entries: [], order: Shape.harvestOrder(own), asked: ask(LETTUCE, want) }).lines.filter(x => x.product === LETTUCE);
+check('ordered and grown only for personal use: the order is asked of no bed and says why, and the beds are still listed', table.filter(x => x.ask).length === 1 && table.find(x => x.ask).garden === null && table.find(x => x.ask).own && table.some(x => !x.ask && x.personal && x.need > 0), table.map(x => [x.key, x.need]));
+
+// two deliveries in one week: what was left short for the first says nothing of the second, and a late one can still be left short
+const tuesday = pick(bed, 5, { left: true }), friday = more => read({ day: '2027-07-30', today: '2027-07-28', asked: ask(LETTUCE, 6, 5), before: new Map([[LETTUCE, day]]), entries: [tuesday], ...more }).lines.find(x => x.ask && x.garden === first.garden);
+check('a crop left short for one delivery is still to be picked for the next', !friday().done && friday().need > 0 && !friday().latest, [friday().done, friday().need]);
+check('and it can be left short for that one too', friday({ entries: [tuesday, pick(bed, 1, { date: '2027-07-28', left: true })] }).done);
+check('a picking made after the day of a late delivery counts for it', read({ today: '2027-07-28', asked: ask(LETTUCE, 6, 5), entries: [pick(bed, 1, { date: '2027-07-28', left: true })] }).lines.find(x => x.ask && x.garden === first.garden).done);
+
+// what one press wrote is taken back together
+const rowed = x => ({ ...x, part: [] }), [a, b, c] = [pick(bed, 2), pick(bed, 3), { ...pick(bed, 4), plantingId: 'another' }], back = (...log) => H.together({ now: log }, log).map(h => h.marketable).join();
+check('a picking over two plantings is taken back whole, and an earlier one of the same planting stays', back(a, b, c) === '4,3' && back(a, b) === '3', back(a, b, c));
+check('a picking of marked rows is one of its own', back(a, rowed(c)) === '4' && back(rowed(a), c) === '4', [back(a, rowed(c)), back(rowed(a), c)]);
 
 // no order: the forecast, and any whole picking ends it
 const free = lots[0], one = H.from(free)[0], after = more => read({ entries: [pick(one, 3, more)] }).lines.find(x => x.key === free.key);

@@ -2,16 +2,18 @@
 /* Record a harvest in full (#1379): the window for what the harvest sheet has no line for, that is another day, culls, or a planting that is not
  * listed. It also shows what a day has recorded and takes an entry back. Every page opens this one window (Today, Orders, Find, the harvest sheet).
  *
- *   LRFHarvestForm.open({ date, product, amount, saved })
+ *   LRFHarvestForm.open({ date, product, amount, week, saved })
  *      product: { cropId, unit, thing }: only plantings that give it are offered. amount: written in the box to begin with. saved(): after a save
+ *      week: the Monday of the orders it is for. They are filled from what is picked in that week and grown for sale, so no other day or planting is
+ *      offered, and which of several plantings it came from is asked rather than taken for granted.
  */
 (function (root) {
   'use strict';
-  const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, P = root.LRFParts, { h, clear, add, num, day } = UI;
+  const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, P = root.LRFParts, F = root.LRFForecast, { h, clear, add, num, day } = UI;
 
-  function open({ date: from, product: wanted, amount: given, saved } = {}) {
-    const eng = App.state.engine, today = App.today();
-    const date = h('input', { type: 'date', value: from && from <= today ? from : today, max: today, 'aria-label': 'Harvest date' });
+  function open({ date: from, product: wanted, amount: given, week, saved } = {}) {
+    const eng = App.state.engine, today = App.today(), end = week ? E.d2s(E.addDays(E.s2d(week), 6)) : '', newest = () => (end && end < App.today() ? end : App.today());
+    const date = h('input', { type: 'date', value: from && from <= today ? from : newest() < today ? '' : today, min: week || null, max: newest(), 'aria-label': 'Harvest date' });
     const search = h('input', { type: 'search', placeholder: 'Crop, variety, or bed', 'aria-label': 'Find planting' });
     const place = h('select', { 'aria-label': 'Harvest planting' }), product = h('select', { 'aria-label': 'Harvest product' });
     const amount = label => h('input', { type: 'number', min: 0, inputmode: 'decimal', 'aria-label': label });
@@ -24,8 +26,9 @@
     const sh = App.shows(eng), gives = (p, x) => x.unit === wanted.unit && (x.thing || '') === (wanted.thing || '');
     const plantings = eng.plan.plantings.filter(p => sh.planting(p)).map(p => {
       const r = eng.calc(p);
-      if (!r || eng.isCoverCrop(r.c) || (wanted && (p.cropId !== wanted.cropId || !App.harvestProducts(p).some(x => gives(p, x))))) return null;
-      return { p, r, label: [eng.crop(p.cropId)?.name, eng.variety(p.varietyId)?.name, App.bedLabel(r.b), day(r.field)].filter(Boolean).join(' · ') };
+      const own = F.useOf(eng, p).personal;
+      if (!r || eng.isCoverCrop(r.c) || (week && own) || (wanted && (p.cropId !== wanted.cropId || !App.harvestProducts(p).some(x => gives(p, x))))) return null;
+      return { p, r, label: [eng.crop(p.cropId)?.name, eng.variety(p.varietyId)?.name, App.bedLabel(r.b), day(r.field), own ? 'personal use' : ''].filter(Boolean).join(' · ') };
     }).filter(Boolean);
     // two that read the same are told apart by their rows, and by where along the bed, said first so that a narrow box keeps it
     const alike = new Map();
@@ -38,7 +41,7 @@
     // `shown`: the planting and product last on screen; quantities typed for one never go to another (#742)
     let products = [], shown = null;
     function quantities() {
-      const item = products[product.selectedIndex], counted = item && root.LRFForecast.counted(item.unit);
+      const item = products[product.selectedIndex], counted = item && F.counted(item.unit);
       let dropped = false;
       if (item) {
         const now = { id: place.value, thing: item.thing, unit: item.unit };
@@ -49,9 +52,10 @@
         shown = now;
       }
       for (const box of [marketable, culls]) box.step = counted ? '1' : 'any';
-      date.max = App.today();   // a form left open over midnight takes the new day
+      date.max = newest();   // a form left open over midnight takes the new day
       const early = item && date.value ? App.pickRefusal(place.value, date.value) : '';
-      status.textContent = !marketable.validity.valid || !culls.validity.valid ? (counted ? 'Enter whole, nonnegative quantities.' : 'Enter nonnegative quantities.') : !date.validity.valid ? 'Choose a date on or before today.' : early || (dropped ? 'Quantities cleared: they were typed for another planting or unit.' : '');
+      status.textContent = !marketable.validity.valid || !culls.validity.valid ? (counted ? 'Enter whole, nonnegative quantities.' : 'Enter nonnegative quantities.') : !date.validity.valid ? (week ? 'Choose a day of the week it was ordered for, on or before today.' : 'Choose a date on or before today.') : week && !date.value ? 'Choose the day it was picked.'
+        : week && !item ? (plantings.length ? 'Choose the planting it came from.' : 'Nothing on the plan is grown for sale that gives it.') : early || (dropped ? 'Quantities cleared: they were typed for another planting or unit.' : '');
       save.disabled = !item || !!early || !date.value || !date.validity.valid || !marketable.validity.valid || !culls.validity.valid || !((marketable.valueAsNumber || 0) + (culls.valueAsNumber || 0) > 0);
     }
     function units() {
@@ -63,9 +67,11 @@
       quantities();
     }
     function list() {
-      const old = place.value || (shown && shown.id), q = search.value.trim().toLowerCase(), at = E.s2d(date.value), ready = r => r.first <= at && r.last >= at;
+      const old = place.value || (shown && shown.id), q = search.value.trim().toLowerCase(), at = date.value ? E.s2d(date.value) : null, ready = r => !!at && r.first <= at && r.last >= at;
       const choices = plantings.filter(x => x.label.toLowerCase().includes(q)).sort((a, b) => Number(ready(b.r)) - Number(ready(a.r)) || a.sort.localeCompare(b.sort));
+      const ripe = choices.filter(x => ready(x.r)), only = ripe.length ? ripe : choices, ask = !!week && only.length > 1;
       clear(place);
+      if (ask) place.append(h('option', { value: '' }, 'Choose a planting'));
       for (const x of choices) place.append(h('option', { value: x.p.id }, (ready(x.r) ? 'Ready · ' : '') + x.label));
       if (choices.some(x => x.p.id === old)) place.value = old;
       units();

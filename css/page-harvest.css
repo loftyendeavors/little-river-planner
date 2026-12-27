@@ -5,7 +5,7 @@
 .np-harvest :is(b, i, u) { font-style: normal; text-decoration: none; }
 .np-harvest small { font: 400 var(--np-type-15)/20px var(--np-face); color: var(--np-mut); }
 .np-harvest small[data-hot], .np-harvest p[data-hot] { color: var(--np-hot-ink); font-weight: 600; }
-.np-harvest .np-tile .thumb { width: 100%; height: 100%; }
+.np-harvest .np-tile .thumb { width: 100%; height: 100%; aspect-ratio: 1; }
 .np-harvest .np-head h1 { min-width: 232px; }
 .np-harvest .np-head nav button { padding: 0; }
 .np-hv-day { max-width: 100%; margin: 0; padding: 0 var(--np-space-32) 0 0; border: 0; border-radius: var(--np-corner-8); box-shadow: none; background-color: transparent; color: inherit; font: inherit; letter-spacing: inherit; cursor: pointer; field-sizing: content; }
@@ -62,7 +62,6 @@
 .np-hv-amount[data-shut="true"] { background: none; box-shadow: none; cursor: default; }
 .np .np-hv-amount input { width: calc(var(--np-chars) * 0.96ch); min-width: 0; height: 72px; min-height: 0; padding: 0; border: 0; border-radius: 0; outline: 0; box-shadow: none; background: none; color: var(--np-ink); font: 600 var(--np-type-64)/72px var(--np-face); letter-spacing: -0.045em; opacity: 1; appearance: textfield; }
 .np .np-hv-amount input::placeholder { color: var(--np-edge); opacity: 1; }
-.np-hv-amount input::-webkit-inner-spin-button, .np-hv-amount input::-webkit-outer-spin-button { margin: 0; appearance: none; }
 .np-hv-amount > small { font: 400 var(--np-type-20)/24px var(--np-face); }
 .np-hv-band > p:not(.np-hv-why) { flex: 1 1 0; min-width: 180px; margin: 0 var(--np-space-16) 0 20px; }
 .np-hv-band > p :is(b, small) { display: block; }
