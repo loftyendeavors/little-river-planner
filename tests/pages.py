@@ -97,7 +97,8 @@ def to_place(page, by='mouse'):
 
 
 def on_phone(page):
-    return page.evaluate("document.body.classList.contains('phone')")
+    """Two frames first: just after a new window size the page still wears the layout of the old one."""
+    return page.evaluate("new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(document.body.classList.contains('phone')))))")
 
 
 def more(page, hook):
