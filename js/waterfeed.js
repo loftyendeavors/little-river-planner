@@ -1139,12 +1139,12 @@
   }
   function stockEntry(product, kind, input) {
     if (!['count','delivery'].includes(kind)) throw Error('Choose a shelf count or a delivery.');
-    if ([input.bags,input.loose].every(x=>x==null || x==='')) throw Error('Enter a bag count or loose pounds. Enter 0 for an empty shelf.');
+    if ([input.bags,input.loose].every(x=>x==null || x==='')) throw Error(kind==='count'?'Say how much is there. 0 is an empty shelf.':'Say how much came.');
     const bags=number(input.bags || 0,'the number of full bags'), loose=number(input.loose || 0,'the loose pounds');
     if (!Number.isSafeInteger(bags)) throw Error('Enter whole bags and put the rest under loose pounds.');
-    if(bags && !product.bag) throw Error('Add the bag weight in Products and recipes or enter the total pounds.');
+    if(bags && !product.bag) throw Error('Say what a bag weighs first, or give the pounds.');
     const lb=(bags?bags*product.bag:0)+loose;
-    if (!Number.isFinite(lb) || (kind==='delivery' && lb===0)) throw Error('Enter a positive delivery weight.');
+    if (!Number.isFinite(lb) || (kind==='delivery' && lb===0)) throw Error('Say how much came.');
     const reference=String(input.reference || '').trim();
     const key=kind==='delivery' && reference ? ['ref',reference.toLowerCase()] : ['time',input.at.slice(0,16)];
     return {id:input.id,job:JSON.stringify([kind,product.id,...key]),kind,productId:product.id,at:input.at,entered:input.entered,

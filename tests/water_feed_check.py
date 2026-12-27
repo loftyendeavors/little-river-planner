@@ -9,7 +9,7 @@ import sys
 import threading
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pages import go, bar, farm_page, feature, water, Watering, ZonePage
+from pages import go, bar, farm_page, feature, water, Watering, ZonePage, ShelfPage
 SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -73,7 +73,7 @@ try:
             page.evaluate("LRFApp.setView('sow')")
             tasks = page.locator('[data-hook=wf-tasks]').count()
             page.evaluate("LRFApp.setView('trays'); LRFTraysView.setTab('supplies')")
-            supplies = page.locator('#wfSuppliesHeading').count()
+            supplies = page.locator('[data-hook=fs-door]').count()
             return {'tab': page.evaluate("!document.querySelector('[data-view-btn=water]').hidden"), 'tasks': tasks, 'supplies': supplies}
         # a plan that holds no switch (every plan made before #342): Water and feed is on, and its tab is there
         check('On a plan that holds no switch, Water and feed is on: its tab is there, and its row in Features says so',
@@ -91,17 +91,17 @@ try:
         check('First use asks for a garden without repeating an empty equipment row per garden',
               gardens.is_visible() and 'Choose a garden' in page.locator('#wfWrap').inner_text())
         gardens.select_option(index=1)
-        press('Record field application')
-        fill('Product name', 'Test feed')
-        fill('Bag weight (lb)', '20')
-        fill('N on label (%)', '10')
-        press('Save product')
+        page.locator('[data-hook=wf-spread]').click()
+        shelf = ShelfPage(page)
+        shelf.about(name='Test feed', bag=20, n=10)
         year = page.evaluate('LRFApp.planYear()')
         page.clock.set_fixed_time(f'{year}-06-12T14:00:00Z')
-        fill('Applied at', f'{year}-06-12T08:00')
-        fill('Fresh product applied (lb)', '5')
-        press('Record application')
-        check('First product returns to the dry application and the garden shows the label-basis nutrients',
+        shelf.fill('fs-lb', 5)
+        shelf.pick('fs-day', 'Earlier')
+        shelf.fill('fs-when', f'{year}-06-12T08:00')
+        shelf.save()
+        shelf.close()
+        check('A first fertilizer added on the way to a spreading is spread on the garden asked for, and its nutrients count there',
               '0.5 lb' in page.get_by_role('row', name='Field applied', exact=False).inner_text())
         garden_id = gardens.input_value()
         tank_id = dosatron('Test tank', garden_id, 4)
@@ -198,10 +198,7 @@ try:
               page.evaluate("(id) => JSON.stringify(LRFApp.state.plan.gardens.find(g => g.id === id).measuredSize)", garden_id) == size_was
               and page.evaluate('LRFApp.contentKey()') == key_before)
         page.locator('[data-hook=gw-close]').click()
-        press('Fertilizers')
         dialog = page.get_by_role('dialog')
-        check('Fertilizers shows each product’s analysis', '10%' in dialog.get_by_role('row',name='Test feed',exact=False).inner_text())
-        press('Done')
         press('Lab tests')
         page.locator('[data-hook=wf-lab]').click()
         fill('Lab', 'Sample lab')
@@ -279,44 +276,40 @@ try:
         page.set_viewport_size({'width': 1480, 'height': 900})
         go(page, 'water')
         water(page, 'Fertility')
-        press('Fertilizer supplies')
-        press('Stock history')
-        check('Prior work has a linked movement without inventing opening stock',
-              'Shelf count needed' in page.get_by_role('dialog').inner_text()
-              and 'Tank refill' in page.get_by_role('dialog').inner_text())
+        page.locator('[data-hook=wf-shelf]').click()
+        shelf = ShelfPage(page)
+        check('What was used before any count is listed, and the shelf asks to be counted instead of showing pounds',
+              'Not counted yet' in shelf.text() and shelf.page.locator('#waterWeek [data-kind=refill]').count() == 1, shelf.text())
         page.clock.set_fixed_time(f'{year}-06-12T15:00:23Z')
-        press('Count shelf')
-        fill('Full bags','1')
-        fill('Loose pounds','3')
-        press('Save shelf count')
-        check('A count establishes the physical shelf after previous work',
-              '23 lb on hand' in page.get_by_role('dialog').inner_text())
+        shelf.mode('Counted')
+        shelf.fill('fs-bags', 1)
+        shelf.fill('fs-loose', 3)
+        shelf.save()
+        check('A count sets what stands on the shelf after the work before it', '23' in shelf.hook('fs-kind').first.inner_text(), shelf.text())
         page.clock.set_fixed_time(f'{year}-06-13T09:10:31Z')
-        press('Receive delivery')
-        fill('Full bags','1')
-        fill('Loose pounds','4')
-        fill('Delivery or invoice line reference (optional)','Example line 2')
-        press('Record delivery')
-        check('A delivery adds the bag and loose pounds to the counted shelf',
-              '47 lb on hand' in page.get_by_role('dialog').inner_text())
-        press('Done')
-        before_order=page.evaluate('LRFApp.contentKey()')
-        press('Plan fertilizer order')
-        page.get_by_label('fills to come',exact=False).fill('9')
-        page.get_by_text('Remaining field applications',exact=True).click()
-        fill('Test feed (field lb)','24')
-        check('Fills to come and field demand share one 10-percent reserve and bag rounding',
-              'Test feed · 1 bag × 20 lb' in page.get_by_role('dialog').inner_text()
-              and '60 lb planned · 66 lb including spare' in page.get_by_role('dialog').inner_text())
+        shelf.mode('Bought')
+        shelf.fill('fs-bags', 1)
+        shelf.tap('fs-more')
+        shelf.fill('fs-loose', 4)
+        shelf.fill('fs-reference', 'Example line 2')
+        shelf.tap('fs-more-done')
+        shelf.save()
+        check('A delivery adds its bag and loose pounds to the counted shelf', '47' in shelf.hook('fs-kind').first.inner_text(), shelf.text())
+        before_order = page.evaluate('LRFApp.contentKey()')
+        shelf.tap('fs-order')
+        shelf.fill('fs-fills', 9)
+        shelf.fill('fs-hand', 24)
+        shelf.fill('fs-spare', 20)
+        check('Fills to come and pounds spread by hand share one spare, and what is short is whole bags',
+              '2 bags' in shelf.hook('fs-order-list').inner_text() and '60 lb' in shelf.hook('fs-order-list').inner_text(), shelf.hook('fs-order-list').inner_text())
         with page.expect_download() as dl:
-            press('Download order list')
+            shelf.tap('fs-download')
         with open(dl.value.path(), encoding='utf-8') as f:
             exported = f.read()
-            check('The order list preserves its input quantities, pack size and shelf credit',
-                  all(text in exported for text in ('Test tank · 9 × 5 gal · 4 lb Test feed each','Test feed · 24 lb',
-                      '1 bag × 20 lb · 60 lb planned · 66 lb with spare · 47 lb on hand')))
-        press('Done')
-        check('Preparing the order leaves the plan untouched',before_order==page.evaluate('LRFApp.contentKey()'))
+            check('The list to order from says what to buy, for which fills, and what is here',
+                  all(text in exported for text in ('Test feed: 2 bags of 20 lb', '20% to spare', '60 lb to use', '47 lb on the shelf', 'Test tank', '9, each 4 lb')), exported)
+        check('Making the order leaves the plan untouched', before_order == page.evaluate('LRFApp.contentKey()'))
+        shelf.close()
         page.evaluate('''id => LRFApp.saveWaterFeed(LRFDosatrons.empty(LRFApp.state.plan.lrfNext.waterFeed, id, 'a', { id: 'ran-out-2', at: new Date().toISOString(), entered: new Date().toISOString(), plan: LRFApp.state.plan }), 'Empty')''', tank_id)
         def ways_in():
             # a tower's panel (a soil bed's shows its season instead), and the work to do that Tasks counts

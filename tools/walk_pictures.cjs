@@ -1,6 +1,8 @@
 // Illustrations in the farm walk and on Water. A grower's own photos stay with their plan.
 module.exports = [
   'pictures/meter-wh52.webp',
+  // A fertilizer bag, full and started: its light, and the part of it that takes its kind's color.
+  ...['full', 'open'].flatMap(name => ['pictures/bag-' + name + '.webp', 'pictures/bag-' + name + '-color.webp']),
   ...['tape', 'fitting', 'emitter', 'header'].map(name => 'pictures/r23-leak-' + name + '.webp'),
   ...[
     'full', 'cherry', 'cucumber', 'pepper', 'midday',
