@@ -224,7 +224,9 @@ def run(pw):
     picked = js(page, "const r = document.querySelector('[data-hook=\"waiting-row\"].armed'), ink = colour('var(--ink)'), light = colour('var(--surface)'); return r ? { hover: r.matches(':hover'), bg: getComputedStyle(r).backgroundColor === ink, name: getComputedStyle(r.querySelector('.lib-name')).color === light, sel: S.sel && S.sel.type } : null;")
     check("a waiting planting clicked is picked, its row in ink with light words while the pointer is still on it", picked and picked["hover"] and picked["bg"] and picked["name"] and picked["sel"] == "waiting", picked)
     press(page, '[data-lib-scope="mine"]', 200)
-    to_place(page); page.wait_for_timeout(350)
+    to_place(page)
+    try: page.wait_for_function("document.querySelectorAll('.np-map-list [data-waiting]').length === 2", timeout=8000)   # the Map comes, then its list
+    except Exception: pass
     badge = js(page, "return { rows: document.querySelectorAll('.np-map-list [data-waiting]').length, view: S.view };")
     check("their row in Loose ends opens the Map's list of crops, the two that wait at its head", badge["rows"] == 2 and badge["view"] == "map", badge)
     js(page, "A.setView('timeline'); return null;"); page.wait_for_timeout(300); press(page, '[data-hook="lib-to-place"]')
