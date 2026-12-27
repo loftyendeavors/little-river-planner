@@ -162,13 +162,6 @@ with sync_playwright() as p:
     closed = js(page, "const k = [...document.querySelectorAll('#countPage .np-key')].find(x => x.textContent === 'Open the order sheet'); if (!k) return null; await click(k); await frame(); return { count: drawn($('countPage')), orders: drawn(host) };")
     check("the end of a seed count opens Orders, with the count closed", closed and closed["orders"] and not closed["count"], closed)
 
-    # ── on a phone the order is a window over the page ──
-    page.set_viewport_size({"width": 390, "height": 844}); page.wait_for_function("document.body.classList.contains('phone')"); settle(page, 4)
-    js(page, "LRFSeeds.openOrder(); await frame(); return 1;")
-    q = js(page, """const d = $('orderDlg'); if (!d) return null; const o = LRFSeeds.order(), s = o.sheet(), g = s.groups.find(x => x.key), undo = S.undo.length, n = lots().length, out = { rows: d.querySelectorAll('tr[data-line]').length, lines: s.lines };
-      await click(d.querySelector(`[data-ordered="${CSS.escape(g.key)}"]`)); out.steps = S.undo.length - undo; out.on = lots().slice(n).every(x => x.status === 'ordered') && lots().length >= n + g.lines.length; out.left = o.sheet().lines === s.lines - g.lines.length; await back(undo); return out;""")
-    page.keyboard.press("Escape"); settle(page)
-    check("on a phone the order's window lists every line, orders a supplier in one step, and Escape closes it", q and q["rows"] == q["lines"] and q["steps"] == 1 and q["on"] and q["left"] and not js(page, "return !!$('orderDlg');"), q)
     check("at the end only that order is left in the plan", js(page, "await back(0); return A.contentKey();") == kept["key"])
     check("no error on the page", not errors, errors[:3])
 finish()

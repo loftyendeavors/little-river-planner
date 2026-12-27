@@ -9,7 +9,7 @@
   const MOST = 3;   // more than this at once is a list to work through, and that is walked where it is mended
   let box = null, from = null;
   const phone = () => document.body.classList.contains('phone');
-  /** Seed is made for a wide screen, so on a phone its rows say where they are mended and have no key. */
+  /** What these two ask is mended on Seed as a computer has it, so on a phone they say where that is and have no key. */
   const away = r => phone() && (r.key === 'lots' || r.key === 'starts');
   const AWAY = 'On Seed, in the full planner';
 

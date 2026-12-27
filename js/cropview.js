@@ -1660,7 +1660,7 @@
   }
   /** Another page of the planner: on a phone its own page there, and one a phone has no page for opens in the full planner, as Find does. */
   const goView = view => leave(() => {
-    if (onPhone() && ['harvest', 'timeline'].includes(view)) { root.LRFSowView.openPage(view); return; }
+    if (onPhone() && ['harvest', 'timeline', 'seeds'].includes(view)) { root.LRFSowView.openPage(view); return; }
     if (onPhone()) root.LRFSowView.leavePhone();
     App.setView(view);
   });

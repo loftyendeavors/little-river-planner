@@ -110,7 +110,7 @@ What is pressed is at least 48 by 48; keys side by side at 56 for the last step.
   crop (`houseOf`).
 - **The bar stands at the foot**, 64 high, the same under every page: Today, Map, Houses, Field, Harvest, More; a sign over a word, the place you are in on pale green. A place leads only to pages that fit a phone, and one whose part of the farm is off leaves no gap. What waits is counted on its place: orders to
   review on Harvest, Loose ends on More.
-- **More** holds Undo and Redo with what they would change, the Nursery, the Timeline, Crops, Find, Loose ends, Count seed, the farm's page, Scout and the full planner, one line each with what it
+- **More** holds Undo and Redo with what they would change, the Nursery, the Timeline, Crops, Find, Loose ends, Seed, the farm's page, Scout and the full planner, one line each with what it
   says now. In the full planner "Phone", at the left of the bar over the page, comes back.
 - **Trouble with saving** stands on a line of its own over the bar, on every page, in whole words, and is pressed there. While all is well there is no line.
 
@@ -418,7 +418,12 @@ The one home of a crop's figures (`js/cropview.js`, `js/things.js`), in the new 
   comes to. Where no size is on file it asks for one. **Mark as ordered** moves a supplier's lines across in the packets shown, as one step.
 - **What is on the way is ticked as it comes**, a line at a time or all of an order. A line of several packets can come in part: the rest waits on a line of its own. What came stays ticked in its place that day, and a second press puts it back until it is sown from or counted.
 - **On Orders the one green key** is the first supplier with something needed soon; with nothing left to order it is All of it came.
-- **Below 1,400 px** the kinds of crop and Photos go under More. From 2,400 a variety always stands open beside the whole list, until it is closed. Below 1,000 the two halves of Orders stand one over the other. On a phone the order is still a window over the page.
+- **Below 1,400 px** the kinds of crop and Photos go under More. From 2,400 a variety always stands open beside the whole list, until it is closed. Below 1,000 the two halves of Orders stand one over the other.
+- **On a phone Seed is three tabs** (`js/seedphone.js`, `css/page-seedphone.css`), opened from More: Varieties by the month they are first sown, To order, and On the way. A variety opens as a page of its own, the computer's card with each part on a sheet
+  of its own. Ordered is pale green on the bar there, since a line at a thumb's length does not read as an outline.
+- **To order says what can't wait before what can.** Under each supplier, **Order now** holds what is short for a sowing within two weeks, always in full; **Can wait** holds the rest, the first four in sight so the supplier's key stays in reach. A line is a
+  name, how much is short and for which day, and its packets over their price. **A press opens the packets it is sold in** from the foot: each size with what it comes to and how many seeds are left over, or another amount.
+- **Every door to Seed opens the phone's page**: Today, Find, a planting, the Nursery, the end of a count.
 
 ## Words
 
@@ -438,8 +443,7 @@ first kind.
 - **What needs the grower stands first, by name.** Three at most, the first of every kind before the second of any, so a long kind never hides a short one. Each
   says what is wrong in one line, and its key goes to that very thing. The first key is the solid green one. What is left of a kind is one line with its count.
 - **What can wait is asked one thing at a time,** the longest overdue first, with its two answers as keys. The rest are lines with their count.
-- **On a phone** the same rows stand on a sheet, their keys under the words and as wide as the card. A row mended on Seed says so and has no key, because
-  that page is made for a wide screen.
+- **On a phone** the same rows stand on a sheet, their keys under the words and as wide as the card. A row mended on Seed as a computer has it says so and has no key.
 
 | Kind | What is listed | Where it opens |
 |---|---|---|

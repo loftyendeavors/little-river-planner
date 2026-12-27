@@ -51,7 +51,7 @@ The **Map** stands first in the bar over every page, one press away on a compute
   - **Your plan:** **Devices and sync**, **Earlier versions**, **Take a copy** (a file, or the plan folder), **Photos**, **What’s new** and a **Practice day**.
 - **Find** (Ctrl+K, or `/`) goes to any page, garden, bed, crop, variety or planting, and says what a crop gives in the season and when a planting is picked. **Ask Scout**, under the list, takes your words to Scout.
 - **Loose ends** names what needs you, such as a planting with no bed or ground booked twice, each with a key that goes there. Its number counts only those. Under them stands what can wait, such as whether a crop is out yet.
-- **On a phone** the bar is at the foot of the screen: Today, Map, Houses, Field, Harvest and More. On the Map every garden is a tile, and the list under them is **This week** or **Open**. Press a garden for its beds, each with its next date; the keys at the foot lead to the gardens beside it. Gardens are arranged on a computer. Every page has its name at the top, with Scout at the right. **More** holds Undo and Redo, the Nursery, the Timeline, Count seed, the farm's page, Scout and the full planner.
+- **On a phone** the bar is at the foot of the screen: Today, Map, Houses, Field, Harvest and More. On the Map every garden is a tile, and the list under them is **This week** or **Open**. Press a garden for its beds, each with its next date; the keys at the foot lead to the gardens beside it. Gardens are arranged on a computer. Every page has its name at the top, with Scout at the right. **More** holds Undo and Redo, the Nursery, the Timeline, Crops, Seed, the farm's page, Scout and the full planner.
 
 ## Planting on the map
 
@@ -156,7 +156,8 @@ Before a new date is applied, the window says which harvests and yields would ch
 - **Add** at the top takes a packet of any variety, or a new variety from its product page, by hand, or a new crop.
 - **Count seed** shows every packet with pictures of how full it is. Press the one that matches.
 - **Orders** lists what is short today, by supplier, in the pack sizes that cost least. Choose another size or amount on any line. **Mark as ordered** puts a supplier's lines on the way, so they stop counting as short.
-- **On the way** is beside it. Press a line when it comes, or **All of it came** for the whole order. When only some of the packets came, choose how many on the line's size; the others stay on the way. On a phone, press **It came** on the variety's card.
+- **On the way** is beside it. Press a line when it comes, or **All of it came** for the whole order. When only some of the packets came, choose how many on the line's size; the others stay on the way.
+- **On a phone,** Seed is under **More**, with a tab each for **Varieties**, **To order** and **On the way**. Under To order, press a line to choose its packets or another amount. Under On the way, press the circle when a packet comes. **Count seed** is at the foot of Varieties.
 - **A variety, from its page** reads a supplier's product page. If the page can't be read, paste its text instead.
 - A planned sowing never touches stock. Only a recorded one does.
 

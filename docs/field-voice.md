@@ -25,6 +25,13 @@ Two jobs, and they are not equally hard:
    **It also adds seed** (his ask, December 23, 10:10 pm: "seed adding by camera"): when no lot matches, the same photo starts a new one, and a variety that isn't in the library is offered as a new variety with what the packet says. Several packets laid out in one photo become a list to go down. An order that was on its way is matched, so it isn't counted twice.
 2. **Count the seed.** Loose seed spread in one layer on a plain sheet, photographed from above. Every seed counted gets a dot on the photo, so a miss or a clump shows; a press adds or removes one. The counting is ordinary image work on the phone, with no signal needed, not a guess by an AI model.
 
+   **With a scale as well** (the owner, December 27, 2026, 3:39 pm: "dumping out the seeds on a scale with a tray of known dimensions would allow you to combine knowledge of seed weight with visual intelligence to determine" full or partly used packets, "could be captured in photo"). The seed is tipped into a tray that stands on the scale, and one photo takes in the seed and the scale's figure. Suggested order of work, not decided:
+   1. **A small sample, spread out:** the photo counts it and the scale weighs it, which gives this lot's own seeds per gram. The supplier's figure is an average, and [a list of them](https://vitalseeds.co.uk/growing-resources/vital-seeds-resources/seeds-per-gram) runs from 600 to 1,200 for lettuce and from 220 to 500 for tomato.
+   2. **Then all of it, in a heap:** its weight times that figure. The photo is not asked to count a heap, because from above it sees only the top layer.
+   3. **The tray's known size** gives the photo its scale, so it knows how large one seed is and can tell two that touch from one. In [a study with wheat](https://pmc.ncbi.nlm.nih.gov/articles/PMC5209368), a phone using a sheet of paper that way was wrong by about 2 in 100, most of it from grains that touched.
+   4. **The scale has to be fine enough.** One that shows 0.01 g needs a sample of about a quarter gram to be right within 2 in 100: 150 to 300 lettuce seeds, 55 to 125 tomato, 10 cucumber. A kitchen scale that shows whole grams does not do for a packet.
+   5. **It could start without the photo:** the grower counts the sample and types two weights. Count seed already turns grams into seeds, but only for a packet whose count and weight are both on file.
+
 Rules to hold:
 
 - A count is a draft until the grower keeps it. Seeds that touch are marked "can't tell" and asked to be spread, never estimated in silence.
@@ -33,7 +40,7 @@ Rules to hold:
 - The photo stays on the device and is dropped after the count unless the grower keeps it with the lot.
 - Refusing is one press.
 
-**Try before building:** ten varieties of his from large to fine, each counted by hand and by photo three times on his phone. Build the counting only for the sizes where it is right within 2 in 100 and quicker than pressing the picture. The seed count before January 18 does not wait for this.
+**Try before building:** ten varieties of his from large to fine, each counted by hand, by photo, and by sample and scale, three times on his phone. Build the counting only for the sizes where it is right within 2 in 100 and quicker than pressing the picture. The seed count before January 18 does not wait for this.
 
 ## Harvest recording
 

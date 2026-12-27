@@ -34,11 +34,11 @@ PAGE = [
  ("an order is dated in UTC", LB, "orderDate: dayOfChange(ctx) }", "orderDate: ctx.now.slice(0, 10) }"),
  ("another size changes nothing", OR, "else ask.sizes.set(l.key, sizes[+to]);", ""),
  ("the least cost can't be gone back to", OR, "else if (to === 'least') ask.sizes.delete(l.key);", "else if (to === 'least') ;"),
- ("another amount is not kept", OR, "else ask.amounts[l.key] = n;", ""),
+ ("another amount is not kept", OR, "!(n >= 0)) delete ask.amounts[l.key]; else ask.amounts[l.key] = n;", "!(n >= 0)) delete ask.amounts[l.key];"),
  ("one that is not short can't be added", OR, "ask.added.add(pick.value);", ""),
  ("a supplier's lines are ordered at the shortfall, not as shown", SD, "SL.orderLines(lib, g.lines, g.key ? g.name : '', ctx)", "SL.orderLines(lib, g.lines.map(l => ({ ...l, sized: false, buy: l.short })), g.key ? g.name : '', ctx)"),
  ("the order names no supplier", SD, "SL.orderLines(lib, g.lines, g.key ? g.name : '', ctx)", "SL.orderLines(lib, g.lines, '', ctx)"),
- ("a line is left off the order", OR, "g.lines.slice().sort(soonest).map(orderLine));", "g.lines.slice(1).sort(soonest).map(orderLine));"),
+ ("a line is left off the order", OR, "g.lines.slice().sort(byDay).map(orderLine));", "g.lines.slice(1).sort(byDay).map(orderLine));"),
  ("the total leaves a supplier out", OR, "h('b.np-so-total', { dataset: { hook: 'order-total' } }, SL.money(sheet.cost),", "h('b.np-so-total', { dataset: { hook: 'order-total' } }, SL.money(sheet.cost - sheet.groups[1].cost),"),
  ("the sheet does not say that doubly booked ground is counted twice", SD, "const notes = [pairs ? `Seed for both plantings is counted", "const notes = [false ? `Seed for both plantings is counted"),
  ("a second press counts the packet as come again", OR, "came ? step(`${name}: back on the way`, (lib, ctx) => SL.putBack(lib, lot.id, ctx), name) :", "came ? null :"),
@@ -46,10 +46,9 @@ PAGE = [
  ("All of it came takes in the first line", OR, "left.reduce((l, x) => SL.receiveLot(l, x.lot.id, ctx), lib)", "left.slice(0, 1).reduce((l, x) => SL.receiveLot(l, x.lot.id, ctx), lib)"),
  ("the day it came is the day in UTC", "js/appwork.js", "today: todayText(), uid", "uid"),
  ("the way back leaves the focus nowhere", SP, "const el = $('sdOrder'); if (el) el.focus({ preventScroll: true });", ""),
- ("what was typed and not ordered comes back", OR, "leave: () => { ask = fresh(); }", "leave: () => {}"),
- ("Seed opens on Orders after another page", SD, "      else shutOrders();\n", ""),
+ ("what was typed and not ordered comes back", OR, "leave: () => { ask = fresh(); opened.clear(); }", "leave: () => { opened.clear(); }"),
+ ("Seed opens on Orders after another page", SD, "else { shutOrders(); root.LRFSeedOrders.leave(); }", "else root.LRFSeedOrders.leave();"),
  ("a variety opened from elsewhere stays behind Orders", SD, "    shutOrders();   // what", "    // what"),
- ("on a phone Escape leaves the window open", SD, "{ id: 'orderDlg', oncancel: e => { e.preventDefault(); close(); } },", "{ id: 'orderDlg', oncancel: e => { e.preventDefault(); } },"),
 ]
 if mode == "list": print(json.dumps({"node": len(NODE), "page": len(PAGE)})); sys.exit(0)
 faults = [f for f in (NODE if mode == "node" else PAGE) if not words or any(w in f[0].lower() for w in words)]

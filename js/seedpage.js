@@ -49,8 +49,8 @@
   const supplierOf = x => (!x.v ? '' : x.main ? S.supplierShort(x.v) : SL.boughtFrom(x.r));
   const usesOf = x => (x.main ? m.used.get(x.v.id) || 0 : x.r.plantings);
   const byName = (a, b) => cropName(a.crop).localeCompare(cropName(b.crop)) || !a.v - !b.v || nameOf(a).localeCompare(nameOf(b)) || !!b.main - !!a.main;
-  function sorted(list) {
-    const turn = ui.down ? -1 : 1, value = SORTS[ui.sort];
+  function sorted(list, by = ui.sort, down = ui.down) {
+    const turn = down ? -1 : 1, value = SORTS[by];
     if (!value) return list.sort((a, b) => cropName(a.crop).localeCompare(cropName(b.crop)) * turn || byName(a, b));
     return list.map(x => [x, value(x)]).sort(([a, x], [b, y]) => (x === NONE || y === NONE ? (x === NONE) - (y === NONE) : (typeof x === 'string' ? x.localeCompare(y) : x - y) * turn) || byName(a, b)).map(([x]) => x);
   }
@@ -79,7 +79,7 @@
   }
   function level(at) {
     const width = x => ({ style: { width: `${Math.round(x * 1000) / 10}%` } });
-    return h('div.np-level.np-sd-level', { 'aria-hidden': 'true', dataset: { kind: at.kind, ...(at.soon ? { soon: '1' } : {}) } }, h('i', width(at.hand)), at.order > 0 ? h('i.order', width(at.order)) : null);
+    return h('div.np-level.np-sd-level', { 'aria-hidden': 'true', dataset: { kind: at.kind, ...(at.soon ? { soon: '1' } : {}) } }, at.hand > 0 ? h('i', width(at.hand)) : null, at.order > 0 ? h('i.order', width(at.order)) : null);
   }
   const bareSize = text => String(text).replace(/^packet of /, '').replace(/ seeds$/, '');
   /** What covers a shortage as { n, size } pairs: "1 of 50, 1 of 15" is a packet of 50 and one of 15. */
@@ -390,10 +390,13 @@
     else root.LRFSeedCard.draw(host, { ...S.cardKit(m, ui.sel), buySaid, near, less: LESS.matches, auto: !!ui.sel.auto });
     if (!was && !STILL.matches && host.animate) host.animate([{ opacity: 0, translate: '24px 0' }, { opacity: 1, translate: '0 0' }], { duration: 240, easing: 'cubic-bezier(.22,.9,.3,1)' });
   }
-  /** What is picked still stands in the library, and on the widest screens something always does, until the grower closes it. */
-  function settleChoice(list) {
+  /** What is picked still stands in the library: an Undo or another device can take it while it is open. A phone has no page for lots to put right. */
+  function dropGone() {
     const s = ui.sel;
-    if (s && ((s.type === 'variety' && !m.live.some(v => v.id === s.id)) || (s.type === 'crop' && !m.byCrop.has(s.id)) || (s.type === 'unlisted' && !m.unlisted.length))) ui.sel = null;
+    if (s && ((s.type === 'variety' && !m.live.some(v => v.id === s.id)) || (s.type === 'crop' && !m.byCrop.has(s.id)) || (s.type === 'unlisted' && (!m.unlisted.length || P.onPhone())))) ui.sel = null;
+  }
+  /** On the widest screens something is always picked, until the grower closes it. */
+  function settleChoice(list) {
     if (!ui.sel && WIDE.matches && !ui.shut && list.length) ui.sel = { type: list[0].v ? 'variety' : 'crop', id: (list[0].v || list[0].crop || {}).id || '', line: list[0].key, auto: true };
   }
   /** Draw again without taking the keyboard's place: what had it is found by its `data-key` or its id. */
@@ -407,7 +410,14 @@
   function draw(model) {
     m = model;
     lines = linesOf();
+    dropGone();
+    if (P.onPhone()) {
+      ui.panelKey = '';   // the card is drawn in one place at a time: beside the list it is made afresh when the full planner comes back
+      root.LRFSeedPhone.draw({ m, host: $('sdPhone'), lines, shown: sorted(lines.filter(found), 'first', false), key, tileOf, figure, thingOf, longDay, isSoon, enough, level, shortFrom, card: (el, more) => root.LRFSeedCard.draw(el, { ...S.cardKit(m, ui.sel), buySaid, near, less: true, ...more }) });
+      return;
+    }
     if (ui.kind && !kinds().some(([g]) => g === ui.kind)) ui.kind = '';
+    if ($('sdSearch').value !== ui.query) $('sdSearch').value = ui.query;   // typed on a phone, in the box it has of its own
     const wrap = $('sdWrap'), list = shown(), scroll = $('sdScroll');
     settleChoice(list);
     keepingFocus($('sdHead'), () => drawHead($('sdHead')));
@@ -415,7 +425,7 @@
     const orders = $('sdOrders');
     if (orders.hidden === ui.orders) { orders.hidden = !ui.orders; $('sdWork').hidden = ui.orders; wrap.toggleAttribute('data-orders', ui.orders); if (ui.orders) { $('sdQuick').hidden = true; $('sdHead').querySelector('[data-key="orders-back"]').focus({ preventScroll: true }); } else clear(orders); }
     if (ui.orders) {
-      keepingFocus(orders, () => root.LRFSeedOrders.draw({ m, host: orders, key, tileOf, figure, thingOf, longDay, isSoon }));
+      keepingFocus(orders, () => root.LRFSeedOrders.draw({ m, host: orders, key, tileOf, figure, thingOf, longDay, isSoon, shortFrom }));
       return;
     }
     wrap.toggleAttribute('data-open', !!ui.sel);
