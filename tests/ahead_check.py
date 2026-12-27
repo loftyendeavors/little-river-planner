@@ -89,7 +89,7 @@ with sync_playwright() as pw:
     wk2 = page.inner_text('#hvWeek')
     check('the week steps forward', 'Jul 19' in wk2, wk2)
     # where a figure comes from
-    page.evaluate("document.querySelector('#hvTable td.np-fc-c:not([data-zero])').click()")
+    page.evaluate("document.querySelector('#hvTable tbody td.np-fc-c:not([data-zero])').click()")
     page.wait_for_selector('#hvFrom')
     src = page.eval_on_selector_all('#hvFrom ul li', 'els => els.length')
     check('a figure says which plantings it comes from', src >= 1, src)
