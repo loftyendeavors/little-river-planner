@@ -28,12 +28,83 @@ body:not(.phone) .np-farm-page > .np-top > button { display: none; }
 .np-farm-said:not(:has([data-state="error"], [data-state="unsaved"])) small { display: none; }
 .np-farm-said .save-said-line:is([data-state="error"], [data-state="unsaved"]) { color: var(--np-hot-ink); font-weight: 600; }
 .np-farm-said .btn { height: var(--np-key); margin-top: var(--np-space-12); padding: 0 var(--np-space-16); border: 0; border-radius: var(--np-corner-12); background: var(--np-g4); color: #fff; font: 600 var(--np-type-15)/20px var(--np-face); box-shadow: none; }
-.np-copy { width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 48px); padding: var(--np-space-16); border: 0; border-radius: var(--np-corner-18); background: var(--np-sheet); overflow: auto; }
-.np-copy > header { display: flex; align-items: center; justify-content: space-between; padding: 0 0 var(--np-space-8) var(--np-space-16); }
-.np-copy h2 { margin: 0; font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.015em; }
-.np-copy .np-door { width: 100%; border-radius: var(--np-corner-12); }
-.np-copy .np-door:hover { background: var(--np-field); }
-.np-copy p { padding: var(--np-space-8) var(--np-space-16); color: var(--np-mut); }
+/* ── a window over the page (LRFParts.sheet): its name over one gray line, the cross the one way out; both stay in sight while a long list scrolls ── */
+.np-dialog { width: min(560px, calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 48px); padding: 0 var(--np-space-24) var(--np-space-24); border: 0; border-radius: var(--np-corner-18); background: var(--np-sheet); color: var(--np-ink); font: 400 var(--np-type-15)/20px var(--np-face); overflow: auto; }
+.np-dialog > header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: var(--np-space-16); padding: var(--np-space-24) 0 var(--np-space-16); background: var(--np-sheet); }
+.np-dialog > header h2 { margin: 0; font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.015em; }
+.np-dialog > header small { display: block; margin-top: var(--np-space-4); font: inherit; color: var(--np-mut); }
+.np-dialog > header > .np-key { flex: none; margin: -12px -12px -12px 0; background: none; box-shadow: none; }
+.np-dialog p { margin: 0; color: var(--np-mut); }
+.np-dialog .np-door { width: 100%; padding-inline: 0; border-radius: var(--np-corner-12); }
+#copySheet .np-door { min-height: 64px; border-top: 1px solid var(--np-line); border-radius: 0; }
+/* devices and sync: the plan here and the plan in the cloud, side by side */
+.np-sync-pair { display: grid; grid-template-columns: 1fr 48px 1fr; }
+.np-sync-side { display: grid; justify-items: center; align-content: start; gap: 0; min-height: 136px; padding: var(--np-space-16) var(--np-space-12); border-radius: var(--np-corner-12); background: var(--np-field); text-align: center; box-sizing: border-box; }
+.np-sync-side .np-icon { width: 32px; height: 32px; margin-bottom: var(--np-space-8); color: var(--np-g4); }
+.np-sync-side b { font-weight: 600; }
+.np-sync-side small { font: inherit; color: var(--np-mut); }
+.np-sync-pair > i { place-self: center; display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--np-corner-round); background: var(--np-g4); color: #fff; }
+.np-sync-pair > i .np-icon { width: 20px; height: 20px; stroke-width: 2.6; }
+.np-sync-pair:is([data-state="conflict"], [data-state="error"], [data-state="waiting"], [data-state="newer"]) > i { background: var(--np-hot); }
+.np-sync-note { padding-top: var(--np-space-16); }
+.np-dialog .np-sync-note { color: var(--np-ink); }
+.np-sync-note b { font-weight: 600; }
+.np-sync-keys { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: var(--np-space-8); padding: var(--np-space-16) 0; }
+.np-sync-pair + .np-sync-row { margin-top: var(--np-space-12); }
+.np-sync-row { display: flex; align-items: center; justify-content: space-between; gap: var(--np-space-16); min-height: 72px; border-bottom: 1px solid var(--np-line); }
+.np-sync-row b, .np-sync-form b { font-weight: 600; }
+.np-sync-row small, .np-dialog footer small, .np-sync-form small { display: block; font: inherit; color: var(--np-mut); overflow-wrap: anywhere; }
+.np-sync-row > :is(.np-input, .np-seg) { flex: 0 0 232px; }
+.np-sync-row > .np-seg button { flex: 1; }
+.np-dialog footer { display: flex; align-items: center; gap: var(--np-space-8); padding-top: var(--np-space-16); }
+.np-dialog footer > span { flex: 1; min-width: 0; }
+.np-dialog footer b { font-weight: 600; }
+.np-dialog .dlg-status:empty { display: none; }
+.np-sync-form { display: grid; gap: var(--np-space-16); padding-top: var(--np-space-16); }
+.np-sync-form label { display: grid; gap: var(--np-space-4); }
+/* earlier versions: one line each, its keys under it when it is pressed */
+.np-versions-new { display: flex; gap: var(--np-space-8); }
+.np-versions-new > .np-input { flex: 1; }
+.np-versions h3 { margin: var(--np-space-24) 0 var(--np-space-4); font: 600 var(--np-type-16)/20px var(--np-face); }
+.np-version { border-bottom: 1px solid var(--np-line); }
+.np-version > summary { display: flex; align-items: center; gap: var(--np-space-12); min-height: 64px; cursor: pointer; list-style: none; }
+.np-version > summary::-webkit-details-marker { display: none; }
+.np-version > summary > span { flex: 1; min-width: 0; }
+.np-version b { display: block; font-weight: 600; }
+.np-version small { display: block; font: inherit; color: var(--np-mut); }
+.np-version > summary .np-icon { flex: none; width: 20px; height: 20px; color: var(--np-mut); transition: rotate var(--speed-press) var(--ease); }
+.np-version[open] > summary .np-icon { rotate: 180deg; }
+.np-version .np-sync-keys { grid-auto-columns: auto; grid-template-columns: 1.4fr 1fr 1fr; }
+.np-dialog .np-dialog-foot { padding-top: var(--np-space-16); }
+/* what changed on both devices: what it is, where it is, and how it stands */
+.np-differs { padding: var(--np-space-12) 0; }
+.np-differs > span > span { display: block; }
+.np-differs > .np-key { flex: none; }
+/* what's new: a part for each build, the one not seen yet marked */
+.np-news-ready { display: flex; align-items: center; justify-content: space-between; gap: var(--np-space-12); padding: var(--np-space-8) var(--np-space-8) var(--np-space-8) var(--np-space-16); border-radius: var(--np-corner-12); background: var(--np-field); font-weight: 600; }
+.np-dialog .np-news-ready { color: var(--np-ink); }
+.np-news-build { padding: var(--np-space-16) 0; border-bottom: 1px solid var(--np-line); }
+.np-news-build h3 { display: flex; align-items: baseline; gap: var(--np-space-8); margin: 0 0 var(--np-space-4); font: 600 var(--np-type-16)/20px var(--np-face); }
+.np-news-build h3 small { margin-left: auto; font: 400 var(--np-type-15)/20px var(--np-face); color: var(--np-mut); white-space: nowrap; }
+.np-news-mark { padding: 0 var(--np-space-8); border-radius: var(--np-corner-8); background: var(--np-g1); color: var(--np-g4); font: 600 var(--np-type-13)/20px var(--np-face); }
+.np-dialog .np-news-build p { color: var(--np-ink); }
+.np-news-build ol { margin: var(--np-space-8) 0 0; padding-left: var(--np-space-24); list-style: decimal; color: var(--np-mut); }
+.phone .np-dialog { padding: 0 var(--np-space-16) var(--np-space-16); }
+.phone .np-dialog > header { padding-top: var(--np-space-16); }
+.phone .np-dialog > header > .np-key { margin: -4px -4px -4px 0; }
+.phone .np-sync-row:has(> :is(.np-input, .np-seg)) { flex-direction: column; align-items: stretch; justify-content: center; gap: var(--np-space-8); padding: var(--np-space-12) 0; }
+.phone .np-sync-row > :is(.np-input, .np-seg) { flex: none; }
+.phone .np-versions-new { flex-direction: column; }
+.phone .np-versions-new > .np-input { flex: none; }
+.phone .np-dialog footer { flex-wrap: wrap; }
+.phone .np-dialog footer > span { flex: 1 0 100%; }
+.phone .np-dialog footer > .np-key { flex: 1; }
+.phone .np-sync-pair { grid-template-columns: 1fr 40px 1fr; }
+.phone .np-sync-keys:has([data-big]) { grid-auto-flow: row; }
+@media (max-width: 359px) {
+  .np-version .np-sync-keys { grid-auto-flow: row; grid-template-columns: 1fr 1fr; }
+  .np-version .np-sync-keys > :first-child { grid-column: 1 / -1; }
+}
 /* on a phone: its own head with the way back to More, and the cards one under the other */
 .phone[data-view="farm"] .np-farm-page { display: block; padding: var(--np-space-16) var(--np-space-16) var(--np-space-24); }
 .phone .np-farm-page > .np-top { margin-bottom: var(--np-space-12); padding: 0; }

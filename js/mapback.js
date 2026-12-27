@@ -259,7 +259,7 @@
         if (e.key !== 'Escape') return;
         close();
         e.stopPropagation();
-      } }, h('header', h('h2', { id: 'behindMap' }, 'Behind the Map'), Parts.key('Done', close, { look: 'go' })), h('div.np-behind-looks', { role: 'group', 'aria-label': 'Behind the Map' }, [...parts.looks.values()].map(x => x.button)), parts.where, parts.shows, parts.gardens, h('footer', parts.scale, parts.strength, parts.swap), parts.note, parts.file);
+      } }, h('header', h('h2', { id: 'behindMap' }, 'Behind the Map'), Parts.key('', close, { icon: 'close', look: 'white', label: 'Close' })), h('div.np-behind-looks', { role: 'group', 'aria-label': 'Behind the Map' }, [...parts.looks.values()].map(x => x.button)), parts.where, parts.shows, parts.gardens, h('footer', parts.scale, parts.strength, parts.swap), parts.note, parts.file);
       page.append(box);
     }
     function strong() {

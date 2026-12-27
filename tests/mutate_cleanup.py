@@ -33,7 +33,7 @@ PAGE = [
   ("the Successions page calls a succession a run again", 'js/successions.js', "onclick: newRun }, 'New succession')),", "onclick: newRun }, 'New run')),", 'page says “run”'),
   ("the Successions page's “?” says the gardens to go on to once a garden", 'js/ui.js', "const rows = [...extra, ...groups, ...said]", "const rows = [...extra, ...said]", 'page says “run”'),
   # (what is put back, file, now, as it was, a word of the line that must fail)
-  ("“Take a copy” loads “a v7 backup”", 'js/farmpage.js', "'Load a backup'", "'Load a v7 backup'", 'Take a copy'),
+  ("“Take a copy” loads “a v7 copy”", 'js/farmpage.js', "'Load a copy'", "'Load a v7 copy'", 'Take a copy'),
   ("a download is “a plan file the v7 planner can restore”", 'js/farmpage.js', 'The plan as one file, to keep somewhere safe or load again', 'A plan file the v7 planner can restore', 'Take a copy'),
   ("the label says “Rebuild preview”", 'js/main.js', '`Preview ${(root.LRFBuilt', '`Rebuild preview ${(root.LRFBuilt', 'the build says'),
   ("the label is another build's", 'js/built.js', 'label: "' + LABEL + '",', 'label: "' + OTHER + '",', 'the build says'),   # the label is written in js/built.js (tools/shared.cjs)

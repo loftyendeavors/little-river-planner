@@ -180,15 +180,14 @@
         line('folderLeave', 'Stop saving to this folder', 'Its files are left as they are', act(App.leaveFolder)));
     }
     if (f.supported && f.connected) rows.push(line('folderChange', 'Change folder', '', act(App.chooseFolder)));
-    else if (f.supported && !f.needsPermission) rows.push(line('folderChoose', 'Keep the plan in a folder', 'Saved there by itself as you work. A synced folder keeps a copy off this computer', act(App.chooseFolder)));
+    else if (f.supported && !f.needsPermission) rows.push(line('folderChoose', 'Keep the plan in a folder', 'Saved there by itself as you work', act(App.chooseFolder)));
     $('folderMenu').replaceChildren(...rows);
   }
   function makeSheet() {
-    const close = Parts.key('Close', () => sheet.close());
-    sheet = h('dialog.np.np-copy', { id: 'copySheet', 'aria-label': 'Take a copy', dataset: { hook: 'copy-sheet' } }, h('header', h('h2', 'Take a copy'), close),
-      line('exportBtn', 'Download a backup', 'The plan as one file, to keep somewhere safe or load again', act(App.exportBackup)),
+    sheet = Parts.sheet('Take a copy', { id: 'copySheet', hook: 'copy-sheet', close: () => sheet.close() },
+      line('exportBtn', 'Download a copy', 'The plan as one file, to keep somewhere safe', act(App.exportBackup)),
       line('saveNowBtn', 'Save now', ' ', act(App.saveNow)), h('div', { id: 'folderMenu' }),
-      line('importBtn', 'Load a backup', 'Replace this plan with a .zip or .json backup', act(() => $('importFile').click())));
+      line('importBtn', 'Load a copy', 'It takes the place of this plan', act(() => $('importFile').click())));
     document.body.append(sheet);
     for (const name of ['folder', 'plan', 'sync']) App.on(name, drawFolder);
     drawFolder();

@@ -164,7 +164,7 @@ with sync_playwright() as pw:
     page.evaluate("() => { LRFSnaps.available = window.__origSnapsAvail; }")
     after_cancel = water_state()
     check("when snapshots cannot be kept the water-replacement warning counts what goes and omits the snapshot claim",
-          ok_cancel is False and "This backup has its own water and feed records" in said_nosnap
+          ok_cancel is False and "This copy has its own water and feed records" in said_nosnap
           and "42 waterings since Apr 3" in said_nosnap
           and "snapshot of this plan is kept first" not in said_nosnap
           and "Kept from this copy: your water and feed" not in said_nosnap
@@ -175,9 +175,9 @@ with sync_playwright() as pw:
     ok_rep, said_rep = open_json_backup(backup10_expr, "ten-water-backup.json", "accept")
     after_rep = water_state()
     check("replacing with a backup that has 10 waterings warns with count and snapshot note and leaves only those 10",
-          ok_rep is True and "This backup has its own water and feed records" in said_rep
+          ok_rep is True and "This copy has its own water and feed records" in said_rep
           and "42 waterings since Apr 3" in said_rep
-          and "A snapshot of this plan is kept first, so you can go back." in said_rep
+          and "This plan is kept first, under Earlier versions." in said_rep
           and "your water and feed records" not in after_rep["toast"]
           and len(after_rep["ids"]) == 10 and all(i.startswith("bak-") for i in after_rep["ids"]),
           {"ok": ok_rep, "said": said_rep, "count": len(after_rep["ids"]), "toast": after_rep["toast"]})
