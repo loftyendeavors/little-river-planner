@@ -432,7 +432,8 @@
   /**
    * An ordered lot arrives: it becomes seed on hand. details.packs: how many of its packets came, where not all did. Those stay the
    * lot, and the rest go on waiting as a lot of their own. The rest is named after the lot, so two devices that both say one of two
-   * came write the same two lots, and joined they are still two.
+   * came write the same two lots, and joined they are still two. It also says which lot it came off and with how much (splitFrom,
+   * splitQuantity), so that a join with a device that has not heard of it takes that much off the lot (js/merge.js, setApart).
    */
   function receiveLot(inventory, id, ctx, details = {}) {
     let lib = readable(inventory);
@@ -444,18 +445,19 @@
       const share = n => { const part = { ...lot, packs: n, quantity: trim6(lot.packSize * n) }; for (const key of ['purchasedQuantity', 'purchaseWeightG', 'cost']) if (lot[key] > 0) part[key] = trim6(lot[key] * n / packs); return part; };
       let restId = `${lot.id}_rest`;
       for (let n = 2; lib.lots.some(l => l && l.id === restId); n++) restId = `${lot.id}_rest${n}`;
-      const rest = { ...share(packs - came), id: restId, updatedAt: ctx.now }, at = lib.lots.indexOf(lot);
-      lib.lots.splice(at + 1, 0, rest);
+      const rest = share(packs - came), kept = { ...lot, quantity: trim6(lot.packSize * came), updatedAt: ctx.now }, at = lib.lots.indexOf(lot);
+      Object.assign(rest, { id: restId, updatedAt: ctx.now, splitFrom: lot.id, splitQuantity: rest.quantity });
+      lib.lots.splice(at, 1, kept, rest);
       logged(lib, 'add', null, rest, 'Still on the way.', ctx);
-      const { packs: n, quantity, ...bought } = share(came);
-      Object.assign(patch, { packs: n, quantity });
-      for (const key of ['purchasedQuantity', 'purchaseWeightG', 'cost']) if (key in bought) patch[key] = bought[key];
+      logged(lib, 'split', lot, kept, '', ctx);
+      const bought = share(came);
+      for (const key of ['packs', 'purchasedQuantity', 'purchaseWeightG', 'cost']) if (key in bought) patch[key] = bought[key];
     }
     return updateLot(lib, id, patch, 'received', ctx);
   }
   /** Whether a lot that came can still go back on the way: nothing has been done with it since, by the order of its log and by its times, as two devices' clocks can differ. */
   const canGoBack = (inventory, lot) => {
-    const log = (inventory && Array.isArray(inventory.adjustments) ? inventory.adjustments : []).filter(e => e && e.lotId === lot.id && e.kind !== 'add');   // being ordered came before it, whatever the other device's clock said
+    const log = (inventory && Array.isArray(inventory.adjustments) ? inventory.adjustments : []).filter(e => e && e.lotId === lot.id && e.kind !== 'add' && e.kind !== 'split');   // being ordered, and other packets set apart, came before it, whatever the other device's clock said
     const latest = log.reduce((a, e) => (!a || String(e.at || '') >= String(a.at || '') ? e : a), null);
     return lifeOf(lot) === 'usable' && !!latest && latest.kind === 'received' && log[log.length - 1].kind === 'received';
   };
@@ -859,7 +861,7 @@
     const groups = new Map();
     for (const lot of inventory && Array.isArray(inventory.lots) ? inventory.lots : []) {
       if (!lot || typeof lot !== 'object' || lot.deleted === true) continue;
-      const waits = lifeOf(lot) === 'ordered', came = !waits && lifeOf(lot) === 'usable' && !!lot.receivedDate;
+      const waits = lifeOf(lot) === 'ordered' && !(lot.splitFrom && !(lot.quantity > 0)), came = !waits && lifeOf(lot) === 'usable' && !!lot.receivedDate;
       if (!waits && !came) continue;
       const date = orderedOn(lot), number = String(lot.orderNumber || ''), supplier = String(lot.supplier || '').trim(), key = [supplierKey(supplier) || norm(supplier), number || date].join('|');
       if (!groups.has(key)) groups.set(key, { key, supplier, number, date, lots: [], waiting: 0 });

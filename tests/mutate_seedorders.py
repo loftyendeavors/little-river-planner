@@ -9,18 +9,23 @@ import json, os, shutil, subprocess, sys
 from pathlib import Path
 app, scratch, tests, plan = [Path(x).resolve() for x in sys.argv[1:5]]
 mode = sys.argv[5] if len(sys.argv) > 5 else "node"; words = [w.lower() for w in sys.argv[6:]]
-LB, OR, SD, SP = "js/seedlib.js", "js/seedorders.js", "js/seeds.js", "js/seedpage.js"
+LB, OR, SD, SP, JN = "js/seedlib.js", "js/seedorders.js", "js/seeds.js", "js/seedpage.js", "js/merge.js"
 NODE = [
  ("two sizes of packet become one lot", LB, "return c.items.map(i => of(i.n, grams ? i.pack.grams : i.pack.seeds, i.pack.text));", "return [{ quantity: round(c.total) }];"),
  ("a packet with one known size is ordered as the shortfall", LB, "sized = !!cover && ['sizes', 'lots', 'packet'].includes(cover.how);", "sized = !!cover && ['sizes', 'lots'].includes(cover.how);"),
- ("one packet of two takes in both", LB, "Object.assign(patch, { packs: n, quantity });", "Object.assign(patch, { packs: n });"),
- ("what is left of an order is not kept", LB, "lib.lots.splice(at + 1, 0, rest);", ""),
+ ("one packet of two takes in both", LB, "kept = { ...lot, quantity: trim6(lot.packSize * came),", "kept = { ...lot,"),
+ ("what is left of an order is not kept", LB, "lib.lots.splice(at, 1, kept, rest);", "lib.lots.splice(at, 1, kept);"),
  ("what is left of an order takes the whole cost with it", LB, "part[key] = trim6(lot[key] * n / packs); return part;", "part[key] = lot[key]; return part;"),
  ("more packets can come than were ordered", LB, "came < 1 || came > packs) throw", "came < 1) throw"),
  ("two devices split one order into two rests", LB, "let restId = `${lot.id}_rest`;", "let restId = `${lot.id}_rest${ctx.uid()}`;"),
  ("a packet that was sown from goes back on the way", LB, "return lifeOf(lot) === 'usable' && !!latest && latest.kind === 'received' && log[log.length - 1].kind === 'received';", "return lifeOf(lot) === 'usable';"),
  ("an order is gone once the day it came is still running", LB, "g.waiting || g.lots.some(x => x.lot.receivedDate === today)", "g.waiting"),
  ("an order date from a spreadsheet is not read", LB, "if (us) return `${us[3].length", "if (false) return `${us[3].length"),
+ ("packets set apart are a change to the lot they came off", JN, "e.kind !== 'split' && isObj(e.before)", "isObj(e.before)"),
+ ("a join does not take packets set apart off the lot", JN, " + apart(lot.id) - (lt ? apartT : apartM)(lot.id)), clash", "), clash"),
+ ("a lot drawn below zero takes nothing back from packets set apart", JN, "    for (const [id, to] of want) if (to.q < -1e-6) to.q = round6(to.q + takeBack(id, -to.q));\n", ""),
+ ("a lot takes back packets both devices know to be on the way", JN, "if (!to || (to.mine && to.theirs)) continue;", "if (!to) continue;"),
+ ("packets lose the lot they came off when that one is taken back", JN, "return !usable(from) || from === lot.splitFrom ? lot : { ...lot, splitFrom: from };", "return lot;"),
 ]
 PAGE = [
  ("an order is dated in UTC", LB, "orderDate: dayOfChange(ctx) }", "orderDate: ctx.now.slice(0, 10) }"),

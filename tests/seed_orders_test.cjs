@@ -7,7 +7,7 @@ const [APP, PLAN] = process.argv.slice(2);
 global.window = global;
 const E = require(path.join(APP, 'js/engine.js')), IO = require(path.join(APP, 'js/planio.js'));
 const L = require(path.join(APP, 'js/library.js')), Lib = global.LRFLibrary || L;
-const SL = require(path.join(APP, 'js/seedlib.js')), M = require(path.join(APP, 'js/merge.js'));
+const SL = require(path.join(APP, 'js/seedlib.js')), M = require(path.join(APP, 'js/merge.js')), W = require(path.join(APP, 'js/week.js'));
 const same = assert.deepStrictEqual, FARM = { ...IO.split(JSON.parse(fs.readFileSync(PLAN, 'utf8'))).core, seedInventory: SL.emptyInventory() };
 const details = [];
 let passed = 0, tick = 0;
@@ -104,9 +104,78 @@ test('both devices say that one of two came: it is one packet on hand and one on
   const inv = TWO(), id = inv.lots[0].id, one = who => SL.receiveLot(inv, id, who(), { packs: 1 });
   joined(inv, one(laptop), one(phone), after => same([held(after).seeds, after.lots.length], [[200, 200], 2]));
 });
-test('one device says one of two came and the other that both did: both are on hand', () => {
+test('one device says one of two came and the other that both did: there are still two packets, and none is made', () => {
   const inv = TWO(), id = inv.lots[0].id;
   joined(inv, SL.receiveLot(inv, id, laptop(), { packs: 1 }), SL.receiveLot(inv, id, phone()), after => same(held(after).seeds.reduce((n, x) => n + x), 400));
+});
+const total = inv => held(inv).seeds.reduce((n, x) => n + x), left = (inv, id, n, who) => SL.countLot(inv, id, { quantity: n }, who());
+test('one device takes in one of two; the other takes in both and has 390 left, or 150: that is what is left after they join', () => {
+  const inv = TWO(), id = inv.lots[0].id, one = SL.receiveLot(inv, id, laptop(), { packs: 1 }), both = SL.receiveLot(inv, id, phone());
+  for (const n of [390, 150, 0]) joined(inv, one, left(both, id, n, phone), after => same([total(after), after.lots.every(l => l.quantity >= 0)], [n, true]));
+  const rest = one.lots[1].id, further = SL.receiveLot(one, rest, laptop());
+  joined(inv, further, left(both, id, 150, phone), after => same(held(after).seeds, [150, 0]));
+});
+test('one of two came, and both devices know; Undo of that here while the other takes in the second packet makes no seed', () => {
+  const inv = TWO(), id = inv.lots[0].id, one = SL.receiveLot(inv, id, laptop(), { packs: 1 }), rest = one.lots[1].id, second = SL.receiveLot(one, rest, phone());
+  joined(one, inv, second, after => same(total(after), 400));
+  joined(one, inv, left(second, rest, 170, phone), after => same(total(after), 370));
+  joined(one, inv, left(one, id, 190, phone), after => same(total(after), 390));
+});
+test('three packets: one device says one came, the other two; or one goes on to say that the last came too', () => {
+  const inv = ordered(need(sold([200, 7.15]), 560)), id = inv.lots[0].id, some = (n, who) => SL.receiveLot(inv, id, who(), { packs: n }), one = some(1, laptop);
+  joined(inv, one, some(2, phone), after => same([total(after), after.lots.length], [600, 2]));
+  joined(inv, SL.receiveLot(one, one.lots[1].id, laptop(), { packs: 1 }), some(2, phone), after => same(total(after), 600));
+  joined(inv, SL.receiveLot(one, one.lots[1].id, laptop(), { packs: 1 }), left(SL.receiveLot(inv, id, phone()), id, 90, phone), after => same(total(after), 90));
+  const two = SL.receiveLot(one, one.lots[1].id, laptop(), { packs: 1 }), last = two.lots.find(l => l.status === 'ordered').id;
+  for (const undone of [one, inv]) joined(two, undone, SL.receiveLot(two, last, phone()), after => same(total(after), 600));
+});
+test('sown on both devices, more than the first packet holds: from the second where one device had it in too, and called short where both know it is on the way', () => {
+  const e = E.create(FARM, Lib), byKey = new Map();
+  for (const p of FARM.plantings) { const w = SL.sowing(e, p); if (w && w.kind === 'sow' && !w.done && !p.liveTray && w.stockUnit === 'seeds' && w.estimate > 1) byKey.set(w.key, [...(byKey.get(w.key) || []), { id: p.id, need: w.estimate }]); }
+  const [key, [a, b]] = [...byKey].find(([, list]) => list.length > 1), size = Math.max(a.need, b.need) + 1;
+  const inv = SL.addLot(SL.emptyInventory(), { key, unit: 'seeds', quantity: 2 * size, packSize: size, packs: 2, status: 'ordered' }, ordering()), id = inv.lots[0].id;
+  const sow = (seedInventory, x, who) => {
+    const at = plan(seedInventory), r = W.record(E.create(at, Lib), seedInventory, at.plantings.find(p => p.id === x.id), 'sow', { date: '2027-01-09' }, who());
+    return { ...at, plantings: at.plantings.map(p => (p.id === x.id ? r.planting : p)), seedInventory: r.inventory };
+  };
+  const one = SL.receiveLot(inv, id, laptop(), { packs: 1 }), both = SL.receiveLot(inv, id, phone());
+  const join = (start, m, t) => { const res = M.merge(plan(start), m, t, { order: SL.DONE_ORDER }); assert.ok(res.ok, res.why); return [total(res.plan.seedInventory), res.report.items.filter(x => x.kind === 'seed-short').map(x => x.short)]; };
+  const known = [sow(one, a, laptop), sow(one, b, phone)], unknown = [known[0], sow(both, b, phone)], over = a.need + b.need - size;
+  for (const [m, t] of [unknown, unknown.slice().reverse()]) same(join(inv, m, t), [2 * size - a.need - b.need, []]);
+  for (const [m, t] of [known, known.slice().reverse()]) same(join(one, m, t), [size, [over]]);
+});
+test('weeks of deliveries, sowings, presses put back and Undos on two devices that meet now and then: what is left is what was bought less what was used', () => {
+  let state = 7;
+  const roll = n => (state = (state * 48271) % 2147483647) % n, bare = seedInventory => ({ ...FARM, plantings: [], seedInventory });
+  let joins = 0, parts = 0;
+  for (let run = 0; run < 150; run++) {
+    const start = ordered(need(sold([200, 7.15]), 200 * (2 + roll(3)))), bought = total(start);
+    let cloud = start, used = 0;
+    const devices = [laptop, phone].map(who => ({ who, base: start, now: start, past: [] }));
+    // each device works on from what it last saw, and joins that with what the other has put in the cloud since
+    weeks: for (let round = 0; round < 4; round++) for (const d of devices) {
+      for (let steps = roll(3); steps >= 0; steps--) {
+        const lot = d.now.lots[roll(d.now.lots.length)], waits = lot.status === 'ordered' && lot.quantity > 0, packs = SL.packetsApart(lot), act = roll(4), before = d.now;
+        let drew = 0;
+        if (act === 3 && d.past.length) { const last = d.past.pop(); d.now = last.before; used -= last.drew; continue; }
+        if (waits) { const n = 1 + roll(packs); if (n < packs) parts++; d.now = SL.receiveLot(before, lot.id, d.who(), n < packs ? { packs: n } : {}); }
+        else if (act === 0 && SL.canGoBack(before, lot)) d.now = SL.putBack(before, lot.id, d.who());
+        else if (lot.status === 'usable' && lot.quantity >= 10) { drew = 10 + roll(lot.quantity - 9); d.now = left(before, lot.id, lot.quantity - drew, d.who); used += drew; }
+        if (d.now !== before) d.past.push({ before, drew });
+      }
+      const res = M.merge(bare(d.base), bare(d.now), bare(cloud));
+      assert.ok(res.ok, `run ${run}: ${JSON.stringify(res).slice(0, 300)}`);
+      joins++;
+      // two counts of one lot, or more used than there was, are the grower's to settle, and the report says so
+      if (res.report.items.some(x => x.kind === 'seed-short' || (x.kind === 'same-box' && x.path[x.path.length - 1] === 'quantity'))) break weeks;
+      const after = res.plan.seedInventory;
+      if (!M.same(after, d.now)) d.past = [];
+      while (d.past.some(x => x.drew)) d.past.shift();   // the Undo of a count the other device has seen is not a delivery's matter
+      d.base = d.now = cloud = after;
+      same([run, round, total(after), after.lots.every(l => l.quantity >= 0)], [run, round, bought - used, true]);
+    }
+  }
+  assert.ok(joins > 400 && parts > 100, `${joins} joins, ${parts} part deliveries`);
 });
 test('one device puts a packet back on the way while the other sows from it: no seed is made or lost', () => {
   const inv = TWO(), id = inv.lots[0].id, came = SL.receiveLot(inv, id, laptop());
