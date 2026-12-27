@@ -243,7 +243,7 @@
     if (!n) return;
     const when = t => { const d = new Date(t); return Number.isFinite(+d) ? `${UI.MONTHS[d.getMonth()]} ${d.getDate()}` : 'an earlier date'; };
     const switchPlan = async () => {
-      const ok = await UI.confirm({ title: 'Switch to the newer plan?', body: `The plan open here is replaced by the plan of ${when(n.backup)} that came with this copy. Anything changed here since the older plan was loaded (stock counts, recorded sowings, plantings moved) is lost; use Backup first if you want a copy.`, confirmLabel: 'Switch plan', danger: true });
+      const ok = await UI.confirm({ title: 'Switch to the newer plan?', body: `The plan open here is replaced by the plan of ${when(n.backup)} that came with this copy. Anything changed here since the older plan was loaded (stock counts, recorded sowings, plantings moved) is lost; press Take a copy on the farm’s page first if you want to keep it.`, confirmLabel: 'Switch plan', danger: true });
       if (ok) App.useBundled();
     };
     add(host, h('section.insp-section.newer', h('h3', 'A newer plan came with this copy'),
@@ -364,7 +364,7 @@
       rows.push({ key: 'newer', kind: 'needs', name: 'A newer plan came with this copy', detail: says, word: '1', n: 1, open: async () => {
         const keep = h('button.btn.small', { type: 'button', dataset: { hook: 'newer-keep' }, onclick: ev => { App.keepMine(); laterSettle(); ev.target.closest('dialog').dispatchEvent(new Event('cancel')); } }, 'Keep this one');
         const ok = await UI.confirm({ title: 'A newer plan came with this copy', body: says, confirmLabel: use.textContent, danger: true,
-          detail: h('p.help', 'Using it replaces the plan open here: anything changed here since the older plan was loaded (stock counts, recorded sowings, plantings moved) is lost. Use Backup first if you want a copy. Or ', keep) });
+          detail: h('p.help', 'Using it replaces the plan open here: anything changed here since the older plan was loaded (stock counts, recorded sowings, plantings moved) is lost. Press Take a copy on the farm’s page first if you want to keep it. Or ', keep) });
         if (ok) App.useBundled();
       } });
     }
@@ -594,7 +594,7 @@
         if (!done) return;
         jobOpen = null;
         const said = closes.after();
-        toast(`${App.cropLabel(p)}: ${w[1].toLowerCase()} ${dayY(E.s2d(input.value))}${said.text ? ` · ${said.text}` : ''}${done.moved.length ? ` · it goes out ${num(done.moved[0].days)} day${done.moved[0].days === 1 ? '' : 's'} later` : ''}${done.overlaps ? ` · it now overlaps ${done.overlaps === 1 ? 'another planting' : done.overlaps + ' plantings'}: see Loose ends` : ''}${done.planOfRecord ? ' · the plan as it stood is kept under Snapshots as the plan of record' : ''}`, said.actions);
+        toast(`${App.cropLabel(p)}: ${w[1].toLowerCase()} ${dayY(E.s2d(input.value))}${said.text ? ` · ${said.text}` : ''}${done.moved.length ? ` · it goes out ${num(done.moved[0].days)} day${done.moved[0].days === 1 ? '' : 's'} later` : ''}${done.overlaps ? ` · it now overlaps ${done.overlaps === 1 ? 'another planting' : done.overlaps + ' plantings'}: see Loose ends` : ''}${done.planOfRecord ? ' · the plan as it stood is kept under Earlier versions as the plan of record' : ''}`, said.actions);
       };
       const date = open ? h('input', { type: 'date', value: today, max: today, min: E.d2s(E.addDays(st.planned, 1 - root.LRFSeedLib.YEAR_DAYS)), 'aria-label': `${w[1]} on`, dataset: { job: 'date' }, onkeydown: e => { if (e.key === 'Enter') save(e.target); else if (e.key === 'Escape') { e.stopPropagation(); jobOpen = null; render(); } } }) : null;
       return h('li' + (st.done ? '.done' : st.passed ? '.passed' : ''), { dataset: { job: st.kind, state: st.done ? 'done' : st.passed ? 'passed' : 'open' } },
