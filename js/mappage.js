@@ -419,15 +419,20 @@
   const shaped = () => (Parts.onPhone() && view.w ? Pocket.fold(flat, room().wide, room().high) : flat);
   const looks = l => JSON.stringify([l.box, l.gardens.map(g => g.fold)]);
   function shape() {
-    if (flat.gardens.length) flat = read(standsOn);   // a big field has other rows on another page
+    if (flat.gardens.length) laid(standsOn, flat);   // a big field has other rows on another page
     const next = shaped();
     if (next === lay || looks(next) === looks(lay)) return;
     lay = next;
     back.dress();
     view.farm(lay, say, ask);
     view.stand(view.home());
-    acts.garden.farm(lay, say);
+    acts.laid();
     back.farm();
+  }
+  /** The farm for the page as it is now. The reader speaks of the tens a big field has here, so with other rows it is another. */
+  function laid(eng, was) {
+    flat = read(eng);
+    if (looks(flat) !== looks(was)) say = Say.of(eng, flat);
   }
   /** The planner has come to a phone, or has left it: a window made narrow, a phone turned. */
   function turned() {
@@ -554,7 +559,7 @@
     if (next.gardens.length && await photos(reader)) view.photos = (view.photos || 0) + 1;
     if (turn !== reading) return;
     say = reader;
-    flat = read(engine);   // the page may have another size since
+    laid(engine, next);   // the page may have another size since
     lay = shaped();
     unsay();
     bare = lay.gardens.length ? null : engine;

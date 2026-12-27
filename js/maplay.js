@@ -10,7 +10,7 @@
  *                                               page: the room for the farm in pixels, { wide, high, phone }, for a field too big to stand in one row
  *     garden  { id, ids, record, name, kind: 'beds' | 'towers' | 'crates', house, turned, thick, sheet: [x, y, w, h], beds }
  *             record: the garden whose onMap says where it stands (App.setOnMap). fixed: it has none, for its gardens also hold beds
- *             long: how long its beds are drawn, where that has to be saved with its place
+ *             long: how long its beds are drawn, where that has to be saved with its place. turns(long): the ground it takes once it is turned
  *             fold, tens: a big field (js/mapfold.js): how its beds are laid in rows, and each ten of them as a garden of its own, its sheet the ground
  *             it has on the Map
  *     bed     { id, bed, q: [x, y, w, h], level, number, called, line, flip, garden, opens }
@@ -119,7 +119,7 @@
       if (boxes.length) crates.push({ garden, list: boxes });
       if (!beds.length) continue;
       const place = placeOf(garden.id), up = place.up !== place.turned, list = trueBeds(eng, beds, ftPerPx, up), set = bedsOf(list, place, !up);
-      cards.push({ id: garden.id, ids: [garden.id], record: garden.id, name: place.name, kind: 'beds', house: /greenhouse|tunnel/.test(garden.type), turned: place.turned, fold: place.fold, long: place.fitted ? place.long : null, size: set.size, at: [place.x, place.y],
+      cards.push({ id: garden.id, ids: [garden.id], record: garden.id, name: place.name, kind: 'beds', house: /greenhouse|tunnel/.test(garden.type), turned: place.turned, fold: place.fold, long: place.fitted || place.fold ? place.long : null, turns: place.turns, size: set.size, at: [place.x, place.y],
         beds: list.map((b, i) => ({ id: b.bed.id, bed: b.bed, q: set.places[i], at: set.order ? set.order.indexOf(b) : i, long: b.long, level: !place.up, flip: b.flip, line: 0, ...named(b.bed) })) });
     }
     // crates and towers in a garden that also holds beds have no place of their own there: they stand under the farm
@@ -146,7 +146,7 @@
     const rooms = gardens.flatMap(g => g.tens || [g]);
     return {
       gardens, rooms, box: gardens.length ? [Math.min(...ends(0)), Math.min(...ends(1)), Math.max(...ends(2)), Math.max(...ends(3))] : null, bed: id => where.get(id),
-      room: id => rooms.find(g => g.id === id || g.field === id) || gardens.find(g => String(id).startsWith(`${g.id}~`))   // on another page the field may stand in one row
+      room: id => rooms.find(g => g.id === id || g.field === id) || gardens.find(g => !g.tens && String(id).startsWith(`${g.id}~`))   // on another page the field may stand in one row
     };
   }
   /** A bed's number, or its name where it has one: "Anne (2027)" is Anne in 2027's plan. */

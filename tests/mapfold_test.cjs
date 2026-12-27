@@ -67,17 +67,38 @@ tryCase('once one garden is moved by hand, all others stand exactly where they w
   for (const name of [...NEW, 'field', 'level']) {
     const plan = farm(name), seen = of(plan, LAPTOP), first = seen[seen.length - 1];
     // what js/maparrange.js saves with the first garden set down
-    const saved = new Map(seen.map(c => [c.id, { x: c === first ? c.x + 400 : c.x, y: c.y, turned: c.turned, ...(c.fitted ? { long: c.long } : {}) }]));
+    const saved = new Map(seen.map(c => [c.id, { x: c === first ? c.x + 400 : c.x, y: c.y, turned: c.turned, ...(c.fitted || c.fold ? { long: c.long } : {}) }]));
     const after = of({ ...plan, gardens: plan.gardens.map(g => ({ ...g, onMap: saved.get(g.id) })) }, LAPTOP);
     const same = ({ fitted, x, ...c }) => text(c);
     if (after.some((c, i) => same(c) !== same(seen[i]) || c.x !== saved.get(c.id).x)) bad.push([name, seen, after]);
   }
   return [!bad.length, bad];
 });
-tryCase('a field set down beside another garden stays in one row where its rows would lie over that garden', () => {
-  const plan = farm('beside'), at = { 'Big Field': { x: 10, y: 20 }, 'Home Garden': { x: 10, y: 260 }, 'Tunnel 1': { x: 400, y: 260 } };
-  const cards = of({ ...plan, gardens: plan.gardens.map(g => ({ ...g, onMap: { ...at[g.name], turned: false } })) });
+/** The farm with gardens set down by hand: at is { name: what is saved with its place }. */
+const setDown = (plan, at) => ({ ...plan, gardens: plan.gardens.map(g => (at[g.name] ? { ...g, onMap: { turned: false, ...at[g.name] } } : g)) });
+tryCase('a field that was set down in one row stays exactly as it was, on a phone too; one set down in rows stays in rows', () => {
+  const plan = farm('beside'), at = { 'Big Field': { x: 10, y: 20 }, 'Home Garden': { x: 10, y: 900 }, 'Tunnel 1': { x: 400, y: 900 } }, field = cards => cards.find(c => c.name === 'Big Field');
+  const row = setDown(plan, at), lines = setDown(plan, { ...at, 'Big Field': { x: 10, y: 20, long: 80 } }), [a, b, c] = [of(row, LAPTOP), of(row, PHONE), of(lines, LAPTOP)];
+  return [a.every(x => !x.fold && !x.fitted && x.x === at[x.name].x && x.y === at[x.name].y) && text(a) === text(b) && field(a).wide > 1400 && said(field(c).fold) === '2 of 40' && field(c).long === 80, [a, b, c]];
+});
+tryCase('a field set down in rows stands in one row where they would lie over another garden', () => {
+  const cards = of(setDown(farm('beside'), { 'Big Field': { x: 10, y: 20, long: 80 }, 'Home Garden': { x: 10, y: 180 }, 'Tunnel 1': { x: 400, y: 180 } }));
   return [cards.every(c => !c.fold) && !near(boxes(cards), 0, 0), cards];
+});
+tryCase('a field that was the whole farm keeps its rows and its place once a second garden is made', () => {
+  const plan = farm('beside'), [first] = plan.gardens, one = setDown({ ...plan, gardens: [first] }, { 'Big Field': { x: 30, y: 40, long: 120 } }), [alone] = of(one, LAPTOP);
+  const more = of({ ...one, gardens: [...one.gardens, ...plan.gardens.slice(1)] }, LAPTOP), field = more.find(c => c.name === 'Big Field');
+  return [said(alone.fold) === '2 of 40' && said(field.fold) === '2 of 40' && field.long === 120 && field.x === 30 && field.y === 40 && !near(boxes(more), 0, 0), [alone, more]];
+});
+tryCase('the ground a garden is said to take once it is turned is the ground it takes', () => {
+  const bad = [];
+  for (const name of [...NEW, 'field', 'level']) for (const g of farm(name).gardens) {
+    const plan = farm(name), seen = of(plan, LAPTOP), card = seen.find(c => c.name === g.name), long = card.fitted || card.fold ? card.long : null, says = card.turns(long);
+    const placed = Object.fromEntries(seen.map((c, i) => [c.name, { x: c === card ? 5000 : c.x, y: c.y, turned: c === card ? !c.turned : c.turned, ...(c.fitted || c.fold ? { long: c.long } : {}) }]));
+    const now = of(setDown(plan, placed), LAPTOP).find(c => c.name === g.name), back = now.turns(long);
+    if (text(says) !== text([now.wide, now.high]) || (seen.length > 1 && text(back) !== text([card.wide, card.high]))) bad.push([name, g.name, says, now, back, card]);
+  }
+  return [!bad.length, bad];
 });
 console.log(JSON.stringify({ passed, of: passed + failed.length, failed }));
 process.exit(failed.length ? 1 : 0);

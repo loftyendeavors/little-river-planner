@@ -20,9 +20,11 @@
  *   turned       its beds lie the other way than on the ground
  *   long, apart  how long its longest bed is drawn, and from one bed to the next. Towers have no `long`, crates neither: 0
  *   spare        free ground past the beds
- *   fitted       `long` is the page's doing: it has to be saved with the place, or the beds would jump back to their own length
+ *   fitted       `long` is the page's doing: it has to be saved with the place, or the beds would jump back to their own length. So has that of a
+ *                big field, which stays in rows by it
  *   up           its beds stand upright on the Map, `turned` already counted
  *   fold         a big field: how its beds are laid in rows (js/mapfold.js), else null
+ *   turns(long)  the ground it takes once it is turned with its beds so long: [wide, high]. A big field gets other rows then. Only a garden of beds has it
  *   wide, high   the card's size, `turned` already counted
  *
  * What is saved wins, part by part, and a part outside its bounds (LRFPlanShape.onMap) counts as not saved, as
@@ -192,7 +194,8 @@
       Math.min(...spaces.map((s, i) => s.x - boxes[i].hu)), Math.min(...spaces.map((s, i) => s.y - boxes[i].hv)),
       Math.max(...spaces.map((s, i) => s.x + boxes[i].hu)), Math.max(...spaces.map((s, i) => s.y + boxes[i].hv)),
     ];
-    let up = true, rule, wide, high, fold = null, lines = 1;
+    const turned = saved.turned === true, { own } = page || {};
+    let up = true, rule, wide, high, fold = null, long = 0, lines = 1, turns = null;
     if (card.kind === 'towers') {
       // as drawn: a line of small rounds for each garden, side by side, and a new line where one would grow too long
       rule = { long: 0, apart: APART.towers, spare: 0 };
@@ -215,20 +218,28 @@
       // counted in the beds' own lines, so that a garden lying a little askew has its rows all the same
       const turn = Geo.frameOf(spaces), at = spaces.map(s => Geo.into(turn, s.x, s.y));
       const along = pots ? 1 : rows(at.map(([u, v]) => (up ? v : u)), longest * 0.6), across = pots ? spaces.length : rows(at.map(([u, v]) => (up ? u : v)), 1.2);
-      const down = up === (saved.turned === true), n = spaces.length, { apart } = { ...rule, ...saved };
-      if (page && !pots && along === 1 && across === n) fold = Fold.rows(n, { wide: down ? page.high : page.wide, high: down ? page.wide : page.high, apart, phone: page.phone, down });
-      if (fold) rule.long = fold.long;
+      const n = spaces.length, { apart, spare } = { ...rule, ...saved }, row = page && !pots && along === 1 && across === n;
+      /** Its rows, the length of its beds and the ground they take, lying as they do or the other way. kept: the length saved with its place. */
+      const lying = (way, kept, rows) => {
+        const down = up === way, laid = rows && row ? Fold.rows(n, { wide: down ? page.high : page.wide, high: down ? page.wide : page.high, apart, phone: page.phone, down }) : null;
+        const len = laid && (own || !kept) ? laid.long : kept || rule.long;   // a field that is the whole farm is as high as the page at hand, whatever page it was set down on
+        const [sides, ends] = laid ? Fold.size(laid, n, { long: len, apart }) : [2 * EDGE + (across - 1) * apart + THICK, 2 * EDGE + along * len + (along - 1) * JOIN];
+        return { fold: laid, long: len, size: up ? [sides + spare, ends] : [ends + spare, sides] };
+      };
+      // beside others a field that was set down in one row stays in one: the length of its beds is saved with its place only where the page chose it
+      ({ fold, long, size: [wide, high] } = lying(turned, saved.long, own || !('x' in saved) || !!saved.long));
       lines = fold ? fold.lines : along;
-      const { long, spare } = { ...rule, ...saved }, [sides, ends] = fold ? Fold.size(fold, n, { long, apart }) : [2 * EDGE + (across - 1) * apart + THICK, 2 * EDGE + along * long + (along - 1) * JOIN];
-      wide = (up ? sides : ends) + spare;
-      high = up ? ends : sides;
+      turns = kept => {
+        const { size: [w, tall] } = lying(!turned, kept || saved.long, own || !!(kept || saved.long));
+        return turned ? [w, tall] : [tall, w];
+      };
     }
-    const turned = saved.turned === true, name = saved.name || (card.gardens.length < 2 ? card.name : card.kind === 'towers' ? 'Towers' : 'Crates');
+    const name = saved.name || (card.gardens.length < 2 ? card.name : card.kind === 'towers' ? 'Towers' : 'Crates');
     return {
       card, ground, saved, ids: card.gardens.map(g => g.id),
       /** How many beds stand end to end from top to bottom, where the page has a say in their length; 0 where it has none, or has had it. */
-      lines: up !== turned && card.kind === 'garden' && !saved.long && !(fold && page.own) ? lines : 0,
-      out: { id: card.id, kind: card.kind, turned, long: saved.long || rule.long, apart: saved.apart || rule.apart, spare: saved.spare ?? rule.spare, name, up: up !== turned, fold, wide: turned ? high : wide, high: turned ? wide : high },
+      lines: up !== turned && card.kind === 'garden' && !saved.long && !(fold && own) ? lines : 0,
+      out: { id: card.id, kind: card.kind, turned, long: long || saved.long || rule.long, apart: saved.apart || rule.apart, spare: saved.spare ?? rule.spare, name, up: up !== turned, fold, turns, wide: turned ? high : wide, high: turned ? wide : high },
     };
   }
 

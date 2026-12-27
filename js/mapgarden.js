@@ -30,12 +30,17 @@
       this.specs.clear();
       const S = this.now;
       if (!S) return;
-      const g = lay.rooms.find(x => x.id === S.garden.id);
+      // where a big field has other rows, the ten that holds the picked bed is open, or its first
+      const was = S.garden, field = x => x.field || x.id, held = this.picked && lay.bed(this.picked), g = held && field(held.opens) === field(was) ? held.opens : lay.room(was.id);
       if (!g) {
         this.close(true);
         return;
       }
       S.garden = g;
+      if (g.id !== was.id) {
+        this.again();
+        return;
+      }
       S.el.setAttribute('aria-label', g.name);
       const laid = this.laid(g);
       if (JSON.stringify(laid) === JSON.stringify(S.laid)) this.redraw();

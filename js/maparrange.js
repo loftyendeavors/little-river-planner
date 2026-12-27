@@ -238,7 +238,7 @@
     function turn() {
       const g = a.id && one(a.id);
       if (!g || g.kind !== 'beds' || a.waits || a.hand) return;
-      const [x, y, w, tall] = g.sheet, wish = [g.id, x + w / 2 - tall / 2, y + tall / 2 - w / 2, tall, w], to = freeAt(...wish) || freeAt(...wish, wider(ground(), [tall, w, tall, w]));
+      const [x, y, w, tall] = g.sheet, size = g.turns(g.long), [across, down] = size, wish = [g.id, x + (w - across) / 2, y + (tall - down) / 2, ...size], to = freeAt(...wish) || freeAt(...wish, wider(ground(), [...size, ...size]));
       a.chosen = true;
       put(g, to, !g.turned, `${g.name} turned on the Map`);
     }

@@ -3,7 +3,7 @@ The field is made of the made-up farm's own crops (tests/farm/new_farms.cjs). On
   1. opening the Map and changing the window's size write nothing in the plan
   2. a press on a bed opens the ten it stands in, every ten once, and the next ten is one step away
   3. a crop goes into an open bed from its ten, and one Undo takes it out
-And on the laptop, a planting carried from one row to another, and the field set down by hand: it goes as one garden, and one Undo brings it back.
+And on the laptop, a window that changes its size under an open garden, a planting carried from one row to another, and the field set down by hand: it goes as one garden, and one Undo brings it back.
 How many rows there are, and what is kept when a garden is moved, is mapfold_test.cjs. No picture is compared and no wording is checked.
 """
 import asyncio, functools, http.server, json, subprocess, sys, threading, traceback
@@ -51,6 +51,9 @@ async def tried(browser, where, size, rows, hand):
     stands = "LRFApp.state.engine.plantingsIn('big-field-89').length"; await g.locator('.np-doing .np-key[data-look=go]').click(); there = await comes(stands, 1); await still(); await g.locator('#toast button', has_text='Undo').click()
     check(f'{where}: a crop goes into an open bed from its ten, and one Undo takes it out', there and await comes(stands, 0), there); await still(); await E('LRFMapPage.acts().esc()'); await whole()
     if not hand:
+        waits = 'LRFMapPage.acts().waits()'; await press('big-field-23'); await E('LRFMapPage.acts().settings()'); await g.locator('[data-hook=garden-kind]').click(); await g.locator('.np-set-choice .np-pop button').last.click(); await still(); held = await E(waits); seen = []
+        for wide in (3300, size['width']): await g.set_viewport_size({**size, 'width': wide}); await g.wait_for_function(f'n => {ROWS} === n', arg=1 if wide == 3300 else rows); await still(); await g.wait_for_function(f'!!{OPEN}'); seen.append([len(await E(OPEN)), await E(waits)])
+        check(f'{where}: the window made so wide that the field stands in one row, and back: the garden stays open and its settings still wait for Save', held and seen == [[120, True], [10, True]], [held, seen]); await E('LRFMapPage.acts().esc()'); await whole()
         first = "(LRFApp.state.plan.plantings.find(p => p.id === 'n1') || {}).bedId"; a, b = await E(AT, 'big-field-1'), await E(AT, 'big-field-89')
         async def carry(a, b, over): await g.mouse.move(*a); await g.mouse.down(); await g.mouse.move(a[0] + 18, a[1] + 12, steps=4); await g.wait_for_selector('[data-hold]'); await g.mouse.move(*b, steps=10); await g.wait_for_selector(over); await g.mouse.up()
         await carry(a, b, '.np-target:not([hidden])'); there = await comes(first, 'big-field-89'); await still(); await g.locator('#toast button', has_text='Undo').click(); check(f'{where}: a planting carried from the first row to an open bed in the third stands there, and one Undo brings it back', there and await comes(first, 'big-field-1'), [there, await E(first)]); await still()

@@ -627,6 +627,13 @@
           comeBack();
         }
       },
+      /** The same plan on a page of another shape, where a big field has other rows: the garden that is open and the list at the foot follow. */
+      laid() {
+        view.setFront(front());
+        garden.farm(lay(), say());
+        if (face && garden.now) pickFace();
+        strip();
+      },
       farm() {
         strip();
         if (mode === 'find' && finder) fill(finder.input.value);

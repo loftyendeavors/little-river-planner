@@ -29,6 +29,8 @@
     };
     const cropOf = p => say().planting(p, eng().calc(p)).crop;
     const payload = copy => ({ plantingId: m.p.id, ...(copy ? { copy: true } : {}) }), gardenOf = id => desk.lay().bed(id).opens, garden = () => desk.garden.now;
+    /** Do two beds stand in one garden? A big field is one, whichever ten of it is open. */
+    const together = (a, b) => desk.lay().bed(a).garden.id === desk.lay().bed(b).garden.id;
     const TAKES = ['whole', 'part', 'trade'];
 
     /** To trade a variety for itself moves nothing. */
@@ -39,7 +41,7 @@
       return can;
     }
     /** The beds that show their edge: free ones everywhere, one that would trade in its own garden. */
-    const lit = () => [...m.can.values()].filter(a => a.how !== 'trade' || gardenOf(a.id).id === gardenOf(m.id).id).filter(a => m.far || gardenOf(a.id).id === gardenOf(m.id).id);
+    const lit = () => [...m.can.values()].filter(a => a.how !== 'trade' || together(a.id, m.id)).filter(a => m.far || gardenOf(a.id).id === gardenOf(m.id).id);
     const traded = a => (a.res.traded || []).map(nameOf).join(' and ');
     function begin(p, far) {
       const can = look(p);
@@ -311,7 +313,7 @@
     }
     const near = id => {
       const b = desk.lay().bed(id);
-      return gardenOf(id).id === gardenOf(m.id).id && b.number ? `bed ${b.number}` : say().where(id);
+      return together(id, m.id) && b.number ? `bed ${b.number}` : say().where(id);
     };
     function fresh() {
       if (!m || !foot) return;
