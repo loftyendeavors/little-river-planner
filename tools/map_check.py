@@ -125,7 +125,9 @@ def run(page, width):
     wx, wy = round(box['x'] + box['width'] * 0.3), round(box['y'] + box['height'] * 0.38)   # whole pixels: the event carries no fractions
     js("""(() => { window.__wheelSeen = []; window.__wheelSpy = e => window.__wheelSeen.push({ z: LRFMap.zoom(), at: LRFMap.toWorld(e.clientX, e.clientY) }); window.addEventListener('wheel', window.__wheelSpy, { passive: true }); })()""")
     page.mouse.move(wx, wy); under = js('LRFMap.toWorld(%d, %d)' % (wx, wy))
-    page.mouse.wheel(0, -100); page.wait_for_timeout(600)
+    page.mouse.wheel(0, -100)
+    # at rest: the event has come, and one frame shows the zoom of the frame before. A busy machine draws few frames, and the glide then takes longer
+    js("""new Promise((rest, late) => { const by = performance.now() + 10000; let last = 0; const look = () => { const z = LRFMap.zoom(); if (window.__wheelSeen.length && z === last) rest(); else if (performance.now() > by) late(new Error('the glide never rests')); else { last = z; requestAnimationFrame(look); } }; look(); })""")
     seen = js('window.__wheelSeen'); w2 = js('LRFMap.zoom()'); at2 = js('LRFMap.toWorld(%d, %d)' % (wx, wy)); js("window.removeEventListener('wheel', window.__wheelSpy)")
     page.wait_for_timeout(200); w3 = js('LRFMap.zoom()')
     first = seen[0] if seen else {'z': 0, 'at': [1e9, 1e9]}
