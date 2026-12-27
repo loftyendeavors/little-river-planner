@@ -264,6 +264,8 @@ Claude proposes one direction, drawn on the owner's own farm, before anything is
 
 **Keep the planner cohesive as it improves** (owner’s direction, Dec 20, 2026). Start each preview and build from the shared parts in `DESIGN.md` and `css/app.css`. Check the result beside a related page on desktop and phone. The same action should look and behave the same wherever it appears. When a clearer way to show a figure or edit a setting would help across pages, improve the shared part so other screens can use it too.
 
+**The Timeline's ground** (Dec 26, 2026). Every bed is a strip across the year: green while nothing freezes, blue in the frost months, and green all year in a house. The day the page is on is one thin green line, and what has gone by is paler, with every name still dark. A crop's color deepens as its picking comes near. The shading of every other month stays.
+
 ## How the work runs
 
 - **Claude designs, builds, reviews and merges, in the cloud; Antigravity may test.** The owner approves new screens, layouts and looks before they are built. `AGENTS.md` holds the working rules (§§3–4).
