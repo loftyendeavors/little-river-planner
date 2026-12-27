@@ -205,7 +205,7 @@
     }
     ops = settleLines(ops);
     ops = settlePlaces(ops);
-    if (!isSample()) ops = noted(ops);
+    if (!isSample() && !options.noted) ops = noted(ops);   // `noted`: the steps bring their notes, and one put back would be noted again as new
     const prebuilt = options.prebuilt;
     const reuse = Boolean(prebuilt && ops === rawOps && prebuilt.basePlan === state.plan && prebuilt.plan && prebuilt.engine);
     let plan = reuse ? prebuilt.plan : withOps(state.plan, ops, 'do');

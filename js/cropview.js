@@ -160,28 +160,32 @@
       return made.get(item.id) || null;
     } finally { made = was; }
   }
-  /** Write one waiting figure to a draft. Answers whether it changed anything there. */
+  /** Write one waiting figure to a draft. Answers the figure with what its answer offers there, or null where it changed nothing. */
   async function putIn(draft, item) {
     const steps = draft.steps.length, owns = draft.owns.length, offers = draft.offers.length;
     draft.refused = '';
     await within(draft.app, () => { const box = boxOf(item); return box && box.put(item.value); });
-    Object.assign(item, { owns: draft.owns.slice(owns), offers: draft.offers.slice(offers) });
-    return draft.steps.length > steps;
+    return draft.steps.length > steps ? { ...item, owns: draft.owns.slice(owns), offers: draft.offers.slice(offers) } : null;
   }
   const readsNow = item => within(Plan, () => (boxOf(item) || { reads: null }).reads);
   /** A list of typings put into a new draft of the plan as it stands, in order. `log`: those that change something there. */
   async function draftOf(typed) {
     const draft = Plan.draft(), log = [], refused = [];
     for (const item of typed) {
-      if (await putIn(draft, item)) log.push(item);
+      const put = await putIn(draft, item);
+      if (put) log.push(put);
       else if (draft.refused) refused.push(draft.refused);
     }
     return { draft, log, refused };
   }
-  /** Do two plans say the same? The order figures were first typed in is no difference, nor is a list left empty. */
+  /**
+   * Do two plans say the same? The order figures were first typed in is no difference, nor is a list left empty. A figure emptied (null) is
+   * one: it hides the library's, which a figure never typed lets through.
+   */
   function same(a, b) {
-    const none = x => x == null || (typeof x === 'object' && !Object.keys(x).length);
-    if (a === b || none(a) || none(b)) return a === b || (none(a) && none(b));
+    const none = x => x === undefined || (x !== null && typeof x === 'object' && !Object.keys(x).length);
+    if (a === b || a === null || b === null) return a === b;
+    if (none(a) || none(b)) return none(a) && none(b);
     if (typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;
     if (Array.isArray(a) && a.length !== b.length) return false;
     if (Array.isArray(a) && a.every(x => x && x.id)) { const there = new Map(b.map(x => [x && x.id, x])); return a.every(x => same(x, there.get(x.id))); }
@@ -222,8 +226,9 @@
       if (!had) item.was = readsNow(item);
       // typed again, its last typing alone will do where the plan comes out the same: one put back to what the plan has waits no more
       const alone = had ? await draftOf([...wait.log.filter(x => x.id !== id), item]) : null;
+      const put = id === 'confirm' && had ? null : await putIn(draft, item);
       if (id === 'confirm' && had) use(alone.log, alone.draft);   // a list of crops, given whole each time
-      else if (await putIn(draft, item)) use(...(alone && !alone.refused.length && same(planOf(alone.draft), planOf(draft)) ? [alone.log, alone.draft] : [[...wait.log, item], draft]));
+      else if (put) use(...(alone && !alone.refused.length && same(planOf(alone.draft), planOf(draft)) ? [alone.log, alone.draft] : [[...wait.log, put], draft]));
       else if (draft.refused) { say(draft.refused); return false; }
       ui.said = null;
       return true;

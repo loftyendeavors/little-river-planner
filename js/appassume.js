@@ -204,7 +204,7 @@
       }
       // the plan moved while the window stood open: steps worked out on the plan before would write over what arrived
       if (options.together && state.plan !== basePlan) return 'moved';
-      if (!commit(label, ops, { unchecked: true, prebuilt: { basePlan, plan, engine } })) return false;
+      if (!commit(label, ops, { unchecked: true, noted: options.together, prebuilt: { basePlan, plan, engine } })) return false;
       // `options.more` and `options.offers`: what else is so after the step, and what can be done about it from the answer (L3)
       // `options.still`: a step that is not meant to move a harvest says so only when it does move one
       const led = hit.changed || (!also && !options.still) ? moves.charAt(0).toLowerCase() + moves.slice(1) : '';

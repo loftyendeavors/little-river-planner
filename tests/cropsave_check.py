@@ -241,6 +241,31 @@ def main():
         check('a crop whose only figure is cleared and another typed keeps its note whole, so a backup cannot lose the new one', first == 'id,spc' and c.js(whole, one) == 'germ,id', [first, c.js(whole, one)])
         c.js(BACK)
         c.settle()
+
+        # ── a figure saved, and put back by a later Save ──
+        page.click('[data-hook="cd-table"]')
+        c.settle()
+        kept = c.js("() => LRFApp.state.plan.crops.map(r => r.id).find(id => document.querySelector(`#cdWrap [data-key=\"rec|${id}|germ\"]`))")
+        c.type(f'rec|{kept}|germ', '61')
+        save_crops(page)
+        noted = c.js(note, kept)
+        c.type(f'rec|{kept}|germ', '')
+        save_crops(page)
+        check('a figure put back by a later Save keeps no note, so a newer backup is not written over', noted and not c.js(note, kept), [kept, noted, c.js("() => (LRFApp.state.plan.lrfNext || {}).facts")])
+        c.js(BACK)
+        c.settle()
+
+        # ── a figure emptied that the library has: none is not the library's ──
+        tray = c.js("""() => { const A = LRFApp, c = LRFLibrary.crops.find(c => c.micro && c.seedG > 0 && !A.state.plan.crops.some(r => r.id === c.id)) || LRFLibrary.crops.find(c => c.micro && c.seedG > 0);
+          const had = A.state.plan.crops.find(r => r.id === c.id) || null, after = { ...(had || { id: c.id }), liveSow: { how: 'open' } }; delete after.seedG;
+          A.commit('Sown in an open tray', [{ kind: 'crop', before: had, after }], { unchecked: true }); return c.id; }""")
+        c.open(tray)
+        c.type(f'live|{tray}|grams', '')
+        waited = c.js(WAITS)
+        save_crops(page)
+        check('emptying a seed weight that comes from the library is saved as none', waited == [f'live|{tray}|grams'] and c.js("id => LRFApp.state.engine.crop(id).seedG", tray) is None, [waited, c.js("id => LRFApp.state.engine.crop(id).seedG", tray)])
+        c.js(BACK)
+        c.settle()
         c.open(kale)
 
         # ── a price confirmed with a unit that waits, and the tick taken off again ──
