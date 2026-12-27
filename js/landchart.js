@@ -10,11 +10,14 @@
   const WIDE = 600;   // the drawing's own width, before it is stretched
   const ROOM = 48;    // left free over the highest reading, for its mark
   const LINES = [[9, 0.28], [20, 0.19], [33, 0.12], [48, 0.07]];   // height lines: how far under the edge, how strong
+  const DEEPER = [[74, 0.14], [104, 0.13], [138, 0.12], [176, 0.1], [218, 0.08], [264, 0.06]], DEEP = 300;   // more of them under the hills of a chart as high as DEEP
   // how far each light reaches, as a share of the chart's width and height; behind the hills it is air, before them it lies on the ground
   const LIGHTS = {
     hot: [{ rx: 0.34, ry: 0.75, behind: true }], sun: [{ rx: 0.3, ry: 0.7, behind: true }], none: [{ rx: 0.17, ry: 0.8, behind: true }],
     cold: [{ rx: 0.24, ry: 0.36, behind: true }, { rx: 0.24, ry: 0.44, strong: 0.7 }],
   };
+  const AROUND = [-27, -32, -44, -60, -80, -104, 32, 44, 60, 80];   // how far from its reading a mark may stand, the nearest first
+  const UPWARD = [...Array.from({ length: 24 }, (_, i) => -27 - 6 * i), 32, 44];   // and one that belongs over it
   let made = 0;
 
   /** The way through a run of points, rounded between two of them and never higher or lower than both. */
@@ -71,15 +74,19 @@
    * sheets  the hills, back to front: { points: [[x, reading or null], …], tone, outline }. No tone: greens. Tones: flower, micro, veg,
    *         water, more (water a longer run would add), dry, was. outline: only its edge, for what is not decided yet
    * scale   [[reading, words with their unit], …]
-   * pins    [{ x, sheet or y, figure, name, thumb, look: 'strong' or 'needs' }]. A mark stands on its hill (the first, if none is named); one whose hill has no reading there is left out
+   * pins    [{ x, sheet or y, figure, name, thumb, look: 'strong' or 'needs', above }]. A mark stands on its hill (the first, if none is named); one whose hill has no reading there is left out.
+   *         above: straight over its reading, as far up as it must be, for a chart with room there
    * light   [{ x, kind: 'hot', 'cold', 'sun' or 'none' }];  night: [sunset, sunrise];  air: 'soil' for ground instead of sky
    * shade   [[from, to], …], every other month;  at: [from, to], the one hour, week or bed that matters;  line: { at, words, note }
    * over    [[x where it begins, words], …], the months over their weeks
    * places  [[x, words, look], …], the hours, days, weeks or months under the chart. With no room for all, every second or third is left out
    * rows    [{ sheet, name, cells: [[x, words, look], …], total, bars: [{ from, to, words, quiet }], photos: [[x, thumb, words, figure], …], rule }]
    *         look: 'strong', 'needs' or 'quiet'. sheet: the hill it reads, whose color stands before its name. rule: a line over it
+   * own     what one page alone draws in the picture: (chart) → { behind, over, words, lines }. behind lies on the air, over on the hills; words are
+   *         put in their places by the page, and no mark covers them; lines: [[from, to, y in px], …], which a mark keeps clear of where it can.
+   *         chart: { X, Y, wide, tall, edge(points) }, the picture's own measures and the way of a hill's edge
    */
-  function land({ label, from, to, low = 0, high, tall = 200, sheets, scale = [], pins = [], light = [], night, air, shade = [], at, line, over, places = [], rows = [] }) {
+  function land({ label, from, to, low = 0, high, tall = 200, sheets, scale = [], pins = [], light = [], night, air, shade = [], at, line, over, places = [], rows = [], own }) {
     const most = Math.max(low, ...sheets.flatMap(q => q.points.map(p => p[1] ?? low)), line ? line.at : low), steps = scale.map(([y]) => y);
     high ??= Math.max(low + (most - low || 1) * tall / (tall - ROOM), ...steps.map(y => low + (y - low) * tall / (tall - 8)));
     const id = `np-land-${++made}`, X = x => (x - from) / (to - from) * WIDE, Y = y => tall - (y - low) / (high - low) * tall;
@@ -89,6 +96,7 @@
     blur('shade', s('feDropShadow', { class: 'np-land-shade', dx: 0, dy: -1, stdDeviation: 5 }));
     blur('soft', s('feGaussianBlur', { stdDeviation: 5 }));
 
+    const mine = { words: [], lines: [], ...(own && own({ X, Y, wide: WIDE, tall, edge: points => `M${edge(points.map(([x, y]) => [X(x), Y(y)]))}` })) };
     const stops = list => list.map(([offset, name, strong]) => s('stop', { offset, 'data-stop': name, 'stop-opacity': strong }));
     const across = y => `M0 ${Y(y).toFixed(1)}H${WIDE}`;
     const block = ([a, b], cls, fill) => s('rect', { class: cls, x: X(a), width: X(b) - X(a), height: tall, fill });
@@ -108,7 +116,7 @@
       return s('g', q.look, ways.map(w => [
         s('path', { d: w.body, fill: use(`hill-${i}`), filter: use('shade') }),
         s('g', { 'clip-path': use(`in-${i}`) }, s('path', { class: 'np-land-glow', d: `M${w.way}`, filter: use('soft') }),
-          LINES.map(([down, strong]) => s('path', { class: 'np-land-line', d: `M${w.way}`, transform: `translate(0 ${down})`, 'stroke-opacity': strong }))),
+          [...LINES, ...(tall < DEEP ? [] : DEEPER)].map(([down, strong]) => s('path', { class: 'np-land-line', d: `M${w.way}`, transform: `translate(0 ${down})`, 'stroke-opacity': strong }))),
         s('path', { class: 'np-land-edge', d: `M${w.way}` })]));
     });
     defs.push(s('linearGradient', { id: `${id}-air`, x2: 1, y2: 1 }, stops([[0, 'air'], [1, 'far']])), s('linearGradient', { id: `${id}-at`, x2: 0, y2: 1 }, stops([[0, 'at', 0], [0.6, 'at', 0.2]])));
@@ -117,9 +125,9 @@
       defs.push(s('linearGradient', { id: `${id}-night` }, stops([[0, 'dusk'], [0.15, 'early'], [0.5, 'night'], [0.8, 'early'], [1, 'dawn']].map(([f, name]) => [Math.min(1, Math.max(0, dark(f))), name]))));
     }
     const picture = s('svg', { viewBox: `0 0 ${WIDE} ${tall}`, preserveAspectRatio: 'none', role: 'img', 'aria-label': [label, ...pins.map(p => [p.name, p.figure].filter(Boolean).join(' '))].join('. ') },
-      s('defs', defs), s('rect', { width: WIDE, height: tall, fill: use(night ? 'night' : 'air') }),
+      s('defs', defs), s('rect', { width: WIDE, height: tall, fill: use(night ? 'night' : 'air') }), mine.behind,
       shade.map(span => block(span, 'np-land-month')), scale.map(([y]) => s('path', { class: 'np-land-step', d: across(y) })),
-      lamps.filter(l => l.behind).map(l => l.el), drawn, lamps.filter(l => !l.behind).map(l => l.el), scale.map(([y]) => s('path', { class: 'np-land-step', 'data-on': 'land', d: across(y) })),
+      lamps.filter(l => l.behind).map(l => l.el), drawn, lamps.filter(l => !l.behind).map(l => l.el), scale.map(([y]) => s('path', { class: 'np-land-step', 'data-on': 'land', d: across(y) })), mine.over,
       line ? [s('path', { class: 'np-land-mark', d: across(line.at) }), s('path', { class: 'np-land-mark', 'data-on': 'land', d: across(line.at), 'clip-path': use(`in-${hills.indexOf(front)}`) })] : null,
       at ? block(at, null, use('at')) : null);
 
@@ -133,9 +141,9 @@
       const el = h('span.np-land-pin', { 'aria-hidden': 'true', 'data-look': p.look, 'data-photo': !!p.thumb }, p.thumb ? root.LRFThumbs.el({ ...p.thumb, size: 24 }) : null, p.name ? h('span', p.name) : null, h('b', p.figure));
       stems.prepend(stem);
       stems.append(dot);
-      return { el, stem, dot, x: X(p.x) / WIDE, y: Y(p.y) };
+      return { el, stem, dot, above: p.above, x: X(p.x) / WIDE, y: Y(p.y) };
     });
-    const view = h('div.np-land-view', { 'data-air': air, style: { height: `${tall}px` } }, picture, said, stems, marks.map(m => m.el));
+    const view = h('div.np-land-view', { 'data-air': air, style: { height: `${tall}px` } }, picture, said, mine.words, stems, marks.map(m => m.el));
 
     const cell = ([x, words, look], role) => (words == null || words === '' ? null : h('span', { role, 'data-look': look, dataset: { x }, style: { left: part(x) } }, words));
     const row = ({ sheet, name, cells = [], total, bars = [], photos = [], rule }, role = 'cell') => h('div.np-land-row', { role: 'row', 'data-rule': !!rule, 'data-photos': !!photos.length },
@@ -153,7 +161,7 @@
     const watch = new ResizeObserver(() => {
       const wide = view.clientWidth;
       if (!wide) return;
-      fit(wide, tall, marks, said);
+      fit(wide, tall, marks, [said, ...mine.words].filter(Boolean), mine.lines.map(([a, b, y]) => [X(a) / WIDE * wide, X(b) / WIDE * wide, y]));
       thin(lines, wide, places.map(p => p[0]), at, x => (x - from) / (to - from));
     });
     for (const it of [view, ...marks.map(m => m.el)]) watch.observe(it);   // a mark grows when its typeface or its photo arrives
@@ -161,16 +169,16 @@
   }
 
   /**
-   * Puts every mark near its reading, over it if there is room, clear of the other marks, of their readings and of the words of the line.
+   * Puts every mark near its reading, over it if there is room, clear of the other marks, of their readings and of the words in the chart.
    * The ones with a look go first. A mark with no clear place is left out: its figure stands in the rows.
    */
-  function fit(wide, tall, marks, said) {
-    const taken = said ? [[said.offsetLeft, said.offsetTop, said.offsetLeft + said.offsetWidth, said.offsetTop + said.offsetHeight]] : [];
+  function fit(wide, tall, marks, words, lines) {
+    const taken = words.map(el => [el.offsetLeft, el.offsetTop, el.offsetLeft + el.offsetWidth, el.offsetTop + el.offsetHeight]);
     const spots = marks.map(m => [m.x * wide, m.y]);
     marks.forEach((m, i) => {
       const [x, y] = spots[i], half = m.el.offsetWidth / 2, up = m.el.offsetHeight / 2;
       let best = null;
-      for (const down of [-27, -32, -44, -60, -80, -104, 32, 44, 60, 80]) for (const side of [0, -0.6, 0.6, -1.2, 1.2]) {
+      for (const down of m.above ? UPWARD : AROUND) for (const side of [0, -0.6, 0.6, -1.2, 1.2]) {
         const cx = Math.min(wide - half - 6, Math.max(half + 6, x + side * half)), cy = y + down;
         if (cy < up + 4 || cy > tall - up - 4) continue;
         const box = [cx - half, cy - up, cx + half, cy + up];
@@ -178,7 +186,8 @@
         const hidden = spots.filter(([a, b], j) => (a > box[0] - 5 && a < box[2] + 5 && b > box[1] - 5 && b < box[3] + 5)
           || (j !== i && Math.abs(a - x) < 8 && (b - y) * (b - cy) < 0)).length;   // under the mark, or under its stem
         if (over) continue;
-        const cost = Math.abs(down) + Math.abs(cx - x) * 0.6 + (down > 0 ? 24 : 0) + hidden * 400;
+        const crossed = lines.filter(([a, b, at]) => b > box[0] && a < box[2] && at > box[1] - 3 && at < box[3] + 3).length;
+        const cost = Math.abs(down) + Math.abs(cx - x) * (m.above ? 3 : 0.6) + (down > 0 ? (m.above ? 200 : 24) : 0) + hidden * 400 + crossed * 40;
         if (!best || cost < best.cost) best = { cost, cx, cy, box };
       }
       for (const it of [m.el, m.stem, m.dot]) it.toggleAttribute('data-out', !best);

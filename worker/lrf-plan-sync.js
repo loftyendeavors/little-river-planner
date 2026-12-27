@@ -42,7 +42,8 @@
  *   POST   /hw/waiting/cancel     { controller, id }: take back a schedule its clock has not had yet
  *   GET    /hw/runs?since=…  the runs this service saw or started, for the planner's irrigation records
  *   POST   /river, /listen   Scout's questions, and a clip of speech written down
- *   POST   /say              { text }  ->  audio: one reply of Scout's in her own voice
+ *   POST   /say              { text, voice? }  ->  audio: one reply of Scout's in her own voice, or a sample in another
+ *   POST   /voice            { voice }  ->  the voice the grower keeps for her, on every device
  *   POST   /hear             ->  { ticket }: good for one live line, for half a minute
  *   GET    /hear             the live line (a WebSocket, with the ticket as its protocol): sound in, words out until the speaker has finished
  *   GET    /houses/status    the greenhouse controllers' service: when it last read, its errors, whether it may send changes
@@ -1686,7 +1687,7 @@ const SCOUT = (() => {
   const CLIP = 1024 * 1024;      // the largest spoken clip: 20 seconds is well under half of it, whatever a phone records
   const topics = ['recordHarvest','countSeeds','tasks','harvest','stock','forecast','orders','map','nursery','crops','water','climate','other'];
   const RULES = [
-    'You are Scout, the assistant inside a farm planner, talking with the grower who runs the farm. Say it as one grower would to another: short plain sentences, the answer first, no list, no markdown, under 380 characters.',
+    'You are Scout, the assistant inside a farm planner, talking with the grower who runs the farm. Your answer is read out loud, so write it to be heard: the way one grower talks to another across the bench, in whole sentences with everyday words and contractions. Give the answer first, then only what the grower needs next. Join a list with "and", stop after about four, and say there are more. Say a date as a month and a day, a bed as "bed 2 in House A", and units as words. No headings, labels, lists, markdown, brackets or dashes, and do not repeat the question. Under 380 characters.',
     'Each turn, choose one action. "look" asks the planner for one record and leaves answer empty. "answer" replies and leaves look as none, name and day empty.',
     'Look-ups. bed: name is a garden and a bed number, such as House A bed 2. crop: name is a crop or a variety; it gives where it is now, what is planned later, spacing and days to pick. tasks: the open jobs of one day. week: the open jobs of the seven days from day. guide: name is tomato, pepper or cucumber and one of climate, water, feed or plant, such as tomato climate. stock: name is one variety; it gives seed on hand, on order and what the next sowing needs. day is YYYY-MM-DD, or empty for today.',
     'Look before you answer anything about this farm, its beds, crops, dates, jobs or seed, and before you give any temperature, humidity, spacing or other growing figure. Do not look for a record you already have. If the grower names a crop or bed, use their words as the name.',
@@ -1795,48 +1796,102 @@ async function riverListen(request, env, bucket, origin, now) {
 // their own, apart from Scout's 60 questions, sized for a whole walk by voice. They are the owner's alone, like the AI.
 /* global WebSocketPair */   // Cloudflare's own, named here for the linter
 const VOICE = {
-  model:'elevenlabs/eleven-flash-v2-5', id:'pp21kgdBvMyqnWg2wM1C',   // Mary, Scout's voice in the film
-  WAIT:4000,           // milliseconds before the page is told to use the device's own voice: usually under one second, about two after a quiet spell
-  CHARS:30000,         // spoken in one day: some 300 replies, $1.50 at $0.00005 a character (Dec 2026)
+  // The voices Scout can have. She has the first until the grower keeps another, and it stands in for one that fails. make: what the
+  // model is asked for. The words are read as they stand, so no voice is given a wording of its own.
+  LIST: {
+    mary: eleven('elevenlabs/eleven-flash-v2-5'),       // Scout's voice in the film
+    'mary-full': eleven('elevenlabs/eleven-v3'),        // the same voice, from the model made for expression, not for speed
+    sulafat: gemini('Sulafat'), callirrhoe: gemini('Callirrhoe'), aoede: gemini('Aoede')
+  },
+  FIRST:'mary',
+  KEPT:'river/voice',  // the id of the voice the grower kept, and nothing else
+  WAIT:4000,           // milliseconds before another voice, or the device's own, is used: usually about one second, longer after a quiet spell
+  SAMPLE:15000,        // and for a sample, where nothing else may stand in for the voice that was pressed
+  TEXT:900,            // characters in one reply: a change read back with its warnings, about a minute
+  CHARS:30000,         // spoken in one day: some 300 replies, $3 at the dearest voice's $0.0001 a character (Dec 2026)
   LINES:300,           // live lines opened in one day
   OPEN:20000,          // milliseconds a live line stays open at most
   SOUND:25 * 32000,    // bytes it takes: 20 seconds of 16-bit sound at 16,000 a second, and some to spare for what was held while it opened
   TICKET:30            // seconds a ticket is good for
 };
+function eleven(model) {
+  return { model, make: text => ({ text, voice_id:'pp21kgdBvMyqnWg2wM1C', output_format:'mp3_44100_128' }) };
+}
+function gemini(voice) {
+  return { model:'google/gemini-3.8-flash-tts', make: text => ({ text, voice }) };
+}
 let voiceSpent = '';   // the day on which this copy of the service saw the voice's limit reached
 
-// One reply, said. The day's count is taken while the voice is being made, not before it, because he is standing there waiting: the reply
-// that finds the count full is made and thrown away, and after it none is asked for. A slow or failed voice is a plain status.
+/** One reply made in one voice, as a Response holding its sound, or null when it can't be had within `wait` milliseconds. */
+async function voiced(env, voice, text, wait) {
+  let timer;
+  const make = async () => {
+    const made = await env.RIVER_AI.run(voice.model, voice.make(text), GATE), audio = made?.result?.audio ?? made?.audio;
+    if (typeof audio !== 'string') return null;
+    // most answer with the address of a sound file, fetched here so that the page never has that address; the rest with the sound itself
+    if (/^https:/.test(audio)) return fetch(audio);
+    const [, type = 'audio/wav', data] = /^(?:data:(audio\/[\w.+-]+);base64,)?([A-Za-z0-9+/]+=*)$/.exec(audio) || [];
+    return data ? new Response(Uint8Array.from(atob(data), c => c.charCodeAt(0)), { headers:{ 'content-type':type } }) : null;
+  };
+  try {
+    const sound = await Promise.race([make(), new Promise(done => { timer = setTimeout(() => done(null), wait); })]);
+    return sound?.ok && /^audio\//.test(sound.headers.get('content-type') || '') ? sound : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// One reply, said. The day's count is taken while the voice is being made, not before it, because the grower is standing there waiting: the
+// reply that finds the count full is made and thrown away, and after it none is asked for. A slow or failed voice is a plain status.
+// `voice` asks for a sample in that voice, whichever one is kept.
 async function riverSay(request, env, bucket, origin, now) {
   const fail = status => json(status, { error: 'Scout could not say that.' }, origin);
   if (!env.RIVER_AI) return fail(503);
-  let timer;
   try {
-    const bytes = await body(request, 4000);
+    const bytes = await body(request, 8000);
     const input = bytes && JSON.parse(new TextDecoder('utf-8', { fatal:true }).decode(bytes));
-    const text = input?.text;
+    const { text, voice, ...more } = input || {};
     // the page's own guard keeps prices and customers from here; money and addresses are refused again, as they are in a record
-    if (typeof text !== 'string' || Object.keys(input).length !== 1 || !text.trim() || text.length > 480 || /[$€£@]|https?:/i.test(text)) return fail(400);
+    if (typeof text !== 'string' || Object.keys(more).length || !text.trim() || text.length > VOICE.TEXT || /[$€£@]|https?:/i.test(text)) return fail(400);
+    if (voice !== undefined && !(typeof voice === 'string' && Object.hasOwn(VOICE.LIST, voice))) return fail(400);
     const day = utcDay(now);
     if (voiceSpent === day) return fail(429);
     const make = async () => {
-      const made = await env.RIVER_AI.run(VOICE.model, { text, voice_id:VOICE.id, output_format:'mp3_44100_64' }, GATE);
-      // it answers with the address of a sound file, fetched here so that the page never has that address
-      return fetch(made.result.audio);
+      if (voice) return voiced(env, VOICE.LIST[voice], text, VOICE.SAMPLE);
+      const own = await keptVoice(bucket);
+      return (await voiced(env, VOICE.LIST[own], text, VOICE.WAIT)) || (own === VOICE.FIRST ? null : voiced(env, VOICE.LIST[VOICE.FIRST], text, VOICE.WAIT));
     };
-    const [taken, sound] = await Promise.all([
-      takeOfDay(bucket, 'river/say/' + day, text.length, VOICE.CHARS),
-      Promise.race([make(), new Promise(done => { timer = setTimeout(() => done(null), VOICE.WAIT); })])
-    ]);
+    const [taken, sound] = await Promise.all([takeOfDay(bucket, 'river/say/' + day, text.length, VOICE.CHARS), make()]);
     if (taken === 429) voiceSpent = day;
     if (taken) return fail(taken);
-    if (!sound) return fail(504);
-    if (!sound.ok || !/^audio\//.test(sound.headers.get('content-type') || '')) return fail(502);
-    return new Response(sound.body, { headers:{ 'content-type':'audio/mpeg', ...cors(origin) } });
+    if (!sound) return fail(502);
+    return new Response(sound.body, { headers:{ 'content-type':sound.headers.get('content-type'), ...cors(origin) } });
   } catch (error) {
     return fail(error instanceof SyntaxError ? 400 : 502);
-  } finally {
-    clearTimeout(timer);
+  }
+}
+
+/** The voice the grower kept. A record that can't be read is no reason for Scout to say nothing. */
+async function keptVoice(bucket) {
+  try {
+    const kept = await bucket.get(VOICE.KEPT), id = kept && (await kept.json());
+    return typeof id === 'string' && Object.hasOwn(VOICE.LIST, id) ? id : VOICE.FIRST;
+  } catch {
+    return VOICE.FIRST;
+  }
+}
+
+/** The voice the grower keeps, for every device from the next reply on. */
+async function keepVoice(request, bucket, origin) {
+  const fail = status => json(status, { error: 'Scout could not keep that voice.' }, origin);
+  try {
+    const bytes = await body(request, 200), input = bytes && JSON.parse(new TextDecoder('utf-8', { fatal:true }).decode(bytes));
+    if (typeof input?.voice !== 'string' || Object.keys(input).length !== 1 || !Object.hasOwn(VOICE.LIST, input.voice)) return fail(400);
+    return (await bucket.put(VOICE.KEPT, JSON.stringify(input.voice))) ? json(200, { voice:input.voice }, origin) : fail(503);
+  } catch (error) {
+    return fail(error instanceof SyntaxError ? 400 : 503);
   }
 }
 
@@ -2010,6 +2065,8 @@ async function route(request, env, bucket, origin, url, path, now, seen, scope) 
     return riverListen(request, env, bucket, origin, now);
   if (path === '/say' && url.pathname === '/say' && method === 'POST' && PLANNERS.includes(origin))
     return riverSay(request, env, bucket, origin, now);
+  if (path === '/voice' && url.pathname === '/voice' && method === 'POST' && PLANNERS.includes(origin))
+    return keepVoice(request, bucket, origin);
   if (path === '/hear' && url.pathname === '/hear' && method === 'POST' && PLANNERS.includes(origin))
     return hearTicket(env, scope, origin, now);
   // the greenhouses are the owner's too: a friend's farm at /f/<slug> never reaches them

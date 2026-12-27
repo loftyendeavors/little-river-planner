@@ -1,4 +1,5 @@
 """Scout's voice and the live line on the page (js/scoutvoice.js), with a made-up microphone and a stand-in for the sync service."""
+import datetime
 import functools
 import http.server
 import json
@@ -151,6 +152,12 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as d:
     page.evaluate("s => LRFScoutVoice.warm({ base: s, key: 'k' })", SERVICE)
     page.wait_for_timeout(200)
     check("the voice is not asked to warm up just after she has spoken", len(asked) == said, asked)
+    got = page.evaluate("s => new Promise(done => LRFScoutVoice.say({ base: s, key: 'k', voice: 'sulafat' }, 'Hello.', done))", SERVICE)
+    check("a sample is asked for in its own voice", got is True and json.loads(asked[-1]) == {"text": "Hello.", "voice": "sulafat"}, asked[-1])
+    kept = []
+    page.route(SERVICE + "/voice", lambda route: (kept.append(route.request.post_data), route.fulfill(status=503 if len(kept) > 1 else 200, headers={"access-control-allow-origin": "*"}, body="{}")))
+    got = page.evaluate("async s => [await LRFScoutVoice.keep({ base: s, key: 'k' }, 'aoede'), await LRFScoutVoice.keep({ base: s, key: 'k' }, 'aoede')]", SERVICE)
+    check("a voice is kept only when the service says so", got == [True, False] and kept[0] == '{"voice":"aoede"}', [got, kept])
     reply["status"] = 429
     got = page.evaluate(SAY, 0)
     check("no voice from the service: the page is told at once, to use the device's own", got[0] is False and got[1] < 1000, got)
@@ -158,5 +165,40 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as d:
     got = page.evaluate(SAY, 0)
     check("nor one that can't be played", got[0] is False, got)
     browser.close()
+
+    # a voice being kept while the grower goes on with something else
+    for ok, how in ((True, "kept"), (False, "refused"), (None, "missed")):
+        browser = p.chromium.launch(executable_path=CHROME, args=["--no-sandbox"])
+        page = browser.new_page(timezone_id="America/New_York")
+        page.clock.set_fixed_time(datetime.datetime(2027, 6, 27, 16, tzinfo=datetime.timezone.utc))   # tomatoes are being picked
+        page.goto(f"http://127.0.0.1:{server.server_port}/index.html")
+        page.wait_for_function("window.LRFApp?.state.ready")
+        page.evaluate("""() => {
+          LRFApp.linkService = () => ({ base: 'https://lrf-plan-sync.example.workers.dev', key: 'k' });
+          LRFApp.sync = () => ({ riverEnabled: () => true });
+          LRFScoutVoice.warm = () => {};
+          const speak = LRFScoutDay.speak;
+          LRFScoutDay.speak = (t, o) => (o.onMiss ? void (window.miss = o.onMiss) : speak(t, o));
+          LRFScoutVoice.say = (s, t, done) => (done(true), () => {});
+          LRFScoutVoice.keep = () => new Promise(done => { window.settle = done; });
+        }""")
+        ask = lambda text: (page.fill("#pinput", text), page.press("#pinput", "Enter"))
+        page.keyboard.press("Alt+k")
+        ask("change your voice")
+        page.get_by_role("button", name="Sulafat").last.click()
+        if ok is not None:
+            page.get_by_role("button", name="Keep Sulafat").click()
+            page.wait_for_function("!!window.settle")
+        ask("I picked 8 lb tomatoes in House A bed 2")
+        confirm = page.get_by_role("button", name="Confirm")
+        confirm.wait_for()
+        page.evaluate("ok => ok === null ? miss() : settle(ok)", ok)
+        page.wait_for_timeout(100)
+        before = page.evaluate("LRFApp.harvestEntries().length")
+        there = confirm.count()
+        if there:
+            confirm.click()
+        check(f"a voice {how} late leaves the harvest waiting to be confirmed, and it saves", there == 1 and page.evaluate("LRFApp.harvestEntries().length") == before + 1, there)
+        browser.close()
 
 print(json.dumps(dict(passed=len(passed), of=len(passed) + len(failed), failed=[f[0] for f in failed], details=failed)))
