@@ -152,7 +152,7 @@
   function sumsEl(sums, work) {
     if (!sums.length) return null;
     return h('div.np-sums', { 'data-n': sums.length }, sums.map(x => h('button', { type: 'button', 'aria-pressed': x.go ? null : String(work === x.id), 'data-look': x.look,
-      dataset: x.go ? { act: 'day', day: x.go, hook: 'tasks-next' } : { act: 'work', work: x.id, hook: x.id === 'late' ? 'tasks-late' : 'tasks-sum' } },
+      dataset: x.go ? { act: 'day', day: x.go, hook: 'tasks-next' } : x.id === 'late' ? { act: 'work', work: x.id, hook: 'tasks-late' } : { act: 'work', work: x.id, hook: 'tasks-sum' } },
       h('b', num(x.n)), h('span', h('span', x.words), x.note ? h('small', x.note) : null), phone() || x.id === 'rest' ? null : stack(x.rows, sums.length > 2 ? 2 : 3))));
   }
 

@@ -116,9 +116,10 @@ for part in ${@:-build node app1 app2 app3 app4 app5 app6 app7 app8 app9 site1 s
       new-farm \
       sowing \
       rapid-tick \
-      ; WIDTH=390 sh $T/b.sh today field-jobs delay-fit controller water-week \
+      ; WIDTH=390 sh $T/b.sh today field-jobs controller water-week \
       ; sh $T/b.sh \
       snapshot-first \
+      delay-fit \
       awake \
       land \
       crew-sheet \
