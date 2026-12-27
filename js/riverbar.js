@@ -1078,7 +1078,7 @@
   }
 
   function commitSpeech(draft, storedFailed) {
-    if (storedFailed) return 'Saved in memory, but browser saving failed. Check Backup before leaving.';
+    if (storedFailed) return 'Saved in memory, but browser saving failed. Check the farm’s page before leaving.';
     if (draft.kind === 'harvest') return 'Done. It’s in the harvest log.';
     if (draft.kind === 'count') return 'Done. Seed count updated.';
     if (draft.kind === 'done') return 'Done. Marked done in Tasks.';
@@ -1142,7 +1142,7 @@
       const pageRoute = F.riverRoutes().find(r => r.id === 'view:' + next.page);
       if (pageRoute) acts.push(makeBtn(pageRoute.name, () => go(pageRoute.id), { small: true }));
       const storedFailed = A.lastChange()?.stored === false;
-      const note = storedFailed ? 'Saving failed. Check Backup before leaving.' : next.heading;
+      const note = storedFailed ? 'Saving failed. Check the farm’s page before leaving.' : next.heading;
       updateTurn(infoNodes('Applied to the plan', note, [h('div.sc-acts', acts)]), {
         kind: 'info',
         spoken: !!opts.spoken,

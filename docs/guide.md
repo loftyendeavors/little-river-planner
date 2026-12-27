@@ -46,12 +46,12 @@ The **Map** stands first in the bar over every page, one press away on a compute
 | **Seed** | Varieties, seed stock and orders |
 
 - **The farm's name**, at the left, opens the farm's page:
-  - **Your farm:** its name, its year and [the season's dates](#the-seasons-dates).
+  - **Your farm:** its name, where it is, its year and [the season's dates](#the-seasons-dates). **Where it is** finds a town, or a street address when **Devices and sync** is on, or asks this device. Move the photo until your farm is under the pin, then press **This is my farm**. The place is kept with your plan, and the heights of your land are read for the Map.
   - **What your farm does:** houses, water, towers and crates, each on or off. Off hides that part, and its records are kept.
   - **Your plan:** **Devices and sync**, **Earlier versions**, **Take a copy** (backups and the plan folder), **Photos**, **What’s new** and a **Practice day**.
 - **Find** (Ctrl+K, or `/`) goes to any page, garden, bed, crop, variety or planting.
 - **Loose ends** lists what needs you, such as plantings with no bed or ground booked twice. Its number counts only those.
-- **On a phone** the bar is at the foot of the screen: Today, Houses, Harvest and More. **More** holds the Nursery, Count seed, the farm's page, Scout and the full planner.
+- **On a phone** the bar is at the foot of the screen: Today, Map, Houses, Harvest and More. On the Map, press a garden and it fills the screen; swipe for the next. Gardens are arranged on a computer. **More** holds the Nursery, Count seed, the farm's page, Scout and the full planner.
 
 ## Planting on the map
 
@@ -155,6 +155,7 @@ These need services of the farm's own, and Climate and Water can be switched off
 
 - **Climate** reads the greenhouse controllers through the farm's sync service, and is empty until the device is on cloud sync.
 - **Water** works by hand from the start: record tanks, waterings, soil and lab results. Irrigation clocks join it through the sync service. Soil meters are read from a file, or by a small [reader on the farm's computer](../tools/equipment/START-HERE.txt).
+  A meter is read by its own scale once it is marked. On its card, or in Today, press **Mark full** the morning after a soak and **Mark refill point** the first hot midday the leaves droop and recover by evening. Until then its figures say "estimated".
   **This week** sizes every zone from its soil, its crops and the forecast. **Approve** says yes to all of them at once, a zone can be left out, and a zone that would go too dry before Monday asks for one more run. An approval is kept in the plan. It isn't sent to the clocks, so set the minutes there.
 - **Orders** shows restaurant requests once the orders service is set up ([worker/orders](../worker/orders/README.md)).
 

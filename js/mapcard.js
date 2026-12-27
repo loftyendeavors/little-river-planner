@@ -20,7 +20,8 @@
       this.el = h('aside.np-drawer', { tabindex: -1, dataset: { hook: 'map-drawer' } });
       this.el.inert = true;
       this.key = null;
-      this.slides = new Spring({ k: 0 }, [[this.el, v => ({ transform: move((1 - v.k) * 430, 0), visibility: v.k > 0.001 || this.key !== null ? 'visible' : 'hidden' })]]);
+      this.deep = 800;   // on a phone it comes up from the foot, from as far down as it is tall
+      this.slides = new Spring({ k: 0 }, [[this.el, v => ({ transform: Parts.onPhone() ? move(0, (1 - v.k) * this.deep) : move((1 - v.k) * 430, 0), visibility: v.k > 0.001 || this.key !== null ? 'visible' : 'hidden' })]]);
     }
     show(key, parts, { whole = false, name = '' } = {}) {
       const { el } = this, held = el.contains(document.activeElement), old = [...el.children], next = h('div.np-drawer-card', parts), other = this.key !== null && this.key !== key;
@@ -38,6 +39,7 @@
       const away = this.key === null;
       this.key = key;
       el.inert = false;
+      this.deep = el.offsetHeight + 30;
       if (away) this.slides.go({ k: 1 }, { d: LEN.dusk });
       el.style.visibility = 'visible';   // before it has moved, for the keyboard may come into it now
       if (held) el.focus({ preventScroll: true });   // the key that was pressed is gone, and the keyboard stays here

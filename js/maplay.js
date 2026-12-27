@@ -17,6 +17,7 @@
  *                                                       it lies and its neighbors; only its measure changes, so that every bed has room for its
  *                                                       words. beside: some of its beds hold several crops end to end. rows: the crates' crops
  *   LRFMapLay.openRows(rows, W, H, months, towers)     the same for a garden as rows on one scale, April to December
+ *   LRFMapLay.ranks(values, near)     which of the places, from the first, each value stands at; count: how many there are
  *
  * All towers stand on one card and all crates on one; their record is on the first of those gardens in the plan's order.
  */
@@ -177,5 +178,5 @@
       order: rows.map(r => r.id), boxes: rows.map((r, i) => [r.id, [pad, pad + i * p, w - 2 * pad, thick]]) };
   }
 
-  root.LRFMapLay = { read, open, openRows, THICK };
+  root.LRFMapLay = { read, open, openRows, ranks, THICK };
 })(window);

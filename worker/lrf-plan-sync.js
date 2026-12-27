@@ -33,6 +33,7 @@
  *   GET    /snaps            the snapshots kept here
  *   GET    /snap/<id>   PUT /snap/<id>   DELETE /snap/<id>
  *   GET    /fetch?url=…      a seed supplier's product page (or, with &kind=image, a product photo), for the seed library's reader
+ *   POST   /place            { address }  ->  { found }: where a street address is, from the Census Bureau's free geocoder
  *   GET    /hw/status        the irrigation controllers (Hunter Hydrawise): each one's stations, the next run, what is running
  *   POST   /hw/command       { action, controller, zone, seconds | until }: run or stop a station, stop all, suspend, resume
  *   GET    /hw/programs?controller=…   a clock's programs (days, starts, each zone's minutes) as Hydrawise holds them now
@@ -476,6 +477,28 @@ async function supplierPage(env, origin, url) {
   const result = await relay(target, url.searchParams.get('kind') === 'image' ? 'image' : 'page', siteList(env));
   if (result.error) return json(result.status, { error: result.error }, origin);
   return new Response(result.body, { status: result.status, headers: { ...cors(origin), 'content-type': result.type, 'x-lrf-final-url': result.final } });
+}
+
+// ── where a street address is ──
+// The Census Bureau's geocoder is free and answers no web page itself. The address comes in the body, not in the line that is logged,
+// and nothing of it is kept.
+const GEOCODER = 'https://geocoding.geo.census.gov/geocoder/locations/onelineaddress';
+const titled = text => String(text || '').toLowerCase().replace(/(^|[\s-])\p{L}/gu, c => c.toUpperCase());
+async function findPlace(request, origin) {
+  const asked = await request.json().catch(() => null), address = String((asked && asked.address) || '').replace(/\s+/g, ' ').trim();
+  if (!address || address.length > 120) return json(400, { error: 'Give a street address of 120 letters or fewer.' }, origin);
+  let said = null;
+  try {
+    const answer = await fetch(`${GEOCODER}?${new URLSearchParams({ address, benchmark: 'Public_AR_Current', format: 'json' })}`, { signal: AbortSignal.timeout(12000), headers: { accept: 'application/json' } });
+    said = answer.ok ? await answer.json() : null;
+  } catch (_) { /* said below: out of reach, too slow, or not an answer */ }
+  const matches = said && said.result && said.result.addressMatches;
+  if (!Array.isArray(matches)) return json(502, { error: 'The address service could not be reached.' }, origin);
+  const found = matches.slice(0, 6).map(m => {
+    const { city, state } = m.addressComponents || {}, { x, y } = m.coordinates || {};
+    return { name: city && state ? `${titled(city)}, ${state}` : '', address: String(m.matchedAddress || ''), lat: y, lon: x };
+  }).filter(f => Number.isFinite(f.lat) && Number.isFinite(f.lon));
+  return json(200, { found }, origin);
 }
 
 // ── irrigation controllers (Hunter Hydrawise) ──
@@ -1998,6 +2021,7 @@ async function route(request, env, bucket, origin, url, path, now, seen, scope) 
   // the irrigation controllers are the owner's (his Hydrawise key, his bucket's hw/ records): a friend's farm at /f/<slug> never reaches them
   if (path.startsWith('/hw/')) return url.pathname.startsWith('/f/') ? json(404, { error: 'Nothing is served at that address.' }, origin) : irrigation(request, env, origin, path, url, now, seen);
   if (path === '/fetch' && method === 'GET') return supplierPage(env, origin, url);
+  if (path === '/place' && method === 'POST') return findPlace(request, origin);
   if (path === '/orders' && method === 'POST' && !url.pathname.startsWith('/f/')) {
     return orderBridge(request,env,bucket,origin,null);
   }

@@ -420,6 +420,7 @@
 
   // ── on and off ──
   function open(focus = {}) {
+    if (document.body.classList.contains('phone')) root.LRFSowView.leavePhone();   // beds are drawn on the full planner's page
     const view = App.state.view;
     if (!S.on) {
       S.on = true;

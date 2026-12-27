@@ -11,7 +11,7 @@
  */
 (function (root) {
   'use strict';
-  const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, Parts = root.LRFParts, Cards = root.LRFMapCard, Rails = root.LRFRails, Answer = root.LRFMapAnswer;
+  const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, Parts = root.LRFParts, Cards = root.LRFMapCard, Rails = root.LRFRails, Pocket = root.LRFMapPocket, Answer = root.LRFMapAnswer;
   const { h, clear, num } = UI;
 
   /** A day as the grower types it: "Aug 4", "aug 4", "4 Aug", "8/4". Null: no day of the year. */
@@ -34,7 +34,7 @@
       desk.drawer.show('crops', finder.parts, { whole: true, name: 'Plant a crop' });
       fill('');
       if (bed) desk.mark(bed);
-      root.setTimeout(() => finder.input.focus({ preventScroll: true }), 200);
+      if (!Parts.onPhone()) root.setTimeout(() => finder.input.focus({ preventScroll: true }), 200);   // on a phone the letters would cover the crops
     }
     /** A crop and its variety, as a payload and as words. */
     const nameOf = payload => {
@@ -203,7 +203,19 @@
       return by === 'feet' ? `${num(ft, 1)} ft` : by === 'rows' ? `${num(Math.min(rows, c.rows))} of ${num(c.rows)} rows` : c && c.a && c.a.tier === Answer.PART ? c.a.words[0] : 'Whole bed';
     };
     let foot = null;
+    /** On a phone: the beds on offer as a list, the best first, over the two keys. Its day is the Map's, in the head. */
+    function pocket() {
+      const off = Parts.key('Cancel', () => (hand.chosen ? unlay() : desk.back()), { look: 'white' }), go = Parts.key('Plant it', () => plant(false), { look: 'go' }), more = Parts.key('Details', () => tool.details(), { look: 'pale' });
+      foot = { off, go, sheet: Pocket.sheet({ title: '', note: '', rows: [], keys: [off, go], more }) };
+      return foot.sheet.parts;
+    }
+    function freshPocket() {
+      const { name, chosen: c, offers } = hand, [lead, note] = line();
+      foot.sheet.set([[name.crop, name.variety].filter(Boolean).join(', '), c ? [lead, note].filter(Boolean).map((t, i) => (i ? t[0].toLowerCase() + t.slice(1) : t)).join(', ') : offers.beds.length ? lead : `${lead}. ${note}`],
+        offers.beds.map(a => ({ bed: a.id, name: say().where(a.id), quiet: a.how === 'part' ? a.words[0] : a.first ? `pick ${said(a.first)}` : '', on: !!c && c.id === a.id, go: () => (c && c.id === a.id ? unlay() : press(a.id)) })));
+    }
     function strip() {
+      if (Parts.onPhone()) return pocket();
       const lead = h('b'), note = h('small'), crop = h('button.np-map-field', { type: 'button', 'aria-label': 'Another crop', dataset: { hook: 'plant-crop' }, onclick: () => desk.list(hand.chosen ? hand.chosen.id : null) }), date = dateField(), size = h('button.np-map-field.np-size', { type: 'button', dataset: { hook: 'plant-size' }, onclick: () => tool.details() });
       const off = Parts.key('Cancel', () => (hand.chosen ? unlay() : desk.back()), { look: 'white' }), go = Parts.key('Plant it', e => plant(e.shiftKey), { look: 'go' }), more = Parts.key('Details', () => tool.details(), { look: 'white' }), days = [square('left', 'A day back', () => step(-1)), square('right', 'A day on', () => step(1))];
       go.title = 'With Shift the crop stays in your hand for the next bed';
@@ -215,13 +227,18 @@
     function fresh() {
       if (!hand || !foot) return;
       const [lead, note] = line(), { name } = hand, c = hand.chosen;
+      foot.off.textContent = c ? 'Not here' : 'Cancel';
+      foot.go.disabled = !c;
+      if (foot.sheet) {
+        freshPocket();
+        if (details) drawDetails();
+        return;
+      }
       foot.lead.textContent = lead;
       foot.note.textContent = note;
       clear(foot.crop).append(Parts.tile(name.photo), h('b', name.crop), name.variety ? h('small', name.variety) : '', Parts.icon('down'));
       foot.date.fresh();
       clear(foot.size).append(h('b', amountSaid()), Parts.icon('down'));
-      foot.off.textContent = c ? 'Not here' : 'Cancel';
-      foot.go.disabled = !c;
       if (details) drawDetails();
     }
     function unlay() {
@@ -287,6 +304,7 @@
     const target = id => ({ bedId: id, date: say().dateOf[hand.day] });
     function done(ok, id, keep) {
       if (!ok || !hand) return;
+      desk.goesTo(id);
       leaves = keep ? 'stays' : 'goes';   // what is laid in stays drawn until the new plan has been read (farm)
       UI.toast(`${hand.name.short} is in ${say().where(id)}`, { label: 'Undo', run: App.undo });
     }

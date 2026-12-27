@@ -25,6 +25,7 @@
     farm: h('input.np-set', { type: 'text', maxlength: 60, id: 'farmName', dataset: { hook: 'farm-page-name' }, onchange: () => named({ farm: inputs.farm.value }), onblur: () => drawFarm() }),
     year: h('input.np-set', { type: 'number', min: 2000, max: 2100, step: 1, id: 'farmYear', dataset: { hook: 'farm-page-year' }, onchange: () => named({ year: inputs.year.valueAsNumber }), onblur: () => drawFarm() }),
   };
+  const place = h('button.np-set.np-set-door', { type: 'button', id: 'farmPlace', 'aria-haspopup': 'dialog', dataset: { hook: 'farm-place' }, onclick: e => root.LRFFarmPlace.open(e.currentTarget) }, h('span'), Parts.icon('right'));
   const days = new Map(), frostFree = h('small');
   /** Only what was typed is sent, beside what the plan has now. A name or a year that is refused goes back to the plan's own. */
   function named(typed) {
@@ -54,7 +55,7 @@
   const setting = (name, control) => h('div.np-farm-row', h('label', { for: control.id }, name), control);
   function farmRows() {
     for (const f of FD.FIELDS) days.set(f.key, h('button.np-set', { type: 'button', id: `farm-${f.key}`, 'aria-haspopup': 'dialog', title: f.does, dataset: { hook: 'farm-date', key: f.key }, onclick: e => pick(f, e.currentTarget) }));
-    return [setting('Name', inputs.farm), setting('Year', inputs.year), ...FD.FIELDS.map(f => setting(f.label, days.get(f.key)))];
+    return [setting('Name', inputs.farm), setting('Where it is', place), setting('Year', inputs.year), ...FD.FIELDS.map(f => setting(f.label, days.get(f.key)))];
   }
   /** A box being typed in is left alone, unless what it holds was refused; it is drawn again as it is left. */
   function drawFarm(refused) {
@@ -63,6 +64,7 @@
     frostFree.textContent = known ? `${E.dayDiff(first, last)} days without frost` : 'The frost dates are not set';
     if (refused || document.activeElement !== inputs.farm) inputs.farm.value = (App.state.plan.settings || {}).farm || '';
     if (refused || document.activeElement !== inputs.year) inputs.year.value = App.planYear();
+    place.firstChild.textContent = root.LRFFarmPlace.words();
     for (const f of FD.FIELDS) days.get(f.key).textContent = FD.word(dates[f.key]);
   }
 

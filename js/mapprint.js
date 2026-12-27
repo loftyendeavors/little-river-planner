@@ -9,7 +9,7 @@
   const text = (g, words, x, y, size, weight, color) => Draw.kit.text(g, words, x, y, size, weight, color);
 
   function sheet() {
-    const view = Page.view(), say = Page.say(), lay = Page.lay(), { garden } = Page.acts(), S = garden.now, { day, ask } = view, { C } = Draw;
+    const view = Page.view(), say = Page.say(), lay = Page.flat(), { garden } = Page.acts(), S = garden.now, { day, ask } = view, { C } = Draw;
     const question = root.LRFMapSay.QUESTIONS.find(q => q[0] === ask)[1], under = `${UI.dayLong(say.dateOf[day])}. ${view.front ? view.front.title : question}`;
     const c = UI.h('canvas.np-paper', { 'aria-hidden': 'true' });
     let g, name = root.document.querySelector('.np-farm-name').textContent;

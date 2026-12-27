@@ -771,11 +771,10 @@
     return packMarks(entries);
   }
   /**
-   * Record a full or refill mark on an active open probe placement (#801 part 1).
+   * Record a full or refill mark on an active open probe placement (#801).
    * Redoing a mark on a later day keeps earlier marks in history so earlier days do not change.
-   * Exported as setMark (not markMeter or markProbe) so screens stay read-only until part 2 updates js/merge.js.
    */
-  function setMark(book, placementId, kind, input, ctx = {}) {
+  function markMeter(book, placementId, kind, input, ctx = {}) {
     if (!MARK_KINDS.includes(kind)) {
       throw Error("Choose 'full' or 'refill' for a meter mark.");
     }
@@ -2479,7 +2478,7 @@
     activePlacements,
     DEEP_METER_DEPTH_IN,
     isDeepMeter,
-    setMark,
+    markMeter,
     bandsFor,
     unmarked,
     placementRecord,

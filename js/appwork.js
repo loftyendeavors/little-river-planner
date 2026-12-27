@@ -85,7 +85,7 @@
       rebuildThumbs();
     }
     const isFull = error => !!error && (error.name === 'QuotaExceededError' || error.name === 'NS_ERROR_DOM_QUOTA_REACHED' || error.code === 22 || error.code === 1014);
-    const FULL_PHOTO_WAY = 'Download a backup (Backup), then keep the plan in a folder or in the cloud';
+    const FULL_PHOTO_WAY = 'Download a backup, then keep the plan in a folder or in the cloud';
     const backupAction = () => ({ label: 'Backup', run: () => mods.save.exportBackup() });
     let thumbSaveQueue = Promise.resolve();
     function queueThumbWrite(run) {
