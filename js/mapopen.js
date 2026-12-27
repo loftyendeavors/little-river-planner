@@ -94,34 +94,48 @@
       }
       g.stroke();
     }
-    /** Under the card: the variety, when it is picked, and what comes then. */
+    /** The first of these sizes at which every one of [words, weight, room] fits; 0: none. */
+    const fits = (sizes, all) => sizes.find(z => all.every(([t, weight, most]) => width(t, z, weight) <= most)) || 0;
+    /** Words cut to their room, as the last resort. */
+    function shortened(t, size, weight, most) {
+      let out = t;
+      while (out.length > 2 && width(out, size, weight) > most) out = `${out.replace(/…$/, '').slice(0, -1).trim()}…`;
+      return out;
+    }
+    /**
+     * Under the card, in rows that run through the whole garden: the variety, its day, and what comes then. A row has one size of letters, and the
+     * name stands right over its day. A long name has two lines at most: with more, it would push every bed's days into the strip at the foot of the page.
+     */
     function footWords(g, list, L, foot) {
-      const p = L.p, top = foot + 30, key = b => (b.varieties.length ? b.varieties.join('|') + b.block : ''), names = [];
-      runs(list, key, (i, j) => {
-        const most = (j - i + 1) * p - 8, kinds = list[i].varieties, said = kinds.length > 3 ? lines(`${kinds.length} varieties`, 16, 600, most) : kinds.flatMap(v => lines(v, 16, 600, most));
-        names.push({ i, j, said, size: [16, 15, 14, 13].find(z => said.every(t => width(t, z) <= most + 4)) || 13 });
+      const p = L.p, names = [];
+      runs(list, b => (b.varieties.length ? b.varieties.join('|') + b.block : ''), (i, j) => {
+        const kinds = list[i].varieties, most = (j - i + 1) * p - 8;
+        names.push({ i, j, most, said: z => kinds.flatMap(v => lines(v, z, 600, most)), many: kinds.length > 1 ? `${kinds.length} varieties` : '' });
       });
-      const tall = Math.max(0, ...names.map(n => n.said.length));
-      for (const { i, j, said, size } of names) {
+      const told = (n, z) => (n.many && n.said(z).length > 2 ? lines(n.many, z, 600, n.most) : n.said(z)), whole = (n, z) => told(n, z).every(t => width(t, z) <= n.most + 4);
+      const size = [16, 15, 14, 13].find(z => names.every(n => whole(n, z) && told(n, z).length < 3)) || [16, 15, 14, 13].find(z => names.every(n => whole(n, z))) || 13;
+      for (const n of names) {
+        const all = told(n, size);
+        n.rows = (all.length > 2 ? [all[0], `${all[1]}…`] : all).map(t => shortened(t, size, 600, n.most + 4));
+      }
+      const last = foot + 28 + (names.some(n => n.rows.length > 1) ? 18 : 0), days = names.length ? last + 22 : last;
+      for (const { i, j, rows } of names) {
         const c = middle(list[i], list[j]);
         pale(g, { dim: list.slice(i, j + 1).every(b => b.dim) }, () => {
-          said.forEach((t, n) => say(g, t, c, top + n * 18, size, 600, on.ink));
-          if (said.length === 1) rule(g, list[i], list[j], c, width(said[0], size) / 2 + 10, top - 5);
+          rows.forEach((t, n) => say(g, t, c, last - (rows.length - 1 - n) * 18, size, 600, on.ink));
+          if (rows.length === 1) rule(g, list[i], list[j], c, width(rows[0], size) / 2 + 10, last - 5);
         });
       }
-      const days = top + tall * 18 + 4, thens = days + 25;
-      for (const b of list) pale(g, b, () => {
-        const weight = b.hot ? 600 : 400, size = [15, 14, 13].find(z => width(b.when, z, weight) <= p - 6) || 13;
-        say(g, b.when, mid(b), key(b) ? days : top, size, weight, b.hot ? on.go : on.mut);
-        if (!b.then) return;
-        const one = b.then.join(', ');
-        if (width(one, 15, 400) <= p - 10) {
-          say(g, one, mid(b), thens, 15, 400, on.mut);
-          return;
-        }
-        const z = [15, 14, 13].find(s => width(b.then[0], s, 400) <= p - 9) || 13;
-        b.then.forEach((t, n) => say(g, t, mid(b), thens + n * 17, z, 400, on.mut));
-      });
+      const weight = b => (b.hot ? 600 : 400), whens = list.filter(b => b.when), ask = say => fits([15, 14, 13], whens.map(b => [say(b.when), weight(b), p - 8]));
+      // a day is said shorter for the whole row and never cut: "Jul 3…" would be another day than "Jul 31". Last, an open bed with no day to keep says nothing here
+      const date = t => t.replace(/^(Until|Pick) /, ''), ways = [t => t, t => t.replace(/^Until /, 'To '), date, t => date(t).replace(/^All season$/, '')], way = ways.find(ask) || ways[3], day = ask(way) || 13;
+      for (const b of whens) pale(g, b, () => say(g, way(b.when), mid(b), days, day, weight(b), b.hot ? on.go : on.mut));
+      // what comes then: on one line, on two, or without its "Then"; and not at all where the page is too short for it
+      const next = list.filter(b => b.then), bare = ([what, when]) => [what.replace(/^Then (.)/, (_, a) => a.toUpperCase()), when], sizes = [14, 13].filter(z => z <= day);
+      const forms = [b => [b.then.join(', ')], b => b.then, b => bare(b.then)], form = forms.find(say => fits(sizes, next.flatMap(b => say(b).map(t => [t, 400, p - 10])))) || forms[2], z = fits(sizes, next.flatMap(b => form(b).map(t => [t, 400, p - 10]))) || 13;
+      const thens = days + 23;
+      if (next.length && thens + (form(next[0]).length - 1) * 17 + 5 > foot + (L.under ?? Infinity)) return;
+      for (const b of next) pale(g, b, () => form(b).forEach((t, n) => say(g, n ? t : shortened(t, z, 400, p - 6), mid(b), thens + n * 17, z, 400, on.mut)));
     }
     /** Beds with several varieties, one after the other: each says its name and its day beside its own photo. */
     function partWords(g, list, L, foot) {

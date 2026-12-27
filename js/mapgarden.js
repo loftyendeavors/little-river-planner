@@ -77,7 +77,8 @@
     laid(g, rows = this.asRows(g)) {
       const [W, H] = this.room();
       if (rows) return Lay.openRows(this.say.rows(g).spec.rows, W, H + 94, this.say.months, g.kind === 'towers');
-      return Lay.open(g, W, H, { beside: this.say.beside(g), rows: g.kind === 'crates' ? this.say.crateRows() : null });
+      const L = Lay.open(g, W, H, { beside: this.say.beside(g), rows: g.kind === 'crates' ? this.say.crateRows() : null });
+      return { ...L, under: Math.floor(this.view.h - this.view.foot - this.corner(L)[1] - L.h) };   // the room for words between the garden and the strip
     }
     corner(L) {
       const D = this.view.dpr, f = v => Math.round(v * D) / D, H = this.room()[1] + (L.rows ? 94 : 0);

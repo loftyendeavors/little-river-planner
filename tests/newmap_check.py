@@ -228,6 +228,11 @@ async def worked(g, again):
     # the money
     sums = await E("""() => { H.P.setAsk('money'); const say = H.P.say(), lay = H.P.lay(), on = new Set([...say.beds.map(b => b.id), ...lay.gardens.flatMap(g => (g.holds || g.beds).map(b => b.id))]), rows = LRFForecast.kept(H.eng(), { year: LRFApp.planYear() }).rows.flatMap(r => r.plantings);
       return [say.total(), LRFUI.dollars(rows.filter(x => on.has(x.p.bedId)).reduce((n, x) => n + x.inYear * x.price, 0)), document.querySelector('.np-map .np-head').textContent.includes(say.total())]; }"""); check('what the beds earn adds up to the Forecast’s own figure', sums[0] == sums[1] and sums[2] and sums[0] != '$0', sums)
+    # an open garden is asked something else: its new picture stands there, as wide as the garden at least
+    empty = await E("""async () => { const P = H.P, w = ms => new Promise(r => setTimeout(r, ms)), bad = []; P.setAsk('name'); P.acts().goGarden(P.lay().rooms.find(g => g.kind === 'beds' && !g.beds[0].level).ids[0]); await w(1500);
+      const wide = () => { const S = P.acts().garden.now; return [...S.pics.querySelectorAll('canvas')].some(c => c.getBoundingClientRect().width >= S.laid.w); };
+      for (const ask of ['money', 'use', 'name']) { P.setAsk(ask); await w(200); for (let i = 0; i < 40 && (document.querySelectorAll('.np-open-pics canvas').length !== 1 || !wide()); i++) await w(50); if (!wide()) bad.push(ask); }
+      P.acts().whole(); return bad; }"""); check('an open garden asked something else shows its answer', not empty, empty)
 # the lines of the picture on the card and of the Map's bed, in the screen's own pixels: [where, thickness], across the bed
 DRAWN = """() => { const D = devicePixelRatio, of = (q, along) => { const svg = document.querySelector(q); if (!svg) return []; const o = svg.getBoundingClientRect(), r = [...svg.querySelectorAll(q === '.np-drip' ? 'rect' : '.np-drip-line')];
     const wide = r.length && +r[0].getAttribute('width') > +r[0].getAttribute('height') || q !== '.np-drip'; return r.map(e => [((wide ? o.top + +e.getAttribute('y') : o.left + +e.getAttribute('x')) * D), +e.getAttribute(wide ? 'height' : 'width') * D]); };
