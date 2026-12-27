@@ -15,6 +15,7 @@
  *   draw.letters(width)          the size of letter on a bed that wide; 0 where none can be read
  *   draw.dress(name)            what the gardens lie on: 'glass' or 'soil', and -light, -dark or -plain for the land under them; draw.groundCss(name) for the page
  *   draw.flat(on)                for paper: no shadows, thin lines, and the largest letters most beds of a garden have room for
+ *   draw.tape(q, bed, dpr)       where a bed's drip lines lie over its rows, for the page to lay over the drawing
  *   draw.width(text, size, weight), draw.fill(tone)     what a page needs to set words and samples beside the drawing
  *
  * Some beds can come forward (bed.lit: open ground, with a line round it and a stronger plus; bed.show: what is looked for, as it is); with
@@ -420,13 +421,35 @@
       const size = numberSize(w), [x, y] = b.level ? [q[0] + h - w / 2, q[1] + w / 2] : [q[0] + w / 2, q[1] + w / 2];
       text(g, b.number, x, y + size * 0.36, size, 640, color, 'center');
     }
+    /** Along a bed: from where to where the rows of a part run, clear of its photo, its words and the bed's number. */
+    function runOf(w, h, { y0, len, last, photo, number, tag }) {
+      const from = y0 + (photo ? w : w * 0.28) + (w >= 100 ? w * 0.09 : Math.max(4, w * 0.11)) + (tag ? tag.w + w * 0.12 : 0);
+      return [from, last ? h - (number && w >= 30 ? Math.max(w * 0.8, w * 0.5 + 15) : Math.max(4, w * 0.11)) : y0 + len - Math.max(5, w * 0.12)];
+    }
+    /** Across a bed: u, the size of an inch of its top; X, where an inch from the top's edge lies. */
+    function acrossOf(w, inches) {
+      const pad = w * 0.13, u = (w - 2 * pad) / inches;
+      return { u, X: a => w - pad - u * Math.max(0, Math.min(inches, a)) };
+    }
+    /**
+     * Where a bed's drip lines lie over its rows, as boxes [x, y, w, h] on whole pixels of the screen (D to one of the page's), by the
+     * measure its rows are drawn with; a little shorter than they are. b: { level, number, photo, across: inches of its top, at: a line's inches }.
+     */
+    function tape(q, b, D) {
+      const f = v => Math.round(v * D) / D, w = b.level ? q[3] : q[2], h = b.level ? q[2] : q[3], { X } = acrossOf(w, b.across), short = w * 0.1;
+      const [from, to] = runOf(w, h, { y0: 0, len: h, last: true, photo: b.photo, number: b.number }), long = f(to - from - 2 * short), thick = Math.max(1, Math.round(Math.max(1.5, Math.min(3, w * 0.032)) * D)) / D;
+      if (long <= 10) return [];
+      return b.at.map(a => {
+        const side = w - X(a) - thick / 2;
+        return b.level ? [f(q[0] + from + short), f(q[1] + side), long, thick] : [f(q[0] + side), f(q[1] + h - to + short), thick, long];
+      });
+    }
     /** The rows of a part as plain bands, where they lie across the bed; the rows of its bed top that stand empty, paler. */
     function rows(g, b, s, { w, h, y0, len, one, last, tag, photos }) {
       const all = s.p.flatMap(p => (p.rows || []).map(a => [a, p]));
-      const from = y0 + (photos.length ? w : w * 0.28) + (w >= 100 ? w * 0.09 : Math.max(4, w * 0.11)) + (tag ? tag.w + w * 0.12 : 0);
-      const to = last ? h - (b.number && w >= 30 ? Math.max(w * 0.8, w * 0.5 + 15) : Math.max(4, w * 0.11)) : y0 + len - Math.max(5, w * 0.12);
+      const [from, to] = runOf(w, h, { y0, len, last, photo: photos.length, number: b.number, tag });
       if (to - from <= 10 || !all.length) return;
-      const inches = (s.p.find(p => p.across) || {}).across || 42, pad = w * 0.13, u = (w - 2 * pad) / inches, X = a => w - pad - u * Math.max(0, Math.min(inches, a));
+      const inches = (s.p.find(p => p.across) || {}).across || 42, { u, X } = acrossOf(w, inches);
       const used = all.map(a => a[0]), free = one ? [...new Set(s.p.flatMap(p => p.free || []))].filter(a => !used.some(v => Math.abs(v - a) < 4)) : [];
       const places = [...used, ...free].sort((a, z) => a - z), gap = places.length > 1 ? u * Math.min(...places.slice(1).map((v, i) => v - places[i])) : w * 0.5;
       const edge = all.map(([a]) => 2 * (Math.min(X(a), w - X(a)) - w * 0.085)).filter(v => v > 1.3);
@@ -787,7 +810,7 @@
     }, wear, photos: find => {
       photo = find;
       prints.clear();
-    }, garden, ready, one, snap, dress, groundCss, letters, width, forget: () => widths.clear(), fill, tones: { crop: cropTone, more, open: openTone, rest: restTone }, C };
+    }, garden, ready, one, snap, tape, dress, groundCss, letters, width, forget: () => widths.clear(), fill, tones: { crop: cropTone, more, open: openTone, rest: restTone }, C };
   }
   root.LRFMapDraw = Object.assign(make(), { make });
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -151,8 +151,13 @@
     return R.at[nearestRowIndex(y, R)];
   }
 
+  /** How far from its row a line beside it usually lies: 4 in, or a third of the row spacing where rows stand closer. */
+  const besideBy = R => (R.n > 1 ? Math.min(4, R.gap / 3) : 4);
+
   /**
    * Usual places for n drip lines over rows R, each as { row, off } (row index and offset in inches from that row):
+   *   2 or 3 on 2 rows  one beside each row, 4 in from it (or a third of row spacing where less): 2 lie on the inner sides,
+   *                     where the roots of both rows meet; with 3 those two lie outside and the third midway
    *   n === rows        2 in beside each row, all on one side (flipping an edge row inside if it would fall off)
    *   n === 2 * rows    4 in either side of each row (or a third of row spacing where less)
    *   n === rows - 1    midway between rows
@@ -162,11 +167,17 @@
     if (!Number.isInteger(n) || n < 1 || !R || !R.at || !R.at.length) {
       return [];
     }
+    if (R.n === 2 && n === 2) {
+      return [{ row: 0, off: besideBy(R) }, { row: 1, off: -besideBy(R) }];
+    }
+    if (R.n === 2 && n === 3) {
+      return [{ row: 0, off: -besideBy(R) }, { row: 0, off: R.gap / 2 }, { row: 1, off: besideBy(R) }];
+    }
     if (n === R.n) {
       return R.at.map((y, k) => ({ row: k, off: y + 2 > R.W - 1 ? -2 : 2 }));
     }
     if (n === 2 * R.n) {
-      const dist = R.n > 1 ? Math.min(4, R.gap / 3) : 4;
+      const dist = besideBy(R);
       const out = [];
       for (let k = 0; k < R.n; k++) {
         out.push({ row: k, off: -dist });
@@ -333,6 +344,94 @@
     return raw.map(tidy);
   }
 
+  // ── the bed's card: on the rows or between them, a line an inch nearer or farther, and the same for a crop's other beds ──
+  const NEAR = 0.1;
+  const offRow = (v, R) => Math.abs(v - beside(v, R));
+  /** The row before the gap a line lies midway in, or -1. */
+  function midwayAfter(v, R) {
+    return R.at.findIndex((y, k) => k < R.n - 1 && Math.abs(v - y - R.gap / 2) < NEAR);
+  }
+
+  /** 'between' where every line lies between two rows and farther from both than a line beside a row would; else 'rows'. */
+  function sideOf(at, R) {
+    const between = v => v > R.at[0] && v < R.at[R.n - 1] && offRow(v, R) > R.gap / 3 + NEAR;
+    return at.length && R.n > 1 && at.every(between) ? 'between' : 'rows';
+  }
+
+  /** So many places spread over a number of gaps or rows, first to last. */
+  const spread = (n, over) => Array.from({ length: n }, (_, k) => Math.floor((k + 0.5) * over / n));
+
+  /**
+   * Every line laid on the one side or the other, as { n, at }. Between: one line midway in each gap. On the rows: the crop's
+   * usual count where it gives each row a line, else both sides of each of two rows, or one beside each of more. Never more
+   * than `most`: in a bed with more rows than that they are spread over it.
+   */
+  function onSide(side, R, usualCount, most) {
+    if (side === 'between') {
+      const gaps = R.n - 1, n = Math.min(most, gaps);
+      return { n, at: spread(n, gaps).map(k => tidy(R.at[k] + R.gap / 2)) };
+    }
+    if (R.n > 2) {
+      const n = Math.min(most, R.n), U = usual(R.n, R);
+      return { n, at: laid(spread(n, R.n).map(k => U[k]), R) };
+    }
+    const n = usualCount >= R.n && usualCount <= most ? usualCount : Math.min(most, 2 * R.n);
+    return { n, at: laid(usual(n, R), R) };
+  }
+
+  /**
+   * Line i one whole inch farther from its row (by 1) or nearer to it (by -1), on the side `side` of it; midway to the next
+   * row is the farthest, and there `side` says which of the two rows is its own. Null where it can go no further that way.
+   */
+  function nudge(at, R, i, by, side) {
+    const mid = midwayAfter(at[i], R), row = mid >= 0 && side < 0 ? R.at[mid + 1] : beside(at[i], R), now = Math.abs(at[i] - row), way = Math.sign(tidy(at[i] - row)) || side || 1;
+    const next = R.at.some(y => (y - row) * way > NEAR), most = next ? R.gap / 2 : Infinity;
+    const wish = Math.min(most, by > 0 ? Math.floor(now + NEAR) + 1 : Math.max(0, Math.ceil(now - NEAR) - 1));
+    const [lo, hi] = boundsOf(at, i, R.W), v = tidy(clamp(row + way * wish, lo, hi)), moved = Math.abs(v - row) - now;
+    return moved * by > NEAR / 2 ? at.map((x, k) => (k === i ? v : x)) : null;
+  }
+
+  /** The same lines over another bed's rows: each as far from the same row, or midway there too. Where they do not fit, the usual places. */
+  function carried(at, from, to) {
+    const usualThere = laid(usual(at.length, to), to);
+    if (from.n !== to.n) {
+      return usualThere;
+    }
+    const there = at.map(v => {
+      const mid = midwayAfter(v, from), row = nearestRowIndex(v, from);
+      return tidy(mid >= 0 ? to.at[mid] + to.gap / 2 : to.at[row] + v - from.at[row]);
+    });
+    const fits = there.every((v, i) => v >= EDGE_CLEAR && v <= to.W - EDGE_CLEAR && (!i || v - there[i - 1] >= LINE_CLEAR));
+    return fits ? there : usualThere;
+  }
+
+  /**
+   * The ops that lay lines `at` over rows R in the bed of a planting, as it stands on a day. The bed's count as it is: places
+   * alone, on the planting that holds the bed's lines. Another count: this planting's own count, when it was set, and its places.
+   */
+  function layOps(eng, planting, at, R, date, when) {
+    const T = tapeOf(eng, planting, { date });
+    if (T.n === at.length) {
+      return placeOps(T, carried(at, R, T.R));
+    }
+    const own = rowsAcross(eng, eng.bedOf(planting.bedId), planting), there = carried(at, R, own);
+    const [{ before, after }] = waterFeed().linesOps(eng, planting, at.length, when);
+    const { tapeAt } = placed({ usual: laid(usual(at.length, own), own), W: own.W }, there), next = { ...after, tapeAt };
+    if (!tapeAt) {
+      delete next.tapeAt;
+    }
+    return [{ before, after: next }];
+  }
+
+  /** The plantings of this one's crop in the ground of its garden on a day, one for each soil bed; its own bed's is itself. */
+  function cropBeds(eng, planting, date) {
+    const { gardenId } = eng.bedOf(planting.bedId), W = waterFeed();
+    return eng.plan.beds.filter(b => b.gardenId === gardenId && eng.isSoilBed(b)).map(b => {
+      const same = W.bedLinesOn(eng, b, date).plantings.filter(p => p.cropId === planting.cropId);
+      return same.find(p => p.id === planting.id) || same[0];
+    }).filter(Boolean);
+  }
+
   /**
    * Patch for moving lines (Rule 9): writes `tapeAt` alone (offsets from the middle of the top),
    * or `{ tapeAt: null }` when back to usual. Never writes `tapeLines` or `tapeLinesAt`.
@@ -483,6 +582,13 @@
     at_,
     atTyped,
     alike,
+    midwayAfter,
+    sideOf,
+    onSide,
+    nudge,
+    carried,
+    layOps,
+    cropBeds,
     placed,
     placeOps,
     settleMoved,

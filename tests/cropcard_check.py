@@ -390,7 +390,7 @@ def run(pw):
     was = tapes()
     before = js("return plan()")
     page.locator(f"{CARD} [data-hook='gc-scout'] .gc-crest").click()
-    page.locator(f"{CARD} [data-hook='gc-ask']").fill("drip 4 in from the rows")
+    page.locator(f"{CARD} [data-hook='gc-ask']").fill("drip 5 in from the rows")
     page.locator(f"{CARD} [data-hook='gc-ask']").press("Enter")
     page.wait_for_timeout(300)
     drawn = tapes()

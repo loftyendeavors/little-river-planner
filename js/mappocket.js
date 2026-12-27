@@ -498,6 +498,9 @@
     aside(id, room) {
       if (!on()) super.aside(id, room);
     }
+    drip(id, lines) {
+      if (!on()) super.drip(id, lines);   // on a phone the card lies over the garden, and shows the lines itself
+    }
     point(id) {
       if (!on()) super.point(id);
     }
