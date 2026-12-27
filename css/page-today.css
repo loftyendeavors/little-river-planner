@@ -220,11 +220,44 @@
 .np-picking i i { display: block; height: 100%; background: var(--np-g3); }
 .np-picking p > span:last-child { color: var(--np-mut); text-align: right; white-space: nowrap; }
 .np-picking .np-tile, .np-picking .np-tile > * { width: 24px; height: 24px; }
+/* a card that takes both columns beside the work, and the others in a row under it */
+.np-day-wide { grid-column: 2 / -1; min-width: 0; min-height: 0; overflow: auto; }
+.np-day-wide > .np-card { flex: 6 0 auto; }
+.np-day-wide > div { flex: 5 0 auto; display: flex; gap: var(--np-space-12); }
+.np-day-wide > div > * { flex: 1 1 0; min-width: 0; }
+@media (min-width: 700px) and (max-height: 999px) {   /* two cards one over the other on a laptop */
+  :is(.np-day-wide, .np-farm-col:has(> :nth-child(2)), .np-rest:has(> :nth-child(2))) .np-card { padding: var(--np-space-16); }
+  :is(.np-day-wide, .np-farm-col:has(> :nth-child(2)), .np-rest:has(> :nth-child(2))) .np-card > header { margin-bottom: var(--np-space-8); }
+  :is(.np-day-wide, .np-farm-col:has(> :nth-child(2)), .np-rest:has(> :nth-child(2))) .np-card > footer { margin-top: 0; padding-top: var(--np-space-8); }
+  .np-day-wide .np-night { gap: 0; }
+  .np-farm-col:has(> :nth-child(2)) > .np-picking > div > p { min-height: 28px; }
+}
+/* what the season asks for: the crops that run out, the revenue, the water */
+:is(.np-runout, .np-revenue, .np-zones) > div { display: flex; flex-direction: column; justify-content: center; gap: var(--np-space-8); }
+.np-runout > header { align-items: center; }
+.np-runout:not([data-small]) > header { min-height: 40px; }
+.np-runout > header > .np-key { height: 40px; padding: 0 var(--np-space-4); }
+/* as many crops as there is room for: the others wrap out of sight, and "All" leads to every one */
+.np-crop-keys { flex: 1 1 0; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--np-space-8); min-width: 224px; height: 40px; overflow: hidden; }
+.np-crop-keys .np-key { height: 40px; padding: 0 var(--np-space-12); gap: var(--np-space-4); background: var(--np-g1); color: var(--np-ink); font-weight: 400; }
+.np-crop-keys .np-key span { margin: 0; color: inherit; }
+.np-crop-keys .np-key[aria-pressed="true"] { background: var(--np-g4); color: #fff; font-weight: 600; }
+.np-adds i { display: inline-block; width: 12px; height: 12px; margin-right: var(--np-space-8); border: 1.6px solid var(--np-g3); border-radius: var(--np-corner-round); vertical-align: -1px; }
+.np-revenue .np-land-row, .np-kinds { font: 400 var(--np-type-13)/20px var(--np-face); }
+.np-kinds { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--np-space-12); }
+.np-kinds span { display: inline-flex; align-items: center; gap: var(--np-space-4); }
+.np-kinds i { width: 10px; height: 10px; border-radius: var(--np-corner-round); background: var(--np-hill-3); }
+.np-kinds i[data-tone="micro"] { background: var(--np-hill-micro); }
+.np-kinds i[data-tone="flower"] { background: var(--np-hill-flower); }
 /* the rest of the farm: rows of cards that share the width, so that no number of them leaves a hole */
+.np-head .np-need[hidden] { display: none; }
 .np-head .np-need { display: inline-grid; place-items: center; min-width: 20px; height: 20px; margin-left: var(--np-space-4); padding: 0 var(--np-space-4); border-radius: var(--np-corner-round); background: var(--np-hot); color: #fff; font: 600 var(--np-type-13)/20px var(--np-face); }
 .np-rest { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--np-space-12); }
 .np-rest > div { flex: 1; min-height: 0; display: flex; gap: var(--np-space-12); }
 .np-rest > div > * { flex: 1 1 0; min-width: 0; overflow: auto; }
+.np-rest > div > [data-wide] { flex-grow: 2; }
+.np-rest:has(> :nth-child(3)) { overflow: auto; }   /* a third row is a scroll away */
+.np-rest:has(> :nth-child(3)) > div { flex: 1 0 320px; }
 .np-rest-card { display: flex; flex-direction: column; overflow: auto; }
 .np-rest-card > div { flex: 1; min-height: 0; }
 .np-rest-card h3 { white-space: normal; }
@@ -237,7 +270,8 @@
 .np-rest-seed > div button > i { height: 12px; border-radius: var(--np-corner-round); background: var(--np-hot); overflow: hidden; }
 .np-rest-seed i i { display: block; height: 100%; background: var(--np-g3); }
 .np-rest-seed > div button > small { text-align: right; }
-@media (max-width: 1599px) { .np-rest-seed > div button { grid-template-columns: 40px minmax(0, 1fr) auto; } .np-rest-seed > div button > i { display: none; } }   /* too narrow for the bar and the name */
+.np-rest-seed { container-type: inline-size; }
+@container (max-width: 480px) { .np-rest-seed > div button { grid-template-columns: 40px minmax(0, 1fr) auto; } .np-rest-seed > div button > i { display: none; } }   /* too narrow for the bar and the name */
 .np-rest-beds > div { gap: var(--np-space-8); }
 .np-rest-beds > div > div { flex: 1; min-height: 0; max-height: 152px; display: flex; flex-direction: column; }
 .np-rest-beds > div > div > p { margin-bottom: var(--np-space-4); color: var(--np-mut); }
@@ -251,8 +285,6 @@
 .np-rest-bench rect { fill: #fff; stroke: var(--np-g2); }
 .np-rest-bench rect[data-look="on"] { fill: var(--np-g3); stroke: none; }
 .np-rest-bench rect[data-look="over"] { fill: var(--np-hot); stroke: none; }
-.np-day:not(.np-day-large) .np-rest-seed > div button { grid-template-columns: 40px minmax(0, 1fr) auto; }
-.np-day:not(.np-day-large) .np-rest-seed > div button > i { display: none; }
 /* arranging: the cards as they will stand, and a list of the others */
 .np-arr-card { cursor: grab; }
 .np-arr-card > footer { margin-top: auto; padding-top: var(--np-space-12); }
@@ -318,6 +350,7 @@
 [data-phone] .np-work > footer[data-late] [data-act="work"] { display: none; }
 [data-phone] .np-soon > div button { grid-template-columns: 112px minmax(0, 1fr) 20px; }
 [data-phone] .np-soon .np-stack { display: none; }
+[data-phone] .np-runout > footer { flex-direction: column; align-items: stretch; gap: var(--np-space-12); }
 .np-under { display: flex; gap: var(--np-space-8); }
 .np-under > :first-child { flex: 1; }
 .np-veil { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; justify-content: flex-end; background: color-mix(in srgb, var(--np-ink) 40%, transparent); }

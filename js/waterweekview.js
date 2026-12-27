@@ -168,7 +168,7 @@
     const ends = sundayOf(z).state;
     return { tone: TONE[state], words: state, more: state !== 'Too dry' ? (ends === state ? 'It stays so to Sunday' : `${ends} on Sunday`) : from < today ? `Since ${weekday(here[from].date)}` : 'Since this morning' };
   }
-  function weekChart(v, z) {
+  function weekChart(v, z, tall = v.phone ? 172 : 196) {
     const { row } = z, { here, today, asked, left } = daysOf(v, z), percent = level => `${num(level, 0)}%`, sunday = left[6][1], sheets = [{ tone: 'dry', points: [[0, row.refill], [6, row.refill]] }, { tone: 'water', points: left }];
     const pins = [{ x: today, sheet: 1, name: 'Now', figure: percent(row.now.level), look: 'strong' }];
     if (today < 6) pins.push({ x: 6, sheet: 1, name: asked ? 'If left' : 'Sunday', figure: percent(sunday), look: sunday < row.refill ? 'needs' : null });
@@ -178,8 +178,8 @@
       pins.forEach(pin => pin.sheet++);
       pins.push({ x: 6, sheet: 0, name: `+${num(asked.minutes)} min`, figure: percent(asked.ends.level) });
     }
-    return P.land({ label: `Usable water left, ${nameOf(z)}. Under ${percent(row.refill)} it is too dry`, air: 'soil', from: -0.5, to: 6.5, tall: v.phone ? 172 : 196, at: [today - 0.5, today + 0.5],
-      low: Math.max(0, Math.min(row.refill - 14, ...left.map(p => p[1])) - 30), line: { at: row.refill, words: `Dry line ${percent(row.refill)}`, note: row.estimated ? 'an estimate' : null }, sheets, pins,
+    return P.land({ label: `Usable water left, ${nameOf(z)}. Under ${percent(row.refill)} it is too dry`, air: 'soil', from: -0.5, to: 6.5, tall, at: [today - 0.5, today + 0.5],
+      low: Math.max(0, Math.min(row.refill - 14, ...left.map(p => p[1])) - 30), line: { at: row.refill, words: `Dry line ${percent(row.refill)}`, note: row.estimated && tall > 140 ? 'an estimate' : null }, sheets, pins,
       places: here.map((d, i) => [i, weekday(d.date, 'short'), i === today ? 'strong' : null]), rows: [{ cells: left.map(([i, level]) => [i, percent(level), level < row.refill ? 'needs' : 'strong']) }] });
   }
   /** Three totals that say why: what the crop uses, the rain that counts, and the minutes. Under cover, and with no rain in the forecast, it is the water its valve gives. */
@@ -464,6 +464,23 @@
     held();
     drawSheet(v);
   }
+  /**
+   * The farm's water on Today: how many zones go too dry by Sunday, the driest of them by day, and the extra run that asks for a yes. Null
+   * with no zone whose soil is worked out. { zones, dry, name, chart(tall), week: how many wait for the week's approval, extra: { count, on,
+   * spread, minutes }, approve, leave, shut, open }. extra is the first that waits, with its zones that are not left out; minutes is the driest zone's own.
+   */
+  function forToday(ctx) {
+    const v = look(ctx), read = v.zones.filter(z => z.row.now && sundayOf(z));
+    if (!read.length) return null;
+    const free = ask => ask.zones.filter(z => !z.ask.answer && !z.ask.blockedBy && !isOut(ask.item, z)), ask = v.asks.find(x => x.kind === 'extra' && free(x).length), mine = ask ? free(ask) : [];
+    const under = z => sundayOf(z).level - z.row.refill, [z] = (mine.length ? mine.map(x => v.byId.get(x.id)) : read).sort((a, b) => under(a) - under(b));
+    return { zones: read.length, dry: read.filter(x => sundayOf(x).state === 'Too dry').length, name: nameOf(z), chart: tall => weekChart(v, z, tall), week: v.waits.length, shut: v.shut,
+      extra: ask ? { count: mine.length, on: dayWord(v, ask.item.on), minutes: mine.find(x => x.id === z.id).ask.minutes, spread: spanOf(mine.map(x => x.ask.minutes)).replace(/^\+| min$/g, '') } : null,
+      approve: () => answer(v, ask.item, mine, 'approved'), leave: () => answer(v, ask.item, mine, 'declined'), open: () => {
+        at.pressed = v.phone ? '' : z.id;
+        v.ctx.open('This week');
+      } };
+  }
   root.addEventListener('lrf:leak-walk', shutSheet);   // the walk opens on the page, so an open sheet would cover it
-  root.LRFWaterWeekView = { render, leave: shutSheet };
+  root.LRFWaterWeekView = { render, forToday, leave: shutSheet };
 })(window);
