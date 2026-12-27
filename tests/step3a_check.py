@@ -201,8 +201,9 @@ with sync_playwright() as pw:
 
     # ── the Seeds list knows the third starting point ──
     ev("LRFApp.setView('seeds')"); settle(1200)
-    seeds = ev("(() => { const s = document.querySelector('#sdBody td.sd-from select'); return s ? [...s.options].map(o => o.value) : null; })()")
-    check('in Seeds a variety’s days can start at direct seeding too', seeds is None or seeds == ['unspecified', 'seed', 'direct', 'transplant'], seeds)
+    page.click('#sdFilters [data-filter="open"]'); settle(400)
+    seeds = ev("(() => { const s = document.querySelector('#sdBody select[name=from]'); return s ? [...s.options].map(o => o.value) : null; })()")
+    check('on Seed, under Check, a variety’s days can start at direct seeding too', seeds is None or seeds == ['unspecified', 'seed', 'direct', 'transplant'], seeds)
     check('no error on the page', not errors, errors[:3])
     browser.close()
 

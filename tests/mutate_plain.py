@@ -39,7 +39,7 @@ PAGE = [
  ("the window opens by kind of figure", "js/cropcheck.js", "const auView = { by: 'crop', all: false };", "const auView = { by: 'kind', all: false };"),
  ("the crops in the window are in no order", "js/cropcheck.js", "for (const [title, mine] of [...groups].sort((a, b) => a[0].localeCompare(b[0]))) {", "for (const [title, mine] of [...groups].reverse()) {"),
  ("the tick that shows the rest does nothing", "js/cropcheck.js", "onchange: e => { view.all = e.target.checked; fill(); } }), h('span', `Also show", "onchange: e => { view.all = e.target.checked; } }), h('span', `Also show"),
- ("Link reader is back on the Seeds bar", "index.html", '">Add from a link</button>\n', '">Add from a link</button>\n              <button type="button" class="btn">Link reader…</button>\n'),
+ ("Add on Seed has no way in from a page", "js/seedpage.js", "choice('sdAddLink', 'A variety, from its page',", "choice('sdAddPage', 'A variety, from its page',"),
  ("the older sync service is taken as able to read links", SE, "return !c ? 'none' : c.v >= 2 ? 'cloud' : 'cloud-old'; }", "return !c ? 'none' : 'cloud'; }"),
  ("Cloud sync is used though his own service is set", SE, "function linkHow() { const own = ownService(); if (Reader.serviceBase(own.base) && own.key.trim()) return 'own'; const c", "function linkHow() { const own = ownService(); if (false) return 'own'; const c"),
  ("the reader is handed his own (empty) service, not the cloud's", SE, "return how === 'cloud' ? { base: c.base, key: c.key } : ownService(); }", "return ownService(); }"),

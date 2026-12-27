@@ -34,8 +34,8 @@ PRE = ("const A = LRFApp, S = A.state, E = LRFEngine, SL = LRFSeedLib, UI = LRFU
        "const hook = n => document.querySelector('[data-hook=\"' + n + '\"]'), hooks = n => [...document.querySelectorAll('[data-hook=\"' + n + '\"]')];"
        "const drawn = el => !!el && !el.hidden && el.getClientRects().length > 0 && getComputedStyle(el).display !== 'none';"
        "const iso = d => E.validDate(d) ? E.d2s(d) : null;"
-       # on the variety's card each planting has its own switch under its row, in the day that holds it, once that day is opened (js/seedcard.js)
-       "const sw = id => hooks('planting-from').find(el => el.dataset.planting === id) || null;"
+       # on the variety's card each planting has its own switch in the day that holds it, once that day is opened; the only planting of a day is set by the day's (js/seedcard.js)
+       "const sw = id => hooks('planting-from').find(el => el.dataset.planting === id) || hooks('day-from').find(el => el.dataset.plantings === id) || null;"
        "const dayOf = id => hooks('seed-day').find(d => (d.dataset.plantings || '').split(' ').includes(id)) || null;"
        "const word = id => { const c = eng.crop(eng.planting(id).cropId); return c && c.plantingMaterial === 'plant' ? 'Plants' : 'Plugs'; };"
        "const sowsIt = id => V.figures().list.some(l => l.members.some(m => m.p.id === id));"
@@ -62,9 +62,7 @@ def press(page, selector):
     settle(page)
     return True
 def days(page, open_id=None):
-    """On the variety's card, as a grower opens it: Sowings and plugs, then all its days; with open_id, the day holding that planting."""
-    js(page, "const h = document.querySelector('[data-hook=\"seed-card-row\"][data-row=\"days\"] [data-hook=\"seed-card-row-head\"]'); if (h && h.getAttribute('aria-expanded') !== 'true') h.click(); return null;")
-    settle(page)
+    """On the variety's card, as a grower opens it: all its days; with open_id, the day holding that planting."""
     js(page, "const a = hook('seed-days-all'); if (a && /^All/.test(a.textContent)) a.click(); return null;")
     settle(page)
     if open_id:
@@ -112,13 +110,13 @@ def run(pw):
     panel = js(page, """const s = sw(arg.plugs), box = hook('buy-box'), lot = hook('buy-lot'), from = hook('buy-from'), help = hook('from-help');
       const pressed = s ? [...s.querySelectorAll('button')].filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.textContent) : [];
       const pr = $('sdPanel').getBoundingClientRect(), sr = s ? s.getBoundingClientRect() : null, btn = document.querySelector('[data-sowfor="' + arg.plugs + '"]'), br = btn ? btn.getBoundingClientRect() : null;
-      return { switch: drawn(s), from: s ? s.dataset.from : '', pressed, word: word(arg.plugs), box: drawn(box), lot: lot ? lot.value : '', grower: from ? from.value : '', hint: box ? box.textContent : '', help: drawn(help),
+      return { switch: drawn(s), from: s ? s.dataset.from : '', pressed, word: word(arg.plugs), box: drawn(box), lot: lot ? lot.value : '', grower: from ? from.value : '', lead: (hook('seed-card-lead') || {}).textContent || '', help: drawn(help),
         inside: !!sr && !!br && sr.right <= pr.right + 1 && br.right <= pr.right + 1 && sr.left >= pr.left, btn: btn ? btn.textContent : '' };""", pick)
-    check("on the variety's card, the planting bought in has its own switch under its row, at Plugs (Plants for a crop planted from plants)", panel["switch"] and panel["from"] == "plant" and panel["pressed"] == [panel["word"]], panel)
+    check("on the variety's card, the planting bought in has its switch, at Plugs (Plants for a crop planted from plants)", panel["switch"] and panel["from"] == "plant" and panel["pressed"] == [panel["word"]], panel)
     check("the switch and the planting's own button stand inside the panel", panel["inside"], panel)
-    check("a planting bought in is recorded as planted, not sown", "Planted" in panel["btn"], panel["btn"])
+    check("a planting bought in is recorded as planted, not sown", "plant" in panel["btn"].lower(), panel["btn"])
     check("under Bought in, the grower and the lot are the variety's own", panel["box"] and panel["lot"] == str(pick["lot"]) and panel["grower"] == pick["from"], panel)
-    check("the box says how many plants are to buy, in whole lots", re.search(r"\d+ (plants|plugs) to buy, \d+ × %d plants" % pick["lot"], panel["hint"]) is not None, panel["hint"])
+    check("the answer says how many plants are short, and to buy them in whole lots", re.search(r"^[\d,]+ (plants|plugs) short\. Buy (a lot|\d+ lots) of %d$" % pick["lot"], panel["lead"]) is not None, panel["lead"])
     press(page, '[data-hook="from-help"]')
     card = js(page, "const c = hook('from-help-card'); return c ? { dt: [...c.querySelectorAll('dt')].map(d => d.textContent), bold: [...c.querySelectorAll('dt')].every(d => parseInt(getComputedStyle(d).fontWeight, 10) >= 600) } : null;")
     check("its \"?\" gives Seed and Plugs, then a day that is mixed and one kept as planned, each term in bold", card and card["dt"] == ["Seed", "Plugs", "Mixed", "Kept as planned"] and card["bold"], card)
@@ -164,23 +162,30 @@ def run(pw):
     # ── the list: a variety counted two ways has a second line, in plants ──
     js(page, "LRFSeeds.select(null); return null;")
     settle(page)
-    lines = js(page, """const row = document.querySelector('tr.sd-var[data-variety="' + arg.tv + '"]'), alt = hooks('seeds-alt-row').filter(r => r.dataset.altFor === arg.tv);
+    lines = js(page, """const row = document.querySelector('#sdBody [data-variety="' + arg.tv + '"]'), alt = hooks('seeds-alt-row').filter(r => r.dataset.altFor === arg.tv);
       const need = SL.required(eng, { today: A.today() }).rows.filter(r => r.variety && r.variety.id === arg.tv), plants = need.find(r => r.unit === 'plants');
-      const pr = document.querySelector('tr.sd-var[data-variety="' + arg.v + '"]');
-      return { row: drawn(row), alt: alt.length, unit: alt[0] ? alt[0].dataset.unit : '', text: alt[0] ? alt[0].textContent : '', plants: plants ? plants.toSow : null, plugs: pr ? pr.textContent : '', fig: (hook('seeds-plants-figure') || {}).textContent || '' };""", pick)
+      const pr = document.querySelector('#sdBody [data-variety="' + arg.v + '"]');
+      return { row: drawn(row), alt: alt.length, unit: alt[0] ? alt[0].dataset.unit : '', text: alt[0] ? alt[0].textContent : '', plants: plants ? plants.toSow : null, plugs: pr ? pr.textContent : '' };""", pick)
     check("on the list, a variety bought in for one planting and sown for another has a second line, in plants", lines["row"] and lines["alt"] == 1 and lines["unit"] == "plants" and lines["plants"] and str(lines["plants"]) in lines["text"].replace(",", ""), lines)
-    check("with no lot on file, that line says so", "lot not on file" in lines["text"], lines["text"])
-    check("the variety bought in with a lot on file reads its plants in whole lots", re.search(r"\d+ × %d plants" % pick["lot"], lines["plugs"]) is not None, lines["plugs"])
+    check("the variety bought in with a lot on file reads its plants in whole lots", re.search(r"\d+ lots? of %d" % pick["lot"], lines["plugs"]) is not None, lines["plugs"])
+    press(page, '[data-hook="seeds-more"]')
+    press(page, '[data-hook="seeds-help"]')
+    fig = js(page, "const c = hook('seeds-help-card'); return c ? c.textContent : '';")
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
+    settle(page)
     want = js(page, "const stock = A.stockNow(); return SL.required(eng, { today: A.today() }).rows.filter(r => r.unit === 'plants').reduce((n, r) => { const s = stock[(r.variety ? 'v:' + r.variety.id : 'c:' + r.crop.id) + '|plants'] || { onHand: 0, onOrder: 0 }; return n + Math.max(0, Math.ceil(r.toSow - s.onHand - s.onOrder)); }, 0);")
-    check("the page's figures say the plants still to buy: what plants on hand and on order do not cover", re.search(r"([\d,]+) plants to buy", lines["fig"]) is not None and int(re.search(r"([\d,]+) plants to buy", lines["fig"]).group(1).replace(",", "")) == want, [lines["fig"], want])
+    check("“?” says the season's plants still to buy: what plants on hand and on order do not cover", want > 0 and f"{want:,} plants to buy" in fig, [fig[:200], want])
     # a new lot of a variety all of whose plantings are bought in is in plants, even with seed of it on the shelf from before
     js(page, "A.editStock('Seed from before', (lib, ctx) => SL.addLot(lib, { key: 'v:' + arg.v, unit: 'seeds', quantity: 10, status: 'usable' }, ctx)); return null;", pick)
     settle(page)
-    js(page, "const b = document.querySelector('tr.sd-var[data-variety=\"' + arg.v + '\"] .sd-addlot'); if (b) b.click(); return null;", pick)
+    js(page, "LRFSeeds.select({ type: 'variety', id: arg.v }); return null;", pick)
     settle(page)
-    unit = js(page, "const a = $('lrAmount'); return a ? a.placeholder : '';")
-    check("a new lot of a variety bought in for all its plantings is counted in plants", unit == "Plants", unit)
-    js(page, "const x = $('lrClose'); if (x) x.click(); A.undo(); return null;")
+    press(page, '[data-hook="seeds-add-lot"]')
+    unit = js(page, "const f = hook('seed-lot-form'); return { plants: !!f && f.textContent.includes('Plants'), pictures: !!f && !!f.querySelector('[aria-label=\"What is left in it\"]') };", pick)
+    check("a packet of a variety bought in for all its plantings is entered in plants, though there is seed of it from before", unit["plants"] and not unit["pictures"], unit)
+    press(page, '[data-hook="seed-lot-cancel"]')
+    js(page, "A.undo(); return null;")
     settle(page)
     check("Undo takes the seed from before back", js(page, "return A.contentKey();") == start["key"])
 
@@ -229,7 +234,9 @@ def run(pw):
     check("Mark as ordered puts the lots on order, in plants", d["onOrder"] > 0 and d["onOrder"] % pick["lot"] == 0, d)
     js(page, "const x = $('odClose'); if (x) x.click(); return null;")
     settle(page)
-    js(page, "const r = document.querySelector('tr.sd-var[data-variety=\"' + arg.v + '\"] .sd-recv'); if (r) r.click(); return null;", pick)
+    js(page, "LRFSeeds.select({ type: 'variety', id: arg.v }); return null;", pick)
+    settle(page)
+    press(page, '[data-hook="seed-card-arrived"]')
     settle(page)
     e = js(page, "const st = SL.stock(A.inventoryNow())['v:' + arg.v + '|plants'] || { onOrder: 0, onHand: 0 }; return { onOrder: st.onOrder, onHand: st.onHand };", pick)
     check("the order's arrival makes the plants on hand", e["onOrder"] == 0 and e["onHand"] == d["onOrder"], e)
@@ -252,7 +259,7 @@ def run(pw):
         js(page, "LRFSeeds.select({ type: 'variety', id: arg.v }); return null;", berry)
         settle(page)
         days(page, berry["id"])
-        STATE = """const p = S.engine.planting(arg.id), r = S.engine.calc(p), s = sw(arg.id), note = hooks('planting-from-kept').find(el => !!s && el.parentElement === s.parentElement);
+        STATE = """const p = S.engine.planting(arg.id), r = S.engine.calc(p), s = sw(arg.id), line = s && s.closest('.np-sd-line'), note = line && line.querySelector('[data-hook="planting-from-kept"], [data-hook="day-from-kept"]');
           const pressed = s ? [...s.querySelectorAll('button')].filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.textContent) : [], need = SL.sowing(S.engine, p);
           return { said: p.startedFrom || '', bought: !!r.boughtIn, sow: iso(r.plannedSow), trays: r.trays, plants: Math.ceil(r.plants), seeds: r.seeds,
             steps: LRFWeek.steps(S.engine, p).map(st => st.kind).filter(x => ['sow', 'harden'].includes(x)).join(','), bench: S.engine.benchItems().some(it => it.p.id === arg.id && it.kind === 'prop'),

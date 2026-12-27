@@ -15,7 +15,7 @@ import base64, functools, http.server, io, json, os, socketserver, sys, threadin
 from PIL import Image, ImageDraw
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from pages import full_planner
+from pages import full_planner, seed_photos
 
 target = sys.argv[1]
 shots = sys.argv[2]
@@ -279,14 +279,14 @@ with sync_playwright() as pw:
           const imgs = [...document.querySelectorAll('#sdBody .thumb img')];
           return imgs.some(i => i.src === uri);
         }""", got['kard'])
-        page.click('[data-sd-tab="gallery"]')
+        seed_photos(page)
         page.wait_for_timeout(400)
         seeds_gal_ok = page.evaluate("""(uri) => {
-          const imgs = [...document.querySelectorAll('#sdGallery .thumb img')];
+          const imgs = [...document.querySelectorAll('#sdBody .np-sd-photo .thumb img')];
           return imgs.some(i => i.src === uri);
         }""", got['kard'])
         page.screenshot(path=os.path.join(shots, 'seeds-gallery-1707.png'))
-        page.click('[data-sd-tab="list"]')
+        seed_photos(page)
         page.fill('#sdSearch', '')
         page.wait_for_timeout(200)
 
@@ -319,10 +319,10 @@ with sync_playwright() as pw:
         page.wait_for_timeout(300)
         page.evaluate("LRFApp.setView('seeds')")
         page.wait_for_timeout(300)
-        page.click('[data-sd-tab="gallery"]')
+        seed_photos(page)
         page.wait_for_timeout(300)
         phone_gal_ok = page.evaluate("""(uri) => {
-          const imgs = [...document.querySelectorAll('#sdGallery .thumb img')];
+          const imgs = [...document.querySelectorAll('#sdBody .np-sd-photo .thumb img')];
           return imgs.some(i => i.src === uri);
         }""", got['kard'])
         check('trimmed store thumbnail renders in Seeds gallery at 390 px phone width', phone_gal_ok)

@@ -70,7 +70,6 @@ for n in "$@"; do
     stock-load) python3 -I $T/stock_load_check.py $APP 2>&1 | tally stock-load ;;   # #520: stock not yet read, or unreadable, is never written over
     folder) python3 -I $T/folder_check.py $APP $S/folder 2>&1 | tally folder ;;
     step2a) python3 -I $T/step2a_check.py $APP $S/step2a 2>&1 | tally step2a ;;
-    f018) python3 -I $T/fixes_018_check.py $APP $S/f018 2>&1 | tally fixes-0.18 ;;
     step2b) python3 -I $T/step2b_check.py $APP $S/step2b 2>&1 | tally step2b ;;
     maint) python3 -I $T/maint_check.py $APP $S/maint $PLAN 2>&1 | tally maintenance ;;
     sync) python3 -I $T/sync_check.py $APP $S/sync $REPO 2>&1 | tally sync-and-snapshots ;;
@@ -133,16 +132,16 @@ for n in "$@"; do
     failed-buyer-risk-site) python3 -I $T/failed_buyer_risk_check.py $SITE $S/failed-buyer-risk-site $ZIP 2>&1 | tally failed-buyer-risk-built-site ;;
     forecast) python3 -I $T/forecast_check.py $APP $S/forecast 2>&1 | tally forecast-page ;;   # E3: the Forecast page, amounts and dollars, the whole season at one press, the popup, the list to send, the kept forecast
     forecast-site) python3 -I $T/forecast_check.py $SITE $S/forecast-site $ZIP 2>&1 | tally forecast-page-built-site ;;
-    year-edge) python3 -I $T/year_edge_check.py $APP $S/year-edge 2>&1 | tally year-edge ;;   # the year's edge: a December sowing for January's trays on Tasks and in Seeds, earlier work in one line, stock carried in on the Forecast
+    year-edge) python3 -I $T/year_edge_check.py $APP $S/year-edge 2>&1 | tally year-edge ;;   # the year's edge: a December sowing for January's trays on Tasks and on Seed, earlier work in one line, stock carried in on the Forecast
     year-edge-site) python3 -I $T/year_edge_check.py $SITE $S/year-edge-site $ZIP 2>&1 | tally year-edge-built-site ;;
     bought) python3 -I $T/bought_check.py $APP $S/bought 2>&1 | tally bought-in ;;   # N2: a planting's own Seed | Bought in, the grower and the lot, a variety counted two ways, the order sheet in whole lots
     bought-site) python3 -I $T/bought_check.py $SITE $S/bought-site $ZIP 2>&1 | tally bought-in-built-site ;;
-    seedcard) python3 -I $T/seedcard_check.py $APP $S/seedcard 2>&1 | tally seed-card ;;   # a variety's card on Seeds: its figures held to the Seeds row, the answer, a day's Seed | Plugs, lots, Details
+    seedcard) python3 -I $T/seedcard_check.py $APP $S/seedcard 2>&1 | tally seed-card ;;   # a variety's card on Seed: its figures held to the list, the answer, a day's Seed | Plugs, packets, Details
     seedcard-site) python3 -I $T/seedcard_check.py $SITE $S/seedcard-site $ZIP 2>&1 | tally seed-card-built-site ;;
     thumbs) python3 -I $T/thumbs_check.py $APP $S/thumbs 2>&1 | tally variety-thumbs ;;   # #753: shared photo store thumbnails, white side-band trimming, grower upload protection and offline reload
     thumbs-site) python3 -I $T/thumbs_check.py $SITE $S/thumbs-site $ZIP 2>&1 | tally variety-thumbs-built-site ;;
     seedcount) python3 -I $T/seed_count_check.py $APP $S/seedcount 2>&1 | tally seed-count ;;   # #1261: a whole count by thumb alone, stopped halfway and gone on with, and by the keyboard alone
-    seedlotrow) python3 -I $T/seed_lot_row_check.py $APP $S/seedlotrow 2>&1 | tally seed-lot-row ;;   # Seeds, Add a seed lot: Add stays on the page and clickable from phone to ultrawide, a new variety typed, and Enter says what the button says
+    seedlotrow) python3 -I $T/seed_lot_row_check.py $APP $S/seedlotrow 2>&1 | tally seed-lot-row ;;   # Seed, Add a seed lot: Add stays on the page and clickable from phone to ultrawide, a new variety typed, and Enter says what the button says
     seedlotrow-site) python3 -I $T/seed_lot_row_check.py $SITE $S/seedlotrow-site $ZIP 2>&1 | tally seed-lot-row-built-site ;;
     tlpick) python3 -I $T/tlpick_check.py $APP $S/tlpick 2>&1 | tally timeline-shows-the-pick ;;   # #88: the Timeline shows the bed the card is showing; an opening's way back at its head
     tlpick-site) python3 -I $T/tlpick_check.py $SITE $S/tlpick-site $ZIP 2>&1 | tally timeline-shows-the-pick-built-site ;;
@@ -202,7 +201,6 @@ for n in "$@"; do
     sowing-off) python3 -I $T/sowing_view_check.py $OFF $S/sow-off 2>&1 | tally sowing-offline ;;
     trays-off) python3 -I $T/trays_check.py $OFF $S/trays-off file 2>&1 | tally trays-offline ;;
     step2a-off) python3 -I $T/step2a_check.py $OFF $S/step2a-off 2>&1 | tally step2a-offline ;;
-    f018-off) python3 -I $T/fixes_018_check.py $OFF $S/f018-off 2>&1 | tally fixes-0.18-offline ;;
     step2b-off) python3 -I $T/step2b_check.py $OFF $S/step2b-off 2>&1 | tally step2b-offline ;;
     map-off) rm -rf $W/offline-as-site && mkdir -p $W/offline-as-site && cp $OFF $W/offline-as-site/index.html && WIDTHS=${WIDTHS:-1480} python3 -I $REPO/tools/map_check.py $W/offline-as-site $S/map-off 2>&1 | tally map-offline ;;
     carry) python3 -I $T/carry_check.py $SITE $ZIP $S/carry 2>&1 | tally carry ;;

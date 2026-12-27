@@ -10,7 +10,7 @@ from pathlib import Path
 app, scratch, tests, plan = [Path(x).resolve() for x in sys.argv[1:5]]
 mode = sys.argv[5] if len(sys.argv) > 5 else "node"; words = [w.lower() for w in sys.argv[6:]]
 old = os.environ.get("OLD") or str(Path(os.environ.get("LRF_WORK", "/tmp/lrf-work")) / "old" / "js")
-SL, WK, FC, SV, SD, HV = "js/seedlib.js", "js/week.js", "js/forecast.js", "js/sowview.js", "js/seeds.js", "js/harvestview.js"
+SL, WK, FC, SV, SP, HV = "js/seedlib.js", "js/week.js", "js/forecast.js", "js/sowview.js", "js/seedpage.js", "js/harvestview.js"
 NODE = [
  ("a sowing recorded with nothing used counts the plan's amount", SL, "if (last) return last.sowingReview.unit", "if (false) return last.sowingReview.unit"),
  ("a sowing taken back still counts its batch", SL, "const last = at >= 0 && !history.slice(at + 1).some(", "const last = at >= 0 && ![].some("),
@@ -45,16 +45,16 @@ NODE = [
 PAGE = [
  ("a task with one planting of the year before is folded as earlier", SV, "before = l => l.members.every(m => SL.yearOfDate(m.p) !== null", "before = l => l.members.some(m => SL.yearOfDate(m.p) !== null"),
  ("a task names only the earliest later season", SV, "later = [...new Set(seasons.filter(x => x > year))].sort((a, b) => a - b);", "later = [...new Set(seasons.filter(x => x > year))].sort((a, b) => a - b).slice(0, 1);"),
- ("Seeds' Left out counts earlier work as sown", SD, " - (r.earlier || 0)), 0);", "), 0);"),
+ ("Seed's left out counts earlier work as sown", SP, " - (r.earlier || 0)), 0)", "), 0)"),
  ("Take back everything recorded goes by the planting's date again", "js/app.js", "      if (!SL.onTasks(state.engine, p0, planYear())) continue;", "      if (String(p0.date).slice(0, 4) !== year) continue;"),
  ("a task partly for a later season says it is all for it", SV, "`${t.next.part ? 'partly ' : ''}for", "`${''}for"),
  ("a task for a later season does not say so", SV, "t.next ? `${t.next.part ? 'partly ' : ''}for ${t.next.later.join(' and ')}` : ''", "''"),
  ("a task in the year before does not say so", SV, "return at === year - 1 ? `in ${at}, the year before`", "return at === year - 1 ? ''"),
  ("earlier work comes onto the list as late", SV, "const isEarlier = (t, now) => isOpen(t) && t.before && t.due < now;", "const isEarlier = (t, now) => false;"),
  ("the earlier line does not open", SV, "    else if (act === 'earlier') { ui.shown.earlier = true; render(); }\n", ""),
- ("Seeds' foot names the next season whatever the season", SD, "h('b', `For ${later.join(' and ')}`)", "h('b', `For ${year + 2}`)"),
- ("Seeds' foot does not say what counts with the next season", SD, "out.later ? h('li', { dataset: { hook: 'seeds-later' } }", "false ? h('li', { dataset: { hook: 'seeds-later' } }"),
- ("Seeds' foot does not say what is earlier work", SD, "out.earlier ? h('li', { dataset: { hook: 'seeds-earlier' } }", "false ? h('li', { dataset: { hook: 'seeds-earlier' } }"),
+ ("Seed's foot names the next season whatever the season", SP, "first harvest in ${later.join(' or ')}.", "first harvest in ${year + 1}."),
+ ("Seed's foot does not say what counts with the next season", SP, "out.later ? said(", "false ? said("),
+ ("Seed's foot does not say what is earlier work", SP, "out.earlier ? said(", "false ? said("),
  ("the carried line is not drawn", HV, "if (carry) under('fc-carried',", "if (false) under('fc-carried',"),
  ("the crop's line keeps the carried stock", HV, "season, ownOf(m, row), {", "season, seriesOf(m, row), {"),
  ("the crop's Season figure keeps the carried stock", HV, "row.total - cut, worth = row.worth - cutWorth,", "row.total, worth = row.worth - cutWorth,"),

@@ -48,7 +48,6 @@ PAGE = [
   ("the frost words are bare text again", 'js/season.js', "h('i'), h('b', label)));", "h('i'), label));", 'frost marks'),
   ("ticks are the browser's blue", 'css/app.css', 'input[type="checkbox"], input[type="radio"] { accent-color: var(--ink); }', 'input[type="checkbox"], input[type="radio"] { }', 'own ink'),
   ("a variety's days are “Not stated: as the crop”", 'js/seeds.js', "['unspecified', 'As the crop']", "['unspecified', 'Not stated: as the crop']", 'As the crop'),
-  ("the variety panel's headings are not in the card's face", 'css/app.css', ".sc-edit .sd-review h3 { margin: var(--space-8) 0 0; font: 600 var(--type-13) var(--body);", ".sc-edit .sd-review h3 { margin: var(--space-8) 0 0; font: 500 var(--type-11) var(--mono);", 'headings'),   # since 0.94 (#122) the variety's form stands in its card, whose own rule sets its headings in the card's face over .sd-review h3: the old fault (bold, on .sd-review h3) changed nothing there. The fault now gives the card's headings back the old panel's mono capitals
   ("the importer's window is “from a supplier page”", 'js/seeds.js', "openDialog('Add a variety from a link',", "openDialog('Add a variety from a supplier page',", 'Add from a link'),
   # the same sentence stands in index.html too, but the list writes its own over it as it is drawn: a fault there shows nowhere
   ("the order sheet's window names the old planner", 'js/seeds.js', "openDialog('Add a variety from a link',", "openDialog('Add a variety from a link (as the old planner did)',", 'names the planner'),

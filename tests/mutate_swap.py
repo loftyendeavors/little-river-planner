@@ -51,13 +51,13 @@ NODE = [
  ("a sown planting is said to be sown on the day of other work", SW, "const days = IN_KINDS.map(k => SL.doneDate(p, k)).filter(Boolean).sort();", "const days = ['amend', ...IN_KINDS].map(k => SL.doneDate(p, k)).filter(Boolean).sort().reverse();"),
 ]
 PAGE = [
- ("the way in is not there", SD, "swapCan: !!W && n > 0 && W.choices(App.state.engine, v.id).length > 0,", "swapCan: false,"),
+ ("the way in is not there", SD, "swapCan: !!W && !!v && n > 0 && W.choices(eng, v.id).length > 0,", "swapCan: false,"),
  ("the varieties to pick from are shown without their photographs", SW, "        photo(v),\n", "        null,\n"),
  ("picking a variety writes the swap at once", SW, "onchange: () => { state.to = v.id; state.ticked = null; draw(); }", "onchange: () => { state.to = v.id; state.ticked = null; swap(from.id, v.id, null); draw(); }"),
  ("a tick taken off is ignored", SW, "if (e.target.checked) set.add(r.id); else set.delete(r.id);", "if (e.target.checked) set.add(r.id);"),
  ("the answer is said over the page as well", SW, "    said = { fromId, toId, step, text };\n", "    said = { fromId, toId, step, text }; root.LRFUI.toast(text);\n"),
  ("the answer is never shown", SW, "    if (!said || said.fromId !== varietyId", "    if (true || !said || said.fromId !== varietyId"),
- ("the answer has no Undo", SD, "said.canUndo ? h('button.btn.small'", "false ? h('button.btn.small'"),
+ ("the answer has no Undo", SD, "undo: said.canUndo ? () => App.undo() : null", "undo: null"),
  ("each row gives the harvest's old day as its new one", SW, "${day(r.first)} → ${day(r.firstNow)}", "${day(r.first)} → ${day(r.first)}"),
  ("the sheet gives the worth before as the worth after", SW, "`${money(view.worth[0])} → ${money(view.worth[1])}`", "`${money(view.worth[0])} → ${money(view.worth[0])}`"),
  ("an already sown planting can be ticked", SW, "tickable = TICKABLE.includes(r.state) && !!to;", "tickable = !!to;"),

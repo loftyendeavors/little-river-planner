@@ -6,7 +6,7 @@ import functools, http.server, json, os, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pages import on_timeline, shown
+from pages import on_timeline, seed_photos, shown
 SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 backup = sys.argv[3] if len(sys.argv) > 3 else None
@@ -162,31 +162,27 @@ with sync_playwright() as pw:
 
     # ── Seeds ──
     js("A.setView('seeds'); return 1;"); wait(1200); look("Seeds, the list")
-    # the first variety listed that does not say where its days are counted from. Its panel is opened by a click on its name: the
-    # middle of a row can be one of the row's own boxes (a variety with supplier's days has “days counted from” there), and a click on a box opens nothing
-    quiet = js("const row = [...document.querySelectorAll('#sdBody tr[data-variety]')].find(r => ((eng.variety(r.dataset.variety) || {}).catalogMaturityBasis || 'unspecified') === 'unspecified'); return row ? row.dataset.variety : null;")
-    if quiet: page.click(f'#sdBody tr[data-variety="{quiet}"] .as-vname'); wait(700)
-    # its card opens; its record is under Details, and Edit turns that row into boxes (js/seedcard.js)
-    opened = js(f"const row = document.querySelector('#sdBody tr[data-variety=\"{quiet}\"]'), c = document.querySelector('#sdPanel [data-hook=\"seed-card\"]'); return {{ marked: !!row && row.classList.contains('sel'), card: !!c && c.offsetWidth > 0 && c.dataset.variety === '{quiet}' }};") or {}
-    js("const d = document.querySelector('[data-hook=\"seed-card-row\"][data-row=\"details\"] [data-hook=\"seed-card-row-head\"]'); if (d) d.click(); return 1;"); wait(300)
+    # the first variety listed that does not say where its days are counted from: a press on its name opens its card
+    quiet = js("const row = [...document.querySelectorAll('#sdBody [data-variety]')].find(r => ((eng.variety(r.dataset.variety) || {}).catalogMaturityBasis || 'unspecified') === 'unspecified'); return row ? row.dataset.variety : null;")
+    if quiet: page.click(f'#sdBody [data-variety="{quiet}"] .np-sd-name'); wait(700)
+    # its record is under Days, and Edit turns it into boxes (js/seedcard.js)
+    opened = js(f"const row = document.querySelector('#sdBody [data-variety=\"{quiet}\"]'), c = document.querySelector('#sdPanel [data-hook=\"seed-card\"]'); return {{ marked: !!row && row.hasAttribute('data-on'), card: !!c && c.offsetWidth > 0 && c.dataset.variety === '{quiet}' }};") or {}
+    js("const d = document.querySelector('[data-hook=\"seed-card-details-open\"]'); if (d) d.click(); return 1;"); wait(300)
     js("const e = document.querySelector('[data-hook=\"seed-card-edit\"]'); if (e) e.click(); return 1;"); wait(500)
     opened["panel"] = bool(opened.get("card")) and js("return !!document.querySelector('#sdPanel [data-hook=\"seed-card-form\"] form');")
     check("the Seeds list has a variety that does not say where its days are counted from, and a click on its name opens its panel", quiet and opened.get("marked") and opened.get("panel"), [quiet, opened])
     panel = js("""const s = [...document.querySelectorAll('#sdPanel select')].find(s => s.querySelector('option[value=unspecified]') && s.querySelector('option[value=transplant]'));
       if (!s) return null; const o = s.querySelector('option[value=unspecified]'), cs = getComputedStyle(s), c = document.createElement('canvas').getContext('2d'); c.font = cs.font;
-      const heads = [...document.querySelectorAll('#sdPanel h3, #sdPanel [data-hook="seed-card-row-head"]')].filter(h => h.offsetWidth).map(h => getComputedStyle(h).fontFamily.split(',')[0].replace(/"/g, '').trim());
-      return { word: o.textContent, shown: s.selectedOptions[0] === o, text: Math.ceil(c.measureText(o.textContent).width), room: Math.floor(s.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)), heads, body: getComputedStyle(document.documentElement).getPropertyValue('--body').split(',')[0].replace(/"/g, '').trim() };""") or {}
-    check("a variety's “Days counted from” opens on “As the crop”, and the words fit their box", panel.get("word") == "As the crop" and panel.get("shown") and panel.get("text", 999) <= panel.get("room", 0), panel)
-    # the variety's card is the one card of DESIGN.md rule 2: its rows, and the headings of its record opened for editing, in the card's own face
-    check("the headings in a variety's card are set in the card's own type", len(panel.get("heads") or []) >= 3 and all(h == panel.get("body") for h in panel["heads"]), panel.get("heads"))
+      return { word: o.textContent, shown: s.selectedOptions[0] === o, text: Math.ceil(c.measureText(o.textContent).width), room: Math.floor(s.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)) };""") or {}
+    check("a variety's “Days counted from” opens on “As the crop”, and the words fit their box", str(panel.get("word")).lower() == "as the crop" and panel.get("shown") and panel.get("text", 999) <= panel.get("room", 0), panel)
     look("Seeds, a variety's panel")
     js("LRFSeeds.openOrder(); return 1;"); wait(700); look("the order sheet"); page.keyboard.press("Escape"); wait(200)
-    page.click("#sdAddLink"); wait(600)
+    page.click('[data-hook="seeds-add"]'); page.click("#sdAddLink"); wait(600)
     title = js("const d = document.querySelector('dialog[open] h2'); return d ? d.textContent : null;")
     check("“Add from a link” opens a window with that name", title == "Add a variety from a link", title)
     look("Add from a link"); page.keyboard.press("Escape"); wait(300)
-    for tab in ("gallery", "list"):
-        page.click(f"[data-sd-tab={tab}]"); wait(600); look("Seeds, " + tab)
+    for what in ("the photos", "the list again"):
+        seed_photos(page); wait(600); look("Seeds, " + what)
 
     # ── Crop data ──
     js("LRFCropView.open('farm'); return 1;"); wait(900); look("Crop data, every crop")

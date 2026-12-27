@@ -998,21 +998,20 @@ with sync_playwright() as pw:
     out["seeds_offline"] = page.evaluate("""(async () => { const A = LRFApp, S = A.state, v = S.plan.varieties.find(v => v.url && v.catalogDtm), rec = await A.varietyRecord(v.id);
       const r = LRFReader.readPasted('Days To Maturity\\n55 days\\nDAYS TO MATURITY: From transplanting.', 'https://www.johnnyseeds.com/x-1.html', 'Offline Test');
       await A.loadInventory(); await new Promise(r => setTimeout(r, 400));
-      return {thumbs: LRFThumbs.count(), photosShown: document.querySelectorAll('#sdBody .sd-var .thumb img').length, stock: Object.keys(A.stockNow()).length, stockInPlan: !!S.plan.seedInventory, rows: document.querySelectorAll('.sd-var').length, live: S.plan.varieties.filter(v => v.active !== false && !v.deleted).length, need: LRFSeedLib.required(S.engine).rows.length, savedPageText: !!(rec && rec.catalogSourceText), pasted: r.facts.maturity.min, basis: r.facts.maturityBasis}; })()""")
-    # stock typed in the list, with the network still off, is kept on this device
+      return {thumbs: LRFThumbs.count(), photosShown: document.querySelectorAll('#sdBody [data-variety] .thumb img').length, stock: Object.keys(A.stockNow()).length, stockInPlan: !!S.plan.seedInventory, rows: document.querySelectorAll('#sdBody [data-variety]').length, live: S.plan.varieties.filter(v => v.active !== false && !v.deleted).length, need: LRFSeedLib.required(S.engine).rows.length, savedPageText: !!(rec && rec.catalogSourceText), pasted: r.facts.maturity.min, basis: r.facts.maturityBasis}; })()""")
+    # a packet entered on a variety's card, with the network still off, is kept on this device
     row = js("(() => { const st = LRFApp.stockNow(), r = LRFSeedLib.required(LRFApp.state.engine).rows.find(r => r.variety && r.unit === 'seeds' && r.toSow > 60 && !st[r.key]); return r.variety.id; })()")
-    cell = f'.sd-var[data-variety="{row}"] .sd-stock'
-    page.fill(cell, "40"); page.dispatch_event(cell, "change"); page.wait_for_timeout(900)
+    line = f'#sdBody [data-variety="{row}"] .np-sd-name'
+    page.click(line); page.fill("#scLotAmount", "40"); page.click('[data-hook="seed-lot-add"]'); page.wait_for_timeout(900)
     page.reload(); page.wait_for_function("window.LRFApp && LRFApp.state.ready"); page.wait_for_timeout(700)
     go(page, 'seeds'); page.wait_for_timeout(500)
-    out["stock_kept_offline"] = js(f"({{onHand: (LRFApp.stockNow()['v:{row}|seeds'] || {{}}).onHand, shown: document.querySelector('.sd-var[data-variety=\"{row}\"] .sd-stock').value, save: document.getElementById('saveState').textContent}})")
+    page.click(line); page.wait_for_selector('#sdPanel [data-hook="seed-card"]')
+    out["stock_kept_offline"] = js(f"({{onHand: (LRFApp.stockNow()['v:{row}|seeds'] || {{}}).onHand, shown: document.querySelector('[data-hook=\"seed-card-stock\"]').textContent, save: document.getElementById('saveState').textContent}})")
     # vendor sizes come from the backup's own lists; a sowing recorded with the network still off draws that lot down
-    out["sizes_offline"] = js("({sized: [...document.querySelectorAll('#sdBody td.sd-size')].filter(td => / × /.test(td.textContent)).length, shippedLists: Object.keys(S.packsBase).length})")
-    # on the variety's card its plantings are under Sowings and plugs, a day at a time (js/seedcard.js)
-    page.locator(f'.sd-var[data-variety="{row}"] td').first.click(); page.wait_for_selector('#sdPanel [data-hook="seed-card"]')
-    page.locator('[data-hook="seed-card-row"][data-row="days"] [data-hook="seed-card-row-head"]').click()
-    page.locator('#sdPanel [data-hook="seed-day-open"]').first.click(); page.wait_for_selector("#sdPanel .sd-sowbtn")
-    page.locator("#sdPanel .sd-sowbtn").first.click(); page.wait_for_selector("#sdPanel .sow")
+    out["sizes_offline"] = js("({sized: [...document.querySelectorAll('#sdBody .c-buy')].filter(c => / of /.test(c.textContent)).length, shippedLists: Object.keys(S.packsBase).length})")
+    # on the variety's card its plantings stand a day at a time (js/seedcard.js)
+    page.locator('#sdPanel [data-hook="seed-day-open"]').first.click(); page.wait_for_selector("#sdPanel [data-sowfor]")
+    page.locator("#sdPanel [data-sowfor]").first.click(); page.wait_for_selector("#sdPanel .sow")
     used = page.evaluate("+document.querySelector('#sdPanel [data-sow=\"quantity\"]').value")
     page.click('#sdPanel [data-sow="record"]'); page.wait_for_timeout(1200)
     page.reload(); page.wait_for_function("window.LRFApp && LRFApp.state.ready"); page.wait_for_timeout(700)

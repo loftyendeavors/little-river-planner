@@ -11,7 +11,7 @@ repo, scratch = [Path(x).resolve() for x in sys.argv[1:3]]
 mode = sys.argv[3] if len(sys.argv) > 3 else "node"; words = [w.lower() for w in sys.argv[4:]]
 CSS, PARTS, UI, DESIGN = "css/app.css", "css/parts.css", "js/ui.js", "DESIGN.md"
 BTN = ".btn { border: 1px solid var(--line); background: var(--raised); border-radius: var(--corner-8); padding: var(--space-4) var(--space-12); font-weight: 600; }"
-SAVE = ".sd-from select { border: 1px solid transparent; background: transparent; border-radius: var(--corner-8); padding: var(--space-4) 0; font: 500 var(--type-13) var(--body);"
+SAVE = ".op-bed { font: 600 var(--type-13) var(--body); color: var(--ink);"
 SIZE = ".dlg-status { min-height: 20px; margin-top: 10px; font-weight: 600; font-size: var(--type-13); }"
 TYPE, CORNER, SPACE, SPEED, NAMED, LEFT, SCRIPT, PAGE = "every type size", "every corner", "every padding and gap", "every transition and every animation", "the steps are named once", "everything listed as left alone", "no script sets a size", "DESIGN.md names the same steps"
 LOOP = "what moves without end"

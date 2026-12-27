@@ -151,10 +151,12 @@ Before a new date is applied, the window says which harvests and yields would ch
 
 ## Seed
 
-- Add a packet with the line at the top, or press **+ lot** beside a variety.
+- The list stands by first sowing. The bar under **Is there enough?** is what is on hand, then what is ordered, against what is still to sow. Orange means order now.
+- Press a variety to open it: what to buy, its packets, and each day it is sown. **Enter another packet** there takes what came.
+- **Add** at the top takes a packet of any variety, or a new variety from its product page, by hand, or a new crop.
 - **Count seed** shows every packet with pictures of how full it is. Press the one that matches.
-- **Order sheet…** lists what is short today, by supplier, in the pack sizes that cost least. **Mark as ordered** puts those lines on order, so they stop counting as short.
-- **Add from a link** reads a variety from a supplier's product page. If the page can't be read, paste its text instead.
+- **Orders** lists what is short today, by supplier, in the pack sizes that cost least. **Mark as ordered** puts those lines on order, so they stop counting as short.
+- **A variety, from its page** reads a supplier's product page. If the page can't be read, paste its text instead.
 - A planned sowing never touches stock. Only a recorded one does.
 
 ## The Forecast

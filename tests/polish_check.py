@@ -121,7 +121,7 @@ def run(browser, open_pages, close_page):
 
     # ══ 3. the pages that are read stand in one frame ══
     TITLE = """const v = document.querySelector('.view-' + arg); const t = [...v.querySelectorAll('h2, .np-head h1')].filter(vis).sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)[0];
-      const w = v.querySelector('.as-wrap, .sd-main, #cdWrap'), wr = w && w.getBoundingClientRect(), r = t && t.getBoundingClientRect();
+      const w = v.querySelector('.as-wrap, #sdWrap, #cdWrap'), wr = w && w.getBoundingClientRect(), r = t && t.getBoundingClientRect();
       return t ? { left: Math.round(r.left * 10) / 10, top: Math.round(r.top * 10) / 10, wrapLeft: wr && Math.round(wr.left), wrapRight: wr && Math.round(innerWidth - wr.right) } : null;"""
     js("document.querySelector('[data-view-btn=\"water\"]').hidden = false; return 1;")
     for width, height in ((1280, 720), (1707, 960), (3440, 1440)):
@@ -316,17 +316,6 @@ def run(browser, open_pages, close_page):
     check("7. an arrow that changes a drop-down's value, the drop-down given focus back brings no hint", arrow.get("subject") and bool(arrow.get("keyed")) and arrow.get("changed") and arrow.get("after") is None, arrow)
     check("7. a figure typed and Enter down a column, the box given focus back brings no hint", typed.get("subject") and typed.get("changed") and typed.get("entered") is None, typed)
     check("7. a press into a figure box brings no hint; reached by the keyboard it does, and the first key typed takes it away", typed.get("subject") and typed.get("pressed") is None and bool(typed.get("keyed")) and typed.get("typing") is None, typed)
-
-    # ══ 8. a row reads as text at rest ══
-    view("seeds"); page.mouse.move(2, 715)
-    row = page.locator("#sdBody .sd-var").filter(has=page.locator(".sd-from select")).first
-    LOOK = "e => ({ arrow: getComputedStyle(e).backgroundImage !== 'none', native: getComputedStyle(e).appearance !== 'none', w: Math.round(e.getBoundingClientRect().width * 10) / 10, room: parseFloat(getComputedStyle(e).paddingRight) >= 20 })"
-    at_rest = row.locator(".sd-from select").evaluate(LOOK)
-    row.hover(position={"x": 60, "y": 10}); page.wait_for_timeout(150)
-    under = row.locator(".sd-from select").evaluate(LOOK)
-    # the look draws every box's arrow, at rest too; what is quiet at rest in a row is the box's ring (DESIGN.md, "Quiet until wanted")
-    check("8. Seeds draws a box's arrow in a room kept for it, so the box is as wide at rest as under the pointer",
-          not at_rest["native"] and under["arrow"] and under["w"] == at_rest["w"] and all(x["room"] for x in (at_rest, under)), [at_rest, under])
 
     # ══ 11. Successions opens on no crop, and asks for one ══
     js("LRFSuccessions.state.UI.planning = true; LRFSuccessions.state.D.fresh = true; A.setView('succession'); return 1;"); page.wait_for_timeout(800)

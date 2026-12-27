@@ -130,8 +130,8 @@ PAGE = [
  ("only the heated benches are drawn", "js/bench.js", "h('div.bn-kinds', fig.shown.map(kind =>", "h('div.bn-kinds', fig.shown.slice(0, 1).map(kind =>"),
  # Not a fault any more: "the Week view does not redraw the benches" (the page not listening for a change to the nursery). A change to the
  # benches is a step of the plan, and the Tasks page redraws on every step of the plan, so taking that listener out changes nothing there.
- ("the Seeds list is built whole on every change", "js/seeds.js", "      if (was && was.sig === sig && same(was)) { drawn.kept++; return was.nodes; }", ""),
- ("a row of the Seeds list is kept though its variety changed", "js/seeds.js", "was => was.v === v, () => rowOf(v, flat), { v });", "() => true, () => rowOf(v, flat), { v });"),
+ ("the Seed list is built whole on every change", "js/seedpage.js", "if (was && was.sign === now && was.v === v) { tally.kept++; return was.node; }", ""),
+ ("a line of the Seed list is kept though its variety changed", "js/seedpage.js", "was.sign === now && was.v === v", "was.sign === now"),
  ("supplies ignore the shelf on the page", "js/bench.js", "sup = N.supplies(eng, App.planYear(), (App.state.plan.lrfNext || {}).supplies || null, fig);", "sup = N.supplies(eng, App.planYear(), null, fig);"),
  ('how a tray is sown is not kept on the crop', 'js/appwork.js', '    after.liveSow = live;   // once he has touched it', "    if (live.how === 'cells') after.liveSow = live; else delete after.liveSow;   // once he has touched it"),
  ("the bench outside is never said to be full", "js/bench.js", "else if (t.cap - t.used < 0.05) { state = 'full';", "else if (false) { state = 'full';"),
